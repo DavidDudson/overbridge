@@ -95,6 +95,27 @@ describe("start", () => {
     expect(readState().workspaces["gh-app-13"]).toBeUndefined();
   });
 
+  test("a taken, stale branch name gets a stamped branch that starts from the default branch", () => {
+    const p = fakeProvider([{ id: "14", title: "Stale name", url: "" }]);
+    const facts = () => ({ exists: true, openPr: false, mergedPr: true, claimed: false, ahead: 7 });
+    start("app", "14", undefined, { provider: p, plugins: noProblems, facts, now: () => 1_800_000_000_000 });
+    expect(readState().workspaces["gh-app-14"]!.repos.app?.branch).toBe("feat/14-stale-name-0hv05c");
+  });
+
+  test("unique: never keeps a taken plain name", () => {
+    const p = fakeProvider([{ id: "16", title: "Plain", url: "" }]);
+    const facts = () => ({ exists: true, openPr: false, mergedPr: true, claimed: false, ahead: 7 });
+    start("app", "16", undefined, { provider: p, plugins: noProblems, facts, mode: "never" });
+    expect(readState().workspaces["gh-app-16"]!.repos.app?.branch).toBe("feat/16-plain");
+  });
+
+  test("--unique stamps a free name once", () => {
+    const p = fakeProvider([{ id: "15", title: "Forced", url: "" }]);
+    const facts = () => ({ exists: false, openPr: false, mergedPr: false, claimed: false, ahead: undefined });
+    start("app", "15", undefined, { provider: p, plugins: noProblems, facts, unique: true, now: () => 60_000 });
+    expect(readState().workspaces["gh-app-15"]!.repos.app?.branch).toBe("feat/15-forced-000001");
+  });
+
   test("an unknown item is an error", () => {
     expect(() => start("app", "99", undefined, { provider: provider(), plugins: noProblems })).toThrow("99: not found");
   });
@@ -523,7 +544,8 @@ describe("start inside a task workspace", () => {
     sh(["git", "push", "-q", "origin", "HEAD:refs/heads/feat/71-kept"], wt("spike-b"));
     commit("spike-b", "only-here.txt");
 
-    inside("spike-b", () => start("app", "71", undefined, { provider: items(), plugins: noProblems }));
+    const live = () => ({ exists: true, openPr: true, mergedPr: false, claimed: false, ahead: 0 });
+    inside("spike-b", () => start("app", "71", undefined, { provider: items(), plugins: noProblems, facts: live }));
 
     expect(readState().workspaces["spike-b"]!.repos.app?.branch).toBe("feat/71-kept");
     expect(hasBranch("spike-b", "task/spike-b")).toBe(true);

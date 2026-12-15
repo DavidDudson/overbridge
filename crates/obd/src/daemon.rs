@@ -344,8 +344,57 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
             )
             .unwrap_or_default(),
         Route::Publish => publish(core, req).await,
+        Route::PrList => prlist(core, &req).await,
+        Route::Silence => silence(core, req).await,
         Route::Proxy => proxy(core, req, now).await,
     }
+}
+
+/// `POST /refresh/prlist/*` read in obd. Its own task, so a client that goes away does not stop the publish that follows the read.
+async fn prlist(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
+    let (path, force) = (
+        req.uri().path().to_owned(),
+        crate::prlist_run::force_of(req.uri().query()),
+    );
+    let core = Arc::clone(core);
+    let answered = tokio::spawn(async move {
+        let handle = core.prlist()?;
+        crate::prlist_run::answer(handle, &core.events, &path, force).await
+    })
+    .await
+    .ok()
+    .flatten();
+    reply(
+        &answered.unwrap_or_else(|| {
+            Reply::json(500, &serde_json::json!({ "error": "refresh aborted" }))
+        }),
+    )
+}
+
+/// `POST /refresh/silence`: the mention scan of a list of URLs. Its own task, like the PR list refresh.
+async fn silence(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
+    let Ok(bytes) = Limited::new(req.into_body(), crate::silence_run::BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+    else {
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "bad body" }),
+        ));
+    };
+    let core = Arc::clone(core);
+    let answered = tokio::spawn(async move {
+        let handle = core.silence()?;
+        Some(crate::silence_run::answer(handle, &bytes).await)
+    })
+    .await
+    .ok()
+    .flatten();
+    reply(
+        &answered
+            .unwrap_or_else(|| Reply::json(500, &serde_json::json!({ "error": "scan aborted" }))),
+    )
 }
 
 async fn upstream_status(core: &Core) -> Option<serde_json::Value> {

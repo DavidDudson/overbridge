@@ -11,6 +11,7 @@ use regress::Regex;
 use serde_json::{Map, Value};
 
 use crate::classify::action_of;
+use crate::session::continuing_end;
 use crate::util::{is_tool_name, plain_dir, str_field, test};
 
 /// What a workspace's agent is doing.
@@ -103,7 +104,9 @@ pub(crate) fn next_state(event: &str, input: &Value, current: Option<State>) -> 
             (current != Some(State::Empty) && blocking).then_some(State::Waiting)
         }
         "PreToolUse" => (current != Some(State::Waiting)).then_some(State::Busy),
-        "PostToolUse" | "PostToolUseFailure" => Some(State::Busy),
+        "UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure" => Some(State::Busy),
+        "Stop" => Some(State::Done),
+        "SessionEnd" => (!continuing_end(str_field(input, "reason"))).then_some(State::End),
         "PermissionRequest" => Some(State::Waiting),
         _ => None,
     }
@@ -121,6 +124,22 @@ pub(crate) fn waiting_tool(input: &Value) -> Option<String> {
         .into_iter()
         .flatten()
         .find(|t| is_tool_name(t))
+}
+
+/// What a write changes about the card besides its state.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Activity<'a> {
+    pub goal: Option<&'a Goal>,
+    pub action: Option<&'a Call>,
+    /// Background shells of the session (a finished turn only).
+    pub bg: &'a [u32],
+}
+
+/// What a hook event does to the card's goal: a prompt sets the one it states or clears it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Goal {
+    Set(String),
+    Clear,
 }
 
 /// What a hook event does to the card's running call.
@@ -144,7 +163,7 @@ pub(crate) fn activity_action(event: &str, input: &Value) -> Option<Call> {
                     .map_or(Call::Clear, Call::Set),
             )
         }
-        "PostToolUse" | "PostToolUseFailure" => Some(Call::Clear),
+        "UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure" => Some(Call::Clear),
         _ => None,
     }
 }
@@ -198,8 +217,9 @@ pub(crate) fn record_state(
     now: u64,
     end_reason: Option<&str>,
     tool: Option<&str>,
-    action: Option<&Call>,
+    activity: &Activity<'_>,
 ) -> std::io::Result<()> {
+    let (goal, action, bg) = (activity.goal, activity.action, activity.bg);
     let file = agent_file(meta, ws);
     let old: Option<Value> = fs::read(&file)
         .ok()
@@ -227,7 +247,17 @@ pub(crate) fn record_state(
 
     let keeps = matches!(state, State::Busy | State::Waiting);
     let kept = Kept {
-        goal: if keeps { old_goal.clone() } else { None },
+        goal: match goal {
+            None => {
+                if keeps {
+                    old_goal.clone()
+                } else {
+                    None
+                }
+            }
+            Some(Goal::Set(set)) => Some(set.clone()),
+            Some(Goal::Clear) => None,
+        },
         action: match action {
             None => {
                 if keeps {
@@ -255,6 +285,7 @@ pub(crate) fn record_state(
 
     if same.is_some()
         && !old_bg
+        && bg.is_empty()
         && !new_call
         && now.saturating_sub(old_at) < REWRITE_MS
         && kept.goal == old_goal
@@ -289,6 +320,10 @@ pub(crate) fn record_state(
         }
     }
 
+    if !bg.is_empty() {
+        record.insert("bg".into(), bg.iter().copied().collect());
+    }
+
     if let Some(reason) = end_reason {
         record.insert("reason".into(), reason.into());
     }
@@ -318,7 +353,7 @@ mod tests {
     #[case("Notification", json!({"message": "Claude is waiting for your input"}), Some(State::Done), None)]
     #[case("Notification", json!({"message": "needs a decision"}), Some(State::Done), Some(State::Waiting))]
     #[case("PermissionRequest", json!({}), None, Some(State::Waiting))]
-    #[case("Stop", json!({}), None, None)]
+    #[case("Stop", json!({}), None, Some(State::Done))]
     fn next(
         #[case] event: &str,
         #[case] input: Value,
@@ -338,7 +373,19 @@ mod tests {
     }
 
     fn written(meta: &Path, now: u64, action: Option<&Call>) -> String {
-        record_state(meta, "w", State::Busy, now, None, None, action).unwrap();
+        record_state(
+            meta,
+            "w",
+            State::Busy,
+            now,
+            None,
+            None,
+            &Activity {
+                action,
+                ..Activity::default()
+            },
+        )
+        .unwrap();
         fs::read_to_string(agent_file(meta, "w")).unwrap()
     }
 

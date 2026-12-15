@@ -2,12 +2,14 @@ import { AgentKind } from "./agent-kind";
 import { matchingRule } from "./agent-rules";
 import { checkout, createWorkspace, holdings, removeWorkspace } from "./commands";
 import { getRepo, type RepoSpec } from "./config";
+import { type BranchFacts, branchStamp, needsStamp, type UniqueMode } from "./branch-unique";
 import * as git from "./git";
 import { thaw, thawDeps } from "./icebox";
 import { barePath, currentWorkspace, NAME_RE, worktreePath } from "./paths";
 import { agyPluginProblems } from "./agy";
 import { type PluginProblems, pluginProblems, requiredSkillProblems } from "./plugins";
 import { providerFor } from "./pm";
+import { ownerRepo } from "./repo-slug";
 import type { Provider } from "./pm/provider";
 import { CONFIG_FILE, loadRootLayers, type ProjectConfig, parseYaml, ROOT_CONFIG_FILE, resolveConfig } from "./project-config";
 import { scaffold } from "./scaffold";
@@ -74,7 +76,22 @@ export function showTab(ws: string, prompts: TabPrompt = {}, mux: Mux = defaultM
 }
 
 /** What `start` may inject: the provider, the multiplexer, the plugin check, `--here` and `--agent`. */
-type StartDeps = { provider?: Provider; mux?: Mux; plugins?: () => PluginProblems; here?: boolean; agent?: AgentKind; zeroComments?: boolean };
+type StartDeps = {
+  provider?: Provider;
+  mux?: Mux;
+  plugins?: () => PluginProblems;
+  here?: boolean;
+  agent?: AgentKind;
+  zeroComments?: boolean;
+  /** `--unique`: stamp the branch name even when the plain one is free. */
+  unique?: boolean;
+  /** Epoch milliseconds for the stamp. */
+  now?: () => number;
+  /** What is known about a branch name; default reads the bare repo, `gh` and the claims. */
+  facts?: (branch: string) => BranchFacts;
+  /** `branch.unique`; default the repo's committed config. */
+  mode?: UniqueMode;
+};
 
 /**
  * `overbridge start <repo> <id>`: the work item gets its own workspace, named by its provider
@@ -95,10 +112,10 @@ export function start(repo: string, id: string, prompt?: string, deps: StartDeps
   const name = provider.workspaceName(id, repo);
 
   if (!NAME_RE.test(name)) fail(`invalid workspace name '${name}' for ${id}`);
-  const branch = provider.branchName({ id, title });
   const prompts: NewTab = { prompt, defaultPrompt: `/loop-item ${id}` };
 
   const state = readState();
+  const branch = startBranch(spec, repo, provider, id, title, state, deps);
   const ws = currentWorkspace();
   const claim = ws ? state.workspaces[ws]?.repos[repo] : undefined;
 
@@ -118,6 +135,45 @@ export function start(repo: string, id: string, prompt?: string, deps: StartDeps
   }
 
   openWorkspace(name, repo, branch, { ...prompts, agent: newAgent(name, deps.plugins, deps.agent, { provider, id }), zeroComments: deps.zeroComments }, deps.mux);
+}
+
+/** A taken branch name that is not live gets a time stamp (`branch.unique`, `--unique`); a workspace already holding the item keeps its name. */
+function startBranch(spec: RepoSpec, repo: string, provider: Provider, id: string, title: string, state: State, deps: StartDeps): string {
+  const base = provider.branchName({ id, title });
+  const mode = deps.mode ?? committedConfig(spec).branch.unique;
+
+  if (mode === "never" && !deps.unique) return base;
+
+  if (!deps.unique && workspaceOf(state, repo, base, provider)) return base;
+  const facts = (deps.facts ?? ((b) => branchFacts(spec, repo, b, state)))(base);
+
+  return needsStamp(mode, facts, deps.unique) ? provider.branchName({ id, title, stamp: branchStamp((deps.now ?? Date.now)()) }) : base;
+}
+
+/** The facts about `branch` in `repo`: refs and commits ahead of the default branch in the bare repo, PRs from `gh`, claims from `state`. */
+function branchFacts(spec: RepoSpec, repo: string, branch: string, state: State): BranchFacts {
+  const bare = barePath(repo);
+  const remote = hasRef(repo, `refs/remotes/origin/${branch}`);
+  const exists = remote || hasRef(repo, `refs/heads/${branch}`);
+  const slug = ownerRepo(spec.url);
+
+  // an unreadable PR state counts as a PR, so a failed `gh` keeps the plain name instead of stamping a live branch
+  const hasPr = (prState: string) => {
+    const r = slug ? run(["gh", "pr", "list", "-R", slug, "--head", branch, "--state", prState, "--json", "number", "--limit", "1"]) : undefined;
+
+    return r === undefined ? false : !r.ok || (r.stdout.trim() !== "" && r.stdout.trim() !== "[]");
+  };
+
+  let ahead: number | undefined;
+
+  if (exists) {
+    const counted = run(["git", "-C", bare, "rev-list", "--count", `origin/${git.defaultBranch(spec)}..${remote ? "origin/" : ""}${branch}`]);
+    ahead = counted.ok && /^\d+$/.test(counted.stdout) ? Number(counted.stdout) : undefined;
+  }
+
+  const claimed = Object.values(state.workspaces).some((w) => w.repos[repo]?.branch === branch);
+
+  return { exists, openPr: exists && hasPr("open"), mergedPr: exists && hasPr("merged"), claimed, ahead };
 }
 
 /**

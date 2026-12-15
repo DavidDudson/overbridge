@@ -50,6 +50,39 @@ pub fn parse_utc(text: &str) -> Option<u64> {
     u64::try_from(secs * 1000 + millis).ok()
 }
 
+/// The civil date of a day count since 1970-01-01.
+const fn civil_from_days(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + if month <= 2 { 1 } else { 0 };
+    (year, month, day)
+}
+
+/// `YYYY-MM-DD` (UTC) of a time in milliseconds since the epoch.
+pub(crate) fn date_text(ms: u64) -> String {
+    let (year, month, day) = civil_from_days(i64::try_from(ms / 86_400_000).unwrap_or(0));
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// What JavaScript's `toISOString` prints for a time in milliseconds since the epoch.
+pub(crate) fn iso_text(ms: u64) -> String {
+    let day_ms = ms % 86_400_000;
+    format!(
+        "{}T{:02}:{:02}:{:02}.{:03}Z",
+        date_text(ms),
+        day_ms / 3_600_000,
+        day_ms / 60_000 % 60,
+        day_ms / 1000 % 60,
+        day_ms % 1000
+    )
+}
+
 /// `HH:MM:SS` (UTC) of a time in milliseconds since the epoch.
 pub(crate) fn clock_text(ms: u64) -> String {
     let secs = ms / 1000 % 86_400;
@@ -77,6 +110,16 @@ mod tests {
     #[case("", None)]
     fn parses_resets(#[case] text: &str, #[case] ms: Option<u64>) {
         assert_eq!(parse_utc(text), ms);
+    }
+
+    #[rstest]
+    #[case(0, "1970-01-01T00:00:00.000Z")]
+    #[case(1_797_330_615_250, "2026-12-15T10:30:15.250Z")]
+    #[case(1_709_164_800_000, "2024-02-29T00:00:00.000Z")]
+    fn formats_iso(#[case] ms: u64, #[case] text: &str) {
+        assert_eq!(iso_text(ms), text);
+        assert_eq!(parse_utc(text), Some(ms));
+        assert_eq!(date_text(ms), text.split('T').next().unwrap_or(""));
     }
 
     #[test]

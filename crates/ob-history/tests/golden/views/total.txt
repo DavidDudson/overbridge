@@ -1,0 +1,20 @@
+all 4 workspaces: 131 turns, 3h12m in turns
+  claude   model 43m18s (5.1%)  tools 2h06m (14.9%)  blocked 22m53s (2.7%: permission 13m42s 28×, questions 9m10s 11×)  idle 10h57m (77.4%)  away 427h58m
+  turns    273 tool calls, 2.1 per turn, most 7, 24 failed
+  human    122 prompts (+9 automated), 167247 chars, mean 1371, longest 2919
+  lengths  ≤20 1  ≤100 6  ≤500 13  ≤2000 73  >2000 29
+  asked    questions 11 (11 answered, 0 declined)  permissions 28 (27 allowed, 1 declined)
+  tokens   in 57.8k  out 245.6k (thinking 55.7k)  cache write 1.3M  cache read 5.7M  hit rate 80.3%
+  context  mean 93.1k per turn, peak 189.7k; 682 API calls in 131 turns, 140 by subagents
+  cost     $3.20 (+94 unpriced) over 131 turns, $0.087 per priced turn
+  compact  11× (11 auto, 0 manual), context 170.0k → 24.0k mean, 9.0 turns between
+  subagent 29 runs, 27m49s (side by side), 1.8M tokens over 29 measured, cost $0.47 (+22 unpriced)
+  tools    Bash 112× 53m05s  REPL 28× 15m33s  Edit 24× 12m46s  Grep 27× 12m44s  Skill 24× 11m49s
+  check    test 19× 1h42m (48.2%) (4 failed), queued 10m38s
+  check    cargo clippy 13× 56m46s (26.8%) (1 failed), queued 11m38s
+  check    check 12× 53m02s (25.0%) (4 failed), queued 8m43s
+  denied   permission permission:net                                               4×    1 ws  last 37m
+  denied   user       user:net                                                     1×    1 ws  last 0m
+  denied   user       user:no-main                                                 1×    1 ws  last 0m
+  denied   user       user:rm                                                      1×    1 ws  last 0m
+  denied   permission permission:rm                                                1×    1 ws  last 5d

@@ -1,0 +1,5276 @@
+[
+  {
+    "ws": "beta-2",
+    "tool": "AskUserQuestion",
+    "start": 1760393534991,
+    "failed": false,
+    "id": "beta-2-84",
+    "turn": 39,
+    "end": 1760393579515,
+    "out": 18035,
+    "err": 296,
+    "ctx": {
+      "id": "beta-2-84",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3320
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1760393507331,
+    "failed": false,
+    "id": "beta-2-83",
+    "turn": 39,
+    "cls": "lint",
+    "pattern": "just lint",
+    "label": "just lint",
+    "end": 1760393531136,
+    "out": 15233,
+    "err": 239,
+    "ctx": {
+      "id": "beta-2-83",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3793
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "AskUserQuestion",
+    "start": 1760393440177,
+    "failed": false,
+    "id": "beta-2-82",
+    "turn": 39,
+    "end": 1760393503662,
+    "out": 14564,
+    "err": 92,
+    "ctx": {
+      "id": "beta-2-82",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4442
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Grep",
+    "start": 1760393435050,
+    "failed": false,
+    "id": "beta-2-81",
+    "turn": 39,
+    "end": 1760393438651,
+    "out": 8422,
+    "err": 5,
+    "ctx": {
+      "id": "beta-2-81",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1145
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "WebFetch",
+    "start": 1760393395819,
+    "failed": false,
+    "id": "beta-2-80",
+    "turn": 39,
+    "end": 1760393432523,
+    "out": 8689,
+    "err": 141,
+    "ctx": {
+      "id": "beta-2-80",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1093
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1760391593810,
+    "failed": false,
+    "id": "beta-2-79",
+    "turn": 38,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1760391637235,
+    "out": 9116,
+    "err": 7,
+    "ctx": {
+      "id": "beta-2-79",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1336
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Read",
+    "start": 1760387955644,
+    "failed": false,
+    "id": "beta-2-78",
+    "turn": 37,
+    "end": 1760388009232,
+    "out": 4216,
+    "err": 216,
+    "ctx": {
+      "id": "beta-2-78",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4173
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "REPL",
+    "start": 1760387901834,
+    "failed": false,
+    "id": "beta-2-77",
+    "turn": 37,
+    "end": 1760387954445,
+    "out": 14834,
+    "err": 297,
+    "ctx": {
+      "id": "beta-2-77",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3404
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1760387832625,
+    "failed": false,
+    "id": "beta-2-76",
+    "turn": 37,
+    "cls": "git",
+    "pattern": "git status",
+    "label": "git status",
+    "end": 1760387900943,
+    "out": 13476,
+    "err": 85,
+    "ctx": {
+      "id": "beta-2-76",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4932
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1760387814913,
+    "failed": false,
+    "id": "beta-2-75",
+    "turn": 37,
+    "cls": "lint",
+    "pattern": "just lint",
+    "label": "just lint",
+    "end": 1760387831822,
+    "out": 7365,
+    "err": 40,
+    "ctx": {
+      "id": "beta-2-75",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4602
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1760384314313,
+    "failed": false,
+    "id": "beta-2-74",
+    "turn": 36,
+    "cls": "lint",
+    "pattern": "just lint",
+    "label": "just lint",
+    "end": 1760384379226,
+    "out": 10795,
+    "err": 72,
+    "ctx": {
+      "id": "beta-2-74",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 955
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Grep",
+    "start": 1760209088582,
+    "failed": false,
+    "id": "beta-2-73",
+    "turn": 35,
+    "end": 1760209100526,
+    "out": 18738,
+    "err": 147,
+    "ctx": {
+      "id": "beta-2-73",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1946
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1760209086685,
+    "failed": true,
+    "id": "beta-2-72",
+    "turn": 35,
+    "cls": "git",
+    "pattern": "git status",
+    "label": "git status",
+    "end": 1760209087414,
+    "out": 50,
+    "fail": "timeout",
+    "ctx": {
+      "id": "beta-2-72",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4757
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1760209043577,
+    "failed": false,
+    "id": "beta-2-71",
+    "turn": 35,
+    "cls": "lint",
+    "pattern": "just lint",
+    "label": "just lint",
+    "end": 1760209083452,
+    "out": 16697,
+    "err": 108,
+    "ctx": {
+      "id": "beta-2-71",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 466
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1760209027867,
+    "failed": false,
+    "id": "beta-2-70",
+    "turn": 35,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1760209040485,
+    "out": 9969,
+    "err": 153,
+    "ctx": {
+      "id": "beta-2-70",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4727
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1760206895777,
+    "failed": false,
+    "id": "beta-2-69",
+    "turn": 33,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1760206917961,
+    "out": 15039,
+    "err": 217,
+    "ctx": {
+      "id": "beta-2-69",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4371
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Read",
+    "start": 1760206882004,
+    "failed": false,
+    "id": "beta-2-68",
+    "turn": 33,
+    "end": 1760206892349,
+    "out": 10831,
+    "err": 86,
+    "ctx": {
+      "id": "beta-2-68",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1670
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1760206871215,
+    "failed": false,
+    "id": "beta-2-67",
+    "turn": 33,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1760206879550,
+    "out": 65,
+    "err": 293,
+    "ctx": {
+      "id": "beta-2-67",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3107
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1760206834700,
+    "failed": false,
+    "id": "beta-2-66",
+    "turn": 33,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1760206869570,
+    "out": 5208,
+    "err": 228,
+    "ctx": {
+      "id": "beta-2-66",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 630
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Skill",
+    "start": 1760203663358,
+    "failed": true,
+    "id": "beta-2-65",
+    "turn": 32,
+    "label": "ship-pr",
+    "end": 1760203706703,
+    "out": 45,
+    "fail": "denied",
+    "ctx": {
+      "id": "beta-2-65",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 589
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1760203653986,
+    "failed": false,
+    "id": "beta-2-64",
+    "turn": 32,
+    "cls": "git",
+    "pattern": "git status",
+    "label": "git status",
+    "end": 1760203660698,
+    "out": 6957,
+    "err": 207,
+    "ctx": {
+      "id": "beta-2-64",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 252
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "WebFetch",
+    "start": 1760203607991,
+    "failed": false,
+    "id": "beta-2-63",
+    "turn": 32,
+    "end": 1760203651275,
+    "out": 900,
+    "err": 293,
+    "ctx": {
+      "id": "beta-2-63",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4877
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "AskUserQuestion",
+    "start": 1760203529339,
+    "failed": false,
+    "id": "beta-2-62",
+    "turn": 32,
+    "end": 1760203606688,
+    "out": 4386,
+    "err": 124,
+    "ctx": {
+      "id": "beta-2-62",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2443
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1760200757552,
+    "failed": false,
+    "id": "beta-2-61",
+    "turn": 31,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1760200836665,
+    "out": 8341,
+    "err": 109,
+    "ctx": {
+      "id": "beta-2-61",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2968
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Read",
+    "start": 1760200747977,
+    "failed": false,
+    "id": "beta-2-60",
+    "turn": 31,
+    "end": 1760200756358,
+    "out": 13047,
+    "err": 94,
+    "ctx": {
+      "id": "beta-2-60",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 418
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Edit",
+    "start": 1760163233117,
+    "failed": false,
+    "id": "gamma-40",
+    "turn": 24,
+    "end": 1760163268433,
+    "out": 17794,
+    "err": 275,
+    "ctx": {
+      "id": "gamma-40",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3329
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Bash",
+    "start": 1760159119079,
+    "failed": true,
+    "id": "gamma-39",
+    "turn": 23,
+    "cls": "git",
+    "pattern": "git status",
+    "label": "git status",
+    "end": 1760159128520,
+    "out": 51,
+    "fail": "denied",
+    "ctx": {
+      "id": "gamma-39",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2343
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "REPL",
+    "start": 1760159074781,
+    "failed": true,
+    "id": "gamma-38",
+    "turn": 23,
+    "end": 1760159115206,
+    "out": 4,
+    "fail": "timeout",
+    "ctx": {
+      "id": "gamma-38",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3908
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Bash",
+    "start": 1760156932518,
+    "failed": false,
+    "id": "gamma-37",
+    "turn": 22,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1760156969172,
+    "out": 12632,
+    "err": 216,
+    "ctx": {
+      "id": "gamma-37",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 88
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Bash",
+    "start": 1760152515986,
+    "failed": false,
+    "id": "gamma-36",
+    "turn": 21,
+    "cls": "git",
+    "pattern": "git status",
+    "label": "git status",
+    "end": 1760152529277,
+    "out": 13452,
+    "err": 85,
+    "ctx": {
+      "id": "gamma-36",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2887
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Read",
+    "start": 1760152507891,
+    "failed": false,
+    "id": "gamma-35",
+    "turn": 21,
+    "end": 1760152512414,
+    "out": 8415,
+    "err": 45,
+    "ctx": {
+      "id": "gamma-35",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 582
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Bash",
+    "start": 1760152480337,
+    "failed": false,
+    "id": "gamma-34",
+    "turn": 21,
+    "cls": "git",
+    "pattern": "git status",
+    "label": "git status",
+    "end": 1760152507588,
+    "out": 8526,
+    "err": 192,
+    "ctx": {
+      "id": "gamma-34",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1967
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Bash",
+    "start": 1760152418637,
+    "failed": false,
+    "id": "gamma-33",
+    "turn": 21,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1760152477377,
+    "out": 17803,
+    "err": 288,
+    "ctx": {
+      "id": "gamma-33",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4457
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Skill",
+    "start": 1760149156139,
+    "failed": false,
+    "id": "gamma-32",
+    "turn": 20,
+    "label": "ship-pr",
+    "end": 1760149176623,
+    "out": 18945,
+    "err": 22,
+    "ctx": {
+      "id": "gamma-32",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1404
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Edit",
+    "start": 1760149128741,
+    "failed": false,
+    "id": "gamma-31",
+    "turn": 20,
+    "end": 1760149156036,
+    "out": 3031,
+    "err": 28,
+    "ctx": {
+      "id": "gamma-31",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3001
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Grep",
+    "start": 1760149114447,
+    "failed": false,
+    "id": "gamma-30",
+    "turn": 20,
+    "end": 1760149127240,
+    "out": 5762,
+    "err": 272,
+    "ctx": {
+      "id": "gamma-30",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1062
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Read",
+    "start": 1760147276167,
+    "failed": false,
+    "id": "gamma-29",
+    "turn": 19,
+    "end": 1760147308681,
+    "out": 5127,
+    "err": 167,
+    "ctx": {
+      "id": "gamma-29",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 966
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Bash",
+    "start": 1760144084760,
+    "failed": false,
+    "id": "gamma-28",
+    "turn": 18,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1760144097461,
+    "out": 16537,
+    "err": 250,
+    "ctx": {
+      "id": "gamma-28",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4991
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Bash",
+    "start": 1760144058213,
+    "failed": false,
+    "id": "gamma-27",
+    "turn": 18,
+    "cls": "git",
+    "pattern": "git status",
+    "label": "git status",
+    "end": 1760144082231,
+    "out": 15169,
+    "err": 46,
+    "ctx": {
+      "id": "gamma-27",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4119
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "REPL",
+    "start": 1760142377691,
+    "failed": true,
+    "id": "gamma-26",
+    "turn": 17,
+    "end": 1760142419055,
+    "out": 74,
+    "fail": "denied",
+    "ctx": {
+      "id": "gamma-26",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3589
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Read",
+    "start": 1760142352245,
+    "failed": false,
+    "id": "gamma-25",
+    "turn": 17,
+    "end": 1760142374746,
+    "out": 1063,
+    "err": 53,
+    "ctx": {
+      "id": "gamma-25",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1281
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "WebFetch",
+    "start": 1760142251428,
+    "failed": false,
+    "id": "gamma-24",
+    "turn": 16,
+    "end": 1760142286234,
+    "out": 4266,
+    "err": 26,
+    "ctx": {
+      "id": "gamma-24",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3601
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Bash",
+    "start": 1760140552873,
+    "failed": false,
+    "id": "gamma-23",
+    "turn": 15,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1760140566737,
+    "out": 19306,
+    "err": 260,
+    "ctx": {
+      "id": "gamma-23",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3395
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Skill",
+    "start": 1760140492081,
+    "failed": false,
+    "id": "gamma-22",
+    "turn": 15,
+    "label": "ship-pr",
+    "end": 1760140552620,
+    "out": 8007,
+    "err": 159,
+    "ctx": {
+      "id": "gamma-22",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3917
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Grep",
+    "start": 1760140480248,
+    "failed": false,
+    "id": "gamma-21",
+    "turn": 15,
+    "end": 1760140491230,
+    "out": 18716,
+    "err": 286,
+    "ctx": {
+      "id": "gamma-21",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3744
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Bash",
+    "start": 1760140427226,
+    "failed": false,
+    "id": "gamma-20",
+    "turn": 15,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1760140479163,
+    "out": 6452,
+    "err": 202,
+    "ctx": {
+      "id": "gamma-20",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1405
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Grep",
+    "start": 1760138384841,
+    "failed": false,
+    "id": "gamma-19",
+    "turn": 14,
+    "end": 1760138425525,
+    "out": 8004,
+    "err": 149,
+    "ctx": {
+      "id": "gamma-19",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4242
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Skill",
+    "start": 1760133971622,
+    "failed": false,
+    "id": "beta-2-59",
+    "turn": 29,
+    "label": "ship-pr",
+    "end": 1760134023932,
+    "out": 8323,
+    "err": 126,
+    "ctx": {
+      "id": "beta-2-59",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2350
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1760133938593,
+    "failed": false,
+    "id": "beta-2-58",
+    "turn": 29,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1760133968468,
+    "out": 6659,
+    "err": 269,
+    "ctx": {
+      "id": "beta-2-58",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 39
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1760133887450,
+    "failed": false,
+    "id": "beta-2-57",
+    "turn": 29,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1760133937356,
+    "out": 4184,
+    "err": 42,
+    "ctx": {
+      "id": "beta-2-57",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4267
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "REPL",
+    "start": 1760132048375,
+    "failed": false,
+    "id": "gamma-18",
+    "turn": 12,
+    "end": 1760132058074,
+    "out": 4064,
+    "err": 233,
+    "ctx": {
+      "id": "gamma-18",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 218
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "REPL",
+    "start": 1760131557487,
+    "failed": true,
+    "id": "beta-2-56",
+    "turn": 28,
+    "end": 1760131604384,
+    "out": 53,
+    "fail": "exit",
+    "ctx": {
+      "id": "beta-2-56",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2875
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1760131552157,
+    "failed": false,
+    "id": "beta-2-55",
+    "turn": 28,
+    "cls": "git",
+    "pattern": "git status",
+    "label": "git status",
+    "end": 1760131555150,
+    "out": 8657,
+    "err": 72,
+    "ctx": {
+      "id": "beta-2-55",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4383
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Skill",
+    "start": 1760131508546,
+    "failed": false,
+    "id": "beta-2-54",
+    "turn": 28,
+    "label": "loop-item",
+    "end": 1760131548601,
+    "out": 16992,
+    "err": 200,
+    "ctx": {
+      "id": "beta-2-54",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 742
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Grep",
+    "start": 1760131475046,
+    "failed": false,
+    "id": "beta-2-53",
+    "turn": 28,
+    "end": 1760131507032,
+    "out": 3716,
+    "err": 108,
+    "ctx": {
+      "id": "beta-2-53",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 449
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Read",
+    "start": 1760131472803,
+    "failed": false,
+    "id": "beta-2-52",
+    "turn": 28,
+    "end": 1760131474462,
+    "out": 13772,
+    "err": 116,
+    "ctx": {
+      "id": "beta-2-52",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1931
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Read",
+    "start": 1760131439533,
+    "failed": false,
+    "id": "beta-2-51",
+    "turn": 28,
+    "end": 1760131470824,
+    "out": 17256,
+    "err": 295,
+    "ctx": {
+      "id": "beta-2-51",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4464
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "WebFetch",
+    "start": 1760127767473,
+    "failed": false,
+    "id": "gamma-17",
+    "turn": 11,
+    "end": 1760127782766,
+    "out": 15402,
+    "err": 274,
+    "ctx": {
+      "id": "gamma-17",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 744
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Edit",
+    "start": 1760126763332,
+    "failed": false,
+    "id": "beta-2-50",
+    "turn": 27,
+    "end": 1760126802948,
+    "out": 650,
+    "err": 294,
+    "ctx": {
+      "id": "beta-2-50",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2548
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "REPL",
+    "start": 1760126757682,
+    "failed": false,
+    "id": "beta-2-49",
+    "turn": 27,
+    "end": 1760126760682,
+    "out": 2643,
+    "err": 127,
+    "ctx": {
+      "id": "beta-2-49",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3500
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Edit",
+    "start": 1760126726904,
+    "failed": false,
+    "id": "beta-2-48",
+    "turn": 27,
+    "end": 1760126756671,
+    "out": 9768,
+    "err": 177,
+    "ctx": {
+      "id": "beta-2-48",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4433
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Bash",
+    "start": 1760124585800,
+    "failed": false,
+    "id": "gamma-16",
+    "turn": 10,
+    "cls": "lint",
+    "pattern": "just lint",
+    "label": "just lint",
+    "end": 1760124640435,
+    "out": 5423,
+    "err": 142,
+    "ctx": {
+      "id": "gamma-16",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3399
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "REPL",
+    "start": 1760122192987,
+    "failed": false,
+    "id": "beta-2-47",
+    "turn": 26,
+    "end": 1760122211670,
+    "out": 2743,
+    "err": 300,
+    "ctx": {
+      "id": "beta-2-47",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2130
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "WebFetch",
+    "start": 1760115638992,
+    "failed": false,
+    "id": "beta-2-46",
+    "turn": 24,
+    "end": 1760115682616,
+    "out": 3758,
+    "err": 242,
+    "ctx": {
+      "id": "beta-2-46",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 665
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Skill",
+    "start": 1760115605369,
+    "failed": false,
+    "id": "beta-2-45",
+    "turn": 24,
+    "label": "ship-pr",
+    "end": 1760115638599,
+    "out": 3178,
+    "err": 46,
+    "ctx": {
+      "id": "beta-2-45",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2792
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1760115545583,
+    "failed": true,
+    "id": "beta-2-44",
+    "turn": 24,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1760115602608,
+    "out": 39,
+    "fail": "denied",
+    "ctx": {
+      "id": "beta-2-44",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4701
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Grep",
+    "start": 1760115502611,
+    "failed": false,
+    "id": "beta-2-43",
+    "turn": 24,
+    "end": 1760115543737,
+    "out": 17087,
+    "err": 243,
+    "ctx": {
+      "id": "beta-2-43",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1445
+    }
+  },
+  {
+    "ws": "delta",
+    "tool": "Bash",
+    "start": 1760011309767,
+    "failed": false,
+    "id": "delta-13",
+    "turn": 6,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1760011366369,
+    "out": 67,
+    "err": 274,
+    "ctx": {
+      "id": "delta-13",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 992
+    }
+  },
+  {
+    "ws": "delta",
+    "tool": "Bash",
+    "start": 1760011264357,
+    "failed": false,
+    "id": "delta-12",
+    "turn": 6,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1760011305989,
+    "out": 6019,
+    "err": 105,
+    "ctx": {
+      "id": "delta-12",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3671
+    }
+  },
+  {
+    "ws": "delta",
+    "tool": "Grep",
+    "start": 1760009481598,
+    "failed": true,
+    "id": "delta-11",
+    "turn": 5,
+    "end": 1760009519268,
+    "out": 42,
+    "fail": "denied",
+    "ctx": {
+      "id": "delta-11",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3966
+    }
+  },
+  {
+    "ws": "delta",
+    "tool": "Edit",
+    "start": 1760008233649,
+    "failed": false,
+    "id": "delta-10",
+    "turn": 4,
+    "end": 1760008275769,
+    "out": 10663,
+    "err": 78,
+    "ctx": {
+      "id": "delta-10",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3115
+    }
+  },
+  {
+    "ws": "delta",
+    "tool": "Skill",
+    "start": 1760008214063,
+    "failed": false,
+    "id": "delta-9",
+    "turn": 4,
+    "label": "loop-item",
+    "end": 1760008233539,
+    "out": 18633,
+    "err": 262,
+    "ctx": {
+      "id": "delta-9",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1497
+    }
+  },
+  {
+    "ws": "delta",
+    "tool": "Edit",
+    "start": 1760008163730,
+    "failed": true,
+    "id": "delta-8",
+    "turn": 4,
+    "end": 1760008210562,
+    "out": 31,
+    "fail": "timeout",
+    "ctx": {
+      "id": "delta-8",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 483
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1760006167892,
+    "failed": false,
+    "id": "alpha-136",
+    "turn": 60,
+    "cls": "lint",
+    "pattern": "just lint",
+    "label": "just lint",
+    "end": 1760006207383,
+    "out": 16779,
+    "err": 158,
+    "ctx": {
+      "id": "alpha-136",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3560
+    }
+  },
+  {
+    "ws": "delta",
+    "tool": "WebFetch",
+    "start": 1760003248177,
+    "failed": false,
+    "id": "delta-7",
+    "turn": 3,
+    "end": 1760003299155,
+    "out": 14107,
+    "err": 109,
+    "ctx": {
+      "id": "delta-7",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 827
+    }
+  },
+  {
+    "ws": "delta",
+    "tool": "Grep",
+    "start": 1760003198930,
+    "failed": true,
+    "id": "delta-6",
+    "turn": 3,
+    "end": 1760003245392,
+    "out": 90,
+    "fail": "denied",
+    "ctx": {
+      "id": "delta-6",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2053
+    }
+  },
+  {
+    "ws": "delta",
+    "tool": "Skill",
+    "start": 1760003135200,
+    "failed": false,
+    "id": "delta-5",
+    "turn": 3,
+    "label": "loop-item",
+    "end": 1760003195183,
+    "out": 16049,
+    "err": 271,
+    "ctx": {
+      "id": "delta-5",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2510
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1760002512411,
+    "failed": false,
+    "id": "alpha-135",
+    "turn": 59,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1760002563699,
+    "out": 231,
+    "err": 261,
+    "ctx": {
+      "id": "alpha-135",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4479
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1760002456122,
+    "failed": false,
+    "id": "alpha-134",
+    "turn": 59,
+    "cls": "git",
+    "pattern": "git status",
+    "label": "git status",
+    "end": 1760002509394,
+    "out": 5299,
+    "err": 125,
+    "ctx": {
+      "id": "alpha-134",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 93
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1760002409976,
+    "failed": false,
+    "id": "alpha-133",
+    "turn": 59,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1760002452462,
+    "out": 3450,
+    "err": 250,
+    "ctx": {
+      "id": "alpha-133",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1393
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1760002400852,
+    "failed": false,
+    "id": "alpha-132",
+    "turn": 59,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1760002408079,
+    "out": 18248,
+    "err": 49,
+    "ctx": {
+      "id": "alpha-132",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 789
+    }
+  },
+  {
+    "ws": "delta",
+    "tool": "REPL",
+    "start": 1760001841434,
+    "failed": false,
+    "id": "delta-4",
+    "turn": 2,
+    "end": 1760001872036,
+    "out": 4021,
+    "err": 232,
+    "ctx": {
+      "id": "delta-4",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2493
+    }
+  },
+  {
+    "ws": "delta",
+    "tool": "Read",
+    "start": 1760001802909,
+    "failed": false,
+    "id": "delta-3",
+    "turn": 2,
+    "end": 1760001841171,
+    "out": 18748,
+    "err": 293,
+    "ctx": {
+      "id": "delta-3",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1728
+    }
+  },
+  {
+    "ws": "delta",
+    "tool": "Bash",
+    "start": 1760001454612,
+    "failed": false,
+    "id": "delta-2",
+    "turn": 1,
+    "cls": "git",
+    "pattern": "git status",
+    "label": "git status",
+    "end": 1760001497087,
+    "out": 17588,
+    "err": 191,
+    "ctx": {
+      "id": "delta-2",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3702
+    }
+  },
+  {
+    "ws": "delta",
+    "tool": "Bash",
+    "start": 1760001441342,
+    "failed": false,
+    "id": "delta-1",
+    "turn": 1,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1760001453319,
+    "out": 9109,
+    "err": 9,
+    "ctx": {
+      "id": "delta-1",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3132
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Read",
+    "start": 1760000801798,
+    "failed": false,
+    "id": "alpha-131",
+    "turn": 58,
+    "end": 1760000842044,
+    "out": 18352,
+    "err": 163,
+    "ctx": {
+      "id": "alpha-131",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2363
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1760000758320,
+    "failed": false,
+    "id": "alpha-130",
+    "turn": 58,
+    "cls": "git",
+    "pattern": "git status",
+    "label": "git status",
+    "end": 1760000799233,
+    "out": 19006,
+    "err": 137,
+    "ctx": {
+      "id": "alpha-130",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1229
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759997857790,
+    "failed": false,
+    "id": "alpha-129",
+    "turn": 57,
+    "cls": "lint",
+    "pattern": "just lint",
+    "label": "just lint",
+    "end": 1759997872730,
+    "out": 10670,
+    "err": 277,
+    "ctx": {
+      "id": "alpha-129",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 744
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759997805179,
+    "failed": false,
+    "id": "alpha-128",
+    "turn": 57,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1759997855911,
+    "out": 4989,
+    "err": 166,
+    "ctx": {
+      "id": "alpha-128",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3717
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Read",
+    "start": 1759997776707,
+    "failed": false,
+    "id": "alpha-127",
+    "turn": 57,
+    "end": 1759997801217,
+    "out": 6975,
+    "err": 135,
+    "ctx": {
+      "id": "alpha-127",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3397
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Read",
+    "start": 1759997749700,
+    "failed": true,
+    "id": "alpha-126",
+    "turn": 57,
+    "end": 1759997774536,
+    "out": 89,
+    "fail": "timeout",
+    "ctx": {
+      "id": "alpha-126",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3184
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "AskUserQuestion",
+    "start": 1759992299878,
+    "failed": false,
+    "id": "alpha-125",
+    "turn": 56,
+    "end": 1759992386532,
+    "out": 10084,
+    "err": 236,
+    "ctx": {
+      "id": "alpha-125",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 17
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "REPL",
+    "start": 1759992242384,
+    "failed": false,
+    "id": "alpha-124",
+    "turn": 56,
+    "end": 1759992299573,
+    "out": 754,
+    "err": 164,
+    "ctx": {
+      "id": "alpha-124",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1318
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "WebFetch",
+    "start": 1759992180437,
+    "failed": false,
+    "id": "alpha-123",
+    "turn": 56,
+    "end": 1759992240428,
+    "out": 13213,
+    "err": 246,
+    "ctx": {
+      "id": "alpha-123",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 702
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "AskUserQuestion",
+    "start": 1759970513078,
+    "failed": false,
+    "id": "alpha-122",
+    "turn": 55,
+    "end": 1759970575806,
+    "out": 8830,
+    "err": 104,
+    "ctx": {
+      "id": "alpha-122",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1512
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Skill",
+    "start": 1759970441357,
+    "failed": false,
+    "id": "alpha-121",
+    "turn": 55,
+    "label": "ship-pr",
+    "end": 1759970512575,
+    "out": 19047,
+    "err": 38,
+    "ctx": {
+      "id": "alpha-121",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 158
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Skill",
+    "start": 1759962840491,
+    "failed": true,
+    "id": "alpha-120",
+    "turn": 53,
+    "label": "loop-item",
+    "end": 1759962862210,
+    "out": 29,
+    "fail": "timeout",
+    "ctx": {
+      "id": "alpha-120",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2467
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Bash",
+    "start": 1759958950613,
+    "failed": false,
+    "id": "gamma-15",
+    "turn": 9,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1759958977003,
+    "out": 11056,
+    "err": 95,
+    "ctx": {
+      "id": "gamma-15",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1833
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "WebFetch",
+    "start": 1759958906988,
+    "failed": true,
+    "id": "gamma-14",
+    "turn": 9,
+    "end": 1759958950501,
+    "out": 29,
+    "fail": "timeout",
+    "ctx": {
+      "id": "gamma-14",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4299
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "WebFetch",
+    "start": 1759958902907,
+    "failed": true,
+    "id": "gamma-13",
+    "turn": 9,
+    "end": 1759958903828,
+    "out": 36,
+    "fail": "timeout",
+    "ctx": {
+      "id": "gamma-13",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3287
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "AskUserQuestion",
+    "start": 1759958415343,
+    "failed": false,
+    "id": "alpha-119",
+    "turn": 52,
+    "end": 1759958457151,
+    "out": 4022,
+    "err": 150,
+    "ctx": {
+      "id": "alpha-119",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4743
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Read",
+    "start": 1759958363283,
+    "failed": false,
+    "id": "alpha-118",
+    "turn": 52,
+    "end": 1759958412031,
+    "out": 15228,
+    "err": 248,
+    "ctx": {
+      "id": "alpha-118",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1116
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Bash",
+    "start": 1759954330623,
+    "failed": true,
+    "id": "gamma-12",
+    "turn": 8,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759954335508,
+    "out": 60,
+    "fail": "timeout",
+    "ctx": {
+      "id": "gamma-12",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4051
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "REPL",
+    "start": 1759954314059,
+    "failed": false,
+    "id": "gamma-11",
+    "turn": 8,
+    "end": 1759954327464,
+    "out": 6511,
+    "err": 108,
+    "ctx": {
+      "id": "gamma-11",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2035
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "REPL",
+    "start": 1759952338246,
+    "failed": false,
+    "id": "gamma-10",
+    "turn": 7,
+    "end": 1759952386674,
+    "out": 17164,
+    "err": 237,
+    "ctx": {
+      "id": "gamma-10",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4804
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Edit",
+    "start": 1759949797843,
+    "failed": false,
+    "id": "gamma-9",
+    "turn": 6,
+    "end": 1759949810843,
+    "out": 18301,
+    "err": 57,
+    "ctx": {
+      "id": "gamma-9",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3306
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "REPL",
+    "start": 1759949728662,
+    "failed": false,
+    "id": "gamma-8",
+    "turn": 6,
+    "end": 1759949796979,
+    "out": 17741,
+    "err": 243,
+    "ctx": {
+      "id": "gamma-8",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4748
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "REPL",
+    "start": 1759949681195,
+    "failed": false,
+    "id": "gamma-7",
+    "turn": 6,
+    "end": 1759949728123,
+    "out": 18290,
+    "err": 240,
+    "ctx": {
+      "id": "gamma-7",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 187
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Read",
+    "start": 1759947448586,
+    "failed": false,
+    "id": "beta-2-42",
+    "turn": 23,
+    "end": 1759947500825,
+    "out": 10855,
+    "err": 295,
+    "ctx": {
+      "id": "beta-2-42",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2834
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "REPL",
+    "start": 1759947397072,
+    "failed": false,
+    "id": "beta-2-41",
+    "turn": 23,
+    "end": 1759947445419,
+    "out": 10964,
+    "err": 238,
+    "ctx": {
+      "id": "beta-2-41",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1922
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Bash",
+    "start": 1759944603310,
+    "failed": false,
+    "id": "gamma-6",
+    "turn": 5,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1759944637787,
+    "out": 9744,
+    "err": 230,
+    "ctx": {
+      "id": "gamma-6",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1502
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Bash",
+    "start": 1759944553394,
+    "failed": false,
+    "id": "gamma-5",
+    "turn": 5,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759944602842,
+    "out": 16443,
+    "err": 239,
+    "ctx": {
+      "id": "gamma-5",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2988
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "REPL",
+    "start": 1759944519520,
+    "failed": false,
+    "id": "gamma-4",
+    "turn": 5,
+    "end": 1759944552375,
+    "out": 19627,
+    "err": 245,
+    "ctx": {
+      "id": "gamma-4",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2825
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "WebFetch",
+    "start": 1759944500595,
+    "failed": false,
+    "id": "gamma-3",
+    "turn": 5,
+    "end": 1759944516190,
+    "out": 2244,
+    "err": 65,
+    "ctx": {
+      "id": "gamma-3",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1011
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "Read",
+    "start": 1759931799475,
+    "failed": false,
+    "id": "gamma-2",
+    "turn": 2,
+    "end": 1759931812172,
+    "out": 3958,
+    "err": 108,
+    "ctx": {
+      "id": "gamma-2",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2676
+    }
+  },
+  {
+    "ws": "gamma",
+    "tool": "REPL",
+    "start": 1759929502862,
+    "failed": false,
+    "id": "gamma-1",
+    "turn": 1,
+    "end": 1759929574763,
+    "out": 6924,
+    "err": 251,
+    "ctx": {
+      "id": "gamma-1",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2622
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1759870566941,
+    "failed": false,
+    "id": "beta-2-40",
+    "turn": 22,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759870590569,
+    "out": 17101,
+    "err": 53,
+    "ctx": {
+      "id": "beta-2-40",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2621
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1759870559359,
+    "failed": false,
+    "id": "beta-2-39",
+    "turn": 22,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759870566526,
+    "out": 12233,
+    "err": 114,
+    "ctx": {
+      "id": "beta-2-39",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3696
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Read",
+    "start": 1759865696623,
+    "failed": false,
+    "id": "beta-2-38",
+    "turn": 21,
+    "end": 1759865709592,
+    "out": 11601,
+    "err": 64,
+    "ctx": {
+      "id": "beta-2-38",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4861
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1759865664493,
+    "failed": false,
+    "id": "beta-2-37",
+    "turn": 21,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1759865693714,
+    "out": 14630,
+    "err": 23,
+    "ctx": {
+      "id": "beta-2-37",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 470
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "REPL",
+    "start": 1759864459672,
+    "failed": false,
+    "id": "beta-2-36",
+    "turn": 20,
+    "end": 1759864501668,
+    "out": 12971,
+    "err": 53,
+    "ctx": {
+      "id": "beta-2-36",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1822
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Grep",
+    "start": 1759864397070,
+    "failed": false,
+    "id": "beta-2-35",
+    "turn": 20,
+    "end": 1759864456007,
+    "out": 6518,
+    "err": 291,
+    "ctx": {
+      "id": "beta-2-35",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1884
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1759864392190,
+    "failed": false,
+    "id": "beta-2-34",
+    "turn": 20,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759864396324,
+    "out": 19934,
+    "err": 163,
+    "ctx": {
+      "id": "beta-2-34",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 385
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1759864332134,
+    "failed": false,
+    "id": "beta-2-33",
+    "turn": 20,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759864391233,
+    "out": 9170,
+    "err": 47,
+    "ctx": {
+      "id": "beta-2-33",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1540
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Skill",
+    "start": 1759860038675,
+    "failed": false,
+    "id": "beta-2-32",
+    "turn": 19,
+    "label": "ship-pr",
+    "end": 1759860048319,
+    "out": 11587,
+    "err": 83,
+    "ctx": {
+      "id": "beta-2-32",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1580
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "AskUserQuestion",
+    "start": 1759850133112,
+    "failed": false,
+    "id": "beta-2-31",
+    "turn": 17,
+    "end": 1759850190241,
+    "out": 2772,
+    "err": 28,
+    "ctx": {
+      "id": "beta-2-31",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1789
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Read",
+    "start": 1759850124086,
+    "failed": false,
+    "id": "beta-2-30",
+    "turn": 17,
+    "end": 1759850132570,
+    "out": 15924,
+    "err": 43,
+    "ctx": {
+      "id": "beta-2-30",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4296
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Grep",
+    "start": 1759846151703,
+    "failed": false,
+    "id": "beta-2-29",
+    "turn": 16,
+    "end": 1759846159834,
+    "out": 2648,
+    "err": 169,
+    "ctx": {
+      "id": "beta-2-29",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1742
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1759781189723,
+    "failed": false,
+    "id": "beta-2-28",
+    "turn": 15,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759781241396,
+    "out": 3960,
+    "err": 165,
+    "ctx": {
+      "id": "beta-2-28",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1288
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "REPL",
+    "start": 1759781175345,
+    "failed": false,
+    "id": "beta-2-27",
+    "turn": 15,
+    "end": 1759781185824,
+    "out": 19453,
+    "err": 284,
+    "ctx": {
+      "id": "beta-2-27",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4046
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1759781167072,
+    "failed": false,
+    "id": "beta-2-26",
+    "turn": 15,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1759781174474,
+    "out": 1142,
+    "err": 160,
+    "ctx": {
+      "id": "beta-2-26",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2204
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Edit",
+    "start": 1759780618565,
+    "failed": false,
+    "id": "beta-2-25",
+    "turn": 13,
+    "end": 1759780626202,
+    "out": 12707,
+    "err": 237,
+    "ctx": {
+      "id": "beta-2-25",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2781
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Grep",
+    "start": 1759780600554,
+    "failed": false,
+    "id": "beta-2-24",
+    "turn": 13,
+    "end": 1759780617601,
+    "out": 8234,
+    "err": 294,
+    "ctx": {
+      "id": "beta-2-24",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1846
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Read",
+    "start": 1759780574782,
+    "failed": false,
+    "id": "beta-2-23",
+    "turn": 13,
+    "end": 1759780598891,
+    "out": 8144,
+    "err": 42,
+    "ctx": {
+      "id": "beta-2-23",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2738
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1759776159976,
+    "failed": false,
+    "id": "beta-2-22",
+    "turn": 11,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759776188922,
+    "out": 12390,
+    "err": 190,
+    "ctx": {
+      "id": "beta-2-22",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2485
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Edit",
+    "start": 1759776101448,
+    "failed": false,
+    "id": "beta-2-21",
+    "turn": 11,
+    "end": 1759776156863,
+    "out": 19654,
+    "err": 71,
+    "ctx": {
+      "id": "beta-2-21",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3195
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1759776083241,
+    "failed": false,
+    "id": "beta-2-20",
+    "turn": 11,
+    "cls": "git",
+    "pattern": "git status",
+    "label": "git status",
+    "end": 1759776098772,
+    "out": 11506,
+    "err": 40,
+    "ctx": {
+      "id": "beta-2-20",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2823
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Edit",
+    "start": 1759774986195,
+    "failed": false,
+    "id": "beta-2-19",
+    "turn": 10,
+    "end": 1759775010626,
+    "out": 16129,
+    "err": 22,
+    "ctx": {
+      "id": "beta-2-19",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1745
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1759774934566,
+    "failed": false,
+    "id": "beta-2-18",
+    "turn": 10,
+    "cls": "lint",
+    "pattern": "just lint",
+    "label": "just lint",
+    "end": 1759774985710,
+    "out": 2113,
+    "err": 165,
+    "ctx": {
+      "id": "beta-2-18",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3738
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "WebFetch",
+    "start": 1759774899471,
+    "failed": false,
+    "id": "alpha-117",
+    "turn": 50,
+    "end": 1759774901269,
+    "out": 5059,
+    "err": 235,
+    "ctx": {
+      "id": "alpha-117",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1890
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "WebFetch",
+    "start": 1759774892825,
+    "failed": false,
+    "id": "beta-2-17",
+    "turn": 10,
+    "end": 1759774930609,
+    "out": 9337,
+    "err": 67,
+    "ctx": {
+      "id": "beta-2-17",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4365
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Edit",
+    "start": 1759774836562,
+    "failed": false,
+    "id": "alpha-116",
+    "turn": 50,
+    "end": 1759774896125,
+    "out": 479,
+    "err": 41,
+    "ctx": {
+      "id": "alpha-116",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1263
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759774781385,
+    "failed": false,
+    "id": "alpha-115",
+    "turn": 50,
+    "cls": "git",
+    "pattern": "git status",
+    "label": "git status",
+    "end": 1759774835282,
+    "out": 7200,
+    "err": 199,
+    "ctx": {
+      "id": "alpha-115",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1487
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "WebFetch",
+    "start": 1759774041202,
+    "failed": true,
+    "id": "alpha-114",
+    "turn": 49,
+    "end": 1759774060083,
+    "out": 52,
+    "fail": "timeout",
+    "ctx": {
+      "id": "alpha-114",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 121
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Edit",
+    "start": 1759773987879,
+    "failed": false,
+    "id": "alpha-113",
+    "turn": 49,
+    "end": 1759774038744,
+    "out": 18072,
+    "err": 144,
+    "ctx": {
+      "id": "alpha-113",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3834
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Grep",
+    "start": 1759773926297,
+    "failed": false,
+    "id": "alpha-112",
+    "turn": 49,
+    "end": 1759773986011,
+    "out": 7342,
+    "err": 217,
+    "ctx": {
+      "id": "alpha-112",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3383
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Grep",
+    "start": 1759773877666,
+    "failed": false,
+    "id": "alpha-111",
+    "turn": 49,
+    "end": 1759773923513,
+    "out": 574,
+    "err": 59,
+    "ctx": {
+      "id": "alpha-111",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3678
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "WebFetch",
+    "start": 1759772191460,
+    "failed": false,
+    "id": "beta-2-16",
+    "turn": 9,
+    "end": 1759772246771,
+    "out": 12796,
+    "err": 91,
+    "ctx": {
+      "id": "beta-2-16",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 144
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "REPL",
+    "start": 1759772131329,
+    "failed": false,
+    "id": "beta-2-15",
+    "turn": 9,
+    "end": 1759772190210,
+    "out": 5943,
+    "err": 188,
+    "ctx": {
+      "id": "beta-2-15",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4510
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Grep",
+    "start": 1759769243920,
+    "failed": true,
+    "id": "alpha-110",
+    "turn": 48,
+    "end": 1759769303886,
+    "out": 74,
+    "fail": "exit",
+    "ctx": {
+      "id": "alpha-110",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3044
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Edit",
+    "start": 1759769192825,
+    "failed": false,
+    "id": "alpha-109",
+    "turn": 48,
+    "end": 1759769241171,
+    "out": 7254,
+    "err": 149,
+    "ctx": {
+      "id": "alpha-109",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2033
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Read",
+    "start": 1759769170317,
+    "failed": false,
+    "id": "alpha-108",
+    "turn": 48,
+    "end": 1759769189090,
+    "out": 2323,
+    "err": 289,
+    "ctx": {
+      "id": "alpha-108",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4778
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1759768487491,
+    "failed": false,
+    "id": "beta-2-14",
+    "turn": 8,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759768517675,
+    "out": 1726,
+    "err": 167,
+    "ctx": {
+      "id": "beta-2-14",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2281
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Edit",
+    "start": 1759767054282,
+    "failed": false,
+    "id": "beta-2-13",
+    "turn": 7,
+    "end": 1759767101704,
+    "out": 12220,
+    "err": 228,
+    "ctx": {
+      "id": "beta-2-13",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 346
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Grep",
+    "start": 1759764311599,
+    "failed": false,
+    "id": "alpha-107",
+    "turn": 47,
+    "end": 1759764369862,
+    "out": 2133,
+    "err": 251,
+    "ctx": {
+      "id": "alpha-107",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3018
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "REPL",
+    "start": 1759764275996,
+    "failed": false,
+    "id": "alpha-106",
+    "turn": 47,
+    "end": 1759764311257,
+    "out": 3813,
+    "err": 252,
+    "ctx": {
+      "id": "alpha-106",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2167
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1759761953664,
+    "failed": false,
+    "id": "beta-2-12",
+    "turn": 6,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1759762008529,
+    "out": 17262,
+    "err": 100,
+    "ctx": {
+      "id": "beta-2-12",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3405
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Grep",
+    "start": 1759759352244,
+    "failed": false,
+    "id": "alpha-105",
+    "turn": 46,
+    "end": 1759759393167,
+    "out": 19505,
+    "err": 300,
+    "ctx": {
+      "id": "alpha-105",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3479
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Skill",
+    "start": 1759759313649,
+    "failed": true,
+    "id": "alpha-104",
+    "turn": 46,
+    "label": "ship-pr",
+    "end": 1759759351177,
+    "out": 35,
+    "fail": "denied",
+    "ctx": {
+      "id": "alpha-104",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 669
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Skill",
+    "start": 1759757574171,
+    "failed": false,
+    "id": "beta-2-11",
+    "turn": 5,
+    "label": "ship-pr",
+    "end": 1759757626705,
+    "out": 2394,
+    "err": 101,
+    "ctx": {
+      "id": "beta-2-11",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 120
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1759757512357,
+    "failed": false,
+    "id": "beta-2-10",
+    "turn": 5,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759757572104,
+    "out": 8244,
+    "err": 175,
+    "ctx": {
+      "id": "beta-2-10",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 456
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "REPL",
+    "start": 1759757467799,
+    "failed": false,
+    "id": "beta-2-9",
+    "turn": 5,
+    "end": 1759757509354,
+    "out": 11602,
+    "err": 274,
+    "ctx": {
+      "id": "beta-2-9",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3530
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "WebFetch",
+    "start": 1759757411256,
+    "failed": false,
+    "id": "beta-2-8",
+    "turn": 5,
+    "end": 1759757467671,
+    "out": 9616,
+    "err": 170,
+    "ctx": {
+      "id": "beta-2-8",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2203
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Grep",
+    "start": 1759757365788,
+    "failed": false,
+    "id": "beta-2-7",
+    "turn": 5,
+    "end": 1759757408268,
+    "out": 8682,
+    "err": 184,
+    "ctx": {
+      "id": "beta-2-7",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4174
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "WebFetch",
+    "start": 1759755367036,
+    "failed": false,
+    "id": "beta-2-6",
+    "turn": 4,
+    "end": 1759755377072,
+    "out": 3005,
+    "err": 147,
+    "ctx": {
+      "id": "beta-2-6",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3503
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1759755360811,
+    "failed": false,
+    "id": "beta-2-5",
+    "turn": 4,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759755364227,
+    "out": 7103,
+    "err": 250,
+    "ctx": {
+      "id": "beta-2-5",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1609
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Skill",
+    "start": 1759755305783,
+    "failed": false,
+    "id": "beta-2-4",
+    "turn": 4,
+    "label": "loop-item",
+    "end": 1759755356891,
+    "out": 10268,
+    "err": 201,
+    "ctx": {
+      "id": "beta-2-4",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1175
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Edit",
+    "start": 1759754621793,
+    "failed": false,
+    "id": "alpha-103",
+    "turn": 45,
+    "end": 1759754627043,
+    "out": 17427,
+    "err": 33,
+    "ctx": {
+      "id": "alpha-103",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4369
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759753096789,
+    "failed": false,
+    "id": "alpha-102",
+    "turn": 44,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1759753117711,
+    "out": 13754,
+    "err": 51,
+    "ctx": {
+      "id": "alpha-102",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 340
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Edit",
+    "start": 1759753059241,
+    "failed": false,
+    "id": "alpha-101",
+    "turn": 44,
+    "end": 1759753095772,
+    "out": 7512,
+    "err": 77,
+    "ctx": {
+      "id": "alpha-101",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1591
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "WebFetch",
+    "start": 1759753035259,
+    "failed": false,
+    "id": "alpha-100",
+    "turn": 44,
+    "end": 1759753056890,
+    "out": 1901,
+    "err": 100,
+    "ctx": {
+      "id": "alpha-100",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1968
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Read",
+    "start": 1759753000340,
+    "failed": false,
+    "id": "alpha-99",
+    "turn": 44,
+    "end": 1759753031649,
+    "out": 9871,
+    "err": 296,
+    "ctx": {
+      "id": "alpha-99",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 433
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Edit",
+    "start": 1759752955606,
+    "failed": false,
+    "id": "alpha-98",
+    "turn": 44,
+    "end": 1759752999442,
+    "out": 8026,
+    "err": 282,
+    "ctx": {
+      "id": "alpha-98",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4647
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Edit",
+    "start": 1759752671477,
+    "failed": false,
+    "id": "beta-2-3",
+    "turn": 3,
+    "end": 1759752702123,
+    "out": 17585,
+    "err": 55,
+    "ctx": {
+      "id": "beta-2-3",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3434
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Read",
+    "start": 1759749296990,
+    "failed": false,
+    "id": "beta-2-2",
+    "turn": 2,
+    "end": 1759749309140,
+    "out": 11662,
+    "err": 91,
+    "ctx": {
+      "id": "beta-2-2",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2637
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Grep",
+    "start": 1759748272528,
+    "failed": false,
+    "id": "alpha-97",
+    "turn": 43,
+    "end": 1759748323120,
+    "out": 982,
+    "err": 203,
+    "ctx": {
+      "id": "alpha-97",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4867
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759748261638,
+    "failed": false,
+    "id": "alpha-96",
+    "turn": 43,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759748270638,
+    "out": 6575,
+    "err": 235,
+    "ctx": {
+      "id": "alpha-96",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 51
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759746552997,
+    "failed": false,
+    "id": "alpha-95",
+    "turn": 42,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1759746559659,
+    "out": 17762,
+    "err": 199,
+    "ctx": {
+      "id": "alpha-95",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4440
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Grep",
+    "start": 1759746513314,
+    "failed": false,
+    "id": "alpha-94",
+    "turn": 42,
+    "end": 1759746550524,
+    "out": 7594,
+    "err": 179,
+    "ctx": {
+      "id": "alpha-94",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3183
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Skill",
+    "start": 1759746491499,
+    "failed": false,
+    "id": "alpha-93",
+    "turn": 42,
+    "label": "loop-item",
+    "end": 1759746511993,
+    "out": 9900,
+    "err": 271,
+    "ctx": {
+      "id": "alpha-93",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 615
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Skill",
+    "start": 1759746470893,
+    "failed": false,
+    "id": "alpha-92",
+    "turn": 42,
+    "label": "loop-item",
+    "end": 1759746487779,
+    "out": 13205,
+    "err": 161,
+    "ctx": {
+      "id": "alpha-92",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4508
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Skill",
+    "start": 1759746417757,
+    "failed": false,
+    "id": "alpha-91",
+    "turn": 42,
+    "label": "loop-item",
+    "end": 1759746468812,
+    "out": 3565,
+    "err": 296,
+    "ctx": {
+      "id": "alpha-91",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1370
+    }
+  },
+  {
+    "ws": "beta-2",
+    "tool": "Bash",
+    "start": 1759745361967,
+    "failed": false,
+    "id": "beta-2-1",
+    "turn": 1,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759745376162,
+    "out": 16613,
+    "err": 261,
+    "ctx": {
+      "id": "beta-2-1",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2816
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759741757686,
+    "failed": false,
+    "id": "alpha-90",
+    "turn": 41,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759741772753,
+    "out": 12055,
+    "err": 116,
+    "ctx": {
+      "id": "alpha-90",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1432
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759738496023,
+    "failed": false,
+    "id": "alpha-89",
+    "turn": 40,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1759738512050,
+    "out": 6409,
+    "err": 11,
+    "ctx": {
+      "id": "alpha-89",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2910
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759738471421,
+    "failed": false,
+    "id": "alpha-88",
+    "turn": 40,
+    "cls": "lint",
+    "pattern": "just lint",
+    "label": "just lint",
+    "end": 1759738494120,
+    "out": 17754,
+    "err": 8,
+    "ctx": {
+      "id": "alpha-88",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1855
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759738439422,
+    "failed": false,
+    "id": "alpha-87",
+    "turn": 40,
+    "cls": "lint",
+    "pattern": "just lint",
+    "label": "just lint",
+    "end": 1759738468094,
+    "out": 3430,
+    "err": 187,
+    "ctx": {
+      "id": "alpha-87",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3257
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Skill",
+    "start": 1759738424480,
+    "failed": false,
+    "id": "alpha-86",
+    "turn": 40,
+    "label": "ship-pr",
+    "end": 1759738437033,
+    "out": 17592,
+    "err": 193,
+    "ctx": {
+      "id": "alpha-86",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4212
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759733717914,
+    "failed": false,
+    "id": "alpha-85",
+    "turn": 39,
+    "cls": "lint",
+    "pattern": "just lint",
+    "label": "just lint",
+    "end": 1759733726780,
+    "out": 8022,
+    "err": 17,
+    "ctx": {
+      "id": "alpha-85",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4683
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Grep",
+    "start": 1759733704353,
+    "failed": false,
+    "id": "alpha-84",
+    "turn": 39,
+    "end": 1759733716431,
+    "out": 1578,
+    "err": 43,
+    "ctx": {
+      "id": "alpha-84",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2603
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Edit",
+    "start": 1759733665549,
+    "failed": false,
+    "id": "alpha-83",
+    "turn": 39,
+    "end": 1759733703268,
+    "out": 12228,
+    "err": 232,
+    "ctx": {
+      "id": "alpha-83",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3017
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759733641451,
+    "failed": false,
+    "id": "alpha-82",
+    "turn": 39,
+    "cls": "lint",
+    "pattern": "just lint",
+    "label": "just lint",
+    "end": 1759733661761,
+    "out": 1538,
+    "err": 292,
+    "ctx": {
+      "id": "alpha-82",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2886
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "WebFetch",
+    "start": 1759728893806,
+    "failed": false,
+    "id": "alpha-81",
+    "turn": 38,
+    "end": 1759728897890,
+    "out": 14054,
+    "err": 53,
+    "ctx": {
+      "id": "alpha-81",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4084
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759726937223,
+    "failed": false,
+    "id": "alpha-80",
+    "turn": 37,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759726957483,
+    "out": 4740,
+    "err": 69,
+    "ctx": {
+      "id": "alpha-80",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1949
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759726193137,
+    "failed": false,
+    "id": "alpha-79",
+    "turn": 36,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1759726213303,
+    "out": 13908,
+    "err": 284,
+    "ctx": {
+      "id": "alpha-79",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4728
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "REPL",
+    "start": 1759726158004,
+    "failed": false,
+    "id": "alpha-78",
+    "turn": 36,
+    "end": 1759726189597,
+    "out": 18728,
+    "err": 250,
+    "ctx": {
+      "id": "alpha-78",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3566
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "AskUserQuestion",
+    "start": 1759726116846,
+    "failed": false,
+    "id": "alpha-77",
+    "turn": 36,
+    "end": 1759726157809,
+    "out": 3837,
+    "err": 234,
+    "ctx": {
+      "id": "alpha-77",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2821
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "WebFetch",
+    "start": 1759726111142,
+    "failed": false,
+    "id": "alpha-76",
+    "turn": 36,
+    "end": 1759726114106,
+    "out": 7525,
+    "err": 268,
+    "ctx": {
+      "id": "alpha-76",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4887
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Edit",
+    "start": 1759724251878,
+    "failed": true,
+    "id": "alpha-75",
+    "turn": 35,
+    "end": 1759724303340,
+    "out": 17,
+    "fail": "denied",
+    "ctx": {
+      "id": "alpha-75",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3696
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759723866693,
+    "failed": false,
+    "id": "alpha-74",
+    "turn": 34,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759723887159,
+    "out": 9559,
+    "err": 6,
+    "ctx": {
+      "id": "alpha-74",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1218
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759723838945,
+    "failed": false,
+    "id": "alpha-73",
+    "turn": 34,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1759723865535,
+    "out": 16490,
+    "err": 83,
+    "ctx": {
+      "id": "alpha-73",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1631
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759723065217,
+    "failed": false,
+    "id": "alpha-72",
+    "turn": 33,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1759723092831,
+    "out": 16090,
+    "err": 51,
+    "ctx": {
+      "id": "alpha-72",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2741
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759723026354,
+    "failed": false,
+    "id": "alpha-71",
+    "turn": 33,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759723061371,
+    "out": 12671,
+    "err": 101,
+    "ctx": {
+      "id": "alpha-71",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1975
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759723020511,
+    "failed": false,
+    "id": "alpha-70",
+    "turn": 33,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759723025183,
+    "out": 15380,
+    "err": 70,
+    "ctx": {
+      "id": "alpha-70",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3291
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "AskUserQuestion",
+    "start": 1759723010905,
+    "failed": false,
+    "id": "alpha-69",
+    "turn": 33,
+    "end": 1759723018111,
+    "out": 16422,
+    "err": 62,
+    "ctx": {
+      "id": "alpha-69",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3936
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Grep",
+    "start": 1759717585629,
+    "failed": false,
+    "id": "alpha-68",
+    "turn": 32,
+    "end": 1759717644552,
+    "out": 2485,
+    "err": 23,
+    "ctx": {
+      "id": "alpha-68",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4511
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759717522440,
+    "failed": false,
+    "id": "alpha-67",
+    "turn": 32,
+    "cls": "git",
+    "pattern": "git status",
+    "label": "git status",
+    "end": 1759717582174,
+    "out": 7746,
+    "err": 75,
+    "ctx": {
+      "id": "alpha-67",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2224
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "AskUserQuestion",
+    "start": 1759717452509,
+    "failed": false,
+    "id": "alpha-66",
+    "turn": 32,
+    "end": 1759717518909,
+    "out": 5172,
+    "err": 5,
+    "ctx": {
+      "id": "alpha-66",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4955
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759717432722,
+    "failed": false,
+    "id": "alpha-65",
+    "turn": 32,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759717450297,
+    "out": 8693,
+    "err": 221,
+    "ctx": {
+      "id": "alpha-65",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4265
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "WebFetch",
+    "start": 1759715877569,
+    "failed": false,
+    "id": "alpha-64",
+    "turn": 31,
+    "end": 1759715927270,
+    "out": 18971,
+    "err": 19,
+    "ctx": {
+      "id": "alpha-64",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3580
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759713129771,
+    "failed": false,
+    "id": "alpha-63",
+    "turn": 30,
+    "cls": "lint",
+    "pattern": "just lint",
+    "label": "just lint",
+    "end": 1759713173500,
+    "out": 10654,
+    "err": 47,
+    "ctx": {
+      "id": "alpha-63",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 272
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759713110411,
+    "failed": false,
+    "id": "alpha-62",
+    "turn": 30,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1759713125911,
+    "out": 700,
+    "err": 271,
+    "ctx": {
+      "id": "alpha-62",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2493
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759713050205,
+    "failed": false,
+    "id": "alpha-61",
+    "turn": 30,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759713107016,
+    "out": 1490,
+    "err": 21,
+    "ctx": {
+      "id": "alpha-61",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1091
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759713038613,
+    "failed": false,
+    "id": "alpha-60",
+    "turn": 30,
+    "cls": "lint",
+    "pattern": "just lint",
+    "label": "just lint",
+    "end": 1759713048826,
+    "out": 19133,
+    "err": 2,
+    "ctx": {
+      "id": "alpha-60",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3428
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759713032373,
+    "failed": false,
+    "id": "alpha-59",
+    "turn": 30,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759713034826,
+    "out": 16596,
+    "err": 121,
+    "ctx": {
+      "id": "alpha-59",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4582
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Grep",
+    "start": 1759713008152,
+    "failed": false,
+    "id": "alpha-58",
+    "turn": 30,
+    "end": 1759713030702,
+    "out": 815,
+    "err": 299,
+    "ctx": {
+      "id": "alpha-58",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1614
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "REPL",
+    "start": 1759711756374,
+    "failed": false,
+    "id": "alpha-57",
+    "turn": 29,
+    "end": 1759711770141,
+    "out": 7034,
+    "err": 77,
+    "ctx": {
+      "id": "alpha-57",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3039
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759707713665,
+    "failed": false,
+    "id": "alpha-56",
+    "turn": 28,
+    "cls": "git",
+    "pattern": "git status",
+    "label": "git status",
+    "end": 1759707721848,
+    "out": 7961,
+    "err": 208,
+    "ctx": {
+      "id": "alpha-56",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4156
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Grep",
+    "start": 1759557742071,
+    "failed": false,
+    "id": "alpha-55",
+    "turn": 26,
+    "end": 1759557771881,
+    "out": 1995,
+    "err": 213,
+    "ctx": {
+      "id": "alpha-55",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1800
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Skill",
+    "start": 1759557715411,
+    "failed": false,
+    "id": "alpha-54",
+    "turn": 26,
+    "label": "ship-pr",
+    "end": 1759557739590,
+    "out": 10591,
+    "err": 286,
+    "ctx": {
+      "id": "alpha-54",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1395
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759557689597,
+    "failed": false,
+    "id": "alpha-53",
+    "turn": 26,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759557713681,
+    "out": 16340,
+    "err": 9,
+    "ctx": {
+      "id": "alpha-53",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4723
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759557631973,
+    "failed": false,
+    "id": "alpha-52",
+    "turn": 26,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759557685955,
+    "out": 14004,
+    "err": 124,
+    "ctx": {
+      "id": "alpha-52",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1620
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759556580919,
+    "failed": false,
+    "id": "alpha-51",
+    "turn": 25,
+    "cls": "lint",
+    "pattern": "just lint",
+    "label": "just lint",
+    "end": 1759556608360,
+    "out": 12655,
+    "err": 95,
+    "ctx": {
+      "id": "alpha-51",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4086
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759556531455,
+    "failed": false,
+    "id": "alpha-50",
+    "turn": 25,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759556580372,
+    "out": 4740,
+    "err": 153,
+    "ctx": {
+      "id": "alpha-50",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1158
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759552635897,
+    "failed": false,
+    "id": "alpha-49",
+    "turn": 24,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759552681930,
+    "out": 12848,
+    "err": 82,
+    "ctx": {
+      "id": "alpha-49",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4990
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Edit",
+    "start": 1759549382728,
+    "failed": false,
+    "id": "alpha-48",
+    "turn": 23,
+    "end": 1759549385956,
+    "out": 17948,
+    "err": 122,
+    "ctx": {
+      "id": "alpha-48",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 236
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759549318540,
+    "failed": false,
+    "id": "alpha-47",
+    "turn": 23,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1759549381420,
+    "out": 10789,
+    "err": 194,
+    "ctx": {
+      "id": "alpha-47",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 873
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Skill",
+    "start": 1759549294228,
+    "failed": false,
+    "id": "alpha-46",
+    "turn": 23,
+    "label": "loop-item",
+    "end": 1759549318414,
+    "out": 3862,
+    "err": 142,
+    "ctx": {
+      "id": "alpha-46",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 13
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759541827198,
+    "failed": false,
+    "id": "alpha-45",
+    "turn": 21,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759541835890,
+    "out": 16982,
+    "err": 105,
+    "ctx": {
+      "id": "alpha-45",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3848
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759541792764,
+    "failed": false,
+    "id": "alpha-44",
+    "turn": 21,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1759541825587,
+    "out": 5274,
+    "err": 237,
+    "ctx": {
+      "id": "alpha-44",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3361
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759541757440,
+    "failed": false,
+    "id": "alpha-43",
+    "turn": 21,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759541788872,
+    "out": 8519,
+    "err": 81,
+    "ctx": {
+      "id": "alpha-43",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2771
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "REPL",
+    "start": 1759541726143,
+    "failed": false,
+    "id": "alpha-42",
+    "turn": 21,
+    "end": 1759541756148,
+    "out": 16642,
+    "err": 202,
+    "ctx": {
+      "id": "alpha-42",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4272
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "REPL",
+    "start": 1759541674983,
+    "failed": false,
+    "id": "alpha-41",
+    "turn": 21,
+    "end": 1759541724303,
+    "out": 12501,
+    "err": 53,
+    "ctx": {
+      "id": "alpha-41",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1548
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759541441137,
+    "failed": true,
+    "id": "alpha-40",
+    "turn": 20,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759541473142,
+    "out": 48,
+    "fail": "timeout",
+    "ctx": {
+      "id": "alpha-40",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4634
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759541427069,
+    "failed": false,
+    "id": "alpha-39",
+    "turn": 20,
+    "cls": "lint",
+    "pattern": "just lint",
+    "label": "just lint",
+    "end": 1759541437671,
+    "out": 12066,
+    "err": 173,
+    "ctx": {
+      "id": "alpha-39",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 700
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Edit",
+    "start": 1759541389773,
+    "failed": false,
+    "id": "alpha-38",
+    "turn": 20,
+    "end": 1759541425874,
+    "out": 5326,
+    "err": 282,
+    "ctx": {
+      "id": "alpha-38",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3261
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "REPL",
+    "start": 1759540630791,
+    "failed": false,
+    "id": "alpha-37",
+    "turn": 19,
+    "end": 1759540666304,
+    "out": 18794,
+    "err": 214,
+    "ctx": {
+      "id": "alpha-37",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2234
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Read",
+    "start": 1759540612521,
+    "failed": false,
+    "id": "alpha-36",
+    "turn": 19,
+    "end": 1759540628375,
+    "out": 7565,
+    "err": 286,
+    "ctx": {
+      "id": "alpha-36",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2922
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759535299584,
+    "failed": false,
+    "id": "alpha-35",
+    "turn": 18,
+    "cls": "git",
+    "pattern": "git status",
+    "label": "git status",
+    "end": 1759535327641,
+    "out": 10865,
+    "err": 91,
+    "ctx": {
+      "id": "alpha-35",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3842
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Skill",
+    "start": 1759535259925,
+    "failed": false,
+    "id": "alpha-34",
+    "turn": 18,
+    "label": "loop-item",
+    "end": 1759535298650,
+    "out": 2036,
+    "err": 29,
+    "ctx": {
+      "id": "alpha-34",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4087
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759533531872,
+    "failed": false,
+    "id": "alpha-33",
+    "turn": 17,
+    "cls": "lint",
+    "pattern": "just lint",
+    "label": "just lint",
+    "end": 1759533573220,
+    "out": 194,
+    "err": 50,
+    "ctx": {
+      "id": "alpha-33",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3678
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759533474339,
+    "failed": false,
+    "id": "alpha-32",
+    "turn": 17,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759533528931,
+    "out": 5331,
+    "err": 246,
+    "ctx": {
+      "id": "alpha-32",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1286
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759533418318,
+    "failed": false,
+    "id": "alpha-31",
+    "turn": 17,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759533473380,
+    "out": 11473,
+    "err": 264,
+    "ctx": {
+      "id": "alpha-31",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4668
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759532970365,
+    "failed": false,
+    "id": "alpha-30",
+    "turn": 16,
+    "cls": "build",
+    "pattern": "cargo build -p <word>",
+    "label": "cargo build",
+    "end": 1759532990564,
+    "out": 19696,
+    "err": 50,
+    "ctx": {
+      "id": "alpha-30",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2963
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759532923527,
+    "failed": false,
+    "id": "alpha-29",
+    "turn": 16,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759532969530,
+    "out": 5751,
+    "err": 155,
+    "ctx": {
+      "id": "alpha-29",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 411
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Read",
+    "start": 1759487307401,
+    "failed": false,
+    "id": "alpha-28",
+    "turn": 15,
+    "end": 1759487320341,
+    "out": 13974,
+    "err": 53,
+    "ctx": {
+      "id": "alpha-28",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1268
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Skill",
+    "start": 1759487257968,
+    "failed": false,
+    "id": "alpha-27",
+    "turn": 15,
+    "label": "loop-item",
+    "end": 1759487305845,
+    "out": 2451,
+    "err": 182,
+    "ctx": {
+      "id": "alpha-27",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2487
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759487034688,
+    "failed": false,
+    "id": "alpha-26",
+    "turn": 14,
+    "cls": "git",
+    "pattern": "git status",
+    "label": "git status",
+    "end": 1759487070598,
+    "out": 7071,
+    "err": 44,
+    "ctx": {
+      "id": "alpha-26",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3631
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759350176490,
+    "failed": false,
+    "id": "alpha-25",
+    "turn": 13,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759350229975,
+    "out": 17247,
+    "err": 279,
+    "ctx": {
+      "id": "alpha-25",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3409
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759350120690,
+    "failed": false,
+    "id": "alpha-24",
+    "turn": 13,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759350172907,
+    "out": 16851,
+    "err": 95,
+    "ctx": {
+      "id": "alpha-24",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3324
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Edit",
+    "start": 1759346324586,
+    "failed": true,
+    "id": "alpha-23",
+    "turn": 12,
+    "end": 1759346334145,
+    "out": 11,
+    "fail": "denied",
+    "ctx": {
+      "id": "alpha-23",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4165
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "WebFetch",
+    "start": 1759346297008,
+    "failed": false,
+    "id": "alpha-22",
+    "turn": 12,
+    "end": 1759346324341,
+    "out": 13175,
+    "err": 139,
+    "ctx": {
+      "id": "alpha-22",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1475
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "WebFetch",
+    "start": 1759346255106,
+    "failed": false,
+    "id": "alpha-21",
+    "turn": 12,
+    "end": 1759346296290,
+    "out": 4085,
+    "err": 115,
+    "ctx": {
+      "id": "alpha-21",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1706
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "AskUserQuestion",
+    "start": 1759346252536,
+    "failed": false,
+    "id": "alpha-20",
+    "turn": 12,
+    "end": 1759346254600,
+    "out": 19408,
+    "err": 166,
+    "ctx": {
+      "id": "alpha-20",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4542
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759342365610,
+    "failed": false,
+    "id": "alpha-19",
+    "turn": 11,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759342407612,
+    "out": 2277,
+    "err": 61,
+    "ctx": {
+      "id": "alpha-19",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4262
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Read",
+    "start": 1759332240384,
+    "failed": false,
+    "id": "alpha-18",
+    "turn": 9,
+    "end": 1759332279385,
+    "out": 10360,
+    "err": 225,
+    "ctx": {
+      "id": "alpha-18",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3168
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "REPL",
+    "start": 1759331840444,
+    "failed": false,
+    "id": "alpha-17",
+    "turn": 8,
+    "end": 1759331863755,
+    "out": 2882,
+    "err": 137,
+    "ctx": {
+      "id": "alpha-17",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3478
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "REPL",
+    "start": 1759331821535,
+    "failed": false,
+    "id": "alpha-16",
+    "turn": 8,
+    "end": 1759331840067,
+    "out": 3610,
+    "err": 211,
+    "ctx": {
+      "id": "alpha-16",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3754
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Read",
+    "start": 1759322883951,
+    "failed": false,
+    "id": "alpha-15",
+    "turn": 6,
+    "end": 1759322904656,
+    "out": 534,
+    "err": 222,
+    "ctx": {
+      "id": "alpha-15",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1267
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759322852363,
+    "failed": false,
+    "id": "alpha-14",
+    "turn": 6,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759322883122,
+    "out": 4650,
+    "err": 68,
+    "ctx": {
+      "id": "alpha-14",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3522
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759318081832,
+    "failed": true,
+    "id": "alpha-13",
+    "turn": 5,
+    "cls": "lint",
+    "pattern": "just lint",
+    "label": "just lint",
+    "end": 1759318106248,
+    "out": 23,
+    "fail": "exit",
+    "ctx": {
+      "id": "alpha-13",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4740
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759318029045,
+    "failed": false,
+    "id": "alpha-12",
+    "turn": 5,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759318080304,
+    "out": 19317,
+    "err": 42,
+    "ctx": {
+      "id": "alpha-12",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1444
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Edit",
+    "start": 1759317979988,
+    "failed": false,
+    "id": "alpha-11",
+    "turn": 5,
+    "end": 1759318025561,
+    "out": 3839,
+    "err": 70,
+    "ctx": {
+      "id": "alpha-11",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1313
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Skill",
+    "start": 1759314917704,
+    "failed": false,
+    "id": "alpha-10",
+    "turn": 3,
+    "label": "loop-item",
+    "end": 1759314974095,
+    "out": 16199,
+    "err": 208,
+    "ctx": {
+      "id": "alpha-10",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3223
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759314889159,
+    "failed": true,
+    "id": "alpha-9",
+    "turn": 3,
+    "cls": "test",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759314915384,
+    "out": 41,
+    "fail": "timeout",
+    "ctx": {
+      "id": "alpha-9",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2078
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759314844092,
+    "failed": false,
+    "id": "alpha-8",
+    "turn": 3,
+    "cls": "other",
+    "pattern": "rg <word> <path>",
+    "label": "rg",
+    "end": 1759314888524,
+    "out": 18727,
+    "err": 74,
+    "ctx": {
+      "id": "alpha-8",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 4367
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Grep",
+    "start": 1759313690263,
+    "failed": false,
+    "id": "alpha-7",
+    "turn": 2,
+    "end": 1759313699191,
+    "out": 1751,
+    "err": 110,
+    "ctx": {
+      "id": "alpha-7",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 77
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759313685098,
+    "failed": false,
+    "id": "alpha-6",
+    "turn": 2,
+    "cls": "git",
+    "pattern": "git status",
+    "label": "git status",
+    "end": 1759313686910,
+    "out": 4767,
+    "err": 295,
+    "ctx": {
+      "id": "alpha-6",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1521
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759313647654,
+    "failed": false,
+    "id": "alpha-5",
+    "turn": 2,
+    "cls": "lint",
+    "pattern": "just lint",
+    "label": "just lint",
+    "end": 1759313681444,
+    "out": 1137,
+    "err": 224,
+    "ctx": {
+      "id": "alpha-5",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3414
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Grep",
+    "start": 1759313624295,
+    "failed": false,
+    "id": "alpha-4",
+    "turn": 2,
+    "end": 1759313644536,
+    "out": 7719,
+    "err": 140,
+    "ctx": {
+      "id": "alpha-4",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1721
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Bash",
+    "start": 1759313578002,
+    "failed": false,
+    "id": "alpha-3",
+    "turn": 2,
+    "cls": "git",
+    "pattern": "git status",
+    "label": "git status",
+    "end": 1759313623398,
+    "out": 6597,
+    "err": 106,
+    "ctx": {
+      "id": "alpha-3",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 1353
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Skill",
+    "start": 1759313557588,
+    "failed": false,
+    "id": "alpha-2",
+    "turn": 2,
+    "label": "loop-item",
+    "end": 1759313577088,
+    "out": 4142,
+    "err": 83,
+    "ctx": {
+      "id": "alpha-2",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 2317
+    }
+  },
+  {
+    "ws": "alpha",
+    "tool": "Grep",
+    "start": 1759313545147,
+    "failed": true,
+    "id": "alpha-1",
+    "turn": 2,
+    "end": 1759313555902,
+    "out": 69,
+    "fail": "timeout",
+    "ctx": {
+      "id": "alpha-1",
+      "tool": "Read",
+      "before": 1000,
+      "after": 2000,
+      "added": 3201
+    }
+  }
+]

@@ -1,0 +1,5 @@
+what followed a failed Bash call in the same turn
+  calls fail  same tweak other  last  program
+      4    2     1     1     0     0  bun test
+      1    1     0     0     1     0  tsc
+      3    1     1     0     0     0  python3

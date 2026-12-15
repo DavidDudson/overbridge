@@ -1,0 +1,100 @@
+[
+  {
+    "key": "ls <path>",
+    "count": 4,
+    "chars": 240406,
+    "tokens": 68688,
+    "max": 60103
+  },
+  {
+    "key": "REPL",
+    "count": 1,
+    "chars": 900,
+    "tokens": 258,
+    "max": 900
+  },
+  {
+    "key": "rg <str> <path>",
+    "count": 4,
+    "chars": 800,
+    "tokens": 229,
+    "max": 200
+  },
+  {
+    "key": "bun test <path>",
+    "count": 3,
+    "chars": 520,
+    "tokens": 149,
+    "max": 200
+  },
+  {
+    "key": "overbridge check <repo> -- <cmd>",
+    "count": 1,
+    "chars": 500,
+    "tokens": 143,
+    "max": 500
+  },
+  {
+    "key": "python3 -c <str>",
+    "count": 2,
+    "chars": 320,
+    "tokens": 92,
+    "max": 200
+  },
+  {
+    "key": "git commit -m <str>",
+    "count": 1,
+    "chars": 200,
+    "tokens": 58,
+    "max": 200
+  },
+  {
+    "key": "git add <path> && git commit -m <str>",
+    "count": 1,
+    "chars": 200,
+    "tokens": 58,
+    "max": 200
+  },
+  {
+    "key": "git -C <path> push origin <ref>",
+    "count": 1,
+    "chars": 200,
+    "tokens": 58,
+    "max": 200
+  },
+  {
+    "key": "git commit-tree <ref>",
+    "count": 1,
+    "chars": 200,
+    "tokens": 58,
+    "max": 200
+  },
+  {
+    "key": "python3 <path>",
+    "count": 1,
+    "chars": 200,
+    "tokens": 58,
+    "max": 200
+  },
+  {
+    "key": "node -e <str>",
+    "count": 1,
+    "chars": 200,
+    "tokens": 58,
+    "max": 200
+  },
+  {
+    "key": "bun test --watch",
+    "count": 1,
+    "chars": 120,
+    "tokens": 35,
+    "max": 120
+  },
+  {
+    "key": "tsc -p <path>",
+    "count": 1,
+    "chars": 120,
+    "tokens": 35,
+    "max": 120
+  }
+]

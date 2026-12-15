@@ -1,0 +1,21 @@
+{
+  "name": "user-prompt-submit-slash",
+  "input": {
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "/overbridge:resolve-feedback 12",
+    "cwd": "/w/ws1/app",
+    "session_id": "s1"
+  },
+  "expect": {
+    "reply": null,
+    "files": {
+      "agent/ws1.json": "{\"state\":\"busy\",\"at\":<ms>,\"since\":<ms>,\"goal\":\"resolving feedback\"}",
+      "agent/ws1.origin.json": "{\"turn\":\"<uuid>\",\"taint\":[],\"startedAt\":<ms>,\"session\":\"s1\"}",
+      "agent/ws1.turn.json": "{\"startedAt\":<ms>,\"edits\":0,\"errors\":0}",
+      "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"UserPromptSubmit\",\"session\":\"s1\",\"chars\":31}\n",
+      "human-input/ws1.jsonl": "{\"at\":<ms>,\"ws\":\"ws1\",\"chars\":31,\"text\":\"/overbridge:resolve-feedback 12\",\"session\":\"s1\"}\n",
+      "server.start": "",
+      "top/ws1.refresh": ""
+    }
+  }
+}

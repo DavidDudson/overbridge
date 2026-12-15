@@ -10,6 +10,15 @@ import { slugOfDir } from "./repo-slug";
 import { readState } from "./state";
 import { OverbridgeError, run } from "./util";
 
+const aheadOf = (dir: string) => (branch: string): number | undefined => {
+  const def = run(["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], { cwd: dir });
+  const base = def.ok && def.stdout ? def.stdout : "origin/main";
+  const ref = run(["git", "rev-parse", "--verify", "--quiet", "refs/remotes/origin/" + branch], { cwd: dir }).ok ? "origin/" + branch : branch;
+  const n = run(["git", "rev-list", "--count", base + ".." + ref], { cwd: dir });
+
+  return n.ok && /^\d+$/.test(n.stdout) ? Number(n.stdout) : undefined;
+};
+
 export const BRIEF_USAGE = "usage: overbridge item brief <id> [--fresh]   the item, comments, lineage, PRs, claim and branch as one JSON document";
 
 const claimsOf = (): BriefClaim[] =>
@@ -28,7 +37,8 @@ export async function itemBrief(argv: string[]): Promise<number> {
 
   if (id === undefined || positionals.length > 1) throw new OverbridgeError(BRIEF_USAGE);
   const dir = run(["git", "rev-parse", "--show-toplevel"]).stdout || process.cwd();
-  const pm = loadRepoConfig(dir).projectManagement;
+  const config = loadRepoConfig(dir);
+  const pm = config.projectManagement;
   let result: BriefResult;
 
   if (!pm) {
@@ -44,6 +54,8 @@ export async function itemBrief(argv: string[]): Promise<number> {
       claims: claimsOf,
       self: currentWorkspace(),
       fresh: values.fresh === true,
+      unique: config.branch.unique,
+      ahead: aheadOf(dir),
     };
 
     result = await buildBrief(id, deps);

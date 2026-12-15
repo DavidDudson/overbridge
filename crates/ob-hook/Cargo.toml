@@ -14,8 +14,12 @@ name = "ob-hook"
 path = "src/main.rs"
 
 [dependencies]
+ob-checkq = { path = "../ob-checkq" }
+ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
+ob-proc = { path = "../ob-proc" }
 ob-shellview = { path = "../ob-shellview" }
+ob-turn = { path = "../ob-turn" }
 obd-client = { path = "../obd-client" }
 regress.workspace = true
 rustix.workspace = true

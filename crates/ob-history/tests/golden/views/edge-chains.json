@@ -1,0 +1,16 @@
+[
+  {
+    "pattern": "ls <path>",
+    "runs": 1,
+    "calls": 4,
+    "max": 4,
+    "ms": 4000
+  },
+  {
+    "pattern": "rg <str> <path>",
+    "runs": 1,
+    "calls": 3,
+    "max": 3,
+    "ms": 3000
+  }
+]

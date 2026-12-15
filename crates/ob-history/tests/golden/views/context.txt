@@ -1,0 +1,18 @@
+turns: 131, peak context 90k, growth per turn mean 1.3k, largest 8.9k
+
+added by tool call (estimated):
+  rg <word> <path>                                29×     82k total    2.8k mean    4.7k max
+  REPL                                            28×     81k total    2.9k mean    4.8k max
+  Grep                                            27×     70k total    2.6k mean    4.9k max
+  Edit                                            24×     65k total    2.7k mean    4.6k max
+  Read                                            25×     61k total    2.4k mean    4.9k max
+  cargo build -p <word>                           23×     57k total    2.5k mean    5.0k max
+  just lint                                       19×     54k total    2.9k mean    4.7k max
+  bun test <path>                                 22×     53k total    2.4k mean    5.0k max
+  git status                                      19×     52k total    2.7k mean    4.9k max
+  WebFetch                                        22×     51k total    2.3k mean    4.9k max
+  Skill                                           24×     46k total    1.9k mean    4.5k max
+  AskUserQuestion                                 11×     35k total    3.1k mean    5.0k max
+
+loaded by source (estimated from the text):
+  rule     ~/a/CLAUDE.md                                                 131×     57k

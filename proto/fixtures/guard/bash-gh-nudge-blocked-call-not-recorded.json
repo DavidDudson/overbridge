@@ -1,0 +1,25 @@
+{
+  "name": "bash-gh-nudge-blocked-call-not-recorded",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "git worktree add ../x; gh issue view 1"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "ghNudge": {
+      "now": 100000,
+      "windowMs": 120000
+    }
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "worktrees are managed by overbridge; `git worktree list` and `overbridge worktree ls` read them, `overbridge scratch-tree <repo> <rev>` makes a throwaway one, anything else is the user's"
+  },
+  "store": null
+}

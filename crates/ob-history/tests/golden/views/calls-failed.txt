@@ -1,0 +1,25 @@
+24 of 273 tool calls match
+     0s ago  beta-2                   Bash     failed      1s    50ch   +4.8k  git status
+     0s ago  beta-2                   Skill    failed     43s    45ch    +589  ship-pr
+     0s ago  gamma                    Bash     failed      9s    51ch   +2.3k  git status
+     0s ago  gamma                    REPL     failed     40s     4ch   +3.9k  REPL
+     0s ago  gamma                    REPL     failed     41s    74ch   +3.6k  REPL
+     0s ago  beta-2                   REPL     failed     47s    53ch   +2.9k  REPL
+     0s ago  beta-2                   Bash     failed     57s    39ch   +4.7k  rg
+     0s ago  delta                    Grep     failed     38s    42ch   +4.0k  Grep
+     0s ago  delta                    Edit     failed     47s    31ch    +483  Edit
+     0s ago  delta                    Grep     failed     46s    90ch   +2.1k  Grep
+  37m30s ago  alpha                    Read     failed     25s    89ch   +3.2k  Read
+  10h19m ago  alpha                    Skill    failed     22s    29ch   +2.5k  loop-item
+  11h24m ago  gamma                    WebFetch failed     44s    29ch   +4.3k  WebFetch
+  11h24m ago  gamma                    WebFetch failed      1s    36ch   +3.3k  WebFetch
+  12h41m ago  gamma                    Bash     failed      5s    60ch   +4.1k  bun test
+  62h45m ago  alpha                    WebFetch failed     19s    52ch    +121  WebFetch
+  64h05m ago  alpha                    Grep     failed   1m00s    74ch   +3.0k  Grep
+  66h51m ago  alpha                    Skill    failed     38s    35ch    +669  ship-pr
+  76h35m ago  alpha                    Edit     failed     51s    17ch   +3.7k  Edit
+  127h22m ago  alpha                    Bash     failed     32s    48ch   +4.6k  rg
+  181h34m ago  alpha                    Edit     failed     10s    11ch   +4.2k  Edit
+  189h25m ago  alpha                    Bash     failed     24s    23ch   +4.7k  just lint
+  190h18m ago  alpha                    Bash     failed     26s    41ch   +2.1k  bun test
+  190h40m ago  alpha                    Grep     failed     11s    69ch   +3.2k  Grep

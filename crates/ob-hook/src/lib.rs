@@ -1,26 +1,42 @@
 //! The agent hook in Rust: what `recordHook` in `src/agent-hook.ts` does for the tool events, byte for byte.
 //!
 //! Handled here: `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Notification`, `PermissionRequest` and
-//! `SessionStart`. Every other event (and a failed `Read` of a missing file, whose hint needs the path rules) is handed
-//! to the TypeScript hook by `dispatch`. Advice (the nudges) is not written here: nothing installs this binary yet.
+//! `SessionStart`. Every other event is handed to the TypeScript hook by `dispatch`. The advice a call earns (the read, `cd`,
+//! REPL-chain and zero-comments nudges, and the hint for a missing file) is returned by `run` as a `Reply`.
 
+pub mod agent_gate;
 mod classify;
+mod comments;
+#[cfg(test)]
+mod corpus_tests;
+mod cpu;
 mod denial;
 pub mod dispatch;
 mod edits;
 mod env;
+mod fspath;
 mod gh;
 mod history;
+mod missing_path;
 mod origin;
+mod prompt;
+mod read_nudge;
+mod redact;
 pub mod refresh;
+mod repl_chain;
 mod run;
+mod session;
 mod state;
+mod stop;
 mod timing;
 mod tooling;
 mod turn;
 mod util;
+mod zero_comments;
 
-pub use env::{Env, KILL_SWITCH};
+pub use cpu::{system_cores, system_sample};
+pub use env::{Env, KILL_SWITCH, Nudge};
 pub use refresh::spawn as spawn_refresh;
-pub use run::{Ports, run};
+pub use run::{Ports, Reply, run};
+pub use stop::background_shells_now as background_shells;
 pub use timing::Timer;

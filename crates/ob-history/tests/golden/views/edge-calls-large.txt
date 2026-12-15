@@ -1,0 +1,5 @@
+4 of 24 tool calls match
+  5m01s ago  edge                     Bash     ok          1s 60103ch       -  ls
+  5m04s ago  edge                     Bash     ok          1s 60102ch       -  ls
+  5m07s ago  edge                     Bash     ok          1s 60101ch       -  ls
+  5m10s ago  edge                     Bash     ok          1s 60100ch       -  ls

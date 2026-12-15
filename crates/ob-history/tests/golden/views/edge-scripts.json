@@ -1,0 +1,46 @@
+[
+  {
+    "interp": "python3",
+    "calls": 3,
+    "workspaces": 1,
+    "json": 1,
+    "jsonRewrites": 1,
+    "jsonReads": 0,
+    "writes": 1,
+    "unprofiled": 2,
+    "failed": 1,
+    "ms": 4000,
+    "p50": 1000,
+    "p95": 2000,
+    "imports": [
+      [
+        "json",
+        1
+      ],
+      [
+        "os",
+        1
+      ]
+    ]
+  },
+  {
+    "interp": "node",
+    "calls": 1,
+    "workspaces": 1,
+    "json": 0,
+    "jsonRewrites": 0,
+    "jsonReads": 0,
+    "writes": 0,
+    "unprofiled": 0,
+    "failed": 0,
+    "ms": 1000,
+    "p50": 1000,
+    "p95": 1000,
+    "imports": [
+      [
+        "json",
+        1
+      ]
+    ]
+  }
+]

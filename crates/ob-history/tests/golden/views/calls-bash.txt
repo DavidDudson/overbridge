@@ -1,0 +1,113 @@
+112 of 112 Bash calls
+     0s ago  beta-2                   Bash     ok         24s 15472ch   +3.8k  just lint
+     0s ago  beta-2                   Bash     ok         43s  9123ch   +1.3k  cargo build
+     0s ago  beta-2                   Bash     ok       1m08s 13561ch   +4.9k  git status
+     0s ago  beta-2                   Bash     ok         17s  7405ch   +4.6k  just lint
+     0s ago  beta-2                   Bash     ok       1m05s 10867ch    +955  just lint
+     0s ago  beta-2                   Bash     failed      1s    50ch   +4.8k  git status
+     0s ago  beta-2                   Bash     ok         40s 16805ch    +466  just lint
+     0s ago  beta-2                   Bash     ok         13s 10122ch   +4.7k  bun test
+     0s ago  beta-2                   Bash     ok         22s 15256ch   +4.4k  rg
+     0s ago  beta-2                   Bash     ok          8s   358ch   +3.1k  cargo build
+     0s ago  beta-2                   Bash     ok         35s  5436ch    +630  rg
+     0s ago  beta-2                   Bash     ok          7s  7164ch    +252  git status
+     0s ago  beta-2                   Bash     ok       1m19s  8450ch   +3.0k  cargo build
+     0s ago  gamma                    Bash     failed      9s    51ch   +2.3k  git status
+     0s ago  gamma                    Bash     ok         37s 12848ch     +88  rg
+     0s ago  gamma                    Bash     ok         13s 13537ch   +2.9k  git status
+     0s ago  gamma                    Bash     ok         27s  8718ch   +2.0k  git status
+     0s ago  gamma                    Bash     ok         59s 18091ch   +4.5k  rg
+     0s ago  gamma                    Bash     ok         13s 16787ch   +5.0k  cargo build
+     0s ago  gamma                    Bash     ok         24s 15215ch   +4.1k  git status
+     0s ago  gamma                    Bash     ok         14s 19566ch   +3.4k  bun test
+     0s ago  gamma                    Bash     ok         52s  6654ch   +1.4k  bun test
+     0s ago  beta-2                   Bash     ok         30s  6928ch     +39  cargo build
+     0s ago  beta-2                   Bash     ok         50s  4226ch   +4.3k  cargo build
+     0s ago  beta-2                   Bash     ok          3s  8729ch   +4.4k  git status
+     0s ago  gamma                    Bash     ok         55s  5565ch   +3.4k  just lint
+     0s ago  beta-2                   Bash     failed     57s    39ch   +4.7k  rg
+     0s ago  delta                    Bash     ok         57s   341ch    +992  cargo build
+     0s ago  delta                    Bash     ok         42s  6124ch   +3.7k  rg
+     0s ago  alpha                    Bash     ok         39s 16937ch   +3.6k  just lint
+     0s ago  alpha                    Bash     ok         51s   492ch   +4.5k  rg
+     0s ago  alpha                    Bash     ok         53s  5424ch     +93  git status
+     0s ago  alpha                    Bash     ok         42s  3700ch   +1.4k  rg
+     0s ago  alpha                    Bash     ok          7s 18297ch    +789  bun test
+     0s ago  delta                    Bash     ok         42s 17779ch   +3.7k  git status
+     0s ago  delta                    Bash     ok         12s  9118ch   +3.1k  rg
+     0s ago  alpha                    Bash     ok         41s 19143ch   +1.2k  git status
+  35m42s ago  alpha                    Bash     ok         15s 10947ch    +744  just lint
+  36m35s ago  alpha                    Bash     ok         51s  5155ch   +3.7k  cargo build
+  11h24m ago  gamma                    Bash     ok         26s 11151ch   +1.8k  cargo build
+  12h41m ago  gamma                    Bash     failed      5s    60ch   +4.1k  bun test
+  15h23m ago  gamma                    Bash     ok         34s  9974ch   +1.5k  cargo build
+  15h24m ago  gamma                    Bash     ok         49s 16682ch   +3.0k  bun test
+  35h57m ago  beta-2                   Bash     ok         24s 17154ch   +2.6k  rg
+  35h57m ago  beta-2                   Bash     ok          7s 12347ch   +3.7k  bun test
+  37h18m ago  beta-2                   Bash     ok         29s 14653ch    +470  cargo build
+  37h40m ago  beta-2                   Bash     ok          4s 20097ch    +385  bun test
+  37h41m ago  beta-2                   Bash     ok         59s  9217ch   +1.5k  rg
+  60h46m ago  beta-2                   Bash     ok         52s  4125ch   +1.3k  bun test
+  60h47m ago  beta-2                   Bash     ok          7s  1302ch   +2.2k  cargo build
+  62h10m ago  beta-2                   Bash     ok         29s 12580ch   +2.5k  bun test
+  62h11m ago  beta-2                   Bash     ok         16s 11546ch   +2.8k  git status
+  62h31m ago  beta-2                   Bash     ok         51s  2278ch   +3.7k  just lint
+  62h33m ago  alpha                    Bash     ok         54s  7399ch   +1.5k  git status
+  64h18m ago  beta-2                   Bash     ok         30s  1893ch   +2.3k  rg
+  66h07m ago  beta-2                   Bash     ok         55s 17362ch   +3.4k  cargo build
+  67h21m ago  beta-2                   Bash     ok       1m00s  8419ch    +456  bun test
+  67h57m ago  beta-2                   Bash     ok          3s  7353ch   +1.6k  bun test
+  68h35m ago  alpha                    Bash     ok         21s 13805ch    +340  cargo build
+  69h55m ago  alpha                    Bash     ok          9s  6810ch     +51  rg
+  70h24m ago  alpha                    Bash     ok          7s 17961ch   +4.4k  cargo build
+  70h43m ago  beta-2                   Bash     ok         14s 16874ch   +2.8k  bun test
+  71h44m ago  alpha                    Bash     ok         15s 12171ch   +1.4k  bun test
+  72h38m ago  alpha                    Bash     ok         16s  6420ch   +2.9k  cargo build
+  72h38m ago  alpha                    Bash     ok         23s 17762ch   +1.9k  just lint
+  72h39m ago  alpha                    Bash     ok         29s  3617ch   +3.3k  just lint
+  73h58m ago  alpha                    Bash     ok          9s  8039ch   +4.7k  just lint
+  73h59m ago  alpha                    Bash     ok         20s  1830ch   +2.9k  just lint
+  75h51m ago  alpha                    Bash     ok         20s  4809ch   +1.9k  bun test
+  76h03m ago  alpha                    Bash     ok         20s 14192ch   +4.7k  cargo build
+  76h42m ago  alpha                    Bash     ok         20s  9565ch   +1.2k  rg
+  76h42m ago  alpha                    Bash     ok         27s 16573ch   +1.6k  cargo build
+  76h55m ago  alpha                    Bash     ok         28s 16141ch   +2.7k  cargo build
+  76h56m ago  alpha                    Bash     ok         35s 12772ch   +2.0k  bun test
+  76h56m ago  alpha                    Bash     ok          5s 15450ch   +3.3k  rg
+  78h27m ago  alpha                    Bash     ok       1m00s  7821ch   +2.2k  git status
+  78h29m ago  alpha                    Bash     ok         18s  8914ch   +4.3k  rg
+  79h41m ago  alpha                    Bash     ok         44s 10701ch    +272  just lint
+  79h41m ago  alpha                    Bash     ok         16s   971ch   +2.5k  cargo build
+  79h42m ago  alpha                    Bash     ok         57s  1511ch   +1.1k  rg
+  79h42m ago  alpha                    Bash     ok         10s 19135ch   +3.4k  just lint
+  79h42m ago  alpha                    Bash     ok          2s 16717ch   +4.6k  rg
+  81h11m ago  alpha                    Bash     ok          8s  8169ch   +4.2k  git status
+  122h51m ago  alpha                    Bash     ok         24s 16349ch   +4.7k  rg
+  122h52m ago  alpha                    Bash     ok         54s 14128ch   +1.6k  bun test
+  123h10m ago  alpha                    Bash     ok         27s 12750ch   +4.1k  just lint
+  123h11m ago  alpha                    Bash     ok         49s  4893ch   +1.2k  rg
+  124h16m ago  alpha                    Bash     ok         46s 12930ch   +5.0k  bun test
+  125h11m ago  alpha                    Bash     ok       1m03s 10983ch    +873  cargo build
+  127h16m ago  alpha                    Bash     ok          9s 17087ch   +3.8k  rg
+  127h16m ago  alpha                    Bash     ok         33s  5511ch   +3.4k  cargo build
+  127h17m ago  alpha                    Bash     ok         31s  8600ch   +2.8k  rg
+  127h22m ago  alpha                    Bash     failed     32s    48ch   +4.6k  rg
+  127h22m ago  alpha                    Bash     ok         11s 12239ch    +700  just lint
+  129h05m ago  alpha                    Bash     ok         28s 10956ch   +3.8k  git status
+  129h34m ago  alpha                    Bash     ok         41s   244ch   +3.7k  just lint
+  129h35m ago  alpha                    Bash     ok         55s  5577ch   +1.3k  bun test
+  129h36m ago  alpha                    Bash     ok         55s 11737ch   +4.7k  bun test
+  129h43m ago  alpha                    Bash     ok         20s 19746ch   +3.0k  cargo build
+  129h44m ago  alpha                    Bash     ok         46s  5906ch    +411  rg
+  142h29m ago  alpha                    Bash     ok         36s  7115ch   +3.6k  git status
+  180h30m ago  alpha                    Bash     ok         53s 17526ch   +3.4k  bun test
+  180h31m ago  alpha                    Bash     ok         52s 16946ch   +3.3k  rg
+  182h40m ago  alpha                    Bash     ok         42s  2338ch   +4.3k  rg
+  188h05m ago  alpha                    Bash     ok         31s  4718ch   +3.5k  rg
+  189h25m ago  alpha                    Bash     failed     24s    23ch   +4.7k  just lint
+  189h26m ago  alpha                    Bash     ok         51s 19359ch   +1.4k  rg
+  190h18m ago  alpha                    Bash     failed     26s    41ch   +2.1k  bun test
+  190h19m ago  alpha                    Bash     ok         44s 18801ch   +4.4k  rg
+  190h38m ago  alpha                    Bash     ok          2s  5062ch   +1.5k  git status
+  190h39m ago  alpha                    Bash     ok         34s  1361ch   +3.4k  just lint
+  190h40m ago  alpha                    Bash     ok         45s  6703ch   +1.4k  git status

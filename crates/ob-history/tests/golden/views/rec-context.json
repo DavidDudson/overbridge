@@ -1,0 +1,169 @@
+{
+  "tools": [
+    {
+      "key": "Read",
+      "calls": 1,
+      "added": 25000,
+      "max": 25000
+    },
+    {
+      "key": "overbridge check <repo> -- <cmd>",
+      "calls": 3,
+      "added": 14300,
+      "max": 12000
+    },
+    {
+      "key": "rm <path>",
+      "calls": 1,
+      "added": 850,
+      "max": 850
+    },
+    {
+      "key": "Tool17",
+      "calls": 1,
+      "added": 170,
+      "max": 170
+    },
+    {
+      "key": "Tool16",
+      "calls": 1,
+      "added": 160,
+      "max": 160
+    },
+    {
+      "key": "Tool15",
+      "calls": 1,
+      "added": 150,
+      "max": 150
+    },
+    {
+      "key": "Tool14",
+      "calls": 1,
+      "added": 140,
+      "max": 140
+    },
+    {
+      "key": "Tool13",
+      "calls": 1,
+      "added": 130,
+      "max": 130
+    },
+    {
+      "key": "Tool12",
+      "calls": 1,
+      "added": 120,
+      "max": 120
+    },
+    {
+      "key": "Tool11",
+      "calls": 1,
+      "added": 110,
+      "max": 110
+    },
+    {
+      "key": "Tool10",
+      "calls": 1,
+      "added": 100,
+      "max": 100
+    },
+    {
+      "key": "Tool09",
+      "calls": 1,
+      "added": 90,
+      "max": 90
+    },
+    {
+      "key": "Tool08",
+      "calls": 1,
+      "added": 80,
+      "max": 80
+    },
+    {
+      "key": "Tool07",
+      "calls": 1,
+      "added": 70,
+      "max": 70
+    },
+    {
+      "key": "Tool06",
+      "calls": 1,
+      "added": 60,
+      "max": 60
+    },
+    {
+      "key": "Tool05",
+      "calls": 1,
+      "added": 50,
+      "max": 50
+    },
+    {
+      "key": "Tool04",
+      "calls": 1,
+      "added": 40,
+      "max": 40
+    },
+    {
+      "key": "Tool03",
+      "calls": 1,
+      "added": 30,
+      "max": 30
+    },
+    {
+      "key": "Tool02",
+      "calls": 1,
+      "added": 20,
+      "max": 20
+    },
+    {
+      "key": "Tool01",
+      "calls": 1,
+      "added": 10,
+      "max": 10
+    },
+    {
+      "key": "sleep <n>",
+      "calls": 1,
+      "added": 0,
+      "max": 0
+    }
+  ],
+  "loads": [
+    {
+      "kind": "skill",
+      "src": "loop-item",
+      "loads": 3,
+      "tokens": 15600
+    },
+    {
+      "kind": "rules",
+      "src": "x",
+      "loads": 1,
+      "tokens": 15000
+    },
+    {
+      "kind": "rules",
+      "src": ".claude/rules/alpha.md",
+      "loads": 1,
+      "tokens": 2400
+    },
+    {
+      "kind": "claude-md",
+      "src": "/home/user/workspaces/some/very/long/path/to/a/project/CLAUDE.md-with-a-long-tail-over-sixty",
+      "loads": 1,
+      "tokens": 900
+    },
+    {
+      "kind": "rules",
+      "src": ".claude/rules/zeta.md",
+      "loads": 1,
+      "tokens": 900
+    }
+  ],
+  "turns": {
+    "turns": 3,
+    "measured": 2,
+    "added": 99000,
+    "max": 89000,
+    "peak": 120000
+  }
+}

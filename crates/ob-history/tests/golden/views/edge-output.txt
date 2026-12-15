@@ -1,0 +1,16 @@
+what came back to context, approximate tokens (calls with a recorded size only)
+  calls  tokens    max chars  call
+      4     69k        60k  ls <path>
+      1     258        900  REPL
+      4     229        200  rg <str> <path>
+      3     149        200  bun test <path>
+      1     143        500  overbridge check <repo> -- <cmd>
+      2      92        200  python3 -c <str>
+      1      58        200  git commit -m <str>
+      1      58        200  git add <path> && git commit -m <str>
+      1      58        200  git -C <path> push origin <ref>
+      1      58        200  git commit-tree <ref>
+      1      58        200  python3 <path>
+      1      58        200  node -e <str>
+      1      35        120  bun test --watch
+      1      35        120  tsc -p <path>

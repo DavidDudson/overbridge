@@ -1,0 +1,86 @@
+[
+  {
+    "key": "rg <word> <path>",
+    "count": 29,
+    "chars": 273380,
+    "tokens": 78109,
+    "max": 19359
+  },
+  {
+    "key": "REPL",
+    "count": 28,
+    "chars": 265494,
+    "tokens": 75856,
+    "max": 19872
+  },
+  {
+    "key": "bun test <path>",
+    "count": 22,
+    "chars": 244867,
+    "tokens": 69962,
+    "max": 20097
+  },
+  {
+    "key": "Read",
+    "count": 25,
+    "chars": 243815,
+    "tokens": 69662,
+    "max": 19041
+  },
+  {
+    "key": "Edit",
+    "count": 24,
+    "chars": 239626,
+    "tokens": 68465,
+    "max": 19725
+  },
+  {
+    "key": "cargo build -p <word>",
+    "count": 23,
+    "chars": 228113,
+    "tokens": 65176,
+    "max": 19746
+  },
+  {
+    "key": "Skill",
+    "count": 24,
+    "chars": 220435,
+    "tokens": 62982,
+    "max": 19085
+  },
+  {
+    "key": "git status",
+    "count": 19,
+    "chars": 174142,
+    "tokens": 49755,
+    "max": 19143
+  },
+  {
+    "key": "just lint",
+    "count": 19,
+    "chars": 173977,
+    "tokens": 49708,
+    "max": 19135
+  },
+  {
+    "key": "Grep",
+    "count": 27,
+    "chars": 165460,
+    "tokens": 47275,
+    "max": 19805
+  },
+  {
+    "key": "WebFetch",
+    "count": 22,
+    "chars": 165020,
+    "tokens": 47149,
+    "max": 18990
+  },
+  {
+    "key": "AskUserQuestion",
+    "count": 11,
+    "chars": 109029,
+    "tokens": 31152,
+    "max": 19574
+  }
+]

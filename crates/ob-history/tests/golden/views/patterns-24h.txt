@@ -1,0 +1,7 @@
+Bash calls by pattern (43 of 43 calls have a pattern; the rest are grouped by label)
+  calls   total    p50    p95  fail  repl  pattern
+     11    289s    24s    68s     2     0  git status
+     10    392s    43s    79s     0     0  cargo build -p <word>
+      9    357s    42s    59s     1     0  rg <word> <path>
+      7    255s    39s    65s     0     0  just lint
+      6    140s    14s    52s     1     0  bun test <path>

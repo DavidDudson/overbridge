@@ -8,14 +8,26 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::Parser;
+use ob_history::views::{self, Env, Options, Ran};
 
 /// Exit code for a view this binary does not fold.
 const NOT_PORTED: u8 = 3;
 
+/// The filters that take no value.
+#[derive(Debug, clap::Args)]
+struct CallFlags {
+    /// Only calls that failed.
+    #[arg(long)]
+    failed: bool,
+    /// Only calls that were retried.
+    #[arg(long)]
+    retried: bool,
+}
+
 #[derive(Debug, Parser)]
 #[command(name = "ob-history", about = "Fold the overbridge history files")]
 struct Args {
-    /// Which view; the default summary is not ported yet.
+    /// Which view; the default is the per-workspace summary.
     #[arg(long)]
     by: Option<String>,
     /// Only this workspace.
@@ -27,9 +39,26 @@ struct Args {
     /// JSON instead of text.
     #[arg(long)]
     json: bool,
+    /// The claimed workspaces with no recent turn.
+    #[arg(long)]
+    idle: bool,
+    /// `--by calls`: which tool's calls.
+    #[arg(long)]
+    tool: Option<String>,
+    /// Calls slower than this (30s, 1m).
+    #[arg(long)]
+    slower_than: Option<String>,
+    /// Calls with more output than this (50k).
+    #[arg(long)]
+    larger_than: Option<String>,
+    #[command(flatten)]
+    calls: CallFlags,
     /// The meta directory; default `<OVERBRIDGE_ROOT or ~/workspaces>/.overbridge`.
     #[arg(long)]
     meta: Option<PathBuf>,
+    /// The deps file (`ob-history perf --deps`): the price table the views read.
+    #[arg(long)]
+    deps: Option<PathBuf>,
     /// The current time in epoch ms, for tests.
     #[arg(long)]
     now_ms: Option<f64>,
@@ -76,28 +105,64 @@ fn not_ported(view: Option<&str>) -> anyhow::Result<ExitCode> {
 }
 
 fn run(args: Args) -> anyhow::Result<ExitCode> {
-    if args.by.as_deref() != Some("hooks") {
-        return not_ported(args.by.as_deref());
-    }
+    let options = Options {
+        by: args.by,
+        ws: args.ws,
+        hours: args.hours,
+        json: args.json,
+        idle: args.idle,
+        tool: args.tool,
+        slower_than: args.slower_than,
+        larger_than: args.larger_than,
+        flags: views::Flags {
+            failed: args.calls.failed,
+            retried: args.calls.retried,
+        },
+    };
     let Some(meta) = meta_dir(args.meta) else {
         anyhow::bail!("no meta directory: set OVERBRIDGE_ROOT or pass --meta");
     };
-    if args.hours.is_some_and(|h| h.is_nan() || h <= 0.0) {
+    if options.hours.is_some_and(|h| h.is_nan() || h <= 0.0) {
         anyhow::bail!("--hours takes a positive number");
     }
-    if let Some(ws) = args.ws.as_deref()
+    let plan = views::plan(&options).map_err(|e| anyhow::anyhow!(e))?;
+    if let Some(ws) = options.ws.as_deref()
         && !ob_history::store::workspaces(&meta.join("history"))
             .iter()
             .any(|w| w == ws)
     {
         anyhow::bail!("no history for {ws}");
     }
-    let since = args.hours.map_or(0.0, |h| {
-        (-h).mul_add(3_600_000.0, args.now_ms.unwrap_or_else(now_ms))
-    });
-    let text = ob_history::hooks::report(&meta, args.ws.as_deref(), since, args.json)?;
-    writeln!(std::io::stdout(), "{text}")?;
-    Ok(ExitCode::SUCCESS)
+    let now = args.now_ms.unwrap_or_else(now_ms);
+    if options.by.as_deref() == Some("hooks") && !options.idle {
+        let since = options
+            .hours
+            .map_or(0.0, |h| (-h).mul_add(3_600_000.0, now));
+        let text = ob_history::hooks::report(&meta, options.ws.as_deref(), since, options.json)?;
+        writeln!(std::io::stdout(), "{text}")?;
+        return Ok(ExitCode::SUCCESS);
+    }
+    let deps = match args.deps {
+        Some(path) => Some(serde_json::from_str::<ob_history::deps::Deps>(
+            &std::fs::read_to_string(path)?,
+        )?),
+        None => None,
+    };
+    let env = Env {
+        meta: &meta,
+        now,
+        prices: deps.as_ref().and_then(|d| d.prices.as_ref()),
+        max_parallel: deps.as_ref().and_then(|d| d.max_parallel),
+        utc_offset_minutes: deps.as_ref().map_or(0.0, |d| d.utc_offset_minutes),
+    };
+    match views::run(&options, &plan, &env)? {
+        Ran::NotPorted => not_ported(options.by.as_deref()),
+        Ran::Printed(p) => {
+            write!(std::io::stderr(), "{}", p.err)?;
+            write!(std::io::stdout(), "{}", p.out)?;
+            Ok(ExitCode::SUCCESS)
+        }
+    }
 }
 
 /// `ob-history perf --meta <dir> --deps <file> --out <file> [--now-ms <n>]`.
@@ -131,7 +196,7 @@ fn main() -> anyhow::Result<ExitCode> {
         return run_perf(argv.get(1..).unwrap_or_default());
     }
     let view = requested_view(&argv);
-    if view.is_some_and(|v| v != "hooks") {
+    if !views::ported(view) {
         return not_ported(view);
     }
     run(Args::parse())

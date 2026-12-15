@@ -1,0 +1,26 @@
+[
+  {
+    "blocker": "ci",
+    "calls": 2,
+    "blockedMs": 90000,
+    "callMs": 90000,
+    "p50": 30000,
+    "p95": 60000
+  },
+  {
+    "blocker": "user",
+    "calls": 2,
+    "blockedMs": 45000,
+    "callMs": 46000,
+    "p50": 15000,
+    "p95": 30000
+  },
+  {
+    "blocker": "queue",
+    "calls": 4,
+    "blockedMs": 36000,
+    "callMs": 79000,
+    "p50": 4000,
+    "p95": 21000
+  }
+]

@@ -1,0 +1,20 @@
+[
+  {
+    "gate": "git commit",
+    "calls": 2,
+    "ms": 3000,
+    "p50": 2000,
+    "p95": 2000,
+    "afterCheck": 2,
+    "afterCheckMs": 3000
+  },
+  {
+    "gate": "git push",
+    "calls": 1,
+    "ms": 2000,
+    "p50": 2000,
+    "p95": 2000,
+    "afterCheck": 1,
+    "afterCheckMs": 2000
+  }
+]

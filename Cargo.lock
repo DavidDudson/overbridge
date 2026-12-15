@@ -1684,6 +1684,7 @@ name = "ob-cli"
 version = "0.0.0"
 dependencies = [
  "ob-config",
+ "ob-git",
  "pretty_assertions",
  "rstest",
  "serde_json",
@@ -1784,8 +1785,12 @@ name = "ob-hook"
 version = "0.0.0"
 dependencies = [
  "assert_cmd",
+ "ob-checkq",
+ "ob-config",
  "ob-fs",
+ "ob-proc",
  "ob-shellview",
+ "ob-turn",
  "obd-client",
  "pretty_assertions",
  "regress",
@@ -1899,6 +1904,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-sweep"
+version = "0.0.0"
+dependencies = [
+ "ob-gh",
+ "ob-proto",
+ "ob-watch",
+ "pretty_assertions",
+ "rstest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ob-testkit"
 version = "0.0.0"
 dependencies = [
@@ -1966,11 +1985,13 @@ dependencies = [
  "hyper",
  "hyper-util",
  "ob-config",
+ "ob-gh",
  "ob-history",
  "ob-mux",
  "ob-proc",
  "ob-proto",
  "pretty_assertions",
+ "regex",
  "rstest",
  "rustix",
  "serde",
@@ -1980,6 +2001,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "toml",
  "tracing",
  "tracing-subscriber",
 ]

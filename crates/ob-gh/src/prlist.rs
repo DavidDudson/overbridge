@@ -485,6 +485,12 @@ impl<D: PrListDeps> PrListService<D> {
         }
     }
 
+    /// The dependencies the service reads through, for a route that shares them (the mention scan).
+    #[must_use]
+    pub fn deps(&self) -> &D {
+        &self.inner.deps
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         self.inner
             .state

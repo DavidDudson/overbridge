@@ -1,0 +1,76 @@
+{
+  "name": "bash-gh-nudge-second-read-said-once",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh issue view 3"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "ghNudge": {
+      "now": 100000,
+      "windowMs": 120000,
+      "store": {
+        "reads": [
+          {
+            "kind": "issue view",
+            "at": 95000,
+            "read": {
+              "kind": "issue view",
+              "numbers": [
+                1
+              ],
+              "heads": [],
+              "state": false,
+              "loop": false
+            }
+          }
+        ],
+        "nudged": {
+          "issue view": 96000
+        }
+      }
+    }
+  },
+  "expect": {
+    "verdict": "allow"
+  },
+  "store": {
+    "reads": [
+      {
+        "kind": "issue view",
+        "at": 95000,
+        "read": {
+          "kind": "issue view",
+          "numbers": [
+            1
+          ],
+          "heads": [],
+          "state": false,
+          "loop": false
+        }
+      },
+      {
+        "kind": "issue view",
+        "at": 100000,
+        "read": {
+          "kind": "issue view",
+          "numbers": [
+            3
+          ],
+          "heads": [],
+          "state": false,
+          "loop": false
+        }
+      }
+    ],
+    "nudged": {
+      "issue view": 96000
+    }
+  }
+}

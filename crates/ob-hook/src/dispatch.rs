@@ -2,7 +2,6 @@
 
 use serde_json::Value;
 
-use crate::history::is_not_found_error;
 use crate::util::str_field;
 
 /// What to do with a hook payload.
@@ -14,8 +13,7 @@ pub enum Route {
     Exec,
 }
 
-/// The events this crate records. `UserPromptSubmit`, `Stop`, `SubagentStart`, `SubagentStop`, `SessionEnd`, `PreCompact` and
-/// the rest need transcripts, snapshots or the nudges, and stay TypeScript.
+/// The events this crate records: every one Claude sends. An event it does not know goes to the TypeScript hook.
 const HANDLED: &[&str] = &[
     "PreToolUse",
     "PostToolUse",
@@ -23,22 +21,21 @@ const HANDLED: &[&str] = &[
     "Notification",
     "PermissionRequest",
     "SessionStart",
+    "UserPromptSubmit",
+    "Stop",
+    "SessionEnd",
+    "PreCompact",
+    "PostCompact",
+    "SubagentStart",
+    "SubagentStop",
 ];
 
-/// Route a payload. A failed `Read` whose error says the file is missing runs TypeScript: it files the failure under a cause
-/// (`missing (relative path)`) and hints where the file probably is, and history counts those causes whatever the hint switch says.
+/// Route a payload.
 #[must_use]
 pub fn route(input: &Value) -> Route {
     let event = str_field(input, "hook_event_name").unwrap_or("");
 
     if !HANDLED.contains(&event) {
-        return Route::Exec;
-    }
-
-    if event == "PostToolUseFailure"
-        && str_field(input, "tool_name") == Some("Read")
-        && is_not_found_error(str_field(input, "error"))
-    {
         return Route::Exec;
     }
 
@@ -60,32 +57,16 @@ mod tests {
     #[case("Notification", Route::Handle)]
     #[case("PermissionRequest", Route::Handle)]
     #[case("SessionStart", Route::Handle)]
-    #[case("UserPromptSubmit", Route::Exec)]
-    #[case("Stop", Route::Exec)]
-    #[case("SubagentStop", Route::Exec)]
-    #[case("SessionEnd", Route::Exec)]
-    #[case("PreCompact", Route::Exec)]
+    #[case("UserPromptSubmit", Route::Handle)]
+    #[case("Stop", Route::Handle)]
+    #[case("SubagentStart", Route::Handle)]
+    #[case("SubagentStop", Route::Handle)]
+    #[case("SessionEnd", Route::Handle)]
+    #[case("PreCompact", Route::Handle)]
+    #[case("PostCompact", Route::Handle)]
     #[case("SomethingNew", Route::Exec)]
     #[case("", Route::Exec)]
     fn by_event(#[case] event: &str, #[case] want: Route) {
         assert_eq!(route(&json!({"hook_event_name": event})), want);
-    }
-
-    #[rstest]
-    #[case("Read", "File does not exist.", Route::Exec)]
-    #[case("Read", "ENOENT: no such file", Route::Exec)]
-    #[case("Bash", "bash: x: No such file or directory", Route::Handle)]
-    #[case("Read", "exit 1", Route::Handle)]
-    fn a_missing_read_runs_typescript(
-        #[case] tool: &str,
-        #[case] error: &str,
-        #[case] want: Route,
-    ) {
-        assert_eq!(
-            route(
-                &json!({"hook_event_name": "PostToolUseFailure", "tool_name": tool, "error": error})
-            ),
-            want
-        );
     }
 }

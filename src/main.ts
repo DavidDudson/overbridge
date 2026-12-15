@@ -52,7 +52,7 @@ const RELAUNCH_USAGE = "usage: overbridge relaunch <name> [--no-code-mode] [--ch
 const MODEL_USAGE = "usage: overbridge model <name> [<model>|default] [--fresh] [--force]";
 
 const START_USAGE =
-  "usage: overbridge start <repo> <id> [--prompt text] [--here] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude|agy] [--zero-comments]\n  --zero-comments / --no-zero-comments: the new workspace's agent writes no comments or docs edits (or may, over the repo's agent.zero-comments)";
+  "usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude|agy] [--zero-comments]\n  --zero-comments / --no-zero-comments: the new workspace's agent writes no comments or docs edits (or may, over the repo's agent.zero-comments)";
 
 /** `--agent` as an agent kind, or undefined when it was not given (the root config's `agent` applies). */
 export function agentFlag(v: string | undefined): AgentKind | undefined {
@@ -879,7 +879,7 @@ async function runCommand(argv: string[]): Promise<number> {
 
     case "silence": {
       const { silenceCommand } = await import("./silence-cmd");
-      silenceCommand(rest);
+      await silenceCommand(rest);
       break;
     }
 
@@ -1324,6 +1324,7 @@ async function runCommand(argv: string[]): Promise<number> {
         "stagger-seconds": { type: "string" },
         "zero-comments": { type: "boolean" },
         "no-zero-comments": { type: "boolean" },
+        unique: { type: "boolean" },
       });
 
       const agent = agentFlag(values.agent);
@@ -1375,7 +1376,7 @@ async function runCommand(argv: string[]): Promise<number> {
 
       if (values.here && zeroComments !== undefined) throw new OverbridgeError("--zero-comments and --no-zero-comments apply to a new workspace, so they do not go with --here");
 
-      start(positionals[0]!, positionals[1]!, values.prompt, { here: values.here, agent, zeroComments });
+      start(positionals[0]!, positionals[1]!, values.prompt, { here: values.here, agent, zeroComments, unique: values.unique });
       break;
     }
 

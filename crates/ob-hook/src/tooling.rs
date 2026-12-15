@@ -10,7 +10,7 @@ fn dir(meta: &Path, ws: &str) -> PathBuf {
 }
 
 /// A tool call id as a file name: `[^A-Za-z0-9_-]` becomes `_`, at most 100 characters, `_` when empty.
-fn marker_name(id: &str) -> String {
+pub(crate) fn marker_name(id: &str) -> String {
     let name: String = id
         .chars()
         .map(|c| {
@@ -36,6 +36,11 @@ pub(crate) fn mark(meta: &Path, ws: &str, id: &str) -> std::io::Result<()> {
 
     plain_dir(&dir)?;
     fs::write(dir.join(marker_name(id)), "")
+}
+
+/// Clear every mark of `ws`.
+pub(crate) fn clear_all(meta: &Path, ws: &str) {
+    drop(fs::remove_dir_all(dir(meta, ws)));
 }
 
 /// Clear the mark of call `id`.

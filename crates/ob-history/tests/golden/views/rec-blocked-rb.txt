@@ -1,0 +1,3 @@
+Bash calls by what they waited on: the check queue, CI (ci wait, --watch) or the user (a prompt raised during the call)
+  calls  blocked  of call time    p50    p95  blocked on
+      1     3.0s          21s   3.0s   3.0s  queue

@@ -119,6 +119,10 @@ rust-shellview-corpus:
 rust-turn-corpus:
     bun tools/turn-corpus.ts
 
+# Re-record crates/ob-hook's nudge corpus from the TypeScript read, chain, comment, zero-comments and missing-path code (after a deliberate change to it, with the Rust port in step).
+rust-nudge-corpus:
+    bun tools/nudge-corpus.ts
+
 # Every Rust gate in one go: the local loop. CI runs each as its own job.
 rs-check: rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-test rs-fixture
 alias rust-check := rs-check
@@ -128,9 +132,17 @@ alias rust-check := rs-check
 bench-hooks *args:
     bun tools/bench-hooks.ts {{args}}
 
+# `status` wall time, TypeScript against the `ob` binary (`cargo build --release -p ob` first)
+bench-status *args:
+    bun tools/bench-status.ts {{args}}
+
 # TypeScript computeViews against `ob-history perf` over seeded history (needs `cargo build --release -p ob-history`).
 bench-perf *args:
     TZ=UTC bun tools/bench-perf-views.ts {{args}}
+
+# `overbridge history` per view: TypeScript against `ob-history` (needs `cargo build --release -p ob-history`)
+bench-history *args:
+    TZ=UTC bun tools/bench-history-views.ts {{args}}
 
 # Re-record proto/fixtures from the TypeScript implementation and regenerate proto/schemas from ob-proto; review the diff.
 proto-record:

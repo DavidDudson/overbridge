@@ -8,11 +8,14 @@
 mod bash;
 pub mod config;
 pub mod deny;
+pub mod gh_nudge;
+pub mod native;
 pub mod paths;
 mod refusals;
 mod rules;
 pub mod shadow;
+pub mod ship_ask;
 mod suggest;
 pub mod tools;
 
-pub use tools::{Ctx, NativeMode, Verdict, check};
+pub use tools::{Ctx, GhNudge, NativeMode, Verdict, check};

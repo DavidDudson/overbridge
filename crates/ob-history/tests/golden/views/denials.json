@@ -1,0 +1,86 @@
+[
+  {
+    "source": "permission",
+    "rule": "permission:net",
+    "reason": "refused a command",
+    "count": 4,
+    "workspaces": [
+      "alpha"
+    ],
+    "tools": [
+      "Bash",
+      "Grep",
+      "Read",
+      "Skill"
+    ],
+    "commandClasses": [
+      "test"
+    ],
+    "firstAt": 1759313555902,
+    "lastAt": 1759997774536
+  },
+  {
+    "source": "user",
+    "rule": "user:net",
+    "reason": "refused a path",
+    "count": 1,
+    "workspaces": [
+      "gamma"
+    ],
+    "tools": [
+      "Bash"
+    ],
+    "commandClasses": [
+      "git"
+    ],
+    "firstAt": 1760159128520,
+    "lastAt": 1760159128520
+  },
+  {
+    "source": "user",
+    "rule": "user:no-main",
+    "reason": "refused a command",
+    "count": 1,
+    "workspaces": [
+      "gamma"
+    ],
+    "tools": [
+      "REPL"
+    ],
+    "commandClasses": [],
+    "firstAt": 1760159115206,
+    "lastAt": 1760159115206
+  },
+  {
+    "source": "user",
+    "rule": "user:rm",
+    "reason": "refused a command",
+    "count": 1,
+    "workspaces": [
+      "beta-2"
+    ],
+    "tools": [
+      "REPL"
+    ],
+    "commandClasses": [],
+    "firstAt": 1760131604384,
+    "lastAt": 1760131604384
+  },
+  {
+    "source": "permission",
+    "rule": "permission:rm",
+    "reason": "refused a command",
+    "count": 1,
+    "workspaces": [
+      "alpha"
+    ],
+    "tools": [
+      "Bash"
+    ],
+    "commandClasses": [
+      "other"
+    ],
+    "firstAt": 1759541473142,
+    "lastAt": 1759541473142
+  }
+]

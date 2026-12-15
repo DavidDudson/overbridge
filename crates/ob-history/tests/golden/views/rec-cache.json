@@ -1,0 +1,47 @@
+[
+  {
+    "command": "nx test",
+    "runs": 3,
+    "hit": 4,
+    "miss": 7,
+    "replay": 1,
+    "startupMs": 1000,
+    "runMs": 41000,
+    "startupTotalMs": 3000,
+    "daemon": {
+      "on": 2,
+      "off": 1,
+      "unknown": 0
+    }
+  },
+  {
+    "command": "nx lint",
+    "runs": 1,
+    "hit": 0,
+    "miss": 4,
+    "replay": 0,
+    "startupMs": 0,
+    "runMs": 6000,
+    "startupTotalMs": 0,
+    "daemon": {
+      "on": 0,
+      "off": 0,
+      "unknown": 1
+    }
+  },
+  {
+    "command": "nx build",
+    "runs": 1,
+    "hit": 2,
+    "miss": 0,
+    "replay": 2,
+    "startupMs": 400,
+    "runMs": 3000,
+    "startupTotalMs": 400,
+    "daemon": {
+      "on": 1,
+      "off": 0,
+      "unknown": 0
+    }
+  }
+]

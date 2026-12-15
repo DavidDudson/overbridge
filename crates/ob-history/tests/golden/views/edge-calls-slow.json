@@ -1,0 +1,127 @@
+[
+  {
+    "ws": "edge",
+    "tool": "REPL",
+    "start": 1759999740000,
+    "failed": false,
+    "id": "r1",
+    "turn": 2,
+    "cls": "other",
+    "end": 1759999750000,
+    "out": 900,
+    "err": 0
+  },
+  {
+    "ws": "edge",
+    "tool": "Bash",
+    "start": 1759999730000,
+    "failed": false,
+    "id": "g2",
+    "turn": 2,
+    "cls": "other",
+    "pattern": "python3 -c <str>",
+    "label": "python3",
+    "end": 1759999732000,
+    "out": 200,
+    "err": 0
+  },
+  {
+    "ws": "edge",
+    "tool": "Bash",
+    "start": 1759999703000,
+    "failed": false,
+    "id": "f2",
+    "turn": 1,
+    "cls": "other",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759999705000,
+    "out": 200,
+    "err": 0
+  },
+  {
+    "ws": "edge",
+    "tool": "Bash",
+    "start": 1759999700000,
+    "failed": true,
+    "id": "f1",
+    "turn": 1,
+    "cls": "other",
+    "pattern": "bun test <path>",
+    "label": "bun test",
+    "end": 1759999702000,
+    "out": 80,
+    "err": 40,
+    "fail": "test",
+    "ctx": {
+      "id": "f1",
+      "tool": "Bash",
+      "before": 1000,
+      "after": 1500,
+      "added": 850
+    }
+  },
+  {
+    "ws": "edge",
+    "tool": "Bash",
+    "start": 1759999677000,
+    "failed": false,
+    "id": "e4",
+    "turn": 1,
+    "cls": "other",
+    "pattern": "git -C <path> push origin <ref>",
+    "label": "git push",
+    "end": 1759999679000,
+    "out": 200,
+    "err": 0,
+    "ctx": {
+      "id": "e4",
+      "tool": "Bash",
+      "before": 1000,
+      "after": 3500000,
+      "added": 2500000
+    }
+  },
+  {
+    "ws": "edge",
+    "tool": "Bash",
+    "start": 1759999672000,
+    "failed": false,
+    "id": "e2",
+    "turn": 1,
+    "cls": "other",
+    "pattern": "git commit -m <str>",
+    "label": "git commit",
+    "end": 1759999674000,
+    "out": 200,
+    "err": 0,
+    "ctx": {
+      "id": "e2",
+      "tool": "Bash",
+      "before": 1000,
+      "after": 2000,
+      "added": 12000
+    }
+  },
+  {
+    "ws": "edge",
+    "tool": "Bash",
+    "start": 1759999651000,
+    "failed": false,
+    "id": "e1",
+    "turn": 1,
+    "cls": "other",
+    "pattern": "overbridge check <repo> -- <cmd>",
+    "label": "overbridge check",
+    "end": 1759999671000,
+    "out": 500,
+    "err": 0,
+    "ctx": {
+      "id": "e1",
+      "tool": "Bash",
+      "before": 1000,
+      "after": 2000,
+      "added": 3400
+    }
+  }
+]

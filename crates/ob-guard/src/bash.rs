@@ -1,7 +1,7 @@
 //! The Bash rules of `check` in `src/guard.ts` (`shellReason`), for Claude only.
 //!
-//! The native-tools verdict (needs the tool table) and the per-item `gh` read nudge (needs the record of recent reads) make the
-//! call [`Verdict::Deferred`].
+//! The native-tools rule gives advice (a ban blocks); the per-item `gh` read nudge is judged only when the run keeps the record of
+//! recent reads, else the call is [`Verdict::Deferred`].
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -17,7 +17,7 @@ use crate::refusals::{
 };
 use crate::rules::{BASH_RULES, GH_WRITES, REVIEW_BLOCK};
 use crate::suggest::{suggest_check, unchecked_tool};
-use crate::tools::{NativeMode, Scope, Verdict, propose_hint, root_config};
+use crate::tools::{GhNudge, Scope, Verdict, propose_hint, root_config};
 
 /// Absolute, home-relative or parent-relative path tokens in a shell command.
 static PATH_TOKEN: LazyLock<Regex> =
@@ -51,12 +51,14 @@ pub(crate) fn check(input: &HookInput, scope: &Scope<'_>) -> Verdict {
     let home = ctx.home.to_string_lossy();
     let with_home = replace_with(&HOME_VAR, command, true, |_| home.to_string());
 
-    if let Some(reason) = shell_reason(&with_home, scope, &cwd) {
+    let mut advice: Vec<String> = Vec::new();
+
+    if let Some(reason) = shell_reason(&with_home, scope, &cwd, &mut advice) {
         return reason;
     }
 
     if !ctx.check_wake {
-        return Verdict::Allow;
+        return advised(&advice);
     }
 
     let background = ti
@@ -65,7 +67,16 @@ pub(crate) fn check(input: &HookInput, scope: &Scope<'_>) -> Verdict {
         == Some(true);
 
     check_wait_refusal(&shell_view(command), background)
-        .map_or(Verdict::Allow, |r| Verdict::Block(r.to_owned()))
+        .map_or_else(|| advised(&advice), |r| Verdict::Block(r.to_owned()))
+}
+
+/// Allow, with the advice the rules gave on the way (a later block wins over it, as in the TypeScript guard).
+fn advised(advice: &[String]) -> Verdict {
+    if advice.is_empty() {
+        Verdict::Allow
+    } else {
+        Verdict::Advice(advice.join("\n"))
+    }
 }
 
 fn outside(scope: &Scope<'_>, abs: &Path) -> String {
@@ -77,8 +88,13 @@ fn outside(scope: &Scope<'_>, abs: &Path) -> String {
     )
 }
 
-/// The first rule that decides `cmd`: a block, a deferral, or `None` for allow.
-fn shell_reason(cmd: &str, scope: &Scope<'_>, cwd: &Path) -> Option<Verdict> {
+/// The first rule that decides `cmd`: a block, a deferral, or `None` for allow. A rule that only advises pushes its text to `advice`.
+fn shell_reason(
+    cmd: &str,
+    scope: &Scope<'_>,
+    cwd: &Path,
+    advice: &mut Vec<String>,
+) -> Option<Verdict> {
     let ctx = scope.ctx;
     // the text rules read the command without its data (heredoc bodies, commit messages, echo strings), which they would otherwise take for commands and paths
     let view = shell_view(cmd);
@@ -126,15 +142,26 @@ fn shell_reason(cmd: &str, scope: &Scope<'_>, cwd: &Path) -> Option<Verdict> {
         ));
     }
 
-    // the native-tools verdict needs the tool table: a call it might advise on or ban is not compared
-    if ctx.native != NativeMode::Off
-        && calls.iter().any(|c| {
-            matches!(c.program.as_str(), "overbridge" | "ws")
-                && !matches!(c.args.first().map(String::as_str), Some("check" | "shell"))
-        })
-    {
-        return Some(Verdict::Deferred("native tools"));
+    let invocations: Vec<Vec<String>> = calls
+        .iter()
+        .filter(|c| matches!(c.program.as_str(), "overbridge" | "ws"))
+        .map(|c| c.args.clone())
+        .collect();
+    let native = crate::native::verdict(
+        &invocations,
+        &crate::native::Policy {
+            mode: ctx.native,
+            allow: &ctx.native_allow,
+            who: crate::native::Who::Workspace,
+            loaded: ctx.native_loaded,
+        },
+    );
+
+    if let Some(reason) = native.block {
+        return block(reason);
     }
+
+    advice.extend(native.advice);
 
     if ctx.review && GH_WRITES.iter().any(|r| is_match(r, cmd)) {
         return block(REVIEW_BLOCK.to_owned());
@@ -161,8 +188,12 @@ fn shell_reason(cmd: &str, scope: &Scope<'_>, cwd: &Path) -> Option<Verdict> {
         return block(reason);
     }
 
-    // last, so a call another rule blocks is not recorded as a read: the nudge needs the record of recent reads
-    (ctx.gh_nudge && is_match(&GH_READ, &view)).then_some(Verdict::Deferred("gh nudge"))
+    // last, so a call another rule blocks is not recorded as a read
+    match &ctx.gh_nudge {
+        GhNudge::Off => None,
+        GhNudge::Unrecorded => is_match(&GH_READ, &view).then_some(Verdict::Deferred("gh nudge")),
+        GhNudge::Record(n) => crate::gh_nudge::gh_nudge(&view, cmd, &ctx.ws, n).map(Verdict::Block),
+    }
 }
 
 /// The paths `view` names, each read from the folder the commands before it have `cd`-ed to: a relative path means what it does after

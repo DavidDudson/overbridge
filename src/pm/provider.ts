@@ -70,7 +70,7 @@ export interface Provider {
    * A branch name for `item`, from `project-management.branch` or the provider's default. Needs the network
    * only when the template uses `{type}`.
    */
-  branchName(item: { id: string; title: string }): string;
+  branchName(item: { id: string; title: string; stamp?: string }): string;
   /** Workspace name for an item in `repo`, from `project-management.workspace` or the provider's default. */
   workspaceName(id: string, repo: string): string;
   /** File a new item and return it. */
@@ -118,8 +118,10 @@ export type ProviderRunner = (cmd: string[], opts?: { cwd?: string }) => RunResu
 /** Builds a provider for a repo's `project-management` block; `cwd` is a worktree of that repo. */
 export type ProviderFactory = (config: ProjectManagement, cwd: string, runner?: ProviderRunner) => Provider;
 
+const SLUG_MAX = 40;
+
 /** Lowercase, hyphen-separated slug of `text`, at most `max` characters, never ending in a hyphen. */
-export function slug(text: string, max = 40): string {
+export function slug(text: string, max = SLUG_MAX): string {
   return text
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -162,12 +164,14 @@ export function namer(
   const number = (id: string) => /(\d+)\s*$/.exec(id)?.[1] ?? id;
 
   return {
-    branchName(item: { id: string; title: string }) {
+    branchName(item: { id: string; title: string; stamp?: string }) {
       const template = config.branch ?? defaults.branch;
       const id = normalize(item.id);
       const type = template.includes("{type}") ? branchType(itemTypes(id), config.branchTypes) : "";
 
-      return renderTemplate(template, { id, number: number(id), slug: slug(item.title), type });
+      const name = renderTemplate(template, { id, number: number(id), slug: slug(item.title, item.stamp ? SLUG_MAX - item.stamp.length - 1 : SLUG_MAX), type });
+
+      return item.stamp ? `${name}-${item.stamp}` : name;
     },
     workspaceName(id: string, repo: string) {
       const normalized = normalize(id);

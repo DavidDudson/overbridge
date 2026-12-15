@@ -1,0 +1,4 @@
+runs of 3+ Bash calls with the same pattern in one turn: candidates for one call
+  runs calls  max   total  pattern
+     1     4    4    4.0s  ls <path>
+     1     3    3    3.0s  rg <str> <path>

@@ -1,0 +1,2 @@
+{"at":1759998000000,"kind":"claude","event":"UserPromptSubmit"}
+{"at":1759998100000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"o1","cls":"other","label":"sleep","pattern":"sleep <n>","segs":1,"pipes":0}

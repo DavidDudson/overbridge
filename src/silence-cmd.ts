@@ -1,5 +1,5 @@
 import { isSilenced, readMentions, readStore } from "./silence";
-import { listedRows, refreshMentions, toggleSilence } from "./silence-refresh";
+import { listedRows, refreshMentionsServed, toggleSilence } from "./silence-refresh";
 import { errorMessage, log, OverbridgeError } from "./util";
 
 const USAGE = "usage: overbridge silence [ls|refresh|toggle <url>]";
@@ -13,7 +13,7 @@ function silencedLines(): string[] {
 }
 
 /** `overbridge silence`: list silenced items, scan for mentions, or flip one item by URL. */
-export function silenceCommand(args: readonly string[]) {
+export async function silenceCommand(args: readonly string[]) {
   const [sub = "ls", url, ...extra] = args;
 
   if (extra.length) throw new OverbridgeError(USAGE);
@@ -22,7 +22,7 @@ export function silenceCommand(args: readonly string[]) {
     const lines = silencedLines();
     console.log(lines.length ? lines.join("\n") : "nothing silenced");
   } else if (sub === "refresh" && url === undefined) {
-    const cache = refreshMentions();
+    const cache = await refreshMentionsServed();
     log(`silence: ${cache.mentions.size} mentioned item(s)${cache.error ? `; ${cache.error}` : ""}`);
   } else if (sub === "toggle" && url !== undefined) {
     const row = listedRows().find((r) => r.url === url) ?? { url };

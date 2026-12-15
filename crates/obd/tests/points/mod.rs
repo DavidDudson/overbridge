@@ -1,0 +1,409 @@
+//! One simulated day of PR list refreshes against a scripted GitHub, priced in GraphQL points: the Rust path of the points bench
+//! (`examples/prlist_points.rs` prints it, `tests/prlist_points.rs` pins it). The TypeScript twin is `tools/bench-prlist-points.ts`;
+//! both replay `crates/ob-gh/tests/fixtures/prlist-day.json` over the four PRs recorded in `prlist-read.json`, with the same cost model.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::missing_panics_doc,
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::unused_async_trait_impl,
+    clippy::missing_const_for_fn,
+    clippy::string_slice,
+    dead_code,
+    reason = "bench and test support: a panic is the failure"
+)]
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
+
+use ob_gh::{
+    Clock, GhError, GraphQl, NotifSource, PROBE_QUERY, PrListKind, PrListService, RateGate,
+    RestReply, detail_graphql,
+};
+use obd::files::meta_dir;
+use obd::prlist_run::LiveDeps;
+use regex::Regex;
+use serde_json::{Value, json};
+
+/// `crates/ob-gh/tests/fixtures/<name>`, as text.
+pub(crate) fn fixture(name: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../ob-gh/tests/fixtures")
+        .join(name);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// The day's script.
+pub(crate) fn script() -> Value {
+    serde_json::from_str(&fixture("prlist-day.json")).unwrap()
+}
+
+/// The end of the brace opened just before `from`.
+fn close_of(text: &str, from: usize) -> usize {
+    let mut depth = 1;
+    for (i, b) in text.bytes().enumerate().skip(from) {
+        match b {
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return i;
+                }
+            }
+            _ => {}
+        }
+    }
+    text.len()
+}
+
+/// GitHub's documented node limit: a query costs the requests its connections need (each parent node asks one per connection),
+/// over 100, at least 1. `ids` is how many ids a `nodes(ids:)` read passes. The twin of `queryCost` in `tools/bench-prlist-points.ts`.
+pub(crate) fn query_cost(query: &str, ids: u64) -> u64 {
+    ((1 + requests_of(query, ids) + 50) / 100).max(1)
+}
+
+/// The requests of `query`'s connections, before GitHub's divide by 100.
+pub(crate) fn requests_of(query: &str, ids: u64) -> u64 {
+    static FRAGMENT: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"fragment\s+(\w+)\s+on\s+\w+\s*\{").unwrap());
+    let mut fragments = BTreeMap::new();
+    let mut operation = String::new();
+    let mut last = 0;
+    for m in FRAGMENT.captures_iter(query) {
+        let whole = m.get(0).unwrap();
+        let end = close_of(query, whole.end());
+        fragments.insert(m[1].to_owned(), query[whole.end()..end].to_owned());
+        operation.push_str(&query[last..whole.start()]);
+        last = end + 1;
+    }
+    operation.push_str(query.get(last..).unwrap_or_default());
+    let close = operation.find(')').unwrap_or(0);
+    let start = close + operation[close..].find('{').unwrap_or(0);
+    walk(&operation[start..], 1, ids, &fragments)
+}
+
+fn walk(text: &str, mult: u64, ids: u64, fragments: &BTreeMap<String, String>) -> u64 {
+    static HEAD: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^(\.\.\.\s*on\s+\w+|\.\.\.\s*\w+|(?:\w+\s*:\s*)?\w+)\s*(\([^)]*\))?\s*(\{)?")
+            .unwrap()
+    });
+    static COUNT: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\b(?:first|last):\s*(\d+)").unwrap());
+    static BY_IDS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bids:\s*\$").unwrap());
+    static ON: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\.\.\.\s*on\s").unwrap());
+    static SPREAD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\.\.\.\s*(\w+)$").unwrap());
+    let trimmed = text.trim();
+    let body = trimmed
+        .strip_prefix('{')
+        .map_or(trimmed, |t| t.strip_suffix('}').unwrap_or(t));
+    let mut total = 0;
+    let mut i = 0;
+    while i < body.len() {
+        let c = body.as_bytes()[i];
+        if c.is_ascii_whitespace() || c == b'}' {
+            i += 1;
+            continue;
+        }
+        let Some(m) = HEAD.captures(&body[i..]) else {
+            i += 1;
+            continue;
+        };
+        i += m.get(0).unwrap().end();
+        let (name, args) = (&m[1], m.get(2).map_or("", |a| a.as_str()));
+        let mut inner = "";
+        if m.get(3).is_some() {
+            let end = close_of(body, i);
+            inner = &body[i..end];
+            i = (end + 1).min(body.len());
+        }
+        if name.starts_with("...") && !ON.is_match(name) {
+            if let Some(f) = SPREAD.captures(name).and_then(|s| fragments.get(&s[1])) {
+                total += walk(f, mult, ids, fragments);
+            }
+            continue;
+        }
+        let n = COUNT.captures(args).map(|c| c[1].parse::<u64>().unwrap());
+        if n.is_some() || BY_IDS.is_match(args) {
+            total += mult + walk(inner, mult * n.unwrap_or(ids), ids, fragments);
+        } else if !inner.is_empty() {
+            total += walk(inner, mult, ids, fragments);
+        }
+    }
+    total
+}
+
+/// What the day cost.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Outcome {
+    pub(crate) points: u64,
+    pub(crate) per_hour: Vec<u64>,
+    pub(crate) calls: BTreeMap<String, u64>,
+    /// Points by call label.
+    pub(crate) cost: BTreeMap<String, u64>,
+}
+
+impl Outcome {
+    pub(crate) fn points_per_hour(&self) -> f64 {
+        self.points as f64 / self.per_hour.len() as f64
+    }
+
+    pub(crate) fn json(&self) -> Value {
+        json!({ "path": "rust", "points": self.points, "pointsPerHour": self.points_per_hour(), "calls": self.calls, "cost": self.cost })
+    }
+}
+
+struct State {
+    nodes: Vec<Value>,
+    version: u64,
+    feed: Vec<(String, String, u64)>,
+    next: usize,
+    outcome: Outcome,
+}
+
+/// The scripted GitHub: PR state moves with the timeline; every call is priced and counted.
+#[derive(Clone)]
+struct World {
+    script: Arc<Value>,
+    now: Arc<AtomicU64>,
+    meta: std::path::PathBuf,
+    state: Arc<Mutex<State>>,
+}
+
+impl World {
+    fn start(&self) -> u64 {
+        self.script["startMs"].as_u64().unwrap()
+    }
+
+    fn advance(&self, now: u64) {
+        self.now.store(now, Ordering::SeqCst);
+        let mut s = self.state.lock().unwrap();
+        let events = self.script["events"].as_array().unwrap();
+        while s.next < events.len() && self.start() + events[s.next]["at"].as_u64().unwrap() <= now
+        {
+            let e = &events[s.next];
+            s.next += 1;
+            self.apply(&mut s, e);
+        }
+    }
+
+    fn apply(&self, s: &mut State, e: &Value) {
+        let at = self.start() + e["at"].as_u64().unwrap();
+        let pr = e["pr"].as_u64().map(|p| p as usize);
+        if let Some(p) = pr {
+            if let Some(u) = e["updatedAt"].as_str() {
+                s.nodes[p]["updatedAt"] = json!(u);
+            }
+            if let Some(r) = e["rollup"].as_str() {
+                let commit = &mut s.nodes[p]["commits"]["nodes"][0]["commit"];
+                if commit["statusCheckRollup"].is_object() {
+                    commit["statusCheckRollup"]["state"] = json!(r);
+                } else {
+                    commit["statusCheckRollup"] = json!({ "state": r });
+                }
+            }
+            let number = s.nodes[p]["number"].as_u64().unwrap();
+            if e["notify"].as_bool() == Some(true) {
+                s.feed.push((
+                    e["updatedAt"].as_str().unwrap().to_owned(),
+                    "o/r".into(),
+                    number,
+                ));
+            }
+            if e["hint"].as_bool() == Some(true) {
+                use std::io::Write;
+                let line = json!({ "repo": "o/r", "at": at, "numbers": [number], "event": "pull_request", "delivery": format!("d{}", s.next) });
+                let mut f = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(self.meta.join("watch-hints.jsonl"))
+                    .unwrap();
+                writeln!(f, "{line}").unwrap();
+            }
+        }
+        let burst = e["burst"].as_u64().unwrap_or(0);
+        for i in 0..burst {
+            s.feed.push((
+                e["burstAt"].as_str().unwrap().to_owned(),
+                "x/y".into(),
+                100 + i,
+            ));
+        }
+        if e["notify"].as_bool() == Some(true) || burst > 0 {
+            s.version += 1;
+        }
+    }
+
+    fn charge(&self, s: &mut State, label: &str, points: u64) {
+        let hours = s.outcome.per_hour.len() as u64;
+        let hour = ((self.now.load(Ordering::SeqCst) - self.start()) / 3_600_000).min(hours - 1);
+        s.outcome.points += points;
+        s.outcome.per_hour[hour as usize] += points;
+        *s.outcome.calls.entry(label.to_owned()).or_default() += 1;
+        *s.outcome.cost.entry(label.to_owned()).or_default() += points;
+    }
+
+    fn graphql(&self, query: &str, vars: &Value) -> Value {
+        let mut s = self.state.lock().unwrap();
+        let reviews = vars["q"]
+            .as_str()
+            .is_some_and(|q| q.contains("review-requested"));
+        if query == PROBE_QUERY {
+            self.charge(&mut s, "probe", query_cost(query, 0));
+            let nodes: Vec<Value> = if reviews {
+                Vec::new()
+            } else {
+                s.nodes.iter().map(|n| {
+                    let rollup = &n["commits"]["nodes"][0]["commit"]["statusCheckRollup"];
+                    let rollup = if rollup.is_object() { json!({ "state": rollup["state"] }) } else { Value::Null };
+                    json!({ "url": n["url"], "updatedAt": n["updatedAt"], "commits": { "nodes": [{ "commit": { "statusCheckRollup": rollup } }] } })
+                }).collect()
+            };
+            return json!({ "data": { "search": { "nodes": nodes } } });
+        }
+        if query.contains("recent:search") {
+            self.charge(&mut s, "search", query_cost(query, 0));
+            let nodes: Vec<Value> = s.nodes.iter().map(|n| json!({ "id": n["id"] })).collect();
+            return json!({ "data": { "search": { "nodes": nodes }, "recent": { "nodes": [] } } });
+        }
+        if query == detail_graphql() {
+            let ids = vars["ids"].as_array().unwrap();
+            self.charge(&mut s, "details", query_cost(query, ids.len() as u64));
+            let nodes: Vec<Value> = ids
+                .iter()
+                .map(|id| {
+                    s.nodes
+                        .iter()
+                        .find(|n| n["id"] == *id)
+                        .cloned()
+                        .unwrap_or(Value::Null)
+                })
+                .collect();
+            return json!({ "data": { "nodes": nodes } });
+        }
+        self.charge(&mut s, "reviews", query_cost(query, 0));
+        json!({ "data": { "search": { "nodes": [] } } })
+    }
+
+    fn rest(&self, path: &str, headers: &[(&str, &str)]) -> RestReply {
+        let mut s = self.state.lock().unwrap();
+        if path == "/user" {
+            self.charge(&mut s, "user", 0);
+            return RestReply {
+                status: 200,
+                headers: Vec::new(),
+                body: r#"{"login":"me"}"#.into(),
+            };
+        }
+        let etag = format!("\"v{}\"", s.version);
+        let poll = self.script["pollSeconds"].as_u64().unwrap().to_string();
+        let head = vec![
+            ("x-poll-interval".to_owned(), poll),
+            ("etag".to_owned(), etag.clone()),
+        ];
+        if headers
+            .iter()
+            .any(|(k, v)| k.eq_ignore_ascii_case("if-none-match") && *v == etag)
+        {
+            self.charge(&mut s, "notifs-304", 0);
+            return RestReply {
+                status: 304,
+                headers: head,
+                body: String::new(),
+            };
+        }
+        self.charge(&mut s, "notifs-200", 0);
+        let body: Vec<Value> = std::mem::take(&mut s.feed).into_iter().map(|(at, repo, n)| {
+            json!({ "updated_at": at, "subject": { "url": format!("https://api.github.com/repos/{repo}/pulls/{n}") }, "repository": { "full_name": repo } })
+        }).collect();
+        RestReply {
+            status: 200,
+            headers: head,
+            body: Value::Array(body).to_string(),
+        }
+    }
+}
+
+impl GraphQl for World {
+    async fn query(&self, query: &str, vars: &Value, _forced: bool) -> Result<Value, GhError> {
+        Ok(self.graphql(query, vars))
+    }
+}
+
+impl NotifSource for World {
+    async fn get(&self, path: &str, headers: &[(&str, &str)]) -> Result<RestReply, GhError> {
+        Ok(self.rest(path, headers))
+    }
+}
+
+/// Replay the day through the obd refresh path: the pane's refresh of both lists every tick, into the service obd answers with.
+pub(crate) async fn replay() -> Outcome {
+    let script = script();
+    let recorded: Value = serde_json::from_str(&fixture("prlist-read.json")).unwrap();
+    let nodes: Value = serde_json::from_str(
+        recorded["prs"][0]["details"][0]["replies"][0]["stdout"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    let root = tempfile::Builder::new().prefix("points").tempdir().unwrap();
+    std::fs::write(
+        root.path().join("config.yml"),
+        "watch:\n  enabled: true\n  webhooks:\n    enabled: true\n",
+    )
+    .unwrap();
+    let meta = meta_dir(root.path());
+    std::fs::create_dir_all(&meta).unwrap();
+    let hours = script["durationMs"].as_u64().unwrap().div_ceil(3_600_000) as usize;
+    let now = Arc::new(AtomicU64::new(script["startMs"].as_u64().unwrap()));
+    let world = World {
+        script: Arc::new(script.clone()),
+        now: Arc::clone(&now),
+        meta,
+        state: Arc::new(Mutex::new(State {
+            nodes: nodes["data"]["nodes"].as_array().unwrap().clone(),
+            version: 1,
+            feed: Vec::new(),
+            next: 0,
+            outcome: Outcome {
+                points: 0,
+                per_hour: vec![0; hours],
+                calls: BTreeMap::new(),
+                cost: BTreeMap::new(),
+            },
+        })),
+    };
+    let clock: Clock = {
+        let now = Arc::clone(&now);
+        Arc::new(move || now.load(Ordering::SeqCst))
+    };
+    let deps = LiveDeps::new(
+        world.clone(),
+        Arc::new(RateGate::new(Arc::clone(&clock))),
+        clock,
+        root.path().to_path_buf(),
+        None,
+    );
+    let service = PrListService::new(deps);
+    let (start, duration, tick) = (
+        script["startMs"].as_u64().unwrap(),
+        script["durationMs"].as_u64().unwrap(),
+        script["tickMs"].as_u64().unwrap(),
+    );
+    let mut t = 0;
+    while t < duration {
+        world.advance(start + t);
+        for kind in [PrListKind::Prs, PrListKind::Reviews] {
+            let _served = service.refresh(kind, false).await;
+        }
+        t += tick;
+    }
+    let outcome = world.state.lock().unwrap().outcome.clone();
+    drop(root);
+    outcome
+}

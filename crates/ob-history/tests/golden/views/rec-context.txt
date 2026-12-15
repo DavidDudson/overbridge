@@ -1,0 +1,25 @@
+turns: 3, peak context 120k, growth per turn mean 50k, largest 89k
+
+added by tool call (estimated):
+  Read                                             1×     25k total     25k mean     25k max
+  overbridge check <repo> -- <cmd>                 3×     14k total    4.8k mean     12k max
+  rm <path>                                        1×     850 total     850 mean     850 max
+  Tool17                                           1×     170 total     170 mean     170 max
+  Tool16                                           1×     160 total     160 mean     160 max
+  Tool15                                           1×     150 total     150 mean     150 max
+  Tool14                                           1×     140 total     140 mean     140 max
+  Tool13                                           1×     130 total     130 mean     130 max
+  Tool12                                           1×     120 total     120 mean     120 max
+  Tool11                                           1×     110 total     110 mean     110 max
+  Tool10                                           1×     100 total     100 mean     100 max
+  Tool09                                           1×      90 total      90 mean      90 max
+  Tool08                                           1×      80 total      80 mean      80 max
+  Tool07                                           1×      70 total      70 mean      70 max
+  Tool06                                           1×      60 total      60 mean      60 max
+
+loaded by source (estimated from the text):
+  skill    loop-item                                                       3×     16k
+  rules    x                                                               1×     15k
+  rules    .claude/rules/alpha.md                                          1×    2.4k
+  claude-md /home/user/workspaces/some/very/long/path/to/a/project/CLAUD    1×     900
+  rules    .claude/rules/zeta.md                                           1×     900

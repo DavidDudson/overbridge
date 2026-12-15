@@ -1,0 +1,14 @@
+what came back to context, approximate tokens (calls with a recorded size only)
+  calls  tokens    max chars  call
+     29     78k        19k  rg <word> <path>
+     28     76k        20k  REPL
+     22     70k        20k  bun test <path>
+     25     70k        19k  Read
+     24     68k        20k  Edit
+     23     65k        20k  cargo build -p <word>
+     24     63k        19k  Skill
+     19     50k        19k  git status
+     19     50k        19k  just lint
+     27     47k        20k  Grep
+     22     47k        19k  WebFetch
+     11     31k        20k  AskUserQuestion

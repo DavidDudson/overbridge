@@ -1,0 +1,5 @@
+Nx check runs: tasks by cache result (hit restored from cache, replay cache hit with outputs already in place, miss ran), start-up before the first task, daemon on/off/unknown
+  runs   hit replay  miss  hit%  startup  of run  daemon      command
+     8    35     10    15   75%     1.5s     1%  8/0/0       cargo clippy
+     7    31      9    12   77%     1.6s     1%  7/0/0       bun test
+     6    20      4    25   49%     1.5s     1%  6/0/0       just check

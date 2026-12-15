@@ -1,0 +1,59 @@
+{
+  "name": "bash-gh-nudge-window-passed",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh issue view 2"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "ghNudge": {
+      "now": 100000,
+      "windowMs": 60000,
+      "store": {
+        "reads": [
+          {
+            "kind": "issue view",
+            "at": 1000,
+            "read": {
+              "kind": "issue view",
+              "numbers": [
+                1
+              ],
+              "heads": [],
+              "state": false,
+              "loop": false
+            }
+          }
+        ],
+        "nudged": {}
+      }
+    }
+  },
+  "expect": {
+    "verdict": "allow"
+  },
+  "store": {
+    "reads": [
+      {
+        "kind": "issue view",
+        "at": 100000,
+        "read": {
+          "kind": "issue view",
+          "numbers": [
+            2
+          ],
+          "heads": [],
+          "state": false,
+          "loop": false
+        }
+      }
+    ],
+    "nudged": {}
+  }
+}
