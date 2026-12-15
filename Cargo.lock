@@ -1899,6 +1899,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-sweep"
+version = "0.0.0"
+dependencies = [
+ "ob-gh",
+ "ob-proto",
+ "ob-watch",
+ "pretty_assertions",
+ "rstest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ob-testkit"
 version = "0.0.0"
 dependencies = [
