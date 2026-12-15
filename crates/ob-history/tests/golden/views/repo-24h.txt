@@ -1,0 +1,8 @@
+overbridge: 10 check runs, 48m35s running, 8m51s queued, 4 failed
+  test           4× 23m21s (48.1%)  queued 3m05s  bun test --quiet
+  cargo clippy   2× 15m12s (31.3%) 1 failed  queued 2m34s  cargo clippy --quiet
+  check          4× 10m02s (20.6%) 3 failed  queued 3m13s  just check --quiet
+app: 10 check runs, 33m15s running, 8m00s queued, 2 failed
+  test           4× 16m00s (48.1%) 1 failed  queued 2m30s  bun test --quiet
+  check          3× 10m27s (31.4%) 1 failed  queued 2m06s  just check --quiet
+  cargo clippy   3× 6m48s (20.5%)  queued 3m24s  cargo clippy --quiet

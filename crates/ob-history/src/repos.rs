@@ -166,7 +166,7 @@ fn primary(c: char) -> (u8, u32) {
 
 /// `a.localeCompare(b)` for the command labels: case-insensitive first, then lowercase before uppercase.
 /// Exact for ASCII; other characters fall back to their lowercase code point.
-fn locale_compare(a: &str, b: &str) -> Ordering {
+pub(crate) fn locale_compare(a: &str, b: &str) -> Ordering {
     a.chars()
         .map(primary)
         .cmp(b.chars().map(primary))

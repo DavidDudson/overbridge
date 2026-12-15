@@ -1,0 +1,282 @@
+{
+  "sessions": 4,
+  "turns": 131,
+  "turnMs": 11545023,
+  "modelMs": 2597508,
+  "toolMs": 7574863,
+  "permissionMs": 822342,
+  "permissions": 28,
+  "questionMs": 550310,
+  "questions": 11,
+  "human": {
+    "prompts": 122,
+    "auto": 9,
+    "measured": 122,
+    "chars": 167247,
+    "maxChars": 2919,
+    "buckets": [
+      1,
+      6,
+      13,
+      73,
+      29
+    ],
+    "questionsAsked": 11,
+    "questionsAnswered": 11,
+    "questionsDeclined": 0,
+    "permissionsAsked": 28,
+    "permissionsAnswered": 27,
+    "permissionsDeclined": 1
+  },
+  "blockedMs": 1372652,
+  "idleMs": 39450823,
+  "userMs": 39450823,
+  "awayMs": 1540708347,
+  "toolCalls": 273,
+  "maxCallsPerTurn": 7,
+  "toolFailures": 24,
+  "interrupted": 0,
+  "tools": {
+    "Grep": {
+      "count": 27,
+      "ms": 764241
+    },
+    "Skill": {
+      "count": 24,
+      "ms": 708916
+    },
+    "Bash": {
+      "count": 112,
+      "ms": 3185337
+    },
+    "Edit": {
+      "count": 24,
+      "ms": 766102
+    },
+    "Read": {
+      "count": 25,
+      "ms": 544989
+    },
+    "REPL": {
+      "count": 28,
+      "ms": 933447
+    },
+    "AskUserQuestion": {
+      "count": 11,
+      "ms": 0
+    },
+    "WebFetch": {
+      "count": 22,
+      "ms": 671831
+    }
+  },
+  "bash": {
+    "git": {
+      "count": 19,
+      "ms": 464975
+    },
+    "lint": {
+      "count": 19,
+      "ms": 523951
+    },
+    "other": {
+      "count": 29,
+      "ms": 922997
+    },
+    "test": {
+      "count": 22,
+      "ms": 668980
+    },
+    "build": {
+      "count": 23,
+      "ms": 604434
+    }
+  },
+  "commands": {
+    "git status": {
+      "count": 19,
+      "ms": 464975,
+      "cls": "git",
+      "failed": 2,
+      "maxMs": 59734,
+      "ctx": 51701,
+      "ctxN": 19
+    },
+    "just lint": {
+      "count": 19,
+      "ms": 523951,
+      "cls": "lint",
+      "failed": 1,
+      "maxMs": 54635,
+      "ctx": 54256,
+      "ctxN": 19
+    },
+    "rg": {
+      "count": 29,
+      "ms": 922997,
+      "cls": "other",
+      "failed": 2,
+      "maxMs": 59099,
+      "ctx": 82326,
+      "ctxN": 29
+    },
+    "bun test": {
+      "count": 22,
+      "ms": 668980,
+      "cls": "test",
+      "failed": 2,
+      "maxMs": 59747,
+      "ctx": 53497,
+      "ctxN": 22
+    },
+    "cargo build": {
+      "count": 23,
+      "ms": 604434,
+      "cls": "build",
+      "failed": 0,
+      "maxMs": 56602,
+      "ctx": 57311,
+      "ctxN": 23
+    }
+  },
+  "skills": {
+    "loop-item": {
+      "count": 13,
+      "ms": 411372
+    },
+    "ship-pr": {
+      "count": 11,
+      "ms": 297544
+    }
+  },
+  "checks": {
+    "lint": {
+      "count": 13,
+      "ms": 3406493,
+      "failed": 1,
+      "queuedMs": 698272
+    },
+    "test": {
+      "count": 31,
+      "ms": 9322263,
+      "failed": 8,
+      "queuedMs": 1160103
+    }
+  },
+  "groups": {
+    "cargo clippy": {
+      "count": 13,
+      "ms": 3406493,
+      "failed": 1,
+      "queuedMs": 698272,
+      "cls": "lint",
+      "maxMs": 574621,
+      "fulls": [
+        "cargo clippy --quiet"
+      ]
+    },
+    "test": {
+      "count": 19,
+      "ms": 6140270,
+      "failed": 4,
+      "queuedMs": 637553,
+      "cls": "test",
+      "maxMs": 584773,
+      "fulls": [
+        "bun test --quiet"
+      ]
+    },
+    "check": {
+      "count": 12,
+      "ms": 3181993,
+      "failed": 4,
+      "queuedMs": 522550,
+      "cls": "test",
+      "maxMs": 592518,
+      "fulls": [
+        "just check --quiet"
+      ]
+    }
+  },
+  "tokens": {
+    "input": 57763,
+    "output": 245587,
+    "cacheCreate": 1342593,
+    "cacheCreate1h": 333277,
+    "cacheRead": 5711588,
+    "thinking": 55676,
+    "calls": 682,
+    "webSearch": 55,
+    "webFetch": 130,
+    "turns": 131,
+    "peakContext": 189747,
+    "contextSum": 12190954,
+    "sidechainCalls": 140,
+    "models": {
+      "claude-haiku-5-5": 262,
+      "claude-sonnet-5-5": 165,
+      "claude-opus-5-5": 255
+    }
+  },
+  "cost": {
+    "usd": 3.20437845,
+    "priced": 37,
+    "unpriced": 94
+  },
+  "compaction": {
+    "count": 11,
+    "auto": 11,
+    "manual": 0,
+    "beforeSum": 1190000,
+    "afterSum": 168000,
+    "measured": 7,
+    "gapTurns": 72,
+    "gaps": 8
+  },
+  "subagents": {
+    "count": 29,
+    "ms": 1669409,
+    "measured": 29,
+    "tokens": {
+      "input": 12484,
+      "output": 61992,
+      "cacheCreate": 253492,
+      "cacheCreate1h": 75434,
+      "cacheRead": 1462968,
+      "thinking": 10553,
+      "calls": 94,
+      "webSearch": 18,
+      "webFetch": 29
+    },
+    "cost": {
+      "usd": 0.47457629999999995,
+      "priced": 7,
+      "unpriced": 22
+    },
+    "types": {
+      "Explore": {
+        "count": 29,
+        "ms": 1669409,
+        "tokens": 1790936,
+        "usd": 0.47457629999999995,
+        "priced": 7
+      }
+    }
+  },
+  "skillTokens": {
+    "loop-item": {
+      "turns": 11,
+      "tokens": 496659,
+      "output": 21839,
+      "usd": 0.26018595,
+      "priced": 3
+    },
+    "ship-pr": {
+      "turns": 11,
+      "tokens": 709497,
+      "output": 18798,
+      "usd": 0.3227889,
+      "priced": 3
+    }
+  }
+}

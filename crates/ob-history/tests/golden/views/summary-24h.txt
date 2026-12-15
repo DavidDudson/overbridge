@@ -1,0 +1,67 @@
+alpha: 10 turns, 16m13s in turns
+  claude   model 2m13s (5.4%)  tools 9m54s (24.0%)  blocked 4m06s (9.9%: permission 54s 1×, questions 3m11s 3×)  idle 25m00s (60.7%)  away 13h32m
+  turns    19 tool calls, 1.9 per turn, most 4, 2 failed
+  human    9 prompts (+1 automated), 14637 chars, mean 1626, longest 2518
+  lengths  ≤20 0  ≤100 0  ≤500 0  ≤2000 8  >2000 1
+  asked    questions 3 (3 answered, 0 declined)  permissions 1 (1 allowed, 0 declined)
+  tokens   in 4157  out 18.6k (thinking 4362)  cache write 86.0k  cache read 383.3k  hit rate 81.0%
+  context  mean 110.6k per turn, peak 189.7k; 43 API calls in 10 turns, 11 by subagents
+  cost     $0.35 (+6 unpriced) over 10 turns, $0.088 per priced turn
+  subagent 2 runs, 1m08s (side by side), 194.7k tokens over 2 measured, cost n/a
+  tools    Bash 8× 5m00s  Read 4× 2m18s  WebFetch 1× 1m00s  REPL 1× 57s  Skill 2× 38s
+  check    check 2× 4m34s (100.0%) (2 failed), queued 1m28s
+  stage    CI              0×       14h23m 60.0%     4 turns   2m11s  196.1k tok  $0.22  1 check (1 failed)  wait 14h21m
+  stage    mob review      1× (+1)   9h36m 40.0%     3 turns   8m08s  184.7k tok  $0.06  1 check (1 failed)  wait 9h28m
+  denied   permission permission:net                                               2×    1 ws  last 37m
+beta-2: 18 turns, 31m01s in turns
+  claude   model 5m37s (5.9%)  tools 17m33s (18.4%)  blocked 7m51s (8.2%: permission 4m46s 8×, questions 3m05s 3×)  idle 1h04m (67.4%)  away 123h07m
+  turns    44 tool calls, 2.4 per turn, most 6, 4 failed
+  human    18 prompts, 20354 chars, mean 1131, longest 2674
+  lengths  ≤20 1  ≤100 0  ≤500 3  ≤2000 11  >2000 3
+  asked    questions 3 (3 answered, 0 declined)  permissions 8 (7 allowed, 1 declined)
+  tokens   in 8427  out 36.2k (thinking 8060)  cache write 153.3k  cache read 830.4k  hit rate 83.7%
+  context  mean 91.5k per turn, peak 171.6k; 107 API calls in 18 turns, 19 by subagents
+  cost     $0.58 (+13 unpriced) over 18 turns, $0.116 per priced turn
+  compact  1× (1 auto, 0 manual), context 170.0k → 24.0k mean, no gap yet
+  subagent 3 runs, 3m19s (side by side), 161.3k tokens over 3 measured, cost $0.10 (+1 unpriced)
+  tools    Bash 17× 6m08s  REPL 5× 2m50s  Skill 4× 2m21s  Read 6× 2m08s  WebFetch 3× 2m04s
+  check    test 4× 21m46s (56.0%), queued 2m44s
+  check    check 3× 11m30s (29.6%) (1 failed), queued 2m23s
+  check    cargo clippy 1× 5m36s (14.4%), queued 1m22s
+  stage    implement       0×      132h47m 99.6%    16 turns  27m53s    1.1M tok  $0.68  8 checks (1 failed)  wait 132h19m
+  stage    ship            1× (+1)  32m07s  0.4%     1 turns   3m07s   18.0k tok  wait 29m00s
+  stage    mob review      1× (+1)     0ms  0.0%     0 turns     0ms       0 tok  wait 0ms
+  denied   user       user:rm                                                      1×    1 ws  last 0m
+delta: 6 turns, 10m46s in turns
+  claude   model 2m01s (2.4%)  tools 7m25s (8.6%)  blocked 1m20s (1.6%: permission 1m20s 3×, questions 0ms 0×)  idle 1h15m (87.4%)  away 1h21m
+  turns    13 tool calls, 2.2 per turn, most 3, 3 failed
+  human    6 prompts, 6553 chars, mean 1092, longest 2318
+  lengths  ≤20 0  ≤100 0  ≤500 2  ≤2000 3  >2000 1
+  asked    questions 0 (0 answered, 0 declined)  permissions 3 (3 allowed, 0 declined)
+  tokens   in 3601  out 9830 (thinking 1545)  cache write 55.5k  cache read 150.2k  hit rate 71.8%
+  context  mean 89.8k per turn, peak 187.7k; 31 API calls in 6 turns, 9 by subagents
+  cost     $0.11 (+4 unpriced) over 6 turns, $0.055 per priced turn
+  subagent 1 run, 1m17s (side by side), 91.2k tokens over 1 measured, cost n/a
+  tools    Bash 4× 2m11s  Edit 2× 1m29s  Grep 2× 1m24s  WebFetch 1× 51s  Read 1× 38s
+  stage    plan            1×        1h21m 38.9%     2 turns   2m15s  130.6k tok  wait 1h19m
+  stage    CI              1×        2h07m 61.1%     3 turns   5m28s   81.3k tok  $0.05  wait 2h02m
+  stage    implement       1×          0ms  0.0%     0 turns     0ms       0 tok  wait 0ms
+gamma: 25 turns, 24m35s in turns
+  claude   model 4m41s (3.3%)  tools 17m35s (12.3%)  blocked 2m19s (1.6%: permission 2m19s 5×, questions 0ms 0×)  idle 1h58m (82.8%)  away 62h47m
+  turns    40 tool calls, 1.6 per turn, most 4, 6 failed
+  human    24 prompts (+1 automated), 33005 chars, mean 1375, longest 2761
+  lengths  ≤20 0  ≤100 0  ≤500 3  ≤2000 16  >2000 5
+  asked    questions 0 (0 answered, 0 declined)  permissions 5 (5 allowed, 0 declined)
+  tokens   in 9377  out 50.8k (thinking 10.5k)  cache write 252.3k  cache read 1.1M  hit rate 80.4%
+  context  mean 96.9k per turn, peak 189.7k; 107 API calls in 25 turns, 23 by subagents
+  cost     $0.46 (+19 unpriced) over 25 turns, $0.077 per priced turn
+  compact  2× (2 auto, 0 manual), context n/a → n/a mean, 8.0 turns between
+  subagent 4 runs, 2m13s (side by side), 235.6k tokens over 4 measured, cost n/a
+  tools    Bash 14× 6m55s  REPL 9× 4m49s  WebFetch 5× 1m50s  Edit 3× 1m16s  Grep 3× 1m04s
+  check    test 4× 17m35s (45.8%) (1 failed), queued 2m50s
+  check    cargo clippy 4× 16m24s (42.7%) (1 failed), queued 4m36s
+  check    check 2× 4m24s (11.5%) (1 failed), queued 1m28s
+  stage    plan            1×        6h03m 30.3%     6 turns   7m21s  355.3k tok  $0.14  1 check (1 failed)  wait 5h56m
+  stage    mob review      1×       13h56m 69.7%     3 turns   2m45s  151.0k tok  $0.09  1 check  wait 13h53m
+  denied   user       user:net                                                     1×    1 ws  last 0m
+  denied   user       user:no-main                                                 1×    1 ws  last 0m

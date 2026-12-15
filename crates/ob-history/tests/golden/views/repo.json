@@ -1,0 +1,86 @@
+[
+  {
+    "repo": "app",
+    "count": 24,
+    "ms": 6901266,
+    "queuedMs": 902835,
+    "failed": 3,
+    "groups": {
+      "test": {
+        "count": 11,
+        "ms": 3278255,
+        "failed": 2,
+        "queuedMs": 337057,
+        "cls": "test",
+        "maxMs": 584773,
+        "fulls": [
+          "bun test --quiet"
+        ]
+      },
+      "check": {
+        "count": 6,
+        "ms": 2071386,
+        "failed": 1,
+        "queuedMs": 236290,
+        "cls": "test",
+        "maxMs": 592518,
+        "fulls": [
+          "just check --quiet"
+        ]
+      },
+      "cargo clippy": {
+        "count": 7,
+        "ms": 1551625,
+        "failed": 0,
+        "queuedMs": 329488,
+        "cls": "lint",
+        "maxMs": 399727,
+        "fulls": [
+          "cargo clippy --quiet"
+        ]
+      }
+    }
+  },
+  {
+    "repo": "overbridge",
+    "count": 20,
+    "ms": 5827490,
+    "queuedMs": 955540,
+    "failed": 6,
+    "groups": {
+      "cargo clippy": {
+        "count": 6,
+        "ms": 1854868,
+        "failed": 1,
+        "queuedMs": 368784,
+        "cls": "lint",
+        "maxMs": 574621,
+        "fulls": [
+          "cargo clippy --quiet"
+        ]
+      },
+      "test": {
+        "count": 8,
+        "ms": 2862015,
+        "failed": 2,
+        "queuedMs": 300496,
+        "cls": "test",
+        "maxMs": 580571,
+        "fulls": [
+          "bun test --quiet"
+        ]
+      },
+      "check": {
+        "count": 6,
+        "ms": 1110607,
+        "failed": 3,
+        "queuedMs": 286260,
+        "cls": "test",
+        "maxMs": 347307,
+        "fulls": [
+          "just check --quiet"
+        ]
+      }
+    }
+  }
+]
