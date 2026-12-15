@@ -1,0 +1,20 @@
+[package]
+name = "ob-units"
+description = "Newtypes for every quantity (Bytes, Tokens, Count, Millis, Percent, Ratio): the only crate with raw arithmetic"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[dev-dependencies]
+ob-testkit = { path = "../ob-testkit" }
+rstest.workspace = true
+
+[lints]
+workspace = true

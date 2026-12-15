@@ -1,0 +1,455 @@
+//! `<meta>/state.json`: the workspaces, claims and watched PRs every overbridge process shares.
+//!
+//! The Rust twin of `src/state.ts`. Every record keeps the fields it does not name in `extra`, so a
+//! process that is older than the writer rewrites a record without dropping what it cannot read.
+
+use std::collections::BTreeMap;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::extra::Extra;
+
+open_enum! {
+    /// The agent a workspace runs.
+    AgentKind { Claude => "claude", Agy => "agy" }
+}
+
+open_enum! {
+    /// What removed a workspace.
+    CleanupCause {
+        Cleanup => "cleanup",
+        Merged => "merged",
+        SessionEnded => "session-ended",
+        Kill => "kill",
+        Watching => "watching",
+        Paused => "paused",
+    }
+}
+
+open_enum! {
+    /// How a finished workspace removal ended.
+    CleanupOutcome { Removed => "removed", Failed => "failed" }
+}
+
+open_enum! {
+    /// A stage of the workspace's progress bar.
+    Stage {
+        Plan => "plan",
+        Implement => "implement",
+        Check => "check",
+        CheckFix => "check-fix",
+        Review => "mob-review",
+        ReviewFix => "review-fix",
+        Pr => "pr",
+        Ci => "ci",
+        CiFix => "ci-fix",
+        AiReview => "ai-review",
+        AiFix => "ai-fix",
+        HumanReview => "human-review",
+        HumanFix => "human-fix",
+        SyncMain => "sync-main",
+        Mergeable => "mergeable",
+        Merged => "merged",
+    }
+}
+
+open_enum! {
+    /// What became of a removed workspace's PR.
+    PrFate { Open => "open", Merged => "merged" }
+}
+
+open_enum! {
+    /// Why a workspace that would be removed by itself is kept.
+    RemovalBlock { MergedUnsaved => "merged-unsaved" }
+}
+
+open_enum! {
+    /// Why a workspace is iceboxed.
+    IceboxReason {
+        Frozen => "frozen",
+        Blocked => "blocked",
+        Paused => "paused",
+        LocalReview => "local review",
+        CheckWait => "check-wait",
+    }
+}
+
+open_enum! {
+    /// Where a review environment is.
+    EnvStatus {
+        Queued => "queued",
+        Preparing => "preparing",
+        Ready => "ready",
+        Approved => "approved",
+        Posted => "posted",
+    }
+}
+
+/// What a claim was moved from by a re-bind.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReboundFrom {
+    pub branch: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pr: Option<u64>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// A repo's branch and PR claimed by a workspace.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Claim {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pr: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rebound_from: Option<ReboundFrom>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// A background removal in flight.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Removing {
+    /// ISO time the removal started.
+    pub since: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<CleanupCause>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pid: Option<u64>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// A repo whose worktree `icebox --drop-worktree` removed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DroppedRepo {
+    pub repo: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// A workspace that another one waits on, with its claim as it was when the block was set.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkspaceBlocker {
+    pub ws: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pr: Option<u64>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// A PR a workspace waits on, whoever opened it: `slug` is its `owner/name`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PrBlocker {
+    pub slug: String,
+    pub pr: u64,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// A blocker that went without merging: when (ISO) and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BlockGone {
+    pub at: String,
+    pub why: String,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// The head a PR blocker already had failed CI or a conflict on when the block was set.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BlockSeen {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ci: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// What an iceboxed workspace waits on. A workspace block sets `on`, a PR block sets `on_pr` (stored as
+/// `onPr`, never `on`, because a build that predates PR blocks reads `on.ws` and would mark it gone).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Blocked {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<WorkspaceBlocker>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_pr: Option<PrBlocker>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gone: Option<BlockGone>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<BlockSeen>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// A paused workspace: no tab, no processes, claims kept.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Iceboxed {
+    pub since: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handoff: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dropped: Option<Vec<DroppedRepo>>,
+    /// Unset on records from before reasons: a blocked one names its blocker, else it is frozen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<IceboxReason>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked: Option<Blocked>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl Iceboxed {
+    /// The reason it is iceboxed; an older record is blocked when it names a blocker, else frozen.
+    #[must_use]
+    pub fn reason(&self) -> IceboxReason {
+        self.reason.clone().unwrap_or_else(|| {
+            if self.blocked.is_some() {
+                IceboxReason::Blocked
+            } else {
+                IceboxReason::Frozen
+            }
+        })
+    }
+}
+
+/// A review environment: a workspace opened to review someone else's PR.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReviewEnv {
+    /// The GitHub `owner/name` of the PR under review.
+    pub slug: String,
+    pub pr: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    pub status: EnvStatus,
+    pub since: String,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// An admin workspace.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AdminMark {
+    pub since: String,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// The agent's recommendation to remove its workspace; `heads` is each repo's HEAD at the time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CleanupMark {
+    pub reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items: Option<Vec<String>>,
+    pub at: String,
+    pub heads: BTreeMap<String, String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// A spot of a diff the agent marked as the riskiest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RiskMark {
+    pub repo: String,
+    pub file: String,
+    /// First and last line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<[u64; 2]>,
+    pub why: String,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// The agent's mark that the work is ready for the user's local review.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LocalReviewMark {
+    pub summary: String,
+    pub at: String,
+    pub heads: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub risks: Option<Vec<RiskMark>>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// Env and args an agent starts with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AgentLaunch {
+    pub env: BTreeMap<String, String>,
+    pub args: Vec<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// One workspace's record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceState {
+    /// ISO time it was created; unset on a record written by an older build.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_review: Option<LocalReviewMark>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cleanup: Option<CleanupMark>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub admin: Option<AdminMark>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<ReviewEnv>,
+    pub repos: BTreeMap<String, Claim>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removing: Option<Removing>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remove_error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remove_error_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remove_failures: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removal_blocked: Option<RemovalBlock>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iceboxed: Option<Iceboxed>,
+    /// The agent the workspace runs; Claude when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<AgentKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch: Option<AgentLaunch>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zero_comments: Option<bool>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// What a watched PR's triggers last fired for, so each fires once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchFired {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ci: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threads: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ci_rearmed: Option<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// A PR overbridge watches after its workspace finished.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchEntry {
+    pub repo: String,
+    pub slug: String,
+    pub branch: String,
+    pub pr: u64,
+    pub ws: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<AgentKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch: Option<AgentLaunch>,
+    pub since: String,
+    pub noticed_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fired: Option<WatchFired>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fired_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fired_for: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feedback_fired: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_started_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listed: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// One finished removal, kept in state so every sidebar can list it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanupRecord {
+    pub ws: String,
+    pub label: String,
+    pub at_ms: u64,
+    pub outcome: CleanupOutcome,
+    pub cause: CleanupCause,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage: Option<Stage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pr: Option<PrFate>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// The last nudge of an idle workspace's PR or stack.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NudgeRecord {
+    pub hash: String,
+    pub at: String,
+    pub count: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flagged: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prs: Option<Vec<String>>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// The whole `state.json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct State {
+    pub version: u64,
+    pub workspaces: BTreeMap<String, WorkspaceState>,
+    /// Watched PRs by `owner/name#number`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watching: Option<BTreeMap<String, WatchEntry>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch_pid: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unwatched: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch_since: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merge_sweep_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_dismissed: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cleanups: Option<Vec<CleanupRecord>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nudges: Option<BTreeMap<String, NudgeRecord>>,
+    /// The workspace routed to fix a main-wide CI break, by repo `owner/name`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub main_fix: Option<BTreeMap<String, String>>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}

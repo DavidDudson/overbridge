@@ -1,0 +1,19 @@
+{
+  "name": "extra-read-root-config",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Read",
+    "tool_input": {
+      "file_path": "/w/config.yml"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

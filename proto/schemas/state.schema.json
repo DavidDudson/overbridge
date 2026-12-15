@@ -1,0 +1,1046 @@
+{
+  "$defs": {
+    "AdminMark": {
+      "additionalProperties": true,
+      "description": "An admin workspace.",
+      "properties": {
+        "since": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "since"
+      ],
+      "type": "object"
+    },
+    "AgentKind": {
+      "examples": [
+        "claude",
+        "agy"
+      ],
+      "type": "string"
+    },
+    "AgentLaunch": {
+      "additionalProperties": true,
+      "description": "Env and args an agent starts with.",
+      "properties": {
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "env",
+        "args"
+      ],
+      "type": "object"
+    },
+    "BlockGone": {
+      "additionalProperties": true,
+      "description": "A blocker that went without merging: when (ISO) and why.",
+      "properties": {
+        "at": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "why"
+      ],
+      "type": "object"
+    },
+    "BlockSeen": {
+      "additionalProperties": true,
+      "description": "The head a PR blocker already had failed CI or a conflict on when the block was set.",
+      "properties": {
+        "ci": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "conflict": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Blocked": {
+      "additionalProperties": true,
+      "description": "What an iceboxed workspace waits on. A workspace block sets `on`, a PR block sets `on_pr` (stored as\n`onPr`, never `on`, because a build that predates PR blocks reads `on.ws` and would mark it gone).",
+      "properties": {
+        "gone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BlockGone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "on": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkspaceBlocker"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "onPr": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrBlocker"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seen": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BlockSeen"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Claim": {
+      "additionalProperties": true,
+      "description": "A repo's branch and PR claimed by a workspace.",
+      "properties": {
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pr": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "reboundFrom": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReboundFrom"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "CleanupCause": {
+      "examples": [
+        "cleanup",
+        "merged",
+        "session-ended",
+        "kill",
+        "watching",
+        "paused"
+      ],
+      "type": "string"
+    },
+    "CleanupMark": {
+      "additionalProperties": true,
+      "description": "The agent's recommendation to remove its workspace; `heads` is each repo's HEAD at the time.",
+      "properties": {
+        "at": {
+          "type": "string"
+        },
+        "heads": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "items": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason",
+        "at",
+        "heads"
+      ],
+      "type": "object"
+    },
+    "CleanupOutcome": {
+      "examples": [
+        "removed",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "CleanupRecord": {
+      "additionalProperties": true,
+      "description": "One finished removal, kept in state so every sidebar can list it.",
+      "properties": {
+        "atMs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cause": {
+          "$ref": "#/$defs/CleanupCause"
+        },
+        "label": {
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/CleanupOutcome"
+        },
+        "pr": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrFate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ws",
+        "label",
+        "atMs",
+        "outcome",
+        "cause"
+      ],
+      "type": "object"
+    },
+    "DroppedRepo": {
+      "additionalProperties": true,
+      "description": "A repo whose worktree `icebox --drop-worktree` removed.",
+      "properties": {
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo"
+      ],
+      "type": "object"
+    },
+    "EnvStatus": {
+      "examples": [
+        "queued",
+        "preparing",
+        "ready",
+        "approved",
+        "posted"
+      ],
+      "type": "string"
+    },
+    "IceboxReason": {
+      "examples": [
+        "frozen",
+        "blocked",
+        "paused",
+        "local review",
+        "check-wait"
+      ],
+      "type": "string"
+    },
+    "Iceboxed": {
+      "additionalProperties": true,
+      "description": "A paused workspace: no tab, no processes, claims kept.",
+      "properties": {
+        "blocked": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Blocked"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dropped": {
+          "items": {
+            "$ref": "#/$defs/DroppedRepo"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "handoff": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IceboxReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Unset on records from before reasons: a blocked one names its blocker, else it is frozen."
+        },
+        "since": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "since"
+      ],
+      "type": "object"
+    },
+    "LocalReviewMark": {
+      "additionalProperties": true,
+      "description": "The agent's mark that the work is ready for the user's local review.",
+      "properties": {
+        "at": {
+          "type": "string"
+        },
+        "heads": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "risks": {
+          "items": {
+            "$ref": "#/$defs/RiskMark"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary",
+        "at",
+        "heads"
+      ],
+      "type": "object"
+    },
+    "NudgeRecord": {
+      "additionalProperties": true,
+      "description": "The last nudge of an idle workspace's PR or stack.",
+      "properties": {
+        "at": {
+          "type": "string"
+        },
+        "count": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "failedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "flagged": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hash": {
+          "type": "string"
+        },
+        "prs": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "hash",
+        "at",
+        "count"
+      ],
+      "type": "object"
+    },
+    "PrBlocker": {
+      "additionalProperties": true,
+      "description": "A PR a workspace waits on, whoever opened it: `slug` is its `owner/name`.",
+      "properties": {
+        "pr": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "slug": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "slug",
+        "pr"
+      ],
+      "type": "object"
+    },
+    "PrFate": {
+      "examples": [
+        "open",
+        "merged"
+      ],
+      "type": "string"
+    },
+    "ReboundFrom": {
+      "additionalProperties": true,
+      "description": "What a claim was moved from by a re-bind.",
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "pr": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "branch"
+      ],
+      "type": "object"
+    },
+    "RemovalBlock": {
+      "examples": [
+        "merged-unsaved"
+      ],
+      "type": "string"
+    },
+    "Removing": {
+      "additionalProperties": true,
+      "description": "A background removal in flight.",
+      "properties": {
+        "cause": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CleanupCause"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pid": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "since": {
+          "description": "ISO time the removal started.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "since"
+      ],
+      "type": "object"
+    },
+    "ReviewEnv": {
+      "additionalProperties": true,
+      "description": "A review environment: a workspace opened to review someone else's PR.",
+      "properties": {
+        "head": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pr": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "since": {
+          "type": "string"
+        },
+        "slug": {
+          "description": "The GitHub `owner/name` of the PR under review.",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/EnvStatus"
+        }
+      },
+      "required": [
+        "slug",
+        "pr",
+        "status",
+        "since"
+      ],
+      "type": "object"
+    },
+    "RiskMark": {
+      "additionalProperties": true,
+      "description": "A spot of a diff the agent marked as the riskiest.",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "lines": {
+          "description": "First and last line.",
+          "items": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "file",
+        "why"
+      ],
+      "type": "object"
+    },
+    "Stage": {
+      "examples": [
+        "plan",
+        "implement",
+        "check",
+        "check-fix",
+        "mob-review",
+        "review-fix",
+        "pr",
+        "ci",
+        "ci-fix",
+        "ai-review",
+        "ai-fix",
+        "human-review",
+        "human-fix",
+        "sync-main",
+        "mergeable",
+        "merged"
+      ],
+      "type": "string"
+    },
+    "WatchEntry": {
+      "additionalProperties": true,
+      "description": "A PR overbridge watches after its workspace finished.",
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "branch": {
+          "type": "string"
+        },
+        "failedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "failure": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "feedbackFired": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "fired": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WatchFired"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "firedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "firedFor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "launch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentLaunch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "listed": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "noticedAt": {
+          "type": "string"
+        },
+        "paused": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pr": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "seen": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "since": {
+          "type": "string"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "turnStartedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "slug",
+        "branch",
+        "pr",
+        "ws",
+        "since",
+        "noticedAt"
+      ],
+      "type": "object"
+    },
+    "WatchFired": {
+      "additionalProperties": true,
+      "description": "What a watched PR's triggers last fired for, so each fires once.",
+      "properties": {
+        "ci": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ciRearmed": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "conflict": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "threads": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "WorkspaceBlocker": {
+      "additionalProperties": true,
+      "description": "A workspace that another one waits on, with its claim as it was when the block was set.",
+      "properties": {
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pr": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ws"
+      ],
+      "type": "object"
+    },
+    "WorkspaceState": {
+      "additionalProperties": true,
+      "description": "One workspace's record.",
+      "properties": {
+        "admin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AdminMark"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The agent the workspace runs; Claude when unset."
+        },
+        "cleanup": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CleanupMark"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "created": {
+          "description": "ISO time it was created; unset on a record written by an older build.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "iceboxed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Iceboxed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "launch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentLaunch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "localReview": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LocalReviewMark"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "removalBlocked": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RemovalBlock"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "removeError": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "removeErrorAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "removeFailures": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "removing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Removing"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repos": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Claim"
+          },
+          "type": "object"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewEnv"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "zeroComments": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "repos"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "The whole `state.json`.",
+  "properties": {
+    "cleanups": {
+      "items": {
+        "$ref": "#/$defs/CleanupRecord"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "mainFix": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "The workspace routed to fix a main-wide CI break, by repo `owner/name`.",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "mergeSweepAt": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "nudges": {
+      "additionalProperties": {
+        "$ref": "#/$defs/NudgeRecord"
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "reviewDismissed": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "unwatched": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "version": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "watchAt": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "watchPid": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "watchSince": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "watching": {
+      "additionalProperties": {
+        "$ref": "#/$defs/WatchEntry"
+      },
+      "description": "Watched PRs by `owner/name#number`.",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "workspaces": {
+      "additionalProperties": {
+        "$ref": "#/$defs/WorkspaceState"
+      },
+      "type": "object"
+    }
+  },
+  "required": [
+    "version",
+    "workspaces"
+  ],
+  "title": "State",
+  "type": "object"
+}

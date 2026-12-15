@@ -1,0 +1,6 @@
+# taplo: TOML format gate (`just rs-fmt`).
+include = ["*.toml", "arch/*.toml", "crates/*/Cargo.toml", "xtask/Cargo.toml"]
+exclude = ["target/**"]
+
+[formatting]
+column_width = 100

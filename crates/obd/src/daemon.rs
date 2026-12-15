@@ -51,6 +51,8 @@ pub struct Config {
     pub upstream: Option<UpstreamConfig>,
     /// The file whose removal (an upgrade) tells the daemon to go; none never does.
     pub worker_file: Option<PathBuf>,
+    /// The passes this daemon runs itself (see `ticker`); empty leaves them all to the TS server.
+    pub passes: Vec<crate::pass::PassName>,
 }
 
 /// The TS server behind the daemon.
@@ -90,6 +92,7 @@ impl Config {
             uid,
             upstream: None,
             worker_file: None,
+            passes: Vec::new(),
             runtime_dir: env("XDG_RUNTIME_DIR")
                 .filter(|d| !d.is_empty())
                 .map_or_else(|| tmp.to_path_buf(), PathBuf::from),
@@ -117,6 +120,7 @@ pub struct Daemon {
     bound_inode: Option<u64>,
     idle_check: Duration,
     idle_exit: Duration,
+    ticker: Option<Arc<crate::ticker::Ticker>>,
 }
 
 impl Daemon {
@@ -164,6 +168,15 @@ impl Daemon {
             bound_inode,
             idle_check: IDLE_CHECK,
             idle_exit: IDLE_EXIT,
+            ticker: (!cfg.passes.is_empty()).then(|| {
+                Arc::new(crate::ticker::Ticker {
+                    root: cfg.root.clone(),
+                    meta: meta_dir(&cfg.root),
+                    owned: cfg.passes.clone(),
+                    pid: cfg.pid,
+                    interval_ms: crate::usage_record::interval_ms(&cfg.root),
+                })
+            }),
         }))
     }
 
@@ -191,11 +204,17 @@ impl Daemon {
             bound_inode,
             idle_check,
             idle_exit,
+            ticker,
         } = self;
         let mut conns = JoinSet::new();
         let mut idle = tokio::time::interval(idle_check);
         let mut keepalive = tokio::time::interval(UPSTREAM_KEEPALIVE);
         let mut sweep = tokio::time::interval(SWEEP_TICK);
+        let mut pass_tick = tokio::time::interval(crate::pass::PASS_TICK);
+        pass_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let pass_busy = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let pass_last = Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
+        let pass_epoch = Instant::now();
         let mut tracker = HoldTracker::default();
         tokio::pin!(stop);
 
@@ -218,6 +237,11 @@ impl Daemon {
                         break;
                     }
                 }
+                _ = pass_tick.tick(), if ticker.is_some() => {
+                    if let Some(t) = &ticker {
+                        t.tick(&pass_busy, &pass_last, pass_epoch);
+                    }
+                }
                 _ = keepalive.tick() => {
                     if core.events.count() > 0 {
                         let core = Arc::clone(&core);
@@ -234,6 +258,9 @@ impl Daemon {
             }
         }
 
+        if let Some(t) = &ticker {
+            t.retire();
+        }
         core.drain();
         drop(listener);
         core.events.close_all();
@@ -423,6 +450,7 @@ mod tests {
     fn cfg(root: &Path, pid: u32, version: &str, build_time: Option<f64>) -> Config {
         Config {
             worker_file: None,
+            passes: Vec::new(),
             root: root.to_path_buf(),
             stem: "obd".to_owned(),
             id: BuildId {
@@ -554,6 +582,46 @@ mod tests {
         assert_eq!((c.sock().exists(), c.pid_file().exists()), (false, false));
     }
 
+    #[tokio::test]
+    async fn an_owning_daemon_samples_usage_and_withdraws_its_marker_on_exit() {
+        let dir = short_tmp();
+        let mut c = cfg(dir.path(), std::process::id(), "v1", None);
+        c.passes = vec![crate::pass::PassName::Usage];
+        let meta = meta_dir(dir.path());
+        let d = start(&c, true).unwrap();
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let run = tokio::spawn(d.run(async move {
+            drop(stopped.await);
+        }));
+
+        let usage = crate::usage_pass::usage_path(&meta);
+        let mut waited = 0;
+        while !usage.exists() && waited < 500 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            waited += 1;
+        }
+        let marker = fs::read_to_string(crate::pass::marker_path(&meta)).unwrap();
+        stop.send(()).unwrap();
+        run.await.unwrap();
+
+        assert!(usage.exists(), "the first tick samples usage");
+        let marker: crate::pass::Marker = serde_json::from_str(&marker).unwrap();
+        assert_eq!(
+            (marker.pid, marker.passes, marker.at > 0),
+            (std::process::id(), vec![crate::pass::PassName::Usage], true)
+        );
+        assert!(!crate::pass::marker_path(&meta).exists());
+    }
+
+    #[tokio::test]
+    async fn a_daemon_that_owns_no_pass_writes_no_marker() {
+        let dir = short_tmp();
+        let c = cfg(dir.path(), 100, "v1", None);
+        let d = start(&c, true).unwrap();
+        d.run(std::future::ready(())).await;
+        assert!(!crate::pass::marker_path(&meta_dir(dir.path())).exists());
+    }
+
     #[test]
     fn config_reads_the_ts_servers_environment() {
         let env = |k: &str| match k {
@@ -620,6 +688,7 @@ mod tests {
     fn front_cfg(root: &Path, pid: u32) -> Config {
         Config {
             worker_file: None,
+            passes: Vec::new(),
             upstream: Some(UpstreamConfig {
                 stem: "server-ts".to_owned(),
                 start: vec![],

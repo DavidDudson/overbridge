@@ -1,0 +1,5 @@
+# How many `#[expect(...)]` attributes and `// arch-allow(rule): reason` comments each crate may hold,
+# counted over src, tests, examples and benches. The count may go down; raising a number is a reviewed diff.
+[budget]
+ob-proto = 4
+ob-units = 1 # Ratio::of: the one audited u64 to f64 cast

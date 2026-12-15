@@ -1,0 +1,43 @@
+# Template for core (pure) crates. A per-crate clippy.toml replaces the root file instead of merging,
+# so each core crate carries a byte-for-byte copy of this file as crates/<name>/clippy.toml
+# (the arch checker verifies the copy). Core = no clock, env, files, threads, network or hidden state.
+# The no-panic denials in Cargo.toml apply to non-test code only.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-dbg-in-tests = true
+allow-print-in-tests = true
+
+disallowed-methods = [
+  { path = "std::process::exit", reason = "return ExitCode from main" },
+  { path = "std::env::set_var", reason = "hidden global state" },
+  { path = "std::env::remove_var", reason = "hidden global state" },
+  { path = "std::env::var", reason = "inject config as a parameter" },
+  { path = "std::env::vars", reason = "inject config as a parameter" },
+  { path = "std::env::current_dir", reason = "inject paths" },
+  { path = "std::time::Instant::now", reason = "take a Clock port" },
+  { path = "std::time::SystemTime::now", reason = "take a Clock port" },
+  { path = "std::thread::spawn", reason = "threads live in the shell" },
+  { path = "std::thread::sleep", reason = "no sleeping in core" },
+  { path = "std::fs::read", reason = "filesystem lives in the shell" },
+  { path = "std::fs::read_to_string", reason = "filesystem lives in the shell" },
+  { path = "std::fs::write", reason = "filesystem lives in the shell" },
+  { path = "std::process::Command::new", reason = "processes live in the shell" },
+]
+
+disallowed-types = [
+  { path = "std::cell::RefCell", reason = "hidden mutable state; return a new value" },
+  { path = "std::cell::Cell", reason = "hidden mutable state" },
+  { path = "std::sync::Mutex", reason = "hidden shared state; the shell owns it" },
+  { path = "std::sync::RwLock", reason = "hidden shared state" },
+  { path = "std::sync::OnceLock", reason = "hidden global state" },
+  { path = "std::sync::LazyLock", reason = "hidden global state" },
+  { path = "std::sync::atomic::AtomicU64", reason = "hidden shared state" },
+  { path = "std::collections::HashMap", reason = "iteration order varies; use BTreeMap" },
+  { path = "std::collections::HashSet", reason = "iteration order varies; use BTreeSet" },
+  { path = "std::net::TcpStream", reason = "network lives in the shell" },
+  { path = "std::fs::File", reason = "filesystem lives in the shell" },
+  { path = "std::time::Instant", reason = "take a Clock port" },
+  { path = "std::time::SystemTime", reason = "take a Clock port" },
+]

@@ -2,7 +2,7 @@ default: check
 
 # Every CI job is one recipe below, so `just check` runs exactly what CI runs
 # (CI additionally runs `test-macos`, a subset of `test`, on macOS). `test` includes lint-config.
-check: lint lint-skills typecheck build test rust-build rust-test rust-fmt rust-lint rust-deny
+check: lint lint-skills typecheck build test rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
 
 # Config and schema contract tests (overbridge.schema.json, config.schema.json, example, dogfooded overbridge.yml).
 config_tests := "test/config-corpus.test.ts test/config-errors.test.ts test/root-config.test.ts test/project-config.test.ts"
@@ -59,21 +59,50 @@ test-macos:
     bun test/run.ts {{macos_tests}}
 
 # Rust workspace (Cargo.toml, crates/*). The toolchain is pinned in rust-toolchain.toml.
-# Lint, format and dependency policy: Cargo.toml [workspace.lints], clippy.toml, rustfmt.toml, deny.toml.
+# Lint, format and dependency policy: Cargo.toml [workspace.lints], clippy.toml (+ clippy.core.toml for core crates), rustfmt.toml, taplo.toml, deny.toml.
+# Each rs-* gate is one CI job behind `ci-ok`; agents run them as `overbridge check overbridge -- just rs-<gate>`.
 rust-build:
     cargo build --workspace --locked
 
-rust-test:
-    cargo test --workspace --locked
+rs-test:
+    cargo test --workspace --locked --profile ci
 
-rust-fmt:
+rs-fmt:
     cargo fmt --all --check
+    taplo fmt --check
 
-rust-lint:
-    cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+rs-clippy:
+    cargo clippy --workspace --all-targets --all-features --locked --profile ci -- -D warnings
 
-rust-deny:
+rs-doc:
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items --locked --profile ci
+
+rs-deny:
     cargo deny --locked check
+
+# Compile-time and dependency budget (arch/budget.toml): clean-check time, unique crates, proc-macro crates. Report-only until its mode says block.
+# Options: --runs N (median of N clean checks), --skip-time, --enforce (fail on a breach whatever the mode)
+rust-budget *args:
+    cargo xtask budget {{args}}
+
+# Unused dependencies. `cargo-machete` is not on the cargo subcommand path in every shell, so call the binary.
+rs-machete:
+    cargo-machete --with-metadata
+
+# Layer map, newtype, constructor, conversion, Deref, &mut self, dyn, trait-size, expect-budget and
+# clippy-copy rules clippy cannot express (arch/arch.toml, arch/expect-budget.toml). Also run by rs-test.
+rs-arch:
+    cargo xtask arch
+
+# Every gate above must fail on xtask/fixtures/bad-crate (a copy run in a scratch workspace; the fixture is not a member).
+rs-fixture:
+    bash xtask/fixtures/run.sh
+
+# Old names, kept while sibling branches still use them; drop once they have merged.
+alias rust-test := rs-test
+alias rust-fmt := rs-fmt
+alias rust-lint := rs-clippy
+alias rust-deny := rs-deny
 
 # Differential run of crates/ob-shellview against the TypeScript shell-view and bash-pattern: zero mismatches expected (not in CI; the committed corpus is).
 rust-shellview-diff count="1000000" seed="1":
@@ -86,8 +115,13 @@ rust-shellview-diff count="1000000" seed="1":
 rust-shellview-corpus:
     bun tools/shellview-corpus.ts --cases proto/fixtures/shellview/pinned.jsonl --seed 1 --count 1200 > proto/fixtures/shellview/corpus.jsonl
 
-# fmt, clippy and tests in one go: the local loop and the GUI crates' shared gate. CI runs each as its own job.
-rust-check: rust-fmt rust-lint rust-test
+# Re-record crates/ob-turn's corpus from the TypeScript turn, usage and context code (after a deliberate change to it, with the Rust port in step).
+rust-turn-corpus:
+    bun tools/turn-corpus.ts
+
+# Every Rust gate in one go: the local loop. CI runs each as its own job.
+rs-check: rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-test rs-fixture
+alias rust-check := rs-check
 
 # Time the hook commands over the synthetic corpus, A/B alternating, cold and warm; JSON on stdout.
 # Options: --n 500 --a "<cmd>" --b "<cmd>" --only pre-bash,stop --temps cold,warm --wrapper <overbridge> --table

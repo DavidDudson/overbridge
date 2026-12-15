@@ -1,0 +1,246 @@
+//! The pure comparison of measured numbers with the budget.
+
+use std::fmt;
+use std::time::Duration;
+
+use super::model::{Budget, Measured, Mode};
+
+/// One way the budget is broken.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Violation {
+    /// More unique crates than the cap.
+    TooManyCrates { measured: usize, max: usize },
+    /// A proc-macro crate that is not on the allow-list.
+    ProcMacro { name: String },
+    /// A clean check slower than the limit (cap plus tolerance).
+    CheckTooSlow { median: Duration, limit: Duration },
+}
+
+impl fmt::Display for Violation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::TooManyCrates { measured, max } => write!(
+                f,
+                "unique crates {measured} is over the cap {max}: drop a dependency, or raise max-unique-crates in arch/budget.toml in a reviewed diff"
+            ),
+            Self::ProcMacro { name } => write!(
+                f,
+                "proc-macro crate {name} is not allowed: use a plain function or macro_rules!, or add it to proc-macro-allow in arch/budget.toml in a reviewed diff"
+            ),
+            Self::CheckTooSlow { median, limit } => write!(
+                f,
+                "clean check took {:.1}s, over the limit {:.1}s: cut a dependency or feature, or raise max-check-seconds in arch/budget.toml in a reviewed diff",
+                median.as_secs_f64(),
+                limit.as_secs_f64()
+            ),
+        }
+    }
+}
+
+/// Breaches and things worth a look.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct Verdict {
+    /// Each one fails a blocking run.
+    pub(crate) violations: Vec<Violation>,
+    /// Never fail a run.
+    pub(crate) notes: Vec<String>,
+}
+
+/// The time limit: the cap plus its tolerance.
+pub(crate) fn time_limit(budget: &Budget) -> Duration {
+    let millis = budget
+        .max_check_seconds
+        .saturating_mul(1000)
+        .saturating_mul(100 + budget.tolerance_percent)
+        / 100;
+    Duration::from_millis(millis)
+}
+
+/// Compare one measurement with the budget.
+pub(crate) fn evaluate(budget: &Budget, measured: &Measured) -> Verdict {
+    let mut verdict = Verdict::default();
+    if measured.unique_crates > budget.max_unique_crates {
+        verdict.violations.push(Violation::TooManyCrates {
+            measured: measured.unique_crates,
+            max: budget.max_unique_crates,
+        });
+    }
+    verdict.violations.extend(
+        measured
+            .proc_macros
+            .difference(&budget.proc_macro_allow)
+            .map(|name| Violation::ProcMacro { name: name.clone() }),
+    );
+    verdict.notes.extend(
+        budget
+            .proc_macro_allow
+            .difference(&measured.proc_macros)
+            .map(|name| {
+                format!(
+                    "{name} is allowed but no longer in the graph: remove it from proc-macro-allow"
+                )
+            }),
+    );
+    if let Some(times) = &measured.check {
+        let limit = time_limit(budget);
+        if let Some(median) = times.median()
+            && median > limit
+        {
+            verdict
+                .violations
+                .push(Violation::CheckTooSlow { median, limit });
+        }
+        if times.0.len() > 1 && times.spread() * 2 > Duration::from_secs(budget.max_check_seconds) {
+            verdict.notes.push(format!(
+                "runs differ by {:.1}s: the time reading is noisy, trust the crate counts",
+                times.spread().as_secs_f64()
+            ));
+        }
+    }
+    verdict
+}
+
+/// The report `budget` prints.
+pub(crate) fn render(budget: &Budget, measured: &Measured, verdict: &Verdict) -> String {
+    let mode = match budget.mode {
+        Mode::Report => "report-only",
+        Mode::Block => "blocking",
+    };
+    let check = match measured
+        .check
+        .as_ref()
+        .and_then(|times| times.median().map(|median| (times, median)))
+    {
+        Some((times, median)) => format!(
+            "  clean check    {:>5.1}s  limit {:.1}s  ({} runs, spread {:.1}s)",
+            median.as_secs_f64(),
+            time_limit(budget).as_secs_f64(),
+            times.0.len(),
+            times.spread().as_secs_f64()
+        ),
+        None => "  clean check    skipped".to_owned(),
+    };
+    let macros = measured
+        .proc_macros
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut lines = vec![
+        format!("budget ({mode})"),
+        format!(
+            "  unique crates  {:>4}  cap {}",
+            measured.unique_crates, budget.max_unique_crates
+        ),
+        format!(
+            "  proc-macros    {:>4}  allowed {}: {macros}",
+            measured.proc_macros.len(),
+            budget.proc_macro_allow.len()
+        ),
+        check,
+    ];
+    lines.extend(
+        verdict
+            .violations
+            .iter()
+            .map(|violation| format!("FAIL {violation}")),
+    );
+    lines.extend(verdict.notes.iter().map(|note| format!("note {note}")));
+    if verdict.violations.is_empty() {
+        lines.push("within budget".to_owned());
+    }
+    lines.push(String::new());
+    lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+    use crate::budget::model::CheckTimes;
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    fn set(names: &[&str]) -> BTreeSet<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    fn budget() -> Budget {
+        Budget {
+            mode: Mode::Block,
+            max_unique_crates: 100,
+            max_check_seconds: 60,
+            tolerance_percent: 50,
+            proc_macro_allow: set(&["serde_derive", "thiserror-impl"]),
+        }
+    }
+
+    fn measured(crates: usize, macros: &[&str], secs: Option<&[u64]>) -> Measured {
+        Measured {
+            unique_crates: crates,
+            proc_macros: set(macros),
+            check: secs
+                .map(|runs| CheckTimes(runs.iter().map(|s| Duration::from_secs(*s)).collect())),
+        }
+    }
+
+    #[rstest]
+    #[case::at_the_baseline(measured(100, &["serde_derive"], Some(&[60])), vec![])]
+    #[case::heavy_dependency(
+        measured(101, &["serde_derive"], None),
+        vec![Violation::TooManyCrates { measured: 101, max: 100 }]
+    )]
+    #[case::new_proc_macro(
+        measured(90, &["serde_derive", "strum_macros"], None),
+        vec![Violation::ProcMacro { name: "strum_macros".to_owned() }]
+    )]
+    #[case::slow_inside_tolerance(measured(90, &[], Some(&[90])), vec![])]
+    #[case::slow_past_tolerance(
+        measured(90, &[], Some(&[91])),
+        vec![Violation::CheckTooSlow { median: Duration::from_secs(91), limit: Duration::from_secs(90) }]
+    )]
+    #[case::one_slow_run_does_not_move_the_median(measured(90, &[], Some(&[50, 51, 200])), vec![])]
+    fn violations(#[case] seen: Measured, #[case] want: Vec<Violation>) {
+        assert_eq!(evaluate(&budget(), &seen).violations, want);
+    }
+
+    #[test]
+    fn stale_allow_entry_is_a_note_not_a_failure() {
+        let verdict = evaluate(&budget(), &measured(90, &["serde_derive"], None));
+        assert_eq!(verdict.violations, vec![]);
+        assert_eq!(
+            verdict.notes,
+            vec![
+                "thiserror-impl is allowed but no longer in the graph: remove it from proc-macro-allow"
+            ]
+        );
+    }
+
+    #[test]
+    fn noisy_runs_are_flagged() {
+        let seen = measured(90, &["serde_derive", "thiserror-impl"], Some(&[20, 60, 70]));
+        let verdict = evaluate(&budget(), &seen);
+        assert_eq!(
+            verdict.notes,
+            vec!["runs differ by 50.0s: the time reading is noisy, trust the crate counts"]
+        );
+        assert_eq!(verdict.violations, vec![]);
+    }
+
+    #[test]
+    fn report_names_each_number_and_breach() {
+        let seen = measured(101, &["serde_derive", "strum_macros"], Some(&[40]));
+        let text = render(&budget(), &seen, &evaluate(&budget(), &seen));
+        let want = "\
+budget (blocking)
+  unique crates   101  cap 100
+  proc-macros       2  allowed 2: serde_derive, strum_macros
+  clean check     40.0s  limit 90.0s  (1 runs, spread 0.0s)
+FAIL unique crates 101 is over the cap 100: drop a dependency, or raise max-unique-crates in arch/budget.toml in a reviewed diff
+FAIL proc-macro crate strum_macros is not allowed: use a plain function or macro_rules!, or add it to proc-macro-allow in arch/budget.toml in a reviewed diff
+note thiserror-impl is allowed but no longer in the graph: remove it from proc-macro-allow
+";
+        assert_eq!(text, want);
+    }
+}

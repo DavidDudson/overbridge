@@ -1,0 +1,21 @@
+[package]
+name = "ob-turn"
+description = "Turn bookkeeping for the hook: worktree snapshot, turn ring, diff cache, transcript usage and context reads"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+sha1.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+
+[lints]
+workspace = true

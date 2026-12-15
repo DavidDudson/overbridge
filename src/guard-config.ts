@@ -10,6 +10,8 @@ import { NATIVE_MODES } from "./native-tools";
 import type { GuardConfig, NativeToolsConfig, RootLayers } from "./project-config";
 import { overbridgeVersion } from "./version";
 
+const RUST_HOOK_MODES = ["off", "shadow", "on"] as const;
+
 /** What the guard reads of the root config. */
 export interface GuardLayers {
   guard: GuardConfig;
@@ -17,6 +19,7 @@ export interface GuardLayers {
   checkWake: Pick<RootLayers["checkWake"], "enabled">;
   nativeTools: NativeToolsConfig;
   watch: Pick<RootLayers["watch"], "localReview">;
+  rust: Pick<RootLayers["rust"], "hook">;
 }
 
 /** The loader `guardReason` takes: it throws when config.yml is invalid, so the guard fails closed. */
@@ -28,7 +31,7 @@ export const guardConfigCache = () => join(metaDir(), "guard-config.json");
 /** The root config.yml; the same file as `rootConfigPath` in `project-config.ts` (tested). */
 export const guardConfigFile = () => join(root(), "config.yml");
 
-export const pickGuardLayers = (l: RootLayers): GuardLayers => ({ guard: l.guard, ghBulk: { nudge: l.ghBulk.nudge, windowSeconds: l.ghBulk.windowSeconds }, checkWake: { enabled: l.checkWake.enabled }, nativeTools: l.nativeTools, watch: { localReview: l.watch.localReview } });
+export const pickGuardLayers = (l: RootLayers): GuardLayers => ({ guard: l.guard, ghBulk: { nudge: l.ghBulk.nudge, windowSeconds: l.ghBulk.windowSeconds }, checkWake: { enabled: l.checkWake.enabled }, nativeTools: l.nativeTools, watch: { localReview: l.watch.localReview }, rust: { hook: l.rust.hook } });
 
 const strings = (v: JsonValue | undefined): string[] | undefined => (Array.isArray(v) && v.every(isJsonString) ? v : undefined);
 
@@ -36,16 +39,17 @@ const strings = (v: JsonValue | undefined): string[] | undefined => (Array.isArr
 function decode(raw: JsonValue | undefined): GuardLayers | undefined {
   if (!isJsonObject(raw)) return undefined;
 
-  const { guard, ghBulk, checkWake, nativeTools, watch } = raw;
+  const { guard, ghBulk, checkWake, nativeTools, watch, rust } = raw;
 
-  if (!isJsonObject(guard) || !isJsonObject(ghBulk) || !isJsonObject(checkWake) || !isJsonObject(nativeTools) || !isJsonObject(watch)) return undefined;
+  if (!isJsonObject(guard) || !isJsonObject(ghBulk) || !isJsonObject(checkWake) || !isJsonObject(nativeTools) || !isJsonObject(watch) || !isJsonObject(rust)) return undefined;
 
   const readPaths = strings(guard.readPaths);
   const allow = strings(nativeTools.allow);
+  const hook = RUST_HOOK_MODES.find((m) => m === rust.hook);
   const mode = NATIVE_MODES.find((m) => m === nativeTools.mode);
   const denyRaw = guard.deny;
 
-  if (!readPaths || !allow || !mode || !Array.isArray(denyRaw)) return undefined;
+  if (!readPaths || !allow || !mode || !hook || !Array.isArray(denyRaw)) return undefined;
 
   const deny: GuardConfig["deny"] = [];
 
@@ -70,6 +74,7 @@ function decode(raw: JsonValue | undefined): GuardLayers | undefined {
     checkWake: { enabled: checkWake.enabled },
     nativeTools: { mode, allow },
     watch: { localReview: watch.localReview },
+    rust: { hook },
   };
 }
 

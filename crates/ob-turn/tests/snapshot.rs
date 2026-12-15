@@ -1,0 +1,355 @@
+//! The snapshot and the turn close against real repositories built with the `git` CLI.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap,
+    clippy::indexing_slicing,
+    reason = "integration tests: a failed unwrap is the failure"
+)]
+
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use ob_turn::diffcache::{MIN_CONTEXT, read_cached_diff};
+use ob_turn::ring::read_ring;
+use ob_turn::snapshot::{
+    Options, Seed, close_turn, read_turn_snapshot, snapshot_turn, turn_snapshot_path,
+    workspace_repos, worktree_tree,
+};
+use pretty_assertions::assert_eq;
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.test",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.autocrlf=false",
+        ])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_SYSTEM", "/dev/null")
+        .output()
+        .expect("git runs");
+
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+fn repo(dir: &Path) {
+    fs::create_dir_all(dir).unwrap();
+    git(dir, &["init", "-q", "-b", "main"]);
+}
+
+fn put(dir: &Path, name: &str, text: &str) {
+    let path = dir.join(name);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+/// A repo with a commit, then every kind of change: edit, delete, untracked, ignored, and a staged new file.
+fn busy(dir: &Path) {
+    repo(dir);
+    put(dir, ".gitignore", "ignored.log\nbuild/\n");
+    put(dir, "keep.txt", "keep\n");
+    put(dir, "edit.txt", "one\ntwo\n");
+    put(dir, "gone.txt", "bye\n");
+    put(dir, "sub/deep.txt", "deep\n");
+    git(dir, &["add", "-A"]);
+    git(dir, &["commit", "-q", "-m", "init"]);
+    put(dir, "edit.txt", "one\ntwo\nthree\n");
+    fs::remove_file(dir.join("gone.txt")).unwrap();
+    put(dir, "new.txt", "untracked\n");
+    put(dir, "ignored.log", "noise\n");
+    put(dir, "build/out.bin", "noise\n");
+    put(dir, "staged.txt", "staged\n");
+    git(dir, &["add", "staged.txt"]);
+    put(dir, "staged.txt", "staged then edited\n");
+}
+
+fn names(dir: &Path, tree: &str) -> Vec<String> {
+    git(dir, &["ls-tree", "-r", "--name-only", tree])
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+fn options(seed: Seed) -> Options {
+    Options {
+        seed,
+        ..Options::default()
+    }
+}
+
+#[test]
+fn tree_holds_the_worktree_as_it_is_now() {
+    let dir = tempfile::tempdir().unwrap();
+    busy(dir.path());
+    let status = git(dir.path(), &["status", "--porcelain"]);
+
+    for seed in [Seed::Head, Seed::Index] {
+        let tree = worktree_tree(dir.path(), &options(seed)).expect("a tree");
+
+        assert_eq!(
+            names(dir.path(), &tree),
+            [
+                ".gitignore",
+                "edit.txt",
+                "keep.txt",
+                "new.txt",
+                "staged.txt",
+                "sub/deep.txt"
+            ],
+            "files in the tree for {seed:?}"
+        );
+        assert_eq!(
+            git(dir.path(), &["show", &format!("{tree}:edit.txt")]),
+            "one\ntwo\nthree",
+            "edited content for {seed:?}"
+        );
+        assert_eq!(
+            git(dir.path(), &["show", &format!("{tree}:staged.txt")]),
+            "staged then edited",
+            "worktree wins over the staged copy for {seed:?}"
+        );
+    }
+
+    assert_eq!(
+        git(dir.path(), &["status", "--porcelain"]),
+        status,
+        "the repo's own index is untouched"
+    );
+}
+
+#[test]
+fn both_seeds_give_the_same_tree_id() {
+    let dir = tempfile::tempdir().unwrap();
+    busy(dir.path());
+
+    assert_eq!(
+        worktree_tree(dir.path(), &options(Seed::Index)).expect("an index tree"),
+        worktree_tree(dir.path(), &options(Seed::Head)).expect("a head tree"),
+        "tree id"
+    );
+}
+
+#[test]
+fn flagged_index_entries_still_show_their_edits() {
+    for flag in [
+        ["update-index", "--assume-unchanged", "edit.txt"],
+        ["update-index", "--skip-worktree", "edit.txt"],
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        busy(dir.path());
+        git(dir.path(), &flag);
+        // a later edit to a flagged file: its stat data in the index is stale
+        put(dir.path(), "edit.txt", "one\ntwo\nthree\nfour\n");
+
+        assert_eq!(
+            worktree_tree(dir.path(), &options(Seed::Index)).expect("an index tree"),
+            worktree_tree(dir.path(), &options(Seed::Head)).expect("a head tree"),
+            "tree id with {flag:?}"
+        );
+    }
+}
+
+#[test]
+fn a_repo_with_no_commit_still_has_a_tree() {
+    let dir = tempfile::tempdir().unwrap();
+    repo(dir.path());
+    put(dir.path(), "a.txt", "a\n");
+
+    for seed in [Seed::Head, Seed::Index] {
+        let tree = worktree_tree(dir.path(), &options(seed)).expect("a tree");
+
+        assert_eq!(names(dir.path(), &tree), ["a.txt"], "files for {seed:?}");
+    }
+}
+
+#[test]
+fn a_folder_that_is_not_a_repo_has_no_tree() {
+    let dir = tempfile::tempdir().unwrap();
+
+    assert_eq!(
+        worktree_tree(&dir.path().join("missing"), &Options::default()),
+        None,
+        "missing folder"
+    );
+}
+
+#[test]
+fn repos_of_a_workspace_are_its_git_subfolders() {
+    let ws = tempfile::tempdir().unwrap();
+
+    repo(&ws.path().join("zeta"));
+    repo(&ws.path().join("alpha"));
+    repo(&ws.path().join(".hidden"));
+    fs::create_dir_all(ws.path().join("plain")).unwrap();
+    put(ws.path(), "file.txt", "x");
+    put(ws.path(), "linked/.git", "gitdir: elsewhere\n");
+
+    assert_eq!(
+        workspace_repos(ws.path()),
+        ["alpha", "linked", "zeta"],
+        "repos, sorted"
+    );
+}
+
+#[test]
+fn a_turn_is_snapshotted_then_closed_with_its_files_and_diff() {
+    let root = tempfile::tempdir().unwrap();
+    let (meta, ws_dir) = (root.path().join("meta"), root.path().join("ws"));
+    busy(&ws_dir.join("app"));
+    let opts = Options::default();
+
+    snapshot_turn(
+        &meta,
+        &ws_dir,
+        "w",
+        1_000,
+        Some("  first line  \nsecond"),
+        &opts,
+    )
+    .unwrap();
+
+    let (at, start) = read_turn_snapshot(&meta, "w").expect("a start");
+    let ring = read_ring(&meta, "w");
+
+    assert_eq!((at, start.len()), (1_000.0, 1), "snapshot file");
+    assert_eq!(
+        (ring.len(), ring[0].prompt.as_deref(), ring[0].end.is_none()),
+        (1, Some("first line"), true),
+        "an open turn"
+    );
+
+    put(
+        &ws_dir.join("app"),
+        "edit.txt",
+        "one\ntwo\nthree\nfour\nfive\n",
+    );
+    put(&ws_dir.join("app"), "extra.txt", "a\nb\n");
+    close_turn(&meta, &ws_dir, "w", &opts).unwrap();
+
+    let ring = read_ring(&meta, "w");
+    let turn = &ring[0];
+    let files: Vec<_> = turn
+        .files
+        .as_ref()
+        .expect("files")
+        .iter()
+        .map(|f| (f.path.as_str(), f.added, f.deleted))
+        .collect();
+
+    assert_eq!(
+        files,
+        [("edit.txt", 2.0, 0.0), ("extra.txt", 2.0, 0.0)],
+        "changed files, biggest first (ties keep git order)"
+    );
+    assert!(turn.ended_at.is_some(), "the turn is stamped when it ended");
+
+    let (base, target) = (&turn.start[0].1, &turn.end.as_ref().unwrap()[0].1);
+    let cached = read_cached_diff(&meta, base, target, MIN_CONTEXT).expect("the diff is cached");
+
+    assert_eq!(
+        cached,
+        git(
+            &ws_dir.join("app"),
+            &[
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-color",
+                "-M",
+                "-U3",
+                base,
+                target,
+                "--"
+            ]
+        ) + "\n",
+        "cached raw diff"
+    );
+
+    close_turn(&meta, &ws_dir, "w", &opts).unwrap();
+
+    assert_eq!(
+        read_ring(&meta, "w"),
+        ring,
+        "closing a closed turn changes nothing"
+    );
+}
+
+#[test]
+fn an_interrupted_turn_ends_where_the_next_begins() {
+    let root = tempfile::tempdir().unwrap();
+    let (meta, ws_dir) = (root.path().join("meta"), root.path().join("ws"));
+    busy(&ws_dir.join("app"));
+    let opts = Options::default();
+
+    snapshot_turn(&meta, &ws_dir, "w", 1, None, &opts).unwrap();
+    put(&ws_dir.join("app"), "later.txt", "x\n");
+    snapshot_turn(&meta, &ws_dir, "w", 2, Some("again"), &opts).unwrap();
+
+    let ring = read_ring(&meta, "w");
+
+    assert_eq!(ring.len(), 2, "two turns");
+    assert_eq!(
+        ring[0].end,
+        Some(ring[1].start.clone()),
+        "the first ended where the second began"
+    );
+    assert_ne!(
+        ring[0].start, ring[1].start,
+        "the later file changed the tree"
+    );
+}
+
+#[test]
+fn a_disabled_snapshot_drops_the_last_start_and_closes_nothing() {
+    let root = tempfile::tempdir().unwrap();
+    let (meta, ws_dir) = (root.path().join("meta"), root.path().join("ws"));
+    busy(&ws_dir.join("app"));
+
+    snapshot_turn(&meta, &ws_dir, "w", 1, None, &Options::default()).unwrap();
+
+    let off = Options {
+        disabled: true,
+        ..Options::default()
+    };
+
+    snapshot_turn(&meta, &ws_dir, "w", 2, None, &off).unwrap();
+    close_turn(&meta, &ws_dir, "w", &off).unwrap();
+
+    assert!(!turn_snapshot_path(&meta, "w").exists(), "no start file");
+    assert_eq!(read_ring(&meta, "w").len(), 1, "the ring is left as it was");
+}
+
+#[test]
+fn a_workspace_with_no_repo_records_nothing() {
+    let root = tempfile::tempdir().unwrap();
+    let (meta, ws_dir) = (root.path().join("meta"), root.path().join("ws"));
+    fs::create_dir_all(&ws_dir).unwrap();
+
+    snapshot_turn(&meta, &ws_dir, "w", 1, None, &Options::default()).unwrap();
+
+    assert_eq!(
+        (read_turn_snapshot(&meta, "w"), read_ring(&meta, "w").len()),
+        (None, 0),
+        "nothing recorded"
+    );
+}
