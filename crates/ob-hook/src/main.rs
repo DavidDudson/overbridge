@@ -119,7 +119,7 @@ fn main() -> ExitCode {
     let notify = |ws: &str| client.notify_refresh(ws, &NotifyOptions::default());
     let spawn = |ws: &str| ob_hook::spawn_refresh(&env.self_cmd, ws, &home);
 
-    run(
+    let reply = run(
         &env,
         &input,
         &Ports {
@@ -130,6 +130,10 @@ fn main() -> ExitCode {
         },
         &mut Timer::start(),
     );
+
+    if let Some(reply) = reply {
+        drop(writeln!(std::io::stdout(), "{}", reply.to_json()));
+    }
 
     ExitCode::SUCCESS
 }
