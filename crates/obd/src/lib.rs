@@ -5,5 +5,8 @@ pub mod daemon;
 pub mod events;
 pub mod files;
 pub mod handler;
+pub mod pass;
+pub mod ticker;
 pub mod upstream;
+pub mod usage_pass;
 pub mod version;

@@ -22,6 +22,7 @@ import { PRIORITY_PASS_MS } from "./cpu-priority-run";
 import { REAP_PASS_MS } from "./reap";
 import { RECLAIM_PASS_MS } from "./reclaim-run";
 import { duePasses, type PassEvery, type PassName } from "./pass-schedule";
+import { readOwnedPasses } from "./pass-owner";
 import { startPassTick } from "./pass-tick";
 import { recordRun, skippedPass, timedPass } from "./job-record";
 import { resumeAll } from "./pressure-state";
@@ -1050,7 +1051,9 @@ export async function serve(): Promise<void> {
 
     if (passTickRunning) return skippedPass("pass-tick");
     const now = Date.now();
-    const due = duePasses(PASS_EVERY_MS, lastPass, now);
+    // passes the Rust daemon runs in-process (its marker names them while it lives) get no child
+    const owned = readOwnedPasses(metaDir(), pidAlive);
+    const due = duePasses(PASS_EVERY_MS, lastPass, now).filter((p) => !owned.has(p));
 
     if (!due.length) return;
 

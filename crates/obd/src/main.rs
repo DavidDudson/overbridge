@@ -6,6 +6,8 @@ use std::time::SystemTime;
 use clap::{Parser, Subcommand};
 use obd::daemon::{Config, Daemon, UpstreamConfig};
 use obd::files::pid_alive;
+use obd::pass::PassName;
+use obd::ticker::SUPPORTED;
 use tokio::signal::unix::{SignalKind, signal};
 
 #[derive(Debug, Parser)]
@@ -20,6 +22,9 @@ struct Cli {
     /// One argv element of the command that starts the upstream again when it is down; repeat it for each element.
     #[arg(long = "upstream-arg", allow_hyphen_values = true)]
     upstream_start: Vec<String>,
+    /// A pass obd runs itself instead of the TS server's `pass-tick` child (repeatable; only `usage` so far).
+    #[arg(long = "own-pass")]
+    own_passes: Vec<String>,
     #[command(subcommand)]
     command: Option<Cmd>,
 }
@@ -28,6 +33,20 @@ struct Cli {
 enum Cmd {
     /// Serve on the socket until replaced, stopped or idle (the default).
     Serve,
+}
+
+/// The passes named on the command line; one obd cannot run yet is an error, so a typo never silently drops a pass.
+fn own_passes(names: &[String]) -> anyhow::Result<Vec<PassName>> {
+    let mut out = Vec::new();
+    for name in names {
+        let pass = PassName::parse(name)
+            .filter(|p| SUPPORTED.contains(p))
+            .ok_or_else(|| anyhow::anyhow!("obd cannot run the {name} pass yet"))?;
+        if !out.contains(&pass) {
+            out.push(pass);
+        }
+    }
+    Ok(out)
 }
 
 #[tokio::main]
@@ -53,6 +72,7 @@ async fn main() -> anyhow::Result<ExitCode> {
 
     // an upgrade replaces the binary's path, so its absence says this daemon is old
     cfg.worker_file = std::env::current_exe().ok();
+    cfg.passes = own_passes(&cli.own_passes)?;
     cfg.upstream = cli.upstream_stem.map(|stem| UpstreamConfig {
         stem,
         start: cli.upstream_start,

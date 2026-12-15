@@ -25,7 +25,9 @@ http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
 rustix.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+ob-proc = { path = "../ob-proc" }
 sha1.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
