@@ -1,0 +1,90 @@
+{
+  "at": 1760000000000,
+  "idleDays": 14,
+  "idle": [
+    {
+      "ws": "ws9",
+      "idleDays": 20
+    }
+  ],
+  "findings": {
+    "total": 8,
+    "crossSource": 2,
+    "sources": [
+      {
+        "key": "panel",
+        "findings": 4,
+        "actioned": 2,
+        "notActioned": 1,
+        "pending": 1,
+        "byReason": {
+          "incorrect-claim": 1
+        },
+        "overlapping": 1,
+        "unique": 3,
+        "ignored": 0,
+        "noise": 1,
+        "decided": 3,
+        "uniqueActioned": 1
+      },
+      {
+        "key": "copilot",
+        "findings": 4,
+        "actioned": 2,
+        "notActioned": 1,
+        "pending": 1,
+        "byReason": {
+          "incorrect-claim": 1
+        },
+        "overlapping": 1,
+        "unique": 3,
+        "ignored": 0,
+        "noise": 1,
+        "decided": 3,
+        "uniqueActioned": 1
+      }
+    ],
+    "reviewers": [
+      {
+        "key": "persona-a",
+        "findings": 4,
+        "actioned": 2,
+        "notActioned": 1,
+        "pending": 1,
+        "byReason": {
+          "incorrect-claim": 1
+        },
+        "overlapping": 1,
+        "unique": 3,
+        "ignored": 0,
+        "noise": 1,
+        "decided": 3,
+        "uniqueActioned": 1
+      }
+    ],
+    "categories": [
+      {
+        "key": "correctness",
+        "findings": 4,
+        "actioned": 2,
+        "notActioned": 1,
+        "pending": 1,
+        "byReason": {
+          "incorrect-claim": 1
+        },
+        "overlapping": 1,
+        "unique": 3,
+        "ignored": 0,
+        "noise": 1,
+        "decided": 3,
+        "uniqueActioned": 1
+      }
+    ],
+    "reasons": [
+      {
+        "reason": "incorrect-claim",
+        "n": 1
+      }
+    ]
+  }
+}

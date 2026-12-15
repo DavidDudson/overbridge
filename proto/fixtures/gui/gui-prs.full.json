@@ -1,0 +1,36 @@
+{
+  "kind": "prs",
+  "at": 1760000000000,
+  "rows": [
+    {
+      "repo": "app",
+      "number": 7,
+      "title": "feat: x",
+      "url": "https://example.test/app/pull/7",
+      "author": "dev",
+      "draft": false,
+      "updatedAt": "2026-01-04T00:00:00Z"
+    },
+    {
+      "repo": "app",
+      "number": 8,
+      "title": "feat: x",
+      "url": "https://example.test/app/pull/7",
+      "author": "dev",
+      "draft": true,
+      "updatedAt": "2026-01-04T00:00:00Z",
+      "mergeable": "CONFLICTING",
+      "mergeState": "DIRTY",
+      "humanThreads": 2,
+      "botThreads": 1,
+      "branch": "feat/b",
+      "base": "feat/a",
+      "reviewRequested": true,
+      "ci": "failure",
+      "failing": [
+        "lint"
+      ],
+      "decision": "CHANGES_REQUESTED"
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "$defs": {
+    "ReviewRow": {
+      "description": "A workspace waiting on the local review.",
+      "properties": {
+        "claims": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "iceboxed": {
+          "type": "boolean"
+        },
+        "risks": {
+          "items": {
+            "$ref": "#/$defs/Risk"
+          },
+          "type": "array"
+        },
+        "since": {
+          "description": "ISO time the work was marked ready.",
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ws",
+        "summary",
+        "since",
+        "claims",
+        "iceboxed",
+        "risks"
+      ],
+      "type": "object"
+    },
+    "Risk": {
+      "description": "A line range the agent flagged for the reviewer.",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "lines": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "file",
+        "why"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /gui/review`: the workspaces ready for local review.",
+  "properties": {
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/ReviewRow"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "rows"
+  ],
+  "title": "Review",
+  "type": "object"
+}
