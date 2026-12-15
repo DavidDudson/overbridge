@@ -1798,6 +1798,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-turn"
+version = "0.0.0"
+dependencies = [
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+ "sha1",
+ "tempfile",
+]
+
+[[package]]
 name = "obd"
 version = "0.0.0"
 dependencies = [
