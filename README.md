@@ -175,7 +175,7 @@ an owner in `github-orgs`) drops the server's `overbridge gh` and `pr context` e
 names none), marks the cached @prs list old, appends a hint for the next refresh to read in full, and asks for a watch tick within two
 seconds (bursts share one, at least 15 s apart). That tick goes through `triggersFor` as usual, so a draft hold and `skip-main-red`
 still apply; a webhook never wakes a workspace by itself. Webhooks add speed, not coverage: events are lost while the machine is
-off or the tunnel is down, so the periodic probe, the notification feed and the 10 minute full read all stay.
+off or the tunnel is down, so the periodic probe, the notification feed and the 10 minute full read all stay. With `rust.server: on` and the Rust daemon in front of the server (`OVERBRIDGE_RUST_OBD`), the daemon binds the port and does all of the above with the same files and the same answers, and the TypeScript server leaves the port alone; `rust.server: off` or `shadow` (two listeners cannot share a port) keep the TypeScript receiver.
 
 Delivery, pick one:
 - Development: `gh webhook forward --repo=OWNER/REPO --events=pull_request,pull_request_review,pull_request_review_comment,issue_comment,check_suite,check_run,push --url=http://127.0.0.1:47821/webhook` (needs the `gh-webhook` extension; its secret is passed with `--secret`, so export the same value in `OVERBRIDGE_WEBHOOK_SECRET`).

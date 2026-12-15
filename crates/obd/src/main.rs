@@ -84,6 +84,7 @@ async fn main() -> anyhow::Result<ExitCode> {
     };
     tracing::info!(sock = %cfg.sock().display(), "serving");
 
+    let receiver = obd::webhook_run::start_for(&cfg).await;
     let mut term = signal(SignalKind::terminate())?;
     let mut int = signal(SignalKind::interrupt())?;
     daemon
@@ -94,6 +95,10 @@ async fn main() -> anyhow::Result<ExitCode> {
             }
         })
         .await;
+
+    if let Some(receiver) = receiver {
+        receiver.stop();
+    }
     Ok(ExitCode::SUCCESS)
 }
 

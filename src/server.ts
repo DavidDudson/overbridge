@@ -15,7 +15,7 @@ import { defaultExportPath, type ExportMode, exportStatusFile, newestMtime, read
 import { historyDir } from "./history";
 import { linksDir } from "./stats-links";
 import { readState, withState } from "./state";
-import { isRelevant, startWebhooks } from "./webhook-run";
+import { isRelevant, obdOwnsReceiver, startWebhooks } from "./webhook-run";
 import { WATCH_TICK_MS } from "./watch-trigger";
 import { claimSweep } from "./sweep-trigger";
 import { PRIORITY_PASS_MS } from "./cpu-priority-run";
@@ -116,6 +116,8 @@ export interface HandlerDeps {
   ghRead?: (req: GhRequest) => Promise<GhReply>;
   /** A write the server knows of (a push, a PR edit): drop what it may have changed. Resolves how many entries it touched. */
   ghInvalidate?: (o: GhInvalidation) => number;
+  /** Bring the sidebars' next watch tick forward. obd calls it after a webhook it received (`POST /watch/wake`). Absent: that route answers 404. */
+  watchWake?: () => void;
   ghStats?: () => object;
   /** `overbridge pr context`: one PR's context bundle, kept in `<meta>/pr-context`; `fresh` reads it again. Absent: `GET /pr-context` answers 404. */
   prContext?: (repo: string, pr: number, fresh: boolean) => Promise<ContextReply>;
@@ -351,6 +353,19 @@ export function createHandler(deps: HandlerDeps) {
       } catch (e) {
         return failed(url.pathname, e);
       }
+    }
+
+    // obd's webhook receiver says a delivery moved a listed PR: the cached list is old, and the watch should look now
+    if (req.method === "POST" && url.pathname === "/watch/expire") {
+      lists.expire("prlist:prs");
+
+      return json(200, { ok: true });
+    }
+
+    if (req.method === "POST" && url.pathname === "/watch/wake" && deps.watchWake) {
+      deps.watchWake();
+
+      return json(200, { ok: true });
     }
 
     if (req.method === "POST" && url.pathname === "/refresh/worklist" && deps.refreshWorklist) {
@@ -857,7 +872,18 @@ export async function serve(): Promise<void> {
     job: (ms, ok, use) => recordRun("sweep", ms, ok, undefined, use),
   });
 
+  const wakeWatch = () => {
+    try {
+      withState((s) => {
+        s.watchAt = Math.min(s.watchAt ?? 0, Date.now() - WATCH_TICK_MS);
+      });
+    } catch (e) {
+      reportError("server.webhooks", e, { what: "wake the watch" });
+    }
+  };
+
   const handler = createHandler({
+    watchWake: wakeWatch,
     sweepStats: () => sweeper.stats(),
     sweepBusy: () => sweeper.busy,
     refreshWorklist: async (force) => {
@@ -971,25 +997,18 @@ export async function serve(): Promise<void> {
     // the socket is already 0600 from the umask set before Bun.serve
   }
 
-  const watchCfg = loadRootLayers().watch;
+  const rootLayers = loadRootLayers();
+  const watchCfg = rootLayers.watch;
 
-  // webhooks follow the watch: with it off there is nothing to wake
-  const webhooks = startWebhooks(watchCfg.enabled ? watchCfg.webhooks : { ...watchCfg.webhooks, enabled: false }, {
+  // webhooks follow the watch: with it off there is nothing to wake; with rust.server on, obd binds the port instead
+  const webhooks = startWebhooks(watchCfg.enabled && !obdOwnsReceiver(behindObd, rootLayers.rust) ? watchCfg.webhooks : { ...watchCfg.webhooks, enabled: false }, {
     invalidate: (repo, numbers) => {
       ghBulk.invalidate(repo, numbers.length ? numbers : undefined);
       contextStore.invalidate(repo, numbers.length ? numbers : undefined);
     },
     expireList: () => handler.expireList("prs"),
     relevant: (repo) => isRelevant(repo, new Set(readPrList("prs").rows.map((r) => r.repo.toLowerCase())), watchCfg.enabled ? loadRootLayers().githubOrgs : []),
-    wake: () => {
-      try {
-        withState((s) => {
-          s.watchAt = Math.min(s.watchAt ?? 0, Date.now() - WATCH_TICK_MS);
-        });
-      } catch (e) {
-        reportError("server.webhooks", e, { what: "wake the watch" });
-      }
-    },
+    wake: wakeWatch,
     log,
   });
 
