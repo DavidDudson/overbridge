@@ -38,8 +38,11 @@ impl<'de, T: Deserialize<'de>> Visitor<'de> for EntryVisitor<T> {
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
         let mut entries = Vec::with_capacity(map.size_hint().unwrap_or(0));
-        while let Some(entry) = map.next_entry::<String, T>()? {
-            entries.push(entry);
+        while let Some((key, value)) = map.next_entry::<String, T>()? {
+            match entries.iter_mut().find(|(seen, _)| *seen == key) {
+                Some(slot) => slot.1 = value,
+                None => entries.push((key, value)),
+            }
         }
         Ok(Ordered(entries))
     }
@@ -64,8 +67,9 @@ mod tests {
     }
 
     #[test]
-    fn a_duplicate_key_is_listed_twice_as_a_javascript_reader_would_not() {
-        let read: Ordered<u8> = serde_json::from_str(r#"{"a":1,"a":2}"#).unwrap();
-        assert_eq!(read.iter().count(), 2);
+    fn a_duplicate_key_keeps_its_first_place_and_its_last_value_like_json_parse() {
+        let read: Ordered<u8> = serde_json::from_str(r#"{"a":1,"b":3,"a":2}"#).unwrap();
+        let entries: Vec<(&str, u8)> = read.iter().map(|(key, value)| (key, *value)).collect();
+        assert_eq!(entries, [("a", 2), ("b", 3)]);
     }
 }
