@@ -1,0 +1,20 @@
+{
+  "name": "bash-more-while-do-gh-pr-checks-7-sleep-30-done",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "while :\ndo\n  gh pr checks 7\n  sleep 30\ndone"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "do not poll GitHub in a shell loop: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR; `overbridge pr-checks` reads the checks once"
+  }
+}

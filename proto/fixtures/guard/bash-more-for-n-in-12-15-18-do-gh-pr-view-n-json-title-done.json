@@ -1,0 +1,19 @@
+{
+  "name": "bash-more-for-n-in-12-15-18-do-gh-pr-view-n-json-title-done",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "for n in 12 15 18; do gh pr view $n --json title; done"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

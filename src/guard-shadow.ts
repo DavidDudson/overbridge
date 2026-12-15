@@ -2,8 +2,8 @@
 import type { RustMode } from "./project-config";
 import { overbridgeVersion } from "./version";
 
-/** The tools the Rust guard judges (path and tool rules); a Bash call is judged by a later layer. */
-export const SHADOW_TOOLS: ReadonlySet<string> = new Set(["Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit"]);
+/** The tools the Rust guard judges: the path and tool rules, and the Bash text rules. */
+export const SHADOW_TOOLS: ReadonlySet<string> = new Set(["Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash"]);
 
 /** Whether this call is compared: `rust.hook` is `shadow`, the kill switch is off, it is Claude's call and a tool the Rust guard judges. */
 export function shadowWanted(mode: RustMode, env: Record<string, string | undefined>, tool: string | undefined, claude: boolean): boolean {

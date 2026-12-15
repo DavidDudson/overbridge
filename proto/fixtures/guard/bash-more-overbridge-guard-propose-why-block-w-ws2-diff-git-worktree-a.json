@@ -1,0 +1,19 @@
+{
+  "name": "bash-more-overbridge-guard-propose-why-block-w-ws2-diff-git-worktree-a",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "overbridge guard propose --why 'block /w/ws2' --diff '+  - git worktree add'"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

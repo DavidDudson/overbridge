@@ -1,0 +1,24 @@
+{
+  "name": "bash-read-paths-bash",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "cat /w/.seeds/app.env"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "extra": {
+      "readPaths": [
+        "/w/.seeds"
+      ]
+    }
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

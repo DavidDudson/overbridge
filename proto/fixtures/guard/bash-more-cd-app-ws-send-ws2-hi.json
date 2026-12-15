@@ -1,0 +1,20 @@
+{
+  "name": "bash-more-cd-app-ws-send-ws2-hi",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "cd app && ws send ws2 hi"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "workspace admin commands are for the user, not a workspace Claude"
+  }
+}

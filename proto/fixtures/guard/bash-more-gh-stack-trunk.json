@@ -1,0 +1,20 @@
+{
+  "name": "bash-more-gh-stack-trunk",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh stack trunk"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "the trunk is shared across workspaces; stay on stack layers (`gh stack bottom`) or `overbridge release <repo>`"
+  }
+}

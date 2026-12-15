@@ -1,0 +1,20 @@
+{
+  "name": "bash-review-gh-api-x-get-repos-a-b-pulls-5",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh api -X GET repos/a/b/pulls/5"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "review": true
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}
