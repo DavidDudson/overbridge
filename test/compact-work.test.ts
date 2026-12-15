@@ -206,6 +206,22 @@ describe("turnLine", () => {
 });
 
 describe("isQuiet", () => {
+  test.each([
+    ["no output", undefined],
+    ["the empty line", "(no pending events)"],
+  ])("hides a Poll that came back empty (%s)", (_name, output) => {
+    expect(isQuiet(call(ToolName.Poll, {}, { output }))).toBe(true);
+  });
+
+  test("keeps a Poll that delivered an event, so a command's result is not hidden", () => {
+    expect(isQuiet(call(ToolName.Poll, {}, { output: '<event kind="repl-eval" eval="3">ok</event>' }))).toBe(false);
+    expect(isQuiet(call(ToolName.Poll, {}, { output: { events: [{ kind: "repl-eval" }] } }))).toBe(false);
+  });
+
+  test("keeps the Run row of a script that runs a shell through tools.Bash", () => {
+    expect(isQuiet(call(ToolName.Repl, { code: "await tools.Bash({command: 'just test'})" }))).toBe(false);
+  });
+
   test("hides a Poll that went well, not one that failed", () => {
     expect(isQuiet(call(ToolName.Poll))).toBe(true);
     expect(isQuiet(call(ToolName.Poll, {}, { isErrored: true }))).toBe(false);

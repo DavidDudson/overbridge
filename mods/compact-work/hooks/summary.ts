@@ -439,7 +439,7 @@ const INNER_CALL_RE = /\btools\.(?:mcp__\w+|[A-Z]\w*)\s*\(/
 /** One-line quoted strings and comments, found in a single pass so a stray quote inside a comment pairs with nothing. */
 const STRING_OR_COMMENT_RE = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g
 /** Work a script does itself, with no tool row to show for it: a shell via `$`, or the file helpers. */
-const OWN_WORK_RE = /\$\s*[`(.]|\b(?:file|write|edit)\s*\(/
+const OWN_WORK_RE = /\$\s*[`(.]|\b(?:file|write|edit)\s*\(|\btools\.(?:Bash|Monitor)\s*\(/
 
 /** The code with strings and comments emptied, so a word inside data or a comment is not read as a call. */
 const codeOnly = (code: string): string => code.replace(STRING_OR_COMMENT_RE, m => (m.startsWith('/') ? ' ' : "''"))
@@ -454,9 +454,17 @@ export const isToolWrapper = (call: Call): boolean => {
   return INNER_CALL_RE.test(code) && !OWN_WORK_RE.test(code)
 }
 
-/** A row worth no line of its own when it went well: Code Mode's `Poll`, and a REPL call that only calls tools, which draw their own rows. */
+/** A `Poll` that came back empty: no output, or only the "(no pending events)" line. One that delivered an event (a script's result, a notification) is how the user sees that output. */
+const isEmptyPoll = (call: Call): boolean => {
+  const out = call.output
+  const text = typeof out === 'string' ? out : out === undefined || out === null ? '' : JSON.stringify(out)
+  const rest = text.replace(/\(no pending events\)/g, '').trim()
+  return rest === '' || rest === '""'
+}
+
+/** A row worth no line of its own when it went well: an empty Code Mode `Poll`, and a REPL call that only calls tools (not a shell), which draw their own rows. */
 export const isQuiet = (call: Call): boolean =>
-  (call.tool === ToolName.Poll || isToolWrapper(call)) && outcomeOf(call) === Outcome.Ok
+  ((call.tool === ToolName.Poll && isEmptyPoll(call)) || isToolWrapper(call)) && outcomeOf(call) === Outcome.Ok
 
 /** The calls of a group that draw: not quiet, and not of a past turn. Judged one by one, since a group can run on past a turn boundary. */
 export const visibleCalls = <T>(calls: readonly T[], isPast: readonly boolean[], isQuietCall: (call: T) => boolean): T[] =>
