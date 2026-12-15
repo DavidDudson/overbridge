@@ -137,7 +137,11 @@ fn a_client_that_stops_reading_is_dropped_not_waited_for() {
     for _ in 0..300 {
         fake.emit(b"x");
     }
-    settle(&s, &fake);
+    // The pump runs on its own thread: wait until it has taken all 300 chunks. A probe client like `settle` uses would
+    // itself overflow its 256-chunk queue if it attached while most of them were still pending.
+    while s.attach().replay.len() < 300 {
+        std::thread::yield_now();
+    }
 
     assert_eq!(
         slow.events.try_iter().count(),
