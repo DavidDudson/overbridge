@@ -293,7 +293,7 @@
       "properties": {
         "hook": { "description": "The hook binary. Default: off.", "enum": ["off", "shadow", "on"] },
         "mcp": { "description": "The MCP tool server. Default: off.", "enum": ["off", "shadow", "on"] },
-        "cli": { "description": "CLI commands, one by one as they are ported. Default: off.", "enum": ["off", "shadow", "on"] },
+        "cli": { "description": "CLI commands, one by one as they are ported. Default: on (status, config get and repo ls run in Rust and fall back to TypeScript when Rust cannot answer).", "enum": ["off", "shadow", "on"] },
         "server": { "description": "The HTTP server. Default: off.", "enum": ["off", "shadow", "on"] }
       }
     },

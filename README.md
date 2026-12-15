@@ -1941,8 +1941,8 @@ native-tools:
 ### The Rust port (`rust`)
 
 The Rust port replaces the TypeScript implementation one surface at a time. The root `config.yml` `rust` block (root-only) says, per surface,
-who answers: `off` (TypeScript only, the default), `shadow` (both run, Rust's answer is compared with TypeScript's and dropped) or `on` (Rust answers).
-Every surface `off` is the rollback: the port changes nothing until you turn a surface on. `OVERBRIDGE_NO_RUST=1` in the environment forces TypeScript
+who answers: `off` (TypeScript only), `shadow` (both run, Rust's answer is compared with TypeScript's and dropped) or `on` (Rust answers).
+`cli` defaults to `on` and the other surfaces to `off`; every surface `off` is the TypeScript-only rollback. `OVERBRIDGE_NO_RUST=1` in the environment forces TypeScript
 whatever the block says.
 
 ```yaml
@@ -1950,12 +1950,12 @@ whatever the block says.
 rust:
   hook: off      # off (default) | shadow | on
   mcp: off
-  cli: off       # CLI commands, per command as they are ported
+  cli: on        # default on; off is the rollback. CLI commands, per command as they are ported
   server: off
 ```
 
 `ob` is the Rust entry point: it dispatches each command to Rust or TypeScript by that block and runs the TypeScript CLI (`OVERBRIDGE_TS`, default
-`overbridge` on `PATH`) for everything not ported yet. With `cli: on`, `ob` answers `status` (`st`), `config get` and `repo ls` itself, byte for byte what the TypeScript CLI prints, and hands anything it cannot judge (a workspace being removed, an unset config key, a root `owners` layer, an error) to TypeScript. `nix build .#ob` builds it with the TypeScript CLI wired in.
+`overbridge` on `PATH`) for everything not ported yet. With `cli: on` (the default), `ob` answers `status` (`st`), `config get` and `repo ls` itself, byte for byte what the TypeScript CLI prints, and hands anything it cannot judge (a workspace being removed, an unset config key, a root `owners` layer, an error) to TypeScript. `nix build .#ob` builds it with the TypeScript CLI wired in.
 
 With `hook: shadow`, the TypeScript guard still decides every tool call; for Claude's Read, Glob, Grep, LS, Write, Edit, MultiEdit and NotebookEdit calls it also starts `ob guard-shadow` in the background, which decides the same call in Rust and appends a record to `<meta>/guard-shadow/<workspace>.jsonl` when the answer differs. Set `hook: off` (or `OVERBRIDGE_NO_RUST=1`) to stop it. `OVERBRIDGE_OB` names the `ob` binary it runs (default `ob` on `PATH`); a record is written only for a difference, and a run that failed leaves a `kind: "error"` record, so an empty folder means the two agreed. Each call Rust judges is also counted and timed, so the Stats hooks view and `overbridge history --by hooks` show p50/p95 per implementation, the mismatches by rule, and the cutover gate: 5,000 compared calls on 7 different days with no mismatch before `hook: on` (see docs/architecture.md, `crates/ob-guard`).
 

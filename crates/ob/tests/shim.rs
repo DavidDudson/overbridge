@@ -61,7 +61,7 @@ fn kill_switch_still_runs_typescript() -> Res {
 fn a_missing_typescript_cli_is_named_in_the_error() -> Res {
     Command::cargo_bin("ob")?
         .env(ob::TS_CLI_VAR, "/nonexistent/overbridge")
-        .arg("status")
+        .arg("phase")
         .assert()
         .failure()
         .stderr(predicate::str::contains("/nonexistent/overbridge"));

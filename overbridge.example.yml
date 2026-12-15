@@ -146,12 +146,12 @@ icebox:
 # agent:
 #   zero-comments: true
 
-# The Rust port, per surface: off (TypeScript only, default) | shadow (both run, Rust's answer is compared and dropped) | on.
+# The Rust port, per surface: off (TypeScript only; the default except cli) | shadow (both run, Rust's answer is compared and dropped) | on.
 # Root config.yml only; a repo's overbridge.yml cannot set it. OVERBRIDGE_NO_RUST=1 forces TypeScript.
 # rust:
 #   hook: off
 #   mcp: off
-#   cli: off
+#   cli: on     # default: ported read-only commands run in Rust; off is the rollback
 #   server: off
 
 ide: vscode                  # vscode | zed | webstorm | none; default: $OVERBRIDGE_IDE, then $EDITOR (personal; usually leave unset)
