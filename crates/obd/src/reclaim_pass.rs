@@ -325,7 +325,7 @@ pub fn pressure_pass(
     };
     let sample = sample_of(&raw, state.prev.as_ref());
     // a sleeper whose processes all exited is no sleeper
-    let live = PressureState {
+    let mut live = PressureState {
         asleep: state
             .asleep
             .iter()
@@ -338,6 +338,8 @@ pub fn pressure_pass(
     let Some(snapshot) = deps.snapshot else {
         return no_snapshot(deps, os, live, raw);
     };
+    // obd has no pause rung: workspaces the TS loop paused stay recorded and out of the plan, so they cannot hold an episode open
+    let paused = std::mem::take(&mut live.paused);
 
     let plan = plan_pressure(&PressureInput {
         candidates: Candidates {
@@ -362,8 +364,15 @@ pub fn pressure_pass(
     // a dry run records what it would do and keeps nothing asleep
     let mut keep = PressureState {
         prev: Some(raw),
+        paused,
         ..plan.state.clone()
     };
+    if !keep.paused.is_empty() && plan.assessment.calm && plan.state.clear == c.clear_samples {
+        fx.log(&format!(
+            "{} paused workspaces stay paused: obd does not thaw them, run overbridge thaw",
+            keep.paused.len()
+        ));
+    }
     if dry_run {
         keep.asleep.clear();
         keep.deprioritised.clear();
@@ -442,7 +451,7 @@ fn step_record(
     }
 }
 
-/// Pids in the order a stop freezes them: a check's wrapper, then parents before children, so nothing respawns.
+/// Pids in the order a stop freezes them: parents before children so nothing respawns, a check's wrapper last.
 fn stop_order(pids: &[u32]) -> Vec<u32> {
     pids.iter().rev().copied().collect()
 }
@@ -489,12 +498,12 @@ fn apply(action: &PressureAction, keep: PressureState, s: &Step<'_>) -> Pressure
             keep
         }
         PressureAction::Unpause { paused, .. } | PressureAction::Remove { paused } => {
-            // the planner already forgot it: it stays recorded for the TS loop to thaw
+            // the planner is never handed paused workspaces, so this is a safeguard
             fx.log(&format!(
                 "{} is paused: obd does not thaw workspaces, run overbridge thaw {}",
                 paused.ws, paused.ws
             ));
-            retrack(keep, paused.clone())
+            keep
         }
         PressureAction::Pause { victim } => {
             fx.log(&format!(
@@ -582,21 +591,6 @@ fn record_victim(v: &Victim, action: &PressureAction, s: &Step<'_>, told: bool) 
     rec.action = Some(action.name().to_owned());
     rec.command = Some(v.label.clone());
     s.fx.record(&v.ws, &rec);
-}
-
-/// Put `entry` back in the paused list, so a later pass sees it again.
-fn retrack(keep: PressureState, entry: crate::pressure_state::Paused) -> PressureState {
-    if keep.paused.iter().any(|p| p.ws == entry.ws) {
-        return keep;
-    }
-    PressureState {
-        paused: keep
-            .paused
-            .into_iter()
-            .chain(std::iter::once(entry))
-            .collect(),
-        ..keep
-    }
 }
 
 fn u64_ms(seconds: u64) -> f64 {

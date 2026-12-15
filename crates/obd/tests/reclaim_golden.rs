@@ -27,8 +27,17 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 fn cases() -> Value {
-    serde_json::from_str(include_str!("../../../proto/fixtures/reclaim/cases.json"))
-        .expect("cases.json parses")
+    let v: Value = serde_json::from_str(include_str!("../../../proto/fixtures/reclaim/cases.json"))
+        .expect("cases.json parses");
+    for key in [
+        "program", "heavy", "reclaim", "assess", "victims", "pressure",
+    ] {
+        assert!(
+            !v[key].as_array().expect("list").is_empty(),
+            "{key} has no cases"
+        );
+    }
+    v
 }
 
 /// JSON as JS would print it: whole numbers are one kind, and an absent field is a missing one.

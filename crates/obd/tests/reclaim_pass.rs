@@ -455,3 +455,97 @@ fn a_sleeper_past_its_cap_is_continued_when_the_process_list_is_unreadable() {
         ["mid"]
     );
 }
+
+#[test]
+fn a_calm_machine_continues_the_oldest_sleeper_and_records_the_resume() {
+    let v = fixture();
+    let (cfg, snap) = (config(&v), snapshot(&v));
+    let (log, os, fx) = world(&[330, 220]);
+    let old = Sleeper {
+        ws: "low".to_owned(),
+        pids: vec![330],
+        label: "tsc".to_owned(),
+        since: 4_900_000.0,
+    };
+    let young = Sleeper {
+        ws: "mid".to_owned(),
+        pids: vec![220],
+        label: "jest".to_owned(),
+        since: 4_950_000.0,
+    };
+    let state = PressureState {
+        asleep: vec![old, young],
+        clear: 4,
+        level: 2,
+        prev: Some(raw(8_000_000.0, 0.0)),
+        ..PressureState::default()
+    };
+
+    let out = run(
+        &World {
+            log: Rc::clone(&log),
+            os,
+            fx,
+        },
+        &cfg,
+        Some(&snap),
+        state,
+        raw(8_000_000.0, 0.0),
+        false,
+    );
+
+    let got = lines(&log);
+    assert_eq!(got[..3], ["store", "SIGCONT 330", "record low resume"]);
+    assert!(got[3].starts_with("log resumed low: tsc"), "{got:?}");
+    let PressureOutcome::Ran(report) = out else {
+        panic!("{out:?}")
+    };
+    assert_eq!(
+        report
+            .keep
+            .asleep
+            .iter()
+            .map(|s| s.ws.as_str())
+            .collect::<Vec<_>>(),
+        ["mid"]
+    );
+}
+
+#[test]
+fn workspaces_paused_by_the_ts_loop_stay_recorded_and_do_not_hold_the_episode_open() {
+    let v = fixture();
+    let (cfg, snap) = (config(&v), snapshot(&v));
+    let (log, os, fx) = world(&[]);
+    let paused = obd::pressure_state::Paused {
+        ws: "low".to_owned(),
+        since: 1.0,
+        idle: None,
+    };
+    let state = PressureState {
+        paused: vec![paused],
+        deprioritised: niced(),
+        clear: 4,
+        level: 1,
+        prev: Some(raw(8_000_000.0, 0.0)),
+        ..PressureState::default()
+    };
+
+    let out = run(
+        &World {
+            log: Rc::clone(&log),
+            os,
+            fx,
+        },
+        &cfg,
+        Some(&snap),
+        state,
+        raw(8_000_000.0, 0.0),
+        false,
+    );
+
+    let PressureOutcome::Ran(report) = out else {
+        panic!("{out:?}")
+    };
+    assert_eq!(report.keep.paused.len(), 1);
+    assert_eq!((report.keep.level, report.keep.deprioritised.len()), (0, 0));
+}

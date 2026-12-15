@@ -293,7 +293,15 @@ pub fn run(
     now: f64,
     dry_run: bool,
 ) -> Result<(), String> {
-    let config = load_config(root)?;
+    let config = match load_config(root) {
+        Ok(config) => config,
+        Err(e) => {
+            // a broken config must not leave trees stopped: the sleepers are continued, then the error is reported
+            let resumed = resume_sleepers(meta, rt);
+            tracing::warn!(workspaces = ?resumed, "reclaim config unreadable: continued what was held stopped");
+            return Err(e);
+        }
+    };
     let own;
     let (snapshot, cpu_measured) = if let Some(t) = taken {
         (&t.snapshot, t.measured)

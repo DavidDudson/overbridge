@@ -22,7 +22,7 @@ struct Cli {
     /// One argv element of the command that starts the upstream again when it is down; repeat it for each element.
     #[arg(long = "upstream-arg", allow_hyphen_values = true)]
     upstream_start: Vec<String>,
-    /// A pass obd runs itself instead of the TS server's `pass-tick` child (repeatable; `usage` and `reclaim` so far).
+    /// A pass obd runs itself instead of the TS server's `pass-tick` child (repeatable). `reclaim` has no pause rung: it never pauses or thaws a workspace.
     #[arg(long = "own-pass", global = true)]
     own_passes: Vec<String>,
     #[command(subcommand)]
