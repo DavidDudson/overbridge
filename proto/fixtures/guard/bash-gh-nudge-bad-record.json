@@ -15,7 +15,7 @@
     "ghNudge": {
       "now": 100000,
       "windowMs": 120000,
-      "store": "not a record"
+      "store": []
     }
   },
   "expect": {

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { AgentKind } from "../src/agent-kind";
 import { recordHook } from "../src/agent-hook";
-import { ghNudge, type NudgeState } from "../src/gh-nudge";
+import { ghNudge, type GhKind, type GhRead, type NudgeState } from "../src/gh-nudge";
 import { check, type GuardCtx, type HookInput } from "../src/guard";
 import type { JsonObject, JsonValue } from "../src/json";
 import { handle, type Who } from "../src/mcp";
@@ -22,7 +22,7 @@ export type Verdict = { verdict: "allow" } | { verdict: "block"; reason: string 
 export interface GuardCase {
   name: string;
   input: HookInput;
-  ctx: { root: string; ws: string; home: string; review?: boolean; extra?: { readPaths: string[]; readRootConfig?: boolean; deny?: { regex: string; flags: string; reason: string }[]; requireCheck?: string[]; requireCheckScripts?: string[] }; checkWake?: boolean; repos?: string[]; native?: Pick<NativePolicy, "mode" | "allow" | "who" | "loaded">; /** The per-item gh read nudge, over a record held in memory: the clock, the window and the record as the store file holds it. */ ghNudge?: { now: number; windowMs: number; store?: JsonValue }; shipAsk?: boolean };
+  ctx: { root: string; ws: string; home: string; review?: boolean; extra?: { readPaths: string[]; readRootConfig?: boolean; deny?: { regex: string; flags: string; reason: string }[]; requireCheck?: string[]; requireCheckScripts?: string[] }; checkWake?: boolean; repos?: string[]; native?: Pick<NativePolicy, "mode" | "allow" | "who" | "loaded">; /** The per-item gh read nudge, over a record held in memory: the clock, the window and the record as the store file holds it. */ ghNudge?: { now: number; windowMs: number; store?: NudgeState | [] }; shipAsk?: boolean };
 }
 
 type HookPayload = Parameters<typeof recordHook>[0];
@@ -91,8 +91,8 @@ const BASH_CASES: [string, Partial<GuardCase["ctx"]>?][] = [
 const REQUIRE = { extra: { readPaths: [], requireCheck: ["tsc", "vitest", "nx"], requireCheckScripts: ["build"] }, repos: ["app"] };
 
 /** Bash calls beyond the first list: [name, command, ctx]. The names are fixed so a case keeps its file when the list grows. */
-const nudgeRead = (kind: string, at: number, extra: JsonObject = {}): JsonObject => ({ kind, at, read: { kind, numbers: [1], heads: [], state: false, loop: false, ...extra } });
-const nudgeStore = (reads: JsonObject[], nudged: JsonObject = {}): JsonValue => ({ reads, nudged });
+const nudgeRead = (kind: GhKind, at: number, extra: Partial<GhRead> = {}): NudgeState["reads"][number] => ({ kind, at, read: { kind, numbers: [1], heads: [], state: false, loop: false, ...extra } });
+const nudgeStore = (reads: NudgeState["reads"], nudged: NudgeState["nudged"] = {}): NudgeState => ({ reads, nudged });
 const NUDGE = { now: 100_000, windowMs: 120_000 };
 
 const BASH_MORE: [string, string, Partial<GuardCase["ctx"]>][] = [
@@ -114,7 +114,7 @@ const BASH_MORE: [string, string, Partial<GuardCase["ctx"]>][] = [
   ["gh-nudge-comments-untouched", "gh issue view 5 --comments", { ghNudge: NUDGE }],
   ["gh-nudge-xargs", "echo 1 2 | xargs -n1 gh issue view", { ghNudge: NUDGE }],
   ["gh-nudge-blocked-call-not-recorded", "git worktree add ../x; gh issue view 1", { ghNudge: NUDGE }],
-  ["gh-nudge-bad-record", "gh issue view 2", { ghNudge: { ...NUDGE, store: "not a record" } }],
+  ["gh-nudge-bad-record", "gh issue view 2", { ghNudge: { ...NUDGE, store: [] } }],
   ["more-git-c-app-switch-c-feat","git -C app switch -c feat",{}],
   ["more-cd-app-git-checkout","cd app && git checkout .",{}],
   ["more-git-worktree-list-git-worktree-remove-x","git worktree list; git worktree remove ../x",{}],
@@ -235,7 +235,14 @@ const EXTRA_FILE_CASES: [string, string, JsonObject, Partial<GuardCase["ctx"]>][
   ["other-tool-allowed", "WebFetch", { url: "https://example.com" }, {}],
 ];
 
-const ask = (question: string, header?: string): HookInput => tool("AskUserQuestion", { questions: [{ question, ...(header ? { header } : {}), options: [] }] });
+const ask = (question: string, header?: string): HookInput => {
+  const q: JsonObject = { question };
+
+  if (header) q.header = header;
+  q.options = [];
+
+  return tool("AskUserQuestion", { questions: [q] });
+};
 
 export const GUARD_CASES: GuardCase[] = [
   { name: "ask-ship-refused", input: ask("Should I ship it?"), ctx: { ...CTX, shipAsk: true } },
@@ -367,12 +374,24 @@ export const MCP_CASES: McpCase[] = [
 /** The guard's verdict on `c`: a block reason wins over advice, which makes it a nudge. */
 export const runGuard = (c: GuardCase): Verdict => judge(c).expect;
 
+interface Judged {
+  expect: Verdict;
+  store?: JsonValue;
+}
+
+/** The record a case seeds; an array stands for a store file that holds something other than a record, which the guard must read as no record. */
+function stored(store: NudgeState | [] | undefined): NudgeState | undefined {
+  if (store === undefined || Array.isArray(store)) return undefined;
+
+  return structuredClone(store);
+}
+
 /** The verdict on `c`, and the gh nudge's record after the call when the case has one. */
-export function judge(c: GuardCase): { expect: Verdict; store?: JsonValue } {
+export function judge(c: GuardCase): Judged {
   const advice: string[] = [];
   let saved: JsonValue | undefined;
   const g = c.ctx.ghNudge;
-  const nudge = g && ((view: string, raw: string) => ghNudge(view, raw, { load: () => (g.store !== undefined && typeof g.store === "object" ? (structuredClone(g.store) as unknown as NudgeState) : undefined), save: (s) => { saved = toJson(s); }, now: () => g.now, windowMs: g.windowMs }));
+  const nudge = g && ((view: string, raw: string) => ghNudge(view, raw, { load: () => stored(g.store), save: (s) => { saved = toJson(s); }, now: () => g.now, windowMs: g.windowMs }));
   const extra = c.ctx.extra && { ...c.ctx.extra, deny: (c.ctx.extra.deny ?? []).map((d) => ({ pattern: new RegExp(d.regex, d.flags), reason: d.reason })) };
   const ctx: GuardCtx = { ...c.ctx, extra, native: c.ctx.native && { policy: c.ctx.native, advise: (t) => advice.push(t) }, ghNudge: nudge };
   const reason = check(c.input, ctx);
