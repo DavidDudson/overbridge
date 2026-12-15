@@ -121,6 +121,8 @@ pub struct Daemon {
     idle_check: Duration,
     idle_exit: Duration,
     ticker: Option<Arc<crate::ticker::Ticker>>,
+    /// The live stats export, when this daemon owns it and `perf.live-export` leaves it on.
+    export: Option<Arc<crate::export_run::Live>>,
 }
 
 impl Daemon {
@@ -168,6 +170,9 @@ impl Daemon {
             bound_inode,
             idle_check: IDLE_CHECK,
             idle_exit: IDLE_EXIT,
+            export: (cfg.passes.contains(&crate::pass::PassName::Export)
+                && crate::export_run::enabled(&cfg.root))
+            .then(|| crate::export_run::Live::new(meta_dir(&cfg.root))),
             ticker: (!cfg.passes.is_empty()).then(|| {
                 Arc::new(crate::ticker::Ticker {
                     root: cfg.root.clone(),
@@ -205,6 +210,7 @@ impl Daemon {
             idle_check,
             idle_exit,
             ticker,
+            export,
         } = self;
         let mut conns = JoinSet::new();
         let mut idle = tokio::time::interval(idle_check);
@@ -212,6 +218,8 @@ impl Daemon {
         let mut sweep = tokio::time::interval(SWEEP_TICK);
         let mut pass_tick = tokio::time::interval(crate::pass::PASS_TICK);
         pass_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut export_tick = tokio::time::interval(crate::export::TICK);
+        export_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let pass_busy = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let pass_last = Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
         let pass_epoch = Instant::now();
@@ -240,6 +248,11 @@ impl Daemon {
                 _ = pass_tick.tick(), if ticker.is_some() => {
                     if let Some(t) = &ticker {
                         t.tick(&pass_busy, &pass_last, pass_epoch);
+                    }
+                }
+                _ = export_tick.tick(), if export.is_some() => {
+                    if let Some(x) = &export {
+                        x.tick();
                     }
                 }
                 _ = keepalive.tick() => {

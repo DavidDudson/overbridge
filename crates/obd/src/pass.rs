@@ -20,8 +20,12 @@ pub enum PassName {
     Reap,
     Reclaim,
     Priority,
+    /// The live stats export: not a tick pass (it has its own 15 s timer, `export::TICK`), but ownable, so the marker can
+    /// tell the TS server to stop its own exporter.
+    Export,
 }
 
+/// The tick passes, in run order.
 pub const PASS_ORDER: [PassName; 4] = [
     PassName::Usage,
     PassName::Reap,
@@ -43,6 +47,7 @@ impl PassName {
             Self::Usage => Duration::from_secs(10),
             Self::Reap => Duration::from_secs(60),
             Self::Reclaim | Self::Priority => Duration::from_secs(20),
+            Self::Export => crate::export::TICK,
         }
     }
 
@@ -53,18 +58,22 @@ impl PassName {
             Self::Reap => "reap",
             Self::Reclaim => "reclaim",
             Self::Priority => "priority",
+            Self::Export => "export",
         }
     }
 
     #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
-        PASS_ORDER.into_iter().find(|p| p.name() == s)
+        PASS_ORDER
+            .into_iter()
+            .chain([Self::Export])
+            .find(|p| p.name() == s)
     }
 
     /// Whether this pass reads the shared process list (priority reads its own).
     #[must_use]
     pub const fn uses_proc_list(self) -> bool {
-        !matches!(self, Self::Priority)
+        !matches!(self, Self::Priority | Self::Export)
     }
 }
 
