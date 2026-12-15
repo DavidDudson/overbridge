@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -12,6 +13,9 @@ use thiserror::Error;
 
 use crate::error::FsError;
 use crate::lock::{LockPolicy, Pace, StateLock};
+
+/// Writes made by this process so far, so every temp file name is its own.
+static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Why a locked update did not happen.
 #[derive(Debug, Error)]
@@ -24,16 +28,18 @@ pub enum UpdateError<E> {
     Aborted(E),
 }
 
-/// `<path>.<pid>.tmp`, the name `writeState` renames into place.
+/// `<path>.<pid>.<n>.tmp`: the `<pid>` part is `writeState`'s name, and `<n>` counts writes in this process so two unlocked
+/// writers of one path never share a temp file.
 fn temp_path(path: &Path) -> PathBuf {
     let mut name: OsString = path.as_os_str().to_owned();
-    name.push(format!(".{}.tmp", std::process::id()));
+    let n = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    name.push(format!(".{}.{n}.tmp", std::process::id()));
     PathBuf::from(name)
 }
 
 /// Write `bytes` to a temp file beside `path` and rename it over `path`, so a reader sees all or nothing.
 ///
-/// The temp name holds only the process id, as in TypeScript: two unlocked writers in one process share it.
+/// A TypeScript reader never looks at temp files, so the extra counter in the name costs no compatibility.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FsError> {
     let tmp = temp_path(path);
     fs::write(&tmp, bytes)
@@ -147,7 +153,12 @@ mod tests {
             "{\n  \"version\": 1,\n  \"workspaces\": {},\n  \"n\": 1\n}\n"
         );
         assert!(!f.lock.exists(), "lock released");
-        assert!(!temp_path(&f.file).exists(), "no temp file left");
+        let left = fs::read_dir(f.file.parent().unwrap())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| e.path().extension().is_some_and(|x| x == "tmp"))
+            .count();
+        assert_eq!(left, 0, "temp files left");
     }
 
     #[test]

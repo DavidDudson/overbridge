@@ -54,7 +54,7 @@ pub fn read<T: DeserializeOwned>(path: &Path) -> Result<impl Iterator<Item = T>,
     Ok(reader
         .into_iter()
         .flat_map(|r| r.split(b'\n'))
-        .filter_map(Result::ok)
+        .map_while(Result::ok)
         .filter_map(|line| serde_json::from_slice(&line).ok()))
 }
 
@@ -103,6 +103,12 @@ mod tests {
         fs::write(&path, bytes).unwrap();
         let got: Vec<Value> = read(&path).unwrap().collect();
         assert_eq!(got, vec![json!({"n": 1}), json!({"n": 2})]);
+    }
+
+    #[test]
+    fn a_path_that_opens_but_cannot_be_read_ends_instead_of_spinning() {
+        let d = dir();
+        assert_eq!(read::<Value>(d.path()).unwrap().count(), 0);
     }
 
     #[test]
