@@ -1672,10 +1672,14 @@ dependencies = [
 name = "ob-checkq"
 version = "0.0.0"
 dependencies = [
+ "ob-shellview",
  "pretty_assertions",
+ "regex",
  "rstest",
+ "rustix",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
 ]
 
