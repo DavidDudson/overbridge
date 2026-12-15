@@ -42,7 +42,7 @@ impl Clock for SystemClock {
     }
 
     fn sleep_ms(&self, ms: u64) {
-        thread::sleep(Duration::from_millis(ms));
+        ob_checkq::run::pause(ms);
     }
 }
 
@@ -83,12 +83,13 @@ impl Host for SystemHost {
     }
 
     fn cpu_times(&self) -> CpuTimes {
-        fs::read_to_string("/proc/stat")
-            .map(|text| parse_cpu_times(&text))
-            .unwrap_or(CpuTimes {
+        fs::read_to_string("/proc/stat").map_or(
+            CpuTimes {
                 idle_ms: 0.0,
                 total_ms: 0.0,
-            })
+            },
+            |text| parse_cpu_times(&text),
+        )
     }
 
     fn pids_alive(&self, pids: &[i64]) -> HashSet<i64> {
@@ -106,13 +107,12 @@ pub fn parse_cpu_times(text: &str) -> CpuTimes {
     let fields: Vec<f64> = text
         .lines()
         .find(|l| l.split_whitespace().next() == Some("cpu"))
-        .map(|l| {
+        .map_or_else(Vec::new, |l| {
             l.split_whitespace()
                 .skip(1)
                 .map(|v| v.parse().unwrap_or(0.0))
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     let at = |i: usize| fields.get(i).copied().unwrap_or(0.0);
     let idle = at(3);
     let total = at(0) + at(1) + at(2) + at(5) + idle;
@@ -323,6 +323,10 @@ fn eta_line(me: &Ticket, live: &[Ticket], cfg: &WaitConfig<'_>, now_ms: i64) -> 
     eta_summary(etas.get(&ticket_name(me)))
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one poll loop: the gate, the wait split and the announcements read best together"
+)]
 /// Wait until `me` may start (see `gate_for`). `on_wait` gets the split so far after each poll, with the interval now running, so a run stopped while queued can record it. Everything announced goes to `log`.
 pub fn wait_for_start(
     me: &Ticket,

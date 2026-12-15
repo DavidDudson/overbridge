@@ -292,7 +292,7 @@ fn js_join(a: &Path, b: &str) -> PathBuf {
 }
 
 /// `path.relative(from, to)` for absolute, normalised paths.
-fn js_relative(from: &Path, to: &Path) -> String {
+pub(crate) fn js_relative(from: &Path, to: &Path) -> String {
     let from: Vec<_> = from.components().collect();
     let to: Vec<_> = to.components().collect();
     let common = from.iter().zip(&to).take_while(|(a, b)| a == b).count();

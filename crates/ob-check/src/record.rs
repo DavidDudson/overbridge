@@ -322,7 +322,7 @@ pub fn with_remainder(waits_ms: &WaitsMs, queued_ms: i64, cause: WaitCause) -> W
 }
 
 /// How a run ended, besides its exit code.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ended {
     /// The command ran to an exit.
     Exited {
@@ -336,7 +336,7 @@ pub enum Ended {
 }
 
 /// The run being recorded.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Run<'a> {
     /// The run's ticket.
     pub ticket: &'a Ticket,
@@ -521,7 +521,7 @@ pub struct ClaimFacts {
 }
 
 /// One claimed repo of a workspace, as the class rules see it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClaimContext<'a> {
     /// The repo's resolved config JSON.
     pub config: &'a Value,

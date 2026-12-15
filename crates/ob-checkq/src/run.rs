@@ -144,7 +144,7 @@ fn seconds_of(s: &str) -> Option<f64> {
     clippy::disallowed_methods,
     reason = "the watchdog and the kill escalation wait on real processes, so they poll the wall clock"
 )]
-fn pause(ms: u64) {
+pub fn pause(ms: u64) {
     thread::sleep(Duration::from_millis(ms));
 }
 
@@ -297,6 +297,8 @@ pub struct RunSpec {
     pub capture: bool,
     /// With `capture`: keep the output off the terminal.
     pub silent: bool,
+    /// With `capture`: also keep what the run printed (the last [`KEEP_BYTES`] bytes) in [`RunResult::output`].
+    pub keep_output: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -314,7 +316,14 @@ pub struct RunResult {
     /// Why the watchdog stopped the run, for the caller to print.
     pub stop_message: Option<String>,
     pub tail: String,
+    /// What the run printed, when the spec asked to keep it.
+    pub output: Option<String>,
 }
+
+/// Most of a run's output kept when the spec asks for it: the end is what matters.
+pub const KEEP_BYTES: usize = 4_000_000;
+
+type Kept = Arc<Mutex<Vec<u8>>>;
 
 fn exit_code_of(status: ExitStatus) -> i32 {
     status
@@ -326,6 +335,7 @@ fn exit_code_of(status: ExitStatus) -> i32 {
 fn tee(
     mut from: impl Read + Send + 'static,
     tail: Arc<Mutex<TailBuffer>>,
+    keep: Option<Kept>,
     mut to: Option<Box<dyn Write + Send>>,
 ) -> JoinHandle<()> {
     thread::spawn(move || {
@@ -339,6 +349,15 @@ fn tee(
             }
             if let Ok(mut t) = tail.lock() {
                 t.push_bytes(chunk);
+            }
+            if let Some(all) = keep.as_ref()
+                && let Ok(mut all) = all.lock()
+            {
+                all.extend_from_slice(chunk);
+                if all.len() > KEEP_BYTES {
+                    let cut = all.len() - KEEP_BYTES;
+                    all.drain(..cut);
+                }
             }
         }
     })
@@ -396,13 +415,14 @@ pub fn run_held(
     let group = i64::from(pid);
 
     let tail = Arc::new(Mutex::new(TailBuffer::default()));
+    let keep: Option<Kept> = spec.keep_output.then(Kept::default);
     let out = child.stdout.take().map(|s| {
         let to: Option<Box<dyn Write + Send>> = if spec.silent {
             None
         } else {
             Some(Box::new(io::stdout()))
         };
-        tee(s, Arc::clone(&tail), to)
+        tee(s, Arc::clone(&tail), keep.clone(), to)
     });
     let err = child.stderr.take().map(|s| {
         let to: Option<Box<dyn Write + Send>> = if spec.silent {
@@ -410,7 +430,7 @@ pub fn run_held(
         } else {
             Some(Box::new(io::stderr()))
         };
-        tee(s, Arc::clone(&tail), to)
+        tee(s, Arc::clone(&tail), keep.clone(), to)
     });
 
     let started = clock();
@@ -441,18 +461,25 @@ pub fn run_held(
     settle(err);
 
     let tail = tail.lock().map_or_else(|_| String::new(), |t| t.tail());
+    let output = keep.and_then(|k| {
+        k.lock()
+            .ok()
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+    });
     Ok(match verdict {
         Some(v) => RunResult {
             code: exit_for(v.reason),
             stopped: Some(v.reason),
             stop_message: Some(v.message),
             tail,
+            output,
         },
         None => RunResult {
             code: exit_code_of(status),
             stopped: None,
             stop_message: None,
             tail,
+            output,
         },
     })
 }
