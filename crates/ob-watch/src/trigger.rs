@@ -1,11 +1,10 @@
 //! What brings a watched workspace back and what it is told (`triggersFor`, `markFired`, `promptFor` of `src/watch.ts`).
 
-use std::collections::BTreeMap;
-
 use ob_proto::state::{WatchEntry, WatchFired};
 use regress::Regex;
+use serde::{Deserialize, Serialize};
 
-use crate::facts::PrFacts;
+use crate::facts::{Activity, PrFacts};
 use crate::hold::{DraftHold, fails_only_with_main};
 
 /// Marks a prompt as the watch's, so a turn it started is known as such.
@@ -15,7 +14,8 @@ pub const WATCH_MARKER: &str = "overbridge watch:";
 pub const PUSH_AND_STOP: &str = "Then push and stop.";
 
 /// What brings a watched workspace back.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum TriggerKind {
     /// Bot review activity or open bot threads.
     Feedback,
@@ -26,11 +26,12 @@ pub enum TriggerKind {
 }
 
 /// One reason to wake a workspace.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Trigger {
     /// What it is.
     pub kind: TriggerKind,
     /// For feedback: how many bot review threads were open when it fired.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub threads: Option<u64>,
     /// What it fired for: the newest bot activity time for feedback, the PR head for the others.
     pub key: String,
@@ -39,7 +40,8 @@ pub struct Trigger {
 }
 
 /// What holds a PR's conflict and CI triggers back on one tick.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TriggerGate {
     /// Whether the PR is a held draft.
     pub draft: DraftHold,
@@ -55,18 +57,18 @@ pub const OPEN_GATE: TriggerGate = TriggerGate {
 
 /// The newest review or comment by a login that matches `bots` after `since` (ISO), with its login.
 pub fn new_bot_activity(
-    activity: &BTreeMap<String, String>,
+    activity: &Activity,
     bots: &[Regex],
     since: &str,
 ) -> Option<(String, String)> {
     activity
         .iter()
-        .filter(|(login, at)| at.as_str() > since && bots.iter().any(|b| b.find(login).is_some()))
-        .fold(None::<(&String, &String)>, |best, (login, at)| match best {
+        .filter(|(login, at)| *at > since && bots.iter().any(|b| b.find(login).is_some()))
+        .fold(None::<(&str, &str)>, |best, (login, at)| match best {
             Some((_, best_at)) if at <= best_at => best,
             _ => Some((login, at)),
         })
-        .map(|(login, at)| (login.clone(), at.clone()))
+        .map(|(login, at)| (login.to_owned(), at.to_owned()))
 }
 
 fn threads_text(n: u64) -> String {
@@ -236,7 +238,7 @@ pub fn manual_triggers(row: &PrFacts) -> Vec<Trigger> {
 }
 
 /// A stack layer the task is about, when the workspace's HEAD sits on another layer.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct TaskLayer {
     /// The registered repo.
     pub repo: String,
@@ -378,7 +380,7 @@ mod tests {
     #[test]
     fn newest_bot_activity_after_the_notice_fires_feedback() {
         let mut r = row();
-        r.activity = BTreeMap::from([
+        r.activity = Activity::from_iter([
             ("CodeRabbitAI".to_owned(), "2026-12-11T00:00:00Z".to_owned()),
             ("human".to_owned(), "2026-12-12T00:00:00Z".to_owned()),
             (

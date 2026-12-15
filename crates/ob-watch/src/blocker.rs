@@ -4,9 +4,11 @@ use std::collections::BTreeMap;
 
 use ob_gh::GhItem;
 use ob_proto::state::{BlockSeen, Blocked, PrBlocker, State, WorkspaceState};
+use serde::Serialize;
 
 /// What the watch does with a workspace blocked on a PR.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum BlockVerdict {
     /// Still open, with nothing new to report: keep waiting.
     Wait,
@@ -19,7 +21,7 @@ pub enum BlockVerdict {
 }
 
 /// A verdict and why.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PrBlockDecision {
     /// What to do.
     pub verdict: BlockVerdict,

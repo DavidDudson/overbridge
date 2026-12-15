@@ -25,7 +25,7 @@ pub use entries::{
     match_watch_key, retry_held, should_watch, stopped_since_watch, toggle_watch, unwatch,
     watch_key, watch_marks, watched_claims, watched_workspaces,
 };
-pub use facts::{CheckContext, MAX_FAILING, MainBreak, PrFacts, failing_checks};
+pub use facts::{Activity, CheckContext, MAX_FAILING, MainBreak, PrFacts, failing_checks};
 pub use hold::{DraftHold, draft_hold_of, fails_only_with_main, main_break_of};
 pub use mainred::{MainRedError, main_red_query, parse_main_red, read_main_red};
 pub use need::{Need, NeedKind, need_hash, needs_of, without_main_only};

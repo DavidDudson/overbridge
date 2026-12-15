@@ -3,11 +3,13 @@
 use std::collections::BTreeMap;
 
 use ob_gh::parse_utc;
+use serde::{Deserialize, Serialize};
 
 const HOUR_MS: u64 = 3_600_000;
 
 /// Whether a draft's conflicts, red CI and behind-base wait for someone to ask or push.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum DraftHold {
     /// Act on them.
     Open,

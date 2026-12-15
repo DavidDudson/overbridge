@@ -1,11 +1,68 @@
 //! What the watch reads of a PR and of a repo's default branch.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
+use std::fmt;
 
-use serde::{Deserialize, Serialize};
+use serde::de::{MapAccess, Visitor};
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Most failing checks a message or row names.
 pub const MAX_FAILING: usize = 10;
+
+/// A bot login and the ISO time of its newest review or comment, in the order the list holds them: when two share a time,
+/// the first one listed wins, as in TypeScript.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Activity(Vec<(String, String)>);
+
+impl Activity {
+    /// The pairs in order.
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.0
+            .iter()
+            .map(|(login, at)| (login.as_str(), at.as_str()))
+    }
+}
+
+impl FromIterator<(String, String)> for Activity {
+    fn from_iter<I: IntoIterator<Item = (String, String)>>(pairs: I) -> Self {
+        Self(pairs.into_iter().collect())
+    }
+}
+
+impl Serialize for Activity {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(self.0.len()))?;
+        self.0
+            .iter()
+            .try_for_each(|(login, at)| map.serialize_entry(login, at))?;
+        map.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for Activity {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Pairs;
+
+        impl<'de> Visitor<'de> for Pairs {
+            type Value = Activity;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a map of bot login to ISO time")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Activity, A::Error> {
+                let mut pairs = Vec::new();
+                while let Some(pair) = map.next_entry::<String, String>()? {
+                    pairs.push(pair);
+                }
+                Ok(Activity(pairs))
+            }
+        }
+
+        deserializer.deserialize_map(Pairs)
+    }
+}
 
 /// One PR as the `@prs` list holds it: the fields a trigger, a need or a hold reads. Absent fields are `None`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,7 +95,7 @@ pub struct PrFacts {
     /// Last update (ISO).
     pub updated_at: Option<String>,
     /// Newest review or comment time (ISO) by login.
-    pub activity: BTreeMap<String, String>,
+    pub activity: Activity,
     /// Unresolved review threads opened by bots.
     pub bot_threads: Option<u64>,
     /// Unresolved review threads opened by people.
@@ -52,7 +109,7 @@ pub struct PrFacts {
 }
 
 /// What is red on a repo's default branch: its name and the failing checks of its latest run.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MainBreak {
     /// The default branch.
     pub branch: String,
@@ -61,7 +118,7 @@ pub struct MainBreak {
 }
 
 /// A check context as the batched read gives it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 pub struct CheckContext {
     /// Check run name.
     pub name: Option<String>,

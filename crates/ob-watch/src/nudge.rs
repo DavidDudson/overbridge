@@ -6,11 +6,13 @@ use std::collections::BTreeSet;
 
 use ob_gh::parse_utc;
 use ob_proto::state::NudgeRecord;
+use serde::{Deserialize, Serialize};
 
 use crate::need::Need;
 
 /// How often and how many times a need-set is sent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct NudgeSettings {
     /// Minutes before the same need-set is sent again.
     pub cooldown_minutes: u64,
@@ -19,7 +21,8 @@ pub struct NudgeSettings {
 }
 
 /// What to do about one unit's need-set.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "act", rename_all = "lowercase")]
 pub enum NudgeDecision {
     /// Send the nudge.
     Send,
@@ -76,7 +79,7 @@ pub fn record_sent(rec: Option<&NudgeRecord>, hash: &str, now_iso: &str) -> Nudg
 }
 
 /// One layer of a unit as the message lists it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct NudgeLayer {
     /// PR number.
     pub pr: u64,
@@ -87,7 +90,8 @@ pub struct NudgeLayer {
 }
 
 /// Who fixes a main-wide break: the one workspace routed to it, or the others told to leave it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "role", rename_all = "lowercase")]
 pub enum MainRole {
     /// This workspace opens the fixing PR.
     Fixer {
@@ -174,7 +178,7 @@ pub fn nudge_message(layers: &[NudgeLayer], main: Option<&MainRole>) -> String {
 }
 
 /// One workspace's open PRs that a main-wide break touches.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct MainCandidate {
     /// The workspace.
     pub ws: String,
@@ -196,7 +200,7 @@ pub fn route_main_fix(candidates: &[MainCandidate], previous: Option<&str>) -> O
 }
 
 /// A workspace holding a PR, for the choice of which one keeps it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Holder {
     /// The workspace.
     pub ws: String,

@@ -1,12 +1,14 @@
 //! What a PR lacks, as a nudge lists it (`needsOf`, `withoutMainOnly` and `needHash` of `src/nudge.ts`).
 
+use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 
 use crate::facts::{MainBreak, PrFacts};
 use crate::hold::{DraftHold, fails_only_with_main};
 
 /// The kind of a need.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum NeedKind {
     /// A merge conflict with the base branch.
     Conflict,
@@ -21,7 +23,7 @@ pub enum NeedKind {
 }
 
 /// One thing a PR lacks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Need {
     /// What kind it is.
     pub kind: NeedKind,
