@@ -9,6 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { type MentionCache, mentionClaimPath, readMentions, readStore, readStoreForWrite, type Silenceable, silencedNow, type SilenceState, toggled, watchedUrls, writeMentions, writeStore } from "./silence";
 import { errorMessage, run, spawnCwd, type RunResult } from "./util";
 import { githubLogin } from "./gh-login";
+import { serverScanMentions } from "./server-client";
 
 /** The silence store's I/O against the list caches: the scan that `overbridge silence refresh` runs, and the pane toggle. */
 
@@ -44,6 +45,52 @@ export const mentionSignature = (urls: readonly string[], rows: readonly Silence
  * changed and that scan is young and good. A failed scan keeps the last mentions and records why.
  */
 export function refreshMentions(now = Date.now(), runner: Runner = run): MentionCache {
+  const plan = planScan(now);
+
+  if (plan.kept) return plan.kept;
+
+  let found: Map<string, string> | Error;
+
+  try {
+    found = plan.urls.length ? scanMentions(plan.urls, githubLogin(runner), runner) : new Map();
+  } catch (e) {
+    found = e instanceof Error ? e : new Error(errorMessage(e));
+  }
+
+  return recordScan(plan, now, found);
+}
+
+/** What the server's scan answers: the mentions, or why it failed. */
+export type ServedScan = Map<string, string> | Error;
+
+/**
+ * `refreshMentions` with the scan asked of the server first (`POST /refresh/silence`, answered by obd, which reads through its one
+ * GitHub client and rate gate). The server not taking it (none running, the route absent, a version mismatch: `ask` resolves
+ * undefined) runs the local scan; a scan the server tried and failed is recorded as failed, not repeated against `gh`.
+ */
+export async function refreshMentionsServed(now = Date.now(), runner: Runner = run, ask: (urls: readonly string[]) => Promise<ServedScan | undefined> = serverScanMentions): Promise<MentionCache> {
+  const plan = planScan(now);
+
+  if (plan.kept) return plan.kept;
+
+  if (!plan.urls.length) return recordScan(plan, now, new Map());
+
+  const served = await ask(plan.urls);
+
+  if (served) return recordScan(plan, now, served);
+
+  return refreshMentions(now, runner);
+}
+
+interface ScanPlan {
+  /** The cache to keep as it is: nothing watched changed since a good, young scan. */
+  kept: MentionCache | undefined;
+  urls: string[];
+  signature: string;
+  old: MentionCache;
+}
+
+function planScan(now: number): ScanPlan {
   const rows = listedRows();
   const urls = watchedUrls(rows, readStore());
   const signature = mentionSignature(urls, rows);
@@ -52,17 +99,18 @@ export function refreshMentions(now = Date.now(), runner: Runner = run): Mention
   // an item no tab lists (a silenced PR that left the list) has no update time to watch, so its set is scanned every time
   const unseen = urls.some((u) => !rows.some((r) => r.url === u && r.updatedAt));
 
-  if (!unseen && old.error === undefined && old.signature === signature && isYoung(old.at, now, MENTION_MAX_AGE_MS)) {
-    return old;
-  }
+  return { kept: !unseen && old.error === undefined && old.signature === signature && isYoung(old.at, now, MENTION_MAX_AGE_MS) ? old : undefined, urls, signature, old };
+}
 
+/** Write `mentions.json` for a scan's outcome: the merged mentions, or the last ones with the failure. */
+function recordScan({ urls, signature, old }: ScanPlan, now: number, found: ServedScan): MentionCache {
   let cache: MentionCache;
 
-  try {
-    cache = { at: now, mentions: urls.length ? keepNewest(old.mentions, scanMentions(urls, githubLogin(runner), runner), urls) : new Map(), signature };
-  } catch (e) {
+  if (found instanceof Error) {
     const { signature: _stale, ...kept } = old;
-    cache = { ...kept, at: now, error: errorMessage(e) };
+    cache = { ...kept, at: now, error: found.message };
+  } else {
+    cache = { at: now, mentions: urls.length ? keepNewest(old.mentions, found, urls) : new Map(), signature };
   }
 
   writeMentions(cache);

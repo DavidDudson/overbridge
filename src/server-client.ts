@@ -1,4 +1,4 @@
-import { isJsonObject, parseJson, stringField } from "./json";
+import { isJsonObject, objectField, parseJson, stringField } from "./json";
 import type { PrListKind } from "./prlist-data";
 import { call, startServer } from "./server-net";
 
@@ -101,6 +101,35 @@ export async function serverRefreshPrList(kind: PrListKind, o: { force?: boolean
 
     // a stale list served over a failed read (a rate-limit pause) is not ok: the pane shows why
     return { ok: r.status === 200 && error === "", error };
+  } catch {
+    return undefined;
+  }
+}
+
+/** A mention scan of a few hundred URLs is a page of `gh` reads per 20 of them, 30 s at most each. */
+const SCAN_TIMEOUT_MS = 3 * 60_000;
+
+/**
+ * Scan `urls` for the newest mention of the user through the server (`POST /refresh/silence`, answered by obd only; the TS server
+ * answers 404). Resolves the mentions by URL, or an Error when the server tried and the scan failed (its rate pause or GitHub's
+ * reply), so the caller does not hit `gh` on top of it. Resolves `undefined` when the server cannot be used.
+ */
+export async function serverScanMentions(urls: readonly string[], o: { force?: boolean; sock?: string; start?: boolean } = {}): Promise<Map<string, string> | Error | undefined> {
+  const r = await call("POST", "/refresh/silence", { timeoutMs: SCAN_TIMEOUT_MS, sock: o.sock, body: JSON.stringify({ urls, force: o.force === true }) });
+
+  if (!r && o.start !== false) startServer();
+
+  if (!r || (r.status !== 200 && r.status !== 502)) return undefined;
+
+  try {
+    const body = parseJson(r.body);
+    const reply = isJsonObject(body) ? body : {};
+
+    if (r.status === 502) return new Error(stringField(reply, "error") ?? "the server could not scan for mentions");
+
+    const mentions = objectField(reply, "mentions");
+
+    return mentions ? new Map(Object.entries(mentions).flatMap(([url, at]) => (typeof at === "string" ? [[url, at] as const] : []))) : undefined;
   } catch {
     return undefined;
   }

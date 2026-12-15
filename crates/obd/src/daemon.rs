@@ -345,6 +345,7 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
             .unwrap_or_default(),
         Route::Publish => publish(core, req).await,
         Route::PrList => prlist(core, &req).await,
+        Route::Silence => silence(core, req).await,
         Route::Proxy => proxy(core, req, now).await,
     }
 }
@@ -367,6 +368,32 @@ async fn prlist(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
         &answered.unwrap_or_else(|| {
             Reply::json(500, &serde_json::json!({ "error": "refresh aborted" }))
         }),
+    )
+}
+
+/// `POST /refresh/silence`: the mention scan of a list of URLs. Its own task, like the PR list refresh.
+async fn silence(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
+    let Ok(bytes) = Limited::new(req.into_body(), crate::silence_run::BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+    else {
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "bad body" }),
+        ));
+    };
+    let core = Arc::clone(core);
+    let answered = tokio::spawn(async move {
+        let handle = core.silence()?;
+        Some(crate::silence_run::answer(handle, &bytes).await)
+    })
+    .await
+    .ok()
+    .flatten();
+    reply(
+        &answered
+            .unwrap_or_else(|| Reply::json(500, &serde_json::json!({ "error": "scan aborted" }))),
     )
 }
 

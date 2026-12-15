@@ -1,0 +1,87 @@
+//! `POST /refresh/silence` answered in obd: the mention scan of `overbridge silence refresh` (port of `scanMentions` in
+//! `src/mention-scan.ts`, whose pure parts live in `ob_gh::mention`). The body names the URLs to scan, `{"urls": [...], "force": bool}`;
+//! the reply is `{"mentions": {url: time}}`, or a 502 `{"error"}` the caller records as a failed scan. Deciding which URLs are
+//! watched and writing `mentions.json` stay with the caller. The scan shares the client and rate gate of the PR list refresh, and
+//! the route exists only once [`crate::prlist_run::install`] has built them: otherwise the TS server answers 404 and the caller scans itself.
+
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+
+use ob_gh::{GraphQl, NotifSource, PrListService};
+use serde_json::{Value, json};
+
+use crate::handler::Reply;
+use crate::prlist_run::LiveDeps;
+
+/// The path of the route.
+pub const ROUTE: &str = "/refresh/silence";
+
+/// The largest request body: a few hundred URLs.
+pub const BODY_MAX: usize = 1 << 20;
+
+type Scanning = Pin<Box<dyn Future<Output = Reply> + Send>>;
+
+/// The scan with its transport erased, so `Core` holds one type.
+#[derive(Clone)]
+pub struct SilenceHandle(Arc<dyn Fn(Vec<String>, bool) -> Scanning + Send + Sync>);
+
+impl std::fmt::Debug for SilenceHandle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SilenceHandle").finish_non_exhaustive()
+    }
+}
+
+impl SilenceHandle {
+    /// The scan over the dependencies a PR list service already holds.
+    pub fn new<T: GraphQl + NotifSource>(service: PrListService<LiveDeps<T>>) -> Self {
+        Self(Arc::new(move |urls, force| {
+            let service = service.clone();
+            Box::pin(async move {
+                match service.deps().mentions(&urls, force).await {
+                    Ok(found) => Reply::json(200, &json!({ "mentions": found })),
+                    Err(error) => Reply::json(502, &json!({ "error": error })),
+                }
+            })
+        }))
+    }
+}
+
+/// The URLs and `force` of a request body; none when it is not `{"urls": [string, ...]}`.
+#[must_use]
+pub fn parse_body(bytes: &[u8]) -> Option<(Vec<String>, bool)> {
+    let body: Value = serde_json::from_slice(bytes).ok()?;
+    let urls = body
+        .get("urls")?
+        .as_array()?
+        .iter()
+        .map(|u| u.as_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>()?;
+    let force = body.get("force").and_then(Value::as_bool).unwrap_or(false);
+    Some((urls, force))
+}
+
+/// Answer one scan. A body that is not a URL list is a 400.
+pub async fn answer(handle: &SilenceHandle, bytes: &[u8]) -> Reply {
+    match parse_body(bytes) {
+        Some((urls, force)) => (handle.0)(urls, force).await,
+        None => Reply::json(400, &json!({ "error": "expected {\"urls\": [string]}" })),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case(r#"{"urls":["a","b"]}"#, Some((vec!["a", "b"], false)))]
+    #[case(r#"{"urls":[],"force":true}"#, Some((vec![], true)))]
+    #[case(r#"{"urls":["a",1]}"#, None)]
+    #[case(r#"{"url":"a"}"#, None)]
+    #[case("nope", None)]
+    fn the_body_is_a_list_of_urls(#[case] body: &str, #[case] want: Option<(Vec<&str>, bool)>) {
+        let want = want.map(|(u, f)| (u.into_iter().map(str::to_owned).collect::<Vec<_>>(), f));
+        assert_eq!(parse_body(body.as_bytes()), want);
+    }
+}

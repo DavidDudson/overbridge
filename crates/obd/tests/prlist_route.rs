@@ -23,6 +23,7 @@ use obd::events::EventStream;
 use obd::files::meta_dir;
 use obd::handler::Core;
 use obd::prlist_run::{LiveDeps, PrListHandle};
+use obd::silence_run::SilenceHandle;
 use obd::version::BuildId;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
@@ -78,7 +79,9 @@ struct Shared(Arc<Fake>);
 impl GraphQl for Shared {
     async fn query(&self, query: &str, _vars: &Value, _forced: bool) -> Result<Value, GhError> {
         let f = &self.0;
-        let label = if query == PROBE_QUERY {
+        let label = if query.contains("resource(url") {
+            "mentions"
+        } else if query == PROBE_QUERY {
             "probe"
         } else if query.contains("recent:search") {
             "search"
@@ -102,6 +105,14 @@ impl GraphQl for Shared {
             "search" => {
                 json!({ "data": { "search": { "nodes": [{ "id": "PR_1" }] }, "recent": { "nodes": [] } } })
             }
+            "mentions" => json!({ "data": {
+                "m0": { "comments": { "nodes": [
+                    { "author": { "login": "them" }, "body": "ping @me", "createdAt": "2026-12-01T10:00:00Z", "publishedAt": null },
+                    { "author": { "login": "them" }, "body": "later @ME", "createdAt": "2026-12-02T10:00:00Z", "publishedAt": null },
+                    { "author": { "login": "me" }, "body": "@me myself", "createdAt": "2026-12-03T10:00:00Z", "publishedAt": null }
+                ] } },
+                "m1": null
+            } }),
             "details" => {
                 let mut node = pr_node();
                 node["commits"] = json!({ "nodes": [{ "commit": { "statusCheckRollup": f.rollup.lock().unwrap().clone() } }] });
@@ -179,7 +190,9 @@ impl Rig {
             .unwrap()
             .unwrap();
         let core = daemon.core();
-        core.set_prlist(PrListHandle::new(PrListService::new(deps)));
+        let service = PrListService::new(deps);
+        core.set_silence(SilenceHandle::new(service.clone()));
+        core.set_prlist(PrListHandle::new(service));
         let mut events = core.events.subscribe(Duration::from_secs(3600));
         // the hello and connected frames
         events.next().await.unwrap();
@@ -197,9 +210,14 @@ impl Rig {
     }
 
     async fn post(&self, target: &str) -> (u16, Value) {
+        self.post_body(target, "").await
+    }
+
+    async fn post_body(&self, target: &str, body: &str) -> (u16, Value) {
         let mut s = UnixStream::connect(&self.sock).await.unwrap();
         let req = format!(
-            "POST {target} HTTP/1.1\r\nhost: x\r\nconnection: close\r\ncontent-length: 0\r\n\r\n"
+            "POST {target} HTTP/1.1\r\nhost: x\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}",
+            body.len()
         );
         s.write_all(req.as_bytes()).await.unwrap();
         let mut raw = String::new();
@@ -500,5 +518,46 @@ async fn a_path_that_is_not_a_list_still_goes_where_it_went() {
     assert_eq!(r.post("/refresh/prlist/nope").await.0, 404);
     assert_eq!(labels(&r), Vec::<&str>::new());
     let _unused: &Path = r.dir.path();
+    r.stop();
+}
+
+const A: &str = "https://github.com/o/r/pull/1";
+const B: &str = "https://github.com/o/r/issues/2";
+
+#[tokio::test]
+async fn the_mention_scan_finds_the_newest_mention_of_you_and_publishes_nothing() {
+    let mut r = Rig::new("").await;
+    let body = json!({ "urls": [A, B] }).to_string();
+    let (status, reply) = r.post_body("/refresh/silence", &body).await;
+    assert_eq!(
+        (status, reply),
+        (200, json!({ "mentions": { A: "2026-12-02T10:00:00Z" } }))
+    );
+    assert_eq!(
+        labels(&r),
+        ["user", "mentions"],
+        "one login lookup, one page for two URLs"
+    );
+    r.post_body("/refresh/silence", &body).await;
+    assert_eq!(r.fake.count("user"), 1, "the login is asked for once");
+    assert_eq!(r.published().await, Vec::<String>::new());
+    r.stop();
+}
+
+#[tokio::test]
+async fn a_failed_mention_scan_is_a_502_with_the_reason_and_a_bad_body_is_a_400() {
+    let r = Rig::new("").await;
+    r.fake.fail.store(true, Ordering::SeqCst);
+    let body = json!({ "urls": [A] }).to_string();
+    let (status, reply) = r.post_body("/refresh/silence", &body).await;
+    assert_eq!(status, 502);
+    assert_eq!(
+        reply,
+        json!({ "error": "GitHub returned HTTP 502: bad gateway" })
+    );
+
+    let (status, _) = r.post_body("/refresh/silence", "{\"urls\": 3}").await;
+    assert_eq!(status, 400);
+    assert_eq!(r.fake.count("mentions"), 1, "a bad body sends nothing");
     r.stop();
 }

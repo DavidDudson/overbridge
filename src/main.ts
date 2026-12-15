@@ -879,7 +879,7 @@ async function runCommand(argv: string[]): Promise<number> {
 
     case "silence": {
       const { silenceCommand } = await import("./silence-cmd");
-      silenceCommand(rest);
+      await silenceCommand(rest);
       break;
     }
 
