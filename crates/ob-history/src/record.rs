@@ -235,9 +235,9 @@ pub struct SkippedWhy {
     pub reason: String,
 }
 
-/// `ReviewRecord`: one mob-review panel.
+/// `ReviewRecord`: one mob-review panel, as read (the typed fields; `Review` adds the order the line wrote its keys in).
 #[derive(Debug, Clone, Deserialize)]
-pub struct Review {
+pub struct ReviewFields {
     pub at: f64,
     pub repo: Option<String>,
     pub branch: Option<String>,
@@ -267,6 +267,35 @@ pub struct Review {
     #[serde(rename = "costUsd")]
     pub cost_usd: Option<f64>,
     pub derived: Option<bool>,
+}
+
+/// A review line: its typed fields (reached through `Deref`) and its keys in the order the line wrote them, so a view can
+/// serialise the record back the way `JSON.stringify` of the parsed line would.
+#[derive(Debug, Clone)]
+pub struct Review {
+    /// The typed fields.
+    pub fields: ReviewFields,
+    /// Every key of the line, in file order.
+    pub keys: Vec<String>,
+}
+
+impl std::ops::Deref for Review {
+    type Target = ReviewFields;
+
+    fn deref(&self) -> &ReviewFields {
+        &self.fields
+    }
+}
+
+impl<'de> Deserialize<'de> for Review {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        let keys = value
+            .as_object()
+            .map_or_else(Vec::new, |m| m.keys().cloned().collect());
+        let fields = ReviewFields::deserialize(&value).map_err(serde::de::Error::custom)?;
+        Ok(Self { fields, keys })
+    }
 }
 
 /// One outcome of a finding.
@@ -457,7 +486,7 @@ impl Record {
             Self::Usage(r) => r.at,
             Self::Context(r) => r.at,
             Self::Subagent(r) => r.at,
-            Self::Review(r) => r.at,
+            Self::Review(r) => r.fields.at,
             Self::ReviewOutcome(r) => r.at,
             Self::Stage(r) => r.at,
             Self::Reclaim(r) => r.at,

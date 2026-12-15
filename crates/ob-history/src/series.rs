@@ -1,45 +1,829 @@
-//! Usage, machine and limits views (`src/usage-series.ts`, `src/usage-stats.ts`).
+//! Usage, machine and limits views (`src/usage-series.ts`, `src/usage-stats.ts`, the working-hours part of `src/working-hours.ts`).
 
+#![allow(
+    clippy::suboptimal_flops,
+    reason = "the TypeScript adds and multiplies with a rounding each; a fused multiply-add would change the last bit"
+)]
+
+use std::cmp::Ordering;
+use std::fs;
 use std::path::Path;
 
-use serde_json::Value;
+use serde::Deserialize;
+use serde_json::{Map, Value};
 
-use crate::record::{LimitSample, MachineSample, UsageSample};
+use crate::num::num;
+use crate::record::{LimitPoint, LimitSample, MachineSample, Record, UsageSample};
+use crate::store;
+
+/// The store key of the machine's series.
+const MACHINE_KEY: &str = "@machine";
+/// The store key of the limits series.
+const LIMITS_KEY: &str = "@limits";
+/// Buckets in a machine or limits series: one sparkline cell each.
+const SERIES_BUCKETS: usize = 60;
+const FIVE_HOUR_SECS: f64 = 5.0 * 3600.0;
+const WEEK_SECS: f64 = 7.0 * 86400.0;
+const DAY_MS: f64 = 86_400_000.0;
+const PRESSURE_PSI_MEMORY: f64 = 10.0;
+const PRESSURE_PSI_CPU: f64 = 50.0;
+const PRESSURE_PSI_IO: f64 = 50.0;
+const PRESSURE_MEM_PERCENT: f64 = 90.0;
 
 /// Every workspace's samples, the machine's and Claude's limits (`readSeries`).
 #[derive(Debug, Clone, Default)]
 pub struct Series {
+    /// Each workspace's samples, keys in sorted file order.
     pub workspaces: Vec<(String, Vec<UsageSample>)>,
+    /// The machine's samples, in file order.
     pub machine: Vec<MachineSample>,
+    /// The machine's sample lines as written (parallel to `machine`): a view echoes its newest sample with its keys in file order.
+    pub machine_raw: Vec<Value>,
+    /// Claude's limit samples, in file order.
     pub limits: Vec<LimitSample>,
 }
 
 /// Read the usage store at `dir` (`<meta>/usage-history`).
 #[must_use]
-pub fn read(_dir: &Path) -> Series {
-    Series::default()
+pub fn read(dir: &Path) -> Series {
+    let mut series = Series::default();
+    for key in store::workspaces(dir) {
+        if key == MACHINE_KEY {
+            read_machine(dir, &mut series);
+            continue;
+        }
+        let records = store::read_records(dir, &key, 0.0);
+        if key == LIMITS_KEY {
+            series.limits = records
+                .into_iter()
+                .filter_map(|r| match r {
+                    Record::LimitSample(s) => Some(s),
+                    _ => None,
+                })
+                .collect();
+        } else {
+            let samples: Vec<UsageSample> = records
+                .into_iter()
+                .filter_map(|r| match r {
+                    Record::UsageSample(s) => Some(s),
+                    _ => None,
+                })
+                .collect();
+            if !samples.is_empty() {
+                series.workspaces.push((key, samples));
+            }
+        }
+    }
+    series
 }
 
-/// `usageRows(series, from, to, gapMs)` as a JSON array.
+fn read_machine(dir: &Path, series: &mut Series) {
+    let Ok(bytes) = fs::read(store::file_for(dir, MACHINE_KEY)) else {
+        return;
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    for line in text.lines() {
+        let line = line.trim_end();
+        if line.is_empty() {
+            continue;
+        }
+        let Ok(value) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if value.get("kind").and_then(Value::as_str) != Some("machine-sample") {
+            continue;
+        }
+        if let Ok(sample) = MachineSample::deserialize(&value) {
+            series.machine.push(sample);
+            series.machine_raw.push(value);
+        }
+    }
+}
+
+trait Timed {
+    fn at(&self) -> f64;
+}
+
+impl Timed for UsageSample {
+    fn at(&self) -> f64 {
+        self.at
+    }
+}
+impl Timed for MachineSample {
+    fn at(&self) -> f64 {
+        self.at
+    }
+}
+impl Timed for LimitSample {
+    fn at(&self) -> f64 {
+        self.at
+    }
+}
+
+/// `Math.round`.
+fn js_round(x: f64) -> f64 {
+    (x + 0.5).floor()
+}
+
+/// `round(n, places)` of `usage-series.ts`.
+fn round_to(n: f64, places: i32) -> f64 {
+    let scale = 10f64.powi(places);
+    js_round(n * scale) / scale
+}
+
+/// A measure and the time it held, ms.
+#[derive(Clone, Copy)]
+struct Weighted {
+    v: f64,
+    w: f64,
+}
+
+/// Average, 95th percentile and maximum of one measure.
+struct Stat {
+    avg: f64,
+    p95: f64,
+    max: f64,
+}
+
+impl Stat {
+    fn to_json(&self) -> Value {
+        let mut m = Map::new();
+        m.insert("avg".to_owned(), num(self.avg));
+        m.insert("p95".to_owned(), num(self.p95));
+        m.insert("max".to_owned(), num(self.max));
+        Value::Object(m)
+    }
+}
+
+/// A sample's weight is the time until the next one (or the window's end), capped so a gap is not filled in.
+fn weigh<T: Timed>(
+    rows: &[&T],
+    value: impl Fn(&T) -> Option<f64>,
+    to: f64,
+    max_gap_ms: f64,
+) -> Vec<Weighted> {
+    let mut out = Vec::with_capacity(rows.len());
+    for (i, r) in rows.iter().enumerate() {
+        let Some(v) = value(r) else {
+            continue;
+        };
+        let next = rows.get(i + 1).map_or(to, |n| n.at());
+        out.push(Weighted {
+            v,
+            w: (next - r.at()).min(max_gap_ms).max(0.0),
+        });
+    }
+    out
+}
+
+fn sum_w(points: &[Weighted]) -> f64 {
+    points.iter().fold(0.0, |t, p| t + p.w)
+}
+
+/// Time-weighted stat of the points; none with no point. A single instant (every weight 0) weighs its points alike.
+fn stat_of(points: &[Weighted]) -> Option<Stat> {
+    if points.is_empty() {
+        return None;
+    }
+    let total = sum_w(points);
+    let (mut pts, sum): (Vec<Weighted>, f64) = if total > 0.0 {
+        (
+            points.iter().copied().filter(|p| p.w > 0.0).collect(),
+            total,
+        )
+    } else {
+        let pts: Vec<Weighted> = points.iter().map(|p| Weighted { v: p.v, w: 1.0 }).collect();
+        let n = f64::from(u32::try_from(pts.len()).unwrap_or(u32::MAX));
+        (pts, n)
+    };
+    pts.sort_by(|a, b| a.v.total_cmp(&b.v));
+    let mut seen = 0.0;
+    let mut p95 = pts.last().map_or(0.0, |p| p.v);
+    for p in &pts {
+        seen += p.w;
+        if seen >= sum * 0.95 - 1e-9 {
+            p95 = p.v;
+            break;
+        }
+    }
+    Some(Stat {
+        avg: pts.iter().fold(0.0, |t, p| t + p.v * p.w) / sum,
+        p95,
+        max: points.iter().fold(f64::NEG_INFINITY, |m, p| m.max(p.v)),
+    })
+}
+
+/// The rows in [from, to] by time (stable), as indices into `rows`; only those `keep` accepts.
+fn in_window<T: Timed>(rows: &[T], keep: impl Fn(&T) -> bool, from: f64, to: f64) -> Vec<usize> {
+    let mut idx: Vec<usize> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.at() >= from && r.at() <= to && keep(r))
+        .map(|(i, _)| i)
+        .collect();
+    idx.sort_by(|&a, &b| {
+        let at = |i: usize| rows.get(i).map_or(0.0, Timed::at);
+        at(a).total_cmp(&at(b))
+    });
+    idx
+}
+
+fn pick<'a, T>(rows: &'a [T], idx: &[usize]) -> Vec<&'a T> {
+    idx.iter().filter_map(|&i| rows.get(i)).collect()
+}
+
+/// The window cut into `buckets` equal parts, each the mean of the samples in it (none where no sample lies).
+fn bucket_series<T: Timed>(
+    rows: &[T],
+    value: impl Fn(&T) -> Option<f64>,
+    from: f64,
+    to: f64,
+    buckets: usize,
+) -> Vec<Value> {
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "the bucket count is 60, exact in f64"
+    )]
+    let size = (to - from) / buckets as f64;
+    if size.is_nan() || size <= 0.0 {
+        return vec![Value::Null; buckets];
+    }
+    let mut sums = vec![(0.0_f64, 0.0_f64); buckets];
+    for r in rows {
+        let Some(v) = value(r) else {
+            continue;
+        };
+        if r.at() < from || r.at() > to {
+            continue;
+        }
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "floor of a non-negative quotient, clamped to the bucket count below"
+        )]
+        let slot = (((r.at() - from) / size).floor() as usize).min(buckets - 1);
+        if let Some(s) = sums.get_mut(slot) {
+            s.0 += v;
+            s.1 += 1.0;
+        }
+    }
+    sums.iter()
+        .map(|&(t, n)| if n > 0.0 { num(t / n) } else { Value::Null })
+        .collect()
+}
+
+fn obj(pairs: Vec<(&str, Value)>) -> Value {
+    let mut m = Map::new();
+    for (k, v) in pairs {
+        m.insert(k.to_owned(), v);
+    }
+    Value::Object(m)
+}
+
+/// `localeCompare` for workspace names: punctuation, then digits, then letters ignoring case; on a tie lower case first.
+fn locale_cmp(a: &str, b: &str) -> Ordering {
+    const PUNCT: &str = "_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
+    let primary = |c: char| -> (u8, u32) {
+        match PUNCT.find(c) {
+            Some(i) => (0, u32::try_from(i).unwrap_or(0)),
+            None if c.is_ascii_digit() => (1, u32::from(c)),
+            None => (2, u32::from(c.to_ascii_lowercase())),
+        }
+    };
+    a.chars()
+        .map(primary)
+        .cmp(b.chars().map(primary))
+        .then_with(|| {
+            a.chars()
+                .zip(b.chars())
+                .find(|(x, y)| x != y)
+                .map_or(Ordering::Equal, |(x, y)| {
+                    y.is_ascii_lowercase().cmp(&x.is_ascii_lowercase())
+                })
+        })
+}
+
+/// `usageRows(series, from, to, gapMs)` as a JSON array: a row per workspace with samples in [from, to], the most memory first.
 #[must_use]
-pub fn usage_rows(_series: &Series, _from: f64, _to: f64, _gap_ms: f64) -> Value {
-    Value::Null
+pub fn usage_rows(series: &Series, from: f64, to: f64, gap_ms: f64) -> Value {
+    let mut rows: Vec<(f64, &str, Value)> = Vec::new();
+    for (ws, records) in &series.workspaces {
+        let idx = in_window(records, |_| true, from, to);
+        let rows_in = pick(records, &idx);
+        let Some(last) = rows_in.last() else {
+            continue;
+        };
+        let mem = weigh(&rows_in, |r| Some(r.rss_kb), to, gap_ms);
+        let cpu = weigh(&rows_in, |r| Some(r.cpu), to, gap_ms);
+        let (Some(mem_stat), Some(cpu_stat)) = (stat_of(&mem), stat_of(&cpu)) else {
+            continue;
+        };
+        let procs_max = rows_in
+            .iter()
+            .fold(f64::NEG_INFINITY, |m, r| m.max(r.procs));
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "a sample count is far below 2^53"
+        )]
+        let samples = rows_in.len() as f64;
+        rows.push((
+            last.rss_kb,
+            ws,
+            obj(vec![
+                ("ws", Value::String(ws.clone())),
+                ("samples", num(samples)),
+                ("coveredMs", num(sum_w(&mem))),
+                ("memKb", mem_stat.to_json()),
+                ("cpu", cpu_stat.to_json()),
+                ("procsMax", num(procs_max)),
+                ("lastAt", num(last.at)),
+                ("lastMemKb", num(last.rss_kb)),
+                ("lastCpu", num(last.cpu)),
+                ("lastProcs", num(last.procs)),
+            ]),
+        ));
+    }
+    rows.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| locale_cmp(a.1, b.1)));
+    Value::Array(rows.into_iter().map(|r| r.2).collect())
+}
+
+/// Whether one machine sample is under pressure: a stall measure over its limit, or without PSI, memory nearly full.
+fn pressured(r: &MachineSample) -> bool {
+    let Some(memory) = r.psi_memory else {
+        return r.mem_used_percent >= PRESSURE_MEM_PERCENT;
+    };
+    memory >= PRESSURE_PSI_MEMORY
+        || r.psi_cpu.unwrap_or(0.0) >= PRESSURE_PSI_CPU
+        || r.psi_io.unwrap_or(0.0) >= PRESSURE_PSI_IO
 }
 
 /// `machineView`: none before the first sample.
 #[must_use]
-pub fn machine_view(_series: &Series, _from: f64, _to: f64, _gap_ms: f64) -> Option<Value> {
-    None
+pub fn machine_view(series: &Series, from: f64, to: f64, gap_ms: f64) -> Option<Value> {
+    let idx = in_window(&series.machine, |_| true, from, to);
+    let rows = pick(&series.machine, &idx);
+    let last_idx = *idx.last()?;
+
+    let mem = weigh(&rows, |r| Some(r.mem_used_percent), to, gap_ms);
+    let pressure = weigh(
+        &rows,
+        |r| Some(if pressured(r) { 1.0 } else { 0.0 }),
+        to,
+        gap_ms,
+    );
+    let cpu = stat_of(&weigh(&rows, |r| r.cpu, to, gap_ms));
+    let load1 = stat_of(&weigh(&rows, |r| r.load1, to, gap_ms));
+    let swap = stat_of(&weigh(&rows, |r| Some(r.swap_used_percent), to, gap_ms))?;
+    let mem_stat = stat_of(&mem)?;
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "a sample count is far below 2^53"
+    )]
+    let samples = rows.len() as f64;
+
+    let mut stats = Map::new();
+    stats.insert("samples".to_owned(), num(samples));
+    stats.insert("coveredMs".to_owned(), num(sum_w(&mem)));
+    stats.insert(
+        "pressureMs".to_owned(),
+        num(pressure.iter().fold(0.0, |t, p| t + p.v * p.w)),
+    );
+    if let Some(s) = cpu {
+        stats.insert("cpu".to_owned(), s.to_json());
+    }
+    if let Some(s) = load1 {
+        stats.insert("load1".to_owned(), s.to_json());
+    }
+    stats.insert("memUsedPercent".to_owned(), mem_stat.to_json());
+    stats.insert("swapUsedPercent".to_owned(), swap.to_json());
+    stats.insert(
+        "memAvailMinKb".to_owned(),
+        num(rows
+            .iter()
+            .fold(f64::INFINITY, |m, r| m.min(r.mem_avail_kb))),
+    );
+    stats.insert(
+        "last".to_owned(),
+        series
+            .machine_raw
+            .get(last_idx)
+            .cloned()
+            .unwrap_or(Value::Null),
+    );
+
+    let start = if from > 0.0 {
+        from
+    } else {
+        series.machine.first().map_or(to, |r| r.at)
+    };
+    let cells = |value: fn(&MachineSample) -> Option<f64>| {
+        Value::Array(bucket_series(
+            &series.machine,
+            value,
+            start,
+            to,
+            SERIES_BUCKETS,
+        ))
+    };
+    Some(obj(vec![
+        ("stats", Value::Object(stats)),
+        ("from", num(start)),
+        ("to", num(to)),
+        ("cpu", cells(|r| r.cpu)),
+        ("mem", cells(|r| Some(r.mem_used_percent))),
+        ("load", cells(|r| r.load1)),
+        ("stall", cells(|r| r.psi_memory)),
+    ]))
 }
 
-/// `limitsView` (always present, as the TypeScript builds it); `working_hours` is the deps file's object.
+#[derive(Deserialize)]
+struct Span {
+    #[serde(rename = "startMin")]
+    start_min: f64,
+    #[serde(rename = "endMin")]
+    end_min: f64,
+}
+
+/// `WorkingHours` as the deps file passes it.
+#[derive(Deserialize)]
+struct Hours {
+    days: Vec<String>,
+    #[serde(rename = "startMin")]
+    start_min: f64,
+    #[serde(rename = "endMin")]
+    end_min: f64,
+    breaks: Vec<Span>,
+}
+
+const WEEKDAYS: [&str; 7] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
+fn cut(span: &Span, gap: &Span) -> Vec<Span> {
+    [
+        Span {
+            start_min: span.start_min,
+            end_min: span.end_min.min(gap.start_min),
+        },
+        Span {
+            start_min: span.start_min.max(gap.end_min),
+            end_min: span.end_min,
+        },
+    ]
+    .into_iter()
+    .filter(|s| s.end_min > s.start_min)
+    .collect()
+}
+
+fn day_spans(hours: &Hours) -> Vec<Span> {
+    hours.breaks.iter().fold(
+        vec![Span {
+            start_min: hours.start_min,
+            end_min: hours.end_min,
+        }],
+        |spans, gap| spans.iter().flat_map(|s| cut(s, gap)).collect(),
+    )
+}
+
+/// Seconds of working time between two instants, days taken in the local zone `offset_min` minutes from UTC.
+fn working_seconds(hours: &Hours, from_ms: f64, to_ms: f64, offset_min: f64) -> f64 {
+    if to_ms <= from_ms {
+        return 0.0;
+    }
+    let offset_ms = offset_min * 60_000.0;
+    let first_day = ((from_ms + offset_ms) / DAY_MS).floor();
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a day count is small and positive"
+    )]
+    let day_count = (((to_ms - from_ms) / DAY_MS).ceil() + 2.0) as usize;
+    let spans = day_spans(hours);
+    let mut total_ms = 0.0;
+    for i in 0..day_count {
+        #[allow(clippy::cast_precision_loss, reason = "a day count is small")]
+        let day = first_day + i as f64;
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "rem_euclid(7) is in 0..7"
+        )]
+        let weekday = WEEKDAYS.get((day + 4.0).rem_euclid(7.0) as usize);
+        if weekday.is_some_and(|w| hours.days.iter().any(|d| d == w)) {
+            for s in &spans {
+                let start = day * DAY_MS + s.start_min * 60_000.0 - offset_ms;
+                let end = day * DAY_MS + s.end_min * 60_000.0 - offset_ms;
+                total_ms += (end.min(to_ms) - start.max(from_ms)).max(0.0);
+            }
+        }
+    }
+    total_ms / 1000.0
+}
+
+/// `windowProgress`: (elapsed, left) seconds of a limit window, in working time when `hours` is given.
+fn window_progress(
+    resets_at: f64,
+    window_secs: f64,
+    now_secs: f64,
+    hours: Option<&Hours>,
+    offset_min: f64,
+) -> (f64, f64) {
+    let start = resets_at - window_secs;
+    let at = resets_at.min(start.max(now_secs));
+    match hours {
+        None => (at - start, resets_at - at),
+        Some(h) => (
+            working_seconds(h, start * 1000.0, at * 1000.0, offset_min),
+            working_seconds(h, at * 1000.0, resets_at * 1000.0, offset_min),
+        ),
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Which {
+    FiveHour,
+    Weekly,
+}
+
+impl Which {
+    const fn point(self, r: &LimitSample) -> Option<LimitPoint> {
+        match self {
+            Self::FiveHour => r.five_hour,
+            Self::Weekly => r.weekly,
+        }
+    }
+    const fn secs(self) -> f64 {
+        match self {
+            Self::FiveHour => FIVE_HOUR_SECS,
+            Self::Weekly => WEEK_SECS,
+        }
+    }
+}
+
+/// `foldLimit`: one window of the limits samples in [from, to]; none when none carries it.
+fn fold_limit(
+    records: &[LimitSample],
+    which: Which,
+    range: (f64, f64),
+    max_gap_ms: f64,
+    hours: Option<&Hours>,
+    offset_min: f64,
+) -> Option<Value> {
+    let (from, to) = range;
+    let idx = in_window(records, |r| which.point(r).is_some(), from, to);
+    let rows = pick(records, &idx);
+    let last_row = *rows.last()?;
+    let p = which.point(last_row)?;
+    let pts = weigh(&rows, |r| which.point(r).map(|x| x.pct), to, max_gap_ms);
+    let hours = match which {
+        Which::Weekly => hours,
+        Which::FiveHour => None,
+    };
+    let (elapsed, left) = window_progress(
+        p.resets_at,
+        which.secs(),
+        last_row.at / 1000.0,
+        hours,
+        offset_min,
+    );
+    let total = elapsed + left;
+
+    let mut windows: Vec<u64> = rows
+        .iter()
+        .filter_map(|r| which.point(r))
+        .map(|x| (js_round(x.resets_at / 60.0) + 0.0).to_bits())
+        .collect();
+    windows.sort_unstable();
+    windows.dedup();
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "a sample count is far below 2^53"
+    )]
+    let (samples, window_count) = (rows.len() as f64, windows.len() as f64);
+
+    let mut stats = Map::new();
+    stats.insert("samples".to_owned(), num(samples));
+    stats.insert("coveredMs".to_owned(), num(sum_w(&pts)));
+    stats.insert("pct".to_owned(), stat_of(&pts)?.to_json());
+    stats.insert(
+        "last".to_owned(),
+        obj(vec![
+            ("at", num(last_row.at)),
+            ("pct", num(p.pct)),
+            ("resetsAt", num(p.resets_at)),
+        ]),
+    );
+    stats.insert("windows".to_owned(), num(window_count));
+    stats.insert("hitsLimit".to_owned(), Value::Bool(p.pct >= 100.0));
+
+    // a window that closed before the end of the range says nothing about burn or time to the limit
+    let open = p.resets_at * 1000.0 > to;
+    if p.pct >= 100.0 && open {
+        stats.insert("hoursToLimit".to_owned(), num(0.0));
+    }
+    if open && left > 0.0 && elapsed > 0.0 && elapsed * 10.0 >= total {
+        let burn = p.pct / (elapsed / 3600.0);
+        stats.insert("burnPerHour".to_owned(), num(round_to(burn, 2)));
+        stats.insert(
+            "projectedPct".to_owned(),
+            num(round_to(p.pct + (burn * left) / 3600.0, 1)),
+        );
+        if burn > 0.0 && p.pct < 100.0 {
+            let hours_to = round_to((100.0 - p.pct) / burn, 2);
+            stats.insert("hoursToLimit".to_owned(), num(hours_to));
+            stats.insert(
+                "hitsLimit".to_owned(),
+                Value::Bool(hours_to * 3600.0 < left),
+            );
+        }
+    }
+    Some(Value::Object(stats))
+}
+
+/// `limitsView` (always present, as the TypeScript builds it); `working_hours` is the deps file's object, taken in UTC.
 #[must_use]
 pub fn limits_view(
-    _series: &Series,
-    _from: f64,
-    _to: f64,
-    _gap_ms: f64,
-    _working_hours: Option<&Value>,
+    series: &Series,
+    from: f64,
+    to: f64,
+    gap_ms: f64,
+    working_hours: Option<&Value>,
 ) -> Value {
-    Value::Null
+    limits_view_at(series, from, to, gap_ms, working_hours, 0.0)
+}
+
+/// `limits_view` with working days taken in the local zone `utc_offset_minutes` from UTC.
+#[must_use]
+pub fn limits_view_at(
+    series: &Series,
+    from: f64,
+    to: f64,
+    gap_ms: f64,
+    working_hours: Option<&Value>,
+    utc_offset_minutes: f64,
+) -> Value {
+    let hours: Option<Hours> = working_hours.and_then(|v| Hours::deserialize(v).ok());
+    let origin = if from > 0.0 {
+        from
+    } else {
+        series.limits.first().map_or(to, |r| r.at)
+    };
+    let fold = |w| {
+        fold_limit(
+            &series.limits,
+            w,
+            (from, to),
+            gap_ms,
+            hours.as_ref(),
+            utc_offset_minutes,
+        )
+    };
+    let cells = |w: Which| {
+        Value::Array(bucket_series(
+            &series.limits,
+            |r| w.point(r).map(|x| x.pct),
+            origin,
+            to,
+            SERIES_BUCKETS,
+        ))
+    };
+    let mut view = Map::new();
+    view.insert("from".to_owned(), num(origin));
+    view.insert("to".to_owned(), num(to));
+    if let Some(s) = fold(Which::FiveHour) {
+        view.insert("fiveHour".to_owned(), s);
+    }
+    if let Some(s) = fold(Which::Weekly) {
+        view.insert("weekly".to_owned(), s);
+    }
+    view.insert("fiveHourSeries".to_owned(), cells(Which::FiveHour));
+    view.insert("weeklySeries".to_owned(), cells(Which::Weekly));
+    if let Some(w) = working_hours {
+        view.insert("workingHours".to_owned(), w.clone());
+    }
+    Value::Object(view)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    fn pt(v: f64, w: f64) -> Weighted {
+        Weighted { v, w }
+    }
+
+    fn limit(at: f64, pct: f64, resets_at: f64) -> LimitSample {
+        LimitSample {
+            at,
+            five_hour: Some(LimitPoint { pct, resets_at }),
+            weekly: None,
+        }
+    }
+
+    fn stat(rows: &[LimitSample]) -> Option<Value> {
+        let to = rows.last().map_or(0.0, |r| r.at);
+        fold_limit(rows, Which::FiveHour, (0.0, to), 1e9, None, 0.0)
+    }
+
+    #[test]
+    fn stat_of_weights_by_time_and_takes_the_p95_by_weight() {
+        let s = stat_of(&[pt(10.0, 90.0), pt(50.0, 5.0), pt(100.0, 5.0)]).unwrap();
+        assert_eq!((s.avg, s.p95, s.max), (16.5, 50.0, 100.0));
+    }
+
+    #[test]
+    fn stat_of_instants_weigh_alike_and_empty_is_none() {
+        let s = stat_of(&[pt(10.0, 0.0), pt(30.0, 0.0)]).unwrap();
+        assert_eq!((s.avg, s.p95, s.max), (20.0, 30.0, 30.0));
+        assert!(stat_of(&[]).is_none());
+    }
+
+    #[test]
+    fn bucket_series_means_per_bucket_and_clamps_the_end() {
+        let rows = [
+            limit(0.0, 10.0, 1.0),
+            limit(5.0, 20.0, 1.0),
+            limit(10.0, 40.0, 1.0),
+        ];
+        let got = bucket_series(&rows, |r| r.five_hour.map(|p| p.pct), 0.0, 10.0, 2);
+        assert_eq!(got, vec![json!(10), json!(30)]);
+        let empty = bucket_series(&rows, |r| r.five_hour.map(|p| p.pct), 5.0, 5.0, 2);
+        assert_eq!(empty, vec![Value::Null, Value::Null]);
+    }
+
+    #[test]
+    fn pressure_without_psi_is_memory_and_with_psi_any_stall() {
+        let mut m: MachineSample = serde_json::from_value(
+            json!({"at":1,"memUsedPercent":90,"memAvailKb":1,"memTotalKb":2,"swapUsedPercent":0}),
+        )
+        .unwrap();
+        assert!(pressured(&m));
+        m.mem_used_percent = 89.0;
+        assert!(!pressured(&m));
+        m.psi_memory = Some(1.0);
+        m.psi_io = Some(50.0);
+        assert!(pressured(&m));
+    }
+
+    #[test]
+    fn a_window_in_its_first_tenth_has_no_burn() {
+        // 18000 s window resetting at 18000: 1000 s elapsed is under a tenth
+        let got = stat(&[limit(1_000_000.0, 5.0, 18_000.0)]).unwrap();
+        assert_eq!(got["hitsLimit"], json!(false));
+        assert!(got.get("burnPerHour").is_none());
+    }
+
+    #[test]
+    fn a_full_open_window_hits_the_limit_with_zero_hours_left() {
+        let got = stat(&[limit(9_000_000.0, 100.0, 18_000.0 + 8_000.0)]).unwrap();
+        assert_eq!(got["hoursToLimit"], json!(0));
+        assert_eq!(got["hitsLimit"], json!(true));
+    }
+
+    #[test]
+    fn burn_projects_the_percent_and_the_hours_to_the_limit() {
+        // 9000 s of 18000 elapsed at 40%: 8.0 per hour, 100% at 7.5 h, 4.5 h of window left
+        let got = stat(&[limit(9_000_000.0, 40.0, 18_000.0)]).unwrap();
+        assert_eq!(got["burnPerHour"], json!(16));
+        assert_eq!(got["projectedPct"], json!(80));
+        assert_eq!(got["hoursToLimit"], json!(3.75));
+        assert_eq!(got["hitsLimit"], json!(false));
+        let more = stat(&[limit(9_000_000.0, 60.0, 18_000.0)]).unwrap();
+        assert_eq!(more["hitsLimit"], json!(true));
+    }
+
+    #[test]
+    fn a_closed_window_has_no_burn() {
+        let got = stat(&[limit(9_000_000.0, 40.0, 8_000.0)]).unwrap();
+        assert!(got.get("burnPerHour").is_none());
+        assert_eq!(got["windows"], json!(1));
+    }
+
+    #[test]
+    fn working_seconds_skip_weekends_and_breaks() {
+        let hours = Hours {
+            days: vec!["mon".to_owned(), "tue".to_owned()],
+            start_min: 540.0,
+            end_min: 1020.0,
+            breaks: vec![Span {
+                start_min: 720.0,
+                end_min: 780.0,
+            }],
+        };
+        // 1970-01-05 was a Monday: 09:00-12:00 and 13:00-17:00 is 7 h, so Monday and Tuesday are 14 h
+        let mon = 4.0 * DAY_MS;
+        let secs =
+            |from: f64, to: f64, off: f64| working_seconds(&hours, from, to, off).to_string();
+        assert_eq!(secs(mon, mon + 2.0 * DAY_MS, 0.0), "50400");
+        assert_eq!(secs(mon - 3.0 * DAY_MS, mon, 0.0), "0");
+        // one hour east of UTC, the 09:00 local start is 08:00 UTC: 09:00 UTC is one hour in
+        assert_eq!(secs(mon, mon + 9.0 * 3_600_000.0, 60.0), "3600");
+    }
+
+    #[test]
+    fn names_sort_by_locale_not_by_byte() {
+        let mut names = ["beta", "Alpha", "alpha", "a-1", "a1", "Zed"];
+        names.sort_by(|a, b| locale_cmp(a, b));
+        assert_eq!(names, ["a-1", "a1", "alpha", "Alpha", "beta", "Zed"]);
+    }
 }

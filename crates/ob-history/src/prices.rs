@@ -85,3 +85,44 @@ pub fn usage_cost(u: &Usage, prices: Option<&Prices>) -> Option<f64> {
     let (model, _) = u.models.iter().next()?;
     tokens_cost(&u.tokens, &prices.price_for(model)?)
 }
+
+/// `CostTotals`: dollars of the turns (or subagents) that could be priced, and how many could not.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CostTotals {
+    /// Total of the priced records.
+    pub usd: f64,
+    /// Records priced.
+    pub priced: f64,
+    /// Records with usage that had no price for a model.
+    pub unpriced: f64,
+}
+
+impl CostTotals {
+    /// `addCost`: add one record's cost (none = unpriced).
+    pub fn add(&mut self, usd: Option<f64>) {
+        match usd {
+            None => self.unpriced += 1.0,
+            Some(usd) => {
+                self.usd += usd;
+                self.priced += 1.0;
+            }
+        }
+    }
+
+    /// `addCostTotals`: add another total in.
+    pub fn merge(&mut self, from: &Self) {
+        self.usd += from.usd;
+        self.priced += from.priced;
+        self.unpriced += from.unpriced;
+    }
+
+    /// As `JSON.stringify` writes it.
+    #[must_use]
+    pub fn to_json(&self) -> serde_json::Value {
+        let mut m = serde_json::Map::new();
+        m.insert("usd".to_owned(), crate::num::num(self.usd));
+        m.insert("priced".to_owned(), crate::num::num(self.priced));
+        m.insert("unpriced".to_owned(), crate::num::num(self.unpriced));
+        serde_json::Value::Object(m)
+    }
+}

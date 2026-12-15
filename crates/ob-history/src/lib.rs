@@ -6,9 +6,11 @@
 
 pub mod deps;
 pub mod hooks;
+pub mod human;
 pub mod num;
 pub mod ordered;
 pub mod perf;
+pub mod perf_cmd;
 pub mod pressure;
 pub mod prices;
 pub mod prs;
