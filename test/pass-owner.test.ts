@@ -6,19 +6,23 @@ const dead = () => false;
 const NOW = 1_000_000;
 const marker = (extra: string) => `{"pid":42,"at":${NOW - 5_000},${extra}}`;
 
+type Case = [name: string, text: string | undefined, alive: (pid: number) => boolean, want: string[]];
+
+const cases: Case[] = [
+  ["a live owner's passes", marker('"passes":["usage","reap"]'), alive, ["usage", "reap"]],
+  ["a dead owner hands them back", marker('"passes":["usage"]'), dead, []],
+  ["unknown pass names are dropped", marker('"passes":["usage","nap",7]'), alive, ["usage"]],
+  ["no passes", marker('"passes":[]'), alive, []],
+  ["a stale heartbeat hands them back", `{"pid":42,"at":${NOW - 61_000},"passes":["usage"]}`, alive, []],
+  ["a heartbeat just inside the limit", `{"pid":42,"at":${NOW - 60_000},"passes":["usage"]}`, alive, ["usage"]],
+  ["no heartbeat", '{"pid":42,"passes":["usage"]}', alive, []],
+  ["a missing pid", '{"at":999999,"passes":["usage"]}', alive, []],
+  ["malformed json", "{", alive, []],
+  ["no file", undefined, alive, []],
+];
+
 describe("ownedPasses", () => {
-  test.each([
-    ["a live owner's passes", marker('"passes":["usage","reap"]'), alive, ["usage", "reap"]],
-    ["a dead owner hands them back", marker('"passes":["usage"]'), dead, []],
-    ["unknown pass names are dropped", marker('"passes":["usage","nap",7]'), alive, ["usage"]],
-    ["no passes", marker('"passes":[]'), alive, []],
-    ["a stale heartbeat hands them back", `{"pid":42,"at":${NOW - 61_000},"passes":["usage"]}`, alive, []],
-    ["a heartbeat just inside the limit", `{"pid":42,"at":${NOW - 60_000},"passes":["usage"]}`, alive, ["usage"]],
-    ["no heartbeat", '{"pid":42,"passes":["usage"]}', alive, []],
-    ["a missing pid", '{"at":999999,"passes":["usage"]}', alive, []],
-    ["malformed json", "{", alive, []],
-    ["no file", undefined, alive, []],
-  ])("%s", (_name, text, isAlive, want) => {
+  test.each(cases)("%s", (_name, text, isAlive, want) => {
     expect([...ownedPasses(text, isAlive, NOW)]).toEqual(want);
   });
 

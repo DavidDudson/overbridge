@@ -76,6 +76,12 @@ fn now_ms() -> f64 {
         .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
 }
 
+fn epoch_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
 /// What the tick needs to run.
 #[derive(Debug, Clone)]
 pub struct Ticker {
@@ -107,7 +113,7 @@ impl Ticker {
         let marker = Marker {
             pid: self.pid,
             passes: self.owned.clone(),
-            at: now_ms() as u64,
+            at: epoch_ms(),
         };
         if let Err(e) = write_marker(&self.meta, &marker) {
             tracing::warn!(error = %e, "could not write the pass marker");
