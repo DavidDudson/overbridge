@@ -47,6 +47,14 @@
           '';
           meta.mainProgram = "ob";
         });
+        # `ob-hook`: the hook and guard binary a scaffolded settings file runs directly (rust.hook: on). No wrapper: it finds the TypeScript CLI through OVERBRIDGE_TS or `overbridge` on PATH.
+        ob-hook = r.craneLib.buildPackage (r.common // {
+          inherit (r) cargoArtifacts;
+          pname = "ob-hook";
+          cargoExtraArgs = "-p ob-hook";
+          doCheck = false;
+          meta.mainProgram = "ob-hook";
+        });
         default = pkgs.stdenvNoCC.mkDerivation {
           pname = "overbridge";
           version = "0.1.0";
