@@ -1784,6 +1784,8 @@ name = "ob-hook"
 version = "0.0.0"
 dependencies = [
  "assert_cmd",
+ "ob-checkq",
+ "ob-config",
  "ob-fs",
  "ob-proc",
  "ob-shellview",
