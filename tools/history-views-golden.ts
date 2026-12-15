@@ -136,6 +136,7 @@ export const REC: [string, string[]][] = [
 export const EDGE: [string, string[]][] = [["edge-errors.txt",["--by","errors"]],["edge-skills.txt",["--by","skills"]],["edge-skills.json",["--by","skills","--json"]],["edge-calls.txt",["--by","calls"]],["edge-calls.json",["--by","calls","--json"]],["edge-calls-retried.txt",["--by","calls","--retried"]],["edge-calls-large.txt",["--by","calls","--larger-than","50k"]],["edge-calls-failed.txt",["--by","calls","--failed"]],["edge-calls-repl.txt",["--by","calls","--tool","repl"]],["edge-calls-slow.json",["--by","calls","--slower-than","1500ms","--json"]],["edge-patterns.txt",["--by","patterns"]],["edge-patterns.json",["--by","patterns","--json"]],["edge-output.txt",["--by","output"]],["edge-output.json",["--by","output","--json"]],["edge-retries.txt",["--by","retries"]],["edge-retries.json",["--by","retries","--json"]],["edge-repl.txt",["--by","repl"]],["edge-repl.json",["--by","repl","--json"]],["edge-chains.txt",["--by","chains"]],["edge-chains.json",["--by","chains","--json"]],["edge-failures.txt",["--by","failures"]],["edge-failures.json",["--by","failures","--json"]],["edge-scripts.txt",["--by","scripts"]],["edge-scripts.json",["--by","scripts","--json"]],["edge-gates.txt",["--by","gates"]],["edge-gates.json",["--by","gates","--json"]]];
 
 rmSync(out, { recursive: true, force: true });
+
 mkdirSync(out, { recursive: true });
 
 const cli = join(import.meta.dir, "..", "src", "cli.ts");
@@ -143,7 +144,8 @@ const clock = join(import.meta.dir, "history-golden-clock.ts");
 
 /** The links snapshots `readSnapshot` reads, from the deps file's links (what the Rust side reads them from). */
 function snapshots(set: string, root: string) {
-  const deps = JSON.parse(readFileSync(join(crates, set, "deps.json"), "utf8")) as { links: Record<string, unknown> };
+  // SAFETY: deps.json is recorded by this tool and always carries a links object.
+  const deps = JSON.parse(readFileSync(join(crates, set, "deps.json"), "utf8")) as { links: Record<string, object> };
 
   mkdirSync(join(root, ".overbridge", "links"), { recursive: true });
 
@@ -169,7 +171,11 @@ function record(set: string, cases: [string, string[]][], links = false) {
 }
 
 record("perf", CASES);
+
 record("perf", STATS, true);
+
 record("edge", [...EDGE, ...NONE]);
+
 record("rec", REC);
+
 console.log("wrote", out);
