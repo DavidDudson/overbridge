@@ -72,6 +72,12 @@ pub fn turn_snapshot_path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("turn").join(format!("{ws}.json"))
 }
 
+/// Whether the index holds an entry `git ls-files -v` tags other than plain cached (`H`): assume-unchanged, skip-worktree or fsmonitor-valid.
+fn has_flagged_entries(dir: &Path, index: &Path, timeout: Duration) -> bool {
+    run(dir, &["ls-files", "-v"], Some(index), timeout)
+        .is_none_or(|listing| listing.lines().any(|l| !l.starts_with("H ")))
+}
+
 fn seeded(dir: &Path, index: &Path, seed: Seed, timeout: Duration) {
     if seed == Seed::Index {
         let own = run_trim(
@@ -81,9 +87,14 @@ fn seeded(dir: &Path, index: &Path, seed: Seed, timeout: Duration) {
             timeout,
         );
 
-        if own.is_some_and(|p| fs::copy(p, index).is_ok()) {
+        // `add -A` trusts the stat data of an assume-unchanged or skip-worktree entry and misses its edits
+        let copied = own.is_some_and(|p| fs::copy(p, index).is_ok());
+
+        if copied && !has_flagged_entries(dir, index, timeout) {
             return;
         }
+
+        fs::remove_file(index).unwrap_or_default();
     }
 
     // no commit yet: start from an empty index

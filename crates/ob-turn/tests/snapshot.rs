@@ -143,10 +143,30 @@ fn both_seeds_give_the_same_tree_id() {
     busy(dir.path());
 
     assert_eq!(
-        worktree_tree(dir.path(), &options(Seed::Index)),
-        worktree_tree(dir.path(), &options(Seed::Head)),
+        worktree_tree(dir.path(), &options(Seed::Index)).expect("an index tree"),
+        worktree_tree(dir.path(), &options(Seed::Head)).expect("a head tree"),
         "tree id"
     );
+}
+
+#[test]
+fn flagged_index_entries_still_show_their_edits() {
+    for flag in [
+        ["update-index", "--assume-unchanged", "edit.txt"],
+        ["update-index", "--skip-worktree", "edit.txt"],
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        busy(dir.path());
+        git(dir.path(), &flag);
+        // a later edit to a flagged file: its stat data in the index is stale
+        put(dir.path(), "edit.txt", "one\ntwo\nthree\nfour\n");
+
+        assert_eq!(
+            worktree_tree(dir.path(), &options(Seed::Index)).expect("an index tree"),
+            worktree_tree(dir.path(), &options(Seed::Head)).expect("a head tree"),
+            "tree id with {flag:?}"
+        );
+    }
 }
 
 #[test]

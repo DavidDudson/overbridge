@@ -174,7 +174,7 @@ function offsetOf(meta: string): JsonValue {
 
   if (!name) return null;
 
-  // SAFETY: the offset file is written by takeTranscript as a JSON object
+  // SAFETY: takeTranscript writes the offset file as a JSON object, so the parsed value has that shape
   const { path: _path, ...rest } = JSON.parse(readFileSync(join(dir, name), "utf8")) as Record<string, JsonValue>;
 
   return { file: basename(name), ...rest };
