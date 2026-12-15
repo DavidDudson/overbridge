@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { HistoryRecord, HistoryStore, HookRecord } from "../src/history";
 import type { HookRow } from "../src/hook-stats";
-import { HOOK_DEFAULT, hookView, listHooks, renderHooks } from "../src/perf-hooks";
+import { HOOK_DEFAULT, HOOKS_CHROME, hookView, listHooks, renderHooks } from "../src/perf-hooks";
 
 const row = (over: Partial<HookRow>): HookRow => ({ hook: "guard", event: "PreToolUse", impl: "ts", runs: 10, p50: 20, p95: 80, max: 200, bootP95: 60, blocked: 0, errors: 0, worstStage: "boot", ...over });
 
@@ -29,18 +29,29 @@ describe("hookView", () => {
 
     expect(view.rows).toMatchObject([{ runs: 1, max: 40 }]);
     expect(view.missing).toEqual({ calls: 1, missing: 1 });
+    expect(view.shadow).toBeUndefined();
+  });
+
+  test("the shadow gate counts every Rust guard run kept, not the window, and shows per-impl rows", () => {
+    const run = (at: number, ms: number, impl: "ts" | "rust"): HookRecord => ({ kind: "hook", at, hook: "guard", event: "PreToolUse", ms, boot: 0, stages: {}, outcome: "ok", impl });
+    const view = hookView(100, store({ w: [run(50, 9, "rust"), run(150, 4, "rust"), run(160, 40, "ts")] }), store({}), () => [{ at: 120, kind: "verdict", rule: "outside-workspace" }]);
+
+    expect(view.rows.map((r) => [r.impl, r.runs])).toEqual([["ts", 1], ["rust", 1]]);
+    expect(view.shadow).toMatchObject({ compared: 2, mismatches: 1, calls: 1, ready: false });
   });
 });
 
 describe("renderHooks", () => {
   test("draws one row per hook event inside the box, and says why when empty", () => {
     const view = { rows: [row({ impl: "rust" })], offenders: [], missing: { calls: 4, missing: 1 } };
-    const lines = renderHooks(view, view.rows, 0, 0, 20, 100, "24h", HOOK_DEFAULT, 7).map(strip);
+    const lines = renderHooks(view, view.rows, 0, 0, 20, 100, "24h", HOOK_DEFAULT, HOOKS_CHROME).map(strip);
 
     expect(lines.some((l) => l.includes("impl") && l.includes("event"))).toBe(true);
     expect(lines.some((l) => l.includes("PreToolUse") && l.includes("rust"))).toBe(true);
     expect(lines.some((l) => l.includes("PreToolUse") && l.includes("80ms"))).toBe(true);
     expect(lines.some((l) => l.includes("1 of 4 tool calls"))).toBe(true);
-    expect(renderHooks({ rows: [], offenders: [], missing: { calls: 0, missing: 0 } }, [], 0, 0, 12, 100, "1h", undefined, 7).map(strip).some((l) => l.includes("no hook runs yet"))).toBe(true);
+    expect(lines.some((l) => l.includes("shadow guard"))).toBe(false);
+    expect(renderHooks({ ...view, shadow: { compared: 1204, mismatches: 0, errors: 0, byRule: [], calls: 1204, days: 2.1, ready: false } }, view.rows, 0, 0, 20, 100, "24h", HOOK_DEFAULT, HOOKS_CHROME).map(strip).some((l) => l.includes("shadow guard: 1,204 compared · 0 mismatches · gate 1,204/5,000 calls, 2.1/7 days: not ready"))).toBe(true);
+    expect(renderHooks({ rows: [], offenders: [], missing: { calls: 0, missing: 0 } }, [], 0, 0, 12, 100, "1h", undefined, HOOKS_CHROME).map(strip).some((l) => l.includes("no hook runs yet"))).toBe(true);
   });
 });

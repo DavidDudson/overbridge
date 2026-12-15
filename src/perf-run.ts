@@ -9,7 +9,7 @@ import { HUMAN_CHROME, HUMAN_COLUMNS, HUMAN_DEFAULT, HUMAN_PRESETS, listHuman, r
 import { metaDir } from "./paths";
 import type { HookRow } from "./hook-stats";
 import { listTimeouts, renderTimeouts, TIMEOUT_COLUMNS, TIMEOUT_DEFAULT, TIMEOUT_PRESETS, type TimeoutRow, timeoutView } from "./perf-timeouts";
-import { HOOK_COLUMNS, HOOK_DEFAULT, HOOK_PRESETS, hookView, type HookView, listHooks, renderHooks } from "./perf-hooks";
+import { HOOK_COLUMNS, HOOK_DEFAULT, HOOK_PRESETS, HOOKS_CHROME, hookView, type HookView, listHooks, renderHooks } from "./perf-hooks";
 import type { ErrorRow } from "./engine-error-stats";
 import { markErrorsSeen } from "./error-hint";
 import { ERROR_COLUMNS, ERROR_DEFAULT, ERROR_PRESETS, listErrors, renderErrors } from "./perf-errors";
@@ -528,7 +528,7 @@ export async function perfPane() {
       return;
     }
 
-    const body = Math.max(1, height - (list.kind === "workspace" ? SESSIONS_CHROME : list.kind === "human" ? HUMAN_CHROME : VIEW_CHROME));
+    const body = Math.max(1, height - (list.kind === "workspace" ? SESSIONS_CHROME : list.kind === "human" ? HUMAN_CHROME : list.kind === "hooks" ? HOOKS_CHROME : VIEW_CHROME));
 
     if (selected < offset) offset = selected;
 
@@ -554,7 +554,7 @@ export async function perfPane() {
 
 
     if (list.kind === "hooks") {
-      painter.paint(frame(renderHooks(hooks(), list.rows, selected, offset, height, width, label, sorts.get("hooks"), VIEW_CHROME, notice), height, width));
+      painter.paint(frame(renderHooks(hooks(), list.rows, selected, offset, height, width, label, sorts.get("hooks"), HOOKS_CHROME, notice), height, width));
 
       return;
     }

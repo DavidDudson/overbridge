@@ -76,5 +76,6 @@ describe("hookLines", () => {
     expect(text).toContain("2 of 10");
     expect(text).toContain("ts");
     expect(hookLines(hookRows([hook({ impl: "rust" })]), [], { calls: 1, missing: 0 }).join("\n")).toContain("rust");
+    expect(hookLines(hookRows([hook({ impl: "rust" })]), [], { calls: 1, missing: 0 }, { compared: 3, mismatches: 0, errors: 0, byRule: [], calls: 3, days: 0, ready: false }).at(-1)).toBe("shadow guard: 3 compared · 0 mismatches · gate 3/5,000 calls, 0/7 days: not ready");
   });
 });

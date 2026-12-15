@@ -6,11 +6,14 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use ob_proto::history::{HistoryRecord, HookImpl, HookName, HookOutcome, HookRecord};
 use ob_proto::hook::HookInput;
-use serde_json::{Value, json};
+use serde_json::{Number, Value, json};
 
 use crate::config::{self, Sources};
 use crate::paths::resolve;
+use crate::refusals::CI_WAIT_REASON;
+use crate::rules::{BASH_RULES, REVIEW_BLOCK};
 use crate::tools::{Ctx, Verdict, check};
 
 /// What the TypeScript guard answered, from the command line.
@@ -72,6 +75,45 @@ pub enum Outcome {
     Matched,
     /// The record to write.
     Mismatch(Value),
+}
+
+/// What one compared call was, for the timing record: Rust's own answer to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Seen {
+    pub ws: String,
+    pub tool: String,
+    pub block: bool,
+}
+
+/// A stable id for the rule behind a block reason, so a mismatch names the rule and never the command it quotes: the
+/// index of the `BASH_RULES` entry that wrote the reason, a fixed name for the other known reasons, else `other`.
+#[must_use]
+pub fn rule_id(reason: &str) -> String {
+    if let Some(i) = BASH_RULES.iter().position(|(_, r)| r == reason) {
+        return format!("bash-text-{i}");
+    }
+
+    let named = [
+        (REVIEW_BLOCK, "review-gh-write"),
+        (CI_WAIT_REASON, "ci-wait"),
+    ];
+
+    if let Some((_, id)) = named.iter().find(|(r, _)| *r == reason) {
+        return (*id).to_owned();
+    }
+
+    let needles = [
+        ("outside workspace", "outside-workspace"),
+        ("managed by overbridge", "managed-config"),
+        ("internal error, blocking to be safe", "config-error"),
+        ("cannot read this agy", "unreadable-call"),
+    ];
+
+    needles
+        .iter()
+        .find(|(n, _)| reason.contains(n))
+        .map_or("other", |(_, id)| id)
+        .to_owned()
 }
 
 fn answer(block: bool, reason: Option<&str>) -> Value {
@@ -150,17 +192,30 @@ pub fn compare(
     vars: &dyn Vars,
     now_ms: u128,
 ) -> Result<Outcome, String> {
+    compare_seen(payload, reported, vars, now_ms).map(|(outcome, _)| outcome)
+}
+
+/// [`compare`], and what Rust answered when it judged the call (`None` when it did not).
+///
+/// # Errors
+/// A payload that is not a hook input; the caller records nothing for it.
+pub fn compare_seen(
+    payload: &str,
+    reported: &Reported,
+    vars: &dyn Vars,
+    now_ms: u128,
+) -> Result<(Outcome, Option<Seen>), String> {
     let input: HookInput = serde_json::from_str(payload).map_err(|e| format!("payload: {e}"))?;
     let legacy_only = |new: &str, old: &str| vars.get(new).is_none() && vars.get(old).is_some();
 
     if legacy_only("OVERBRIDGE_ROOT", "WS_ROOT") || legacy_only("OVERBRIDGE_NAME", "WS_NAME") {
-        return Ok(Outcome::Skipped("legacy variable"));
+        return Ok((Outcome::Skipped("legacy variable"), None));
     }
 
     let named = vars.get("OVERBRIDGE_NAME").filter(|n| !n.is_empty());
 
     if vars.get("OVERBRIDGE_TAB").is_some_and(|t| !t.is_empty()) && named.is_none() {
-        return Ok(Outcome::Skipped("orchestrator"));
+        return Ok((Outcome::Skipped("orchestrator"), None));
     }
 
     let home = PathBuf::from(vars.get("HOME").ok_or("HOME is not set")?);
@@ -172,7 +227,16 @@ pub fn compare(
         .map(PathBuf::from)
         .or_else(|| std::env::current_dir().ok());
     let Some(ws) = named.or_else(|| cwd.as_deref().and_then(|c| workspace_of(&root, c))) else {
-        return Ok(compared(&input, reported, &Verdict::Allow, "", now_ms));
+        let seen = Seen {
+            ws: String::new(),
+            tool: tool_of(&input),
+            block: false,
+        };
+
+        return Ok((
+            compared(&input, reported, &Verdict::Allow, "", now_ms),
+            Some(seen),
+        ));
     };
     let meta = root.join(".overbridge");
     let cache = meta.join("guard-config.json");
@@ -210,7 +274,17 @@ pub fn compare(
         Err(e) => Verdict::Block(format!("internal error, blocking to be safe: {e}")),
     };
 
-    Ok(compared(&input, reported, &verdict, &ws, now_ms))
+    let seen = (!matches!(verdict, Verdict::Deferred(_))).then(|| Seen {
+        ws: ws.clone(),
+        tool: tool_of(&input),
+        block: matches!(verdict, Verdict::Block(_)),
+    });
+
+    Ok((compared(&input, reported, &verdict, &ws, now_ms), seen))
+}
+
+fn tool_of(input: &HookInput) -> String {
+    input.tool_name.clone().unwrap_or_default()
 }
 
 /// What the comparison keeps of a Bash block's reason, which quotes the command: FNV-1a 64 over its bytes, as `bashReasonKey` in
@@ -230,13 +304,18 @@ fn compared(
     ws: &str,
     now_ms: u128,
 ) -> Outcome {
+    let bash = input.tool_name.as_deref() == Some("Bash");
     let (block, reason) = match verdict {
         Verdict::Deferred(why) => return Outcome::Skipped(why),
         Verdict::Allow => (false, None),
-        Verdict::Block(r) if input.tool_name.as_deref() == Some("Bash") => {
-            (true, Some(reason_key(r)))
-        }
+        Verdict::Block(r) if bash => (true, Some(reason_key(r))),
         Verdict::Block(r) => (true, Some(r.clone())),
+    };
+    // the rule of the side that blocked: Rust's, else TypeScript's (a Bash reason reaches us only as its key)
+    let rule = match verdict {
+        Verdict::Block(r) => rule_id(r),
+        _ if bash => "bash-ts-only".to_owned(),
+        _ => rule_id(reported.reason.as_deref().unwrap_or_default()),
     };
     let reason = reason.as_deref();
     let kind = if block != reported.block {
@@ -252,6 +331,7 @@ fn compared(
         "ws": ws,
         "tool": input.tool_name.as_deref().unwrap_or(""),
         "kind": kind,
+        "rule": rule,
         "ts": answer(reported.block, reported.reason.as_deref()),
         "rust": answer(block, reason),
     }))
@@ -323,16 +403,99 @@ pub fn record_error(vars: &dyn Vars, error: &str, now_ms: u128) {
 /// # Errors
 /// Bad arguments or payload, or a record that cannot be written; the caller exits 0 whatever happens.
 pub fn run(args: &[String], stdin: &str, vars: &dyn Vars, now_ms: u128) -> Result<Outcome, String> {
+    run_timed(args, stdin, vars, now_ms, None)
+}
+
+/// [`run`], and with `elapsed_ms` (the process's own time so far, read after the comparison) one `HookRecord` with `impl: rust` for every call
+/// Rust judged, in the hook timing folder the Stats hooks view reads: its run count is the number of compared calls and
+/// its percentiles are Rust's latency. A call Rust does not judge writes none.
+///
+/// # Errors
+/// Bad arguments or payload, or a record that cannot be written.
+pub fn run_timed(
+    args: &[String],
+    stdin: &str,
+    vars: &dyn Vars,
+    now_ms: u128,
+    elapsed_ms: Option<&dyn Fn() -> f64>,
+) -> Result<Outcome, String> {
     let reported = parse_args(args)?;
-    let outcome = compare(stdin, &reported, vars, now_ms)?;
+    let (outcome, seen) = compare_seen(stdin, &reported, vars, now_ms)?;
+    let meta = root_of(
+        vars,
+        &PathBuf::from(vars.get("HOME").ok_or("HOME is not set")?),
+    )
+    .join(".overbridge");
 
     if let Outcome::Mismatch(record) = &outcome {
-        let home = PathBuf::from(vars.get("HOME").ok_or("HOME is not set")?);
+        append(&meta, record)?;
+    }
 
-        append(&root_of(vars, &home).join(".overbridge"), record)?;
+    if let (Some(seen), Some(elapsed)) = (seen, elapsed_ms) {
+        append_timing(&meta, &seen, now_ms, elapsed())?;
     }
 
     Ok(outcome)
+}
+
+/// A hook timing file past this size takes no more records from here: the TypeScript guard trims it on its next write.
+const MAX_TIMING_BYTES: u64 = 4 << 20;
+
+fn round1(ms: f64) -> Number {
+    Number::from_f64((ms * 10.0).round() / 10.0).unwrap_or_else(|| Number::from(0))
+}
+
+/// The `HookRecord` for one compared call.
+fn timing_record(seen: &Seen, now_ms: u128, ms: f64) -> HookRecord {
+    HookRecord {
+        at: u64::try_from(now_ms).unwrap_or(u64::MAX),
+        hook: HookName::Guard,
+        event: "PreToolUse".to_owned(),
+        tool: (!seen.tool.is_empty()).then(|| seen.tool.chars().take(80).collect()),
+        ms: round1(ms),
+        boot: Number::from(0),
+        stages: [("compare".to_owned(), round1(ms))].into(),
+        outcome: if seen.block {
+            HookOutcome::Block
+        } else {
+            HookOutcome::Ok
+        },
+        impl_: Some(HookImpl::Rust),
+        extra: serde_json::Map::new(),
+    }
+}
+
+/// Append the record to `<meta>/hook-timing/<ws>.jsonl` (0600, in a 0700 folder).
+fn append_timing(meta: &Path, seen: &Seen, now_ms: u128, ms: f64) -> Result<(), String> {
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+
+    let dir = meta.join("hook-timing");
+
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?;
+
+    let file = ob_history::store::file_for(&dir, log_name(&seen.ws));
+
+    if std::fs::metadata(&file).is_ok_and(|m| m.len() >= MAX_TIMING_BYTES) {
+        return Ok(());
+    }
+
+    let line = serde_json::to_string(&HistoryRecord::Hook(Box::new(timing_record(
+        seen, now_ms, ms,
+    ))))
+    .map_err(|e| format!("timing record: {e}"))?;
+    let mut out = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(&file)
+        .map_err(|e| format!("{}: {e}", file.display()))?;
+
+    out.write_all(format!("{line}\n").as_bytes())
+        .map_err(|e| format!("{}: {e}", file.display()))
 }
 
 #[cfg(test)]
@@ -428,6 +591,92 @@ mod tests {
         assert_eq!(reason_key(reason), key);
     }
 
+    #[rstest::rstest]
+    #[case::outside(
+        "Write on /w/ws2/a is outside workspace ws1 (/w/ws1)",
+        "outside-workspace"
+    )]
+    #[case::read(
+        "/w/ws2/a is outside workspace ws1; only /w/ws1 is accessible",
+        "outside-workspace"
+    )]
+    #[case::managed("workspace .claude config is managed by overbridge", "managed-config")]
+    #[case::config("internal error, blocking to be safe: bad", "config-error")]
+    #[case::review(REVIEW_BLOCK, "review-gh-write")]
+    #[case::ci(CI_WAIT_REASON, "ci-wait")]
+    #[case::unknown("something new", "other")]
+    #[case::empty("", "other")]
+    fn a_reason_has_a_stable_rule_id(#[case] reason: &str, #[case] id: &str) {
+        assert_eq!(rule_id(reason), id);
+    }
+
+    #[test]
+    fn a_bash_text_rule_is_named_by_its_index() {
+        let (_, reason) = BASH_RULES.first().unwrap();
+
+        assert_eq!(rule_id(reason), "bash-text-0");
+    }
+
+    #[test]
+    fn a_bash_block_only_in_typescript_has_no_known_rule() {
+        let (_dir, root) = root();
+        let bash = serde_json::json!({ "cwd": "/x", "tool_name": "Bash", "tool_input": { "command": "ls" } }).to_string();
+
+        run(
+            &args(&["block", "--reason", "key:0000000000000000"]),
+            &bash,
+            &vars(&root, &[]),
+            9,
+        )
+        .unwrap();
+
+        assert_eq!(
+            records(&root).first().map(|r| r["rule"].clone()),
+            Some(serde_json::json!("bash-ts-only"))
+        );
+    }
+
+    fn timing(root: &Path) -> Vec<Value> {
+        let text = std::fs::read_to_string(root.join(".overbridge/hook-timing/ws1.jsonl"))
+            .unwrap_or_default();
+
+        text.lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn every_compared_call_is_timed_as_a_rust_guard_run_and_a_skipped_one_is_not() {
+        let (_dir, root) = root();
+        let inside = read_of(&format!("{}/ws1/a", root.display()));
+        let outside = read_of(&format!("{}/ws2/a", root.display()));
+        let ask =
+            serde_json::json!({ "cwd": "/x", "tool_name": "AskUserQuestion", "tool_input": {} })
+                .to_string();
+        let v = vars(&root, &[]);
+
+        run_timed(&args(&["allow"]), &inside, &v, 100, Some(&|| 1.26)).unwrap();
+        run_timed(&args(&["allow"]), &outside, &v, 200, Some(&|| 2.0)).unwrap();
+        run_timed(&args(&["allow"]), &ask, &v, 300, Some(&|| 3.0)).unwrap();
+
+        assert_eq!(
+            timing(&root),
+            vec![
+                serde_json::json!({ "kind": "hook", "at": 100, "hook": "guard", "event": "PreToolUse", "tool": "Read", "ms": 1.3, "boot": 0, "stages": { "compare": 1.3 }, "outcome": "ok", "impl": "rust" }),
+                serde_json::json!({ "kind": "hook", "at": 200, "hook": "guard", "event": "PreToolUse", "tool": "Read", "ms": 2.0, "boot": 0, "stages": { "compare": 2.0 }, "outcome": "block", "impl": "rust" }),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_run_without_a_clock_writes_no_timing() {
+        let (_dir, root) = root();
+
+        run(&args(&["allow"]), &read_of("/x/a"), &vars(&root, &[]), 1).unwrap();
+
+        assert_eq!(timing(&root), Vec::<Value>::new());
+    }
+
     #[test]
     fn a_bash_mismatch_records_no_command_text() {
         let (_dir, root) = root();
@@ -471,8 +720,8 @@ mod tests {
         assert_eq!(
             got,
             vec![
-                serde_json::json!({ "at": 7, "ws": "ws1", "tool": "Read", "kind": "verdict", "ts": { "verdict": "allow" }, "rust": { "verdict": "block", "reason": reason } }),
-                serde_json::json!({ "at": 8, "ws": "ws1", "tool": "Read", "kind": "reason", "ts": { "verdict": "block", "reason": "other words" }, "rust": { "verdict": "block", "reason": reason } }),
+                serde_json::json!({ "at": 7, "ws": "ws1", "tool": "Read", "kind": "verdict", "rule": "outside-workspace", "ts": { "verdict": "allow" }, "rust": { "verdict": "block", "reason": reason } }),
+                serde_json::json!({ "at": 8, "ws": "ws1", "tool": "Read", "kind": "reason", "rule": "outside-workspace", "ts": { "verdict": "block", "reason": "other words" }, "rust": { "verdict": "block", "reason": reason } }),
             ]
         );
     }

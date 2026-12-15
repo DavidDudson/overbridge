@@ -1,5 +1,6 @@
 import { blockedCalls, blockedLines, blockedTallies } from "./blocked-stats";
-import { hookLines, hookRecords, hookRows, missingPre, sumMissing, worstOffenders } from "./hook-stats";
+import { hookLines, hookRecords, hookRows, missingPre, shadowOf, sumMissing, worstOffenders } from "./hook-stats";
+import { readShadowRecords } from "./shadow-stats-run";
 import { hookTimingStore } from "./hook-timing";
 import { jobHistoryStore } from "./job-record";
 import { jobLines, jobRecords, jobRows } from "./job-stats";
@@ -88,8 +89,9 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
     const rows = hookRows(hooks);
     const offenders = worstOffenders(hooks, HOOKS_OFFENDERS);
     const missing = sumMissing(all.map(({ records }) => missingPre(records, since)));
+    const shadow = shadowOf((o.ws ? [o.ws] : timing.workspaces()).flatMap((ws) => hookRecords(ws, timing.read(ws, 0))), readShadowRecords());
 
-    return o.json ? JSON.stringify({ rows, offenders, missingPre: missing }, null, 2) : hookLines(rows, offenders, missing).join("\n");
+    return o.json ? JSON.stringify({ rows, offenders, missingPre: missing, shadow }, null, 2) : hookLines(rows, offenders, missing, shadow).join("\n");
   }
 
   if (o.by === "jobs") {
