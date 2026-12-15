@@ -31,26 +31,25 @@ const implOf = (r: Pick<JobRecord, "impl">): HookImpl => r.impl ?? "ts";
 
 /** One row per job and implementation, most time first. `windowMs` turns the total into a busy share. */
 export function jobRows(records: readonly JobRecord[], windowMs?: number): JobRow[] {
-  const groups = new Map<string, JobRecord[]>();
+  const groups = new Map<string, { job: string; impl: HookImpl; all: JobRecord[] }>();
 
   for (const r of records) {
     const key = `${r.job}\0${implOf(r)}`;
     const group = groups.get(key);
 
-    if (group) group.push(r);
-    else groups.set(key, [r]);
+    if (group) group.all.push(r);
+    else groups.set(key, { job: r.job, impl: implOf(r), all: [r] });
   }
 
   return [...groups.entries()]
-    .map(([, all]): JobRow => {
-      const job = all[0]!.job;
+    .map(([, { job, impl, all }]): JobRow => {
       const ran = all.filter((r) => r.outcome !== "skipped");
       const times = ran.map((r) => r.ms);
       const totalMs = times.reduce((a, b) => a + b, 0);
 
       const row: JobRow = {
         job,
-        impl: implOf(all[0]!),
+        impl,
         runs: ran.length,
         p50Ms: percentile(times, 50) ?? 0,
         p95Ms: percentile(times, 95) ?? 0,
