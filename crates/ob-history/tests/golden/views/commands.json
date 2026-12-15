@@ -1,0 +1,112 @@
+[
+  {
+    "source": "check",
+    "label": "test",
+    "cls": "test",
+    "count": 19,
+    "ms": 6140270,
+    "maxMs": 584773,
+    "failed": 4,
+    "queuedMs": 637553,
+    "fulls": [
+      "bun test --quiet"
+    ],
+    "ctx": 0,
+    "ctxN": 0
+  },
+  {
+    "source": "check",
+    "label": "cargo clippy",
+    "cls": "lint",
+    "count": 13,
+    "ms": 3406493,
+    "maxMs": 574621,
+    "failed": 1,
+    "queuedMs": 698272,
+    "fulls": [
+      "cargo clippy --quiet"
+    ],
+    "ctx": 0,
+    "ctxN": 0
+  },
+  {
+    "source": "check",
+    "label": "check",
+    "cls": "test",
+    "count": 12,
+    "ms": 3181993,
+    "maxMs": 592518,
+    "failed": 4,
+    "queuedMs": 522550,
+    "fulls": [
+      "just check --quiet"
+    ],
+    "ctx": 0,
+    "ctxN": 0
+  },
+  {
+    "source": "bash",
+    "label": "rg",
+    "cls": "other",
+    "count": 29,
+    "ms": 922997,
+    "maxMs": 59099,
+    "failed": 2,
+    "queuedMs": 0,
+    "fulls": [],
+    "ctx": 82326,
+    "ctxN": 29
+  },
+  {
+    "source": "bash",
+    "label": "bun test",
+    "cls": "test",
+    "count": 22,
+    "ms": 668980,
+    "maxMs": 59747,
+    "failed": 2,
+    "queuedMs": 0,
+    "fulls": [],
+    "ctx": 53497,
+    "ctxN": 22
+  },
+  {
+    "source": "bash",
+    "label": "cargo build",
+    "cls": "build",
+    "count": 23,
+    "ms": 604434,
+    "maxMs": 56602,
+    "failed": 0,
+    "queuedMs": 0,
+    "fulls": [],
+    "ctx": 57311,
+    "ctxN": 23
+  },
+  {
+    "source": "bash",
+    "label": "just lint",
+    "cls": "lint",
+    "count": 19,
+    "ms": 523951,
+    "maxMs": 54635,
+    "failed": 1,
+    "queuedMs": 0,
+    "fulls": [],
+    "ctx": 54256,
+    "ctxN": 19
+  },
+  {
+    "source": "bash",
+    "label": "git status",
+    "cls": "git",
+    "count": 19,
+    "ms": 464975,
+    "maxMs": 59734,
+    "failed": 2,
+    "queuedMs": 0,
+    "fulls": [],
+    "ctx": 51701,
+    "ctxN": 19
+  }
+]

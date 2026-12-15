@@ -37,7 +37,7 @@ fn primary(c: char) -> (u8, u32) {
 }
 
 /// `a.localeCompare(b)` for the ids history keeps (ASCII): punctuation, then digits, then letters ignoring case, a lowercase letter before its capital.
-fn locale_cmp(a: &str, b: &str) -> Ordering {
+pub(crate) fn locale_cmp(a: &str, b: &str) -> Ordering {
     a.chars()
         .map(primary)
         .cmp(b.chars().map(primary))

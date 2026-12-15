@@ -35,23 +35,46 @@ pub fn round_js(x: f64) -> f64 {
     (x + 0.5).floor()
 }
 
-/// `x.toFixed(1)` for a non-negative `x`: an exact tie rounds up, where Rust's `{:.1}` rounds it to even.
-pub fn to_fixed1(x: f64) -> String {
-    let exact = format!("{x:.60}");
+/// `x.toFixed(digits)` for a non-negative `x`: an exact tie rounds up, where Rust's `{:.n}` rounds it to even.
+#[must_use]
+pub fn to_fixed(x: f64, digits: usize) -> String {
+    let exact = format!("{x:.80}");
     let Some((whole, frac)) = exact.split_once('.') else {
-        return format!("{x:.1}");
+        return format!("{x:.digits$}");
     };
-    let mut digits = frac.chars();
-    let first = digits.next().and_then(|c| c.to_digit(10));
-    let rest: String = digits.collect();
+    let (kept, rest) = frac.split_at(digits.min(frac.len()));
     let tie = rest.starts_with('5') && rest.chars().skip(1).all(|c| c == '0');
 
-    match (tie, first, whole.parse::<u64>()) {
-        (true, Some(tenth), Ok(int)) => {
-            let tenths = int * 10 + u64::from(tenth) + 1;
-            format!("{}.{}", tenths / 10, tenths % 10)
+    match (tie, whole.parse::<u128>(), kept.parse::<u128>()) {
+        (true, Ok(int), Ok(tail)) => {
+            let scale = 10_u128.pow(u32::try_from(digits).unwrap_or(0));
+            let scaled = int * scale + tail + 1;
+            format!(
+                "{}.{:0>width$}",
+                scaled / scale,
+                scaled % scale,
+                width = digits
+            )
         }
-        _ => format!("{x:.1}"),
+        _ => format!("{x:.digits$}"),
+    }
+}
+
+/// `x.toFixed(1)` for a non-negative `x`.
+#[must_use]
+pub fn to_fixed1(x: f64) -> String {
+    to_fixed(x, 1)
+}
+
+/// `String(x)` for a number: a whole number without a fraction. Exponent forms (below 1e-6, from 1e21) are not reproduced; counters and times never get there.
+#[must_use]
+pub fn js_str(x: f64) -> String {
+    if x.is_nan() {
+        "NaN".to_owned()
+    } else if x.fract() == 0.0 && x.abs() < 1e21 {
+        format!("{x:.0}")
+    } else {
+        format!("{x}")
     }
 }
 
@@ -69,6 +92,24 @@ mod tests {
     #[case(2.5, "2.5")]
     fn to_fixed_matches_javascript(#[case] x: f64, #[case] want: &str) {
         assert_eq!(to_fixed1(x), want, "toFixed(1) of {x}");
+    }
+
+    #[rstest]
+    #[case(0.125, 2, "0.13")]
+    #[case(1.005, 2, "1.00")]
+    #[case(2.0, 2, "2.00")]
+    #[case(0.0625, 3, "0.063")]
+    #[case(0.085, 3, "0.085")]
+    fn to_fixed_takes_any_digit_count(#[case] x: f64, #[case] digits: usize, #[case] want: &str) {
+        assert_eq!(to_fixed(x, digits), want, "toFixed({digits}) of {x}");
+    }
+
+    #[rstest]
+    #[case(12.0, "12")]
+    #[case(0.5, "0.5")]
+    #[case(123_456.0, "123456")]
+    fn js_str_prints_what_string_prints(#[case] x: f64, #[case] want: &str) {
+        assert_eq!(js_str(x), want);
     }
 
     #[rstest]

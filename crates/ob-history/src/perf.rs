@@ -176,7 +176,7 @@ fn window(
     clippy::needless_collect,
     reason = "every thread must start before the first is joined"
 )]
-fn read_all(dir: &Path) -> anyhow::Result<Vec<(String, Vec<Record>)>> {
+pub(crate) fn read_all(dir: &Path) -> anyhow::Result<Vec<(String, Vec<Record>)>> {
     let names = store::workspaces(dir);
     let width = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
     let chunk = names.len().div_ceil(width).max(1);

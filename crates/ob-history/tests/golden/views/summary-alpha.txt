@@ -1,0 +1,22 @@
+alpha: 60 turns, 1h33m in turns
+  claude   model 19m09s (4.8%)  tools 1h03m (15.9%)  blocked 10m25s (2.6%: permission 5m17s 12×, questions 5m08s 7×)  idle 5h05m (76.6%)  away 186h43m
+  turns    136 tool calls, 2.3 per turn, most 7, 11 failed
+  human    53 prompts (+7 automated), 78651 chars, mean 1484, longest 2919
+  lengths  ≤20 0  ≤100 3  ≤500 4  ≤2000 31  >2000 15
+  asked    questions 7 (7 answered, 0 declined)  permissions 12 (12 allowed, 0 declined)
+  tokens   in 25.5k  out 115.2k (thinking 26.4k)  cache write 634.5k  cache read 2.7M  hit rate 80.2%
+  context  mean 94.7k per turn, peak 189.7k; 309 API calls in 60 turns, 67 by subagents
+  cost     $1.62 (+41 unpriced) over 60 turns, $0.085 per priced turn
+  compact  5× (5 auto, 0 manual), context 170.0k → 24.0k mean, 9.3 turns between
+  subagent 15 runs, 11m49s (side by side), 874.3k tokens over 15 measured, cost $0.31 (+11 unpriced)
+  tools    Bash 62× 30m31s  Grep 14× 7m16s  Skill 13× 6m28s  Edit 12× 6m07s  REPL 9× 4m54s
+  check    test 5× 33m23s (40.3%) (2 failed), queued 1m27s
+  check    cargo clippy 6× 27m58s (33.8%), queued 4m42s
+  check    check 5× 21m27s (25.9%) (2 failed), queued 2m31s
+  stage    plan            1×       62h26m 32.5%    17 turns  20m58s  964.9k tok  $0.39  4 checks (2 failed)  wait 62h05m
+  stage    mob review      2× (+1)  11h54m  6.2%     7 turns  14m32s  353.6k tok  $0.13  2 checks (1 failed)  wait 11h39m
+  stage    implement       2× (+1)  58h28m 30.5%    22 turns  35m39s    1.9M tok  $0.72  6 checks  wait 57h53m
+  stage    ship            1×       12m37s  0.1%     1 turns     26s   31.4k tok  1 check  wait 12m11s
+  stage    CI              1×       58h57m 30.7%    10 turns  15m30s  720.3k tok  $0.61  3 checks (1 failed)  wait 58h42m
+  denied   permission permission:net                                               4×    1 ws  last 37m
+  denied   permission permission:rm                                                1×    1 ws  last 5d

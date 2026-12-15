@@ -1,0 +1,52 @@
+// Regenerates crates/ob-history/tests/golden/views: what the TypeScript `overbridge history` prints over the perf fixture
+// (crates/ob-history/tests/golden/perf/meta) with the clock pinned and a price table in the root config.
+// Run: TZ=UTC bun tools/history-views-golden.ts
+import { cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const crates = join(import.meta.dir, "..", "crates", "ob-history", "tests", "golden");
+const out = join(crates, "views");
+
+const CONFIG = `version: 1
+prices:
+  claude-sonnet-5-5: { input: 3, output: 15, cache-write-5m: 3.75, cache-write-1h: 6, cache-read: 0.3 }
+  claude-opus-5-5: { input: 15, output: 75, cache-read: 1.5 }
+`;
+
+export const CASES: [string, string[]][] = [
+  ["summary.txt", []],
+  ["summary.json", ["--json"]],
+  ["summary-alpha.txt", ["--ws", "alpha"]],
+  ["summary-24h.txt", ["--hours", "24"]],
+  ["total.txt", ["--by", "total"]],
+  ["total.json", ["--by", "total", "--json"]],
+  ["commands.txt", ["--by", "commands"]],
+  ["commands.json", ["--by", "commands", "--json"]],
+  ["commands-slow.txt", ["--by", "commands", "--slower-than", "10s"]],
+  ["commands-failed.txt", ["--by", "commands", "--failed"]],
+  ["repo.txt", ["--by", "repo"]],
+  ["repo.json", ["--by", "repo", "--json"]],
+  ["repo-24h.txt", ["--by", "repo", "--hours", "24"]],
+];
+
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+
+const root = mkdtempSync(join(tmpdir(), "history-views-golden-"));
+
+cpSync(join(crates, "perf", "meta"), join(root, ".overbridge"), { recursive: true });
+writeFileSync(join(root, "config.yml"), CONFIG);
+
+const cli = join(import.meta.dir, "..", "src", "cli.ts");
+const clock = join(import.meta.dir, "history-golden-clock.ts");
+
+for (const [name, args] of CASES) {
+  const proc = Bun.spawnSync({ cmd: [process.execPath, "--preload", clock, cli, "history", ...args], env: { ...process.env, OVERBRIDGE_ROOT: root, OVERBRIDGE_NAME: "", TZ: "UTC" }, stdout: "pipe", stderr: "pipe" });
+
+  if (proc.exitCode !== 0) throw new Error(`${name}: ${proc.stderr.toString()}`);
+  writeFileSync(join(out, name), proc.stdout.toString());
+}
+
+rmSync(root, { recursive: true, force: true });
+console.log("wrote", out);
