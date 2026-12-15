@@ -9,4 +9,5 @@ pub mod pass;
 pub mod ticker;
 pub mod upstream;
 pub mod usage_pass;
+pub mod usage_record;
 pub mod version;

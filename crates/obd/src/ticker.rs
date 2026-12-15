@@ -12,7 +12,7 @@ use ob_proc::model::ProcInfo;
 use tokio::runtime::Handle;
 
 use crate::pass::{Marker, PassName, TickDeps, clear_marker, due_passes, run_passes, write_marker};
-use crate::usage_pass;
+use crate::{usage_pass, usage_record};
 
 /// The passes obd can run in-process today.
 pub const SUPPORTED: [PassName; 1] = [PassName::Usage];
@@ -22,6 +22,7 @@ pub const SUPPORTED: [PassName; 1] = [PassName::Usage];
 struct SystemDeps {
     root: PathBuf,
     meta: PathBuf,
+    interval_ms: f64,
     rt: Handle,
     started: Instant,
 }
@@ -38,7 +39,19 @@ impl TickDeps for SystemDeps {
             (PassName::Usage, Some(procs)) => {
                 let now = now_ms();
                 let snapshot = usage_pass::sample(&self.root, &self.meta, procs, now);
-                usage_pass::write_usage(&self.meta, &snapshot).map_err(|e| e.to_string())
+                usage_pass::write_usage(&self.meta, &snapshot).map_err(|e| e.to_string())?;
+                // the series is a view: a failing append never fails the pass that writes usage.json
+                let deps = usage_record::RecordDeps {
+                    meta: &self.meta,
+                    interval_ms: self.interval_ms,
+                    read_machine: &usage_record::read_machine,
+                    load1: &usage_record::load1,
+                    limits: &|| usage_record::read_limits(&self.meta),
+                };
+                if let Err(e) = usage_record::record_usage(&snapshot, &deps) {
+                    tracing::warn!(error = %e, "could not record usage samples");
+                }
+                Ok(())
             }
             _ => Err(format!("the {} pass is not ported yet", pass.name())),
         }
@@ -70,6 +83,8 @@ pub struct Ticker {
     pub meta: PathBuf,
     pub owned: Vec<PassName>,
     pub pid: u32,
+    /// How often the usage series records (`perf.usage-interval-seconds`).
+    pub interval_ms: f64,
 }
 
 impl Ticker {
@@ -121,6 +136,7 @@ impl Ticker {
                 let mut deps = SystemDeps {
                     root: this.root.clone(),
                     meta: this.meta.clone(),
+                    interval_ms: this.interval_ms,
                     rt,
                     started: Instant::now(),
                 };

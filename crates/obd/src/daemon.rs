@@ -174,6 +174,7 @@ impl Daemon {
                     meta: meta_dir(&cfg.root),
                     owned: cfg.passes.clone(),
                     pid: cfg.pid,
+                    interval_ms: crate::usage_record::interval_ms(&cfg.root),
                 })
             }),
         }))
@@ -593,7 +594,7 @@ mod tests {
         let d = start(&c, true).unwrap();
         let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
         let run = tokio::spawn(d.run(async move {
-            let _ = stopped.await;
+            drop(stopped.await);
         }));
 
         let usage = crate::usage_pass::usage_path(&meta);

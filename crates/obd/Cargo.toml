@@ -27,6 +27,8 @@ hyper-util.workspace = true
 rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+ob-config = { path = "../ob-config" }
+ob-history = { path = "../ob-history" }
 ob-proc = { path = "../ob-proc" }
 sha1.workspace = true
 thiserror.workspace = true

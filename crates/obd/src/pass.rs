@@ -217,7 +217,7 @@ mod tests {
             self.calls.push(format!(
                 "{}:{}",
                 pass.name(),
-                procs.map_or("none".to_owned(), u8::to_string)
+                procs.map_or_else(|| "none".to_owned(), u8::to_string)
             ));
             if self.fail == Some(pass) {
                 Err("boom".into())

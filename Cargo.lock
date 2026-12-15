@@ -1808,6 +1808,8 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "ob-config",
+ "ob-history",
  "ob-proc",
  "pretty_assertions",
  "rstest",

@@ -1,6 +1,5 @@
 //! The usage pass: sample every process into `<meta>/usage.json`. Ports `sampleMeasured` and `writeUsage`
-//! (`src/usage-sample.ts`, `src/usage-file.ts`). The usage series (`recordUsage`) is not ported yet, so obd does not own
-//! this pass by default.
+//! (`src/usage-sample.ts`, `src/usage-file.ts`); the series is `usage_record`.
 
 use std::collections::HashSet;
 use std::fs;
