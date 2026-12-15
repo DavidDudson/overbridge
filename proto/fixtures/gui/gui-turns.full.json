@@ -1,0 +1,22 @@
+{
+  "ws": "ws1",
+  "turns": [
+    {
+      "at": 1759999991000,
+      "endedAt": 1759999998000,
+      "prompt": "fix the bug",
+      "files": [
+        {
+          "repo": "app",
+          "path": "src/a.ts",
+          "added": 3,
+          "deleted": 1
+        }
+      ]
+    },
+    {
+      "at": 1760000000000,
+      "files": []
+    }
+  ]
+}

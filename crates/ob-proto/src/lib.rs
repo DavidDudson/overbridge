@@ -9,6 +9,7 @@ mod macros;
 pub mod agent;
 pub mod doc;
 pub mod extra;
+pub mod gui;
 pub mod history;
 pub mod hook;
 pub mod schema;

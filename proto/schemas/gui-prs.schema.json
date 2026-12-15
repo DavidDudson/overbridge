@@ -1,0 +1,152 @@
+{
+  "$defs": {
+    "PrRow": {
+      "description": "One PR of a triage list.",
+      "properties": {
+        "author": {
+          "type": "string"
+        },
+        "autoMerge": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "botThreads": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ci": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decision": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "failing": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "humanThreads": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "mergeState": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mergeable": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "merged": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "number": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "queued": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": "string"
+        },
+        "reviewRequested": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "number",
+        "title",
+        "url",
+        "author",
+        "draft",
+        "updatedAt"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /gui/prs/<kind>`: `prs` (yours) or `reviews` (asked of you).",
+  "properties": {
+    "at": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "kind": {
+      "type": "string"
+    },
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/PrRow"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "kind",
+    "at",
+    "rows"
+  ],
+  "title": "Prs",
+  "type": "object"
+}

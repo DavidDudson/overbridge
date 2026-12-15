@@ -1,0 +1,24 @@
+{
+  "rows": [
+    {
+      "ws": "ws1",
+      "summary": "ready",
+      "since": "2026-01-04T00:00:00.000Z",
+      "claims": [
+        "app:feat/1-x"
+      ],
+      "iceboxed": false,
+      "risks": [
+        {
+          "repo": "app",
+          "file": "src/a.ts",
+          "lines": [
+            3,
+            9
+          ],
+          "why": "locking"
+        }
+      ]
+    }
+  ]
+}

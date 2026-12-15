@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The data of an `event: changed` frame: the view `key` to read again. Keys are `sidebar`, `worklist`,\n`prlist:prs`, `prlist:reviews`, `perf`, `requests`, `review`, `top:<ws>`, `turns:<ws>` and `agent:<ws>`.",
+  "properties": {
+    "key": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "key"
+  ],
+  "title": "Changed",
+  "type": "object"
+}

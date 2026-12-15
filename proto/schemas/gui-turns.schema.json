@@ -1,0 +1,86 @@
+{
+  "$defs": {
+    "Turn": {
+      "description": "One turn of a workspace's ring. The prompt is its first line only, as the ring keeps it.",
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "endedAt": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/TurnFile"
+          },
+          "type": "array"
+        },
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "files"
+      ],
+      "type": "object"
+    },
+    "TurnFile": {
+      "description": "A file a turn changed.",
+      "properties": {
+        "added": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "deleted": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "path",
+        "added",
+        "deleted"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /gui/turns/<ws>`: the turns, oldest first.",
+  "properties": {
+    "turns": {
+      "items": {
+        "$ref": "#/$defs/Turn"
+      },
+      "type": "array"
+    },
+    "ws": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "ws",
+    "turns"
+  ],
+  "title": "Turns",
+  "type": "object"
+}

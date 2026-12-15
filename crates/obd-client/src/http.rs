@@ -119,19 +119,14 @@ const CONNECT_RETRY: Duration = Duration::from_millis(2);
 /// cancelled, so this connects without blocking and asks again until the deadline: nothing is left running behind a call.
 fn connect(sock: &Path, timeout: Duration) -> Option<UnixStream> {
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
-    use rustix::io::Errno;
-    use rustix::net::{
-        AddressFamily, SocketAddrUnix, SocketFlags, SocketType, connect, socket_with,
-    };
+    use rustix::io::{Errno, FdFlags, fcntl_setfd, ioctl_fionbio};
+    use rustix::net::{AddressFamily, SocketAddrUnix, SocketType, connect, socket};
 
     let addr = SocketAddrUnix::new(sock).ok()?;
-    let fd = socket_with(
-        AddressFamily::UNIX,
-        SocketType::STREAM,
-        SocketFlags::CLOEXEC | SocketFlags::NONBLOCK,
-        None,
-    )
-    .ok()?;
+    // `SocketFlags::CLOEXEC` and `NONBLOCK` do not exist on macOS, so the flags are set after `socket`
+    let fd = socket(AddressFamily::UNIX, SocketType::STREAM, None).ok()?;
+    fcntl_setfd(&fd, FdFlags::CLOEXEC).ok()?;
+    ioctl_fionbio(&fd, true).ok()?;
     let end = Instant::now() + timeout;
     loop {
         match connect(&fd, &addr) {
@@ -275,9 +270,9 @@ mod tests {
 
     #[test]
     fn a_full_accept_backlog_is_none_and_the_call_returns() {
+        use rustix::io::ioctl_fionbio;
         use rustix::net::{
-            AddressFamily, SocketAddrUnix, SocketFlags, SocketType, bind, connect, listen, socket,
-            socket_with,
+            AddressFamily, SocketAddrUnix, SocketType, bind, connect, listen, socket,
         };
 
         let dir = short_tmp();
@@ -288,13 +283,8 @@ mod tests {
         listen(&listener, 0).unwrap();
         let mut held = Vec::new();
         for _ in 0..8 {
-            let c = socket_with(
-                AddressFamily::UNIX,
-                SocketType::STREAM,
-                SocketFlags::NONBLOCK,
-                None,
-            )
-            .unwrap();
+            let c = socket(AddressFamily::UNIX, SocketType::STREAM, None).unwrap();
+            ioctl_fionbio(&c, true).unwrap();
             if connect(&c, &addr).is_ok() {
                 held.push(c);
             }

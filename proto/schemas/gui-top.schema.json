@@ -1,0 +1,252 @@
+{
+  "$defs": {
+    "Layer": {
+      "description": "Where a PR sits in its stack.",
+      "properties": {
+        "n": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "of": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "n",
+        "of"
+      ],
+      "type": "object"
+    },
+    "PrStatus": {
+      "examples": [
+        "merged",
+        "mergeable",
+        "failing",
+        "conflict",
+        "pending",
+        "blocked",
+        "closed",
+        "unknown"
+      ],
+      "type": "string"
+    },
+    "TopButton": {
+      "description": "A configured button and what its `status` command last printed.",
+      "properties": {
+        "color": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "key": {
+          "description": "`<repo>/<id>`.",
+          "type": "string"
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "type": "object"
+    },
+    "TopItem": {
+      "description": "A work item a top-panel link names.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "description": "The provider's status name; empty when unknown.",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "status"
+      ],
+      "type": "object"
+    },
+    "TopLink": {
+      "description": "One link of the top panel: a PR or a work item.",
+      "properties": {
+        "item": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TopItem"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "pr": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TopPr"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "url"
+      ],
+      "type": "object"
+    },
+    "TopPr": {
+      "description": "A PR a top-panel link names.",
+      "properties": {
+        "behind": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "checksPending": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "decision": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "humanThreads": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "layer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Layer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "number": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "stack": {
+          "description": "Every PR of the stack, bottom first; empty when unstacked.",
+          "items": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "number",
+        "title",
+        "draft",
+        "stack"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /gui/top/<ws>`: the top panel's lineage, PRs and buttons.",
+  "properties": {
+    "at": {
+      "description": "When the panel's data was read, epoch ms.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "buttons": {
+      "items": {
+        "$ref": "#/$defs/TopButton"
+      },
+      "type": "array"
+    },
+    "headline": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "links": {
+      "items": {
+        "$ref": "#/$defs/TopLink"
+      },
+      "type": "array"
+    },
+    "message": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ws": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "ws",
+    "at",
+    "links",
+    "buttons"
+  ],
+  "title": "Top",
+  "type": "object"
+}

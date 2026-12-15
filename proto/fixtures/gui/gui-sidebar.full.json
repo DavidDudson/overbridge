@@ -1,0 +1,43 @@
+{
+  "workspaces": [
+    {
+      "ws": "ws1",
+      "agent": {
+        "state": "busy",
+        "since": 1759999995000,
+        "goal": "fixing a bug",
+        "action": "Edit",
+        "actionSince": 1759999999000
+      },
+      "turn": {
+        "startedAt": 1759999995000,
+        "endedAt": 1759999998000,
+        "edits": 3,
+        "errors": 0
+      },
+      "repos": [
+        {
+          "repo": "app",
+          "branch": "feat/1-x",
+          "pr": 7
+        },
+        {
+          "repo": "lib"
+        }
+      ],
+      "iceboxed": false,
+      "blocked": false
+    },
+    {
+      "ws": "ws2",
+      "agent": {
+        "state": "waiting",
+        "since": 1759999991000,
+        "tool": "Bash"
+      },
+      "repos": [],
+      "iceboxed": true,
+      "blocked": true
+    }
+  ]
+}

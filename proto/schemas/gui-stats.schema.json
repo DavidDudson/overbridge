@@ -1,0 +1,201 @@
+{
+  "$defs": {
+    "FindingsStats": {
+      "description": "Review findings statistics.",
+      "properties": {
+        "categories": {
+          "items": {
+            "$ref": "#/$defs/StatsRow"
+          },
+          "type": "array"
+        },
+        "crossSource": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reasons": {
+          "items": {
+            "$ref": "#/$defs/ReasonCount"
+          },
+          "type": "array"
+        },
+        "reviewers": {
+          "items": {
+            "$ref": "#/$defs/StatsRow"
+          },
+          "type": "array"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/StatsRow"
+          },
+          "type": "array"
+        },
+        "total": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "crossSource",
+        "sources",
+        "reviewers",
+        "categories",
+        "reasons"
+      ],
+      "type": "object"
+    },
+    "IdleWorkspace": {
+      "description": "A claim with no turn for `idleDays` days.",
+      "properties": {
+        "idleDays": {
+          "description": "Whole days since the workspace's last turn.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ws",
+        "idleDays"
+      ],
+      "type": "object"
+    },
+    "ReasonCount": {
+      "description": "How often one reason was given for not actioning a finding.",
+      "properties": {
+        "n": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason",
+        "n"
+      ],
+      "type": "object"
+    },
+    "StatsRow": {
+      "description": "Findings and their dispositions for one key (a source, a reviewer or a category).",
+      "properties": {
+        "actioned": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "byReason": {
+          "additionalProperties": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        "decided": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "findings": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ignored": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "key": {
+          "type": "string"
+        },
+        "noise": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "notActioned": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "overlapping": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pending": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unique": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "uniqueActioned": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "key",
+        "findings",
+        "actioned",
+        "notActioned",
+        "pending",
+        "byReason",
+        "overlapping",
+        "unique",
+        "ignored",
+        "noise",
+        "decided",
+        "uniqueActioned"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /gui/stats`: the findings statistics and the idle claims. `idle_days` is the cutoff `idle` was judged by.",
+  "properties": {
+    "at": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "findings": {
+      "$ref": "#/$defs/FindingsStats"
+    },
+    "idle": {
+      "items": {
+        "$ref": "#/$defs/IdleWorkspace"
+      },
+      "type": "array"
+    },
+    "idleDays": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "at",
+    "idleDays",
+    "idle",
+    "findings"
+  ],
+  "title": "Stats",
+  "type": "object"
+}

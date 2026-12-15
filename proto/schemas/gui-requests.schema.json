@@ -1,0 +1,101 @@
+{
+  "$defs": {
+    "RequestRow": {
+      "description": "One request waiting on the user. `why` is the agent's own text, never trusted.",
+      "properties": {
+        "argv": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "createdAt": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "digest": {
+          "description": "Decisions name the digest they were read against.",
+          "type": "string"
+        },
+        "expiresAt": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/RequestStatus"
+        },
+        "taint": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "tainted": {
+          "type": "boolean"
+        },
+        "why": {
+          "type": "string"
+        },
+        "ws": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "ws",
+        "argv",
+        "cwd",
+        "why",
+        "tainted",
+        "taint",
+        "createdAt",
+        "expiresAt",
+        "status",
+        "digest"
+      ],
+      "type": "object"
+    },
+    "RequestStatus": {
+      "examples": [
+        "pending",
+        "running",
+        "done",
+        "failed",
+        "denied",
+        "expired",
+        "refused",
+        "manual"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /gui/requests`: what waits on the user, oldest first.",
+  "properties": {
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/RequestRow"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "rows"
+  ],
+  "title": "Requests",
+  "type": "object"
+}

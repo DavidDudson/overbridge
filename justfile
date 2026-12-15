@@ -131,6 +131,7 @@ bench-hooks *args:
 # Re-record proto/fixtures from the TypeScript implementation and regenerate proto/schemas from ob-proto; review the diff.
 proto-record:
     bun tools/record-fixtures.ts
+    bun tools/gui-fixtures.ts
     OB_PROTO_BLESS=1 cargo test -p ob-proto --test proto
 
 # Idle resident memory of the MCP servers: the TypeScript one and the Rust one (build it first with `cargo build --release -p ob-mcp`).

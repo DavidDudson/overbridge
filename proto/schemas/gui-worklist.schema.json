@@ -1,0 +1,130 @@
+{
+  "$defs": {
+    "WorkRow": {
+      "description": "One work item of the worklist.",
+      "properties": {
+        "blockedBy": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "epic": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "epicTitle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "priority": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": "string"
+        },
+        "repos": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/WorkStatus"
+        },
+        "title": {
+          "type": "string"
+        },
+        "type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "id",
+        "title",
+        "url",
+        "status",
+        "labels",
+        "blockedBy",
+        "updatedAt"
+      ],
+      "type": "object"
+    },
+    "WorkStatus": {
+      "examples": [
+        "todo",
+        "in-progress",
+        "blocked",
+        "done"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`GET /gui/worklist`.",
+  "properties": {
+    "at": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "notes": {
+      "description": "One line per repo or project that could not be read.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/WorkRow"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "at",
+    "rows",
+    "notes"
+  ],
+  "title": "Worklist",
+  "type": "object"
+}

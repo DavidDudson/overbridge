@@ -1,0 +1,73 @@
+//! The GUI fixtures in `proto/fixtures/gui` (recorded from `src/gui-model.ts` by `tools/gui-fixtures.ts`) must parse as
+//! the Rust view models and write back unchanged.
+
+use ob_proto::gui::{
+    Agent, Changed, Hello, Prs, Requests, Review, Sidebar, Stats, Top, Turns, Worklist,
+};
+use ob_testkit::{fixture, read_json};
+use pretty_assertions::assert_eq;
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::Value;
+
+const MIN_FIXTURES: usize = 17;
+
+fn round_trip<T: Serialize + DeserializeOwned>(json: &Value, name: &str) -> Result<(), String> {
+    let typed: T = serde_json::from_value(json.clone()).map_err(|e| format!("{name}: {e}"))?;
+    let back = serde_json::to_value(&typed).map_err(|e| format!("{name}: {e}"))?;
+    assert_eq!(&back, json, "{name}");
+    Ok(())
+}
+
+#[test]
+fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), String> {
+    let mut names: Vec<String> = std::fs::read_dir(fixture("gui"))
+        .unwrap()
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| {
+            std::path::Path::new(n)
+                .extension()
+                .is_some_and(|x| x == "json")
+        })
+        .collect();
+    names.sort();
+    assert!(names.len() >= MIN_FIXTURES, "gui fixtures: {}", names.len());
+
+    for file in names {
+        let json = read_json(&fixture("gui").join(&file)).unwrap();
+        let schema = file.split('.').next().unwrap_or_default();
+        let done = match schema {
+            "gui-hello" => round_trip::<Hello>(&json, &file),
+            "gui-changed" => round_trip::<Changed>(&json, &file),
+            "gui-sidebar" => round_trip::<Sidebar>(&json, &file),
+            "gui-agent" => round_trip::<Agent>(&json, &file),
+            "gui-top" => round_trip::<Top>(&json, &file),
+            "gui-worklist" => round_trip::<Worklist>(&json, &file),
+            "gui-prs" => round_trip::<Prs>(&json, &file),
+            "gui-stats" => round_trip::<Stats>(&json, &file),
+            "gui-turns" => round_trip::<Turns>(&json, &file),
+            "gui-requests" => round_trip::<Requests>(&json, &file),
+            "gui-review" => round_trip::<Review>(&json, &file),
+            other => Err(format!("{file}: no model for {other}")),
+        };
+        done?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_field_a_newer_server_adds_is_ignored() {
+    let json = serde_json::json!({ "key": "top:ws1", "added": true });
+    let changed: Changed = serde_json::from_value(json).unwrap();
+    assert_eq!(changed.key, "top:ws1");
+}
+
+#[test]
+fn a_status_a_newer_server_adds_survives_a_round_trip() {
+    let json = serde_json::json!({
+        "id": "i", "ws": "w", "argv": [], "cwd": "/", "why": "", "tainted": false, "taint": [],
+        "createdAt": 1, "expiresAt": 2, "status": "snoozed", "digest": "d"
+    });
+    let row: ob_proto::gui::RequestRow = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&row).unwrap(), json);
+}

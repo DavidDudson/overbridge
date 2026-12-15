@@ -4,6 +4,7 @@ use schemars::{JsonSchema, schema_for};
 use serde_json::{Map, Value};
 
 use crate::agent::{AgentFile, TurnSummary};
+use crate::gui;
 use crate::history::HistoryRecord;
 use crate::hook::{HookDecision, HookInput, HookOutput};
 use crate::state::State;
@@ -42,6 +43,17 @@ pub fn all() -> Vec<(&'static str, Value)> {
         ("agent-state", schema_of::<AgentFile>()),
         ("agent-turn", schema_of::<TurnSummary>()),
         ("history-record", schema_of::<HistoryRecord>()),
+        ("gui-hello", schema_of::<gui::Hello>()),
+        ("gui-changed", schema_of::<gui::Changed>()),
+        ("gui-sidebar", schema_of::<gui::Sidebar>()),
+        ("gui-agent", schema_of::<gui::Agent>()),
+        ("gui-top", schema_of::<gui::Top>()),
+        ("gui-worklist", schema_of::<gui::Worklist>()),
+        ("gui-prs", schema_of::<gui::Prs>()),
+        ("gui-stats", schema_of::<gui::Stats>()),
+        ("gui-turns", schema_of::<gui::Turns>()),
+        ("gui-requests", schema_of::<gui::Requests>()),
+        ("gui-review", schema_of::<gui::Review>()),
     ]
 }
 
@@ -63,7 +75,18 @@ mod tests {
                 "state",
                 "agent-state",
                 "agent-turn",
-                "history-record"
+                "history-record",
+                "gui-hello",
+                "gui-changed",
+                "gui-sidebar",
+                "gui-agent",
+                "gui-top",
+                "gui-worklist",
+                "gui-prs",
+                "gui-stats",
+                "gui-turns",
+                "gui-requests",
+                "gui-review"
             ]
         );
         assert!(
