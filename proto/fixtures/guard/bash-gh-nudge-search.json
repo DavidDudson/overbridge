@@ -1,0 +1,72 @@
+{
+  "name": "bash-gh-nudge-search",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh search prs 'fix the thing' --limit 3"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "ghNudge": {
+      "now": 100000,
+      "windowMs": 120000,
+      "store": {
+        "reads": [
+          {
+            "kind": "search",
+            "at": 95000,
+            "read": {
+              "kind": "search",
+              "numbers": [],
+              "heads": [],
+              "state": false,
+              "loop": false,
+              "search": "x"
+            }
+          }
+        ],
+        "nudged": {}
+      }
+    }
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "a second gh search within 120s: ask for them together. `overbridge gh search \"x\"` (one GraphQL call for any number of issues and PRs, served from the server's shared cache with its age shown (--fresh reads live), instead of a network round trip, rate-limit points and transcript space per item). Run the same gh call again if you need exactly that output; this is said once"
+  },
+  "store": {
+    "reads": [
+      {
+        "kind": "search",
+        "at": 95000,
+        "read": {
+          "kind": "search",
+          "numbers": [],
+          "heads": [],
+          "state": false,
+          "loop": false,
+          "search": "x"
+        }
+      },
+      {
+        "kind": "search",
+        "at": 100000,
+        "read": {
+          "kind": "search",
+          "numbers": [],
+          "heads": [],
+          "state": false,
+          "loop": false,
+          "search": "'fix the thing'"
+        }
+      }
+    ],
+    "nudged": {
+      "search": 100000
+    }
+  }
+}

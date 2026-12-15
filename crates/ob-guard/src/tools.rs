@@ -14,12 +14,18 @@ use crate::paths::{expand_in, is_inside, join, real_path};
 pub enum Verdict {
     Allow,
     Block(String),
-    /// A rule this crate does not decide (Bash text, the ship-ask state); nothing is compared.
+    /// Allowed, with advice for the agent beside it (the native-tools nudge): printed as `additionalContext`, never a refusal.
+    Advice(String),
+    /// A rule this crate does not decide in this run (the gh-read record is not kept in shadow); nothing is compared.
     Deferred(&'static str),
 }
 
 /// What `check` needs besides the call: the workspace it runs in and the root config's `guard` block.
 #[derive(Debug, Clone, Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "one flag per rule that reads the config or the workspace state"
+)]
 pub struct Ctx {
     pub root: PathBuf,
     pub ws: String,
@@ -41,8 +47,24 @@ pub struct Ctx {
     pub repos: Option<Vec<String>>,
     /// `native-tools.mode`: `overbridge` through Bash is advised or banned.
     pub native: NativeMode,
-    /// `gh-bulk.nudge`: a per-item `gh` read is refused or advised.
-    pub gh_nudge: bool,
+    /// `native-tools.allow`: the CLI forms Bash keeps.
+    pub native_allow: Vec<String>,
+    /// This session's tool server is running (its `.mcp` marker names a live process).
+    pub native_loaded: bool,
+    /// `gh-bulk.nudge`: a per-item `gh` read is refused once with the bulk command.
+    pub gh_nudge: GhNudge,
+    /// An `AskUserQuestion` that asks to ship is refused: the workspace has no PR and no local review pending (`shipAskFor`), and `watch.local-review` is on.
+    pub ship_ask: bool,
+}
+
+/// What the guard does about per-item `gh` reads.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum GhNudge {
+    #[default]
+    Off,
+    /// On, but this run keeps no record of recent reads (the shadow run must not write the TypeScript guard's), so a read is not judged.
+    Unrecorded,
+    Record(crate::gh_nudge::Nudge),
 }
 
 /// `native-tools.mode`.
@@ -164,7 +186,11 @@ pub fn check(input: &HookInput, ctx: &Ctx) -> Verdict {
     }
 
     if tool == ASK_TOOL {
-        return Verdict::Deferred("ship-ask needs the workspace state");
+        return if ctx.ship_ask && crate::ship_ask::asks_to_ship(ti) {
+            Verdict::Block(crate::ship_ask::SHIP_ASK_REASON.to_owned())
+        } else {
+            Verdict::Allow
+        };
     }
 
     if tool == BASH_TOOL {
@@ -264,13 +290,26 @@ mod tests {
     }
 
     #[test]
-    fn the_ask_tool_is_not_judged_here() {
-        let c = ctx(Path::new("/w"));
+    fn the_ask_tool_is_refused_only_to_ship() {
+        let ask = call(
+            "AskUserQuestion",
+            &json!({ "questions": [{ "question": "Should I ship it?" }] }),
+        );
+        let other = call(
+            "AskUserQuestion",
+            &json!({ "questions": [{ "question": "Which database?" }] }),
+        );
+        let mut c = ctx(Path::new("/w"));
+
+        assert_eq!(check(&ask, &c), Verdict::Allow);
+
+        c.ship_ask = true;
 
         assert_eq!(
-            check(&call("AskUserQuestion", &json!({})), &c),
-            Verdict::Deferred("ship-ask needs the workspace state")
+            check(&ask, &c),
+            Verdict::Block(crate::ship_ask::SHIP_ASK_REASON.to_owned())
         );
+        assert_eq!(check(&other, &c), Verdict::Allow);
     }
 
     #[test]

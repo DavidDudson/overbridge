@@ -1,0 +1,25 @@
+{
+  "name": "ask-other-question-allowed",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+      "questions": [
+        {
+          "question": "Which database should we use?",
+          "options": []
+        }
+      ]
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "shipAsk": true
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

@@ -213,6 +213,10 @@
                   "type": "boolean",
                   "description": "Re-bind this workspace instead of opening one [boolean, e.g. true]"
                 },
+                "unique": {
+                  "type": "boolean",
+                  "description": "Stamp the branch name with the time even when the plain name is free [boolean, e.g. true]"
+                },
                 "agent": {
                   "type": "string",
                   "description": "claude or agy [string]"

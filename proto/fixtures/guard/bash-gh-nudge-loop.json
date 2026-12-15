@@ -1,0 +1,25 @@
+{
+  "name": "bash-gh-nudge-loop",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "for n in 1 2 3; do gh issue view $n; done"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "ghNudge": {
+      "now": 100000,
+      "windowMs": 120000
+    }
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "gh issue view in a loop is one round trip per item. Read them together: `overbridge gh issues 1 2 3` (one GraphQL call for any number of issues and PRs, served from the server's shared cache with its age shown (--fresh reads live), instead of a network round trip, rate-limit points and transcript space per item)"
+  },
+  "store": null
+}

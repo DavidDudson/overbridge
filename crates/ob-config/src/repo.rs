@@ -42,6 +42,7 @@ const TOP_KEYS: &[&str] = &[
     "icebox",
     "pre-commit",
     "loop",
+    "branch",
     "diff",
     "hooks",
     "buttons",
@@ -169,6 +170,7 @@ fn default_config() -> Value {
         "icebox": { "prune": [] },
         "preCommit": { "skip": true },
         "loop": { "pr": true, "approve": "ask" },
+        "branch": { "unique": "collision" },
         "buttons": [],
         "mcpServers": [],
     })
@@ -366,6 +368,7 @@ pub fn validate_config(
     review(&mut p, raw, &mut config);
     ci(&mut p, raw, &mut config, root);
     loop_config(&mut p, raw, &mut config);
+    branch(&mut p, raw, &mut config);
     icebox(&mut p, raw, &mut config);
     pre_commit(&mut p, raw, &mut config);
 
@@ -1272,6 +1275,25 @@ fn loop_config(p: &mut Problems, raw: &Obj, config: &mut Value) {
     }
 
     config["loop"]["pr"] = bool_or_true(p, lp, "pr", "loop").into();
+}
+
+fn branch(p: &mut Problems, raw: &Obj, config: &mut Value) {
+    let Some(v) = def(raw, "branch") else { return };
+    let Value::Object(b) = v else {
+        p.add("branch", "expected a mapping with unique");
+
+        return;
+    };
+
+    p.unknown_keys(b, &["unique"], "branch");
+
+    match def(b, "unique") {
+        None => config["branch"]["unique"] = "collision".into(),
+        Some(Value::String(s)) if matches!(s.as_str(), "collision" | "always" | "never") => {
+            config["branch"]["unique"] = s.clone().into();
+        }
+        Some(_) => p.add("branch.unique", "expected collision, always, never"),
+    }
 }
 
 fn icebox(p: &mut Problems, raw: &Obj, config: &mut Value) {

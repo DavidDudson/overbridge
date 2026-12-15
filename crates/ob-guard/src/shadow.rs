@@ -14,7 +14,7 @@ use crate::config::{self, Sources};
 use crate::paths::resolve;
 use crate::refusals::CI_WAIT_REASON;
 use crate::rules::{BASH_RULES, REVIEW_BLOCK};
-use crate::tools::{Ctx, Verdict, check};
+use crate::tools::{Ctx, GhNudge, Verdict, check};
 
 /// What the TypeScript guard answered, from the command line.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -167,6 +167,18 @@ fn is_review(meta: &Path, ws: &str) -> bool {
         .is_some_and(|w| w.contains_key("review"))
 }
 
+/// Whether session `key` has a tool server running (`mcpLoaded`): its `.mcp` marker names a live process. Without `/proc` a marker is
+/// taken as live.
+fn mcp_loaded(meta: &Path, key: &str) -> bool {
+    let pid = std::fs::read_to_string(meta.join("agent").join(format!("{key}.mcp")))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|v| v.get("pid").and_then(Value::as_u64));
+    let proc = Path::new("/proc");
+
+    pid.is_some_and(|pid| !proc.exists() || proc.join(pid.to_string()).exists())
+}
+
 /// The repos `ws` holds (`reposOf`): the keys of its state entry's `repos`; `None` when the state cannot be read.
 fn repos_of(meta: &Path, ws: &str) -> Option<Vec<String>> {
     let text = std::fs::read_to_string(meta.join("state.json")).ok()?;
@@ -248,20 +260,33 @@ pub fn compare_seen(
     // an unreadable config fails closed, as the TypeScript guard does
     let verdict = match config::load(&sources) {
         Ok(cfg) => {
+            let review = is_review(&meta, &ws);
+            let ship_ask = input.tool_name.as_deref() == Some("AskUserQuestion")
+                && cfg.local_review
+                && !review
+                && crate::ship_ask::ship_ask_for(&root, &meta, &ws);
             let ctx = Ctx {
                 root,
                 ws: ws.clone(),
                 home,
                 read_paths: cfg.read_paths,
                 read_root_config: cfg.read_root_config,
-                review: is_review(&meta, &ws),
+                review,
                 deny: cfg.deny,
                 require_check: cfg.require_check,
                 require_check_scripts: cfg.require_check_scripts,
                 check_wake: cfg.check_wake,
                 repos: repos_of(&meta, &ws),
                 native: cfg.native,
-                gh_nudge: cfg.gh_nudge,
+                native_allow: cfg.native_allow,
+                native_loaded: mcp_loaded(&meta, &ws),
+                // the TypeScript guard has already written its record of this read: judging it again would see its own call as the second
+                gh_nudge: if cfg.gh_nudge {
+                    GhNudge::Unrecorded
+                } else {
+                    GhNudge::Off
+                },
+                ship_ask,
             };
 
             check(&input, &ctx)
@@ -302,7 +327,7 @@ fn compared(
     let bash = input.tool_name.as_deref() == Some("Bash");
     let (block, reason) = match verdict {
         Verdict::Deferred(why) => return Outcome::Skipped(why),
-        Verdict::Allow => (false, None),
+        Verdict::Allow | Verdict::Advice(_) => (false, None),
         Verdict::Block(r) if bash => (true, Some(reason_key(r))),
         Verdict::Block(r) => (true, Some(r.clone())),
     };
@@ -701,14 +726,22 @@ mod tests {
         let (_dir, root) = root();
         let inside = read_of(&format!("{}/ws1/a", root.display()));
         let outside = read_of(&format!("{}/ws2/a", root.display()));
-        let ask =
-            serde_json::json!({ "cwd": "/x", "tool_name": "AskUserQuestion", "tool_input": {} })
-                .to_string();
         let v = vars(&root, &[]);
+        let orchestrator = vars(
+            &root,
+            &[("OVERBRIDGE_NAME", ""), ("OVERBRIDGE_TAB", "orch")],
+        );
 
         run_timed(&args(&["allow"]), &inside, &v, 100, Some(&|| 1.26)).unwrap();
         run_timed(&args(&["allow"]), &outside, &v, 200, Some(&|| 2.0)).unwrap();
-        run_timed(&args(&["allow"]), &ask, &v, 300, Some(&|| 3.0)).unwrap();
+        run_timed(
+            &args(&["allow"]),
+            &inside,
+            &orchestrator,
+            300,
+            Some(&|| 3.0),
+        )
+        .unwrap();
 
         assert_eq!(
             timing(&root),
@@ -895,7 +928,7 @@ mod tests {
     }
 
     #[test]
-    fn calls_rust_does_not_judge_are_skipped() {
+    fn the_ask_tool_is_judged_and_the_orchestrator_is_skipped() {
         let (_dir, root) = root();
         let ask =
             serde_json::json!({ "cwd": "/x", "tool_name": "AskUserQuestion", "tool_input": {} })
@@ -910,10 +943,7 @@ mod tests {
             .unwrap()
         };
 
-        assert_eq!(
-            skipped(&ask, &[]),
-            Outcome::Skipped("ship-ask needs the workspace state")
-        );
+        assert_eq!(skipped(&ask, &[]), Outcome::Matched);
         assert_eq!(
             skipped(
                 &read_of("/x"),

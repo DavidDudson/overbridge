@@ -1,0 +1,26 @@
+{
+  "name": "bash-native-advice-then-block",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "overbridge status && git worktree add ../x"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "native": {
+      "mode": "nudge",
+      "allow": [],
+      "who": "workspace",
+      "loaded": true
+    }
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "worktrees are managed by overbridge; `git worktree list` and `overbridge worktree ls` read them, `overbridge scratch-tree <repo> <rev>` makes a throwaway one, anything else is the user's"
+  }
+}
