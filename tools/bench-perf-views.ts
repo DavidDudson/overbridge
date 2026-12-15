@@ -45,6 +45,7 @@ try {
   console.log(files);
   console.log("TypeScript computeViews  p50 " + median(ts).toFixed(0) + " ms   (min " + Math.min(...ts).toFixed(0) + ")");
   console.log("Rust ob-history perf     p50 " + median(rs).toFixed(0) + " ms   (min " + Math.min(...rs).toFixed(0) + ", includes process start and the write)");
+  console.log("runs ms  ts: " + ts.map((x) => x.toFixed(0)).join(" / ") + "   rust: " + rs.map((x) => x.toFixed(0)).join(" / "));
   console.log("bytes equal: " + (readFileSync(out, "utf8") === tsText) + "  (" + tsText.length + " bytes)");
   process.exitCode = median(rs) < 200 ? 0 : 1;
 } finally {
