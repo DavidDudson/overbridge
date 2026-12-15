@@ -58,14 +58,20 @@ impl Timer {
         out
     }
 
-    /// The record of a run that ends now, at `at` ms since the epoch.
+    /// The record of a `hook` run that ends now, at `at` ms since the epoch.
     #[must_use]
     pub fn finish(&self, at: u64) -> Value {
+        self.finish_as(at, "hook", "ok")
+    }
+
+    /// The record of the hook command `hook` that ends now with `outcome`.
+    #[must_use]
+    pub fn finish_as(&self, at: u64, hook: &str, outcome: &str) -> Value {
         let mut record = Map::new();
 
         record.insert("kind".into(), "hook".into());
         record.insert("at".into(), at.into());
-        record.insert("hook".into(), "hook".into());
+        record.insert("hook".into(), hook.into());
         record.insert("event".into(), self.event.as_str().into());
 
         if let Some(tool) = self.tool.as_deref().filter(|t| !t.is_empty()) {
@@ -89,7 +95,7 @@ impl Timer {
                     .collect(),
             ),
         );
-        record.insert("outcome".into(), "ok".into());
+        record.insert("outcome".into(), outcome.into());
         record.insert("impl".into(), "rust".into());
 
         Value::Object(record)

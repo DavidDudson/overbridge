@@ -5,7 +5,7 @@
 import type { JsonObject } from "../src/json";
 
 /** `hook` is the recorder every event runs; `guard` is the PreToolUse guard that records too (`guard --record`). */
-export type HookCommand = "hook" | "guard";
+export type HookCommand = "hook" | "guard" | "agent-gate";
 
 export interface Payload {
   id: string;
@@ -27,6 +27,7 @@ export const CORPUS: readonly Payload[] = [
   { id: "user-prompt-submit", command: "hook", input: { ...base, hook_event_name: "UserPromptSubmit", prompt: "p" } },
   { id: "stop", command: "hook", input: { ...base, hook_event_name: "Stop", stop_hook_active: false } },
   { id: "session-start", command: "hook", input: { ...base, hook_event_name: "SessionStart", source: "startup" } },
+  { id: "agent-gate", command: "agent-gate", input: { ...base, hook_event_name: "PreToolUse", tool_name: "Agent", tool_input: { description: "d", prompt: "p", subagent_type: "general-purpose" }, tool_use_id: "t1" } },
 ];
 
 export type Arm = "a" | "b";
