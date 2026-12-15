@@ -102,6 +102,13 @@ describe("start", () => {
     expect(readState().workspaces["gh-app-14"]!.repos.app?.branch).toBe("feat/14-stale-name-0hv05c");
   });
 
+  test("unique: never keeps a taken plain name", () => {
+    const p = fakeProvider([{ id: "16", title: "Plain", url: "" }]);
+    const facts = () => ({ exists: true, openPr: false, mergedPr: true, claimed: false, ahead: 7 });
+    start("app", "16", undefined, { provider: p, plugins: noProblems, facts, mode: "never" });
+    expect(readState().workspaces["gh-app-16"]!.repos.app?.branch).toBe("feat/16-plain");
+  });
+
   test("--unique stamps a free name once", () => {
     const p = fakeProvider([{ id: "15", title: "Forced", url: "" }]);
     const facts = () => ({ exists: false, openPr: false, mergedPr: false, claimed: false, ahead: undefined });

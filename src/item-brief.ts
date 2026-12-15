@@ -137,7 +137,7 @@ export async function buildBrief(rawId: string, deps: BriefDeps): Promise<BriefR
 
   done.push(Step.Branch);
 
-  // prs: open PRs whose head is the proposed branch, that close the issue, or that name the id
+  // prs: open PRs whose head is the plain branch name, that close the issue, or that name the id
   const found = new Map<number, GhItem>();
   let mergedPr = false;
   let openOnBase = false;
@@ -197,7 +197,10 @@ export async function buildBrief(rawId: string, deps: BriefDeps): Promise<BriefR
       ahead: exists ? deps.ahead?.(base) : undefined,
     };
 
-    if (needsStamp(mode, facts)) proposed = deps.provider.branchName({ id, title, stamp: branchStamp((deps.now ?? Date.now)()) });
+    const claimedForItem = deps.claims().find((c) => deps.provider.idFromBranch(c.branch) === id);
+
+    if (claimedForItem && !facts.claimed) proposed = claimedForItem.branch;
+    else if (needsStamp(mode, facts)) proposed = deps.provider.branchName({ id, title, stamp: branchStamp((deps.now ?? Date.now)()) });
   } catch (e) {
     return fail(Step.Branch, e instanceof Error ? e.message : String(e), "overbridge item branch " + id + " --title " + shellQuote(title));
   }

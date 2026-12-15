@@ -2,7 +2,7 @@ import { AgentKind } from "./agent-kind";
 import { matchingRule } from "./agent-rules";
 import { checkout, createWorkspace, holdings, removeWorkspace } from "./commands";
 import { getRepo, type RepoSpec } from "./config";
-import { type BranchFacts, branchStamp, needsStamp } from "./branch-unique";
+import { type BranchFacts, branchStamp, needsStamp, type UniqueMode } from "./branch-unique";
 import * as git from "./git";
 import { thaw, thawDeps } from "./icebox";
 import { barePath, currentWorkspace, NAME_RE, worktreePath } from "./paths";
@@ -89,6 +89,8 @@ type StartDeps = {
   now?: () => number;
   /** What is known about a branch name; default reads the bare repo, `gh` and the claims. */
   facts?: (branch: string) => BranchFacts;
+  /** `branch.unique`; default the repo's committed config. */
+  mode?: UniqueMode;
 };
 
 /**
@@ -135,13 +137,10 @@ export function start(repo: string, id: string, prompt?: string, deps: StartDeps
   openWorkspace(name, repo, branch, { ...prompts, agent: newAgent(name, deps.plugins, deps.agent, { provider, id }), zeroComments: deps.zeroComments }, deps.mux);
 }
 
-/**
- * The branch a started workspace gets: the item's deterministic name, or that name with a time stamp when a branch
- * of that name is taken and is not live (`branch.unique`, `--unique`). A workspace that already holds the item keeps its name.
- */
+/** A taken branch name that is not live gets a time stamp (`branch.unique`, `--unique`); a workspace already holding the item keeps its name. */
 function startBranch(spec: RepoSpec, repo: string, provider: Provider, id: string, title: string, state: State, deps: StartDeps): string {
   const base = provider.branchName({ id, title });
-  const mode = committedConfig(spec).branch.unique;
+  const mode = deps.mode ?? committedConfig(spec).branch.unique;
 
   if (mode === "never" && !deps.unique) return base;
 
@@ -158,10 +157,11 @@ function branchFacts(spec: RepoSpec, repo: string, branch: string, state: State)
   const exists = remote || hasRef(repo, `refs/heads/${branch}`);
   const slug = ownerRepo(spec.url);
 
-  const prs = (prState: string) => {
+  // an unreadable PR state counts as a PR, so a failed `gh` keeps the plain name instead of stamping a live branch
+  const hasPr = (prState: string) => {
     const r = slug ? run(["gh", "pr", "list", "-R", slug, "--head", branch, "--state", prState, "--json", "number", "--limit", "1"]) : undefined;
 
-    return r?.ok === true && r.stdout.trim() !== "" && r.stdout.trim() !== "[]";
+    return r === undefined ? false : !r.ok || (r.stdout.trim() !== "" && r.stdout.trim() !== "[]");
   };
 
   let ahead: number | undefined;
@@ -173,7 +173,7 @@ function branchFacts(spec: RepoSpec, repo: string, branch: string, state: State)
 
   const claimed = Object.values(state.workspaces).some((w) => w.repos[repo]?.branch === branch);
 
-  return { exists, openPr: exists && prs("open"), mergedPr: exists && prs("merged"), claimed, ahead };
+  return { exists, openPr: exists && hasPr("open"), mergedPr: exists && hasPr("merged"), claimed, ahead };
 }
 
 /**

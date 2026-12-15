@@ -60,6 +60,13 @@ describe("item brief branch name", () => {
     expect(b.ok && b.proposedBranch).toBe(want);
   });
 
+  test("a claimed stamped branch is proposed again, not a new stamp", async () => {
+    const claims = () => [{ ws: "w", repo: "r", branch: "feat/12-add-dark-mode-0hv05c" }];
+    const { deps } = stale({ claims, branches: () => ["main", "origin/feat/12-add-dark-mode", "feat/12-add-dark-mode-0hv05c"] });
+    const b = await buildBrief("12", deps);
+    expect(b.ok && b.proposedBranch).toBe("feat/12-add-dark-mode-0hv05c");
+  });
+
   test("a free name is not stamped", async () => {
     const { deps } = stale({ branches: () => ["main"] });
     const b = await buildBrief("12", deps);
