@@ -12,10 +12,11 @@ use ob_proc::model::ProcInfo;
 use tokio::runtime::Handle;
 
 use crate::pass::{Marker, PassName, TickDeps, clear_marker, due_passes, run_passes, write_marker};
+use crate::reclaim_run::{self, Taken};
 use crate::{usage_pass, usage_record};
 
 /// The passes obd can run in-process; `--own-pass` rejects any other.
-pub const SUPPORTED: [PassName; 1] = [PassName::Usage];
+pub const SUPPORTED: [PassName; 2] = [PassName::Usage, PassName::Reclaim];
 
 /// The real dependencies of one tick.
 #[derive(Debug)]
@@ -25,6 +26,8 @@ struct SystemDeps {
     interval_ms: f64,
     rt: Handle,
     started: Instant,
+    /// The usage pass's sample of this tick, which the reclaim pass reuses.
+    taken: Option<Taken>,
 }
 
 impl TickDeps for SystemDeps {
@@ -38,7 +41,12 @@ impl TickDeps for SystemDeps {
         match (pass, procs) {
             (PassName::Usage, Some(procs)) => {
                 let now = now_ms();
+                let measured = reclaim_run::measured(&self.meta, now);
                 let snapshot = usage_pass::sample(&self.root, &self.meta, procs, now);
+                self.taken = Some(Taken {
+                    snapshot: snapshot.clone(),
+                    measured,
+                });
                 usage_pass::write_usage(&self.meta, &snapshot).map_err(|e| e.to_string())?;
                 // the series is a view: a failing append never fails the pass that writes usage.json
                 let deps = usage_record::RecordDeps {
@@ -53,6 +61,15 @@ impl TickDeps for SystemDeps {
                 }
                 Ok(())
             }
+            (PassName::Reclaim, Some(procs)) => reclaim_run::run(
+                &self.root,
+                &self.meta,
+                &self.rt,
+                procs,
+                self.taken.as_ref(),
+                now_ms(),
+                false,
+            ),
             _ => Err(format!("the {} pass is not ported yet", pass.name())),
         }
     }
@@ -103,8 +120,15 @@ impl Drop for BusyGuard {
 }
 
 impl Ticker {
+    /// Hand the passes back, and let go of what the reclaim loop holds stopped: a stopped tree has no one left to continue it.
     pub fn retire(&self) {
         clear_marker(&self.meta, self.pid);
+        if self.owned.contains(&PassName::Reclaim) {
+            let resumed = reclaim_run::resume_sleepers(&self.meta, &Handle::current());
+            if !resumed.is_empty() {
+                tracing::info!(workspaces = ?resumed, "continued what the reclaim loop held stopped");
+            }
+        }
     }
 
     /// Publish the marker with a fresh heartbeat. The TS server hands the passes back once it is older than
@@ -156,6 +180,7 @@ impl Ticker {
                     interval_ms: this.interval_ms,
                     rt,
                     started: Instant::now(),
+                    taken: None,
                 };
                 run_passes(&due, &mut deps)
             };

@@ -1913,6 +1913,7 @@ dependencies = [
  "hyper-util",
  "ob-config",
  "ob-history",
+ "ob-mux",
  "ob-proc",
  "ob-proto",
  "pretty_assertions",

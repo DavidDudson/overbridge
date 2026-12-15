@@ -154,14 +154,20 @@ pub fn load1() -> Option<f64> {
 }
 
 /// A machine sample from this read and the one before it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MachineSample {
     pub at: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cpu_percent: Option<f64>,
     pub mem_used_percent: f64,
     pub mem_avail_kb: f64,
     pub mem_total_kb: f64,
     pub swap_used_percent: f64,
+    /// Pages swapped in plus out per second since the last sample; `None` on a first sample.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swap_rate: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub psi: Option<Psi>,
 }
 
@@ -176,9 +182,15 @@ pub fn sample_of(now: &MachineRaw, before: Option<&MachineRaw>) -> MachineSample
     } else {
         0.0
     };
+    let dt = before.map_or(0.0, |b| (now.at - b.at) / 1000.0);
+    let swap_rate = before
+        .filter(|_| dt > 0.0)
+        .and_then(|b| Some((now.swap_pages? - b.swap_pages?) / dt))
+        .map(|r| r.max(0.0));
     MachineSample {
         at: now.at,
         cpu_percent,
+        swap_rate,
         mem_used_percent: used,
         mem_avail_kb: now.mem_avail_kb,
         mem_total_kb: now.mem_total_kb,
