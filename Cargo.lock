@@ -1753,6 +1753,7 @@ name = "ob-guard"
 version = "0.0.0"
 dependencies = [
  "ob-config",
+ "ob-history",
  "ob-proto",
  "ob-shellview",
  "ob-testkit",

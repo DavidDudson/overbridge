@@ -1,7 +1,10 @@
 import { type HookRow, type MissingPre, type Offender, hookRecords, hookRows, missingPre, msText, sumMissing, worstOffenders } from "./hook-stats";
+import { type ShadowSummary, shadowLine, shadowSummary } from "./shadow-stats";
+import { type ShadowEvidence, readShadowEvidence } from "./shadow-stats-run";
 import { historyStore, type HistoryStore } from "./history";
 import { hookTimingStore } from "./hook-timing";
 import { Action, Keyset, legendOf } from "./keys";
+import { VIEW_CHROME } from "./perf-views";
 import { type Column, ColumnKind, markCell, type SortState, sortRows, sortTitle } from "./table-sort";
 import { bold, boxBottom, boxRow, boxTop, dim, fit, inverse } from "./term";
 
@@ -35,11 +38,16 @@ export const HOOK_DEFAULT: SortState = { column: "p95", desc: true };
 /** The rows ordered by `sort`; equal rows keep the slowest-first order of `hookRows`. */
 export const listHooks = (rows: readonly HookRow[], sort: SortState | undefined = HOOK_DEFAULT): HookRow[] => sortRows([...rows], HOOK_COLUMNS, sort);
 
+/** The rows the view reserves around the hook list: the shared view chrome and the shadow gate line. */
+export const HOOKS_CHROME = VIEW_CHROME + 1;
+
 /** What the view shows for a window. */
 export interface HookView {
   rows: readonly HookRow[];
   offenders: readonly Offender[];
   missing: MissingPre;
+  /** The shadow comparison of the Rust guard and its cutover gate, over every record kept rather than the window; undefined when shadow has produced nothing. */
+  shadow?: ShadowSummary;
 }
 
 export const EMPTY_HOOKS: HookView = { rows: [], offenders: [], missing: { calls: 0, missing: 0 } };
@@ -47,14 +55,20 @@ export const EMPTY_HOOKS: HookView = { rows: [], offenders: [], missing: { calls
 const OFFENDERS = 5;
 
 /** The view for the window that starts at `sinceMs` (0 for all). */
-export function hookView(sinceMs: number, timing: HistoryStore = hookTimingStore(), history: HistoryStore = historyStore()): HookView {
+export function hookView(sinceMs: number, timing: HistoryStore = hookTimingStore(), history: HistoryStore = historyStore(), shadow: () => ShadowEvidence = readShadowEvidence): HookView {
   const records = timing.workspaces().flatMap((ws) => hookRecords(ws, timing.read(ws, sinceMs)));
+  const evidence = shadow();
+  const gate = shadowSummary(evidence.records, evidence.runs);
 
-  return {
+  const view: HookView = {
     rows: hookRows(records),
     offenders: worstOffenders(records, OFFENDERS),
     missing: sumMissing(history.workspaces().map((ws) => missingPre(history.read(ws, sinceMs), sinceMs))),
   };
+
+  if (gate) view.shadow = gate;
+
+  return view;
 }
 
 const line = (r: HookRow) => `${r.hook.padEnd(10)} ${(r.event || "?").padEnd(18)} ${r.impl.padEnd(4)} ${String(r.runs).padStart(6)} ${msText(r.p50).padStart(7)} ${msText(r.p95).padStart(7)} ${msText(r.max).padStart(7)} ${msText(r.bootP95).padStart(9)} ${String(r.blocked).padStart(6)} ${String(r.errors).padStart(6)}`;
@@ -80,6 +94,7 @@ export function renderHooks(view: HookView, list: readonly HookRow[], selected: 
   rows.push(boxRow(fit(r ? `stage   the slowest ${r.hook} ${r.event || "?"} run spent most of its time in ${r.worstStage}` : "", inner)));
   rows.push(boxRow(fit(worst ? `slowest ${msText(worst.ms)} ${worst.hook} ${worst.impl} ${worst.event || "?"}${worst.tool ? ` ${worst.tool}` : ""} in ${worst.ws}: ${worst.stage} ${msText(worst.stageMs)}` : "", inner)));
   rows.push(boxRow(fit(view.missing.calls ? `no PreToolUse recorded for ${view.missing.missing} of ${view.missing.calls} tool calls (a hook killed at its timeout, or one that never started)` : "", inner)));
+  rows.push(boxRow(fit(view.shadow ? shadowLine(view.shadow) : "", inner)));
   rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfHooks, { [Action.Sort]: "order", [Action.Refresh]: "reload" })}   w window`, inner))));
   rows.push(boxBottom(width, `${list.length} hook event${list.length === 1 ? "" : "s"}, ${list.reduce((n, x) => n + x.runs, 0)} runs`));
 

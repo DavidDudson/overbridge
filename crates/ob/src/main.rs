@@ -52,6 +52,7 @@ fn guard_shadow(args: &[std::ffi::OsString]) {
         .skip(1)
         .filter_map(|a| a.to_str().map(str::to_owned))
         .collect();
+    let started = std::time::Instant::now();
     let vars = |k: &str| std::env::var(k).ok();
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -59,7 +60,11 @@ fn guard_shadow(args: &[std::ffi::OsString]) {
     let mut payload = String::new();
     let outcome = std::io::Read::read_to_string(&mut std::io::stdin(), &mut payload)
         .map_err(|e| format!("stdin: {e}"))
-        .and_then(|_| ob_guard::shadow::run(&words, &payload, &vars, now));
+        .and_then(|_| {
+            let elapsed = || started.elapsed().as_secs_f64() * 1000.0;
+
+            ob_guard::shadow::run_timed(&words, &payload, &vars, now, Some(&elapsed))
+        });
 
     if let Err(error) = outcome {
         ob_guard::shadow::record_error(&vars, &error, now);
