@@ -24,8 +24,8 @@ ob-smoke = 0
 ob-testkit = 0
 ob-turn = 0
 ob-units = 0
-obd = 0
-obd-client = 1
+obd = 1
+obd-client = 2
 xtask = 0
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,

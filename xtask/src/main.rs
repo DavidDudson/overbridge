@@ -7,7 +7,8 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo xtask arch | cargo xtask budget [--runs N] [--skip-time] [--enforce]";
+const USAGE: &str =
+    "usage: cargo xtask arch | cargo xtask budget [--runs N] [--skip-time] [--enforce]";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
