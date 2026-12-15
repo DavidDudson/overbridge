@@ -3,7 +3,10 @@
 use schemars::{JsonSchema, schema_for};
 use serde_json::{Map, Value};
 
+use crate::agent::{AgentFile, TurnSummary};
+use crate::history::HistoryRecord;
 use crate::hook::{HookDecision, HookInput, HookOutput};
+use crate::state::State;
 
 /// Rebuilds `value` with every object's keys sorted. `serde_json`'s `preserve_order` is a workspace-wide
 /// feature (ob-gh turns it on), so without this a workspace build emits insertion order and a
@@ -35,6 +38,10 @@ pub fn all() -> Vec<(&'static str, Value)> {
         ("hook-input", schema_of::<HookInput>()),
         ("hook-output", schema_of::<HookOutput>()),
         ("hook-decision", schema_of::<HookDecision>()),
+        ("state", schema_of::<State>()),
+        ("agent-state", schema_of::<AgentFile>()),
+        ("agent-turn", schema_of::<TurnSummary>()),
+        ("history-record", schema_of::<HistoryRecord>()),
     ]
 }
 
@@ -47,7 +54,18 @@ mod tests {
     fn exports_every_schema_once_and_non_null() {
         let all = all();
         let names: Vec<_> = all.iter().map(|(n, _)| *n).collect();
-        assert_eq!(names, ["hook-input", "hook-output", "hook-decision"]);
+        assert_eq!(
+            names,
+            [
+                "hook-input",
+                "hook-output",
+                "hook-decision",
+                "state",
+                "agent-state",
+                "agent-turn",
+                "history-record"
+            ]
+        );
         assert!(
             all.iter().all(|(_, s)| s.get("$schema").is_some()),
             "each schema names its draft"

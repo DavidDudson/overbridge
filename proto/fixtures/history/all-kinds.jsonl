@@ -1,0 +1,28 @@
+{"kind":"claude","at":1760000000000,"event":"PreToolUse","tool":"Bash","id":"t1","cls":"test","label":"just check","pattern":"just check","segs":2,"pipes":1,"script":{"interp":"python3","bytes":120,"imports":["json"],"reads":1,"writes":0,"json":true}}
+{"kind":"claude","at":1760000000100,"event":"PostToolUse","tool":"Bash","id":"t1","out":400,"err":0,"lines":12}
+{"kind":"claude","at":1760000000200,"event":"PostToolUseFailure","tool":"Bash","id":"t2","fail":"exit 2: bad flag"}
+{"kind":"claude","at":1760000000300,"event":"UserPromptSubmit","session":"s1","chars":42,"auto":true}
+{"kind":"claude","at":1760000000400,"event":"Notification","ntype":"permission_prompt"}
+{"kind":"claude","at":1760000000500,"event":"SessionStart","session":"s1","source":"compact"}
+{"kind":"claude","at":1760000000600,"event":"PreCompact","trigger":"auto"}
+{"kind":"claude","at":1760000000700,"event":"SubagentStop","agent":"a1","atype":"Explore"}
+{"kind":"claude","at":1760000000800,"event":"Teleport","tool":"Bash","newField":{"a":1}}
+{"kind":"check","at":1760000001000,"repo":"app","command":"just test","full":"just test","group":"test","cls":"test","queuedMs":1200,"waitsMs":{"queue":900,"heavy":300.5},"heavy":true,"runMs":45000,"exit":0,"killed":true,"limitS":600,"nx":{"hit":3,"miss":1,"replay":0,"startupMs":850.25,"daemon":true}}
+{"kind":"usage","at":1760000002000,"input":10,"output":20,"cacheCreate":30,"cacheCreate1h":5,"cacheRead":400,"thinking":7,"calls":3,"webSearch":0,"webFetch":1,"models":{"claude-sonnet-5-5":3},"lastContext":430,"peakContext":460,"sidechainCalls":1,"byModel":{"claude-sonnet-5-5":{"input":10,"output":20,"cacheCreate":30,"cacheCreate1h":5,"cacheRead":400,"thinking":7,"calls":3,"webSearch":0,"webFetch":1}},"compactions":[{"trigger":"auto","before":900000,"after":20000},{}],"session":"s1"}
+{"kind":"context","at":1760000002001,"start":1000,"end":1500,"added":500,"calls":[{"id":"t1","tool":"Read","before":1000,"after":1200,"added":200},{"id":"t2","before":1200}],"loads":[{"kind":"nested","src":"~/x/CLAUDE.md","tokens":300,"call":"t1"},{"kind":"session","src":"skills","tokens":50}]}
+{"kind":"subagent","at":1760000003000,"agent":"a1","atype":"Explore","usage":{"input":1,"output":2,"cacheCreate":3,"cacheCreate1h":0,"cacheRead":4,"thinking":0,"calls":1,"webSearch":0,"webFetch":0,"models":{"m":1},"lastContext":8,"peakContext":9,"sidechainCalls":0}}
+{"kind":"review","at":1760000004000,"repo":"app","branch":"feat/1","head":"abc","tree":"def","pr":5,"lines":120,"own":true,"reviewers":[{"name":"code-review","inScope":true,"found":{"changeRequested":1,"nit":2,"future":0},"kept":{"changeRequested":1,"nit":1,"future":0},"status":"ok","startedAt":1760000003000,"endedAt":1760000003900,"ms":900,"queueMs":10.5,"effort":"medium","model":"m","tokens":1000,"costUsd":0.0123,"findings":[{"id":"f1","severity":"change-requested","category":"bug","file":"a.ts","line":3,"summary":"s","outcome":"fixed"}]},{"name":"security","inScope":false,"found":{"changeRequested":0,"nit":0,"future":0},"kept":{"changeRequested":0,"nit":0,"future":0}}],"skipped":["perf"],"run":"r1","base":"main","trigger":"ship-pr","startedAt":1760000003000,"wallMs":1000,"status":"ok","skippedWhy":[{"name":"perf","reason":"no match"}],"codeReview":true,"panel":"guards","costUsd":0.5,"derived":true}
+{"kind":"review-outcome","at":1760000005000,"run":"r1","outcomes":[{"id":"f1","outcome":"confirmed"}],"inferred":true}
+{"kind":"stage","at":1760000006000,"stage":"implement","cell":"active","from":"plan"}
+{"kind":"reclaim","at":1760000007000,"reason":"cpu","cpuPercent":81.5,"memPercent":12,"procs":4,"killed":["cargo build"],"told":true,"action":"sleep","command":"cargo build --release","sleptMs":30000}
+{"kind":"denial","at":1760000008000,"source":"guard","tool":"Bash","rule":"guard:git-switch","reason":"no switching","cls":"git"}
+{"kind":"audit","at":1760000009000,"action":"pr-reply","target":"PRRT_1 #5","ok":false,"detail":"refused"}
+{"kind":"request","at":1760000010000,"event":"ran","program":"nix","decision":"once","tainted":false,"exit":null,"ms":120}
+{"kind":"request","at":1760000010100,"event":"ran","program":"nix","tainted":true,"exit":1}
+{"kind":"hook","at":1760000011000,"hook":"hook","event":"Stop","tool":"Bash","ms":139.3,"boot":22.7,"stages":{"parse":23.1,"rules":15,"write":35},"outcome":"timeout","impl":"rust"}
+{"kind":"job","at":1760000012000,"job":"watch","ms":350,"outcome":"ok","exit":0,"cpuMs":12.5,"children":2,"gh":3}
+{"kind":"engine-error","at":1760000013000,"fp":"ab12","component":"watch","message":"boom","frame":"f x.ts","stack":"Error: boom\n    at f (x.ts:1:1)","count":3,"ws":"ENG-1","op":{"cmd":"gh","argv":"pr view","exit":null,"ms":1000,"timeout":true},"build":"abc","fatal":false}
+{"kind":"usage-sample","at":1760000014000,"rssKb":123456,"cpu":12.5,"procs":7}
+{"kind":"machine-sample","at":1760000015000,"cpu":40.25,"load1":1.5,"memUsedPercent":55,"memAvailKb":7000000,"memTotalKb":16000000,"swapUsedPercent":0,"psiMemory":0.1,"psiCpu":2,"psiIo":0}
+{"kind":"limit-sample","at":1760000016000,"fiveHour":{"pct":42.5,"resetsAt":1760003600},"weekly":{"pct":10,"resetsAt":1760500000}}
+{"kind":"warp-drive","at":1760000017000,"anything":[1,2,{"b":1,"a":2}]}
