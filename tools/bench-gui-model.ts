@@ -29,16 +29,18 @@ const files = [
   { repo: "lib", path: "y.ts", added: 4, deleted: 4 },
   { repo: "app", path: "z.ts", added: 2, deleted: 2 },
 ];
+
 const turnsText = JSON.stringify({ ws: "ws1", ring: Array.from({ length: ROWS }, (_, n) => ({ at: n, start: { app: "abc", lib: "def" }, end: { app: "123", lib: "456" }, prompt: `fix the bug ${n}`, endedAt: n, files })) });
 
 /** The p50 and p95 in microseconds of parsing `input`, building a model from it and serializing it. */
-function measure(input: string, build: (parsed: never) => unknown): [number, number, number] {
+function measure<Model extends object>(input: string, build: (parsed: never) => Model): [number, number, number] {
   const micros: number[] = [];
   let bytes = 0;
 
   for (let i = 0; i < RUNS; i++) {
     const start = performance.now();
 
+    // SAFETY: each caller passes the text of the value its own `build` is typed to take.
     bytes = JSON.stringify(build(JSON.parse(input) as never)).length;
     micros.push(Math.round((performance.now() - start) * 1000));
   }
