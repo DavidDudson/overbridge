@@ -8,9 +8,15 @@ pub const UNRESOLVABLE: &str = "/dev/null/unresolvable";
 
 /// `p` made absolute against `base` and normalised without touching the disk, as `path.resolve` does.
 pub fn resolve(base: &Path, p: &Path) -> PathBuf {
+    let joined = base.join(p);
+    let joined = if joined.is_absolute() {
+        joined
+    } else {
+        std::env::current_dir().unwrap_or_default().join(joined)
+    };
     let mut out = PathBuf::new();
 
-    for c in base.join(p).components() {
+    for c in joined.components() {
         match c {
             Component::ParentDir => {
                 out.pop();

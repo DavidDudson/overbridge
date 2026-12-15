@@ -221,30 +221,65 @@ fn compared(
     }))
 }
 
-/// Append `record` to `<meta>/guard-shadow/<ws>.jsonl`.
+/// A file past this size takes no more records: a rule the port gets wrong would otherwise write one line per call for as long as shadow stays on.
+const MAX_LOG_BYTES: u64 = 1 << 20;
+
+/// The file stem for `ws`: a name with a path separator or `..` is not a workspace name, so it is `unbound`.
+fn log_name(ws: &str) -> &str {
+    if ws.is_empty() || ws.contains('/') || ws.contains("..") {
+        "unbound"
+    } else {
+        ws
+    }
+}
+
+/// Append `record` to `<meta>/guard-shadow/<ws>.jsonl` (0600, in a 0700 folder), unless the file has reached its size cap.
 ///
 /// # Errors
 /// The folder or the file cannot be written.
 pub fn append(meta: &Path, record: &Value) -> Result<(), String> {
-    let ws = record
-        .get("ws")
-        .and_then(Value::as_str)
-        .filter(|w| !w.is_empty())
-        .unwrap_or("unbound");
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+
+    let ws = log_name(record.get("ws").and_then(Value::as_str).unwrap_or_default());
     let dir = meta.join("guard-shadow");
 
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?;
 
     let file = dir.join(format!("{ws}.jsonl"));
+
+    if std::fs::metadata(&file).is_ok_and(|m| m.len() >= MAX_LOG_BYTES) {
+        return Ok(());
+    }
+
     let mut out = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
+        .mode(0o600)
         .open(&file)
         .map_err(|e| format!("{}: {e}", file.display()))?;
 
     // one write, so concurrent shadow runs interleave whole lines
     out.write_all(format!("{record}\n").as_bytes())
         .map_err(|e| format!("{}: {e}", file.display()))
+}
+
+/// Record that a shadow run failed (`kind: "error"`), so an empty folder means the two guards agreed and not that Rust never ran.
+/// Best effort: when even this cannot be written there is nowhere left to say so.
+pub fn record_error(vars: &dyn Vars, error: &str, now_ms: u128) {
+    let Some(home) = vars.get("HOME") else { return };
+    let root = root_of(vars, Path::new(&home));
+    let record = json!({
+        "at": u64::try_from(now_ms).unwrap_or(u64::MAX),
+        "ws": vars.get("OVERBRIDGE_NAME").unwrap_or_default(),
+        "kind": "error",
+        "error": error,
+    });
+
+    drop(append(&root.join(".overbridge"), &record));
 }
 
 /// The whole run for this process: `args` after `guard-shadow`, the payload from `stdin`.
@@ -474,5 +509,103 @@ mod tests {
             parse_args(&["--nope".into(), "x".into()]).is_err(),
             "unknown flag"
         );
+    }
+
+    #[test]
+    fn the_workspace_comes_from_the_folder_when_no_name_is_set() {
+        let (_dir, root) = root();
+        let no_name = |cwd: &str| {
+            let payload = serde_json::json!({ "cwd": cwd, "tool_name": "Read", "tool_input": { "file_path": "/elsewhere/a" } }).to_string();
+
+            compare(
+                &payload,
+                &parse_args(&args(&["allow"])).unwrap(),
+                &vars(&root, &[("OVERBRIDGE_NAME", "")]),
+                1,
+            )
+            .unwrap()
+        };
+        let under = |p: &str| root.join(p).display().to_string();
+
+        assert_eq!(
+            workspace_of(&root, &root.join("ws1/app")),
+            Some("ws1".to_owned())
+        );
+        assert_eq!(workspace_of(&root, &root.join(".overbridge/x")), None);
+        assert_eq!(workspace_of(&root, Path::new("/elsewhere")), None);
+        assert_eq!(
+            no_name(&under("ws1/app")),
+            Outcome::Matched,
+            "a call in ws1 is judged and allowed"
+        );
+        assert_eq!(
+            no_name("/elsewhere"),
+            Outcome::Matched,
+            "outside every workspace nothing is judged"
+        );
+    }
+
+    #[test]
+    fn a_legacy_variable_is_skipped_and_odd_names_are_unbound() {
+        let (_dir, root) = root();
+        let legacy = compare(
+            &read_of("/x"),
+            &parse_args(&args(&["allow"])).unwrap(),
+            &vars(&root, &[("WS_NAME", "a"), ("OVERBRIDGE_NAME", "")]),
+            1,
+        );
+
+        assert_eq!(
+            legacy,
+            Ok(Outcome::Matched),
+            "an empty OVERBRIDGE_NAME is set, so it is not legacy-only"
+        );
+
+        let ws_name_only = |key: &str| (key == "WS_NAME").then(|| "x".to_owned());
+        assert_eq!(
+            compare(
+                &read_of("/x"),
+                &parse_args(&args(&["allow"])).unwrap(),
+                &ws_name_only,
+                1
+            ),
+            Ok(Outcome::Skipped("legacy variable"))
+        );
+
+        let meta = root.join(".overbridge");
+        append(&meta, &serde_json::json!({ "ws": "../x" })).unwrap();
+        append(&meta, &serde_json::json!({ "ws": "" })).unwrap();
+
+        assert_eq!(
+            std::fs::read_to_string(meta.join("guard-shadow/unbound.jsonl"))
+                .unwrap()
+                .lines()
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn a_failed_run_leaves_an_error_record_and_a_full_log_takes_no_more() {
+        let (_dir, root) = root();
+
+        record_error(&vars(&root, &[]), "payload: bad", 3);
+
+        assert_eq!(
+            records(&root),
+            vec![
+                serde_json::json!({ "at": 3, "ws": "ws1", "kind": "error", "error": "payload: bad" })
+            ]
+        );
+
+        let log = root.join(".overbridge/guard-shadow/ws1.jsonl");
+        std::fs::write(&log, vec![b'x'; usize::try_from(MAX_LOG_BYTES).unwrap()]).unwrap();
+        append(
+            &root.join(".overbridge"),
+            &serde_json::json!({ "ws": "ws1" }),
+        )
+        .unwrap();
+
+        assert_eq!(std::fs::metadata(&log).unwrap().len(), MAX_LOG_BYTES);
     }
 }

@@ -13,7 +13,7 @@ use crate::paths::{expand_in, is_inside, join, real_path};
 pub enum Verdict {
     Allow,
     Block(String),
-    /// A rule this crate does not judge yet (Bash text, the ship-ask state); nothing is compared.
+    /// A rule this crate does not decide (Bash text, the ship-ask state); nothing is compared.
     Deferred(&'static str),
 }
 
@@ -37,6 +37,8 @@ const PATH_KEYS: [&str; 3] = ["file_path", "path", "notebook_path"];
 /// The name of the tool agy's unreadable calls are given (`UNREADABLE_TOOL`).
 const UNREADABLE_TOOL: &str = "AgyUnreadable";
 const ASK_TOOL: &str = "AskUserQuestion";
+const BASH_TOOL: &str = "Bash";
+const GLOB_TOOL: &str = "Glob";
 
 const PROPOSE_CALL: &str = "the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`)";
 
@@ -55,7 +57,7 @@ fn root_config(root: &Path) -> PathBuf {
     real_path(&join(&real_path(root), &["config.yml"]))
 }
 
-/// Why the call is blocked, or [`Verdict::Allow`]. `cwd` is the folder the call runs in when the payload names none.
+/// Why the call is blocked, or [`Verdict::Allow`]. A payload with no `cwd` runs in the workspace folder.
 pub fn check(input: &HookInput, ctx: &Ctx) -> Verdict {
     let root_path = real_path(&ctx.root);
     let ws_path = real_path(&join(&ctx.root, &[&ctx.ws]));
@@ -85,7 +87,7 @@ pub fn check(input: &HookInput, ctx: &Ctx) -> Verdict {
         return Verdict::Deferred("ship-ask needs the workspace state");
     }
 
-    if tool == "Bash" {
+    if tool == BASH_TOOL {
         return Verdict::Deferred("bash rules");
     }
 
@@ -117,7 +119,7 @@ pub fn check(input: &HookInput, ctx: &Ctx) -> Verdict {
         paths.extend(listed.iter().filter_map(Value::as_str).map(str::to_owned));
     }
 
-    if tool == "Glob"
+    if tool == GLOB_TOOL
         && let Some(pattern) = string_field(ti, "pattern").filter(|p| p.starts_with(['~', '/']))
     {
         paths.push(pattern.to_owned());

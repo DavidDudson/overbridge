@@ -44,28 +44,26 @@ fn main() -> Result<()> {
     })
 }
 
-/// The Rust guard's shadow run over the payload on stdin. It has no one to tell: a failure is dropped, since the TypeScript guard has answered.
-#[allow(
-    clippy::let_underscore_must_use,
-    reason = "the TypeScript guard has answered; a failed shadow run has no one to tell"
-)]
+/// The Rust guard's shadow run over the payload on stdin. The TypeScript guard has already answered, so a failure is
+/// recorded (`kind: "error"` in the shadow folder) rather than reported: an empty folder must mean the two agreed.
 fn guard_shadow(args: &[std::ffi::OsString]) {
     let words: Vec<String> = args
         .iter()
         .skip(1)
         .filter_map(|a| a.to_str().map(str::to_owned))
         .collect();
-    let mut payload = String::new();
-
-    if std::io::Read::read_to_string(&mut std::io::stdin(), &mut payload).is_err() {
-        return;
-    }
-
+    let vars = |k: &str| std::env::var(k).ok();
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis());
+    let mut payload = String::new();
+    let outcome = std::io::Read::read_to_string(&mut std::io::stdin(), &mut payload)
+        .map_err(|e| format!("stdin: {e}"))
+        .and_then(|_| ob_guard::shadow::run(&words, &payload, &vars, now));
 
-    let _ = ob_guard::shadow::run(&words, &payload, &|k: &str| std::env::var(k).ok(), now);
+    if let Err(error) = outcome {
+        ob_guard::shadow::record_error(&vars, &error, now);
+    }
 }
 
 /// What a ported command prints, when `rust.cli` is `on` and Rust can answer it; None runs the TypeScript CLI.

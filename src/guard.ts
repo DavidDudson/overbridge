@@ -38,6 +38,7 @@ import { isAdmin } from "./admin";
 import { awaitsLocalReview, hasPr } from "./cleanup-mark";
 import { asksToShip, SHIP_ASK_REASON } from "./ship-ask";
 import { shadowWanted, spawnShadow } from "./guard-shadow";
+import type { RustMode } from "./project-config";
 
 /** `agent_cwd` is set for agy, whose tool calls can name their own folder in `cwd`; the workspace comes from it. */
 export type HookInput = { hook_event_name?: string; cwd?: string; agent_cwd?: string; tool_name?: string; tool_input?: JsonObject };
@@ -494,7 +495,7 @@ export async function guardMain(agent: AgentKind = AgentKind.Claude, opts: Guard
 }
 
 /** `rust.hook` from the root config; `off` when it cannot be read (the guard already failed closed on that). */
-function shadowMode(layersOf: LayersOf): "off" | "shadow" | "on" {
+function shadowMode(layersOf: LayersOf): RustMode {
   try {
     return layersOf().rust.hook;
   } catch {

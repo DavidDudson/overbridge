@@ -1956,7 +1956,7 @@ rust:
 `ob` is the Rust entry point: it dispatches each command to Rust or TypeScript by that block and runs the TypeScript CLI (`OVERBRIDGE_TS`, default
 `overbridge` on `PATH`) for everything not ported yet. With `cli: on`, `ob` answers `status` (`st`), `config get` and `repo ls` itself, byte for byte what the TypeScript CLI prints, and hands anything it cannot judge (a workspace being removed, an unset config key, a root `owners` layer, an error) to TypeScript. `nix build .#ob` builds it with the TypeScript CLI wired in.
 
-With `hook: shadow`, the TypeScript guard still decides every tool call; for Claude's Read, Glob, Grep, LS, Write, Edit, MultiEdit and NotebookEdit calls it also starts `ob guard-shadow` in the background, which decides the same call in Rust and appends a record to `<meta>/guard-shadow/<workspace>.jsonl` when the answer differs. Set `hook: off` (or `OVERBRIDGE_NO_RUST=1`) to stop it.
+With `hook: shadow`, the TypeScript guard still decides every tool call; for Claude's Read, Glob, Grep, LS, Write, Edit, MultiEdit and NotebookEdit calls it also starts `ob guard-shadow` in the background, which decides the same call in Rust and appends a record to `<meta>/guard-shadow/<workspace>.jsonl` when the answer differs. Set `hook: off` (or `OVERBRIDGE_NO_RUST=1`) to stop it. `OVERBRIDGE_OB` names the `ob` binary it runs (default `ob` on `PATH`); a record is written only for a difference, and a run that failed leaves a `kind: "error"` record, so an empty folder means the two agreed.
 
 ### Engine logs and internal errors (`overbridge logs`)
 
