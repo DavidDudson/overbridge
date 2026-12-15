@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { shadowArgv, shadowWanted } from "../src/guard-shadow";
+import { bashReasonKey, shadowArgv, shadowWanted } from "../src/guard-shadow";
 
 describe("shadowWanted", () => {
   test.each([
@@ -14,6 +14,16 @@ describe("shadowWanted", () => {
     ["no tool name", "shadow", {}, undefined, true, false],
   ] as const)("%s", (_name, mode, env, tool, claude, want) => {
     expect(shadowWanted(mode, env, tool, claude)).toBe(want);
+  });
+});
+
+describe("bashReasonKey", () => {
+  test.each([
+    ["", "key:cbf29ce484222325"],
+    ["a", "key:af63dc4c8601ec8c"],
+    ["é", "key:0ac21707b7181e01"],
+  ])("%j", (reason, key) => {
+    expect(bashReasonKey(reason)).toBe(key);
   });
 });
 

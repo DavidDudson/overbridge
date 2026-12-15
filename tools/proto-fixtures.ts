@@ -43,6 +43,7 @@ export interface McpCase {
 
 const CTX = { root: "/w", ws: "ws1", home: "/home/u" };
 const bash = (command: string, cwd = "/w/ws1/app"): HookInput => ({ hook_event_name: "PreToolUse", cwd, tool_name: "Bash", tool_input: { command } });
+const bgBash = (command: string): HookInput => ({ ...bash(command), tool_input: { command, run_in_background: true } });
 const tool = (tool_name: string, tool_input: JsonObject): HookInput => ({ hook_event_name: "PreToolUse", cwd: "/w/ws1/app", tool_name, tool_input });
 const NATIVE = { mode: "nudge", allow: [], who: "workspace", loaded: true } as const;
 
@@ -87,6 +88,7 @@ const BASH_CASES: [string, Partial<GuardCase["ctx"]>?][] = [
 ];
 
 /** Bash calls beyond the first list: [name, command, ctx]. The names are fixed so a case keeps its file when the list grows. */
+const REQUIRE = {"extra":{"readPaths":[],"requireCheck":["tsc","vitest","nx"],"requireCheckScripts":["build"]},"repos":["app"]};
 const BASH_MORE: [string, string, Partial<GuardCase["ctx"]>][] = [
   ["more-git-c-app-switch-c-feat","git -C app switch -c feat",{}],
   ["more-cd-app-git-checkout","cd app && git checkout .",{}],
@@ -149,16 +151,16 @@ const BASH_MORE: [string, string, Partial<GuardCase["ctx"]>][] = [
   ["wake-sleep-10-tail-5-tmp-x-tasks-abc-output","sleep 10 && tail -5 /tmp/x/tasks/abc.output",{"checkWake":true}],
   ["wake-git-commit-m-sleep-120","git commit -m 'sleep 120'",{"checkWake":true}],
   ["wake-sleep-5","sleep 5",{"checkWake":true}],
-  ["require-tsc-noemit","tsc --noEmit",{"extra":{"readPaths":[],"requireCheck":["tsc","vitest","nx"],"requireCheckScripts":["build"]},"repos":["app"]}],
-  ["require-cd-app-npx-vitest-run-a-test-ts","cd app && npx vitest run a.test.ts",{"extra":{"readPaths":[],"requireCheck":["tsc","vitest","nx"],"requireCheckScripts":["build"]},"repos":["app"]}],
-  ["require-pnpm-exec-nx-affected-t-lint","pnpm exec nx affected -t lint",{"extra":{"readPaths":[],"requireCheck":["tsc","vitest","nx"],"requireCheckScripts":["build"]},"repos":["app"]}],
-  ["require-pnpm-nx-build-portal","pnpm nx build portal",{"extra":{"readPaths":[],"requireCheck":["tsc","vitest","nx"],"requireCheckScripts":["build"]},"repos":["app"]}],
-  ["require-overbridge-check-app-tsc-noemit","overbridge check app -- tsc --noEmit",{"extra":{"readPaths":[],"requireCheck":["tsc","vitest","nx"],"requireCheckScripts":["build"]},"repos":["app"]}],
-  ["require-git-commit-m-run-tsc-and-vitest","git commit -m \"run tsc and vitest\"",{"extra":{"readPaths":[],"requireCheck":["tsc","vitest","nx"],"requireCheckScripts":["build"]},"repos":["app"]}],
-  ["require-cat-tsconfig-json","cat tsconfig.json",{"extra":{"readPaths":[],"requireCheck":["tsc","vitest","nx"],"requireCheckScripts":["build"]},"repos":["app"]}],
-  ["require-pnpm-build","pnpm build",{"extra":{"readPaths":[],"requireCheck":["tsc","vitest","nx"],"requireCheckScripts":["build"]},"repos":["app"]}],
-  ["require-pnpm-install","pnpm install",{"extra":{"readPaths":[],"requireCheck":["tsc","vitest","nx"],"requireCheckScripts":["build"]},"repos":["app"]}],
-  ["require-bunx-nx-run-app-build","bunx nx run app:build",{"extra":{"readPaths":[],"requireCheck":["tsc","vitest","nx"],"requireCheckScripts":["build"]},"repos":["app"]}],
+  ["require-tsc-noemit","tsc --noEmit",REQUIRE],
+  ["require-cd-app-npx-vitest-run-a-test-ts","cd app && npx vitest run a.test.ts",REQUIRE],
+  ["require-pnpm-exec-nx-affected-t-lint","pnpm exec nx affected -t lint",REQUIRE],
+  ["require-pnpm-nx-build-portal","pnpm nx build portal",REQUIRE],
+  ["require-overbridge-check-app-tsc-noemit","overbridge check app -- tsc --noEmit",REQUIRE],
+  ["require-git-commit-m-run-tsc-and-vitest","git commit -m \"run tsc and vitest\"",REQUIRE],
+  ["require-cat-tsconfig-json","cat tsconfig.json",REQUIRE],
+  ["require-pnpm-build","pnpm build",REQUIRE],
+  ["require-pnpm-install","pnpm install",REQUIRE],
+  ["require-bunx-nx-run-app-build","bunx nx run app:build",REQUIRE],
   ["title-gh-pr-create-title-feat-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","gh pr create --title 'feat: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",{}],
   ["title-git-commit-m-feat-short","git commit -m 'feat: short'",{}],
   ["title-git-commit-m-feat-yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy","git commit -m 'feat: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy'",{}],
@@ -212,8 +214,8 @@ export const GUARD_CASES: GuardCase[] = [
   ...EXTRA_FILE_CASES.map(([name, toolName, input, over]): GuardCase => ({ name: "extra-" + name, input: tool(toolName, input), ctx: { ...CTX, ...over } })),
   ...BASH_CASES.map(([cmd, over]): GuardCase => ({ name: "bash-" + slug(cmd) + (over?.native ? "-" + over.native.mode + (over.native.loaded ? "" : "-unloaded") + (over.native.allow.length ? "-allowed" : "") : over?.review ? "-review" : ""), input: bash(cmd), ctx: { ...CTX, ...over } })),
   ...BASH_MORE.map(([name, cmd, over]): GuardCase => ({ name: "bash-" + name, input: bash(cmd), ctx: { ...CTX, ...over } })),
-  { name: "bash-wake-check-in-background", input: { ...bash("overbridge check app --changed"), tool_input: { command: "overbridge check app --changed", run_in_background: true } }, ctx: { ...CTX, checkWake: true } },
-  { name: "bash-wake-off-check-in-background", input: { ...bash("overbridge check app --changed"), tool_input: { command: "overbridge check app --changed", run_in_background: true } }, ctx: CTX },
+  { name: "bash-wake-check-in-background", input: bgBash("overbridge check app --changed"), ctx: { ...CTX, checkWake: true } },
+  { name: "bash-wake-off-check-in-background", input: bgBash("overbridge check app --changed"), ctx: CTX },
   { name: "bash-foreign-cwd", input: bash("ls", "/w/ws2"), ctx: CTX },
   { name: "bash-spaced-relative-cd", input: bash("cd app && rg x ../lib", "/w/ws1"), ctx: CTX },
   ...FILE_CASES.map(([name, input]): GuardCase => ({ name: slug(name + "-" + String(input.file_path ?? input.path ?? input.pattern)), input: tool(name, input), ctx: CTX })),

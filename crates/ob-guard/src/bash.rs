@@ -1,9 +1,7 @@
-//! The Bash rules of `check` in `src/guard.ts` (`shellReason`), for a workspace's Claude: the text rules, the check queue, the review
-//! environment's GitHub rules, the `guard.deny` rules and the paths a command names.
+//! The Bash rules of `check` in `src/guard.ts` (`shellReason`), for Claude only.
 //!
-//! Two rules are not judged here and make the call [`Verdict::Deferred`]: the native-tools verdict (it needs the tool table) and
-//! the per-item `gh` read nudge (it needs the workspace's record of recent reads). Agy's own rules are not here either: only Claude's
-//! calls are compared.
+//! The native-tools verdict (needs the tool table) and the per-item `gh` read nudge (needs the record of recent reads) make the
+//! call [`Verdict::Deferred`].
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -186,11 +184,13 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
     pieces.push((shown.get(from..).unwrap_or_default(), None));
 
     for (piece, sep) in pieces {
-        let named = PATH_TOKEN
+        let tokens: Vec<&str> = PATH_TOKEN
             .find_iter(piece)
             .filter_map(|m| group(&m, piece, 1))
-            .flat_map(|token| dirs.iter().map(move |dir| (dir, token)))
-            .map(|(dir, token)| scope.expand_in(dir, token))
+            .collect();
+        let named = dirs
+            .iter()
+            .flat_map(|dir| tokens.iter().map(move |token| scope.expand_in(dir, token)))
             .find(|abs| scope.foreign(abs));
 
         if let Some(abs) = named {

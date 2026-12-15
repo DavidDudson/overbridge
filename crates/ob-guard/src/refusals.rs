@@ -74,13 +74,13 @@ pub(crate) fn wrapper_refusal(view: &str, calls_overbridge: bool) -> Option<Stri
 }
 
 /// A PR title or commit subject longer than this is cut in lists, sidebars and `git log --oneline`.
-const TITLE_MAX: usize = 72;
+const TITLE_MAX_UTF16: usize = 72;
 
 fn too_long(what: &str, text: &str) -> String {
     let len = text.encode_utf16().count();
 
     format!(
-        "{what} is {len} characters; keep it to {TITLE_MAX} or fewer (aim for 50): a longer one is cut in PR lists, the sidebar and `git log`. Put the detail in the body"
+        "{what} is {len} characters; keep it to {TITLE_MAX_UTF16} or fewer (aim for 50): a longer one is cut in PR lists, the sidebar and `git log`. Put the detail in the body"
     )
 }
 
@@ -113,7 +113,7 @@ pub(crate) fn title_refusal(calls: &[Invocation]) -> Option<String> {
             .then(|| flag_value(&inv.args, "--title", "-t"))
             .flatten()
             .map(first_line)
-            .filter(|t| t.encode_utf16().count() > TITLE_MAX)
+            .filter(|t| t.encode_utf16().count() > TITLE_MAX_UTF16)
             .map(|t| too_long("the PR title", t));
 
         title.or_else(|| {
@@ -121,7 +121,7 @@ pub(crate) fn title_refusal(calls: &[Invocation]) -> Option<String> {
                 .then(|| flag_value(&inv.args, "--message", "-m"))
                 .flatten()
                 .map(first_line)
-                .filter(|s| s.encode_utf16().count() > TITLE_MAX)
+                .filter(|s| s.encode_utf16().count() > TITLE_MAX_UTF16)
                 .map(|s| too_long("the commit subject", s))
         })
     })

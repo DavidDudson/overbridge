@@ -213,6 +213,16 @@ pub fn compare(
     Ok(compared(&input, reported, &verdict, &ws, now_ms))
 }
 
+/// What the comparison keeps of a Bash block's reason, which quotes the command: FNV-1a 64 over its bytes, as `bashReasonKey` in
+/// `src/guard-shadow.ts` computes it.
+fn reason_key(reason: &str) -> String {
+    let h = reason.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    });
+
+    format!("key:{h:016x}")
+}
+
 fn compared(
     input: &HookInput,
     reported: &Reported,
@@ -223,8 +233,12 @@ fn compared(
     let (block, reason) = match verdict {
         Verdict::Deferred(why) => return Outcome::Skipped(why),
         Verdict::Allow => (false, None),
-        Verdict::Block(r) => (true, Some(r.as_str())),
+        Verdict::Block(r) if input.tool_name.as_deref() == Some("Bash") => {
+            (true, Some(reason_key(r)))
+        }
+        Verdict::Block(r) => (true, Some(r.clone())),
     };
+    let reason = reason.as_deref();
     let kind = if block != reported.block {
         "verdict"
     } else if block && reason != reported.reason.as_deref() {
@@ -403,6 +417,34 @@ mod tests {
         assert_eq!(
             (blocked, allowed, records(&root)),
             (Outcome::Matched, Outcome::Matched, vec![])
+        );
+    }
+
+    #[rstest::rstest]
+    #[case::empty("", "key:cbf29ce484222325")]
+    #[case::ascii("a", "key:af63dc4c8601ec8c")]
+    #[case::two_bytes("é", "key:0ac21707b7181e01")]
+    fn a_bash_reason_is_kept_as_a_key(#[case] reason: &str, #[case] key: &str) {
+        assert_eq!(reason_key(reason), key);
+    }
+
+    #[test]
+    fn a_bash_mismatch_records_no_command_text() {
+        let (_dir, root) = root();
+        let bash = serde_json::json!({ "cwd": "/x", "tool_name": "Bash", "tool_input": { "command": "git switch secret-branch" } }).to_string();
+
+        run(&args(&["allow"]), &bash, &vars(&root, &[]), 9).unwrap();
+
+        let got = records(&root);
+        let text = serde_json::to_string(&got).unwrap();
+
+        assert_eq!(got.len(), 1, "{text}");
+        assert!(!text.contains("secret-branch"), "{text}");
+        assert!(
+            got.first()
+                .and_then(|r| r["rust"]["reason"].as_str())
+                .is_some_and(|r| r.starts_with("key:")),
+            "{text}"
         );
     }
 

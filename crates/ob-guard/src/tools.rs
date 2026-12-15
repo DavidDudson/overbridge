@@ -1,5 +1,5 @@
 //! The path and tool rules of `check` in `src/guard.ts`: what a `Read`, `Glob`, `Grep`, `LS`, `Write`, `Edit`, `MultiEdit` or `NotebookEdit`
-//! call may touch. Bash text rules are not here; a Bash call is [`Verdict::Deferred`].
+//! call may touch; a Bash call goes to `bash.rs`.
 
 use std::path::{Path, PathBuf};
 

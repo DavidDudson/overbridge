@@ -85,6 +85,10 @@ fn replays_the_typescript_verdicts() {
         let got = check(&input, &ctx_of(&case["ctx"]));
 
         if matches!(got, Verdict::Deferred(_)) {
+            let native = case["ctx"]["native"]["mode"].as_str();
+            let known = matches!(native, Some("nudge" | "ban"));
+
+            assert!(known, "{name}: deferred with no native-tools mode");
             deferred.push(name);
             continue;
         }
@@ -110,10 +114,8 @@ fn replays_the_typescript_verdicts() {
         wrong.join("\n")
     );
     assert!(
-        deferred.iter().all(|n| n.contains("-nudge")
-            || n.contains("-ban")
-            || n.starts_with("bash-overbridge-")
-            || n.starts_with("bash-gh-")),
-        "only native-tools and gh-nudge cases may defer: {deferred:?}"
+        deferred.len() >= 5,
+        "only {} cases deferred",
+        deferred.len()
     );
 }
