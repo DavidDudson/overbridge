@@ -87,8 +87,9 @@ const BASH_CASES: [string, Partial<GuardCase["ctx"]>?][] = [
   ["overbridge status", { native: { ...NATIVE, mode: "ban", allow: ["status"] } }],
 ];
 
+const REQUIRE = { extra: { readPaths: [], requireCheck: ["tsc", "vitest", "nx"], requireCheckScripts: ["build"] }, repos: ["app"] };
+
 /** Bash calls beyond the first list: [name, command, ctx]. The names are fixed so a case keeps its file when the list grows. */
-const REQUIRE = {"extra":{"readPaths":[],"requireCheck":["tsc","vitest","nx"],"requireCheckScripts":["build"]},"repos":["app"]};
 const BASH_MORE: [string, string, Partial<GuardCase["ctx"]>][] = [
   ["more-git-c-app-switch-c-feat","git -C app switch -c feat",{}],
   ["more-cd-app-git-checkout","cd app && git checkout .",{}],
