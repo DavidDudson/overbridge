@@ -17,6 +17,8 @@ const flag = (name: string, fallback: string) => {
 
 const N = Number(flag("n", "100"));
 const WARMUP = 5;
+/** A run that takes longer than this is hung, not slow. */
+const RUN_TIMEOUT_MS = 30_000;
 const ARGS = flag("args", Number(flag("synthetic", "0")) > 0 ? "status --all" : "status").split(" ");
 const ARMS = { ts: flag("ts", "overbridge").split(" "), ob: flag("ob", "target/release/ob").split(" ") };
 type Arm = keyof typeof ARMS;
@@ -78,7 +80,7 @@ const envFor = (arm: Arm): Record<string, string | undefined> =>
 
 async function once(arm: Arm): Promise<{ ms: number; out: string }> {
   const start = performance.now();
-  const proc = Bun.spawn({ cmd: [...ARMS[arm], ...ARGS], env: envFor(arm), stdout: "pipe", stderr: "pipe", timeout: 30_000 });
+  const proc = Bun.spawn({ cmd: [...ARMS[arm], ...ARGS], env: envFor(arm), stdout: "pipe", stderr: "pipe", timeout: RUN_TIMEOUT_MS });
   const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
   const code = await proc.exited;
   const ms = performance.now() - start;
@@ -96,17 +98,18 @@ const pct = (xs: number[], p: number) => {
 
 const times: Record<Arm, number[]> = { ts: [], ob: [] };
 const first: Partial<Record<Arm, string>> = {};
+let same = true;
 
 for (let i = 0; i < WARMUP + N; i++) {
   for (const arm of ["ts", "ob"] as const) {
     const r = await once(arm);
 
     first[arm] ??= r.out;
+    if (r.out !== first.ts) same = false;
     if (i >= WARMUP) times[arm].push(r.ms);
   }
 }
 
-const same = first.ts === first.ob;
 
 console.log(`args: ${ARGS.join(" ")}  n=${N}  workspaces: ${SYNTHETIC > 0 ? SYNTHETIC : "real root"}  same output: ${same}`);
 console.log("| arm | p50 ms | p95 ms | max ms |");

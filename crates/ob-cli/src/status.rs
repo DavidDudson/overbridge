@@ -4,9 +4,10 @@
 //! a blocked icebox, a name whose sort order is not known here, a catalog of an odd shape) is left to TypeScript.
 
 use std::collections::HashMap;
+use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 use serde_json::{Map, Value};
 
@@ -213,30 +214,35 @@ const READERS: usize = 8;
 /// `head` and `changed` of every worktree, on up to [`READERS`] threads, so the wall time is the slowest worktrees' and not the sum.
 fn read_worktrees(git: &dyn Git, paths: &[PathBuf]) -> Reads {
     let next = AtomicUsize::new(0);
-    let done = Mutex::new(Reads::new());
-    let one = || {
+    let reads = Mutex::new(Reads::new());
+    let worker = || {
         loop {
             let i = next.fetch_add(1, Ordering::Relaxed);
             let Some(wt) = paths.get(i) else { break };
-            let read = (git.head(wt), git.changed(wt));
 
-            if let Ok(mut done) = done.lock() {
-                done.insert(wt.clone(), read);
+            // a read that panics leaves its worktree out, and the row pass then hands `status` to TypeScript
+            if let Ok(read) =
+                std::panic::catch_unwind(AssertUnwindSafe(|| (git.head(wt), git.changed(wt))))
+            {
+                reads
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(wt.clone(), read);
             }
         }
     };
 
     if paths.len() < 2 {
-        one();
+        worker();
     } else {
         std::thread::scope(|s| {
             for _ in 0..paths.len().min(READERS) {
-                s.spawn(one);
+                s.spawn(worker);
             }
         });
     }
 
-    done.into_inner().unwrap_or_default()
+    reads.into_inner().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn read_state(meta: &Path) -> Option<Value> {

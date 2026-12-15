@@ -1,6 +1,6 @@
 //! The git reads `status` needs, behind a trait so tests inject a fake and the process boundary stays in one place.
 //!
-//! HEAD is read in-process through `ob-git` (gix); the changed files still spawn `git status`, which has no gix path.
+//! HEAD is read in-process through `ob-git` (gix); the changed files spawn `git status`, which ob-git has no gix read for.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
