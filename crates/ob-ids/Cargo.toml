@@ -1,0 +1,19 @@
+[package]
+name = "ob-ids"
+description = "Newtypes for every identifier (workspace, repo and branch names, PR and issue numbers, session ids, paths), parsed once at the edge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[dev-dependencies]
+ob-testkit = { path = "../ob-testkit" }
+
+[lints]
+workspace = true

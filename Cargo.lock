@@ -1757,6 +1757,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-ids"
+version = "0.0.0"
+dependencies = [
+ "ob-testkit",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ob-mcp"
 version = "0.0.0"
 dependencies = [
@@ -1855,6 +1863,7 @@ dependencies = [
  "pretty_assertions",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1865,6 +1874,15 @@ dependencies = [
  "serde_json",
  "sha1",
  "tempfile",
+]
+
+[[package]]
+name = "ob-units"
+version = "0.0.0"
+dependencies = [
+ "ob-testkit",
+ "rstest",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
