@@ -7,6 +7,8 @@ const views: PerfViews = { at: 5, windows: {}, idle: [], idleDays: 7 };
 function setup(mode: "off" | "shadow" | "on", rust: (file: string) => boolean, shadowText: string | Error = JSON.stringify(views)) {
   const calls: string[] = [];
   const logs: object[] = [];
+  let ticks = 0;
+
   const at = refreshWithRust({
     mode,
     now: 9,
@@ -22,7 +24,7 @@ function setup(mode: "off" | "shadow" | "on", rust: (file: string) => boolean, s
     },
     remove: (f) => calls.push(`remove:${f}`),
     log: (l) => logs.push(l),
-    clock: (() => { let t = 0; return () => (t += 10); })(),
+    clock: () => (ticks += 10),
   });
 
   return { calls, logs, at };
@@ -97,7 +99,9 @@ describe("firstDiff", () => {
 describe("perfDepsFile", () => {
   test("keeps links of workspaces that have them and the claims with a repo", () => {
     const store = { workspaces: () => ["a", "b"], read: () => [], append: () => undefined };
+    // SAFETY: the object lists only the state fields `perfDepsFile` reads (`created`, `repos`, `iceboxed`, `removing`).
     const state = { version: 1, workspaces: { a: { created: "2025-01-01T00:00:00.000Z", repos: { r: {} } }, b: { repos: {}, created: "x" }, c: { repos: { r: {} }, iceboxed: true } } } as never;
+    // SAFETY: the stub link carries the workspace name, the one field the assertion reads back.
     const file = perfDepsFile(store, { maxParallel: 2, usage: { series: () => ({ workspaces: new Map(), machine: [], limits: [] }), gapMs: 150_000 }, links: (ws) => (ws === "a" ? ({ ws } as never) : undefined) }, state, 7, Date.UTC(2025, 0, 1));
     expect(file).toMatchObject({ links: { a: { ws: "a" } }, maxParallel: 2, usageGapMs: 150_000, idleDays: 7, claims: [{ ws: "a", created: "2025-01-01T00:00:00.000Z", paused: false }, { ws: "c", paused: true }] });
     expect(Object.keys(file.links)).toEqual(["a"]);

@@ -1,12 +1,12 @@
 // Before/after for perf.json: TypeScript's computeViews against `ob-history perf` over 7+ days of seeded history.
 // Run: TZ=UTC bun tools/bench-perf-views.ts [workspaces=25] [turns=600] [runs=7]   (needs `cargo build --release -p ob-history`)
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileStore, type HistoryRecord } from "../src/history";
+import { fileStore } from "../src/history";
 import { computeViews, type ViewDeps } from "../src/history-report";
 import { gapMsFor, readSeries } from "../src/usage-stats";
-import { DAY, errors, NOW, PRICES, usageStore, workspace } from "./perf-golden-gen";
+import { asRecord, DAY, errors, NOW, PRICES, usageStore, workspace } from "./perf-golden-gen";
 
 const [wsCount = 25, turns = 600, runs = 7] = process.argv.slice(2).map(Number);
 const bin = process.env.OVERBRIDGE_OB_HISTORY || join(import.meta.dir, "..", "target", "release", "ob-history");
@@ -17,7 +17,7 @@ try {
   const usage = fileStore(join(meta, "usage-history"), 1e10);
   const errs = fileStore(join(meta, "engine-errors"));
 
-  for (let i = 0; i < wsCount; i++) for (const rec of workspace("ws-" + i, NOW - 8 * DAY, turns, i % 3 === 0)) history.append("ws-" + i, rec as unknown as HistoryRecord);
+  for (let i = 0; i < wsCount; i++) for (const rec of workspace("ws-" + i, NOW - 8 * DAY, turns, i % 3 === 0)) history.append("ws-" + i, asRecord(rec));
 
   for (const [key, recs] of Object.entries(usageStore())) for (const rec of recs) usage.append(key, rec);
 

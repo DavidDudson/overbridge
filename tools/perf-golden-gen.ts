@@ -155,7 +155,13 @@ export function usageStore(): Record<string, HistoryRecord[]> {
   return series;
 }
 
+/** A generated record as the store type; the generator only builds shapes `HistoryRecord` lists. */
+export function asRecord(record: object): HistoryRecord {
+  // SAFETY: every generated object carries a `kind` and an `at` and only the fields that kind lists.
+  return record as HistoryRecord;
+}
+
 export function errors(): HistoryRecord[] {
-  return [0, 1, 2, 3].map((i) => ({ kind: "engine-error", at: NOW - i * 5 * HOUR, fp: "fp" + (i % 2), component: "server", message: "boom " + (i % 2), frame: "run server.ts", count: int(1, 5), ...(i === 1 && { ws: "alpha", fatal: true, op: { cmd: "gh", exit: 1, ms: 40 } }) }) as HistoryRecord);
+  return [0, 1, 2, 3].map((i) => asRecord({ kind: "engine-error", at: NOW - i * 5 * HOUR, fp: "fp" + (i % 2), component: "server", message: "boom " + (i % 2), frame: "run server.ts", count: int(1, 5), ...(i === 1 && { ws: "alpha", fatal: true, op: { cmd: "gh", exit: 1, ms: 40 } }) }));
 }
 
