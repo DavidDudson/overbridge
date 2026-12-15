@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::hooks::Stages;
+use crate::record::Record;
 
 /// The fields of a record the folds read. Every other field, and every other kind, is ignored.
 #[derive(Debug, Default, Deserialize)]
@@ -124,6 +125,39 @@ pub fn for_each(
             f(&line);
         }
     }
+}
+
+/// Every record of `ws` at or after `since`, in file order, as the TypeScript store reads them: a line that is not JSON, has no numeric
+/// `at` or is of an unknown kind is dropped.
+#[must_use]
+pub fn read_records(dir: &Path, ws: &str, since: f64) -> Vec<Record> {
+    let Ok(file) = File::open(file_for(dir, ws)) else {
+        return Vec::new();
+    };
+    let mut reader = BufReader::with_capacity(1 << 16, file);
+    let mut buf = Vec::new();
+    let mut out = Vec::new();
+
+    loop {
+        buf.clear();
+        match reader.read_until(b'\n', &mut buf) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        }
+        let decoded = String::from_utf8_lossy(&buf);
+        let text = decoded.trim_end();
+        if text.is_empty() {
+            continue;
+        }
+        if let Ok(record) = serde_json::from_str::<Record>(text)
+            && record.at() >= since
+        {
+            out.push(record);
+        }
+    }
+    out
 }
 
 #[cfg(test)]

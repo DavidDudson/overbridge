@@ -1,0 +1,202 @@
+//! Every window of the perf views, computed and serialised the way `computePerf` (`src/perf-cache.ts`) writes `perf.json`.
+
+use std::path::Path;
+
+use serde_json::{Map, Value};
+
+use crate::deps::Deps;
+use crate::num::num;
+use crate::record::{Linked, Record, WsRecords};
+use crate::time::parse_iso;
+use crate::{pressure, prs, reclaims, repos, reviews, series, stages, store, summary};
+
+/// The windows the perf tab cycles through: label and length in ms, none for all time.
+pub const WINDOWS: [(&str, Option<f64>); 4] = [
+    ("1h", Some(3_600_000.0)),
+    ("24h", Some(86_400_000.0)),
+    ("7d", Some(604_800_000.0)),
+    ("all", None),
+];
+
+const DAY_MS: f64 = 86_400_000.0;
+
+/// The engine errors' key in `<meta>/engine-errors`.
+const ENGINE_KEY: &str = "@engine";
+
+fn put(map: &mut Map<String, Value>, key: &str, value: Value) {
+    map.insert(key.to_owned(), value);
+}
+
+/// Claimed workspaces with no turn in `idle_days` days (`idleWorkspaces`), the idlest first.
+fn idle(all: &[(String, Vec<Record>)], deps: &Deps, now: f64) -> Value {
+    let mut rows: Vec<(String, f64, Option<f64>)> = Vec::new();
+    for claim in deps.claims.iter().filter(|c| !c.paused) {
+        let last = all
+            .iter()
+            .find(|(ws, _)| *ws == claim.ws)
+            .and_then(|(_, records)| {
+                records
+                    .iter()
+                    .filter_map(|r| match r {
+                        Record::Claude(c) if c.event == "Stop" || c.event == "UserPromptSubmit" => {
+                            Some(c.at)
+                        }
+                        _ => None,
+                    })
+                    .fold(None, |m: Option<f64>, at| Some(m.map_or(at, |m| m.max(at))))
+            });
+        let created = claim.created.as_deref().and_then(parse_iso);
+        let Some(since) = last.or(created) else {
+            continue;
+        };
+        if now - since < deps.idle_days * DAY_MS {
+            continue;
+        }
+        rows.push((claim.ws.clone(), ((now - since) / DAY_MS).floor(), last));
+    }
+    rows.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    Value::Array(
+        rows.into_iter()
+            .map(|(ws, days, last)| {
+                let mut row = Map::new();
+                put(&mut row, "ws", Value::String(ws));
+                put(&mut row, "idleDays", num(days));
+                if let Some(at) = last {
+                    put(&mut row, "lastTurnAt", num(at));
+                }
+                Value::Object(row)
+            })
+            .collect(),
+    )
+}
+
+/// One window's views (`computeViews`' entry for it).
+fn window(
+    all: &[(String, Vec<Record>)],
+    errors: &[Record],
+    series: &series::Series,
+    deps: &Deps,
+    now: f64,
+    since: f64,
+) -> Value {
+    let prices = deps.prices.as_ref();
+    let within: Vec<WsRecords<'_>> = all
+        .iter()
+        .map(|(ws, records)| WsRecords {
+            ws,
+            records: records.iter().filter(|r| r.at() >= since).collect(),
+        })
+        .collect();
+
+    let summaries: Vec<summary::Summary> = within
+        .iter()
+        .map(|w| summary::fold(&w.records, prices))
+        .collect();
+    let tallies: Vec<Vec<stages::StageTally>> = all
+        .iter()
+        .map(|(_, records)| stages::per_workspace(records, now, since, prices))
+        .collect();
+    let workspaces: Vec<Value> = within
+        .iter()
+        .zip(&summaries)
+        .zip(&tallies)
+        .map(|((w, s), t)| {
+            let mut row = Map::new();
+            put(&mut row, "ws", Value::String(w.ws.to_owned()));
+            put(&mut row, "summary", s.to_json());
+            put(&mut row, "stages", stages::to_json(t));
+            Value::Object(row)
+        })
+        .collect();
+    let dashboard = summary::merge(&summaries.iter().collect::<Vec<_>>());
+    let dashboard_json = dashboard.to_json();
+    let linked: Vec<Linked<'_>> = within
+        .iter()
+        .map(|w| Linked {
+            ws: w.ws,
+            records: &w.records,
+            links: deps.links.get(w.ws),
+        })
+        .collect();
+    let every: Vec<&Record> = within
+        .iter()
+        .flat_map(|w| w.records.iter().copied())
+        .collect();
+
+    let mut view = Map::new();
+    put(&mut view, "workspaces", Value::Array(workspaces));
+    put(&mut view, "repos", repos::summarize(&every));
+    put(&mut view, "dashboard", dashboard_json.clone());
+    put(&mut view, "commands", repos::command_rows(&dashboard_json));
+    put(&mut view, "prs", prs::rows(&linked, prices, since));
+    put(&mut view, "cycles", prs::cycles(&linked, since));
+    put(
+        &mut view,
+        "pressure",
+        pressure::compute(&within, deps.max_parallel, deps.utc_offset_minutes),
+    );
+    put(
+        &mut view,
+        "stages",
+        stages::to_json(&stages::merged(&tallies)),
+    );
+    put(&mut view, "reclaims", reclaims::reclaims(&within));
+    put(&mut view, "denials", reclaims::denials(&within));
+    put(&mut view, "errors", reclaims::errors(errors, since));
+    put(
+        &mut view,
+        "reviews",
+        reviews::latest(&within, all, prices, since),
+    );
+    put(
+        &mut view,
+        "usage",
+        series::usage_rows(series, since, now, deps.usage_gap_ms),
+    );
+    if let Some(machine) = series::machine_view(series, since, now, deps.usage_gap_ms) {
+        put(&mut view, "machine", machine);
+    }
+    put(
+        &mut view,
+        "limits",
+        series::limits_view(
+            series,
+            since,
+            now,
+            deps.usage_gap_ms,
+            deps.working_hours.as_ref(),
+        ),
+    );
+    Value::Object(view)
+}
+
+/// `computePerf`: every window over the history under `meta`, at `now`.
+#[must_use]
+pub fn compute(meta: &Path, deps: &Deps, now: f64) -> Value {
+    let dir = meta.join("history");
+    let all: Vec<(String, Vec<Record>)> = store::workspaces(&dir)
+        .into_iter()
+        .map(|ws| {
+            let records = store::read_records(&dir, &ws, 0.0);
+            (ws, records)
+        })
+        .collect();
+    let errors = store::read_records(&meta.join("engine-errors"), ENGINE_KEY, 0.0);
+    let series = series::read(&meta.join("usage-history"));
+
+    let mut windows = Map::new();
+    for (label, ms) in WINDOWS {
+        let since = ms.map_or(0.0, |ms| now - ms);
+        put(
+            &mut windows,
+            label,
+            window(&all, &errors, &series, deps, now, since),
+        );
+    }
+    let mut out = Map::new();
+    put(&mut out, "at", num(now));
+    put(&mut out, "windows", Value::Object(windows));
+    put(&mut out, "idle", idle(&all, deps, now));
+    put(&mut out, "idleDays", num(deps.idle_days));
+    Value::Object(out)
+}

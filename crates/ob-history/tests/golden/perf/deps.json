@@ -1,0 +1,135 @@
+{
+  "prices": {
+    "claude-sonnet-5-5": {
+      "input": 3,
+      "output": 15,
+      "cacheWrite5m": 3.75,
+      "cacheWrite1h": 6,
+      "cacheRead": 0.3
+    },
+    "claude-opus-5-5": {
+      "input": 15,
+      "output": 75,
+      "cacheRead": 1.5
+    }
+  },
+  "links": {
+    "alpha": {
+      "v": 1,
+      "ws": "alpha",
+      "observedAt": 1760000000000,
+      "created": "2025-10-03T08:53:20.000Z",
+      "agent": "claude",
+      "items": [
+        {
+          "id": "#100",
+          "provider": "github",
+          "title": "item"
+        }
+      ],
+      "repos": [
+        {
+          "repo": "overbridge",
+          "slug": "o/overbridge",
+          "branch": "alpha",
+          "claimedPr": 100,
+          "prs": [
+            {
+              "number": 100,
+              "url": "https://github.com/o/overbridge/pull/100",
+              "state": "MERGED",
+              "createdAt": "2025-10-04T08:53:20.000Z",
+              "readyAt": "2025-10-04T09:53:20.000Z",
+              "firstGreenAt": "2025-10-05T08:53:20.000Z",
+              "firstReviewAt": "2025-10-06T08:53:20.000Z",
+              "approvedAt": "2025-10-07T08:53:20.000Z",
+              "mergedAt": "2025-10-07T09:53:20.000Z",
+              "firstCommitAt": "2025-10-04T07:53:20.000Z",
+              "commits": 4,
+              "commitsAfterOpen": 1,
+              "lifecycleAt": 1759913600000
+            }
+          ]
+        }
+      ]
+    },
+    "beta-2": {
+      "v": 1,
+      "ws": "beta-2",
+      "observedAt": 1760000000000,
+      "created": "2025-10-03T08:53:20.000Z",
+      "agent": "claude",
+      "items": [
+        {
+          "id": "#101",
+          "provider": "github",
+          "title": "item"
+        }
+      ],
+      "repos": [
+        {
+          "repo": "overbridge",
+          "slug": "o/overbridge",
+          "branch": "beta-2",
+          "claimedPr": 101,
+          "prs": [
+            {
+              "number": 101,
+              "url": "https://github.com/o/overbridge/pull/101",
+              "state": "MERGED",
+              "createdAt": "2025-10-04T08:53:20.000Z",
+              "readyAt": "2025-10-04T09:53:20.000Z",
+              "firstGreenAt": "2025-10-05T08:53:20.000Z",
+              "firstReviewAt": "2025-10-06T08:53:20.000Z",
+              "approvedAt": "2025-10-07T08:53:20.000Z",
+              "mergedAt": "2025-10-07T09:53:20.000Z",
+              "firstCommitAt": "2025-10-04T07:53:20.000Z",
+              "commits": 4,
+              "commitsAfterOpen": 1,
+              "lifecycleAt": 1759913600000
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "maxParallel": 3,
+  "utcOffsetMinutes": 0,
+  "usageGapMs": 150000,
+  "workingHours": {
+    "days": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+    ],
+    "startMin": 540,
+    "endMin": 1020,
+    "breaks": [
+      {
+        "startMin": 720,
+        "endMin": 780
+      }
+    ]
+  },
+  "idleDays": 7,
+  "claims": [
+    {
+      "ws": "alpha",
+      "created": "2025-09-09T08:53:20.000Z",
+      "paused": false
+    },
+    {
+      "ws": "beta-2",
+      "created": "2025-09-30T08:53:20.000Z",
+      "paused": true
+    },
+    {
+      "ws": "delta",
+      "created": "2025-10-09T06:53:20.000Z",
+      "paused": false
+    }
+  ],
+  "errorsKey": "@engine"
+}
