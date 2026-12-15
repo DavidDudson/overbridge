@@ -202,6 +202,16 @@ jobs:
           tool: cargo-deny
       - run: just rust-deny
 
+  rust-budget:
+    name: rust / budget
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: extractions/setup-just@v2
+      - run: rustup toolchain install
+      - run: just rust-budget --runs 3
+
   rust-nix:
     name: rust / nix (${{ matrix.system }})
     runs-on: ${{ matrix.os }}
@@ -222,7 +232,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [lint-oxlint, lint-skills, lint-config, rust-fmt, rust-lint, rust-deny, typecheck, build, test-unit-1, test-unit-2, test-e2e-check, test-e2e-workspace, test-e2e-misc, test-macos, rust-build, rust-test, rust-nix]
+    needs: [lint-oxlint, lint-skills, lint-config, rust-fmt, rust-lint, rust-deny, rust-budget, typecheck, build, test-unit-1, test-unit-2, test-e2e-check, test-e2e-workspace, test-e2e-misc, test-macos, rust-build, rust-test, rust-nix]
     runs-on: ubuntu-latest
     steps:
       - run: |
