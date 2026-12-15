@@ -1,0 +1,4 @@
+{"kind":"engine-error","at":1760000000000,"fp":"fp0","component":"server","message":"boom 0","frame":"run server.ts","count":1}
+{"kind":"engine-error","at":1759982000000,"fp":"fp1","component":"server","message":"boom 1","frame":"run server.ts","count":5,"ws":"alpha","fatal":true,"op":{"cmd":"gh","exit":1,"ms":40}}
+{"kind":"engine-error","at":1759964000000,"fp":"fp0","component":"server","message":"boom 0","frame":"run server.ts","count":1}
+{"kind":"engine-error","at":1759946000000,"fp":"fp1","component":"server","message":"boom 1","frame":"run server.ts","count":3}

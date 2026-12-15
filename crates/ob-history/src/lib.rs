@@ -4,6 +4,22 @@
 //! output over a fixed fixture set. A `--by` view this crate does not fold yet is reported as unported so the
 //! caller falls back to the TypeScript command.
 
+pub mod deps;
 pub mod hooks;
+pub mod human;
 pub mod num;
+pub mod ordered;
+pub mod perf;
+pub mod perf_cmd;
+pub mod pressure;
+pub mod prices;
+pub mod prs;
+pub mod reclaims;
+pub mod record;
+pub mod repos;
+pub mod reviews;
+pub mod series;
+pub mod stages;
 pub mod store;
+pub mod summary;
+pub mod time;

@@ -15,6 +15,21 @@ pub fn js_number<S: Serializer>(value: &f64, s: S) -> Result<S::Ok, S::Error> {
     }
 }
 
+/// A JSON number the way `JSON.stringify` prints it: a whole number as an integer, else the shortest round trip.
+/// NaN and infinities are `null`, as in JavaScript.
+#[must_use]
+pub fn num(x: f64) -> serde_json::Value {
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "guarded: the value is whole and below 2^53, so the cast is exact"
+    )]
+    if x.fract() == 0.0 && x.abs() < 9e15 {
+        serde_json::Value::from(x as i64)
+    } else {
+        serde_json::Number::from_f64(x).map_or(serde_json::Value::Null, serde_json::Value::Number)
+    }
+}
+
 /// `Math.round` for non-negative values: halves round up.
 pub fn round_js(x: f64) -> f64 {
     (x + 0.5).floor()
