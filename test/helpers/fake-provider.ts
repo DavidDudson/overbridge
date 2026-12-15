@@ -68,7 +68,7 @@ export function fakeProvider(
     },
     assigned: () => items,
     itemTypes: () => [],
-    branchName: (item) => `feat/${item.id}-${slug(item.title)}`,
+    branchName: (item) => `feat/${item.id}-${slug(item.title)}${item.stamp ? `-${item.stamp}` : ""}`,
     workspaceName: (id, repo) => (name === "jira" ? id : `gh-${repo}-${id}`),
     createItem(item) {
       const id = String(next++);

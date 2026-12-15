@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { GhReply, GhRequest } from "../src/gh-bulk-api";
 import { COMMENTS_KEPT, type GhItem, ItemKind, mapItem } from "../src/gh-bulk";
 import { BODY_MAX_CHARS, type BriefDeps, buildBrief } from "../src/item-brief";
+import type { UniqueMode } from "../src/branch-unique";
 import { fakeProvider } from "./helpers/fake-provider";
 
 const issue = (o: Partial<GhItem> = {}): GhItem => ({ number: 12, kind: ItemKind.Issue, repo: "o/r", title: "Add dark mode", state: "OPEN", url: "https://gh/12", labels: ["ui"], body: "the body", complete: true, ...o });
@@ -29,6 +30,42 @@ const harness = (over: Partial<BriefDeps> = {}, reply: (r: GhRequest) => GhReply
 };
 
 const itemReply = (i: GhItem | null) => (r: GhRequest): GhReply => (r.op === "items" && r.need === "meta" ? { items: { 12: { item: i, ageMs: 0, source: "live" } } } : r.op === "heads" ? { list: [], byHead: {}, ageMs: 0 } : {});
+
+describe("item brief branch name", () => {
+  const stale = (over: Partial<BriefDeps> = {}, heads: GhItem[] = []) =>
+    harness({ branches: () => ["main", "origin/feat/12-add-dark-mode"], ahead: () => 40, now: () => 1_800_000_000_000, ...over }, (r) => (r.op === "heads" ? { list: heads, byHead: {}, ageMs: 0 } : itemReply(issue())(r)));
+
+  test("a stale remote branch (merged under another PR) gets a stamped proposal", async () => {
+    const { deps } = stale({}, [{ ...pr(9, "feat/12-add-dark-mode"), state: "MERGED" }]);
+    const b = await buildBrief("12", deps);
+    expect(b.ok && b.proposedBranch).toBe("feat/12-add-dark-mode-0hv05c");
+  });
+
+  test.each<[string, Partial<BriefDeps>, GhItem[]]>([
+    ["an open PR", {}, [pr(9, "feat/12-add-dark-mode")]],
+    ["a claim", { claims: () => [{ ws: "w", repo: "r", branch: "feat/12-add-dark-mode" }] }, []],
+    ["commits ahead with no merged PR", {}, []],
+  ])("a live branch with %s keeps its name", async (_name, over, heads) => {
+    const { deps } = stale(over, heads);
+    const b = await buildBrief("12", deps);
+    expect(b.ok && b.proposedBranch).toBe("feat/12-add-dark-mode");
+  });
+
+  test.each<[UniqueMode, string]>([
+    ["always", "feat/12-add-dark-mode-0hv05c"],
+    ["never", "feat/12-add-dark-mode"],
+  ])("unique: %s", async (unique, want) => {
+    const { deps } = stale({ unique, branches: () => ["main"] });
+    const b = await buildBrief("12", deps);
+    expect(b.ok && b.proposedBranch).toBe(want);
+  });
+
+  test("a free name is not stamped", async () => {
+    const { deps } = stale({ branches: () => ["main"] });
+    const b = await buildBrief("12", deps);
+    expect(b.ok && b.proposedBranch).toBe("feat/12-add-dark-mode");
+  });
+});
 
 describe("item brief", () => {
   test("reads item, branch, prs and claim into one document", async () => {

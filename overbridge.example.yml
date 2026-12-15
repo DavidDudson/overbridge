@@ -118,6 +118,13 @@ check-queue:
 #   pr: false
 #   approve: auto
 
+# How a started item's branch is named. A stale branch of the plain name (already on origin, squash-merged under another
+# PR) would be checked out and swept, so by default (collision) the name gets a time stamp, `<id>-<slug>-1f9x2k`, when it
+# is taken and not live: no open PR, no claim, nothing ahead of the default branch that a merged PR did not take.
+# always stamps every proposal, never keeps the plain name. `overbridge start <repo> <id> --unique` stamps once.
+# branch:
+#   unique: collision
+
 # What `overbridge icebox <ws> --prune` deletes: repo-relative paths git ignores and does not track.
 # Default: none, so --prune reclaims nothing.
 # `idle-days` makes the sidebar suggest `overbridge icebox` for a workspace whose PRs are all drafts and idle that
