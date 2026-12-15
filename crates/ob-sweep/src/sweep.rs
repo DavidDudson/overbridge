@@ -176,6 +176,8 @@ pub struct SweepOutcome {
     pub verdicts: BTreeMap<String, Verdict>,
     /// The workspaces a cleanup mark finishes.
     pub marked: BTreeMap<String, Verdict>,
+    /// Log lines for the checks that failed, whose workspaces were kept.
+    pub faults: Vec<String>,
     /// Marked ones first (`CleanupCause::Cleanup`), then merged ones (`CleanupCause::Merged`). The caller applies
     /// [`record_blocks`] to `verdicts` under the state lock and resolves blocked workspaces before it starts these.
     pub removals: Vec<Removal>,
@@ -245,17 +247,24 @@ pub fn sweep_merged(
     facts: &impl SweepFacts,
     refresher: &mut impl Refresh,
 ) -> SweepOutcome {
+    let mut faults = Vec::new();
     let verdicts: BTreeMap<String, Verdict> = sweep_candidates(state, now, alive)
         .into_iter()
         .map(|ws| {
-            let v = check_one(&ws, state, now, alive, facts, refresher).unwrap_or(Verdict::Keep);
+            let v = check_one(&ws, state, now, alive, facts, refresher).unwrap_or_else(|e| {
+                faults.push(format!("{ws}: merged-PR check failed: {e}"));
+                Verdict::Keep
+            });
             (ws, v)
         })
         .collect();
     let marked: BTreeMap<String, Verdict> = marked_candidates(state, now, alive)
         .into_iter()
         .map(|ws| {
-            let v = check_marked(&ws, state, now, facts).unwrap_or(Verdict::Keep);
+            let v = check_marked(&ws, state, now, facts).unwrap_or_else(|e| {
+                faults.push(format!("{ws}: cleanup-mark check failed: {e}"));
+                Verdict::Keep
+            });
             (ws, v)
         })
         .collect();
@@ -265,6 +274,7 @@ pub fn sweep_merged(
     SweepOutcome {
         verdicts,
         marked,
+        faults,
         removals,
     }
 }
@@ -648,6 +658,14 @@ mod tests {
             vec![Verdict::Keep; 3]
         );
         assert_eq!(out.removals, vec![]);
+        assert_eq!(
+            out.faults,
+            vec![
+                "plain: merged-PR check failed: no cache",
+                "pr-marked: merged-PR check failed: no cache",
+                "task: cleanup-mark check failed: git"
+            ]
+        );
     }
 
     #[test]

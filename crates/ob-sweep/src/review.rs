@@ -277,7 +277,7 @@ pub fn review_tick(
             }
         }
     }
-    let focused = port.focused();
+    let focused = (!plan.finish.is_empty()).then(|| port.focused()).flatten();
     for ws in &plan.finish {
         if focused.as_deref() == Some(ws.as_str()) {
             continue;
@@ -575,6 +575,7 @@ mod tests {
 
     #[derive(Default)]
     struct Fake {
+        fail_tell: bool,
         calls: RefCell<Vec<String>>,
         focus: Option<&'static str>,
         refuse: Option<&'static str>,
@@ -591,6 +592,9 @@ mod tests {
             Ok(())
         }
         fn tell(&self, ws: &str, prompt: &str) -> Result<(), PortError> {
+            if self.fail_tell {
+                return Err(PortError::new("no tab"));
+            }
             self.calls.borrow_mut().push(format!(
                 "tell {ws} {}",
                 prompt == refresh_prompt("h1new", 1)
@@ -649,6 +653,33 @@ mod tests {
         assert_eq!(r.removed, Vec::<String>::new());
         assert_eq!(r.log, vec!["has unpushed work"]);
         assert_eq!(*port.calls.borrow(), vec!["remove review-app-6"]);
+    }
+
+    #[test]
+    fn a_failed_tell_is_reported_and_the_environment_is_not_marked() {
+        let s = state(json!({ "review-app-1": env("ready", 1, "old") }), json!({}));
+        let rows = ReviewRows {
+            rows: vec![ReviewRow {
+                head: Some("h1new".into()),
+                ..row(1)
+            }],
+            complete: true,
+        };
+        let port = Fake {
+            fail_tell: true,
+            ..Fake::default()
+        };
+        let r = tick(&s, Some(&rows), &port);
+        assert_eq!(r.refreshed, Vec::<String>::new());
+        assert_eq!(
+            r.failed,
+            vec![ReviewFailure {
+                ws: "review-app-1".into(),
+                error: "no tab".into()
+            }]
+        );
+        assert_eq!(r.log, vec!["review: could not tell review-app-1: no tab"]);
+        assert_eq!(*port.calls.borrow(), Vec::<String>::new());
     }
 
     #[test]

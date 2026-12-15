@@ -14,9 +14,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ob_proto::state::{State, WorkspaceState};
 use ob_sweep::{
-    PortError, ReapCandidate, ReapPort, Reaper, ReviewEnvConfig, ReviewOpen, ReviewPort, ReviewRow,
-    ReviewRows, ReviewTick, VerdictInput, every_claim_has_pr, refresh_prompt, review_plan,
-    review_prompt, review_tick, single_claim, verdict_for,
+    PortError, REMOVING_GRACE_MS, ReapCandidate, ReapPort, Reaper, ReviewEnvConfig, ReviewOpen,
+    ReviewPort, ReviewRow, ReviewRows, ReviewTick, VerdictInput, every_claim_has_pr,
+    is_orchestration_tab, refresh_prompt, review_plan, review_prompt, review_tick, single_claim,
+    verdict_for,
 };
 use pretty_assertions::assert_eq;
 use serde::de::DeserializeOwned;
@@ -25,6 +26,18 @@ use serde_json::{Value, json};
 const NOW: u64 = 1_800_000_000_000;
 
 const KEYS: [&str; 6] = ["verdict", "claims", "reap", "plan", "tick", "prompt"];
+
+#[test]
+fn orchestration_tabs_and_the_removing_grace() {
+    let tabs = &cases()["tabs"];
+    for tab in strings(&tabs["orchestration"]) {
+        assert!(is_orchestration_tab(&tab), "{tab}");
+    }
+    for tab in strings(&tabs["retired"]) {
+        assert!(!is_orchestration_tab(&tab), "{tab}");
+    }
+    assert_eq!(json!(REMOVING_GRACE_MS), tabs["removingGraceMs"]);
+}
 
 fn cases() -> Value {
     let v: Value = serde_json::from_str(include_str!("../../../proto/fixtures/sweep/cases.json"))

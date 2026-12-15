@@ -41,7 +41,7 @@ pub fn is_older(at: u64, now: u64, max_age_ms: u64) -> bool {
     now.saturating_sub(at) > max_age_ms || at.saturating_sub(now) > max_age_ms
 }
 
-/// A check a port made failed (git, GitHub or state could not be read); the rule keeps the workspace and reports why.
+/// A port check failed (git, GitHub or state could not be read); the rule keeps the workspace and reports why.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("{0}")]
 pub struct PortError(String);

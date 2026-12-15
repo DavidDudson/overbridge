@@ -7,12 +7,13 @@
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { ORCHESTRATION_TABS, RETIRED_TABS } from "../src/orchestration";
 import { createReaper, type ReapCandidate, type ReapDeps } from "../src/auto-remove";
 import { everyClaimHasPr, REMOVE_RETRY_MAX_MS, REMOVE_RETRY_MS, singleClaim, type VerdictInput, verdictFor } from "../src/merge-sweep";
 import type { PrRow } from "../src/pr-rows";
 import { defaultReviewEnvConfig, type ReviewEnvConfig } from "../src/project-config";
 import { refreshPrompt, reviewKey, reviewPlan, reviewPrompt, reviewTick, type ReviewDeps } from "../src/review-env";
-import { ReviewStatus, type State, type WorkspaceState } from "../src/state";
+import { REMOVING_GRACE_MS, ReviewStatus, type State, type WorkspaceState } from "../src/state";
 
 export const FIXTURE = join(import.meta.dir, "../proto/fixtures/sweep/cases.json");
 
@@ -286,6 +287,7 @@ export function record() {
     plan: planCases(),
     tick: tickCases(),
     prompt: promptCases(),
+    tabs: { orchestration: ORCHESTRATION_TABS.map((t) => t.tab), retired: [...RETIRED_TABS], removingGraceMs: REMOVING_GRACE_MS },
   };
 }
 
