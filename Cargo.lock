@@ -1712,6 +1712,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-fs"
+version = "0.0.0"
+dependencies = [
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ob-gh"
 version = "0.0.0"
 dependencies = [
@@ -1898,6 +1909,17 @@ dependencies = [
  "ob-testkit",
  "rstest",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ob-view"
+version = "0.0.0"
+dependencies = [
+ "ob-proto",
+ "ob-testkit",
+ "pretty_assertions",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

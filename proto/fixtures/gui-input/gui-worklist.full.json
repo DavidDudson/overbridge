@@ -1,0 +1,43 @@
+{
+  "cache": {
+    "at": 1760000000000,
+    "rows": [
+      {
+        "repo": "app",
+        "id": "1",
+        "title": "first",
+        "url": "https://example.test/1",
+        "status": "todo",
+        "labels": [
+          "bug"
+        ],
+        "blockedBy": [],
+        "updatedAt": "2026-01-04T00:00:00Z"
+      },
+      {
+        "repo": "app",
+        "repos": [
+          "app",
+          "lib"
+        ],
+        "id": "2",
+        "title": "second",
+        "url": "https://example.test/2",
+        "status": "in-progress",
+        "labels": [],
+        "blockedBy": [
+          "app#1"
+        ],
+        "parent": "app#1",
+        "epic": "app#1",
+        "epicTitle": "epic",
+        "priority": 0,
+        "type": "Story",
+        "updatedAt": "2026-01-05T00:00:00Z"
+      }
+    ],
+    "notes": [
+      "lib: not readable"
+    ]
+  }
+}

@@ -5,6 +5,7 @@ pub mod daemon;
 pub mod events;
 pub mod files;
 pub mod handler;
+pub mod job_record;
 pub mod pass;
 pub mod pressure;
 pub mod pressure_state;

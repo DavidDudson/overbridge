@@ -9,6 +9,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::job_record::JobUse;
+
 /// The passes, in run order: usage first (reclaim and its machine loop read its sample), reap before reclaim so its
 /// process list is not read stale after reclaim has ended build trees.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -92,9 +94,10 @@ pub trait TickDeps {
     fn list_procs(&mut self) -> Option<Self::Procs>;
     /// Run one pass over the shared list (priority gets `None`: it reads its own).
     fn run(&mut self, pass: PassName, procs: Option<&Self::Procs>) -> Result<(), String>;
-    /// Record how long a pass took and whether it ran clean.
-    fn job(&mut self, pass: PassName, ms: u64, ok: bool);
-    fn error(&mut self, pass: PassName, message: &str);
+    /// What this process has used so far; a pass's cost is the difference of two readings.
+    fn meter(&mut self) -> JobUse;
+    /// Record how long a pass took and what it cost; `failure` is why it did not run clean.
+    fn job(&mut self, pass: PassName, ms: u64, failure: Option<&str>, used: JobUse);
     fn now_ms(&mut self) -> u64;
 }
 
@@ -104,6 +107,8 @@ pub fn run_passes<D: TickDeps>(names: &[PassName], deps: &mut D) -> usize {
         .into_iter()
         .filter(|p| names.contains(p))
         .collect();
+    // the shared process scan counts with the first pass, as in the TS meter
+    let mut mark = deps.meter();
     let procs = wanted
         .iter()
         .any(|p| p.uses_proc_list())
@@ -121,14 +126,15 @@ pub fn run_passes<D: TickDeps>(names: &[PassName], deps: &mut D) -> usize {
         } else {
             deps.run(pass, None)
         };
-        let ok = result.is_ok();
+        let failure = result.err();
 
-        if let Err(message) = result {
+        if failure.is_some() {
             failed += 1;
-            deps.error(pass, &message);
         }
         let ms = deps.now_ms().saturating_sub(started);
-        deps.job(pass, ms, ok);
+        let now = deps.meter();
+        deps.job(pass, ms, failure.as_deref(), now.since(mark));
+        mark = now;
     }
     failed
 }
@@ -206,6 +212,7 @@ mod tests {
         list_ok: bool,
         fail: Option<PassName>,
         clock: u64,
+        cpu: u64,
     }
 
     impl TickDeps for Fake {
@@ -227,11 +234,23 @@ mod tests {
                 Ok(())
             }
         }
-        fn job(&mut self, pass: PassName, ms: u64, ok: bool) {
-            self.calls.push(format!("job:{}:{ms}:{ok}", pass.name()));
+        fn meter(&mut self) -> JobUse {
+            self.cpu += 3;
+            JobUse {
+                cpu_ms: self.cpu,
+                children: 0,
+            }
         }
-        fn error(&mut self, pass: PassName, message: &str) {
-            self.calls.push(format!("err:{}:{message}", pass.name()));
+        fn job(&mut self, pass: PassName, ms: u64, failure: Option<&str>, used: JobUse) {
+            if let Some(message) = failure {
+                self.calls.push(format!("err:{}:{message}", pass.name()));
+            }
+            self.calls.push(format!(
+                "job:{}:{ms}:{}:{}",
+                pass.name(),
+                failure.is_none(),
+                used.cpu_ms
+            ));
         }
         fn now_ms(&mut self) -> u64 {
             self.clock += 5;
@@ -257,11 +276,11 @@ mod tests {
             [
                 "list",
                 "usage:7",
-                "job:usage:5:true",
+                "job:usage:5:true:3",
                 "reclaim:7",
-                "job:reclaim:5:true",
+                "job:reclaim:5:true:3",
                 "priority:none",
-                "job:priority:5:true"
+                "job:priority:5:true:3"
             ]
         );
     }
@@ -272,7 +291,7 @@ mod tests {
 
         run_passes(&[PassName::Priority], &mut d);
 
-        assert_eq!(d.calls, ["priority:none", "job:priority:5:true"]);
+        assert_eq!(d.calls, ["priority:none", "job:priority:5:true:3"]);
     }
 
     #[test]
@@ -287,9 +306,9 @@ mod tests {
             [
                 "list",
                 "err:usage:could not list processes",
-                "job:usage:5:false",
+                "job:usage:5:false:3",
                 "priority:none",
-                "job:priority:5:true"
+                "job:priority:5:true:3"
             ]
         );
     }
@@ -311,9 +330,9 @@ mod tests {
                 "list",
                 "usage:7",
                 "err:usage:boom",
-                "job:usage:5:false",
+                "job:usage:5:false:3",
                 "reap:7",
-                "job:reap:5:true"
+                "job:reap:5:true:3"
             ]
         );
     }

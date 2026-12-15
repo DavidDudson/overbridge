@@ -1,0 +1,45 @@
+{
+  "rows": [
+    {
+      "v": 1,
+      "id": "0123456789abcdef0123456789abcdef",
+      "argv": [
+        "sudo",
+        "ls"
+      ],
+      "argvKey": "k",
+      "cwd": "/w/ws1/app",
+      "ws": "ws1",
+      "why": "needs root",
+      "tainted": true,
+      "taint": [
+        "web"
+      ],
+      "createdAt": 1760000000000,
+      "expiresAt": 1760000060000,
+      "timeoutMs": 1000,
+      "status": "manual",
+      "digest": "d1"
+    },
+    {
+      "v": 1,
+      "id": "fedcba9876543210fedcba9876543210",
+      "argv": [
+        "sudo",
+        "ls"
+      ],
+      "argvKey": "k",
+      "cwd": "/w/ws1/app",
+      "ws": "ws1",
+      "why": "needs root",
+      "tainted": false,
+      "taint": [],
+      "createdAt": 1760000000000,
+      "expiresAt": 1760000060000,
+      "timeoutMs": 1000,
+      "status": "pending",
+      "digest": "d1",
+      "kind": "permission"
+    }
+  ]
+}

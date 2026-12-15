@@ -76,7 +76,7 @@
         let r = rustFor s; in {
           rust-fmt = r.craneLib.cargoFmt { inherit (r.common) src pname version; };
           rust-clippy = r.craneLib.cargoClippy (r.common // { inherit (r) cargoArtifacts; cargoClippyExtraArgs = "--workspace --all-targets --all-features -- -D warnings"; });
-          rust-test = r.craneLib.cargoTest (r.common // { inherit (r) cargoArtifacts; });
+          rust-test = r.craneLib.cargoTest (r.common // { inherit (r) cargoArtifacts; OB_FS_INTEROP = "skip"; });
         });
 
       devShells = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ] (s:

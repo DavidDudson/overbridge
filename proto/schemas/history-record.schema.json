@@ -844,6 +844,17 @@
             "null"
           ]
         },
+        "impl": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HookImpl"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The implementation that ran the pass; a record written before the field existed was the TypeScript one."
+        },
         "job": {
           "type": "string"
         },

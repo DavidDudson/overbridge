@@ -1,0 +1,22 @@
+{
+  "state": {
+    "version": 1,
+    "workspaces": {
+      "ws3": {
+        "created": "2026-01-01T00:00:00.000Z",
+        "repos": {
+          "app": {}
+        }
+      },
+      "ws4": {
+        "created": "2026-01-02T00:00:00.000Z",
+        "repos": {},
+        "iceboxed": {
+          "since": "2026-01-03T00:00:00.000Z"
+        }
+      }
+    }
+  },
+  "agents": {},
+  "turns": {}
+}

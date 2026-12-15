@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { GUI_SCHEMA_VERSION, type GuiCompat, guiCompat, helloFrame } from "../src/gui-model";
 import type { JsonValue } from "../src/json";
-import { GUI_FIXTURES_DIR, guiFixtures, guiFixtureText } from "../tools/gui-fixtures";
+import { GUI_FIXTURES_DIR, GUI_INPUT_DIR, guiFixtures, guiFixtureText, guiInputs } from "../tools/gui-fixtures";
 import { validate } from "./gui-schema";
 
 describe("GUI view-model fixtures", () => {
@@ -16,6 +16,17 @@ describe("GUI view-model fixtures", () => {
     expect(files).toEqual(Object.keys(fixtures).map((n) => `${n}.json`).toSorted());
 
     for (const [name, json] of Object.entries(fixtures)) expect(readFileSync(join(GUI_FIXTURES_DIR, `${name}.json`), "utf8")).toBe(guiFixtureText(json));
+  });
+
+  test("every input file is current and names a model fixture", () => {
+    const inputs = guiInputs();
+
+    expect(readdirSync(GUI_INPUT_DIR).toSorted()).toEqual(Object.keys(inputs).map((n) => `${n}.json`).toSorted());
+
+    for (const [name, json] of Object.entries(inputs)) {
+      expect(Object.keys(fixtures)).toContain(name);
+      expect(readFileSync(join(GUI_INPUT_DIR, `${name}.json`), "utf8")).toBe(guiFixtureText(json));
+    }
   });
 
   test.each(Object.entries(fixtures))("%s validates against its schema", (name, json) => {

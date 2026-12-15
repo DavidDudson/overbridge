@@ -11,6 +11,7 @@ use ob_proc::Procs;
 use ob_proc::model::ProcInfo;
 use tokio::runtime::Handle;
 
+use crate::job_record::{self, JobUse};
 use crate::pass::{Marker, PassName, TickDeps, clear_marker, due_passes, run_passes, write_marker};
 use crate::reclaim_run::{self, Taken};
 use crate::{usage_pass, usage_record};
@@ -74,12 +75,20 @@ impl TickDeps for SystemDeps {
         }
     }
 
-    fn job(&mut self, pass: PassName, ms: u64, ok: bool) {
-        tracing::debug!(pass = pass.name(), ms, ok, "pass");
+    fn meter(&mut self) -> JobUse {
+        JobUse::now()
     }
 
-    fn error(&mut self, pass: PassName, message: &str) {
-        tracing::warn!(pass = pass.name(), message, "pass failed");
+    fn job(&mut self, pass: PassName, ms: u64, failure: Option<&str>, used: JobUse) {
+        if let Some(message) = failure {
+            tracing::warn!(pass = pass.name(), message, "pass failed");
+        }
+        tracing::debug!(pass = pass.name(), ms, cpu_ms = used.cpu_ms, "pass");
+        let record = job_record::record(pass, ms, failure.is_none(), epoch_ms(), used);
+        // a view like the usage series: a full disk never fails the pass
+        if let Err(e) = job_record::append(&self.meta, record, job_record::JOB_HISTORY_MAX_BYTES) {
+            tracing::warn!(error = %e, pass = pass.name(), "could not record the job");
+        }
     }
 
     fn now_ms(&mut self) -> u64 {

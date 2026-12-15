@@ -1,0 +1,161 @@
+//! Every input in `proto/fixtures/gui-input` (recorded from the TypeScript samples by `tools/gui-fixtures.ts`) goes through the
+//! Rust builder and must equal the model `src/gui-model.ts` built from it, `proto/fixtures/gui/<same name>.json`.
+
+use ob_proto::gui::{Agent, Prs, Requests, Review, Sidebar, Top, Turns, Worklist};
+use ob_testkit::{fixture, read_json};
+use ob_view::prs::{PrsInput, prs};
+use ob_view::requests::{RequestsInput, requests};
+use ob_view::review::{ReviewInput, review};
+use ob_view::sidebar::{AgentInput, SidebarInput, agent, sidebar};
+use ob_view::top::{TopInput, top};
+use ob_view::turns::{TurnsInput, turns};
+use ob_view::worklist::{WorklistInput, worklist};
+use pretty_assertions::assert_eq;
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::Value;
+
+const MIN_INPUTS: usize = 15;
+
+fn build<In: DeserializeOwned, Out: Serialize>(
+    input: &Value,
+    name: &str,
+    make: impl FnOnce(In) -> Out,
+) -> Result<Value, String> {
+    let typed: In = serde_json::from_value(input.clone()).map_err(|e| format!("{name}: {e}"))?;
+    serde_json::to_value(make(typed)).map_err(|e| format!("{name}: {e}"))
+}
+
+#[test]
+fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), String> {
+    let mut names: Vec<String> = std::fs::read_dir(fixture("gui-input"))
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| {
+            std::path::Path::new(n)
+                .extension()
+                .is_some_and(|x| x == "json")
+        })
+        .collect();
+    names.sort();
+    assert!(names.len() >= MIN_INPUTS, "gui inputs: {}", names.len());
+
+    for file in names {
+        let input = read_json(&fixture("gui-input").join(&file))?;
+        let want = read_json(&fixture("gui").join(&file))?;
+        let got = match file.split('.').next().unwrap_or_default() {
+            "gui-sidebar" => build(&input, &file, |i: SidebarInput| -> Sidebar { sidebar(&i) }),
+            "gui-agent" => build(&input, &file, |i: AgentInput| -> Agent { agent(i) }),
+            "gui-top" => build(&input, &file, |i: TopInput| -> Top { top(i) }),
+            "gui-worklist" => build(&input, &file, |i: WorklistInput| -> Worklist {
+                worklist(i)
+            }),
+            "gui-prs" => build(&input, &file, |i: PrsInput| -> Prs { prs(i) }),
+            "gui-turns" => build(&input, &file, |i: TurnsInput| -> Turns { turns(i) }),
+            "gui-requests" => build(&input, &file, |i: RequestsInput| -> Requests {
+                requests(i)
+            }),
+            "gui-review" => build(&input, &file, |i: ReviewInput| -> Review { review(i) }),
+            other => Err(format!("{file}: no builder for {other}")),
+        }?;
+        assert_eq!(got, want, "{file}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_workspace_lists_in_file_order_not_sorted_order() -> Result<(), String> {
+    let input = serde_json::json!({
+        "state": { "version": 1, "workspaces": {
+            "zeta": { "repos": { "lib": { "pr": 2 }, "app": { "branch": "b" } } },
+            "alpha": { "repos": {} }
+        } }
+    });
+    let got = build(&input, "order", |i: SidebarInput| sidebar(&i))?;
+    let order: Vec<&str> = got["workspaces"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|w| w["ws"].as_str())
+        .collect();
+    assert_eq!(order, ["zeta", "alpha"]);
+    let repos: Vec<&str> = got["workspaces"][0]["repos"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| r["repo"].as_str())
+        .collect();
+    assert_eq!(repos, ["lib", "app"]);
+    Ok(())
+}
+
+#[test]
+fn what_the_hook_adds_to_an_agent_file_never_reaches_the_gui() -> Result<(), String> {
+    let input = serde_json::json!({
+        "ws": "w",
+        "agent": { "state": "busy", "at": 9, "since": 5, "bg": [1], "agents": 2, "newer": true }
+    });
+    let got = build(&input, "agent", agent_of)?;
+    assert_eq!(
+        got,
+        serde_json::json!({ "ws": "w", "agent": { "state": "busy", "since": 5 } })
+    );
+    Ok(())
+}
+
+fn agent_of(input: AgentInput) -> Agent {
+    agent(input)
+}
+
+#[test]
+fn a_state_a_newer_hook_writes_survives_the_sidebar() -> Result<(), String> {
+    let input = serde_json::json!({
+        "state": { "version": 1, "workspaces": { "w": { "repos": {}, "iceboxed": { "since": "t", "blocked": { "on": { "ws": "x" } } } } } },
+        "agents": { "w": { "state": "snoozing" } }
+    });
+    let got = build(&input, "state", |i: SidebarInput| sidebar(&i))?;
+    assert_eq!(
+        got,
+        serde_json::json!({ "workspaces": [
+            { "ws": "w", "agent": { "state": "snoozing" }, "repos": [], "iceboxed": true, "blocked": true }
+        ] })
+    );
+    Ok(())
+}
+
+#[test]
+fn a_turn_with_no_files_lists_none_and_the_trees_stay_out() -> Result<(), String> {
+    let input = serde_json::json!({
+        "ws": "w",
+        "ring": [{ "at": 3, "start": { "app": "abc" }, "end": { "app": "def" }, "prompt": "go" }]
+    });
+    let got = build(&input, "turns", |i: TurnsInput| turns(i))?;
+    assert_eq!(
+        got,
+        serde_json::json!({ "ws": "w", "turns": [{ "at": 3, "prompt": "go", "files": [] }] })
+    );
+    Ok(())
+}
+
+#[test]
+fn the_tool_tables_hold_no_command_that_lists_or_decides_requests() -> Result<(), String> {
+    const USER_ONLY: [&str; 6] = ["ls", "show", "approve", "deny", "grants", "revoke"];
+    for table in ["native-tools.json", "mcp-tools.json"] {
+        let json = read_json(&ob_testkit::repo_root().join("proto").join(table))?;
+        let tools = json["tools"]
+            .as_array()
+            .ok_or_else(|| format!("{table}: no tools"))?;
+        for tool in tools {
+            let cli: Vec<&str> = tool["cli"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|word| word.as_str())
+                .collect();
+            let asks_for_requests = cli.first() == Some(&"request")
+                && cli.get(1).is_some_and(|sub| USER_ONLY.contains(sub));
+            assert!(!asks_for_requests, "{table}: {cli:?} reads requests");
+        }
+    }
+    Ok(())
+}
