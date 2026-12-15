@@ -1,0 +1,504 @@
+//! `POST /refresh/prlist/*` over a real daemon socket, with a scripted GitHub in place of the network and a hand-moved clock:
+//! what is served, what is read, which files are written and which keys are published.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::missing_assert_message,
+    clippy::unused_async_trait_impl,
+    reason = "test code: a panic is the failure"
+)]
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime};
+
+use ob_gh::{
+    GhError, GraphQl, NotifSource, PROBE_QUERY, PrListService, RateGate, RestReply, detail_graphql,
+};
+use obd::daemon::{Config, Daemon};
+use obd::events::EventStream;
+use obd::files::meta_dir;
+use obd::handler::Core;
+use obd::prlist_run::{LiveDeps, PrListHandle};
+use obd::version::BuildId;
+use pretty_assertions::assert_eq;
+use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::UnixStream;
+
+/// The old probe alone: with the notification feed on, a quiet one stands in for it.
+const NO_FEED: &str = "watch:\n  conditional-poll: false\n";
+const T0: u64 = 1_800_000_000_000;
+const SEC: u64 = 1_000;
+
+/// A GitHub that answers each query by its text and counts them by label.
+struct Fake {
+    calls: Mutex<Vec<&'static str>>,
+    fail: AtomicBool,
+    /// The probe's `updatedAt`: moving it moves the signature.
+    updated: Mutex<String>,
+    /// The open PR's rollup state and checks.
+    rollup: Mutex<Value>,
+    notif: Mutex<RestReply>,
+}
+
+impl Fake {
+    fn count(&self, label: &str) -> usize {
+        self.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|c| **c == label)
+            .count()
+    }
+}
+
+fn notif_reply(status: u16, body: &str) -> RestReply {
+    RestReply {
+        status,
+        headers: vec![
+            ("x-poll-interval".into(), "60".into()),
+            ("etag".into(), "\"e1\"".into()),
+        ],
+        body: body.into(),
+    }
+}
+
+fn pr_node() -> Value {
+    json!({ "url": "https://github.com/o/r/pull/1", "number": 1, "title": "t", "state": "OPEN", "updatedAt": "2026-12-01T00:00:00Z",
+        "repository": { "nameWithOwner": "o/r" }, "author": { "login": "me" }, "isDraft": false })
+}
+
+#[derive(Clone)]
+struct Shared(Arc<Fake>);
+
+impl GraphQl for Shared {
+    async fn query(&self, query: &str, _vars: &Value, _forced: bool) -> Result<Value, GhError> {
+        let f = &self.0;
+        let label = if query == PROBE_QUERY {
+            "probe"
+        } else if query.contains("recent:search") {
+            "search"
+        } else if query == detail_graphql() {
+            "details"
+        } else {
+            "reviews"
+        };
+        f.calls.lock().unwrap().push(label);
+        if f.fail.load(Ordering::SeqCst) {
+            return Err(GhError::Http {
+                status: 502,
+                body: "bad gateway".into(),
+            });
+        }
+        Ok(match label {
+            "probe" => {
+                let at = f.updated.lock().unwrap().clone();
+                json!({ "data": { "search": { "nodes": [{ "url": "https://github.com/o/r/pull/1", "updatedAt": at }] } } })
+            }
+            "search" => {
+                json!({ "data": { "search": { "nodes": [{ "id": "PR_1" }] }, "recent": { "nodes": [] } } })
+            }
+            "details" => {
+                let mut node = pr_node();
+                node["commits"] = json!({ "nodes": [{ "commit": { "statusCheckRollup": f.rollup.lock().unwrap().clone() } }] });
+                json!({ "data": { "nodes": [node] } })
+            }
+            _ => json!({ "data": { "search": { "nodes": [] } } }),
+        })
+    }
+}
+
+impl NotifSource for Shared {
+    async fn get(&self, path: &str, _headers: &[(&str, &str)]) -> Result<RestReply, GhError> {
+        if path == "/user" {
+            self.0.calls.lock().unwrap().push("user");
+            return Ok(notif_reply(200, r#"{"login":"me"}"#));
+        }
+        self.0.calls.lock().unwrap().push("notifs");
+        Ok(self.0.notif.lock().unwrap().clone())
+    }
+}
+
+struct Rig {
+    dir: tempfile::TempDir,
+    fake: Arc<Fake>,
+    now: Arc<AtomicU64>,
+    core: Arc<Core>,
+    sock: PathBuf,
+    events: EventStream,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Rig {
+    async fn new(config: &str) -> Self {
+        // a short path: a unix socket path must fit `sockaddr_un`
+        let dir = tempfile::Builder::new()
+            .prefix("obd")
+            .tempdir_in("/tmp")
+            .unwrap();
+        std::fs::write(dir.path().join("config.yml"), config).unwrap();
+        std::fs::create_dir_all(meta_dir(dir.path())).unwrap();
+        let fake = Arc::new(Fake {
+            calls: Mutex::new(Vec::new()),
+            fail: AtomicBool::new(false),
+            updated: Mutex::new("2026-12-01T00:00:00Z".into()),
+            rollup: Mutex::new(json!({ "state": "SUCCESS" })),
+            notif: Mutex::new(notif_reply(304, "")),
+        });
+        let now = Arc::new(AtomicU64::new(T0));
+        let clock: ob_gh::Clock = {
+            let now = Arc::clone(&now);
+            Arc::new(move || now.load(Ordering::SeqCst))
+        };
+        let deps = LiveDeps::new(
+            Shared(Arc::clone(&fake)),
+            Arc::new(RateGate::new(Arc::clone(&clock))),
+            clock,
+            dir.path().to_path_buf(),
+            None,
+        );
+        let cfg = Config {
+            root: dir.path().to_path_buf(),
+            stem: "obd".into(),
+            id: BuildId {
+                version: "v1".into(),
+                build_time: None,
+            },
+            pid: 100,
+            uid: 1000,
+            runtime_dir: dir.path().to_path_buf(),
+            upstream: None,
+            worker_file: None,
+            passes: Vec::new(),
+        };
+        let daemon = Daemon::start(&cfg, |_| true, SystemTime::now())
+            .unwrap()
+            .unwrap();
+        let core = daemon.core();
+        core.set_prlist(PrListHandle::new(PrListService::new(deps)));
+        let mut events = core.events.subscribe(Duration::from_secs(3600));
+        // the hello and connected frames
+        events.next().await.unwrap();
+        events.next().await.unwrap();
+        let task = tokio::spawn(daemon.run(std::future::pending()));
+        Self {
+            dir,
+            fake,
+            now,
+            core,
+            sock: cfg.sock(),
+            events,
+            task,
+        }
+    }
+
+    async fn post(&self, target: &str) -> (u16, Value) {
+        let mut s = UnixStream::connect(&self.sock).await.unwrap();
+        let req = format!(
+            "POST {target} HTTP/1.1\r\nhost: x\r\nconnection: close\r\ncontent-length: 0\r\n\r\n"
+        );
+        s.write_all(req.as_bytes()).await.unwrap();
+        let mut raw = String::new();
+        s.read_to_string(&mut raw).await.unwrap();
+        let status = raw.split(' ').nth(1).unwrap().parse().unwrap();
+        let body = raw.split("\r\n\r\n").nth(1).unwrap_or_default();
+        (status, serde_json::from_str(body).unwrap_or(Value::Null))
+    }
+
+    fn advance(&self, ms: u64) {
+        self.now.fetch_add(ms, Ordering::SeqCst);
+    }
+
+    fn meta(&self) -> PathBuf {
+        meta_dir(self.dir.path())
+    }
+
+    fn file(&self, name: &str) -> Value {
+        serde_json::from_str(&std::fs::read_to_string(self.meta().join(name)).unwrap()).unwrap()
+    }
+
+    /// The keys published since the last call: a marker goes through the hub after them.
+    async fn published(&mut self) -> Vec<String> {
+        self.core.events.publish("marker");
+        let mut keys = Vec::new();
+        loop {
+            let frame = String::from_utf8(self.events.next().await.unwrap().to_vec()).unwrap();
+            let key = frame
+                .split("\"key\":\"")
+                .nth(1)
+                .unwrap()
+                .split('"')
+                .next()
+                .unwrap()
+                .to_owned();
+            if key == "marker" {
+                return keys;
+            }
+            keys.push(key);
+        }
+    }
+
+    fn stop(self) {
+        self.task.abort();
+    }
+}
+
+fn labels(r: &Rig) -> Vec<&'static str> {
+    r.fake.calls.lock().unwrap().clone()
+}
+
+#[tokio::test]
+async fn a_first_refresh_reads_in_full_stores_the_list_and_publishes_both_keys() {
+    let mut r = Rig::new("").await;
+    let (status, body) = r.post("/refresh/prlist/prs").await;
+    assert_eq!((status, body), (200, json!({ "served": "fresh" })));
+    assert_eq!(labels(&r), ["probe", "search", "details"]);
+    assert_eq!(r.published().await, ["prlist:prs", "prs:prs"]);
+
+    let list = r.file("prlist-prs.json");
+    assert_eq!(list["at"], T0);
+    assert_eq!(list["fullAt"], T0);
+    assert_eq!(
+        list["signature"],
+        "https://github.com/o/r/pull/1 2026-12-01T00:00:00Z "
+    );
+    assert_eq!(list["rows"][0]["url"], "https://github.com/o/r/pull/1");
+    assert_eq!(list["rows"][0]["seenAt"], "2027-01-15T08:00:00.000Z");
+    assert_eq!(r.file("notif-probe.json")["realAt"], T0);
+    r.stop();
+}
+
+#[tokio::test]
+async fn a_second_refresh_inside_the_ttl_is_a_hit_that_reads_and_publishes_nothing() {
+    let mut r = Rig::new("").await;
+    r.post("/refresh/prlist/prs").await;
+    r.published().await;
+    r.advance(10 * SEC);
+    let (status, body) = r.post("/refresh/prlist/prs").await;
+    assert_eq!((status, body), (200, json!({ "served": "hit" })));
+    assert_eq!(labels(&r).len(), 3);
+    assert_eq!(r.published().await, Vec::<String>::new());
+    r.stop();
+}
+
+#[tokio::test]
+async fn after_the_ttl_an_unchanged_probe_keeps_the_rows_and_a_changed_one_or_force_reads_again() {
+    let mut r = Rig::new(NO_FEED).await;
+    r.post("/refresh/prlist/prs").await;
+    r.advance(31 * SEC);
+    let (_, body) = r.post("/refresh/prlist/prs").await;
+    assert_eq!(body, json!({ "served": "fresh" }));
+    assert_eq!(
+        r.fake.count("search"),
+        1,
+        "the probe matched, so the rows stand"
+    );
+    assert_eq!(
+        (
+            r.fake.count("probe"),
+            r.file("prlist-prs.json")["at"].as_u64()
+        ),
+        (2, Some(T0 + 31 * SEC))
+    );
+
+    r.advance(31 * SEC);
+    *r.fake.updated.lock().unwrap() = "2026-12-02T00:00:00Z".into();
+    r.post("/refresh/prlist/prs").await;
+    assert_eq!(
+        r.fake.count("search"),
+        2,
+        "a probe that moved reads in full"
+    );
+
+    r.advance(31 * SEC);
+    r.post("/refresh/prlist/prs?force=1").await;
+    assert_eq!(
+        r.fake.count("search"),
+        3,
+        "the user's own refresh reads in full"
+    );
+    assert_eq!(r.published().await.len(), 8, "four reads, two keys each");
+    r.stop();
+}
+
+#[tokio::test]
+async fn a_failed_first_read_is_a_502_that_backs_off_until_the_user_forces_it() {
+    let mut r = Rig::new("").await;
+    r.fake.fail.store(true, Ordering::SeqCst);
+    let (status, body) = r.post("/refresh/prlist/prs").await;
+    assert_eq!(status, 502);
+    assert_eq!(
+        body,
+        json!({ "error": "GitHub returned HTTP 502: bad gateway" })
+    );
+    assert_eq!(r.fake.count("probe"), 1);
+
+    r.advance(5 * SEC);
+    assert_eq!(r.post("/refresh/prlist/prs").await.0, 502);
+    assert_eq!(
+        r.fake.count("probe"),
+        1,
+        "inside the back-off nothing is sent"
+    );
+
+    assert_eq!(r.post("/refresh/prlist/prs?force=1").await.0, 502);
+    assert_eq!(r.fake.count("probe"), 2, "force goes through the back-off");
+
+    r.fake.fail.store(false, Ordering::SeqCst);
+    let (status, body) = r.post("/refresh/prlist/prs?force=1").await;
+    assert_eq!((status, body), (200, json!({ "served": "fresh" })));
+    assert_eq!(
+        r.published().await,
+        ["prlist:prs", "prs:prs"],
+        "a failure publishes nothing"
+    );
+    assert_eq!(r.file("prlist-prs.json")["error"], Value::Null);
+    r.stop();
+}
+
+#[tokio::test]
+async fn a_failure_after_a_good_read_serves_the_old_list_as_stale() {
+    let mut r = Rig::new(NO_FEED).await;
+    r.post("/refresh/prlist/prs").await;
+    r.published().await;
+    r.advance(31 * SEC);
+    r.fake.fail.store(true, Ordering::SeqCst);
+    let (status, body) = r.post("/refresh/prlist/prs").await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        body,
+        json!({ "served": "stale", "error": "GitHub returned HTTP 502: bad gateway" })
+    );
+    assert_eq!(r.published().await, Vec::<String>::new());
+    let list = r.file("prlist-prs.json");
+    assert_eq!(list["error"], "GitHub returned HTTP 502: bad gateway");
+    assert_eq!(
+        list["rows"].as_array().unwrap().len(),
+        1,
+        "the old rows are kept"
+    );
+    r.stop();
+}
+
+#[tokio::test]
+async fn a_quiet_notification_feed_stands_in_for_the_probe_and_honours_the_poll_interval() {
+    let mut r = Rig::new("").await;
+    r.post("/refresh/prlist/prs").await;
+    r.published().await;
+
+    r.advance(31 * SEC);
+    let (_, body) = r.post("/refresh/prlist/prs").await;
+    assert_eq!(body, json!({ "served": "fresh" }));
+    assert_eq!(
+        (r.fake.count("notifs"), r.fake.count("probe")),
+        (1, 1),
+        "a 304 and no probe"
+    );
+    assert_eq!(
+        r.file("notif-probe.json")["nextAt"],
+        T0 + 31 * SEC + 60 * SEC
+    );
+
+    r.advance(31 * SEC);
+    r.post("/refresh/prlist/prs").await;
+    assert_eq!(r.fake.count("notifs"), 1, "X-Poll-Interval has not elapsed");
+
+    r.advance(40 * SEC);
+    *r.fake.notif.lock().unwrap() = notif_reply(
+        200,
+        r#"[{"updated_at":"2026-12-02T00:00:00Z","subject":{"url":"https://api.github.com/repos/o/r/pulls/1"},"repository":{"full_name":"o/r"}}]"#,
+    );
+    r.post("/refresh/prlist/prs").await;
+    assert_eq!(r.fake.count("notifs"), 2);
+    assert_eq!(
+        r.fake.count("search"),
+        2,
+        "a notification for a listed PR forces the full read"
+    );
+    assert_eq!(
+        r.file("notif-probe.json")["seen"]["o/r#1"],
+        "2026-12-02T00:00:00Z"
+    );
+    r.stop();
+}
+
+const WEBHOOKS: &str = "watch:\n  enabled: true\n  webhooks:\n    enabled: true\n";
+
+#[tokio::test]
+async fn a_webhook_hint_forces_the_full_read_and_is_dropped_once_it_is_stored() {
+    let mut r = Rig::new(WEBHOOKS).await;
+    r.post("/refresh/prlist/prs").await;
+    r.advance(31 * SEC);
+    let hint = format!(
+        r#"{{"repo":"o/r","at":{},"numbers":[1],"event":"pull_request","delivery":"d1"}}"#,
+        T0 + 20 * SEC
+    );
+    std::fs::write(r.meta().join("watch-hints.jsonl"), format!("{hint}\n")).unwrap();
+    r.post("/refresh/prlist/prs").await;
+    assert_eq!(
+        r.fake.count("search"),
+        2,
+        "the probe matched, the hint decided"
+    );
+    assert_eq!(
+        r.fake.count("notifs"),
+        0,
+        "a hint skips the notification feed"
+    );
+    assert!(
+        !r.meta().join("watch-hints.jsonl").exists()
+            && !r.meta().join("watch-hints.jsonl.taken").exists()
+    );
+    r.published().await;
+    r.stop();
+}
+
+#[tokio::test]
+async fn the_reviews_list_asks_for_your_login_once_and_publishes_its_own_keys() {
+    let mut r = Rig::new("").await;
+    let (_, body) = r.post("/refresh/prlist/reviews").await;
+    assert_eq!(body, json!({ "served": "fresh" }));
+    r.advance(31 * SEC);
+    r.post("/refresh/prlist/reviews").await;
+    assert_eq!(r.fake.count("user"), 1);
+    assert_eq!(
+        r.published().await,
+        [
+            "prlist:reviews",
+            "prs:reviews",
+            "prlist:reviews",
+            "prs:reviews"
+        ]
+    );
+    assert_eq!(r.file("prlist-reviews.json")["rows"], json!([]));
+    r.stop();
+}
+
+#[tokio::test]
+async fn ci_gates_of_the_root_config_turn_a_gated_pending_row_green() {
+    let mut r = Rig::new("defaults:\n  ci:\n    gates: ['^deploy']\n").await;
+    *r.fake.rollup.lock().unwrap() = json!({ "state": "PENDING", "contexts": { "pageInfo": { "hasNextPage": false },
+        "nodes": [{ "__typename": "CheckRun", "name": "Deploy prod", "status": "IN_PROGRESS", "conclusion": null }] } });
+    r.post("/refresh/prlist/prs").await;
+    let row = &r.file("prlist-prs.json")["rows"][0];
+    assert_eq!(
+        (row["ci"].as_str(), row["gated"].as_bool()),
+        (Some("success"), Some(true))
+    );
+    r.published().await;
+    r.stop();
+}
+
+#[tokio::test]
+async fn a_path_that_is_not_a_list_still_goes_where_it_went() {
+    let r = Rig::new("").await;
+    // no upstream is fronted here, so anything obd does not answer is a 404, never a read
+    assert_eq!(r.post("/refresh/prlist/nope").await.0, 404);
+    assert_eq!(labels(&r), Vec::<&str>::new());
+    let _unused: &Path = r.dir.path();
+    r.stop();
+}

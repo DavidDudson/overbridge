@@ -344,8 +344,30 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
             )
             .unwrap_or_default(),
         Route::Publish => publish(core, req).await,
+        Route::PrList => prlist(core, &req).await,
         Route::Proxy => proxy(core, req, now).await,
     }
+}
+
+/// `POST /refresh/prlist/*` read in obd. Its own task, so a client that goes away does not stop the publish that follows the read.
+async fn prlist(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
+    let (path, force) = (
+        req.uri().path().to_owned(),
+        crate::prlist_run::force_of(req.uri().query()),
+    );
+    let core = Arc::clone(core);
+    let answered = tokio::spawn(async move {
+        let handle = core.prlist()?;
+        crate::prlist_run::answer(handle, &core.events, &path, force).await
+    })
+    .await
+    .ok()
+    .flatten();
+    reply(
+        &answered.unwrap_or_else(|| {
+            Reply::json(500, &serde_json::json!({ "error": "refresh aborted" }))
+        }),
+    )
 }
 
 async fn upstream_status(core: &Core) -> Option<serde_json::Value> {
