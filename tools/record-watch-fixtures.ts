@@ -196,7 +196,7 @@ const promptCases = () => {
   const sets = [[t("feedback", "bot commented"), t("ci", "CI failed")], [t("conflict", "merge conflict")], [t("ci", "CI failed")], [t("conflict", "merge conflict"), t("ci", "CI failed")], [t("feedback", "2 unresolved bot review threads", 2)]];
 
   return sets.flatMap((triggers) =>
-    [[undefined, undefined], ["Facts.", undefined], [undefined, { repo: "r", branch: "feat-2" }], ["Facts.", { repo: "r", branch: "feat-2" }]].map(([digest, layerOf]) => ({
+    [[undefined, undefined], ["", undefined], ["Facts.", undefined], [undefined, { repo: "r", branch: "feat-2" }], ["Facts.", { repo: "r", branch: "feat-2" }]].map(([digest, layerOf]) => ({
       input: { triggers, url: URL, digest, layer: layerOf },
       prompt: promptFor(triggers, URL, digest as string | undefined, layerOf as { repo: string; branch: string } | undefined),
     })),
@@ -256,7 +256,7 @@ const mainRedCases = () => {
 
 const dueCases = () => [[undefined, 100_000], [40_000, 100_000], [40_001, 100_000], [150_000, 100_000], [160_000, 100_000], [160_001, 100_000]].map(([at, now]) => ({ input: { at, now, intervalMs: 60_000 }, due: isDue(at, now as number, 60_000) }));
 
-export async function record() {
+export function record() {
   return {
     draftHold: draftHold(),
     onlyWithMain: onlyWithMain(),
@@ -280,5 +280,5 @@ export async function record() {
 }
 
 if (import.meta.main) {
-  writeFileSync(FIXTURE, JSON.stringify(await record(), null, 2) + "\n");
+  writeFileSync(FIXTURE, JSON.stringify(record(), null, 2) + "\n");
 }

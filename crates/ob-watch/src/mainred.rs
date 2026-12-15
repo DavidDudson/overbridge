@@ -9,7 +9,9 @@ use thiserror::Error;
 
 use crate::facts::{CheckContext, MainBreak, failing_checks};
 
-const TEMPLATE: &str = r#"ALIAS:repository(owner:"OWNER",name:"NAME"){defaultBranchRef{name target{...on Commit{oid statusCheckRollup{contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}}}"#;
+const BEFORE_OWNER: &str = r#":repository(owner:""#;
+const BEFORE_NAME: &str = r#"",name:""#;
+const AFTER_NAME: &str = r#""){defaultBranchRef{name target{...on Commit{oid statusCheckRollup{contexts(first:100){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}}}"#;
 
 /// Why a reply could not be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -54,10 +56,10 @@ pub fn main_red_query(slugs: &[String]) -> String {
         .enumerate()
         .map(|(i, slug)| {
             let (owner, name) = slug.split_once('/').unwrap_or_default();
-            TEMPLATE
-                .replace("ALIAS", &alias(i))
-                .replace("OWNER", owner)
-                .replace("NAME", name)
+            format!(
+                "{}{BEFORE_OWNER}{owner}{BEFORE_NAME}{name}{AFTER_NAME}",
+                alias(i)
+            )
         })
         .collect::<Vec<_>>()
         .join(" ");

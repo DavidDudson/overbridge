@@ -285,7 +285,9 @@ pub fn prompt_for(
             .join(", ")
     );
     let wants = wants_of(triggers);
-    let facts = digest.map_or_default(|d| format!(" {d}"));
+    let facts = digest
+        .filter(|d| !d.is_empty())
+        .map_or_default(|d| format!(" {d}"));
     let mv = layer
         .map_or_default(|l| {
             format!(

@@ -7306,6 +7306,25 @@
           }
         ],
         "url": "https://github.com/o/r/pull/7",
+        "digest": ""
+      },
+      "prompt": "/resolve-feedback https://github.com/o/r/pull/7 (overbridge watch: bot commented, CI failed on https://github.com/o/r/pull/7). Then push and stop."
+    },
+    {
+      "input": {
+        "triggers": [
+          {
+            "kind": "feedback",
+            "key": "k",
+            "why": "bot commented"
+          },
+          {
+            "kind": "ci",
+            "key": "k",
+            "why": "CI failed"
+          }
+        ],
+        "url": "https://github.com/o/r/pull/7",
         "digest": "Facts."
       },
       "prompt": "/resolve-feedback https://github.com/o/r/pull/7 (overbridge watch: bot commented, CI failed on https://github.com/o/r/pull/7). Facts. Then push and stop."
@@ -7378,6 +7397,20 @@
           }
         ],
         "url": "https://github.com/o/r/pull/7",
+        "digest": ""
+      },
+      "prompt": "/merge-main (overbridge watch: merge conflict on https://github.com/o/r/pull/7). Then push and stop."
+    },
+    {
+      "input": {
+        "triggers": [
+          {
+            "kind": "conflict",
+            "key": "k",
+            "why": "merge conflict"
+          }
+        ],
+        "url": "https://github.com/o/r/pull/7",
         "digest": "Facts."
       },
       "prompt": "/merge-main (overbridge watch: merge conflict on https://github.com/o/r/pull/7). Facts. Then push and stop."
@@ -7427,6 +7460,20 @@
           }
         ],
         "url": "https://github.com/o/r/pull/7"
+      },
+      "prompt": "overbridge watch: CI failed on https://github.com/o/r/pull/7. Read the failing checks once with `overbridge pr-checks` (the `pr_checks` tool) and fix them. Then push and stop."
+    },
+    {
+      "input": {
+        "triggers": [
+          {
+            "kind": "ci",
+            "key": "k",
+            "why": "CI failed"
+          }
+        ],
+        "url": "https://github.com/o/r/pull/7",
+        "digest": ""
       },
       "prompt": "overbridge watch: CI failed on https://github.com/o/r/pull/7. Read the failing checks once with `overbridge pr-checks` (the `pr_checks` tool) and fix them. Then push and stop."
     },
@@ -7512,6 +7559,25 @@
           }
         ],
         "url": "https://github.com/o/r/pull/7",
+        "digest": ""
+      },
+      "prompt": "/merge-main (overbridge watch: merge conflict, CI failed on https://github.com/o/r/pull/7). Then push and stop."
+    },
+    {
+      "input": {
+        "triggers": [
+          {
+            "kind": "conflict",
+            "key": "k",
+            "why": "merge conflict"
+          },
+          {
+            "kind": "ci",
+            "key": "k",
+            "why": "CI failed"
+          }
+        ],
+        "url": "https://github.com/o/r/pull/7",
         "digest": "Facts."
       },
       "prompt": "/merge-main (overbridge watch: merge conflict, CI failed on https://github.com/o/r/pull/7). Facts. Then push and stop."
@@ -7572,6 +7638,21 @@
           }
         ],
         "url": "https://github.com/o/r/pull/7"
+      },
+      "prompt": "/resolve-feedback https://github.com/o/r/pull/7 (overbridge watch: 2 unresolved bot review threads on https://github.com/o/r/pull/7). Then push and stop."
+    },
+    {
+      "input": {
+        "triggers": [
+          {
+            "kind": "feedback",
+            "key": "k",
+            "why": "2 unresolved bot review threads",
+            "threads": 2
+          }
+        ],
+        "url": "https://github.com/o/r/pull/7",
+        "digest": ""
       },
       "prompt": "/resolve-feedback https://github.com/o/r/pull/7 (overbridge watch: 2 unresolved bot review threads on https://github.com/o/r/pull/7). Then push and stop."
     },
