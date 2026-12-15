@@ -215,9 +215,6 @@ impl Daemon {
         let pass_busy = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let pass_last = Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
         let pass_epoch = Instant::now();
-        if let Some(t) = &ticker {
-            t.announce();
-        }
         let mut tracker = HoldTracker::default();
         tokio::pin!(stop);
 
@@ -608,9 +605,10 @@ mod tests {
         run.await.unwrap();
 
         assert!(usage.exists(), "the first tick samples usage");
+        let marker: crate::pass::Marker = serde_json::from_str(&marker).unwrap();
         assert_eq!(
-            marker,
-            format!(r#"{{"pid":{},"passes":["usage"]}}"#, std::process::id())
+            (marker.pid, marker.passes, marker.at > 0),
+            (std::process::id(), vec![crate::pass::PassName::Usage], true)
         );
         assert!(!crate::pass::marker_path(&meta).exists());
     }

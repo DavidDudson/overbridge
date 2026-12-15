@@ -49,6 +49,25 @@ fn own_passes(names: &[String]) -> anyhow::Result<Vec<PassName>> {
     Ok(out)
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn own_passes_accepts_only_what_obd_can_run_and_collapses_repeats() {
+        let names = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+
+        assert_eq!(own_passes(&names(&[])).unwrap(), []);
+        assert_eq!(
+            own_passes(&names(&["usage", "usage"])).unwrap(),
+            [PassName::Usage]
+        );
+        let err = own_passes(&names(&["reap"])).unwrap_err().to_string();
+        assert_eq!(err, "obd cannot run the reap pass yet");
+        assert!(own_passes(&names(&["nap"])).is_err());
+    }
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<ExitCode> {
     tracing_subscriber::fmt()

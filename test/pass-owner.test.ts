@@ -1,27 +1,39 @@
 import { describe, expect, test } from "bun:test";
-import { ownedPasses } from "../src/pass-owner";
+import { ownedPasses, withoutOwned } from "../src/pass-owner";
 
 const alive = () => true;
 const dead = () => false;
+const NOW = 1_000_000;
+const marker = (extra: string) => `{"pid":42,"at":${NOW - 5_000},${extra}}`;
 
 describe("ownedPasses", () => {
   test.each([
-    ["a live owner's passes", '{"pid":42,"passes":["usage","reap"]}', alive, ["usage", "reap"]],
-    ["a dead owner hands them back", '{"pid":42,"passes":["usage"]}', dead, []],
-    ["unknown pass names are dropped", '{"pid":42,"passes":["usage","nap",7]}', alive, ["usage"]],
-    ["no passes", '{"pid":42,"passes":[]}', alive, []],
-    ["a missing pid", '{"passes":["usage"]}', alive, []],
+    ["a live owner's passes", marker('"passes":["usage","reap"]'), alive, ["usage", "reap"]],
+    ["a dead owner hands them back", marker('"passes":["usage"]'), dead, []],
+    ["unknown pass names are dropped", marker('"passes":["usage","nap",7]'), alive, ["usage"]],
+    ["no passes", marker('"passes":[]'), alive, []],
+    ["a stale heartbeat hands them back", `{"pid":42,"at":${NOW - 61_000},"passes":["usage"]}`, alive, []],
+    ["a heartbeat just inside the limit", `{"pid":42,"at":${NOW - 60_000},"passes":["usage"]}`, alive, ["usage"]],
+    ["no heartbeat", '{"pid":42,"passes":["usage"]}', alive, []],
+    ["a missing pid", '{"at":999999,"passes":["usage"]}', alive, []],
     ["malformed json", "{", alive, []],
     ["no file", undefined, alive, []],
   ])("%s", (_name, text, isAlive, want) => {
-    expect([...ownedPasses(text, isAlive)]).toEqual(want);
+    expect([...ownedPasses(text, isAlive, NOW)]).toEqual(want);
   });
 
   test("asks about the marker's pid", () => {
     const seen: number[] = [];
 
-    ownedPasses('{"pid":42,"passes":["usage"]}', (pid) => (seen.push(pid), true));
+    ownedPasses(marker('"passes":["usage"]'), (pid) => (seen.push(pid), true), NOW);
 
     expect(seen).toEqual([42]);
+  });
+});
+
+describe("withoutOwned", () => {
+  test("leaves the passes obd does not run, in order", () => {
+    expect(withoutOwned(["usage", "reap", "reclaim"], new Set(["usage"]))).toEqual(["reap", "reclaim"]);
+    expect(withoutOwned(["usage", "reap"], new Set())).toEqual(["usage", "reap"]);
   });
 });

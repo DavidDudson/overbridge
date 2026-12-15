@@ -138,6 +138,8 @@ pub fn run_passes<D: TickDeps>(names: &[PassName], deps: &mut D) -> usize {
 pub struct Marker {
     pub pid: u32,
     pub passes: Vec<PassName>,
+    /// Epoch ms of the last clean tick; the TS server ignores a marker older than its `MARKER_MAX_AGE_MS` (60 s).
+    pub at: u64,
 }
 
 /// `<meta>/obd-passes.json`, read by the TS server.
@@ -322,12 +324,13 @@ mod tests {
         let m = Marker {
             pid: 42,
             passes: vec![PassName::Usage],
+            at: 1500,
         };
 
         write_marker(dir.path(), &m).unwrap();
         assert_eq!(
             fs::read_to_string(marker_path(dir.path())).unwrap(),
-            r#"{"pid":42,"passes":["usage"]}"#
+            r#"{"pid":42,"passes":["usage"],"at":1500}"#
         );
 
         clear_marker(dir.path(), 7);

@@ -3,8 +3,8 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use ob_proc::Procs;
@@ -14,7 +14,7 @@ use tokio::runtime::Handle;
 use crate::pass::{Marker, PassName, TickDeps, clear_marker, due_passes, run_passes, write_marker};
 use crate::{usage_pass, usage_record};
 
-/// The passes obd can run in-process today.
+/// The passes obd can run in-process; `--own-pass` rejects any other.
 pub const SUPPORTED: [PassName; 1] = [PassName::Usage];
 
 /// The real dependencies of one tick.
@@ -87,20 +87,31 @@ pub struct Ticker {
     pub interval_ms: f64,
 }
 
+/// Clears the busy flag when the tick ends, however it ends (a panic included).
+struct BusyGuard(Arc<AtomicBool>);
+
+impl Drop for BusyGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
 impl Ticker {
-    /// Announce the passes this daemon owns.
-    pub fn announce(&self) {
+    pub fn retire(&self) {
+        clear_marker(&self.meta, self.pid);
+    }
+
+    /// Publish the marker with a fresh heartbeat. The TS server hands the passes back once it is older than
+    /// `MARKER_MAX_AGE`, so it is written only after a tick that ran clean: ownership means obd is producing.
+    fn heartbeat(&self) {
         let marker = Marker {
             pid: self.pid,
             passes: self.owned.clone(),
+            at: now_ms() as u64,
         };
         if let Err(e) = write_marker(&self.meta, &marker) {
             tracing::warn!(error = %e, "could not write the pass marker");
         }
-    }
-
-    pub fn retire(&self) {
-        clear_marker(&self.meta, self.pid);
     }
 
     /// Run the passes now due on a blocking thread, unless the last tick is still running. A failed tick's passes
@@ -115,24 +126,24 @@ impl Ticker {
             tracing::debug!("pass tick skipped: the last one is still running");
             return;
         }
+        let guard = BusyGuard(Arc::clone(busy));
         let this = Arc::clone(self);
-        let busy = Arc::clone(busy);
         let last = Arc::clone(last);
         let rt = Handle::current();
         tokio::task::spawn_blocking(move || {
+            let _busy = guard;
             let now = epoch.elapsed();
             let due = {
-                let Ok(mut last) = last.lock() else {
-                    busy.store(false, Ordering::Release);
-                    return;
-                };
+                let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
                 let due = due_passes(&this.owned, &last, now);
                 for p in &due {
                     last.insert(*p, now);
                 }
                 due
             };
-            if !due.is_empty() {
+            let failed = if due.is_empty() {
+                0
+            } else {
                 let mut deps = SystemDeps {
                     root: this.root.clone(),
                     meta: this.meta.clone(),
@@ -140,15 +151,16 @@ impl Ticker {
                     rt,
                     started: Instant::now(),
                 };
-                if run_passes(&due, &mut deps) > 0
-                    && let Ok(mut last) = last.lock()
-                {
-                    for p in &due {
-                        last.remove(p);
-                    }
+                run_passes(&due, &mut deps)
+            };
+            if failed > 0 {
+                let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+                for p in &due {
+                    last.remove(p);
                 }
+            } else {
+                this.heartbeat();
             }
-            busy.store(false, Ordering::Release);
         });
     }
 }
