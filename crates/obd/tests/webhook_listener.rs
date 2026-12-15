@@ -22,7 +22,7 @@ const OTHER_BODY: &str = r#"{"repository":{"full_name":"x/y"},"pull_request":{"n
 const OTHER_SIG: &str = "sha256=86cbe594383f5782ce2ef2fd80f191a7c0905ac621aee3ff88b5369514d0fbdd";
 
 #[derive(Default)]
-struct Recorded(Mutex<Vec<String>>);
+struct Recorded(Mutex<Vec<String>>, tokio::sync::Notify);
 
 impl Recorded {
     fn lines(&self) -> Vec<String> {
@@ -43,6 +43,7 @@ impl Effects for Recorded {
     }
     fn wake(&self) {
         self.0.lock().expect("lock").push("wake".into());
+        self.1.notify_one();
     }
 }
 
@@ -60,6 +61,9 @@ fn wiring(meta: &Path, effects: Arc<Recorded>, secret: Option<&'static str>) -> 
     let mut w = Wiring::live(meta.to_path_buf(), vec![], effects);
     w.env = Arc::new(move |_| secret.map(str::to_owned));
     w.port = Some(0);
+    w.wake_wait = Some(Duration::from_millis(1_000));
+    w.read_limit = Duration::from_millis(300);
+    w.bind_attempts = 1;
     w
 }
 
@@ -136,7 +140,9 @@ async fn a_listed_delivery_writes_a_hint_and_tells_the_ts_server_once_per_burst(
         "the wake waits out its delay"
     );
 
-    tokio::time::sleep(Duration::from_millis(2_300)).await;
+    tokio::time::timeout(Duration::from_secs(10), fx.1.notified())
+        .await
+        .expect("the wake fires");
     assert_eq!(
         fx.lines().iter().filter(|l| *l == "wake").count(),
         1,
@@ -252,6 +258,48 @@ async fn a_port_in_use_leaves_the_receiver_off() {
     );
     w.port = Some(taken.local_addr().expect("addr").port());
     assert!(Receiver::start(config(), w).await.is_none());
+}
+
+#[tokio::test]
+async fn a_port_held_for_a_moment_is_bound_once_it_is_free() {
+    let taken = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind");
+    let mut w = wiring(
+        Path::new("/nonexistent"),
+        Arc::new(Recorded::default()),
+        Some("s"),
+    );
+    let port = taken.local_addr().expect("addr").port();
+    w.port = Some(port);
+    w.bind_attempts = 20;
+    let start = tokio::spawn(Receiver::start(config(), w));
+    drop(taken);
+    let rx = start
+        .await
+        .expect("joined")
+        .expect("bound after the old holder left");
+    assert_eq!(rx.port(), port);
+    rx.stop();
+}
+
+#[tokio::test]
+async fn a_peer_that_stops_sending_the_body_is_cut_off() {
+    let meta = meta_with_listed("o/r");
+    let rx = Receiver::start(
+        config(),
+        wiring(meta.path(), Arc::new(Recorded::default()), Some("s3cret")),
+    )
+    .await
+    .expect("bound");
+    let mut s = TcpStream::connect(("127.0.0.1", rx.port()))
+        .await
+        .expect("connect");
+    s.write_all(b"POST /webhook HTTP/1.1\r\nhost: localhost\r\ncontent-length: 100\r\n\r\n{")
+        .await
+        .expect("send");
+    let mut raw = String::new();
+    s.read_to_string(&mut raw).await.expect("read");
+    assert!(raw.starts_with("HTTP/1.1 408"), "{raw}");
+    rx.stop();
 }
 
 fn source(

@@ -15,7 +15,7 @@ use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Incoming;
 use hyper::service::service_fn;
 use hyper::{Request, Response};
-use hyper_util::rt::TokioIo;
+use hyper_util::rt::{TokioIo, TokioTimer};
 use serde_json::{Number, Value};
 use tokio::net::TcpListener;
 use tokio::task::{JoinHandle, JoinSet};
@@ -28,6 +28,15 @@ pub const SECRET_TTL_MS: i64 = 5 * 60_000;
 pub const SECRET_COMMAND_MS: u64 = 10_000;
 /// How long a failed secret command is not run again, so unauthenticated requests cannot spawn it over and over.
 pub const SECRET_RETRY_MS: i64 = 30_000;
+/// How long a peer may take to send its request line and headers, and then its body, before the connection is dropped.
+pub const READ_LIMIT: Duration = Duration::from_secs(10);
+/// Connections served at once; further ones wait in the kernel's backlog.
+pub const MAX_CONNECTIONS: usize = 64;
+/// Tries at binding a port an older daemon still holds while it drains, and the wait between them.
+pub const BIND_ATTEMPTS: u32 = 20;
+pub const BIND_WAIT: Duration = Duration::from_millis(500);
+/// Pause after a failed `accept` (out of file descriptors, say), so it cannot spin.
+const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 
 /// `<meta>/webhook-deliveries.json`.
 #[must_use]
@@ -292,6 +301,12 @@ pub struct Wiring {
     pub runner: CommandRunner,
     /// Bind this port instead of the configured one (tests use 0).
     pub port: Option<u16>,
+    /// Wait this long for a wake instead of what the batcher says (tests shorten it).
+    pub wake_wait: Option<Duration>,
+    /// How many times to try the bind while the port is in use.
+    pub bind_attempts: u32,
+    /// How long a peer may take over the headers and over the body.
+    pub read_limit: Duration,
 }
 
 impl std::fmt::Debug for Wiring {
@@ -314,6 +329,9 @@ impl Wiring {
             now: Arc::new(now_ms),
             runner: Arc::new(|argv| Box::pin(run_command(argv))),
             port: None,
+            wake_wait: None,
+            bind_attempts: BIND_ATTEMPTS,
+            read_limit: READ_LIMIT,
         }
     }
 }
@@ -361,7 +379,11 @@ impl Shared {
         };
         let me = Arc::clone(self);
         let timer = tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(u64::try_from(wait).unwrap_or(0))).await;
+            let wait = me
+                .wiring
+                .wake_wait
+                .unwrap_or_else(|| Duration::from_millis(u64::try_from(wait).unwrap_or(0)));
+            tokio::time::sleep(wait).await;
             locked(&me.batcher).fired((me.wiring.now)());
             me.wiring.effects.wake();
         });
@@ -376,9 +398,15 @@ impl Shared {
         if let Some(r) = precheck(method, path, 0, max) {
             return answer(&r);
         }
-        let body = match Limited::new(body, max + 1).collect().await {
-            Ok(b) => b.to_bytes(),
-            Err(e)
+        let read = tokio::time::timeout(
+            self.wiring.read_limit,
+            Limited::new(body, max + 1).collect(),
+        )
+        .await;
+        let body = match read {
+            Err(_elapsed) => return text(408, "request timeout"),
+            Ok(Ok(b)) => b.to_bytes(),
+            Ok(Err(e))
                 if e.downcast_ref::<http_body_util::LengthLimitError>()
                     .is_some() =>
             {
@@ -387,7 +415,7 @@ impl Shared {
                     body: "body too large",
                 });
             }
-            Err(_) => return text(400, "unreadable body"),
+            Ok(Err(_)) => return text(400, "unreadable body"),
         };
         if let Some(r) = precheck(method, path, body.len(), max) {
             return answer(&r);
@@ -508,7 +536,16 @@ pub async fn start_for(cfg: &crate::daemon::Config) -> Option<Receiver> {
     if !server_on(json) {
         return None;
     }
-    let wh = WebhookConfig::from_layers(json)?;
+    let Some(wh) = WebhookConfig::from_layers(json) else {
+        if json.pointer("/watch/enabled") == Some(&Value::Bool(true))
+            && json.pointer("/watch/webhooks/enabled") == Some(&Value::Bool(true))
+        {
+            tracing::warn!(
+                "webhooks: not started, watch.webhooks has a missing or mistyped port, secret-env, max-body-kb or events; the TS server skips its receiver while rust.server is on, so set rust.server to off or fix the config"
+            );
+        }
+        return None;
+    };
     let sock = crate::files::socket_path(&cfg.root, &upstream.stem, cfg.uid, &cfg.runtime_dir);
     let effects = Arc::new(UpstreamEffects { sock });
     Receiver::start(
@@ -520,6 +557,27 @@ pub async fn start_for(cfg: &crate::daemon::Config) -> Option<Receiver> {
         ),
     )
     .await
+}
+
+/// Bind 127.0.0.1:`port`, trying again while it is in use: an old daemon that is draining still holds it for a moment, and
+/// with `rust.server` on the TS server has left it to obd. None, logged, when every try fails.
+async fn bind_with_retry(port: u16, attempts: u32) -> Option<TcpListener> {
+    let mut left = attempts.max(1);
+    loop {
+        left -= 1;
+        match TcpListener::bind(("127.0.0.1", port)).await {
+            Ok(l) => return Some(l),
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse && left > 0 => {
+                tokio::time::sleep(BIND_WAIT).await;
+            }
+            Err(e) => {
+                tracing::warn!(
+                    "webhooks: could not listen on 127.0.0.1:{port}: {e}; deliveries are refused until obd restarts, or set rust.server to off"
+                );
+                return None;
+            }
+        }
+    }
 }
 
 /// A running receiver.
@@ -549,13 +607,7 @@ impl Receiver {
                 cfg.secret_env
             );
         }
-        let listener = match TcpListener::bind(("127.0.0.1", want)).await {
-            Ok(l) => l,
-            Err(e) => {
-                tracing::warn!("webhooks: could not listen on 127.0.0.1:{want}: {e}");
-                return None;
-            }
-        };
+        let listener = bind_with_retry(want, wiring.bind_attempts).await?;
         let port = listener.local_addr().ok()?.port();
         tracing::info!("webhooks: listening on 127.0.0.1:{port}");
         let shared = Arc::new(Shared {
@@ -578,8 +630,16 @@ impl Receiver {
             let mut conns = JoinSet::new();
             loop {
                 tokio::select! {
-                    accepted = listener.accept() => {
-                        let Ok((stream, _)) = accepted else { continue };
+                    accepted = listener.accept(), if conns.len() < MAX_CONNECTIONS => {
+                        let (stream, _) = match accepted {
+                            Ok(a) => a,
+                            Err(e) => {
+                                tracing::warn!(error = %e, "webhooks: accept failed");
+                                tokio::time::sleep(ACCEPT_BACKOFF).await;
+                                continue;
+                            }
+                        };
+                        let read_limit = serving.wiring.read_limit;
                         let shared = Arc::clone(&serving);
                         conns.spawn(async move {
                             let svc = service_fn(move |req| {
@@ -587,6 +647,8 @@ impl Receiver {
                                 async move { Ok::<_, Infallible>(shared.serve(req).await) }
                             });
                             let _ended = hyper::server::conn::http1::Builder::new()
+                                .timer(TokioTimer::new())
+                                .header_read_timeout(read_limit)
                                 .serve_connection(TokioIo::new(stream), svc)
                                 .await;
                         });
