@@ -51,9 +51,10 @@ prompt and no status line entry.
   overbridge's per-turn ring of the last 20), however many turns came after.
 - A diff pasted in a reply folds to one line with its files and counts, in every view (ctrl+o does not unfold it). When it names a file
   changed in this request, 👁 opens the panel on the turn that is running (or ran last), filtered to that file; otherwise `/copy` still has the text.
-- While a TodoWrite plan runs, the spinner names the step in progress in place of its random word. Code Mode's `Poll` rows, and a REPL call whose
+- While a TodoWrite plan runs, the spinner names the step in progress in place of its random word. Code Mode's `Poll` rows that came back empty, and a REPL call whose
   work is only the tools it calls (`tools.Skill`, `tools.AskUserQuestion`, `tools.mcp__…`: each draws its own row), are hidden unless one fails.
-  A script that also runs a shell (`$`) or the file helpers, or plain JS with no tool call, keeps its `Run` row.
+  A `Poll` that delivered an event (a script's result, a notification) draws, since it is where that output shows. A script that also runs a
+  shell (`$`, `tools.Bash`, `tools.Monitor`) or the file helpers, or plain JS with no tool call, keeps its `Run` row.
 - Each file change runs `overbridge diff-focus <file>`: an open `overbridge diff-viewer` re-reads git and jumps to that file (held while a
   targeted panel is open, applied when it closes). In the viewer, `[` and `]` step back and forward through the recent files.
 

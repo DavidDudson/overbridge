@@ -148,6 +148,7 @@ const INSTRUCTION = [
   'Do not paste diffs into your replies; the diff column shows the files you changed.',
   'Before each tool call, or each batch of calls made together, write one short line saying why you are making it (the goal it serves, not the command). The row under it shows what.',
   'Polling (Poll, sleep, re-reading an output file, any wait loop) always gets that line too: name what you are waiting for and why it is worth waiting on, never a bare "Checking again".',
+  'Results of commands and scripts you start arrive on their own when they end; end the turn or call Poll once instead of a loop, and put what you need from a result in the script\'s return value so the REPL row shows it.',
   'Before polling or waiting that may last more than 1 minute in total, ask the user for permission with AskUserQuestion, saying what you would wait for, why, and for how long; poll only after they agree. The mod refuses polling past 1 minute since the last prompt until such a question has been answered.',
 ].join(' ')
 
