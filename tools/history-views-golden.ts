@@ -1,7 +1,7 @@
 // Regenerates crates/ob-history/tests/golden/views: what the TypeScript `overbridge history` prints over the perf fixture
 // (crates/ob-history/tests/golden/perf/meta) with the clock pinned and a price table in the root config.
 // Run: TZ=UTC bun tools/history-views-golden.ts
-import { cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -12,6 +12,11 @@ const CONFIG = `version: 1
 prices:
   claude-sonnet-5-5: { input: 3, output: 15, cache-write-5m: 3.75, cache-write-1h: 6, cache-read: 0.3 }
   claude-opus-5-5: { input: 15, output: 75, cache-read: 1.5 }
+working-hours:
+  days: [mon, tue, wed, thu, fri]
+  start: "09:00"
+  end: "17:00"
+  breaks: [{ start: "12:00", end: "13:00" }]
 `;
 
 export const CASES: [string, string[]][] = [
@@ -72,6 +77,40 @@ export const CASES: [string, string[]][] = [
   ["skills-alpha.txt", ["--by","skills","--ws","alpha"]],
 ];
 
+/** The stats views that read the links snapshots, the usage series, the limits and the review records. */
+export const STATS: [string, string[]][] = [
+  ["prs.txt", ["--by", "prs"]],
+  ["prs.json", ["--by", "prs", "--json"]],
+  ["prs-alpha.txt", ["--by", "prs", "--ws", "alpha"]],
+  ["prs-24h.txt", ["--by", "prs", "--hours", "24"]],
+  ["prs-96h.json", ["--by", "prs", "--hours", "96", "--json"]],
+  ["usage.txt", ["--by", "usage"]],
+  ["usage.json", ["--by", "usage", "--json"]],
+  ["usage-alpha.txt", ["--by", "usage", "--ws", "alpha"]],
+  ["usage-24h.txt", ["--by", "usage", "--hours", "24"]],
+  ["usage-1h.txt", ["--by", "usage", "--hours", "1"]],
+  ["machine.txt", ["--by", "machine"]],
+  ["machine.json", ["--by", "machine", "--json"]],
+  ["machine-24h.txt", ["--by", "machine", "--hours", "24"]],
+  ["machine-1h.json", ["--by", "machine", "--hours", "1", "--json"]],
+  ["reviews.txt", ["--by", "reviews"]],
+  ["reviews.json", ["--by", "reviews", "--json"]],
+  ["reviews-24h.txt", ["--by", "reviews", "--hours", "24"]],
+  ["reviews-1h.txt", ["--by", "reviews", "--hours", "1"]],
+];
+
+/** The same views over a set with no links, no usage series and no review records. */
+export const NONE: [string, string[]][] = [
+  ["edge-prs.txt", ["--by", "prs"]],
+  ["edge-prs.json", ["--by", "prs", "--json"]],
+  ["edge-usage.txt", ["--by", "usage"]],
+  ["edge-usage.json", ["--by", "usage", "--json"]],
+  ["edge-machine.txt", ["--by", "machine"]],
+  ["edge-machine.json", ["--by", "machine", "--json"]],
+  ["edge-reviews.txt", ["--by", "reviews"]],
+  ["edge-reviews.json", ["--by", "reviews", "--json"]],
+];
+
 /** Record-only views over the `rec` set: Nx checks, CI and prompt waits, context records, denials, a second workspace and the job history. */
 export const REC: [string, string[]][] = [
   ["rec-cache.txt", ["--by","cache"]],
@@ -102,11 +141,22 @@ mkdirSync(out, { recursive: true });
 const cli = join(import.meta.dir, "..", "src", "cli.ts");
 const clock = join(import.meta.dir, "history-golden-clock.ts");
 
-function record(set: string, cases: [string, string[]][]) {
+/** The links snapshots `readSnapshot` reads, from the deps file's links (what the Rust side reads them from). */
+function snapshots(set: string, root: string) {
+  const deps = JSON.parse(readFileSync(join(crates, set, "deps.json"), "utf8")) as { links: Record<string, unknown> };
+
+  mkdirSync(join(root, ".overbridge", "links"), { recursive: true });
+
+  for (const [ws, links] of Object.entries(deps.links)) writeFileSync(join(root, ".overbridge", "links", `${ws}.json`), JSON.stringify(links));
+}
+
+function record(set: string, cases: [string, string[]][], links = false) {
   const root = mkdtempSync(join(tmpdir(), "history-views-golden-"));
 
   cpSync(join(crates, set, "meta"), join(root, ".overbridge"), { recursive: true });
   writeFileSync(join(root, "config.yml"), CONFIG);
+
+  if (links) snapshots(set, root);
 
   for (const [name, args] of cases) {
     const proc = Bun.spawnSync({ cmd: [process.execPath, "--preload", clock, cli, "history", ...args], env: { ...process.env, OVERBRIDGE_ROOT: root, OVERBRIDGE_NAME: "", TZ: "UTC" }, stdout: "pipe", stderr: "pipe" });
@@ -119,6 +169,7 @@ function record(set: string, cases: [string, string[]][]) {
 }
 
 record("perf", CASES);
-record("edge", EDGE);
+record("perf", STATS, true);
+record("edge", [...EDGE, ...NONE]);
 record("rec", REC);
 console.log("wrote", out);

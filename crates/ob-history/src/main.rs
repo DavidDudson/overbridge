@@ -154,6 +154,7 @@ fn run(args: Args) -> anyhow::Result<ExitCode> {
         prices: deps.as_ref().and_then(|d| d.prices.as_ref()),
         max_parallel: deps.as_ref().and_then(|d| d.max_parallel),
         utc_offset_minutes: deps.as_ref().map_or(0.0, |d| d.utc_offset_minutes),
+        deps: deps.as_ref(),
     };
     match views::run(&options, &plan, &env)? {
         Ran::NotPorted => not_ported(options.by.as_deref()),
