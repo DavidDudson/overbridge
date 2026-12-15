@@ -1785,7 +1785,9 @@ version = "0.0.0"
 dependencies = [
  "assert_cmd",
  "ob-fs",
+ "ob-proc",
  "ob-shellview",
+ "ob-turn",
  "obd-client",
  "pretty_assertions",
  "regress",

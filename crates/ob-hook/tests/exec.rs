@@ -72,8 +72,9 @@ fn run(stdin: &str, extra_env: &[(&str, &str)]) -> (Option<(String, String)>, bo
 }
 
 #[rstest]
-#[case::stop(r#"{"hook_event_name":"Stop"}"#, &[], true)]
-#[case::prompt(r#"{"hook_event_name":"UserPromptSubmit","prompt":"hi"}"#, &[], true)]
+#[case::stop(r#"{"hook_event_name":"Stop"}"#, &[], false)]
+#[case::unknown_event(r#"{"hook_event_name":"SomethingNew"}"#, &[], true)]
+#[case::prompt(r#"{"hook_event_name":"UserPromptSubmit","prompt":"hi"}"#, &[], false)]
 #[case::kill_switch(r#"{"hook_event_name":"PreToolUse","tool_name":"Read"}"#, &[("OVERBRIDGE_NO_RUST", "1")], true)]
 #[case::not_json("not json at all", &[], true)]
 #[case::missing_file(r#"{"hook_event_name":"PostToolUseFailure","tool_name":"Read","error":"File does not exist."}"#, &[], false)]

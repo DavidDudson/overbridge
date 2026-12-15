@@ -118,6 +118,7 @@ fn main() -> ExitCode {
     };
     let notify = |ws: &str| client.notify_refresh(ws, &NotifyOptions::default());
     let spawn = |ws: &str| ob_hook::spawn_refresh(&env.self_cmd, ws, &home);
+    let background = || ob_hook::background_shells(std::process::id(), env.bg_parent);
 
     let reply = run(
         &env,
@@ -127,6 +128,7 @@ fn main() -> ExitCode {
             post: &post,
             notify_refresh: &notify,
             spawn_refresh: &spawn,
+            background: &background,
         },
         &mut Timer::start(),
     );

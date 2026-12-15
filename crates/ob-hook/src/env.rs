@@ -52,6 +52,12 @@ pub struct Env {
     pub ts_cli: Vec<String>,
     /// The nudges switched off by their `OVERBRIDGE_NO_*` variable.
     pub off: Vec<Nudge>,
+    /// The user's home folder.
+    pub home: PathBuf,
+    /// `OVERBRIDGE_BG_SESSION=parent`: count only the shells of the hook's parent.
+    pub bg_parent: bool,
+    /// `OVERBRIDGE_NO_HUMAN_TEXT` unset: prompt wording is kept for the Stats tab.
+    pub human_text: bool,
     /// `CLAUDE_PROJECT_DIR`: the folder the session started in.
     pub project_dir: Option<String>,
     /// Argv that runs the TypeScript CLI as the hook's own `selfCommand` (`OVERBRIDGE_SELF`, else the TypeScript CLI).
@@ -91,6 +97,9 @@ impl Env {
                 .copied()
                 .filter(|n| flag(get, n.switch()))
                 .collect(),
+            home: home.to_path_buf(),
+            bg_parent: get("OVERBRIDGE_BG_SESSION").as_deref() == Some("parent"),
+            human_text: !flag(get, "OVERBRIDGE_NO_HUMAN_TEXT"),
             project_dir: get("CLAUDE_PROJECT_DIR"),
             ts_cli,
             self_cmd,

@@ -13,8 +13,7 @@ pub enum Route {
     Exec,
 }
 
-/// The events this crate records. `UserPromptSubmit`, `Stop`, `SubagentStart`, `SubagentStop`, `SessionEnd`, `PreCompact` and
-/// the rest need transcripts, snapshots or the nudges, and stay TypeScript.
+/// The events this crate records: every one Claude sends. An event it does not know goes to the TypeScript hook.
 const HANDLED: &[&str] = &[
     "PreToolUse",
     "PostToolUse",
@@ -22,6 +21,13 @@ const HANDLED: &[&str] = &[
     "Notification",
     "PermissionRequest",
     "SessionStart",
+    "UserPromptSubmit",
+    "Stop",
+    "SessionEnd",
+    "PreCompact",
+    "PostCompact",
+    "SubagentStart",
+    "SubagentStop",
 ];
 
 /// Route a payload.
@@ -51,11 +57,13 @@ mod tests {
     #[case("Notification", Route::Handle)]
     #[case("PermissionRequest", Route::Handle)]
     #[case("SessionStart", Route::Handle)]
-    #[case("UserPromptSubmit", Route::Exec)]
-    #[case("Stop", Route::Exec)]
-    #[case("SubagentStop", Route::Exec)]
-    #[case("SessionEnd", Route::Exec)]
-    #[case("PreCompact", Route::Exec)]
+    #[case("UserPromptSubmit", Route::Handle)]
+    #[case("Stop", Route::Handle)]
+    #[case("SubagentStart", Route::Handle)]
+    #[case("SubagentStop", Route::Handle)]
+    #[case("SessionEnd", Route::Handle)]
+    #[case("PreCompact", Route::Handle)]
+    #[case("PostCompact", Route::Handle)]
     #[case("SomethingNew", Route::Exec)]
     #[case("", Route::Exec)]
     fn by_event(#[case] event: &str, #[case] want: Route) {

@@ -15,7 +15,9 @@ path = "src/main.rs"
 
 [dependencies]
 ob-fs = { path = "../ob-fs" }
+ob-proc = { path = "../ob-proc" }
 ob-shellview = { path = "../ob-shellview" }
+ob-turn = { path = "../ob-turn" }
 obd-client = { path = "../obd-client" }
 regress.workspace = true
 rustix.workspace = true

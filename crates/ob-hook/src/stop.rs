@@ -1,0 +1,427 @@
+//! What a `Stop` decides and leaves besides the turn's end tree: the restart after an automatic compaction (`takeCompactRestart` in
+//! `src/agent-hook.ts`), the stop blocked for a question asked in plain text (`src/ask-rule.ts`), the background shells of the session
+//! (`src/bg-tasks.ts`) and the token and context records read from the transcript.
+
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
+use std::sync::LazyLock;
+
+use ob_proc::{Proc, ProcFs};
+use ob_shellview::js::{self, replace_with};
+use ob_turn::context::parse_context;
+use ob_turn::usage::{parse_usage, remember_context, take_transcript};
+use regress::Regex;
+use serde_json::{Map, Value};
+
+/// Told to a session that stopped right after an automatic compaction.
+pub(crate) const COMPACT_RESTART_REASON: &str = "Context was auto-compacted. Continue the task you were working on from where you left off; do not start over or wait for the user.";
+
+/// Told to an agent whose turn ended on a question in plain text.
+pub(crate) const ASK_TOOL_REASON: &str = "Your last message asks the user a question, or waits for their go-ahead (\"ready to ship once you approve\", \"let me know if you want me to\"), in plain text. Ask it with the AskUserQuestion tool instead, so the workspace shows it is waiting on the user: give the question and 2 to 4 options (put your recommendation first). Do not repeat the question in text. When the work is done and you would ask whether to ship it, mark it for the user's local review with the `local_review_ready` tool instead and end the turn. If you are not waiting on the user, end the turn again.";
+
+/// A compaction marker older than this is ignored.
+const COMPACT_MARKER_MS: u64 = 15 * 60_000;
+
+/// The last turn's message is near the end of the transcript, so a Stop reads only this much of it.
+const ASK_TAIL_BYTES: u64 = 256 * 1024;
+
+const SHELLS: [&str; 6] = ["bash", "sh", "zsh", "dash", "fish", "nu"];
+
+/// Whether the agent stopped straight after an automatic compaction. Consumes the marker.
+pub(crate) fn take_compact_restart(meta: &Path, ws: &str, now: u64) -> bool {
+    let file = meta.join("agent").join(format!("{ws}.compact"));
+    let Ok(text) = fs::read_to_string(&file) else {
+        return false;
+    };
+
+    drop(fs::remove_file(&file));
+
+    // Number("") is 0 and Number("x") NaN: only a number inside the window counts
+    let at = if text.trim().is_empty() {
+        Some(0.0)
+    } else {
+        text.trim().parse::<f64>().ok()
+    };
+
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "epoch milliseconds are far below 2^53"
+    )]
+    at.is_some_and(|at| (now as f64) - at < COMPACT_MARKER_MS as f64)
+}
+
+static FENCE: LazyLock<Regex> = LazyLock::new(|| js::re(r"```[\s\S]*?(```|$)", ""));
+static INLINE: LazyLock<Regex> = LazyLock::new(|| js::re(r"`[^`\n]*`", ""));
+static BLANK_LINE: LazyLock<Regex> = LazyLock::new(|| js::re(r"\n\s*\n", ""));
+static QUESTION_END: LazyLock<Regex> = LazyLock::new(|| js::re(r#"\?[*_)\]"'”’]*\s*$"#, ""));
+static NOT_WAITING: LazyLock<Regex> = LazyLock::new(|| {
+    js::re(
+        r"\b(?:no longer|not (?:waiting|awaiting|pending)|no need to wait|(?:merged|pushed|shipped|opened|landed|released|deployed|approved)\b[^.]*\b(?:with|after|on|per) your)\b",
+        "i",
+    )
+});
+static GO_AHEAD: LazyLock<Vec<Regex>> = LazyLock::new(|| {
+    [
+        r"\b(?:do you |would you )?(?:want|like) me to\b",
+        r"\b(?:i can|i could|i'll|i will|we can|we could)\b[^.]*\bif you(?:'d| would| do)? (?:like|want|prefer|wish)\b",
+        r"\bif you(?:'d| would| do)? (?:like|want|prefer|wish)\b[^.]*\b(?:i can|i could|i'll|i will|we can|we could)\b",
+        r"\blet me know (?:if you(?:'d| would)? (?:like|want|prefer|approve|are happy|'re happy|are ok|'re ok)|when|whether|which|what you think|how you(?:'d| would)? like)\b",
+        r"\bsay (?:the word|go|yes)\b",
+        r"\bready to (?:ship|merge|push|submit|open|go|proceed|raise)\b[^.]*\b(?:approv|confirm|go-ahead|sign-off)",
+        r"\bready for your (?:approval|go-ahead|sign-off)\b",
+        r"\b(?:awaiting|waiting (?:for|on)|pending) (?:your|the user'?s?)\b[^.]*\b(?:approval|go-ahead|confirmation|decision|ok|okay|word|say|input|answer|reply)\b",
+        r"\b(?:once|when|as soon as) you(?:'ve| have)? (?:approved?|confirm(?:ed)?|said|given|okay(?:ed)?|signed off|told me)\b",
+        r"\b(?:once|when|as soon as) you(?:'re| are) (?:ready|happy|good|ok|okay)\b",
+        r"\b(?:on|with|after|pending) your (?:go-ahead|approval|say-so|ok|okay|confirmation|word|signal)\b",
+    ]
+    .iter()
+    .map(|p| js::re(p, "i"))
+    .collect()
+});
+
+fn without_code(text: &str) -> String {
+    let fenced = replace_with(&FENCE, text, true, |_| String::new());
+
+    replace_with(&INLINE, &fenced, true, |_| String::new())
+}
+
+/// The last paragraph of `text` outside code.
+fn last_paragraph(text: &str) -> Option<String> {
+    let plain = without_code(text);
+    let mut parts = Vec::new();
+    let mut last = 0;
+
+    for m in BLANK_LINE.find_iter(&plain) {
+        parts.push(js::sub(&plain, last, m.start()).to_owned());
+        last = m.end();
+    }
+
+    parts.push(js::from(&plain, last).to_owned());
+
+    parts
+        .into_iter()
+        .map(|p| js::trim(&p).to_owned())
+        .rfind(|p| !p.is_empty())
+}
+
+fn ends_with_question(text: &str) -> bool {
+    last_paragraph(text).is_some_and(|last| {
+        last.split('\n')
+            .any(|l| QUESTION_END.find(js::trim(l)).is_some())
+    })
+}
+
+fn awaits_go_ahead(text: &str) -> bool {
+    last_paragraph(text)
+        .map(|l| l.replace('’', "'"))
+        .is_some_and(|last| {
+            !js::is_match(&NOT_WAITING, &last) && GO_AHEAD.iter().any(|re| js::is_match(re, &last))
+        })
+}
+
+fn is_user_prompt(raw: &Value) -> bool {
+    raw.get("type").and_then(Value::as_str) == Some("user")
+        && raw.get("message").is_some_and(Value::is_object)
+        && match raw.get("message").and_then(|m| m.get("content")) {
+            Some(Value::Array(blocks)) => !blocks
+                .iter()
+                .any(|b| b.get("type").and_then(Value::as_str) == Some("tool_result")),
+            _ => true,
+        }
+}
+
+fn assistant_blocks(raw: &Value) -> Option<&Vec<Value>> {
+    (raw.get("type")?.as_str()? == "assistant")
+        .then(|| raw.get("message")?.get("content")?.as_array())
+        .flatten()
+}
+
+/// The text of the turn's last assistant message, from a transcript's JSONL tail; `None` when its last block is a tool call or there is none.
+fn last_assistant_text(transcript: &str) -> Option<String> {
+    for line in transcript
+        .split('\n')
+        .filter(|l| !js::trim(l).is_empty())
+        .rev()
+    {
+        let Ok(raw) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+
+        if is_user_prompt(&raw) {
+            return None;
+        }
+
+        let Some(blocks) = assistant_blocks(&raw) else {
+            continue;
+        };
+        let Some(last) = blocks.iter().rfind(|b| {
+            matches!(
+                b.get("type").and_then(Value::as_str),
+                Some("text" | "tool_use")
+            )
+        }) else {
+            continue;
+        };
+
+        return if last.get("type").and_then(Value::as_str) == Some("text") {
+            last.get("text").and_then(Value::as_str).map(str::to_owned)
+        } else {
+            None
+        };
+    }
+
+    None
+}
+
+/// Whether the turn in `transcript` (a JSONL tail) ended on a plain-text question or an offer waiting on the user's go-ahead.
+fn ended_on_question(transcript: &str) -> bool {
+    last_assistant_text(transcript).is_some_and(|t| ends_with_question(&t) || awaits_go_ahead(&t))
+}
+
+fn read_tail(path: &Path) -> std::io::Result<String> {
+    let mut file = fs::File::open(path)?;
+    let size = file.metadata()?.len();
+    let from = size.saturating_sub(ASK_TAIL_BYTES);
+    let mut buf = Vec::new();
+
+    file.seek(SeekFrom::Start(from))?;
+    file.take(ASK_TAIL_BYTES).read_to_end(&mut buf)?;
+
+    let text = String::from_utf8_lossy(&buf).into_owned();
+
+    Ok(if from > 0 {
+        text.find('\n').map_or(String::new(), |i| {
+            text.get(i + 1..).unwrap_or_default().to_owned()
+        })
+    } else {
+        text
+    })
+}
+
+/// Whether the transcript at `path` ended on a plain-text question; an unreadable one never blocks a Stop.
+pub(crate) fn asked_in_text(path: &str) -> bool {
+    read_tail(Path::new(path)).is_ok_and(|t| ended_on_question(&t))
+}
+
+/// Every process: `/proc` where there is one, else `ps`.
+pub(crate) fn list_procs() -> Vec<Proc> {
+    if let Some(fs) = ProcFs::system() {
+        return fs.list_procs();
+    }
+
+    let Ok(out) = std::process::Command::new("ps")
+        .args(["-A", "-o", "pid=,ppid=,stat=,comm="])
+        .output()
+    else {
+        return Vec::new();
+    };
+
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|line| {
+            let mut f = line.split_whitespace();
+            let (id, parent, state) = (f.next()?, f.next()?, f.next()?);
+            let comm: Vec<&str> = f.collect();
+
+            Some(Proc {
+                pid: id.parse().ok()?,
+                ppid: parent.parse().ok()?,
+                comm: comm.join(" "),
+                state: state.to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// The background shells of the session the process `from` belongs to, from the process table as it is now.
+#[must_use]
+pub fn background_shells_now(from: u32, parent_only: bool) -> Vec<u32> {
+    background_shells(&list_procs(), from, parent_only)
+}
+
+/// Pids of shells still running under the Claude session `from` belongs to, apart from `from`'s own ancestors (the hook's
+/// shell). `parent_only` (`OVERBRIDGE_BG_SESSION=parent`) skips the walk for the `claude` process.
+pub(crate) fn background_shells(procs: &[Proc], from: u32, parent_only: bool) -> Vec<u32> {
+    let by_pid: HashMap<u32, &Proc> = procs.iter().map(|p| (p.pid, p)).collect();
+    let first = by_pid.get(&from).map(|p| p.ppid);
+    let mut root = first;
+
+    if !parent_only {
+        let mut pid = from;
+
+        for _ in 0..8 {
+            let Some(p) = by_pid.get(&pid).filter(|_| pid > 1) else {
+                break;
+            };
+
+            if p.comm.contains("claude") {
+                root = Some(p.pid);
+                break;
+            }
+
+            pid = p.ppid;
+        }
+    }
+
+    let Some(root) = root else {
+        return Vec::new();
+    };
+    let mut ancestors = HashSet::new();
+    let mut p = from;
+
+    while p > 1 && ancestors.insert(p) {
+        p = by_pid.get(&p).map_or(0, |x| x.ppid);
+    }
+
+    procs
+        .iter()
+        .filter(|p| {
+            p.ppid == root
+                && SHELLS.contains(&p.comm.trim_start_matches('-'))
+                && !ancestors.contains(&p.pid)
+        })
+        .map(|p| p.pid)
+        .collect()
+}
+
+fn record(kind: &str, at: u64, body: Value) -> Value {
+    let mut out = Map::new();
+
+    out.insert("kind".into(), kind.into());
+    out.insert("at".into(), at.into());
+
+    if let Value::Object(fields) = body {
+        out.extend(fields);
+    }
+
+    Value::Object(out)
+}
+
+/// The history records a Stop adds: what the turn cost in tokens and where its context growth came from, read from the
+/// transcript lines it appended.
+pub(crate) fn transcript_records(
+    meta: &Path,
+    ws: &str,
+    transcript: &str,
+    at: u64,
+    home: Option<&str>,
+) -> Vec<Value> {
+    let Ok(Some(taken)) = take_transcript(meta, ws, transcript) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+
+    if let Some(usage) = parse_usage(&taken.text) {
+        out.push(record("usage", at, usage.to_json()));
+    }
+
+    if let Some(context) = parse_context(&taken.text, taken.carry, home) {
+        out.push(record("context", at, context.to_json()));
+        drop(remember_context(meta, ws, transcript, context.end));
+    }
+
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    fn assistant(text: &str) -> String {
+        serde_json::json!({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}).to_string()
+    }
+
+    #[rstest]
+    #[case("Done. Which one do you want?", true)]
+    #[case("Done.\n\nShould I ship it?**", true)]
+    #[case("Done. Let me know if you want me to ship it.", true)]
+    #[case("Ready to ship once you approve.", true)]
+    #[case("The check `a?` passed.", false)]
+    #[case("All done.", false)]
+    #[case("It merged with your approval.", false)]
+    fn the_last_message_is_judged(#[case] text: &str, #[case] want: bool) {
+        assert_eq!(ended_on_question(&assistant(text)), want);
+    }
+
+    #[test]
+    fn a_tool_call_or_an_earlier_turn_is_not_a_question() {
+        let tool = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Which?"},{"type":"tool_use","name":"x"}]}}"#;
+        let prompt = r#"{"type":"user","message":{"content":"hi"}}"#;
+
+        assert_eq!(ended_on_question(tool), false);
+        assert_eq!(
+            ended_on_question(&format!("{}\n{prompt}", assistant("Which?"))),
+            false
+        );
+    }
+
+    #[test]
+    fn a_compaction_marker_restarts_once_and_only_when_fresh() {
+        let meta = tempfile::tempdir().unwrap();
+        let marker = meta.path().join("agent/w.compact");
+
+        fs::create_dir_all(meta.path().join("agent")).unwrap();
+        fs::write(&marker, "1000").unwrap();
+        assert_eq!(take_compact_restart(meta.path(), "w", 2000), true);
+        assert_eq!(marker.exists(), false);
+        fs::write(&marker, "1000").unwrap();
+        assert_eq!(
+            take_compact_restart(meta.path(), "w", 1000 + 15 * 60_000),
+            false
+        );
+        assert_eq!(take_compact_restart(meta.path(), "w", 2000), false);
+    }
+
+    #[test]
+    fn background_shells_are_the_session_shells_outside_the_hooks_own_chain() {
+        let p = |pid, ppid, comm: &str| Proc {
+            pid,
+            ppid,
+            comm: comm.to_owned(),
+            state: "S".to_owned(),
+        };
+        let procs = [
+            p(10, 1, "claude"),
+            p(11, 10, "bash"),
+            p(12, 10, "-zsh"),
+            p(13, 10, "node"),
+            p(20, 11, "ob-hook"),
+            p(30, 1, "bash"),
+        ];
+
+        assert_eq!(background_shells(&procs, 20, false), vec![12]);
+        assert_eq!(background_shells(&procs, 20, true), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn a_stop_adds_a_usage_record_from_the_new_transcript_lines_once() {
+        let meta = tempfile::tempdir().unwrap();
+        let transcript = meta.path().join("t.jsonl");
+        let line = r#"{"type":"assistant","message":{"id":"m1","model":"claude-x","usage":{"input_tokens":3,"output_tokens":5,"cache_read_input_tokens":7,"cache_creation_input_tokens":11}}}"#;
+
+        fs::write(&transcript, format!("{line}\n")).unwrap();
+
+        let path = transcript.to_str().unwrap();
+        let first = transcript_records(meta.path(), "w", path, 9, None);
+
+        assert!(
+            first
+                .first()
+                .is_some_and(|r| r.to_string().starts_with(r#"{"kind":"usage","at":9,"#))
+        );
+        assert_eq!(
+            transcript_records(meta.path(), "w", path, 10, None),
+            Vec::<Value>::new()
+        );
+    }
+
+    #[test]
+    fn a_read_of_a_gone_transcript_blocks_nothing() {
+        assert_eq!(asked_in_text("/nonexistent/transcript.jsonl"), false);
+    }
+}

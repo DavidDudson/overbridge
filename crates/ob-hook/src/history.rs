@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 
 use crate::classify::{bash_class, bash_label};
 use crate::missing_path::{PathScope, RealFs, missing_read};
+use crate::prompt::is_watch_prompt;
 use crate::util::{cut, private_dir, str_field, test};
 
 /// A history file is cut to its newest half once it passes this size.
@@ -20,6 +21,13 @@ pub(crate) const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 /// The events `CLAUDE_EVENTS` records that this crate handles.
 const RECORDED: &[&str] = &[
     "SessionStart",
+    "UserPromptSubmit",
+    "Stop",
+    "SessionEnd",
+    "PreCompact",
+    "PostCompact",
+    "SubagentStart",
+    "SubagentStop",
     "PreToolUse",
     "PostToolUse",
     "PostToolUseFailure",
@@ -121,10 +129,20 @@ pub(crate) fn claude_record(input: &Value, at: u64) -> Option<Map<String, Value>
         record.insert("label".into(), label.into());
     }
 
-    if event == "SessionStart"
+    if matches!(event, "SessionStart" | "UserPromptSubmit" | "Stop")
         && let Some(session) = str_field(input, "session_id").filter(|s| !s.is_empty())
     {
         record.insert("session".into(), session.into());
+    }
+
+    if event == "UserPromptSubmit"
+        && let Some(prompt) = str_field(input, "prompt").filter(|p| !p.is_empty())
+    {
+        record.insert("chars".into(), ob_shellview::js::utf16_len(prompt).into());
+
+        if is_watch_prompt(Some(prompt)) {
+            record.insert("auto".into(), true.into());
+        }
     }
 
     if event == "Notification"
@@ -137,6 +155,22 @@ pub(crate) fn claude_record(input: &Value, at: u64) -> Option<Map<String, Value>
         && let Some(source) = str_field(input, "source").filter(|s| !s.is_empty())
     {
         record.insert("source".into(), cut(source, 20).into());
+    }
+
+    if matches!(event, "PreCompact" | "PostCompact")
+        && let Some(trigger) = str_field(input, "trigger").filter(|s| !s.is_empty())
+    {
+        record.insert("trigger".into(), cut(trigger, 20).into());
+    }
+
+    if matches!(event, "SubagentStart" | "SubagentStop")
+        && let Some(agent) = str_field(input, "agent_id").filter(|s| !s.is_empty())
+    {
+        record.insert("agent".into(), cut(agent, 80).into());
+
+        if let Some(kind) = str_field(input, "agent_type").filter(|s| !s.is_empty()) {
+            record.insert("atype".into(), cut(kind, 80).into());
+        }
     }
 
     Some(record)
