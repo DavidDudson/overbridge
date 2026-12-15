@@ -17,6 +17,7 @@ import type { ModelPrice, PriceTable } from "./prices";
 import { loadRepos } from "./config";
 import { slugFromUrl, WORKLIST_SCOPES, type WorklistScope } from "./pm/board-github";
 import type { WorkStatus } from "./pm/worklist";
+import { isUniqueMode, UNIQUE_MODES, type UniqueMode } from "./branch-unique";
 import { defaultIde, linkTemplateProblems } from "./file-links";
 import { IDES, type IdeConfig } from "./ide";
 import { type ClockSpan, parseClock, type Weekday, WEEKDAYS, type WorkingHours } from "./working-hours";
@@ -297,6 +298,12 @@ const LOOP_APPROVE: readonly LoopApprove[] = ["ask", "auto"];
 
 const isLoopApprove = (v: string): v is LoopApprove => LOOP_APPROVE.some((a) => a === v);
 
+/** `branch` settings. */
+export interface BranchConfig {
+  /** When a proposed branch name gets a time stamp: `collision` (default; only when the name is taken by a branch that is not live), `always` or `never`. */
+  unique: UniqueMode;
+}
+
 export interface ProjectConfig {
   version: typeof CONFIG_VERSION;
   projectManagement?: ProjectManagement;
@@ -325,6 +332,7 @@ export interface ProjectConfig {
   /** `pre-commit`: whether agent commits skip the repo's pre-commit hook, and what runs its tools once before shipping. */
   preCommit: PreCommitConfig;
   loop: LoopConfig;
+  branch: BranchConfig;
   /** Lifecycle hooks, from the root `config.yml` only. Present only when there are any. */
   hooks?: Hooks;
   /** Top panel buttons, from the root `config.yml` only. */
@@ -352,11 +360,12 @@ export const defaultConfig = (): ProjectConfig => ({
   icebox: { prune: [] },
   preCommit: defaultPreCommit(),
   loop: { pr: true, approve: "ask" },
+  branch: { unique: "collision" },
   buttons: [],
   mcpServers: [],
 });
 
-const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "check-changed", "icebox", "pre-commit", "loop", "diff", "hooks", "buttons", "mcp-servers", "agent"];
+const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "check-changed", "icebox", "pre-commit", "loop", "branch", "diff", "hooks", "buttons", "mcp-servers", "agent"];
 const AGENT_SETTING_KEYS = ["zero-comments"];
 const CHECK_SCOPE_KEYS = ["mode", "max-projects"];
 const CHECK_ASSERTIONS_KEYS = ["mode", "helpers"];
@@ -1031,6 +1040,20 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
       if (pr === undefined || pr === null) config.loop.pr = true;
       else if (!isBoolean(pr)) p.add("loop.pr", "expected true or false");
       else config.loop.pr = pr;
+    }
+  }
+
+  const branch = raw.branch;
+
+  if (branch !== undefined && branch !== null) {
+    if (!isRecord(branch)) p.add("branch", "expected a mapping with unique");
+    else {
+      p.unknownKeys(branch, ["unique"], "branch");
+      const unique = branch.unique;
+
+      if (unique === undefined || unique === null) config.branch.unique = "collision";
+      else if (!isString(unique) || !isUniqueMode(unique)) p.add("branch.unique", `expected ${UNIQUE_MODES.join(", ")}`);
+      else config.branch.unique = unique;
     }
   }
 

@@ -1,5 +1,6 @@
 import type { GhReply, GhRequest } from "./gh-bulk-api";
 import { type GhItem, ItemKind, type ItemComment, Need, searchText } from "./gh-bulk";
+import { type BranchFacts, branchStamp, needsStamp, type UniqueMode } from "./branch-unique";
 import type { ItemNode, Provider } from "./pm/provider";
 
 /** `overbridge item brief <id>`: one read of an item, its PRs, claim and branch; a failed step ends with `{ok:false, step, done, next}`. Pure over injected readers. */
@@ -34,6 +35,12 @@ export interface BriefDeps {
   /** This workspace, when there is one. */
   self: string | undefined;
   fresh: boolean;
+  /** `branch.unique`; default `collision`. */
+  unique?: UniqueMode;
+  /** Epoch milliseconds for the branch stamp. */
+  now?: () => number;
+  /** Commits a branch holds that the default branch lacks, undefined when git cannot tell. Without it a stale branch counts as live. */
+  ahead?: (branch: string) => number | undefined;
 }
 
 export interface BriefPr {
@@ -120,26 +127,32 @@ export async function buildBrief(rawId: string, deps: BriefDeps): Promise<BriefR
 
   done.push(Step.Item);
 
-  let proposed: string;
+  let base: string;
 
   try {
-    proposed = deps.provider.branchName({ id, title });
+    base = deps.provider.branchName({ id, title });
   } catch (e) {
     return fail(Step.Branch, e instanceof Error ? e.message : String(e), "overbridge item branch " + id + " --title " + shellQuote(title));
   }
 
   done.push(Step.Branch);
 
-  // prs: open PRs whose head is the proposed branch, that close the issue, or that name the id
+  // prs: open PRs whose head is the plain branch name, that close the issue, or that name the id
   const found = new Map<number, GhItem>();
+  let mergedPr = false;
+  let openOnBase = false;
 
   try {
     if (deps.slug) {
-      const onBranch = await deps.ask({ op: "heads", repo: deps.slug, heads: [proposed], state: "open", limit: PRS_PER_HEAD, fresh: deps.fresh });
+      const onBranch = await deps.ask({ op: "heads", repo: deps.slug, heads: [base], state: "all", limit: PRS_PER_HEAD, fresh: deps.fresh });
 
       if (onBranch.error && !onBranch.list) throw new Error(onBranch.error);
 
-      for (const p of onBranch.list ?? []) found.set(p.number, p);
+      const onBase = onBranch.list ?? [];
+      mergedPr = onBase.some((p) => p.state === "MERGED");
+      openOnBase = onBase.some((p) => p.state === "OPEN");
+
+      for (const p of onBase) if (p.state === "OPEN") found.set(p.number, p);
       const closing = (issue?.closedBy ?? []).filter((p) => p.state === "OPEN" && !found.has(p.number)).map((p) => p.number);
 
       if (closing.length > 0) {
@@ -159,10 +172,39 @@ export async function buildBrief(rawId: string, deps: BriefDeps): Promise<BriefR
       for (const p of mentions.list ?? []) found.set(p.number, p);
     }
   } catch (e) {
-    return fail(Step.Prs, e instanceof Error ? e.message : String(e), "overbridge gh prs --head " + proposed + " --json");
+    return fail(Step.Prs, e instanceof Error ? e.message : String(e), "overbridge gh prs --head " + base + " --json");
   }
 
   done.push(Step.Prs);
+  let proposed = base;
+  let claimedBase: boolean;
+
+  try {
+    claimedBase = deps.claims().some((c) => c.branch === base);
+  } catch (e) {
+    return fail(Step.Claim, e instanceof Error ? e.message : String(e), "overbridge status --all");
+  }
+
+  try {
+    const mode = deps.unique ?? "collision";
+    const exists = deps.branches().some((b) => b.replace(/^origin\//, "") === base);
+
+    const facts: BranchFacts = {
+      exists,
+      openPr: openOnBase,
+      mergedPr,
+      claimed: claimedBase,
+      ahead: exists ? deps.ahead?.(base) : undefined,
+    };
+
+    const claimedForItem = deps.claims().find((c) => deps.provider.idFromBranch(c.branch) === id);
+
+    if (claimedForItem && !facts.claimed) proposed = claimedForItem.branch;
+    else if (needsStamp(mode, facts)) proposed = deps.provider.branchName({ id, title, stamp: branchStamp((deps.now ?? Date.now)()) });
+  } catch (e) {
+    return fail(Step.Branch, e instanceof Error ? e.message : String(e), "overbridge item branch " + id + " --title " + shellQuote(title));
+  }
+
   const prs = [...found.values()].map(prOf);
   const prHeads = new Set(prs.flatMap((p) => p.head ?? []));
   let branches: string[];
