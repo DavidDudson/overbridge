@@ -138,7 +138,7 @@ pub(crate) fn claude_record(input: &Value, at: u64) -> Option<Map<String, Value>
     if event == "UserPromptSubmit"
         && let Some(prompt) = str_field(input, "prompt").filter(|p| !p.is_empty())
     {
-        record.insert("chars".into(), ob_shellview::js::utf16_len(prompt).into());
+        record.insert("chars".into(), js::utf16_len(prompt).into());
 
         if is_watch_prompt(Some(prompt)) {
             record.insert("auto".into(), true.into());
