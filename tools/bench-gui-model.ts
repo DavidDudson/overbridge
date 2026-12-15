@@ -39,6 +39,7 @@ function measure(input: string, build: (parsed: never) => unknown): [number, num
   for (let i = 0; i < RUNS; i++) {
     const start = performance.now();
 
+    // SAFETY: each caller passes the text of the value its own `build` is typed to take.
     bytes = JSON.stringify(build(JSON.parse(input) as never)).length;
     micros.push(Math.round((performance.now() - start) * 1000));
   }
