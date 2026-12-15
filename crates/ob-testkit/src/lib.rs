@@ -1,5 +1,7 @@
 //! Helpers for tests across the workspace. Depend on this only from `[dev-dependencies]`.
 
+pub mod laws;
+
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
