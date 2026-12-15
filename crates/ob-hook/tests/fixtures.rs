@@ -156,6 +156,7 @@ fn record(input: &Value) -> (BTreeMap<String, String>, Value) {
             post: &post,
             notify_refresh: &notify,
             spawn_refresh: &spawn,
+            background: &Vec::new,
         },
         &mut Timer::start(),
     );
@@ -196,42 +197,37 @@ fn handled_events_write_what_typescript_wrote() {
         [
             "notification-idle",
             "notification-permission",
+            "post-compact",
             "post-tool-use-bash-cat",
             "post-tool-use-bash-rg",
             "post-tool-use-bash",
             "post-tool-use-edit",
             "post-tool-use-failure",
+            "pre-compact-manual",
             "pre-tool-use-bash",
             "pre-tool-use-read",
+            "session-end",
             "session-start-resume",
-            "session-start-startup"
+            "session-start-startup",
+            "stop",
+            "subagent-start",
+            "subagent-stop",
+            "user-prompt-submit-secret",
+            "user-prompt-submit-slash",
+            "user-prompt-submit-watch",
+            "user-prompt-submit"
         ],
         "the handled fixtures"
     );
 }
 
 #[test]
-fn every_other_event_runs_typescript() {
-    let routed: Vec<(String, Route)> = fixtures()
+fn no_recorded_event_runs_typescript() {
+    let exec: Vec<String> = fixtures()
         .into_iter()
-        .map(|(n, c)| (n, route(&c["input"])))
-        .collect();
-    let exec: Vec<&str> = routed
-        .iter()
-        .filter(|(_, r)| *r == Route::Exec)
-        .map(|(n, _)| n.as_str())
+        .filter(|(_, c)| route(&c["input"]) == Route::Exec)
+        .map(|(n, _)| n)
         .collect();
 
-    assert_eq!(
-        exec,
-        [
-            "post-compact",
-            "pre-compact-manual",
-            "session-end",
-            "stop",
-            "subagent-start",
-            "subagent-stop",
-            "user-prompt-submit"
-        ]
-    );
+    assert_eq!(exec, Vec::<String>::new());
 }

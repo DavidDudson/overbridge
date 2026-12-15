@@ -11,9 +11,16 @@ use ob_shellview::js;
 use regress::Regex;
 use serde_json::{Map, Value};
 
+use crate::prompt::is_watch_prompt;
 use crate::util::{plain_dir, str_field, test};
 
 const TRIES: usize = 3;
+
+const MESSAGE_MARKERS: [&str; 3] = [
+    "<teammate-message",
+    "<task-notification",
+    "<cross-session-message",
+];
 
 static EXTERNAL_TOOL: LazyLock<Regex> =
     LazyLock::new(|| js::re(r"^(?:WebFetch|WebSearch|mcp__.+)$", ""));
@@ -97,6 +104,21 @@ fn write_or_forget(meta: &Path, ws: &str, origin: &Origin) -> std::io::Result<()
     write(meta, ws, origin).inspect_err(|_| drop(fs::remove_file(path(meta, ws))))
 }
 
+/// The taint a prompt carries by itself.
+fn prompt_taint(prompt: Option<&str>) -> Vec<String> {
+    let mut taint = Vec::new();
+
+    if is_watch_prompt(prompt) {
+        taint.push("the turn began with a task the watch typed from PR feedback".to_owned());
+    }
+
+    if prompt.is_some_and(|p| MESSAGE_MARKERS.iter().any(|m| p.contains(m))) {
+        taint.push("the turn began with a message from another session".to_owned());
+    }
+
+    taint
+}
+
 fn tool_taint(tool: Option<&str>, command: Option<&str>) -> Option<String> {
     if let Some(tool) = tool.filter(|t| test(&EXTERNAL_TOOL, t)) {
         let via = if tool.starts_with("mcp__") {
@@ -142,7 +164,7 @@ fn uuid() -> String {
 }
 
 /// On a hook event: a fresh session opens a turn, a tool call that read outside text taints it. A resumed or compacted
-/// session keeps the turn it has. (A prompt opens one too, but `UserPromptSubmit` is handled by the TypeScript hook.)
+/// session keeps the turn it has. A prompt opens one too, tainted when the watch or another session wrote it.
 pub(crate) fn record(
     meta: &Path,
     ws: &str,
@@ -162,6 +184,19 @@ pub(crate) fn record(
     let session = str_field(input, "session_id")
         .filter(|s| !s.is_empty())
         .map(str::to_owned);
+
+    if event == "UserPromptSubmit" {
+        return write_or_forget(
+            meta,
+            ws,
+            &Origin {
+                turn: uuid(),
+                session,
+                taint: prompt_taint(str_field(input, "prompt")),
+                started_at: now,
+            },
+        );
+    }
 
     if event == "SessionStart" {
         return write_or_forget(

@@ -16,6 +16,10 @@ const KEYS: [&str; 5] = ["startedAt", "endedAt", "edits", "errors", "compactedAt
 /// What `event` does to the receipt: a key to add one to, `None` to reset the file, or nothing.
 enum Change {
     Bump(&'static str),
+    /// Set a key to the time of the event.
+    Stamp(&'static str),
+    /// A prompt starts a new receipt: only the last compaction survives.
+    Prompt,
     Reset,
 }
 
@@ -26,6 +30,9 @@ fn change(event: &str, tool: Option<&str>, source: Option<&str>) -> Option<Chang
             .filter(|t| EDIT_TOOLS.contains(t))
             .map(|_| Change::Bump("edits")),
         "PostToolUseFailure" => Some(Change::Bump("errors")),
+        "UserPromptSubmit" => Some(Change::Prompt),
+        "Stop" => Some(Change::Stamp("endedAt")),
+        "PreCompact" => Some(Change::Stamp("compactedAt")),
         _ => None,
     }
 }
@@ -48,26 +55,35 @@ pub(crate) fn record(
     event: &str,
     tool: Option<&str>,
     source: Option<&str>,
+    now: u64,
 ) -> std::io::Result<()> {
     let Some(change) = change(event, tool, source) else {
         return Ok(());
     };
     let file = meta.join("agent").join(format!("{ws}.turn.json"));
 
-    let key = match change {
+    let mut fields = read(&file);
+
+    match change {
         Change::Reset => {
             drop(fs::remove_file(&file));
 
             return Ok(());
         }
-        Change::Bump(key) => key,
-    };
+        Change::Bump(key) => match fields.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, n)) => *n += 1,
+            None => fields.push((key, 1)),
+        },
+        Change::Stamp(key) => match fields.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, n)) => *n = now,
+            None => fields.push((key, now)),
+        },
+        Change::Prompt => {
+            let compacted = fields.iter().find(|(k, _)| *k == "compactedAt").copied();
 
-    let mut fields = read(&file);
-
-    match fields.iter_mut().find(|(k, _)| *k == key) {
-        Some((_, n)) => *n += 1,
-        None => fields.push((key, 1)),
+            fields = compacted.into_iter().collect();
+            fields.extend([("startedAt", now), ("edits", 0), ("errors", 0)]);
+        }
     }
 
     if let Some(dir) = file.parent() {
@@ -89,7 +105,7 @@ mod tests {
     use super::*;
 
     fn run(meta: &Path, event: &str, tool: Option<&str>) -> String {
-        record(meta, "w", event, tool, None).unwrap();
+        record(meta, "w", event, tool, None, 5).unwrap();
         fs::read_to_string(meta.join("agent/w.turn.json")).unwrap_or_default()
     }
 
@@ -119,16 +135,38 @@ mod tests {
     }
 
     #[test]
+    fn a_prompt_restarts_the_receipt_and_a_stop_stamps_its_end() {
+        let meta = tempfile::tempdir().unwrap();
+
+        run(meta.path(), "PostToolUseFailure", None);
+        fs::write(
+            meta.path().join("agent/w.turn.json"),
+            r#"{"errors":3,"compactedAt":2}"#,
+        )
+        .unwrap();
+        record(meta.path(), "w", "UserPromptSubmit", None, None, 10).unwrap();
+        assert_eq!(
+            fs::read_to_string(meta.path().join("agent/w.turn.json")).unwrap(),
+            r#"{"compactedAt":2,"startedAt":10,"edits":0,"errors":0}"#
+        );
+        record(meta.path(), "w", "Stop", None, None, 20).unwrap();
+        assert_eq!(
+            fs::read_to_string(meta.path().join("agent/w.turn.json")).unwrap(),
+            r#"{"startedAt":10,"edits":0,"errors":0,"compactedAt":2,"endedAt":20}"#
+        );
+    }
+
+    #[test]
     fn a_fresh_session_forgets_the_last_turn_but_a_resume_keeps_it() {
         let meta = tempfile::tempdir().unwrap();
 
         run(meta.path(), "PostToolUseFailure", None);
-        record(meta.path(), "w", "SessionStart", None, Some("resume")).unwrap();
+        record(meta.path(), "w", "SessionStart", None, Some("resume"), 5).unwrap();
         assert!(
             meta.path().join("agent/w.turn.json").exists(),
             "kept on resume"
         );
-        record(meta.path(), "w", "SessionStart", None, Some("startup")).unwrap();
+        record(meta.path(), "w", "SessionStart", None, Some("startup"), 5).unwrap();
         assert!(
             !meta.path().join("agent/w.turn.json").exists(),
             "reset on startup"

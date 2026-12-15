@@ -1,0 +1,116 @@
+//! `redactOutput` of `src/request-redact.ts`: terminal escapes and control characters removed, what looks like a secret blanked.
+
+use std::sync::LazyLock;
+
+use ob_shellview::js::{self, group, replace_with};
+use regress::{Match, Regex};
+
+const VALUE: &str = r#""[^"]*"|'[^']*'|[^\s'",;]+"#;
+
+/// One secret shape and what replaces it; `$1` and `$2` in `to` are the match's groups.
+struct Rule {
+    re: Regex,
+    to: &'static str,
+}
+
+static ANSI: LazyLock<Regex> = LazyLock::new(|| {
+    js::re(
+        r"\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])",
+        "",
+    )
+});
+static CONTROL: LazyLock<Regex> = LazyLock::new(|| js::re(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", ""));
+
+static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
+    let name = format!(
+        r"\b([\w.-]{{0,64}}?(?:token|secret|passw(?:or)?d|api[_-]?key|private[_-]?key|credential|auth)[\w.-]*)(\s*[=:]\s*)(?:{VALUE})"
+    );
+    let rule = |pattern: &str, flags: &str, to: &'static str| Rule {
+        re: js::re(pattern, flags),
+        to,
+    };
+
+    vec![
+        rule(
+            r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)",
+            "",
+            "[private key redacted]",
+        ),
+        rule(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b", "", "***"),
+        rule(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b", "", "***"),
+        rule(r"\bglpat-[\w-]{16,}", "", "***"),
+        rule(r"\bsk-[A-Za-z0-9_-]{16,}", "", "***"),
+        rule(r"\bxox[abprs]-[A-Za-z0-9-]{10,}", "", "***"),
+        rule(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", "", "***"),
+        rule(
+            r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
+            "",
+            "***",
+        ),
+        rule(r#"(\b[a-z][a-z0-9+.-]{0,15}://)[^/\s@'"]+@"#, "i", "$1***@"),
+        rule(
+            r#"(authorization:?\s*)(?:(?:bearer|basic|token)\s+)?[^\s'"]+"#,
+            "i",
+            "$1***",
+        ),
+        rule(r"\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}", "i", "$1 ***"),
+        Rule {
+            re: js::re(&name, "i"),
+            to: "$1$2***",
+        },
+    ]
+});
+
+fn expand(to: &str, m: &Match, text: &str) -> String {
+    let mut out = String::with_capacity(to.len());
+    let mut chars = to.chars().peekable();
+
+    while let Some(c) = chars.next() {
+        match (c, chars.peek().and_then(|d| d.to_digit(10))) {
+            ('$', Some(i)) => {
+                chars.next();
+                out.push_str(group(m, text, i as usize).unwrap_or(""));
+            }
+            _ => out.push(c),
+        }
+    }
+
+    out
+}
+
+/// `text` made safe to store.
+pub(crate) fn redact_output(text: &str) -> String {
+    let plain = replace_with(
+        &CONTROL,
+        &replace_with(&ANSI, text, true, |_| String::new()),
+        true,
+        |_| String::new(),
+    );
+
+    RULES.iter().fold(plain, |out, rule| {
+        replace_with(&rule.re, &out, true, |m| expand(rule.to, m, &out))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case("plain words", "plain words")]
+    #[case("\u{1b}[31mred\u{1b}[0m\u{7}x", "redx")]
+    #[case("token ghp_abcdefghijklmnopqrstuvwx here", "token *** here")]
+    #[case("API_KEY=abc123 next", "API_KEY=*** next")]
+    #[case("git clone https://me:pw@host/x", "git clone https://***@host/x")]
+    #[case("Authorization: Bearer abcdef12345", "Authorization: ***")]
+    #[case(
+        "-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----",
+        "[private key redacted]"
+    )]
+    fn blanks(#[case] text: &str, #[case] want: &str) {
+        assert_eq!(redact_output(text), want);
+    }
+}
