@@ -1,0 +1,2280 @@
+{
+  "$defs": {
+    "AuditAction": {
+      "examples": [
+        "repo-unlock",
+        "pr-reply",
+        "pr-resolve",
+        "scratch-tree",
+        "scratch-remove"
+      ],
+      "type": "string"
+    },
+    "AuditRecord": {
+      "additionalProperties": true,
+      "description": "One run of an audited command, allowed or refused.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/AuditAction"
+        },
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "action",
+        "target",
+        "ok"
+      ],
+      "type": "object"
+    },
+    "CheckRecord": {
+      "additionalProperties": true,
+      "description": "One `overbridge check` run.",
+      "properties": {
+        "at": {
+          "description": "Epoch ms when the run ended.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cls": {
+          "$ref": "#/$defs/CommandClass"
+        },
+        "command": {
+          "type": "string"
+        },
+        "exit": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "full": {
+          "description": "The whole command line, secrets blanked.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "heavy": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "killed": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "limitS": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "nx": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NxStats"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "queuedMs": {
+          "type": "number"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "runMs": {
+          "type": "number"
+        },
+        "waitsMs": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "`queued_ms` split by what held the run back.",
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "repo",
+        "command",
+        "cls",
+        "queuedMs",
+        "runMs",
+        "exit"
+      ],
+      "type": "object"
+    },
+    "ClaudeEvent": {
+      "examples": [
+        "SessionStart",
+        "UserPromptSubmit",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "Notification",
+        "Stop",
+        "SessionEnd",
+        "PreCompact",
+        "PostCompact",
+        "SubagentStart",
+        "SubagentStop"
+      ],
+      "type": "string"
+    },
+    "ClaudeRecord": {
+      "additionalProperties": true,
+      "description": "One recorded hook event of the Claude agent.",
+      "properties": {
+        "agent": {
+          "description": "A subagent's id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "at": {
+          "description": "Epoch ms.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "atype": {
+          "description": "The subagent's type.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "auto": {
+          "description": "A prompt the watch typed: automation, not a person.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "chars": {
+          "description": "A `UserPromptSubmit`'s length in characters, never its text.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "cls": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommandClass"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What a Bash call is, never its text."
+        },
+        "err": {
+          "description": "Characters of stderr.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "event": {
+          "$ref": "#/$defs/ClaudeEvent"
+        },
+        "fail": {
+          "description": "Why a call failed, as a fixed class.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Pairs a `PreToolUse` with its `PostToolUse`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "What the call ran: a program and at most a subcommand, or a Skill name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lines": {
+          "description": "Lines of stdout.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "ntype": {
+          "description": "A `Notification`'s type.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "out": {
+          "description": "Characters of stdout (or all text) a call returned.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "pattern": {
+          "description": "A Bash call's normalised pattern.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pipes": {
+          "description": "How many of the joins are pipes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "script": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScriptProfile"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "segs": {
+          "description": "Commands a Bash call chains.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "session": {
+          "description": "Claude's session id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "A `SessionStart`'s source.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tool": {
+          "description": "The tool, on `PreToolUse` and `PostToolUse`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "trigger": {
+          "description": "A compaction event's trigger.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "event"
+      ],
+      "type": "object"
+    },
+    "CommandClass": {
+      "examples": [
+        "test",
+        "lint",
+        "build",
+        "typecheck",
+        "format",
+        "git",
+        "other"
+      ],
+      "type": "string"
+    },
+    "CompactionNote": {
+      "additionalProperties": true,
+      "description": "A compaction the transcript records.",
+      "properties": {
+        "after": {
+          "description": "Context size of the first main-thread call after it.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "before": {
+          "description": "Context tokens before the compaction.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "trigger": {
+          "description": "`auto` or `manual`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ContextCall": {
+      "additionalProperties": true,
+      "description": "One tool call's place in the context.",
+      "properties": {
+        "added": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "after": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "before": {
+          "description": "Context size of the call that asked for it.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "tool": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "before"
+      ],
+      "type": "object"
+    },
+    "ContextLoad": {
+      "additionalProperties": true,
+      "description": "Context a harness addition put in.",
+      "properties": {
+        "call": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/LoadKind"
+        },
+        "src": {
+          "type": "string"
+        },
+        "tokens": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "src",
+        "tokens"
+      ],
+      "type": "object"
+    },
+    "ContextRecord": {
+      "additionalProperties": true,
+      "description": "Where one turn's context growth came from.",
+      "properties": {
+        "added": {
+          "description": "`end - start`: negative when a compaction shrank it.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "at": {
+          "description": "Epoch ms: the `Stop` it belongs to.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "calls": {
+          "items": {
+            "$ref": "#/$defs/ContextCall"
+          },
+          "type": "array"
+        },
+        "end": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "loads": {
+          "items": {
+            "$ref": "#/$defs/ContextLoad"
+          },
+          "type": "array"
+        },
+        "start": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "end",
+        "calls",
+        "loads"
+      ],
+      "type": "object"
+    },
+    "DenialRecord": {
+      "additionalProperties": true,
+      "description": "A tool call was refused.",
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cls": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommandClass"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/DenialSource"
+        },
+        "tool": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "source",
+        "tool",
+        "rule",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "DenialSource": {
+      "examples": [
+        "guard",
+        "classifier",
+        "permission",
+        "user"
+      ],
+      "type": "string"
+    },
+    "EngineErrorOp": {
+      "additionalProperties": true,
+      "description": "The operation that failed.",
+      "properties": {
+        "argv": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cmd": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "exit": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "timeout": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "EngineErrorRecord": {
+      "additionalProperties": true,
+      "description": "An internal error the engine caught or crashed on.",
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "build": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "component": {
+          "type": "string"
+        },
+        "count": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fatal": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "fp": {
+          "type": "string"
+        },
+        "frame": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "op": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EngineErrorOp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stack": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ws": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "fp",
+        "component",
+        "message",
+        "count"
+      ],
+      "type": "object"
+    },
+    "FindingOutcome": {
+      "examples": [
+        "open",
+        "fixed",
+        "skipped",
+        "duplicate",
+        "copilot-duplicate",
+        "style-dropped",
+        "confirmed",
+        "contradicted"
+      ],
+      "type": "string"
+    },
+    "FindingRecord": {
+      "additionalProperties": true,
+      "description": "One finding as history keeps it: where it is and the one-line summary, never the diff or the fix.",
+      "properties": {
+        "category": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "line": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "outcome": {
+          "$ref": "#/$defs/FindingOutcome"
+        },
+        "severity": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "severity",
+        "category",
+        "file",
+        "line",
+        "summary",
+        "outcome"
+      ],
+      "type": "object"
+    },
+    "HookImpl": {
+      "examples": [
+        "ts",
+        "rust"
+      ],
+      "type": "string"
+    },
+    "HookName": {
+      "examples": [
+        "guard",
+        "hook",
+        "agent-gate"
+      ],
+      "type": "string"
+    },
+    "HookOutcome": {
+      "examples": [
+        "ok",
+        "block",
+        "error",
+        "timeout"
+      ],
+      "type": "string"
+    },
+    "HookRecord": {
+      "additionalProperties": true,
+      "description": "One run of an overbridge hook process.",
+      "properties": {
+        "at": {
+          "description": "Epoch ms when the process finished.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "boot": {
+          "description": "Process start to the hook's main.",
+          "type": "number"
+        },
+        "event": {
+          "description": "Claude's event name; empty when the payload could not be read.",
+          "type": "string"
+        },
+        "hook": {
+          "$ref": "#/$defs/HookName"
+        },
+        "impl": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HookImpl"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The implementation that ran it; a record written before the field existed was the TypeScript one."
+        },
+        "ms": {
+          "description": "Process start to exit.",
+          "type": "number"
+        },
+        "outcome": {
+          "$ref": "#/$defs/HookOutcome"
+        },
+        "stages": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "type": "object"
+        },
+        "tool": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "hook",
+        "event",
+        "ms",
+        "boot",
+        "stages",
+        "outcome"
+      ],
+      "type": "object"
+    },
+    "JobOutcome": {
+      "examples": [
+        "ok",
+        "error",
+        "timeout",
+        "skipped"
+      ],
+      "type": "string"
+    },
+    "JobRecord": {
+      "additionalProperties": true,
+      "description": "One run (or skipped tick) of a periodic server pass.",
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "children": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "cpuMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "exit": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "gh": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "job": {
+          "type": "string"
+        },
+        "ms": {
+          "type": "number"
+        },
+        "outcome": {
+          "$ref": "#/$defs/JobOutcome"
+        }
+      },
+      "required": [
+        "at",
+        "job",
+        "ms",
+        "outcome"
+      ],
+      "type": "object"
+    },
+    "LimitPoint": {
+      "additionalProperties": true,
+      "description": "One usage-limit window as Claude's statusline reported it.",
+      "properties": {
+        "pct": {
+          "description": "Percent of the window's limit used.",
+          "type": "number"
+        },
+        "resetsAt": {
+          "description": "When the window resets, epoch seconds.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "pct",
+        "resetsAt"
+      ],
+      "type": "object"
+    },
+    "LimitSampleRecord": {
+      "additionalProperties": true,
+      "description": "Claude's usage limits at one moment.",
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fiveHour": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LimitPoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weekly": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LimitPoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "at"
+      ],
+      "type": "object"
+    },
+    "LoadKind": {
+      "examples": [
+        "memory",
+        "nested",
+        "skills",
+        "mcp",
+        "agents",
+        "hook",
+        "session"
+      ],
+      "type": "string"
+    },
+    "MachineSampleRecord": {
+      "additionalProperties": true,
+      "description": "The whole machine at one moment.",
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cpu": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "load1": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "memAvailKb": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "memTotalKb": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "memUsedPercent": {
+          "type": "number"
+        },
+        "psiCpu": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "psiIo": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "psiMemory": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "swapUsedPercent": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "at",
+        "memUsedPercent",
+        "memAvailKb",
+        "memTotalKb",
+        "swapUsedPercent"
+      ],
+      "type": "object"
+    },
+    "NxStats": {
+      "additionalProperties": true,
+      "description": "Nx task cache results of a check run.",
+      "properties": {
+        "daemon": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hit": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "miss": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "replay": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "startupMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "hit",
+        "miss",
+        "replay"
+      ],
+      "type": "object"
+    },
+    "ReclaimRecord": {
+      "additionalProperties": true,
+      "description": "The reclaimer force-stopped this workspace's build or test processes.",
+      "properties": {
+        "action": {
+          "description": "What the machine-level loop did; unset is a per-workspace kill.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "command": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cpuPercent": {
+          "type": "number"
+        },
+        "killed": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "memPercent": {
+          "type": "number"
+        },
+        "procs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reason": {
+          "description": "`cpu` or `memory`.",
+          "type": "string"
+        },
+        "sleptMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "told": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "at",
+        "reason",
+        "cpuPercent",
+        "memPercent",
+        "procs",
+        "killed",
+        "told"
+      ],
+      "type": "object"
+    },
+    "RequestHistoryRecord": {
+      "additionalProperties": true,
+      "description": "A request an agent made: who decided it and how it ended.",
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "decision": {
+          "description": "`once`, `workspace` or `allowed`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "event": {
+          "description": "`approved`, `denied`, `ran` or `refused`.",
+          "type": "string"
+        },
+        "exit": {
+          "description": "The exit code of a `ran` request: `null` when it was killed.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "program": {
+          "type": "string"
+        },
+        "tainted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "at",
+        "event",
+        "program",
+        "tainted"
+      ],
+      "type": "object"
+    },
+    "ReviewOutcomeItem": {
+      "additionalProperties": true,
+      "description": "A finding's later outcome.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/FindingOutcome"
+        }
+      },
+      "required": [
+        "id",
+        "outcome"
+      ],
+      "type": "object"
+    },
+    "ReviewOutcomeRecord": {
+      "additionalProperties": true,
+      "description": "What became of findings after the panel.",
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "inferred": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "outcomes": {
+          "items": {
+            "$ref": "#/$defs/ReviewOutcomeItem"
+          },
+          "type": "array"
+        },
+        "run": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "run",
+        "outcomes"
+      ],
+      "type": "object"
+    },
+    "ReviewRecord": {
+      "additionalProperties": true,
+      "description": "One mob-review panel, written by `review aggregate`.",
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "codeReview": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "costUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "derived": {
+          "description": "Filled in at read time, not written by the aggregate.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "head": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lines": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "own": {
+          "type": "boolean"
+        },
+        "panel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pr": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reviewers": {
+          "items": {
+            "$ref": "#/$defs/ReviewerTally"
+          },
+          "type": "array"
+        },
+        "run": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "skipped": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "skippedWhy": {
+          "items": {
+            "$ref": "#/$defs/SkippedWhy"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "startedAt": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewRunStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tree": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "trigger": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewTrigger"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wallMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "own",
+        "reviewers",
+        "skipped"
+      ],
+      "type": "object"
+    },
+    "ReviewRunStatus": {
+      "examples": [
+        "ok",
+        "failed",
+        "timed-out",
+        "skipped",
+        "mark-reused"
+      ],
+      "type": "string"
+    },
+    "ReviewTrigger": {
+      "examples": [
+        "ship-pr",
+        "review-pr",
+        "manual"
+      ],
+      "type": "string"
+    },
+    "ReviewerTally": {
+      "additionalProperties": true,
+      "description": "What one reviewer of a panel reported (`found`) and what survived the filters (`kept`).",
+      "properties": {
+        "costUsd": {
+          "description": "Dollars, when the model price is known.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "effort": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "endedAt": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/FindingRecord"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "found": {
+          "$ref": "#/$defs/SeverityCounts"
+        },
+        "inScope": {
+          "type": "boolean"
+        },
+        "kept": {
+          "$ref": "#/$defs/SeverityCounts"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "queueMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "startedAt": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewRunStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tokens": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "inScope",
+        "found",
+        "kept"
+      ],
+      "type": "object"
+    },
+    "ScriptProfile": {
+      "additionalProperties": true,
+      "description": "What an interpreter script does, never its text.",
+      "properties": {
+        "bytes": {
+          "description": "Script size in characters; 0 when it is a file the command only names.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "imports": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "interp": {
+          "type": "string"
+        },
+        "json": {
+          "description": "Whether it reads or writes JSON.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "reads": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "writes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "interp",
+        "bytes",
+        "imports",
+        "reads",
+        "writes"
+      ],
+      "type": "object"
+    },
+    "SeverityCounts": {
+      "additionalProperties": true,
+      "description": "Findings by severity.",
+      "properties": {
+        "changeRequested": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "future": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "nit": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "changeRequested",
+        "nit",
+        "future"
+      ],
+      "type": "object"
+    },
+    "SkippedWhy": {
+      "additionalProperties": true,
+      "description": "Why a persona the plan left out was left out.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "StageRecord": {
+      "additionalProperties": true,
+      "description": "The workspace's progress bar moved to another stage.",
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cell": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "from": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stage": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "stage"
+      ],
+      "type": "object"
+    },
+    "SubagentRecord": {
+      "additionalProperties": true,
+      "description": "What one subagent cost in tokens, written right after its `SubagentStop`.",
+      "properties": {
+        "agent": {
+          "type": "string"
+        },
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "atype": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "usage": {
+          "$ref": "#/$defs/TurnUsage"
+        }
+      },
+      "required": [
+        "at",
+        "agent",
+        "usage"
+      ],
+      "type": "object"
+    },
+    "TokenTotals": {
+      "additionalProperties": true,
+      "description": "Token counts, summed over some API calls.",
+      "properties": {
+        "cacheCreate": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cacheCreate1h": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cacheRead": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "calls": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "input": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "thinking": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "webFetch": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "webSearch": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "input",
+        "output",
+        "cacheCreate",
+        "cacheCreate1h",
+        "cacheRead",
+        "thinking",
+        "calls",
+        "webSearch",
+        "webFetch"
+      ],
+      "type": "object"
+    },
+    "TurnUsage": {
+      "additionalProperties": true,
+      "description": "What one turn's new transcript lines add up to.",
+      "properties": {
+        "byModel": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TokenTotals"
+          },
+          "description": "The totals per model.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "cacheCreate": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cacheCreate1h": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cacheRead": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "calls": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "compactions": {
+          "items": {
+            "$ref": "#/$defs/CompactionNote"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "input": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lastContext": {
+          "description": "Context size of the main thread's last call, and its largest.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "models": {
+          "additionalProperties": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "description": "Calls by model name.",
+          "type": "object"
+        },
+        "output": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "peakContext": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sidechainCalls": {
+          "description": "Calls made by subagents, a part of `calls`.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "thinking": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "webFetch": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "webSearch": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "input",
+        "output",
+        "cacheCreate",
+        "cacheCreate1h",
+        "cacheRead",
+        "thinking",
+        "calls",
+        "webSearch",
+        "webFetch",
+        "models",
+        "lastContext",
+        "peakContext",
+        "sidechainCalls"
+      ],
+      "type": "object"
+    },
+    "UsageRecord": {
+      "additionalProperties": true,
+      "description": "What one turn cost in tokens, written right after the turn's `Stop`.",
+      "properties": {
+        "at": {
+          "description": "Epoch ms: the `Stop` it belongs to.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "byModel": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TokenTotals"
+          },
+          "description": "The totals per model.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "cacheCreate": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cacheCreate1h": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cacheRead": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "calls": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "compactions": {
+          "items": {
+            "$ref": "#/$defs/CompactionNote"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "input": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lastContext": {
+          "description": "Context size of the main thread's last call, and its largest.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "models": {
+          "additionalProperties": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "description": "Calls by model name.",
+          "type": "object"
+        },
+        "output": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "peakContext": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "session": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sidechainCalls": {
+          "description": "Calls made by subagents, a part of `calls`.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "thinking": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "webFetch": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "webSearch": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "at",
+        "input",
+        "output",
+        "cacheCreate",
+        "cacheCreate1h",
+        "cacheRead",
+        "thinking",
+        "calls",
+        "webSearch",
+        "webFetch",
+        "models",
+        "lastContext",
+        "peakContext",
+        "sidechainCalls"
+      ],
+      "type": "object"
+    },
+    "UsageSampleRecord": {
+      "additionalProperties": true,
+      "description": "A process group's resource use at one moment.",
+      "properties": {
+        "at": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cpu": {
+          "description": "CPU share over the last interval, percent of one core.",
+          "type": "number"
+        },
+        "procs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rssKb": {
+          "description": "Resident memory of every process of the group, kB.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "at",
+        "rssKb",
+        "cpu",
+        "procs"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/ClaudeRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "claude"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/CheckRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "check"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/UsageRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "usage"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/ContextRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "context"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/SubagentRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "subagent"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/ReviewRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "review"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/ReviewOutcomeRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "review-outcome"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/StageRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "stage"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/ReclaimRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "reclaim"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/DenialRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "denial"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/AuditRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "audit"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/RequestHistoryRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "request"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/HookRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "hook"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/JobRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "job"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/EngineErrorRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "engine-error"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/UsageSampleRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "usage-sample"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/MachineSampleRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "machine-sample"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/$defs/LimitSampleRecord"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "limit-sample"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    {
+      "description": "A kind this build does not know, or a known kind with a shape it cannot type: kept as read.",
+      "properties": {
+        "kind": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    }
+  ],
+  "description": "One history line: a known kind, or any other object with a kind, kept as read.",
+  "title": "HistoryRecord"
+}

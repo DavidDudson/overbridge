@@ -1,0 +1,46 @@
+{
+  "workspaces": {
+    "ws2": {
+      "futureWs": {
+        "deep": [
+          1,
+          {
+            "z": 1,
+            "a": 2
+          }
+        ]
+      },
+      "agent": "newagent",
+      "repos": {
+        "app": {
+          "pr": 12,
+          "futureClaim": true,
+          "branch": "b"
+        }
+      },
+      "iceboxed": {
+        "reason": "hibernating",
+        "since": "2026-01-01T00:00:00.000Z",
+        "futureIce": null
+      },
+      "created": "2026-01-01T00:00:00.000Z"
+    }
+  },
+  "version": 1,
+  "futureTop": {
+    "b": 1,
+    "a": []
+  },
+  "cleanups": [
+    {
+      "label": "l",
+      "ws": "w",
+      "atMs": 1,
+      "outcome": "vanished",
+      "cause": "abduction",
+      "stage": "teleport",
+      "pr": "lost",
+      "extra": 1
+    }
+  ]
+}

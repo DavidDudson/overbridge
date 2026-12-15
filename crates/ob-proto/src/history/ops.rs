@@ -1,0 +1,264 @@
+//! Check, stage, reclaim, denial, audit, request, hook, job and engine-error records.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Number;
+use std::collections::BTreeMap;
+
+use crate::extra::Extra;
+
+use super::claude::CommandClass;
+use crate::extra::nullable;
+
+open_enum! {
+    /// Who refused a tool call.
+    DenialSource { Guard => "guard", Classifier => "classifier", Permission => "permission", User => "user" }
+}
+
+open_enum! {
+    /// An audited privileged command.
+    AuditAction {
+        RepoUnlock => "repo-unlock",
+        PrReply => "pr-reply",
+        PrResolve => "pr-resolve",
+        ScratchTree => "scratch-tree",
+        ScratchRemove => "scratch-remove",
+    }
+}
+
+open_enum! {
+    /// The hooks whose runs are timed.
+    HookName { Guard => "guard", Hook => "hook", AgentGate => "agent-gate" }
+}
+
+open_enum! {
+    /// How a hook run ended.
+    HookOutcome { Ok => "ok", Block => "block", Error => "error", Timeout => "timeout" }
+}
+
+open_enum! {
+    /// Which implementation ran the hook.
+    HookImpl { Ts => "ts", Rust => "rust" }
+}
+
+open_enum! {
+    /// How a periodic server pass ended.
+    JobOutcome { Ok => "ok", Error => "error", Timeout => "timeout", Skipped => "skipped" }
+}
+
+/// Nx task cache results of a check run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NxStats {
+    pub hit: u64,
+    pub miss: u64,
+    pub replay: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub startup_ms: Option<Number>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daemon: Option<bool>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// One `overbridge check` run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckRecord {
+    /// Epoch ms when the run ended.
+    pub at: u64,
+    pub repo: String,
+    pub command: String,
+    /// The whole command line, secrets blanked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    pub cls: CommandClass,
+    pub queued_ms: Number,
+    /// `queued_ms` split by what held the run back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits_ms: Option<BTreeMap<String, Number>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heavy: Option<bool>,
+    pub run_ms: Number,
+    pub exit: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub killed: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit_s: Option<Number>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nx: Option<NxStats>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// The workspace's progress bar moved to another stage.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StageRecord {
+    pub at: u64,
+    pub stage: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// The reclaimer force-stopped this workspace's build or test processes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReclaimRecord {
+    pub at: u64,
+    /// `cpu` or `memory`.
+    pub reason: String,
+    pub cpu_percent: Number,
+    pub mem_percent: Number,
+    pub procs: u64,
+    pub killed: Vec<String>,
+    pub told: bool,
+    /// What the machine-level loop did; unset is a per-workspace kill.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slept_ms: Option<Number>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// A tool call was refused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DenialRecord {
+    pub at: u64,
+    pub source: DenialSource,
+    pub tool: String,
+    pub rule: String,
+    pub reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cls: Option<CommandClass>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// One run of an audited command, allowed or refused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AuditRecord {
+    pub at: u64,
+    pub action: AuditAction,
+    pub target: String,
+    pub ok: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// A request an agent made: who decided it and how it ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RequestHistoryRecord {
+    pub at: u64,
+    /// `approved`, `denied`, `ran` or `refused`.
+    pub event: String,
+    pub program: String,
+    /// `once`, `workspace` or `allowed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision: Option<String>,
+    pub tainted: bool,
+    /// The exit code of a `ran` request: `null` when it was killed.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "nullable")]
+    #[schemars(with = "Option<i64>")]
+    pub exit: Option<Option<i64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ms: Option<Number>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// One run of an overbridge hook process.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HookRecord {
+    /// Epoch ms when the process finished.
+    pub at: u64,
+    pub hook: HookName,
+    /// Claude's event name; empty when the payload could not be read.
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    /// Process start to exit.
+    pub ms: Number,
+    /// Process start to the hook's main.
+    pub boot: Number,
+    pub stages: BTreeMap<String, Number>,
+    pub outcome: HookOutcome,
+    /// The implementation that ran it; a record written before the field existed was the TypeScript one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "impl")]
+    pub impl_: Option<HookImpl>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// One run (or skipped tick) of a periodic server pass.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct JobRecord {
+    pub at: u64,
+    pub job: String,
+    pub ms: Number,
+    pub outcome: JobOutcome,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_ms: Option<Number>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub children: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gh: Option<u64>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// The operation that failed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EngineErrorOp {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cmd: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub argv: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "nullable")]
+    #[schemars(with = "Option<i64>")]
+    pub exit: Option<Option<i64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ms: Option<Number>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout: Option<bool>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// An internal error the engine caught or crashed on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EngineErrorRecord {
+    pub at: u64,
+    pub fp: String,
+    pub component: String,
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stack: Option<String>,
+    pub count: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ws: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub op: Option<EngineErrorOp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fatal: Option<bool>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}

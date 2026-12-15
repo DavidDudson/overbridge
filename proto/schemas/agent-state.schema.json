@@ -1,0 +1,93 @@
+{
+  "$defs": {
+    "AgentState": {
+      "examples": [
+        "empty",
+        "idle",
+        "busy",
+        "done",
+        "bg",
+        "waiting",
+        "end"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "`agent/<ws>.json`: the agent's state, as the hook last wrote it.",
+  "properties": {
+    "action": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "actionSince": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "at": {
+      "description": "Epoch ms of the write; the reader judges staleness by it.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "bg": {
+      "description": "Pids of background shells.",
+      "items": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "goal": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reason": {
+      "description": "The `SessionEnd` reason, with `end` only.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "since": {
+      "description": "Epoch ms the state began; the hook keeps it while the same state is rewritten.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "state": {
+      "$ref": "#/$defs/AgentState"
+    },
+    "tool": {
+      "description": "The tool a `waiting` state is blocked on.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "state"
+  ],
+  "title": "AgentFile",
+  "type": "object"
+}

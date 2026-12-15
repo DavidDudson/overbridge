@@ -1,0 +1,225 @@
+{
+  "version": 1,
+  "workspaces": {
+    "ENG-1": {
+      "created": "2026-01-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x",
+          "pr": 11,
+          "reboundFrom": {
+            "branch": "task/old",
+            "pr": 9
+          }
+        },
+        "lib": {
+          "branch": "main"
+        }
+      },
+      "localReview": {
+        "summary": "ready",
+        "at": "2026-01-01T00:00:00.000Z",
+        "heads": {
+          "app": "abc123"
+        },
+        "risks": [
+          {
+            "repo": "app",
+            "file": "src/a.ts",
+            "lines": [
+              3,
+              9
+            ],
+            "why": "edge case"
+          },
+          {
+            "repo": "app",
+            "file": "src/b.ts",
+            "why": "no lines"
+          }
+        ]
+      },
+      "cleanup": {
+        "reason": "split",
+        "items": [
+          "12",
+          "13"
+        ],
+        "at": "2026-01-01T00:00:00.000Z",
+        "heads": {
+          "app": "abc123"
+        }
+      },
+      "agent": "claude",
+      "launch": {
+        "env": {
+          "A": "1"
+        },
+        "args": [
+          "--x"
+        ]
+      },
+      "zeroComments": true
+    },
+    "ENG-2": {
+      "created": "2026-01-01T00:00:00.000Z",
+      "repos": {},
+      "iceboxed": {
+        "since": "2026-01-01T00:00:00.000Z",
+        "handoff": "h.md",
+        "dropped": [
+          {
+            "repo": "app",
+            "branch": "feat/2"
+          }
+        ],
+        "reason": "blocked",
+        "blocked": {
+          "on": {
+            "ws": "ENG-1",
+            "repo": "app",
+            "branch": "feat/1-x",
+            "pr": 11
+          },
+          "gone": {
+            "at": "2026-01-01T00:00:00.000Z",
+            "why": "removed"
+          },
+          "seen": {
+            "ci": "c1",
+            "conflict": "c2"
+          }
+        }
+      }
+    },
+    "ENG-3": {
+      "created": "2026-01-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/3"
+        }
+      },
+      "iceboxed": {
+        "since": "2026-01-01T00:00:00.000Z",
+        "reason": "frozen"
+      },
+      "removing": {
+        "since": "2026-01-01T00:00:00.000Z",
+        "cause": "merged",
+        "pid": 4242
+      },
+      "removeError": "busy",
+      "removeErrorAt": "2026-01-01T00:00:00.000Z",
+      "removeFailures": 2,
+      "removalBlocked": "merged-unsaved"
+    },
+    "ENG-4": {
+      "created": "2026-01-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/4"
+        }
+      },
+      "iceboxed": {
+        "since": "2026-01-01T00:00:00.000Z",
+        "reason": "blocked",
+        "blocked": {
+          "onPr": {
+            "slug": "o/r",
+            "pr": 7
+          },
+          "seen": {
+            "ci": "c3"
+          }
+        }
+      }
+    },
+    "admin": {
+      "created": "2026-01-01T00:00:00.000Z",
+      "repos": {},
+      "admin": {
+        "since": "2026-01-01T00:00:00.000Z"
+      }
+    },
+    "review-9": {
+      "created": "2026-01-01T00:00:00.000Z",
+      "repos": {},
+      "review": {
+        "slug": "o/r",
+        "pr": 9,
+        "head": "def456",
+        "status": "ready",
+        "since": "2026-01-01T00:00:00.000Z"
+      },
+      "agent": "agy"
+    }
+  },
+  "watching": {
+    "o/r#11": {
+      "repo": "app",
+      "slug": "o/r",
+      "branch": "feat/1-x",
+      "pr": 11,
+      "ws": "ENG-1",
+      "title": "x",
+      "agent": "claude",
+      "launch": {
+        "env": {},
+        "args": []
+      },
+      "since": "2026-01-01T00:00:00.000Z",
+      "noticedAt": "2026-01-01T00:00:00.000Z",
+      "fired": {
+        "ci": "c1",
+        "conflict": "c2",
+        "threads": "2",
+        "ciRearmed": "c1"
+      },
+      "firedAt": "2026-01-01T00:00:00.000Z",
+      "firedFor": "ci",
+      "feedbackFired": true,
+      "turnStartedAt": "2026-01-01T00:00:00.000Z",
+      "seen": true,
+      "failure": "gh",
+      "failedAt": "2026-01-01T00:00:00.000Z",
+      "listed": true,
+      "paused": "2026-01-01T00:00:00.000Z"
+    }
+  },
+  "watchAt": 1760000000000,
+  "watchPid": 777,
+  "unwatched": [
+    "o/r#5"
+  ],
+  "watchSince": 1750000000000,
+  "mergeSweepAt": 1760000001000,
+  "reviewDismissed": [
+    "o/r#8"
+  ],
+  "cleanups": [
+    {
+      "ws": "ENG-0",
+      "label": "done",
+      "atMs": 1760000002000,
+      "outcome": "removed",
+      "cause": "merged",
+      "stage": "merged",
+      "pr": "merged"
+    }
+  ],
+  "nudges": {
+    "o/r#11": {
+      "hash": "h1",
+      "at": "2026-01-01T00:00:00.000Z",
+      "count": 2,
+      "flagged": "2026-01-01T00:00:00.000Z",
+      "failedAt": "2026-01-01T00:00:00.000Z",
+      "prs": [
+        "o/r#11"
+      ]
+    }
+  },
+  "mainFix": {
+    "o/r": "ENG-1"
+  }
+}
