@@ -26,9 +26,11 @@ pub fn parse_iso(text: &str) -> Option<f64> {
     let mut at = 19;
     let mut millis = 0;
     if b.get(at) == Some(&b'.') {
-        let end = (at + 1..b.len())
-            .find(|&i| !b[i].is_ascii_digit())
-            .unwrap_or(b.len());
+        let end = b
+            .iter()
+            .skip(at + 1)
+            .position(|c| !c.is_ascii_digit())
+            .map_or(b.len(), |p| at + 1 + p);
         let frac = text.get(at + 1..end)?;
         millis = format!("{frac:0<3}").get(..3)?.parse::<i64>().ok()?;
         at = end;
@@ -44,7 +46,7 @@ pub fn parse_iso(text: &str) -> Option<f64> {
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     let days = era * 146_097 + doe - 719_468;
     #[allow(clippy::cast_precision_loss, reason = "epoch ms is below 2^53")]
-    Some((((days * 24 + hour) * 60 + minute) * 60 + second) as f64 * 1000.0 + millis as f64)
+    Some(((((days * 24 + hour) * 60 + minute) * 60 + second) * 1000 + millis) as f64)
 }
 
 #[cfg(test)]

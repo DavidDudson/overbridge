@@ -1,7 +1,7 @@
 //! Time per lifecycle stage (`src/stage-stats.ts`).
 //!
 //! The `stage` records split a workspace's history into spans; each turn, check run and subagent counts against the span it
-//! started in. The turn and subagent rows come from [`fold`], the part of `foldHistory` these views read.
+//! started in. The turn and subagent rows come from `fold`, the part of `foldHistory` these views read.
 
 use std::collections::HashMap;
 

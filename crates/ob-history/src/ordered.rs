@@ -35,7 +35,6 @@ impl<T> Ordered<T> {
     }
 
     /// The entries, first listed first.
-    #[must_use]
     pub fn iter(&self) -> impl Iterator<Item = (&str, &T)> {
         self.0.iter().map(|(key, value)| (key.as_str(), value))
     }

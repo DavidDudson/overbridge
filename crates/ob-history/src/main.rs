@@ -101,7 +101,7 @@ fn run(args: Args) -> anyhow::Result<ExitCode> {
 }
 
 /// `ob-history perf --meta <dir> --deps <file> --out <file> [--now-ms <n>]`.
-fn perf(argv: &[String]) -> anyhow::Result<ExitCode> {
+fn run_perf(argv: &[String]) -> anyhow::Result<ExitCode> {
     #[derive(Debug, Parser)]
     struct PerfArgs {
         #[arg(long)]
@@ -113,14 +113,14 @@ fn perf(argv: &[String]) -> anyhow::Result<ExitCode> {
         #[arg(long)]
         now_ms: Option<f64>,
     }
-    let args = PerfArgs::parse_from(
+    let parsed = PerfArgs::parse_from(
         std::iter::once("ob-history perf".to_owned()).chain(argv.iter().cloned()),
     );
     ob_history::perf_cmd::run(&ob_history::perf_cmd::Request {
-        meta: args.meta,
-        deps: args.deps,
-        now_ms: args.now_ms.unwrap_or_else(now_ms),
-        out: args.out,
+        meta: parsed.meta,
+        deps: parsed.deps,
+        now_ms: parsed.now_ms.unwrap_or_else(now_ms),
+        out: parsed.out,
     })?;
     Ok(ExitCode::SUCCESS)
 }
@@ -128,7 +128,7 @@ fn perf(argv: &[String]) -> anyhow::Result<ExitCode> {
 fn main() -> anyhow::Result<ExitCode> {
     let argv: Vec<String> = std::env::args().skip(1).collect();
     if argv.first().is_some_and(|a| a == "perf") {
-        return perf(argv.get(1..).unwrap_or_default());
+        return run_perf(argv.get(1..).unwrap_or_default());
     }
     let view = requested_view(&argv);
     if view.is_some_and(|v| v != "hooks") {

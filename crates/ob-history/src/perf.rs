@@ -159,12 +159,13 @@ fn window(
     put(
         &mut view,
         "limits",
-        series::limits_view(
+        series::limits_view_at(
             series,
             since,
             now,
             deps.usage_gap_ms,
             deps.working_hours.as_ref(),
+            deps.utc_offset_minutes,
         ),
     );
     Value::Object(view)
