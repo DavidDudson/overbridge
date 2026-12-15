@@ -19,7 +19,7 @@ fn num(text: &str) -> Option<i64> {
 }
 
 /// Milliseconds since the epoch for `YYYY-MM-DDTHH:MM:SS[.fff]Z`, the form GraphQL's `resetAt` has.
-pub(crate) fn parse_utc(text: &str) -> Option<u64> {
+pub fn parse_utc(text: &str) -> Option<u64> {
     let text = text.strip_suffix('Z')?;
     let (date, time) = text.split_once('T')?;
     let mut parts = date.split('-');

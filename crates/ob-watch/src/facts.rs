@@ -1,0 +1,210 @@
+//! What the watch reads of a PR and of a repo's default branch.
+
+use std::collections::BTreeSet;
+use std::fmt;
+
+use serde::de::{MapAccess, Visitor};
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+/// Most failing checks a message or row names.
+pub const MAX_FAILING: usize = 10;
+
+/// A bot login and the ISO time of its newest review or comment, in the order the list holds them: when two share a time,
+/// the first one listed wins, as in TypeScript.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Activity(Vec<(String, String)>);
+
+impl Activity {
+    /// The pairs in order.
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.0
+            .iter()
+            .map(|(login, at)| (login.as_str(), at.as_str()))
+    }
+}
+
+impl FromIterator<(String, String)> for Activity {
+    fn from_iter<I: IntoIterator<Item = (String, String)>>(pairs: I) -> Self {
+        Self(pairs.into_iter().collect())
+    }
+}
+
+impl Serialize for Activity {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(self.0.len()))?;
+        self.0
+            .iter()
+            .try_for_each(|(login, at)| map.serialize_entry(login, at))?;
+        map.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for Activity {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Pairs;
+
+        impl<'de> Visitor<'de> for Pairs {
+            type Value = Activity;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a map of bot login to ISO time")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Activity, A::Error> {
+                let mut pairs = Vec::new();
+                while let Some(pair) = map.next_entry::<String, String>()? {
+                    pairs.push(pair);
+                }
+                Ok(Activity(pairs))
+            }
+        }
+
+        deserializer.deserialize_map(Pairs)
+    }
+}
+
+/// One PR as the `@prs` list holds it: the fields a trigger, a need or a hold reads. Absent fields are `None`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PrFacts {
+    /// `owner/name`.
+    pub repo: String,
+    /// PR number.
+    pub number: u64,
+    /// Web address.
+    pub url: String,
+    /// Title.
+    pub title: String,
+    /// Head branch.
+    pub branch: Option<String>,
+    /// Whether it is a draft.
+    pub draft: bool,
+    /// Whether it merged.
+    pub merged: bool,
+    /// `MERGEABLE`, `CONFLICTING` or `UNKNOWN`.
+    pub mergeable: Option<String>,
+    /// GitHub's merge state (`DIRTY`, `BEHIND`, ...).
+    pub merge_state: Option<String>,
+    /// `success`, `failure`, `pending` or `none`.
+    pub ci: Option<String>,
+    /// Head commit.
+    pub head: Option<String>,
+    /// When the head was last pushed (ISO).
+    pub head_pushed_at: Option<String>,
+    /// Last update (ISO).
+    pub updated_at: Option<String>,
+    /// Newest review or comment time (ISO) by login.
+    pub activity: Activity,
+    /// Unresolved review threads opened by bots.
+    pub bot_threads: Option<u64>,
+    /// Unresolved review threads opened by people.
+    pub human_threads: Option<u64>,
+    /// Review decision.
+    pub decision: Option<String>,
+    /// Names of the failing checks.
+    pub failing: Option<Vec<String>>,
+    /// Whether the check list was cut short.
+    pub checks_cut: bool,
+}
+
+/// What is red on a repo's default branch: its name and the failing checks of its latest run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MainBreak {
+    /// The default branch.
+    pub branch: String,
+    /// Names of the failing checks.
+    pub failing: Vec<String>,
+}
+
+/// A check context as the batched read gives it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct CheckContext {
+    /// Check run name.
+    pub name: Option<String>,
+    /// Commit status context.
+    pub context: Option<String>,
+    /// Check run status.
+    pub status: Option<String>,
+    /// Check run conclusion.
+    pub conclusion: Option<String>,
+    /// Commit status state.
+    pub state: Option<String>,
+}
+
+const FAILED_CONCLUSIONS: [&str; 4] =
+    ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"];
+const FAILED_STATES: [&str; 2] = ["FAILURE", "ERROR"];
+
+impl CheckContext {
+    fn failed(&self) -> bool {
+        match &self.status {
+            Some(status) => {
+                status == "COMPLETED"
+                    && FAILED_CONCLUSIONS.contains(&self.conclusion.as_deref().unwrap_or(""))
+            }
+            None => FAILED_STATES.contains(&self.state.as_deref().unwrap_or("")),
+        }
+    }
+}
+
+/// The sorted names of the failed checks in `contexts`: a completed check run that failed, or a commit status in error.
+pub fn failing_checks(contexts: &[CheckContext]) -> Vec<String> {
+    contexts
+        .iter()
+        .filter(|c| c.failed())
+        .filter_map(|c| c.name.as_ref().or(c.context.as_ref()))
+        .filter(|name| !name.is_empty())
+        .cloned()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .take(MAX_FAILING)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+
+    fn run(name: &str, status: &str, conclusion: &str) -> CheckContext {
+        CheckContext {
+            name: Some(name.into()),
+            status: Some(status.into()),
+            conclusion: Some(conclusion.into()),
+            ..CheckContext::default()
+        }
+    }
+
+    fn status(context: &str, state: &str) -> CheckContext {
+        CheckContext {
+            context: Some(context.into()),
+            state: Some(state.into()),
+            ..CheckContext::default()
+        }
+    }
+
+    #[test]
+    fn names_failed_runs_and_statuses_sorted_and_unique() {
+        let contexts = [
+            run("test", "COMPLETED", "FAILURE"),
+            run("lint", "COMPLETED", "TIMED_OUT"),
+            run("build", "COMPLETED", "SUCCESS"),
+            run("slow", "IN_PROGRESS", "FAILURE"),
+            run("test", "COMPLETED", "ACTION_REQUIRED"),
+            status("ci/deploy", "ERROR"),
+            status("ci/ok", "SUCCESS"),
+        ];
+        assert_eq!(failing_checks(&contexts), ["ci/deploy", "lint", "test"]);
+    }
+
+    #[test]
+    fn keeps_the_first_ten_names() {
+        let contexts: Vec<_> = (0..14)
+            .map(|i| run(&format!("c{i:02}"), "COMPLETED", "FAILURE"))
+            .collect();
+        let names = failing_checks(&contexts);
+        assert_eq!(names.len(), MAX_FAILING);
+        assert_eq!(names.last().map(String::as_str), Some("c09"));
+    }
+}

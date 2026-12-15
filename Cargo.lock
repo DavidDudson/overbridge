@@ -1923,6 +1923,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-watch"
+version = "0.0.0"
+dependencies = [
+ "ob-gh",
+ "ob-proto",
+ "pretty_assertions",
+ "regress",
+ "rstest",
+ "serde",
+ "serde_json",
+ "sha1",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "obd"
 version = "0.0.0"
 dependencies = [
