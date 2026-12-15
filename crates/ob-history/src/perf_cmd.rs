@@ -52,6 +52,6 @@ pub fn run(req: &Request) -> anyhow::Result<()> {
         fs::read_to_string(&req.deps).with_context(|| format!("read {}", req.deps.display()))?;
     let deps: Deps =
         serde_json::from_str(&text).with_context(|| format!("parse {}", req.deps.display()))?;
-    let views = perf::compute(&req.meta, &deps, req.now_ms);
+    let views = perf::compute(&req.meta, &deps, req.now_ms)?;
     write_atomic(&req.out, serde_json::to_string(&views)?.as_bytes())
 }

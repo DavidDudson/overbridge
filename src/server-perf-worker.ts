@@ -1,3 +1,4 @@
+import { rmSync } from "node:fs";
 import { historyStore } from "./history";
 import { computePerf, perfCacheFile, writePerfCache } from "./perf-cache";
 import { defaultViewDeps, rootPerf } from "./perf-deps";
@@ -28,7 +29,7 @@ self.onmessage = () => {
     const deps = defaultViewDeps();
     const root = rootPerf();
     const rust = (out: string) => (mode === "off" ? false : spawnObHistory({ meta: metaDir(), depsFile: perfDepsFile(store, deps, tryReadState().state, root.idleDays, now), now, out }));
-    postMessage({ ok: true, at: refreshWithRust({ mode, now, ts: () => computePerf(store, now, deps), rust, file, shadowFile: `${file}.shadow`, write: writePerfCache, readText, log: (line) => appendLog(perfShadowLog(), line) }) });
+    postMessage({ ok: true, at: refreshWithRust({ mode, now, ts: () => computePerf(store, now, deps), rust, file, shadowFile: `${file}.shadow`, write: writePerfCache, readText, remove: (f) => rmSync(f, { force: true }), log: (line) => appendLog(perfShadowLog(), line) }) });
   } catch (e) {
     postMessage({ ok: false, error: errorText(e) });
   }

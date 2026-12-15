@@ -4,7 +4,7 @@ import { firstDiff, perfDepsFile, perfRustMode, refreshWithRust } from "../src/p
 
 const views: PerfViews = { at: 5, windows: {}, idle: [], idleDays: 7 };
 
-function setup(mode: "off" | "shadow" | "on", rust: (file: string) => boolean, shadowText = JSON.stringify(views)) {
+function setup(mode: "off" | "shadow" | "on", rust: (file: string) => boolean, shadowText: string | Error = JSON.stringify(views)) {
   const calls: string[] = [];
   const logs: object[] = [];
   const at = refreshWithRust({
@@ -15,7 +15,12 @@ function setup(mode: "off" | "shadow" | "on", rust: (file: string) => boolean, s
     file: "/meta/perf.json",
     shadowFile: "/meta/perf.json.shadow",
     write: () => calls.push("write"),
-    readText: () => shadowText,
+    readText: () => {
+      if (shadowText instanceof Error) throw shadowText;
+
+      return shadowText;
+    },
+    remove: (f) => calls.push(`remove:${f}`),
     log: (l) => logs.push(l),
     clock: (() => { let t = 0; return () => (t += 10); })(),
   });
@@ -39,12 +44,13 @@ describe("refreshWithRust", () => {
   test("on falls back to TypeScript when Rust cannot", () => {
     const r = setup("on", () => false);
     expect(r.calls).toEqual(["rust:/meta/perf.json", "ts", "write"]);
+    expect(r.logs).toEqual([{ at: 9, ok: false, fallback: true }]);
     expect(r.at).toBe(5);
   });
 
   test("shadow keeps TypeScript's file and logs equal bytes with both timings", () => {
     const r = setup("shadow", () => true);
-    expect(r.calls).toEqual(["ts", "write", "rust:/meta/perf.json.shadow"]);
+    expect(r.calls).toEqual(["ts", "write", "rust:/meta/perf.json.shadow", "remove:/meta/perf.json.shadow"]);
     expect(r.logs).toEqual([{ at: 9, ok: true, equal: true, tsMs: 10, rustMs: 10 }]);
   });
 
@@ -52,6 +58,13 @@ describe("refreshWithRust", () => {
     const other = JSON.stringify({ ...views, idleDays: 8 });
     const r = setup("shadow", () => true, other);
     expect(r.logs).toEqual([{ at: 9, ok: true, equal: false, tsMs: 10, rustMs: 10, diff: "$.idleDays" }]);
+  });
+
+  test("shadow whose file cannot be read is logged, cleaned up and does not fail the refresh", () => {
+    const r = setup("shadow", () => true, new Error("ENOENT"));
+    expect(r.logs).toEqual([{ at: 9, ok: false, tsMs: 10, rustMs: 10, unreadable: true }]);
+    expect(r.calls.at(-1)).toBe("remove:/meta/perf.json.shadow");
+    expect(r.at).toBe(5);
   });
 
   test("shadow logs a Rust run that failed", () => {

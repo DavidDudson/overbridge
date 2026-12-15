@@ -1,5 +1,5 @@
 //! `perf::compute` against the `perf.json` the TypeScript `computePerf` wrote over the same fixture set
-//! (regenerate with `TZ=UTC bun tools/perf-golden.ts`). One case per view, so a port lands one view at a time; the last test compares bytes.
+//! (regenerate with `TZ=UTC bun tools/perf-golden.ts`). One case per view, so a mismatch names the view; `the_file_is_byte_equal` compares the whole file.
 
 use std::fs;
 use std::path::PathBuf;
@@ -23,7 +23,7 @@ fn load() -> anyhow::Result<(Value, Value)> {
     let dir = golden_dir();
     let deps: Deps = serde_json::from_str(&fs::read_to_string(dir.join("deps.json"))?)?;
     let want: Value = serde_json::from_str(&fs::read_to_string(dir.join("perf.json"))?)?;
-    Ok((perf::compute(&dir.join("meta"), &deps, NOW), want))
+    Ok((perf::compute(&dir.join("meta"), &deps, NOW)?, want))
 }
 
 /// The path of the first difference between two values, with both sides there.
@@ -115,5 +115,44 @@ fn the_file_is_byte_equal() -> anyhow::Result<()> {
     let (got, _) = load()?;
     let want = fs::read_to_string(golden_dir().join("perf.json"))?;
     assert!(serde_json::to_string(&got)? == want, "perf.json differs");
+    Ok(())
+}
+
+#[test]
+fn the_command_writes_the_golden_bytes_at_mode_0600_and_leaves_no_scratch() -> anyhow::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = golden_dir();
+    let out = tempfile::tempdir()?;
+    let target = out.path().join("perf.json");
+    ob_history::perf_cmd::run(&ob_history::perf_cmd::Request {
+        meta: dir.join("meta"),
+        deps: dir.join("deps.json"),
+        now_ms: NOW,
+        out: target.clone(),
+    })?;
+    assert_eq!(
+        fs::read_to_string(&target)?,
+        fs::read_to_string(dir.join("perf.json"))?
+    );
+    assert_eq!(fs::metadata(&target)?.permissions().mode() & 0o777, 0o600);
+    assert_eq!(fs::read_dir(out.path())?.count(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_malformed_deps_file_fails_and_writes_nothing() -> anyhow::Result<()> {
+    let dir = golden_dir();
+    let out = tempfile::tempdir()?;
+    let deps = out.path().join("deps.json");
+    fs::write(&deps, "{\"prices\": 3")?;
+    let target = out.path().join("perf.json");
+    let run = ob_history::perf_cmd::run(&ob_history::perf_cmd::Request {
+        meta: dir.join("meta"),
+        deps,
+        now_ms: NOW,
+        out: target.clone(),
+    });
+    assert!(run.is_err());
+    assert!(!target.exists());
     Ok(())
 }

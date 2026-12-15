@@ -176,7 +176,7 @@ fn window(
     clippy::needless_collect,
     reason = "every thread must start before the first is joined"
 )]
-fn read_all(dir: &Path) -> Vec<(String, Vec<Record>)> {
+fn read_all(dir: &Path) -> anyhow::Result<Vec<(String, Vec<Record>)>> {
     let names = store::workspaces(dir);
     let width = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
     let chunk = names.len().div_ceil(width).max(1);
@@ -193,20 +193,26 @@ fn read_all(dir: &Path) -> Vec<(String, Vec<Record>)> {
             .collect();
         handles
             .into_iter()
-            .flat_map(|h| h.join().unwrap_or_default())
-            .collect()
+            .map(|h| {
+                h.join()
+                    .map_err(|_| anyhow::anyhow!("a history reader thread panicked"))
+            })
+            .collect::<anyhow::Result<Vec<_>>>()
+            .map(|parts| parts.into_iter().flatten().collect())
     })
 }
 
 /// `computePerf`: every window over the history under `meta`, at `now`.
-#[must_use]
+///
+/// # Errors
+/// A reader or window thread panicked.
 #[allow(
     clippy::needless_collect,
     reason = "every thread must start before the first is joined"
 )]
-pub fn compute(meta: &Path, deps: &Deps, now: f64) -> Value {
+pub fn compute(meta: &Path, deps: &Deps, now: f64) -> anyhow::Result<Value> {
     let dir = meta.join("history");
-    let all = read_all(&dir);
+    let all = read_all(&dir)?;
     let errors = store::read_records(&meta.join("engine-errors"), ENGINE_KEY, 0.0);
     let series = series::read(&meta.join("usage-history"));
 
@@ -223,9 +229,12 @@ pub fn compute(meta: &Path, deps: &Deps, now: f64) -> Value {
             .collect();
         handles
             .into_iter()
-            .map(|h| h.join().unwrap_or(Value::Null))
-            .collect()
-    });
+            .map(|h| {
+                h.join()
+                    .map_err(|_| anyhow::anyhow!("a window thread panicked"))
+            })
+            .collect::<anyhow::Result<Vec<_>>>()
+    })?;
     let mut windows = Map::new();
     for ((label, _), view) in WINDOWS.iter().zip(views) {
         put(&mut windows, label, view);
@@ -235,5 +244,5 @@ pub fn compute(meta: &Path, deps: &Deps, now: f64) -> Value {
     put(&mut out, "windows", Value::Object(windows));
     put(&mut out, "idle", idle(&all, deps, now));
     put(&mut out, "idleDays", num(deps.idle_days));
-    Value::Object(out)
+    Ok(Value::Object(out))
 }

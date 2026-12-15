@@ -7,11 +7,8 @@ import type { PerfViews } from "./perf-cache";
 import type { RustMode } from "./project-config";
 import type { State } from "./state";
 
-/**
- * `rust.server` for the perf views: `off` is TypeScript only (the rollback), `shadow` writes `perf.json` from TypeScript and also asks
- * `ob-history perf` for the same views, compared by bytes and logged to `<meta>/perf-shadow.jsonl` (timings and the first differing path,
- * never a value), `on` lets Rust write the file and falls back to TypeScript when it cannot.
- */
+// `rust.server` for the perf views: `off` is TypeScript only (the rollback), `shadow` also runs `ob-history perf` and logs the comparison
+// to `<meta>/perf-shadow.jsonl` (timings and the first differing path, never a value), `on` lets Rust write the file.
 
 /** What the Rust side reads besides the history files: the deps file (`crates/ob-history/src/deps.rs`). */
 export interface PerfDepsFile {
@@ -51,7 +48,7 @@ export function perfDepsFile(store: HistoryStore, deps: ViewDeps, state: State |
   };
 }
 
-/** Whether Rust answers: the kill switch wins over the mode. */
+/** The mode to run: "off" when OVERBRIDGE_NO_RUST is set (the kill switch), else `mode`. */
 export const perfRustMode = (mode: RustMode, env: Record<string, string | undefined>): RustMode => (env.OVERBRIDGE_NO_RUST && env.OVERBRIDGE_NO_RUST !== "0" ? "off" : mode);
 
 /** The path of the first difference between two parsed values, or undefined when equal. Never holds a value. */
@@ -96,6 +93,8 @@ export interface PerfRefresh {
   file: string;
   shadowFile: string;
   readText: (file: string) => string;
+  /** Deletes the scratch file once compared. */
+  remove?: (file: string) => void;
   /** Writes TypeScript's views to the cache file (by rename). */
   write: (views: PerfViews, file: string) => void;
   /** Appends one line to the shadow log. */
@@ -109,6 +108,7 @@ export function refreshWithRust(o: PerfRefresh): number {
 
   if (o.mode === "on") {
     if (o.rust(o.file)) return o.now;
+    o.log({ at: o.now, ok: false, fallback: true });
   }
 
   const t0 = clock();
@@ -128,11 +128,17 @@ export function refreshWithRust(o: PerfRefresh): number {
     return views.at;
   }
 
-  const mine = JSON.stringify(views);
-  const theirs = o.readText(o.shadowFile);
-  const equal = mine === theirs;
-  const diff = equal ? undefined : (firstDiff(JSON.parse(mine), JSON.parse(theirs)) ?? "$ (bytes)");
-  o.log({ at: o.now, ok: true, equal, tsMs, rustMs, ...(diff === undefined ? {} : { diff }) });
+  try {
+    const mine = JSON.stringify(views);
+    const theirs = o.readText(o.shadowFile);
+    const equal = mine === theirs;
+    const diff = equal ? undefined : (firstDiff(JSON.parse(mine), JSON.parse(theirs)) ?? "$ (bytes)");
+    o.log({ at: o.now, ok: true, equal, tsMs, rustMs, ...(diff === undefined ? {} : { diff }) });
+  } catch {
+    o.log({ at: o.now, ok: false, tsMs, rustMs, unreadable: true });
+  } finally {
+    o.remove?.(o.shadowFile);
+  }
 
   return views.at;
 }
@@ -158,7 +164,7 @@ export function spawnObHistory(args: { meta: string; depsFile: PerfDepsFile; now
     mkdirSync(dirname(args.out), { recursive: true });
     writeFileSync(deps, JSON.stringify(args.depsFile), { mode: 0o600 });
     const bin = (args.env ?? process.env).OVERBRIDGE_OB_HISTORY || "ob-history";
-    const r = Bun.spawnSync({ cmd: [bin, "perf", "--meta", args.meta, "--deps", deps, "--now-ms", String(args.now), "--out", args.out], stdout: "ignore", stderr: "ignore", timeout: args.timeoutMs ?? 25_000 });
+    const r = Bun.spawnSync({ cmd: [bin, "perf", "--meta", args.meta, "--deps", deps, "--now-ms", String(args.now), "--out", args.out], stdout: "ignore", stderr: "ignore", timeout: args.timeoutMs ?? 10_000 });
 
     return r.exitCode === 0;
   } catch {
