@@ -16,3 +16,5 @@ Rules that apply everywhere:
 - Run tests through `just test [files]` (`test/run.ts`); a plain `bun test` is refused. Keep each `test/e2e-*.test.ts` file under about 400 lines. The files that `src/scaffold.ts` and `src/layout.ts` generate stay idempotent.
 - Neither `plugin.json` has a `version`, on purpose: Claude Code then versions each plugin by its git commit. A new review persona needs a row in the panel table in `plugin-review/skills/mob-review/panel.md`.
 - After a PR merges to `main`, bump the `ws` input in nix-home (`nix flake update ws`, its own commit and PR).
+
+Rust (`Cargo.toml`, `crates/`, `xtask/`): style rules are in [docs/rust-style.md](docs/rust-style.md) and its entry in docs/architecture.md; run `just rust-check` and `just rust-budget` through `overbridge check`. Dependency and proc-macro caps live in `arch/budget.toml`.
