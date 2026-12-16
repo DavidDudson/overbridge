@@ -35,6 +35,18 @@ pub struct ArchConfig {
     /// Line ceilings per file.
     #[serde(default, rename = "file-lines")]
     pub file_lines: FileLines,
+    /// `#[allow]` or `#[expect]` of a panic-family lint outside tests, per crate.
+    #[serde(default, rename = "panic-allow")]
+    pub panic_allow: Ceilings,
+    /// Functions returning `Result<_, String>`, `Result<_, &str>` or `Result<_, Box<dyn Error>>`, per crate.
+    #[serde(default, rename = "stringly-error")]
+    pub stringly_error: Ceilings,
+    /// `anyhow` uses outside a binary's `main.rs`, per crate.
+    #[serde(default, rename = "anyhow-in-lib")]
+    pub anyhow_in_lib: Ceilings,
+    /// Runtime `assert!`-family macros outside tests, per crate.
+    #[serde(default, rename = "assert-in-src")]
+    pub assert_in_src: Ceilings,
 }
 
 /// A per-crate ceiling table: a crate may hold up to `default` unless `crates` names it. A ceiling may

@@ -133,7 +133,7 @@ ob-work = 19
 ob = 20
 obd-client = 15
 obd = 444
-xtask = 82
+xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
 [pub-mod]
@@ -158,7 +158,7 @@ ob-view = 7
 ob-work = 6
 ob = 1
 obd = 34
-xtask = 16
+xtask = 17
 
 # Longest a file may be (src, tests, examples and benches alike). Files already over it have their own ceiling, which only goes down; delete the entry
 # once the file fits. `cargo xtask arch --report` lists every file over 600 lines.
@@ -176,3 +176,47 @@ max = 1000
 "crates/ob-history/src/summary.rs" = 1183
 "crates/ob-mux/src/tmux.rs" = 1042
 "crates/obd/src/daemon.rs" = 1155
+
+# Error-shape ceilings (rules panic-allow, stringly-error, anyhow-in-lib, assert-in-src; the -stale ids fire when a
+# ceiling sits above the real count). Each layer of the typed-error migration lowers the rows of the crates it
+# converts to 0 and removes them; a crate not listed may have `default`.
+
+# #[allow]/#[expect] of unwrap_used, expect_used, panic, todo, unimplemented, unreachable, indexing_slicing,
+# string_slice or get_unwrap outside tests.
+[panic-allow]
+default = 0
+
+[panic-allow.crates]
+ob-config = 6
+ob-diff = 6
+ob-history = 1
+ob-shellview = 1
+obd = 1
+
+# Functions outside tests returning Result<_, String | &str | Box<dyn Error>>.
+[stringly-error]
+default = 0
+
+[stringly-error.crates]
+ob-check = 3
+ob-checkq = 1
+ob-cli = 1
+ob-gh = 47
+ob-guard = 5
+ob-history = 1
+ob-hook = 1
+ob-mcp = 7
+ob-testkit = 2
+obd = 17
+
+# anyhow outside a binary's main.rs.
+[anyhow-in-lib]
+default = 0
+
+[anyhow-in-lib.crates]
+ob-history = 12
+obd = 2
+
+# assert!, assert_eq!, assert_ne! and debug_assert* outside tests; const { assert!(..) } is fine.
+[assert-in-src]
+default = 0
