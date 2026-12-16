@@ -43,6 +43,17 @@ Multi-repo workspaces for parallel Claude Code sessions, laid out in tmux.
   (`.overbridge/tmux.conf`): no prefix key, no status bar, mouse on, extended keys on so Shift+Enter and Ctrl+Enter
   reach Claude, and pane titles left alone. Its bindings are Alt+1…9, Alt+`,`, Alt+`.` and Alt+w, which run
   `overbridge go` and `overbridge next`, plus the leader chord (Ctrl+Space by default, `[keys] leader`, `off` to disable; see Keys).
+  Since tmux starts with that file, `~/.tmux.conf` is not read. `tmux-conf` in the root `config.yml` names a file of your own
+  that the generated config sources last, so its lines can add bindings or override overbridge's. It is read when `overbridge up`
+  starts the tmux server (run `tmux source-file <file>` to apply an edit at once), and a missing file is no error:
+
+  ```tmux
+  # ~/.config/overbridge/tmux.conf
+  bind -n C-M-Left select-pane -L     # Ctrl+Alt+arrows move between the sidebar, the list or Claude, and a terminal
+  bind -n C-M-Right select-pane -R
+  bind -n C-M-Up select-pane -U
+  bind -n C-M-Down select-pane -D
+  ```
 
 ## Quick start
 
@@ -175,7 +186,7 @@ an owner in `github-orgs`) drops the server's `overbridge gh` and `pr context` e
 names none), marks the cached @prs list old, appends a hint for the next refresh to read in full, and asks for a watch tick within two
 seconds (bursts share one, at least 15 s apart). That tick goes through `triggersFor` as usual, so a draft hold and `skip-main-red`
 still apply; a webhook never wakes a workspace by itself. Webhooks add speed, not coverage: events are lost while the machine is
-off or the tunnel is down, so the periodic probe, the notification feed and the 10 minute full read all stay. With `rust.server: on` and the Rust daemon in front of the server (`OVERBRIDGE_RUST_OBD`), the daemon binds the port and does all of the above with the same files and the same answers, and the TypeScript server leaves the port alone; `rust.server: off` or `shadow` (two listeners cannot share a port) keep the TypeScript receiver.
+off or the tunnel is down, so the periodic probe, the notification feed and the 10 minute full read all stay. With `rust.server: on` (the default) and the Rust daemon in front of the server, the daemon binds the port and does all of the above with the same files and the same answers, and the TypeScript server leaves the port alone; `rust.server: off` or `shadow` (two listeners cannot share a port) keep the TypeScript receiver.
 
 Delivery, pick one:
 - Development: `gh webhook forward --repo=OWNER/REPO --events=pull_request,pull_request_review,pull_request_review_comment,issue_comment,check_suite,check_run,push --url=http://127.0.0.1:47821/webhook` (needs the `gh-webhook` extension; its secret is passed with `--secret`, so export the same value in `OVERBRIDGE_WEBHOOK_SECRET`).
@@ -1050,6 +1061,7 @@ owners:               # under the repo's overbridge.yml, for every repo a GitHub
       lint: pnpm lint
 mods-dir: ~/.claude/mods   # where overbridge mods installs Claude Code mods (see Mods)
 bundled-mods: true         # false stops workspace Claudes loading the mods that ship with overbridge
+tmux-conf: ~/.config/overbridge/tmux.conf   # your own tmux lines, sourced last by the generated server config (see tmux)
 review-env:           # a workspace per review request, feedback held (see Review environments)
   enabled: true
   max-active: 3
@@ -2029,20 +2041,22 @@ native-tools:
 
 The Rust port replaces the TypeScript implementation one surface at a time. The root `config.yml` `rust` block (root-only) says, per surface,
 who answers: `off` (TypeScript only), `shadow` (both run, Rust's answer is compared with TypeScript's and dropped) or `on` (Rust answers).
-`cli` defaults to `on` and the other surfaces to `off`; every surface `off` is the TypeScript-only rollback. `OVERBRIDGE_NO_RUST=1` in the environment forces TypeScript
+Every surface defaults to `on`; every surface `off` is the TypeScript-only rollback. With `server: on` the Rust daemon `obd` owns `server.sock`, `server.pid`, the watch tick, the passes, the webhook receiver, the stats export and the session host, and the TypeScript server runs behind it under `server-ts.*`; `nix build` installs `obd` beside `ob`, and the server starts it when it is on the `PATH` (`OVERBRIDGE_OBD_BIN` names it) and stays on `server.sock` itself when it is not. `server: off` (or `OVERBRIDGE_NO_RUST=1`) is the rollback: the next server start serves `server.sock` itself, and `overbridge server stop` stops a daemon-fronted pair first. `OVERBRIDGE_NO_RUST=1` in the environment forces TypeScript
 whatever the block says.
 
 ```yaml
 # <root>/config.yml (root-only)
 rust:
   hook: on       # on (default) | shadow | off
-  mcp: off
+  mcp: on        # default on; off is the rollback. Claude's tool server: `ob mcp` (Rust) or the TypeScript one
   cli: on        # default on; off is the rollback. CLI commands, per command as they are ported
   server: off
 ```
 
 `ob` is the Rust entry point: it dispatches each command to Rust or TypeScript by that block and runs the TypeScript CLI (`OVERBRIDGE_TS`, default
 `overbridge` on `PATH`) for everything not ported yet. With `cli: on` (the default), `ob` answers `status` (`st`), `config get` and `repo ls` itself, byte for byte what the TypeScript CLI prints, and hands anything it cannot judge (a workspace being removed, an unset config key, a root `owners` layer, an error) to TypeScript. `nix build .#ob` builds it with the TypeScript CLI (`.#ts`) wired in; `nix build .#default` builds `ts`, `ob` and `obd` together.
+
+With `mcp: on` (the default), the `--mcp-config` overbridge hands Claude starts `ob mcp` (`OVERBRIDGE_OB`, else `ob` on `PATH`): the same tools, schemas and replies as the TypeScript server, in about 3.5 MiB instead of 51, and `history --by hooks` answered in process. `mcp: off` (or `shadow`, which has no comparison run yet) is the rollback: the next launch starts the TypeScript server. It also falls back to TypeScript when `ob` is not installed or `OVERBRIDGE_NO_RUST` is set.
 
 With `hook: on` (the default), the scaffolded settings run `ob-hook` (`OVERBRIDGE_HOOK_BIN`, else `ob-hook` on `PATH`; `nix build .#ob-hook`) directly for the guard, the agent gate and the recording hooks, and fall back to the TypeScript commands when it is not installed. `hook: off` is the rollback: the next scaffold writes the TypeScript commands. With `hook: shadow`, the TypeScript guard still decides every tool call; for Claude's Read, Glob, Grep, LS, Write, Edit, MultiEdit and NotebookEdit calls it also starts `ob guard-shadow` in the background, which decides the same call in Rust and appends a record to `<meta>/guard-shadow/<workspace>.jsonl` when the answer differs. Set `hook: off` (or `OVERBRIDGE_NO_RUST=1`) to stop it. `OVERBRIDGE_OB` names the `ob` binary it runs (default `ob` on `PATH`); a record is written only for a difference, and a run that failed leaves a `kind: "error"` record, so an empty folder means the two agreed. Each call Rust judges is also counted and timed, so the Stats hooks view and `overbridge history --by hooks` show p50/p95 per implementation, the mismatches by rule, and the cutover gate: 5,000 compared calls on 7 different days with no mismatch before `hook: on` (see docs/architecture.md, `crates/ob-guard`).
 

@@ -217,6 +217,8 @@ const ROOT_YAML: [string, string][] = [
   ["bindings not mapping", "bindings: x\n"],
   ["bindings empty", "bindings:\n  sidebar: {}\n"],
   ["flags", "cpu-priority: false\nreap: false\nbundled-mods: false\nmods-dir: m\n"],
+  ["tmux-conf", "tmux-conf: ~/.config/overbridge/tmux.conf\n"],
+  ["tmux-conf empty", "tmux-conf: ''\n"],
   ["flags bad", "cpu-priority: 1\nreap: 1\nbundled-mods: 1\n"],
   ["agent-gate", "agent-gate:\n  max-running: 3\n  max-cpu-percent: 50\n  wait-seconds: 9\n"],
   ["agent-gate off", "agent-gate: false\n"],

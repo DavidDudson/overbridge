@@ -23,6 +23,8 @@ const cases: Case[] = [
   ["no file", undefined, alive, []],
 ];
 
+type OwnsCase = [name: string, text: string | undefined, alive: (pid: number) => boolean, want: boolean];
+
 describe("ownedPasses", () => {
   test.each(cases)("%s", (_name, text, isAlive, want) => {
     const got: string[] = [...ownedPasses(text, isAlive, NOW)];
@@ -42,7 +44,7 @@ describe("ownedPasses", () => {
 describe("ownsWatch", () => {
   const watch = (at: number | string) => `{"pid":42,"at":${at}}`;
 
-  test.each([
+  test.each<OwnsCase>([
     ["a live obd with a fresh heartbeat", watch(NOW - 5_000), alive, true],
     ["a heartbeat just inside the limit", watch(NOW - 60_000), alive, true],
     ["a stale heartbeat hands the tick back", watch(NOW - 61_000), alive, false],
@@ -51,7 +53,7 @@ describe("ownsWatch", () => {
     ["a heartbeat that is not a number", watch('"now"'), alive, false],
     ["malformed json", "{", alive, false],
     ["no file", undefined, alive, false],
-  ] as [string, string | undefined, (pid: number) => boolean, boolean][])("%s", (_name, text, isAlive, want) => {
+  ])("%s", (_name, text, isAlive, want) => {
     expect(ownsWatch(text, isAlive, NOW)).toBe(want);
   });
 });
