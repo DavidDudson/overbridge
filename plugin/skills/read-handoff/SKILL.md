@@ -9,11 +9,15 @@ description: Fetch the latest handoff file for this overbridge workspace, check 
 
 A handoff is a markdown file the previous session wrote before it was cleared: what is done, what is half done, and what comes next. This skill finds the newest one, checks it against the checkouts, and continues. The format, and who writes handoffs, is in `HANDOFF-FORMAT.md` beside this file; read it too when the user asks you to write a handoff.
 
+## Extensions
+
+Extension files can add to this skill without changing it. Run `overbridge skill begin read-handoff --phase write,resume` once, first, whether reading or writing a handoff (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step marked `ext: <phase>` as well as this skill. If `ok` is false, say `error` in one line and carry on without extension text. This departs from the other skills, which stop: `read-handoff` is what `thaw`, `relaunch` and an unblocked workspace start every agent on, often with nobody watching, so it must not stall on a missing prerequisite. Where the two conflict, the extension wins. Its phases: `write` (handoffs an agent writes: sections and rules added to `HANDOFF-FORMAT.md`; not the ones `icebox` and `relaunch` write) and `resume` (reading one: checks or steps once the drift check in Step 3 passes). A section a `write` extension adds may be missing from a handoff (one written before the extension, or by `icebox` or `relaunch`), so treat such sections as optional.
+
 ## Step 1: Find the handoff directory
 
 Accept an optional argument: `--list`, or `--then <request>`. `overbridge thaw --prompt` passes `--then` when someone asked the thawed workspace for something. Check for `--then` first: everything after it is the request, word for word, even when it contains `--list`.
 
-The directory is `$OVERBRIDGE_ROOT/<workspace>/.overbridge/handoffs/`. The workspace is `overbridge whoami` (it follows `$OVERBRIDGE_NAME`, then cwd). It sits beside the repo worktrees, outside every repo, so nothing in it can be committed.
+The directory is `$OVERBRIDGE_ROOT/<workspace>/.overbridge/handoffs/`. The workspace is the `workspace` that `skill begin` returned (the same as `overbridge whoami`: it follows `$OVERBRIDGE_NAME`, then cwd). It sits beside the repo worktrees, outside every repo, so nothing in it can be committed.
 
 Handoffs are per workspace. The guard blocks other workspaces, so never read or act on another workspace's handoff.
 
@@ -45,6 +49,8 @@ git -C <repo> merge-base --is-ancestor <recorded SHA> HEAD && echo descendant
 - **Matches** → carry on.
 - **Moved forward** (the ancestry check prints `descendant`, because someone pushed or merged the default branch) → mention it and carry on.
 - **Different branch, missing commit, a claim the workspace no longer holds, or uncommitted changes the handoff doesn't list** → stop and show the user the difference. Don't continue on a checkout the handoff doesn't describe. To get back on a branch, use `overbridge checkout <repo> <branch>`; never `git switch`.
+
+`ext: resume`: once the checkout matches or has moved forward, follow `ext.resume` from `skill begin` if present, such as a check to run first or how to treat a section a `write` extension added. If it stops you, stop here: Step 4 has not marked the handoff picked up, so the next session can read it again.
 
 ## Step 4: Mark it picked up
 
