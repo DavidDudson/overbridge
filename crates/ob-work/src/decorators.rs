@@ -45,22 +45,23 @@ fn specs(env: &Env) -> Option<Vec<Spec>> {
 
     list.as_array()?
         .iter()
-        .map(|d| {
-            let lists = match d.get("lists") {
+        .map(|span| {
+            let lists = match span.get("lists") {
                 None | Some(Value::Null) => vec!["workspaces".to_owned()],
-                Some(l) => l
+                Some(list) => list
                     .as_array()?
                     .iter()
-                    .map(|n| {
-                        n.as_str()
-                            .filter(|n| PANES.iter().any(|(p, _)| p == n))
+                    .map(|count| {
+                        count
+                            .as_str()
+                            .filter(|count| PANES.iter().any(|(part, _)| part == count))
                             .map(str::to_owned)
                     })
                     .collect::<Option<Vec<_>>>()?,
             };
 
             Some(Spec {
-                id: d.get("id")?.as_str()?.to_owned(),
+                id: span.get("id")?.as_str()?.to_owned(),
                 lists,
             })
         })
@@ -71,18 +72,20 @@ fn specs(env: &Env) -> Option<Vec<Spec>> {
 fn id_ok(id: &str) -> bool {
     let mut chars = id.chars();
 
-    chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
-        && chars.all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c))
+    chars.next().is_some_and(|ch| ch.is_ascii_alphanumeric())
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || ".-_".contains(ch))
 }
 
 /// `s` when it is printable ASCII, which `cleanText` leaves alone but for runs of spaces and the ends.
-fn plain(s: &str) -> Option<&str> {
-    s.bytes().all(|b| (0x20..=0x7e).contains(&b)).then_some(s)
+fn plain(item: &str) -> Option<&str> {
+    item.bytes()
+        .all(|byte| (0x20..=0x7e).contains(&byte))
+        .then_some(item)
 }
 
 /// Whether `cleanText` leaves something of the text: None when it is not plain and so cannot be judged here.
-fn has_text(s: &str) -> Option<bool> {
-    plain(s).map(|s| s.bytes().any(|b| b != b' '))
+fn has_text(item: &str) -> Option<bool> {
+    plain(item).map(|item| item.bytes().any(|byte| byte != b' '))
 }
 
 /// Whether `rowOf` keeps the row, None when that depends on text this port does not clean.
@@ -93,42 +96,42 @@ fn row_valid(row: &Value) -> Option<bool> {
     let mut unjudged = false;
     let mut valid = row.get("sort").is_some_and(Value::is_number);
     let mut note = |text: Option<bool>| match text {
-        Some(t) => valid |= t,
+        Some(text) => valid |= text,
         None => unjudged = true,
     };
 
-    if let Some(g) = row.get("group").and_then(Value::as_str) {
-        note(has_text(g));
+    if let Some(group) = row.get("group").and_then(Value::as_str) {
+        note(has_text(group));
     }
 
-    for b in row
+    for byte in row
         .get("badges")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
     {
-        if let Some(t) = b
+        if let Some(text) = byte
             .as_object()
-            .and_then(|b| b.get("text"))
+            .and_then(|byte| byte.get("text"))
             .and_then(Value::as_str)
         {
-            note(has_text(t));
+            note(has_text(text));
         }
     }
 
-    for (name, v) in row
+    for (name, val) in row
         .get("fields")
         .and_then(Value::as_object)
         .into_iter()
         .flatten()
     {
-        let text = match v {
-            Value::String(s) => has_text(s),
+        let text = match val {
+            Value::String(item) => has_text(item),
             Value::Number(_) => Some(true),
             _ => continue,
         };
 
-        note(has_text(name).zip(text).map(|(n, t)| n && t));
+        note(has_text(name).zip(text).map(|(count, text)| count && text));
     }
 
     if valid {
@@ -164,11 +167,11 @@ fn read_record(env: &Env, name: &str) -> Result<Option<Ran>, ()> {
     }
     let error = match raw.get("error").and_then(Value::as_str) {
         None => None,
-        Some(e) => {
-            let one = plain(e)
+        Some(err) => {
+            let one = plain(err)
                 .ok_or(())?
                 .split(' ')
-                .filter(|w| !w.is_empty())
+                .filter(|world| !world.is_empty())
                 .collect::<Vec<_>>()
                 .join(" ");
 
@@ -227,14 +230,14 @@ fn ls(env: &Env, specs: &[Spec], now_ms: u64, io: &mut Io<'_>) -> Exit {
     }
     let mut lines = Vec::new();
 
-    for s in specs {
-        for list in &s.lists {
-            let name = run_name(&s.id, list);
+    for item in specs {
+        for list in &item.lists {
+            let name = run_name(&item.id, list);
             let Ok(record) = read_record(env, &name) else {
                 return Exit::Fallback;
             };
-            let asked = refresh_at(env, &s.id);
-            let Some(r) = record else {
+            let asked = refresh_at(env, &item.id);
+            let Some(rec) = record else {
                 lines.push(format!(
                     "{name}  {}",
                     if asked.is_some() {
@@ -246,19 +249,19 @@ fn ls(env: &Env, specs: &[Spec], now_ms: u64, io: &mut Io<'_>) -> Exit {
 
                 continue;
             };
-            let when = if asked.is_some_and(|a| a >= r.at) {
+            let when = if asked.is_some_and(|first| first >= rec.at) {
                 "refresh asked".to_owned()
             } else {
                 // Math.round: halves go up
-                let age = ((ms_f64(now_ms) - r.at) / 1000.0 + 0.5).floor().max(0.0);
+                let age = ((ms_f64(now_ms) - rec.at) / 1000.0 + 0.5).floor().max(0.0);
 
                 if age > 1e15 {
                     return Exit::Fallback;
                 }
                 format!("ran {age}s ago")
             };
-            let rows = format!("{} row{}", r.rows, if r.rows == 1 { "" } else { "s" });
-            let error = r.error.map_or_default(|e| format!("  error: {e}"));
+            let rows = format!("{} row{}", rec.rows, if rec.rows == 1 { "" } else { "s" });
+            let error = rec.error.map_or_default(|err| format!("  error: {err}"));
 
             lines.push(format!("{name}  {when}  {rows}{error}"));
         }
@@ -270,7 +273,7 @@ fn ls(env: &Env, specs: &[Spec], now_ms: u64, io: &mut Io<'_>) -> Exit {
 fn refresh(env: &Env, specs: &[Spec], id: Option<&str>, now_ms: u64, io: &mut Io<'_>) -> Exit {
     let picked: Vec<&Spec> = specs
         .iter()
-        .filter(|s| id.is_none_or(|i| s.id == i))
+        .filter(|item| id.is_none_or(|other| item.id == other))
         .collect();
 
     if picked.is_empty() {
@@ -284,9 +287,9 @@ fn refresh(env: &Env, specs: &[Spec], id: Option<&str>, now_ms: u64, io: &mut Io
     }
     let mark = format!("{{\"at\":{now_ms}}}\n");
 
-    for s in &picked {
+    for item in &picked {
         if ob_fs::write_atomic_mode(
-            &dir.join(format!("{}.refresh.json", s.id)),
+            &dir.join(format!("{}.refresh.json", item.id)),
             mark.as_bytes(),
             0o600,
         )
@@ -297,14 +300,19 @@ fn refresh(env: &Env, specs: &[Spec], id: Option<&str>, now_ms: u64, io: &mut Io
     }
     let lines: Vec<String> = picked
         .iter()
-        .map(|s| {
-            let panes: Vec<&str> = s
+        .map(|item| {
+            let panes: Vec<&str> = item
                 .lists
                 .iter()
-                .filter_map(|l| PANES.iter().find(|(n, _)| n == l).map(|(_, p)| *p))
+                .filter_map(|list| {
+                    PANES
+                        .iter()
+                        .find(|(count, _)| count == list)
+                        .map(|(_, part)| *part)
+                })
                 .collect();
 
-            format!("{}: runs on the next {} poll", s.id, panes.join(", "))
+            format!("{}: runs on the next {} poll", item.id, panes.join(", "))
         })
         .collect();
 
@@ -326,7 +334,7 @@ fn say(io: &mut Io<'_>, lines: &[String]) -> Exit {
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let (action, id, rest) = (args.first().copied(), args.get(1).copied(), args.get(2));
 
-    if rest.is_some() || id.is_some_and(|i| !id_ok(i)) {
+    if rest.is_some() || id.is_some_and(|other| !id_ok(other)) {
         return Exit::Fallback;
     }
     let Some(specs) = specs(env) else {

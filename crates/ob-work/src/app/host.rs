@@ -50,8 +50,8 @@ impl<T: Procs + Probe + Shell + Pace> Host for T {}
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct System;
 
-fn pid_of(n: u32) -> Option<rustix::process::Pid> {
-    rustix::process::Pid::from_raw(i32::try_from(n).ok()?)
+fn pid_of(count: u32) -> Option<rustix::process::Pid> {
+    rustix::process::Pid::from_raw(i32::try_from(count).ok()?)
 }
 
 fn proc_state(pid: u32) -> Option<char> {
@@ -75,11 +75,11 @@ fn proc_state(pid: u32) -> Option<char> {
 
 impl Procs for System {
     fn alive(&self, pid: u32) -> bool {
-        proc_state(pid).is_some_and(|s| s != 'Z')
+        proc_state(pid).is_some_and(|item| item != 'Z')
     }
 
     fn group_alive(&self, pgid: u32) -> bool {
-        pid_of(pgid).is_some_and(|p| rustix::process::test_kill_process_group(p).is_ok())
+        pid_of(pgid).is_some_and(|part| rustix::process::test_kill_process_group(part).is_ok())
     }
 
     fn signal_group(&self, pgid: u32, kill: bool) {
@@ -89,9 +89,9 @@ impl Procs for System {
             rustix::process::Signal::TERM
         };
 
-        if let Some(p) = pid_of(pgid) {
+        if let Some(part) = pid_of(pgid) {
             // a group that is already gone is the goal
-            rustix::process::kill_process_group(p, signal).unwrap_or_default();
+            rustix::process::kill_process_group(part, signal).unwrap_or_default();
         }
     }
 }
@@ -104,9 +104,9 @@ impl Probe for System {
     fn ready(&self, ready: &Ready, port: Option<u16>) -> bool {
         match ready {
             Ready::Http(url) => http_answers(&with_port(url, port)),
-            Ready::Tcp(own) => own.or(port).is_some_and(|p| {
+            Ready::Tcp(own) => own.or(port).is_some_and(|part| {
                 TcpStream::connect_timeout(
-                    &SocketAddr::from(([127, 0, 0, 1], p)),
+                    &SocketAddr::from(([127, 0, 0, 1], part)),
                     Duration::from_secs(1),
                 )
                 .is_ok()
@@ -117,13 +117,13 @@ impl Probe for System {
 
 impl Shell for System {
     fn run(&self, cmd: &str, cwd: &Path, log: Option<&Path>) -> Option<(i32, String)> {
-        let mut c = Command::new("sh");
+        let mut ch = Command::new("sh");
 
-        c.args(["-c", cmd]).current_dir(cwd).stdin(Stdio::null());
+        ch.args(["-c", cmd]).current_dir(cwd).stdin(Stdio::null());
 
         let Some(path) = log else {
-            let out = c.output().ok()?;
-            let text = |b: &[u8]| String::from_utf8_lossy(b).trim().to_owned();
+            let out = ch.output().ok()?;
+            let text = |byte: &[u8]| String::from_utf8_lossy(byte).trim().to_owned();
             let (stderr, stdout) = (text(&out.stderr), text(&out.stdout));
 
             return Some((
@@ -133,11 +133,11 @@ impl Shell for System {
         };
         let file = open_log_append(path)?;
 
-        c.stdout(file.try_clone().ok()?).stderr(file);
+        ch.stdout(file.try_clone().ok()?).stderr(file);
 
-        c.status()
+        ch.status()
             .ok()
-            .map(|s| (s.code().unwrap_or(-1), String::new()))
+            .map(|item| (item.code().unwrap_or(-1), String::new()))
     }
 
     fn spawn(&self, cmd: &str, cwd: &Path, log: &Path) -> Option<u32> {
@@ -171,7 +171,9 @@ impl Pace for System {
     fn now_ms(&self) -> u64 {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+            .map_or(0, |span| {
+                u64::try_from(span.as_millis()).unwrap_or(u64::MAX)
+            })
     }
 
     fn open_browser(&self, url: &str) {
@@ -201,13 +203,19 @@ fn http_answers(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("http://") else {
         return false;
     };
-    let (authority, path) = rest.split_once('/').map_or((rest, ""), |(a, p)| (a, p));
+    let (authority, path) = rest
+        .split_once('/')
+        .map_or((rest, ""), |(first, part)| (first, part));
     let target = if authority.contains(':') {
         authority.to_owned()
     } else {
         format!("{authority}:80")
     };
-    let Some(addr) = target.to_socket_addrs().ok().and_then(|mut a| a.next()) else {
+    let Some(addr) = target
+        .to_socket_addrs()
+        .ok()
+        .and_then(|mut first| first.next())
+    else {
         return false;
     };
     let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_secs(1)) else {
@@ -222,7 +230,7 @@ fn http_answers(url: &str) -> bool {
     stream.write_all(request.as_bytes()).is_ok() && {
         let mut first = [0_u8; 1];
 
-        stream.read(&mut first).is_ok_and(|n| n > 0)
+        stream.read(&mut first).is_ok_and(|count| count > 0)
     }
 }
 
@@ -232,6 +240,6 @@ pub(crate) fn with_port(text: &str, port: Option<u16>) -> String {
 
     text.replace(
         ["{", "port}"].concat().as_str(),
-        &port.map_or_default(|p| p.to_string()),
+        &port.map_or_default(|part| part.to_string()),
     )
 }
