@@ -2043,6 +2043,7 @@ dependencies = [
  "ob-fs",
  "ob-git",
  "ob-meter",
+ "ob-prlist",
  "pretty_assertions",
  "regress",
  "rstest",

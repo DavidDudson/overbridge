@@ -17,6 +17,7 @@ ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-git = { path = "../ob-git" }
 ob-meter = { path = "../ob-meter" }
+ob-prlist = { path = "../ob-prlist" }
 regress.workspace = true
 serde_json.workspace = true
 toml.workspace = true

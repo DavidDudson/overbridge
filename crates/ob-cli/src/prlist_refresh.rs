@@ -2,18 +2,23 @@
 //!
 //! The twin of `refreshPrList` in `src/prlist-refresh.ts`. The cache and the log line are what TypeScript writes, byte for
 //! byte. Anything TypeScript derives more from than this reads is left to it before the cache is written: a reply of an
-//! unexpected shape, a number JavaScript prints differently, CI gates, an owner layer or webhooks in the root config,
-//! `GH_TOKEN` (the reviews list keys its login on the account), a cache file of an odd shape, and the notifications probe
-//! (a young cache of a list whose PRs it can name), which costs a `gh` call this does not make.
+//! unexpected shape, a number JavaScript prints differently, `GH_TOKEN` (the reviews list keys its login on the account), a
+//! cache file of an odd shape, a gate pattern or check name `regress` cannot judge as JavaScript does, a notifications reply that
+//! is no clear answer (TypeScript records the retry time and an engine error), and a feed that names PRs while a server runs
+//! (TypeScript drops the server's caches for them over its socket). CI gates, webhook hints and the notifications probe are served
+//! here through `ob-prlist`, the code `obd` shares.
 
-use std::collections::{HashMap, HashSet};
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use ob_config::load_root_layers;
+use ob_config::{RootLayers, load_root_layers};
+use ob_prlist::{NotifAnswer, NotifState, NotifVerdict, RestReply};
 use regress::Regex;
 use serde_json::{Map, Value};
 
@@ -582,10 +587,16 @@ fn write_file(path: &Path, text: &str, mode: Option<u32>) -> bool {
 struct Config {
     orgs: Vec<String>,
     conditional_poll: bool,
+    webhooks: bool,
+    /// `watch.reconcile-minutes`, in milliseconds.
+    reconcile_ms: f64,
+    /// Some layer sets `ci.gates`: only then are rows gated, otherwise a gated row is only put back to pending.
+    has_gates: bool,
+    layers: RootLayers,
 }
 
-/// The root config, or [`Bad::Unsupported`] for what this does not judge: CI gates, webhooks (they leave hints to take).
-fn config(env: &Env, kind: Kind) -> Result<Config, Bad> {
+/// The root config, or [`Bad::Unsupported`] for what this does not judge.
+fn config(env: &Env) -> Result<Config, Bad> {
     let layers = load_root_layers(&env.root.join("config.yml"))
         .ok()
         .ok_or(Bad::Unsupported)?;
@@ -604,13 +615,16 @@ fn config(env: &Env, kind: Kind) -> Result<Config, Bad> {
                 .into_iter()
                 .flat_map(|m| m.values().map(Some))
         }));
+    let mut has_gates = false;
 
     for layer in layer_list.flatten() {
         let gates = layer.get("ci").and_then(|c| c.get("gates"));
 
-        if gates.is_some_and(|g| g.as_array().is_none_or(|a| !a.is_empty())) {
+        if gates.is_some_and(|g| g.as_array().is_none()) {
             return Err(Bad::Unsupported);
         }
+
+        has_gates |= gates.and_then(Value::as_array).is_some_and(|a| !a.is_empty());
     }
     let watch = json.get("watch").ok_or(Bad::Unsupported)?;
     let conditional_poll = watch
@@ -622,24 +636,129 @@ fn config(env: &Env, kind: Kind) -> Result<Config, Bad> {
         .and_then(|w| w.get("enabled"))
         .and_then(Value::as_bool)
         .ok_or(Bad::Unsupported)?;
-
-    if kind == Kind::Prs && webhooks {
-        return Err(Bad::Unsupported);
-    }
+    let minutes = watch
+        .get("reconcileMinutes")
+        .and_then(Value::as_f64)
+        .filter(|m| m.is_finite() && (0.0..=1_440.0).contains(m))
+        .ok_or(Bad::Unsupported)?;
 
     Ok(Config {
         orgs,
         conditional_poll,
+        webhooks,
+        reconcile_ms: minutes * 60_000.0,
+        has_gates,
+        layers,
     })
 }
 
-/// Whether the notifications probe could answer for this refresh: it then costs a call this does not make.
-fn notif_possible(old: &Obj, cfg: &Config, state: &Notif, now: i64) -> Result<bool, Bad> {
-    let rows: Vec<&Value> = old
+/// The reply of `gh api --include`: the status line, the headers (names lower-cased) and the body (`parseReply`).
+fn parse_reply(out: &str) -> Option<RestReply> {
+    let text = out.replace('\r', "");
+    let (head, body) = text
+        .split_once("\n\n")
+        .map_or((text.as_str(), ""), |(h, b)| (h, b));
+    let mut lines = head.split('\n');
+    let first = lines.next().unwrap_or("");
+    let status = first
+        .strip_prefix("HTTP/")?
+        .split_whitespace()
+        .nth(1)
+        .filter(|s| s.len() == 3 && s.bytes().all(|b| b.is_ascii_digit()))?
+        .parse::<u16>()
+        .ok()?;
+    let headers = lines
+        .filter_map(|line| {
+            let (name, value) = line.split_once(':')?;
+
+            (!name.is_empty()).then(|| (js_trim(name).to_lowercase(), js_trim(value).to_owned()))
+        })
+        .collect();
+
+    Some(RestReply {
+        status,
+        headers,
+        body: body.to_owned(),
+    })
+}
+
+/// `notifCommand`.
+fn notif_command(state: &NotifState) -> Vec<String> {
+    let (path, headers) = ob_prlist::notif_request(state);
+    let mut cmd: Vec<String> = ["gh", "api", "--include"]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+
+    cmd.push(path.trim_start_matches('/').to_owned());
+
+    for (name, value) in headers {
+        let name = if name == "if-none-match" {
+            "If-None-Match"
+        } else {
+            "If-Modified-Since"
+        };
+
+        cmd.push("-H".to_owned());
+        cmd.push(format!("{name}: {value}"));
+    }
+
+    cmd
+}
+
+fn to_state(n: &Notif) -> Result<NotifState, Bad> {
+    let ms = |v: i64| u64::try_from(v).ok().ok_or(Bad::Unsupported);
+
+    Ok(NotifState {
+        etag: n.etag.clone(),
+        last_modified: n.last_modified.clone(),
+        next_at: ms(n.next_at)?,
+        retry_at: ms(n.retry_at)?,
+        real_at: ms(n.real_at)?,
+        seen: n.seen.iter().cloned().collect::<BTreeMap<_, _>>(),
+    })
+}
+
+/// The state back in the order TypeScript keeps it: what was seen before in its order, then the PRs the feed named now.
+fn from_state(s: &NotifState, before: &Notif, named: &[String]) -> Result<Notif, Bad> {
+    let int = |v: u64| i64::try_from(v).ok().ok_or(Bad::Unsupported);
+    let mut seen: Vec<(String, String)> = before
+        .seen
+        .iter()
+        .filter_map(|(k, _)| Some((k.clone(), s.seen.get(k)?.clone())))
+        .collect();
+
+    for key in named {
+        if let Some(v) = s.seen.get(key)
+            && !seen.iter().any(|(k, _)| k == key)
+        {
+            seen.push((key.clone(), v.clone()));
+        }
+    }
+
+    Ok(Notif {
+        etag: s.etag.clone(),
+        last_modified: s.last_modified.clone(),
+        next_at: int(s.next_at)?,
+        retry_at: int(s.retry_at)?,
+        real_at: int(s.real_at)?,
+        seen,
+    })
+}
+
+/// What the notification feed says about the open PRs in `old`: none when it cannot say (off, backing off, PRs it cannot match) or
+/// when its answer is not a clear one, which TypeScript records (the retry time, an engine error) and this leaves to it.
+fn notif_verdict(
+    gh: &dyn Gh,
+    old: &Obj,
+    cfg: &Config,
+    state: &Notif,
+    now: i64,
+) -> Result<Option<(NotifAnswer, Notif)>, Bad> {
+    let open: Vec<&Value> = old
         .get("rows")
         .and_then(Value::as_array)
-        .map_or_else(Vec::new, |a| a.iter().collect());
-    let open: Vec<&Value> = rows
+        .map_or_else(Vec::new, |a| a.iter().collect())
         .into_iter()
         .filter(|r| !r.get("merged").is_some_and(truthy))
         .collect();
@@ -649,10 +768,73 @@ fn notif_possible(old: &Obj, cfg: &Config, state: &Notif, now: i64) -> Result<bo
         .collect();
 
     if !cfg.conditional_poll || open.is_empty() || now < state.retry_at {
-        return Ok(false);
+        return Ok(None);
     }
 
-    Ok(watched_keys(&urls)?.len() >= open.len())
+    let watched: BTreeSet<String> = watched_keys(&urls)?.into_iter().collect();
+
+    if watched.len() < open.len() {
+        return Ok(None);
+    }
+    let before = to_state(state)?;
+    let now_u = u64::try_from(now).ok().ok_or(Bad::Unsupported)?;
+
+    if now < state.next_at {
+        return Ok(Some((NotifAnswer::Unchanged(before), state.clone())));
+    }
+    let done = call(gh, &notif_command(&before), SYNC_LIMIT)?;
+    let Some(reply) = parse_reply(&done.stdout) else {
+        return Err(Bad::Unsupported);
+    };
+
+    match ob_prlist::judge_notifs(&reply, &before, &watched, now_u) {
+        NotifVerdict::Unusable(_) => Err(Bad::Unsupported),
+        NotifVerdict::Answer(answer) => {
+            let named: Vec<String> = match &answer {
+                NotifAnswer::Changed { prs, .. } => prs.clone(),
+                NotifAnswer::Unchanged(_) => Vec::new(),
+            };
+            let kept = from_state(answer.state(), state, &named)?;
+
+            Ok(Some((answer, kept)))
+        }
+    }
+}
+
+/// `withGates`: the rows with each repo's CI gates applied, or a gated row put back to pending when no layer names any.
+fn with_gates(env: &Env, cfg: &Config, rows: Vec<Value>) -> Result<Vec<Value>, Bad> {
+    if !cfg.has_gates {
+        return Ok(rows.into_iter().map(ungate).collect());
+    }
+    let named = |r: &Value| {
+        r.get("pending")
+            .and_then(Value::as_array)
+            .is_some_and(|p| p.iter().any(|n| n.as_str().is_some_and(|s| !s.is_ascii())))
+    };
+
+    if rows.iter().any(named) {
+        return Err(Bad::Unsupported);
+    }
+    let refused = Cell::new(false);
+    let lookup = ob_prlist::gate_lookup(&cfg.layers, &env.root, |pattern| {
+        let compiled = pattern
+            .is_ascii()
+            .then(|| Regex::with_flags(pattern, "i").ok())
+            .flatten();
+
+        refused.set(refused.get() || compiled.is_none());
+
+        compiled.map(Rc::new)
+    });
+    let gated = ob_prlist::gate_rows(&rows, lookup, |re: &Rc<Regex>, name| {
+        re.find(name).is_some()
+    });
+
+    if refused.get() {
+        return Err(Bad::Unsupported);
+    }
+
+    Ok(gated)
 }
 
 /// `refreshPrList`: the cache to write, and what to log.
@@ -664,7 +846,7 @@ fn refresh(
     kind: Kind,
     force: bool,
 ) -> Result<String, Bad> {
-    let cfg = config(env, kind)?;
+    let cfg = config(env)?;
     let meta = env.meta();
     let path = meta.join(format!("prlist-{}.json", kind.name()));
     let old = read_old(&path)?;
@@ -678,15 +860,43 @@ fn refresh(
         .unwrap_or_default();
     let now_iso = iso(now).ok_or(Bad::Unsupported)?;
     let full_at = old.get("fullAt").and_then(Value::as_i64);
+    let now_ms = u64::try_from(now).ok().ok_or(Bad::Unsupported)?;
+    // webhook deliveries the server received since the last read: each is a change, whatever the feed says
+    let hinted = kind == Kind::Prs && cfg.webhooks && ob_prlist::take_hints(&meta, now_ms) > 0;
+    let mut notif: Option<(NotifAnswer, Notif)> = None;
 
     if kind == Kind::Prs
         && !force
+        && !hinted
         && old.get("error").is_none()
         && full_at.is_some()
-        && notif_possible(&old, &cfg, &state, now)?
     {
-        return Err(Bad::Unsupported);
+        notif = notif_verdict(gh, &old, &cfg, &state, now)?;
     }
+
+    if let Some((answer, kept)) = &notif {
+        let quiet = matches!(answer, NotifAnswer::Unchanged(_))
+            && ((now - state.real_at) as f64) < cfg.reconcile_ms;
+
+        if quiet && full_at.is_some_and(|f| now - f < FULL_MAX_AGE_MS) {
+            if !kept.write(&notif_path) {
+                return Err(Bad::Unsupported);
+            }
+            let mut cache = old.clone();
+
+            cache.insert("at".into(), Value::from(now));
+
+            return store(env, &cfg, kind, cache, now, None);
+        }
+
+        // the server holds caches for the PRs the feed named: dropping them is a call to its socket, which TypeScript makes
+        let named = matches!(answer, NotifAnswer::Changed { prs, .. } if !prs.is_empty());
+
+        if named && vars("OVERBRIDGE_NO_SERVER").is_none_or(|v| v.is_empty()) {
+            return Err(Bad::Unsupported);
+        }
+    }
+    let changed = matches!(&notif, Some((NotifAnswer::Changed { .. }, _)));
 
     let read = || -> Result<Obj, Bad> {
         let login = match kind {
@@ -707,6 +917,8 @@ fn refresh(
             .join("\n--\n");
 
         if !force
+            && !hinted
+            && !changed
             && old.get("error").is_none()
             && old.get("signature").and_then(Value::as_str) == Some(signature.as_str())
             && is_young(full_at, now, FULL_MAX_AGE_MS)
@@ -768,18 +980,31 @@ fn refresh(
         }
     };
 
-    store(env, kind, cache, now)
+    store(env, &cfg, kind, cache, now, Some(notif.map(|(_, kept)| kept)))
 }
 
-/// Write the cache, then the notification state, and say what to log.
-fn store(env: &Env, kind: Kind, mut cache: Obj, now: i64) -> Result<String, Bad> {
+/// Write the cache with its CI gates applied, then (after a read) the notification state, and say what to log. `after` is none for
+/// a cache that stands as it was (a quiet feed): nothing else is written then; otherwise it holds the probe's state, if it ran.
+fn store(
+    env: &Env,
+    cfg: &Config,
+    kind: Kind,
+    mut cache: Obj,
+    now: i64,
+    after: Option<Option<Notif>>,
+) -> Result<String, Bad> {
     let meta = env.meta();
     let path = meta.join(format!("prlist-{}.json", kind.name()));
     let notif_path = meta.join("notif-probe.json");
-    let rows: Vec<Value> = cache
-        .get("rows")
-        .and_then(Value::as_array)
-        .map_or_else(Vec::new, |a| a.iter().cloned().map(ungate).collect());
+    let rows: Vec<Value> = with_gates(
+        env,
+        cfg,
+        cache
+            .get("rows")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default(),
+    )?;
 
     cache.insert("rows".into(), Value::Array(rows.clone()));
     let failed = cache.get("error").is_some();
@@ -799,8 +1024,14 @@ fn store(env: &Env, kind: Kind, mut cache: Obj, now: i64) -> Result<String, Bad>
     }
 
     // after the read, so a failed or killed one leaves the notification unhandled and the next refresh sees it again
-    if kind == Kind::Prs && !failed {
-        let mut next = Notif::read(&notif_path)?;
+    if kind == Kind::Prs
+        && !failed
+        && let Some(probed) = after
+    {
+        let mut next = match probed {
+            Some(state) => state,
+            None => Notif::read(&notif_path)?,
+        };
 
         next.real_at = now;
 
