@@ -254,6 +254,10 @@ impl Drop for Lock {
 }
 
 /// Take the gate's lock (an atomic mkdir), breaking one a crashed hook left. None while another hook holds it.
+#[expect(
+    clippy::create_dir,
+    reason = "mkdir failing with AlreadyExists is the lock; create_dir_all would succeed"
+)]
 fn lock(meta: &Path, now: u64) -> io::Result<Option<Lock>> {
     let path = gate_dir(meta).join(".lock");
 

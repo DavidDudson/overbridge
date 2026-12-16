@@ -4,7 +4,6 @@
 //! watched and writing `mentions.json` stay with the caller. The scan shares the client and rate gate of the PR list refresh, and
 //! the route exists only once [`crate::prlist_run::install`] has built them: otherwise the TS server answers 404 and the caller scans itself.
 
-use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 

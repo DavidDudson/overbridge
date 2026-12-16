@@ -167,7 +167,7 @@ fn reclaim_never_signals_a_protected_pid() {
         now: 120_000.0,
     };
 
-    let _ = reclaim_pass(&deps, &os, &fx, false, &|_| {});
+    drop(reclaim_pass(&deps, &os, &fx, false, &|_| {}));
 
     assert_eq!(lines(&log)[..3], ["SIGTERM 212", "SIGTERM 211", "sleep 5"]);
 }
@@ -320,7 +320,7 @@ fn critical_memory_continues_then_terms_then_kills_the_survivor() {
         ..PressureState::default()
     });
 
-    let _ = run(
+    drop(run(
         &World {
             log: Rc::clone(&log),
             os,
@@ -331,7 +331,7 @@ fn critical_memory_continues_then_terms_then_kills_the_survivor() {
         state,
         raw(320_000.0, 0.0),
         false,
-    );
+    ));
 
     assert_eq!(
         lines(&log)[..5],
@@ -355,7 +355,7 @@ fn a_pressure_dry_run_logs_the_step_and_signals_nothing() {
         ..PressureState::default()
     });
 
-    let _ = run(
+    drop(run(
         &World {
             log: Rc::clone(&log),
             os,
@@ -366,7 +366,7 @@ fn a_pressure_dry_run_logs_the_step_and_signals_nothing() {
         state,
         raw(8_000_000.0, 95.0),
         true,
-    );
+    ));
 
     let got = lines(&log);
     assert_eq!(got.len(), 1, "{got:?}");

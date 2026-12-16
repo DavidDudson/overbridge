@@ -4,7 +4,6 @@
 //! starts within one window goes out as one query. Pure over the injected [`GraphQl`] transport, clock and gate.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -36,7 +35,7 @@ impl GraphQl for GhClient {
 }
 
 /// How long things are held.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GhBulkPolicy {
     /// How long an open item's meta (title, state, labels) is served without a read.
     pub meta_ttl_ms: u64,
@@ -188,7 +187,7 @@ pub struct BulkReply {
 }
 
 /// The store's counters.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GhBulkStats {
     /// GraphQL calls made.
@@ -334,7 +333,7 @@ impl<T: GraphQl> GhBulk<T> {
     #[must_use]
     pub fn stats(&self) -> GhBulkStats {
         let s = self.lock();
-        let mut out = s.counters.clone();
+        let mut out = s.counters;
         out.entries = s.held.len();
         if let Some((left, reset)) = self.shared.gate.points() {
             out.remaining = Some(left);

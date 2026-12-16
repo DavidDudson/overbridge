@@ -159,6 +159,10 @@ pub(crate) fn pid_file(meta: &Path, stem: &str) -> Option<u32> {
 
 /// The real effects of one pass.
 #[derive(Debug)]
+#[expect(
+    clippy::partial_pub_fields,
+    reason = "private fields hold state the other fields must not outrun"
+)]
 pub struct SystemPriority {
     pub root: PathBuf,
     pub meta: PathBuf,

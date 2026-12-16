@@ -397,8 +397,10 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(_) => return Err(Fail::Unsupported),
     };
-    let data: toml::Table = toml::from_str(&text).map_err(|_| Fail::Unsupported)?;
-    let layers = load_root_layers(&env.root.join("config.yml")).map_err(|_| Fail::Unsupported)?;
+    let data: toml::Table = toml::from_str(&text).ok().ok_or(Fail::Unsupported)?;
+    let layers = load_root_layers(&env.root.join("config.yml"))
+        .ok()
+        .ok_or(Fail::Unsupported)?;
     let json = layers.to_json();
 
     // an owner layer applies by the repo's remote, which this does not read
@@ -509,6 +511,10 @@ fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<Stri
 }
 
 /// `overbridge worklist refresh` with the process boundary, the environment and the clock injected.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the process boundary, environment and clock are injected one by one"
+)]
 pub fn run_with(
     env: &Env,
     git: &dyn Git,

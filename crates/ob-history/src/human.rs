@@ -8,7 +8,7 @@ use crate::num::num;
 const BUCKET_LIMITS: [f64; 4] = [20.0, 100.0, 500.0, 2000.0];
 
 /// `HumanStats`: counts and lengths only, never the text.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct HumanStats {
     /// Prompts a person sent, apart from the ones the watch typed.
     pub prompts: f64,

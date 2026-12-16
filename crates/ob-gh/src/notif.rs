@@ -4,7 +4,6 @@
 //! clear answer. The state is the `<meta>/notif-probe.json` the TypeScript server reads and writes too.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 

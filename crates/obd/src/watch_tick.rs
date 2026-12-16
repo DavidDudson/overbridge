@@ -224,6 +224,10 @@ pub(crate) fn row_of<'a>(read: &'a WatchRows, slug: &str, pr: u64) -> Option<&'a
 /// A tick's gates: the default branches' red checks for its failing PRs (read once, shared with the nudges) and what holds a
 /// trigger back.
 #[derive(Debug)]
+#[expect(
+    clippy::partial_pub_fields,
+    reason = "private fields hold state the other fields must not outrun"
+)]
 pub struct Gates {
     now: u64,
     hold_hours: i64,

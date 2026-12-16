@@ -134,6 +134,10 @@ impl GhItem {
 
     /// Whether this item can answer a read that wants `body` or `links`: a seeded entry lacks both and the branch names.
     #[must_use]
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "the two things a read can ask for beyond the seeded fields"
+    )]
     pub const fn answers(&self, body: bool, links: bool) -> bool {
         self.complete || (!body && !links)
     }

@@ -1,7 +1,6 @@
 //! Start, serve and exit: the pid-file lock, the bound socket and the loop between them.
 
 use std::fs;
-use std::future::Future;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -1005,7 +1004,7 @@ mod tests {
             .await
             .unwrap();
         let mut seen = String::new();
-        let mut buf = [0u8; 512];
+        let mut buf = [0_u8; 512];
         while !seen.contains(": connected") {
             let n = sub.read(&mut buf).await.unwrap();
             seen.push_str(&String::from_utf8_lossy(buf.get(..n).unwrap()));

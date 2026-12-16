@@ -115,6 +115,10 @@ fn to_analyzed(file: &FileDiff, noise: Option<Noise>, hunks: Vec<AnalyzedHunk>) 
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "forwards the per-file context to analyze_hunk, which takes the same list"
+)]
 fn analyze_all(
     file: &FileDiff,
     lang: &Lang,

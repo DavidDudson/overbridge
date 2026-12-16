@@ -1202,6 +1202,10 @@ fn queued_with(
 
 /// `replay` of `checkOnce`: the exit code of a check that already passed, or failed, on exactly this content.
 #[expect(clippy::cast_precision_loss, reason = "epoch ms fit f64 exactly")]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the process boundary, environment and clock are injected one by one"
+)]
 fn replay(
     meta: &Path,
     plan: &Plan,
@@ -1546,6 +1550,10 @@ mod tests {
         heavy_memory_mb: 4096,
     };
 
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "a test builder: each flag is one independent fact"
+    )]
     fn who(heavy: bool, review: bool) -> Who<'static> {
         Who {
             ws: "w",

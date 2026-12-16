@@ -142,7 +142,7 @@ mod tests {
     fn a_missing_tail_is_kept_and_a_symlink_resolved() {
         let dir = tempfile::tempdir().unwrap();
         let base = std::fs::canonicalize(dir.path()).unwrap();
-        std::fs::create_dir(base.join("real")).unwrap();
+        std::fs::create_dir_all(base.join("real")).unwrap();
         std::os::unix::fs::symlink(base.join("real"), base.join("link")).unwrap();
 
         assert_eq!(
@@ -155,7 +155,7 @@ mod tests {
     fn a_named_path_keeps_its_symlinks_and_expands_home() {
         let dir = tempfile::tempdir().unwrap();
         let base = std::fs::canonicalize(dir.path()).unwrap();
-        std::fs::create_dir(base.join("real")).unwrap();
+        std::fs::create_dir_all(base.join("real")).unwrap();
         std::os::unix::fs::symlink(base.join("real"), base.join("link")).unwrap();
 
         assert_eq!(

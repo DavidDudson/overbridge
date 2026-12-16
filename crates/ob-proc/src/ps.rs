@@ -1,6 +1,5 @@
 //! Running `ps`, behind a trait so readers are tested with canned output and every call has a time limit.
 
-use std::future::Future;
 use std::process::Stdio;
 use std::time::Duration;
 

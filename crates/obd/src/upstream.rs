@@ -39,6 +39,10 @@ pub enum ProxyError {
 
 /// The TS server obd fronts.
 #[derive(Debug)]
+#[expect(
+    clippy::partial_pub_fields,
+    reason = "private fields hold state the other fields must not outrun"
+)]
 pub struct Upstream {
     pub sock: PathBuf,
     pub pid_file: PathBuf,

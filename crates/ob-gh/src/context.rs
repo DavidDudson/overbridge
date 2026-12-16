@@ -2,8 +2,6 @@
 //! GitHub call (port of `src/pr-context.ts`). Pure: the query, its parser, the conflict reader over an injected git, the freshness rule.
 //! `context_store.rs` keeps the bundles and `status.rs` reads them.
 
-use std::future::Future;
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

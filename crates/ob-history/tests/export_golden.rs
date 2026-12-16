@@ -54,6 +54,10 @@ fn first_diff(path: &str, got: &Value, want: &Value) -> Option<String> {
     }
 }
 
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "mirrors the export flags one for one"
+)]
 fn export_text(
     ws: Option<&str>,
     hours: Option<f64>,

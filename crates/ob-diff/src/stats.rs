@@ -14,6 +14,10 @@ pub struct HiddenStats {
 }
 
 #[derive(Debug, Clone)]
+#[expect(
+    clippy::partial_pub_fields,
+    reason = "the counts are plain data; `hidden` is kept behind its accessor"
+)]
 pub struct Stats {
     pub files: usize,
     /// Files with something left to read.

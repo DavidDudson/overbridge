@@ -1,6 +1,6 @@
 //! A future that many callers wait on and any of them may drive: the runtime-free stand-in for a shared promise.
 
-use std::future::{Future, poll_fn};
+use std::future::poll_fn;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};

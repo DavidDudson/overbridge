@@ -320,7 +320,7 @@ pub fn pressure_pass(
         Ok(state) => state,
         Err(done) => return *done,
     };
-    let Some(raw) = deps.raw.clone() else {
+    let Some(raw) = deps.raw else {
         return PressureOutcome::NoMachine;
     };
     let sample = sample_of(&raw, state.prev.as_ref());

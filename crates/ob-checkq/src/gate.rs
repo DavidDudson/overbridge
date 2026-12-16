@@ -18,7 +18,7 @@ pub enum Gate {
 }
 
 /// The `check-queue` settings the gate reads.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GateSettings {
     pub max_load_percent: f64,
     pub max_cpu_percent: f64,
@@ -187,6 +187,10 @@ mod tests {
         cpu_percent: Some(10.0),
     };
 
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "a test builder: each flag is one independent ticket trait"
+    )]
     fn t(pid: i64, queued: i64, running: bool, heavy: bool) -> Ticket {
         Ticket {
             pid,

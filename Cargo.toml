@@ -151,6 +151,17 @@ meta_variable_misuse = "warn"
 macro_use_extern_crate = "warn"
 non_ascii_idents = "warn"
 
+# Lints fixed to zero violations, then denied.
+unit_bindings = "deny"
+unused_macro_rules = "deny"
+explicit_outlives_requirements = "deny"
+deprecated_in_future = "deny"
+keyword_idents_2024 = "deny"
+redundant_lifetimes = "deny"
+unnameable_types = "deny"
+redundant_imports = "deny"
+missing_copy_implementations = "deny"
+
 [workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"
 private_intra_doc_links = "deny"
@@ -190,6 +201,29 @@ unused_trait_names = "deny"
 # Skipped on purpose: integer_division (110) and impl_trait_in_params (69) are idiomatic here.
 # missing_docs waits on shrinking the pub surface.
 
+
+# Lints with no violations, denied so they cannot regress.
+same_name_method = "deny"
+if_then_some_else_none = "deny"
+pub_without_shorthand = "deny"
+ref_patterns = "deny"
+unneeded_field_pattern = "deny"
+self_named_module_files = "deny"
+format_push_string = "deny"
+fn_to_numeric_cast_any = "deny"
+empty_structs_with_brackets = "deny"
+verbose_file_reads = "deny"
+as_underscore = "deny"
+error_impl_error = "deny"
+use_debug = "deny"
+multiple_inherent_impl = "deny"
+shadow_same = "deny"
+let_underscore_untyped = "deny"
+unseparated_literal_suffix = "deny"
+create_dir = "deny"
+unwrap_in_result = "deny"
+partial_pub_fields = "deny"
+map_err_ignore = "deny"
 
 clone_on_ref_ptr = "warn"
 str_to_string = "warn"

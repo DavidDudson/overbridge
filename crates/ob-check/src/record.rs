@@ -323,6 +323,10 @@ pub fn with_remainder(waits_ms: &WaitsMs, queued_ms: i64, cause: WaitCause) -> W
 
 /// How a run ended, besides its exit code.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "built once per run and matched at once; boxing the variant adds an allocation for nothing"
+)]
 pub enum Ended {
     /// The command ran to an exit.
     Exited {
@@ -777,6 +781,10 @@ mod tests {
         assert_eq!(classify_command(command), cls);
     }
 
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "a test builder: each flag is one independent fact"
+    )]
     fn ticket(command: &str, heavy: bool, hold: bool) -> Ticket {
         Ticket {
             pid: 1,

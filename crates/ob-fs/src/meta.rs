@@ -81,7 +81,7 @@ mod tests {
     #[test]
     fn a_legacy_ws_folder_is_renamed_once() {
         let d = tempfile::tempdir().unwrap();
-        fs::create_dir(d.path().join(".ws")).unwrap();
+        fs::create_dir_all(d.path().join(".ws")).unwrap();
         fs::write(d.path().join(".ws").join("state.json"), "{}").unwrap();
         let meta = MetaDir::open(d.path()).unwrap();
         assert_eq!(fs::read_to_string(meta.state_file()).unwrap(), "{}");
@@ -91,8 +91,8 @@ mod tests {
     #[test]
     fn an_existing_meta_folder_wins_over_a_legacy_one() {
         let d = tempfile::tempdir().unwrap();
-        fs::create_dir(d.path().join(".ws")).unwrap();
-        fs::create_dir(d.path().join(".overbridge")).unwrap();
+        fs::create_dir_all(d.path().join(".ws")).unwrap();
+        fs::create_dir_all(d.path().join(".overbridge")).unwrap();
         MetaDir::open(d.path()).unwrap();
         assert!(d.path().join(".ws").exists(), "legacy folder untouched");
     }

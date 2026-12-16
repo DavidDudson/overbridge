@@ -6,6 +6,11 @@ allow-indexing-slicing-in-tests = true
 allow-dbg-in-tests = true
 allow-print-in-tests = true
 
+too-many-arguments-threshold = 6
+cognitive-complexity-threshold = 20
+enum-variant-size-threshold = 128
+max-fn-params-bools = 1
+
 disallowed-methods = [
   { path = "std::env::set_var", reason = "racy and unsafe in edition 2024; pass config explicitly" },
   { path = "std::env::remove_var", reason = "racy and unsafe in edition 2024; pass config explicitly" },
