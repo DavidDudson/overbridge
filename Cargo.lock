@@ -2187,6 +2187,7 @@ dependencies = [
 name = "ob-job"
 version = "0.0.0"
 dependencies = [
+ "ob-fs",
  "ob-meter",
  "ob-proto",
  "pretty_assertions",

@@ -4,7 +4,7 @@
 # today; give a crate a higher number to forbid an edge that would point back down.
 [layers]
 # ob depends on ob-check (2) for `ob check`, so it sits one layer above it; nothing depends on ob.
-ob = 3
+ob = 4
 ob-check = 2
 ob-cache = 0
 # ob-checkq uses ob-shellview (0) for command words, so it sits one layer above it.
@@ -16,19 +16,19 @@ ob-fs = 0
 ob-gh = 1
 ob-git = 0
 ob-guard = 1
-ob-hook = 5
+ob-hook = 6
 ob-history = 1
 ob-history-native = 2
 ob-ids = 0
 ob-job = 1
 ob-meter = 0
-ob-mcp = 2            # serves status, config get and repo ls in process through ob-cli (1)
+ob-mcp = 3            # serves status, config get and repo ls in process through ob-cli (1)
 ob-mux = 1
 ob-proc = 0
 ob-pty = 1
 ob-proto = 0
 ob-shellview = 0
-ob-sweep = 2
+ob-sweep = 3
 ob-work = 2           # ob-cli (1) for Env, the natural order and the table
 ob-smoke = 0
 ob-testkit = 0
@@ -36,8 +36,8 @@ ob-turn = 1
 ob-view = 1
 ob-watch = 2
 ob-units = 0
-obd = 3
-obd-client = 4
+obd = 4
+obd-client = 5
 xtask = 0
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,

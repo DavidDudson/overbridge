@@ -66,9 +66,7 @@ pub fn append(meta: &Path, record: JobRecord, max_bytes: u64) -> io::Result<()> 
         let kept = lines.get(lines.len() / 2..).unwrap_or_default();
         let mut out = kept.join("\n");
         out.push('\n');
-        let tmp = file.with_extension("jsonl.tmp");
-        fs::write(&tmp, out)?;
-        fs::rename(&tmp, &file)?;
+        ob_fs::write_atomic_mode(&file, out.as_bytes(), 0o600)?;
     }
     Ok(())
 }
