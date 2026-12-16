@@ -1,6 +1,6 @@
 //! What a `Stop` decides and leaves besides the turn's end tree: the restart after an automatic compaction (`takeCompactRestart` in
 //! `src/agent-hook.ts`), the stop blocked for a question asked in plain text (`src/ask-rule.ts`), the background shells of the session
-//! (`src/bg-tasks.ts`) and the token and context records read from the transcript.
+//! and the token and context records read from the transcript.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;

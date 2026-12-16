@@ -1,6 +1,6 @@
 # overbridge
 
-Bun + TypeScript CLI, no runtime deps. `just check` = lint + skills lint + typecheck + build smoke + tests (CI runs each as its own job from `.github/workflows/ci.yml`, one `just` recipe each; required check is `ci-ok`; macOS runs only `just test-macos`, so a test that covers platform-specific code goes in its `macos_tests` list).
+Bun + TypeScript CLI, no runtime deps. `just check` = lint (oxlint + knip dead exports: delete a dead export or file rather than adding it to the `ignoreIssues` baseline in `knip.json`) + skills lint + typecheck + build smoke + tests (CI runs each as its own job from `.github/workflows/ci.yml`, one `just` recipe each; required check is `ci-ok`; macOS runs only `just test-macos`, so a test that covers platform-specific code goes in its `macos_tests` list).
 
 Module notes live in [docs/architecture.md](docs/architecture.md). Search it for the file or concept you're about to touch (`rg -n 'src/<file>' docs/architecture.md`) and read that entry before you change it. When you add a module or change one's contract, update its entry in the same PR. Don't add module notes here: this file loads on every call of every session and subagent.
 

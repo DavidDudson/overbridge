@@ -20,6 +20,7 @@ test *args:
 
 lint:
     bun run lint
+    bun run dead-exports
 
 lint-skills:
     cargo run --locked -q -p ob -- skills lint plugin plugin-review
