@@ -9,7 +9,7 @@ use ob_shellview::{Invocation, runner_in};
 use regress::Regex;
 
 /// Commands that block on CI. Nothing waits on CI: an agent stops after the push and the watch takes every PR it owns.
-pub(crate) const CI_WAIT_REASON: &str = "nothing waits on CI: push, make sure the PR is open and everything is pushed, then stop. overbridge's watch brings this workspace back when CI fails on any of its PRs (every layer of a stack), a conflict appears or a review bot comments. `overbridge pr-checks` (the `pr_checks` tool) reads the checks once";
+pub(crate) const CI_WAIT_REASON: &str = "nothing waits on CI: push, make sure the PR is open and everything is pushed, then stop. overbridge's watch brings this workspace back when CI fails on any of its PRs (every layer of a stack), a conflict appears or a review bot comments. `overbridge pr checks` (the `pr_checks` tool) reads the checks once";
 
 /// Whether a line blocks on CI: `overbridge ci wait`, `gh pr checks --watch` and `gh run watch`.
 pub(crate) fn waits_on_ci(calls: &[Invocation]) -> bool {

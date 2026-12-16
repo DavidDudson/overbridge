@@ -237,9 +237,7 @@ fn repo_block(name: &str, url: &str, branch: Option<&str>) -> String {
     let mut block = format!("\n[repos.{name}]\nurl = {}\n", quote(url));
 
     if let Some(second) = branch.filter(|second| !second.is_empty()) {
-        block.push_str("default_branch = ");
-        block.push_str(&quote(second));
-        block.push('\n');
+        block = format!("{block}default_branch = {}\n", quote(second));
     }
 
     block

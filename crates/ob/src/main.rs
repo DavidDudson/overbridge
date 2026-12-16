@@ -41,6 +41,11 @@ fn main() -> Result<()> {
         std::process::exit(code);
     }
 
+    // skills lint is always native: the TypeScript command is gone
+    if let Some(code) = skills(&args) {
+        std::process::exit(code);
+    }
+
     if let Some(text) = native(&args) {
         return std::io::stdout()
             .write_all(text.as_bytes())
@@ -161,22 +166,45 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
         Vec::new(),
         std::time::SystemTime::now(),
     ));
-    let exit = ob_work::run_with(
-        &env,
-        &words,
-        &server,
-        &mut ob_work::Io {
-            now_ms,
-            out: &mut stdout,
-            err: &mut stderr,
-        },
-    );
-    stdout.flush().unwrap_or_default();
+    let mut serve = || {
+        let exit = ob_work::run_with(
+            &env,
+            &words,
+            &server,
+            &mut ob_work::Io {
+                now_ms,
+                out: &mut stdout,
+                err: &mut stderr,
+            },
+        );
 
-    match exit {
-        ob_work::Exit::Code(code) => Some(code),
-        ob_work::Exit::Fallback => None,
-    }
+        match exit {
+            ob_work::Exit::Code(code) => Some(code),
+            ob_work::Exit::Fallback => None,
+        }
+    };
+    // a periodic child records its own job row, as the TypeScript CLI did; a fallback records its own
+    let code = if words == ["silence", "refresh"] {
+        ob_job::timed(
+            &env.meta(),
+            "mention-scan",
+            epoch_ms,
+            |entry| {
+                // a closed stderr cannot be reported anywhere
+                writeln!(
+                    std::io::stderr(),
+                    "overbridge: could not record the job: {entry}"
+                )
+                .unwrap_or_default();
+            },
+            serve,
+        )
+    } else {
+        serve()
+    };
+    std::io::stdout().flush().unwrap_or_default();
+
+    code
 }
 
 /// The running server, over its socket: a read that finds none is the command's own to answer.
@@ -189,7 +217,9 @@ impl ob_work::Server for Daemon {
                 "POST",
                 path,
                 &obd_client::CallOptions {
-                    timeout: Some(std::time::Duration::from_secs(60)),
+                    timeout: Some(std::time::Duration::from_secs(
+                        if path == "/refresh/silence" { 180 } else { 60 },
+                    )),
                     body: Some(body.to_owned()),
                 },
             )
@@ -214,6 +244,30 @@ fn native(args: &[std::ffi::OsString]) -> Option<String> {
         Outcome::Done(text) => Some(text),
         Outcome::Fallback => None,
     }
+}
+
+/// `ob skills ...`: the exit code, or None when `args` is not `skills`. Once it is, it always exits.
+fn skills(args: &[std::ffi::OsString]) -> Option<i32> {
+    if args.first()? != "skills" {
+        return None;
+    }
+    let words: Option<Vec<&str>> = args.iter().skip(1).map(|left| left.to_str()).collect();
+    let cwd = std::env::current_dir().ok();
+    let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
+    let code = if let (Some(words), Some(cwd)) = (words, cwd) {
+        ob_work::skills_lint(&cwd, &words, &mut stdout, &mut stderr)
+    } else {
+        // a closed stderr cannot be reported anywhere
+        writeln!(
+            stderr,
+            "overbridge: cannot read the arguments or the current folder"
+        )
+        .unwrap_or_default();
+        1
+    };
+    stdout.flush().unwrap_or_default();
+
+    Some(code)
 }
 
 /// `ob history ...`: stdout, stderr and the exit code, or None when `args` is not `history`. Once it is, it always exits.

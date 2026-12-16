@@ -2415,6 +2415,8 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "pretty_assertions",
+ "regex",
+ "regress",
  "rstest",
  "serde_json",
  "tempfile",

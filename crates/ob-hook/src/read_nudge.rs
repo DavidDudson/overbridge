@@ -397,7 +397,7 @@ fn habit_advice(segment: &str) -> Option<String> {
             .is_some_and(|number| number >= MIN_SLEEP_UNITS)
     {
         return Some(format!(
-            "`sleep` in a Bash call: {SLEEP_WHY}. Wait for a result with `Monitor` (a bounded loop over `overbridge pr-checks`), run the work in the background, or in a REPL use `await sleep(ms)`. {ADVICE_ONLY}"
+            "`sleep` in a Bash call: {SLEEP_WHY}. Wait for a result with `Monitor` (a bounded loop over `overbridge pr checks`), run the work in the background, or in a REPL use `await sleep(ms)`. {ADVICE_ONLY}"
         ));
     }
 
@@ -428,7 +428,7 @@ fn habit_advice(segment: &str) -> Option<String> {
         ));
     }
 
-    test(&GH_RUN_JSON, rest).then(|| format!("polling `gh run view --json` per run: `overbridge pr-checks` reads every check of a PR from the server's batch (no per-run `gh` call). {ADVICE_ONLY}"))
+    test(&GH_RUN_JSON, rest).then(|| format!("polling `gh run view --json` per run: `overbridge pr checks` reads every check of a PR from the server's batch (no per-run `gh` call). {ADVICE_ONLY}"))
 }
 
 /// The Read call that replaces `r`.

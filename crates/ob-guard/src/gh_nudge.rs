@@ -69,30 +69,30 @@ pub struct GhRead {
 impl GhRead {
     /// The JSON the TypeScript store holds, keys in its order.
     fn to_json(&self) -> Value {
-        let mut found = Map::new();
+        let mut msg = Map::new();
 
-        found.insert("kind".into(), json!(self.kind));
-        found.insert("numbers".into(), json!(self.numbers));
-        found.insert("heads".into(), json!(self.heads));
-        found.insert("state".into(), json!(self.state));
-        found.insert("loop".into(), json!(self.looped));
+        msg.insert("kind".into(), json!(self.kind));
+        msg.insert("numbers".into(), json!(self.numbers));
+        msg.insert("heads".into(), json!(self.heads));
+        msg.insert("state".into(), json!(self.state));
+        msg.insert("loop".into(), json!(self.looped));
 
         if let Some(repo) = &self.repo {
-            found.insert("repo".into(), json!(repo));
+            msg.insert("repo".into(), json!(repo));
         }
 
         if let Some(search) = &self.search {
-            found.insert("search".into(), json!(search));
+            msg.insert("search".into(), json!(search));
         }
 
-        Value::Object(found)
+        Value::Object(msg)
     }
 
     /// A read from a stored record; one that is not shaped like it reads as an empty one of its kind.
     fn from_json(value: &Value) -> Self {
-        let strings = |key: &str| -> Vec<String> {
+        let strings = |key_k: &str| -> Vec<String> {
             value
-                .get(key)
+                .get(key_k)
                 .and_then(Value::as_array)
                 .map_or_default(|line| {
                     line.iter()
@@ -124,61 +124,61 @@ impl GhRead {
     }
 }
 
-fn unquote(text: &str) -> &str {
-    let mut chars = text.chars();
+fn unquote(text_s: &str) -> &str {
+    let mut chars = text_s.chars();
 
     match (chars.next(), chars.next_back()) {
-        (Some(arg @ ('"' | '\'')), Some(right)) if arg == right && text.len() >= 2 => {
-            text.get(1..text.len() - 1).unwrap_or(text)
+        (Some(arg @ ('"' | '\'')), Some(other)) if arg == other && text_s.len() >= 2 => {
+            text_s.get(1..text_s.len() - 1).unwrap_or(text_s)
         }
-        _ => text,
+        _ => text_s,
     }
 }
 
-fn digits(text: &str) -> Option<u64> {
-    (!text.is_empty() && text.bytes().all(|right| right.is_ascii_digit()))
-        .then(|| text.parse().ok())
+fn digits(text_s: &str) -> Option<u64> {
+    (!text_s.is_empty() && text_s.bytes().all(|other| other.is_ascii_digit()))
+        .then(|| text_s.parse().ok())
         .flatten()
 }
 
 /// The numbers a loop's list names: `for n in 1 2 3`, `{4..9}`, `$(seq 4 9)`.
 #[must_use]
 pub fn loop_numbers(cmd: &str) -> Vec<u64> {
-    let Some(found) = FOR_LIST.find(cmd) else {
+    let Some(msg) = FOR_LIST.find(cmd) else {
         return vec![];
     };
-    let list = group(&found, cmd, 1).unwrap_or_default();
+    let list = group(&msg, cmd, 1).unwrap_or_default();
     let mut out: Vec<u64> = Vec::new();
     let spaced = replace_with(&SUBST, list, true, |_| " ".to_owned());
 
     for tok in words(&spaced) {
-        if let Some(rule) = RANGE.find(tok) {
-            let from = group(&rule, tok, 1).and_then(digits);
-            let to = group(&rule, tok, 2).and_then(digits);
+        if let Some(result) = RANGE.find(tok) {
+            let from = group(&result, tok, 1).and_then(digits);
+            let to = group(&result, tok, 2).and_then(digits);
 
             if let (Some(from), Some(to)) = (from, to) {
-                let mut name = from;
+                let mut count = from;
 
-                while name <= to && out.len() < 200 {
-                    out.push(name);
-                    name += 1;
+                while count <= to && out.len() < 200 {
+                    out.push(count);
+                    count += 1;
                 }
             }
-        } else if let Some(name) = digits(tok.strip_prefix('#').unwrap_or(tok)) {
-            out.push(name);
+        } else if let Some(count) = digits(tok.strip_prefix('#').unwrap_or(tok)) {
+            out.push(count);
         }
     }
 
-    if let Some(text) = SEQ.find(list) {
-        let from = group(&text, list, 1).and_then(digits);
-        let to = group(&text, list, 2).and_then(digits);
+    if let Some(text_s) = SEQ.find(list) {
+        let from = group(&text_s, list, 1).and_then(digits);
+        let to = group(&text_s, list, 2).and_then(digits);
 
         if let (Some(from), Some(to)) = (from, to) {
-            let mut name = from;
+            let mut count = from;
 
-            while name <= to && out.len() < 200 {
-                out.push(name);
-                name += 1;
+            while count <= to && out.len() < 200 {
+                out.push(count);
+                count += 1;
             }
         }
     }
@@ -187,15 +187,15 @@ pub fn loop_numbers(cmd: &str) -> Vec<u64> {
 }
 
 /// What a token's key names, when it is one of the `--repo`, `--head`, `--search` spellings, and the value it carries.
-fn named_option<'a>(text: &'a str, next: Option<&'a str>) -> Option<(&'static str, &'a str)> {
+fn named_option<'a>(ticket: &'a str, next: Option<&'a str>) -> Option<(&'static str, &'a str)> {
     for (name, short) in [("repo", "-R"), ("head", "-H"), ("search", "-S")] {
         let long = format!("--{name}");
 
-        if text == long || text == short {
+        if ticket == long || ticket == short {
             return Some((name, next.unwrap_or_default()));
         }
 
-        if let Some(value) = text.strip_prefix(&format!("{long}=")) {
+        if let Some(value) = ticket.strip_prefix(&format!("{long}=")) {
             return Some((name, value));
         }
     }
@@ -210,20 +210,20 @@ pub fn gh_reads(view: &str, raw: &str) -> Vec<GhRead> {
     let loop_nums = if looped { loop_numbers(view) } else { vec![] };
     let mut out = Vec::new();
 
-    for found in READ.find_iter(view) {
+    for msg in READ.find_iter(view) {
         let kind = format!(
             "{} {}",
-            group(&found, view, 1).unwrap_or_default(),
-            group(&found, view, 2).unwrap_or_default()
+            group(&msg, view, 1).unwrap_or_default(),
+            group(&msg, view, 2).unwrap_or_default()
         );
-        let args = group(&found, view, 3).unwrap_or_default();
+        let args = group(&msg, view, 3).unwrap_or_default();
 
         if is_match(&SKIP_FLAGS, &format!(" {args} ")) {
             continue;
         }
 
         let tokens: Vec<&str> = words(trim(args))
-            .map(|text| text.trim_end_matches(['\'', '"']))
+            .map(|ticket| ticket.trim_end_matches(['\'', '"']))
             .collect();
         let mut numbers: Vec<u64> = Vec::new();
         let mut heads: Vec<String> = Vec::new();
@@ -231,23 +231,23 @@ pub fn gh_reads(view: &str, raw: &str) -> Vec<GhRead> {
         let mut search: Option<String> = None;
         let list = kind == "pr list" || kind == "issue list";
 
-        for (idx, text) in tokens.iter().enumerate() {
+        for (idx, ticket) in tokens.iter().enumerate() {
             let next = tokens.get(idx + 1).copied();
 
-            match named_option(text, next) {
+            match named_option(ticket, next) {
                 Some(("repo", value)) => repo = Some(unquote(value).to_owned()),
                 Some(("head", value)) => heads.push(unquote(value).to_owned()),
                 Some((_, value)) => search = Some(unquote(value).to_owned()),
-                None if !text.starts_with('-') && numbers.is_empty() && !list => {
-                    let name = digits(text.strip_prefix('#').unwrap_or(text)).or_else(|| {
+                None if !ticket.starts_with('-') && numbers.is_empty() && !list => {
+                    let count = digits(ticket.strip_prefix('#').unwrap_or(ticket)).or_else(|| {
                         URL_NUMBER
-                            .find(text)
-                            .and_then(|url| group(&url, text, 1))
+                            .find(ticket)
+                            .and_then(|unit| group(&unit, ticket, 1))
                             .and_then(digits)
                     });
 
-                    if let Some(name) = name {
-                        numbers.push(name);
+                    if let Some(count) = count {
+                        numbers.push(count);
                     }
                 }
                 None => {}
@@ -270,16 +270,19 @@ pub fn gh_reads(view: &str, raw: &str) -> Vec<GhRead> {
             } else {
                 numbers
             },
-            repo: repo.filter(|rule| !rule.is_empty()),
-            heads: heads.into_iter().filter(|hunk| !hunk.is_empty()).collect(),
-            search: search.filter(|str_val| !str_val.is_empty()),
+            repo: repo.filter(|result| !result.is_empty()),
+            heads: heads
+                .into_iter()
+                .filter(|handle| !handle.is_empty())
+                .collect(),
+            search: search.filter(|text_s| !text_s.is_empty()),
             state: is_match(&STATE_FIELDS, args),
             looped,
         });
     }
 
-    for found in SEARCH.find_iter(view) {
-        let rest = group(&found, view, 2).unwrap_or_default();
+    for msg in SEARCH.find_iter(view) {
+        let rest = group(&msg, view, 2).unwrap_or_default();
         let stripped = replace_with(&SEARCH_FLAGS, rest, true, |_| String::new());
 
         out.push(GhRead {
@@ -287,7 +290,7 @@ pub fn gh_reads(view: &str, raw: &str) -> Vec<GhRead> {
             numbers: vec![],
             repo: None,
             heads: vec![],
-            search: Some(trim(&stripped).to_owned()).filter(|str_val| !str_val.is_empty()),
+            search: Some(trim(&stripped).to_owned()).filter(|text_s| !text_s.is_empty()),
             state: false,
             looped,
         });
@@ -297,7 +300,7 @@ pub fn gh_reads(view: &str, raw: &str) -> Vec<GhRead> {
 }
 
 fn shown(repo: Option<&String>) -> String {
-    repo.map_or_else(String::new, |rule| format!(" --repo {rule}"))
+    repo.map_or_else(String::new, |result| format!(" --repo {result}"))
 }
 
 fn quoted(text: &str) -> String {
@@ -312,21 +315,24 @@ pub fn bulk_command(reads: &[GhRead]) -> String {
     };
     let mut repos: Vec<Option<&String>> = Vec::new();
 
-    for rule in reads {
-        if !repos.contains(&rule.repo.as_ref()) {
-            repos.push(rule.repo.as_ref());
+    for result in reads {
+        if !repos.contains(&result.repo.as_ref()) {
+            repos.push(result.repo.as_ref());
         }
     }
 
     let single = repos.len() <= 1;
     let mut refs: Vec<String> = Vec::new();
 
-    for rule in reads {
-        for name in &rule.numbers {
+    for result in reads {
+        for count in &result.numbers {
             let key = if single {
-                name.to_string()
+                count.to_string()
             } else {
-                format!("{}#{name}", rule.repo.as_deref().unwrap_or("<owner/repo>"))
+                format!(
+                    "{}#{count}",
+                    result.repo.as_deref().unwrap_or("<owner/repo>")
+                )
             };
 
             if !refs.contains(&key) {
@@ -347,33 +353,35 @@ pub fn bulk_command(reads: &[GhRead]) -> String {
     };
 
     match first.kind.as_str() {
-        "pr view" if reads.iter().any(|rule| rule.state) => {
+        "pr view" if reads.iter().any(|result| result.state) => {
             format!("overbridge gh pr-state {}{repo}", refs.join(" "))
         }
         "issue view" | "pr view" => format!("overbridge gh issues {nums}{repo}"),
-        "pr checks" => match first.numbers.first().filter(|name| **name != 0) {
-            Some(name) => format!("overbridge pr-checks --pr {name}"),
-            None => "overbridge pr-checks".to_owned(),
+        "pr checks" => match first.numbers.first().filter(|count| **count != 0) {
+            Some(count) => format!("overbridge pr checks --pr {count}"),
+            None => "overbridge pr checks".to_owned(),
         },
         "pr list" => {
             let mut heads: Vec<&String> = Vec::new();
 
-            for hunk in reads.iter().flat_map(|rule| &rule.heads) {
-                if !heads.contains(&hunk) {
-                    heads.push(hunk);
+            for handle in reads.iter().flat_map(|result| &result.heads) {
+                if !heads.contains(&handle) {
+                    heads.push(handle);
                 }
             }
 
             if !heads.is_empty() {
-                let flags: Vec<String> =
-                    heads.iter().map(|hunk| format!("--head {hunk}")).collect();
+                let flags: Vec<String> = heads
+                    .iter()
+                    .map(|handle| format!("--head {handle}"))
+                    .collect();
 
                 return format!("overbridge gh prs {}{repo}", flags.join(" "));
             }
 
             let search = reads
                 .iter()
-                .find_map(|rule| rule.search.as_deref())
+                .find_map(|result| result.search.as_deref())
                 .unwrap_or("<words>");
 
             format!("overbridge gh prs --search {}{repo}", quoted(search))
@@ -396,19 +404,19 @@ const WHY: &str = "one GraphQL call for any number of issues and PRs, served fro
 pub fn loop_refusal(reads: &[GhRead]) -> Option<String> {
     let mut kinds: Vec<&str> = Vec::new();
 
-    for rule in reads {
-        if !kinds.contains(&rule.kind.as_str()) {
-            kinds.push(&rule.kind);
+    for result in reads {
+        if !kinds.contains(&result.kind.as_str()) {
+            kinds.push(&result.kind);
         }
     }
 
     for kind in kinds {
         let rs: Vec<GhRead> = reads
             .iter()
-            .filter(|rule| rule.kind == kind)
+            .filter(|result| result.kind == kind)
             .cloned()
             .collect();
-        let looped = rs.iter().any(|rule| rule.looped);
+        let looped = rs.iter().any(|result| result.looped);
         let per_item = matches!(kind, "issue view" | "pr view" | "pr checks");
 
         // a loop of lists or a chain of two lists asks for different things: only per-item kinds repeat
@@ -429,24 +437,24 @@ pub fn loop_refusal(reads: &[GhRead]) -> Option<String> {
     None
 }
 
-fn file_of(name: &Nudge, ws: &str) -> PathBuf {
-    name.dir.join(format!("{ws}.json"))
+fn file_of(count: &Nudge, ws: &str) -> PathBuf {
+    count.dir.join(format!("{ws}.json"))
 }
 
 /// The stored record: its read entries and its `nudged` times; one that cannot be read is empty.
 fn load(file: &Path) -> (Vec<Value>, Map<String, Value>) {
     let state = std::fs::read_to_string(file)
         .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+        .and_then(|ticket| serde_json::from_str::<Value>(&ticket).ok());
     let reads = state
         .as_ref()
-        .and_then(|str_val| str_val.get("reads"))
+        .and_then(|text_s| text_s.get("reads"))
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
     let nudged = state
         .as_ref()
-        .and_then(|str_val| str_val.get("nudged"))
+        .and_then(|text_s| text_s.get("nudged"))
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
@@ -459,30 +467,31 @@ fn save(file: &Path, reads: &[Value], nudged: &Map<String, Value>) {
     let body = json!({ "reads": reads, "nudged": nudged }).to_string();
     let _written = file
         .parent()
-        .is_some_and(|dir| std::fs::create_dir_all(dir).is_ok())
+        .is_some_and(|data| std::fs::create_dir_all(data).is_ok())
         && ob_fs::write_atomic(file, body.as_bytes()).is_ok();
 }
 
 /// A second per-item read of a kind within the window, in a separate call, is answered once with the bulk command; the retry (and any
 /// further call in that window) goes through. Records `reads` either way.
-fn sequential_nudge(reads: &[GhRead], ws: &str, name: &Nudge) -> Option<String> {
-    let file = file_of(name, ws);
+fn sequential_nudge(reads: &[GhRead], ws: &str, count: &Nudge) -> Option<String> {
+    let file = file_of(count, ws);
     let (stored, mut nudged) = load(&file);
-    let now = name.now_ms;
-    let within = |at: u64| now.abs_diff(at) <= name.window_ms || now < at;
+    let now = count.now_ms;
+    let within = |at: u64| now.abs_diff(at) <= count.window_ms || now < at;
     let live: Vec<Value> = stored
         .into_iter()
-        .filter(|rule| rule.get("at").and_then(Value::as_u64).is_some_and(within))
+        .filter(|result| result.get("at").and_then(Value::as_u64).is_some_and(within))
         .collect();
     let prior: Vec<(String, GhRead)> = live
         .iter()
-        .map(|rule| {
+        .map(|result| {
             (
-                rule.get("kind")
+                result
+                    .get("kind")
                     .and_then(Value::as_str)
                     .unwrap_or_default()
                     .to_owned(),
-                GhRead::from_json(rule.get("read").unwrap_or(&Value::Null)),
+                GhRead::from_json(result.get("read").unwrap_or(&Value::Null)),
             )
         })
         .collect();
@@ -491,13 +500,13 @@ fn sequential_nudge(reads: &[GhRead], ws: &str, name: &Nudge) -> Option<String> 
     for read in reads {
         let same: Vec<&GhRead> = prior
             .iter()
-            .filter(|(key, path)| *key == read.kind && path.repo == read.repo)
-            .map(|(_, path)| path)
+            .filter(|(key_k, pred)| *key_k == read.kind && pred.repo == read.repo)
+            .map(|(_, pred)| pred)
             .collect();
         let fresh = nudged
             .get(&read.kind)
             .and_then(Value::as_u64)
-            .is_none_or(|at| now > at && now - at > name.window_ms);
+            .is_none_or(|at| now > at && now - at > count.window_ms);
 
         if !same.is_empty() && fresh && message.is_none() {
             let mut all: Vec<GhRead> = same.into_iter().cloned().collect();
@@ -506,7 +515,7 @@ fn sequential_nudge(reads: &[GhRead], ws: &str, name: &Nudge) -> Option<String> 
             message = Some(format!(
                 "a second gh {} within {}s: ask for them together. `{}` ({WHY}). Run the same gh call again if you need exactly that output; this is said once",
                 read.kind,
-                (name.window_ms + 500) / 1000,
+                (count.window_ms + 500) / 1000,
                 bulk_command(&all)
             ));
             nudged.insert(read.kind.clone(), json!(now));
@@ -518,7 +527,7 @@ fn sequential_nudge(reads: &[GhRead], ws: &str, name: &Nudge) -> Option<String> 
     kept.extend(
         reads
             .iter()
-            .map(|rule| json!({ "kind": rule.kind, "at": now, "read": rule.to_json() })),
+            .map(|result| json!({ "kind": result.kind, "at": now, "read": result.to_json() })),
     );
 
     let from = kept.len().saturating_sub(60);
@@ -530,14 +539,14 @@ fn sequential_nudge(reads: &[GhRead], ws: &str, name: &Nudge) -> Option<String> 
 
 /// The guard's whole decision for `view` (the command with its data dropped) in workspace `ws`: a refusal text, or `None` to allow.
 #[must_use]
-pub fn gh_nudge(view: &str, raw: &str, ws: &str, name: &Nudge) -> Option<String> {
+pub fn gh_nudge(view: &str, raw: &str, ws: &str, count: &Nudge) -> Option<String> {
     let reads = gh_reads(view, raw);
 
     if reads.is_empty() {
         return None;
     }
 
-    loop_refusal(&reads).or_else(|| sequential_nudge(&reads, ws, name))
+    loop_refusal(&reads).or_else(|| sequential_nudge(&reads, ws, count))
 }
 
 #[cfg(test)]
@@ -560,13 +569,13 @@ mod tests {
 
     #[test]
     fn a_read_names_its_item_repo_and_flags() {
-        let rule = read("gh pr view #12 --repo o/r --json mergeable");
+        let result = read("gh pr view #12 --repo o/r --json mergeable");
 
-        assert_eq!(rule.len(), 1);
-        assert_eq!(rule[0].kind, "pr view");
-        assert_eq!(rule[0].numbers, vec![12]);
-        assert_eq!(rule[0].repo.as_deref(), Some("o/r"));
-        assert!(rule[0].state);
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].kind, "pr view");
+        assert_eq!(result[0].numbers, vec![12]);
+        assert_eq!(result[0].repo.as_deref(), Some("o/r"));
+        assert!(result[0].state);
         assert_eq!(read("gh pr view 12 --web"), Vec::<GhRead>::new());
         assert_eq!(
             read("gh issue view https://github.com/o/r/issues/7")[0].numbers,
@@ -611,7 +620,7 @@ mod tests {
             ),
             (
                 "gh pr checks 5; gh pr checks 6",
-                "overbridge pr-checks --pr 5",
+                "overbridge pr checks --pr 5",
             ),
             (
                 "gh pr list --head x; gh pr list --head y",
@@ -682,7 +691,7 @@ mod tests {
 
     /// The record the TypeScript guard would hold: one `issue view` read at `at`, and the last nudge at `nudged`.
     fn seed(dir: &Path, at: u64, nudged: Option<u64>) {
-        let nudged = nudged.map_or_else(|| json!({}), |name| json!({ "issue view": name }));
+        let nudged = nudged.map_or_else(|| json!({}), |count| json!({ "issue view": count }));
         let read = json!({ "kind": "issue view", "numbers": [1], "heads": [], "state": false, "loop": false });
         let record = json!({ "reads": [{ "kind": "issue view", "at": at, "read": read }], "nudged": nudged });
 

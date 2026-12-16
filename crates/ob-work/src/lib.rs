@@ -14,8 +14,12 @@ pub mod gh;
 pub mod git;
 pub mod phase;
 mod registry;
+pub mod silence;
 pub mod skill;
+mod skills;
 pub mod whoami;
+
+pub use skills::run as skills_lint;
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const ROUTES: &[&[&str]] = &[
@@ -25,6 +29,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["ahead"],
     &["prereqs"],
     &["skill"],
+    &["silence"],
     &["init"],
     &["repo", "add"],
 ];
@@ -46,8 +51,8 @@ pub struct Io<'a> {
 }
 
 impl std::fmt::Debug for Io<'_> {
-    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        fmt.debug_struct("Io")
+    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file.debug_struct("Io")
             .field("now_ms", &self.now_ms)
             .finish_non_exhaustive()
     }
@@ -81,6 +86,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
     match words.as_slice() {
         ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
         ["whoami"] => whoami::run(env, io),
+        ["silence", rest @ ..] => silence::run(env, server, rest, io),
         ["init", rest @ ..] => registry::init(env, rest, io),
         ["repo", "add", rest @ ..] => registry::repo_add(env, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
@@ -113,9 +119,12 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, so its answer is not fixed
-        for route in ROUTES.iter().filter(|candidate| **candidate != ["prereqs"]) {
-            let args: Vec<String> = route.iter().map(|word| (*word).to_owned()).collect();
+        // prereqs reads the machine's skills folders, so its answer is not fixed; silence is served in Rust only, so it never falls back
+        for route in ROUTES
+            .iter()
+            .filter(|result| **result != ["prereqs"] && **result != ["silence"])
+        {
+            let args: Vec<String> = route.iter().map(|ws| (*ws).to_owned()).collect();
 
             assert_eq!(run(&env, &args, &mut io), Exit::Fallback, "{route:?}");
         }

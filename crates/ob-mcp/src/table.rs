@@ -66,8 +66,6 @@ pub struct Flag {
 pub struct Spec {
     pub tool: String,
     pub cli: Vec<String>,
-    #[serde(default)]
-    pub alias: Option<String>,
     pub description: String,
     #[serde(default)]
     pub positionals: Vec<Positional>,

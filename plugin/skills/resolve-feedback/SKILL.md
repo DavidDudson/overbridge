@@ -147,7 +147,7 @@ push`: a plain rebase of one mid-stack branch orphans the layers above it.
 
 Push, then stop: do not wait on CI. The guard refuses `gh pr checks --watch`, `gh run watch`, and a `for`/`while`/`sleep` loop
 over `gh`. When you need the checks (CI was red before this run, or the watch woke you for it), read them once with
-`overbridge pr-checks <repo> --pr <n>` (a failure's log tail is in `overbridge pr context`; more lines: `overbridge ci logs <repo> --pr <n>`)
+`overbridge pr checks <repo> --pr <n>` (a failure's log tail is in `overbridge pr context`; more lines: `overbridge ci logs <repo> --pr <n>`)
 and fix what this branch caused, as `ship-pr`'s `ci.md` says. A pending gate (a check in `ci.gates` that waits on a person) is not a
 failure: tell the user it is waiting on them. Report failures from elsewhere (a broken default branch, a job still failing after its
 reruns) instead of chasing them. Say CI is left to the watch: it brings the workspace back when CI fails.

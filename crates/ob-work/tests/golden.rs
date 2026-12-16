@@ -301,13 +301,24 @@ fn gh_prints_what_typescript_prints() {
     }
 }
 
+#[test]
+fn skills_lint_prints_what_typescript_printed() {
+    let cwd = golden().join("skills");
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = ob_work::skills_lint(&cwd, &["lint", "plugin"], &mut out, &mut err);
+
+    assert_eq!(code, 1);
+    assert_eq!(String::from_utf8(out).unwrap(), want("skills-lint.txt"));
+    assert_eq!(err, Vec::<u8>::new());
+}
+
 /// A route added without a golden case would answer natively unchecked against TypeScript.
 #[test]
 fn every_route_has_a_golden_case() {
     let cased: Vec<&str> = CASES
         .iter()
         .filter_map(|(args, _)| args.first().copied())
-        .chain(["phase", "gh", "init", "repo", "add"])
+        .chain(["phase", "gh", "silence", "init", "repo", "add"])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES
         .iter()
@@ -315,4 +326,194 @@ fn every_route_has_a_golden_case() {
         .collect();
 
     assert_eq!(missing, Vec::<&&[&str]>::new());
+}
+
+/// A copy of the silence fixture root and the context over it.
+fn silence_world() -> (tempfile::TempDir, Env) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+
+    copy(&golden().join("silence-root"), &root);
+    let env = Env {
+        cwd: root.clone(),
+        root,
+        name: None,
+    };
+
+    (dir, env)
+}
+
+/// Run `silence <args>` at a fixed clock: the exit, stdout and stderr.
+fn silence(env: &Env, server: &dyn ob_work::Server, args: &[&str]) -> (Exit, String, String) {
+    let words: Vec<String> = std::iter::once("silence")
+        .chain(args.iter().copied())
+        .map(str::to_owned)
+        .collect();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let exit = ob_work::run_with(
+        env,
+        &words,
+        server,
+        &mut Io {
+            now_ms: 1_797_425_304_901,
+            out: &mut out,
+            err: &mut err,
+        },
+    );
+
+    (
+        exit,
+        String::from_utf8(out).unwrap(),
+        String::from_utf8(err).unwrap(),
+    )
+}
+
+#[test]
+fn silence_prints_what_typescript_prints() {
+    let (_dir, env) = silence_world();
+
+    assert_eq!(
+        silence(&env, &ob_work::NoServer, &["ls"]),
+        (Exit::Code(0), want("silence-ls.txt"), String::new())
+    );
+    assert_eq!(
+        silence(&env, &ob_work::NoServer, &["bogus"]),
+        (Exit::Code(1), String::new(), want("silence-usage.txt"))
+    );
+}
+
+#[test]
+fn silence_toggle_writes_what_typescript_writes() {
+    let (_dir, env) = silence_world();
+    let url = |num: u32| format!("https://github.com/acme/app/pull/{num}");
+
+    // the second toggle is an item already in the file: it keeps its place, as a JavaScript Map does
+    assert_eq!(
+        silence(&env, &ob_work::NoServer, &["toggle", &url(3)]),
+        (Exit::Code(0), String::new(), want("silence-toggle.txt"))
+    );
+    assert_eq!(
+        silence(&env, &ob_work::NoServer, &["toggle", &url(1)]).2,
+        format!("unsilenced {}\n", url(1))
+    );
+    let saved = std::fs::read_to_string(env.root.join(".overbridge/silenced.json")).unwrap();
+    // the golden has two different times; the fixed clock gives both the same
+    let want_saved = want("silence-store.json")
+        .replace("@AT1@", "2026-12-16T12:48:24.901Z")
+        .replace("@AT2@", "2026-12-16T12:48:24.901Z");
+
+    assert_eq!(saved, want_saved);
+}
+
+#[test]
+fn silence_toggle_never_replaces_a_store_it_cannot_read() {
+    for body in ["{ half", "[]", "{\"item\":{}}"] {
+        let (_dir, env) = silence_world();
+        let path = env.root.join(".overbridge/silenced.json");
+
+        std::fs::write(&path, body).unwrap();
+        let (exit, _, err) = silence(
+            &env,
+            &ob_work::NoServer,
+            &["toggle", "https://github.com/acme/app/pull/3"],
+        );
+
+        assert_eq!(exit, Exit::Code(1), "{body}");
+        assert!(
+            err.contains("could not save the silence for"),
+            "{body}: {err}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), body);
+    }
+}
+
+/// A server whose scan answers with the mentions it was given, and records what it was asked.
+struct Scan(std::sync::Mutex<Vec<String>>);
+
+impl ob_work::Server for Scan {
+    fn post(&self, path: &str, body: &str) -> Option<(u16, String)> {
+        assert_eq!(path, "/refresh/silence");
+        self.0.lock().unwrap().push(body.to_owned());
+
+        Some((
+            200,
+            r#"{"mentions":{"https://github.com/acme/app/pull/1":"2026-12-07T00:00:00.000Z"}}"#
+                .to_owned(),
+        ))
+    }
+}
+
+#[test]
+fn silence_refresh_scans_the_watched_urls_and_keeps_the_newest_mention() {
+    let (_dir, env) = silence_world();
+    let server = Scan(std::sync::Mutex::new(Vec::new()));
+
+    assert_eq!(
+        silence(&env, &server, &["refresh"]),
+        (
+            Exit::Code(0),
+            String::new(),
+            "silence: 2 mentioned item(s)\n".to_owned()
+        )
+    );
+    // the silenced and team items on GitHub, sorted: pull/4 was unsilenced by the user, and pull/gone is no issue or PR page
+    assert_eq!(
+        server.0.lock().unwrap().as_slice(),
+        [
+            r#"{"urls":["https://github.com/acme/app/issues/7","https://github.com/acme/app/pull/1","https://github.com/acme/app/pull/3"],"force":false}"#
+        ]
+    );
+    let saved = std::fs::read_to_string(env.root.join(".overbridge/mentions.json")).unwrap();
+    let signature = "https://github.com/acme/app/issues/7 2026-12-03T00:00:00.000Z\\nhttps://github.com/acme/app/pull/1 2026-12-01T00:00:00.000Z\\nhttps://github.com/acme/app/pull/3 2026-12-02T00:00:00.000Z";
+
+    assert_eq!(
+        saved,
+        format!(
+            "{{\n  \"at\": 1797425304901,\n  \"mentions\": {{\n    \"https://github.com/acme/app/issues/7\": \"2026-12-06T00:00:00.000Z\",\n    \"https://github.com/acme/app/pull/1\": \"2026-12-07T00:00:00.000Z\"\n  }},\n  \"signature\": \"{signature}\"\n}}\n"
+        )
+    );
+}
+
+/// A server that fails every scan the way the route does, and counts them.
+struct Failing(std::sync::atomic::AtomicUsize);
+
+impl ob_work::Server for Failing {
+    fn post(&self, _path: &str, _body: &str) -> Option<(u16, String)> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+
+        Some((
+            502,
+            r#"{"error":"GitHub rate limit","scanned":false}"#.to_owned(),
+        ))
+    }
+}
+
+#[test]
+fn silence_refresh_keeps_the_last_mentions_when_a_scan_fails_and_skips_a_young_one() {
+    let (_dir, env) = silence_world();
+    let failing = Failing(std::sync::atomic::AtomicUsize::new(0));
+    let mentions = env.root.join(".overbridge/mentions.json");
+
+    assert_eq!(
+        silence(&env, &failing, &["refresh"]),
+        (
+            Exit::Code(0),
+            String::new(),
+            "silence: 1 mentioned item(s); GitHub rate limit\n".to_owned()
+        )
+    );
+    // the old mention stays, and the failure is recorded with no signature, so the next refresh scans again
+    assert_eq!(
+        std::fs::read_to_string(&mentions).unwrap(),
+        "{\n  \"at\": 1797425304901,\n  \"mentions\": {\n    \"https://github.com/acme/app/issues/7\": \"2026-12-06T00:00:00.000Z\"\n  },\n  \"error\": \"GitHub rate limit\"\n}\n"
+    );
+    silence(&env, &failing, &["refresh"]);
+    assert_eq!(failing.0.load(std::sync::atomic::Ordering::SeqCst), 2);
+
+    // a good scan of the same set is skipped while it is young: the server is not asked again
+    let good = Scan(std::sync::Mutex::new(Vec::new()));
+
+    silence(&env, &good, &["refresh"]);
+    silence(&env, &good, &["refresh"]);
+    assert_eq!(good.0.lock().unwrap().len(), 1);
 }
