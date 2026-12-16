@@ -55,6 +55,8 @@ pub enum Outcome {
     Done(String),
     /// Not answered natively: run the TypeScript CLI with the same arguments.
     Fallback,
+    /// The command failed: print `overbridge: <message>` to stderr and exit 1.
+    Failed(String),
 }
 
 /// Run `args` (the words after the program name).
@@ -72,7 +74,9 @@ pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
         ["help" | "-h" | "--help"] | [] => {
             Some(help::text(&std::env::var("PATH").unwrap_or_default()))
         }
-        ["native-tools", rest @ ..] => native_tools::run(rest),
+        ["native-tools", rest @ ..] => {
+            return native_tools::run(rest).map_or_else(Outcome::Failed, Outcome::Done)
+        }
         _ => None,
     };
 
