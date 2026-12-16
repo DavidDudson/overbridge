@@ -172,9 +172,11 @@ fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
         SystemPace.pause(GUARD_DEADLINE);
 
         if !watchdog.swap(true, Ordering::SeqCst) {
-            emit(&ob_hook::guard::timed_out(tool.as_deref()));
+            let outcome = ob_hook::guard::timed_out(tool.as_deref());
+
+            emit(&outcome);
             #[allow(clippy::exit, reason = "the deadline answered; the guard thread is still deciding and must not answer twice")]
-            std::process::exit(2);
+            std::process::exit(i32::from(outcome.code));
         }
     });
 

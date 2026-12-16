@@ -135,6 +135,41 @@ fn the_orchestrator_may_read_but_not_run_arbitrary_commands() {
 }
 
 #[test]
+fn an_unreadable_config_blocks_every_call() {
+    let w = World::new();
+
+    fs::write(w.root.join("config.yml"), "version: [unclosed\n").unwrap();
+
+    let stderr = w.call(&[], &read(&w.root, "Read"), &[]).code(2).get_output().stderr.clone();
+
+    assert!(String::from_utf8_lossy(&stderr).starts_with("overbridge guard: internal error, blocking to be safe"), "{}", String::from_utf8_lossy(&stderr));
+}
+
+#[test]
+fn a_missing_home_blocks_the_call() {
+    let w = World::new();
+    let mut cmd = Command::cargo_bin("ob-hook").unwrap();
+
+    cmd.env_clear()
+        .env("OVERBRIDGE_ROOT", &w.root)
+        .env("OVERBRIDGE_NAME", "ws1")
+        .arg("guard")
+        .write_stdin(read(&w.root, "Read").to_string())
+        .assert()
+        .code(2);
+}
+
+#[test]
+fn the_orchestrator_removal_of_an_unmarked_workspace_gets_no_allow() {
+    let w = World::new();
+    let rm = json!({ "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": w.root, "tool_input": { "command": "overbridge rm ws1" } });
+    let tab = [("OVERBRIDGE_TAB", "@root"), ("OVERBRIDGE_NAME", "")];
+    let out = w.call(&[], &rm, &tab).get_output().stdout.clone();
+
+    assert!(!String::from_utf8_lossy(&out).contains("permissionDecision"), "{}", String::from_utf8_lossy(&out));
+}
+
+#[test]
 fn a_payload_that_is_not_json_is_blocked() {
     let w = World::new();
     let mut cmd = Command::cargo_bin("ob-hook").unwrap();

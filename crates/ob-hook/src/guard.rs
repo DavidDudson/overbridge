@@ -22,8 +22,8 @@ use crate::util::str_field;
 /// A history file is cut to its newest half past this size (the same cap `run` uses).
 const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
-/// The longest reason a denial keeps.
-const MAX_REASON: usize = 160;
+/// The longest reason a denial keeps, in UTF-16 code units (the TypeScript `slice` length).
+const MAX_REASON_UTF16_UNITS: usize = 160;
 
 /// What the process does: the exit code and what it prints.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,7 +50,7 @@ fn normalize_reason(text: &str) -> String {
     let t = replace_with(&NUMBER, &t, true, |_| "<n>".to_owned());
     let t = replace_with(&SPACES, &t, true, |_| " ".to_owned());
 
-    js::utf16_prefix(t.trim(), MAX_REASON)
+    js::utf16_prefix(t.trim(), MAX_REASON_UTF16_UNITS)
 }
 
 /// `ruleId("guard", …)`: `guard:<first six words of the reason>`.
