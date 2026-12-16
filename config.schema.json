@@ -287,13 +287,13 @@
       ]
     },
     "rust": {
-      "description": "Which parts of overbridge the Rust port answers, per surface: hook (the hook binary), mcp (the tool server), cli (CLI commands) and server (the HTTP server). off: TypeScript only (default, except hook: on). shadow: both run, Rust's answer is compared with TypeScript's and dropped. on: Rust answers. All four off is the working rollback, and the OVERBRIDGE_NO_RUST environment variable forces TypeScript whatever this says. Root-only.",
+      "description": "Which parts of overbridge the Rust port answers, per surface: hook (the hook binary), mcp (the tool server), cli (CLI commands) and server (the HTTP server). off: TypeScript only (the default, except hook and cli, which default to on). shadow: both run, Rust's answer is compared with TypeScript's and dropped. on: Rust answers. All four off is the working rollback, and the OVERBRIDGE_NO_RUST environment variable forces TypeScript whatever this says. Root-only.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "hook": { "description": "The hook binary (`ob-hook`: guard, agent-gate and the recording hooks). Default: on; it falls back to TypeScript when `ob-hook` is not installed.", "enum": ["off", "shadow", "on"] },
         "mcp": { "description": "The MCP tool server. Default: off.", "enum": ["off", "shadow", "on"] },
-        "cli": { "description": "CLI commands, one by one as they are ported. Default: off.", "enum": ["off", "shadow", "on"] },
+        "cli": { "description": "CLI commands, one by one as they are ported. Default: on (status, config get and repo ls run in Rust and fall back to TypeScript when Rust cannot answer).", "enum": ["off", "shadow", "on"] },
         "server": { "description": "The HTTP server. Default: off.", "enum": ["off", "shadow", "on"] }
       }
     },
