@@ -115,6 +115,86 @@ fn config_get_prints_what_typescript_prints() {
     }
 }
 
+/// The golden cases of `logs`: the fixture root, the arguments and the file. The `logs-root` files carry the write times
+/// set by `stamp_logs` (far ahead of now, so `ls` prints `0s ago`), as `test/ob-cli-golden.test.ts` sets them.
+const LOGS_CASES: &[(&str, &[&str], &str)] = &[
+    ("logs-root", &["logs", "ls"], "logs-ls.txt"),
+    ("logs-root", &["logs", "tail"], "logs-tail.txt"),
+    (
+        "logs-root",
+        &["logs", "tail", "server", "--lines", "3"],
+        "logs-tail-server-3.txt",
+    ),
+    (
+        "logs-root",
+        &["logs", "tail", "server", "--level", "warn"],
+        "logs-tail-server-warn.txt",
+    ),
+    (
+        "logs-root",
+        &["logs", "tail", "-n", "2", "--level", "error"],
+        "logs-tail-n2-error.txt",
+    ),
+    (
+        "logs-root",
+        &["logs", "tail", "nosuch"],
+        "logs-tail-none.txt",
+    ),
+    (
+        "logs-root",
+        &["logs", "path", "server"],
+        "logs-path-server.txt",
+    ),
+    ("logs-root", &["logs", "path"], "logs-path.txt"),
+    (
+        "logs-root",
+        &["logs", "path", "nosuch"],
+        "logs-path-none.txt",
+    ),
+    ("root", &["logs", "ls"], "logs-ls-empty.txt"),
+    ("root", &["logs", "tail"], "logs-tail-empty.txt"),
+    (
+        "root",
+        &["logs", "tail", "server"],
+        "logs-tail-empty-component.txt",
+    ),
+    ("root", &["logs", "path"], "logs-path-empty.txt"),
+];
+
+/// Seconds after 2100-01-01 that each `logs-root` file was last written.
+const LOG_STAMPS: &[(&str, u64)] = &[
+    ("server.s1.1.log", 0),
+    ("server.s1.2.log", 60),
+    ("sidebar-pane.s2.1.log", 30),
+    ("cli.s3.1.log", 10),
+];
+
+fn stamp_logs() {
+    let logs = golden().join("logs-root/.overbridge/logs");
+
+    for (name, secs) in LOG_STAMPS {
+        let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(4_102_444_800 + secs);
+
+        std::fs::File::options()
+            .write(true)
+            .open(logs.join(name))
+            .unwrap()
+            .set_modified(at)
+            .unwrap();
+    }
+}
+
+#[test]
+fn logs_print_what_typescript_prints() {
+    stamp_logs();
+
+    for (root, args, file) in LOGS_CASES {
+        let env = env(root, None);
+
+        assert_eq!(native(&env, args), want_rooted(file, &env), "{args:?}");
+    }
+}
+
 /// A command added to `PORTED` without a golden case would route to Rust unchecked against TypeScript.
 #[test]
 fn every_ported_command_has_a_golden_case() {
@@ -124,6 +204,7 @@ fn every_ported_command_has_a_golden_case() {
         .chain(WORKLIST_CASES.iter().map(|(args, _)| args.to_vec()))
         .chain(CONFIG_CASES.iter().map(|_| vec!["config", "get"]))
         .chain(EXT_CASES.iter().map(|(args, _)| args.to_vec()))
+        .chain(LOGS_CASES.iter().map(|(_, args, _)| args.to_vec()))
         .collect();
     let missing: Vec<&&[&str]> = PORTED
         .iter()
@@ -144,6 +225,14 @@ fn every_ported_command_has_a_golden_case() {
 #[case::ext_bad_phase(&["ext", "loop-item", "--x"])]
 #[case::worklist_flag(&["worklist", "show", "--json"])]
 #[case::worklist_refresh(&["worklist", "refresh"])]
+#[case::logs_usage(&["logs"])]
+#[case::logs_ls_component(&["logs", "ls", "server"])]
+#[case::logs_zero_lines(&["logs", "tail", "--lines", "0"])]
+#[case::logs_lines_not_digits(&["logs", "tail", "--lines", "1e1"])]
+#[case::logs_bad_level(&["logs", "tail", "--level", "loud"])]
+#[case::logs_unknown_flag(&["logs", "tail", "--other"])]
+#[case::logs_two_components(&["logs", "tail", "a", "b"])]
+#[case::logs_unknown_subcommand(&["logs", "nope"])]
 #[case::nothing(&[])]
 fn what_it_cannot_answer_is_left_to_typescript(#[case] args: &[&str]) {
     assert_eq!(native(&env("root", None), args), Outcome::Fallback);
