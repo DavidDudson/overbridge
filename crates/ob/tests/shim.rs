@@ -171,26 +171,39 @@ fn history_is_answered_in_rust_when_cli_is_on() -> Res {
 }
 
 #[test]
-fn history_goes_to_typescript_when_off_killed_or_not_folded() -> Res {
+fn history_is_answered_in_rust_whatever_the_mode_or_kill_switch_says() -> Res {
     let dir = temp_dir()?;
     let cli = fake_cli(dir.path(), "ts-ran")?;
     let off = history_root("off")?;
     let on = history_root("on")?;
-    let ts = predicate::str::ends_with("ts-ran\n");
+    let want = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../ob-history/tests/golden/hooks.txt"),
+    )?;
 
     history(&cli, off.path(), &["--by", "hooks"])?
         .assert()
-        .code(3)
-        .stdout(ts.clone());
+        .success()
+        .stdout(want.clone());
     history(&cli, on.path(), &["--by", "hooks"])?
         .env(ob::KILL_SWITCH, "1")
         .assert()
-        .code(3)
-        .stdout(ts.clone());
+        .success()
+        .stdout(want);
+
+    Ok(())
+}
+
+#[test]
+fn a_history_error_is_the_errors_line_and_exit_1() -> Res {
+    let dir = temp_dir()?;
+    let cli = fake_cli(dir.path(), "ts-ran")?;
+    let on = history_root("on")?;
+
     history(&cli, on.path(), &["--ws", "nosuch"])?
         .assert()
-        .code(3)
-        .stdout(ts);
+        .code(1)
+        .stdout("")
+        .stderr("overbridge: no history for nosuch\n");
 
     Ok(())
 }

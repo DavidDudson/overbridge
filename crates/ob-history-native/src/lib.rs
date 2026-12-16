@@ -36,7 +36,10 @@ const GAP_INTERVALS: f64 = 2.5;
 /// The words of `history ...` as an `Options`, or none for anything this module does not take exactly.
 #[must_use]
 pub fn parse(argv: &[String]) -> Option<Options> {
-    let mut words = argv.iter().map(String::as_str);
+    let mut words = argv.iter().flat_map(|w| match w.split_once('=') {
+        Some((flag, value)) if flag.starts_with("--") => vec![flag, value],
+        _ => vec![w.as_str()],
+    });
     let mut o = Options::default();
 
     if words.next() != Some("history") {
@@ -241,6 +244,20 @@ pub fn serve(argv: &[String], meta: &Path) -> Option<String> {
     serve_at(argv, meta, now_ms())
 }
 
+/// [`serve`] that always answers, with its exit code and stderr: what `ob history` prints.
+#[must_use]
+pub fn serve_cli(argv: &[String], meta: &Path) -> Served {
+    serve_ran(
+        argv,
+        meta,
+        now_ms(),
+        &Probe {
+            offset: &utc_offset_minutes,
+            slug: &remote_slug,
+        },
+    )
+}
+
 /// [`serve`] at a given time.
 #[must_use]
 pub fn serve_at(argv: &[String], meta: &Path, now: f64) -> Option<String> {
@@ -296,22 +313,70 @@ fn remote_slug(dir: &Path) -> Option<String> {
 /// [`serve_with`] with the machine reads given.
 #[must_use]
 pub fn serve_probing(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_>) -> Option<String> {
-    let o = parse(argv)?;
-    let plan = views::plan(&o).ok()?;
-    let root = meta.parent()?;
+    let served = serve_ran(argv, meta, now, probe);
 
-    if o.ws.as_deref().is_some_and(|ws| {
-        !store::workspaces(&meta.join("history"))
+    (served.code == 0 && served.err.is_empty()).then_some(served.out)
+}
+
+/// What the command prints and how it exits: the whole answer of `overbridge history`, errors included.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Served {
+    pub code: i32,
+    pub out: String,
+    pub err: String,
+}
+
+impl Served {
+    fn failed(message: &str) -> Self {
+        Self {
+            code: 1,
+            out: String::new(),
+            err: format!("overbridge: {message}\n"),
+        }
+    }
+}
+
+/// [`serve_probing`] that always answers: a bad flag, a usage error, an unknown workspace or an unreadable file is the
+/// `overbridge: <message>` line on stderr and exit 1, as `overbridge: <message>` and exit 1.
+#[must_use]
+pub fn serve_ran(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_>) -> Served {
+    let Some(o) = parse(argv) else {
+        return Served::failed(views::USAGE);
+    };
+    let plan = match views::plan(&o) {
+        Ok(plan) => plan,
+        Err(message) => return Served::failed(&message),
+    };
+
+    if let Some(ws) = o.ws.as_deref()
+        && !store::workspaces(&meta.join("history"))
             .iter()
             .any(|w| w == ws)
-    }) {
-        return None;
+    {
+        return Served::failed(&format!("no history for {ws}"));
     }
+
+    match answer(&o, &plan, meta, now, probe) {
+        Some((out, err)) => Served { code: 0, out, err },
+        None => Served::failed("cannot read the history files"),
+    }
+}
+
+/// The stdout and stderr of a view, none when a file it needs cannot be read.
+fn answer(
+    o: &Options,
+    plan: &views::Plan,
+    meta: &Path,
+    now: f64,
+    probe: &Probe<'_>,
+) -> Option<(String, String)> {
+    let root = meta.parent()?;
+
     if o.by.as_deref() == Some("hooks") && !o.idle {
         let since = o.hours.map_or(0.0, |h| (-h).mul_add(3_600_000.0, now));
         let text = hooks::report(meta, o.ws.as_deref(), since, o.json).ok()?;
 
-        return Some(format!("{text}\n"));
+        return Some((format!("{text}\n"), String::new()));
     }
     let settings = settings(root);
     let queue = o.by.as_deref() == Some("queue");
@@ -351,9 +416,9 @@ pub fn serve_probing(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_>) 
         deps: Some(&deps),
     };
 
-    match views::run(&o, &plan, &env).ok()? {
-        Ran::Printed(p) if p.err.is_empty() => Some(p.out),
-        Ran::Printed(_) | Ran::NotPorted => None,
+    match views::run(o, plan, &env).ok()? {
+        Ran::Printed(p) => Some((p.out, p.err)),
+        Ran::NotPorted => None,
     }
 }
 
@@ -376,7 +441,9 @@ mod tests {
     #[case("history --ws", false)]
     #[case("history --by", false)]
     #[case("history --unknown", false)]
-    #[case("history --by=hooks", false)]
+    #[case("history --by=hooks", true)]
+    #[case("history --hours=2 --ws=a=b", true)]
+    #[case("history x=y", false)]
     #[case("status", false)]
     fn parses_only_what_it_takes(#[case] line: &str, #[case] taken: bool) {
         assert_eq!(parse(&words(line)).is_some(), taken);
@@ -404,12 +471,46 @@ mod tests {
     }
 
     #[rstest]
-    #[case("history --by nonsense")]
-    fn views_it_cannot_fold_are_left_to_typescript(#[case] line: &str) {
+    #[case::bad_view("history --by nonsense", views::USAGE)]
+    #[case::bad_hours("history --hours 0", views::USAGE)]
+    #[case::unknown_flag("history --unknown", views::USAGE)]
+    #[case::unknown_ws("history --ws nosuch", "no history for nosuch")]
+    fn a_bad_call_is_the_errors_line_and_exit_1(#[case] line: &str, #[case] message: &str) {
         let dir = tempfile::tempdir().unwrap();
         let meta = dir.path().join(".overbridge");
         std::fs::create_dir_all(meta.join("history")).unwrap();
+        let probe = Probe {
+            offset: &|| Some(0.0),
+            slug: &|_| None,
+        };
 
-        assert_eq!(serve_at(&words(line), &meta, 1_000.0), None);
+        assert_eq!(
+            serve_ran(&words(line), &meta, 1_000.0, &probe),
+            Served {
+                code: 1,
+                out: String::new(),
+                err: format!("overbridge: {message}\n")
+            }
+        );
+    }
+
+    #[test]
+    fn an_empty_history_says_so_on_stderr_and_exits_0() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join(".overbridge");
+        std::fs::create_dir_all(meta.join("history")).unwrap();
+        let probe = Probe {
+            offset: &|| Some(0.0),
+            slug: &|_| None,
+        };
+
+        assert_eq!(
+            serve_ran(&words("history"), &meta, 1_000.0, &probe),
+            Served {
+                code: 0,
+                out: String::new(),
+                err: "no history yet\n".into()
+            }
+        );
     }
 }

@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { CALL_OPEN_MAX_MS, CallTool, recentCalls, renderCalls, callTotals } from "../src/recent-calls";
 import { claudeRecord, type ClaudeRecord, type HistoryRecord, type HistoryStore } from "../src/history";
 import { filterCalls } from "../src/call-filter";
-import { historyReport } from "../src/history-cli";
 
 // eslint-disable-next-line no-control-regex -- stripping colour codes is the point
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
@@ -70,7 +69,6 @@ describe("context column", () => {
     expect(text[1]).toContain("context");
     expect(text[2]).toMatch(/0s\s+-\s+ls\s/);
     expect(text[3]).toMatch(/1s\s+\+3\.4k\s+git status\s/);
-    expect(historyReport({ by: "calls", idle: false, json: false }, store, undefined, 6_000)).toContain("+3.4k");
   });
 });
 
@@ -105,30 +103,6 @@ describe("call fields and filters in the view", () => {
     expect(text).toContain("Recent Bash calls (7d) · failed · 1 of 2");
     expect(text).toContain("t threshold");
     expect(renderCalls([], CallTool.Bash, { selected: 0, offset: 0, height: 6, width: 100, message: "", now: 0, filterNote: "slow > 1m", total: 4 }).map(strip).join("\n")).toContain("no Bash calls match slow > 1m");
-  });
-});
-
-describe("history --by calls", () => {
-  const store = storeOf({
-    w: [
-      { kind: "claude", at: 1_000, event: "PreToolUse", tool: "Bash", id: "a", label: "bun test" },
-      { kind: "claude", at: 91_000, event: "PostToolUseFailure", tool: "Bash", id: "a", out: 9 },
-      { kind: "claude", at: 92_000, event: "PreToolUse", tool: "REPL", id: "b" },
-      { kind: "claude", at: 93_000, event: "PostToolUse", tool: "REPL", id: "b" },
-    ],
-  });
-
-  const run = (o: Partial<Parameters<typeof historyReport>[0]>) => historyReport({ by: "calls", idle: false, json: false, ...o }, store, {}, 100_000);
-
-  test("lists the calls, filtered, as text and JSON", () => {
-    expect(run({}).split("\n")[0]).toBe("2 of 2 tool calls");
-    const slow = run({ criteria: { slowerThanMs: 60_000 } });
-
-    expect(slow.split("\n")[0]).toBe("1 of 2 tool calls match");
-    expect(slow).toContain("bun test");
-    expect(slow).toContain("failed");
-    expect(JSON.parse(run({ json: true, tool: "REPL" })).map((c: { id: string }) => c.id)).toEqual(["b"]);
-    expect(run({ ws: "nobody" }).split("\n")[0]).toBe("0 of 0 tool calls");
   });
 });
 

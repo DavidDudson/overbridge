@@ -20,11 +20,6 @@ import { currentCaller, relaunch, switchModel } from "./relaunch";
 import { getWorkspace, readState } from "./state";
 import { item } from "./item";
 import { go, GO_USAGE } from "./go";
-import { CALL_VIEWS, isCallView } from "./call-stats";
-import type { CallTool } from "./recent-calls";
-import { historyStore } from "./history";
-import { mergeDenialRows } from "./denial";
-import { commandLine, commandRows, mergeSummaries, repoLines, repoSummaries, summaries, summaryLines } from "./history-report";
 import { defaultMux } from "./mux";
 import { next } from "./next";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
@@ -43,7 +38,7 @@ import { prPanel, refreshPrList, type PrListKind } from "./prlist-run";
 import { isPrAction, runPanelAction, actionSucceeded } from "./pr-panel-actions";
 import { PrAction } from "./pr-stage";
 import { loadClassOf, readWorklist, refreshWorklist, showWorklist, worklistPane } from "./worklist-run";
-import { currentWorkspace, metaDir, selfCommand } from "./paths";
+import { currentWorkspace, metaDir } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
 import { errorMessage, exec, log, OverbridgeError } from "./util";
 
@@ -344,7 +339,6 @@ Extending
                                         it gets OVERBRIDGE_ROOT, OVERBRIDGE_SELF and OVERBRIDGE_NAME
 `;
 
-const TOOL_NAMES = new Map<string, CallTool>([["bash", "Bash"], ["repl", "REPL"], ["all", "all"]]);
 
 function opts<T extends Record<string, { type: "string" | "boolean"; short?: string; multiple?: boolean }>>(
   args: string[],
@@ -639,81 +633,6 @@ async function runCommand(argv: string[]): Promise<number> {
 
       for (const line of logsCommand(rest)) console.log(line);
 
-      break;
-    }
-
-    case "history": {
-      const { values } = opts(rest, { ...ws, hours: { type: "string" }, by: { type: "string" }, json: { type: "boolean" }, idle: { type: "boolean" }, tool: { type: "string" }, "slower-than": { type: "string" }, "larger-than": { type: "string" }, failed: { type: "boolean" }, retried: { type: "boolean" } });
-      const hours = values.hours === undefined ? undefined : Number(values.hours);
-      const usage = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|jobs|calls|context] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--idle] [--json]";
-
-      if (hours !== undefined && !(hours > 0)) throw new OverbridgeError(usage);
-
-      if (values.by !== undefined && !["repo", "commands", "total", "prs", "skills", "queue", "usage", "machine", "denials", "errors", "reviews", "calls", "cache", "blocked", "hooks", "jobs", "context", ...CALL_VIEWS].includes(values.by)) throw new OverbridgeError(usage);
-
-      const { parseDuration, parseSize } = await import("./call-filter");
-      const slowerThanMs = values["slower-than"] === undefined ? undefined : parseDuration(values["slower-than"]);
-      const largerThanChars = values["larger-than"] === undefined ? undefined : parseSize(values["larger-than"]);
-      const filtering = values["slower-than"] !== undefined || values["larger-than"] !== undefined || values.failed === true || values.retried === true;
-
-      if ((values["slower-than"] !== undefined && slowerThanMs === undefined) || (values["larger-than"] !== undefined && largerThanChars === undefined)) throw new OverbridgeError(`${usage}\n--slower-than takes a duration (30s, 1m), --larger-than a character count (50k)`);
-
-      const tool = TOOL_NAMES.get((values.tool ?? "all").toLowerCase());
-
-      if (tool === undefined) throw new OverbridgeError(usage);
-
-      // --by commands folds calls into rows, so it has no per-call retry or output size
-      const commandsFilters = values.by === "commands" && values.tool === undefined && !values.retried && largerThanChars === undefined;
-
-      if ((filtering || values.tool !== undefined) && values.by !== "calls" && !commandsFilters) throw new OverbridgeError(`${usage}\nthe filters need --by calls (--by commands takes --slower-than and --failed only)`);
-
-      const criteria = { slowerThanMs, largerThanChars, failed: values.failed === true || undefined, retried: values.retried === true || undefined };
-
-      if (values.ws && !historyStore().workspaces().includes(values.ws)) throw new OverbridgeError(`no history for ${values.ws}`);
-      const windowMs = hours === undefined ? undefined : hours * 3600_000;
-
-      if (values.by === "prs" || values.by === "skills" || values.by === "queue" || values.by === "usage" || values.by === "machine" || values.by === "denials" || values.by === "errors" || values.by === "reviews" || isCallView(values.by) || values.by === "calls" || values.by === "cache" || values.by === "blocked" || values.by === "context" || values.by === "hooks" || values.by === "jobs" || values.idle) {
-        const { historyReport } = await import("./history-cli");
-
-        console.log(historyReport({ by: values.by, idle: values.idle === true, json: values.json === true, ws: values.ws, windowMs, tool, criteria }));
-        break;
-      }
-
-      if (values.by === "repo") {
-        const repos = repoSummaries(undefined, windowMs, values.ws);
-
-        if (values.json) console.log(JSON.stringify(repos, null, 2));
-        else if (!repos.length) log("no check runs yet");
-        else for (const r of repos) console.log(repoLines(r).join("\n"));
-        break;
-      }
-
-      const { rootPerf } = await import("./perf-deps");
-      const rows = summaries(undefined, windowMs, values.ws, Date.now(), rootPerf().prices);
-
-      if (!rows.length && !values.json) {
-        log("no history yet");
-        break;
-      }
-
-      if (values.by === "total" || values.by === "commands") {
-        const total = mergeSummaries(rows.map((r) => r.summary));
-
-        if (values.by === "total") console.log(values.json ? JSON.stringify(total, null, 2) : summaryLines({ ws: `all ${rows.length} workspaces`, summary: total, denials: mergeDenialRows(rows.map((r) => r.denials ?? [])) }).join("\n"));
-        else {
-          const { filterCommands } = await import("./call-filter");
-          const commands = filterCommands(commandRows(total), criteria);
-
-          if (values.json) console.log(JSON.stringify(commands, null, 2));
-          else for (const c of commands) console.log(commandLine(c));
-        }
-
-        break;
-      }
-
-      if (values.json) console.log(JSON.stringify(rows, null, 2));
-      else if (!rows.length) log("no history yet");
-      else for (const row of rows) console.log(summaryLines(row).join("\n"));
       break;
     }
 
@@ -1505,9 +1424,11 @@ async function runCommand(argv: string[]): Promise<number> {
 
     case "native-tools": {
       const { nativeToolsCommand } = await import("./native-tools-cmd");
-
       return nativeToolsCommand(rest, (hours) => {
-        const r = Bun.spawnSync({ cmd: [...selfCommand(), "history", "--by", "commands", "--hours", String(hours), "--json"], stdout: "pipe", stderr: "inherit" });
+        const ob = process.env.OVERBRIDGE_OB || Bun.which("ob");
+
+        if (!ob) throw new OverbridgeError("native-tools coverage reads `ob history`: set OVERBRIDGE_OB or put ob on PATH");
+        const r = Bun.spawnSync({ cmd: [ob, "history", "--by", "commands", "--hours", String(hours), "--json"], stdout: "pipe", stderr: "inherit" });
 
         return r.stdout.toString();
       });

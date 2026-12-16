@@ -6,7 +6,6 @@ import { checkPressure, runSpans, runWait } from "../src/check-pressure";
 import { type CheckRecord, type ClaudeEvent, type ClaudeRecord, claudeRecord, fileStore, foldHistory, type HistoryRecord, mergeSummaries, type SubagentRecord, type UsageRecord } from "../src/history";
 import { extraLines, pressureLines, topSkillTokens } from "../src/history-report";
 import { WaitCause } from "../src/wait-cause";
-import { historyReport } from "../src/history-cli";
 import { idleWorkspaces, lastTurnAt } from "../src/idle-workspaces";
 import { idleFromState } from "../src/perf-deps";
 import { greenAt, readGreens, recordGreens } from "../src/pr-green";
@@ -500,23 +499,4 @@ describe("export and history report carry the new stats", () => {
     expect(extra.cap_wait_ms).toBe(0);
   });
 
-  test("overbridge history --by prs|skills|queue and --idle", () => {
-    const dir = dir0();
-
-    try {
-      const store = fileStore(dir);
-
-      for (const r of rec) store.append("w", r);
-      const deps = { prices, links: () => links, maxParallel: 1 };
-      const base = { idle: false, json: false };
-
-      expect(historyReport({ ...base, by: "prs" }, store, deps, 0)).toContain("o/app#1");
-      expect(historyReport({ ...base, by: "prs" }, store, deps, 0)).toContain("open→green 30m00s");
-      expect(historyReport({ ...base, by: "skills" }, store, deps, 0)).toContain("sk");
-      expect(historyReport({ ...base, by: "queue" }, store, deps, 0)).toContain("queue: 1 runs");
-      expect(JSON.parse(historyReport({ ...base, by: "skills", json: true }, store, deps, 0))[0]).toMatchObject({ name: "sk", turns: 1 });
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
 });

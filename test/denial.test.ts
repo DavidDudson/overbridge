@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { denialRows, failureDenial, failureSource, guardDenial, mergeDenialRows, normalizeReason, recordDenial, ruleId } from "../src/denial";
 import { type DenialRecord, fileStore, type HistoryRecord, summarize } from "../src/history";
 import { computeViews, denialTableLines, summaries, summaryLines } from "../src/history-report";
-import { historyReport } from "../src/history-cli";
 import { buildExport, denialExportLines } from "../src/stats-export";
 import { dashboardLines, DENIAL_DEFAULT, renderDenials } from "../src/perf-views";
 import { loadPerf, type PerfViews, readPerfCache, refreshPerf, writePerfCache } from "../src/perf-cache";
@@ -195,15 +194,6 @@ describe("views", () => {
     writePerfCache(stale, file);
     expect(readPerfCache(file)).toBeUndefined();
     expect(loadPerf({ read: () => readPerfCache(file), compute: () => views, now: 11 * S })).toBe(views);
-  });
-
-  test("history --by denials lists the cases, as JSON too", () => {
-    const store = fileStore(dir);
-    fill(store, records);
-    const text = historyReport({ by: "denials", idle: false, json: false }, store, {}, 400 * S);
-    expect(text.split("\n")).toHaveLength(2);
-    expect(JSON.parse(historyReport({ by: "denials", idle: false, json: true }, store, {}, 400 * S))[0]).toMatchObject({ count: 2, source: "guard" });
-    expect(historyReport({ by: "denials", idle: false, json: false }, fileStore(join(dir, "none")), {}, 1)).toBe("no denied tool calls yet");
   });
 });
 
