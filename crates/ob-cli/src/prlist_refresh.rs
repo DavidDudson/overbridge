@@ -2,7 +2,7 @@
 //!
 //! The twin of `refreshPrList` in `src/prlist-refresh.ts`. The cache and the log line are what TypeScript writes, byte for
 //! byte. Anything TypeScript derives more from than this reads is left to it before the cache is written: a reply of an
-//! unexpected shape, a number JavaScript prints differently, `GH_TOKEN` (the reviews list keys its login on the account), a
+//! unexpected shape, a number JavaScript prints differently, a
 //! cache file of an odd shape, a gate pattern or check name `regress` cannot judge as JavaScript does, a notifications reply that
 //! is no clear answer (TypeScript records the retry time and an engine error), and a feed that names PRs while a server runs
 //! (TypeScript drops the server's caches for them over its socket). CI gates, webhook hints and the notifications probe are served

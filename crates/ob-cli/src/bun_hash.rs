@@ -10,6 +10,7 @@ const SECRET: [u64; 4] = [
     0x5899_65cc_7537_4cc3,
 ];
 
+/// The 64x64 -> 128-bit product as (low, high).
 fn mum(left: u64, right: u64) -> (u64, u64) {
     let product = u128::from(left) * u128::from(right);
 
@@ -19,12 +20,14 @@ fn mum(left: u64, right: u64) -> (u64, u64) {
     )
 }
 
+/// Wyhash's mixing step: the low and high halves of the product, xored.
 fn mix(left: u64, right: u64) -> u64 {
     let (low, high) = mum(left, right);
 
     low ^ high
 }
 
+/// The little-endian u64 at `at`, zero-padded past the end.
 fn word(bytes: &[u8], at: usize) -> u64 {
     let mut out = [0_u8; 8];
 
@@ -35,6 +38,7 @@ fn word(bytes: &[u8], at: usize) -> u64 {
     u64::from_le_bytes(out)
 }
 
+/// The low 32 bits of the word at `at`.
 fn half(bytes: &[u8], at: usize) -> u64 {
     word(bytes, at) & 0xffff_ffff
 }

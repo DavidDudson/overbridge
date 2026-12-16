@@ -693,7 +693,8 @@ mod tests {
     }
 
     #[test]
-    fn a_reply_of_the_wrong_shape_fails_its_source_with_a_note_and_keeps_the_others() {
+    fn a_reply_of_the_wrong_shape_fails_its_source_with_a_note_and_keeps_its_repo_for_last_good_rows()
+     {
         use crate::worklist_board::Out;
 
         struct Odd;

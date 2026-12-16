@@ -29,7 +29,7 @@ impl Values {
         }
     }
 
-    /// `read`: the stored entries; none when the file is missing or not JSON.
+    /// `read`: the stored entries; none when the file is missing, not JSON, or not a JSON object.
     fn read(&self) -> Map<String, Value> {
         let Ok(text) = std::fs::read_to_string(&self.path) else {
             return Map::new();
@@ -259,5 +259,17 @@ mod tests {
             ])),
             "token-gxllnxuy7hbh"
         );
+        assert_eq!(
+            val.account_stamp(&with(vec![("GITHUB_TOKEN", "t".to_owned())])),
+            "token-gxllnxuy7hbh"
+        );
+        assert_eq!(
+            val.account_stamp(&with(vec![
+                ("GH_TOKEN", String::new()),
+                ("GITHUB_TOKEN", "t".to_owned())
+            ])),
+            "token-gxllnxuy7hbh"
+        );
+        assert_eq!(val.account_stamp(&with(vec![])), "none");
     }
 }
