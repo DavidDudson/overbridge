@@ -25,6 +25,9 @@ struct Cli {
     /// A pass obd runs itself instead of the TS server's `pass-tick` child (repeatable). `reclaim` has no pause rung: it never pauses or thaws a workspace.
     #[arg(long = "own-pass", global = true)]
     own_passes: Vec<String>,
+    /// One argv element of the command that starts `overbridge` (repeatable). Given, obd runs the watch tick itself and the sidebars stop starting one.
+    #[arg(long = "watch-arg", allow_hyphen_values = true)]
+    watch_arg: Vec<String>,
     #[command(subcommand)]
     command: Option<Cmd>,
 }
@@ -73,6 +76,7 @@ async fn main() -> anyhow::Result<ExitCode> {
     // an upgrade replaces the binary's path, so its absence says this daemon is old
     cfg.worker_file = std::env::current_exe().ok();
     cfg.passes = own_passes(&cli.own_passes)?;
+    cfg.watch = (!cli.watch_arg.is_empty()).then_some(cli.watch_arg);
     cfg.upstream = cli.upstream_stem.map(|stem| UpstreamConfig {
         stem,
         start: cli.upstream_start,
@@ -119,6 +123,10 @@ mod tests {
         assert_eq!(
             own_passes(&names(&["usage", "usage"])).unwrap(),
             [PassName::Usage]
+        );
+        assert_eq!(
+            own_passes(&names(&["export", "usage"])).unwrap(),
+            [PassName::Export, PassName::Usage]
         );
         let err = own_passes(&names(&["reap"])).unwrap_err().to_string();
         assert_eq!(err, "obd cannot run the reap pass yet");

@@ -1,0 +1,1 @@
+no machine samples yet: the server records every perf.usage-interval-seconds

@@ -15,8 +15,23 @@ export let remote: string;
 /** Without the held marker, so the suite's own checks queue when it runs inside `overbridge check`. */
 export const inherited = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== HELD_ENV));
 
+/**
+ * The command that runs the CLI: `bun src/cli.ts`, or the Rust `ob` binary when OVERBRIDGE_E2E_BIN names one. `ob` runs the
+ * commands it ported itself (`OVERBRIDGE_RUST_CLI=on`) and execs the TypeScript CLI (`OVERBRIDGE_TS`) for the rest.
+ */
+export const cliCmd = (): string[] => (process.env.OVERBRIDGE_E2E_BIN ? [process.env.OVERBRIDGE_E2E_BIN] : [process.execPath, CLI]);
+
+/** The same command as one shell word list, for a test that runs the CLI from inside a shell command. */
+export const cliShell = () => cliCmd().join(" ");
+
+const rustEnv = (): Record<string, string> =>
+  process.env.OVERBRIDGE_E2E_BIN
+    ? { OVERBRIDGE_RUST_CLI: "on", OVERBRIDGE_TS: join(import.meta.dir, "ts-cli.sh"), OVERBRIDGE_NO_RUST: "" }
+    : {};
+
 export const env = () => ({
   ...inherited(),
+  ...rustEnv(),
   OVERBRIDGE_ROOT: root,
   OVERBRIDGE_NAME: "",
   OVERBRIDGE_IDE: "", // file links follow it when no ide is configured
@@ -30,7 +45,7 @@ export const env = () => ({
 });
 
 export function ws(args: string[], cwd = tmp) {
-  const p = Bun.spawnSync({ cmd: [process.execPath, CLI, ...args], cwd, env: env(), stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawnSync({ cmd: [...cliCmd(), ...args], cwd, env: env(), stdout: "pipe", stderr: "pipe" });
 
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
 }
@@ -64,8 +79,8 @@ export function useE2e({ init }: { init: boolean }) {
     sh(["git", "clone", "-q", "--bare", src, remote], tmp);
 
     if (init) {
-      sh([process.execPath, CLI, "init"], tmp);
-      sh([process.execPath, CLI, "repo", "add", "app", remote], tmp);
+      sh([...cliCmd(), "init"], tmp);
+      sh([...cliCmd(), "repo", "add", "app", remote], tmp);
     }
   });
 

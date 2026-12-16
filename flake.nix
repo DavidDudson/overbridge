@@ -43,13 +43,36 @@
           doCheck = false;
           nativeBuildInputs = [ pkgs.makeWrapper ];
           postInstall = ''
-            wrapProgram $out/bin/ob --set-default OVERBRIDGE_TS ${self.packages.${s}.default}/bin/overbridge
+            wrapProgram $out/bin/ob --set-default OVERBRIDGE_TS ${self.packages.${s}.ts}/bin/overbridge
           '';
           meta.mainProgram = "ob";
         });
-        default = pkgs.stdenvNoCC.mkDerivation {
-          pname = "overbridge";
-          version = "0.1.0";
+        # `ob-hook`: the hook and guard binary a scaffolded settings file runs directly (rust.hook: on). No wrapper: it finds the TypeScript CLI through OVERBRIDGE_TS or `overbridge` on PATH.
+        ob-hook = r.craneLib.buildPackage (r.common // {
+          inherit (r) cargoArtifacts;
+          pname = "ob-hook";
+          cargoExtraArgs = "-p ob-hook";
+          doCheck = false;
+          meta.mainProgram = "ob-hook";
+        });
+        # `obd`, the daemon the TypeScript server runs behind (OVERBRIDGE_RUST_OBD).
+        obd = r.craneLib.buildPackage (r.common // {
+          inherit (r) cargoArtifacts;
+          pname = "obd";
+          cargoExtraArgs = "-p obd";
+          doCheck = false;
+          meta.mainProgram = "obd";
+        });
+        # What `overbridge`, `ws`, `ob`, `obd` and `ob-hook` install together: the TypeScript CLI plus the Rust binaries it hands work to
+        # (`overbridge mcp` runs `ob mcp`, the server fronts itself with `obd`). They share one bin folder, so each finds the others on PATH.
+        default = pkgs.symlinkJoin {
+          name = "overbridge-0.1.0";
+          paths = [ self.packages.${s}.ts self.packages.${s}.ob self.packages.${s}.obd self.packages.${s}.ob-hook ];
+          meta.mainProgram = "overbridge";
+        };
+        # The TypeScript CLI on its own; `ob` is wired to it, so it cannot depend on `ob`.
+        ts = pkgs.stdenvNoCC.mkDerivation {
+          pname = "overbridge-ts";          version = "0.1.0";
           src = ./.;
           nativeBuildInputs = [ pkgs.makeWrapper ];
           dontBuild = true;

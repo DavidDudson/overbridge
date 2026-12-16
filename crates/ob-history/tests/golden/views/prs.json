@@ -1,0 +1,78 @@
+{
+  "prs": [
+    {
+      "ws": "alpha",
+      "repo": "o/overbridge",
+      "number": 100,
+      "state": "MERGED",
+      "turns": 60,
+      "unpricedTurns": 41,
+      "checkReruns": 0,
+      "item": "#100",
+      "url": "https://github.com/o/overbridge/pull/100",
+      "commits": 4,
+      "commitsAfterOpen": 1,
+      "createdAt": "2025-10-04T08:53:20.000Z",
+      "readyAt": "2025-10-04T09:53:20.000Z",
+      "firstGreenAt": "2025-10-05T08:53:20.000Z",
+      "firstReviewAt": "2025-10-06T08:53:20.000Z",
+      "approvedAt": "2025-10-07T08:53:20.000Z",
+      "mergedAt": "2025-10-07T09:53:20.000Z",
+      "openToGreenMs": 86400000,
+      "greenToMergeMs": 176400000,
+      "openToMergeMs": 262800000,
+      "reviewWaitMs": 169200000,
+      "reviewResolveMs": 86400000,
+      "costUsd": 1.61876385
+    },
+    {
+      "ws": "beta-2",
+      "repo": "o/overbridge",
+      "number": 101,
+      "state": "MERGED",
+      "turns": 40,
+      "unpricedTurns": 30,
+      "checkReruns": 1,
+      "item": "#101",
+      "url": "https://github.com/o/overbridge/pull/101",
+      "commits": 4,
+      "commitsAfterOpen": 1,
+      "createdAt": "2025-10-04T08:53:20.000Z",
+      "readyAt": "2025-10-04T09:53:20.000Z",
+      "firstGreenAt": "2025-10-05T08:53:20.000Z",
+      "firstReviewAt": "2025-10-06T08:53:20.000Z",
+      "approvedAt": "2025-10-07T08:53:20.000Z",
+      "mergedAt": "2025-10-07T09:53:20.000Z",
+      "openToGreenMs": 86400000,
+      "greenToMergeMs": 176400000,
+      "openToMergeMs": 262800000,
+      "reviewWaitMs": 169200000,
+      "reviewResolveMs": 86400000,
+      "costUsd": 1.0169653500000002
+    }
+  ],
+  "cycles": [
+    {
+      "ws": "alpha",
+      "items": [
+        "#100"
+      ],
+      "createdAt": "2025-10-03T08:53:20.000Z",
+      "firstCommitAt": "2025-10-04T07:53:20.000Z",
+      "prOpenedAt": "2025-10-04T08:53:20.000Z",
+      "toFirstCommitMs": 82800000,
+      "toPrMs": 3600000
+    },
+    {
+      "ws": "beta-2",
+      "items": [
+        "#101"
+      ],
+      "createdAt": "2025-10-03T08:53:20.000Z",
+      "firstCommitAt": "2025-10-04T07:53:20.000Z",
+      "prOpenedAt": "2025-10-04T08:53:20.000Z",
+      "toFirstCommitMs": 82800000,
+      "toPrMs": 3600000
+    }
+  ]
+}

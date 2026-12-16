@@ -28,6 +28,8 @@ import { nextSort, SORT_LABEL, type SortMode, sortBy } from "./sort-mode";
 import { badgeColor, badgeLabel, badgeOf, badgeText, type TabBadge } from "./tab-badge";
 import { readBadge } from "./tab-badge-read";
 import { metaDir, selfCommand } from "./paths";
+import { obdOwnsWatch } from "./pass-owner";
+import { pidAlive } from "./proc";
 import { type Gauge, gaugeText, readGauge, readReceipt, type Receipt, receiptText } from "./gauge";
 import { type Limits, limitRows, readLimits } from "./limits";
 import { configuredWorkingHours } from "./working-hours-config";
@@ -61,6 +63,10 @@ import { errorMessage, isRecord, naturalSort } from "./util";
 import { overbridgeVersion } from "./version";
 import { ICON } from "./icons";
 import { helpGroups } from "./help-keys";
+import { type Prompt, promptInput, promptLine, PromptStepKind } from "./prompt";
+import { isBindingKey } from "./binding-types";
+import { bindingFor, type BindingTarget, keyOwner, paneBindings } from "./bindings";
+import { bindingSource, runBinding } from "./bindings-run";
 import { borderLabel, helpKeyStep, helpLines, panelRows, renderHelp, scrollHelp } from "./help-panel";
 
 import { ARTIFACTS_KEY, DIGIT_MS, FOCUS_KEY, FREEZE_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, REVIEW_KEY, SORT_KEY } from "./sidebar-keys";
@@ -1295,29 +1301,22 @@ export function renderSidebar(list: Entry[], current: number, offset: number, he
 }
 
 /** What the row under the limits shows; idle shows no row. */
-export const FooterKind = { Idle: "idle", Prompt: "prompt", Busy: "busy", Error: "error" } as const;
+export const FooterKind = { Idle: "idle", Prompt: "prompt", Busy: "busy", Error: "error", Note: "note" } as const;
 
 export type FooterKind = (typeof FooterKind)[keyof typeof FooterKind];
 
 /** What a busy footer says is running. */
-export const BusyVerb = { Starting: "starting", Freezing: "freezing" } as const;
+export const BusyVerb = { Starting: "starting", Freezing: "freezing", Running: "running" } as const;
 
 export type BusyVerb = (typeof BusyVerb)[keyof typeof BusyVerb];
-
-/**
- * The new-workspace prompt. `text` is what the user has typed. `id` is set once an id alone was
- * submitted and the prompt is asking which repo it belongs to.
- */
-export interface Prompt {
-  text: string;
-  id?: string;
-}
 
 export type Footer =
   | { kind: typeof FooterKind.Idle }
   | { kind: typeof FooterKind.Prompt; prompt: Prompt }
   | { kind: typeof FooterKind.Busy; id: string; verb?: BusyVerb }
-  | { kind: typeof FooterKind.Error; message: string };
+  | { kind: typeof FooterKind.Error; message: string }
+  /** What a key binding did, such as `note: done`. */
+  | { kind: typeof FooterKind.Note; message: string };
 
 /** A footer that shows a row: a prompt, a busy note or an error. */
 export type ActiveFooter = Exclude<Footer, { kind: typeof FooterKind.Idle }>;
@@ -1325,6 +1324,9 @@ export type ActiveFooter = Exclude<Footer, { kind: typeof FooterKind.Idle }>;
 export type PromptFooter = Extract<Footer, { kind: typeof FooterKind.Prompt }>;
 
 export const IDLE_FOOTER: Footer = { kind: FooterKind.Idle };
+
+// the prompt model moved to src/prompt.ts; re-exported so callers of the sidebar keep their imports
+export { type Prompt, type PromptStep, promptInput, PromptStepKind } from "./prompt";
 
 /** The Orchestrator's card with its watched and needs-you counts, which the other orchestration cards do not show. */
 export function withCounts(list: Entry[]): Entry[] {
@@ -1346,7 +1348,7 @@ export function footerToDraw(footer: Footer, inputFault: string | undefined, pol
 
 export const EMPTY_PROMPT: PromptFooter = { kind: FooterKind.Prompt, prompt: { text: "" } };
 
-export const promptLabel = (p: Prompt) => (p.id === undefined ? "new ws: " : `repo for ${p.id}: `);
+export const promptLabel = (p: Prompt) => (p.binding !== undefined ? `${p.label ?? p.binding}: ` : p.id === undefined ? "new ws: " : `repo for ${p.id}: `);
 
 /** `text` in `width` columns, keeping its end visible: a cut starts with an ellipsis. */
 function fitTail(text: string, width: number): string {
@@ -1367,7 +1369,7 @@ export function footerRow(footer: ActiveFooter, inner: number): string {
   switch (footer.kind) {
     case FooterKind.Prompt:
     {
-      const typed = `${promptLabel(footer.prompt)}${footer.prompt.text}█`;
+      const typed = promptLine(promptLabel(footer.prompt), footer.prompt);
 
       return promptWithHint(typed, inner) ?? fitTail(typed, inner);
     }
@@ -1376,46 +1378,9 @@ export function footerRow(footer: ActiveFooter, inner: number): string {
       return dim(fit(`${footer.verb ?? BusyVerb.Starting} ${footer.id}…`, inner));
     case FooterKind.Error:
       return colorize(fit(footer.message, inner), "red");
+    case FooterKind.Note:
+      return dim(fit(footer.message, inner));
   }
-}
-
-export const PromptStepKind = { Edit: "edit", Cancel: "cancel", Submit: "submit" } as const;
-
-export type PromptStepKind = (typeof PromptStepKind)[keyof typeof PromptStepKind];
-
-export type PromptStep =
-  | { kind: typeof PromptStepKind.Edit; prompt: Prompt }
-  | { kind: typeof PromptStepKind.Cancel }
-  | { kind: typeof PromptStepKind.Submit; prompt: Prompt };
-
-const isPrintable = (key: string) => [...key].length === 1 && key >= " " && key !== "\x7f";
-
-/**
- * One input applied to the open prompt. Every key goes here while the prompt is open, so `q`, `j` and
- * digits are typed rather than acting as sidebar keys. Esc and Ctrl-C cancel; clicks and arrows do nothing.
- */
-export function promptInput(p: Prompt, input: Input): PromptStep {
-  if (input.kind !== "key") {
-    return { kind: PromptStepKind.Edit, prompt: p };
-  }
-
-  if (input.key === "escape" || input.key === "ctrl-c") {
-    return { kind: PromptStepKind.Cancel };
-  }
-
-  if (input.key === "enter") {
-    return { kind: PromptStepKind.Submit, prompt: p };
-  }
-
-  if (input.key === "\x7f" || input.key === "\b") {
-    return { kind: PromptStepKind.Edit, prompt: { ...p, text: [...p.text].slice(0, -1).join("") } };
-  }
-
-  if (isPrintable(input.key)) {
-    return { kind: PromptStepKind.Edit, prompt: { ...p, text: p.text + input.key } };
-  }
-
-  return { kind: PromptStepKind.Edit, prompt: p };
 }
 
 export const StartPlanKind = { Run: "run", AskRepo: "ask-repo", Invalid: "invalid" } as const;
@@ -1724,7 +1689,8 @@ export async function sidebar(wsOpt?: string) {
     entries: (order, state, queue) => withReceipt(entries(order, state, queue), self),
     reap: createReaper(),
     watch: (state) => {
-      watchTurn(state.watchAt, Date.now(), watchStarted ? WATCH_TICK_MS : WATCH_STARTUP_MS);
+      // obd runs the tick itself while its marker is fresh; the sidebars take it back the moment it is not
+      if (!obdOwnsWatch(metaDir(), pidAlive)) watchTurn(state.watchAt, Date.now(), watchStarted ? WATCH_TICK_MS : WATCH_STARTUP_MS);
       watchStarted = true;
     },
     finish: createFinisher(),
@@ -1737,6 +1703,8 @@ export async function sidebar(wsOpt?: string) {
   let offset = 0;
   let footer: Footer = IDLE_FOOTER;
   let footerRowCount = 0;
+  /** The root config's `bindings`: read at start, then again only when the file changed (`bindingSource`), never on a poll. */
+  const bindings = bindingSource();
   /** The hotkey help panel (`HELP_KEY`): open or not, how far it is scrolled, and the rows and lines the last draw gave it. */
   let helpOpen = false;
   let helpOffset = 0;
@@ -1832,7 +1800,7 @@ export async function sidebar(wsOpt?: string) {
       const picked = list[current];
       const drawn = footerToDraw(footer, inputFault, last.fault ?? startFault ?? last.errorHint, picked?.section === Section.Orchestration ? picked.fault : undefined);
       footerRowCount = footerRows(drawn, inner).length;
-      const helpText = helpOpen ? helpLines(helpGroups(self), inner) : [];
+      const helpText = helpOpen ? helpLines(helpGroups(self, bindings.bindings()), inner) : [];
       helpLineCount = helpText.length;
       helpRowCount = panelRows(helpOpen, height, helpText.length);
       helpOffset = scrollHelp(helpOffset, 0, helpText.length, helpRowCount);
@@ -1850,7 +1818,22 @@ export async function sidebar(wsOpt?: string) {
     draw();
   };
 
+  /** Run the binding on `key` for this sidebar's tab, with the prompt's text when it asked for one. */
+  const runBound = (key: string, input?: string) => {
+    const b = bindingFor(paneBindings(bindings.bindings(), "sidebar"), key);
+
+    if (!b) return show({ kind: FooterKind.Error, message: `no binding on ${key} any more` });
+    show({ kind: FooterKind.Busy, id: b.label, verb: BusyVerb.Running });
+    const target: BindingTarget = { name: self };
+    const item = last.list.find((e) => e.tab === self)?.itemId;
+
+    if (item) target.item = item;
+    void runBinding(b, target, input).then((o) => show(o.ok ? { kind: FooterKind.Note, message: o.message } : { kind: FooterKind.Error, message: o.message }));
+  };
+
   const submit = (prompt: Prompt) => {
+    if (prompt.binding !== undefined) return runBound(prompt.binding, prompt.text);
+
     const plan = parseStart(prompt, Object.keys(last.state.workspaces[self]?.repos ?? {}));
 
     switch (plan.kind) {
@@ -1881,7 +1864,7 @@ export async function sidebar(wsOpt?: string) {
       return true;
     }
 
-    if (footer.kind === FooterKind.Error) {
+    if (footer.kind === FooterKind.Error || footer.kind === FooterKind.Note) {
       show(IDLE_FOOTER);
     }
 
@@ -1945,6 +1928,9 @@ export async function sidebar(wsOpt?: string) {
             else {
               helpOpen = help.kind === "toggle" ? !helpOpen : false;
               helpOffset = 0;
+
+              // the panel lists the bindings, so it shows a config changed since the pane started
+              if (helpOpen) bindings.reload();
             }
 
             return;
@@ -2053,6 +2039,20 @@ export async function sidebar(wsOpt?: string) {
             if (footer.kind === FooterKind.Idle) expanded = !expanded;
 
             return;
+          }
+
+          // a key the sidebar does not bind may be a binding: look the config up again only then, never on a poll
+          if (input.kind === "key" && isBindingKey(input.key) && keyOwner("sidebar", input.key) === undefined) {
+            bindings.reload();
+            const b = bindingFor(paneBindings(bindings.bindings(), "sidebar"), input.key);
+
+            if (b) {
+              hold("");
+
+              if (footer.kind === FooterKind.Busy) return;
+
+              return b.prompt === undefined ? runBound(b.key) : show({ kind: FooterKind.Prompt, prompt: { text: "", binding: b.key, label: b.prompt } });
+            }
           }
 
           // the list on screen, so a click lands on the card the user saw

@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { firstSessionArgs, orchestrationArgs } from "../src/commands";
-import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffoldOrchestration } from "../src/scaffold";
+import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, rustHookBin, scaffoldOrchestration } from "../src/scaffold";
 
 let tmp: string;
 const savedRoot = process.env.OVERBRIDGE_ROOT;
@@ -21,6 +21,37 @@ afterAll(() => {
   }
 
   rmSync(tmp, { recursive: true, force: true });
+});
+
+describe("the Rust hook binary", () => {
+  test.each([
+    { name: "on and installed", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook" }, mode: "on", want: "/bin/ob-hook" },
+    { name: "shadow keeps TypeScript", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook" }, mode: "shadow", want: undefined },
+    { name: "off keeps TypeScript", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook" }, mode: "off", want: undefined },
+    { name: "the kill switch keeps TypeScript", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook", OVERBRIDGE_NO_RUST: "1" }, mode: "on", want: undefined },
+    { name: "not installed keeps TypeScript", env: { PATH: "/nonexistent" }, mode: "on", want: undefined },
+  ])("$name", ({ env, mode, want }) => {
+    expect(rustHookBin(env, () => mode)).toBe(want);
+  });
+
+  test("an unreadable root config keeps TypeScript", () => {
+    expect(rustHookBin({ OVERBRIDGE_HOOK_BIN: "/bin/ob-hook" }, () => { throw new Error("bad config"); })).toBeUndefined();
+  });
+
+  test("the settings run it directly, with no shell wrapper", () => {
+    process.env.OVERBRIDGE_HOOK_BIN = "/bin/ob-hook";
+
+    try {
+      const hooks = JSON.parse(readFileSync(scaffoldOrchestration("@rust"), "utf8")).hooks;
+
+      expect(hooks.PreToolUse[0].hooks[0].command).toBe("/bin/ob-hook guard --record");
+      expect(hooks.PreToolUse[1].hooks[0].command).toBe("/bin/ob-hook agent-gate --wait-seconds 600");
+      expect(hooks.PostToolUse[0].hooks[0].command).toBe("/bin/ob-hook");
+      expect(hooks.Stop[0].hooks[0].command).toBe("/bin/ob-hook");
+    } finally {
+      delete process.env.OVERBRIDGE_HOOK_BIN;
+    }
+  });
 });
 
 describe("orchestration tab scaffolding", () => {

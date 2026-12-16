@@ -17,7 +17,7 @@ use crate::reclaim_run::{self, Taken};
 use crate::{usage_pass, usage_record};
 
 /// The passes obd can run in-process; `--own-pass` rejects any other.
-pub const SUPPORTED: [PassName; 2] = [PassName::Usage, PassName::Reclaim];
+pub const SUPPORTED: [PassName; 3] = [PassName::Usage, PassName::Reclaim, PassName::Export];
 
 /// The real dependencies of one tick.
 #[derive(Debug)]
@@ -120,7 +120,7 @@ pub struct Ticker {
 }
 
 /// Clears the busy flag when the tick ends, however it ends (a panic included).
-struct BusyGuard(Arc<AtomicBool>);
+pub(crate) struct BusyGuard(pub(crate) Arc<AtomicBool>);
 
 impl Drop for BusyGuard {
     fn drop(&mut self) {

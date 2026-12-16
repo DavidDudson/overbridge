@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ownedPasses, withoutOwned } from "../src/pass-owner";
+import { ownedPasses, ownsWatch, withoutOwned } from "../src/pass-owner";
 
 const alive = () => true;
 const dead = () => false;
@@ -11,6 +11,8 @@ type Case = [name: string, text: string | undefined, alive: (pid: number) => boo
 const cases: Case[] = [
   ["a live owner's passes", marker('"passes":["usage","reap"]'), alive, ["usage", "reap"]],
   ["a dead owner hands them back", marker('"passes":["usage"]'), dead, []],
+  ["the live export is ownable beside the tick passes", marker('"passes":["usage","export"]'), alive, ["usage", "export"]],
+  ["a dead owner hands the export back", marker('"passes":["export"]'), dead, []],
   ["unknown pass names are dropped", marker('"passes":["usage","nap",7]'), alive, ["usage"]],
   ["no passes", marker('"passes":[]'), alive, []],
   ["a stale heartbeat hands them back", `{"pid":42,"at":${NOW - 61_000},"passes":["usage"]}`, alive, []],
@@ -37,9 +39,27 @@ describe("ownedPasses", () => {
   });
 });
 
+describe("ownsWatch", () => {
+  const watch = (at: number | string) => `{"pid":42,"at":${at}}`;
+
+  test.each([
+    ["a live obd with a fresh heartbeat", watch(NOW - 5_000), alive, true],
+    ["a heartbeat just inside the limit", watch(NOW - 60_000), alive, true],
+    ["a stale heartbeat hands the tick back", watch(NOW - 61_000), alive, false],
+    ["a dead obd hands the tick back", watch(NOW - 5_000), dead, false],
+    ["no heartbeat", '{"pid":42}', alive, false],
+    ["a heartbeat that is not a number", watch('"now"'), alive, false],
+    ["malformed json", "{", alive, false],
+    ["no file", undefined, alive, false],
+  ] as [string, string | undefined, (pid: number) => boolean, boolean][])("%s", (_name, text, isAlive, want) => {
+    expect(ownsWatch(text, isAlive, NOW)).toBe(want);
+  });
+});
+
 describe("withoutOwned", () => {
   test("leaves the passes obd does not run, in order", () => {
     expect(withoutOwned(["usage", "reap", "reclaim"], new Set(["usage"]))).toEqual(["reap", "reclaim"]);
     expect(withoutOwned(["usage", "reap"], new Set())).toEqual(["usage", "reap"]);
+    expect(withoutOwned(["usage", "reap"], new Set(["export"]))).toEqual(["usage", "reap"]);
   });
 });

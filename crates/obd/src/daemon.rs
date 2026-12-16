@@ -29,6 +29,8 @@ use crate::version::{BuildId, parse_build_time, resolve_version};
 
 /// How often the daemon checks that its code and its files are still its own.
 pub const SWEEP_TICK: Duration = Duration::from_secs(5);
+/// How often the daemon looks whether the watch tick is due; the tick itself runs on the watch's own beat (`WATCH_TICK_MS`).
+const WATCH_POLL: Duration = Duration::from_secs(10);
 /// How often the idle check runs.
 const IDLE_CHECK: Duration = Duration::from_secs(30);
 /// While streams are open, ask the upstream for its status this often: the TS server counts any request as activity, and
@@ -53,6 +55,8 @@ pub struct Config {
     pub worker_file: Option<PathBuf>,
     /// The passes this daemon runs itself (see `ticker`); empty leaves them all to the TS server.
     pub passes: Vec<crate::pass::PassName>,
+    /// The command that starts `overbridge`, when this daemon runs the watch tick itself; none leaves it to the sidebars.
+    pub watch: Option<Vec<String>>,
 }
 
 /// The TS server behind the daemon.
@@ -93,6 +97,7 @@ impl Config {
             upstream: None,
             worker_file: None,
             passes: Vec::new(),
+            watch: None,
             runtime_dir: env("XDG_RUNTIME_DIR")
                 .filter(|d| !d.is_empty())
                 .map_or_else(|| tmp.to_path_buf(), PathBuf::from),
@@ -121,6 +126,9 @@ pub struct Daemon {
     idle_check: Duration,
     idle_exit: Duration,
     ticker: Option<Arc<crate::ticker::Ticker>>,
+    watch: Option<Arc<crate::watch_run::WatchTimer>>,
+    /// The live stats export, when this daemon owns it and `perf.live-export` leaves it on.
+    export: Option<Arc<crate::export_run::Live>>,
 }
 
 impl Daemon {
@@ -156,6 +164,7 @@ impl Daemon {
                 u.start.clone(),
             )
         });
+        let passes = owned_passes(&cfg.passes, crate::export_run::enabled(&cfg.root));
         let mut core = Core::new(cfg.id.clone(), cfg.pid, Instant::now(), upstream);
         if let Some(file) = &cfg.worker_file {
             core = core.with_worker_file(file.clone());
@@ -168,11 +177,23 @@ impl Daemon {
             bound_inode,
             idle_check: IDLE_CHECK,
             idle_exit: IDLE_EXIT,
-            ticker: (!cfg.passes.is_empty()).then(|| {
+            watch: cfg.watch.clone().map(|shim| {
+                Arc::new(crate::watch_run::WatchTimer::new(
+                    crate::watch_run::WatchRunner {
+                        meta: meta_dir(&cfg.root),
+                        pid: cfg.pid,
+                        shim,
+                    },
+                ))
+            }),
+            export: passes
+                .contains(&crate::pass::PassName::Export)
+                .then(|| crate::export_run::Live::new(meta_dir(&cfg.root), cfg.pid)),
+            ticker: (!passes.is_empty()).then(|| {
                 Arc::new(crate::ticker::Ticker {
                     root: cfg.root.clone(),
                     meta: meta_dir(&cfg.root),
-                    owned: cfg.passes.clone(),
+                    owned: passes.clone(),
                     pid: cfg.pid,
                     interval_ms: crate::usage_record::interval_ms(&cfg.root),
                 })
@@ -205,6 +226,8 @@ impl Daemon {
             idle_check,
             idle_exit,
             ticker,
+            watch,
+            export,
         } = self;
         let mut conns = JoinSet::new();
         let mut idle = tokio::time::interval(idle_check);
@@ -212,6 +235,10 @@ impl Daemon {
         let mut sweep = tokio::time::interval(SWEEP_TICK);
         let mut pass_tick = tokio::time::interval(crate::pass::PASS_TICK);
         pass_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut watch_tick = tokio::time::interval(WATCH_POLL);
+        watch_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut export_tick = tokio::time::interval(crate::export::TICK);
+        export_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let pass_busy = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let pass_last = Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
         let pass_epoch = Instant::now();
@@ -245,6 +272,16 @@ impl Daemon {
                         t.tick(&pass_busy, &pass_last, pass_epoch);
                     }
                 }
+                _ = watch_tick.tick(), if watch.is_some() => {
+                    if let Some(w) = &watch {
+                        w.poll();
+                    }
+                }
+                _ = export_tick.tick(), if export.is_some() => {
+                    if let Some(x) = &export {
+                        x.tick();
+                    }
+                }
                 _ = keepalive.tick() => {
                     if core.events.count() > 0 {
                         let core = Arc::clone(&core);
@@ -263,6 +300,9 @@ impl Daemon {
 
         if let Some(t) = &ticker {
             t.retire();
+        }
+        if let Some(w) = &watch {
+            w.retire();
         }
         core.drain();
         drop(listener);
@@ -283,6 +323,17 @@ impl Daemon {
         }
         release_files(&sock, &pid_file, bound_inode, core.pid);
     }
+}
+
+/// The passes this daemon holds in its marker: the export only while `perf.live-export` leaves it on, since the TS server
+/// stands down for any pass the marker names.
+#[must_use]
+fn owned_passes(asked: &[crate::pass::PassName], live_export: bool) -> Vec<crate::pass::PassName> {
+    asked
+        .iter()
+        .copied()
+        .filter(|p| live_export || *p != crate::pass::PassName::Export)
+        .collect()
 }
 
 /// Why the sweep tick ends the daemon, if it does: its code is gone, or another start took its pid file or socket.
@@ -540,6 +591,7 @@ mod tests {
         Config {
             worker_file: None,
             passes: Vec::new(),
+            watch: None,
             root: root.to_path_buf(),
             stem: "obd".to_owned(),
             id: BuildId {
@@ -804,6 +856,7 @@ mod tests {
         Config {
             worker_file: None,
             passes: Vec::new(),
+            watch: None,
             upstream: Some(UpstreamConfig {
                 stem: "server-ts".to_owned(),
                 start: vec![],

@@ -1,3 +1,5 @@
+import type { BindingPane, Bindings } from "./binding-types";
+import { bindingEntries, paneBindings } from "./bindings";
 import { Keyset, legendEntries, type LegendEntry } from "./keys";
 import { ORCHESTRATION_TABS, orchestrationTab } from "./orchestration";
 import { LOCAL_REVIEW_LABELS } from "./local-review-view";
@@ -51,16 +53,33 @@ const SUBVIEWS: readonly PaneHelp[] = [
   { pane: "worklist", title: "Tickets · frozen", entries: legendEntries(Keyset.frozen, { freeze: "thaw", view: "tickets" }) },
 ];
 
+/** The binding pane behind each pane's main help group; sub-views list none of their own. */
+const BOUND_PANE = new Map<string, BindingPane>([
+  ["worklist", "tickets"],
+  ["prs", "prs"],
+]);
+
 /**
  * The groups to list for the tab `tab`: an orchestration tab's own pane first (with its sub-views), then the sidebar's keys,
- * then the other panes; a workspace tab has no pane, so the sidebar's keys lead.
+ * then the other panes; a workspace tab has no pane, so the sidebar's keys lead. The root config's `bindings` follow the
+ * keys of their pane, and the sidebar's get a group of their own.
  */
-export function helpGroups(tab?: string): HelpGroup[] {
+export function helpGroups(tab?: string, bindings?: Bindings): HelpGroup[] {
   const pane = tab === undefined ? undefined : orchestrationTab(tab)?.pane;
   const known = new Set(ORCHESTRATION_TABS.flatMap((t) => (t.pane ? [t.pane] : [])));
-  const all = [...PANES, ...SUBVIEWS].filter((p) => known.has(p.pane));
+
+  const bound = (p: PaneHelp): PaneHelp => {
+    const target = BOUND_PANE.get(p.pane);
+
+    return target === undefined ? p : { ...p, entries: [...p.entries, ...bindingEntries(paneBindings(bindings, target))] };
+  };
+
+  const all = [...PANES.map(bound), ...SUBVIEWS].filter((p) => known.has(p.pane));
   const mine = all.filter((p) => p.pane === pane);
   const rest = all.filter((p) => p.pane !== pane);
 
-  return [...mine, ...SIDEBAR_GROUPS, ...rest].map(({ title, entries }) => ({ title, entries }));
+  const sidebarBound = bindingEntries(paneBindings(bindings, "sidebar"));
+  const sidebar = sidebarBound.length ? [...SIDEBAR_GROUPS, { title: "Bindings", entries: sidebarBound }] : SIDEBAR_GROUPS;
+
+  return [...mine, ...sidebar, ...rest].map(({ title, entries }) => ({ title, entries }));
 }

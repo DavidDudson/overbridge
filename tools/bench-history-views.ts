@@ -13,7 +13,7 @@ const cli = join(import.meta.dir, "..", "src", "cli.ts");
 const root = mkdtempSync(join(tmpdir(), "history-bench-"));
 const meta = join(root, ".overbridge");
 
-const VIEWS: string[][] = [[], ["--by", "total"], ["--by", "commands"], ["--by", "repo"], ["--by", "calls"], ["--by", "patterns"], ["--by", "output"], ["--by", "retries"], ["--by", "repl"], ["--by", "chains"], ["--by", "failures"], ["--by", "scripts"], ["--by", "gates"], ["--by", "cache"], ["--by", "blocked"], ["--by", "context"], ["--by", "queue"], ["--by", "denials"], ["--by", "errors"], ["--by", "skills"], ["--by", "jobs"], ["--by", "hooks"]];
+const VIEWS: string[][] = [[], ["--by", "total"], ["--by", "commands"], ["--by", "repo"], ["--by", "calls"], ["--by", "patterns"], ["--by", "output"], ["--by", "retries"], ["--by", "repl"], ["--by", "chains"], ["--by", "failures"], ["--by", "scripts"], ["--by", "gates"], ["--by", "cache"], ["--by", "blocked"], ["--by", "context"], ["--by", "queue"], ["--by", "denials"], ["--by", "errors"], ["--by", "skills"], ["--by", "jobs"], ["--by", "hooks"], ["--by", "prs"], ["--by", "usage"], ["--by", "machine"], ["--by", "reviews"]];
 
 const median = (xs: number[]) => xs.toSorted((a, b) => a - b)[Math.floor(xs.length / 2)]!;
 
