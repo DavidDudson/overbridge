@@ -1,11 +1,7 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { recordHistory } from "../src/agent-hook";
+import { describe, expect, test } from "bun:test";
 import { bashPattern, enrichCall, failureClass, outputSize, scriptProfile } from "../src/bash-pattern";
 import { failureMarker } from "../src/check-pass";
-import { type ClaudeRecord, fileStore } from "../src/history";
+import type { ClaudeRecord } from "../src/history";
 
 describe("bashPattern", () => {
   test.each<[string, string]>([
@@ -152,28 +148,3 @@ describe("enrichCall", () => {
   });
 });
 
-describe("recordHistory", () => {
-  let dir: string;
-
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "overbridge-pattern-"));
-  });
-
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
-
-  test("writes the pattern on the start and the size and class on the end", () => {
-    const store = fileStore(dir);
-    const base = { tool_name: "Bash", tool_use_id: "t1", tool_input: { command: "rg -n foo src/a.ts" } };
-
-    recordHistory("w", { ...base, hook_event_name: "PreToolUse" }, store, 1000, dir);
-    recordHistory("w", { ...base, hook_event_name: "PostToolUse", tool_response: { stdout: "a\nb\n", stderr: "" } }, store, 2000, dir);
-    recordHistory("w", { ...base, tool_use_id: "t2", hook_event_name: "PostToolUseFailure", error: "Exit code 2\nunknown option" }, store, 3000, dir);
-
-    const [pre, post, failed] = store.read("w", 0);
-
-    expect(pre).toMatchObject({ event: "PreToolUse", label: "rg", pattern: "rg -n A P.ts" });
-    expect(post).toMatchObject({ event: "PostToolUse", out: 4, lines: 2 });
-    expect(failed).toMatchObject({ event: "PostToolUseFailure", fail: "exit 2: bad flag" });
-    expect(JSON.stringify([pre, post, failed])).not.toContain("foo");
-  });
-});

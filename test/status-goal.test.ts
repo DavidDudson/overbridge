@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { activityFor, nextState, recordState } from "../src/agent-hook";
+import type { JsonObject } from "../src/json";
+import { seedState } from "./helpers/seed-state";
 import { readAgentDetail } from "../src/agent-state";
 import { Cell, progressOf, SECTION_STEP, sectionStep, Stage, STAGES } from "../src/progress";
 import { type Entry, entryLines, Section, stateText } from "../src/sidebar";
@@ -88,62 +89,27 @@ describe("sectionStep", () => {
   });
 });
 
-describe("the hook records goal and action", () => {
-  const prompt = (t: number, text: string) => recordState(meta, "w", "busy", t, [], undefined, undefined, activityFor("UserPromptSubmit", { prompt: text }));
-  const pre = (t: number, tool: string, command?: string) => recordState(meta, "w", "busy", t, [], undefined, undefined, activityFor("PreToolUse", { tool_name: tool, tool_input: command ? { command } : {} }));
-  const post = (t: number) => recordState(meta, "w", "busy", t, [], undefined, undefined, activityFor("PostToolUse", { tool_name: "Read" }));
+describe("the card reads goal and action from the state file", () => {
+  const seed = (record: JsonObject) => seedState(meta, "w", { state: "busy", at: 1000, since: 1000, ...record });
 
-  test("a prompt sets the goal, a call its action and start; the end of the call clears only the action", () => {
-    prompt(1000, "/resolve-feedback u");
-    pre(1100, "Read");
-    expect(readAgentDetail("w", 1200)).toMatchObject({ state: "busy", goal: "resolving feedback", action: "Read", actionSince: 1100, since: 1000 });
-    post(1300);
-    const after = readAgentDetail("w", 1400);
-    expect(after?.goal).toBe("resolving feedback");
-    expect(after?.action).toBeUndefined();
-  });
-
-  test("each call restarts the call timer, even the same tool twice within the rewrite window", () => {
-    pre(1000, "Read");
-    pre(1500, "Read");
-    expect(readAgentDetail("w", 1600)?.actionSince).toBe(1500);
-  });
-
-  test("a prompt with no goal clears the last one; a stop clears both", () => {
-    prompt(1000, "/merge-main");
-    prompt(5000, "carry on");
-    expect(readAgentDetail("w", 5100)?.goal).toBeUndefined();
-    prompt(6000, "/merge-main");
-    pre(6100, "Edit");
-    recordState(meta, "w", "done", 7000);
-    expect(readAgentDetail("w", 7100)).toMatchObject({ state: "done" });
-    expect(readAgentDetail("w", 7100)?.goal).toBeUndefined();
-    expect(readAgentDetail("w", 7100)?.action).toBeUndefined();
-  });
-
-  test("a wait keeps the goal and the call it is blocked on", () => {
-    prompt(1000, "/ship-pr");
-    pre(1100, "Bash", "git push");
-    recordState(meta, "w", "waiting", 1200, [], undefined, "Bash");
-    expect(readAgentDetail("w", 1300)).toMatchObject({ state: "waiting", goal: "shipping", action: "Bash:git" });
+  test("a goal, a call and its start read back; a record without them has none", () => {
+    seed({ goal: "resolving feedback", action: "Read", actionSince: 1100 });
+    expect(readAgentDetail("w", 1200)).toMatchObject({ state: "busy", goal: "resolving feedback", action: "Read", actionSince: 1100 });
+    seed({ goal: "resolving feedback" });
+    expect(readAgentDetail("w", 1400)?.action).toBeUndefined();
+    seed({});
+    expect(readAgentDetail("w", 1400)?.goal).toBeUndefined();
   });
 
   test("every goal reads back from the state file unchanged", () => {
     for (const goal of Object.values(Goal)) {
-      recordState(meta, "w", "busy", 1000, [], undefined, undefined, { goal });
+      seed({ goal });
       expect(readAgentDetail("w", 1100)?.goal).toBe(goal);
-      recordState(meta, "w", "done", 1200);
     }
   });
 
-  test("a tool starting while the card waits on the user leaves the wait alone", () => {
-    expect(nextState("PreToolUse", undefined, "waiting")).toBeUndefined();
-    expect(nextState("PreToolUse", undefined, "busy")).toBe("busy");
-  });
-
   test("a call whose end never came drops off the card after half an hour", () => {
-    pre(1000, "Bash", "sleep 1");
-    recordState(meta, "w", "waiting", 1000);
+    seed({ state: "waiting", action: "Bash:sleep", actionSince: 1000 });
     expect(readAgentDetail("w", 1000 + 29 * 60_000)?.action).toBe("Bash:sleep");
     expect(readAgentDetail("w", 1000 + 31 * 60_000)?.action).toBeUndefined();
   });

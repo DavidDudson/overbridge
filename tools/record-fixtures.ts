@@ -2,11 +2,11 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { FIXTURES_DIR, mcpTable, record } from "./proto-fixtures";
 
-// Regenerates the hook and mcp fixtures (other folders under proto/fixtures have their own recorders): run it after a behaviour change, then review the diff.
+// Regenerates the mcp fixtures (the guard, orchestrator, agy and hook folders are frozen and edited by hand): run it after a behaviour change, then review the diff.
 // Record first: a case that throws must not leave the committed fixtures deleted.
 const fixtures = await record();
 
-for (const kind of ["hook", "mcp"]) rmSync(join(FIXTURES_DIR, kind), { recursive: true, force: true });
+rmSync(join(FIXTURES_DIR, "mcp"), { recursive: true, force: true });
 
 for (const f of fixtures) {
   const path = join(FIXTURES_DIR, f.path);

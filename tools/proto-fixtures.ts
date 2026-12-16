@@ -1,14 +1,11 @@
 /**
  * Golden fixtures for the Rust port: each file in `proto/fixtures` holds one input and what the TypeScript
- * implementation did with it. `bun tools/record-fixtures.ts` records the hook and mcp ones; `test/proto-fixtures.test.ts`
- * replays them, and the Rust crates read the same files. The guard, orchestrator and agy folders were recorded from the
- * TypeScript guard before it was removed: the Rust crates own them now, and a rule change edits the JSON with its test. Inputs are synthetic: no real prompt or command text.
+ * implementation did with it. `bun tools/record-fixtures.ts` records the mcp ones; `test/proto-fixtures.test.ts`
+ * replays them, and the Rust crates read the same files. The guard, orchestrator, agy and hook folders were recorded from the
+ * TypeScript hooks before they were removed: the Rust crates own them now, and a rule change edits the JSON with its test. Inputs are synthetic: no real prompt or command text.
  */
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
-import { AgentKind } from "../src/agent-kind";
-import { recordHook } from "../src/agent-hook";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import type { JsonObject, JsonValue } from "../src/json";
 import { handle, type Who } from "../src/mcp";
 
@@ -17,7 +14,7 @@ import { EXAMPLES, HINTS, TOOLS } from "../src/native-tools";
 export const FIXTURES_DIR = join(import.meta.dir, "..", "proto", "fixtures");
 
 
-type HookPayload = Parameters<typeof recordHook>[0];
+type HookPayload = JsonObject & { hook_event_name: string };
 
 export interface HookCase {
   name: string;
@@ -33,30 +30,6 @@ export interface McpCase {
   /** What the faked CLI answers to every call; absent, it exits 0 printing its argv as JSON. */
   exec?: { code: number; stdout: string; stderr?: string };
 }
-
-export const HOOK_CASES: HookCase[] = [
-  { name: "session-start-startup", input: { hook_event_name: "SessionStart", source: "startup", cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "session-start-resume", input: { hook_event_name: "SessionStart", source: "resume", cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "user-prompt-submit", input: { hook_event_name: "UserPromptSubmit", prompt: "synthetic prompt", cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "user-prompt-submit-slash", input: { hook_event_name: "UserPromptSubmit", prompt: "/overbridge:resolve-feedback 12", cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "user-prompt-submit-watch", input: { hook_event_name: "UserPromptSubmit", prompt: "overbridge watch: CI failed on a branch", cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "user-prompt-submit-secret", input: { hook_event_name: "UserPromptSubmit", prompt: "deploy with API_KEY=abc123xyz and https://me:pw@host/x caf\u{e9}\n<task-notification>", cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "pre-tool-use-bash", input: { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "ls" }, tool_use_id: "t1", cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "pre-tool-use-read", input: { hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: "/w/ws1/app/a.ts" }, tool_use_id: "t2", cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "post-tool-use-bash", input: { hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "ls" }, tool_response: { stdout: "a\nb\n" }, tool_use_id: "t1", cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "post-tool-use-edit", input: { hook_event_name: "PostToolUse", tool_name: "Edit", tool_input: { file_path: "/w/ws1/app/a.ts", old_string: "a", new_string: "b" }, tool_response: { filePath: "/w/ws1/app/a.ts" }, tool_use_id: "t3", cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "post-tool-use-failure", input: { hook_event_name: "PostToolUseFailure", tool_name: "Bash", tool_input: { command: "false" }, error: "exit 1", tool_use_id: "t4", cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "post-tool-use-bash-cat", input: { hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "cat src/a.ts" }, tool_response: { stdout: "x\n" }, tool_use_id: "t5", cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "post-tool-use-bash-rg", input: { hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "rg -n foo src/a.ts" }, tool_response: { stdout: "src/a.ts:1:foo\n" }, tool_use_id: "t6", cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "notification-permission", input: { hook_event_name: "Notification", notification_type: "permission_prompt", message: "needs permission to use Bash", cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "notification-idle", input: { hook_event_name: "Notification", notification_type: "idle_prompt", message: "waiting for your input", cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "stop", input: { hook_event_name: "Stop", stop_hook_active: false, cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "session-end", input: { hook_event_name: "SessionEnd", reason: "other", cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "pre-compact-manual", input: { hook_event_name: "PreCompact", trigger: "manual", cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "post-compact", input: { hook_event_name: "PostCompact", trigger: "manual", cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "subagent-start", input: { hook_event_name: "SubagentStart", agent_id: "a1", cwd: "/w/ws1/app", session_id: "s1" } },
-  { name: "subagent-stop", input: { hook_event_name: "SubagentStop", agent_id: "a1", cwd: "/w/ws1/app", session_id: "s1" } },
-];
 
 const call = (id: number, name: string, args: JsonObject): McpRequest => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
 
@@ -190,55 +163,6 @@ export function mcpTable(): JsonValue {
 /** Clock readings and generated ids, so a recorded file never differs between runs. */
 const normalize = (text: string) => text.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "<uuid>").replace(/\d{12,}/g, "<ms>").replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, "<iso>");
 
-/** Every file under `dir` as relative path → normalized text. */
-export function snapshot(dir: string): JsonObject {
-  const out: JsonObject = {};
-
-  const walk = (d: string) => {
-    for (const name of readdirSync(d).sort()) {
-      const p = join(d, name);
-
-      if (statSync(p).isDirectory()) walk(p);
-      else out[relative(dir, p)] = normalize(readFileSync(p, "utf8"));
-    }
-  };
-
-  walk(dir);
-
-  return out;
-}
-
-export interface HookResult {
-  reply: JsonValue;
-  files: JsonObject;
-}
-
-const ENV_KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_NAME"] as const;
-
-/** Run one hook payload in a fresh workspace root; the reply is what the hook prints, `files` is what it wrote under `.overbridge`. */
-export async function runHook(c: HookCase): Promise<HookResult> {
-  const tmp = realpathSync(mkdtempSync(join(tmpdir(), "proto-hook-")));
-  const saved = ENV_KEYS.map((k) => process.env[k]);
-
-  try {
-    mkdirSync(join(tmp, ".overbridge"), { recursive: true });
-    process.env.OVERBRIDGE_ROOT = tmp;
-    process.env.OVERBRIDGE_NAME = "ws1";
-
-    const reply = await recordHook(c.input, AgentKind.Claude);
-
-    return { reply: reply === undefined ? null : toJson(reply), files: snapshot(join(tmp, ".overbridge")) };
-  } finally {
-    ENV_KEYS.forEach((k, i) => {
-      const v = saved[i];
-
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    });
-    rmSync(tmp, { recursive: true, force: true });
-  }
-}
-
 /** One fixture file: its path under `proto/fixtures` and its JSON. */
 export interface Fixture {
   path: string;
@@ -247,8 +171,6 @@ export interface Fixture {
 
 export async function record(): Promise<Fixture[]> {
   const out: Fixture[] = [];
-
-  for (const c of HOOK_CASES) out.push({ path: `hook/${c.name}.json`, json: toJson({ name: c.name, input: c.input, expect: await runHook(c) }) });
 
   // an absent exec is undefined, which JSON leaves out, so the key order stays name, who, requests, exec, expect
   for (const c of MCP_CASES) out.push({ path: `mcp/${c.name}.json`, json: toJson({ name: c.name, who: c.who, requests: c.requests, exec: c.exec, expect: await runMcp(c) }) });

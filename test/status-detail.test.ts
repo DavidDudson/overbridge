@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { recordState, waitingTool } from "../src/agent-hook";
+import { seedState } from "./helpers/seed-state";
 import { agentStatePath, markSubagent, readAgentDetail } from "../src/agent-state";
 import { cacheIsStale, durationText, type Entry, entryLines, Section, STALE_CACHE_MS, stateText, workspacesTitle } from "../src/sidebar";
 
@@ -75,15 +75,14 @@ describe("stale cache", () => {
 
 describe("hook record", () => {
   test("since survives rewrites of the same state and resets on a change", () => {
-    recordState(meta, "w", "busy", 1000);
-    recordState(meta, "w", "busy", 5000);
+    seedState(meta, "w", { state: "busy", at: 5000, since: 1000 });
     expect(readAgentDetail("w", 6000)?.since).toBe(1000);
-    recordState(meta, "w", "waiting", 7000, [], undefined, "Bash");
+    seedState(meta, "w", { state: "waiting", at: 7000, since: 7000, tool: "Bash" });
     const d = readAgentDetail("w", 8000);
     expect(d).toMatchObject({ state: "waiting", since: 7000, tool: "Bash", agents: 0 });
   });
   test("tool shows only with waiting", () => {
-    recordState(meta, "w", "busy", 1000, [], undefined, "Bash");
+    seedState(meta, "w", { state: "busy", at: 1000, since: 1000, tool: "Bash" });
     expect(readAgentDetail("w", 2000)?.tool).toBeUndefined();
   });
   test("an old record without since falls back to at", () => {
@@ -92,17 +91,11 @@ describe("hook record", () => {
     expect(readAgentDetail("w", 5000)?.since).toBe(4000);
   });
   test("agents counts subagents and live background shells", () => {
-    recordState(meta, "w", "done", Date.now(), [111, 222]);
+    seedState(meta, "w", { state: "done", at: Date.now(), since: Date.now(), bg: [111, 222] });
     markSubagent(meta, "w", "a1");
     expect(readAgentDetail("w", Date.now(), (p) => p === 111)).toMatchObject({ state: "bg", agents: 2 });
   });
-  test("waitingTool reads the payload, else the prompt message", () => {
-    expect(waitingTool({ tool_name: "Edit" })).toBe("Edit");
-    expect(waitingTool({ message: "Claude needs your permission to use Bash" })).toBe("Bash");
-    expect(waitingTool({ message: "Claude is waiting for your input" })).toBeUndefined();
-  });
-  test("a tool name with control characters is dropped, by the hook and by the reader", () => {
-    expect(waitingTool({ tool_name: "Ba\x1b[2Jsh" })).toBeUndefined();
+  test("a tool name with control characters is dropped by the reader", () => {
     mkdirSync(join(meta, "agent"), { recursive: true });
     writeFileSync(agentStatePath(meta, "w"), JSON.stringify({ state: "waiting", at: Date.now(), tool: "Ba\x1b]0;x\x07sh" }));
     expect(readAgentDetail("w")?.tool).toBeUndefined();

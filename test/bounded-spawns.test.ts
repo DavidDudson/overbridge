@@ -12,7 +12,6 @@ const WINDOW = 12;
 
 /** Spawns that may stay unbounded, per file: interactive children and detached launchers that nobody awaits. The count may only go down. */
 const ALLOWED = new Map(Object.entries({
-  "src/agent-hook.ts": 1,
   "src/apps.ts": 3,
   "src/check-hold-run.ts": 1,
   "src/check-queue.ts": 1,
