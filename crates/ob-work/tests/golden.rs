@@ -149,6 +149,105 @@ fn phase_writes_what_typescript_writes() {
     assert_eq!(shown(&w, &file), want("phase-implement.txt"));
 }
 
+/// A source repo with one commit on `main`, for a clone.
+fn source(dir: &Path) -> PathBuf {
+    let src = dir.join("src");
+    let git = |args: &[&str]| {
+        let ok = std::process::Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args(args)
+            .current_dir(&src)
+            .status()
+            .unwrap()
+            .success();
+
+        assert!(ok, "{args:?}");
+    };
+
+    std::fs::create_dir_all(&src).unwrap();
+    git(&["init", "-q", "-b", "main"]);
+    git(&["commit", "-q", "--allow-empty", "-m", "one"]);
+
+    src
+}
+
+#[test]
+fn init_and_repo_add_write_what_typescript_writes() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().canonicalize().unwrap();
+    let root = base.join("root");
+    let src = source(&base);
+    let w = World {
+        _dir: dir,
+        env: Env {
+            cwd: base.clone(),
+            root: root.clone(),
+            name: None,
+        },
+        root,
+        host: Host {
+            home: base.clone(),
+            claude_config_dir: None,
+        },
+    };
+    let url = src.to_str().unwrap();
+    let words = |args: &[&str]| -> (Exit, String, String) {
+        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let exit = run(
+            &w.env,
+            &args,
+            &mut Io {
+                now_ms: 0,
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+        let show = |b: Vec<u8>| {
+            String::from_utf8(b)
+                .unwrap()
+                .replace(w.root.to_str().unwrap(), "<ROOT>")
+                .replace(url, "<SRC>")
+        };
+
+        (exit, show(out), show(err))
+    };
+
+    assert_eq!(
+        words(&["init"]),
+        (Exit::Code(0), want("init.txt"), String::new())
+    );
+    assert_eq!(
+        words(&["repo", "add", "alpha", url, "--branch", "main"]),
+        (Exit::Code(0), String::new(), want("repo-add-alpha.txt"))
+    );
+    assert_eq!(
+        words(&["repo", "add", "beta", url]),
+        (Exit::Code(0), String::new(), want("repo-add-beta.txt"))
+    );
+    assert_eq!(
+        shown(
+            &w,
+            &std::fs::read_to_string(w.root.join("repos.toml")).unwrap()
+        )
+        .replace(url, "<SRC>"),
+        want("repos-after-add.toml")
+    );
+    // a taken or bad name, and a usage error, are TypeScript's to word
+    for args in [
+        ["repo", "add", "beta", url].as_slice(),
+        ["repo", "add", "bad name", url].as_slice(),
+        ["repo", "add", "only-name"].as_slice(),
+        ["init", "extra"].as_slice(),
+    ] {
+        assert_eq!(
+            words(args),
+            (Exit::Fallback, String::new(), String::new()),
+            "{args:?}"
+        );
+    }
+}
+
 /// What the server answers a `gh` read: the reply file both sides replay.
 struct Replay(String);
 
@@ -163,7 +262,10 @@ fn gh_prints_what_typescript_prints() {
     let reply = want("gh-reply.json");
 
     for (args, file) in [
-        (["issues", "12", "13", "--repo", "acme/app"].as_slice(), "gh-issues.txt"),
+        (
+            ["issues", "12", "13", "--repo", "acme/app"].as_slice(),
+            "gh-issues.txt",
+        ),
         (
             ["issues", "12", "13", "--repo", "acme/app", "--json"].as_slice(),
             "gh-issues-json.txt",
@@ -198,7 +300,7 @@ fn every_route_has_a_golden_case() {
     let cased: Vec<&str> = CASES
         .iter()
         .filter_map(|(args, _)| args.first().copied())
-        .chain(["phase", "gh"])
+        .chain(["phase", "gh", "init", "repo", "add"])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES
         .iter()

@@ -25,7 +25,6 @@ repos.toml          # registry: [repos.<name>] url = "...", default_branch = "..
 overbridge init                                   # once
 overbridge repo add <name> <git-url> [--branch main]
 overbridge repo ls
-overbridge sync                                   # fetch all bare repos
 
 overbridge start <repo> <id>                      # workspace named for the item (ENG-123, gh-app-12), on its
                                           # branch, in a new tab running /loop-item; focuses an existing
