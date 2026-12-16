@@ -336,7 +336,7 @@ or ~/.claude; install, update and rm refuse to run under Claude, so run them fro
 
 Hooks
   overbridge guard                              Claude PreToolUse hook (reads JSON on stdin)
-  overbridge mcp                                removed: the tool server is the Rust ob mcp
+  overbridge mcp                                run the tool server (the Rust ob mcp)
   overbridge native-tools ls|md|json|coverage [--hours n]  the tools (md: the skill's table, json: the table for Rust), and how much of the Bash history of overbridge calls they cover
 
 Extending
@@ -1522,9 +1522,15 @@ async function runCommand(argv: string[]): Promise<number> {
         return 1;
       }
 
-      const child = Bun.spawn({ cmd: [bin, "mcp"], stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+      try {
+        const child = Bun.spawn({ cmd: [bin, "mcp"], stdin: "inherit", stdout: "inherit", stderr: "inherit" });
 
-      return await child.exited;
+        return await child.exited;
+      } catch (e) {
+        console.error(`overbridge mcp: cannot start ${bin}: ${e instanceof Error ? e.message : String(e)}`);
+
+        return 127;
+      }
     }
 
     case "admin": {
