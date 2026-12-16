@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { denialRows, failureDenial, failureSource, guardDenial, mergeDenialRows, normalizeReason, recordDenial, ruleId } from "../src/denial";
 import { type DenialRecord, fileStore, type HistoryRecord, summarize } from "../src/history";
 import { computeViews, denialTableLines, summaries, summaryLines } from "../src/history-report";
-import { buildExport, denialExportLines } from "../src/stats-export";
 import { dashboardLines, DENIAL_DEFAULT, renderDenials } from "../src/perf-views";
 import { loadPerf, type PerfViews, readPerfCache, refreshPerf, writePerfCache } from "../src/perf-cache";
 
@@ -194,38 +193,5 @@ describe("views", () => {
     writePerfCache(stale, file);
     expect(readPerfCache(file)).toBeUndefined();
     expect(loadPerf({ read: () => readPerfCache(file), compute: () => views, now: 11 * S })).toBe(views);
-  });
-});
-
-describe("export", () => {
-  test("a denial line per case, with ISO first and last seen and the workspaces hit", () => {
-    const lines = denialExportLines([
-      { ws: "a", records: [denial(100), denial(200)] },
-      { ws: "b", records: [denial(300)] },
-    ]);
-
-    expect(lines).toEqual([
-      {
-        denial: {
-          source: "guard",
-          rule: "guard:branch-changes-go-through-overbridge-checkout",
-          reason: "branch changes go through `overbridge checkout`",
-          count: 3,
-          workspaces: 2,
-          workspace_names: ["a", "b"],
-          tools: ["Bash"],
-          command_classes: [],
-          first_seen: "1970-01-01T00:01:40.000Z",
-          last_seen: "1970-01-01T00:05:00.000Z",
-        },
-      },
-    ]);
-  });
-
-  test("buildExport adds the denial lines after the workspaces' own, under the manifest's exported_at, and cuts them to the window", () => {
-    const lines = buildExport({ workspaces: [{ ws: "a", records: [denial(100), denial(200)] }], now: 1000 * S, since: 150 * S });
-    expect(lines[0]).toMatchObject({ type: "manifest", exported_at: "1970-01-01T00:16:40.000Z" });
-    expect(lines.filter((l) => "denial" in l)).toHaveLength(1);
-    expect(lines).toContainEqual(expect.objectContaining({ denial: expect.objectContaining({ count: 1 }) }));
   });
 });

@@ -94,7 +94,7 @@
       }
     },
     "prices": {
-      "description": "What each model costs, in USD per million tokens, so `overbridge history`, the Stats (@perf) tab and `overbridge stats export` can show cost. A key is a model name or a prefix of one (`claude-sonnet-5-5` also prices a dated id of it); the longest match wins. Nothing is built in, because prices change: with no price for a model its turns have no cost (shown as n/a), never 0. Cache prices left out leave a turn that used that kind of token unpriced. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "What each model costs, in USD per million tokens, so `overbridge history`, the Stats (@perf) tab and `ob stats export` can show cost. A key is a model name or a prefix of one (`claude-sonnet-5-5` also prices a dated id of it); the longest match wins. Nothing is built in, because prices change: with no price for a model its turns have no cost (shown as n/a), never 0. Cache prices left out leave a turn that used that kind of token unpriced. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "object",
       "additionalProperties": {
         "type": "object",
@@ -116,7 +116,7 @@
       "properties": {
         "idle-days": { "description": "A workspace claim with no turn in this many days is listed in the Stats (@perf) dashboard as an icebox candidate. Default: 7.", "type": "integer", "minimum": 1 },
         "usage-interval-seconds": { "description": "Seconds between the per-workspace and machine usage samples the Stats (@perf) usage and machine views are built from. The server samples every 10 s, so less than 10 behaves as 10. Default: 60.", "type": "integer", "minimum": 1 },
-        "live-export": { "description": "Whether overbridge serve keeps the stats export (<meta>/export/overbridge-stats.jsonl) current. false leaves it to overbridge stats export. Default: true.", "type": "boolean" }
+        "live-export": { "description": "Whether overbridge serve keeps the stats export (<meta>/export/overbridge-stats.jsonl) current. false leaves it to ob stats export. Default: true.", "type": "boolean" }
       }
     },
     "working-hours": {
