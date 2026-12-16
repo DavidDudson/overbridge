@@ -1,8 +1,8 @@
 //! The rows of `overbridge prs refresh` and `reviews refresh`: the twins of `src/prs-refresh.ts`, `src/pr-batch.ts` (`mapPr`),
 //! `src/review-batch.ts` and `src/prlist-probe.ts`.
 //!
-//! A reply shape TypeScript would trip over, or a value JavaScript would print differently from `serde_json`, is
-//! [`Bad::Unsupported`]: the refresh is left to TypeScript before it writes anything.
+//! A value JavaScript would print or order differently from `serde_json` is [`Bad::Unsupported`]: the refresh is left to
+//! TypeScript before it writes anything. A reply shape TypeScript would trip over is a failed read (`shape()`).
 
 use serde_json::{Map, Value, json};
 
@@ -245,6 +245,12 @@ fn first_error(body: &Value) -> Option<String> {
     let first = object(Some(body))?.get("errors")?.as_array()?.first()?;
 
     owned(object(Some(first))?, "message")
+}
+
+/// A reply that is not the shape the reader expects. TypeScript's cache error there is the JavaScript engine's text, which
+/// this does not reproduce on purpose: the note names the cause instead.
+pub(crate) fn shape() -> Bad {
+    Bad::Error("unexpected reply shape".to_owned())
 }
 
 /// A JSON integer JavaScript prints as `serde_json` does.
@@ -967,6 +973,22 @@ mod tests {
                 (json!("team"), Some(json!("Acme/core"))),
                 (json!("direct"), None)
             ]
+        );
+    }
+
+    #[test]
+    fn a_reply_of_the_wrong_shape_is_a_failed_read_with_a_note() {
+        let odd =
+            r#"{"data":{"search":{"nodes":[{"number":1,"repository":{"nameWithOwner":"a/b"}}]}}}"#;
+        let wrong_type = r#"{"data":{"search":{"nodes":"x"}}}"#;
+
+        assert_eq!(
+            rows_from_reviews(odd, "me"),
+            Err(Bad::Error("unexpected reply shape".to_owned()))
+        );
+        assert_eq!(
+            rows_from_reviews(wrong_type, "me"),
+            Err(Bad::Error("unexpected reply shape".to_owned()))
         );
     }
 }
