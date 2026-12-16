@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// `proto/native-tools.json`, as committed.
-pub const TABLE_JSON: &str = include_str!("../../../proto/native-tools.json");
+pub(crate) const TABLE_JSON: &str = include_str!("../../../proto/native-tools.json");
 
 /// Who may call a tool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,7 +108,8 @@ impl Table {
     }
 
     /// The full MCP name of tool `name`.
-    pub fn mcp_name(&self, name: &str) -> String {
+    #[cfg(test)]
+    pub(crate) fn mcp_name(&self, name: &str) -> String {
         format!("mcp__{}__{name}", self.server)
     }
 }
