@@ -275,6 +275,10 @@ pub struct Probe<'a> {
 
 /// `slugOfDir`: the `origin` remote of the repo checked out in `dir`, a local read.
 fn remote_slug(dir: &Path) -> Option<String> {
+    // `git -C` of a folder that is not there fails, so skip the process
+    if !dir.is_dir() {
+        return None;
+    }
     let out = Command::new("git")
         .arg("-C")
         .arg(dir)
