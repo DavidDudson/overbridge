@@ -12,7 +12,7 @@ pub mod git;
 pub mod help;
 mod js_text;
 pub mod logs;
-mod native_tools;
+pub mod native_tools;
 pub mod natural;
 pub mod prlist_refresh;
 pub mod prlist_rows;
