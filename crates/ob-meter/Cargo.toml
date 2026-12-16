@@ -1,0 +1,20 @@
+[package]
+name = "ob-meter"
+description = "Per-process job cost counters: cpu time, children and gh calls started, and the failed flag"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+rustix.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true

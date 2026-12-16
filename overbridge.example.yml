@@ -146,8 +146,9 @@ icebox:
 # agent:
 #   zero-comments: true
 
-# Decorators add badges, a sort (`s`) and groups (`b`) to the sidebar's workspace cards: a command reads the workspaces
-# as JSON on stdin and prints { "<workspace>": { "badges": [{ "text", "color" }], "sort": n, "group": "name" } }.
+# Decorators add badges, a sort (`s`) and groups (`b`) to the sidebar's workspace cards, and with `lists` badges and
+# columns to the Tickets and Pull Requests lists: a command reads a list's rows as JSON on stdin and prints
+# { "<row key>": { "badges": [{ "text", "color" }], "sort": n, "group": "name", "fields": { "<column>": "text" } } }.
 # Root config.yml only; a repo's overbridge.yml cannot set it. See the README's Decorators section.
 # decorators:
 #   - id: notes
@@ -155,6 +156,7 @@ icebox:
 #     timeout-seconds: 10
 #     refresh-seconds: 60
 #     groups: [MINE, REVIEWING, SIDE]
+#     lists: [workspaces, tickets, prs]   # default [workspaces]: the sidebar's cards only
 
 # Your own tmux lines, sourced last by the server config `overbridge up` writes (bindings, options; base-index stays 0).
 # Absolute, ~/ or relative to the root. Root config.yml only; a repo's overbridge.yml cannot set it. See the README's tmux note.

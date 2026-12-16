@@ -9,6 +9,7 @@ import { doingOf, watchActivity, type WsCell, wsText } from "./pr-workspace";
 import { bold, boxBottom, boxRow, boxTop, cell, colorize, dim, fit, inverse, textWidth } from "./term";
 import { ICON } from "./icons";
 import { ownRow, prsIn, stackPrefix, withLayers, withoutLayers } from "./pr-stacks";
+import { fieldCells, fieldColumns, fieldHeader, paintedTail, plainCell, titleCell } from "./decor-lists";
 
 /** How one PR list draws itself. `order` is the rows in cursor order, which is how the pane indexes them. */
 export interface PrView {
@@ -159,7 +160,7 @@ export function detailLine(row: PrRow | undefined, watch: ViewState["watch"], ce
 }
 
 /** The Pull Requests panel as screen rows: PRs in sections by stage, each with what to do next. Pure, so it is snapshot-tested. */
-function render(rows: readonly PrRow[], { selected, offset, height, width, message, now, silenced = new Set(), watch, workspaces, bound = "" }: ViewState): string[] {
+function render(rows: readonly PrRow[], { selected, offset, height, width, message, now, silenced = new Set(), watch, workspaces, bound = "", decor }: ViewState): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - PRS_CHROME);
   const markOf = (r: PrRow | undefined) => (r ? watch?.marks.get(r.url) : undefined);
@@ -167,7 +168,9 @@ function render(rows: readonly PrRow[], { selected, offset, height, width, messa
   const room = inner - BEFORE_WIDTH - NEXT_WIDTH - 2 - MIN_TITLE;
   const showMerge = room >= MERGE_WIDTH + 1;
   const showWs = showMerge && room >= MERGE_WIDTH + WS_WIDTH + 2;
-  const head = `${cell("repo", 20)} ${cell("#", 5)} ${cell("", 2)} ${cell("cop", 3)} ${cell("rab", 3)} ${cell("age", 4)} ${showMerge ? `${cell("merge", MERGE_WIDTH)} ` : ""}${showWs ? `${cell("workspace", WS_WIDTH)} ` : ""}${cell("next", NEXT_WIDTH)} title`;
+  // a decorator's columns take what the title can spare beyond MIN_TITLE, after the pane's own columns
+  const fields = fieldColumns(decor, inner - BEFORE_WIDTH - NEXT_WIDTH - 2 - (showMerge ? MERGE_WIDTH + 1 : 0) - (showWs ? WS_WIDTH + 1 : 0), MIN_TITLE);
+  const head = `${cell("repo", 20)} ${cell("#", 5)} ${cell("", 2)} ${cell("cop", 3)} ${cell("rab", 3)} ${cell("age", 4)} ${showMerge ? `${cell("merge", MERGE_WIDTH)} ` : ""}${showWs ? `${cell("workspace", WS_WIDTH)} ` : ""}${cell("next", NEXT_WIDTH)} ${fieldHeader(fields)}title`;
   const out: string[] = [boxTop("Pull Requests", width), boxRow(dim(fit(head, inner)))];
   const visible = linesOf(rows).slice(offset, offset + body);
 
@@ -191,14 +194,16 @@ function render(rows: readonly PrRow[], { selected, offset, height, width, messa
 
     // widths are measured on plain text, so the colour goes on after each cell is fitted
     const before = [cell(r.repo.slice(0, 20), 20), cell(String(r.number), 5), cell(watchIcon(markOf(r)), 2), cell(botIcon(r.bots, "Copilot"), 3), cell(botIcon(r.bots, "CodeRabbit"), 3), cell(age(r.updatedAt, now), 4)].join(" ");
-    const titleWidth = Math.max(0, inner - textWidth(before) - NEXT_WIDTH - 2 - (showMerge ? MERGE_WIDTH + 1 : 0) - (showWs ? WS_WIDTH + 1 : 0));
-    const title = fit(silencedTitle(`${stackPrefix(r)}${r.title}`, silenced.has(r.url)), titleWidth);
-    const draw = (nextText: string, mergeText = mergeCell) => `${before} ${showMerge ? `${mergeText} ` : ""}${wsCell}${nextText} ${title}`;
+    const extra = decor?.rows.get(r.url);
+    const cells = fieldCells(fields, extra);
+    const titleWidth = Math.max(0, inner - textWidth(before) - NEXT_WIDTH - 2 - (showMerge ? MERGE_WIDTH + 1 : 0) - (showWs ? WS_WIDTH + 1 : 0) - textWidth(cells));
+    const titled = titleCell(silencedTitle(`${stackPrefix(r)}${r.title}`, silenced.has(r.url)), extra?.badges ?? [], titleWidth);
+    const draw = (nextText: string, mergeText = mergeCell, title = titled.title) => `${before} ${showMerge ? `${mergeText} ` : ""}${wsCell}${nextText} ${cells}${title}`;
 
-    // the next step is coloured when it is mine to take; a selected or quiet row is drawn as one piece
-    if (isSelected) out.push(boxRow(inverse(draw(nextCell))));
-    else if (quiet) out.push(boxRow(dim(draw(nextCell))));
-    else out.push(boxRow(draw(needsMe(r) ? bold(colorize(nextCell, STAGE_LOOK[stageOf(r)].color)) : dim(nextCell), colorize(mergeCell, merge.ok ? "green" : merge.label === "conflict" ? "red" : "grey"))));
+    // the next step is coloured when it is mine to take; a selected or quiet row is drawn as one piece, its badges with it
+    if (isSelected) out.push(boxRow(inverse(draw(nextCell, mergeCell, plainCell(titled)))));
+    else if (quiet) out.push(boxRow(dim(draw(nextCell, mergeCell, plainCell(titled)))));
+    else out.push(boxRow(`${draw(needsMe(r) ? bold(colorize(nextCell, STAGE_LOOK[stageOf(r)].color)) : dim(nextCell), colorize(mergeCell, merge.ok ? "green" : merge.label === "conflict" ? "red" : "grey"))}${titled.badges.length ? paintedTail(titled) : ""}`));
   }
 
   for (let i = visible.length; i < body; i++) out.push(boxRow(rows.length === 0 && i === 0 ? dim(fit(EMPTY, inner)) : fit("", inner)));

@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   cleanText,
   compareByDecor,
+  listsOf,
+  specsFor,
   type Decor,
   decorError,
   type DecorInput,
@@ -53,12 +55,23 @@ describe("decorators config", () => {
   });
 
   test("each problem is named: shape, id, duplicate, limits, unknown keys", () => {
-    expect(() => rootLayersFrom({ decorators: "x" }, "config.yml")).toThrow("decorators: expected a list of { id, run, timeout-seconds?, refresh-seconds?, groups? }");
+    expect(() => rootLayersFrom({ decorators: "x" }, "config.yml")).toThrow("decorators: expected a list of { id, run, timeout-seconds?, refresh-seconds?, groups?, lists? }");
     expect(() => rootLayersFrom({ decorators: [{ id: "-x", run: "r" }] }, "config.yml")).toThrow("decorators[0].id: expected letters, digits, '.', '_' or '-'");
     expect(() => rootLayersFrom({ decorators: [{ id: "a", run: "r" }, { id: "a", run: "s" }] }, "config.yml")).toThrow("decorators[1].id: 'a' is already the id of another decorator");
     expect(() => rootLayersFrom({ decorators: [{ id: "a", run: "r", "timeout-seconds": 500 }] }, "config.yml")).toThrow("decorators[0].timeout-seconds: expected a whole number from 1 to 120 (got 500)");
     expect(() => rootLayersFrom({ decorators: [{ id: "a", run: "r", wat: 1 }] }, "config.yml")).toThrow("decorators[0].wat: unknown key");
     expect(() => rootLayersFrom({ decorators: [{ id: "a" }] }, "config.yml")).toThrow("decorators[0].run: required");
+  });
+
+  test("lists: unset is the sidebar's workspaces; each list once, from the three, at least one", () => {
+    const layers = rootLayersFrom({ decorators: [{ id: "cards", run: "r" }, { id: "both", run: "r", lists: ["tickets", "prs"] }] }, "config.yml");
+    expect(layers.decorators?.map((d) => d.lists)).toEqual([undefined, ["tickets", "prs"]]);
+    expect(layers.decorators?.map((d) => listsOf(d))).toEqual([["workspaces"], ["tickets", "prs"]]);
+    expect(specsFor("prs", layers.decorators ?? []).map((d) => d.id)).toEqual(["both"]);
+    expect(specsFor("workspaces", layers.decorators ?? []).map((d) => d.id)).toEqual(["cards"]);
+    expect(() => rootLayersFrom({ decorators: [{ id: "a", run: "r", lists: ["board"] }] }, "config.yml")).toThrow('decorators[0].lists: expected workspaces, tickets, prs (got "board")');
+    expect(() => rootLayersFrom({ decorators: [{ id: "a", run: "r", lists: ["prs", "prs"] }] }, "config.yml")).toThrow("decorators[0].lists: 'prs' is listed twice");
+    expect(() => rootLayersFrom({ decorators: [{ id: "a", run: "r", lists: [] }] }, "config.yml")).toThrow("decorators[0].lists: expected at least one of workspaces, tickets, prs");
   });
 });
 
@@ -74,6 +87,16 @@ describe("parseDecoratorOutput", () => {
     expect(parseDecoratorOutput(out)).toEqual({ rows: { "ENG-1": { badges: [{ text: "✎ waits on #4321", color: "yellow" }, { text: "x" }], sort: 0, group: "MINE" }, "ENG-4": { sort: -1.5 } } });
   });
 
+  test("fields: names and values cleaned and cut, a number as text, junk left out, three at most", () => {
+    const out = JSON.stringify({
+      "https://github.com/o/r/pull/2": { fields: { pr: "#4353", "a very long column name": "x", size: 3, bad: { no: 1 }, "": "y", qa: "a value far too long to keep whole", more: "dropped" } },
+      "ENG-1": { fields: "nope" },
+    });
+
+    expect(parseDecoratorOutput(out)).toEqual({ rows: { "https://github.com/o/r/pull/2": { fields: { pr: "#4353", "a very long…": "x", size: "3" } } } });
+    expect(parseDecoratorOutput(JSON.stringify({ k: { fields: { qa: "a value far too long to keep whole" } } }))).toEqual({ rows: { k: { fields: { qa: "a value far too…" } } } });
+  });
+
   test("text goes on one line without control characters, and long text and many badges are cut", () => {
     const long = "a".repeat(MAX_BADGE_COLS + 10);
     const badges = Array.from({ length: MAX_BADGES + 2 }, (_, i) => ({ text: `b${i}\n\x1b[31mred` }));
@@ -87,7 +110,7 @@ describe("parseDecoratorOutput", () => {
 
   test("anything but a JSON object is an error; no output is no rows", () => {
     expect(parseDecoratorOutput("not json")).toEqual({ error: "printed something that is not JSON" });
-    expect(parseDecoratorOutput("[1]")).toEqual({ error: "expected a JSON object of workspace name to { badges, sort, group }" });
+    expect(parseDecoratorOutput("[1]")).toEqual({ error: "expected a JSON object of row key to { badges, sort, group, fields }" });
     expect(parseDecoratorOutput("  \n")).toEqual({ rows: {} });
   });
 });

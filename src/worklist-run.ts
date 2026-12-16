@@ -19,7 +19,9 @@ import { mentionScanError, silencedSet, spawnMentionRefresh, toggleMessage } fro
 import { statusGlyph, workAnimated } from "./worklist-look";
 import { loadQueues, rowClassOf } from "./worklist-class";
 import { Action, Keyset, legendOf, moveSelection, resolve } from "./keys";
-import { bold, boxBottom, boxRow, boxTop, cell, colorize, decodeInput, dim, ENTER_SCREEN, fit, fitTail, frame, inverse, LEAVE_SCREEN, stripControl } from "./term";
+import { bold, boxBottom, boxRow, boxTop, cell, colorize, decodeInput, dim, ENTER_SCREEN, fit, fitTail, frame, inverse, LEAVE_SCREEN, stripControl, textWidth } from "./term";
+import { fieldCells, fieldColumns, fieldHeader, type ListDecor, paintedTail, plainCell, ticketsInput, ticketsKey, titleCell } from "./decor-lists";
+import { decorSignature, listDecorateReader, type ListDecorated } from "./decorators-run";
 import { createFrozenController } from "./frozen-run";
 import { watchState } from "./state";
 import { type BindingRow, type BindingStep, createBindingController } from "./binding-controller";
@@ -115,18 +117,21 @@ export function pickRepo(key: string, repos: readonly string[]): string | undefi
 
 /**
  * The panel as screen rows: a table of ranked items with the selected row inverted, then the selected
- * row's reasons and a legend. Pure, so it is snapshot-tested.
+ * row's reasons and a legend. `decor` (the decorators of the Tickets list) adds columns before the title and badges after
+ * it, by item key. Pure, so it is snapshot-tested.
  */
-export function renderWorklist(list: Ranked[], selected: number, offset: number, height: number, width: number, message = "", notes: string[] = [], filter = "", now = Date.now(), silenced: ReadonlySet<string> = new Set(), bound = "", sort?: SortState): string[] {
+export function renderWorklist(list: Ranked[], selected: number, offset: number, height: number, width: number, message = "", notes: string[] = [], filter = "", now = Date.now(), silenced: ReadonlySet<string> = new Set(), bound = "", sort?: SortState, decor?: ListDecor): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - CHROME);
   // only Jira sets an epic, so a list without one keeps the width for titles
   // the epic column shows only when the title still gets MIN_TITLE_WIDTH columns beside it
   const hasEpic = list.some((r) => r.epic) && inner >= ROW_PREFIX_WIDTH + EPIC_WIDTH + 1 + MIN_TITLE_WIDTH;
   const epicColumn = (text: string) => (hasEpic ? `${fit(text, EPIC_WIDTH)} ` : "");
+  // a decorator's columns take what the title can spare beyond MIN_TITLE_WIDTH, the last ones giving way first
+  const fields = fieldColumns(decor, inner - ROW_PREFIX_WIDTH - (hasEpic ? EPIC_WIDTH + 1 : 0), MIN_TITLE_WIDTH);
   // no sort leaves every cell as it was; a sorted column gets ▲/▼ in its padding (markCell keeps the widths)
   const mark = (label: string, padded: string, id: string, last = false) => markCell(padded, label, sort, id, last);
-  const header = `${"".padEnd(2)} ${mark("#", "#".padEnd(3), "rank")} ${mark("ready", "ready".padEnd(5), "ready")} ${mark("stream", "stream".padEnd(6), "stream")} ${mark("item", "item".padEnd(14), "item")} ${hasEpic ? `${mark("epic", fit("epic", EPIC_WIDTH), "epic")} ` : ""}${mark("title", "title", "title", true)}`;
+  const header = `${"".padEnd(2)} ${mark("#", "#".padEnd(3), "rank")} ${mark("ready", "ready".padEnd(5), "ready")} ${mark("stream", "stream".padEnd(6), "stream")} ${mark("item", "item".padEnd(14), "item")} ${hasEpic ? `${mark("epic", fit("epic", EPIC_WIDTH), "epic")} ` : ""}${fieldHeader(fields)}${mark("title", "title", "title", true)}`;
   const by = sortTitle(sort, SORT_COLUMNS);
   const rows: string[] = [boxTop(by ? `Tickets · ${by}` : "Tickets", width), boxRow(dim(fit(header, inner)))];
   const visible = list.slice(offset, offset + body);
@@ -134,9 +139,21 @@ export function renderWorklist(list: Ranked[], selected: number, offset: number,
   for (const [i, r] of visible.entries()) {
     const glyph = statusGlyph(r, now);
     const icon = cell(glyph.icon, 2);
-    const line = `${icon} ${String(r.rank).padEnd(3)} ${readyLabel(r).padEnd(5)} ${`s${r.stream}`.padEnd(6)} ${r.key.slice(0, 14).padEnd(14)} ${epicColumn(epicCell(r))}${silencedTitle(stripControl(r.title), silenced.has(r.url))}`;
-    const text = fit(line, inner);
-    rows.push(boxRow(offset + i === selected ? inverse(text) : silenced.has(r.url) ? dim(text) : colorize(text, glyph.color)));
+    const extra = decor?.rows.get(r.key);
+    const before = `${icon} ${String(r.rank).padEnd(3)} ${readyLabel(r).padEnd(5)} ${`s${r.stream}`.padEnd(6)} ${r.key.slice(0, 14).padEnd(14)} ${epicColumn(epicCell(r))}${fieldCells(fields, extra)}`;
+    const title = silencedTitle(stripControl(r.title), silenced.has(r.url));
+
+    if (!extra?.badges.length) {
+      const text = fit(`${before}${title}`, inner);
+      rows.push(boxRow(offset + i === selected ? inverse(text) : silenced.has(r.url) ? dim(text) : colorize(text, glyph.color)));
+      continue;
+    }
+
+    // a row with badges keeps them after its title, each in its own colour unless the row is selected or silenced
+    const head = fit(before, Math.min(inner, textWidth(before)));
+    const titled = titleCell(title, extra.badges, Math.max(0, inner - textWidth(head)));
+    const plain = `${head}${plainCell(titled)}`;
+    rows.push(boxRow(offset + i === selected ? inverse(plain) : silenced.has(r.url) ? dim(plain) : `${colorize(`${head}${titled.title}`, glyph.color)}${paintedTail(titled)}`));
   }
 
   for (let i = visible.length; i < body; i++) rows.push(boxRow(list.length === 0 && i === 0 ? dim(fit(filter ? `nothing matches /${filter}` : "nothing assigned to you", inner)) : fit("", inner)));
@@ -204,6 +221,22 @@ export async function worklistPane() {
   const everything = () => rank(cache.rows, classOf());
   const ranked = () => sortRows(filterRanked(everything(), filter), SORT_COLUMNS, sort);
 
+  /** The decorators of the Tickets list: with none naming it, a turn returns at once and nothing is gathered or run. */
+  const decorate = listDecorateReader("tickets");
+  let decorated: ListDecorated | undefined;
+
+  /** One decorate turn; whether what the rows show changed, so a redraw is worth it. */
+  const decorTurn = (): boolean => {
+    const before = decorSignature(decorated);
+    decorated = decorate(() => {
+      const input = ticketsInput(everything());
+
+      return { input, key: ticketsKey(input) };
+    });
+
+    return decorSignature(decorated) !== before;
+  };
+
   /** A ticket as a binding sees it: found again by its link once the list moved, its holder looked up only when it runs. */
   const ticketRow = (r: Ranked): BindingRow => ({ id: r.url || r.key, target: () => ticketTarget(r, workspaceForItem(claimedBranches(), r.id, rowRepos(r))) });
 
@@ -244,7 +277,9 @@ export async function worklistPane() {
     const typed = keys.promptText();
     // a long prompt keeps its end, and so its cursor, on screen
     const shown = typing ? `/${filter}▏` : typed ? fitTail(typed, width - 4) : "";
-    const rows = view === WorkView.Frozen ? frozen.lines(height, width) : detail ? renderDetail(detail, everything(), height, width, message) : renderWorklist(list, selected, offset, height, width, shown || (busy ? `${spinner(Date.now())} ${message}` : message), cache.notes, filter, Date.now(), silencedSet(list), keys.legend(), sort);
+    // a decorator that failed says so where the legend is, unless the pane has something of its own to say
+    const said = message || (decorated?.error ? `error: ${decorated.error}` : "");
+    const rows = view === WorkView.Frozen ? frozen.lines(height, width) : detail ? renderDetail(detail, everything(), height, width, message) : renderWorklist(list, selected, offset, height, width, shown || (busy ? `${spinner(Date.now())} ${said}` : said), cache.notes, filter, Date.now(), silencedSet(list), keys.legend(), sort, decorated?.decor);
     process.stdout.write(frame(rows, height, width));
   };
 
@@ -259,6 +294,7 @@ export async function worklistPane() {
     draw();
     void refreshWorklistAny({ force }).then((result) => {
       cache = readWorklist();
+      decorTurn();
       message = result.ok ? mentionScanError() : `error: ${result.error}`;
       busy = false;
       message ||= spawnMentionRefresh();
@@ -402,10 +438,14 @@ export async function worklistPane() {
   onResize(process.stdout, draw);
   setInterval(() => {
     if (Date.now() - Math.max(cache.at, refreshStartedAtMs) >= WORKLIST_REFRESH_MS) refresh();
+
+    // a decorator's run lands on a later turn: redraw once its rows do
+    if (decorTurn()) draw();
   }, 1000);
 
   const pickUp = () => {
     cache = readWorklist().at > cache.at ? readWorklist() : cache;
+    decorTurn();
     draw();
   };
 
@@ -433,6 +473,7 @@ export async function worklistPane() {
   setInterval(() => {
     if (view === WorkView.Tickets && !detail && (busy || workAnimated(ranked()))) draw();
   }, 200);
+  decorTurn();
   draw();
 
   if (cache.at === 0) refresh();

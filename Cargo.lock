@@ -1979,6 +1979,7 @@ dependencies = [
  "ob-cli",
  "ob-config",
  "ob-history-native",
+ "ob-job",
  "ob-mcp",
  "ob-testkit",
  "ob-work",
@@ -2039,6 +2040,7 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-git",
+ "ob-meter",
  "pretty_assertions",
  "regress",
  "rstest",
@@ -2182,6 +2184,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-job"
+version = "0.0.0"
+dependencies = [
+ "ob-meter",
+ "ob-proto",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "ob-mcp"
 version = "0.0.0"
 dependencies = [
@@ -2195,6 +2209,15 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "ob-meter"
+version = "0.0.0"
+dependencies = [
+ "pretty_assertions",
+ "rstest",
+ "rustix",
 ]
 
 [[package]]
@@ -2379,6 +2402,8 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "ob-history",
+ "ob-job",
+ "ob-meter",
  "ob-mux",
  "ob-proc",
  "ob-proto",
