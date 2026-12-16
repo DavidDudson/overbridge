@@ -3,9 +3,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { leaderKey, SIDEBAR_WIDTH, sidebarWidth } from "./config";
 import { ORCHESTRATION_TABS, type OrchestrationTab } from "./orchestration";
-import { sessionName, worktreePath, wsDir } from "./paths";
+import { expandRootDir, sessionName, worktreePath, wsDir } from "./paths";
 import { turnsTitle } from "./pane-title";
 import { TOP_ROWS, TURNS_ROWS } from "./pane-widths";
+import { loadRootLayers } from "./project-config";
 import { agentOf, readState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { DEFAULT_LEADER } from "./leader";
@@ -217,6 +218,19 @@ export function resumable(workspaces: string[], home?: string, agentDirs: Readon
   ]);
 }
 
+/** The root `tmux-conf`, resolved; a root config that does not load leaves it out, so it never stops the session from starting. */
+function tmuxInclude(): string | undefined {
+  try {
+    const configured = loadRootLayers().tmuxConf;
+
+    return configured === undefined ? undefined : expandRootDir(configured);
+  } catch (e) {
+    process.stderr.write(`overbridge: ${errorMessage(e)}; not sourcing tmux-conf\n`);
+
+    return undefined;
+  }
+}
+
 /** The generated tmux command script `up` sources, and the server `conf` it starts with. */
 export interface LayoutChoice {
   text: string;
@@ -230,5 +244,5 @@ export function chooseLayout(workspaces: string[], self: string[], session = ses
   const agyWorkspaces = new Set(workspaces.filter((ws) => agentOf(state.workspaces[ws]) === AgentKind.Agy));
   const opts = { resume: resumable(workspaces, undefined, agentDirs, agyWorkspaces), sidebarWidth: sidebarWidth(), agentDirs };
 
-  return { text: layoutScript(session, layoutSpecs(workspaces, self, opts)), conf: tmuxConf(self, leaderOrDefault()) };
+  return { text: layoutScript(session, layoutSpecs(workspaces, self, opts)), conf: tmuxConf(self, leaderOrDefault(), tmuxInclude()) };
 }

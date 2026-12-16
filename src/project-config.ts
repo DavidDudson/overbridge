@@ -1412,7 +1412,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours", "check-wake", "rust", "bindings"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "tmux-conf", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours", "check-wake", "rust", "bindings"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -2072,6 +2072,8 @@ export interface RootLayers {
   agentLaunch: Partial<Record<AgentKind, AgentLaunch>>;
   /** The Claude Code mods folder (`mods-dir`), as written: absolute, `~/` or root-relative; unset means the default. */
   modsDir?: string;
+  /** A tmux file of the user's own (`tmux-conf`), as written: absolute, `~/` or root-relative; the server config sources it last. */
+  tmuxConf?: string;
   /** Whether workspace Claudes load the mods that ship with overbridge (`bundled-mods: false` turns them off). */
   bundledMods: boolean;
   /** USD per million tokens by model (`prices`); empty means no cost is shown. Never built in: prices go stale. */
@@ -2640,6 +2642,9 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   const modsDir = p.string(raw, "mods-dir", "", false);
 
   if (modsDir) layers.modsDir = modsDir;
+  const tmuxConf = p.string(raw, "tmux-conf", "", false);
+
+  if (tmuxConf) layers.tmuxConf = tmuxConf;
 
   if (raw["bundled-mods"] !== undefined && !isBoolean(raw["bundled-mods"])) {
     p.add("bundled-mods", "expected true or false");
