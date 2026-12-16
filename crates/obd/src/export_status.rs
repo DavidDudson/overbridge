@@ -147,7 +147,8 @@ pub fn write_status(file: &Path, status: &Status) -> std::io::Result<()> {
             .mode(0o700)
             .create(dir)?;
     }
-    ob_fs::write_atomic_mode(file, serde_json::to_string(status)?.as_bytes(), 0o600).map_err(Into::into)
+    ob_fs::write_atomic_mode(file, serde_json::to_string(status)?.as_bytes(), 0o600)
+        .map_err(Into::into)
 }
 
 #[cfg(test)]

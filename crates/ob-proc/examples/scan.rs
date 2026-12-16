@@ -74,6 +74,13 @@ fn main() {
             .map_or(0, |p| p.len());
         let t = time(|| real.list_proc_info(&PROC_ENV_NAMES, false));
         println!("scan real /proc, {count} procs: {:.3} ms", ms(t));
+        let env = time(|| real.list_env_procs("OVERBRIDGE_NAME"));
+        println!(
+            "env scan real /proc (the priority pass's own): {:.3} ms",
+            ms(env)
+        );
+        let groups = time(|| real.list_procs());
+        println!("stat-only scan real /proc: {:.3} ms", ms(groups));
     }
 
     let golden: serde_json::Value =
