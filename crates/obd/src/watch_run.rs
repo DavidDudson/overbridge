@@ -27,9 +27,12 @@ use serde_json::{Value, json};
 use tokio::runtime::Handle;
 
 use crate::files::pid_alive;
+use crate::mux_run::session_mux;
 use crate::reclaim_run::iso;
 use crate::watch_facts::{agent_facts, claimed_cache, open_proposals, pending_wakes};
-use crate::watch_host::{claims_from_state, git_clean, live_mux_facts, system_git};
+use crate::watch_host::{
+    claims_from_state, deliver_to_live_pane, git_clean, live_mux_facts, system_git, type_into,
+};
 use crate::watch_nudge::StackLayer;
 use crate::watch_stacks::{holder, repo_slugs, stack_facts};
 use crate::watch_tick::{
@@ -262,6 +265,13 @@ impl Port<'_> {
         self.run.meta.join("state.json")
     }
 
+    fn raw_state(&self) -> Value {
+        read_json(&self.state_file())
+            .ok()
+            .flatten()
+            .unwrap_or(Value::Null)
+    }
+
     fn ws(&self, ws: &str) -> Option<&WsFacts> {
         self.facts.workspaces.get(ws)
     }
@@ -456,6 +466,12 @@ impl WatchActs for Port<'_> {
         }
     }
     fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, String> {
+        // a live agent pane just takes the task; opening a tab or pane, or recreating the workspace, is still the TS effect
+        if let Some(mux) = session_mux(&self.run.meta)
+            && let Some(sent) = deliver_to_live_pane(&mux, &self.raw_state(), &entry.ws, prompt)
+        {
+            return sent.map_err(|e| e.to_string());
+        }
         let entry = serde_json::to_value(entry).map_err(|e| e.to_string())?;
         self.effect(
             "deliver",
@@ -465,8 +481,9 @@ impl WatchActs for Port<'_> {
         .map(|v| v.as_str().unwrap_or("sent").to_owned())
     }
     fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), String> {
-        self.effect("nudge", &json!({ "ws": ws, "prompt": prompt }), READ_MS)
-            .map(|_| ())
+        let mux = session_mux(&self.run.meta)
+            .ok_or_else(|| format!("{ws} has no running agent pane: no tmux session"))?;
+        type_into(&mux, ws, prompt).map_err(|e| e.to_string())
     }
     fn thaw(&mut self, ws: &str) -> Result<(), String> {
         self.effect("thaw", &json!({ "ws": ws }), DELIVER_MS)

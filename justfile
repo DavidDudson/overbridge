@@ -22,7 +22,7 @@ lint:
     bun run lint
 
 lint-skills:
-    bun src/cli.ts skills lint plugin plugin-review
+    cargo run --locked -q -p ob -- skills lint plugin plugin-review
 
 lint-config:
     cargo build --locked -p ob-hook

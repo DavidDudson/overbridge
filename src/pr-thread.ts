@@ -7,7 +7,6 @@ import { getWorkspace, readState } from "./state";
 import { realGh, type Gh } from "./review-post";
 import { isJsonObject, type JsonValue, numberField, objectField, parseJson, stringField } from "./json";
 import { realPath, isInside, UNRESOLVABLE, wsDir, wsTmpPath } from "./paths";
-import { fail } from "./util";
 import { statSync } from "node:fs";
 
 /**

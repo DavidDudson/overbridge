@@ -7461,7 +7461,7 @@
         ],
         "url": "https://github.com/o/r/pull/7"
       },
-      "prompt": "overbridge watch: CI failed on https://github.com/o/r/pull/7. Read the failing checks once with `overbridge pr-checks` (the `pr_checks` tool) and fix them. Then push and stop."
+      "prompt": "overbridge watch: CI failed on https://github.com/o/r/pull/7. Read the failing checks once with `overbridge pr checks` (the `pr_checks` tool) and fix them. Then push and stop."
     },
     {
       "input": {
@@ -7475,7 +7475,7 @@
         "url": "https://github.com/o/r/pull/7",
         "digest": ""
       },
-      "prompt": "overbridge watch: CI failed on https://github.com/o/r/pull/7. Read the failing checks once with `overbridge pr-checks` (the `pr_checks` tool) and fix them. Then push and stop."
+      "prompt": "overbridge watch: CI failed on https://github.com/o/r/pull/7. Read the failing checks once with `overbridge pr checks` (the `pr_checks` tool) and fix them. Then push and stop."
     },
     {
       "input": {
@@ -7489,7 +7489,7 @@
         "url": "https://github.com/o/r/pull/7",
         "digest": "Facts."
       },
-      "prompt": "overbridge watch: CI failed on https://github.com/o/r/pull/7. Read the failing checks once with `overbridge pr-checks` (the `pr_checks` tool) and fix them. Facts. Then push and stop."
+      "prompt": "overbridge watch: CI failed on https://github.com/o/r/pull/7. Read the failing checks once with `overbridge pr checks` (the `pr_checks` tool) and fix them. Facts. Then push and stop."
     },
     {
       "input": {
@@ -7506,7 +7506,7 @@
           "branch": "feat-2"
         }
       },
-      "prompt": "overbridge watch: CI failed on https://github.com/o/r/pull/7. `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Read the failing checks once with `overbridge pr-checks` (the `pr_checks` tool) and fix them. Then push and stop."
+      "prompt": "overbridge watch: CI failed on https://github.com/o/r/pull/7. `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Read the failing checks once with `overbridge pr checks` (the `pr_checks` tool) and fix them. Then push and stop."
     },
     {
       "input": {
@@ -7524,7 +7524,7 @@
           "branch": "feat-2"
         }
       },
-      "prompt": "overbridge watch: CI failed on https://github.com/o/r/pull/7. `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Read the failing checks once with `overbridge pr-checks` (the `pr_checks` tool) and fix them. Facts. Then push and stop."
+      "prompt": "overbridge watch: CI failed on https://github.com/o/r/pull/7. `feat-2` is a layer of your stack: move to it with `gh stack up` or `gh stack down`, record it with the `pr_record` tool for r, then start. Read the failing checks once with `overbridge pr checks` (the `pr_checks` tool) and fix them. Facts. Then push and stop."
     },
     {
       "input": {

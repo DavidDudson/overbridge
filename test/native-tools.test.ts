@@ -58,8 +58,8 @@ describe("mapping from a Bash call", () => {
     ["rm ws1 --force", "rm", { workspace: "ws1", force: true }],
     ["cleanup --json", "cleanup", {}],
     ["prs triage", "prs_triage", {}],
-    ["pr-checks", "pr_checks", {}],
-    ["pr-checks app --pr 5", "pr_checks", { repo: "app", pr: "5" }],
+    ["pr checks", "pr_checks", {}],
+    ["pr checks app --pr 5", "pr_checks", { repo: "app", pr: "5" }],
     ["checkout #12", "checkout", { ref: "#12" }],
     ["checkout app feat/x", "checkout", { repo: "app", ref: "feat/x" }],
     ["release", "release", {}],
@@ -115,7 +115,7 @@ describe("not native", () => {
     expect(adviceFor(["status", "--wat"])?.kind).toBe("unmapped");
     expect(adviceFor(["status", "extra"])?.kind).toBe("unmapped");
     expect(adviceFor(["item", "view"])?.kind).toBe("unmapped");
-    expect(adviceFor(["pr-checks", "--pr"])?.kind).toBe("unmapped");
+    expect(adviceFor(["pr", "checks", "--pr"])?.kind).toBe("unmapped");
     expect(adviceFor(["pr", "reply", "T1", "--body-file", "f"])?.kind).toBe("unmapped");
   });
 
@@ -158,8 +158,8 @@ describe("toArgv", () => {
     expect(toArgv(spec("gh_issues"), { numbers: "12, 34" })).toEqual({ argv: ["gh", "issues", "12", "34"] });
     expect(toArgv(spec("gh_issues"), { numbers: [1], fields: ["number", "title"], repo: "a/b" })).toEqual({ argv: ["gh", "issues", "--repo", "a/b", "--fields", "number,title", "1"] });
     expect(toArgv(spec("item_view"), { id: 123 })).toEqual({ argv: ["item", "view", "123"] });
-    expect(toArgv(spec("pr_checks"), { pr: 12 })).toEqual({ argv: ["pr-checks", "--pr", "12"] });
-    expect(toArgv(spec("pr_checks"), { pr: "#12" })).toEqual({ argv: ["pr-checks", "--pr", "12"] });
+    expect(toArgv(spec("pr_checks"), { pr: 12 })).toEqual({ argv: ["pr", "checks", "--pr", "12"] });
+    expect(toArgv(spec("pr_checks"), { pr: "#12" })).toEqual({ argv: ["pr", "checks", "--pr", "12"] });
     expect(toArgv(spec("start"), { repo: "app", ids: 7 })).toEqual({ argv: ["start", "app", "7"] });
   });
 

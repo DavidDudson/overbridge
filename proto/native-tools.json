@@ -465,7 +465,8 @@
       "scope": "any",
       "tool": "pr_checks",
       "cli": [
-        "pr-checks"
+        "pr",
+        "checks"
       ],
       "description": "The PR's checks (name, state, bucket, link) from the server's shared read."
     },
@@ -1886,10 +1887,6 @@
     {
       "cli": "app",
       "why": "starts and stops the repo's apps"
-    },
-    {
-      "cli": "sync",
-      "why": "fetches every bare repo; user and orchestrator"
     },
     {
       "cli": "repo unlock",

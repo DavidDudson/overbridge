@@ -310,7 +310,7 @@ export const defaultPressureDeps = (sample: () => UsageSnapshot | undefined): Pr
     if (!i || iceboxReason(i) !== IceboxReason.Paused) return "";
 
     try {
-      thaw(ws, { prompt: "The machine is calm again: you were paused because it was overloaded. Carry on, but push and use overbridge pr-checks rather than starting heavy local work at once." });
+      thaw(ws, { prompt: "The machine is calm again: you were paused because it was overloaded. Carry on, but push and use overbridge pr checks rather than starting heavy local work at once." });
 
       return "";
     } catch (e) {

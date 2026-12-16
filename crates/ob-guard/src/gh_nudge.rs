@@ -344,8 +344,8 @@ pub fn bulk_command(reads: &[GhRead]) -> String {
         }
         "issue view" | "pr view" => format!("overbridge gh issues {nums}{repo}"),
         "pr checks" => match first.numbers.first().filter(|n| **n != 0) {
-            Some(n) => format!("overbridge pr-checks --pr {n}"),
-            None => "overbridge pr-checks".to_owned(),
+            Some(n) => format!("overbridge pr checks --pr {n}"),
+            None => "overbridge pr checks".to_owned(),
         },
         "pr list" => {
             let mut heads: Vec<&String> = Vec::new();
@@ -598,7 +598,7 @@ mod tests {
             ),
             (
                 "gh pr checks 5; gh pr checks 6",
-                "overbridge pr-checks --pr 5",
+                "overbridge pr checks --pr 5",
             ),
             (
                 "gh pr list --head x; gh pr list --head y",

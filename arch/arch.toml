@@ -55,7 +55,7 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob = 8
+ob = 7
 ob-check = 7
 ob-cli = 5
 ob-guard = 4
@@ -131,10 +131,10 @@ ob-turn = 63
 ob-units = 7
 ob-view = 27
 ob-watch = 98
-ob-work = 19
+ob-work = 20
 ob = 20
 obd-client = 15
-obd = 482
+obd = 481
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
@@ -191,7 +191,6 @@ default = 0
 
 [panic-allow.crates]
 ob-config = 6
-ob-diff = 6
 ob-history = 1
 ob-shellview = 1
 obd = 1
