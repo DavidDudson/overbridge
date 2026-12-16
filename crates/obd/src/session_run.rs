@@ -6,7 +6,7 @@
 //! then signals the agent itself, which the policy reads as "stay stopped", and `overbridge relaunch` leaves a request file and
 //! signals it, which the supervisor reads first. Nothing ever signals obd.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -43,7 +43,7 @@ const BACKLOG: usize = 256;
 #[derive(Clone)]
 pub struct SessionHandle {
     host: Arc<Host>,
-    supervised: Arc<Mutex<BTreeMap<String, ()>>>,
+    supervised: Arc<Mutex<BTreeSet<String>>>,
 }
 
 impl std::fmt::Debug for SessionHandle {
@@ -134,6 +134,24 @@ pub fn ended_for_good(meta: &Path, ws: &str) -> bool {
         && record.get("reason").and_then(Value::as_str) == Some("prompt_input_exit")
 }
 
+/// Whether a fresh, well-formed relaunch request waits. A stale or malformed file is removed, never obeyed: it would end a
+/// healthy agent and then read as a stop.
+fn request_pending(meta: &Path, ws: &str) -> bool {
+    let file = ob_pty::supervise::relaunch_request_path(meta, ws);
+    let Ok(text) = std::fs::read_to_string(&file) else {
+        return false;
+    };
+    let fresh = serde_json::from_str::<Value>(&text)
+        .ok()
+        .and_then(|raw| ob_pty::supervise::parse_relaunch_request(&raw, now_ms()))
+        .is_some();
+    if !fresh {
+        drop(std::fs::remove_file(&file));
+    }
+
+    fresh
+}
+
 async fn supervise(handle: SessionHandle, body: SpawnBody, sup: Supervise) {
     let id = body.id.clone();
     let first = sup.extra.clone();
@@ -145,16 +163,14 @@ async fn supervise(handle: SessionHandle, body: SpawnBody, sup: Supervise) {
             break;
         };
         let child = session.pid().unwrap_or(0);
-        drop(write_launcher(
-            &sup.meta,
-            &sup.ws,
-            Launcher { pid: child, child },
-        ));
+        if let Err(e) = write_launcher(&sup.meta, &sup.ws, Launcher { pid: child, child }) {
+            tracing::warn!(session = %id, error = %e, "could not record the launcher; stop and relaunch cannot find the agent");
+        }
         let mut asked: Option<Instant> = None;
         while session.running() {
             tokio::time::sleep(POLL).await;
             // a relaunch request ends the agent the way the TS supervisor's handler did: terminate, and kill what is left after a grace
-            if ob_pty::supervise::relaunch_request_path(&sup.meta, &sup.ws).exists() {
+            if request_pending(&sup.meta, &sup.ws) {
                 match asked {
                     None => {
                         drop(session.signal(Signal::Term));
@@ -236,7 +252,7 @@ pub fn answer(handle: &SessionHandle, call: &Call, bytes: &[u8]) -> Reply {
                 "id": s.id,
                 "pid": s.pid,
                 "running": s.exit.is_none(),
-                "supervised": handle.supervised.lock().is_ok_and(|m| m.contains_key(&s.id)),
+                "supervised": handle.supervised.lock().is_ok_and(|m| m.contains(&s.id)),
                 "exit": s.exit.as_ref().map(exit_json),
             })).collect::<Vec<_>>() }),
         ),
@@ -293,7 +309,7 @@ fn spawn(handle: &SessionHandle, bytes: &[u8]) -> Reply {
     };
     if let Some(sup) = body.supervise.clone() {
         if let Ok(mut s) = handle.supervised.lock() {
-            s.insert(body.id.clone(), ());
+            s.insert(body.id.clone());
         }
         tokio::spawn(supervise(handle.clone(), body.clone(), sup));
     }
@@ -587,6 +603,37 @@ mod tests {
 
         let runs = std::fs::read_to_string(&out).unwrap();
         assert_eq!(runs.lines().collect::<Vec<_>>(), ["", "-- again"]);
+        handle.stop_all();
+    }
+
+    #[tokio::test]
+    async fn a_stale_request_file_is_removed_and_the_running_agent_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let handle = SessionHandle::native();
+        answer(
+            &handle,
+            &Call::Spawn,
+            spawn_body("w", "cat", dir.path(), Some(&meta)).as_bytes(),
+        );
+        let stale = RelaunchRequest {
+            session: SessionMode::Fresh,
+            prompt: "old".into(),
+            requested_at_ms: 1,
+        };
+        ob_pty::supervise::write_relaunch_request(&meta, "w", &stale).unwrap();
+        let file = ob_pty::supervise::relaunch_request_path(&meta, "w");
+        tokio::time::timeout(Duration::from_secs(30), async {
+            while file.exists() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+
+        let listed = answer(&handle, &Call::List, b"");
+        let rows = serde_json::from_str::<Value>(&listed.body).unwrap();
+        assert_eq!(rows["sessions"][0]["running"], true);
         handle.stop_all();
     }
 

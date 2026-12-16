@@ -1,7 +1,10 @@
 import { request, type IncomingMessage } from "node:http";
 import { clientHeaders, serverDisabled, socketPath } from "./server-net";
 
-/** The agent session host in obd (`/session/*`, crates/obd/src/session_route.rs): the pane runs a thin client of it, and the agent outlives the pane. */
+// The agent session host in obd (`/session/*`, crates/obd/src/session_route.rs): the pane runs a thin client of it.
+
+/** Set to run agents in obd's session host. Off by default: the agents are obd's children, so an obd restart (an upgrade) ends them. */
+export const SESSION_HOST_ENV = "OVERBRIDGE_SESSION_HOST";
 
 const TAG_OUTPUT = 0;
 const TAG_EXIT = 1;
@@ -91,9 +94,14 @@ function openAttach(ws: string): Promise<IncomingMessage | undefined> {
   });
 }
 
+interface ExitPayload {
+  code: number | null;
+  signal: string | null;
+}
+
 function exitCodeOf(payload: Buffer): number {
   // SAFETY: obd writes the exit frame as {"code": number | null, "signal": string | null}.
-  const exit = JSON.parse(payload.toString()) as { code: number | null };
+  const exit = JSON.parse(payload.toString()) as ExitPayload;
 
   return exit.code ?? 1;
 }
@@ -118,6 +126,10 @@ function pump(res: IncomingMessage, out: (b: Buffer) => void): Promise<number | 
   });
 }
 
+interface SessionList {
+  sessions: Listed[];
+}
+
 interface Listed {
   id: string;
   pid: number | null;
@@ -131,8 +143,10 @@ async function listed(ws: string): Promise<{ down: true } | { row?: Listed }> {
   if (!r || r.status !== 200) return { down: true };
 
   // SAFETY: obd answers GET /session with {"sessions": [{id, pid, running, supervised, exit}]}.
-  return { row: (JSON.parse(r.body) as { sessions: Listed[] }).sessions.find((s) => s.id === ws) };
+  return { row: (JSON.parse(r.body) as SessionList).sessions.find((s) => s.id === ws) };
 }
+
+const termSize = () => ({ rows: process.stdout.rows || 24, cols: process.stdout.columns || 80 });
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -147,17 +161,16 @@ export interface Hosted {
 /**
  * Run the workspace's agent in obd's session host and show it in this terminal until it ends for good. Resolves the agent's
  * exit code, or undefined when obd does not host sessions (none runs, an older build): the caller then supervises it itself.
- * The agent keeps running when this client goes; closing the pane (hang-up or terminate) stops it, as before.
+ * The agent keeps running when this client goes; closing the pane (hang-up or terminate) sends the agent SIGTERM.
  */
 export async function runHosted(h: Hosted): Promise<number | undefined> {
-  if (serverDisabled()) return undefined;
+  if (serverDisabled() || !process.env[SESSION_HOST_ENV]) return undefined;
   const split = splitAt(h.invoke(probeExtra).cmd);
 
   if (!split) return undefined;
   const inv = h.invoke(h.extra);
   const env = Object.fromEntries(Object.entries({ ...process.env, ...inv.env }).filter((e): e is [string, string] => e[1] !== undefined));
-  const size = { rows: process.stdout.rows || 24, cols: process.stdout.columns || 80 };
-  const spawn = JSON.stringify({ id: h.ws, cwd: inv.cwd, env, ...size, supervise: { ws: h.ws, meta: h.meta, head: split.head, extra: h.extra, tail: split.tail } });
+  const spawn = JSON.stringify({ id: h.ws, cwd: inv.cwd, env, ...termSize(), supervise: { ws: h.ws, meta: h.meta, head: split.head, extra: h.extra, tail: split.tail } });
   const started = await send("POST", "/session/spawn", spawn);
 
   if (!started || (started.status !== 200 && !(started.status === 409 && started.body.includes("already running")))) return undefined;
@@ -165,10 +178,10 @@ export async function runHosted(h: Hosted): Promise<number | undefined> {
   const tty = process.stdin.isTTY;
   let queue: Promise<unknown> = Promise.resolve();
   const input = (b: Buffer) => (queue = queue.then(() => send("POST", `/session/${h.ws}/input`, b)));
-  const resize = () => void send("POST", `/session/${h.ws}/resize`, JSON.stringify({ rows: process.stdout.rows || 24, cols: process.stdout.columns || 80 }));
+  const resize = () => void send("POST", `/session/${h.ws}/resize`, JSON.stringify(termSize()));
 
-  const stop = (n: number) => {
-    void send("POST", `/session/${h.ws}/signal`, JSON.stringify({ signal: "term" })).then(() => process.exit(128 + n));
+  const stop = (signalNumber: number) => {
+    void send("POST", `/session/${h.ws}/signal`, JSON.stringify({ signal: "term" })).then(() => process.exit(128 + signalNumber));
   };
 
   const onTerm = () => stop(15);
@@ -199,8 +212,6 @@ export async function runHosted(h: Hosted): Promise<number | undefined> {
       }
 
       last = code;
-      const first = await listed(h.ws);
-      const exitedPid = ("row" in first ? first.row?.pid : undefined) ?? null;
 
       // the supervisor starts it again after a delay, or the session stays down
       for (;;) {
@@ -209,7 +220,8 @@ export async function runHosted(h: Hosted): Promise<number | undefined> {
 
         if ("down" in l) return last;
 
-        if (l.row?.running && l.row.pid !== exitedPid) break;
+        // the supervisor may have started it again already; attaching to a running session is always right
+        if (l.row?.running) break;
 
         if (!l.row?.supervised) {
           await send("POST", `/session/${h.ws}/reap`);
