@@ -1,5 +1,5 @@
 name: setup
-description: Check out, install Bun and the lockfile's dependencies (cached), and optionally just.
+description: Install Bun and the lockfile's dependencies (cached), and optionally just.
 
 inputs:
   just:
@@ -9,7 +9,6 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/checkout@v4
     - uses: oven-sh/setup-bun@v2
     - uses: actions/cache@v4
       with:

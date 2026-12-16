@@ -1,0 +1,63 @@
+import { describe, expect, test } from "bun:test";
+
+const run = (script: string, input: string, env: Record<string, string>) => {
+  const p = Bun.spawnSync(["bash", `.github/scripts/${script}`], {
+    stdin: new TextEncoder().encode(input),
+    env: { PATH: process.env.PATH ?? "", ...env },
+  });
+
+  return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
+};
+
+const areas = (paths: string[], env: Record<string, string> = { CI_PR: "true" }) =>
+  Object.fromEntries(
+    run("changes.sh", paths.join("\n"), env)
+      .out.trim()
+      .split("\n")
+      .map((l) => l.split("=")),
+  );
+
+const off = { rust: "false", ts: "false", nix: "false", macos: "false" };
+
+describe("changes.sh", () => {
+  const table: [string, string[], Record<string, string>][] = [
+    ["docs only", ["docs/architecture.md", "README.md", "CLAUDE.md"], off],
+    ["rust style guide is rust input", ["docs/rust-style.md"], { ...off, rust: "true" }],
+    ["rust source", ["crates/ob-work/src/lib.rs"], { ...off, rust: "true" }],
+    ["crate manifest reaches nix", ["crates/ob/Cargo.toml"], { ...off, rust: "true", nix: "true" }],
+    ["lockfile reaches nix", ["Cargo.lock"], { ...off, rust: "true", nix: "true" }],
+    ["ts source runs macos on a PR", ["src/main.ts"], { ...off, ts: "true", macos: "true" }],
+    ["skills are ts, not rust", ["plugin/skills/whip/SKILL.md"], { ...off, ts: "true", macos: "true" }],
+    ["proto feeds both", ["proto/native-tools.json"], { ...off, rust: "true", ts: "true", macos: "true" }],
+    ["workflow change runs all", [".github/workflows/ci.yml"], { rust: "true", ts: "true", nix: "true", macos: "true" }],
+    ["unknown path runs all", ["something/new.bin"], { rust: "true", ts: "true", nix: "true", macos: "true" }],
+    ["empty diff runs all", [], { rust: "true", ts: "true", nix: "true", macos: "true" }],
+  ];
+
+  test.each(table)("%s", (_n, paths, want) => {
+    expect(areas(paths)).toEqual(want);
+  });
+
+  test("a push to main runs everything but macos", () => {
+    expect(areas(["docs/a.md"], { CI_FULL: "true" })).toEqual({ rust: "true", ts: "true", nix: "true", macos: "false" });
+  });
+});
+
+describe("ci-ok.sh", () => {
+  const needs = (r: Record<string, string>) => JSON.stringify(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, { result: v }])));
+  const gates = { CHANGES_RESULT: "success", RUST: "false", TS: "true", NIX: "false", MACOS: "true" };
+
+  const table: [string, Record<string, string>, Record<string, string>, number][] = [
+    ["intended skips pass", { changes: "success", "rs-test": "skipped", "nix-linux": "skipped", typecheck: "success", "test-macos": "success" }, {}, 0],
+    ["a failed job fails", { changes: "success", typecheck: "failure" }, {}, 1],
+    ["a cancelled job fails", { changes: "success", typecheck: "cancelled" }, {}, 1],
+    ["a skipped job in a changed area fails", { changes: "success", typecheck: "skipped" }, {}, 1],
+    ["a broken changes job fails the gate", { changes: "failure", typecheck: "skipped" }, { CHANGES_RESULT: "failure" }, 1],
+    ["config lint runs for ts-only changes", { changes: "success", "lint-config": "skipped" }, {}, 1],
+    ["macos skipped on main passes", { changes: "success", "test-macos": "skipped" }, { MACOS: "false" }, 0],
+  ];
+
+  test.each(table)("%s", (_n, r, env, code) => {
+    expect(run("ci-ok.sh", needs(r), { ...gates, ...env }).code).toBe(code);
+  });
+});
