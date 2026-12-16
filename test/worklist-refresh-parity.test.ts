@@ -36,8 +36,10 @@ function seedBare(root: string) {
 }
 
 // the second variant: a token names the account (`token-<Bun.hash>` in the values key) and an argument after `refresh` is ignored
-const variants = [
-  { name: "a signed-in gh account", expected: "expected", token: undefined, args: [] as string[] },
+type Variant = { name: string; expected: string; token: string | undefined; args: string[] };
+
+const variants: Variant[] = [
+  { name: "a signed-in gh account", expected: "expected", token: undefined, args: [] },
   { name: "a GH_TOKEN and a stray argument", expected: "expected-token", token: "t", args: ["--force"] },
 ];
 
@@ -47,7 +49,7 @@ for (const variant of variants) {
   });
 }
 
-function refreshAgainstFixture(variant: (typeof variants)[number]) {
+function refreshAgainstFixture(variant: Variant) {
   const dir = mkdtempSync(join(tmpdir(), "refresh-parity-"));
 
   try {
