@@ -337,7 +337,7 @@ impl Served {
 }
 
 /// [`serve_probing`] that always answers: a bad flag, a usage error, an unknown workspace or an unreadable file is the
-/// `overbridge: <message>` line on stderr and exit 1, as the TypeScript command's top level printed it.
+/// `overbridge: <message>` line on stderr and exit 1, as `overbridge: <message>` and exit 1.
 #[must_use]
 pub fn serve_ran(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_>) -> Served {
     let Some(o) = parse(argv) else {
@@ -442,6 +442,8 @@ mod tests {
     #[case("history --by", false)]
     #[case("history --unknown", false)]
     #[case("history --by=hooks", true)]
+    #[case("history --hours=2 --ws=a=b", true)]
+    #[case("history x=y", false)]
     #[case("status", false)]
     fn parses_only_what_it_takes(#[case] line: &str, #[case] taken: bool) {
         assert_eq!(parse(&words(line)).is_some(), taken);

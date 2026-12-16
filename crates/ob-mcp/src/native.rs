@@ -67,21 +67,28 @@ impl NativeExec {
         self.commands.iter().any(|c| c == command)
     }
 
-    fn history(&self, argv: &[String]) -> Option<Ran> {
-        let served = ob_history_native::serve_cli(argv, self.meta.as_deref()?);
+    fn history(&self, argv: &[String]) -> Ran {
+        let Some(meta) = self.meta.as_deref() else {
+            return Ran {
+                code: 1,
+                stdout: String::new(),
+                stderr: "overbridge: cannot find the overbridge root\n".to_owned(),
+            };
+        };
+        let served = ob_history_native::serve_cli(argv, meta);
 
-        Some(Ran {
+        Ran {
             code: served.code,
             stdout: served.out,
             stderr: served.err,
-        })
+        }
     }
 }
 
 impl Exec for NativeExec {
     fn run(&self, argv: &[String]) -> Ran {
         let served = match argv.first().map(String::as_str) {
-            Some("history") if self.on("history") => self.history(argv),
+            Some("history") if self.on("history") => Some(self.history(argv)),
             Some("status" | "st") if self.on("status") => self.cli(argv),
             Some("config") if self.on("config") => self.cli(argv),
             Some("repo") if self.on("repo") => self.cli(argv),

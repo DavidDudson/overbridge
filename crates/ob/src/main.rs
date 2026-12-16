@@ -24,7 +24,7 @@ fn main() -> Result<()> {
         std::process::exit(code);
     }
 
-    // there is no TypeScript `history`: it answers whatever the mode or the kill switch says
+    // history is always native: the mode and the kill switch do not apply
     if let Some(code) = history(&args) {
         std::process::exit(code);
     }
@@ -100,24 +100,35 @@ fn native(args: &[std::ffi::OsString]) -> Option<String> {
     }
 }
 
-/// `ob history ...`: stdout, stderr and the exit code, or None when `args` is not `history`.
+/// `ob history ...`: stdout, stderr and the exit code, or None when `args` is not `history`. Once it is, it always exits.
 fn history(args: &[std::ffi::OsString]) -> Option<i32> {
     if args.first()? != "history" {
         return None;
     }
-    let env = Env::from_process()?;
-    let words: Vec<String> = args
+    let fail = |message: &str| {
+        // a closed stderr cannot be reported anywhere
+        writeln!(std::io::stderr(), "overbridge: {message}").unwrap_or_default();
+        Some(1)
+    };
+    let Some(env) = Env::from_process() else {
+        return fail("cannot find the overbridge root");
+    };
+    let Some(words) = args
         .iter()
         .map(|a| a.to_str().map(str::to_owned))
-        .collect::<Option<_>>()?;
+        .collect::<Option<Vec<String>>>()
+    else {
+        return fail("arguments must be valid UTF-8");
+    };
     let served = ob_history_native::serve_cli(&words, &env.meta());
     let mut stdout = std::io::stdout();
-    let mut stderr = std::io::stderr();
 
     // a closed pipe cannot be reported anywhere
     stdout.write_all(served.out.as_bytes()).unwrap_or_default();
     stdout.flush().unwrap_or_default();
-    stderr.write_all(served.err.as_bytes()).unwrap_or_default();
+    std::io::stderr()
+        .write_all(served.err.as_bytes())
+        .unwrap_or_default();
 
     Some(served.code)
 }
