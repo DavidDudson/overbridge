@@ -120,6 +120,9 @@ const CASES: &[(&[&str], &str)] = &[
     (&["app", "web", "status"], "app-web.txt"),
     (&["app", "db"], "app-db.txt"),
     (&["app", "web", "log"], "app-log.txt"),
+    (&["decorators", "ls"], "decorators-ls.txt"),
+    (&["decorators", "refresh", "lint"], "decorators-refresh.txt"),
+    (&["decorators", "refresh"], "decorators-refresh-all.txt"),
     (
         &[
             "skill",
@@ -257,6 +260,16 @@ fn init_and_repo_add_write_what_typescript_writes() {
             "{args:?}"
         );
     }
+}
+
+#[test]
+fn decorators_refresh_writes_what_typescript_writes() {
+    let w = world();
+
+    printed(&w, &["decorators", "refresh", "lint"]);
+    let file = std::fs::read_to_string(w.root.join(".overbridge/decorators/lint.refresh.json")).unwrap();
+
+    assert_eq!(shown(&w, &file), want("decorators-refresh-file.txt"));
 }
 
 /// What the server answers a `gh` read: the reply file both sides replay.
