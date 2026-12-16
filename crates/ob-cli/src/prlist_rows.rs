@@ -51,7 +51,7 @@ const REVIEW_FIELDS: &str = "
     ... on Bot { login }
     ... on Team { slug organization { login } }
   } } }
-  latestReviews(first: 20) { nodes { author { login } state submittedAt url } }
+  latestReviews(first: 20) { nodes { author { login } state submittedAt url commit { oid } } }
   comments(last: 30) { nodes { author { login } body createdAt url } }
   reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { author { login } } } } }
   commits(last: 1) { nodes { commit { statusCheckRollup {
@@ -942,6 +942,42 @@ fn raw_threads(node: &Obj) -> Result<Vec<Thread>, Bad> {
     Ok(threads)
 }
 
+/// `reviewsOf`: each reviewer's latest review as a row keeps it: who, what they said, when, and the commit they reviewed.
+fn reviews_of(node: &Obj) -> Result<Vec<Value>, Bad> {
+    let mut out = Vec::new();
+
+    for n in raw_nodes(node.get("latestReviews"))? {
+        let n = raw_object(n)?;
+        let mut review = Obj::new();
+
+        review.insert(
+            "author".into(),
+            json!(login_of(n.get("author"))?.unwrap_or_default()),
+        );
+        review.insert("state".into(), json!(owned(n, "state").unwrap_or_default()));
+
+        if let Some(at) = owned(n, "submittedAt").filter(|a| !a.is_empty()) {
+            review.insert("submittedAt".into(), json!(at));
+        }
+        let oid = match n.get("commit") {
+            None | Some(Value::Null) => None,
+            Some(Value::Object(c)) => match c.get("oid") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(s)) => Some(s.as_str()),
+                Some(_) => return Err(Bad::Unsupported),
+            },
+            Some(_) => return Err(Bad::Unsupported),
+        };
+
+        if let Some(oid) = oid.filter(|o| !o.is_empty()) {
+            review.insert("commit".into(), json!(oid));
+        }
+        out.push(Value::Object(review));
+    }
+
+    Ok(out)
+}
+
 /// `rowFromNode`: one review-search node as a row.
 fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     review_strings(
@@ -1037,6 +1073,11 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
 
     if !is_direct {
         row.insert("via".into(), json!(teams.join(", ")));
+    }
+    let reviews = reviews_of(node)?;
+
+    if !reviews.is_empty() {
+        row.insert("reviews".into(), Value::Array(reviews));
     }
 
     Ok(Value::Object(row))
