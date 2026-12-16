@@ -278,7 +278,9 @@ fn short_duration(text: &str) -> Result<String, Bad> {
         (r"(\d+)\s*minutes?", "m"),
         (r"(\d+)\s*seconds?", "s"),
     ] {
-        let re = Regex::with_flags(pattern, "i").map_err(|_| Bad::Unsupported)?;
+        let re = Regex::with_flags(pattern, "i")
+            .ok()
+            .ok_or(Bad::Unsupported)?;
         let mut next = String::new();
         let mut at = 0;
 
@@ -296,7 +298,9 @@ fn short_duration(text: &str) -> Result<String, Bad> {
         next.push_str(out.get(at..).ok_or(Bad::Unsupported)?);
         out = next;
     }
-    let and = Regex::with_flags(r"\s+and\s+", "i").map_err(|_| Bad::Unsupported)?;
+    let and = Regex::with_flags(r"\s+and\s+", "i")
+        .ok()
+        .ok_or(Bad::Unsupported)?;
     let mut next = String::new();
     let mut at = 0;
 
@@ -326,7 +330,8 @@ fn code_rabbit(view: &View, pr: &str) -> Result<Status, Bad> {
 
         if newer {
             let re = Regex::with_flags(r"available in\s+([^*\n.]+?)\.?\s*\*\*", "i")
-                .map_err(|_| Bad::Unsupported)?;
+                .ok()
+                .ok_or(Bad::Unsupported)?;
             let body = limit.body.as_deref().unwrap_or("");
             let wait = re
                 .find(body)

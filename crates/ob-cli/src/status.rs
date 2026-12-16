@@ -392,8 +392,6 @@ fn tail(j: &mut Map<String, Value>, stack: Option<&Stack>, rebound: Option<Value
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use pretty_assertions::assert_eq;
 
     use super::*;

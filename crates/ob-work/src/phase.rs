@@ -43,8 +43,8 @@ fn parse(args: &[&str]) -> Option<Ask> {
         match a {
             "--clear" => clear = true,
             "--stack" => stack = Some(it.next()?),
-            a if a.starts_with('-') => return None,
-            a => positionals.push(a),
+            flag if flag.starts_with('-') => return None,
+            word => positionals.push(word),
         }
     }
 

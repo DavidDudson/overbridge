@@ -9,7 +9,7 @@ use thiserror::Error;
 
 /// Why the gate could not run.
 #[derive(Debug, Error)]
-pub(crate) enum Error {
+pub(crate) enum BudgetError {
     /// Bad command line.
     #[error("{0}")]
     Usage(String),
@@ -61,9 +61,9 @@ pub(crate) struct Budget {
 }
 
 impl FromStr for Budget {
-    type Err = Error;
+    type Err = BudgetError;
 
-    fn from_str(text: &str) -> Result<Self, Error> {
+    fn from_str(text: &str) -> Result<Self, BudgetError> {
         Ok(toml::from_str(text)?)
     }
 }

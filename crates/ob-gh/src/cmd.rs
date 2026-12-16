@@ -2,7 +2,6 @@
 //! answers from its shared cache or one GraphQL call. Pure over [`GhDeps`]: the server, the directory and stdio are injected.
 
 use std::collections::BTreeMap;
-use std::future::Future;
 
 use serde_json::{Map, Value, json};
 
@@ -82,7 +81,7 @@ pub fn parse_ref(token: &str, repo: Option<&str>) -> Result<(String, u64), Strin
     {
         return Err(bad());
     }
-    let number: u64 = rest.parse().map_err(|_| bad())?;
+    let number: u64 = rest.parse().ok().ok_or_else(bad)?;
     let Some(slug) = slug.or(repo) else {
         return Err(format!(
             "no repo for '{token}': pass --repo owner/name, or run inside a repo"
@@ -147,6 +146,10 @@ fn seen(r: &ItemRead) -> String {
 
 /// Render `asked` numbers' reads: a line per item (or one JSON document) with its age.
 #[must_use]
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "mirrors the --json and --state flags of the command"
+)]
 pub fn render_items(
     asked: &[u64],
     items: &BTreeMap<u64, ItemRead>,

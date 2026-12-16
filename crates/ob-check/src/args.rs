@@ -11,6 +11,10 @@ use ob_config::{ConfigError, Json, load_config_file, load_root_layers};
 
 /// What the arguments after `check` ask for.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "built once per run and matched at once; boxing the variant adds an allocation for nothing"
+)]
 pub enum Parse {
     /// A plain `check [repo] -- <cmd>`.
     Run(Parsed),
@@ -47,7 +51,8 @@ pub const USAGE: &str = "usage: overbridge check [repo] [--ws name] [--dir path]
 /// The text TypeScript fails with, usage included.
 pub fn compile_grep(source: &str) -> Result<regress::Regex, String> {
     regress::Regex::new(source)
-        .map_err(|_| format!("--grep expects a regular expression (got '{source}')\n{USAGE}"))
+        .ok()
+        .ok_or_else(|| format!("--grep expects a regular expression (got '{source}')\n{USAGE}"))
 }
 
 const BOOLEANS: [&str; 3] = ["force", "fresh", "quiet"];
@@ -353,7 +358,7 @@ fn is_index(k: &str) -> bool {
 fn workspace_repos(env: &Env, ws: &str) -> Result<Vec<String>, Stop> {
     let meta = env.meta();
     let state: Json = match std::fs::read_to_string(meta.join("state.json")) {
-        Ok(text) => serde_json::from_str(&text).map_err(|_| Stop::Fallback)?,
+        Ok(text) => serde_json::from_str(&text).ok().ok_or(Stop::Fallback)?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound && meta.is_dir() => {
             serde_json::json!({ "version": 1, "workspaces": {} })
         }
@@ -747,7 +752,8 @@ pub mod shell {
             .map(|(k, v)| (k.clone(), Value::String(v.clone())))
             .collect();
         deps.store(&file, &Value::Object(json).to_string())
-            .map_err(|_| Stop::Fallback)?;
+            .ok()
+            .ok_or(Stop::Fallback)?;
 
         Ok(env)
     }
@@ -927,7 +933,6 @@ pub mod shell {
 mod tests {
     use std::cell::RefCell;
     use std::collections::HashMap;
-    use std::path::{Path, PathBuf};
 
     use pretty_assertions::assert_eq;
     use serde_json::{Map, Value};

@@ -27,6 +27,10 @@ pub const IDLE_EXIT: Duration = Duration::from_mins(10);
 
 /// What every request reads: who this daemon is, and whether it is on its way out.
 #[derive(Debug)]
+#[expect(
+    clippy::partial_pub_fields,
+    reason = "private fields hold state the other fields must not outrun"
+)]
 pub struct Core {
     pub id: BuildId,
     pub pid: u32,
@@ -258,7 +262,6 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::upstream::Upstream;
     use hyper::header::{HeaderName, HeaderValue};
     use rstest::rstest;
 

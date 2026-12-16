@@ -14,9 +14,9 @@ mod sweep;
 pub use common::{PortError, REMOVING_GRACE_MS, is_older, is_orchestration_tab, is_removing};
 pub use reaper::{GIT_RECHECK_MS, ReapCandidate, ReapPort, ReapResult, Reaper};
 pub use review::{
-    REVIEW_ROWS_MAX_AGE_MS, ReviewEnvConfig, ReviewOpen, ReviewPlan, ReviewPort, ReviewRefresh,
-    ReviewReport, ReviewRow, ReviewRows, ReviewTick, fresh_review_rows, refresh_prompt, review_key,
-    review_plan, review_prompt, review_tick, review_ws_name,
+    REVIEW_ROWS_MAX_AGE_MS, ReviewEnvConfig, ReviewFailure, ReviewOpen, ReviewPlan, ReviewPort,
+    ReviewRefresh, ReviewReport, ReviewRow, ReviewRows, ReviewTick, fresh_review_rows,
+    refresh_prompt, review_key, review_plan, review_prompt, review_tick, review_ws_name,
 };
 pub use sweep::{
     MERGE_SWEEP_MS, REMOVE_RETRY_MAX_MS, REMOVE_RETRY_MS, Refresh, Removal, SweepFacts,

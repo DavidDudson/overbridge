@@ -48,9 +48,7 @@ impl Backends {
             merge_base: b,
         }
     }
-}
 
-impl Backends {
     /// gix where the benchmark shows it at most half the CLI time on every repo measured. `is_dirty` and
     /// `changed_files` have no gix path (gix status reads differ from `status --porcelain` on untracked
     /// files), and the two revision walks (`has_unpushed`, `commits_past`) are slower than the CLI on a
@@ -78,6 +76,10 @@ impl Default for Backends {
 
 /// Reads per `Backends`, writes always on the CLI.
 #[derive(Debug, Clone, Copy, Default)]
+#[expect(
+    clippy::partial_pub_fields,
+    reason = "the backend choice is public; the clients are not"
+)]
 pub struct Git {
     pub backends: Backends,
     cli: CliGit,

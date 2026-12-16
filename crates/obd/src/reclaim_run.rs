@@ -271,6 +271,10 @@ pub fn measured(meta: &Path, now: f64) -> bool {
 
 /// One reclaim pass: the per-workspace reclaimer, then the machine loop. `taken` is the tick's own usage sample; without
 /// it the shared process list is sampled here.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the process boundary, environment and clock are injected one by one"
+)]
 pub fn run(
     root: &Path,
     meta: &Path,

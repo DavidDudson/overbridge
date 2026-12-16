@@ -48,8 +48,8 @@ pub fn serve<R: BufRead, W: Write + Send>(
             let line = String::from_utf8_lossy(&buf).into_owned();
 
             if !js::trim(&line).is_empty() {
-                let out = &out;
-                scope.spawn(move || answer(server, who, out, line.trim_end_matches('\n')));
+                let shared = &out;
+                scope.spawn(move || answer(server, who, shared, line.trim_end_matches('\n')));
             }
         }
     })
@@ -94,7 +94,10 @@ mod tests {
 
     impl Write for Sink {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(buf);
+            self.0
+                .lock()
+                .map_err(|e| io::Error::other(e.to_string()))?
+                .extend_from_slice(buf);
             Ok(buf.len())
         }
 

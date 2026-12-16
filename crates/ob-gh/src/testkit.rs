@@ -103,7 +103,7 @@ async fn read_request(stream: &mut TcpStream, buf: &mut Vec<u8>) -> Option<Reque
         if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
             break i;
         }
-        let mut chunk = [0u8; 4096];
+        let mut chunk = [0_u8; 4096];
         let n = stream.read(&mut chunk).await.ok()?;
         if n == 0 {
             return None;
@@ -125,7 +125,7 @@ async fn read_request(stream: &mut TcpStream, buf: &mut Vec<u8>) -> Option<Reque
         .unwrap_or(0);
     let total = head_end + 4 + len;
     while buf.len() < total {
-        let mut chunk = [0u8; 4096];
+        let mut chunk = [0_u8; 4096];
         let n = stream.read(&mut chunk).await.ok()?;
         if n == 0 {
             return None;

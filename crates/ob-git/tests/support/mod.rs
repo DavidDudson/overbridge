@@ -16,6 +16,10 @@ use std::process::Command;
 
 use tempfile::TempDir;
 
+#[expect(
+    clippy::partial_pub_fields,
+    reason = "the temp dir is held only to keep it alive"
+)]
 pub struct Fixture {
     _dir: TempDir,
     pub origin: PathBuf,

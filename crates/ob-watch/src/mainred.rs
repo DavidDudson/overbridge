@@ -75,7 +75,9 @@ pub fn parse_main_red(
     out: &str,
     slugs: &[String],
 ) -> Result<BTreeMap<String, MainBreak>, MainRedError> {
-    let body: Value = serde_json::from_str(out).map_err(|_| MainRedError::NotJson)?;
+    let body: Value = serde_json::from_str(out)
+        .ok()
+        .ok_or(MainRedError::NotJson)?;
     let data = body
         .get("data")
         .filter(|d| d.is_object())

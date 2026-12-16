@@ -4,7 +4,6 @@
 
 #![allow(clippy::print_stdout, reason = "a bench reports on stdout")]
 
-use std::future::Future;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 use std::time::Instant;

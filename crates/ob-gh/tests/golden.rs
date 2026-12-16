@@ -23,7 +23,9 @@ fn fixtures() -> Value {
 }
 
 fn reply_of(text: &str) -> Result<Value, String> {
-    serde_json::from_str(text).map_err(|_| "GitHub reply was not JSON".to_owned())
+    serde_json::from_str(text)
+        .ok()
+        .ok_or_else(|| "GitHub reply was not JSON".to_owned())
 }
 
 fn parsed<T>(p: Result<ob_gh::Parsed<T>, String>, value: impl Fn(T) -> Value) -> Value {

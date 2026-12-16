@@ -145,7 +145,7 @@ pub fn hold_of(
 }
 
 /// A hold check that reports a loss only on the second reading in a row: one failed read of the pid file proves nothing.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, Copy)]
 pub struct HoldTracker {
     lost_readings: u32,
 }

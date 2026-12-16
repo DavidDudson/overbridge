@@ -297,7 +297,7 @@ impl fmt::Debug for Env<'_> {
 
 /// A number as `Number.prototype.toFixed` prints it: a tie rounds up.
 fn js_fixed(x: f64, digits: usize) -> String {
-    let scale = 10f64.powi(i32::try_from(digits).unwrap_or(0));
+    let scale = 10_f64.powi(i32::try_from(digits).unwrap_or(0));
     let scaled = x * scale;
 
     if x >= 0.0 && (scaled.fract() - 0.5).abs() < f64::EPSILON {
@@ -856,10 +856,10 @@ mod tests {
     #[test]
     fn liveness_reads_procfs_and_skips_zombies() {
         let root = tempfile::tempdir().expect("tempdir");
-        fs::create_dir(root.path().join("self")).expect("self");
+        fs::create_dir_all(root.path().join("self")).expect("self");
         for (pid, stat) in [(10, "10 (a b) S 1 2"), (11, "11 (x) Z 1 2")] {
             let dir = root.path().join(pid.to_string());
-            fs::create_dir(&dir).expect("pid dir");
+            fs::create_dir_all(&dir).expect("pid dir");
             fs::write(dir.join("stat"), stat).expect("stat");
         }
         assert_eq!(
