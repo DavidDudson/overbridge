@@ -2,8 +2,8 @@
 //! (`goalOf` in `src/status-goal.ts`), the cleared zero-comments memory and the prompt text kept for the Stats tab (`src/human-input.ts`).
 
 use std::fs;
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+use std::io::Write as _;
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 

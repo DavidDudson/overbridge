@@ -217,7 +217,7 @@ fn ms_since_epoch(t: SystemTime) -> u64 {
 /// Run `cmd` detached: own process group, no stdio, no workspace name (so the CPU priority pass never counts the
 /// server as that workspace's), from the home directory.
 pub fn spawn_detached(cmd: &[String]) -> io::Result<()> {
-    use std::os::unix::process::CommandExt;
+    use std::os::unix::process::CommandExt as _;
 
     let (program, args) = cmd
         .split_first()
@@ -242,7 +242,7 @@ pub fn spawn_detached(cmd: &[String]) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Read, Write};
+    use std::io::{Read as _, Write as _};
     use std::os::unix::net::UnixListener;
     use std::sync::{Arc, Mutex};
     use std::thread::JoinHandle;
@@ -502,7 +502,7 @@ mod tests {
     }
 
     #[test]
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "the real clock is under test: a server that drips a byte inside every read timeout"
     )]

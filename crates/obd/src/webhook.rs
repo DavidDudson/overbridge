@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, Mac as _};
 use serde::Serialize;
 use serde_json::{Number, Value};
 use sha2::Sha256;
@@ -97,7 +97,7 @@ impl DeliveryRing {
     }
 }
 
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     reason = "a time or a PR number is a whole number far inside i64"
 )]

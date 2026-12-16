@@ -1,8 +1,8 @@
 //! One record per line files: appended in a single write, read back skipping what is not JSON.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{BufRead, BufReader, ErrorKind};
-use std::os::unix::fs::OpenOptionsExt;
+use std::io::{BufRead as _, BufReader, ErrorKind};
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 
 use serde::Serialize;
@@ -60,7 +60,7 @@ pub fn read<T: DeserializeOwned>(path: &Path) -> Result<impl Iterator<Item = T>,
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     use std::thread;
 
     use pretty_assertions::assert_eq;

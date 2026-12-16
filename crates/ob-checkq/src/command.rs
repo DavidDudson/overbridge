@@ -56,7 +56,7 @@ enum Quote {
     Double,
 }
 
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "one flag per shell construct the scan can be inside"
 )]

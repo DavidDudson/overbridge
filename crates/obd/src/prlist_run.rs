@@ -62,7 +62,7 @@ fn encode(text: &str) -> String {
         .collect()
 }
 
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "minutes of config in, whole milliseconds out; a negative or huge value is clamped first"

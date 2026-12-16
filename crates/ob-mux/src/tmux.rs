@@ -134,10 +134,6 @@ pub trait TabLayout {
 /// Between the fields of one `-F` row; pane titles contain spaces and dots, so a space would not do.
 const SEP: &str = "|||";
 
-#[allow(
-    clippy::literal_string_with_formatting_args,
-    reason = "a tmux -F format, not a Rust one"
-)]
 const CLIENT_WIDTH_FORMAT: &str = "#{client_width}";
 
 /// Pause between `fit_widths` passes, so tmux has applied a resize before the widths are read again.
@@ -218,7 +214,7 @@ impl<E: Exec> TmuxMux<E> {
             exec,
             opts,
             pause: Box::new(|ms| {
-                #[allow(
+                #[expect(
                     clippy::disallowed_methods,
                     reason = "the agent's TUI needs real time to take a paste in before Enter; tests inject a no-op"
                 )]

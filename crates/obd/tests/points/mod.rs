@@ -216,7 +216,7 @@ impl World {
                 ));
             }
             if e["hint"].as_bool() == Some(true) {
-                use std::io::Write;
+                use std::io::Write as _;
                 let line = json!({ "repo": "o/r", "at": at, "numbers": [number], "event": "pull_request", "delivery": format!("d{}", s.next) });
                 let mut f = std::fs::OpenOptions::new()
                     .create(true)

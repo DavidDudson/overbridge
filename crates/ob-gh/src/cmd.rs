@@ -331,7 +331,7 @@ struct Run<'a, D: GhDeps> {
 }
 
 impl<D: GhDeps> Run<'_, D> {
-    #[allow(
+    #[expect(
         clippy::future_not_send,
         reason = "deps are the caller's and run on its thread"
     )]
@@ -404,7 +404,7 @@ impl<D: GhDeps> Run<'_, D> {
 ///
 /// # Errors
 /// A usage error (bad flag, bad number, no repo), or a failed read.
-#[allow(
+#[expect(
     clippy::too_many_lines,
     clippy::future_not_send,
     reason = "one flat flag parser; deps are the caller's and run on its thread"

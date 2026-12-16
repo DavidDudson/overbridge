@@ -15,11 +15,11 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 use std::time::Instant;
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, Mac as _};
 use obd::webhook_run::{Effects, Receiver, WebhookConfig, Wiring};
 use serde_json::Number;
 use sha2::Sha256;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpStream;
 
 const WARMUP: usize = 200;

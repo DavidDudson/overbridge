@@ -12,7 +12,7 @@ static HUNK_HEADER: LazyLock<Regex> =
 /// A character that could recolour or hide terminal output (control, bidi, zero-width). A trailing CR stays until render.
 static UNSAFE_CHAR: LazyLock<Regex> = LazyLock::new(|| compile(r"[\p{Cc}\p{Cf}--[\t\r]]"));
 
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "both patterns are literals covered by the parse tests"
 )]
@@ -44,7 +44,7 @@ fn number(m: Option<regex::Match<'_>>) -> usize {
 }
 
 /// Reads unified diff text into files.
-#[allow(
+#[expect(
     clippy::too_many_lines,
     clippy::cognitive_complexity,
     reason = "one pass in the order of the original, so the two stay comparable"

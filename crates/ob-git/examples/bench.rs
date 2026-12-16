@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use ob_git::{CliGit, GitRead, GixGit};
+use ob_git::{CliGit, GitRead as _, GixGit};
 
 const RUNS: usize = 25;
 
@@ -27,8 +27,8 @@ fn time<T>(mut f: impl FnMut() -> T) -> u128 {
     p50(samples)
 }
 
-#[allow(clippy::print_stdout, reason = "the benchmark's report is its output")]
-#[allow(
+#[expect(clippy::print_stdout, reason = "the benchmark's report is its output")]
+#[expect(
     clippy::cast_precision_loss,
     reason = "microsecond ratios print to two decimals"
 )]

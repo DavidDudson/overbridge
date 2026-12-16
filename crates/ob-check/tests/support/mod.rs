@@ -147,7 +147,7 @@ impl Fixture {
 }
 
 /// Wait up to ten seconds for `done`; false when it never held.
-#[allow(clippy::disallowed_methods, reason = "a test waits on another process")]
+#[expect(clippy::disallowed_methods, reason = "a test waits on another process")]
 pub fn wait_for(mut done: impl FnMut() -> bool) -> bool {
     for _ in 0..400 {
         if done() {

@@ -1,11 +1,11 @@
 //! `ob-history perf`: compute every perf view and write `perf.json`, the Rust twin of `refreshPerf` (`src/perf-cache.ts`).
 
 use std::fs::{self, OpenOptions};
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+use std::io::Write as _;
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::Context;
+use anyhow::Context as _;
 
 use crate::deps::Deps;
 use crate::perf;

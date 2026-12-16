@@ -3,7 +3,7 @@
 //! exclusive marker, so exactly one advises, whichever of TypeScript and Rust it is.
 
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::Write as _;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 

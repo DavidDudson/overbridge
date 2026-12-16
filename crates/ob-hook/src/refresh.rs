@@ -1,7 +1,7 @@
 //! The top panel's cache: when it is stale and who refreshes it (`cacheStale`, `claimRefresh`, `startRefresh` of `src/agent-hook.ts`).
 
 use std::fs;
-use std::os::unix::process::CommandExt;
+use std::os::unix::process::CommandExt as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::SystemTime;

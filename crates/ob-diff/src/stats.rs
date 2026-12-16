@@ -93,7 +93,7 @@ pub fn stats_of(files: &[AnalyzedFile]) -> Stats {
     }
 }
 
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     reason = "line counts are far below f64's exact integer range"
 )]
@@ -155,10 +155,6 @@ pub fn focused_stats(diff_text: &str, options: &FocusOptions) -> String {
     render_stats(&stats_of(&analyze(&parse_diff(diff_text), options)))
 }
 
-#[allow(
-    dead_code,
-    reason = "tally is shared with render; keeps the import used when stats grows a per-kind line"
-)]
 fn _tally_is_shared(k: &OrdMap<Noise, usize>) -> String {
     tally(k)
 }

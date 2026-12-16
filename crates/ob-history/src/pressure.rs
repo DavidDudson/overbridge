@@ -54,7 +54,7 @@ fn waits_json(w: &Waits) -> Value {
     Value::Object(m)
 }
 
-#[allow(
+#[expect(
     clippy::suspicious_operation_groupings,
     reason = "interval overlap compares the other run to this one by design"
 )]
@@ -123,7 +123,7 @@ struct Tally {
 
 /// The local hour of day of `ms` in the zone `offset_minutes` east of UTC.
 fn hour_of(ms: f64, offset_minutes: f64) -> i64 {
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         reason = "epoch ms is far below 2^63"
     )]
@@ -216,7 +216,7 @@ pub fn compute(
                 .iter()
                 .map(|(hour, h)| {
                     let mut m = Map::new();
-                    #[allow(clippy::cast_precision_loss, reason = "an hour of the day is 0-23")]
+                    #[expect(clippy::cast_precision_loss, reason = "an hour of the day is 0-23")]
                     m.insert("hour".to_owned(), num(*hour as f64));
                     m.insert("runs".to_owned(), num(h.runs));
                     m.insert("waited".to_owned(), num(h.waited));

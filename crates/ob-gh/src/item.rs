@@ -52,7 +52,6 @@ pub struct ClosedBy {
 /// One issue or PR. Optional fields are absent when the kind has none or a seeded entry never held them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[allow(clippy::struct_excessive_bools, reason = "mirrors the wire shape")]
 pub struct GhItem {
     /// Issue or PR number.
     pub number: u64,

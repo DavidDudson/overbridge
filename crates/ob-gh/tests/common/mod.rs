@@ -50,7 +50,7 @@ impl Fake {
 pub struct Shared(pub Arc<Fake>);
 
 impl GraphQl for Shared {
-    #[allow(
+    #[expect(
         clippy::unused_async_trait_impl,
         reason = "the trait method is async; the fake answers at once"
     )]

@@ -187,7 +187,7 @@ fn window(
 }
 
 /// Every workspace's records, each file read on a thread of its own pool.
-#[allow(
+#[expect(
     clippy::needless_collect,
     reason = "every thread must start before the first is joined"
 )]
@@ -222,7 +222,7 @@ pub(crate) fn read_all(dir: &Path) -> anyhow::Result<Vec<(String, Vec<Record>)>>
 ///
 /// # Errors
 /// A reader or window thread panicked.
-#[allow(
+#[expect(
     clippy::needless_collect,
     reason = "every thread must start before the first is joined"
 )]

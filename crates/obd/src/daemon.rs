@@ -1,12 +1,12 @@
 //! Start, serve and exit: the pid-file lock, the bound socket and the loop between them.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
-use anyhow::Context;
+use anyhow::Context as _;
 use bytes::Bytes;
 use http_body_util::{BodyExt, Empty, Limited};
 use hyper::body::Incoming;
@@ -577,8 +577,8 @@ async fn proxy(core: &Core, req: Request<Incoming>, now: Instant) -> Response<Bo
 mod tests {
     use super::*;
     use http_body_util::Full;
-    use std::os::unix::fs::MetadataExt;
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use std::os::unix::fs::MetadataExt as _;
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     use tokio::net::UnixStream;
 
     /// A short path: a unix socket path must fit `sockaddr_un`, and the default temp dir may not.

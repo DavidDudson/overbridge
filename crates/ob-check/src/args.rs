@@ -584,7 +584,7 @@ pub mod shell {
     use ob_config::Json;
     use ob_shellview::js;
     use serde_json::{Map, Value};
-    use sha2::{Digest, Sha256};
+    use sha2::{Digest as _, Sha256};
 
     use super::{Stop, js_join};
 
@@ -912,7 +912,7 @@ pub mod shell {
         }
 
         fn has(&self, command: &str) -> bool {
-            use std::os::unix::fs::PermissionsExt;
+            use std::os::unix::fs::PermissionsExt as _;
 
             let runnable = |p: &Path| {
                 p.metadata()

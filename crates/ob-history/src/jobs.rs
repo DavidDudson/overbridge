@@ -15,11 +15,10 @@ pub(crate) fn percentile(values: &[f64], p: f64) -> Option<f64> {
     }
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         clippy::cast_precision_loss,
-        clippy::suboptimal_flops,
         reason = "a rank into a list: a small non-negative whole number; the product rounds as JavaScript does, not fused"
     )]
     let at = {

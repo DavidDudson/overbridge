@@ -4,7 +4,7 @@ mod support;
 
 use std::path::Path;
 
-use ob_git::{Backends, CHANGED_MAX, CliGit, Git, GitRead, GixGit};
+use ob_git::{Backends, CHANGED_MAX, CliGit, Git, GitRead as _, GixGit};
 use pretty_assertions::assert_eq;
 use support::Fixture;
 

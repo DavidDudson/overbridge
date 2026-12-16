@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
-use std::io::{ErrorKind, Write};
+use std::io::{ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -194,7 +194,7 @@ impl ReapEffects for SystemReap {
 /// One line per thing a pass stopped, in `reap.log`, so a process that vanished shows who ended it.
 fn record(meta: &Path, lines: &[String]) {
     for line in lines {
-        #[allow(
+        #[expect(
             clippy::cast_precision_loss,
             reason = "milliseconds since 1970 fit an f64 exactly"
         )]
@@ -292,7 +292,7 @@ pub fn run(root: &Path, meta: &Path, rt: &Handle, procs: &[ProcInfo]) -> Result<
     );
     let reaped = deps.reaped();
     record(meta, &log_lines(&report, &reaped.to_string_lossy()));
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "milliseconds since 1970 fit an f64 exactly"
     )]

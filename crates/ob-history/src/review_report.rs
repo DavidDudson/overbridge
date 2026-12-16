@@ -124,7 +124,7 @@ fn percentile(values: &[f64], p: f64) -> Option<f64> {
     }
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -172,7 +172,7 @@ fn metrics(name: &str, a: &Acc) -> Metrics {
     } else {
         a.kept
     };
-    #[allow(clippy::cast_precision_loss, reason = "a finding count is small")]
+    #[expect(clippy::cast_precision_loss, reason = "a finding count is small")]
     let known_f = known as f64;
     let total_ms = a.durations.iter().fold(0.0, |x, y| x + y);
     let found_total = total(a.found);
@@ -451,7 +451,7 @@ pub fn report(panels: &[(String, Value)], days: f64, json: bool) -> String {
         .filter(|p| text(&p.1, "status") == Some("mark-reused"))
         .fold(0.0, |n, _| n + 1.0);
     let rows = reviewer_metrics(&latest);
-    #[allow(clippy::cast_precision_loss, reason = "a panel count is small")]
+    #[expect(clippy::cast_precision_loss, reason = "a panel count is small")]
     let count = latest.len() as f64;
     let failed = latest
         .iter()
@@ -460,7 +460,7 @@ pub fn report(panels: &[(String, Value)], days: f64, json: bool) -> String {
     let sizes: Vec<f64> = latest
         .iter()
         .map(|r| {
-            #[allow(clippy::cast_precision_loss, reason = "a reviewer count is small")]
+            #[expect(clippy::cast_precision_loss, reason = "a reviewer count is small")]
             let n = items(r, "reviewers").len() as f64;
             n
         })

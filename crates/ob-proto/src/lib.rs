@@ -3,6 +3,8 @@
 //!
 //! Pure data: serde types and their JSON Schemas. No I/O, no clock, no environment.
 
+#![deny(clippy::arithmetic_side_effects)]
+
 #[macro_use]
 mod macros;
 

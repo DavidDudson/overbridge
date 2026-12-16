@@ -87,7 +87,7 @@ pub struct ContextFailed {
 /// What `get` answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
-#[allow(
+#[expect(
     clippy::large_enum_variant,
     reason = "a short-lived reply; boxing the bundle would change nothing a caller sees"
 )]

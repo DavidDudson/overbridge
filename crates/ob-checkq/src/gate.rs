@@ -58,7 +58,7 @@ pub fn cpu_allows(cpu_percent: Option<f64>, unsettled: f64, cores: f64, percent:
 
 /// The load that runs started in the last minute add but the 1-minute average does not show yet: one core for a run
 /// that just started, less as the average catches up.
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     reason = "millisecond timestamps fit f64 exactly"
 )]
