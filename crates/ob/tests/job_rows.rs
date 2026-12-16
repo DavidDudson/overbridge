@@ -1,7 +1,7 @@
 //! `ob` serving a refresh client appends the job row TypeScript's `timedPass` would, and `ob history --by jobs` lists it.
 
 use std::error::Error;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
 use assert_cmd::Command;

@@ -165,11 +165,11 @@ fn tokens_for(facts: &FileFacts, gone: &[&DiffLine], came: &[&DiffLine], paired:
     }
 }
 
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "a direct port of analyzeHunk; every argument is a distinct input of the step"
 )]
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one pass over a hunk, kept in the order of the original so the two stay comparable"
 )]
@@ -377,7 +377,7 @@ fn facts_verdict(facts: &FileFacts, removed: &[&DiffLine], added: &[&DiffLine]) 
 }
 
 /// With `lex_comments` off the syntax-aware differ owns the comment call, so the lexer's guess at it is skipped.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "a direct port of classify; every argument is a distinct input of the step"
 )]
@@ -475,7 +475,7 @@ fn token_blocks(files: &[AnalyzedFile]) -> Vec<At> {
 }
 
 /// Marks the kinds that need the whole diff to be proven, from difftastic's changed tokens.
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one pass in the order of the original, so the two stay comparable"
 )]

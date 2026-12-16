@@ -8,7 +8,7 @@ use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use sha1::{Digest, Sha1};
+use sha1::{Digest as _, Sha1};
 
 /// Lines of context the cached diff holds.
 pub const MIN_CONTEXT: u32 = 3;

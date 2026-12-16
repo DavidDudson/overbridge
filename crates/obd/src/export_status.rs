@@ -254,7 +254,7 @@ mod tests {
 
     #[test]
     fn write_then_read_round_trips_with_private_modes() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let dir = tempfile::tempdir().unwrap();
         let file = status_file(dir.path());
 

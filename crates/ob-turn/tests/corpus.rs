@@ -227,7 +227,7 @@ fn transcript_offsets_match_typescript() {
                     fs::write(&file, text).unwrap();
                 }
                 "append" => {
-                    use std::io::Write;
+                    use std::io::Write as _;
                     fs::OpenOptions::new()
                         .append(true)
                         .open(&file)

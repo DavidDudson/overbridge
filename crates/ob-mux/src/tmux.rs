@@ -1,5 +1,7 @@
 //! The tmux backend: `-F` formats for every value, window ids for every target (`tmuxMux` in `src/mux.ts`).
 
+use ob_shellview::shell_quote;
+
 use crate::exec::{Exec, ExecResult};
 use crate::layout::{TabFocus, TabSpec, tab_fill, tab_open};
 use crate::widths::{PaneBox, ResizeStep, active_is_stale, plan_heights, plan_widths};
@@ -132,10 +134,6 @@ pub trait TabLayout {
 /// Between the fields of one `-F` row; pane titles contain spaces and dots, so a space would not do.
 const SEP: &str = "|||";
 
-#[allow(
-    clippy::literal_string_with_formatting_args,
-    reason = "a tmux -F format, not a Rust one"
-)]
 const CLIENT_WIDTH_FORMAT: &str = "#{client_width}";
 
 /// Pause between `fit_widths` passes, so tmux has applied a resize before the widths are read again.
@@ -169,20 +167,6 @@ impl<E> std::fmt::Debug for TmuxMux<E> {
         f.debug_struct("TmuxMux")
             .field("opts", &self.opts)
             .finish_non_exhaustive()
-    }
-}
-
-/// `a b` as `'a b'`: bare when every character is safe, else single-quoted with inner quotes escaped.
-pub fn shell_quote(arg: &str) -> String {
-    let safe = !arg.is_empty()
-        && arg
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c));
-
-    if safe {
-        arg.to_owned()
-    } else {
-        format!("'{}'", arg.replace('\'', "'\\''"))
     }
 }
 
@@ -230,7 +214,7 @@ impl<E: Exec> TmuxMux<E> {
             exec,
             opts,
             pause: Box::new(|ms| {
-                #[allow(
+                #[expect(
                     clippy::disallowed_methods,
                     reason = "the agent's TUI needs real time to take a paste in before Enter; tests inject a no-op"
                 )]
@@ -1054,16 +1038,5 @@ mod tests {
             fake.calls(),
             vec!["tmux has-session -t =ob", "tmux kill-session -t =ob"]
         );
-    }
-
-    #[rstest]
-    #[case("plain", "plain")]
-    #[case("a/b-c_d.e:f,g=h+i%j@k", "a/b-c_d.e:f,g=h+i%j@k")]
-    #[case("a b", "'a b'")]
-    #[case("it's", "'it'\\''s'")]
-    #[case("", "''")]
-    #[case("$HOME", "'$HOME'")]
-    fn quoting(#[case] arg: &str, #[case] expected: &str) {
-        assert_eq!(shell_quote(arg), expected);
     }
 }

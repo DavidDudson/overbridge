@@ -3,13 +3,14 @@
 
 use std::fs;
 use std::io::{self, Read, Write};
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use ob_spawn::wait_within;
 use rustix::process::{Pid, Signal, kill_process, kill_process_group, test_kill_process_group};
 
 use crate::ticket::{QueueOverrides, Ticket, read_tickets, ticket_name};
@@ -209,18 +210,7 @@ fn members_from_ps(pgid: i32) -> Option<Vec<GroupMember>> {
         let mut text = String::new();
         out.read_to_string(&mut text).ok().map(|_| text)
     });
-    let deadline = Instant::now() + Duration::from_millis(PS_TIMEOUT_MS);
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(s)) => break s,
-            Ok(None) if Instant::now() < deadline => pause(POLL_MS),
-            _ => {
-                drop(child.kill());
-                drop(child.wait());
-                return None;
-            }
-        }
-    };
+    let status = wait_within(&mut child, Duration::from_millis(PS_TIMEOUT_MS))?;
     let text = reader.join().ok()??;
     (status.success() && !text.is_empty()).then(|| {
         text.lines()

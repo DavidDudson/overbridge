@@ -2008,6 +2008,7 @@ dependencies = [
  "ob-fs",
  "ob-proto",
  "ob-shellview",
+ "ob-spawn",
  "pretty_assertions",
  "regress",
  "rstest",
@@ -2023,6 +2024,7 @@ version = "0.0.0"
 dependencies = [
  "ob-fs",
  "ob-shellview",
+ "ob-spawn",
  "pretty_assertions",
  "regress",
  "rstest",
@@ -2103,6 +2105,7 @@ name = "ob-git"
 version = "0.0.0"
 dependencies = [
  "gix",
+ "ob-spawn",
  "pretty_assertions",
  "rstest",
  "tempfile",
@@ -2230,6 +2233,8 @@ name = "ob-mux"
 version = "0.0.0"
 dependencies = [
  "ob-fs",
+ "ob-shellview",
+ "ob-spawn",
  "pretty_assertions",
  "rstest",
  "serde",
@@ -2305,6 +2310,14 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "ob-spawn"
+version = "0.0.0"
+dependencies = [
+ "pretty_assertions",
+ "rstest",
 ]
 
 [[package]]
@@ -2413,6 +2426,7 @@ dependencies = [
  "ob-proc",
  "ob-proto",
  "ob-pty",
+ "ob-spawn",
  "ob-sweep",
  "ob-watch",
  "pretty_assertions",

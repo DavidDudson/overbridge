@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn sample_is_stored_0600_and_read_back() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let dir = meta_with(&[]);
 
         let snap = sample(Path::new("/ws"), dir.path(), &[], 1_000.0);

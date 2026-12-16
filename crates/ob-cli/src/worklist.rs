@@ -497,7 +497,9 @@ pub fn show(env: &Env, git: &dyn Git, args: &[&str]) -> Option<String> {
         classes.insert(row, found.into_iter().min_by_key(|c| c.rank));
     }
 
-    let ranked = rank(&rows, &|r| classes.get(&std::ptr::from_ref(r)).cloned().flatten());
+    let ranked = rank(&rows, &|r| {
+        classes.get(&std::ptr::from_ref(r)).cloned().flatten()
+    });
 
     let mut out = String::new();
 

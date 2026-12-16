@@ -4,8 +4,8 @@
 //! read, so nothing is recorded.
 
 use std::fs;
-use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::io::Write as _;
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
 use ob_history::num::{js_number, round_js};
@@ -250,7 +250,7 @@ pub struct MachineSampleRecord {
     pub psi_io: Option<f64>,
 }
 
-#[allow(clippy::ref_option, reason = "serde's serialize_with signature")]
+#[expect(clippy::ref_option, reason = "serde's serialize_with signature")]
 fn opt_js<S: serde::Serializer>(v: &Option<f64>, s: S) -> Result<S::Ok, S::Error> {
     match v {
         Some(n) => js_number(n, s),

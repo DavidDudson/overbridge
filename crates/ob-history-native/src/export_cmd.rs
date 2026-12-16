@@ -278,7 +278,7 @@ pub fn serve_export_cli(argv: &[String], meta: &Path) -> Served {
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;

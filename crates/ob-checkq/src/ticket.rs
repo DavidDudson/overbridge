@@ -66,7 +66,7 @@ pub type QueueOverrides = BTreeMap<String, f64>;
 
 const CLASS_SPAN_MS: f64 = 1e14;
 
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     reason = "the TypeScript side computes the same key in f64"
 )]

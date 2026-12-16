@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::{self, Read, Seek, SeekFrom};
+use std::io::{self, Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
@@ -348,7 +348,7 @@ fn saved_offset(file: &Path) -> Option<Map<String, Value>> {
 /// (another session) or shorter than the offset (rewritten) is read from the start only when it is small (a fresh session);
 /// a large one is earlier history, so the offset jumps to its end and nothing is returned. One read is at most
 /// `MAX_READ_BYTES`, the newest part. Only whole lines are read. `Ok(None)` when there is nothing, or the transcript is unreadable.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "a saved offset is a non-negative byte count"

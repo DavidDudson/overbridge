@@ -240,7 +240,7 @@ fn bucket_series<T: Timed>(
     to: f64,
     buckets: usize,
 ) -> Vec<Value> {
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "the bucket count is 60, exact in f64"
     )]
@@ -256,7 +256,7 @@ fn bucket_series<T: Timed>(
         if r.at() < from || r.at() > to {
             continue;
         }
-        #[allow(
+        #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "floor of a non-negative quotient, clamped to the bucket count below"
@@ -321,7 +321,7 @@ pub fn usage_rows(series: &Series, from: f64, to: f64, gap_ms: f64) -> Value {
         let procs_max = rows_in
             .iter()
             .fold(f64::NEG_INFINITY, |m, r| m.max(r.procs));
-        #[allow(
+        #[expect(
             clippy::cast_precision_loss,
             reason = "a sample count is far below 2^53"
         )]
@@ -375,7 +375,7 @@ pub fn machine_view(series: &Series, from: f64, to: f64, gap_ms: f64) -> Option<
     let load1 = stat_of(&weigh(&rows, |r| r.load1, to, gap_ms));
     let swap = stat_of(&weigh(&rows, |r| Some(r.swap_used_percent), to, gap_ms))?;
     let mem_stat = stat_of(&mem)?;
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "a sample count is far below 2^53"
     )]
@@ -490,7 +490,7 @@ fn working_seconds(hours: &Hours, from_ms: f64, to_ms: f64, offset_min: f64) -> 
     }
     let offset_ms = offset_min * 60_000.0;
     let first_day = ((from_ms + offset_ms) / DAY_MS).floor();
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "a day count is small and positive"
@@ -499,9 +499,9 @@ fn working_seconds(hours: &Hours, from_ms: f64, to_ms: f64, offset_min: f64) -> 
     let spans = day_spans(hours);
     let mut total_ms = 0.0;
     for i in 0..day_count {
-        #[allow(clippy::cast_precision_loss, reason = "a day count is small")]
+        #[expect(clippy::cast_precision_loss, reason = "a day count is small")]
         let day = first_day + i as f64;
-        #[allow(
+        #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "rem_euclid(7) is in 0..7"
@@ -607,7 +607,7 @@ fn fold_limit(
         .collect();
     windows.sort_unstable();
     windows.dedup();
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "a sample count is far below 2^53"
     )]

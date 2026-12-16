@@ -97,7 +97,7 @@ fn exec(rt: &Handle, argv: &[String], input: &str, ms: u64) -> Result<String, St
         let stdin = child.stdin.take();
         let run = async {
             if let Some(mut stdin) = stdin {
-                use tokio::io::AsyncWriteExt;
+                use tokio::io::AsyncWriteExt as _;
                 // a child that exits before reading closes the pipe: its exit status says why
                 let _written = stdin.write_all(input.as_bytes()).await;
             }
@@ -213,7 +213,7 @@ impl Port<'_> {
     }
 }
 
-#[allow(
+#[expect(
     clippy::panic,
     reason = "the literal is a valid state, so this never runs"
 )]
@@ -447,7 +447,7 @@ fn exec_any(rt: &Handle, argv: &[String], ms: u64) -> String {
 
 /// `watch-status.json`, as `writeStatus` wrote it.
 fn write_status(meta: &Path, state: &State, report: &WatchReport, now: u64) {
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "epoch milliseconds are far below 2^53"
     )]

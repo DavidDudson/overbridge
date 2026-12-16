@@ -367,7 +367,6 @@ impl Body for AttachStream {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "test code")]
 mod tests {
     use ob_pty::supervise::SessionMode;
     use rstest::rstest;

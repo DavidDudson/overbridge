@@ -90,7 +90,7 @@ pub(crate) fn tail16(s: &str, n: usize) -> String {
 }
 
 /// A JSON number the way JavaScript would print the value: whole numbers without a fraction.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_precision_loss,
     reason = "a whole number below 2^53 survives the round trip, checked by bits"

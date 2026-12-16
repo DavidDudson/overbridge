@@ -4,7 +4,7 @@ use std::fs;
 use std::thread;
 use std::time::Duration;
 
-use ob_fs::{Pace, SystemPace};
+use ob_fs::{Pace as _, SystemPace};
 
 /// How long the gate watches the CPU for one sample.
 const WINDOW: Duration = Duration::from_millis(500);

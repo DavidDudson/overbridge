@@ -2,7 +2,7 @@
 
 mod support;
 
-use ob_git::{Backends, CliGit, Git, GitRead, Numstat, parse_numstat};
+use ob_git::{Backends, CliGit, Git, GitRead as _, Numstat, parse_numstat};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use support::Fixture;

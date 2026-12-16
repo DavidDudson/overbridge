@@ -11,6 +11,8 @@ publish.workspace = true
 
 [dependencies]
 ob-fs = { path = "../ob-fs" }
+ob-shellview = { path = "../ob-shellview" }
+ob-spawn = { path = "../ob-spawn" }
 serde.workspace = true
 serde_json.workspace = true
 

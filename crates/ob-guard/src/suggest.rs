@@ -3,8 +3,8 @@
 
 use std::sync::LazyLock;
 
-use ob_shellview::Invocation;
 use ob_shellview::js::{group, is_match, re, replace_with, trim};
+use ob_shellview::{Invocation, shell_quote};
 use regress::Regex;
 
 static BUILD_TARGET: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:build|compile)(?:[:-].*)?$", ""));
@@ -18,7 +18,6 @@ static PROJECTS_FLAG: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:-p|--projects)
 static TARGETS_FLAG: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:-t|--targets?)(?:=(.*))?$", ""));
 static TARGET_FLAG: LazyLock<Regex> = LazyLock::new(|| re(r"^--target(?:=(.*))?$", ""));
 static BASE_FLAG: LazyLock<Regex> = LazyLock::new(|| re(r"^--base(?:=(.*))?$", ""));
-static PLAIN_WORD: LazyLock<Regex> = LazyLock::new(|| re(r"^[\w@%+=:,./-]+$", ""));
 static ASSIGNMENT: LazyLock<Regex> = LazyLock::new(|| re(r"^([A-Za-z_]\w*)=(.*)$", "s"));
 
 /// The first of `programs` that the command runs directly, else a package script named in `scripts` (by its name before any `:`), as written.
@@ -42,15 +41,6 @@ pub(crate) fn unchecked_tool(
                 })
                 .map(|c| c.program.clone())
         })
-}
-
-/// `arg` for a shell word: as is when it is plain, else single-quoted.
-pub(crate) fn shell_quote(arg: &str) -> String {
-    if is_match(&PLAIN_WORD, arg) {
-        arg.to_owned()
-    } else {
-        format!("'{}'", arg.replace('\'', "'\\''"))
-    }
 }
 
 /// The values of a list flag (`-p a,b`, `-p a b`, `--projects=a,b`), split on commas; `None` when the flag is absent.

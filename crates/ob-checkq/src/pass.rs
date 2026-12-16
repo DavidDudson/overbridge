@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 
 use ob_shellview::js;
 use serde::Serialize;
-use serde::ser::{SerializeMap, Serializer};
+use serde::ser::{SerializeMap as _, Serializer};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
+use sha2::{Digest as _, Sha256};
 
 /// Commands remembered: enough for every repo's usual set, few enough to stay one small file.
 pub const KEPT_PASSES: usize = 500;
@@ -27,7 +27,7 @@ pub const TEST_FAILURE_MAX_AGE_MS: f64 = 120_000.0;
 pub const TAIL_LINES: usize = 40;
 pub const TAIL_CHARS: usize = 4_000;
 
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::trivially_copy_pass_by_ref,
     reason = "guarded: only whole numbers below 2^53 become integers; serde's serialize_with takes a reference"
@@ -135,7 +135,7 @@ fn whole_number(v: &Value) -> Option<i64> {
         v.as_f64()
             .filter(|f| f.fract() == 0.0 && f.abs() < 9.0e15)
             .map(
-                #[allow(
+                #[expect(
                     clippy::cast_possible_truncation,
                     reason = "guarded: whole and below 2^53"
                 )]
@@ -301,7 +301,7 @@ impl ReplayScope {
     }
 }
 
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     reason = "a whole number of minutes, clamped at zero"
 )]

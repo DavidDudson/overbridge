@@ -32,7 +32,7 @@ fn lock_path(dir: &Path) -> PathBuf {
     dir.join("mux-view.lock")
 }
 
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     reason = "a millisecond timestamp fits f64 exactly"
 )]
@@ -54,7 +54,7 @@ fn read_cached(dir: &Path) -> Option<MuxView> {
 fn claim_refresh(dir: &Path, now_ms: i64) -> std::io::Result<bool> {
     let lock = lock_path(dir);
 
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "the age bound is a small whole number"
     )]
