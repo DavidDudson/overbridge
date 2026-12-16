@@ -3,7 +3,7 @@
 //! The file is shared with TypeScript, so a shape this does not read the way TypeScript does is
 //! [`Fail::Unsupported`] and the refresh is left to it.
 
-#![allow(
+#![expect(
     clippy::cast_precision_loss,
     clippy::suboptimal_flops,
     reason = "the file holds JavaScript numbers, and these reproduce their arithmetic"
@@ -69,7 +69,7 @@ impl Values {
             .ok()
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|d| {
-                #[allow(
+                #[expect(
                     clippy::cast_precision_loss,
                     clippy::cast_possible_truncation,
                     clippy::cast_sign_loss,
@@ -117,7 +117,10 @@ impl Values {
             return Ok(stored.map(|(v, _)| v));
         };
 
-        self.write(entries, key, &value, now)?;
+        // fetch can take seconds: write over what other processes stored meanwhile, not the snapshot above
+        let fresh = self.read()?;
+
+        self.write(fresh, key, &value, now)?;
 
         Ok(Some(value))
     }

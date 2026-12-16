@@ -1,7 +1,7 @@
 //! `top refresh` against the TypeScript CLI's cache files: the `top-refresh*.json` files in `tests/golden` are what
 //! `overbridge top refresh` writes over the `top-root` fixture (`test/top-refresh-parity.test.ts` fails when they go stale).
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "test helpers outside a #[test] fn: a failure should abort the test with the error"
 )]

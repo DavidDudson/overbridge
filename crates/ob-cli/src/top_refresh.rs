@@ -271,7 +271,7 @@ fn write_atomic(file: &Path, text: &str) -> Option<()> {
 }
 
 #[cfg(test)]
-#[allow(
+#[expect(
     clippy::unwrap_used,
     reason = "test helpers: a failure should abort the test with the error"
 )]

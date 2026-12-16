@@ -1,7 +1,7 @@
 //! `overbridge worklist refresh` over the fixture in `tests/refresh`, with its fake `gh` and `jira` scripts: the files in
 //! `tests/refresh/expected` are what the TypeScript CLI writes (`test/worklist-refresh-parity.test.ts` fails when they go stale).
 
-#![allow(
+#![expect(
     clippy::unwrap_used,
     reason = "test helpers outside a #[test] fn: a failure should abort the test with the error"
 )]
