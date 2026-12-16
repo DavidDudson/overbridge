@@ -264,6 +264,7 @@ mod tests {
             JobUse {
                 cpu_ms: self.cpu,
                 children: 0,
+                gh: 0,
             }
         }
         fn job(&mut self, pass: PassName, ms: u64, failure: Option<&str>, used: JobUse) {

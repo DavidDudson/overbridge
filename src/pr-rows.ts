@@ -5,6 +5,7 @@ import type { WatchMark } from "./watch";
 import type { WsCell } from "./pr-workspace";
 import type { WatchEntry } from "./state";
 import type { StackMark } from "./pr-stacks";
+import type { ListDecor } from "./decor-lists";
 
 /** Rows the frame uses besides the PR rows: top border, header, legend, bottom border. */
 export const CHROME = 4;
@@ -66,6 +67,16 @@ export interface PrRow {
   seenAt?: string;
   /** Where the row sits in a stack of PRs, set by `foldStacks` when drawn, never cached. */
   stack?: StackMark;
+  /** Reviews list: each reviewer's latest review, with the commit it reviewed, for decorators to read (`prsInput`). */
+  reviews?: PrReview[];
+}
+
+/** A reviewer's latest review of a PR: who, what they said (`APPROVED`, `COMMENTED`, ...), when, and the commit reviewed. */
+export interface PrReview {
+  author: string;
+  state: string;
+  submittedAt?: string;
+  commit?: string;
 }
 
 /** Age as `5m`, `3h`, `2d`; empty for an unreadable date. */
@@ -100,6 +111,8 @@ export interface ViewState {
   workspaces?: ReadonlyMap<string, WsCell>;
   /** The root config's bindings for the pane, as a legend fragment drawn after the pane's own keys. */
   bound?: string;
+  /** What the decorators of the Pull Requests tab say, by PR url: columns before the title, badges after it. */
+  decor?: ListDecor | undefined;
 }
 
 /** One screen line of a sectioned PR list: a section header, or the row at `row` of the ordered rows. */
