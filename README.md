@@ -489,6 +489,7 @@ skill-extensions:
 | `update-library` | `create-item`, `prose` |
 | `audit-vulns` | `create-item`, `prose` |
 | `mob-review` | `panel` |
+| `read-handoff` | `write` (handoffs an agent writes, not the ones `icebox` and `relaunch` write), `resume` |
 
 `overbridge ext list` shows every extension file it finds. A phase with no
 file is left out of `skill begin`'s `ext`, and the skill carries on as written.
