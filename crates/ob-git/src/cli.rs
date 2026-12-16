@@ -4,9 +4,10 @@
 use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
+
+use ob_spawn::wait_within;
 
 use crate::{GitRead, GitWrite, Numstat, parse_numstat};
 
@@ -70,26 +71,17 @@ fn exec(cwd: Option<&Path>, args: &[&str], timeout: Duration) -> Option<Run> {
     }
     let mut child = cmd.spawn().ok()?;
     let mut stdout = child.stdout.take()?;
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
+    let reader = thread::spawn(move || {
         let mut buf = Vec::new();
-        let read = stdout.read_to_end(&mut buf).is_ok();
-        tx.send((read, buf)).unwrap_or_default();
+        stdout.read_to_end(&mut buf).is_ok().then_some(buf)
     });
+    let status = wait_within(&mut child, timeout);
+    let buf = reader.join().ok()??;
 
-    if let Ok((true, buf)) = rx.recv_timeout(timeout) {
-        let status = child.wait().ok()?;
-
-        Some(Run {
-            ok: status.success(),
-            stdout: String::from_utf8_lossy(&buf).into_owned(),
-        })
-    } else {
-        child.kill().unwrap_or_default();
-        child.wait().unwrap_or_default();
-
-        None
-    }
+    Some(Run {
+        ok: status?.success(),
+        stdout: String::from_utf8_lossy(&buf).into_owned(),
+    })
 }
 
 impl GitRead for CliGit {

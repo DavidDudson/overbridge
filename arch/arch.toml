@@ -3,31 +3,32 @@
 # dependencies; dev-dependencies are free). Layers here are the dependency depth the crates have
 # today; give a crate a higher number to forbid an edge that would point back down.
 [layers]
-# ob depends on ob-check (2) for `ob check`, so it sits one layer above it; nothing depends on ob.
-ob = 3
-ob-check = 2
+# ob depends on ob-check (3) for `ob check`, so it sits one layer above it; nothing depends on ob.
+ob = 4
+ob-check = 3
 ob-cache = 0
 # ob-checkq uses ob-shellview (0) for command words, so it sits one layer above it.
 ob-checkq = 1
-ob-cli = 1
+ob-cli = 2
 ob-config = 0
 ob-diff = 0
 ob-fs = 0
 ob-gh = 0
-ob-git = 0
+ob-git = 1
 ob-guard = 1
 ob-hook = 5
 ob-history = 0
 ob-history-native = 1
 ob-ids = 0
-ob-mcp = 2            # serves status, config get and repo ls in process through ob-cli (1)
-ob-mux = 0
+ob-mcp = 3            # serves status, config get and repo ls in process through ob-cli (2)
+ob-mux = 1
 ob-proc = 0
 ob-pty = 0
 ob-proto = 0
 ob-shellview = 0
+ob-spawn = 0
 ob-sweep = 2
-ob-work = 2           # ob-cli (1) for Env, the natural order and the table
+ob-work = 3           # ob-cli (2) for Env, the natural order and the table
 ob-smoke = 0
 ob-testkit = 0
 ob-turn = 0

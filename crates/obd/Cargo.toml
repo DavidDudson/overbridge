@@ -37,6 +37,7 @@ ob-mux = { path = "../ob-mux" }
 ob-pty = { path = "../ob-pty" }
 ob-proto = { path = "../ob-proto" }
 ob-proc = { path = "../ob-proc" }
+ob-spawn = { path = "../ob-spawn" }
 ob-sweep = { path = "../ob-sweep" }
 ob-watch = { path = "../ob-watch" }
 sha1.workspace = true

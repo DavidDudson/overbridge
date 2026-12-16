@@ -30,7 +30,8 @@ use ob_checkq::ticket::{Ticket, ticket_name};
 use ob_checkq::timeout::{TimeoutRule, TimeoutSettings, TimeoutSource, timeout_for};
 use ob_checkq::watch::{KILL_GRACE_ENV, kill_grace_ms, timeout_refusal};
 use ob_cli::Env;
-use ob_shellview::{invocations, runner_in};
+use ob_shellview::{invocations, runner_in, shell_quote};
+use ob_spawn::wait_within;
 use serde_json::Value;
 use tokio::runtime::Builder;
 use tokio::signal::unix::{SignalKind, signal};
@@ -137,20 +138,6 @@ fn pause(ms: u64) {
 
 fn set(vars: &dyn Fn(&str) -> Option<String>, key: &str) -> bool {
     vars(key).is_some_and(|v| !v.is_empty())
-}
-
-/// `shellQuote` of `src/util.ts`.
-fn shell_quote(arg: &str) -> String {
-    let safe = !arg.is_empty()
-        && arg
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c));
-
-    if safe {
-        arg.to_owned()
-    } else {
-        format!("'{}'", arg.replace('\'', "'\\''"))
-    }
 }
 
 fn refused(log: &mut dyn FnMut(&str), message: &str) -> Exit {
@@ -667,18 +654,7 @@ fn bounded(mut cmd: Command, timeout_ms: u64, max_bytes: usize) -> Option<String
         drop(stdout.by_ref().take(limit).read_to_end(&mut buf));
         buf
     });
-    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
-            Ok(None) if Instant::now() < deadline => pause(POLL_MS),
-            _ => {
-                drop(child.kill());
-                drop(child.wait());
-                break None;
-            }
-        }
-    };
+    let status = wait_within(&mut child, Duration::from_millis(timeout_ms));
     let bytes = reader.join().ok()?;
 
     (status?.success() && bytes.len() <= max_bytes)
@@ -1559,16 +1535,6 @@ mod tests {
     #[case("vitest run", None)]
     fn bans_package_runners(#[case] command: &str, #[case] want: Option<&str>) {
         assert_eq!(runner_refusal(command).as_deref(), want);
-    }
-
-    #[rstest]
-    #[case("a", "a")]
-    #[case("a b", "'a b'")]
-    #[case("it's", "'it'\\''s'")]
-    #[case("", "''")]
-    #[case("--x=y/z.sh", "--x=y/z.sh")]
-    fn quotes_like_typescript(#[case] arg: &str, #[case] want: &str) {
-        assert_eq!(shell_quote(arg), want);
     }
 
     fn vars(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
