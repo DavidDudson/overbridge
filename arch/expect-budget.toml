@@ -6,7 +6,6 @@ ob-checkq = 1         # pass.rs: serde serialize_with fixes the by-reference sig
 ob-cli = 6
 ob-config = 7
 ob-diff = 19
-ob-gh = 9
 ob-guard = 3
 ob-history = 39
 ob-history-native = 2
