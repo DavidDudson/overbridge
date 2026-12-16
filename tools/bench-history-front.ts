@@ -20,7 +20,7 @@ const ts = join(root, "overbridge-ts");
 const CLI_VIEWS: string[][] = [[], ["--by", "total"], ["--by", "commands"], ["--by", "repo"], ["--by", "calls"], ["--by", "patterns"], ["--by", "output"], ["--by", "retries"], ["--by", "repl"], ["--by", "chains"], ["--by", "failures"], ["--by", "scripts"], ["--by", "gates"], ["--by", "cache"], ["--by", "blocked"], ["--by", "context"], ["--by", "queue"], ["--by", "denials"], ["--by", "errors"], ["--by", "skills"], ["--by", "jobs"], ["--by", "hooks"], ["--by", "prs"], ["--by", "reviews"], ["--by", "usage"], ["--by", "machine"], ["--idle"]];
 
 // what the MCP tool sends: a view, the window, json
-const MCP_CALLS: Record<string, unknown>[] = [
+const MCP_CALLS: Record<string, string | number | boolean>[] = [
   ...["commands", "total", "repo", "calls", "patterns", "output", "retries", "repl", "chains", "failures", "scripts", "gates", "cache", "blocked", "context", "queue", "denials", "errors", "skills", "jobs", "hooks"].map((by) => ({ by, hours: 24 })),
   { by: "commands", hours: 168, json: true },
 ];
@@ -39,6 +39,7 @@ function time(cmd: string[]): number {
 
 async function mcp(native: string): Promise<number[]> {
   const proc = Bun.spawn([ob, "mcp"], { env: { ...env, OVERBRIDGE_MCP_NATIVE: native }, stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+
   const lines = (async function* () {
     const dec = new TextDecoder();
     let buf = "";
@@ -53,11 +54,12 @@ async function mcp(native: string): Promise<number[]> {
     }
   })();
 
-  const call = async (id: number, args: Record<string, unknown>) => {
+  const call = async (id: number, args: Record<string, string | number | boolean>) => {
     const t = performance.now();
     proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "history", arguments: args } }) + "\n");
     proc.stdin.flush();
     const { value } = await lines.next();
+    // SAFETY: the generator yields the lines the server wrote, each a JSON-RPC reply string.
     const reply = JSON.parse(value as string);
 
     if (reply.result?.isError) throw new Error("history " + JSON.stringify(args) + ": " + JSON.stringify(reply.result.content).slice(0, 300));

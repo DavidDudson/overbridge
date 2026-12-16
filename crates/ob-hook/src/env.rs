@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use ob_guard::Agent;
+
 /// The environment variable that forces TypeScript whatever the config says.
 pub const KILL_SWITCH: &str = "OVERBRIDGE_NO_RUST";
 
@@ -62,6 +64,8 @@ pub struct Env {
     pub project_dir: Option<String>,
     /// Argv that runs the TypeScript CLI as the hook's own `selfCommand` (`OVERBRIDGE_SELF`, else the TypeScript CLI).
     pub self_cmd: Vec<String>,
+    /// Whose hook this is: agy has no advice channel, no typed-prompt record and its own Stop answer.
+    pub agent: Agent,
 }
 
 fn flag(get: &dyn Fn(&str) -> Option<String>, name: &str) -> bool {
@@ -103,7 +107,14 @@ impl Env {
             project_dir: get("CLAUDE_PROJECT_DIR"),
             ts_cli,
             self_cmd,
+            agent: Agent::Claude,
         }
+    }
+
+    /// The same environment for `agent`.
+    #[must_use]
+    pub fn for_agent(self, agent: Agent) -> Self {
+        Self { agent, ..self }
     }
 
     /// Whether `nudge` is switched off.

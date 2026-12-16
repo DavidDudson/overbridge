@@ -19,7 +19,6 @@ ob-check = { path = "../ob-check" }
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-history-native = { path = "../ob-history-native" }
-ob-guard = { path = "../ob-guard" }
 ob-mcp = { path = "../ob-mcp" }
 
 [dev-dependencies]

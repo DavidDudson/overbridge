@@ -1,6 +1,5 @@
 import type { ClaudeRecord, HistoryRecord, HookImpl, HookName, HookRecord } from "./history";
 import { percentile } from "./review-metrics";
-import { type ShadowSummary, shadowLine } from "./shadow-stats";
 
 /**
  * Hook latency, folded at read time from the `HookRecord`s each hook process writes: p50/p95/max per hook and event, the slowest
@@ -143,8 +142,8 @@ export const sumMissing = (parts: readonly MissingPre[]): MissingPre => ({ calls
 export const msText = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}s` : `${Math.round(n)}ms`);
 
 /** The `--by hooks` text. */
-export function hookLines(rows: readonly HookRow[], offenders: readonly Offender[], missing: MissingPre, shadow?: ShadowSummary): string[] {
-  if (rows.length === 0) return ["no hook runs recorded yet: they appear as the agent makes tool calls", ...(shadow ? [shadowLine(shadow)] : [])];
+export function hookLines(rows: readonly HookRow[], offenders: readonly Offender[], missing: MissingPre): string[] {
+  if (rows.length === 0) return ["no hook runs recorded yet: they appear as the agent makes tool calls"];
 
   const lines = [`${"hook".padEnd(11)} ${"event".padEnd(18)} ${"impl".padEnd(4)} ${"runs".padStart(6)} ${"p50".padStart(7)} ${"p95".padStart(7)} ${"max".padStart(7)} ${"boot p95".padStart(9)} ${"block".padStart(6)} ${"error".padStart(6)}  worst stage`];
 
@@ -157,8 +156,6 @@ export function hookLines(rows: readonly HookRow[], offenders: readonly Offender
   for (const o of offenders) lines.push(`  ${msText(o.ms).padStart(7)}  ${o.ws.slice(0, 24).padEnd(24)} ${o.hook.padEnd(10)} ${o.impl.padEnd(4)} ${(o.event || "?").padEnd(16)} ${(o.tool ?? "").padEnd(10)} ${o.stage} ${msText(o.stageMs)}`);
 
   lines.push("", `tool calls with no recorded PreToolUse: ${missing.missing} of ${missing.calls}${missing.missing ? " (a hook killed at its timeout, or one that never started)" : ""}`);
-
-  if (shadow) lines.push(shadowLine(shadow));
 
   return lines;
 }

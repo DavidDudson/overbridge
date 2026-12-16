@@ -12,12 +12,13 @@ use ob_shellview::{backticked_data, cd_target, command_invocations, path_view, s
 use regress::Regex;
 
 use crate::deny;
+use crate::paths::is_inside;
 use crate::refusals::{
     CI_WAIT_REASON, check_wait_refusal, runner_refusal, title_refusal, wrapper_refusal,
 };
-use crate::rules::{BASH_RULES, GH_WRITES, REVIEW_BLOCK};
+use crate::rules::{AGENTS_MANAGED, AGY_BASH_RULES, BASH_RULES, GH_WRITES, REVIEW_BLOCK};
 use crate::suggest::{suggest_check, unchecked_tool};
-use crate::tools::{GhNudge, Scope, Verdict, propose_hint, root_config};
+use crate::tools::{Agent, GhNudge, Scope, Verdict, propose_hint, root_config};
 
 /// Absolute, home-relative or parent-relative path tokens in a shell command.
 static PATH_TOKEN: LazyLock<Regex> =
@@ -48,13 +49,29 @@ pub(crate) fn check(input: &HookInput, scope: &Scope<'_>) -> Verdict {
         .get("command")
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default();
-    let home = ctx.home.to_string_lossy();
-    let with_home = replace_with(&HOME_VAR, command, true, |_| home.to_string());
 
+    if ctx.agent == Agent::Agy && is_inside(&cwd, &scope.ws_path.join(".agents")) {
+        return Verdict::Block(AGENTS_MANAGED.to_owned());
+    }
+
+    // a script's string literals (agy's run_workflow) are each checked as a command of their own, so anchored rules see them
+    let literals = ti
+        .get("commands")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str);
+    let all: Vec<&str> = std::iter::once(command).chain(literals).collect();
+    let home = ctx.home.to_string_lossy();
     let mut advice: Vec<String> = Vec::new();
 
-    if let Some(reason) = shell_reason(&with_home, scope, &cwd, &mut advice) {
-        return reason;
+    for (i, each) in all.iter().enumerate() {
+        let with_home = replace_with(&HOME_VAR, each, true, |_| home.to_string());
+
+        // only the Bash command is shell text; an agy script literal keeps every string visible
+        if let Some(reason) = shell_reason(&with_home, scope, &cwd, &mut advice, i == 0) {
+            return reason;
+        }
     }
 
     if !ctx.check_wake {
@@ -66,7 +83,8 @@ pub(crate) fn check(input: &HookInput, scope: &Scope<'_>) -> Verdict {
         .and_then(serde_json::Value::as_bool)
         == Some(true);
 
-    check_wait_refusal(&shell_view(command), background)
+    all.iter()
+        .find_map(|each| check_wait_refusal(&shell_view(each), background))
         .map_or_else(|| advised(&advice), |r| Verdict::Block(r.to_owned()))
 }
 
@@ -94,10 +112,15 @@ fn shell_reason(
     scope: &Scope<'_>,
     cwd: &Path,
     advice: &mut Vec<String>,
+    is_shell: bool,
 ) -> Option<Verdict> {
     let ctx = scope.ctx;
     // the text rules read the command without its data (heredoc bodies, commit messages, echo strings), which they would otherwise take for commands and paths
-    let view = shell_view(cmd);
+    let view = if is_shell {
+        shell_view(cmd)
+    } else {
+        cmd.to_owned()
+    };
     let block = |reason: String| Some(Verdict::Block(reason));
 
     if let Some((_, reason)) = BASH_RULES.iter().find(|(r, _)| is_match(r, &view)) {
@@ -128,15 +151,18 @@ fn shell_reason(
         .iter()
         .any(|c| matches!(c.program.as_str(), "overbridge" | "ws"));
 
-    if let Some(wrapper) = wrapper_refusal(&view, calls_overbridge) {
+    if let Some(wrapper) = is_shell
+        .then(|| wrapper_refusal(&view, calls_overbridge))
+        .flatten()
+    {
         return block(wrapper);
     }
 
-    if let Some(title) = title_refusal(&calls) {
+    if let Some(title) = is_shell.then(|| title_refusal(&calls)).flatten() {
         return block(title);
     }
 
-    if let Some(ticks) = backticked_data(cmd) {
+    if let Some(ticks) = is_shell.then(|| backticked_data(cmd)).flatten() {
         return block(format!(
             "{ticks} is double-quoted with backticks, which the shell runs as commands and pastes their output into the text: write the text to a file and pass it (`--body-file`, `git commit -F`), single-quote it, or use `$(cat <<'EOF' ... EOF)`"
         ));
@@ -147,15 +173,19 @@ fn shell_reason(
         .filter(|c| matches!(c.program.as_str(), "overbridge" | "ws"))
         .map(|c| c.args.clone())
         .collect();
-    let native = crate::native::verdict(
-        &invocations,
-        &crate::native::Policy {
-            mode: ctx.native,
-            allow: &ctx.native_allow,
-            who: crate::native::Who::Workspace,
-            loaded: ctx.native_loaded,
-        },
-    );
+    let native = if is_shell && ctx.agent != Agent::Agy {
+        crate::native::verdict(
+            &invocations,
+            &crate::native::Policy {
+                mode: ctx.native,
+                allow: &ctx.native_allow,
+                who: crate::native::Who::Workspace,
+                loaded: ctx.native_loaded,
+            },
+        )
+    } else {
+        crate::native::NativeVerdict::default()
+    };
 
     if let Some(reason) = native.block {
         return block(reason);
@@ -165,6 +195,12 @@ fn shell_reason(
 
     if ctx.review && GH_WRITES.iter().any(|r| is_match(r, cmd)) {
         return block(REVIEW_BLOCK.to_owned());
+    }
+
+    if ctx.agent == Agent::Agy
+        && let Some((_, reason)) = AGY_BASH_RULES.iter().find(|(r, _)| is_match(r, cmd))
+    {
+        return block((*reason).to_owned());
     }
 
     match deny::first_match(&ctx.deny, cmd) {

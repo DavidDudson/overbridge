@@ -1,0 +1,24 @@
+{
+  "name": "agy-write-paths-outside",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Write",
+    "tool_input": {
+      "paths": [
+        "/etc/x"
+      ],
+      "agy_tool": "mystery"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "agent": "agy"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "Write on /etc/x is outside workspace ws1 (/w/ws1)"
+  }
+}

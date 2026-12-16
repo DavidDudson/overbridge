@@ -1,0 +1,23 @@
+{
+  "name": "agy-script-literal-wrapper-not-checked",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "echo ok",
+      "commands": [
+        "overbridge status | tail"
+      ]
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "agent": "agy"
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

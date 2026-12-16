@@ -1978,7 +1978,6 @@ dependencies = [
  "ob-check",
  "ob-cli",
  "ob-config",
- "ob-guard",
  "ob-history-native",
  "ob-mcp",
  "ob-testkit",
@@ -2105,7 +2104,6 @@ name = "ob-guard"
 version = "0.0.0"
 dependencies = [
  "ob-config",
- "ob-history",
  "ob-proto",
  "ob-shellview",
  "ob-testkit",
@@ -2164,6 +2162,7 @@ dependencies = [
  "rustix",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

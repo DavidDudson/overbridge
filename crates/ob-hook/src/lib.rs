@@ -5,6 +5,7 @@
 //! REPL-chain and zero-comments nudges, and the hint for a missing file) is returned by `run` as a `Reply`.
 
 pub mod agent_gate;
+pub mod agy;
 mod classify;
 mod comments;
 #[cfg(test)]

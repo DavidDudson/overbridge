@@ -308,7 +308,7 @@
       ]
     },
     "rust": {
-      "description": "Which parts of overbridge the Rust port answers, per surface: hook (the hook binary), mcp (the tool server), cli (CLI commands) and server (the HTTP server). off: TypeScript only (the default for none: every surface defaults to on). shadow: both run, Rust's answer is compared with TypeScript's and dropped. on: Rust answers. All four off is the working rollback, and the OVERBRIDGE_NO_RUST environment variable forces TypeScript whatever this says. Root-only.",
+      "description": "Which parts of overbridge the Rust port answers, per surface: hook (the hook binary), mcp (the tool server), cli (CLI commands) and server (the HTTP server). off: TypeScript only (the default for none: every surface defaults to on). shadow: both run, Rust's answer is compared with TypeScript's and dropped (not for hook: it runs as on). on: Rust answers. All four off is the working rollback, and the OVERBRIDGE_NO_RUST environment variable forces TypeScript whatever this says. Root-only.",
       "type": "object",
       "additionalProperties": false,
       "properties": {

@@ -1,9 +1,8 @@
-//! The `PreToolUse` guard in Rust, in shadow: it decides the path and tool rules of `src/guard.ts` for a call, and the
-//! shadow run compares its answer with the TypeScript guard's, which stays the one that decides.
+//! The `PreToolUse` guard in Rust: it decides the path and tool rules for a call, for Claude and for agy.
 //!
 //! Layout: [`paths`] (symlink-resolving containment, as `src/paths.ts`), [`config`] (the `guard-config.json` cache and
-//! `ob-config` behind it), [`tools`] (the rules), [`deny`] (the config's `deny` patterns) and [`shadow`] (the comparison and
-//! its mismatch records).
+//! `ob-config` behind it), [`tools`] (the rules), [`deny`] (the config's `deny` patterns) and [`scope`] (the workspace the
+//! call runs in).
 
 mod bash;
 pub mod config;
@@ -16,9 +15,9 @@ pub mod paths;
 mod refusals;
 pub mod rm_allow;
 mod rules;
-pub mod shadow;
+pub mod scope;
 pub mod ship_ask;
 mod suggest;
 pub mod tools;
 
-pub use tools::{Ctx, GhNudge, NativeMode, Verdict, check};
+pub use tools::{Agent, Ctx, GhNudge, NativeMode, Verdict, check};

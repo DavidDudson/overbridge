@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::Path;
 
+use ob_guard::Agent;
 use serde_json::Value;
 
 use crate::classify::is_check_command;
@@ -66,12 +67,18 @@ pub struct Reply {
     pub text: String,
     /// A `Stop` the hook blocks: the agent goes on instead of ending its turn.
     pub block: bool,
+    /// The same for agy, which answers `continue` where Claude answers `block`.
+    pub proceed: bool,
 }
 
 impl Reply {
     /// The reply as `JSON.stringify` prints it.
     #[must_use]
     pub fn to_json(&self) -> String {
+        if self.proceed {
+            return crate::agy::continue_reply(&self.text).to_string();
+        }
+
         if self.block {
             return format!(
                 r#"{{"decision":"block","reason":{}}}"#,
@@ -92,14 +99,16 @@ impl Reply {
             event: "PostToolUse",
             text: reply.map_or_else(|| text.to_owned(), |r| format!("{}\n{text}", r.text)),
             block: false,
+            proceed: false,
         }
     }
 
-    fn blocking(reason: &str) -> Self {
+    fn blocking(reason: &str, agent: Agent) -> Self {
         Self {
             event: "Stop",
             text: reason.to_owned(),
-            block: true,
+            block: agent == Agent::Claude,
+            proceed: agent == Agent::Agy,
         }
     }
 }
@@ -197,6 +206,11 @@ fn advice(env: &Env, meta: &Path, ws: &str, event: &str, input: &Value, now: u64
     let tool = str_field(input, "tool_name");
     let mut reply: Option<Reply> = None;
 
+    // agy has no channel for advice after a call
+    if env.agent == Agent::Agy {
+        return None;
+    }
+
     if event == "PostToolUseFailure"
         && named
         && !env.is_off(Nudge::MissingHint)
@@ -209,6 +223,7 @@ fn advice(env: &Env, meta: &Path, ws: &str, event: &str, input: &Value, now: u64
                 event: "PostToolUseFailure",
                 text: missing.hint,
                 block: false,
+                proceed: false,
             });
         }
     }
@@ -221,6 +236,7 @@ fn advice(env: &Env, meta: &Path, ws: &str, event: &str, input: &Value, now: u64
             event: "PostToolUse",
             text,
             block: false,
+            proceed: false,
         });
     }
 
@@ -347,7 +363,10 @@ fn prompt_bookkeeping(
     if named {
         clear_seen(meta, ws);
         drop(record_watch_turn(meta, ws, prompt));
+    }
 
+    // what the person typed, for the Stats tab: Claude only
+    if named && env.agent == Agent::Claude {
         timer.run("human", || {
             drop(record_human_input(
                 meta,
@@ -433,6 +452,7 @@ fn stop_block(
     let reason = if take_compact_restart(meta, ws, now) {
         COMPACT_RESTART_REASON
     } else if env.name.is_some()
+        && env.agent == Agent::Claude
         && str_field(input, "transcript_path").is_some_and(|p| !p.is_empty() && asked_in_text(p))
     {
         ASK_TOOL_REASON
@@ -450,7 +470,7 @@ fn stop_block(
         &Activity::default(),
     ));
 
-    Some(Reply::blocking(reason))
+    Some(Reply::blocking(reason, env.agent))
 }
 
 /// Record `input` for the workspace in `env` and return the advice the call earns, if any. Never fails: a status hook must not get in

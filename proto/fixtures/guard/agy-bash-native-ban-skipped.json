@@ -1,0 +1,26 @@
+{
+  "name": "agy-bash-native-ban-skipped",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "overbridge status"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "agent": "agy",
+    "native": {
+      "mode": "ban",
+      "allow": [],
+      "who": "workspace",
+      "loaded": true
+    }
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

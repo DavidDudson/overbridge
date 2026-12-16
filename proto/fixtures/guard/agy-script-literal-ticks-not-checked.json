@@ -1,0 +1,23 @@
+{
+  "name": "agy-script-literal-ticks-not-checked",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "echo ok",
+      "commands": [
+        "echo \"`ls`\""
+      ]
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "agent": "agy"
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "name": "agy-script-literal-deny-rule",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "echo ok",
+      "commands": [
+        "git push --force origin x"
+      ]
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "agent": "agy",
+    "extra": {
+      "readPaths": [],
+      "deny": [
+        {
+          "regex": "push --force",
+          "flags": "",
+          "reason": "no force"
+        }
+      ]
+    }
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "no force"
+  }
+}

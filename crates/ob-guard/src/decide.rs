@@ -1,15 +1,15 @@
 //! The guard's decision for a call, as `guardReason` in `src/guard.ts` makes it: the orchestrator's rules for an orchestration tab, else the
 //! workspace rules, with the root config read through [`config::load`] and the per-item `gh` read nudge keeping its record.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use ob_proto::hook::HookInput;
 
 use crate::config::{self, GuardConfig, Sources};
 use crate::orchestrator::{OrchCtx, check_orchestrator};
 use crate::rm_allow;
-use crate::shadow::{Vars, is_review, mcp_loaded, repos_of, root_of, workspace_of};
-use crate::tools::{Ctx, GhNudge, NativeMode, Verdict, check};
+use crate::scope::{Vars, is_review, mcp_loaded, repos_of, root_of, workspace_of};
+use crate::tools::{Agent, Ctx, GhNudge, NativeMode, Verdict, check};
 
 /// What the guard decided.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,9 +27,34 @@ fn orchestrator_native(cfg: &Result<GuardConfig, String>) -> (NativeMode, Vec<St
     })
 }
 
-/// `guardReason` plus `safeRmAllow`. `version` keys the TypeScript config cache (empty: never use it).
+/// The workspace the orchestrator's call removes, when `rm_allow` says that is safe to do without a prompt.
+fn safe_rm_target(input: &HookInput, root: &Path, meta: &Path) -> Option<String> {
+    let tool = input.tool_name.as_deref().unwrap_or_default();
+    let target = if tool == "Bash" {
+        rm_allow::target_of_command(
+            input
+                .tool_input
+                .as_ref()
+                .and_then(|t| t.get("command"))
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default(),
+        )
+    } else {
+        rm_allow::target_of_tool(tool, input.tool_input.as_ref())
+    };
+
+    target.filter(|ws| rm_allow::verdict(root, meta, ws).is_ok())
+}
+
+/// `guardReason` plus `safeRmAllow`. `version` keys the TypeScript config cache (empty: never use it). `agent` is whose call it is.
 #[must_use]
-pub fn decide(input: &HookInput, vars: &dyn Vars, version: &str, now_ms: u64) -> Decision {
+pub fn decide(
+    input: &HookInput,
+    vars: &dyn Vars,
+    version: &str,
+    now_ms: u64,
+    agent: Agent,
+) -> Decision {
     let none = |verdict| Decision {
         ws: None,
         verdict,
@@ -68,23 +93,7 @@ pub fn decide(input: &HookInput, vars: &dyn Vars, version: &str, now_ms: u64) ->
         };
         let verdict = check_orchestrator(input, &ctx);
         let allow_rm = matches!(verdict, Verdict::Allow | Verdict::Advice(_))
-            .then(|| {
-                let tool = input.tool_name.as_deref().unwrap_or_default();
-                let target = if tool == "Bash" {
-                    rm_allow::target_of_command(
-                        input
-                            .tool_input
-                            .as_ref()
-                            .and_then(|t| t.get("command"))
-                            .and_then(serde_json::Value::as_str)
-                            .unwrap_or_default(),
-                    )
-                } else {
-                    rm_allow::target_of_tool(tool, input.tool_input.as_ref())
-                };
-
-                target.filter(|ws| rm_allow::verdict(&root, &meta, ws).is_ok())
-            })
+            .then(|| safe_rm_target(input, &root, &meta))
             .flatten();
 
         return Decision {
@@ -135,6 +144,7 @@ pub fn decide(input: &HookInput, vars: &dyn Vars, version: &str, now_ms: u64) ->
                     GhNudge::Off
                 },
                 ship_ask,
+                agent,
             };
 
             check(input, &ctx)
