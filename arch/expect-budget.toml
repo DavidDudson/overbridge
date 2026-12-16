@@ -20,6 +20,7 @@ ob-proto = 4
 ob-pty = 3
 ob-shellview = 1
 ob-turn = 7
+ob-spawn = 1          # pause: the one real sleep of the bounded child wait
 ob-units = 1          # Ratio::of: the one audited u64 to f64 cast
 ob-watch = 1
 ob-work = 1

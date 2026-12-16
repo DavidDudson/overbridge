@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 ob-shellview = { path = "../ob-shellview" }
+ob-spawn = { path = "../ob-spawn" }
 regress.workspace = true
 rustix.workspace = true
 serde.workspace = true

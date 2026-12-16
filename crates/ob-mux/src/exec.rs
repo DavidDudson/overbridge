@@ -2,7 +2,9 @@
 
 use std::io::Read;
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use ob_spawn::wait_within;
 
 /// What one command printed and whether it succeeded.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -77,26 +79,7 @@ impl Exec for SystemExec {
 
         let out = child.stdout.take().map(drain);
         let err = child.stderr.take().map(drain);
-        let deadline = Instant::now() + self.timeout;
-
-        let status = loop {
-            match child.try_wait() {
-                Ok(Some(status)) => break Some(status),
-                Ok(None) if Instant::now() < deadline => {
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "bounded poll of a child under a hard time limit; std has no timed wait"
-                    )]
-                    std::thread::sleep(Duration::from_millis(2));
-                }
-                // timed out or unreadable: stop the child so the pipes close
-                _ => {
-                    child.kill().unwrap_or_default();
-                    child.wait().unwrap_or_default();
-                    break None;
-                }
-            }
-        };
+        let status = wait_within(&mut child, self.timeout);
 
         let stdout = out.and_then(|h| h.join().ok()).unwrap_or_default();
         let stderr = err.and_then(|h| h.join().ok()).unwrap_or_default();
@@ -113,6 +96,7 @@ impl Exec for SystemExec {
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
+    use std::time::Instant;
 
     fn argv(parts: &[&str]) -> Vec<String> {
         parts.iter().map(|p| (*p).to_owned()).collect()
