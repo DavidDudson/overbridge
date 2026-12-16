@@ -123,7 +123,7 @@ Setup
   overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|jobs|calls|context] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
                                                 the last eight read the calls themselves: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, interpreter scripts (JSON use, rewrites), commit/push calls and how many followed a passing check;
                                                 'calls' lists the calls (--tool), and --slower-than/--larger-than/--failed/--retried keep the problem ones ('commands' takes --slower-than and --failed)
-  overbridge stats export [--ws name] [--hours n] [--out path|-]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items
+  ob stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items (served by ob, not the TS CLI)
 
 Work items (the repo's project-management provider)
   overbridge item view|brief|from-branch|branch|assigned|create|edit   see 'overbridge item' for flags
@@ -616,12 +616,6 @@ async function runCommand(argv: string[]): Promise<number> {
       for (const line of logsCommand(rest)) console.log(line);
 
       break;
-    }
-
-    case "stats": {
-      const { statsCommand } = await import("./stats-cmd");
-
-      return statsCommand(rest);
     }
 
     case "perf":
@@ -1405,6 +1399,7 @@ async function runCommand(argv: string[]): Promise<number> {
         const ob = process.env.OVERBRIDGE_OB || Bun.which("ob");
 
         if (!ob) throw new OverbridgeError("native-tools coverage reads `ob history`: set OVERBRIDGE_OB or put ob on PATH");
+
         const r = Bun.spawnSync({ cmd: [ob, "history", "--by", "commands", "--hours", String(hours), "--json"], stdout: "pipe", stderr: "inherit" });
 
         return r.stdout.toString();

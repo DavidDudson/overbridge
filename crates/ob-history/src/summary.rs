@@ -533,6 +533,91 @@ impl Summary {
     }
 }
 
+/// What a wait was for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaitKind {
+    Permission,
+    Question,
+    Idle,
+    Away,
+}
+
+/// A stretch spent waiting on the user.
+#[derive(Debug, Clone)]
+pub struct WaitSpan {
+    pub kind: WaitKind,
+    pub start: f64,
+    pub end: f64,
+    pub tool: Option<String>,
+}
+
+/// One tool call: `ToolSpan`.
+#[derive(Debug, Clone)]
+pub struct ToolSpan {
+    pub tool: String,
+    pub start: f64,
+    pub end: f64,
+    pub failed: bool,
+    pub cls: Option<String>,
+    pub label: Option<String>,
+    pub out_chars: Option<f64>,
+    pub err_chars: Option<f64>,
+    pub out_lines: Option<f64>,
+    pub fail: Option<String>,
+}
+
+/// One finished turn: prompt to stop (`TurnRow`).
+#[derive(Debug, Clone)]
+pub struct TurnRow {
+    pub index: f64,
+    pub session: Option<String>,
+    pub start: f64,
+    pub end: f64,
+    pub duration_ms: f64,
+    pub tool_ms: f64,
+    pub permission_ms: f64,
+    pub question_ms: f64,
+    pub working_ms: f64,
+    pub calls: Vec<ToolSpan>,
+    pub waits: Vec<WaitSpan>,
+    pub before: Option<WaitSpan>,
+    pub interrupted_before: bool,
+    pub usage: Option<Usage>,
+    pub cost_usd: Option<f64>,
+}
+
+/// One compaction (`CompactionRow`).
+#[derive(Debug, Clone)]
+pub struct CompactionRow {
+    pub at: f64,
+    pub session: Option<String>,
+    pub trigger: Option<String>,
+    pub before: Option<f64>,
+    pub after: Option<f64>,
+    pub turns_since_previous: Option<f64>,
+}
+
+/// One subagent run (`SubagentRow`).
+#[derive(Debug, Clone)]
+pub struct SubagentRow {
+    pub agent: String,
+    pub ty: Option<String>,
+    pub start: Option<f64>,
+    pub end: f64,
+    pub duration_ms: Option<f64>,
+    pub usage: Option<Usage>,
+    pub cost_usd: Option<f64>,
+}
+
+/// A workspace's records, folded (`Folded`).
+#[derive(Debug, Clone, Default)]
+pub struct Folded {
+    pub summary: Summary,
+    pub turns: Vec<TurnRow>,
+    pub compactions: Vec<CompactionRow>,
+    pub subagents: Vec<SubagentRow>,
+}
+
 /// `PreToolUse` call waiting for its result.
 struct OpenCall<'a> {
     at: f64,
@@ -550,6 +635,8 @@ struct TurnAcc<'a> {
     spans: Vec<(f64, f64)>,
     permission_ms: f64,
     question_ms: f64,
+    call_rows: Vec<ToolSpan>,
+    waits: Vec<WaitSpan>,
 }
 
 /// A finished turn, as far as later records read it.
@@ -557,12 +644,6 @@ struct Turn<'a> {
     end: f64,
     has_usage: bool,
     skills: Vec<&'a str>,
-}
-
-/// One subagent run.
-struct SubRow<'a> {
-    ty: Option<&'a str>,
-    duration: Option<f64>,
 }
 
 /// A non-empty string, as a JavaScript truthiness test sees it.
@@ -590,8 +671,11 @@ fn union_ms(spans: &[(f64, f64)]) -> f64 {
 struct Folder<'a> {
     s: Summary,
     turns: Vec<Turn<'a>>,
-    compactions: Vec<(Option<f64>, Option<f64>)>,
-    subs: Vec<(&'a str, SubRow<'a>)>,
+    rows: Vec<TurnRow>,
+    compactions: Vec<CompactionRow>,
+    subs: Vec<SubagentRow>,
+    session: Option<String>,
+    before: Option<WaitSpan>,
     sub_at: HashMap<&'a str, usize>,
     started: HashMap<&'a str, (f64, Option<&'a str>)>,
     since_compact: Option<f64>,
@@ -616,17 +700,19 @@ impl<'a> Folder<'a> {
     }
 
     /// `addSubagentRow` unless the agent has one; its index.
-    fn sub_row(&mut self, agent: &'a str, ty: Option<&'a str>) -> usize {
+    fn sub_row(&mut self, agent: &'a str, ty: Option<&'a str>, end: f64) -> usize {
         if let Some(at) = self.sub_at.get(agent) {
             return *at;
         }
-        self.subs.push((
-            agent,
-            SubRow {
-                ty: ty.filter(|t| !t.is_empty()),
-                duration: None,
-            },
-        ));
+        self.subs.push(SubagentRow {
+            agent: agent.to_owned(),
+            ty: ty.filter(|t| !t.is_empty()).map(str::to_owned),
+            start: None,
+            end,
+            duration_ms: None,
+            usage: None,
+            cost_usd: None,
+        });
         self.sub_at.insert(agent, self.subs.len() - 1);
         self.subs.len() - 1
     }
@@ -637,11 +723,18 @@ impl<'a> Folder<'a> {
         atype: Option<&'a str>,
         usage: &Usage,
         prices: Option<&Prices>,
+        end: f64,
     ) {
-        let at = self.sub_row(agent, atype);
+        let at = self.sub_row(agent, atype, end);
         let cost = usage_cost(usage, prices);
-        let row_type = self.subs.get(at).and_then(|(_, row)| row.ty);
-        let ty = row_type.or(atype).unwrap_or("unknown");
+        if let Some(row) = self.subs.get_mut(at) {
+            row.usage = Some(usage.clone());
+            if cost.is_some() {
+                row.cost_usd = cost;
+            }
+        }
+        let row_type = self.subs.get(at).and_then(|row| row.ty.clone());
+        let ty = row_type.as_deref().or(atype).unwrap_or("unknown");
         let s = &mut self.s.subagents;
         let t = s.types.entry(ty, SubagentTally::default);
         s.measured += 1.0;
@@ -666,6 +759,12 @@ impl<'a> Folder<'a> {
             .filter(|l| has_calls && !l.has_usage && at >= l.end);
         if let Some(last) = finished {
             last.has_usage = true;
+            if let Some(row) = self.rows.last_mut() {
+                row.usage = Some(u.clone());
+                if cost.is_some() {
+                    row.cost_usd = cost;
+                }
+            }
             let n = f64::from(u32::try_from(last.skills.len()).unwrap_or(u32::MAX));
             for name in &last.skills {
                 let k = self.s.skill_tokens.entry(name, SkillCost::default);
@@ -679,16 +778,19 @@ impl<'a> Folder<'a> {
             }
         }
         for note in u.compactions.iter().flatten() {
-            let found = self
-                .compactions
-                .get(self.measured_from..)
-                .and_then(|rest| rest.iter().position(|c| c.0.is_none() && c.1.is_none()));
+            let found = self.compactions.get(self.measured_from..).and_then(|rest| {
+                rest.iter()
+                    .position(|c| c.before.is_none() && c.after.is_none())
+            });
             if let Some(i) = found {
                 let idx = self.measured_from + i;
                 self.measured_from = idx + 1;
                 if let Some(row) = self.compactions.get_mut(idx) {
-                    row.0 = note.before.or(row.0);
-                    row.1 = note.after.or(row.1);
+                    row.before = note.before.or(row.before);
+                    row.after = note.after.or(row.after);
+                    if row.trigger.is_none() {
+                        row.trigger = note.trigger.clone().filter(|t| !t.is_empty());
+                    }
                 }
             }
             if let (Some(before), Some(after)) = (note.before, note.after) {
@@ -722,7 +824,14 @@ impl<'a> Folder<'a> {
             Some("manual") => c.manual += 1.0,
             _ => {}
         }
-        self.compactions.push((None, None));
+        self.compactions.push(CompactionRow {
+            at: r.at,
+            session: self.session.clone(),
+            trigger: truthy(r.trigger.as_ref()).map(str::to_owned),
+            before: None,
+            after: None,
+            turns_since_previous: self.since_compact,
+        });
         self.since_compact = Some(0.0);
     }
 
@@ -732,18 +841,20 @@ impl<'a> Folder<'a> {
         };
         let begun = self.started.remove(agent);
         let type0 = r.atype.as_deref().or_else(|| begun.and_then(|b| b.1));
-        let at = self.sub_row(agent, type0);
-        let Some((_, row)) = self.subs.get_mut(at) else {
+        let at = self.sub_row(agent, type0, r.at);
+        let Some(row) = self.subs.get_mut(at) else {
             return;
         };
         if row.ty.is_none() {
-            row.ty = type0.filter(|t| !t.is_empty());
+            row.ty = type0.filter(|t| !t.is_empty()).map(str::to_owned);
         }
         if let Some((start, _)) = begun {
-            row.duration = Some((r.at - start).max(0.0));
+            row.start = Some(start);
+            row.duration_ms = Some((r.at - start).max(0.0));
         }
-        let duration = row.duration;
-        let ty = row.ty.unwrap_or("unknown");
+        let duration = row.duration_ms;
+        let ty = row.ty.clone().unwrap_or_else(|| "unknown".to_owned());
+        let ty = ty.as_str();
         let s = &mut self.s.subagents;
         let t = s.types.entry(ty, SubagentTally::default);
         s.tally.count += 1.0;
@@ -766,6 +877,22 @@ impl<'a> Folder<'a> {
             } else {
                 self.s.away_ms += gap;
             }
+        }
+        self.before = self.last_stop.map(|stop| {
+            let gap = r.at - stop;
+            WaitSpan {
+                kind: if gap <= AWAY_AFTER_MS {
+                    WaitKind::Idle
+                } else {
+                    WaitKind::Away
+                },
+                start: stop,
+                end: r.at,
+                tool: None,
+            }
+        });
+        if r.session.is_some() {
+            self.session.clone_from(&r.session);
         }
         self.s.human.add_prompt(r.chars, r.auto == Some(true));
         self.turn_start = Some(r.at);
@@ -791,6 +918,18 @@ impl<'a> Folder<'a> {
         if let (true, Some(label)) = (started.tool == "Skill", started.label) {
             self.cur.skills.push(label);
         }
+        self.cur.call_rows.push(ToolSpan {
+            tool: started.tool.to_owned(),
+            start: started.at,
+            end: r.at,
+            failed,
+            cls: started.cls.map(str::to_owned),
+            label: started.label.map(str::to_owned),
+            out_chars: r.out.filter(|_| !failed),
+            err_chars: r.err.filter(|_| !failed),
+            out_lines: r.lines.filter(|_| !failed),
+            fail: r.fail.clone(),
+        });
         if QUESTION_TOOLS.contains(&started.tool) {
             let ms = (r.at - started.at).max(0.0);
             if self.notified_at.is_some_and(|n| n >= started.at) {
@@ -805,6 +944,12 @@ impl<'a> Folder<'a> {
                 self.s.human.questions_answered += 1.0;
             }
             self.cur.question_ms += ms;
+            self.cur.waits.push(WaitSpan {
+                kind: WaitKind::Question,
+                start: started.at,
+                end: r.at,
+                tool: Some(started.tool.to_owned()),
+            });
             self.s.tools.entry(started.tool, Tally::default).bump(0.0);
             return;
         }
@@ -819,6 +964,12 @@ impl<'a> Folder<'a> {
             }
             self.s.permission_ms += wait;
             self.cur.permission_ms += wait;
+            self.cur.waits.push(WaitSpan {
+                kind: WaitKind::Permission,
+                start: raised.unwrap_or(started.at),
+                end: r.at,
+                tool: Some(started.tool.to_owned()),
+            });
         }
         self.notified_at = None;
         let ms = (r.at - started.at - wait).max(0.0);
@@ -864,12 +1015,33 @@ impl<'a> Folder<'a> {
                     skills.push(name);
                 }
             }
+            let tool_ms = union_ms(&self.cur.spans);
+            let cur = std::mem::take(&mut self.cur);
+            let session = r.session.clone().or_else(|| self.session.clone());
+            self.rows.push(TurnRow {
+                index: f64::from(u32::try_from(self.rows.len() + 1).unwrap_or(u32::MAX)),
+                session,
+                start,
+                end: r.at,
+                duration_ms: duration,
+                tool_ms,
+                permission_ms: cur.permission_ms,
+                question_ms: cur.question_ms,
+                working_ms: (duration - tool_ms - cur.permission_ms - cur.question_ms).max(0.0),
+                calls: cur.call_rows,
+                waits: cur.waits,
+                before: self.before.take(),
+                interrupted_before: self.interrupted_before,
+                usage: None,
+                cost_usd: None,
+            });
             self.turns.push(Turn {
                 end: r.at,
                 has_usage: false,
                 skills,
             });
         }
+        self.before = None;
         self.turn_start = None;
         self.notified_at = None;
         self.open.clear();
@@ -894,6 +1066,10 @@ impl<'a> Folder<'a> {
                 self.turn_start = None;
                 self.last_stop = None;
                 self.notified_at = None;
+                self.before = None;
+                if r.session.is_some() {
+                    self.session.clone_from(&r.session);
+                }
                 self.open.clear();
             }
             "UserPromptSubmit" => self.prompt(r),
@@ -938,6 +1114,12 @@ impl<'a> Folder<'a> {
 /// `summarize(records, undefined, prices)`: the records need not be sorted.
 #[must_use]
 pub fn fold(records: &[&Record], prices: Option<&Prices>) -> Summary {
+    fold_rows(records, prices).summary
+}
+
+/// `foldHistory(records, undefined, prices)`: the summary and the turn, compaction and subagent rows.
+#[must_use]
+pub fn fold_rows(records: &[&Record], prices: Option<&Prices>) -> Folded {
     let mut f = Folder::default();
     for r in records {
         if let Record::Context(c) = r {
@@ -953,7 +1135,7 @@ pub fn fold(records: &[&Record], prices: Option<&Prices>) -> Summary {
     for r in sorted {
         match r {
             Record::Check(c) => f.check(c),
-            Record::Subagent(r) => f.subagent(&r.agent, r.atype.as_deref(), &r.usage, prices),
+            Record::Subagent(r) => f.subagent(&r.agent, r.atype.as_deref(), &r.usage, prices, r.at),
             Record::Usage(u) => f.usage(u.at, &u.usage, prices),
             Record::Claude(c) => f.claude(c),
             _ => {}
@@ -964,7 +1146,12 @@ pub fn fold(records: &[&Record], prices: Option<&Prices>) -> Summary {
     s.blocked_ms = s.permission_ms + s.question_ms;
     s.user_ms = s.idle_ms;
     s.model_ms = (s.turn_ms - s.tool_ms - s.blocked_ms).max(0.0);
-    s
+    Folded {
+        summary: s,
+        turns: f.rows,
+        compactions: f.compactions,
+        subagents: f.subs,
+    }
 }
 
 /// `mergeSummaries`: every workspace's summary added up. Tool time adds across workspaces, which run side by side.

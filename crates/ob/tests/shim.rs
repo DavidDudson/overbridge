@@ -207,3 +207,51 @@ fn a_history_error_is_the_errors_line_and_exit_1() -> Res {
 
     Ok(())
 }
+
+#[test]
+fn stats_export_is_answered_in_rust_whatever_the_mode_or_kill_switch_says() -> Res {
+    let dir = temp_dir()?;
+    let cli = fake_cli(dir.path(), "ts-ran")?;
+
+    for (mode, kill) in [("on", false), ("off", false), ("on", true)] {
+        let root = history_root(mode)?;
+        let mut cmd = ob(&cli)?;
+        cmd.env("OVERBRIDGE_ROOT", root.path())
+            .env_remove("OVERBRIDGE_NAME")
+            .args(["stats", "export", "--offline", "--out", "-"]);
+        if kill {
+            cmd.env(ob::KILL_SWITCH, "1");
+        }
+        let out = cmd.assert().success().get_output().stdout.clone();
+        let text = String::from_utf8(out)?;
+
+        assert!(
+            text.starts_with("{\"overbridge_export_version\":1,\"type\":\"manifest\""),
+            "{mode} {kill}: {text}"
+        );
+        assert!(
+            !text.contains("ts-ran"),
+            "{mode} {kill}: ran the TypeScript CLI"
+        );
+    }
+
+    Ok(())
+}
+
+#[test]
+fn a_stats_export_error_is_the_errors_line_and_exit_1() -> Res {
+    let dir = temp_dir()?;
+    let cli = fake_cli(dir.path(), "ts-ran")?;
+    let on = history_root("on")?;
+
+    ob(&cli)?
+        .env("OVERBRIDGE_ROOT", on.path())
+        .env_remove("OVERBRIDGE_NAME")
+        .args(["stats", "export", "--ws", "nosuch", "--out", "-"])
+        .assert()
+        .code(1)
+        .stdout("")
+        .stderr("overbridge: no history for nosuch\n");
+
+    Ok(())
+}

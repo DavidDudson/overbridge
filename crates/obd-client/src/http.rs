@@ -7,22 +7,28 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use obd::handler::Reply;
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 
 /// How much of a reply is read before giving up on it.
 const MAX_REPLY: usize = 4 * 1024 * 1024;
 /// How far past its timeout a call may run: a socket timeout is idle time, the deadline is the total.
 const DEADLINE_SLACK: Duration = Duration::from_millis(200);
 
+/// What `encodeURIComponent` leaves alone besides letters and digits: `-_.!~*'()`.
+const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'!')
+    .remove(b'~')
+    .remove(b'*')
+    .remove(b'\'')
+    .remove(b'(')
+    .remove(b')');
+
 /// Like `encodeURIComponent`.
-pub(crate) fn encode_component(s: &str) -> String {
-    s.bytes().fold(String::new(), |mut out, b| {
-        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
-            out.push(char::from(b));
-        } else {
-            let _written = write!(out, "%{b:02X}").is_ok();
-        }
-        out
-    })
+pub fn encode_component(s: &str) -> String {
+    utf8_percent_encode(s, COMPONENT).to_string()
 }
 
 pub(crate) fn request(

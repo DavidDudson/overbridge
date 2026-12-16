@@ -279,6 +279,14 @@ fn reviewer_metrics(panels: &[&Value]) -> Vec<Metrics> {
     rows
 }
 
+/// `reviewerMetrics(latestPanels(panels))` as the metrics' JSON, one per reviewer in report order.
+pub(crate) fn reviewer_rows(panels: &[(String, Value)]) -> Vec<Value> {
+    reviewer_metrics(&latest(panels))
+        .iter()
+        .map(Metrics::to_json)
+        .collect()
+}
+
 fn counts_json(c: (f64, f64, f64)) -> Value {
     let mut m = Map::new();
     m.insert("changeRequested".to_owned(), num(c.0));

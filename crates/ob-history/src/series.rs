@@ -652,6 +652,22 @@ fn fold_limit(
     Some(Value::Object(stats))
 }
 
+/// `foldLimit(series.limits, window, from, to, gapMs)` of the export: the five-hour window, or the weekly one.
+pub(crate) fn export_limit(
+    series: &Series,
+    weekly: bool,
+    from: f64,
+    to: f64,
+    gap_ms: f64,
+) -> Option<Value> {
+    let which = if weekly {
+        Which::Weekly
+    } else {
+        Which::FiveHour
+    };
+    fold_limit(&series.limits, which, (from, to), gap_ms, None, 0.0)
+}
+
 /// `limitsView` (always present, as the TypeScript builds it); `working_hours` is the deps file's object, taken in UTC.
 #[must_use]
 pub fn limits_view(

@@ -2,10 +2,9 @@
 
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
-use std::hash::{BuildHasher as _, RandomState};
-use std::io::Write as _;
-use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
-use std::os::unix::process::ExitStatusExt as _;
+use std::io::Write;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
@@ -50,35 +49,24 @@ impl Exec for ChildExec {
     }
 }
 
-/// A random UUID (version 4) from the standard library's per-process random keys.
-fn uuid() -> String {
-    let state = RandomState::new();
-    let a = state.hash_one(0_u8).to_be_bytes();
-    let b = state.hash_one(1_u8).to_be_bytes();
-    let mut bytes = [a, b].concat();
+/// A random UUID (version 4) from the operating system's random source; none when it has none to give.
+fn uuid() -> Option<String> {
+    let mut bytes = [0_u8; 16];
+    getrandom::fill(&mut bytes).ok()?;
 
-    if let Some(v) = bytes.get_mut(6) {
-        *v = (*v & 0x0f) | 0x40;
-    }
+    let n = u128::from_be_bytes(bytes);
+    let n = (n & !(0xf_u128 << 76)) | (0x4_u128 << 76);
+    let n = (n & !(0x3_u128 << 62)) | (0x2_u128 << 62);
+    let hex = format!("{n:032x}");
 
-    if let Some(v) = bytes.get_mut(8) {
-        *v = (*v & 0x3f) | 0x80;
-    }
-
-    let hex: String = bytes
-        .iter()
-        .flat_map(|b| [b >> 4, b & 0x0f])
-        .filter_map(|n| char::from_digit(u32::from(n), 16))
-        .collect();
-
-    format!(
+    Some(format!(
         "{}-{}-{}-{}-{}",
-        hex.get(0..8).unwrap_or_default(),
-        hex.get(8..12).unwrap_or_default(),
-        hex.get(12..16).unwrap_or_default(),
-        hex.get(16..20).unwrap_or_default(),
-        hex.get(20..32).unwrap_or_default(),
-    )
+        hex.get(0..8)?,
+        hex.get(8..12)?,
+        hex.get(12..16)?,
+        hex.get(16..20)?,
+        hex.get(20..32)?,
+    ))
 }
 
 /// Saves a long reply under `<dir>/overbridge-replies`, owner-only.
@@ -112,7 +100,7 @@ impl Spill for FileSpill {
         } else {
             "txt"
         };
-        let path = dir.join(format!("{tool}-{}.{ext}", uuid()));
+        let path = dir.join(format!("{tool}-{}.{ext}", uuid()?));
 
         fs::DirBuilder::new()
             .recursive(true)
@@ -197,7 +185,7 @@ mod tests {
 
     #[test]
     fn uuids_are_version_4_and_differ() {
-        let (a, b) = (uuid(), uuid());
+        let (a, b) = (uuid().unwrap(), uuid().unwrap());
         assert_eq!(a.len(), 36);
         assert_eq!(a.chars().nth(14), Some('4'));
         assert!(a != b, "two uuids: {a}");

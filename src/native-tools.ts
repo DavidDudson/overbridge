@@ -195,7 +195,7 @@ export const PLANNED: readonly { cli: string; why: string }[] = [
   { cli: "gh", why: "the other bulk reads: pr-state, linked, prs, search" },
   { cli: "artifacts", why: "writes a file the user reads" },
   { cli: "top", why: "user panels" },
-  { cli: "stats", why: "export" },
+  { cli: "stats", why: "export writes a file the user reads; ob serves it" },
   { cli: "icebox", why: "user and orchestrator" },
   { cli: "guard apply", why: "the user's, from a terminal outside an agent; guard reject too" },
   { cli: "thaw", why: "user and orchestrator" },
