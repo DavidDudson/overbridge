@@ -4,10 +4,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ob_proc::Procs;
-use ob_proc::model::EnvProc;
+use ob_proc::model::{EnvProc, ProcInfo};
+use ob_proc::{ProcCache, Procs};
 use ob_spawn::wait_within;
 use rustix::process::{Pid, setpriority_process};
 use serde_json::Value;
@@ -162,18 +163,47 @@ pub(crate) fn pid_file(meta: &Path, stem: &str) -> Option<u32> {
     clippy::partial_pub_fields,
     reason = "private fields hold state the other fields must not outrun"
 )]
-pub struct SystemPriority {
+pub struct SystemPriority<'c> {
     pub root: PathBuf,
     pub meta: PathBuf,
     procs: Procs,
     rt: Handle,
     config: Value,
     classes: Vec<PriorityClass>,
+    /// Kept by the caller between passes, so each process's environment is read once.
+    cache: &'c Mutex<ProcCache>,
+    /// The usage pass's scan of this tick, when there was one: the same processes without a second `/proc` read.
+    shared: Option<Vec<EnvProc>>,
 }
 
-impl SystemPriority {
+/// The priority pass's view of a usage scan; none when a process lacks its `stat` fields (the `ps` path).
+#[must_use]
+pub(crate) fn env_procs_of(procs: &[ProcInfo]) -> Option<Vec<EnvProc>> {
+    procs
+        .iter()
+        .map(|p| {
+            let (state, nice) = p.proc_state.clone()?;
+            Some(EnvProc {
+                pid: p.pid,
+                ppid: p.ppid,
+                comm: p.comm.clone(),
+                state,
+                nice,
+                env: p.env.get(WORKSPACE_ENV).cloned(),
+            })
+        })
+        .collect()
+}
+
+impl<'c> SystemPriority<'c> {
     /// Reads the root config once; an unreadable one fails the pass, so a half-written `config.yml` renices nothing.
-    pub fn new(root: &Path, meta: &Path, rt: &Handle) -> Result<Self, String> {
+    pub fn new(
+        root: &Path,
+        meta: &Path,
+        rt: &Handle,
+        cache: &'c Mutex<ProcCache>,
+        shared: Option<Vec<EnvProc>>,
+    ) -> Result<Self, String> {
         let layers = ob_config::load_root_layers(&root.join("config.yml"))
             .map_err(|e| format!("could not read config.yml: {e}"))?;
         Ok(Self {
@@ -183,11 +213,13 @@ impl SystemPriority {
             rt: rt.clone(),
             config: layers.to_json().clone(),
             classes: PriorityClass::from_config(layers.check_classes()),
+            cache,
+            shared,
         })
     }
 }
 
-impl PriorityConfig for SystemPriority {
+impl PriorityConfig for SystemPriority<'_> {
     fn enabled(&self) -> bool {
         self.config
             .get("cpuPriority")
@@ -216,9 +248,14 @@ impl PriorityConfig for SystemPriority {
     }
 }
 
-impl PriorityProcs for SystemPriority {
+impl PriorityProcs for SystemPriority<'_> {
     fn procs(&self) -> Option<Vec<EnvProc>> {
-        self.rt.block_on(self.procs.list_env_procs(WORKSPACE_ENV))
+        if let Some(shared) = &self.shared {
+            return Some(shared.clone());
+        }
+        let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+        self.rt
+            .block_on(self.procs.list_env_procs_cached(WORKSPACE_ENV, &mut cache))
     }
 
     /// The server (obd's own pid file and the TS server behind it): the multiplexers are found from the process list.
@@ -235,7 +272,7 @@ impl PriorityProcs for SystemPriority {
     }
 }
 
-impl PriorityEffects for SystemPriority {
+impl PriorityEffects for SystemPriority<'_> {
     fn renice(&mut self, nice: i32, pids: &[u32]) {
         renice_threads(&self.procs, nice, pids);
     }
@@ -256,8 +293,14 @@ impl PriorityEffects for SystemPriority {
 }
 
 /// One priority pass.
-pub fn run(root: &Path, meta: &Path, rt: &Handle) -> Result<(), String> {
-    let mut deps = SystemPriority::new(root, meta, rt)?;
+pub fn run(
+    root: &Path,
+    meta: &Path,
+    rt: &Handle,
+    cache: &Mutex<ProcCache>,
+    shared: Option<&[ProcInfo]>,
+) -> Result<(), String> {
+    let mut deps = SystemPriority::new(root, meta, rt, cache, shared.and_then(env_procs_of))?;
     apply_priority(&mut deps)
         .map(|_| ())
         .ok_or_else(|| "could not list processes".to_owned())

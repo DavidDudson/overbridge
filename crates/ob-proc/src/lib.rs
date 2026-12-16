@@ -14,4 +14,4 @@ pub mod usage;
 
 pub use model::{EnvProc, GroupProc, Proc, ProcInfo};
 pub use ps::{PsResult, PsRunner, SystemPs};
-pub use read::{ProcFs, Procs};
+pub use read::{ProcCache, ProcFs, Procs};
