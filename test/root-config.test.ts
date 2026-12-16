@@ -1,7 +1,7 @@
 import { DEFAULT_TIMEOUT_SECONDS } from "../src/bounded";
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { DEFAULT_REQUIRE_CHECK, DEFAULT_REQUIRE_CHECK_SCRIPTS, defaultAgentGate, defaultCheckWake, defaultNativeTools } from "../src/project-config";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { defaultLogConfig, MB } from "../src/log";
 import { join } from "node:path";
@@ -676,11 +676,15 @@ interface GuardCall {
 }
 
 describe("guard hook", () => {
-  const CLI = join(import.meta.dir, "..", "src", "cli.ts");
+  const HOOK = process.env.OVERBRIDGE_HOOK_BIN ?? join(import.meta.dir, "..", "target", "debug", "ob-hook");
+
+  beforeAll(() => {
+    if (!existsSync(HOOK)) throw new Error(`no ob-hook at ${HOOK}: run \`cargo build -p ob-hook\` or set OVERBRIDGE_HOOK_BIN`);
+  });
 
   const guard = (input: GuardCall) => {
     const p = Bun.spawnSync({
-      cmd: [process.execPath, CLI, "guard"],
+      cmd: [HOOK, "guard"],
       stdin: new TextEncoder().encode(JSON.stringify(input)),
       env: { ...process.env, OVERBRIDGE_ROOT: tmp, OVERBRIDGE_NAME: "" },
       stdout: "pipe",
@@ -700,7 +704,7 @@ describe("guard hook", () => {
 
   const agyGuard = (CommandLine: string) => {
     const p = Bun.spawnSync({
-      cmd: [process.execPath, CLI, "guard", "--agy"],
+      cmd: [HOOK, "guard", "--agy"],
       stdin: new TextEncoder().encode(JSON.stringify({ hookEventName: "PreToolUse", cwd: worktree("ws1", "app"), toolCall: { id: "t1", name: "run_command", args: { CommandLine } } })),
       env: { ...process.env, OVERBRIDGE_ROOT: tmp, OVERBRIDGE_NAME: "" },
       stdout: "pipe",
