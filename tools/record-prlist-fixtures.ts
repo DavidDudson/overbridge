@@ -141,7 +141,7 @@ export const record = () => ({ probes, verdicts, watched, mentions, mentionRepli
 /** What `prlist-read.json` holds. */
 export const recordReads = recordRead;
 
-const text1 = (value: unknown) => JSON.stringify(value, null, 1) + "\n";
+const text1 = <T>(value: T) => JSON.stringify(value, null, 1) + "\n";
 
 if (import.meta.main) {
   await Bun.write(FIXTURE, text1(record()));

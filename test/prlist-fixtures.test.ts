@@ -4,7 +4,7 @@ import { FIXTURE, READ_FIXTURE, record, recordReads } from "../tools/record-prli
 
 const stored = (path: string) => JSON.parse(readFileSync(path, "utf8"));
 
-const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
+const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
 /** The golden files the Rust PR list code (crates/ob-gh) replays. `bun tools/record-prlist-fixtures.ts` rewrites them. */
 test("crates/ob-gh/tests/fixtures/prlist.json is what the probes record", () => {

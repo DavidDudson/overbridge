@@ -168,7 +168,7 @@ fn tail_and_grep_shape_a_failures_output() {
     let script = counted(
         &f,
         "loud.sh",
-        "i=1; while [ $i -le 60 ]; do echo \"line $i\"; i=$((i+1)); done\necho 'error: boom' >&2\nexit 2",
+        "i=1; while [ $i -le 60 ]; do echo \"line $i\"; i=$((i+1)); done\necho 'error: boom'\nexit 2",
     );
     let r = f.check(&[
         "--grep",

@@ -1,4 +1,4 @@
-import { isJsonObject, objectField, parseJson, stringField } from "./json";
+import { isJsonObject, isJsonString, objectField, parseJson, stringField } from "./json";
 import type { PrListKind } from "./prlist-data";
 import { call, startServer } from "./server-net";
 
@@ -132,7 +132,7 @@ export async function serverScanMentions(urls: readonly string[], o: { force?: b
 
     const mentions = objectField(reply, "mentions");
 
-    return mentions ? new Map(Object.entries(mentions).flatMap(([url, at]) => (typeof at === "string" ? [[url, at] as const] : []))) : undefined;
+    return mentions ? new Map(Object.entries(mentions).flatMap(([url, at]) => (isJsonString(at) ? [[url, at] as const] : []))) : undefined;
   } catch {
     return undefined;
   }
