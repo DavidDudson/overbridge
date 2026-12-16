@@ -6,8 +6,8 @@ use std::process::Command;
 
 use anyhow::{Context, Result};
 use ob::{
-    CLI_MODE_VAR, CLIENTS, KILL_SWITCH, PORTED, Route, TS_CLI_VAR, effective_cli_mode, is_mcp,
-    kill_switch, route, ts_cli,
+    CLI_MODE_VAR, CLIENTS, KILL_SWITCH, PORTED, Route, TS_CLI_VAR, WORK, effective_cli_mode,
+    is_mcp, kill_switch, route, ts_cli,
 };
 use ob_cli::{Env, GitCli, Outcome};
 
@@ -29,6 +29,10 @@ fn main() -> Result<()> {
     }
 
     if !kill && let Some(code) = check(&args) {
+        std::process::exit(code);
+    }
+
+    if !kill && let Some(code) = work(&args) {
         std::process::exit(code);
     }
 
@@ -95,6 +99,39 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
     match exit {
         ob_check::Exit::Code(code) => Some(code),
         ob_check::Exit::Fallback => None,
+    }
+}
+
+/// Run a work-item command in Rust when `rust.cli` is `on`: the exit code, or None to run the TypeScript CLI (nothing was printed).
+fn work(args: &[std::ffi::OsString]) -> Option<i32> {
+    let env = Env::from_process()?;
+
+    if route(WORK, mode_of(&env), false, args) != Route::Rust {
+        return None;
+    }
+    let words: Vec<String> = args
+        .iter()
+        .map(|a| a.to_str().map(str::to_owned))
+        .collect::<Option<_>>()?;
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|d| u64::try_from(d.as_millis()).ok())?;
+    let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
+    let exit = ob_work::run(
+        &env,
+        &words,
+        &mut ob_work::Io {
+            now_ms,
+            out: &mut stdout,
+            err: &mut stderr,
+        },
+    );
+    stdout.flush().unwrap_or_default();
+
+    match exit {
+        ob_work::Exit::Code(code) => Some(code),
+        ob_work::Exit::Fallback => None,
     }
 }
 

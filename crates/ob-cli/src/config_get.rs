@@ -16,6 +16,14 @@ pub fn get(env: &Env, git: &dyn Git, args: &[&str]) -> Option<String> {
         [key, path] if !key.is_empty() => (*key, Some(*path)),
         _ => return None,
     };
+
+    Some(format!("{}\n", lookup(env, git, key, path)??))
+}
+
+/// The value of `key` as the text `String(value)` or `JSON.stringify` gives, for the config of `path` (default: the git root of the working folder).
+///
+/// The outer None leaves the answer to TypeScript (an error, an owner layer, a value whose JavaScript spelling differs from Rust's); the inner None is an unset key.
+pub fn lookup(env: &Env, git: &dyn Git, key: &str, path: Option<&str>) -> Option<Option<String>> {
     let given = path.map_or_else(
         || git.toplevel(&env.cwd).unwrap_or_else(|| env.cwd.clone()),
         |p| absolute(&env.cwd, Path::new(p)),
@@ -40,7 +48,10 @@ pub fn get(env: &Env, git: &dyn Git, args: &[&str]) -> Option<String> {
     }
     let config = load_config_file(&file, repo.as_deref(), &layers, None).ok()?;
 
-    render(&get_config_value(&config, key)?).map(|t| format!("{t}\n"))
+    match get_config_value(&config, key) {
+        None => Some(None),
+        Some(v) => Some(Some(render(&v)?)),
+    }
 }
 
 /// `String(value)` for a scalar, `JSON.stringify` for an array or mapping; None when JavaScript would spell it differently.
