@@ -1,0 +1,23 @@
+{
+  "name": "agy-write-agents-paths",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Write",
+    "tool_input": {
+      "paths": [
+        "/w/ws1/.agents/hooks.json"
+      ]
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "agent": "agy"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "workspace .agents config is managed by overbridge"
+  }
+}

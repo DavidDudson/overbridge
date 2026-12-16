@@ -9,7 +9,7 @@ use crate::config::{self, GuardConfig, Sources};
 use crate::orchestrator::{OrchCtx, check_orchestrator};
 use crate::rm_allow;
 use crate::shadow::{Vars, is_review, mcp_loaded, repos_of, root_of, workspace_of};
-use crate::tools::{Ctx, GhNudge, NativeMode, Verdict, check};
+use crate::tools::{Agent, Ctx, GhNudge, NativeMode, Verdict, check};
 
 /// What the guard decided.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,9 +27,15 @@ fn orchestrator_native(cfg: &Result<GuardConfig, String>) -> (NativeMode, Vec<St
     })
 }
 
-/// `guardReason` plus `safeRmAllow`. `version` keys the TypeScript config cache (empty: never use it).
+/// `guardReason` plus `safeRmAllow`. `version` keys the TypeScript config cache (empty: never use it). `agent` is whose call it is.
 #[must_use]
-pub fn decide(input: &HookInput, vars: &dyn Vars, version: &str, now_ms: u64) -> Decision {
+pub fn decide(
+    input: &HookInput,
+    vars: &dyn Vars,
+    version: &str,
+    now_ms: u64,
+    agent: Agent,
+) -> Decision {
     let none = |verdict| Decision {
         ws: None,
         verdict,
@@ -135,6 +141,7 @@ pub fn decide(input: &HookInput, vars: &dyn Vars, version: &str, now_ms: u64) ->
                     GhNudge::Off
                 },
                 ship_ask,
+                agent,
             };
 
             check(input, &ctx)

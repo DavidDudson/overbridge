@@ -20,6 +20,14 @@ pub enum Verdict {
     Deferred(&'static str),
 }
 
+/// The coding agent whose call is judged: agy has its own shell rules and no native-tools advice.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Agent {
+    #[default]
+    Claude,
+    Agy,
+}
+
 /// What `check` needs besides the call: the workspace it runs in and the root config's `guard` block.
 #[derive(Debug, Clone, Default)]
 #[allow(
@@ -55,6 +63,8 @@ pub struct Ctx {
     pub gh_nudge: GhNudge,
     /// An `AskUserQuestion` that asks to ship is refused: the workspace has no PR and no local review pending (`shipAskFor`), and `watch.local-review` is on.
     pub ship_ask: bool,
+    /// Whose call this is.
+    pub agent: Agent,
 }
 
 /// What the guard does about per-item `gh` reads.

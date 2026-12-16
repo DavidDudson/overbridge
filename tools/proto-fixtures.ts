@@ -22,7 +22,7 @@ export type Verdict = { verdict: "allow" } | { verdict: "block"; reason: string 
 export interface GuardCase {
   name: string;
   input: HookInput;
-  ctx: { root: string; ws: string; home: string; review?: boolean; extra?: { readPaths: string[]; readRootConfig?: boolean; deny?: { regex: string; flags: string; reason: string }[]; requireCheck?: string[]; requireCheckScripts?: string[] }; checkWake?: boolean; repos?: string[]; native?: Pick<NativePolicy, "mode" | "allow" | "who" | "loaded">; /** The per-item gh read nudge, over a record held in memory: the clock, the window and the record as the store file holds it. */ ghNudge?: { now: number; windowMs: number; store?: NudgeState | [] }; shipAsk?: boolean };
+  ctx: { root: string; ws: string; home: string; review?: boolean; extra?: { readPaths: string[]; readRootConfig?: boolean; deny?: { regex: string; flags: string; reason: string }[]; requireCheck?: string[]; requireCheckScripts?: string[] }; checkWake?: boolean; repos?: string[]; native?: Pick<NativePolicy, "mode" | "allow" | "who" | "loaded">; /** The per-item gh read nudge, over a record held in memory: the clock, the window and the record as the store file holds it. */ ghNudge?: { now: number; windowMs: number; store?: NudgeState | [] }; shipAsk?: boolean; /** The agent whose call it is; absent is Claude. */ agent?: typeof AgentKind.Agy };
 }
 
 type HookPayload = Parameters<typeof recordHook>[0];
@@ -244,6 +244,40 @@ const ask = (question: string, header?: string): HookInput => {
   return tool("AskUserQuestion", { questions: [q] });
 };
 
+const AGY = { ...CTX, agent: AgentKind.Agy };
+const scriptCall = (command: string, commands: string[], cwd = "/w/ws1/app"): HookInput => ({ hook_event_name: "PreToolUse", cwd, tool_name: "Bash", tool_input: { command, commands } });
+const BAN = { mode: "ban", allow: [], who: "workspace", loaded: true } as const;
+
+/** What only agy's guard decides: the `.agents` rules, script literals, and no native-tools ban. The same calls under Claude are the control. */
+const AGY_CASES: GuardCase[] = [
+  { name: "agy-bash-agents-hooks-json", input: bash("cat .agents/hooks.json"), ctx: AGY },
+  { name: "claude-bash-agents-hooks-json", input: bash("cat .agents/hooks.json"), ctx: CTX },
+  { name: "agy-bash-skills-json-reversed", input: bash("cat skills.json ../.agents"), ctx: AGY },
+  { name: "agy-bash-cd-agents", input: bash("cd ../.agents && ls"), ctx: AGY },
+  { name: "agy-bash-rm-agents", input: bash("rm -rf .agents"), ctx: AGY },
+  { name: "agy-bash-rm-agents-after-separator", input: bash("ls; rm -rf ../.agents/x"), ctx: AGY },
+  { name: "agy-bash-redirect-into-agents", input: bash("echo x > .agents/y"), ctx: AGY },
+  { name: "agy-bash-agents-near-miss-allowed", input: bash("rm -rf .agentsx other.agents"), ctx: AGY },
+  { name: "agy-bash-ls-allowed", input: bash("ls -la"), ctx: AGY },
+  { name: "agy-bash-cwd-inside-agents", input: bash("ls", "/w/ws1/.agents/sub"), ctx: AGY },
+  { name: "claude-bash-cwd-inside-agents", input: bash("ls", "/w/ws1/.agents/sub"), ctx: CTX },
+  { name: "agy-bash-native-ban-skipped", input: bash("overbridge status"), ctx: { ...AGY, native: BAN } },
+  { name: "claude-bash-native-ban", input: bash("overbridge status"), ctx: { ...CTX, native: BAN } },
+  { name: "agy-script-literal-blocked", input: scriptCall("echo ok", ["gh stack checkout 3"]), ctx: AGY },
+  { name: "agy-script-literal-agents-rule", input: scriptCall("echo ok", ["rm -rf .agents"]), ctx: AGY },
+  { name: "agy-script-literal-foreign-path", input: scriptCall("echo ok", ["ls /w/ws2/x"]), ctx: AGY },
+  { name: "agy-script-literal-wrapper-not-checked", input: scriptCall("echo ok", ["overbridge status | tail"]), ctx: AGY },
+  { name: "agy-script-command-wrapper-checked", input: scriptCall("overbridge status | tail", ["ls"]), ctx: AGY },
+  { name: "agy-script-literal-ticks-not-checked", input: scriptCall("echo ok", ['echo "`ls`"']), ctx: AGY },
+  { name: "agy-script-literals-all-allowed", input: scriptCall("echo ok", ["ls", "pwd", "cat a.ts"]), ctx: AGY },
+  { name: "agy-script-literal-wake", input: scriptCall("echo ok", ["sleep 120"]), ctx: { ...AGY, checkWake: true } },
+  { name: "agy-script-literal-deny-rule", input: scriptCall("echo ok", ["git push --force origin x"]), ctx: { ...AGY, extra: { readPaths: [], deny: [{ regex: "push --force", flags: "", reason: "no force" }] } } },
+  { name: "agy-unreadable-tool", input: tool("AgyUnreadable", { agy_tool: "run_command", reason: "agy's run_command call has no CommandLine, so overbridge cannot check it" }), ctx: AGY },
+  { name: "agy-write-agents-paths", input: tool("Write", { paths: ["/w/ws1/.agents/hooks.json"] }), ctx: AGY },
+  { name: "agy-read-foreign-paths", input: tool("Read", { paths: ["/w/ws2/a.ts"] }), ctx: AGY },
+  { name: "agy-write-paths-outside", input: tool("Write", { paths: ["/etc/x"], agy_tool: "mystery" }), ctx: AGY },
+];
+
 export const GUARD_CASES: GuardCase[] = [
   { name: "ask-ship-refused", input: ask("Should I ship it?"), ctx: { ...CTX, shipAsk: true } },
   { name: "ask-ship-in-header-refused", input: ask("Ready?", "Open a PR"), ctx: { ...CTX, shipAsk: true } },
@@ -256,6 +290,7 @@ export const GUARD_CASES: GuardCase[] = [
   { name: "bash-wake-check-in-background", input: bgBash("overbridge check app --changed"), ctx: { ...CTX, checkWake: true } },
   { name: "bash-wake-off-check-in-background", input: bgBash("overbridge check app --changed"), ctx: CTX },
   { name: "bash-foreign-cwd", input: bash("ls", "/w/ws2"), ctx: CTX },
+  ...AGY_CASES,
   { name: "bash-spaced-relative-cd", input: bash("cd app && rg x ../lib", "/w/ws1"), ctx: CTX },
   ...FILE_CASES.map(([name, input]): GuardCase => ({ name: slug(name + "-" + String(input.file_path ?? input.path ?? input.pattern)), input: tool(name, input), ctx: CTX })),
 ];

@@ -287,6 +287,7 @@ pub fn compare_seen(
                     GhNudge::Off
                 },
                 ship_ask,
+                agent: crate::tools::Agent::Claude,
             };
 
             check(&input, &ctx)

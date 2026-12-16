@@ -21,4 +21,4 @@ pub mod ship_ask;
 mod suggest;
 pub mod tools;
 
-pub use tools::{Ctx, GhNudge, NativeMode, Verdict, check};
+pub use tools::{Agent, Ctx, GhNudge, NativeMode, Verdict, check};

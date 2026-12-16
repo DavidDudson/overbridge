@@ -4,7 +4,7 @@
 
 use std::sync::LazyLock;
 
-use ob_guard::Verdict;
+use ob_guard::{Agent, Verdict};
 use ob_guard::decide::decide;
 use ob_guard::shadow::Vars;
 use ob_proto::hook::HookInput;
@@ -157,7 +157,7 @@ pub fn run_guard(
         );
     };
     let now = (ports.now)();
-    let decision = timer.run("rules", || decide(&input, vars, version, now));
+    let decision = timer.run("rules", || decide(&input, vars, version, now, Agent::Claude));
     let ws = decision.ws.clone().or_else(|| env.ws().map(str::to_owned));
     let meta = env.meta();
     let (reason, advice) = match &decision.verdict {

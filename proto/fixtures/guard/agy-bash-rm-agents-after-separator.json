@@ -1,0 +1,21 @@
+{
+  "name": "agy-bash-rm-agents-after-separator",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "ls; rm -rf ../.agents/x"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "agent": "agy"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "workspace .agents config is managed by overbridge"
+  }
+}
