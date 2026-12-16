@@ -1211,8 +1211,10 @@ Like hooks, buttons are only read from the root `config.yml`, because `status` r
 ### Decorators
 
 `decorators` in the root `config.yml` adds your own facts to the sidebar's workspace cards: badges on a card's status
-line, a sort order and a grouping. Each decorator is a command; it reads the workspaces as JSON on stdin and prints what
-it adds to each one. Root-only, like `hooks` and `buttons`, since it runs without a key press.
+line, a sort order and a grouping; and, with `lists`, to the Tickets and Pull Requests lists: badges after a row's title
+and columns before it (see [Decorating the Tickets and Pull Requests lists](#decorating-the-tickets-and-pull-requests-lists)).
+Each decorator is a command; it reads a list's rows as JSON on stdin and prints what it adds to each one. Root-only, like
+`hooks` and `buttons`, since it runs without a key press.
 
 ```yaml
 decorators:
@@ -1221,9 +1223,10 @@ decorators:
     timeout-seconds: 10          # optional, default 10, at most 120
     refresh-seconds: 60          # optional, default 60: rerun at most this often while the input is unchanged
     groups: [MINE, REVIEWING, SIDE]   # optional: the order of its groups
+    lists: [workspaces]          # optional, default [workspaces]: also tickets and prs
 ```
 
-Its stdin is `{ "workspaces": [ { "name", "item", "title", "agent", "lane", "repos": [ { "repo", "branch", "pr" } ] } ] }`:
+For the cards, its stdin is `{ "workspaces": [ { "name", "item", "title", "agent", "lane", "repos": [ { "repo", "branch", "pr" } ] } ] }`:
 the workspace cards (not the orchestration tabs, admin workspaces or review environments), with what each card already
 shows. Its stdout is one JSON object of workspace name to `{ badges, sort, group }`, every field optional:
 
@@ -1259,11 +1262,54 @@ A sidebar starts decorators rather than the server because a decorator's input i
 what a card shows, the server's readers lack only the lane. Running them from the server, as a button's `status` runs,
 is a possible follow-up.
 
-`overbridge decorators refresh [id]` asks for a run on the next poll; one asked for while a run is going runs once that
-run ends. So your own `overbridge-<name>` command (see [Extending](#extending)) that changes what its decorator prints,
-such as a note or a priority, calls it to show the change at once. `overbridge decorators` lists each decorator's last
-run, rows and error, and whether a refresh is waiting. `overbridge decorators run <id>` runs one by hand, unless another
-run holds its lock.
+`overbridge decorators refresh [id]` asks for a run on the next poll, of every list the decorator names; one asked for
+while a run is going runs once that run ends. So your own `overbridge-<name>` command (see [Extending](#extending)) that
+changes what its decorator prints, such as a note or a priority, calls it to show the change at once. `overbridge
+decorators` lists each decorator's last run, rows and error per list, and whether a refresh is waiting. `overbridge
+decorators run <id> [--list tickets|prs]` runs one by hand, unless another run holds its lock.
+
+#### Decorating the Tickets and Pull Requests lists
+
+A decorator whose `lists` names `tickets` or `prs` runs once per list it names, each run on that list's rows, with its own
+record (`<meta>/decorators/<id>@<list>.json`; the cards keep `<id>.json`) and lock. The pane that shows the list starts it,
+as a sidebar does for the cards, so a list no pane shows runs nothing. One command can serve several lists:
+`OVERBRIDGE_DECORATOR_LIST` says which list's rows it was given, and so does the stdin's top key.
+
+- **`tickets`**: stdin `{ "tickets": [ { "key", "id", "title", "status", "ready", "repo", "url", "type", "labels", "epic",
+  "epicTitle" } ] }`, every ticket the Tickets tab ranks. A row's key is `key`, the item column's text (`ENG-123`).
+- **`prs`**: stdin `{ "viewer", "prs": [ { "table", "repo", "number", "url", "title", "author", "draft", "head", "decision",
+  "reviews" } ] }`, both tables' rows: `table` is `mine` (my PRs) or `reviews` (the reviews asked of me), `viewer` is who
+  `gh` is signed in as, the login the reviews list was last read for (left out until that list has been read once), and `reviews`, on the reviews table's rows, is each
+  reviewer's latest review: `{ "author", "state", "submittedAt", "commit" }`, the commit being the one reviewed. A row's
+  key is `url`.
+
+Its stdout is one JSON object of row key to `{ badges, fields }`. Badges follow the row's title, as on a card. `fields`
+is up to three `{ "<column>": "<text>" }`; each column name a decorator gives (at most three across them) becomes a column
+before the title, headed by the name (cut to 12 columns, values to 16), and a narrow pane drops the last columns before
+the title gets shorter. A run is due when the list's rows change (in what a decorator reads: a re-rank or a newer update
+time alone reruns nothing), after `refresh-seconds`, or on a refresh. With no decorator naming a list, its pane reads
+nothing and runs nothing. Sorting by a field column comes with the sortable Tickets list.
+
+Two decorators of your own, for example: a re-review marker on a review request whose latest review of yours is not on
+the head commit, and the PR number beside a Jira key in Tickets.
+
+```yaml
+decorators:
+  - id: rereview
+    run: my-prs rereview         # prints { "<url>": { "badges": [{ "text": "⟳ re-review", "color": "yellow" }] } }
+    lists: [prs]
+  - id: pr-of-ticket
+    run: my-prs ticket-prs       # prints { "ENG-39494": { "fields": { "pr": "#4353" } } }
+    lists: [tickets]
+```
+
+```sh
+# my-prs rereview, with jq: a review request whose viewer's latest review is on an older commit
+jq '.viewer as $me | [.prs[] | select(.table == "reviews") | . as $p
+    | ($p.reviews // [] | map(select(.author == $me)) | last) as $r
+    | select($r and $r.commit and $r.commit != $p.head)
+    | { key: $p.url, value: { badges: [{ text: "⟳ re-review", color: "yellow" }] } }] | from_entries'
+```
 
 ### Key bindings
 

@@ -74,6 +74,13 @@ fn mode_of(env: &Env) -> ob::Mode {
     effective_cli_mode(&env.root, std::env::var_os(CLI_MODE_VAR).as_ref())
 }
 
+/// Epoch milliseconds now.
+fn epoch_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
 /// Run `ob check` in Rust when `rust.cli` is `on`: the exit code, or None to run the TypeScript CLI (nothing was printed).
 fn check(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
@@ -93,10 +100,29 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
             .map(|a| a.to_str().map(str::to_owned))
             .collect::<Option<_>>()?;
 
-        return match ob_cli::refresh::run(&env, &GitCli, &all, &mut log) {
+        let mut serve = || match ob_cli::refresh::run(&env, &GitCli, &all, &mut log) {
             ob_cli::refresh::Exit::Code(code) => Some(code),
             ob_cli::refresh::Exit::Fallback => None,
         };
+        let Some(job) = ob_cli::refresh::job_of(&all) else {
+            return serve();
+        };
+
+        // the TypeScript CLI records its own row when this falls back, so only a run served here is recorded
+        return ob_job::timed(
+            &env.meta(),
+            job,
+            epoch_ms,
+            |e| {
+                // a closed stderr cannot be reported anywhere
+                writeln!(
+                    std::io::stderr(),
+                    "overbridge: could not record the job: {e}"
+                )
+                .unwrap_or_default();
+            },
+            serve,
+        );
     }
 
     let words: Vec<String> = args

@@ -25,7 +25,7 @@ import { CleanupCause, type CleanupRecord, finishedAs, FinishedAs, lastStage, re
 import { Motion, sidebarMotion } from "./config";
 import { animate } from "./sidebar-motion";
 import { sortBy } from "./sort-mode";
-import { compareByDecor, type Decor, type DecorBadge, decorError, type DecorInput, type DecorInputRepo, type DecorInputRow, type DecorRecord, decoratorsGiving, decorOf, decorSortId, groupOrder, isDecorSort, nextGrouping, nextSidebarSort, NO_GROUP, offeredGrouping, offeredSort, type SidebarSort, sidebarSortLabel } from "./decorators";
+import { compareByDecor, type Decor, type DecorBadge, decorError, fitWithBadges, type DecorInput, type DecorInputRepo, type DecorInputRow, type DecorRecord, decoratorsGiving, decorOf, decorSortId, groupOrder, isDecorSort, nextGrouping, nextSidebarSort, NO_GROUP, offeredGrouping, offeredSort, type SidebarSort, sidebarSortLabel, specsFor } from "./decorators";
 import { configuredDecorators, decorateTick } from "./decorators-run";
 import type { DecoratorSpec } from "./project-config";
 import { badgeColor, badgeLabel, badgeOf, badgeText, type TabBadge } from "./tab-badge";
@@ -1041,9 +1041,6 @@ const edgeFor = (e: Entry): string | undefined => gaugeFor(e) ?? (e.progress && 
 const statusRow = (text: string, gauge: string | undefined, inner: number): string =>
   gauge && inner > textWidth(gauge) + MIN_STATUS_COLS ? `${fit(text, inner - textWidth(gauge) - 1)} ${gauge}` : fit(text, inner);
 
-/** Narrowest a card's decorator badges are cut to before its status text gives way. */
-export const MIN_BADGE_COLS = 6;
-
 /** A status row with decorator badges after its text, in parts: the status text, the badges, the padding, then the edge. */
 export interface BadgedRow {
   status: string;
@@ -1054,34 +1051,14 @@ export interface BadgedRow {
 
 /**
  * `text` (the indent and the status text) and `badges` fitted to `inner` columns, the edge (gauge or PR chips) at the right
- * as `statusRow` places it. The badges follow the text; a short row cuts them first, down to `MIN_BADGE_COLS`, then the text.
+ * as `statusRow` places it. The badges follow the text; a short row cuts them first, down to `MIN_BADGE_COLS`, then the text
+ * (`fitWithBadges`).
  */
 export function badgedRow(text: string, badges: readonly DecorBadge[], edge: string | undefined, inner: number): BadgedRow {
   const edgeCols = edge && inner > textWidth(edge) + MIN_STATUS_COLS ? textWidth(edge) + 1 : 0;
-  const room = Math.max(0, inner - edgeCols);
-  const want = badges.reduce((n, b, i) => n + (i ? 1 : 0) + textWidth(b.text), 0);
-  const badgeCols = Math.max(0, Math.min(want, Math.max(MIN_BADGE_COLS, room - textWidth(text) - 1), room - 1));
-  const status = textWidth(text) + 1 + badgeCols <= room ? text : fit(text, Math.max(0, room - badgeCols - 1));
-  const kept: DecorBadge[] = [];
-  let used = 0;
+  const fitted = fitWithBadges(text, badges, Math.max(0, inner - edgeCols));
 
-  for (const b of badges) {
-    const gap = kept.length ? 1 : 0;
-    const left = badgeCols - used - gap;
-
-    if (left <= 0) break;
-    const cut = textWidth(b.text) <= left ? b.text : fit(b.text, left).trimEnd();
-
-    if (!cut) break;
-    kept.push(b.color ? { text: cut, color: b.color } : { text: cut });
-    used += gap + textWidth(cut);
-
-    if (cut !== b.text) break;
-  }
-
-  const shown = textWidth(status) + (kept.length ? 1 + used : 0);
-
-  return { status, badges: kept, pad: " ".repeat(Math.max(0, room - shown)), edge: edgeCols ? ` ${edge}` : "" };
+  return { status: fitted.text, badges: fitted.badges, pad: fitted.pad, edge: edgeCols ? ` ${edge}` : "" };
 }
 
 /** A card's status row, plain for the selected (inverse) card and painted for the others. */
@@ -1875,7 +1852,8 @@ export async function sidebar(wsOpt?: string) {
     limits: readLimits,
     workingHours: () => configuredWorkingHours(),
     errors: createErrorHintReader(),
-    decorate: decorateReader(() => configuredDecorators()),
+    // only the decorators that name the workspaces (the default) run for the cards
+    decorate: decorateReader(() => specsFor("workspaces", configuredDecorators())),
   };
 
   let last: Model = EMPTY_MODEL;
@@ -1917,7 +1895,7 @@ export async function sidebar(wsOpt?: string) {
    * its decorator is configured, even when a run gave nothing (a fetch that failed quietly), and goes when it is removed.
    */
   const noteOffered = () => {
-    const specs = configuredDecorators();
+    const specs = specsFor("workspaces", configuredDecorators());
     const configured = specs.map((d) => d.id);
     const decors = full.map((e) => e.decor);
     sortIds = decoratorsGiving(specs, decors, "sort");

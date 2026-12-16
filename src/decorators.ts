@@ -1,16 +1,23 @@
 import { createHash } from "node:crypto";
-import type { DecoratorSpec } from "./project-config";
+import type { DecoratorList, DecoratorSpec } from "./project-config";
 import { SORT_LABEL, SORT_MODES, type SortMode } from "./sort-mode";
 import { isDue } from "./stamp";
 import { isJsonNumber, isJsonObject, isJsonString, type JsonObject, type JsonValue, parseJson } from "./json";
-import { type Color, fit, isColor, stripControl, textWidth } from "./term";
+import { type Color, colorize, fit, isColor, stripControl, textWidth } from "./term";
 import { naturalSort } from "./util";
 
 /**
- * Decorators: commands named in the root `config.yml` that add badges, a sort and groups to the sidebar's workspace cards.
- * A decorator gets the workspaces the sidebar already gathered as JSON on stdin and prints what it adds per workspace.
- * Pure: the I/O (claiming a run, the child, the record files) is `src/decorators-run.ts`.
+ * Decorators: commands named in the root `config.yml` that add badges, a sort and groups to the sidebar's workspace cards,
+ * and badges and columns to the Tickets and Pull Requests lists (`src/decor-lists.ts`). A decorator gets a list's rows as
+ * JSON on stdin and prints what it adds per row. Pure: the I/O (claiming a run, the child, the record files) is
+ * `src/decorators-run.ts`.
  */
+
+/** The lists a decorator decorates: its `lists`, else the sidebar's workspaces. */
+export const listsOf = (spec: DecoratorSpec): readonly DecoratorList[] => spec.lists ?? ["workspaces"];
+
+/** The decorators of `specs` (in config order) that decorate `list`. */
+export const specsFor = (list: DecoratorList, specs: readonly DecoratorSpec[]): DecoratorSpec[] => specs.filter((s) => listsOf(s).includes(list));
 
 /** One claimed repo of a workspace, as a decorator sees it. */
 export interface DecorInputRepo {
@@ -44,13 +51,18 @@ export interface DecorBadge {
   color?: Color;
 }
 
-/** What a decorator says about one workspace. Every field is optional. */
+/** A row's extra columns: column name to short text. */
+export type DecorFields = Record<string, string>;
+
+/** What a decorator says about one row (a workspace, a ticket, a PR). Every field is optional. */
 export interface DecorRow {
   badges?: DecorBadge[];
-  /** Lower first in this decorator's sort mode; a workspace with none goes last. */
+  /** Lower first in this decorator's sort mode; a workspace with none goes last. Cards only. */
   sort?: number;
-  /** The heading the card sits under in this decorator's group view. */
+  /** The heading the card sits under in this decorator's group view. Cards only. */
   group?: string;
+  /** Column name to short text, drawn as extra columns of the Tickets and Pull Requests lists. Lists only. */
+  fields?: DecorFields;
 }
 
 /** `<meta>/decorators/<id>.json`: a decorator's last run. */
@@ -73,6 +85,18 @@ export const MAX_BADGE_COLS = 32;
 
 /** Longest group name. */
 export const MAX_GROUP_COLS = 24;
+
+/** Fields a row keeps from one decorator. */
+export const MAX_FIELDS = 3;
+
+/** Longest field name, which is its column's header. */
+export const MAX_FIELD_NAME_COLS = 12;
+
+/** Longest field value. */
+export const MAX_FIELD_COLS = 16;
+
+/** Narrowest a row's decorator badges are cut to before the text beside them gives way. */
+export const MIN_BADGE_COLS = 6;
 
 /** Longest error kept in a record, for the sidebar footer and `overbridge decorators ls`. */
 export const MAX_ERROR_COLS = 200;
@@ -116,7 +140,24 @@ function badgesOf(raw: JsonValue | undefined): DecorBadge[] {
   });
 }
 
-/** One workspace's row, keeping what is valid; undefined when nothing is. */
+/** A row's fields: names and values cleaned and cut, a number written as text, the first `MAX_FIELDS` kept. */
+function fieldsOf(raw: JsonValue | undefined) {
+  const fields = new Map<string, string>();
+
+  for (const [rawName, value] of isJsonObject(raw) ? Object.entries(raw) : []) {
+    if (fields.size >= MAX_FIELDS) break;
+
+    if (!isJsonString(value) && !isJsonNumber(value)) continue;
+    const name = cleanText(rawName, MAX_FIELD_NAME_COLS);
+    const text = cleanText(String(value), MAX_FIELD_COLS);
+
+    if (name && text && !fields.has(name)) fields.set(name, text);
+  }
+
+  return Object.fromEntries(fields) satisfies DecorFields;
+}
+
+/** One row, keeping what is valid; undefined when nothing is. */
 function rowOf(raw: JsonValue | undefined): DecorRow | undefined {
   if (!isJsonObject(raw)) return undefined;
   const row: DecorRow = {};
@@ -129,11 +170,14 @@ function rowOf(raw: JsonValue | undefined): DecorRow | undefined {
   const group = isJsonString(raw.group) ? cleanText(raw.group, MAX_GROUP_COLS) : "";
 
   if (group) row.group = group;
+  const fields = fieldsOf(raw.fields);
+
+  if (Object.keys(fields).length) row.fields = fields;
 
   return Object.keys(row).length ? row : undefined;
 }
 
-/** `rows` (workspace name to row) keeping each valid row. */
+/** `rows` (row key to row) keeping each valid row. */
 const rowsOf = (rows: JsonObject): Record<string, DecorRow> =>
   Object.fromEntries(Object.entries(rows).flatMap(([name, raw]) => {
     const row = rowOf(raw);
@@ -142,8 +186,9 @@ const rowsOf = (rows: JsonObject): Record<string, DecorRow> =>
   }));
 
 /**
- * A decorator's stdout: one JSON object of workspace name to `{ badges, sort, group }`. Anything else is an error; a row
- * or field that is not valid is left out, so one bad row never costs the rest. Unknown colours are dropped, as a button's are.
+ * A decorator's stdout: one JSON object of row key (workspace name, ticket key, PR url) to `{ badges, sort, group, fields }`.
+ * Anything else is an error; a row or field that is not valid is left out, so one bad row never costs the rest. Unknown
+ * colours are dropped, as a button's are.
  */
 export function parseDecoratorOutput(out: string): { rows: Record<string, DecorRow> } | { error: string } {
   let parsed: JsonValue;
@@ -154,7 +199,7 @@ export function parseDecoratorOutput(out: string): { rows: Record<string, DecorR
     return { error: "printed something that is not JSON" };
   }
 
-  if (!isJsonObject(parsed)) return { error: "expected a JSON object of workspace name to { badges, sort, group }" };
+  if (!isJsonObject(parsed)) return { error: "expected a JSON object of row key to { badges, sort, group, fields }" };
 
   return { rows: rowsOf(parsed) };
 }
@@ -358,3 +403,46 @@ export function groupOrder(listed: readonly string[], named: readonly string[]):
 export function decoratorsGiving(specs: readonly DecoratorSpec[], decors: readonly (Decor | undefined)[], field: "sort" | "group"): string[] {
   return specs.flatMap((s) => (decors.some((d) => d?.[field][s.id] !== undefined) ? [s.id] : []));
 }
+
+/** Text with decorator badges after it, fitted to a width: the text as cut, the badges kept (each perhaps cut) and the padding. */
+export interface Badged {
+  text: string;
+  badges: DecorBadge[];
+  pad: string;
+}
+
+/**
+ * `text` and `badges` fitted to `room` columns: the badges follow the text; a short room cuts them first, down to
+ * `MIN_BADGE_COLS`, then the text. Shared by the sidebar's cards and the lists' title cells.
+ */
+export function fitWithBadges(text: string, badges: readonly DecorBadge[], room: number): Badged {
+  const want = badges.reduce((n, b, i) => n + (i ? 1 : 0) + textWidth(b.text), 0);
+  const badgeCols = Math.max(0, Math.min(want, Math.max(MIN_BADGE_COLS, room - textWidth(text) - 1), room - 1));
+  const fitted = textWidth(text) + 1 + badgeCols <= room ? text : fit(text, Math.max(0, room - badgeCols - 1));
+  const kept: DecorBadge[] = [];
+  let used = 0;
+
+  for (const b of badges) {
+    const gap = kept.length ? 1 : 0;
+    const left = badgeCols - used - gap;
+
+    if (left <= 0) break;
+    const cut = textWidth(b.text) <= left ? b.text : fit(b.text, left).trimEnd();
+
+    if (!cut) break;
+    kept.push(b.color ? { text: cut, color: b.color } : { text: cut });
+    used += gap + textWidth(cut);
+
+    if (cut !== b.text) break;
+  }
+
+  const shown = textWidth(fitted) + (kept.length ? 1 + used : 0);
+
+  return { text: fitted, badges: kept, pad: " ".repeat(Math.max(0, room - shown)) };
+}
+
+/** Badges as plain text, with the space before them; "" with none. */
+export const plainBadges = (badges: readonly DecorBadge[]): string => (badges.length ? ` ${badges.map((b) => b.text).join(" ")}` : "");
+
+/** Badges each in its own colour, with the space before them; "" with none. */
+export const paintedBadges = (badges: readonly DecorBadge[]): string => (badges.length ? ` ${badges.map((b) => (b.color ? colorize(b.text, b.color) : b.text)).join(" ")}` : "");

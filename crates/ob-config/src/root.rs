@@ -55,7 +55,15 @@ const BINDING_FIELDS: &[&str] = &["label", "run", "send", "prompt", "to"];
 const AGENT_KINDS: &[&str] = &["claude", "agy"];
 const AGENT_GATE_KEYS: &[&str] = &["max-running", "max-cpu-percent", "wait-seconds"];
 const CHECK_WAKE_KEYS: &[&str] = &["agent-wait-seconds", "icebox-after-minutes"];
-const DECORATOR_KEYS: &[&str] = &["id", "run", "timeout-seconds", "refresh-seconds", "groups"];
+const DECORATOR_KEYS: &[&str] = &[
+    "id",
+    "run",
+    "timeout-seconds",
+    "refresh-seconds",
+    "groups",
+    "lists",
+];
+const DECORATOR_LISTS: &[&str] = &["workspaces", "tickets", "prs"];
 const DEFAULT_DECORATOR_TIMEOUT_SECONDS: i64 = 10;
 const MAX_DECORATOR_TIMEOUT_SECONDS: f64 = 120.0;
 const DEFAULT_DECORATOR_REFRESH_SECONDS: i64 = 60;
@@ -679,7 +687,7 @@ fn parse_decorators(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
     let Value::Array(list) = list else {
         p.add(
             "decorators",
-            "expected a list of { id, run, timeout-seconds?, refresh-seconds?, groups? }",
+            "expected a list of { id, run, timeout-seconds?, refresh-seconds?, groups?, lists? }",
         );
 
         return None;
@@ -710,6 +718,8 @@ fn parse_decorators(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
             .positive_int(entry, "refresh-seconds", &at, None)
             .unwrap_or(DEFAULT_DECORATOR_REFRESH_SECONDS);
         let groups = p.string_list(entry, "groups", &at);
+        let listed = p.string_list(entry, "lists", &at);
+        let lists = decorator_lists(p, listed, &at);
 
         let (Some(id), Some(run)) = (id, run) else {
             continue;
@@ -744,10 +754,49 @@ fn parse_decorators(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
             spec.insert("groups".into(), json!(groups));
         }
 
+        if let Some(lists) = lists {
+            spec.insert("lists".into(), json!(lists));
+        }
+
         out.push(Value::Object(spec));
     }
 
     (!out.is_empty()).then_some(Value::Array(out))
+}
+
+/// A decorator's `lists`: each one of `DECORATOR_LISTS`, once, and at least one; `None` (the default) when unset or wrong.
+fn decorator_lists(p: &mut Problems, raw: Option<Vec<String>>, at: &str) -> Option<Vec<String>> {
+    let raw = raw?;
+
+    if raw.is_empty() {
+        p.add(
+            &format!("{at}.lists"),
+            &format!("expected at least one of {}", DECORATOR_LISTS.join(", ")),
+        );
+
+        return None;
+    }
+
+    let mut lists: Vec<String> = Vec::new();
+
+    for name in &raw {
+        if !DECORATOR_LISTS.contains(&name.as_str()) {
+            p.add(
+                &format!("{at}.lists"),
+                &format!(
+                    "expected {} (got {})",
+                    DECORATOR_LISTS.join(", "),
+                    stringify(&Value::String(name.clone()))
+                ),
+            );
+        } else if lists.contains(name) {
+            p.add(&format!("{at}.lists"), &format!("'{name}' is listed twice"));
+        } else {
+            lists.push(name.clone());
+        }
+    }
+
+    (lists.len() == raw.len()).then_some(lists)
 }
 
 fn env_name_fault(name: &str) -> Option<String> {
