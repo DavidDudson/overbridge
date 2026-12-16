@@ -13,6 +13,7 @@ pub mod ahead;
 pub mod gh;
 pub mod git;
 pub mod phase;
+pub mod silence;
 pub mod skill;
 pub mod whoami;
 
@@ -24,6 +25,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["ahead"],
     &["prereqs"],
     &["skill"],
+    &["silence"],
 ];
 
 /// How a command ended.
@@ -78,6 +80,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
     match words.as_slice() {
         ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
         ["whoami"] => whoami::run(env, io),
+        ["silence", rest @ ..] => silence::run(env, server, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
         ["prereqs"] => {
@@ -108,8 +111,11 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, so its answer is not fixed
-        for route in ROUTES.iter().filter(|r| **r != ["prereqs"]) {
+        // prereqs reads the machine's skills folders, so its answer is not fixed; silence has no TypeScript to fall back to
+        for route in ROUTES
+            .iter()
+            .filter(|r| **r != ["prereqs"] && **r != ["silence"])
+        {
             let args: Vec<String> = route.iter().map(|w| (*w).to_owned()).collect();
 
             assert_eq!(run(&env, &args, &mut io), Exit::Fallback, "{route:?}");

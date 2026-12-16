@@ -1,0 +1,23 @@
+{
+  "at": 1000,
+  "notes": [],
+  "rows": [
+    {
+      "repo": "app",
+      "id": "7",
+      "title": "seven",
+      "url": "https://github.com/acme/app/issues/7",
+      "updatedAt": "2026-12-03T00:00:00.000Z",
+      "status": "todo",
+      "blockedBy": [],
+      "labels": []
+    },
+    {
+      "repo": "app",
+      "id": "8",
+      "title": "bad",
+      "url": "https://github.com/acme/app/issues/8",
+      "status": "todo"
+    }
+  ]
+}
