@@ -444,16 +444,10 @@ fn load(file: &Path) -> (Vec<Value>, Map<String, Value>) {
 /// Best effort: a record that cannot be written means no nudge next time, never an error.
 fn save(file: &Path, reads: &[Value], nudged: &Map<String, Value>) {
     let body = json!({ "reads": reads, "nudged": nudged }).to_string();
-    let tmp = PathBuf::from(format!("{}.{}", file.display(), std::process::id()));
-    let written = file
+    let _written = file
         .parent()
         .is_some_and(|d| std::fs::create_dir_all(d).is_ok())
-        && std::fs::write(&tmp, body).is_ok()
-        && std::fs::rename(&tmp, file).is_ok();
-
-    if !written {
-        drop(std::fs::remove_file(&tmp));
-    }
+        && ob_fs::write_atomic(file, body.as_bytes()).is_ok();
 }
 
 /// A second per-item read of a kind within the window, in a separate call, is answered once with the bulk command; the retry (and any

@@ -6,8 +6,6 @@
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
-use std::io::Write as _;
-use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 
 use ob_shellview::js;
@@ -192,18 +190,12 @@ pub fn read_failures(meta: &Path) -> FailureStore {
 
 /// Write `text` to `file` through a temp file and a rename; `private` creates it as `0600`.
 fn write_atomic(file: &Path, text: &str, private: bool) -> std::io::Result<()> {
-    let mut name = file.as_os_str().to_owned();
-    name.push(format!(".{}.tmp", std::process::id()));
-    let tmp = PathBuf::from(name);
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-
     if private {
-        options.mode(0o600);
+        ob_fs::write_atomic_mode(file, text.as_bytes(), 0o600)
+    } else {
+        ob_fs::write_atomic(file, text.as_bytes())
     }
-
-    options.open(&tmp)?.write_all(text.as_bytes())?;
-    std::fs::rename(&tmp, file)
+    .map_err(Into::into)
 }
 
 /// The store key: repo, execution directory and a digest of the complete command (never the raw command, and never truncated).

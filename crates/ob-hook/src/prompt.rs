@@ -160,17 +160,7 @@ pub(crate) fn record_human_input(
 
     if fs::metadata(&file)?.len() > MAX_BYTES {
         let kept = newest_lines(&fs::read_to_string(&file)?, KEEP_BYTES);
-        let tmp = file.with_extension(format!("jsonl.{}.tmp", std::process::id()));
-
-        let mut trimmed = fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&tmp)?;
-
-        trimmed.write_all(kept.as_bytes())?;
-        fs::rename(tmp, file)?;
+        ob_fs::write_atomic_mode(&file, kept.as_bytes(), 0o600)?;
     }
 
     Ok(())

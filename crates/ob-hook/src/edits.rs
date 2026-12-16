@@ -1,9 +1,9 @@
 //! What each edit changed, for the diff buttons: `recordEdit` of `src/edit-patches.ts`, into `<meta>/diff-panel/<ws>.edits.jsonl`.
 
 use std::fs::{self, OpenOptions};
-use std::io::Write as _;
-use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
-use std::path::{Path, PathBuf};
+use std::io::Write;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::path::Path;
 
 use serde_json::{Map, Value};
 
@@ -112,16 +112,7 @@ fn cut_to_newest_half(file: &Path) -> std::io::Result<()> {
     let text = fs::read_to_string(file)?;
     let lines: Vec<&str> = text.split('\n').filter(|l| !l.is_empty()).collect();
     let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
-    let tmp = PathBuf::from(format!("{}.{}.tmp", file.display(), std::process::id()));
-    let mut out = OpenOptions::new()
-        .create(true)
-        .truncate(true)
-        .write(true)
-        .mode(0o600)
-        .open(&tmp)?;
-
-    out.write_all(format!("{kept}\n").as_bytes())?;
-    fs::rename(&tmp, file).inspect_err(|_| drop(fs::remove_file(&tmp)))
+    ob_fs::write_atomic_mode(file, format!("{kept}\n").as_bytes(), 0o600).map_err(Into::into)
 }
 
 /// Record the edit a finished `Edit`, `Write` or `MultiEdit` call made; nothing for any other call.

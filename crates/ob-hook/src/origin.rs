@@ -2,8 +2,6 @@
 
 use std::fmt::Write as _;
 use std::fs;
-use std::io::Write as _;
-use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -80,24 +78,10 @@ fn read(meta: &Path, ws: &str) -> Option<Origin> {
 
 fn write(meta: &Path, ws: &str, origin: &Origin) -> std::io::Result<()> {
     let file = path(meta, ws);
-    let tmp = PathBuf::from(format!("{}.{}.tmp", file.display(), std::process::id()));
 
     plain_dir(&meta.join("agent"))?;
 
-    let result = fs::OpenOptions::new()
-        .create(true)
-        .truncate(true)
-        .write(true)
-        .mode(0o600)
-        .open(&tmp)
-        .and_then(|mut f| f.write_all(origin.json().as_bytes()))
-        .and_then(|()| fs::rename(&tmp, &file));
-
-    if result.is_err() {
-        drop(fs::remove_file(&tmp));
-    }
-
-    result
+    ob_fs::write_atomic_mode(&file, origin.json().as_bytes(), 0o600).map_err(Into::into)
 }
 
 fn write_or_forget(meta: &Path, ws: &str, origin: &Origin) -> std::io::Result<()> {

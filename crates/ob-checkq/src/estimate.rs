@@ -106,11 +106,9 @@ pub fn read_estimates(dir: &Path) -> EstimateStore {
 
 fn write_store(dir: &Path, store: &EstimateStore) -> std::io::Result<()> {
     let file = estimates_file(dir);
-    let tmp = file.with_extension(format!("json.{}.tmp", std::process::id()));
     let text = serde_json::to_string(store).map_err(std::io::Error::other)?;
 
-    std::fs::write(&tmp, format!("{text}\n"))?;
-    std::fs::rename(&tmp, file)
+    ob_fs::write_atomic(&file, format!("{text}\n").as_bytes()).map_err(Into::into)
 }
 
 /// Add a finished run. Two runs ending together can drop one sample, which an estimate can live with. Best effort.

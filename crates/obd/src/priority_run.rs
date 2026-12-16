@@ -99,9 +99,8 @@ pub fn read_report(meta: &Path) -> PriorityReport {
 
 fn write_report(meta: &Path, report: &PriorityReport) -> std::io::Result<()> {
     let file = report_path(meta);
-    let tmp = file.with_extension(format!("json.{}.tmp", std::process::id()));
-    fs::write(&tmp, format!("{}\n", serde_json::to_string(report)?))?;
-    fs::rename(&tmp, &file)
+    let text = format!("{}\n", serde_json::to_string(report)?);
+    ob_fs::write_atomic(&file, text.as_bytes()).map_err(Into::into)
 }
 
 /// Whether the removal mark still hides the workspace: a live worker, or a mark inside its grace.
