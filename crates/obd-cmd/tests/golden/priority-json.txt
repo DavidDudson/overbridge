@@ -1,0 +1,24 @@
+{
+  "at": 0,
+  "workspaces": {
+    "alpha": {
+      "class": "low",
+      "nice": 9,
+      "background": true,
+      "procs": 3,
+      "stuck": 0,
+      "backgroundPids": [
+        41,
+        42
+      ]
+    },
+    "beta": {
+      "class": "high",
+      "nice": 1,
+      "background": false,
+      "procs": 12,
+      "stuck": 2,
+      "backgroundPids": []
+    }
+  }
+}
