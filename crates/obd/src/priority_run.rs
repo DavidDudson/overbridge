@@ -178,7 +178,7 @@ pub struct SystemPriority<'c> {
 
 /// The priority pass's view of a usage scan; none when a process lacks its `stat` fields (the `ps` path).
 #[must_use]
-pub fn env_procs_of(procs: &[ProcInfo]) -> Option<Vec<EnvProc>> {
+pub(crate) fn env_procs_of(procs: &[ProcInfo]) -> Option<Vec<EnvProc>> {
     procs
         .iter()
         .map(|p| {
