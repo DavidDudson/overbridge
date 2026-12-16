@@ -16,7 +16,7 @@ pub enum Verdict {
     Block(String),
     /// Allowed, with advice for the agent beside it (the native-tools nudge): printed as `additionalContext`, never a refusal.
     Advice(String),
-    /// A rule this crate does not decide in this run (the gh-read record is not kept in shadow); nothing is compared.
+    /// A rule this crate does not decide in this run (the gh-read record is not kept in this run).
     Deferred(&'static str),
 }
 
@@ -72,7 +72,7 @@ pub struct Ctx {
 pub enum GhNudge {
     #[default]
     Off,
-    /// On, but this run keeps no record of recent reads (the shadow run must not write the TypeScript guard's), so a read is not judged.
+    /// On, but this run keeps no record of recent reads (a caller that must not write the guard's record), so a read is not judged.
     Unrecorded,
     Record(crate::gh_nudge::Nudge),
 }

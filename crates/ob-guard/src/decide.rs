@@ -8,7 +8,7 @@ use ob_proto::hook::HookInput;
 use crate::config::{self, GuardConfig, Sources};
 use crate::orchestrator::{OrchCtx, check_orchestrator};
 use crate::rm_allow;
-use crate::shadow::{Vars, is_review, mcp_loaded, repos_of, root_of, workspace_of};
+use crate::scope::{Vars, is_review, mcp_loaded, repos_of, root_of, workspace_of};
 use crate::tools::{Agent, Ctx, GhNudge, NativeMode, Verdict, check};
 
 /// What the guard decided.

@@ -5,7 +5,7 @@
 use std::sync::LazyLock;
 
 use ob_guard::decide::decide;
-use ob_guard::shadow::Vars;
+use ob_guard::scope::Vars;
 use ob_guard::{Agent, Verdict};
 use ob_proto::hook::HookInput;
 use ob_shellview::js::{self, group, re, replace_with};
