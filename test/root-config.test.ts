@@ -281,14 +281,14 @@ describe("loadRootLayers", () => {
   });
 
   test("rust defaults cli to on and the rest to off, takes modes per surface and rejects the rest", () => {
-    const off = defaultRustConfig();
+    const defaults = defaultRustConfig();
 
-    expect(off).toEqual({ hook: "off", mcp: "off", cli: "on", server: "off" });
-    expect(loadRootLayers().rust).toEqual(off);
+    expect(defaults).toEqual({ hook: "off", mcp: "off", cli: "on", server: "off" });
+    expect(loadRootLayers().rust).toEqual(defaults);
     writeRoot("rust:\n  hook: shadow\n  cli: on\n");
-    expect(loadRootLayers().rust).toEqual({ ...off, hook: "shadow", cli: "on" });
+    expect(loadRootLayers().rust).toEqual({ ...defaults, hook: "shadow", cli: "on" });
     writeRoot("rust:\n  cli: off\n");
-    expect(loadRootLayers().rust).toEqual({ ...off, cli: "off" });
+    expect(loadRootLayers().rust).toEqual({ ...defaults, cli: "off" });
     writeRoot("rust:\n  hook: sometimes\n");
     expect(thrown(() => loadRootLayers())).toContain("rust.hook");
     writeRoot("rust:\n  gui: on\n");

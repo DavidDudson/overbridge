@@ -21,9 +21,13 @@ fn fake_cli(dir: &Path, marker: &str) -> Result<PathBuf, Box<dyn Error>> {
     Ok(path)
 }
 
+/// `ob` over the folder holding the fake CLI as its root, so the host's own root and workspace never decide the route.
 fn ob(cli: &Path) -> Result<Command, Box<dyn Error>> {
     let mut cmd = Command::cargo_bin("ob")?;
-    cmd.env(ob::TS_CLI_VAR, cli).env_remove(ob::KILL_SWITCH);
+    cmd.env(ob::TS_CLI_VAR, cli)
+        .env("OVERBRIDGE_ROOT", cli.parent().ok_or("no parent")?)
+        .env_remove("OVERBRIDGE_NAME")
+        .env_remove(ob::KILL_SWITCH);
 
     Ok(cmd)
 }
@@ -49,6 +53,32 @@ fn kill_switch_still_runs_typescript() -> Res {
 
     ob(&cli)?
         .env(ob::KILL_SWITCH, "1")
+        .arg("status")
+        .assert()
+        .code(3)
+        .stdout(predicate::str::ends_with("ts-ran\n"));
+
+    Ok(())
+}
+
+#[test]
+fn a_ported_command_runs_in_rust_by_default_and_not_with_cli_off() -> Res {
+    let dir = temp_dir()?;
+    let cli = fake_cli(dir.path(), "ts-ran")?;
+
+    std::fs::create_dir(dir.path().join(".overbridge"))?;
+    std::fs::write(
+        dir.path().join(".overbridge/state.json"),
+        "{\"version\":1,\"workspaces\":{}}\n",
+    )?;
+    ob(&cli)?
+        .arg("status")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("ts-ran").not());
+
+    std::fs::write(dir.path().join("config.yml"), "rust:\n  cli: off\n")?;
+    ob(&cli)?
         .arg("status")
         .assert()
         .code(3)
