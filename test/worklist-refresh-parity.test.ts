@@ -35,7 +35,19 @@ function seedBare(root: string) {
   }
 }
 
-test("worklist refresh writes the cache, the values and the log line the Rust refresh must", () => {
+// the second variant: a token names the account (`token-<Bun.hash>` in the values key) and an argument after `refresh` is ignored
+const variants = [
+  { name: "a signed-in gh account", expected: "expected", token: undefined, args: [] as string[] },
+  { name: "a GH_TOKEN and a stray argument", expected: "expected-token", token: "t", args: ["--force"] },
+];
+
+for (const variant of variants) {
+  test(`worklist refresh writes the cache, the values and the log line the Rust refresh must: ${variant.name}`, () => {
+    refreshAgainstFixture(variant);
+  });
+}
+
+function refreshAgainstFixture(variant: (typeof variants)[number]) {
   const dir = mkdtempSync(join(tmpdir(), "refresh-parity-"));
 
   try {
@@ -50,11 +62,11 @@ test("worklist refresh writes the cache, the values and the log line the Rust re
       OVERBRIDGE_ROOT: root,
       OVERBRIDGE_NAME: "",
       GH_CONFIG_DIR: join(dir, "gh"),
-      GH_TOKEN: undefined,
+      GH_TOKEN: variant.token,
       GITHUB_TOKEN: undefined,
     } satisfies Record<string, string | undefined>;
 
-    const p = Bun.spawnSync({ cmd: ["bun", cli, "worklist", "refresh"], env, cwd: root, stdout: "pipe", stderr: "pipe" });
+    const p = Bun.spawnSync({ cmd: ["bun", cli, "worklist", "refresh", ...variant.args], env, cwd: root, stdout: "pipe", stderr: "pipe" });
 
     const got = {
       "stderr.txt": p.stderr.toString(),
@@ -66,7 +78,7 @@ test("worklist refresh writes the cache, the values and the log line the Rust re
     expect(p.stdout.toString()).toBe("");
 
     for (const [name, text] of Object.entries(got)) {
-      const want = join(fixture, "expected", name);
+      const want = join(fixture, variant.expected, name);
 
       if (process.env.UPDATE_GOLDEN) writeFileSync(want, text);
       else expect({ name, text }).toEqual({ name, text: readFileSync(want, "utf8") });
@@ -74,4 +86,4 @@ test("worklist refresh writes the cache, the values and the log line the Rust re
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
+}

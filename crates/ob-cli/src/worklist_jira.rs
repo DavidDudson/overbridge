@@ -122,7 +122,7 @@ fn ticket_json(info: &Info) -> String {
 }
 
 /// `cachedTicket(viewTicket(runner))`: a ticket, kept in `values.json` for `PARENT_TTL_MS`.
-fn read_ticket(ctx: &Ctx<'_>, key: &str) -> Result<Option<Info>, Fail> {
+fn read_ticket(ctx: &Ctx<'_>, key: &str) -> Option<Info> {
     let stored = ctx.values.cached(
         &format!("jira:ticket:{key}"),
         PARENT_TTL_MS,
@@ -139,11 +139,11 @@ fn read_ticket(ctx: &Ctx<'_>, key: &str) -> Result<Option<Info>, Fail> {
                 .flatten()
                 .map(|index| ticket_json(&index))
         },
-    )?;
+    );
 
-    Ok(stored
+    stored
         .filter(|string| !string.is_empty())
-        .and_then(|string| parse_ticket(&string)))
+        .and_then(|string| parse_ticket(&string))
 }
 
 /// `ancestorsOf`: the tickets above `issues` up to their epics, one level at a time.
@@ -170,7 +170,7 @@ fn ancestors_of(
     let mut found = Vec::new();
 
     for key_k in missing {
-        found.extend(read_ticket(ctx, key_k)?);
+        found.extend(read_ticket(ctx, key_k));
     }
     let mut next = known.clone();
 
