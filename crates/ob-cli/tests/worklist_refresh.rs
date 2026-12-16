@@ -1,162 +1,160 @@
 //! `overbridge worklist refresh` over the fixture in `tests/refresh`, with its fake `gh` and `jira` scripts: the files in
 //! `tests/refresh/expected` are what the TypeScript CLI writes (`test/worklist-refresh-parity.test.ts` fails when they go stale).
 
-#![expect(
-    clippy::unwrap_used,
-    reason = "test helpers outside a #[test] fn: a failure should abort the test with the error"
-)]
+#[cfg(test)]
+mod parity {
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+    use ob_cli::refresh::Exit;
+    use ob_cli::worklist_board::{Out, Runner};
+    use ob_cli::worklist_refresh::run_with;
+    use ob_cli::{Env, Git};
+    use pretty_assertions::assert_eq;
 
-use ob_cli::refresh::Exit;
-use ob_cli::worklist_board::{Out, Runner};
-use ob_cli::worklist_refresh::run_with;
-use ob_cli::{Env, Git};
-use pretty_assertions::assert_eq;
+    fn fixture() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/refresh")
+    }
 
-fn fixture() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/refresh")
-}
+    /// Runs the fixture's `bin/<program>` script in place of the real program.
+    struct Scripts;
 
-/// Runs the fixture's `bin/<program>` script in place of the real program.
-struct Scripts;
+    impl Runner for Scripts {
+        fn run(&self, cmd: &[String]) -> Out {
+            let (program, args) = cmd.split_first().unwrap();
+            let out = Command::new(fixture().join("bin").join(program))
+                .args(args)
+                .output()
+                .unwrap();
 
-impl Runner for Scripts {
-    fn run(&self, cmd: &[String]) -> Out {
-        let (program, args) = cmd.split_first().unwrap();
-        let out = Command::new(fixture().join("bin").join(program))
-            .args(args)
-            .output()
-            .unwrap();
-
-        Out {
-            ok: out.status.success(),
-            stdout: String::from_utf8_lossy(&out.stdout).trim().to_owned(),
-            stderr: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+            Out {
+                ok: out.status.success(),
+                stdout: String::from_utf8_lossy(&out.stdout).trim().to_owned(),
+                stderr: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+            }
         }
     }
-}
 
-/// Serves `configs/<repo>.yml` as the repo's committed `overbridge.yml`.
-struct Committed;
+    /// Serves `configs/<repo>.yml` as the repo's committed `overbridge.yml`.
+    struct Committed;
 
-impl Git for Committed {
-    fn head(&self, _: &Path) -> String {
-        String::new()
-    }
+    impl Git for Committed {
+        fn head(&self, _: &Path) -> String {
+            String::new()
+        }
 
-    fn changed(&self, _: &Path) -> Vec<String> {
-        Vec::new()
-    }
+        fn changed(&self, _: &Path) -> Vec<String> {
+            Vec::new()
+        }
 
-    fn toplevel(&self, _: &Path) -> Option<PathBuf> {
-        None
-    }
+        fn toplevel(&self, _: &Path) -> Option<PathBuf> {
+            None
+        }
 
-    fn show(&self, repo: &Path, spec: &str) -> Option<String> {
-        assert_eq!(spec, "origin/main:overbridge.yml", "the committed file");
-        let name = repo.file_name()?.to_str()?.strip_suffix(".git")?;
+        fn show(&self, repo: &Path, spec: &str) -> Option<String> {
+            assert_eq!(spec, "origin/main:overbridge.yml", "the committed file");
+            let name = repo.file_name()?.to_str()?.strip_suffix(".git")?;
 
-        std::fs::read_to_string(fixture().join("configs").join(format!("{name}.yml"))).ok()
-    }
-}
-
-fn copy(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-
-    for entry in std::fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        let target = to.join(entry.file_name());
-
-        if entry.file_type().unwrap().is_dir() {
-            copy(&entry.path(), &target);
-        } else {
-            std::fs::copy(entry.path(), target).unwrap();
+            std::fs::read_to_string(fixture().join("configs").join(format!("{name}.yml"))).ok()
         }
     }
-}
 
-fn root() -> (tempfile::TempDir, Env) {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("root");
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
 
-    copy(&fixture().join("root"), &root);
+        for entry in std::fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let target = to.join(entry.file_name());
 
-    let env = Env {
-        cwd: root.clone(),
-        root: root.canonicalize().unwrap(),
-        name: None,
-    };
+            if entry.file_type().unwrap().is_dir() {
+                copy(&entry.path(), &target);
+            } else {
+                std::fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
 
-    (dir, env)
-}
+    fn root() -> (tempfile::TempDir, Env) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
 
-/// The clock is the only thing that differs between two runs.
-fn unclocked(text: &str) -> String {
-    text.lines()
-        .map(|line| match line.split_once("\"at\": ") {
-            Some((indent, _)) => format!(
-                "{indent}\"at\": 0{}",
-                if line.ends_with(',') { "," } else { "" }
-            ),
-            None => line.to_owned(),
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-        + "\n"
-}
+        copy(&fixture().join("root"), &root);
 
-fn refresh(env: &Env, vars: &[(&str, &str)], args: &[&str]) -> (Exit, Vec<String>) {
-    let vars: Vec<(String, String)> = vars
-        .iter()
-        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-        .collect();
-    let mut log = Vec::new();
-    let exit = run_with(
-        env,
-        &Committed,
-        &Scripts,
-        &|k| vars.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()),
-        &|| 1_800_000_000_000,
-        args,
-        &mut |line| log.push(line.to_owned()),
-    );
+        let env = Env {
+            cwd: root.clone(),
+            root: root.canonicalize().unwrap(),
+            name: None,
+        };
 
-    (exit, log)
-}
+        (dir, env)
+    }
 
-fn expected(name: &str) -> String {
-    std::fs::read_to_string(fixture().join("expected").join(name)).unwrap()
-}
+    /// The clock is the only thing that differs between two runs.
+    fn unclocked(text: &str) -> String {
+        text.lines()
+            .map(|line| match line.split_once("\"at\": ") {
+                Some((indent, _)) => format!(
+                    "{indent}\"at\": 0{}",
+                    if line.ends_with(',') { "," } else { "" }
+                ),
+                None => line.to_owned(),
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n"
+    }
 
-#[test]
-fn the_cache_the_values_and_the_log_are_what_typescript_writes() {
-    let (dir, env) = root();
-    let config = dir.path().join("gh");
-    let (exit, log) = refresh(&env, &[("GH_CONFIG_DIR", config.to_str().unwrap())], &[]);
-    let meta = env.meta();
-    let read = |f: &str| unclocked(&std::fs::read_to_string(meta.join(f)).unwrap());
+    fn refresh(env: &Env, vars: &[(&str, &str)], args: &[&str]) -> (Exit, Vec<String>) {
+        let vars: Vec<(String, String)> = vars
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        let mut log = Vec::new();
+        let exit = run_with(
+            env,
+            &Committed,
+            &Scripts,
+            &|k| vars.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()),
+            &|| 1_800_000_000_000,
+            args,
+            &mut |line| log.push(line.to_owned()),
+        );
 
-    assert_eq!(exit, Exit::Code(0));
-    assert_eq!(format!("{}\n", log.join("\n")), expected("stderr.txt"));
-    assert_eq!(read("worklist.json"), expected("worklist.json"));
-    assert_eq!(read("values.json"), expected("values.json"));
-}
+        (exit, log)
+    }
 
-#[test]
-fn a_gh_token_or_a_stray_argument_is_left_to_typescript_with_nothing_written() {
-    let (_dir, env) = root();
-    let before = std::fs::read_to_string(env.meta().join("worklist.json")).unwrap();
+    fn expected(name: &str) -> String {
+        std::fs::read_to_string(fixture().join("expected").join(name)).unwrap()
+    }
 
-    assert_eq!(
-        refresh(&env, &[("GH_TOKEN", "t")], &[]),
-        (Exit::Fallback, vec![])
-    );
-    assert_eq!(refresh(&env, &[], &["--force"]), (Exit::Fallback, vec![]));
-    assert_eq!(
-        std::fs::read_to_string(env.meta().join("worklist.json")).unwrap(),
-        before
-    );
-    assert_eq!(env.meta().join("values.json").exists(), false);
+    #[test]
+    fn the_cache_the_values_and_the_log_are_what_typescript_writes() {
+        let (dir, env) = root();
+        let config = dir.path().join("gh");
+        let (exit, log) = refresh(&env, &[("GH_CONFIG_DIR", config.to_str().unwrap())], &[]);
+        let meta = env.meta();
+        let read = |f: &str| unclocked(&std::fs::read_to_string(meta.join(f)).unwrap());
+
+        assert_eq!(exit, Exit::Code(0));
+        assert_eq!(format!("{}\n", log.join("\n")), expected("stderr.txt"));
+        assert_eq!(read("worklist.json"), expected("worklist.json"));
+        assert_eq!(read("values.json"), expected("values.json"));
+    }
+
+    #[test]
+    fn a_gh_token_or_a_stray_argument_is_left_to_typescript_with_nothing_written() {
+        let (_dir, env) = root();
+        let before = std::fs::read_to_string(env.meta().join("worklist.json")).unwrap();
+
+        assert_eq!(
+            refresh(&env, &[("GH_TOKEN", "t")], &[]),
+            (Exit::Fallback, vec![])
+        );
+        assert_eq!(refresh(&env, &[], &["--force"]), (Exit::Fallback, vec![]));
+        assert_eq!(
+            std::fs::read_to_string(env.meta().join("worklist.json")).unwrap(),
+            before
+        );
+        assert_eq!(env.meta().join("values.json").exists(), false);
+    }
 }

@@ -88,7 +88,13 @@ pub fn cli_mode(root: &std::path::Path) -> Mode {
 pub const CLI_MODE_VAR: &str = "OVERBRIDGE_RUST_CLI";
 
 /// The commands Rust runs itself, with the process's stdout, stderr and exit code, not as text in and text out: `ob check`.
-pub const CLIENTS: &[Ported] = &[&["check"], &["worklist", "refresh"], &["top", "refresh"]];
+pub const CLIENTS: &[Ported] = &[
+    &["check"],
+    &["worklist", "refresh"],
+    &["top", "refresh"],
+    &["prs", "refresh"],
+    &["reviews", "refresh"],
+];
 
 /// The commands `ob-work` runs with the process's stdout, stderr and exit code: `whoami`, `phase`, `ahead`.
 pub const WORK: &[Ported] = ob_work::ROUTES;
@@ -205,6 +211,12 @@ mod tests {
     #[case(CLIENTS, Mode::On, true, &["check"], Route::TypeScript)]
     #[case(CLIENTS, Mode::On, false, &["checkout"], Route::TypeScript)]
     #[case(PORTED, Mode::On, false, &["check"], Route::TypeScript)]
+    #[case(CLIENTS, Mode::On, false, &["prs", "refresh", "--force"], Route::Rust)]
+    #[case(CLIENTS, Mode::On, false, &["reviews", "refresh"], Route::Rust)]
+    #[case(CLIENTS, Mode::On, false, &["prs", "act", "1"], Route::TypeScript)]
+    #[case(CLIENTS, Mode::On, false, &["prs", "triage"], Route::TypeScript)]
+    #[case(CLIENTS, Mode::On, false, &["prs"], Route::TypeScript)]
+    #[case(CLIENTS, Mode::On, false, &["reviews"], Route::TypeScript)]
     fn check_is_a_client_not_a_text_command(
         #[case] table: &[Ported],
         #[case] cli: Mode,

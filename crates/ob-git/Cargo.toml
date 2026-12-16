@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 gix.workspace = true
+ob-spawn = { path = "../ob-spawn" }
 
 [dev-dependencies]
 tempfile.workspace = true

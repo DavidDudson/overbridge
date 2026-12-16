@@ -17,5 +17,6 @@ ob-sweep = 1   # lint-ratchet escape, with a reason
 ob-units = 2   # Ratio::of: the one audited u64 to f64 cast; one lint-ratchet escape
 ob-watch = 1   # lint-ratchet escape, with a reason
 ob-work = 2    # lint-ratchet escapes, each with a reason
+ob-spawn = 1   # pause: the one real sleep of the bounded child wait
 obd = 5        # lint-ratchet escapes, each with a reason
 xtask = 1      # lint-ratchet escape, with a reason

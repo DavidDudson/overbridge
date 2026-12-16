@@ -35,6 +35,7 @@ ob-proc = 1
 ob-pty = 1
 ob-proto = 0
 ob-shellview = 0
+ob-spawn = 0
 ob-smoke = 0
 ob-sweep = 3
 ob-work = 3
@@ -54,9 +55,9 @@ default = 3
 
 [fan-out.crates]
 ob = 7
-ob-check = 6
+ob-check = 7
 ob-hook = 9
-obd = 12
+obd = 13
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
 # mut-self, dyn-in-core) and must carry the clippy.core.toml copy as their clippy.toml.
@@ -113,11 +114,12 @@ ob-history = 238
 ob-hook = 48
 ob-ids = 5
 ob-mcp = 83
-ob-mux = 42
+ob-mux = 41
 ob-proc = 79
 ob-proto = 117
 ob-pty = 69
-ob-shellview = 35
+ob-shellview = 36
+ob-spawn = 1
 ob-sweep = 51
 ob-testkit = 8
 ob-turn = 63
@@ -163,11 +165,11 @@ max = 1000
 [file-lines.allow]
 "crates/ob-gh/tests/prlist.rs" = 1010
 "crates/ob-check/src/args.rs" = 1796
-"crates/ob-check/src/flow.rs" = 1696
+"crates/ob-check/src/flow.rs" = 1652
 "crates/ob-checkq/src/pass.rs" = 1670
 "crates/ob-config/src/repo.rs" = 1619
 "crates/ob-config/src/root.rs" = 2113
 "crates/ob-history/src/call_views.rs" = 1070
 "crates/ob-history/src/summary.rs" = 1183
-"crates/ob-mux/src/tmux.rs" = 1069
+"crates/ob-mux/src/tmux.rs" = 1046
 "crates/obd/src/daemon.rs" = 1155

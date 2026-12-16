@@ -1,0 +1,64 @@
+{
+  "search": [
+    "gh",
+    "api",
+    "graphql",
+    "-f",
+    "query=query($q:String!,$m:String!){search(query:$q,type:ISSUE,first:7){nodes{...on PullRequest{id}}} recent:search(query:$m,type:ISSUE,first:10){nodes{...on PullRequest{number url title state updatedAt mergedAt author{login} repository{nameWithOwner}}}}}",
+    "-f",
+    "q=is:pr is:open author:@me user:Acme user:b sort:updated-desc",
+    "-f",
+    "m=is:pr is:merged author:@me merged:>=2027-01-14 user:Acme user:b sort:updated-desc"
+  ],
+  "searchNoOrgs": [
+    "gh",
+    "api",
+    "graphql",
+    "-f",
+    "query=query($q:String!,$m:String!){search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{id}}} recent:search(query:$m,type:ISSUE,first:10){nodes{...on PullRequest{number url title state updatedAt mergedAt author{login} repository{nameWithOwner}}}}}",
+    "-f",
+    "q=is:pr is:open author:@me sort:updated-desc",
+    "-f",
+    "m=is:pr is:merged author:@me merged:>=2027-01-14 sort:updated-desc"
+  ],
+  "searchQuery": "is:pr is:open author:@me user:Acme sort:updated-desc",
+  "details": [
+    "gh",
+    "api",
+    "graphql",
+    "-f",
+    "query=query($ids:[ID!]!){nodes(ids:$ids){...on PullRequest{...F number author{login} reviewDecision isInMergeQueue autoMergeRequest{enabledAt} repository{nameWithOwner} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}} fragment F on PullRequest{url title isDraft updatedAt state headRefOid headRefName baseRefName isCrossRepository mergeable mergeStateStatus reviewDecision author{login}\nlabels(first:20){nodes{name} pageInfo{hasNextPage}}\nreviewRequests(first:20){pageInfo{hasNextPage} nodes{requestedReviewer{__typename ...on User{login} ...on Bot{login} ...on Team{name}}}}\nlatestReviews(first:20){pageInfo{hasNextPage} nodes{author{__typename login} state submittedAt url}}\ncomments(last:100){pageInfo{hasPreviousPage} nodes{author{__typename login} body createdAt url}}\nreviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1){nodes{author{__typename login}}}}}\ncommits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}",
+    "-f",
+    "ids[]=I1",
+    "-f",
+    "ids[]=I2"
+  ],
+  "probe": [
+    "gh",
+    "api",
+    "graphql",
+    "-f",
+    "query=query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{url updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}",
+    "-f",
+    "q=is:pr x"
+  ],
+  "review": [
+    "gh",
+    "api",
+    "graphql",
+    "-f",
+    "query=query($q: String!) { search(query: $q, type: ISSUE, first: 3) { nodes { ... on PullRequest {\n  number title url isDraft updatedAt mergeable reviewDecision headRefOid headRefName baseRefName isCrossRepository\n  author { login }\n  repository { nameWithOwner }\n  reviewRequests(first: 20) { nodes { requestedReviewer {\n    __typename\n    ... on User { login }\n    ... on Bot { login }\n    ... on Team { slug organization { login } }\n  } } }\n  latestReviews(first: 20) { nodes { author { login } state submittedAt url } }\n  comments(last: 30) { nodes { author { login } body createdAt url } }\n  reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { author { login } } } } }\n  commits(last: 1) { nodes { commit { statusCheckRollup {\n    state\n    contexts(first: 50) { pageInfo { hasNextPage } nodes {\n      __typename\n      ... on CheckRun { name status conclusion detailsUrl }\n      ... on StatusContext { context state targetUrl }\n    } }\n  } } } } } } } }",
+    "-f",
+    "q=is:pr is:open archived:false review-requested:me org:Acme sort:updated-desc"
+  ],
+  "reviewNoOrg": [
+    "gh",
+    "api",
+    "graphql",
+    "-f",
+    "query=query($q: String!) { search(query: $q, type: ISSUE, first: 50) { nodes { ... on PullRequest {\n  number title url isDraft updatedAt mergeable reviewDecision headRefOid headRefName baseRefName isCrossRepository\n  author { login }\n  repository { nameWithOwner }\n  reviewRequests(first: 20) { nodes { requestedReviewer {\n    __typename\n    ... on User { login }\n    ... on Bot { login }\n    ... on Team { slug organization { login } }\n  } } }\n  latestReviews(first: 20) { nodes { author { login } state submittedAt url } }\n  comments(last: 30) { nodes { author { login } body createdAt url } }\n  reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { author { login } } } } }\n  commits(last: 1) { nodes { commit { statusCheckRollup {\n    state\n    contexts(first: 50) { pageInfo { hasNextPage } nodes {\n      __typename\n      ... on CheckRun { name status conclusion detailsUrl }\n      ... on StatusContext { context state targetUrl }\n    } }\n  } } } } } } } }",
+    "-f",
+    "q=is:pr is:open archived:false review-requested:me sort:updated-desc"
+  ],
+  "reviewSearch": "is:pr is:open archived:false review-requested:me org:Acme sort:updated-desc"
+}

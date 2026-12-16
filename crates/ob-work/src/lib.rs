@@ -34,11 +34,18 @@ pub enum Exit {
 }
 
 /// The process context a command runs in, apart from `Env`: the clock and the two output streams.
-#[expect(missing_debug_implementations, reason = "holds trait-object writers")]
 pub struct Io<'a> {
     pub now_ms: u64,
     pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
+}
+
+impl std::fmt::Debug for Io<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Io")
+            .field("now_ms", &self.now_ms)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Run `args` (the words from the command name on).

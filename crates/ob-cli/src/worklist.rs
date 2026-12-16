@@ -5,7 +5,6 @@
 //! whose committed config this cannot judge, a root `owners` layer.
 
 use std::collections::{HashMap, HashSet};
-use std::fmt::Write as _;
 use std::path::Path;
 
 use ob_config::{ConfigError, RootLayers, load_root_layers, parse_yaml, resolve_config};
@@ -69,16 +68,18 @@ fn strings(v: Option<&Value>) -> Option<Vec<String>> {
         .collect()
 }
 
-#[expect(
-    clippy::option_option,
-    reason = "None means unreadable; Some(None) is an absent field"
-)]
-fn optional<T>(v: Option<&Value>, f: impl Fn(&Value) -> Option<T>) -> Option<Option<T>> {
-    match v {
-        None => Some(None),
-        Some(v) => f(v).map(Some),
-    }
+/// A field that may be absent: Ok(None) when it is, Ok(Some) when it is present and `f` reads it, Err when it is present and
+/// `f` does not.
+fn optional<T>(
+    v: Option<&Value>,
+    f: impl Fn(&Value) -> Option<T>,
+) -> Result<Option<T>, Unreadable> {
+    v.map_or(Ok(None), |v| f(v).map(Some).ok_or(Unreadable))
 }
+
+/// A present field of the wrong type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Unreadable;
 
 /// `isWorkRow`: a row with every field present of its type, else None.
 fn row_of(v: &Value) -> Option<Row> {
@@ -86,23 +87,23 @@ fn row_of(v: &Value) -> Option<Row> {
     let text = |k: &str| o.get(k)?.as_str().map(str::to_owned);
     let status = text("status").filter(|s| STATUSES.contains(&s.as_str()))?;
 
-    let priority = optional(o.get("priority"), Value::as_i64)?;
+    let priority = optional(o.get("priority"), Value::as_i64).ok()?;
 
     for k in ["parent", "epic", "epicTitle", "type"] {
-        optional(o.get(k), |s| s.as_str().map(str::to_owned))?;
+        optional(o.get(k), |s| s.as_str().map(str::to_owned)).ok()?;
     }
 
     Some(Row {
         repo: text("repo")?,
-        repos: optional(o.get("repos"), |r| strings(Some(r)))?,
+        repos: optional(o.get("repos"), |r| strings(Some(r))).ok()?,
         id: text("id")?,
         title: text("title")?,
         status,
         labels: strings(o.get("labels"))?,
         blocked_by: strings(o.get("blockedBy"))?,
-        parent: optional(o.get("parent"), |s| s.as_str().map(str::to_owned))?,
+        parent: optional(o.get("parent"), |s| s.as_str().map(str::to_owned)).ok()?,
         priority,
-        kind: optional(o.get("type"), |s| s.as_str().map(str::to_owned))?,
+        kind: optional(o.get("type"), |s| s.as_str().map(str::to_owned)).ok()?,
         updated_at: {
             text("url")?;
             text("updatedAt")?
@@ -481,7 +482,8 @@ pub fn show(env: &Env, git: &dyn Git, args: &[&str]) -> Option<String> {
     } else {
         load_queues(env, git, &names)?
     };
-    let mut classes: HashMap<String, Option<Class>> = HashMap::new();
+    // by row, not by key: two rows can share one (the same item on two boards) and differ in label or kind
+    let mut classes: HashMap<*const Row, Option<Class>> = HashMap::new();
 
     for row in &rows {
         let mut found: Vec<Class> = Vec::new();
@@ -492,10 +494,12 @@ pub fn show(env: &Env, git: &dyn Git, args: &[&str]) -> Option<String> {
             }
         }
 
-        classes.insert(row.key(), found.into_iter().min_by_key(|c| c.rank));
+        classes.insert(row, found.into_iter().min_by_key(|c| c.rank));
     }
 
-    let ranked = rank(&rows, &|r| classes.get(&r.key()).cloned().flatten());
+    let ranked = rank(&rows, &|r| {
+        classes.get(&std::ptr::from_ref(r)).cloned().flatten()
+    });
 
     let mut out = String::new();
 
@@ -509,19 +513,22 @@ pub fn show(env: &Env, git: &dyn Git, args: &[&str]) -> Option<String> {
         } else {
             r.row.status.as_str()
         };
-        writeln!(
-            out,
-            "{}\t{status}\t{}\t{}\t{}",
-            r.rank,
-            r.key,
-            r.row.title,
-            r.reasons.join(", ")
-        )
-        .ok()?;
+        let fields = [
+            r.rank.to_string(),
+            status.to_owned(),
+            r.key.clone(),
+            r.row.title.clone(),
+            r.reasons.join(", "),
+        ];
+
+        out.push_str(&fields.join("\t"));
+        out.push('\n');
     }
 
     for n in &notes {
-        writeln!(out, "note: {n}").ok()?;
+        out.push_str("note: ");
+        out.push_str(n);
+        out.push('\n');
     }
 
     Some(out)
@@ -587,6 +594,25 @@ mod tests {
             show(&env, &Fake(config), &[]),
             Some(
                 "1\tready\tapp#2\tplain\tready, class normal\n2\tready\tapp#1\tslow one\tready, class low\n"
+                    .to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn rows_sharing_a_key_keep_their_own_class() {
+        let (_d, env) = root(
+            r#"{"rows":[
+            {"repo":"app","id":"1","title":"slow one","url":"u","status":"todo","labels":["slow"],"blockedBy":[],"updatedAt":"2026-01-02"},
+            {"repo":"app","id":"1","title":"plain","url":"u","status":"todo","labels":[],"blockedBy":[],"updatedAt":"2026-01-01"}
+        ],"notes":[]}"#,
+        );
+        let config = "version: 1\ncheck-queue:\n  priority-rules:\n    - priority: low\n      label: ^slow$\n";
+
+        assert_eq!(
+            show(&env, &Fake(config), &[]),
+            Some(
+                "1\tready\tapp#1\tplain\tready, class normal\n2\tready\tapp#1\tslow one\tready, class low\n"
                     .to_owned()
             )
         );

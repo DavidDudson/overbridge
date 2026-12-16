@@ -3,7 +3,6 @@
 //! A file is `<dir>/<skill>/<phase>.md`; `<dir>/all/<phase>.md` applies to every skill. The dirs are the root config's
 //! `skill-extensions` (absolute, `~/`, or relative to the root), then the repo's `.overbridge/ext`.
 
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use ob_config::load_root_layers;
@@ -33,18 +32,18 @@ pub fn run(env: &Env, git: &dyn Git, home: Option<&str>, args: &[&str]) -> Optio
     }
 
     match args {
-        ["list", ..] => {
-            let mut out = String::new();
-            for (skill, phase, file) in &all_extensions(&dirs) {
-                writeln!(
-                    out,
-                    "{skill} {phase}\t{}",
-                    file.to_str().unwrap_or_default()
-                )
-                .ok()?;
-            }
-            Some(out)
-        }
+        ["list", ..] => Some(all_extensions(&dirs).iter().fold(
+            String::new(),
+            |mut out, (skill, phase, file)| {
+                out.push_str(skill);
+                out.push(' ');
+                out.push_str(phase);
+                out.push('\t');
+                out.push_str(file.to_str().unwrap_or_default());
+                out.push('\n');
+                out
+            },
+        )),
         [skill, phase, ..] => render(&extension_files(skill, phase, &dirs)?),
         _ => None,
     }
