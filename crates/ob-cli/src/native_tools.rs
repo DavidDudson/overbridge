@@ -3,12 +3,19 @@
 
 use serde_json::Value;
 
+use crate::worklist_board::{CommandRunner, Runner};
+
 /// `proto/native-tools.json`, as committed: `json` prints it as it is.
 const TABLE: &str = include_str!("../../../proto/native-tools.json");
 
 /// What TypeScript prints, or None to leave it to TypeScript (`coverage`, a usage error, a table of an odd shape).
 pub(crate) fn run(args: &[&str]) -> Option<String> {
     match args {
+        ["coverage", rest @ ..] => {
+            let exe = std::env::current_exe().ok()?;
+
+            coverage(rest, &CommandRunner, exe.to_str()?)
+        }
         ["ls"] => lines(&serde_json::from_str(TABLE).ok()?),
         ["md"] => markdown(&serde_json::from_str(TABLE).ok()?),
         ["json"] => Some(TABLE.to_owned()),
@@ -114,4 +121,260 @@ of the same name (`mcp__overbridge__status {\"all\":true}`). A workspace's agent
     out.push_str("\n\nA command in neither list has no tool yet and still runs in Bash. `overbridge native-tools coverage` says how much of the history the tools cover.\n");
 
     Some(out)
+}
+
+/// The share of movable calls at which the ban is the default.
+const BAN_DEFAULT_PERCENT: f64 = 90.0;
+
+/// `native-tools coverage [--hours n]`: the share of the Bash history the table covers, read from `<exe> history --by commands`.
+/// None (TypeScript answers) for a usage error, a failed history call or a count JavaScript would spell differently.
+fn coverage(args: &[&str], runner: &dyn Runner, exe: &str) -> Option<String> {
+    let hours = match args {
+        [] => "720",
+        ["--hours", n]
+            if !n.is_empty()
+                && n.bytes().all(|b| b.is_ascii_digit())
+                && n.bytes().any(|b| b != b'0')
+                && n.len() < 9 =>
+        {
+            n.trim_start_matches('0')
+        }
+        _ => return None,
+    };
+    let out = runner.run(&[
+        exe.to_owned(),
+        "history".to_owned(),
+        "--by".to_owned(),
+        "commands".to_owned(),
+        "--hours".to_owned(),
+        hours.to_owned(),
+        "--json".to_owned(),
+    ]);
+
+    if !out.ok {
+        return None;
+    }
+
+    let counts = label_counts(&serde_json::from_str(&out.stdout).ok()?)?;
+    let table: Value = serde_json::from_str(TABLE).ok()?;
+
+    report(&table, &counts)
+}
+
+/// Calls per subcommand from the rows of `history --by commands --json`: Bash rows labelled `overbridge <sub>` or `ws <sub>`, in first-seen order.
+fn label_counts(rows: &Value) -> Option<Vec<(String, u64)>> {
+    let mut counts: Vec<(String, u64)> = Vec::new();
+
+    for row in rows.as_array().map_or(&[][..], Vec::as_slice) {
+        if row.get("source").and_then(Value::as_str) != Some("bash") {
+            continue;
+        }
+        let (Some(label), Some(count)) = (
+            row.get("label").and_then(Value::as_str),
+            row.get("count").and_then(Value::as_number),
+        ) else {
+            continue;
+        };
+        let Some(sub) = label
+            .strip_prefix("overbridge ")
+            .or_else(|| label.strip_prefix("ws "))
+            .filter(|s| !s.is_empty() && !s.contains('\n'))
+        else {
+            continue;
+        };
+        // an integer-like key would reorder in a JavaScript object, and a count must be an exact whole number
+        let n = count.as_u64().filter(|n| *n < (1 << 53))?;
+
+        if sub.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+
+        match counts.iter_mut().find(|(l, _)| l == sub) {
+            Some(entry) => entry.1 = entry.1.checked_add(n)?,
+            None => counts.push((sub.to_owned(), n)),
+        }
+    }
+
+    Some(counts)
+}
+
+#[derive(PartialEq, Eq, Clone, Copy)]
+enum Class {
+    Native,
+    Shell,
+    Open,
+}
+
+/// What the table does with a call labelled `label` (`coverage` in `src/native-tools.ts`).
+fn classify(table: &Value, label: &str) -> Option<Class> {
+    let words: Vec<&str> = label.split(' ').collect();
+    let first_word = *words.first()?;
+    let tools = list(table, "tools")?;
+    let stays = list(table, "staysShell")?;
+    let planned = list(table, "planned")?;
+    let stay = stays.iter().any(|s| text(s, "cli") == Some(first_word));
+    let spec = tools.iter().any(|t| {
+        list(t, "cli").is_some_and(|c| {
+            c.iter()
+                .enumerate()
+                .all(|(i, w)| w.as_str().is_some() && words.get(i).copied() == w.as_str())
+        })
+    });
+    let first = |v: &Value| {
+        list(v, "cli")
+            .and_then(|c| c.first())
+            .and_then(Value::as_str)
+            == Some(first_word)
+    };
+    let whole = words.len() == 1
+        && tools.iter().any(first)
+        && !planned
+            .iter()
+            .any(|p| text(p, "cli").is_some_and(|c| c.split(' ').next() == Some(first_word)));
+
+    Some(if (!stay && spec) || whole {
+        Class::Native
+    } else if stay {
+        Class::Shell
+    } else {
+        Class::Open
+    })
+}
+
+fn report(table: &Value, counts: &[(String, u64)]) -> Option<String> {
+    let (mut native, mut shell, mut open) = (0_u64, 0_u64, 0_u64);
+    let mut not_covered: Vec<(&str, u64)> = Vec::new();
+
+    for (label, n) in counts {
+        match classify(table, label)? {
+            Class::Native => native = native.checked_add(*n)?,
+            Class::Shell => shell = shell.checked_add(*n)?,
+            Class::Open => {
+                open = open.checked_add(*n)?;
+                not_covered.push((label, *n));
+            }
+        }
+    }
+
+    let movable = native.checked_add(open)?;
+    let (native_f, movable_f) = (
+        f64::from(u32::try_from(native).ok()?),
+        f64::from(u32::try_from(movable).ok()?),
+    );
+    let share = if movable == 0 {
+        1.0
+    } else {
+        native_f / movable_f
+    };
+    let percent = share * 100.0;
+    let shown = format!("{percent:.1}");
+
+    // JavaScript rounds an exact tie up and Rust to even: leave those to TypeScript
+    if format!("{percent:.40}")
+        .split_once('.')
+        .is_some_and(|(_, d)| {
+            d.strip_prefix('5')
+                .is_some_and(|r| r.bytes().all(|b| b == b'0'))
+        })
+    {
+        return None;
+    }
+
+    not_covered.sort_by_key(|a| std::cmp::Reverse(a.1));
+
+    let mut lines = vec![
+        format!(
+            "tools cover {shown}% of the {movable} overbridge calls that could move ({native} covered, {open} not); {shell} more are check/shell, which stay Bash"
+        ),
+        if percent >= BAN_DEFAULT_PERCENT {
+            "above 90%: the ban is the default".to_owned()
+        } else {
+            "below 90%: keep the default at nudge until the open ones have tools".to_owned()
+        },
+    ];
+
+    if !not_covered.is_empty() {
+        let parts: Vec<String> = not_covered
+            .iter()
+            .map(|(l, n)| format!("{l} {n}"))
+            .collect();
+
+        lines.push(format!("not covered: {}", parts.join(", ")));
+    }
+
+    Some(lines.join("\n") + "\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worklist_board::Out;
+    use pretty_assertions::assert_eq;
+
+    struct Fake(String, std::cell::RefCell<Vec<String>>);
+
+    impl Runner for Fake {
+        fn run(&self, cmd: &[String]) -> Out {
+            self.1.borrow_mut().extend(cmd.iter().cloned());
+
+            Out {
+                ok: true,
+                stdout: self.0.clone(),
+                stderr: String::new(),
+            }
+        }
+    }
+
+    const HISTORY: &str = r#"[
+      {"source":"bash","label":"overbridge check","count":100},
+      {"source":"bash","label":"overbridge shell","count":50},
+      {"source":"bash","label":"overbridge status","count":80},
+      {"source":"bash","label":"ws start","count":10},
+      {"source":"check","label":"overbridge status","count":999},
+      {"source":"bash","label":"overbridge relaunch","count":5},
+      {"source":"bash","label":"overbridge","count":7},
+      {"source":"bash","label":"gh pr","count":500}]"#;
+
+    #[test]
+    fn coverage_is_the_share_of_movable_calls_with_shell_forms_apart() {
+        let fake = Fake(HISTORY.to_owned(), std::cell::RefCell::default());
+
+        assert_eq!(
+            coverage(&[], &fake, "ob").unwrap(),
+            "tools cover 94.7% of the 95 overbridge calls that could move (90 covered, 5 not); 150 more are check/shell, which stay Bash\nabove 90%: the ban is the default\nnot covered: relaunch 5\n"
+        );
+        assert_eq!(
+            fake.1.borrow().join(" "),
+            "ob history --by commands --hours 720 --json"
+        );
+    }
+
+    #[test]
+    fn below_the_share_it_says_to_stay_at_nudge() {
+        let fake = Fake(r#"[{"source":"bash","label":"overbridge status","count":1},{"source":"bash","label":"overbridge relaunch","count":9}]"#.to_owned(), std::cell::RefCell::default());
+        let text = coverage(&["--hours", "24"], &fake, "ob").unwrap();
+
+        assert_eq!(
+            text.lines().nth(1),
+            Some("below 90%: keep the default at nudge until the open ones have tools")
+        );
+        assert_eq!(
+            fake.1.borrow().join(" "),
+            "ob history --by commands --hours 24 --json"
+        );
+    }
+
+    #[test]
+    fn a_usage_error_is_left_to_typescript() {
+        let fake = Fake("[]".to_owned(), std::cell::RefCell::default());
+
+        for args in [
+            &["--hours", "0"][..],
+            &["--hours"],
+            &["--hours", "1e1"],
+            &["x"],
+        ] {
+            assert_eq!(coverage(args, &fake, "ob"), None, "{args:?}");
+        }
+    }
 }

@@ -279,7 +279,7 @@ fn every_ported_command_has_a_golden_case() {
 #[case::logs_two_components(&["logs", "tail", "a", "b"])]
 #[case::logs_unknown_subcommand(&["logs", "nope"])]
 #[case::help_word(&["help", "me"])]
-#[case::native_tools_coverage(&["native-tools", "coverage"])]
+#[case::native_tools_coverage_hours(&["native-tools", "coverage", "--hours", "0"])]
 #[case::native_tools_usage(&["native-tools"])]
 #[case::native_tools_extra(&["native-tools", "ls", "x"])]
 fn what_it_cannot_answer_is_left_to_typescript(#[case] args: &[&str]) {
