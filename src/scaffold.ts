@@ -29,9 +29,26 @@ export const ALLOWED_COMMANDS = [
   ...["init", "add", "link", "push", "submit", "sync", "rebase"].map((sub) => `Bash(gh stack ${sub}:*)`),
 ];
 
-/** The `--mcp-config` JSON that starts overbridge's tool server (`overbridge mcp`, tools named `mcp__overbridge__*`), run as this same binary. */
+/**
+ * The Rust `ob` binary that serves the tool server, when `rust.mcp` is `on`: `OVERBRIDGE_OB`, else `ob` on `PATH`. Undefined (the TypeScript server) when the mode is not `on`, the kill switch is set, the root config cannot be read or no binary is installed.
+ * Rolling back is `rust.mcp: off`; the next launch starts the TypeScript server.
+ */
+export function rustMcpBin(env: Record<string, string | undefined> = process.env, mode: () => string = () => loadRootLayers().rust.mcp): string | undefined {
+  if (env.OVERBRIDGE_NO_RUST) return undefined;
+
+  try {
+    if (mode() !== "on") return undefined;
+  } catch {
+    return undefined;
+  }
+
+  return env.OVERBRIDGE_OB || Bun.which("ob", { PATH: env.PATH }) || undefined;
+}
+
+/** The `--mcp-config` JSON that starts overbridge's tool server (`mcp`, tools named `mcp__overbridge__*`): the Rust `ob` when `rust.mcp` is `on`, else this same binary. */
 export function mcpConfig(): string {
-  const [command, ...args] = selfCommand();
+  const bin = rustMcpBin();
+  const [command, ...args] = bin ? [bin] : selfCommand();
 
   return JSON.stringify({ mcpServers: { [MCP_SERVER]: { type: "stdio", command, args: [...args, "mcp"] } } });
 }

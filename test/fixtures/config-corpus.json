@@ -7862,7 +7862,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -8110,7 +8110,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     },
@@ -8359,7 +8359,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     },
@@ -8597,7 +8597,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -8814,7 +8814,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -9050,7 +9050,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -9291,7 +9291,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -9538,7 +9538,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -9782,7 +9782,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     },
@@ -10038,7 +10038,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -10258,7 +10258,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     },
@@ -10716,7 +10716,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -10936,7 +10936,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -11172,7 +11172,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -11392,7 +11392,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -11627,7 +11627,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -11863,7 +11863,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -12099,7 +12099,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -12327,7 +12327,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -12561,7 +12561,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -12797,7 +12797,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -13035,7 +13035,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -13255,7 +13255,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -13475,7 +13475,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -13719,7 +13719,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -13939,7 +13939,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -14177,7 +14177,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -14397,7 +14397,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -14633,7 +14633,7 @@
     },
     "rust": {
      "hook": "shadow",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -14879,7 +14879,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -15123,7 +15123,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -15351,7 +15351,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -15579,7 +15579,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     },
@@ -15834,7 +15834,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -16100,7 +16100,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -16344,7 +16344,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
@@ -16572,7 +16572,7 @@
     },
     "rust": {
      "hook": "on",
-     "mcp": "off",
+     "mcp": "on",
      "cli": "on",
      "server": "off"
     }
