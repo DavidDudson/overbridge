@@ -1984,6 +1984,7 @@ dependencies = [
  "predicates",
  "pretty_assertions",
  "rstest",
+ "serde_json",
  "tempfile",
 ]
 

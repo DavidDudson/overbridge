@@ -1,0 +1,2 @@
+<!-- overbridge ext: @ROOT@/exts/all/plan.md -->
+Applies to every skill.

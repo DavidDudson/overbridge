@@ -1,0 +1,2 @@
+Applies to every skill.   
+
