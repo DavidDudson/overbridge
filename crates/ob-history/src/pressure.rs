@@ -141,17 +141,17 @@ pub fn compute(
     let spans: Vec<Span<'_>> = within
         .iter()
         .flat_map(|weight| weight.records.iter())
-        .filter_map(|row| match row {
-            Record::Check(ch) => {
-                let run_start = ch.at - ch.run_ms;
-                Some(Span {
-                    start: run_start - ch.queued_ms,
-                    run_start,
-                    end: ch.at,
-                    waits: ch.waits_ms.as_ref(),
-                })
-            }
-            _ => None,
+        .filter_map(|row| {
+            let Record::Check(ch) = row else {
+                return None;
+            };
+            let run_start = ch.at - ch.run_ms;
+            Some(Span {
+                start: run_start - ch.queued_ms,
+                run_start,
+                end: ch.at,
+                waits: ch.waits_ms.as_ref(),
+            })
         })
         .collect();
 

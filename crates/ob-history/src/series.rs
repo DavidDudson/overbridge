@@ -56,17 +56,23 @@ pub fn read(dir: &Path) -> Series {
         if key == LIMITS_KEY {
             series.limits = records
                 .into_iter()
-                .filter_map(|row| match row {
-                    Record::LimitSample(string) => Some(string),
-                    _ => None,
+                .filter_map(|row| {
+                    if let Record::LimitSample(string) = row {
+                        Some(string)
+                    } else {
+                        None
+                    }
                 })
                 .collect();
         } else {
             let samples: Vec<UsageSample> = records
                 .into_iter()
-                .filter_map(|row| match row {
-                    Record::UsageSample(string) => Some(string),
-                    _ => None,
+                .filter_map(|row| {
+                    if let Record::UsageSample(string) = row {
+                        Some(string)
+                    } else {
+                        None
+                    }
                 })
                 .collect();
             if !samples.is_empty() {

@@ -11,6 +11,7 @@ use std::path::Path;
 use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::error::HistoryError;
 use crate::num::{js_number, rank_of, round_js, to_fixed1};
 use crate::store::{self, Line};
 
@@ -342,7 +343,12 @@ struct Json<'a> {
 }
 
 /// What `overbridge history --by hooks` prints. `since` is epoch ms (0 for no window).
-pub fn report(meta: &Path, ws: Option<&str>, since: f64, json: bool) -> anyhow::Result<String> {
+pub fn report(
+    meta: &Path,
+    ws: Option<&str>,
+    since: f64,
+    json: bool,
+) -> Result<String, HistoryError> {
     let history = meta.join("history");
     let timing = meta.join("hook-timing");
     let timing_names = ws.map_or_else(

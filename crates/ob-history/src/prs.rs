@@ -86,9 +86,12 @@ fn owner(cands: &[Cand<'_>], idx: &[usize], at: f64) -> Option<usize> {
 fn check_reruns<'a>(records: &[&'a Record]) -> Vec<(f64, &'a str)> {
     let mut runs: Vec<_> = records
         .iter()
-        .filter_map(|rec| match rec {
-            Record::Check(ch) => Some(ch),
-            _ => None,
+        .filter_map(|rec| {
+            if let Record::Check(ch) = rec {
+                Some(ch)
+            } else {
+                None
+            }
         })
         .collect();
     runs.sort_by(|left, second| left.at.total_cmp(&second.at));

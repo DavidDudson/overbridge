@@ -2,6 +2,9 @@
 //!
 //! Exit 3 means "not ported": the caller runs the TypeScript command instead.
 
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+
 use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -98,7 +101,10 @@ fn requested_view(argv: &[String]) -> Option<&str> {
 
 fn not_ported(view: Option<&str>) -> anyhow::Result<ExitCode> {
     let mut err = std::io::stderr();
-    let shown = view.map_or_else(|| "undefined".to_owned(), |name| serde_json::Value::from(name).to_string());
+    let shown = view.map_or_else(
+        || "undefined".to_owned(),
+        |name| serde_json::Value::from(name).to_string(),
+    );
     writeln!(err, "ob-history: view {shown} is not ported")?;
     Ok(ExitCode::from(NOT_PORTED))
 }
@@ -127,7 +133,7 @@ fn run(args: Args) -> anyhow::Result<ExitCode> {
     {
         anyhow::bail!("--hours takes a positive number");
     }
-    let plan = views::plan(&options).map_err(|error| anyhow::anyhow!(error))?;
+    let plan = views::plan(&options)?;
     if let Some(ws) = options.ws.as_deref()
         && !ob_history::store::workspaces(&meta.join("history"))
             .iter()

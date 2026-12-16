@@ -44,7 +44,7 @@ pub fn to_f64<Int: ToPrimitive + Copy>(value: Int) -> f64 {
 
 /// A double cut toward zero as an integer, as `as` does, but named: NaN is 0 and an out-of-range value saturates.
 #[must_use]
-pub fn to_i64(elem: f64) -> i64 {
+pub(crate) fn to_i64(elem: f64) -> i64 {
     elem.to_i64().unwrap_or(if elem > 0.0 {
         i64::MAX
     } else if elem < 0.0 {
@@ -56,14 +56,15 @@ pub fn to_i64(elem: f64) -> i64 {
 
 /// A double cut toward zero as an index or count: NaN and negatives are 0, a value too big saturates.
 #[must_use]
-pub fn to_usize(elem: f64) -> usize {
-    elem.to_usize().unwrap_or(if elem > 0.0 { usize::MAX } else { 0 })
+pub(crate) fn to_usize(elem: f64) -> usize {
+    elem.to_usize()
+        .unwrap_or(if elem > 0.0 { usize::MAX } else { 0 })
 }
 
 /// The `ceil(fraction * len)`-th item (1-based, at least the first) of a sorted list, the percentile rank JavaScript computes with
 /// the product rounded before the ceiling.
 #[must_use]
-pub fn rank_of(fraction: f64, len: usize) -> usize {
+pub(crate) fn rank_of(fraction: f64, len: usize) -> usize {
     to_usize((fraction * to_f64(len)).ceil().max(1.0)).saturating_sub(1)
 }
 

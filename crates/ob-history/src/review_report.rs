@@ -463,9 +463,7 @@ pub fn report(panels: &[(String, Value)], days: f64, json: bool) -> String {
         .fold(0.0, |size, _| size + 1.0);
     let sizes: Vec<f64> = latest
         .iter()
-        .map(|row| {
-            to_f64(items(row, "reviewers").len())
-        })
+        .map(|row| to_f64(items(row, "reviewers").len()))
         .collect();
     let mean = if sizes.is_empty() {
         0.0

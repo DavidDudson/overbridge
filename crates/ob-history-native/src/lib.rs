@@ -7,6 +7,9 @@
 //! as the TypeScript command does (an unknown flag, a bad value, an unported view, any error) is `None`, so the caller
 //! runs the TypeScript command and its text stays the CLI's own.
 
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -367,7 +370,7 @@ pub fn serve_ran(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_>) -> S
     };
     let plan = match views::plan(&opts) {
         Ok(plan) => plan,
-        Err(message) => return Served::failed(&message),
+        Err(error) => return Served::failed(&error.to_string()),
     };
 
     if let Some(ws) = opts.ws.as_deref()

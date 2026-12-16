@@ -178,8 +178,6 @@ max = 1000
 "crates/ob-checkq/src/pass.rs" = 1669
 "crates/ob-config/src/repo.rs" = 1633
 "crates/ob-config/src/root.rs" = 2112
-"crates/ob-history/src/call_views.rs" = 1119
-"crates/ob-history/src/summary.rs" = 1406
 "crates/ob-mux/src/tmux.rs" = 1057
 "crates/obd/src/daemon.rs" = 1163
 
@@ -194,7 +192,6 @@ default = 0
 
 [panic-allow.crates]
 ob-config = 6
-ob-history = 1
 ob-shellview = 1
 obd = 1
 
@@ -208,7 +205,6 @@ ob-checkq = 1
 ob-cli = 1
 ob-gh = 47
 ob-guard = 5
-ob-history = 1
 ob-hook = 1
 ob-mcp = 7
 ob-testkit = 2
@@ -219,7 +215,6 @@ obd = 17
 default = 0
 
 [anyhow-in-lib.crates]
-ob-history = 12
 obd = 2
 
 # assert!, assert_eq!, assert_ne! and debug_assert* outside tests; const { assert!(..) } is fine.

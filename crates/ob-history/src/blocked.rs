@@ -61,9 +61,12 @@ fn ci_wait(string: &str) -> bool {
 fn waits(records: &[Record]) -> Vec<(f64, f64)> {
     let mut claude: Vec<&Claude> = records
         .iter()
-        .filter_map(|row| match row {
-            Record::Claude(ch) => Some(ch),
-            _ => None,
+        .filter_map(|row| {
+            if let Record::Claude(ch) = row {
+                Some(ch)
+            } else {
+                None
+            }
         })
         .collect();
     claude.sort_by(|first, second| first.at.total_cmp(&second.at));

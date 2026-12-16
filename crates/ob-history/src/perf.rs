@@ -5,6 +5,7 @@ use std::path::Path;
 use serde_json::{Map, Value};
 
 use crate::deps::Deps;
+use crate::error::HistoryError;
 use crate::num::num;
 use crate::record::{Linked, Record, WsRecords};
 use crate::time::parse_iso;
@@ -42,11 +43,14 @@ fn idle(all: &[(String, Vec<Record>)], deps: &Deps, now: f64) -> Value {
 fn last_turn_at(records: &[Record]) -> Option<f64> {
     records
         .iter()
-        .filter_map(|rec| match rec {
-            Record::Claude(ch) if ch.event == "Stop" || ch.event == "UserPromptSubmit" => {
+        .filter_map(|rec| {
+            if let Record::Claude(ch) = rec
+                && (ch.event == "Stop" || ch.event == "UserPromptSubmit")
+            {
                 Some(ch.at)
+            } else {
+                None
             }
-            _ => None,
         })
         .fold(None, |model: Option<f64>, at| {
             Some(model.map_or(at, |model| model.max(at)))
@@ -196,7 +200,7 @@ fn window(
 }
 
 /// Every workspace's records, each file read on a thread of its own pool.
-pub(crate) fn read_all(dir: &Path) -> anyhow::Result<Vec<(String, Vec<Record>)>> {
+pub(crate) fn read_all(dir: &Path) -> Result<Vec<(String, Vec<Record>)>, HistoryError> {
     let names = store::workspaces(dir);
     let width = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
     let chunk = names.len().div_ceil(width).max(1);
@@ -211,13 +215,8 @@ pub(crate) fn read_all(dir: &Path) -> anyhow::Result<Vec<(String, Vec<Record>)>>
         }
         handles
             .into_iter()
-            .map(|hours| {
-                hours
-                    .join()
-                    .ok()
-                    .ok_or_else(|| anyhow::anyhow!("a history reader thread panicked"))
-            })
-            .collect::<anyhow::Result<Vec<_>>>()
+            .map(|hours| hours.join().ok().ok_or(HistoryError::ReaderPanicked))
+            .collect::<Result<Vec<_>, HistoryError>>()
             .map(|parts| parts.into_iter().flatten().collect())
     })
 }
@@ -226,7 +225,7 @@ pub(crate) fn read_all(dir: &Path) -> anyhow::Result<Vec<(String, Vec<Record>)>>
 ///
 /// # Errors
 /// A reader or window thread panicked.
-pub fn compute(meta: &Path, deps: &Deps, now: f64) -> anyhow::Result<Value> {
+pub fn compute(meta: &Path, deps: &Deps, now: f64) -> Result<Value, HistoryError> {
     let dir = meta.join("history");
     let all = read_all(&dir)?;
     let errors = store::read_records(&meta.join("engine-errors"), ENGINE_KEY, 0.0);
@@ -243,13 +242,8 @@ pub fn compute(meta: &Path, deps: &Deps, now: f64) -> anyhow::Result<Value> {
         }
         handles
             .into_iter()
-            .map(|hours| {
-                hours
-                    .join()
-                    .ok()
-                    .ok_or_else(|| anyhow::anyhow!("a window thread panicked"))
-            })
-            .collect::<anyhow::Result<Vec<_>>>()
+            .map(|hours| hours.join().ok().ok_or(HistoryError::WindowPanicked))
+            .collect::<Result<Vec<_>, HistoryError>>()
     })?;
     let mut windows = Map::new();
     for ((label, _), view) in WINDOWS.iter().zip(views) {
