@@ -1,7 +1,7 @@
 //! `overbridge top refresh [--ws name] [--force]`.
 //!
 //! Ported for a workspace whose refresh needs no outside read: no claim holds a PR, no repo config sets a work item
-//! provider (read for a claimed branch), buttons or check-queue priority rules, and the root config has no owner layer. Then
+//! provider (read for a claimed branch), buttons or check-queue priority rules. Then
 //! the refresh asks `gh` nothing and only rewrites `<meta>/top/<ws>.json`: the branches, the class, `prsOpen: false`
 //! and what the old cache carried. Everything else (a claimed PR, a provider, buttons, rules, a cache or state file this
 //! cannot print back as JavaScript does) is left to TypeScript before anything is written.
@@ -175,19 +175,12 @@ fn old_cache(file: &Path) -> Option<Old> {
 fn workspace_class(env: &Env, ws: &str, claims: &[Claim]) -> Option<Class> {
     let layers = load_root_layers(&env.root.join("config.yml")).ok()?;
 
-    if layers
-        .to_json()
-        .get("owners")
-        .and_then(Value::as_object)
-        .is_none_or(|o| !o.is_empty())
-    {
-        return None;
-    }
     let mut best: Option<Class> = None;
 
     for claim in claims {
         let file = env.root.join(ws).join(&claim.repo).join("overbridge.yml");
-        let config = load_config_file(&file, Some(&claim.repo), &layers, None).ok()?;
+        let owner = crate::repos::owner_of(env, &layers, &claim.repo)?;
+        let config = load_config_file(&file, Some(&claim.repo), &layers, owner.as_deref()).ok()?;
         let class = claim_class(&config, claim)?;
 
         if best.as_ref().is_none_or(|b| class.rank < b.rank) {

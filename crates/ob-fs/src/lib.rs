@@ -11,7 +11,9 @@ mod lock;
 mod meta;
 mod stamp;
 
-pub use atomic::{UpdateError, move_path, read_json, update_json, write_atomic, write_atomic_mode, write_json};
+pub use atomic::{
+    UpdateError, move_path, read_json, update_json, write_atomic, write_atomic_mode, write_json,
+};
 pub use error::{FsError, LockError};
 pub use jsonl::{append, read};
 pub use lock::{LockPolicy, Pace, StateLock, SystemPace};
