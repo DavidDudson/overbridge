@@ -148,7 +148,7 @@ describe("reclaim message and stats", () => {
     expect(text).toContain("90% of the machine's CPU for 60s");
     expect(text).toContain("force-stopped");
     expect(text).toContain("Do not rerun it locally");
-    expect(text).toContain("overbridge pr-checks");
+    expect(text).toContain("overbridge pr checks");
     expect(text).toContain("AskUserQuestion");
     expect(text).not.toMatch(/[\n\r]/);
   });

@@ -417,10 +417,10 @@ mod tests {
     #[case("status --all", r#"mcp__overbridge__status {"all":true}"#)]
     #[case("status -a --json", r#"mcp__overbridge__status {"all":true}"#)]
     #[case("item view 12", r#"mcp__overbridge__item_view {"id":"12"}"#)]
-    #[case("pr-checks --pr 12", r#"mcp__overbridge__pr_checks {"pr":"12"}"#)]
+    #[case("pr checks --pr 12", r#"mcp__overbridge__pr_checks {"pr":"12"}"#)]
     #[case("item view -- -5", r#"mcp__overbridge__item_view {"id":"-5"}"#)]
     #[case(
-        "pr-checks --pr=12 app",
+        "pr checks --pr=12 app",
         r#"mcp__overbridge__pr_checks {"repo":"app","pr":"12"}"#
     )]
     fn a_call_names_the_tool_call_that_replaces_it(#[case] cmd: &str, #[case] call: &str) {
@@ -470,7 +470,7 @@ mod tests {
     #[case::no_words(NativeMode::Ban, "")]
     #[case::missing_required_word(NativeMode::Ban, "item view")]
     #[case::extra_word(NativeMode::Ban, "status extra")]
-    #[case::flag_without_value(NativeMode::Ban, "pr-checks --pr")]
+    #[case::flag_without_value(NativeMode::Ban, "pr checks --pr")]
     fn nothing_to_say(#[case] mode: NativeMode, #[case] cmd: &str) {
         let calls = if cmd.is_empty() {
             vec![Vec::new()]

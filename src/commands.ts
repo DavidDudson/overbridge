@@ -554,7 +554,7 @@ export function release(repo: string | undefined, wsOpt?: string, cleanup?: Clea
 }
 
 /**
- * What `overbridge pr-checks` reads: `repo`'s claimed PR in the workspace (the only claimed repo when none is named), or
+ * What `overbridge pr checks` reads: `repo`'s claimed PR in the workspace (the only claimed repo when none is named), or
  * `prOpt`. The local HEAD is compared only when the PR is the claim's own.
  */
 export function prChecksTarget(repo: string | undefined, prOpt: string | undefined, wsOpt?: string): PrChecksTarget {
@@ -564,7 +564,7 @@ export function prChecksTarget(repo: string | undefined, prOpt: string | undefin
   const named = repo === undefined ? candidates : claims.filter(([r]) => r === repo);
 
   if (named.length !== 1) {
-    fail(repo === undefined ? `${ws} has ${named.length} candidate repos; name one: overbridge pr-checks <repo>` : `${repo} is not in ${ws}`);
+    fail(repo === undefined ? `${ws} has ${named.length} candidate repos; name one: overbridge pr checks <repo>` : `${repo} is not in ${ws}`);
   }
 
   const [name, claim] = named[0]!;

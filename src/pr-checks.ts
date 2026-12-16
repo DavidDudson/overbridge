@@ -3,7 +3,7 @@ import type { ReviewerView } from "./reviewers";
 import type { PrView } from "./top";
 
 /**
- * `overbridge pr-checks`: a PR's checks as `gh pr checks --json name,state,bucket,link` prints them, read from the server's
+ * `overbridge pr checks`: a PR's checks as `gh pr checks --json name,state,bucket,link` prints them, read from the server's
  * shared PR batch instead of GitHub. An agent waiting on CI polls this, so ten agents polling cost one batched read per
  * repo per TTL, not one GraphQL call each per poll.
  */
@@ -148,13 +148,13 @@ export async function prChecks(target: PrChecksTarget, deps: PrChecksDeps): Prom
   if (r.status === 200 && reply !== undefined && reply.view === undefined && reply.error === undefined) return deps.ghChecks(target.pr, target.dir);
 
   if (r.status !== 200 || reply === undefined || reply.view === undefined) {
-    deps.err(`overbridge pr-checks: reading ${target.slug}#${target.pr} failed: ${reply === undefined ? `server answered ${r.status} with a body that is not JSON` : (reply.error ?? `server answered ${r.status}`)}`);
+    deps.err(`overbridge pr checks: reading ${target.slug}#${target.pr} failed: ${reply === undefined ? `server answered ${r.status} with a body that is not JSON` : (reply.error ?? `server answered ${r.status}`)}`);
 
     return 1;
   }
 
   if (reply.view === null) {
-    deps.err(`overbridge pr-checks: GitHub has no PR ${target.slug}#${target.pr}, or this account cannot see it`);
+    deps.err(`overbridge pr checks: GitHub has no PR ${target.slug}#${target.pr}, or this account cannot see it`);
 
     return 1;
   }
@@ -164,7 +164,7 @@ export async function prChecks(target: PrChecksTarget, deps: PrChecksDeps): Prom
   for (const note of reply.error ? [`served from cache: ${reply.error}`, ...notes] : notes) deps.err(note);
 
   if (rows.length === 0) {
-    deps.err(`overbridge pr-checks: no checks reported on ${target.slug}#${target.pr} yet`);
+    deps.err(`overbridge pr checks: no checks reported on ${target.slug}#${target.pr} yet`);
 
     return 1;
   }

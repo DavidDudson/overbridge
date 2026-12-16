@@ -5,7 +5,7 @@ Nothing waits on CI. The guard refuses `gh pr checks --watch`, `gh run watch`, a
 Use this file when the watch woke you for failed CI, or when you need the checks once:
 
 ```sh
-overbridge pr-checks <repo> --pr <pr>   # the pr_checks tool: one read, never a loop
+overbridge pr checks <repo> --pr <pr>   # the pr_checks tool: one read, never a loop
 overbridge pr context <repo> --pr <pr>  # each failing check with its log tail, from the cached bundle
 ```
 

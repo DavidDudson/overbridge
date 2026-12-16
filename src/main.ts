@@ -284,7 +284,7 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge pr context [repo] [--pr n] [--fresh] [--full] [--json]   the PR's context bundle (unresolved threads with text and hunk, reviews,
                                         failing checks with a log tail, conflict facts) from the server's cache, with its age;
                                         read-only, --fresh reads GitHub again
-  overbridge pr-checks [repo] [--pr n]          the PR's checks as gh pr checks --json name,state,bucket,link,
+  overbridge pr checks [repo] [--pr n]          the PR's checks as gh pr checks --json name,state,bucket,link,
                                         from the server's shared PR read (falls back to gh with no server)
   overbridge gh issues <n>... [--repo r]        issues and PRs together in ONE GraphQL call, from the server's shared cache (says its age;
         [--fields a,b] [--json] [--fresh]       --fresh reads live). Also: gh pr-state [n]..., gh linked <n>..., gh prs --head b.../--search q,
@@ -937,6 +937,14 @@ async function runCommand(argv: string[]): Promise<number> {
     }
 
     case "pr": {
+      if (rest[0] === "checks" && !(await import("./config")).loadRepos()["checks"]) {
+        const { values, positionals } = opts(rest.slice(1), { ...ws, pr: { type: "string" as const } });
+        const target = cmd.prChecksTarget(positionals[0], values.pr, values.ws);
+        const { prChecks, defaultPrChecksDeps } = await import("./pr-checks-run");
+
+        return prChecks(target, defaultPrChecksDeps());
+      }
+
       if (rest[0] === "context" && !(await import("./config")).loadRepos()["context"]) {
         const { values, positionals } = opts(rest.slice(1), { ...ws, pr: { type: "string" as const }, fresh: { type: "boolean" as const }, full: { type: "boolean" as const }, json: { type: "boolean" as const } });
         const target = cmd.prChecksTarget(positionals[0], values.pr, values.ws);
@@ -1064,14 +1072,6 @@ async function runCommand(argv: string[]): Promise<number> {
       const { ghMain } = await import("./gh-bulk-run");
 
       return ghMain(rest);
-    }
-
-    case "pr-checks": {
-      const { values, positionals } = opts(rest, { ...ws, pr: { type: "string" as const } });
-      const target = cmd.prChecksTarget(positionals[0], values.pr, values.ws);
-      const { prChecks, defaultPrChecksDeps } = await import("./pr-checks-run");
-
-      return prChecks(target, defaultPrChecksDeps());
     }
 
     case "up": {

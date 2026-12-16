@@ -107,7 +107,7 @@ export interface HandlerDeps {
   worklistStats?: () => object;
   /** Refresh a PR list (`prlist-<kind>.json`); resolves with when it was read. Absent: the route answers 404 and the pane runs a child. */
   refreshPrList?: (kind: PrListKind, force: boolean) => Promise<number>;
-  /** One PR's view from the shared batch, for `overbridge pr-checks`; null when GitHub has no such PR. Absent: `GET /pr-checks` answers 404. */
+  /** One PR's view from the shared batch, for `overbridge pr checks`; null when GitHub has no such PR. Absent: `GET /pr-checks` answers 404. */
   prView?: (repo: string, pr: number, head?: string) => Promise<BatchedPrView>;
   workspaceExists: (ws: string) => boolean;
   /** When `ws`'s top cache file was last written (ms since epoch), 0 when it has none. */

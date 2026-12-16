@@ -214,7 +214,7 @@ export function promptFor(triggers: readonly Trigger[], url: string, digest?: st
     return `/merge-main (${why}).${move}${facts} ${PUSH_AND_STOP}`;
   }
 
-  return `${why}.${move} Read the failing checks once with \`overbridge pr-checks\` (the \`pr_checks\` tool) and fix them.${facts} ${PUSH_AND_STOP}`;
+  return `${why}.${move} Read the failing checks once with \`overbridge pr checks\` (the \`pr_checks\` tool) and fix them.${facts} ${PUSH_AND_STOP}`;
 }
 
 /** How every watch task ends: the watch brings the workspace back if CI fails again, so nobody waits on it. */
