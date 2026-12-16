@@ -147,11 +147,7 @@ mod tests {
         let status = table.tool("status").unwrap();
 
         assert_eq!(
-            (
-                status.read_only,
-                status.scope,
-                table.mcp_name("status")
-            ),
+            (status.read_only, status.scope, table.mcp_name("status")),
             (true, Scope::Any, "mcp__overbridge__status".to_owned())
         );
         assert_eq!(

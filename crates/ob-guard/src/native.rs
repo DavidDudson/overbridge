@@ -137,7 +137,11 @@ fn spec_for(words: &[String]) -> Option<&'static Spec> {
     let mut best: Option<&'static Spec> = None;
 
     for s in &NATIVE.tools {
-        let hit = s.cli.iter().enumerate().all(|(i, w)| words.get(i) == Some(w));
+        let hit = s
+            .cli
+            .iter()
+            .enumerate()
+            .all(|(i, w)| words.get(i) == Some(w));
 
         if hit && best.is_none_or(|b| s.cli.len() > b.cli.len()) {
             best = Some(s);

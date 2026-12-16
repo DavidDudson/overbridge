@@ -783,7 +783,8 @@ impl ReadDeps for FileStore<'_> {
                 plain_dir(dir)?;
             }
 
-            ob_fs::write_atomic(&self.file, state.to_json().to_string().as_bytes()).map_err(Into::into)
+            ob_fs::write_atomic(&self.file, state.to_json().to_string().as_bytes())
+                .map_err(Into::into)
         };
 
         drop(write());
