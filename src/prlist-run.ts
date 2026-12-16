@@ -10,7 +10,6 @@ import { spawnCwd } from "./util";
 import { age, CHROME, type PrRow, type ViewState } from "./pr-rows";
 import { prsInput, prsKey } from "./decor-lists";
 import { decorSignature, listDecorateReader, type ListDecorated } from "./decorators-run";
-import { knownGhLogin } from "./value-cache";
 import { spinner } from "./anim";
 import { serverRefreshPrList } from "./server-client";
 import { mentionScanError, silencedSet, spawnMentionRefresh, toggleMessage } from "./silence-refresh";
@@ -361,7 +360,7 @@ export async function prPanel(first: PrListKind = "prs") {
     const before = decorSignature(prDecor);
     prDecor = decorate(() => {
       // the login from the cache only: a pane never waits on `gh`
-      const input = prsInput(lists.prs.cache.rows, lists.reviews.cache.rows, knownGhLogin());
+      const input = prsInput(lists.prs.cache.rows, lists.reviews.cache.rows, lists.reviews.cache.login);
 
       return { input, key: prsKey(input) };
     });

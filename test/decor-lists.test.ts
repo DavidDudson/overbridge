@@ -59,6 +59,7 @@ describe("the rows a decorator is given", () => {
   });
 
   test("reviewsOf keeps each latest review with its commit, and skips a node that is not an object", () => {
+    // SAFETY: GitHub answers a ghost reviewer's review as null, which the Node type does not admit; reviewsOf must skip it.
     const node: Node = {
       number: 2,
       title: "t",
@@ -66,7 +67,7 @@ describe("the rows a decorator is given", () => {
       isDraft: false,
       updatedAt: "t",
       repository: { nameWithOwner: "o/r" },
-      latestReviews: { nodes: [{ author: { login: "me" }, state: "APPROVED", submittedAt: "t", url: "u", commit: { oid: "c1" } }, { state: "COMMENTED", commit: null }] },
+      latestReviews: { nodes: [{ author: { login: "me" }, state: "APPROVED", submittedAt: "t", url: "u", commit: { oid: "c1" } }, null, { state: "COMMENTED", commit: null }] as NonNullable<Node["latestReviews"]>["nodes"] },
     };
 
     expect(reviewsOf(node)).toEqual([{ author: "me", state: "APPROVED", submittedAt: "t", commit: "c1" }, { author: "", state: "COMMENTED" }]);
@@ -84,6 +85,17 @@ describe("listDecor", () => {
     expect(decor.rows.get("ENG-1")).toEqual({ badges: [{ text: "a1" }, { text: "a2" }, { text: "a3" }, { text: "b1" }], fields: { pr: "#1", size: "3", owner: "me", qa: "yes" } });
     expect(decor.columns).toEqual(["pr", "size", "owner"]);
     expect(decor.columns).toHaveLength(MAX_FIELD_COLUMNS);
+  });
+
+  test("a field named like an Object member is the decorator's own text, and the list still draws", () => {
+    const records = new Map([["a", record({ "ENG-1": { fields: { constructor: "c", toString: "t", ["__proto__"]: "p" } }, "ENG-2": { badges: [{ text: "x" }] } })]]);
+    const decor = listDecor([spec("a", ["tickets"])], records);
+    expect(decor.columns).toEqual(["constructor", "toString", "__proto__"]);
+    expect({ ...decor.rows.get("ENG-1")!.fields }).toEqual({ constructor: "c", toString: "t", ["__proto__"]: "p" });
+    // ENG-2 has none of them: its cells are blank, never an inherited function
+    expect(fieldColumns(decor, 120, 20).map((c) => c.width)).toEqual([11, 8, 9]);
+    const out = renderWorklist(rank([work("ENG-1"), work("ENG-2")]), 0, 0, 12, 120, "", [], "", 0, new Set(), "", undefined, decor).map(strip);
+    expect(out[2]).toMatch(/ENG-1\s+c\s+t\s+p\s+title ENG-1/);
   });
 
   test("a column is as wide as its name or widest value, and the last ones give way to the title", () => {
@@ -110,7 +122,7 @@ describe("the lists drawn with decorations", () => {
   const ticketDecor: ListDecor = { rows: new Map([["ENG-1", { badges: [{ text: "⚑ blocked", color: "red" }], fields: { pr: "#4353" } }]]), columns: ["pr"] };
 
   test("Tickets: a column before the title, its value on the row, and the badge after the title", () => {
-    const out = renderWorklist(tickets, 1, 0, 12, 120, "", [], "", Date.now(), new Set(), "", undefined, ticketDecor).map(strip);
+    const out = renderWorklist(tickets, 1, 0, 12, 120, "", [], "", 0, new Set(), "", undefined, ticketDecor).map(strip);
     expect(out[1]).toMatch(/item\s+pr\s+title/);
     expect(out[2]).toMatch(/ENG-1\s+#4353 title ENG-1 ⚑ blocked/);
     expect(out[3]).toMatch(/ENG-2\s+ {5} title ENG-2/);
@@ -145,6 +157,54 @@ describe("the lists drawn with decorations", () => {
     expect(prsView.render(rows, { ...ui, decor: reviewsDecor }).map(strip).join("\n")).toMatch(/c1\s+PR 2 ⟳ re-review/);
     expect(prsView.render(rows, { ...ui, decor: { rows: new Map(), columns: [] } })).toEqual(prsView.render(rows, ui));
     expect(reviewsView.render(rows, { ...ui, decor: { rows: new Map(), columns: [] } })).toEqual(reviewsView.render(rows, ui));
+  });
+});
+
+describe("a selected or quiet row with badges", () => {
+  // a badge painted in its own colour starts with its colour code; drawn with its row, it does not
+  const PURPLE = "\x1b[35m";
+  const badge = { badges: [{ text: "◆ mark", color: "purple" as const }], fields: { f: "v" } };
+  const ui = { selected: -1, offset: 0, height: 12, width: 200, message: "", now: Date.parse("2026-12-02T00:00:00Z") };
+  const lineOf = (out: string[], text: string) => out.find((l) => strip(l).includes(text))!;
+  const sameWidth = (out: string[]) => new Set(out.map((l) => textWidth(strip(l)))).size === 1;
+
+  test("Tickets: the badge is painted on a plain row, and drawn with the row when it is selected or silenced", () => {
+    const list = rank([work("ENG-1"), work("ENG-2"), work("ENG-3")]);
+    const decor: ListDecor = { rows: new Map(["ENG-1", "ENG-2", "ENG-3"].map((k) => [k, badge])), columns: ["f"] };
+    const out = renderWorklist(list, 0, 0, 12, 120, "", [], "", 0, new Set(["uENG-3"]), "", undefined, decor);
+    const selected = lineOf(out, "title ENG-1");
+    const plain = lineOf(out, "title ENG-2");
+    const silenced = lineOf(out, "title ENG-3");
+    expect(plain).toContain(`${PURPLE}◆ mark`);
+    expect(selected).toContain("\x1b[7m");
+    expect(silenced).toContain("\x1b[2m");
+
+    for (const row of [selected, silenced]) {
+      expect(strip(row)).toContain("◆ mark");
+      expect(row).not.toContain(`${PURPLE}◆ mark`);
+    }
+
+    expect(sameWidth(out)).toBe(true);
+  });
+
+  test("Pull Requests, both tables: the same for a selected row and a draft", () => {
+    const rows = [pr(1), pr(2), pr(3, { draft: true })];
+    const decor: ListDecor = { rows: new Map(rows.map((r) => [r.url, badge])), columns: ["f"] };
+
+    for (const view of [prsView, reviewsView]) {
+      const out = view.render(rows, { ...ui, selected: 0, decor });
+      const selected = lineOf(out, "PR 1");
+      const plain = lineOf(out, "PR 2");
+      const draft = lineOf(out, "PR 3");
+      expect(plain).toContain(`${PURPLE}◆ mark`);
+
+      for (const row of [selected, draft]) {
+        expect(strip(row)).toContain("◆ mark");
+        expect(row).not.toContain(`${PURPLE}◆ mark`);
+      }
+
+      expect(sameWidth(out)).toBe(true);
+    }
   });
 });
 

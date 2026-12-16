@@ -28,6 +28,7 @@ import {
   runDecorator,
   runName,
   runOptions,
+  realRunDeps,
   startRun,
   writeRecord,
 } from "../src/decorators-run";
@@ -40,6 +41,11 @@ const KEY = inputKey(input);
 
 let tmp: string;
 const savedRoot = process.env.OVERBRIDGE_ROOT;
+
+const savedSelf = (saved: string | undefined) => {
+  if (saved === undefined) delete process.env.OVERBRIDGE_SELF;
+  else process.env.OVERBRIDGE_SELF = saved;
+};
 
 beforeEach(() => {
   tmp = mkdtempSync(join(tmpdir(), "overbridge-decorators-"));
@@ -271,6 +277,12 @@ describe("execDecorator, for real", () => {
     }
   });
 
+  test("a list's run is told which list it decorates; a card's run is told workspaces", async () => {
+    const say = spec("oli", { run: 'printf "%s" "$OVERBRIDGE_DECORATOR_LIST"' });
+    expect((await execDecorator(say, "{}", tmp, "tickets")).stdout).toBe("tickets");
+    expect((await execDecorator(say, "{}", tmp)).stdout).toBe("workspaces");
+  });
+
   test("the time limit stops everything the command started, not only the shell", async () => {
     const started = Date.now();
     const ran = await execDecorator(spec("oli", { run: "sleep 4 | cat; true", timeoutSeconds: 1 }), "");
@@ -390,6 +402,46 @@ describe("decorators over the Tickets and Pull Requests lists", () => {
     expect(written["re@tickets"]).toEqual({ key: "k2", at: 7, rows: { "ENG-1": { fields: { pr: "#1" } } } });
     expect(await runDecorator("re", undefined, d, "workspaces")).toBe(1);
     expect(written.re).toBeUndefined();
+  });
+
+  test("each list reads its own record and start stamp: one run for prs leaves tickets due, and is not rerun itself", () => {
+    const rec: DecorRecord = { key: "k", at: NOW - 5_000, rows: { u: { badges: [{ text: "prs" }] } } };
+    const claimed: string[] = [];
+
+    const deps: DecorateDeps = {
+      read: (name) => (name === "re@prs" ? rec : undefined),
+      started: (name) => (name === "re@prs" ? { key: "k", at: NOW - 5_000 } : undefined),
+      refreshAt: () => undefined,
+      claim: (_s, _now, _key, name) => {
+        claimed.push(name);
+
+        return undefined;
+      },
+      start: () => undefined,
+      failed: () => undefined,
+      now: () => NOW,
+    };
+
+    expect(decorateList("prs", [both], { prs: [] }, "k", deps).get("re")).toEqual(rec);
+    expect(decorateList("tickets", [both], { tickets: [] }, "k", deps).get("re")).toBeUndefined();
+    expect(claimed).toEqual(["re@tickets"]);
+  });
+
+  test("the input a list's run is handed is the one its start wrote, under the list's own name", () => {
+    const saved = process.env.OVERBRIDGE_SELF;
+    // the run's command is `true`, so the start spawns nothing that reads or writes
+    process.env.OVERBRIDGE_SELF = "true";
+
+    try {
+      const token = claimRun(both, NOW, "k3", undefined, undefined, "re@tickets")!;
+      const rows = { tickets: [{ key: "ENG-1", title: "one" }] };
+      startRun(both, "k3", rows, token, undefined, "tickets");
+      expect(existsSync(inputFile("re@tickets"))).toBe(true);
+      expect(existsSync(inputFile("re"))).toBe(false);
+      expect(realRunDeps().readInput("re@tickets", "tickets")).toEqual({ key: "k3", input: rows });
+    } finally {
+      savedSelf(saved);
+    }
   });
 
   test("run's options: --list and --token in either order, each once; anything else is no run", () => {

@@ -130,11 +130,13 @@ export function listDecor(specs: readonly DecoratorSpec[], records: ReadonlyMap<
 
   for (const spec of specs) {
     for (const [key, row] of Object.entries(records.get(spec.id)?.rows ?? {})) {
-      const decor = rows.get(key) ?? { badges: [], fields: {} };
+      // no prototype, so a field named `constructor` or `__proto__` is only ever the decorator's own text
+      const fields: DecorFields = Object.create(null);
+      const decor = rows.get(key) ?? { badges: [], fields };
       decor.badges = [...decor.badges, ...(row.badges ?? [])].slice(0, MAX_BADGES);
 
       for (const [name, text] of Object.entries(row.fields ?? {})) {
-        if (!(name in decor.fields)) decor.fields[name] = text;
+        if (!Object.hasOwn(decor.fields, name)) decor.fields[name] = text;
 
         if (!columns.includes(name) && columns.length < MAX_FIELD_COLUMNS) columns.push(name);
       }

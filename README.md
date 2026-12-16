@@ -1279,7 +1279,7 @@ as a sidebar does for the cards, so a list no pane shows runs nothing. One comma
   "epicTitle" } ] }`, every ticket the Tickets tab ranks. A row's key is `key`, the item column's text (`ENG-123`).
 - **`prs`**: stdin `{ "viewer", "prs": [ { "table", "repo", "number", "url", "title", "author", "draft", "head", "decision",
   "reviews" } ] }`, both tables' rows: `table` is `mine` (my PRs) or `reviews` (the reviews asked of me), `viewer` is who
-  `gh` is signed in as (left out until a refresh has read it), and `reviews`, on the reviews table's rows, is each
+  `gh` is signed in as, the login the reviews list was last read for (left out until that list has been read once), and `reviews`, on the reviews table's rows, is each
   reviewer's latest review: `{ "author", "state", "submittedAt", "commit" }`, the commit being the one reviewed. A row's
   key is `url`.
 
