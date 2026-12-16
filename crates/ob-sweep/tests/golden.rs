@@ -1,6 +1,4 @@
-//! Parity with the TypeScript removal rules: `proto/fixtures/sweep/cases.json` is recorded from `src/merge-sweep.ts`,
-//! `src/auto-remove.ts` and `src/review-env.ts` by `tools/record-sweep-fixtures.ts` (`test/sweep-fixtures.test.ts` fails when it
-//! drifts), so every expected value here is one the TypeScript rules produced.
+//! Golden cases in `proto/fixtures/sweep/cases.json` (the source of truth, edited by hand when the rule changes).
 #![allow(
     clippy::expect_used,
     clippy::indexing_slicing,

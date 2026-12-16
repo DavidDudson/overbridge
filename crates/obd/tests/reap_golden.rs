@@ -1,6 +1,4 @@
-//! Parity with the TypeScript reap pass: `proto/fixtures/reap/cases.json` is recorded from `src/reap.ts` by
-//! `tools/record-reap-fixtures.ts` (`test/reap-fixtures.test.ts` fails when it drifts), so every expected value here is one
-//! the TS pass produced.
+//! Golden cases in `proto/fixtures/reap/cases.json` (the source of truth, edited by hand when the rule changes).
 #![allow(
     clippy::expect_used,
     clippy::indexing_slicing,

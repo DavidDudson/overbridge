@@ -14,7 +14,7 @@ interface Fixtures {
   cases: { name: string; bundle: PrContext }[];
 }
 
-// SAFETY: the file is written by tools/record-pr-context-fixtures.ts with exactly this shape
+// SAFETY: the file is the frozen crates/ob-gh/tests/fixtures/pr-context.json, with exactly this shape
 const fixtures = JSON.parse(await Bun.file(import.meta.dir + "/../crates/ob-gh/tests/fixtures/pr-context.json").text()) as Fixtures;
 const bundle = fixtures.cases.find((c) => c.name === "bot threads")?.bundle;
 
