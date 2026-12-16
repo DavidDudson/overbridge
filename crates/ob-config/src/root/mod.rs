@@ -1,13 +1,12 @@
 //! `rootLayersFrom`: the root `config.yml`, checked block by block with the TypeScript error text.
 
-#![allow(
-    clippy::indexing_slicing,
-    reason = "these values are objects this module built or just matched, so a key it indexes exists"
-)]
+mod blocks;
 
+use self::blocks::{assemble, parse_blocks, parse_more, validate_layers};
 use crate::error::ConfigError;
 use crate::js::{
-    Json, Obj, def, fmt_num, js_keys, num_json, number_with_unit, stringify, to_js_string, whole,
+    Json, Obj, def, fmt_num, js_keys, num_json, number_with_unit, put, stringify, to_js_string,
+    whole,
 };
 use crate::problems::Problems;
 use crate::repo::{CONFIG_VERSION, Options, default_classes, validate_config};
@@ -569,7 +568,7 @@ fn parse_agent_gate(pred: &mut Problems, raw: Option<&Value>) -> Value {
     ) {
         Block::Off => {
             let mut data = default_agent_gate();
-            data["enabled"] = false.into();
+            put(&mut data, "enabled", false.into());
 
             data
         }
@@ -597,7 +596,7 @@ fn parse_check_wake(pred: &mut Problems, raw: Option<&Value>) -> Value {
     ) {
         Block::Off => {
             let mut data = default_check_wake();
-            data["enabled"] = false.into();
+            put(&mut data, "enabled", false.into());
 
             data
         }
@@ -1072,7 +1071,7 @@ fn parse_timeouts(pred: &mut Problems, raw: Option<&Value>) -> Value {
         if let Some(number) =
             pred.positive_int(raw, &format!("{kind}-seconds"), "timeouts", Some(3600.0))
         {
-            out[kind] = number.into();
+            put(&mut out, kind, number.into());
         }
     }
 
@@ -1139,7 +1138,7 @@ fn parse_logs(pred: &mut Problems, raw: Option<&Value>) -> Value {
 
     if let Some(level) = raw.get("level") {
         match level.as_str().filter(|line| LOG_LEVELS.contains(line)) {
-            Some(line) => out["level"] = line.into(),
+            Some(line) => put(&mut out, "level", line.into()),
             None => pred.add(
                 "logs.level",
                 &format!("expected one of {}", LOG_LEVELS.join(", ")),
@@ -1163,7 +1162,7 @@ fn parse_logs(pred: &mut Problems, raw: Option<&Value>) -> Value {
         let Some(val) = raw.get(key) else { continue };
 
         match parse(val) {
-            Some(number) => out[field] = num_json(number),
+            Some(number) => put(&mut out, field, num_json(number)),
             None => pred.add(&format!("logs.{key}"), &format!("expected {hint}")),
         }
     }
@@ -1183,8 +1182,8 @@ fn parse_gh_bulk(pred: &mut Problems, raw: Option<&Value>) -> Value {
     ) {
         Block::Off => {
             let mut data = default_gh_bulk();
-            data["enabled"] = false.into();
-            data["nudge"] = false.into();
+            put(&mut data, "enabled", false.into());
+            put(&mut data, "nudge", false.into());
 
             data
         }
@@ -1197,7 +1196,7 @@ fn parse_gh_bulk(pred: &mut Problems, raw: Option<&Value>) -> Value {
             }
 
             let mut out = default_gh_bulk();
-            out["enabled"] = not_false(raw, "enabled").into();
+            put(&mut out, "enabled", not_false(raw, "enabled").into());
             let fields: [(&str, &str, bool); 10] = [
                 ("meta-ttl-seconds", "metaTtlSeconds", true),
                 ("meta-stale-seconds", "metaStaleSeconds", false),
@@ -1219,11 +1218,11 @@ fn parse_gh_bulk(pred: &mut Problems, raw: Option<&Value>) -> Value {
                 };
 
                 if let Some(number) = number {
-                    out[field] = number.into();
+                    put(&mut out, field, number.into());
                 }
             }
 
-            out["nudge"] = not_false(raw, "nudge").into();
+            put(&mut out, "nudge", not_false(raw, "nudge").into());
 
             out
         }
@@ -1286,24 +1285,32 @@ fn parse_webhooks(pred: &mut Problems, raw: Option<&Value>) -> Value {
         }
     }
 
-    out["enabled"] = (raw.get("enabled") == Some(&Value::Bool(true))).into();
+    put(
+        &mut out,
+        "enabled",
+        (raw.get("enabled") == Some(&Value::Bool(true))).into(),
+    );
 
     if let Some(number) = port.filter(|number| *number >= 1024) {
-        out["port"] = number.into();
+        put(&mut out, "port", number.into());
     }
 
     if let Some(Value::String(state)) = env {
-        out["secretEnv"] = state.clone().into();
+        put(&mut out, "secretEnv", state.clone().into());
     }
 
-    out["secretCommand"] = json!(command.unwrap_or_default());
+    put(
+        &mut out,
+        "secretCommand",
+        json!(command.unwrap_or_default()),
+    );
 
     if let Some(number) = pred.positive_int(raw, "max-body-kb", path, Some(1024.0)) {
-        out["maxBodyKb"] = number.into();
+        put(&mut out, "maxBodyKb", number.into());
     }
 
     if let Some(events) = events {
-        out["events"] = json!(events);
+        put(&mut out, "events", json!(events));
     }
 
     out
@@ -1343,48 +1350,80 @@ fn parse_watch(
         }
     }
 
-    out["enabled"] = not_false(raw, "enabled").into();
+    put(&mut out, "enabled", not_false(raw, "enabled").into());
 
     for (key, field, fallback) in [
         ("idle-minutes", "idleMinutes", 10),
         ("local-review-idle-minutes", "localReviewIdleMinutes", 30),
     ] {
-        out[field] = pred
-            .positive_int(raw, key, "watch", None)
-            .unwrap_or(fallback)
-            .into();
+        put(
+            &mut out,
+            field,
+            pred.positive_int(raw, key, "watch", None)
+                .unwrap_or(fallback)
+                .into(),
+        );
     }
 
-    out["localReview"] = not_false(raw, "local-review").into();
+    put(
+        &mut out,
+        "localReview",
+        not_false(raw, "local-review").into(),
+    );
 
     if bots.is_some() {
-        out["bots"] = Value::Array(compiled);
+        put(&mut out, "bots", Value::Array(compiled));
     }
 
-    out["nudge"] = not_false(raw, "nudge").into();
+    put(&mut out, "nudge", not_false(raw, "nudge").into());
 
     for (key, field, fallback) in [
         ("nudge-cooldown-minutes", "nudgeCooldownMinutes", 30),
         ("nudge-max", "nudgeMax", 3),
     ] {
-        out[field] = pred
-            .positive_int(raw, key, "watch", None)
-            .unwrap_or(fallback)
-            .into();
+        put(
+            &mut out,
+            field,
+            pred.positive_int(raw, key, "watch", None)
+                .unwrap_or(fallback)
+                .into(),
+        );
     }
 
-    out["nudgeThaw"] = (raw.get("nudge-thaw") == Some(&Value::Bool(true))).into();
-    out["draftHoldHours"] = pred
-        .whole_int(raw, "draft-hold-hours", "watch")
-        .unwrap_or(24)
-        .into();
-    out["skipMainRed"] = not_false(raw, "skip-main-red").into();
-    out["conditionalPoll"] = not_false(raw, "conditional-poll").into();
-    out["reconcileMinutes"] = pred
-        .positive_int(raw, "reconcile-minutes", "watch", Some(1440.0))
-        .unwrap_or(5)
-        .into();
-    out["webhooks"] = parse_webhooks(pred, raw.get("webhooks"));
+    put(
+        &mut out,
+        "nudgeThaw",
+        (raw.get("nudge-thaw") == Some(&Value::Bool(true))).into(),
+    );
+    put(
+        &mut out,
+        "draftHoldHours",
+        pred.whole_int(raw, "draft-hold-hours", "watch")
+            .unwrap_or(24)
+            .into(),
+    );
+    put(
+        &mut out,
+        "skipMainRed",
+        not_false(raw, "skip-main-red").into(),
+    );
+    put(
+        &mut out,
+        "conditionalPoll",
+        not_false(raw, "conditional-poll").into(),
+    );
+    put(
+        &mut out,
+        "reconcileMinutes",
+        pred.positive_int(raw, "reconcile-minutes", "watch", Some(1440.0))
+            .unwrap_or(5)
+            .into(),
+    );
+    put(
+        &mut out,
+        "webhooks",
+        parse_webhooks(pred, raw.get("webhooks")),
+    );
 
     out
 }
@@ -1408,7 +1447,7 @@ fn parse_request(pred: &mut Problems, raw: Option<&Value>) -> Value {
     for key in ["enabled", "prompts"] {
         match def(raw, key) {
             None => {}
-            Some(Value::Bool(second)) => out[key] = (*second).into(),
+            Some(Value::Bool(second)) => put(&mut out, key, (*second).into()),
             Some(_) => pred.add(&format!("request.{key}"), "expected true or false"),
         }
     }
@@ -1434,7 +1473,11 @@ fn parse_request(pred: &mut Problems, raw: Option<&Value>) -> Value {
         Some(_) => pred.add("request.allow", "expected a list of argv lists"),
     }
 
-    out["env"] = json!(pred.string_list(raw, "env", "request").unwrap_or_default());
+    put(
+        &mut out,
+        "env",
+        json!(pred.string_list(raw, "env", "request").unwrap_or_default()),
+    );
     let limits: [(&str, &str, f64); 6] = [
         ("max-pending", "maxPending", 10.0),
         ("expiry-seconds", "expirySeconds", 3600.0),
@@ -1446,13 +1489,13 @@ fn parse_request(pred: &mut Problems, raw: Option<&Value>) -> Value {
 
     for (key, field, max) in limits {
         if let Some(number) = pred.positive_int(raw, key, "request", Some(max)) {
-            out[field] = number.into();
+            put(&mut out, field, number.into());
         }
     }
 
     if let Some(number) = pred.positive_int(raw, "prompt-timeout-seconds", "request", Some(3600.0))
     {
-        out["promptTimeoutSeconds"] = number.into();
+        put(&mut out, "promptTimeoutSeconds", number.into());
     }
 
     out
@@ -1470,7 +1513,7 @@ fn parse_machine(pred: &mut Problems, raw: Option<&Value>) -> Value {
     ) {
         Block::Off => {
             let mut data = default_machine();
-            data["enabled"] = false.into();
+            put(&mut data, "enabled", false.into());
 
             data
         }
@@ -1485,8 +1528,12 @@ fn parse_machine(pred: &mut Problems, raw: Option<&Value>) -> Value {
             }
 
             let mut out = default_machine();
-            out["enabled"] = not_false(raw, "enabled").into();
-            out["dryRun"] = (raw.get("dry-run") == Some(&Value::Bool(true))).into();
+            put(&mut out, "enabled", not_false(raw, "enabled").into());
+            put(
+                &mut out,
+                "dryRun",
+                (raw.get("dry-run") == Some(&Value::Bool(true))).into(),
+            );
             let steps: [(&str, &str, Option<f64>, bool); 11] = [
                 ("cpu-limit", "cpuLimit", Some(100.0), true),
                 ("memory-percent", "memoryPercent", Some(100.0), true),
@@ -1509,23 +1556,27 @@ fn parse_machine(pred: &mut Problems, raw: Option<&Value>) -> Value {
                 };
 
                 if let Some(number) = number {
-                    out[*field] = number.into();
+                    put(&mut out, field, number.into());
                 }
             }
 
-            out["pause"] = not_false(raw, "pause").into();
+            put(&mut out, "pause", not_false(raw, "pause").into());
 
             let (key, field, _, _) = steps[10];
 
             if let Some(number) = pred.whole_int(raw, key, path) {
-                out[field] = number.into();
+                put(&mut out, field, number.into());
             }
 
             if let Some(number) = pred.positive_int(raw, "min-share", path, Some(100.0)) {
-                out["minShare"] = number.into();
+                put(&mut out, "minShare", number.into());
             }
 
-            out["protect"] = json!(pred.string_list(raw, "protect", path).unwrap_or_default());
+            put(
+                &mut out,
+                "protect",
+                json!(pred.string_list(raw, "protect", path).unwrap_or_default()),
+            );
 
             out
         }
@@ -1544,7 +1595,7 @@ fn parse_reclaim(pred: &mut Problems, raw: Option<&Value>) -> Value {
     ) {
         Block::Off => {
             let mut data = default_reclaim();
-            data["enabled"] = false.into();
+            put(&mut data, "enabled", false.into());
 
             data
         }
@@ -1553,7 +1604,7 @@ fn parse_reclaim(pred: &mut Problems, raw: Option<&Value>) -> Value {
             pred.unknown_keys(raw, RECLAIM_KEYS, "reclaim");
             check_bool(pred, raw, "enabled", "reclaim");
             let mut out = default_reclaim();
-            out["enabled"] = not_false(raw, "enabled").into();
+            put(&mut out, "enabled", not_false(raw, "enabled").into());
 
             for (key, field, max) in [
                 ("cpu-percent", "cpuPercent", Some(100.0)),
@@ -1562,11 +1613,11 @@ fn parse_reclaim(pred: &mut Problems, raw: Option<&Value>) -> Value {
                 ("grace-seconds", "graceSeconds", None),
             ] {
                 if let Some(number) = pred.positive_int(raw, key, "reclaim", max) {
-                    out[field] = number.into();
+                    put(&mut out, field, number.into());
                 }
             }
 
-            out["machine"] = parse_machine(pred, raw.get("machine"));
+            put(&mut out, "machine", parse_machine(pred, raw.get("machine")));
 
             out
         }
@@ -1590,13 +1641,21 @@ fn parse_review_env(pred: &mut Problems, raw: Option<&Value>) -> Value {
     pred.unknown_keys(raw, REVIEW_ENV_KEYS, "review-env");
     check_bool(pred, raw, "enabled", "review-env");
     check_bool(pred, raw, "include-teams", "review-env");
-    out["enabled"] = (raw.get("enabled") == Some(&Value::Bool(true))).into();
+    put(
+        &mut out,
+        "enabled",
+        (raw.get("enabled") == Some(&Value::Bool(true))).into(),
+    );
 
     if let Some(number) = pred.positive_int(raw, "max-active", "review-env", None) {
-        out["maxActive"] = number.into();
+        put(&mut out, "maxActive", number.into());
     }
 
-    out["includeTeams"] = (raw.get("include-teams") == Some(&Value::Bool(true))).into();
+    put(
+        &mut out,
+        "includeTeams",
+        (raw.get("include-teams") == Some(&Value::Bool(true))).into(),
+    );
 
     out
 }
@@ -1766,15 +1825,25 @@ fn parse_perf(pred: &mut Problems, raw: &Obj) -> Value {
     };
 
     pred.unknown_keys(perf, PERF_KEYS, "perf");
-    out["idleDays"] = pred
-        .positive_int(perf, "idle-days", "perf", None)
-        .unwrap_or(7)
-        .into();
-    out["liveExport"] = not_false(perf, "live-export").into();
-    out["usageIntervalSeconds"] = pred
-        .positive_int(perf, "usage-interval-seconds", "perf", None)
-        .unwrap_or(60)
-        .into();
+    put(
+        &mut out,
+        "idleDays",
+        pred.positive_int(perf, "idle-days", "perf", None)
+            .unwrap_or(7)
+            .into(),
+    );
+    put(
+        &mut out,
+        "liveExport",
+        not_false(perf, "live-export").into(),
+    );
+    put(
+        &mut out,
+        "usageIntervalSeconds",
+        pred.positive_int(perf, "usage-interval-seconds", "perf", None)
+            .unwrap_or(60)
+            .into(),
+    );
 
     out
 }
@@ -1791,19 +1860,27 @@ fn parse_guard(pred: &mut Problems, raw: &Obj) -> Value {
     };
 
     pred.unknown_keys(guard, GUARD_KEYS, "guard");
-    out["readPaths"] = json!(
-        pred.string_list(guard, "read-paths", "guard")
-            .unwrap_or_default()
+    put(
+        &mut out,
+        "readPaths",
+        json!(
+            pred.string_list(guard, "read-paths", "guard")
+                .unwrap_or_default()
+        ),
     );
     check_bool(pred, guard, "read-root-config", "guard");
-    out["readRootConfig"] = not_false(guard, "read-root-config").into();
+    put(
+        &mut out,
+        "readRootConfig",
+        not_false(guard, "read-root-config").into(),
+    );
 
     if let Some(list) = pred.string_list(guard, "require-check", "guard") {
-        out["requireCheck"] = json!(list);
+        put(&mut out, "requireCheck", json!(list));
     }
 
     if let Some(list) = pred.string_list(guard, "require-check-scripts", "guard") {
-        out["requireCheckScripts"] = json!(list);
+        put(&mut out, "requireCheckScripts", json!(list));
     }
 
     match def(guard, "deny") {
@@ -1831,7 +1908,7 @@ fn parse_guard(pred: &mut Problems, raw: &Obj) -> Value {
                 }
             }
 
-            out["deny"] = Value::Array(deny);
+            put(&mut out, "deny", Value::Array(deny));
         }
         Some(_) => pred.add("guard.deny", "expected a list of { pattern, reason }"),
     }
@@ -1880,40 +1957,11 @@ fn layer_map(
 ///
 /// # Errors
 /// [`ConfigError::Rejected`] with the TypeScript parser's text, or [`ConfigError::Defer`].
-#[expect(
-    clippy::too_many_lines,
-    reason = "one step per root key, in the order the TypeScript parser reports problems"
-)]
 pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, ConfigError> {
     let mut out = default_root();
     let mut defaults: Option<Obj> = None;
-    let finish = |out: Obj, defaults: Option<Obj>, owners: Obj, repos: Obj| {
-        let check_classes = out["checkClasses"].clone();
-        let mut json = Obj::new();
-        json.insert("file".into(), file.into());
-
-        if let Some(data) = &defaults {
-            json.insert("defaults".into(), Value::Object(data.clone()));
-        }
-
-        for (key_k, val) in out {
-            json.insert(key_k, val);
-        }
-
-        json.insert("owners".into(), Value::Object(owners.clone()));
-        json.insert("repos".into(), Value::Object(repos.clone()));
-
-        RootLayers {
-            file: file.into(),
-            defaults,
-            owners,
-            repos,
-            check_classes,
-            json: Value::Object(json),
-        }
-    };
     let Some(raw) = raw.filter(|result| !result.is_null()) else {
-        return Ok(finish(out, None, Obj::new(), Obj::new()));
+        return Ok(assemble(file, out, None, Obj::new(), Obj::new()));
     };
     let Value::Object(raw) = raw else {
         return Err(ConfigError::Rejected(format!(
@@ -2000,86 +2048,9 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
         out.insert(field.into(), not_false(raw, key).into());
     }
 
-    out.insert(
-        "agentGate".into(),
-        parse_agent_gate(&mut pred, raw.get("agent-gate")),
-    );
-    out.insert(
-        "checkWake".into(),
-        parse_check_wake(&mut pred, raw.get("check-wake")),
-    );
-    out.insert(
-        "nativeTools".into(),
-        parse_native_tools(&mut pred, raw.get("native-tools")),
-    );
-    out.insert(
-        "agentLaunch".into(),
-        parse_agent_launch(&mut pred, raw.get("agent-launch")),
-    );
+    parse_blocks(&mut pred, raw, &mut out);
 
-    if let Some(dir) = pred
-        .string(raw, "mods-dir", "", false)
-        .filter(|data| !data.is_empty())
-    {
-        out.insert("modsDir".into(), dir.into());
-    }
-
-    if let Some(path) = pred
-        .string(raw, "tmux-conf", "", false)
-        .filter(|func| !func.is_empty())
-    {
-        out.insert("tmuxConf".into(), path.into());
-    }
-
-    if let Some(val) = raw.get("bundled-mods")
-        && !val.is_boolean()
-    {
-        pred.add("bundled-mods", "expected true or false");
-    }
-
-    out.insert("bundledMods".into(), not_false(raw, "bundled-mods").into());
-    out.insert("prices".into(), parse_prices(&mut pred, raw.get("prices")));
-    out.insert(
-        "timeouts".into(),
-        parse_timeouts(&mut pred, raw.get("timeouts")),
-    );
-    out.insert(
-        "watch".into(),
-        parse_watch(&mut pred, raw.get("watch"), &mut |pred, source| {
-            pred.pattern_ok(source)
-        }),
-    );
-    out.insert(
-        "reviewEnv".into(),
-        parse_review_env(&mut pred, raw.get("review-env")),
-    );
-    out.insert(
-        "reclaim".into(),
-        parse_reclaim(&mut pred, raw.get("reclaim")),
-    );
-    out.insert(
-        "ghBulk".into(),
-        parse_gh_bulk(&mut pred, raw.get("gh-bulk")),
-    );
-    out.insert(
-        "request".into(),
-        parse_request(&mut pred, raw.get("request")),
-    );
-    out.insert("logs".into(), parse_logs(&mut pred, raw.get("logs")));
-
-    if let Some(hours) = parse_working_hours(&mut pred, raw.get("working-hours")) {
-        out.insert("workingHours".into(), hours);
-    }
-
-    if let Some(decorators) = parse_decorators(&mut pred, raw.get("decorators")) {
-        out.insert("decorators".into(), decorators);
-    }
-
-    if let Some(bindings) = parse_bindings(&mut pred, raw.get("bindings")) {
-        out.insert("bindings".into(), bindings);
-    }
-
-    out.insert("perf".into(), parse_perf(&mut pred, raw));
+    parse_more(&mut pred, raw, &mut out);
 
     if let Some(classes) = classes.filter(|ch| !ch.is_empty()) {
         out.insert("checkClasses".into(), Value::Array(classes));
@@ -2087,26 +2058,7 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
 
     out.insert("guard".into(), parse_guard(&mut pred, raw));
     pred.finish(file)?;
-    let layer = Options {
-        partial: true,
-        root: true,
-    };
+    validate_layers(file, defaults.as_ref(), &owners, &repos)?;
 
-    if let Some(data) = &defaults {
-        validate_config(
-            Some(&Value::Object(data.clone())),
-            &format!("{file} (defaults)"),
-            layer,
-        )?;
-    }
-
-    for (owner, line) in &owners {
-        validate_config(Some(line), &format!("{file} (owners.{owner})"), layer)?;
-    }
-
-    for (name, line) in &repos {
-        validate_config(Some(line), &format!("{file} (repos.{name})"), layer)?;
-    }
-
-    Ok(finish(out, defaults, owners, repos))
+    Ok(assemble(file, out, defaults, owners, repos))
 }

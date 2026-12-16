@@ -1,12 +1,12 @@
 //! `validateConfig`: one parsed config layer, checked key by key with the TypeScript error text.
 
-#![allow(
-    clippy::indexing_slicing,
-    reason = "these values are objects this module built or just matched, so a key it indexes exists"
-)]
+mod project_management;
 
+use self::project_management::project_management;
 use crate::error::ConfigError;
-use crate::js::{Json, Obj, def, fmt_num, is_extension_key, js_keys, stringify, whole};
+use crate::js::{
+    Json, Obj, def, fmt_num, is_extension_key, js_keys, put, put_in, stringify, whole,
+};
 use crate::problems::Problems;
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -177,20 +177,16 @@ fn default_config() -> Value {
 }
 
 /// The text of every `{name}` in `template`, in order.
-#[expect(
-    clippy::string_slice,
-    reason = "the indices come from finding ASCII braces, so they sit on char boundaries"
-)]
 fn placeholders(template: &str) -> Vec<&str> {
     let mut used: Vec<&str> = Vec::new();
     let mut rest = template;
 
-    while let Some(open) = rest.find('{') {
-        let Some(close) = rest[open + 1..].find('}') else {
+    while let Some((_, after)) = rest.split_once('{') {
+        let Some((name, tail)) = after.split_once('}') else {
             break;
         };
-        used.push(&rest[open + 1..open + 1 + close]);
-        rest = &rest[open + close + 2..];
+        used.push(name);
+        rest = tail;
     }
 
     used
@@ -338,7 +334,7 @@ pub fn validate_config(
         .collect();
 
     if !extensions.is_empty() {
-        config["extensions"] = Value::Object(extensions);
+        put(&mut config, "extensions", Value::Object(extensions));
     }
 
     if let Some(val) = raw.get("version")
@@ -373,141 +369,13 @@ pub fn validate_config(
     pre_commit(&mut pred, raw, &mut config);
 
     if let Some(ide) = parse_ide(&mut pred, raw.get("ide")) {
-        config["ide"] = Value::Object(ide);
+        put(&mut config, "ide", Value::Object(ide));
     }
 
     shell(&mut pred, raw, &mut config);
     check_queue(&mut pred, raw, &mut config, root);
 
     pred.finish(file).map(|()| config)
-}
-
-#[expect(
-    clippy::too_many_lines,
-    reason = "one block per key, in the order the TypeScript parser reports problems"
-)]
-fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Value) {
-    let Some(pm) = def(raw, "project-management") else {
-        return;
-    };
-    let Value::Object(pm) = pm else {
-        pred.add(
-            "project-management",
-            "expected a mapping with name and project",
-        );
-
-        return;
-    };
-    let path = "project-management";
-
-    pred.unknown_keys(pm, PM_KEYS, path);
-    let name_text = pred.string(pm, "name", path, true);
-    let name = pred.one_of(name_text.as_deref(), PM_NAMES, "project-management.name");
-    let project = pred.string(pm, "project", path, true);
-    let url = pred.string(pm, "url", path, false);
-    let tech_debt = pred.string(pm, "tech-debt", path, false);
-    let branch = pred.string(pm, "branch", path, false);
-
-    if let Some(branch) = present(branch.as_ref()) {
-        for problem in template_problems(branch, BRANCH_PLACEHOLDERS, true) {
-            pred.add("project-management.branch", &problem);
-        }
-    }
-
-    let workspace = pred.string(pm, "workspace", path, false);
-
-    if let Some(workspace) = present(workspace.as_ref()) {
-        for problem in template_problems(workspace, WORKSPACE_PLACEHOLDERS, true) {
-            pred.add("project-management.workspace", &problem);
-        }
-    }
-
-    let issue_type = pred.string(pm, "issue-type", path, false);
-    let worklist_jql = if pm.get("worklist-jql").and_then(Value::as_str) == Some("") {
-        Some(String::new())
-    } else {
-        pred.string(pm, "worklist-jql", path, false)
-    };
-    let scope_text = pred.string(pm, "worklist-scope", path, false);
-    let worklist_scope = pred.one_of(
-        scope_text.as_deref(),
-        WORKLIST_SCOPES,
-        "project-management.worklist-scope",
-    );
-    let worklist_project = pred.string(pm, "worklist-project", path, false);
-
-    if let Some(project) = present(worklist_project.as_ref())
-        && !is_worklist_project(project)
-    {
-        pred.add(
-            "project-management.worklist-project",
-            "expected <owner>/<number> or a project number, e.g. DavidDudson/2",
-        );
-    }
-
-    let worklist_statuses = pred.string_list(pm, "worklist-statuses", path);
-    let mut branch_types: Option<Obj> = None;
-
-    if let Some(types) = def(pm, "branch-types") {
-        if let Value::Object(types) = types {
-            let mut out = Obj::new();
-
-            for ty in js_keys(types) {
-                if let Some(value) = pred.string(types, ty, "project-management.branch-types", true)
-                {
-                    out.insert(ty.clone(), value.into());
-                }
-            }
-
-            branch_types = Some(out);
-        } else {
-            pred.add(
-                "project-management.branch-types",
-                "expected a mapping of item type to branch type",
-            );
-        }
-    }
-
-    let (Some(name), Some(project)) = (name, project.filter(|sval| !sval.is_empty())) else {
-        return;
-    };
-    let mut out = Obj::new();
-    out.insert("name".into(), name.into());
-    out.insert("project".into(), project.into());
-
-    for (key, value) in [
-        ("url", &url),
-        ("techDebt", &tech_debt),
-        ("branch", &branch),
-        ("workspace", &workspace),
-        ("issueType", &issue_type),
-    ] {
-        if let Some(val) = present(value.as_ref()) {
-            out.insert(key.into(), val.clone().into());
-        }
-    }
-
-    if let Some(types) = branch_types {
-        out.insert("branchTypes".into(), Value::Object(types));
-    }
-
-    if let Some(jql) = worklist_jql {
-        out.insert("worklistJql".into(), jql.into());
-    }
-
-    if let Some(scope) = worklist_scope {
-        out.insert("worklistScope".into(), scope.into());
-    }
-
-    if let Some(project) = present(worklist_project.as_ref()) {
-        out.insert("worklistProject".into(), project.clone().into());
-    }
-
-    if let Some(statuses) = worklist_statuses {
-        out.insert("worklistStatuses".into(), json!(statuses));
-    }
-
-    config["projectManagement"] = Value::Object(out);
 }
 
 /// `/^(?:[\w.-]+\/)?\d+$/`.
@@ -562,7 +430,11 @@ fn board(pred: &mut Problems, raw: &Obj, config: &mut Value) {
             WORK_STATUSES,
             &format!("board.columns.{name}"),
         ) {
-            config["boardColumns"][name.trim().to_lowercase()] = status.into();
+            put_in(
+                config,
+                &["boardColumns", &name.trim().to_lowercase()],
+                status.into(),
+            );
         }
     }
 }
@@ -587,7 +459,11 @@ fn apps(pred: &mut Problems, raw: &Obj, config: &mut Value) {
         let before = pred.list.len();
 
         if let Some(app) = validate_app(entry, &path, pred) {
-            let id = app["id"].as_str().unwrap_or_default().to_owned();
+            let id = app
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
 
             if seen.contains(&id) {
                 pred.add(&format!("{path}.id"), &format!("duplicate app id '{id}'"));
@@ -601,7 +477,7 @@ fn apps(pred: &mut Problems, raw: &Obj, config: &mut Value) {
         }
     }
 
-    config["apps"] = Value::Array(out);
+    put(config, "apps", Value::Array(out));
 }
 
 fn validate_app(entry: &Obj, path: &str, pred: &mut Problems) -> Option<Value> {
@@ -803,7 +679,7 @@ fn hooks(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     }
 
     if !out.is_empty() {
-        config["hooks"] = Value::Object(out);
+        put(config, "hooks", Value::Object(out));
     }
 }
 
@@ -850,11 +726,11 @@ fn check_scope(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     let max_projects = pred.positive_int(scope, "max-projects", "check-scope", None);
 
     if let Some(mode) = mode {
-        config["checkScope"]["mode"] = mode.into();
+        put_in(config, &["checkScope", "mode"], mode.into());
     }
 
     if let Some(max) = max_projects {
-        config["checkScope"]["maxProjects"] = max.into();
+        put_in(config, &["checkScope", "maxProjects"], max.into());
     }
 }
 
@@ -876,11 +752,11 @@ fn check_changed(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     let test_args = pred.string_list(changed, "test-args", "check-changed");
 
     if let Some(split) = split {
-        config["checkChanged"]["split"] = split.into();
+        put_in(config, &["checkChanged", "split"], split.into());
     }
 
     if let Some(args) = test_args {
-        config["checkChanged"]["testArgs"] = json!(args);
+        put_in(config, &["checkChanged", "testArgs"], json!(args));
     }
 }
 
@@ -919,11 +795,11 @@ fn check_assertions(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bo
     let helpers = pred.string_list(gate, "helpers", "check-assertions");
 
     if let Some(mode) = mode {
-        config["checkAssertions"]["mode"] = mode.into();
+        put_in(config, &["checkAssertions", "mode"], mode.into());
     }
 
     if let Some(helpers) = helpers {
-        config["checkAssertions"]["helpers"] = json!(helpers);
+        put_in(config, &["checkAssertions", "helpers"], json!(helpers));
     }
 }
 
@@ -950,17 +826,21 @@ fn diff(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     };
 
     pred.unknown_keys(diff, DIFF_KEYS, "diff");
-    config["diff"]["generated"] = json!(
-        pred.string_list(diff, "generated", "diff")
-            .unwrap_or_default()
+    put_in(
+        config,
+        &["diff", "generated"],
+        json!(
+            pred.string_list(diff, "generated", "diff")
+                .unwrap_or_default()
+        ),
     );
 
     if let Some(count) = pred.positive_int(diff, "context", "diff", None) {
-        config["diff"]["context"] = count.into();
+        put_in(config, &["diff", "context"], count.into());
     }
 
     if let Some(count) = pred.positive_int(diff, "relaxed-context", "diff", None) {
-        config["diff"]["relaxedContext"] = count.into();
+        put_in(config, &["diff", "relaxedContext"], count.into());
     }
 }
 
@@ -979,7 +859,7 @@ fn agent(pred: &mut Problems, raw: &Obj, config: &mut Value) {
 
     if let Some(zero) = def(settings, "zero-comments") {
         match zero.as_bool() {
-            Some(right) => config["agent"]["zeroComments"] = right.into(),
+            Some(right) => put_in(config, &["agent", "zeroComments"], right.into()),
             None => pred.add("agent.zero-comments", "expected true or false"),
         }
     }
@@ -1004,7 +884,7 @@ fn check_inputs(pred: &mut Problems, raw: &Obj, config: &mut Value) {
                 &format!("check-inputs.{command}"),
                 "expected at least one glob",
             ),
-            Some(globs) => config["checkInputs"][command] = json!(globs),
+            Some(globs) => put_in(config, &["checkInputs", command], json!(globs)),
             None => {}
         }
     }
@@ -1111,7 +991,7 @@ fn mcp_servers_and_buttons(pred: &mut Problems, raw: &Obj, config: &mut Value, r
         }
     }
 
-    config["buttons"] = Value::Array(out);
+    put(config, "buttons", Value::Array(out));
 }
 
 fn commands(pred: &mut Problems, raw: &Obj, config: &mut Value) {
@@ -1134,7 +1014,7 @@ fn commands(pred: &mut Problems, raw: &Obj, config: &mut Value) {
             .string(commands, name, "commands", false)
             .filter(|ch| !ch.is_empty())
         {
-            config["commands"][*name] = command.into();
+            put_in(config, &["commands", *name], command.into());
         }
     }
 }
@@ -1165,24 +1045,46 @@ fn review(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     pred.unknown_keys(review, REVIEW_KEYS, "review");
 
     if let Some(personas) = pred.string_list(review, "personas", "review") {
-        config["review"]["personas"] = json!(personas);
+        put_in(config, &["review", "personas"], json!(personas));
     }
 
-    config["review"]["exclude"] = json!(
-        pred.string_list(review, "exclude", "review")
-            .unwrap_or_default()
+    put_in(
+        config,
+        &["review", "exclude"],
+        json!(
+            pred.string_list(review, "exclude", "review")
+                .unwrap_or_default()
+        ),
     );
-    config["review"]["localDir"] = pred
-        .string(review, "local-dir", "review", false)
-        .unwrap_or_else(|| PERSONA_DIR.into())
-        .into();
-    config["review"]["shipPr"] = bool_or_true(pred, review, "ship-pr", "review").into();
-    config["review"]["maxParallel"] = pred
-        .positive_int(review, "max-parallel", "review", Some(HARNESS_SUBAGENT_CAP))
-        .unwrap_or(0)
-        .into();
-    config["review"]["record"] = bool_or_true(pred, review, "record", "review").into();
-    config["review"]["coderabbit"] = parse_coderabbit(pred, review.get("coderabbit"));
+    put_in(
+        config,
+        &["review", "localDir"],
+        pred.string(review, "local-dir", "review", false)
+            .unwrap_or_else(|| PERSONA_DIR.into())
+            .into(),
+    );
+    put_in(
+        config,
+        &["review", "shipPr"],
+        bool_or_true(pred, review, "ship-pr", "review").into(),
+    );
+    put_in(
+        config,
+        &["review", "maxParallel"],
+        pred.positive_int(review, "max-parallel", "review", Some(HARNESS_SUBAGENT_CAP))
+            .unwrap_or(0)
+            .into(),
+    );
+    put_in(
+        config,
+        &["review", "record"],
+        bool_or_true(pred, review, "record", "review").into(),
+    );
+    put_in(
+        config,
+        &["review", "coderabbit"],
+        parse_coderabbit(pred, review.get("coderabbit")),
+    );
 }
 
 fn parse_coderabbit(pred: &mut Problems, raw: Option<&Value>) -> Value {
@@ -1203,8 +1105,8 @@ fn parse_coderabbit(pred: &mut Problems, raw: Option<&Value>) -> Value {
 
     match def(raw, "enabled") {
         None => {}
-        Some(val @ Value::Bool(_)) => out["enabled"] = val.clone(),
-        Some(Value::String(sval)) if sval == "auto" => out["enabled"] = "auto".into(),
+        Some(val @ Value::Bool(_)) => put(&mut out, "enabled", val.clone()),
+        Some(Value::String(sval)) if sval == "auto" => put(&mut out, "enabled", "auto".into()),
         Some(val) => pred.add(
             "review.coderabbit.enabled",
             &format!("expected true, false or auto (got {})", stringify(val)),
@@ -1221,7 +1123,7 @@ fn parse_coderabbit(pred: &mut Problems, raw: Option<&Value>) -> Value {
         }
     }
 
-    out["flags"] = json!(flags);
+    put(&mut out, "flags", json!(flags));
 
     if let Some(count) = pred.positive_int(
         raw,
@@ -1229,7 +1131,7 @@ fn parse_coderabbit(pred: &mut Problems, raw: Option<&Value>) -> Value {
         "review.coderabbit",
         Some(MAX_CODERABBIT_TIMEOUT_SECONDS),
     ) {
-        out["timeoutSeconds"] = count.into();
+        put(&mut out, "timeoutSeconds", count.into());
     }
 
     out
@@ -1261,7 +1163,7 @@ fn ci(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         pred.pattern_ok(gate);
     }
 
-    config["ci"]["gates"] = json!(gates);
+    put_in(config, &["ci", "gates"], json!(gates));
 }
 
 fn loop_config(pred: &mut Problems, raw: &Obj, config: &mut Value) {
@@ -1275,14 +1177,18 @@ fn loop_config(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     pred.unknown_keys(lp, &["pr", "approve"], "loop");
 
     match def(lp, "approve") {
-        None => config["loop"]["approve"] = "ask".into(),
+        None => put_in(config, &["loop", "approve"], "ask".into()),
         Some(Value::String(sval)) if sval == "ask" || sval == "auto" => {
-            config["loop"]["approve"] = sval.clone().into();
+            put_in(config, &["loop", "approve"], sval.clone().into());
         }
         Some(_) => pred.add("loop.approve", "expected ask or auto"),
     }
 
-    config["loop"]["pr"] = bool_or_true(pred, lp, "pr", "loop").into();
+    put_in(
+        config,
+        &["loop", "pr"],
+        bool_or_true(pred, lp, "pr", "loop").into(),
+    );
 }
 
 fn branch(pred: &mut Problems, raw: &Obj, config: &mut Value) {
@@ -1298,9 +1204,9 @@ fn branch(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     pred.unknown_keys(right, &["unique"], "branch");
 
     match def(right, "unique") {
-        None => config["branch"]["unique"] = "collision".into(),
+        None => put_in(config, &["branch", "unique"], "collision".into()),
         Some(Value::String(sval)) if matches!(sval.as_str(), "collision" | "always" | "never") => {
-            config["branch"]["unique"] = sval.clone().into();
+            put_in(config, &["branch", "unique"], sval.clone().into());
         }
         Some(_) => pred.add("branch.unique", "expected collision, always, never"),
     }
@@ -1330,10 +1236,10 @@ fn icebox(pred: &mut Problems, raw: &Obj, config: &mut Value) {
         }
     }
 
-    config["icebox"]["prune"] = json!(prune);
+    put_in(config, &["icebox", "prune"], json!(prune));
 
     if let Some(days) = pred.positive_int(icebox, "idle-days", "icebox", None) {
-        config["icebox"]["idleDays"] = days.into();
+        put_in(config, &["icebox", "idleDays"], days.into());
     }
 }
 
@@ -1362,10 +1268,14 @@ fn pre_commit(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     let run = pred.string(pre, "run", "pre-commit", false);
     let skips = skip.and_then(Value::as_bool).unwrap_or(true);
 
-    config["preCommit"] = match run {
-        None => json!({ "skip": skips }),
-        Some(run) => json!({ "skip": skips, "run": run }),
-    };
+    put(
+        config,
+        "preCommit",
+        match run {
+            None => json!({ "skip": skips }),
+            Some(run) => json!({ "skip": skips, "run": run }),
+        },
+    );
 }
 
 fn parse_ide(pred: &mut Problems, raw: Option<&Value>) -> Option<Obj> {
@@ -1425,7 +1335,7 @@ fn shell(pred: &mut Problems, raw: &Obj, config: &mut Value) {
         Value::String(sval) if sval.is_empty() => {
             pred.add("shell", "expected a non-empty string or a mapping");
         }
-        Value::String(sval) => config["shell"] = json!({ "enter": sval, "key": [] }),
+        Value::String(sval) => put(config, "shell", json!({ "enter": sval, "key": [] })),
         Value::Object(shell) => {
             pred.unknown_keys(shell, SHELL_KEYS, "shell");
             let enter = pred.string(shell, "enter", "shell", true);
@@ -1443,10 +1353,10 @@ fn shell(pred: &mut Problems, raw: &Obj, config: &mut Value) {
                 let mut spec = json!({ "enter": enter, "key": key });
 
                 if let Some(env) = present(env.as_ref()) {
-                    spec["env"] = env.clone().into();
+                    put(&mut spec, "env", env.clone().into());
                 }
 
-                config["shell"] = spec;
+                put(config, "shell", spec);
             }
         }
         _ => pred.add(
@@ -1458,7 +1368,7 @@ fn shell(pred: &mut Problems, raw: &Obj, config: &mut Value) {
 
 fn set_queue(config: &mut Value, field: &str, value: Option<i64>) {
     if let Some(val) = value {
-        config["checkQueue"][field] = val.into();
+        put_in(config, &["checkQueue", field], val.into());
     }
 }
 
@@ -1507,7 +1417,7 @@ fn check_queue(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         set_queue(config, "maxTimeoutSeconds", val);
 
         if let Some(rules) = parse_timeout_rules(pred, queue) {
-            config["checkQueue"]["timeoutRules"] = Value::Array(rules);
+            put_in(config, &["checkQueue", "timeoutRules"], Value::Array(rules));
         }
     }
 
@@ -1519,22 +1429,26 @@ fn check_queue(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     set_queue(config, "skipQueueSeconds", val);
 
     if let Some(reuse) = pred.bool(queue, "reuse-ref-checks", path) {
-        config["checkQueue"]["reuseRefChecks"] = reuse.into();
+        put_in(config, &["checkQueue", "reuseRefChecks"], reuse.into());
     }
 
     if let Some(dirs) = pred.string_list(queue, "bin-dirs", path) {
-        config["checkQueue"]["binDirs"] = json!(dirs);
+        put_in(config, &["checkQueue", "binDirs"], json!(dirs));
     }
 
     let priority = pred.string(queue, "priority", path, false);
     let rules = parse_priority_rules(pred, queue);
 
     if let Some(priority) = present(priority.as_ref()) {
-        config["checkQueue"]["priority"] = priority.clone().into();
+        put_in(config, &["checkQueue", "priority"], priority.clone().into());
     }
 
     if let Some(rules) = rules {
-        config["checkQueue"]["priorityRules"] = Value::Array(rules);
+        put_in(
+            config,
+            &["checkQueue", "priorityRules"],
+            Value::Array(rules),
+        );
     }
 }
 
