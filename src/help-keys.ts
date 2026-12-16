@@ -4,7 +4,7 @@ import { Keyset, legendEntries, type LegendEntry } from "./keys";
 import { ORCHESTRATION_TABS, orchestrationTab } from "./orchestration";
 import { LOCAL_REVIEW_LABELS } from "./local-review-view";
 import { ACTION_KEY, WATCH_KEY } from "./pr-stage";
-import { ARTIFACTS_KEY, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, REVIEW_KEY, SORT_KEY } from "./sidebar-keys";
+import { ARTIFACTS_KEY, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, GROUP_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, REVIEW_KEY, SORT_KEY } from "./sidebar-keys";
 
 /** The sidebar help panel's groups: every key comes from a constant or the shared `Keyset`, so help follows a rebind. */
 
@@ -53,6 +53,10 @@ const SUBVIEWS: readonly PaneHelp[] = [
   { pane: "worklist", title: "Tickets · frozen", entries: legendEntries(Keyset.frozen, { freeze: "thaw", view: "tickets" }) },
 ];
 
+/** The sidebar's groups, with `GROUP_KEY` in its List group when `groupKey` (a decorator gives groups, so the key does something). */
+const sidebarGroups = (groupKey: boolean): readonly HelpGroup[] =>
+  groupKey ? SIDEBAR_GROUPS.map((g) => (g.title === "List" ? { ...g, entries: [...g.entries, entry(GROUP_KEY, "group by decorator / lanes")] } : g)) : SIDEBAR_GROUPS;
+
 /** The binding pane behind each pane's main help group; sub-views list none of their own. */
 const BOUND_PANE = new Map<string, BindingPane>([
   ["worklist", "tickets"],
@@ -62,9 +66,9 @@ const BOUND_PANE = new Map<string, BindingPane>([
 /**
  * The groups to list for the tab `tab`: an orchestration tab's own pane first (with its sub-views), then the sidebar's keys,
  * then the other panes; a workspace tab has no pane, so the sidebar's keys lead. The root config's `bindings` follow the
- * keys of their pane, and the sidebar's get a group of their own.
+ * keys of their pane, and the sidebar's get a group of their own. `groupKey` lists the decorator group key.
  */
-export function helpGroups(tab?: string, bindings?: Bindings): HelpGroup[] {
+export function helpGroups(tab?: string, bindings?: Bindings, { groupKey = false }: { groupKey?: boolean } = {}): HelpGroup[] {
   const pane = tab === undefined ? undefined : orchestrationTab(tab)?.pane;
   const known = new Set(ORCHESTRATION_TABS.flatMap((t) => (t.pane ? [t.pane] : [])));
 
@@ -79,7 +83,7 @@ export function helpGroups(tab?: string, bindings?: Bindings): HelpGroup[] {
   const rest = all.filter((p) => p.pane !== pane);
 
   const sidebarBound = bindingEntries(paneBindings(bindings, "sidebar"));
-  const sidebar = sidebarBound.length ? [...SIDEBAR_GROUPS, { title: "Bindings", entries: sidebarBound }] : SIDEBAR_GROUPS;
+  const sidebar = sidebarBound.length ? [...sidebarGroups(groupKey), { title: "Bindings", entries: sidebarBound }] : sidebarGroups(groupKey);
 
   return [...mine, ...sidebar, ...rest].map(({ title, entries }) => ({ title, entries }));
 }

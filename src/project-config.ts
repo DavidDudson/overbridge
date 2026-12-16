@@ -1412,7 +1412,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "tmux-conf", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours", "check-wake", "rust", "bindings"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "tmux-conf", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours", "check-wake", "rust", "decorators", "bindings"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -2093,9 +2093,82 @@ export interface RootLayers {
   /** The root `rust` block: which surfaces the Rust port answers. Every surface `off` is the TypeScript-only rollback. */
   rust: RustConfig;
   workingHours?: WorkingHours;
+  /** The root `decorators`: commands that add badges, a sort and groups to the sidebar's workspace cards. Unset when none are configured. */
+  decorators?: DecoratorSpec[];
   /** `bindings`: per pane, a free key mapped to a command or a text for an agent; unset when the block is absent or empty. */
   bindings?: Bindings;
 }
+
+/** One root `decorators` entry (`src/decorators.ts`): a command the sidebar runs with its workspaces on stdin. */
+export interface DecoratorSpec {
+  /** Names its sort mode and group view, and its record file (`<meta>/decorators/<id>.json`). */
+  id: string;
+  /** Run with `sh -c` in the root, the workspaces as JSON on stdin. */
+  run: string;
+  timeoutSeconds: number;
+  /** Rerun at most this often while the workspaces it was given are unchanged. */
+  refreshSeconds: number;
+  /** The order of the groups it names; groups it names but does not list follow by name. */
+  groups?: string[];
+}
+
+export const DECORATOR_KEYS = ["id", "run", "timeout-seconds", "refresh-seconds", "groups"];
+export const DECORATOR_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+export const DEFAULT_DECORATOR_TIMEOUT_SECONDS = 10;
+export const MAX_DECORATOR_TIMEOUT_SECONDS = 120;
+export const DEFAULT_DECORATOR_REFRESH_SECONDS = 60;
+
+/** The root `decorators` list; ids must be unique. An entry with a problem is left out (and the problem reported). */
+function parseDecorators(p: Problems, raw: Json | undefined): DecoratorSpec[] {
+  if (raw === undefined || raw === null) return [];
+
+  if (!Array.isArray(raw)) {
+    p.add("decorators", "expected a list of { id, run, timeout-seconds?, refresh-seconds?, groups? }");
+
+    return [];
+  }
+
+  const seen = new Set<string>();
+
+  return raw.flatMap((entry, i): DecoratorSpec[] => {
+    const at = `decorators[${i}]`;
+
+    if (!isRecord(entry)) {
+      p.add(at, "expected a mapping with id and run");
+
+      return [];
+    }
+
+    p.unknownKeys(entry, DECORATOR_KEYS, at);
+    const id = p.string(entry, "id", at, true);
+    const run = p.string(entry, "run", at, true);
+    const timeoutSeconds = p.positiveInt(entry, "timeout-seconds", at, MAX_DECORATOR_TIMEOUT_SECONDS) ?? DEFAULT_DECORATOR_TIMEOUT_SECONDS;
+    const refreshSeconds = p.positiveInt(entry, "refresh-seconds", at) ?? DEFAULT_DECORATOR_REFRESH_SECONDS;
+    const groups = p.stringList(entry, "groups", at);
+
+    if (id === undefined || run === undefined) return [];
+
+    if (!DECORATOR_ID_RE.test(id)) {
+      p.add(`${at}.id`, `expected letters, digits, '.', '_' or '-', starting with a letter or digit (got ${JSON.stringify(id)})`);
+
+      return [];
+    }
+
+    if (seen.has(id)) {
+      p.add(`${at}.id`, `'${id}' is already the id of another decorator`);
+
+      return [];
+    }
+
+    seen.add(id);
+    const spec: DecoratorSpec = { id, run, timeoutSeconds, refreshSeconds };
+
+    if (groups?.length) spec.groups = groups;
+
+    return [spec];
+  });
+}
+
 
 const WORKING_HOURS_KEYS = ["days", "start", "end", "breaks"];
 const BREAK_KEYS = ["start", "end"];
@@ -2663,6 +2736,12 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
 
   if (workingHours) {
     layers.workingHours = workingHours;
+  }
+
+  const decorators = parseDecorators(p, raw.decorators);
+
+  if (decorators.length) {
+    layers.decorators = decorators;
   }
 
   const bindings = parseBindings(p, raw.bindings);

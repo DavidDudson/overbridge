@@ -21,6 +21,12 @@ export const KILL_KEY = keyOf(Action.Delete);
 /** Cycles how the workspaces are ordered: a-z, by status, by age. */
 export const SORT_KEY = keyOf(Action.Sort);
 
+/**
+ * Switches the Workspaces frame between the lanes and each decorator's groups (`src/decorators.ts`); only while a
+ * decorator gives groups. `b`, as the Stats tab's group-by key.
+ */
+export const GROUP_KEY = "b";
+
 /** Toggles the focused list: only the workspaces that want you, have stopped, or are review environments. */
 export const FOCUS_KEY = "f";
 
