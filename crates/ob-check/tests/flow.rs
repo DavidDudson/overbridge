@@ -8,15 +8,18 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 use support::Fixture;
 
+/// The script's path relative to the worktree. The command text is classified by word, so an
+/// absolute path under a `/build/` temp dir (the nix sandbox's) would turn a plain command
+/// into a `build` one.
 fn counted(f: &Fixture, name: &str, extra: &str) -> String {
     let counter = f.root().join("scripts").join(format!("{name}.count"));
 
     f.script(
         name,
         &format!("echo ran >> {}\n{extra}\n", counter.display()),
-    )
-    .to_string_lossy()
-    .into_owned()
+    );
+
+    format!("../../scripts/{name}")
 }
 
 #[rstest]
