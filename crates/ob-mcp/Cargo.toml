@@ -17,6 +17,7 @@ name = "ob-mcp"
 path = "src/main.rs"
 
 [dependencies]
+getrandom.workspace = true
 ob-cli = { path = "../ob-cli" }
 ob-history-native = { path = "../ob-history-native" }
 regress.workspace = true

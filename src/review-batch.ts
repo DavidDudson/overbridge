@@ -1,7 +1,7 @@
-import { isNumber } from "./util";
+import { isNumber, isRecord } from "./util";
 import { ciFromRollup } from "./pr-look";
 import { pendingChecks } from "./ci-gate";
-import type { PrRow } from "./pr-rows";
+import type { PrReview, PrRow } from "./pr-rows";
 import { reviewerStatuses, type ReviewerView, countUnresolved } from "./reviewers";
 
 /**
@@ -19,7 +19,7 @@ const PR_FIELDS = `
     ... on Bot { login }
     ... on Team { slug organization { login } }
   } } }
-  latestReviews(first: 20) { nodes { author { login } state submittedAt url } }
+  latestReviews(first: 20) { nodes { author { login } state submittedAt url commit { oid } } }
   comments(last: 30) { nodes { author { login } body createdAt url } }
   reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { author { login } } } } }
   commits(last: 1) { nodes { commit { statusCheckRollup {
@@ -76,7 +76,7 @@ export interface Node {
   author?: { login?: string } | null;
   repository: { nameWithOwner: string };
   reviewRequests?: { nodes?: { requestedReviewer?: Reviewer | null }[] };
-  latestReviews?: { nodes?: { author?: { login?: string }; state?: string; submittedAt?: string; url?: string }[] };
+  latestReviews?: { nodes?: { author?: { login?: string }; state?: string; submittedAt?: string; url?: string; commit?: { oid?: string } | null }[] };
   comments?: { nodes?: { author?: { login?: string }; body?: string; createdAt?: string; url?: string }[] };
   reviewThreads?: { nodes?: Parameters<typeof countUnresolved>[0] };
   commits?: { nodes?: { commit?: { statusCheckRollup?: { state?: string; contexts?: { pageInfo?: { hasNextPage?: boolean }; nodes?: Context[] } } | null } }[] };
@@ -95,6 +95,20 @@ export function requestedOf(node: Node, me: string): Requested {
   const teams = reviewers.flatMap((r) => (r.slug ? [`${r.organization?.login ?? ""}/${r.slug}`.replace(/^\//, "")] : []));
 
   return { direct, teams };
+}
+
+/** Each reviewer's latest review as a row keeps it: who, what they said, when, and the commit they reviewed (for decorators). */
+export function reviewsOf(node: Node): PrReview[] {
+  // a node that is not an object (a ghost's null) is skipped, as the Rust read skips it
+  return (node.latestReviews?.nodes ?? []).filter((n) => isRecord(n)).map((n) => {
+    const review: PrReview = { author: n.author?.login ?? "", state: n.state ?? "" };
+
+    if (n.submittedAt) review.submittedAt = n.submittedAt;
+
+    if (n.commit?.oid) review.commit = n.commit.oid;
+
+    return review;
+  });
 }
 
 /** One search result as a row. */
@@ -146,6 +160,9 @@ export function rowFromNode(node: Node, me: string): PrRow {
   if (node.reviewDecision) row.decision = node.reviewDecision;
 
   if (!direct) row.via = requested.teams.join(", ");
+  const reviews = reviewsOf(node);
+
+  if (reviews.length) row.reviews = reviews;
 
   return row;
 }

@@ -9,6 +9,7 @@ import { REVIEWER_LOOK, type ReviewerStatus } from "./reviewers";
 import { bold, boxBottom, boxRow, boxTop, type Color, colorize, dim, fit, inverse } from "./term";
 import { ICON } from "./icons";
 import { prsIn, stackPrefix, withLayers, withoutLayers } from "./pr-stacks";
+import { type FieldColumn, fieldColumns, type ListDecor, paintedTail, plainCell, type RowDecor, titleCell } from "./decor-lists";
 
 /** How the reviews are ordered until the user cycles it: what needs doing first. */
 export const DEFAULT_REVIEWS_SORT: SortMode = "status";
@@ -151,20 +152,30 @@ interface Part {
   color?: Color | undefined;
 }
 
-/** One table row: coloured cells, or plain text in inverse when selected. A draft or a silenced row is dim. */
-export function rowText(r: PrRow, cols: readonly Column[], inner: number, selected: boolean, now: number, animated: boolean, silenced = false): string {
+/**
+ * One table row: coloured cells, or plain text in inverse when selected. A draft or a silenced row is dim. A decorator's
+ * `fields` columns come before the title and its badges after it, each badge in its own colour.
+ */
+export function rowText(r: PrRow, cols: readonly Column[], inner: number, selected: boolean, now: number, animated: boolean, silenced = false, fields: readonly FieldColumn[] = [], extra?: RowDecor): string {
   const cells = cellsFor(r, now, animated);
-  const titleWidth = Math.max(1, inner - cols.reduce((n, c) => n + c.width + 1, 0));
-  const parts: Part[] = [...cols.map((c) => ({ text: fit(cells[c.key].text, c.width), color: cells[c.key].color })), { text: fit(silencedTitle(`${stackPrefix(r)}${r.title}`, silenced), titleWidth) }];
+  const titleWidth = Math.max(1, inner - cols.reduce((n, c) => n + c.width + 1, 0) - fields.reduce((n, c) => n + c.width + 1, 0));
+  const titled = titleCell(silencedTitle(`${stackPrefix(r)}${r.title}`, silenced), extra?.badges ?? [], titleWidth);
+  const parts: Part[] = [...cols.map((c) => ({ text: fit(cells[c.key].text, c.width), color: cells[c.key].color })), ...fields.map((c) => ({ text: fit(extra?.fields[c.name] ?? "", c.width) })), { text: titled.title }];
 
-  if (selected) return inverse(parts.map((p) => p.text).join(" "));
-  const style = (p: Part) => (r.draft || silenced ? dim(p.color ? colorize(p.text, p.color) : p.text) : p.color ? colorize(p.text, p.color) : p.text);
+  if (selected) return inverse([...parts.slice(0, -1).map((p) => p.text), plainCell(titled)].join(" "));
+  const quiet = r.draft || silenced;
+  const style = (p: Part) => (quiet ? dim(p.color ? colorize(p.text, p.color) : p.text) : p.color ? colorize(p.text, p.color) : p.text);
+  // badges keep their own colours on a row drawn in full; a quiet row dims them with the rest
+  const tail = titled.badges.length ? (quiet ? dim(plainCell(titled).slice(titled.title.length)) : paintedTail(titled)) : "";
 
-  return parts.map(style).join(" ");
+  return `${parts.map(style).join(" ")}${tail}`;
 }
 
-const headerText = (cols: readonly Column[], inner: number) =>
-  dim(fit([...cols.map((c) => c.title.padEnd(c.width)), "title"].join(" "), inner));
+const headerText = (cols: readonly Column[], inner: number, fields: readonly FieldColumn[] = []) =>
+  dim(fit([...cols.map((c) => c.title.padEnd(c.width)), ...fields.map((c) => fit(c.name, c.width)), "title"].join(" "), inner));
+
+/** The decorator columns the reviews table has room for beside `cols`. */
+const decorColumns = (decor: ListDecor | undefined, cols: readonly Column[], inner: number): FieldColumn[] => fieldColumns(decor, inner - cols.reduce((n, c) => n + c.width + 1, 0), MIN_TITLE);
 
 const EMPTY = "nothing waiting for your review";
 
@@ -191,9 +202,10 @@ const scroll = (rows: readonly PrRow[], selected: number, offset: number, body: 
 const legend = (sort: SortMode, bound = "") => [legendOf(Keyset.reviews, { [Action.Enter]: "", [Action.Sort]: `sort: ${SORT_LABEL[sort]}`, [Action.View]: "diff", [Action.Expand]: "stack", [Action.NextTable]: "", [Action.Open]: "web" }), ...(bound ? [bound] : [])].join("   ");
 
 /** The reviews table of the Pull Requests tab as screen rows: the requests asked of you above those asked of your teams, each under its own header. Pure, so it is snapshot-tested. */
-function render(rows: readonly PrRow[], { selected, offset, height, width, message, now, sort = DEFAULT_REVIEWS_SORT, silenced = new Set(), bound = "" }: ViewState): string[] {
+function render(rows: readonly PrRow[], { selected, offset, height, width, message, now, sort = DEFAULT_REVIEWS_SORT, silenced = new Set(), bound = "", decor }: ViewState): string[] {
   const inner = width - 4;
   const cols = columnsFor(inner);
+  const fields = decorColumns(decor, cols, inner);
   const ordered = order(rows);
   const body = Math.max(1, height - CHROME);
   const busy = message.startsWith("refreshing");
@@ -207,7 +219,7 @@ function render(rows: readonly PrRow[], { selected, offset, height, width, messa
 
     const r = ordered[line.row]!;
 
-    return boxRow(rowText(r, cols, inner, line.row === selected, now, true, silenced.has(r.url)));
+    return boxRow(rowText(r, cols, inner, line.row === selected, now, true, silenced.has(r.url), fields, decor?.rows.get(r.url)));
   });
 
   const padding = Array.from({ length: body - visible.length }, (_, i) => boxRow(rows.length === 0 && i === 0 ? dim(fit(EMPTY, inner)) : fit("", inner)));
@@ -215,7 +227,7 @@ function render(rows: readonly PrRow[], { selected, offset, height, width, messa
   const { direct, team } = split(rows);
   const parts = [`${prsIn(direct)} ${GROUPS.direct.unit}`, `${prsIn(team)} ${GROUPS.team.unit}`];
 
-  return [boxTop(title, width), boxRow(headerText(cols, inner)), ...drawn, ...padding, boxRow(footer), boxBottom(width, parts.join(" · "), direct.length ? "cyan" : "yellow")];
+  return [boxTop(title, width), boxRow(headerText(cols, inner, fields)), ...drawn, ...padding, boxRow(footer), boxBottom(width, parts.join(" · "), direct.length ? "cyan" : "yellow")];
 }
 
 export const reviewsView: PrView = { order, scroll, render, lineCount: (rows) => linesOf(rows).length, animated: (rows) => rows.some(hasMotion) };

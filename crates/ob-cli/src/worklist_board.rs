@@ -56,6 +56,7 @@ impl Runner for CommandRunner {
         let Some((program, args)) = cmd.split_first() else {
             return failed(String::new());
         };
+        ob_meter::count_spawn(program);
         let spawned = Command::new(program)
             .args(args)
             .stdin(Stdio::null())

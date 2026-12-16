@@ -1211,8 +1211,10 @@ Like hooks, buttons are only read from the root `config.yml`, because `status` r
 ### Decorators
 
 `decorators` in the root `config.yml` adds your own facts to the sidebar's workspace cards: badges on a card's status
-line, a sort order and a grouping. Each decorator is a command; it reads the workspaces as JSON on stdin and prints what
-it adds to each one. Root-only, like `hooks` and `buttons`, since it runs without a key press.
+line, a sort order and a grouping; and, with `lists`, to the Tickets and Pull Requests lists: badges after a row's title
+and columns before it (see [Decorating the Tickets and Pull Requests lists](#decorating-the-tickets-and-pull-requests-lists)).
+Each decorator is a command; it reads a list's rows as JSON on stdin and prints what it adds to each one. Root-only, like
+`hooks` and `buttons`, since it runs without a key press.
 
 ```yaml
 decorators:
@@ -1221,9 +1223,10 @@ decorators:
     timeout-seconds: 10          # optional, default 10, at most 120
     refresh-seconds: 60          # optional, default 60: rerun at most this often while the input is unchanged
     groups: [MINE, REVIEWING, SIDE]   # optional: the order of its groups
+    lists: [workspaces]          # optional, default [workspaces]: also tickets and prs
 ```
 
-Its stdin is `{ "workspaces": [ { "name", "item", "title", "agent", "lane", "repos": [ { "repo", "branch", "pr" } ] } ] }`:
+For the cards, its stdin is `{ "workspaces": [ { "name", "item", "title", "agent", "lane", "repos": [ { "repo", "branch", "pr" } ] } ] }`:
 the workspace cards (not the orchestration tabs, admin workspaces or review environments), with what each card already
 shows. Its stdout is one JSON object of workspace name to `{ badges, sort, group }`, every field optional:
 
@@ -1259,11 +1262,54 @@ A sidebar starts decorators rather than the server because a decorator's input i
 what a card shows, the server's readers lack only the lane. Running them from the server, as a button's `status` runs,
 is a possible follow-up.
 
-`overbridge decorators refresh [id]` asks for a run on the next poll; one asked for while a run is going runs once that
-run ends. So your own `overbridge-<name>` command (see [Extending](#extending)) that changes what its decorator prints,
-such as a note or a priority, calls it to show the change at once. `overbridge decorators` lists each decorator's last
-run, rows and error, and whether a refresh is waiting. `overbridge decorators run <id>` runs one by hand, unless another
-run holds its lock.
+`overbridge decorators refresh [id]` asks for a run on the next poll, of every list the decorator names; one asked for
+while a run is going runs once that run ends. So your own `overbridge-<name>` command (see [Extending](#extending)) that
+changes what its decorator prints, such as a note or a priority, calls it to show the change at once. `overbridge
+decorators` lists each decorator's last run, rows and error per list, and whether a refresh is waiting. `overbridge
+decorators run <id> [--list tickets|prs]` runs one by hand, unless another run holds its lock.
+
+#### Decorating the Tickets and Pull Requests lists
+
+A decorator whose `lists` names `tickets` or `prs` runs once per list it names, each run on that list's rows, with its own
+record (`<meta>/decorators/<id>@<list>.json`; the cards keep `<id>.json`) and lock. The pane that shows the list starts it,
+as a sidebar does for the cards, so a list no pane shows runs nothing. One command can serve several lists:
+`OVERBRIDGE_DECORATOR_LIST` says which list's rows it was given, and so does the stdin's top key.
+
+- **`tickets`**: stdin `{ "tickets": [ { "key", "id", "title", "status", "ready", "repo", "url", "type", "labels", "epic",
+  "epicTitle" } ] }`, every ticket the Tickets tab ranks. A row's key is `key`, the item column's text (`ENG-123`).
+- **`prs`**: stdin `{ "viewer", "prs": [ { "table", "repo", "number", "url", "title", "author", "draft", "head", "decision",
+  "reviews" } ] }`, both tables' rows: `table` is `mine` (my PRs) or `reviews` (the reviews asked of me), `viewer` is who
+  `gh` is signed in as, the login the reviews list was last read for (left out until that list has been read once), and `reviews`, on the reviews table's rows, is each
+  reviewer's latest review: `{ "author", "state", "submittedAt", "commit" }`, the commit being the one reviewed. A row's
+  key is `url`.
+
+Its stdout is one JSON object of row key to `{ badges, fields }`. Badges follow the row's title, as on a card. `fields`
+is up to three `{ "<column>": "<text>" }`; each column name a decorator gives (at most three across them) becomes a column
+before the title, headed by the name (cut to 12 columns, values to 16), and a narrow pane drops the last columns before
+the title gets shorter. A run is due when the list's rows change (in what a decorator reads: a re-rank or a newer update
+time alone reruns nothing), after `refresh-seconds`, or on a refresh. With no decorator naming a list, its pane reads
+nothing and runs nothing. Sorting by a field column comes with the sortable Tickets list.
+
+Two decorators of your own, for example: a re-review marker on a review request whose latest review of yours is not on
+the head commit, and the PR number beside a Jira key in Tickets.
+
+```yaml
+decorators:
+  - id: rereview
+    run: my-prs rereview         # prints { "<url>": { "badges": [{ "text": "⟳ re-review", "color": "yellow" }] } }
+    lists: [prs]
+  - id: pr-of-ticket
+    run: my-prs ticket-prs       # prints { "ENG-39494": { "fields": { "pr": "#4353" } } }
+    lists: [tickets]
+```
+
+```sh
+# my-prs rereview, with jq: a review request whose viewer's latest review is on an older commit
+jq '.viewer as $me | [.prs[] | select(.table == "reviews") | . as $p
+    | ($p.reviews // [] | map(select(.author == $me)) | last) as $r
+    | select($r and $r.commit and $r.commit != $p.head)
+    | { key: $p.url, value: { badges: [{ text: "⟳ re-review", color: "yellow" }] } }] | from_entries'
+```
 
 ### Key bindings
 
@@ -1588,8 +1634,8 @@ Cost in USD comes from the root `config.yml`'s `prices` (`prices: {<model or mod
 
 **Time limits.** Every periodic child and server-side `gh`/`git` read has a limit, in one place (`src/bounded.ts`: `watchdog` and `bounded` send TERM to the child's process group, then KILL after 5 s; a killed child reports exit 124). The root `config.yml`'s `timeouts` block sets them in seconds (`src/timeouts.ts`): `pass-seconds` (reap, priority, usage; default 120), `job-seconds` (watch tick, sweep, reclaim, mention scan; 600), `refresh-seconds` (a pane's refresh child, a CI log download; 180), `gh-seconds` (60), `git-seconds` (30), `query-seconds` (15). `run` in `src/util.ts` stops a command after 15 minutes (a hang backstop; exit 124) unless it passes `timeoutMs`. Children are spawned `detached` where the limit must reach their descendants (the refresh children and passes); `gh`/`git` leaves are signalled directly. `test/bounded-spawns.test.ts` fails when a file gains a spawn with no limit; its allowance lists what stays unbounded on purpose (interactive children, detached launchers) and may only shrink.
 
-**Resource usage series.** The server's usage pass (every 10 s, one process scan) also records, once per `perf.usage-interval-seconds` (root `config.yml`, default 60), one `usage-sample` per workspace (resident memory, CPU share, process count) and one `machine-sample` for the whole machine (CPU, load, memory, swap, PSI where the kernel has it). They live in `<meta>/usage-history/<workspace>.jsonl`, `@machine.jsonl` and `@limits.jsonl` (each cut to its newest half past 3 MB, so the workspace history is never crowded out). `src/usage-series.ts` folds them: time-weighted average, p95 and maximum, and time under pressure, never filling in a gap where the server was down. Memory is the sum of each process's resident set, so pages shared between processes count more than once; CPU is the share over the 10 s before the sample. The Stats tab shows them as the `usage` view (a `top`-style table: memory and CPU now, average, p95 and maximum per workspace, sortable) and the `machine` view (CPU, memory, load and memory-stall sparklines with the time under pressure). The `@limits` series is Claude's usage limits: each interval, when the statusline has written `<meta>/limits.json` since the last record (it writes only while a session runs, so an idle machine adds nothing), a `limit-sample` keeps the percent used and the reset time of the session (five-hour) and weekly windows, at about 130 bytes a record. The folds give the average, p95 and peak percent used, the burn rate (percent per hour over the elapsed part of the newest window, unset in its first tenth) and from it the time to the limit and the percent at the reset. The machine view shows them under the machine's rows, the usage view's detail line shows each window's percent now, peak and burn, `history --by machine` prints them (`--json` under `limits`) and `--by usage` adds the one-line summary. `overbridge history --by usage|machine [--hours n] [--json]` prints the same, and `overbridge stats export` adds a `usage` line per workspace, a `machine` line and a `limit` line per window ([docs/stats-export.md](docs/stats-export.md)).
-**Tool denials.** Every refused tool call is a `denial` record in the workspace's history: when overbridge's guard blocks a call (written by the guard itself), and when Claude's `PostToolUseFailure` hook reports one the permission classifier, a permission rule or you refused (`source` is `guard`, `classifier`, `permission` or `user`; Claude's wording is matched best effort, so a refusal it words differently is counted as an ordinary failure). A record has the time, the tool, a stable `rule` id (`guard:<first words of the reason>`, or `<source>:<tool>` for the others), the reason with its paths, hashes and numbers collapsed, and for Bash the command class. It never keeps the prompt or the command, and for the three sources that are not the guard the reason is fixed wording rather than Claude's text. The Stats tab's **denials** view lists one row per case (source and rule) with its count, workspaces hit and last seen; `s` orders by count, last seen or workspaces hit, `w` cycles the window, and the selected row's reason, tools and workspaces show below it. The dashboard lists the top cases, `overbridge history --by denials` prints the table (a workspace's own summary has `denied` lines too), and `overbridge stats export` writes a `denial` line per case (see [docs/stats-export.md](docs/stats-export.md)). Compare a window before and after a guard change to see whether it cut denials.
+**Resource usage series.** The server's usage pass (every 10 s, one process scan) also records, once per `perf.usage-interval-seconds` (root `config.yml`, default 60), one `usage-sample` per workspace (resident memory, CPU share, process count) and one `machine-sample` for the whole machine (CPU, load, memory, swap, PSI where the kernel has it). They live in `<meta>/usage-history/<workspace>.jsonl`, `@machine.jsonl` and `@limits.jsonl` (each cut to its newest half past 3 MB, so the workspace history is never crowded out). `src/usage-series.ts` folds them: time-weighted average, p95 and maximum, and time under pressure, never filling in a gap where the server was down. Memory is the sum of each process's resident set, so pages shared between processes count more than once; CPU is the share over the 10 s before the sample. The Stats tab shows them as the `usage` view (a `top`-style table: memory and CPU now, average, p95 and maximum per workspace, sortable) and the `machine` view (CPU, memory, load and memory-stall sparklines with the time under pressure). The `@limits` series is Claude's usage limits: each interval, when the statusline has written `<meta>/limits.json` since the last record (it writes only while a session runs, so an idle machine adds nothing), a `limit-sample` keeps the percent used and the reset time of the session (five-hour) and weekly windows, at about 130 bytes a record. The folds give the average, p95 and peak percent used, the burn rate (percent per hour over the elapsed part of the newest window, unset in its first tenth) and from it the time to the limit and the percent at the reset. The machine view shows them under the machine's rows, the usage view's detail line shows each window's percent now, peak and burn, `history --by machine` prints them (`--json` under `limits`) and `--by usage` adds the one-line summary. `overbridge history --by usage|machine [--hours n] [--json]` prints the same, and `ob stats export` adds a `usage` line per workspace, a `machine` line and a `limit` line per window ([docs/stats-export.md](docs/stats-export.md)).
+**Tool denials.** Every refused tool call is a `denial` record in the workspace's history: when overbridge's guard blocks a call (written by the guard itself), and when Claude's `PostToolUseFailure` hook reports one the permission classifier, a permission rule or you refused (`source` is `guard`, `classifier`, `permission` or `user`; Claude's wording is matched best effort, so a refusal it words differently is counted as an ordinary failure). A record has the time, the tool, a stable `rule` id (`guard:<first words of the reason>`, or `<source>:<tool>` for the others), the reason with its paths, hashes and numbers collapsed, and for Bash the command class. It never keeps the prompt or the command, and for the three sources that are not the guard the reason is fixed wording rather than Claude's text. The Stats tab's **denials** view lists one row per case (source and rule) with its count, workspaces hit and last seen; `s` orders by count, last seen or workspaces hit, `w` cycles the window, and the selected row's reason, tools and workspaces show below it. The dashboard lists the top cases, `overbridge history --by denials` prints the table (a workspace's own summary has `denied` lines too), and `ob stats export` writes a `denial` line per case (see [docs/stats-export.md](docs/stats-export.md)). Compare a window before and after a guard change to see whether it cut denials.
 
 Claude's Bash calls keep their command label (the program and, for task runners and tools with subcommands, the task such as `bun test`; every other word is dropped) and Skill calls their skill name, so history can say which commands were slow and which skills ran. `--by commands` lists every Bash and check command (kind, runs, total, mean, worst, failures) and `--by total` adds every workspace together.
 The **Stats** orchestration tab (`overbridge perf`; it was called Performance, and its id stays `@perf`, so a running session, `p`, `overbridge go perf` and the tab's reopen logic are unchanged) has these views, switched with `v`: the **dashboard** (home: sessions, turns, where Claude's time went, time in each tool, Bash by kind, checks, skills and the slowest commands across every workspace; `j`/`k` scroll, `g`/`G` jump), **sessions** (below), **usage** and **machine** (see Resource usage series above) and **commands** (every Bash and check command with its kind, runs, total, mean and worst time; `f` filters Bash or check, `s` orders by total, runs, worst or mean) **tool denials** (below), **errors** (see Engine logs and internal errors) and **procs** (below). The dashboard also has a Time per stage section: for each stage of the sidebar's progress bar, how often it was entered, its wall time and share, turns, tokens, cost, checks, and the time spent waiting on CI, reviewers or you. The sidebar records each move between stages in the workspace's history, and the export has a `stage` line per stretch (see [docs/stats-export.md](docs/stats-export.md)). Sessions shows the same per workspace, busiest first: turns, time in
@@ -1617,7 +1663,7 @@ The call views read what the hook records about each Bash call, never its text: 
 
 #### Stats export
 
-`overbridge stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]` writes the history as JSON lines for the analysis repo (default
+`ob stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]` writes the history as JSON lines for the analysis repo (default
 `.overbridge/export/overbridge-stats.jsonl`, `--out -` for stdout; `--offline` makes no `gh` calls, `--full-commands` keeps whole check command lines). The first line is a manifest with `overbridge_export_version`.
 Then, per workspace session, one OTLP/JSON trace request: a span per turn (OpenTelemetry GenAI `invoke_agent`, with token usage,
 context size and the working/blocked split), a child span per tool call (`execute_tool`) and per wait on the user
@@ -2124,7 +2170,7 @@ Every caught-and-swallowed error and every crash goes through `reportError(compo
 stack frame (a loop writes one record a minute with its count). `overbridge logs ls`, `logs tail [component] [--lines n] [--level l]` and
 `logs path [component]` read the logs and change nothing.
 
-The Stats tab's **errors** view (`v`) lists one row per fingerprint (component, count, workspaces, first and last seen, newest message; `s` orders by count, last seen, first seen or component, `w` cycles the window), with the selected row's stack and failed operation below it. Opening it marks the errors seen: until then a sidebar footer row says how many new ones appeared. `overbridge history --by errors [--json]` prints the same table, and `overbridge stats export` writes an `error` line per fingerprint (see [docs/stats-export.md](docs/stats-export.md)).
+The Stats tab's **errors** view (`v`) lists one row per fingerprint (component, count, workspaces, first and last seen, newest message; `s` orders by count, last seen, first seen or component, `w` cycles the window), with the selected row's stack and failed operation below it. Opening it marks the errors seen: until then a sidebar footer row says how many new ones appeared. `overbridge history --by errors [--json]` prints the same table, and `ob stats export` writes an `error` line per fingerprint (see [docs/stats-export.md](docs/stats-export.md)).
 
 ### Bulk GitHub reads (`overbridge gh`)
 

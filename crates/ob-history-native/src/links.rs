@@ -5,10 +5,17 @@
 //! entry of the wrong type, say, where TypeScript throws and the caller falls back to the snapshot) is `None`, so the
 //! TypeScript command answers.
 
+use std::io::Write;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::Path;
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
+
+use ob_history::num::{js_str, num};
+use ob_history::time::parse_iso;
+
+use crate::Gh;
 
 /// One repo's claim in `state.json`.
 #[derive(Deserialize)]
@@ -31,6 +38,8 @@ pub(crate) struct Sources<'a> {
     pub(crate) meta: &'a Path,
     pub(crate) root: &'a Path,
     pub(crate) slug: &'a dyn Fn(&Path) -> Option<String>,
+    /// Runs `gh` with these arguments for the PR lookups; none leaves the PRs as the snapshot and the top cache know them.
+    pub(crate) gh: Option<Gh<'a>>,
 }
 
 type Obj = Map<String, Value>;
@@ -214,7 +223,7 @@ fn by_number(mut prs: Vec<Obj>) -> Vec<Obj> {
 
 /// `keyOf`: `<slug>#<number>` as JavaScript prints the number.
 fn key_of(slug: &str, n: f64) -> String {
-    format!("{slug}#{}", ob_history::num::js_str(n))
+    format!("{slug}#{}", js_str(n))
 }
 
 /// `providerOf`.
@@ -343,12 +352,257 @@ fn claim_link(
     Some(link)
 }
 
-/// `withNoted` over a repo's PRs, then `byNumber`.
-fn with_greens(mut repo: Obj, noted: &Obj) -> Option<Value> {
+const PR_FIELDS: &str =
+    "mergedAt,createdAt,url,state,isDraft,author,reviews,commits,statusCheckRollup";
+
+fn text_of(o: &Obj, key: &str) -> Option<String> {
+    o.get(key)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
+
+/// `earliest`: the first of the times that parse as dates, as the text it came in.
+fn earliest<'a>(times: impl IntoIterator<Item = Option<&'a str>>) -> Option<String> {
+    let mut best: Option<(f64, &str)> = None;
+
+    for t in times.into_iter().flatten() {
+        if let Some(ms) = parse_iso(t)
+            && best.is_none_or(|(b, _)| ms < b)
+        {
+            best = Some((ms, t));
+        }
+    }
+    best.map(|(_, t)| t.to_owned())
+}
+
+/// `latest`: the last of the times that parse as dates.
+fn latest<'a>(times: impl IntoIterator<Item = Option<&'a str>>) -> Option<String> {
+    let mut best: Option<(f64, &str)> = None;
+
+    for t in times.into_iter().flatten() {
+        if let Some(ms) = parse_iso(t)
+            && best.is_none_or(|(b, _)| ms > b)
+        {
+            best = Some((ms, t));
+        }
+    }
+    best.map(|(_, t)| t.to_owned())
+}
+
+/// The objects in the array field `key` of `raw`; what is not an object is left out.
+fn list<'a>(raw: &'a Obj, key: &str) -> Vec<&'a Obj> {
+    raw.get(key)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object)
+        .collect()
+}
+
+fn str_of<'a>(o: &'a Obj, key: &str) -> Option<&'a str> {
+    o.get(key).and_then(Value::as_str)
+}
+
+/// `rollupGreenAt`: when the newest check finished, if every check on the head commit passed.
+fn rollup_green_at(checks: &[&Obj]) -> Option<String> {
+    if checks.is_empty() {
+        return None;
+    }
+    let outcomes: Vec<String> = checks
+        .iter()
+        .map(|c| {
+            str_of(c, "conclusion")
+                .filter(|s| !s.is_empty())
+                .or_else(|| str_of(c, "state").filter(|s| !s.is_empty()))
+                .unwrap_or_default()
+                .to_uppercase()
+        })
+        .collect();
+    let ok = |o: &String| matches!(o.as_str(), "SUCCESS" | "NEUTRAL" | "SKIPPED");
+
+    if !outcomes.iter().all(ok) || !outcomes.iter().any(|o| o == "SUCCESS") {
+        return None;
+    }
+    latest(checks.iter().map(|c| str_of(c, "completedAt")))
+}
+
+/// `lifecycleOf`: the lifecycle facts of a `gh pr view` reply, in the order the TypeScript sets them. `events` are the ready-for-review
+/// times, none when they could not be read.
+fn lifecycle_of(raw: &Obj, events: Option<&[String]>) -> Vec<(&'static str, Value)> {
+    let created = text_of(raw, "createdAt");
+    let own = raw
+        .get("author")
+        .and_then(Value::as_object)
+        .and_then(|a| str_of(a, "login"))
+        .filter(|s| !s.is_empty());
+    let reviews: Vec<&Obj> = list(raw, "reviews")
+        .into_iter()
+        .filter(|r| str_of(r, "state") != Some("PENDING"))
+        .filter(|r| {
+            own.is_none_or(|me| {
+                r.get("author")
+                    .and_then(Value::as_object)
+                    .and_then(|a| str_of(a, "login"))
+                    != Some(me)
+            })
+        })
+        .collect();
+    let commits: Vec<Option<&str>> = list(raw, "commits")
+        .into_iter()
+        .map(|c| str_of(c, "committedDate"))
+        .collect();
+    let ready = events.and_then(|e| {
+        earliest(e.iter().map(|t| Some(t.as_str()))).or_else(|| {
+            if raw.get("isDraft") == Some(&Value::Bool(true)) {
+                None
+            } else {
+                created.clone()
+            }
+        })
+    });
+    let first_review = earliest(reviews.iter().map(|r| str_of(r, "submittedAt")));
+    let approved = earliest(
+        reviews
+            .iter()
+            .filter(|r| str_of(r, "state") == Some("APPROVED"))
+            .map(|r| str_of(r, "submittedAt")),
+    );
+    let first_commit = earliest(commits.iter().copied());
+    let green = rollup_green_at(&list(raw, "statusCheckRollup"));
+    let mut out = Vec::new();
+
+    for (key, v) in [
+        ("readyAt", ready),
+        ("firstReviewAt", first_review),
+        ("approvedAt", approved),
+        ("firstCommitAt", first_commit),
+        ("firstGreenAt", green),
+    ] {
+        if let Some(v) = v {
+            out.push((key, Value::from(v)));
+        }
+    }
+
+    if !commits.is_empty() {
+        out.push(("commits", Value::from(commits.len())));
+
+        if let Some(opened) = created.as_deref().and_then(parse_iso) {
+            let after = commits
+                .iter()
+                .filter(|c| {
+                    c.filter(|c| !c.is_empty())
+                        .and_then(parse_iso)
+                        .is_some_and(|t| t > opened)
+                })
+                .count();
+
+            out.push(("commitsAfterOpen", Value::from(after)));
+        }
+    }
+    out
+}
+
+/// `prState`.
+fn pr_state(state: Option<&str>, draft: bool) -> &'static str {
+    match state {
+        Some("MERGED") => "merged",
+        Some("CLOSED") => "closed",
+        Some("OPEN") if draft => "draft",
+        Some("OPEN") => "open",
+        _ => "unknown",
+    }
+}
+
+/// `enrich`: a PR's url, state, merge time and lifecycle from `gh pr view`. A failed lookup leaves it as it was.
+fn enrich(mut pr: Obj, slug: &str, gh: Gh<'_>, noted: &Obj, now: f64) -> Obj {
+    let Some(n) = number(&pr) else {
+        return pr;
+    };
+    let number_text = js_str(n);
+    let Some(reply) = gh(&["pr", "view", &number_text, "-R", slug, "--json", PR_FIELDS]) else {
+        return pr;
+    };
+    let Ok(Value::Object(raw)) = serde_json::from_str::<Value>(&reply) else {
+        return pr;
+    };
+
+    if let Some(url) = text_of(&raw, "url") {
+        pr.insert("url".to_owned(), Value::from(url));
+    }
+
+    if let Some(created) = text_of(&raw, "createdAt") {
+        pr.insert("createdAt".to_owned(), Value::from(created));
+    }
+
+    if let Some(merged) = text_of(&raw, "mergedAt") {
+        pr.insert("mergedAt".to_owned(), Value::from(merged));
+    }
+    let draft = raw.get("isDraft") == Some(&Value::Bool(true));
+
+    pr.insert(
+        "state".to_owned(),
+        Value::from(pr_state(text_of(&raw, "state").as_deref(), draft)),
+    );
+    let events = gh(&[
+        "api",
+        &format!("repos/{slug}/issues/{number_text}/events"),
+        "--paginate",
+        "--jq",
+        r#".[] | select(.event=="ready_for_review") | .created_at"#,
+    ])
+    .map(|out| {
+        out.lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    });
+    let found = lifecycle_of(&raw, events.as_deref());
+    let found_green = found
+        .iter()
+        .find(|(k, _)| *k == "firstGreenAt")
+        .and_then(|(_, v)| v.as_str().map(str::to_owned));
+    // the first green the server noted wins when it is earlier: the head may have been green before a later push
+    let green = earliest([
+        pr.get("firstGreenAt").and_then(Value::as_str),
+        noted.get(&key_of(slug, n)).and_then(Value::as_str),
+        found_green.as_deref(),
+    ]);
+
+    for (k, v) in found {
+        pr.insert(k.to_owned(), v);
+    }
+
+    if let Some(g) = green {
+        pr.insert("firstGreenAt".to_owned(), Value::from(g));
+    }
+
+    if events.is_some() {
+        pr.insert("lifecycleAt".to_owned(), num(now));
+    }
+    pr
+}
+
+/// `withNoted` (or `enrich`, for a PR whose lifecycle is not known yet) over a repo's PRs, then `byNumber`.
+fn with_greens(mut repo: Obj, noted: &Obj, gh: Option<Gh<'_>>, now: f64) -> Option<Value> {
     let slug = repo.get("slug").and_then(Value::as_str).map(str::to_owned);
     let mut prs = Vec::new();
 
     for mut p in objects(Some(&Value::Object(repo.clone())), "prs")? {
+        let state = p.get("state").and_then(Value::as_str);
+        let wants_lookup = state != Some("merged")
+            || p.get("mergedAt")
+                .is_none_or(|v| v.is_null() || v.as_str() == Some(""))
+            || p.get("lifecycleAt").is_none_or(Value::is_null);
+
+        if let (Some(run), Some(s)) = (gh, slug.as_deref().filter(|s| !s.is_empty()))
+            && wants_lookup
+            && state != Some("closed")
+        {
+            prs.push(enrich(p, s, run, noted, now));
+            continue;
+        }
         let green = slug
             .as_deref()
             .zip(number(&p))
@@ -442,17 +696,14 @@ pub(crate) fn read_links(
     let noted = greens(src.meta);
     let full = repos
         .into_iter()
-        .map(|(_, r)| with_greens(r, &noted))
+        .map(|(_, r)| with_greens(r, &noted, src.gh, now))
         .collect::<Option<Vec<_>>>()?;
     let items = items_of(old.as_ref(), &cache)?;
     let mut links = Obj::new();
 
     links.insert("v".to_owned(), Value::from(1));
     links.insert("ws".to_owned(), Value::from(ws));
-    links.insert(
-        "observedAt".to_owned(),
-        serde_json::Number::from_f64(now).map_or(Value::Null, Value::Number),
-    );
+    links.insert("observedAt".to_owned(), num(now));
     links.insert(
         "agent".to_owned(),
         Value::from(state.agent.unwrap_or("claude")),
@@ -471,6 +722,36 @@ pub(crate) fn read_links(
         links.insert("created".to_owned(), Value::from(created));
     }
     Some(Value::Object(links))
+}
+
+/// `writeSnapshot`: keep `links` for `ws`, by rename, so a reader never sees half a file.
+pub(crate) fn write_snapshot(meta: &Path, ws: &str, links: &Value) -> std::io::Result<()> {
+    let dir = meta.join("links");
+
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)?;
+    let file = dir.join(format!("{}.json", safe(ws)));
+    let tmp = dir.join(format!("{}.json.{}.tmp", safe(ws), std::process::id()));
+    let mut out = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&tmp)?;
+
+    let text = serde_json::to_string(links)?;
+    let done = out
+        .write_all(text.as_bytes())
+        .and_then(|()| std::fs::rename(&tmp, file));
+
+    drop(out);
+    if done.is_err() {
+        std::fs::remove_file(&tmp).unwrap_or_default();
+    }
+
+    done
 }
 
 /// `ownerRepo`: `owner/name` of a GitHub remote URL (ssh or https).

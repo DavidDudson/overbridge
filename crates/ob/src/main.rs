@@ -41,6 +41,11 @@ fn main() -> Result<()> {
         std::process::exit(code);
     }
 
+    // stats export is always native too: the TypeScript command is gone
+    if let Some(code) = stats(&args) {
+        std::process::exit(code);
+    }
+
     if !kill && let Some(text) = native(&args) {
         return std::io::stdout()
             .write_all(text.as_bytes())
@@ -74,6 +79,13 @@ fn mode_of(env: &Env) -> ob::Mode {
     effective_cli_mode(&env.root, std::env::var_os(CLI_MODE_VAR).as_ref())
 }
 
+/// Epoch milliseconds now.
+fn epoch_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
 /// Run `ob check` in Rust when `rust.cli` is `on`: the exit code, or None to run the TypeScript CLI (nothing was printed).
 fn check(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
@@ -93,10 +105,29 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
             .map(|a| a.to_str().map(str::to_owned))
             .collect::<Option<_>>()?;
 
-        return match ob_cli::refresh::run(&env, &GitCli, &all, &mut log) {
+        let mut serve = || match ob_cli::refresh::run(&env, &GitCli, &all, &mut log) {
             ob_cli::refresh::Exit::Code(code) => Some(code),
             ob_cli::refresh::Exit::Fallback => None,
         };
+        let Some(job) = ob_cli::refresh::job_of(&all) else {
+            return serve();
+        };
+
+        // the TypeScript CLI records its own row when this falls back, so only a run served here is recorded
+        return ob_job::timed(
+            &env.meta(),
+            job,
+            epoch_ms,
+            |e| {
+                // a closed stderr cannot be reported anywhere
+                writeln!(
+                    std::io::stderr(),
+                    "overbridge: could not record the job: {e}"
+                )
+                .unwrap_or_default();
+            },
+            serve,
+        );
     }
 
     let words: Vec<String> = args
@@ -170,7 +201,24 @@ fn native(args: &[std::ffi::OsString]) -> Option<String> {
 
 /// `ob history ...`: stdout, stderr and the exit code, or None when `args` is not `history`. Once it is, it always exits.
 fn history(args: &[std::ffi::OsString]) -> Option<i32> {
-    if args.first()? != "history" {
+    served(args, "history", ob_history_native::serve_cli)
+}
+
+/// `ob stats export ...`: as `history`; an export has no TypeScript command to fall back to.
+fn stats(args: &[std::ffi::OsString]) -> Option<i32> {
+    if args.get(1)? != "export" {
+        return None;
+    }
+    served(args, "stats", ob_history_native::serve_export_cli)
+}
+
+/// Run a command `ob_history_native` answers: its stdout, stderr and exit code, or None when `args` does not start with `name`.
+fn served(
+    args: &[std::ffi::OsString],
+    name: &str,
+    serve: fn(&[String], &std::path::Path) -> ob_history_native::Served,
+) -> Option<i32> {
+    if args.first()? != name {
         return None;
     }
     let fail = |message: &str| {
@@ -188,7 +236,7 @@ fn history(args: &[std::ffi::OsString]) -> Option<i32> {
     else {
         return fail("arguments must be valid UTF-8");
     };
-    let served = ob_history_native::serve_cli(&words, &env.meta());
+    let served = serve(&words, &env.meta());
     let mut stdout = std::io::stdout();
 
     // a closed pipe cannot be reported anywhere

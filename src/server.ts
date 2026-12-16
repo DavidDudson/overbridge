@@ -13,9 +13,9 @@ import { defaultSweepDeps, staleCandidates, sweepMerged } from "./merge-sweep";
 import { ghResetLookup, RateBudget, RateGate } from "./rate-limit";
 import { startWatchdog } from "./server-watchdog";
 import { createSweeper } from "./server-sweep";
-import { createExporter, EXPORT_TICK_MS, type ExportJob, type ExportResult } from "./server-export";
+import { createExporter, EXPORT_TICK_MS, type ExportResult } from "./server-export";
 import { rootPerf } from "./perf-deps";
-import { defaultExportPath, type ExportMode, exportStatusFile, newestMtime, readExportStatus, writeExportStatus } from "./export-status";
+import { defaultExportPath, type ExportMode, exportArgs, exportStatusFile, newestMtime, readExportStatus, writeExportStatus } from "./export-status";
 import { historyDir } from "./history";
 import { linksDir } from "./stats-links";
 import { readState, withState } from "./state";
@@ -729,13 +729,23 @@ export const refreshInWorker = (ws: string, prefetched: PrefetchedPrs = {}, o: R
 export const refreshPerfInWorker = (timeoutMs = 30_000): Promise<number> =>
   workerJob("./server-perf-worker.ts", {}, { timeoutMs, label: "perf refresh", fallback: "perf refresh failed", pick: (r) => r.at });
 
-/** Write the stats export in a worker thread: it reads every workspace's history. Resolves with the lines written. */
-export const exportInWorker = (mode: ExportMode, timeoutMs = 120_000): Promise<ExportResult> => {
-  const job: ExportJob = { mode };
+/** Write the stats export with `ob stats export`, a child process: it reads every workspace's history, which must not stall the server. Resolves with the lines written. */
+export async function exportInChild(mode: ExportMode, timeoutMs = 120_000): Promise<ExportResult> {
+  const ob = process.env.OVERBRIDGE_OB || Bun.which("ob");
 
-  // SAFETY: server-export-worker.ts posts an ExportResult as `value` on every ok reply; the reply is not checked here
-  return workerJob("./server-export-worker.ts", job, { timeoutMs, label: `stats export (${mode})`, fallback: "stats export failed", pick: (r) => r.value as ExportResult | undefined });
-};
+  if (!ob) throw new Error("stats export runs `ob`: set OVERBRIDGE_OB or put ob on PATH");
+  const child = Bun.spawn({ cmd: [ob, "stats", "export", ...exportArgs(mode)], stdin: "ignore", stdout: "ignore", stderr: "pipe", timeout: timeoutMs, killSignal: "SIGKILL" });
+  const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited]);
+
+  if (child.signalCode) throw new Error(`stats export (${mode}) killed by ${child.signalCode} (limit ${Math.round(timeoutMs / 1000)} s)`);
+
+  if (code !== 0) throw new Error(stderr.trim().split("\n").pop() || `stats export (${mode}) exited with ${code}`);
+  const written = /^wrote (\d+) lines to /m.exec(stderr);
+
+  if (!written) throw new Error("stats export did not say how many lines it wrote");
+
+  return { lines: Number(written[1]) };
+}
 
 /** One job in a worker thread of `file`: its `{ok, value}` reply, or a rejection with the error text or on timeout. */
 export const workerCall = <T, Message extends object>(file: string, message: Message, timeoutMs = 120_000): Promise<T> =>
@@ -802,7 +812,7 @@ export async function serve(): Promise<void> {
   const exporter = createExporter({
     historyAt: () => newestMtime(historyDir()),
     linksAt: () => newestMtime(linksDir()),
-    run: (mode) => exportInWorker(mode),
+    run: (mode) => exportInChild(mode),
     ghPaused: () => gate.message() !== undefined,
     readStatus: () => readExportStatus(),
     writeStatus: (s) => writeExportStatus(s, exportStatusFile()),

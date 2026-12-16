@@ -1,0 +1,249 @@
+//! Job cost rows for the Rust processes that run a periodic command or pass: the twin of `src/job-record.ts`. A run appends one
+//! `JobRecord` tagged `impl: "rust"` to `<meta>/job-history/server.jsonl`, so `history --by jobs` lists TypeScript and Rust beside
+//! each other. The counters it reads live in `ob-meter`.
+
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+
+use ob_meter::{JobUse, clear_failed, failed};
+use ob_proto::history::{HistoryRecord, HookImpl, JobOutcome, JobRecord};
+use serde_json::Number;
+
+/// Job records are small and old ones matter little (`JOB_HISTORY_MAX_BYTES` in `src/job-record.ts`).
+pub const JOB_HISTORY_MAX_BYTES: u64 = 1024 * 1024;
+
+/// The file the server's jobs share.
+#[must_use]
+pub fn path(meta: &Path) -> PathBuf {
+    meta.join("job-history").join("server.jsonl")
+}
+
+/// The record of one finished run of `job` that took `ms`, at epoch ms `at`, with the process exit code when it has one.
+#[must_use]
+pub fn record(job: &str, ms: u64, ok: bool, exit: Option<i64>, at: u64, used: JobUse) -> JobRecord {
+    JobRecord {
+        at,
+        job: job.to_owned(),
+        ms: Number::from(ms),
+        outcome: if ok {
+            JobOutcome::Ok
+        } else {
+            JobOutcome::Error
+        },
+        exit,
+        cpu_ms: Some(Number::from(used.cpu_ms)),
+        children: Some(used.children),
+        gh: Some(used.gh),
+        impl_: Some(HookImpl::Rust),
+        extra: serde_json::Map::new(),
+    }
+}
+
+/// Append `record` as one line (a single `write`, so a concurrent TypeScript writer never interleaves). Past `max_bytes` the older
+/// half is dropped, as `fileStore` does.
+pub fn append(meta: &Path, record: JobRecord, max_bytes: u64) -> io::Result<()> {
+    let file = path(meta);
+    if let Some(dir) = file.parent() {
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir)?;
+    }
+    let mut line = serde_json::to_string(&HistoryRecord::Job(Box::new(record)))?;
+    line.push('\n');
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(&file)?
+        .write_all(line.as_bytes())?;
+
+    if fs::metadata(&file)?.len() > max_bytes {
+        let text = fs::read_to_string(&file)?;
+        let lines: Vec<&str> = text.lines().filter(|l| !l.is_empty()).collect();
+        let kept = lines.get(lines.len() / 2..).unwrap_or_default();
+        let mut out = kept.join("\n");
+        out.push('\n');
+        let tmp = file.with_extension("jsonl.tmp");
+        fs::write(&tmp, out)?;
+        fs::rename(&tmp, &file)?;
+    }
+    Ok(())
+}
+
+/// Run `run` and record its time, cost (cpu, children, `gh` calls) and outcome under `job`, as `timedPass` does: a non-zero exit
+/// or a `mark_failed` call is an `error` row even when the exit is 0. `now` is the epoch ms clock. `run` returns `None` when it
+/// handed the command to another implementation (the TypeScript CLI records its own row): nothing is written then. A failed
+/// append is reported through `warn` and never changes the exit code.
+pub fn timed(
+    meta: &Path,
+    job: &str,
+    now: impl Fn() -> u64,
+    warn: impl FnOnce(&io::Error),
+    run: impl FnOnce() -> Option<i32>,
+) -> Option<i32> {
+    clear_failed();
+    let start = now();
+    let before = JobUse::now();
+    let code = run()?;
+    let used = JobUse::now().since(before);
+    let end = now();
+    let row = record(
+        job,
+        end.saturating_sub(start),
+        code == 0 && !failed(),
+        Some(i64::from(code)),
+        end,
+        used,
+    );
+
+    if let Err(e) = append(meta, row, JOB_HISTORY_MAX_BYTES) {
+        warn(&e);
+    }
+
+    Some(code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ob_meter::{count_gh, mark_failed};
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+    use std::cell::Cell;
+
+    type Run = fn() -> Option<i32>;
+
+    const USED: JobUse = JobUse {
+        cpu_ms: 12,
+        children: 1,
+        gh: 2,
+    };
+
+    fn rows(meta: &Path) -> Vec<serde_json::Value> {
+        fs::read_to_string(path(meta))
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect()
+    }
+
+    #[rstest]
+    #[case("top-refresh", 40, true, Some(0), r#"{"at":99,"children":1,"cpuMs":12,"exit":0,"gh":2,"impl":"rust","job":"top-refresh","kind":"job","ms":40,"outcome":"ok"}"#)]
+    #[case("usage", 7, false, None, r#"{"at":99,"children":1,"cpuMs":12,"gh":2,"impl":"rust","job":"usage","kind":"job","ms":7,"outcome":"error"}"#)]
+    fn a_run_is_one_rust_job_line(
+        #[case] job: &str,
+        #[case] ms: u64,
+        #[case] ok: bool,
+        #[case] exit: Option<i64>,
+        #[case] expected: &str,
+    ) {
+        let line = serde_json::to_string(&HistoryRecord::Job(Box::new(record(
+            job, ms, ok, exit, 99, USED,
+        ))))
+        .unwrap();
+        let written: serde_json::Value = serde_json::from_str(&line).unwrap();
+        let want: serde_json::Value = serde_json::from_str(expected).unwrap();
+
+        assert_eq!(written, want);
+        assert_eq!(
+            serde_json::from_str::<HistoryRecord>(&line).unwrap(),
+            HistoryRecord::Job(Box::new(record(job, ms, ok, exit, 99, USED)))
+        );
+    }
+
+    #[test]
+    fn appends_lines_and_creates_the_store_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        for at in [1, 2] {
+            append(
+                dir.path(),
+                record("usage", 1, true, None, at, USED),
+                JOB_HISTORY_MAX_BYTES,
+            )
+            .unwrap();
+        }
+        assert_eq!(rows(dir.path()).len(), 2);
+        let mode = fs::metadata(path(dir.path())).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    #[test]
+    fn over_the_cap_the_older_half_goes() {
+        let dir = tempfile::tempdir().unwrap();
+        for at in 1..=4 {
+            append(dir.path(), record("usage", 1, true, None, at, USED), 400).unwrap();
+        }
+        let ats: Vec<u64> = rows(dir.path())
+            .iter()
+            .map(|r| r["at"].as_u64().unwrap())
+            .collect();
+        assert_eq!(ats, [3, 4]);
+    }
+
+    /// One test, because the failed flag and the counters are process-wide.
+    #[test]
+    fn a_timed_run_records_its_exit_cost_and_the_failed_flag() {
+        let dir = tempfile::tempdir().unwrap();
+        let tick = Cell::new(1000_u64);
+        let now = || {
+            tick.set(tick.get() + 50);
+            tick.get()
+        };
+        let runs: [(&str, Run); 4] = [
+            ("ok-job", || {
+                count_gh();
+                Some(0)
+            }),
+            ("failed-job", || Some(2)),
+            ("kept-rows-job", || {
+                mark_failed();
+                Some(0)
+            }),
+            ("fell-back-job", || None),
+        ];
+
+        for (job, run) in runs {
+            timed(dir.path(), job, now, |_| (), run);
+        }
+        // the flag from the last run must not leak into the next
+        assert_eq!(timed(dir.path(), "after", now, |_| (), || Some(0)), Some(0));
+
+        let got: Vec<(String, String, i64, u64)> = rows(dir.path())
+            .iter()
+            .map(|r| {
+                (
+                    r["job"].as_str().unwrap().to_owned(),
+                    r["outcome"].as_str().unwrap().to_owned(),
+                    r["exit"].as_i64().unwrap(),
+                    r["ms"].as_u64().unwrap(),
+                )
+            })
+            .collect();
+
+        assert_eq!(
+            got,
+            [
+                ("ok-job".to_owned(), "ok".to_owned(), 0, 50),
+                ("failed-job".to_owned(), "error".to_owned(), 2, 50),
+                ("kept-rows-job".to_owned(), "error".to_owned(), 0, 50),
+                ("after".to_owned(), "ok".to_owned(), 0, 50),
+            ]
+        );
+        assert_eq!(rows(dir.path())[0]["gh"], 1);
+
+        // a store that cannot be written warns and leaves the exit code alone
+        let blocked = dir.path().join("meta");
+        fs::write(&blocked, "a file where the folder should be").unwrap();
+        let warned = Cell::new(false);
+
+        assert_eq!(
+            timed(&blocked, "x", || 1, |_| warned.set(true), || Some(7)),
+            Some(7)
+        );
+        assert!(warned.get());
+    }
+}

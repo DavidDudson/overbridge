@@ -1,42 +1,62 @@
-# Layer map and core list for `cargo xtask arch` (`just rs-arch`).
+# Layer map and ceilings for `cargo xtask arch` (`just rs-arch`).
 # A crate may depend only on workspace crates in a strictly lower layer (normal and build
-# dependencies; dev-dependencies are free). Layers here are the dependency depth the crates have
-# today; give a crate a higher number to forbid an edge that would point back down.
+# dependencies; dev-dependencies are free). Layers are set by what a crate is for, not by how deep its
+# dependencies run: put a crate in the layer that names its job, and a back-edge then fails the check.
+[layer-names]
+0 = "values: ids, units, wire types and pure parsers; no I/O"
+1 = "ports: adapters to files, processes, git, GitHub, tmux, config and history"
+2 = "policy: decisions and views built on ports"
+3 = "commands: the logic of one CLI command"
+4 = "daemon: obd and what it hosts"
+5 = "clients: the CLI front and the obd client"
+6 = "hooks: binaries the agent runs on every tool call"
+
 [layers]
-# ob depends on ob-check (2) for `ob check`, so it sits one layer above it; nothing depends on ob.
-ob = 3
-ob-check = 2
-ob-cache = 0
-# ob-checkq uses ob-shellview (0) for command words, so it sits one layer above it.
-ob-checkq = 1
-ob-cli = 1
-ob-config = 0
+ob = 5
+ob-cache = 1
+ob-check = 3
+ob-checkq = 2
+ob-cli = 2
+ob-config = 1
 ob-diff = 0
-ob-fs = 0
-ob-gh = 0
-ob-git = 0
-ob-guard = 1
-ob-hook = 5
-ob-history = 0
-ob-history-native = 1
+ob-fs = 1
+ob-gh = 1
+ob-git = 1
+ob-guard = 2
+ob-hook = 6
+ob-history = 1
+ob-history-native = 2
 ob-ids = 0
-ob-mcp = 2            # serves status, config get and repo ls in process through ob-cli (1)
-ob-mux = 0
-ob-proc = 0
-ob-pty = 0
+ob-job = 1
+ob-meter = 0
+ob-mcp = 3
+ob-mux = 1
+ob-proc = 1
+ob-pty = 1
 ob-proto = 0
 ob-shellview = 0
-ob-sweep = 2
-ob-work = 2           # ob-cli (1) for Env, the natural order and the table
 ob-smoke = 0
+ob-sweep = 3
+ob-work = 3
 ob-testkit = 0
-ob-turn = 0
-ob-view = 1
-ob-watch = 1
+ob-turn = 1
+ob-view = 2
+ob-watch = 2
 ob-units = 0
-obd = 3
-obd-client = 4
+obd = 4
+obd-client = 5
 xtask = 0
+
+# Workspace dependencies one crate may have. A crate not listed here may have `default`. A ceiling may go
+# down; one above the real count fails as fan-out-stale, so it is lowered in the same diff.
+[fan-out]
+default = 3
+
+[fan-out.crates]
+ob = 7
+ob-check = 6
+ob-hook = 9
+obd = 12
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
 # mut-self, dyn-in-core) and must carry the clippy.core.toml copy as their clippy.toml.
@@ -54,5 +74,100 @@ raw-ok = ["ob-proto"]
 "ob-git::GitRead" = 13
 "ob-git::GitWrite" = 6
 "ob-mux::Mux" = 21
-"obd::ApplyDeps" = 11     # injected ports of the priority pass; split it as the pass is ported further
-"obd::ReapDeps" = 8       # injected ports of the reap pass; split it as the pass is ported further
+
+# Modules per crate that sit in an import cycle (SCC over `crate::<module>` paths between top-level modules).
+# Ceilings are today's numbers; break a cycle and lower the number in the same diff. `cargo xtask arch --report`
+# lists the groups.
+[module-cycles]
+default = 0
+
+[module-cycles.crates]
+ob-cache = 2
+ob-cli = 5
+ob-guard = 6
+ob-history = 5
+ob-mcp = 2
+ob-mux = 2
+obd = 16
+
+# `pub` items per crate (fn, struct, enum, union, trait, type, const, static and pub inherent members), counted with
+# syn outside #[cfg(test)]. An upper bound on the real API: narrow an item to pub(crate) and lower the number.
+[pub-budget]
+default = 0
+
+[pub-budget.crates]
+ob-job = 5
+ob-meter = 9
+ob-cache = 27
+ob-check = 83
+ob-checkq = 153
+ob-cli = 70
+ob-config = 18
+ob-diff = 44
+ob-fs = 27
+ob-gh = 278
+ob-git = 24
+ob-guard = 47
+ob-history-native = 9
+ob-history = 238
+ob-hook = 48
+ob-ids = 5
+ob-mcp = 83
+ob-mux = 42
+ob-proc = 79
+ob-proto = 117
+ob-pty = 69
+ob-shellview = 35
+ob-sweep = 51
+ob-testkit = 8
+ob-turn = 63
+ob-units = 7
+ob-view = 27
+ob-watch = 98
+ob-work = 15
+ob = 20
+obd-client = 15
+obd = 444
+xtask = 82
+
+# `pub mod` per crate; modules are private unless another crate needs them.
+[pub-mod]
+default = 0
+
+[pub-mod.crates]
+ob-check = 5
+ob-checkq = 10
+ob-cli = 17
+ob-guard = 11
+ob-history = 33
+ob-hook = 5
+ob-mcp = 9
+ob-mux = 5
+ob-proc = 8
+ob-proto = 10
+ob-pty = 9
+ob-shellview = 2
+ob-testkit = 1
+ob-turn = 5
+ob-view = 7
+ob-work = 5
+ob = 1
+obd = 34
+xtask = 16
+
+# Longest a file may be (src, tests, examples and benches alike). Files already over it have their own ceiling, which only goes down; delete the entry
+# once the file fits. `cargo xtask arch --report` lists every file over 600 lines.
+[file-lines]
+max = 1000
+
+[file-lines.allow]
+"crates/ob-gh/tests/prlist.rs" = 1010
+"crates/ob-check/src/args.rs" = 1796
+"crates/ob-check/src/flow.rs" = 1696
+"crates/ob-checkq/src/pass.rs" = 1670
+"crates/ob-config/src/repo.rs" = 1619
+"crates/ob-config/src/root.rs" = 2113
+"crates/ob-history/src/call_views.rs" = 1070
+"crates/ob-history/src/summary.rs" = 1183
+"crates/ob-mux/src/tmux.rs" = 1069
+"crates/obd/src/daemon.rs" = 1155

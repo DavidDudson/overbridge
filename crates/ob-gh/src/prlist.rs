@@ -84,6 +84,9 @@ pub struct PrListCache {
     /// When the rows were last read in full.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub full_at: Option<u64>,
+    /// Who `gh` is signed in as, for the reviews list: the login its read searched for, kept for a pane that must not ask `gh`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login: Option<String>,
 }
 
 /// The file of a list.
@@ -319,6 +322,7 @@ async fn attempt<D: PrListDeps>(
     if !force && !hinted && !changed && keep_rows(old, &signature, now) {
         return Ok(Outcome::Done(PrListCache {
             at: now,
+            login: login.or_else(|| old.login.clone()),
             ..old.clone()
         }));
     }
@@ -348,6 +352,7 @@ async fn attempt<D: PrListDeps>(
         error: None,
         signature: Some(signature),
         full_at: Some(now),
+        login,
     }))
 }
 

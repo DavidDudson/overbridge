@@ -264,6 +264,7 @@ fn layers_point_downward() -> Result<(), String> {
             "a/Cargo.toml:2 layer-edge a (layer 0) depends on b (layer 0); edges go to lower layers only",
             "c/Cargo.toml:1 layer-unmapped c is not in arch/arch.toml [layers]",
             "arch/arch.toml:1 layer-stale z is in [layers] but not in the workspace",
+            "arch/arch.toml:1 layer-unnamed layer 3 has no name in [layer-names]; say what it is for",
         ],
         "bad"
     );

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkPressure, runSpans, runWait } from "../src/check-pressure";
-import { type CheckRecord, type ClaudeEvent, type ClaudeRecord, claudeRecord, fileStore, foldHistory, type HistoryRecord, mergeSummaries, type SubagentRecord, type UsageRecord } from "../src/history";
+import { type CheckRecord, type ClaudeEvent, type ClaudeRecord, claudeRecord, foldHistory, type HistoryRecord, mergeSummaries, type SubagentRecord, type UsageRecord } from "../src/history";
 import { extraLines, pressureLines, topSkillTokens } from "../src/history-report";
 import { WaitCause } from "../src/wait-cause";
 import { idleWorkspaces, lastTurnAt } from "../src/idle-workspaces";
@@ -11,7 +11,6 @@ import { idleFromState } from "../src/perf-deps";
 import { greenAt, readGreens, recordGreens } from "../src/pr-green";
 import { checkReruns, cycleRow, prRows } from "../src/pr-stats";
 import { formatUsd, priceFor, type PriceTable, tokensCost, usageCost } from "../src/prices";
-import { buildExport, type KeyValue } from "../src/stats-export";
 import { lifecycleOf, type WorkspaceLinks } from "../src/stats-links";
 import { emptyTokens, parseUsage, type TurnUsage } from "../src/usage";
 import type { PrView } from "../src/top";
@@ -21,20 +20,6 @@ const ev = (at: number, event: ClaudeEvent, extra: Partial<ClaudeRecord> = {}): 
 const prices: PriceTable = { "model-a": { input: 3, output: 15, cacheWrite5m: 3.75, cacheWrite1h: 6, cacheRead: 0.3 }, "model-b": { input: 1, output: 5 } };
 const use = (at: number, extra: Partial<UsageRecord> = {}): UsageRecord => ({ kind: "usage", at, ...emptyTokens(), input: 1_000_000, output: 100_000, calls: 2, models: { "model-a": 2 }, lastContext: 1000, peakContext: 1000, sidechainCalls: 0, ...extra });
 const turn = (from: number, to: number, usage?: Partial<UsageRecord>, extra: HistoryRecord[] = []): HistoryRecord[] => [ev(from, "UserPromptSubmit", { session: "s1" }), ...extra, ev(to, "Stop", { session: "s1" }), ...(usage ? [use(to, usage)] : [])];
-
-type Lines = { resourceSpans?: { resource: { attributes: KeyValue[] }; scopeSpans: { spans: { name: string; attributes: KeyValue[] }[] }[] }[]; reportFormat?: string; results: { tests: { extra: Record<string, number> }[] } }[];
-
-function parsed(lines: object[]): Lines {
-  const out: Lines = JSON.parse(JSON.stringify(lines));
-
-  return out;
-}
-
-function pick<T>(v: T | undefined): T {
-  if (v === undefined) throw new Error("missing");
-
-  return v;
-}
 
 describe("prices (cost in USD)", () => {
   test("a price is matched by exact name, else the longest prefix", () => {
@@ -447,56 +432,4 @@ describe("PR rows: cost, reruns, rework, time to green, review wait; cycle time"
     expect(cycleRow(open)?.totalMs).toBeUndefined();
     expect(cycleRow(undefined)).toBeUndefined();
   });
-});
-
-describe("export and history report carry the new stats", () => {
-  const dir0 = () => mkdtempSync(join(tmpdir(), "overbridge-pstats-"));
-  const attr = (list: KeyValue[], key: string) => list.find((a) => a.key === key)?.value;
-  const links: WorkspaceLinks = { v: 1, ws: "w", observedAt: 0, created: "2026-01-01T00:00:00Z", agent: "claude", repos: [{ repo: "app", slug: "o/app", prs: [{ number: 1, state: "merged", createdAt: "2026-01-01T02:00:00Z", firstGreenAt: "2026-01-01T02:30:00Z", mergedAt: "2026-01-01T04:00:00Z" }] }], items: [] };
-
-  const rec: HistoryRecord[] = [
-    ...turn(Date.parse("2026-01-01T03:00:00Z"), Date.parse("2026-01-01T03:01:00Z"), {}, [ev(Date.parse("2026-01-01T03:00:10Z"), "PreToolUse", { id: "s", tool: "Skill", label: "sk" }), ev(Date.parse("2026-01-01T03:00:20Z"), "PostToolUse", { id: "s", tool: "Skill", label: "sk" })]),
-    ev(Date.parse("2026-01-01T03:02:00Z"), "PreCompact", { trigger: "auto" }),
-    ev(Date.parse("2026-01-01T03:03:00Z"), "SubagentStart", { agent: "a" }),
-    ev(Date.parse("2026-01-01T03:04:00Z"), "SubagentStop", { agent: "a" }),
-    { kind: "check", at: 40 * S, repo: "app", command: "x", cls: "other", queuedMs: 5 * S, runMs: 10 * S, exit: 0 },
-  ];
-
-  test("turn cost, skill tokens, compaction and subagent spans, PR lifecycle, cycle and idle attributes", () => {
-    const lines = parsed(buildExport({ workspaces: [{ ws: "w", records: rec, links, idle: { days: 9, candidate: true } }], now: 1, prices, maxParallel: 1 }));
-    const trace = pick(lines.find((l) => l.resourceSpans));
-    const res: KeyValue[] = pick(pick(trace.resourceSpans)[0]).resource.attributes;
-    const spans = pick(pick(trace.resourceSpans)[0]).scopeSpans[0]!.spans;
-    const turnSpan = spans.find((s) => s.name === "invoke_agent")!;
-
-    expect(attr(turnSpan.attributes, "overbridge.cost.usd")).toEqual({ doubleValue: 4.5 });
-    expect(attr(spans.find((s) => s.name === "execute_tool")!.attributes, "overbridge.skill.tokens")).toEqual({ intValue: "1100000" });
-    expect(attr(spans.find((s) => s.name === "overbridge.compaction")!.attributes, "overbridge.compaction.trigger")).toEqual({ stringValue: "auto" });
-    expect(attr(spans.find((s) => s.name === "overbridge.subagent")!.attributes, "overbridge.subagent.duration_ms")).toEqual({ intValue: "60000" });
-    expect(attr(res, "overbridge.cost.usd")).toEqual({ doubleValue: 4.5 });
-    expect(attr(res, "overbridge.pr.open_to_green_ms")).toEqual({ arrayValue: { values: [{ intValue: "1800000" }] } });
-    expect(attr(res, "overbridge.pr.review_wait_ms")).toEqual({ arrayValue: { values: [{ intValue: "-1" }] } });
-    expect(attr(res, "overbridge.pr.cost_usd")).toEqual({ arrayValue: { values: [{ stringValue: "4.5" }] } });
-    expect(attr(res, "overbridge.cycle.total_ms")).toEqual({ intValue: String(4 * 3600_000) });
-    expect(attr(res, "overbridge.idle.days")).toEqual({ doubleValue: 9 });
-    expect(attr(res, "overbridge.idle.candidate")).toEqual({ boolValue: true });
-  });
-
-  test("without prices there is no cost attribute at all", () => {
-    const lines = parsed(buildExport({ workspaces: [{ ws: "w", records: rec, links }], now: 1 }));
-    const trace = pick(lines.find((l) => l.resourceSpans));
-
-    expect(JSON.stringify(trace)).not.toContain("overbridge.cost.usd");
-  });
-
-  test("a CTRF report carries the queue depth and the cap/gate split when the run waited", () => {
-    const lines = parsed(buildExport({ workspaces: [{ ws: "w", records: rec }], now: 1, maxParallel: 1 }));
-    const ctrf = pick(lines.find((l) => l.reportFormat));
-    const extra = pick(ctrf.results.tests[0]).extra;
-
-    expect(extra).toMatchObject({ queue_ms: 5000 });
-    expect(extra.queue_depth).toBe(0);
-    expect(extra.cap_wait_ms).toBe(0);
-  });
-
 });

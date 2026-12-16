@@ -2110,9 +2110,18 @@ export interface DecoratorSpec {
   refreshSeconds: number;
   /** The order of the groups it names; groups it names but does not list follow by name. */
   groups?: string[];
+  /** The lists it decorates (`lists`), as written; unset means the sidebar's workspaces only (`listsOf`). */
+  lists?: DecoratorList[];
 }
 
-export const DECORATOR_KEYS = ["id", "run", "timeout-seconds", "refresh-seconds", "groups"];
+/** What a decorator can decorate: the sidebar's workspace cards, the Tickets list, the Pull Requests lists. */
+export const DECORATOR_LISTS = ["workspaces", "tickets", "prs"] as const;
+
+export type DecoratorList = (typeof DECORATOR_LISTS)[number];
+
+export const isDecoratorList = (v: string): v is DecoratorList => DECORATOR_LISTS.some((l) => l === v);
+
+export const DECORATOR_KEYS = ["id", "run", "timeout-seconds", "refresh-seconds", "groups", "lists"];
 export const DECORATOR_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 export const DEFAULT_DECORATOR_TIMEOUT_SECONDS = 10;
 export const MAX_DECORATOR_TIMEOUT_SECONDS = 120;
@@ -2123,7 +2132,7 @@ function parseDecorators(p: Problems, raw: Json | undefined): DecoratorSpec[] {
   if (raw === undefined || raw === null) return [];
 
   if (!Array.isArray(raw)) {
-    p.add("decorators", "expected a list of { id, run, timeout-seconds?, refresh-seconds?, groups? }");
+    p.add("decorators", "expected a list of { id, run, timeout-seconds?, refresh-seconds?, groups?, lists? }");
 
     return [];
   }
@@ -2145,6 +2154,7 @@ function parseDecorators(p: Problems, raw: Json | undefined): DecoratorSpec[] {
     const timeoutSeconds = p.positiveInt(entry, "timeout-seconds", at, MAX_DECORATOR_TIMEOUT_SECONDS) ?? DEFAULT_DECORATOR_TIMEOUT_SECONDS;
     const refreshSeconds = p.positiveInt(entry, "refresh-seconds", at) ?? DEFAULT_DECORATOR_REFRESH_SECONDS;
     const groups = p.stringList(entry, "groups", at);
+    const lists = decoratorLists(p, p.stringList(entry, "lists", at), at);
 
     if (id === undefined || run === undefined) return [];
 
@@ -2165,8 +2175,31 @@ function parseDecorators(p: Problems, raw: Json | undefined): DecoratorSpec[] {
 
     if (groups?.length) spec.groups = groups;
 
+    if (lists) spec.lists = lists;
+
     return [spec];
   });
+}
+
+/** A decorator's `lists`: each one of `DECORATOR_LISTS`, once, and at least one; undefined (the default) when unset or wrong. */
+function decoratorLists(p: Problems, raw: string[] | undefined, at: string): DecoratorList[] | undefined {
+  if (raw === undefined) return undefined;
+
+  if (!raw.length) {
+    p.add(`${at}.lists`, `expected at least one of ${DECORATOR_LISTS.join(", ")}`);
+
+    return undefined;
+  }
+
+  const lists: DecoratorList[] = [];
+
+  for (const name of raw) {
+    if (!isDecoratorList(name)) p.add(`${at}.lists`, `expected ${DECORATOR_LISTS.join(", ")} (got ${JSON.stringify(name)})`);
+    else if (lists.includes(name)) p.add(`${at}.lists`, `'${name}' is listed twice`);
+    else lists.push(name);
+  }
+
+  return lists.length === raw.length ? lists : undefined;
 }
 
 

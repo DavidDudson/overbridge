@@ -8,6 +8,8 @@ import { onResize } from "./frame-budget";
 import { type PrListCache, type PrListKind, readPrList } from "./prlist-data";
 import { spawnCwd } from "./util";
 import { age, CHROME, type PrRow, type ViewState } from "./pr-rows";
+import { prsInput, prsKey } from "./decor-lists";
+import { decorSignature, listDecorateReader, type ListDecorated } from "./decorators-run";
 import { spinner } from "./anim";
 import { serverRefreshPrList } from "./server-client";
 import { mentionScanError, silencedSet, spawnMentionRefresh, toggleMessage } from "./silence-refresh";
@@ -349,6 +351,23 @@ export async function prPanel(first: PrListKind = "prs") {
 
   readWatchFacts();
 
+  /** The decorators of the Pull Requests tab, over both tables' rows as cached: none naming `prs` means nothing gathered or run. */
+  const decorate = listDecorateReader("prs");
+  let prDecor: ListDecorated | undefined;
+
+  /** One decorate turn; whether what the rows show changed, so a redraw is worth it. */
+  const decorTurn = (): boolean => {
+    const before = decorSignature(prDecor);
+    prDecor = decorate(() => {
+      // the login from the cache only: a pane never waits on `gh`
+      const input = prsInput(lists.prs.cache.rows, lists.reviews.cache.rows, lists.reviews.cache.login);
+
+      return { input, key: prsKey(input) };
+    });
+
+    return decorSignature(prDecor) !== before;
+  };
+
   const draw = () => {
     const height = process.stdout.rows ?? 24;
     const width = process.stdout.columns ?? 80;
@@ -386,8 +405,10 @@ export async function prPanel(first: PrListKind = "prs") {
       const prompt = focused ? keys.promptText() : undefined;
       // a long prompt keeps its end, and so its cursor, on screen
       const typed = prompt ? fitTail(prompt, width - 4) : "";
-      const message = typed || (list.busy ? `${spinner(now)} ${list.message}` : list.message);
-      const ui: ViewState = { selected: focused ? list.selected : -1, offset: list.offset, height: tableHeight, width, message, now, sort, silenced: silencedSet(rows[kind]), bound: keys.legend() };
+      // a decorator that failed says so where the legend is, unless the list has something of its own to say
+      const said = list.message || (prDecor?.error ? `error: ${prDecor.error}` : "");
+      const message = typed || (list.busy ? `${spinner(now)} ${said}` : said);
+      const ui: ViewState = { selected: focused ? list.selected : -1, offset: list.offset, height: tableHeight, width, message, now, sort, silenced: silencedSet(rows[kind]), bound: keys.legend(), decor: prDecor?.decor };
 
       if (kind === "prs") {
         if (watchOn) ui.watch = watchViewOf(watchFacts, rows.prs);
@@ -741,6 +762,9 @@ export async function prPanel(first: PrListKind = "prs") {
     for (const kind of KINDS) {
       if (isDue(Math.max(lists[kind].cache.at, lists[kind].startedAt), Date.now(), PRLIST_REFRESH_MS)) refresh(kind);
     }
+
+    // a decorator's run lands on a later turn: redraw once its rows do
+    if (decorTurn()) draw();
   }, 1000);
   setInterval(() => {
     for (const kind of KINDS) {
@@ -755,6 +779,7 @@ export async function prPanel(first: PrListKind = "prs") {
   setInterval(() => {
     if (KINDS.some((kind) => lists[kind].busy || VIEWS[kind].animated(rowsOf(kind)))) draw();
   }, 250);
+  decorTurn();
   draw();
 
   for (const kind of KINDS) {

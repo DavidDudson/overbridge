@@ -1,8 +1,10 @@
 //! The client half of the overbridge server, for the Rust hook and CLI. Port of `src/server-net.ts` (`call`,
-//! `notifyRefresh`, `startServer`): blocking, no async runtime, std only, since the hook runs on every tool call.
+//! `notifyRefresh`, `startServer`): blocking, no async runtime, std and `percent-encoding` only, since the hook runs on every tool call.
 //! Every failure to reach the server is `None`/`false`, so the caller falls back to its own local path.
 
 mod http;
+
+pub use http::encode_component;
 
 use std::fs::{self, OpenOptions};
 use std::io;
@@ -172,7 +174,7 @@ impl Client {
         opts: &NotifyOptions,
         spawn: impl FnOnce(&[String]) -> io::Result<()>,
     ) -> bool {
-        let path = format!("/refresh/top/{}?async=1", http::encode_component(ws));
+        let path = format!("/refresh/top/{}?async=1", encode_component(ws));
         let call = CallOptions {
             timeout: Some(opts.timeout.unwrap_or(DEFAULT_TIMEOUT)),
             body: None,
