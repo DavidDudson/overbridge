@@ -1984,7 +1984,7 @@ native-tools:
 
 The Rust port replaces the TypeScript implementation one surface at a time. The root `config.yml` `rust` block (root-only) says, per surface,
 who answers: `off` (TypeScript only), `shadow` (both run, Rust's answer is compared with TypeScript's and dropped) or `on` (Rust answers).
-`cli` defaults to `on` and the other surfaces to `off`; every surface `off` is the TypeScript-only rollback. `OVERBRIDGE_NO_RUST=1` in the environment forces TypeScript
+`hook` and `cli` default to `on` and the other surfaces to `off`; every surface `off` is the TypeScript-only rollback. `OVERBRIDGE_NO_RUST=1` in the environment forces TypeScript
 whatever the block says.
 
 ```yaml
