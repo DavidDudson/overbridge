@@ -55,7 +55,7 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob = 8
+ob = 7
 ob-check = 7
 ob-cli = 5
 ob-guard = 4
