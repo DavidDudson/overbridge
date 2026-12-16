@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "workspaces": {
+    "alpha": {
+      "created": "2025-10-03T08:53:20.000Z",
+      "repos": {
+        "overbridge": {
+          "branch": "alpha",
+          "pr": 100,
+          "reboundFrom": {
+            "branch": "task/old",
+            "pr": 99
+          }
+        },
+        "tools": {
+          "branch": "feat/t"
+        }
+      }
+    }
+  }
+}

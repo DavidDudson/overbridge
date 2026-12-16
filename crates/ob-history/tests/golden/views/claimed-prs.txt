@@ -1,0 +1,7 @@
+o/overbridge#100 merged alpha: 60 turns, cost $1.62 (+41 unpriced), reruns 0, commits after open 1; open→green 24h00m, green→merge 49h00m, open→merge 73h00m; review wait 47h00m, resolve 24h00m
+o/overbridge#101 draft  alpha: 0 turns, cost n/a, reruns 0, commits after open n/a; open→green n/a, green→merge n/a, open→merge n/a; review wait n/a, resolve n/a
+o/overbridge#102 unknown alpha: 0 turns, cost n/a, reruns 0, commits after open n/a; open→green n/a, green→merge n/a, open→merge n/a; review wait n/a, resolve n/a
+tools#7 open   alpha: 0 turns, cost n/a, reruns 0, commits after open n/a; open→green n/a, green→merge n/a, open→merge n/a; review wait n/a, resolve n/a
+
+cycle time per item:
+alpha (#100, ENG-5): created→first commit 23h00m, →PR 1h00m, →merge n/a, total n/a

@@ -149,6 +149,10 @@ bench-perf *args:
 bench-history *args:
     TZ=UTC bun tools/bench-history-views.ts {{args}}
 
+# `overbridge history` as `ob history` and through `ob mcp`, against the TypeScript CLI (needs `cargo build --release -p ob`).
+bench-history-front *args:
+    TZ=UTC bun tools/bench-history-front.ts {{args}}
+
 # Re-record proto/fixtures from the TypeScript implementation and regenerate proto/schemas from ob-proto; review the diff.
 proto-record:
     bun tools/record-fixtures.ts

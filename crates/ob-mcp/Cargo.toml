@@ -18,7 +18,7 @@ path = "src/main.rs"
 
 [dependencies]
 ob-cli = { path = "../ob-cli" }
-ob-history = { path = "../ob-history" }
+ob-history-native = { path = "../ob-history-native" }
 regress.workspace = true
 serde.workspace = true
 serde_json.workspace = true
