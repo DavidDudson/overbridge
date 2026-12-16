@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync, utimesSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 // The files crates/ob-cli/tests/golden hold are what this CLI prints over the fixture roots there; the Rust side replays them.
 const golden = join(import.meta.dir, "..", "crates", "ob-cli", "tests", "golden");
@@ -8,6 +8,10 @@ const cli = join(import.meta.dir, "..", "src", "cli.ts");
 
 const printed = (root: string, args: string[]): string => {
   const env = { ...process.env, OVERBRIDGE_ROOT: join(golden, root), OVERBRIDGE_NAME: "" };
+
+  // `help` lists the `overbridge-<name>` executables found on PATH, so its golden is read with none but bun's folder
+  if (args[0] === "help") env.PATH = dirname(Bun.which("bun") ?? "/usr/bin/bun");
+
   const p = Bun.spawnSync({ cmd: ["bun", cli, ...args], env, cwd: golden, stdout: "pipe", stderr: "pipe" });
 
   return p.stdout.toString();
@@ -20,6 +24,9 @@ const cases: [string, string, string[]][] = [
   ["worklist-show.txt", "worklist-root", ["worklist", "show"]],
   ["config-get-string.txt", "config-root", ["config", "get", "commands.test", "ws/app"]],
   ["config-get-map.txt", "config-root", ["config", "get", "commands", "ws/app"]],
+  ["help.txt", "root", ["help"]],
+  ["native-tools-ls.txt", "root", ["native-tools", "ls"]],
+  ["native-tools-md.txt", "root", ["native-tools", "md"]],
 ];
 
 test.each(cases)("%s is what the CLI prints", (file, root, args) => {
