@@ -63,10 +63,12 @@ impl Env {
 }
 
 /// The deprecation lines TypeScript prints for each pre-rename variable that is set while its `OVERBRIDGE_*` one is not.
-pub fn legacy_notices(get: impl Fn(&str) -> Option<String>) -> Vec<String> {
+fn legacy_notices(get: impl Fn(&str) -> Option<String>) -> Vec<String> {
     ["ROOT", "NAME"]
         .into_iter()
-        .filter(|key| get(&format!("OVERBRIDGE_{key}")).is_none() && get(&format!("WS_{key}")).is_some())
+        .filter(|key| {
+            get(&format!("OVERBRIDGE_{key}")).is_none() && get(&format!("WS_{key}")).is_some()
+        })
         .map(|key| format!("overbridge: WS_{key} is deprecated, use OVERBRIDGE_{key}"))
         .collect()
 }
@@ -229,7 +231,11 @@ mod tests {
 
     #[test]
     fn deprecation_lines_name_each_legacy_variable_in_use() {
-        let vars = [("WS_ROOT", "/x"), ("WS_NAME", "a"), ("OVERBRIDGE_NAME", "b")];
+        let vars = [
+            ("WS_ROOT", "/x"),
+            ("WS_NAME", "a"),
+            ("OVERBRIDGE_NAME", "b"),
+        ];
         let lines = legacy_notices(|key| {
             vars.iter()
                 .find(|(name, _)| *name == key)
