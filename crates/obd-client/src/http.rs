@@ -212,6 +212,18 @@ fn framing<'a>(lines: impl Iterator<Item = &'a str>) -> (bool, Option<usize>) {
     (chunked, length)
 }
 
+/// Skip the optional trailers and the empty line that ends a chunked message; `None` when it is cut short.
+fn skip_trailers(mut rest: &[u8]) -> Option<()> {
+    loop {
+        let eol = rest.windows(2).position(|item| item == b"\r\n")?;
+        let line = rest.get(..eol)?;
+        rest = rest.get(eol + 2..)?;
+        if line.is_empty() {
+            return Some(());
+        }
+    }
+}
+
 fn dechunk(mut rest: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     loop {
@@ -227,15 +239,8 @@ fn dechunk(mut rest: &[u8]) -> Option<Vec<u8>> {
         .ok()?;
         rest = rest.get(eol + 2..)?;
         if size == 0 {
-            // optional trailers, then the empty line that ends the message
-            loop {
-                let eol = rest.windows(2).position(|item| item == b"\r\n")?;
-                let line = rest.get(..eol)?;
-                rest = rest.get(eol + 2..)?;
-                if line.is_empty() {
-                    return Some(out);
-                }
-            }
+            skip_trailers(rest)?;
+            return Some(out);
         }
         out.extend_from_slice(rest.get(..size)?);
         rest = rest.get(size..)?.strip_prefix(b"\r\n")?;
@@ -336,10 +341,7 @@ mod tests {
             let (mut text, _) = listener.accept().unwrap();
             let mut buf = vec![0_u8; 64 * 1024];
             let mut got = 0;
-            while let Ok(count) = text.read(&mut buf) {
-                if count == 0 {
-                    break;
-                }
+            while let Ok(count @ 1..) = text.read(&mut buf) {
                 got += count;
                 // a slow reader is the case under test; each read is quicker than the idle timeout
                 #[expect(

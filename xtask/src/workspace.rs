@@ -310,10 +310,14 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
                 actual.as_deref(),
             ));
             found.extend(constructors::check(src));
+            let raw_ok = scanned.config.core.raw_ok.contains(&krate.name);
             for file in src {
-                if !scanned.config.core.raw_ok.contains(&krate.name) {
-                    found.extend(primitives::check(file));
-                }
+                found.extend(
+                    (!raw_ok)
+                        .then(|| primitives::check(file))
+                        .into_iter()
+                        .flatten(),
+                );
                 found.extend(shape::mut_self(file));
                 found.extend(shape::dyn_in_core(file));
             }

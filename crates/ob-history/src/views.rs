@@ -620,6 +620,41 @@ fn idle_view(opts: &Options, env: &Env<'_>, deps: &Deps) -> Printed {
     }
 }
 
+/// `--by total` (one summary of every workspace) and `--by commands` (its command rows).
+fn by_merged(by_total: bool, opts: &Options, point: &Plan, env: &Env<'_>, rows: &[Row]) -> Printed {
+    let mut out = Printed::default();
+    let total = summary::merge(&rows.iter().map(|rec| &rec.summary).collect::<Vec<_>>());
+    if by_total {
+        if opts.json {
+            out.out = format!("{}\n", pretty(&total.to_json()));
+        } else {
+            let denials = merge_denials(
+                &rows
+                    .iter()
+                    .map(|rec| rec.denials.clone())
+                    .collect::<Vec<_>>(),
+            );
+            let ws = format!("all {} workspaces", rows.len());
+            lines(
+                &mut out.out,
+                &summary_lines(&ws, &total, &[], &denials, env.now),
+            );
+        }
+    } else {
+        let commands = array(repos::command_rows(&total.to_json()));
+        let kept = filter_commands(&commands, &point.criteria);
+        if opts.json {
+            out.out = format!("{}\n", pretty(&Value::Array(kept)));
+        } else {
+            for ch in &kept {
+                out.out.push_str(&command_line(ch));
+                out.out.push('\n');
+            }
+        }
+    }
+    out
+}
+
 /// Runs `o` (already checked by [`plan`]) for the views folded here.
 ///
 /// # Errors
@@ -675,36 +710,8 @@ pub fn run(opts: &Options, point: &Plan, env: &Env<'_>) -> anyhow::Result<Ran> {
         return Ok(Ran::Printed(out));
     }
     if matches!(by, Some("total" | "commands")) {
-        let total = summary::merge(&rows.iter().map(|rec| &rec.summary).collect::<Vec<_>>());
-        if by == Some("total") {
-            if opts.json {
-                out.out = format!("{}\n", pretty(&total.to_json()));
-            } else {
-                let denials = merge_denials(
-                    &rows
-                        .iter()
-                        .map(|rec| rec.denials.clone())
-                        .collect::<Vec<_>>(),
-                );
-                let ws = format!("all {} workspaces", rows.len());
-                lines(
-                    &mut out.out,
-                    &summary_lines(&ws, &total, &[], &denials, env.now),
-                );
-            }
-        } else {
-            let commands = array(repos::command_rows(&total.to_json()));
-            let kept = filter_commands(&commands, &point.criteria);
-            if opts.json {
-                out.out = format!("{}\n", pretty(&Value::Array(kept)));
-            } else {
-                for ch in &kept {
-                    out.out.push_str(&command_line(ch));
-                    out.out.push('\n');
-                }
-            }
-        }
-        return Ok(Ran::Printed(out));
+        let merged = by_merged(by == Some("total"), opts, point, env, &rows);
+        return Ok(Ran::Printed(merged));
     }
     if opts.json {
         out.out = format!(

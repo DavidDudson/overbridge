@@ -290,6 +290,13 @@ mod tests {
         body.len() >= want
     }
 
+    /// Append one read from `text` to `got`; false at end of stream.
+    fn read_more(text: &mut impl io::Read, buf: &mut [u8], got: &mut Vec<u8>) -> bool {
+        let count = text.read(buf).unwrap();
+        got.extend_from_slice(&buf[..count]);
+        count > 0
+    }
+
     /// Serve one connection with `reply`, recording the request text it read; a `None` reply reads and never answers.
     fn fake_server(
         sock: &Path,
@@ -304,13 +311,7 @@ mod tests {
             let mut buf = [0_u8; 4096];
             // the client writes the head and the body apart: read until both are in, or a reply would race the body
             let mut got = Vec::new();
-            while !request_complete(&got) {
-                let count = text.read(&mut buf).unwrap();
-                if count == 0 {
-                    break;
-                }
-                got.extend_from_slice(&buf[..count]);
-            }
+            while !request_complete(&got) && read_more(&mut text, &mut buf, &mut got) {}
             *log.lock().unwrap() = String::from_utf8_lossy(&got).into_owned();
             match reply {
                 Some(result) => text.write_all(result.as_bytes()).unwrap(),
@@ -539,10 +540,7 @@ mod tests {
             let _written = text
                 .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 1000\r\n\r\n")
                 .is_ok();
-            for _ in 0..40 {
-                if text.write_all(b"x").is_err() {
-                    break;
-                }
+            for _ in (0..40).take_while(|_| text.write_all(b"x").is_ok()) {
                 std::thread::sleep(Duration::from_millis(30));
             }
         });
@@ -561,11 +559,9 @@ mod tests {
         let time = scripted_server(&item.sock(), |text| {
             let _written = text.write_all(b"HTTP/1.1 200 OK\r\n\r\n").is_ok();
             let chunk = vec![b'x'; 65536];
-            for _ in 0..100 {
-                if text.write_all(&chunk).is_err() {
-                    break;
-                }
-            }
+            let _sent = (0..100)
+                .take_while(|_| text.write_all(&chunk).is_ok())
+                .count();
         });
         let entry = CallOptions {
             timeout: Some(Duration::from_secs(5)),

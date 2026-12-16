@@ -143,9 +143,7 @@ impl Gh for CommandGh {
             let wait = deadline.saturating_duration_since(Instant::now());
             let Ok((is_stdout, buf)) = rx.recv_timeout(wait) else {
                 child.kill().unwrap_or_default();
-                match child.wait() {
-                    Ok(_) | Err(_) => {}
-                }
+                drop(child.wait());
 
                 return Some(Done {
                     ok: false,
@@ -376,6 +374,15 @@ fn is_young(at: Option<i64>, now: i64, interval: i64) -> bool {
     at.is_some_and(|at| now - at < interval && at - now <= interval)
 }
 
+/// Whether a cached row's `seenAt` is unset or a string on a row that has a string `url`.
+fn seen_row_ok(row: &Value) -> bool {
+    row.as_object().is_some_and(|row| {
+        row.get("seenAt").is_none_or(|text_s| {
+            !truthy(text_s) || (text_s.is_string() && row.get("url").is_some_and(Value::is_string))
+        })
+    })
+}
+
 /// `readPrList`: the cache as TypeScript reads it, or the empty one; an odd shape is left to TypeScript.
 fn read_old(path: &Path) -> Result<Obj, Bad> {
     let empty = || {
@@ -400,16 +407,7 @@ fn read_old(path: &Path) -> Result<Obj, Bad> {
     let rows = old.get("rows").and_then(Value::as_array);
     let ints = |key_k: &str| old.get(key_k).is_none_or(Value::is_i64);
     let strings = |key_k: &str| old.get(key_k).is_none_or(Value::is_string);
-    let seen_ok = rows.is_some_and(|rows| {
-        rows.iter().all(|result| {
-            result.as_object().is_some_and(|result| {
-                result.get("seenAt").is_none_or(|text_s| {
-                    !truthy(text_s)
-                        || (text_s.is_string() && result.get("url").is_some_and(Value::is_string))
-                })
-            })
-        })
-    });
+    let seen_ok = rows.is_some_and(|rows| rows.iter().all(seen_row_ok));
 
     if seen_ok
         && ints("at")

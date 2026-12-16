@@ -11,8 +11,10 @@ use crate::num::num;
 use crate::prices::{CostTotals, Prices, usage_cost};
 use crate::record::{Check, Claude, Record, Subagent, Tokens, Usage};
 
+mod keyed;
 mod tallies;
 mod usage_fold;
+pub use keyed::Keyed;
 pub use tallies::{CheckTally, CommandTally, GroupTally, Tally, add_check, check_failed};
 
 #[cfg(test)]
@@ -27,57 +29,35 @@ const BLOCKING_NOTICES: [&str; 2] = ["permission_prompt", "elicitation_dialog"];
 /// The tools that put a question or a plan to the user and wait.
 const QUESTION_TOOLS: [&str; 2] = ["AskUserQuestion", "ExitPlanMode"];
 
-/// An object keyed by name, in the order the keys were first inserted.
-#[derive(Debug, Clone)]
-pub struct Keyed<Kind>(Vec<(String, Kind)>);
+/// The names once each, in the order they first appear.
+fn distinct<'a>(names: &[&'a str]) -> Vec<&'a str> {
+    let mut out: Vec<&'a str> = Vec::new();
+    for name in names {
+        if !out.contains(name) {
+            out.push(name);
+        }
+    }
+    out
+}
 
-impl<Kind> Default for Keyed<Kind> {
-    fn default() -> Self {
-        Self(Vec::new())
+/// Add each count tally of `from` into `into`.
+fn merge_counts(into: &mut Keyed<Tally>, from: &Keyed<Tally>) {
+    for (key_x, item) in from.iter() {
+        add_tally(into, key_x, item, |first, second| {
+            first.count += second.count;
+            first.ms += second.ms;
+        });
     }
 }
 
-impl<Kind> Keyed<Kind> {
-    /// The entries in insertion order.
-    pub fn iter(&self) -> impl Iterator<Item = (&str, &Kind)> {
-        self.0.iter().map(|(key_x, val)| (key_x.as_str(), val))
+/// Append the files of `from` that `into` lacks, keeping at most three.
+fn add_fulls(into: &mut Vec<String>, from: &[String]) {
+    for file in from {
+        if !into.contains(file) {
+            into.push(file.clone());
+        }
     }
-
-    /// The value of `key`.
-    #[must_use]
-    pub fn get(&self, key: &str) -> Option<&Kind> {
-        self.0
-            .iter()
-            .find(|(key_x, _)| key_x == key)
-            .map(|(_, val)| val)
-    }
-
-    /// The value of `key`, made by `make` and appended when absent.
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "the index comes from position() or from the length after a push"
-    )]
-    pub fn entry(&mut self, key: &str, make: impl FnOnce() -> Kind) -> &mut Kind {
-        let at = self
-            .0
-            .iter()
-            .position(|(key_x, _)| key_x == key)
-            .unwrap_or_else(|| {
-                self.0.push((key.to_owned(), make()));
-                self.0.len() - 1
-            });
-        &mut self.0[at].1
-    }
-
-    /// As a JSON object.
-    pub fn to_json(&self, one: impl Fn(&Kind) -> Value) -> Value {
-        Value::Object(
-            self.0
-                .iter()
-                .map(|(key_x, val)| (key_x.clone(), one(val)))
-                .collect(),
-        )
-    }
+    into.truncate(3);
 }
 
 /// `addTally`: add `t` under `key`, a copy when new, else joined into the one there.
@@ -650,9 +630,7 @@ impl<'a> Folder<'a> {
             last.has_usage = true;
             if let Some(row) = self.rows.last_mut() {
                 row.usage = Some(user.clone());
-                if cost.is_some() {
-                    row.cost_usd = cost;
-                }
+                row.cost_usd = cost.or(row.cost_usd);
             }
             let size = f64::from(u32::try_from(last.skills.len()).unwrap_or(u32::MAX));
             for name in &last.skills {
@@ -876,12 +854,7 @@ impl<'a> Folder<'a> {
             self.totals.tool_calls += self.cur.calls;
             self.totals.max_calls_per_turn = self.totals.max_calls_per_turn.max(self.cur.calls);
             self.totals.tool_failures += self.cur.failed;
-            let mut skills: Vec<&'a str> = Vec::new();
-            for name in &self.cur.skills {
-                if !skills.contains(name) {
-                    skills.push(name);
-                }
-            }
+            let skills = distinct(&self.cur.skills);
             let tool_ms = union_ms(&self.cur.spans);
             let cur = std::mem::take(&mut self.cur);
             let session = rec.session.clone().or_else(|| self.session.clone());
@@ -1001,11 +974,10 @@ pub fn fold(records: &[&Record], prices: Option<&Prices>) -> Summary {
 pub fn fold_rows(records: &[&Record], prices: Option<&Prices>) -> Folded {
     let mut file = Folder::default();
     for rec in records {
-        if let Record::Context(ch) = rec {
-            for call in &ch.calls {
-                if let Some(added) = call.added {
-                    file.added.insert(&call.id, added);
-                }
+        let Record::Context(ch) = rec else { continue };
+        for call in &ch.calls {
+            if let Some(added) = call.added {
+                file.added.insert(&call.id, added);
             }
         }
     }
@@ -1076,12 +1048,7 @@ pub fn merge(list: &[&Summary]) -> Summary {
             (&mut out.skills, &text.skills),
             (&mut out.bash, &text.bash),
         ] {
-            for (key_x, item) in from.iter() {
-                add_tally(into, key_x, item, |first, second| {
-                    first.count += second.count;
-                    first.ms += second.ms;
-                });
-            }
+            merge_counts(into, from);
         }
         for (key_x, item) in text.commands.iter() {
             add_tally(&mut out.commands, key_x, item, |first, second| {
@@ -1108,12 +1075,7 @@ pub fn merge(list: &[&Summary]) -> Summary {
                 first.failed += second.failed;
                 first.queued_ms += second.queued_ms;
                 first.max_ms = first.max_ms.max(second.max_ms);
-                for file in &second.fulls {
-                    if !first.fulls.contains(file) {
-                        first.fulls.push(file.clone());
-                    }
-                }
-                first.fulls.truncate(3);
+                add_fulls(&mut first.fulls, &second.fulls);
             });
         }
     }

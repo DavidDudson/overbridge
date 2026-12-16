@@ -1,7 +1,16 @@
 //! Folding one turn's usage into the totals: its tokens, its compaction notes, and the skills it ran.
 
-use super::{Folder, SkillCost, add_tokens, context_of};
+use super::{CompactionRow, Folder, SkillCost, add_tokens, context_of};
 use crate::record::{CompactionNote, Usage};
+
+/// The note's sizes, and its trigger when the row has none yet.
+fn fill_row(row: &mut CompactionRow, note: &CompactionNote) {
+    row.before = note.before.or(row.before);
+    row.after = note.after.or(row.after);
+    if row.trigger.is_none() {
+        row.trigger = note.trigger.clone().filter(|item| !item.is_empty());
+    }
+}
 
 impl Folder<'_> {
     /// Fill the oldest unmeasured compaction row from a transcript note, and total its sizes.
@@ -14,11 +23,7 @@ impl Folder<'_> {
             let idx = self.measured_from + pos;
             self.measured_from = idx + 1;
             if let Some(row) = self.compactions.get_mut(idx) {
-                row.before = note.before.or(row.before);
-                row.after = note.after.or(row.after);
-                if row.trigger.is_none() {
-                    row.trigger = note.trigger.clone().filter(|item| !item.is_empty());
-                }
+                fill_row(row, note);
             }
         }
         if let (Some(before), Some(after)) = (note.before, note.after) {

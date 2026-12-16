@@ -400,13 +400,53 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     use super::*;
-    use crate::testkit::{Reply, Stub};
+    use crate::testkit::{Reply, Request, Stub};
 
     const RESET_S: u64 = 1_797_330_615;
 
     fn gate(now: &Arc<AtomicU64>) -> Arc<RateGate> {
         let now = Arc::clone(now);
         Arc::new(RateGate::new(Arc::new(move || now.load(Ordering::SeqCst))))
+    }
+
+    fn rate_limited_reply(result: &Request) -> Reply {
+        if result.path == "/rate_limit" {
+            Reply::json(
+                200,
+                &format!(
+                    r#"{{"resources":{{"core":{{"remaining":0,"reset":{RESET_S}}},"graphql":{{"remaining":9,"reset":1}}}}}}"#
+                ),
+            )
+        } else if result.body.contains("rateLimit{remaining") {
+            Reply::json(
+                200,
+                r#"{"data":{"rateLimit":{"remaining":0,"resetAt":"2030-01-01T00:00:00Z"}}}"#,
+            )
+        } else {
+            Reply::json(
+                403,
+                r#"{"message":"API rate limit exceeded for user ID 1"}"#,
+            )
+        }
+    }
+
+    fn graphql_error_reply(result: &Request) -> Reply {
+        if result.body.contains("partial") {
+            Reply::json(
+                200,
+                r#"{"data":{"a":null},"errors":[{"message":"not found"}]}"#,
+            )
+        } else {
+            Reply::json(200, r#"{"data":null,"errors":[{"message":"bad query"}]}"#)
+        }
+    }
+
+    fn conditional_reply(result: &Request) -> Reply {
+        if result.header("if-none-match") == Some("\"e1\"") {
+            Reply::json(304, "").with("x-poll-interval", "60")
+        } else {
+            Reply::json(200, "[]").with("etag", "\"e1\"")
+        }
     }
 
     async fn client(stub: &Stub, gate: Arc<RateGate>) -> GhClient {
@@ -450,16 +490,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_rate_limit_pauses_reads_until_the_reset_github_reports() {
-        let stub = Stub::start(|result| {
-            if result.path == "/rate_limit" {
-                Reply::json(200, &format!(r#"{{"resources":{{"core":{{"remaining":0,"reset":{RESET_S}}},"graphql":{{"remaining":9,"reset":1}}}}}}"#))
-            } else if result.body.contains("rateLimit{remaining") {
-                Reply::json(200, r#"{"data":{"rateLimit":{"remaining":0,"resetAt":"2030-01-01T00:00:00Z"}}}"#)
-            } else {
-                Reply::json(403, r#"{"message":"API rate limit exceeded for user ID 1"}"#)
-            }
-        })
-        .await;
+        let stub = Stub::start(rate_limited_reply).await;
         let now = Arc::new(AtomicU64::new(RESET_S * 1000 - 600_000));
         let group = gate(&now);
         let ch = client(&stub, Arc::clone(&group)).await;
@@ -515,17 +546,7 @@ mod tests {
 
     #[tokio::test]
     async fn graphql_errors_without_data_fail_and_partial_data_passes() {
-        let stub = Stub::start(|result| {
-            if result.body.contains("partial") {
-                Reply::json(
-                    200,
-                    r#"{"data":{"a":null},"errors":[{"message":"not found"}]}"#,
-                )
-            } else {
-                Reply::json(200, r#"{"data":null,"errors":[{"message":"bad query"}]}"#)
-            }
-        })
-        .await;
+        let stub = Stub::start(graphql_error_reply).await;
         let ch = client(&stub, gate(&Arc::new(AtomicU64::new(1)))).await;
         assert_eq!(
             ch.graphql("partial", &json!({}), false).await.unwrap()["errors"][0]["message"],
@@ -552,14 +573,7 @@ mod tests {
 
     #[tokio::test]
     async fn conditional_rest_reads_return_304_and_headers() {
-        let stub = Stub::start(|result| {
-            if result.header("if-none-match") == Some("\"e1\"") {
-                Reply::json(304, "").with("x-poll-interval", "60")
-            } else {
-                Reply::json(200, "[]").with("etag", "\"e1\"")
-            }
-        })
-        .await;
+        let stub = Stub::start(conditional_reply).await;
         let ch = client(&stub, gate(&Arc::new(AtomicU64::new(1)))).await;
         let first = ch.rest_get("/notifications", &[], false).await.unwrap();
         assert_eq!((first.status, first.header("ETag")), (200, Some("\"e1\"")));

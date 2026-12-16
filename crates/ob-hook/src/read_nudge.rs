@@ -480,6 +480,24 @@ fn context_around(lines: Option<i64>) -> i64 {
     lines.map_or(DEFAULT_CONTEXT, |lines| (lines / 2).max(1))
 }
 
+/// Consume the char at `index` inside a `open` quote (plus the escaped one after a backslash in `"`); the quote still open afterwards.
+fn quoted_step(chars: &[char], index: &mut usize, open: char, cur: &mut String) -> Option<char> {
+    let &ch = chars.get(*index)?;
+    cur.push(ch);
+
+    if ch == '\\' && open == '"' {
+        *index += 1;
+
+        if let Some(&next) = chars.get(*index) {
+            cur.push(next);
+        }
+
+        return Some(open);
+    }
+
+    (ch != open).then_some(open)
+}
+
 /// `cmd` cut at the separators (`&&`, `||`, `;`, newline) that sit outside quotes; a single `|` stays, so a pipeline is one segment.
 pub(crate) fn segments(cmd: &str) -> Vec<String> {
     let chars: Vec<char> = cmd.chars().collect();
@@ -490,20 +508,7 @@ pub(crate) fn segments(cmd: &str) -> Vec<String> {
 
     while let Some(&ch) = chars.get(index) {
         if let Some(open) = quote {
-            if ch == '\\' && open == '"' {
-                cur.push(ch);
-                index += 1;
-
-                if let Some(&next) = chars.get(index) {
-                    cur.push(next);
-                }
-            } else {
-                if ch == open {
-                    quote = None;
-                }
-
-                cur.push(ch);
-            }
+            quote = quoted_step(&chars, &mut index, open, &mut cur);
         } else if ch == '"' || ch == '\'' {
             quote = Some(ch);
             cur.push(ch);
@@ -561,6 +566,26 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
+    /// Record `files` and the search output as searched from `dir`, once each.
+    fn note_searched(&mut self, dir: &str, files: &[String]) {
+        for fmt in files.iter().chain(self.output) {
+            let at = placed(dir, fmt);
+
+            if !self.searched.contains(&at) {
+                self.searched.push(at);
+            }
+        }
+    }
+
+    /// The first of `files` (read from `dir`) that an earlier command or search already named.
+    fn seen_file<'f>(&self, dir: &str, files: &'f [String]) -> Option<&'f String> {
+        files.iter().find(|fmt| {
+            let at = placed(dir, fmt);
+
+            self.prior.contains(&at) || self.searched.contains(&at)
+        })
+    }
+
     /// Scan `list` starting in `start`; a wrapper's script runs in its own copy of the directory, so a `cd` inside it never reaches the outer commands.
     fn walk(&mut self, list: &[String], start: &str) {
         let mut dir = start.to_owned();
@@ -582,13 +607,7 @@ impl Walk<'_> {
             if let Some(files) = search_of(segment) {
                 self.ran = true;
 
-                for fmt in files.iter().chain(self.output) {
-                    let at = placed(&dir, fmt);
-
-                    if !self.searched.contains(&at) {
-                        self.searched.push(at);
-                    }
-                }
+                self.note_searched(&dir, &files);
 
                 continue;
             }
@@ -603,13 +622,7 @@ impl Walk<'_> {
                 continue;
             };
             let hit = (read.kind == Kind::SedPrint)
-                .then(|| {
-                    read.files.iter().find(|fmt| {
-                        let at = placed(&dir, fmt);
-
-                        self.prior.contains(&at) || self.searched.contains(&at)
-                    })
-                })
+                .then(|| self.seen_file(&dir, &read.files))
                 .flatten();
 
             if let Some(hit) = hit {

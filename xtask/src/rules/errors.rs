@@ -295,21 +295,27 @@ fn stringly_in(sig: &Signature) -> Option<&'static str> {
     struct Finder(Option<&'static str>);
     impl<'ast> Visit<'ast> for Finder {
         fn visit_path_segment(&mut self, text: &'ast PathSegment) {
-            if text.ident == "Result"
-                && let PathArguments::AngleBracketed(args) = &text.arguments
-            {
-                let mut types = args.args.iter().filter_map(|group| match group {
-                    GenericArgument::Type(ticket) => Some(ticket),
-                    _ => None,
-                });
-                if let (Some(_), Some(err)) = (types.next(), types.next())
-                    && self.0.is_none()
-                {
-                    self.0 = untyped_error(err);
-                }
+            if self.0.is_none() {
+                self.0 = result_error(text);
             }
             visit::visit_path_segment(self, text);
         }
+    }
+    fn result_error(text: &PathSegment) -> Option<&'static str> {
+        if text.ident != "Result" {
+            return None;
+        }
+        let PathArguments::AngleBracketed(args) = &text.arguments else {
+            return None;
+        };
+        let mut types = args.args.iter().filter_map(|group| match group {
+            GenericArgument::Type(ticket) => Some(ticket),
+            _ => None,
+        });
+        let (Some(_), Some(err)) = (types.next(), types.next()) else {
+            return None;
+        };
+        untyped_error(err)
     }
     let ReturnType::Type(_, ty) = &sig.output else {
         return None;
@@ -349,23 +355,24 @@ fn stringly_error(file: &SourceFile) -> Vec<Violation> {
             }
         }
         fn visit_item_impl(&mut self, idx: &'ast ItemImpl) {
-            if is_test_item(&idx.attrs) {
+            if is_test_item(&idx.attrs) || idx.trait_.is_some() {
                 return;
             }
-            for item in &idx.items {
-                if let ImplItem::Fn(msg) = item
-                    && idx.trait_.is_none()
-                    && !is_test_item(&msg.attrs)
-                {
-                    self.check(&msg.sig);
-                }
+            let methods = idx.items.iter().filter_map(|item| match item {
+                ImplItem::Fn(msg) if !is_test_item(&msg.attrs) => Some(msg),
+                _ => None,
+            });
+            for msg in methods {
+                self.check(&msg.sig);
             }
         }
         fn visit_item_trait(&mut self, ticket: &'ast ItemTrait) {
-            for item in &ticket.items {
-                if let TraitItem::Fn(msg) = item {
-                    self.check(&msg.sig);
-                }
+            let methods = ticket.items.iter().filter_map(|item| match item {
+                TraitItem::Fn(msg) => Some(msg),
+                _ => None,
+            });
+            for msg in methods {
+                self.check(&msg.sig);
             }
         }
     }

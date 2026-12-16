@@ -293,20 +293,22 @@ fn path_reason(view: &str, scope: &Scope<'_>, cwd: &Path) -> Option<String> {
             dirs = if sep == Some("&&") {
                 moved
             } else {
-                let mut all = dirs;
-
-                for matched in moved {
-                    if !all.contains(&matched) {
-                        all.push(matched);
-                    }
-                }
-
-                all
+                union_dirs(dirs, moved)
             };
         }
     }
 
     None
+}
+
+/// `dirs` followed by each of `moved` it lacks.
+fn union_dirs(mut dirs: Vec<PathBuf>, moved: Vec<PathBuf>) -> Vec<PathBuf> {
+    for matched in moved {
+        if !dirs.contains(&matched) {
+            dirs.push(matched);
+        }
+    }
+    dirs
 }
 
 /// The repo a command in `cwd` belongs to: the first folder under the workspace, else the workspace's only repo, else a placeholder.

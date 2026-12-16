@@ -74,14 +74,12 @@ pub fn stats_of(files: &[AnalyzedFile]) -> Stats {
             });
         }
 
-        for ch in &cs {
-            if let Some(kind) = ch.noise {
-                let name = line_count([*ch]);
-                hidden.update(kind, HiddenStats::default, |hunk| {
-                    hunk.blocks += 1;
-                    hunk.lines += name;
-                });
-            }
+        for (ch, kind) in cs.iter().filter_map(|ch| ch.noise.map(|kind| (ch, kind))) {
+            let name = line_count([*ch]);
+            hidden.update(kind, HiddenStats::default, |hunk| {
+                hunk.blocks += 1;
+                hunk.lines += name;
+            });
         }
 
         if show_file(file) {

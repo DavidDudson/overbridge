@@ -228,6 +228,18 @@ fn metrics(name: &str, first: &Acc) -> Metrics {
     }
 }
 
+/// The reviewer's tally, noting the order reviewers first appear in.
+fn reviewer_acc<'m>(
+    by: &'m mut HashMap<String, Acc>,
+    order: &mut Vec<String>,
+    name: &str,
+) -> &'m mut Acc {
+    if !by.contains_key(name) {
+        order.push(name.to_owned());
+    }
+    by.entry(name.to_owned()).or_default()
+}
+
 /// One row per reviewer, most useful findings per minute first (those with no time last), then by name.
 fn reviewer_metrics(panels: &[&Value]) -> Vec<Metrics> {
     let mut order: Vec<String> = Vec::new();
@@ -239,18 +251,14 @@ fn reviewer_metrics(panels: &[&Value]) -> Vec<Metrics> {
             .collect();
         for item in items(record, "reviewers") {
             let name = text(item, "name").unwrap_or_default();
-            if !by.contains_key(name) {
-                order.push(name.to_owned());
-            }
-            add_tally(by.entry(name.to_owned()).or_default(), item);
+            add_tally(reviewer_acc(&mut by, &mut order, name), item);
         }
-        for name in items(record, "skipped").iter().filter_map(Value::as_str) {
-            if !tallied.contains(&name) {
-                if !by.contains_key(name) {
-                    order.push(name.to_owned());
-                }
-                by.entry(name.to_owned()).or_default().skipped += 1.0;
-            }
+        let skipped = items(record, "skipped")
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|name| !tallied.contains(name));
+        for name in skipped {
+            reviewer_acc(&mut by, &mut order, name).skipped += 1.0;
         }
     }
     let mut rows: Vec<Metrics> = order

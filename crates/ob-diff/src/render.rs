@@ -244,6 +244,67 @@ fn plural(num: usize) -> &'static str {
     if num == 1 { "" } else { "s" }
 }
 
+/// An added or deleted file as one outlined block (the whole file, or an outline of it), ended by a blank line.
+fn render_whole_file(
+    pred: &Patterns,
+    file: &AnalyzedFile,
+    cs: &[&Change],
+    max_whole: usize,
+) -> Vec<String> {
+    let added = file.status == FileStatus::Added;
+    let (sign, color) = if added { ("+", GREEN) } else { ("-", RED) };
+    let lines: Vec<String> = cs
+        .iter()
+        .flat_map(|ch| {
+            if added {
+                ch.added.clone()
+            } else {
+                ch.removed.clone()
+            }
+        })
+        .collect();
+    let outlined = outline(pred, &lines, lexer::lang_of(&file.path), max_whole);
+    let mut out: Vec<String> = outlined
+        .iter()
+        .map(|label| format!("{color}{sign}{}{RESET}", strip_cr(label)))
+        .collect();
+
+    if lines.len() > outlined.len() {
+        let suffix = if lines.len() > max_whole {
+            " (outline)"
+        } else {
+            ""
+        };
+        out.push(format!(
+            "{DIM} \u{22ef} {} more lines{suffix}{RESET}",
+            lines.len() - outlined.len()
+        ));
+    }
+    out.push(String::new());
+
+    out
+}
+
+/// Counts the noise kind of every non-silent change block of `handle`.
+fn bump_quiet(quiet: &mut OrdMap<Noise, usize>, handle: &AnalyzedHunk) {
+    let kinds = handle
+        .parts
+        .iter()
+        .filter_map(|pred| {
+            if let Part::Change(ch) = pred {
+                Some(ch)
+            } else {
+                None
+            }
+        })
+        .filter(|ch| !ch.silent)
+        .filter_map(|ch| ch.noise);
+
+    for kind in kinds {
+        quiet.bump(kind);
+    }
+}
+
 /// The mini diff: files with real changes first, then one line per file that was all noise.
 pub fn render_focused(files: &[AnalyzedFile], options: &FocusOptions) -> Result<String, DiffError> {
     Ok(render_in(patterns()?, files, options))
@@ -332,37 +393,7 @@ fn render_in(pred: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) ->
         }
 
         if matches!(file.status, FileStatus::Added | FileStatus::Deleted) {
-            let added = file.status == FileStatus::Added;
-            let (sign, color) = if added { ("+", GREEN) } else { ("-", RED) };
-            let lines: Vec<String> = cs
-                .iter()
-                .flat_map(|ch| {
-                    if added {
-                        ch.added.clone()
-                    } else {
-                        ch.removed.clone()
-                    }
-                })
-                .collect();
-            let outlined = outline(pred, &lines, lexer::lang_of(&file.path), max_whole);
-            body.extend(
-                outlined
-                    .iter()
-                    .map(|label| format!("{color}{sign}{}{RESET}", strip_cr(label))),
-            );
-
-            if lines.len() > outlined.len() {
-                let suffix = if lines.len() > max_whole {
-                    " (outline)"
-                } else {
-                    ""
-                };
-                body.push(format!(
-                    "{DIM} \u{22ef} {} more lines{suffix}{RESET}",
-                    lines.len() - outlined.len()
-                ));
-            }
-            body.push(String::new());
+            body.extend(render_whole_file(pred, file, &cs, max_whole));
             continue;
         }
         let mut quiet: OrdMap<Noise, usize> = OrdMap::default();
@@ -375,21 +406,7 @@ fn render_in(pred: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) ->
             {
                 body.extend(render_hunk(pred, handle, context));
             } else {
-                for kind in handle
-                    .parts
-                    .iter()
-                    .filter_map(|pred| {
-                        if let Part::Change(ch) = pred {
-                            Some(ch)
-                        } else {
-                            None
-                        }
-                    })
-                    .filter(|ch| !ch.silent)
-                    .filter_map(|ch| ch.noise)
-                {
-                    quiet.bump(kind);
-                }
+                bump_quiet(&mut quiet, handle);
             }
         }
 

@@ -153,11 +153,11 @@ fn dedupe(
             .collect();
         // one holder per workspace and repo: the same workspace holding two units of one repo is not a duplicate of itself
         for (ws, of) in duplicates_of(&holders) {
-            for (index, unit) in &mine {
-                if unit.ws == ws {
-                    dropped.insert(*index);
-                }
-            }
+            dropped.extend(
+                mine.iter()
+                    .filter(|(_, unit)| unit.ws == ws)
+                    .map(|(index, _)| *index),
+            );
             report.duplicates.push((ws, of));
         }
     }
@@ -479,6 +479,25 @@ fn main_role(
     })
 }
 
+/// Drop the nudge record under `key`.
+fn forget_nudge(port: &mut impl WatchPort, key: &str) {
+    port.update(&mut |stream| {
+        if let Some(num) = stream.nudges.as_mut() {
+            num.remove(key);
+        }
+    });
+}
+
+/// Mark the nudge record under `key` as flagged at `flagged`, over `prs`.
+fn flag_nudge(port: &mut impl WatchPort, key: &str, flagged: &str, prs: &[String]) {
+    port.update(&mut |stream| {
+        if let Some(current) = stream.nudges.as_mut().and_then(|num| num.get_mut(key)) {
+            current.flagged = Some(flagged.to_owned());
+            current.prs = Some(prs.to_vec());
+        }
+    });
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "one unit's whole decision reads top to bottom"
@@ -524,11 +543,7 @@ fn nudge_unit<Param: WatchPort>(
 
     if needy.is_empty() {
         if rec.is_some() {
-            port.update(&mut |stream| {
-                if let Some(num) = stream.nudges.as_mut() {
-                    num.remove(&unit.key);
-                }
-            });
+            forget_nudge(port, &unit.key);
         }
         return;
     }
@@ -587,16 +602,7 @@ fn nudge_unit<Param: WatchPort>(
             });
             if rec.is_some_and(|reply| reply.flagged.is_none()) {
                 let flagged = ctx.now_iso.clone();
-                port.update(&mut |stream| {
-                    if let Some(current) = stream
-                        .nudges
-                        .as_mut()
-                        .and_then(|num| num.get_mut(&unit.key))
-                    {
-                        current.flagged = Some(flagged.clone());
-                        current.prs = Some(prs.clone());
-                    }
-                });
+                flag_nudge(port, &unit.key, &flagged, &prs);
                 port.log(&format!(
                     "{}: still needs the same after {} nudges; flagged in @prs, not nudged again",
                     unit.key,

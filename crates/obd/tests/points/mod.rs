@@ -180,6 +180,17 @@ struct World {
     state: Arc<Mutex<State>>,
 }
 
+/// One probe node: the PR's url, `updatedAt` and bare rollup state.
+fn probe_node(count: &Value) -> Value {
+    let rollup = &count["commits"]["nodes"][0]["commit"]["statusCheckRollup"];
+    let rollup = if rollup.is_object() {
+        json!({ "state": rollup["state"] })
+    } else {
+        Value::Null
+    };
+    json!({ "url": count["url"], "updatedAt": count["updatedAt"], "commits": { "nodes": [{ "commit": { "statusCheckRollup": rollup } }] } })
+}
+
 impl World {
     fn start(&self) -> u64 {
         self.script["startMs"].as_u64().unwrap()
@@ -202,35 +213,7 @@ impl World {
         let at = self.start() + err["at"].as_u64().unwrap();
         let pr = err["pr"].as_u64().map(|item| item as usize);
         if let Some(item) = pr {
-            if let Some(unit) = err["updatedAt"].as_str() {
-                text.nodes[item]["updatedAt"] = json!(unit);
-            }
-            if let Some(reply) = err["rollup"].as_str() {
-                let commit = &mut text.nodes[item]["commits"]["nodes"][0]["commit"];
-                if commit["statusCheckRollup"].is_object() {
-                    commit["statusCheckRollup"]["state"] = json!(reply);
-                } else {
-                    commit["statusCheckRollup"] = json!({ "state": reply });
-                }
-            }
-            let number = text.nodes[item]["number"].as_u64().unwrap();
-            if err["notify"].as_bool() == Some(true) {
-                text.feed.push((
-                    err["updatedAt"].as_str().unwrap().to_owned(),
-                    "o/r".into(),
-                    number,
-                ));
-            }
-            if err["hint"].as_bool() == Some(true) {
-                use std::io::Write as _;
-                let line = json!({ "repo": "o/r", "at": at, "numbers": [number], "event": "pull_request", "delivery": format!("d{}", text.next) });
-                let mut file = std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(self.meta.join("watch-hints.jsonl"))
-                    .unwrap();
-                writeln!(file, "{line}").unwrap();
-            }
+            self.apply_pr(text, err, item, at);
         }
         let burst = err["burst"].as_u64().unwrap_or(0);
         for index in 0..burst {
@@ -242,6 +225,38 @@ impl World {
         }
         if err["notify"].as_bool() == Some(true) || burst > 0 {
             text.version += 1;
+        }
+    }
+
+    fn apply_pr(&self, text: &mut State, err: &Value, item: usize, at: u64) {
+        if let Some(unit) = err["updatedAt"].as_str() {
+            text.nodes[item]["updatedAt"] = json!(unit);
+        }
+        if let Some(reply) = err["rollup"].as_str() {
+            let commit = &mut text.nodes[item]["commits"]["nodes"][0]["commit"];
+            if commit["statusCheckRollup"].is_object() {
+                commit["statusCheckRollup"]["state"] = json!(reply);
+            } else {
+                commit["statusCheckRollup"] = json!({ "state": reply });
+            }
+        }
+        let number = text.nodes[item]["number"].as_u64().unwrap();
+        if err["notify"].as_bool() == Some(true) {
+            text.feed.push((
+                err["updatedAt"].as_str().unwrap().to_owned(),
+                "o/r".into(),
+                number,
+            ));
+        }
+        if err["hint"].as_bool() == Some(true) {
+            use std::io::Write as _;
+            let line = json!({ "repo": "o/r", "at": at, "numbers": [number], "event": "pull_request", "delivery": format!("d{}", text.next) });
+            let mut file = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(self.meta.join("watch-hints.jsonl"))
+                .unwrap();
+            writeln!(file, "{line}").unwrap();
         }
     }
 
@@ -264,11 +279,7 @@ impl World {
             let nodes: Vec<Value> = if reviews {
                 Vec::new()
             } else {
-                text.nodes.iter().map(|count| {
-                    let rollup = &count["commits"]["nodes"][0]["commit"]["statusCheckRollup"];
-                    let rollup = if rollup.is_object() { json!({ "state": rollup["state"] }) } else { Value::Null };
-                    json!({ "url": count["url"], "updatedAt": count["updatedAt"], "commits": { "nodes": [{ "commit": { "statusCheckRollup": rollup } }] } })
-                }).collect()
+                text.nodes.iter().map(probe_node).collect()
             };
             return json!({ "data": { "search": { "nodes": nodes } } });
         }

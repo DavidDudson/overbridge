@@ -509,6 +509,27 @@ mod tests {
         .to_string()
     }
 
+    async fn wait_idle(handle: &SessionHandle) {
+        while handle.busy() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    async fn wait_gone(file: &Path) {
+        while file.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    async fn wait_launcher(meta: &Path) -> Launcher {
+        loop {
+            if let Some(line) = ob_pty::supervise::read_launcher(meta, "w") {
+                return line;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
     async fn wait_for_lines(file: &Path, num: usize) {
         tokio::time::timeout(Duration::from_secs(30), async {
             while std::fs::read_to_string(file)
@@ -615,13 +636,9 @@ mod tests {
             spawn_body("w", &script, dir.path(), Some(&meta)).as_bytes(),
         );
         assert_eq!(spawned.status, 200);
-        tokio::time::timeout(Duration::from_secs(30), async {
-            while handle.busy() {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .unwrap();
+        tokio::time::timeout(Duration::from_secs(30), wait_idle(&handle))
+            .await
+            .unwrap();
 
         let runs = std::fs::read_to_string(&out).unwrap();
         assert_eq!(runs.lines().collect::<Vec<_>>(), ["", "--continue -- hi"]);
@@ -674,13 +691,9 @@ mod tests {
         };
         ob_pty::supervise::write_relaunch_request(&meta, "w", &stale).unwrap();
         let file = ob_pty::supervise::relaunch_request_path(&meta, "w");
-        tokio::time::timeout(Duration::from_secs(30), async {
-            while file.exists() {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .unwrap();
+        tokio::time::timeout(Duration::from_secs(30), wait_gone(&file))
+            .await
+            .unwrap();
 
         let listed = answer(&handle, &Call::List, b"");
         let rows = serde_json::from_str::<Value>(&listed.body).unwrap();
@@ -702,16 +715,9 @@ mod tests {
         let pid = serde_json::from_str::<Value>(&spawned.body).unwrap()["pid"]
             .as_u64()
             .unwrap();
-        let launcher = tokio::time::timeout(Duration::from_secs(20), async {
-            loop {
-                if let Some(line) = ob_pty::supervise::read_launcher(&meta, "w") {
-                    return line;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .unwrap();
+        let launcher = tokio::time::timeout(Duration::from_secs(20), wait_launcher(&meta))
+            .await
+            .unwrap();
 
         assert_eq!(
             (u64::from(launcher.pid), u64::from(launcher.child)),

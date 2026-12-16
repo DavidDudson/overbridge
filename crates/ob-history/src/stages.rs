@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::num::num;
 use crate::prices::{Prices, usage_cost};
-use crate::record::{Check, Claude, Record, Usage};
+use crate::record::{Check, Claude, Record, Subagent, Usage};
 
 /// Before the first `stage` record, the stage is not known.
 pub const UNKNOWN_STAGE: &str = "unknown";
@@ -221,41 +221,63 @@ impl<'a> Folder<'a> {
 
     fn claude(&mut self, ch: &'a Claude) {
         match ch.event.as_str() {
-            "SubagentStart" => {
-                if let Some(agent) = ch.agent.as_deref().filter(|left| !left.is_empty()) {
-                    self.started.insert(agent, ch.at);
-                }
-            }
-            "SubagentStop" => {
-                if let Some(agent) = ch.agent.as_deref().filter(|left| !left.is_empty()) {
-                    let begun = self.started.remove(agent);
-                    if let (Some(row), Some(at)) = (self.sub_row(agent, ch.at), begun) {
-                        row.start = Some(at);
-                    }
-                }
-            }
+            "SubagentStart" => self.subagent_start(ch),
+            "SubagentStop" => self.subagent_stop(ch),
             "SessionStart" | "SessionEnd" => self.reset(),
             "UserPromptSubmit" => self.prompt(ch.at),
-            "PreToolUse" => {
-                if let Some(id) = ch.id.as_deref().filter(|idx| !idx.is_empty())
-                    && self.turn_start.is_some()
-                {
-                    self.open
-                        .insert(id, (ch.at, ch.tool.as_deref().unwrap_or("?")));
-                }
-            }
-            "Notification" => {
-                let blocking = ch
-                    .ntype
-                    .as_deref()
-                    .is_none_or(|item| BLOCKING_NOTICES.contains(&item));
-                if self.turn_start.is_some() && self.notified_at.is_none() && blocking {
-                    self.notified_at = Some(ch.at);
-                }
-            }
+            "PreToolUse" => self.pre_tool(ch),
+            "Notification" => self.notification(ch),
             "PostToolUse" | "PostToolUseFailure" => self.post(ch),
             "Stop" => self.stop(ch.at),
             _ => {}
+        }
+    }
+
+    fn subagent_start(&mut self, ch: &'a Claude) {
+        let Some(agent) = ch.agent.as_deref().filter(|left| !left.is_empty()) else {
+            return;
+        };
+        self.started.insert(agent, ch.at);
+    }
+
+    fn subagent_stop(&mut self, ch: &'a Claude) {
+        let Some(agent) = ch.agent.as_deref().filter(|left| !left.is_empty()) else {
+            return;
+        };
+        let begun = self.started.remove(agent);
+        if let (Some(row), Some(at)) = (self.sub_row(agent, ch.at), begun) {
+            row.start = Some(at);
+        }
+    }
+
+    fn pre_tool(&mut self, ch: &'a Claude) {
+        let Some(id) = ch.id.as_deref().filter(|idx| !idx.is_empty()) else {
+            return;
+        };
+        if self.turn_start.is_some() {
+            self.open
+                .insert(id, (ch.at, ch.tool.as_deref().unwrap_or("?")));
+        }
+    }
+
+    fn notification(&mut self, ch: &Claude) {
+        let blocking = ch
+            .ntype
+            .as_deref()
+            .is_none_or(|item| BLOCKING_NOTICES.contains(&item));
+        if self.turn_start.is_some() && self.notified_at.is_none() && blocking {
+            self.notified_at = Some(ch.at);
+        }
+    }
+
+    fn subagent(&mut self, text: &'a Subagent) {
+        let cost = usage_cost(&text.usage, self.prices);
+        let Some(row) = self.sub_row(&text.agent, text.at) else {
+            return;
+        };
+        row.usage = Some(&text.usage);
+        if cost.is_some() {
+            row.cost_usd = cost;
         }
     }
 
@@ -359,15 +381,7 @@ pub(crate) fn fold<'a>(
         match rec {
             Record::Claude(ch) => file.claude(ch),
             Record::Usage(user) => file.usage(user.at, &user.usage),
-            Record::Subagent(text) => {
-                let cost = usage_cost(&text.usage, prices);
-                if let Some(row) = file.sub_row(&text.agent, text.at) {
-                    row.usage = Some(&text.usage);
-                    if cost.is_some() {
-                        row.cost_usd = cost;
-                    }
-                }
-            }
+            Record::Subagent(text) => file.subagent(text),
             _ => {}
         }
     }
@@ -622,29 +636,29 @@ pub fn per_workspace(
     }
     order
         .into_iter()
-        .map(|stage| {
-            let mut tally = StageTally {
-                stage: stage.to_owned(),
-                entries: 0.0,
-                reentries: 0.0,
-                stats: Stats::default(),
-            };
-            let mut entries = 0;
-            let mut reentries = 0;
-            for text in per_span.iter().filter(|text| text.stage == stage) {
-                if text.entered {
-                    entries += 1;
-                    if text.entry > 1 {
-                        reentries += 1;
-                    }
-                }
-                tally.stats.add(&text.stats);
-            }
-            tally.entries = count(entries);
-            tally.reentries = count(reentries);
-            tally
-        })
+        .map(|stage| stage_tally(stage, &per_span))
         .collect()
+}
+
+fn stage_tally(stage: &str, per_span: &[SpanStats<'_>]) -> StageTally {
+    let mut tally = StageTally {
+        stage: stage.to_owned(),
+        entries: 0.0,
+        reentries: 0.0,
+        stats: Stats::default(),
+    };
+    let mut entries = 0;
+    let mut reentries = 0;
+    for text in per_span.iter().filter(|text| text.stage == stage) {
+        if text.entered {
+            entries += 1;
+            reentries += usize::from(text.entry > 1);
+        }
+        tally.stats.add(&text.stats);
+    }
+    tally.entries = count(entries);
+    tally.reentries = count(reentries);
+    tally
 }
 
 /// `mergeTallies(lists, STAGE_ORDER)`.

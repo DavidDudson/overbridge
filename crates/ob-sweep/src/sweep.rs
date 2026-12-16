@@ -692,30 +692,31 @@ mod tests {
         );
     }
 
+    struct Old;
+    impl SweepFacts for Old {
+        fn cache_at(&self, ws: &str) -> Result<Option<u64>, PortError> {
+            Ok(Some(if ws == "plain" {
+                NOW - MERGE_SWEEP_MS
+            } else {
+                NOW
+            }))
+        }
+        fn merged(&self, _: &str) -> Result<bool, PortError> {
+            Ok(false)
+        }
+        fn clean(&self, _: &str) -> Result<bool, PortError> {
+            Ok(true)
+        }
+        fn rm_ok(&self, _: &str) -> Result<bool, PortError> {
+            Ok(false)
+        }
+        fn open_proposals(&self, _: &str) -> Result<u64, PortError> {
+            Ok(0)
+        }
+    }
+
     #[test]
     fn only_an_old_cache_is_refreshed() {
-        struct Old;
-        impl SweepFacts for Old {
-            fn cache_at(&self, ws: &str) -> Result<Option<u64>, PortError> {
-                Ok(Some(if ws == "plain" {
-                    NOW - MERGE_SWEEP_MS
-                } else {
-                    NOW
-                }))
-            }
-            fn merged(&self, _: &str) -> Result<bool, PortError> {
-                Ok(false)
-            }
-            fn clean(&self, _: &str) -> Result<bool, PortError> {
-                Ok(true)
-            }
-            fn rm_ok(&self, _: &str) -> Result<bool, PortError> {
-                Ok(false)
-            }
-            fn open_proposals(&self, _: &str) -> Result<u64, PortError> {
-                Ok(0)
-            }
-        }
         let mut refreshed = Refreshed::default();
         sweep_merged(&state(&workspaces()), NOW, &|_| true, &Old, &mut refreshed);
         assert_eq!(refreshed.0, vec!["plain"]);

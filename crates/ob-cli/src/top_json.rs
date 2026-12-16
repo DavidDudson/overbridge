@@ -69,9 +69,7 @@ impl Json {
             Self::Arr(items) => {
                 out.push_str("[\n");
                 for (index, item) in items.iter().enumerate() {
-                    if index > 0 {
-                        out.push_str(",\n");
-                    }
+                    out.push_str(&",\n".repeat(usize::from(index > 0)));
                     out.push_str(&pad(indent + 2));
                     item.write(indent + 2, out);
                 }
@@ -82,9 +80,7 @@ impl Json {
             Self::Obj(fields) => {
                 out.push_str("{\n");
                 for (index, (kind, val)) in fields.iter().enumerate() {
-                    if index > 0 {
-                        out.push_str(",\n");
-                    }
+                    out.push_str(&",\n".repeat(usize::from(index > 0)));
                     out.push_str(&pad(indent + 2));
                     out.push_str(&quoted(kind));
                     out.push_str(": ");

@@ -28,6 +28,17 @@ fn reply_of(text: &str) -> Result<Value, String> {
         .ok_or_else(|| "GitHub reply was not JSON".to_owned())
 }
 
+fn object_of<Key: ToString, Item: serde::Serialize>(
+    entries: impl IntoIterator<Item = (Key, Item)>,
+) -> Value {
+    Value::Object(
+        entries
+            .into_iter()
+            .map(|(key, item)| (key.to_string(), serde_json::to_value(item).unwrap()))
+            .collect(),
+    )
+}
+
 fn parsed<Payload>(
     result: Result<ob_gh::Parsed<Payload>, String>,
     value: impl Fn(Payload) -> Value,
@@ -67,16 +78,7 @@ fn parsers_match_the_typescript_ones() {
                     .iter()
                     .map(|number| number.as_u64().unwrap())
                     .collect();
-                parsed(parse_items(&reply, repo, &numbers), |value| {
-                    Value::Object(
-                        value
-                            .into_iter()
-                            .map(|(number, index)| {
-                                (number.to_string(), serde_json::to_value(index).unwrap())
-                            })
-                            .collect(),
-                    )
-                })
+                parsed(parse_items(&reply, repo, &numbers), object_of)
             }
             ("heads", Ok(reply)) => {
                 let heads: Vec<String> = case["heads"]
@@ -85,14 +87,7 @@ fn parsers_match_the_typescript_ones() {
                     .iter()
                     .map(|head| head.as_str().unwrap().to_owned())
                     .collect();
-                parsed(parse_heads(&reply, repo, &heads), |value| {
-                    Value::Object(
-                        value
-                            .into_iter()
-                            .map(|(head, index)| (head, serde_json::to_value(index).unwrap()))
-                            .collect(),
-                    )
-                })
+                parsed(parse_heads(&reply, repo, &heads), object_of)
             }
             ("search", Ok(reply)) => parsed(
                 parse_search(&reply, repo),

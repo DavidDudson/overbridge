@@ -90,16 +90,17 @@ fn analyze_files(pred: &Patterns, files: &[FileDiff], options: &FocusOptions) ->
             let mut added_pool = Pool::new();
 
             for line in file.hunks.iter().flat_map(|handle| &handle.lines) {
-                if line.kind != LineKind::Context && !trim(&line.text).is_empty() {
-                    let pool = if line.kind == LineKind::Removed {
-                        &mut removed_pool
-                    } else {
-                        &mut added_pool
-                    };
-                    *pool
-                        .entry(lexer::line_key(pred, &line.text, lang))
-                        .or_insert(0) += 1;
+                if line.kind == LineKind::Context || trim(&line.text).is_empty() {
+                    continue;
                 }
+                let pool = if line.kind == LineKind::Removed {
+                    &mut removed_pool
+                } else {
+                    &mut added_pool
+                };
+                *pool
+                    .entry(lexer::line_key(pred, &line.text, lang))
+                    .or_insert(0) += 1;
             }
 
             plain(
@@ -560,11 +561,10 @@ fn token_blocks(files: &[AnalyzedFile]) -> Vec<At> {
         }
 
         for (hi, handle) in func.hunks.iter().enumerate() {
-            for (pi, pred) in handle.parts.iter().enumerate() {
-                if matches!(pred, Part::Change(ch) if ch.noise.is_none() && ch.tokens.is_some()) {
-                    at.push((fi, hi, pi));
-                }
-            }
+            let hits = handle.parts.iter().enumerate().filter(|(_, pred)| {
+                matches!(pred, Part::Change(ch) if ch.noise.is_none() && ch.tokens.is_some())
+            });
+            at.extend(hits.map(|(pi, _)| (fi, hi, pi)));
         }
     }
 

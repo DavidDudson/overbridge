@@ -136,11 +136,10 @@ impl<'a> Tarjan<'a> {
         }
         if self.low.get(node) == self.index.get(node) {
             let mut group = Vec::new();
-            while let Some(top) = self.stack.pop() {
+            let mut done = false;
+            while !done && let Some(top) = self.stack.pop() {
                 group.push(top.to_owned());
-                if top == node {
-                    break;
-                }
+                done = top == node;
             }
             if group.len() > 1 {
                 group.sort();

@@ -117,6 +117,17 @@ mod tests {
         assert_eq!(read::<Value>(&root.path().join("none")).unwrap().count(), 0);
     }
 
+    /// One writer's 500 padded records.
+    fn append_burst(path: &Path, writer: u32) {
+        for seq in 0..500_u32 {
+            append(
+                path,
+                &[json!({"w": writer, "i": seq, "pad": "x".repeat(200)})],
+            )
+            .unwrap();
+        }
+    }
+
     #[test]
     fn concurrent_appenders_lose_and_tear_nothing() {
         let root = dir();
@@ -124,15 +135,7 @@ mod tests {
         thread::scope(|scope| {
             for writer in 0..4_u32 {
                 let shared = &path;
-                scope.spawn(move || {
-                    for seq in 0..500_u32 {
-                        append(
-                            shared,
-                            &[json!({"w": writer, "i": seq, "pad": "x".repeat(200)})],
-                        )
-                        .unwrap();
-                    }
-                });
+                scope.spawn(move || append_burst(shared, writer));
             }
         });
         let mut seen: Vec<(u64, u64)> = read::<Value>(&path)

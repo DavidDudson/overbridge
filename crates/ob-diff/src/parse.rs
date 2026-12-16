@@ -34,7 +34,6 @@ pub fn parse_diff(text: &str) -> Result<Vec<FileDiff>, DiffError> {
 }
 
 #[expect(
-    clippy::too_many_lines,
     clippy::cognitive_complexity,
     reason = "one pass in the order of the original, so the two stay comparable"
 )]
@@ -82,90 +81,106 @@ fn parse_in(pred: &Patterns, text: &str) -> Vec<FileDiff> {
             file.binary = true;
         } else if left.starts_with("--- ") && file.hunks.is_empty() {
             if left != "--- /dev/null" {
-                let skip = if left.starts_with("--- a/") { 6 } else { 4 };
-                left.get(skip..)
-                    .unwrap_or("")
-                    .clone_into(&mut file.old_path);
+                path_after(left, "--- a/").clone_into(&mut file.old_path);
             }
         } else if left.starts_with("+++ ") && file.hunks.is_empty() {
             if left == "+++ /dev/null" {
                 file.path.clone_from(&file.old_path);
             } else {
-                let skip = if left.starts_with("+++ b/") { 6 } else { 4 };
-                left.get(skip..).unwrap_or("").clone_into(&mut file.path);
+                path_after(left, "+++ b/").clone_into(&mut file.path);
             }
         } else if let Some(msg) = pred.hunk_header.captures(left) {
-            let mut old_left = if msg.get(2).is_none() {
-                1
-            } else {
-                count(msg.get(2))
-            };
-            let mut new_left = if msg.get(4).is_none() {
-                1
-            } else {
-                count(msg.get(4))
-            };
-            let mut old_no = number(msg.get(1));
-            let mut new_no = number(msg.get(3));
-            let mut hunk = Hunk {
-                header: left.to_owned(),
-                lines: Vec::new(),
-            };
-
-            while (old_left > 0 || new_left > 0) && idx < lines.len() {
-                let Some(second) = lines.get(idx).copied() else {
-                    break;
-                };
-                let kind = second.chars().next().unwrap_or(' ');
-                let body = clean(
-                    pred,
-                    second
-                        .get(kind.len_utf8().min(second.len())..)
-                        .unwrap_or(""),
-                );
-
-                match kind {
-                    ' ' => {
-                        old_left -= 1;
-                        new_left -= 1;
-                        hunk.lines.push(DiffLine {
-                            kind: LineKind::Context,
-                            text: body,
-                            no: new_no,
-                        });
-                        old_no += 1;
-                        new_no += 1;
-                    }
-                    '-' => {
-                        old_left -= 1;
-                        hunk.lines.push(DiffLine {
-                            kind: LineKind::Removed,
-                            text: body,
-                            no: old_no,
-                        });
-                        old_no += 1;
-                    }
-                    '+' => {
-                        new_left -= 1;
-                        hunk.lines.push(DiffLine {
-                            kind: LineKind::Added,
-                            text: body,
-                            no: new_no,
-                        });
-                        new_no += 1;
-                    }
-                    '\\' => {}
-                    _ => break,
-                }
-                idx += 1;
-            }
-
-            if lines.get(idx).is_some_and(|num| num.starts_with('\\')) {
-                idx += 1;
-            }
-            file.hunks.push(hunk);
+            file.hunks
+                .push(read_hunk(pred, left, &msg, &lines, &mut idx));
         }
     }
 
     files
+}
+
+/// The path after a `--- ` or `+++ ` marker: past the git `a/` or `b/` prefix when it is there.
+fn path_after<'a>(left: &'a str, git_prefix: &str) -> &'a str {
+    let skip = if left.starts_with(git_prefix) { 6 } else { 4 };
+
+    left.get(skip..).unwrap_or("")
+}
+
+/// One hunk: its header `left`, then the body lines of `lines` from `*idx` until the counts run out.
+fn read_hunk(
+    pred: &Patterns,
+    left: &str,
+    msg: &regex::Captures<'_>,
+    lines: &[&str],
+    idx: &mut usize,
+) -> Hunk {
+    let mut old_left = if msg.get(2).is_none() {
+        1
+    } else {
+        count(msg.get(2))
+    };
+    let mut new_left = if msg.get(4).is_none() {
+        1
+    } else {
+        count(msg.get(4))
+    };
+    let mut old_no = number(msg.get(1));
+    let mut new_no = number(msg.get(3));
+    let mut hunk = Hunk {
+        header: left.to_owned(),
+        lines: Vec::new(),
+    };
+
+    while (old_left > 0 || new_left > 0) && *idx < lines.len() {
+        let Some(second) = lines.get(*idx).copied() else {
+            break;
+        };
+        let kind = second.chars().next().unwrap_or(' ');
+        let body = clean(
+            pred,
+            second
+                .get(kind.len_utf8().min(second.len())..)
+                .unwrap_or(""),
+        );
+
+        match kind {
+            ' ' => {
+                old_left -= 1;
+                new_left -= 1;
+                hunk.lines.push(DiffLine {
+                    kind: LineKind::Context,
+                    text: body,
+                    no: new_no,
+                });
+                old_no += 1;
+                new_no += 1;
+            }
+            '-' => {
+                old_left -= 1;
+                hunk.lines.push(DiffLine {
+                    kind: LineKind::Removed,
+                    text: body,
+                    no: old_no,
+                });
+                old_no += 1;
+            }
+            '+' => {
+                new_left -= 1;
+                hunk.lines.push(DiffLine {
+                    kind: LineKind::Added,
+                    text: body,
+                    no: new_no,
+                });
+                new_no += 1;
+            }
+            '\\' => {}
+            _ => break,
+        }
+        *idx += 1;
+    }
+
+    if lines.get(*idx).is_some_and(|num| num.starts_with('\\')) {
+        *idx += 1;
+    }
+
+    hunk
 }

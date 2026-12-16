@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use syn::visit::{self, Visit};
 use syn::{
-    Fields, FnArg, ImplItem, ItemImpl, ItemMod, ItemStruct, ItemTrait, TraitItem, Type,
+    Fields, FnArg, ImplItem, ImplItemFn, ItemImpl, ItemMod, ItemStruct, ItemTrait, TraitItem, Type,
     TypeTraitObject,
 };
 
@@ -72,6 +72,26 @@ pub fn deref_newtype(files: &[SourceFile]) -> Vec<Violation> {
 /// Inherent methods that take `&mut self`: core types are values, so return a new one.
 pub fn mut_self(file: &SourceFile) -> Vec<Violation> {
     struct Finder<'a>(&'a SourceFile, Vec<Violation>);
+    impl Finder<'_> {
+        fn check(&mut self, method: &ImplItemFn) {
+            let Some(FnArg::Receiver(receiver)) = method.sig.inputs.first() else {
+                return;
+            };
+            let by_mut_ref = receiver.reference.is_some() && receiver.mutability.is_some()
+                || matches!(&*receiver.ty, Type::Reference(reference) if receiver.colon_token.is_some() && reference.mutability.is_some());
+            if by_mut_ref && !self.0.allowed(MUT_SELF, line_of(method)) {
+                self.1.push(Violation::new(
+                    &self.0.path,
+                    line_of(&method.sig.ident),
+                    MUT_SELF,
+                    format!(
+                        "{}: `&mut self` on a core type; take self and return a new value",
+                        method.sig.ident
+                    ),
+                ));
+            }
+        }
+    }
     impl<'ast> Visit<'ast> for Finder<'_> {
         fn visit_item_mod(&mut self, module: &'ast ItemMod) {
             if !is_cfg_test(&module.attrs) {
@@ -82,24 +102,12 @@ pub fn mut_self(file: &SourceFile) -> Vec<Violation> {
             if i.trait_.is_some() {
                 return;
             }
-            for item in &i.items {
-                let ImplItem::Fn(method) = item else { continue };
-                let Some(FnArg::Receiver(receiver)) = method.sig.inputs.first() else {
-                    continue;
-                };
-                let by_mut_ref = receiver.reference.is_some() && receiver.mutability.is_some()
-                    || matches!(&*receiver.ty, Type::Reference(reference) if receiver.colon_token.is_some() && reference.mutability.is_some());
-                if by_mut_ref && !self.0.allowed(MUT_SELF, line_of(method)) {
-                    self.1.push(Violation::new(
-                        &self.0.path,
-                        line_of(&method.sig.ident),
-                        MUT_SELF,
-                        format!(
-                            "{}: `&mut self` on a core type; take self and return a new value",
-                            method.sig.ident
-                        ),
-                    ));
-                }
+            let methods = i.items.iter().filter_map(|item| match item {
+                ImplItem::Fn(method) => Some(method),
+                _ => None,
+            });
+            for method in methods {
+                self.check(method);
             }
         }
     }

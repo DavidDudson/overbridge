@@ -177,21 +177,25 @@ pub(super) fn usage_lines(
 pub(super) fn review_lines(ws: &str, records: &[&Record], prices: Option<&Prices>) -> Vec<Value> {
     reviews::enriched(records, prices)
         .into_iter()
-        .map(|rec| {
-            let mut table = Map::new();
-            table.insert("workspace".to_owned(), text(ws));
-            table.insert(
-                "time".to_owned(),
-                Value::String(iso(number(&rec, "at").unwrap_or(0.0))),
-            );
-            if let Value::Object(map) = rec {
-                for (key_x, val) in map {
-                    if key_x != "kind" && key_x != "at" {
-                        table.insert(key_x, val);
-                    }
-                }
-            }
-            json!({"review": Value::Object(table)})
-        })
+        .map(|rec| review_line(ws, rec))
         .collect()
+}
+
+fn review_line(ws: &str, rec: Value) -> Value {
+    let mut table = Map::new();
+    table.insert("workspace".to_owned(), text(ws));
+    table.insert(
+        "time".to_owned(),
+        Value::String(iso(number(&rec, "at").unwrap_or(0.0))),
+    );
+    let Value::Object(map) = rec else {
+        return json!({"review": Value::Object(table)});
+    };
+    for (key_x, val) in map
+        .into_iter()
+        .filter(|(key_x, _)| key_x != "kind" && key_x != "at")
+    {
+        table.insert(key_x, val);
+    }
+    json!({"review": Value::Object(table)})
 }

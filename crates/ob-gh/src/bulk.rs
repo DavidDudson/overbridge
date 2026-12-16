@@ -262,6 +262,35 @@ struct State {
     counters: GhBulkStats,
 }
 
+/// The oldest-inserted held entry, only among mutable ones when `only_mutable`.
+fn oldest_key(held: &HashMap<(String, u64), Entry>, only_mutable: bool) -> Option<(String, u64)> {
+    held.iter()
+        .filter(|(_, entry)| {
+            !only_mutable
+                || entry
+                    .held
+                    .item
+                    .as_ref()
+                    .is_none_or(|item| !item.is_immutable())
+        })
+        .min_by_key(|(_, entry)| entry.seq)
+        .map(|(key, _)| key.clone())
+}
+
+/// Drop the oldest-inserted lists until at most 200 remain.
+fn trim_lists(lists: &mut HashMap<String, (u64, u64, ListValue)>) {
+    while lists.len() > 200 {
+        let Some(oldest) = lists
+            .iter()
+            .min_by_key(|(_, (seq, _, _))| *seq)
+            .map(|(key, _)| key.clone())
+        else {
+            break;
+        };
+        lists.remove(&oldest);
+    }
+}
+
 struct Shared<Transport> {
     transport: Transport,
     gate: Arc<RateGate>,
@@ -367,22 +396,9 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         );
         // the oldest-inserted entry goes first, but never an immutable one while a mutable one remains
         while state.held.len() > self.shared.policy.max_entries {
-            let oldest = |only_mutable: bool| {
-                state
-                    .held
-                    .iter()
-                    .filter(|(_, entry)| {
-                        !only_mutable
-                            || entry
-                                .held
-                                .item
-                                .as_ref()
-                                .is_none_or(|item| !item.is_immutable())
-                    })
-                    .min_by_key(|(_, entry)| entry.seq)
-                    .map(|(key, _)| key.clone())
-            };
-            let Some(victim) = oldest(true).or_else(|| oldest(false)) else {
+            let Some(victim) =
+                oldest_key(&state.held, true).or_else(|| oldest_key(&state.held, false))
+            else {
                 break;
             };
             state.held.remove(&victim);
@@ -409,12 +425,11 @@ impl<Transport: GraphQl> GhBulk<Transport> {
             .cloned()
             .collect();
         for key in keys {
-            if !numbers.is_empty() {
-                if numbers.contains(&key.1) {
-                    state.held.remove(&key);
-                    touched += 1;
-                }
-            } else if let Some(entry) = state.held.get_mut(&key)
+            if numbers.contains(&key.1) {
+                state.held.remove(&key);
+                touched += 1;
+            } else if numbers.is_empty()
+                && let Some(entry) = state.held.get_mut(&key)
                 && entry
                     .held
                     .item
@@ -649,17 +664,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
                 for index in value.items() {
                     self.put(&mut state, &index.repo, index.number, Some(index.clone()));
                 }
-                while state.lists.len() > 200 {
-                    let Some(oldest) = state
-                        .lists
-                        .iter()
-                        .min_by_key(|(_, (seq, _, _))| *seq)
-                        .map(|(key, _)| key.clone())
-                    else {
-                        break;
-                    };
-                    state.lists.remove(&oldest);
-                }
+                trim_lists(&mut state.lists);
                 Ok(ListRead {
                     value,
                     age_ms: 0,
@@ -675,6 +680,26 @@ impl<Transport: GraphQl> GhBulk<Transport> {
                 None => Err(error),
             },
         }
+    }
+
+    /// After the join window, one read for every number pending on `repo`; the result goes to `tx`.
+    fn spawn_window(
+        &self,
+        repo: String,
+        forced: bool,
+        tx: watch::Sender<Option<Result<(), String>>>,
+    ) {
+        let this = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(this.shared.window).await;
+            let all: Vec<u64> = this
+                .lock()
+                .pending
+                .remove(&repo)
+                .map_or_default(|pulls| pulls.numbers.into_iter().collect());
+            let result = this.run_items(&repo, &all, forced).await;
+            tx.send(Some(result)).unwrap_or_default();
+        });
     }
 
     /// One GraphQL call for `numbers`, joined with every other miss of the repo that starts within the window.
@@ -693,17 +718,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
                         done: rx.clone(),
                     },
                 );
-                let (this, repo) = (self.clone(), repo.to_owned());
-                tokio::spawn(async move {
-                    tokio::time::sleep(this.shared.window).await;
-                    let all: Vec<u64> = this
-                        .lock()
-                        .pending
-                        .remove(&repo)
-                        .map_or_default(|pulls| pulls.numbers.into_iter().collect());
-                    let result = this.run_items(&repo, &all, forced).await;
-                    tx.send(Some(result)).unwrap_or_default();
-                });
+                self.spawn_window(repo.to_owned(), forced, tx);
                 rx
             }
         };

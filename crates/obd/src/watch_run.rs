@@ -707,6 +707,15 @@ const WEDGED_MS: u64 = 600_000;
 /// Failed beats in a row after which the daemon hands the watch back.
 const MAX_FAILED_BEATS: u32 = 3;
 
+/// Count one more failed beat, and say so when the run of them reaches the limit.
+fn note_failed_beat(failed: &AtomicU32) {
+    if failed.fetch_add(1, Ordering::AcqRel) + 1 == MAX_FAILED_BEATS {
+        tracing::warn!(
+            "watch: {MAX_FAILED_BEATS} failed beats in a row; handing the watch back to the sidebars"
+        );
+    }
+}
+
 /// Clears the busy flag when the beat ends, even by a panic.
 struct Busy(Arc<AtomicBool>);
 
@@ -775,13 +784,7 @@ impl WatchTimer {
                         "watch tick"
                     );
                 }
-                Beat::Failed => {
-                    if failed.fetch_add(1, Ordering::AcqRel) + 1 == MAX_FAILED_BEATS {
-                        tracing::warn!(
-                            "watch: {MAX_FAILED_BEATS} failed beats in a row; handing the watch back to the sidebars"
-                        );
-                    }
-                }
+                Beat::Failed => note_failed_beat(&failed),
                 Beat::Skipped => {}
             }
             began.store(0, Ordering::Release);

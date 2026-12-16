@@ -59,6 +59,56 @@ fn hints_match_ts_to_the_byte() {
     }
 }
 
+/// Add `count` ids named `prefix` and the index to `ring`.
+fn fill_ring(ring: &mut DeliveryRing, op: &Value, now: i64) {
+    for index in 0..int(&op["count"]) {
+        ring.add(&format!("{}{index}", text(&op["prefix"])), now);
+    }
+}
+
+/// A hint callback that records the hint's line, or fails when `fails`.
+fn record_hint(hints: &mut Vec<String>, fails: bool, hint: &WebhookHint) -> Result<(), ()> {
+    if fails {
+        return Err(());
+    }
+    hints.push(hint.line());
+    Ok(())
+}
+
+/// Let every live task due by `to` fire, soonest first, as the recorder's clock would.
+fn fire_due(
+    right: &mut WakeBatcher,
+    tasks: &mut [(i64, bool)],
+    fires: &mut Vec<i64>,
+    t0: i64,
+    to: i64,
+) {
+    while let Some(index) = (0..tasks.len())
+        .filter(|index| tasks[*index].1 && tasks[*index].0 <= to)
+        .min_by_key(|index| tasks[*index].0)
+    {
+        tasks[index].1 = false;
+        right.fired(tasks[index].0);
+        fires.push(tasks[index].0 - t0);
+    }
+}
+
+/// Poke the batcher, and schedule a task for the wait it asks for.
+fn poke(right: &mut WakeBatcher, now: i64, tasks: &mut Vec<(i64, bool)>, schedules: &mut Vec<i64>) {
+    if let Some(wait) = right.poke(now) {
+        tasks.push((now + wait, true));
+        schedules.push(wait);
+    }
+}
+
+/// Dispose the batcher and kill every task it had scheduled.
+fn dispose_all(right: &mut WakeBatcher, tasks: &mut [(i64, bool)]) {
+    right.dispose();
+    for task in tasks {
+        task.1 = false;
+    }
+}
+
 #[test]
 fn the_replay_ring_matches_ts() {
     for stream in cases()["ring"].as_array().expect("list") {
@@ -69,11 +119,7 @@ fn the_replay_ring_matches_ts() {
             match text(&op["op"]) {
                 "advance" => now += int(&op["ms"]),
                 "add" => ring.add(text(&op["id"]), now),
-                "fill" => {
-                    for index in 0..int(&op["count"]) {
-                        ring.add(&format!("{}{index}", text(&op["prefix"])), now);
-                    }
-                }
+                "fill" => fill_ring(&mut ring, op, now),
                 _ => has.push(ring.has(text(&op["id"]), now)),
             }
         }
@@ -121,6 +167,7 @@ fn deliveries_match_ts() {
         for result in item["requests"].as_array().expect("requests") {
             now += result["advance"].as_i64().unwrap_or(0);
             let body = text(&result["body"]).as_bytes();
+            let headers = &result["headers"];
             let reply = precheck(
                 text(&result["method"]),
                 text(&result["path"]),
@@ -128,18 +175,9 @@ fn deliveries_match_ts() {
                 max,
             )
             .unwrap_or_else(|| {
-                let header = |count: &str| {
-                    result["headers"]
-                        .get(count)
-                        .map(|value| text(value).to_owned())
-                };
-                let mut on_hint = |headers: &WebhookHint| {
-                    if hint_fails {
-                        return Err(());
-                    }
-                    hints.push(headers.line());
-                    Ok(())
-                };
+                let header = |count: &str| headers.get(count).map(|value| text(value).to_owned());
+                let mut on_hint =
+                    |headers: &WebhookHint| record_hint(&mut hints, hint_fails, headers);
                 let mut persist = |_: &mut DeliveryRing| persisted += 1;
                 let mut entry = Decide {
                     ring: &mut ring,
@@ -198,29 +236,11 @@ fn the_wake_batcher_matches_ts() {
 
         for op in stream["ops"].as_array().expect("ops") {
             match text(&op["op"]) {
-                "poke" => {
-                    if let Some(wait) = right.poke(now) {
-                        tasks.push((now + wait, true));
-                        schedules.push(wait);
-                    }
-                }
-                "dispose" => {
-                    right.dispose();
-                    for task in &mut tasks {
-                        task.1 = false;
-                    }
-                }
+                "poke" => poke(&mut right, now, &mut tasks, &mut schedules),
+                "dispose" => dispose_all(&mut right, &mut tasks),
                 _ => {
                     let to = now + int(&op["ms"]);
-                    while let Some(index) = (0..tasks.len())
-                        .filter(|index| tasks[*index].1 && tasks[*index].0 <= to)
-                        .min_by_key(|index| tasks[*index].0)
-                    {
-                        tasks[index].1 = false;
-                        now = tasks[index].0;
-                        right.fired(now);
-                        fires.push(now - t0);
-                    }
+                    fire_due(&mut right, &mut tasks, &mut fires, t0, to);
                     now = to;
                 }
             }

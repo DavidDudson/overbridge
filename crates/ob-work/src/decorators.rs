@@ -218,6 +218,21 @@ fn ms_f64(ms: u64) -> f64 {
     ms.to_string().parse().unwrap_or(f64::MAX)
 }
 
+/// When a decorator last ran, or "refresh asked"; None when the age is past what TypeScript prints alike.
+fn when_text(asked: Option<f64>, at: f64, now_ms: u64) -> Option<String> {
+    if asked.is_some_and(|first| first >= at) {
+        return Some("refresh asked".to_owned());
+    }
+    // Math.round: halves go up
+    let age = ((ms_f64(now_ms) - at) / 1000.0 + 0.5).floor().max(0.0);
+
+    if age > 1e15 {
+        None
+    } else {
+        Some(format!("ran {age}s ago"))
+    }
+}
+
 fn ls(env: &Env, specs: &[Spec], now_ms: u64, io: &mut Io<'_>) -> Exit {
     if specs.is_empty() {
         return say(
@@ -249,16 +264,8 @@ fn ls(env: &Env, specs: &[Spec], now_ms: u64, io: &mut Io<'_>) -> Exit {
 
                 continue;
             };
-            let when = if asked.is_some_and(|first| first >= rec.at) {
-                "refresh asked".to_owned()
-            } else {
-                // Math.round: halves go up
-                let age = ((ms_f64(now_ms) - rec.at) / 1000.0 + 0.5).floor().max(0.0);
-
-                if age > 1e15 {
-                    return Exit::Fallback;
-                }
-                format!("ran {age}s ago")
+            let Some(when) = when_text(asked, rec.at, now_ms) else {
+                return Exit::Fallback;
             };
             let rows = format!("{} row{}", rec.rows, if rec.rows == 1 { "" } else { "s" });
             let error = rec.error.map_or_default(|err| format!("  error: {err}"));

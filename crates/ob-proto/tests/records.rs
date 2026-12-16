@@ -123,6 +123,18 @@ fn every_history_kind_has_a_typed_line_and_the_rest_stay_unknown() {
     assert_eq!(unknown, 1, "the warp-drive line");
 }
 
+/// Checks every line of a history file; how many there were.
+fn same_history_lines(text: &str, what: &str) -> usize {
+    let mut seen = 0;
+
+    for line in text.lines() {
+        same_bytes::<HistoryRecord>(line, false, what);
+        seen += 1;
+    }
+
+    seen
+}
+
 #[test]
 fn hook_fixtures_record_files_that_write_back_unchanged() {
     let mut checked = 0;
@@ -144,10 +156,7 @@ fn hook_fixtures_record_files_that_write_back_unchanged() {
                 same_bytes::<AgentFile>(&text, false, &what);
                 checked += 1;
             } else if name.starts_with("history/") {
-                for line in text.lines() {
-                    same_bytes::<HistoryRecord>(line, false, &what);
-                    checked += 1;
-                }
+                checked += same_history_lines(&text, &what);
             }
         }
     }

@@ -113,27 +113,31 @@ fn all_extensions(dirs: &[PathBuf]) -> Vec<(String, String, PathBuf)> {
         };
 
         for skill in skills.iter().filter(|string| valid_name(string)) {
-            let Some(files) = sorted_names(&dir.join(skill)) else {
-                continue;
-            };
-
-            for handle in files {
-                let Some(phase) = handle.strip_suffix(".md") else {
-                    continue;
-                };
-
-                if valid_name(phase) {
-                    out.push((
-                        skill.clone(),
-                        phase.to_owned(),
-                        normalize(&dir.join(skill).join(&handle)),
-                    ));
-                }
-            }
+            out.extend(skill_extensions(dir, skill));
         }
     }
 
     out
+}
+
+/// The extension files of one `skill` under `dir` as (skill, phase, file), in read order.
+fn skill_extensions(dir: &Path, skill: &str) -> Vec<(String, String, PathBuf)> {
+    let Some(files) = sorted_names(&dir.join(skill)) else {
+        return Vec::new();
+    };
+
+    files
+        .into_iter()
+        .filter_map(|handle| {
+            let phase = handle.strip_suffix(".md").filter(|name| valid_name(name))?;
+
+            Some((
+                skill.to_owned(),
+                phase.to_owned(),
+                normalize(&dir.join(skill).join(&handle)),
+            ))
+        })
+        .collect()
 }
 
 /// The entry names of `dir`, sorted as JavaScript's default sort does for ASCII names (a name that is not UTF-8 is not a valid one, so it is dropped); None when it cannot be read.

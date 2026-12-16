@@ -174,6 +174,14 @@ impl Drop for BusyGuard {
     }
 }
 
+/// Forget when `due` last ran, so the next tick tries them again.
+fn release_due(last: &Mutex<HashMap<PassName, Duration>>, due: &[PassName]) {
+    let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+    for item in due {
+        last.remove(item);
+    }
+}
+
 impl Ticker {
     /// Hand the passes back, and let go of what the reclaim loop holds stopped: a stopped tree has no one left to continue it.
     pub fn retire(&self) {
@@ -217,37 +225,41 @@ impl Ticker {
         let rt = Handle::current();
         tokio::task::spawn_blocking(move || {
             let _busy = guard;
-            let now = epoch.elapsed();
-            let due = {
-                let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
-                let due = due_passes(&this.owned, &last, now);
-                for item in &due {
-                    last.insert(*item, now);
-                }
-                due
-            };
+            let due = this.claim_due(&last, epoch.elapsed());
             let failed = if due.is_empty() {
                 0
             } else {
-                let mut deps = SystemDeps {
-                    root: this.root.clone(),
-                    meta: this.meta.clone(),
-                    interval_ms: this.interval_ms,
-                    rt,
-                    caches: Arc::clone(&this.caches),
-                    started: Instant::now(),
-                    taken: None,
-                };
-                run_passes(&due, &mut deps)
+                this.run_due(&due, rt)
             };
             if failed > 0 {
-                let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
-                for item in &due {
-                    last.remove(item);
-                }
+                release_due(&last, &due);
             } else {
                 this.heartbeat();
             }
         });
+    }
+
+    /// The passes due at `now`, marked as run at `now`.
+    fn claim_due(&self, last: &Mutex<HashMap<PassName, Duration>>, now: Duration) -> Vec<PassName> {
+        let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+        let due = due_passes(&self.owned, &last, now);
+        for item in &due {
+            last.insert(*item, now);
+        }
+        due
+    }
+
+    /// Run `due` against the real system; returns the failure count.
+    fn run_due(&self, due: &[PassName], rt: Handle) -> usize {
+        let mut deps = SystemDeps {
+            root: self.root.clone(),
+            meta: self.meta.clone(),
+            interval_ms: self.interval_ms,
+            rt,
+            caches: Arc::clone(&self.caches),
+            started: Instant::now(),
+            taken: None,
+        };
+        run_passes(due, &mut deps)
     }
 }

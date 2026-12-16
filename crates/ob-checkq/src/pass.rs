@@ -623,32 +623,37 @@ pub(crate) mod glob {
         fn sequence(&mut self, depth: usize) -> Option<String> {
             let mut out = String::new();
 
-            while let Some(ch) = self.peek(0) {
-                if depth > 0 && matches!(ch, ',' | '}') {
-                    break;
-                }
-
-                match ch {
-                    '\\' => {
-                        let next = self.peek(1);
-                        out += &literal(next.unwrap_or('\\'));
-                        self.at += if next.is_some() { 2 } else { 1 };
-                    }
-                    '*' => out += &self.stars(depth),
-                    '?' => {
-                        out += "[^/]";
-                        self.at += 1;
-                    }
-                    '[' => out += &self.class()?,
-                    '{' => out += &self.braces(depth)?,
-                    other => {
-                        out += &literal(other);
-                        self.at += 1;
-                    }
-                }
+            while let Some(ch) = self.peek(0).filter(|ch| !Self::closes(*ch, depth)) {
+                out += &self.piece(ch, depth)?;
             }
 
             Some(out)
+        }
+
+        fn closes(ch: char, depth: usize) -> bool {
+            depth > 0 && matches!(ch, ',' | '}')
+        }
+
+        /// The regex for the token starting at `ch`, advancing past it.
+        fn piece(&mut self, ch: char, depth: usize) -> Option<String> {
+            match ch {
+                '\\' => {
+                    let next = self.peek(1);
+                    self.at += 1 + usize::from(next.is_some());
+                    Some(literal(next.unwrap_or('\\')))
+                }
+                '*' => Some(self.stars(depth)),
+                '?' => {
+                    self.at += 1;
+                    Some("[^/]".to_owned())
+                }
+                '[' => self.class(),
+                '{' => self.braces(depth),
+                other => {
+                    self.at += 1;
+                    Some(literal(other))
+                }
+            }
         }
 
         fn stars(&mut self, depth: usize) -> String {
@@ -677,15 +682,12 @@ pub(crate) mod glob {
             self.at += 1;
             let mut alternatives = Vec::new();
 
-            loop {
+            let mut more = true;
+
+            while more {
                 alternatives.push(self.sequence(depth + 1)?);
-
-                let more = self.peek(0)? == ',';
+                more = self.peek(0)? == ',';
                 self.at += 1;
-
-                if !more {
-                    break;
-                }
             }
 
             Some(format!("(?:{})", alternatives.join("|")))
@@ -703,6 +705,25 @@ pub(crate) mod glob {
             Some(ch)
         }
 
+        /// One class member or range, appended to `body`.
+        fn class_item(&mut self, body: &mut String) -> Option<()> {
+            let lo = self.class_char()?;
+
+            if self.peek(0) == Some('-') && self.peek(1).is_some_and(|num| num != ']') {
+                self.at += 1;
+                let hi = self.class_char()?;
+
+                (lo <= hi).then_some(())?;
+                body.push_str(&literal(lo));
+                body.push('-');
+                body.push_str(&literal(hi));
+            } else {
+                *body += &literal(lo);
+            }
+
+            Some(())
+        }
+
         fn class(&mut self) -> Option<String> {
             self.at += 1;
             let negated = matches!(self.peek(0), Some('!' | '^'));
@@ -710,30 +731,12 @@ pub(crate) mod glob {
             let mut body = String::new();
             let mut first = true;
 
-            loop {
-                if self.peek(0)? == ']' && !first {
-                    self.at += 1;
-                    break;
-                }
-
+            while first || self.peek(0)? != ']' {
                 first = false;
-                let lo = self.class_char()?;
-
-                if self.peek(0) == Some('-') && self.peek(1).is_some_and(|num| num != ']') {
-                    self.at += 1;
-                    let hi = self.class_char()?;
-
-                    if lo > hi {
-                        return None;
-                    }
-
-                    body.push_str(&literal(lo));
-                    body.push('-');
-                    body.push_str(&literal(hi));
-                } else {
-                    body += &literal(lo);
-                }
+                self.class_item(&mut body)?;
             }
+
+            self.at += 1;
 
             Some(if negated {
                 format!("[^{body}\\u{{2f}}]")

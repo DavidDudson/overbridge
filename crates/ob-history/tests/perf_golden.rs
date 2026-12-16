@@ -31,13 +31,11 @@ fn first_diff(path: &str, got: &Value, want: &Value) -> Option<String> {
     match (got, want) {
         (Value::Object(group), Value::Object(weight)) => {
             for (kind, wv) in weight {
-                match group.get(kind) {
-                    Some(gv) => {
-                        if let Some(data) = first_diff(&format!("{path}.{kind}"), gv, wv) {
-                            return Some(data);
-                        }
-                    }
-                    None => return Some(format!("{path}.{kind}: missing, want {wv}")),
+                let Some(gv) = group.get(kind) else {
+                    return Some(format!("{path}.{kind}: missing, want {wv}"));
+                };
+                if let Some(data) = first_diff(&format!("{path}.{kind}"), gv, wv) {
+                    return Some(data);
                 }
             }
             group

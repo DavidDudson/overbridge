@@ -452,31 +452,47 @@ impl<Param: WatchPort> Tick<'_, Param> {
         pr: u64,
         branch: Option<&str>,
     ) -> Option<(String, WorkspaceState, String, String)> {
-        for (ws, item) in &state.workspaces {
-            // a workspace being removed still holds the branch until it is gone: fire waits for it, so no second one is made
-            if item.review.is_some() || is_orchestration_tab(ws) {
-                continue;
-            }
-            for (repo, elem) in &item.repos {
-                let holds = elem.pr == Some(pr)
-                    || branch.is_some_and(|right| {
-                        elem.branch.as_deref().is_some_and(|cb| {
-                            cb == right
-                                || self.port.layers(repo, cb).iter().any(|line| line == right)
-                        })
-                    });
-                if let Some(cb) = elem.branch.as_deref().filter(|right| !right.is_empty())
-                    && holds
-                    && self
-                        .port
-                        .slug(repo)
-                        .is_some_and(|text| text.eq_ignore_ascii_case(slug))
-                {
-                    return Some((ws.clone(), item.clone(), repo.clone(), cb.to_owned()));
-                }
-            }
-        }
-        None
+        // a workspace being removed still holds the branch until it is gone: fire waits for it, so no second one is made
+        state
+            .workspaces
+            .iter()
+            .filter(|(ws, item)| item.review.is_none() && !is_orchestration_tab(ws))
+            .find_map(|(ws, item)| {
+                let (repo, held) = self.held_by(item, slug, pr, branch)?;
+                Some((ws.clone(), item.clone(), repo, held))
+            })
+    }
+
+    /// The repo and branch of the claim in `item` that holds `slug#pr`.
+    fn held_by(
+        &self,
+        item: &WorkspaceState,
+        slug: &str,
+        pr: u64,
+        branch: Option<&str>,
+    ) -> Option<(String, String)> {
+        item.repos.iter().find_map(|(repo, elem)| {
+            let held = elem.branch.as_deref().filter(|right| !right.is_empty())?;
+            let holds = elem.pr == Some(pr) || self.holds_branch(repo, held, branch);
+            let same = || {
+                self.port
+                    .slug(repo)
+                    .is_some_and(|text| text.eq_ignore_ascii_case(slug))
+            };
+            (holds && same()).then(|| (repo.clone(), held.to_owned()))
+        })
+    }
+
+    /// Whether `claimed`, or a layer of its stack, is the `wanted` branch.
+    fn holds_branch(&self, repo: &str, claimed: &str, wanted: Option<&str>) -> bool {
+        wanted.is_some_and(|right| {
+            claimed == right
+                || self
+                    .port
+                    .layers(repo, claimed)
+                    .iter()
+                    .any(|line| line == right)
+        })
     }
 
     /// Watch every open PR on the @prs list that no entry holds, whatever its workspace does or its silence; a PR it cannot hold
@@ -484,27 +500,56 @@ impl<Param: WatchPort> Tick<'_, Param> {
     fn enroll_listed(&mut self, state: &State, read: &WatchRows) {
         let now_iso = iso_ms(self.port.now());
         for row in read.rows.iter().filter(|reply| !reply.merged) {
-            let key = find_watch_key(state.watching.as_ref(), &row.repo, row.number)
-                .unwrap_or_else(|| watch_key(&row.repo, row.number));
-            if let Some(held) = state.watching.as_ref().and_then(|meta| meta.get(&key)) {
-                if is_paused(held) {
-                    self.report
-                        .not_watched
-                        .push((key, "paused from @prs (w resumes it)".into()));
-                }
-                continue;
+            self.enroll_row(state, row, &now_iso);
+        }
+    }
+
+    /// Watch one listed PR, or report why it is not.
+    fn enroll_row(&mut self, state: &State, row: &PrFacts, now_iso: &str) {
+        let key = find_watch_key(state.watching.as_ref(), &row.repo, row.number)
+            .unwrap_or_else(|| watch_key(&row.repo, row.number));
+        if let Some(held) = state.watching.as_ref().and_then(|meta| meta.get(&key)) {
+            if is_paused(held) {
+                self.report
+                    .not_watched
+                    .push((key, "paused from @prs (w resumes it)".into()));
             }
-            if match_watch_key(state.unwatched.iter().flatten(), &row.repo, row.number).is_some() {
-                self.report.not_watched.push((
-                    key,
-                    "stopped with watch rm (watch toggle resumes it)".into(),
-                ));
-                continue;
+            return;
+        }
+        if match_watch_key(state.unwatched.iter().flatten(), &row.repo, row.number).is_some() {
+            self.report.not_watched.push((
+                key,
+                "stopped with watch rm (watch toggle resumes it)".into(),
+            ));
+            return;
+        }
+        let entry = match self.listed_entry(state, row, now_iso) {
+            Ok(entry) => entry,
+            Err(why) => {
+                self.report.not_watched.push((key, why.to_string()));
+                return;
             }
-            let base = |repo: String,
-                        branch: String,
-                        ws: String,
-                        holder: Option<&WorkspaceState>| WatchEntry {
+        };
+        let mut put = Some(entry);
+        self.port.update(&mut |text| {
+            if let Some(err) = put.take() {
+                text.watching
+                    .get_or_insert_with(BTreeMap::new)
+                    .insert(key.clone(), err);
+            }
+        });
+        self.report.enrolled.push(key);
+    }
+
+    /// The entry that watches `row`'s PR, or why it cannot be held.
+    fn listed_entry(
+        &self,
+        state: &State,
+        row: &PrFacts,
+        now_iso: &str,
+    ) -> Result<WatchEntry, NotEnrolled> {
+        let base = |repo: String, branch: String, ws: String, holder: Option<&WorkspaceState>| {
+            WatchEntry {
                 repo,
                 slug: row.repo.clone(),
                 branch,
@@ -513,8 +558,8 @@ impl<Param: WatchPort> Tick<'_, Param> {
                 title: Some(row.title.clone()),
                 agent: holder.map(agent_of),
                 launch: holder.and_then(|headers| headers.launch.clone()),
-                since: now_iso.clone(),
-                noticed_at: now_iso.clone(),
+                since: now_iso.to_owned(),
+                noticed_at: now_iso.to_owned(),
                 fired: None,
                 fired_at: None,
                 fired_for: None,
@@ -526,58 +571,39 @@ impl<Param: WatchPort> Tick<'_, Param> {
                 listed: Some(true),
                 paused: None,
                 extra: Extra::new(),
-            };
-            let entry = if let Some((ws, item, repo, claimed)) =
-                self.claim_of(state, &row.repo, row.number, row.branch.as_deref())
-            {
-                // a stack layer's PR keeps its own branch, so its entry follows that layer while the claim moves between layers
-                base(repo, row.branch.clone().unwrap_or(claimed), ws, Some(&item))
-            } else {
-                let Some(repo) = self.port.repo_of(&row.repo) else {
-                    self.report.not_watched.push((
-                        key,
-                        format!("{} is not registered (overbridge repo add), so no workspace can be made for it", row.repo),
-                    ));
-                    continue;
-                };
-                let Some(branch) = row.branch.clone().filter(|right| !right.is_empty()) else {
-                    self.report.not_watched.push((
-                        key,
-                        "its head branch is not on the list yet; the next refresh reads it".into(),
-                    ));
-                    continue;
-                };
-                let owner = match self.port.holder(&repo, &branch, row.number) {
-                    Ok(owner) => owner,
-                    Err(err) => {
-                        self.report.not_watched.push((
-                            key,
-                            format!("could not tell which workspace holds it: {err}"),
-                        ));
-                        continue;
-                    }
-                };
-                let held = owner.as_ref().and_then(|other| state.workspaces.get(other));
-                match (owner, held) {
-                    (Some(owner), Some(held)) => base(repo, branch, owner, Some(held)),
-                    _ => base(
-                        repo.clone(),
-                        branch,
-                        watch_workspace_name(&repo, row.number),
-                        None,
-                    ),
-                }
-            };
-            let mut put = Some(entry);
-            self.port.update(&mut |text| {
-                if let Some(err) = put.take() {
-                    text.watching
-                        .get_or_insert_with(BTreeMap::new)
-                        .insert(key.clone(), err);
-                }
-            });
-            self.report.enrolled.push(key);
+            }
+        };
+        if let Some((ws, item, repo, claimed)) =
+            self.claim_of(state, &row.repo, row.number, row.branch.as_deref())
+        {
+            // a stack layer's PR keeps its own branch, so its entry follows that layer while the claim moves between layers
+            return Ok(base(
+                repo,
+                row.branch.clone().unwrap_or(claimed),
+                ws,
+                Some(&item),
+            ));
         }
+        let Some(repo) = self.port.repo_of(&row.repo) else {
+            return Err(NotEnrolled::Unregistered(row.repo.clone()));
+        };
+        let Some(branch) = row.branch.clone().filter(|right| !right.is_empty()) else {
+            return Err(NotEnrolled::NoBranch);
+        };
+        let owner = self
+            .port
+            .holder(&repo, &branch, row.number)
+            .map_err(NotEnrolled::HolderUnknown)?;
+        let held = owner.as_ref().and_then(|other| state.workspaces.get(other));
+        Ok(match (owner, held) {
+            (Some(owner), Some(held)) => base(repo, branch, owner, Some(held)),
+            _ => base(
+                repo.clone(),
+                branch,
+                watch_workspace_name(&repo, row.number),
+                None,
+            ),
+        })
     }
 
     /// Whether `entry`'s PR has a trigger waiting on this tick's rows that the watch can still deliver.
@@ -879,6 +905,30 @@ struct Candidate<'a> {
     item: Option<&'a WorkspaceState>,
     triggers: Vec<Trigger>,
     now: u64,
+}
+
+/// Why a listed PR cannot be watched yet.
+enum NotEnrolled {
+    Unregistered(String),
+    NoBranch,
+    HolderUnknown(String),
+}
+
+impl std::fmt::Display for NotEnrolled {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unregistered(repo) => write!(
+                out,
+                "{repo} is not registered (overbridge repo add), so no workspace can be made for it"
+            ),
+            Self::NoBranch => {
+                out.write_str("its head branch is not on the list yet; the next refresh reads it")
+            }
+            Self::HolderUnknown(err) => {
+                write!(out, "could not tell which workspace holds it: {err}")
+            }
+        }
+    }
 }
 
 /// Who holds a PR whose watched workspace is gone.

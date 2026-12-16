@@ -38,6 +38,22 @@ pub struct Events {
     subscribers: Mutex<Vec<mpsc::Sender<Bytes>>>,
 }
 
+/// Send a heartbeat frame every `heartbeat` until the subscriber is gone or full.
+async fn beat_heartbeats(beat: mpsc::WeakSender<Bytes>, heartbeat: Duration) {
+    let mut tick = interval_at(tokio::time::Instant::now() + heartbeat, heartbeat);
+    tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    loop {
+        tick.tick().await;
+        let Some(tx) = beat.upgrade() else { break };
+        if tx
+            .try_send(Bytes::from_static(HEARTBEAT_FRAME.as_bytes()))
+            .is_err()
+        {
+            break;
+        }
+    }
+}
+
 impl Events {
     /// Add a subscriber: its stream starts with the connected frame and carries a heartbeat every `heartbeat`.
     pub fn subscribe(&self, heartbeat: Duration) -> EventStream {
@@ -53,20 +69,7 @@ impl Events {
         }
         // weak, so the hub dropping its sender is what ends the stream, not this task
         let beat = tx.downgrade();
-        tokio::spawn(async move {
-            let mut tick = interval_at(tokio::time::Instant::now() + heartbeat, heartbeat);
-            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
-            loop {
-                tick.tick().await;
-                let Some(tx) = beat.upgrade() else { break };
-                if tx
-                    .try_send(Bytes::from_static(HEARTBEAT_FRAME.as_bytes()))
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        });
+        tokio::spawn(beat_heartbeats(beat, heartbeat));
         EventStream { rx }
     }
 

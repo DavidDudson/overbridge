@@ -163,6 +163,22 @@ fn extension_dirs(env: &Env, git: &dyn Git, host: &Host) -> Option<Vec<PathBuf>>
     Some(dirs)
 }
 
+/// One extension file under a comment naming it; None when it cannot be read or JavaScript would trim it differently.
+fn extension_part(file: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(file).ok()?;
+
+    // JavaScript's trimEnd strips a byte order mark and not U+0085, Rust's does the opposite
+    if text.contains('\u{feff}') || text.contains('\u{85}') {
+        return None;
+    }
+
+    Some(format!(
+        "<!-- overbridge ext: {} -->\n{}\n",
+        file.to_str()?,
+        text.trim_end()
+    ))
+}
+
 /// The text of the extension files for `skill` at `phase`: each under a comment naming it, "" when there are none.
 fn render_extensions(skill: &str, phase: &str, dirs: &[PathBuf]) -> Option<String> {
     if !name_ok(skill) || !name_ok(phase) {
@@ -180,17 +196,7 @@ fn render_extensions(skill: &str, phase: &str, dirs: &[PathBuf]) -> Option<Strin
             let file = dir.join(name).join(format!("{phase}.md"));
 
             if file.is_file() {
-                let text = std::fs::read_to_string(&file).ok()?;
-
-                // JavaScript's trimEnd strips a byte order mark and not U+0085, Rust's does the opposite
-                if text.contains('\u{feff}') || text.contains('\u{85}') {
-                    return None;
-                }
-                parts.push(format!(
-                    "<!-- overbridge ext: {} -->\n{}\n",
-                    file.to_str()?,
-                    text.trim_end()
-                ));
+                parts.push(extension_part(&file)?);
             }
         }
     }

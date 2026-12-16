@@ -62,6 +62,17 @@ impl Finder<'_> {
     }
 }
 
+fn bare_args(arguments: &PathArguments, found: &mut Vec<String>) {
+    let PathArguments::AngleBracketed(args) = arguments else {
+        return;
+    };
+    for arg in &args.args {
+        if let GenericArgument::Type(inner) = arg {
+            bare(inner, found);
+        }
+    }
+}
+
 fn bare(ty: &Type, found: &mut Vec<String>) {
     match ty {
         Type::Path(path) => {
@@ -70,13 +81,7 @@ fn bare(ty: &Type, found: &mut Vec<String>) {
                 if BARE.contains(&name.as_str()) {
                     found.push(name);
                 }
-                if let PathArguments::AngleBracketed(args) = &seg.arguments {
-                    for arg in &args.args {
-                        if let GenericArgument::Type(inner) = arg {
-                            bare(inner, found);
-                        }
-                    }
-                }
+                bare_args(&seg.arguments, found);
             }
         }
         Type::Reference(reference) => match &*reference.elem {
