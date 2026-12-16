@@ -192,7 +192,7 @@ pub fn run_guard(
                 &store_file(&meta, "history", ws),
                 &guard_denial(&value, reason, now),
                 MAX_FILE_BYTES,
-            ))
+            ));
         });
     }
 

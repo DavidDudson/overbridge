@@ -58,12 +58,9 @@ pub(crate) fn check(input: &HookInput, scope: &Scope<'_>) -> Verdict {
     let literals = ti
         .get("commands")
         .and_then(serde_json::Value::as_array)
-        .map(|l| {
-            l.iter()
-                .filter_map(serde_json::Value::as_str)
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str);
     let all: Vec<&str> = std::iter::once(command).chain(literals).collect();
     let home = ctx.home.to_string_lossy();
     let mut advice: Vec<String> = Vec::new();

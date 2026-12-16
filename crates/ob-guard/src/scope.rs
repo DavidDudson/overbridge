@@ -18,8 +18,6 @@ impl<F: Fn(&str) -> Option<String>> Vars for F {
     }
 }
 
-/// How one comparison ended.
-
 /// The workspaces root: `OVERBRIDGE_ROOT` or `~/workspaces`, symlinks resolved when it exists.
 pub(crate) fn root_of(vars: &dyn Vars, home: &Path) -> PathBuf {
     let dir = vars
@@ -89,9 +87,6 @@ pub(crate) fn repos_of(meta: &Path, ws: &str) -> Option<Vec<String>> {
             .map_or_else(Vec::new, |repos| repos.keys().cloned().collect()),
     )
 }
-
-/// Decide `payload` as the Rust guard would and compare it with `reported`.
-///
 
 #[cfg(test)]
 mod tests {

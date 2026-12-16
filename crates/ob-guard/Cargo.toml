@@ -11,7 +11,6 @@ publish.workspace = true
 
 [dependencies]
 ob-config = { path = "../ob-config" }
-ob-history = { path = "../ob-history" }
 ob-proto = { path = "../ob-proto" }
 ob-shellview = { path = "../ob-shellview" }
 regress.workspace = true

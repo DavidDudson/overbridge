@@ -189,17 +189,14 @@ fn script_call(name: &str, args: &Value, base: Option<&str>) -> ToolCall {
         );
     }
 
-    let scanned: Value = args
-        .as_object()
-        .map(|o| {
-            Value::Object(
-                o.iter()
-                    .filter(|(k, _)| k.as_str() != "Cwd")
-                    .map(|(k, v)| (k.clone(), v.clone()))
-                    .collect(),
-            )
-        })
-        .unwrap_or(Value::Null);
+    let scanned: Value = args.as_object().map_or(Value::Null, |o| {
+        Value::Object(
+            o.iter()
+                .filter(|(k, _)| k.as_str() != "Cwd")
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+        )
+    });
     let text = strings(&scanned);
 
     if text.iter().any(|s| test(&AGENTS_DIR, s)) {
@@ -389,13 +386,14 @@ pub fn from_agy(raw: &Value) -> Value {
     Value::Object(out)
 }
 
-/// agy's PreToolUse answer as text to print: a deny with its reason, or nothing to leave the call to agy's own check, since agy reads `{}` as a deny.
+/// agy's `PreToolUse` answer as text to print: a deny with its reason, or nothing to leave the call to agy's own check, since agy reads `{}` as a deny.
 #[must_use]
 pub fn tool_decision(reason: Option<&str>) -> String {
     reason
         .filter(|r| !r.is_empty())
-        .map(|r| json!({ "decision": "deny", "reason": r }).to_string())
-        .unwrap_or_default()
+        .map_or_else(String::new, |r| {
+            json!({ "decision": "deny", "reason": r }).to_string()
+        })
 }
 
 /// A Stop answer that keeps agy working: its `continue`, the equivalent of Claude's `block`.

@@ -29,6 +29,10 @@ fn orchestrator_native(cfg: &Result<GuardConfig, String>) -> (NativeMode, Vec<St
 
 /// `guardReason` plus `safeRmAllow`. `version` keys the TypeScript config cache (empty: never use it). `agent` is whose call it is.
 #[must_use]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one pass over the rules in the order guardReason has them"
+)]
 pub fn decide(
     input: &HookInput,
     vars: &dyn Vars,
