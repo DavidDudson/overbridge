@@ -2080,6 +2080,7 @@ dependencies = [
 name = "ob-gh"
 version = "0.0.0"
 dependencies = [
+ "jiff",
  "pretty_assertions",
  "regex",
  "reqwest",
@@ -2181,6 +2182,7 @@ name = "ob-mcp"
 version = "0.0.0"
 dependencies = [
  "assert_cmd",
+ "getrandom 0.4.4",
  "ob-cli",
  "ob-history-native",
  "ob-testkit",
@@ -2397,6 +2399,7 @@ name = "obd-client"
 version = "0.0.0"
 dependencies = [
  "obd",
+ "percent-encoding",
  "pretty_assertions",
  "rstest",
  "rustix",
