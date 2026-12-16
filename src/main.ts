@@ -1400,6 +1400,7 @@ async function runCommand(argv: string[]): Promise<number> {
 
     case "native-tools": {
       const { nativeToolsCommand } = await import("./native-tools-cmd");
+
       return nativeToolsCommand(rest, (hours) => {
         const ob = process.env.OVERBRIDGE_OB || Bun.which("ob");
 
