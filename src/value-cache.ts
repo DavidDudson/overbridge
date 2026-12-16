@@ -75,5 +75,8 @@ export function ghAccountStamp(): string {
   }
 }
 
+/** Who `gh` is signed in as, from the cache only (never asking `gh`): undefined until a read has filled it. For a pane that must not wait. */
+export const knownGhLogin = (now = Date.now()): string | undefined => cachedValue(`gh:user:${ghAccountStamp()}`, USER_TTL_MS, () => undefined, now);
+
 /** Who `gh` is signed in as: `read`'s answer, kept per signed-in account for `USER_TTL_MS`. */
 export const cachedGhLogin = (read: () => string | undefined, now = Date.now()): string | undefined => cachedValue(`gh:user:${ghAccountStamp()}`, USER_TTL_MS, read, now);

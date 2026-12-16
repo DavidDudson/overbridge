@@ -8,6 +8,7 @@ import {
   claimRun,
   configuredDecorators,
   type DecorateDeps,
+  decorateList,
   decorateTick,
   decoratorsCommand,
   execDecorator,
@@ -22,8 +23,11 @@ import {
   refreshDecorators,
   releaseRun,
   resetDecoratorsCache,
+  runArgs,
   type RunDeps,
   runDecorator,
+  runName,
+  runOptions,
   startRun,
   writeRecord,
 } from "../src/decorators-run";
@@ -67,7 +71,8 @@ describe("decorateTick", () => {
         return s.id === "held" ? undefined : `token-${s.id}`;
       },
       start: (s, key, given, token) => {
-        expect(key).toBe(inputKey(given));
+        expect(given).toBe(input);
+        expect(key).toBe(inputKey(input));
         expect(token).toBe(`token-${s.id}`);
 
         if (s.id === opts.startThrows) throw new Error("ENOSPC: no space left");
@@ -331,5 +336,72 @@ describe("configuredDecorators", () => {
     resetDecoratorsCache();
     writeFileSync(join(tmp, "config.yml"), "decorators: x\n");
     expect(configuredDecorators()).toEqual([]);
+  });
+});
+
+describe("decorators over the Tickets and Pull Requests lists", () => {
+  const NOW = 2_000_000;
+  const both = { ...spec("re"), lists: ["tickets", "prs"] } as const satisfies DecoratorSpec;
+
+  test("a list runs only the decorators that name it, under `<id>@<list>`, and a refresh of the id reaches every list", () => {
+    const claimed: string[] = [];
+    const started: string[] = [];
+
+    const deps: DecorateDeps = {
+      read: () => undefined,
+      started: (name) => (name === "re@prs" ? { key: "k", at: NOW - 10_000 } : undefined),
+      refreshAt: (id) => (id === "re" ? NOW - 1_000 : undefined),
+      claim: (_s, _now, _key, name) => {
+        claimed.push(name);
+
+        return `t-${name}`;
+      },
+      start: (s, _key, _input, token, list) => started.push(`${s.id}:${list}:${token}`),
+      failed: () => undefined,
+      now: () => NOW,
+    };
+
+    const records = decorateList("prs", [spec("cards"), both], { prs: [] }, "k", deps);
+    expect([...records.keys()]).toEqual(["re"]);
+    expect(claimed).toEqual(["re@prs"]);
+    expect(started).toEqual(["re:prs:t-re@prs"]);
+    expect(runName("re", "workspaces")).toBe("re");
+    expect(runArgs("re", "tickets", "t")).toEqual(["decorators", "run", "re", "--list", "tickets", "--token", "t"]);
+    expect(runArgs("re", "workspaces", "t")).toEqual(["decorators", "run", "re", "--token", "t"]);
+  });
+
+  test("a list's run reads and writes its own record, and refuses a list its decorator does not name", async () => {
+    const written: Record<string, DecorRecord> = {};
+
+    const d: RunDeps = {
+      specs: () => [both],
+      readInput: (name, list) => (name === "re@tickets" && list === "tickets" ? { key: "k2", input: { tickets: [] } } : undefined),
+      read: () => undefined,
+      write: (name, r) => {
+        written[name] = r;
+      },
+      exec: (_s, stdin, list) => Promise.resolve({ code: 0, stdout: JSON.stringify({ "ENG-1": { fields: { pr: "#1" } }, list }), stderr: "" }),
+      claim: () => "own",
+      release: () => undefined,
+      now: () => 7,
+    };
+
+    expect(await runDecorator("re", undefined, d, "tickets")).toBe(0);
+    expect(written["re@tickets"]).toEqual({ key: "k2", at: 7, rows: { "ENG-1": { fields: { pr: "#1" } } } });
+    expect(await runDecorator("re", undefined, d, "workspaces")).toBe(1);
+    expect(written.re).toBeUndefined();
+  });
+
+  test("run's options: --list and --token in either order, each once; anything else is no run", () => {
+    expect(runOptions([])).toEqual({ list: "workspaces" });
+    expect(runOptions(["--token", "t", "--list", "prs"])).toEqual({ list: "prs", token: "t" });
+    expect(runOptions(["--list", "board"])).toBeUndefined();
+    expect(runOptions(["--list", "prs", "--list", "tickets"])).toBeUndefined();
+    expect(runOptions(["--token"])).toBeUndefined();
+  });
+
+  test("ls lists each list a decorator runs for", () => {
+    const records = new Map([["re@prs", { key: "k", at: NOW - 3_000, rows: { u: {} } }]]);
+    expect(listDecorators([both], (name) => records.get(name), NOW, () => undefined)).toEqual(["re@tickets  never ran", "re@prs  ran 3s ago  1 row"]);
   });
 });

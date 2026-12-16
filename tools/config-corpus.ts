@@ -290,6 +290,8 @@ const ROOT_YAML: [string, string][] = [
   ["decorators bad", "decorators:\n  - x\n  - { id: '-x', run: r }\n  - { id: a, run: r, timeout-seconds: 500, refresh-seconds: 0, groups: x, wat: 1 }\n  - { id: b }\n  - { id: c, run: r }\n  - { id: c, run: r }\n"],
   ["decorators numeric id", "decorators:\n  - { id: 7, run: r, groups: [] }\n"],
   ["decorators empty", "decorators: []\n"],
+  ["decorators lists", "decorators:\n  - { id: cards, run: r, lists: [workspaces] }\n  - { id: re, run: r, lists: [tickets, prs] }\n"],
+  ["decorators lists bad", "decorators:\n  - { id: a, run: r, lists: [board] }\n  - { id: b, run: r, lists: [prs, prs] }\n  - { id: c, run: r, lists: [] }\n  - { id: d, run: r, lists: x }\n  - { id: e, run: r, lists: [7] }\n"],
   ["decorators not list", "decorators: x\n"],
   ["everything wrong", "version: 3\nwat: 1\nreap: 1\nagent: x\n"],
 ];
