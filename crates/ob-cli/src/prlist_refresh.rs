@@ -624,7 +624,9 @@ fn config(env: &Env) -> Result<Config, Bad> {
             return Err(Bad::Unsupported);
         }
 
-        has_gates |= gates.and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+        has_gates |= gates
+            .and_then(Value::as_array)
+            .is_some_and(|a| !a.is_empty());
     }
     let watch = json.get("watch").ok_or(Bad::Unsupported)?;
     let conditional_poll = watch
@@ -816,7 +818,7 @@ fn with_gates(env: &Env, cfg: &Config, rows: Vec<Value>) -> Result<Vec<Value>, B
         return Err(Bad::Unsupported);
     }
     let refused = Cell::new(false);
-    let lookup = ob_prlist::gate_lookup(&cfg.layers, &env.root, |pattern| {
+    let lookup = ob_config::gate_lookup(&cfg.layers, &env.root, |pattern| {
         let compiled = pattern
             .is_ascii()
             .then(|| Regex::with_flags(pattern, "i").ok())
@@ -981,7 +983,14 @@ fn refresh(
         }
     };
 
-    store(env, &cfg, kind, cache, now, Finish::Read(notif.map(|(_, kept)| kept)))
+    store(
+        env,
+        &cfg,
+        kind,
+        cache,
+        now,
+        Finish::Read(notif.map(|(_, kept)| kept)),
+    )
 }
 
 /// What `store` does after the cache.
@@ -1055,7 +1064,7 @@ fn store(
         if !next.write(&notif_path) {
             return Err(Bad::Unsupported);
         }
-        std::fs::remove_file(meta.join("watch-hints.jsonl.taken")).unwrap_or_default();
+        ob_prlist::drop_hints(&meta);
     }
     let open = rows
         .iter()

@@ -274,7 +274,9 @@ fn load_queues(
 
         let owner = crate::repos::owner_of(env, &layers, name)?;
 
-        if let Some(config) = committed(git, &bare, &branch, name, &layers, owner.as_deref()).ok()? {
+        if let Some(config) =
+            committed(git, &bare, &branch, name, &layers, owner.as_deref()).ok()?
+        {
             out.insert(name.clone(), config);
         }
     }

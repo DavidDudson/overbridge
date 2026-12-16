@@ -32,7 +32,11 @@ pub fn owner_of(env: &Env, layers: &RootLayers, repo: &str) -> Option<Option<Str
     let urls: Option<Vec<(&str, &str)>> = repos
         .iter()
         .map(|(name, spec)| {
-            let url = spec.as_table()?.get("url")?.as_str().filter(|u| !u.is_empty())?;
+            let url = spec
+                .as_table()?
+                .get("url")?
+                .as_str()
+                .filter(|u| !u.is_empty())?;
 
             Some((name.as_str(), url))
         })
@@ -46,9 +50,15 @@ pub fn owner_of(env: &Env, layers: &RootLayers, repo: &str) -> Option<Option<Str
         return None;
     }
     let re = Regex::new(r"github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$").ok()?;
-    let slug = re.find(url).and_then(|m| m.group(1)).and_then(|g| url.get(g));
+    let slug = re
+        .find(url)
+        .and_then(|m| m.group(1))
+        .and_then(|g| url.get(g));
 
-    Some(slug.and_then(|s| s.split('/').next()).map(str::to_ascii_lowercase))
+    Some(
+        slug.and_then(|s| s.split('/').next())
+            .map(str::to_ascii_lowercase),
+    )
 }
 
 /// The registry table, or None when `repos.toml` is one TypeScript must judge.

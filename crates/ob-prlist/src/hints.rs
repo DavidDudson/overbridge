@@ -51,7 +51,7 @@ pub fn take_hints(meta: &Path, now: u64) -> usize {
     let live = hints_path(meta);
     let taken = taken_path(meta);
     let fresh = meta.join(format!("watch-hints.jsonl.{}.new", std::process::id()));
-    if ob_fs::move_path(&live, &fresh).is_ok()
+    if std::fs::rename(&live, &fresh).is_ok()
         && let Ok(text) = std::fs::read_to_string(&fresh)
     {
         let _kept = append(&taken, &text).is_ok();
@@ -64,7 +64,6 @@ pub fn take_hints(meta: &Path, now: u64) -> usize {
 pub fn drop_hints(meta: &Path) {
     let _gone = std::fs::remove_file(taken_path(meta)).is_ok();
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -97,5 +96,4 @@ mod tests {
         drop_hints(m.path());
         assert_eq!(take_hints(m.path(), NOW), 0);
     }
-
 }

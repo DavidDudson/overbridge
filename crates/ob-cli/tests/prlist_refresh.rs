@@ -311,7 +311,10 @@ fn young(extra: &str) -> (tempfile::TempDir, Env, String) {
     std::fs::write(&path, &text).unwrap();
     std::fs::write(
         env.meta().join("notif-probe.json"),
-        format!("{{\"nextAt\":0,\"retryAt\":0,\"realAt\":{},\"seen\":{{}}}}\n", NOW - 1000),
+        format!(
+            "{{\"nextAt\":0,\"retryAt\":0,\"realAt\":{},\"seen\":{{}}}}\n",
+            NOW - 1000
+        ),
     )
     .unwrap();
 
@@ -323,14 +326,20 @@ fn a_quiet_feed_keeps_the_young_cache_and_notes_the_next_poll() {
     let (_dir, env, _) = young("");
     let gh = Spy::new("HTTP/2.0 304 Not Modified\netag: \"e1\"\nx-poll-interval: 90\n");
     let (exit, log) = run(&env, &gh, &[], Kind::Prs, &[]);
-    let cache: Value = serde_json::from_str(
-        &std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap(),
-    )
-    .unwrap();
+    let cache: Value =
+        serde_json::from_str(&std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap())
+            .unwrap();
     let state = std::fs::read_to_string(env.meta().join("notif-probe.json")).unwrap();
 
-    assert_eq!((exit, log), (Exit::Code(0), vec!["prs: 1 open PR(s)".to_owned()]));
-    assert_eq!(gh.seen.lock().unwrap().len(), 1, "the feed alone, no search");
+    assert_eq!(
+        (exit, log),
+        (Exit::Code(0), vec!["prs: 1 open PR(s)".to_owned()])
+    );
+    assert_eq!(
+        gh.seen.lock().unwrap().len(),
+        1,
+        "the feed alone, no search"
+    );
     assert_eq!(cache["at"], json!(NOW));
     assert_eq!(
         state,
@@ -350,7 +359,10 @@ fn a_feed_that_names_a_listed_pr_is_left_to_typescript_while_a_server_runs() {
     );
     let gh = Spy::new(&body);
 
-    assert_eq!(run(&env, &gh, &[], Kind::Prs, &[]), (Exit::Fallback, vec![]));
+    assert_eq!(
+        run(&env, &gh, &[], Kind::Prs, &[]),
+        (Exit::Fallback, vec![])
+    );
     assert_eq!(
         std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap(),
         text
@@ -363,7 +375,10 @@ fn a_feed_that_is_no_clear_answer_is_left_to_typescript() {
     let (_dir, env, text) = young("");
     let gh = Spy::new("not http");
 
-    assert_eq!(run(&env, &gh, &[], Kind::Prs, &[]), (Exit::Fallback, vec![]));
+    assert_eq!(
+        run(&env, &gh, &[], Kind::Prs, &[]),
+        (Exit::Fallback, vec![])
+    );
     assert_eq!(
         std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap(),
         text
@@ -373,7 +388,10 @@ fn a_feed_that_is_no_clear_answer_is_left_to_typescript() {
 #[test]
 fn a_webhook_hint_skips_the_feed_and_reads_in_full() {
     let (_dir, env, _) = young("watch:\n  webhooks:\n    enabled: true\n");
-    let hint = format!("{{\"repo\":\"Acme/app\",\"at\":{},\"numbers\":[1]}}\n", NOW - 5000);
+    let hint = format!(
+        "{{\"repo\":\"Acme/app\",\"at\":{},\"numbers\":[1]}}\n",
+        NOW - 5000
+    );
 
     std::fs::write(env.meta().join("watch-hints.jsonl"), hint).unwrap();
 
@@ -392,10 +410,9 @@ fn ci_gates_pass_a_row_whose_pending_checks_are_all_gates() {
     let (_dir, env, _) = young("defaults:\n  ci:\n    gates: ['^deploy']\n");
     let gh = Spy::new("HTTP/2.0 304 Not Modified\n");
     let (exit, _) = run(&env, &gh, &[], Kind::Prs, &[]);
-    let cache: Value = serde_json::from_str(
-        &std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap(),
-    )
-    .unwrap();
+    let cache: Value =
+        serde_json::from_str(&std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap())
+            .unwrap();
 
     assert_eq!(exit, Exit::Code(0));
     assert_eq!(cache["rows"][0]["ci"], json!("success"));

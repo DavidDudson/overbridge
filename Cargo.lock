@@ -2060,7 +2060,9 @@ dependencies = [
  "regex",
  "serde-saphyr",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
+ "toml",
 ]
 
 [[package]]
@@ -2248,13 +2250,10 @@ dependencies = [
 name = "ob-prlist"
 version = "0.0.0"
 dependencies = [
- "ob-config",
- "ob-fs",
  "pretty_assertions",
  "regex",
  "serde_json",
  "tempfile",
- "toml",
 ]
 
 [[package]]

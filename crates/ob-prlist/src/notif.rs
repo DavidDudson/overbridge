@@ -4,6 +4,8 @@
 //! not a clear answer. The state is the `<meta>/notif-probe.json` the TypeScript server reads and writes too.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write as _;
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -263,5 +265,23 @@ pub fn write_notif_state(meta: &Path, state: &NotifState) -> Result<(), String> 
     let path = notif_state_path(meta);
     let dir = path.parent().ok_or_else(|| "no parent folder".to_owned())?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    ob_fs::write_atomic_mode(&path, format!("{text}\n").as_bytes(), 0o600).map_err(|e| e.to_string())
+    write_private(&path, format!("{text}\n").as_bytes()).map_err(|e| e.to_string())
+}
+
+/// Write `bytes` to `path` through a temp file created private (`0o600`) and a rename, so the file never exists with wider bits.
+fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&tmp)
+        .and_then(|mut f| f.write_all(bytes))
+        .and_then(|()| std::fs::rename(&tmp, path));
+
+    if written.is_err() {
+        let _gone = std::fs::remove_file(&tmp).is_ok();
+    }
+
+    written
 }

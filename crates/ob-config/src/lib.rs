@@ -10,6 +10,7 @@
 //! `src/request-policy.ts`. Those return [`ConfigError::Defer`] and the caller falls back to the TypeScript parser.
 
 mod error;
+mod gates;
 mod js;
 mod layering;
 mod problems;
@@ -17,6 +18,7 @@ mod repo;
 mod root;
 
 pub use error::ConfigError;
+pub use gates::{gate_lookup, registry};
 pub use js::Json;
 pub use layering::{get_config_value, overlay, resolve_config};
 pub use repo::{Options, validate_config};

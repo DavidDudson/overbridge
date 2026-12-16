@@ -6,7 +6,8 @@ use std::path::Path;
 use ob_config::RootLayers;
 use regex::{Regex, RegexBuilder};
 
-pub use ob_prlist::{HINT_MAX_AGE_MS, drop_hints, registry};
+pub use ob_config::registry;
+pub use ob_prlist::{HINT_MAX_AGE_MS, drop_hints};
 
 /// Take the hints the webhook receiver appended and count the young ones, those left from an earlier take included.
 #[must_use]
@@ -16,7 +17,7 @@ pub fn take_hints(meta: &Path, now: u64) -> usize {
 
 /// The gate pattern of a repo slug, looked up once per slug.
 pub fn gate_lookup<'a>(layers: &'a RootLayers, root: &Path) -> impl Fn(&str) -> Option<Regex> + 'a {
-    ob_prlist::gate_lookup(layers, root, |pattern| {
+    ob_config::gate_lookup(layers, root, |pattern| {
         RegexBuilder::new(pattern)
             .case_insensitive(true)
             .build()

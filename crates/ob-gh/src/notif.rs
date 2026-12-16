@@ -44,4 +44,3 @@ pub async fn probe_notifs<S: NotifSource>(
         Err(e) => NotifVerdict::Unusable(e.to_string()),
     }
 }
-
