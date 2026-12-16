@@ -22,9 +22,11 @@ impl Author {
     pub(crate) fn of(node: &Value) -> Self {
         let author = obj_of(node, "author");
         Self {
-            login: author.and_then(|a| str_of(a, "login")).map(str::to_owned),
+            login: author
+                .and_then(|author| str_of(author, "login"))
+                .map(str::to_owned),
             kind: author
-                .and_then(|a| str_of(a, "__typename"))
+                .and_then(|author| str_of(author, "__typename"))
                 .map(str::to_owned),
         }
     }
@@ -97,7 +99,7 @@ pub struct Check {
 impl Check {
     /// A check from a `contexts` node.
     pub(crate) fn of(node: &Value) -> Self {
-        let own = |k: &str| str_of(node, k).map(str::to_owned);
+        let own = |key: &str| str_of(node, key).map(str::to_owned);
         Self {
             name: own("name"),
             context: own("context"),
@@ -139,11 +141,11 @@ impl Thread {
     pub(crate) fn all(connection: Option<&Value>) -> Vec<Self> {
         nodes_of(connection)
             .into_iter()
-            .map(|t| Self {
-                resolved: t.get("isResolved").and_then(Value::as_bool) == Some(true),
-                opener: nodes_of(t.get("comments"))
+            .map(|thread| Self {
+                resolved: thread.get("isResolved").and_then(Value::as_bool) == Some(true),
+                opener: nodes_of(thread.get("comments"))
                     .first()
-                    .map_or_default(|c| Author::of(c)),
+                    .map_or_default(|check| Author::of(check)),
             })
             .collect()
     }
@@ -186,7 +188,7 @@ pub fn short_duration(text: &str) -> String {
             (r"(?i)\s+and\s+", " "),
         ]
         .into_iter()
-        .filter_map(|(p, to)| Regex::new(p).ok().map(|re| (re, to)))
+        .filter_map(|(pattern, to)| Regex::new(pattern).ok().map(|re| (re, to)))
         .collect()
     });
     let out = UNITS.iter().fold(text.to_owned(), |acc, (re, to)| {
@@ -196,18 +198,18 @@ pub fn short_duration(text: &str) -> String {
 }
 
 fn status(name: &str, state: &str, url: &str, detail: Option<String>) -> Map<String, Value> {
-    let mut m = Map::new();
-    m.insert("name".into(), name.into());
-    m.insert("state".into(), state.into());
-    m.insert("url".into(), url.into());
-    if let Some(d) = detail {
-        m.insert("detail".into(), d.into());
+    let mut map = Map::new();
+    map.insert("name".into(), name.into());
+    map.insert("state".into(), state.into());
+    map.insert("url".into(), url.into());
+    if let Some(found_detail) = detail {
+        map.insert("detail".into(), found_detail.into());
     }
-    m
+    map
 }
 
-fn review_state(r: &Review) -> &'static str {
-    if r.state.as_deref() == Some("CHANGES_REQUESTED") {
+fn review_state(review: &Review) -> &'static str {
+    if review.state.as_deref() == Some("CHANGES_REQUESTED") {
         "changes"
     } else {
         "reviewed"
@@ -216,23 +218,23 @@ fn review_state(r: &Review) -> &'static str {
 
 /// Copilot has no check of its own, so its state is its review: landed, requested and pending, or neither.
 fn copilot(view: &ReviewerView, pr: &str) -> Map<String, Value> {
-    if let Some(r) = view
+    if let Some(row) = view
         .latest_reviews
         .iter()
-        .find(|r| is_copilot(r.author.login_text()))
+        .find(|request| is_copilot(request.author.login_text()))
     {
         return status(
             "Copilot",
-            review_state(r),
-            r.url.as_deref().unwrap_or(pr),
+            review_state(row),
+            row.url.as_deref().unwrap_or(pr),
             None,
         );
     }
-    let asked = view.review_requests.iter().any(|r| {
+    let asked = view.review_requests.iter().any(|review| {
         is_copilot(&format!(
             "{} {}",
-            r.login.as_deref().unwrap_or(""),
-            r.name.as_deref().unwrap_or("")
+            review.login.as_deref().unwrap_or(""),
+            review.name.as_deref().unwrap_or("")
         ))
     });
     status(
@@ -258,14 +260,21 @@ fn code_rabbit(view: &ReviewerView, pr: &str) -> Map<String, Value> {
     let review = view
         .latest_reviews
         .iter()
-        .find(|r| is_coderabbit(r.author.login_text()));
+        .find(|request| is_coderabbit(request.author.login_text()));
     let limit = view
         .comments
         .iter()
-        .filter(|c| is_coderabbit(c.author.login_text()))
-        .rfind(|c| c.body.as_deref().is_some_and(|b| b.contains(RATE_LIMITED)));
+        .filter(|check| is_coderabbit(check.author.login_text()))
+        .rfind(|comment| {
+            comment
+                .body
+                .as_deref()
+                .is_some_and(|body| body.contains(RATE_LIMITED))
+        });
     if let Some(limit) = limit {
-        let submitted = review.and_then(|r| r.submitted_at.as_deref()).unwrap_or("");
+        let submitted = review
+            .and_then(|review| review.submitted_at.as_deref())
+            .unwrap_or("");
         if submitted.is_empty() || limit.created_at.as_deref().unwrap_or("") > submitted {
             let wait = limit_wait(limit.body.as_deref().unwrap_or(""));
             return status(
@@ -279,15 +288,15 @@ fn code_rabbit(view: &ReviewerView, pr: &str) -> Map<String, Value> {
     let check = view
         .checks
         .iter()
-        .find(|c| is_coderabbit(c.label().unwrap_or("")));
+        .find(|check| is_coderabbit(check.label().unwrap_or("")));
     let url = check
-        .and_then(|c| c.details_url.as_deref().or(c.target_url.as_deref()))
+        .and_then(|check| check.details_url.as_deref().or(check.target_url.as_deref()))
         .unwrap_or(pr);
-    if let Some(r) = review {
+    if let Some(row) = review {
         return status(
             "CodeRabbit",
-            review_state(r),
-            r.url.as_deref().unwrap_or(url),
+            review_state(row),
+            row.url.as_deref().unwrap_or(url),
             None,
         );
     }
@@ -296,8 +305,8 @@ fn code_rabbit(view: &ReviewerView, pr: &str) -> Map<String, Value> {
     };
     let outcome = [&check.conclusion, &check.state, &check.status]
         .into_iter()
-        .filter_map(|s| s.as_deref())
-        .find(|s| !s.is_empty())
+        .filter_map(|text| text.as_deref())
+        .find(|text| !text.is_empty())
         .unwrap_or("");
     let state = match outcome {
         "SUCCESS" | "PASSED" => "reviewed",
@@ -309,12 +318,12 @@ fn code_rabbit(view: &ReviewerView, pr: &str) -> Map<String, Value> {
 }
 
 /// Unresolved threads beat every other state: they are what needs doing next.
-fn flag(mut m: Map<String, Value>, unresolved: usize) -> Value {
+fn flag(mut map: Map<String, Value>, unresolved: usize) -> Value {
     if unresolved > 0 {
-        m.insert("state".into(), "comments".into());
-        m.insert("detail".into(), unresolved.to_string().into());
+        map.insert("state".into(), "comments".into());
+        map.insert("detail".into(), unresolved.to_string().into());
     }
-    Value::Object(m)
+    Value::Object(map)
 }
 
 /// Both reviewers' statuses for a PR at `pr` (its URL). `CodeRabbit` is left out when the repo never uses it.
@@ -332,26 +341,26 @@ pub fn reviewer_statuses(view: &ReviewerView, pr: &str) -> Vec<Value> {
 /// Unresolved review threads per reviewer: a thread belongs to whoever opened it.
 #[must_use]
 pub fn count_unresolved(threads: &[Thread]) -> Unresolved {
-    threads
-        .iter()
-        .filter(|t| !t.resolved)
-        .fold(Unresolved::default(), |mut n, t| {
-            let login = t.opener.login_text();
+    threads.iter().filter(|thread| !thread.resolved).fold(
+        Unresolved::default(),
+        |mut number, text| {
+            let login = text.opener.login_text();
             if is_copilot(login) {
-                n.copilot += 1;
+                number.copilot += 1;
             } else if is_coderabbit(login) {
-                n.coderabbit += 1;
+                number.coderabbit += 1;
             }
-            n
-        })
+            number
+        },
+    )
 }
 
 /// Whether a thread author is an automated reviewer, by GitHub's account type or by login.
-fn is_bot_author(a: &Author) -> bool {
-    let login = a.login_text();
+fn is_bot_author(author: &Author) -> bool {
+    let login = author.login_text();
     let lower = login.to_ascii_lowercase();
     !login.is_empty()
-        && (a.is("Bot")
+        && (author.is("Bot")
             || is_copilot(login)
             || is_coderabbit(login)
             || lower.ends_with("[bot]")
@@ -364,7 +373,11 @@ fn is_bot_author(a: &Author) -> bool {
 pub fn count_human_unresolved(threads: &[Thread]) -> usize {
     threads
         .iter()
-        .filter(|t| !t.resolved && !t.opener.login_text().is_empty() && !is_bot_author(&t.opener))
+        .filter(|thread| {
+            !thread.resolved
+                && !thread.opener.login_text().is_empty()
+                && !is_bot_author(&thread.opener)
+        })
         .count()
 }
 
@@ -373,7 +386,7 @@ pub fn count_human_unresolved(threads: &[Thread]) -> usize {
 pub fn count_bot_unresolved(threads: &[Thread]) -> usize {
     threads
         .iter()
-        .filter(|t| !t.resolved && is_bot_author(&t.opener))
+        .filter(|thread| !thread.resolved && is_bot_author(&thread.opener))
         .count()
 }
 

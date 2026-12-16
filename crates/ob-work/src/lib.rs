@@ -10,6 +10,9 @@ use ob_cli::Env;
 use ob_cli::GitCli;
 
 mod ahead;
+mod app;
+mod decorators;
+mod diff;
 mod gh;
 mod git;
 mod phase;
@@ -19,12 +22,17 @@ pub mod skill;
 mod skills;
 mod stack_verify;
 mod whoami;
+mod widths;
 
 pub use skills::run as skills_lint;
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const ROUTES: &[&[&str]] = &[
     &["gh"],
+    &["app"],
+    &["decorators"],
+    &["diff", "focus"],
+    &["widths"],
     &["whoami"],
     &["phase"],
     &["ahead"],
@@ -53,8 +61,8 @@ pub struct Io<'a> {
 }
 
 impl std::fmt::Debug for Io<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Io")
+    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file.debug_struct("Io")
             .field("now_ms", &self.now_ms)
             .finish_non_exhaustive()
     }
@@ -88,6 +96,10 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
     match words.as_slice() {
         ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
+        ["decorators", rest @ ..] => decorators::run(env, rest, io),
+        ["diff", "focus", rest @ ..] => diff::run(env, rest),
+        ["widths", rest @ ..] => widths::run(&|name| std::env::var(name).ok(), rest),
+        ["app", rest @ ..] => app::run(env, &app::System, rest, io),
         ["whoami"] => whoami::run(env, io),
         ["silence", rest @ ..] => silence::run(env, server, rest, io),
         ["init", rest @ ..] => registry::init(env, rest, io),
@@ -122,12 +134,11 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, so its answer is not fixed; silence is served in Rust only, so it never falls back
-        for route in ROUTES
-            .iter()
-            .filter(|r| **r != ["prereqs"] && **r != ["silence"])
-        {
-            let args: Vec<String> = route.iter().map(|w| (*w).to_owned()).collect();
+        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence is served in Rust only, so it never falls back
+        for route in ROUTES.iter().filter(|result| {
+            **result != ["prereqs"] && **result != ["silence"] && **result != ["widths"]
+        }) {
+            let args: Vec<String> = route.iter().map(|ws| (*ws).to_owned()).collect();
 
             assert_eq!(run(&env, &args, &mut io), Exit::Fallback, "{route:?}");
         }

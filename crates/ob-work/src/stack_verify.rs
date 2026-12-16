@@ -55,18 +55,18 @@ struct Layer {
 
 impl Layer {
     fn json(&self) -> Value {
-        let mut m = Map::new();
+        let mut msg = Map::new();
 
-        m.insert("branch".to_owned(), self.branch.clone().into());
-        m.insert("action".to_owned(), self.action.word().into());
-        m.insert("applied".to_owned(), self.applied.into());
-        m.insert("drops".to_owned(), self.drops.into());
+        msg.insert("branch".to_owned(), self.branch.clone().into());
+        msg.insert("action".to_owned(), self.action.word().into());
+        msg.insert("applied".to_owned(), self.applied.into());
+        msg.insert("drops".to_owned(), self.drops.into());
 
         if let Some(stop) = &self.stop {
-            m.insert("stop".to_owned(), stop.clone().into());
+            msg.insert("stop".to_owned(), stop.clone().into());
         }
 
-        Value::Object(m)
+        Value::Object(msg)
     }
 }
 
@@ -91,7 +91,8 @@ fn action_for(git: &dyn Git, branch: &str) -> Action {
     // fully qualified: a tag named like the branch would win a short name
     let local = format!("refs/heads/{branch}");
     let remote = format!("refs/remotes/origin/{branch}");
-    let ancestor = |a: &str, b: &str| git.ok(&["merge-base", "--is-ancestor", a, b]);
+    let ancestor =
+        |left: &str, second: &str| git.ok(&["merge-base", "--is-ancestor", left, second]);
 
     if !git.ok(&["rev-parse", "-q", "--verify", &remote]) {
         return Action::NotPushed;
@@ -103,7 +104,7 @@ fn action_for(git: &dyn Git, branch: &str) -> Action {
 
     // equal is an ancestor both ways
     match (ancestor(&local, &remote), ancestor(&remote, &local)) {
-        (true | false, true) => Action::Keep,
+        (_, true) => Action::Keep,
         (true, false) => Action::FastForward,
         (false, false) => Action::Diverged,
     }
@@ -111,13 +112,19 @@ fn action_for(git: &dyn Git, branch: &str) -> Action {
 
 /// Origin commits of `branch` with no equal patch locally; compares patches, so a rewritten branch still passes.
 fn drop_count(git: &dyn Git, branch: &str) -> Option<usize> {
-    let r = git.run(&[
+    let result = git.run(&[
         "cherry",
         &format!("refs/heads/{branch}"),
         &format!("refs/remotes/origin/{branch}"),
     ]);
 
-    r.ok.then(|| r.stdout.lines().filter(|l| l.starts_with('+')).count())
+    result.ok.then(|| {
+        result
+            .stdout
+            .lines()
+            .filter(|line| line.starts_with('+'))
+            .count()
+    })
 }
 
 /// Verify `below` (every branch under the head, bottom first). With `fix`, create and fast-forward moves are applied.
@@ -186,7 +193,7 @@ fn verify(git: &dyn Git, below: &[String], fix: bool) -> Vec<Layer> {
                         "could not compare {branch} with origin/{branch}: git cherry failed"
                     ));
                 }
-                Some(n) => layer.drops = n,
+                Some(num) => layer.drops = num,
             }
 
             if layer.drops > 0 {
@@ -214,9 +221,13 @@ fn verify(git: &dyn Git, below: &[String], fix: bool) -> Vec<Layer> {
 fn fetch_lower(git: &dyn Git, below: &[String]) -> bool {
     below.iter().all(|branch| {
         let spec = format!("+refs/heads/{branch}:refs/remotes/origin/{branch}");
-        let r = git.run(&["fetch", "origin", &spec, "--quiet"]);
+        let result = git.run(&["fetch", "origin", &spec, "--quiet"]);
 
-        r.ok || r.stderr.to_lowercase().contains("couldn't find remote ref")
+        result.ok
+            || result
+                .stderr
+                .to_lowercase()
+                .contains("couldn't find remote ref")
     })
 }
 
@@ -224,24 +235,25 @@ fn fetch_lower(git: &dyn Git, below: &[String]) -> bool {
 fn parse(args: &[&str]) -> Option<(bool, Option<Vec<String>>)> {
     let (mut fix, mut below, mut words) = (false, None, Vec::new());
     let mut rest = args.iter().copied();
-    let list = |v: &str| {
-        v.split(',')
-            .filter(|s| !s.is_empty())
+    let list = |value: &str| {
+        value
+            .split(',')
+            .filter(|text| !text.is_empty())
             .map(str::to_owned)
             .collect::<Vec<_>>()
     };
 
-    while let Some(a) = rest.next() {
-        match a {
+    while let Some(left) = rest.next() {
+        match left {
             "--fix" => fix = true,
             "--below" => {
-                let v = rest.next().filter(|v| !v.starts_with('-'))?;
+                let value = rest.next().filter(|value| !value.starts_with('-'))?;
 
-                below = Some(list(v));
+                below = Some(list(value));
             }
-            _ if a.starts_with("--below=") => below = Some(list(a.strip_prefix("--below=")?)),
-            _ if a.starts_with('-') => return None,
-            _ => words.push(a),
+            _ if left.starts_with("--below=") => below = Some(list(left.strip_prefix("--below=")?)),
+            _ if left.starts_with('-') => return None,
+            _ => words.push(left),
         }
     }
 
@@ -269,12 +281,15 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
             };
 
             stack_of(&stacks, &branch)
-                .map_or_default(|s| s.layers.iter().map(|l| l.branch.clone()).collect())
+                .map_or_default(|text| text.layers.iter().map(|line| line.branch.clone()).collect())
         }
         None => Vec::new(),
     };
     let lower = below.unwrap_or_else(|| {
-        let at = layers.iter().position(|b| *b == branch).unwrap_or(0);
+        let at = layers
+            .iter()
+            .position(|second| *second == branch)
+            .unwrap_or(0);
 
         layers.iter().take(at).cloned().collect()
     });
@@ -284,16 +299,16 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         return Exit::Fallback;
     }
     let layers = verify(&git, &lower, fix);
-    let ok = layers.iter().all(|l| l.stop.is_none());
-    let mut m = Map::new();
+    let ok = layers.iter().all(|line| line.stop.is_none());
+    let mut msg = Map::new();
 
-    m.insert("ok".to_owned(), ok.into());
-    m.insert(
+    msg.insert("ok".to_owned(), ok.into());
+    msg.insert(
         "layers".to_owned(),
         Value::Array(layers.iter().map(Layer::json).collect()),
     );
 
-    match writeln!(io.out, "{}", Value::Object(m)) {
+    match writeln!(io.out, "{}", Value::Object(msg)) {
         Ok(()) if ok => Exit::Code(0),
         _ => Exit::Code(1),
     }
@@ -308,7 +323,7 @@ mod tests {
 
     /// A bare origin holding `main`, a clone to test in and a second clone to push as someone else.
     struct World {
-        dir: tempfile::TempDir,
+        keep_dir: tempfile::TempDir,
         work: std::path::PathBuf,
         other: std::path::PathBuf,
     }
@@ -349,17 +364,21 @@ mod tests {
             base.join("work"),
             base.join("other"),
         );
-        let w = |p: &Path| p.to_str().unwrap().to_owned();
+        let ws = |pred: &Path| pred.to_str().unwrap().to_owned();
 
-        git(&base, &["init", "-q", "--bare", "-b", "main", &w(&origin)]);
-        git(&base, &["clone", "-q", &w(&origin), &w(&work)]);
+        git(&base, &["init", "-q", "--bare", "-b", "main", &ws(&origin)]);
+        git(&base, &["clone", "-q", &ws(&origin), &ws(&work)]);
         commit(&work, "a.txt");
         git(&work, &["push", "-q", "origin", "HEAD:main"]);
-        git(&base, &["clone", "-q", &w(&origin), &w(&other)]);
+        git(&base, &["clone", "-q", &ws(&origin), &ws(&other)]);
         git(&work, &["checkout", "-q", "-b", "lower"]);
         commit(&work, "l.txt");
         git(&work, &["push", "-q", "origin", "lower"]);
-        let world = World { dir, work, other };
+        let world = World {
+            keep_dir: dir,
+            work,
+            other,
+        };
 
         setup(&world);
         git(&world.work, &["fetch", "-q", "origin"]);
@@ -369,27 +388,30 @@ mod tests {
     }
 
     /// Origin's `lower` gets a commit from the second clone.
-    fn origin_moves(w: &World) {
-        git(&w.other, &["fetch", "-q"]);
-        git(&w.other, &["checkout", "-q", "-b", "lower", "origin/lower"]);
-        commit(&w.other, "l2.txt");
-        git(&w.other, &["push", "-q", "origin", "lower"]);
+    fn origin_moves(ws: &World) {
+        git(&ws.other, &["fetch", "-q"]);
+        git(
+            &ws.other,
+            &["checkout", "-q", "-b", "lower", "origin/lower"],
+        );
+        commit(&ws.other, "l2.txt");
+        git(&ws.other, &["push", "-q", "origin", "lower"]);
     }
 
-    fn judged(w: &World, fix: bool) -> Vec<Layer> {
-        verify(&In(&w.work), &["lower".to_owned()], fix)
+    fn judged(ws: &World, fix: bool) -> Vec<Layer> {
+        verify(&In(&ws.work), &["lower".to_owned()], fix)
     }
 
-    fn word_and_stop(l: &Layer) -> (&'static str, Option<&str>) {
-        (l.action.word(), l.stop.as_deref())
+    fn word_and_stop(line: &Layer) -> (&'static str, Option<&str>) {
+        (line.action.word(), line.stop.as_deref())
     }
 
     #[test]
     fn a_branch_equal_to_origin_is_kept_and_drops_nothing() {
-        let w = world(|_| {});
+        let ws = world(|_| {});
 
         assert_eq!(
-            judged(&w, false),
+            judged(&ws, false),
             [Layer {
                 branch: "lower".to_owned(),
                 action: Action::Keep,
@@ -402,22 +424,22 @@ mod tests {
 
     #[test]
     fn a_branch_ahead_of_origin_is_kept_as_unpushed_work() {
-        let w = world(|w| commit(&w.work, "l2.txt"));
+        let ws = world(|ws| commit(&ws.work, "l2.txt"));
 
         assert_eq!(
-            judged(&w, false).first().map(|l| l.action),
+            judged(&ws, false).first().map(|line| line.action),
             Some(Action::Keep)
         );
     }
 
     #[test]
     fn a_tag_named_like_the_branch_does_not_stand_in_for_it() {
-        let w = world(|w| {
-            origin_moves(w);
-            git(&w.work, &["fetch", "-q", "origin"]);
-            git(&w.work, &["tag", "lower", "origin/lower"]);
+        let ws = world(|ws| {
+            origin_moves(ws);
+            git(&ws.work, &["fetch", "-q", "origin"]);
+            git(&ws.work, &["tag", "lower", "origin/lower"]);
         });
-        let dry = judged(&w, false);
+        let dry = judged(&ws, false);
 
         assert_eq!(
             dry.first().map(word_and_stop),
@@ -426,28 +448,30 @@ mod tests {
                 Some("lower is behind origin: run with --fix")
             ))
         );
-        assert!(judged(&w, true).iter().all(|l| l.stop.is_none()));
+        assert!(judged(&ws, true).iter().all(|line| line.stop.is_none()));
     }
 
     #[test]
     fn behind_origin_stops_until_fix_moves_it() {
-        let w = world(origin_moves);
-        let dry = judged(&w, false);
-        let fixed = judged(&w, true);
+        let ws = world(origin_moves);
+        let dry = judged(&ws, false);
+        let fixed = judged(&ws, true);
 
         assert_eq!(
-            dry.first().and_then(|l| l.stop.as_deref()),
+            dry.first().and_then(|line| line.stop.as_deref()),
             Some("lower is behind origin: run with --fix")
         );
         assert_eq!(
-            fixed.first().map(|l| (l.applied, l.drops, l.stop.clone())),
+            fixed
+                .first()
+                .map(|line| (line.applied, line.drops, line.stop.clone())),
             Some((true, 0, None))
         );
-        let head = |r: &str| {
+        let head = |result: &str| {
             Command::new("git")
                 .arg("-C")
-                .arg(&w.work)
-                .args(["rev-parse", r])
+                .arg(&ws.work)
+                .args(["rev-parse", result])
                 .output()
                 .unwrap()
                 .stdout
@@ -458,28 +482,32 @@ mod tests {
 
     #[test]
     fn a_missing_local_branch_is_created_with_fix() {
-        let w = world(|w| {
-            git(&w.work, &["checkout", "-q", "main"]);
-            git(&w.work, &["branch", "-q", "-D", "lower"]);
+        let ws = world(|ws| {
+            git(&ws.work, &["checkout", "-q", "main"]);
+            git(&ws.work, &["branch", "-q", "-D", "lower"]);
         });
 
         assert_eq!(
-            judged(&w, false).first().and_then(|l| l.stop.clone()),
+            judged(&ws, false)
+                .first()
+                .and_then(|line| line.stop.clone()),
             Some("lower is missing locally: run with --fix".to_owned())
         );
         assert_eq!(
-            judged(&w, true).first().map(|l| (l.action, l.applied)),
+            judged(&ws, true)
+                .first()
+                .map(|line| (line.action, line.applied)),
             Some((Action::Create, true))
         );
     }
 
     #[test]
     fn diverged_branches_stop_with_the_count_of_origin_commits_lost() {
-        let w = world(|w| {
-            origin_moves(w);
-            commit(&w.work, "mine.txt");
+        let ws = world(|ws| {
+            origin_moves(ws);
+            commit(&ws.work, "mine.txt");
         });
-        let layer = judged(&w, true).into_iter().next().unwrap();
+        let layer = judged(&ws, true).into_iter().next().unwrap();
 
         assert_eq!(layer.action, Action::Diverged);
         assert_eq!(layer.drops, 1);
@@ -493,15 +521,15 @@ mod tests {
 
     #[test]
     fn a_branch_origin_lacks_is_not_pushed_and_a_stop_ends_the_walk() {
-        let w = world(origin_moves);
+        let ws = world(origin_moves);
         let below = ["fresh".to_owned(), "lower".to_owned(), "later".to_owned()];
-        git(&w.work, &["branch", "-q", "fresh"]);
-        let layers = verify(&In(&w.work), &below, false);
+        git(&ws.work, &["branch", "-q", "fresh"]);
+        let layers = verify(&In(&ws.work), &below, false);
 
         assert_eq!(
             layers
                 .iter()
-                .map(|l| (l.branch.as_str(), l.action.word()))
+                .map(|line| (line.branch.as_str(), line.action.word()))
                 .collect::<Vec<_>>(),
             [("fresh", "not-pushed"), ("lower", "fast-forward")]
         );
@@ -509,20 +537,20 @@ mod tests {
 
     #[test]
     fn a_branch_another_worktree_holds_is_reported_not_claimed_moved() {
-        let w = world(origin_moves);
-        let held = w.dir.path().join("held");
+        let ws = world(origin_moves);
+        let held = ws.keep_dir.path().join("held");
 
         git(
-            &w.work,
+            &ws.work,
             &["worktree", "add", "-q", held.to_str().unwrap(), "lower"],
         );
-        let layer = judged(&w, true).into_iter().next().unwrap();
+        let layer = judged(&ws, true).into_iter().next().unwrap();
 
         assert!(!layer.applied);
         assert!(
             layer
                 .stop
-                .is_some_and(|s| s.starts_with("lower could not be moved to origin/lower: "))
+                .is_some_and(|text| text.starts_with("lower could not be moved to origin/lower: "))
         );
     }
 
@@ -544,10 +572,10 @@ mod tests {
         #[case] args: &[&str],
         #[case] want: Option<(bool, Option<Vec<&str>>)>,
     ) {
-        let want = want.map(|(f, b)| {
+        let want = want.map(|(func, second)| {
             (
-                f,
-                b.map(|b| b.into_iter().map(str::to_owned).collect::<Vec<_>>()),
+                func,
+                second.map(|second| second.into_iter().map(str::to_owned).collect::<Vec<_>>()),
             )
         });
 

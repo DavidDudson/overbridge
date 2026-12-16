@@ -2,9 +2,9 @@
 
 /// True when `path` matches `pattern`.
 pub(crate) fn matches(pattern: &str, path: &str) -> bool {
-    expand(pattern).iter().any(|p| {
+    expand(pattern).iter().any(|part| {
         match_here(
-            &p.chars().collect::<Vec<_>>(),
+            &part.chars().collect::<Vec<_>>(),
             &path.chars().collect::<Vec<_>>(),
         )
     })
@@ -18,7 +18,7 @@ fn expand(pattern: &str) -> Vec<String> {
     let Some(close) = pattern
         .get(open..)
         .and_then(|rest| rest.find('}'))
-        .map(|c| open + c)
+        .map(|ch| open + ch)
     else {
         return vec![pattern.to_owned()];
     };
@@ -33,32 +33,32 @@ fn expand(pattern: &str) -> Vec<String> {
         .collect()
 }
 
-fn match_here(p: &[char], s: &[char]) -> bool {
-    match p.split_first() {
-        None => s.is_empty(),
+fn match_here(path: &[char], text: &[char]) -> bool {
+    match path.split_first() {
+        None => text.is_empty(),
         Some(('*', rest)) if rest.first() == Some(&'*') => {
             let after = rest.get(1..).unwrap_or(&[]);
 
             if let Some(after_slash) = after.strip_prefix(&['/']) {
                 // `**/` matches any number of directories, none included
-                (0..=s.len()).any(|i| {
-                    (i == 0 || s.get(i - 1) == Some(&'/'))
-                        && match_here(after_slash, s.get(i..).unwrap_or(&[]))
+                (0..=text.len()).any(|idx| {
+                    (idx == 0 || text.get(idx - 1) == Some(&'/'))
+                        && match_here(after_slash, text.get(idx..).unwrap_or(&[]))
                 })
             } else {
-                (0..=s.len()).any(|i| match_here(after, s.get(i..).unwrap_or(&[])))
+                (0..=text.len()).any(|idx| match_here(after, text.get(idx..).unwrap_or(&[])))
             }
         }
         Some(('*', rest)) => {
-            let segment = s.iter().take_while(|c| **c != '/').count();
+            let segment = text.iter().take_while(|ch| **ch != '/').count();
 
-            (0..=segment).any(|i| match_here(rest, s.get(i..).unwrap_or(&[])))
+            (0..=segment).any(|idx| match_here(rest, text.get(idx..).unwrap_or(&[])))
         }
-        Some(('?', rest)) => s
+        Some(('?', rest)) => text
             .split_first()
-            .is_some_and(|(c, tail)| *c != '/' && match_here(rest, tail)),
-        Some((c, rest)) => s
+            .is_some_and(|(ch, tail)| *ch != '/' && match_here(rest, tail)),
+        Some((ch, rest)) => text
             .split_first()
-            .is_some_and(|(d, tail)| c == d && match_here(rest, tail)),
+            .is_some_and(|(dir, tail)| ch == dir && match_here(rest, tail)),
     }
 }

@@ -55,27 +55,27 @@ struct Table {
     stays_shell: Vec<String>,
 }
 
-fn strings(v: Option<&Value>) -> Vec<String> {
-    v.and_then(Value::as_array).map_or_default(|a| {
-        a.iter()
-            .filter_map(|s| s.as_str().map(str::to_owned))
+fn strings(val: Option<&Value>) -> Vec<String> {
+    val.and_then(Value::as_array).map_or_default(|arg| {
+        arg.iter()
+            .filter_map(|state| state.as_str().map(str::to_owned))
             .collect()
     })
 }
 
-fn flag_of(v: &Value, key: &str) -> bool {
-    v.get(key).and_then(Value::as_bool).unwrap_or(false)
+fn flag_of(val: &Value, key: &str) -> bool {
+    val.get(key).and_then(Value::as_bool).unwrap_or(false)
 }
 
-fn name_of(v: &Value) -> String {
-    v.get("name")
+fn name_of(val: &Value) -> String {
+    val.get("name")
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned()
 }
 
-fn spec_of(v: &Value) -> Option<Spec> {
-    let scope = match v.get("scope")?.as_str()? {
+fn spec_of(val: &Value) -> Option<Spec> {
+    let scope = match val.get("scope")?.as_str()? {
         "any" => Scope::Any,
         "workspace" => Scope::Workspace,
         "orchestrator" => Scope::Orchestrator,
@@ -83,50 +83,50 @@ fn spec_of(v: &Value) -> Option<Spec> {
     };
 
     Some(Spec {
-        tool: v.get("tool")?.as_str()?.to_owned(),
-        cli: strings(v.get("cli")),
-        positionals: v
+        tool: val.get("tool")?.as_str()?.to_owned(),
+        cli: strings(val.get("cli")),
+        positionals: val
             .get("positionals")?
             .as_array()?
             .iter()
-            .map(|p| Positional {
-                name: name_of(p),
-                required: flag_of(p, "required"),
-                rest: flag_of(p, "rest"),
-                text: flag_of(p, "text"),
+            .map(|path| Positional {
+                name: name_of(path),
+                required: flag_of(path, "required"),
+                rest: flag_of(path, "rest"),
+                text: flag_of(path, "text"),
             })
             .collect(),
-        flags: v
+        flags: val
             .get("flags")?
             .as_array()?
             .iter()
-            .map(|f| Flag {
-                name: name_of(f),
-                boolean: f.get("type").and_then(Value::as_str) == Some("boolean"),
+            .map(|file| Flag {
+                name: name_of(file),
+                boolean: file.get("type").and_then(Value::as_str) == Some("boolean"),
             })
             .collect(),
-        json: flag_of(v, "json"),
+        json: flag_of(val, "json"),
         scope,
     })
 }
 
 /// The table; empty when the embedded file does not parse (a test fails then, and no call is advised).
 static NATIVE: LazyLock<Table> = LazyLock::new(|| {
-    let Ok(v) = serde_json::from_str::<Value>(TABLE) else {
+    let Ok(val) = serde_json::from_str::<Value>(TABLE) else {
         return Table::default();
     };
 
     Table {
-        tools: v
+        tools: val
             .get("tools")
             .and_then(Value::as_array)
-            .map_or_default(|a| a.iter().filter_map(spec_of).collect()),
-        stays_shell: v
+            .map_or_default(|arg| arg.iter().filter_map(spec_of).collect()),
+        stays_shell: val
             .get("staysShell")
             .and_then(Value::as_array)
-            .map_or_default(|a| {
-                a.iter()
-                    .filter_map(|s| s.get("cli").and_then(Value::as_str).map(str::to_owned))
+            .map_or_default(|arg| {
+                arg.iter()
+                    .filter_map(|state| state.get("cli").and_then(Value::as_str).map(str::to_owned))
                     .collect()
             }),
     }
@@ -136,15 +136,15 @@ static NATIVE: LazyLock<Table> = LazyLock::new(|| {
 fn spec_for(words: &[String]) -> Option<&'static Spec> {
     let mut best: Option<&'static Spec> = None;
 
-    for s in &NATIVE.tools {
-        let hit = s
+    for state in &NATIVE.tools {
+        let hit = state
             .cli
             .iter()
             .enumerate()
-            .all(|(i, w)| words.get(i) == Some(w));
+            .all(|(idx, ws)| words.get(idx) == Some(ws));
 
-        if hit && best.is_none_or(|b| s.cli.len() > b.cli.len()) {
-            best = Some(s);
+        if hit && best.is_none_or(|second| state.cli.len() > second.cli.len()) {
+            best = Some(state);
         }
     }
 
@@ -152,85 +152,35 @@ fn spec_for(words: &[String]) -> Option<&'static Spec> {
 }
 
 /// The flag `name` names; `-a` is `--all`.
-fn flag_named<'s>(s: &'s Spec, name: &str) -> Option<&'s Flag> {
-    let find = |n: &str| s.flags.iter().find(|f| f.name == n);
+fn flag_named<'s>(state: &'s Spec, name: &str) -> Option<&'s Flag> {
+    let find = |num: &str| state.flags.iter().find(|file| file.name == num);
 
     find(name).or_else(|| if name == "a" { find("all") } else { None })
 }
 
-/// Why `rest` could not become tool arguments, or the arguments, in the order `toArgs` builds them: positionals, then flags as typed.
-fn to_args(s: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> {
+/// The positionals of `state` bound to `words`, or why they do not fit.
+fn bind_positionals(state: &Spec, words: &[String]) -> Result<Map<String, Value>, String> {
     let mut args = Map::new();
-    let mut flagged = Map::new();
-    let mut words: Vec<String> = Vec::new();
-    let mut i = 0;
-
-    while let Some(w) = rest.get(i) {
-        if w == "--" {
-            words.extend(rest.iter().skip(i + 1).cloned());
-            break;
-        }
-
-        if !w.starts_with('-') || w == "-" {
-            words.push(w.clone());
-            i += 1;
-            continue;
-        }
-
-        let (raw, inline) = match w.split_once('=') {
-            Some((raw, inline)) => (raw, Some(inline)),
-            None => (w.as_str(), None),
-        };
-        let name = raw
-            .strip_prefix("--")
-            .or_else(|| raw.strip_prefix('-'))
-            .unwrap_or(raw);
-        let found = flag_named(s, name);
-
-        if name == "json" && s.json {
-            i += 1;
-            continue;
-        }
-
-        let Some(f) = found else {
-            return Err(format!("the flag {raw} has no tool argument"));
-        };
-
-        if f.boolean {
-            flagged.insert(f.name.clone(), Value::Bool(true));
-            i += 1;
-            continue;
-        }
-
-        let value = inline.or_else(|| {
-            i += 1;
-            rest.get(i).map(String::as_str)
-        });
-
-        let Some(value) = value else {
-            return Err(format!("{raw} needs a value"));
-        };
-
-        flagged.insert(f.name.clone(), Value::String(value.to_owned()));
-        i += 1;
-    }
-
-    let required = s.positionals.iter().filter(|p| p.required).count();
-    let optional = s
+    let required = state
+        .positionals
+        .iter()
+        .filter(|path| path.required)
+        .count();
+    let optional = state
         .positionals
         .len()
         .saturating_sub(required)
         .min(words.len().saturating_sub(required));
     let mut used = 0;
-    let mut skip_optional = s.positionals.len() - required - optional;
+    let mut skip_optional = state.positionals.len() - required - optional;
 
-    for p in &s.positionals {
-        if !p.required && skip_optional > 0 {
+    for path in &state.positionals {
+        if !path.required && skip_optional > 0 {
             skip_optional -= 1;
             continue;
         }
 
-        if p.rest {
+        if path.rest {
             let tail = words
                 .iter()
                 .skip(used)
@@ -238,9 +188,9 @@ fn to_args(s: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> {
                 .map(Value::String)
                 .collect();
 
-            args.insert(p.name.clone(), Value::Array(tail));
+            args.insert(path.name.clone(), Value::Array(tail));
             used = words.len();
-        } else if p.text {
+        } else if path.text {
             let text = words
                 .iter()
                 .skip(used)
@@ -248,13 +198,13 @@ fn to_args(s: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> {
                 .collect::<Vec<_>>()
                 .join(" ");
 
-            args.insert(p.name.clone(), Value::String(text));
+            args.insert(path.name.clone(), Value::String(text));
             used = words.len();
-        } else if let Some(w) = words.get(used) {
-            args.insert(p.name.clone(), Value::String(w.clone()));
+        } else if let Some(ws) = words.get(used) {
+            args.insert(path.name.clone(), Value::String(ws.clone()));
             used += 1;
-        } else if p.required {
-            return Err(format!("missing {}", p.name));
+        } else if path.required {
+            return Err(format!("missing {}", path.name));
         }
     }
 
@@ -270,8 +220,69 @@ fn to_args(s: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> {
         ));
     }
 
-    for (k, v) in flagged {
-        args.insert(k, v);
+    Ok(args)
+}
+
+/// Why `rest` could not become tool arguments, or the arguments, in the order `toArgs` builds them: positionals, then flags as typed.
+fn to_args(state: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> {
+    let mut flagged = Map::new();
+    let mut words: Vec<String> = Vec::new();
+    let mut idx = 0;
+
+    while let Some(ws) = rest.get(idx) {
+        if ws == "--" {
+            words.extend(rest.iter().skip(idx + 1).cloned());
+            break;
+        }
+
+        if !ws.starts_with('-') || ws == "-" {
+            words.push(ws.clone());
+            idx += 1;
+            continue;
+        }
+
+        let (raw, inline) = match ws.split_once('=') {
+            Some((raw, inline)) => (raw, Some(inline)),
+            None => (ws.as_str(), None),
+        };
+        let name = raw
+            .strip_prefix("--")
+            .or_else(|| raw.strip_prefix('-'))
+            .unwrap_or(raw);
+        let found = flag_named(state, name);
+
+        if name == "json" && state.json {
+            idx += 1;
+            continue;
+        }
+
+        let Some(file) = found else {
+            return Err(format!("the flag {raw} has no tool argument"));
+        };
+
+        if file.boolean {
+            flagged.insert(file.name.clone(), Value::Bool(true));
+            idx += 1;
+            continue;
+        }
+
+        let value = inline.or_else(|| {
+            idx += 1;
+            rest.get(idx).map(String::as_str)
+        });
+
+        let Some(value) = value else {
+            return Err(format!("{raw} needs a value"));
+        };
+
+        flagged.insert(file.name.clone(), Value::String(value.to_owned()));
+        idx += 1;
+    }
+
+    let mut args = bind_positionals(state, &words)?;
+
+    for (kind, val) in flagged {
+        args.insert(kind, val);
     }
 
     Ok(args)
@@ -317,13 +328,13 @@ fn replacements(invocations: &[Vec<String>], policy: &Policy<'_>) -> Vec<String>
             continue;
         }
 
-        let Some(s) = spec_for(words) else {
+        let Some(state) = spec_for(words) else {
             continue;
         };
-        let Ok(args) = to_args(s, words.get(s.cli.len()..).unwrap_or_default()) else {
+        let Ok(args) = to_args(state, words.get(state.cli.len()..).unwrap_or_default()) else {
             continue;
         };
-        let may = match s.scope {
+        let may = match state.scope {
             Scope::Any => true,
             Scope::Workspace => policy.who == Who::Workspace,
             Scope::Orchestrator => policy.who == Who::Orchestrator,
@@ -333,12 +344,12 @@ fn replacements(invocations: &[Vec<String>], policy: &Policy<'_>) -> Vec<String>
             || policy
                 .allow
                 .iter()
-                .any(|a| *a == s.cli.join(" ") || *a == s.tool)
+                .any(|arg| *arg == state.cli.join(" ") || *arg == state.tool)
         {
             continue;
         }
 
-        out.push(call_text(&s.tool, &args));
+        out.push(call_text(&state.tool, &args));
     }
 
     out
@@ -350,7 +361,7 @@ pub fn orchestrator_may(name: &str) -> bool {
     NATIVE
         .tools
         .iter()
-        .any(|s| s.tool == name && matches!(s.scope, Scope::Any | Scope::Orchestrator))
+        .any(|state| state.tool == name && matches!(state.scope, Scope::Any | Scope::Orchestrator))
 }
 
 /// `nativeVerdict`: what to do about the `overbridge` invocations of a command under `policy`.
@@ -497,7 +508,7 @@ mod tests {
         assert!(
             got.advice
                 .as_deref()
-                .is_some_and(|a| a.contains("status {}") && !a.contains("item_view")),
+                .is_some_and(|arg| arg.contains("status {}") && !arg.contains("item_view")),
             "{got:?}"
         );
 
@@ -520,7 +531,7 @@ mod tests {
         );
 
         assert!(
-            got.advice.as_deref().is_some_and(|a| a.contains(
+            got.advice.as_deref().is_some_and(|arg| arg.contains(
                 r#"mcp__overbridge__pr_status {"repo":"app"}; mcp__overbridge__local_review_ready {"summary":"x"}"#
             )),
             "{got:?}"

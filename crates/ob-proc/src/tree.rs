@@ -34,11 +34,11 @@ pub type ByPid<'a> = HashMap<u32, &'a ProcInfo>;
 
 #[must_use]
 pub fn by_pid_of(procs: &[ProcInfo]) -> ByPid<'_> {
-    procs.iter().map(|p| (p.pid, p)).collect()
+    procs.iter().map(|proc| (proc.pid, proc)).collect()
 }
 
-fn is_word(c: char) -> bool {
-    c.is_ascii_alphanumeric() || c == '_'
+fn is_word(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || ch == '_'
 }
 
 /// `(?:attach-session|new-session|attach|new)\b[^;]*?\s-[ts]\s+=?([^\s;]+)`, searched anywhere in `command`.
@@ -63,9 +63,9 @@ fn tmux_session(command: &str) -> Option<&str> {
 
 /// `[^;]*?\s-[ts]\s+=?([^\s;]+)` anchored at the start of `after`.
 fn session_flag(after: &str) -> Option<&str> {
-    for (i, c) in after.char_indices() {
-        if c.is_whitespace() {
-            let rest = after.get(i + c.len_utf8()..)?;
+    for (index, ch) in after.char_indices() {
+        if ch.is_whitespace() {
+            let rest = after.get(index + ch.len_utf8()..)?;
             if let Some(rest) = rest.strip_prefix('-')
                 && let Some(rest) = rest.strip_prefix(['t', 's'])
                 && rest.starts_with(char::is_whitespace)
@@ -74,7 +74,7 @@ fn session_flag(after: &str) -> Option<&str> {
                 return Some(name);
             }
         }
-        if c == ';' {
+        if ch == ';' {
             return None;
         }
     }
@@ -82,35 +82,35 @@ fn session_flag(after: &str) -> Option<&str> {
 }
 
 fn session_name(rest: &str) -> Option<&str> {
-    let take = |s: &str| -> usize {
-        s.find(|c: char| c.is_whitespace() || c == ';')
-            .unwrap_or(s.len())
+    let take = |text: &str| -> usize {
+        text.find(|ch: char| ch.is_whitespace() || ch == ';')
+            .unwrap_or(text.len())
     };
     if let Some(after_eq) = rest.strip_prefix('=') {
-        let n = take(after_eq);
-        if n > 0 {
-            return after_eq.get(..n);
+        let len = take(after_eq);
+        if len > 0 {
+            return after_eq.get(..len);
         }
     }
-    let n = take(rest);
-    if n > 0 { rest.get(..n) } else { None }
+    let len = take(rest);
+    if len > 0 { rest.get(..len) } else { None }
 }
 
-fn is_mux_server(p: &ProcInfo) -> bool {
-    p.comm == "tmux" && p.ppid == 1
+fn is_mux_server(proc: &ProcInfo) -> bool {
+    proc.comm == "tmux" && proc.ppid == 1
 }
 
 /// The process as a multiplexer server, or `None`. A tmux server is the daemon, a child of init.
 #[must_use]
-pub fn mux_host_of(p: &ProcInfo) -> Option<MuxHost> {
-    if !is_mux_server(p) {
+pub fn mux_host_of(proc: &ProcInfo) -> Option<MuxHost> {
+    if !is_mux_server(proc) {
         return None;
     }
     Some(MuxHost {
-        pid: p.pid,
-        session: tmux_session(&p.command).map(str::to_owned),
-        exe: p.command.split(' ').next().unwrap_or("").to_owned(),
-        elapsed_seconds: p.elapsed_seconds,
+        pid: proc.pid,
+        session: tmux_session(&proc.command).map(str::to_owned),
+        exe: proc.command.split(' ').next().unwrap_or("").to_owned(),
+        elapsed_seconds: proc.elapsed_seconds,
     })
 }
 
@@ -119,12 +119,12 @@ pub fn mux_host_of(p: &ProcInfo) -> Option<MuxHost> {
 pub fn ancestry<'a>(by_pid: &ByPid<'a>, pid: u32) -> Vec<&'a ProcInfo> {
     let mut out: Vec<&ProcInfo> = Vec::new();
     let mut cur = by_pid.get(&pid).copied();
-    while let Some(p) = cur {
-        if out.iter().any(|q| q.pid == p.pid) {
+    while let Some(proc) = cur {
+        if out.iter().any(|other| other.pid == proc.pid) {
             break;
         }
-        out.push(p);
-        cur = by_pid.get(&p.ppid).copied();
+        out.push(proc);
+        cur = by_pid.get(&proc.ppid).copied();
     }
     out
 }
@@ -137,8 +137,8 @@ pub fn host_of(by_pid: &ByPid<'_>, pid: u32) -> Option<MuxHost> {
 
 /// Whether the process started with `OVERBRIDGE_ROOT` set to `root`.
 #[must_use]
-pub fn in_root(p: &ProcInfo, root: &str) -> bool {
-    p.env.get(ROOT_ENV).is_some_and(|v| v == root)
+pub fn in_root(proc: &ProcInfo, root: &str) -> bool {
+    proc.env.get(ROOT_ENV).is_some_and(|value| value == root)
 }
 
 fn ends_with_program(word: &str) -> bool {
@@ -170,11 +170,11 @@ fn pane_workspace(rest: &str) -> Option<&str> {
         let after = rest.strip_prefix(kw)?;
         (!after.chars().next().is_some_and(is_word)).then_some(after)
     })?;
-    for (i, c) in after.char_indices() {
-        if c.is_whitespace()
+    for (index, ch) in after.char_indices() {
+        if ch.is_whitespace()
             && let Some(tail) = after
-                .get(i + c.len_utf8()..)
-                .and_then(|t| t.strip_prefix("--ws"))
+                .get(index + ch.len_utf8()..)
+                .and_then(|text| text.strip_prefix("--ws"))
             && tail.starts_with(char::is_whitespace)
         {
             let word = tail.trim_start();
@@ -184,7 +184,7 @@ fn pane_workspace(rest: &str) -> Option<&str> {
             }
         }
         // the pattern's `.*?` does not cross a line terminator
-        if matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}') {
+        if matches!(ch, '\n' | '\r' | '\u{2028}' | '\u{2029}') {
             return None;
         }
     }
@@ -212,18 +212,18 @@ fn command_workspace(command: &str) -> Option<&str> {
     let rests = after_program(command);
     rests
         .iter()
-        .find_map(|r| pane_workspace(r))
-        .or_else(|| rests.iter().find_map(|r| agent_workspace(r)))
+        .find_map(|rest| pane_workspace(rest))
+        .or_else(|| rests.iter().find_map(|rest| agent_workspace(rest)))
 }
 
 /// The workspace a process names for itself: one it set in `OVERBRIDGE_NAME` (not inherited), or one its pane command names.
-fn own_workspace(p: &ProcInfo, parent: Option<&ProcInfo>) -> Option<String> {
-    if let Some(name) = p.env.get(WORKSPACE_ENV)
-        && parent.and_then(|q| q.env.get(WORKSPACE_ENV)) != Some(name)
+fn own_workspace(proc: &ProcInfo, parent: Option<&ProcInfo>) -> Option<String> {
+    if let Some(name) = proc.env.get(WORKSPACE_ENV)
+        && parent.and_then(|other| other.env.get(WORKSPACE_ENV)) != Some(name)
     {
         return Some(name.clone());
     }
-    command_workspace(&p.command).map(str::to_owned)
+    command_workspace(&proc.command).map(str::to_owned)
 }
 
 /// Each process's workspace: the nearest ancestor-or-self that names one, stopping at a multiplexer server. An
@@ -232,11 +232,11 @@ fn own_workspace(p: &ProcInfo, parent: Option<&ProcInfo>) -> Option<String> {
 pub fn workspace_owners(procs: &[ProcInfo]) -> HashMap<u32, String> {
     let by_pid = by_pid_of(procs);
     let owner_of = |pid: u32| -> Option<String> {
-        for a in ancestry(&by_pid, pid) {
-            if is_mux_server(a) {
+        for ancestor in ancestry(&by_pid, pid) {
+            if is_mux_server(ancestor) {
                 return None;
             }
-            if let Some(ws) = own_workspace(a, by_pid.get(&a.ppid).copied()) {
+            if let Some(ws) = own_workspace(ancestor, by_pid.get(&ancestor.ppid).copied()) {
                 return if ws.is_empty() { None } else { Some(ws) };
             }
         }
@@ -244,7 +244,7 @@ pub fn workspace_owners(procs: &[ProcInfo]) -> HashMap<u32, String> {
     };
     procs
         .iter()
-        .filter_map(|p| owner_of(p.pid).map(|ws| (p.pid, ws)))
+        .filter_map(|proc| owner_of(proc.pid).map(|ws| (proc.pid, ws)))
         .collect()
 }
 
@@ -263,18 +263,18 @@ pub fn live_host_of(input: &LiveHostInput<'_>) -> Option<MuxHost> {
     input
         .procs
         .iter()
-        .filter(|p| in_root(p, input.root))
-        .filter_map(|p| host_of(&by_pid, p.pid))
-        .find(|h| h.session.as_deref() == Some(input.session))
+        .filter(|proc| in_root(proc, input.root))
+        .filter_map(|proc| host_of(&by_pid, proc.pid))
+        .find(|host| host.session.as_deref() == Some(input.session))
 }
 
 /// Whether the process belongs to `root`: its own `OVERBRIDGE_ROOT`, else its nearest ancestor's. macOS hides a
 /// system binary's environment from `ps`, so a `sleep` under a workspace process carries none of its own.
-fn under_root(by_pid: &ByPid<'_>, p: &ProcInfo, root: &str) -> bool {
-    ancestry(by_pid, p.pid)
+fn under_root(by_pid: &ByPid<'_>, proc: &ProcInfo, root: &str) -> bool {
+    ancestry(by_pid, proc.pid)
         .into_iter()
-        .find_map(|a| a.env.get(ROOT_ENV))
-        .is_some_and(|v| v == root)
+        .find_map(|left| left.env.get(ROOT_ENV))
+        .is_some_and(|value| value == root)
 }
 
 /// Input to `orphan_procs`.
@@ -292,8 +292,8 @@ pub struct OrphanInput<'a> {
 }
 
 impl std::fmt::Debug for OrphanInput<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("OrphanInput")
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fmt.debug_struct("OrphanInput")
             .field("root", &self.root)
             .field("procs", &self.procs.len())
             .finish_non_exhaustive()
@@ -317,19 +317,19 @@ pub fn orphan_procs(input: &OrphanInput<'_>) -> Vec<Orphans> {
         !ws.starts_with('@') && !input.known.contains(ws) && !(input.holds_workspace)(ws)
     };
     let mut by_ws: BTreeMap<String, Vec<u32>> = BTreeMap::new();
-    for p in input.procs {
-        if !under_root(&by_pid, p, input.root) || input.keep.contains(&p.pid) {
+    for proc in input.procs {
+        if !under_root(&by_pid, proc, input.root) || input.keep.contains(&proc.pid) {
             continue;
         }
-        if let Some(ws) = owners.get(&p.pid).filter(|ws| gone(ws)) {
-            by_ws.entry(ws.clone()).or_default().push(p.pid);
+        if let Some(ws) = owners.get(&proc.pid).filter(|ws| gone(ws)) {
+            by_ws.entry(ws.clone()).or_default().push(proc.pid);
         }
     }
     let mut orphans: Vec<Orphans> = by_ws
         .into_iter()
         .map(|(ws, pids)| Orphans { ws, pids })
         .collect();
-    orphans.sort_by(|a, b| locale_cmp(&a.ws, &b.ws));
+    orphans.sort_by(|left, right| locale_cmp(&left.ws, &right.ws));
     orphans
 }
 
@@ -351,12 +351,12 @@ pub fn workspace_pids(input: &WorkspacePidsInput<'_>) -> Vec<u32> {
     input
         .procs
         .iter()
-        .filter(|p| {
-            under_root(&by_pid, p, input.root)
-                && !input.keep.contains(&p.pid)
-                && owners.get(&p.pid).is_some_and(|w| w == input.ws)
+        .filter(|proc| {
+            under_root(&by_pid, proc, input.root)
+                && !input.keep.contains(&proc.pid)
+                && owners.get(&proc.pid).is_some_and(|owner| owner == input.ws)
         })
-        .map(|p| p.pid)
+        .map(|proc| proc.pid)
         .collect()
 }
 

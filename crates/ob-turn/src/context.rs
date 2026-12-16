@@ -84,47 +84,47 @@ pub struct TurnContext {
 
 impl TurnContext {
     pub fn to_json(&self) -> Value {
-        let calls = self.calls.iter().map(|c| {
-            let mut o = Map::new();
-            o.insert("id".to_owned(), Value::from(c.id.as_str()));
-            o.insert("before".to_owned(), num(c.before));
+        let calls = self.calls.iter().map(|ch| {
+            let mut opts = Map::new();
+            opts.insert("id".to_owned(), Value::from(ch.id.as_str()));
+            opts.insert("before".to_owned(), num(ch.before));
 
-            if let Some(t) = &c.tool {
-                o.insert("tool".to_owned(), Value::from(t.as_str()));
+            if let Some(text) = &ch.tool {
+                opts.insert("tool".to_owned(), Value::from(text.as_str()));
             }
 
-            for (key, v) in [("after", c.after), ("added", c.added)] {
-                if let Some(v) = v {
-                    o.insert(key.to_owned(), num(v));
+            for (key, value) in [("after", ch.after), ("added", ch.added)] {
+                if let Some(value) = value {
+                    opts.insert(key.to_owned(), num(value));
                 }
             }
 
-            Value::Object(o)
+            Value::Object(opts)
         });
-        let loads = self.loads.iter().map(|l| {
-            let mut o = Map::new();
-            o.insert("kind".to_owned(), Value::from(l.kind.as_str()));
-            o.insert("src".to_owned(), Value::from(l.src.as_str()));
-            o.insert("tokens".to_owned(), num(l.tokens));
+        let loads = self.loads.iter().map(|line| {
+            let mut opts = Map::new();
+            opts.insert("kind".to_owned(), Value::from(line.kind.as_str()));
+            opts.insert("src".to_owned(), Value::from(line.src.as_str()));
+            opts.insert("tokens".to_owned(), num(line.tokens));
 
-            if let Some(c) = &l.call {
-                o.insert("call".to_owned(), Value::from(c.as_str()));
+            if let Some(ch) = &line.call {
+                opts.insert("call".to_owned(), Value::from(ch.as_str()));
             }
 
-            Value::Object(o)
+            Value::Object(opts)
         });
-        let mut o = Map::new();
-        o.insert("end".to_owned(), num(self.end));
-        o.insert("calls".to_owned(), Value::Array(calls.collect()));
-        o.insert("loads".to_owned(), Value::Array(loads.collect()));
+        let mut opts = Map::new();
+        opts.insert("end".to_owned(), num(self.end));
+        opts.insert("calls".to_owned(), Value::Array(calls.collect()));
+        opts.insert("loads".to_owned(), Value::Array(loads.collect()));
 
-        for (key, v) in [("start", self.start), ("added", self.added)] {
-            if let Some(v) = v {
-                o.insert(key.to_owned(), num(v));
+        for (key, value) in [("start", self.start), ("added", self.added)] {
+            if let Some(value) = value {
+                opts.insert(key.to_owned(), num(value));
             }
         }
 
-        Value::Object(o)
+        Value::Object(opts)
     }
 }
 
@@ -158,28 +158,28 @@ struct Load {
 }
 
 /// `sizeOf`: a string's length, else the length of its JSON text.
-fn size_of(v: Option<&Value>) -> usize {
-    match v {
+fn size_of(value: Option<&Value>) -> usize {
+    match value {
         None => 0,
-        Some(Value::String(s)) => len16(s),
+        Some(Value::String(text)) => len16(text),
         Some(other) => len16(&other.to_string()),
     }
 }
 
 fn shorten(path: &str, home: Option<&str>) -> String {
-    let p = match home.filter(|h| !h.is_empty()).and_then(|h| {
-        path.strip_prefix(h)
+    let part = match home.filter(|hunk| !hunk.is_empty()).and_then(|hunk| {
+        path.strip_prefix(hunk)
             .and_then(|rest| rest.strip_prefix('/'))
-            .map(|rest| (h, rest))
+            .map(|rest| (hunk, rest))
     }) {
         Some((_, rest)) => format!("~/{rest}"),
         None => path.to_owned(),
     };
 
-    if len16(&p) > MAX_SRC {
-        format!("…{}", tail16(&p, MAX_SRC))
+    if len16(&part) > MAX_SRC {
+        format!("…{}", tail16(&part, MAX_SRC))
     } else {
-        p
+        part
     }
 }
 
@@ -201,12 +201,12 @@ fn loads_of(att: &Map<String, Value>, home: Option<&str>) -> Vec<Load> {
                     files
                         .iter()
                         .filter_map(Value::as_object)
-                        .filter_map(|f| {
-                            str_field(f, "path").map(|p| {
+                        .filter_map(|file| {
+                            str_field(file, "path").map(|path| {
                                 make(
                                     LoadKind::Memory,
-                                    shorten(p, home),
-                                    size_of(f.get("content")),
+                                    shorten(path, home),
+                                    size_of(file.get("content")),
                                 )
                             })
                         })
@@ -215,12 +215,12 @@ fn loads_of(att: &Map<String, Value>, home: Option<&str>) -> Vec<Load> {
         }
         Some("nested_memory") => {
             let body = match att.get("content") {
-                Some(Value::Object(c)) => c.get("content"),
+                Some(Value::Object(ch)) => ch.get("content"),
                 other => other,
             };
 
             str_field(att, "path")
-                .map(|p| make(LoadKind::Nested, shorten(p, home), size_of(body)))
+                .map(|path| make(LoadKind::Nested, shorten(path, home), size_of(body)))
                 .into_iter()
                 .collect()
         }
@@ -245,8 +245,8 @@ fn loads_of(att: &Map<String, Value>, home: Option<&str>) -> Vec<Load> {
             size_of(att.get("context")),
         )],
         Some("hook_additional_context") => {
-            let name =
-                str_field(att, "hookName").map_or_else(|| "context".to_owned(), |n| head16(n, 40));
+            let name = str_field(att, "hookName")
+                .map_or_else(|| "context".to_owned(), |num| head16(num, 40));
 
             vec![make(
                 LoadKind::Hook,
@@ -266,10 +266,14 @@ fn tools_of(message: &Map<String, Value>) -> Vec<(String, String)> {
             blocks
                 .iter()
                 .filter_map(Value::as_object)
-                .filter(|b| str_field(b, "type") == Some("tool_use"))
-                .filter_map(|b| {
-                    str_field(b, "id")
-                        .map(|id| (id.to_owned(), str_field(b, "name").unwrap_or("").to_owned()))
+                .filter(|right| str_field(right, "type") == Some("tool_use"))
+                .filter_map(|right| {
+                    str_field(right, "id").map(|id| {
+                        (
+                            id.to_owned(),
+                            str_field(right, "name").unwrap_or("").to_owned(),
+                        )
+                    })
                 })
                 .collect()
         })
@@ -279,7 +283,7 @@ fn tools_of(message: &Map<String, Value>) -> Vec<(String, String)> {
 fn join_tools(into: &mut Vec<(String, String)>, tools: Vec<(String, String)>) {
     let fresh: Vec<_> = tools
         .into_iter()
-        .filter(|(id, _)| !into.iter().any(|(x, _)| x == id))
+        .filter(|(id, _)| !into.iter().any(|(elem, _)| elem == id))
         .collect();
     into.extend(fresh);
 }
@@ -300,7 +304,7 @@ pub fn parse_context(text: &str, prev: Option<f64>, home: Option<&str>) -> Optio
     let mut free: Vec<Load> = Vec::new();
 
     for line in text.split('\n') {
-        if !KINDS.iter().any(|k| line.contains(k)) {
+        if !KINDS.iter().any(|key| line.contains(key)) {
             continue;
         }
 
@@ -325,7 +329,7 @@ pub fn parse_context(text: &str, prev: Option<f64>, home: Option<&str>) -> Optio
                     continue;
                 }
 
-                let get = |k: &str| num_field(usage, k).unwrap_or(0.0);
+                let get = |key: &str| num_field(usage, key).unwrap_or(0.0);
                 let ctx = get("input_tokens")
                     + get("cache_creation_input_tokens")
                     + get("cache_read_input_tokens");
@@ -340,13 +344,13 @@ pub fn parse_context(text: &str, prev: Option<f64>, home: Option<&str>) -> Optio
                 }
 
                 let id = str_field(message, "id");
-                let at = if let Some(&at) = id.and_then(|i| by_id.get(i)) {
+                let at = if let Some(&at) = id.and_then(|idx| by_id.get(idx)) {
                     at
                 } else {
                     msgs.push(Msg::default());
 
-                    if let Some(i) = id {
-                        by_id.insert(i.to_owned(), msgs.len() - 1);
+                    if let Some(idx) = id {
+                        by_id.insert(idx.to_owned(), msgs.len() - 1);
                     }
 
                     msgs.len() - 1
@@ -360,12 +364,12 @@ pub fn parse_context(text: &str, prev: Option<f64>, home: Option<&str>) -> Optio
             }
             Some("user") => {
                 let results: Vec<&Map<String, Value>> = obj_field(&raw, "message")
-                    .and_then(|m| m.get("content"))
+                    .and_then(|found| found.get("content"))
                     .and_then(Value::as_array)
-                    .map_or_else(Vec::new, |c| {
-                        c.iter()
+                    .map_or_else(Vec::new, |ch| {
+                        ch.iter()
                             .filter_map(Value::as_object)
-                            .filter(|b| str_field(b, "type") == Some("tool_result"))
+                            .filter(|right| str_field(right, "type") == Some("tool_result"))
                             .collect()
                     });
 
@@ -378,17 +382,17 @@ pub fn parse_context(text: &str, prev: Option<f64>, home: Option<&str>) -> Optio
                 } else {
                     last.saw_result = true;
 
-                    for r in results {
-                        if let Some(id) = str_field(r, "tool_use_id") {
+                    for rule in results {
+                        if let Some(id) = str_field(rule, "tool_use_id") {
                             last.results
-                                .insert(id.to_owned(), size_of(r.get("content")));
+                                .insert(id.to_owned(), size_of(rule.get("content")));
                         }
                     }
                 }
             }
             _ => {
                 let loads =
-                    obj_field(&raw, "attachment").map_or_else(Vec::new, |a| loads_of(a, home));
+                    obj_field(&raw, "attachment").map_or_else(Vec::new, |arg| loads_of(arg, home));
 
                 match msgs.last_mut() {
                     Some(last) if last.saw_result => last.loads.extend(loads),
@@ -404,47 +408,52 @@ pub fn parse_context(text: &str, prev: Option<f64>, home: Option<&str>) -> Optio
 
 /// The turn's calls and loads from the messages folded so far.
 fn summarize(msgs: &[Msg], free: Vec<Load>, prev: Option<f64>) -> Option<TurnContext> {
-    let end = msgs.last().map(|m| m.ctx + m.out)?;
+    let end = msgs.last().map(|found| found.ctx + found.out)?;
     let mut calls: Vec<ContextCall> = Vec::new();
     let mut loads: Vec<ContextLoad> = free
         .into_iter()
-        .map(|l| ContextLoad {
-            kind: l.kind,
-            src: l.src,
-            tokens: l.tokens,
+        .map(|line| ContextLoad {
+            kind: line.kind,
+            src: line.src,
+            tokens: line.tokens,
             call: None,
         })
         .collect();
 
-    for (i, m) in msgs.iter().enumerate() {
-        let next = msgs.get(i + 1);
-        let grown = next.map(|n| n.ctx - m.ctx - m.out);
-        let target = m
+    for (idx, found) in msgs.iter().enumerate() {
+        let next = msgs.get(idx + 1);
+        let grown = next.map(|num| num.ctx - found.ctx - found.out);
+        let target = found
             .tools
             .iter()
             .find(|(_, name)| FILE_TOOLS.contains(&name.as_str()))
-            .or_else(|| m.tools.first());
-        let loaded: f64 = m.loads.iter().chain(&m.early).map(|l| l.tokens).sum();
+            .or_else(|| found.tools.first());
+        let loaded: f64 = found
+            .loads
+            .iter()
+            .chain(&found.early)
+            .map(|line| line.tokens)
+            .sum();
 
-        for l in &m.loads {
+        for line in &found.loads {
             loads.push(ContextLoad {
-                kind: l.kind,
-                src: l.src.clone(),
-                tokens: l.tokens,
+                kind: line.kind,
+                src: line.src.clone(),
+                tokens: line.tokens,
                 call: target.map(|(id, _)| id.clone()),
             });
         }
 
-        for l in &m.early {
+        for line in &found.early {
             loads.push(ContextLoad {
-                kind: l.kind,
-                src: l.src.clone(),
-                tokens: l.tokens,
+                kind: line.kind,
+                src: line.src.clone(),
+                tokens: line.tokens,
                 call: None,
             });
         }
 
-        if m.tools.is_empty() {
+        if found.tools.is_empty() {
             continue;
         }
 
@@ -452,28 +461,28 @@ fn summarize(msgs: &[Msg], free: Vec<Load>, prev: Option<f64>) -> Option<TurnCon
             clippy::cast_precision_loss,
             reason = "a result size is far below 2^53"
         )]
-        let weights: Vec<f64> = m
+        let weights: Vec<f64> = found
             .tools
             .iter()
-            .map(|(id, _)| m.results.get(id).copied().unwrap_or(0) as f64)
+            .map(|(id, _)| found.results.get(id).copied().unwrap_or(0) as f64)
             .collect();
         let total: f64 = weights.iter().sum();
-        let result = grown.map(|g| (g - loaded).max(0.0));
+        let result = grown.map(|guard| (guard - loaded).max(0.0));
 
         #[expect(clippy::cast_precision_loss, reason = "a tool count is tiny")]
-        let n_tools = m.tools.len() as f64;
+        let n_tools = found.tools.len() as f64;
 
-        for ((id, name), w) in m.tools.iter().zip(&weights) {
+        for ((id, name), word) in found.tools.iter().zip(&weights) {
             calls.push(ContextCall {
                 id: id.clone(),
                 tool: (!name.is_empty()).then(|| name.clone()),
-                before: m.ctx,
-                after: next.map(|n| n.ctx),
-                added: result.map(|r| {
+                before: found.ctx,
+                after: next.map(|num| num.ctx),
+                added: result.map(|rule| {
                     if total > 0.0 {
-                        (r * w) / total
+                        (rule * word) / total
                     } else {
-                        r / n_tools
+                        rule / n_tools
                     }
                     .round()
                 }),
@@ -487,7 +496,7 @@ fn summarize(msgs: &[Msg], free: Vec<Load>, prev: Option<f64>) -> Option<TurnCon
     Some(TurnContext {
         start: prev,
         end,
-        added: prev.map(|p| end - p),
+        added: prev.map(|path| end - path),
         calls,
         loads,
     })

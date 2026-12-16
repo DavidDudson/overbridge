@@ -38,9 +38,9 @@ fn lock_path(dir: &Path) -> PathBuf {
 )]
 fn age_ms(path: &Path, now_ms: i64) -> f64 {
     std::fs::metadata(path)
-        .and_then(|m| m.modified())
+        .and_then(|meta| meta.modified())
         .ok()
-        .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+        .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
         .map_or(f64::INFINITY, |since| {
             since.as_secs_f64().mul_add(-1000.0, now_ms as f64)
         })
@@ -94,7 +94,7 @@ pub fn read_view(dir: &Path, mux: &dyn Mux, now_ms: i64) -> MuxView {
 
     if let Some(view) = cached
         .as_ref()
-        .filter(|v| now_ms - v.at_ms < VIEW_MAX_AGE_MS)
+        .filter(|snapshot| now_ms - snapshot.at_ms < VIEW_MAX_AGE_MS)
     {
         return view.clone();
     }
@@ -108,7 +108,7 @@ pub fn read_view(dir: &Path, mux: &dyn Mux, now_ms: i64) -> MuxView {
 
 /// True when `tab` is the focused tab, or when the multiplexer could not say, so a pane never goes quiet by mistake.
 pub fn is_focused(tab: &str, view: &MuxView) -> bool {
-    view.focused.as_deref().is_none_or(|f| f == tab)
+    view.focused.as_deref().is_none_or(|focused| focused == tab)
 }
 
 /// Whether a poll tick should do its full work: always on the focused tab, every [`HIDDEN_POLL_MS`] on a hidden one. A
@@ -165,10 +165,10 @@ mod tests {
     fn a_poll_costs_one_spawn_for_the_first_reader_and_none_for_the_rest() {
         let dir = tempfile::tempdir().unwrap();
         let spawns = Counting::default();
-        let m = mux(&spawns);
+        let mux_handle = mux(&spawns);
         let now = 1_700_000_000_000;
 
-        let first = read_view(dir.path(), &m, now);
+        let first = read_view(dir.path(), &mux_handle, now);
         assert_eq!(
             first,
             MuxView {
@@ -179,13 +179,13 @@ mod tests {
         );
 
         assert_eq!(
-            read_view(dir.path(), &m, now + 500),
+            read_view(dir.path(), &mux_handle, now + 500),
             first,
             "a fresh view is served from the file"
         );
         assert_eq!(spawns.0.get(), 1);
 
-        let stale = read_view(dir.path(), &m, now + 1_500);
+        let stale = read_view(dir.path(), &mux_handle, now + 1_500);
         assert_eq!((stale.at_ms, spawns.0.get()), (now + 1_500, 2));
     }
 
@@ -193,10 +193,10 @@ mod tests {
     fn a_reader_that_loses_the_lock_gets_the_stale_view() {
         let dir = tempfile::tempdir().unwrap();
         let spawns = Counting::default();
-        let m = mux(&spawns);
+        let mux_handle = mux(&spawns);
         let now = 1_700_000_000_000;
 
-        let first = read_view(dir.path(), &m, now);
+        let first = read_view(dir.path(), &mux_handle, now);
         // another pane refreshed the lock just now but has not written the view yet
         std::fs::write(
             view_path(dir.path()),
@@ -205,19 +205,19 @@ mod tests {
         .unwrap();
         claim_refresh(dir.path(), now + 1_400).unwrap();
 
-        assert_eq!(read_view(dir.path(), &m, now + 1_500), first);
+        assert_eq!(read_view(dir.path(), &mux_handle, now + 1_500), first);
         assert_eq!(spawns.0.get(), 1);
     }
 
     #[test]
     fn the_file_format_matches_the_typescript_side() {
-        let v = MuxView {
+        let snapshot = MuxView {
             order: vec!["a".to_owned()],
             focused: None,
             at_ms: 5,
         };
         assert_eq!(
-            serde_json::to_string(&v).unwrap(),
+            serde_json::to_string(&snapshot).unwrap(),
             r#"{"order":["a"],"atMs":5}"#
         );
         let parsed: MuxView =

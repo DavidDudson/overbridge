@@ -68,7 +68,7 @@ impl Upstream {
             return false;
         };
         if self.start.is_empty()
-            || last.is_some_and(|t| now.saturating_duration_since(t) < START_LOCK)
+            || last.is_some_and(|time| now.saturating_duration_since(time) < START_LOCK)
         {
             return false;
         }
@@ -98,7 +98,7 @@ impl Upstream {
                     let _status = child.wait().await.is_ok();
                 });
             }
-            Err(e) => tracing::warn!(error = %e, "could not start the upstream"),
+            Err(err) => tracing::warn!(error = %err, "could not start the upstream"),
         }
     }
 
@@ -108,7 +108,7 @@ impl Upstream {
         let Ok(raw) = std::fs::read(format!("/proc/{pid}/cmdline")) else {
             return !Path::new("/proc/self").exists();
         };
-        let args: Vec<&[u8]> = raw.split(|b| *b == 0).collect();
+        let args: Vec<&[u8]> = raw.split(|right| *right == 0).collect();
         self.start
             .iter()
             .skip(1)
@@ -119,7 +119,8 @@ impl Upstream {
     pub fn stop(&self) -> bool {
         use rustix::process::{Pid, Signal, kill_process};
 
-        let Some(pid) = read_pid(&self.pid_file).filter(|p| pid_alive(*p) && self.is_upstream(*p))
+        let Some(pid) =
+            read_pid(&self.pid_file).filter(|item| pid_alive(*item) && self.is_upstream(*item))
         else {
             return false;
         };
@@ -131,14 +132,14 @@ impl Upstream {
 }
 
 /// Send `req` to the upstream and hand back its answer unchanged.
-pub async fn forward<B>(
+pub async fn forward<ItemB>(
     sock: &Path,
-    req: Request<B>,
+    req: Request<ItemB>,
 ) -> Result<Response<hyper::body::Incoming>, ProxyError>
 where
-    B: hyper::body::Body + Send + 'static,
-    B::Data: Send,
-    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+    ItemB: hyper::body::Body + Send + 'static,
+    ItemB::Data: Send,
+    ItemB::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
 {
     let stream = UnixStream::connect(sock)
         .await
@@ -147,8 +148,8 @@ where
         .await
         .map_err(ProxyError::Failed)?;
     tokio::spawn(async move {
-        if let Err(e) = conn.await {
-            tracing::debug!(error = %e, "upstream connection ended");
+        if let Err(err) = conn.await {
+            tracing::debug!(error = %err, "upstream connection ended");
         }
     });
     sender.send_request(req).await.map_err(ProxyError::Failed)
@@ -160,7 +161,7 @@ pub async fn post(sock: &Path, target: &str, limit: Duration) -> Result<u16, Pro
         .header(hyper::header::HOST, "localhost")
         .header(hyper::header::CONTENT_LENGTH, "0")
         .body(Full::new(Bytes::new()))
-        .map_err(|e| ProxyError::Unavailable(std::io::Error::other(e)))?;
+        .map_err(|err| ProxyError::Unavailable(std::io::Error::other(err)))?;
     let sent = tokio::time::timeout(limit, async {
         let res = forward(sock, req).await?;
         let status = res.status().as_u16();

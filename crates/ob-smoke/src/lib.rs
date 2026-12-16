@@ -13,7 +13,8 @@ mod tests {
     #[derive(Debug, Serialize, Deserialize, PartialEq)]
     struct Item {
         name: String,
-        n: u32,
+        #[serde(rename = "n")]
+        count: u32,
     }
 
     #[derive(Debug, thiserror::Error)]
@@ -32,7 +33,7 @@ mod tests {
     fn serde_json_round_trips() -> anyhow::Result<()> {
         let item = Item {
             name: "a".into(),
-            n: 1,
+            count: 1,
         };
         let json = serde_json::to_string(&item).context("serialize")?;
         assert_eq!(json, r#"{"name":"a","n":1}"#);
@@ -50,8 +51,8 @@ mod tests {
     #[rstest]
     #[case(1, "bad value: 1")]
     #[case(7, "bad value: 7")]
-    fn thiserror_displays(#[case] n: u32, #[case] msg: &str) {
-        assert_eq!(SmokeError::Bad(n).to_string(), msg);
+    fn thiserror_displays(#[case] value: u32, #[case] msg: &str) {
+        assert_eq!(SmokeError::Bad(value).to_string(), msg);
     }
 
     #[tokio::test]
@@ -87,9 +88,9 @@ mod tests {
 
     proptest! {
         #[test]
-        fn json_u32_round_trips(n in any::<u32>()) {
-            let s = serde_json::to_string(&n).unwrap();
-            prop_assert_eq!(serde_json::from_str::<u32>(&s).unwrap(), n);
+        fn json_u32_round_trips(value in any::<u32>()) {
+            let json = serde_json::to_string(&value).unwrap();
+            prop_assert_eq!(serde_json::from_str::<u32>(&json).unwrap(), value);
         }
     }
 }

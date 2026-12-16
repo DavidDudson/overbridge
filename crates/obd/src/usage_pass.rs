@@ -30,11 +30,12 @@ pub fn read_usage(meta: &Path) -> Option<UsageSnapshot> {
 pub fn known_workspaces(meta: &Path) -> HashSet<String> {
     fs::read_to_string(meta.join("state.json"))
         .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-        .and_then(|v| {
-            v.get("workspaces")?
+        .and_then(|time| serde_json::from_str::<serde_json::Value>(&time).ok())
+        .and_then(|value| {
+            value
+                .get("workspaces")?
                 .as_object()
-                .map(|m| m.keys().cloned().collect())
+                .map(|item| item.keys().cloned().collect())
         })
         .unwrap_or_default()
 }
@@ -56,13 +57,13 @@ pub fn server_pid(meta: &Path) -> Option<u32> {
         .trim()
         .parse()
         .ok()
-        .filter(|p| *p > 0)
+        .filter(|item| *item > 0)
 }
 
 /// Sample `procs` now, measured against the last stored sample when it is recent enough to average over.
 #[must_use]
 pub fn sample(root: &Path, meta: &Path, procs: &[ProcInfo], now_ms: f64) -> UsageSnapshot {
-    let previous = read_usage(meta).filter(|p| now_ms - p.at < COMPARABLE_MS);
+    let previous = read_usage(meta).filter(|item| now_ms - item.at < COMPARABLE_MS);
     let root_text = root.to_string_lossy();
     let live_host = live_session(meta).and_then(|session| {
         live_host_of(&LiveHostInput {
@@ -70,7 +71,7 @@ pub fn sample(root: &Path, meta: &Path, procs: &[ProcInfo], now_ms: f64) -> Usag
             root: &root_text,
             session: &session,
         })
-        .map(|h| h.pid)
+        .map(|headers| headers.pid)
     });
     let known = known_workspaces(meta);
     let subagents =

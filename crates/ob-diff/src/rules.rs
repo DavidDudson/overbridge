@@ -8,8 +8,10 @@ use crate::patterns::Patterns;
 use crate::types::Token;
 
 /// A name: word characters only, not starting with a digit.
-pub fn is_ident(s: &str) -> bool {
-    !s.is_empty() && !s.starts_with(|c: char| c.is_ascii_digit()) && s.chars().all(is_word_char)
+pub fn is_ident(state: &str) -> bool {
+    !state.is_empty()
+        && !state.starts_with(|ch: char| ch.is_ascii_digit())
+        && state.chars().all(is_word_char)
 }
 
 /// Words that carry meaning on their own: swapping one for another is never "just a rename".
@@ -49,7 +51,7 @@ pub fn rename_pairs(removed: &[Token], added: &[Token]) -> Option<Vec<(String, S
             return None;
         }
 
-        match pairs.iter().find(|(f, _)| *f == from.text) {
+        match pairs.iter().find(|(file, _)| *file == from.text) {
             Some((_, existing)) if *existing != to.text => return None,
             Some(_) => {}
             None => pairs.push((from.text.clone(), to.text.clone())),
@@ -70,7 +72,7 @@ pub fn modifiers_only(removed: &[Token], added: &[Token]) -> bool {
         && !run.is_empty()
         && run
             .iter()
-            .all(|t| t.kind == "keyword" && MODIFIERS.contains(&t.text.as_str()))
+            .all(|ticket| ticket.kind == "keyword" && MODIFIERS.contains(&ticket.text.as_str()))
 }
 
 /// A pure insertion or deletion within lines that otherwise stay (a new argument at a call site): `+, target`.
@@ -83,7 +85,7 @@ pub fn threaded_key(removed: &[Token], added: &[Token], paired: bool) -> Option<
 
     if !run
         .iter()
-        .any(|t| matches!(t.kind.as_str(), "normal" | "string" | "type"))
+        .any(|ticket| matches!(ticket.kind.as_str(), "normal" | "string" | "type"))
     {
         return None;
     }
@@ -92,7 +94,7 @@ pub fn threaded_key(removed: &[Token], added: &[Token], paired: bool) -> Option<
         "{}{}",
         if added.is_empty() { "-" } else { "+" },
         run.iter()
-            .map(|t| t.text.as_str())
+            .map(|ticket| ticket.text.as_str())
             .collect::<Vec<_>>()
             .join(" ")
     ))
@@ -128,38 +130,39 @@ const GENERIC: [&str; 26] = [
     "object",
 ];
 
-pub fn normalize_key(s: &str) -> String {
-    s.to_lowercase()
+pub fn normalize_key(state: &str) -> String {
+    state
+        .to_lowercase()
         .chars()
-        .filter(|c| is_word_char(*c) && *c != '_' && *c != '$')
+        .filter(|ch| is_word_char(*ch) && *ch != '_' && *ch != '$')
         .collect()
 }
 
 /// `!isNaN(Number(text))`: whether JavaScript reads the text as a number (the empty string reads as 0).
-fn reads_as_number(p: &Patterns, text: &str) -> bool {
-    let t = trim(text);
+fn reads_as_number(pred: &Patterns, text: &str) -> bool {
+    let ticket = trim(text);
 
-    t.is_empty() || p.js_number.is_match(t)
+    ticket.is_empty() || pred.js_number.is_match(ticket)
 }
 
 /// The setting names a schema or example block touches: its words, less generic schema words and prose. `None` when none is left.
-pub(crate) fn mirror_keys_in(p: &Patterns, tokens: &[Token]) -> Option<Vec<String>> {
+pub(crate) fn mirror_keys_in(pred: &Patterns, tokens: &[Token]) -> Option<Vec<String>> {
     let mut keys = Vec::new();
 
-    for t in tokens {
-        if t.kind == "delimiter" {
+    for ticket in tokens {
+        if ticket.kind == "delimiter" {
             continue;
         }
-        let quoted = t.text.chars().count() > 1 && t.text.starts_with(['"', '\'']);
+        let quoted = ticket.text.chars().count() > 1 && ticket.text.starts_with(['"', '\'']);
         let text = if quoted {
-            crate::js::inner(&t.text)
+            crate::js::inner(&ticket.text)
         } else {
-            t.text.clone()
+            ticket.text.clone()
         };
 
         if text.contains(' ')
             || GENERIC.contains(&text.to_lowercase().as_str())
-            || reads_as_number(p, &text)
+            || reads_as_number(pred, &text)
             || text.is_empty()
         {
             continue;
@@ -176,7 +179,7 @@ fn base_of(path: &str) -> &str {
 
 fn ext_of(path: &str) -> String {
     path.rfind('.')
-        .map_or(path, |i| path.get(i + 1..).unwrap_or(""))
+        .map_or(path, |idx| path.get(idx + 1..).unwrap_or(""))
         .to_lowercase()
 }
 
@@ -186,7 +189,7 @@ pub fn is_mirror_file(path: &str) -> bool {
 
     [".schema.", ".example.", ".sample."]
         .iter()
-        .any(|m| base.contains(m))
+        .any(|msg| base.contains(msg))
 }
 
 const DOCS_EXT: [&str; 5] = ["md", "mdx", "markdown", "rst", "adoc"];
@@ -214,9 +217,9 @@ pub fn is_docs_file(path: &str) -> bool {
     {
         return false;
     }
-    let dirs = path.rsplit_once('/').map_or("", |(d, _)| d);
+    let dirs = path.rsplit_once('/').map_or("", |(data, _)| data);
 
     !dirs
         .split('/')
-        .any(|d| INSTRUCTION_DIRS.contains(&d.to_lowercase().as_str()))
+        .any(|data| INSTRUCTION_DIRS.contains(&data.to_lowercase().as_str()))
 }

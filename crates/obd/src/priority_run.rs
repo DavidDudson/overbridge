@@ -36,11 +36,11 @@ fn pid_of(pid: u32) -> Option<Pid> {
 pub fn renice_threads(procs: &Procs, nice: i32, pids: &[u32]) {
     for tid in pids
         .iter()
-        .flat_map(|p| procs.thread_ids(*p))
+        .flat_map(|item| procs.thread_ids(*item))
         .filter_map(pid_of)
     {
-        if let Err(e) = setpriority_process(Some(tid), nice) {
-            tracing::debug!(tid = tid.as_raw_pid(), error = %e, "renice refused");
+        if let Err(err) = setpriority_process(Some(tid), nice) {
+            tracing::debug!(tid = tid.as_raw_pid(), error = %err, "renice refused");
         }
     }
 }
@@ -55,8 +55,8 @@ fn run_bounded(program: &str, args: &[String]) {
         .spawn();
     let mut child = match spawned {
         Ok(child) => child,
-        Err(e) => {
-            tracing::debug!(program, error = %e, "could not start");
+        Err(err) => {
+            tracing::debug!(program, error = %err, "could not start");
             return;
         }
     };
@@ -69,7 +69,9 @@ fn run_bounded(program: &str, args: &[String]) {
 fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        .map_or(0, |item| {
+            u64::try_from(item.as_millis()).unwrap_or(u64::MAX)
+        })
 }
 
 fn report_path(meta: &Path) -> PathBuf {
@@ -81,17 +83,17 @@ fn report_path(meta: &Path) -> PathBuf {
 pub fn read_report(meta: &Path) -> PriorityReport {
     let parsed = fs::read_to_string(report_path(meta))
         .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .and_then(|v| {
-            let at = v.get("at")?.as_u64()?;
-            let workspaces = v
+        .and_then(|time| serde_json::from_str::<Value>(&time).ok())
+        .and_then(|value| {
+            let at = value.get("at")?.as_u64()?;
+            let workspaces = value
                 .get("workspaces")?
                 .as_object()?
                 .iter()
-                .filter_map(|(ws, w)| {
-                    serde_json::from_value::<WorkspacePriority>(w.clone())
+                .filter_map(|(ws, item)| {
+                    serde_json::from_value::<WorkspacePriority>(item.clone())
                         .ok()
-                        .map(|w| (ws.clone(), w))
+                        .map(|item| (ws.clone(), item))
                 })
                 .collect();
             Some(PriorityReport { at, workspaces })
@@ -106,10 +108,10 @@ fn write_report(meta: &Path, report: &PriorityReport) -> std::io::Result<()> {
 }
 
 /// Whether the removal mark still hides the workspace: a live worker, or a mark inside its grace.
-fn removing(w: &Value, now: u64) -> bool {
-    let Some(mark) = w
+fn removing(item: &Value, now: u64) -> bool {
+    let Some(mark) = item
         .get("removing")
-        .filter(|m| !m.is_null() && m.as_bool() != Some(false))
+        .filter(|entry| !entry.is_null() && entry.as_bool() != Some(false))
     else {
         return false;
     };
@@ -127,17 +129,17 @@ fn removing(w: &Value, now: u64) -> bool {
 fn live_classes(meta: &Path, now: u64) -> Vec<(String, String)> {
     let state: Option<Value> = fs::read_to_string(meta.join("state.json"))
         .ok()
-        .and_then(|t| serde_json::from_str(&t).ok());
+        .and_then(|time| serde_json::from_str(&time).ok());
     let Some(workspaces) = state
         .as_ref()
-        .and_then(|s| s.get("workspaces"))
+        .and_then(|text| text.get("workspaces"))
         .and_then(Value::as_object)
     else {
         return Vec::new();
     };
     workspaces
         .iter()
-        .filter(|(_, w)| w.get("iceboxed").is_none() && !removing(w, now))
+        .filter(|(_, item)| item.get("iceboxed").is_none() && !removing(item, now))
         .filter_map(|(ws, _)| {
             let priority = fs::read_to_string(meta.join("top").join(format!("{ws}.json"))).ok()?;
             let name = serde_json::from_str::<Value>(&priority)
@@ -182,15 +184,15 @@ pub struct SystemPriority<'c> {
 pub(crate) fn env_procs_of(procs: &[ProcInfo]) -> Option<Vec<EnvProc>> {
     procs
         .iter()
-        .map(|p| {
-            let (state, nice) = p.proc_state.clone()?;
+        .map(|pred| {
+            let (state, nice) = pred.proc_state.clone()?;
             Some(EnvProc {
-                pid: p.pid,
-                ppid: p.ppid,
-                comm: p.comm.clone(),
+                pid: pred.pid,
+                ppid: pred.ppid,
+                comm: pred.comm.clone(),
                 state,
                 nice,
-                env: p.env.get(WORKSPACE_ENV).cloned(),
+                env: pred.env.get(WORKSPACE_ENV).cloned(),
             })
         })
         .collect()
@@ -206,7 +208,7 @@ impl<'c> SystemPriority<'c> {
         shared: Option<Vec<EnvProc>>,
     ) -> Result<Self, PassError> {
         let layers = ob_config::load_root_layers(&root.join("config.yml"))
-            .map_err(|e| format!("could not read config.yml: {e}"))?;
+            .map_err(|err| format!("could not read config.yml: {err}"))?;
         Ok(Self {
             root: root.to_path_buf(),
             meta: meta.to_path_buf(),
@@ -264,7 +266,7 @@ impl PriorityProcs for SystemPriority<'_> {
         [server_pid(&self.meta), pid_file(&self.meta, "server-ts")]
             .into_iter()
             .flatten()
-            .filter(|p| *p > 1 && pid_alive(*p))
+            .filter(|item| *item > 1 && pid_alive(*item))
             .collect()
     }
 
@@ -287,8 +289,8 @@ impl PriorityEffects for SystemPriority<'_> {
     }
 
     fn write(&mut self, report: &PriorityReport) {
-        if let Err(e) = write_report(&self.meta, report) {
-            tracing::warn!(error = %e, "could not write cpu-priority.json");
+        if let Err(err) = write_report(&self.meta, report) {
+            tracing::warn!(error = %err, "could not write cpu-priority.json");
         }
     }
 }

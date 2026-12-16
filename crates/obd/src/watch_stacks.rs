@@ -83,25 +83,25 @@ fn catalog_paths(bare: &Path) -> Result<Vec<PathBuf>, String> {
     let admin = bare.join("worktrees");
     let mut names: Vec<String> = match std::fs::read_dir(&admin) {
         Ok(rd) => rd
-            .map(|e| {
-                e.map_err(|e| format!("{}: {e}", admin.display()))
-                    .map(|e| e.file_name().to_string_lossy().into_owned())
+            .map(|err| {
+                err.map_err(|err| format!("{}: {err}", admin.display()))
+                    .map(|err| err.file_name().to_string_lossy().into_owned())
             })
             .collect::<Result<_, _>>()?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(e) => return Err(format!("{}: {e}", admin.display())),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(err) => return Err(format!("{}: {err}", admin.display())),
     };
     names.sort();
     let mut paths: Vec<PathBuf> = names
         .iter()
-        .filter(|w| {
-            let dir = admin.join(w);
+        .filter(|writer| {
+            let dir = admin.join(writer);
 
             // an absolute `gitdir` replaces the admin dir in `join`, a relative one (useRelativePaths) resolves against it
             std::fs::read_to_string(dir.join("gitdir"))
-                .map_or(true, |g| dir.join(g.trim()).exists())
+                .map_or(true, |group| dir.join(group.trim()).exists())
         })
-        .map(|w| admin.join(w).join("gh-stack"))
+        .map(|writer| admin.join(writer).join("gh-stack"))
         .collect();
     paths.push(bare.join("gh-stack"));
 
@@ -111,45 +111,45 @@ fn catalog_paths(bare: &Path) -> Result<Vec<PathBuf>, String> {
 /// `readCatalog`: a missing file has no stacks, any other failure is an error.
 fn read_catalog(path: &Path) -> Result<Vec<Stack>, String> {
     let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("{}: {e}", path.display())),
+        Ok(ticket) => ticket,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(err) => return Err(format!("{}: {err}", path.display())),
     };
-    parse_catalog(&text).map_err(|e| format!("{}: {e}", path.display()))
+    parse_catalog(&text).map_err(|err| format!("{}: {err}", path.display()))
 }
 
 fn parse_catalog(text: &str) -> Result<Vec<Stack>, String> {
-    let file: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let file: Value = serde_json::from_str(text).map_err(|err| err.to_string())?;
     match file.get("stacks") {
         None | Some(Value::Null) => Ok(Vec::new()),
-        Some(Value::Array(a)) => a.iter().map(parse_stack).collect(),
+        Some(Value::Array(first)) => first.iter().map(parse_stack).collect(),
         Some(_) => Err("stacks is not a list".to_owned()),
     }
 }
 
-fn parse_stack(s: &Value) -> Result<Stack, String> {
+fn parse_stack(text_s: &Value) -> Result<Stack, String> {
     // `s.number || undefined`: 0 reads as unset
-    let number = match s.get("number") {
+    let number = match text_s.get("number") {
         None | Some(Value::Null) => None,
-        Some(v) => v.as_u64().filter(|n| *n != 0).map_or_else(
+        Some(value) => value.as_u64().filter(|count| *count != 0).map_or_else(
             || {
-                if v.as_u64() == Some(0) {
+                if value.as_u64() == Some(0) {
                     Ok(None)
                 } else {
                     Err("stack number is not a count".to_owned())
                 }
             },
-            |n| Ok(Some(n)),
+            |count| Ok(Some(count)),
         )?,
     };
-    let trunk = match s.get("trunk").and_then(|t| t.get("branch")) {
+    let trunk = match text_s.get("trunk").and_then(|ticket| ticket.get("branch")) {
         None | Some(Value::Null) => String::new(),
-        Some(Value::String(b)) => b.clone(),
+        Some(Value::String(second)) => second.clone(),
         Some(_) => return Err("trunk branch is not text".to_owned()),
     };
-    let layers = match s.get("branches") {
+    let layers = match text_s.get("branches") {
         None | Some(Value::Null) => Vec::new(),
-        Some(Value::Array(a)) => a.iter().map(parse_layer).collect::<Result<_, _>>()?,
+        Some(Value::Array(first)) => first.iter().map(parse_layer).collect::<Result<_, _>>()?,
         Some(_) => return Err("branches is not a list".to_owned()),
     };
 
@@ -160,16 +160,20 @@ fn parse_stack(s: &Value) -> Result<Stack, String> {
     })
 }
 
-fn parse_layer(b: &Value) -> Result<Layer, String> {
-    let branch = b
+fn parse_layer(second: &Value) -> Result<Layer, String> {
+    let branch = second
         .get("branch")
         .and_then(Value::as_str)
         .ok_or_else(|| "a layer has no branch name".to_owned())?
         .to_owned();
-    let pr = match b.get("pullRequest").and_then(|p| p.get("number")) {
+    let pr = match second
+        .get("pullRequest")
+        .and_then(|pred| pred.get("number"))
+    {
         None | Some(Value::Null) => None,
-        Some(v) => Some(
-            v.as_u64()
+        Some(value) => Some(
+            value
+                .as_u64()
                 .ok_or_else(|| "a layer's PR is not a count".to_owned())?,
         ),
     };
@@ -183,8 +187,8 @@ static LOGGED_BAD: LazyLock<Mutex<BTreeSet<String>>> =
 
 /// `readWorktreeCatalog`: a worktree catalog that cannot be read is skipped and logged once.
 fn read_worktree_catalog(path: &Path) -> Vec<Stack> {
-    read_catalog(path).unwrap_or_else(|e| {
-        let line = format!("skipped gh-stack catalog {}: {e}", path.display());
+    read_catalog(path).unwrap_or_else(|err| {
+        let line = format!("skipped gh-stack catalog {}: {err}", path.display());
         if let Ok(mut seen) = LOGGED_BAD.lock()
             && seen.insert(line.clone())
         {
@@ -203,23 +207,27 @@ fn stacks_in(
 ) -> Result<Vec<Stack>, String> {
     let shared = bare.join("gh-stack");
     let mut all = Vec::new();
-    for p in catalog_paths(bare)? {
-        all.extend(if p == shared {
-            read_catalog(&p)?
+    for pred in catalog_paths(bare)? {
+        all.extend(if pred == shared {
+            read_catalog(&pred)?
         } else {
-            worktree(&p)?
+            worktree(&pred)?
         });
     }
-    let key = |s: &Stack| {
-        s.layers
+    let key = |text_s: &Stack| {
+        text_s
+            .layers
             .iter()
-            .map(|l| l.branch.as_str())
+            .map(|left| left.branch.as_str())
             .collect::<Vec<_>>()
             .join("\0")
     };
     let mut seen = BTreeSet::new();
 
-    Ok(all.into_iter().filter(|s| seen.insert(key(s))).collect())
+    Ok(all
+        .into_iter()
+        .filter(|text_s| seen.insert(key(text_s)))
+        .collect())
 }
 
 /// `localStacks`: for claim checks, any unreadable catalog is an error so a claim never fails open.
@@ -229,7 +237,9 @@ pub fn local_stacks(root: &Path, repo: &str) -> Result<Vec<Stack>, String> {
 
 /// `displayStacks`: an unreadable worktree catalog is skipped and logged.
 pub fn display_stacks(root: &Path, repo: &str) -> Result<Vec<Stack>, String> {
-    stacks_in(&bare_path(root, repo), |p| Ok(read_worktree_catalog(p)))
+    stacks_in(&bare_path(root, repo), |pred| {
+        Ok(read_worktree_catalog(pred))
+    })
 }
 
 /// `barePath`: `<root>/.bare/<repo>.git`.
@@ -247,7 +257,7 @@ pub fn stack_of<'a>(stacks: &'a [Stack], branch: &str) -> Option<&'a Stack> {
 
     stacks
         .iter()
-        .find(|s| s.layers.iter().any(|l| l.branch == branch))
+        .find(|text_s| text_s.layers.iter().any(|left| left.branch == branch))
 }
 
 /// `stackBranches`: the branches of the multi-layer stack `branch` sits in; none when it is in no stack or the
@@ -257,10 +267,10 @@ pub fn stack_branches(root: &Path, repo: &str, branch: &str) -> Vec<String> {
     let Ok(stacks) = display_stacks(root, repo) else {
         return Vec::new();
     };
-    let layers = stack_of(&stacks, branch).map_or(&[][..], |s| &s.layers[..]);
+    let layers = stack_of(&stacks, branch).map_or(&[][..], |text_s| &text_s.layers[..]);
 
     if layers.len() > 1 {
-        layers.iter().map(|l| l.branch.clone()).collect()
+        layers.iter().map(|left| left.branch.clone()).collect()
     } else {
         Vec::new()
     }
@@ -270,46 +280,47 @@ pub fn stack_branches(root: &Path, repo: &str, branch: &str) -> Vec<String> {
 /// `None`, an empty branch and a PR of 0 add nothing, as the falsy checks of TS do.
 #[must_use]
 pub fn cover(stacks: &[Stack], branches: &[Option<&str>], prs: &[Option<u64>]) -> Cover {
-    let mut c = Cover::default();
-    let add = |c: &mut Cover, b: Option<&str>, pr: Option<u64>| {
-        if let Some(b) = b.filter(|b| !b.is_empty()) {
-            c.branches.insert(b.to_owned());
-            if let Some(i) = issue_of(b).filter(|i| *i != 0) {
-                c.issues.insert(i);
+    let mut ch = Cover::default();
+    let add = |ch: &mut Cover, second: Option<&str>, pr: Option<u64>| {
+        if let Some(second) = second.filter(|second| !second.is_empty()) {
+            ch.branches.insert(second.to_owned());
+            if let Some(idx) = issue_of(second).filter(|idx| *idx != 0) {
+                ch.issues.insert(idx);
             }
         }
-        if let Some(pr) = pr.filter(|p| *p != 0) {
-            c.prs.insert(pr);
+        if let Some(pr) = pr.filter(|pred| *pred != 0) {
+            ch.prs.insert(pr);
         }
     };
 
     for pr in prs {
-        add(&mut c, None, *pr);
+        add(&mut ch, None, *pr);
     }
-    for b in branches.iter().flatten() {
-        add(&mut c, Some(b), None);
+    for second in branches.iter().flatten() {
+        add(&mut ch, Some(second), None);
         // every stack holding `b`, not only the first
-        for s in stacks
+        for text_s in stacks
             .iter()
-            .filter(|s| s.layers.iter().any(|l| l.branch == *b))
+            .filter(|text_s| text_s.layers.iter().any(|left| left.branch == *second))
         {
-            for l in &s.layers {
-                add(&mut c, Some(&l.branch), l.pr);
+            for left in &text_s.layers {
+                add(&mut ch, Some(&left.branch), left.pr);
             }
         }
     }
-    for s in stacks {
-        if s.layers
+    for text_s in stacks {
+        if text_s
+            .layers
             .iter()
-            .any(|l| l.pr.is_some_and(|p| c.prs.contains(&p)))
+            .any(|left| left.pr.is_some_and(|pred| ch.prs.contains(&pred)))
         {
-            for l in &s.layers {
-                add(&mut c, Some(&l.branch), l.pr);
+            for left in &text_s.layers {
+                add(&mut ch, Some(&left.branch), left.pr);
             }
         }
     }
 
-    c
+    ch
 }
 
 /// `stacks` of `watchFacts`: for each repo, the display and local stacks. A repo whose catalogs cannot be read has no
@@ -330,9 +341,15 @@ pub fn stack_facts<'a>(
                 StackFacts {
                     display: display
                         .iter()
-                        .map(|s| s.layers.iter().map(|l| l.branch.clone()).collect())
+                        .map(|text_s| {
+                            text_s
+                                .layers
+                                .iter()
+                                .map(|left| left.branch.clone())
+                                .collect()
+                        })
                         .collect(),
-                    local: local.into_iter().map(|s| s.layers).collect(),
+                    local: local.into_iter().map(|text_s| text_s.layers).collect(),
                 },
             ))
         })
@@ -366,7 +383,7 @@ pub fn current_branch(wt: &Path) -> Option<String> {
     child.stdout.take()?.read_to_string(&mut out).ok()?;
 
     // `run` hands stdout back even on a failing exit; a failing git prints nothing there
-    Some(out.trim().to_owned()).filter(|b| !b.is_empty())
+    Some(out.trim().to_owned()).filter(|second| !second.is_empty())
 }
 
 /// `claimOwner` with `self` = "" and `holdings` as `coverOf`, the body of `holderOf`: the workspace whose claim on
@@ -382,13 +399,13 @@ pub fn holder_of(
 ) -> Option<String> {
     let want = cover(stacks, &[Some(branch)], &[pr]);
 
-    state.workspaces.iter().find_map(|(ws, w)| {
-        let c = w.repos.get(repo)?;
+    state.workspaces.iter().find_map(|(ws, writer)| {
+        let ch = writer.repos.get(repo)?;
         let checked_out = head_of(ws);
         let held = cover(
             stacks,
-            &[c.branch.as_deref(), checked_out.as_deref()],
-            &[c.pr],
+            &[ch.branch.as_deref(), checked_out.as_deref()],
+            &[ch.pr],
         );
 
         held.overlaps(&want).then(|| ws.clone())
@@ -431,16 +448,16 @@ pub fn owner_repo(url: &str) -> Option<String> {
 pub fn repo_slugs(root: &Path) -> Result<BTreeMap<String, Option<String>>, String> {
     let path = root.join("repos.toml");
     let text = match std::fs::read_to_string(&path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
-        Err(e) => return Err(format!("{}: {e}", path.display())),
+        Ok(ticket) => ticket,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(err) => return Err(format!("{}: {err}", path.display())),
     };
 
     slugs_of(&text)
 }
 
 fn slugs_of(text: &str) -> Result<BTreeMap<String, Option<String>>, String> {
-    let data: toml::Table = toml::from_str(text).map_err(|e| format!("repos.toml: {e}"))?;
+    let data: toml::Table = toml::from_str(text).map_err(|err| format!("repos.toml: {err}"))?;
     let Some(toml::Value::Table(repos)) = data.get("repos") else {
         return Ok(BTreeMap::new());
     };
@@ -450,9 +467,9 @@ fn slugs_of(text: &str) -> Result<BTreeMap<String, Option<String>>, String> {
         .map(|(name, spec)| {
             let url = spec
                 .as_table()
-                .and_then(|t| t.get("url"))
+                .and_then(|ticket| ticket.get("url"))
                 .and_then(toml::Value::as_str)
-                .filter(|u| !u.is_empty())
+                .filter(|unit| !unit.is_empty())
                 .ok_or_else(|| format!("repos.toml: repos.{name} has no url"))?;
 
             Ok((name.clone(), owner_repo(url)))
@@ -482,7 +499,10 @@ mod tests {
         Stack {
             number: None,
             trunk: "main".to_owned(),
-            layers: layers.iter().map(|(b, p)| layer(b, *p)).collect(),
+            layers: layers
+                .iter()
+                .map(|(second, pred)| layer(second, *pred))
+                .collect(),
         }
     }
 
@@ -493,8 +513,8 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let bare = bare_path(root.path(), "app");
         std::fs::create_dir_all(&bare).unwrap();
-        if let Some(s) = shared {
-            write(&bare.join("gh-stack"), s);
+        if let Some(text_s) = shared {
+            write(&bare.join("gh-stack"), text_s);
         }
 
         root
@@ -596,14 +616,14 @@ mod tests {
         #[case] layers: &[(&str, Option<u64>)],
         #[case] want: &str,
     ) {
-        let s = stack(layers);
-        let got = stack_of(std::slice::from_ref(&s), "a").unwrap();
+        let text_s = stack(layers);
+        let got = stack_of(std::slice::from_ref(&text_s), "a").unwrap();
 
         assert_eq!(
             if got.layers.len() > 1 {
                 got.layers
                     .iter()
-                    .map(|l| l.branch.as_str())
+                    .map(|left| left.branch.as_str())
                     .collect::<Vec<_>>()
                     .join(",")
             } else {
@@ -611,7 +631,7 @@ mod tests {
             },
             want
         );
-        assert!(stack_of(std::slice::from_ref(&s), "").is_none());
+        assert!(stack_of(std::slice::from_ref(&text_s), "").is_none());
     }
 
     #[rstest]
@@ -651,16 +671,16 @@ mod tests {
         let mut workspaces = serde_json::Map::new();
         for (ws, repo, branch, pr) in claims {
             let mut claim = serde_json::Map::new();
-            if let Some(b) = branch {
-                claim.insert("branch".into(), (*b).into());
+            if let Some(second) = branch {
+                claim.insert("branch".into(), (*second).into());
             }
-            if let Some(p) = pr {
-                claim.insert("pr".into(), (*p).into());
+            if let Some(pred) = pr {
+                claim.insert("pr".into(), (*pred).into());
             }
-            let w = workspaces
+            let writer = workspaces
                 .entry((*ws).to_owned())
                 .or_insert_with(|| serde_json::json!({"repos": {}}));
-            w["repos"][*repo] = Value::Object(claim);
+            writer["repos"][*repo] = Value::Object(claim);
         }
 
         serde_json::from_value(serde_json::json!({"version": 1, "workspaces": workspaces})).unwrap()

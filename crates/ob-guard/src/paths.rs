@@ -7,8 +7,8 @@ use std::path::{Component, Path, PathBuf};
 pub const UNRESOLVABLE: &str = "/dev/null/unresolvable";
 
 /// `p` made absolute against `base` and normalised without touching the disk, as `path.resolve` does.
-pub fn resolve(base: &Path, p: &Path) -> PathBuf {
-    let joined = base.join(p);
+pub fn resolve(base: &Path, path: &Path) -> PathBuf {
+    let joined = base.join(path);
     let joined = if joined.is_absolute() {
         joined
     } else {
@@ -16,8 +16,8 @@ pub fn resolve(base: &Path, p: &Path) -> PathBuf {
     };
     let mut out = PathBuf::new();
 
-    for c in joined.components() {
-        match c {
+    for ch in joined.components() {
+        match ch {
             Component::ParentDir => {
                 out.pop();
             }
@@ -42,16 +42,16 @@ pub fn join(base: &Path, parts: &[&str]) -> PathBuf {
 
 /// `p` with every symlink resolved, for a path that may not exist yet: the deepest existing ancestor is resolved and the
 /// missing tail put back. A dangling symlink on the way is [`UNRESOLVABLE`], since where a write through it lands is unknown.
-pub fn real_path(p: &Path) -> PathBuf {
+pub fn real_path(path: &Path) -> PathBuf {
     let mut tail: Vec<OsString> = Vec::new();
-    let mut cur = p.to_path_buf();
+    let mut cur = path.to_path_buf();
 
     loop {
         if let Ok(real) = std::fs::canonicalize(&cur) {
             return tail.iter().rev().fold(real, |acc, part| acc.join(part));
         }
 
-        if std::fs::symlink_metadata(&cur).is_ok_and(|m| m.file_type().is_symlink()) {
+        if std::fs::symlink_metadata(&cur).is_ok_and(|found| found.file_type().is_symlink()) {
             return PathBuf::from(UNRESOLVABLE);
         }
 
@@ -84,16 +84,16 @@ pub fn is_inside(child: &Path, parent: &Path) -> bool {
 }
 
 /// `p` as the guard reads it: `~` and `~/` mean `home`, a relative path means `dir`, symlinks resolved.
-pub fn expand_in(home: &Path, dir: &Path, p: &str) -> PathBuf {
-    real_path(&named_in(home, dir, p))
+pub fn expand_in(home: &Path, dir: &Path, path: &str) -> PathBuf {
+    real_path(&named_in(home, dir, path))
 }
 
 /// `p` as the caller wrote it, `~` expanded and made absolute, symlinks left alone. What a block message shows, so it reads the
 /// same on every platform (macOS resolves `/tmp` to `/private/tmp`).
-pub fn named_in(home: &Path, dir: &Path, p: &str) -> PathBuf {
-    let path = match p.strip_prefix('~') {
+pub fn named_in(home: &Path, dir: &Path, part: &str) -> PathBuf {
+    let path = match part.strip_prefix('~') {
         Some(rest) if rest.is_empty() || rest.starts_with('/') => join(home, &[rest]),
-        _ => PathBuf::from(p),
+        _ => PathBuf::from(part),
     };
 
     resolve(dir, &path)
@@ -122,8 +122,11 @@ mod tests {
     #[case("/w/ws1/app", "/a//b/./c", "/a/b/c")]
     #[case("/w/ws1/app", "", "/w/ws1/app")]
     #[case("/", "../..", "/")]
-    fn resolves(#[case] base: &str, #[case] p: &str, #[case] want: &str) {
-        assert_eq!(resolve(Path::new(base), Path::new(p)), PathBuf::from(want));
+    fn resolves(#[case] base: &str, #[case] path: &str, #[case] want: &str) {
+        assert_eq!(
+            resolve(Path::new(base), Path::new(path)),
+            PathBuf::from(want)
+        );
     }
 
     #[rstest]
@@ -132,8 +135,8 @@ mod tests {
     #[case("~//x", "/h/x")]
     #[case("~other/x", "/w/ws1/app/~other/x")]
     #[case("rel/p", "/w/ws1/app/rel/p")]
-    fn expands(#[case] p: &str, #[case] want: &str) {
-        let got = expand_in(Path::new("/h"), Path::new("/w/ws1/app"), p);
+    fn expands(#[case] path: &str, #[case] want: &str) {
+        let got = expand_in(Path::new("/h"), Path::new("/w/ws1/app"), path);
 
         assert_eq!(got, PathBuf::from(want));
     }

@@ -28,9 +28,9 @@ prompt and no status line entry.
 - Tool rows are indented under the message they belong to. A run of calls that is not just reads and searches (shell commands, say)
   lists each call as its own row, with the command's description, instead of `Ran 6 shell commands`.
 - An edit or write row names the file by folder and file name (`deep/a.ts`) and has ✎ (open in the editor, `zed://`) and ↗ (open at HEAD on
-  GitHub) beside 👁, the same links replies carry (`overbridge open-file`).
+  GitHub) beside 👁, the same links replies carry (`overbridge diff open`).
 - A row that changed a file (an edit, or a shell command that wrote one) ends in 👁: press it to open a targeted panel in the diff column
-  with only that change. It runs `overbridge diff-panel toggle --edit <tool call id> --path <file> --turn-at <turn start>`: an Edit, Write or
+  with only that change. It runs `overbridge diff panel toggle --edit <tool call id> --path <file> --turn-at <turn start>`: an Edit, Write or
   MultiEdit shows exactly that call's hunk; a file a shell command wrote shows its change in the turn the row belongs to. The panel takes the
   diff column in every scope (the branch scope's `less` is swapped for the viewer while it is open), nothing in the main diff moves or
   expands, and Esc, `q`, 👁 again or 30 seconds with no key puts the previous view back.
@@ -55,7 +55,7 @@ prompt and no status line entry.
   work is only the tools it calls (`tools.Skill`, `tools.AskUserQuestion`, `tools.mcp__…`: each draws its own row), are hidden unless one fails.
   A `Poll` that delivered an event (a script's result, a notification) draws, since it is where that output shows. A script that also runs a
   shell (`$`, `tools.Bash`, `tools.Monitor`) or the file helpers, or plain JS with no tool call, keeps its `Run` row.
-- Each file change runs `overbridge diff-focus <file>`: an open `overbridge diff-viewer` re-reads git and jumps to that file (held while a
+- Each file change runs `overbridge diff focus <file>`: an open `overbridge diff viewer` re-reads git and jumps to that file (held while a
   targeted panel is open, applied when it closes). In the viewer, `[` and `]` step back and forward through the recent files.
 
 It ships with overbridge: every workspace Claude loads it from the installed package, so an upgrade brings the new version. To work on it, link

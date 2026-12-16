@@ -27,33 +27,33 @@ pub fn check(
     limits: &Ceilings,
 ) -> Vec<Violation> {
     let mut out = Vec::new();
-    for c in counted {
-        let listed = limits.crates.get(c.krate).copied();
+    for row in counted {
+        let listed = limits.crates.get(row.krate).copied();
         let ceiling = listed.unwrap_or(limits.default);
-        if c.actual > ceiling {
+        if row.actual > ceiling {
             out.push(Violation::new(
-                c.manifest,
+                row.manifest,
                 1,
                 over,
                 format!(
                     "{} has {} {what}, ceiling {ceiling}; reduce it, or raise [{table}] in arch/arch.toml in this diff{}",
-                    c.krate, c.actual, c.detail
+                    row.krate, row.actual, row.detail
                 ),
             ));
-        } else if listed.is_some() && c.actual < ceiling {
+        } else if listed.is_some() && row.actual < ceiling {
             out.push(Violation::new(
                 "arch/arch.toml",
                 1,
                 stale,
                 format!(
                     "[{table}] gives {} {ceiling} {what} but it has {}; lower the ceiling to {}",
-                    c.krate, c.actual, c.actual
+                    row.krate, row.actual, row.actual
                 ),
             ));
         }
     }
     for name in limits.crates.keys() {
-        if !counted.iter().any(|c| c.krate == name) {
+        if !counted.iter().any(|row| row.krate == name) {
             out.push(Violation::new(
                 "arch/arch.toml",
                 1,

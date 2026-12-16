@@ -32,8 +32,8 @@ fn replies_parse_as_the_typescript_ones_do() {
         let name = case["name"].as_str().unwrap();
         let reply: Value = serde_json::from_str(case["reply"].as_str().unwrap()).unwrap();
         let got = match parse_context(&reply, "o/r", 5) {
-            Ok(p) => json!({ "ok": serde_json::to_value(&p.value).unwrap() }),
-            Err(e) => json!({ "error": e }),
+            Ok(parsed) => json!({ "ok": serde_json::to_value(&parsed.value).unwrap() }),
+            Err(err) => json!({ "error": err }),
         };
         let mut want = case["expected"].clone();
         if let Some(ok) = want.get_mut("ok").and_then(Value::as_object_mut) {
@@ -48,31 +48,31 @@ fn statuses_match_the_typescript_ones() {
     for case in fixtures()["cases"].as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
         let bundle: PrContext = serde_json::from_value(case["bundle"].clone()).unwrap();
-        let f = &case["facts"];
-        let gates = f["gates"]
+        let fact_values = &case["facts"];
+        let gates = fact_values["gates"]
             .as_str()
-            .map(|g| Regex::new(&format!("(?i){g}")).unwrap());
-        let spent: HashMap<String, u32> = f["spent"]
+            .map(|gate| Regex::new(&format!("(?i){gate}")).unwrap());
+        let spent: HashMap<String, u32> = fact_values["spent"]
             .as_object()
             .unwrap()
             .iter()
-            .map(|(k, v)| (k.clone(), u32::try_from(v.as_u64().unwrap()).unwrap()))
+            .map(|(key, value)| (key.clone(), u32::try_from(value.as_u64().unwrap()).unwrap()))
             .collect();
-        let reruns = move |n: &str| spent.get(n).copied().unwrap_or(0);
-        let watch = match f["watch"].as_str().unwrap() {
+        let reruns = move |name: &str| spent.get(name).copied().unwrap_or(0);
+        let watch = match fact_values["watch"].as_str().unwrap() {
             "watching" => WatchState::Watching,
             "paused" => WatchState::Paused,
             _ => WatchState::None,
         };
         let facts = StatusFacts {
-            repo: f["repo"].as_str().unwrap(),
+            repo: fact_values["repo"].as_str().unwrap(),
             gates: gates.as_ref(),
             reruns_spent: &reruns,
             watch,
-            local_head: f["localHead"].as_str(),
-            fresh: f["fresh"].as_bool().unwrap(),
-            age_ms: f["ageMs"].as_u64().unwrap(),
-            note: f["note"].as_str(),
+            local_head: fact_values["localHead"].as_str(),
+            fresh: fact_values["fresh"].as_bool().unwrap(),
+            age_ms: fact_values["ageMs"].as_u64().unwrap(),
+            note: fact_values["note"].as_str(),
         };
         let got = serde_json::to_value(status_of(&bundle, &facts)).unwrap();
         assert_eq!(got, case["expected"], "{name}");
@@ -82,8 +82,8 @@ fn statuses_match_the_typescript_ones() {
 fn pull_reply(head: &str, checks: &[(&str, &str, &str)]) -> Value {
     let ctx: Vec<Value> = checks
         .iter()
-        .map(|(n, s, c)| {
-            json!({ "__typename": "CheckRun", "name": n, "status": s, "conclusion": c,
+        .map(|(name, text, conclusion)| {
+            json!({ "__typename": "CheckRun", "name": name, "status": text, "conclusion": conclusion,
                 "detailsUrl": "https://github.com/o/r/actions/runs/9/job/11", "startedAt": "2026-03-01T09:00:00Z" })
         })
         .collect();
@@ -154,15 +154,15 @@ impl ContextDeps for Deps {
             .cloned()
     }
 
-    fn write(&self, b: &PrContext) -> Result<(), String> {
-        if *self.0.save_fails.lock().map_err(|e| e.to_string())? {
+    fn write(&self, pr_context: &PrContext) -> Result<(), String> {
+        if *self.0.save_fails.lock().map_err(|err| err.to_string())? {
             return Err("disk full".into());
         }
         self.0
             .disk
             .lock()
-            .map_err(|e| e.to_string())?
-            .insert((b.slug.clone(), b.pr), b.clone());
+            .map_err(|err| err.to_string())?
+            .insert((pr_context.slug.clone(), pr_context.pr), pr_context.clone());
         Ok(())
     }
 
@@ -172,8 +172,8 @@ impl ContextDeps for Deps {
             .lock()
             .unwrap()
             .keys()
-            .filter(|k| k.0 == slug)
-            .map(|k| k.1)
+            .filter(|key| key.0 == slug)
+            .map(|key| key.1)
             .collect()
     }
 
@@ -200,10 +200,10 @@ fn rig(reply: Value) -> (PrContextStore<Deps>, Arc<Fake>) {
     (PrContextStore::new(Deps(Arc::clone(&fake))), fake)
 }
 
-fn ok(r: &ContextReply) -> (&PrContext, u64, Option<bool>, Option<&str>) {
-    match r {
-        ContextReply::Ok(o) => (&o.bundle, o.age_ms, o.stale, o.note.as_deref()),
-        ContextReply::Failed(f) => panic!("no bundle: {}", f.reason),
+fn ok(context_reply: &ContextReply) -> (&PrContext, u64, Option<bool>, Option<&str>) {
+    match context_reply {
+        ContextReply::Ok(ok) => (&ok.bundle, ok.age_ms, ok.stale, ok.note.as_deref()),
+        ContextReply::Failed(failed) => panic!("no bundle: {}", failed.reason),
     }
 }
 
@@ -222,9 +222,15 @@ async fn a_held_bundle_answers_until_it_ages_out() {
     fake.now.fetch_add(21_000, Ordering::SeqCst);
     let again = store.get("o/r", 5, false).await;
     assert_eq!((ok(&again).1, fake.reads.load(Ordering::SeqCst)), (0, 2));
-    let s = store.stats();
+    let stats = store.stats();
     assert_eq!(
-        (s.builds, s.hits, s.stale, s.failed, s.dirty),
+        (
+            stats.builds,
+            stats.hits,
+            stats.stale,
+            stats.failed,
+            stats.dirty
+        ),
         (2, 1, 0, 0, 0)
     );
 }
@@ -269,8 +275,8 @@ async fn a_write_drops_the_bundle_and_counts_what_it_touched() {
 #[tokio::test(start_paused = true)]
 async fn callers_together_share_one_read_but_a_fresh_one_goes_after_it() {
     let (store, fake) = rig(pull_reply(HEAD, &[]));
-    let (a, b) = tokio::join!(store.get("o/r", 5, false), store.get("o/r", 5, false));
-    assert_eq!((a, fake.reads.load(Ordering::SeqCst)), (b, 1));
+    let (first, second) = tokio::join!(store.get("o/r", 5, false), store.get("o/r", 5, false));
+    assert_eq!((first, fake.reads.load(Ordering::SeqCst)), (second, 1));
     let (_, _) = tokio::join!(store.get("o/r", 5, true), store.get("o/r", 5, true));
     assert_eq!(fake.reads.load(Ordering::SeqCst), 3);
 }
@@ -300,8 +306,8 @@ async fn a_pause_or_a_failed_read_serves_the_held_bundle_as_stale() {
         (ok(&failed).2, ok(&failed).3),
         (Some(true), Some("GitHub request failed: boom"))
     );
-    let s = store.stats();
-    assert_eq!((s.stale, s.failed), (2, 1));
+    let stats = store.stats();
+    assert_eq!((stats.stale, stats.failed), (2, 1));
     let (store, fake) = rig(pull_reply(HEAD, &[]));
     *fake.reply.lock().unwrap() = Err("boom".into());
     assert_eq!(
@@ -327,15 +333,19 @@ async fn a_failing_check_gets_its_log_once_and_keeps_it() {
 async fn an_unsaved_bundle_is_still_served_with_a_note() {
     let (store, fake) = rig(pull_reply(HEAD, &[]));
     *fake.save_fails.lock().unwrap() = true;
-    let r = store.get("o/r", 5, false).await;
-    assert_eq!(ok(&r).3, Some("bundle built but not saved: disk full"));
+    let reply = store.get("o/r", 5, false).await;
+    assert_eq!(ok(&reply).3, Some("bundle built but not saved: disk full"));
 }
 
 struct Scripted(Vec<(&'static str, bool, &'static str)>);
 
 impl Git for Scripted {
     async fn run(&self, args: &[&str]) -> GitResult {
-        let (_, ok, out) = self.0.iter().find(|(c, _, _)| args.contains(c)).unwrap();
+        let (_, ok, out) = self
+            .0
+            .iter()
+            .find(|(call, _, _)| args.contains(call))
+            .unwrap();
         GitResult {
             ok: *ok,
             stdout: (*out).into(),
@@ -427,15 +437,15 @@ fn unknown(reason: &str) -> ConflictFacts {
 fn bundle(state: &str) -> PrContext {
     let reply = pull_reply(HEAD, &[]);
     let raw = parse_context(&reply, "o/r", 5).unwrap().value;
-    let mut v = json!({ "v": 2, "builtAt": 1000, "key": "k", "failing": [], "conflict": { "known": false }, "rows": [] });
-    let o = v.as_object_mut().unwrap();
-    for (k, val) in serde_json::to_value(&raw).unwrap().as_object().unwrap() {
-        if k != "rows" {
-            o.insert(k.clone(), val.clone());
+    let mut value = json!({ "v": 2, "builtAt": 1000, "key": "k", "failing": [], "conflict": { "known": false }, "rows": [] });
+    let object = value.as_object_mut().unwrap();
+    for (key, val) in serde_json::to_value(&raw).unwrap().as_object().unwrap() {
+        if key != "rows" {
+            object.insert(key.clone(), val.clone());
         }
     }
-    o.insert("state".into(), json!(state));
-    serde_json::from_value(v).unwrap()
+    object.insert("state".into(), json!(state));
+    serde_json::from_value(value).unwrap()
 }
 
 #[test]
@@ -492,17 +502,21 @@ fn freshness_follows_age_probe_and_state() {
         (bundle("MERGED"), None, true, 1000, false),
         (open, None, false, 0, true),
     ];
-    for (i, (b, p, dirty, now, want)) in cases.into_iter().enumerate() {
-        assert_eq!(is_fresh(&b, p.as_ref(), dirty, now), want, "case {i}");
+    for (index, (byte, policy, dirty, now, want)) in cases.into_iter().enumerate() {
+        assert_eq!(
+            is_fresh(&byte, policy.as_ref(), dirty, now),
+            want,
+            "case {index}"
+        );
     }
 }
 
 #[test]
 fn bundles_round_trip_on_disk_and_other_files_read_as_none() {
     let dir = tempfile::tempdir().unwrap();
-    let b = bundle("OPEN");
-    write_stored(dir.path(), &b).unwrap();
-    assert_eq!(read_stored(dir.path(), "o/r", 5), Some(b));
+    let context = bundle("OPEN");
+    write_stored(dir.path(), &context).unwrap();
+    assert_eq!(read_stored(dir.path(), "o/r", 5), Some(context));
     assert_eq!(
         (
             read_stored(dir.path(), "o/r", 6),

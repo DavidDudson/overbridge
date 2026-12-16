@@ -45,7 +45,7 @@ const DEFAULT_USAGE_GAP_MS: f64 = 150_000.0;
 /// command would reject it. A view that only the TypeScript command folds is not.
 #[must_use]
 pub fn ported(view: Option<&str>) -> bool {
-    view.is_none_or(|v| PORTED.contains(&v) || is_call_view(Some(v)) || !VIEWS.contains(&v))
+    view.is_none_or(|val| PORTED.contains(&val) || is_call_view(Some(val)) || !VIEWS.contains(&val))
 }
 
 /// The arguments of `overbridge history`, as given.
@@ -88,33 +88,42 @@ pub struct Plan {
 ///
 /// # Errors
 /// The usage line, with a note when a duration or size did not parse or a filter has no view to apply to.
-pub fn plan(o: &Options) -> Result<Plan, String> {
-    if o.hours.is_some_and(|h| h.is_nan() || h <= 0.0) {
+pub fn plan(opts: &Options) -> Result<Plan, String> {
+    if opts.hours.is_some_and(|head| head.is_nan() || head <= 0.0) {
         return Err(USAGE.to_owned());
     }
-    if o.by.as_deref().is_some_and(|b| !VIEWS.contains(&b)) {
+    if opts
+        .by
+        .as_deref()
+        .is_some_and(|second| !VIEWS.contains(&second))
+    {
         return Err(USAGE.to_owned());
     }
-    let slower = o.slower_than.as_deref().map(parse_duration);
-    let larger = o.larger_than.as_deref().map(parse_size);
-    let filtering =
-        o.slower_than.is_some() || o.larger_than.is_some() || o.flags.failed || o.flags.retried;
+    let slower = opts.slower_than.as_deref().map(parse_duration);
+    let larger = opts.larger_than.as_deref().map(parse_size);
+    let filtering = opts.slower_than.is_some()
+        || opts.larger_than.is_some()
+        || opts.flags.failed
+        || opts.flags.retried;
     if slower == Some(None) || larger == Some(None) {
         return Err(format!(
             "{USAGE}\n--slower-than takes a duration (30s, 1m), --larger-than a character count (50k)"
         ));
     }
-    let tool = match o.tool.as_deref().map(str::to_lowercase).as_deref() {
+    let tool = match opts.tool.as_deref().map(str::to_lowercase).as_deref() {
         None | Some("all") => Tool::All,
         Some("bash") => Tool::Bash,
         Some("repl") => Tool::Repl,
         Some(_) => return Err(USAGE.to_owned()),
     };
-    let commands_filters = o.by.as_deref() == Some("commands")
-        && o.tool.is_none()
-        && !o.flags.retried
+    let commands_filters = opts.by.as_deref() == Some("commands")
+        && opts.tool.is_none()
+        && !opts.flags.retried
         && larger.is_none();
-    if (filtering || o.tool.is_some()) && o.by.as_deref() != Some("calls") && !commands_filters {
+    if (filtering || opts.tool.is_some())
+        && opts.by.as_deref() != Some("calls")
+        && !commands_filters
+    {
         return Err(format!(
             "{USAGE}\nthe filters need --by calls (--by commands takes --slower-than and --failed only)"
         ));
@@ -122,8 +131,8 @@ pub fn plan(o: &Options) -> Result<Plan, String> {
     Ok(Plan {
         criteria: Criteria {
             slower_than_ms: slower.flatten(),
-            failed: o.flags.failed,
-            retried: o.flags.retried,
+            failed: opts.flags.failed,
+            retried: opts.flags.retried,
             larger_than_chars: larger.flatten(),
         },
         tool,
@@ -159,13 +168,13 @@ pub struct Env<'a> {
     pub deps: Option<&'a Deps>,
 }
 
-fn pretty(v: &Value) -> String {
-    serde_json::to_string_pretty(v).unwrap_or_default()
+fn pretty(val: &Value) -> String {
+    serde_json::to_string_pretty(val).unwrap_or_default()
 }
 
-fn array(v: Value) -> Vec<Value> {
-    match v {
-        Value::Array(a) => a,
+fn array(val: Value) -> Vec<Value> {
+    match val {
+        Value::Array(first) => first,
         _ => Vec::new(),
     }
 }
@@ -189,7 +198,7 @@ struct Row {
 fn rows(env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64) -> Vec<Row> {
     all.iter()
         .map(|(ws, records)| {
-            let within: Vec<&Record> = records.iter().filter(|r| r.at() >= since).collect();
+            let within: Vec<&Record> = records.iter().filter(|rec| rec.at() >= since).collect();
             let denials = array(reclaims::denials(&[WsRecords {
                 ws,
                 records: within.clone(),
@@ -206,13 +215,13 @@ fn rows(env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64) -> Vec<Row> {
         .collect()
 }
 
-fn row_json(r: &Row) -> Value {
-    let mut m = Map::new();
-    m.insert("ws".to_owned(), Value::String(r.ws.clone()));
-    m.insert("summary".to_owned(), r.summary.to_json());
-    m.insert("stages".to_owned(), Value::Array(r.stages.clone()));
-    m.insert("denials".to_owned(), Value::Array(r.denials.clone()));
-    Value::Object(m)
+fn row_json(rec: &Row) -> Value {
+    let mut model = Map::new();
+    model.insert("ws".to_owned(), Value::String(rec.ws.clone()));
+    model.insert("summary".to_owned(), rec.summary.to_json());
+    model.insert("stages".to_owned(), Value::Array(rec.stages.clone()));
+    model.insert("denials".to_owned(), Value::Array(rec.denials.clone()));
+    Value::Object(model)
 }
 
 fn lines(out: &mut String, ls: &[String]) {
@@ -224,43 +233,43 @@ fn lines(out: &mut String, ls: &[String]) {
 fn by_repo(all: &[(String, Vec<Record>)], since: f64, json: bool) -> Printed {
     let every: Vec<&Record> = all
         .iter()
-        .flat_map(|(_, records)| records.iter().filter(|r| r.at() >= since))
+        .flat_map(|(_, records)| records.iter().filter(|rec| rec.at() >= since))
         .collect();
     let mut list = array(repos::summarize(&every));
-    list.sort_by(|a, b| {
-        field(b, "ms")
-            .total_cmp(&field(a, "ms"))
-            .then_with(|| repos::locale_compare(text(a, "repo"), text(b, "repo")))
+    list.sort_by(|first, second| {
+        field(second, "ms")
+            .total_cmp(&field(first, "ms"))
+            .then_with(|| repos::locale_compare(text(first, "repo"), text(second, "repo")))
     });
-    let mut p = Printed::default();
+    let mut point = Printed::default();
     if json {
-        p.out = format!("{}\n", pretty(&Value::Array(list)));
+        point.out = format!("{}\n", pretty(&Value::Array(list)));
     } else if list.is_empty() {
-        p.err.push_str("no check runs yet\n");
+        point.err.push_str("no check runs yet\n");
     } else {
-        for r in &list {
-            lines(&mut p.out, &repo_lines(r));
+        for rec in &list {
+            lines(&mut point.out, &repo_lines(rec));
         }
     }
-    p
+    point
 }
 
 /// `--by calls` and the call views: they fold the records of the window only.
 fn by_calls(
-    o: &Options,
-    p: &Plan,
+    opts: &Options,
+    point: &Plan,
     env: &Env<'_>,
     mut all: Vec<(String, Vec<Record>)>,
     since: f64,
 ) -> Printed {
     for (_, records) in &mut all {
-        records.retain(|r| r.at() >= since);
+        records.retain(|rec| rec.at() >= since);
     }
     let mut out = Printed::default();
-    if o.by.as_deref() == Some("calls") {
-        let read = recent_calls(&all, p.tool, env.now);
-        let kept = filter_calls(&read, &p.criteria);
-        if o.json {
+    if opts.by.as_deref() == Some("calls") {
+        let read = recent_calls(&all, point.tool, env.now);
+        let kept = filter_calls(&read, &point.criteria);
+        if opts.json {
             out.out = format!(
                 "{}\n",
                 pretty(&Value::Array(
@@ -270,18 +279,18 @@ fn by_calls(
         } else {
             lines(
                 &mut out.out,
-                &call_lines(read.len(), &kept, p.tool, &p.criteria, env.now),
+                &call_lines(read.len(), &kept, point.tool, &point.criteria, env.now),
             );
         }
         return out;
     }
-    let view = o.by.as_deref().unwrap_or_default();
+    let view = opts.by.as_deref().unwrap_or_default();
     let rows: Vec<_> = all
         .iter()
         .flat_map(|(ws, records)| call_rows(ws, records))
         .collect();
     let refs: Vec<_> = rows.iter().collect();
-    if o.json {
+    if opts.json {
         out.out = format!("{}\n", pretty(&call_view_json(view, &refs)));
     } else {
         lines(&mut out.out, &view_lines(view, &refs, 25));
@@ -290,26 +299,27 @@ fn by_calls(
 }
 
 /// `--by jobs`: per-job time from the job history the server writes.
-fn by_jobs(o: &Options, env: &Env<'_>, since: f64) -> Printed {
+fn by_jobs(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
     let dir = env.meta.join("job-history");
-    let names =
-        o.ws.clone()
-            .map_or_else(|| store::workspaces(&dir), |ws| vec![ws]);
+    let names = opts
+        .ws
+        .clone()
+        .map_or_else(|| store::workspaces(&dir), |ws| vec![ws]);
     let records: Vec<Record> = names
         .iter()
         .flat_map(|ws| store::read_records(&dir, ws, since))
         .collect();
     let runs: Vec<&crate::record::JobRun> = records
         .iter()
-        .filter_map(|r| match r {
-            Record::Job(j) => Some(j),
+        .filter_map(|rec| match rec {
+            Record::Job(job) => Some(job),
             _ => None,
         })
         .collect();
-    let window = o.hours.map(|h| h * 3_600_000.0);
+    let window = opts.hours.map(|head| head * 3_600_000.0);
     let rows = jobs::rows(&runs, window);
     let mut out = Printed::default();
-    if o.json {
+    if opts.json {
         out.out = format!("{}\n", pretty(&jobs::to_json(&rows)));
     } else {
         lines(&mut out.out, &jobs::lines(&rows));
@@ -318,14 +328,14 @@ fn by_jobs(o: &Options, env: &Env<'_>, since: f64) -> Printed {
 }
 
 /// `--by errors`: the internal errors the engine recorded, one row per fingerprint.
-fn by_errors(o: &Options, env: &Env<'_>, since: f64) -> Printed {
+fn by_errors(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
     let records = store::read_records(&env.meta.join("engine-errors"), "@engine", 0.0);
     let mut rows = array(reclaims::errors(&records, since));
     let mut out = Printed::default();
-    if o.json {
+    if opts.json {
         for row in &mut rows {
-            if let Some(m) = row.as_object_mut() {
-                m.remove("stack");
+            if let Some(model) = row.as_object_mut() {
+                model.remove("stack");
             }
         }
         out.out = format!("{}\n", pretty(&Value::Array(rows)));
@@ -338,29 +348,29 @@ fn by_errors(o: &Options, env: &Env<'_>, since: f64) -> Printed {
 }
 
 /// `--by skills`: what the turns that invoked each skill spent.
-fn by_skills(o: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64) -> Printed {
+fn by_skills(opts: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64) -> Printed {
     let summaries: Vec<summary::Summary> = all
         .iter()
         .map(|(_, records)| {
-            let within: Vec<&Record> = records.iter().filter(|r| r.at() >= since).collect();
+            let within: Vec<&Record> = records.iter().filter(|rec| rec.at() >= since).collect();
             summary::fold(&within, env.prices)
         })
         .collect();
     let total = summary::merge(&summaries.iter().collect::<Vec<_>>());
     let skills = faults::top_skills(&total);
     let mut out = Printed::default();
-    if o.json {
+    if opts.json {
         let list: Vec<Value> = skills
             .iter()
-            .map(|(name, k)| {
-                let mut m = Map::new();
-                m.insert("name".to_owned(), Value::String((*name).to_owned()));
-                m.insert("turns".to_owned(), num(k.turns));
-                m.insert("tokens".to_owned(), num(k.tokens));
-                m.insert("output".to_owned(), num(k.output));
-                m.insert("usd".to_owned(), num(k.usd));
-                m.insert("priced".to_owned(), num(k.priced));
-                Value::Object(m)
+            .map(|(name, key)| {
+                let mut model = Map::new();
+                model.insert("name".to_owned(), Value::String((*name).to_owned()));
+                model.insert("turns".to_owned(), num(key.turns));
+                model.insert("tokens".to_owned(), num(key.tokens));
+                model.insert("output".to_owned(), num(key.output));
+                model.insert("usd".to_owned(), num(key.usd));
+                model.insert("priced".to_owned(), num(key.priced));
+                Value::Object(model)
             })
             .collect();
         out.out = format!("{}\n", pretty(&Value::Array(list)));
@@ -369,7 +379,7 @@ fn by_skills(o: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f
     } else {
         let ls: Vec<String> = skills
             .iter()
-            .map(|(name, k)| faults::skill_line(name, k))
+            .map(|(name, key)| faults::skill_line(name, key))
             .collect();
         lines(&mut out.out, &ls);
     }
@@ -377,10 +387,10 @@ fn by_skills(o: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f
 }
 
 /// `--by prs`: what each PR cost and how long it took, then the cycle time per item.
-fn by_prs(o: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64) -> Printed {
+fn by_prs(opts: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64) -> Printed {
     let windowed: Vec<Vec<&Record>> = all
         .iter()
-        .map(|(_, records)| records.iter().filter(|r| r.at() >= since).collect())
+        .map(|(_, records)| records.iter().filter(|rec| rec.at() >= since).collect())
         .collect();
     let linked: Vec<Linked<'_>> = all
         .iter()
@@ -388,20 +398,22 @@ fn by_prs(o: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64)
         .map(|((ws, _), records)| Linked {
             ws,
             records,
-            links: env.deps.and_then(|d| d.links.get(ws)),
+            links: env.deps.and_then(|data| data.links.get(ws)),
         })
         .collect();
     let rows: Vec<Value> = array(prs::rows_all(&linked, env.prices))
         .into_iter()
-        .filter(|p| field(p, "turns") > 0.0 || field(p, "checkReruns") > 0.0 || o.hours.is_none())
+        .filter(|point| {
+            field(point, "turns") > 0.0 || field(point, "checkReruns") > 0.0 || opts.hours.is_none()
+        })
         .collect();
     let cycles = array(prs::cycles(&linked, 0.0));
     let mut out = Printed::default();
-    if o.json {
-        let mut m = Map::new();
-        m.insert("prs".to_owned(), Value::Array(rows));
-        m.insert("cycles".to_owned(), Value::Array(cycles));
-        out.out = format!("{}\n", pretty(&Value::Object(m)));
+    if opts.json {
+        let mut model = Map::new();
+        model.insert("prs".to_owned(), Value::Array(rows));
+        model.insert("cycles".to_owned(), Value::Array(cycles));
+        out.out = format!("{}\n", pretty(&Value::Object(model)));
     } else {
         lines(&mut out.out, &[pr_view::text_of(&rows, &cycles)]);
     }
@@ -409,42 +421,44 @@ fn by_prs(o: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64)
 }
 
 /// `--by reviews`: what each mob-review reviewer found, from the review records of the window.
-fn by_reviews(o: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64) -> Printed {
+fn by_reviews(opts: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64) -> Printed {
     let panels = reviews::panels_since(all, env.prices, since);
-    let days = o.hours.map_or(30.0, |h| {
-        crate::num::round_js(h * 3_600_000.0 / 86_400_000.0)
+    let days = opts.hours.map_or(30.0, |head| {
+        crate::num::round_js(head * 3_600_000.0 / 86_400_000.0)
     });
     let mut out = Printed::default();
     lines(
         &mut out.out,
-        &[review_report::report(&panels, days, o.json)],
+        &[review_report::report(&panels, days, opts.json)],
     );
     out
 }
 
 /// `--by usage` and `--by machine`: every workspace's memory and CPU, or the whole machine, and Claude's limits.
-fn by_usage(o: &Options, env: &Env<'_>, since: f64) -> Printed {
+fn by_usage(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
     let series = series::read(&env.meta.join("usage-history"));
-    let gap = env.deps.map_or(DEFAULT_USAGE_GAP_MS, |d| d.usage_gap_ms);
-    let hours = env.deps.and_then(|d| d.working_hours.as_ref());
+    let gap = env
+        .deps
+        .map_or(DEFAULT_USAGE_GAP_MS, |data| data.usage_gap_ms);
+    let hours = env.deps.and_then(|data| data.working_hours.as_ref());
     let offset = env.utc_offset_minutes;
     let limits = series::limits_view_at(&series, since, env.now, gap, hours, offset);
     let mut out = Printed::default();
-    if o.by.as_deref() == Some("machine") {
+    if opts.by.as_deref() == Some("machine") {
         let view = series::machine_view(&series, since, env.now, gap);
         let has_limits = usage_view::has_limits(&limits);
-        if o.json {
-            let mut m = match view {
-                Some(Value::Object(m)) => m,
+        if opts.json {
+            let mut model = match view {
+                Some(Value::Object(model)) => model,
                 _ => Map::new(),
             };
             if has_limits {
-                m.insert("limits".to_owned(), limits);
+                model.insert("limits".to_owned(), limits);
             }
-            let value = if m.is_empty() {
+            let value = if model.is_empty() {
                 Value::Null
             } else {
-                Value::Object(m)
+                Value::Object(model)
             };
             out.out = format!("{}\n", pretty(&value));
         } else if let Some(view) = view {
@@ -463,14 +477,14 @@ fn by_usage(o: &Options, env: &Env<'_>, since: f64) -> Printed {
     }
     let rows: Vec<Value> = array(series::usage_rows(&series, since, env.now, gap))
         .into_iter()
-        .filter(|r| o.ws.as_deref().is_none_or(|ws| text(r, "ws") == ws))
+        .filter(|rec| opts.ws.as_deref().is_none_or(|ws| text(rec, "ws") == ws))
         .collect();
-    if o.json {
+    if opts.json {
         out.out = format!("{}\n", pretty(&Value::Array(rows)));
     } else {
         lines(
             &mut out.out,
-            &[usage_view::usage_text(&rows, &limits, o.ws.is_none())],
+            &[usage_view::usage_text(&rows, &limits, opts.ws.is_none())],
         );
     }
     out
@@ -478,19 +492,19 @@ fn by_usage(o: &Options, env: &Env<'_>, since: f64) -> Printed {
 
 /// The views folded from the records alone: cache, blocked, context, queue and denials.
 fn by_records(
-    o: &Options,
+    opts: &Options,
     env: &Env<'_>,
     mut all: Vec<(String, Vec<Record>)>,
     since: f64,
 ) -> Printed {
     for (_, records) in &mut all {
-        records.retain(|r| r.at() >= since);
+        records.retain(|rec| rec.at() >= since);
     }
     let mut out = Printed::default();
-    match o.by.as_deref() {
+    match opts.by.as_deref() {
         Some("cache") => {
-            let every: Vec<&Record> = all.iter().flat_map(|(_, r)| r.iter()).collect();
-            if o.json {
+            let every: Vec<&Record> = all.iter().flat_map(|(_, rec)| rec.iter()).collect();
+            if opts.json {
                 out.out = format!("{}\n", pretty(&cache::to_json(&every)));
             } else {
                 lines(&mut out.out, &cache::lines(&every, 25));
@@ -499,9 +513,9 @@ fn by_records(
         Some("blocked") => {
             let calls: Vec<blocked::Blocked> = all
                 .iter()
-                .flat_map(|(ws, r)| blocked::calls(ws, r))
+                .flat_map(|(ws, rec)| blocked::calls(ws, rec))
                 .collect();
-            if o.json {
+            if opts.json {
                 out.out = format!("{}\n", pretty(&blocked::to_json(&calls)));
             } else {
                 lines(&mut out.out, &blocked::lines(&calls));
@@ -509,7 +523,7 @@ fn by_records(
         }
         Some("context") => {
             let view = context_view::view(&all);
-            if o.json {
+            if opts.json {
                 out.out = format!("{}\n", pretty(&view.to_json()));
             } else {
                 lines(&mut out.out, &view.lines(15));
@@ -524,7 +538,7 @@ fn by_records(
                 })
                 .collect();
             let pressure = pressure::compute(&within, env.max_parallel, env.utc_offset_minutes);
-            if o.json {
+            if opts.json {
                 out.out = format!("{}\n", pretty(&pressure));
             } else if field(&pressure, "runs") > 0.0 {
                 lines(&mut out.out, &queue::lines(&pressure));
@@ -541,7 +555,7 @@ fn by_records(
                 })
                 .collect();
             let rows = array(reclaims::denials(&within));
-            if o.json {
+            if opts.json {
                 out.out = format!("{}\n", pretty(&Value::Array(rows)));
             } else if rows.is_empty() {
                 out.out.push_str("no denied tool calls yet\n");
@@ -554,7 +568,7 @@ fn by_records(
 }
 
 /// `--idle`: the claimed workspaces with no turn in `perf.idle-days` days.
-fn idle_view(o: &Options, env: &Env<'_>, deps: &Deps) -> Printed {
+fn idle_view(opts: &Options, env: &Env<'_>, deps: &Deps) -> Printed {
     let dir = env.meta.join("history");
     let last = |ws: &str| {
         let mut last: Option<f64> = None;
@@ -564,7 +578,7 @@ fn idle_view(o: &Options, env: &Env<'_>, deps: &Deps) -> Printed {
                 && matches!(line.event.as_deref(), Some("Stop" | "UserPromptSubmit"))
                 && let Some(at) = line.at
             {
-                last = Some(last.map_or(at, |l| l.max(at)));
+                last = Some(last.map_or(at, |length| length.max(at)));
             }
         });
         last
@@ -575,7 +589,7 @@ fn idle_view(o: &Options, env: &Env<'_>, deps: &Deps) -> Printed {
         deps.idle_days,
         env.now,
     ));
-    let text = if o.json {
+    let text = if opts.json {
         pretty(&Value::Array(rows))
     } else if rows.is_empty() {
         format!(
@@ -584,12 +598,12 @@ fn idle_view(o: &Options, env: &Env<'_>, deps: &Deps) -> Printed {
         )
     } else {
         rows.iter()
-            .map(|r| {
+            .map(|rec| {
                 format!(
                     "{}: idle {}d{}",
-                    text(r, "ws"),
-                    crate::num::js_str(field(r, "idleDays")),
-                    if r.get("lastTurnAt").is_none() {
+                    text(rec, "ws"),
+                    crate::num::js_str(field(rec, "idleDays")),
+                    if rec.get("lastTurnAt").is_none() {
                         " (never had a turn)"
                     } else {
                         ""
@@ -610,62 +624,68 @@ fn idle_view(o: &Options, env: &Env<'_>, deps: &Deps) -> Printed {
 ///
 /// # Errors
 /// A history reader thread panicked.
-pub fn run(o: &Options, p: &Plan, env: &Env<'_>) -> anyhow::Result<Ran> {
-    let by = o.by.as_deref();
-    if o.idle {
-        return Ok(env
-            .deps
-            .map_or(Ran::NotPorted, |d| Ran::Printed(idle_view(o, env, d))));
+pub fn run(opts: &Options, point: &Plan, env: &Env<'_>) -> anyhow::Result<Ran> {
+    let by = opts.by.as_deref();
+    if opts.idle {
+        return Ok(env.deps.map_or(Ran::NotPorted, |data| {
+            Ran::Printed(idle_view(opts, env, data))
+        }));
     }
     if !ported(by) || by == Some("hooks") {
         return Ok(Ran::NotPorted);
     }
-    let since = o.hours.map_or(0.0, |h| (-h).mul_add(3_600_000.0, env.now));
+    let since = opts
+        .hours
+        .map_or(0.0, |head| (-head).mul_add(3_600_000.0, env.now));
     if by == Some("jobs") {
-        return Ok(Ran::Printed(by_jobs(o, env, since)));
+        return Ok(Ran::Printed(by_jobs(opts, env, since)));
     }
     if by == Some("errors") {
-        return Ok(Ran::Printed(by_errors(o, env, since)));
+        return Ok(Ran::Printed(by_errors(opts, env, since)));
     }
     if matches!(by, Some("usage" | "machine")) {
-        return Ok(Ran::Printed(by_usage(o, env, since)));
+        return Ok(Ran::Printed(by_usage(opts, env, since)));
     }
-    let all = read(env, o.ws.as_deref())?;
+    let all = read(env, opts.ws.as_deref())?;
     if by == Some("prs") {
-        return Ok(Ran::Printed(by_prs(o, env, &all, since)));
+        return Ok(Ran::Printed(by_prs(opts, env, &all, since)));
     }
     if by == Some("reviews") {
-        return Ok(Ran::Printed(by_reviews(o, env, &all, since)));
+        return Ok(Ran::Printed(by_reviews(opts, env, &all, since)));
     }
     if by == Some("skills") {
-        return Ok(Ran::Printed(by_skills(o, env, &all, since)));
+        return Ok(Ran::Printed(by_skills(opts, env, &all, since)));
     }
     if matches!(
         by,
         Some("cache" | "blocked" | "context" | "queue" | "denials")
     ) {
-        return Ok(Ran::Printed(by_records(o, env, all, since)));
+        return Ok(Ran::Printed(by_records(opts, env, all, since)));
     }
     if by == Some("repo") {
-        return Ok(Ran::Printed(by_repo(&all, since, o.json)));
+        return Ok(Ran::Printed(by_repo(&all, since, opts.json)));
     }
     if by == Some("calls") || is_call_view(by) {
-        return Ok(Ran::Printed(by_calls(o, p, env, all, since)));
+        return Ok(Ran::Printed(by_calls(opts, point, env, all, since)));
     }
     let rows = rows(env, &all, since);
     let mut out = Printed::default();
-    if rows.is_empty() && !o.json {
+    if rows.is_empty() && !opts.json {
         out.err.push_str("no history yet\n");
         return Ok(Ran::Printed(out));
     }
     if matches!(by, Some("total" | "commands")) {
-        let total = summary::merge(&rows.iter().map(|r| &r.summary).collect::<Vec<_>>());
+        let total = summary::merge(&rows.iter().map(|rec| &rec.summary).collect::<Vec<_>>());
         if by == Some("total") {
-            if o.json {
+            if opts.json {
                 out.out = format!("{}\n", pretty(&total.to_json()));
             } else {
-                let denials =
-                    merge_denials(&rows.iter().map(|r| r.denials.clone()).collect::<Vec<_>>());
+                let denials = merge_denials(
+                    &rows
+                        .iter()
+                        .map(|rec| rec.denials.clone())
+                        .collect::<Vec<_>>(),
+                );
                 let ws = format!("all {} workspaces", rows.len());
                 lines(
                     &mut out.out,
@@ -674,28 +694,28 @@ pub fn run(o: &Options, p: &Plan, env: &Env<'_>) -> anyhow::Result<Ran> {
             }
         } else {
             let commands = array(repos::command_rows(&total.to_json()));
-            let kept = filter_commands(&commands, &p.criteria);
-            if o.json {
+            let kept = filter_commands(&commands, &point.criteria);
+            if opts.json {
                 out.out = format!("{}\n", pretty(&Value::Array(kept)));
             } else {
-                for c in &kept {
-                    out.out.push_str(&command_line(c));
+                for ch in &kept {
+                    out.out.push_str(&command_line(ch));
                     out.out.push('\n');
                 }
             }
         }
         return Ok(Ran::Printed(out));
     }
-    if o.json {
+    if opts.json {
         out.out = format!(
             "{}\n",
             pretty(&Value::Array(rows.iter().map(row_json).collect()))
         );
     } else {
-        for r in &rows {
+        for rec in &rows {
             lines(
                 &mut out.out,
-                &summary_lines(&r.ws, &r.summary, &r.stages, &r.denials, env.now),
+                &summary_lines(&rec.ws, &rec.summary, &rec.stages, &rec.denials, env.now),
             );
         }
     }

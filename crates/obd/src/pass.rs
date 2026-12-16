@@ -63,11 +63,11 @@ impl PassName {
     }
 
     #[must_use]
-    pub fn parse(s: &str) -> Option<Self> {
+    pub fn parse(text: &str) -> Option<Self> {
         PASS_ORDER
             .into_iter()
             .chain([Self::Export])
-            .find(|p| p.name() == s)
+            .find(|item| item.name() == text)
     }
 
     /// Whether this pass reads the shared process list (priority reads its own).
@@ -80,17 +80,17 @@ impl PassName {
 /// The passes (among `owned`) whose beat has come, in run order; one never run (no entry in `last`) is due. Times are
 /// monotonic offsets from any fixed start.
 #[must_use]
-pub fn due_passes<S: std::hash::BuildHasher>(
+pub fn due_passes<State: std::hash::BuildHasher>(
     owned: &[PassName],
-    last: &HashMap<PassName, Duration, S>,
+    last: &HashMap<PassName, Duration, State>,
     now: Duration,
 ) -> Vec<PassName> {
     PASS_ORDER
         .into_iter()
-        .filter(|p| owned.contains(p))
-        .filter(|p| {
-            last.get(p)
-                .is_none_or(|at| now.saturating_sub(*at) >= p.every().saturating_sub(TICK_SLACK))
+        .filter(|item| owned.contains(item))
+        .filter(|item| {
+            last.get(item)
+                .is_none_or(|at| now.saturating_sub(*at) >= item.every().saturating_sub(TICK_SLACK))
         })
         .collect()
 }
@@ -109,14 +109,14 @@ impl std::fmt::Display for PassError {
 impl std::error::Error for PassError {}
 
 impl From<String> for PassError {
-    fn from(s: String) -> Self {
-        Self(s)
+    fn from(text: String) -> Self {
+        Self(text)
     }
 }
 
 impl From<&str> for PassError {
-    fn from(s: &str) -> Self {
-        Self(s.to_owned())
+    fn from(text: &str) -> Self {
+        Self(text.to_owned())
     }
 }
 
@@ -135,19 +135,19 @@ pub trait TickDeps {
 }
 
 /// Run `names` in pass order: one process list serves every pass that reads it. Returns the failure count.
-pub fn run_passes<D: TickDeps>(names: &[PassName], deps: &mut D) -> usize {
+pub fn run_passes<Data: TickDeps>(names: &[PassName], deps: &mut Data) -> usize {
     let wanted: Vec<PassName> = PASS_ORDER
         .into_iter()
-        .filter(|p| names.contains(p))
+        .filter(|item| names.contains(item))
         .collect();
     // the shared process scan counts with the first pass, as in the TS meter
     let mut mark = deps.meter();
     let procs = wanted
         .iter()
-        .any(|p| p.uses_proc_list())
+        .any(|item| item.uses_proc_list())
         .then(|| deps.list_procs())
         .flatten();
-    let needs_list = wanted.iter().any(|p| p.uses_proc_list());
+    let needs_list = wanted.iter().any(|item| item.uses_proc_list());
     let mut failed = 0;
 
     for pass in wanted {
@@ -167,7 +167,7 @@ pub fn run_passes<D: TickDeps>(names: &[PassName], deps: &mut D) -> usize {
         }
         let ms = deps.now_ms().saturating_sub(started);
         let now = deps.meter();
-        let failure = failure.map(|f| f.to_string());
+        let failure = failure.map(|err| err.to_string());
         deps.job(pass, ms, failure.as_deref(), now.since(mark));
         mark = now;
     }
@@ -191,11 +191,11 @@ pub const MARKER_MAX_AGE_MS: u64 = 60_000;
 pub fn owns(meta: &Path, pid: u32, now_ms: u64, pass: PassName) -> bool {
     fs::read_to_string(marker_path(meta))
         .ok()
-        .and_then(|t| serde_json::from_str::<Marker>(&t).ok())
-        .is_some_and(|m| {
-            m.pid == pid
-                && now_ms.saturating_sub(m.at) <= MARKER_MAX_AGE_MS
-                && m.passes.contains(&pass)
+        .and_then(|time| serde_json::from_str::<Marker>(&time).ok())
+        .is_some_and(|item| {
+            item.pid == pid
+                && now_ms.saturating_sub(item.at) <= MARKER_MAX_AGE_MS
+                && item.passes.contains(&pass)
         })
 }
 
@@ -216,8 +216,8 @@ pub fn clear_marker(meta: &Path, pid: u32) {
     let file = marker_path(meta);
     let ours = fs::read_to_string(&file)
         .ok()
-        .and_then(|t| serde_json::from_str::<Marker>(&t).ok())
-        .is_some_and(|m| m.pid == pid);
+        .and_then(|time| serde_json::from_str::<Marker>(&time).ok())
+        .is_some_and(|item| item.pid == pid);
     if ours {
         let _removed = fs::remove_file(&file);
     }
@@ -229,8 +229,8 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    const fn s(n: u64) -> Duration {
-        Duration::from_secs(n)
+    const fn text(count: u64) -> Duration {
+        Duration::from_secs(count)
     }
 
     #[rstest]
@@ -239,9 +239,12 @@ mod tests {
     #[case::slack_counts(&[(PassName::Usage, 91), (PassName::Reap, 41), (PassName::Reclaim, 81), (PassName::Priority, 81)], 100, &[PassName::Usage, PassName::Reap, PassName::Reclaim, PassName::Priority])]
     #[case::only_reap_waits(&[(PassName::Usage, 90), (PassName::Reap, 50), (PassName::Reclaim, 80), (PassName::Priority, 80)], 100, &[PassName::Usage, PassName::Reclaim, PassName::Priority])]
     fn due(#[case] last: &[(PassName, u64)], #[case] now: u64, #[case] want: &[PassName]) {
-        let last: HashMap<_, _> = last.iter().map(|(p, t)| (*p, s(*t))).collect();
+        let last: HashMap<_, _> = last
+            .iter()
+            .map(|(item, time)| (*item, text(*time)))
+            .collect();
 
-        assert_eq!(due_passes(&PASS_ORDER, &last, s(now)), want);
+        assert_eq!(due_passes(&PASS_ORDER, &last, text(now)), want);
     }
 
     #[test]
@@ -249,7 +252,7 @@ mod tests {
         let got = due_passes(
             &[PassName::Priority, PassName::Usage],
             &HashMap::new(),
-            s(0),
+            text(0),
         );
 
         assert_eq!(got, [PassName::Usage, PassName::Priority]);
@@ -310,19 +313,19 @@ mod tests {
 
     #[test]
     fn one_list_serves_every_pass_in_order_and_priority_gets_none() {
-        let mut d = Fake {
+        let mut item = Fake {
             list_ok: true,
             ..Fake::default()
         };
 
         let failed = run_passes(
             &[PassName::Priority, PassName::Reclaim, PassName::Usage],
-            &mut d,
+            &mut item,
         );
 
         assert_eq!(failed, 0);
         assert_eq!(
-            d.calls,
+            item.calls,
             [
                 "list",
                 "usage:7",
@@ -337,22 +340,22 @@ mod tests {
 
     #[test]
     fn priority_alone_reads_no_list() {
-        let mut d = Fake::default();
+        let mut item = Fake::default();
 
-        run_passes(&[PassName::Priority], &mut d);
+        run_passes(&[PassName::Priority], &mut item);
 
-        assert_eq!(d.calls, ["priority:none", "job:priority:5:true:3"]);
+        assert_eq!(item.calls, ["priority:none", "job:priority:5:true:3"]);
     }
 
     #[test]
     fn unreadable_list_fails_list_passes_but_not_priority() {
-        let mut d = Fake::default();
+        let mut item = Fake::default();
 
-        let failed = run_passes(&[PassName::Usage, PassName::Priority], &mut d);
+        let failed = run_passes(&[PassName::Usage, PassName::Priority], &mut item);
 
         assert_eq!(failed, 1);
         assert_eq!(
-            d.calls,
+            item.calls,
             [
                 "list",
                 "err:usage:could not list processes",
@@ -365,17 +368,17 @@ mod tests {
 
     #[test]
     fn a_failing_pass_does_not_stop_the_next() {
-        let mut d = Fake {
+        let mut item = Fake {
             list_ok: true,
             fail: Some(PassName::Usage),
             ..Fake::default()
         };
 
-        let failed = run_passes(&[PassName::Usage, PassName::Reap], &mut d);
+        let failed = run_passes(&[PassName::Usage, PassName::Reap], &mut item);
 
         assert_eq!(failed, 1);
         assert_eq!(
-            d.calls,
+            item.calls,
             [
                 "list",
                 "usage:7",
@@ -390,13 +393,13 @@ mod tests {
     #[test]
     fn marker_round_trips_and_only_its_owner_clears_it() {
         let dir = tempfile::tempdir().unwrap();
-        let m = Marker {
+        let item = Marker {
             pid: 42,
             passes: vec![PassName::Usage],
             at: 1500,
         };
 
-        write_marker(dir.path(), &m).unwrap();
+        write_marker(dir.path(), &item).unwrap();
         assert_eq!(
             fs::read_to_string(marker_path(dir.path())).unwrap(),
             r#"{"pid":42,"passes":["usage"],"at":1500}"#

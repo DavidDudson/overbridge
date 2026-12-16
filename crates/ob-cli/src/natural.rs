@@ -3,11 +3,11 @@
 use std::cmp::Ordering;
 
 /// Weight of one non-digit character: `-` sorts before digits, digits before letters, letters ignoring case.
-const fn primary(b: u8) -> u8 {
-    match b {
+const fn primary(byte: u8) -> u8 {
+    match byte {
         b'-' => 0,
         b'0'..=b'9' => 1,
-        _ => 2 + b.to_ascii_lowercase().wrapping_sub(b'a'),
+        _ => 2 + byte.to_ascii_lowercase().wrapping_sub(b'a'),
     }
 }
 
@@ -18,57 +18,57 @@ pub fn judgeable(name: &str) -> bool {
     !bytes.is_empty()
         && bytes
             .iter()
-            .all(|b| b.is_ascii_alphanumeric() || *b == b'-')
-        && !bytes.windows(2).enumerate().any(|(i, w)| {
-            w.first() == Some(&b'0')
-                && w.get(1).is_some_and(u8::is_ascii_digit)
-                && (i == 0 || !bytes.get(i - 1).is_some_and(u8::is_ascii_digit))
+            .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'-')
+        && !bytes.windows(2).enumerate().any(|(index, work)| {
+            work.first() == Some(&b'0')
+                && work.get(1).is_some_and(u8::is_ascii_digit)
+                && (index == 0 || !bytes.get(index - 1).is_some_and(u8::is_ascii_digit))
         })
 }
 
-fn digits(b: &[u8]) -> &[u8] {
-    let end = b
+fn digits(byte: &[u8]) -> &[u8] {
+    let end = byte
         .iter()
-        .position(|c| !c.is_ascii_digit())
-        .unwrap_or(b.len());
+        .position(|ch| !ch.is_ascii_digit())
+        .unwrap_or(byte.len());
 
-    b.get(..end).unwrap_or_default()
+    byte.get(..end).unwrap_or_default()
 }
 
 /// Order of two judgeable names: numbers by value, other characters by primary weight, then lower case before upper.
-pub fn compare(a: &str, b: &str) -> Ordering {
-    let (mut x, mut y) = (a.as_bytes(), b.as_bytes());
+pub fn compare(arg: &str, byte: &str) -> Ordering {
+    let (mut elem, mut yes) = (arg.as_bytes(), byte.as_bytes());
 
-    while let (Some(&p), Some(&q)) = (x.first(), y.first()) {
-        let both_digits = p.is_ascii_digit() && q.is_ascii_digit();
+    while let (Some(&path), Some(&query)) = (elem.first(), yes.first()) {
+        let both_digits = path.is_ascii_digit() && query.is_ascii_digit();
         let (step_x, step_y, order) = if both_digits {
-            let (dx, dy) = (digits(x), digits(y));
+            let (dx, dy) = (digits(elem), digits(yes));
             (
                 dx.len(),
                 dy.len(),
                 dx.len().cmp(&dy.len()).then_with(|| dx.cmp(dy)),
             )
         } else {
-            (1, 1, primary(p).cmp(&primary(q)))
+            (1, 1, primary(path).cmp(&primary(query)))
         };
 
         if order != Ordering::Equal {
             return order;
         }
-        x = x.get(step_x..).unwrap_or_default();
-        y = y.get(step_y..).unwrap_or_default();
+        elem = elem.get(step_x..).unwrap_or_default();
+        yes = yes.get(step_y..).unwrap_or_default();
     }
 
-    x.len().cmp(&y.len()).then_with(|| tertiary(a, b))
+    elem.len().cmp(&yes.len()).then_with(|| tertiary(arg, byte))
 }
 
 /// The first case difference decides: lower case first.
-fn tertiary(a: &str, b: &str) -> Ordering {
-    a.bytes()
-        .zip(b.bytes())
-        .find(|(p, q)| p != q)
-        .map_or(Ordering::Equal, |(p, _)| {
-            if p.is_ascii_lowercase() {
+fn tertiary(arg: &str, byte: &str) -> Ordering {
+    arg.bytes()
+        .zip(byte.bytes())
+        .find(|(path, query)| path != query)
+        .map_or(Ordering::Equal, |(path, _)| {
+            if path.is_ascii_lowercase() {
                 Ordering::Less
             } else {
                 Ordering::Greater
@@ -82,9 +82,9 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     fn sorted(names: &[&str]) -> Vec<String> {
-        let mut v: Vec<String> = names.iter().map(|s| (*s).to_owned()).collect();
-        v.sort_by(|a, b| compare(a, b));
-        v
+        let mut value: Vec<String> = names.iter().map(|text| (*text).to_owned()).collect();
+        value.sort_by(|arg, byte| compare(arg, byte));
+        value
     }
 
     #[test]

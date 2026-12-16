@@ -40,7 +40,7 @@ pub trait GitRead {
     /// How many commits HEAD holds that `reference` lacks; `None` when git cannot tell.
     fn commits_past(&self, wt: &Path, reference: &str) -> Option<u32>;
     /// Best common ancestor of two revisions.
-    fn merge_base(&self, wt: &Path, a: &str, b: &str) -> Option<String>;
+    fn merge_base(&self, wt: &Path, left: &str, right: &str) -> Option<String>;
     /// Totals of `git diff --numstat -M base [target]`; `None` when git cannot tell.
     fn numstat(&self, wt: &Path, base: &str, target: Option<&str>) -> Option<Numstat>;
     /// Unified diff text of `git diff -M base [target]`, no colour, no external differ, no text conversion;
@@ -62,24 +62,24 @@ pub fn parse_numstat(text: &str) -> Numstat {
 
     for line in text.split('\n') {
         let mut cols = line.splitn(3, '\t');
-        let (Some(a), Some(d), Some(_)) = (cols.next(), cols.next(), cols.next()) else {
+        let (Some(added), Some(deleted), Some(_)) = (cols.next(), cols.next(), cols.next()) else {
             continue;
         };
-        let count = |s: &str| {
-            if s == "-" {
+        let count = |part: &str| {
+            if part == "-" {
                 Some(0)
-            } else if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) {
-                s.parse::<usize>().ok()
+            } else if !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()) {
+                part.parse::<usize>().ok()
             } else {
                 None
             }
         };
-        let (Some(a), Some(d)) = (count(a), count(d)) else {
+        let (Some(added), Some(deleted)) = (count(added), count(deleted)) else {
             continue;
         };
         total.files += 1;
-        total.added += a;
-        total.deleted += d;
+        total.added += added;
+        total.deleted += deleted;
     }
 
     total

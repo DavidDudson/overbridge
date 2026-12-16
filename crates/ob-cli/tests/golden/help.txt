@@ -30,15 +30,15 @@ Setup
                                                 and lines before and after, per noise kind; --turn shows only what the last agent turn changed;
                                                 --full renders everything via difftastic (else delta);
                                                 --relaxed keeps diff.relaxed-context lines around a change, not diff.context (default 1);
-                                                the header gives files changed and +/- lines; printed once (--toggle flips the view diff-pane and diff-viewer keep)
+                                                the header gives files changed and +/- lines; printed once (--toggle flips the view diff pane and diff viewer keep)
                                                 (--focused is accepted and does nothing: it is the default)
-  overbridge open-file <file> --editor|--web    open a file in the editor (zed://) or at HEAD on GitHub
-  overbridge diff-pane [--ws name]              the tab's diff column: the branch scope in less (q refreshes), the turn scope in the live diff-viewer; t flips between them
+  overbridge diff open <file> --editor|--web    open a file in the editor (zed://) or at HEAD on GitHub
+  overbridge diff pane [--ws name]              the tab's diff column: the branch scope in less (q refreshes), the turn scope in the live diff viewer; t flips between them
   overbridge turns [--ws name]               the turns panel above Claude (a row per turn; the cursor points the diff column at that turn; space expands, e opens the editor)
-  overbridge diff-panel toggle|close ...     open the targeted diff panel (one edit, or one turn) in the diff column, or close it; Esc closes it too
-  overbridge diff-focus <file> [--open] [--ws name] tell a running diff-viewer a file just changed: it reads git again and jumps to it; [ and ] there step back and forward
+  overbridge diff panel toggle|close ...     open the targeted diff panel (one edit, or one turn) in the diff column, or close it; Esc closes it too
+  overbridge diff focus <file> [--open] [--ws name] tell a running diff viewer a file just changed: it reads git again and jumps to it; [ and ] there step back and forward
                                                 through the recent ones
-  overbridge diff-viewer [--ws name] [--pane]   the tab's diff column (--pane: q refreshes, never closes) and the diff overlay (D): a file list beside one scrolling side-by-side diff (--pane: the diff alone, inline); the list jumps to a file;
+  overbridge diff viewer [--ws name] [--pane]   the tab's diff column (--pane: q refreshes, never closes) and the diff overlay (D): a file list beside one scrolling side-by-side diff (--pane: the diff alone, inline); the list jumps to a file;
                                                 v focused/full, s summary, c relaxed context, t turn/branch, q closes
   overbridge sidebar [--ws name|@tab]           tab sidebar pane (run by the generated layout)
   overbridge serve                              the one long-running process that owns network refreshes and the shared

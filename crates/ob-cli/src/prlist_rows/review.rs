@@ -7,9 +7,13 @@ use super::{
     count_threads, cut_short, exact, object, owned, pending_checks, reviewer_statuses, text,
 };
 
-fn review_strings(o: &Obj, keys: &[&str]) -> Result<(), Bad> {
-    for k in keys {
-        if o.get(*k).is_some_and(|v| !v.is_string() && !v.is_null()) {
+/// A string member of a review-search node: absent and null are the same to TypeScript, any other type is left to it.
+fn review_strings(obj: &Obj, keys: &[&str]) -> Result<(), Bad> {
+    for key_k in keys {
+        if obj
+            .get(*key_k)
+            .is_some_and(|val| !val.is_string() && !val.is_null())
+        {
             return Err(Bad::Unsupported);
         }
     }
@@ -21,9 +25,9 @@ fn review_strings(o: &Obj, keys: &[&str]) -> Result<(), Bad> {
 fn login_of(author: Option<&Value>) -> Result<Option<String>, Bad> {
     match author {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::Object(a)) => match a.get("login") {
+        Some(Value::Object(arg)) => match arg.get("login") {
             None | Some(Value::Null) => Ok(None),
-            Some(Value::String(s)) => Ok(Some(s.clone())),
+            Some(Value::String(string)) => Ok(Some(string.clone())),
             Some(_) => Err(Bad::Unsupported),
         },
         Some(_) => Err(Bad::Unsupported),
@@ -34,17 +38,17 @@ fn login_of(author: Option<&Value>) -> Result<Option<String>, Bad> {
 fn raw_nodes(connection: Option<&Value>) -> Result<Vec<&Value>, Bad> {
     match connection {
         None | Some(Value::Null) => Ok(Vec::new()),
-        Some(Value::Object(c)) => match c.get("nodes") {
+        Some(Value::Object(ch)) => match ch.get("nodes") {
             None | Some(Value::Null) => Ok(Vec::new()),
-            Some(Value::Array(a)) => Ok(a.iter().collect()),
+            Some(Value::Array(arg)) => Ok(arg.iter().collect()),
             Some(_) => Err(Bad::Unsupported),
         },
         Some(_) => Err(Bad::Unsupported),
     }
 }
 
-pub(super) fn raw_object(v: &Value) -> Result<&Obj, Bad> {
-    v.as_object().ok_or(Bad::Unsupported)
+fn raw_object(val: &Value) -> Result<&Obj, Bad> {
+    val.as_object().ok_or(Bad::Unsupported)
 }
 
 /// `requestedOf`: whether `me` is named directly, and the teams that are.
@@ -52,27 +56,27 @@ fn requested_of(node: &Obj, me: &str) -> Result<(bool, Vec<String>), Bad> {
     let mut direct = false;
     let mut teams = Vec::new();
 
-    for n in raw_nodes(node.get("reviewRequests"))? {
-        let r = match raw_object(n)?.get("requestedReviewer") {
+    for name_n in raw_nodes(node.get("reviewRequests"))? {
+        let result = match raw_object(name_n)?.get("requestedReviewer") {
             None | Some(Value::Null) => continue,
-            Some(r) => raw_object(r)?,
+            Some(result) => raw_object(result)?,
         };
 
-        review_strings(r, &["login", "slug"])?;
+        review_strings(result, &["login", "slug"])?;
 
-        if let Some(login) = text(r, "login") {
+        if let Some(login) = text(result, "login") {
             if !login.is_ascii() || !me.is_ascii() {
                 return Err(Bad::Unsupported);
             }
             direct |= login.eq_ignore_ascii_case(me);
         }
 
-        if let Some(slug) = text(r, "slug").filter(|s| !s.is_empty()) {
-            let org = match r.get("organization") {
+        if let Some(slug) = text(result, "slug").filter(|string| !string.is_empty()) {
+            let org = match result.get("organization") {
                 None | Some(Value::Null) => String::new(),
-                Some(Value::Object(o)) => {
-                    review_strings(o, &["login"])?;
-                    owned(o, "login").unwrap_or_default()
+                Some(Value::Object(obj)) => {
+                    review_strings(obj, &["login"])?;
+                    owned(obj, "login").unwrap_or_default()
                 }
                 Some(_) => return Err(Bad::Unsupported),
             };
@@ -88,11 +92,11 @@ fn requested_of(node: &Obj, me: &str) -> Result<(bool, Vec<String>), Bad> {
 fn raw_checks(rollup: &Obj) -> Result<Vec<Check>, Bad> {
     raw_nodes(rollup.get("contexts"))?
         .into_iter()
-        .map(|n| {
-            let n = raw_object(n)?;
+        .map(|name_n| {
+            let name_n = raw_object(name_n)?;
 
             review_strings(
-                n,
+                name_n,
                 &[
                     "name",
                     "context",
@@ -104,11 +108,11 @@ fn raw_checks(rollup: &Obj) -> Result<Vec<Check>, Bad> {
             )?;
 
             // a null status is defined to TypeScript, which then reads it as a finished check run
-            if n.get("status").is_some_and(|v| !v.is_string()) {
+            if name_n.get("status").is_some_and(|val| !val.is_string()) {
                 return Err(Bad::Unsupported);
             }
 
-            Ok(check_of(n))
+            Ok(check_of(name_n))
         })
         .collect()
 }
@@ -121,9 +125,9 @@ fn raw_rollup(node: &Obj) -> Result<Option<&Obj>, Bad> {
 
     match first.get("commit") {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::Object(c)) => match c.get("statusCheckRollup") {
+        Some(Value::Object(ch)) => match ch.get("statusCheckRollup") {
             None | Some(Value::Null) => Ok(None),
-            Some(Value::Object(r)) => Ok(Some(r)),
+            Some(Value::Object(result)) => Ok(Some(result)),
             Some(_) => Err(Bad::Unsupported),
         },
         Some(_) => Err(Bad::Unsupported),
@@ -134,9 +138,9 @@ fn raw_rollup(node: &Obj) -> Result<Option<&Obj>, Bad> {
 fn raw_view(node: &Obj, checks: Vec<Check>, threads: &[Thread]) -> Result<View, Bad> {
     let mut requests = Vec::new();
 
-    for n in raw_nodes(node.get("reviewRequests"))? {
-        if let Some(Value::Object(r)) = raw_object(n)?.get("requestedReviewer")
-            && let Some(login) = text(r, "login").filter(|l| !l.is_empty())
+    for name_n in raw_nodes(node.get("reviewRequests"))? {
+        if let Some(Value::Object(result)) = raw_object(name_n)?.get("requestedReviewer")
+            && let Some(login) = text(result, "login").filter(|line| !line.is_empty())
         {
             requests.push(Request {
                 login: Some(login.to_owned()),
@@ -146,34 +150,34 @@ fn raw_view(node: &Obj, checks: Vec<Check>, threads: &[Thread]) -> Result<View, 
     }
     let mut reviews = Vec::new();
 
-    for n in raw_nodes(node.get("latestReviews"))? {
-        let n = raw_object(n)?;
+    for name_n in raw_nodes(node.get("latestReviews"))? {
+        let name_n = raw_object(name_n)?;
 
-        review_strings(n, &["state", "submittedAt", "url"])?;
+        review_strings(name_n, &["state", "submittedAt", "url"])?;
         reviews.push(Review {
             author: Author {
-                login: login_of(n.get("author"))?,
+                login: login_of(name_n.get("author"))?,
                 kind: None,
             },
-            state: owned(n, "state"),
-            submitted_at: owned(n, "submittedAt"),
-            url: owned(n, "url"),
+            state: owned(name_n, "state"),
+            submitted_at: owned(name_n, "submittedAt"),
+            url: owned(name_n, "url"),
         });
     }
     let mut comments = Vec::new();
 
-    for n in raw_nodes(node.get("comments"))? {
-        let n = raw_object(n)?;
+    for name_n in raw_nodes(node.get("comments"))? {
+        let name_n = raw_object(name_n)?;
 
-        review_strings(n, &["body", "createdAt", "url"])?;
+        review_strings(name_n, &["body", "createdAt", "url"])?;
         comments.push(Comment {
             author: Author {
-                login: login_of(n.get("author"))?,
+                login: login_of(name_n.get("author"))?,
                 kind: None,
             },
-            body: owned(n, "body"),
-            created_at: owned(n, "createdAt"),
-            url: owned(n, "url"),
+            body: owned(name_n, "body"),
+            created_at: owned(name_n, "createdAt"),
+            url: owned(name_n, "url"),
         });
     }
     let counts = count_threads(threads);
@@ -192,13 +196,13 @@ fn raw_view(node: &Obj, checks: Vec<Check>, threads: &[Thread]) -> Result<View, 
 fn raw_threads(node: &Obj) -> Result<Vec<Thread>, Bad> {
     let mut threads = Vec::new();
 
-    for t in raw_nodes(node.get("reviewThreads"))? {
-        let t = raw_object(t)?;
-        let Some(Value::Bool(resolved)) = t.get("isResolved") else {
+    for item in raw_nodes(node.get("reviewThreads"))? {
+        let item = raw_object(item)?;
+        let Some(Value::Bool(resolved)) = item.get("isResolved") else {
             return Err(Bad::Unsupported);
         };
-        let login = match raw_nodes(t.get("comments"))?.into_iter().next() {
-            Some(Value::Object(c)) => login_of(c.get("author"))?,
+        let login = match raw_nodes(item.get("comments"))?.into_iter().next() {
+            Some(Value::Object(ch)) => login_of(ch.get("author"))?,
             None | Some(Value::Null) => None,
             Some(_) => return Err(Bad::Unsupported),
         };
@@ -217,30 +221,33 @@ fn raw_threads(node: &Obj) -> Result<Vec<Thread>, Bad> {
 fn reviews_of(node: &Obj) -> Result<Vec<Value>, Bad> {
     let mut out = Vec::new();
 
-    for n in raw_nodes(node.get("latestReviews"))? {
-        let n = raw_object(n)?;
+    for name_n in raw_nodes(node.get("latestReviews"))? {
+        let name_n = raw_object(name_n)?;
         let mut review = Obj::new();
 
         review.insert(
             "author".into(),
-            json!(login_of(n.get("author"))?.unwrap_or_default()),
+            json!(login_of(name_n.get("author"))?.unwrap_or_default()),
         );
-        review.insert("state".into(), json!(owned(n, "state").unwrap_or_default()));
+        review.insert(
+            "state".into(),
+            json!(owned(name_n, "state").unwrap_or_default()),
+        );
 
-        if let Some(at) = owned(n, "submittedAt").filter(|a| !a.is_empty()) {
+        if let Some(at) = owned(name_n, "submittedAt").filter(|arg| !arg.is_empty()) {
             review.insert("submittedAt".into(), json!(at));
         }
-        let oid = match n.get("commit") {
+        let oid = match name_n.get("commit") {
             None | Some(Value::Null) => None,
-            Some(Value::Object(c)) => match c.get("oid") {
+            Some(Value::Object(ch)) => match ch.get("oid") {
                 None | Some(Value::Null) => None,
-                Some(Value::String(s)) => Some(s.as_str()),
+                Some(Value::String(string)) => Some(string.as_str()),
                 Some(_) => return Err(Bad::Unsupported),
             },
             Some(_) => return Err(Bad::Unsupported),
         };
 
-        if let Some(oid) = oid.filter(|o| !o.is_empty()) {
+        if let Some(oid) = oid.filter(|obj| !obj.is_empty()) {
             review.insert("commit".into(), json!(oid));
         }
         out.push(Value::Object(review));
@@ -250,7 +257,7 @@ fn reviews_of(node: &Obj) -> Result<Vec<Value>, Bad> {
 }
 
 /// `rowFromNode`: one review-search node as a row.
-pub(super) fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
+fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     review_strings(
         node,
         &[
@@ -264,15 +271,15 @@ pub(super) fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     let (direct, teams) = requested_of(node, me)?;
     let rollup = raw_rollup(node)?;
 
-    if let Some(r) = rollup {
-        review_strings(r, &["state"])?;
+    if let Some(result) = rollup {
+        review_strings(result, &["state"])?;
     }
-    let state = rollup.and_then(|r| owned(r, "state"));
+    let state = rollup.and_then(|result| owned(result, "state"));
     let checks = rollup.map_or(Ok(Vec::new()), raw_checks)?;
     let view = raw_view(node, checks, &raw_threads(node)?)?;
     let url = text(node, "url").ok_or(Bad::Unsupported)?;
     let repo = object(node.get("repository"))
-        .and_then(|r| owned(r, "nameWithOwner"))
+        .and_then(|result| owned(result, "nameWithOwner"))
         .ok_or(Bad::Unsupported)?;
     let number = exact(
         node.get("number")
@@ -308,11 +315,11 @@ pub(super) fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
         json!(if is_direct { "direct" } else { "team" }),
     );
 
-    if let Some(v) = text(node, "headRefOid").filter(|v| !v.is_empty()) {
-        row.insert("head".into(), json!(v));
+    if let Some(val) = text(node, "headRefOid").filter(|val| !val.is_empty()) {
+        row.insert("head".into(), json!(val));
     }
 
-    if rollup.is_some_and(|r| cut_short(r.get("contexts"), "hasNextPage")) {
+    if rollup.is_some_and(|result| cut_short(result.get("contexts"), "hasNextPage")) {
         row.insert("checksCut".into(), json!(true));
     }
 
@@ -325,8 +332,8 @@ pub(super) fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
         ("branch", "headRefName"),
         ("base", "baseRefName"),
     ] {
-        if let Some(v) = text(node, from).filter(|v| !v.is_empty()) {
-            row.insert(key.into(), json!(v));
+        if let Some(val) = text(node, from).filter(|val| !val.is_empty()) {
+            row.insert(key.into(), json!(val));
         }
     }
 
@@ -338,8 +345,8 @@ pub(super) fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
         Some(_) => return Err(Bad::Unsupported),
     }
 
-    if let Some(v) = text(node, "reviewDecision").filter(|v| !v.is_empty()) {
-        row.insert("decision".into(), json!(v));
+    if let Some(val) = text(node, "reviewDecision").filter(|val| !val.is_empty()) {
+        row.insert("decision".into(), json!(val));
     }
 
     if !is_direct {
@@ -352,4 +359,35 @@ pub(super) fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     }
 
     Ok(Value::Object(row))
+}
+
+/// `rowsFromReviews`: rows from one review search's reply.
+pub fn rows_from_reviews(out: &str, me: &str) -> Result<Vec<Value>, Bad> {
+    let Ok(body) = serde_json::from_str::<Value>(out) else {
+        return Err(Bad::Unsupported);
+    };
+    let list = match body
+        .get("data")
+        .and_then(|dir| dir.get("search"))
+        .and_then(|string| string.get("nodes"))
+    {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(arg)) => arg.iter().collect(),
+        Some(_) => return Err(Bad::Unsupported),
+    };
+    let mut rows = Vec::new();
+
+    for name_n in list {
+        let name_n = raw_object(name_n)?;
+        let numbered = matches!(name_n.get("number"), Some(Value::Number(_)));
+        let repository = name_n
+            .get("repository")
+            .is_some_and(|result| !result.is_null());
+
+        if numbered && repository {
+            rows.push(review_row(name_n, me)?);
+        }
+    }
+
+    Ok(rows)
 }

@@ -57,9 +57,9 @@ const KINDS: [&str; 18] = [
 /// `ws` as a file name: anything outside `[A-Za-z0-9_@.-]` becomes `_`.
 pub fn safe_name(ws: &str) -> String {
     ws.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '_' | '@' | '.' | '-') {
-                c
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '@' | '.' | '-') {
+                ch
             } else {
                 '_'
             }
@@ -79,8 +79,8 @@ pub fn workspaces(dir: &Path) -> Vec<String> {
     };
     let mut names: Vec<String> = entries
         .filter_map(Result::ok)
-        .filter_map(|e| e.file_name().into_string().ok())
-        .filter_map(|f| f.strip_suffix(".jsonl").map(str::to_owned))
+        .filter_map(|err| err.file_name().into_string().ok())
+        .filter_map(|func| func.strip_suffix(".jsonl").map(str::to_owned))
         .collect();
     names.sort();
     names
@@ -94,7 +94,7 @@ pub fn for_each(
     ws: &str,
     since: f64,
     needle: Option<&str>,
-    mut f: impl FnMut(&Line<'_>),
+    mut func: impl FnMut(&Line<'_>),
 ) {
     let Ok(file) = File::open(file_for(dir, ws)) else {
         return;
@@ -107,22 +107,24 @@ pub fn for_each(
         match reader.read_until(b'\n', &mut buf) {
             Ok(0) => break,
             Ok(_) => {}
-            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(err) if err.kind() == ErrorKind::Interrupted => continue,
             Err(_) => break,
         }
         // invalid UTF-8 becomes U+FFFD, as Node decodes it, so one torn line costs one record
         let decoded = String::from_utf8_lossy(&buf);
         let text = decoded.trim_end();
         // a backslash may escape part of the needle (an escaped letter of the kind), so such a line is parsed, not skipped
-        if text.is_empty() || needle.is_some_and(|n| !text.contains(n) && !text.contains('\\')) {
+        if text.is_empty()
+            || needle.is_some_and(|count| !text.contains(count) && !text.contains('\\'))
+        {
             continue;
         }
         let Ok(line) = serde_json::from_str::<Line<'_>>(text) else {
             continue;
         };
-        let known = line.kind.as_deref().is_some_and(|k| KINDS.contains(&k));
+        let known = line.kind.as_deref().is_some_and(|key| KINDS.contains(&key));
         if known && line.at.is_some_and(|at| at >= since) {
-            f(&line);
+            func(&line);
         }
     }
 }
@@ -143,7 +145,7 @@ pub fn read_records(dir: &Path, ws: &str, since: f64) -> Vec<Record> {
         match reader.read_until(b'\n', &mut buf) {
             Ok(0) => break,
             Ok(_) => {}
-            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(err) if err.kind() == ErrorKind::Interrupted => continue,
             Err(_) => break,
         }
         let decoded = String::from_utf8_lossy(&buf);
@@ -175,9 +177,9 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let record = r#"{"kind":"\u0063laude","at":1}"#;
         fs::write(file_for(dir.path(), "w"), format!("{record}\n"))?;
-        let mut n = 0;
-        for_each(dir.path(), "w", 0.0, Some("\"claude\""), |_| n += 1);
-        assert_eq!(n, 1);
+        let mut count = 0;
+        for_each(dir.path(), "w", 0.0, Some("\"claude\""), |_| count += 1);
+        assert_eq!(count, 1);
         Ok(())
     }
 
@@ -190,7 +192,7 @@ mod tests {
         bytes.extend_from_slice(b"\"}\n{\"kind\":\"claude\",\"at\":3}\n");
         fs::write(file_for(dir.path(), "w"), bytes)?;
         let mut ats = Vec::new();
-        for_each(dir.path(), "w", 0.0, None, |l| ats.push(l.at));
+        for_each(dir.path(), "w", 0.0, None, |last| ats.push(last.at));
         assert_eq!(ats, vec![Some(1.0), Some(2.0), Some(3.0)]);
         Ok(())
     }
@@ -203,7 +205,7 @@ mod tests {
             "{\"kind\":\"claude\",\"at\":5,\"event\":\"Stop\"}\nnot json\n{\"kind\":\"mystery\",\"at\":9}\n{\"kind\":\"claude\",\"event\":\"Stop\"}\n{\"kind\":\"claude\",\"at\":1}\n\n",
         )?;
         let mut seen = Vec::new();
-        for_each(dir.path(), "w", 2.0, None, |l| seen.push(l.at));
+        for_each(dir.path(), "w", 2.0, None, |last| seen.push(last.at));
         assert_eq!(seen, vec![Some(5.0)]);
         assert_eq!(workspaces(dir.path()), vec!["w".to_owned()]);
         Ok(())

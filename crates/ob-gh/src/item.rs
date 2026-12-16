@@ -146,7 +146,7 @@ impl GhItem {
     #[must_use]
     pub fn to_object(&self) -> Map<String, Value> {
         match serde_json::to_value(self) {
-            Ok(Value::Object(m)) => m,
+            Ok(Value::Object(map)) => map,
             _ => Map::new(),
         }
     }
@@ -206,9 +206,9 @@ pub const DEFAULT_FIELDS: [&str; 7] = [
 pub fn pick(item: &GhItem, fields: &[String]) -> Map<String, Value> {
     let all = item.to_object();
     let mut out = Map::new();
-    for f in fields {
-        if let Some(v) = all.get(f) {
-            out.insert(f.clone(), v.clone());
+    for field in fields {
+        if let Some(value) = all.get(field) {
+            out.insert(field.clone(), value.clone());
         }
     }
     out
@@ -217,17 +217,17 @@ pub fn pick(item: &GhItem, fields: &[String]) -> Map<String, Value> {
 /// `2m`, `3h`, `4d`: an age for a line.
 #[must_use]
 pub fn age_text(ms: u64) -> String {
-    let s = (ms + 500) / 1000;
-    if s < 90 {
-        return format!("{s}s");
+    let secs = (ms + 500) / 1000;
+    if secs < 90 {
+        return format!("{secs}s");
     }
-    if s < 5400 {
-        return format!("{}m", (s + 30) / 60);
+    if secs < 5400 {
+        return format!("{}m", (secs + 30) / 60);
     }
-    if s < 172_800 {
-        format!("{}h", (s + 1800) / 3600)
+    if secs < 172_800 {
+        format!("{}h", (secs + 1800) / 3600)
     } else {
-        format!("{}d", (s + 43_200) / 86_400)
+        format!("{}d", (secs + 43_200) / 86_400)
     }
 }
 
@@ -239,7 +239,7 @@ pub fn item_line(item: &GhItem, live_state: bool) -> String {
     if item.is_draft == Some(true) {
         line.push_str(" draft");
     }
-    if let Some(closed) = item.closed_at.as_deref().filter(|c| !c.is_empty()) {
+    if let Some(closed) = item.closed_at.as_deref().filter(|day| !day.is_empty()) {
         line.push(' ');
         line.extend(closed.chars().take(10));
     }
@@ -248,16 +248,16 @@ pub fn item_line(item: &GhItem, live_state: bool) -> String {
         write!(line, " [{}]", item.labels.join(",")).unwrap_or_default();
     }
     if item.kind == ItemKind::Pr && (live_state || item.state == "OPEN") {
-        let q = |v: &Option<String>| v.clone().unwrap_or_else(|| "?".into());
+        let or_unknown = |value: &Option<String>| value.clone().unwrap_or_else(|| "?".into());
         write!(
             line,
             " checks:{} merge:{}/{} review:{} threads:{}",
-            q(&item.checks),
-            q(&item.mergeable),
-            q(&item.merge_state_status),
+            or_unknown(&item.checks),
+            or_unknown(&item.mergeable),
+            or_unknown(&item.merge_state_status),
             item.review_decision.as_deref().unwrap_or("NONE"),
             item.unresolved
-                .map_or_else(|| "?".into(), |n| n.to_string()),
+                .map_or_else(|| "?".into(), |count| count.to_string()),
         )
         .unwrap_or_default();
     }
@@ -271,15 +271,15 @@ pub fn linked_lines(items: &[Option<&GhItem>], asked: &[u64]) -> Vec<String> {
     items
         .iter()
         .zip(asked)
-        .map(|(item, n)| {
+        .map(|(item, asked_number)| {
             let Some(item) = item else {
-                return format!("#{n} not found");
+                return format!("#{asked_number} not found");
             };
             if item.kind == ItemKind::Pr {
                 let closes = match item.closes.as_deref() {
-                    Some(c) if !c.is_empty() => c
+                    Some(list) if !list.is_empty() => list
                         .iter()
-                        .map(|n| format!("#{n}"))
+                        .map(|number| format!("#{number}"))
                         .collect::<Vec<_>>()
                         .join(" "),
                     _ => "nothing".into(),
@@ -287,9 +287,9 @@ pub fn linked_lines(items: &[Option<&GhItem>], asked: &[u64]) -> Vec<String> {
                 return format!("#{} pr closes {closes}", item.number);
             }
             let by = match item.closed_by.as_deref() {
-                Some(c) if !c.is_empty() => c
+                Some(list) if !list.is_empty() => list
                     .iter()
-                    .map(|p| format!("#{} {}", p.number, p.state))
+                    .map(|pull| format!("#{} {}", pull.number, pull.state))
                     .collect::<Vec<_>>()
                     .join(", "),
                 _ => "no PR".into(),

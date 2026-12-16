@@ -4,7 +4,7 @@ use serde_json::json;
 fn records(items: &[Value]) -> Vec<Record> {
     items
         .iter()
-        .map(|v| serde_json::from_value(v.clone()).unwrap())
+        .map(|val| serde_json::from_value(val.clone()).unwrap())
         .collect()
 }
 
@@ -15,17 +15,17 @@ fn summary(items: &[Value]) -> Value {
 }
 
 fn claude(at: u64, event: &str, extra: &Value) -> Value {
-    let mut v = json!({"kind": "claude", "at": at, "event": event});
-    if let (Some(o), Some(e)) = (v.as_object_mut(), extra.as_object()) {
-        o.extend(e.clone());
+    let mut val = json!({"kind": "claude", "at": at, "event": event});
+    if let (Some(opts), Some(error)) = (val.as_object_mut(), extra.as_object()) {
+        opts.extend(error.clone());
     }
-    v
+    val
 }
 
 #[test]
 fn overlapping_calls_count_once_and_an_unfinished_turn_is_interrupted() {
     let call = |id: &str, label: Option<&str>| json!({"id": id, "tool": "Bash", "cls": "test", "label": label});
-    let s = summary(&[
+    let text = summary(&[
         claude(0, "UserPromptSubmit", &json!({"chars": 10})),
         claude(1000, "PreToolUse", &call("a", None)),
         claude(1500, "PreToolUse", &call("b", Some("bun test"))),
@@ -35,25 +35,25 @@ fn overlapping_calls_count_once_and_an_unfinished_turn_is_interrupted() {
         claude(6000, "Stop", &json!({})),
         claude(6000 + 1_800_001, "UserPromptSubmit", &json!({"auto": true})),
     ]);
-    assert_eq!(s["interrupted"], 1);
-    assert_eq!(s["toolMs"], 3000);
-    assert_eq!(s["turns"], 1);
-    assert_eq!(s["modelMs"], 0);
-    assert_eq!(s["awayMs"], 1_800_001);
-    assert_eq!(s["idleMs"], 0);
-    assert_eq!(s["tools"], json!({"Bash": {"count": 2, "ms": 4500}}));
-    assert_eq!(s["bash"], json!({"test": {"count": 2, "ms": 4500}}));
+    assert_eq!(text["interrupted"], 1);
+    assert_eq!(text["toolMs"], 3000);
+    assert_eq!(text["turns"], 1);
+    assert_eq!(text["modelMs"], 0);
+    assert_eq!(text["awayMs"], 1_800_001);
+    assert_eq!(text["idleMs"], 0);
+    assert_eq!(text["tools"], json!({"Bash": {"count": 2, "ms": 4500}}));
+    assert_eq!(text["bash"], json!({"test": {"count": 2, "ms": 4500}}));
     assert_eq!(
-        s["commands"].to_string(),
+        text["commands"].to_string(),
         r#"{"bun test":{"count":1,"ms":1500,"cls":"test","failed":0,"maxMs":1500,"ctx":0,"ctxN":0},"(test)":{"count":1,"ms":3000,"cls":"test","failed":0,"maxMs":3000,"ctx":0,"ctxN":0}}"#
     );
-    assert_eq!(s["human"]["prompts"], 2);
-    assert_eq!(s["human"]["auto"], 1);
+    assert_eq!(text["human"]["prompts"], 2);
+    assert_eq!(text["human"]["auto"], 1);
 }
 
 #[test]
 fn compaction_gaps_restart_on_a_new_conversation_and_a_declined_question_counts() {
-    let s = summary(&[
+    let text = summary(&[
         claude(1, "SessionStart", &json!({"source": "startup"})),
         claude(2, "PreCompact", &json!({"trigger": "manual"})),
         claude(3, "UserPromptSubmit", &json!({})),
@@ -69,17 +69,17 @@ fn compaction_gaps_restart_on_a_new_conversation_and_a_declined_question_counts(
         claude(14, "PreCompact", &json!({})),
     ]);
     assert_eq!(
-        s["compaction"],
+        text["compaction"],
         json!({"count": 3, "auto": 1, "manual": 1, "beforeSum": 0, "afterSum": 0, "measured": 0, "gapTurns": 1, "gaps": 1})
     );
-    assert_eq!(s["sessions"], 2);
-    assert_eq!(s["questions"], 1);
-    assert_eq!(s["questionMs"], 6);
-    assert_eq!(s["human"]["questionsAsked"], 1);
-    assert_eq!(s["human"]["questionsDeclined"], 1);
-    assert_eq!(s["toolFailures"], 1);
+    assert_eq!(text["sessions"], 2);
+    assert_eq!(text["questions"], 1);
+    assert_eq!(text["questionMs"], 6);
+    assert_eq!(text["human"]["questionsAsked"], 1);
+    assert_eq!(text["human"]["questionsDeclined"], 1);
+    assert_eq!(text["toolFailures"], 1);
     assert_eq!(
-        s["tools"],
+        text["tools"],
         json!({"AskUserQuestion": {"count": 1, "ms": 0}})
     );
 }
@@ -90,7 +90,7 @@ fn a_group_keeps_its_three_newest_distinct_command_lines() {
         json!({"kind": "check", "at": at, "repo": "r", "command": "just", "group": "check", "full": full,
                "cls": "test", "queuedMs": 5, "runMs": 100, "exit": exit, "killed": killed})
     };
-    let s = summary(&[
+    let text = summary(&[
         run(1, "a", 0, false),
         run(2, "b", 1, false),
         run(3, "a", 1, true),
@@ -98,19 +98,19 @@ fn a_group_keeps_its_three_newest_distinct_command_lines() {
         run(5, "d", 0, false),
     ]);
     assert_eq!(
-        s["groups"]["check"],
+        text["groups"]["check"],
         json!({"count": 5, "ms": 500, "failed": 1, "queuedMs": 25, "cls": "test", "maxMs": 100, "fulls": ["d", "c", "a"]})
     );
-    assert_eq!(s["checks"]["test"]["failed"], 1);
+    assert_eq!(text["checks"]["test"]["failed"], 1);
 }
 
 #[test]
 fn merging_sums_workspaces_and_keeps_the_first_seen_key_order() {
-    let a = summary(&[
+    let first = summary(&[
         claude(0, "UserPromptSubmit", &json!({})),
         claude(5, "Stop", &json!({})),
     ]);
-    assert_eq!(a["turns"], 1);
+    assert_eq!(first["turns"], 1);
     let one = fold(&[], None);
     let mut two = Summary::default();
     two.tools.entry("Read", Tally::default).bump(7.0);

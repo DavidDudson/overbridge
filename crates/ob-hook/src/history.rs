@@ -40,9 +40,9 @@ static NOT_FOUND: LazyLock<Regex> =
 /// `ws` as a file name: anything outside `[A-Za-z0-9_@.-]` becomes `_`.
 pub(crate) fn safe_name(ws: &str) -> String {
     ws.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '_' | '@' | '.' | '-') {
-                c
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '@' | '.' | '-') {
+                ch
             } else {
                 '_'
             }
@@ -68,9 +68,9 @@ pub(crate) fn append_trim(path: &Path, record: &Value, max: u64) -> std::io::Res
 
     append(path, std::slice::from_ref(record)).map_err(std::io::Error::other)?;
 
-    if fs::metadata(path).is_ok_and(|m| m.len() > max) {
+    if fs::metadata(path).is_ok_and(|modified_meta| modified_meta.len() > max) {
         let text = fs::read_to_string(path)?;
-        let lines: Vec<&str> = text.split('\n').filter(|l| !l.is_empty()).collect();
+        let lines: Vec<&str> = text.split('\n').filter(|line| !line.is_empty()).collect();
         let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
 
         fs::write(path, format!("{kept}\n"))?;
@@ -83,7 +83,7 @@ fn tool_of(event: &str, input: &Value) -> Option<String> {
     matches!(event, "PreToolUse" | "PostToolUse" | "PostToolUseFailure")
         .then(|| {
             str_field(input, "tool_name")
-                .filter(|t| !t.is_empty())
+                .filter(|text| !text.is_empty())
                 .map(str::to_owned)
         })
         .flatten()
@@ -91,20 +91,20 @@ fn tool_of(event: &str, input: &Value) -> Option<String> {
 
 /// The record for a hook payload, or `None` for an event that is not recorded.
 pub(crate) fn claude_record(input: &Value, at: u64) -> Option<Map<String, Value>> {
-    let event = str_field(input, "hook_event_name").filter(|e| RECORDED.contains(e))?;
+    let event = str_field(input, "hook_event_name").filter(|name| RECORDED.contains(name))?;
     let tool = tool_of(event, input);
     let tool_input = input.get("tool_input").unwrap_or(&Value::Null);
     let command = tool
         .as_deref()
-        .filter(|t| *t == "Bash")
+        .filter(|tool| *tool == "Bash")
         .and_then(|_| str_field(tool_input, "command"));
     let skill = tool
         .as_deref()
-        .filter(|t| *t == "Skill")
+        .filter(|tool| *tool == "Skill")
         .and_then(|_| str_field(tool_input, "skill"))
-        .map(|s| cut(s, 80));
+        .map(|text| cut(text, 80));
     let label = match command {
-        Some(command) => Some(bash_label(command)).filter(|l| !l.is_empty()),
+        Some(command) => Some(bash_label(command)).filter(|line| !line.is_empty()),
         None => skill,
     };
     let mut record = Map::new();
@@ -116,7 +116,7 @@ pub(crate) fn claude_record(input: &Value, at: u64) -> Option<Map<String, Value>
     if let Some(tool) = &tool {
         record.insert("tool".into(), tool.as_str().into());
 
-        if let Some(id) = str_field(input, "tool_use_id").filter(|i| !i.is_empty()) {
+        if let Some(id) = str_field(input, "tool_use_id").filter(|index| !index.is_empty()) {
             record.insert("id".into(), id.into());
         }
     }
@@ -130,13 +130,13 @@ pub(crate) fn claude_record(input: &Value, at: u64) -> Option<Map<String, Value>
     }
 
     if matches!(event, "SessionStart" | "UserPromptSubmit" | "Stop")
-        && let Some(session) = str_field(input, "session_id").filter(|s| !s.is_empty())
+        && let Some(session) = str_field(input, "session_id").filter(|text| !text.is_empty())
     {
         record.insert("session".into(), session.into());
     }
 
     if event == "UserPromptSubmit"
-        && let Some(prompt) = str_field(input, "prompt").filter(|p| !p.is_empty())
+        && let Some(prompt) = str_field(input, "prompt").filter(|text| !text.is_empty())
     {
         record.insert("chars".into(), js::utf16_len(prompt).into());
 
@@ -146,29 +146,29 @@ pub(crate) fn claude_record(input: &Value, at: u64) -> Option<Map<String, Value>
     }
 
     if event == "Notification"
-        && let Some(kind) = str_field(input, "notification_type").filter(|s| !s.is_empty())
+        && let Some(kind) = str_field(input, "notification_type").filter(|text| !text.is_empty())
     {
         record.insert("ntype".into(), kind.into());
     }
 
     if event == "SessionStart"
-        && let Some(source) = str_field(input, "source").filter(|s| !s.is_empty())
+        && let Some(source) = str_field(input, "source").filter(|text| !text.is_empty())
     {
         record.insert("source".into(), cut(source, 20).into());
     }
 
     if matches!(event, "PreCompact" | "PostCompact")
-        && let Some(trigger) = str_field(input, "trigger").filter(|s| !s.is_empty())
+        && let Some(trigger) = str_field(input, "trigger").filter(|text| !text.is_empty())
     {
         record.insert("trigger".into(), cut(trigger, 20).into());
     }
 
     if matches!(event, "SubagentStart" | "SubagentStop")
-        && let Some(agent) = str_field(input, "agent_id").filter(|s| !s.is_empty())
+        && let Some(agent) = str_field(input, "agent_id").filter(|text| !text.is_empty())
     {
         record.insert("agent".into(), cut(agent, 80).into());
 
-        if let Some(kind) = str_field(input, "agent_type").filter(|s| !s.is_empty()) {
+        if let Some(kind) = str_field(input, "agent_type").filter(|text| !text.is_empty()) {
             record.insert("atype".into(), cut(kind, 80).into());
         }
     }
@@ -208,7 +208,9 @@ pub(crate) fn enrich(
             record.insert("pipes".into(), pattern.pipes.into());
         }
 
-        if let Some(script) = script_profile(command).and_then(|s| serde_json::to_value(s).ok()) {
+        if let Some(script) =
+            script_profile(command).and_then(|profile| serde_json::to_value(profile).ok())
+        {
             record.insert("script".into(), script);
         }
     }
@@ -230,8 +232,8 @@ pub(crate) fn enrich(
     if event == "PostToolUseFailure" {
         let error = str_field(input, "error");
 
-        if let Some(size) =
-            output_size(error.map(|e| Value::String(e.to_owned())).as_ref()).filter(|s| s.out > 0)
+        if let Some(size) = output_size(error.map(|error| Value::String(error.to_owned())).as_ref())
+            .filter(|size| size.out > 0)
         {
             record.insert("out".into(), size.out.into());
         }
@@ -334,8 +336,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("h/w.jsonl");
 
-        for n in 0..6 {
-            append_trim(&path, &json!({"n": n}), 40).unwrap();
+        for step in 0..6 {
+            append_trim(&path, &json!({"n": step}), 40).unwrap();
         }
 
         let text = fs::read_to_string(&path).unwrap();

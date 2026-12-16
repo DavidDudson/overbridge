@@ -65,7 +65,7 @@ impl Limiter {
             }
         };
 
-        if let Some(waker) = next.and_then(|s| lock(&s.waker).take()) {
+        if let Some(waker) = next.and_then(|candidate| lock(&candidate.waker).take()) {
             waker.wake();
         }
     }
@@ -128,7 +128,7 @@ impl Drop for Acquire {
         };
         let granted = {
             let mut state = lock(&self.limiter.state);
-            state.waiting.retain(|s| !Arc::ptr_eq(s, &slot));
+            state.waiting.retain(|waiting| !Arc::ptr_eq(waiting, &slot));
 
             slot.granted.load(Ordering::SeqCst)
         };

@@ -47,7 +47,7 @@ impl State {
             Self::End,
         ]
         .into_iter()
-        .find(|s| s.as_str() == text)
+        .find(|known| known.as_str() == text)
     }
 
     /// A recorded state older than this is dropped (`STALE_MS`); `end` never goes stale.
@@ -81,7 +81,7 @@ pub(crate) fn agent_file(meta: &Path, ws: &str) -> PathBuf {
 pub(crate) fn is_blocking(kind: Option<&str>, message: Option<&str>) -> bool {
     match kind {
         Some(kind) => BLOCKING.contains(&kind),
-        None => !message.is_some_and(|m| test(&IDLE_MESSAGE, m)),
+        None => !message.is_some_and(|text| test(&IDLE_MESSAGE, text)),
     }
 }
 
@@ -117,13 +117,13 @@ pub(crate) fn waiting_tool(input: &Value) -> Option<String> {
     let message = str_field(input, "message").unwrap_or("");
     let named = PERMISSION_TOOL
         .find(message)
-        .and_then(|m| group(&m, message, 1))
+        .and_then(|found| group(&found, message, 1))
         .map(str::to_owned);
 
     [str_field(input, "tool_name").map(str::to_owned), named]
         .into_iter()
         .flatten()
-        .find(|t| is_tool_name(t))
+        .find(|tool| is_tool_name(tool))
 }
 
 /// What a write changes about the card besides its state.
@@ -168,8 +168,8 @@ pub(crate) fn activity_action(event: &str, input: &Value) -> Option<Call> {
     }
 }
 
-fn number(v: &Value, key: &str) -> Option<u64> {
-    v.get(key).and_then(Value::as_u64)
+fn number(value: &Value, key: &str) -> Option<u64> {
+    value.get(key).and_then(Value::as_u64)
 }
 
 fn subagents_running(meta: &Path, ws: &str, now: u64) -> bool {
@@ -178,13 +178,14 @@ fn subagents_running(meta: &Path, ws: &str, now: u64) -> bool {
         return false;
     };
 
-    entries.flatten().any(|e| {
-        e.metadata()
-            .and_then(|m| m.modified())
+    entries.flatten().any(|entry| {
+        entry
+            .metadata()
+            .and_then(|modified_meta| modified_meta.modified())
             .ok()
-            .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
-            .and_then(|d| u64::try_from(d.as_millis()).ok())
-            .is_some_and(|m| now.saturating_sub(m) < SUBAGENT_MAX_MS)
+            .and_then(|modified_at| modified_at.duration_since(SystemTime::UNIX_EPOCH).ok())
+            .and_then(|duration| u64::try_from(duration.as_millis()).ok())
+            .is_some_and(|modified_meta| now.saturating_sub(modified_meta) < SUBAGENT_MAX_MS)
     })
 }
 
@@ -227,27 +228,27 @@ pub(crate) fn record_state(
     let file = agent_file(meta, ws);
     let old: Option<Value> = fs::read(&file)
         .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
+        .and_then(|block| serde_json::from_slice(&block).ok())
         .filter(Value::is_object);
     let same = old
         .as_ref()
-        .filter(|o| o.get("state").and_then(Value::as_str) == Some(state.as_str()));
-    let old_at = same.and_then(|o| number(o, "at")).unwrap_or(0);
-    let since = same.map_or(now, |o| number(o, "since").unwrap_or(old_at));
-    let old_bg = same.is_some_and(|o| {
-        o.get("bg")
+        .filter(|old| old.get("state").and_then(Value::as_str) == Some(state.as_str()));
+    let old_at = same.and_then(|old| number(old, "at")).unwrap_or(0);
+    let since = same.map_or(now, |old| number(old, "since").unwrap_or(old_at));
+    let old_bg = same.is_some_and(|old| {
+        old.get("bg")
             .and_then(Value::as_array)
-            .is_some_and(|b| !b.is_empty())
+            .is_some_and(|background| !background.is_empty())
     });
     let old_goal = old
         .as_ref()
-        .and_then(|o| str_field(o, "goal"))
+        .and_then(|old| str_field(old, "goal"))
         .map(str::to_owned);
     let old_action = old
         .as_ref()
-        .and_then(|o| str_field(o, "action"))
+        .and_then(|old| str_field(old, "action"))
         .map(str::to_owned);
-    let old_action_since = old.as_ref().and_then(|o| number(o, "actionSince"));
+    let old_action_since = old.as_ref().and_then(|old| number(old, "actionSince"));
 
     let keeps = matches!(state, State::Busy | State::Waiting);
     let kept = Kept {
@@ -312,11 +313,11 @@ pub(crate) fn record_state(
         record.insert("tool".into(), tool.into());
     }
 
-    if let Some(goal) = kept.goal.filter(|g| !g.is_empty()) {
+    if let Some(goal) = kept.goal.filter(|goal| !goal.is_empty()) {
         record.insert("goal".into(), goal.into());
     }
 
-    if let Some(action) = kept.action.filter(|a| !a.is_empty()) {
+    if let Some(action) = kept.action.filter(|action| !action.is_empty()) {
         record.insert("action".into(), action.into());
 
         if let Some(since) = kept.action_since {

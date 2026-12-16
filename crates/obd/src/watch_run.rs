@@ -67,8 +67,8 @@ pub fn status_path(meta: &Path) -> PathBuf {
 /// Publish the marker with a fresh heartbeat.
 pub fn write_marker(meta: &Path, pid: u32, at: u64) {
     let text = json!({ "pid": pid, "at": at }).to_string();
-    if let Err(e) = write_atomic(&marker_path(meta), text.as_bytes()) {
-        tracing::warn!(error = %e, "could not write the watch marker");
+    if let Err(err) = write_atomic(&marker_path(meta), text.as_bytes()) {
+        tracing::warn!(error = %err, "could not write the watch marker");
     }
 }
 
@@ -76,8 +76,8 @@ pub fn write_marker(meta: &Path, pid: u32, at: u64) {
 pub fn clear_marker(meta: &Path, pid: u32) {
     let ours = std::fs::read_to_string(marker_path(meta))
         .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .is_some_and(|v| v.get("pid").and_then(Value::as_u64) == Some(u64::from(pid)));
+        .and_then(|ticket| serde_json::from_str::<Value>(&ticket).ok())
+        .is_some_and(|value| value.get("pid").and_then(Value::as_u64) == Some(u64::from(pid)));
     if ours {
         let _removed = std::fs::remove_file(marker_path(meta));
     }
@@ -86,7 +86,9 @@ pub fn clear_marker(meta: &Path, pid: u32) {
 fn epoch_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        .map_or(0, |data| {
+            u64::try_from(data.as_millis()).unwrap_or(u64::MAX)
+        })
 }
 
 /// Run `argv` for at most `ms`, with `input` on stdin; what it printed when it exited 0.
@@ -100,7 +102,7 @@ fn exec(rt: &Handle, argv: &[String], input: &str, ms: u64) -> Result<String, St
             .stderr(Stdio::null())
             .kill_on_drop(true)
             .spawn()
-            .map_err(|e| format!("could not start {program}: {e}"))?;
+            .map_err(|err| format!("could not start {program}: {err}"))?;
         let stdin = child.stdin.take();
         let run = async {
             if let Some(mut stdin) = stdin {
@@ -114,7 +116,7 @@ fn exec(rt: &Handle, argv: &[String], input: &str, ms: u64) -> Result<String, St
             .await
             .ok()
             .ok_or_else(|| format!("{program} took longer than {}s", ms / 1000))?
-            .map_err(|e| e.to_string())?;
+            .map_err(|err| err.to_string())?;
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())
         } else {
@@ -182,7 +184,7 @@ fn read_facts(meta: &Path) -> Result<Value, String> {
     let root = meta.parent().ok_or("the meta dir has no parent")?;
     let file = root.join(ob_config::ROOT_CONFIG_FILE);
     let layers =
-        ob_config::load_root_layers(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        ob_config::load_root_layers(&file).map_err(|err| format!("{}: {err}", file.display()))?;
     let cfg = layers.to_json();
     let state: State = read_json(&meta.join("state.json"))
         .ok()
@@ -192,7 +194,7 @@ fn read_facts(meta: &Path) -> Result<Value, String> {
     let wakes_on = cfg.pointer("/checkWake/enabled") == Some(&Value::Bool(true));
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |d| d.as_secs_f64() * 1000.0);
+        .map_or(0.0, |data| data.as_secs_f64() * 1000.0);
     let alive = |pid: u32| pid_alive(pid);
     let mut workspaces = serde_json::Map::new();
     for ws in state.workspaces.keys() {
@@ -211,7 +213,7 @@ fn read_facts(meta: &Path) -> Result<Value, String> {
     let claimed: BTreeSet<&str> = state
         .workspaces
         .values()
-        .flat_map(|w| w.repos.keys().map(String::as_str))
+        .flat_map(|writer| writer.repos.keys().map(String::as_str))
         .collect();
     Ok(json!({
         "watch": cfg.get("watch").cloned().unwrap_or(Value::Null),
@@ -245,12 +247,12 @@ struct Port<'a> {
 }
 
 impl Port<'_> {
-    fn effect(&self, kind: &str, input: &Value, ms: u64) -> Result<Value, String> {
+    fn effect(&self, kind: &str, input: &Value, ms: u64) -> Result<Value, PassError> {
         let mut argv = self.run.shim.clone();
         argv.extend(["watch".into(), "effect".into(), kind.into()]);
         let out = exec(self.rt, &argv, &input.to_string(), ms)?;
-        let reply: Value =
-            serde_json::from_str(out.trim()).map_err(|e| format!("watch effect {kind}: {e}"))?;
+        let reply: Value = serde_json::from_str(out.trim())
+            .map_err(|err| format!("watch effect {kind}: {err}"))?;
         if reply.get("ok").and_then(Value::as_bool) == Some(true) {
             Ok(reply.get("value").cloned().unwrap_or(Value::Null))
         } else {
@@ -258,7 +260,7 @@ impl Port<'_> {
                 .get("error")
                 .and_then(Value::as_str)
                 .unwrap_or("failed")
-                .to_owned())
+                .into())
         }
     }
 
@@ -284,7 +286,7 @@ impl Port<'_> {
 )]
 fn fallback_state() -> State {
     serde_json::from_value(json!({ "version": 1, "workspaces": {} }))
-        .unwrap_or_else(|e| panic!("a literal state parses: {e}"))
+        .unwrap_or_else(|err| panic!("a literal state parses: {err}"))
 }
 
 impl WatchStore for Port<'_> {
@@ -304,13 +306,13 @@ impl WatchStore for Port<'_> {
             LockPolicy::default(),
             &SystemPace,
             fallback_state,
-            |s: &mut State| {
-                change(s);
+            |text_s: &mut State| {
+                change(text_s);
                 Ok::<(), std::convert::Infallible>(())
             },
         );
-        if let Err(e) = done {
-            tracing::warn!(error = ?e, "watch: could not update state.json");
+        if let Err(err) = done {
+            tracing::warn!(error = ?err, "watch: could not update state.json");
         }
     }
     fn now(&self) -> u64 {
@@ -332,8 +334,8 @@ impl WatchPrs for Port<'_> {
         let open: Vec<PrFacts> = list
             .rows
             .into_iter()
-            .filter_map(|r| serde_json::from_value::<PrFacts>(r).ok())
-            .filter(|r| !r.merged)
+            .filter_map(|row| serde_json::from_value::<PrFacts>(row).ok())
+            .filter(|row| !row.merged)
             .collect();
         Some(WatchRows {
             complete: open.len() < MAX_PAGE_SIZE,
@@ -342,7 +344,7 @@ impl WatchPrs for Port<'_> {
                 .facts
                 .github_orgs
                 .iter()
-                .map(|o| o.to_lowercase())
+                .map(|opts| opts.to_lowercase())
                 .collect(),
         })
     }
@@ -362,26 +364,26 @@ impl WatchPrs for Port<'_> {
         })
     }
     fn cache(&self, ws: &str) -> WsCache {
-        self.ws(ws).map_or_else(WsCache::default, |w| WsCache {
-            prs_open: w.cache.prs_open,
-            merged: w.cache.merged == Some(true),
-            title: w.cache.title.clone(),
+        self.ws(ws).map_or_else(WsCache::default, |writer| WsCache {
+            prs_open: writer.cache.prs_open,
+            merged: writer.cache.merged == Some(true),
+            title: writer.cache.title.clone(),
         })
     }
     fn open_proposals(&self, ws: &str) -> u64 {
-        self.ws(ws).map_or(0, |w| w.proposals)
+        self.ws(ws).map_or(0, |writer| writer.proposals)
     }
 }
 
 impl WatchAgents for Port<'_> {
     fn agent(&self, ws: &str) -> AgentInfo {
-        let a = self.ws(ws).map(|w| &w.agent);
+        let arg = self.ws(ws).map(|writer| &writer.agent);
         AgentInfo {
-            state: a
-                .and_then(|a| a.state.clone())
-                .and_then(|s| serde_json::from_value::<AgentState>(Value::String(s)).ok()),
-            at_ms: a.and_then(|a| a.at_ms),
-            turn_start_ms: a.and_then(|a| a.turn_start_ms),
+            state: arg.and_then(|arg| arg.state.clone()).and_then(|text_s| {
+                serde_json::from_value::<AgentState>(Value::String(text_s)).ok()
+            }),
+            at_ms: arg.and_then(|arg| arg.at_ms),
+            turn_start_ms: arg.and_then(|arg| arg.turn_start_ms),
         }
     }
     fn clean(&self, ws: &str) -> bool {
@@ -391,14 +393,14 @@ impl WatchAgents for Port<'_> {
         };
         let state: Option<Value> = read_json(&self.state_file()).ok().flatten();
         state
-            .and_then(|s| claims_from_state(&s, root, ws))
+            .and_then(|text_s| claims_from_state(&text_s, root, ws))
             .is_some_and(|claims| git_clean(&claims, &system_git()))
     }
     fn has_agent_pane(&self, ws: &str) -> bool {
-        self.ws(ws).is_none_or(|w| w.has_agent_pane)
+        self.ws(ws).is_none_or(|writer| writer.has_agent_pane)
     }
     fn waits_on_checks(&self, ws: &str) -> bool {
-        self.woken.contains(ws) || self.ws(ws).is_some_and(|w| w.waits_on_checks)
+        self.woken.contains(ws) || self.ws(ws).is_some_and(|writer| writer.waits_on_checks)
     }
     fn focused(&self) -> Option<String> {
         self.facts.focused.clone()
@@ -413,15 +415,24 @@ impl WatchRepos for Port<'_> {
         self.facts
             .repos
             .iter()
-            .find(|(_, s)| s.as_deref().is_some_and(|s| s.eq_ignore_ascii_case(slug)))
+            .find(|(_, text_s)| {
+                text_s
+                    .as_deref()
+                    .is_some_and(|text_s| text_s.eq_ignore_ascii_case(slug))
+            })
             .map(|(name, _)| name.clone())
     }
     fn layers(&self, repo: &str, branch: &str) -> Vec<String> {
         self.facts
             .stacks
             .get(repo)
-            .and_then(|s| s.display.iter().find(|l| l.iter().any(|b| b == branch)))
-            .filter(|l| l.len() > 1)
+            .and_then(|text_s| {
+                text_s
+                    .display
+                    .iter()
+                    .find(|left| left.iter().any(|second| second == branch))
+            })
+            .filter(|left| left.len() > 1)
             .cloned()
             .unwrap_or_default()
     }
@@ -431,13 +442,13 @@ impl WatchRepos for Port<'_> {
             .get(repo)?
             .local
             .iter()
-            .find(|l| l.iter().any(|x| x.branch == branch))
-            .filter(|l| l.len() > 1)
-            .map(|l| {
-                l.iter()
-                    .map(|x| StackLayer {
-                        branch: x.branch.clone(),
-                        pr: x.pr,
+            .find(|left| left.iter().any(|item| item.branch == branch))
+            .filter(|left| left.len() > 1)
+            .map(|left| {
+                left.iter()
+                    .map(|item| StackLayer {
+                        branch: item.branch.clone(),
+                        pr: item.pr,
                     })
                     .collect()
             })
@@ -449,8 +460,8 @@ impl WatchRepos for Port<'_> {
 }
 
 impl WatchActs for Port<'_> {
-    fn is_removing(&self, w: &WorkspaceState) -> bool {
-        let Some(removing) = &w.removing else {
+    fn is_removing(&self, writer: &WorkspaceState) -> bool {
+        let Some(removing) = &writer.removing else {
             return false;
         };
         if let Some(pid) = removing.pid {
@@ -463,7 +474,7 @@ impl WatchActs for Port<'_> {
         match self.effect("remove", &json!({ "ws": ws }), READ_MS) {
             Ok(Value::String(refusal)) => Some(refusal),
             Ok(_) => None,
-            Err(e) => Some(e),
+            Err(err) => Some(err.to_string()),
         }
     }
     fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, PassError> {
@@ -471,26 +482,24 @@ impl WatchActs for Port<'_> {
         if let Some(mux) = session_mux(&self.run.meta)
             && let Some(sent) = deliver_to_live_pane(&mux, &self.raw_state(), &entry.ws, prompt)
         {
-            return sent.map_err(|e| PassError::from(e.to_string()));
+            return sent.map_err(|err| PassError::from(err.to_string()));
         }
-        let entry = serde_json::to_value(entry).map_err(|e| e.to_string())?;
+        let entry = serde_json::to_value(entry).map_err(|err| err.to_string())?;
         self.effect(
             "deliver",
             &json!({ "entry": entry, "prompt": prompt }),
             DELIVER_MS,
         )
-        .map(|v| v.as_str().unwrap_or("sent").to_owned())
-        .map_err(PassError::from)
+        .map(|value| value.as_str().unwrap_or("sent").to_owned())
     }
     fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), PassError> {
         let mux = session_mux(&self.run.meta)
             .ok_or_else(|| format!("{ws} has no running agent pane: no tmux session"))?;
-        type_into(&mux, ws, prompt).map_err(|e| PassError::from(e.to_string()))
+        type_into(&mux, ws, prompt).map_err(|err| PassError::from(err.to_string()))
     }
     fn thaw(&mut self, ws: &str) -> Result<(), PassError> {
         self.effect("thaw", &json!({ "ws": ws }), DELIVER_MS)
             .map(|_| ())
-            .map_err(PassError::from)
     }
 }
 
@@ -514,8 +523,8 @@ fn exec_any(rt: &Handle, argv: &[String], ms: u64) -> String {
             .await
             .ok()
             .and_then(Result::ok)
-            .map_or_else(String::new, |o| {
-                String::from_utf8_lossy(&o.stdout).into_owned()
+            .map_or_else(String::new, |opts| {
+                String::from_utf8_lossy(&opts.stdout).into_owned()
             })
     })
 }
@@ -546,8 +555,8 @@ fn write_status(meta: &Path, state: &State, report: &WatchReport, now: u64) {
         }
     }
     let text = serde_json::to_string_pretty(&status).unwrap_or_default();
-    if let Err(e) = write_atomic(&status_path(meta), format!("{text}\n").as_bytes()) {
-        tracing::warn!(error = %e, "watch: could not write the status");
+    if let Err(err) = write_atomic(&status_path(meta), format!("{text}\n").as_bytes()) {
+        tracing::warn!(error = %err, "watch: could not write the status");
     }
 }
 
@@ -559,12 +568,14 @@ fn claim(run: &WatchRunner, now: u64, interval: u64) -> bool {
         LockPolicy::default(),
         &SystemPace,
         fallback_state,
-        |s: &mut State| Ok::<bool, std::convert::Infallible>(claim_watch(s, now, interval)),
+        |text_s: &mut State| {
+            Ok::<bool, std::convert::Infallible>(claim_watch(text_s, now, interval))
+        },
     );
     match done {
         Ok(taken) => taken,
-        Err(UpdateError::Fs(e)) => {
-            tracing::warn!(error = %e, "watch: could not claim the tick");
+        Err(UpdateError::Fs(err)) => {
+            tracing::warn!(error = %err, "watch: could not claim the tick");
             false
         }
         Err(UpdateError::Aborted(never)) => match never {},
@@ -580,14 +591,14 @@ fn take_flight(run: &WatchRunner) -> bool {
         LockPolicy::default(),
         &SystemPace,
         fallback_state,
-        |s: &mut State| {
-            Ok::<bool, std::convert::Infallible>(take_single_flight(s, pid, |holder| {
+        |text_s: &mut State| {
+            Ok::<bool, std::convert::Infallible>(take_single_flight(text_s, pid, |holder| {
                 u32::try_from(holder).is_ok_and(pid_alive)
             }))
         },
     )
-    .unwrap_or_else(|e| {
-        tracing::warn!(error = %e, "watch: could not take the tick");
+    .unwrap_or_else(|err| {
+        tracing::warn!(error = %err, "watch: could not take the tick");
         false
     })
 }
@@ -609,8 +620,8 @@ fn release_flight(run: &WatchRunner) {
         LockPolicy::default(),
         &SystemPace,
         fallback_state,
-        |s: &mut State| {
-            release_watch(s, pid);
+        |text_s: &mut State| {
+            release_watch(text_s, pid);
             Ok::<(), std::convert::Infallible>(())
         },
     );
@@ -651,24 +662,24 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     };
     let extra = |port: &Port<'_>, kind: &str| port.effect(kind, &json!({}), EXTRA_MS);
     match extra(&port, "pre") {
-        Ok(v) => {
-            port.woken = v
+        Ok(value) => {
+            port.woken = value
                 .get("woken")
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
-                .filter_map(|w| w.as_str().map(str::to_owned))
+                .filter_map(|writer| writer.as_str().map(str::to_owned))
                 .collect();
         }
-        Err(e) => tracing::warn!(error = e, "watch: the pre-tick extras failed"),
+        Err(err) => tracing::warn!(error = %err, "watch: the pre-tick extras failed"),
     }
     match read_facts(&run.meta)
-        .and_then(|v| serde_json::from_value::<Facts>(v).map_err(|e| e.to_string()))
+        .and_then(|value| serde_json::from_value::<Facts>(value).map_err(|err| err.to_string()))
     {
         Ok(facts) => port.facts = facts,
-        Err(e) => {
+        Err(err) => {
             tracing::warn!(
-                error = e,
+                error = err,
                 "watch: could not read the snapshot; no tick this beat"
             );
             return Beat::Failed;
@@ -689,10 +700,10 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         write_status(&run.meta, &port.state(), &report, epoch_ms());
         report
     });
-    if let Err(e) = extra(&port, "post") {
-        tracing::warn!(error = e, "watch: the post-tick extras failed");
+    if let Err(err) = extra(&port, "post") {
+        tracing::warn!(error = %err, "watch: the post-tick extras failed");
     }
-    report.map_or(Beat::Skipped, |r| Beat::Ran(Box::new(r)))
+    report.map_or(Beat::Skipped, |row| Beat::Ran(Box::new(row)))
 }
 
 /// A beat running longer than this is wedged: the marker stops, so the sidebars' tick takes over.
@@ -828,8 +839,10 @@ mod tests {
     }
 
     fn calls(dir: &Path) -> Vec<String> {
-        std::fs::read_to_string(dir.join("calls"))
-            .map_or_else(|_| Vec::new(), |t| t.lines().map(str::to_owned).collect())
+        std::fs::read_to_string(dir.join("calls")).map_or_else(
+            |_| Vec::new(),
+            |ticket| ticket.lines().map(str::to_owned).collect(),
+        )
     }
 
     #[test]

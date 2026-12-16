@@ -15,7 +15,7 @@ fn replays_the_typescript_corpus() {
     let mut differing = 0;
     let mut mismatches = Vec::new();
 
-    for line in text.lines().filter(|l| !l.is_empty()) {
+    for line in text.lines().filter(|line| !line.is_empty()) {
         let expected: Value = serde_json::from_str(line).expect("each line is JSON");
         let got = replay(&expected);
 

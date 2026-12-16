@@ -33,8 +33,8 @@ const HEADER: &str = "# overbridge repo registry. Add with `overbridge repo add 
 struct Failed(String);
 
 impl From<std::io::Error> for Failed {
-    fn from(e: std::io::Error) -> Self {
-        Self(e.to_string())
+    fn from(entry: std::io::Error) -> Self {
+        Self(entry.to_string())
     }
 }
 
@@ -82,9 +82,9 @@ fn parse_add<'a>(args: &[&'a str]) -> Option<(&'a str, &'a str, Option<&'a str>)
     let mut positionals = Vec::new();
     let mut it = args.iter().copied();
 
-    while let Some(a) = it.next() {
-        match a {
-            "--branch" => branch = Some(it.next().filter(|b| !b.starts_with('-'))?),
+    while let Some(first) = it.next() {
+        match first {
+            "--branch" => branch = Some(it.next().filter(|second| !second.starts_with('-'))?),
             flag if flag.starts_with('-') => return None,
             word => positionals.push(word),
         }
@@ -100,7 +100,7 @@ fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+            .all(|second| second.is_ascii_alphanumeric() || second == b'_' || second == b'-')
 }
 
 /// Whether `name` is free in the registry text; None for a registry TypeScript must judge.
@@ -114,7 +114,7 @@ fn name_is_free(text: &str, name: &str) -> Option<bool> {
         spec.as_table()?
             .get("url")?
             .as_str()
-            .filter(|u| !u.is_empty())?;
+            .filter(|unit| !unit.is_empty())?;
     }
 
     Some(!repos.contains_key(name))
@@ -130,7 +130,7 @@ fn git(args: &[&str], limit: Duration) -> Result<String, Failed> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| fail(&e.to_string()))?;
+        .map_err(|entry| fail(&entry.to_string()))?;
     let pid = child.id();
     let (tx, rx) = std::sync::mpsc::channel();
 
@@ -144,7 +144,7 @@ fn git(args: &[&str], limit: Duration) -> Result<String, Failed> {
         }
         return Err(fail("timed out"));
     };
-    let out = done.map_err(|e| fail(&e.to_string()))?;
+    let out = done.map_err(|entry| fail(&entry.to_string()))?;
     let (stdout, stderr) = (
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr),
@@ -164,7 +164,7 @@ fn git(args: &[&str], limit: Duration) -> Result<String, Failed> {
 /// The repo's default branch: the one named, else the bare clone's HEAD.
 fn default_branch(bare: &Path, named: Option<&str>) -> Result<String, Failed> {
     match named {
-        Some(b) => Ok(b.to_owned()),
+        Some(second) => Ok(second.to_owned()),
         None => git(
             &[
                 "-C",
@@ -188,17 +188,17 @@ fn ensure_bare(
     if bare.exists() {
         return Ok(());
     }
-    let b = bare.display().to_string();
+    let second = bare.display().to_string();
 
     if let Some(dir) = bare.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    writeln!(err, "cloning {url} → {b}")?;
-    git(&["clone", "--bare", url, &b], CLONE_LIMIT)?;
+    writeln!(err, "cloning {url} → {second}")?;
+    git(&["clone", "--bare", url, &second], CLONE_LIMIT)?;
     git(
         &[
             "-C",
-            &b,
+            &second,
             "config",
             "remote.origin.fetch",
             "+refs/heads/*:refs/remotes/origin/*",
@@ -206,14 +206,14 @@ fn ensure_bare(
         GIT_LIMIT,
     )?;
     git(
-        &["-C", &b, "fetch", "origin", "--prune", "--quiet"],
+        &["-C", &second, "fetch", "origin", "--prune", "--quiet"],
         CLONE_LIMIT,
     )?;
     let def = default_branch(bare, named)?;
     let heads = git(
         &[
             "-C",
-            &b,
+            &second,
             "for-each-ref",
             "--format=%(refname:short)",
             "refs/heads",
@@ -221,8 +221,11 @@ fn ensure_bare(
         GIT_LIMIT,
     )?;
 
-    for head in heads.lines().filter(|h| !h.is_empty() && *h != def) {
-        git(&["-C", &b, "branch", "-D", head], GIT_LIMIT)?;
+    for head in heads
+        .lines()
+        .filter(|handle| !handle.is_empty() && *handle != def)
+    {
+        git(&["-C", &second, "branch", "-D", head], GIT_LIMIT)?;
     }
 
     Ok(())
@@ -230,11 +233,11 @@ fn ensure_bare(
 
 /// The block TypeScript appends to `repos.toml` (JSON strings are valid TOML basic strings).
 fn repo_block(name: &str, url: &str, branch: Option<&str>) -> String {
-    let quote = |s: &str| serde_json::to_string(s).unwrap_or_default();
+    let quote = |state: &str| serde_json::to_string(state).unwrap_or_default();
     let mut block = format!("\n[repos.{name}]\nurl = {}\n", quote(url));
 
-    if let Some(b) = branch.filter(|b| !b.is_empty()) {
-        block = format!("{block}default_branch = {}\n", quote(b));
+    if let Some(second) = branch.filter(|second| !second.is_empty()) {
+        block = format!("{block}default_branch = {}\n", quote(second));
     }
 
     block
@@ -242,9 +245,9 @@ fn repo_block(name: &str, url: &str, branch: Option<&str>) -> String {
 
 fn register(file: &Path, block: &str) -> Result<(), Failed> {
     init_repos_file(file)?;
-    let mut f = std::fs::OpenOptions::new().append(true).open(file)?;
+    let mut func = std::fs::OpenOptions::new().append(true).open(file)?;
 
-    f.write_all(block.as_bytes())?;
+    func.write_all(block.as_bytes())?;
 
     Ok(())
 }
@@ -256,8 +259,8 @@ pub(crate) fn repo_add(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     };
     let file = env.root.join("repos.toml");
     let text = match std::fs::read_to_string(&file) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Ok(ticket) => ticket,
+        Err(entry) if entry.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(_) => return Exit::Fallback,
     };
 

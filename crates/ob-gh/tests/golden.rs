@@ -28,68 +28,75 @@ fn reply_of(text: &str) -> Result<Value, String> {
         .ok_or_else(|| "GitHub reply was not JSON".to_owned())
 }
 
-fn parsed<T>(p: Result<ob_gh::Parsed<T>, String>, value: impl Fn(T) -> Value) -> Value {
-    match p {
+fn parsed<Payload>(
+    result: Result<ob_gh::Parsed<Payload>, String>,
+    value: impl Fn(Payload) -> Value,
+) -> Value {
+    match result {
         Err(error) => json!({ "error": error }),
-        Ok(p) => {
-            let mut o = Map::new();
-            o.insert("value".into(), value(p.value));
-            if let Some(c) = p.cost {
-                o.insert("cost".into(), json!(c));
+        Ok(parsed) => {
+            let mut object = Map::new();
+            object.insert("value".into(), value(parsed.value));
+            if let Some(check) = parsed.cost {
+                object.insert("cost".into(), json!(check));
             }
-            if let Some(r) = p.remaining {
-                o.insert("remaining".into(), json!(r));
+            if let Some(row) = parsed.remaining {
+                object.insert("remaining".into(), json!(row));
             }
-            if let Some(r) = p.reset_at {
-                o.insert("resetAt".into(), json!(r));
+            if let Some(row) = parsed.reset_at {
+                object.insert("resetAt".into(), json!(row));
             }
-            json!({ "ok": Value::Object(o) })
+            json!({ "ok": Value::Object(object) })
         }
     }
 }
 
 #[test]
 fn parsers_match_the_typescript_ones() {
-    let f = fixtures();
-    for case in f["parse"].as_array().unwrap() {
+    let fixture_set = fixtures();
+    for case in fixture_set["parse"].as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
         let repo = case["repo"].as_str().unwrap();
         let reply = reply_of(case["reply"].as_str().unwrap());
         let got = match (case["fn"].as_str().unwrap(), reply) {
-            (_, Err(e)) => json!({ "error": e }),
-            ("items", Ok(r)) => {
+            (_, Err(err)) => json!({ "error": err }),
+            ("items", Ok(reply)) => {
                 let numbers: Vec<u64> = case["numbers"]
                     .as_array()
                     .unwrap()
                     .iter()
-                    .map(|n| n.as_u64().unwrap())
+                    .map(|number| number.as_u64().unwrap())
                     .collect();
-                parsed(parse_items(&r, repo, &numbers), |v| {
+                parsed(parse_items(&reply, repo, &numbers), |value| {
                     Value::Object(
-                        v.into_iter()
-                            .map(|(n, i)| (n.to_string(), serde_json::to_value(i).unwrap()))
+                        value
+                            .into_iter()
+                            .map(|(number, index)| {
+                                (number.to_string(), serde_json::to_value(index).unwrap())
+                            })
                             .collect(),
                     )
                 })
             }
-            ("heads", Ok(r)) => {
+            ("heads", Ok(reply)) => {
                 let heads: Vec<String> = case["heads"]
                     .as_array()
                     .unwrap()
                     .iter()
-                    .map(|h| h.as_str().unwrap().to_owned())
+                    .map(|head| head.as_str().unwrap().to_owned())
                     .collect();
-                parsed(parse_heads(&r, repo, &heads), |v| {
+                parsed(parse_heads(&reply, repo, &heads), |value| {
                     Value::Object(
-                        v.into_iter()
-                            .map(|(h, i)| (h, serde_json::to_value(i).unwrap()))
+                        value
+                            .into_iter()
+                            .map(|(head, index)| (head, serde_json::to_value(index).unwrap()))
                             .collect(),
                     )
                 })
             }
-            ("search", Ok(r)) => parsed(
-                parse_search(&r, repo),
-                |s| json!({ "total": s.total, "items": s.items }),
+            ("search", Ok(reply)) => parsed(
+                parse_search(&reply, repo),
+                |search| json!({ "total": search.total, "items": search.items }),
             ),
             (other, _) => panic!("unknown fn {other}"),
         };
@@ -125,18 +132,18 @@ impl GhDeps for Deps {
 
 #[tokio::test(start_paused = true)]
 async fn commands_print_what_the_typescript_ones_print() {
-    let f = fixtures();
-    for case in f["cmds"].as_array().unwrap() {
+    let fixture_set = fixtures();
+    for case in fixture_set["cmds"].as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
         let recorded: Vec<(String, Value, String)> = case["calls"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|c| {
+            .map(|case| {
                 (
-                    c["query"].as_str().unwrap().to_owned(),
-                    c["variables"].clone(),
-                    c["reply"].as_str().unwrap().to_owned(),
+                    case["query"].as_str().unwrap().to_owned(),
+                    case["variables"].clone(),
+                    case["reply"].as_str().unwrap().to_owned(),
                 )
             })
             .collect();
@@ -145,8 +152,8 @@ async fn commands_print_what_the_typescript_ones_print() {
             move |query, vars| {
                 answers
                     .iter()
-                    .find(|(q, v, _)| q == query && v == vars)
-                    .map(|(_, _, r)| serde_json::from_str(r).unwrap())
+                    .find(|(call_query, call_vars, _)| call_query == query && call_vars == vars)
+                    .map(|(_, _, reply)| serde_json::from_str(reply).unwrap())
                     .ok_or_else(|| GhError::Transport(format!("unexpected query {query} {vars}")))
             },
             GhBulkPolicy::default(),
@@ -156,11 +163,11 @@ async fn commands_print_what_the_typescript_ones_print() {
             repo: case["repo"].as_str().map(str::to_owned),
             claimed: case
                 .get("claimed")
-                .filter(|c| c.is_object())
-                .map(|c| ClaimedPr {
-                    repo: c["repo"].as_str().unwrap().to_owned(),
-                    pr: c["pr"].as_u64().unwrap(),
-                    head: c.get("head").and_then(Value::as_str).map(str::to_owned),
+                .filter(|node| node.is_object())
+                .map(|node| ClaimedPr {
+                    repo: node["repo"].as_str().unwrap().to_owned(),
+                    pr: node["pr"].as_u64().unwrap(),
+                    head: node.get("head").and_then(Value::as_str).map(str::to_owned),
                 }),
             out: Mutex::default(),
             err: Mutex::default(),
@@ -169,13 +176,15 @@ async fn commands_print_what_the_typescript_ones_print() {
             .as_array()
             .unwrap()
             .iter()
-            .map(|a| a.as_str().unwrap().to_owned())
+            .map(|author| author.as_str().unwrap().to_owned())
             .collect();
         let result = gh_command(&args, &deps).await;
         match (case.get("throws"), result) {
-            (Some(t), Err(e)) => assert_eq!(Value::String(e), *t, "{name}: message"),
+            (Some(expected), Err(err)) => {
+                assert_eq!(Value::String(err), *expected, "{name}: message");
+            }
             (None, Ok(code)) => assert_eq!(json!(code), case["exit"], "{name}: exit"),
-            (t, r) => panic!("{name}: expected throws={t:?}, got {r:?}"),
+            (expected, reply) => panic!("{name}: expected throws={expected:?}, got {reply:?}"),
         }
         assert_eq!(
             json!(*deps.out.lock().unwrap()),
@@ -194,9 +203,9 @@ async fn commands_print_what_the_typescript_ones_print() {
             .lock()
             .unwrap()
             .iter()
-            .map(|c| c.0.clone())
+            .map(|call| call.0.clone())
             .collect();
-        let mut want: Vec<String> = recorded.iter().map(|c| c.0.clone()).collect();
+        let mut want: Vec<String> = recorded.iter().map(|call| call.0.clone()).collect();
         sent.sort();
         want.sort();
         assert_eq!(sent, want, "{name}: queries sent");

@@ -87,7 +87,7 @@ fn read_json(path: &Path) -> Option<Value> {
 fn num_field(obj: &Map<String, Value>, key: &str) -> Option<f64> {
     obj.get(key)
         .and_then(Value::as_f64)
-        .filter(|n| n.is_finite())
+        .filter(|number| number.is_finite())
 }
 
 fn str_field<'a>(obj: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
@@ -98,22 +98,25 @@ fn str_field<'a>(obj: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
     clippy::ref_option,
     reason = "serde's serialize_with hands the field by reference"
 )]
-fn js_opt<S: Serializer>(v: &Option<f64>, s: S) -> Result<S::Ok, S::Error> {
-    match v {
-        Some(n) => js_number(n, s),
-        None => s.serialize_none(),
+fn js_opt<Source: Serializer>(
+    value: &Option<f64>,
+    name: Source,
+) -> Result<Source::Ok, Source::Error> {
+    match value {
+        Some(number) => js_number(number, name),
+        None => name.serialize_none(),
     }
 }
 
 /// The modification time of `path` in epoch ms, as `statSync(..).mtimeMs`.
 fn mtime_ms(path: &Path) -> Option<f64> {
-    let d = fs::metadata(path)
+    let data = fs::metadata(path)
         .ok()?
         .modified()
         .ok()?
         .duration_since(UNIX_EPOCH)
         .ok()?;
-    Some(d.as_secs_f64() * 1000.0)
+    Some(data.as_secs_f64() * 1000.0)
 }
 
 /// `runningSubagents`: the markers of `ws` younger than `SUBAGENT_MAX_MS`; a missing dir or unreadable marker counts none.
@@ -122,7 +125,7 @@ fn running_subagents(meta: &Path, ws: &str, now: f64) -> usize {
         return 0;
     };
     dir.filter_map(Result::ok)
-        .filter(|e| mtime_ms(&e.path()).is_some_and(|m| now - m < SUBAGENT_MAX_MS))
+        .filter(|err| mtime_ms(&err.path()).is_some_and(|msg| now - msg < SUBAGENT_MAX_MS))
         .count()
 }
 
@@ -136,13 +139,13 @@ pub fn agent_state(meta: &Path, ws: &str, now: f64, alive: &dyn Fn(u32) -> bool)
     let obj = raw.as_object()?;
     let known = AGENT_STATES
         .iter()
-        .find(|s| str_field(obj, "state") == Some(**s))?;
+        .find(|name| str_field(obj, "state") == Some(**name))?;
     let subagents = running_subagents(meta, ws, now);
     let live_bg = obj.get("bg").and_then(Value::as_array).map_or(0, |pids| {
         pids.iter()
-            .filter(|p| {
-                p.as_u64()
-                    .and_then(|n| u32::try_from(n).ok())
+            .filter(|pred| {
+                pred.as_u64()
+                    .and_then(|number| u32::try_from(number).ok())
                     .is_some_and(alive)
             })
             .count()
@@ -165,7 +168,7 @@ pub fn agent_state(meta: &Path, ws: &str, now: f64, alive: &dyn Fn(u32) -> bool)
 pub fn agent_at(meta: &Path, ws: &str) -> Option<f64> {
     read_json(&agent_state_path(meta, ws))?
         .as_object()
-        .and_then(|o| num_field(o, "at"))
+        .and_then(|opts| num_field(opts, "at"))
 }
 
 /// `readTurn(ws)?.startedAt`: the last prompt's time; none when the turn file is missing, corrupt or has no finite `startedAt`.
@@ -173,7 +176,7 @@ pub fn agent_at(meta: &Path, ws: &str) -> Option<f64> {
 pub fn turn_started_at(meta: &Path, ws: &str) -> Option<f64> {
     read_json(&turn_path(meta, ws))?
         .as_object()
-        .and_then(|o| num_field(o, "startedAt"))
+        .and_then(|opts| num_field(opts, "startedAt"))
 }
 
 /// The `agent` fact of one workspace.
@@ -212,8 +215,8 @@ pub struct CacheFacts {
 }
 
 /// `topCacheFault(raw) === undefined`: an object whose optional fields have the right type, with `links` an array and `at` a number.
-fn is_top_cache(o: &Map<String, Value>) -> bool {
-    let opt = |k: &str, ok: fn(&Value) -> bool| o.get(k).is_none_or(ok);
+fn is_top_cache(opts: &Map<String, Value>) -> bool {
+    let opt = |kind: &str, ok: fn(&Value) -> bool| opts.get(kind).is_none_or(ok);
     opt("headline", Value::is_string)
         && opt("title", Value::is_string)
         && opt("message", Value::is_string)
@@ -227,8 +230,8 @@ fn is_top_cache(o: &Map<String, Value>) -> bool {
         && opt("priority", Value::is_string)
         && opt("priorityIcon", Value::is_string)
         && opt("buttonRuns", Value::is_object)
-        && o.get("links").is_some_and(Value::is_array)
-        && o.get("at").is_some_and(Value::is_number)
+        && opts.get("links").is_some_and(Value::is_array)
+        && opts.get("at").is_some_and(Value::is_number)
 }
 
 /// `claimedCache(ws)` over the cache file `readTopCache` reads (a missing, unreadable or misshapen one is the empty cache):
@@ -242,7 +245,7 @@ pub fn claimed_cache(meta: &Path, state: &State, ws: &str) -> Result<CacheFacts,
     let Some(obj) = raw
         .as_ref()
         .and_then(Value::as_object)
-        .filter(|o| is_top_cache(o))
+        .filter(|opts| is_top_cache(opts))
     else {
         return Ok(CacheFacts {
             prs_open: None,
@@ -266,10 +269,10 @@ pub fn claimed_cache(meta: &Path, state: &State, ws: &str) -> Result<CacheFacts,
         .get(ws)
         .ok_or_else(|| format!("no workspace '{ws}'"))?
         .repos;
-    let moved = claims.iter().any(|(repo, c)| {
-        c.branch
+    let moved = claims.iter().any(|(repo, ch)| {
+        ch.branch
             .as_deref()
-            .is_some_and(|b| branches.get(repo).and_then(Value::as_str) != Some(b))
+            .is_some_and(|second| branches.get(repo).and_then(Value::as_str) != Some(second))
     });
 
     Ok(if moved {
@@ -284,20 +287,21 @@ pub fn claimed_cache(meta: &Path, state: &State, ws: &str) -> Result<CacheFacts,
 }
 
 /// `proposalOf(v) !== undefined`: every field present with the right type, `kind` and `status` known.
-fn is_proposal(v: &Value) -> bool {
-    let Some(p) = v.as_object() else {
+fn is_proposal(value: &Value) -> bool {
+    let Some(pred) = value.as_object() else {
         return false;
     };
-    let known = |k: &str, set: &[&str]| str_field(p, k).is_some_and(|s| set.contains(&s));
+    let known =
+        |kind: &str, set: &[&str]| str_field(pred, kind).is_some_and(|name| set.contains(&name));
 
-    num_field(p, "id").is_some()
-        && str_field(p, "dir").is_some()
-        && str_field(p, "file").is_some()
+    num_field(pred, "id").is_some()
+        && str_field(pred, "dir").is_some()
+        && str_field(pred, "file").is_some()
         && known("kind", &KINDS)
-        && str_field(p, "why").is_some()
-        && str_field(p, "diff").is_some()
+        && str_field(pred, "why").is_some()
+        && str_field(pred, "diff").is_some()
         && known("status", &STATUSES)
-        && num_field(p, "rev").is_some()
+        && num_field(pred, "rev").is_some()
 }
 
 /// `openProposals(meta, ws)`: the stored proposals still `pending` or `changed`. A missing file, invalid JSON or a batch
@@ -307,40 +311,44 @@ pub fn open_proposals(meta: &Path, ws: &str) -> usize {
     let Some(raw) = read_json(&proposals_path(meta, ws)) else {
         return 0;
     };
-    let Some(obj) = raw.as_object().filter(|o| num_field(o, "v") == Some(1.0)) else {
+    let Some(obj) = raw
+        .as_object()
+        .filter(|opts| num_field(opts, "v") == Some(1.0))
+    else {
         return 0;
     };
     obj.get("proposals")
         .and_then(Value::as_array)
         .map_or(0, |list| {
             list.iter()
-                .filter(|p| {
-                    is_proposal(p)
-                        && p.get("status")
+                .filter(|pred| {
+                    is_proposal(pred)
+                        && pred
+                            .get("status")
                             .and_then(Value::as_str)
-                            .is_some_and(|s| s == "pending" || s == "changed")
+                            .is_some_and(|name| name == "pending" || name == "changed")
                 })
                 .count()
         })
 }
 
 /// `parseResult(v) !== undefined`: `exit`, `tail`, `endedAtMs` and a known `outcome`.
-fn is_wake_result(v: Option<&Value>) -> bool {
-    let Some(r) = v.and_then(Value::as_object) else {
+fn is_wake_result(value: Option<&Value>) -> bool {
+    let Some(row) = value.and_then(Value::as_object) else {
         return false;
     };
-    r.get("exit").is_some_and(Value::is_number)
-        && r.get("tail").is_some_and(Value::is_string)
-        && r.get("endedAtMs").is_some_and(Value::is_number)
-        && str_field(r, "outcome").is_some_and(|o| OUTCOMES.contains(&o))
+    row.get("exit").is_some_and(Value::is_number)
+        && row.get("tail").is_some_and(Value::is_string)
+        && row.get("endedAtMs").is_some_and(Value::is_number)
+        && str_field(row, "outcome").is_some_and(|opts| OUTCOMES.contains(&opts))
 }
 
 /// `parseEntry(v)` has an entry: `repo`, `command`, `stamp` and `passDir` strings.
-fn is_wake_entry(v: &Value) -> bool {
-    v.as_object().is_some_and(|e| {
+fn is_wake_entry(value: &Value) -> bool {
+    value.as_object().is_some_and(|err| {
         ["repo", "command", "stamp", "passDir"]
             .iter()
-            .all(|k| e.get(*k).is_some_and(Value::is_string))
+            .all(|kind| err.get(*kind).is_some_and(Value::is_string))
     })
 }
 
@@ -357,13 +365,13 @@ pub fn pending_wakes(meta: &Path, ws: &str) -> usize {
     batches
         .iter()
         .filter_map(Value::as_object)
-        .filter(|b| {
-            b.get("id").is_some_and(Value::is_string)
-                && b.get("createdAtMs").is_some_and(Value::is_number)
+        .filter(|second| {
+            second.get("id").is_some_and(Value::is_string)
+                && second.get("createdAtMs").is_some_and(Value::is_number)
         })
-        .filter_map(|b| b.get("entries").and_then(Value::as_array))
+        .filter_map(|second| second.get("entries").and_then(Value::as_array))
         .flatten()
-        .filter(|e| is_wake_entry(e) && !is_wake_result(e.get("result")))
+        .filter(|err| is_wake_entry(err) && !is_wake_result(err.get("result")))
         .count()
 }
 
@@ -386,7 +394,7 @@ mod tests {
     fn state(branches: &[(&str, &str)]) -> State {
         let repos: Map<String, Value> = branches
             .iter()
-            .map(|(r, b)| ((*r).to_owned(), json!({ "branch": b })))
+            .map(|(row, second)| ((*row).to_owned(), json!({ "branch": second })))
             .collect();
         serde_json::from_value(json!({ "version": 1, "workspaces": { "w": { "repos": repos } } }))
             .expect("state")
@@ -510,7 +518,7 @@ mod tests {
     const CACHE_MERGED: &str = r#"{"links":[],"at":1,"merged":{"r":"abc"},"branches":{"r":"b"}}"#;
 
     fn cache(open: Option<bool>, merged: Option<&str>, title: Option<&str>) -> CacheFacts {
-        let merged = merged.map(|h| Map::from_iter([("r".to_owned(), json!(h))]));
+        let merged = merged.map(|handle| Map::from_iter([("r".to_owned(), json!(handle))]));
         CacheFacts {
             prs_open: open,
             merged,
@@ -599,11 +607,11 @@ mod tests {
     }
 
     fn entry(result: Option<Value>) -> Value {
-        let mut e = json!({"repo":"r","command":"c","stamp":"s","passDir":"p"});
-        if let Some(r) = result {
-            e["result"] = r;
+        let mut err = json!({"repo":"r","command":"c","stamp":"s","passDir":"p"});
+        if let Some(row) = result {
+            err["result"] = row;
         }
-        e
+        err
     }
 
     #[test]

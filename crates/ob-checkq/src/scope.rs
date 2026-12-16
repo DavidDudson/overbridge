@@ -97,8 +97,8 @@ fn first_positional(words: &[String], from: usize) -> usize {
         .iter()
         .enumerate()
         .skip(from)
-        .find(|(_, w)| !w.starts_with('-'))
-        .map_or(words.len(), |(i, _)| i)
+        .find(|(_, writer)| !writer.starts_with('-'))
+        .map_or(words.len(), |(idx, _)| idx)
 }
 
 /// The values of a list flag (`-p a,b`, `-p a b`, `--projects=a,b`), split on commas; `None` when the flag is absent.
@@ -106,20 +106,20 @@ fn first_positional(words: &[String], from: usize) -> usize {
 pub fn flag_values(args: &[String], flag: &Regex) -> Option<Vec<String>> {
     let mut lists: Vec<Vec<&str>> = Vec::new();
 
-    for (i, w) in args.iter().enumerate() {
-        let Some(m) = flag.find(w) else {
+    for (idx, writer) in args.iter().enumerate() {
+        let Some(msg) = flag.find(writer) else {
             continue;
         };
 
-        if let Some(value) = js::group(&m, w, 1) {
+        if let Some(value) = js::group(&msg, writer, 1) {
             lists.push(vec![value]);
             continue;
         }
 
-        let tail = args.get(i + 1..).unwrap_or_default();
+        let tail = args.get(idx + 1..).unwrap_or_default();
         let end = tail
             .iter()
-            .position(|x| x.starts_with('-'))
+            .position(|elem| elem.starts_with('-'))
             .unwrap_or(tail.len());
 
         lists.push(tail.iter().take(end).map(String::as_str).collect());
@@ -133,9 +133,9 @@ pub fn flag_values(args: &[String], flag: &Regex) -> Option<Vec<String>> {
         lists
             .into_iter()
             .flatten()
-            .flat_map(|v| v.split(','))
-            .map(|v| js::trim(v).to_owned())
-            .filter(|v| !v.is_empty())
+            .flat_map(|val| val.split(','))
+            .map(|val| js::trim(val).to_owned())
+            .filter(|val| !val.is_empty())
             .collect(),
     )
 }
@@ -155,14 +155,14 @@ fn is_narrow_path(word: &str) -> bool {
 fn include_values(args: &[String]) -> Vec<&str> {
     args.iter()
         .enumerate()
-        .filter_map(|(i, w)| {
-            if let Some(value) = w.strip_prefix("--include=") {
+        .filter_map(|(idx, writer)| {
+            if let Some(value) = writer.strip_prefix("--include=") {
                 return Some(value);
             }
 
-            let next = args.get(i + 1)?;
+            let next = args.get(idx + 1)?;
 
-            (w == "--include" && !next.starts_with('-')).then_some(next.as_str())
+            (writer == "--include" && !next.starts_with('-')).then_some(next.as_str())
         })
         .collect()
 }
@@ -180,7 +180,7 @@ fn is_narrow_include(glob: &str) -> bool {
     let stem = js::replace_with(&GLOB_SUFFIX, last, false, |_| String::new());
     let literal_folders = segments
         .iter()
-        .position(|s| is_match(&GLOB_WILDCARD_DIR, s))
+        .position(|text| is_match(&GLOB_WILDCARD_DIR, text))
         .unwrap_or(segments.len());
 
     (!stem.is_empty() && !is_match(&GLOB_WILDCARD_STEM, &stem)) || literal_folders >= 2
@@ -190,19 +190,19 @@ fn is_narrow_include(glob: &str) -> bool {
 fn test_scoped(args: &[String]) -> bool {
     let includes = include_values(args);
 
-    if !includes.is_empty() && includes.iter().all(|g| is_narrow_include(g)) {
+    if !includes.is_empty() && includes.iter().all(|guard| is_narrow_include(guard)) {
         return true;
     }
 
-    args.iter().enumerate().any(|(i, w)| {
-        let is_flag_value = i > 0
+    args.iter().enumerate().any(|(idx, writer)| {
+        let is_flag_value = idx > 0
             && args
-                .get(i - 1)
-                .is_some_and(|p| TEST_VALUE_FLAGS.contains(&p.as_str()));
+                .get(idx - 1)
+                .is_some_and(|path| TEST_VALUE_FLAGS.contains(&path.as_str()));
 
-        is_match(&SCOPED_TEST_FLAG, w)
-            || w == "related"
-            || (!w.starts_with('-') && !is_flag_value && is_narrow_path(w))
+        is_match(&SCOPED_TEST_FLAG, writer)
+            || writer == "related"
+            || (!writer.starts_with('-') && !is_flag_value && is_narrow_path(writer))
     })
 }
 
@@ -218,17 +218,18 @@ fn unscoped_test(what: &str, target: &str) -> ScopeRefusal {
 fn without_projects(args: &[String]) -> Vec<String> {
     args.iter()
         .enumerate()
-        .filter(|(i, w)| {
+        .filter(|(idx, writer)| {
             let owner = args
                 .iter()
-                .take(i + 1)
-                .rfind(|x| x.starts_with('-'))
-                .filter(|o| *o != *w);
+                .take(idx + 1)
+                .rfind(|elem| elem.starts_with('-'))
+                .filter(|other| *other != *writer);
 
-            !is_match(&PROJECTS_FLAG, w)
-                && !owner.is_some_and(|o| is_match(&PROJECTS_FLAG, o) && !o.contains('='))
+            !is_match(&PROJECTS_FLAG, writer)
+                && !owner
+                    .is_some_and(|other| is_match(&PROJECTS_FLAG, other) && !other.contains('='))
         })
-        .map(|(_, w)| w.clone())
+        .map(|(_, writer)| writer.clone())
         .collect()
 }
 
@@ -240,7 +241,7 @@ fn run_many_refusal(
     let target = targets.first().map_or("<target>", String::as_str);
     let projects = flag_values(args, &PROJECTS_FLAG).unwrap_or_default();
 
-    if projects.is_empty() || args.iter().any(|a| a == "--all") {
+    if projects.is_empty() || args.iter().any(|left| left == "--all") {
         return Some(ScopeRefusal {
             rule: ScopeRule::RunManyAll,
             reason: "nx run-many with no -p/--projects runs every project".to_owned(),
@@ -250,7 +251,7 @@ fn run_many_refusal(
 
     if let Some(pattern) = projects
         .iter()
-        .find(|p| p.contains('*') || p.starts_with("tag:"))
+        .find(|path| path.contains('*') || path.starts_with("tag:"))
     {
         return Some(ScopeRefusal {
             rule: ScopeRule::RunManyTooMany,
@@ -274,7 +275,7 @@ fn run_many_refusal(
 
     let test = targets
         .iter()
-        .find(|t| TEST_TARGETS.contains(&t.as_str()))?;
+        .find(|item| TEST_TARGETS.contains(&item.as_str()))?;
 
     (!test_scoped(&without_projects(args)))
         .then(|| unscoped_test(&format!("nx run-many -t {test}"), test))
@@ -289,22 +290,25 @@ fn nx_refusal(args: &[String], max_projects: usize) -> Option<ScopeRefusal> {
         return run_many_refusal(args, max_projects, &targets);
     }
 
-    if let Some(sub) = sub.filter(|s| *s == "affected" || s.starts_with("affected:")) {
+    if let Some(sub) = sub.filter(|text| *text == "affected" || text.starts_with("affected:")) {
         let target = targets
             .first()
             .map(String::as_str)
             .or_else(|| sub.split(':').nth(1))
             .unwrap_or("<target>");
 
-        return args.iter().any(|a| a == "--all").then(|| ScopeRefusal {
-            rule: ScopeRule::AffectedAll,
-            reason: "nx affected --all runs every project".to_owned(),
-            target: Some(target.to_owned()),
-        });
+        return args
+            .iter()
+            .any(|left| left == "--all")
+            .then(|| ScopeRefusal {
+                rule: ScopeRule::AffectedAll,
+                reason: "nx affected --all runs every project".to_owned(),
+                target: Some(target.to_owned()),
+            });
     }
 
-    let sub_index = sub.and_then(|s| args.iter().position(|a| a == s));
-    let project_at = first_positional(args, sub_index.map_or(0, |i| i + 1));
+    let sub_index = sub.and_then(|text| args.iter().position(|left| left == text));
+    let project_at = first_positional(args, sub_index.map_or(0, |idx| idx + 1));
     let run_target = if sub == Some("run") {
         args.get(project_at)
     } else {
@@ -312,34 +316,35 @@ fn nx_refusal(args: &[String], max_projects: usize) -> Option<ScopeRefusal> {
     };
     let named: Option<String> = run_target.map_or_else(
         || sub.map(str::to_owned),
-        |t| Some(t.split(':').skip(1).collect::<Vec<_>>().join(":")),
+        |item| Some(item.split(':').skip(1).collect::<Vec<_>>().join(":")),
     );
     let filters: Vec<String> = args
         .iter()
         .enumerate()
-        .filter(|(i, _)| Some(*i) != sub_index && *i != project_at)
-        .map(|(_, w)| w.clone())
+        .filter(|(idx, _)| Some(*idx) != sub_index && *idx != project_at)
+        .map(|(_, writer)| writer.clone())
         .collect();
 
-    let named = named.filter(|n| !n.is_empty() && TEST_TARGETS.contains(&n.as_str()))?;
+    let named =
+        named.filter(|count| !count.is_empty() && TEST_TARGETS.contains(&count.as_str()))?;
 
     (!test_scoped(&filters)).then(|| unscoped_test(&format!("nx {named}"), &named))
 }
 
 /// The `NX_SKIP_NX_CACHE=…` a call runs with: its own last assignment, else the inherited value; `None` when the cache stays on.
-fn skip_cache_env<S: BuildHasher>(
+fn skip_cache_env<Source: BuildHasher>(
     call: &Invocation,
-    inherited: &HashMap<String, String, S>,
+    inherited: &HashMap<String, String, Source>,
 ) -> Option<String> {
     let own = call
         .env
         .iter()
-        .rfind(|w| w.starts_with("NX_SKIP_NX_CACHE="))
+        .rfind(|writer| writer.starts_with("NX_SKIP_NX_CACHE="))
         .cloned();
     let effective = own.clone().or_else(|| {
         inherited
             .get("NX_SKIP_NX_CACHE")
-            .map(|v| format!("NX_SKIP_NX_CACHE={v}"))
+            .map(|val| format!("NX_SKIP_NX_CACHE={val}"))
     })?;
 
     if !is_match(&SKIP_CACHE_ENV, &effective) {
@@ -349,19 +354,19 @@ fn skip_cache_env<S: BuildHasher>(
     Some(own.unwrap_or_else(|| format!("{effective} in the environment")))
 }
 
-fn call_refusal<S: BuildHasher>(
+fn call_refusal<Source: BuildHasher>(
     call: &Invocation,
     max_projects: usize,
-    inherited: &HashMap<String, String, S>,
+    inherited: &HashMap<String, String, Source>,
 ) -> Option<ScopeRefusal> {
     let skip = call
         .args
         .iter()
-        .find(|w| is_match(&SKIP_CACHE, w))
+        .find(|writer| is_match(&SKIP_CACHE, writer))
         .cloned()
         .or_else(|| skip_cache_env(call, inherited));
 
-    if let Some(skip) = skip.filter(|s| !s.is_empty()) {
+    if let Some(skip) = skip.filter(|text| !text.is_empty()) {
         return Some(ScopeRefusal {
             rule: ScopeRule::SkipCache,
             reason: format!("{skip} turns off the nx cache, so every project runs again"),
@@ -388,10 +393,10 @@ fn call_refusal<S: BuildHasher>(
 /// Why `argv` is not scoped to the branch's changes, or `None` when it is. `inherited` is the environment the
 /// command starts with, read for `NX_SKIP_NX_CACHE`. Best effort: it reads common forms, not every shell construct.
 #[must_use]
-pub fn scope_refusal<S: BuildHasher>(
+pub fn scope_refusal<Source: BuildHasher>(
     argv: &[String],
     max_projects: usize,
-    inherited: &HashMap<String, String, S>,
+    inherited: &HashMap<String, String, Source>,
 ) -> Option<ScopeRefusal> {
     invocations(argv, 0)
         .iter()
@@ -424,18 +429,18 @@ mod tests {
     const CAP: usize = 5;
 
     fn argv(words: &[&str]) -> Vec<String> {
-        words.iter().map(|w| (*w).to_owned()).collect()
+        words.iter().map(|writer| (*writer).to_owned()).collect()
     }
 
     fn env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
         pairs
             .iter()
-            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .map(|(key, val)| ((*key).to_owned(), (*val).to_owned()))
             .collect()
     }
 
     fn rule_of(words: &[&str]) -> Option<&'static str> {
-        scope_refusal(&argv(words), CAP, &HashMap::new()).map(|r| r.rule.as_str())
+        scope_refusal(&argv(words), CAP, &HashMap::new()).map(|res| res.rule.as_str())
     }
 
     fn sh(cmd: &str) -> Vec<&str> {
@@ -778,7 +783,7 @@ mod tests {
         let lint = ["nx", "affected", "-t", "lint", "--base=origin/main"];
         let with = |lead: &[&str]| -> Vec<String> { argv(&[lead, &lint[..]].concat()) };
         let rule = |words: Vec<String>, inherited: &HashMap<String, String>| {
-            scope_refusal(&words, CAP, inherited).map(|r| r.rule.as_str())
+            scope_refusal(&words, CAP, inherited).map(|res| res.rule.as_str())
         };
         let on = env(&[("NX_SKIP_NX_CACHE", "true")]);
         let off = env(&[("NX_SKIP_NX_CACHE", "false")]);
@@ -793,7 +798,7 @@ mod tests {
             Some("skip-cache")
         );
         assert_eq!(
-            scope_refusal(&with(&[]), CAP, &on).map(|r| r.reason),
+            scope_refusal(&with(&[]), CAP, &on).map(|res| res.reason),
             Some("NX_SKIP_NX_CACHE=true in the environment turns off the nx cache, so every project runs again".to_owned())
         );
     }
@@ -907,7 +912,7 @@ mod tests {
 
         for (words, expected) in cases {
             let expected: Option<Vec<String>> =
-                expected.map(|v| v.into_iter().map(str::to_owned).collect());
+                expected.map(|val| val.into_iter().map(str::to_owned).collect());
             assert_eq!(
                 flag_values(&argv(&words), &PROJECTS_FLAG),
                 expected,

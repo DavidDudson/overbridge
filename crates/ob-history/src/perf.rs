@@ -31,7 +31,7 @@ fn put(map: &mut Map<String, Value>, key: &str, value: Value) {
 fn idle(all: &[(String, Vec<Record>)], deps: &Deps, now: f64) -> Value {
     let last = |ws: &str| {
         all.iter()
-            .find(|(w, _)| w == ws)
+            .find(|(weight, _)| weight == ws)
             .and_then(|(_, records)| last_turn_at(records))
     };
 
@@ -42,11 +42,15 @@ fn idle(all: &[(String, Vec<Record>)], deps: &Deps, now: f64) -> Value {
 fn last_turn_at(records: &[Record]) -> Option<f64> {
     records
         .iter()
-        .filter_map(|r| match r {
-            Record::Claude(c) if c.event == "Stop" || c.event == "UserPromptSubmit" => Some(c.at),
+        .filter_map(|rec| match rec {
+            Record::Claude(ch) if ch.event == "Stop" || ch.event == "UserPromptSubmit" => {
+                Some(ch.at)
+            }
             _ => None,
         })
-        .fold(None, |m: Option<f64>, at| Some(m.map_or(at, |m| m.max(at))))
+        .fold(None, |model: Option<f64>, at| {
+            Some(model.map_or(at, |model| model.max(at)))
+        })
 }
 
 /// `idleWorkspaces` over `claims`, whose last turn `last` looks up.
@@ -58,7 +62,7 @@ pub fn idle_rows(
     now: f64,
 ) -> Value {
     let mut rows: Vec<(String, f64, Option<f64>)> = Vec::new();
-    for claim in claims.iter().filter(|c| !c.paused) {
+    for claim in claims.iter().filter(|ch| !ch.paused) {
         let last = last(&claim.ws);
         let created = claim.created.as_deref().and_then(parse_iso);
         let Some(since) = last.or(created) else {
@@ -69,7 +73,12 @@ pub fn idle_rows(
         }
         rows.push((claim.ws.clone(), ((now - since) / DAY_MS).floor(), last));
     }
-    rows.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    rows.sort_by(|first, second| {
+        second
+            .1
+            .total_cmp(&first.1)
+            .then_with(|| first.0.cmp(&second.0))
+    });
     Value::Array(
         rows.into_iter()
             .map(|(ws, days, last)| {
@@ -99,13 +108,13 @@ fn window(
         .iter()
         .map(|(ws, records)| WsRecords {
             ws,
-            records: records.iter().filter(|r| r.at() >= since).collect(),
+            records: records.iter().filter(|rec| rec.at() >= since).collect(),
         })
         .collect();
 
     let summaries: Vec<summary::Summary> = within
         .iter()
-        .map(|w| summary::fold(&w.records, prices))
+        .map(|weight| summary::fold(&weight.records, prices))
         .collect();
     let tallies: Vec<Vec<stages::StageTally>> = all
         .iter()
@@ -115,11 +124,11 @@ fn window(
         .iter()
         .zip(&summaries)
         .zip(&tallies)
-        .map(|((w, s), t)| {
+        .map(|((weight, text), item)| {
             let mut row = Map::new();
-            put(&mut row, "ws", Value::String(w.ws.to_owned()));
-            put(&mut row, "summary", s.to_json());
-            put(&mut row, "stages", stages::to_json(t));
+            put(&mut row, "ws", Value::String(weight.ws.to_owned()));
+            put(&mut row, "summary", text.to_json());
+            put(&mut row, "stages", stages::to_json(item));
             Value::Object(row)
         })
         .collect();
@@ -127,15 +136,15 @@ fn window(
     let dashboard_json = dashboard.to_json();
     let linked: Vec<Linked<'_>> = within
         .iter()
-        .map(|w| Linked {
-            ws: w.ws,
-            records: &w.records,
-            links: deps.links.get(w.ws),
+        .map(|weight| Linked {
+            ws: weight.ws,
+            records: &weight.records,
+            links: deps.links.get(weight.ws),
         })
         .collect();
     let every: Vec<&Record> = within
         .iter()
-        .flat_map(|w| w.records.iter().copied())
+        .flat_map(|weight| weight.records.iter().copied())
         .collect();
 
     let mut view = Map::new();
@@ -208,8 +217,9 @@ pub(crate) fn read_all(dir: &Path) -> anyhow::Result<Vec<(String, Vec<Record>)>>
             .collect();
         handles
             .into_iter()
-            .map(|h| {
-                h.join()
+            .map(|hours| {
+                hours
+                    .join()
                     .ok()
                     .ok_or_else(|| anyhow::anyhow!("a history reader thread panicked"))
             })
@@ -243,8 +253,9 @@ pub fn compute(meta: &Path, deps: &Deps, now: f64) -> anyhow::Result<Value> {
             .collect();
         handles
             .into_iter()
-            .map(|h| {
-                h.join()
+            .map(|hours| {
+                hours
+                    .join()
                     .ok()
                     .ok_or_else(|| anyhow::anyhow!("a window thread panicked"))
             })

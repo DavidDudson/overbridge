@@ -119,16 +119,18 @@ struct Raw {
 impl Table {
     /// Read a table from its JSON text.
     pub fn parse(text: &str) -> Result<Self, String> {
-        let raw: Raw = serde_json::from_str(text).map_err(|e| format!("tool table: {e}"))?;
+        let raw: Raw = serde_json::from_str(text).map_err(|err| format!("tool table: {err}"))?;
         let mut hints = Vec::new();
 
-        for h in raw.hints {
-            let pattern = Regex::with_flags(&h.pattern.source, h.pattern.flags.as_str())
-                .map_err(|e| format!("tool table: hint pattern {}: {e}", h.pattern.source))?;
+        for head in raw.hints {
+            let pattern = Regex::with_flags(&head.pattern.source, head.pattern.flags.as_str())
+                .map_err(|err| {
+                    format!("tool table: hint pattern {}: {err}", head.pattern.source)
+                })?;
             hints.push(Hint {
-                tool: h.tool,
+                tool: head.tool,
                 pattern,
-                hint: h.hint,
+                hint: head.hint,
             });
         }
 
@@ -151,10 +153,13 @@ mod tests {
 
     #[test]
     fn the_embedded_table_loads_with_its_hints() {
-        let t = Table::embedded().unwrap();
-        assert!(t.tools.len() > 60, "tools: {}", t.tools.len());
-        assert!(t.hints.iter().any(|h| h.tool == "start"), "start hint");
-        assert_eq!(t.examples.get("repo"), Some(&Json::from("app")));
+        let item = Table::embedded().unwrap();
+        assert!(item.tools.len() > 60, "tools: {}", item.tools.len());
+        assert!(
+            item.hints.iter().any(|head| head.tool == "start"),
+            "start hint"
+        );
+        assert_eq!(item.examples.get("repo"), Some(&Json::from("app")));
     }
 
     #[test]

@@ -32,7 +32,7 @@ impl GixGit {
         let repo = open(wt)?;
         let name = repo.head_name().ok()?;
 
-        Some(name.map(|n| n.shorten().to_string()))
+        Some(name.map(|short| short.shorten().to_string()))
     }
 
     pub fn head_sha(&self, wt: &Path) -> Option<String> {
@@ -83,8 +83,8 @@ impl GixGit {
         let head = repo.head_id().ok()?.detach();
         let mut tips: Vec<ObjectId> = Vec::new();
 
-        for r in repo.references().ok()?.prefixed("refs/remotes/").ok()? {
-            tips.push(r.ok()?.peel_to_id().ok()?.detach());
+        for reference in repo.references().ok()?.prefixed("refs/remotes/").ok()? {
+            tips.push(reference.ok()?.peel_to_id().ok()?.detach());
         }
         let mut walk = walk(&repo, head, tips)?;
 
@@ -109,11 +109,11 @@ impl GixGit {
         Some(count)
     }
 
-    pub fn merge_base(&self, wt: &Path, a: &str, b: &str) -> Option<String> {
+    pub fn merge_base(&self, wt: &Path, left: &str, right: &str) -> Option<String> {
         let repo = open(wt)?;
-        let a = repo.rev_parse_single(a).ok()?.detach();
-        let b = repo.rev_parse_single(b).ok()?.detach();
+        let left = repo.rev_parse_single(left).ok()?.detach();
+        let right = repo.rev_parse_single(right).ok()?.detach();
 
-        Some(repo.merge_base(a, b).ok()?.to_string())
+        Some(repo.merge_base(left, right).ok()?.to_string())
     }
 }

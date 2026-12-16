@@ -33,43 +33,68 @@ pub struct Surface {
 
 fn attrs(item: &Item) -> &[syn::Attribute] {
     match item {
-        Item::Fn(i) => &i.attrs,
-        Item::Struct(i) => &i.attrs,
-        Item::Enum(i) => &i.attrs,
-        Item::Union(i) => &i.attrs,
-        Item::Trait(i) => &i.attrs,
-        Item::Type(i) => &i.attrs,
-        Item::Const(i) => &i.attrs,
-        Item::Static(i) => &i.attrs,
+        Item::Fn(inner) => &inner.attrs,
+        Item::Struct(inner) => &inner.attrs,
+        Item::Enum(inner) => &inner.attrs,
+        Item::Union(inner) => &inner.attrs,
+        Item::Trait(inner) => &inner.attrs,
+        Item::Type(inner) => &inner.attrs,
+        Item::Const(inner) => &inner.attrs,
+        Item::Static(inner) => &inner.attrs,
         _ => &[],
     }
 }
 
 fn walk(items: &[Item], out: &mut Surface) {
-    for item in items.iter().filter(|i| !is_cfg_test(attrs(i))) {
+    for item in items
+        .iter()
+        .filter(|candidate| !is_cfg_test(attrs(candidate)))
+    {
         match item {
-            Item::Mod(m) if !is_cfg_test(&m.attrs) => {
-                out.modules += usize::from(is_pub(&m.vis));
-                if let Some((_, inner)) = &m.content {
+            Item::Mod(module) if !is_cfg_test(&module.attrs) => {
+                out.modules += usize::from(is_pub(&module.vis));
+                if let Some((_, inner)) = &module.content {
                     walk(inner, out);
                 }
             }
-            Item::Fn(i) if is_pub(&i.vis) => out.items.push(i.sig.ident.to_string()),
-            Item::Struct(i) if is_pub(&i.vis) => out.items.push(i.ident.to_string()),
-            Item::Enum(i) if is_pub(&i.vis) => out.items.push(i.ident.to_string()),
-            Item::Union(i) if is_pub(&i.vis) => out.items.push(i.ident.to_string()),
-            Item::Trait(i) if is_pub(&i.vis) => out.items.push(i.ident.to_string()),
-            Item::Type(i) if is_pub(&i.vis) => out.items.push(i.ident.to_string()),
-            Item::Const(i) if is_pub(&i.vis) => out.items.push(i.ident.to_string()),
-            Item::Static(i) if is_pub(&i.vis) => out.items.push(i.ident.to_string()),
-            Item::Impl(i) if i.trait_.is_none() && !is_cfg_test(&i.attrs) => {
-                for member in &i.items {
+            Item::Fn(candidate) if is_pub(&candidate.vis) => {
+                out.items.push(candidate.sig.ident.to_string());
+            }
+            Item::Struct(candidate) if is_pub(&candidate.vis) => {
+                out.items.push(candidate.ident.to_string());
+            }
+            Item::Enum(candidate) if is_pub(&candidate.vis) => {
+                out.items.push(candidate.ident.to_string());
+            }
+            Item::Union(candidate) if is_pub(&candidate.vis) => {
+                out.items.push(candidate.ident.to_string());
+            }
+            Item::Trait(candidate) if is_pub(&candidate.vis) => {
+                out.items.push(candidate.ident.to_string());
+            }
+            Item::Type(candidate) if is_pub(&candidate.vis) => {
+                out.items.push(candidate.ident.to_string());
+            }
+            Item::Const(candidate) if is_pub(&candidate.vis) => {
+                out.items.push(candidate.ident.to_string());
+            }
+            Item::Static(candidate) if is_pub(&candidate.vis) => {
+                out.items.push(candidate.ident.to_string());
+            }
+            Item::Impl(candidate)
+                if candidate.trait_.is_none() && !is_cfg_test(&candidate.attrs) =>
+            {
+                for member in &candidate.items {
                     match member {
-                        ImplItem::Fn(m) if is_pub(&m.vis) => {
-                            out.items.push(m.sig.ident.to_string());
+                        ImplItem::Fn(module) if is_pub(&module.vis) => {
+                            out.items.push(module.sig.ident.to_string());
                         }
-                        ImplItem::Const(m) if is_pub(&m.vis) => out.items.push(m.ident.to_string()),
-                        ImplItem::Type(m) if is_pub(&m.vis) => out.items.push(m.ident.to_string()),
+                        ImplItem::Const(module) if is_pub(&module.vis) => {
+                            out.items.push(module.ident.to_string());
+                        }
+                        ImplItem::Type(module) if is_pub(&module.vis) => {
+                            out.items.push(module.ident.to_string());
+                        }
                         _ => {}
                     }
                 }
@@ -107,10 +132,10 @@ pub fn idents(file: &SourceFile) -> BTreeSet<String> {
     fn collect(stream: proc_macro2::TokenStream, out: &mut BTreeSet<String>) {
         for tree in stream {
             match tree {
-                proc_macro2::TokenTree::Ident(i) => {
-                    out.insert(i.to_string());
+                proc_macro2::TokenTree::Ident(ident) => {
+                    out.insert(ident.to_string());
                 }
-                proc_macro2::TokenTree::Group(g) => collect(g.stream(), out),
+                proc_macro2::TokenTree::Group(group) => collect(group.stream(), out),
                 proc_macro2::TokenTree::Punct(_) | proc_macro2::TokenTree::Literal(_) => {}
             }
         }
@@ -125,5 +150,8 @@ pub fn idents(file: &SourceFile) -> BTreeSet<String> {
 /// How many of `names` appear in none of `elsewhere`, the identifiers other crates use. An upper bound
 /// on what could go private: a name that merely matches an unrelated identifier counts as used.
 pub fn unused_outside(names: &[String], elsewhere: &BTreeSet<String>) -> usize {
-    names.iter().filter(|n| !elsewhere.contains(*n)).count()
+    names
+        .iter()
+        .filter(|name| !elsewhere.contains(*name))
+        .count()
 }

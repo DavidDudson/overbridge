@@ -13,8 +13,8 @@ use crate::worklist_board::Fail;
 const KEEP_MS: i64 = 90 * 24 * 60 * 60_000;
 
 /// `n` as the JavaScript number the file holds: the nearest double, as a cast would give.
-fn js_number(n: i64) -> f64 {
-    n.to_string().parse().unwrap_or(f64::NAN)
+fn js_number(name: i64) -> f64 {
+    name.to_string().parse().unwrap_or(f64::NAN)
 }
 
 /// The values file of one meta folder.
@@ -38,33 +38,33 @@ impl Values {
 
         match serde_json::from_str::<Value>(&text) {
             Err(_) => Ok(Map::new()),
-            Ok(Value::Object(o)) => Ok(o),
+            Ok(Value::Object(obj)) => Ok(obj),
             Ok(_) => Err(Fail::Unsupported),
         }
     }
 
     /// `ghAccountStamp`: changes when the signed-in `gh` account does.
     pub fn account_stamp(&self, vars: &dyn Fn(&str) -> Option<String>) -> Result<String, Fail> {
-        let set = |k: &str| vars(k).filter(|v| !v.is_empty());
+        let set = |kind: &str| vars(kind).filter(|val| !val.is_empty());
 
         // a token is named by Bun's hash, which this does not compute
         if set("GH_TOKEN").or_else(|| set("GITHUB_TOKEN")).is_some() {
             return Err(Fail::Unsupported);
         }
         let dir = match set("GH_CONFIG_DIR") {
-            Some(d) => PathBuf::from(d),
+            Some(data) => PathBuf::from(data),
             None => match set("XDG_CONFIG_HOME") {
-                Some(x) => PathBuf::from(x).join("gh"),
+                Some(elem) => PathBuf::from(elem).join("gh"),
                 None => PathBuf::from(set("HOME").ok_or(Fail::Unsupported)?)
                     .join(".config")
                     .join("gh"),
             },
         };
         let stamp = std::fs::metadata(dir.join("hosts.yml"))
-            .and_then(|m| m.modified())
+            .and_then(|module| module.modified())
             .ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| d.as_millis().to_string());
+            .and_then(|item| item.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|data| data.as_millis().to_string());
 
         Ok(stamp.unwrap_or_else(|| "none".to_owned()))
     }
@@ -80,14 +80,14 @@ impl Values {
     ) -> Result<Option<String>, Fail> {
         let entries = self.read()?;
 
-        if entries.keys().any(|k| is_index(k)) {
+        if entries.keys().any(|kind| is_index(kind)) {
             return Err(Fail::Unsupported);
         }
         let stored = match entries.get(key) {
             None => None,
-            Some(Value::Object(e)) => match (e.get("value"), e.get("at")) {
-                (Some(Value::String(v)), Some(at)) if at.is_number() => {
-                    Some((v.clone(), at.as_f64().unwrap_or(f64::NAN)))
+            Some(Value::Object(err)) => match (err.get("value"), err.get("at")) {
+                (Some(Value::String(val)), Some(at)) if at.is_number() => {
+                    Some((val.clone(), at.as_f64().unwrap_or(f64::NAN)))
                 }
                 _ => return Err(Fail::Unsupported),
             },
@@ -100,7 +100,7 @@ impl Values {
             return Ok(Some(value.clone()));
         }
         let Some(value) = fetch() else {
-            return Ok(stored.map(|(v, _)| v));
+            return Ok(stored.map(|(val, _)| val));
         };
 
         // fetch can take seconds: write over what other processes stored meanwhile, not the snapshot above
@@ -125,14 +125,14 @@ impl Values {
         }
         let mut kept = Map::new();
 
-        for (k, e) in entries {
-            if has_float(&e) {
+        for (kind, err) in entries {
+            if has_float(&err) {
                 return Err(Fail::Unsupported);
             }
-            let at = e.get("at").and_then(Value::as_f64);
+            let at = err.get("at").and_then(Value::as_f64);
 
             if at.is_some_and(|at| js_number(now) - at < js_number(KEEP_MS)) {
-                kept.insert(k, e);
+                kept.insert(kind, err);
             }
         }
         kept.insert(key.to_owned(), json!({ "value": value, "at": now }));
@@ -159,16 +159,18 @@ fn is_young(at: f64, now: i64, ttl_ms: i64) -> bool {
 }
 
 /// A key JavaScript lists before the others (an array index).
-fn is_index(k: &str) -> bool {
-    !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()) && (k == "0" || !k.starts_with('0'))
+fn is_index(kind: &str) -> bool {
+    !kind.is_empty()
+        && kind.bytes().all(|byte| byte.is_ascii_digit())
+        && (kind == "0" || !kind.starts_with('0'))
 }
 
 /// A number that JavaScript would print differently from `serde_json`.
-fn has_float(v: &Value) -> bool {
-    match v {
-        Value::Number(n) => !(n.is_i64() || n.is_u64()),
-        Value::Array(a) => a.iter().any(has_float),
-        Value::Object(o) => o.values().any(has_float),
+fn has_float(val: &Value) -> bool {
+    match val {
+        Value::Number(name) => !(name.is_i64() || name.is_u64()),
+        Value::Array(arg) => arg.iter().any(has_float),
+        Value::Object(obj) => obj.values().any(has_float),
         _ => false,
     }
 }
@@ -180,9 +182,9 @@ mod tests {
 
     fn values() -> (tempfile::TempDir, Values) {
         let dir = tempfile::tempdir().unwrap();
-        let v = Values::new(dir.path());
+        let val = Values::new(dir.path());
 
-        (dir, v)
+        (dir, val)
     }
 
     fn file(dir: &tempfile::TempDir) -> String {
@@ -191,10 +193,10 @@ mod tests {
 
     #[test]
     fn a_fetched_value_is_stored_in_the_shared_file_format() {
-        let (dir, v) = values();
+        let (dir, val) = values();
 
         assert_eq!(
-            v.cached("k", 1000, 5000, || Some("me".to_owned())),
+            val.cached("k", 1000, 5000, || Some("me".to_owned())),
             Ok(Some("me".to_owned()))
         );
         assert_eq!(
@@ -205,7 +207,7 @@ mod tests {
 
     #[test]
     fn a_young_value_is_served_without_a_fetch() {
-        let (dir, v) = values();
+        let (dir, val) = values();
 
         std::fs::write(
             dir.path().join("values.json"),
@@ -214,7 +216,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            v.cached("k", 1000, 5000, || Some("new".to_owned())),
+            val.cached("k", 1000, 5000, || Some("new".to_owned())),
             Ok(Some("old".to_owned()))
         );
         assert_eq!(file(&dir), r#"{"k":{"value":"old","at":4500}}"#);
@@ -222,7 +224,7 @@ mod tests {
 
     #[test]
     fn a_failed_fetch_serves_the_stale_value_and_a_stale_entry_is_replaced_in_place() {
-        let (dir, v) = values();
+        let (dir, val) = values();
 
         std::fs::write(
             dir.path().join("values.json"),
@@ -231,11 +233,11 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            v.cached("k", 1000, 5000, || None),
+            val.cached("k", 1000, 5000, || None),
             Ok(Some("old".to_owned()))
         );
         assert_eq!(
-            v.cached("k", 1000, 5000, || Some("new".to_owned())),
+            val.cached("k", 1000, 5000, || Some("new".to_owned())),
             Ok(Some("new".to_owned()))
         );
         assert_eq!(
@@ -246,11 +248,11 @@ mod tests {
 
     #[test]
     fn entries_past_the_keep_age_are_dropped_on_write() {
-        let (dir, v) = values();
+        let (dir, val) = values();
         let old = r#"{"gone":{"value":"x","at":1}}"#;
 
         std::fs::write(dir.path().join("values.json"), old).unwrap();
-        v.cached("k", 1000, KEEP_MS + 10, || Some("v".to_owned()))
+        val.cached("k", 1000, KEEP_MS + 10, || Some("v".to_owned()))
             .unwrap();
 
         assert_eq!(file(&dir).contains("gone"), false);
@@ -258,27 +260,31 @@ mod tests {
 
     #[test]
     fn a_file_that_is_not_an_object_is_left_to_typescript() {
-        let (dir, v) = values();
+        let (dir, val) = values();
 
         std::fs::write(dir.path().join("values.json"), "[1]").unwrap();
 
-        assert_eq!(v.cached("k", 1, 2, || None), Err(Fail::Unsupported));
+        assert_eq!(val.cached("k", 1, 2, || None), Err(Fail::Unsupported));
     }
 
     #[test]
     fn the_account_stamp_is_none_without_a_hosts_file_and_a_token_is_left_to_typescript() {
-        let (dir, v) = values();
+        let (dir, val) = values();
         let config = dir.path().to_string_lossy().into_owned();
         let with = |vars: Vec<(&'static str, String)>| {
-            move |k: &str| vars.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone())
+            move |kind: &str| {
+                vars.iter()
+                    .find(|(name, _)| *name == kind)
+                    .map(|(_, val)| val.clone())
+            }
         };
 
         assert_eq!(
-            v.account_stamp(&with(vec![("GH_CONFIG_DIR", config.clone())])),
+            val.account_stamp(&with(vec![("GH_CONFIG_DIR", config.clone())])),
             Ok("none".to_owned())
         );
         assert_eq!(
-            v.account_stamp(&with(vec![
+            val.account_stamp(&with(vec![
                 ("GH_TOKEN", "t".to_owned()),
                 ("GH_CONFIG_DIR", config)
             ])),

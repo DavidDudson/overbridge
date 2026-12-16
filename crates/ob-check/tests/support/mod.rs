@@ -26,7 +26,7 @@ pub struct Outcome {
 
 impl Outcome {
     pub fn said(&self, text: &str) -> bool {
-        self.log.iter().any(|l| l.contains(text))
+        self.log.iter().any(|line| line.contains(text))
     }
 }
 
@@ -101,16 +101,16 @@ impl Fixture {
 
     pub fn check(&self, args: &[&str]) -> Outcome {
         let vars = self.vars.clone();
-        let lookup = |k: &str| vars.get(k).cloned();
+        let lookup = |kind: &str| vars.get(kind).cloned();
         let env = Env::from_vars(lookup, self.root().join("cq").join("app")).unwrap();
-        let words: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        let words: Vec<String> = args.iter().map(|left| (*left).to_owned()).collect();
         let mut log = Vec::new();
         let mut sink = Vec::new();
         let exit = run(
             &env,
             &words,
             &lookup,
-            &mut |l| log.push(l.to_owned()),
+            &mut |line| log.push(line.to_owned()),
             &mut sink,
         );
 
@@ -125,8 +125,8 @@ impl Fixture {
 
         entries
             .filter_map(Result::ok)
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| Path::new(n).extension().is_some_and(|e| e == "json"))
+            .map(|err| err.file_name().to_string_lossy().into_owned())
+            .filter(|num| Path::new(num).extension().is_some_and(|err| err == "json"))
             .collect()
     }
 
@@ -135,14 +135,14 @@ impl Fixture {
         std::fs::read_to_string(self.meta().join("history").join("cq.jsonl"))
             .unwrap_or_default()
             .lines()
-            .map(|l| serde_json::from_str(l).unwrap())
+            .map(|line| serde_json::from_str(line).unwrap())
             .collect()
     }
 
     /// How many lines a script appended to its counter file.
     pub fn runs(&self, name: &str) -> usize {
         std::fs::read_to_string(self.root().join("scripts").join(name))
-            .map_or(0, |t| t.lines().count())
+            .map_or(0, |item| item.lines().count())
     }
 }
 

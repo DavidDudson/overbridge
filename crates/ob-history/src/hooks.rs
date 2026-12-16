@@ -22,43 +22,46 @@ const OFFENDERS: usize = 10;
 pub struct Stages<'a>(pub Vec<(Cow<'a, str>, f64)>);
 
 impl<'de: 'a, 'a> Deserialize<'de> for Stages<'a> {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct V<'a>(std::marker::PhantomData<&'a ()>);
-        impl<'de: 'a, 'a> Visitor<'de> for V<'a> {
+    fn deserialize<De: Deserializer<'de>>(data: De) -> Result<Self, De::Error> {
+        struct Val<'a>(std::marker::PhantomData<&'a ()>);
+        impl<'de: 'a, 'a> Visitor<'de> for Val<'a> {
             type Value = Stages<'a>;
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("a map of stage name to milliseconds")
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a map of stage name to milliseconds")
             }
-            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Stages<'a>, A::Error> {
+            fn visit_map<First: MapAccess<'de>>(
+                self,
+                mut map: First,
+            ) -> Result<Stages<'a>, First::Error> {
                 let mut out = Vec::new();
-                while let Some((k, v)) = map.next_entry::<Cow<'a, str>, f64>()? {
-                    out.push((k, v));
+                while let Some((label, value)) = map.next_entry::<Cow<'a, str>, f64>()? {
+                    out.push((label, value));
                 }
                 Ok(Stages(out))
             }
         }
-        d.deserialize_map(V(std::marker::PhantomData))
+        data.deserialize_map(Val(std::marker::PhantomData))
     }
 }
 
 /// The part of a run that took longest: `boot`, a named stage, or `other` for time no stage covers. The first of equals wins.
 pub fn dominant_stage(ms: f64, boot: f64, stages: &[(Cow<'_, str>, f64)]) -> (String, f64) {
-    let covered: f64 = stages.iter().map(|(_, v)| v).sum();
+    let covered: f64 = stages.iter().map(|(_, value)| value).sum();
     let other = (ms - boot - covered).max(0.0);
     let parts = std::iter::once(("boot", boot))
-        .chain(stages.iter().map(|(k, v)| (k.as_ref(), *v)))
+        .chain(stages.iter().map(|(label, value)| (label.as_ref(), *value)))
         .chain(std::iter::once(("other", other)));
     let mut best = ("boot", boot);
-    for p in parts {
-        if p.1 > best.1 {
-            best = p;
+    for point in parts {
+        if point.1 > best.1 {
+            best = point;
         }
     }
     (best.0.to_owned(), best.1)
 }
 
 /// The element at nearest rank `ceil(p/100 * n)` of `values`; 0 when empty.
-pub fn percentile(values: &[f64], p: f64) -> f64 {
+pub fn percentile(values: &[f64], point: f64) -> f64 {
     if values.is_empty() {
         return 0.0;
     }
@@ -70,7 +73,7 @@ pub fn percentile(values: &[f64], p: f64) -> f64 {
         clippy::cast_precision_loss,
         reason = "the rank is a small non-negative whole number"
     )]
-    let rank = ((p / 100.0) * sorted.len() as f64).ceil().max(1.0) as usize - 1;
+    let rank = ((point / 100.0) * sorted.len() as f64).ceil().max(1.0) as usize - 1;
     sorted
         .get(rank.min(sorted.len() - 1))
         .copied()
@@ -135,34 +138,41 @@ pub struct RunAcc {
 
 impl RunAcc {
     /// Adds a `hook` record read from `ws`'s timing file; any other line is ignored.
-    pub fn push(&mut self, ws: &str, l: &Line<'_>) {
-        let (Some("hook"), Some(at), Some(hook), Some(ms), Some(boot)) =
-            (l.kind.as_deref(), l.at, l.hook.as_deref(), l.ms, l.boot)
-        else {
+    pub fn push(&mut self, ws: &str, last: &Line<'_>) {
+        let (Some("hook"), Some(at), Some(hook), Some(ms), Some(boot)) = (
+            last.kind.as_deref(),
+            last.at,
+            last.hook.as_deref(),
+            last.ms,
+            last.boot,
+        ) else {
             return;
         };
-        let event = l.event.as_deref().unwrap_or("");
-        let stages: &[(Cow<'_, str>, f64)] = l.stages.as_ref().map_or(&[], |s| s.0.as_slice());
+        let event = last.event.as_deref().unwrap_or("");
+        let stages: &[(Cow<'_, str>, f64)] =
+            last.stages.as_ref().map_or(&[], |text| text.0.as_slice());
 
         let key = (hook.to_owned(), event.to_owned());
-        let g = self.groups.entry(key).or_default();
-        g.times.push(ms);
-        g.boots.push(boot);
-        match l.outcome.as_deref() {
-            Some("block") => g.blocked += 1,
-            Some("error") => g.errors += 1,
+        let group = self.groups.entry(key).or_default();
+        group.times.push(ms);
+        group.boots.push(boot);
+        match last.outcome.as_deref() {
+            Some("block") => group.blocked += 1,
+            Some("error") => group.errors += 1,
             _ => {}
         }
-        if g.worst.as_ref().is_none_or(|(w, _)| ms > *w) {
-            g.worst = Some((ms, dominant_stage(ms, boot, stages).0));
+        if group.worst.as_ref().is_none_or(|(weight, _)| ms > *weight) {
+            group.worst = Some((ms, dominant_stage(ms, boot, stages).0));
         }
 
         // slowest first, then newest; an equal run keeps the order it was read in
-        let pos = self.slowest.partition_point(|o| match o.ms.total_cmp(&ms) {
-            std::cmp::Ordering::Greater => true,
-            std::cmp::Ordering::Equal => o.at >= at,
-            std::cmp::Ordering::Less => false,
-        });
+        let pos = self
+            .slowest
+            .partition_point(|opts| match opts.ms.total_cmp(&ms) {
+                std::cmp::Ordering::Greater => true,
+                std::cmp::Ordering::Equal => opts.at >= at,
+                std::cmp::Ordering::Less => false,
+            });
         if pos < OFFENDERS {
             let (stage, stage_ms) = dominant_stage(ms, boot, stages);
             self.slowest.insert(
@@ -175,10 +185,10 @@ impl RunAcc {
                     ms,
                     stage,
                     stage_ms: round_js(stage_ms * 10.0) / 10.0,
-                    tool: l
+                    tool: last
                         .tool
                         .as_deref()
-                        .filter(|t| !t.is_empty())
+                        .filter(|item| !item.is_empty())
                         .map(str::to_owned),
                 },
             );
@@ -191,24 +201,25 @@ impl RunAcc {
         let mut rows: Vec<Row> = self
             .groups
             .into_iter()
-            .map(|((hook, event), g)| Row {
+            .map(|((hook, event), group)| Row {
                 hook,
                 event,
-                runs: g.times.len(),
-                p50: percentile(&g.times, 50.0),
-                p95: percentile(&g.times, 95.0),
-                max: g.times.iter().copied().fold(f64::MIN, f64::max),
-                boot_p95: percentile(&g.boots, 95.0),
-                blocked: g.blocked,
-                errors: g.errors,
-                worst_stage: g.worst.map_or_default(|(_, s)| s),
+                runs: group.times.len(),
+                p50: percentile(&group.times, 50.0),
+                p95: percentile(&group.times, 95.0),
+                max: group.times.iter().copied().fold(f64::MIN, f64::max),
+                boot_p95: percentile(&group.boots, 95.0),
+                blocked: group.blocked,
+                errors: group.errors,
+                worst_stage: group.worst.map_or_default(|(_, text)| text),
             })
             .collect();
-        rows.sort_by(|a, b| {
-            b.p95
-                .total_cmp(&a.p95)
-                .then_with(|| a.hook.cmp(&b.hook))
-                .then_with(|| a.event.cmp(&b.event))
+        rows.sort_by(|first, second| {
+            second
+                .p95
+                .total_cmp(&first.p95)
+                .then_with(|| first.hook.cmp(&second.hook))
+                .then_with(|| first.event.cmp(&second.event))
         });
         (rows, self.slowest)
     }
@@ -229,15 +240,16 @@ pub struct MissingAcc {
 }
 
 impl MissingAcc {
-    pub fn push(&mut self, l: &Line<'_>, since: f64) {
-        let (Some("claude"), Some(id), Some(at)) = (l.kind.as_deref(), l.id.as_deref(), l.at)
+    pub fn push(&mut self, last: &Line<'_>, since: f64) {
+        let (Some("claude"), Some(id), Some(at)) =
+            (last.kind.as_deref(), last.id.as_deref(), last.at)
         else {
             return;
         };
         if id.is_empty() {
             return;
         }
-        match l.event.as_deref() {
+        match last.event.as_deref() {
             Some("PreToolUse") => {
                 self.started.insert(id.to_owned());
             }
@@ -261,11 +273,11 @@ impl MissingAcc {
 }
 
 /// `850ms`, `1.3s`.
-pub fn ms_text(n: f64) -> String {
-    if n >= 1000.0 {
-        format!("{}s", to_fixed1(n / 1000.0))
+pub fn ms_text(total: f64) -> String {
+    if total >= 1000.0 {
+        format!("{}s", to_fixed1(total / 1000.0))
     } else {
-        format!("{}ms", round_js(n))
+        format!("{}ms", round_js(total))
     }
 }
 
@@ -280,34 +292,34 @@ pub fn lines(rows: &[Row], offenders: &[Offender], missing: MissingPre) -> Vec<S
         "{:<11} {:<18} {:>6} {:>7} {:>7} {:>7} {:>9} {:>6} {:>6}  worst stage",
         "hook", "event", "runs", "p50", "p95", "max", "boot p95", "block", "error"
     )];
-    for r in rows {
+    for row in rows {
         out.push(format!(
             "{:<11} {:<18} {:>6} {:>7} {:>7} {:>7} {:>9} {:>6} {:>6}  {}",
-            r.hook,
-            or_q(&r.event),
-            r.runs,
-            ms_text(r.p50),
-            ms_text(r.p95),
-            ms_text(r.max),
-            ms_text(r.boot_p95),
-            r.blocked,
-            r.errors,
-            r.worst_stage
+            row.hook,
+            or_q(&row.event),
+            row.runs,
+            ms_text(row.p50),
+            ms_text(row.p95),
+            ms_text(row.max),
+            ms_text(row.boot_p95),
+            row.blocked,
+            row.errors,
+            row.worst_stage
         ));
     }
     out.push(String::new());
     out.push("slowest runs:".to_owned());
-    for o in offenders {
-        let ws: String = o.ws.chars().take(24).collect();
+    for opts in offenders {
+        let ws: String = opts.ws.chars().take(24).collect();
         out.push(format!(
             "  {:>7}  {:<24} {:<10} {:<16} {:<10} {} {}",
-            ms_text(o.ms),
+            ms_text(opts.ms),
             ws,
-            o.hook,
-            or_q(&o.event),
-            o.tool.as_deref().unwrap_or(""),
-            o.stage,
-            ms_text(o.stage_ms)
+            opts.hook,
+            or_q(&opts.event),
+            opts.tool.as_deref().unwrap_or(""),
+            opts.stage,
+            ms_text(opts.stage_ms)
         ));
     }
     out.push(String::new());
@@ -323,8 +335,8 @@ pub fn lines(rows: &[Row], offenders: &[Offender], missing: MissingPre) -> Vec<S
     out
 }
 
-fn or_q(s: &str) -> &str {
-    if s.is_empty() { "?" } else { s }
+fn or_q(text: &str) -> &str {
+    if text.is_empty() { "?" } else { text }
 }
 
 #[derive(Serialize)]
@@ -339,20 +351,26 @@ struct Json<'a> {
 pub fn report(meta: &Path, ws: Option<&str>, since: f64, json: bool) -> anyhow::Result<String> {
     let history = meta.join("history");
     let timing = meta.join("hook-timing");
-    let timing_names = ws.map_or_else(|| store::workspaces(&timing), |w| vec![w.to_owned()]);
-    let history_names = ws.map_or_else(|| store::workspaces(&history), |w| vec![w.to_owned()]);
+    let timing_names = ws.map_or_else(
+        || store::workspaces(&timing),
+        |weight| vec![weight.to_owned()],
+    );
+    let history_names = ws.map_or_else(
+        || store::workspaces(&history),
+        |weight| vec![weight.to_owned()],
+    );
 
     let mut acc = RunAcc::default();
     for name in &timing_names {
-        store::for_each(&timing, name, since, Some("\"hook\""), |l| {
-            acc.push(name, l);
+        store::for_each(&timing, name, since, Some("\"hook\""), |last| {
+            acc.push(name, last);
         });
     }
     let mut missing = MissingPre::default();
     for name in &history_names {
         let mut part = MissingAcc::default();
-        store::for_each(&history, name, since, Some("\"claude\""), |l| {
-            part.push(l, since);
+        store::for_each(&history, name, since, Some("\"claude\""), |last| {
+            part.push(last, since);
         });
         let part = part.finish();
         missing.calls += part.calls;
@@ -376,8 +394,10 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    fn stages(s: &[(&'static str, f64)]) -> Vec<(Cow<'static, str>, f64)> {
-        s.iter().map(|(k, v)| (Cow::Borrowed(*k), *v)).collect()
+    fn stages(text: &[(&'static str, f64)]) -> Vec<(Cow<'static, str>, f64)> {
+        text.iter()
+            .map(|(label, value)| (Cow::Borrowed(*label), *value))
+            .collect()
     }
 
     #[rstest]
@@ -387,12 +407,12 @@ mod tests {
     fn dominant_stage_picks_the_longest_first_on_ties(
         #[case] ms: f64,
         #[case] boot: f64,
-        #[case] s: &[(&'static str, f64)],
+        #[case] text: &[(&'static str, f64)],
         #[case] stage: &str,
         #[case] want: f64,
     ) {
         assert_eq!(
-            dominant_stage(ms, boot, &stages(s)),
+            dominant_stage(ms, boot, &stages(text)),
             (stage.to_owned(), want)
         );
     }
@@ -402,10 +422,10 @@ mod tests {
     #[case(&[1.0, 2.0, 3.0, 4.0], 95.0, 4.0)]
     #[case(&[5.0], 95.0, 5.0)]
     #[case(&[], 95.0, 0.0)]
-    fn percentile_is_nearest_rank(#[case] v: &[f64], #[case] p: f64, #[case] want: f64) {
+    fn percentile_is_nearest_rank(#[case] value: &[f64], #[case] point: f64, #[case] want: f64) {
         assert!(
-            (percentile(v, p) - want).abs() < f64::EPSILON,
-            "p{p} of {v:?}"
+            (percentile(value, point) - want).abs() < f64::EPSILON,
+            "p{point} of {value:?}"
         );
     }
 
@@ -413,8 +433,8 @@ mod tests {
     #[case(850.4, "850ms")]
     #[case(1250.0, "1.3s")]
     #[case(0.4, "0ms")]
-    fn ms_text_matches_the_typescript_wording(#[case] n: f64, #[case] want: &str) {
-        assert_eq!(ms_text(n), want);
+    fn ms_text_matches_the_typescript_wording(#[case] total: f64, #[case] want: &str) {
+        assert_eq!(ms_text(total), want);
     }
 
     #[test]
@@ -427,16 +447,16 @@ mod tests {
             ..Line::default()
         };
         let mut acc = MissingAcc::default();
-        for l in [
+        for last in [
             line("PreToolUse", "a", 5.0),
             line("PostToolUse", "a", 6.0),
             line("PostToolUse", "b", 7.0),
             line("PostToolUseFailure", "c", 1.0),
         ] {
-            acc.push(&l, 2.0);
+            acc.push(&last, 2.0);
         }
-        let m = acc.finish();
-        assert_eq!((m.calls, m.missing), (2, 1));
+        let model = acc.finish();
+        assert_eq!((model.calls, model.missing), (2, 1));
     }
 
     #[test]
@@ -455,7 +475,7 @@ mod tests {
             acc.push(ws, &run(ws, ms));
         }
         let (_, slowest) = acc.finish();
-        let order: Vec<&str> = slowest.iter().map(|o| o.ws.as_str()).collect();
+        let order: Vec<&str> = slowest.iter().map(|opts| opts.ws.as_str()).collect();
         assert_eq!(order, vec!["slow", "first", "second"]);
     }
 }

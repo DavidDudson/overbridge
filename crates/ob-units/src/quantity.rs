@@ -36,13 +36,13 @@ macro_rules! quantity {
             /// `self + rhs`, or `None` on overflow.
             #[must_use]
             pub const fn checked_add(self, rhs: Self) -> Option<Self> {
-                match self.0.checked_add(rhs.0) { Some(v) => Some(Self(v)), None => None }
+                match self.0.checked_add(rhs.0) { Some(value) => Some(Self(value)), None => None }
             }
 
             /// `self - rhs`, or `None` when `rhs` is larger.
             #[must_use]
             pub const fn checked_sub(self, rhs: Self) -> Option<Self> {
-                match self.0.checked_sub(rhs.0) { Some(v) => Some(Self(v)), None => None }
+                match self.0.checked_sub(rhs.0) { Some(value) => Some(Self(value)), None => None }
             }
         }
 
@@ -61,7 +61,7 @@ macro_rules! quantity {
             fn sub(self, rhs: Self) -> Self { Self(self.0.saturating_sub(rhs.0)) }
         }
         impl core::iter::Sum for $name {
-            fn sum<I: Iterator<Item = Self>>(iter: I) -> Self { iter.fold(Self::ZERO, |a, b| a + b) }
+            fn sum<I: Iterator<Item = Self>>(iter: I) -> Self { iter.fold(Self::ZERO, |left, right| left + right) }
         }
         impl core::fmt::Display for $name {
             fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -71,7 +71,7 @@ macro_rules! quantity {
         impl core::str::FromStr for $name {
             type Err = ParseQuantityError;
             fn from_str(s: &str) -> Result<Self, Self::Err> {
-                s.parse::<u64>().map(Self).map_err(|e| ParseQuantityError::new(stringify!($name), e))
+                s.parse::<u64>().map(Self).map_err(|err| ParseQuantityError::new(stringify!($name), err))
             }
         }
     };
@@ -144,7 +144,7 @@ mod tests {
 
     #[test]
     fn parse_error_names_the_quantity() {
-        let err = "x".parse::<Bytes>().err().map(|e| e.to_string());
+        let err = "x".parse::<Bytes>().err().map(|error| error.to_string());
         assert_eq!(
             err.as_deref(),
             Some("not a valid Bytes: invalid digit found in string"),

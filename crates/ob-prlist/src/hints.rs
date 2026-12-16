@@ -32,14 +32,14 @@ fn append(path: &Path, text: &str) -> std::io::Result<()> {
 
 /// Whether a line of the hints file is a hint young enough to count: an object with a `repo` and an `at`.
 fn young_hint(line: &str, now: u64) -> bool {
-    let Ok(Value::Object(o)) = serde_json::from_str::<Value>(line) else {
+    let Ok(Value::Object(opts)) = serde_json::from_str::<Value>(line) else {
         return false;
     };
-    let repo = o
+    let repo = opts
         .get("repo")
         .and_then(Value::as_str)
-        .is_some_and(|r| !r.is_empty());
-    let at = o.get("at").and_then(Value::as_u64);
+        .is_some_and(|result| !result.is_empty());
+    let at = opts.get("at").and_then(Value::as_u64);
     repo && at.is_some_and(|at| now.saturating_sub(at) <= HINT_MAX_AGE_MS)
 }
 
@@ -57,7 +57,9 @@ pub fn take_hints(meta: &Path, now: u64) -> usize {
         let _kept = append(&taken, &text).is_ok();
     }
     let _gone = std::fs::remove_file(&fresh).is_ok();
-    std::fs::read_to_string(&taken).map_or(0, |t| t.lines().filter(|l| young_hint(l, now)).count())
+    std::fs::read_to_string(&taken).map_or(0, |ticket| {
+        ticket.lines().filter(|left| young_hint(left, now)).count()
+    })
 }
 
 /// Delete the hints [`take_hints`] counted, once the read they asked for is written.
@@ -78,22 +80,22 @@ mod tests {
 
     #[test]
     fn hints_count_until_dropped_and_old_or_malformed_lines_do_not() {
-        let m = meta();
+        let msg = meta();
         let young = format!(
             r#"{{"repo":"o/r","at":{},"numbers":[1],"event":"x","delivery":"d"}}"#,
             NOW - 1000
         );
         let old = format!(r#"{{"repo":"o/r","at":{}}}"#, NOW - HINT_MAX_AGE_MS - 1);
         std::fs::write(
-            hints_path(m.path()),
+            hints_path(msg.path()),
             format!("{young}\n{old}\nnot json\n{{\"repo\":\"\",\"at\":{NOW}}}\n"),
         )
         .unwrap();
-        assert_eq!(take_hints(m.path(), NOW), 1);
-        assert!(!hints_path(m.path()).exists(), "the live file was taken");
+        assert_eq!(take_hints(msg.path(), NOW), 1);
+        assert!(!hints_path(msg.path()).exists(), "the live file was taken");
         // an earlier take stays until dropped, so a crash before the read is written loses nothing
-        assert_eq!(take_hints(m.path(), NOW), 1);
-        drop_hints(m.path());
-        assert_eq!(take_hints(m.path(), NOW), 0);
+        assert_eq!(take_hints(msg.path(), NOW), 1);
+        drop_hints(msg.path());
+        assert_eq!(take_hints(msg.path(), NOW), 0);
     }
 }

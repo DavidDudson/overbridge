@@ -9,6 +9,7 @@ pub mod env;
 pub mod ext;
 pub mod git;
 pub mod help;
+mod js_text;
 pub mod logs;
 mod native_tools;
 pub mod natural;
@@ -62,12 +63,12 @@ pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let text = match words.as_slice() {
         ["status", rest @ ..] => {
-            status::parse_flags(rest).and_then(|f| status::render(env, git, f))
+            status::parse_flags(rest).and_then(|file| status::render(env, git, file))
         }
         ["config", "get", rest @ ..] => config_get::get(env, git, rest),
         ["repo", "ls" | "list"] => repos::list(env),
         ["ext", rest @ ..] => ext::run(env, git, std::env::var("HOME").ok().as_deref(), rest),
-        ["worklist", "show", rest @ ..] => worklist::show(env, git, rest),
+        ["worklist", "show", ..] => worklist::show(env, git),
         ["logs", rest @ ..] => logs::run(env, rest),
         ["help" | "-h" | "--help"] | [] => {
             Some(help::text(&std::env::var("PATH").unwrap_or_default()))

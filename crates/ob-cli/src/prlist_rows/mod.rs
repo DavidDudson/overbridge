@@ -13,7 +13,7 @@ use crate::prlist_status::{
 
 mod review;
 
-use review::{raw_object, review_row};
+pub use review::rows_from_reviews;
 
 type Obj = Map<String, Value>;
 
@@ -83,7 +83,7 @@ fn field(name: &str, value: &str) -> [String; 2] {
 pub fn search_query(orgs: &[String]) -> String {
     let mut words = vec!["is:pr".to_owned(), "is:open".into(), "author:@me".into()];
 
-    words.extend(orgs.iter().map(|o| format!("user:{o}")));
+    words.extend(orgs.iter().map(|obj| format!("user:{obj}")));
     words.push("sort:updated-desc".into());
 
     words.join(" ")
@@ -99,7 +99,7 @@ fn merged_query(orgs: &[String], now: i64) -> Option<String> {
         format!("merged:>={}", since.get(..10)?),
     ];
 
-    words.extend(orgs.iter().map(|o| format!("user:{o}")));
+    words.extend(orgs.iter().map(|obj| format!("user:{obj}")));
     words.push("sort:updated-desc".into());
 
     Some(words.join(" "))
@@ -136,11 +136,11 @@ pub fn detail_command(ids: &[String]) -> Vec<String> {
 }
 
 /// `probeCommand`.
-pub fn probe_command(q: &str) -> Vec<String> {
+pub fn probe_command(quote: &str) -> Vec<String> {
     let mut args = Vec::new();
 
     args.extend(field("query", PROBE_QUERY));
-    args.extend(field("q", q));
+    args.extend(field("q", quote));
 
     gh_graphql(args)
 }
@@ -162,7 +162,7 @@ pub fn review_command(login: &str, org: Option<&str>, page_size: usize) -> Vec<S
 pub fn review_search(login: &str, org: Option<&str>) -> String {
     format!(
         "is:pr is:open archived:false review-requested:{login}{} sort:updated-desc",
-        org.map_or_else(String::new, |o| format!(" org:{o}"))
+        org.map_or_else(String::new, |obj| format!(" org:{obj}"))
     )
 }
 
@@ -175,9 +175,9 @@ pub fn page_size_for(count: usize) -> usize {
 pub fn iso(ms: i64) -> Option<String> {
     let days = ms.div_euclid(86_400_000);
     let rest = ms.rem_euclid(86_400_000);
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
+    let zero = days + 719_468;
+    let era = zero.div_euclid(146_097);
+    let doe = zero.rem_euclid(146_097);
     let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
@@ -198,8 +198,8 @@ pub fn iso(ms: i64) -> Option<String> {
 
 /// `parseJson`: a body that is not JSON, or that TypeScript's parser would read differently from this one.
 pub fn parse_json(text: &str) -> Result<Value, Bad> {
-    serde_json::from_str::<Value>(text).map_err(|e| {
-        let why = e.to_string();
+    serde_json::from_str::<Value>(text).map_err(|err| {
+        let why = err.to_string();
 
         // a lone surrogate escape, a number past a double and a very deep nesting are valid or invalid only to JavaScript
         if text.to_ascii_lowercase().contains("\\ud")
@@ -213,30 +213,30 @@ pub fn parse_json(text: &str) -> Result<Value, Bad> {
     })
 }
 
-fn object(v: Option<&Value>) -> Option<&Obj> {
-    v.and_then(Value::as_object)
+fn object(val: Option<&Value>) -> Option<&Obj> {
+    val.and_then(Value::as_object)
 }
 
-fn text<'a>(o: &'a Obj, key: &str) -> Option<&'a str> {
-    o.get(key).and_then(Value::as_str)
+fn text<'a>(obj: &'a Obj, key: &str) -> Option<&'a str> {
+    obj.get(key).and_then(Value::as_str)
 }
 
-fn owned(o: &Obj, key: &str) -> Option<String> {
-    text(o, key).map(str::to_owned)
+fn owned(obj: &Obj, key: &str) -> Option<String> {
+    text(obj, key).map(str::to_owned)
 }
 
 /// `stringField(objectField(o, a) ?? {}, b)`.
-fn nested(o: &Obj, a: &str, b: &str) -> Option<String> {
-    object(o.get(a)).and_then(|n| owned(n, b))
+fn nested(obj: &Obj, arg: &str, byte: &str) -> Option<String> {
+    object(obj.get(arg)).and_then(|name_n| owned(name_n, byte))
 }
 
 /// `nodes(connection)`: the objects in a GraphQL connection's `nodes`.
 fn nodes(connection: Option<&Value>) -> Vec<&Obj> {
     object(connection)
-        .and_then(|c| c.get("nodes"))
+        .and_then(|ch| ch.get("nodes"))
         .and_then(Value::as_array)
-        .map_or_else(Vec::new, |a| {
-            a.iter().filter_map(Value::as_object).collect()
+        .map_or_else(Vec::new, |arg| {
+            arg.iter().filter_map(Value::as_object).collect()
         })
 }
 
@@ -248,16 +248,18 @@ fn first_error(body: &Value) -> Option<String> {
 }
 
 /// A JSON integer JavaScript prints as `serde_json` does.
-fn exact(n: &serde_json::Number) -> Result<i64, Bad> {
-    n.as_i64()
-        .filter(|i| i.abs() <= SAFE)
+fn exact(name_n: &serde_json::Number) -> Result<i64, Bad> {
+    name_n
+        .as_i64()
+        .filter(|index| index.abs() <= SAFE)
         .ok_or(Bad::Unsupported)
 }
 
 /// `stripControl`.
-fn strip_control(s: &str) -> String {
-    s.chars()
-        .filter(|c| !matches!(*c, '\u{0}'..='\u{1f}' | '\u{7f}'..='\u{9f}'))
+fn strip_control(string: &str) -> String {
+    string
+        .chars()
+        .filter(|ch| !matches!(*ch, '\u{0}'..='\u{1f}' | '\u{7f}'..='\u{9f}'))
         .collect()
 }
 
@@ -265,8 +267,8 @@ fn author_of(node: &Obj) -> Author {
     let author = object(node.get("author"));
 
     Author {
-        login: author.and_then(|a| owned(a, "login")),
-        kind: author.and_then(|a| owned(a, "__typename")),
+        login: author.and_then(|arg| owned(arg, "login")),
+        kind: author.and_then(|arg| owned(arg, "__typename")),
     }
 }
 
@@ -299,32 +301,32 @@ fn head_commit(node: &Obj) -> Option<&Obj> {
     object(
         nodes(node.get("commits"))
             .first()
-            .and_then(|n| n.get("commit")),
+            .and_then(|name_n| name_n.get("commit")),
     )
 }
 
 /// The head commit's check contexts connection.
 fn contexts(node: &Obj) -> Option<&Value> {
     head_commit(node)
-        .and_then(|c| object(c.get("statusCheckRollup")))
-        .and_then(|s| s.get("contexts"))
+        .and_then(|ch| object(ch.get("statusCheckRollup")))
+        .and_then(|string| string.get("contexts"))
 }
 
 /// `cutShort`: the connection's page info says it was cut.
 fn cut_short(connection: Option<&Value>, flag: &str) -> bool {
     object(connection)
-        .and_then(|c| object(c.get("pageInfo")))
-        .and_then(|i| i.get(flag))
+        .and_then(|ch| object(ch.get("pageInfo")))
+        .and_then(|index| index.get(flag))
         == Some(&Value::Bool(true))
 }
 
 /// `headPushedAt`: the later of the head's commit time and its first check's start.
 fn head_pushed_at(node: &Obj, checks: &[Check]) -> Option<String> {
-    let committed = head_commit(node).and_then(|c| owned(c, "committedDate"));
+    let committed = head_commit(node).and_then(|ch| owned(ch, "committedDate"));
     let started = sorted16(
         checks
             .iter()
-            .filter_map(|c| c.started_at.clone().filter(|s| !s.is_empty()))
+            .filter_map(|ch| ch.started_at.clone().filter(|string| !string.is_empty()))
             .collect(),
         false,
     )
@@ -333,7 +335,7 @@ fn head_pushed_at(node: &Obj, checks: &[Check]) -> Option<String> {
     let times = [committed, started]
         .into_iter()
         .flatten()
-        .filter(|t| !t.is_empty())
+        .filter(|item| !item.is_empty())
         .collect();
 
     sorted16(times, false).pop()
@@ -354,24 +356,24 @@ fn map_pr(node: &Obj) -> Mapped {
     let checks: Vec<Check> = nodes(contexts(node)).into_iter().map(check_of).collect();
     let requests: Vec<Request> = nodes(node.get("reviewRequests"))
         .into_iter()
-        .filter_map(|r| object(r.get("requestedReviewer")))
-        .map(|r| Request {
-            login: owned(r, "login"),
-            name: owned(r, "name"),
+        .filter_map(|result| object(result.get("requestedReviewer")))
+        .map(|result| Request {
+            login: owned(result, "login"),
+            name: owned(result, "name"),
         })
         .collect();
     let threads: Vec<Thread> = nodes(node.get("reviewThreads"))
         .into_iter()
-        .map(|t| {
-            let first = nodes(t.get("comments")).first().map(|c| author_of(c));
+        .map(|item| {
+            let first = nodes(item.get("comments")).first().map(|ch| author_of(ch));
 
             Thread {
-                resolved: t.get("isResolved") == Some(&Value::Bool(true)),
+                resolved: item.get("isResolved") == Some(&Value::Bool(true)),
                 login: first
                     .as_ref()
-                    .and_then(|a| a.login.clone())
+                    .and_then(|arg| arg.login.clone())
                     .unwrap_or_default(),
-                kind: first.and_then(|a| a.kind),
+                kind: first.and_then(|arg| arg.kind),
             }
         })
         .collect();
@@ -384,20 +386,20 @@ fn map_pr(node: &Obj) -> Mapped {
             requests,
             reviews: nodes(node.get("latestReviews"))
                 .into_iter()
-                .map(|r| Review {
-                    author: author_of(r),
-                    state: owned(r, "state"),
-                    submitted_at: owned(r, "submittedAt"),
-                    url: owned(r, "url"),
+                .map(|result| Review {
+                    author: author_of(result),
+                    state: owned(result, "state"),
+                    submitted_at: owned(result, "submittedAt"),
+                    url: owned(result, "url"),
                 })
                 .collect(),
             comments: nodes(node.get("comments"))
                 .into_iter()
-                .map(|c| Comment {
-                    author: author_of(c),
-                    body: owned(c, "body"),
-                    created_at: owned(c, "createdAt"),
-                    url: owned(c, "url"),
+                .map(|ch| Comment {
+                    author: author_of(ch),
+                    body: owned(ch, "body"),
+                    created_at: owned(ch, "createdAt"),
+                    url: owned(ch, "url"),
                 })
                 .collect(),
             checks,
@@ -412,22 +414,24 @@ fn map_pr(node: &Obj) -> Mapped {
 }
 
 /// A canonical `YYYY-MM-DDTHH:MM:SSZ` time, which `localeCompare` orders as bytes do.
-fn is_plain_time(s: &str) -> bool {
-    let b = s.as_bytes();
+fn is_plain_time(string: &str) -> bool {
+    let byte = string.as_bytes();
 
-    b.len() == 20
-        && b.iter().enumerate().all(|(i, c)| match i {
-            4 | 7 => *c == b'-',
-            10 => *c == b'T',
-            13 | 16 => *c == b':',
-            19 => *c == b'Z',
-            _ => c.is_ascii_digit(),
+    byte.len() == 20
+        && byte.iter().enumerate().all(|(index, ch)| match index {
+            4 | 7 => *ch == b'-',
+            10 => *ch == b'T',
+            13 | 16 => *ch == b':',
+            19 => *ch == b'Z',
+            _ => ch.is_ascii_digit(),
         })
 }
 
 /// A key JavaScript lists before the others (an array index).
-pub fn is_index(k: &str) -> bool {
-    !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()) && (k == "0" || !k.starts_with('0'))
+pub fn is_index(key_k: &str) -> bool {
+    !key_k.is_empty()
+        && key_k.bytes().all(|byte| byte.is_ascii_digit())
+        && (key_k == "0" || !key_k.starts_with('0'))
 }
 
 /// `activityOf`: each bot login's newest review or comment time, in the order JavaScript's `Object.fromEntries` lists them.
@@ -436,11 +440,11 @@ fn activity_of(view: &View) -> Result<Option<Obj>, Bad> {
     let reviews = view
         .reviews
         .iter()
-        .map(|r| (&r.author, r.submitted_at.as_deref()));
+        .map(|result| (&result.author, result.submitted_at.as_deref()));
     let comments = view
         .comments
         .iter()
-        .map(|c| (&c.author, c.created_at.as_deref()));
+        .map(|ch| (&ch.author, ch.created_at.as_deref()));
 
     for (who, at) in reviews.chain(comments) {
         if let (Some("Bot"), Some(login), Some(at)) =
@@ -459,7 +463,7 @@ fn activity_of(view: &View) -> Result<Option<Obj>, Bad> {
     if events.iter().any(|(login, _)| is_index(login)) {
         return Err(Bad::Unsupported);
     }
-    events.sort_by(|a, b| a.1.cmp(b.1));
+    events.sort_by(|arg, byte| arg.1.cmp(byte.1));
     let mut out = Obj::new();
 
     for (login, at) in events {
@@ -513,7 +517,7 @@ fn open_row(node: &Obj) -> Result<Option<Value>, Bad> {
     let Some(number) = node.get("number").and_then(Value::as_number) else {
         return Ok(None);
     };
-    let m = map_pr(node);
+    let module = map_pr(node);
     let state = rollup_state(node);
     let mut row = identity(node, url, exact(number)?);
 
@@ -532,33 +536,33 @@ fn open_row(node: &Obj) -> Result<Option<Value>, Bad> {
     );
     row.insert(
         "bots".into(),
-        Value::Array(reviewer_statuses(&m.view, url)?),
+        Value::Array(reviewer_statuses(&module.view, url)?),
     );
 
-    if let Some(s) = m.merge_state.filter(|s| !s.is_empty()) {
-        row.insert("mergeState".into(), json!(s));
+    if let Some(string) = module.merge_state.filter(|string| !string.is_empty()) {
+        row.insert("mergeState".into(), json!(string));
     }
-    let failing = failing_checks(&m.view.checks);
+    let failing = failing_checks(&module.view.checks);
 
     if !failing.is_empty() {
         row.insert("failing".into(), json!(failing));
     }
 
     if state.as_deref() == Some("PENDING") {
-        row.insert("pending".into(), json!(pending_checks(&m.view.checks)));
+        row.insert("pending".into(), json!(pending_checks(&module.view.checks)));
     }
 
-    if m.human > 0 {
-        row.insert("humanThreads".into(), json!(m.human));
+    if module.human > 0 {
+        row.insert("humanThreads".into(), json!(module.human));
     }
 
-    if m.bot > 0 {
-        row.insert("botThreads".into(), json!(m.bot));
+    if module.bot > 0 {
+        row.insert("botThreads".into(), json!(module.bot));
     }
 
     for (key, from) in [("branch", "headRefName"), ("base", "baseRefName")] {
-        if let Some(v) = text(node, from).filter(|v| !v.is_empty()) {
-            row.insert(key.into(), json!(v));
+        if let Some(val) = text(node, from).filter(|val| !val.is_empty()) {
+            row.insert(key.into(), json!(val));
         }
     }
 
@@ -566,7 +570,7 @@ fn open_row(node: &Obj) -> Result<Option<Value>, Bad> {
         row.insert("crossRepo".into(), json!(true));
     }
 
-    if m.requested > 0 {
+    if module.requested > 0 {
         row.insert("reviewRequested".into(), json!(true));
     }
 
@@ -578,24 +582,24 @@ fn open_row(node: &Obj) -> Result<Option<Value>, Bad> {
         row.insert("autoMerge".into(), json!(true));
     }
 
-    if let Some(v) = text(node, "mergeable") {
-        row.insert("mergeable".into(), json!(v));
+    if let Some(val) = text(node, "mergeable") {
+        row.insert("mergeable".into(), json!(val));
     }
 
-    if let Some(v) = m.head.filter(|v| !v.is_empty()) {
-        row.insert("head".into(), json!(v));
+    if let Some(val) = module.head.filter(|val| !val.is_empty()) {
+        row.insert("head".into(), json!(val));
     }
 
-    if let Some(v) = m.pushed_at.filter(|v| !v.is_empty()) {
-        row.insert("headPushedAt".into(), json!(v));
+    if let Some(val) = module.pushed_at.filter(|val| !val.is_empty()) {
+        row.insert("headPushedAt".into(), json!(val));
     }
 
     if cut_short(contexts(node), "hasNextPage") {
         row.insert("checksCut".into(), json!(true));
     }
 
-    if let Some(a) = activity_of(&m.view)? {
-        row.insert("activity".into(), Value::Object(a));
+    if let Some(arg) = activity_of(&module.view)? {
+        row.insert("activity".into(), Value::Object(arg));
     }
 
     Ok(Some(Value::Object(row)))
@@ -639,10 +643,10 @@ pub struct Search {
 /// `searchFromGraphql`.
 pub fn search_from_graphql(out: &str) -> Result<Search, Bad> {
     let body = parse_json(out)?;
-    let data = object(object(Some(&body)).and_then(|b| b.get("data")));
+    let data = object(object(Some(&body)).and_then(|byte| byte.get("data")));
     let list = data
-        .and_then(|d| object(d.get("search")))
-        .and_then(|s| s.get("nodes"))
+        .and_then(|dir| object(dir.get("search")))
+        .and_then(|string| string.get("nodes"))
         .and_then(Value::as_array);
     let Some(list) = list else {
         return Err(Bad::Error(first_error(&body).unwrap_or_else(|| {
@@ -651,17 +655,17 @@ pub fn search_from_graphql(out: &str) -> Result<Search, Bad> {
     };
     let ids = list
         .iter()
-        .filter_map(|n| object(Some(n)).and_then(|n| owned(n, "id")))
+        .filter_map(|name_n| object(Some(name_n)).and_then(|name_n| owned(name_n, "id")))
         .collect();
     let mut merged = Vec::new();
 
     if let Some(recent) = data
-        .and_then(|d| object(d.get("recent")))
-        .and_then(|r| r.get("nodes"))
+        .and_then(|dir| object(dir.get("recent")))
+        .and_then(|result| result.get("nodes"))
         .and_then(Value::as_array)
     {
-        for n in recent.iter().filter_map(Value::as_object) {
-            merged.extend(merged_row(n)?);
+        for name_n in recent.iter().filter_map(Value::as_object) {
+            merged.extend(merged_row(name_n)?);
         }
     }
 
@@ -671,8 +675,8 @@ pub fn search_from_graphql(out: &str) -> Result<Search, Bad> {
 /// `rowsFromDetails`.
 pub fn rows_from_details(out: &str) -> Result<Vec<Value>, Bad> {
     let body = parse_json(out)?;
-    let list = object(object(Some(&body)).and_then(|b| b.get("data")))
-        .and_then(|d| d.get("nodes"))
+    let list = object(object(Some(&body)).and_then(|byte| byte.get("data")))
+        .and_then(|dir| dir.get("nodes"))
         .and_then(Value::as_array);
     let Some(list) = list else {
         return Err(Bad::Error(
@@ -681,8 +685,8 @@ pub fn rows_from_details(out: &str) -> Result<Vec<Value>, Bad> {
     };
     let mut rows = Vec::new();
 
-    for n in list.iter().filter_map(Value::as_object) {
-        rows.extend(open_row(n)?);
+    for name_n in list.iter().filter_map(Value::as_object) {
+        rows.extend(open_row(name_n)?);
     }
 
     Ok(rows)
@@ -709,9 +713,9 @@ fn probe_rollup(node: &Obj) -> Option<String> {
 /// `parseProbe`.
 pub fn parse_probe(out: &str) -> Result<Probe, Bad> {
     let body = parse_json(out)?;
-    let list = object(object(Some(&body)).and_then(|b| b.get("data")))
-        .and_then(|d| object(d.get("search")))
-        .and_then(|s| s.get("nodes"))
+    let list = object(object(Some(&body)).and_then(|byte| byte.get("data")))
+        .and_then(|dir| object(dir.get("search")))
+        .and_then(|string| string.get("nodes"))
         .and_then(Value::as_array);
     let Some(list) = list else {
         return Err(Bad::Error(first_error(&body).unwrap_or_else(|| {
@@ -721,13 +725,13 @@ pub fn parse_probe(out: &str) -> Result<Probe, Bad> {
     let lines: Vec<String> = list
         .iter()
         .filter_map(Value::as_object)
-        .filter_map(|n| {
-            let url = text(n, "url")?;
-            let state = probe_rollup(n).unwrap_or_default();
+        .filter_map(|name_n| {
+            let url = text(name_n, "url")?;
+            let state = probe_rollup(name_n).unwrap_or_default();
 
             Some(format!(
                 "{url} {} {state}",
-                text(n, "updatedAt").unwrap_or("")
+                text(name_n, "updatedAt").unwrap_or("")
             ))
         })
         .collect();
@@ -737,36 +741,6 @@ pub fn parse_probe(out: &str) -> Result<Probe, Bad> {
         signature: sorted16(lines, false).join("\n"),
         count,
     })
-}
-
-/// A string member of a review-search node: absent and null are the same to TypeScript, any other type is left to it.
-/// `rowsFromReviews`: rows from one review search's reply.
-pub fn rows_from_reviews(out: &str, me: &str) -> Result<Vec<Value>, Bad> {
-    let Ok(body) = serde_json::from_str::<Value>(out) else {
-        return Err(Bad::Unsupported);
-    };
-    let list = match body
-        .get("data")
-        .and_then(|d| d.get("search"))
-        .and_then(|s| s.get("nodes"))
-    {
-        None | Some(Value::Null) => Vec::new(),
-        Some(Value::Array(a)) => a.iter().collect(),
-        Some(_) => return Err(Bad::Unsupported),
-    };
-    let mut rows = Vec::new();
-
-    for n in list {
-        let n = raw_object(n)?;
-        let numbered = matches!(n.get("number"), Some(Value::Number(_)));
-        let repository = n.get("repository").is_some_and(|r| !r.is_null());
-
-        if numbered && repository {
-            rows.push(review_row(n, me)?);
-        }
-    }
-
-    Ok(rows)
 }
 
 /// A row's `updatedAt` as `Date.parse` reads a plain `YYYY-MM-DDTHH:MM:SSZ` time, in seconds; any other shape is left to TypeScript.
@@ -817,7 +791,7 @@ pub fn merge_rows(lists: Vec<Vec<Value>>) -> Result<Vec<Value>, Bad> {
 
         match rows
             .iter_mut()
-            .find(|r| r.get("url").and_then(Value::as_str) == Some(url))
+            .find(|result| result.get("url").and_then(Value::as_str) == Some(url))
         {
             Some(slot) => *slot = row,
             None => rows.push(row),
@@ -825,12 +799,12 @@ pub fn merge_rows(lists: Vec<Vec<Value>>) -> Result<Vec<Value>, Bad> {
     }
     let mut keyed = rows
         .into_iter()
-        .map(|r| seconds(&r).map(|s| (s, r)))
+        .map(|result| seconds(&result).map(|string| (string, result)))
         .collect::<Result<Vec<_>, _>>()?;
 
-    keyed.sort_by_key(|k| std::cmp::Reverse(k.0));
+    keyed.sort_by_key(|key_k| std::cmp::Reverse(key_k.0));
 
-    Ok(keyed.into_iter().map(|(_, r)| r).collect())
+    Ok(keyed.into_iter().map(|(_, result)| result).collect())
 }
 
 /// `filterOrgs`: only rows in `orgs`; no orgs means every owner.
@@ -850,7 +824,7 @@ pub fn filter_orgs(rows: Vec<Value>, orgs: &[String]) -> Result<Vec<Value>, Bad>
 
         if orgs
             .iter()
-            .any(|o| repo.starts_with(&format!("{}/", o.to_ascii_lowercase())))
+            .any(|obj| repo.starts_with(&format!("{}/", obj.to_ascii_lowercase())))
         {
             kept.push(row);
         }
@@ -984,7 +958,7 @@ mod tests {
         let rows = rows_from_reviews(reply, "me").unwrap();
         let groups: Vec<_> = rows
             .iter()
-            .map(|r| (r["group"].clone(), r.get("via").cloned()))
+            .map(|result| (result["group"].clone(), result.get("via").cloned()))
             .collect();
 
         assert_eq!(

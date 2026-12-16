@@ -231,7 +231,10 @@ pub struct Stats {
 
 impl Stats {
     pub fn key(&self, key: &str) -> Option<&KeyStats> {
-        self.keys.iter().find(|(k, _)| k == key).map(|(_, s)| s)
+        self.keys
+            .iter()
+            .find(|(candidate, _)| candidate == key)
+            .map(|(_, stats)| stats)
     }
 }
 
@@ -258,12 +261,12 @@ impl<T> fmt::Debug for Cache<T> {
     }
 }
 
-fn ready<T: Send + 'static>(r: Result<Got<T>, CacheError>) -> GetFuture<T> {
-    Box::pin(std::future::ready(r))
+fn ready<T: Send + 'static>(result: Result<Got<T>, CacheError>) -> GetFuture<T> {
+    Box::pin(std::future::ready(result))
 }
 
-fn stale_or_throw<T: Clone>(e: &Entry<T>, cause: String) -> Result<Got<T>, CacheError> {
-    match &e.value {
+fn stale_or_throw<T: Clone>(entry: &Entry<T>, cause: String) -> Result<Got<T>, CacheError> {
+    match &entry.value {
         None => Err(CacheError(cause)),
         Some(value) => Ok(Got {
             value: value.clone(),
@@ -324,19 +327,23 @@ impl<T: Clone + Send + 'static> Cache<T> {
     fn cell(&self, key: &str) -> SharedEntry<T> {
         let mut map = lock(&self.inner.map);
 
-        if let Some(c) = map.by_key.get(key) {
-            return Arc::clone(c);
+        if let Some(slot) = map.by_key.get(key) {
+            return Arc::clone(slot);
         }
         let cell: SharedEntry<T> = Arc::new(Mutex::new(Entry::new()));
         map.by_key.insert(key.to_owned(), Arc::clone(&cell));
         map.order.push_back(key.to_owned());
 
         if map.by_key.len() > self.inner.opts.max_entries {
-            let oldest = map.order.iter().position(|k| {
-                k != key && map.by_key.get(k).is_some_and(|c| lock(c).flight.is_none())
+            let oldest = map.order.iter().position(|queued| {
+                queued != key
+                    && map
+                        .by_key
+                        .get(queued)
+                        .is_some_and(|slot| lock(slot).flight.is_none())
             });
 
-            if let Some(gone) = oldest.and_then(|i| map.order.remove(i)) {
+            if let Some(gone) = oldest.and_then(|index| map.order.remove(index)) {
                 map.by_key.remove(&gone);
             }
         }
@@ -346,29 +353,29 @@ impl<T: Clone + Send + 'static> Cache<T> {
 
     /// Serve `key` per `o`, running `fetch` when it must. The choice of what to do happens now, at the call; the
     /// returned future only waits. `fetch` starts when something first polls the flight it joins.
-    pub fn get<F, Fut, E>(&self, key: &str, fetch: F, o: GetOptions) -> GetFuture<T>
+    pub fn get<F, Fut, E>(&self, key: &str, fetch: F, opts: GetOptions) -> GetFuture<T>
     where
         F: FnOnce() -> Fut + Send + 'static,
         Fut: Future<Output = Result<T, E>> + Send + 'static,
         E: Display,
     {
         let fetch: Fetch<T> =
-            Box::new(move || Box::pin(async move { fetch().await.map_err(|e| e.to_string()) }));
+            Box::new(move || Box::pin(async move { fetch().await.map_err(|err| err.to_string()) }));
         let cell = self.cell(key);
         let now = self.now();
 
-        if o.force {
+        if opts.force {
             return self.forced(&cell, key, fetch);
         }
-        let mut e = lock(&cell);
-        let age = e.at_ms.map(|at| now - at);
-        let usable = e.value.is_some() && age.is_some_and(|a| a < o.stale_ms);
-        let cached = if usable { e.value.clone() } else { None };
+        let mut err = lock(&cell);
+        let age = err.at_ms.map(|at| now - at);
+        let usable = err.value.is_some() && age.is_some_and(|elapsed| elapsed < opts.stale_ms);
+        let cached = if usable { err.value.clone() } else { None };
 
-        if let Some(flight) = e.flight.clone() {
+        if let Some(flight) = err.flight.clone() {
             self.inner.shared.fetch_add(1, Ordering::SeqCst);
 
-            if let Some(value) = cached.filter(|_| o.swr) {
+            if let Some(value) = cached.filter(|_| opts.swr) {
                 return ready(Ok(Got {
                     value,
                     served: Served::Stale,
@@ -376,17 +383,18 @@ impl<T: Clone + Send + 'static> Cache<T> {
                     refresh: None,
                 }));
             }
-            drop(e);
+            drop(err);
 
             return Self::wait(&cell, &flight, Served::Shared);
         }
 
-        if e.value.is_some() && age.is_some_and(|a| a < o.ttl_ms) && !o.expired {
+        if err.value.is_some() && age.is_some_and(|elapsed| elapsed < opts.ttl_ms) && !opts.expired
+        {
             self.inner.hits.fetch_add(1, Ordering::SeqCst);
-            e.hits += 1;
+            err.hits += 1;
 
             return ready(
-                e.value
+                err.value
                     .clone()
                     .map(|value| Got {
                         value,
@@ -398,19 +406,22 @@ impl<T: Clone + Send + 'static> Cache<T> {
             );
         }
 
-        if now < e.retry_at_ms {
+        if now < err.retry_at_ms {
             self.inner.hits.fetch_add(1, Ordering::SeqCst);
-            e.hits += 1;
-            let cause = e.error.clone().unwrap_or_else(|| "backing off".to_owned());
+            err.hits += 1;
+            let cause = err
+                .error
+                .clone()
+                .unwrap_or_else(|| "backing off".to_owned());
 
-            return ready(stale_or_throw(&e, cause));
+            return ready(stale_or_throw(&err, cause));
         }
         self.inner.misses.fetch_add(1, Ordering::SeqCst);
-        e.misses += 1;
-        drop(e);
+        err.misses += 1;
+        drop(err);
         let flight = self.start(key, &cell, fetch);
 
-        if let Some(value) = cached.filter(|_| o.swr) {
+        if let Some(value) = cached.filter(|_| opts.swr) {
             let refresh = Refresh(Box::pin(async move {
                 drop(flight.wait().await);
             }));
@@ -446,19 +457,19 @@ impl<T: Clone + Send + 'static> Cache<T> {
     /// A fetch that starts after this call: the caller changed something (merged a PR) and must not be handed a fetch
     /// that began before it. Waits for a running fetch, then runs one more that every forced caller meanwhile shares.
     fn forced(&self, cell: &SharedEntry<T>, key: &str, fetch: Fetch<T>) -> GetFuture<T> {
-        let mut e = lock(cell);
+        let mut entry = lock(cell);
 
-        let next = if let Some(next) = e.forced.clone() {
+        let next = if let Some(next) = entry.forced.clone() {
             self.inner.shared.fetch_add(1, Ordering::SeqCst);
 
             next
         } else {
-            let running = e.flight.clone();
+            let running = entry.flight.clone();
             self.inner.misses.fetch_add(1, Ordering::SeqCst);
-            e.misses += 1;
+            entry.misses += 1;
 
             let Some(running) = running else {
-                drop(e);
+                drop(entry);
                 let flight = self.start(key, cell, fetch);
 
                 return Self::wait(cell, &flight, Served::Fresh);
@@ -471,11 +482,11 @@ impl<T: Clone + Send + 'static> Cache<T> {
 
                 flight.wait().await
             }));
-            e.forced = Some(next.clone());
+            entry.forced = Some(next.clone());
 
             next
         };
-        drop(e);
+        drop(entry);
 
         Self::wait(cell, &next, Served::Fresh)
     }
@@ -486,22 +497,22 @@ impl<T: Clone + Send + 'static> Cache<T> {
         let keys = map
             .order
             .iter()
-            .filter_map(|k| map.by_key.get(k).map(|c| (k, c)))
-            .map(|(k, c)| {
-                let e = lock(c);
+            .filter_map(|key| map.by_key.get(key).map(|cell| (key, cell)))
+            .map(|(key, cell)| {
+                let entry = lock(cell);
                 let stat = KeyStats {
-                    at_ms: e.at_ms,
-                    hits: e.hits,
-                    misses: e.misses,
-                    in_flight: e.flight.is_some(),
-                    failures: e.failures,
-                    error: e.error.clone(),
-                    last_error: e.last_error.clone(),
-                    last_error_at_ms: e.last_error.as_ref().and(e.last_error_at_ms),
-                    retry_at_ms: (e.retry_at_ms > now).then_some(e.retry_at_ms),
+                    at_ms: entry.at_ms,
+                    hits: entry.hits,
+                    misses: entry.misses,
+                    in_flight: entry.flight.is_some(),
+                    failures: entry.failures,
+                    error: entry.error.clone(),
+                    last_error: entry.last_error.clone(),
+                    last_error_at_ms: entry.last_error.as_ref().and(entry.last_error_at_ms),
+                    retry_at_ms: (entry.retry_at_ms > now).then_some(entry.retry_at_ms),
                 };
 
-                (k.clone(), stat)
+                (key.clone(), stat)
             })
             .collect();
         let (in_flight, queued) = self.inner.limiter.counts();
@@ -528,31 +539,31 @@ impl<T: Clone + Send + 'static> Cache<T> {
 
             match fetched {
                 Ok(value) => {
-                    let mut e = lock(&cell2);
-                    e.value = Some(value.clone());
-                    e.at_ms = Some(started_at_ms);
-                    e.failures = 0;
-                    e.retry_at_ms = 0;
-                    e.error = None;
-                    e.flight = None;
+                    let mut entry = lock(&cell2);
+                    entry.value = Some(value.clone());
+                    entry.at_ms = Some(started_at_ms);
+                    entry.failures = 0;
+                    entry.retry_at_ms = 0;
+                    entry.error = None;
+                    entry.flight = None;
 
                     Ok(value)
                 }
                 Err(message) => {
                     let now = cache.now();
                     {
-                        let mut e = lock(&cell2);
-                        e.failures += 1;
-                        e.error = Some(message.clone());
-                        e.last_error = Some(message.clone());
-                        e.last_error_at_ms = Some(now);
+                        let mut entry = lock(&cell2);
+                        entry.failures += 1;
+                        entry.error = Some(message.clone());
+                        entry.last_error = Some(message.clone());
+                        entry.last_error_at_ms = Some(now);
                         let opts = &cache.inner.opts;
                         let backoff = opts
                             .backoff_base_ms
-                            .saturating_mul(1_i64 << (e.failures - 1).min(32))
+                            .saturating_mul(1_i64 << (entry.failures - 1).min(32))
                             .min(opts.backoff_max_ms);
-                        e.retry_at_ms = now.saturating_add(backoff);
-                        e.flight = None;
+                        entry.retry_at_ms = now.saturating_add(backoff);
+                        entry.flight = None;
                     }
 
                     if let Some(on_error) = &cache.inner.opts.on_error {

@@ -13,9 +13,9 @@ fn dir(meta: &Path, ws: &str) -> PathBuf {
 pub(crate) fn marker_name(id: &str) -> String {
     let name: String = id
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '_' | '-') {
-                c
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-') {
+                ch
             } else {
                 '_'
             }

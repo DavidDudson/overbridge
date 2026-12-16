@@ -13,13 +13,13 @@ use ob_cache::{Cache, GetOptions, Options};
 const RUNS: u32 = 200_000;
 
 /// Runs a future that never really waits: every fetch here is ready at once.
-fn block_on<F: Future>(f: F) -> Option<F::Output> {
+fn block_on<F: Future>(future: F) -> Option<F::Output> {
     let mut cx = Context::from_waker(Waker::noop());
-    let mut f = pin!(f);
+    let mut future = pin!(future);
 
     for _ in 0..8 {
-        if let Poll::Ready(v) = f.as_mut().poll(&mut cx) {
-            return Some(v);
+        if let Poll::Ready(output) = future.as_mut().poll(&mut cx) {
+            return Some(output);
         }
     }
 

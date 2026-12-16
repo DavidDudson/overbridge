@@ -12,7 +12,7 @@ pub trait Vars {
     fn get(&self, key: &str) -> Option<String>;
 }
 
-impl<F: Fn(&str) -> Option<String>> Vars for F {
+impl<Func: Fn(&str) -> Option<String>> Vars for Func {
     fn get(&self, key: &str) -> Option<String> {
         self(key)
     }
@@ -44,8 +44,8 @@ pub(crate) fn workspace_of(root: &Path, dir: &Path) -> Option<String> {
 pub(crate) fn is_review(meta: &Path, ws: &str) -> bool {
     let by_name = ws.starts_with("review-");
     let text = match std::fs::read_to_string(meta.join("state.json")) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return false,
+        Ok(tail) => tail,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return false,
         Err(_) => return by_name,
     };
     let Ok(Value::Object(state)) = serde_json::from_str::<Value>(&text) else {
@@ -58,7 +58,7 @@ pub(crate) fn is_review(meta: &Path, ws: &str) -> bool {
     workspaces
         .get(ws)
         .and_then(Value::as_object)
-        .is_some_and(|w| w.contains_key("review"))
+        .is_some_and(|word| word.contains_key("review"))
 }
 
 /// Whether session `key` has a tool server running (`mcpLoaded`): its `.mcp` marker names a live process. Without `/proc` a marker is
@@ -66,8 +66,8 @@ pub(crate) fn is_review(meta: &Path, ws: &str) -> bool {
 pub(crate) fn mcp_loaded(meta: &Path, key: &str) -> bool {
     let pid = std::fs::read_to_string(meta.join("agent").join(format!("{key}.mcp")))
         .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .and_then(|v| v.get("pid").and_then(Value::as_u64));
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|value| value.get("pid").and_then(Value::as_u64));
     let proc = Path::new("/proc");
 
     pid.is_some_and(|pid| !proc.exists() || proc.join(pid.to_string()).exists())
@@ -82,7 +82,7 @@ pub(crate) fn repos_of(meta: &Path, ws: &str) -> Option<Vec<String>> {
         state
             .get("workspaces")?
             .get(ws)
-            .and_then(|w| w.get("repos"))
+            .and_then(|word| word.get("repos"))
             .and_then(Value::as_object)
             .map_or_else(Vec::new, |repos| repos.keys().cloned().collect()),
     )

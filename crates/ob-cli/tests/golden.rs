@@ -27,7 +27,7 @@ fn env(root: &str, name: Option<&str>) -> Env {
 }
 
 fn native(env: &Env, args: &[&str]) -> Outcome {
-    let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+    let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
 
     run(env, &GitCli, &args)
 }
@@ -60,6 +60,22 @@ const CONFIG_CASES: &[(&str, &str)] = &[
 
 /// The golden case over the `worklist-root` fixture.
 const WORKLIST_CASES: &[(&[&str], &str)] = &[(&["worklist", "show"], "worklist-show.txt")];
+
+/// The wide fixture: float priorities, keys that sort differently by UTF-16 than by byte, a non-ASCII remote under a root
+/// `owners` layer, and flags after `show` that TypeScript ignores.
+#[test]
+fn worklist_show_wide_shapes_print_what_typescript_prints() {
+    for args in [
+        &["worklist", "show"][..],
+        &["worklist", "show", "--extra", "--flags"][..],
+    ] {
+        assert_eq!(
+            native(&env("worklist-wide-root", None), args),
+            want("worklist-show-wide.txt"),
+            "{args:?}"
+        );
+    }
+}
 
 #[test]
 fn worklist_show_prints_what_typescript_prints() {
@@ -253,7 +269,7 @@ fn every_ported_command_has_a_golden_case() {
         .collect();
     let missing: Vec<&&[&str]> = PORTED
         .iter()
-        .filter(|words| !cased.iter().any(|a| a.starts_with(words)))
+        .filter(|words| !cased.iter().any(|arg| arg.starts_with(words)))
         .collect();
 
     assert_eq!(missing, Vec::<&&[&str]>::new());
@@ -268,7 +284,6 @@ fn every_ported_command_has_a_golden_case() {
 #[case::ext_phase_missing(&["ext", "loop-item"])]
 #[case::ext_bad_skill(&["ext", "Bad", "plan"])]
 #[case::ext_bad_phase(&["ext", "loop-item", "--x"])]
-#[case::worklist_flag(&["worklist", "show", "--json"])]
 #[case::worklist_refresh(&["worklist", "refresh"])]
 #[case::logs_usage(&["logs"])]
 #[case::logs_ls_component(&["logs", "ls", "server"])]
@@ -313,7 +328,7 @@ fn a_bound_workspace_lists_only_itself_and_is_starred() {
     };
 
     assert_eq!(
-        text.lines().nth(1).map(|l| l.starts_with("ws10*")),
+        text.lines().nth(1).map(|line| line.starts_with("ws10*")),
         Some(true)
     );
     assert_eq!(text.lines().count(), 2);

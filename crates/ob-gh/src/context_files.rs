@@ -23,8 +23,9 @@ pub fn bundle_file(slug: &str, pr: u64) -> String {
 #[must_use]
 pub fn read_stored(meta: &Path, slug: &str, pr: u64) -> Option<PrContext> {
     let text = fs::read_to_string(context_dir(meta).join(bundle_file(slug, pr))).ok()?;
-    let b: PrContext = serde_json::from_str(&text).ok()?;
-    (b.v == CONTEXT_VERSION && b.slug == slug && b.pr == pr).then_some(b)
+    let pr_context: PrContext = serde_json::from_str(&text).ok()?;
+    (pr_context.version == CONTEXT_VERSION && pr_context.slug == slug && pr_context.pr == pr)
+        .then_some(pr_context)
 }
 
 /// The PR numbers of `slug` that have a stored bundle.
@@ -35,14 +36,14 @@ pub fn list_stored(meta: &Path, slug: &str) -> Vec<u64> {
         return Vec::new();
     };
     dir.filter_map(Result::ok)
-        .filter_map(|e| {
-            let name = e.file_name().into_string().ok()?;
-            let n: u64 = name
+        .filter_map(|err| {
+            let name = err.file_name().into_string().ok()?;
+            let number: u64 = name
                 .strip_prefix(&prefix)?
                 .strip_suffix(".json")?
                 .parse()
                 .ok()?;
-            (n > 0 && read_stored(meta, slug, n).is_some()).then_some(n)
+            (number > 0 && read_stored(meta, slug, number).is_some()).then_some(number)
         })
         .collect()
 }
@@ -53,8 +54,8 @@ pub fn list_stored(meta: &Path, slug: &str) -> Vec<u64> {
 /// The text of the I/O or encoding failure.
 pub fn write_stored(meta: &Path, bundle: &PrContext) -> Result<(), String> {
     let file = context_dir(meta).join(bundle_file(&bundle.slug, bundle.pr));
-    let text = serde_json::to_string(bundle).map_err(|e| e.to_string())?;
-    crate::files::write_atomic(&file, &format!("{text}\n"), 0o600).map_err(|e| e.to_string())
+    let text = serde_json::to_string(bundle).map_err(|err| err.to_string())?;
+    crate::files::write_atomic(&file, &format!("{text}\n"), 0o600).map_err(|err| err.to_string())
 }
 
 /// What the item store knows of a PR, as the freshness rule reads it.

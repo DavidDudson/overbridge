@@ -31,8 +31,8 @@ fn corpus() -> Value {
     serde_json::from_slice(&fs::read(path).expect("corpus file")).expect("corpus json")
 }
 
-fn section(c: &Value, name: &str) -> Vec<Value> {
-    c[name]
+fn section(ch: &Value, name: &str) -> Vec<Value> {
+    ch[name]
         .as_array()
         .unwrap_or_else(|| panic!("section {name}"))
         .clone()
@@ -44,8 +44,8 @@ fn name_of(case: &Value) -> String {
 
 #[test]
 fn usage_matches_typescript() {
-    let c = corpus();
-    let cases = section(&c, "usage");
+    let ch = corpus();
+    let cases = section(&ch, "usage");
 
     assert!(
         cases.len() > 60,
@@ -53,7 +53,8 @@ fn usage_matches_typescript() {
     );
 
     for case in cases {
-        let got = parse_usage(case["text"].as_str().unwrap()).map_or(Value::Null, |u| u.to_json());
+        let got =
+            parse_usage(case["text"].as_str().unwrap()).map_or(Value::Null, |url| url.to_json());
 
         assert_eq!(got, case["out"], "usage: {}", name_of(&case));
     }
@@ -61,20 +62,20 @@ fn usage_matches_typescript() {
 
 #[test]
 fn context_matches_typescript() {
-    let c = corpus();
-    let usage = section(&c, "usage");
+    let ch = corpus();
+    let usage = section(&ch, "usage");
 
-    for case in section(&c, "context") {
+    for case in section(&ch, "context") {
         let text = case.get("text").map_or_else(
             || {
                 usage[case["ref"].as_u64().unwrap() as usize]["text"]
                     .as_str()
                     .unwrap()
             },
-            |t| t.as_str().unwrap(),
+            |tail| tail.as_str().unwrap(),
         );
         let got = parse_context(text, case["prev"].as_f64(), case["home"].as_str())
-            .map_or(Value::Null, |t| t.to_json());
+            .map_or(Value::Null, |tail| tail.to_json());
 
         assert_eq!(got, case["out"], "context: {}", name_of(&case));
     }
@@ -91,7 +92,7 @@ fn titles_match_typescript() {
 
 #[test]
 fn ring_files_match_typescript() {
-    for (i, case) in section(&corpus(), "ringFiles").iter().enumerate() {
+    for (idx, case) in section(&corpus(), "ringFiles").iter().enumerate() {
         let meta = tempfile::tempdir().unwrap();
         fs::create_dir_all(meta.path().join("turn")).unwrap();
         fs::write(
@@ -103,28 +104,30 @@ fn ring_files_match_typescript() {
         assert_eq!(
             ring_json(&read_ring(meta.path(), "w")),
             case["out"],
-            "ring file {i}"
+            "ring file {idx}"
         );
     }
 }
 
-fn trees(v: &Value) -> Trees {
-    v.as_object()
+fn trees(value: &Value) -> Trees {
+    value
+        .as_object()
         .unwrap()
         .iter()
-        .map(|(r, t)| (r.clone(), t.as_str().unwrap().to_owned()))
+        .map(|(rule, text)| (rule.clone(), text.as_str().unwrap().to_owned()))
         .collect()
 }
 
-fn file_rows(v: &Value) -> Vec<TurnFile> {
-    v.as_array()
+fn file_rows(value: &Value) -> Vec<TurnFile> {
+    value
+        .as_array()
         .unwrap()
         .iter()
-        .map(|f| TurnFile {
-            repo: f["repo"].as_str().unwrap().to_owned(),
-            path: f["path"].as_str().unwrap().to_owned(),
-            added: f["added"].as_f64().unwrap(),
-            deleted: f["deleted"].as_f64().unwrap(),
+        .map(|file| TurnFile {
+            repo: file["repo"].as_str().unwrap().to_owned(),
+            path: file["path"].as_str().unwrap().to_owned(),
+            added: file["added"].as_f64().unwrap(),
+            deleted: file["deleted"].as_f64().unwrap(),
         })
         .collect()
 }
@@ -186,7 +189,7 @@ fn cache_keys_and_arguments_match_typescript() {
 fn saved(meta: &Path) -> Value {
     let dir = meta.join("usage");
 
-    let Some(entry) = fs::read_dir(&dir).ok().and_then(|mut d| d.next()) else {
+    let Some(entry) = fs::read_dir(&dir).ok().and_then(|mut dep| dep.next()) else {
         return Value::Null;
     };
     let entry = entry.unwrap();
@@ -243,8 +246,8 @@ fn transcript_offsets_match_typescript() {
                     let taken = take_transcript(&meta, "my ws/1", name).unwrap();
 
                     got.push(json!({
-                        "text": taken.as_ref().map(|t| &t.text),
-                        "carry": taken.as_ref().and_then(|t| t.carry).map(|c| json!(c as i64)),
+                        "text": taken.as_ref().map(|tail| &tail.text),
+                        "carry": taken.as_ref().and_then(|tail| tail.carry).map(|ch| json!(ch as i64)),
                         "saved": saved(&meta),
                     }));
                 }

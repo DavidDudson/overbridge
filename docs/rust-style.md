@@ -343,6 +343,7 @@ Unit tests may `unwrap` (clippy `allow-*-in-tests`). Helpers in `tests/*.rs` may
 
 - Module files use the `foo.rs` + `foo/` form (`self_named_module_files`), not `foo/mod.rs`.
 - Import order: `std`/`core`, external crates, `crate`/`super`, each group separated by a blank line (not enforced: grouping options are nightly-only).
+- No single-character names: `line`, not `l`; `Item`, not `T` (`min_ident_chars`, threshold 1, empty allow-list, so even `i`, `x` and generic `T` are flagged). There is no allow-list; name the thing.
 - Type names are nouns, trait names are capabilities (`Clock`, `Label`), error enums end in `Error` and are never named just `Error` (`error_impl_error`).
 - A doc comment is one sentence that says what the item is. Errors-returning public functions have an `# Errors` section (`missing_errors_doc`).
 - One `impl` block per type for inherent methods (`multiple_inherent_impl`).

@@ -66,7 +66,7 @@ pub struct NudgeReport {
 /// A workspace's PRs in one repo (a stack, bottom to top, or its one PR).
 struct Unit {
     ws: String,
-    w: WorkspaceState,
+    item: WorkspaceState,
     slug: String,
     prs: Vec<u64>,
     key: String,
@@ -80,8 +80,8 @@ fn iso_ms(ms: u64) -> String {
     iso(ms as f64)
 }
 
-fn same(a: &str, b: &str) -> bool {
-    a.eq_ignore_ascii_case(b)
+fn same(left: &str, right: &str) -> bool {
+    left.eq_ignore_ascii_case(right)
 }
 
 /// The `State.nudges` key of a workspace's PRs in one repo.
@@ -92,29 +92,29 @@ fn nudge_key(ws: &str, slug: &str, bottom: u64) -> String {
 /// Every claim of every workspace the watch may talk to, as a unit; stack layers widen it, bottom to top.
 fn units_of(port: &impl WatchPort, state: &State) -> Vec<Unit> {
     let mut units = Vec::new();
-    for (ws, w) in &state.workspaces {
-        if w.review.is_some() || is_orchestration_tab(ws) || port.is_removing(w) {
+    for (ws, item) in &state.workspaces {
+        if item.review.is_some() || is_orchestration_tab(ws) || port.is_removing(item) {
             continue;
         }
-        for (repo, c) in &w.repos {
+        for (repo, entry) in &item.repos {
             let Some(slug) = port.slug(repo) else {
                 continue;
             };
-            let branch = c.branch.as_deref().filter(|b| !b.is_empty());
-            if branch.is_none() && c.pr.is_none() {
+            let branch = entry.branch.as_deref().filter(|right| !right.is_empty());
+            if branch.is_none() && entry.pr.is_none() {
                 continue;
             }
             let layers = branch
-                .and_then(|b| port.stack_layers(repo, b))
-                .filter(|l| !l.is_empty());
+                .and_then(|right| port.stack_layers(repo, right))
+                .filter(|line| !line.is_empty());
             let prs: Vec<u64> = match layers {
-                Some(layers) => layers.iter().filter_map(|l| l.pr).collect(),
-                None => c.pr.into_iter().collect(),
+                Some(layers) => layers.iter().filter_map(|line| line.pr).collect(),
+                None => entry.pr.into_iter().collect(),
             };
             if let Some(bottom) = prs.first() {
                 units.push(Unit {
                     ws: ws.clone(),
-                    w: w.clone(),
+                    item: item.clone(),
                     key: nudge_key(ws, &slug, *bottom),
                     slug,
                     prs,
@@ -133,31 +133,29 @@ fn dedupe(
     report: &mut NudgeReport,
 ) -> Vec<Unit> {
     let mut dropped: BTreeSet<usize> = BTreeSet::new();
-    let slugs: BTreeSet<String> = units.iter().map(|u| u.slug.to_lowercase()).collect();
+    let slugs: BTreeSet<String> = units.iter().map(|unit| unit.slug.to_lowercase()).collect();
     for slug in slugs {
         let mine: Vec<(usize, &Unit)> = units
             .iter()
             .enumerate()
-            .filter(|(_, u)| u.slug.to_lowercase() == slug)
+            .filter(|(_, unit)| unit.slug.to_lowercase() == slug)
             .collect();
         let holders: Vec<Holder> = mine
             .iter()
-            .map(|(_, u)| Holder {
-                ws: u.ws.clone(),
-                prs: u.prs.iter().copied().collect(),
-                idle: is_resting(port.agent(&u.ws).state.as_ref()),
-                watched: state
-                    .watching
-                    .iter()
-                    .flat_map(BTreeMap::values)
-                    .any(|e| e.ws == u.ws && same(&e.slug, &u.slug) && u.prs.contains(&e.pr)),
+            .map(|(_, unit)| Holder {
+                ws: unit.ws.clone(),
+                prs: unit.prs.iter().copied().collect(),
+                idle: is_resting(port.agent(&unit.ws).state.as_ref()),
+                watched: state.watching.iter().flat_map(BTreeMap::values).any(|err| {
+                    err.ws == unit.ws && same(&err.slug, &unit.slug) && unit.prs.contains(&err.pr)
+                }),
             })
             .collect();
         // one holder per workspace and repo: the same workspace holding two units of one repo is not a duplicate of itself
         for (ws, of) in duplicates_of(&holders) {
-            for (i, u) in &mine {
-                if u.ws == ws {
-                    dropped.insert(*i);
+            for (index, unit) in &mine {
+                if unit.ws == ws {
+                    dropped.insert(*index);
                 }
             }
             report.duplicates.push((ws, of));
@@ -166,15 +164,15 @@ fn dedupe(
     units
         .into_iter()
         .enumerate()
-        .filter(|(i, _)| !dropped.contains(i))
-        .map(|(_, u)| u)
+        .filter(|(index, _)| !dropped.contains(index))
+        .map(|(_, unit)| unit)
         .collect()
 }
 
 /// Whether the watch may act on this PR: not paused from @prs, not stopped with `watch rm`.
 fn nudgeable(state: &State, slug: &str, pr: u64) -> bool {
     let entry = find_watch_key(state.watching.as_ref(), slug, pr)
-        .and_then(|k| state.watching.as_ref()?.get(&k));
+        .and_then(|key| state.watching.as_ref()?.get(&key));
     !entry.is_some_and(is_paused)
         && match_watch_key(state.unwatched.iter().flatten(), slug, pr).is_none()
 }
@@ -184,11 +182,11 @@ fn last_fired_ms(state: &State, unit: &Unit) -> u64 {
     unit.prs
         .iter()
         .filter_map(|pr| find_watch_key(state.watching.as_ref(), &unit.slug, *pr))
-        .filter_map(|k| {
+        .filter_map(|key| {
             state
                 .watching
                 .as_ref()?
-                .get(&k)?
+                .get(&key)?
                 .fired_at
                 .as_deref()
                 .and_then(parse_utc)
@@ -228,8 +226,8 @@ struct Ctx<'a> {
     clippy::too_many_lines,
     reason = "the tick's phases read top to bottom"
 )]
-pub fn nudge_tick<P: WatchPort>(
-    port: &mut P,
+pub fn nudge_tick<Param: WatchPort>(
+    port: &mut Param,
     rows: &WatchRows,
     config: &WatchConfig,
     report: &mut NudgeReport,
@@ -245,24 +243,25 @@ pub fn nudge_tick<P: WatchPort>(
     let units = units_of(&*port, &state);
     let units = dedupe(&*port, &state, units, report);
 
-    let rows_of = |u: &Unit| -> Vec<(u64, &ob_watch::PrFacts)> {
-        u.prs
+    let rows_of = |user: &Unit| -> Vec<(u64, &ob_watch::PrFacts)> {
+        user.prs
             .iter()
-            .filter(|pr| nudgeable(&state, &u.slug, **pr))
+            .filter(|pr| nudgeable(&state, &user.slug, **pr))
             .filter_map(|pr| {
-                row_of(rows, &u.slug, *pr)
-                    .filter(|r| !r.merged)
-                    .map(|r| (*pr, r))
+                row_of(rows, &user.slug, *pr)
+                    .filter(|reply| !reply.merged)
+                    .map(|reply| (*pr, reply))
             })
             .collect()
     };
     let mut failing_slugs: Vec<String> = Vec::new();
-    for u in &units {
-        let failing = rows_of(u).iter().any(|(_, r)| {
-            r.ci.as_deref() == Some("failure") && r.failing.as_ref().is_some_and(|f| !f.is_empty())
+    for user in &units {
+        let failing = rows_of(user).iter().any(|(_, reply)| {
+            reply.ci.as_deref() == Some("failure")
+                && reply.failing.as_ref().is_some_and(|file| !file.is_empty())
         });
-        if failing && !failing_slugs.contains(&u.slug) {
-            failing_slugs.push(u.slug.clone());
+        if failing && !failing_slugs.contains(&user.slug) {
+            failing_slugs.push(user.slug.clone());
         }
     }
     let broken: BTreeMap<String, MainBreak> = match tick_red {
@@ -276,12 +275,12 @@ pub fn nudge_tick<P: WatchPort>(
         .map(|unit| {
             let main = main_break_of(&broken, &unit.slug);
             let reds: BTreeSet<&String> =
-                main.map_or_else(BTreeSet::new, |m| m.failing.iter().collect());
+                main.map_or_else(BTreeSet::new, |item| item.failing.iter().collect());
             let rows = rows_of(&unit);
             let mut shared: Vec<String> = rows
                 .iter()
-                .flat_map(|(_, r)| r.failing.iter().flatten())
-                .filter(|f| reds.contains(f))
+                .flat_map(|(_, reply)| reply.failing.iter().flatten())
+                .filter(|file| reds.contains(file))
                 .cloned()
                 .collect::<BTreeSet<_>>()
                 .into_iter()
@@ -289,20 +288,20 @@ pub fn nudge_tick<P: WatchPort>(
             shared.sort();
             let layers = rows
                 .iter()
-                .map(|(pr, r)| PlannedLayer {
+                .map(|(pr, reply)| PlannedLayer {
                     pr: *pr,
-                    url: r.url.clone(),
+                    url: reply.url.clone(),
                     needs: needs_of(
-                        r,
+                        reply,
                         main,
                         draft_hold_of(
-                            r.draft,
-                            r.head_pushed_at.as_deref(),
+                            reply.draft,
+                            reply.head_pushed_at.as_deref(),
                             now,
                             config.draft_hold_hours,
                         ),
                     ),
-                    failing: r.failing.clone().unwrap_or_default(),
+                    failing: reply.failing.clone().unwrap_or_default(),
                 })
                 .collect();
             Planned {
@@ -319,18 +318,18 @@ pub fn nudge_tick<P: WatchPort>(
     for slug in broken.keys() {
         let candidates: Vec<MainCandidate> = planned
             .iter()
-            .filter(|p| same(&p.unit.slug, slug) && !p.shared.is_empty())
-            .map(|p| MainCandidate {
-                ws: p.unit.ws.clone(),
-                pr: p.unit.prs.iter().copied().min().unwrap_or(0),
+            .filter(|entry| same(&entry.unit.slug, slug) && !entry.shared.is_empty())
+            .map(|entry| MainCandidate {
+                ws: entry.unit.ws.clone(),
+                pr: entry.unit.prs.iter().copied().min().unwrap_or(0),
             })
             .collect();
         let prior = state
             .main_fix
             .iter()
             .flatten()
-            .find(|(s, _)| same(s, slug))
-            .map(|(_, v)| v.as_str());
+            .find(|(text, _)| same(text, slug))
+            .map(|(_, value)| value.as_str());
         if !candidates.is_empty()
             && let Some(fixer) = route_main_fix(&candidates, prior)
         {
@@ -340,7 +339,7 @@ pub fn nudge_tick<P: WatchPort>(
     }
     let held = state.main_fix.clone().unwrap_or_default();
     if main_fix != held && (!failing_slugs.is_empty() || !held.is_empty()) {
-        port.update(&mut |s| s.main_fix = (!main_fix.is_empty()).then(|| main_fix.clone()));
+        port.update(&mut |text| text.main_fix = (!main_fix.is_empty()).then(|| main_fix.clone()));
     }
 
     let ctx = Ctx {
@@ -352,9 +351,9 @@ pub fn nudge_tick<P: WatchPort>(
         now_iso,
     };
     let mut live: BTreeSet<String> = BTreeSet::new();
-    for p in &planned {
-        live.insert(p.unit.key.clone());
-        nudge_unit(port, &state, p, &ctx, report);
+    for entry in &planned {
+        live.insert(entry.unit.key.clone());
+        nudge_unit(port, &state, entry, &ctx, report);
     }
 
     // a unit that no longer exists leaves no record behind
@@ -362,14 +361,14 @@ pub fn nudge_tick<P: WatchPort>(
         .nudges
         .iter()
         .flat_map(BTreeMap::keys)
-        .filter(|k| !live.contains(*k))
+        .filter(|kind| !live.contains(*kind))
         .cloned()
         .collect();
     if !gone.is_empty() {
-        port.update(&mut |s| {
-            if let Some(n) = s.nudges.as_mut() {
-                for k in &gone {
-                    n.remove(k);
+        port.update(&mut |text| {
+            if let Some(count) = text.nudges.as_mut() {
+                for kind in &gone {
+                    count.remove(kind);
                 }
             }
         });
@@ -404,29 +403,29 @@ fn main_role(
     clippy::too_many_lines,
     reason = "one unit's whole decision reads top to bottom"
 )]
-fn nudge_unit<P: WatchPort>(
-    port: &mut P,
+fn nudge_unit<Param: WatchPort>(
+    port: &mut Param,
     state: &State,
-    p: &Planned,
+    item: &Planned,
     ctx: &Ctx<'_>,
     report: &mut NudgeReport,
 ) {
-    let unit = &p.unit;
+    let unit = &item.unit;
     let fixer = ctx.fixers.get(&unit.slug.to_lowercase());
     let main = main_break_of(ctx.red, &unit.slug);
 
     // the checks only the default branch broke are not this PR's to fix, unless this is the workspace routed to fix it
-    let layers: Vec<NudgeLayer> = p
+    let layers: Vec<NudgeLayer> = item
         .layers
         .iter()
-        .map(|l| NudgeLayer {
-            pr: l.pr,
-            url: l.url.clone(),
+        .map(|line| NudgeLayer {
+            pr: line.pr,
+            url: line.url.clone(),
             // as in TypeScript, the layer carries no `checksCut`, so a cut check list still counts as whole here
             needs: if fixer == Some(&unit.ws) {
-                l.needs.clone()
+                line.needs.clone()
             } else {
-                without_main_only(&l.needs, &l.failing, false, main)
+                without_main_only(&line.needs, &line.failing, false, main)
             },
         })
         .collect();
@@ -434,24 +433,27 @@ fn nudge_unit<P: WatchPort>(
     let hash = need_hash(
         &layers
             .iter()
-            .map(|l| (l.pr, l.needs.clone()))
+            .map(|line| (line.pr, line.needs.clone()))
             .collect::<Vec<_>>(),
     );
-    let needy: Vec<&NudgeLayer> = layers.iter().filter(|l| !l.needs.is_empty()).collect();
-    let rec = state.nudges.as_ref().and_then(|n| n.get(&unit.key));
+    let needy: Vec<&NudgeLayer> = layers
+        .iter()
+        .filter(|line| !line.needs.is_empty())
+        .collect();
+    let rec = state.nudges.as_ref().and_then(|num| num.get(&unit.key));
 
     if needy.is_empty() {
         if rec.is_some() {
-            port.update(&mut |s| {
-                if let Some(n) = s.nudges.as_mut() {
-                    n.remove(&unit.key);
+            port.update(&mut |stream| {
+                if let Some(num) = stream.nudges.as_mut() {
+                    num.remove(&unit.key);
                 }
             });
         }
         return;
     }
 
-    if unit.w.iceboxed.is_some() {
+    if unit.item.iceboxed.is_some() {
         if ctx.config.nudge_thaw && !report.thawed.contains(&unit.ws) {
             match port.thaw(&unit.ws) {
                 Ok(()) => {
@@ -461,7 +463,7 @@ fn nudge_unit<P: WatchPort>(
                         unit.key, unit.ws
                     ));
                 }
-                Err(e) => port.log(&format!("{}: could not thaw {}: {e}", unit.key, unit.ws)),
+                Err(err) => port.log(&format!("{}: could not thaw {}: {err}", unit.key, unit.ws)),
             }
         }
         return;
@@ -499,14 +501,18 @@ fn nudge_unit<P: WatchPort>(
                 ws: unit.ws.clone(),
                 needs: needy
                     .iter()
-                    .flat_map(|l| l.needs.iter().map(|n| n.text.as_str()))
+                    .flat_map(|line| line.needs.iter().map(|num| num.text.as_str()))
                     .collect::<Vec<_>>()
                     .join("; "),
             });
-            if rec.is_some_and(|r| r.flagged.is_none()) {
+            if rec.is_some_and(|reply| reply.flagged.is_none()) {
                 let flagged = ctx.now_iso.clone();
-                port.update(&mut |s| {
-                    if let Some(current) = s.nudges.as_mut().and_then(|n| n.get_mut(&unit.key)) {
+                port.update(&mut |stream| {
+                    if let Some(current) = stream
+                        .nudges
+                        .as_mut()
+                        .and_then(|num| num.get_mut(&unit.key))
+                    {
                         current.flagged = Some(flagged.clone());
                         current.prs = Some(prs.clone());
                     }
@@ -514,12 +520,12 @@ fn nudge_unit<P: WatchPort>(
                 port.log(&format!(
                     "{}: still needs the same after {} nudges; flagged in @prs, not nudged again",
                     unit.key,
-                    rec.map_or(0, |r| r.count)
+                    rec.map_or(0, |reply| reply.count)
                 ));
             }
         }
         NudgeDecision::Send => {
-            let role = main_role(&unit.ws, fixer, &p.shared, main);
+            let role = main_role(&unit.ws, fixer, &item.shared, main);
             let prompt = nudge_message(&layers, role.as_ref());
             let outcome = match port.nudge(&unit.ws, &prompt) {
                 Ok(()) => {
@@ -527,8 +533,9 @@ fn nudge_unit<P: WatchPort>(
                         prs: Some(prs.clone()),
                         ..record_sent(rec, &hash, &ctx.now_iso)
                     };
-                    port.update(&mut |s| {
-                        s.nudges
+                    port.update(&mut |stream| {
+                        stream
+                            .nudges
                             .get_or_insert_with(BTreeMap::new)
                             .insert(unit.key.clone(), sent.clone());
                     });
@@ -539,23 +546,24 @@ fn nudge_unit<P: WatchPort>(
                         if needy.len() == 1 { "" } else { "s" }
                     )
                 }
-                Err(e) => {
+                Err(err) => {
                     let failed = NudgeRecord {
-                        hash: rec.map_or_else(|| hash.clone(), |r| r.hash.clone()),
-                        at: rec.map_or_else(|| ctx.now_iso.clone(), |r| r.at.clone()),
-                        count: rec.map_or(0, |r| r.count),
-                        flagged: rec.and_then(|r| r.flagged.clone()),
+                        hash: rec.map_or_else(|| hash.clone(), |reply| reply.hash.clone()),
+                        at: rec.map_or_else(|| ctx.now_iso.clone(), |reply| reply.at.clone()),
+                        count: rec.map_or(0, |reply| reply.count),
+                        flagged: rec.and_then(|reply| reply.flagged.clone()),
                         failed_at: Some(ctx.now_iso.clone()),
                         prs: Some(prs.clone()),
                         extra: ob_proto::Extra::new(),
                     };
-                    port.update(&mut |s| {
-                        s.nudges
+                    port.update(&mut |stream| {
+                        stream
+                            .nudges
                             .get_or_insert_with(BTreeMap::new)
                             .insert(unit.key.clone(), failed.clone());
                     });
                     format!(
-                        "failed: {e}; retrying after {}m",
+                        "failed: {err}; retrying after {}m",
                         ctx.config.nudge_cooldown_minutes
                     )
                 }

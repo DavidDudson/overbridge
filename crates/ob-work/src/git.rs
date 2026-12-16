@@ -86,12 +86,12 @@ pub(crate) struct Out {
 const WIDE_LIMIT: Duration = Duration::from_secs(120);
 
 /// A reader thread for one pipe: its text, trimmed.
-fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<String> {
+fn drain<Output: Read + Send + 'static>(pipe: Option<Output>) -> std::thread::JoinHandle<String> {
     std::thread::spawn(move || {
         let mut buf = Vec::new();
 
-        if let Some(mut p) = pipe {
-            drop(p.read_to_end(&mut buf));
+        if let Some(mut pred) = pipe {
+            drop(pred.read_to_end(&mut buf));
         }
 
         String::from_utf8_lossy(&buf).trim().to_owned()
@@ -125,8 +125,8 @@ pub(crate) fn run_out(dir: &Path, args: &[&str]) -> Out {
     );
 
     match status {
-        Some(s) => Out {
-            ok: s.success(),
+        Some(text) => Out {
+            ok: text.success(),
             stdout,
             stderr,
         },

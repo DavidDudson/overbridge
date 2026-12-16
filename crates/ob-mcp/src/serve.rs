@@ -8,14 +8,14 @@ use crate::js;
 use crate::json::Json;
 use crate::server::{Request, Server, Who, parse_error};
 
-fn send<W: Write>(out: &Mutex<W>, reply: &Json) {
-    if let Ok(mut w) = out.lock() {
+fn send<Writer: Write>(out: &Mutex<Writer>, reply: &Json) {
+    if let Ok(mut work) = out.lock() {
         // a closed pipe means the client is gone; the read loop ends on its own
-        let _gone = writeln!(w, "{}", reply.stringify()).and_then(|()| w.flush());
+        let _gone = writeln!(work, "{}", reply.stringify()).and_then(|()| work.flush());
     }
 }
 
-fn answer<W: Write>(server: &Server, who: Who, out: &Mutex<W>, line: &str) {
+fn answer<Writer: Write>(server: &Server, who: Who, out: &Mutex<Writer>, line: &str) {
     match Request::parse_line(line) {
         None => send(out, &parse_error()),
         Some(req) => {
@@ -27,11 +27,11 @@ fn answer<W: Write>(server: &Server, who: Who, out: &Mutex<W>, line: &str) {
 }
 
 /// Serve `input` until it closes, then wait for the calls still running.
-pub fn serve<R: BufRead, W: Write + Send>(
+pub fn serve<Ret: BufRead, Writer: Write + Send>(
     server: &Server,
     who: Who,
-    mut input: R,
-    out: W,
+    mut input: Ret,
+    out: Writer,
 ) -> io::Result<()> {
     let out = Mutex::new(out);
 
@@ -96,7 +96,7 @@ mod tests {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
             self.0
                 .lock()
-                .map_err(|e| io::Error::other(e.to_string()))?
+                .map_err(|err| io::Error::other(err.to_string()))?
                 .extend_from_slice(buf);
             Ok(buf.len())
         }
@@ -148,11 +148,11 @@ mod tests {
         let got = run("nope\n[1]\n{\"id\":3,\"method\":\"ping\"}\n");
         assert_eq!(got.len(), 3);
         assert_eq!(
-            got.iter().filter(|l| l.contains("-32700")).count(),
+            got.iter().filter(|left| left.contains("-32700")).count(),
             2,
             "{got:?}"
         );
-        assert!(got.iter().any(|l| l.contains(r#""id":3"#)), "{got:?}");
+        assert!(got.iter().any(|left| left.contains(r#""id":3"#)), "{got:?}");
     }
 
     #[test]

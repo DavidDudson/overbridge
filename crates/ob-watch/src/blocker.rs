@@ -43,8 +43,8 @@ pub enum BlockRead<'a> {
 }
 
 /// `owner/name#n`.
-pub fn describe_blocker(b: &PrBlocker) -> String {
-    format!("{}#{}", b.slug, b.pr)
+pub fn describe_blocker(blocker: &PrBlocker) -> String {
+    format!("{}#{}", blocker.slug, blocker.pr)
 }
 
 /// The head of `item` with failed CI and the head with a conflict, as `Blocked.seen` records them.
@@ -92,11 +92,11 @@ pub fn pr_block_verdict(
     let changes: Vec<&'static str> = [
         now.ci
             .as_ref()
-            .filter(|ci| Some(*ci) != seen.and_then(|s| s.ci.as_ref()))
+            .filter(|ci| Some(*ci) != seen.and_then(|seen| seen.ci.as_ref()))
             .map(|_| "its CI failed"),
         now.conflict
             .as_ref()
-            .filter(|c| Some(*c) != seen.and_then(|s| s.conflict.as_ref()))
+            .filter(|current| Some(*current) != seen.and_then(|seen| seen.conflict.as_ref()))
             .map(|_| "it has a merge conflict"),
     ]
     .into_iter()
@@ -114,10 +114,11 @@ pub fn pr_block_verdict(
 }
 
 fn is_slug(text: &str) -> bool {
-    let part = |p: &str| {
-        !p.is_empty()
-            && p.chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+    let part = |part: &str| {
+        !part.is_empty()
+            && part
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '-'))
     };
     text.split_once('/')
         .is_some_and(|(owner, name)| part(owner) && part(name))
@@ -132,10 +133,10 @@ pub fn parse_pr_blocker(text: &str) -> Option<PrBlocker> {
     })?;
     let pr: u64 = number
         .chars()
-        .all(|c| c.is_ascii_digit())
+        .all(|ch| ch.is_ascii_digit())
         .then(|| number.parse().ok())
         .flatten()
-        .filter(|n| *n > 0)?;
+        .filter(|num| *num > 0)?;
     is_slug(slug).then(|| PrBlocker {
         slug: slug.to_owned(),
         pr,
@@ -149,13 +150,13 @@ pub fn pr_block_refusal(
     ws: &str,
     removing: impl Fn(&WorkspaceState) -> bool,
 ) -> Option<String> {
-    let Some(w) = state.workspaces.get(ws) else {
+    let Some(workspace) = state.workspaces.get(ws) else {
         return Some(format!("no workspace '{ws}'"));
     };
     if ws.starts_with('@') {
         return Some("an orchestration tab can neither be blocked nor block".into());
     }
-    if let Some(ice) = &w.iceboxed {
+    if let Some(ice) = &workspace.iceboxed {
         let what = if ice.blocked.is_some() {
             "blocked"
         } else {
@@ -163,28 +164,28 @@ pub fn pr_block_refusal(
         };
         return Some(format!("{ws} is already {what}"));
     }
-    removing(w).then(|| format!("{ws} is being removed"))
+    removing(workspace).then(|| format!("{ws} is being removed"))
 }
 
 /// The handoff's next line for a workspace blocked on `b`.
-pub fn pr_blocked_next(b: &PrBlocker) -> String {
+pub fn pr_blocked_next(blocker: &PrBlocker) -> String {
     format!(
         "You are blocked on {}; overbridge's watch thaws you when it merges, or when its CI fails or it conflicts. If you were thawed by hand, check its state, then carry on",
-        describe_blocker(b)
+        describe_blocker(blocker)
     )
 }
 
 /// The task a workspace gets when its blocker merged.
-pub fn pr_merged_prompt(b: &PrBlocker) -> String {
+pub fn pr_merged_prompt(blocker: &PrBlocker) -> String {
     format!(
         "The PR you were blocked on, {}, has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do.",
-        describe_blocker(b)
+        describe_blocker(blocker)
     )
 }
 
 /// The task a workspace gets when its blocker's CI failed or it conflicts.
-pub fn pr_changed_prompt(b: &PrBlocker, changes: &[&str]) -> String {
-    let name = describe_blocker(b);
+pub fn pr_changed_prompt(blocker: &PrBlocker, changes: &[&str]) -> String {
+    let name = describe_blocker(blocker);
     format!(
         "You were blocked on {name}, and {}. It is not yours to fix. Decide whether your work still waits on it: if it does, block on it again (the `block` tool with `on-pr` {name}) and stop; if not, carry on.",
         changes.join(" and ")
@@ -223,9 +224,9 @@ pub fn pr_blocked(
     state
         .workspaces
         .iter()
-        .filter(|(_, w)| !removing(w))
-        .filter_map(|(ws, w)| {
-            let blocked = w.iceboxed.as_ref()?.blocked.as_ref()?;
+        .filter(|(_, workspace)| !removing(workspace))
+        .filter_map(|(ws, workspace)| {
+            let blocked = workspace.iceboxed.as_ref()?.blocked.as_ref()?;
             let on_pr = blocked.on_pr.as_ref().filter(|_| blocked.gone.is_none())?;
             Some((ws.as_str(), blocked, on_pr))
         })
@@ -248,7 +249,7 @@ pub fn block_actions(
         .map(|(ws, blocked, on_pr)| {
             let read = reads
                 .get(&on_pr.slug.to_lowercase())
-                .and_then(|r| r.get(&on_pr.pr))
+                .and_then(|by_pr| by_pr.get(&on_pr.pr))
                 .map_or(BlockRead::Unread, |item| {
                     item.as_ref().map_or(BlockRead::Missing, BlockRead::Item)
                 });
@@ -393,7 +394,7 @@ mod tests {
         let read = match &read {
             None => BlockRead::Unread,
             Some(Err(())) => BlockRead::Missing,
-            Some(Ok(i)) => BlockRead::Item(i),
+            Some(Ok(item)) => BlockRead::Item(item),
         };
         let got = pr_block_verdict(&blocker, seen.as_ref(), read);
         assert_eq!((got.verdict, got.why.as_str()), (verdict, why));
@@ -412,8 +413,8 @@ mod tests {
     #[case("12", None)]
     fn parses_blockers(#[case] text: &str, #[case] want: Option<(&str, u64)>) {
         assert_eq!(
-            parse_pr_blocker(text).map(|b| (b.slug, b.pr)),
-            want.map(|(s, p)| (s.to_owned(), p))
+            parse_pr_blocker(text).map(|blocker| (blocker.slug, blocker.pr)),
+            want.map(|(seen, part)| (seen.to_owned(), part))
         );
     }
 
@@ -447,7 +448,7 @@ mod tests {
             version: 1,
             workspaces: blocked
                 .iter()
-                .map(|(ws, b)| ((*ws).to_owned(), workspace(b.clone())))
+                .map(|(ws, blocker)| ((*ws).to_owned(), workspace(blocker.clone())))
                 .collect(),
             watching: None,
             watch_at: None,
@@ -516,7 +517,7 @@ mod tests {
         let got = block_actions(&state, |_| false, &reads);
         assert_eq!(
             got.iter()
-                .map(|a| (a.ws.as_str(), a.verdict))
+                .map(|action| (action.ws.as_str(), action.verdict))
                 .collect::<Vec<_>>(),
             [
                 ("a-merged", BlockVerdict::Merged),
@@ -527,7 +528,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            got.iter().map(|a| a.effect.clone()).collect::<Vec<_>>(),
+            got.iter().map(|action| action.effect.clone()).collect::<Vec<_>>(),
             [
                 BlockEffect::Thaw("The PR you were blocked on, O/R#1, has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do.".into()),
                 BlockEffect::Thaw("You were blocked on o/r#2, and its CI failed. It is not yours to fix. Decide whether your work still waits on it: if it does, block on it again (the `block` tool with `on-pr` o/r#2) and stop; if not, carry on.".into()),
@@ -538,7 +539,7 @@ mod tests {
         );
         assert_eq!(
             got.iter()
-                .filter_map(|a| a.log.as_deref())
+                .filter_map(|action| action.log.as_deref())
                 .collect::<Vec<_>>(),
             [
                 "thawed a-merged: O/R#1 merged",
@@ -563,7 +564,7 @@ mod tests {
         let mut free = state_with(&[("free", None)]);
         free.workspaces
             .entry("free".into())
-            .and_modify(|w| w.iceboxed = None);
+            .and_modify(|workspace| workspace.iceboxed = None);
         state.workspaces.extend(free.workspaces);
         state
             .workspaces

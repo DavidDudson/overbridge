@@ -19,8 +19,8 @@ pub fn owner_of(env: &Env, layers: &RootLayers, repo: &str) -> Option<Option<Str
         return Some(None);
     }
     let text = match std::fs::read_to_string(env.root.join("repos.toml")) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(None),
+        Ok(ticket) => ticket,
+        Err(entry) if entry.kind() == std::io::ErrorKind::NotFound => return Some(None),
         Err(_) => return None,
     };
     let data: toml::Table = toml::from_str(&text).ok()?;
@@ -36,7 +36,7 @@ pub fn owner_of(env: &Env, layers: &RootLayers, repo: &str) -> Option<Option<Str
                 .as_table()?
                 .get("url")?
                 .as_str()
-                .filter(|u| !u.is_empty())?;
+                .filter(|user| !user.is_empty())?;
 
             Some((name.as_str(), url))
         })
@@ -46,17 +46,14 @@ pub fn owner_of(env: &Env, layers: &RootLayers, repo: &str) -> Option<Option<Str
         return Some(None);
     };
 
-    if !url.is_ascii() {
-        return None;
-    }
     let re = Regex::new(r"github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$").ok()?;
     let slug = re
         .find(url)
-        .and_then(|m| m.group(1))
-        .and_then(|g| url.get(g));
+        .and_then(|msg| msg.group(1))
+        .and_then(|guard| url.get(guard));
 
     Some(
-        slug.and_then(|s| s.split('/').next())
+        slug.and_then(|state| state.split('/').next())
             .map(str::to_ascii_lowercase),
     )
 }
@@ -64,8 +61,8 @@ pub fn owner_of(env: &Env, layers: &RootLayers, repo: &str) -> Option<Option<Str
 /// The registry table, or None when `repos.toml` is one TypeScript must judge.
 pub fn list(env: &Env) -> Option<String> {
     let text = match std::fs::read_to_string(env.root.join("repos.toml")) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Ok(item) => item,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(_) => return None,
     };
 
@@ -85,9 +82,9 @@ fn rows(env: &Env, text: &str) -> Option<Vec<Vec<String>>> {
         .iter()
         .map(|(name, spec)| {
             let spec = spec.as_table()?;
-            let url = spec.get("url")?.as_str().filter(|u| !u.is_empty())?;
+            let url = spec.get("url")?.as_str().filter(|unit| !unit.is_empty())?;
             let default = match spec.get("default_branch") {
-                Some(toml::Value::String(b)) => b.as_str(),
+                Some(toml::Value::String(byte)) => byte.as_str(),
                 _ => "(remote HEAD)",
             };
             let cloned = env.root.join(".bare").join(format!("{name}.git")).exists();
@@ -160,7 +157,7 @@ mod tests {
             "[repos.a]\nurl = \"git@github.com:Acme/a.git\"\n[repos.b]\nurl = \"https://gitlab.com/acme/b\"\n[repos.c]\nurl = \"https://github.com/acme/c/\"\n",
         )
         .unwrap();
-        let owner = |r: &str| owner_of(&env(dir.path()), &layers, r);
+        let owner = |result: &str| owner_of(&env(dir.path()), &layers, result);
 
         assert_eq!(
             [owner("a"), owner("b"), owner("c"), owner("none")],
@@ -183,16 +180,21 @@ mod tests {
     }
 
     #[test]
-    fn a_non_ascii_remote_is_left_to_typescript() {
+    fn a_non_ascii_remote_reads_as_javascript_does() {
         let dir = tempfile::tempdir().unwrap();
         let layers = layers_with_owner(dir.path());
         std::fs::write(
             dir.path().join("repos.toml"),
-            "[repos.a]\nurl = \"git@github.com:acm\u{e9}/a.git\"\n",
+            "[repos.a]\nurl = \"git@github.com:acm\u{e9}/a.git\"\n[repos.b]\nurl = \"https://ex\u{e4}mple.com/mirror/github.com/Acme/b.git\"\n",
         )
         .unwrap();
 
-        assert_eq!(owner_of(&env(dir.path()), &layers, "a"), None);
+        // `\w` is ASCII in JavaScript, so a letter like é ends the slug and nothing matches
+        assert_eq!(owner_of(&env(dir.path()), &layers, "a"), Some(None));
+        assert_eq!(
+            owner_of(&env(dir.path()), &layers, "b"),
+            Some(Some("acme".to_owned()))
+        );
     }
 
     #[test]

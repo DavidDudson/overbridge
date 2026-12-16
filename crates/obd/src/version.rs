@@ -12,7 +12,7 @@ pub struct BuildId {
 #[must_use]
 pub fn resolve_version(env_version: Option<&str>) -> String {
     match env_version {
-        Some(v) if !v.is_empty() => v.to_owned(),
+        Some(value) if !value.is_empty() => value.to_owned(),
         _ => "dev".to_owned(),
     }
 }
@@ -20,17 +20,17 @@ pub fn resolve_version(env_version: Option<&str>) -> String {
 /// A build time (seconds since epoch) from a header or the environment; anything not a positive number is none.
 #[must_use]
 pub fn parse_build_time(raw: Option<&str>) -> Option<f64> {
-    let n: f64 = raw?.trim().parse().ok()?;
-    (n.is_finite() && n > 0.0).then_some(n)
+    let count: f64 = raw?.trim().parse().ok()?;
+    (count.is_finite() && count > 0.0).then_some(count)
 }
 
 /// `vMAJOR.MINOR.PATCH` as three numbers; a rev, `dev` or a prerelease has none.
 fn release_parts(version: &str) -> Option<(u64, u64, u64)> {
     let mut parts = version.strip_prefix('v')?.split('.');
     let mut next = || {
-        let p = parts.next()?;
-        (!p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
-            .then(|| p.parse::<u64>().ok())
+        let item = parts.next()?;
+        (!item.is_empty() && item.bytes().all(|right| right.is_ascii_digit()))
+            .then(|| item.parse::<u64>().ok())
             .flatten()
     };
     let parsed = (next()?, next()?, next()?);
@@ -41,7 +41,7 @@ fn release_parts(version: &str) -> Option<(u64, u64, u64)> {
 #[must_use]
 pub(crate) fn is_newer_release(candidate: &str, current: &str) -> bool {
     match (release_parts(candidate), release_parts(current)) {
-        (Some(a), Some(b)) => a > b,
+        (Some(left), Some(right)) => left > right,
         _ => false,
     }
 }
@@ -51,7 +51,7 @@ pub(crate) fn is_newer_release(candidate: &str, current: &str) -> bool {
 #[must_use]
 pub fn should_replace(client: &BuildId, server: &BuildId) -> bool {
     match (client.build_time, server.build_time) {
-        (Some(c), Some(s)) => c > s,
+        (Some(item), Some(text)) => item > text,
         _ => is_newer_release(&client.version, &server.version),
     }
 }

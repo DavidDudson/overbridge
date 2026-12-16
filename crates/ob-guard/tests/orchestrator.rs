@@ -6,10 +6,10 @@ use ob_proto::hook::HookInput;
 use ob_testkit::{fixture, read_json};
 use serde_json::Value;
 
-fn ctx_of(c: &Value) -> OrchCtx {
-    let root = c["root"].as_str().unwrap_or_default();
-    let native = c.get("native");
-    let mode = match native.and_then(|n| n["mode"].as_str()) {
+fn ctx_of(ctx_json: &Value) -> OrchCtx {
+    let root = ctx_json["root"].as_str().unwrap_or_default();
+    let native = ctx_json.get("native");
+    let mode = match native.and_then(|name| name["mode"].as_str()) {
         Some("nudge") => NativeMode::Nudge,
         Some("ban") => NativeMode::Ban,
         _ => NativeMode::Off,
@@ -18,17 +18,20 @@ fn ctx_of(c: &Value) -> OrchCtx {
     OrchCtx {
         root: root.into(),
         plans_dir: format!("{root}/.overbridge/orchestration/plans").into(),
-        home: c["home"].as_str().unwrap_or_default().into(),
+        home: ctx_json["home"].as_str().unwrap_or_default().into(),
         native: mode,
         native_allow: native
-            .and_then(|n| n["allow"].as_array())
-            .map_or_else(Vec::new, |a| {
-                a.iter()
+            .and_then(|name| name["allow"].as_array())
+            .map_or_else(Vec::new, |items| {
+                items
+                    .iter()
                     .filter_map(Value::as_str)
                     .map(str::to_owned)
                     .collect()
             }),
-        native_loaded: native.and_then(|n| n["loaded"].as_bool()).unwrap_or(false),
+        native_loaded: native
+            .and_then(|name| name["loaded"].as_bool())
+            .unwrap_or(false),
     }
 }
 

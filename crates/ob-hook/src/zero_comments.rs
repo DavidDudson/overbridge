@@ -24,8 +24,12 @@ fn read_seen(meta: &Path, ws: &str) -> Vec<Value> {
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .and_then(|raw| {
-            raw.as_array()
-                .map(|a| a.iter().filter(|v| v.is_string()).cloned().collect())
+            raw.as_array().map(|arg| {
+                arg.iter()
+                    .filter(|value| value.is_string())
+                    .cloned()
+                    .collect()
+            })
         })
         .unwrap_or_default()
 }
@@ -51,7 +55,7 @@ pub(crate) fn zero_comments_advice(
 
     let mut seen = read_seen(meta, ws);
 
-    if seen.iter().any(|s| s.as_str() == Some(path)) {
+    if seen.iter().any(|text| text.as_str() == Some(path)) {
         return None;
     }
 
@@ -61,11 +65,11 @@ pub(crate) fn zero_comments_advice(
     let mut parts: Vec<String> = Vec::new();
 
     if let Some(first) = added.comments.first() {
-        let n = added.comments.len();
+        let count = added.comments.len();
 
         parts.push(format!(
-            "{n} added comment line{} (from line {})",
-            if n == 1 { "" } else { "s" },
+            "{count} added comment line{} (from line {})",
+            if count == 1 { "" } else { "s" },
             first.line
         ));
     }

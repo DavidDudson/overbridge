@@ -26,18 +26,18 @@ fn child() -> ExitCode {
     };
     let mut err = std::io::stderr();
     let mut out = std::io::stdout();
-    let lookup = |k: &str| std::env::var(k).ok();
+    let lookup = |key: &str| std::env::var(key).ok();
     let exit = run(
         &env,
         &args,
         &lookup,
-        &mut |l| drop(writeln!(err, "{l}")),
+        &mut |line| drop(writeln!(err, "{line}")),
         &mut out,
     );
 
     match exit {
         Exit::Fallback => ExitCode::from(99),
-        Exit::Code(c) => ExitCode::from(u8::try_from(c & 0xff).unwrap_or(1)),
+        Exit::Code(ch) => ExitCode::from(u8::try_from(ch & 0xff).unwrap_or(1)),
     }
 }
 
@@ -47,11 +47,11 @@ mod scenarios {
 
     use crate::support::{Fixture, wait_for};
 
-    fn spawn(f: &Fixture, grace_ms: &str, args: &[&str]) -> Child {
+    fn spawn(file: &Fixture, grace_ms: &str, args: &[&str]) -> Child {
         let mut cmd = Command::new(std::env::current_exe().unwrap());
         cmd.arg("--child")
             .args(args)
-            .current_dir(f.root().join("cq").join("app"))
+            .current_dir(file.root().join("cq").join("app"))
             .env_remove("CLAUDECODE")
             .env_remove("OVERBRIDGE_CHECK_HOLD")
             .env_remove("OVERBRIDGE_CHECK_HELD")
@@ -59,8 +59,8 @@ mod scenarios {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        for (k, v) in &f.vars {
-            cmd.env(k, v);
+        for (key, value) in &file.vars {
+            cmd.env(key, value);
         }
 
         cmd.spawn().unwrap()
@@ -75,10 +75,11 @@ mod scenarios {
         assert!(status.success(), "kill -{name}");
     }
 
-    fn running(f: &Fixture) -> bool {
-        std::fs::read_dir(f.meta().join("check-queue")).is_ok_and(|rd| {
-            rd.filter_map(Result::ok)
-                .any(|e| std::fs::read_to_string(e.path()).is_ok_and(|t| t.contains("\"runPid\"")))
+    fn running(file: &Fixture) -> bool {
+        std::fs::read_dir(file.meta().join("check-queue")).is_ok_and(|rd| {
+            rd.filter_map(Result::ok).any(|error| {
+                std::fs::read_to_string(error.path()).is_ok_and(|item| item.contains("\"runPid\""))
+            })
         })
     }
 
@@ -100,8 +101,8 @@ mod scenarios {
         path.exists()
     }
 
-    fn killed_record(f: &Fixture, exit: i64) {
-        let last = f.history().pop().unwrap();
+    fn killed_record(file: &Fixture, exit: i64) {
+        let last = file.history().pop().unwrap();
         assert_eq!(last["kind"], "check");
         assert_eq!(last["exit"], exit);
         assert_eq!(last["killed"], true);
@@ -114,27 +115,27 @@ mod scenarios {
     }
 
     fn term_kills_the_group_and_records_the_run() {
-        let f = Fixture::new("");
-        let marker = f.root().join("scripts").join("term.started");
-        let script = f.script(
+        let file = Fixture::new("");
+        let marker = file.root().join("scripts").join("term.started");
+        let script = file.script(
             "term.sh",
             &format!("touch {}\nsleep 30\n", marker.display()),
         );
-        let mut child = spawn(&f, "1000", &["--", "sh", script.to_str().unwrap()]);
+        let mut child = spawn(&file, "1000", &["--", "sh", script.to_str().unwrap()]);
 
-        assert!(wait_for(|| exists(&marker) && running(&f)));
+        assert!(wait_for(|| exists(&marker) && running(&file)));
         signal(&child, "TERM");
 
         assert_eq!(exit_code(&mut child), Some(143));
-        assert_eq!(f.tickets(), Vec::<String>::new());
-        killed_record(&f, 143);
+        assert_eq!(file.tickets(), Vec::<String>::new());
+        killed_record(&file, 143);
     }
 
     fn a_run_that_ignores_term_keeps_its_ticket_until_kill() {
-        let f = Fixture::new("");
-        let marker = f.root().join("scripts").join("stubborn.started");
-        let got = f.root().join("scripts").join("stubborn.term");
-        let script = f.script(
+        let file = Fixture::new("");
+        let marker = file.root().join("scripts").join("stubborn.started");
+        let got = file.root().join("scripts").join("stubborn.term");
+        let script = file.script(
             "stubborn.sh",
             &format!(
                 "trap \"touch {}\" TERM\ntouch {}\nwhile :; do sleep 30 & wait $!; done\n",
@@ -142,26 +143,30 @@ mod scenarios {
                 marker.display()
             ),
         );
-        let mut child = spawn(&f, "1500", &["--", "sh", script.to_str().unwrap()]);
+        let mut child = spawn(&file, "1500", &["--", "sh", script.to_str().unwrap()]);
 
-        assert!(wait_for(|| exists(&marker) && running(&f)));
+        assert!(wait_for(|| exists(&marker) && running(&file)));
         signal(&child, "TERM");
         assert!(wait_for(|| exists(&got)));
-        assert_eq!(f.history().len(), 0, "no record before the group is gone");
         assert_eq!(
-            f.tickets().len(),
+            file.history().len(),
+            0,
+            "no record before the group is gone"
+        );
+        assert_eq!(
+            file.tickets().len(),
             1,
             "the ticket stays while the group lives"
         );
 
         assert_eq!(exit_code(&mut child), Some(143));
-        assert_eq!(f.tickets(), Vec::<String>::new());
-        killed_record(&f, 143);
+        assert_eq!(file.tickets(), Vec::<String>::new());
+        killed_record(&file, 143);
     }
 
     fn a_signal_while_queued_leaves_the_queue() {
-        let f = Fixture::new("  wait-seconds: 30\n  max-parallel: 1\n");
-        let queue = f.meta().join("check-queue");
+        let file = Fixture::new("  wait-seconds: 30\n  max-parallel: 1\n");
+        let queue = file.meta().join("check-queue");
         std::fs::create_dir_all(&queue).unwrap();
         let pid = std::process::id();
         let holder = format!(
@@ -169,14 +174,14 @@ mod scenarios {
         );
         let held = queue.join(format!("{:015}-{pid}.json", 1));
         std::fs::write(&held, holder).unwrap();
-        let mut child = spawn(&f, "1000", &["--", "true"]);
+        let mut child = spawn(&file, "1000", &["--", "true"]);
 
-        assert!(wait_for(|| f.tickets().len() == 2));
+        assert!(wait_for(|| file.tickets().len() == 2));
         signal(&child, "INT");
 
         assert_eq!(exit_code(&mut child), Some(130));
-        assert_eq!(f.tickets().len(), 1, "only the holder's ticket is left");
-        killed_record(&f, 130);
+        assert_eq!(file.tickets().len(), 1, "only the holder's ticket is left");
+        killed_record(&file, 130);
     }
 }
 

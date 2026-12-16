@@ -49,10 +49,11 @@ pub fn registry(root: &Path) -> Vec<(String, String)> {
 fn gate_patterns(layers: &RootLayers, repo: Option<&str>, owner: &str) -> Vec<String> {
     resolve_config(None, repo, layers.file(), layers, Some(owner))
         .ok()
-        .and_then(|c| {
-            c.pointer("/ci/gates")?.as_array().map(|g| {
-                g.iter()
-                    .filter_map(|p| p.as_str().map(str::to_owned))
+        .and_then(|ch| {
+            ch.pointer("/ci/gates")?.as_array().map(|group| {
+                group
+                    .iter()
+                    .filter_map(|pred| pred.as_str().map(str::to_owned))
                     .collect()
             })
         })
@@ -64,7 +65,7 @@ fn gates_pattern(patterns: &[String]) -> Option<String> {
     (!patterns.is_empty()).then(|| {
         patterns
             .iter()
-            .map(|p| format!("(?:{p})"))
+            .map(|pred| format!("(?:{pred})"))
             .collect::<Vec<_>>()
             .join("|")
     })
@@ -72,13 +73,13 @@ fn gates_pattern(patterns: &[String]) -> Option<String> {
 
 /// The gate matcher of a repo slug, looked up once per slug. `compile` turns the alternation into the caller's matcher (case
 /// insensitive) or none when its engine rejects it, so every caller keeps the engine whose matching it must equal.
-pub fn gate_lookup<'a, M: Clone + 'a>(
+pub fn gate_lookup<'a, Message: Clone + 'a>(
     layers: &'a RootLayers,
     root: &Path,
-    compile: impl Fn(&str) -> Option<M> + 'a,
-) -> impl Fn(&str) -> Option<M> + 'a {
+    compile: impl Fn(&str) -> Option<Message> + 'a,
+) -> impl Fn(&str) -> Option<Message> + 'a {
     let repos = registry(root);
-    let known: RefCell<HashMap<String, Option<M>>> = RefCell::default();
+    let known: RefCell<HashMap<String, Option<Message>>> = RefCell::default();
     move |slug| {
         let key = slug.to_lowercase();
         known
@@ -87,10 +88,10 @@ pub fn gate_lookup<'a, M: Clone + 'a>(
             .or_insert_with(|| {
                 let name = repos
                     .iter()
-                    .find(|(_, s)| *s == key)
-                    .map(|(n, _)| n.as_str());
+                    .find(|(_, state)| *state == key)
+                    .map(|(count, _)| count.as_str());
                 let owner = slug.split('/').next().unwrap_or_default();
-                gates_pattern(&gate_patterns(layers, name, owner)).and_then(|p| compile(&p))
+                gates_pattern(&gate_patterns(layers, name, owner)).and_then(|pred| compile(&pred))
             })
             .clone()
     }
@@ -131,10 +132,10 @@ mod tests {
         )
         .unwrap();
         let layers = root_layers_from(Some(&yaml), "config.yml").unwrap();
-        let gate = gate_lookup(&layers, root.path(), |p| {
-            RegexBuilder::new(p).case_insensitive(true).build().ok()
+        let gate = gate_lookup(&layers, root.path(), |pred| {
+            RegexBuilder::new(pred).case_insensitive(true).build().ok()
         });
-        let hit = |slug: &str, check: &str| gate(slug).is_some_and(|g| g.is_match(check));
+        let hit = |slug: &str, check: &str| gate(slug).is_some_and(|group| group.is_match(check));
         assert!(hit("Acme/Widget", "RELEASE prod"), "the repo layer");
         assert!(
             !hit("acme/widget", "deploy prod"),

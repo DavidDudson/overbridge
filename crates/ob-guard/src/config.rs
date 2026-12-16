@@ -64,7 +64,7 @@ pub fn load(src: &Sources<'_>) -> Result<GuardConfig, String> {
         return Ok(hit);
     }
 
-    let layers = ob_config::load_root_layers(src.config).map_err(|e| e.to_string())?;
+    let layers = ob_config::load_root_layers(src.config).map_err(|err| err.to_string())?;
 
     decode_layers(Some(layers.to_json()))
         .ok_or_else(|| "the root config has no readable guard block".to_owned())
@@ -87,7 +87,10 @@ pub fn read_cache(src: &Sources<'_>) -> Option<GuardConfig> {
 
 /// Whether `key` is `<version>|absent` for a missing file, or `<version>|<mtimeMs>|<ctimeMs>|<size>` for `config`.
 fn key_matches(key: &str, config: &Path, version: &str) -> bool {
-    let Some(rest) = key.strip_prefix(version).and_then(|r| r.strip_prefix('|')) else {
+    let Some(rest) = key
+        .strip_prefix(version)
+        .and_then(|rule| rule.strip_prefix('|'))
+    else {
         return false;
     };
 
@@ -96,18 +99,20 @@ fn key_matches(key: &str, config: &Path, version: &str) -> bool {
     };
 
     let mut parts = rest.split('|');
-    let (Some(m), Some(c), Some(s), None) =
+    let (Some(found), Some(ch), Some(text), None) =
         (parts.next(), parts.next(), parts.next(), parts.next())
     else {
         return false;
     };
-    let (Ok(m), Ok(c), Ok(s)) = (m.parse::<f64>(), c.parse::<f64>(), s.parse::<u64>()) else {
+    let (Ok(found), Ok(ch), Ok(text)) =
+        (found.parse::<f64>(), ch.parse::<f64>(), text.parse::<u64>())
+    else {
         return false;
     };
 
-    s == meta.size()
-        && close(m, meta.mtime(), meta.mtime_nsec())
-        && close(c, meta.ctime(), meta.ctime_nsec())
+    text == meta.size()
+        && close(found, meta.mtime(), meta.mtime_nsec())
+        && close(ch, meta.ctime(), meta.ctime_nsec())
 }
 
 #[expect(
@@ -118,10 +123,11 @@ fn close(cached_ms: f64, secs: i64, nanos: i64) -> bool {
     (cached_ms - (secs as f64).mul_add(1000.0, nanos as f64 / 1e6)).abs() <= MS_SLACK
 }
 
-fn strings(v: &Value) -> Option<Vec<String>> {
-    v.as_array()?
+fn strings(value: &Value) -> Option<Vec<String>> {
+    value
+        .as_array()?
         .iter()
-        .map(|s| s.as_str().map(str::to_owned))
+        .map(|text| text.as_str().map(str::to_owned))
         .collect()
 }
 
@@ -156,17 +162,17 @@ pub fn decode_layers(layers: Option<&Value>) -> Option<GuardConfig> {
     let read_paths = strings(guard.get("readPaths")?)?;
     let read_root_config = match guard.get("readRootConfig") {
         None | Some(Value::Null) => None,
-        Some(v) => Some(v.as_bool()?),
+        Some(value) => Some(value.as_bool()?),
     };
     let mut deny = Vec::new();
 
-    for d in guard.get("deny")?.as_array()? {
-        let pattern = d.get("pattern")?;
+    for dir in guard.get("deny")?.as_array()? {
+        let pattern = dir.get("pattern")?;
 
         deny.push(Deny {
             regex: pattern.get("regex")?.as_str()?.to_owned(),
             flags: pattern.get("flags")?.as_str()?.to_owned(),
-            reason: d.get("reason")?.as_str()?.to_owned(),
+            reason: dir.get("reason")?.as_str()?.to_owned(),
         });
     }
 
@@ -204,16 +210,16 @@ mod tests {
     }
 
     fn key_of(config: &Path, version: &str) -> String {
-        let m = std::fs::metadata(config).unwrap();
+        let found = std::fs::metadata(config).unwrap();
 
         #[expect(clippy::cast_precision_loss, reason = "test timestamps fit a double")]
-        let ms = |s: i64, n: i64| (s as f64).mul_add(1000.0, n as f64 / 1e6);
+        let ms = |text: i64, name: i64| (text as f64).mul_add(1000.0, name as f64 / 1e6);
 
         format!(
             "{version}|{}|{}|{}",
-            ms(m.mtime(), m.mtime_nsec()),
-            ms(m.ctime(), m.ctime_nsec()),
-            m.size()
+            ms(found.mtime(), found.mtime_nsec()),
+            ms(found.ctime(), found.ctime_nsec()),
+            found.size()
         )
     }
 

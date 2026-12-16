@@ -88,15 +88,15 @@ Setup
                                                 and lines before and after, per noise kind; --turn shows only what the last agent turn changed;
                                                 --full renders everything via difftastic (else delta);
                                                 --relaxed keeps diff.relaxed-context lines around a change, not diff.context (default 1);
-                                                the header gives files changed and +/- lines; printed once (--toggle flips the view diff-pane and diff-viewer keep)
+                                                the header gives files changed and +/- lines; printed once (--toggle flips the view diff pane and diff viewer keep)
                                                 (--focused is accepted and does nothing: it is the default)
-  overbridge open-file <file> --editor|--web    open a file in the editor (zed://) or at HEAD on GitHub
-  overbridge diff-pane [--ws name]              the tab's diff column: the branch scope in less (q refreshes), the turn scope in the live diff-viewer; t flips between them
+  overbridge diff open <file> --editor|--web    open a file in the editor (zed://) or at HEAD on GitHub
+  overbridge diff pane [--ws name]              the tab's diff column: the branch scope in less (q refreshes), the turn scope in the live diff viewer; t flips between them
   overbridge turns [--ws name]               the turns panel above Claude (a row per turn; the cursor points the diff column at that turn; space expands, e opens the editor)
-  overbridge diff-panel toggle|close ...     open the targeted diff panel (one edit, or one turn) in the diff column, or close it; Esc closes it too
-  overbridge diff-focus <file> [--open] [--ws name] tell a running diff-viewer a file just changed: it reads git again and jumps to it; [ and ] there step back and forward
+  overbridge diff panel toggle|close ...     open the targeted diff panel (one edit, or one turn) in the diff column, or close it; Esc closes it too
+  overbridge diff focus <file> [--open] [--ws name] tell a running diff viewer a file just changed: it reads git again and jumps to it; [ and ] there step back and forward
                                                 through the recent ones
-  overbridge diff-viewer [--ws name] [--pane]   the tab's diff column (--pane: q refreshes, never closes) and the diff overlay (D): a file list beside one scrolling side-by-side diff (--pane: the diff alone, inline); the list jumps to a file;
+  overbridge diff viewer [--ws name] [--pane]   the tab's diff column (--pane: q refreshes, never closes) and the diff overlay (D): a file list beside one scrolling side-by-side diff (--pane: the diff alone, inline); the list jumps to a file;
                                                 v focused/full, s summary, c relaxed context, t turn/branch, q closes
   overbridge sidebar [--ws name|@tab]           tab sidebar pane (run by the generated layout)
   overbridge serve                              the one long-running process that owns network refreshes and the shared
@@ -346,7 +346,10 @@ function opts<T extends Record<string, { type: "string" | "boolean"; short?: str
 }
 
 /** The log component of each long-lived command (`src/log-run.ts`); a command not listed runs and ends, so it logs nothing. */
-const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", "local-review-pane": "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", "diff-viewer": "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" }));
+/** The words after `overbridge diff` that name another entry point; any other word is for `diff` itself. */
+const DIFF_SUBS = ["pane", "viewer", "panel", "focus", "open"];
+
+const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", "local-review-pane": "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", "diff viewer": "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" }));
 
 const logComponentOf = (sub: string | undefined, rest: readonly string[]): string | undefined => (sub === "top" ? (rest[0] === "sweep" ? "sweep" : rest.length === 0 || rest[0]?.startsWith("-") ? "panes" : undefined) : sub === undefined ? undefined : LOG_COMPONENTS.get(sub));
 
@@ -362,7 +365,11 @@ async function main(argv: string[]): Promise<number> {
 }
 
 async function runCommand(argv: string[]): Promise<number> {
-  const [sub, ...rest] = argv;
+  const [first, ...tail] = argv;
+  // `diff <sub>`: the diff column, viewer, panel, focus and open-file entry points are one command
+  const diffSub = first === "diff" && DIFF_SUBS.includes(tail[0] ?? "") ? tail[0] : undefined;
+  const sub = diffSub === undefined ? first : `diff ${diffSub}`;
+  const rest = diffSub === undefined ? tail : tail.slice(1);
   const ws = { ws: { type: "string" as const } };
   const logComponent = logComponentOf(sub, rest);
 
@@ -518,11 +525,11 @@ async function runCommand(argv: string[]): Promise<number> {
       break;
     }
 
-    case "diff-focus": {
+    case "diff focus": {
       const { values, positionals } = opts(rest, { ...ws, open: { type: "boolean" as const } });
       const path = positionals[0];
 
-      if (!path) throw new OverbridgeError("usage: overbridge diff-focus <file> [--open] [--ws name]");
+      if (!path) throw new OverbridgeError("usage: overbridge diff focus <file> [--open] [--ws name]");
 
       const name = cmd.requireWs(values.ws);
 
@@ -537,9 +544,9 @@ async function runCommand(argv: string[]): Promise<number> {
       break;
     }
 
-    case "diff-panel": {
+    case "diff panel": {
       const { values, positionals } = opts(rest, { ...ws, edit: { type: "string" as const }, path: { type: "string" as const }, "turn-at": { type: "string" as const } });
-      const usage = "usage: overbridge diff-panel toggle (--edit <id> --path <file> [--turn-at <ms>] | --turn-at <ms>) [--ws name]\n       overbridge diff-panel close [--ws name]";
+      const usage = "usage: overbridge diff panel toggle (--edit <id> --path <file> [--turn-at <ms>] | --turn-at <ms>) [--ws name]\n       overbridge diff panel close [--ws name]";
       const name = cmd.requireWs(values.ws);
       const turnAt = values["turn-at"] === undefined ? undefined : Number(values["turn-at"]);
       const { updatePanel } = await import("./diff-panel");
@@ -568,11 +575,11 @@ async function runCommand(argv: string[]): Promise<number> {
       break;
     }
 
-    case "open-file": {
+    case "diff open": {
       const { values, positionals } = opts(rest, { editor: { type: "boolean" as const }, web: { type: "boolean" as const } });
       const path = positionals[0];
 
-      if (!path || values.editor === values.web) throw new OverbridgeError("usage: overbridge open-file <file> --editor|--web");
+      if (!path || values.editor === values.web) throw new OverbridgeError("usage: overbridge diff open <file> --editor|--web");
 
       const { openFile } = await import("./open-file");
       const err = openFile(path, values.web ? "web" : "editor");
@@ -591,7 +598,7 @@ async function runCommand(argv: string[]): Promise<number> {
       break;
     }
 
-    case "diff-pane": {
+    case "diff pane": {
       const { values } = opts(rest, { ...ws });
       const { diffPane } = await import("./diff-pane");
 
@@ -600,7 +607,7 @@ async function runCommand(argv: string[]): Promise<number> {
       break;
     }
 
-    case "diff-viewer": {
+    case "diff viewer": {
       const { values } = opts(rest, { ...ws, pane: { type: "boolean" as const } });
       const { diffViewer } = await import("./diff-viewer-run");
 

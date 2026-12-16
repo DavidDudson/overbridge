@@ -28,24 +28,27 @@ const QUESTION_TOOLS: [&str; 2] = ["AskUserQuestion", "ExitPlanMode"];
 
 /// An object keyed by name, in the order the keys were first inserted.
 #[derive(Debug, Clone)]
-pub struct Keyed<T>(Vec<(String, T)>);
+pub struct Keyed<Kind>(Vec<(String, Kind)>);
 
-impl<T> Default for Keyed<T> {
+impl<Kind> Default for Keyed<Kind> {
     fn default() -> Self {
         Self(Vec::new())
     }
 }
 
-impl<T> Keyed<T> {
+impl<Kind> Keyed<Kind> {
     /// The entries in insertion order.
-    pub fn iter(&self) -> impl Iterator<Item = (&str, &T)> {
-        self.0.iter().map(|(k, v)| (k.as_str(), v))
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &Kind)> {
+        self.0.iter().map(|(key_x, val)| (key_x.as_str(), val))
     }
 
     /// The value of `key`.
     #[must_use]
-    pub fn get(&self, key: &str) -> Option<&T> {
-        self.0.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+    pub fn get(&self, key: &str) -> Option<&Kind> {
+        self.0
+            .iter()
+            .find(|(key_x, _)| key_x == key)
+            .map(|(_, val)| val)
     }
 
     /// The value of `key`, made by `make` and appended when absent.
@@ -53,11 +56,11 @@ impl<T> Keyed<T> {
         clippy::indexing_slicing,
         reason = "the index comes from position() or from the length after a push"
     )]
-    pub fn entry(&mut self, key: &str, make: impl FnOnce() -> T) -> &mut T {
+    pub fn entry(&mut self, key: &str, make: impl FnOnce() -> Kind) -> &mut Kind {
         let at = self
             .0
             .iter()
-            .position(|(k, _)| k == key)
+            .position(|(key_x, _)| key_x == key)
             .unwrap_or_else(|| {
                 self.0.push((key.to_owned(), make()));
                 self.0.len() - 1
@@ -66,59 +69,74 @@ impl<T> Keyed<T> {
     }
 
     /// As a JSON object.
-    pub fn to_json(&self, one: impl Fn(&T) -> Value) -> Value {
-        Value::Object(self.0.iter().map(|(k, v)| (k.clone(), one(v))).collect())
+    pub fn to_json(&self, one: impl Fn(&Kind) -> Value) -> Value {
+        Value::Object(
+            self.0
+                .iter()
+                .map(|(key_x, val)| (key_x.clone(), one(val)))
+                .collect(),
+        )
     }
 }
 
 /// `addTally`: add `t` under `key`, a copy when new, else joined into the one there.
-fn add_tally<T: Clone>(into: &mut Keyed<T>, key: &str, t: &T, join: impl FnOnce(&mut T, &T)) {
-    match into.0.iter_mut().find(|(k, _)| k == key) {
-        Some((_, prev)) => join(prev, t),
-        None => into.0.push((key.to_owned(), t.clone())),
+fn add_tally<Kind: Clone>(
+    into: &mut Keyed<Kind>,
+    key: &str,
+    item: &Kind,
+    join: impl FnOnce(&mut Kind, &Kind),
+) {
+    match into.0.iter_mut().find(|(key_x, _)| key_x == key) {
+        Some((_, prev)) => join(prev, item),
+        None => into.0.push((key.to_owned(), item.clone())),
     }
 }
 
-fn obj<const N: usize>(pairs: [(&str, Value); N]) -> Value {
-    Value::Object(pairs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+fn obj<const LEN: usize>(pairs: [(&str, Value); LEN]) -> Value {
+    Value::Object(
+        pairs
+            .into_iter()
+            .map(|(key_x, val)| (key_x.to_owned(), val))
+            .collect(),
+    )
 }
 
 /// `TokenTotals`: the token counts as `JSON.stringify` writes them.
-fn tokens_json(t: &Tokens) -> Map<String, Value> {
-    let mut m = Map::new();
+fn tokens_json(item: &Tokens) -> Map<String, Value> {
+    let mut meta = Map::new();
     for (key, value) in [
-        ("input", t.input),
-        ("output", t.output),
-        ("cacheCreate", t.cache_create),
-        ("cacheCreate1h", t.cache_create_1h),
-        ("cacheRead", t.cache_read),
-        ("thinking", t.thinking),
-        ("calls", t.calls),
-        ("webSearch", t.web_search),
-        ("webFetch", t.web_fetch),
+        ("input", item.input),
+        ("output", item.output),
+        ("cacheCreate", item.cache_create),
+        ("cacheCreate1h", item.cache_create_1h),
+        ("cacheRead", item.cache_read),
+        ("thinking", item.thinking),
+        ("calls", item.calls),
+        ("webSearch", item.web_search),
+        ("webFetch", item.web_fetch),
     ] {
-        m.insert(key.to_owned(), num(value));
+        meta.insert(key.to_owned(), num(value));
     }
-    m
+    meta
 }
 
 /// `addTokens`: add `t`'s token counts into `into`.
-pub fn add_tokens(into: &mut Tokens, t: &Tokens) {
-    into.input += t.input;
-    into.output += t.output;
-    into.cache_create += t.cache_create;
-    into.cache_create_1h += t.cache_create_1h;
-    into.cache_read += t.cache_read;
-    into.thinking += t.thinking;
-    into.calls += t.calls;
-    into.web_search += t.web_search;
-    into.web_fetch += t.web_fetch;
+pub fn add_tokens(into: &mut Tokens, item: &Tokens) {
+    into.input += item.input;
+    into.output += item.output;
+    into.cache_create += item.cache_create;
+    into.cache_create_1h += item.cache_create_1h;
+    into.cache_read += item.cache_read;
+    into.thinking += item.thinking;
+    into.calls += item.calls;
+    into.web_search += item.web_search;
+    into.web_fetch += item.web_fetch;
 }
 
 /// `contextOf`: every input token the model read for a call.
 #[must_use]
-pub fn context_of(t: &Tokens) -> f64 {
-    t.input + t.cache_create + t.cache_read
+pub fn context_of(item: &Tokens) -> f64 {
+    item.input + item.cache_create + item.cache_read
 }
 
 /// Token totals with the context sizes of the turns.
@@ -140,23 +158,23 @@ pub struct SummaryTokens {
 
 impl SummaryTokens {
     fn to_json(&self) -> Value {
-        let mut m = tokens_json(&self.totals);
-        m.insert("turns".to_owned(), num(self.turns));
-        m.insert("peakContext".to_owned(), num(self.peak_context));
-        m.insert("contextSum".to_owned(), num(self.context_sum));
-        m.insert("sidechainCalls".to_owned(), num(self.sidechain_calls));
-        m.insert("models".to_owned(), self.models.to_json(|n| num(*n)));
-        Value::Object(m)
+        let mut meta = tokens_json(&self.totals);
+        meta.insert("turns".to_owned(), num(self.turns));
+        meta.insert("peakContext".to_owned(), num(self.peak_context));
+        meta.insert("contextSum".to_owned(), num(self.context_sum));
+        meta.insert("sidechainCalls".to_owned(), num(self.sidechain_calls));
+        meta.insert("models".to_owned(), self.models.to_json(|size| num(*size)));
+        Value::Object(meta)
     }
 
-    fn merge(&mut self, t: &Self) {
-        add_tokens(&mut self.totals, &t.totals);
-        self.turns += t.turns;
-        self.context_sum += t.context_sum;
-        self.sidechain_calls += t.sidechain_calls;
-        self.peak_context = self.peak_context.max(t.peak_context);
-        for (m, n) in t.models.iter() {
-            *self.models.entry(m, Default::default) += *n;
+    fn merge(&mut self, item: &Self) {
+        add_tokens(&mut self.totals, &item.totals);
+        self.turns += item.turns;
+        self.context_sum += item.context_sum;
+        self.sidechain_calls += item.sidechain_calls;
+        self.peak_context = self.peak_context.max(item.peak_context);
+        for (meta, size) in item.models.iter() {
+            *self.models.entry(meta, Default::default) += *size;
         }
     }
 }
@@ -196,15 +214,15 @@ impl CompactionStats {
         ])
     }
 
-    fn merge(&mut self, c: &Self) {
-        self.count += c.count;
-        self.auto += c.auto;
-        self.manual += c.manual;
-        self.before_sum += c.before_sum;
-        self.after_sum += c.after_sum;
-        self.measured += c.measured;
-        self.gap_turns += c.gap_turns;
-        self.gaps += c.gaps;
+    fn merge(&mut self, ch: &Self) {
+        self.count += ch.count;
+        self.auto += ch.auto;
+        self.manual += ch.manual;
+        self.before_sum += ch.before_sum;
+        self.after_sum += ch.after_sum;
+        self.measured += ch.measured;
+        self.gap_turns += ch.gap_turns;
+        self.gaps += ch.gaps;
     }
 }
 
@@ -256,23 +274,23 @@ impl SubagentStats {
             ("measured", num(self.measured)),
             ("tokens", Value::Object(tokens_json(&self.tokens))),
             ("cost", self.cost.to_json()),
-            ("types", self.types.to_json(|t| t.to_json())),
+            ("types", self.types.to_json(|item| item.to_json())),
         ])
     }
 
-    fn merge(&mut self, s: &Self) {
-        self.tally.count += s.tally.count;
-        self.tally.ms += s.tally.ms;
-        self.measured += s.measured;
-        add_tokens(&mut self.tokens, &s.tokens);
-        self.cost.merge(&s.cost);
-        for (k, t) in s.types.iter() {
-            add_tally(&mut self.types, k, t, |a, b| {
-                a.tally.count += b.tally.count;
-                a.tally.ms += b.tally.ms;
-                a.tokens += b.tokens;
-                a.usd += b.usd;
-                a.priced += b.priced;
+    fn merge(&mut self, text: &Self) {
+        self.tally.count += text.tally.count;
+        self.tally.ms += text.tally.ms;
+        self.measured += text.measured;
+        add_tokens(&mut self.tokens, &text.tokens);
+        self.cost.merge(&text.cost);
+        for (key_x, item) in text.types.iter() {
+            add_tally(&mut self.types, key_x, item, |first, second| {
+                first.tally.count += second.tally.count;
+                first.tally.ms += second.tally.ms;
+                first.tokens += second.tokens;
+                first.usd += second.usd;
+                first.priced += second.priced;
             });
         }
     }
@@ -391,17 +409,20 @@ impl Summary {
             ("maxCallsPerTurn", num(self.max_calls_per_turn)),
             ("toolFailures", num(self.tool_failures)),
             ("interrupted", num(self.interrupted)),
-            ("tools", self.tools.to_json(|t| t.to_json())),
-            ("bash", self.bash.to_json(|t| t.to_json())),
+            ("tools", self.tools.to_json(|item| item.to_json())),
+            ("bash", self.bash.to_json(|item| item.to_json())),
             ("commands", self.commands.to_json(CommandTally::to_json)),
-            ("skills", self.skills.to_json(|t| t.to_json())),
-            ("checks", self.checks.to_json(|t| t.to_json())),
+            ("skills", self.skills.to_json(|item| item.to_json())),
+            ("checks", self.checks.to_json(|item| item.to_json())),
             ("groups", self.groups.to_json(GroupTally::to_json)),
             ("tokens", self.tokens.to_json()),
             ("cost", self.cost.to_json()),
             ("compaction", self.compaction.to_json()),
             ("subagents", self.subagents.to_json()),
-            ("skillTokens", self.skill_tokens.to_json(|t| t.to_json())),
+            (
+                "skillTokens",
+                self.skill_tokens.to_json(|item| item.to_json()),
+            ),
         ])
     }
 }
@@ -520,14 +541,14 @@ struct Turn<'a> {
 }
 
 /// A non-empty string, as a JavaScript truthiness test sees it.
-fn truthy(s: Option<&String>) -> Option<&str> {
-    s.map(String::as_str).filter(|s| !s.is_empty())
+fn truthy(text: Option<&String>) -> Option<&str> {
+    text.map(String::as_str).filter(|text| !text.is_empty())
 }
 
 /// Total length covered by `spans`, counting overlapping time once.
 fn union_ms(spans: &[(f64, f64)]) -> f64 {
     let mut sorted = spans.to_vec();
-    sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
+    sorted.sort_by(|first, second| first.0.total_cmp(&second.0));
     let mut total = 0.0;
     let mut end = f64::NEG_INFINITY;
     for (from, to) in sorted {
@@ -542,7 +563,7 @@ fn union_ms(spans: &[(f64, f64)]) -> f64 {
 
 #[derive(Default)]
 struct Folder<'a> {
-    s: Summary,
+    totals: Summary,
     turns: Vec<Turn<'a>>,
     rows: Vec<TurnRow>,
     compactions: Vec<CompactionRow>,
@@ -564,12 +585,12 @@ struct Folder<'a> {
 }
 
 impl<'a> Folder<'a> {
-    fn check(&mut self, r: &Check) {
-        let t = self.s.checks.entry(&r.cls, CheckTally::default);
-        t.tally.bump(r.run_ms);
-        t.failed += f64::from(u8::from(check_failed(r)));
-        t.queued_ms += r.queued_ms;
-        add_check(&mut self.s.groups, r);
+    fn check(&mut self, rec: &Check) {
+        let item = self.totals.checks.entry(&rec.cls, CheckTally::default);
+        item.tally.bump(rec.run_ms);
+        item.failed += f64::from(u8::from(check_failed(rec)));
+        item.queued_ms += rec.queued_ms;
+        add_check(&mut self.totals.groups, rec);
     }
 
     /// `addSubagentRow` unless the agent has one; its index.
@@ -579,7 +600,7 @@ impl<'a> Folder<'a> {
         }
         self.subs.push(SubagentRow {
             agent: agent.to_owned(),
-            ty: ty.filter(|t| !t.is_empty()).map(str::to_owned),
+            ty: ty.filter(|item| !item.is_empty()).map(str::to_owned),
             start: None,
             end,
             duration_ms: None,
@@ -608,99 +629,99 @@ impl<'a> Folder<'a> {
         }
         let row_type = self.subs.get(at).and_then(|row| row.ty.clone());
         let ty = row_type.as_deref().or(atype).unwrap_or("unknown");
-        let s = &mut self.s.subagents;
-        let t = s.types.entry(ty, SubagentTally::default);
-        s.measured += 1.0;
-        add_tokens(&mut s.tokens, &usage.tokens);
-        s.cost.add(cost);
-        t.tokens += context_of(&usage.tokens) + usage.tokens.output;
+        let text = &mut self.totals.subagents;
+        let item = text.types.entry(ty, SubagentTally::default);
+        text.measured += 1.0;
+        add_tokens(&mut text.tokens, &usage.tokens);
+        text.cost.add(cost);
+        item.tokens += context_of(&usage.tokens) + usage.tokens.output;
         if let Some(cost) = cost {
-            t.usd += cost;
-            t.priced += 1.0;
+            item.usd += cost;
+            item.priced += 1.0;
         }
     }
 
-    fn usage(&mut self, at: f64, u: &Usage, prices: Option<&Prices>) {
-        let cost = usage_cost(u, prices);
-        let has_calls = u.tokens.calls > 0.0;
+    fn usage(&mut self, at: f64, user: &Usage, prices: Option<&Prices>) {
+        let cost = usage_cost(user, prices);
+        let has_calls = user.tokens.calls > 0.0;
         if has_calls {
-            self.s.cost.add(cost);
+            self.totals.cost.add(cost);
         }
         let finished = self
             .turns
             .last_mut()
-            .filter(|l| has_calls && !l.has_usage && at >= l.end);
+            .filter(|line| has_calls && !line.has_usage && at >= line.end);
         if let Some(last) = finished {
             last.has_usage = true;
             if let Some(row) = self.rows.last_mut() {
-                row.usage = Some(u.clone());
+                row.usage = Some(user.clone());
                 if cost.is_some() {
                     row.cost_usd = cost;
                 }
             }
-            let n = f64::from(u32::try_from(last.skills.len()).unwrap_or(u32::MAX));
+            let size = f64::from(u32::try_from(last.skills.len()).unwrap_or(u32::MAX));
             for name in &last.skills {
-                let k = self.s.skill_tokens.entry(name, SkillCost::default);
-                k.turns += 1.0;
-                k.tokens += (context_of(&u.tokens) + u.tokens.output) / n;
-                k.output += u.tokens.output / n;
+                let key_x = self.totals.skill_tokens.entry(name, SkillCost::default);
+                key_x.turns += 1.0;
+                key_x.tokens += (context_of(&user.tokens) + user.tokens.output) / size;
+                key_x.output += user.tokens.output / size;
                 if let Some(cost) = cost {
-                    k.usd += cost / n;
-                    k.priced += 1.0;
+                    key_x.usd += cost / size;
+                    key_x.priced += 1.0;
                 }
             }
         }
-        for note in u.compactions.iter().flatten() {
+        for note in user.compactions.iter().flatten() {
             let found = self.compactions.get(self.measured_from..).and_then(|rest| {
                 rest.iter()
-                    .position(|c| c.before.is_none() && c.after.is_none())
+                    .position(|ch| ch.before.is_none() && ch.after.is_none())
             });
-            if let Some(i) = found {
-                let idx = self.measured_from + i;
+            if let Some(pos) = found {
+                let idx = self.measured_from + pos;
                 self.measured_from = idx + 1;
                 if let Some(row) = self.compactions.get_mut(idx) {
                     row.before = note.before.or(row.before);
                     row.after = note.after.or(row.after);
                     if row.trigger.is_none() {
-                        row.trigger = note.trigger.clone().filter(|t| !t.is_empty());
+                        row.trigger = note.trigger.clone().filter(|item| !item.is_empty());
                     }
                 }
             }
             if let (Some(before), Some(after)) = (note.before, note.after) {
-                self.s.compaction.before_sum += before;
-                self.s.compaction.after_sum += after;
-                self.s.compaction.measured += 1.0;
+                self.totals.compaction.before_sum += before;
+                self.totals.compaction.after_sum += after;
+                self.totals.compaction.measured += 1.0;
             }
         }
         if has_calls {
-            let t = &mut self.s.tokens;
-            add_tokens(&mut t.totals, &u.tokens);
-            t.turns += 1.0;
-            t.context_sum += u.last_context;
-            t.peak_context = t.peak_context.max(u.peak_context);
-            t.sidechain_calls += u.sidechain_calls;
-            for (m, n) in u.models.iter() {
-                *t.models.entry(m, Default::default) += *n;
+            let item = &mut self.totals.tokens;
+            add_tokens(&mut item.totals, &user.tokens);
+            item.turns += 1.0;
+            item.context_sum += user.last_context;
+            item.peak_context = item.peak_context.max(user.peak_context);
+            item.sidechain_calls += user.sidechain_calls;
+            for (meta, size) in user.models.iter() {
+                *item.models.entry(meta, Default::default) += *size;
             }
         }
     }
 
-    fn pre_compact(&mut self, r: &Claude) {
+    fn pre_compact(&mut self, rec: &Claude) {
         if let Some(gap) = self.since_compact {
-            self.s.compaction.gap_turns += gap;
-            self.s.compaction.gaps += 1.0;
+            self.totals.compaction.gap_turns += gap;
+            self.totals.compaction.gaps += 1.0;
         }
-        let c = &mut self.s.compaction;
-        c.count += 1.0;
-        match r.trigger.as_deref() {
-            Some("auto") => c.auto += 1.0,
-            Some("manual") => c.manual += 1.0,
+        let ch = &mut self.totals.compaction;
+        ch.count += 1.0;
+        match rec.trigger.as_deref() {
+            Some("auto") => ch.auto += 1.0,
+            Some("manual") => ch.manual += 1.0,
             _ => {}
         }
         self.compactions.push(CompactionRow {
-            at: r.at,
+            at: rec.at,
             session: self.session.clone(),
-            trigger: truthy(r.trigger.as_ref()).map(str::to_owned),
+            trigger: truthy(rec.trigger.as_ref()).map(str::to_owned),
             before: None,
             after: None,
             turns_since_previous: self.since_compact,
@@ -708,51 +729,54 @@ impl<'a> Folder<'a> {
         self.since_compact = Some(0.0);
     }
 
-    fn subagent_stop(&mut self, r: &'a Claude) {
-        let Some(agent) = truthy(r.agent.as_ref()) else {
+    fn subagent_stop(&mut self, rec: &'a Claude) {
+        let Some(agent) = truthy(rec.agent.as_ref()) else {
             return;
         };
         let begun = self.started.remove(agent);
-        let type0 = r.atype.as_deref().or_else(|| begun.and_then(|b| b.1));
-        let at = self.sub_row(agent, type0, r.at);
+        let type0 = rec
+            .atype
+            .as_deref()
+            .or_else(|| begun.and_then(|second| second.1));
+        let at = self.sub_row(agent, type0, rec.at);
         let Some(row) = self.subs.get_mut(at) else {
             return;
         };
         if row.ty.is_none() {
-            row.ty = type0.filter(|t| !t.is_empty()).map(str::to_owned);
+            row.ty = type0.filter(|item| !item.is_empty()).map(str::to_owned);
         }
         if let Some((start, _)) = begun {
             row.start = Some(start);
-            row.duration_ms = Some((r.at - start).max(0.0));
+            row.duration_ms = Some((rec.at - start).max(0.0));
         }
         let duration = row.duration_ms;
         let ty = row.ty.clone().unwrap_or_else(|| "unknown".to_owned());
         let ty = ty.as_str();
-        let s = &mut self.s.subagents;
-        let t = s.types.entry(ty, SubagentTally::default);
-        s.tally.count += 1.0;
-        t.tally.count += 1.0;
+        let text = &mut self.totals.subagents;
+        let item = text.types.entry(ty, SubagentTally::default);
+        text.tally.count += 1.0;
+        item.tally.count += 1.0;
         if let Some(ms) = duration {
-            s.tally.ms += ms;
-            t.tally.ms += ms;
+            text.tally.ms += ms;
+            item.tally.ms += ms;
         }
     }
 
-    fn prompt(&mut self, r: &Claude) {
+    fn prompt(&mut self, rec: &Claude) {
         let interrupted = self.turn_start.is_some();
         if interrupted {
-            self.s.interrupted += 1.0;
+            self.totals.interrupted += 1.0;
         }
         if let Some(stop) = self.last_stop {
-            let gap = r.at - stop;
+            let gap = rec.at - stop;
             if gap <= AWAY_AFTER_MS {
-                self.s.idle_ms += gap;
+                self.totals.idle_ms += gap;
             } else {
-                self.s.away_ms += gap;
+                self.totals.away_ms += gap;
             }
         }
         self.before = self.last_stop.map(|stop| {
-            let gap = r.at - stop;
+            let gap = rec.at - stop;
             WaitSpan {
                 kind: if gap <= AWAY_AFTER_MS {
                     WaitKind::Idle
@@ -760,15 +784,17 @@ impl<'a> Folder<'a> {
                     WaitKind::Away
                 },
                 start: stop,
-                end: r.at,
+                end: rec.at,
                 tool: None,
             }
         });
-        if r.session.is_some() {
-            self.session.clone_from(&r.session);
+        if rec.session.is_some() {
+            self.session.clone_from(&rec.session);
         }
-        self.s.human.add_prompt(r.chars, r.auto == Some(true));
-        self.turn_start = Some(r.at);
+        self.totals
+            .human
+            .add_prompt(rec.chars, rec.auto == Some(true));
+        self.turn_start = Some(rec.at);
         self.last_stop = None;
         self.notified_at = None;
         self.cur = TurnAcc::default();
@@ -776,14 +802,14 @@ impl<'a> Folder<'a> {
         self.open.clear();
     }
 
-    fn tool_result(&mut self, r: &'a Claude) {
-        let Some(id) = truthy(r.id.as_ref()) else {
+    fn tool_result(&mut self, rec: &'a Claude) {
+        let Some(id) = truthy(rec.id.as_ref()) else {
             return;
         };
         let Some(started) = self.open.remove(id) else {
             return;
         };
-        let failed = r.event == "PostToolUseFailure";
+        let failed = rec.event == "PostToolUseFailure";
         self.cur.calls += 1.0;
         if failed {
             self.cur.failed += 1.0;
@@ -794,94 +820,100 @@ impl<'a> Folder<'a> {
         self.cur.call_rows.push(ToolSpan {
             tool: started.tool.to_owned(),
             start: started.at,
-            end: r.at,
+            end: rec.at,
             failed,
             cls: started.cls.map(str::to_owned),
             label: started.label.map(str::to_owned),
-            out_chars: r.out.filter(|_| !failed),
-            err_chars: r.err.filter(|_| !failed),
-            out_lines: r.lines.filter(|_| !failed),
-            fail: r.fail.clone(),
+            out_chars: rec.out.filter(|_| !failed),
+            err_chars: rec.err.filter(|_| !failed),
+            out_lines: rec.lines.filter(|_| !failed),
+            fail: rec.fail.clone(),
         });
         if QUESTION_TOOLS.contains(&started.tool) {
-            let ms = (r.at - started.at).max(0.0);
-            if self.notified_at.is_some_and(|n| n >= started.at) {
-                self.s.human.permissions_asked -= 1.0;
+            let ms = (rec.at - started.at).max(0.0);
+            if self.notified_at.is_some_and(|size| size >= started.at) {
+                self.totals.human.permissions_asked -= 1.0;
             }
             self.notified_at = None;
-            self.s.question_ms += ms;
-            self.s.questions += 1.0;
+            self.totals.question_ms += ms;
+            self.totals.questions += 1.0;
             if failed {
-                self.s.human.questions_declined += 1.0;
+                self.totals.human.questions_declined += 1.0;
             } else {
-                self.s.human.questions_answered += 1.0;
+                self.totals.human.questions_answered += 1.0;
             }
             self.cur.question_ms += ms;
             self.cur.waits.push(WaitSpan {
                 kind: WaitKind::Question,
                 start: started.at,
-                end: r.at,
+                end: rec.at,
                 tool: Some(started.tool.to_owned()),
             });
-            self.s.tools.entry(started.tool, Tally::default).bump(0.0);
+            self.totals
+                .tools
+                .entry(started.tool, Tally::default)
+                .bump(0.0);
             return;
         }
-        let raised = self.notified_at.filter(|n| *n >= started.at);
-        let wait = raised.map_or(0.0, |n| r.at - n);
+        let raised = self.notified_at.filter(|size| *size >= started.at);
+        let wait = raised.map_or(0.0, |size| rec.at - size);
         if raised.is_some() {
-            self.s.permissions += 1.0;
+            self.totals.permissions += 1.0;
             if failed {
-                self.s.human.permissions_declined += 1.0;
+                self.totals.human.permissions_declined += 1.0;
             } else {
-                self.s.human.permissions_answered += 1.0;
+                self.totals.human.permissions_answered += 1.0;
             }
-            self.s.permission_ms += wait;
+            self.totals.permission_ms += wait;
             self.cur.permission_ms += wait;
             self.cur.waits.push(WaitSpan {
                 kind: WaitKind::Permission,
                 start: raised.unwrap_or(started.at),
-                end: r.at,
+                end: rec.at,
                 tool: Some(started.tool.to_owned()),
             });
         }
         self.notified_at = None;
-        let ms = (r.at - started.at - wait).max(0.0);
+        let ms = (rec.at - started.at - wait).max(0.0);
         let span = (started.at, started.at + ms);
         self.spans.push(span);
         self.cur.spans.push(span);
-        self.s.tools.entry(started.tool, Tally::default).bump(ms);
+        self.totals
+            .tools
+            .entry(started.tool, Tally::default)
+            .bump(ms);
         if let Some(cls) = started.cls {
-            self.s.bash.entry(cls, Tally::default).bump(ms);
+            self.totals.bash.entry(cls, Tally::default).bump(ms);
             let grew = self.added.get(id).copied();
             let key = started
                 .label
                 .map_or_else(|| format!("({cls})"), str::to_owned);
-            let c = self.s.commands.entry(&key, CommandTally::default);
-            c.tally.bump(ms);
-            c.cls.clear();
-            c.cls.push_str(cls);
-            c.failed += f64::from(u8::from(failed));
-            c.max_ms = c.max_ms.max(ms);
-            c.ctx += grew.unwrap_or(0.0);
-            c.ctx_n += f64::from(u8::from(grew.is_some()));
+            let ch = self.totals.commands.entry(&key, CommandTally::default);
+            ch.tally.bump(ms);
+            ch.cls.clear();
+            ch.cls.push_str(cls);
+            ch.failed += f64::from(u8::from(failed));
+            ch.max_ms = ch.max_ms.max(ms);
+            ch.ctx += grew.unwrap_or(0.0);
+            ch.ctx_n += f64::from(u8::from(grew.is_some()));
         }
         if let (true, Some(label)) = (started.tool == "Skill", started.label) {
-            self.s.skills.entry(label, Tally::default).bump(ms);
+            self.totals.skills.entry(label, Tally::default).bump(ms);
         }
     }
 
-    fn stop(&mut self, r: &Claude) {
+    fn stop(&mut self, rec: &Claude) {
         if let Some(start) = self.turn_start {
-            let duration = r.at - start;
-            self.s.turns += 1.0;
-            self.s.turn_ms += duration;
-            self.last_stop = Some(r.at);
-            if let Some(n) = self.since_compact.as_mut() {
-                *n += 1.0;
+            let duration = rec.at - start;
+            self.totals.turns += 1.0;
+            self.totals.turn_ms += duration;
+            self.last_stop = Some(rec.at);
+            if let Some(size) = self.since_compact.as_mut() {
+                *size += 1.0;
             }
-            self.s.tool_calls += self.cur.calls;
-            self.s.max_calls_per_turn = self.s.max_calls_per_turn.max(self.cur.calls);
-            self.s.tool_failures += self.cur.failed;
+            self.totals.tool_calls += self.cur.calls;
+            self.totals.max_calls_per_turn = self.totals.max_calls_per_turn.max(self.cur.calls);
+            self.totals.tool_failures += self.cur.failed;
             let mut skills: Vec<&'a str> = Vec::new();
             for name in &self.cur.skills {
                 if !skills.contains(name) {
@@ -890,12 +922,12 @@ impl<'a> Folder<'a> {
             }
             let tool_ms = union_ms(&self.cur.spans);
             let cur = std::mem::take(&mut self.cur);
-            let session = r.session.clone().or_else(|| self.session.clone());
+            let session = rec.session.clone().or_else(|| self.session.clone());
             self.rows.push(TurnRow {
                 index: f64::from(u32::try_from(self.rows.len() + 1).unwrap_or(u32::MAX)),
                 session,
                 start,
-                end: r.at,
+                end: rec.at,
                 duration_ms: duration,
                 tool_ms,
                 permission_ms: cur.permission_ms,
@@ -909,7 +941,7 @@ impl<'a> Folder<'a> {
                 cost_usd: None,
             });
             self.turns.push(Turn {
-                end: r.at,
+                end: rec.at,
                 has_usage: false,
                 skills,
             });
@@ -920,19 +952,20 @@ impl<'a> Folder<'a> {
         self.open.clear();
     }
 
-    fn claude(&mut self, r: &'a Claude) {
-        match r.event.as_str() {
-            "PreCompact" => self.pre_compact(r),
+    fn claude(&mut self, rec: &'a Claude) {
+        match rec.event.as_str() {
+            "PreCompact" => self.pre_compact(rec),
             "SubagentStart" => {
-                if let Some(agent) = truthy(r.agent.as_ref()) {
-                    self.started.insert(agent, (r.at, truthy(r.atype.as_ref())));
+                if let Some(agent) = truthy(rec.agent.as_ref()) {
+                    self.started
+                        .insert(agent, (rec.at, truthy(rec.atype.as_ref())));
                 }
             }
-            "SubagentStop" => self.subagent_stop(r),
+            "SubagentStop" => self.subagent_stop(rec),
             "SessionStart" | "SessionEnd" => {
-                if r.event == "SessionStart" {
-                    self.s.sessions += 1.0;
-                    if matches!(r.source.as_deref(), Some("startup" | "clear")) {
+                if rec.event == "SessionStart" {
+                    self.totals.sessions += 1.0;
+                    if matches!(rec.source.as_deref(), Some("startup" | "clear")) {
                         self.since_compact = None;
                     }
                 }
@@ -940,45 +973,46 @@ impl<'a> Folder<'a> {
                 self.last_stop = None;
                 self.notified_at = None;
                 self.before = None;
-                if r.session.is_some() {
-                    self.session.clone_from(&r.session);
+                if rec.session.is_some() {
+                    self.session.clone_from(&rec.session);
                 }
                 self.open.clear();
             }
-            "UserPromptSubmit" => self.prompt(r),
+            "UserPromptSubmit" => self.prompt(rec),
             "PreToolUse" => {
                 if self.turn_start.is_some() {
-                    if let Some(id) = truthy(r.id.as_ref()) {
+                    if let Some(id) = truthy(rec.id.as_ref()) {
                         self.open.insert(
                             id,
                             OpenCall {
-                                at: r.at,
-                                tool: r.tool.as_deref().unwrap_or("?"),
-                                cls: truthy(r.cls.as_ref()),
-                                label: truthy(r.label.as_ref()),
+                                at: rec.at,
+                                tool: rec.tool.as_deref().unwrap_or("?"),
+                                cls: truthy(rec.cls.as_ref()),
+                                label: truthy(rec.label.as_ref()),
                             },
                         );
                     }
-                    if r.tool
+                    if rec
+                        .tool
                         .as_deref()
-                        .is_some_and(|t| QUESTION_TOOLS.contains(&t))
+                        .is_some_and(|item| QUESTION_TOOLS.contains(&item))
                     {
-                        self.s.human.questions_asked += 1.0;
+                        self.totals.human.questions_asked += 1.0;
                     }
                 }
             }
             "Notification" => {
-                let blocking = r
+                let blocking = rec
                     .ntype
                     .as_deref()
-                    .is_none_or(|n| BLOCKING_NOTICES.contains(&n));
+                    .is_none_or(|size| BLOCKING_NOTICES.contains(&size));
                 if self.turn_start.is_some() && self.notified_at.is_none() && blocking {
-                    self.notified_at = Some(r.at);
-                    self.s.human.permissions_asked += 1.0;
+                    self.notified_at = Some(rec.at);
+                    self.totals.human.permissions_asked += 1.0;
                 }
             }
-            "PostToolUse" | "PostToolUseFailure" => self.tool_result(r),
-            "Stop" => self.stop(r),
+            "PostToolUse" | "PostToolUseFailure" => self.tool_result(rec),
+            "Stop" => self.stop(rec),
             _ => {}
         }
     }
@@ -993,37 +1027,39 @@ pub fn fold(records: &[&Record], prices: Option<&Prices>) -> Summary {
 /// `foldHistory(records, undefined, prices)`: the summary and the turn, compaction and subagent rows.
 #[must_use]
 pub fn fold_rows(records: &[&Record], prices: Option<&Prices>) -> Folded {
-    let mut f = Folder::default();
-    for r in records {
-        if let Record::Context(c) = r {
-            for call in &c.calls {
+    let mut file = Folder::default();
+    for rec in records {
+        if let Record::Context(ch) = rec {
+            for call in &ch.calls {
                 if let Some(added) = call.added {
-                    f.added.insert(&call.id, added);
+                    file.added.insert(&call.id, added);
                 }
             }
         }
     }
     let mut sorted: Vec<&Record> = records.to_vec();
-    sorted.sort_by(|a, b| a.at().total_cmp(&b.at()));
-    for r in sorted {
-        match r {
-            Record::Check(c) => f.check(c),
-            Record::Subagent(r) => f.subagent(&r.agent, r.atype.as_deref(), &r.usage, prices, r.at),
-            Record::Usage(u) => f.usage(u.at, &u.usage, prices),
-            Record::Claude(c) => f.claude(c),
+    sorted.sort_by(|first, second| first.at().total_cmp(&second.at()));
+    for rec in sorted {
+        match rec {
+            Record::Check(ch) => file.check(ch),
+            Record::Subagent(rec) => {
+                file.subagent(&rec.agent, rec.atype.as_deref(), &rec.usage, prices, rec.at);
+            }
+            Record::Usage(user) => file.usage(user.at, &user.usage, prices),
+            Record::Claude(ch) => file.claude(ch),
             _ => {}
         }
     }
-    let mut s = f.s;
-    s.tool_ms = union_ms(&f.spans);
-    s.blocked_ms = s.permission_ms + s.question_ms;
-    s.user_ms = s.idle_ms;
-    s.model_ms = (s.turn_ms - s.tool_ms - s.blocked_ms).max(0.0);
+    let mut text = file.totals;
+    text.tool_ms = union_ms(&file.spans);
+    text.blocked_ms = text.permission_ms + text.question_ms;
+    text.user_ms = text.idle_ms;
+    text.model_ms = (text.turn_ms - text.tool_ms - text.blocked_ms).max(0.0);
     Folded {
-        summary: s,
-        turns: f.rows,
-        compactions: f.compactions,
-        subagents: f.subs,
+        summary: text,
+        turns: file.rows,
+        compactions: file.compactions,
+        subagents: file.subs,
     }
 }
 
@@ -1031,81 +1067,81 @@ pub fn fold_rows(records: &[&Record], prices: Option<&Prices>) -> Folded {
 #[must_use]
 pub fn merge(list: &[&Summary]) -> Summary {
     let mut out = Summary::default();
-    for s in list {
-        out.sessions += s.sessions;
-        out.turns += s.turns;
-        out.turn_ms += s.turn_ms;
-        out.model_ms += s.model_ms;
-        out.tool_ms += s.tool_ms;
-        out.permission_ms += s.permission_ms;
-        out.permissions += s.permissions;
-        out.question_ms += s.question_ms;
-        out.questions += s.questions;
-        out.human.add(&s.human);
-        out.blocked_ms += s.blocked_ms;
-        out.idle_ms += s.idle_ms;
-        out.user_ms += s.user_ms;
-        out.away_ms += s.away_ms;
-        out.tool_calls += s.tool_calls;
-        out.max_calls_per_turn = out.max_calls_per_turn.max(s.max_calls_per_turn);
-        out.tool_failures += s.tool_failures;
-        out.interrupted += s.interrupted;
-        out.tokens.merge(&s.tokens);
-        out.cost.merge(&s.cost);
-        out.compaction.merge(&s.compaction);
-        out.subagents.merge(&s.subagents);
-        for (k, t) in s.skill_tokens.iter() {
-            add_tally(&mut out.skill_tokens, k, t, |a, b| {
-                a.turns += b.turns;
-                a.tokens += b.tokens;
-                a.output += b.output;
-                a.usd += b.usd;
-                a.priced += b.priced;
+    for text in list {
+        out.sessions += text.sessions;
+        out.turns += text.turns;
+        out.turn_ms += text.turn_ms;
+        out.model_ms += text.model_ms;
+        out.tool_ms += text.tool_ms;
+        out.permission_ms += text.permission_ms;
+        out.permissions += text.permissions;
+        out.question_ms += text.question_ms;
+        out.questions += text.questions;
+        out.human.add(&text.human);
+        out.blocked_ms += text.blocked_ms;
+        out.idle_ms += text.idle_ms;
+        out.user_ms += text.user_ms;
+        out.away_ms += text.away_ms;
+        out.tool_calls += text.tool_calls;
+        out.max_calls_per_turn = out.max_calls_per_turn.max(text.max_calls_per_turn);
+        out.tool_failures += text.tool_failures;
+        out.interrupted += text.interrupted;
+        out.tokens.merge(&text.tokens);
+        out.cost.merge(&text.cost);
+        out.compaction.merge(&text.compaction);
+        out.subagents.merge(&text.subagents);
+        for (key_x, item) in text.skill_tokens.iter() {
+            add_tally(&mut out.skill_tokens, key_x, item, |first, second| {
+                first.turns += second.turns;
+                first.tokens += second.tokens;
+                first.output += second.output;
+                first.usd += second.usd;
+                first.priced += second.priced;
             });
         }
         for (into, from) in [
-            (&mut out.tools, &s.tools),
-            (&mut out.skills, &s.skills),
-            (&mut out.bash, &s.bash),
+            (&mut out.tools, &text.tools),
+            (&mut out.skills, &text.skills),
+            (&mut out.bash, &text.bash),
         ] {
-            for (k, t) in from.iter() {
-                add_tally(into, k, t, |a, b| {
-                    a.count += b.count;
-                    a.ms += b.ms;
+            for (key_x, item) in from.iter() {
+                add_tally(into, key_x, item, |first, second| {
+                    first.count += second.count;
+                    first.ms += second.ms;
                 });
             }
         }
-        for (k, t) in s.commands.iter() {
-            add_tally(&mut out.commands, k, t, |a, b| {
-                a.tally.count += b.tally.count;
-                a.tally.ms += b.tally.ms;
-                a.failed += b.failed;
-                a.max_ms = a.max_ms.max(b.max_ms);
-                a.ctx += b.ctx;
-                a.ctx_n += b.ctx_n;
+        for (key_x, item) in text.commands.iter() {
+            add_tally(&mut out.commands, key_x, item, |first, second| {
+                first.tally.count += second.tally.count;
+                first.tally.ms += second.tally.ms;
+                first.failed += second.failed;
+                first.max_ms = first.max_ms.max(second.max_ms);
+                first.ctx += second.ctx;
+                first.ctx_n += second.ctx_n;
             });
         }
-        for (k, t) in s.checks.iter() {
-            add_tally(&mut out.checks, k, t, |a, b| {
-                a.tally.count += b.tally.count;
-                a.tally.ms += b.tally.ms;
-                a.failed += b.failed;
-                a.queued_ms += b.queued_ms;
+        for (key_x, item) in text.checks.iter() {
+            add_tally(&mut out.checks, key_x, item, |first, second| {
+                first.tally.count += second.tally.count;
+                first.tally.ms += second.tally.ms;
+                first.failed += second.failed;
+                first.queued_ms += second.queued_ms;
             });
         }
-        for (k, g) in s.groups.iter() {
-            add_tally(&mut out.groups, k, g, |a, b| {
-                a.tally.count += b.tally.count;
-                a.tally.ms += b.tally.ms;
-                a.failed += b.failed;
-                a.queued_ms += b.queued_ms;
-                a.max_ms = a.max_ms.max(b.max_ms);
-                for f in &b.fulls {
-                    if !a.fulls.contains(f) {
-                        a.fulls.push(f.clone());
+        for (key_x, grp) in text.groups.iter() {
+            add_tally(&mut out.groups, key_x, grp, |first, second| {
+                first.tally.count += second.tally.count;
+                first.tally.ms += second.tally.ms;
+                first.failed += second.failed;
+                first.queued_ms += second.queued_ms;
+                first.max_ms = first.max_ms.max(second.max_ms);
+                for file in &second.fulls {
+                    if !first.fulls.contains(file) {
+                        first.fulls.push(file.clone());
                     }
                 }
-                a.fulls.truncate(3);
+                first.fulls.truncate(3);
             });
         }
     }

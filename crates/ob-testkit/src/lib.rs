@@ -22,13 +22,13 @@ pub fn fixture(rel: &str) -> PathBuf {
 
 /// Read and parse a JSON file; the error names the path.
 pub fn read_json(path: &Path) -> Result<Value, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
+    let text = std::fs::read_to_string(path).map_err(|err| format!("{}: {err}", path.display()))?;
+    serde_json::from_str(&text).map_err(|err| format!("{}: {err}", path.display()))
 }
 
 /// A fresh empty folder, removed on drop.
 pub fn temp_dir() -> Result<TempDir, String> {
-    tempfile::tempdir().map_err(|e| e.to_string())
+    tempfile::tempdir().map_err(|err| err.to_string())
 }
 
 #[cfg(test)]

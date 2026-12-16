@@ -23,12 +23,12 @@ pub(crate) fn run(args: &[&str]) -> Option<String> {
     }
 }
 
-fn text<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
-    v.get(key)?.as_str()
+fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
+    value.get(key)?.as_str()
 }
 
-fn list<'a>(v: &'a Value, key: &str) -> Option<&'a Vec<Value>> {
-    v.get(key)?.as_array()
+fn list<'a>(value: &'a Value, key: &str) -> Option<&'a Vec<Value>> {
+    value.get(key)?.as_array()
 }
 
 fn cli(tool: &Value) -> Option<String> {
@@ -42,20 +42,20 @@ fn lines(table: &Value) -> Option<String> {
     let server = text(table, "server")?;
     let mut out: Vec<String> = Vec::new();
 
-    for t in list(table, "tools")? {
+    for ticket in list(table, "tools")? {
         let head = format!(
             "mcp__{server}__{} [{}]",
-            text(t, "tool")?,
-            text(t, "scope")?
+            text(ticket, "tool")?,
+            text(ticket, "scope")?
         );
-        out.push(format!("{head:<48}overbridge {}", cli(t)?));
+        out.push(format!("{head:<48}overbridge {}", cli(ticket)?));
     }
-    for s in list(table, "staysShell")? {
+    for state in list(table, "staysShell")? {
         out.push(format!(
             "{:<48}overbridge {}: {}",
             "(stays Bash)",
-            text(s, "cli")?,
-            text(s, "why")?
+            text(state, "cli")?,
+            text(state, "why")?
         ));
     }
 
@@ -77,19 +77,19 @@ of the same name (`mcp__overbridge__status {\"all\":true}`). A workspace's agent
 
     let mut rows: Vec<String> = Vec::new();
 
-    for t in list(table, "tools")? {
+    for ticket in list(table, "tools")? {
         let mut fields = Vec::new();
 
-        for p in list(t, "positionals")? {
-            let required = p.get("required").and_then(Value::as_bool) == Some(true);
+        for path in list(ticket, "positionals")? {
+            let required = path.get("required").and_then(Value::as_bool) == Some(true);
             fields.push(format!(
                 "`{}{}`",
                 if required { "" } else { "?" },
-                text(p, "name")?
+                text(path, "name")?
             ));
         }
-        for f in list(t, "flags")? {
-            fields.push(format!("`?{}`", text(f, "name")?));
+        for file in list(ticket, "flags")? {
+            fields.push(format!("`?{}`", text(file, "name")?));
         }
 
         let args = if fields.is_empty() {
@@ -100,19 +100,19 @@ of the same name (`mcp__overbridge__status {\"all\":true}`). A workspace's agent
 
         rows.push(format!(
             "| `mcp__{server}__{}` | `overbridge {}` | {args} | {} |",
-            text(t, "tool")?,
-            cli(t)?,
-            text(t, "scope")?
+            text(ticket, "tool")?,
+            cli(ticket)?,
+            text(ticket, "scope")?
         ));
     }
 
     let mut shell: Vec<String> = Vec::new();
 
-    for s in list(table, "staysShell")? {
+    for state in list(table, "staysShell")? {
         shell.push(format!(
             "- `overbridge {}`: {}",
-            text(s, "cli")?,
-            text(s, "why")?
+            text(state, "cli")?,
+            text(state, "why")?
         ));
     }
     out.push_str(&rows.join("\n"));
@@ -131,13 +131,13 @@ const BAN_DEFAULT_PERCENT: f64 = 90.0;
 fn coverage(args: &[&str], runner: &dyn Runner, exe: &str) -> Option<String> {
     let hours = match args {
         [] => "720",
-        ["--hours", n]
-            if !n.is_empty()
-                && n.bytes().all(|b| b.is_ascii_digit())
-                && n.bytes().any(|b| b != b'0')
-                && n.len() < 9 =>
+        ["--hours", num]
+            if !num.is_empty()
+                && num.bytes().all(|second| second.is_ascii_digit())
+                && num.bytes().any(|second| second != b'0')
+                && num.len() < 9 =>
         {
-            n.trim_start_matches('0')
+            num.trim_start_matches('0')
         }
         _ => return None,
     };
@@ -178,20 +178,20 @@ fn label_counts(rows: &Value) -> Option<Vec<(String, u64)>> {
         let Some(sub) = label
             .strip_prefix("overbridge ")
             .or_else(|| label.strip_prefix("ws "))
-            .filter(|s| !s.is_empty() && !s.contains('\n'))
+            .filter(|state| !state.is_empty() && !state.contains('\n'))
         else {
             continue;
         };
         // an integer-like key would reorder in a JavaScript object, and a count must be an exact whole number
-        let n = count.as_u64().filter(|n| *n < (1 << 53))?;
+        let num = count.as_u64().filter(|num| *num < (1 << 53))?;
 
-        if sub.bytes().all(|b| b.is_ascii_digit()) {
+        if sub.bytes().all(|second| second.is_ascii_digit()) {
             return None;
         }
 
-        match counts.iter_mut().find(|(l, _)| l == sub) {
-            Some(entry) => entry.1 = entry.1.checked_add(n)?,
-            None => counts.push((sub.to_owned(), n)),
+        match counts.iter_mut().find(|(line, _)| line == sub) {
+            Some(entry) => entry.1 = entry.1.checked_add(num)?,
+            None => counts.push((sub.to_owned(), num)),
         }
     }
 
@@ -212,25 +212,27 @@ fn classify(table: &Value, label: &str) -> Option<Class> {
     let tools = list(table, "tools")?;
     let stays = list(table, "staysShell")?;
     let planned = list(table, "planned")?;
-    let stay = stays.iter().any(|s| text(s, "cli") == Some(first_word));
-    let spec = tools.iter().any(|t| {
-        list(t, "cli").is_some_and(|c| {
-            c.iter()
+    let stay = stays
+        .iter()
+        .any(|state| text(state, "cli") == Some(first_word));
+    let spec = tools.iter().any(|ticket| {
+        list(ticket, "cli").is_some_and(|ch| {
+            ch.iter()
                 .enumerate()
-                .all(|(i, w)| w.as_str().is_some() && words.get(i).copied() == w.as_str())
+                .all(|(idx, ws)| ws.as_str().is_some() && words.get(idx).copied() == ws.as_str())
         })
     });
-    let first = |v: &Value| {
-        list(v, "cli")
-            .and_then(|c| c.first())
+    let first = |value: &Value| {
+        list(value, "cli")
+            .and_then(|ch| ch.first())
             .and_then(Value::as_str)
             == Some(first_word)
     };
     let whole = words.len() == 1
         && tools.iter().any(first)
-        && !planned
-            .iter()
-            .any(|p| text(p, "cli").is_some_and(|c| c.split(' ').next() == Some(first_word)));
+        && !planned.iter().any(|path| {
+            text(path, "cli").is_some_and(|ch| ch.split(' ').next() == Some(first_word))
+        });
 
     Some(if (!stay && spec) || whole {
         Class::Native
@@ -245,13 +247,13 @@ fn report(table: &Value, counts: &[(String, u64)]) -> Option<String> {
     let (mut native, mut shell, mut open) = (0_u64, 0_u64, 0_u64);
     let mut not_covered: Vec<(&str, u64)> = Vec::new();
 
-    for (label, n) in counts {
+    for (label, num) in counts {
         match classify(table, label)? {
-            Class::Native => native = native.checked_add(*n)?,
-            Class::Shell => shell = shell.checked_add(*n)?,
+            Class::Native => native = native.checked_add(*num)?,
+            Class::Shell => shell = shell.checked_add(*num)?,
             Class::Open => {
-                open = open.checked_add(*n)?;
-                not_covered.push((label, *n));
+                open = open.checked_add(*num)?;
+                not_covered.push((label, *num));
             }
         }
     }
@@ -272,15 +274,15 @@ fn report(table: &Value, counts: &[(String, u64)]) -> Option<String> {
     // JavaScript rounds an exact tie up and Rust to even: leave those to TypeScript
     if format!("{percent:.40}")
         .split_once('.')
-        .is_some_and(|(_, d)| {
-            d.strip_prefix('5')
-                .is_some_and(|r| r.bytes().all(|b| b == b'0'))
+        .is_some_and(|(_, data)| {
+            data.strip_prefix('5')
+                .is_some_and(|result| result.bytes().all(|second| second == b'0'))
         })
     {
         return None;
     }
 
-    not_covered.sort_by_key(|a| std::cmp::Reverse(a.1));
+    not_covered.sort_by_key(|arg| std::cmp::Reverse(arg.1));
 
     let mut lines = vec![
         format!(
@@ -296,7 +298,7 @@ fn report(table: &Value, counts: &[(String, u64)]) -> Option<String> {
     if !not_covered.is_empty() {
         let parts: Vec<String> = not_covered
             .iter()
-            .map(|(l, n)| format!("{l} {n}"))
+            .map(|(line, num)| format!("{line} {num}"))
             .collect();
 
         lines.push(format!("not covered: {}", parts.join(", ")));

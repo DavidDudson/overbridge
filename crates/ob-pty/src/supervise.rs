@@ -55,7 +55,9 @@ pub fn relaunch_request_path(meta: &Path, ws: &str) -> PathBuf {
 pub fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        .map_or(0, |elapsed| {
+            u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+        })
 }
 
 fn write_atomic<T: Serialize>(file: &Path, value: &T) -> io::Result<()> {
@@ -71,8 +73,8 @@ fn read_value(file: &Path) -> Option<Value> {
     serde_json::from_str(&fs::read_to_string(file).ok()?).ok()
 }
 
-pub fn write_launcher(meta: &Path, ws: &str, l: Launcher) -> io::Result<()> {
-    write_atomic(&launcher_path(meta, ws), &l)
+pub fn write_launcher(meta: &Path, ws: &str, launcher: Launcher) -> io::Result<()> {
+    write_atomic(&launcher_path(meta, ws), &launcher)
 }
 
 /// Both fields must be numbers, as the TypeScript reader requires.
@@ -87,13 +89,13 @@ pub fn read_launcher(meta: &Path, ws: &str) -> Option<Launcher> {
 
 /// Remove the launcher file when it still names `pid`, so a newer supervisor's file is never removed.
 pub fn clear_launcher(meta: &Path, ws: &str, pid: u32) {
-    if read_launcher(meta, ws).is_some_and(|l| l.pid == pid) {
+    if read_launcher(meta, ws).is_some_and(|launcher| launcher.pid == pid) {
         drop(fs::remove_file(launcher_path(meta, ws)));
     }
 }
 
-pub fn write_relaunch_request(meta: &Path, ws: &str, r: &RelaunchRequest) -> io::Result<()> {
-    write_atomic(&relaunch_request_path(meta, ws), r)
+pub fn write_relaunch_request(meta: &Path, ws: &str, request: &RelaunchRequest) -> io::Result<()> {
+    write_atomic(&relaunch_request_path(meta, ws), request)
 }
 
 /// Parse a stored request; none when it is malformed or older than `REQUEST_MAX_AGE` at `now_ms`.
@@ -117,12 +119,12 @@ pub fn take_relaunch_request(meta: &Path, ws: &str, now_ms: u64) -> Option<Relau
 
 /// The agent's extra argv for a relaunch: `--continue` when resuming, then `--` and the prompt.
 #[must_use]
-pub fn relaunch_extra(r: &RelaunchRequest) -> Vec<String> {
-    let resume = (r.session == SessionMode::Continue).then(|| "--continue".to_owned());
+pub fn relaunch_extra(request: &RelaunchRequest) -> Vec<String> {
+    let resume = (request.session == SessionMode::Continue).then(|| "--continue".to_owned());
 
     resume
         .into_iter()
-        .chain(["--".to_owned(), r.prompt.clone()])
+        .chain(["--".to_owned(), request.prompt.clone()])
         .collect()
 }
 
@@ -138,12 +140,12 @@ pub struct ProcRow {
 pub fn ancestry(pid: u32, parent_of: impl Fn(u32) -> Option<u32>) -> Vec<u32> {
     let mut seen = Vec::new();
     let mut next = Some(pid);
-    while let Some(p) = next {
-        if p <= 1 || seen.contains(&p) || seen.len() >= 64 {
+    while let Some(proc) = next {
+        if proc <= 1 || seen.contains(&proc) || seen.len() >= 64 {
             break;
         }
-        seen.push(p);
-        next = parent_of(p);
+        seen.push(proc);
+        next = parent_of(proc);
     }
 
     seen
@@ -154,7 +156,7 @@ pub fn ancestry(pid: u32, parent_of: impl Fn(u32) -> Option<u32>) -> Vec<u32> {
 pub fn workspace_above<'a>(chain: &[u32], launchers: &'a [(String, Launcher)]) -> Option<&'a str> {
     launchers
         .iter()
-        .find(|(_, l)| chain.contains(&l.pid))
+        .find(|(_, launcher)| chain.contains(&launcher.pid))
         .map(|(ws, _)| ws.as_str())
 }
 
@@ -166,8 +168,10 @@ pub fn descendants(pid: u32, procs: &[ProcRow]) -> Vec<u32> {
     while !layer.is_empty() {
         let next: Vec<u32> = procs
             .iter()
-            .filter(|p| layer.contains(&p.ppid) && p.pid != pid && !out.contains(&p.pid))
-            .map(|p| p.pid)
+            .filter(|proc| {
+                layer.contains(&proc.ppid) && proc.pid != pid && !out.contains(&proc.pid)
+            })
+            .map(|proc| proc.pid)
             .collect();
         out.extend(&next);
         layer = next;
@@ -184,10 +188,13 @@ pub fn stop_launcher_procs(
     alive: impl Fn(u32) -> bool,
     mut kill: impl FnMut(u32),
 ) -> Vec<u32> {
-    let Some(l) = read_launcher(meta, ws) else {
+    let Some(launcher) = read_launcher(meta, ws) else {
         return Vec::new();
     };
-    let pids: Vec<u32> = [l.pid, l.child].into_iter().filter(|p| alive(*p)).collect();
+    let pids: Vec<u32> = [launcher.pid, launcher.child]
+        .into_iter()
+        .filter(|alive_pid| alive(*alive_pid))
+        .collect();
     for pid in &pids {
         kill(*pid);
     }

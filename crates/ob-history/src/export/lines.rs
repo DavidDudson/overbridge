@@ -9,18 +9,19 @@ pub(super) fn reviewer_lines(ws: &[(&str, Vec<&Record>)], prices: Option<&Prices
         .collect();
     review_report::reviewer_rows(&panels)
         .iter()
-        .map(|m| {
-            let found = |k: &str| {
-                m.get("found")
-                    .and_then(|f| f.get(k))
+        .map(|table| {
+            let found = |key_x: &str| {
+                table
+                    .get("found")
+                    .and_then(|file| file.get(key_x))
                     .cloned()
                     .unwrap_or(Value::Null)
             };
             let mut out = Map::new();
-            let mut put = |k: &str, v: Value| {
-                out.insert(k.to_owned(), v);
+            let mut put = |key_x: &str, val: Value| {
+                out.insert(key_x.to_owned(), val);
             };
-            let get = |k: &str| m.get(k).cloned().unwrap_or(Value::Null);
+            let get = |key_x: &str| table.get(key_x).cloned().unwrap_or(Value::Null);
             put("name", get("name"));
             put("runs", get("runs"));
             put("failed", get("failed"));
@@ -44,8 +45,8 @@ pub(super) fn reviewer_lines(ws: &[(&str, Vec<&Record>)], prices: Option<&Prices
                 ("cost_usd", "costUsd"),
                 ("verdict", "verdict"),
             ] {
-                if let Some(v) = m.get(from) {
-                    put(to, v.clone());
+                if let Some(val) = table.get(from) {
+                    put(to, val.clone());
                 }
             }
             json!({"reviewer": Value::Object(out)})
@@ -54,14 +55,15 @@ pub(super) fn reviewer_lines(ws: &[(&str, Vec<&Record>)], prices: Option<&Prices
 }
 
 /// `Math.round(n * 100) / 100`.
-pub(super) fn round2(n: f64) -> f64 {
-    js_round(n * 100.0) / 100.0
+pub(super) fn round2(total: f64) -> f64 {
+    js_round(total * 100.0) / 100.0
 }
 
-pub(super) fn stat(s: Option<&Value>) -> Value {
-    let get = |k: &str| {
-        s.and_then(|s| number(s, k))
-            .map_or(Value::Null, |n| num(round2(n)))
+pub(super) fn stat(string: Option<&Value>) -> Value {
+    let get = |key_x: &str| {
+        string
+            .and_then(|string| number(string, key_x))
+            .map_or(Value::Null, |total| num(round2(total)))
     };
     json!({"avg": get("avg"), "p95": get("p95"), "max": get("max")})
 }
@@ -80,45 +82,45 @@ pub(super) fn usage_lines(
         .as_array()
         .cloned()
         .unwrap_or_default();
-    rows.sort_by(|a, b| {
+    rows.sort_by(|left, second| {
         locale_cmp(
-            field(a, "ws").unwrap_or_default(),
-            field(b, "ws").unwrap_or_default(),
+            field(left, "ws").unwrap_or_default(),
+            field(second, "ws").unwrap_or_default(),
         )
     });
-    for r in &rows {
+    for row in &rows {
         out.push(json!({"usage": {
-            "workspace": r.get("ws"),
-            "samples": r.get("samples"),
-            "covered_ms": r.get("coveredMs"),
-            "memory_kb": stat(r.get("memKb")),
-            "cpu_percent": stat(r.get("cpu")),
-            "processes_max": r.get("procsMax"),
-            "last_seen": iso(number(r, "lastAt").unwrap_or(0.0)),
+            "workspace": row.get("ws"),
+            "samples": row.get("samples"),
+            "covered_ms": row.get("coveredMs"),
+            "memory_kb": stat(row.get("memKb")),
+            "cpu_percent": stat(row.get("cpu")),
+            "processes_max": row.get("procsMax"),
+            "last_seen": iso(number(row, "lastAt").unwrap_or(0.0)),
         }}));
     }
 
     if let Some(view) = series::machine_view(series, from, now, gap_ms)
-        && let Some(s) = view.get("stats")
+        && let Some(string) = view.get("stats")
     {
-        let mut m = Map::new();
-        let mut put = |k: &str, v: Value| {
-            m.insert(k.to_owned(), v);
+        let mut table = Map::new();
+        let mut put = |key_x: &str, val: Value| {
+            table.insert(key_x.to_owned(), val);
         };
-        let get = |k: &str| s.get(k).cloned().unwrap_or(Value::Null);
+        let get = |key_x: &str| string.get(key_x).cloned().unwrap_or(Value::Null);
         put("samples", get("samples"));
         put("covered_ms", get("coveredMs"));
         put("pressure_ms", get("pressureMs"));
-        if s.get("cpu").is_some() {
-            put("cpu_percent", stat(s.get("cpu")));
+        if string.get("cpu").is_some() {
+            put("cpu_percent", stat(string.get("cpu")));
         }
-        if s.get("load1").is_some() {
-            put("load1", stat(s.get("load1")));
+        if string.get("load1").is_some() {
+            put("load1", stat(string.get("load1")));
         }
-        put("memory_used_percent", stat(s.get("memUsedPercent")));
-        put("swap_used_percent", stat(s.get("swapUsedPercent")));
+        put("memory_used_percent", stat(string.get("memUsedPercent")));
+        put("swap_used_percent", stat(string.get("swapUsedPercent")));
         put("memory_available_min_kb", get("memAvailMinKb"));
-        let last = s.get("last").unwrap_or(&Value::Null);
+        let last = string.get("last").unwrap_or(&Value::Null);
         put(
             "memory_total_kb",
             last.get("memTotalKb").cloned().unwrap_or(Value::Null),
@@ -127,23 +129,23 @@ pub(super) fn usage_lines(
             "last_seen",
             Value::String(iso(number(last, "at").unwrap_or(0.0))),
         );
-        out.push(json!({"machine": Value::Object(m)}));
+        out.push(json!({"machine": Value::Object(table)}));
     }
 
     for (weekly, name) in [(false, "session"), (true, "weekly")] {
-        let Some(s) = series::export_limit(series, weekly, from, now, gap_ms) else {
+        let Some(string) = series::export_limit(series, weekly, from, now, gap_ms) else {
             continue;
         };
-        let last = s.get("last").unwrap_or(&Value::Null);
-        let mut m = Map::new();
-        let mut put = |k: &str, v: Value| {
-            m.insert(k.to_owned(), v);
+        let last = string.get("last").unwrap_or(&Value::Null);
+        let mut table = Map::new();
+        let mut put = |key_x: &str, val: Value| {
+            table.insert(key_x.to_owned(), val);
         };
-        let get = |k: &str| s.get(k).cloned().unwrap_or(Value::Null);
+        let get = |key_x: &str| string.get(key_x).cloned().unwrap_or(Value::Null);
         put("window", text(name));
         put("samples", get("samples"));
         put("covered_ms", get("coveredMs"));
-        put("percent_used", stat(s.get("pct")));
+        put("percent_used", stat(string.get("pct")));
         put(
             "current_percent",
             last.get("pct").cloned().unwrap_or(Value::Null),
@@ -158,8 +160,8 @@ pub(super) fn usage_lines(
             ("hours_to_limit", "hoursToLimit"),
             ("projected_percent_at_reset", "projectedPct"),
         ] {
-            if let Some(v) = s.get(from_key) {
-                put(to, v.clone());
+            if let Some(val) = string.get(from_key) {
+                put(to, val.clone());
             }
         }
         put("hits_limit", get("hitsLimit"));
@@ -167,7 +169,7 @@ pub(super) fn usage_lines(
             "last_seen",
             Value::String(iso(number(last, "at").unwrap_or(0.0))),
         );
-        out.push(json!({"limit": Value::Object(m)}));
+        out.push(json!({"limit": Value::Object(table)}));
     }
     out
 }
@@ -176,20 +178,20 @@ pub(super) fn review_lines(ws: &str, records: &[&Record], prices: Option<&Prices
     reviews::enriched(records, prices)
         .into_iter()
         .map(|rec| {
-            let mut m = Map::new();
-            m.insert("workspace".to_owned(), text(ws));
-            m.insert(
+            let mut table = Map::new();
+            table.insert("workspace".to_owned(), text(ws));
+            table.insert(
                 "time".to_owned(),
                 Value::String(iso(number(&rec, "at").unwrap_or(0.0))),
             );
             if let Value::Object(map) = rec {
-                for (k, v) in map {
-                    if k != "kind" && k != "at" {
-                        m.insert(k, v);
+                for (key_x, val) in map {
+                    if key_x != "kind" && key_x != "at" {
+                        table.insert(key_x, val);
                     }
                 }
             }
-            json!({"review": Value::Object(m)})
+            json!({"review": Value::Object(table)})
         })
         .collect()
 }

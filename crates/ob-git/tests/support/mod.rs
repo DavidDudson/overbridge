@@ -62,16 +62,16 @@ impl Fixture {
             &["clone", "--quiet", origin.to_str().expect("utf8"), "wt"],
         );
         git(&wt, &["checkout", "-b", "main"]);
-        let f = Self {
+        let fixture = Self {
             _dir: dir,
             origin,
             wt,
         };
-        f.write("a.txt", "one\n");
-        f.commit("first");
-        git(&f.wt, &["push", "--quiet", "-u", "origin", "main"]);
+        fixture.write("a.txt", "one\n");
+        fixture.commit("first");
+        git(&fixture.wt, &["push", "--quiet", "-u", "origin", "main"]);
 
-        f
+        fixture
     }
 
     pub fn git(&self, args: &[&str]) -> String {

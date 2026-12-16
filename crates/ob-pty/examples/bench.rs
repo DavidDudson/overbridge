@@ -19,8 +19,8 @@ fn status_kb(field: &str) -> u64 {
     fs::read_to_string("/proc/self/status")
         .expect("status")
         .lines()
-        .find_map(|l| {
-            l.strip_prefix(field)?
+        .find_map(|line| {
+            line.strip_prefix(field)?
                 .split_whitespace()
                 .next()?
                 .parse()
@@ -31,21 +31,21 @@ fn status_kb(field: &str) -> u64 {
 
 fn cpu_ticks() -> u64 {
     let stat = fs::read_to_string("/proc/self/stat").expect("stat");
-    let rest = stat.rsplit_once(')').map_or("", |(_, r)| r);
-    let f: Vec<u64> = rest
+    let rest = stat.rsplit_once(')').map_or("", |(_, tail)| tail);
+    let fields: Vec<u64> = rest
         .split_whitespace()
         .skip(11)
         .take(2)
-        .filter_map(|v| v.parse().ok())
+        .filter_map(|field| field.parse().ok())
         .collect();
 
-    f.iter().sum()
+    fields.iter().sum()
 }
 
 fn main() {
-    let n: u64 = std::env::args()
+    let count: u64 = std::env::args()
         .nth(1)
-        .and_then(|a| a.parse().ok())
+        .and_then(|arg| arg.parse().ok())
         .unwrap_or(10);
     let base = status_kb("VmRSS:");
     let host = Host::new(Box::new(NativePty), 256 * 1024);
@@ -54,8 +54,8 @@ fn main() {
         env: BTreeMap::new(),
         cwd: "/".into(),
     };
-    for i in 0..n {
-        host.spawn(&format!("s{i}"), &spec, Size::default())
+    for step in 0..count {
+        host.spawn(&format!("s{step}"), &spec, Size::default())
             .expect("spawn");
     }
     sleep(Duration::from_secs(1));
@@ -63,8 +63,8 @@ fn main() {
     sleep(Duration::from_secs(10));
     let cpu1 = cpu_ticks();
     println!(
-        "sessions={n} host_rss_kb_base={base} host_rss_kb={rss0} rss_kb_per_session={}",
-        rss0.saturating_sub(base) / n.max(1)
+        "sessions={count} host_rss_kb_base={base} host_rss_kb={rss0} rss_kb_per_session={}",
+        rss0.saturating_sub(base) / count.max(1)
     );
     println!(
         "idle_cpu_ticks_per_10s={} (100 ticks = 1 cpu-second)",

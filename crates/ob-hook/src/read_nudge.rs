@@ -113,32 +113,32 @@ struct FileRead {
     lines: Option<i64>,
 }
 
-fn unquote(w: &str) -> String {
-    let mut chars = w.chars();
+fn unquote(word: &str) -> String {
+    let mut chars = word.chars();
 
-    match (chars.next(), w.chars().next_back()) {
-        (Some(first @ ('"' | '\'')), Some(last)) if first == last && w.chars().count() >= 2 => {
+    match (chars.next(), word.chars().next_back()) {
+        (Some(first @ ('"' | '\'')), Some(last)) if first == last && word.chars().count() >= 2 => {
             chars.next_back();
             chars.as_str().to_owned()
         }
-        _ => w.to_owned(),
+        _ => word.to_owned(),
     }
 }
 
-fn is_file(w: &str) -> bool {
-    !w.is_empty() && w != "-" && !w.starts_with('-') && !test(&SHELL_SYNTAX, w)
+fn is_file(word: &str) -> bool {
+    !word.is_empty() && word != "-" && !word.starts_with('-') && !test(&SHELL_SYNTAX, word)
 }
 
 fn tokens(segment: &str) -> Vec<String> {
     TOKEN
         .find_iter(segment)
-        .map(|m| unquote(js::sub(segment, m.start(), m.end())))
+        .map(|found| unquote(js::sub(segment, found.start(), found.end())))
         .collect()
 }
 
 fn base_name(cmd: &str) -> &str {
     cmd.rfind('/')
-        .map_or(cmd, |i| cmd.get(i + 1..).unwrap_or(""))
+        .map_or(cmd, |index| cmd.get(index + 1..).unwrap_or(""))
 }
 
 fn number(text: &str) -> Option<i64> {
@@ -150,10 +150,10 @@ fn print_script(script: &str) -> Option<(Option<i64>, Option<i64>)> {
     let parts: Vec<&str> = script
         .split(';')
         .map(js::trim)
-        .filter(|p| !p.is_empty())
+        .filter(|part| !part.is_empty())
         .collect();
 
-    if parts.is_empty() || !parts.iter().all(|p| test(&PRINT_PART, p)) {
+    if parts.is_empty() || !parts.iter().all(|part| test(&PRINT_PART, part)) {
         return None;
     }
 
@@ -163,12 +163,12 @@ fn print_script(script: &str) -> Option<(Option<i64>, Option<i64>)> {
     } else {
         None
     };
-    let Some(m) = single else {
+    let Some(found) = single else {
         return Some((None, None));
     };
-    let start = number(js::group(&m, first, 1).unwrap_or(""))?;
-    let lines =
-        js::group(&m, first, 2).map_or(Some(1), |end| number(end).map(|e| e - start + 1))?;
+    let start = number(js::group(&found, first, 1).unwrap_or(""))?;
+    let lines = js::group(&found, first, 2)
+        .map_or(Some(1), |end| number(end).map(|err| err - start + 1))?;
 
     // a reversed range prints one line
     Some((Some(start), Some(lines.max(1))))
@@ -179,32 +179,32 @@ fn sed_read(args: &[String]) -> Option<FileRead> {
     let mut script: Option<&String> = None;
     let mut rest: Vec<String> = Vec::new();
 
-    for a in args {
-        if matches!(a.as_str(), "-n" | "--quiet" | "--silent") {
+    for arg in args {
+        if matches!(arg.as_str(), "-n" | "--quiet" | "--silent") {
             quiet = true;
-        } else if test(&SED_IN_PLACE, a)
-            || a == "--in-place"
-            || a.starts_with("--in-place=")
-            || matches!(a.as_str(), "-f" | "-e" | "-s")
+        } else if test(&SED_IN_PLACE, arg)
+            || arg == "--in-place"
+            || arg.starts_with("--in-place=")
+            || matches!(arg.as_str(), "-f" | "-e" | "-s")
         {
             return None;
-        } else if test(&SED_FLAGS, a) {
+        } else if test(&SED_FLAGS, arg) {
             // -n combined with other flags that do not edit, such as -nE
-            if !a.contains('n') || test(&SED_EDIT_FLAG, a) {
+            if !arg.contains('n') || test(&SED_EDIT_FLAG, arg) {
                 return None;
             }
 
             quiet = true;
-        } else if a.starts_with('-') {
+        } else if arg.starts_with('-') {
             return None;
         } else if script.is_none() {
-            script = Some(a);
+            script = Some(arg);
         } else {
-            rest.push(a.clone());
+            rest.push(arg.clone());
         }
     }
 
-    let files: Vec<String> = rest.iter().filter(|f| is_file(f)).cloned().collect();
+    let files: Vec<String> = rest.iter().filter(|fmt| is_file(fmt)).cloned().collect();
     let script = script?;
 
     if !quiet || files.is_empty() || files.len() != rest.len() {
@@ -227,33 +227,34 @@ fn head_tail(kind: Kind, args: &[String]) -> Option<FileRead> {
     let mut files: Vec<String> = Vec::new();
     let mut iter = args.iter();
 
-    while let Some(a) = iter.next() {
+    while let Some(arg) = iter.next() {
         let count = [&COUNT_N, &COUNT_LINES, &COUNT_DASH].iter().find_map(|re| {
-            re.find(a)
-                .and_then(|m| js::group(&m, a, 1).and_then(number))
+            re.find(arg)
+                .and_then(|found| js::group(&found, arg, 1).and_then(number))
         });
 
-        if a == "-n" || a == "--lines" {
+        if arg == "-n" || arg == "--lines" {
             let next = iter.next().map_or("", String::as_str);
-            let m = COUNT_VALUE.find(next)?;
-            let value = number(js::group(&m, next, 2).unwrap_or(""))?;
+            let found = COUNT_VALUE.find(next)?;
+            let value = number(js::group(&found, next, 2).unwrap_or(""))?;
 
             // `tail -n +N` starts at line N
-            if js::group(&m, next, 1).is_some_and(|p| !p.is_empty()) && kind == Kind::Tail {
+            if js::group(&found, next, 1).is_some_and(|part| !part.is_empty()) && kind == Kind::Tail
+            {
                 from = Some(value);
             } else {
                 lines = Some(value);
             }
         } else if count.is_some() {
             lines = count;
-        } else if test(&FOLLOW, a) || (a.starts_with('-') && a != "-q" && a != "-v") {
+        } else if test(&FOLLOW, arg) || (arg.starts_with('-') && arg != "-q" && arg != "-v") {
             return None;
-        } else if !a.starts_with('-') {
-            files.push(a.clone());
+        } else if !arg.starts_with('-') {
+            files.push(arg.clone());
         }
     }
 
-    if files.is_empty() || !files.iter().all(|f| is_file(f)) {
+    if files.is_empty() || !files.iter().all(|fmt| is_file(fmt)) {
         return None;
     }
 
@@ -288,16 +289,16 @@ fn file_read(segment: &str) -> Option<FileRead> {
 
     match base_name(cmd) {
         "cat" => {
-            let flags: Vec<&String> = args.iter().filter(|a| a.starts_with('-')).collect();
+            let flags: Vec<&String> = args.iter().filter(|arg| arg.starts_with('-')).collect();
             let files: Vec<String> = args
                 .iter()
-                .filter(|a| !a.starts_with('-'))
+                .filter(|arg| !arg.starts_with('-'))
                 .cloned()
                 .collect();
 
             (!files.is_empty()
-                && files.iter().all(|f| is_file(f))
-                && flags.iter().all(|f| test(&CAT_FLAGS, f)))
+                && files.iter().all(|fmt| is_file(fmt))
+                && flags.iter().all(|fmt| test(&CAT_FLAGS, fmt)))
             .then_some(FileRead {
                 kind: Kind::Cat,
                 files,
@@ -331,15 +332,15 @@ fn search_of(segment: &str) -> Option<Vec<String>> {
     let mut pattern_given = false;
     let mut iter = args.iter();
 
-    while let Some(a) = iter.next() {
-        if VALUE_FLAGS.contains(&a.as_str()) {
-            if matches!(a.as_str(), "-e" | "-f" | "--regexp") {
+    while let Some(arg) = iter.next() {
+        if VALUE_FLAGS.contains(&arg.as_str()) {
+            if matches!(arg.as_str(), "-e" | "-f" | "--regexp") {
                 pattern_given = true;
             }
 
             iter.next();
-        } else if !a.starts_with('-') {
-            positional.push(a);
+        } else if !arg.starts_with('-') {
+            positional.push(arg);
         }
     }
 
@@ -347,7 +348,7 @@ fn search_of(segment: &str) -> Option<Vec<String>> {
         positional
             .into_iter()
             .skip(usize::from(!pattern_given))
-            .filter(|f| is_file(f))
+            .filter(|fmt| is_file(fmt))
             .cloned()
             .collect(),
     )
@@ -358,9 +359,9 @@ pub(crate) fn paths_in_output(stdout: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
 
     for line in stdout.split('\n').take(200) {
-        if let Some(m) = OUTPUT_PATH.find(line)
-            && let Some(path) = js::group(&m, line, 1)
-            && !out.iter().any(|p| p == path)
+        if let Some(found) = OUTPUT_PATH.find(line)
+            && let Some(path) = js::group(&found, line, 1)
+            && !out.iter().any(|part| part == path)
         {
             out.push(path.to_owned());
         }
@@ -390,10 +391,10 @@ fn habit_advice(segment: &str) -> Option<String> {
     let seg = js::replace_with(&LEAD, segment, false, |_| String::new());
     let seg = seg.as_str();
 
-    if let Some(m) = SLEEP.find(seg)
-        && js::group(&m, seg, 1)
-            .and_then(|n| n.parse::<f64>().ok())
-            .is_some_and(|n| n >= MIN_SLEEP_UNITS)
+    if let Some(found) = SLEEP.find(seg)
+        && js::group(&found, seg, 1)
+            .and_then(|number| number.parse::<f64>().ok())
+            .is_some_and(|number| number >= MIN_SLEEP_UNITS)
     {
         return Some(format!(
             "`sleep` in a Bash call: {SLEEP_WHY}. Wait for a result with `Monitor` (a bounded loop over `overbridge pr checks`), run the work in the background, or in a REPL use `await sleep(ms)`. {ADVICE_ONLY}"
@@ -431,28 +432,28 @@ fn habit_advice(segment: &str) -> Option<String> {
 }
 
 /// The Read call that replaces `r`.
-fn read_advice(r: &FileRead) -> String {
-    let target = if r.files.len() > 1 {
+fn read_advice(read: &FileRead) -> String {
+    let target = if read.files.len() > 1 {
         "each file".to_owned()
     } else {
-        format!("`{}`", r.files.first().map_or("", String::as_str))
+        format!("`{}`", read.files.first().map_or("", String::as_str))
     };
-    let lines = r.lines.unwrap_or(0);
+    let lines = read.lines.unwrap_or(0);
 
-    match r.kind {
+    match read.kind {
         Kind::Cat => format!("Read {target} with the Read tool (add offset and limit for a part)"),
         Kind::Head => format!("Read {target} with offset 1, limit {lines}"),
-        Kind::Tail => match r.from {
+        Kind::Tail => match read.from {
             Some(from) => format!("Read {target} with offset {from}"),
             None => format!(
                 "Read {target} with the Read tool: offset near the end, limit {lines} (Read reports the line count)"
             ),
         },
-        Kind::SedPrint => match r.from {
+        Kind::SedPrint => match read.from {
             None => format!("Read {target} with the Read tool (offset, limit)"),
             Some(from) => format!(
                 "Read {target} with offset {from}, limit {}",
-                r.lines.unwrap_or(1)
+                read.lines.unwrap_or(1)
             ),
         },
     }
@@ -460,7 +461,7 @@ fn read_advice(r: &FileRead) -> String {
 
 /// The `rg -C` radius that covers a `sed -n` range: half the range each side.
 fn context_around(lines: Option<i64>) -> i64 {
-    lines.map_or(DEFAULT_CONTEXT, |l| (l / 2).max(1))
+    lines.map_or(DEFAULT_CONTEXT, |lines| (lines / 2).max(1))
 }
 
 /// `cmd` cut at the separators (`&&`, `||`, `;`, newline) that sit outside quotes; a single `|` stays, so a pipeline is one segment.
@@ -469,19 +470,19 @@ pub(crate) fn segments(cmd: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut quote: Option<char> = None;
     let mut cur = String::new();
-    let mut i = 0;
+    let mut index = 0;
 
-    while let Some(&ch) = chars.get(i) {
-        if let Some(q) = quote {
-            if ch == '\\' && q == '"' {
+    while let Some(&ch) = chars.get(index) {
+        if let Some(open) = quote {
+            if ch == '\\' && open == '"' {
                 cur.push(ch);
-                i += 1;
+                index += 1;
 
-                if let Some(&next) = chars.get(i) {
+                if let Some(&next) = chars.get(index) {
                     cur.push(next);
                 }
             } else {
-                if ch == q {
+                if ch == open {
                     quote = None;
                 }
 
@@ -492,26 +493,26 @@ pub(crate) fn segments(cmd: &str) -> Vec<String> {
             cur.push(ch);
         } else if ch == ';'
             || ch == '\n'
-            || (ch == '&' && chars.get(i + 1) == Some(&'&'))
-            || (ch == '|' && chars.get(i + 1) == Some(&'|'))
+            || (ch == '&' && chars.get(index + 1) == Some(&'&'))
+            || (ch == '|' && chars.get(index + 1) == Some(&'|'))
         {
             out.push(std::mem::take(&mut cur));
 
             if ch == '&' || ch == '|' {
-                i += 1;
+                index += 1;
             }
         } else {
             cur.push(ch);
         }
 
-        i += 1;
+        index += 1;
     }
 
     out.push(cur);
 
     out.iter()
-        .map(|s| js::trim(s))
-        .filter(|s| !s.is_empty())
+        .map(|text| js::trim(text))
+        .filter(|text| !text.is_empty())
         .map(str::to_owned)
         .collect()
 }
@@ -565,8 +566,8 @@ impl Walk<'_> {
             if let Some(files) = search_of(segment) {
                 self.ran = true;
 
-                for f in files.iter().chain(self.output) {
-                    let at = placed(&dir, f);
+                for fmt in files.iter().chain(self.output) {
+                    let at = placed(&dir, fmt);
 
                     if !self.searched.contains(&at) {
                         self.searched.push(at);
@@ -587,8 +588,8 @@ impl Walk<'_> {
             };
             let hit = (read.kind == Kind::SedPrint)
                 .then(|| {
-                    read.files.iter().find(|f| {
-                        let at = placed(&dir, f);
+                    read.files.iter().find(|fmt| {
+                        let at = placed(&dir, fmt);
 
                         self.prior.contains(&at) || self.searched.contains(&at)
                     })
@@ -619,7 +620,7 @@ impl Walk<'_> {
 /// Scan one Bash command (`view` as `shell_view` reads it). `prior` are the files recent searches covered; `output` the paths the
 /// command's output printed, which count for any read after its first search.
 pub(crate) fn scan(view: &str, prior: &[String], output: &[String]) -> Scan {
-    let mut w = Walk {
+    let mut word = Walk {
         prior,
         output,
         advice: Vec::new(),
@@ -628,22 +629,22 @@ pub(crate) fn scan(view: &str, prior: &[String], output: &[String]) -> Scan {
         wrapper: false,
     };
 
-    w.walk(&segments(view), "");
+    word.walk(&segments(view), "");
 
-    let advice = (!w.advice.is_empty()).then(|| {
-        let tail = if w.wrapper {
+    let advice = (!word.advice.is_empty()).then(|| {
+        let tail = if word.wrapper {
             format!(". Also drop the wrapper: {WRAPPER_WHY}")
         } else {
             String::new()
         };
 
-        format!("{}{tail}", w.advice.join(". "))
+        format!("{}{tail}", word.advice.join(". "))
     });
 
     Scan {
         advice,
-        searched: w.searched,
-        ran: w.ran,
+        searched: word.searched,
+        ran: word.ran,
     }
 }
 
@@ -720,14 +721,14 @@ fn files_of(entry: &Value) -> Vec<String> {
 
 /// The hook's whole decision for one finished Bash command: `view` is the command with its data dropped, `stdout` its output (a
 /// search's output names more files than its arguments do). Records this command's searches and returns the advice, if any.
-pub(crate) fn read_advice_for(view: &str, stdout: &str, d: &dyn ReadDeps) -> Option<String> {
-    let now = d.now();
-    let state = d.load().unwrap_or_default();
-    let window = d.window_ms();
+pub(crate) fn read_advice_for(view: &str, stdout: &str, deps: &dyn ReadDeps) -> Option<String> {
+    let now = deps.now();
+    let state = deps.load().unwrap_or_default();
+    let window = deps.window_ms();
     let mut live: Vec<Value> = state
         .searches
         .iter()
-        .filter(|s| at_of(s).is_some_and(|at| now.saturating_sub(at) <= window))
+        .filter(|text| at_of(text).is_some_and(|at| now.saturating_sub(at) <= window))
         .cloned()
         .collect();
     let prior: Vec<String> = live.iter().flat_map(files_of).collect();
@@ -738,7 +739,7 @@ pub(crate) fn read_advice_for(view: &str, stdout: &str, d: &dyn ReadDeps) -> Opt
             .searched
             .iter()
             .take(40)
-            .map(|f| Value::from(f.as_str()))
+            .map(|fmt| Value::from(fmt.as_str()))
             .collect();
         let mut entry = Map::new();
 
@@ -750,7 +751,7 @@ pub(crate) fn read_advice_for(view: &str, stdout: &str, d: &dyn ReadDeps) -> Opt
     if found.ran || live.len() != state.searches.len() {
         let keep = live.len().saturating_sub(20);
 
-        d.save(&ReadState {
+        deps.save(&ReadState {
             searches: live.split_off(keep),
         });
     }

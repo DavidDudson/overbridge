@@ -62,7 +62,7 @@ impl Options {
     /// Defaults, with `OVERBRIDGE_NO_TURN_SNAPSHOT` read.
     pub fn from_env() -> Self {
         Self {
-            disabled: std::env::var_os(NO_SNAPSHOT_ENV).is_some_and(|v| !v.is_empty()),
+            disabled: std::env::var_os(NO_SNAPSHOT_ENV).is_some_and(|value| !value.is_empty()),
             ..Self::default()
         }
     }
@@ -75,7 +75,7 @@ pub fn turn_snapshot_path(meta: &Path, ws: &str) -> PathBuf {
 /// Whether the index holds an entry `git ls-files -v` tags other than plain cached (`H`): assume-unchanged, skip-worktree or fsmonitor-valid.
 fn has_flagged_entries(dir: &Path, index: &Path, timeout: Duration) -> bool {
     run(dir, &["ls-files", "-v"], Some(index), timeout)
-        .is_none_or(|listing| listing.lines().any(|l| !l.starts_with("H ")))
+        .is_none_or(|listing| listing.lines().any(|line| !line.starts_with("H ")))
 }
 
 fn seeded(dir: &Path, index: &Path, seed: Seed, timeout: Duration) {
@@ -88,7 +88,7 @@ fn seeded(dir: &Path, index: &Path, seed: Seed, timeout: Duration) {
         );
 
         // `add -A` trusts the stat data of an assume-unchanged or skip-worktree entry and misses its edits
-        let copied = own.is_some_and(|p| fs::copy(p, index).is_ok());
+        let copied = own.is_some_and(|path| fs::copy(path, index).is_ok());
 
         if copied && !has_flagged_entries(dir, index, timeout) {
             return;
@@ -107,7 +107,7 @@ fn tree_of(dir: &Path, tmp: &Path, seed: Seed, timeout: Duration) -> Option<Stri
     seeded(dir, &index, seed, timeout);
     run(dir, &["add", "-A", "--", "."], Some(&index), timeout)?;
 
-    run_trim(dir, &["write-tree"], Some(&index), timeout).filter(|t| !t.is_empty())
+    run_trim(dir, &["write-tree"], Some(&index), timeout).filter(|text| !text.is_empty())
 }
 
 /// The tree object of `dir`'s worktree as it is now (HEAD plus every change, untracked files included); `None` when git fails.
@@ -131,7 +131,7 @@ pub fn workspace_repos(ws_dir: &Path) -> Vec<String> {
     };
     let mut names: Vec<String> = entries
         .flatten()
-        .filter_map(|e| e.file_name().into_string().ok())
+        .filter_map(|err| err.file_name().into_string().ok())
         .filter(|name| {
             !name.starts_with('.') && fs::metadata(ws_dir.join(name).join(".git")).is_ok()
         })
@@ -164,7 +164,7 @@ fn trees_value(trees: &Trees) -> Value {
     Value::Object(
         trees
             .iter()
-            .map(|(r, t)| (r.clone(), Value::from(t.as_str())))
+            .map(|(rule, text)| (rule.clone(), Value::from(text.as_str())))
             .collect::<Map<_, _>>(),
     )
 }
@@ -214,7 +214,7 @@ pub fn snapshot_turn(
 
 fn remove(file: &Path) -> io::Result<()> {
     match fs::remove_file(file) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
         _ => Ok(()),
     }
 }
@@ -226,11 +226,11 @@ pub fn close_turn(meta: &Path, ws_dir: &Path, ws: &str, options: &Options) -> io
     }
 
     let ring = read_ring(meta, ws);
-    let Some(last) = ring.last().filter(|t| t.end.is_none()) else {
+    let Some(last) = ring.last().filter(|text| text.end.is_none()) else {
         return Ok(());
     };
     let began = Instant::now();
-    let repos: Vec<String> = last.start.iter().map(|(r, _)| r.clone()).collect();
+    let repos: Vec<String> = last.start.iter().map(|(rule, _)| rule.clone()).collect();
     let end = trees_now(ws_dir, &repos, options);
 
     if end.is_empty() {
@@ -278,7 +278,10 @@ fn changed(start: &Trees, end: &Trees) -> Vec<(String, String, String)> {
     start
         .iter()
         .filter_map(|(repo, base)| {
-            let target = end.iter().find(|(r, _)| r == repo).map(|(_, t)| t)?;
+            let target = end
+                .iter()
+                .find(|(rule, _)| rule == repo)
+                .map(|(_, text)| text)?;
 
             (target != base).then(|| (repo.clone(), base.clone(), target.clone()))
         })
@@ -288,9 +291,11 @@ fn changed(start: &Trees, end: &Trees) -> Vec<(String, String, String)> {
 /// `^(\d+|-)\t(\d+|-)\t(.+)$` over one `--numstat` line.
 fn numstat_row(line: &str) -> Option<(f64, f64, &str)> {
     let mut cols = line.splitn(3, '\t');
-    let count = |s: &str| match s {
+    let count = |text: &str| match text {
         "-" => Some(0.0),
-        d if !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()) => d.parse::<f64>().ok(),
+        dir if !dir.is_empty() && dir.bytes().all(|right| right.is_ascii_digit()) => {
+            dir.parse::<f64>().ok()
+        }
         _ => None,
     };
     let (added, deleted, path) = (count(cols.next()?)?, count(cols.next()?)?, cols.next()?);
@@ -331,7 +336,7 @@ pub fn turn_files(ws_dir: &Path, start: &Trees, end: &Trees, timeout: Duration) 
         }
     }
 
-    out.sort_by(|a, b| (b.added + b.deleted).total_cmp(&(a.added + a.deleted)));
+    out.sort_by(|arg, right| (right.added + right.deleted).total_cmp(&(arg.added + arg.deleted)));
     out.truncate(MAX_TURN_FILES);
 
     out
@@ -362,12 +367,13 @@ pub fn read_turn_snapshot(meta: &Path, ws: &str) -> Option<(f64, Trees)> {
         .iter()
         .filter_map(|(repo, tree)| {
             tree.as_str()
-                .filter(|t| {
-                    (40..=64).contains(&t.len())
-                        && t.bytes()
-                            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                .filter(|text| {
+                    (40..=64).contains(&text.len())
+                        && text
+                            .bytes()
+                            .all(|right| right.is_ascii_hexdigit() && !right.is_ascii_uppercase())
                 })
-                .map(|t| (repo.clone(), t.to_owned()))
+                .map(|text| (repo.clone(), text.to_owned()))
         })
         .collect();
 

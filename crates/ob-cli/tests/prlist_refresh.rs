@@ -95,12 +95,12 @@ fn replace_all(re: &Regex, text: &str, with: impl Fn(&str) -> String) -> String 
     let mut out = String::new();
     let mut at = 0;
 
-    for m in re.find_iter(text) {
-        let key = m.group(1).unwrap();
+    for module in re.find_iter(text) {
+        let key = module.group(1).unwrap();
 
         out.push_str(text.get(at..key.end).unwrap());
-        out.push_str(&with(text.get(m.range()).unwrap()));
-        at = m.end();
+        out.push_str(&with(text.get(module.range()).unwrap()));
+        at = module.end();
     }
     out.push_str(text.get(at..).unwrap());
 
@@ -127,10 +127,10 @@ fn run(
     let exit = run_with(
         env,
         gh,
-        &|k| {
+        &|key_k| {
             vars.iter()
-                .find(|(n, _)| *n == k)
-                .map(|(_, v)| (*v).to_owned())
+                .find(|(count, _)| *count == key_k)
+                .map(|(_, value)| (*value).to_owned())
         },
         &|| NOW,
         kind,
@@ -158,7 +158,7 @@ fn the_caches_the_notification_state_and_the_logs_are_what_typescript_writes() {
             .as_array()
             .unwrap()
             .iter()
-            .map(|a| a.as_str().unwrap())
+            .map(|arg| arg.as_str().unwrap())
             .collect();
         let kind = if args[0] == "prs" {
             Kind::Prs
@@ -171,12 +171,12 @@ fn the_caches_the_notification_state_and_the_logs_are_what_typescript_writes() {
             .as_object()
             .unwrap()
             .keys()
-            .map(|f| {
-                let text = std::fs::read_to_string(env.meta().join(f)).ok();
+            .map(|file| {
+                let text = std::fs::read_to_string(env.meta().join(file)).ok();
 
                 (
-                    f.clone(),
-                    text.map_or(Value::Null, |t| Value::String(unclocked(&t))),
+                    file.clone(),
+                    text.map_or(Value::Null, |item| Value::String(unclocked(&item))),
                 )
             })
             .collect();
@@ -198,7 +198,12 @@ fn the_caches_the_notification_state_and_the_logs_are_what_typescript_writes() {
 
 #[test]
 fn the_commands_are_the_ones_typescript_sends() {
-    let org = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>();
+    let org = |names: &[&str]| {
+        names
+            .iter()
+            .map(|count| (*count).to_owned())
+            .collect::<Vec<_>>()
+    };
     let got = json!({
         "search": search_command(&org(&["Acme", "b"]), 7, NOW).unwrap(),
         "searchNoOrgs": search_command(&[], 100, NOW).unwrap(),
@@ -267,7 +272,7 @@ impl Spy {
             .lock()
             .unwrap()
             .iter()
-            .filter(|c| c.contains("notifications"))
+            .filter(|ch| ch.contains("notifications"))
             .count()
     }
 }
@@ -276,7 +281,7 @@ impl Gh for Spy {
     fn run(&self, cmd: &[String], limit: Duration) -> Option<Done> {
         self.seen.lock().unwrap().push(cmd.join(" "));
 
-        if cmd.iter().any(|a| a.starts_with("notifications")) {
+        if cmd.iter().any(|first| first.starts_with("notifications")) {
             return Some(Done {
                 ok: true,
                 code: Some(0),

@@ -100,7 +100,7 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
 
     rules
         .into_iter()
-        .map(|(p, reason)| (re(&p, ""), reason))
+        .map(|(path, reason)| (re(&path, ""), reason))
         .collect()
 });
 
@@ -152,7 +152,7 @@ mod tests {
     fn blocked(cmd: &str) -> bool {
         let view = ob_shellview::shell_view(cmd);
 
-        BASH_RULES.iter().any(|(r, _)| is_match(r, &view))
+        BASH_RULES.iter().any(|(rule, _)| is_match(rule, &view))
     }
 
     #[rstest]

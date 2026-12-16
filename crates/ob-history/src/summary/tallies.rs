@@ -82,24 +82,24 @@ impl GroupTally {
 
 /// `checkFailed`: a run that ended non-zero on its own; a killed run is not the command's failure.
 #[must_use]
-pub fn check_failed(r: &Check) -> bool {
-    r.exit != 0.0 && r.killed != Some(true)
+pub fn check_failed(rec: &Check) -> bool {
+    rec.exit != 0.0 && rec.killed != Some(true)
 }
 
 /// `addCheck`: add a check run to `groups`.
-pub fn add_check(groups: &mut Keyed<GroupTally>, r: &Check) {
-    let key = r.group.as_deref().unwrap_or(&r.command);
-    let full = r.full.as_deref().unwrap_or(&r.command);
-    let g = groups.entry(key, GroupTally::default);
-    g.tally.count += 1.0;
-    g.tally.ms += r.run_ms;
-    g.failed += f64::from(u8::from(check_failed(r)));
-    g.queued_ms += r.queued_ms;
-    g.cls.clone_from(&r.cls);
-    g.max_ms = g.max_ms.max(r.run_ms);
-    g.fulls.retain(|f| f != full);
-    g.fulls.insert(0, full.to_owned());
-    g.fulls.truncate(3);
+pub fn add_check(groups: &mut Keyed<GroupTally>, rec: &Check) {
+    let key = rec.group.as_deref().unwrap_or(&rec.command);
+    let full = rec.full.as_deref().unwrap_or(&rec.command);
+    let grp = groups.entry(key, GroupTally::default);
+    grp.tally.count += 1.0;
+    grp.tally.ms += rec.run_ms;
+    grp.failed += f64::from(u8::from(check_failed(rec)));
+    grp.queued_ms += rec.queued_ms;
+    grp.cls.clone_from(&rec.cls);
+    grp.max_ms = grp.max_ms.max(rec.run_ms);
+    grp.fulls.retain(|file| file != full);
+    grp.fulls.insert(0, full.to_owned());
+    grp.fulls.truncate(3);
 }
 
 /// Claude Bash calls of one command label.

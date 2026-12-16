@@ -36,12 +36,15 @@ struct Store(Vec<(String, (String, String))>);
 
 impl Store {
     fn get(&self, url: &str) -> Option<&(String, String)> {
-        self.0.iter().find(|(u, _)| u == url).map(|(_, e)| e)
+        self.0
+            .iter()
+            .find(|(unit, _)| unit == url)
+            .map(|(_, event)| event)
     }
 
     fn insert(&mut self, url: String, entry: (String, String)) {
-        match self.0.iter_mut().find(|(u, _)| *u == url) {
-            Some((_, e)) => *e = entry,
+        match self.0.iter_mut().find(|(unit, _)| *unit == url) {
+            Some((_, event)) => *event = entry,
             None => self.0.push((url, entry)),
         }
     }
@@ -61,58 +64,59 @@ fn read_value(path: &Path) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
-fn text(v: &Value, key: &str) -> Option<String> {
-    v.get(key)?.as_str().map(str::to_owned)
+fn text(value: &Value, key: &str) -> Option<String> {
+    value.get(key)?.as_str().map(str::to_owned)
 }
 
-fn row_of(v: &Value) -> Option<Row> {
+fn row_of(value: &Value) -> Option<Row> {
     Some(Row {
-        url: text(v, "url")?,
-        team: v.get("group").and_then(Value::as_str) == Some("team"),
-        seen_at: text(v, "seenAt"),
-        updated_at: text(v, "updatedAt"),
+        url: text(value, "url")?,
+        team: value.get("group").and_then(Value::as_str) == Some("team"),
+        seen_at: text(value, "seenAt"),
+        updated_at: text(value, "updatedAt"),
     })
 }
 
 /// A work row the TypeScript reader accepts: every field it checks has its type.
-fn is_work_row(v: &Value) -> bool {
-    let strings = |k: &str| {
-        v.get(k)
+fn is_work_row(value: &Value) -> bool {
+    let strings = |key_k: &str| {
+        value
+            .get(key_k)
             .and_then(Value::as_array)
-            .is_some_and(|a| a.iter().all(Value::is_string))
+            .is_some_and(|arg| arg.iter().all(Value::is_string))
     };
-    let string = |k: &str| v.get(k).is_some_and(Value::is_string);
-    let opt_string = |k: &str| v.get(k).is_none_or(Value::is_string);
+    let string = |key_k: &str| value.get(key_k).is_some_and(Value::is_string);
+    let opt_string = |key_k: &str| value.get(key_k).is_none_or(Value::is_string);
 
     ["repo", "id", "title", "url", "updatedAt"]
         .iter()
-        .all(|k| string(k))
+        .all(|key_k| string(key_k))
         && matches!(
-            v.get("status").and_then(Value::as_str),
+            value.get("status").and_then(Value::as_str),
             Some("todo" | "in-progress" | "blocked" | "done")
         )
         && strings("blockedBy")
         && strings("labels")
-        && (v.get("repos").is_none() || strings("repos"))
+        && (value.get("repos").is_none() || strings("repos"))
         && ["parent", "epic", "epicTitle", "type"]
             .iter()
-            .all(|k| opt_string(k))
-        && v.get("priority").is_none_or(Value::is_number)
+            .all(|key_k| opt_string(key_k))
+        && value.get("priority").is_none_or(Value::is_number)
 }
 
 fn pr_list(meta: &Path, kind: &str) -> List {
     let cache = read_value(&meta.join(format!("prlist-{kind}.json")));
     let at = cache
         .as_ref()
-        .and_then(|c| c.get("at")?.as_u64())
+        .and_then(|ch| ch.get("at")?.as_u64())
         .unwrap_or(0);
     let rows = cache
         .as_ref()
-        .and_then(|c| c.get("rows")?.as_array())
+        .and_then(|ch| ch.get("rows")?.as_array())
         .map_or_else(Default::default, |rows| {
             rows.iter()
-                .filter(|r| {
-                    kind == "reviews" || r.get("merged").and_then(Value::as_bool) != Some(true)
+                .filter(|result| {
+                    kind == "reviews" || result.get("merged").and_then(Value::as_bool) != Some(true)
                 })
                 .filter_map(row_of)
                 .collect()
@@ -123,16 +127,16 @@ fn pr_list(meta: &Path, kind: &str) -> List {
 
 fn worklist(meta: &Path) -> List {
     let cache = read_value(&meta.join("worklist.json"));
-    let valid = cache.as_ref().filter(|c| {
-        c.get("rows").is_some_and(Value::is_array) && c.get("notes").is_some_and(Value::is_array)
+    let valid = cache.as_ref().filter(|ch| {
+        ch.get("rows").is_some_and(Value::is_array) && ch.get("notes").is_some_and(Value::is_array)
     });
-    let at = valid.and_then(|c| c.get("at")?.as_u64()).unwrap_or(0);
+    let at = valid.and_then(|ch| ch.get("at")?.as_u64()).unwrap_or(0);
     let rows =
         valid
-            .and_then(|c| c.get("rows")?.as_array())
+            .and_then(|ch| ch.get("rows")?.as_array())
             .map_or_else(Default::default, |rows| {
                 rows.iter()
-                    .filter(|r| is_work_row(r))
+                    .filter(|result| is_work_row(result))
                     .filter_map(row_of)
                     .collect()
             });
@@ -150,22 +154,22 @@ fn lists(meta: &Path) -> [List; 3] {
 }
 
 fn listed_rows(meta: &Path) -> Vec<Row> {
-    lists(meta).into_iter().flat_map(|l| l.rows).collect()
+    lists(meta).into_iter().flat_map(|line| line.rows).collect()
 }
 
 /// The URLs every tab lists, or none while any list was never read.
 fn listed_urls(meta: &Path) -> Option<BTreeSet<String>> {
     let lists = lists(meta);
 
-    if lists.iter().any(|l| l.at == 0) {
+    if lists.iter().any(|line| line.at == 0) {
         return None;
     }
 
     Some(
         lists
             .into_iter()
-            .flat_map(|l| l.rows)
-            .map(|r| r.url)
+            .flat_map(|line| line.rows)
+            .map(|result| result.url)
             .collect(),
     )
 }
@@ -177,11 +181,11 @@ fn parse_store(raw: &Value) -> Store {
             .map_or_else(Default::default, |items| {
                 items
                     .iter()
-                    .filter_map(|(url, e)| {
-                        let state =
-                            text(e, "state").filter(|s| s == "silenced" || s == "unsilenced")?;
+                    .filter_map(|(url, event)| {
+                        let state = text(event, "state")
+                            .filter(|name| name == "silenced" || name == "unsilenced")?;
 
-                        Some((url.clone(), (state, text(e, "at")?)))
+                        Some((url.clone(), (state, text(event, "at")?)))
                     })
                     .collect()
             }),
@@ -189,7 +193,7 @@ fn parse_store(raw: &Value) -> Store {
 }
 
 fn read_store(meta: &Path) -> Store {
-    read_value(&meta.join("silenced.json")).map_or_else(Store::default, |v| parse_store(&v))
+    read_value(&meta.join("silenced.json")).map_or_else(Store::default, |value| parse_store(&value))
 }
 
 /// Why a silence could not be read, written or scanned for, worded for the user.
@@ -205,26 +209,26 @@ impl std::fmt::Display for SilenceError {
 impl std::error::Error for SilenceError {}
 
 impl From<String> for SilenceError {
-    fn from(s: String) -> Self {
-        Self(s)
+    fn from(text: String) -> Self {
+        Self(text)
     }
 }
 
 impl From<&str> for SilenceError {
-    fn from(s: &str) -> Self {
-        Self(s.to_owned())
+    fn from(text: &str) -> Self {
+        Self(text.to_owned())
     }
 }
 
 impl From<ob_fs::FsError> for SilenceError {
-    fn from(e: ob_fs::FsError) -> Self {
-        Self(e.to_string())
+    fn from(err: ob_fs::FsError) -> Self {
+        Self(err.to_string())
     }
 }
 
 impl From<std::io::Error> for SilenceError {
-    fn from(e: std::io::Error) -> Self {
-        Self(e.to_string())
+    fn from(err: std::io::Error) -> Self {
+        Self(err.to_string())
     }
 }
 
@@ -233,8 +237,8 @@ impl From<std::io::Error> for SilenceError {
 fn read_store_for_write(path: &Path) -> Result<Store, SilenceError> {
     let body = match std::fs::read_to_string(path) {
         Ok(body) => body,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Store::default()),
-        Err(e) => return Err(e.into()),
+        Err(event) if event.kind() == std::io::ErrorKind::NotFound => return Ok(Store::default()),
+        Err(event) => return Err(event.into()),
     };
     let shown = path.display();
     let raw: Value = serde_json::from_str(&body).ok().ok_or_else(|| {
@@ -265,14 +269,14 @@ fn read_mentions(meta: &Path) -> Mentions {
 
     Mentions {
         at: raw.get("at").and_then(Value::as_u64).unwrap_or(0),
-        by_url: raw
-            .get("mentions")
-            .and_then(Value::as_object)
-            .map_or_else(Default::default, |m| {
-                m.iter()
-                    .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+        by_url: raw.get("mentions").and_then(Value::as_object).map_or_else(
+            Default::default,
+            |msg| {
+                msg.iter()
+                    .filter_map(|(key_k, value)| Some((key_k.clone(), value.as_str()?.to_owned())))
                     .collect()
-            }),
+            },
+        ),
         error: text(&raw, "error"),
         signature: text(&raw, "signature"),
     }
@@ -282,19 +286,19 @@ fn write_mentions(meta: &Path, cache: &Mentions) -> Result<(), SilenceError> {
     let mentions: Map<String, Value> = cache
         .by_url
         .iter()
-        .map(|(k, v)| (k.clone(), json!(v)))
+        .map(|(key_k, value)| (key_k.clone(), json!(value)))
         .collect();
     let mut body = Map::new();
 
     body.insert("at".into(), json!(cache.at));
     body.insert("mentions".into(), Value::Object(mentions));
 
-    if let Some(e) = &cache.error {
-        body.insert("error".into(), json!(e));
+    if let Some(event) = &cache.error {
+        body.insert("error".into(), json!(event));
     }
 
-    if let Some(s) = &cache.signature {
-        body.insert("signature".into(), json!(s));
+    if let Some(name) = &cache.signature {
+        body.insert("signature".into(), json!(name));
     }
     std::fs::create_dir_all(meta)?;
     ob_fs::write_json(&meta.join("mentions.json"), &Value::Object(body))?;
@@ -313,7 +317,7 @@ enum Since {
 
 /// When the item's silence started: the toggle, or for a team review its first sighting. None when not silenced.
 fn silenced_since(row: &Row, store: &Store) -> Option<Since> {
-    let at = |t: &str| parse_utc(t).map_or(Since::Unreadable, Since::At);
+    let at = |ticket: &str| parse_utc(ticket).map_or(Since::Unreadable, Since::At);
 
     if let Some((state, when)) = store.get(&row.url) {
         return (state == "silenced").then(|| at(when));
@@ -330,7 +334,7 @@ fn is_silenced(row: &Row, store: &Store, mentions: &BTreeMap<String, String>) ->
     let Some(since) = silenced_since(row, store) else {
         return false;
     };
-    let mentioned = mentions.get(&row.url).and_then(|m| parse_utc(m));
+    let mentioned = mentions.get(&row.url).and_then(|msg| parse_utc(msg));
 
     // a mention that does not parse keeps the silence, as an unreadable start does
     !match (since, mentioned) {
@@ -348,23 +352,35 @@ fn watched_urls(rows: &[Row], store: &Store) -> Vec<String> {
         .map(|(url, _)| url.clone())
         .collect();
 
-    for r in rows.iter().filter(|r| r.team) {
-        if store.get(&r.url).map(|(s, _)| s.as_str()) != Some("unsilenced") {
-            urls.insert(r.url.clone());
+    for result in rows.iter().filter(|result| result.team) {
+        if store.get(&result.url).map(|(name, _)| name.as_str()) != Some("unsilenced") {
+            urls.insert(result.url.clone());
         }
     }
 
-    urls.into_iter().filter(|u| is_github_item(u)).collect()
+    urls.into_iter()
+        .filter(|unit| is_github_item(unit))
+        .collect()
 }
 
 fn signature(urls: &[String], rows: &[Row]) -> String {
     let updated: BTreeMap<&str, &str> = rows
         .iter()
-        .map(|r| (r.url.as_str(), r.updated_at.as_deref().unwrap_or("")))
+        .map(|result| {
+            (
+                result.url.as_str(),
+                result.updated_at.as_deref().unwrap_or(""),
+            )
+        })
         .collect();
 
     urls.iter()
-        .map(|u| format!("{u} {}", updated.get(u.as_str()).copied().unwrap_or("")))
+        .map(|unit| {
+            format!(
+                "{unit} {}",
+                updated.get(unit.as_str()).copied().unwrap_or("")
+            )
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -384,16 +400,22 @@ fn keep_newest(
     found: &BTreeMap<String, String>,
     urls: &[String],
 ) -> BTreeMap<String, String> {
-    let when = |t: &String| parse_utc(t).unwrap_or(0);
+    let when = |ticket: &String| parse_utc(ticket).unwrap_or(0);
 
     urls.iter()
-        .filter_map(|u| {
-            let newest = [previous.get(u), found.get(u)]
+        .filter_map(|unit| {
+            let newest = [previous.get(unit), found.get(unit)]
                 .into_iter()
                 .flatten()
-                .reduce(|a, b| if when(b) > when(a) { b } else { a })?;
+                .reduce(|arg, second| {
+                    if when(second) > when(arg) {
+                        second
+                    } else {
+                        arg
+                    }
+                })?;
 
-            Some((u.clone(), newest.clone()))
+            Some((unit.clone(), newest.clone()))
         })
         .collect()
 }
@@ -405,13 +427,13 @@ fn ls(env: &Env, io: &mut Io<'_>) -> Exit {
     let mentions = read_mentions(&meta).by_url;
     let lines: Vec<String> = listed_rows(&meta)
         .iter()
-        .filter(|r| is_silenced(r, &store, &mentions))
-        .map(|r| {
+        .filter(|result| is_silenced(result, &store, &mentions))
+        .map(|result| {
             format!(
                 "{}\t{}",
-                r.url,
+                result.url,
                 store
-                    .get(&r.url)
+                    .get(&result.url)
                     .map_or("team review", |(_, at)| at.as_str())
             )
         })
@@ -430,7 +452,7 @@ fn toggle(env: &Env, url: &str, io: &mut Io<'_>) -> Exit {
     let meta = env.meta();
     let row = listed_rows(&meta)
         .into_iter()
-        .find(|r| r.url == url)
+        .find(|result| result.url == url)
         .unwrap_or_else(|| Row {
             url: url.to_owned(),
             ..Row::default()
@@ -438,7 +460,10 @@ fn toggle(env: &Env, url: &str, io: &mut Io<'_>) -> Exit {
 
     match toggle_store(&meta, &row, io.now_ms) {
         Ok(state) => finish(&writeln!(io.err, "{state} {url}")),
-        Err(e) => fail(io, &format!("could not save the silence for {url}: {e}")),
+        Err(event) => fail(
+            io,
+            &format!("could not save the silence for {url}: {event}"),
+        ),
     }
 }
 
@@ -455,7 +480,7 @@ fn toggle_store(meta: &Path, row: &Row, now_ms: u64) -> Result<&'static str, Sil
         Some(urls) => Store(
             store
                 .iter()
-                .filter(|(u, _)| urls.contains(u))
+                .filter(|(unit, _)| urls.contains(unit))
                 .cloned()
                 .collect(),
         ),
@@ -470,11 +495,11 @@ fn toggle_store(meta: &Path, row: &Row, now_ms: u64) -> Result<&'static str, Sil
     next.insert(row.url.clone(), (state.to_owned(), now));
     let items: Map<String, Value> = next
         .iter()
-        .map(|(u, (s, at))| (u.clone(), json!({ "state": s, "at": at })))
+        .map(|(unit, (name, at))| (unit.clone(), json!({ "state": name, "at": at })))
         .collect();
 
-    std::fs::create_dir_all(meta)?;
-    ob_fs::write_json(&path, &json!({ "items": items }))?;
+    std::fs::create_dir_all(meta).map_err(|event| event.to_string())?;
+    ob_fs::write_json(&path, &json!({ "items": items })).map_err(|event| event.to_string())?;
 
     Ok(state)
 }
@@ -494,7 +519,7 @@ fn served_scan(
 
             Some(Ok(found
                 .iter()
-                .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+                .filter_map(|(key_k, value)| Some((key_k.clone(), value.as_str()?.to_owned())))
                 .collect()))
         }
         // only the route's own failure carries `scanned: false`; the daemon proxy's 502 means no scan ran
@@ -514,20 +539,24 @@ const SCAN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
 fn local_scan(urls: &[String]) -> Result<BTreeMap<String, String>, SilenceError> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
-        .build()?;
-    let user_failed = |e: &dyn std::fmt::Display| SilenceError(format!("gh api user failed: {e}"));
+        .build()
+        .map_err(|event| event.to_string())?;
+    let user_failed = |event: &dyn std::fmt::Display| format!("gh api user failed: {event}");
 
     runtime
         .block_on(tokio::time::timeout(SCAN_TIMEOUT, async {
             let gate = std::sync::Arc::new(RateGate::new(system_clock()));
             let gh = GhClient::connect(ClientConfig::default(), gate)
                 .await
-                .map_err(|e| user_failed(&e))?;
-            let reply = gh.get("/user", &[]).await.map_err(|e| user_failed(&e))?;
+                .map_err(|event| user_failed(&event))?;
+            let reply = gh
+                .get("/user", &[])
+                .await
+                .map_err(|event| user_failed(&event))?;
             let me = serde_json::from_str::<Value>(&reply.body)
                 .ok()
-                .and_then(|v| text(&v, "login"))
-                .filter(|l| reply.status == 200 && !l.is_empty())
+                .and_then(|value| text(&value, "login"))
+                .filter(|line| reply.status == 200 && !line.is_empty())
                 .ok_or_else(|| user_failed(&format!("HTTP {}", reply.status)))?;
 
             scan_mentions(&gh, urls, &me).await.map_err(SilenceError)
@@ -551,10 +580,14 @@ fn refresh(env: &Env, server: &dyn Server, io: &mut Io<'_>) -> Exit {
     let sig = signature(&urls, &rows);
     let old = read_mentions(&meta);
     // an item no tab lists has no update time to watch, so its set is scanned every time
-    let unseen = urls.iter().any(|u| {
-        !rows
-            .iter()
-            .any(|r| &r.url == u && r.updated_at.as_deref().is_some_and(|t| !t.is_empty()))
+    let unseen = urls.iter().any(|unit| {
+        !rows.iter().any(|result| {
+            &result.url == unit
+                && result
+                    .updated_at
+                    .as_deref()
+                    .is_some_and(|ticket| !ticket.is_empty())
+        })
     });
     let kept = !unseen
         && old.error.is_none()
@@ -583,15 +616,15 @@ fn refresh(env: &Env, server: &dyn Server, io: &mut Io<'_>) -> Exit {
             },
         };
 
-        if let Err(e) = write_mentions(&meta, &cache) {
-            return fail(io, &e.to_string());
+        if let Err(event) = write_mentions(&meta, &cache) {
+            return fail(io, &event.to_string());
         }
         cache
     };
     let why = cache
         .error
         .as_deref()
-        .map_or(String::new(), |e| format!("; {e}"));
+        .map_or(String::new(), |event| format!("; {event}"));
 
     finish(&writeln!(
         io.err,

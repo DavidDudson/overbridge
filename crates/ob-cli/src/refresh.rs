@@ -77,7 +77,7 @@ mod tests {
     #[case(&["check", "--", "true"], None)]
     #[case(&[], None)]
     fn a_client_records_under_its_job_name(#[case] args: &[&str], #[case] job: Option<&str>) {
-        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
 
         assert_eq!(job_of(&args), job);
     }

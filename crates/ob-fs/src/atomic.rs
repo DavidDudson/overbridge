@@ -20,21 +20,21 @@ static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Why a locked update did not happen.
 #[derive(Debug, Error)]
-pub enum UpdateError<E> {
+pub enum UpdateError<Failure> {
     /// The lock, the read or the write failed; the file is as it was.
     #[error(transparent)]
     Fs(FsError),
     /// The change closure refused; nothing was written.
     #[error(transparent)]
-    Aborted(E),
+    Aborted(Failure),
 }
 
 /// `<path>.<n>.<pid>.tmp`: ends in `.<pid>.tmp` as `writeState`'s name does, so the temp reaper finds the writer's pid, and `<n>` counts writes in this process so two unlocked
 /// writers of one path never share a temp file.
 fn temp_path(path: &Path) -> PathBuf {
     let mut name: OsString = path.as_os_str().to_owned();
-    let n = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    name.push(format!(".{n}.{}.tmp", std::process::id()));
+    let num = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    name.push(format!(".{num}.{}.tmp", std::process::id()));
     PathBuf::from(name)
 }
 
@@ -67,7 +67,7 @@ pub fn write_atomic_mode(path: &Path, bytes: &[u8], mode: u32) -> Result<(), FsE
         .create_new(true)
         .mode(mode)
         .open(&tmp)
-        .and_then(|mut f| f.write_all(bytes))
+        .and_then(|mut func| func.write_all(bytes))
         .and_then(|()| fs::rename(&tmp, path))
         .map_err(|source| {
             drop(fs::remove_file(&tmp));
@@ -79,7 +79,7 @@ pub fn write_atomic_mode(path: &Path, bytes: &[u8], mode: u32) -> Result<(), FsE
 }
 
 /// Read `path` as JSON: `None` when it does not exist, an error when it does not parse.
-pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, FsError> {
+pub fn read_json<Item: DeserializeOwned>(path: &Path) -> Result<Option<Item>, FsError> {
     match fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes)
             .map(Some)
@@ -87,13 +87,13 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, FsError>
                 path: path.to_path_buf(),
                 source,
             }),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(FsError::io(path)(e)),
+        Err(entry) if entry.kind() == ErrorKind::NotFound => Ok(None),
+        Err(entry) => Err(FsError::io(path)(entry)),
     }
 }
 
 /// Write `value` as `JSON.stringify(value, null, 2) + "\n"` would, atomically.
-pub fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), FsError> {
+pub fn write_json<Item: Serialize>(path: &Path, value: &Item) -> Result<(), FsError> {
     let mut text = serde_json::to_string_pretty(value).map_err(|source| FsError::Json {
         path: path.to_path_buf(),
         source,
@@ -106,20 +106,20 @@ pub fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), FsError> {
 ///
 /// A missing file starts from `fallback()`. A file that does not parse is an error and is left alone. When
 /// `change` returns an error nothing is written.
-pub fn update_json<T, R, E>(
+pub fn update_json<Item, Output, Failure>(
     file: &Path,
     lock: &Path,
     policy: LockPolicy,
     pace: &impl Pace,
-    fallback: impl FnOnce() -> T,
-    change: impl FnOnce(&mut T) -> Result<R, E>,
-) -> Result<R, UpdateError<E>>
+    fallback: impl FnOnce() -> Item,
+    change: impl FnOnce(&mut Item) -> Result<Output, Failure>,
+) -> Result<Output, UpdateError<Failure>>
 where
-    T: Serialize + DeserializeOwned,
-    E: Error + 'static,
+    Item: Serialize + DeserializeOwned,
+    Failure: Error + 'static,
 {
-    let guard =
-        StateLock::acquire(lock, policy, pace).map_err(|e| UpdateError::Fs(FsError::from(e)))?;
+    let guard = StateLock::acquire(lock, policy, pace)
+        .map_err(|entry| UpdateError::Fs(FsError::from(entry)))?;
     let mut value = read_json(file)
         .map_err(UpdateError::Fs)?
         .unwrap_or_else(fallback);
@@ -155,15 +155,15 @@ mod tests {
         }
     }
 
-    fn bump(f: &Files, key: &str) -> Result<(), UpdateError<Infallible>> {
+    fn bump(func: &Files, key: &str) -> Result<(), UpdateError<Infallible>> {
         update_json(
-            &f.file,
-            &f.lock,
+            &func.file,
+            &func.lock,
             LockPolicy::default(),
             &SystemPace,
             || json!({"version": 1, "workspaces": {}}),
-            |v: &mut Value| {
-                v[key] = json!(1);
+            |val: &mut Value| {
+                val[key] = json!(1);
                 Ok(())
             },
         )
@@ -171,39 +171,39 @@ mod tests {
 
     #[test]
     fn a_missing_file_starts_from_the_fallback_and_is_written_like_json_stringify() {
-        let f = files();
-        bump(&f, "n").unwrap();
+        let func = files();
+        bump(&func, "n").unwrap();
         assert_eq!(
-            fs::read_to_string(&f.file).unwrap(),
+            fs::read_to_string(&func.file).unwrap(),
             "{\n  \"version\": 1,\n  \"workspaces\": {},\n  \"n\": 1\n}\n"
         );
-        assert!(!f.lock.exists(), "lock released");
-        let left = fs::read_dir(f.file.parent().unwrap())
+        assert!(!func.lock.exists(), "lock released");
+        let left = fs::read_dir(func.file.parent().unwrap())
             .unwrap()
             .filter_map(Result::ok)
-            .filter(|e| e.path().extension().is_some_and(|x| x == "tmp"))
+            .filter(|entry| entry.path().extension().is_some_and(|item| item == "tmp"))
             .count();
         assert_eq!(left, 0, "temp files left");
     }
 
     #[test]
     fn key_order_of_an_existing_file_is_kept() {
-        let f = files();
-        fs::write(&f.file, "{\"z\":1,\"a\":2}").unwrap();
-        bump(&f, "m").unwrap();
+        let func = files();
+        fs::write(&func.file, "{\"z\":1,\"a\":2}").unwrap();
+        bump(&func, "m").unwrap();
         assert_eq!(
-            fs::read_to_string(&f.file).unwrap(),
+            fs::read_to_string(&func.file).unwrap(),
             "{\n  \"z\": 1,\n  \"a\": 2,\n  \"m\": 1\n}\n"
         );
     }
 
     #[test]
     fn a_refused_change_writes_nothing_and_frees_the_lock() {
-        let f = files();
-        fs::write(&f.file, "{\"a\":1}").unwrap();
+        let func = files();
+        fs::write(&func.file, "{\"a\":1}").unwrap();
         let err = update_json(
-            &f.file,
-            &f.lock,
+            &func.file,
+            &func.lock,
             LockPolicy::default(),
             &SystemPace,
             || json!({}),
@@ -211,42 +211,42 @@ mod tests {
         )
         .unwrap_err();
         assert!(matches!(err, UpdateError::Aborted(_)), "got {err:?}");
-        assert_eq!(fs::read_to_string(&f.file).unwrap(), "{\"a\":1}");
-        assert!(!f.lock.exists(), "lock released");
+        assert_eq!(fs::read_to_string(&func.file).unwrap(), "{\"a\":1}");
+        assert!(!func.lock.exists(), "lock released");
     }
 
     #[test]
     fn an_unparsable_file_is_an_error_and_is_never_overwritten() {
-        let f = files();
-        fs::write(&f.file, "{half").unwrap();
-        let err = bump(&f, "n").unwrap_err();
+        let func = files();
+        fs::write(&func.file, "{half").unwrap();
+        let err = bump(&func, "n").unwrap_err();
         assert!(
             matches!(err, UpdateError::Fs(FsError::Json { .. })),
             "got {err:?}"
         );
-        assert_eq!(fs::read_to_string(&f.file).unwrap(), "{half");
-        assert!(!f.lock.exists(), "lock released");
+        assert_eq!(fs::read_to_string(&func.file).unwrap(), "{half");
+        assert!(!func.lock.exists(), "lock released");
     }
 
     #[test]
     fn a_private_write_is_0600_replaces_the_file_and_leaves_no_temp() {
         use std::os::unix::fs::PermissionsExt as _;
-        let f = files();
-        fs::write(&f.file, "old").unwrap();
-        write_atomic_mode(&f.file, b"new\n", 0o600).unwrap();
-        assert_eq!(fs::read_to_string(&f.file).unwrap(), "new\n");
+        let func = files();
+        fs::write(&func.file, "old").unwrap();
+        write_atomic_mode(&func.file, b"new\n", 0o600).unwrap();
+        assert_eq!(fs::read_to_string(&func.file).unwrap(), "new\n");
         assert_eq!(
-            fs::metadata(&f.file).unwrap().permissions().mode() & 0o777,
+            fs::metadata(&func.file).unwrap().permissions().mode() & 0o777,
             0o600
         );
-        let left = fs::read_dir(f.file.parent().unwrap()).unwrap().count();
+        let left = fs::read_dir(func.file.parent().unwrap()).unwrap().count();
         assert_eq!(left, 1, "only the file itself is left");
     }
 
     #[test]
     fn a_failed_private_write_is_an_io_error_naming_the_path() {
-        let f = files();
-        let missing = f.file.parent().unwrap().join("no/such/dir/x.json");
+        let func = files();
+        let missing = func.file.parent().unwrap().join("no/such/dir/x.json");
         let err = write_atomic_mode(&missing, b"x", 0o600).unwrap_err();
         assert!(
             matches!(&err, FsError::Io { path, .. } if *path == missing),
@@ -256,9 +256,9 @@ mod tests {
 
     #[test]
     fn read_json_tells_missing_from_present() {
-        let f = files();
-        assert_eq!(read_json::<Value>(&f.file).unwrap(), None);
-        write_json(&f.file, &json!([1, 2])).unwrap();
-        assert_eq!(read_json::<Value>(&f.file).unwrap(), Some(json!([1, 2])));
+        let func = files();
+        assert_eq!(read_json::<Value>(&func.file).unwrap(), None);
+        write_json(&func.file, &json!([1, 2])).unwrap();
+        assert_eq!(read_json::<Value>(&func.file).unwrap(), Some(json!([1, 2])));
     }
 }

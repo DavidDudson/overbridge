@@ -11,6 +11,10 @@ cognitive-complexity-threshold = 20
 enum-variant-size-threshold = 128
 max-fn-params-bools = 1
 
+# No single-character names: min_ident_chars flags length <= 1, and the default allow-list (i, j, x, ...) is emptied.
+min-ident-chars-threshold = 1
+allowed-idents-below-min-chars = []
+
 disallowed-methods = [
   { path = "std::env::set_var", reason = "racy and unsafe in edition 2024; pass config explicitly" },
   { path = "std::env::remove_var", reason = "racy and unsafe in edition 2024; pass config explicitly" },

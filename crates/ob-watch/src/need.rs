@@ -33,8 +33,8 @@ pub struct Need {
     pub text: String,
 }
 
-fn plural(n: u64) -> &'static str {
-    if n == 1 { "" } else { "s" }
+fn plural(count: u64) -> &'static str {
+    if count == 1 { "" } else { "s" }
 }
 
 /// The needs of one PR, none when it has none. `main` marks checks also red on the default branch; a held `draft` has no conflict, CI or behind need.
@@ -54,16 +54,16 @@ pub fn needs_of(row: &PrFacts, main: Option<&MainBreak>, draft: DraftHold) -> Ve
 
     if row.ci.as_deref() == Some("failure") && !held {
         let failing = row.failing.as_deref().unwrap_or(&[]);
-        let red = main.map_or(&[][..], |m| m.failing.as_slice());
+        let red = main.map_or(&[][..], |main| main.failing.as_slice());
         let (shared, own): (Vec<&String>, Vec<&String>) =
-            failing.iter().partition(|f| red.contains(*f));
+            failing.iter().partition(|failing| red.contains(*failing));
         let join = |list: &[&String]| {
             list.iter()
-                .map(|s| s.as_str())
+                .map(|text| text.as_str())
                 .collect::<Vec<_>>()
                 .join(", ")
         };
-        let branch = main.map_or("the default branch", |m| m.branch.as_str());
+        let branch = main.map_or("the default branch", |main| main.branch.as_str());
         let parts: Vec<String> = [
             (!own.is_empty()).then(|| format!("failing checks: {}", join(&own))),
             (!shared.is_empty())
@@ -136,13 +136,13 @@ pub fn without_main_only(
     checks_cut: bool,
     main: Option<&MainBreak>,
 ) -> Vec<Need> {
-    let main_failing = main.map_or(&[][..], |m| m.failing.as_slice());
+    let main_failing = main.map_or(&[][..], |main| main.failing.as_slice());
     if !fails_only_with_main(failing, checks_cut, main_failing) {
         return needs.to_vec();
     }
     needs
         .iter()
-        .filter(|n| n.kind != NeedKind::Ci)
+        .filter(|count| count.kind != NeedKind::Ci)
         .cloned()
         .collect()
 }
@@ -153,7 +153,7 @@ pub fn need_hash(per_pr: &[(u64, Vec<Need>)]) -> String {
         .iter()
         .filter(|(_, needs)| !needs.is_empty())
         .map(|(pr, needs)| {
-            let mut keys: Vec<&str> = needs.iter().map(|n| n.key.as_str()).collect();
+            let mut keys: Vec<&str> = needs.iter().map(|count| count.key.as_str()).collect();
             keys.sort_unstable();
             format!("{pr}:{}", keys.join("|"))
         })
@@ -162,7 +162,7 @@ pub fn need_hash(per_pr: &[(u64, Vec<Need>)]) -> String {
     Sha1::digest(text.as_bytes())
         .iter()
         .take(6)
-        .flat_map(|b| [b >> 4, b & 0xf])
+        .flat_map(|byte| [byte >> 4, byte & 0xf])
         .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
         .collect()
 }
@@ -173,13 +173,13 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     fn names(list: &[&str]) -> Vec<String> {
-        list.iter().map(|s| (*s).to_owned()).collect()
+        list.iter().map(|text| (*text).to_owned()).collect()
     }
 
     fn texts(needs: &[Need]) -> Vec<String> {
         needs
             .iter()
-            .map(|n| format!("{}={}", n.key, n.text))
+            .map(|count| format!("{}={}", count.key, count.text))
             .collect()
     }
 
@@ -268,7 +268,7 @@ mod tests {
         assert_eq!(
             needs_of(&conflicting, None, DraftHold::Open)
                 .iter()
-                .map(|n| n.kind)
+                .map(|count| count.kind)
                 .collect::<Vec<_>>(),
             [NeedKind::Conflict]
         );
@@ -289,7 +289,7 @@ mod tests {
         let needs = needs_of(&row, Some(&main), DraftHold::Open);
         let kept = without_main_only(&needs, &names(&["test"]), false, Some(&main));
         assert_eq!(
-            kept.iter().map(|n| n.kind).collect::<Vec<_>>(),
+            kept.iter().map(|count| count.kind).collect::<Vec<_>>(),
             [NeedKind::Threads]
         );
         assert_eq!(
@@ -305,10 +305,10 @@ mod tests {
             key: key.into(),
             text: String::new(),
         };
-        let a = need_hash(&[(7, vec![need("b"), need("a")]), (8, vec![])]);
-        let b = need_hash(&[(7, vec![need("a"), need("b")])]);
-        assert_eq!(a, b);
+        let first_hash = need_hash(&[(7, vec![need("b"), need("a")]), (8, vec![])]);
+        let second_hash = need_hash(&[(7, vec![need("a"), need("b")])]);
+        assert_eq!(first_hash, second_hash);
         // `printf '7:a|b' | sha1sum`, first 12 hex chars
-        assert_eq!(a, "fb21ce5cd74e");
+        assert_eq!(first_hash, "fb21ce5cd74e");
     }
 }

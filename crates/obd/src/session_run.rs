@@ -47,8 +47,8 @@ pub struct SessionHandle {
 }
 
 impl std::fmt::Debug for SessionHandle {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SessionHandle").finish_non_exhaustive()
+    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file.debug_struct("SessionHandle").finish_non_exhaustive()
     }
 }
 
@@ -70,7 +70,7 @@ impl SessionHandle {
     /// Whether any session runs or is being supervised: the daemon must not idle-exit under it.
     #[must_use]
     pub fn busy(&self) -> bool {
-        self.host.busy() || self.supervised.lock().is_ok_and(|s| !s.is_empty())
+        self.host.busy() || self.supervised.lock().is_ok_and(|text| !text.is_empty())
     }
 
     /// Ask every session to stop (the daemon is going away on purpose).
@@ -98,9 +98,9 @@ pub(crate) fn next_step(
     first: &[String],
     can_resume: bool,
 ) -> Next {
-    if let Some(r) = request {
+    if let Some(reply) = request {
         return Next::Start {
-            extra: launch_args(&relaunch_extra(r), can_resume, first),
+            extra: launch_args(&relaunch_extra(reply), can_resume, first),
             streak: 0,
             delay: Duration::ZERO,
         };
@@ -125,7 +125,7 @@ pub fn ended_for_good(meta: &Path, ws: &str) -> bool {
     let file = meta.join("agent").join(format!("{ws}.json"));
     let Some(record) = std::fs::read_to_string(file)
         .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|time| serde_json::from_str::<Value>(&time).ok())
     else {
         return false;
     };
@@ -163,8 +163,8 @@ async fn supervise(handle: SessionHandle, body: SpawnBody, sup: Supervise) {
             break;
         };
         let child = session.pid().unwrap_or(0);
-        if let Err(e) = write_launcher(&sup.meta, &sup.ws, Launcher { pid: child, child }) {
-            tracing::warn!(session = %id, error = %e, "could not record the launcher; stop and relaunch cannot find the agent");
+        if let Err(err) = write_launcher(&sup.meta, &sup.ws, Launcher { pid: child, child }) {
+            tracing::warn!(session = %id, error = %err, "could not record the launcher; stop and relaunch cannot find the agent");
         }
         let mut asked: Option<Instant> = None;
         while session.running() {
@@ -189,7 +189,7 @@ async fn supervise(handle: SessionHandle, body: SpawnBody, sup: Supervise) {
             elapsed: started.elapsed(),
             streak,
             ended_for_good: ended_for_good(&sup.meta, &sup.ws),
-            signal: session.exit().and_then(|e| e.signal),
+            signal: session.exit().and_then(|err| err.signal),
         };
         let request = take_relaunch_request(&sup.meta, &sup.ws, now_ms());
         let Next::Start {
@@ -211,12 +211,12 @@ async fn supervise(handle: SessionHandle, body: SpawnBody, sup: Supervise) {
             match handle.host.spawn(&id, &spec, body.size()) {
                 Ok(_) => break,
                 Err(PtyError::Exists(_)) => return finish(&handle, &id),
-                Err(e) => {
+                Err(err) => {
                     let failed = restart_after(started.elapsed(), streak);
                     streak = failed.streak;
                     delay = failed.delay.max(SPAWN_RETRY);
                     extra = first.clone();
-                    tracing::warn!(session = %id, error = %e, "the agent did not start; trying again");
+                    tracing::warn!(session = %id, error = %err, "the agent did not start; trying again");
                 }
             }
         }
@@ -225,8 +225,8 @@ async fn supervise(handle: SessionHandle, body: SpawnBody, sup: Supervise) {
 }
 
 fn finish(handle: &SessionHandle, id: &str) {
-    if let Ok(mut s) = handle.supervised.lock() {
-        s.remove(id);
+    if let Ok(mut text) = handle.supervised.lock() {
+        text.remove(id);
     }
 }
 
@@ -234,12 +234,12 @@ fn error(status: u16, message: &str) -> Reply {
     Reply::json(status, &json!({ "error": message }))
 }
 
-fn pty_error(e: &PtyError) -> Reply {
-    error(status_of(e), &e.to_string())
+fn pty_error(err: &PtyError) -> Reply {
+    error(status_of(err), &err.to_string())
 }
 
-fn json_body<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, Reply> {
-    serde_json::from_slice(bytes).map_err(|e| error(400, &format!("bad body: {e}")))
+fn json_body<Item: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<Item, Reply> {
+    serde_json::from_slice(bytes).map_err(|err| error(400, &format!("bad body: {err}")))
 }
 
 /// Answer every call but `attach`, which streams.
@@ -248,37 +248,37 @@ pub fn answer(handle: &SessionHandle, call: &Call, bytes: &[u8]) -> Reply {
         Call::Spawn => spawn(handle, bytes),
         Call::List => Reply::json(
             200,
-            &json!({ "sessions": handle.host.list().iter().map(|s| json!({
-                "id": s.id,
-                "pid": s.pid,
-                "running": s.exit.is_none(),
-                "supervised": handle.supervised.lock().is_ok_and(|m| m.contains(&s.id)),
-                "exit": s.exit.as_ref().map(exit_json),
+            &json!({ "sessions": handle.host.list().iter().map(|text| json!({
+                "id": text.id,
+                "pid": text.pid,
+                "running": text.exit.is_none(),
+                "supervised": handle.supervised.lock().is_ok_and(|item| item.contains(&text.id)),
+                "exit": text.exit.as_ref().map(exit_json),
             })).collect::<Vec<_>>() }),
         ),
         Call::Attach(_) => error(400, "attach streams"),
-        Call::Input(id) => with_session(handle, id, |s| s.write(bytes)),
+        Call::Input(id) => with_session(handle, id, |text| text.write(bytes)),
         Call::Resize(id) => match json_body::<ResizeBody>(bytes) {
-            Ok(b) => with_session(handle, id, |s| {
-                s.resize(ob_pty::Size {
-                    rows: b.rows,
-                    cols: b.cols,
+            Ok(right) => with_session(handle, id, |text| {
+                text.resize(ob_pty::Size {
+                    rows: right.rows,
+                    cols: right.cols,
                 })
             }),
-            Err(r) => r,
+            Err(reply) => reply,
         },
         Call::Signal(id) => match json_body::<SignalBody>(bytes) {
-            Ok(b) => with_session(handle, id, |s| {
-                s.signal(match b.signal {
+            Ok(right) => with_session(handle, id, |text| {
+                text.signal(match right.signal {
                     SignalName::Term => Signal::Term,
                     SignalName::Kill => Signal::Kill,
                 })
             }),
-            Err(r) => r,
+            Err(reply) => reply,
         },
         Call::Reap(id) => match handle.host.reap(id) {
             Ok(()) => Reply::json(200, &json!({ "ok": true })),
-            Err(e) => pty_error(&e),
+            Err(err) => pty_error(&err),
         },
     }
 }
@@ -286,30 +286,30 @@ pub fn answer(handle: &SessionHandle, call: &Call, bytes: &[u8]) -> Reply {
 fn with_session(
     handle: &SessionHandle,
     id: &str,
-    f: impl FnOnce(&ob_pty::Session) -> Result<(), PtyError>,
+    file: impl FnOnce(&ob_pty::Session) -> Result<(), PtyError>,
 ) -> Reply {
-    match handle.host.get(id).and_then(|s| f(&s)) {
+    match handle.host.get(id).and_then(|text| file(&text)) {
         Ok(()) => Reply::json(200, &json!({ "ok": true })),
-        Err(e) => pty_error(&e),
+        Err(err) => pty_error(&err),
     }
 }
 
 fn spawn(handle: &SessionHandle, bytes: &[u8]) -> Reply {
     let body: SpawnBody = match json_body(bytes) {
-        Ok(b) => b,
-        Err(r) => return r,
+        Ok(right) => right,
+        Err(reply) => return reply,
     };
     if !crate::session_route::valid_id(&body.id) {
         return error(400, "bad session id");
     }
     let spec = body.spec();
     let session = match handle.host.spawn(&body.id, &spec, body.size()) {
-        Ok(s) => s,
-        Err(e) => return pty_error(&e),
+        Ok(text) => text,
+        Err(err) => return pty_error(&err),
     };
     if let Some(sup) = body.supervise.clone() {
-        if let Ok(mut s) = handle.supervised.lock() {
-            s.insert(body.id.clone());
+        if let Ok(mut text) = handle.supervised.lock() {
+            text.insert(body.id.clone());
         }
         tokio::spawn(supervise(handle.clone(), body.clone(), sup));
     }
@@ -319,7 +319,7 @@ fn spawn(handle: &SessionHandle, bytes: &[u8]) -> Reply {
 
 /// The attach stream of `id`: the replay, then live output, then the exit frame. The session does not care if the client leaves.
 pub fn attach(handle: &SessionHandle, id: &str) -> Result<AttachStream, Reply> {
-    let session = handle.host.get(id).map_err(|e| pty_error(&e))?;
+    let session = handle.host.get(id).map_err(|err| pty_error(&err))?;
     let attached = session.attach();
     let (tx, rx) = mpsc::channel::<Bytes>(BACKLOG);
     if !attached.replay.is_empty() {
@@ -331,7 +331,7 @@ pub fn attach(handle: &SessionHandle, id: &str) -> Result<AttachStream, Reply> {
         .spawn(move || {
             while let Ok(event) = attached.events.recv() {
                 let (bytes, last) = match event {
-                    Event::Output(b) => (frame(TAG_OUTPUT, &b), false),
+                    Event::Output(right) => (frame(TAG_OUTPUT, &right), false),
                     Event::Exit(info) => (exit_frame(&info), true),
                 };
                 if tx.blocking_send(bytes).is_err() || last {
@@ -339,7 +339,7 @@ pub fn attach(handle: &SessionHandle, id: &str) -> Result<AttachStream, Reply> {
                 }
             }
         })
-        .map_err(|e| error(500, &e.to_string()))?;
+        .map_err(|err| error(500, &err.to_string()))?;
 
     Ok(AttachStream { rx })
 }
@@ -362,7 +362,9 @@ impl Body for AttachStream {
         mut self: std::pin::Pin<&mut Self>,
         cx: &mut std::task::Context<'_>,
     ) -> std::task::Poll<Option<Result<Frame<Bytes>, Self::Error>>> {
-        self.rx.poll_recv(cx).map(|o| o.map(|b| Ok(Frame::data(b))))
+        self.rx
+            .poll_recv(cx)
+            .map(|item| item.map(|right| Ok(Frame::data(right))))
     }
 }
 
@@ -384,7 +386,7 @@ mod tests {
 
     fn start(extra: &[&str], streak: u32, delay_s: u64) -> Next {
         Next::Start {
-            extra: extra.iter().map(|s| (*s).to_owned()).collect(),
+            extra: extra.iter().map(|text| (*text).to_owned()).collect(),
             streak,
             delay: Duration::from_secs(delay_s),
         }
@@ -399,20 +401,20 @@ mod tests {
     #[case::terminated(facts(60, 0, false, Some("SIGTERM")), Next::Stop)]
     #[case::killed(facts(60, 0, false, Some("SIGKILL")), Next::Stop)]
     #[case::crashed_restarts(facts(60, 0, false, Some("SIGSEGV")), start(&["--continue"], 0, 0))]
-    fn the_exit_policy_decides_the_next_step(#[case] f: ExitFacts, #[case] want: Next) {
-        assert_eq!(next_step(None, &f, &[], true), want);
+    fn the_exit_policy_decides_the_next_step(#[case] file: ExitFacts, #[case] want: Next) {
+        assert_eq!(next_step(None, &file, &[], true), want);
     }
 
     #[test]
     fn a_relaunch_request_beats_the_policy_and_resets_the_streak() {
-        let r = RelaunchRequest {
+        let reply = RelaunchRequest {
             session: SessionMode::Continue,
             prompt: "go".into(),
             requested_at_ms: 0,
         };
 
         assert_eq!(
-            next_step(Some(&r), &facts(1, 2, true, Some("SIGTERM")), &[], true),
+            next_step(Some(&reply), &facts(1, 2, true, Some("SIGTERM")), &[], true),
             start(&["--continue", "--", "go"], 0, 0)
         );
     }
@@ -457,13 +459,13 @@ mod tests {
         .to_string()
     }
 
-    async fn wait_for_lines(file: &Path, n: usize) {
+    async fn wait_for_lines(file: &Path, num: usize) {
         tokio::time::timeout(Duration::from_secs(30), async {
             while std::fs::read_to_string(file)
                 .unwrap_or_default()
                 .lines()
                 .count()
-                < n
+                < num
             {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
@@ -475,11 +477,11 @@ mod tests {
     async fn first_output(stream: &mut AttachStream, want: &str) -> String {
         let mut text = String::new();
         while !text.contains(want) {
-            let b = tokio::time::timeout(Duration::from_secs(20), stream.rx.recv())
+            let right = tokio::time::timeout(Duration::from_secs(20), stream.rx.recv())
                 .await
                 .unwrap()
                 .unwrap();
-            text.push_str(&String::from_utf8_lossy(&b[5..]));
+            text.push_str(&String::from_utf8_lossy(&right[5..]));
         }
         text
     }
@@ -652,8 +654,8 @@ mod tests {
             .unwrap();
         let launcher = tokio::time::timeout(Duration::from_secs(20), async {
             loop {
-                if let Some(l) = ob_pty::supervise::read_launcher(&meta, "w") {
-                    return l;
+                if let Some(line) = ob_pty::supervise::read_launcher(&meta, "w") {
+                    return line;
                 }
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }

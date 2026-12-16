@@ -18,17 +18,18 @@ pub fn is_github_item(url: &str) -> bool {
         return false;
     };
     let parts: Vec<&str> = rest.split('/').collect();
-    let name_ok = |s: &str| {
-        !s.is_empty()
-            && s.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+    let name_ok = |text: &str| {
+        !text.is_empty()
+            && text
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-'))
     };
-    matches!(parts.as_slice(), [owner, repo, kind, n]
+    matches!(parts.as_slice(), [owner, repo, kind, number]
         if name_ok(owner)
             && name_ok(repo)
             && matches!(*kind, "issues" | "pull")
-            && !n.is_empty()
-            && n.bytes().all(|b| b.is_ascii_digit()))
+            && !number.is_empty()
+            && number.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 // `publishedAt` is when a review or comment became visible; a pending review was created earlier and has none yet
@@ -38,7 +39,7 @@ const TEXT: &str = "author{login} body createdAt publishedAt";
 #[must_use]
 pub fn mention_query(count: usize) -> String {
     let vars = (0..count)
-        .map(|i| format!("$u{i}:URI!"))
+        .map(|index| format!("$u{index}:URI!"))
         .collect::<Vec<_>>()
         .join(",");
     let block = |inner: &str| format!("{{nodes{{{inner}}}}}");
@@ -48,7 +49,7 @@ pub fn mention_query(count: usize) -> String {
         "...on Issue{{{comments50}}} ...on PullRequest{{{comments50} reviews(last:30){reviews}}}"
     );
     let items = (0..count)
-        .map(|i| format!("m{i}:resource(url:$u{i}){{{item}}}"))
+        .map(|index| format!("m{index}:resource(url:$u{index}){{{item}}}"))
         .collect::<Vec<_>>()
         .join(" ");
     format!("query({vars}){{{items}}}")
@@ -60,21 +61,21 @@ pub fn mention_variables(urls: &[String]) -> Value {
     Value::Object(
         urls.iter()
             .enumerate()
-            .map(|(i, u)| (format!("u{i}"), Value::String(u.clone())))
+            .map(|(index, url)| (format!("u{index}"), Value::String(url.clone())))
             .collect::<Map<String, Value>>(),
     )
 }
 
-fn is_word(c: char) -> bool {
-    c.is_ascii_alphanumeric() || c == '_'
+fn is_word(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || ch == '_'
 }
 
 /// A regex `/i` (no `u` flag) canonical form: the upper-case letter when it is one char, and not an ASCII letter from a non-ASCII one.
-fn canon(c: char) -> char {
-    let mut up = c.to_uppercase();
+fn canon(ch: char) -> char {
+    let mut up = ch.to_uppercase();
     match (up.next(), up.next()) {
-        (Some(u), None) if !(u32::from(c) >= 128 && u32::from(u) < 128) => u,
-        _ => c,
+        (Some(upper), None) if !(u32::from(ch) >= 128 && u32::from(upper) < 128) => upper,
+        _ => ch,
     }
 }
 
@@ -83,19 +84,26 @@ fn canon(c: char) -> char {
 pub fn mentions_user(body: &str, login: &str) -> bool {
     let chars: Vec<char> = body.chars().collect();
     let name: Vec<char> = login.chars().collect();
-    chars.iter().enumerate().any(|(i, c)| {
-        if *c != '@' {
+    chars.iter().enumerate().any(|(index, check)| {
+        if *check != '@' {
             return false;
         }
-        let before_ok = i
+        let before_ok = index
             .checked_sub(1)
-            .and_then(|p| chars.get(p))
-            .is_none_or(|b| !(is_word(*b) || matches!(b, '/' | '.' | '@' | '-')));
-        let end = i + 1 + name.len();
-        let same = chars
-            .get(i + 1..end)
-            .is_some_and(|w| w.iter().zip(&name).all(|(a, b)| canon(*a) == canon(*b)));
-        before_ok && same && chars.get(end).is_none_or(|n| !(is_word(*n) || *n == '-'))
+            .and_then(|part| chars.get(part))
+            .is_none_or(|byte| !(is_word(*byte) || matches!(byte, '/' | '.' | '@' | '-')));
+        let end = index + 1 + name.len();
+        let same = chars.get(index + 1..end).is_some_and(|window| {
+            window
+                .iter()
+                .zip(&name)
+                .all(|(first, second)| canon(*first) == canon(*second))
+        });
+        before_ok
+            && same
+            && chars
+                .get(end)
+                .is_none_or(|number| !(is_word(*number) || *number == '-'))
     })
 }
 
@@ -107,18 +115,18 @@ struct Text {
 
 fn nodes(connection: Option<&Value>) -> Vec<&Value> {
     connection
-        .and_then(|c| c.get("nodes"))
+        .and_then(|node| node.get("nodes"))
         .and_then(Value::as_array)
-        .map_or_default(|l| l.iter().filter(|n| n.is_object()).collect())
+        .map_or_default(|line| line.iter().filter(|node| node.is_object()).collect())
 }
 
-fn text_of(n: &Value) -> Text {
-    let s = |v: Option<&Value>| v.and_then(Value::as_str).map(str::to_owned);
+fn text_of(number: &Value) -> Text {
+    let text = |value: Option<&Value>| value.and_then(Value::as_str).map(str::to_owned);
     Text {
-        author: s(n.pointer("/author/login")).unwrap_or_default(),
-        body: s(n.get("body")).unwrap_or_default(),
-        created_at: s(n.get("publishedAt"))
-            .or_else(|| s(n.get("createdAt")))
+        author: text(number.pointer("/author/login")).unwrap_or_default(),
+        body: text(number.get("body")).unwrap_or_default(),
+        created_at: text(number.get("publishedAt"))
+            .or_else(|| text(number.get("createdAt")))
             .unwrap_or_default(),
     }
 }
@@ -128,26 +136,26 @@ fn texts_of(item: &Value) -> Vec<Text> {
     let reviews = nodes(item.get("reviews"));
     let mut all = nodes(item.get("comments"));
     all.extend(reviews.iter().copied());
-    all.extend(reviews.iter().flat_map(|r| nodes(r.get("comments"))));
+    all.extend(reviews.iter().flat_map(|node| nodes(node.get("comments"))));
     all.into_iter().map(text_of).collect()
 }
 
 fn newest_mention(texts: &[Text], me: &str) -> Option<String> {
     let lowered = me.to_lowercase();
     let mut best: Option<(u64, &str)> = None;
-    for t in texts {
-        if t.author.to_lowercase() == lowered
-            || t.created_at.is_empty()
-            || !mentions_user(&t.body, me)
+    for text in texts {
+        if text.author.to_lowercase() == lowered
+            || text.created_at.is_empty()
+            || !mentions_user(&text.body, me)
         {
             continue;
         }
-        let at = parse_utc(&t.created_at).unwrap_or(0);
-        if best.is_none_or(|(b, _)| at > b) {
-            best = Some((at, &t.created_at));
+        let at = parse_utc(&text.created_at).unwrap_or(0);
+        if best.is_none_or(|(byte, _)| at > byte) {
+            best = Some((at, &text.created_at));
         }
     }
-    best.map(|(_, s)| s.to_owned())
+    best.map(|(_, text)| text.to_owned())
 }
 
 /// The mentions in one reply, by URL. An item GitHub returned null for (deleted, or out of reach) has none; a reply with no
@@ -160,19 +168,19 @@ pub fn parse_mention_reply(
     urls: &[String],
     me: &str,
 ) -> Result<BTreeMap<String, String>, String> {
-    let Some(data) = reply.get("data").filter(|d| d.is_object()) else {
+    let Some(data) = reply.get("data").filter(|data| data.is_object()) else {
         return Err(reply
             .pointer("/errors/0/message")
             .and_then(Value::as_str)
-            .filter(|m| !m.is_empty())
+            .filter(|matched| !matched.is_empty())
             .unwrap_or("GitHub reply to the mention scan had no data")
             .to_owned());
     };
     let mut found = BTreeMap::new();
-    for (i, url) in urls.iter().enumerate() {
+    for (index, url) in urls.iter().enumerate() {
         let at = data
-            .get(format!("m{i}"))
-            .filter(|n| n.is_object())
+            .get(format!("m{index}"))
+            .filter(|node| node.is_object())
             .and_then(|item| newest_mention(&texts_of(item), me));
         if let Some(at) = at {
             found.insert(url.clone(), at);
@@ -185,8 +193,8 @@ pub fn parse_mention_reply(
 ///
 /// # Errors
 /// The text of a page that failed with no data.
-pub async fn scan_mentions<G: GraphQl>(
-    gql: &G,
+pub async fn scan_mentions<Gql: GraphQl>(
+    gql: &Gql,
     urls: &[String],
     me: &str,
 ) -> Result<BTreeMap<String, String>, String> {
@@ -195,7 +203,7 @@ pub async fn scan_mentions<G: GraphQl>(
         let reply = gql
             .query(&mention_query(page.len()), &mention_variables(page), false)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|err| err.to_string())?;
         found.extend(parse_mention_reply(&reply, page, me)?);
     }
     Ok(found)
@@ -208,7 +216,10 @@ mod tests {
 
     #[test]
     fn the_variables_hold_each_url_by_position() {
-        let v = mention_variables(&["https://github.com/o/r/pull/1".into(), "b".into()]);
-        assert_eq!(v, json!({"u0": "https://github.com/o/r/pull/1", "u1": "b"}));
+        let value = mention_variables(&["https://github.com/o/r/pull/1".into(), "b".into()]);
+        assert_eq!(
+            value,
+            json!({"u0": "https://github.com/o/r/pull/1", "u1": "b"})
+        );
     }
 }

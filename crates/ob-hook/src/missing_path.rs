@@ -69,7 +69,7 @@ impl PathFs for RealFs {
             |entries| {
                 entries
                     .filter_map(Result::ok)
-                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
                     .collect()
             },
         )
@@ -85,16 +85,16 @@ const MAX_SCANNED: usize = 500;
 /// The most trailing path segments tried under a repo.
 const MAX_TAIL_SEGMENTS: usize = 6;
 
-fn edit_distance(a: &[u16], b: &[u16]) -> usize {
-    let mut prev: Vec<usize> = (0..=b.len()).collect();
+fn edit_distance(left: &[u16], right: &[u16]) -> usize {
+    let mut prev: Vec<usize> = (0..=right.len()).collect();
 
-    for (i, ca) in a.iter().enumerate() {
-        let mut row = vec![i + 1];
+    for (index, ca) in left.iter().enumerate() {
+        let mut row = vec![index + 1];
 
-        for (j, cb) in b.iter().enumerate() {
-            let up = prev.get(j + 1).copied().unwrap_or(0) + 1;
-            let left = row.get(j).copied().unwrap_or(0) + 1;
-            let diag = prev.get(j).copied().unwrap_or(0) + usize::from(ca != cb);
+        for (column, cb) in right.iter().enumerate() {
+            let up = prev.get(column + 1).copied().unwrap_or(0) + 1;
+            let left = row.get(column).copied().unwrap_or(0) + 1;
+            let diag = prev.get(column).copied().unwrap_or(0) + usize::from(ca != cb);
 
             row.push(up.min(left).min(diag));
         }
@@ -102,11 +102,11 @@ fn edit_distance(a: &[u16], b: &[u16]) -> usize {
         prev = row;
     }
 
-    prev.get(b.len()).copied().unwrap_or(0)
+    prev.get(right.len()).copied().unwrap_or(0)
 }
 
-fn units(s: &str) -> Vec<u16> {
-    s.encode_utf16().collect()
+fn units(text: &str) -> Vec<u16> {
+    text.encode_utf16().collect()
 }
 
 /// The entry closest to `name` (case aside, or one edit per three letters), if any is close.
@@ -124,7 +124,7 @@ pub(crate) fn nearest<'a>(name: &str, entries: &'a [String]) -> Option<&'a str> 
             edit_distance(&lower_units, &units(&entry_lower))
         };
 
-        if edits <= limit && best.is_none_or(|(_, b)| edits < b) {
+        if edits <= limit && best.is_none_or(|(_, right)| edits < right) {
             best = Some((entry.as_str(), edits));
         }
     }
@@ -143,10 +143,10 @@ fn inside(path: &str, dir: &str) -> bool {
 
 /// The same trailing segments under a repo worktree: a path typed for the wrong checkout or with a stray prefix.
 fn under_repos(abs: &str, repos: &[String], fs: &dyn PathFs) -> Option<String> {
-    let parts: Vec<&str> = abs.split('/').filter(|p| !p.is_empty()).collect();
+    let parts: Vec<&str> = abs.split('/').filter(|part| !part.is_empty()).collect();
 
-    for n in (2..=parts.len().min(MAX_TAIL_SEGMENTS)).rev() {
-        let tail = parts.get(parts.len() - n..).unwrap_or(&[]);
+    for count in (2..=parts.len().min(MAX_TAIL_SEGMENTS)).rev() {
+        let tail = parts.get(parts.len() - count..).unwrap_or(&[]);
 
         for repo in repos {
             let mut pieces: Vec<&str> = vec![repo.as_str()];
@@ -197,7 +197,7 @@ pub(crate) fn missing_path(path: &str, scope: &PathScope, fs: &dyn PathFs) -> Op
     }
 
     let found = under_repos(&abs, &scope.repos, fs);
-    let outside = !scope.roots.iter().any(|r| inside(&abs, r));
+    let outside = !scope.roots.iter().any(|root| inside(&abs, root));
     // a relative or outside path keeps that cause even when a nearer match is found
     let forced = if !absolute {
         Some(Cause::Relative)
@@ -280,13 +280,13 @@ pub(crate) fn scope_for(root: &str, ws: &str, cwd: Option<&str>, fs: &dyn PathFs
     let repos = fs
         .list(&dir)
         .into_iter()
-        .filter(|n| !n.starts_with('.') && fs.exists(&join(&[&dir, n, ".git"])))
-        .map(|n| join(&[&dir, &n]))
+        .filter(|name| !name.starts_with('.') && fs.exists(&join(&[&dir, name, ".git"])))
+        .map(|number| join(&[&dir, &number]))
         .collect();
 
     PathScope {
         cwd: cwd
-            .filter(|c| !c.is_empty())
+            .filter(|text| !text.is_empty())
             .map_or_else(|| dir.clone(), str::to_owned),
         roots: vec![dir, join(&[root, ".overbridge", "tmp", ws])],
         repos,

@@ -56,7 +56,7 @@ pub trait ReapEffects {
 /// The effects a pass needs, so a test can fake them: anything that has both parts.
 pub trait ReapDeps: ReapRead + ReapEffects {}
 
-impl<T: ReapRead + ReapEffects> ReapDeps for T {}
+impl<Item: ReapRead + ReapEffects> ReapDeps for Item {}
 
 /// What a pass reads besides its effects.
 #[derive(Debug, Clone, Copy)]
@@ -72,8 +72,10 @@ pub struct ReapInput<'a> {
 #[must_use]
 pub fn is_workspace_name(name: &str) -> bool {
     let mut chars = name.chars();
-    chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    chars
+        .next()
+        .is_some_and(|item| item.is_ascii_alphanumeric())
+        && chars.all(|item| item.is_ascii_alphanumeric() || matches!(item, '.' | '_' | '-'))
 }
 
 /// One pass: kill processes left by gone workspaces.
@@ -81,7 +83,7 @@ pub fn reap(input: &ReapInput<'_>, deps: &mut dyn ReapDeps) -> ReapReport {
     let by_pid = by_pid_of(input.procs);
     let keep: HashSet<u32> = ancestry(&by_pid, input.self_pid)
         .iter()
-        .map(|p| p.pid)
+        .map(|item| item.pid)
         .collect();
     let known = deps.known();
     let orphans = known.as_ref().map_or_else(Vec::new, |known| {
@@ -97,7 +99,7 @@ pub fn reap(input: &ReapInput<'_>, deps: &mut dyn ReapDeps) -> ReapReport {
     if !input.dry_run {
         let pids: Vec<u32> = orphans
             .iter()
-            .flat_map(|o| o.pids.iter().copied())
+            .flat_map(|entry| entry.pids.iter().copied())
             .collect();
         deps.kill(&pids);
     }
@@ -113,7 +115,7 @@ pub fn reap(input: &ReapInput<'_>, deps: &mut dyn ReapDeps) -> ReapReport {
     let mut seen = HashSet::new();
     let candidates: Vec<String> = orphans
         .iter()
-        .map(|o| o.ws.clone())
+        .map(|entry| entry.ws.clone())
         .chain(retries)
         .filter(|ws| seen.insert(ws.clone()))
         .filter(|ws| is_workspace_name(ws) && deps.folder_exists(ws) && !deps.holds_workspace(ws))
@@ -139,7 +141,7 @@ pub fn reap(input: &ReapInput<'_>, deps: &mut dyn ReapDeps) -> ReapReport {
         }
     }
     deps.prune();
-    let pending: Vec<String> = failed.iter().map(|f| f.ws.clone()).collect();
+    let pending: Vec<String> = failed.iter().map(|file| file.ws.clone()).collect();
     deps.set_pending(&pending);
 
     ReapReport {
@@ -161,17 +163,17 @@ pub fn log_lines(report: &ReapReport, reaped_dir: &str) -> Vec<String> {
     report
         .orphans
         .iter()
-        .map(|o| format!("gone workspace {} pids={}", o.ws, join(&o.pids)))
+        .map(|item| format!("gone workspace {} pids={}", item.ws, join(&item.pids)))
         .chain(
             report
                 .husks
                 .iter()
                 .map(|ws| format!("moved the folder of gone workspace {ws} to {reaped_dir}")),
         )
-        .chain(report.failed.iter().map(|f| {
+        .chain(report.failed.iter().map(|file| {
             format!(
                 "could not move the folder of gone workspace {}: {}",
-                f.ws, f.error
+                file.ws, file.error
             )
         }))
         .collect()
@@ -188,7 +190,7 @@ pub struct TmpFile {
 pub fn tmp_pid(name: &str) -> Option<u32> {
     let stem = name.strip_suffix(".tmp")?;
     let (_, digits) = stem.rsplit_once('.')?;
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+    if digits.is_empty() || !digits.bytes().all(|right| right.is_ascii_digit()) {
         return None;
     }
     digits.parse().ok()
@@ -201,7 +203,9 @@ pub fn dead_tmp_files(files: &[TmpFile], alive: &dyn Fn(u32) -> bool, now_ms: f6
     let grace = TMP_GRACE_MS as f64;
     files
         .iter()
-        .filter(|f| now_ms - f.mtime_ms >= grace && tmp_pid(&f.name).is_some_and(|p| !alive(p)))
-        .map(|f| f.name.clone())
+        .filter(|file| {
+            now_ms - file.mtime_ms >= grace && tmp_pid(&file.name).is_some_and(|item| !alive(item))
+        })
+        .map(|file| file.name.clone())
         .collect()
 }

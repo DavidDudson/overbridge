@@ -102,7 +102,7 @@ mod tests {
 
     #[test]
     fn errors_name_the_problem() {
-        let above = Percent::try_from(150).err().map(|e| e.to_string());
+        let above = Percent::try_from(150).err().map(|err| err.to_string());
         assert_eq!(above.as_deref(), Some("150 is above 100 percent"), "above");
     }
 }

@@ -14,18 +14,18 @@ const BUDGET_MS: f64 = 20.0;
 
 fn main() -> Result<(), String> {
     let path = std::env::args().nth(1).ok_or("usage: bench <diff-file>")?;
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
+    let text = std::fs::read_to_string(&path).map_err(|err| format!("{path}: {err}"))?;
     let options = FocusOptions::default();
     let mut times: Vec<f64> = (0..RUNS)
         .map(|_| {
             let start = Instant::now();
-            let files = parse_diff(&text).and_then(|d| analyze(&d, &options));
+            let files = parse_diff(&text).and_then(|data| analyze(&data, &options));
             std::hint::black_box(&files);
 
             files.map(|_| start.elapsed().as_secs_f64() * 1000.0)
         })
         .collect::<Result<_, _>>()
-        .map_err(|e: ob_diff::DiffError| e.to_string())?;
+        .map_err(|entry: ob_diff::DiffError| entry.to_string())?;
 
     times.sort_by(f64::total_cmp);
     let (p50, p95) = (times[RUNS / 2], times[RUNS * 95 / 100]);

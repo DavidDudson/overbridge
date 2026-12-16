@@ -141,7 +141,7 @@ fn relaunch_argv_puts_the_prompt_after_the_separator() {
 
 #[test]
 fn ancestry_stops_at_init_loops_and_the_step_cap() {
-    let parents = |p: u32| match p {
+    let parents = |pid: u32| match pid {
         30 => Some(20),
         20 => Some(10),
         10 => Some(1),
@@ -149,11 +149,11 @@ fn ancestry_stops_at_init_loops_and_the_step_cap() {
     };
     assert_eq!(ancestry(30, parents), [30, 20, 10], "stops before pid 1");
     assert_eq!(
-        ancestry(5, |p| Some(if p == 5 { 6 } else { 5 })),
+        ancestry(5, |pid| Some(if pid == 5 { 6 } else { 5 })),
         [5, 6],
         "a loop ends the walk"
     );
-    assert_eq!(ancestry(1000, |p| Some(p + 1)).len(), 64, "capped");
+    assert_eq!(ancestry(1000, |pid| Some(pid + 1)).len(), 64, "capped");
     assert_eq!(ancestry(0, parents), Vec::<u32>::new(), "pid 0");
 }
 
@@ -190,7 +190,12 @@ fn stop_signals_the_supervisor_before_the_agent_and_only_the_living() {
     let meta = tempfile::tempdir().expect("tmp");
     write_launcher(meta.path(), "ws1", Launcher { pid: 10, child: 11 }).expect("write");
     let mut killed = Vec::new();
-    let pids = stop_launcher_procs(meta.path(), "ws1", |p| p != 11, |p| killed.push(p));
+    let pids = stop_launcher_procs(
+        meta.path(),
+        "ws1",
+        |candidate| candidate != 11,
+        |candidate| killed.push(candidate),
+    );
     assert_eq!((pids, killed), (vec![10], vec![10]), "dead agent skipped");
     assert!(
         stop_launcher_procs(meta.path(), "none", |_| true, |_| {}).is_empty(),

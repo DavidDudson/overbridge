@@ -52,7 +52,10 @@ impl TryFrom<PathBuf> for RelPath {
             Err(PathError::Empty)
         } else if raw.is_absolute() {
             Err(PathError::NotRelative(raw.display().to_string()))
-        } else if raw.components().any(|c| c == Component::ParentDir) {
+        } else if raw
+            .components()
+            .any(|component| component == Component::ParentDir)
+        {
             Err(PathError::Escapes(raw.display().to_string()))
         } else {
             Ok(Self(raw))
@@ -150,11 +153,11 @@ mod tests {
     fn errors_name_the_path() {
         let got: Vec<_> = ["x", "../x"]
             .iter()
-            .map(|s| {
-                s.parse::<AbsPath>()
+            .map(|raw| {
+                raw.parse::<AbsPath>()
                     .err()
-                    .or_else(|| s.parse::<RelPath>().err())
-                    .map(|e| e.to_string())
+                    .or_else(|| raw.parse::<RelPath>().err())
+                    .map(|err| err.to_string())
             })
             .collect();
         assert_eq!(
@@ -169,7 +172,7 @@ mod tests {
             "../x"
                 .parse::<RelPath>()
                 .err()
-                .map(|e| e.to_string())
+                .map(|err| err.to_string())
                 .as_deref(),
             Some("'../x' climbs out of its base with '..'"),
             "escape"

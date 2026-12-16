@@ -16,19 +16,21 @@ use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
 fn cases() -> Value {
-    let v: Value = serde_json::from_str(include_str!("../../../proto/fixtures/reap/cases.json"))
-        .expect("cases.json parses");
+    let value: Value =
+        serde_json::from_str(include_str!("../../../proto/fixtures/reap/cases.json"))
+            .expect("cases.json parses");
     for key in ["reap", "tmp"] {
-        assert!(!v[key].is_null(), "{key} has no cases");
+        assert!(!value[key].is_null(), "{key} has no cases");
     }
-    v
+    value
 }
 
-fn strings(v: &Value) -> Vec<String> {
-    v.as_array()
+fn strings(value: &Value) -> Vec<String> {
+    value
+        .as_array()
         .expect("a list")
         .iter()
-        .map(|s| s.as_str().expect("a string").to_owned())
+        .map(|text| text.as_str().expect("a string").to_owned())
         .collect()
 }
 
@@ -65,8 +67,8 @@ impl ReapRead for Fake {
 
 impl ReapEffects for Fake {
     fn remove_folder(&mut self, ws: &str) -> Result<(), PassError> {
-        if let Some(e) = self.move_fails.get(ws) {
-            return Err(e.clone().into());
+        if let Some(err) = self.move_fails.get(ws) {
+            return Err(err.clone().into());
         }
         self.removed.push(ws.to_owned());
         Ok(())
@@ -87,30 +89,30 @@ impl ReapEffects for Fake {
 
 #[test]
 fn passes_match_ts() {
-    for c in cases()["reap"].as_array().expect("list") {
-        let i = &c["input"];
-        let procs: Vec<ProcInfo> = serde_json::from_value(i["procs"].clone()).expect("procs");
+    for item in cases()["reap"].as_array().expect("list") {
+        let index = &item["input"];
+        let procs: Vec<ProcInfo> = serde_json::from_value(index["procs"].clone()).expect("procs");
         let mut fake = Fake {
-            known: i["known"]
+            known: index["known"]
                 .as_array()
-                .map(|_| strings(&i["known"]).into_iter().collect()),
-            folders: strings(&i["folders"]).into_iter().collect(),
-            holds: strings(&i["holds"]).into_iter().collect(),
-            pending: strings(&i["pending"]),
-            move_fails: i["moveFails"]
+                .map(|_| strings(&index["known"]).into_iter().collect()),
+            folders: strings(&index["folders"]).into_iter().collect(),
+            holds: strings(&index["holds"]).into_iter().collect(),
+            pending: strings(&index["pending"]),
+            move_fails: index["moveFails"]
                 .as_object()
                 .expect("map")
                 .iter()
-                .map(|(k, v)| (k.clone(), v.as_str().expect("text").to_owned()))
+                .map(|(key, value)| (key.clone(), value.as_str().expect("text").to_owned()))
                 .collect(),
             ..Fake::default()
         };
         let report = reap(
             &ReapInput {
                 procs: &procs,
-                root: i["root"].as_str().expect("root"),
-                self_pid: u32::try_from(i["self"].as_u64().expect("self")).expect("fits"),
-                dry_run: i["dryRun"].as_bool().expect("bool"),
+                root: index["root"].as_str().expect("root"),
+                self_pid: u32::try_from(index["self"].as_u64().expect("self")).expect("fits"),
+                dry_run: index["dryRun"].as_bool().expect("bool"),
             },
             &mut fake,
         );
@@ -122,38 +124,38 @@ fn passes_match_ts() {
             "pending": fake.set_pending,
         });
         let want = json!({
-            "report": c["report"],
-            "killed": c["killed"],
-            "removed": c["removed"],
-            "pruned": c["pruned"],
-            "pending": c["pending"],
+            "report": item["report"],
+            "killed": item["killed"],
+            "removed": item["removed"],
+            "pruned": item["pruned"],
+            "pending": item["pending"],
         });
-        assert_eq!(got, want, "{}", c["name"]);
+        assert_eq!(got, want, "{}", item["name"]);
     }
 }
 
 #[test]
 fn dead_temp_files_match_ts() {
-    let t = &cases()["tmp"];
-    let files: Vec<TmpFile> = t["files"]
+    let time = &cases()["tmp"];
+    let files: Vec<TmpFile> = time["files"]
         .as_array()
         .expect("list")
         .iter()
-        .map(|f| TmpFile {
-            name: f["name"].as_str().expect("name").to_owned(),
-            mtime_ms: f["mtimeMs"].as_f64().expect("mtime"),
+        .map(|file| TmpFile {
+            name: file["name"].as_str().expect("name").to_owned(),
+            mtime_ms: file["mtimeMs"].as_f64().expect("mtime"),
         })
         .collect();
-    let alive: Vec<u32> = t["alive"]
+    let alive: Vec<u32> = time["alive"]
         .as_array()
         .expect("list")
         .iter()
-        .map(|p| u32::try_from(p.as_u64().expect("pid")).expect("fits"))
+        .map(|item| u32::try_from(item.as_u64().expect("pid")).expect("fits"))
         .collect();
     let got = dead_tmp_files(
         &files,
         &|pid| alive.contains(&pid),
-        t["now"].as_f64().expect("now"),
+        time["now"].as_f64().expect("now"),
     );
-    assert_eq!(got, strings(&t["dead"]));
+    assert_eq!(got, strings(&time["dead"]));
 }

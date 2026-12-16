@@ -37,12 +37,12 @@ impl Effects for Quiet {
 fn rss_kib() -> u64 {
     std::fs::read_to_string("/proc/self/status")
         .ok()
-        .and_then(|s| {
-            s.lines()
-                .find_map(|l| l.strip_prefix("VmRSS:"))
-                .and_then(|v| v.split_whitespace().next().map(str::to_owned))
+        .and_then(|text| {
+            text.lines()
+                .find_map(|line| line.strip_prefix("VmRSS:"))
+                .and_then(|value| value.split_whitespace().next().map(str::to_owned))
         })
-        .and_then(|n| n.parse().ok())
+        .and_then(|count| count.parse().ok())
         .unwrap_or(0)
 }
 
@@ -72,36 +72,36 @@ async fn main() {
         .finalize()
         .into_bytes()
         .iter()
-        .fold(String::new(), |mut s, b| {
-            let _written = write!(s, "{b:02x}").is_ok();
-            s
+        .fold(String::new(), |mut text, right| {
+            let _written = write!(text, "{right:02x}").is_ok();
+            text
         });
 
     let mut times = Vec::with_capacity(COUNT);
-    for i in 0..WARMUP + COUNT {
+    for index in 0..WARMUP + COUNT {
         let started = Instant::now();
-        let mut s = TcpStream::connect(("127.0.0.1", rx.port()))
+        let mut text = TcpStream::connect(("127.0.0.1", rx.port()))
             .await
             .expect("connect");
         let req = format!(
-            "POST /webhook HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\ncontent-length: {}\r\nx-hub-signature-256: sha256={sig}\r\nx-github-delivery: bench-{i:08}\r\nx-github-event: pull_request\r\n\r\n{BODY}",
+            "POST /webhook HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\ncontent-length: {}\r\nx-hub-signature-256: sha256={sig}\r\nx-github-delivery: bench-{index:08}\r\nx-github-event: pull_request\r\n\r\n{BODY}",
             BODY.len()
         );
-        s.write_all(req.as_bytes()).await.expect("send");
+        text.write_all(req.as_bytes()).await.expect("send");
         let mut raw = Vec::new();
-        s.read_to_end(&mut raw).await.expect("read");
+        text.read_to_end(&mut raw).await.expect("read");
         assert!(
             raw.starts_with(b"HTTP/1.1 202"),
             "{}",
             String::from_utf8_lossy(&raw)
         );
 
-        if i >= WARMUP {
+        if index >= WARMUP {
             times.push(started.elapsed().as_secs_f64() * 1000.0);
         }
     }
     times.sort_by(f64::total_cmp);
-    let pct = |p: f64| times[((times.len() as f64 * p) as usize).min(times.len() - 1)];
+    let pct = |item: f64| times[((times.len() as f64 * item) as usize).min(times.len() - 1)];
     println!(
         "rust obd receiver: {COUNT} deliveries, p50 {:.3} ms, p99 {:.3} ms, mean {:.3} ms; rss {} KiB idle-with-listener {} KiB after",
         pct(0.5),

@@ -33,7 +33,7 @@ fn input(all: &[Record], now: f64) -> Input<'_> {
 fn kinds(lines: &[Value]) -> Vec<String> {
     lines
         .iter()
-        .filter_map(|l| l.as_object()?.keys().next().cloned())
+        .filter_map(|length| length.as_object()?.keys().next().cloned())
         .collect()
 }
 
@@ -41,8 +41,8 @@ fn attr<'a>(attributes: &'a Value, key: &str) -> Option<&'a Value> {
     attributes
         .as_array()?
         .iter()
-        .find(|a| a["key"] == key)
-        .map(|a| &a["value"])
+        .find(|left| left["key"] == key)
+        .map(|left| &left["value"])
 }
 
 const TURN: [&str; 3] = [
@@ -58,7 +58,7 @@ fn prices() -> Prices {
 fn resource(lines: &[Value]) -> Value {
     let trace = lines
         .iter()
-        .find(|l| l.get("resourceSpans").is_some())
+        .find(|length| length.get("resourceSpans").is_some())
         .unwrap();
     trace["resourceSpans"][0]["resource"]["attributes"].clone()
 }
@@ -93,7 +93,7 @@ fn a_denial_per_case_cut_to_the_window() {
     assert_eq!(
         lines
             .iter()
-            .filter(|l| l.get("denial").is_some())
+            .filter(|length| length.get("denial").is_some())
             .collect::<Vec<_>>(),
         vec![&json!({"denial": {
             "source": "guard",
@@ -150,19 +150,19 @@ fn error_lines_come_from_the_engine_records_only() {
 
 #[test]
 fn only_the_last_stage_is_open_and_a_merge_never_is() {
-    let stage = |at: u32, s: &str, from: &str| {
-        format!(r#"{{"kind":"stage","at":{at},"stage":"{s}","cell":"running"{from}}}"#)
+    let stage = |at: u32, string: &str, from: &str| {
+        format!(r#"{{"kind":"stage","at":{at},"stage":"{string}","cell":"running"{from}}}"#)
     };
-    let from = |s: &str| format!(r#","from":"{s}""#);
+    let from = |string: &str| format!(r#","from":"{string}""#);
     let open = |all: &[Record], now: f64| -> Vec<(String, bool, f64)> {
         build(&input(all, now))
             .iter()
-            .filter_map(|l| l.get("stage"))
-            .map(|s| {
+            .filter_map(|length| length.get("stage"))
+            .map(|string| {
                 (
-                    s["stage"].as_str().unwrap().to_owned(),
-                    s["open"].as_bool().unwrap(),
-                    s["wall_ms"].as_f64().unwrap(),
+                    string["stage"].as_str().unwrap().to_owned(),
+                    string["open"].as_bool().unwrap(),
+                    string["wall_ms"].as_f64().unwrap(),
                 )
             })
             .collect()
@@ -206,7 +206,7 @@ fn cost_needs_prices_and_idle_comes_from_the_caller() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|s| s["name"] == "invoke_agent")
+        .find(|string| string["name"] == "invoke_agent")
         .unwrap();
     let res = resource(&lines);
 

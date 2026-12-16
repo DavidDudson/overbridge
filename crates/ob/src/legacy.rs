@@ -27,16 +27,16 @@ pub fn notice(args: &[String]) -> Option<Notice> {
         "guard"
             if rest
                 .first()
-                .is_none_or(|a| !GUARD_SUBCOMMANDS.contains(&a.as_str())) =>
+                .is_none_or(|arg| !GUARD_SUBCOMMANDS.contains(&arg.as_str())) =>
         {
             true
         }
         _ => return None,
     };
     let agy = if guard {
-        rest.iter().any(|a| a == "--agy")
+        rest.iter().any(|arg| arg == "--agy")
     } else {
-        rest.first().is_some_and(|a| a == "--agy")
+        rest.first().is_some_and(|arg| arg == "--agy")
     };
     let name = if guard { "guard" } else { "hook" };
     let message = format!("overbridge {name}: {GONE}");
@@ -74,7 +74,7 @@ mod tests {
 
     fn words(args: &[serde_json::Value]) -> Vec<String> {
         args.iter()
-            .map(|a| a.as_str().unwrap().to_owned())
+            .map(|item| item.as_str().unwrap().to_owned())
             .collect()
     }
 
@@ -113,7 +113,7 @@ mod tests {
             &["hooks"],
             &[],
         ] {
-            let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+            let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
             assert_eq!(notice(&args), None, "{args:?}");
         }
     }

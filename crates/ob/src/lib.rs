@@ -31,7 +31,7 @@ fn is_ported(ported: &[Ported], args: &[OsString]) -> bool {
         // the empty row is a bare `ob`, not a prefix of every command
         (words.is_empty() == args.is_empty())
             && args.len() >= words.len()
-            && words.iter().zip(args).all(|(w, a)| a == w)
+            && words.iter().zip(args).all(|(ws, arg)| arg == ws)
     })
 }
 
@@ -58,7 +58,7 @@ pub const WORK: &[Ported] = ob_work::ROUTES;
 
 /// The program to run for the TypeScript CLI, from `OVERBRIDGE_TS` (an empty value counts as unset).
 pub fn ts_cli(var: Option<OsString>) -> OsString {
-    var.filter(|v| !v.is_empty())
+    var.filter(|value| !value.is_empty())
         .unwrap_or_else(|| OsString::from(DEFAULT_TS_CLI))
 }
 
@@ -98,7 +98,7 @@ mod tests {
         let other = args(&["config", "set", "a", "b"]);
 
         assert_eq!(
-            [&status, &config, &repo, &other].map(|a| route(PORTED, a)),
+            [&status, &config, &repo, &other].map(|arg| route(PORTED, arg)),
             [Route::Rust, Route::Rust, Route::Rust, Route::TypeScript]
         );
     }
