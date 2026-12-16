@@ -3,7 +3,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { cacheStale } from "../src/agent-hook";
 import { type BatchedPrView, createHandler, type HandlerDeps, sweepTick, type SweepTickDeps, workerFileGone } from "../src/server";
 import { staleCandidates } from "../src/merge-sweep";
 import { serverRefresh, serverRefreshAll } from "../src/server-client";
@@ -536,16 +535,6 @@ describe("server stopped: callers fall back", () => {
     expect(await serverRefresh("w1", { start: false })).toBeUndefined();
   });
 
-  test("the hook only asks for a refresh once the cache file is a minute old", () => {
-    mkdirSync(join(meta, "top"), { recursive: true });
-    const file = join(meta, "top", "w1.json");
-    expect(cacheStale(meta, "w1")).toBe(true);
-    writeFileSync(file, "{}");
-    expect(cacheStale(meta, "w1")).toBe(false);
-    const old = Date.now() / 1000 - 120;
-    utimesSync(file, old, old);
-    expect(cacheStale(meta, "w1")).toBe(true);
-  });
 });
 
 describe("client replies", () => {

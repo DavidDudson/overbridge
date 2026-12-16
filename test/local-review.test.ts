@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { AgentKind } from "../src/agent-kind";
-import { check, type HookInput } from "../src/guard";
 import { localReviewRisk } from "../src/commands";
 import { expiryDue, localReviewRows, MAX_RISKS, parseLines, parseRisk, SUMMARY_MAX_CHARS, summaryProblem } from "../src/local-review";
 import { type Chunk, ChunkKind, SHIP_PROMPT } from "../src/local-review-chunks";
@@ -8,7 +6,6 @@ import { createLocalReviewController, type ReviewDeps } from "../src/local-revie
 import { localReviewTick, type LocalReviewDeps } from "../src/local-review-tick";
 import { renderLocalReview } from "../src/local-review-view";
 import { localReviewBadgeOf } from "../src/my-badges";
-import { asksToShip, SHIP_ASK_REASON } from "../src/ship-ask";
 import { getWorkspace, IceboxReason, readState, ReviewStatus, type State, withState, type WorkspaceState, workspaceFault } from "../src/state";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
@@ -539,28 +536,5 @@ describe("badge", () => {
   test("one icon per workspace awaiting review", () => {
     expect(localReviewBadgeOf(2).icons).toHaveLength(2);
     expect(localReviewBadgeOf(0).icons).toEqual([]);
-  });
-});
-
-const ask = (question: string, header = "Next"): HookInput => ({ cwd: "/w/ws1/app", tool_name: "AskUserQuestion", tool_input: { questions: [{ question, header, options: [] }] } });
-const ctx = { root: "/w", ws: "ws1", home: "/home/u", agent: AgentKind.Claude };
-
-describe("ship questions", () => {
-  test.each(["Ready to ship?", "Shall I ship now?", "The work is done. Ship it?", "Should I open a PR now?", "Ready to push this branch? Push it?", "Raise the draft PR?", "Create a pull request for review?"])("%s asks to ship", (q) => {
-    expect(asksToShip(ask(q).tool_input!)).toBe(true);
-  });
-
-  test.each(["Which test framework should I use?", "Approve the plan?", "Split this item into slices?", "Which ship date fits the release?", "Which shipping provider should checkout default to?", "Should we ship the flag on for all regions?"])("%s does not", (q) => {
-    expect(asksToShip(ask(q).tool_input!)).toBe(false);
-  });
-
-  test("the guard refuses a ship question while the workspace awaits no review", () => {
-    expect(check(ask("Ship it?"), { ...ctx, shipAsk: true })).toBe(SHIP_ASK_REASON);
-  });
-
-  test("the guard lets it through once the work is marked, and lets other questions through", () => {
-    expect(check(ask("Ship it?"), { ...ctx, shipAsk: false })).toBeUndefined();
-    expect(check(ask("Ship it?"), ctx)).toBeUndefined();
-    expect(check(ask("Which framework?"), { ...ctx, shipAsk: true })).toBeUndefined();
   });
 });

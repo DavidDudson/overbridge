@@ -5,15 +5,16 @@ export {};
 
 const argv = Bun.argv.slice(2);
 
+// the hooks run in Rust now: a workspace launched by an older build still calls these, so they answer without loading the CLI
 if (argv[0] === "hook") {
-  const [{ hookMain }, { AgentKind }] = await Promise.all([import("./agent-hook"), import("./agent-kind")]);
-  process.exit(await hookMain(argv[1] === "--agy" ? AgentKind.Agy : AgentKind.Claude));
+  const { legacyHook } = await import("./legacy-hook");
+  process.exit(legacyHook("hook", argv[1] === "--agy"));
 }
 
-// `guard` runs before every tool call too: the words after it that name a subcommand (`propose`, `apply`...) need the CLI, the flags do not
+// the words after `guard` that name a subcommand (`propose`, `apply`...) need the CLI, the flags do not
 if (argv[0] === "guard" && (argv[1] === undefined || argv[1].startsWith("--"))) {
-  const { guardCommand } = await import("./guard");
-  process.exit(await guardCommand(argv.slice(1)));
+  const { legacyHook } = await import("./legacy-hook");
+  process.exit(legacyHook("guard", argv.includes("--agy")));
 }
 
 if (argv[0] === "git-hook") {

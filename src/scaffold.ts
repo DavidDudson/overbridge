@@ -30,12 +30,10 @@ export const ALLOWED_COMMANDS = [
 ];
 
 /**
- * The Rust `ob` binary that serves the tool server, when `rust.mcp` is `on`: `OVERBRIDGE_OB`, else `ob` on `PATH`. Undefined (the TypeScript server) when the mode is not `on`, the kill switch is set, the root config cannot be read or no binary is installed.
- * Rolling back is `rust.mcp: off`; the next launch starts the TypeScript server.
+ * The Rust `ob` binary that serves the tool server, when `rust.mcp` is `on`: `OVERBRIDGE_OB`, else `ob` on `PATH`. Undefined when the mode is not `on`, the root config cannot be read or no binary is installed:
+ * there is no TypeScript tool server any more, so the agent then has no overbridge tools (rolling back is a revert or an older release). The kill switch does not matter here: `ob mcp` is always served by the binary.
  */
 export function rustMcpBin(env: Record<string, string | undefined> = process.env, mode: () => string = () => loadRootLayers().rust.mcp): string | undefined {
-  if (env.OVERBRIDGE_NO_RUST) return undefined;
-
   try {
     if (mode() !== "on") return undefined;
   } catch {
@@ -45,12 +43,17 @@ export function rustMcpBin(env: Record<string, string | undefined> = process.env
   return env.OVERBRIDGE_OB || Bun.which("ob", { PATH: env.PATH }) || undefined;
 }
 
-/** The `--mcp-config` JSON that starts overbridge's tool server (`mcp`, tools named `mcp__overbridge__*`): the Rust `ob` when `rust.mcp` is `on`, else this same binary. */
+/** The `--mcp-config` JSON that starts overbridge's tool server (`ob mcp`, tools named `mcp__overbridge__*`); no server, and a warning, when `rust.mcp` is not `on` or `ob` is not installed. */
 export function mcpConfig(): string {
   const bin = rustMcpBin();
-  const [command, ...args] = bin ? [bin] : selfCommand();
 
-  return JSON.stringify({ mcpServers: { [MCP_SERVER]: { type: "stdio", command, args: [...args, "mcp"] } } });
+  if (!bin) {
+    log("WARNING: no overbridge tool server: rust.mcp is off or ob is not installed (set OVERBRIDGE_OB or put ob on PATH). This agent has no mcp__overbridge__* tools.");
+
+    return JSON.stringify({ mcpServers: {} });
+  }
+
+  return JSON.stringify({ mcpServers: { [MCP_SERVER]: { type: "stdio", command: bin, args: ["mcp"] } } });
 }
 
 /** Intent rules for the classifier: actions a command pattern cannot express. */
@@ -193,10 +196,10 @@ const agentGateWaitSeconds = () => {
  * The agent gate's hook, with the wait it may take: Claude reads the hook's timeout once, when the session starts, so
  * the gate never waits past that even after `wait-seconds` changes. The timeout leaves room for the refusal.
  */
-function agentGateHook() {
+function agentGateHook(bin: string) {
   const waitSeconds = agentGateWaitSeconds();
 
-  return { type: "command", command: hookCommand("agent-gate", ["--wait-seconds", String(waitSeconds)]), timeout: waitSeconds + 30 };
+  return { type: "command", command: hookCommand(bin, "agent-gate", ["--wait-seconds", String(waitSeconds)]), timeout: waitSeconds + 30 };
 }
 
 const permissionPromptSeconds = (): number | undefined => {
@@ -224,12 +227,10 @@ export const HOOK_TIMEOUT_SECONDS = 15;
 export const STATE_HOOK_TIMEOUT_SECONDS = 60;
 
 /**
- * The Rust hook binary, when `rust.hook` is not `off`: `OVERBRIDGE_HOOK_BIN`, else `ob-hook` on `PATH`. Undefined (TypeScript hooks) when the mode is not `on`, the kill switch is set, the root config cannot be read or no binary is installed.
- * Rolling back is `rust.hook: off`; the next scaffold writes the TypeScript commands again.
+ * The hook binary: `OVERBRIDGE_HOOK_BIN`, else `ob-hook` on `PATH`. Undefined when `rust.hook` is `off`, the root config cannot be read or no binary is installed: then the workspace gets no hooks (see `agentStateHooks`).
+ * The kill switch (`OVERBRIDGE_NO_RUST`) is the binary's to honour when it runs: the guard keeps deciding and recording stops, so it does not remove the hooks here.
  */
 export function rustHookBin(env: Record<string, string | undefined> = process.env, mode: () => string = () => loadRootLayers().rust.hook): string | undefined {
-  if (env.OVERBRIDGE_NO_RUST) return undefined;
-
   try {
     // the hook has no shadow stage any more: every mode but `off` runs the binary
     if (mode() === "off") return undefined;
@@ -240,31 +241,31 @@ export function rustHookBin(env: Record<string, string | undefined> = process.en
   return env.OVERBRIDGE_HOOK_BIN || Bun.which("ob-hook", { PATH: env.PATH }) || undefined;
 }
 
-/** The subcommands `ob-hook` answers itself: `hook` is its bare form. */
-const RUST_HOOKS = new Set(["hook", "guard", "agent-gate"]);
-
-/** A hook command: the Rust binary run directly (no shell wrapper) for the hooks it answers, else this CLI's subcommand. */
-function hookCommand(sub: string, args: readonly string[]): string {
-  const bin = rustHookBin();
-
-  return (bin && RUST_HOOKS.has(sub) ? [bin, ...(sub === "hook" ? [] : [sub]), ...args] : [...selfCommand(), sub, ...args]).map(shellQuote).join(" ");
+/** A hook command: `bin` run directly (no shell wrapper); `sub` is its subcommand, none for the recording hook. */
+function hookCommand(bin: string, sub: string, args: readonly string[]): string {
+  return [bin, ...(sub === "hook" ? [] : [sub]), ...args].map(shellQuote).join(" ");
 }
 
-const hook = (sub: string, args: readonly string[] = [], timeout = HOOK_TIMEOUT_SECONDS) => ({ type: "command", command: hookCommand(sub, args), timeout });
-
-/** The PreToolUse guard: one process that decides the call and then records it (`--record`), so a tool call starts one runtime, not two. */
-const guardHook = () => hook("guard", ["--record"], GUARD_TIMEOUT_SECONDS);
-
 /**
- * The hooks every Claude gets: the guard, and the recorder of what the agent is doing (the sidebar glyphs, and
- * the history of where its time goes): see agent-hook.ts and history.ts.
+ * The hooks every Claude gets, all run by `ob-hook`: the guard (one process that decides the call and then records it, `--record`), the agent gate, and the
+ * recorder of what the agent is doing (the sidebar glyphs, and the history of where its time goes). With `rust.hook: off` or no `ob-hook` installed there are
+ * no hooks at all, and a loud warning says so; only the permission-prompt gate, which is not a hook of `ob-hook`, stays.
  */
 function agentStateHooks() {
-  const state = [{ hooks: [hook("hook", [], STATE_HOOK_TIMEOUT_SECONDS)] }];
+  const bin = rustHookBin();
   const promptSeconds = permissionPromptSeconds();
 
+  if (!bin) {
+    log("WARNING: no hooks written: rust.hook is off or ob-hook is not installed (set OVERBRIDGE_HOOK_BIN or put ob-hook on PATH). This agent has no guard, no sidebar state and no history.");
+
+    return promptSeconds === undefined ? {} : { PermissionRequest: [{ hooks: [permissionGateHook(promptSeconds)] }] };
+  }
+
+  const hook = (sub: string, timeout = HOOK_TIMEOUT_SECONDS) => ({ type: "command", command: hookCommand(bin, sub, sub === "guard" ? ["--record"] : []), timeout });
+  const state = [{ hooks: [hook("hook", STATE_HOOK_TIMEOUT_SECONDS)] }];
+
   return {
-    PreToolUse: [{ matcher: "*", hooks: [guardHook()] }, { matcher: "Agent|Task", hooks: [agentGateHook()] }],
+    PreToolUse: [{ matcher: "*", hooks: [hook("guard", GUARD_TIMEOUT_SECONDS)] }, { matcher: "Agent|Task", hooks: [agentGateHook(bin)] }],
     ...Object.fromEntries(["SessionStart", "UserPromptSubmit", "Notification", "SubagentStart", "SubagentStop", "PreCompact", "Stop", "SessionEnd"].map((event) => [event, state])),
     PermissionRequest: promptSeconds === undefined ? state : [{ hooks: [hook("hook"), permissionGateHook(promptSeconds)] }],
     PostToolUse: [{ matcher: "*", hooks: [hook("hook")] }],

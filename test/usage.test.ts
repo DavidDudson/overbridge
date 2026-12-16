@@ -2,8 +2,6 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { recordHistory } from "../src/agent-hook";
-import { fileStore } from "../src/history";
 import type { JsonObject } from "../src/json";
 import { cacheHitRate, parseUsage, takeUsage } from "../src/usage";
 
@@ -97,21 +95,3 @@ describe("takeUsage", () => {
   });
 });
 
-test("a Stop hook records a usage record after the Stop, and a failing read costs nothing", () => {
-  const file = join(dir, "t.jsonl");
-  writeFileSync(file, line("a", u(4, 6, 10, 20)));
-  const store = fileStore(join(dir, "h"));
-  recordHistory("w", { hook_event_name: "Stop", session_id: "s1", transcript_path: file }, store, 1000, dir);
-  const recs = store.read("w");
-
-  expect(recs.map((r) => r.kind)).toEqual(["claude", "usage", "context"]);
-  expect(recs[0]).toMatchObject({ event: "Stop", session: "s1" });
-  expect(recs[1]).toMatchObject({ kind: "usage", at: 1000, input: 4, output: 6 });
-  expect(recs[2]).toMatchObject({ kind: "context", at: 1000, end: 40, calls: [], loads: [] });
-
-  // the next turn starts where this one ended, and grows from there
-  appendFileSync(file, line("b", u(4, 10, 10, 96)));
-  recordHistory("w", { hook_event_name: "Stop", session_id: "s1", transcript_path: file }, store, 1500, dir);
-  expect(store.read("w").at(-1)).toMatchObject({ kind: "context", at: 1500, start: 40, end: 120, added: 80 });
-  expect(() => recordHistory("w", { hook_event_name: "Stop", transcript_path: join(dir, "missing") }, store, 2000, dir)).not.toThrow();
-});

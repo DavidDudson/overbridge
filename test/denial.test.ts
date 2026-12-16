@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { denialRows, failureDenial, failureSource, guardDenial, mergeDenialRows, normalizeReason, recordDenial, ruleId } from "../src/denial";
-import type { JsonObject } from "../src/json";
 import { type DenialRecord, fileStore, type HistoryRecord, summarize } from "../src/history";
 import { computeViews, denialTableLines, summaries, summaryLines } from "../src/history-report";
 import { historyReport } from "../src/history-cli";
@@ -238,48 +237,5 @@ describe("export", () => {
     expect(lines[0]).toMatchObject({ type: "manifest", exported_at: "1970-01-01T00:16:40.000Z" });
     expect(lines.filter((l) => "denial" in l)).toHaveLength(1);
     expect(lines).toContainEqual(expect.objectContaining({ denial: expect.objectContaining({ count: 1 }) }));
-  });
-});
-
-describe("hooks write denials", () => {
-  const savedRoot = process.env.OVERBRIDGE_ROOT;
-  const CLI = join(import.meta.dir, "..", "src", "cli.ts");
-
-  const run = (sub: string[], payload: JsonObject, env: Record<string, string>) =>
-    Bun.spawnSync({ cmd: [process.execPath, CLI, ...sub], env: { ...process.env, OVERBRIDGE_ROOT: dir, OVERBRIDGE_SELF: "true", ...env }, stdin: Buffer.from(JSON.stringify(payload)), stdout: "pipe", stderr: "pipe" });
-
-  const history = (ws: string) => fileStore(join(dir, ".overbridge", "history")).read(ws);
-
-  afterEach(() => {
-    savedRoot === undefined ? delete process.env.OVERBRIDGE_ROOT : (process.env.OVERBRIDGE_ROOT = savedRoot);
-  });
-
-  test("the guard records the denial it makes in the workspace's history", () => {
-    mkdirSync(join(dir, "w1", "app"), { recursive: true });
-    const p = run(["guard"], { cwd: join(dir, "w1", "app"), tool_name: "Bash", tool_input: { command: "git switch other" } }, { OVERBRIDGE_NAME: "w1" });
-    expect(p.exitCode).toBe(2);
-    const [r] = history("w1");
-    expect(r).toMatchObject({ kind: "denial", source: "guard", tool: "Bash", cls: "git", rule: expect.stringMatching(/^guard:branch-changes/) });
-    expect(JSON.stringify(r)).not.toContain("other");
-  });
-
-  test("an orchestration tab's denial is filed under the tab", () => {
-    run(["guard"], { cwd: dir, tool_name: "Bash", tool_input: { command: "git switch x" } }, { OVERBRIDGE_NAME: "", OVERBRIDGE_TAB: "@root" });
-    expect(history("@root").filter((r) => r.kind === "denial")).toHaveLength(1);
-  });
-
-  test("an allowed call records nothing", () => {
-    mkdirSync(join(dir, "w1", "app"), { recursive: true });
-    const p = run(["guard"], { cwd: join(dir, "w1", "app"), tool_name: "Bash", tool_input: { command: "git status" } }, { OVERBRIDGE_NAME: "w1" });
-    expect(p.exitCode).toBe(0);
-    expect(history("w1").filter((r) => r.kind === "denial")).toEqual([]);
-  });
-
-  test("the PostToolUseFailure hook records a user rejection and ignores an ordinary failure", () => {
-    run(["hook"], { hook_event_name: "PostToolUseFailure", tool_name: "Edit", error: "The user doesn't want to proceed with this tool use." }, { OVERBRIDGE_NAME: "w2" });
-    run(["hook"], { hook_event_name: "PostToolUseFailure", tool_name: "Bash", tool_input: { command: "false" }, error: "Exit code 1" }, { OVERBRIDGE_NAME: "w2" });
-    const denials = history("w2").filter((r) => r.kind === "denial");
-    expect(denials).toHaveLength(1);
-    expect(denials[0]).toMatchObject({ source: "user", tool: "Edit", rule: "user:edit" });
   });
 });
