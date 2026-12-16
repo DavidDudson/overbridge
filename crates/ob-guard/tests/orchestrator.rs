@@ -23,7 +23,10 @@ fn ctx_of(c: &Value) -> OrchCtx {
         native_allow: native
             .and_then(|n| n["allow"].as_array())
             .map_or_else(Vec::new, |a| {
-                a.iter().filter_map(Value::as_str).map(str::to_owned).collect()
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
             }),
         native_loaded: native.and_then(|n| n["loaded"].as_bool()).unwrap_or(false),
     }
@@ -40,7 +43,9 @@ fn replays_the_typescript_verdicts() {
         let input: HookInput = serde_json::from_value(case["input"].clone()).unwrap();
         let want = match case["expect"]["verdict"].as_str() {
             Some("allow") => Verdict::Allow,
-            Some("nudge") => Verdict::Advice(case["expect"]["context"].as_str().unwrap().to_owned()),
+            Some("nudge") => {
+                Verdict::Advice(case["expect"]["context"].as_str().unwrap().to_owned())
+            }
             Some("block") => Verdict::Block(case["expect"]["reason"].as_str().unwrap().to_owned()),
             other => panic!("{name}: unexpected verdict {other:?}"),
         };
@@ -52,5 +57,11 @@ fn replays_the_typescript_verdicts() {
     }
 
     assert!(cases.len() >= 200, "judged {} cases", cases.len());
-    assert!(wrong.is_empty(), "{} of {} differ:\n{}", wrong.len(), cases.len(), wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "{} of {} differ:\n{}",
+        wrong.len(),
+        cases.len(),
+        wrong.join("\n")
+    );
 }
