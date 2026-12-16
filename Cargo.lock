@@ -2423,6 +2423,7 @@ dependencies = [
  "ob-mux",
  "ob-proc",
  "ob-spawn",
+ "ob-watch",
  "pretty_assertions",
  "regex",
  "regress",

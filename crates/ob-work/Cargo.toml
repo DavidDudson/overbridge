@@ -20,6 +20,7 @@ ob-gh = { path = "../ob-gh" }
 ob-mux = { path = "../ob-mux" }
 ob-proc = { path = "../ob-proc" }
 ob-spawn = { path = "../ob-spawn" }
+ob-watch = { path = "../ob-watch" }
 regex.workspace = true
 regress.workspace = true
 rustix.workspace = true

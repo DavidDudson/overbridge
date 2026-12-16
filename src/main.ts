@@ -871,13 +871,6 @@ async function runCommand(argv: string[]): Promise<number> {
     }
 
     case "pr": {
-      if (rest[0] === "status" && !(await import("./config")).loadRepos()["status"]) {
-        const { values, positionals } = opts(rest.slice(1), { ...ws, pr: { type: "string" as const }, fresh: { type: "boolean" as const } });
-        const { prStatus } = await import("./pr-status-cmd");
-
-        return prStatus(() => cmd.prChecksTarget(positionals[0], values.pr, values.ws), values.fresh === true, positionals[0]);
-      }
-
       if ((rest[0] === "reply" || rest[0] === "resolve") && !(await import("./config")).loadRepos()[rest[0]]) {
         const { values, positionals } = opts(rest.slice(1), { body: { type: "string" }, "body-file": { type: "string" } });
         const reply = rest[0] === "reply";

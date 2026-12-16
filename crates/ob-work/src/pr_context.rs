@@ -516,6 +516,19 @@ fn read_here(env: &Env, slug: &str, pr: u64, fresh: bool) -> Answer {
     })
 }
 
+/// The bundle of `slug#pr`: the server's answer when it gives one, else a read by this process.
+pub(crate) fn answer_for(env: &Env, server: &dyn Server, slug: &str, pr: u64, fresh: bool) -> Answer {
+    let path = format!(
+        "/pr-context?repo={}&pr={pr}{}",
+        slug.replace('/', "%2F"),
+        if fresh { "&fresh=1" } else { "" }
+    );
+
+    readable(server.get(&path))
+        .and_then(|(_, body)| parse_answer(&body))
+        .unwrap_or_else(|| read_here(env, slug, pr, fresh))
+}
+
 /// What one run prints and how it ends.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Printed {
@@ -605,14 +618,7 @@ pub(crate) fn run(
         full: found.has("--full"),
         json: found.has("--json"),
     });
-    let path = format!(
-        "/pr-context?repo={}&pr={}{}",
-        target.slug.replace('/', "%2F"),
-        target.pr,
-        if switches.fresh { "&fresh=1" } else { "" }
-    );
-    let reply = readable(server.get(&path)).and_then(|(_, body)| parse_answer(&body));
-    let answer = reply.unwrap_or_else(|| read_here(env, &target.slug, target.pr, switches.fresh));
+    let answer = answer_for(env, server, &target.slug, target.pr, switches.fresh);
     let printed = print_answer(&target.slug, target.pr, &answer, switches);
     let wrote = io.out.write_all(printed.out.as_bytes()).is_ok()
         && io.err.write_all(printed.err.as_bytes()).is_ok();
