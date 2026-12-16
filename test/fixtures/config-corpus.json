@@ -10478,9 +10478,9 @@
      "promptTimeoutSeconds": 300
     },
     "rust": {
-     "hook": "off",
+     "hook": "on",
      "mcp": "off",
-     "cli": "off",
+     "cli": "on",
      "server": "off"
     },
     "tmuxConf": "~/.config/overbridge/tmux.conf"
