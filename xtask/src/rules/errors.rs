@@ -124,7 +124,10 @@ const ASSERT_MACROS: [&str; 6] = [
 pub fn test_only_modules(files: &[SourceFile]) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for file in files {
-        let (dir, stem) = file.path.rsplit_once('/').unwrap_or(("", file.path.as_str()));
+        let (dir, stem) = file
+            .path
+            .rsplit_once('/')
+            .unwrap_or(("", file.path.as_str()));
         let base = match stem {
             "lib.rs" | "main.rs" | "mod.rs" => dir.to_owned(),
             other => format!("{dir}/{}", other.trim_end_matches(".rs")),
@@ -317,9 +320,6 @@ fn stringly_error(file: &SourceFile) -> Vec<Violation> {
 
 /// `anyhow` in a file that is not a binary entry point.
 fn anyhow_in_lib(file: &SourceFile) -> Vec<Violation> {
-    if is_binary_entry(&file.path) {
-        return Vec::new();
-    }
     struct Finder<'a>(&'a SourceFile, Vec<Violation>);
     impl Finder<'_> {
         fn hit(&mut self, line: usize) {
@@ -350,6 +350,9 @@ fn anyhow_in_lib(file: &SourceFile) -> Vec<Violation> {
             }
             visit::visit_path(self, p);
         }
+    }
+    if is_binary_entry(&file.path) {
+        return Vec::new();
     }
     let mut finder = Finder(file, Vec::new());
     finder.visit_file(&file.ast);

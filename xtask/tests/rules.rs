@@ -212,8 +212,11 @@ fn error_shape_rules() -> Result<(), String> {
         ],
         "assert-in-src bad"
     );
-    let main = SourceFile::parse("demo/src/main.rs", "use anyhow::Result;\nfn main() -> Result<()> { Ok(()) }\n")
-        .map_err(|v| v.to_string())?;
+    let main = SourceFile::parse(
+        "demo/src/main.rs",
+        "use anyhow::Result;\nfn main() -> Result<()> { Ok(()) }\n",
+    )
+    .map_err(|v| v.to_string())?;
     assert_eq!(
         show((errors::FAMILIES[2].check)(&main)),
         Vec::<String>::new(),
@@ -249,7 +252,11 @@ fn error_ceilings_ratchet() -> Result<(), String> {
         ))
     };
     let ceilings = (family.ceilings)(&config);
-    assert_eq!(run(3, ceilings), Vec::<String>::new(), "at the ceiling passes");
+    assert_eq!(
+        run(3, ceilings),
+        Vec::<String>::new(),
+        "at the ceiling passes"
+    );
     assert_eq!(
         run(4, ceilings),
         [
