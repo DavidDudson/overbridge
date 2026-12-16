@@ -1990,7 +1990,7 @@ whatever the block says.
 ```yaml
 # <root>/config.yml (root-only)
 rust:
-  hook: off      # off (default) | shadow | on
+  hook: on       # on (default) | shadow | off
   mcp: off
   cli: off       # CLI commands, per command as they are ported
   server: off
@@ -1999,7 +1999,7 @@ rust:
 `ob` is the Rust entry point: it dispatches each command to Rust or TypeScript by that block and runs the TypeScript CLI (`OVERBRIDGE_TS`, default
 `overbridge` on `PATH`) for everything not ported yet. With `cli: on`, `ob` answers `status` (`st`), `config get` and `repo ls` itself, byte for byte what the TypeScript CLI prints, and hands anything it cannot judge (a workspace being removed, an unset config key, a root `owners` layer, an error) to TypeScript. `nix build .#ob` builds it with the TypeScript CLI (`.#ts`) wired in; `nix build .#default` builds `ts`, `ob` and `obd` together.
 
-With `hook: shadow`, the TypeScript guard still decides every tool call; for Claude's Read, Glob, Grep, LS, Write, Edit, MultiEdit and NotebookEdit calls it also starts `ob guard-shadow` in the background, which decides the same call in Rust and appends a record to `<meta>/guard-shadow/<workspace>.jsonl` when the answer differs. Set `hook: off` (or `OVERBRIDGE_NO_RUST=1`) to stop it. `OVERBRIDGE_OB` names the `ob` binary it runs (default `ob` on `PATH`); a record is written only for a difference, and a run that failed leaves a `kind: "error"` record, so an empty folder means the two agreed. Each call Rust judges is also counted and timed, so the Stats hooks view and `overbridge history --by hooks` show p50/p95 per implementation, the mismatches by rule, and the cutover gate: 5,000 compared calls on 7 different days with no mismatch before `hook: on` (see docs/architecture.md, `crates/ob-guard`).
+With `hook: on` (the default), the scaffolded settings run `ob-hook` (`OVERBRIDGE_HOOK_BIN`, else `ob-hook` on `PATH`; `nix build .#ob-hook`) directly for the guard, the agent gate and the recording hooks, and fall back to the TypeScript commands when it is not installed. `hook: off` is the rollback: the next scaffold writes the TypeScript commands. With `hook: shadow`, the TypeScript guard still decides every tool call; for Claude's Read, Glob, Grep, LS, Write, Edit, MultiEdit and NotebookEdit calls it also starts `ob guard-shadow` in the background, which decides the same call in Rust and appends a record to `<meta>/guard-shadow/<workspace>.jsonl` when the answer differs. Set `hook: off` (or `OVERBRIDGE_NO_RUST=1`) to stop it. `OVERBRIDGE_OB` names the `ob` binary it runs (default `ob` on `PATH`); a record is written only for a difference, and a run that failed leaves a `kind: "error"` record, so an empty folder means the two agreed. Each call Rust judges is also counted and timed, so the Stats hooks view and `overbridge history --by hooks` show p50/p95 per implementation, the mismatches by rule, and the cutover gate: 5,000 compared calls on 7 different days with no mismatch before `hook: on` (see docs/architecture.md, `crates/ob-guard`).
 
 ### Engine logs and internal errors (`overbridge logs`)
 

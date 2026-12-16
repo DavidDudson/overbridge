@@ -7,10 +7,13 @@
 
 mod bash;
 pub mod config;
+pub mod decide;
 pub mod deny;
 pub mod gh_nudge;
 pub mod native;
+pub mod orchestrator;
 pub mod paths;
+pub mod rm_allow;
 mod refusals;
 mod rules;
 pub mod shadow;
