@@ -145,7 +145,7 @@ meta_variable_misuse = "warn"
 macro_use_extern_crate = "warn"
 non_ascii_idents = "warn"
 
-# Ratchet tier 1 (#858).
+# Lints fixed to zero violations, then denied.
 unit_bindings = "deny"
 unused_macro_rules = "deny"
 explicit_outlives_requirements = "deny"
@@ -187,7 +187,7 @@ allow_attributes_without_reason = "deny"
 let_underscore_must_use = "deny"
 missing_assert_message = "deny"
 
-# Ratchet tier 1 (#858): zero-violation lints, denied so they cannot regress.
+# Lints with no violations, denied so they cannot regress.
 same_name_method = "deny"
 if_then_some_else_none = "deny"
 pub_without_shorthand = "deny"

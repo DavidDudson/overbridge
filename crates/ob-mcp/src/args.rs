@@ -85,7 +85,7 @@ impl Spec {
             .chain(self.flags.iter().map(Param::Flag))
     }
 
-    /// Whether a caller of kind `scope`-matching `who` may use this tool.
+    /// Whether the tool's scope admits a caller of kind `who`.
     pub fn allowed_for(&self, who: crate::server::Who) -> bool {
         match self.scope {
             Scope::Any => true,
