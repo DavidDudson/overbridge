@@ -71,6 +71,7 @@ const EXT_CASES: &[(&[&str], &str)] = &[
     (&["ext", "loop-item", "plan"], "ext-loop-item-plan.txt"),
     (&["ext", "loop-item", "read-item"], "ext-loop-item-read-item.txt"),
     (&["ext", "other", "plan"], "ext-other-plan.txt"),
+    (&["ext", "all", "plan"], "ext-all-plan.txt"),
     (&["ext", "loop-item", "missing"], "ext-none.txt"),
 ];
 

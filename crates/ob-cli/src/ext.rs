@@ -25,7 +25,7 @@ pub fn run(env: &Env, git: &dyn Git, home: Option<&str>, args: &[&str]) -> Optio
     let mut dirs = Vec::new();
 
     for d in &configured {
-        dirs.push(expand(&env.root, d, home?));
+        dirs.push(expand(&env.root, d, home.filter(|h| !h.is_empty())?));
     }
     if let Some(top) = git.toplevel(&env.cwd) {
         dirs.push(normalize(&top.join(REPO_EXT_DIR)));
@@ -33,7 +33,7 @@ pub fn run(env: &Env, git: &dyn Git, home: Option<&str>, args: &[&str]) -> Optio
 
     match args {
         ["list", ..] => Some(
-            all_extensions(&dirs)?
+            all_extensions(&dirs)
                 .iter()
                 .map(|(skill, phase, file)| format!("{skill} {phase}\t{}\n", file.to_str().unwrap_or_default()))
                 .collect(),
@@ -85,8 +85,8 @@ fn extension_files(skill: &str, phase: &str, dirs: &[PathBuf]) -> Option<Vec<Pat
     )
 }
 
-/// Every extension file under `dirs` as (skill, phase, file), in read order; None for a name that is not UTF-8.
-fn all_extensions(dirs: &[PathBuf]) -> Option<Vec<(String, String, PathBuf)>> {
+/// Every extension file under `dirs` as (skill, phase, file), in read order.
+fn all_extensions(dirs: &[PathBuf]) -> Vec<(String, String, PathBuf)> {
     let mut out = Vec::new();
 
     for dir in dirs {
@@ -96,19 +96,19 @@ fn all_extensions(dirs: &[PathBuf]) -> Option<Vec<(String, String, PathBuf)>> {
             let Some(files) = sorted_names(&dir.join(skill)) else { continue };
 
             for f in files {
-                let phase = f.strip_suffix(".md").map_or(f.as_str(), |p| p);
+                let Some(phase) = f.strip_suffix(".md") else { continue };
 
-                if f.ends_with(".md") && valid_name(phase) {
+                if valid_name(phase) {
                     out.push((skill.clone(), phase.to_owned(), normalize(&dir.join(skill).join(&f))));
                 }
             }
         }
     }
 
-    Some(out)
+    out
 }
 
-/// The entry names of `dir`, sorted as JavaScript's default sort does for ASCII names; None when it cannot be read.
+/// The entry names of `dir`, sorted as JavaScript's default sort does for ASCII names (a name that is not UTF-8 is not a valid one, so it is dropped); None when it cannot be read.
 fn sorted_names(dir: &Path) -> Option<Vec<String>> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .ok()?

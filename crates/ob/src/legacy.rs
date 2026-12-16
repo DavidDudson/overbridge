@@ -1,8 +1,8 @@
 //! `overbridge hook` and `overbridge guard` (no subcommand) for a workspace launched by a build whose settings still call them.
 //!
 //! The hooks run in Rust (`ob-hook`), so these only say how to get them. The guard blocks (it never fails open); the
-//! recorder says the same and lets the call through. Recorded from the TypeScript `legacy-hook.ts` in
-//! `proto/fixtures/legacy-hook`; nothing here reads the config or the environment, so the kill switch cannot reach it.
+//! recorder says the same and lets the call through.
+//! Nothing here reads the config or the environment, so the kill switch cannot reach it.
 
 const GONE: &str = "the TypeScript hooks were removed; relaunch this workspace so its settings call ob-hook (ob-hook is missing or rust.hook is off: there are no hooks)";
 
@@ -79,7 +79,7 @@ mod tests {
         ))
         .unwrap();
 
-        assert_eq!(cases.len(), 6);
+        assert_eq!(cases.len(), 8);
         for case in cases {
             let args = words(case["args"].as_array().unwrap());
             let got = notice(&args).unwrap_or_else(|| panic!("{args:?} is a legacy hook"));
@@ -92,7 +92,17 @@ mod tests {
 
     #[test]
     fn other_commands_are_not_legacy_hooks() {
-        for args in [&["guard", "propose"][..], &["status"], &["hooks"], &[]] {
+        for args in [
+            &["guard", "propose"][..],
+            &["guard", "draft"],
+            &["guard", "ls"],
+            &["guard", "show"],
+            &["guard", "apply"],
+            &["guard", "reject"],
+            &["status"],
+            &["hooks"],
+            &[],
+        ] {
             let args: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
             assert_eq!(notice(&args), None, "{args:?}");
         }

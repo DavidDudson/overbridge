@@ -51,5 +51,26 @@
     "stdout": "",
     "stderr": "overbridge guard: the TypeScript hooks were removed; relaunch this workspace so its settings call ob-hook (ob-hook is missing or rust.hook is off: there are no hooks); blocking to be safe\n",
     "exit": 2
+  },
+  {
+    "args": [
+      "hook",
+      "--foo",
+      "--agy"
+    ],
+    "stdout": "",
+    "stderr": "overbridge hook: the TypeScript hooks were removed; relaunch this workspace so its settings call ob-hook (ob-hook is missing or rust.hook is off: there are no hooks)\n",
+    "exit": 0
+  },
+  {
+    "args": [
+      "guard",
+      "--ws",
+      "x",
+      "--agy"
+    ],
+    "stdout": "{\"decision\":\"deny\",\"reason\":\"overbridge guard: the TypeScript hooks were removed; relaunch this workspace so its settings call ob-hook (ob-hook is missing or rust.hook is off: there are no hooks); blocking to be safe\"}\n",
+    "stderr": "",
+    "exit": 0
   }
 ]

@@ -33,6 +33,7 @@ const rooted: [string, string[]][] = [
   ["ext-loop-item-plan.txt", ["ext", "loop-item", "plan"]],
   ["ext-loop-item-read-item.txt", ["ext", "loop-item", "read-item"]],
   ["ext-other-plan.txt", ["ext", "other", "plan"]],
+  ["ext-all-plan.txt", ["ext", "all", "plan"]],
   ["ext-none.txt", ["ext", "loop-item", "missing"]],
 ];
 
