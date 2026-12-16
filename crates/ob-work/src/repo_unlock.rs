@@ -208,10 +208,10 @@ fn worktree_gitdir(bare: &Path, worktree: &Path) -> Result<PathBuf, Failed> {
 }
 
 /// The repo to unlock: the one named, else the workspace's only one.
-fn choose_repo(repos: &[String], named: Option<&str>, ws: &str) -> Result<String, String> {
+fn choose_repo(repos: &[String], named: Option<&str>, ws: &str) -> Result<String, Failed> {
     match named {
         Some(name) if repos.iter().any(|have| have == name) => Ok(name.to_owned()),
-        Some(name) => Err(format!("{name} is not a repo of {ws}")),
+        Some(name) => Err(Failed(format!("{name} is not a repo of {ws}"))),
         None => {
             let [only] = repos else {
                 let listed = if repos.is_empty() {
@@ -220,9 +220,9 @@ fn choose_repo(repos: &[String], named: Option<&str>, ws: &str) -> Result<String
                     repos.join(", ")
                 };
 
-                return Err(format!(
+                return Err(Failed(format!(
                     "name the repo: overbridge repo unlock <repo> ({listed})"
-                ));
+                )));
             };
 
             Ok(only.clone())
@@ -240,24 +240,25 @@ fn remove_if_unchanged(
     seen: Option<&std::fs::Metadata>,
     gitdir: &Path,
     tree: &Path,
-) -> Result<(), String> {
+) -> Result<(), Failed> {
     let again = std::fs::symlink_metadata(lock).ok();
     let same = matches!((seen, &again), (Some(before), Some(after))
         if after.is_file() && after.ino() == before.ino() && (after.mtime(), after.mtime_nsec()) == (before.mtime(), before.mtime_nsec()));
 
     if !same {
-        return Err(format!(
+        return Err(Failed(format!(
             "{} changed while it was checked; nothing was removed",
             lock.display()
-        ));
+        )));
     }
     if list_procs().is_none_or(|list| !holders_of(&list, gitdir, tree).is_empty()) {
-        return Err(
+        return Err(Failed(
             "git started in this worktree while the lock was checked; nothing was removed"
                 .to_owned(),
-        );
+        ));
     }
-    std::fs::remove_file(lock).map_err(|why| format!("could not remove {}: {why}", lock.display()))
+    std::fs::remove_file(lock)
+        .map_err(|why| Failed(format!("could not remove {}: {why}", lock.display())))
 }
 
 /// `overbridge repo unlock [repo]`.
@@ -265,7 +266,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let positionals = match words_of(args) {
         Ok(found) if found.len() <= 1 => found,
         Ok(_) => return fail(io, "usage: overbridge repo unlock [repo]"),
-        Err(why) => return fail(io, &why),
+        Err(Failed(why)) => return fail(io, &why),
     };
     let ws = match bound_workspace(env) {
         Ok(ws) => ws,
@@ -277,7 +278,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     };
     let repo = match choose_repo(&repos, positionals.first().copied(), ws) {
         Ok(found) => found,
-        Err(why) => return fail(io, &why),
+        Err(Failed(why)) => return fail(io, &why),
     };
     let audit = Audit {
         history: env.meta().join("history"),
@@ -321,7 +322,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     if let Some(why) = unlock_refusal(&facts) {
         return refuse(io, &why);
     }
-    if let Err(why) = remove_if_unchanged(&lock, seen.as_ref(), &gitdir, &tree) {
+    if let Err(Failed(why)) = remove_if_unchanged(&lock, seen.as_ref(), &gitdir, &tree) {
         return refuse(io, &why);
     }
     let age = (now_ms - seen.as_ref().map_or(now_ms, mtime_ms) + 500).div_euclid(1000);

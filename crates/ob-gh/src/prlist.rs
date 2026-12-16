@@ -111,6 +111,7 @@ pub fn read_prlist(meta: &Path, kind: PrListKind) -> PrListCache {
 pub fn write_prlist(meta: &Path, kind: PrListKind, cache: &PrListCache) -> Result<(), String> {
     let text = serde_json::to_string_pretty(cache).map_err(|err| err.to_string())?;
     crate::files::write_atomic(&prlist_path(meta, kind), &format!("{text}\n"), 0o644)
+        .map_err(|err| err.to_string())
 }
 
 /// Whether a refresh may keep the cached rows: the probe matches what they were read after, and they are young and whole.

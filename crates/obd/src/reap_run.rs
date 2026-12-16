@@ -1,5 +1,6 @@
 //! The shell of the reap pass: real signals, the folder moves, `reap-pending.json` and `reap.log`. The decisions are in `reap`.
 
+use crate::pass::PassError;
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write as _};
@@ -152,13 +153,13 @@ impl ReapRead for SystemReap {
 
 impl ReapEffects for SystemReap {
     /// Move a husk into `<meta>/reaped`, so a wrong call can be undone for `REAPED_KEEP_MS`.
-    fn remove_folder(&mut self, ws: &str) -> Result<(), String> {
+    fn remove_folder(&mut self, ws: &str) -> Result<(), PassError> {
         fs::create_dir_all(self.reaped()).map_err(|err| err.to_string())?;
         ob_fs::move_path(
             &self.root.join(ws),
             &self.reaped().join(format!("{ws}-{}", now_ms())),
         )
-        .map_err(|err| err.to_string())
+        .map_err(|err| PassError::from(err.to_string()))
     }
 
     /// Delete the folders moved aside more than `REAPED_KEEP_MS` ago; one that cannot be deleted waits for the next pass.
@@ -239,7 +240,7 @@ pub fn sweep_dead_tmp(dir: &Path, alive: &dyn Fn(u32) -> bool, now: f64) -> Vec<
 }
 
 /// Whether the root config still has `reap` on (`reap: false` turns the pass off).
-fn enabled(root: &Path) -> Result<bool, String> {
+fn enabled(root: &Path) -> Result<bool, PassError> {
     let layers =
         ob_config::load_root_layers(&root.join("config.yml")).map_err(|err| err.to_string())?;
     Ok(layers
@@ -276,7 +277,7 @@ fn without_servers(procs: &[ProcInfo], meta: &Path) -> Vec<ProcInfo> {
 }
 
 /// One reap pass over the shared process list.
-pub fn run(root: &Path, meta: &Path, rt: &Handle, procs: &[ProcInfo]) -> Result<(), String> {
+pub fn run(root: &Path, meta: &Path, rt: &Handle, procs: &[ProcInfo]) -> Result<(), PassError> {
     if !enabled(root)? {
         return Ok(());
     }

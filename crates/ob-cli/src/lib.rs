@@ -9,7 +9,7 @@ pub mod env;
 pub mod ext;
 pub mod git;
 pub mod help;
-pub mod js_text;
+mod js_text;
 pub mod logs;
 mod native_tools;
 pub mod natural;

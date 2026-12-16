@@ -3,7 +3,7 @@
 use std::cmp::Ordering;
 
 /// `String(number)`: the shortest digits that read back the same, in JavaScript's fixed or exponent layout.
-pub fn number(value: f64) -> String {
+pub(crate) fn number(value: f64) -> String {
     if value == 0.0 {
         return "0".to_owned();
     }
@@ -45,7 +45,7 @@ pub fn number(value: f64) -> String {
 }
 
 /// JavaScript's `<` on strings: by UTF-16 code unit, which differs from byte order above U+FFFF.
-pub fn cmp_utf16(left: &str, right: &str) -> Ordering {
+pub(crate) fn cmp_utf16(left: &str, right: &str) -> Ordering {
     left.encode_utf16().cmp(right.encode_utf16())
 }
 

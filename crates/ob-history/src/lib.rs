@@ -6,7 +6,7 @@
 
 pub mod blocked;
 pub mod cache;
-pub mod call_views;
+mod call_views;
 pub mod calls;
 pub mod context_view;
 pub mod deps;
@@ -27,7 +27,7 @@ pub mod prs;
 pub mod queue;
 pub mod reclaims;
 pub mod record;
-pub mod report;
+mod report;
 pub mod repos;
 pub mod review_report;
 pub mod reviews;
@@ -36,5 +36,5 @@ pub mod stages;
 pub mod store;
 pub mod summary;
 pub mod time;
-pub mod usage_view;
+mod usage_view;
 pub mod views;

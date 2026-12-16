@@ -1,6 +1,7 @@
 //! The shell of the reclaim pass: real signals, renice, the detached SIGCONT watchdog, typing into the agent's pane,
 //! history and the state files. The decisions are in `reclaim`, `pressure` and `reclaim_pass`.
 
+use crate::pass::PassError;
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
@@ -158,7 +159,7 @@ pub fn iso(ms: f64) -> String {
 }
 
 /// The `reclaim` block of the root config.
-pub fn load_config(root: &Path) -> Result<ReclaimConfig, String> {
+pub fn load_config(root: &Path) -> Result<ReclaimConfig, PassError> {
     let layers =
         ob_config::load_root_layers(&root.join("config.yml")).map_err(|err| err.to_string())?;
     let block = layers
@@ -166,7 +167,7 @@ pub fn load_config(root: &Path) -> Result<ReclaimConfig, String> {
         .get("reclaim")
         .cloned()
         .ok_or_else(|| "config has no reclaim block".to_owned())?;
-    serde_json::from_value(block).map_err(|err| format!("reclaim config: {err}"))
+    serde_json::from_value(block).map_err(|err| PassError::from(format!("reclaim config: {err}")))
 }
 
 /// A workspace's priority class rank from the classes of the root config and its top cache.
@@ -265,23 +266,6 @@ pub struct RunReport {
     pub machine: Option<PressureReport>,
 }
 
-/// One reclaim pass, as the tick runs it.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the process boundary, environment and clock are injected one by one"
-)]
-pub fn run(
-    root: &Path,
-    meta: &Path,
-    rt: &Handle,
-    procs: &[ProcInfo],
-    taken: Option<&Taken>,
-    now: f64,
-    dry_run: bool,
-) -> Result<(), String> {
-    run_reported(root, meta, rt, procs, taken, now, dry_run).map(|_report| ())
-}
-
 /// One reclaim pass: the per-workspace reclaimer, then the machine loop. `taken` is the tick's own usage sample; without
 /// it the shared process list is sampled here.
 #[expect(
@@ -296,7 +280,7 @@ pub fn run_reported(
     taken: Option<&Taken>,
     now: f64,
     dry_run: bool,
-) -> Result<RunReport, String> {
+) -> Result<RunReport, PassError> {
     let config = match load_config(root) {
         Ok(config) => config,
         Err(err) => {
