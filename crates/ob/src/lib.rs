@@ -27,14 +27,12 @@ pub const PORTED: &[Ported] = ob_cli::PORTED;
 
 /// Whether `args` starts with the words of a ported command.
 fn is_ported(ported: &[Ported], args: &[OsString]) -> bool {
-    ported
-        .iter()
-        .any(|words| {
-            // the empty row is a bare `ob`, not a prefix of every command
-            (words.is_empty() == args.is_empty())
-                && args.len() >= words.len()
-                && words.iter().zip(args).all(|(w, a)| a == w)
-        })
+    ported.iter().any(|words| {
+        // the empty row is a bare `ob`, not a prefix of every command
+        (words.is_empty() == args.is_empty())
+            && args.len() >= words.len()
+            && words.iter().zip(args).all(|(w, a)| a == w)
+    })
 }
 
 /// Pick the implementation for `args`: Rust when it starts with the words of a ported command, else TypeScript.
