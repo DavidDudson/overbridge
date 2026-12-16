@@ -1333,7 +1333,7 @@ async function runCommand(argv: string[]): Promise<number> {
         return 0;
       }
 
-      const child = Bun.spawn({ cmd: [bin, "whoami", ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", env: { ...process.env, OVERBRIDGE_WHOAMI_FWD: "1" } });
+      const child = Bun.spawn({ cmd: [bin, "whoami", ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout: 10_000, env: { ...process.env, OVERBRIDGE_WHOAMI_FWD: "1" } });
 
       return await child.exited;
     }
