@@ -28,7 +28,10 @@ use tokio::runtime::Handle;
 
 use crate::files::pid_alive;
 use crate::reclaim_run::iso;
+use crate::watch_facts::{agent_facts, claimed_cache, open_proposals, pending_wakes};
+use crate::watch_host::{claims_from_state, git_clean, live_mux_facts, system_git};
 use crate::watch_nudge::StackLayer;
+use crate::watch_stacks::{holder, repo_slugs, stack_facts};
 use crate::watch_tick::{
     AgentInfo, HeldContext, WATCH_ROWS_MAX_AGE_MS, WatchActs, WatchAgents, WatchPrs, WatchReport,
     WatchRepos, WatchRows, WatchStore, WsCache, watch_tick,
@@ -167,6 +170,56 @@ pub struct Facts {
     workspaces: BTreeMap<String, WsFacts>,
     repos: BTreeMap<String, Option<String>>,
     stacks: BTreeMap<String, StackFacts>,
+}
+
+/// `watchFacts` of `src/watch-effect.ts`: the one snapshot a tick reads, as the JSON `Facts` deserializes. An error where TS throws
+/// (an unreadable root config or repo list, a cache that needs a workspace state lacks), so the beat fails as before.
+fn read_facts(meta: &Path) -> Result<Value, String> {
+    let root = meta.parent().ok_or("the meta dir has no parent")?;
+    let file = root.join(ob_config::ROOT_CONFIG_FILE);
+    let layers =
+        ob_config::load_root_layers(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let cfg = layers.to_json();
+    let state: State = read_json(&meta.join("state.json"))
+        .ok()
+        .flatten()
+        .unwrap_or_else(fallback_state);
+    let mux = live_mux_facts(meta);
+    let wakes_on = cfg.pointer("/checkWake/enabled") == Some(&Value::Bool(true));
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64() * 1000.0);
+    let alive = |pid: u32| pid_alive(pid);
+    let mut workspaces = serde_json::Map::new();
+    for ws in state.workspaces.keys() {
+        let cache = claimed_cache(meta, &state, ws)?;
+        workspaces.insert(
+            ws.clone(),
+            json!({
+                "agent": agent_facts(meta, ws, now, &alive),
+                "cache": cache,
+                "hasAgentPane": mux.has_agent_pane(ws),
+                "waitsOnChecks": wakes_on && pending_wakes(meta, ws) > 0,
+                "proposals": open_proposals(meta, ws),
+            }),
+        );
+    }
+    let claimed: BTreeSet<&str> = state
+        .workspaces
+        .values()
+        .flat_map(|w| w.repos.keys().map(String::as_str))
+        .collect();
+    Ok(json!({
+        "watch": cfg.get("watch").cloned().unwrap_or(Value::Null),
+        "githubOrgs": cfg.get("githubOrgs").cloned().unwrap_or_else(|| json!([])),
+        "reviewsOn": cfg.pointer("/reviewEnv/enabled") == Some(&Value::Bool(true)),
+        "wakesOn": wakes_on,
+        "inSession": mux.in_session,
+        "focused": mux.focused,
+        "workspaces": workspaces,
+        "repos": repo_slugs(root)?,
+        "stacks": stack_facts(root, claimed),
+    }))
 }
 
 /// What the daemon needs to run the watch.
@@ -322,8 +375,13 @@ impl WatchAgents for Port<'_> {
     }
     fn clean(&self, ws: &str) -> bool {
         // unreadable git means unsaved work may be there: never claim it clean
-        self.effect("clean", &json!({ "ws": ws }), READ_MS)
-            .is_ok_and(|v| v.as_bool() == Some(true))
+        let Some(root) = self.run.meta.parent() else {
+            return false;
+        };
+        let state: Option<Value> = read_json(&self.state_file()).ok().flatten();
+        state
+            .and_then(|s| claims_from_state(&s, root, ws))
+            .is_some_and(|claims| git_clean(&claims, &system_git()))
     }
     fn has_agent_pane(&self, ws: &str) -> bool {
         self.ws(ws).is_none_or(|w| w.has_agent_pane)
@@ -374,12 +432,8 @@ impl WatchRepos for Port<'_> {
             })
     }
     fn holder(&self, repo: &str, branch: &str, pr: u64) -> Result<Option<String>, String> {
-        self.effect(
-            "holder",
-            &json!({ "repo": repo, "branch": branch, "pr": pr }),
-            READ_MS,
-        )
-        .map(|v| v.as_str().map(str::to_owned))
+        let root = self.run.meta.parent().ok_or("the meta dir has no parent")?;
+        holder(root, &self.state(), repo, branch, Some(pr))
     }
 }
 
@@ -588,8 +642,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         }
         Err(e) => tracing::warn!(error = e, "watch: the pre-tick extras failed"),
     }
-    match port
-        .effect("facts", &json!({}), READ_MS)
+    match read_facts(&run.meta)
         .and_then(|v| serde_json::from_value::<Facts>(v).map_err(|e| e.to_string()))
     {
         Ok(facts) => port.facts = facts,
@@ -781,10 +834,7 @@ mod tests {
 
         beat(&run, rt().handle(), true);
 
-        assert_eq!(
-            calls(dir.path()),
-            vec!["pre".to_owned(), "facts".to_owned()]
-        );
+        assert_eq!(calls(dir.path()), vec!["pre".to_owned()]);
         let after = state_of(dir.path());
         assert_eq!(after.get("watchPid"), None);
         assert_eq!(after["futureField"], json!({ "a": [1, 2] }));
@@ -799,7 +849,7 @@ mod tests {
         let first = calls(dir.path()).len();
         beat(&run, handle.handle(), false);
 
-        assert_eq!((first, calls(dir.path()).len()), (2, 2));
+        assert_eq!((first, calls(dir.path()).len()), (1, 1));
         assert!(state_of(dir.path())["watchAt"].as_u64().is_some());
     }
 
@@ -842,6 +892,44 @@ mod tests {
                 2,
                 Some(true),
                 Some("acme/app")
+            )
+        );
+    }
+
+    #[test]
+    fn the_snapshot_is_read_from_the_meta_dir_without_the_typescript_side() {
+        let root = tempfile::tempdir().unwrap();
+        let meta = root.path().join(".overbridge");
+        std::fs::create_dir_all(meta.join("agent")).unwrap();
+        std::fs::write(
+            meta.join("state.json"),
+            json!({ "version": 1, "workspaces": { "ws1": { "repos": {} } } }).to_string(),
+        )
+        .unwrap();
+        std::fs::write(
+            meta.join("agent").join("ws1.turn.json"),
+            r#"{"startedAt":3}"#,
+        )
+        .unwrap();
+
+        let facts = read_facts(&meta).unwrap();
+
+        assert_eq!(
+            (
+                facts["inSession"].clone(),
+                facts["workspaces"]["ws1"]["agent"]["turnStartMs"].clone(),
+                facts["workspaces"]["ws1"]["hasAgentPane"].clone(),
+                facts["workspaces"]["ws1"]["proposals"].clone(),
+                facts["workspaces"]["ws1"]["waitsOnChecks"].clone(),
+                facts["repos"].clone(),
+            ),
+            (
+                json!(false),
+                json!(3),
+                json!(true),
+                json!(0),
+                json!(false),
+                json!({})
             )
         );
     }
