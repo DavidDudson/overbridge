@@ -98,7 +98,6 @@ Setup
                                                 through the recent ones
   overbridge diff-viewer [--ws name] [--pane]   the tab's diff column (--pane: q refreshes, never closes) and the diff overlay (D): a file list beside one scrolling side-by-side diff (--pane: the diff alone, inline); the list jumps to a file;
                                                 v focused/full, s summary, c relaxed context, t turn/branch, q closes
-  overbridge sync                            fetch every bare repo
   overbridge sidebar [--ws name|@tab]           tab sidebar pane (run by the generated layout)
   overbridge serve                              the one long-running process that owns network refreshes and the shared
                                         cache; panels and hooks start it on demand, it exits when idle, and each
@@ -805,9 +804,6 @@ async function runCommand(argv: string[]): Promise<number> {
       break;
     }
 
-    case "sync":
-      cmd.sync();
-      break;
     case "new": {
       const { values, positionals } = opts(rest, { repo: { type: "string", short: "r", multiple: true }, agent: { type: "string" } });
       cmd.newWorkspace(positionals[0], values.repo ?? [], undefined, agentFlag(values.agent));

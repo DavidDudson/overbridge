@@ -1,27 +1,12 @@
 //! Reads unified diff text (`git diff`, with or without `-M`) into files. Unknown lines are skipped.
 
-use std::sync::LazyLock;
-
-use regex::Regex;
-
+use crate::error::DiffError;
+use crate::patterns::{Patterns, patterns};
 use crate::types::{DiffLine, FileDiff, FileStatus, Hunk, LineKind};
 
-static HUNK_HEADER: LazyLock<Regex> =
-    LazyLock::new(|| compile(r"^@@ -([0-9]+)(?:,([0-9]+))? \+([0-9]+)(?:,([0-9]+))? @@"));
-
 /// A character that could recolour or hide terminal output (control, bidi, zero-width). A trailing CR stays until render.
-static UNSAFE_CHAR: LazyLock<Regex> = LazyLock::new(|| compile(r"[\p{Cc}\p{Cf}--[\t\r]]"));
-
-#[expect(
-    clippy::expect_used,
-    reason = "both patterns are literals covered by the parse tests"
-)]
-fn compile(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("literal pattern compiles")
-}
-
-fn clean(line: &str) -> String {
-    UNSAFE_CHAR.replace_all(line, "\u{fffd}").into_owned()
+fn clean(p: &Patterns, line: &str) -> String {
+    p.unsafe_char.replace_all(line, "\u{fffd}").into_owned()
 }
 
 /// `Number.parseInt(s, 10)`: the leading digits, or nothing.
@@ -44,12 +29,16 @@ fn number(m: Option<regex::Match<'_>>) -> usize {
 }
 
 /// Reads unified diff text into files.
+pub fn parse_diff(text: &str) -> Result<Vec<FileDiff>, DiffError> {
+    Ok(parse_in(patterns()?, text))
+}
+
 #[expect(
     clippy::too_many_lines,
     clippy::cognitive_complexity,
     reason = "one pass in the order of the original, so the two stay comparable"
 )]
-pub fn parse_diff(text: &str) -> Vec<FileDiff> {
+fn parse_in(p: &Patterns, text: &str) -> Vec<FileDiff> {
     let mut files: Vec<FileDiff> = Vec::new();
     let lines: Vec<&str> = text.split('\n').collect();
     let mut i = 0;
@@ -103,7 +92,7 @@ pub fn parse_diff(text: &str) -> Vec<FileDiff> {
                 let skip = if l.starts_with("+++ b/") { 6 } else { 4 };
                 l.get(skip..).unwrap_or("").clone_into(&mut file.path);
             }
-        } else if let Some(m) = HUNK_HEADER.captures(l) {
+        } else if let Some(m) = p.hunk_header.captures(l) {
             let mut old_left = if m.get(2).is_none() {
                 1
             } else {
@@ -126,7 +115,7 @@ pub fn parse_diff(text: &str) -> Vec<FileDiff> {
                     break;
                 };
                 let kind = b.chars().next().unwrap_or(' ');
-                let body = clean(b.get(kind.len_utf8().min(b.len())..).unwrap_or(""));
+                let body = clean(p, b.get(kind.len_utf8().min(b.len())..).unwrap_or(""));
 
                 match kind {
                     ' ' => {

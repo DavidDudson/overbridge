@@ -14,6 +14,7 @@ pub mod gh;
 pub mod git;
 pub mod phase;
 pub mod silence;
+mod registry;
 pub mod skill;
 pub mod whoami;
 
@@ -26,6 +27,8 @@ pub const ROUTES: &[&[&str]] = &[
     &["prereqs"],
     &["skill"],
     &["silence"],
+    &["init"],
+    &["repo", "add"],
 ];
 
 /// How a command ended.
@@ -81,6 +84,8 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
         ["whoami"] => whoami::run(env, io),
         ["silence", rest @ ..] => silence::run(env, server, rest, io),
+        ["init", rest @ ..] => registry::init(env, rest, io),
+        ["repo", "add", rest @ ..] => registry::repo_add(env, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
         ["prereqs"] => {
