@@ -227,17 +227,16 @@ fn skills(args: &[std::ffi::OsString]) -> Option<i32> {
     let words: Option<Vec<&str>> = args.iter().skip(1).map(|a| a.to_str()).collect();
     let cwd = std::env::current_dir().ok();
     let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
-    let code = match (words, cwd) {
-        (Some(words), Some(cwd)) => ob_work::skills_lint(&cwd, &words, &mut stdout, &mut stderr),
-        _ => {
-            // a closed stderr cannot be reported anywhere
-            writeln!(
-                stderr,
-                "overbridge: cannot read the arguments or the current folder"
-            )
-            .unwrap_or_default();
-            1
-        }
+    let code = if let (Some(words), Some(cwd)) = (words, cwd) {
+        ob_work::skills_lint(&cwd, &words, &mut stdout, &mut stderr)
+    } else {
+        // a closed stderr cannot be reported anywhere
+        writeln!(
+            stderr,
+            "overbridge: cannot read the arguments or the current folder"
+        )
+        .unwrap_or_default();
+        1
     };
     stdout.flush().unwrap_or_default();
 

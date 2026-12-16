@@ -203,7 +203,7 @@ fn skills_lint_prints_what_typescript_printed() {
 
     assert_eq!(code, 1);
     assert_eq!(String::from_utf8(out).unwrap(), want("skills-lint.txt"));
-    assert!(err.is_empty());
+    assert_eq!(err, Vec::<u8>::new());
 }
 
 /// A route added without a golden case would answer natively unchecked against TypeScript.
