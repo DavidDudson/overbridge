@@ -38,6 +38,10 @@ export interface Ranked extends WorkRow {
   stream: number;
   /** Why this row sits where it does, in rule order. */
   reasons: string[];
+  /** The priority rank used (0 most urgent, 9 none): the priority field, else the labels. */
+  prio: number;
+  /** The priority class's rank (0 first), `Number.MAX_SAFE_INTEGER` with none. */
+  classRank: number;
 }
 
 /** The repos a row can be started in: its `repos`, else its own repo. */
@@ -200,5 +204,7 @@ export function rank(rows: WorkRow[], classOf: (row: WorkRow) => RowClass | unde
     ready: s.ready,
     stream: stream.get(s.key) ?? 0,
     reasons: s.reasons,
+    prio: s.prio,
+    classRank: s.classRank,
   }));
 }

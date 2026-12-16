@@ -26,6 +26,8 @@ import { isBindingKey } from "./binding-types";
 import { bindingFor, bindingLegend, type BindingTarget, keyOwner, paneBindings, workspaceForItem } from "./bindings";
 import { bindingSource, claimedBranches, runBinding } from "./bindings-run";
 import { type Prompt, promptInput, promptLine, PromptStepKind } from "./prompt";
+import { markCell, type SortState, sortRows, sortTitle } from "./table-sort";
+import { epicCell, readyLabel, resortTickets, SORT_COLUMNS } from "./worklist-sort";
 
 /** What the Tickets tab shows: the ranked tickets, or the frozen workspaces, ticketed or not. */
 export const WorkView = { Tickets: "tickets", Frozen: "frozen" } as const;
@@ -35,7 +37,8 @@ export type WorkView = (typeof WorkView)[keyof typeof WorkView];
 /** How often the frozen view re-reads state, so ages move and a missed watch event is caught. */
 const FROZEN_REFRESH_MS = 30_000;
 
-const LIST_LEGEND = legendOf(Keyset.worklist, { [Action.Enter]: "", [Action.In]: "detail", [Action.New]: "start", [Action.View]: "frozen" });
+// the legend already fills 120 columns, so it names `s sort` only and a shorter `o open`; `<`/`>` and `S` are in the `?` help panel
+const LIST_LEGEND = legendOf(Keyset.worklist, { [Action.Enter]: "", [Action.In]: "detail", [Action.New]: "start", [Action.Open]: "open", [Action.SortPrev]: "", [Action.SortDir]: "", [Action.View]: "frozen" });
 const DETAIL_LEGEND = legendOf(Keyset.worklistDetail, { [Action.New]: "start in a workspace" });
 
 /** Rows the frame uses besides the item rows: top border, header, reasons, legend, bottom border. */
@@ -50,8 +53,6 @@ const ROW_PREFIX_WIDTH = 35;
 /** The narrowest title the epic column may leave. */
 const MIN_TITLE_WIDTH = 20;
 
-/** The epic column's text: the epic's title, else its key, else blank. */
-export const epicCell = (r: Pick<WorkRow, "epic" | "epicTitle">): string => stripControl(r.epicTitle || r.epic || "");
 
 type ClassOf = (row: WorkRow) => RowClass | undefined;
 
@@ -117,20 +118,24 @@ export function pickRepo(key: string, repos: readonly string[]): string | undefi
  * The panel as screen rows: a table of ranked items with the selected row inverted, then the selected
  * row's reasons and a legend. Pure, so it is snapshot-tested.
  */
-export function renderWorklist(list: Ranked[], selected: number, offset: number, height: number, width: number, message = "", notes: string[] = [], filter = "", now = Date.now(), silenced: ReadonlySet<string> = new Set(), bound = ""): string[] {
+export function renderWorklist(list: Ranked[], selected: number, offset: number, height: number, width: number, message = "", notes: string[] = [], filter = "", now = Date.now(), silenced: ReadonlySet<string> = new Set(), bound = "", sort?: SortState): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - CHROME);
   // only Jira sets an epic, so a list without one keeps the width for titles
   // the epic column shows only when the title still gets MIN_TITLE_WIDTH columns beside it
   const hasEpic = list.some((r) => r.epic) && inner >= ROW_PREFIX_WIDTH + EPIC_WIDTH + 1 + MIN_TITLE_WIDTH;
   const epicColumn = (text: string) => (hasEpic ? `${fit(text, EPIC_WIDTH)} ` : "");
-  const rows: string[] = [boxTop("Tickets", width), boxRow(dim(fit(`${"".padEnd(2)} ${"#".padEnd(3)} ${"ready".padEnd(5)} ${"stream".padEnd(6)} ${"item".padEnd(14)} ${epicColumn("epic")}title`, inner)))];
+  // no sort leaves every cell as it was; a sorted column gets ▲/▼ in its padding (markCell keeps the widths)
+  const mark = (label: string, padded: string, id: string, last = false) => markCell(padded, label, sort, id, last);
+  const header = `${"".padEnd(2)} ${mark("#", "#".padEnd(3), "rank")} ${mark("ready", "ready".padEnd(5), "ready")} ${mark("stream", "stream".padEnd(6), "stream")} ${mark("item", "item".padEnd(14), "item")} ${hasEpic ? `${mark("epic", fit("epic", EPIC_WIDTH), "epic")} ` : ""}${mark("title", "title", "title", true)}`;
+  const by = sortTitle(sort, SORT_COLUMNS);
+  const rows: string[] = [boxTop(by ? `Tickets · ${by}` : "Tickets", width), boxRow(dim(fit(header, inner)))];
   const visible = list.slice(offset, offset + body);
 
   for (const [i, r] of visible.entries()) {
     const glyph = statusGlyph(r, now);
     const icon = cell(glyph.icon, 2);
-    const line = `${icon} ${String(r.rank).padEnd(3)} ${(r.ready ? "yes" : r.status === "in-progress" ? "wip" : "no").padEnd(5)} ${`s${r.stream}`.padEnd(6)} ${r.key.slice(0, 14).padEnd(14)} ${epicColumn(epicCell(r))}${silencedTitle(stripControl(r.title), silenced.has(r.url))}`;
+    const line = `${icon} ${String(r.rank).padEnd(3)} ${readyLabel(r).padEnd(5)} ${`s${r.stream}`.padEnd(6)} ${r.key.slice(0, 14).padEnd(14)} ${epicColumn(epicCell(r))}${silencedTitle(stripControl(r.title), silenced.has(r.url))}`;
     const text = fit(line, inner);
     rows.push(boxRow(offset + i === selected ? inverse(text) : silenced.has(r.url) ? dim(text) : colorize(text, glyph.color)));
   }
@@ -188,6 +193,8 @@ export async function worklistPane() {
   const bindings = bindingSource();
   const bound = () => paneBindings(bindings.bindings(), "tickets");
   let prompting: Prompt | undefined;
+  /** The column sort `s`, `<`/`>` and `S` choose; none keeps the ranked order. It lasts as long as the pane, as in Stats. */
+  let sort: SortState | undefined;
 
   const classOf = () => {
     if (classes?.at !== cache.at) {
@@ -198,7 +205,7 @@ export async function worklistPane() {
   };
 
   const everything = () => rank(cache.rows, classOf());
-  const ranked = () => filterRanked(everything(), filter);
+  const ranked = () => sortRows(filterRanked(everything(), filter), SORT_COLUMNS, sort);
 
   const draw = () => {
     const list = ranked();
@@ -211,7 +218,7 @@ export async function worklistPane() {
     if (selected >= offset + body) offset = selected - body + 1;
     const width = process.stdout.columns ?? 80;
     const shown = typing ? `/${filter}▏` : prompting ? promptLine(`${prompting.label ?? prompting.binding}: `, prompting) : "";
-    const rows = view === WorkView.Frozen ? frozen.lines(height, width) : detail ? renderDetail(detail, everything(), height, width, message) : renderWorklist(list, selected, offset, height, width, shown || (busy ? `${spinner(Date.now())} ${message}` : message), cache.notes, filter, Date.now(), silencedSet(list), bindingLegend(bound()));
+    const rows = view === WorkView.Frozen ? frozen.lines(height, width) : detail ? renderDetail(detail, everything(), height, width, message) : renderWorklist(list, selected, offset, height, width, shown || (busy ? `${spinner(Date.now())} ${message}` : message), cache.notes, filter, Date.now(), silencedSet(list), bindingLegend(bound()), sort);
     process.stdout.write(frame(rows, height, width));
   };
 
@@ -366,7 +373,9 @@ export async function worklistPane() {
       else if (action === Action.Open && chosen) {
         message = openItem(chosen);
       } else if (action === Action.Filter) typing = true;
-      else if (input.key === "escape" && filter) filter = "";
+      else if (action === Action.Sort || action === Action.SortNext || action === Action.SortPrev || action === Action.SortDir) {
+        ({ sort, selected } = resortTickets(filterRanked(everything(), filter), sort, action, selected));
+      } else if (input.key === "escape" && filter) filter = "";
       else if ((action === Action.Enter || action === Action.In) && chosen) {
         detail = chosen;
         message = "";
