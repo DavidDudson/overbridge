@@ -33,20 +33,22 @@ const PS_TIMEOUT_MS: u64 = 5_000;
 pub fn system_clock_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+        .map_or(0, |data| {
+            i64::try_from(data.as_millis()).unwrap_or(i64::MAX)
+        })
 }
 
-fn is_js_whitespace(c: char) -> bool {
-    c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}')
+fn is_js_whitespace(ch: char) -> bool {
+    ch == '\u{feff}' || (ch.is_whitespace() && ch != '\u{85}')
 }
 
 /// UTF-16 units of the last `n` units of `text`, as JS `slice(-n)` cuts them (it may split a surrogate pair).
-fn last_units(text: &str, n: usize) -> String {
+fn last_units(text: &str, num: usize) -> String {
     let units: Vec<u16> = text.encode_utf16().collect();
-    if units.len() <= n {
+    if units.len() <= num {
         return text.to_owned();
     }
-    String::from_utf16_lossy(units.get(units.len() - n..).unwrap_or(&[]))
+    String::from_utf16_lossy(units.get(units.len() - num..).unwrap_or(&[]))
 }
 
 /// The last `TAIL_LINES` lines (at most `TAIL_CHARS`) of what a run printed, fed in byte chunks.
@@ -64,15 +66,15 @@ impl TailBuffer {
         let mut rest: &[u8] = &self.pending;
         loop {
             match std::str::from_utf8(rest) {
-                Ok(s) => {
-                    decoded.push_str(s);
+                Ok(string) => {
+                    decoded.push_str(string);
                     rest = &[];
                     break;
                 }
-                Err(e) => {
-                    let (valid, after) = rest.split_at(e.valid_up_to());
+                Err(error) => {
+                    let (valid, after) = rest.split_at(error.valid_up_to());
                     decoded.push_str(&String::from_utf8_lossy(valid));
-                    if let Some(len) = e.error_len() {
+                    if let Some(len) = error.error_len() {
                         decoded.push('\u{fffd}');
                         rest = after.get(len..).unwrap_or(&[]);
                     } else {
@@ -112,31 +114,32 @@ impl TailBuffer {
 fn parse_cpu_time(text: &str) -> Option<f64> {
     let text = text.trim();
     let (days, rest) = match text.split_once('-') {
-        Some((d, r)) => (digits(d)?, r),
+        Some((data, res)) => (digits(data)?, res),
         None => (0.0, text),
     };
     let parts: Vec<&str> = rest.split(':').collect();
     let (hours, minutes, seconds) = match parts.as_slice() {
-        [m, s] => (0.0, digits(m)?, seconds_of(s)?),
-        [h, m, s] => (digits(h)?, digits(m)?, seconds_of(s)?),
+        [msg, string] => (0.0, digits(msg)?, seconds_of(string)?),
+        [hash, msg, string] => (digits(hash)?, digits(msg)?, seconds_of(string)?),
         _ => return None,
     };
     let hours_total = days.mul_add(24.0, hours);
     Some(hours_total.mul_add(60.0, minutes).mul_add(60.0, seconds))
 }
 
-fn digits(s: &str) -> Option<f64> {
-    (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.parse().ok())?
+fn digits(string: &str) -> Option<f64> {
+    (!string.is_empty() && string.bytes().all(|right| right.is_ascii_digit()))
+        .then(|| string.parse().ok())?
 }
 
-fn seconds_of(s: &str) -> Option<f64> {
-    match s.split_once('.') {
+fn seconds_of(string: &str) -> Option<f64> {
+    match string.split_once('.') {
         Some((whole, frac)) => {
             digits(whole)?;
             digits(frac)?;
-            s.parse().ok()
+            string.parse().ok()
         }
-        None => digits(s),
+        None => digits(string),
     }
 }
 
@@ -159,7 +162,7 @@ pub struct GroupMember {
 fn member_from_stat(stat: &str, pgid: i32) -> Option<GroupMember> {
     let close = stat.rfind(')')?;
     let rest: Vec<&str> = stat.get(close + 2..)?.split(' ').collect();
-    let number = |i: usize| rest.get(i)?.parse::<f64>().ok();
+    let number = |idx: usize| rest.get(idx)?.parse::<f64>().ok();
     let state = rest.first()?;
     (rest.get(2)?.parse::<i32>().ok()? == pgid && !state.starts_with('Z')).then(|| GroupMember {
         cpu_seconds: (number(11).unwrap_or(f64::NAN) + number(12).unwrap_or(f64::NAN)) / 100.0,
@@ -171,15 +174,16 @@ fn members_from_proc(root: &Path, pgid: i32) -> Option<Vec<GroupMember>> {
     Some(
         entries
             .filter_map(Result::ok)
-            .filter(|e| {
-                e.file_name()
+            .filter(|error| {
+                error
+                    .file_name()
                     .to_string_lossy()
                     .bytes()
-                    .all(|b| b.is_ascii_digit())
+                    .all(|right| right.is_ascii_digit())
             })
-            .filter_map(|e| fs::read_to_string(e.path().join("stat")).ok())
+            .filter_map(|error| fs::read_to_string(error.path().join("stat")).ok())
             .filter_map(|stat| member_from_stat(&stat, pgid))
-            .filter(|m| !m.cpu_seconds.is_nan())
+            .filter(|msg| !msg.cpu_seconds.is_nan())
             .collect(),
     )
 }
@@ -214,7 +218,7 @@ fn members_from_ps(pgid: i32) -> Option<Vec<GroupMember>> {
     let text = reader.join().ok()??;
     (status.success() && !text.is_empty()).then(|| {
         text.lines()
-            .filter_map(|l| parse_group_line(l, pgid))
+            .filter_map(|lhs_line| parse_group_line(lhs_line, pgid))
             .collect()
     })
 }
@@ -231,7 +235,7 @@ pub fn group_members(pgid: i32) -> Option<Vec<GroupMember>> {
 fn group_pid(pgid: i64) -> Option<Pid> {
     i32::try_from(pgid)
         .ok()
-        .filter(|p| *p > 0)
+        .filter(|pred| *pred > 0)
         .and_then(Pid::from_raw)
 }
 
@@ -250,7 +254,9 @@ pub fn group_alive(pgid: i64) -> bool {
 pub fn group_cpu_seconds(pgid: i64) -> f64 {
     group_pid(pgid)
         .and_then(|pid| group_members(pid.as_raw_nonzero().get()))
-        .map_or(0.0, |members| members.iter().map(|m| m.cpu_seconds).sum())
+        .map_or(0.0, |members| {
+            members.iter().map(|msg| msg.cpu_seconds).sum()
+        })
 }
 
 /// Send `signal` to the group; a group that is already gone is not an error.
@@ -318,7 +324,7 @@ type Kept = Arc<Mutex<Vec<u8>>>;
 fn exit_code_of(status: ExitStatus) -> i32 {
     status
         .code()
-        .or_else(|| status.signal().map(|s| 128 + s))
+        .or_else(|| status.signal().map(|string| 128 + string))
         .unwrap_or(1)
 }
 
@@ -330,15 +336,15 @@ fn tee(
 ) -> JoinHandle<()> {
     thread::spawn(move || {
         let mut buf = [0_u8; 8192];
-        while let Ok(n) = from.read(&mut buf) {
-            let Some(chunk) = buf.get(..n).filter(|c| !c.is_empty()) else {
+        while let Ok(num) = from.read(&mut buf) {
+            let Some(chunk) = buf.get(..num).filter(|ch| !ch.is_empty()) else {
                 break;
             };
             if let Some(out) = to.as_mut() {
                 drop(out.write_all(chunk).and_then(|()| out.flush()));
             }
-            if let Ok(mut t) = tail.lock() {
-                t.push_bytes(chunk);
+            if let Ok(mut item) = tail.lock() {
+                item.push_bytes(chunk);
             }
             if let Some(all) = keep.as_ref()
                 && let Ok(mut all) = all.lock()
@@ -354,13 +360,13 @@ fn tee(
 }
 
 fn settle(handle: Option<JoinHandle<()>>) {
-    let Some(h) = handle else { return };
+    let Some(hash) = handle else { return };
     let deadline = Instant::now() + Duration::from_millis(TEE_SETTLE_MS);
-    while !h.is_finished() && Instant::now() < deadline {
+    while !hash.is_finished() && Instant::now() < deadline {
         pause(POLL_MS);
     }
-    if h.is_finished() {
-        drop(h.join());
+    if hash.is_finished() {
+        drop(hash.join());
     }
 }
 
@@ -372,7 +378,7 @@ fn spawn(spec: &RunSpec) -> io::Result<Child> {
     let mut command = Command::new(program);
     command
         .args(args)
-        .envs(spec.env.iter().map(|(k, v)| (k, v)))
+        .envs(spec.env.iter().map(|(key, value)| (key, value)))
         .process_group(0);
     if let Some(cwd) = &spec.cwd {
         command.current_dir(cwd);
@@ -406,21 +412,21 @@ pub fn run_held(
 
     let tail = Arc::new(Mutex::new(TailBuffer::default()));
     let keep: Option<Kept> = spec.keep_output.then(Kept::default);
-    let out = child.stdout.take().map(|s| {
+    let out = child.stdout.take().map(|string| {
         let to: Option<Box<dyn Write + Send>> = if spec.silent {
             None
         } else {
             Some(Box::new(io::stdout()))
         };
-        tee(s, Arc::clone(&tail), keep.clone(), to)
+        tee(string, Arc::clone(&tail), keep.clone(), to)
     });
-    let err = child.stderr.take().map(|s| {
+    let err = child.stderr.take().map(|string| {
         let to: Option<Box<dyn Write + Send>> = if spec.silent {
             None
         } else {
             Some(Box::new(io::stderr()))
         };
-        tee(s, Arc::clone(&tail), keep.clone(), to)
+        tee(string, Arc::clone(&tail), keep.clone(), to)
     });
 
     let started = clock();
@@ -450,17 +456,19 @@ pub fn run_held(
     settle(out);
     settle(err);
 
-    let tail = tail.lock().map_or_else(|_| String::new(), |t| t.tail());
-    let output = keep.and_then(|k| {
-        k.lock()
+    let tail = tail
+        .lock()
+        .map_or_else(|_| String::new(), |item| item.tail());
+    let output = keep.and_then(|key| {
+        key.lock()
             .ok()
-            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .map(|right| String::from_utf8_lossy(&right).into_owned())
     });
     Ok(match verdict {
-        Some(v) => RunResult {
-            code: exit_for(v.reason),
-            stopped: Some(v.reason),
-            stop_message: Some(v.message),
+        Some(value) => RunResult {
+            code: exit_for(value.reason),
+            stopped: Some(value.reason),
+            stop_message: Some(value.message),
             tail,
             output,
         },
@@ -476,41 +484,41 @@ pub fn run_held(
 
 /// Stop a queued or running check. Its owner kills the command's group (KILL after the grace period), records the run
 /// as killed and drops the ticket; with no owner left, the group is killed and the ticket dropped here.
-pub fn stop_ticket(t: &Ticket, dir: &Path) {
-    if let Some(owner) = group_pid(t.pid)
+pub fn stop_ticket(item: &Ticket, dir: &Path) {
+    if let Some(owner) = group_pid(item.pid)
         && kill_process(owner, Signal::TERM).is_ok()
     {
         return;
     }
-    if let Some(run) = t.run_pid
+    if let Some(run) = item.run_pid
         && group_alive(run)
     {
         signal_group(run, Signal::KILL);
     }
-    drop(fs::remove_file(dir.join(ticket_name(t))));
+    drop(fs::remove_file(dir.join(ticket_name(item))));
 }
 
 /// What a reap says before it kills the group a dead holder left.
-pub fn reap_message(t: &Ticket) -> String {
+pub fn reap_message(item: &Ticket) -> String {
     format!(
         "overbridge check: the holder from {} died; killing what it left running: {}",
-        t.ws, t.command
+        item.ws, item.command
     )
 }
 
 /// A dead owner's ticket: kill the command it left running, so the queue moves on, then drop the ticket.
-pub fn reap(t: &Ticket, dir: &Path, log: &mut dyn FnMut(&str)) {
-    if let Some(run) = t.run_pid
+pub fn reap(item: &Ticket, dir: &Path, log: &mut dyn FnMut(&str)) {
+    if let Some(run) = item.run_pid
         && group_alive(run)
     {
-        log(&reap_message(t));
+        log(&reap_message(item));
         signal_group(run, Signal::KILL);
     }
-    drop(fs::remove_file(dir.join(ticket_name(t))));
+    drop(fs::remove_file(dir.join(ticket_name(item))));
 }
 
-fn stopped(t: &Ticket, dir: &Path) -> bool {
-    !dir.join(ticket_name(t)).exists() && t.run_pid.is_none_or(|run| !group_alive(run))
+fn stopped(item: &Ticket, dir: &Path) -> bool {
+    !dir.join(ticket_name(item)).exists() && item.run_pid.is_none_or(|run| !group_alive(run))
 }
 
 /// Stop every check `ws` has queued or running (see `stop_ticket`) and return once each one's command is gone, so a
@@ -519,10 +527,10 @@ fn stopped(t: &Ticket, dir: &Path) -> bool {
 pub fn stop_checks_for(ws: &str, dir: &Path, kill_grace_ms: u64) -> Result<usize, String> {
     let mine: Vec<Ticket> = read_tickets(dir, &QueueOverrides::new())
         .into_iter()
-        .filter(|t| t.ws == ws)
+        .filter(|item| item.ws == ws)
         .collect();
-    for t in &mine {
-        stop_ticket(t, dir);
+    for item in &mine {
+        stop_ticket(item, dir);
     }
     let wait_until = |ms: u64, poll: u64, all: &dyn Fn() -> bool| {
         let deadline = Instant::now() + Duration::from_millis(ms);
@@ -531,27 +539,29 @@ pub fn stop_checks_for(ws: &str, dir: &Path, kill_grace_ms: u64) -> Result<usize
         }
     };
     wait_until(kill_grace_ms + 5_000, 200, &|| {
-        mine.iter().all(|t| stopped(t, dir))
+        mine.iter().all(|item| stopped(item, dir))
     });
 
-    let late: Vec<&Ticket> = mine.iter().filter(|t| !stopped(t, dir)).collect();
-    for t in &late {
-        if let Some(run) = t.run_pid {
+    let late: Vec<&Ticket> = mine.iter().filter(|item| !stopped(item, dir)).collect();
+    for item in &late {
+        if let Some(run) = item.run_pid {
             signal_group(run, Signal::KILL);
         }
-        drop(fs::remove_file(dir.join(ticket_name(t))));
+        drop(fs::remove_file(dir.join(ticket_name(item))));
     }
-    wait_until(KILL_WAIT_MS, 100, &|| late.iter().all(|t| stopped(t, dir)));
+    wait_until(KILL_WAIT_MS, 100, &|| {
+        late.iter().all(|item| stopped(item, dir))
+    });
 
     let alive: Vec<String> = late
         .iter()
-        .filter(|t| !stopped(t, dir))
-        .map(|t| {
+        .filter(|item| !stopped(item, dir))
+        .map(|item| {
             format!(
                 "{}: {} (process group {})",
-                t.repo,
-                t.command,
-                t.run_pid.unwrap_or_default()
+                item.repo,
+                item.command,
+                item.run_pid.unwrap_or_default()
             )
         })
         .collect();
@@ -588,7 +598,7 @@ mod tests {
 
     fn run(spec: &RunSpec, limits: Limits) -> (RunResult, u32) {
         let mut pid = 0;
-        let result = run_held(spec, limits, |p| pid = p, &system_clock_ms).expect("spawn");
+        let result = run_held(spec, limits, |pred| pid = pred, &system_clock_ms).expect("spawn");
         (result, pid)
     }
 
@@ -599,8 +609,8 @@ mod tests {
     #[case("kill -9 $$", 137)]
     #[case("kill -TERM $$", 143)]
     fn exit_code_passes_through(#[case] script: &str, #[case] expected: i32) {
-        let (r, _) = run(&sh(script), ROOMY);
-        assert_eq!((r.code, r.stopped), (expected, None));
+        let (res, _) = run(&sh(script), ROOMY);
+        assert_eq!((res.code, res.stopped), (expected, None));
     }
 
     #[test]
@@ -615,8 +625,8 @@ mod tests {
 
     #[test]
     fn capture_keeps_the_last_lines_of_stdout_and_stderr() {
-        let (r, _) = run(&sh("seq 1 100; echo oops >&2"), ROOMY);
-        let lines: Vec<String> = r.tail.lines().map(str::to_owned).collect();
+        let (res, _) = run(&sh("seq 1 100; echo oops >&2"), ROOMY);
+        let lines: Vec<String> = res.tail.lines().map(str::to_owned).collect();
         assert_eq!(lines.len(), 40);
         assert!(lines.contains(&"oops".to_owned()));
         assert!(lines.contains(&"100".to_owned()));
@@ -631,9 +641,9 @@ mod tests {
             stdout_file: Some(file.clone()),
             ..sh("echo hi; echo err >&2")
         };
-        let (r, _) = run(&spec, ROOMY);
+        let (res, _) = run(&spec, ROOMY);
         assert_eq!(fs::read_to_string(file).expect("file"), "hi\n");
-        assert_eq!(r.tail, "err");
+        assert_eq!(res.tail, "err");
     }
 
     #[test]
@@ -644,9 +654,9 @@ mod tests {
             env: vec![("OB_RUN_TEST".into(), "yes".into())],
             ..sh("echo $OB_RUN_TEST; pwd -P")
         };
-        let (r, _) = run(&spec, ROOMY);
+        let (res, _) = run(&spec, ROOMY);
         let real = fs::canonicalize(dir.path()).expect("canonical");
-        assert_eq!(r.tail, format!("yes\n{}", real.display()));
+        assert_eq!(res.tail, format!("yes\n{}", real.display()));
     }
 
     #[test]
@@ -655,11 +665,11 @@ mod tests {
             timeout_seconds: 1,
             ..ROOMY
         };
-        let (r, pid) = run(&sh("sleep 30"), limits);
-        assert_eq!((r.code, r.stopped), (124, Some(StopReason::TimedOut)));
+        let (res, pid) = run(&sh("sleep 30"), limits);
+        assert_eq!((res.code, res.stopped), (124, Some(StopReason::TimedOut)));
         assert!(
-            r.stop_message
-                .is_some_and(|m| m.starts_with("stopped after 1s"))
+            res.stop_message
+                .is_some_and(|msg| msg.starts_with("stopped after 1s"))
         );
         assert!(!group_alive(i64::from(pid)));
     }
@@ -670,10 +680,10 @@ mod tests {
             stall_seconds: 1,
             ..ROOMY
         };
-        let (r, pid) = run(&sh("sleep 30"), limits);
-        assert_eq!((r.code, r.stopped), (137, Some(StopReason::Stalled)));
+        let (res, pid) = run(&sh("sleep 30"), limits);
+        assert_eq!((res.code, res.stopped), (137, Some(StopReason::Stalled)));
         assert_eq!(
-            r.stop_message.as_deref(),
+            res.stop_message.as_deref(),
             Some("killed: it used no CPU for 1s (stall-seconds)")
         );
         assert!(!group_alive(i64::from(pid)));
@@ -685,11 +695,11 @@ mod tests {
             stall_seconds: 1,
             ..ROOMY
         };
-        let (r, _) = run(
+        let (res, _) = run(
             &sh("i=0; while [ $i -lt 300000 ]; do i=$((i+1)); done"),
             limits,
         );
-        assert_eq!((r.code, r.stopped), (0, None));
+        assert_eq!((res.code, res.stopped), (0, None));
     }
 
     #[test]
@@ -705,8 +715,8 @@ mod tests {
             kill_grace_ms: 300,
             ..ROOMY
         };
-        let (r, pid) = run(&sh(&script), limits);
-        assert_eq!((r.code, r.stopped), (124, Some(StopReason::TimedOut)));
+        let (res, pid) = run(&sh(&script), limits);
+        assert_eq!((res.code, res.stopped), (124, Some(StopReason::TimedOut)));
         assert!(seen.exists(), "TERM came first");
         assert!(!group_alive(i64::from(pid)), "KILL ended what TERM did not");
     }
@@ -720,13 +730,13 @@ mod tests {
             timeout_seconds: 1,
             ..ROOMY
         };
-        let (r, pid) = run(&sh(&script), limits);
+        let (res, pid) = run(&sh(&script), limits);
         let grandchild: i64 = fs::read_to_string(pidfile)
             .expect("grandchild pid")
             .trim()
             .parse()
             .expect("number");
-        assert_eq!(r.code, 124);
+        assert_eq!(res.code, 124);
         assert_ne!(grandchild, i64::from(pid));
         assert!(!group_alive(i64::from(pid)));
         assert!(
@@ -735,7 +745,7 @@ mod tests {
                     fs::read_to_string(format!("/proc/{grandchild}/stat")).unwrap_or_default();
                 stat.rsplit(')')
                     .next()
-                    .is_some_and(|r| r.trim_start().starts_with('Z'))
+                    .is_some_and(|res| res.trim_start().starts_with('Z'))
             }
         );
     }
@@ -772,9 +782,9 @@ mod tests {
         }
     }
 
-    fn write_ticket(dir: &Path, t: &Ticket) -> PathBuf {
-        let path = dir.join(ticket_name(t));
-        fs::write(&path, serde_json::to_string(t).expect("json")).expect("write");
+    fn write_ticket(dir: &Path, item: &Ticket) -> PathBuf {
+        let path = dir.join(ticket_name(item));
+        fs::write(&path, serde_json::to_string(item).expect("json")).expect("write");
         path
     }
 
@@ -797,9 +807,9 @@ mod tests {
     fn stopping_a_live_owner_signals_it_and_keeps_the_ticket() {
         let dir = tempfile::tempdir().expect("tempdir");
         let mut owner = Command::new("sleep").arg("30").spawn().expect("spawn");
-        let t = ticket(i64::from(owner.id()), None);
-        let path = write_ticket(dir.path(), &t);
-        stop_ticket(&t, dir.path());
+        let item = ticket(i64::from(owner.id()), None);
+        let path = write_ticket(dir.path(), &item);
+        stop_ticket(&item, dir.path());
         assert_eq!(owner.wait().expect("wait").signal(), Some(15));
         assert!(path.exists());
     }
@@ -808,9 +818,9 @@ mod tests {
     fn stopping_a_dead_owner_kills_its_run_and_drops_the_ticket() {
         let dir = tempfile::tempdir().expect("tempdir");
         let mut run = orphan();
-        let t = ticket(dead_owner(), Some(i64::from(run.id())));
-        let path = write_ticket(dir.path(), &t);
-        stop_ticket(&t, dir.path());
+        let item = ticket(dead_owner(), Some(i64::from(run.id())));
+        let path = write_ticket(dir.path(), &item);
+        stop_ticket(&item, dir.path());
         assert_eq!(run.wait().expect("wait").signal(), Some(9));
         assert!(!path.exists());
     }
@@ -819,10 +829,10 @@ mod tests {
     fn reaping_kills_what_a_dead_holder_left_and_says_so() {
         let dir = tempfile::tempdir().expect("tempdir");
         let mut run = orphan();
-        let t = ticket(dead_owner(), Some(i64::from(run.id())));
-        let path = write_ticket(dir.path(), &t);
+        let item = ticket(dead_owner(), Some(i64::from(run.id())));
+        let path = write_ticket(dir.path(), &item);
         let mut said = Vec::new();
-        reap(&t, dir.path(), &mut |m| said.push(m.to_owned()));
+        reap(&item, dir.path(), &mut |msg| said.push(msg.to_owned()));
         assert_eq!(run.wait().expect("wait").signal(), Some(9));
         assert!(!path.exists());
         assert_eq!(
@@ -837,9 +847,9 @@ mod tests {
     #[test]
     fn reaping_a_queued_ticket_only_drops_it() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let t = ticket(dead_owner(), None);
-        let path = write_ticket(dir.path(), &t);
-        reap(&t, dir.path(), &mut |m| panic!("unexpected log {m}"));
+        let item = ticket(dead_owner(), None);
+        let path = write_ticket(dir.path(), &item);
+        reap(&item, dir.path(), &mut |msg| panic!("unexpected log {msg}"));
         assert!(!path.exists());
     }
 
@@ -882,7 +892,10 @@ mod tests {
     #[case("42 S", None)]
     #[case("42 S 00:00:01 extra", None)]
     fn group_lines(#[case] line: &str, #[case] expected: Option<f64>) {
-        assert_eq!(parse_group_line(line, 42).map(|m| m.cpu_seconds), expected);
+        assert_eq!(
+            parse_group_line(line, 42).map(|msg| msg.cpu_seconds),
+            expected
+        );
     }
 
     #[rstest]
@@ -896,19 +909,19 @@ mod tests {
     #[case("garbage", 123, None)]
     fn proc_stat_lines(#[case] stat: &str, #[case] pgid: i32, #[case] expected: Option<f64>) {
         assert_eq!(
-            member_from_stat(stat, pgid).map(|m| m.cpu_seconds),
+            member_from_stat(stat, pgid).map(|msg| msg.cpu_seconds),
             expected
         );
     }
 
     #[test]
     fn tail_holds_a_split_character_until_its_rest_arrives() {
-        let mut t = TailBuffer::default();
+        let mut item = TailBuffer::default();
         let bytes = "caf\u{e9} \u{1f600}\n".as_bytes();
         for chunk in bytes.chunks(1) {
-            t.push_bytes(chunk);
+            item.push_bytes(chunk);
         }
-        assert_eq!(t.tail(), "caf\u{e9} \u{1f600}");
+        assert_eq!(item.tail(), "caf\u{e9} \u{1f600}");
     }
 
     #[rstest]
@@ -916,27 +929,27 @@ mod tests {
     #[case("", "")]
     #[case("x\u{feff}\u{a0}", "x")]
     fn tail_normalises_line_ends(#[case] text: &str, #[case] expected: &str) {
-        let mut t = TailBuffer::default();
-        t.push(text);
-        assert_eq!(t.tail(), expected);
+        let mut item = TailBuffer::default();
+        item.push(text);
+        assert_eq!(item.tail(), expected);
     }
 
     #[test]
     fn tail_is_capped_in_utf16_units() {
-        let mut t = TailBuffer::default();
-        t.push(&"x".repeat(5_000));
-        assert_eq!(t.tail(), "x".repeat(4_000));
-        let mut t = TailBuffer::default();
-        t.push(&"\u{1f600}".repeat(3_000));
-        assert_eq!(t.tail().encode_utf16().count(), 4_000);
+        let mut item = TailBuffer::default();
+        item.push(&"x".repeat(5_000));
+        assert_eq!(item.tail(), "x".repeat(4_000));
+        let mut item = TailBuffer::default();
+        item.push(&"\u{1f600}".repeat(3_000));
+        assert_eq!(item.tail().encode_utf16().count(), 4_000);
     }
 
     #[test]
     fn tail_buffer_keeps_only_the_end() {
-        let mut t = TailBuffer::default();
-        t.push(&"a".repeat(20_000));
-        t.push("end");
-        assert!(t.tail().ends_with("aend"));
-        assert_eq!(t.text.encode_utf16().count(), 16_000);
+        let mut item = TailBuffer::default();
+        item.push(&"a".repeat(20_000));
+        item.push("end");
+        assert!(item.tail().ends_with("aend"));
+        assert_eq!(item.text.encode_utf16().count(), 16_000);
     }
 }

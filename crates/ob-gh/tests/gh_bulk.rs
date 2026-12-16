@@ -22,8 +22,11 @@ use serde_json::{Value, json};
 
 const SHA: &str = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
 
-fn sources(r: &ob_gh::BulkReply) -> Vec<(u64, Source)> {
-    r.items.iter().map(|(n, i)| (*n, i.source)).collect()
+fn sources(row: &ob_gh::BulkReply) -> Vec<(u64, Source)> {
+    row.items
+        .iter()
+        .map(|(number, index)| (*number, index.source))
+        .collect()
 }
 
 async fn settle() {
@@ -51,9 +54,16 @@ async fn a_second_read_is_a_hit_and_costs_no_call() {
         (vec![(1, Source::Cache)], 5_000)
     );
     assert_eq!(rig.fake.count(), 1);
-    let s = rig.bulk.stats();
+    let stats = rig.bulk.stats();
     assert_eq!(
-        (s.calls, s.hits, s.misses, s.items, s.points, s.remaining),
+        (
+            stats.calls,
+            stats.hits,
+            stats.misses,
+            stats.items,
+            stats.points,
+            stats.remaining
+        ),
         (1, 1, 1, 1, 1, Some(4000))
     );
 }
@@ -71,29 +81,32 @@ async fn misses_started_together_share_one_query() {
         ),
         GhBulkPolicy::default(),
     );
-    let o = ReadOptions::new(Need::Meta);
-    let (a, b) = tokio::join!(
-        rig.bulk.read("o/r", &[1, 2], &o),
-        rig.bulk.read("o/r", &[2, 3], &o)
+    let options = ReadOptions::new(Need::Meta);
+    let (first, second) = tokio::join!(
+        rig.bulk.read("o/r", &[1, 2], &options),
+        rig.bulk.read("o/r", &[2, 3], &options)
     );
     assert_eq!(rig.fake.count(), 1);
     assert_eq!(aliases(&rig.fake.query_at(0)), vec![1, 2, 3]);
-    assert_eq!((a.items.len(), b.items.len()), (2, 2));
+    assert_eq!((first.items.len(), second.items.len()), (2, 2));
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_big_read_is_paged_forty_at_a_time() {
-    let nodes: Vec<Value> = (1..=85).map(|n| issue_node(n, "OPEN")).collect();
+    let nodes: Vec<Value> = (1..=85).map(|number| issue_node(number, "OPEN")).collect();
     let rig = rig_with(world(nodes, 4000), GhBulkPolicy::default());
     let numbers: Vec<u64> = (1..=85).collect();
-    let r = rig
+    let reply = rig
         .bulk
         .read("o/r", &numbers, &ReadOptions::new(Need::Meta))
         .await;
     let pages: Vec<usize> = (0..rig.fake.count())
-        .map(|i| aliases(&rig.fake.query_at(i)).len())
+        .map(|index| aliases(&rig.fake.query_at(index)).len())
         .collect();
-    assert_eq!((pages, r.items.len(), r.error), (vec![40, 40, 5], 85, None));
+    assert_eq!(
+        (pages, reply.items.len(), reply.error),
+        (vec![40, 40, 5], 85, None)
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -106,11 +119,11 @@ async fn an_old_open_item_is_served_stale_while_one_refetch_runs() {
         .read("o/r", &[1], &ReadOptions::new(Need::Meta))
         .await;
     rig.advance(11 * 60_000);
-    let r = rig
+    let reply = rig
         .bulk
         .read("o/r", &[1], &ReadOptions::new(Need::Meta))
         .await;
-    assert_eq!(sources(&r), vec![(1, Source::Stale)]);
+    assert_eq!(sources(&reply), vec![(1, Source::Stale)]);
     settle().await;
     assert_eq!(rig.fake.count(), 2);
     let again = rig
@@ -134,11 +147,11 @@ async fn past_the_stale_window_a_read_waits_for_github() {
         .read("o/r", &[1], &ReadOptions::new(Need::Meta))
         .await;
     rig.advance(71 * 60_000);
-    let r = rig
+    let reply = rig
         .bulk
         .read("o/r", &[1], &ReadOptions::new(Need::Meta))
         .await;
-    assert_eq!(sources(&r), vec![(1, Source::Live)]);
+    assert_eq!(sources(&reply), vec![(1, Source::Live)]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -151,12 +164,12 @@ async fn a_merged_pr_is_kept_for_good() {
         .read("o/r", &[5], &ReadOptions::new(Need::State))
         .await;
     rig.advance(30 * 24 * 3_600_000);
-    let r = rig
+    let reply = rig
         .bulk
         .read("o/r", &[5], &ReadOptions::new(Need::State))
         .await;
     assert_eq!(
-        (sources(&r), rig.fake.count()),
+        (sources(&reply), rig.fake.count()),
         (vec![(5, Source::Cache)], 1)
     );
 }
@@ -173,11 +186,11 @@ async fn live_state_ages_faster_while_checks_are_pending() {
         ),
         GhBulkPolicy::default(),
     );
-    let o = ReadOptions::new(Need::State);
-    rig.bulk.read("o/r", &[5, 6], &o).await;
+    let options = ReadOptions::new(Need::State);
+    rig.bulk.read("o/r", &[5, 6], &options).await;
     rig.advance(30_000);
-    let r = rig.bulk.read("o/r", &[5, 6], &o).await;
-    assert_eq!(sources(&r), vec![(5, Source::Live), (6, Source::Cache)]);
+    let reply = rig.bulk.read("o/r", &[5, 6], &options).await;
+    assert_eq!(sources(&reply), vec![(5, Source::Live), (6, Source::Cache)]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -189,24 +202,25 @@ async fn a_pr_whose_local_head_moved_is_read_again() {
     rig.bulk
         .read("o/r", &[5], &ReadOptions::new(Need::State))
         .await;
-    let mut o = ReadOptions::new(Need::State);
-    o.heads
+    let mut options = ReadOptions::new(Need::State);
+    options
+        .heads
         .insert(5, "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2".into());
-    let r = rig.bulk.read("o/r", &[5], &o).await;
-    assert_eq!(sources(&r), vec![(5, Source::Live)]);
+    let reply = rig.bulk.read("o/r", &[5], &options).await;
+    assert_eq!(sources(&reply), vec![(5, Source::Live)]);
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_missing_number_is_remembered_for_a_minute() {
     let rig = rig_with(world(vec![], 4000), GhBulkPolicy::default());
-    let o = ReadOptions::new(Need::Meta);
-    let first = rig.bulk.read("o/r", &[9], &o).await;
+    let options = ReadOptions::new(Need::Meta);
+    let first = rig.bulk.read("o/r", &[9], &options).await;
     assert_eq!(first.items[&9].item, None);
     rig.advance(59_000);
-    rig.bulk.read("o/r", &[9], &o).await;
+    rig.bulk.read("o/r", &[9], &options).await;
     assert_eq!(rig.fake.count(), 1);
     rig.advance(2_000);
-    rig.bulk.read("o/r", &[9], &o).await;
+    rig.bulk.read("o/r", &[9], &options).await;
     assert_eq!(rig.fake.count(), 2);
 }
 
@@ -250,16 +264,23 @@ async fn a_rate_limit_pause_serves_what_is_held_and_reads_nothing() {
         world(vec![issue_node(1, "OPEN")], 4000),
         GhBulkPolicy::default(),
     );
-    let o = ReadOptions::new(Need::Meta);
-    rig.bulk.read("o/r", &[1], &o).await;
+    let options = ReadOptions::new(Need::Meta);
+    rig.bulk.read("o/r", &[1], &options).await;
     rig.advance(15 * 60_000);
     rig.gate
         .observe("API rate limit exceeded", RateBudget::GraphQl);
-    let r = rig.bulk.read("o/r", &[1, 2], &o).await;
-    assert_eq!(sources(&r), vec![(1, Source::Stale)]);
-    assert!(r.error.is_some_and(|e| e.contains("rate limit reached")));
+    let reply = rig.bulk.read("o/r", &[1, 2], &options).await;
+    assert_eq!(sources(&reply), vec![(1, Source::Stale)]);
+    assert!(
+        reply
+            .error
+            .is_some_and(|message| message.contains("rate limit reached"))
+    );
     assert_eq!(rig.fake.count(), 1);
-    let fresh = ReadOptions { fresh: true, ..o };
+    let fresh = ReadOptions {
+        fresh: true,
+        ..options
+    };
     rig.bulk.read("o/r", &[1], &fresh).await;
     assert_eq!(rig.fake.count(), 2);
 }
@@ -270,12 +291,16 @@ async fn low_points_serve_stale_but_still_read_misses() {
         world(vec![issue_node(1, "OPEN"), issue_node(2, "OPEN")], 10),
         GhBulkPolicy::default(),
     );
-    let o = ReadOptions::new(Need::Meta);
-    rig.bulk.read("o/r", &[1], &o).await;
+    let options = ReadOptions::new(Need::Meta);
+    rig.bulk.read("o/r", &[1], &options).await;
     rig.advance(15 * 60_000);
-    let r = rig.bulk.read("o/r", &[1, 2], &o).await;
-    assert_eq!(sources(&r), vec![(1, Source::Stale), (2, Source::Live)]);
-    assert!(r.error.is_some_and(|e| e.contains("nearly spent")));
+    let reply = rig.bulk.read("o/r", &[1, 2], &options).await;
+    assert_eq!(sources(&reply), vec![(1, Source::Stale), (2, Source::Live)]);
+    assert!(
+        reply
+            .error
+            .is_some_and(|message| message.contains("nearly spent"))
+    );
     settle().await;
     assert_eq!(rig.fake.count(), 2);
 }
@@ -286,12 +311,12 @@ async fn a_failed_read_says_why_and_caches_nothing() {
         |_, _| Err(GhError::Transport("connection reset".into())),
         GhBulkPolicy::default(),
     );
-    let r = rig
+    let reply = rig
         .bulk
         .read("o/r", &[1], &ReadOptions::new(Need::Meta))
         .await;
     assert_eq!(
-        (r.items.len(), r.error),
+        (reply.items.len(), reply.error),
         (0, Some("GitHub request failed: connection reset".into()))
     );
     assert_eq!(rig.bulk.peek("o/r", 1), None);
@@ -315,7 +340,9 @@ async fn the_oldest_mutable_entry_is_evicted_first() {
     rig.bulk
         .read("o/r", &[1, 2, 3, 4], &ReadOptions::new(Need::Meta))
         .await;
-    let held: Vec<bool> = (1..=4).map(|n| rig.bulk.peek("o/r", n).is_some()).collect();
+    let held: Vec<bool> = (1..=4)
+        .map(|number| rig.bulk.peek("o/r", number).is_some())
+        .collect();
     assert_eq!(held, vec![true, false, true, true]);
 }
 
@@ -344,7 +371,7 @@ fn held(item: Option<ob_gh::GhItem>, dirty: bool) -> Held {
     u64::MAX
 )]
 fn ttls(#[case] node: Option<Value>, #[case] dirty: bool, #[case] need: Need, #[case] ttl: u64) {
-    let item = node.map(|n| ob_gh::map_item(&n, "o/r").unwrap());
+    let item = node.map(|node| ob_gh::map_item(&node, "o/r").unwrap());
     assert_eq!(
         ttl_of(&held(item, dirty), need, &GhBulkPolicy::default()),
         ttl
@@ -429,7 +456,7 @@ async fn a_failed_list_refresh_serves_the_old_list_with_the_error() {
     assert!(
         paused
             .error
-            .is_some_and(|e| e.contains("rate limit reached"))
+            .is_some_and(|message| message.contains("rate limit reached"))
     );
     assert!(
         run_gh_request(

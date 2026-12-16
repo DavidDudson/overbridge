@@ -201,16 +201,16 @@ fn template_problems(template: &str, allowed: &[&str], needs_id: bool) -> Vec<St
     let used = placeholders(template);
     let list = allowed
         .iter()
-        .map(|a| format!("{{{a}}}"))
+        .map(|left| format!("{{{left}}}"))
         .collect::<Vec<_>>()
         .join(", ");
     let mut problems: Vec<String> = used
         .iter()
-        .filter(|p| !allowed.contains(p))
-        .map(|p| format!("unknown placeholder {{{p}}} (allowed: {list})"))
+        .filter(|pred| !allowed.contains(pred))
+        .map(|pred| format!("unknown placeholder {{{pred}}} (allowed: {list})"))
         .collect();
 
-    if needs_id && !used.iter().any(|p| *p == "id" || *p == "number") {
+    if needs_id && !used.iter().any(|pred| *pred == "id" || *pred == "number") {
         problems.push("needs {id} or {number}, so a branch names its item".to_owned());
     }
 
@@ -222,13 +222,13 @@ fn link_template_problems(template: &str) -> Vec<String> {
     let used = placeholders(template);
     let allowed = LINK_PLACEHOLDERS
         .iter()
-        .map(|a| format!("{{{a}}}"))
+        .map(|left| format!("{{{left}}}"))
         .collect::<Vec<_>>()
         .join(", ");
     let mut problems: Vec<String> = used
         .iter()
-        .filter(|p| !LINK_PLACEHOLDERS.contains(p))
-        .map(|p| format!("unknown placeholder {{{p}}} (allowed: {allowed})"))
+        .filter(|pred| !LINK_PLACEHOLDERS.contains(pred))
+        .map(|pred| format!("unknown placeholder {{{pred}}} (allowed: {allowed})"))
         .collect();
 
     if !used.contains(&"path") && !used.contains(&"relpath") {
@@ -241,8 +241,8 @@ fn link_template_problems(template: &str) -> Vec<String> {
 pub(crate) fn app_id_ok(id: &str) -> bool {
     let mut chars = id.chars();
 
-    chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    chars.next().is_some_and(|ch| ch.is_ascii_alphanumeric())
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
 }
 
 fn app_id_message(id: &str) -> String {
@@ -251,8 +251,8 @@ fn app_id_message(id: &str) -> String {
     )
 }
 
-fn port_ok(v: &Value) -> bool {
-    whole(v).is_some_and(|f| (1.0..=65535.0).contains(&f))
+fn port_ok(val: &Value) -> bool {
+    whole(val).is_some_and(|func| (1.0..=65535.0).contains(&func))
 }
 
 /// A path below the repo root: no `..`, no absolute path, no glob or pathspec magic, and never git's or the workspace's own files.
@@ -267,7 +267,7 @@ fn is_prunable_path(path: &str) -> bool {
     let parts: Vec<&str> = normalized.split('/').collect();
 
     !path.starts_with('/')
-        && !parts.iter().any(|p| matches!(*p, "" | ".." | "."))
+        && !parts.iter().any(|pred| matches!(*pred, "" | ".." | "."))
         && !matches!(parts.first(), Some(&(".git" | ".claude")))
         && !path.contains(['*', '?', '[', '\\', ':'])
 }
@@ -304,7 +304,7 @@ fn default_ide(name: &str) -> Obj {
 }
 
 fn present(value: Option<&String>) -> Option<&String> {
-    value.filter(|v| !v.is_empty())
+    value.filter(|val| !val.is_empty())
 }
 
 /// Validate parsed YAML. The error names `file` and every offending key. With `partial`, `raw` is one layer
@@ -318,7 +318,7 @@ pub fn validate_config(
     file: &str,
     options: Options,
 ) -> Result<Json, ConfigError> {
-    let Some(raw) = raw.filter(|r| !r.is_null()) else {
+    let Some(raw) = raw.filter(|res| !res.is_null()) else {
         return Ok(default_config());
     };
     let Value::Object(raw) = raw else {
@@ -327,71 +327,71 @@ pub fn validate_config(
         )));
     };
     let Options { partial, root } = options;
-    let mut p = Problems::new(partial);
+    let mut pred = Problems::new(partial);
     let mut config = default_config();
 
-    p.unknown_keys_with(raw, TOP_KEYS, "", true);
+    pred.unknown_keys_with(raw, TOP_KEYS, "", true);
     let extensions: Obj = raw
         .iter()
-        .filter(|(k, _)| is_extension_key(k))
-        .map(|(k, v)| (k.clone(), v.clone()))
+        .filter(|(kind, _)| is_extension_key(kind))
+        .map(|(kind, val)| (kind.clone(), val.clone()))
         .collect();
 
     if !extensions.is_empty() {
         config["extensions"] = Value::Object(extensions);
     }
 
-    if let Some(v) = raw.get("version")
-        && v.as_i64() != Some(CONFIG_VERSION)
+    if let Some(val) = raw.get("version")
+        && val.as_i64() != Some(CONFIG_VERSION)
     {
-        p.add(
+        pred.add(
             "version",
             &format!(
                 "unsupported version {} (this overbridge reads version {CONFIG_VERSION})",
-                stringify(v)
+                stringify(val)
             ),
         );
     }
 
-    project_management(&mut p, raw, &mut config);
-    board(&mut p, raw, &mut config);
-    apps(&mut p, raw, &mut config);
-    hooks(&mut p, raw, &mut config, root);
-    check_scope(&mut p, raw, &mut config, root);
-    check_changed(&mut p, raw, &mut config);
-    check_assertions(&mut p, raw, &mut config, root);
-    diff(&mut p, raw, &mut config, root);
-    agent(&mut p, raw, &mut config);
-    check_inputs(&mut p, raw, &mut config);
-    mcp_servers_and_buttons(&mut p, raw, &mut config, root);
-    commands(&mut p, raw, &mut config);
-    review(&mut p, raw, &mut config);
-    ci(&mut p, raw, &mut config, root);
-    loop_config(&mut p, raw, &mut config);
-    branch(&mut p, raw, &mut config);
-    icebox(&mut p, raw, &mut config);
-    pre_commit(&mut p, raw, &mut config);
+    project_management(&mut pred, raw, &mut config);
+    board(&mut pred, raw, &mut config);
+    apps(&mut pred, raw, &mut config);
+    hooks(&mut pred, raw, &mut config, root);
+    check_scope(&mut pred, raw, &mut config, root);
+    check_changed(&mut pred, raw, &mut config);
+    check_assertions(&mut pred, raw, &mut config, root);
+    diff(&mut pred, raw, &mut config, root);
+    agent(&mut pred, raw, &mut config);
+    check_inputs(&mut pred, raw, &mut config);
+    mcp_servers_and_buttons(&mut pred, raw, &mut config, root);
+    commands(&mut pred, raw, &mut config);
+    review(&mut pred, raw, &mut config);
+    ci(&mut pred, raw, &mut config, root);
+    loop_config(&mut pred, raw, &mut config);
+    branch(&mut pred, raw, &mut config);
+    icebox(&mut pred, raw, &mut config);
+    pre_commit(&mut pred, raw, &mut config);
 
-    if let Some(ide) = parse_ide(&mut p, raw.get("ide")) {
+    if let Some(ide) = parse_ide(&mut pred, raw.get("ide")) {
         config["ide"] = Value::Object(ide);
     }
 
-    shell(&mut p, raw, &mut config);
-    check_queue(&mut p, raw, &mut config, root);
+    shell(&mut pred, raw, &mut config);
+    check_queue(&mut pred, raw, &mut config, root);
 
-    p.finish(file).map(|()| config)
+    pred.finish(file).map(|()| config)
 }
 
 #[expect(
     clippy::too_many_lines,
     reason = "one block per key, in the order the TypeScript parser reports problems"
 )]
-fn project_management(p: &mut Problems, raw: &Obj, config: &mut Value) {
+fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     let Some(pm) = def(raw, "project-management") else {
         return;
     };
     let Value::Object(pm) = pm else {
-        p.add(
+        pred.add(
             "project-management",
             "expected a mapping with name and project",
         );
@@ -400,52 +400,52 @@ fn project_management(p: &mut Problems, raw: &Obj, config: &mut Value) {
     };
     let path = "project-management";
 
-    p.unknown_keys(pm, PM_KEYS, path);
-    let name_text = p.string(pm, "name", path, true);
-    let name = p.one_of(name_text.as_deref(), PM_NAMES, "project-management.name");
-    let project = p.string(pm, "project", path, true);
-    let url = p.string(pm, "url", path, false);
-    let tech_debt = p.string(pm, "tech-debt", path, false);
-    let branch = p.string(pm, "branch", path, false);
+    pred.unknown_keys(pm, PM_KEYS, path);
+    let name_text = pred.string(pm, "name", path, true);
+    let name = pred.one_of(name_text.as_deref(), PM_NAMES, "project-management.name");
+    let project = pred.string(pm, "project", path, true);
+    let url = pred.string(pm, "url", path, false);
+    let tech_debt = pred.string(pm, "tech-debt", path, false);
+    let branch = pred.string(pm, "branch", path, false);
 
     if let Some(branch) = present(branch.as_ref()) {
         for problem in template_problems(branch, BRANCH_PLACEHOLDERS, true) {
-            p.add("project-management.branch", &problem);
+            pred.add("project-management.branch", &problem);
         }
     }
 
-    let workspace = p.string(pm, "workspace", path, false);
+    let workspace = pred.string(pm, "workspace", path, false);
 
     if let Some(workspace) = present(workspace.as_ref()) {
         for problem in template_problems(workspace, WORKSPACE_PLACEHOLDERS, true) {
-            p.add("project-management.workspace", &problem);
+            pred.add("project-management.workspace", &problem);
         }
     }
 
-    let issue_type = p.string(pm, "issue-type", path, false);
+    let issue_type = pred.string(pm, "issue-type", path, false);
     let worklist_jql = if pm.get("worklist-jql").and_then(Value::as_str) == Some("") {
         Some(String::new())
     } else {
-        p.string(pm, "worklist-jql", path, false)
+        pred.string(pm, "worklist-jql", path, false)
     };
-    let scope_text = p.string(pm, "worklist-scope", path, false);
-    let worklist_scope = p.one_of(
+    let scope_text = pred.string(pm, "worklist-scope", path, false);
+    let worklist_scope = pred.one_of(
         scope_text.as_deref(),
         WORKLIST_SCOPES,
         "project-management.worklist-scope",
     );
-    let worklist_project = p.string(pm, "worklist-project", path, false);
+    let worklist_project = pred.string(pm, "worklist-project", path, false);
 
     if let Some(project) = present(worklist_project.as_ref())
         && !is_worklist_project(project)
     {
-        p.add(
+        pred.add(
             "project-management.worklist-project",
             "expected <owner>/<number> or a project number, e.g. DavidDudson/2",
         );
     }
 
-    let worklist_statuses = p.string_list(pm, "worklist-statuses", path);
+    let worklist_statuses = pred.string_list(pm, "worklist-statuses", path);
     let mut branch_types: Option<Obj> = None;
 
     if let Some(types) = def(pm, "branch-types") {
@@ -453,21 +453,22 @@ fn project_management(p: &mut Problems, raw: &Obj, config: &mut Value) {
             let mut out = Obj::new();
 
             for ty in js_keys(types) {
-                if let Some(value) = p.string(types, ty, "project-management.branch-types", true) {
+                if let Some(value) = pred.string(types, ty, "project-management.branch-types", true)
+                {
                     out.insert(ty.clone(), value.into());
                 }
             }
 
             branch_types = Some(out);
         } else {
-            p.add(
+            pred.add(
                 "project-management.branch-types",
                 "expected a mapping of item type to branch type",
             );
         }
     }
 
-    let (Some(name), Some(project)) = (name, project.filter(|s| !s.is_empty())) else {
+    let (Some(name), Some(project)) = (name, project.filter(|sval| !sval.is_empty())) else {
         return;
     };
     let mut out = Obj::new();
@@ -481,8 +482,8 @@ fn project_management(p: &mut Problems, raw: &Obj, config: &mut Value) {
         ("workspace", &workspace),
         ("issueType", &issue_type),
     ] {
-        if let Some(v) = present(value.as_ref()) {
-            out.insert(key.into(), v.clone().into());
+        if let Some(val) = present(value.as_ref()) {
+            out.insert(key.into(), val.clone().into());
         }
     }
 
@@ -516,7 +517,7 @@ fn is_worklist_project(text: &str) -> bool {
             if !owner.is_empty()
                 && owner
                     .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-')) =>
+                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '-')) =>
         {
             rest
         }
@@ -524,25 +525,25 @@ fn is_worklist_project(text: &str) -> bool {
         None => text,
     };
 
-    !number.is_empty() && number.chars().all(|c| c.is_ascii_digit())
+    !number.is_empty() && number.chars().all(|ch| ch.is_ascii_digit())
 }
 
-fn board(p: &mut Problems, raw: &Obj, config: &mut Value) {
+fn board(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     let Some(board) = def(raw, "board") else {
         return;
     };
     let Value::Object(board) = board else {
-        p.add("board", "expected a mapping with columns");
+        pred.add("board", "expected a mapping with columns");
 
         return;
     };
 
-    p.unknown_keys(board, &["columns"], "board");
+    pred.unknown_keys(board, &["columns"], "board");
     let Some(columns) = def(board, "columns") else {
         return;
     };
     let Value::Object(columns) = columns else {
-        p.add(
+        pred.add(
             "board.columns",
             &format!(
                 "expected a mapping of column name to {}",
@@ -554,9 +555,9 @@ fn board(p: &mut Problems, raw: &Obj, config: &mut Value) {
     };
 
     for name in js_keys(columns) {
-        let text = p.string(columns, name, "board.columns", true);
+        let text = pred.string(columns, name, "board.columns", true);
 
-        if let Some(status) = p.one_of(
+        if let Some(status) = pred.one_of(
             text.as_deref(),
             WORK_STATUSES,
             &format!("board.columns.{name}"),
@@ -566,35 +567,35 @@ fn board(p: &mut Problems, raw: &Obj, config: &mut Value) {
     }
 }
 
-fn apps(p: &mut Problems, raw: &Obj, config: &mut Value) {
+fn apps(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     let Some(apps) = def(raw, "apps") else { return };
     let Value::Array(apps) = apps else {
-        p.add("apps", "expected a list");
+        pred.add("apps", "expected a list");
 
         return;
     };
     let mut seen: HashSet<String> = HashSet::new();
     let mut out: Vec<Value> = Vec::new();
 
-    for (i, entry) in apps.iter().enumerate() {
-        let path = format!("apps[{i}]");
+    for (idx, entry) in apps.iter().enumerate() {
+        let path = format!("apps[{idx}]");
         let Value::Object(entry) = entry else {
-            p.add(&path, "expected a mapping");
+            pred.add(&path, "expected a mapping");
 
             continue;
         };
-        let before = p.list.len();
+        let before = pred.list.len();
 
-        if let Some(app) = validate_app(entry, &path, p) {
+        if let Some(app) = validate_app(entry, &path, pred) {
             let id = app["id"].as_str().unwrap_or_default().to_owned();
 
             if seen.contains(&id) {
-                p.add(&format!("{path}.id"), &format!("duplicate app id '{id}'"));
+                pred.add(&format!("{path}.id"), &format!("duplicate app id '{id}'"));
             }
 
             seen.insert(id);
 
-            if p.list.len() == before {
+            if pred.list.len() == before {
                 out.push(app);
             }
         }
@@ -603,62 +604,64 @@ fn apps(p: &mut Problems, raw: &Obj, config: &mut Value) {
     config["apps"] = Value::Array(out);
 }
 
-fn validate_app(entry: &Obj, path: &str, p: &mut Problems) -> Option<Value> {
-    p.unknown_keys(entry, APP_KEYS, path);
-    let id = p.string(entry, "id", path, true);
+fn validate_app(entry: &Obj, path: &str, pred: &mut Problems) -> Option<Value> {
+    pred.unknown_keys(entry, APP_KEYS, path);
+    let id = pred.string(entry, "id", path, true);
 
     if let Some(id) = &id
         && !app_id_ok(id)
     {
-        p.add(&format!("{path}.id"), &app_id_message(id));
+        pred.add(&format!("{path}.id"), &app_id_message(id));
     }
 
-    let start = p.string(entry, "start", path, true);
-    let label = p.string(entry, "label", path, false);
-    let dir = p.string(entry, "dir", path, false);
-    let prepare = p.string(entry, "prepare", path, false);
+    let start = pred.string(entry, "start", path, true);
+    let label = pred.string(entry, "label", path, false);
+    let dir = pred.string(entry, "dir", path, false);
+    let prepare = pred.string(entry, "prepare", path, false);
     let stop = if def(entry, "stop").is_some() {
-        p.string(entry, "stop", path, false)
+        pred.string(entry, "stop", path, false)
     } else {
         None
     };
     let mut ports: Vec<Value> = Vec::new();
 
-    if let Some(v) = entry.get("ports") {
-        match v {
+    if let Some(val) = entry.get("ports") {
+        match val {
             Value::Array(items) if items.iter().all(port_ok) => {
-                let unique: HashSet<String> =
-                    items.iter().filter_map(|v| whole(v).map(fmt_num)).collect();
+                let unique: HashSet<String> = items
+                    .iter()
+                    .filter_map(|val| whole(val).map(fmt_num))
+                    .collect();
 
                 if unique.len() == items.len() {
                     ports.clone_from(items);
                 } else {
-                    p.add(&format!("{path}.ports"), "duplicate port");
+                    pred.add(&format!("{path}.ports"), "duplicate port");
                 }
             }
-            _ => p.add(
+            _ => pred.add(
                 &format!("{path}.ports"),
                 "expected a list of ports (1-65535)",
             ),
         }
     }
 
-    let ready = parse_ready(p, entry, path);
+    let ready = parse_ready(pred, entry, path);
     let mut open = false;
 
-    if let Some(v) = entry.get("open") {
-        match v.as_bool() {
-            Some(b) => open = b,
-            None => p.add(&format!("{path}.open"), "expected true or false"),
+    if let Some(val) = entry.get("open") {
+        match val.as_bool() {
+            Some(right) => open = right,
+            None => pred.add(&format!("{path}.open"), "expected true or false"),
         }
     }
 
-    let when_text = p.string(entry, "when", path, false);
-    let when = p
+    let when_text = pred.string(entry, "when", path, false);
+    let when = pred
         .one_of(when_text.as_deref(), APP_WHEN, &format!("{path}.when"))
         .unwrap_or("always");
-    let ready_url = ready.as_ref().and_then(|r| {
-        (r["kind"] == "http").then(|| r["url"].as_str().unwrap_or_default().to_owned())
+    let ready_url = ready.as_ref().and_then(|res| {
+        (res["kind"] == "http").then(|| res["url"].as_str().unwrap_or_default().to_owned())
     });
     let uses_port = [
         start.as_deref(),
@@ -667,10 +670,10 @@ fn validate_app(entry: &Obj, path: &str, p: &mut Problems) -> Option<Value> {
         ready_url.as_deref(),
     ]
     .iter()
-    .any(|s| s.is_some_and(|s| s.contains("{port}")));
+    .any(|sval| sval.is_some_and(|sval| sval.contains("{port}")));
 
     if uses_port && ports.is_empty() {
-        p.add(
+        pred.add(
             &format!("{path}.ports"),
             "required when a command or ready url uses {port}",
         );
@@ -678,15 +681,15 @@ fn validate_app(entry: &Obj, path: &str, p: &mut Problems) -> Option<Value> {
 
     if ready
         .as_ref()
-        .is_some_and(|r| r["kind"] == "tcp" && !r.contains_key("port"))
+        .is_some_and(|res| res["kind"] == "tcp" && !res.contains_key("port"))
         && ports.is_empty()
     {
-        p.add(&format!("{path}.ready.tcp"), "{port} needs ports");
+        pred.add(&format!("{path}.ready.tcp"), "{port} needs ports");
     }
 
     let (Some(id), Some(start)) = (
-        id.filter(|s| !s.is_empty()),
-        start.filter(|s| !s.is_empty()),
+        id.filter(|sval| !sval.is_empty()),
+        start.filter(|sval| !sval.is_empty()),
     ) else {
         return None;
     };
@@ -700,8 +703,8 @@ fn validate_app(entry: &Obj, path: &str, p: &mut Problems) -> Option<Value> {
     app.insert("when".into(), when.into());
 
     for (key, value) in [("stop", stop), ("prepare", prepare)] {
-        if let Some(v) = value.filter(|v| !v.is_empty()) {
-            app.insert(key.into(), v.into());
+        if let Some(val) = value.filter(|val| !val.is_empty()) {
+            app.insert(key.into(), val.into());
         }
     }
 
@@ -712,25 +715,25 @@ fn validate_app(entry: &Obj, path: &str, p: &mut Problems) -> Option<Value> {
     Some(Value::Object(app))
 }
 
-fn parse_ready(p: &mut Problems, entry: &Obj, path: &str) -> Option<Obj> {
-    let r = def(entry, "ready")?;
+fn parse_ready(pred: &mut Problems, entry: &Obj, path: &str) -> Option<Obj> {
+    let res = def(entry, "ready")?;
     let here = format!("{path}.ready");
-    let Value::Object(r) = r else {
-        p.add(&here, "expected a mapping with http or tcp");
+    let Value::Object(res) = res else {
+        pred.add(&here, "expected a mapping with http or tcp");
 
         return None;
     };
 
-    p.unknown_keys(r, &["http", "tcp"], &here);
+    pred.unknown_keys(res, &["http", "tcp"], &here);
 
-    if r.contains_key("http") == r.contains_key("tcp") {
-        p.add(&here, "set exactly one of http or tcp");
+    if res.contains_key("http") == res.contains_key("tcp") {
+        pred.add(&here, "set exactly one of http or tcp");
 
         return None;
     }
 
-    if r.contains_key("http") {
-        return p.string(r, "http", &here, true).map(|url| {
+    if res.contains_key("http") {
+        return pred.string(res, "http", &here, true).map(|url| {
             Obj::from_iter([
                 ("kind".to_owned(), "http".into()),
                 ("url".to_owned(), url.into()),
@@ -738,7 +741,7 @@ fn parse_ready(p: &mut Problems, entry: &Obj, path: &str) -> Option<Obj> {
         });
     }
 
-    let tcp = &r["tcp"];
+    let tcp = &res["tcp"];
 
     if tcp.as_str() == Some("{port}") || tcp.as_bool() == Some(true) {
         Some(Obj::from_iter([("kind".to_owned(), "tcp".into())]))
@@ -748,7 +751,7 @@ fn parse_ready(p: &mut Problems, entry: &Obj, path: &str) -> Option<Obj> {
             ("port".to_owned(), tcp.clone()),
         ]))
     } else {
-        p.add(
+        pred.add(
             &format!("{here}.tcp"),
             "expected a port number or \"{port}\"",
         );
@@ -757,19 +760,19 @@ fn parse_ready(p: &mut Problems, entry: &Obj, path: &str) -> Option<Obj> {
     }
 }
 
-fn hooks(p: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
+fn hooks(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     let Some(hooks) = def(raw, "hooks") else {
         return;
     };
 
     if !root {
-        p.add("hooks", ROOT_ONLY);
+        pred.add("hooks", ROOT_ONLY);
 
         return;
     }
 
     let Value::Object(hooks) = hooks else {
-        p.add(
+        pred.add(
             "hooks",
             "expected a mapping of hook name to a command or a list of commands",
         );
@@ -777,7 +780,7 @@ fn hooks(p: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         return;
     };
 
-    p.unknown_keys(hooks, HOOK_NAMES, "hooks");
+    pred.unknown_keys(hooks, HOOK_NAMES, "hooks");
     let mut out = Obj::new();
 
     for name in HOOK_NAMES {
@@ -785,16 +788,16 @@ fn hooks(p: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
             continue;
         };
         let list = match value {
-            Value::String(s) if s.is_empty() => {
-                p.add(&format!("hooks.{name}"), "expected a non-empty string");
+            Value::String(sval) if sval.is_empty() => {
+                pred.add(&format!("hooks.{name}"), "expected a non-empty string");
 
                 None
             }
-            Value::String(s) => Some(vec![s.clone()]),
-            _ => p.string_list(hooks, name, "hooks"),
+            Value::String(sval) => Some(vec![sval.clone()]),
+            _ => pred.string_list(hooks, name, "hooks"),
         };
 
-        if let Some(list) = list.filter(|l| !l.is_empty()) {
+        if let Some(list) = list.filter(|line| !line.is_empty()) {
             out.insert((*name).into(), json!(list));
         }
     }
@@ -805,23 +808,23 @@ fn hooks(p: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
 }
 
 /// A root-only mapping whose `mode` may be a bare `off` (YAML 1.1 reads that as false).
-fn mode_of<'a>(p: &mut Problems, obj: &Obj, path: &str, choices: &[&'a str]) -> Option<&'a str> {
+fn mode_of<'a>(pred: &mut Problems, obj: &Obj, path: &str, choices: &[&'a str]) -> Option<&'a str> {
     if obj.get("mode") == Some(&Value::Bool(false)) {
-        return choices.iter().find(|c| **c == "off").copied();
+        return choices.iter().find(|ch| **ch == "off").copied();
     }
 
-    let text = p.string(obj, "mode", path, false);
+    let text = pred.string(obj, "mode", path, false);
 
-    p.one_of(text.as_deref(), choices, &format!("{path}.mode"))
+    pred.one_of(text.as_deref(), choices, &format!("{path}.mode"))
 }
 
-fn check_scope(p: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
-    let Some(v) = raw.get("check-scope") else {
+fn check_scope(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
+    let Some(val) = raw.get("check-scope") else {
         return;
     };
 
     if !root {
-        p.add(
+        pred.add(
             "check-scope",
             "only allowed in the root config.yml, so a checked-out branch can't loosen it",
         );
@@ -829,12 +832,12 @@ fn check_scope(p: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         return;
     }
 
-    if v.is_null() {
+    if val.is_null() {
         return;
     }
 
-    let Value::Object(scope) = v else {
-        p.add(
+    let Value::Object(scope) = val else {
+        pred.add(
             "check-scope",
             &format!("expected a mapping with {}", CHECK_SCOPE_KEYS.join(", ")),
         );
@@ -842,9 +845,9 @@ fn check_scope(p: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         return;
     };
 
-    p.unknown_keys(scope, CHECK_SCOPE_KEYS, "check-scope");
-    let mode = mode_of(p, scope, "check-scope", CHECK_SCOPE_MODES);
-    let max_projects = p.positive_int(scope, "max-projects", "check-scope", None);
+    pred.unknown_keys(scope, CHECK_SCOPE_KEYS, "check-scope");
+    let mode = mode_of(pred, scope, "check-scope", CHECK_SCOPE_MODES);
+    let max_projects = pred.positive_int(scope, "max-projects", "check-scope", None);
 
     if let Some(mode) = mode {
         config["checkScope"]["mode"] = mode.into();
@@ -855,12 +858,12 @@ fn check_scope(p: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     }
 }
 
-fn check_changed(p: &mut Problems, raw: &Obj, config: &mut Value) {
-    let Some(v) = def(raw, "check-changed") else {
+fn check_changed(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+    let Some(val) = def(raw, "check-changed") else {
         return;
     };
-    let Value::Object(changed) = v else {
-        p.add(
+    let Value::Object(changed) = val else {
+        pred.add(
             "check-changed",
             &format!("expected a mapping with {}", CHECK_CHANGED_KEYS.join(", ")),
         );
@@ -868,9 +871,9 @@ fn check_changed(p: &mut Problems, raw: &Obj, config: &mut Value) {
         return;
     };
 
-    p.unknown_keys(changed, CHECK_CHANGED_KEYS, "check-changed");
-    let split = p.bool(changed, "split", "check-changed");
-    let test_args = p.string_list(changed, "test-args", "check-changed");
+    pred.unknown_keys(changed, CHECK_CHANGED_KEYS, "check-changed");
+    let split = pred.bool(changed, "split", "check-changed");
+    let test_args = pred.string_list(changed, "test-args", "check-changed");
 
     if let Some(split) = split {
         config["checkChanged"]["split"] = split.into();
@@ -881,13 +884,13 @@ fn check_changed(p: &mut Problems, raw: &Obj, config: &mut Value) {
     }
 }
 
-fn check_assertions(p: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
-    let Some(v) = raw.get("check-assertions") else {
+fn check_assertions(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
+    let Some(val) = raw.get("check-assertions") else {
         return;
     };
 
     if !root {
-        p.add(
+        pred.add(
             "check-assertions",
             "only allowed in the root config.yml, so a checked-out branch can't loosen it",
         );
@@ -895,12 +898,12 @@ fn check_assertions(p: &mut Problems, raw: &Obj, config: &mut Value, root: bool)
         return;
     }
 
-    if v.is_null() {
+    if val.is_null() {
         return;
     }
 
-    let Value::Object(gate) = v else {
-        p.add(
+    let Value::Object(gate) = val else {
+        pred.add(
             "check-assertions",
             &format!(
                 "expected a mapping with {}",
@@ -911,9 +914,9 @@ fn check_assertions(p: &mut Problems, raw: &Obj, config: &mut Value, root: bool)
         return;
     };
 
-    p.unknown_keys(gate, CHECK_ASSERTIONS_KEYS, "check-assertions");
-    let mode = mode_of(p, gate, "check-assertions", GATE_MODES);
-    let helpers = p.string_list(gate, "helpers", "check-assertions");
+    pred.unknown_keys(gate, CHECK_ASSERTIONS_KEYS, "check-assertions");
+    let mode = mode_of(pred, gate, "check-assertions", GATE_MODES);
+    let helpers = pred.string_list(gate, "helpers", "check-assertions");
 
     if let Some(mode) = mode {
         config["checkAssertions"]["mode"] = mode.into();
@@ -924,21 +927,21 @@ fn check_assertions(p: &mut Problems, raw: &Obj, config: &mut Value, root: bool)
     }
 }
 
-fn diff(p: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
-    let Some(v) = raw.get("diff") else { return };
+fn diff(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
+    let Some(val) = raw.get("diff") else { return };
 
     if !root {
-        p.add("diff", "only allowed in the root config.yml, so a checked-out branch can't hide its own files from a reviewer");
+        pred.add("diff", "only allowed in the root config.yml, so a checked-out branch can't hide its own files from a reviewer");
 
         return;
     }
 
-    if v.is_null() {
+    if val.is_null() {
         return;
     }
 
-    let Value::Object(diff) = v else {
-        p.add(
+    let Value::Object(diff) = val else {
+        pred.add(
             "diff",
             &format!("expected a mapping with {}", DIFF_KEYS.join(", ")),
         );
@@ -946,23 +949,25 @@ fn diff(p: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         return;
     };
 
-    p.unknown_keys(diff, DIFF_KEYS, "diff");
-    config["diff"]["generated"] =
-        json!(p.string_list(diff, "generated", "diff").unwrap_or_default());
+    pred.unknown_keys(diff, DIFF_KEYS, "diff");
+    config["diff"]["generated"] = json!(
+        pred.string_list(diff, "generated", "diff")
+            .unwrap_or_default()
+    );
 
-    if let Some(n) = p.positive_int(diff, "context", "diff", None) {
-        config["diff"]["context"] = n.into();
+    if let Some(count) = pred.positive_int(diff, "context", "diff", None) {
+        config["diff"]["context"] = count.into();
     }
 
-    if let Some(n) = p.positive_int(diff, "relaxed-context", "diff", None) {
-        config["diff"]["relaxedContext"] = n.into();
+    if let Some(count) = pred.positive_int(diff, "relaxed-context", "diff", None) {
+        config["diff"]["relaxedContext"] = count.into();
     }
 }
 
-fn agent(p: &mut Problems, raw: &Obj, config: &mut Value) {
-    let Some(v) = def(raw, "agent") else { return };
-    let Value::Object(settings) = v else {
-        p.add(
+fn agent(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+    let Some(val) = def(raw, "agent") else { return };
+    let Value::Object(settings) = val else {
+        pred.add(
             "agent",
             &format!("expected a mapping with {}", AGENT_SETTING_KEYS.join(", ")),
         );
@@ -970,22 +975,22 @@ fn agent(p: &mut Problems, raw: &Obj, config: &mut Value) {
         return;
     };
 
-    p.unknown_keys(settings, AGENT_SETTING_KEYS, "agent");
+    pred.unknown_keys(settings, AGENT_SETTING_KEYS, "agent");
 
     if let Some(zero) = def(settings, "zero-comments") {
         match zero.as_bool() {
-            Some(b) => config["agent"]["zeroComments"] = b.into(),
-            None => p.add("agent.zero-comments", "expected true or false"),
+            Some(right) => config["agent"]["zeroComments"] = right.into(),
+            None => pred.add("agent.zero-comments", "expected true or false"),
         }
     }
 }
 
-fn check_inputs(p: &mut Problems, raw: &Obj, config: &mut Value) {
-    let Some(v) = def(raw, "check-inputs") else {
+fn check_inputs(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+    let Some(val) = def(raw, "check-inputs") else {
         return;
     };
-    let Value::Object(inputs) = v else {
-        p.add(
+    let Value::Object(inputs) = val else {
+        pred.add(
             "check-inputs",
             "expected a mapping of check command to a list of globs",
         );
@@ -994,8 +999,8 @@ fn check_inputs(p: &mut Problems, raw: &Obj, config: &mut Value) {
     };
 
     for command in js_keys(inputs) {
-        match p.string_list(inputs, command, "check-inputs") {
-            Some(globs) if globs.is_empty() => p.add(
+        match pred.string_list(inputs, command, "check-inputs") {
+            Some(globs) if globs.is_empty() => pred.add(
                 &format!("check-inputs.{command}"),
                 "expected at least one glob",
             ),
@@ -1005,12 +1010,13 @@ fn check_inputs(p: &mut Problems, raw: &Obj, config: &mut Value) {
     }
 }
 
-fn mcp_servers_and_buttons(p: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
+fn mcp_servers_and_buttons(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     if def(raw, "mcp-servers").is_some() {
         if root {
-            config["mcpServers"] = json!(p.string_list(raw, "mcp-servers", "").unwrap_or_default());
+            config["mcpServers"] =
+                json!(pred.string_list(raw, "mcp-servers", "").unwrap_or_default());
         } else {
-            p.add("mcp-servers", ROOT_ONLY);
+            pred.add("mcp-servers", ROOT_ONLY);
         }
     }
 
@@ -1019,39 +1025,39 @@ fn mcp_servers_and_buttons(p: &mut Problems, raw: &Obj, config: &mut Value, root
     };
 
     if !root {
-        p.add("buttons", ROOT_ONLY);
+        pred.add("buttons", ROOT_ONLY);
 
         return;
     }
 
     let Value::Array(buttons) = buttons else {
-        p.add("buttons", "expected a list");
+        pred.add("buttons", "expected a list");
 
         return;
     };
     let mut seen: HashSet<String> = HashSet::new();
     let mut out: Vec<Value> = Vec::new();
 
-    for (i, entry) in buttons.iter().enumerate() {
-        let here = format!("buttons[{i}]");
+    for (idx, entry) in buttons.iter().enumerate() {
+        let here = format!("buttons[{idx}]");
         let Value::Object(entry) = entry else {
-            p.add(&here, "expected a mapping");
+            pred.add(&here, "expected a mapping");
 
             continue;
         };
 
-        p.unknown_keys(entry, BUTTON_KEYS, &here);
-        let id = p.string(entry, "id", &here, true);
+        pred.unknown_keys(entry, BUTTON_KEYS, &here);
+        let id = pred.string(entry, "id", &here, true);
 
         if let Some(id) = &id
             && !app_id_ok(id)
         {
-            p.add(&format!("{here}.id"), &app_id_message(id));
+            pred.add(&format!("{here}.id"), &app_id_message(id));
         }
 
         if let Some(id) = present(id.as_ref()) {
             if seen.contains(id) {
-                p.add(
+                pred.add(
                     &format!("{here}.id"),
                     &format!("duplicate button id '{id}'"),
                 );
@@ -1060,25 +1066,25 @@ fn mcp_servers_and_buttons(p: &mut Problems, raw: &Obj, config: &mut Value, root
             seen.insert(id.clone());
         }
 
-        let label = p.string(entry, "label", &here, true);
-        let status = p.string(entry, "status", &here, false);
-        let run = p.string(entry, "run", &here, false);
-        let url = p.string(entry, "url", &here, false);
+        let label = pred.string(entry, "label", &here, true);
+        let status = pred.string(entry, "status", &here, false);
+        let run = pred.string(entry, "run", &here, false);
+        let url = pred.string(entry, "url", &here, false);
 
         if present(run.as_ref()).is_some() && present(url.as_ref()).is_some() {
-            p.add(&here, "set run or url, not both");
+            pred.add(&here, "set run or url, not both");
         }
 
         if present(run.as_ref()).is_none()
             && present(url.as_ref()).is_none()
             && present(status.as_ref()).is_none()
-            && !p.partial
+            && !pred.partial
         {
-            p.add(&here, "set run, url or status");
+            pred.add(&here, "set run, url or status");
         }
 
-        let side_text = p.string(entry, "side", &here, false);
-        let side = p
+        let side_text = pred.string(entry, "side", &here, false);
+        let side = pred
             .one_of(
                 side_text.as_deref(),
                 &["left", "right"],
@@ -1087,8 +1093,8 @@ fn mcp_servers_and_buttons(p: &mut Problems, raw: &Obj, config: &mut Value, root
             .unwrap_or("right");
 
         if let (Some(id), Some(label)) = (
-            id.filter(|s| !s.is_empty()),
-            label.filter(|s| !s.is_empty()),
+            id.filter(|sval| !sval.is_empty()),
+            label.filter(|sval| !sval.is_empty()),
         ) {
             let mut button = Obj::new();
             button.insert("id".into(), id.into());
@@ -1096,8 +1102,8 @@ fn mcp_servers_and_buttons(p: &mut Problems, raw: &Obj, config: &mut Value, root
             button.insert("side".into(), side.into());
 
             for (key, value) in [("status", status), ("run", run), ("url", url)] {
-                if let Some(v) = value.filter(|v| !v.is_empty()) {
-                    button.insert(key.into(), v.into());
+                if let Some(val) = value.filter(|val| !val.is_empty()) {
+                    button.insert(key.into(), val.into());
                 }
             }
 
@@ -1108,12 +1114,12 @@ fn mcp_servers_and_buttons(p: &mut Problems, raw: &Obj, config: &mut Value, root
     config["buttons"] = Value::Array(out);
 }
 
-fn commands(p: &mut Problems, raw: &Obj, config: &mut Value) {
-    let Some(v) = def(raw, "commands") else {
+fn commands(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+    let Some(val) = def(raw, "commands") else {
         return;
     };
-    let Value::Object(commands) = v else {
-        p.add(
+    let Value::Object(commands) = val else {
+        pred.add(
             "commands",
             "expected a mapping of command name to shell command",
         );
@@ -1121,12 +1127,12 @@ fn commands(p: &mut Problems, raw: &Obj, config: &mut Value) {
         return;
     };
 
-    p.unknown_keys(commands, COMMAND_NAMES, "commands");
+    pred.unknown_keys(commands, COMMAND_NAMES, "commands");
 
     for name in COMMAND_NAMES {
-        if let Some(command) = p
+        if let Some(command) = pred
             .string(commands, name, "commands", false)
-            .filter(|c| !c.is_empty())
+            .filter(|ch| !ch.is_empty())
         {
             config["commands"][*name] = command.into();
         }
@@ -1134,56 +1140,58 @@ fn commands(p: &mut Problems, raw: &Obj, config: &mut Value) {
 }
 
 /// A boolean setting that defaults to true when unset.
-fn bool_or_true(p: &mut Problems, obj: &Obj, key: &str, path: &str) -> bool {
+fn bool_or_true(pred: &mut Problems, obj: &Obj, key: &str, path: &str) -> bool {
     match def(obj, key) {
         None => true,
-        Some(Value::Bool(b)) => *b,
+        Some(Value::Bool(right)) => *right,
         Some(_) => {
-            p.add(&format!("{path}.{key}"), "expected true or false");
+            pred.add(&format!("{path}.{key}"), "expected true or false");
 
             true
         }
     }
 }
 
-fn review(p: &mut Problems, raw: &Obj, config: &mut Value) {
-    let Some(v) = def(raw, "review") else { return };
-    let Value::Object(review) = v else {
-        p.add("review", "expected a mapping");
+fn review(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+    let Some(val) = def(raw, "review") else {
+        return;
+    };
+    let Value::Object(review) = val else {
+        pred.add("review", "expected a mapping");
 
         return;
     };
 
-    p.unknown_keys(review, REVIEW_KEYS, "review");
+    pred.unknown_keys(review, REVIEW_KEYS, "review");
 
-    if let Some(personas) = p.string_list(review, "personas", "review") {
+    if let Some(personas) = pred.string_list(review, "personas", "review") {
         config["review"]["personas"] = json!(personas);
     }
 
     config["review"]["exclude"] = json!(
-        p.string_list(review, "exclude", "review")
+        pred.string_list(review, "exclude", "review")
             .unwrap_or_default()
     );
-    config["review"]["localDir"] = p
+    config["review"]["localDir"] = pred
         .string(review, "local-dir", "review", false)
         .unwrap_or_else(|| PERSONA_DIR.into())
         .into();
-    config["review"]["shipPr"] = bool_or_true(p, review, "ship-pr", "review").into();
-    config["review"]["maxParallel"] = p
+    config["review"]["shipPr"] = bool_or_true(pred, review, "ship-pr", "review").into();
+    config["review"]["maxParallel"] = pred
         .positive_int(review, "max-parallel", "review", Some(HARNESS_SUBAGENT_CAP))
         .unwrap_or(0)
         .into();
-    config["review"]["record"] = bool_or_true(p, review, "record", "review").into();
-    config["review"]["coderabbit"] = parse_coderabbit(p, review.get("coderabbit"));
+    config["review"]["record"] = bool_or_true(pred, review, "record", "review").into();
+    config["review"]["coderabbit"] = parse_coderabbit(pred, review.get("coderabbit"));
 }
 
-fn parse_coderabbit(p: &mut Problems, raw: Option<&Value>) -> Value {
+fn parse_coderabbit(pred: &mut Problems, raw: Option<&Value>) -> Value {
     let mut out = json!({ "enabled": "auto", "flags": [], "timeoutSeconds": 1200 });
-    let Some(raw) = raw.filter(|r| !r.is_null()) else {
+    let Some(raw) = raw.filter(|res| !res.is_null()) else {
         return out;
     };
     let Value::Object(raw) = raw else {
-        p.add(
+        pred.add(
             "review.coderabbit",
             &format!("expected a mapping with {}", CODERABBIT_KEYS.join(", ")),
         );
@@ -1191,125 +1199,131 @@ fn parse_coderabbit(p: &mut Problems, raw: Option<&Value>) -> Value {
         return out;
     };
 
-    p.unknown_keys(raw, CODERABBIT_KEYS, "review.coderabbit");
+    pred.unknown_keys(raw, CODERABBIT_KEYS, "review.coderabbit");
 
     match def(raw, "enabled") {
         None => {}
-        Some(v @ Value::Bool(_)) => out["enabled"] = v.clone(),
-        Some(Value::String(s)) if s == "auto" => out["enabled"] = "auto".into(),
-        Some(v) => p.add(
+        Some(val @ Value::Bool(_)) => out["enabled"] = val.clone(),
+        Some(Value::String(sval)) if sval == "auto" => out["enabled"] = "auto".into(),
+        Some(val) => pred.add(
             "review.coderabbit.enabled",
-            &format!("expected true, false or auto (got {})", stringify(v)),
+            &format!("expected true, false or auto (got {})", stringify(val)),
         ),
     }
 
-    let flags = p
+    let flags = pred
         .string_list(raw, "flags", "review.coderabbit")
         .unwrap_or_default();
 
-    for (i, flag) in flags.iter().enumerate() {
+    for (idx, flag) in flags.iter().enumerate() {
         if let Some(problem) = flag_problem(flag) {
-            p.add(&format!("review.coderabbit.flags[{i}]"), &problem);
+            pred.add(&format!("review.coderabbit.flags[{idx}]"), &problem);
         }
     }
 
     out["flags"] = json!(flags);
 
-    if let Some(n) = p.positive_int(
+    if let Some(count) = pred.positive_int(
         raw,
         "timeout-seconds",
         "review.coderabbit",
         Some(MAX_CODERABBIT_TIMEOUT_SECONDS),
     ) {
-        out["timeoutSeconds"] = n.into();
+        out["timeoutSeconds"] = count.into();
     }
 
     out
 }
 
-fn ci(p: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
-    let Some(v) = raw.get("ci") else { return };
+fn ci(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
+    let Some(val) = raw.get("ci") else { return };
 
     if !root {
-        p.add("ci", "only allowed in the root config.yml, so a checked-out branch can't exempt its own failing checks");
+        pred.add("ci", "only allowed in the root config.yml, so a checked-out branch can't exempt its own failing checks");
 
         return;
     }
 
-    if v.is_null() {
+    if val.is_null() {
         return;
     }
 
-    let Value::Object(ci) = v else {
-        p.add("ci", "expected a mapping with gates");
+    let Value::Object(ci) = val else {
+        pred.add("ci", "expected a mapping with gates");
 
         return;
     };
 
-    p.unknown_keys(ci, CI_KEYS, "ci");
-    let gates = p.string_list(ci, "gates", "ci").unwrap_or_default();
+    pred.unknown_keys(ci, CI_KEYS, "ci");
+    let gates = pred.string_list(ci, "gates", "ci").unwrap_or_default();
 
     for gate in &gates {
-        p.pattern_ok(gate);
+        pred.pattern_ok(gate);
     }
 
     config["ci"]["gates"] = json!(gates);
 }
 
-fn loop_config(p: &mut Problems, raw: &Obj, config: &mut Value) {
-    let Some(v) = def(raw, "loop") else { return };
-    let Value::Object(lp) = v else {
-        p.add("loop", "expected a mapping with pr, approve");
+fn loop_config(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+    let Some(val) = def(raw, "loop") else { return };
+    let Value::Object(lp) = val else {
+        pred.add("loop", "expected a mapping with pr, approve");
 
         return;
     };
 
-    p.unknown_keys(lp, &["pr", "approve"], "loop");
+    pred.unknown_keys(lp, &["pr", "approve"], "loop");
 
     match def(lp, "approve") {
         None => config["loop"]["approve"] = "ask".into(),
-        Some(Value::String(s)) if s == "ask" || s == "auto" => {
-            config["loop"]["approve"] = s.clone().into();
+        Some(Value::String(sval)) if sval == "ask" || sval == "auto" => {
+            config["loop"]["approve"] = sval.clone().into();
         }
-        Some(_) => p.add("loop.approve", "expected ask or auto"),
+        Some(_) => pred.add("loop.approve", "expected ask or auto"),
     }
 
-    config["loop"]["pr"] = bool_or_true(p, lp, "pr", "loop").into();
+    config["loop"]["pr"] = bool_or_true(pred, lp, "pr", "loop").into();
 }
 
-fn branch(p: &mut Problems, raw: &Obj, config: &mut Value) {
-    let Some(v) = def(raw, "branch") else { return };
-    let Value::Object(b) = v else {
-        p.add("branch", "expected a mapping with unique");
+fn branch(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+    let Some(val) = def(raw, "branch") else {
+        return;
+    };
+    let Value::Object(right) = val else {
+        pred.add("branch", "expected a mapping with unique");
 
         return;
     };
 
-    p.unknown_keys(b, &["unique"], "branch");
+    pred.unknown_keys(right, &["unique"], "branch");
 
-    match def(b, "unique") {
+    match def(right, "unique") {
         None => config["branch"]["unique"] = "collision".into(),
-        Some(Value::String(s)) if matches!(s.as_str(), "collision" | "always" | "never") => {
-            config["branch"]["unique"] = s.clone().into();
+        Some(Value::String(sval)) if matches!(sval.as_str(), "collision" | "always" | "never") => {
+            config["branch"]["unique"] = sval.clone().into();
         }
-        Some(_) => p.add("branch.unique", "expected collision, always, never"),
+        Some(_) => pred.add("branch.unique", "expected collision, always, never"),
     }
 }
 
-fn icebox(p: &mut Problems, raw: &Obj, config: &mut Value) {
-    let Some(v) = def(raw, "icebox") else { return };
-    let Value::Object(icebox) = v else {
-        p.add("icebox", "expected a mapping with prune, idle-days");
+fn icebox(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+    let Some(val) = def(raw, "icebox") else {
+        return;
+    };
+    let Value::Object(icebox) = val else {
+        pred.add("icebox", "expected a mapping with prune, idle-days");
 
         return;
     };
 
-    p.unknown_keys(icebox, ICEBOX_KEYS, "icebox");
-    let prune = p.string_list(icebox, "prune", "icebox").unwrap_or_default();
+    pred.unknown_keys(icebox, ICEBOX_KEYS, "icebox");
+    let prune = pred
+        .string_list(icebox, "prune", "icebox")
+        .unwrap_or_default();
 
     for path in &prune {
         if !is_prunable_path(path) {
-            p.add(
+            pred.add(
                 "icebox.prune",
                 &format!("'{path}' must be a path inside the repo, such as node_modules or target"),
             );
@@ -1318,34 +1332,34 @@ fn icebox(p: &mut Problems, raw: &Obj, config: &mut Value) {
 
     config["icebox"]["prune"] = json!(prune);
 
-    if let Some(days) = p.positive_int(icebox, "idle-days", "icebox", None) {
+    if let Some(days) = pred.positive_int(icebox, "idle-days", "icebox", None) {
         config["icebox"]["idleDays"] = days.into();
     }
 }
 
-fn pre_commit(p: &mut Problems, raw: &Obj, config: &mut Value) {
-    let Some(v) = def(raw, "pre-commit") else {
+fn pre_commit(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+    let Some(val) = def(raw, "pre-commit") else {
         return;
     };
-    let Value::Object(pre) = v else {
-        p.add("pre-commit", "expected a mapping with skip, run");
+    let Value::Object(pre) = val else {
+        pred.add("pre-commit", "expected a mapping with skip, run");
 
         return;
     };
 
-    p.unknown_keys(pre, PRE_COMMIT_KEYS, "pre-commit");
+    pred.unknown_keys(pre, PRE_COMMIT_KEYS, "pre-commit");
     let skip = def(pre, "skip");
 
     if let Some(skip) = skip
         && !skip.is_boolean()
     {
-        p.add(
+        pred.add(
             "pre-commit.skip",
             &format!("expected true or false (got {})", stringify(skip)),
         );
     }
 
-    let run = p.string(pre, "run", "pre-commit", false);
+    let run = pred.string(pre, "run", "pre-commit", false);
     let skips = skip.and_then(Value::as_bool).unwrap_or(true);
 
     config["preCommit"] = match run {
@@ -1354,27 +1368,27 @@ fn pre_commit(p: &mut Problems, raw: &Obj, config: &mut Value) {
     };
 }
 
-fn parse_ide(p: &mut Problems, raw: Option<&Value>) -> Option<Obj> {
-    let raw = raw.filter(|r| !r.is_null())?;
+fn parse_ide(pred: &mut Problems, raw: Option<&Value>) -> Option<Obj> {
+    let raw = raw.filter(|res| !res.is_null())?;
 
     match raw {
-        Value::String(name) => p.one_of(Some(name), IDES, "ide").map(default_ide),
+        Value::String(name) => pred.one_of(Some(name), IDES, "ide").map(default_ide),
         Value::Object(raw) => {
-            p.unknown_keys(raw, IDE_KEYS, "ide");
-            let name_text = p.string(raw, "name", "ide", true);
-            let name = p.one_of(name_text.as_deref(), IDES, "ide.name");
-            let link = p.string(raw, "link", "ide", false);
+            pred.unknown_keys(raw, IDE_KEYS, "ide");
+            let name_text = pred.string(raw, "name", "ide", true);
+            let name = pred.one_of(name_text.as_deref(), IDES, "ide.name");
+            let link = pred.string(raw, "link", "ide", false);
 
             if let Some(link) = &link {
                 for problem in link_template_problems(link) {
-                    p.add("ide.link", &problem);
+                    pred.add("ide.link", &problem);
                 }
             }
 
             if let Some(github) = raw.get("github")
                 && !github.is_boolean()
             {
-                p.add("ide.github", "expected true or false");
+                pred.add("ide.github", "expected true or false");
             }
 
             let name = name?;
@@ -1390,7 +1404,7 @@ fn parse_ide(p: &mut Problems, raw: Option<&Value>) -> Option<Obj> {
             Some(ide)
         }
         _ => {
-            p.add(
+            pred.add(
                 "ide",
                 &format!(
                     "expected one of {}, or a mapping with {}",
@@ -1404,28 +1418,28 @@ fn parse_ide(p: &mut Problems, raw: Option<&Value>) -> Option<Obj> {
     }
 }
 
-fn shell(p: &mut Problems, raw: &Obj, config: &mut Value) {
-    let Some(v) = def(raw, "shell") else { return };
+fn shell(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+    let Some(val) = def(raw, "shell") else { return };
 
-    match v {
-        Value::String(s) if s.is_empty() => {
-            p.add("shell", "expected a non-empty string or a mapping");
+    match val {
+        Value::String(sval) if sval.is_empty() => {
+            pred.add("shell", "expected a non-empty string or a mapping");
         }
-        Value::String(s) => config["shell"] = json!({ "enter": s, "key": [] }),
+        Value::String(sval) => config["shell"] = json!({ "enter": sval, "key": [] }),
         Value::Object(shell) => {
-            p.unknown_keys(shell, SHELL_KEYS, "shell");
-            let enter = p.string(shell, "enter", "shell", true);
-            let env = p.string(shell, "env", "shell", false);
-            let key = p.string_list(shell, "key", "shell").unwrap_or_default();
+            pred.unknown_keys(shell, SHELL_KEYS, "shell");
+            let enter = pred.string(shell, "enter", "shell", true);
+            let env = pred.string(shell, "env", "shell", false);
+            let key = pred.string_list(shell, "key", "shell").unwrap_or_default();
 
             if !key.is_empty() && present(env.as_ref()).is_none() {
-                p.add(
+                pred.add(
                     "shell.key",
                     "needs shell.env: the key only invalidates a cached env",
                 );
             }
 
-            if let Some(enter) = enter.filter(|e| !e.is_empty()) {
+            if let Some(enter) = enter.filter(|err| !err.is_empty()) {
                 let mut spec = json!({ "enter": enter, "key": key });
 
                 if let Some(env) = present(env.as_ref()) {
@@ -1435,7 +1449,7 @@ fn shell(p: &mut Problems, raw: &Obj, config: &mut Value) {
                 config["shell"] = spec;
             }
         }
-        _ => p.add(
+        _ => pred.add(
             "shell",
             "expected a command prefix or a mapping with enter, env, key",
         ),
@@ -1443,17 +1457,17 @@ fn shell(p: &mut Problems, raw: &Obj, config: &mut Value) {
 }
 
 fn set_queue(config: &mut Value, field: &str, value: Option<i64>) {
-    if let Some(v) = value {
-        config["checkQueue"][field] = v.into();
+    if let Some(val) = value {
+        config["checkQueue"][field] = val.into();
     }
 }
 
-fn check_queue(p: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
-    let Some(v) = def(raw, "check-queue") else {
+fn check_queue(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
+    let Some(val) = def(raw, "check-queue") else {
         return;
     };
-    let Value::Object(queue) = v else {
-        p.add(
+    let Value::Object(queue) = val else {
+        pred.add(
             "check-queue",
             &format!("expected a mapping with {}", CHECK_QUEUE_KEYS.join(", ")),
         );
@@ -1462,58 +1476,58 @@ fn check_queue(p: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     };
     let path = "check-queue";
 
-    p.unknown_keys(queue, CHECK_QUEUE_KEYS, path);
-    let v = p.positive_int(queue, "max-load-percent", path, None);
-    set_queue(config, "maxLoadPercent", v);
-    let v = p.positive_int(queue, "max-cpu-percent", path, None);
-    set_queue(config, "maxCpuPercent", v);
-    let v = p.positive_int(queue, "max-parallel", path, None);
-    set_queue(config, "maxParallel", v);
-    let timeout = p.positive_int(queue, "timeout-seconds", path, None);
+    pred.unknown_keys(queue, CHECK_QUEUE_KEYS, path);
+    let val = pred.positive_int(queue, "max-load-percent", path, None);
+    set_queue(config, "maxLoadPercent", val);
+    let val = pred.positive_int(queue, "max-cpu-percent", path, None);
+    set_queue(config, "maxCpuPercent", val);
+    let val = pred.positive_int(queue, "max-parallel", path, None);
+    set_queue(config, "maxParallel", val);
+    let timeout = pred.positive_int(queue, "timeout-seconds", path, None);
 
     if root {
         set_queue(config, "timeoutSeconds", timeout);
     }
 
-    let threads = p.whole_int(queue, "threads", path);
+    let threads = pred.whole_int(queue, "threads", path);
 
     if root {
         set_queue(config, "threads", threads);
-        let v = p.whole_int(queue, "heavy-max-parallel", path);
-        set_queue(config, "heavyMaxParallel", v);
-        let v = p.whole_int(queue, "heavy-threads", path);
-        set_queue(config, "heavyThreads", v);
-        let v = p.whole_int(queue, "heavy-memory-mb", path);
-        set_queue(config, "heavyMemoryMb", v);
-        let v = p.positive_int(queue, "heavy-timeout-seconds", path, Some(3600.0));
-        set_queue(config, "heavyTimeoutSeconds", v);
-        let v = p.whole_int(queue, "timeout-headroom", path);
-        set_queue(config, "timeoutHeadroom", v);
-        let v = p.positive_int(queue, "max-timeout-seconds", path, Some(3600.0));
-        set_queue(config, "maxTimeoutSeconds", v);
+        let val = pred.whole_int(queue, "heavy-max-parallel", path);
+        set_queue(config, "heavyMaxParallel", val);
+        let val = pred.whole_int(queue, "heavy-threads", path);
+        set_queue(config, "heavyThreads", val);
+        let val = pred.whole_int(queue, "heavy-memory-mb", path);
+        set_queue(config, "heavyMemoryMb", val);
+        let val = pred.positive_int(queue, "heavy-timeout-seconds", path, Some(3600.0));
+        set_queue(config, "heavyTimeoutSeconds", val);
+        let val = pred.whole_int(queue, "timeout-headroom", path);
+        set_queue(config, "timeoutHeadroom", val);
+        let val = pred.positive_int(queue, "max-timeout-seconds", path, Some(3600.0));
+        set_queue(config, "maxTimeoutSeconds", val);
 
-        if let Some(rules) = parse_timeout_rules(p, queue) {
+        if let Some(rules) = parse_timeout_rules(pred, queue) {
             config["checkQueue"]["timeoutRules"] = Value::Array(rules);
         }
     }
 
-    let v = p.positive_int(queue, "stall-seconds", path, None);
-    set_queue(config, "stallSeconds", v);
-    let v = p.positive_int(queue, "wait-seconds", path, None);
-    set_queue(config, "waitSeconds", v);
-    let v = p.whole_int(queue, "skip-queue-seconds", path);
-    set_queue(config, "skipQueueSeconds", v);
+    let val = pred.positive_int(queue, "stall-seconds", path, None);
+    set_queue(config, "stallSeconds", val);
+    let val = pred.positive_int(queue, "wait-seconds", path, None);
+    set_queue(config, "waitSeconds", val);
+    let val = pred.whole_int(queue, "skip-queue-seconds", path);
+    set_queue(config, "skipQueueSeconds", val);
 
-    if let Some(reuse) = p.bool(queue, "reuse-ref-checks", path) {
+    if let Some(reuse) = pred.bool(queue, "reuse-ref-checks", path) {
         config["checkQueue"]["reuseRefChecks"] = reuse.into();
     }
 
-    if let Some(dirs) = p.string_list(queue, "bin-dirs", path) {
+    if let Some(dirs) = pred.string_list(queue, "bin-dirs", path) {
         config["checkQueue"]["binDirs"] = json!(dirs);
     }
 
-    let priority = p.string(queue, "priority", path, false);
-    let rules = parse_priority_rules(p, queue);
+    let priority = pred.string(queue, "priority", path, false);
+    let rules = parse_priority_rules(pred, queue);
 
     if let Some(priority) = present(priority.as_ref()) {
         config["checkQueue"]["priority"] = priority.clone().into();
@@ -1524,10 +1538,10 @@ fn check_queue(p: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
     }
 }
 
-fn parse_timeout_rules(p: &mut Problems, queue: &Obj) -> Option<Vec<Value>> {
+fn parse_timeout_rules(pred: &mut Problems, queue: &Obj) -> Option<Vec<Value>> {
     let rules = def(queue, "timeout-rules")?;
     let Value::Array(rules) = rules else {
-        p.add(
+        pred.add(
             "check-queue.timeout-rules",
             "expected a list of { match, seconds }",
         );
@@ -1536,23 +1550,23 @@ fn parse_timeout_rules(p: &mut Problems, queue: &Obj) -> Option<Vec<Value>> {
     };
     let mut out = Vec::new();
 
-    for (i, rule) in rules.iter().enumerate() {
-        let here = format!("check-queue.timeout-rules[{i}]");
+    for (idx, rule) in rules.iter().enumerate() {
+        let here = format!("check-queue.timeout-rules[{idx}]");
         let Value::Object(rule) = rule else {
-            p.add(&here, "expected a mapping with match and seconds");
+            pred.add(&here, "expected a mapping with match and seconds");
 
             continue;
         };
 
-        p.unknown_keys(rule, TIMEOUT_RULE_KEYS, &here);
-        let matcher = p.string(rule, "match", &here, true);
-        let seconds = p.positive_int(rule, "seconds", &here, Some(3600.0));
+        pred.unknown_keys(rule, TIMEOUT_RULE_KEYS, &here);
+        let matcher = pred.string(rule, "match", &here, true);
+        let seconds = pred.positive_int(rule, "seconds", &here, Some(3600.0));
 
         if seconds.is_none() {
-            p.add(&here, "needs seconds");
+            pred.add(&here, "needs seconds");
         }
 
-        if let (Some(matcher), Some(seconds)) = (matcher.filter(|m| !m.is_empty()), seconds) {
+        if let (Some(matcher), Some(seconds)) = (matcher.filter(|msg| !msg.is_empty()), seconds) {
             out.push(json!({ "match": matcher, "seconds": seconds }));
         }
     }
@@ -1560,16 +1574,16 @@ fn parse_timeout_rules(p: &mut Problems, queue: &Obj) -> Option<Vec<Value>> {
     Some(out)
 }
 
-fn pattern(p: &mut Problems, obj: &Obj, key: &str, here: &str) -> Option<String> {
-    let source = p.string(obj, key, here, false)?;
+fn pattern(pred: &mut Problems, obj: &Obj, key: &str, here: &str) -> Option<String> {
+    let source = pred.string(obj, key, here, false)?;
 
-    p.pattern_ok(&source).then_some(source)
+    pred.pattern_ok(&source).then_some(source)
 }
 
-fn parse_priority_rules(p: &mut Problems, queue: &Obj) -> Option<Vec<Value>> {
+fn parse_priority_rules(pred: &mut Problems, queue: &Obj) -> Option<Vec<Value>> {
     let rules = def(queue, "priority-rules")?;
     let Value::Array(rules) = rules else {
-        p.add(
+        pred.add(
             "check-queue.priority-rules",
             "expected a list of { priority, branch?, item?, type?, label? }",
         );
@@ -1578,10 +1592,10 @@ fn parse_priority_rules(p: &mut Problems, queue: &Obj) -> Option<Vec<Value>> {
     };
     let mut out = Vec::new();
 
-    for (i, rule) in rules.iter().enumerate() {
-        let here = format!("check-queue.priority-rules[{i}]");
+    for (idx, rule) in rules.iter().enumerate() {
+        let here = format!("check-queue.priority-rules[{idx}]");
         let Value::Object(rule) = rule else {
-            p.add(
+            pred.add(
                 &here,
                 "expected a mapping with priority and one of branch, item, type, label",
             );
@@ -1589,18 +1603,18 @@ fn parse_priority_rules(p: &mut Problems, queue: &Obj) -> Option<Vec<Value>> {
             continue;
         };
 
-        p.unknown_keys(rule, PRIORITY_RULE_KEYS, &here);
-        let priority = p.string(rule, "priority", &here, true);
+        pred.unknown_keys(rule, PRIORITY_RULE_KEYS, &here);
+        let priority = pred.string(rule, "priority", &here, true);
         let found: Vec<(&str, Option<String>)> = ["branch", "item", "type", "label"]
             .into_iter()
-            .map(|k| (k, pattern(p, rule, k, &here)))
+            .map(|kind| (kind, pattern(pred, rule, kind, &here)))
             .collect();
 
-        if found.iter().all(|(_, v)| v.is_none()) {
-            p.add(&here, "needs branch, item, type or label: a rule with none matches every claim (use check-queue.priority for that)");
+        if found.iter().all(|(_, val)| val.is_none()) {
+            pred.add(&here, "needs branch, item, type or label: a rule with none matches every claim (use check-queue.priority for that)");
         }
 
-        let Some(priority) = priority.filter(|s| !s.is_empty()) else {
+        let Some(priority) = priority.filter(|sval| !sval.is_empty()) else {
             continue;
         };
         let mut parsed = Obj::new();

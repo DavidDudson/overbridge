@@ -31,8 +31,8 @@ pub fn parse_flags(args: &[&str]) -> Option<Flags> {
         json: false,
     };
 
-    for a in args {
-        match *a {
+    for arg in args {
+        match *arg {
             "--all" | "-a" => flags.all = true,
             "--json" => flags.json = true,
             _ => return None,
@@ -47,14 +47,20 @@ pub fn render(env: &Env, git: &dyn Git, flags: Flags) -> Option<String> {
     let rows = rows(env, git, flags)?;
 
     if flags.json {
-        let rows: Vec<Value> = rows.into_iter().map(|r| Value::Object(r.json)).collect();
+        let rows: Vec<Value> = rows
+            .into_iter()
+            .map(|row| Value::Object(row.json))
+            .collect();
 
         return Some(format!(
             "{}\n",
             serde_json::to_string_pretty(&Value::Array(rows)).ok()?
         ));
     }
-    let cells: Vec<Vec<String>> = rows.iter().map(|r| r.cells(env.name.as_deref())).collect();
+    let cells: Vec<Vec<String>> = rows
+        .iter()
+        .map(|row| row.cells(env.name.as_deref()))
+        .collect();
 
     Some(table::render(
         &["ws", "repo", "claim", "pr", "head", "stack", ""],
@@ -91,17 +97,19 @@ impl Row {
             .json
             .get("pr")
             .and_then(Value::as_u64)
-            .map_or_else(String::new, |n| format!("#{n}"));
+            .map_or_else(String::new, |count| format!("#{count}"));
         let agent = self.text("agent");
-        let from = self.json.get("reboundFrom").map(|r| {
-            let pr = r
+        let from = self.json.get("reboundFrom").map(|row| {
+            let pr = row
                 .get("pr")
                 .and_then(Value::as_u64)
-                .map_or_else(String::new, |n| format!(" #{n}"));
+                .map_or_else(String::new, |count| format!(" #{count}"));
 
             format!(
                 "from {}{pr}",
-                r.get("branch").and_then(Value::as_str).unwrap_or_default()
+                row.get("branch")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
             )
         });
         let notes = [
@@ -132,11 +140,11 @@ impl Row {
             },
             self.stack
                 .as_ref()
-                .map_or_else(String::new, |s| stack_cell(s, head)),
+                .map_or_else(String::new, |string| stack_cell(string, head)),
             notes
                 .into_iter()
                 .flatten()
-                .filter(|n| !n.is_empty())
+                .filter(|count| !count.is_empty())
                 .collect::<Vec<_>>()
                 .join(" "),
         ]
@@ -144,22 +152,25 @@ impl Row {
 }
 
 /// `#724 1/3 (#724 #725 -)`: the stack's PR (or `local`), the layer HEAD is on, and each layer's PR.
-fn stack_cell(s: &Stack, head: &str) -> String {
-    let at = s
+fn stack_cell(string: &Stack, head: &str) -> String {
+    let at = string
         .layers
         .iter()
-        .position(|l| l.branch == head)
-        .map_or_else(|| "-".to_owned(), |i| (i + 1).to_string());
-    let prs: Vec<String> = s
+        .position(|line| line.branch == head)
+        .map_or_else(|| "-".to_owned(), |index| (index + 1).to_string());
+    let prs: Vec<String> = string
         .layers
         .iter()
-        .map(|l| l.pr.map_or_else(|| "-".to_owned(), |n| format!("#{n}")))
+        .map(|line| {
+            line.pr
+                .map_or_else(|| "-".to_owned(), |count| format!("#{count}"))
+        })
         .collect();
-    let id = s
+    let id = string
         .number
-        .map_or_else(|| "local".to_owned(), |n| format!("#{n}"));
+        .map_or_else(|| "local".to_owned(), |count| format!("#{count}"));
 
-    format!("{id} {at}/{} ({})", s.layers.len(), prs.join(" "))
+    format!("{id} {at}/{} ({})", string.layers.len(), prs.join(" "))
 }
 
 fn rows(env: &Env, git: &dyn Git, flags: Flags) -> Option<Vec<Row>> {
@@ -171,10 +182,10 @@ fn rows(env: &Env, git: &dyn Git, flags: Flags) -> Option<Vec<Row>> {
         vec![workspaces.get_key_value(env.name.as_deref()?)?.0.as_str()]
     };
 
-    if !names.iter().all(|n| natural::judgeable(n)) {
+    if !names.iter().all(|count| natural::judgeable(count)) {
         return None;
     }
-    names.sort_by(|a, b| natural::compare(a, b));
+    names.sort_by(|arg, byte| natural::compare(arg, byte));
     let reads = read_worktrees(git, &worktrees(env, &names, workspaces));
     let mut stacks: HashMap<String, Vec<Stack>> = HashMap::new();
     let mut out = Vec::new();
@@ -217,8 +228,8 @@ fn read_worktrees(git: &dyn Git, paths: &[PathBuf]) -> Reads {
     let reads = Mutex::new(Reads::new());
     let worker = || {
         loop {
-            let i = next.fetch_add(1, Ordering::Relaxed);
-            let Some(wt) = paths.get(i) else { break };
+            let index = next.fetch_add(1, Ordering::Relaxed);
+            let Some(wt) = paths.get(index) else { break };
 
             // a read that panics leaves its worktree out, and the row pass then hands `status` to TypeScript
             if let Ok(read) =
@@ -235,9 +246,9 @@ fn read_worktrees(git: &dyn Git, paths: &[PathBuf]) -> Reads {
     if paths.len() < 2 {
         worker();
     } else {
-        std::thread::scope(|s| {
+        std::thread::scope(|string| {
             for _ in 0..paths.len().min(READERS) {
-                s.spawn(worker);
+                string.spawn(worker);
             }
         });
     }
@@ -248,7 +259,7 @@ fn read_worktrees(git: &dyn Git, paths: &[PathBuf]) -> Reads {
 fn read_state(meta: &Path) -> Option<Value> {
     match std::fs::read_to_string(meta.join("state.json")) {
         Ok(text) => serde_json::from_str(&text).ok(),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound && meta.is_dir() => {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound && meta.is_dir() => {
             serde_json::from_str(r#"{"version":1,"workspaces":{}}"#).ok()
         }
         Err(_) => None,
@@ -260,10 +271,10 @@ fn workspace_rows(
     env: &Env,
     reads: &Reads,
     ws: &str,
-    w: &Map<String, Value>,
+    work: &Map<String, Value>,
     stacks: &mut HashMap<String, Vec<Stack>>,
 ) -> Option<Vec<Row>> {
-    let present = |key: &str| w.get(key).is_some_and(|v| !v.is_null());
+    let present = |key: &str| work.get(key).is_some_and(|value| !value.is_null());
 
     if present("removing")
         || present("cleanup")
@@ -275,40 +286,40 @@ fn workspace_rows(
     {
         return None;
     }
-    let agent = match w.get("agent") {
+    let agent = match work.get("agent") {
         None | Some(Value::Null) => "claude",
-        Some(a) => a.as_str()?,
+        Some(arg) => arg.as_str()?,
     };
-    let (iceboxed, reason) = icebox(w.get("iceboxed"))?;
+    let (iceboxed, reason) = icebox(work.get("iceboxed"))?;
     let build = |repo: &str, branch: &str, head: &str, dirty: bool, pr: Option<Value>| {
-        let mut j = Map::new();
-        j.insert("ws".to_owned(), ws.into());
-        j.insert("agent".to_owned(), agent.into());
-        j.insert("repo".to_owned(), repo.into());
-        j.insert("branch".to_owned(), branch.into());
+        let mut job = Map::new();
+        job.insert("ws".to_owned(), ws.into());
+        job.insert("agent".to_owned(), agent.into());
+        job.insert("repo".to_owned(), repo.into());
+        job.insert("branch".to_owned(), branch.into());
         if let Some(pr) = pr {
-            j.insert("pr".to_owned(), pr);
+            job.insert("pr".to_owned(), pr);
         }
-        j.insert("head".to_owned(), head.into());
-        j.insert("dirty".to_owned(), dirty.into());
-        j.insert("iceboxed".to_owned(), iceboxed.into());
-        if let Some(r) = &reason {
-            j.insert("reason".to_owned(), r.as_str().into());
+        job.insert("head".to_owned(), head.into());
+        job.insert("dirty".to_owned(), dirty.into());
+        job.insert("iceboxed".to_owned(), iceboxed.into());
+        if let Some(row) = &reason {
+            job.insert("reason".to_owned(), row.as_str().into());
         }
 
-        j
+        job
     };
-    let repos = match w.get("repos") {
+    let repos = match work.get("repos") {
         None | Some(Value::Null) => Map::new(),
-        Some(r) => r.as_object()?.clone(),
+        Some(row) => row.as_object()?.clone(),
     };
 
     if repos.is_empty() {
-        let mut j = build("", "", "", false, None);
-        tail(&mut j, None, None);
+        let mut job = build("", "", "", false, None);
+        tail(&mut job, None, None);
 
         return Some(vec![Row {
-            json: j,
+            json: job,
             stack: None,
         }]);
     }
@@ -318,15 +329,15 @@ fn workspace_rows(
         let claim = claim.as_object()?;
         let branch = match claim.get("branch") {
             None | Some(Value::Null) => "",
-            Some(b) => b.as_str()?,
+            Some(byte) => byte.as_str()?,
         };
         let pr = match claim.get("pr") {
             None | Some(Value::Null) => None,
-            Some(n) => Some(Value::from(n.as_u64()?)),
+            Some(count) => Some(Value::from(count.as_u64()?)),
         };
         let rebound = match claim.get("reboundFrom") {
             None | Some(Value::Null) => None,
-            Some(r) => Some(r.as_object().map(|_| r.clone())?),
+            Some(row) => Some(row.as_object().map(|_| row.clone())?),
         };
         if !stacks.contains_key(repo) {
             stacks.insert(
@@ -340,16 +351,16 @@ fn workspace_rows(
         let found = stack_of(known, head)
             .or_else(|| stack_of(known, branch))
             .cloned();
-        let mut j = build(repo, branch, head, !changed.is_empty(), pr);
-        tail(&mut j, found.as_ref(), rebound);
+        let mut job = build(repo, branch, head, !changed.is_empty(), pr);
+        tail(&mut job, found.as_ref(), rebound);
         if !changed.is_empty() {
-            j.insert(
+            job.insert(
                 "changed".to_owned(),
                 Value::Array(changed.iter().cloned().map(Value::from).collect()),
             );
         }
         rows.push(Row {
-            json: j,
+            json: job,
             stack: found,
         });
     }
@@ -359,11 +370,11 @@ fn workspace_rows(
 
 /// Whether the workspace is iceboxed and why; None when the record is one TypeScript labels (a blocker) or cannot read.
 fn icebox(record: Option<&Value>) -> Option<(bool, Option<String>)> {
-    let Some(record) = record.filter(|r| !r.is_null()) else {
+    let Some(record) = record.filter(|row| !row.is_null()) else {
         return Some((false, None));
     };
     let record = record.as_object()?;
-    let blocked = record.get("blocked").is_some_and(|b| !b.is_null());
+    let blocked = record.get("blocked").is_some_and(|byte| !byte.is_null());
     let reason = match record.get("reason") {
         None | Some(Value::Null) => {
             if blocked {
@@ -372,22 +383,22 @@ fn icebox(record: Option<&Value>) -> Option<(bool, Option<String>)> {
                 "frozen"
             }
         }
-        Some(r) => r.as_str()?,
+        Some(row) => row.as_str()?,
     };
 
     (reason != "blocked").then(|| (true, Some(reason.to_owned())))
 }
 
 /// The keys after `reason`: the stack, where it was rebound from, then `removing` and `proposals`.
-fn tail(j: &mut Map<String, Value>, stack: Option<&Stack>, rebound: Option<Value>) {
-    if let Some(s) = stack {
-        j.insert("stack".to_owned(), s.to_json());
+fn tail(job: &mut Map<String, Value>, stack: Option<&Stack>, rebound: Option<Value>) {
+    if let Some(string) = stack {
+        job.insert("stack".to_owned(), string.to_json());
     }
-    if let Some(r) = rebound {
-        j.insert("reboundFrom".to_owned(), r);
+    if let Some(row) = rebound {
+        job.insert("reboundFrom".to_owned(), row);
     }
-    j.insert("removing".to_owned(), false.into());
-    j.insert("proposals".to_owned(), 0.into());
+    job.insert("removing".to_owned(), false.into());
+    job.insert("proposals".to_owned(), 0.into());
 }
 
 #[cfg(test)]
@@ -420,7 +431,7 @@ mod tests {
     fn ws_of(wt: &Path) -> String {
         wt.parent()
             .and_then(Path::file_name)
-            .map_or_default(|n| n.to_string_lossy().into_owned())
+            .map_or_default(|count| count.to_string_lossy().into_owned())
     }
 
     #[test]
@@ -430,9 +441,9 @@ mod tests {
         std::fs::create_dir_all(&meta).unwrap();
         std::fs::create_dir_all(dir.path().join(".bare/app.git")).unwrap();
         let workspaces: Map<String, Value> = (1..=12)
-            .map(|i| {
+            .map(|index| {
                 (
-                    format!("w{i}"),
+                    format!("w{index}"),
                     serde_json::json!({"repos": {"app": {"branch": "b"}}}),
                 )
             })
@@ -457,11 +468,11 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .map(|r| {
+            .map(|row| {
                 (
-                    r["ws"].as_str().unwrap(),
-                    r["head"].as_str().unwrap(),
-                    r["dirty"].as_bool().unwrap(),
+                    row["ws"].as_str().unwrap(),
+                    row["head"].as_str().unwrap(),
+                    row["dirty"].as_bool().unwrap(),
                 )
             })
             .collect();

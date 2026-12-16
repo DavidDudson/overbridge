@@ -55,7 +55,7 @@ pub fn check(
             if dep_layer >= layer {
                 let line = manifest_text
                     .get(&krate.name)
-                    .map_or(1, |t| dep_line(t, dep));
+                    .map_or(1, |table| dep_line(table, dep));
                 out.push(Violation::new(
                     &krate.manifest,
                     line,
@@ -66,7 +66,7 @@ pub fn check(
         }
     }
     for name in config.layers.keys() {
-        if !crates.iter().any(|c| &c.name == name) {
+        if !crates.iter().any(|member| &member.name == name) {
             out.push(Violation::new(
                 "arch/arch.toml",
                 1,
@@ -93,11 +93,11 @@ pub fn check(
 pub fn fan_out(crates: &[CrateInfo], config: &ArchConfig) -> Vec<Violation> {
     let counted: Vec<Counted<'_>> = crates
         .iter()
-        .map(|c| Counted {
-            krate: &c.name,
-            manifest: &c.manifest,
-            actual: c.deps.len(),
-            detail: format!("; depends on {}", c.deps.join(", ")),
+        .map(|member| Counted {
+            krate: &member.name,
+            manifest: &member.manifest,
+            actual: member.deps.len(),
+            detail: format!("; depends on {}", member.deps.join(", ")),
         })
         .collect();
     ratchet::check(
@@ -112,10 +112,11 @@ pub fn fan_out(crates: &[CrateInfo], config: &ArchConfig) -> Vec<Violation> {
 fn dep_line(manifest: &str, dep: &str) -> usize {
     manifest
         .lines()
-        .position(|l| {
-            let t = l.trim_start();
-            t.strip_prefix(dep)
+        .position(|line| {
+            let trimmed = line.trim_start();
+            trimmed
+                .strip_prefix(dep)
                 .is_some_and(|rest| rest.starts_with([' ', '=', '.']))
         })
-        .map_or(1, |i| i + 1)
+        .map_or(1, |index| index + 1)
 }

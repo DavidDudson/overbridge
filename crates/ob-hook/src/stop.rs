@@ -80,7 +80,7 @@ static GO_AHEAD: LazyLock<Vec<Regex>> = LazyLock::new(|| {
         r"\b(?:on|with|after|pending) your (?:go-ahead|approval|say-so|ok|okay|confirmation|word|signal)\b",
     ]
     .iter()
-    .map(|p| js::re(p, "i"))
+    .map(|text| js::re(text, "i"))
     .collect()
 });
 
@@ -96,29 +96,29 @@ fn last_paragraph(text: &str) -> Option<String> {
     let mut parts = Vec::new();
     let mut last = 0;
 
-    for m in BLANK_LINE.find_iter(&plain) {
-        parts.push(js::sub(&plain, last, m.start()).to_owned());
-        last = m.end();
+    for found in BLANK_LINE.find_iter(&plain) {
+        parts.push(js::sub(&plain, last, found.start()).to_owned());
+        last = found.end();
     }
 
     parts.push(js::from(&plain, last).to_owned());
 
     parts
         .into_iter()
-        .map(|p| js::trim(&p).to_owned())
-        .rfind(|p| !p.is_empty())
+        .map(|text| js::trim(&text).to_owned())
+        .rfind(|text| !text.is_empty())
 }
 
 fn ends_with_question(text: &str) -> bool {
     last_paragraph(text).is_some_and(|last| {
         last.split('\n')
-            .any(|l| QUESTION_END.find(js::trim(l)).is_some())
+            .any(|line| QUESTION_END.find(js::trim(line)).is_some())
     })
 }
 
 fn awaits_go_ahead(text: &str) -> bool {
     last_paragraph(text)
-        .map(|l| l.replace('’', "'"))
+        .map(|line| line.replace('’', "'"))
         .is_some_and(|last| {
             !js::is_match(&NOT_WAITING, &last) && GO_AHEAD.iter().any(|re| js::is_match(re, &last))
         })
@@ -127,10 +127,13 @@ fn awaits_go_ahead(text: &str) -> bool {
 fn is_user_prompt(raw: &Value) -> bool {
     raw.get("type").and_then(Value::as_str) == Some("user")
         && raw.get("message").is_some_and(Value::is_object)
-        && match raw.get("message").and_then(|m| m.get("content")) {
+        && match raw
+            .get("message")
+            .and_then(|message| message.get("content"))
+        {
             Some(Value::Array(blocks)) => !blocks
                 .iter()
-                .any(|b| b.get("type").and_then(Value::as_str) == Some("tool_result")),
+                .any(|block| block.get("type").and_then(Value::as_str) == Some("tool_result")),
             _ => true,
         }
 }
@@ -145,7 +148,7 @@ fn assistant_blocks(raw: &Value) -> Option<&Vec<Value>> {
 fn last_assistant_text(transcript: &str) -> Option<String> {
     for line in transcript
         .split('\n')
-        .filter(|l| !js::trim(l).is_empty())
+        .filter(|line| !js::trim(line).is_empty())
         .rev()
     {
         let Ok(raw) = serde_json::from_str::<Value>(line) else {
@@ -159,9 +162,9 @@ fn last_assistant_text(transcript: &str) -> Option<String> {
         let Some(blocks) = assistant_blocks(&raw) else {
             continue;
         };
-        let Some(last) = blocks.iter().rfind(|b| {
+        let Some(last) = blocks.iter().rfind(|block| {
             matches!(
-                b.get("type").and_then(Value::as_str),
+                block.get("type").and_then(Value::as_str),
                 Some("text" | "tool_use")
             )
         }) else {
@@ -180,7 +183,8 @@ fn last_assistant_text(transcript: &str) -> Option<String> {
 
 /// Whether the turn in `transcript` (a JSONL tail) ended on a plain-text question or an offer waiting on the user's go-ahead.
 fn ended_on_question(transcript: &str) -> bool {
-    last_assistant_text(transcript).is_some_and(|t| ends_with_question(&t) || awaits_go_ahead(&t))
+    last_assistant_text(transcript)
+        .is_some_and(|text| ends_with_question(&text) || awaits_go_ahead(&text))
 }
 
 /// The newest `limit` bytes of `path` as whole lines.
@@ -196,8 +200,8 @@ pub(crate) fn read_tail(path: &Path, limit: u64) -> std::io::Result<String> {
     let text = String::from_utf8_lossy(&buf).into_owned();
 
     Ok(if from > 0 {
-        text.find('\n').map_or(String::new(), |i| {
-            text.get(i + 1..).unwrap_or_default().to_owned()
+        text.find('\n').map_or(String::new(), |index| {
+            text.get(index + 1..).unwrap_or_default().to_owned()
         })
     } else {
         text
@@ -206,7 +210,7 @@ pub(crate) fn read_tail(path: &Path, limit: u64) -> std::io::Result<String> {
 
 /// Whether the transcript at `path` ended on a plain-text question; an unreadable one never blocks a Stop.
 pub(crate) fn asked_in_text(path: &str) -> bool {
-    read_tail(Path::new(path), ASK_TAIL_BYTES).is_ok_and(|t| ended_on_question(&t))
+    read_tail(Path::new(path), ASK_TAIL_BYTES).is_ok_and(|text| ended_on_question(&text))
 }
 
 /// Every process: `/proc` where there is one, else `ps`.
@@ -254,9 +258,9 @@ pub(crate) fn list_procs() -> Vec<Proc> {
 
     out.lines()
         .filter_map(|line| {
-            let mut f = line.split_whitespace();
-            let (id, parent, state) = (f.next()?, f.next()?, f.next()?);
-            let comm: Vec<&str> = f.collect();
+            let mut fmt = line.split_whitespace();
+            let (id, parent, state) = (fmt.next()?, fmt.next()?, fmt.next()?);
+            let comm: Vec<&str> = fmt.collect();
 
             Some(Proc {
                 pid: id.parse().ok()?,
@@ -277,24 +281,27 @@ pub fn background_shells_now(from: u32, parent_only: bool) -> Vec<u32> {
 /// Pids of shells still running under the Claude session `from` belongs to, apart from `from`'s own ancestors (the hook's
 /// shell). `parent_only` (`OVERBRIDGE_BG_SESSION=parent`) skips the walk for the `claude` process.
 pub(crate) fn background_shells(procs: &[Proc], from: u32, parent_only: bool) -> Vec<u32> {
-    let by_pid: HashMap<u32, &Proc> = procs.iter().map(|p| (p.pid, p)).collect();
-    let first = by_pid.get(&from).map(|p| p.ppid);
+    let by_pid: HashMap<u32, &Proc> = procs
+        .iter()
+        .map(|proc_entry| (proc_entry.pid, proc_entry))
+        .collect();
+    let first = by_pid.get(&from).map(|proc_entry| proc_entry.ppid);
     let mut root = first;
 
     if !parent_only {
         let mut pid = from;
 
         for _ in 0..8 {
-            let Some(p) = by_pid.get(&pid).filter(|_| pid > 1) else {
+            let Some(proc_entry) = by_pid.get(&pid).filter(|_| pid > 1) else {
                 break;
             };
 
-            if p.comm.contains("claude") {
-                root = Some(p.pid);
+            if proc_entry.comm.contains("claude") {
+                root = Some(proc_entry.pid);
                 break;
             }
 
-            pid = p.ppid;
+            pid = proc_entry.ppid;
         }
     }
 
@@ -302,20 +309,22 @@ pub(crate) fn background_shells(procs: &[Proc], from: u32, parent_only: bool) ->
         return Vec::new();
     };
     let mut ancestors = HashSet::new();
-    let mut p = from;
+    let mut proc_entry = from;
 
-    while p > 1 && ancestors.insert(p) {
-        p = by_pid.get(&p).map_or(0, |x| x.ppid);
+    while proc_entry > 1 && ancestors.insert(proc_entry) {
+        proc_entry = by_pid
+            .get(&proc_entry)
+            .map_or(0, |proc_entry| proc_entry.ppid);
     }
 
     procs
         .iter()
-        .filter(|p| {
-            p.ppid == root
-                && SHELLS.contains(&p.comm.trim_start_matches('-'))
-                && !ancestors.contains(&p.pid)
+        .filter(|proc_entry| {
+            proc_entry.ppid == root
+                && SHELLS.contains(&proc_entry.comm.trim_start_matches('-'))
+                && !ancestors.contains(&proc_entry.pid)
         })
-        .map(|p| p.pid)
+        .map(|proc_entry| proc_entry.pid)
         .collect()
 }
 
@@ -412,19 +421,19 @@ mod tests {
 
     #[test]
     fn background_shells_are_the_session_shells_outside_the_hooks_own_chain() {
-        let p = |pid, ppid, comm: &str| Proc {
+        let proc_entry = |pid, ppid, comm: &str| Proc {
             pid,
             ppid,
             comm: comm.to_owned(),
             state: "S".to_owned(),
         };
         let procs = [
-            p(10, 1, "claude"),
-            p(11, 10, "bash"),
-            p(12, 10, "-zsh"),
-            p(13, 10, "node"),
-            p(20, 11, "ob-hook"),
-            p(30, 1, "bash"),
+            proc_entry(10, 1, "claude"),
+            proc_entry(11, 10, "bash"),
+            proc_entry(12, 10, "-zsh"),
+            proc_entry(13, 10, "node"),
+            proc_entry(20, 11, "ob-hook"),
+            proc_entry(30, 1, "bash"),
         ];
 
         assert_eq!(background_shells(&procs, 20, false), vec![12]);
@@ -445,7 +454,7 @@ mod tests {
         assert!(
             first
                 .first()
-                .is_some_and(|r| r.to_string().starts_with(r#"{"kind":"usage","at":9,"#))
+                .is_some_and(|record| record.to_string().starts_with(r#"{"kind":"usage","at":9,"#))
         );
         assert_eq!(
             transcript_records(meta.path(), "w", path, 10, None),

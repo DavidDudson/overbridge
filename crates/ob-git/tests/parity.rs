@@ -17,37 +17,43 @@ fn backends() -> [(&'static str, Git); 2] {
 
 #[test]
 fn clean_clone_on_main() {
-    let f = Fixture::new();
-    let sha = f.sha();
+    let fixture = Fixture::new();
+    let sha = fixture.sha();
 
-    for (name, g) in backends() {
+    for (name, backend) in backends() {
         assert_eq!(
-            g.current_branch(&f.wt).as_deref(),
+            backend.current_branch(&fixture.wt).as_deref(),
             Some("main"),
             "{name} branch"
         );
-        assert_eq!(g.head(&f.wt), "main", "{name} head");
+        assert_eq!(backend.head(&fixture.wt), "main", "{name} head");
         assert_eq!(
-            g.head_sha(&f.wt).as_deref(),
+            backend.head_sha(&fixture.wt).as_deref(),
             Some(sha.as_str()),
             "{name} sha"
         );
         assert_eq!(
-            g.head_time_ms(&f.wt),
+            backend.head_time_ms(&fixture.wt),
             Some(1_704_164_645_000),
             "{name} time"
         );
-        assert!(!g.is_dirty(&f.wt), "{name} dirty");
+        assert!(!backend.is_dirty(&fixture.wt), "{name} dirty");
         assert_eq!(
-            g.changed_files(&f.wt, CHANGED_MAX),
+            backend.changed_files(&fixture.wt, CHANGED_MAX),
             Vec::<String>::new(),
             "{name} changed"
         );
-        assert!(!g.has_unpushed(&f.wt), "{name} unpushed");
-        assert!(!g.has_stash(&f.wt, &[]), "{name} stash");
-        assert_eq!(g.commits_past(&f.wt, "origin/main"), Some(0), "{name} past");
+        assert!(!backend.has_unpushed(&fixture.wt), "{name} unpushed");
+        assert!(!backend.has_stash(&fixture.wt, &[]), "{name} stash");
         assert_eq!(
-            g.merge_base(&f.wt, "HEAD", "origin/main").as_deref(),
+            backend.commits_past(&fixture.wt, "origin/main"),
+            Some(0),
+            "{name} past"
+        );
+        assert_eq!(
+            backend
+                .merge_base(&fixture.wt, "HEAD", "origin/main")
+                .as_deref(),
             Some(sha.as_str()),
             "{name} base"
         );
@@ -56,23 +62,29 @@ fn clean_clone_on_main() {
 
 #[test]
 fn local_commits_are_unpushed_and_past_the_remote() {
-    let f = Fixture::new();
-    let pushed = f.sha();
-    f.write("b.txt", "two\n");
-    f.commit("second");
-    f.write("c.txt", "three\n");
-    f.commit("third");
+    let fixture = Fixture::new();
+    let pushed = fixture.sha();
+    fixture.write("b.txt", "two\n");
+    fixture.commit("second");
+    fixture.write("c.txt", "three\n");
+    fixture.commit("third");
 
-    for (name, g) in backends() {
-        assert!(g.has_unpushed(&f.wt), "{name} unpushed");
-        assert_eq!(g.commits_past(&f.wt, "origin/main"), Some(2), "{name} past");
+    for (name, backend) in backends() {
+        assert!(backend.has_unpushed(&fixture.wt), "{name} unpushed");
         assert_eq!(
-            g.commits_past(&f.wt, "nope"),
+            backend.commits_past(&fixture.wt, "origin/main"),
+            Some(2),
+            "{name} past"
+        );
+        assert_eq!(
+            backend.commits_past(&fixture.wt, "nope"),
             None,
             "{name} past unknown ref"
         );
         assert_eq!(
-            g.merge_base(&f.wt, "HEAD", "origin/main").as_deref(),
+            backend
+                .merge_base(&fixture.wt, "HEAD", "origin/main")
+                .as_deref(),
             Some(pushed.as_str()),
             "{name} base"
         );
@@ -81,30 +93,34 @@ fn local_commits_are_unpushed_and_past_the_remote() {
 
 #[test]
 fn dirty_tree_lists_status_lines() {
-    let f = Fixture::new();
-    f.write("a.txt", "changed\n");
-    f.write("new file.txt", "x\n");
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "changed\n");
+    fixture.write("new file.txt", "x\n");
 
-    for (name, g) in backends() {
-        assert!(g.is_dirty(&f.wt), "{name} dirty");
+    for (name, backend) in backends() {
+        assert!(backend.is_dirty(&fixture.wt), "{name} dirty");
         assert_eq!(
-            g.changed_files(&f.wt, CHANGED_MAX),
+            backend.changed_files(&fixture.wt, CHANGED_MAX),
             [" M a.txt", "?? new file.txt"],
             "{name} changed"
         );
-        assert_eq!(g.changed_files(&f.wt, 1), [" M a.txt"], "{name} cap");
+        assert_eq!(
+            backend.changed_files(&fixture.wt, 1),
+            [" M a.txt"],
+            "{name} cap"
+        );
     }
 }
 
 #[test]
 fn a_rename_is_one_entry_without_its_source() {
-    let f = Fixture::new();
-    f.git(&["mv", "a.txt", "b.txt"]);
-    f.write("z.txt", "x\n");
+    let fixture = Fixture::new();
+    fixture.git(&["mv", "a.txt", "b.txt"]);
+    fixture.write("z.txt", "x\n");
 
-    for (name, g) in backends() {
+    for (name, backend) in backends() {
         assert_eq!(
-            g.changed_files(&f.wt, CHANGED_MAX),
+            backend.changed_files(&fixture.wt, CHANGED_MAX),
             ["R  b.txt", "?? z.txt"],
             "{name} changed"
         );
@@ -113,32 +129,36 @@ fn a_rename_is_one_entry_without_its_source() {
 
 #[test]
 fn detached_head_has_no_branch() {
-    let f = Fixture::new();
-    let short = f.git(&["rev-parse", "--short", "HEAD"]);
-    f.git(&["checkout", "--quiet", "--detach"]);
+    let fixture = Fixture::new();
+    let short = fixture.git(&["rev-parse", "--short", "HEAD"]);
+    fixture.git(&["checkout", "--quiet", "--detach"]);
 
-    for (name, g) in backends() {
-        assert_eq!(g.current_branch(&f.wt), None, "{name} branch");
-        assert_eq!(g.head(&f.wt), format!("detached@{short}"), "{name} head");
+    for (name, backend) in backends() {
+        assert_eq!(backend.current_branch(&fixture.wt), None, "{name} branch");
+        assert_eq!(
+            backend.head(&fixture.wt),
+            format!("detached@{short}"),
+            "{name} head"
+        );
     }
 }
 
 #[test]
 fn a_stash_counts_only_for_its_branch() {
-    let f = Fixture::new();
-    f.git(&["checkout", "--quiet", "-b", "mainline"]);
-    f.write("a.txt", "wip\n");
-    f.git(&["stash", "push", "--quiet"]);
-    f.git(&["checkout", "--quiet", "-b", "feature"]);
+    let fixture = Fixture::new();
+    fixture.git(&["checkout", "--quiet", "-b", "mainline"]);
+    fixture.write("a.txt", "wip\n");
+    fixture.git(&["stash", "push", "--quiet"]);
+    fixture.git(&["checkout", "--quiet", "-b", "feature"]);
 
-    for (name, g) in backends() {
-        assert!(!g.has_stash(&f.wt, &[]), "{name} other branch");
+    for (name, backend) in backends() {
+        assert!(!backend.has_stash(&fixture.wt, &[]), "{name} other branch");
         assert!(
-            g.has_stash(&f.wt, &[Some("mainline")]),
+            backend.has_stash(&fixture.wt, &[Some("mainline")]),
             "{name} named branch"
         );
         assert!(
-            !g.has_stash(&f.wt, &[Some("main"), None]),
+            !backend.has_stash(&fixture.wt, &[Some("main"), None]),
             "{name} a branch name that prefixes the stash's is not a match"
         );
     }
@@ -146,33 +166,33 @@ fn a_stash_counts_only_for_its_branch() {
 
 #[test]
 fn contained_in_pr_head_is_ancestry() {
-    let f = Fixture::new();
-    let base = f.sha();
-    f.write("b.txt", "two\n");
-    let tip = f.commit("second");
-    f.git(&["reset", "--quiet", "--hard", &base]);
+    let fixture = Fixture::new();
+    let base = fixture.sha();
+    fixture.write("b.txt", "two\n");
+    let tip = fixture.commit("second");
+    fixture.git(&["reset", "--quiet", "--hard", &base]);
 
-    for (name, g) in backends() {
+    for (name, backend) in backends() {
         assert!(
-            g.contained_in_pr_head(&f.wt, &tip),
+            backend.contained_in_pr_head(&fixture.wt, &tip),
             "{name} HEAD is an ancestor of the PR head"
         );
         assert!(
-            g.contained_in_pr_head(&f.wt, &base),
+            backend.contained_in_pr_head(&fixture.wt, &base),
             "{name} HEAD is the PR head"
         );
     }
-    f.git(&["reset", "--quiet", "--hard", &tip]);
-    f.write("c.txt", "three\n");
-    f.commit("third");
+    fixture.git(&["reset", "--quiet", "--hard", &tip]);
+    fixture.write("c.txt", "three\n");
+    fixture.commit("third");
 
-    for (name, g) in backends() {
+    for (name, backend) in backends() {
         assert!(
-            !g.contained_in_pr_head(&f.wt, &tip),
+            !backend.contained_in_pr_head(&fixture.wt, &tip),
             "{name} a commit past the PR head is unsaved"
         );
         assert!(
-            !g.contained_in_pr_head(&f.wt, &"0".repeat(40)),
+            !backend.contained_in_pr_head(&fixture.wt, &"0".repeat(40)),
             "{name} unknown object that cannot be fetched"
         );
     }
@@ -182,24 +202,24 @@ fn contained_in_pr_head_is_ancestry() {
 fn a_missing_worktree_gets_neutral_answers() {
     let gone = Path::new("/nonexistent/ob-git-test");
 
-    for (name, g) in backends() {
-        assert_eq!(g.head(gone), "(missing)", "{name}");
-        assert_eq!(g.current_branch(gone), None, "{name}");
-        assert_eq!(g.head_sha(gone), None, "{name}");
-        assert!(!g.is_dirty(gone), "{name}");
-        assert!(!g.has_unpushed(gone), "{name}");
-        assert!(!g.has_stash(gone, &[]), "{name}");
-        assert!(g.contained_in_pr_head(gone, "abc"), "{name}");
-        assert_eq!(g.commits_past(gone, "origin/main"), None, "{name}");
+    for (name, backend) in backends() {
+        assert_eq!(backend.head(gone), "(missing)", "{name}");
+        assert_eq!(backend.current_branch(gone), None, "{name}");
+        assert_eq!(backend.head_sha(gone), None, "{name}");
+        assert!(!backend.is_dirty(gone), "{name}");
+        assert!(!backend.has_unpushed(gone), "{name}");
+        assert!(!backend.has_stash(gone, &[]), "{name}");
+        assert!(backend.contained_in_pr_head(gone, "abc"), "{name}");
+        assert_eq!(backend.commits_past(gone, "origin/main"), None, "{name}");
     }
 }
 
 #[test]
 fn a_worktree_linked_to_a_bare_repo_reads_like_a_clone() {
-    let f = Fixture::new();
-    let linked = f.wt.with_file_name("linked");
+    let fixture = Fixture::new();
+    let linked = fixture.wt.with_file_name("linked");
     support::git(
-        &f.origin,
+        &fixture.origin,
         &[
             "worktree",
             "add",
@@ -214,30 +234,43 @@ fn a_worktree_linked_to_a_bare_repo_reads_like_a_clone() {
     support::git(&linked, &["add", "-A"]);
     support::git(&linked, &["commit", "--quiet", "-m", "linked"]);
 
-    for (name, g) in backends() {
+    for (name, backend) in backends() {
         assert_eq!(
-            g.current_branch(&linked).as_deref(),
+            backend.current_branch(&linked).as_deref(),
             Some("feat"),
             "{name} branch"
         );
-        assert_eq!(g.commits_past(&linked, "main"), Some(1), "{name} past");
-        assert!(g.has_unpushed(&linked), "{name} unpushed");
+        assert_eq!(
+            backend.commits_past(&linked, "main"),
+            Some(1),
+            "{name} past"
+        );
+        assert!(backend.has_unpushed(&linked), "{name} unpushed");
     }
 }
 
 #[test]
 fn gix_answers_without_falling_back_to_the_cli() {
-    let f = Fixture::new();
-    f.write("b.txt", "two\n");
-    f.commit("second");
+    let fixture = Fixture::new();
+    fixture.write("b.txt", "two\n");
+    fixture.commit("second");
     let gix = GixGit;
 
-    assert_eq!(gix.current_branch(&f.wt), Some(Some("main".to_owned())));
-    assert_eq!(gix.head_sha(&f.wt), Some(f.sha()));
-    assert_eq!(gix.head_time_ms(&f.wt), Some(1_704_164_645_000));
-    assert_eq!(gix.has_unpushed(&f.wt), Some(true));
-    assert_eq!(gix.commits_past(&f.wt, "origin/main"), Some(1));
-    assert_eq!(gix.has_stash(&f.wt, &["main"]), Some(false));
-    assert_eq!(gix.contained_in_pr_head(&f.wt, "origin/main"), Some(false));
-    assert_eq!(gix.merge_base(&f.wt, "HEAD", "origin/main").is_some(), true);
+    assert_eq!(
+        gix.current_branch(&fixture.wt),
+        Some(Some("main".to_owned()))
+    );
+    assert_eq!(gix.head_sha(&fixture.wt), Some(fixture.sha()));
+    assert_eq!(gix.head_time_ms(&fixture.wt), Some(1_704_164_645_000));
+    assert_eq!(gix.has_unpushed(&fixture.wt), Some(true));
+    assert_eq!(gix.commits_past(&fixture.wt, "origin/main"), Some(1));
+    assert_eq!(gix.has_stash(&fixture.wt, &["main"]), Some(false));
+    assert_eq!(
+        gix.contained_in_pr_head(&fixture.wt, "origin/main"),
+        Some(false)
+    );
+    assert_eq!(
+        gix.merge_base(&fixture.wt, "HEAD", "origin/main").is_some(),
+        true
+    );
 }

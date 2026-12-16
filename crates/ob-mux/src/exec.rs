@@ -81,11 +81,15 @@ impl Exec for SystemExec {
         let err = child.stderr.take().map(drain);
         let status = wait_within(&mut child, self.timeout);
 
-        let stdout = out.and_then(|h| h.join().ok()).unwrap_or_default();
-        let stderr = err.and_then(|h| h.join().ok()).unwrap_or_default();
+        let stdout = out
+            .and_then(|handle| handle.join().ok())
+            .unwrap_or_default();
+        let stderr = err
+            .and_then(|handle| handle.join().ok())
+            .unwrap_or_default();
 
         ExecResult {
-            ok: status.is_some_and(|s| s.success()),
+            ok: status.is_some_and(|status| status.success()),
             stdout,
             stderr,
         }
@@ -99,7 +103,7 @@ mod tests {
     use std::time::Instant;
 
     fn argv(parts: &[&str]) -> Vec<String> {
-        parts.iter().map(|p| (*p).to_owned()).collect()
+        parts.iter().map(|part| (*part).to_owned()).collect()
     }
 
     #[test]

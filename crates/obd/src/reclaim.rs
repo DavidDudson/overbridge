@@ -120,8 +120,8 @@ pub struct Machine {
 }
 
 /// A kilobyte count as a float; a count past what 32 bits hold (4 TB) saturates, which no machine reaches.
-pub(crate) fn kb(n: u64) -> f64 {
-    u32::try_from(n).map_or_else(|_| f64::from(u32::MAX), f64::from)
+pub(crate) fn kb(count: u64) -> f64 {
+    u32::try_from(count).map_or_else(|_| f64::from(u32::MAX), f64::from)
 }
 
 /// `stem`: the file name without a script extension (`.js`, `.cjs`, `.mts` ...).
@@ -142,7 +142,7 @@ pub fn program_of(label: &str) -> Option<String> {
     if !INTERPRETERS.contains(&first) {
         return Some(first.to_owned());
     }
-    let script = words.find(|a| !a.starts_with('-'))?;
+    let script = words.find(|left| !left.starts_with('-'))?;
     if first == "bun" && script == "test" {
         return Some("bun test".to_owned());
     }
@@ -217,54 +217,58 @@ pub struct ReclaimPlan {
 
 /// One pass: each workspace's streaks, and the ones whose streak reached `samples` while a heavy tree is running.
 #[must_use]
-pub fn plan_reclaim(i: &ReclaimInput<'_>) -> ReclaimPlan {
-    let gap = i.now - i.state.at;
+pub fn plan_reclaim(index: &ReclaimInput<'_>) -> ReclaimPlan {
+    let gap = index.now - index.state.at;
     // a call made right after another (a manual `apply`) is not another timed observation
-    if i.state.at > 0.0 && gap < MIN_GAP_MS {
+    if index.state.at > 0.0 && gap < MIN_GAP_MS {
         return ReclaimPlan {
-            state: i.state.clone(),
+            state: index.state.clone(),
             hogs: Vec::new(),
         };
     }
     // a streak from before the server stopped, or from a long gap, says nothing about now
-    let lapsed = i.state.at > 0.0 && gap > MAX_GAP_MS;
+    let lapsed = index.state.at > 0.0 && gap > MAX_GAP_MS;
     let previous = if lapsed {
         BTreeMap::new()
     } else {
-        i.state.streaks.clone()
+        index.state.streaks.clone()
     };
-    let c = i.config;
+    let item = index.config;
     let mut streaks = BTreeMap::new();
     let mut hogs = Vec::new();
 
     // an orchestration tab, the session, the server and strays are not workspaces: nothing of theirs is ever ended here
-    for group in i.groups.iter().filter(|g| g.kind == GroupKind::Workspace) {
-        let cpu = if i.cpu_measured {
-            group.cpu_percent / f64::from(i.machine.cores.max(1))
+    for group in index
+        .groups
+        .iter()
+        .filter(|guard| guard.kind == GroupKind::Workspace)
+    {
+        let cpu = if index.cpu_measured {
+            group.cpu_percent / f64::from(index.machine.cores.max(1))
         } else {
             0.0
         };
-        let mem = if i.machine.mem_kb > 0.0 {
-            kb(group.rss_kb) / i.machine.mem_kb * 100.0
+        let mem = if index.machine.mem_kb > 0.0 {
+            kb(group.rss_kb) / index.machine.mem_kb * 100.0
         } else {
             0.0
         };
         let before = previous.get(&group.name).copied().unwrap_or_default();
         let streak = Streak {
-            cpu: if cpu > c.cpu_percent {
+            cpu: if cpu > item.cpu_percent {
                 before.cpu + 1
             } else {
                 0
             },
-            mem: if mem > c.memory_percent {
+            mem: if mem > item.memory_percent {
                 before.mem + 1
             } else {
                 0
             },
         };
-        let reason = if streak.cpu >= c.samples {
+        let reason = if streak.cpu >= item.samples {
             Some(ReclaimReason::Cpu)
-        } else if streak.mem >= c.samples {
+        } else if streak.mem >= item.samples {
             Some(ReclaimReason::Memory)
         } else {
             None
@@ -288,26 +292,31 @@ pub fn plan_reclaim(i: &ReclaimInput<'_>) -> ReclaimPlan {
     }
 
     ReclaimPlan {
-        state: ReclaimState { at: i.now, streaks },
+        state: ReclaimState {
+            at: index.now,
+            streaks,
+        },
         hogs,
     }
 }
 
 /// What the agent is told, as one line: what happened and what to do instead.
 #[must_use]
-pub fn reclaim_message(h: &Hog, samples: u32, pass_seconds: u32) -> String {
-    let what = match h.reason {
-        ReclaimReason::Cpu => format!("{}% of the machine's CPU", h.cpu_percent.round()),
-        ReclaimReason::Memory => format!("{}% of the machine's memory", h.mem_percent.round()),
+pub fn reclaim_message(headers: &Hog, samples: u32, pass_seconds: u32) -> String {
+    let what = match headers.reason {
+        ReclaimReason::Cpu => format!("{}% of the machine's CPU", headers.cpu_percent.round()),
+        ReclaimReason::Memory => {
+            format!("{}% of the machine's memory", headers.mem_percent.round())
+        }
     };
-    let killed = h
+    let killed = headers
         .roots
         .iter()
         .take(3)
-        .map(|r| clip(&r.label, 80))
+        .map(|reply| clip(&reply.label, 80))
         .collect::<Vec<_>>()
         .join("; ");
-    let procs: usize = h.roots.iter().map(|r| r.procs).sum();
+    let procs: usize = headers.roots.iter().map(|reply| reply.procs).sum();
     format!(
         "overbridge reclaimed this machine: this workspace alone held {what} for {}s, so overbridge force-stopped its build/test processes ({procs} processes: {killed}). Do not rerun it locally. Push and use CI for the result (overbridge pr checks), or ask the user with AskUserQuestion for permission to rerun it.",
         samples.saturating_mul(pass_seconds)
@@ -319,8 +328,8 @@ pub fn reclaim_message(h: &Hog, samples: u32, pass_seconds: u32) -> String {
 pub fn clip(text: &str, max: usize) -> String {
     let mut units = 0;
     text.chars()
-        .take_while(|c| {
-            units += c.len_utf16();
+        .take_while(|item| {
+            units += item.len_utf16();
             units <= max
         })
         .collect()

@@ -54,12 +54,12 @@ impl Git for GitCli {
 
     fn toplevel(&self, cwd: &Path) -> Option<PathBuf> {
         run(cwd, &["rev-parse", "--show-toplevel"])
-            .filter(|t| !t.is_empty())
+            .filter(|item| !item.is_empty())
             .map(PathBuf::from)
     }
 
     fn symbolic_head(&self, bare: &Path) -> Option<String> {
-        run(bare, &["symbolic-ref", "--short", "HEAD"]).filter(|b| !b.is_empty())
+        run(bare, &["symbolic-ref", "--short", "HEAD"]).filter(|byte| !byte.is_empty())
     }
 
     fn show(&self, repo: &Path, spec: &str) -> Option<String> {
@@ -149,7 +149,7 @@ mod tests {
     #[test]
     fn the_list_stops_at_the_cap() {
         let body: String = (0..60)
-            .map(|i| ["?? f", &i.to_string(), "\0"].concat())
+            .map(|index| ["?? f", &index.to_string(), "\0"].concat())
             .collect();
         let lines = changed_lines(&format!("## x\0{body}"));
 

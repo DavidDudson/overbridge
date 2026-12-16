@@ -52,18 +52,18 @@ pub fn review_query(page_size: usize) -> String {
 fn requested_of(node: &Value, me: &str) -> (bool, Vec<String>) {
     let reviewers: Vec<&Value> = nodes_of(node.get("reviewRequests"))
         .into_iter()
-        .filter_map(|n| obj_of(n, "requestedReviewer"))
+        .filter_map(|node| obj_of(node, "requestedReviewer"))
         .collect();
     let me = me.to_lowercase();
     let direct = reviewers
         .iter()
-        .any(|r| str_of(r, "login").is_some_and(|l| l.to_lowercase() == me));
+        .any(|node| str_of(node, "login").is_some_and(|login| login.to_lowercase() == me));
     let teams = reviewers
         .iter()
-        .filter_map(|r| {
-            let slug = str_of(r, "slug").filter(|s| !s.is_empty())?;
-            let org = obj_of(r, "organization")
-                .and_then(|o| str_of(o, "login"))
+        .filter_map(|review| {
+            let slug = str_of(review, "slug").filter(|text| !text.is_empty())?;
+            let org = obj_of(review, "organization")
+                .and_then(|owner| str_of(owner, "login"))
                 .unwrap_or("");
             let full = format!("{org}/{slug}");
             Some(
@@ -83,8 +83,8 @@ fn view_of(node: &Value, checks: Vec<Check>) -> ReviewerView {
     ReviewerView {
         review_requests: nodes_of(node.get("reviewRequests"))
             .into_iter()
-            .filter_map(|n| obj_of(n, "requestedReviewer"))
-            .filter_map(|r| str_of(r, "login").filter(|l| !l.is_empty()))
+            .filter_map(|node| obj_of(node, "requestedReviewer"))
+            .filter_map(|node| str_of(node, "login").filter(|login| !login.is_empty()))
             .map(|login| Request {
                 login: Some(login.to_owned()),
                 name: None,
@@ -92,20 +92,20 @@ fn view_of(node: &Value, checks: Vec<Check>) -> ReviewerView {
             .collect(),
         latest_reviews: nodes_of(node.get("latestReviews"))
             .into_iter()
-            .map(|r| Review {
-                author: Author::of(r),
-                state: own(r, "state"),
-                submitted_at: own(r, "submittedAt"),
-                url: own(r, "url"),
+            .map(|review| Review {
+                author: Author::of(review),
+                state: own(review, "state"),
+                submitted_at: own(review, "submittedAt"),
+                url: own(review, "url"),
             })
             .collect(),
         comments: nodes_of(node.get("comments"))
             .into_iter()
-            .map(|c| Comment {
-                author: Author::of(c),
-                body: own(c, "body"),
-                created_at: own(c, "createdAt"),
-                url: own(c, "url"),
+            .map(|comment| Comment {
+                author: Author::of(comment),
+                body: own(comment, "body"),
+                created_at: own(comment, "createdAt"),
+                url: own(comment, "url"),
             })
             .collect(),
         checks,
@@ -114,7 +114,7 @@ fn view_of(node: &Value, checks: Vec<Check>) -> ReviewerView {
 }
 
 fn truthy(node: &Value, key: &str) -> Option<String> {
-    own(node, key).filter(|s| !s.is_empty())
+    own(node, key).filter(|text| !text.is_empty())
 }
 
 /// One search result as a row.
@@ -122,7 +122,7 @@ fn truthy(node: &Value, key: &str) -> Option<String> {
 pub fn row_from_node(node: &Value, me: &str) -> Value {
     let (asked_me, teams) = requested_of(node, me);
     let rollup = node.pointer("/commits/nodes/0/commit/statusCheckRollup");
-    let contexts = rollup.and_then(|r| r.get("contexts"));
+    let contexts = rollup.and_then(|node| node.get("contexts"));
     let view = view_of(
         node,
         nodes_of(contexts).into_iter().map(Check::of).collect(),
@@ -133,28 +133,28 @@ pub fn row_from_node(node: &Value, me: &str) -> Value {
     row.insert(
         "repo".into(),
         obj_of(node, "repository")
-            .and_then(|r| str_of(r, "nameWithOwner"))
+            .and_then(|node| str_of(node, "nameWithOwner"))
             .unwrap_or("")
             .into(),
     );
     for key in ["number", "title", "url"] {
-        if let Some(v) = node.get(key) {
-            row.insert(key.into(), v.clone());
+        if let Some(value) = node.get(key) {
+            row.insert(key.into(), value.clone());
         }
     }
     row.insert(
         "author".into(),
         obj_of(node, "author")
-            .and_then(|a| str_of(a, "login"))
+            .and_then(|author| str_of(author, "login"))
             .unwrap_or("")
             .into(),
     );
     for (from, to) in [("isDraft", "draft"), ("updatedAt", "updatedAt")] {
-        if let Some(v) = node.get(from) {
-            row.insert(to.into(), v.clone());
+        if let Some(value) = node.get(from) {
+            row.insert(to.into(), value.clone());
         }
     }
-    let state = rollup.and_then(|r| str_of(r, "state"));
+    let state = rollup.and_then(|node| str_of(node, "state"));
     row.insert("ci".into(), ci_from_rollup(state).into());
     row.insert("bots".into(), Value::Array(reviewer_statuses(&view, url)));
     row.insert(
@@ -165,8 +165,8 @@ pub fn row_from_node(node: &Value, me: &str) -> Value {
         row.insert("head".into(), head.into());
     }
     let cut = contexts
-        .and_then(|c| obj_of(c, "pageInfo"))
-        .and_then(|p| p.get("hasNextPage"));
+        .and_then(|node| obj_of(node, "pageInfo"))
+        .and_then(|page_info| page_info.get("hasNextPage"));
     if cut == Some(&Value::Bool(true)) {
         row.insert("checksCut".into(), true.into());
     }
@@ -178,18 +178,18 @@ pub fn row_from_node(node: &Value, me: &str) -> Value {
         ("headRefName", "branch"),
         ("baseRefName", "base"),
     ] {
-        if let Some(v) = truthy(node, from) {
-            row.insert(to.into(), v.into());
+        if let Some(value) = truthy(node, from) {
+            row.insert(to.into(), value.into());
         }
     }
     if node
         .get("isCrossRepository")
-        .is_some_and(|v| !matches!(v, Value::Null | Value::Bool(false)))
+        .is_some_and(|value| !matches!(value, Value::Null | Value::Bool(false)))
     {
         row.insert("crossRepo".into(), true.into());
     }
-    if let Some(d) = truthy(node, "reviewDecision") {
-        row.insert("decision".into(), d.into());
+    if let Some(decision) = truthy(node, "reviewDecision") {
+        row.insert("decision".into(), decision.into());
     }
     if !direct {
         row.insert("via".into(), teams.join(", ").into());
@@ -205,22 +205,25 @@ pub fn row_from_node(node: &Value, me: &str) -> Value {
 fn reviews_of(node: &Value) -> Vec<Value> {
     nodes_of(node.get("latestReviews"))
         .into_iter()
-        .map(|r| {
+        .map(|review_node| {
             let mut review = Map::new();
             review.insert(
                 "author".into(),
-                obj_of(r, "author")
-                    .and_then(|a| str_of(a, "login"))
+                obj_of(review_node, "author")
+                    .and_then(|author| str_of(author, "login"))
                     .unwrap_or("")
                     .into(),
             );
-            review.insert("state".into(), str_of(r, "state").unwrap_or("").into());
-            if let Some(at) = str_of(r, "submittedAt").filter(|s| !s.is_empty()) {
+            review.insert(
+                "state".into(),
+                str_of(review_node, "state").unwrap_or("").into(),
+            );
+            if let Some(at) = str_of(review_node, "submittedAt").filter(|text| !text.is_empty()) {
                 review.insert("submittedAt".into(), at.into());
             }
-            if let Some(oid) = obj_of(r, "commit")
-                .and_then(|c| str_of(c, "oid"))
-                .filter(|s| !s.is_empty())
+            if let Some(oid) = obj_of(review_node, "commit")
+                .and_then(|node| str_of(node, "oid"))
+                .filter(|text| !text.is_empty())
             {
                 review.insert("commit".into(), oid.into());
             }
@@ -238,9 +241,9 @@ pub fn rows_from_reviews(reply: &Value, me: &str) -> Vec<Value> {
         .map_or_default(|nodes| {
             nodes
                 .iter()
-                .filter(|n| n.get("number").is_some_and(Value::is_number))
-                .filter(|n| n.get("repository").is_some_and(Value::is_object))
-                .map(|n| row_from_node(n, me))
+                .filter(|node| node.get("number").is_some_and(Value::is_number))
+                .filter(|node| node.get("repository").is_some_and(Value::is_object))
+                .map(|node| row_from_node(node, me))
                 .collect()
         })
 }
@@ -252,15 +255,19 @@ pub fn merge_rows(lists: Vec<Vec<Value>>) -> Vec<Value> {
     let mut rows: Vec<Value> = Vec::new();
     for row in lists.into_iter().flatten() {
         let url = str_of(&row, "url").unwrap_or("").to_owned();
-        if let Some(slot) = at.get(&url).copied().and_then(|i| rows.get_mut(i)) {
+        if let Some(slot) = at.get(&url).copied().and_then(|index| rows.get_mut(index)) {
             *slot = row;
         } else {
             at.insert(url, rows.len());
             rows.push(row);
         }
     }
-    let time = |r: &Value| str_of(r, "updatedAt").and_then(parse_utc).map(i128::from);
-    rows.sort_by_key(|r| std::cmp::Reverse(time(r).unwrap_or(i128::MIN)));
+    let time = |node: &Value| {
+        str_of(node, "updatedAt")
+            .and_then(parse_utc)
+            .map(i128::from)
+    };
+    rows.sort_by_key(|row| std::cmp::Reverse(time(row).unwrap_or(i128::MIN)));
     rows
 }
 
@@ -272,12 +279,12 @@ pub fn filter_orgs(rows: Vec<Value>, orgs: &[String]) -> Vec<Value> {
     }
     let prefixes: Vec<String> = orgs
         .iter()
-        .map(|o| format!("{}/", o.to_lowercase()))
+        .map(|owner| format!("{}/", owner.to_lowercase()))
         .collect();
     rows.into_iter()
-        .filter(|r| {
-            let repo = str_of(r, "repo").unwrap_or("").to_lowercase();
-            prefixes.iter().any(|p| repo.starts_with(p.as_str()))
+        .filter(|review| {
+            let repo = str_of(review, "repo").unwrap_or("").to_lowercase();
+            prefixes.iter().any(|part| repo.starts_with(part.as_str()))
         })
         .collect()
 }
@@ -287,8 +294,8 @@ pub fn filter_orgs(rows: Vec<Value>, orgs: &[String]) -> Vec<Value> {
 ///
 /// # Errors
 /// The failure of a search, as text.
-pub async fn read_reviews<G: GraphQl>(
-    gql: &G,
+pub async fn read_reviews<Gql: GraphQl>(
+    gql: &Gql,
     orgs: &[String],
     page_sizes: &[usize],
     login: &str,
@@ -297,16 +304,16 @@ pub async fn read_reviews<G: GraphQl>(
     let owners: Vec<Option<&str>> = if orgs.is_empty() {
         vec![None]
     } else {
-        orgs.iter().map(|o| Some(o.as_str())).collect()
+        orgs.iter().map(|org| Some(org.as_str())).collect()
     };
     let mut lists = Vec::with_capacity(owners.len());
-    for (i, org) in owners.into_iter().enumerate() {
-        let size = page_sizes.get(i).copied().unwrap_or(REVIEW_PAGE_SIZE);
+    for (index, org) in owners.into_iter().enumerate() {
+        let size = page_sizes.get(index).copied().unwrap_or(REVIEW_PAGE_SIZE);
         let vars = serde_json::json!({ "q": review_search_string(login, org) });
         let reply = gql
             .query(&review_query(size), &vars, forced)
             .await
-            .map_err(|e| format!("gh api graphql failed: {e}"))?;
+            .map_err(|err| format!("gh api graphql failed: {err}"))?;
         lists.push(rows_from_reviews(&reply, login));
     }
     Ok(filter_orgs(merge_rows(lists), orgs))

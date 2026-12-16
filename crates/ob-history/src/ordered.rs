@@ -7,25 +7,28 @@ use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
 
 /// The entries of a JSON object in the order the file lists them.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Ordered<T>(Vec<(String, T)>);
+pub struct Ordered<Kind>(Vec<(String, Kind)>);
 
-impl<T> Default for Ordered<T> {
+impl<Kind> Default for Ordered<Kind> {
     fn default() -> Self {
         Self(Vec::new())
     }
 }
 
-impl<T> Ordered<T> {
+impl<Kind> Ordered<Kind> {
     /// An object of these entries.
     #[must_use]
-    pub const fn from_entries(entries: Vec<(String, T)>) -> Self {
+    pub const fn from_entries(entries: Vec<(String, Kind)>) -> Self {
         Self(entries)
     }
 
     /// The value of `key`.
     #[must_use]
-    pub fn get(&self, key: &str) -> Option<&T> {
-        self.0.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+    pub fn get(&self, key: &str) -> Option<&Kind> {
+        self.0
+            .iter()
+            .find(|(kind, _)| kind == key)
+            .map(|(_, val)| val)
     }
 
     /// How many keys.
@@ -35,7 +38,7 @@ impl<T> Ordered<T> {
     }
 
     /// The entries, first listed first.
-    pub fn iter(&self) -> impl Iterator<Item = (&str, &T)> {
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &Kind)> {
         self.0.iter().map(|(key, value)| (key.as_str(), value))
     }
 
@@ -46,18 +49,18 @@ impl<T> Ordered<T> {
     }
 }
 
-struct EntryVisitor<T>(PhantomData<T>);
+struct EntryVisitor<Kind>(PhantomData<Kind>);
 
-impl<'de, T: Deserialize<'de>> Visitor<'de> for EntryVisitor<T> {
-    type Value = Ordered<T>;
+impl<'de, Kind: Deserialize<'de>> Visitor<'de> for EntryVisitor<Kind> {
+    type Value = Ordered<Kind>;
 
-    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("an object")
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("an object")
     }
 
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+    fn visit_map<First: MapAccess<'de>>(self, mut map: First) -> Result<Self::Value, First::Error> {
         let mut entries = Vec::with_capacity(map.size_hint().unwrap_or(0));
-        while let Some((key, value)) = map.next_entry::<String, T>()? {
+        while let Some((key, value)) = map.next_entry::<String, Kind>()? {
             match entries.iter_mut().find(|(seen, _)| *seen == key) {
                 Some(slot) => slot.1 = value,
                 None => entries.push((key, value)),
@@ -67,8 +70,8 @@ impl<'de, T: Deserialize<'de>> Visitor<'de> for EntryVisitor<T> {
     }
 }
 
-impl<'de, T: Deserialize<'de>> Deserialize<'de> for Ordered<T> {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+impl<'de, Kind: Deserialize<'de>> Deserialize<'de> for Ordered<Kind> {
+    fn deserialize<De: Deserializer<'de>>(deserializer: De) -> Result<Self, De::Error> {
         deserializer.deserialize_map(EntryVisitor(PhantomData))
     }
 }

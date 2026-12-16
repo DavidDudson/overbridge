@@ -74,17 +74,17 @@ static REDACTIONS: LazyLock<Vec<Redaction>> = LazyLock::new(|| {
 
 static WHITESPACE: LazyLock<Regex> = LazyLock::new(|| js::re(r"\s+", "g"));
 
-fn expand(to: &str, m: &Match, text: &str) -> String {
+fn expand(to: &str, msg: &Match, text: &str) -> String {
     let mut out = String::with_capacity(to.len());
     let mut chars = to.chars().peekable();
 
-    while let Some(c) = chars.next() {
-        match (c, chars.peek().and_then(|d| d.to_digit(10))) {
-            ('$', Some(i)) => {
+    while let Some(ch) = chars.next() {
+        match (ch, chars.peek().and_then(|data| data.to_digit(10))) {
+            ('$', Some(idx)) => {
                 chars.next();
-                out.push_str(group(m, text, i as usize).unwrap_or(""));
+                out.push_str(group(msg, text, idx as usize).unwrap_or(""));
             }
-            _ => out.push(c),
+            _ => out.push(ch),
         }
     }
 
@@ -100,8 +100,8 @@ pub fn redact_command(command: &str) -> String {
         true,
         |_| " ".to_owned(),
     );
-    let blanked = REDACTIONS.iter().fold(flat, |text, r| {
-        replace_with(&r.re, &text, true, |m| expand(r.to, m, &text))
+    let blanked = REDACTIONS.iter().fold(flat, |text, res| {
+        replace_with(&res.re, &text, true, |msg| expand(res.to, msg, &text))
     });
 
     utf16_prefix(&blanked, REDACTED_MAX_CHARS)
@@ -183,15 +183,15 @@ pub fn command_label(command: &str) -> String {
     let all: Vec<&str> = words(command).collect();
     let start = all
         .iter()
-        .position(|w| !is_assignment(w))
+        .position(|writer| !is_assignment(writer))
         .unwrap_or(all.len());
     let mut label: Vec<&str> = Vec::new();
 
-    for w in all.iter().skip(start) {
-        if w.starts_with('-') || is_match(&LABEL_STOP, w) || label.len() == 4 {
+    for writer in all.iter().skip(start) {
+        if writer.starts_with('-') || is_match(&LABEL_STOP, writer) || label.len() == 4 {
             break;
         }
-        label.push(w);
+        label.push(writer);
     }
 
     label.join(" ")
@@ -201,11 +201,11 @@ fn runner_args<'a>(words: &[&'a str]) -> Vec<&'a str> {
     let mut out = Vec::new();
     let mut iter = words.iter();
 
-    while let Some(w) = iter.next() {
-        if VALUE_FLAGS.contains(w) {
+    while let Some(writer) = iter.next() {
+        if VALUE_FLAGS.contains(writer) {
             iter.next();
-        } else if !w.starts_with('-') {
-            out.push(*w);
+        } else if !writer.starts_with('-') {
+            out.push(*writer);
         }
     }
 
@@ -214,23 +214,27 @@ fn runner_args<'a>(words: &[&'a str]) -> Vec<&'a str> {
 
 /// `commandGroup`: the task a runner runs, else the command's label.
 pub fn command_group(command: &str) -> String {
-    let all: Vec<&str> = words(command).filter(|w| !is_assignment(w)).collect();
+    let all: Vec<&str> = words(command)
+        .filter(|writer| !is_assignment(writer))
+        .collect();
     let at = all
         .iter()
-        .position(|w| TASK_RUNNERS.contains(w) || PACKAGE_MANAGERS.contains(w));
+        .position(|writer| TASK_RUNNERS.contains(writer) || PACKAGE_MANAGERS.contains(writer));
 
     if let Some(at) = at {
         let rest = runner_args(all.get(at + 1..).unwrap_or_default());
         let runner = all.get(at).copied().unwrap_or("");
         let task = if PACKAGE_MANAGERS.contains(&runner)
-            && rest.first().is_some_and(|w| EXEC_WORDS.contains(w))
+            && rest
+                .first()
+                .is_some_and(|writer| EXEC_WORDS.contains(writer))
         {
             rest.get(1)
         } else {
             rest.first()
         };
 
-        if let Some(task) = task.filter(|t| !t.is_empty() && !is_match(&TASK_STOP, t)) {
+        if let Some(task) = task.filter(|tail| !tail.is_empty() && !is_match(&TASK_STOP, tail)) {
             return (*task).to_owned();
         }
     }
@@ -297,20 +301,20 @@ impl WaitCause {
 pub type WaitsMs = BTreeMap<WaitCause, u64>;
 
 /// `a` plus `b`, cause by cause; a cause that sums to 0 is left out.
-pub fn add_waits(a: &WaitsMs, b: &WaitsMs) -> WaitsMs {
+pub fn add_waits(lhs: &WaitsMs, right: &WaitsMs) -> WaitsMs {
     WaitCause::ALL
         .iter()
-        .filter_map(|c| {
-            let ms = a.get(c).copied().unwrap_or(0) + b.get(c).copied().unwrap_or(0);
+        .filter_map(|ch| {
+            let ms = lhs.get(ch).copied().unwrap_or(0) + right.get(ch).copied().unwrap_or(0);
 
-            (ms > 0).then_some((*c, ms))
+            (ms > 0).then_some((*ch, ms))
         })
         .collect()
 }
 
 /// Every ms in `w`.
-pub fn total_wait_ms(w: &WaitsMs) -> u64 {
-    w.values().sum()
+pub fn total_wait_ms(writer: &WaitsMs) -> u64 {
+    writer.values().sum()
 }
 
 /// `waits_ms` plus whatever of `queued_ms` it does not account for, put under `cause`.
@@ -386,7 +390,7 @@ pub fn check_record(run: &Run<'_>) -> CheckRecord {
         waits_ms: (!waits.is_empty()).then(|| {
             waits
                 .iter()
-                .map(|(c, ms)| (c.as_str().to_owned(), Number::from(*ms)))
+                .map(|(ch, ms)| (ch.as_str().to_owned(), Number::from(*ms)))
                 .collect()
         }),
         heavy: me.is_heavy().then_some(true),
@@ -408,8 +412,8 @@ fn in_order(mut fields: Map<String, Value>, order: &[&str]) -> Map<String, Value
     let mut out = Map::new();
 
     for key in order {
-        if let Some(v) = fields.shift_remove(*key) {
-            out.insert((*key).to_owned(), v);
+        if let Some(value) = fields.shift_remove(*key) {
+            out.insert((*key).to_owned(), value);
         }
     }
     out.extend(fields);
@@ -426,7 +430,7 @@ pub fn record_line(record: &CheckRecord) -> Option<Value> {
     let mut line = in_order(fields, &RECORD_ORDER);
 
     if let Some(Value::Object(waits)) = line.get_mut("waitsMs") {
-        let causes: Vec<&str> = WaitCause::ALL.iter().map(|c| c.as_str()).collect();
+        let causes: Vec<&str> = WaitCause::ALL.iter().map(|ch| ch.as_str()).collect();
 
         *waits = in_order(std::mem::take(waits), &causes);
     }
@@ -437,9 +441,9 @@ pub fn record_line(record: &CheckRecord) -> Option<Value> {
 /// `ws` as a file name: anything outside `[A-Za-z0-9_@.-]` becomes `_`.
 pub fn safe_name(ws: &str) -> String {
     ws.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '_' | '@' | '.' | '-') {
-                c
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '@' | '.' | '-') {
+                ch
             } else {
                 '_'
             }
@@ -461,7 +465,10 @@ fn io_error(path: &Path, source: io::Error) -> FsError {
 
 fn cut_to_newest_half(path: &Path) -> io::Result<()> {
     let text = fs::read_to_string(path)?;
-    let lines: Vec<&str> = text.split('\n').filter(|l| !l.is_empty()).collect();
+    let lines: Vec<&str> = text
+        .split('\n')
+        .filter(|lhs_line| !lhs_line.is_empty())
+        .collect();
     let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
 
     fs::write(path, format!("{kept}\n"))
@@ -485,7 +492,7 @@ pub fn append_line(
     }
     ob_fs::append(&path, std::slice::from_ref(line))?;
 
-    if fs::metadata(&path).is_ok_and(|m| m.len() > max_bytes) {
+    if fs::metadata(&path).is_ok_and(|msg| msg.len() > max_bytes) {
         cut_to_newest_half(&path).map_err(|source| io_error(&path, source))?;
     }
 
@@ -554,7 +561,7 @@ pub fn default_class_name(config: &Value) -> String {
 
     classes
         .iter()
-        .find(|c| c.get("default").and_then(Value::as_bool) == Some(true))
+        .find(|ch| ch.get("default").and_then(Value::as_bool) == Some(true))
         .or_else(|| classes.first())
         .and_then(class_name)
         .unwrap_or("")
@@ -566,13 +573,13 @@ pub fn class_info(config: &Value, name: &str) -> Class {
     let classes = classes_of(config);
     let at = classes
         .iter()
-        .position(|c| class_name(c) == Some(name))
+        .position(|ch| class_name(ch) == Some(name))
         .unwrap_or_else(|| {
             let default = default_class_name(config);
 
             classes
                 .iter()
-                .position(|c| class_name(c) == Some(default.as_str()))
+                .position(|ch| class_name(ch) == Some(default.as_str()))
                 .unwrap_or(0)
         });
     let class = classes.get(at);
@@ -581,7 +588,7 @@ pub fn class_info(config: &Value, name: &str) -> Class {
         name: class.and_then(class_name).unwrap_or(name).to_owned(),
         rank: u32::try_from(at).unwrap_or(u32::MAX),
         icon: class
-            .and_then(|c| c.get("icon"))
+            .and_then(|ch| ch.get("icon"))
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned(),
@@ -596,7 +603,7 @@ fn matches_any<'a>(pattern: Option<&str>, values: impl IntoIterator<Item = &'a s
         return false;
     };
 
-    values.into_iter().any(|v| is_match(&re, v))
+    values.into_iter().any(|value| is_match(&re, value))
 }
 
 fn rule_matches(rule: &Value, facts: &ClaimFacts) -> bool {
@@ -619,8 +626,8 @@ fn priority_rules(config: &Value) -> &[Value] {
 pub fn priority_of(config: &Value, facts: &ClaimFacts) -> String {
     priority_rules(config)
         .iter()
-        .find(|r| rule_matches(r, facts))
-        .and_then(|r| r.get("priority").and_then(Value::as_str))
+        .find(|res| rule_matches(res, facts))
+        .and_then(|res| res.get("priority").and_then(Value::as_str))
         .map(str::to_owned)
         .or_else(|| {
             config
@@ -638,7 +645,7 @@ pub fn queue_class(config: &Value, facts: &ClaimFacts) -> Class {
 
 /// The class that starts first among `classes`; the earlier one on a tie.
 pub fn highest(classes: &[Class]) -> Option<&Class> {
-    classes.iter().min_by_key(|c| c.rank)
+    classes.iter().min_by_key(|ch| ch.rank)
 }
 
 /// The type and labels of a work item, as the work list cache holds them.
@@ -651,8 +658,9 @@ pub struct ItemFacts {
 }
 
 fn needs_item_facts(config: &Value) -> bool {
-    priority_rules(config).iter().any(|r| {
-        r.get("type").is_some_and(|v| !v.is_null()) || r.get("label").is_some_and(|v| !v.is_null())
+    priority_rules(config).iter().any(|res| {
+        res.get("type").is_some_and(|value| !value.is_null())
+            || res.get("label").is_some_and(|value| !value.is_null())
     })
 }
 
@@ -683,7 +691,7 @@ pub fn workspace_class(
     claims: &[ClaimContext<'_>],
     facts_of: &dyn Fn(&str, &str) -> Option<ItemFacts>,
 ) -> Option<Class> {
-    let classes: Vec<Class> = claims.iter().map(|c| claim_class(c, facts_of)).collect();
+    let classes: Vec<Class> = claims.iter().map(|ch| claim_class(ch, facts_of)).collect();
 
     highest(&classes).cloned()
 }
@@ -870,8 +878,8 @@ mod tests {
     fn a_full_file_is_cut_to_its_newest_half() {
         let dir = tempfile::tempdir().unwrap();
 
-        for n in 0..5 {
-            append_line(dir.path(), "ws", &json!({ "n": n }), 24).unwrap();
+        for count in 0..5 {
+            append_line(dir.path(), "ws", &json!({ "n": count }), 24).unwrap();
         }
 
         assert_eq!(
@@ -907,8 +915,8 @@ mod tests {
             "priorityRules": rules,
         });
 
-        if let Some(p) = priority {
-            queue["priority"] = json!(p);
+        if let Some(pred) = priority {
+            queue["priority"] = json!(pred);
         }
 
         json!({ "checkQueue": queue })

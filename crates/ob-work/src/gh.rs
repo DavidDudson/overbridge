@@ -17,7 +17,7 @@ use crate::{Exit, Io, Server};
 fn owner_repo(url: &str) -> Option<String> {
     let mut from = 0;
 
-    while let Some(at) = url.get(from..).and_then(|s| s.find("github.com")) {
+    while let Some(at) = url.get(from..).and_then(|text_s| text_s.find("github.com")) {
         let start = from + at + "github.com".len();
         from = start;
         let Some(after) = url.get(start..) else {
@@ -63,11 +63,13 @@ fn claims(env: &Env, ws: &str) -> Option<Vec<Claim>> {
     Some(
         repos
             .iter()
-            .map(|(name, c)| {
+            .map(|(name, ch)| {
                 (
                     name.clone(),
-                    c.get("branch").and_then(Value::as_str).map(str::to_owned),
-                    c.get("pr").and_then(Value::as_u64).filter(|n| *n > 0),
+                    ch.get("branch").and_then(Value::as_str).map(str::to_owned),
+                    ch.get("pr")
+                        .and_then(Value::as_u64)
+                        .filter(|count| *count > 0),
                 )
             })
             .collect(),
@@ -129,9 +131,9 @@ impl GhDeps for Deps<'_> {
         // on a stack HEAD can sit on another layer until `overbridge pr` moves the claim: HEAD counts on the claimed branch only
         let head = branch
             .as_deref()
-            .filter(|b| self.git.head(&dir) == *b)
+            .filter(|second| self.git.head(&dir) == *second)
             .and_then(|_| git_out(&dir, &["rev-parse", "HEAD"]))
-            .filter(|h| !h.is_empty());
+            .filter(|handle| !handle.is_empty());
 
         Some(ClaimedPr {
             repo,
@@ -166,7 +168,7 @@ pub fn run(env: &Env, git: &dyn Git, server: &dyn Server, args: &[&str], io: &mu
     else {
         return Exit::Fallback;
     };
-    let words: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+    let words: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
     let deps = Deps {
         env,
         git,
@@ -177,8 +179,8 @@ pub fn run(env: &Env, git: &dyn Git, server: &dyn Server, args: &[&str], io: &mu
     let Ok(code) = runtime.block_on(gh_command(&words, &deps)) else {
         return Exit::Fallback;
     };
-    let text = |m: &Mutex<String>| {
-        m.lock()
+    let text = |msg: &Mutex<String>| {
+        msg.lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     };

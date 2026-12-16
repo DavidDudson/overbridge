@@ -23,7 +23,7 @@ use serde::{Serialize, de::DeserializeOwned};
     reason = "test helper: reads the checked-in fixtures"
 )]
 fn read(path: &Path) -> String {
-    std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    std::fs::read_to_string(path).unwrap_or_else(|err| panic!("{}: {err}", path.display()))
 }
 
 fn files_in(dir: &Path, ext: &str) -> Vec<PathBuf> {
@@ -32,7 +32,7 @@ fn files_in(dir: &Path, ext: &str) -> Vec<PathBuf> {
         .flatten()
         .flatten()
         .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|x| x == ext))
+        .filter(|path| path.extension().is_some_and(|extension| extension == ext))
         .collect();
     files.sort();
     files
@@ -46,7 +46,7 @@ fn is_agent_file(name: &str) -> bool {
 }
 
 fn same_bytes<T: DeserializeOwned + Serialize>(text: &str, pretty: bool, what: &str) {
-    let doc: Doc<T> = Doc::parse(text).unwrap_or_else(|e| panic!("{what}: {e}"));
+    let doc: Doc<T> = Doc::parse(text).unwrap_or_else(|err| panic!("{what}: {err}"));
     let out = if pretty {
         doc.to_string_pretty().unwrap()
     } else {
@@ -73,7 +73,7 @@ fn agent_fixtures_write_back_byte_for_byte() {
     for path in files {
         let text = read(&path);
         let what = path.display().to_string();
-        if path.file_name().is_some_and(|n| n == "turn.json") {
+        if path.file_name().is_some_and(|name| name == "turn.json") {
             same_bytes::<TurnSummary>(&text, false, &what);
         } else {
             same_bytes::<AgentFile>(&text, false, &what);
@@ -165,7 +165,8 @@ fn recorded_history_stores_write_back_unchanged(#[case] store: &str) {
     for path in files_in(&dir, "jsonl") {
         for line in read(&path).lines() {
             // the stores drop a line that is not a JSON object; the goldens hold one on purpose
-            if !serde_json::from_str::<serde_json::Value>(line).is_ok_and(|v| v.is_object()) {
+            if !serde_json::from_str::<serde_json::Value>(line).is_ok_and(|value| value.is_object())
+            {
                 continue;
             }
             same_bytes::<HistoryRecord>(line, false, &format!("{}: {line}", path.display()));
@@ -183,7 +184,7 @@ fn a_rewrite_keeps_fields_the_types_do_not_name_and_the_key_order() {
         .value
         .workspaces
         .get_mut("ws2")
-        .and_then(|w| w.repos.get_mut("app"))
+        .and_then(|workspace| workspace.repos.get_mut("app"))
         .unwrap();
     claim.pr = Some(13);
     doc.value.watch_at = Some(5);
@@ -208,7 +209,9 @@ fn an_older_reader_keeps_a_newer_writers_enum_values() {
         Some("newagent")
     );
     assert_eq!(
-        ws.iceboxed.as_ref().map(|i| i.reason().as_str().to_owned()),
+        ws.iceboxed
+            .as_ref()
+            .map(|iceboxed| iceboxed.reason().as_str().to_owned()),
         Some("hibernating".to_owned())
     );
 }

@@ -24,11 +24,11 @@ fn base() -> Vec<(String, String)> {
 fn lint_with(files: Vec<(String, String)>, exists: &[&str], known: &[&str]) -> Vec<String> {
     let mut all = Files::default();
 
-    for (p, t) in files {
-        all.insert(p, t);
+    for (pred, ticket) in files {
+        all.insert(pred, ticket);
     }
-    let known: HashSet<String> = known.iter().map(|k| (*k).to_owned()).collect();
-    let exists = |p: &str| exists.contains(&p);
+    let known: HashSet<String> = known.iter().map(|key| (*key).to_owned()).collect();
+    let exists = |pred: &str| exists.contains(&pred);
 
     lint(&Input {
         files: &all,
@@ -157,7 +157,7 @@ fn a_persona_name_must_match_its_folder_and_model_invocation_must_be_off() {
     );
     assert!(
         got.iter()
-            .any(|g| g.contains("disable-model-invocation: true is required")),
+            .any(|group| group.contains("disable-model-invocation: true is required")),
         "{got:?}"
     );
 }

@@ -45,23 +45,30 @@ static NON_WORD: LazyLock<Regex> = LazyLock::new(|| re(r"[^a-z0-9]+", "g"));
 
 /// `normalizeReason`: paths, hashes and numbers collapse, so one rule with different arguments is one case.
 fn normalize_reason(text: &str) -> String {
-    let t = replace_with(&LEAD, text, false, |_| String::new());
-    let t = replace_with(&EXACT, &t, true, |m| {
-        format!("{}`<command>`", group(m, &t, 1).unwrap_or_default())
+    let cleaned = replace_with(&LEAD, text, false, |_| String::new());
+    let cleaned = replace_with(&EXACT, &cleaned, true, |found| {
+        format!(
+            "{}`<command>`",
+            group(found, &cleaned, 1).unwrap_or_default()
+        )
     });
-    let t = replace_with(&PATH, &t, true, |_| "<path>".to_owned());
-    let t = replace_with(&HASH, &t, true, |_| "<hash>".to_owned());
-    let t = replace_with(&NUMBER, &t, true, |_| "<n>".to_owned());
-    let t = replace_with(&SPACES, &t, true, |_| " ".to_owned());
+    let cleaned = replace_with(&PATH, &cleaned, true, |_| "<path>".to_owned());
+    let cleaned = replace_with(&HASH, &cleaned, true, |_| "<hash>".to_owned());
+    let cleaned = replace_with(&NUMBER, &cleaned, true, |_| "<n>".to_owned());
+    let cleaned = replace_with(&SPACES, &cleaned, true, |_| " ".to_owned());
 
-    js::utf16_prefix(t.trim(), MAX_REASON_UTF16_UNITS)
+    js::utf16_prefix(cleaned.trim(), MAX_REASON_UTF16_UNITS)
 }
 
 /// `ruleId("guard", …)`: `guard:<first six words of the reason>`.
 fn rule_id(reason: &str) -> String {
     let lower = reason.to_lowercase();
     let words = replace_with(&NON_WORD, &lower, true, |_| " ".to_owned());
-    let first: Vec<&str> = words.split(' ').filter(|w| !w.is_empty()).take(6).collect();
+    let first: Vec<&str> = words
+        .split(' ')
+        .filter(|world| !world.is_empty())
+        .take(6)
+        .collect();
 
     format!(
         "guard:{}",
@@ -76,7 +83,7 @@ fn rule_id(reason: &str) -> String {
 /// `guardDenial`: the record for a call the guard blocked with `reason`; nothing of the command is kept but its class.
 fn guard_denial(input: &Value, reason: &str, at: u64) -> Value {
     let tool = str_field(input, "tool_name")
-        .filter(|t| !t.is_empty())
+        .filter(|tool| !tool.is_empty())
         .unwrap_or("?");
     let reason = normalize_reason(reason);
     let mut record = Map::new();
@@ -120,9 +127,9 @@ pub fn timed_out(tool: Option<&str>, agent: Agent) -> Outcome {
     let note = "overbridge guard: timed out before it could check this call";
 
     match tool {
-        Some(t) if agent == Agent::Claude && READ_ONLY.contains(&t) => Outcome {
+        Some(tool) if agent == Agent::Claude && READ_ONLY.contains(&tool) => Outcome {
             code: 0,
-            stdout: Some(json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "additionalContext": format!("{note}; it ran unchecked because {t} only reads.") } }).to_string()),
+            stdout: Some(json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "additionalContext": format!("{note}; it ran unchecked because {tool} only reads.") } }).to_string()),
             stderr: None,
         },
         _ => blocked(agent, &format!("{note}; blocking to be safe. Retry the call.")),
@@ -169,8 +176,8 @@ pub fn run_guard(
     // an event name this build does not list must not make the guard fail
     let mut typed = value.clone();
 
-    if let Some(o) = typed.as_object_mut() {
-        o.remove("hook_event_name");
+    if let Some(object) = typed.as_object_mut() {
+        object.remove("hook_event_name");
     }
 
     let Ok(input) = serde_json::from_value::<HookInput>(typed) else {
@@ -184,13 +191,13 @@ pub fn run_guard(
     let ws = decision.ws.clone().or_else(|| env.ws().map(str::to_owned));
     let meta = env.meta();
     let (reason, advice) = match &decision.verdict {
-        Verdict::Block(r) => (Some(r.clone()), None),
-        Verdict::Advice(a) => (None, Some(a.clone())),
+        Verdict::Block(reason) => (Some(reason.clone()), None),
+        Verdict::Advice(advice) => (None, Some(advice.clone())),
         Verdict::Allow | Verdict::Deferred(_) => (None, None),
     };
 
     // history keeps each denial for the Stats tab; an agent outside any workspace has no history to write to
-    if let (Some(reason), Some(ws)) = (&reason, ws.as_deref().filter(|w| !w.is_empty())) {
+    if let (Some(reason), Some(ws)) = (&reason, ws.as_deref().filter(|world| !world.is_empty())) {
         timer.run("denial", || {
             drop(append_trim(
                 &store_file(&meta, "history", ws),
@@ -207,31 +214,31 @@ pub fn run_guard(
             ..env.clone()
         };
 
-        if let (Agent::Claude, Some(o)) = (agent, value.as_object_mut()) {
-            o.insert("hook_event_name".into(), "PreToolUse".into());
+        if let (Agent::Claude, Some(object)) = (agent, value.as_object_mut()) {
+            object.insert("hook_event_name".into(), "PreToolUse".into());
         }
 
         drop(run(&quiet, &value, ports, timer));
     }
 
-    let context = advice.map(|a| format!("overbridge guard: {a}"));
+    let context = advice.map(|advice| format!("overbridge guard: {advice}"));
     // only Claude's orchestrator skips the prompt for a safe removal
     let allow_rm = decision
         .allow_rm
         .as_ref()
         .filter(|_| agent == Agent::Claude);
     let outcome = match (&reason, allow_rm) {
-        (Some(r), _) => blocked(agent, &format!("overbridge guard: {r}")),
+        (Some(reason), _) => blocked(agent, &format!("overbridge guard: {reason}")),
         (None, Some(rm)) => Outcome { code: 0, stdout: Some(ob_guard::rm_allow::allow_output(rm, context.as_deref())), stderr: None },
         (None, None) => Outcome {
             code: 0,
-            stdout: context.map(|c| json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "additionalContext": c } }).to_string()),
+            stdout: context.map(|ch| json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "additionalContext": ch } }).to_string()),
             stderr: None,
         },
     };
 
     if env.timing
-        && let Some(ws) = ws.as_deref().filter(|w| !w.is_empty())
+        && let Some(ws) = ws.as_deref().filter(|world| !world.is_empty())
     {
         timing::append(
             &meta,

@@ -17,7 +17,7 @@ fn basename(path: &str) -> &str {
 /// `-c` among combined short options: `-c`, `-lc`, `-Ec`.
 fn is_command_option(arg: &str) -> bool {
     arg.strip_prefix('-')
-        .is_some_and(|rest| rest.contains('c') && rest.chars().all(|c| c.is_ascii_alphabetic()))
+        .is_some_and(|rest| rest.contains('c') && rest.chars().all(|chr| chr.is_ascii_alphabetic()))
 }
 
 fn script_after_options(mut args: &[String]) -> Option<&str> {
@@ -77,7 +77,7 @@ struct Scan {
 }
 
 fn starts_word(prev: Option<char>) -> bool {
-    prev.is_none_or(|p| is_ws(p) || matches!(p, ';' | '&' | '|' | '('))
+    prev.is_none_or(|pred| is_ws(pred) || matches!(pred, ';' | '&' | '|' | '('))
 }
 
 impl Scan {
@@ -236,16 +236,16 @@ pub fn chained_commands(script: &str) -> Vec<String> {
         in_comment: false,
     };
 
-    for (i, ch) in chars.iter().enumerate() {
-        let prev = i.checked_sub(1).and_then(|p| chars.get(p)).copied();
-        scan.step(*ch, prev, chars.get(i + 1).copied());
+    for (idx, ch) in chars.iter().enumerate() {
+        let prev = idx.checked_sub(1).and_then(|pred| chars.get(pred)).copied();
+        scan.step(*ch, prev, chars.get(idx + 1).copied());
     }
 
     scan.split();
     scan.parts
         .iter()
-        .map(|p| trim(p))
-        .filter(|p| !p.is_empty() && !is_set_only(p))
+        .map(|pred| trim(pred))
+        .filter(|pred| !pred.is_empty() && !is_set_only(pred))
         .map(str::to_owned)
         .collect()
 }
@@ -260,7 +260,7 @@ pub fn chain_refusal(argv: &[String], repo: &str) -> Option<String> {
 
     let listed = parts
         .iter()
-        .map(|p| format!("`{p}`"))
+        .map(|pred| format!("`{pred}`"))
         .collect::<Vec<_>>()
         .join(", ");
 
@@ -299,12 +299,16 @@ fn components(path: &str) -> Vec<&str> {
 
 /// `path.relative(from, to)`.
 fn relative(from: &str, to: &str) -> String {
-    let (f, t) = (components(from), components(to));
-    let common = f.iter().zip(&t).take_while(|(a, b)| a == b).count();
-    let ups = f.len() - common;
+    let (file, item) = (components(from), components(to));
+    let common = file
+        .iter()
+        .zip(&item)
+        .take_while(|(left, right)| left == right)
+        .count();
+    let ups = file.len() - common;
 
     std::iter::repeat_n("..", ups)
-        .chain(t.iter().skip(common).copied())
+        .chain(item.iter().skip(common).copied())
         .collect::<Vec<_>>()
         .join("/")
 }
@@ -339,7 +343,7 @@ fn dirname(path: &str) -> String {
 fn join(parts: &[&str]) -> String {
     let joined = parts
         .iter()
-        .filter(|p| !p.is_empty())
+        .filter(|pred| !pred.is_empty())
         .copied()
         .collect::<Vec<_>>()
         .join("/");
@@ -354,7 +358,7 @@ fn join(parts: &[&str]) -> String {
     for part in joined.split('/') {
         match part {
             "" | "." => {}
-            ".." if stack.last().is_some_and(|l| *l != "..") => {
+            ".." if stack.last().is_some_and(|line| *line != "..") => {
                 stack.pop();
             }
             ".." if absolute => {}
@@ -440,13 +444,13 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    fn argv(a: &[&str]) -> Vec<String> {
-        a.iter().map(|s| (*s).to_owned()).collect()
+    fn argv(left: &[&str]) -> Vec<String> {
+        left.iter().map(|text| (*text).to_owned()).collect()
     }
 
     fn has(paths: &[&str]) -> impl Fn(&str) -> bool {
-        let paths: Vec<String> = paths.iter().map(|p| (*p).to_owned()).collect();
-        move |p| paths.iter().any(|x| x == p)
+        let paths: Vec<String> = paths.iter().map(|pred| (*pred).to_owned()).collect();
+        move |pred| paths.iter().any(|elem| elem == pred)
     }
 
     /// Recorded from `shellScript` in `src/check-command.ts`.
@@ -636,7 +640,7 @@ mod tests {
     fn with_local_bin_swaps_only_a_bare_program_it_finds() {
         let exists = has(&["/ws/app/node_modules/.bin/nx"]);
         let bin = bins(BIN);
-        let swap = |a: &[&str]| with_local_bin(&argv(a), "/ws/app", "/ws/app", &bin, &exists);
+        let swap = |left: &[&str]| with_local_bin(&argv(left), "/ws/app", "/ws/app", &bin, &exists);
 
         assert_eq!(
             swap(&["nx", "affected", "-t", "lint"]),

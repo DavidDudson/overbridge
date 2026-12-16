@@ -100,7 +100,7 @@ mod tests {
     fn of_divides_counts() {
         let half = Ratio::of(Count::from(1), Count::from(2)).map(f64::from);
         assert_eq!(
-            half.map(|v| v.to_string()).as_deref(),
+            half.map(|value| value.to_string()).as_deref(),
             Some("0.5"),
             "1 of 2"
         );

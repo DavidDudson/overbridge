@@ -27,38 +27,38 @@ pub fn import_target(line: &str) -> Result<String, DiffError> {
     Ok(target_of(patterns()?, line))
 }
 
-fn target_of(p: &Patterns, line: &str) -> String {
-    if let Some(m) = p.import_quoted.captures(line).and_then(|c| c.get(1)) {
-        return m.as_str().to_owned();
+fn target_of(pred: &Patterns, line: &str) -> String {
+    if let Some(msg) = pred.import_quoted.captures(line).and_then(|ch| ch.get(1)) {
+        return msg.as_str().to_owned();
     }
 
-    if let Some(m) = p.import_word.captures(line).and_then(|c| c.get(1)) {
-        return m.as_str().to_owned();
+    if let Some(msg) = pred.import_word.captures(line).and_then(|ch| ch.get(1)) {
+        return msg.as_str().to_owned();
     }
-    let t = trim(line);
+    let ticket = trim(line);
 
-    t.strip_suffix(',').unwrap_or(t).to_owned()
+    ticket.strip_suffix(',').unwrap_or(ticket).to_owned()
 }
 
-fn is_signal(c: &Change) -> bool {
-    c.noise.is_none()
+fn is_signal(ch: &Change) -> bool {
+    ch.noise.is_none()
 }
 
 /// A file prints in full when it is not noise and has a signal change, or has nothing line-based to say (binary, empty add).
-pub fn show_file(f: &AnalyzedFile) -> bool {
-    f.noise.is_none() && (f.binary || changes(f).any(is_signal) || f.hunks.is_empty())
+pub fn show_file(file: &AnalyzedFile) -> bool {
+    file.noise.is_none() && (file.binary || changes(file).any(is_signal) || file.hunks.is_empty())
 }
 
-fn unique(p: &Patterns, lines: &[String]) -> Vec<String> {
+fn unique(pred: &Patterns, lines: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
 
-    for t in lines
+    for ticket in lines
         .iter()
-        .filter(|l| !trim(l).is_empty())
-        .map(|l| target_of(p, l))
+        .filter(|label| !trim(label).is_empty())
+        .map(|label| target_of(pred, label))
     {
-        if !out.contains(&t) {
-            out.push(t);
+        if !out.contains(&ticket) {
+            out.push(ticket);
         }
     }
 
@@ -66,18 +66,18 @@ fn unique(p: &Patterns, lines: &[String]) -> Vec<String> {
 }
 
 /// `⋯ imports +zod −lodash`: what a hidden block was, short enough to scan.
-fn marker(p: &Patterns, c: &Change, kind: Noise) -> String {
+fn marker(pred: &Patterns, ch: &Change, kind: Noise) -> String {
     if kind == Noise::Imports {
-        let gone = unique(p, &c.removed);
-        let came = unique(p, &c.added);
+        let gone = unique(pred, &ch.removed);
+        let came = unique(pred, &ch.added);
         let net: Vec<String> = came
             .iter()
-            .filter(|t| !gone.contains(t))
-            .map(|t| format!("+{t}"))
+            .filter(|ticket| !gone.contains(ticket))
+            .map(|ticket| format!("+{ticket}"))
             .chain(
                 gone.iter()
-                    .filter(|t| !came.contains(t))
-                    .map(|t| format!("\u{2212}{t}")),
+                    .filter(|ticket| !came.contains(ticket))
+                    .map(|ticket| format!("\u{2212}{ticket}")),
             )
             .collect();
 
@@ -101,11 +101,11 @@ fn marker(p: &Patterns, c: &Change, kind: Noise) -> String {
 
     format!(
         "\u{22ef} {kind}{} +{} \u{2212}{}",
-        c.note
+        ch.note
             .as_ref()
-            .map_or_else(String::new, |n| format!(" {n}")),
-        c.added.len(),
-        c.removed.len()
+            .map_or_else(String::new, |num| format!(" {num}")),
+        ch.added.len(),
+        ch.removed.len()
     )
 }
 
@@ -136,36 +136,36 @@ fn reflowed(layout: usize) -> String {
     )
 }
 
-fn render_hunk(p: &Patterns, hunk: &AnalyzedHunk, context: usize) -> Vec<String> {
+fn render_hunk(pred: &Patterns, hunk: &AnalyzedHunk, context: usize) -> Vec<String> {
     let mut out = vec![format!("{DIM}{}{RESET}", hunk.header)];
     let total = hunk.parts.len();
 
-    for (i, part) in hunk.parts.iter().enumerate() {
+    for (idx, part) in hunk.parts.iter().enumerate() {
         match part {
             Part::Context(lines) => out.extend(
-                context_edges(lines, i, total, context)
+                context_edges(lines, idx, total, context)
                     .into_iter()
-                    .map(|l| format!(" {}", strip_cr(l))),
+                    .map(|label| format!(" {}", strip_cr(label))),
             ),
-            Part::Change(c) if c.silent => {}
-            Part::Change(c) => {
-                if let Some(kind) = c.noise {
-                    out.push(format!("{DIM} {}{RESET}", marker(p, c, kind)));
+            Part::Change(ch) if ch.silent => {}
+            Part::Change(ch) => {
+                if let Some(kind) = ch.noise {
+                    out.push(format!("{DIM} {}{RESET}", marker(pred, ch, kind)));
                     continue;
                 }
                 out.extend(
-                    c.removed
+                    ch.removed
                         .iter()
-                        .map(|l| format!("{RED}-{}{RESET}", strip_cr(l))),
+                        .map(|label| format!("{RED}-{}{RESET}", strip_cr(label))),
                 );
                 out.extend(
-                    c.added
+                    ch.added
                         .iter()
-                        .map(|l| format!("{GREEN}+{}{RESET}", strip_cr(l))),
+                        .map(|label| format!("{GREEN}+{}{RESET}", strip_cr(label))),
                 );
 
-                if c.layout > 0 {
-                    out.push(format!("{DIM} \u{22ef} {}{RESET}", reflowed(c.layout)));
+                if ch.layout > 0 {
+                    out.push(format!("{DIM} \u{22ef} {}{RESET}", reflowed(ch.layout)));
                 }
             }
         }
@@ -176,29 +176,31 @@ fn render_hunk(p: &Patterns, hunk: &AnalyzedHunk, context: usize) -> Vec<String>
 
 /// A whole file in at most `max` lines: the top two nesting levels, without imports, comments, closers or blank
 /// lines (declarations, class members, test titles, top keys). A file that fits is returned as is.
-fn outline(p: &Patterns, lines: &[String], lang: &Lang, max: usize) -> Vec<String> {
+fn outline(pred: &Patterns, lines: &[String], lang: &Lang, max: usize) -> Vec<String> {
     if lines.len() <= max {
         return lines.to_vec();
     }
-    let imported = lexer::import_rows(p, lines, lang);
+    let imported = lexer::import_rows(pred, lines, lang);
     let unit = lines
         .iter()
-        .filter(|l| !trim(l).is_empty() && indent_of(l) > 0)
-        .map(|l| indent_of(l))
+        .filter(|label| !trim(label).is_empty() && indent_of(label) > 0)
+        .map(|label| indent_of(label))
         .min();
-    let level = |l: &str| unit.map_or(0, |u| indent_of(l) / u);
-    let is_comment = |t: &str| lang.comment(p).is_match(t) || (lang.block && is_star_line(p, t));
+    let level = |label: &str| unit.map_or(0, |user| indent_of(label) / user);
+    let is_comment = |ticket: &str| {
+        lang.comment(pred).is_match(ticket) || (lang.block && is_star_line(pred, ticket))
+    };
     let kept: Vec<String> = lines
         .iter()
         .enumerate()
-        .filter(|(i, l)| {
-            !trim(l).is_empty()
-                && !imported.contains(i)
-                && level(l) <= 1
-                && !p.closers_only.is_match(l)
-                && !is_comment(trim(l))
+        .filter(|(idx, label)| {
+            !trim(label).is_empty()
+                && !imported.contains(idx)
+                && level(label) <= 1
+                && !pred.closers_only.is_match(label)
+                && !is_comment(trim(label))
         })
-        .map(|(_, l)| l.clone())
+        .map(|(_, label)| label.clone())
         .collect();
 
     if kept.is_empty() {
@@ -211,31 +213,35 @@ fn outline(p: &Patterns, lines: &[String], lang: &Lang, max: usize) -> Vec<Strin
 fn count_kinds<'a>(cs: impl IntoIterator<Item = &'a Change>) -> OrdMap<Noise, usize> {
     let mut kinds = OrdMap::default();
 
-    for kind in cs.into_iter().filter(|c| !c.silent).filter_map(|c| c.noise) {
+    for kind in cs
+        .into_iter()
+        .filter(|ch| !ch.silent)
+        .filter_map(|ch| ch.noise)
+    {
         kinds.bump(kind);
     }
 
     kinds
 }
 
-fn file_name(f: &AnalyzedFile) -> String {
-    if f.status == FileStatus::Renamed {
-        format!("{} \u{2192} {}", f.old_path, f.path)
+fn file_name(file: &AnalyzedFile) -> String {
+    if file.status == FileStatus::Renamed {
+        format!("{} \u{2192} {}", file.old_path, file.path)
     } else {
-        f.path.clone()
+        file.path.clone()
     }
 }
 
 pub(crate) fn tally(kinds: &OrdMap<Noise, usize>) -> String {
     kinds
         .iter()
-        .map(|(k, n)| format!("{k} {n}"))
+        .map(|(key, num)| format!("{key} {num}"))
         .collect::<Vec<_>>()
         .join(" \u{b7} ")
 }
 
-fn plural(n: usize) -> &'static str {
-    if n == 1 { "" } else { "s" }
+fn plural(num: usize) -> &'static str {
+    if num == 1 { "" } else { "s" }
 }
 
 /// The mini diff: files with real changes first, then one line per file that was all noise.
@@ -248,7 +254,7 @@ pub fn render_focused(files: &[AnalyzedFile], options: &FocusOptions) -> Result<
     clippy::cognitive_complexity,
     reason = "one pass over the files in the order of the original, so the two stay comparable"
 )]
-fn render_in(p: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) -> String {
+fn render_in(pred: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) -> String {
     if files.is_empty() {
         return String::new();
     }
@@ -260,88 +266,89 @@ fn render_in(p: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) -> St
     let mut shown_files = 0;
     let mut shown_changes = 0;
 
-    for f in files {
-        let cs: Vec<&Change> = changes(f).collect();
+    for file in files {
+        let cs: Vec<&Change> = changes(file).collect();
 
-        if let Some(kind) = f.noise {
+        if let Some(kind) = file.noise {
             hidden.bump(kind);
             let (added, removed) = count_changed_lines(cs.iter().copied());
-            let same = f
+            let same = file
                 .same_as
                 .as_ref()
-                .map_or_else(String::new, |s| format!(" of {s}"));
+                .map_or_else(String::new, |state| format!(" of {state}"));
             let size = if added + removed > 0 {
                 format!(" +{added} \u{2212}{removed}")
             } else {
                 String::new()
             };
-            collapsed.push(format!("  {}  {kind}{same}{size}", file_name(f)));
+            collapsed.push(format!("  {}  {kind}{same}{size}", file_name(file)));
             continue;
         }
 
-        for kind in cs.iter().filter(|c| !c.silent).filter_map(|c| c.noise) {
+        for kind in cs.iter().filter(|ch| !ch.silent).filter_map(|ch| ch.noise) {
             hidden.bump(kind);
         }
 
-        if !show_file(f) {
-            if cs.iter().all(|c| c.silent) {
+        if !show_file(file) {
+            if cs.iter().all(|ch| ch.silent) {
                 continue; // nothing but silent blocks: not even a collapsed line
             }
 
             // nothing here but noise blocks; reported as one collapsed line
             collapsed.push(format!(
                 "  {}  {}",
-                file_name(f),
+                file_name(file),
                 tally(&count_kinds(cs.iter().copied()))
             ));
             continue;
         }
         shown_files += 1;
-        shown_changes += cs.iter().filter(|c| is_signal(c)).count();
+        shown_changes += cs.iter().filter(|ch| is_signal(ch)).count();
 
         let (shown_added, shown_removed) =
-            count_changed_lines(cs.iter().copied().filter(|c| is_signal(c)));
-        let tag = if f.repeats.is_empty() {
-            match f.status {
+            count_changed_lines(cs.iter().copied().filter(|ch| is_signal(ch)));
+        let tag = if file.repeats.is_empty() {
+            match file.status {
                 FileStatus::Modified => String::new(),
                 FileStatus::Renamed => format!(
                     " (renamed from {}{})",
-                    f.old_path,
-                    f.similarity.map_or_else(String::new, |s| format!(", {s}%"))
+                    file.old_path,
+                    file.similarity
+                        .map_or_else(String::new, |state| format!(", {state}%"))
                 ),
                 other => format!(" ({})", other.as_str()),
             }
         } else {
             format!(
                 " (the same change in {} more file{}, listed below)",
-                f.repeats.len(),
-                plural(f.repeats.len())
+                file.repeats.len(),
+                plural(file.repeats.len())
             )
         };
-        body.push(format!("{BOLD}\u{2500}\u{2500} {}{RESET}{DIM}{tag} {RESET}{GREEN}+{shown_added}{RESET} {RED}\u{2212}{shown_removed}{RESET}", f.path));
+        body.push(format!("{BOLD}\u{2500}\u{2500} {}{RESET}{DIM}{tag} {RESET}{GREEN}+{shown_added}{RESET} {RED}\u{2212}{shown_removed}{RESET}", file.path));
 
-        if f.binary {
+        if file.binary {
             body.push(format!("{DIM} binary file differs{RESET}"));
         }
 
-        if matches!(f.status, FileStatus::Added | FileStatus::Deleted) {
-            let added = f.status == FileStatus::Added;
+        if matches!(file.status, FileStatus::Added | FileStatus::Deleted) {
+            let added = file.status == FileStatus::Added;
             let (sign, color) = if added { ("+", GREEN) } else { ("-", RED) };
             let lines: Vec<String> = cs
                 .iter()
-                .flat_map(|c| {
+                .flat_map(|ch| {
                     if added {
-                        c.added.clone()
+                        ch.added.clone()
                     } else {
-                        c.removed.clone()
+                        ch.removed.clone()
                     }
                 })
                 .collect();
-            let outlined = outline(p, &lines, lexer::lang_of(&f.path), max_whole);
+            let outlined = outline(pred, &lines, lexer::lang_of(&file.path), max_whole);
             body.extend(
                 outlined
                     .iter()
-                    .map(|l| format!("{color}{sign}{}{RESET}", strip_cr(l))),
+                    .map(|label| format!("{color}{sign}{}{RESET}", strip_cr(label))),
             );
 
             if lines.len() > outlined.len() {
@@ -360,25 +367,26 @@ fn render_in(p: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) -> St
         }
         let mut quiet: OrdMap<Noise, usize> = OrdMap::default();
 
-        for h in &f.hunks {
-            if h.parts
+        for handle in &file.hunks {
+            if handle
+                .parts
                 .iter()
-                .any(|p| matches!(p, Part::Change(c) if is_signal(c)))
+                .any(|pred| matches!(pred, Part::Change(ch) if is_signal(ch)))
             {
-                body.extend(render_hunk(p, h, context));
+                body.extend(render_hunk(pred, handle, context));
             } else {
-                for kind in h
+                for kind in handle
                     .parts
                     .iter()
-                    .filter_map(|p| {
-                        if let Part::Change(c) = p {
-                            Some(c)
+                    .filter_map(|pred| {
+                        if let Part::Change(ch) = pred {
+                            Some(ch)
                         } else {
                             None
                         }
                     })
-                    .filter(|c| !c.silent)
-                    .filter_map(|c| c.noise)
+                    .filter(|ch| !ch.silent)
+                    .filter_map(|ch| ch.noise)
                 {
                     quiet.bump(kind);
                 }
@@ -408,7 +416,7 @@ fn render_in(p: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) -> St
         Vec::new()
     } else {
         std::iter::once(format!("{DIM}collapsed{RESET}"))
-            .chain(collapsed.iter().map(|l| format!("{DIM}{l}{RESET}")))
+            .chain(collapsed.iter().map(|label| format!("{DIM}{label}{RESET}")))
             .chain(std::iter::once(String::new()))
             .collect()
     };
@@ -450,31 +458,36 @@ fn side(text: &str, changed: bool) -> SideText {
 /// trimmed to the context length beside a change, a removed run sits beside the added run that replaced it, and a new or
 /// deleted file is outlined down one side. A file with nothing worth reading is a single note.
 pub fn side_rows(
-    f: &AnalyzedFile,
+    file: &AnalyzedFile,
     max_whole: usize,
     context: usize,
 ) -> Result<Vec<SideRow>, DiffError> {
-    Ok(side_rows_in(patterns()?, f, max_whole, context))
+    Ok(side_rows_in(patterns()?, file, max_whole, context))
 }
 
 #[expect(
     clippy::too_many_lines,
     reason = "one pass in the order of the original, so the two stay comparable"
 )]
-fn side_rows_in(p: &Patterns, f: &AnalyzedFile, max_whole: usize, context: usize) -> Vec<SideRow> {
-    let cs: Vec<&Change> = changes(f).collect();
+fn side_rows_in(
+    pred: &Patterns,
+    file: &AnalyzedFile,
+    max_whole: usize,
+    context: usize,
+) -> Vec<SideRow> {
+    let cs: Vec<&Change> = changes(file).collect();
 
-    if let Some(kind) = f.noise {
+    if let Some(kind) = file.noise {
         return vec![SideRow::Note(format!(
             "{kind}{} (hidden)",
-            f.same_as
+            file.same_as
                 .as_ref()
-                .map_or_else(String::new, |s| format!(" of {s}"))
+                .map_or_else(String::new, |state| format!(" of {state}"))
         ))];
     }
 
-    if !show_file(f) {
-        return if cs.iter().all(|c| c.silent) {
+    if !show_file(file) {
+        return if cs.iter().all(|ch| ch.silent) {
             Vec::new()
         } else {
             vec![SideRow::Note(format!(
@@ -484,34 +497,34 @@ fn side_rows_in(p: &Patterns, f: &AnalyzedFile, max_whole: usize, context: usize
         };
     }
 
-    if f.binary {
+    if file.binary {
         return vec![SideRow::Note("binary file differs".to_owned())];
     }
 
-    if matches!(f.status, FileStatus::Added | FileStatus::Deleted) {
-        let added = f.status == FileStatus::Added;
+    if matches!(file.status, FileStatus::Added | FileStatus::Deleted) {
+        let added = file.status == FileStatus::Added;
         let lines: Vec<String> = cs
             .iter()
-            .flat_map(|c| {
+            .flat_map(|ch| {
                 if added {
-                    c.added.clone()
+                    ch.added.clone()
                 } else {
-                    c.removed.clone()
+                    ch.removed.clone()
                 }
             })
             .collect();
-        let shown = outline(p, &lines, lexer::lang_of(&f.path), max_whole);
+        let shown = outline(pred, &lines, lexer::lang_of(&file.path), max_whole);
         let mut rows: Vec<SideRow> = shown
             .iter()
-            .map(|t| {
+            .map(|ticket| {
                 if added {
                     SideRow::Pair {
                         left: None,
-                        right: Some(side(t, true)),
+                        right: Some(side(ticket, true)),
                     }
                 } else {
                     SideRow::Pair {
-                        left: Some(side(t, true)),
+                        left: Some(side(ticket, true)),
                         right: None,
                     }
                 }
@@ -530,60 +543,58 @@ fn side_rows_in(p: &Patterns, f: &AnalyzedFile, max_whole: usize, context: usize
     let mut rows = Vec::new();
     let mut quiet: OrdMap<Noise, usize> = OrdMap::default();
 
-    for h in &f.hunks {
-        if !h
+    for handle in &file.hunks {
+        if !handle
             .parts
             .iter()
-            .any(|p| matches!(p, Part::Change(c) if is_signal(c)))
+            .any(|pred| matches!(pred, Part::Change(ch) if is_signal(ch)))
         {
-            for kind in h
+            for kind in handle
                 .parts
                 .iter()
-                .filter_map(|p| {
-                    if let Part::Change(c) = p {
-                        Some(c)
+                .filter_map(|pred| {
+                    if let Part::Change(ch) = pred {
+                        Some(ch)
                     } else {
                         None
                     }
                 })
-                .filter(|c| !c.silent)
-                .filter_map(|c| c.noise)
+                .filter(|ch| !ch.silent)
+                .filter_map(|ch| ch.noise)
             {
                 quiet.bump(kind);
             }
             continue;
         }
-        rows.push(SideRow::Note(h.header.clone()));
-        let total = h.parts.len();
+        rows.push(SideRow::Note(handle.header.clone()));
+        let total = handle.parts.len();
 
-        for (i, part) in h.parts.iter().enumerate() {
+        for (idx, part) in handle.parts.iter().enumerate() {
             match part {
                 Part::Context(lines) => {
-                    rows.extend(
-                        context_edges(lines, i, total, context)
-                            .into_iter()
-                            .map(|l| SideRow::Pair {
-                                left: Some(side(l, false)),
-                                right: Some(side(l, false)),
-                            }),
-                    );
+                    rows.extend(context_edges(lines, idx, total, context).into_iter().map(
+                        |label| SideRow::Pair {
+                            left: Some(side(label, false)),
+                            right: Some(side(label, false)),
+                        },
+                    ));
                 }
-                Part::Change(c) if c.silent => {}
-                Part::Change(c) => {
-                    if let Some(kind) = c.noise {
-                        rows.push(SideRow::Note(marker(p, c, kind)));
+                Part::Change(ch) if ch.silent => {}
+                Part::Change(ch) => {
+                    if let Some(kind) = ch.noise {
+                        rows.push(SideRow::Note(marker(pred, ch, kind)));
                         continue;
                     }
 
-                    for k in 0..c.removed.len().max(c.added.len()) {
+                    for key in 0..ch.removed.len().max(ch.added.len()) {
                         rows.push(SideRow::Pair {
-                            left: c.removed.get(k).map(|t| side(t, true)),
-                            right: c.added.get(k).map(|t| side(t, true)),
+                            left: ch.removed.get(key).map(|ticket| side(ticket, true)),
+                            right: ch.added.get(key).map(|ticket| side(ticket, true)),
                         });
                     }
 
-                    if c.layout > 0 {
-                        rows.push(SideRow::Note(format!("\u{22ef} {}", reflowed(c.layout))));
+                    if ch.layout > 0 {
+                        rows.push(SideRow::Note(format!("\u{22ef} {}", reflowed(ch.layout))));
                     }
                 }
             }

@@ -62,7 +62,7 @@ pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let text = match words.as_slice() {
         ["status", rest @ ..] => {
-            status::parse_flags(rest).and_then(|f| status::render(env, git, f))
+            status::parse_flags(rest).and_then(|file| status::render(env, git, file))
         }
         ["config", "get", rest @ ..] => config_get::get(env, git, rest),
         ["repo", "ls" | "list"] => repos::list(env),

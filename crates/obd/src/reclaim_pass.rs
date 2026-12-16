@@ -105,24 +105,25 @@ pub struct ReclaimDeps<'a> {
 }
 
 /// A whole number as JSON prints it (`5`, never `5.0`).
-fn whole(n: f64) -> Number {
-    n.round()
+fn whole(count: f64) -> Number {
+    count
+        .round()
         .to_string()
         .parse()
         .unwrap_or_else(|_| Number::from(0_u64))
 }
 
-fn epoch(n: f64) -> u64 {
-    n.max(0.0).round().to_string().parse().unwrap_or(0)
+fn epoch(count: f64) -> u64 {
+    count.max(0.0).round().to_string().parse().unwrap_or(0)
 }
 
-fn count(n: usize) -> u64 {
-    u64::try_from(n).unwrap_or(u64::MAX)
+fn count(num: usize) -> u64 {
+    u64::try_from(num).unwrap_or(u64::MAX)
 }
 
 fn programs(labels: impl Iterator<Item = String>) -> Vec<String> {
     labels
-        .map(|l| program_of(&l).unwrap_or_else(|| "unknown".to_owned()))
+        .map(|line| program_of(&line).unwrap_or_else(|| "unknown".to_owned()))
         .collect()
 }
 
@@ -163,12 +164,16 @@ fn end_hog(hog: &Hog, deps: &ReclaimDeps<'_>, os: &dyn Os, fx: &dyn Effects) -> 
     let pids: Vec<u32> = hog
         .roots
         .iter()
-        .flat_map(|r| r.pids.iter().copied())
-        .filter(|p| *p > 1 && !deps.protected.contains(p))
+        .flat_map(|reply| reply.pids.iter().copied())
+        .filter(|item| *item > 1 && !deps.protected.contains(item))
         .collect();
     signal_all(os, &pids, Sig::Term);
     os.sleep(deps.config.grace_seconds);
-    let alive: Vec<u32> = pids.iter().copied().filter(|p| os.alive(*p)).collect();
+    let alive: Vec<u32> = pids
+        .iter()
+        .copied()
+        .filter(|item| os.alive(*item))
+        .collect();
     signal_all(os, &alive, Sig::Kill);
 
     let told = fx.tell(
@@ -183,7 +188,7 @@ fn end_hog(hog: &Hog, deps: &ReclaimDeps<'_>, os: &dyn Os, fx: &dyn Effects) -> 
             cpu_percent: whole(hog.cpu_percent),
             mem_percent: whole(hog.mem_percent),
             procs: count(pids.len()),
-            killed: programs(hog.roots.iter().take(5).map(|r| r.label.clone())),
+            killed: programs(hog.roots.iter().take(5).map(|reply| reply.label.clone())),
             told,
             action: None,
             command: None,
@@ -220,8 +225,8 @@ pub struct PressureDeps<'a> {
 }
 
 impl std::fmt::Debug for PressureDeps<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PressureDeps")
+    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file.debug_struct("PressureDeps")
             .field("now", &self.now)
             .field("class_count", &self.class_count)
             .finish_non_exhaustive()
@@ -251,7 +256,7 @@ pub enum PressureOutcome {
 }
 
 fn cont_all(os: &dyn Os, sleepers: &[Sleeper]) {
-    for pid in sleepers.iter().flat_map(|s| s.pids.iter().copied()) {
+    for pid in sleepers.iter().flat_map(|text| text.pids.iter().copied()) {
         os.signal(pid, Sig::Cont);
     }
 }
@@ -265,13 +270,13 @@ fn settle(
     force_dry: bool,
 ) -> Result<PressureState, Box<PressureOutcome>> {
     let reclaim = deps.config;
-    let c: &MachineConfig = &reclaim.machine;
+    let item: &MachineConfig = &reclaim.machine;
     let before = deps.state.clone();
-    if force_dry || !(!reclaim.enabled || !c.enabled || c.dry_run) {
+    if force_dry || !(!reclaim.enabled || !item.enabled || item.dry_run) {
         return Ok(before);
     }
     cont_all(os, &before.asleep);
-    if !reclaim.enabled || !c.enabled {
+    if !reclaim.enabled || !item.enabled {
         return Err(Box::new(PressureOutcome::Off(PressureState {
             paused: before.paused,
             ..PressureState::default()
@@ -296,7 +301,7 @@ fn no_snapshot(
         .asleep
         .iter()
         .cloned()
-        .partition(|s| deps.now - s.since >= cap);
+        .partition(|text| deps.now - text.since >= cap);
     cont_all(os, &expired);
     PressureOutcome::NoSnapshot(PressureState {
         asleep: kept,
@@ -314,8 +319,8 @@ pub fn pressure_pass(
     store: &dyn Fn(&PressureState),
 ) -> PressureOutcome {
     let reclaim = deps.config;
-    let c: &MachineConfig = &reclaim.machine;
-    let dry_run = force_dry || c.dry_run;
+    let item: &MachineConfig = &reclaim.machine;
+    let dry_run = force_dry || item.dry_run;
     let state = match settle(deps, os, force_dry) {
         Ok(state) => state,
         Err(done) => return *done,
@@ -329,7 +334,7 @@ pub fn pressure_pass(
         asleep: state
             .asleep
             .iter()
-            .filter(|s| s.pids.iter().any(|p| os.alive(*p)))
+            .filter(|text| text.pids.iter().any(|entry| os.alive(*entry)))
             .cloned()
             .collect(),
         ..state
@@ -347,7 +352,7 @@ pub fn pressure_pass(
             machine: deps.machine,
             class_rank: deps.class_rank,
             class_count: deps.class_count,
-            config: c,
+            config: item,
         },
         pausable: None,
         idle: None,
@@ -358,7 +363,7 @@ pub fn pressure_pass(
     let note = PressureNote {
         machine: machine_line(&sample),
         reasons: plan.assessment.reasons.clone(),
-        sleep_max_seconds: c.sleep_max_seconds,
+        sleep_max_seconds: item.sleep_max_seconds,
     };
 
     // a dry run records what it would do and keeps nothing asleep
@@ -367,7 +372,7 @@ pub fn pressure_pass(
         paused,
         ..plan.state.clone()
     };
-    if !keep.paused.is_empty() && plan.assessment.calm && plan.state.clear == c.clear_samples {
+    if !keep.paused.is_empty() && plan.assessment.calm && plan.state.clear == item.clear_samples {
         fx.log(&format!(
             "{} paused workspaces stay paused: obd does not thaw them, run overbridge thaw",
             keep.paused.len()
@@ -397,7 +402,7 @@ pub fn pressure_pass(
         deps,
         os,
         fx,
-        sleep_max: c.sleep_max_seconds,
+        sleep_max: item.sleep_max_seconds,
         grace: reclaim.grace_seconds,
     };
     for action in &plan.actions {
@@ -473,8 +478,8 @@ fn signal_all(os: &dyn Os, pids: &[u32], sig: Sig) {
     }
 }
 
-fn apply(action: &PressureAction, keep: PressureState, s: &Step<'_>) -> PressureState {
-    let (os, fx, deps, base, note) = (s.os, s.fx, s.deps, s.base, s.note);
+fn apply(action: &PressureAction, keep: PressureState, text: &Step<'_>) -> PressureState {
+    let (os, fx, deps, base, note) = (text.os, text.fx, text.deps, text.base, text.note);
     match action {
         PressureAction::Resume { sleeper, why } => {
             cont_all(os, std::slice::from_ref(sleeper));
@@ -518,7 +523,7 @@ fn apply(action: &PressureAction, keep: PressureState, s: &Step<'_>) -> Pressure
                 paused: keep
                     .paused
                     .into_iter()
-                    .filter(|p| p.ws != victim.ws)
+                    .filter(|item| item.ws != victim.ws)
                     .collect(),
                 pause_failed,
                 ..keep
@@ -526,7 +531,7 @@ fn apply(action: &PressureAction, keep: PressureState, s: &Step<'_>) -> Pressure
         }
         PressureAction::Deprioritise { victim } => {
             os.renice(MAX_NICE, &victim.pids);
-            record_victim(victim, action, s, false);
+            record_victim(victim, action, text, false);
             fx.log(&format!(
                 "deprioritised {}: {} ({})",
                 victim.ws,
@@ -536,10 +541,10 @@ fn apply(action: &PressureAction, keep: PressureState, s: &Step<'_>) -> Pressure
             keep
         }
         PressureAction::Sleep { victim } => {
-            os.watchdog(&victim.stop_pids, s.sleep_max.saturating_add(30));
+            os.watchdog(&victim.stop_pids, text.sleep_max.saturating_add(30));
             signal_all(os, &stop_order(&victim.stop_pids), Sig::Stop);
             let told = tell_victim(action, note, fx);
-            record_victim(victim, action, s, told);
+            record_victim(victim, action, text, told);
             fx.log(&format!(
                 "stopped {}: {} ({})",
                 victim.ws,
@@ -552,16 +557,16 @@ fn apply(action: &PressureAction, keep: PressureState, s: &Step<'_>) -> Pressure
             // a stopped tree has to run to see the TERM, and a stopped check wrapper has to run to see its child die
             signal_all(os, &victim.stop_pids, Sig::Cont);
             signal_all(os, &victim.pids, Sig::Term);
-            os.sleep(s.grace);
+            os.sleep(text.grace);
             let alive: Vec<u32> = victim
                 .pids
                 .iter()
                 .copied()
-                .filter(|p| os.alive(*p))
+                .filter(|item| os.alive(*item))
                 .collect();
             signal_all(os, &alive, Sig::Kill);
             let told = tell_victim(action, note, fx);
-            record_victim(victim, action, s, told);
+            record_victim(victim, action, text, told);
             fx.log(&format!(
                 "killed {}: {} ({})",
                 victim.ws,
@@ -577,20 +582,20 @@ fn tell_victim(action: &PressureAction, note: &PressureNote, fx: &dyn Effects) -
     action
         .victim()
         .zip(pressure_message(action, note))
-        .is_some_and(|(v, text)| fx.tell(&v.ws, &text))
+        .is_some_and(|(value, text)| fx.tell(&value.ws, &text))
 }
 
-fn record_victim(v: &Victim, action: &PressureAction, s: &Step<'_>, told: bool) {
+fn record_victim(value: &Victim, action: &PressureAction, text: &Step<'_>, told: bool) {
     let mut rec = step_record(
-        s.base,
-        s.deps,
-        v.pids.len(),
-        programs(std::iter::once(v.label.clone())),
+        text.base,
+        text.deps,
+        value.pids.len(),
+        programs(std::iter::once(value.label.clone())),
         told,
     );
     rec.action = Some(action.name().to_owned());
-    rec.command = Some(v.label.clone());
-    s.fx.record(&v.ws, &rec);
+    rec.command = Some(value.label.clone());
+    text.fx.record(&value.ws, &rec);
 }
 
 fn u64_ms(seconds: u64) -> f64 {

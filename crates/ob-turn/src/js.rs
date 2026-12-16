@@ -3,9 +3,9 @@
 use serde_json::{Map, Number, Value};
 
 /// A character `\s` matches in JavaScript (and `String.prototype.trim` strips).
-pub(crate) const fn is_js_space(c: char) -> bool {
+pub(crate) const fn is_js_space(ch: char) -> bool {
     matches!(
-        c,
+        ch,
         '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
             ..='\u{200a}'
                 | '\u{2028}'
@@ -17,24 +17,24 @@ pub(crate) const fn is_js_space(c: char) -> bool {
     )
 }
 
-pub(crate) fn js_trim(s: &str) -> &str {
-    s.trim_matches(is_js_space)
+pub(crate) fn js_trim(text: &str) -> &str {
+    text.trim_matches(is_js_space)
 }
 
 /// `s.replace(/\s+/g, " ").trim()`.
-pub(crate) fn squeeze(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
+pub(crate) fn squeeze(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
     let mut gap = false;
 
-    for c in s.chars() {
-        if is_js_space(c) {
+    for ch in text.chars() {
+        if is_js_space(ch) {
             gap = true;
         } else {
             if gap {
                 out.push(' ');
                 gap = false;
             }
-            out.push(c);
+            out.push(ch);
         }
     }
 
@@ -46,43 +46,43 @@ pub(crate) fn squeeze(s: &str) -> String {
 }
 
 /// `s.length`: UTF-16 code units.
-pub(crate) fn len16(s: &str) -> usize {
-    s.chars().map(char::len_utf16).sum()
+pub(crate) fn len16(text: &str) -> usize {
+    text.chars().map(char::len_utf16).sum()
 }
 
 /// `s.slice(0, n)`. A surrogate pair the cut would split is dropped whole (a Rust string cannot hold half of one).
-pub(crate) fn head16(s: &str, n: usize) -> String {
+pub(crate) fn head16(text: &str, name: usize) -> String {
     let mut used = 0;
     let mut out = String::new();
 
-    for c in s.chars() {
-        used += c.len_utf16();
+    for ch in text.chars() {
+        used += ch.len_utf16();
 
-        if used > n {
+        if used > name {
             break;
         }
-        out.push(c);
+        out.push(ch);
     }
 
     out
 }
 
 /// `s.slice(-n)`, with the same rule for a split pair.
-pub(crate) fn tail16(s: &str, n: usize) -> String {
-    let total = len16(s);
+pub(crate) fn tail16(text: &str, name: usize) -> String {
+    let total = len16(text);
 
-    if total <= n {
-        return s.to_owned();
+    if total <= name {
+        return text.to_owned();
     }
 
-    let mut skip = total - n;
+    let mut skip = total - name;
     let mut out = String::new();
 
-    for c in s.chars() {
+    for ch in text.chars() {
         if skip > 0 {
-            skip = skip.saturating_sub(c.len_utf16());
+            skip = skip.saturating_sub(ch.len_utf16());
         } else {
-            out.push(c);
+            out.push(ch);
         }
     }
 
@@ -95,30 +95,30 @@ pub(crate) fn tail16(s: &str, n: usize) -> String {
     clippy::cast_precision_loss,
     reason = "a whole number below 2^53 survives the round trip, checked by bits"
 )]
-pub(crate) fn num(n: f64) -> Value {
-    let whole = n as i64;
+pub(crate) fn num(name: f64) -> Value {
+    let whole = name as i64;
 
-    if (whole as f64).to_bits() == n.to_bits() {
+    if (whole as f64).to_bits() == name.to_bits() {
         Value::from(whole)
     } else {
-        Number::from_f64(n).map_or(Value::Null, Value::Number)
+        Number::from_f64(name).map_or(Value::Null, Value::Number)
     }
 }
 
 /// `numberField`: a finite number.
-pub(crate) fn num_field(o: &Map<String, Value>, key: &str) -> Option<f64> {
-    o.get(key).and_then(Value::as_f64)
+pub(crate) fn num_field(opts: &Map<String, Value>, key: &str) -> Option<f64> {
+    opts.get(key).and_then(Value::as_f64)
 }
 
-pub(crate) fn str_field<'a>(o: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
-    o.get(key).and_then(Value::as_str)
+pub(crate) fn str_field<'a>(opts: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+    opts.get(key).and_then(Value::as_str)
 }
 
 pub(crate) fn obj_field<'a>(
-    o: &'a Map<String, Value>,
+    opts: &'a Map<String, Value>,
     key: &str,
 ) -> Option<&'a Map<String, Value>> {
-    o.get(key).and_then(Value::as_object)
+    opts.get(key).and_then(Value::as_object)
 }
 
 /// Atomic write: a temp file beside the target, then a rename.

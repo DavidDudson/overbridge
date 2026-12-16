@@ -29,7 +29,7 @@ impl Control for Native {
     fn resize(&self, size: Size) -> Result<(), PtyError> {
         self.master
             .resize(pty_size(size))
-            .map_err(|e| PtyError::Io(std::io::Error::other(e.to_string())))
+            .map_err(|err| PtyError::Io(std::io::Error::other(err.to_string())))
     }
 
     fn signal(&self, signal: Signal) -> Result<(), PtyError> {
@@ -43,7 +43,7 @@ impl Control for Native {
         // a group that is already gone is the outcome the caller wanted
         match kill_process_group(group, sig) {
             Ok(()) | Err(rustix::io::Errno::SRCH) => Ok(()),
-            Err(e) => Err(PtyError::Io(e.into())),
+            Err(err) => Err(PtyError::Io(err.into())),
         }
     }
 }
@@ -86,29 +86,29 @@ impl Waiter for Reap {
 impl PtyBackend for NativePty {
     fn spawn(&self, spec: &SpawnSpec, size: Size) -> Result<Spawned, PtyError> {
         let program = spec.program()?;
-        let fail = |e: &dyn std::fmt::Display| PtyError::Spawn {
+        let fail = |err: &dyn std::fmt::Display| PtyError::Spawn {
             program: program.to_owned(),
-            reason: e.to_string(),
+            reason: err.to_string(),
         };
         let pair = native_pty_system()
             .openpty(pty_size(size))
-            .map_err(|e| fail(&e))?;
+            .map_err(|err| fail(&err))?;
         let mut cmd = CommandBuilder::new(program);
         for arg in spec.argv.iter().skip(1) {
             cmd.arg(arg);
         }
         cmd.cwd(&spec.cwd);
-        for (k, v) in &spec.env {
-            cmd.env(k, v);
+        for (key, value) in &spec.env {
+            cmd.env(key, value);
         }
-        let child = pair.slave.spawn_command(cmd).map_err(|e| fail(&e))?;
+        let child = pair.slave.spawn_command(cmd).map_err(|err| fail(&err))?;
         // the child holds the only slave end the host needs: with ours closed, the master reads EOF when it exits
         drop(pair.slave);
-        let reader = pair.master.try_clone_reader().map_err(|e| fail(&e))?;
-        let writer = pair.master.take_writer().map_err(|e| fail(&e))?;
+        let reader = pair.master.try_clone_reader().map_err(|err| fail(&err))?;
+        let writer = pair.master.take_writer().map_err(|err| fail(&err))?;
         let pid = child.process_id();
         let group = pid
-            .and_then(|p| i32::try_from(p).ok())
+            .and_then(|raw_pid| i32::try_from(raw_pid).ok())
             .and_then(Pid::from_raw);
 
         Ok(Spawned {

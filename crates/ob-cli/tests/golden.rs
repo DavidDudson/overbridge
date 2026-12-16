@@ -27,7 +27,7 @@ fn env(root: &str, name: Option<&str>) -> Env {
 }
 
 fn native(env: &Env, args: &[&str]) -> Outcome {
-    let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+    let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
 
     run(env, &GitCli, &args)
 }
@@ -253,7 +253,7 @@ fn every_ported_command_has_a_golden_case() {
         .collect();
     let missing: Vec<&&[&str]> = PORTED
         .iter()
-        .filter(|words| !cased.iter().any(|a| a.starts_with(words)))
+        .filter(|words| !cased.iter().any(|arg| arg.starts_with(words)))
         .collect();
 
     assert_eq!(missing, Vec::<&&[&str]>::new());
@@ -313,7 +313,7 @@ fn a_bound_workspace_lists_only_itself_and_is_starred() {
     };
 
     assert_eq!(
-        text.lines().nth(1).map(|l| l.starts_with("ws10*")),
+        text.lines().nth(1).map(|line| line.starts_with("ws10*")),
         Some(true)
     );
     assert_eq!(text.lines().count(), 2);

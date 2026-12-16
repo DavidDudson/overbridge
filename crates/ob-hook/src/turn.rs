@@ -27,7 +27,7 @@ fn change(event: &str, tool: Option<&str>, source: Option<&str>) -> Option<Chang
     match event {
         "SessionStart" => (!matches!(source, Some("resume" | "compact"))).then_some(Change::Reset),
         "PostToolUse" => tool
-            .filter(|t| EDIT_TOOLS.contains(t))
+            .filter(|tool| EDIT_TOOLS.contains(tool))
             .map(|_| Change::Bump("edits")),
         "PostToolUseFailure" => Some(Change::Bump("errors")),
         "UserPromptSubmit" => Some(Change::Prompt),
@@ -41,10 +41,10 @@ fn change(event: &str, tool: Option<&str>, source: Option<&str>) -> Option<Chang
 fn read(file: &Path) -> Vec<(&'static str, u64)> {
     let raw: Option<Value> = fs::read(file)
         .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok());
+        .and_then(|block| serde_json::from_slice(&block).ok());
 
     KEYS.iter()
-        .filter_map(|k| raw.as_ref()?.get(*k)?.as_u64().map(|n| (*k, n)))
+        .filter_map(|key| raw.as_ref()?.get(*key)?.as_u64().map(|count| (*key, count)))
         .collect()
 }
 
@@ -70,16 +70,19 @@ pub(crate) fn record(
 
             return Ok(());
         }
-        Change::Bump(key) => match fields.iter_mut().find(|(k, _)| *k == key) {
-            Some((_, n)) => *n += 1,
+        Change::Bump(key) => match fields.iter_mut().find(|(field, _)| *field == key) {
+            Some((_, name)) => *name += 1,
             None => fields.push((key, 1)),
         },
-        Change::Stamp(key) => match fields.iter_mut().find(|(k, _)| *k == key) {
-            Some((_, n)) => *n = now,
+        Change::Stamp(key) => match fields.iter_mut().find(|(field, _)| *field == key) {
+            Some((_, name)) => *name = now,
             None => fields.push((key, now)),
         },
         Change::Prompt => {
-            let compacted = fields.iter().find(|(k, _)| *k == "compactedAt").copied();
+            let compacted = fields
+                .iter()
+                .find(|(key, _)| *key == "compactedAt")
+                .copied();
 
             fields = compacted.into_iter().collect();
             fields.extend([("startedAt", now), ("edits", 0), ("errors", 0)]);
@@ -92,7 +95,7 @@ pub(crate) fn record(
 
     let object: Map<String, Value> = fields
         .into_iter()
-        .map(|(k, n)| (k.to_owned(), n.into()))
+        .map(|(key, count)| (key.to_owned(), count.into()))
         .collect();
 
     write_atomic(&file, Value::Object(object).to_string().as_bytes()).map_err(std::io::Error::other)

@@ -28,7 +28,7 @@ pub fn claim_watch(state: &mut State, now: u64, interval_ms: u64) -> bool {
 
 /// Take the watch tick for `pid` unless a live process holds it, so a slow tick (a respawn's fetch) never overlaps the next.
 pub fn take_single_flight(state: &mut State, pid: u64, alive: impl FnOnce(u64) -> bool) -> bool {
-    if let Some(holder) = state.watch_pid.filter(|h| *h != pid)
+    if let Some(holder) = state.watch_pid.filter(|holder| *holder != pid)
         && alive(holder)
     {
         return false;
@@ -81,36 +81,36 @@ mod tests {
 
     #[test]
     fn one_sidebar_takes_each_interval() {
-        let mut s = state();
-        assert!(claim_watch(&mut s, 100_000, WATCH_TICK_MS));
-        assert_eq!(s.watch_at, Some(100_000));
-        assert!(!claim_watch(&mut s, 130_000, WATCH_TICK_MS));
-        assert_eq!(s.watch_at, Some(100_000));
-        assert!(claim_watch(&mut s, 160_000, WATCH_TICK_MS));
+        let mut state = state();
+        assert!(claim_watch(&mut state, 100_000, WATCH_TICK_MS));
+        assert_eq!(state.watch_at, Some(100_000));
+        assert!(!claim_watch(&mut state, 130_000, WATCH_TICK_MS));
+        assert_eq!(state.watch_at, Some(100_000));
+        assert!(claim_watch(&mut state, 160_000, WATCH_TICK_MS));
     }
 
     #[test]
     fn a_live_holder_keeps_the_tick() {
-        let mut s = state();
-        assert!(take_single_flight(&mut s, 10, |_| panic!(
+        let mut state = state();
+        assert!(take_single_flight(&mut state, 10, |_| panic!(
             "no holder to ask"
         )));
-        assert!(take_single_flight(&mut s, 10, |_| panic!(
+        assert!(take_single_flight(&mut state, 10, |_| panic!(
             "own pid is not asked"
         )));
-        assert!(!take_single_flight(&mut s, 11, |h| h == 10));
-        assert_eq!(s.watch_pid, Some(10));
-        assert!(take_single_flight(&mut s, 11, |_| false));
-        assert_eq!(s.watch_pid, Some(11));
+        assert!(!take_single_flight(&mut state, 11, |holder| holder == 10));
+        assert_eq!(state.watch_pid, Some(10));
+        assert!(take_single_flight(&mut state, 11, |_| false));
+        assert_eq!(state.watch_pid, Some(11));
     }
 
     #[test]
     fn release_frees_only_its_own_pid() {
-        let mut s = state();
-        s.watch_pid = Some(10);
-        release_watch(&mut s, 11);
-        assert_eq!(s.watch_pid, Some(10));
-        release_watch(&mut s, 10);
-        assert_eq!(s.watch_pid, None);
+        let mut state = state();
+        state.watch_pid = Some(10);
+        release_watch(&mut state, 11);
+        assert_eq!(state.watch_pid, Some(10));
+        release_watch(&mut state, 10);
+        assert_eq!(state.watch_pid, None);
     }
 }

@@ -52,7 +52,7 @@ impl Source {
 }
 
 fn failure_source(error: Option<&str>, interrupt: bool) -> Option<Source> {
-    let error = error.filter(|e| !e.is_empty() && !interrupt && !test(&GUARD, e))?;
+    let error = error.filter(|error| !error.is_empty() && !interrupt && !test(&GUARD, error))?;
     let head = js::utf16_prefix(error.trim_start(), 300);
 
     if test(&USER, &head) {
@@ -73,7 +73,7 @@ pub(crate) fn failure_denial(input: &Value, at: u64) -> Option<Value> {
         input.get("is_interrupt").and_then(Value::as_bool) == Some(true),
     )?;
     let tool = str_field(input, "tool_name")
-        .filter(|t| !t.is_empty())
+        .filter(|text| !text.is_empty())
         .unwrap_or("?");
     let lower = tool.to_lowercase();
     let mut record = Map::new();

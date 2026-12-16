@@ -15,15 +15,15 @@ const ROWS: usize = 50;
 
 fn object(entry: impl Fn(usize) -> String) -> String {
     let body: Vec<String> = (0..WORKSPACES)
-        .map(|n| format!(r#""ws{n}":{}"#, entry(n)))
+        .map(|name| format!(r#""ws{name}":{}"#, entry(name)))
         .collect();
     format!("{{{}}}", body.join(","))
 }
 
 fn input_text() -> String {
-    let state = object(|n| {
+    let state = object(|name| {
         format!(
-            r#"{{"created":"2026-01-01T00:00:00.000Z","repos":{{"app":{{"branch":"feat/{n}-x","pr":{n}}},"lib":{{}}}}}}"#
+            r#"{{"created":"2026-01-01T00:00:00.000Z","repos":{{"app":{{"branch":"feat/{name}-x","pr":{name}}},"lib":{{}}}}}}"#
         )
     });
     let agents = object(|_| {
@@ -37,9 +37,9 @@ fn input_text() -> String {
 
 fn prs_text() -> String {
     let rows: Vec<String> = (0..ROWS)
-        .map(|n| {
+        .map(|name| {
             format!(
-                r#"{{"repo":"app","number":{n},"title":"feat: x {n}","url":"https://example.test/app/pull/{n}","author":"dev","draft":false,"updatedAt":"2026-01-04T00:00:00Z","mergeable":"MERGEABLE","humanThreads":1,"branch":"feat/b","base":"main","ci":"success","decision":"APPROVED"}}"#
+                r#"{{"repo":"app","number":{name},"title":"feat: x {name}","url":"https://example.test/app/pull/{name}","author":"dev","draft":false,"updatedAt":"2026-01-04T00:00:00Z","mergeable":"MERGEABLE","humanThreads":1,"branch":"feat/b","base":"main","ci":"success","decision":"APPROVED"}}"#
             )
         })
         .collect();
@@ -52,9 +52,9 @@ fn prs_text() -> String {
 fn turns_text() -> String {
     let files = r#"[{"repo":"app","path":"src/a.ts","added":3,"deleted":1},{"repo":"app","path":"src/b.ts","added":9,"deleted":2},{"repo":"lib","path":"x.ts","added":1,"deleted":0},{"repo":"lib","path":"y.ts","added":4,"deleted":4},{"repo":"app","path":"z.ts","added":2,"deleted":2}]"#;
     let ring: Vec<String> = (0..ROWS)
-        .map(|n| {
+        .map(|name| {
             format!(
-                r#"{{"at":{n},"start":{{"app":"abc","lib":"def"}},"end":{{"app":"123","lib":"456"}},"prompt":"fix the bug {n}","endedAt":{n},"files":{files}}}"#
+                r#"{{"at":{name},"start":{{"app":"abc","lib":"def"}},"end":{{"app":"123","lib":"456"}},"prompt":"fix the bug {name}","endedAt":{name},"files":{files}}}"#
             )
         })
         .collect();
@@ -73,7 +73,7 @@ fn measure<In: DeserializeOwned, Out: Serialize>(
         let out =
             serde_json::from_str::<In>(text).map(|input| serde_json::to_string(&build(input)));
         micros.push(start.elapsed().as_micros());
-        bytes = out.map_or(0, |text| text.map_or(0, |s| s.len()));
+        bytes = out.map_or(0, |text| text.map_or(0, |string| string.len()));
     }
     micros.sort_unstable();
     (
@@ -87,7 +87,7 @@ fn main() {
     let rows = [
         (
             "sidebar, 25 workspaces",
-            measure(&input_text(), |i: SidebarInput| sidebar(&i)),
+            measure(&input_text(), |index: SidebarInput| sidebar(&index)),
         ),
         ("prs, 50 rows", measure(&prs_text(), prs_of)),
         ("turns, 50 turns", measure(&turns_text(), turns_of)),

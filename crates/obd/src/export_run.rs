@@ -25,7 +25,7 @@ const OB_VAR: &str = "OVERBRIDGE_OB";
 /// The `ob` binary: `OVERBRIDGE_OB`, else the one next to this daemon, else `ob` on `PATH`.
 fn ob_program() -> OsString {
     std::env::var_os(OB_VAR)
-        .filter(|v| !v.is_empty())
+        .filter(|value| !value.is_empty())
         .or_else(|| {
             let beside = std::env::current_exe().ok()?.parent()?.join("ob");
 
@@ -39,7 +39,7 @@ fn ob_program() -> OsString {
 pub fn enabled(root: &Path) -> bool {
     ob_config::load_root_layers(&root.join("config.yml"))
         .ok()
-        .and_then(|l| l.to_json().get("perf")?.get("liveExport")?.as_bool())
+        .and_then(|line| line.to_json().get("perf")?.get("liveExport")?.as_bool())
         .unwrap_or(true)
 }
 
@@ -65,18 +65,18 @@ pub async fn run_command(
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true)
         .spawn()
-        .map_err(|e| format!("could not start {}: {e}", program.to_string_lossy()))?;
+        .map_err(|err| format!("could not start {}: {err}", program.to_string_lossy()))?;
     let out = tokio::time::timeout(limit, child.wait_with_output())
         .await
         .map_err(|_elapsed| format!("stats export timed out after {} s", limit.as_secs()))?
-        .map_err(|e| format!("stats export could not finish: {e}"))?;
+        .map_err(|err| format!("stats export could not finish: {err}"))?;
     let stderr = String::from_utf8_lossy(&out.stderr);
 
     if !out.status.success() {
         let why = stderr
             .lines()
             .rev()
-            .find(|l| !l.trim().is_empty())
+            .find(|line| !line.trim().is_empty())
             .map_or_else(|| format!("exited with {}", out.status), str::to_owned);
         return Err(why);
     }
@@ -91,11 +91,11 @@ pub fn newest_mtime(dir: &Path) -> u64 {
         .into_iter()
         .flatten()
         .flatten()
-        .filter_map(|e| e.metadata().ok()?.modified().ok())
-        .filter_map(|t| t.duration_since(UNIX_EPOCH).ok())
-        .filter_map(|d| {
-            let whole = u64::try_from(d.as_millis()).ok()?;
-            Some(whole + u64::from(d.subsec_nanos() % 1_000_000 != 0))
+        .filter_map(|err| err.metadata().ok()?.modified().ok())
+        .filter_map(|time| time.duration_since(UNIX_EPOCH).ok())
+        .filter_map(|item| {
+            let whole = u64::try_from(item.as_millis()).ok()?;
+            Some(whole + u64::from(item.subsec_nanos() % 1_000_000 != 0))
         })
         .max()
         .unwrap_or(0)
@@ -104,7 +104,9 @@ pub fn newest_mtime(dir: &Path) -> u64 {
 fn epoch_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        .map_or(0, |item| {
+            u64::try_from(item.as_millis()).unwrap_or(u64::MAX)
+        })
 }
 
 struct SystemDeps {
@@ -211,8 +213,8 @@ impl Live {
             };
             let mut exporter = this.exporter.lock().unwrap_or_else(PoisonError::into_inner);
             if exporter.tick(&mut deps) {
-                let c = exporter.counters();
-                tracing::debug!(runs = c.runs, ms = c.last_ms, error = ?c.last_error, "stats export");
+                let item = exporter.counters();
+                tracing::debug!(runs = item.runs, ms = item.last_ms, error = ?item.last_error, "stats export");
             }
         }))
     }
@@ -242,7 +244,7 @@ mod tests {
             .enable_all()
             .start_paused(paused)
             .build()
-            .map_err(|e| e.to_string())?;
+            .map_err(|err| err.to_string())?;
         rt.block_on(run_command(&OsString::from("sh"), &["-c", script], limit))
     }
 
@@ -290,10 +292,10 @@ mod tests {
     fn the_newest_mtime_rounds_up_to_a_whole_ms() {
         let dir = tempfile::tempdir().unwrap();
         let at = |secs, nanos| UNIX_EPOCH + Duration::new(secs, nanos);
-        let set = |name: &str, t: SystemTime| {
+        let set = |name: &str, time: SystemTime| {
             fs::File::create(dir.path().join(name))
                 .unwrap()
-                .set_modified(t)
+                .set_modified(time)
                 .unwrap();
         };
 

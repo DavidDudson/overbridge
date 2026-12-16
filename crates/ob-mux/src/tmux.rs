@@ -67,14 +67,14 @@ impl MuxResult {
         }
     }
 
-    fn of(r: &ExecResult) -> Self {
-        if r.ok {
+    fn of(result: &ExecResult) -> Self {
+        if result.ok {
             Self::OK
         } else {
-            Self::failed(if r.stderr.is_empty() {
-                r.stdout.clone()
+            Self::failed(if result.stderr.is_empty() {
+                result.stdout.clone()
             } else {
-                r.stderr.clone()
+                result.stderr.clone()
             })
         }
     }
@@ -156,15 +156,15 @@ pub struct TmuxOptions {
     pub conf: Option<String>,
 }
 
-pub struct TmuxMux<E> {
-    exec: E,
+pub struct TmuxMux<Runner> {
+    exec: Runner,
     opts: TmuxOptions,
     pause: Box<dyn Fn(u64)>,
 }
 
-impl<E> std::fmt::Debug for TmuxMux<E> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TmuxMux")
+impl<Runner> std::fmt::Debug for TmuxMux<Runner> {
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fmt.debug_struct("TmuxMux")
             .field("opts", &self.opts)
             .finish_non_exhaustive()
     }
@@ -173,7 +173,7 @@ impl<E> std::fmt::Debug for TmuxMux<E> {
 pub(crate) fn quote_all(command: &[String]) -> String {
     command
         .iter()
-        .map(|a| shell_quote(a))
+        .map(|arg| shell_quote(arg))
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -182,23 +182,23 @@ pub(crate) fn quote_all(command: &[String]) -> String {
 fn chain(cmds: &[Vec<String>]) -> Vec<String> {
     cmds.iter()
         .enumerate()
-        .flat_map(|(i, c)| {
-            (i > 0)
+        .flat_map(|(index, cmd)| {
+            (index > 0)
                 .then(|| ";".to_owned())
                 .into_iter()
-                .chain(c.iter().cloned())
+                .chain(cmd.iter().cloned())
         })
         .collect()
 }
 
 pub(crate) fn strings(parts: &[&str]) -> Vec<String> {
-    parts.iter().map(|p| (*p).to_owned()).collect()
+    parts.iter().map(|part| (*part).to_owned()).collect()
 }
 
 fn lines(text: &str) -> Vec<&str> {
     text.split('\n')
         .map(str::trim)
-        .filter(|s| !s.is_empty())
+        .filter(|text| !text.is_empty())
         .collect()
 }
 
@@ -208,8 +208,8 @@ struct Window {
     active: bool,
 }
 
-impl<E: Exec> TmuxMux<E> {
-    pub fn new(exec: E, opts: TmuxOptions) -> Self {
+impl<Runner: Exec> TmuxMux<Runner> {
+    pub fn new(exec: Runner, opts: TmuxOptions) -> Self {
         Self {
             exec,
             opts,
@@ -253,17 +253,17 @@ impl<E: Exec> TmuxMux<E> {
 
     fn window_rows(&self) -> Option<Vec<Window>> {
         let format = format!("#{{window_id}}{SEP}#{{window_name}}{SEP}#{{window_active}}");
-        let r = self.tmux(&["list-windows", "-t", &self.target(), "-F", &format]);
+        let result = self.tmux(&["list-windows", "-t", &self.target(), "-F", &format]);
 
-        r.ok.then(|| {
-            lines(&r.stdout)
+        result.ok.then(|| {
+            lines(&result.stdout)
                 .into_iter()
-                .map(|l| {
-                    let mut f = l.split(SEP);
+                .map(|line| {
+                    let mut fields = line.split(SEP);
                     Window {
-                        id: f.next().unwrap_or("").to_owned(),
-                        name: f.next().unwrap_or("").to_owned(),
-                        active: f.next() == Some("1"),
+                        id: fields.next().unwrap_or("").to_owned(),
+                        name: fields.next().unwrap_or("").to_owned(),
+                        active: fields.next() == Some("1"),
                     }
                 })
                 .collect()
@@ -278,23 +278,23 @@ impl<E: Exec> TmuxMux<E> {
     fn window_id(&self, name: &str) -> Option<String> {
         self.windows()
             .into_iter()
-            .find(|w| w.name == name)
-            .map(|w| w.id)
+            .find(|window| window.name == name)
+            .map(|window| window.id)
     }
 
     /// The attached client's width and every pane of the session; none with no client yet (its attach runs the fit again).
     fn read_boxes(&self) -> Option<(i64, Vec<PaneBox>)> {
-        let c = self.tmux(&[
+        let output = self.tmux(&[
             "list-clients",
             "-t",
             &self.target(),
             "-F",
             CLIENT_WIDTH_FORMAT,
         ]);
-        let client_width = if c.ok {
-            lines(&c.stdout)
+        let client_width = if output.ok {
+            lines(&output.stdout)
                 .into_iter()
-                .filter_map(|l| l.parse::<i64>().ok())
+                .filter_map(|line| line.parse::<i64>().ok())
                 .max()
                 .unwrap_or(0)
         } else {
@@ -318,21 +318,21 @@ impl<E: Exec> TmuxMux<E> {
             "#{@rows}",
         ]
         .join(SEP);
-        let r = self.tmux(&["list-panes", "-s", "-t", &self.target(), "-F", &format]);
+        let result = self.tmux(&["list-panes", "-s", "-t", &self.target(), "-F", &format]);
 
-        if !r.ok {
+        if !result.ok {
             return None;
         }
 
-        let boxes = lines(&r.stdout)
+        let boxes = lines(&result.stdout)
             .into_iter()
-            .map(|l| {
-                let mut f = l.split(SEP);
-                let mut text = || f.next().unwrap_or("").to_owned();
+            .map(|line| {
+                let mut fmt = line.split(SEP);
+                let mut text = || fmt.next().unwrap_or("").to_owned();
                 let (id, window, window_width, title) = (text(), text(), text(), text());
                 let (left, width, active) = (text(), text(), text());
                 let (window_height, height, rows) = (text(), text(), text());
-                let num = |s: &str| s.parse::<i64>().unwrap_or(0);
+                let num = |text: &str| text.parse::<i64>().unwrap_or(0);
 
                 PaneBox {
                     id,
@@ -356,7 +356,7 @@ impl<E: Exec> TmuxMux<E> {
     fn apply_steps(&self, steps: &[ResizeStep]) {
         let resizes: Vec<Vec<String>> = steps
             .iter()
-            .map(|s| match s {
+            .map(|text| match text {
                 ResizeStep::Width { id, width } => {
                     strings(&["resize-pane", "-t", id, "-x", &width.to_string()])
                 }
@@ -367,8 +367,8 @@ impl<E: Exec> TmuxMux<E> {
             .collect();
 
         if !resizes.is_empty() && !self.tmux_owned(&chain(&resizes)).ok {
-            for r in &resizes {
-                self.tmux_owned(r);
+            for result in &resizes {
+                self.tmux_owned(result);
             }
         }
     }
@@ -378,7 +378,7 @@ impl<E: Exec> TmuxMux<E> {
     }
 }
 
-impl<E: Exec> TabLayout for TmuxMux<E> {
+impl<Runner: Exec> TabLayout for TmuxMux<Runner> {
     fn open_tab(&self, spec: &TabSpec, focus: TabFocus) -> MuxResult {
         let opened = self.tmux_owned(&tab_open(&self.opts.session, spec, false, true));
 
@@ -433,7 +433,7 @@ impl<E: Exec> TabLayout for TmuxMux<E> {
     }
 }
 
-impl<E: Exec> Mux for TmuxMux<E> {
+impl<Runner: Exec> Mux for TmuxMux<Runner> {
     fn in_session(&self) -> bool {
         self.opts.in_session
     }
@@ -447,29 +447,35 @@ impl<E: Exec> Mux for TmuxMux<E> {
     }
 
     fn tabs(&self) -> Vec<String> {
-        self.windows().into_iter().map(|w| w.name).collect()
+        self.windows()
+            .into_iter()
+            .map(|window| window.name)
+            .collect()
     }
 
     fn view(&self) -> (Vec<String>, Option<String>) {
         let Some(all) = self.window_rows() else {
             return (Vec::new(), None);
         };
-        let focused = all.iter().find(|w| w.active).map(|w| w.name.clone());
+        let focused = all
+            .iter()
+            .find(|window| window.active)
+            .map(|window| window.name.clone());
 
-        (all.into_iter().map(|w| w.name).collect(), focused)
+        (all.into_iter().map(|window| window.name).collect(), focused)
     }
 
     fn current_tab(&self) -> Option<String> {
-        let r = self.tmux(&[
+        let result = self.tmux(&[
             "display-message",
             "-p",
             "-t",
             &format!("={}:", self.opts.session),
             "#{window_name}",
         ]);
-        let name = r.stdout.trim();
+        let name = result.stdout.trim();
 
-        (r.ok && !name.is_empty()).then(|| name.to_owned())
+        (result.ok && !name.is_empty()).then(|| name.to_owned())
     }
 
     fn go_to_tab(&self, name: &str, pane: Option<&str>) -> MuxResult {
@@ -499,11 +505,11 @@ impl<E: Exec> Mux for TmuxMux<E> {
     }
 
     fn move_tab(&self, name: &str, index: usize) {
-        let order: Vec<String> = self.windows().into_iter().map(|w| w.id).collect();
+        let order: Vec<String> = self.windows().into_iter().map(|window| window.id).collect();
         let Some(id) = self.window_id(name) else {
             return;
         };
-        let Some(start) = order.iter().position(|o| *o == id) else {
+        let Some(start) = order.iter().position(|other| *other == id) else {
             return;
         };
 
@@ -518,8 +524,8 @@ impl<E: Exec> Mux for TmuxMux<E> {
         }
 
         // a window closed mid-batch and tmux skipped the rest: read the order as it is now and finish from there, one swap at a time
-        let mut live: Vec<String> = self.windows().into_iter().map(|w| w.id).collect();
-        let Some(mut at) = live.iter().position(|o| *o == id) else {
+        let mut live: Vec<String> = self.windows().into_iter().map(|window| window.id).collect();
+        let Some(mut at) = live.iter().position(|other| *other == id) else {
             return;
         };
 
@@ -541,21 +547,21 @@ impl<E: Exec> Mux for TmuxMux<E> {
             "#{pane_dead}",
         ]
         .join(SEP);
-        let r = self.tmux(&["list-panes", "-s", "-t", &self.target(), "-F", &format]);
+        let result = self.tmux(&["list-panes", "-s", "-t", &self.target(), "-F", &format]);
 
-        if !r.ok {
+        if !result.ok {
             return Vec::new();
         }
 
-        lines(&r.stdout)
+        lines(&result.stdout)
             .into_iter()
-            .map(|l| {
-                let mut f = l.split(SEP);
+            .map(|line| {
+                let mut fmt = line.split(SEP);
                 MuxPane {
-                    id: f.next().unwrap_or("").to_owned(),
-                    tab: f.next().unwrap_or("").to_owned(),
-                    title: f.next().unwrap_or("").to_owned(),
-                    exited: f.next() == Some("1"),
+                    id: fmt.next().unwrap_or("").to_owned(),
+                    tab: fmt.next().unwrap_or("").to_owned(),
+                    title: fmt.next().unwrap_or("").to_owned(),
+                    exited: fmt.next() == Some("1"),
                 }
             })
             .collect()
@@ -608,7 +614,7 @@ impl<E: Exec> Mux for TmuxMux<E> {
         }
 
         let mut args = strings(&["split-window", "-P", "-F", "#{pane_id}", "-t", &req.anchor]);
-        args.extend(req.direction.flags().iter().map(|f| (*f).to_owned()));
+        args.extend(req.direction.flags().iter().map(|fmt| (*fmt).to_owned()));
 
         if let Some(size) = &req.size {
             args.extend(strings(&["-l", size]));
@@ -620,13 +626,13 @@ impl<E: Exec> Mux for TmuxMux<E> {
             args.push(quote_all(&req.command));
         }
 
-        let r = self.tmux_owned(&args);
+        let result = self.tmux_owned(&args);
 
-        if !r.ok {
+        if !result.ok {
             return false;
         }
 
-        self.tmux(&["select-pane", "-t", r.stdout.trim(), "-T", &req.title]);
+        self.tmux(&["select-pane", "-t", result.stdout.trim(), "-T", &req.title]);
         true
     }
 
@@ -693,7 +699,11 @@ mod tests {
         }
 
         fn calls(&self) -> Vec<String> {
-            self.calls.borrow().iter().map(|c| c.join(" ")).collect()
+            self.calls
+                .borrow()
+                .iter()
+                .map(|cmd| cmd.join(" "))
+                .collect()
         }
     }
 
@@ -895,18 +905,23 @@ mod tests {
     const LIST_PANES: &str = "tmux list-panes -s -t =ob -F #{pane_id}|||#{window_id}|||#{window_width}|||#{pane_title}|||#{pane_left}|||#{pane_width}|||#{window_active}|||#{window_height}|||#{pane_height}|||#{@rows}";
 
     fn fitting(answers: &[&str]) -> (Fake, Rc<RefCell<Vec<u64>>>, TmuxMux<Fake>) {
-        let fake = Fake::answering(answers.iter().map(|a| ExecResult::success(a)).collect());
+        let fake = Fake::answering(
+            answers
+                .iter()
+                .map(|answer| ExecResult::success(answer))
+                .collect(),
+        );
         let pauses = Rc::new(RefCell::new(Vec::new()));
         let seen = Rc::clone(&pauses);
-        let m = mux(&fake).with_pause(move |ms| seen.borrow_mut().push(ms));
+        let subject = mux(&fake).with_pause(move |ms| seen.borrow_mut().push(ms));
 
-        (fake, pauses, m)
+        (fake, pauses, subject)
     }
 
     #[test]
     fn fit_widths_looks_again_after_a_resize() {
-        let (fake, pauses, m) = fitting(&[CLIENT, SIDEBAR_20, "", CLIENT, SIDEBAR_25]);
-        m.fit_widths();
+        let (fake, pauses, subject) = fitting(&[CLIENT, SIDEBAR_20, "", CLIENT, SIDEBAR_25]);
+        subject.fit_widths();
 
         assert_eq!(
             fake.calls(),
@@ -923,16 +938,16 @@ mod tests {
 
     #[test]
     fn fit_widths_stops_when_a_pass_repeats_the_last() {
-        let (fake, _, m) = fitting(&[CLIENT, SIDEBAR_20, "", CLIENT, SIDEBAR_20, ""]);
-        m.fit_widths();
+        let (fake, _, subject) = fitting(&[CLIENT, SIDEBAR_20, "", CLIENT, SIDEBAR_20, ""]);
+        subject.fit_widths();
 
         assert_eq!(fake.calls().len(), 6);
     }
 
     #[test]
     fn fit_widths_with_no_client_reads_once_and_never_pauses() {
-        let (fake, pauses, m) = fitting(&[""]);
-        m.fit_widths();
+        let (fake, pauses, subject) = fitting(&[""]);
+        subject.fit_widths();
 
         assert_eq!(fake.calls().len(), 1);
         assert!(pauses.borrow().is_empty());
@@ -944,9 +959,9 @@ mod tests {
         let fake = Fake::default();
         let pauses = Rc::new(RefCell::new(Vec::new()));
         let seen = Rc::clone(&pauses);
-        let m = mux(&fake).with_pause(move |ms| seen.borrow_mut().push(ms));
+        let subject = mux(&fake).with_pause(move |ms| seen.borrow_mut().push(ms));
 
-        assert!(m.send_text("%3", "hello world"));
+        assert!(subject.send_text("%3", "hello world"));
         assert_eq!(
             fake.calls(),
             vec![
@@ -1010,14 +1025,14 @@ mod tests {
     #[test]
     fn session_commands() {
         let fake = Fake::default();
-        let m = mux(&fake);
+        let subject = mux(&fake);
 
         assert_eq!(
-            m.attach_command("ob"),
+            subject.attach_command("ob"),
             strings(&["tmux", "attach-session", "-t", "=ob"])
         );
         assert_eq!(
-            m.create_command("ob", "/m/layout.tmux"),
+            subject.create_command("ob", "/m/layout.tmux"),
             strings(&[
                 "tmux",
                 "-f",
@@ -1032,8 +1047,8 @@ mod tests {
                 "=ob"
             ])
         );
-        assert!(m.session_running("ob"));
-        m.kill_session("ob");
+        assert!(subject.session_running("ob"));
+        subject.kill_session("ob");
         assert_eq!(
             fake.calls(),
             vec!["tmux has-session -t =ob", "tmux kill-session -t =ob"]

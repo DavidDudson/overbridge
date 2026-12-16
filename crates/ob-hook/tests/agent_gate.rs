@@ -34,16 +34,18 @@ fn repo() -> PathBuf {
 fn gate(side: Side, root: &Path, stdin: &str) -> (Option<i32>, String) {
     let mut command = match side {
         Side::Rust => {
-            let mut c = Command::new(env!("CARGO_BIN_EXE_ob-hook"));
+            let mut command = Command::new(env!("CARGO_BIN_EXE_ob-hook"));
 
-            c.arg("agent-gate");
-            c
+            command.arg("agent-gate");
+            command
         }
         Side::TypeScript => {
-            let mut c = Command::new("bun");
+            let mut command = Command::new("bun");
 
-            c.args(["src/cli.ts", "agent-gate"]).current_dir(repo());
-            c
+            command
+                .args(["src/cli.ts", "agent-gate"])
+                .current_dir(repo());
+            command
         }
     };
     let mut child = command
@@ -82,13 +84,13 @@ fn reservations(root: &Path) -> usize {
     fs::read_dir(root.join(".overbridge/agent-gate"))
         .unwrap()
         .flatten()
-        .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+        .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
         .count()
 }
 
 #[test]
 fn a_start_one_gate_allowed_holds_the_other_at_the_cap() {
-    if std::env::var("OB_HOOK_INTEROP").is_ok_and(|v| v == "skip") {
+    if std::env::var("OB_HOOK_INTEROP").is_ok_and(|value| value == "skip") {
         return;
     }
 
@@ -116,7 +118,7 @@ fn a_start_one_gate_allowed_holds_the_other_at_the_cap() {
 
 #[test]
 fn a_subagents_own_call_is_not_gated_by_either() {
-    if std::env::var("OB_HOOK_INTEROP").is_ok_and(|v| v == "skip") {
+    if std::env::var("OB_HOOK_INTEROP").is_ok_and(|value| value == "skip") {
         return;
     }
 

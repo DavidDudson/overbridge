@@ -36,11 +36,11 @@ impl SourceFile {
                 text: text.to_owned(),
                 ast,
             }),
-            Err(e) => Err(Violation::new(
+            Err(err) => Err(Violation::new(
                 path,
-                line(e.span()),
+                line(err.span()),
                 "parse-error",
-                e.to_string(),
+                err.to_string(),
             )),
         }
     }
@@ -50,8 +50,8 @@ impl SourceFile {
         item_line
             .checked_sub(2)
             .and_then(|above| self.text.lines().nth(above))
-            .is_some_and(|l| {
-                l.trim_start()
+            .is_some_and(|line| {
+                line.trim_start()
                     .starts_with(&format!("// arch-allow({rule})"))
             })
     }
@@ -70,7 +70,7 @@ impl SourceFile {
     pub fn allow_count(&self) -> usize {
         self.text
             .lines()
-            .filter(|l| l.trim_start().starts_with("// arch-allow("))
+            .filter(|line| line.trim_start().starts_with("// arch-allow("))
             .count()
     }
 }
@@ -92,15 +92,20 @@ pub fn is_pub(vis: &Visibility) -> bool {
 
 /// `#[cfg(test)]`.
 pub fn is_cfg_test(attrs: &[Attribute]) -> bool {
-    attrs.iter().any(|a| {
-        a.path().is_ident("cfg") && matches!(a.parse_args::<syn::Ident>(), Ok(i) if i == "test")
+    attrs.iter().any(|attr| {
+        attr.path().is_ident("cfg")
+            && matches!(attr.parse_args::<syn::Ident>(), Ok(ident) if ident == "test")
     })
 }
 
 /// The last path segment of a type, `Foo` for `a::b::Foo<T>`.
 pub fn type_name(ty: &Type) -> Option<String> {
     match ty {
-        Type::Path(p) => p.path.segments.last().map(|s| s.ident.to_string()),
+        Type::Path(path) => path
+            .path
+            .segments
+            .last()
+            .map(|segment| segment.ident.to_string()),
         _ => None,
     }
 }

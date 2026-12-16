@@ -30,22 +30,22 @@ pub fn module_of(src_dir: &str, path: &str) -> Option<String> {
 fn use_targets(tree: &UseTree, out: &mut BTreeSet<String>) {
     fn first(tree: &UseTree, out: &mut BTreeSet<String>) {
         match tree {
-            UseTree::Path(p) => {
-                out.insert(p.ident.to_string());
+            UseTree::Path(path) => {
+                out.insert(path.ident.to_string());
             }
-            UseTree::Name(n) => {
-                out.insert(n.ident.to_string());
+            UseTree::Name(name) => {
+                out.insert(name.ident.to_string());
             }
-            UseTree::Rename(r) => {
-                out.insert(r.ident.to_string());
+            UseTree::Rename(rename) => {
+                out.insert(rename.ident.to_string());
             }
-            UseTree::Group(g) => g.items.iter().for_each(|t| first(t, out)),
+            UseTree::Group(group) => group.items.iter().for_each(|sub| first(sub, out)),
             UseTree::Glob(_) => {}
         }
     }
     match tree {
-        UseTree::Path(p) if p.ident == "crate" => first(&p.tree, out),
-        UseTree::Group(g) => g.items.iter().for_each(|t| use_targets(t, out)),
+        UseTree::Path(path) if path.ident == "crate" => first(&path.tree, out),
+        UseTree::Group(group) => group.items.iter().for_each(|sub| use_targets(sub, out)),
         _ => {}
     }
 }
@@ -53,19 +53,19 @@ fn use_targets(tree: &UseTree, out: &mut BTreeSet<String>) {
 fn crate_targets(file: &SourceFile) -> BTreeSet<String> {
     struct Finder(BTreeSet<String>);
     impl<'ast> Visit<'ast> for Finder {
-        fn visit_item_mod(&mut self, m: &'ast ItemMod) {
-            if !is_cfg_test(&m.attrs) {
-                visit::visit_item_mod(self, m);
+        fn visit_item_mod(&mut self, module: &'ast ItemMod) {
+            if !is_cfg_test(&module.attrs) {
+                visit::visit_item_mod(self, module);
             }
         }
-        fn visit_item_use(&mut self, u: &'ast ItemUse) {
-            if !is_cfg_test(&u.attrs) {
-                use_targets(&u.tree, &mut self.0);
+        fn visit_item_use(&mut self, item_use: &'ast ItemUse) {
+            if !is_cfg_test(&item_use.attrs) {
+                use_targets(&item_use.tree, &mut self.0);
             }
         }
-        fn visit_item_fn(&mut self, f: &'ast ItemFn) {
-            if !is_cfg_test(&f.attrs) {
-                visit::visit_item_fn(self, f);
+        fn visit_item_fn(&mut self, func: &'ast ItemFn) {
+            if !is_cfg_test(&func.attrs) {
+                visit::visit_item_fn(self, func);
             }
         }
         fn visit_item_impl(&mut self, i: &'ast ItemImpl) {
@@ -73,14 +73,16 @@ fn crate_targets(file: &SourceFile) -> BTreeSet<String> {
                 visit::visit_item_impl(self, i);
             }
         }
-        fn visit_path(&mut self, p: &'ast SynPath) {
-            let mut segments = p.segments.iter();
-            if segments.next().is_some_and(|s| s.ident == "crate")
+        fn visit_path(&mut self, path: &'ast SynPath) {
+            let mut segments = path.segments.iter();
+            if segments
+                .next()
+                .is_some_and(|segment| segment.ident == "crate")
                 && let Some(next) = segments.next()
             {
                 self.0.insert(next.ident.to_string());
             }
-            visit::visit_path(self, p);
+            visit::visit_path(self, path);
         }
     }
     let mut finder = Finder(BTreeSet::new());
@@ -98,7 +100,7 @@ pub fn graph(src_dir: &str, files: &[SourceFile]) -> BTreeMap<String, BTreeSet<S
     }
     let modules: BTreeSet<String> = edges.keys().cloned().collect();
     for (module, targets) in &mut edges {
-        targets.retain(|t| t != module && modules.contains(t));
+        targets.retain(|target| target != module && modules.contains(target));
     }
     edges
 }
@@ -178,9 +180,9 @@ pub fn cycles(edges: &BTreeMap<String, BTreeSet<String>>) -> Vec<Vec<String>> {
 pub fn counted<'a>(krate: &'a str, manifest: &'a str, groups: &[Vec<String>]) -> Counted<'a> {
     let detail = groups
         .iter()
-        .map(|g| g.join(" <-> "))
-        .map(|g| format!(" [{g}]"))
-        .fold(String::new(), |acc, g| acc + &g);
+        .map(|group| group.join(" <-> "))
+        .map(|group| format!(" [{group}]"))
+        .fold(String::new(), |acc, group| acc + &group);
     Counted {
         krate,
         manifest,

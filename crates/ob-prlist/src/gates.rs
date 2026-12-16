@@ -12,7 +12,7 @@ fn only_gates(row: &Map<String, Value>, gate: Option<&dyn Fn(&str) -> bool>) -> 
     row.get("ci").and_then(Value::as_str) == Some("pending")
         && row.get("checksCut") != Some(&Value::Bool(true))
         && !pending.is_empty()
-        && pending.iter().all(|n| n.as_str().is_some_and(gate))
+        && pending.iter().all(|count| count.as_str().is_some_and(gate))
 }
 
 /// A row with its CI gates applied: a pending row whose pending checks are all gates reads as passing, with `gated` set.
@@ -24,7 +24,7 @@ pub fn gate_row(row: &Value, gate: Option<&dyn Fn(&str) -> bool>) -> Value {
     };
     let was_gated = fields
         .get("gated")
-        .is_some_and(|g| !matches!(g, Value::Null | Value::Bool(false)));
+        .is_some_and(|group| !matches!(group, Value::Null | Value::Bool(false)));
     let mut raw = fields.clone();
     if was_gated {
         raw.shift_remove("gated");
@@ -39,16 +39,16 @@ pub fn gate_row(row: &Value, gate: Option<&dyn Fn(&str) -> bool>) -> Value {
 
 /// `rows` with each repo's gates applied; `gate_of` gives the matcher of a repo slug (`owner/name`).
 #[must_use]
-pub fn gate_rows<M>(
+pub fn gate_rows<Message>(
     rows: &[Value],
-    gate_of: impl Fn(&str) -> Option<M>,
-    is_gate: impl Fn(&M, &str) -> bool,
+    gate_of: impl Fn(&str) -> Option<Message>,
+    is_gate: impl Fn(&Message, &str) -> bool,
 ) -> Vec<Value> {
     rows.iter()
         .map(|row| {
             let slug = row.get("repo").and_then(Value::as_str).unwrap_or("");
             let gate = gate_of(slug);
-            let test = |name: &str| gate.as_ref().is_some_and(|g| is_gate(g, name));
+            let test = |name: &str| gate.as_ref().is_some_and(|group| is_gate(group, name));
             let check: &dyn Fn(&str) -> bool = &test;
             gate_row(row, gate.as_ref().map(|_| check))
         })

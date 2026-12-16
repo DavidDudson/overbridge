@@ -91,12 +91,12 @@ fn is_docs_path(path: &str) -> bool {
 fn ext_of(path: &str) -> String {
     let name = path
         .rfind('/')
-        .map_or(path, |i| path.get(i + 1..).unwrap_or(""))
+        .map_or(path, |index| path.get(index + 1..).unwrap_or(""))
         .to_lowercase();
 
     name.rfind('.').map_or_else(
         || name.clone(),
-        |i| name.get(i + 1..).unwrap_or("").to_owned(),
+        |index| name.get(index + 1..).unwrap_or("").to_owned(),
     )
 }
 
@@ -105,34 +105,34 @@ fn family_of(path: &str) -> Option<Family> {
 
     EXTENSIONS
         .iter()
-        .find(|(_, exts)| exts.split(' ').any(|e| e == ext))
+        .find(|(_, exts)| exts.split(' ').any(|candidate| candidate == ext))
         .map(|(family, _)| *family)
 }
 
 /// Whether every kind of quote is closed in `s`, so a token after it is not inside a string.
-fn quotes_balanced(s: &str) -> bool {
+fn quotes_balanced(text: &str) -> bool {
     ['\'', '"', '`']
         .iter()
-        .all(|q| s.matches(*q).count() % 2 == 0)
+        .all(|quote| text.matches(*quote).count() % 2 == 0)
 }
 
 /// Where a comment starts in the trimmed `t`: at 0, or after code (not inside a string, and after a space except in HTML).
-fn comment_start(t: &str, family: Family) -> Option<usize> {
-    if tokens(family).iter().any(|token| t.starts_with(token)) {
+fn comment_start(line: &str, family: Family) -> Option<usize> {
+    if tokens(family).iter().any(|token| line.starts_with(token)) {
         return Some(0);
     }
 
-    let first = t.chars().next().map_or(0, char::len_utf8);
+    let first = line.chars().next().map_or(0, char::len_utf8);
 
     for token in tokens(family) {
         let mut from = first;
 
-        while let Some(at) = t
+        while let Some(at) = line
             .get(from..)
             .and_then(|rest| rest.find(token))
-            .map(|i| i + from)
+            .map(|index| index + from)
         {
-            let before = t.get(..at).unwrap_or("");
+            let before = line.get(..at).unwrap_or("");
             let spaced = before.chars().next_back().is_some_and(js::is_ws);
 
             if (family == Family::Html || spaced) && quotes_balanced(before) {
@@ -141,7 +141,7 @@ fn comment_start(t: &str, family: Family) -> Option<usize> {
 
             from = at + 1;
 
-            while !t.is_char_boundary(from) {
+            while !line.is_char_boundary(from) {
                 from += 1;
             }
         }
@@ -157,10 +157,10 @@ struct Scan {
 
 /// Whether the added `line` holds a comment in `family`: all of it, or after code. `in_block` carries an open block comment across lines.
 fn comment_in(line: &str, family: Family, in_block: bool) -> Scan {
-    let t = js::trim(line);
+    let line = js::trim(line);
     let blk = block(family);
 
-    if t.is_empty() {
+    if line.is_empty() {
         return Scan {
             comment: false,
             in_block,
@@ -172,12 +172,12 @@ fn comment_in(line: &str, family: Family, in_block: bool) -> Scan {
     {
         return Scan {
             comment: true,
-            in_block: !t.contains(close),
+            in_block: !line.contains(close),
         };
     }
 
-    let at = comment_start(t, family);
-    let rest = at.and_then(|i| t.get(i..)).unwrap_or(t);
+    let at = comment_start(line, family);
+    let rest = at.and_then(|index| line.get(index..)).unwrap_or(line);
 
     if at.is_none() || test(&DIRECTIVE, rest) {
         return Scan {
@@ -234,7 +234,7 @@ pub(crate) fn added_comments(path: &str, diff: &str) -> Added {
             };
             let text = run
                 .iter()
-                .map(|c| c.text.as_str())
+                .map(|comment| comment.text.as_str())
                 .collect::<Vec<_>>()
                 .join("\n");
             let header = first.line <= HEADER_LINES;
@@ -249,10 +249,10 @@ pub(crate) fn added_comments(path: &str, diff: &str) -> Added {
         };
 
     for raw in diff.split('\n') {
-        if let Some(m) = HUNK.find(raw) {
+        if let Some(found) = HUNK.find(raw) {
             end_run(&mut run, &mut comments, &mut generated);
-            line = js::group(&m, raw, 1)
-                .and_then(|n| n.parse().ok())
+            line = js::group(&found, raw, 1)
+                .and_then(|number| number.parse().ok())
                 .unwrap_or(0);
             in_block = false;
 
@@ -261,7 +261,7 @@ pub(crate) fn added_comments(path: &str, diff: &str) -> Added {
 
         if ["+++", "---", "diff ", "-", "\\"]
             .iter()
-            .any(|p| raw.starts_with(p))
+            .any(|prefix| raw.starts_with(prefix))
         {
             continue;
         }
@@ -278,11 +278,11 @@ pub(crate) fn added_comments(path: &str, diff: &str) -> Added {
 
         let text = raw.get(1..).unwrap_or("");
         let was_block = in_block;
-        let scan = family.map(|f| comment_in(text, f, in_block));
+        let scan = family.map(|fmt| comment_in(text, fmt, in_block));
 
-        in_block = scan.as_ref().is_some_and(|s| s.in_block);
+        in_block = scan.as_ref().is_some_and(|scan| scan.in_block);
 
-        let is_comment = scan.as_ref().is_some_and(|s| s.comment);
+        let is_comment = scan.as_ref().is_some_and(|scan| scan.comment);
 
         if is_comment {
             run.push(AddedComment {

@@ -36,7 +36,7 @@ pub(crate) fn fixture(name: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../ob-gh/tests/fixtures")
         .join(name);
-    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    std::fs::read_to_string(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()))
 }
 
 /// The day's script.
@@ -47,13 +47,13 @@ pub(crate) fn script() -> Value {
 /// The end of the brace opened just before `from`.
 fn close_of(text: &str, from: usize) -> usize {
     let mut depth = 1;
-    for (i, b) in text.bytes().enumerate().skip(from) {
-        match b {
+    for (index, right) in text.bytes().enumerate().skip(from) {
+        match right {
             b'{' => depth += 1,
             b'}' => {
                 depth -= 1;
                 if depth == 0 {
-                    return i;
+                    return index;
                 }
             }
             _ => {}
@@ -75,10 +75,10 @@ pub(crate) fn requests_of(query: &str, ids: u64) -> u64 {
     let mut fragments = BTreeMap::new();
     let mut operation = String::new();
     let mut last = 0;
-    for m in FRAGMENT.captures_iter(query) {
-        let whole = m.get(0).unwrap();
+    for item in FRAGMENT.captures_iter(query) {
+        let whole = item.get(0).unwrap();
         let end = close_of(query, whole.end());
-        fragments.insert(m[1].to_owned(), query[whole.end()..end].to_owned());
+        fragments.insert(item[1].to_owned(), query[whole.end()..end].to_owned());
         operation.push_str(&query[last..whole.start()]);
         last = end + 1;
     }
@@ -101,36 +101,41 @@ fn walk(text: &str, mult: u64, ids: u64, fragments: &BTreeMap<String, String>) -
     let trimmed = text.trim();
     let body = trimmed
         .strip_prefix('{')
-        .map_or(trimmed, |t| t.strip_suffix('}').unwrap_or(t));
+        .map_or(trimmed, |time| time.strip_suffix('}').unwrap_or(time));
     let mut total = 0;
-    let mut i = 0;
-    while i < body.len() {
-        let c = body.as_bytes()[i];
-        if c.is_ascii_whitespace() || c == b'}' {
-            i += 1;
+    let mut index = 0;
+    while index < body.len() {
+        let item = body.as_bytes()[index];
+        if item.is_ascii_whitespace() || item == b'}' {
+            index += 1;
             continue;
         }
-        let Some(m) = HEAD.captures(&body[i..]) else {
-            i += 1;
+        let Some(entry) = HEAD.captures(&body[index..]) else {
+            index += 1;
             continue;
         };
-        i += m.get(0).unwrap().end();
-        let (name, args) = (&m[1], m.get(2).map_or("", |a| a.as_str()));
+        index += entry.get(0).unwrap().end();
+        let (name, args) = (&entry[1], entry.get(2).map_or("", |left| left.as_str()));
         let mut inner = "";
-        if m.get(3).is_some() {
-            let end = close_of(body, i);
-            inner = &body[i..end];
-            i = (end + 1).min(body.len());
+        if entry.get(3).is_some() {
+            let end = close_of(body, index);
+            inner = &body[index..end];
+            index = (end + 1).min(body.len());
         }
         if name.starts_with("...") && !ON.is_match(name) {
-            if let Some(f) = SPREAD.captures(name).and_then(|s| fragments.get(&s[1])) {
-                total += walk(f, mult, ids, fragments);
+            if let Some(file) = SPREAD
+                .captures(name)
+                .and_then(|stream| fragments.get(&stream[1]))
+            {
+                total += walk(file, mult, ids, fragments);
             }
             continue;
         }
-        let n = COUNT.captures(args).map(|c| c[1].parse::<u64>().unwrap());
-        if n.is_some() || BY_IDS.is_match(args) {
-            total += mult + walk(inner, mult * n.unwrap_or(ids), ids, fragments);
+        let count = COUNT
+            .captures(args)
+            .map(|item| item[1].parse::<u64>().unwrap());
+        if count.is_some() || BY_IDS.is_match(args) {
+            total += mult + walk(inner, mult * count.unwrap_or(ids), ids, fragments);
         } else if !inner.is_empty() {
             total += walk(inner, mult, ids, fragments);
         }
@@ -182,125 +187,130 @@ impl World {
 
     fn advance(&self, now: u64) {
         self.now.store(now, Ordering::SeqCst);
-        let mut s = self.state.lock().unwrap();
+        let mut text = self.state.lock().unwrap();
         let events = self.script["events"].as_array().unwrap();
-        while s.next < events.len() && self.start() + events[s.next]["at"].as_u64().unwrap() <= now
+        while text.next < events.len()
+            && self.start() + events[text.next]["at"].as_u64().unwrap() <= now
         {
-            let e = &events[s.next];
-            s.next += 1;
-            self.apply(&mut s, e);
+            let err = &events[text.next];
+            text.next += 1;
+            self.apply(&mut text, err);
         }
     }
 
-    fn apply(&self, s: &mut State, e: &Value) {
-        let at = self.start() + e["at"].as_u64().unwrap();
-        let pr = e["pr"].as_u64().map(|p| p as usize);
-        if let Some(p) = pr {
-            if let Some(u) = e["updatedAt"].as_str() {
-                s.nodes[p]["updatedAt"] = json!(u);
+    fn apply(&self, text: &mut State, err: &Value) {
+        let at = self.start() + err["at"].as_u64().unwrap();
+        let pr = err["pr"].as_u64().map(|item| item as usize);
+        if let Some(item) = pr {
+            if let Some(unit) = err["updatedAt"].as_str() {
+                text.nodes[item]["updatedAt"] = json!(unit);
             }
-            if let Some(r) = e["rollup"].as_str() {
-                let commit = &mut s.nodes[p]["commits"]["nodes"][0]["commit"];
+            if let Some(reply) = err["rollup"].as_str() {
+                let commit = &mut text.nodes[item]["commits"]["nodes"][0]["commit"];
                 if commit["statusCheckRollup"].is_object() {
-                    commit["statusCheckRollup"]["state"] = json!(r);
+                    commit["statusCheckRollup"]["state"] = json!(reply);
                 } else {
-                    commit["statusCheckRollup"] = json!({ "state": r });
+                    commit["statusCheckRollup"] = json!({ "state": reply });
                 }
             }
-            let number = s.nodes[p]["number"].as_u64().unwrap();
-            if e["notify"].as_bool() == Some(true) {
-                s.feed.push((
-                    e["updatedAt"].as_str().unwrap().to_owned(),
+            let number = text.nodes[item]["number"].as_u64().unwrap();
+            if err["notify"].as_bool() == Some(true) {
+                text.feed.push((
+                    err["updatedAt"].as_str().unwrap().to_owned(),
                     "o/r".into(),
                     number,
                 ));
             }
-            if e["hint"].as_bool() == Some(true) {
+            if err["hint"].as_bool() == Some(true) {
                 use std::io::Write as _;
-                let line = json!({ "repo": "o/r", "at": at, "numbers": [number], "event": "pull_request", "delivery": format!("d{}", s.next) });
-                let mut f = std::fs::OpenOptions::new()
+                let line = json!({ "repo": "o/r", "at": at, "numbers": [number], "event": "pull_request", "delivery": format!("d{}", text.next) });
+                let mut file = std::fs::OpenOptions::new()
                     .create(true)
                     .append(true)
                     .open(self.meta.join("watch-hints.jsonl"))
                     .unwrap();
-                writeln!(f, "{line}").unwrap();
+                writeln!(file, "{line}").unwrap();
             }
         }
-        let burst = e["burst"].as_u64().unwrap_or(0);
-        for i in 0..burst {
-            s.feed.push((
-                e["burstAt"].as_str().unwrap().to_owned(),
+        let burst = err["burst"].as_u64().unwrap_or(0);
+        for index in 0..burst {
+            text.feed.push((
+                err["burstAt"].as_str().unwrap().to_owned(),
                 "x/y".into(),
-                100 + i,
+                100 + index,
             ));
         }
-        if e["notify"].as_bool() == Some(true) || burst > 0 {
-            s.version += 1;
+        if err["notify"].as_bool() == Some(true) || burst > 0 {
+            text.version += 1;
         }
     }
 
-    fn charge(&self, s: &mut State, label: &str, points: u64) {
-        let hours = s.outcome.per_hour.len() as u64;
+    fn charge(&self, text: &mut State, label: &str, points: u64) {
+        let hours = text.outcome.per_hour.len() as u64;
         let hour = ((self.now.load(Ordering::SeqCst) - self.start()) / 3_600_000).min(hours - 1);
-        s.outcome.points += points;
-        s.outcome.per_hour[hour as usize] += points;
-        *s.outcome.calls.entry(label.to_owned()).or_default() += 1;
-        *s.outcome.cost.entry(label.to_owned()).or_default() += points;
+        text.outcome.points += points;
+        text.outcome.per_hour[hour as usize] += points;
+        *text.outcome.calls.entry(label.to_owned()).or_default() += 1;
+        *text.outcome.cost.entry(label.to_owned()).or_default() += points;
     }
 
     fn graphql(&self, query: &str, vars: &Value) -> Value {
-        let mut s = self.state.lock().unwrap();
+        let mut text = self.state.lock().unwrap();
         let reviews = vars["q"]
             .as_str()
-            .is_some_and(|q| q.contains("review-requested"));
+            .is_some_and(|elem| elem.contains("review-requested"));
         if query == PROBE_QUERY {
-            self.charge(&mut s, "probe", query_cost(query, 0));
+            self.charge(&mut text, "probe", query_cost(query, 0));
             let nodes: Vec<Value> = if reviews {
                 Vec::new()
             } else {
-                s.nodes.iter().map(|n| {
-                    let rollup = &n["commits"]["nodes"][0]["commit"]["statusCheckRollup"];
+                text.nodes.iter().map(|count| {
+                    let rollup = &count["commits"]["nodes"][0]["commit"]["statusCheckRollup"];
                     let rollup = if rollup.is_object() { json!({ "state": rollup["state"] }) } else { Value::Null };
-                    json!({ "url": n["url"], "updatedAt": n["updatedAt"], "commits": { "nodes": [{ "commit": { "statusCheckRollup": rollup } }] } })
+                    json!({ "url": count["url"], "updatedAt": count["updatedAt"], "commits": { "nodes": [{ "commit": { "statusCheckRollup": rollup } }] } })
                 }).collect()
             };
             return json!({ "data": { "search": { "nodes": nodes } } });
         }
         if query.contains("recent:search") {
-            self.charge(&mut s, "search", query_cost(query, 0));
-            let nodes: Vec<Value> = s.nodes.iter().map(|n| json!({ "id": n["id"] })).collect();
+            self.charge(&mut text, "search", query_cost(query, 0));
+            let nodes: Vec<Value> = text
+                .nodes
+                .iter()
+                .map(|count| json!({ "id": count["id"] }))
+                .collect();
             return json!({ "data": { "search": { "nodes": nodes }, "recent": { "nodes": [] } } });
         }
         if query == detail_graphql() {
             let ids = vars["ids"].as_array().unwrap();
-            self.charge(&mut s, "details", query_cost(query, ids.len() as u64));
+            self.charge(&mut text, "details", query_cost(query, ids.len() as u64));
             let nodes: Vec<Value> = ids
                 .iter()
                 .map(|id| {
-                    s.nodes
+                    text.nodes
                         .iter()
-                        .find(|n| n["id"] == *id)
+                        .find(|count| count["id"] == *id)
                         .cloned()
                         .unwrap_or(Value::Null)
                 })
                 .collect();
             return json!({ "data": { "nodes": nodes } });
         }
-        self.charge(&mut s, "reviews", query_cost(query, 0));
+        self.charge(&mut text, "reviews", query_cost(query, 0));
         json!({ "data": { "search": { "nodes": [] } } })
     }
 
     fn rest(&self, path: &str, headers: &[(&str, &str)]) -> RestReply {
-        let mut s = self.state.lock().unwrap();
+        let mut text = self.state.lock().unwrap();
         if path == "/user" {
-            self.charge(&mut s, "user", 0);
+            self.charge(&mut text, "user", 0);
             return RestReply {
                 status: 200,
                 headers: Vec::new(),
                 body: r#"{"login":"me"}"#.into(),
             };
         }
-        let etag = format!("\"v{}\"", s.version);
+        let etag = format!("\"v{}\"", text.version);
         let poll = self.script["pollSeconds"].as_u64().unwrap().to_string();
         let head = vec![
             ("x-poll-interval".to_owned(), poll),
@@ -308,18 +318,18 @@ impl World {
         ];
         if headers
             .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("if-none-match") && *v == etag)
+            .any(|(key, value)| key.eq_ignore_ascii_case("if-none-match") && *value == etag)
         {
-            self.charge(&mut s, "notifs-304", 0);
+            self.charge(&mut text, "notifs-304", 0);
             return RestReply {
                 status: 304,
                 headers: head,
                 body: String::new(),
             };
         }
-        self.charge(&mut s, "notifs-200", 0);
-        let body: Vec<Value> = std::mem::take(&mut s.feed).into_iter().map(|(at, repo, n)| {
-            json!({ "updated_at": at, "subject": { "url": format!("https://api.github.com/repos/{repo}/pulls/{n}") }, "repository": { "full_name": repo } })
+        self.charge(&mut text, "notifs-200", 0);
+        let body: Vec<Value> = std::mem::take(&mut text.feed).into_iter().map(|(at, repo, count)| {
+            json!({ "updated_at": at, "subject": { "url": format!("https://api.github.com/repos/{repo}/pulls/{count}") }, "repository": { "full_name": repo } })
         }).collect();
         RestReply {
             status: 200,
@@ -395,13 +405,13 @@ pub(crate) async fn replay() -> Outcome {
         script["durationMs"].as_u64().unwrap(),
         script["tickMs"].as_u64().unwrap(),
     );
-    let mut t = 0;
-    while t < duration {
-        world.advance(start + t);
+    let mut time = 0;
+    while time < duration {
+        world.advance(start + time);
         for kind in [PrListKind::Prs, PrListKind::Reviews] {
             let _served = service.refresh(kind, false).await;
         }
-        t += tick;
+        time += tick;
     }
     let outcome = world.state.lock().unwrap().outcome.clone();
     drop(root);

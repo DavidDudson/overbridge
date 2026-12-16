@@ -26,7 +26,7 @@ pub fn get(env: &Env, git: &dyn Git, args: &[&str]) -> Option<String> {
 pub fn lookup(env: &Env, git: &dyn Git, key: &str, path: Option<&str>) -> Option<Option<String>> {
     let given = path.map_or_else(
         || git.toplevel(&env.cwd).unwrap_or_else(|| env.cwd.clone()),
-        |p| absolute(&env.cwd, Path::new(p)),
+        |part| absolute(&env.cwd, Path::new(part)),
     );
     let is_file = given.is_file();
     let (file, folder) = if is_file {
@@ -42,7 +42,7 @@ pub fn lookup(env: &Env, git: &dyn Git, key: &str, path: Option<&str>) -> Option
         .to_json()
         .get("owners")
         .and_then(Value::as_object)
-        .is_none_or(|o| !o.is_empty())
+        .is_none_or(|obj| !obj.is_empty())
     {
         return None;
     }
@@ -50,32 +50,38 @@ pub fn lookup(env: &Env, git: &dyn Git, key: &str, path: Option<&str>) -> Option
 
     match get_config_value(&config, key) {
         None => Some(None),
-        Some(v) => Some(Some(render(&v)?)),
+        Some(value) => Some(Some(render(&value)?)),
     }
 }
 
 /// `String(value)` for a scalar, `JSON.stringify` for an array or mapping; None when JavaScript would spell it differently.
-fn render(v: &Value) -> Option<String> {
-    match v {
-        Value::String(s) => Some(s.clone()),
-        Value::Array(_) | Value::Object(_) => js_safe(v).then(|| v.to_string()),
-        Value::Number(_) | Value::Bool(_) | Value::Null => js_safe(v).then(|| v.to_string()),
+fn render(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(text.clone()),
+        Value::Array(_) | Value::Object(_) => js_safe(value).then(|| value.to_string()),
+        Value::Number(_) | Value::Bool(_) | Value::Null => {
+            js_safe(value).then(|| value.to_string())
+        }
     }
 }
 
 /// Whether `serde_json` and JavaScript print this value the same: no float, and no key JavaScript would reorder.
-fn js_safe(v: &Value) -> bool {
-    match v {
-        Value::Number(n) => n.is_i64() || n.is_u64(),
-        Value::Array(a) => a.iter().all(js_safe),
-        Value::Object(o) => o.iter().all(|(k, v)| !is_index(k) && js_safe(v)),
+fn js_safe(value: &Value) -> bool {
+    match value {
+        Value::Number(count) => count.is_i64() || count.is_u64(),
+        Value::Array(arg) => arg.iter().all(js_safe),
+        Value::Object(obj) => obj
+            .iter()
+            .all(|(kind, value)| !is_index(kind) && js_safe(value)),
         _ => true,
     }
 }
 
 /// A key JavaScript treats as an array index, so it moves ahead of the others in an object.
-fn is_index(k: &str) -> bool {
-    !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()) && (k == "0" || !k.starts_with('0'))
+fn is_index(kind: &str) -> bool {
+    !kind.is_empty()
+        && kind.bytes().all(|byte| byte.is_ascii_digit())
+        && (kind == "0" || !kind.starts_with('0'))
 }
 
 #[cfg(test)]

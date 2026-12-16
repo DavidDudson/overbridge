@@ -106,12 +106,13 @@ fn has_stash(exec: &dyn Exec, wt: &Path, branch: Option<&str>) -> bool {
     let names: Vec<&str> = branch
         .into_iter()
         .chain(std::iter::once(current.as_str()))
-        .filter(|b| !b.is_empty())
+        .filter(|second| !second.is_empty())
         .collect();
 
     list.split('\n').any(|line| {
-        names.iter().any(|b| {
-            line.starts_with(&format!("On {b}:")) || line.starts_with(&format!("WIP on {b}:"))
+        names.iter().any(|second| {
+            line.starts_with(&format!("On {second}:"))
+                || line.starts_with(&format!("WIP on {second}:"))
         })
     })
 }
@@ -120,10 +121,10 @@ fn has_stash(exec: &dyn Exec, wt: &Path, branch: Option<&str>) -> bool {
 /// worktree is missing has nothing to lose. Checks run in the TS order and stop at the first unsaved repo.
 #[must_use]
 pub fn git_clean(claims: &[Claim], exec: &dyn Exec) -> bool {
-    claims.iter().all(|c| {
-        !is_dirty(exec, &c.worktree)
-            && !has_unpushed(exec, &c.worktree)
-            && !has_stash(exec, &c.worktree, c.branch.as_deref())
+    claims.iter().all(|ch| {
+        !is_dirty(exec, &ch.worktree)
+            && !has_unpushed(exec, &ch.worktree)
+            && !has_stash(exec, &ch.worktree, ch.branch.as_deref())
     })
 }
 
@@ -131,15 +132,15 @@ pub fn git_clean(claims: &[Claim], exec: &dyn Exec) -> bool {
 pub(crate) fn flat_line(text: &str) -> String {
     let mut out = String::new();
     let mut gap = false;
-    for c in text.chars() {
-        if matches!(c as u32, 0..=0x1f | 0x7f) {
+    for code in text.chars() {
+        if matches!(code as u32, 0..=0x1f | 0x7f) {
             gap = true;
         } else {
             if gap {
                 out.push(' ');
                 gap = false;
             }
-            out.push(c);
+            out.push(code);
         }
     }
     out.trim().to_owned()
@@ -151,7 +152,7 @@ pub(crate) fn agent_pane<'a>(panes: &'a [MuxPane], ws: &str) -> Option<&'a MuxPa
     let title = format!("{ws} · claude");
     panes
         .iter()
-        .find(|p| !p.exited && p.tab == ws && p.title == title)
+        .find(|port| !port.exited && port.tab == ws && port.title == title)
 }
 
 /// Why a task could not be typed into a workspace's agent pane; the messages are the TS `typeInto`'s.
@@ -190,7 +191,7 @@ pub(crate) fn deliver_to_live_pane(
     prompt: &str,
 ) -> Option<Result<String, TypeIntoError>> {
     let workspace = state.get("workspaces")?.get(ws)?;
-    if !mux.in_session() || !mux.tabs().iter().any(|t| t == ws) {
+    if !mux.in_session() || !mux.tabs().iter().any(|task| task == ws) {
         return None;
     }
     let panes = mux.list_panes();
@@ -221,11 +222,11 @@ impl MuxFacts {
         let title = format!("{ws} · claude");
 
         !self.in_session
-            || (self.tabs.iter().any(|t| t == ws)
+            || (self.tabs.iter().any(|ticket| ticket == ws)
                 && self
                     .panes
                     .iter()
-                    .any(|p| !p.exited && p.tab == ws && p.title == title))
+                    .any(|pred| !pred.exited && pred.tab == ws && pred.title == title))
     }
 }
 
@@ -247,7 +248,7 @@ pub fn mux_facts(mux: &dyn Mux) -> MuxFacts {
 /// The facts of the session recorded under `meta`; outside any session when none is.
 #[must_use]
 pub fn live_mux_facts(meta: &Path) -> MuxFacts {
-    session_mux(meta).map_or_else(MuxFacts::default, |m| mux_facts(&m))
+    session_mux(meta).map_or_else(MuxFacts::default, |msg| mux_facts(&msg))
 }
 
 #[cfg(test)]
@@ -299,10 +300,10 @@ mod tests {
         }]
     }
 
-    fn with(f: impl FnOnce(&mut FakeGit)) -> FakeGit {
-        let mut g = FakeGit::clean();
-        f(&mut g);
-        g
+    fn with(file: impl FnOnce(&mut FakeGit)) -> FakeGit {
+        let mut group = FakeGit::clean();
+        file(&mut group);
+        group
     }
 
     #[test]
@@ -311,66 +312,66 @@ mod tests {
             ("nothing unsaved", FakeGit::clean(), Some("feat"), true),
             (
                 "dirty",
-                with(|g| g.status = ExecResult::success(" M a\n")),
+                with(|group| group.status = ExecResult::success(" M a\n")),
                 Some("feat"),
                 false,
             ),
             (
                 "failed status reads clean",
-                with(|g| g.status = ExecResult::failure("boom")),
+                with(|group| group.status = ExecResult::failure("boom")),
                 Some("feat"),
                 true,
             ),
             (
                 "unpushed commits",
-                with(|g| g.rev_list = ExecResult::success("2")),
+                with(|group| group.rev_list = ExecResult::success("2")),
                 Some("feat"),
                 false,
             ),
             (
                 "failed rev-list is unpushed",
-                with(|g| g.rev_list = ExecResult::failure("")),
+                with(|group| group.rev_list = ExecResult::failure("")),
                 Some("feat"),
                 false,
             ),
             (
                 "stash on the claimed branch",
-                with(|g| g.stash = ExecResult::success("On feat: wip\n")),
+                with(|group| group.stash = ExecResult::success("On feat: wip\n")),
                 Some("feat"),
                 false,
             ),
             (
                 "WIP stash on the checked-out branch",
-                with(|g| {
-                    g.stash = ExecResult::success("WIP on other: abc msg\n");
-                    g.branch = ExecResult::success("other\n");
+                with(|group| {
+                    group.stash = ExecResult::success("WIP on other: abc msg\n");
+                    group.branch = ExecResult::success("other\n");
                 }),
                 Some("feat"),
                 false,
             ),
             (
                 "stash on another branch",
-                with(|g| g.stash = ExecResult::success("On other: wip\nWIP on main: x\n")),
+                with(|group| group.stash = ExecResult::success("On other: wip\nWIP on main: x\n")),
                 Some("feat"),
                 true,
             ),
             (
                 "branch prefix is not a match",
-                with(|g| g.stash = ExecResult::success("On feature: wip\n")),
+                with(|group| group.stash = ExecResult::success("On feature: wip\n")),
                 Some("feat"),
                 true,
             ),
             (
                 "failed stash list counts as a stash",
-                with(|g| g.stash = ExecResult::failure("")),
+                with(|group| group.stash = ExecResult::failure("")),
                 Some("feat"),
                 false,
             ),
             (
                 "detached head reads as (no branch)",
-                with(|g| {
-                    g.branch = ExecResult::success("");
-                    g.stash = ExecResult::success("On (no branch): x\n");
+                with(|group| {
+                    group.branch = ExecResult::success("");
+                    group.stash = ExecResult::success("On (no branch): x\n");
                 }),
                 None,
                 false,
@@ -386,7 +387,7 @@ mod tests {
     #[test]
     fn git_clean_stops_at_the_first_unsaved_check_and_skips_missing_worktrees() {
         let dir = tempfile::tempdir().unwrap();
-        let dirty = with(|g| g.status = ExecResult::success("?? x"));
+        let dirty = with(|group| group.status = ExecResult::success("?? x"));
 
         assert!(!git_clean(&claim(&dir, Some("feat")), &dirty));
         assert_eq!(*dirty.calls.borrow(), vec!["status --porcelain"]);
@@ -410,7 +411,7 @@ mod tests {
         let got: BTreeMap<_, _> = claims_from_state(&state, Path::new("/r"), "w")
             .unwrap()
             .into_iter()
-            .map(|c| (c.worktree, c.branch))
+            .map(|ch| (ch.worktree, ch.branch))
             .collect();
 
         assert_eq!(
@@ -427,10 +428,10 @@ mod tests {
 
     impl Exec for &FakeTmux {
         fn run(&self, cmd: &[String]) -> ExecResult {
-            self.0
-                .iter()
-                .find(|(sub, _)| cmd[1] == *sub)
-                .map_or_else(|| ExecResult::failure("no answer"), |(_, r)| r.clone())
+            self.0.iter().find(|(sub, _)| cmd[1] == *sub).map_or_else(
+                || ExecResult::failure("no answer"),
+                |(_, result)| result.clone(),
+            )
         }
     }
 
@@ -505,15 +506,15 @@ mod tests {
     #[test]
     fn type_into_needs_a_live_agent_pane() {
         let fake = typing();
-        let m = quiet(&fake);
+        let found = quiet(&fake);
 
-        assert_eq!(type_into(&m, "a", "go\nnow"), Ok(()));
+        assert_eq!(type_into(&found, "a", "go\nnow"), Ok(()));
         assert_eq!(
-            type_into(&m, "b", "x").unwrap_err().to_string(),
+            type_into(&found, "b", "x").unwrap_err().to_string(),
             "b has no running agent pane in this tmux session; open its tab with `overbridge tab b`"
         );
         assert_eq!(
-            type_into(&m, "gone", "x").unwrap_err().to_string(),
+            type_into(&found, "gone", "x").unwrap_err().to_string(),
             "gone has no running agent pane in this tmux session; open its tab with `overbridge tab gone`"
         );
     }
@@ -532,9 +533,9 @@ mod tests {
     #[test]
     fn a_task_is_delivered_natively_only_to_a_workspace_with_a_tab_and_pane() {
         let fake = typing();
-        let m = quiet(&fake);
+        let found = quiet(&fake);
         let state = json!({"workspaces": {"a": {"agent": "agy"}, "b": {}, "c": {}}});
-        let at = |ws: &str| deliver_to_live_pane(&m, &state, ws, "task");
+        let at = |ws: &str| deliver_to_live_pane(&found, &state, ws, "task");
 
         assert_eq!(at("a"), Some(Ok("sent the task to agy in a".to_owned())));
         // b's agent pane exited; c has no tab; d is no workspace: the TS effect reopens or recreates

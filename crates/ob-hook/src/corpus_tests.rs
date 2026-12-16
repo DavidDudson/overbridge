@@ -26,15 +26,16 @@ fn cases(section: &str) -> Vec<Value> {
     corpus[section].as_array().unwrap().clone()
 }
 
-fn s(v: &Value) -> &str {
-    v.as_str().unwrap()
+fn text_of(value: &Value) -> &str {
+    value.as_str().unwrap()
 }
 
-fn strings(v: &Value) -> Vec<String> {
-    v.as_array()
+fn strings(value: &Value) -> Vec<String> {
+    value
+        .as_array()
         .unwrap()
         .iter()
-        .map(|x| s(x).to_owned())
+        .map(|value| text_of(value).to_owned())
         .collect()
 }
 
@@ -48,55 +49,67 @@ fn read_scans_match() {
 
     assert!(all.len() > 500);
 
-    for c in &all {
+    for case in &all {
         let got = scan(
-            &shell_view(s(&c["cmd"])),
-            &strings(&c["prior"]),
-            &strings(&c["output"]),
+            &shell_view(text_of(&case["cmd"])),
+            &strings(&case["prior"]),
+            &strings(&case["output"]),
         );
 
         assert_eq!(
             json!({"advice": opt(got.advice), "searched": got.searched, "ran": got.ran}),
-            c["out"],
+            case["out"],
             "{} after {} printing {}",
-            c["cmd"],
-            c["prior"],
-            c["output"]
+            case["cmd"],
+            case["prior"],
+            case["output"]
         );
     }
 }
 
 #[test]
 fn output_paths_match() {
-    for c in cases("read") {
-        let stdout = c["output"]
+    for case in cases("read") {
+        let stdout = case["output"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|p| format!("{}:1:x", s(p)))
+            .map(|path| format!("{}:1:x", text_of(path)))
             .collect::<Vec<_>>()
             .join("\n");
 
-        assert_eq!(paths_in_output(&stdout), strings(&c["output"]), "{stdout}");
+        assert_eq!(
+            paths_in_output(&stdout),
+            strings(&case["output"]),
+            "{stdout}"
+        );
     }
 }
 
 #[test]
 fn cd_advice_matches() {
-    for c in cases("cd") {
+    for case in cases("cd") {
         assert_eq!(
-            opt(cd_advice(&shell_view(s(&c["cmd"])), s(&c["cwd"]))),
-            c["out"],
+            opt(cd_advice(
+                &shell_view(text_of(&case["cmd"])),
+                text_of(&case["cwd"])
+            )),
+            case["out"],
             "{}",
-            c["cmd"]
+            case["cmd"]
         );
     }
 }
 
 #[test]
 fn segments_match() {
-    for c in cases("segments") {
-        assert_eq!(json!(segments(s(&c["cmd"]))), c["out"], "{}", c["cmd"]);
+    for case in cases("segments") {
+        assert_eq!(
+            json!(segments(text_of(&case["cmd"]))),
+            case["out"],
+            "{}",
+            case["cmd"]
+        );
     }
 }
 
@@ -125,12 +138,12 @@ impl ReadDeps for Mem {
 
 #[test]
 fn the_read_store_matches() {
-    for c in cases("store") {
+    for case in cases("store") {
         let mem = Mem {
             state: RefCell::new(None),
             now: Cell::new(0),
         };
-        let out: Vec<Value> = c["run"]
+        let out: Vec<Value> = case["run"]
             .as_array()
             .unwrap()
             .iter()
@@ -138,8 +151,8 @@ fn the_read_store_matches() {
                 mem.now.set(step["at"].as_u64().unwrap());
 
                 opt(read_advice_for(
-                    &shell_view(s(&step["cmd"])),
-                    s(&step["stdout"]),
+                    &shell_view(text_of(&step["cmd"])),
+                    text_of(&step["stdout"]),
                     &mem,
                 ))
             })
@@ -150,8 +163,8 @@ fn the_read_store_matches() {
             .as_ref()
             .map_or(Value::Null, ReadState::to_json);
 
-        assert_eq!(Value::from(out), c["out"], "{}", c["run"]);
-        assert_eq!(state, c["state"], "{}", c["run"]);
+        assert_eq!(Value::from(out), case["out"], "{}", case["run"]);
+        assert_eq!(state, case["state"], "{}", case["run"]);
     }
 }
 
@@ -169,9 +182,9 @@ fn now_ms() -> u64 {
 fn repl_chains_match() {
     let tmp = tempfile::tempdir().unwrap();
 
-    for (n, c) in cases("chain").iter().enumerate() {
-        let dir = tmp.path().join(format!("chain{n}"));
-        let out: Vec<Value> = c["ops"]
+    for (number, case) in cases("chain").iter().enumerate() {
+        let dir = tmp.path().join(format!("chain{number}"));
+        let out: Vec<Value> = case["ops"]
             .as_array()
             .unwrap()
             .iter()
@@ -179,7 +192,7 @@ fn repl_chains_match() {
                 let ahead = op["ahead"].as_u64().unwrap_or(0);
 
                 opt(chain_advice_for(
-                    s(&op["event"]),
+                    text_of(&op["event"]),
                     op["tool"].as_str(),
                     &dir,
                     "w",
@@ -187,29 +200,29 @@ fn repl_chains_match() {
                 ))
             })
             .collect();
-        let size = fs::metadata(dir.join("w.chain")).map_or(Value::Null, |m| json!(m.len()));
+        let size = fs::metadata(dir.join("w.chain")).map_or(Value::Null, |item| json!(item.len()));
 
-        assert_eq!(Value::from(out), c["out"], "{}", c["ops"]);
-        assert_eq!(size, c["size"], "{}", c["ops"]);
+        assert_eq!(Value::from(out), case["out"], "{}", case["ops"]);
+        assert_eq!(size, case["size"], "{}", case["ops"]);
     }
 }
 
 #[test]
 fn comments_match() {
-    for c in cases("comments") {
-        let got = added_comments(s(&c["path"]), s(&c["patch"]));
+    for case in cases("comments") {
+        let got = added_comments(text_of(&case["path"]), text_of(&case["patch"]));
         let comments: Vec<Value> = got
             .comments
             .iter()
-            .map(|x| json!({"line": x.line, "text": x.text}))
+            .map(|comment| json!({"line": comment.line, "text": comment.text}))
             .collect();
 
         assert_eq!(
             json!({"comments": comments, "docs": got.docs}),
-            c["out"],
+            case["out"],
             "{} {}",
-            c["path"],
-            c["patch"]
+            case["path"],
+            case["patch"]
         );
     }
 }
@@ -220,12 +233,12 @@ fn zero_comments_match() {
     let root = fs::canonicalize(tmp.path()).unwrap();
     let text = root.display().to_string();
 
-    for (n, c) in cases("zero").iter().enumerate() {
-        let meta = root.join(format!("zero{n}"));
+    for (number, case) in cases("zero").iter().enumerate() {
+        let meta = root.join(format!("zero{number}"));
 
         fs::create_dir_all(meta.join("agent")).unwrap();
 
-        let out: Vec<Value> = c["ops"]
+        let out: Vec<Value> = case["ops"]
             .as_array()
             .unwrap()
             .iter()
@@ -238,11 +251,11 @@ fn zero_comments_match() {
                     drop(fs::remove_file(meta.join("agent/w.zero-comments.seen.json")));
                 }
 
-                let path = format!("{text}/w/{}", s(&op["rel"]));
+                let path = format!("{text}/w/{}", text_of(&op["rel"]));
                 let added = op["added"].as_array().unwrap();
                 let mut lines = vec![json!(" keep")];
 
-                lines.extend(added.iter().map(|a| json!(format!("+{}", s(a)))));
+                lines.extend(added.iter().map(|added| json!(format!("+{}", text_of(added)))));
 
                 let mut input = json!({
                     "tool_name": op["tool"].as_str().unwrap_or("Edit"),
@@ -254,24 +267,24 @@ fn zero_comments_match() {
                     input["tool_response"] = json!({"filePath": path, "structuredPatch": [{"oldStart": 1, "oldLines": 1, "newStart": 1, "newLines": 1 + added.len(), "lines": lines}]});
                 }
 
-                opt(zero_comments_advice(&root, &meta, "w", &input).map(|t| t.replace(&text, "<root>")))
+                opt(zero_comments_advice(&root, &meta, "w", &input).map(|advice| advice.replace(&text, "<root>")))
             })
             .collect();
 
-        assert_eq!(Value::from(out), c["out"], "{}", c["ops"]);
+        assert_eq!(Value::from(out), case["out"], "{}", case["ops"]);
     }
 }
 
 #[test]
 fn nearest_names_match() {
-    for c in cases("nearest") {
-        let entries = strings(&c["entries"]);
+    for case in cases("nearest") {
+        let entries = strings(&case["entries"]);
 
         assert_eq!(
-            opt(nearest(s(&c["name"]), &entries).map(str::to_owned)),
-            c["out"],
+            opt(nearest(text_of(&case["name"]), &entries).map(str::to_owned)),
+            case["out"],
             "{}",
-            c["name"]
+            case["name"]
         );
     }
 }
@@ -287,15 +300,15 @@ impl Model {
         self.files
             .iter()
             .chain(&self.dirs)
-            .map(|p| (*p).to_owned())
-            .chain((0..self.big).map(|i| format!("/w/ws/repo/big/f{i}.txt")))
+            .map(|path| (*path).to_owned())
+            .chain((0..self.big).map(|index| format!("/w/ws/repo/big/f{index}.txt")))
             .collect()
     }
 }
 
 impl PathFs for Model {
     fn exists(&self, path: &str) -> bool {
-        self.all().iter().any(|p| p == path) || (self.big > 0 && path == "/w/ws/repo/big")
+        self.all().iter().any(|known| known == path) || (self.big > 0 && path == "/w/ws/repo/big")
     }
 
     fn list(&self, path: &str) -> Vec<String> {
@@ -303,8 +316,8 @@ impl PathFs for Model {
 
         self.all()
             .iter()
-            .filter_map(|f| {
-                f.strip_prefix(&prefix)
+            .filter_map(|fmt| {
+                fmt.strip_prefix(&prefix)
                     .filter(|rest| !rest.contains('/'))
                     .map(str::to_owned)
             })
@@ -334,23 +347,23 @@ fn missing_paths_match() {
         big,
     };
 
-    for c in cases("missing") {
+    for case in cases("missing") {
         let scope = PathScope {
-            cwd: c["cwd"].as_str().unwrap_or("/w/ws").to_owned(),
+            cwd: case["cwd"].as_str().unwrap_or("/w/ws").to_owned(),
             roots: vec!["/w/ws".into(), "/w/ws/.tmp".into()],
             repos: vec!["/w/ws/repo".into()],
         };
         let got = missing_path(
-            s(&c["path"]),
+            text_of(&case["path"]),
             &scope,
-            &fs(usize::try_from(c["big"].as_u64().unwrap()).unwrap()),
+            &fs(usize::try_from(case["big"].as_u64().unwrap()).unwrap()),
         )
         .map_or(
             Value::Null,
-            |m| json!({"cause": m.cause.as_str(), "hint": m.hint}),
+            |item| json!({"cause": item.cause.as_str(), "hint": item.hint}),
         );
 
-        assert_eq!(got, c["out"], "{}", c["path"]);
+        assert_eq!(got, case["out"], "{}", case["path"]);
     }
 }
 

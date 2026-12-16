@@ -19,7 +19,7 @@ fn json_files(dir: &Path) -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = Vec::new();
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();
-        if path.extension().is_some_and(|x| x == "json") {
+        if path.extension().is_some_and(|ext| ext == "json") {
             files.push(path);
         }
     }
@@ -104,7 +104,7 @@ fn mcp_fixtures_are_json_rpc() {
         let fx = read_json(&path).unwrap();
         let replies = fx["expect"].as_array().unwrap();
         assert!(
-            replies.iter().all(|r| r["jsonrpc"] == "2.0"),
+            replies.iter().all(|reply| reply["jsonrpc"] == "2.0"),
             "{} holds JSON-RPC replies",
             path.display()
         );

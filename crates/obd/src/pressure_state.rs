@@ -82,16 +82,18 @@ pub fn reclaim_path(meta: &Path) -> PathBuf {
 pub fn parse_pressure_state(text: &str) -> PressureState {
     let mut state: PressureState = serde_json::from_str(text).unwrap_or_default();
     // a pid of 0 or 1 would signal a process group or init
-    for s in &mut state.asleep {
-        s.pids.retain(|p| *p > 1);
+    for stream in &mut state.asleep {
+        stream.pids.retain(|item| *item > 1);
     }
     state
 }
 
 #[must_use]
 pub fn read_pressure(meta: &Path) -> PressureState {
-    fs::read_to_string(pressure_path(meta))
-        .map_or_else(|_| PressureState::default(), |t| parse_pressure_state(&t))
+    fs::read_to_string(pressure_path(meta)).map_or_else(
+        |_| PressureState::default(),
+        |time| parse_pressure_state(&time),
+    )
 }
 
 fn write_atomic(file: &Path, text: &str) -> std::io::Result<()> {
@@ -107,7 +109,7 @@ pub fn write_pressure(meta: &Path, state: &PressureState) -> std::io::Result<()>
 pub fn read_reclaim(meta: &Path) -> ReclaimState {
     fs::read_to_string(reclaim_path(meta))
         .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
+        .and_then(|time| serde_json::from_str(&time).ok())
         .unwrap_or_default()
 }
 
@@ -121,7 +123,7 @@ pub fn resume_all(meta: &Path, cont: &dyn Fn(u32)) -> std::io::Result<Vec<String
     state
         .asleep
         .iter()
-        .flat_map(|s| s.pids.iter().copied())
+        .flat_map(|text| text.pids.iter().copied())
         .for_each(cont);
     if !state.asleep.is_empty() || !state.deprioritised.is_empty() {
         let kept = PressureState {
@@ -134,5 +136,5 @@ pub fn resume_all(meta: &Path, cont: &dyn Fn(u32)) -> std::io::Result<Vec<String
         };
         write_pressure(meta, &kept)?;
     }
-    Ok(state.asleep.into_iter().map(|s| s.ws).collect())
+    Ok(state.asleep.into_iter().map(|text| text.ws).collect())
 }

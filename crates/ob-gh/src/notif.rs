@@ -28,8 +28,8 @@ impl NotifSource for GhClient {
 }
 
 /// One conditional read: skipped while `X-Poll-Interval` has not elapsed. Never fails: a failed call is `Unusable`.
-pub async fn probe_notifs<S: NotifSource>(
-    source: &S,
+pub async fn probe_notifs<State: NotifSource>(
+    source: &State,
     state: &NotifState,
     watched: &BTreeSet<String>,
     now: u64,
@@ -38,9 +38,12 @@ pub async fn probe_notifs<S: NotifSource>(
         return NotifVerdict::Answer(NotifAnswer::Unchanged(state.clone()));
     }
     let (path, headers) = notif_request(state);
-    let headers: Vec<(&str, &str)> = headers.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let headers: Vec<(&str, &str)> = headers
+        .iter()
+        .map(|(key, value)| (*key, value.as_str()))
+        .collect();
     match source.get(&path, &headers).await {
         Ok(reply) => judge_notifs(&reply, state, watched, now),
-        Err(e) => NotifVerdict::Unusable(e.to_string()),
+        Err(err) => NotifVerdict::Unusable(err.to_string()),
     }
 }

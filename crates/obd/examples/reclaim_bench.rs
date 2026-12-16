@@ -25,12 +25,12 @@ const COUNT: usize = 2_000;
 fn rss_kib() -> u64 {
     std::fs::read_to_string("/proc/self/status")
         .ok()
-        .and_then(|s| {
-            s.lines()
-                .find_map(|l| l.strip_prefix("VmRSS:"))
-                .and_then(|v| v.split_whitespace().next().map(str::to_owned))
+        .and_then(|text| {
+            text.lines()
+                .find_map(|line| line.strip_prefix("VmRSS:"))
+                .and_then(|value| value.split_whitespace().next().map(str::to_owned))
         })
-        .and_then(|n| n.parse().ok())
+        .and_then(|count| count.parse().ok())
         .unwrap_or(0)
 }
 
@@ -66,9 +66,9 @@ fn main() {
         ..PressureState::default()
     };
     let mut times = Vec::with_capacity(COUNT);
-    for i in 0..WARMUP + COUNT {
-        let t = Instant::now();
-        let now = (i as f64).mul_add(20_000.0, 5_000_000.0);
+    for index in 0..WARMUP + COUNT {
+        let time = Instant::now();
+        let now = (index as f64).mul_add(20_000.0, 5_000_000.0);
         let plan = plan_reclaim(&ReclaimInput {
             groups: &groups,
             machine,
@@ -99,12 +99,12 @@ fn main() {
             hot: 3,
             ..PressureState::default()
         };
-        if i >= WARMUP {
-            times.push(t.elapsed().as_secs_f64() * 1e6);
+        if index >= WARMUP {
+            times.push(time.elapsed().as_secs_f64() * 1e6);
         }
     }
     times.sort_by(f64::total_cmp);
-    let pick = |p: f64| times[((times.len() as f64) * p) as usize - 1];
+    let pick = |item: f64| times[((times.len() as f64) * item) as usize - 1];
     println!(
         "reclaim pass decisions + state files: p50 {:.0} us, p95 {:.0} us, max {:.0} us over {COUNT}; rss {} KiB (+{} KiB)",
         pick(0.5),

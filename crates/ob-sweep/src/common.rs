@@ -25,8 +25,8 @@ pub fn is_orchestration_tab(name: &str) -> bool {
 
 /// Whether `w` is being removed in the background right now. A mark whose worker died (no live pid once the grace period is
 /// over) no longer counts, so a killed worker never hides a workspace for good.
-pub fn is_removing(w: &WorkspaceState, now: u64, alive: impl FnOnce(u64) -> bool) -> bool {
-    let Some(removing) = &w.removing else {
+pub fn is_removing(workspace: &WorkspaceState, now: u64, alive: impl FnOnce(u64) -> bool) -> bool {
+    let Some(removing) = &workspace.removing else {
         return false;
     };
     if let Some(pid) = removing.pid {
@@ -62,14 +62,14 @@ mod tests {
     use std::collections::BTreeMap;
 
     fn removing(pid: Option<u64>, since: &str) -> WorkspaceState {
-        let mut w = crate::sweep::tests_support::workspace(BTreeMap::new());
-        w.removing = Some(Removing {
+        let mut workspace = crate::sweep::tests_support::workspace(BTreeMap::new());
+        workspace.removing = Some(Removing {
             since: since.into(),
             cause: None,
             pid,
             extra: ob_proto::Extra::new(),
         });
-        w
+        workspace
     }
 
     #[rstest]
@@ -99,8 +99,8 @@ mod tests {
 
     #[test]
     fn no_mark_is_not_removing() {
-        let w = crate::sweep::tests_support::workspace(BTreeMap::new());
-        assert!(!is_removing(&w, 0, |_| true));
+        let workspace = crate::sweep::tests_support::workspace(BTreeMap::new());
+        assert!(!is_removing(&workspace, 0, |_| true));
     }
 
     #[rstest]

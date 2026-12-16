@@ -27,7 +27,7 @@ static COMMAND_TAG: LazyLock<Regex> =
 
 /// Whether the watch typed `prompt`.
 pub(crate) fn is_watch_prompt(prompt: Option<&str>) -> bool {
-    prompt.is_some_and(|p| p.contains(WATCH_MARKER))
+    prompt.is_some_and(|text| text.contains(WATCH_MARKER))
 }
 
 /// The goal a prompt states: a slash command first, else a watch task that is none of them (failed CI).
@@ -36,8 +36,8 @@ pub(crate) fn goal_of(prompt: Option<&str>) -> Option<&'static str> {
     let command = SLASH
         .find(prompt)
         .or_else(|| COMMAND_TAG.find(prompt))
-        .and_then(|m| group(&m, prompt, 1));
-    let by_command = command.and_then(|c| match c {
+        .and_then(|found| group(&found, prompt, 1));
+    let by_command = command.and_then(|text| match text {
         "resolve-feedback" => Some("resolving feedback"),
         "merge-main" => Some("resolving conflicts"),
         "ship-pr" => Some("shipping"),
@@ -81,9 +81,9 @@ pub(crate) fn clear_seen(meta: &Path, ws: &str) {
 
 fn file_stem(ws: &str) -> String {
     ws.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '@' | '-') {
-                c
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '@' | '-') {
+                ch
             } else {
                 '_'
             }
@@ -100,7 +100,7 @@ fn newest_lines(text: &str, bytes: usize) -> String {
     let mut size = 0;
     let mut kept: Vec<&str> = Vec::new();
 
-    for line in text.split('\n').filter(|l| !l.is_empty()).rev() {
+    for line in text.split('\n').filter(|line| !line.is_empty()).rev() {
         size += line.len() + 1;
 
         if size > bytes {
@@ -128,7 +128,9 @@ pub(crate) fn record_human_input(
     at: u64,
     keep: bool,
 ) -> std::io::Result<()> {
-    let Some(prompt) = prompt.filter(|p| !p.is_empty() && keep && !is_watch_prompt(Some(p))) else {
+    let Some(prompt) =
+        prompt.filter(|text| !text.is_empty() && keep && !is_watch_prompt(Some(text)))
+    else {
         return Ok(());
     };
     let dir = meta.join("human-input");
@@ -144,7 +146,7 @@ pub(crate) fn record_human_input(
     row.insert("chars".into(), js::utf16_len(prompt).into());
     row.insert("text".into(), text.into());
 
-    if let Some(session) = session.filter(|s| !s.is_empty()) {
+    if let Some(session) = session.filter(|text| !text.is_empty()) {
         row.insert("session".into(), cut(session, 80).into());
     }
 

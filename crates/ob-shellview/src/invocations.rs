@@ -139,9 +139,9 @@ fn split_on(re: &Regex, text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut last = 0;
 
-    for m in re.find_iter(text) {
-        out.push(text.get(last..m.start()).unwrap_or_default().to_owned());
-        last = m.end();
+    for found in re.find_iter(text) {
+        out.push(text.get(last..found.start()).unwrap_or_default().to_owned());
+        last = found.end();
     }
 
     out.push(text.get(last..).unwrap_or_default().to_owned());
@@ -167,9 +167,9 @@ fn segments_of(cmd: &str) -> Vec<Vec<String>> {
         .map(|part| {
             trim(part)
                 .split(is_ws)
-                .filter(|w| !w.is_empty())
-                .map(|w| replace_with(&EDGE_QUOTE, w, true, |_| String::new()))
-                .filter(|w| !w.is_empty())
+                .filter(|word| !word.is_empty())
+                .map(|word| replace_with(&EDGE_QUOTE, word, true, |_| String::new()))
+                .filter(|word| !word.is_empty())
                 .collect::<Vec<_>>()
         })
         .filter(|words| !words.is_empty())
@@ -178,9 +178,9 @@ fn segments_of(cmd: &str) -> Vec<Vec<String>> {
 
 /// `words` without its leading `VAR=value` assignments and `env` wrapper: (the assignments, the rest).
 fn strip_env(words: &[String]) -> (Vec<String>, Vec<String>) {
-    let start = words.iter().position(|w| !is_assignment(w));
-    let lead = start.map_or_else(|| words.to_vec(), |s| span(words, 0, s));
-    let rest = start.map_or_else(Vec::new, |s| tail(words, s));
+    let start = words.iter().position(|word| !is_assignment(word));
+    let lead = start.map_or_else(|| words.to_vec(), |at| span(words, 0, at));
+    let rest = start.map_or_else(Vec::new, |at| tail(words, at));
 
     if basename(rest.first().map_or("", String::as_str)) != "env" {
         return (lead, rest);
@@ -198,12 +198,16 @@ fn first_positional(words: &[String], from: usize, value_flags: &[&str]) -> usiz
         .iter()
         .enumerate()
         .skip(from)
-        .find(|(i, w)| {
-            let previous = if *i > from { words.get(i - 1) } else { None };
+        .find(|(index, word)| {
+            let previous = if *index > from {
+                words.get(index - 1)
+            } else {
+                None
+            };
 
-            !w.starts_with('-') && !previous.is_some_and(|p| has(value_flags, p))
+            !word.starts_with('-') && !previous.is_some_and(|prog| has(value_flags, prog))
         })
-        .map_or(words.len(), |(i, _)| i)
+        .map_or(words.len(), |(index, _)| index)
 }
 
 /// The words a wrapper runs as its command, or `None` when `program` is no such wrapper: `direnv exec <dir> cmd`, `overbridge shell [repo] -- cmd`
@@ -224,7 +228,7 @@ fn wrapped_command(program: &str, rest: &[String]) -> Option<Vec<String>> {
             return None;
         }
 
-        let exec = rest.iter().position(|w| w == "exec").unwrap_or(0);
+        let exec = rest.iter().position(|word| word == "exec").unwrap_or(0);
 
         return Some(tail(rest, first_positional(rest, exec + 1, &[]) + 1));
     }
@@ -232,8 +236,8 @@ fn wrapped_command(program: &str, rest: &[String]) -> Option<Vec<String>> {
     let flag = rest
         .iter()
         .enumerate()
-        .find(|(i, w)| *i > 0 && has(&COMMAND_FLAGS, w))
-        .map(|(i, _)| i);
+        .find(|(index, word)| *index > 0 && has(&COMMAND_FLAGS, word))
+        .map(|(index, _)| index);
 
     if let Some(flag) = flag {
         // the value is a command line (`--run "nx build"`) or, for nix develop, the program's own words
@@ -247,7 +251,7 @@ fn wrapped_command(program: &str, rest: &[String]) -> Option<Vec<String>> {
     }
 
     rest.iter()
-        .position(|w| w == "--")
+        .position(|word| word == "--")
         .map(|dash| tail(rest, dash + 1))
 }
 
@@ -280,8 +284,8 @@ fn shell_script(rest: &[String]) -> Option<&str> {
     let flag = rest
         .iter()
         .enumerate()
-        .find(|(i, w)| *i > 0 && is_match(&SHELL_C_FLAG, w))
-        .map(|(i, _)| i)?;
+        .find(|(index, word)| *index > 0 && is_match(&SHELL_C_FLAG, word))
+        .map(|(index, _)| index)?;
 
     rest.get(flag + 1).map(String::as_str)
 }
@@ -342,8 +346,8 @@ fn runner_of(argv: &[String], depth: usize) -> Option<String> {
         .map(String::as_str);
 
     match (program, sub) {
-        ("bun", Some("x")) | ("npm", Some("exec")) => sub.map(|s| format!("{program} {s}")),
-        (p, Some("dlx")) if p != "bun" => Some(format!("{p} dlx")),
+        ("bun", Some("x")) | ("npm", Some("exec")) => sub.map(|at| format!("{program} {at}")),
+        (prog, Some("dlx")) if prog != "bun" => Some(format!("{prog} dlx")),
         _ => None,
     }
 }
@@ -361,7 +365,10 @@ pub fn invocations(argv: &[String], depth: usize) -> Vec<Invocation> {
 
     if has(&SHELLS, program) {
         return shell_script(&rest).map_or_else(Vec::new, |script| {
-            segments_of(script).iter().flat_map(|w| unwrap(w)).collect()
+            segments_of(script)
+                .iter()
+                .flat_map(|word| unwrap(word))
+                .collect()
         });
     }
 
@@ -490,14 +497,14 @@ mod tests {
     fn runs(cmd: &str) -> Vec<(String, Vec<String>)> {
         command_invocations(cmd)
             .into_iter()
-            .map(|i| (i.program, i.args))
+            .map(|index| (index.program, index.args))
             .collect()
     }
 
     fn call(program: &str, args: &[&str]) -> (String, Vec<String>) {
         (
             program.to_owned(),
-            args.iter().map(|a| (*a).to_owned()).collect(),
+            args.iter().map(|arg| (*arg).to_owned()).collect(),
         )
     }
 
@@ -518,7 +525,7 @@ mod tests {
     #[case::bun_test("bun test a.ts", &[("bun test", &["a.ts"][..])])]
     #[case::substitution("echo $(nx test)", &[("echo", &[][..]), ("nx", &["test"][..])])]
     fn unwraps(#[case] cmd: &str, #[case] want: &[(&str, &[&str])]) {
-        let want: Vec<_> = want.iter().map(|(p, a)| call(p, a)).collect();
+        let want: Vec<_> = want.iter().map(|(prog, arg)| call(prog, arg)).collect();
 
         assert_eq!(runs(cmd), want);
     }

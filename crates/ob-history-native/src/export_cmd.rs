@@ -37,10 +37,12 @@ struct Args {
 /// The words after `stats export`, or none for an argument list the command rejects.
 fn parse(words: &[String]) -> Option<Args> {
     let mut args = Args::default();
-    let mut it = words.iter().flat_map(|w| match w.split_once('=') {
-        Some((flag, value)) if flag.starts_with("--") => vec![flag, value],
-        _ => vec![w.as_str()],
-    });
+    let mut it = words
+        .iter()
+        .flat_map(|ws_name| match ws_name.split_once('=') {
+            Some((flag, value)) if flag.starts_with("--") => vec![flag, value],
+            _ => vec![ws_name.as_str()],
+        });
 
     while let Some(word) = it.next() {
         match word {
@@ -97,7 +99,7 @@ fn run_gh(args: &[&str]) -> Option<String> {
 
 /// Write `text` to `path` by rename, so a reader never sees half a file; 0600 in a 0700 folder.
 fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
-    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+    if let Some(dir) = path.parent().filter(|dep| !dep.as_os_str().is_empty()) {
         std::fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -111,19 +113,19 @@ fn record_status(meta: &Path, path: &Path, offline: bool, started: f64, lines: u
     let file = meta.join("export").join("status.json");
     let before: Option<Value> = std::fs::read_to_string(&file)
         .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .filter(|v: &Value| {
-            v.get("v").and_then(Value::as_f64) == Some(1.0)
-                && v.get("path").is_some_and(Value::is_string)
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .filter(|value: &Value| {
+            value.get("v").and_then(Value::as_f64) == Some(1.0)
+                && value.get("path").is_some_and(Value::is_string)
                 && matches!(
-                    v.get("mode").and_then(Value::as_str),
+                    value.get("mode").and_then(Value::as_str),
                     Some("online" | "offline")
                 )
         });
     let online_at = if offline {
         before
             .as_ref()
-            .and_then(|v| v.get("onlineAt")?.as_f64())
+            .and_then(|value| value.get("onlineAt")?.as_f64())
             .map_or_else(|| Value::from(0), ob_history::num::num)
     } else {
         ob_history::num::num(started)
@@ -170,42 +172,42 @@ pub fn serve_export(
     let known = store::workspaces(&history);
 
     if let Some(ws) = flags.ws.as_deref()
-        && !known.iter().any(|w| w == ws)
+        && !known.iter().any(|word| word == ws)
     {
         return Served::failed(&format!("no history for {ws}"));
     }
-    let names: Vec<String> = flags.ws.as_ref().map_or(known, |w| vec![w.clone()]);
+    let names: Vec<String> = flags.ws.as_ref().map_or(known, |word| vec![word.clone()]);
     let settings = settings(root);
     let held = claims(meta).unwrap_or_default();
     let all: Vec<Vec<Record>> = names
         .iter()
-        .map(|n| store::read_records(&history, n, 0.0))
+        .map(|name| store::read_records(&history, name, 0.0))
         .collect();
     let linked: Vec<Option<Value>> = names
         .iter()
-        .map(|n| {
+        .map(|name| {
             let online: Option<Gh<'_>> = if flags.offline { None } else { Some(gh) };
 
-            links_of(meta, Some(n), now, slug, online, true)
-                .and_then(|v| v.into_iter().next())
-                .map(|(_, l)| l)
-                .or_else(|| crate::links::snapshot(meta, n))
+            links_of(meta, Some(name), now, slug, online, true)
+                .and_then(|value| value.into_iter().next())
+                .map(|(_, line)| line)
+                .or_else(|| crate::links::snapshot(meta, name))
         })
         .collect();
     let workspaces: Vec<Workspace<'_>> = names
         .iter()
         .zip(&all)
         .zip(&linked)
-        .map(|((n, records), l)| Workspace {
-            ws: n,
+        .map(|((name, records), line)| Workspace {
+            ws: name,
             all: records,
-            links: l.as_ref(),
+            links: line.as_ref(),
             idle: export::idle_of(
                 records,
-                l.as_ref(),
+                line.as_ref(),
                 now,
                 settings.idle_days,
-                held.iter().any(|c| &c.ws == n),
+                held.iter().any(|claim| &claim.ws == name),
             ),
         })
         .collect();
@@ -217,7 +219,7 @@ pub fn serve_export(
         prices: settings.prices.as_ref(),
         max_parallel: max_parallel(root, meta),
         now,
-        since: flags.hours.map(|h| h.mul_add(-3_600_000.0, now)),
+        since: flags.hours.map(|hunk| hunk.mul_add(-3_600_000.0, now)),
         generator: Some(generator),
         full_commands: flags.full_commands,
         usage: Some((&series, gap)),
@@ -225,8 +227,8 @@ pub fn serve_export(
     });
     let mut text = String::new();
 
-    for l in &lines {
-        text.push_str(&l.to_string());
+    for line in &lines {
+        text.push_str(&line.to_string());
         text.push('\n');
     }
 
@@ -242,8 +244,8 @@ pub fn serve_export(
         PathBuf::from,
     );
 
-    if let Err(e) = write_atomic(&path, &text) {
-        return Served::failed(&format!("cannot write {}: {e}", path.display()));
+    if let Err(entry) = write_atomic(&path, &text) {
+        return Served::failed(&format!("cannot write {}: {entry}", path.display()));
     }
 
     // a full export by hand replaces the live file, so its status must say so too
@@ -262,7 +264,7 @@ pub fn serve_export(
 pub fn serve_export_cli(argv: &[String], meta: &Path) -> Served {
     let version = std::env::var("OVERBRIDGE_VERSION")
         .ok()
-        .filter(|v| !v.is_empty())
+        .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "dev".to_owned());
 
     serve_export(

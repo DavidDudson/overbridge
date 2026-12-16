@@ -59,7 +59,7 @@ impl NotifAnswer {
     #[must_use]
     pub const fn state(&self) -> &NotifState {
         match self {
-            Self::Unchanged(s) | Self::Changed { state: s, .. } => s,
+            Self::Unchanged(name) | Self::Changed { state: name, .. } => name,
         }
     }
 }
@@ -77,10 +77,10 @@ pub enum NotifVerdict {
 #[must_use]
 pub fn notif_request(state: &NotifState) -> (String, Vec<(&'static str, String)>) {
     let mut headers = Vec::new();
-    if let Some(etag) = state.etag.as_ref().filter(|e| !e.is_empty()) {
+    if let Some(etag) = state.etag.as_ref().filter(|err| !err.is_empty()) {
         headers.push(("if-none-match", etag.clone()));
     }
-    if let Some(at) = state.last_modified.as_ref().filter(|e| !e.is_empty()) {
+    if let Some(at) = state.last_modified.as_ref().filter(|err| !err.is_empty()) {
         headers.push(("if-modified-since", at.clone()));
     }
     (
@@ -92,17 +92,17 @@ pub fn notif_request(state: &NotifState) -> (String, Vec<(&'static str, String)>
 fn poll_ms(reply: &RestReply) -> u64 {
     let secs = reply
         .header("x-poll-interval")
-        .and_then(|v| v.trim().parse::<u64>().ok())
-        .filter(|n| *n > 0)
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|count| *count > 0)
         .unwrap_or(DEFAULT_POLL_SECONDS);
     secs.min(MAX_POLL_SECONDS) * 1000
 }
 
 /// `slug#number` of a notification's subject, lower-cased.
 fn pr_key(repo: &str, subject_url: &str) -> Option<String> {
-    let (_, n) = subject_url.rsplit_once("/pulls/")?;
-    (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-        .then(|| format!("{}#{n}", repo.to_lowercase()))
+    let (_, count) = subject_url.rsplit_once("/pulls/")?;
+    (!count.is_empty() && count.bytes().all(|second| second.is_ascii_digit()))
+        .then(|| format!("{}#{count}", repo.to_lowercase()))
 }
 
 static PR_URL: LazyLock<Option<Regex>> =
@@ -115,12 +115,12 @@ pub fn watched_keys<'a>(urls: impl IntoIterator<Item = &'a str>) -> BTreeSet<Str
         return BTreeSet::new();
     };
     urls.into_iter()
-        .filter_map(|u| {
-            let c = re.captures(u)?;
+        .filter_map(|unit| {
+            let ch = re.captures(unit)?;
             Some(format!(
                 "{}#{}",
-                c.get(1)?.as_str().to_lowercase(),
-                c.get(2)?.as_str()
+                ch.get(1)?.as_str().to_lowercase(),
+                ch.get(2)?.as_str()
             ))
         })
         .collect()
@@ -142,8 +142,8 @@ pub fn judge_notifs(
         seen: state
             .seen
             .iter()
-            .filter(|(k, _)| watched.contains(*k))
-            .map(|(k, v)| (k.clone(), v.clone()))
+            .filter(|(kind, _)| watched.contains(*kind))
+            .map(|(kind, value)| (kind.clone(), value.clone()))
             .collect(),
         ..state.clone()
     };
@@ -162,18 +162,23 @@ pub fn judge_notifs(
     next.etag = reply.header("etag").map(str::to_owned);
     next.last_modified = reply.header("last-modified").map(str::to_owned);
     let mut prs: Vec<String> = Vec::new();
-    for n in list.iter().filter(|n| n.is_object()) {
-        let url = n
+    for count in list.iter().filter(|count| count.is_object()) {
+        let url = count
             .pointer("/subject/url")
             .and_then(Value::as_str)
             .unwrap_or("");
-        let repo = n.pointer("/repository/full_name").and_then(Value::as_str);
-        let key = n
+        let repo = count
+            .pointer("/repository/full_name")
+            .and_then(Value::as_str);
+        let key = count
             .get("subject")
-            .filter(|s| s.is_object())
+            .filter(|name| name.is_object())
             .zip(repo)
             .and_then(|(_, repo)| pr_key(repo, url));
-        let at = n.get("updated_at").and_then(Value::as_str).unwrap_or("");
+        let at = count
+            .get("updated_at")
+            .and_then(Value::as_str)
+            .unwrap_or("");
         let Some(key) = key else { continue };
         if !watched.contains(&key) || at <= state.seen.get(&key).map_or("", String::as_str) {
             continue;
@@ -205,8 +210,8 @@ pub fn notif_state_path(meta: &Path) -> PathBuf {
     meta.join("notif-probe.json")
 }
 
-fn text_of(o: &Map<String, Value>, key: &str) -> Option<String> {
-    o.get(key).and_then(Value::as_str).map(str::to_owned)
+fn text_of(opts: &Map<String, Value>, key: &str) -> Option<String> {
+    opts.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
 /// The stored state; a file that cannot be read starts over.
@@ -218,7 +223,7 @@ pub fn read_notif_state(meta: &Path) -> NotifState {
     let Ok(Value::Object(raw)) = serde_json::from_str::<Value>(&text) else {
         return NotifState::default();
     };
-    let number = |k: &str| raw.get(k).and_then(Value::as_u64).unwrap_or(0);
+    let number = |kind: &str| raw.get(kind).and_then(Value::as_u64).unwrap_or(0);
     NotifState {
         etag: text_of(&raw, "etag"),
         last_modified: text_of(&raw, "lastModified"),
@@ -228,9 +233,9 @@ pub fn read_notif_state(meta: &Path) -> NotifState {
         seen: raw
             .get("seen")
             .and_then(Value::as_object)
-            .map_or_default(|o| {
-                o.iter()
-                    .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+            .map_or_default(|opts| {
+                opts.iter()
+                    .filter_map(|(kind, value)| Some((kind.clone(), value.as_str()?.to_owned())))
                     .collect()
             }),
     }
@@ -241,27 +246,27 @@ pub fn read_notif_state(meta: &Path) -> NotifState {
 /// # Errors
 /// The I/O failure.
 pub fn write_notif_state(meta: &Path, state: &NotifState) -> std::io::Result<()> {
-    let mut o = Map::new();
-    if let Some(e) = &state.etag {
-        o.insert("etag".into(), Value::String(e.clone()));
+    let mut opts = Map::new();
+    if let Some(err) = &state.etag {
+        opts.insert("etag".into(), Value::String(err.clone()));
     }
-    if let Some(l) = &state.last_modified {
-        o.insert("lastModified".into(), Value::String(l.clone()));
+    if let Some(line) = &state.last_modified {
+        opts.insert("lastModified".into(), Value::String(line.clone()));
     }
-    o.insert("nextAt".into(), state.next_at.into());
-    o.insert("retryAt".into(), state.retry_at.into());
-    o.insert("realAt".into(), state.real_at.into());
-    o.insert(
+    opts.insert("nextAt".into(), state.next_at.into());
+    opts.insert("retryAt".into(), state.retry_at.into());
+    opts.insert("realAt".into(), state.real_at.into());
+    opts.insert(
         "seen".into(),
         Value::Object(
             state
                 .seen
                 .iter()
-                .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+                .map(|(kind, value)| (kind.clone(), Value::String(value.clone())))
                 .collect(),
         ),
     );
-    let text = serde_json::to_string(&Value::Object(o)).map_err(std::io::Error::other)?;
+    let text = serde_json::to_string(&Value::Object(opts)).map_err(std::io::Error::other)?;
     let path = notif_state_path(meta);
     let dir = path
         .parent()
@@ -278,7 +283,7 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         .create_new(true)
         .mode(0o600)
         .open(&tmp)
-        .and_then(|mut f| f.write_all(bytes))
+        .and_then(|mut file| file.write_all(bytes))
         .and_then(|()| std::fs::rename(&tmp, path));
 
     if written.is_err() {

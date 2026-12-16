@@ -62,7 +62,7 @@ pub fn append(meta: &Path, record: JobRecord, max_bytes: u64) -> io::Result<()> 
 
     if fs::metadata(&file)?.len() > max_bytes {
         let text = fs::read_to_string(&file)?;
-        let lines: Vec<&str> = text.lines().filter(|l| !l.is_empty()).collect();
+        let lines: Vec<&str> = text.lines().filter(|left| !left.is_empty()).collect();
         let kept = lines.get(lines.len() / 2..).unwrap_or_default();
         let mut out = kept.join("\n");
         out.push('\n');
@@ -97,8 +97,8 @@ pub fn timed(
         used,
     );
 
-    if let Err(e) = append(meta, row, JOB_HISTORY_MAX_BYTES) {
-        warn(&e);
+    if let Err(err) = append(meta, row, JOB_HISTORY_MAX_BYTES) {
+        warn(&err);
     }
 
     Some(code)
@@ -124,7 +124,7 @@ mod tests {
         fs::read_to_string(path(meta))
             .unwrap()
             .lines()
-            .map(|l| serde_json::from_str(l).unwrap())
+            .map(|left| serde_json::from_str(left).unwrap())
             .collect()
     }
 
@@ -177,7 +177,7 @@ mod tests {
         }
         let ats: Vec<u64> = rows(dir.path())
             .iter()
-            .map(|r| r["at"].as_u64().unwrap())
+            .map(|result| result["at"].as_u64().unwrap())
             .collect();
         assert_eq!(ats, [3, 4]);
     }
@@ -212,12 +212,12 @@ mod tests {
 
         let got: Vec<(String, String, i64, u64)> = rows(dir.path())
             .iter()
-            .map(|r| {
+            .map(|result| {
                 (
-                    r["job"].as_str().unwrap().to_owned(),
-                    r["outcome"].as_str().unwrap().to_owned(),
-                    r["exit"].as_i64().unwrap(),
-                    r["ms"].as_u64().unwrap(),
+                    result["job"].as_str().unwrap().to_owned(),
+                    result["outcome"].as_str().unwrap().to_owned(),
+                    result["exit"].as_i64().unwrap(),
+                    result["ms"].as_u64().unwrap(),
                 )
             })
             .collect();

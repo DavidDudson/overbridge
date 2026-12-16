@@ -41,32 +41,32 @@ pub enum Param<'a> {
 impl<'a> Param<'a> {
     pub fn name(&self) -> &'a str {
         match self {
-            Self::Positional(p) => &p.name,
-            Self::Flag(f) => &f.name,
+            Self::Positional(path) => &path.name,
+            Self::Flag(file) => &file.name,
         }
     }
 
     pub fn description(&self) -> &'a str {
         match self {
-            Self::Positional(p) => &p.description,
-            Self::Flag(f) => &f.description,
+            Self::Positional(path) => &path.description,
+            Self::Flag(file) => &file.description,
         }
     }
 
     pub fn example(&self) -> Option<&'a Json> {
         match self {
-            Self::Positional(p) => p.example.as_ref(),
-            Self::Flag(f) => f.example.as_ref(),
+            Self::Positional(path) => path.example.as_ref(),
+            Self::Flag(file) => file.example.as_ref(),
         }
     }
 
     pub const fn kind(&self) -> Kind {
         match self {
-            Self::Positional(p) if p.rest => Kind::List,
-            Self::Positional(p) if p.numeric => Kind::Id,
+            Self::Positional(path) if path.rest => Kind::List,
+            Self::Positional(path) if path.numeric => Kind::Id,
             Self::Positional(_) => Kind::String,
-            Self::Flag(f) => match f.kind {
-                FlagType::String if f.numeric => Kind::Id,
+            Self::Flag(file) => match file.kind {
+                FlagType::String if file.numeric => Kind::Id,
                 FlagType::String => Kind::String,
                 FlagType::Number => Kind::Number,
                 FlagType::Boolean => Kind::Boolean,
@@ -96,24 +96,24 @@ impl Spec {
 }
 
 /// A working value for `p`: its own example, else one by name.
-pub fn example_of(table: &Table, p: Param<'_>) -> Option<Json> {
-    p.example()
-        .or_else(|| table.examples.get(p.name()))
+pub fn example_of(table: &Table, path: Param<'_>) -> Option<Json> {
+    path.example()
+        .or_else(|| table.examples.get(path.name()))
         .cloned()
-        .or_else(|| (p.kind() == Kind::Boolean).then_some(Json::Bool(true)))
+        .or_else(|| (path.kind() == Kind::Boolean).then_some(Json::Bool(true)))
 }
 
 /// The arguments of a working call: every required one and every one with an example of its own.
 pub fn example_args(table: &Table, spec: &Spec) -> Json {
     let mut out = Vec::new();
 
-    for p in spec.params() {
-        let required = matches!(p, Param::Positional(q) if q.required);
+    for path in spec.params() {
+        let required = matches!(path, Param::Positional(query) if query.required);
 
-        if required || p.example().is_some() {
+        if required || path.example().is_some() {
             let value =
-                example_of(table, p).unwrap_or_else(|| Json::text(format!("<{}>", p.name())));
-            insert_pair(&mut out, String::from(p.name()), value);
+                example_of(table, path).unwrap_or_else(|| Json::text(format!("<{}>", path.name())));
+            insert_pair(&mut out, String::from(path.name()), value);
         }
     }
 
@@ -130,46 +130,46 @@ pub fn example_text(table: &Table, spec: &Spec) -> String {
 }
 
 /// An argument's description with its exact type and an example.
-pub fn describe_param(table: &Table, p: Param<'_>) -> String {
-    let example =
-        example_of(table, p).map_or_else(String::new, |e| format!(", e.g. {}", e.stringify()));
+pub fn describe_param(table: &Table, path: Param<'_>) -> String {
+    let example = example_of(table, path)
+        .map_or_else(String::new, |err| format!(", e.g. {}", err.stringify()));
 
-    format!("{} [{}{example}]", p.description(), p.kind().text())
+    format!("{} [{}{example}]", path.description(), path.kind().text())
 }
 
 /// A received value for an error message.
-fn show(v: Option<&Json>) -> String {
-    let text = v.map_or_else(|| String::from("undefined"), Json::stringify);
+fn show(val: Option<&Json>) -> String {
+    let text = val.map_or_else(|| String::from("undefined"), Json::stringify);
     let cut = if js::utf16_len(&text) > 60 {
         format!("{}...", js::utf16_prefix(&text, 57))
     } else {
         text
     };
 
-    match v {
+    match val {
         Some(Json::Arr(_) | Json::Obj(_)) => cut,
         other => format!("{cut} ({})", other.map_or("undefined", Json::type_name)),
     }
 }
 
 /// One word from a string or a number; none for anything else and for a blank string. `keep` leaves a string as sent, else it is trimmed.
-fn word_of(v: Option<&Json>, keep: bool) -> Option<String> {
-    match v? {
-        Json::Str(s) if js::trim(s).is_empty() => None,
-        Json::Str(s) => Some(if keep {
-            s.clone()
+fn word_of(val: Option<&Json>, keep: bool) -> Option<String> {
+    match val? {
+        Json::Str(string) if js::trim(string).is_empty() => None,
+        Json::Str(string) => Some(if keep {
+            string.clone()
         } else {
-            String::from(js::trim(s))
+            String::from(js::trim(string))
         }),
-        Json::Num(n) if n.is_finite() => Some(js::number_to_string(*n)),
+        Json::Num(count) if count.is_finite() => Some(js::number_to_string(*count)),
         _ => None,
     }
 }
 
 /// The words of a list argument: an array, or one string or number, split at commas and spaces. None when an item is no word.
-fn words_of(v: &Json) -> Option<Vec<String>> {
-    let single = std::slice::from_ref(v);
-    let items = match v {
+fn words_of(val: &Json) -> Option<Vec<String>> {
+    let single = std::slice::from_ref(val);
+    let items = match val {
         Json::Arr(items) => items.as_slice(),
         _ => single,
     };
@@ -177,9 +177,9 @@ fn words_of(v: &Json) -> Option<Vec<String>> {
 
     for item in items {
         match word_of(Some(item), false) {
-            Some(w) => out.extend(
-                w.split(|c: char| js::is_space(c) || c == ',')
-                    .filter(|p| !p.is_empty())
+            Some(work) => out.extend(
+                work.split(|ch: char| js::is_space(ch) || ch == ',')
+                    .filter(|path| !path.is_empty())
                     .map(String::from),
             ),
             None if matches!(item, Json::Str(_)) => {}
@@ -190,10 +190,10 @@ fn words_of(v: &Json) -> Option<Vec<String>> {
     Some(out)
 }
 
-const fn is_empty_value(v: Option<&Json>) -> bool {
-    match v {
+const fn is_empty_value(val: Option<&Json>) -> bool {
+    match val {
         None | Some(Json::Null) => true,
-        Some(Json::Str(s)) => s.is_empty(),
+        Some(Json::Str(string)) => string.is_empty(),
         Some(Json::Arr(items)) => items.is_empty(),
         Some(_) => false,
     }
@@ -204,65 +204,69 @@ type Bad<'a> = &'a dyn Fn(&str, &str, Option<&Json>) -> String;
 
 /// Add one flag to §argv§: nothing for an absent or false one, an error for one of the wrong shape.
 fn push_flag(
-    f: &Flag,
-    v: Option<&Json>,
+    file: &Flag,
+    val: Option<&Json>,
     argv: &mut Vec<String>,
     bad: Bad<'_>,
 ) -> Result<(), String> {
-    if matches!(v, None | Some(Json::Null | Json::Bool(false)))
-        || v.and_then(Json::as_str) == Some("")
+    if matches!(val, None | Some(Json::Null | Json::Bool(false)))
+        || val.and_then(Json::as_str) == Some("")
     {
         return Ok(());
     }
 
-    match f.kind {
+    match file.kind {
         FlagType::Boolean => {
-            if v.and_then(Json::as_str) == Some("false") {
+            if val.and_then(Json::as_str) == Some("false") {
                 return Ok(());
             }
 
-            if !(matches!(v, Some(Json::Bool(true))) || v.and_then(Json::as_str) == Some("true")) {
-                return Err(bad(&f.name, "true or false", v));
+            if !(matches!(val, Some(Json::Bool(true)))
+                || val.and_then(Json::as_str) == Some("true"))
+            {
+                return Err(bad(&file.name, "true or false", val));
             }
 
-            argv.push(format!("--{}", f.name));
+            argv.push(format!("--{}", file.name));
         }
         FlagType::List => {
-            let Some(words) = v.and_then(words_of) else {
-                return Err(bad(&f.name, Kind::List.text(), v));
+            let Some(words) = val.and_then(words_of) else {
+                return Err(bad(&file.name, Kind::List.text(), val));
             };
 
             if !words.is_empty() {
-                argv.push(format!("--{}", f.name));
+                argv.push(format!("--{}", file.name));
                 argv.push(words.join(","));
             }
         }
         FlagType::Number => {
-            let text = word_of(v, false)
-                .map(|w| w.strip_prefix('#').map_or_else(|| w.clone(), String::from));
+            let text = word_of(val, false).map(|work| {
+                work.strip_prefix('#')
+                    .map_or_else(|| work.clone(), String::from)
+            });
             // the CLI reads it with Number(), so ".5" and "1e2" stay accepted; a zero, negative or non-finite one is not a window
             let value = text.as_deref().map_or(f64::NAN, js::parse_number);
 
             let Some(text) = text.filter(|_| value > 0.0 && value.is_finite()) else {
-                let example = f.example.clone().unwrap_or(Json::Num(24.0));
+                let example = file.example.clone().unwrap_or(Json::Num(24.0));
                 let expected = format!(
                     "a positive number or numeric string, such as {}",
                     example.stringify()
                 );
 
-                return Err(bad(&f.name, &expected, v));
+                return Err(bad(&file.name, &expected, val));
             };
 
-            argv.push(format!("--{}", f.name));
+            argv.push(format!("--{}", file.name));
             argv.push(text);
         }
         FlagType::String => {
-            let Some(w) = word_of(v, !f.numeric) else {
-                return Err(bad(&f.name, "a non-empty string", v));
+            let Some(work) = word_of(val, !file.numeric) else {
+                return Err(bad(&file.name, "a non-empty string", val));
             };
 
-            argv.push(format!("--{}", f.name));
-            argv.push(w);
+            argv.push(format!("--{}", file.name));
+            argv.push(work);
         }
     }
 
@@ -271,34 +275,38 @@ fn push_flag(
 
 /// Add one positional to §tail§ (the words after the flags): an error for a missing required one or one of the wrong shape.
 fn push_positional(
-    p: &Positional,
-    v: Option<&Json>,
+    path: &Positional,
+    val: Option<&Json>,
     tail: &mut Vec<String>,
     bad: Bad<'_>,
     eg: &str,
 ) -> Result<(), String> {
-    let missing = || format!("missing {} ({}).{eg}", p.name, p.description);
+    let missing = || format!("missing {} ({}).{eg}", path.name, path.description);
 
-    if is_empty_value(v) {
-        return if p.required { Err(missing()) } else { Ok(()) };
+    if is_empty_value(val) {
+        return if path.required {
+            Err(missing())
+        } else {
+            Ok(())
+        };
     }
 
-    if p.rest {
-        let Some(words) = v.and_then(words_of) else {
-            let shape = if p.numeric {
+    if path.rest {
+        let Some(words) = val.and_then(words_of) else {
+            let shape = if path.numeric {
                 "numbers or strings"
             } else {
                 "strings"
             };
 
             return Err(bad(
-                &p.name,
+                &path.name,
                 &format!("an array of {shape}, or one string"),
-                v,
+                val,
             ));
         };
 
-        if p.required && words.is_empty() {
+        if path.required && words.is_empty() {
             return Err(missing());
         }
 
@@ -307,27 +315,27 @@ fn push_positional(
         return Ok(());
     }
 
-    let Some(w) = word_of(v, p.text || !p.numeric) else {
-        let expected = if p.numeric {
+    let Some(work) = word_of(val, path.text || !path.numeric) else {
+        let expected = if path.numeric {
             "a number or non-empty string"
         } else {
             "a non-empty string"
         };
 
-        return Err(bad(&p.name, expected, v));
+        return Err(bad(&path.name, expected, val));
     };
 
-    if p.text {
+    if path.text {
         tail.push(String::from("--"));
-        tail.push(w);
-    } else if js::trim_start(&w).starts_with('-') {
+        tail.push(work);
+    } else if js::trim_start(&work).starts_with('-') {
         return Err(format!(
             "{} must not start with -, got {}.{eg}",
-            p.name,
-            Json::Str(w).stringify()
+            path.name,
+            Json::Str(work).stringify()
         ));
     } else {
-        tail.push(w);
+        tail.push(work);
     }
 
     Ok(())
@@ -335,15 +343,15 @@ fn push_positional(
 
 /// The CLI argv a tool call runs, from §given§ (an object); or a message naming the value, the shape and a working call.
 pub fn to_argv(table: &Table, spec: &Spec, given: &Json) -> Result<Vec<String>, String> {
-    let known: Vec<&str> = spec.params().map(|p| p.name()).collect();
+    let known: Vec<&str> = spec.params().map(|path| path.name()).collect();
     let eg = format!(" Example: {}", example_text(table, spec));
-    let bad = |name: &str, expected: &str, v: Option<&Json>| {
-        format!("{name} must be {expected}, got {}.{eg}", show(v))
+    let bad = |name: &str, expected: &str, val: Option<&Json>| {
+        format!("{name} must be {expected}, got {}.{eg}", show(val))
     };
 
     if let Some(extra) = given
         .keys()
-        .find(|k| !known.contains(k) && (*k != "json" || !spec.json))
+        .find(|key| !known.contains(key) && (*key != "json" || !spec.json))
     {
         let takes = if known.is_empty() {
             format!("{} takes no arguments", spec.tool)
@@ -357,12 +365,12 @@ pub fn to_argv(table: &Table, spec: &Spec, given: &Json) -> Result<Vec<String>, 
     let mut cmd = spec.cli.clone();
     let mut tail = Vec::new();
 
-    for f in &spec.flags {
-        push_flag(f, given.get(&f.name), &mut cmd, &bad)?;
+    for file in &spec.flags {
+        push_flag(file, given.get(&file.name), &mut cmd, &bad)?;
     }
 
-    for p in &spec.positionals {
-        push_positional(p, given.get(&p.name), &mut tail, &bad, &eg)?;
+    for path in &spec.positionals {
+        push_positional(path, given.get(&path.name), &mut tail, &bad, &eg)?;
     }
 
     if spec.json {
@@ -383,7 +391,7 @@ fn is_usage_mistake(text: &str) -> bool {
         "no repo", "expected",
     ]
     .iter()
-    .any(|w| lower.contains(w))
+    .any(|work| lower.contains(work))
 }
 
 /// What a call that failed with `text` should tell the model: the message plus a hint and a working call when it was a usage mistake.
@@ -395,17 +403,17 @@ pub fn failure_text(table: &Table, spec: &Spec, text: &str) -> String {
     let hint = table
         .hints
         .iter()
-        .find(|h| h.tool == spec.tool && h.pattern.find(text).is_some())
-        .map(|h| h.hint.as_str());
+        .find(|head| head.tool == spec.tool && head.pattern.find(text).is_some())
+        .map(|head| head.hint.as_str());
     let mut out = String::from(text);
 
-    if let Some(h) = hint {
+    if let Some(head) = hint {
         out.push('\n');
-        out.push_str(h);
+        out.push_str(head);
     }
 
     if is_usage_mistake(text)
-        && !hint.is_some_and(|h| h.contains("for example"))
+        && !hint.is_some_and(|head| head.contains("for example"))
         && !text.contains("Example:")
     {
         out.push_str("\n Example: ");

@@ -41,8 +41,8 @@ impl Fake {
         self.calls.lock().unwrap().len()
     }
 
-    pub fn query_at(&self, i: usize) -> String {
-        self.calls.lock().unwrap()[i].0.clone()
+    pub fn query_at(&self, index: usize) -> String {
+        self.calls.lock().unwrap()[index].0.clone()
     }
 }
 
@@ -108,23 +108,23 @@ pub fn aliases(query: &str) -> Vec<u64> {
     query
         .split("issueOrPullRequest(number:")
         .skip(1)
-        .filter_map(|s| s.split(')').next()?.parse().ok())
+        .filter_map(|text| text.split(')').next()?.parse().ok())
         .collect()
 }
 
-pub fn issue_node(n: u64, state: &str) -> Value {
+pub fn issue_node(number: u64, state: &str) -> Value {
     json!({
-        "__typename": "Issue", "number": n, "title": format!("issue {n}"), "state": state,
-        "url": format!("https://x/{n}"), "labels": { "nodes": [{ "name": "bug" }] },
+        "__typename": "Issue", "number": number, "title": format!("issue {number}"), "state": state,
+        "url": format!("https://x/{number}"), "labels": { "nodes": [{ "name": "bug" }] },
         "closedAt": if state == "CLOSED" { json!("2026-01-02T03:04:05Z") } else { Value::Null },
-        "closedByPullRequestsReferences": { "nodes": [{ "number": 900 + n, "state": "MERGED" }] }
+        "closedByPullRequestsReferences": { "nodes": [{ "number": 900 + number, "state": "MERGED" }] }
     })
 }
 
-pub fn pr_node(n: u64, state: &str, checks: &str, sha: &str) -> Value {
+pub fn pr_node(number: u64, state: &str, checks: &str, sha: &str) -> Value {
     json!({
-        "__typename": "PullRequest", "number": n, "title": format!("pr {n}"), "state": state,
-        "url": format!("https://x/p{n}"), "isDraft": false, "headRefName": format!("b{n}"), "baseRefName": "main",
+        "__typename": "PullRequest", "number": number, "title": format!("pr {number}"), "state": state,
+        "url": format!("https://x/p{number}"), "isDraft": false, "headRefName": format!("b{number}"), "baseRefName": "main",
         "headRefOid": sha, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "reviewDecision": null,
         "labels": { "nodes": [] }, "closingIssuesReferences": { "nodes": [{ "number": 1 }] },
         "reviewThreads": { "nodes": [{ "isResolved": true }, { "isResolved": false }] },
@@ -139,13 +139,13 @@ pub fn world(
 ) -> impl Fn(&str, &Value) -> Result<Value, GhError> + Send + Sync + 'static {
     move |query, _| {
         let mut repo = serde_json::Map::new();
-        for n in aliases(query) {
+        for number in aliases(query) {
             let node = nodes
                 .iter()
-                .find(|v| v["number"] == n)
+                .find(|node| node["number"] == number)
                 .cloned()
                 .unwrap_or(Value::Null);
-            repo.insert(format!("i{n}"), node);
+            repo.insert(format!("i{number}"), node);
         }
         Ok(
             json!({ "data": { "rateLimit": { "cost": 1, "remaining": remaining, "resetAt": "2099-01-01T00:00:00Z" }, "repository": repo } }),

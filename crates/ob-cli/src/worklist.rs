@@ -43,7 +43,7 @@ impl Row {
     fn repos(&self) -> Vec<&str> {
         self.repos.as_ref().map_or_else(
             || vec![self.repo.as_str()],
-            |r| r.iter().map(String::as_str).collect(),
+            |result| result.iter().map(String::as_str).collect(),
         )
     }
 }
@@ -55,26 +55,27 @@ fn is_jira_key(id: &str) -> bool {
     };
     let mut chars = head.chars();
 
-    chars.next().is_some_and(|c| c.is_ascii_uppercase())
-        && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+    chars.next().is_some_and(|ch| ch.is_ascii_uppercase())
+        && chars.all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_')
         && !tail.is_empty()
-        && tail.bytes().all(|b| b.is_ascii_digit())
+        && tail.bytes().all(|second| second.is_ascii_digit())
 }
 
-fn strings(v: Option<&Value>) -> Option<Vec<String>> {
-    v?.as_array()?
+fn strings(value: Option<&Value>) -> Option<Vec<String>> {
+    value?
+        .as_array()?
         .iter()
-        .map(|s| s.as_str().map(str::to_owned))
+        .map(|state| state.as_str().map(str::to_owned))
         .collect()
 }
 
 /// A field that may be absent: Ok(None) when it is, Ok(Some) when it is present and `f` reads it, Err when it is present and
 /// `f` does not.
-fn optional<T>(
-    v: Option<&Value>,
-    f: impl Fn(&Value) -> Option<T>,
-) -> Result<Option<T>, Unreadable> {
-    v.map_or(Ok(None), |v| f(v).map(Some).ok_or(Unreadable))
+fn optional<Item>(
+    value: Option<&Value>,
+    func: impl Fn(&Value) -> Option<Item>,
+) -> Result<Option<Item>, Unreadable> {
+    value.map_or(Ok(None), |value| func(value).map(Some).ok_or(Unreadable))
 }
 
 /// A present field of the wrong type.
@@ -82,28 +83,31 @@ fn optional<T>(
 struct Unreadable;
 
 /// `isWorkRow`: a row with every field present of its type, else None.
-fn row_of(v: &Value) -> Option<Row> {
-    let o = v.as_object()?;
-    let text = |k: &str| o.get(k)?.as_str().map(str::to_owned);
-    let status = text("status").filter(|s| STATUSES.contains(&s.as_str()))?;
+fn row_of(value: &Value) -> Option<Row> {
+    let opts = value.as_object()?;
+    let text = |key_k: &str| opts.get(key_k)?.as_str().map(str::to_owned);
+    let status = text("status").filter(|state| STATUSES.contains(&state.as_str()))?;
 
-    let priority = optional(o.get("priority"), Value::as_i64).ok()?;
+    let priority = optional(opts.get("priority"), Value::as_i64).ok()?;
 
-    for k in ["parent", "epic", "epicTitle", "type"] {
-        optional(o.get(k), |s| s.as_str().map(str::to_owned)).ok()?;
+    for key_k in ["parent", "epic", "epicTitle", "type"] {
+        optional(opts.get(key_k), |state| state.as_str().map(str::to_owned)).ok()?;
     }
 
     Some(Row {
         repo: text("repo")?,
-        repos: optional(o.get("repos"), |r| strings(Some(r))).ok()?,
+        repos: optional(opts.get("repos"), |result| strings(Some(result))).ok()?,
         id: text("id")?,
         title: text("title")?,
         status,
-        labels: strings(o.get("labels"))?,
-        blocked_by: strings(o.get("blockedBy"))?,
-        parent: optional(o.get("parent"), |s| s.as_str().map(str::to_owned)).ok()?,
+        labels: strings(opts.get("labels"))?,
+        blocked_by: strings(opts.get("blockedBy"))?,
+        parent: optional(opts.get("parent"), |state| {
+            state.as_str().map(str::to_owned)
+        })
+        .ok()?,
         priority,
-        kind: optional(o.get("type"), |s| s.as_str().map(str::to_owned)).ok()?,
+        kind: optional(opts.get("type"), |state| state.as_str().map(str::to_owned)).ok()?,
         updated_at: {
             text("url")?;
             text("updatedAt")?
@@ -117,28 +121,30 @@ fn read_cache(path: &Path) -> Option<(Vec<Row>, Vec<String>)> {
     let Ok(text) = std::fs::read_to_string(path) else {
         return Some((Vec::new(), Vec::new()));
     };
-    let Ok(Value::Object(o)) = serde_json::from_str::<Value>(&text) else {
+    let Ok(Value::Object(opts)) = serde_json::from_str::<Value>(&text) else {
         return Some((Vec::new(), Vec::new()));
     };
-    let (Some(Value::Array(rows)), Some(Value::Array(notes))) = (o.get("rows"), o.get("notes"))
+    let (Some(Value::Array(rows)), Some(Value::Array(notes))) =
+        (opts.get("rows"), opts.get("notes"))
     else {
         return Some((Vec::new(), Vec::new()));
     };
     let notes = notes
         .iter()
-        .filter_map(|n| n.as_str().map(str::to_owned))
+        .filter_map(|count| count.as_str().map(str::to_owned))
         .collect();
     let mut kept = Vec::new();
 
-    for r in rows {
+    for result in rows {
         // a priority that is not an i64 (a float) is a valid row this cannot hold; leave the cache to TypeScript
-        if r.get("priority")
-            .is_some_and(|p| p.is_number() && !p.is_i64())
+        if result
+            .get("priority")
+            .is_some_and(|pred| pred.is_number() && !pred.is_i64())
         {
             return None;
         }
 
-        kept.extend(row_of(r));
+        kept.extend(row_of(result));
     }
 
     Some((kept, notes))
@@ -163,26 +169,26 @@ fn default_class(config: &Value) -> String {
 
     classes
         .iter()
-        .find(|c| c.get("default").and_then(Value::as_bool) == Some(true))
+        .find(|ch| ch.get("default").and_then(Value::as_bool) == Some(true))
         .or_else(|| classes.first())
-        .and_then(|c| c.get("name")?.as_str())
+        .and_then(|ch| ch.get("name")?.as_str())
         .unwrap_or("")
         .to_owned()
 }
 
 fn class_info(config: &Value, name: &str) -> Class {
     let classes = classes_of(config);
-    let named = |n: &str| {
+    let named = |count: &str| {
         classes
             .iter()
-            .position(|c| c.get("name").and_then(Value::as_str) == Some(n))
+            .position(|ch| ch.get("name").and_then(Value::as_str) == Some(count))
     };
     let at = named(name).unwrap_or_else(|| named(&default_class(config)).unwrap_or(0));
 
     Class {
         name: classes
             .get(at)
-            .and_then(|c| c.get("name")?.as_str())
+            .and_then(|ch| ch.get("name")?.as_str())
             .unwrap_or(name)
             .to_owned(),
         rank: at,
@@ -191,12 +197,12 @@ fn class_info(config: &Value, name: &str) -> Class {
 
 /// Whether a rule pattern matches; None when the pattern does not compile here (TypeScript judges it).
 fn matches(pattern: Option<&str>, values: &[&str]) -> Option<bool> {
-    let Some(p) = pattern else {
+    let Some(pred) = pattern else {
         return Some(true);
     };
-    let re = regress::Regex::new(p).ok()?;
+    let re = regress::Regex::new(pred).ok()?;
 
-    Some(values.iter().any(|v| re.find(v).is_some()))
+    Some(values.iter().any(|value| re.find(value).is_some()))
 }
 
 /// The class of a row under one repo's config.
@@ -210,7 +216,7 @@ fn queue_class(config: &Value, row: &Row) -> Option<Class> {
     let kind: Vec<&str> = row.kind.as_deref().into_iter().collect();
 
     for rule in rules {
-        let pat = |k: &str| rule.get(k).and_then(Value::as_str);
+        let pat = |key_k: &str| rule.get(key_k).and_then(Value::as_str);
 
         // a work row has no branch until it is started, so a branch rule never matches
         let hit = if pat("branch").is_some() {
@@ -242,8 +248,8 @@ fn load_queues(
     names: &HashSet<String>,
 ) -> Option<HashMap<String, Value>> {
     let text = match std::fs::read_to_string(env.root.join("repos.toml")) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(HashMap::new()),
+        Ok(ticket) => ticket,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Some(HashMap::new()),
         Err(_) => return None,
     };
     let data: toml::Table = toml::from_str(&text).ok()?;
@@ -267,7 +273,7 @@ fn load_queues(
 
         let bare = env.root.join(".bare").join(format!("{name}.git"));
         let branch = match spec.get("default_branch") {
-            Some(toml::Value::String(b)) if !b.is_empty() => Some(b.clone()),
+            Some(toml::Value::String(second)) if !second.is_empty() => Some(second.clone()),
             _ => git.symbolic_head(&bare),
         };
         let Some(branch) = branch else { continue };
@@ -299,7 +305,7 @@ fn committed(
     let file = format!("{name}:overbridge.yml");
     let raw = match git.show(bare, &format!("origin/{branch}:overbridge.yml")) {
         Some(text) => match parse_yaml(&text, &file) {
-            Ok(v) => Some(v),
+            Ok(value) => Some(value),
             Err(ConfigError::Defer(_)) => return Err(Deferred),
             Err(_) => return Ok(None),
         },
@@ -336,16 +342,16 @@ fn priority_of(labels: &[String]) -> i64 {
     let mut best = 9;
 
     for raw in labels {
-        let l = raw.to_lowercase();
-        let n = match l.as_str() {
+        let line = raw.to_lowercase();
+        let count = match line.as_str() {
             "p0" => Some(0),
             "p1" => Some(1),
             "p2" => Some(2),
             "p3" => Some(3),
             _ => {
-                let rest = l
+                let rest = line
                     .strip_prefix("priority")
-                    .map(|r| r.trim_start_matches([':', '/', ' ', '-']));
+                    .map(|result| result.trim_start_matches([':', '/', ' ', '-']));
 
                 match rest {
                     Some("critical") => Some(0),
@@ -357,8 +363,8 @@ fn priority_of(labels: &[String]) -> i64 {
             }
         };
 
-        if let Some(n) = n {
-            best = best.min(n);
+        if let Some(count) = count {
+            best = best.min(count);
         }
     }
 
@@ -366,34 +372,41 @@ fn priority_of(labels: &[String]) -> i64 {
 }
 
 fn rank(rows: &[Row], class_of: &dyn Fn(&Row) -> Option<Class>) -> Vec<Ranked> {
-    let by_key: HashMap<String, &Row> = rows.iter().map(|r| (r.key(), r)).collect();
-    let open: Vec<&Row> = rows.iter().filter(|r| r.status != "done").collect();
+    let by_key: HashMap<String, &Row> = rows.iter().map(|result| (result.key(), result)).collect();
+    let open: Vec<&Row> = rows
+        .iter()
+        .filter(|result| result.status != "done")
+        .collect();
     let mut fan_out: HashMap<&str, usize> = HashMap::new();
 
-    for r in &open {
-        for b in &r.blocked_by {
-            *fan_out.entry(b.as_str()).or_default() += 1;
+    for result in &open {
+        for second in &result.blocked_by {
+            *fan_out.entry(second.as_str()).or_default() += 1;
         }
     }
 
     let mut scored: Vec<Scored> = open
         .iter()
-        .map(|r| {
-            let key = r.key();
-            let ready = r.status == "todo"
-                && r.blocked_by
+        .map(|result| {
+            let key = result.key();
+            let ready = result.status == "todo"
+                && result
+                    .blocked_by
                     .iter()
-                    .all(|b| by_key.get(b).is_some_and(|x| x.status == "done"));
-            let prio = r.priority.unwrap_or_else(|| priority_of(&r.labels));
-            let class = class_of(r);
+                    .all(|second| by_key.get(second).is_some_and(|elem| elem.status == "done"));
+            let prio = result
+                .priority
+                .unwrap_or_else(|| priority_of(&result.labels));
+            let class = class_of(result);
             let unblocks = fan_out.get(key.as_str()).copied().unwrap_or(0);
-            let parent_busy = r
-                .parent
-                .as_ref()
-                .is_some_and(|p| by_key.get(p).is_some_and(|x| x.status == "in-progress"));
+            let parent_busy = result.parent.as_ref().is_some_and(|pred| {
+                by_key
+                    .get(pred)
+                    .is_some_and(|elem| elem.status == "in-progress")
+            });
             let first = if ready {
                 "ready"
-            } else if r.status == "in-progress" {
+            } else if result.status == "in-progress" {
                 "in progress"
             } else {
                 "waiting on blockers"
@@ -404,8 +417,8 @@ fn rank(rows: &[Row], class_of: &dyn Fn(&Row) -> Option<Class>) -> Vec<Ranked> {
                 reasons.push(format!("priority p{prio}"));
             }
 
-            if let Some(c) = &class {
-                reasons.push(format!("class {}", c.name));
+            if let Some(ch) = &class {
+                reasons.push(format!("class {}", ch.name));
             }
 
             if unblocks > 0 {
@@ -417,11 +430,11 @@ fn rank(rows: &[Row], class_of: &dyn Fn(&Row) -> Option<Class>) -> Vec<Ranked> {
             }
 
             Scored {
-                row: (*r).clone(),
+                row: (*result).clone(),
                 key,
                 ready,
                 prio,
-                class_rank: class.map_or(usize::MAX, |c| c.rank),
+                class_rank: class.map_or(usize::MAX, |ch| ch.rank),
                 unblocks,
                 parent_busy,
                 reasons,
@@ -429,26 +442,27 @@ fn rank(rows: &[Row], class_of: &dyn Fn(&Row) -> Option<Class>) -> Vec<Ranked> {
         })
         .collect();
 
-    scored.sort_by(|a, b| {
-        b.ready
-            .cmp(&a.ready)
-            .then(a.prio.cmp(&b.prio))
-            .then(a.class_rank.cmp(&b.class_rank))
-            .then(b.unblocks.cmp(&a.unblocks))
-            .then(b.parent_busy.cmp(&a.parent_busy))
-            .then_with(|| a.row.updated_at.cmp(&b.row.updated_at))
-            .then_with(|| a.key.cmp(&b.key))
+    scored.sort_by(|arg, second| {
+        second
+            .ready
+            .cmp(&arg.ready)
+            .then(arg.prio.cmp(&second.prio))
+            .then(arg.class_rank.cmp(&second.class_rank))
+            .then(second.unblocks.cmp(&arg.unblocks))
+            .then(second.parent_busy.cmp(&arg.parent_busy))
+            .then_with(|| arg.row.updated_at.cmp(&second.row.updated_at))
+            .then_with(|| arg.key.cmp(&second.key))
     });
 
     scored
         .into_iter()
         .enumerate()
-        .map(|(i, s)| Ranked {
-            rank: i + 1,
-            ready: s.ready,
-            row: s.row,
-            key: s.key,
-            reasons: s.reasons,
+        .map(|(idx, state)| Ranked {
+            rank: idx + 1,
+            ready: state.ready,
+            row: state.row,
+            key: state.key,
+            reasons: state.reasons,
         })
         .collect()
 }
@@ -460,8 +474,10 @@ pub fn show(env: &Env, git: &dyn Git, args: &[&str]) -> Option<String> {
     }
 
     let (rows, notes) = read_cache(&env.meta().join("worklist.json"))?;
-    let ascii = rows.iter().all(|r| {
-        r.key().is_ascii() && r.updated_at.is_ascii() && r.blocked_by.iter().all(|b| b.is_ascii())
+    let ascii = rows.iter().all(|result| {
+        result.key().is_ascii()
+            && result.updated_at.is_ascii()
+            && result.blocked_by.iter().all(|second| second.is_ascii())
     });
 
     if !ascii {
@@ -470,7 +486,7 @@ pub fn show(env: &Env, git: &dyn Git, args: &[&str]) -> Option<String> {
 
     let names: HashSet<String> = rows
         .iter()
-        .flat_map(|r| r.repos().into_iter().map(str::to_owned))
+        .flat_map(|result| result.repos().into_iter().map(str::to_owned))
         .collect();
     let queues = if rows.is_empty() {
         HashMap::new()
@@ -489,11 +505,11 @@ pub fn show(env: &Env, git: &dyn Git, args: &[&str]) -> Option<String> {
             }
         }
 
-        classes.insert(row, found.into_iter().min_by_key(|c| c.rank));
+        classes.insert(row, found.into_iter().min_by_key(|ch| ch.rank));
     }
 
-    let ranked = rank(&rows, &|r| {
-        classes.get(&std::ptr::from_ref(r)).cloned().flatten()
+    let ranked = rank(&rows, &|result| {
+        classes.get(&std::ptr::from_ref(result)).cloned().flatten()
     });
 
     let mut out = String::new();
@@ -502,27 +518,27 @@ pub fn show(env: &Env, git: &dyn Git, args: &[&str]) -> Option<String> {
         out.push_str("nothing assigned to you\n");
     }
 
-    for r in &ranked {
-        let status = if r.ready {
+    for result in &ranked {
+        let status = if result.ready {
             "ready"
         } else {
-            r.row.status.as_str()
+            result.row.status.as_str()
         };
         let fields = [
-            r.rank.to_string(),
+            result.rank.to_string(),
             status.to_owned(),
-            r.key.clone(),
-            r.row.title.clone(),
-            r.reasons.join(", "),
+            result.key.clone(),
+            result.row.title.clone(),
+            result.reasons.join(", "),
         ];
 
         out.push_str(&fields.join("\t"));
         out.push('\n');
     }
 
-    for n in &notes {
+    for count in &notes {
         out.push_str("note: ");
-        out.push_str(n);
+        out.push_str(count);
         out.push('\n');
     }
 

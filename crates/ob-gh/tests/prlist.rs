@@ -35,37 +35,36 @@ fn parsed(text: &str) -> Value {
 fn probes_read_as_the_typescript_ones_do() {
     for case in fixtures()["probes"].as_array().unwrap() {
         let got = match parse_probe(&parsed(case["reply"].as_str().unwrap())) {
-            Ok(p) => json!({ "ok": { "signature": p.signature, "count": p.count } }),
-            Err(e) => json!({ "error": e }),
+            Ok(parsed) => json!({ "ok": { "signature": parsed.signature, "count": parsed.count } }),
+            Err(err) => json!({ "error": err }),
         };
         assert_eq!(got, case["expected"], "{}", case["name"]);
     }
 }
 
-fn state_json(s: &NotifState) -> Value {
-    let mut o =
-        json!({ "nextAt": s.next_at, "retryAt": s.retry_at, "realAt": s.real_at, "seen": s.seen });
-    if let Some(e) = &s.etag {
-        o["etag"] = json!(e);
+fn state_json(notif_state: &NotifState) -> Value {
+    let mut owner = json!({ "nextAt": notif_state.next_at, "retryAt": notif_state.retry_at, "realAt": notif_state.real_at, "seen": notif_state.seen });
+    if let Some(err) = &notif_state.etag {
+        owner["etag"] = json!(err);
     }
-    if let Some(l) = &s.last_modified {
-        o["lastModified"] = json!(l);
+    if let Some(last_modified) = &notif_state.last_modified {
+        owner["lastModified"] = json!(last_modified);
     }
-    o
+    owner
 }
 
-fn state_of(v: &Value) -> NotifState {
+fn state_of(value: &Value) -> NotifState {
     NotifState {
-        etag: v["etag"].as_str().map(str::to_owned),
-        last_modified: v["lastModified"].as_str().map(str::to_owned),
-        next_at: v["nextAt"].as_u64().unwrap(),
-        retry_at: v["retryAt"].as_u64().unwrap(),
-        real_at: v["realAt"].as_u64().unwrap(),
-        seen: v["seen"]
+        etag: value["etag"].as_str().map(str::to_owned),
+        last_modified: value["lastModified"].as_str().map(str::to_owned),
+        next_at: value["nextAt"].as_u64().unwrap(),
+        retry_at: value["retryAt"].as_u64().unwrap(),
+        real_at: value["realAt"].as_u64().unwrap(),
+        seen: value["seen"]
             .as_object()
             .unwrap()
             .iter()
-            .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_owned()))
+            .map(|(key, value)| (key.clone(), value.as_str().unwrap().to_owned()))
             .collect(),
     }
 }
@@ -73,27 +72,27 @@ fn state_of(v: &Value) -> NotifState {
 #[test]
 fn notification_replies_are_judged_as_the_typescript_code_does() {
     for case in fixtures()["verdicts"].as_array().unwrap() {
-        let r = &case["reply"];
+        let reply_json = &case["reply"];
         let reply = RestReply {
-            status: u16::try_from(r["status"].as_u64().unwrap()).unwrap(),
-            headers: r["headers"]
+            status: u16::try_from(reply_json["status"].as_u64().unwrap()).unwrap(),
+            headers: reply_json["headers"]
                 .as_array()
                 .unwrap()
                 .iter()
-                .map(|h| {
+                .map(|head| {
                     (
-                        h[0].as_str().unwrap().to_lowercase(),
-                        h[1].as_str().unwrap().to_owned(),
+                        head[0].as_str().unwrap().to_lowercase(),
+                        head[1].as_str().unwrap().to_owned(),
                     )
                 })
                 .collect(),
-            body: r["body"].as_str().unwrap().to_owned(),
+            body: reply_json["body"].as_str().unwrap().to_owned(),
         };
         let watched: BTreeSet<String> = case["watched"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|w| w.as_str().unwrap().to_owned())
+            .map(|word| word.as_str().unwrap().to_owned())
             .collect();
         let got = match judge_notifs(
             &reply,
@@ -101,8 +100,8 @@ fn notification_replies_are_judged_as_the_typescript_code_does() {
             &watched,
             case["now"].as_u64().unwrap(),
         ) {
-            NotifVerdict::Answer(NotifAnswer::Unchanged(s)) => {
-                json!({ "kind": "unchanged", "state": state_json(&s) })
+            NotifVerdict::Answer(NotifAnswer::Unchanged(signature)) => {
+                json!({ "kind": "unchanged", "state": state_json(&signature) })
             }
             NotifVerdict::Answer(NotifAnswer::Changed { state, prs }) => {
                 json!({ "kind": "changed", "state": state_json(&state), "prs": prs })
@@ -115,18 +114,18 @@ fn notification_replies_are_judged_as_the_typescript_code_does() {
 
 #[test]
 fn watched_pr_urls_read_as_the_typescript_ones_do() {
-    let f = fixtures();
-    let urls: Vec<&str> = f["watched"]["urls"]
+    let fixture_set = fixtures();
+    let urls: Vec<&str> = fixture_set["watched"]["urls"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|u| u.as_str().unwrap())
+        .map(|url| url.as_str().unwrap())
         .collect();
-    let mut want: Vec<String> = f["watched"]["expected"]
+    let mut want: Vec<String> = fixture_set["watched"]["expected"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|k| k.as_str().unwrap().to_owned())
+        .map(|key| key.as_str().unwrap().to_owned())
         .collect();
     want.sort();
     assert_eq!(watched_keys(urls).into_iter().collect::<Vec<_>>(), want);
@@ -134,34 +133,34 @@ fn watched_pr_urls_read_as_the_typescript_ones_do() {
 
 #[test]
 fn mentions_are_found_as_the_typescript_code_finds_them() {
-    let f = fixtures();
-    for case in f["mentions"].as_array().unwrap() {
+    let fixture_set = fixtures();
+    for case in fixture_set["mentions"].as_array().unwrap() {
         let got = mentions_user(
             case["body"].as_str().unwrap(),
             case["login"].as_str().unwrap(),
         );
         assert_eq!(got, case["expected"].as_bool().unwrap(), "{}", case["name"]);
     }
-    for case in f["mentionReplies"].as_array().unwrap() {
+    for case in fixture_set["mentionReplies"].as_array().unwrap() {
         let urls: Vec<String> = case["urls"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|u| u.as_str().unwrap().to_owned())
+            .map(|url| url.as_str().unwrap().to_owned())
             .collect();
         let got = match parse_mention_reply(
             &parsed(case["reply"].as_str().unwrap()),
             &urls,
             case["me"].as_str().unwrap(),
         ) {
-            Ok(m) => {
-                json!({ "ok": m.into_iter().map(|(u, at)| json!([u, at])).collect::<Vec<_>>() })
+            Ok(mentions) => {
+                json!({ "ok": mentions.into_iter().map(|(url, at)| json!([url, at])).collect::<Vec<_>>() })
             }
-            Err(e) => json!({ "error": e }),
+            Err(err) => json!({ "error": err }),
         };
         assert_eq!(got, case["expected"], "{}", case["name"]);
     }
-    for case in f["github"].as_array().unwrap() {
+    for case in fixture_set["github"].as_array().unwrap() {
         assert_eq!(
             is_github_item(case["url"].as_str().unwrap()),
             case["expected"].as_bool().unwrap(),
@@ -173,33 +172,33 @@ fn mentions_are_found_as_the_typescript_code_finds_them() {
 
 #[test]
 fn queries_and_searches_are_the_typescript_text() {
-    let t = &fixtures()["text"];
-    assert_eq!(PROBE_QUERY, t["probeQuery"].as_str().unwrap());
-    for c in t["mentionQuery"].as_array().unwrap() {
+    let text = &fixtures()["text"];
+    assert_eq!(PROBE_QUERY, text["probeQuery"].as_str().unwrap());
+    for case in text["mentionQuery"].as_array().unwrap() {
         assert_eq!(
-            mention_query(usize::try_from(c["count"].as_u64().unwrap()).unwrap()),
-            c["expected"].as_str().unwrap()
+            mention_query(usize::try_from(case["count"].as_u64().unwrap()).unwrap()),
+            case["expected"].as_str().unwrap()
         );
     }
-    for c in t["searchQuery"].as_array().unwrap() {
-        let orgs: Vec<String> = c["orgs"]
+    for case in text["searchQuery"].as_array().unwrap() {
+        let orgs: Vec<String> = case["orgs"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|o| o.as_str().unwrap().to_owned())
+            .map(|org| org.as_str().unwrap().to_owned())
             .collect();
-        assert_eq!(search_query(&orgs), c["expected"].as_str().unwrap());
+        assert_eq!(search_query(&orgs), case["expected"].as_str().unwrap());
     }
-    for c in t["searchString"].as_array().unwrap() {
+    for case in text["searchString"].as_array().unwrap() {
         assert_eq!(
-            review_search_string(c["login"].as_str().unwrap(), c["org"].as_str()),
-            c["expected"].as_str().unwrap()
+            review_search_string(case["login"].as_str().unwrap(), case["org"].as_str()),
+            case["expected"].as_str().unwrap()
         );
     }
-    for c in t["pageSizes"].as_array().unwrap() {
+    for case in text["pageSizes"].as_array().unwrap() {
         assert_eq!(
-            page_size_for(usize::try_from(c["count"].as_u64().unwrap()).unwrap()),
-            usize::try_from(c["expected"].as_u64().unwrap()).unwrap()
+            page_size_for(usize::try_from(case["count"].as_u64().unwrap()).unwrap()),
+            usize::try_from(case["expected"].as_u64().unwrap()).unwrap()
         );
     }
     let probes = [
@@ -212,15 +211,18 @@ fn queries_and_searches_are_the_typescript_text() {
             count: 2,
         },
     ];
-    assert_eq!(combined_signature(&probes), t["combined"].as_str().unwrap());
+    assert_eq!(
+        combined_signature(&probes),
+        text["combined"].as_str().unwrap()
+    );
 }
 
 const NOW: u64 = 10_000_000;
 const MIN: u64 = 60_000;
 const SEARCH: &str = "is:pr is:open author:@me sort:updated-desc";
 
-fn row(n: u64) -> Value {
-    json!({ "repo": "o/r", "number": n, "url": format!("https://github.com/o/r/pull/{n}") })
+fn row(number: u64) -> Value {
+    json!({ "repo": "o/r", "number": number, "url": format!("https://github.com/o/r/pull/{number}") })
 }
 
 fn read_cache(rows: Vec<Value>, signature: &str, full_ago: u64) -> PrListCache {
@@ -307,12 +309,12 @@ impl PrListDeps for Deps {
     async fn login(&self) -> Result<String, String> {
         self.0.login.lock().unwrap().clone()
     }
-    async fn probe(&self, q: &str, forced: bool) -> Result<Probe, String> {
-        self.0.note(format!("probe:{q}:{forced}"));
-        let n = self.0.probes.fetch_add(1, Ordering::SeqCst);
+    async fn probe(&self, query: &str, forced: bool) -> Result<Probe, String> {
+        self.0.note(format!("probe:{query}:{forced}"));
+        let number = self.0.probes.fetch_add(1, Ordering::SeqCst);
         tokio::time::sleep(Duration::from_millis(5)).await;
-        let scripted = self.0.sigs.lock().unwrap().get(q).cloned();
-        let (signature, count) = scripted.unwrap_or_else(|| (format!("S{n}"), 3));
+        let scripted = self.0.sigs.lock().unwrap().get(query).cloned();
+        let (signature, count) = scripted.unwrap_or_else(|| (format!("S{number}"), 3));
         Ok(Probe { signature, count })
     }
     async fn notifs(
@@ -387,11 +389,11 @@ fn seed(fake: &Fake, kind: PrListKind, cache: PrListCache) {
     fake.cache.lock().unwrap().insert(kind.name(), cache);
 }
 
-fn script(fake: &Fake, q: &str, signature: &str, count: usize) {
+fn script(fake: &Fake, query: &str, signature: &str, count: usize) {
     fake.sigs
         .lock()
         .unwrap()
-        .insert(q.into(), (signature.into(), count));
+        .insert(query.into(), (signature.into(), count));
 }
 
 fn probe_event(forced: bool) -> String {
@@ -514,7 +516,10 @@ async fn reads_in_full_when_asked_or_old_or_changed_or_failed_or_hinted() {
         fake.hinted.store(hinted, Ordering::SeqCst);
         seed(&fake, PrListKind::Prs, cache);
         refresh_prlist(&deps, PrListKind::Prs, NOW, force).await;
-        let read = fake.events().iter().any(|e| e.starts_with("read_full"));
+        let read = fake
+            .events()
+            .iter()
+            .any(|event| event.starts_with("read_full"));
         assert_eq!(read, full, "{name}");
         if force {
             assert!(
@@ -554,8 +559,8 @@ fn rows_are_kept_only_while_probe_age_and_health_agree() {
             false,
         ),
     ];
-    for (i, (cache, sig, now, want)) in table.into_iter().enumerate() {
-        assert_eq!(keep_rows(&cache, sig, now), want, "case {i}");
+    for (index, (cache, sig, now, want)) in table.into_iter().enumerate() {
+        assert_eq!(keep_rows(&cache, sig, now), want, "case {index}");
     }
 }
 
@@ -673,7 +678,10 @@ async fn an_unusable_feed_backs_off_ten_minutes_and_the_old_probe_runs() {
     fake.log.lock().unwrap().clear();
     refresh_prlist(&deps, PrListKind::Prs, NOW + MIN, false).await;
     assert!(
-        !fake.events().iter().any(|e| e.starts_with("notifs")),
+        !fake
+            .events()
+            .iter()
+            .any(|event| event.starts_with("notifs")),
         "no feed call while backing off"
     );
 }
@@ -695,7 +703,10 @@ async fn the_feed_is_not_asked_when_off_or_when_it_cannot_match_every_open_pr() 
         seed(&fake, PrListKind::Prs, read_cache(rows, "S", MIN));
         refresh_prlist(&deps, PrListKind::Prs, NOW, false).await;
         assert!(
-            !fake.events().iter().any(|e| e.starts_with("notifs")),
+            !fake
+                .events()
+                .iter()
+                .any(|event| event.starts_with("notifs")),
             "{name}"
         );
     }
@@ -777,7 +788,12 @@ async fn probes_in_an_hour(conditional: bool) -> (usize, usize) {
         refresh_prlist(&deps, PrListKind::Prs, NOW + tick * 30_000, false).await;
     }
     let events = fake.events();
-    let count = |p: &str| events.iter().filter(|e| e.starts_with(p)).count();
+    let count = |prefix: &str| {
+        events
+            .iter()
+            .filter(|event| event.starts_with(prefix))
+            .count()
+    };
     (count("probe:"), count("read_full:"))
 }
 
@@ -845,12 +861,12 @@ fn svc() -> (PrListService<Deps>, Arc<Fake>) {
 #[tokio::test(start_paused = true)]
 async fn callers_together_share_one_refresh_then_the_ttl_answers() {
     let (svc, fake) = svc();
-    let (a, b) = tokio::join!(
+    let (first, second) = tokio::join!(
         svc.refresh(PrListKind::Prs, false),
         svc.refresh(PrListKind::Prs, false)
     );
     assert_eq!(
-        (a.unwrap().0, b.unwrap().0),
+        (first.unwrap().0, second.unwrap().0),
         (Served::Fresh, Served::Shared)
     );
     assert_eq!(fake.probes.load(Ordering::SeqCst), 1);

@@ -24,7 +24,9 @@ pub fn system_clock() -> Clock {
     Arc::new(|| {
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+            .map_or(0, |duration| {
+                u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+            })
     })
 }
 
@@ -40,19 +42,19 @@ const LIMITED: [&str; 4] = [
 #[must_use]
 pub fn is_rate_limited(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
-    if LIMITED.iter().any(|p| lower.contains(p)) {
+    if LIMITED.iter().any(|part| lower.contains(part)) {
         return true;
     }
     let bytes = lower.as_bytes();
     lower.match_indices("rate_limited").any(|(at, word)| {
-        let before = at.checked_sub(1).and_then(|i| bytes.get(i));
+        let before = at.checked_sub(1).and_then(|index| bytes.get(index));
         let after = bytes.get(at + word.len());
-        !before.is_some_and(|b| is_word(*b)) && !after.is_some_and(|b| is_word(*b))
+        !before.is_some_and(|byte| is_word(*byte)) && !after.is_some_and(|byte| is_word(*byte))
     })
 }
 
-const fn is_word(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_'
+const fn is_word(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
 /// Secondary and abuse limits apply to every GitHub API, whichever budget the call spent.
@@ -126,8 +128,8 @@ pub struct RateGate {
 }
 
 impl std::fmt::Debug for RateGate {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RateGate")
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fmt.debug_struct("RateGate")
             .field("state", &self.lock())
             .finish()
     }
@@ -151,25 +153,25 @@ impl RateGate {
         (self.clock)()
     }
 
-    fn paused_text(s: &State) -> String {
+    fn paused_text(state: &State) -> String {
         format!(
             "GitHub rate limit reached: gh calls paused until {}, showing cached data",
-            clock_text(s.until_ms)
+            clock_text(state.until_ms)
         )
     }
 
     /// Why GitHub calls are paused, worded for the pane's message row; `None` when they are not.
     #[must_use]
     pub fn message(&self) -> Option<String> {
-        let s = self.lock();
-        (self.now() < s.until_ms).then(|| Self::paused_text(&s))
+        let state = self.lock();
+        (self.now() < state.until_ms).then(|| Self::paused_text(&state))
     }
 
     /// Why REST reads are paused too; `None` when there is no pause or only GraphQL's budget ran out.
     #[must_use]
     pub fn rest_message(&self) -> Option<String> {
-        let s = self.lock();
-        (!s.rest_open && self.now() < s.until_ms).then(|| Self::paused_text(&s))
+        let state = self.lock();
+        (!state.rest_open && self.now() < state.until_ms).then(|| Self::paused_text(&state))
     }
 
     /// Whether a forced refresh (the user's `r`) may call GitHub now. Always, outside a pause. Inside one, the first
@@ -177,14 +179,14 @@ impl RateGate {
     /// cannot keep calling into the limit.
     #[must_use]
     pub fn allow_forced(&self) -> bool {
-        let mut s = self.lock();
-        if self.now() >= s.until_ms {
+        let mut state = self.lock();
+        if self.now() >= state.until_ms {
             return true;
         }
-        if s.forced_in == s.trips {
+        if state.forced_in == state.trips {
             return false;
         }
-        s.forced_in = s.trips;
+        state.forced_in = state.trips;
         true
     }
 
@@ -194,25 +196,25 @@ impl RateGate {
         if !is_rate_limited(text) {
             return Observed::Clear;
         }
-        let mut s = self.lock();
+        let mut state = self.lock();
         let now = self.now();
         let graphql_only = budget == RateBudget::GraphQl && !every_api(text);
-        if now < s.until_ms {
-            s.rest_open = s.rest_open && graphql_only;
+        if now < state.until_ms {
+            state.rest_open = state.rest_open && graphql_only;
             return Observed::Limited { first: None };
         }
-        s.rest_open = graphql_only;
-        s.trips += 1;
-        s.until_ms = now + DEFAULT_PAUSE_MS;
-        tracing::warn!(until_ms = s.until_ms, "GitHub rate limit hit: pausing");
+        state.rest_open = graphql_only;
+        state.trips += 1;
+        state.until_ms = now + DEFAULT_PAUSE_MS;
+        tracing::warn!(until_ms = state.until_ms, "GitHub rate limit hit: pausing");
         Observed::Limited { first: Some(now) }
     }
 
     /// Move the pause begun at `began` to GitHub's real reset, kept between `MIN_PAUSE_MS` and `MAX_PAUSE_MS` from then.
     pub fn apply_reset(&self, began: u64, reset_ms: u64) {
-        let mut s = self.lock();
-        s.until_ms = reset_ms.max(began + MIN_PAUSE_MS).min(began + MAX_PAUSE_MS);
-        tracing::info!(until_ms = s.until_ms, "GitHub rate limit reset read");
+        let mut state = self.lock();
+        state.until_ms = reset_ms.max(began + MIN_PAUSE_MS).min(began + MAX_PAUSE_MS);
+        tracing::info!(until_ms = state.until_ms, "GitHub rate limit reset read");
     }
 
     /// Record the GraphQL points GitHub says are left and when they come back.
@@ -230,15 +232,15 @@ impl RateGate {
     /// before their reset.
     #[must_use]
     pub fn hold(&self, low_remaining: u64) -> Option<Hold> {
-        let s = self.lock();
+        let state = self.lock();
         let now = self.now();
-        if now < s.until_ms {
+        if now < state.until_ms {
             return Some(Hold {
-                reason: Self::paused_text(&s),
+                reason: Self::paused_text(&state),
                 hard: true,
             });
         }
-        s.points
+        state.points
             .filter(|&(left, reset)| left < low_remaining && reset > now)
             .map(|(left, reset)| Hold {
                 reason: format!(
@@ -253,11 +255,11 @@ impl RateGate {
     #[must_use]
     pub fn stats(&self) -> RateStats {
         let message = self.message();
-        let s = self.lock();
+        let state = self.lock();
         RateStats {
             paused: message.is_some(),
-            until_ms: message.is_some().then_some(s.until_ms),
-            trips: s.trips,
+            until_ms: message.is_some().then_some(state.until_ms),
+            trips: state.trips,
             message,
         }
     }
@@ -274,9 +276,9 @@ mod tests {
 
     const T0: u64 = 1_000_000_000;
 
-    fn gate_at(t: &Arc<AtomicU64>) -> RateGate {
-        let t = Arc::clone(t);
-        RateGate::new(Arc::new(move || t.load(Ordering::SeqCst)))
+    fn gate_at(clock: &Arc<AtomicU64>) -> RateGate {
+        let clock = Arc::clone(clock);
+        RateGate::new(Arc::new(move || clock.load(Ordering::SeqCst)))
     }
 
     fn clock() -> Arc<AtomicU64> {
@@ -298,38 +300,41 @@ mod tests {
 
     #[test]
     fn pauses_then_resumes() {
-        let t = clock();
-        let g = gate_at(&t);
-        assert_eq!(g.message(), None);
+        let now = clock();
+        let rate_gate = gate_at(&now);
+        assert_eq!(rate_gate.message(), None);
         assert_eq!(
-            g.observe("API rate limit exceeded", RateBudget::GraphQl),
+            rate_gate.observe("API rate limit exceeded", RateBudget::GraphQl),
             Observed::Limited { first: Some(T0) }
         );
-        assert_eq!(g.stats().until_ms, Some(T0 + DEFAULT_PAUSE_MS));
-        t.store(T0 + DEFAULT_PAUSE_MS, Ordering::SeqCst);
-        assert_eq!(g.message(), None);
-        assert_eq!(g.stats().trips, 1);
+        assert_eq!(rate_gate.stats().until_ms, Some(T0 + DEFAULT_PAUSE_MS));
+        now.store(T0 + DEFAULT_PAUSE_MS, Ordering::SeqCst);
+        assert_eq!(rate_gate.message(), None);
+        assert_eq!(rate_gate.stats().trips, 1);
     }
 
     #[test]
     fn ignores_other_failures() {
-        let g = gate_at(&clock());
-        assert_eq!(g.observe("boom", RateBudget::Unknown), Observed::Clear);
-        assert_eq!(g.stats().trips, 0);
+        let rate_gate = gate_at(&clock());
+        assert_eq!(
+            rate_gate.observe("boom", RateBudget::Unknown),
+            Observed::Clear
+        );
+        assert_eq!(rate_gate.stats().trips, 0);
     }
 
     #[test]
     fn late_failure_does_not_restart_pause() {
-        let t = clock();
-        let g = gate_at(&t);
-        g.observe("API rate limit exceeded", RateBudget::GraphQl);
-        t.store(T0 + 1000, Ordering::SeqCst);
+        let now = clock();
+        let rate_gate = gate_at(&now);
+        rate_gate.observe("API rate limit exceeded", RateBudget::GraphQl);
+        now.store(T0 + 1000, Ordering::SeqCst);
         assert_eq!(
-            g.observe("API rate limit exceeded", RateBudget::GraphQl),
+            rate_gate.observe("API rate limit exceeded", RateBudget::GraphQl),
             Observed::Limited { first: None }
         );
-        assert_eq!(g.stats().trips, 1);
-        assert_eq!(g.stats().until_ms, Some(T0 + DEFAULT_PAUSE_MS));
+        assert_eq!(rate_gate.stats().trips, 1);
+        assert_eq!(rate_gate.stats().until_ms, Some(T0 + DEFAULT_PAUSE_MS));
     }
 
     #[rstest]
@@ -337,10 +342,10 @@ mod tests {
     #[case(T0 + 10 * 60_000, T0 + 10 * 60_000)]
     #[case(T0 + 3 * 3_600_000, T0 + MAX_PAUSE_MS)]
     fn reset_is_clamped(#[case] reset: u64, #[case] until: u64) {
-        let g = gate_at(&clock());
-        g.observe("API rate limit exceeded", RateBudget::GraphQl);
-        g.apply_reset(T0, reset);
-        assert_eq!(g.stats().until_ms, Some(until));
+        let rate_gate = gate_at(&clock());
+        rate_gate.observe("API rate limit exceeded", RateBudget::GraphQl);
+        rate_gate.apply_reset(T0, reset);
+        assert_eq!(rate_gate.stats().until_ms, Some(until));
     }
 
     #[rstest]
@@ -353,44 +358,44 @@ mod tests {
         #[case] budget: RateBudget,
         #[case] rest_paused: bool,
     ) {
-        let g = gate_at(&clock());
-        g.observe(text, budget);
-        assert_eq!(g.rest_message().is_some(), rest_paused);
-        assert!(g.message().is_some());
+        let rate_gate = gate_at(&clock());
+        rate_gate.observe(text, budget);
+        assert_eq!(rate_gate.rest_message().is_some(), rest_paused);
+        assert!(rate_gate.message().is_some());
     }
 
     #[test]
     fn a_rest_limit_during_a_graphql_pause_closes_rest() {
-        let g = gate_at(&clock());
-        g.observe("API rate limit exceeded", RateBudget::GraphQl);
-        assert_eq!(g.rest_message(), None);
-        g.observe("API rate limit exceeded", RateBudget::Core);
-        assert!(g.rest_message().is_some());
+        let rate_gate = gate_at(&clock());
+        rate_gate.observe("API rate limit exceeded", RateBudget::GraphQl);
+        assert_eq!(rate_gate.rest_message(), None);
+        rate_gate.observe("API rate limit exceeded", RateBudget::Core);
+        assert!(rate_gate.rest_message().is_some());
     }
 
     #[test]
     fn forced_refresh_passes_once_per_pause() {
-        let g = gate_at(&clock());
-        assert!(g.allow_forced());
-        g.observe("API rate limit exceeded", RateBudget::GraphQl);
-        assert!(g.allow_forced());
-        assert!(!g.allow_forced());
+        let rate_gate = gate_at(&clock());
+        assert!(rate_gate.allow_forced());
+        rate_gate.observe("API rate limit exceeded", RateBudget::GraphQl);
+        assert!(rate_gate.allow_forced());
+        assert!(!rate_gate.allow_forced());
     }
 
     #[test]
     fn holds_hard_when_paused_and_soft_when_points_are_low() {
-        let t = clock();
-        let g = gate_at(&t);
-        assert_eq!(g.hold(300), None);
-        g.note_points(299, T0 + 60_000);
-        let soft = g.hold(300);
-        assert_eq!(soft.as_ref().map(|h| h.hard), Some(false));
-        assert!(soft.is_some_and(|h| h.reason.contains("299 points left")));
-        g.note_points(300, T0 + 60_000);
-        assert_eq!(g.hold(300), None);
-        g.note_points(5, T0 - 1);
-        assert_eq!(g.hold(300), None);
-        g.observe("API rate limit exceeded", RateBudget::GraphQl);
-        assert_eq!(g.hold(300).map(|h| h.hard), Some(true));
+        let now = clock();
+        let rate_gate = gate_at(&now);
+        assert_eq!(rate_gate.hold(300), None);
+        rate_gate.note_points(299, T0 + 60_000);
+        let soft = rate_gate.hold(300);
+        assert_eq!(soft.as_ref().map(|hold| hold.hard), Some(false));
+        assert!(soft.is_some_and(|hold| hold.reason.contains("299 points left")));
+        rate_gate.note_points(300, T0 + 60_000);
+        assert_eq!(rate_gate.hold(300), None);
+        rate_gate.note_points(5, T0 - 1);
+        assert_eq!(rate_gate.hold(300), None);
+        rate_gate.observe("API rate limit exceeded", RateBudget::GraphQl);
+        assert_eq!(rate_gate.hold(300).map(|hold| hold.hard), Some(true));
     }
 }

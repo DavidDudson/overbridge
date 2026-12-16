@@ -15,7 +15,7 @@ const WRITES: u32 = 10_000;
 /// Rust's share of the work: `WRITES` locked counter updates and `WRITES` appended lines.
 fn rust_writer(meta: &MetaDir) -> Result<(), Failure> {
     let log = meta.as_ref().join("hammer.jsonl");
-    for i in 0..WRITES {
+    for index in 0..WRITES {
         update_json(
             &meta.state_file(),
             &meta.state_lock(),
@@ -33,7 +33,7 @@ fn rust_writer(meta: &MetaDir) -> Result<(), Failure> {
                 Ok::<(), std::convert::Infallible>(())
             },
         )?;
-        append(&log, &[json!({"w": "rs", "i": i})])?;
+        append(&log, &[json!({"w": "rs", "i": index})])?;
     }
     Ok(())
 }
@@ -48,7 +48,7 @@ fn repo_root() -> &'static Path {
 #[test]
 fn ten_thousand_writes_each_from_typescript_and_rust_lose_and_tear_nothing() -> Result<(), Failure>
 {
-    if std::env::var("OB_FS_INTEROP").is_ok_and(|v| v == "skip") {
+    if std::env::var("OB_FS_INTEROP").is_ok_and(|value| value == "skip") {
         return Ok(());
     }
     let dir = tempfile::tempdir()?;
@@ -62,10 +62,10 @@ fn ten_thousand_writes_each_from_typescript_and_rust_lose_and_tear_nothing() -> 
         .current_dir(repo_root())
         .env("OVERBRIDGE_ROOT", &root)
         .spawn()
-        .map_err(|e| {
-            format!("bun is required for this test (set OB_FS_INTEROP=skip to skip): {e}")
+        .map_err(|err| {
+            format!("bun is required for this test (set OB_FS_INTEROP=skip to skip): {err}")
         })?;
-    let rust = thread::scope(|s| s.spawn(|| rust_writer(&meta)).join());
+    let rust = thread::scope(|scope| scope.spawn(|| rust_writer(&meta)).join());
     let status = bun.wait()?;
 
     assert!(status.success(), "bun hammer exited with {status}");
@@ -80,10 +80,10 @@ fn ten_thousand_writes_each_from_typescript_and_rust_lose_and_tear_nothing() -> 
     let raw = std::fs::read_to_string(&log)?;
     assert_eq!(raw.lines().count(), 2 * WRITES as usize, "lines in the log");
     let mut seen: Vec<(String, u64)> = read::<Value>(&log)?
-        .map(|v| {
+        .map(|value| {
             (
-                v["w"].as_str().unwrap_or("").to_owned(),
-                v["i"].as_u64().unwrap_or(u64::MAX),
+                value["w"].as_str().unwrap_or("").to_owned(),
+                value["i"].as_u64().unwrap_or(u64::MAX),
             )
         })
         .collect();
@@ -91,16 +91,17 @@ fn ten_thousand_writes_each_from_typescript_and_rust_lose_and_tear_nothing() -> 
     seen.sort_unstable();
     let want: Vec<(String, u64)> = ["rs", "ts"]
         .iter()
-        .flat_map(|w| (0..u64::from(WRITES)).map(move |i| ((*w).to_owned(), i)))
+        .flat_map(|writer| (0..u64::from(WRITES)).map(move |seq| ((*writer).to_owned(), seq)))
         .collect();
     assert_eq!(seen, want, "every write of both writers, once");
 
     let left: Vec<std::path::PathBuf> = std::fs::read_dir(meta.as_ref())?
         .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| {
-            p.extension()
-                .is_some_and(|x| x.eq_ignore_ascii_case("tmp") || x.eq_ignore_ascii_case("lock"))
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension().is_some_and(|ext| {
+                ext.eq_ignore_ascii_case("tmp") || ext.eq_ignore_ascii_case("lock")
+            })
         })
         .collect();
     assert!(left.is_empty(), "leftover files: {left:?}");

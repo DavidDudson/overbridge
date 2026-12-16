@@ -26,9 +26,9 @@ pub(crate) enum YamlFault {
 /// code leaves it to TypeScript.
 fn yaml_quirk(text: &str) -> Option<&'static str> {
     text.lines()
-        .filter(|l| !l.trim_start().starts_with('#'))
-        .flat_map(|l| {
-            l.split(|c: char| c.is_whitespace() || matches!(c, ',' | '[' | ']' | '{' | '}'))
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .flat_map(|line| {
+            line.split(|ch: char| ch.is_whitespace() || matches!(ch, ',' | '[' | ']' | '{' | '}'))
         })
         .any(|token| {
             matches!(
@@ -60,8 +60,8 @@ pub(crate) fn parse_yaml(text: &str) -> Result<Json, YamlFault> {
 
     serde_saphyr::from_str_with_options::<Value>(text, options)
         .map(normalize)
-        .map_err(|e| {
-            let message = e.to_string();
+        .map_err(|err| {
+            let message = err.to_string();
 
             if message.contains("multiple YAML documents") {
                 YamlFault::Quirk("YAML: several documents")
@@ -78,20 +78,24 @@ pub(crate) fn parse_yaml(text: &str) -> Result<Json, YamlFault> {
 )]
 pub(crate) fn normalize(value: Value) -> Value {
     match value {
-        Value::Number(n) => match n.as_f64() {
-            Some(f) if n.is_f64() && is_int(f) && f.abs() < MAX_SAFE => Value::from(f as i64),
-            _ => Value::Number(n),
+        Value::Number(num) => match num.as_f64() {
+            Some(file) if num.is_f64() && is_int(file) && file.abs() < MAX_SAFE => {
+                Value::from(file as i64)
+            }
+            _ => Value::Number(num),
         },
         Value::Array(items) => Value::Array(items.into_iter().map(normalize).collect()),
-        Value::Object(map) => {
-            Value::Object(map.into_iter().map(|(k, v)| (k, normalize(v))).collect())
-        }
+        Value::Object(map) => Value::Object(
+            map.into_iter()
+                .map(|(name, val)| (name, normalize(val)))
+                .collect(),
+        ),
         other => other,
     }
 }
 
-pub(crate) fn is_int(f: f64) -> bool {
-    f.is_finite() && f.fract() == 0.0
+pub(crate) fn is_int(file: f64) -> bool {
+    file.is_finite() && file.fract() == 0.0
 }
 
 /// A JSON number the way JS holds it.
@@ -99,20 +103,20 @@ pub(crate) fn is_int(f: f64) -> bool {
     clippy::cast_possible_truncation,
     reason = "guarded by is_int and MAX_SAFE"
 )]
-pub(crate) fn num_json(f: f64) -> Value {
-    if is_int(f) && f.abs() < MAX_SAFE {
-        Value::from(f as i64)
+pub(crate) fn num_json(file: f64) -> Value {
+    if is_int(file) && file.abs() < MAX_SAFE {
+        Value::from(file as i64)
     } else {
-        Number::from_f64(f).map_or(Value::Null, Value::Number)
+        Number::from_f64(file).map_or(Value::Null, Value::Number)
     }
 }
 
 /// `String(number)`.
-pub(crate) fn fmt_num(f: f64) -> String {
-    if is_int(f) && f.abs() < 1e21 {
-        format!("{f:.0}")
+pub(crate) fn fmt_num(file: f64) -> String {
+    if is_int(file) && file.abs() < 1e21 {
+        format!("{file:.0}")
     } else {
-        f.to_string()
+        file.to_string()
     }
 }
 
@@ -120,9 +124,9 @@ pub(crate) fn fmt_num(f: f64) -> String {
 pub(crate) fn stringify(value: &Value) -> String {
     match value {
         Value::Null => "null".into(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => n.as_f64().map_or_else(|| n.to_string(), fmt_num),
-        Value::String(s) => quote(s),
+        Value::Bool(right) => right.to_string(),
+        Value::Number(num) => num.as_f64().map_or_else(|| num.to_string(), fmt_num),
+        Value::String(string) => quote(string),
         Value::Array(items) => format!(
             "[{}]",
             items.iter().map(stringify).collect::<Vec<_>>().join(",")
@@ -131,31 +135,31 @@ pub(crate) fn stringify(value: &Value) -> String {
             "{{{}}}",
             js_keys(map)
                 .into_iter()
-                .map(|k| format!("{}:{}", quote(k), stringify(&map[k.as_str()])))
+                .map(|name| format!("{}:{}", quote(name), stringify(&map[name.as_str()])))
                 .collect::<Vec<_>>()
                 .join(",")
         ),
     }
 }
 
-fn quote(s: &str) -> String {
-    serde_json::to_string(s).unwrap_or_else(|_| format!("\"{s}\""))
+fn quote(string: &str) -> String {
+    serde_json::to_string(string).unwrap_or_else(|_| format!("\"{string}\""))
 }
 
 /// `String(value)`.
 pub(crate) fn to_js_string(value: &Value) -> String {
     match value {
         Value::Null => "null".into(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => n.as_f64().map_or_else(|| n.to_string(), fmt_num),
-        Value::String(s) => s.clone(),
+        Value::Bool(right) => right.to_string(),
+        Value::Number(num) => num.as_f64().map_or_else(|| num.to_string(), fmt_num),
+        Value::String(string) => string.clone(),
         Value::Array(items) => items
             .iter()
-            .map(|v| {
-                if v.is_null() {
+            .map(|val| {
+                if val.is_null() {
                     String::new()
                 } else {
-                    to_js_string(v)
+                    to_js_string(val)
                 }
             })
             .collect::<Vec<_>>()
@@ -167,61 +171,67 @@ pub(crate) fn to_js_string(value: &Value) -> String {
 /// A canonical array index: JS lists these first, ascending, in `Object.keys`.
 fn array_index(key: &str) -> Option<u64> {
     let canonical = key == "0"
-        || (!key.starts_with('0') && !key.is_empty() && key.bytes().all(|b| b.is_ascii_digit()));
+        || (!key.starts_with('0')
+            && !key.is_empty()
+            && key.bytes().all(|right| right.is_ascii_digit()));
 
     canonical
         .then(|| key.parse::<u64>().ok())
         .flatten()
-        .filter(|n| *n < u64::from(u32::MAX))
+        .filter(|num| *num < u64::from(u32::MAX))
 }
 
 /// `Object.keys(obj)`.
 pub(crate) fn js_keys(map: &Obj) -> Vec<&String> {
     let mut indexed: Vec<(u64, &String)> = map
         .keys()
-        .filter_map(|k| array_index(k).map(|i| (i, k)))
+        .filter_map(|name| array_index(name).map(|idx| (idx, name)))
         .collect();
-    indexed.sort_by_key(|(i, _)| *i);
-    let rest = map.keys().filter(|k| array_index(k).is_none());
+    indexed.sort_by_key(|(idx, _)| *idx);
+    let rest = map.keys().filter(|name| array_index(name).is_none());
 
-    indexed.into_iter().map(|(_, k)| k).chain(rest).collect()
+    indexed
+        .into_iter()
+        .map(|(_, name)| name)
+        .chain(rest)
+        .collect()
 }
 
 /// A value that is present and not null.
 pub(crate) fn def<'a>(obj: &'a Obj, key: &str) -> Option<&'a Value> {
-    obj.get(key).filter(|v| !v.is_null())
+    obj.get(key).filter(|val| !val.is_null())
 }
 
 /// `typeof v === "number"` and an integer.
 pub(crate) fn whole(value: &Value) -> Option<f64> {
-    value.as_f64().filter(|f| is_int(*f))
+    value.as_f64().filter(|file| is_int(*file))
 }
 
 /// `x-<name>` keys are left for extensions.
 pub(crate) fn is_extension_key(key: &str) -> bool {
     key.strip_prefix("x-")
         .and_then(|rest| rest.chars().next())
-        .is_some_and(|c| c.is_ascii_alphanumeric())
+        .is_some_and(|ch| ch.is_ascii_alphanumeric())
 }
 
-fn distance(a: &str, b: &str) -> usize {
-    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
-    let mut row: Vec<usize> = (0..=b.len()).collect();
+fn distance(left: &str, right: &str) -> usize {
+    let (left, right): (Vec<char>, Vec<char>) = (left.chars().collect(), right.chars().collect());
+    let mut row: Vec<usize> = (0..=right.len()).collect();
 
-    for i in 1..=a.len() {
+    for idx in 1..=left.len() {
         let mut prev = row[0];
-        row[0] = i;
+        row[0] = idx;
 
-        for j in 1..=b.len() {
-            let tmp = row[j];
-            row[j] = (row[j] + 1)
-                .min(row[j - 1] + 1)
-                .min(prev + usize::from(a[i - 1] != b[j - 1]));
+        for jdx in 1..=right.len() {
+            let tmp = row[jdx];
+            row[jdx] = (row[jdx] + 1)
+                .min(row[jdx - 1] + 1)
+                .min(prev + usize::from(left[idx - 1] != right[jdx - 1]));
             prev = tmp;
         }
     }
 
-    row[b.len()]
+    row[right.len()]
 }
 
 /// The allowed key closest to `key`, if it is plausibly a typo of it.
@@ -231,11 +241,11 @@ pub(crate) fn suggest<'a>(key: &str, allowed: &[&'a str]) -> Option<&'a str> {
     let mut best_distance = usize::MAX;
 
     for candidate in allowed {
-        let d = distance(&lower, candidate);
+        let dir = distance(&lower, candidate);
 
-        if d < best_distance {
+        if dir < best_distance {
             best = Some(candidate);
-            best_distance = d;
+            best_distance = dir;
         }
     }
 
@@ -252,7 +262,7 @@ const RUST_ONLY: [&str; 15] = [
 
 /// Whether native code can tell that JS accepts `source`; a no here defers to TypeScript, and is not proof JS rejects it.
 pub(crate) fn regex_compiles(source: &str) -> bool {
-    !RUST_ONLY.iter().any(|t| source.contains(t)) && regex::Regex::new(source).is_ok()
+    !RUST_ONLY.iter().any(|item| source.contains(item)) && regex::Regex::new(source).is_ok()
 }
 
 /// `RegExp.prototype.source`: an empty pattern is `(?:)`, an unescaped `/` outside a class and line terminators are escaped.
@@ -265,20 +275,20 @@ pub(crate) fn regex_source(source: &str) -> String {
     let mut escaped = false;
     let mut in_class = false;
 
-    for c in source.chars() {
-        match c {
+    for ch in source.chars() {
+        match ch {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\u{2028}' => out.push_str("\\u2028"),
             '\u{2029}' => out.push_str("\\u2029"),
             '/' if !escaped && !in_class => out.push_str("\\/"),
-            _ => out.push(c),
+            _ => out.push(ch),
         }
 
-        escaped = c == '\\' && !escaped;
+        escaped = ch == '\\' && !escaped;
 
         if !escaped {
-            match c {
+            match ch {
                 '[' => in_class = true,
                 ']' => in_class = false,
                 _ => {}
@@ -297,7 +307,7 @@ pub(crate) fn regex_source(source: &str) -> String {
 pub(crate) fn number_with_unit(text: &str) -> Option<(f64, String)> {
     let text = text.trim();
     let int_end = text
-        .find(|c: char| !c.is_ascii_digit())
+        .find(|ch: char| !ch.is_ascii_digit())
         .unwrap_or(text.len());
 
     if int_end == 0 {
@@ -309,7 +319,7 @@ pub(crate) fn number_with_unit(text: &str) -> Option<(f64, String)> {
 
     if let Some(frac) = rest.strip_prefix('.') {
         let digits = frac
-            .find(|c: char| !c.is_ascii_digit())
+            .find(|ch: char| !ch.is_ascii_digit())
             .unwrap_or(frac.len());
 
         if digits > 0 {

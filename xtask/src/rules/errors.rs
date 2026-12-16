@@ -53,7 +53,7 @@ pub const FAMILIES: [Family; 4] = [
         what: "panic-lint escapes",
         table: "panic-allow.crates",
         check: panic_allow,
-        ceilings: |c| &c.panic_allow,
+        ceilings: |ch| &ch.panic_allow,
     },
     Family {
         rule: STRINGLY_ERROR,
@@ -61,7 +61,7 @@ pub const FAMILIES: [Family; 4] = [
         what: "functions with a string or boxed error",
         table: "stringly-error.crates",
         check: stringly_error,
-        ceilings: |c| &c.stringly_error,
+        ceilings: |ch| &ch.stringly_error,
     },
     Family {
         rule: ANYHOW_IN_LIB,
@@ -69,7 +69,7 @@ pub const FAMILIES: [Family; 4] = [
         what: "anyhow uses outside main.rs",
         table: "anyhow-in-lib.crates",
         check: anyhow_in_lib,
-        ceilings: |c| &c.anyhow_in_lib,
+        ceilings: |ch| &ch.anyhow_in_lib,
     },
     Family {
         rule: ASSERT_IN_SRC,
@@ -77,7 +77,7 @@ pub const FAMILIES: [Family; 4] = [
         what: "runtime asserts outside tests",
         table: "assert-in-src.crates",
         check: assert_in_src,
-        ceilings: |c| &c.assert_in_src,
+        ceilings: |ch| &ch.assert_in_src,
     },
 ];
 
@@ -89,7 +89,7 @@ pub fn detail(sites: &[Violation]) -> String {
         &sites
             .iter()
             .take(SHOWN)
-            .map(|s| format!("{}:{}", s.path, s.line))
+            .map(|text| format!("{}:{}", text.path, text.line))
             .collect::<Vec<_>>()
             .join(", "),
     );
@@ -135,11 +135,11 @@ pub fn test_only_modules(files: &[SourceFile]) -> BTreeSet<String> {
             other => format!("{dir}/{}", other.trim_end_matches(".rs")),
         };
         for item in &file.ast.items {
-            if let syn::Item::Mod(m) = item
-                && m.content.is_none()
-                && is_cfg_test(&m.attrs)
+            if let syn::Item::Mod(msg) = item
+                && msg.content.is_none()
+                && is_cfg_test(&msg.attrs)
             {
-                out.insert(format!("{base}/{}", m.ident));
+                out.insert(format!("{base}/{}", msg.ident));
             }
         }
     }
@@ -155,11 +155,11 @@ pub fn is_test_file(path: &str, test_only: &BTreeSet<String>) -> bool {
 }
 
 fn is_test_fn(attrs: &[Attribute]) -> bool {
-    attrs.iter().any(|a| {
-        a.path()
+    attrs.iter().any(|arg| {
+        arg.path()
             .segments
             .last()
-            .is_some_and(|s| s.ident == "test" || s.ident == "rstest")
+            .is_some_and(|text| text.ident == "test" || text.ident == "rstest")
     })
 }
 
@@ -179,7 +179,7 @@ fn lint_names(list: &MetaList) -> Option<Vec<String>> {
                 meta.path
                     .segments
                     .iter()
-                    .map(|s| s.ident.to_string())
+                    .map(|text| text.ident.to_string())
                     .collect::<Vec<_>>()
                     .join("::"),
             );
@@ -191,8 +191,8 @@ fn lint_names(list: &MetaList) -> Option<Vec<String>> {
 }
 
 /// Lints escaped by `#[allow(..)]`, `#[expect(..)]` or the same inside `#[cfg_attr(cond, ..)]`.
-fn escaped_lints(a: &Attribute) -> Vec<String> {
-    let Meta::List(list) = &a.meta else {
+fn escaped_lints(arg: &Attribute) -> Vec<String> {
+    let Meta::List(list) = &arg.meta else {
         return Vec::new();
     };
     if list.path.is_ident("allow") || list.path.is_ident("expect") {
@@ -207,8 +207,10 @@ fn escaped_lints(a: &Attribute) -> Vec<String> {
     metas
         .iter()
         .skip(1)
-        .filter_map(|m| match m {
-            Meta::List(l) if l.path.is_ident("allow") || l.path.is_ident("expect") => lint_names(l),
+        .filter_map(|msg| match msg {
+            Meta::List(left) if left.path.is_ident("allow") || left.path.is_ident("expect") => {
+                lint_names(left)
+            }
             _ => None,
         })
         .flatten()
@@ -223,32 +225,35 @@ fn is_binary_entry(path: &str) -> bool {
 fn panic_allow(file: &SourceFile) -> Vec<Violation> {
     struct Finder<'a>(&'a SourceFile, Vec<Violation>);
     impl<'ast> Visit<'ast> for Finder<'_> {
-        fn visit_item_mod(&mut self, m: &'ast ItemMod) {
-            if !is_cfg_test(&m.attrs) {
-                visit::visit_item_mod(self, m);
+        fn visit_item_mod(&mut self, msg: &'ast ItemMod) {
+            if !is_cfg_test(&msg.attrs) {
+                visit::visit_item_mod(self, msg);
             }
         }
-        fn visit_item_fn(&mut self, f: &'ast ItemFn) {
-            if !is_test_item(&f.attrs) {
-                visit::visit_item_fn(self, f);
+        fn visit_item_fn(&mut self, func: &'ast ItemFn) {
+            if !is_test_item(&func.attrs) {
+                visit::visit_item_fn(self, func);
             }
         }
-        fn visit_item_impl(&mut self, i: &'ast ItemImpl) {
-            if !is_test_item(&i.attrs) {
-                visit::visit_item_impl(self, i);
+        fn visit_item_impl(&mut self, idx: &'ast ItemImpl) {
+            if !is_test_item(&idx.attrs) {
+                visit::visit_item_impl(self, idx);
             }
         }
-        fn visit_impl_item_fn(&mut self, f: &'ast ImplItemFn) {
-            if !is_test_item(&f.attrs) {
-                visit::visit_impl_item_fn(self, f);
+        fn visit_impl_item_fn(&mut self, func: &'ast ImplItemFn) {
+            if !is_test_item(&func.attrs) {
+                visit::visit_impl_item_fn(self, func);
             }
         }
-        fn visit_attribute(&mut self, a: &'ast Attribute) {
-            let lints = escaped_lints(a);
-            for lint in lints.iter().filter(|l| PANIC_LINTS.contains(&l.as_str())) {
+        fn visit_attribute(&mut self, arg: &'ast Attribute) {
+            let lints = escaped_lints(arg);
+            for lint in lints
+                .iter()
+                .filter(|left| PANIC_LINTS.contains(&left.as_str()))
+            {
                 self.1.push(Violation::new(
                     &self.0.path,
-                    line_of(a),
+                    line_of(arg),
                     PANIC_ALLOW,
                     format!("{lint} escape in non-test code; return a typed error or restructure instead"),
                 ));
@@ -262,25 +267,25 @@ fn panic_allow(file: &SourceFile) -> Vec<Violation> {
 
 fn untyped_error(ty: &Type) -> Option<&'static str> {
     match ty {
-        Type::Path(p) => {
-            let seg = p.path.segments.last()?;
+        Type::Path(pred) => {
+            let seg = pred.path.segments.last()?;
             if seg.ident == "String" {
                 return Some("String");
             }
             if seg.ident == "Box"
                 && let PathArguments::AngleBracketed(args) = &seg.arguments
-                && args.args.iter().any(|g| {
-                    matches!(g, GenericArgument::Type(Type::TraitObject(t))
-                        if t.bounds.iter().any(|b| matches!(b, TypeParamBound::Trait(tb)
-                            if tb.path.segments.last().is_some_and(|s| s.ident == "Error"))))
+                && args.args.iter().any(|group| {
+                    matches!(group, GenericArgument::Type(Type::TraitObject(ticket))
+                        if ticket.bounds.iter().any(|second| matches!(second, TypeParamBound::Trait(tb)
+                            if tb.path.segments.last().is_some_and(|text| text.ident == "Error"))))
                 })
             {
                 return Some("Box<dyn Error>");
             }
             None
         }
-        Type::Reference(r) => {
-            matches!(&*r.elem, Type::Path(p) if p.path.is_ident("str")).then_some("&str")
+        Type::Reference(result) => {
+            matches!(&*result.elem, Type::Path(pred) if pred.path.is_ident("str")).then_some("&str")
         }
         _ => None,
     }
@@ -289,12 +294,12 @@ fn untyped_error(ty: &Type) -> Option<&'static str> {
 fn stringly_in(sig: &Signature) -> Option<&'static str> {
     struct Finder(Option<&'static str>);
     impl<'ast> Visit<'ast> for Finder {
-        fn visit_path_segment(&mut self, s: &'ast PathSegment) {
-            if s.ident == "Result"
-                && let PathArguments::AngleBracketed(args) = &s.arguments
+        fn visit_path_segment(&mut self, text: &'ast PathSegment) {
+            if text.ident == "Result"
+                && let PathArguments::AngleBracketed(args) = &text.arguments
             {
-                let mut types = args.args.iter().filter_map(|g| match g {
-                    GenericArgument::Type(t) => Some(t),
+                let mut types = args.args.iter().filter_map(|group| match group {
+                    GenericArgument::Type(ticket) => Some(ticket),
                     _ => None,
                 });
                 if let (Some(_), Some(err)) = (types.next(), types.next())
@@ -303,7 +308,7 @@ fn stringly_in(sig: &Signature) -> Option<&'static str> {
                     self.0 = untyped_error(err);
                 }
             }
-            visit::visit_path_segment(self, s);
+            visit::visit_path_segment(self, text);
         }
     }
     let ReturnType::Type(_, ty) = &sig.output else {
@@ -333,33 +338,33 @@ fn stringly_error(file: &SourceFile) -> Vec<Violation> {
         }
     }
     impl<'ast> Visit<'ast> for Finder<'_> {
-        fn visit_item_mod(&mut self, m: &'ast ItemMod) {
-            if !is_cfg_test(&m.attrs) {
-                visit::visit_item_mod(self, m);
+        fn visit_item_mod(&mut self, msg: &'ast ItemMod) {
+            if !is_cfg_test(&msg.attrs) {
+                visit::visit_item_mod(self, msg);
             }
         }
-        fn visit_item_fn(&mut self, f: &'ast ItemFn) {
-            if !is_test_item(&f.attrs) {
-                self.check(&f.sig);
+        fn visit_item_fn(&mut self, func: &'ast ItemFn) {
+            if !is_test_item(&func.attrs) {
+                self.check(&func.sig);
             }
         }
-        fn visit_item_impl(&mut self, i: &'ast ItemImpl) {
-            if is_test_item(&i.attrs) {
+        fn visit_item_impl(&mut self, idx: &'ast ItemImpl) {
+            if is_test_item(&idx.attrs) {
                 return;
             }
-            for item in &i.items {
-                if let ImplItem::Fn(m) = item
-                    && i.trait_.is_none()
-                    && !is_test_item(&m.attrs)
+            for item in &idx.items {
+                if let ImplItem::Fn(msg) = item
+                    && idx.trait_.is_none()
+                    && !is_test_item(&msg.attrs)
                 {
-                    self.check(&m.sig);
+                    self.check(&msg.sig);
                 }
             }
         }
-        fn visit_item_trait(&mut self, t: &'ast ItemTrait) {
-            for item in &t.items {
-                if let TraitItem::Fn(m) = item {
-                    self.check(&m.sig);
+        fn visit_item_trait(&mut self, ticket: &'ast ItemTrait) {
+            for item in &ticket.items {
+                if let TraitItem::Fn(msg) = item {
+                    self.check(&msg.sig);
                 }
             }
         }
@@ -372,10 +377,10 @@ fn stringly_error(file: &SourceFile) -> Vec<Violation> {
 /// True when a `use` tree names `anyhow` at its root: `use anyhow::..`, `use anyhow;`, `use {anyhow::..}`.
 fn use_root_is_anyhow(tree: &UseTree) -> bool {
     match tree {
-        UseTree::Path(p) => p.ident == "anyhow",
-        UseTree::Name(n) => n.ident == "anyhow",
-        UseTree::Rename(r) => r.ident == "anyhow",
-        UseTree::Group(g) => g.items.iter().any(use_root_is_anyhow),
+        UseTree::Path(pred) => pred.ident == "anyhow",
+        UseTree::Name(count) => count.ident == "anyhow",
+        UseTree::Rename(result) => result.ident == "anyhow",
+        UseTree::Group(group) => group.items.iter().any(use_root_is_anyhow),
         UseTree::Glob(_) => false,
     }
 }
@@ -394,21 +399,25 @@ fn anyhow_in_lib(file: &SourceFile) -> Vec<Violation> {
         }
     }
     impl<'ast> Visit<'ast> for Finder<'_> {
-        fn visit_item_mod(&mut self, m: &'ast ItemMod) {
-            if !is_cfg_test(&m.attrs) {
-                visit::visit_item_mod(self, m);
+        fn visit_item_mod(&mut self, msg: &'ast ItemMod) {
+            if !is_cfg_test(&msg.attrs) {
+                visit::visit_item_mod(self, msg);
             }
         }
-        fn visit_item_use(&mut self, u: &'ast ItemUse) {
-            if !is_test_item(&u.attrs) && use_root_is_anyhow(&u.tree) {
-                self.hit(line_of(u));
+        fn visit_item_use(&mut self, unit: &'ast ItemUse) {
+            if !is_test_item(&unit.attrs) && use_root_is_anyhow(&unit.tree) {
+                self.hit(line_of(unit));
             }
         }
-        fn visit_path(&mut self, p: &'ast Path) {
-            if p.segments.first().is_some_and(|s| s.ident == "anyhow") {
-                self.hit(line_of(p));
+        fn visit_path(&mut self, pred: &'ast Path) {
+            if pred
+                .segments
+                .first()
+                .is_some_and(|text| text.ident == "anyhow")
+            {
+                self.hit(line_of(pred));
             }
-            visit::visit_path(self, p);
+            visit::visit_path(self, pred);
         }
     }
     if is_binary_entry(&file.path) {
@@ -423,42 +432,42 @@ fn anyhow_in_lib(file: &SourceFile) -> Vec<Violation> {
 fn assert_in_src(file: &SourceFile) -> Vec<Violation> {
     struct Finder<'a>(&'a SourceFile, Vec<Violation>);
     impl<'ast> Visit<'ast> for Finder<'_> {
-        fn visit_item_mod(&mut self, m: &'ast ItemMod) {
-            if !is_cfg_test(&m.attrs) {
-                visit::visit_item_mod(self, m);
+        fn visit_item_mod(&mut self, msg: &'ast ItemMod) {
+            if !is_cfg_test(&msg.attrs) {
+                visit::visit_item_mod(self, msg);
             }
         }
-        fn visit_item_fn(&mut self, f: &'ast ItemFn) {
-            if !is_test_item(&f.attrs) {
-                visit::visit_item_fn(self, f);
+        fn visit_item_fn(&mut self, func: &'ast ItemFn) {
+            if !is_test_item(&func.attrs) {
+                visit::visit_item_fn(self, func);
             }
         }
-        fn visit_item_impl(&mut self, i: &'ast ItemImpl) {
-            if !is_test_item(&i.attrs) {
-                visit::visit_item_impl(self, i);
+        fn visit_item_impl(&mut self, idx: &'ast ItemImpl) {
+            if !is_test_item(&idx.attrs) {
+                visit::visit_item_impl(self, idx);
             }
         }
-        fn visit_impl_item_fn(&mut self, f: &'ast ImplItemFn) {
-            if !is_test_item(&f.attrs) {
-                visit::visit_impl_item_fn(self, f);
+        fn visit_impl_item_fn(&mut self, func: &'ast ImplItemFn) {
+            if !is_test_item(&func.attrs) {
+                visit::visit_impl_item_fn(self, func);
             }
         }
         fn visit_expr_const(&mut self, _: &'ast ExprConst) {}
         fn visit_item_const(&mut self, _: &'ast ItemConst) {}
         fn visit_item_static(&mut self, _: &'ast ItemStatic) {}
         fn visit_impl_item_const(&mut self, _: &'ast ImplItemConst) {}
-        fn visit_macro(&mut self, m: &'ast Macro) {
-            if let Some(name) = m.path.segments.last().map(|s| s.ident.to_string())
+        fn visit_macro(&mut self, msg: &'ast Macro) {
+            if let Some(name) = msg.path.segments.last().map(|text| text.ident.to_string())
                 && ASSERT_MACROS.contains(&name.as_str())
             {
                 self.1.push(Violation::new(
                     &self.0.path,
-                    line_of(&m.path),
+                    line_of(&msg.path),
                     ASSERT_IN_SRC,
                     format!("{name}! outside tests panics at runtime; return a typed error, or use const {{ assert!(..) }} for a compile-time check"),
                 ));
             }
-            visit::visit_macro(self, m);
+            visit::visit_macro(self, msg);
         }
     }
     let mut finder = Finder(file, Vec::new());

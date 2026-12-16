@@ -11,7 +11,7 @@ use crate::config::Deny;
 pub fn first_match<'a>(rules: &'a [Deny], text: &str) -> Result<Option<&'a str>, String> {
     for rule in rules {
         let re = Regex::with_flags(&rule.regex, rule.flags.as_str())
-            .map_err(|e| format!("guard.deny pattern {}: {e}", rule.regex))?;
+            .map_err(|err| format!("guard.deny pattern {}: {err}", rule.regex))?;
 
         if re.find(text).is_some() {
             return Ok(Some(&rule.reason));

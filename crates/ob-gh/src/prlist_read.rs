@@ -66,7 +66,7 @@ pub fn merged_query(orgs: &[String], now: u64) -> String {
             date_text(now.saturating_sub(MERGED_WINDOW_MS))
         ),
     ];
-    parts.extend(orgs.iter().map(|o| format!("user:{o}")));
+    parts.extend(orgs.iter().map(|org| format!("user:{org}")));
     parts.push("sort:updated-desc".to_owned());
     parts.join(" ")
 }
@@ -99,8 +99,8 @@ pub fn search_from_reply(reply: &Value) -> Result<Search, String> {
     };
     let ids = nodes
         .iter()
-        .filter(|n| n.is_object())
-        .filter_map(|n| str_of(n, "id").map(str::to_owned))
+        .filter(|node| node.is_object())
+        .filter_map(|number| str_of(number, "id").map(str::to_owned))
         .collect();
     let merged = reply
         .pointer("/data/recent/nodes")
@@ -108,7 +108,7 @@ pub fn search_from_reply(reply: &Value) -> Result<Search, String> {
         .map_or_default(|recent| {
             recent
                 .iter()
-                .filter(|n| n.is_object())
+                .filter(|node| node.is_object())
                 .filter_map(merged_row_of)
                 .collect()
         });
@@ -127,14 +127,14 @@ pub fn rows_from_details(reply: &Value) -> Result<Vec<Value>, String> {
     };
     Ok(nodes
         .iter()
-        .filter(|n| n.is_object())
+        .filter(|node| node.is_object())
         .filter_map(open_row_of)
         .collect())
 }
 
 /// The rows of the PRs with `ids`. GitHub answers a busy moment with a 502 or 504, so a failed call is tried once more.
-async fn detail_rows<G: GraphQl>(
-    gql: &G,
+async fn detail_rows<Gql: GraphQl>(
+    gql: &Gql,
     ids: &[String],
     forced: bool,
 ) -> Result<Vec<Value>, String> {
@@ -143,7 +143,7 @@ async fn detail_rows<G: GraphQl>(
         let reply = gql
             .query(&query, &json!({ "ids": ids }), forced)
             .await
-            .map_err(|e| format!("gh api graphql failed: {e} (details)"))?;
+            .map_err(|err| format!("gh api graphql failed: {err} (details)"))?;
         rows_from_details(&reply)
     };
     match once().await {
@@ -153,15 +153,17 @@ async fn detail_rows<G: GraphQl>(
 }
 
 /// Every future's output, in order, polled together. A wave of detail calls waits here, so no more than `PARALLEL_CALLS` run at once.
-async fn join_all<T, F: Future<Output = T>>(futures: Vec<F>) -> Vec<T> {
-    let mut slots: Vec<(Pin<Box<F>>, Option<T>)> =
-        futures.into_iter().map(|f| (Box::pin(f), None)).collect();
+async fn join_all<Output, F: Future<Output = Output>>(futures: Vec<F>) -> Vec<Output> {
+    let mut slots: Vec<(Pin<Box<F>>, Option<Output>)> = futures
+        .into_iter()
+        .map(|field| (Box::pin(field), None))
+        .collect();
     poll_fn(|cx| {
         let mut done = true;
         for (future, out) in &mut slots {
             if out.is_none() {
                 match future.as_mut().poll(cx) {
-                    Poll::Ready(v) => *out = Some(v),
+                    Poll::Ready(value) => *out = Some(value),
                     Poll::Pending => done = false,
                 }
             }
@@ -177,8 +179,8 @@ async fn join_all<T, F: Future<Output = T>>(futures: Vec<F>) -> Vec<T> {
 ///
 /// # Errors
 /// The failure of the search, or of a detail call twice, as text.
-pub async fn read_my_prs<G: GraphQl>(
-    gql: &G,
+pub async fn read_my_prs<Gql: GraphQl>(
+    gql: &Gql,
     orgs: &[String],
     page_size: usize,
     now: u64,
@@ -188,7 +190,7 @@ pub async fn read_my_prs<G: GraphQl>(
     let reply = gql
         .query(&search_graphql(page_size), &vars, forced)
         .await
-        .map_err(|e| format!("gh api graphql failed: {e} (search)"))?;
+        .map_err(|err| format!("gh api graphql failed: {err} (search)"))?;
     let Search { ids, merged } = search_from_reply(&reply)?;
     let calls: Vec<&[String]> = ids.chunks(PRS_PER_CALL).collect();
     let mut rows = Vec::new();
@@ -212,7 +214,10 @@ pub async fn read_my_prs<G: GraphQl>(
 ///
 /// # Errors
 /// The failure of a search, as text; the reviews list also fails with no login.
-pub async fn read_full_rows<G: GraphQl>(gql: &G, req: &FullRead<'_>) -> Result<Vec<Value>, String> {
+pub async fn read_full_rows<Gql: GraphQl>(
+    gql: &Gql,
+    req: &FullRead<'_>,
+) -> Result<Vec<Value>, String> {
     let rows = match req.kind {
         PrListKind::Prs => {
             let size = req.page_sizes.first().copied().unwrap_or(MAX_PAGE_SIZE);

@@ -15,8 +15,8 @@ fn text(case: &Value, key: &str) -> String {
         .to_owned()
 }
 
-fn some(v: Option<String>) -> Value {
-    v.map_or(Value::Null, Value::String)
+fn some(opt: Option<String>) -> Value {
+    opt.map_or(Value::Null, Value::String)
 }
 
 /// The record for `case`: its input fields as given, plus the outputs this crate computes for them.
@@ -33,7 +33,8 @@ pub fn replay(case: &Value) -> Value {
             );
         }
         Some("size") => {
-            let size = output_size(case.get("resp")).and_then(|s| serde_json::to_value(s).ok());
+            let size =
+                output_size(case.get("resp")).and_then(|output| serde_json::to_value(output).ok());
 
             out.insert("size".to_owned(), size.unwrap_or(Value::Null));
         }
@@ -53,7 +54,7 @@ pub fn replay(case: &Value) -> Value {
             out.insert(
                 "script".to_owned(),
                 script_profile(&cmd)
-                    .and_then(|s| serde_json::to_value(s).ok())
+                    .and_then(|output| serde_json::to_value(output).ok())
                     .unwrap_or(Value::Null),
             );
         }

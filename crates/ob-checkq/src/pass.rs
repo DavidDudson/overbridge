@@ -32,11 +32,14 @@ pub const TAIL_CHARS: usize = 4_000;
     clippy::trivially_copy_pass_by_ref,
     reason = "guarded: only whole numbers below 2^53 become integers; serde's serialize_with takes a reference"
 )]
-fn ser_number<S: Serializer>(value: &f64, s: S) -> Result<S::Ok, S::Error> {
+fn ser_number<Source: Serializer>(
+    value: &f64,
+    string: Source,
+) -> Result<Source::Ok, Source::Error> {
     if value.fract() == 0.0 && value.abs() < 9.0e15 {
-        s.serialize_i64(*value as i64)
+        string.serialize_i64(*value as i64)
     } else {
-        s.serialize_f64(*value)
+        string.serialize_f64(*value)
     }
 }
 
@@ -61,20 +64,23 @@ pub struct Failure {
 
 /// Entries by key in file order, oldest first.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Store<T>(Vec<(String, T)>);
+pub struct Store<Elem>(Vec<(String, Elem)>);
 
 pub type PassStore = Store<Pass>;
 pub type FailureStore = Store<Failure>;
 
-impl<T> Default for Store<T> {
+impl<Elem> Default for Store<Elem> {
     fn default() -> Self {
         Self(Vec::new())
     }
 }
 
-impl<T> Store<T> {
-    pub fn get(&self, key: &str) -> Option<&T> {
-        self.0.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+impl<Elem> Store<Elem> {
+    pub fn get(&self, key: &str) -> Option<&Elem> {
+        self.0
+            .iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, val)| val)
     }
 
     pub fn contains_key(&self, key: &str) -> bool {
@@ -90,35 +96,36 @@ impl<T> Store<T> {
     }
 
     pub fn keys(&self) -> impl Iterator<Item = &str> {
-        self.0.iter().map(|(k, _)| k.as_str())
+        self.0.iter().map(|(name, _)| name.as_str())
     }
 
     /// `key` set to `value` (or dropped, for none) at the end, the oldest entries dropped past [`KEPT_PASSES`].
-    fn replaced(self, key: &str, value: Option<T>) -> Self {
-        let mut entries: Vec<(String, T)> = self.0.into_iter().filter(|(k, _)| k != key).collect();
-        entries.extend(value.map(|v| (key.to_owned(), v)));
+    fn replaced(self, key: &str, value: Option<Elem>) -> Self {
+        let mut entries: Vec<(String, Elem)> =
+            self.0.into_iter().filter(|(name, _)| name != key).collect();
+        entries.extend(value.map(|val| (key.to_owned(), val)));
         entries.drain(..entries.len().saturating_sub(KEPT_PASSES));
         Self(entries)
     }
 }
 
-impl<T: Serialize> Serialize for Store<T> {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let mut map = s.serialize_map(Some(self.0.len()))?;
+impl<Elem: Serialize> Serialize for Store<Elem> {
+    fn serialize<Source: Serializer>(&self, string: Source) -> Result<Source::Ok, Source::Error> {
+        let mut map = string.serialize_map(Some(self.0.len()))?;
 
-        for (k, v) in &self.0 {
-            map.serialize_entry(k, v)?;
+        for (name, val) in &self.0 {
+            map.serialize_entry(name, val)?;
         }
 
         map.end()
     }
 }
 
-fn cmp_utf16(a: &str, b: &str) -> Ordering {
-    a.encode_utf16().cmp(b.encode_utf16())
+fn cmp_utf16(left: &str, right: &str) -> Ordering {
+    left.encode_utf16().cmp(right.encode_utf16())
 }
 
-fn json<T: Serialize>(value: &T) -> String {
+fn json<Elem: Serialize>(value: &Elem) -> String {
     serde_json::to_string(value).unwrap_or_default()
 }
 
@@ -130,39 +137,39 @@ pub fn failures_file(meta: &Path) -> PathBuf {
     meta.join("check-failures.json")
 }
 
-fn whole_number(v: &Value) -> Option<i64> {
-    v.as_i64().or_else(|| {
-        v.as_f64()
-            .filter(|f| f.fract() == 0.0 && f.abs() < 9.0e15)
+fn whole_number(val: &Value) -> Option<i64> {
+    val.as_i64().or_else(|| {
+        val.as_f64()
+            .filter(|func| func.fract() == 0.0 && func.abs() < 9.0e15)
             .map(
                 #[expect(
                     clippy::cast_possible_truncation,
                     reason = "guarded: whole and below 2^53"
                 )]
-                |f| f as i64,
+                |func| func as i64,
             )
     })
 }
 
-fn parse_pass(v: &Value) -> Option<Pass> {
+fn parse_pass(val: &Value) -> Option<Pass> {
     Some(Pass {
-        tree: v.get("tree")?.as_str()?.to_owned(),
-        at_ms: v.get("atMs")?.as_f64()?,
+        tree: val.get("tree")?.as_str()?.to_owned(),
+        at_ms: val.get("atMs")?.as_f64()?,
     })
 }
 
-fn parse_failure(v: &Value) -> Option<Failure> {
+fn parse_failure(val: &Value) -> Option<Failure> {
     Some(Failure {
-        tree: v.get("tree")?.as_str()?.to_owned(),
-        at_ms: v.get("atMs")?.as_f64()?,
-        exit: whole_number(v.get("exit")?)?,
-        tail: v.get("tail")?.as_str()?.to_owned(),
+        tree: val.get("tree")?.as_str()?.to_owned(),
+        at_ms: val.get("atMs")?.as_f64()?,
+        exit: whole_number(val.get("exit")?)?,
+        tail: val.get("tail")?.as_str()?.to_owned(),
     })
 }
 
 /// The entries of the object in `file` that `parse` accepts; empty when it is missing, not an object or unreadable,
 /// since a lost entry only costs a rerun.
-fn read_store<T>(file: &Path, parse: fn(&Value) -> Option<T>) -> Store<T> {
+fn read_store<Elem>(file: &Path, parse: fn(&Value) -> Option<Elem>) -> Store<Elem> {
     let parsed = std::fs::read(file)
         .ok()
         .and_then(|bytes| serde_json::from_str::<Value>(&String::from_utf8_lossy(&bytes)).ok());
@@ -173,7 +180,7 @@ fn read_store<T>(file: &Path, parse: fn(&Value) -> Option<T>) -> Store<T> {
 
     Store(
         map.into_iter()
-            .filter_map(|(k, v)| parse(&v).map(|t| (k, t)))
+            .filter_map(|(name, val)| parse(&val).map(|item| (name, item)))
             .collect(),
     )
 }
@@ -215,7 +222,7 @@ pub fn should_record(code: i64, before: Option<&str>, after: Option<&str>) -> bo
 pub fn passed_on(store: &PassStore, repo: &str, command: &str, tree: &str, dir: &str) -> bool {
     store
         .get(&pass_key(repo, dir, command))
-        .is_some_and(|p| p.tree == tree)
+        .is_some_and(|pred| pred.tree == tree)
 }
 
 /// `store` with `command`'s pass on `tree` recorded, the oldest dropped past [`KEPT_PASSES`].
@@ -343,8 +350,8 @@ pub fn record_failure(meta: &Path, repo: &str, command: &str, failure: Option<Fa
 
 /// What a failed check was, from its command by a rough word match: the class `history --by failures` shows.
 pub fn check_kind(command: &str) -> &'static str {
-    let c = command.to_lowercase();
-    let has = |pattern: &str| js::is_match(&js::re(pattern, ""), &c);
+    let ch = command.to_lowercase();
+    let has = |pattern: &str| js::is_match(&js::re(pattern, ""), &ch);
 
     if has(r"\b(?:tsc|typecheck|type-check|mypy|pyright|cargo check)\b") {
         "typecheck"
@@ -364,7 +371,7 @@ pub fn failure_kind(code: i64, command: &str) -> &'static str {
     match code {
         75 => "queue",
         124 => "timeout",
-        c if c >= 128 => "killed",
+        ch if ch >= 128 => "killed",
         _ => check_kind(command),
     }
 }
@@ -423,18 +430,18 @@ pub fn refs_in(command: &str) -> Vec<String> {
     let words: Vec<&str> = js::words(command).map(strip_quotes).collect();
     let mut refs: Vec<String> = Vec::new();
 
-    for (i, word) in words.iter().enumerate() {
+    for (idx, word) in words.iter().enumerate() {
         let flag = ref_flag(word);
 
         if !matches!(flag, RefFlag::NotAFlag) {
             let value = match flag {
-                RefFlag::Inline(v) => Some(v),
-                _ => words.get(i + 1).copied(),
+                RefFlag::Inline(val) => Some(val),
+                _ => words.get(idx + 1).copied(),
             }
             .map(strip_quotes);
 
-            if let Some(v) = value.filter(|v| !v.is_empty() && !v.starts_with('-')) {
-                refs.push(v.to_owned());
+            if let Some(val) = value.filter(|val| !val.is_empty() && !val.starts_with('-')) {
+                refs.push(val.to_owned());
             }
 
             continue;
@@ -443,13 +450,13 @@ pub fn refs_in(command: &str) -> Vec<String> {
         if let Some((_, rest)) = word.split_once("origin/")
             && word
                 .chars()
-                .all(|c| c.is_ascii_alphanumeric() || "_./=-".contains(c))
+                .all(|ch| ch.is_ascii_alphanumeric() || "_./=-".contains(ch))
         {
             refs.push(format!("origin/{rest}"));
         }
     }
 
-    refs.sort_by(|a, b| cmp_utf16(a, b));
+    refs.sort_by(|left, right| cmp_utf16(left, right));
     refs.dedup();
     refs
 }
@@ -469,7 +476,7 @@ pub fn ref_stamp(
 
     let shas = refs
         .iter()
-        .map(|r| resolve(r).map(|sha| format!("{r}={sha}")))
+        .map(|res| resolve(res).map(|sha| format!("{res}={sha}")))
         .collect::<Option<Vec<_>>>()?;
 
     Some(format!(
@@ -497,15 +504,15 @@ pub trait Worktree {
 pub fn inputs_stamp(globs: &[String], deps: &dyn InputsDeps, salt: &str) -> Option<String> {
     let matchers: Vec<glob::Glob> = globs
         .iter()
-        .map(|g| glob::Glob::new(strip_dot_slashes(g)))
+        .map(|guard| glob::Glob::new(strip_dot_slashes(guard)))
         .collect();
 
     let mut paths: Vec<String> = deps
         .list()
         .into_iter()
-        .filter(|p| matchers.iter().any(|m| m.is_match(p)))
+        .filter(|pred| matchers.iter().any(|msg| msg.is_match(pred)))
         .collect();
-    paths.sort_by(|a, b| cmp_utf16(a, b));
+    paths.sort_by(|left, right| cmp_utf16(left, right));
 
     let mut hash = Sha256::new();
     hash.update(json(&(salt, globs)).as_bytes());
@@ -557,7 +564,7 @@ pub fn worktree_inputs_stamp(dir: &str, globs: &[String], git: &dyn Worktree) ->
     let mut seen = HashSet::new();
     let paths = listing
         .split('\0')
-        .filter(|p| !p.is_empty() && seen.insert(*p))
+        .filter(|pred| !pred.is_empty() && seen.insert(*pred))
         .map(str::to_owned)
         .collect();
 
@@ -580,7 +587,7 @@ mod glob {
     impl Glob {
         pub(super) fn new(glob: &str) -> Self {
             let chars: Vec<char> = glob.chars().collect();
-            let bangs = chars.iter().take_while(|c| **c == '!').count();
+            let bangs = chars.iter().take_while(|ch| **ch == '!').count();
             let mut parser = Parser {
                 chars: chars.get(bangs..).unwrap_or_default(),
                 at: 0,
@@ -597,15 +604,15 @@ mod glob {
         }
 
         pub(super) fn is_match(&self, path: &str) -> bool {
-            self.matcher.as_ref().is_some_and(|m| m(path)) != self.negate
+            self.matcher.as_ref().is_some_and(|msg| msg(path)) != self.negate
         }
     }
 
-    fn literal(c: char) -> String {
-        if c.is_ascii_alphanumeric() {
-            c.to_string()
+    fn literal(ch: char) -> String {
+        if ch.is_ascii_alphanumeric() {
+            ch.to_string()
         } else {
-            format!("\\u{{{:x}}}", u32::from(c))
+            format!("\\u{{{:x}}}", u32::from(ch))
         }
     }
 
@@ -622,20 +629,20 @@ mod glob {
         fn segment_start(&self, depth: usize) -> bool {
             self.at
                 .checked_sub(1)
-                .and_then(|p| self.chars.get(p))
-                .is_none_or(|p| *p == '/' || (depth > 0 && matches!(p, '{' | ',')))
+                .and_then(|pred| self.chars.get(pred))
+                .is_none_or(|pred| *pred == '/' || (depth > 0 && matches!(pred, '{' | ',')))
         }
 
         /// The regex for the characters up to the end, or (inside braces) the next `,` or `}`.
         fn sequence(&mut self, depth: usize) -> Option<String> {
             let mut out = String::new();
 
-            while let Some(c) = self.peek(0) {
-                if depth > 0 && matches!(c, ',' | '}') {
+            while let Some(ch) = self.peek(0) {
+                if depth > 0 && matches!(ch, ',' | '}') {
                     break;
                 }
 
-                match c {
+                match ch {
                     '\\' => {
                         let next = self.peek(1);
                         out += &literal(next.unwrap_or('\\'));
@@ -661,7 +668,7 @@ mod glob {
         fn stars(&mut self, depth: usize) -> String {
             let start = self.segment_start(depth);
             let run = (0..self.chars.len())
-                .take_while(|i| self.peek(*i) == Some('*'))
+                .take_while(|idx| self.peek(*idx) == Some('*'))
                 .count();
             self.at += run;
 
@@ -699,15 +706,15 @@ mod glob {
         }
 
         fn class_char(&mut self) -> Option<char> {
-            let mut c = self.peek(0)?;
+            let mut ch = self.peek(0)?;
             self.at += 1;
 
-            if c == '\\' {
-                c = self.peek(0)?;
+            if ch == '\\' {
+                ch = self.peek(0)?;
                 self.at += 1;
             }
 
-            Some(c)
+            Some(ch)
         }
 
         fn class(&mut self) -> Option<String> {
@@ -726,7 +733,7 @@ mod glob {
                 first = false;
                 let lo = self.class_char()?;
 
-                if self.peek(0) == Some('-') && self.peek(1).is_some_and(|n| n != ']') {
+                if self.peek(0) == Some('-') && self.peek(1).is_some_and(|num| num != ']') {
                     self.at += 1;
                     let hi = self.class_char()?;
 
@@ -780,7 +787,7 @@ mod tests {
             Self(
                 entries
                     .iter()
-                    .map(|(p, c)| ((*p).to_owned(), c.as_bytes().to_vec()))
+                    .map(|(pred, ch)| ((*pred).to_owned(), ch.as_bytes().to_vec()))
                     .collect(),
             )
         }
@@ -796,8 +803,8 @@ mod tests {
         }
     }
 
-    fn strings(a: &[&str]) -> Vec<String> {
-        a.iter().map(|s| (*s).to_owned()).collect()
+    fn strings(left: &[&str]) -> Vec<String> {
+        left.iter().map(|string| (*string).to_owned()).collect()
     }
 
     fn stamp(globs: &[&str], files: &[(&str, &str)], salt: &str) -> Option<String> {
@@ -940,8 +947,8 @@ mod tests {
             fn list(&self) -> Vec<String> {
                 strings(&["src/a.ts", "src/b.ts"])
             }
-            fn read(&self, p: &str) -> Option<Vec<u8>> {
-                (p == "src/a.ts").then(|| b"a".to_vec())
+            fn read(&self, pred: &str) -> Option<Vec<u8>> {
+                (pred == "src/a.ts").then(|| b"a".to_vec())
             }
         }
 
@@ -1097,8 +1104,8 @@ mod tests {
 
         let wrong: Vec<String> = cases
             .iter()
-            .filter(|(g, p, want)| glob::Glob::new(g).is_match(p) != *want)
-            .map(|(g, p, want)| format!("{g:?} {p:?} want {want}"))
+            .filter(|(guard, pred, want)| glob::Glob::new(guard).is_match(pred) != *want)
+            .map(|(guard, pred, want)| format!("{guard:?} {pred:?} want {want}"))
             .collect();
 
         assert_eq!(wrong, Vec::<String>::new());
@@ -1135,8 +1142,8 @@ mod tests {
 
     #[test]
     fn only_the_newest_kept_passes_stay() {
-        let store = (0..KEPT_PASSES + 5).fold(PassStore::default(), |s, i| {
-            with_pass(s, "app", &format!("c{i}"), "t", 0.0, "")
+        let store = (0..KEPT_PASSES + 5).fold(PassStore::default(), |string, idx| {
+            with_pass(string, "app", &format!("c{idx}"), "t", 0.0, "")
         });
 
         assert_eq!(store.len(), KEPT_PASSES);
@@ -1277,8 +1284,8 @@ mod tests {
             "",
         );
         let store = read_failures(meta.path());
-        let at = |c: &str, tree: &str, dir: &str| {
-            failed_on(&store, "app", c, tree, dir, STAMPED + 1.0).cloned()
+        let at = |ch: &str, tree: &str, dir: &str| {
+            failed_on(&store, "app", ch, tree, dir, STAMPED + 1.0).cloned()
         };
 
         assert_eq!(at("vitest run a.ts", "t1", ""), Some(failure("t1", 2)));
@@ -1305,7 +1312,7 @@ mod tests {
         let store = read_failures(meta.path());
         assert_eq!(store.len(), 1);
         assert_eq!(
-            failed_on(&store, "app", "x", "t2", "", STAMPED).map(|f| f.exit),
+            failed_on(&store, "app", "x", "t2", "", STAMPED).map(|func| func.exit),
             Some(2)
         );
         assert_eq!(failed_on(&store, "app", "x", "t1", "", STAMPED), None);
@@ -1360,8 +1367,8 @@ mod tests {
 
     #[test]
     fn only_the_newest_kept_failures_stay() {
-        let store = (0..KEPT_PASSES + 3).fold(FailureStore::default(), |s, i| {
-            with_failure(s, "app", &format!("c{i}"), Some(failure("t", 1)), "")
+        let store = (0..KEPT_PASSES + 3).fold(FailureStore::default(), |string, idx| {
+            with_failure(string, "app", &format!("c{idx}"), Some(failure("t", 1)), "")
         });
 
         assert_eq!(store.len(), KEPT_PASSES);
@@ -1628,10 +1635,10 @@ mod tests {
         ];
 
         for (tree, command, refs, expected) in cases {
-            let resolve = |r: &str| {
+            let resolve = |res: &str| {
                 refs.iter()
-                    .find(|(k, _)| *k == r)
-                    .map(|(_, v)| (*v).to_owned())
+                    .find(|(name, _)| *name == res)
+                    .map(|(_, val)| (*val).to_owned())
             };
             assert_eq!(
                 ref_stamp(tree, command, &resolve).as_deref(),

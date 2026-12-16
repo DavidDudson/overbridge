@@ -23,7 +23,7 @@ pub fn match_watch_key<'a>(
     pr: u64,
 ) -> Option<&'a String> {
     let want = watch_key(slug, pr);
-    keys.into_iter().find(|k| k.eq_ignore_ascii_case(&want))
+    keys.into_iter().find(|key| key.eq_ignore_ascii_case(&want))
 }
 
 /// The `State.watching` key of `slug#pr`.
@@ -32,7 +32,7 @@ pub fn find_watch_key(
     slug: &str,
     pr: u64,
 ) -> Option<String> {
-    watching.and_then(|w| match_watch_key(w.keys(), slug, pr).cloned())
+    watching.and_then(|watching| match_watch_key(watching.keys(), slug, pr).cloned())
 }
 
 /// Whether the user paused `entry` from `@prs`: no trigger fires and its workspace is not removed while idle.
@@ -54,12 +54,22 @@ pub enum WatchMark {
 /// Each watched row's mark, by URL.
 pub fn watch_marks(state: &State, rows: &[PrFacts]) -> BTreeMap<String, WatchMark> {
     rows.iter()
-        .filter_map(|r| {
-            let entry = find_watch_key(state.watching.as_ref(), &r.repo, r.number)
-                .and_then(|k| state.watching.as_ref().and_then(|w| w.get(&k)))?;
-            let key = watch_key(&r.repo, r.number);
-            let stuck = state.nudges.iter().flat_map(BTreeMap::values).any(|n| {
-                n.flagged.is_some() && n.prs.iter().flatten().any(|p| p.eq_ignore_ascii_case(&key))
+        .filter_map(|row| {
+            let entry =
+                find_watch_key(state.watching.as_ref(), &row.repo, row.number).and_then(|key| {
+                    state
+                        .watching
+                        .as_ref()
+                        .and_then(|watching| watching.get(&key))
+                })?;
+            let key = watch_key(&row.repo, row.number);
+            let stuck = state.nudges.iter().flat_map(BTreeMap::values).any(|nudge| {
+                nudge.flagged.is_some()
+                    && nudge
+                        .prs
+                        .iter()
+                        .flatten()
+                        .any(|pr| pr.eq_ignore_ascii_case(&key))
             });
             let mark = if is_paused(entry) {
                 WatchMark::Paused
@@ -68,15 +78,18 @@ pub fn watch_marks(state: &State, rows: &[PrFacts]) -> BTreeMap<String, WatchMar
             } else {
                 WatchMark::Watching
             };
-            Some((r.url.clone(), mark))
+            Some((row.url.clone(), mark))
         })
         .collect()
 }
 
 /// Pause or resume watching `slug#pr`, or let enrollment retake a PR `watch rm` opted out; returns what it did.
-pub fn toggle_watch(s: &mut State, slug: &str, pr: u64, now_iso: &str) -> String {
-    if let Some(key) = find_watch_key(s.watching.as_ref(), slug, pr)
-        && let Some(entry) = s.watching.as_mut().and_then(|w| w.get_mut(&key))
+pub fn toggle_watch(state: &mut State, slug: &str, pr: u64, now_iso: &str) -> String {
+    if let Some(key) = find_watch_key(state.watching.as_ref(), slug, pr)
+        && let Some(entry) = state
+            .watching
+            .as_mut()
+            .and_then(|watching| watching.get_mut(&key))
     {
         return if is_paused(entry) {
             entry.paused = None;
@@ -86,15 +99,16 @@ pub fn toggle_watch(s: &mut State, slug: &str, pr: u64, now_iso: &str) -> String
             format!("paused watching {key}")
         };
     }
-    let opted_out = s
+    let opted_out = state
         .unwatched
         .as_ref()
-        .and_then(|u| match_watch_key(u, slug, pr).cloned());
+        .and_then(|keys| match_watch_key(keys, slug, pr).cloned());
     if let Some(key) = opted_out {
-        s.unwatched = s
-            .unwatched
-            .take()
-            .map(|u| u.into_iter().filter(|k| *k != key).collect());
+        state.unwatched = state.unwatched.take().map(|keys| {
+            keys.into_iter()
+                .filter(|candidate| *candidate != key)
+                .collect()
+        });
         return format!("{key} is watched again once its workspace finishes");
     }
     format!(
@@ -104,8 +118,11 @@ pub fn toggle_watch(s: &mut State, slug: &str, pr: u64, now_iso: &str) -> String
 }
 
 /// Stop watching `key` in `s`; returns whether it was watched.
-pub fn unwatch(s: &mut State, key: &str) -> bool {
-    s.watching.as_mut().is_some_and(|w| w.remove(key).is_some())
+pub fn unwatch(state: &mut State, key: &str) -> bool {
+    state
+        .watching
+        .as_mut()
+        .is_some_and(|watching| watching.remove(key).is_some())
 }
 
 /// Agent states with no turn running and nobody being asked. An unknown state is not one: a busy record goes stale while a
@@ -158,18 +175,19 @@ pub struct WatchedClaim {
 }
 
 /// Every claimed repo of `w` with its PR; none for a review environment or the admin workspace.
-pub fn watched_claims(w: &WorkspaceState) -> Vec<WatchedClaim> {
+pub fn watched_claims(watching: &WorkspaceState) -> Vec<WatchedClaim> {
     // a review environment holds someone else's PR for the user to decide on: nothing may be sent to it or close it
-    if w.review.is_some() || w.admin.is_some() {
+    if watching.review.is_some() || watching.admin.is_some() {
         return Vec::new();
     }
-    w.repos
+    watching
+        .repos
         .iter()
-        .filter_map(|(repo, c)| {
+        .filter_map(|(repo, claim)| {
             Some(WatchedClaim {
                 repo: repo.clone(),
-                branch: c.branch.clone().filter(|b| !b.is_empty())?,
-                pr: c.pr?,
+                branch: claim.branch.clone().filter(|branch| !branch.is_empty())?,
+                pr: claim.pr?,
             })
         })
         .collect()
@@ -205,22 +223,24 @@ pub fn enroll_entry(
     now_iso: &str,
     read_from_iso: &str,
 ) -> WatchEntry {
-    let held_back = old.is_some_and(|o| {
-        o.fired_at.as_deref().is_some_and(|at| at <= read_from_iso)
-            && o.feedback_fired == Some(false)
+    let held_back = old.is_some_and(|old| {
+        old.fired_at
+            .as_deref()
+            .is_some_and(|at| at <= read_from_iso)
+            && old.feedback_fired == Some(false)
     });
     let noticed_at = old
-        .filter(|o| held_back || o.noticed_at.as_str() > read_from_iso)
-        .map_or(read_from_iso, |o| o.noticed_at.as_str());
+        .filter(|old| held_back || old.noticed_at.as_str() > read_from_iso)
+        .map_or(read_from_iso, |old| old.noticed_at.as_str());
     let turn_started_at = old
-        .and_then(|o| o.turn_started_at.as_deref())
+        .and_then(|old| old.turn_started_at.as_deref())
         .filter(|at| *at > read_from_iso)
         .unwrap_or(read_from_iso);
 
     // a finished workspace is watched as such from here on: its idle workspace may be removed
-    let base = old.map(|o| WatchEntry {
+    let base = old.map(|old| WatchEntry {
         listed: None,
-        ..o.clone()
+        ..old.clone()
     });
     WatchEntry {
         repo: fresh.repo.clone(),
@@ -231,28 +251,28 @@ pub fn enroll_entry(
         title: fresh
             .title
             .clone()
-            .or_else(|| base.as_ref().and_then(|b| b.title.clone())),
+            .or_else(|| base.as_ref().and_then(|base| base.title.clone())),
         agent: fresh
             .agent
             .clone()
-            .or_else(|| base.as_ref().and_then(|b| b.agent.clone())),
+            .or_else(|| base.as_ref().and_then(|base| base.agent.clone())),
         launch: fresh
             .launch
             .clone()
-            .or_else(|| base.as_ref().and_then(|b| b.launch.clone())),
-        since: old.map_or_else(|| now_iso.to_owned(), |o| o.since.clone()),
+            .or_else(|| base.as_ref().and_then(|branch| branch.launch.clone())),
+        since: old.map_or_else(|| now_iso.to_owned(), |old| old.since.clone()),
         noticed_at: noticed_at.to_owned(),
         turn_started_at: Some(turn_started_at.to_owned()),
-        fired: base.as_ref().and_then(|b| b.fired.clone()),
-        fired_at: base.as_ref().and_then(|b| b.fired_at.clone()),
-        fired_for: base.as_ref().and_then(|b| b.fired_for.clone()),
-        feedback_fired: base.as_ref().and_then(|b| b.feedback_fired),
-        seen: base.as_ref().and_then(|b| b.seen),
-        failure: base.as_ref().and_then(|b| b.failure.clone()),
-        failed_at: base.as_ref().and_then(|b| b.failed_at.clone()),
+        fired: base.as_ref().and_then(|branch| branch.fired.clone()),
+        fired_at: base.as_ref().and_then(|branch| branch.fired_at.clone()),
+        fired_for: base.as_ref().and_then(|branch| branch.fired_for.clone()),
+        feedback_fired: base.as_ref().and_then(|branch| branch.feedback_fired),
+        seen: base.as_ref().and_then(|branch| branch.seen),
+        failure: base.as_ref().and_then(|branch| branch.failure.clone()),
+        failed_at: base.as_ref().and_then(|branch| branch.failed_at.clone()),
         listed: None,
-        paused: base.as_ref().and_then(|b| b.paused.clone()),
-        extra: base.map_or_default(|b| b.extra),
+        paused: base.as_ref().and_then(|branch| branch.paused.clone()),
+        extra: base.map_or_default(|branch| branch.extra),
     }
 }
 
@@ -264,8 +284,8 @@ pub fn holds_watched_branch(state: &State, entry: &WatchEntry, layers: LayersOf<
     state
         .workspaces
         .get(&entry.ws)
-        .and_then(|w| w.repos.get(&entry.repo))
-        .and_then(|c| c.branch.as_deref())
+        .and_then(|watching| watching.repos.get(&entry.repo))
+        .and_then(|claim| claim.branch.as_deref())
         .is_some_and(|claimed| {
             claimed == entry.branch || layers(&entry.repo, claimed).contains(&entry.branch)
         })
@@ -277,8 +297,8 @@ pub fn watched_workspaces(state: &State, layers: LayersOf<'_>) -> BTreeSet<Strin
         .watching
         .iter()
         .flat_map(BTreeMap::values)
-        .filter(|e| !is_paused(e) && holds_watched_branch(state, e, layers))
-        .map(|e| e.ws.clone())
+        .filter(|entry| !is_paused(entry) && holds_watched_branch(state, entry, layers))
+        .map(|entry| entry.ws.clone())
         .collect()
 }
 
@@ -348,7 +368,7 @@ mod tests {
             watching: Some(
                 entries
                     .iter()
-                    .map(|e| (watch_key(&e.slug, e.pr), e.clone()))
+                    .map(|entry| (watch_key(&entry.slug, entry.pr), entry.clone()))
                     .collect(),
             ),
             watch_at: None,
@@ -379,50 +399,51 @@ mod tests {
 
     #[test]
     fn keys_match_without_case() {
-        let s = state(&[entry("w", 7)]);
+        let state = state(&[entry("w", 7)]);
         assert_eq!(
-            find_watch_key(s.watching.as_ref(), "owner/r", 7).as_deref(),
+            find_watch_key(state.watching.as_ref(), "owner/r", 7).as_deref(),
             Some("Owner/R#7")
         );
-        assert_eq!(find_watch_key(s.watching.as_ref(), "owner/r", 8), None);
+        assert_eq!(find_watch_key(state.watching.as_ref(), "owner/r", 8), None);
     }
 
     #[test]
     fn toggling_pauses_resumes_and_explains() {
-        let mut s = state(&[entry("w", 7)]);
+        let mut state = state(&[entry("w", 7)]);
         assert_eq!(
-            toggle_watch(&mut s, "owner/r", 7, "T"),
+            toggle_watch(&mut state, "owner/r", 7, "T"),
             "paused watching Owner/R#7"
         );
         assert_eq!(
-            s.watching
+            state
+                .watching
                 .as_ref()
-                .and_then(|w| w.get("Owner/R#7"))
-                .and_then(|e| e.paused.clone())
+                .and_then(|watching| watching.get("Owner/R#7"))
+                .and_then(|entry| entry.paused.clone())
                 .as_deref(),
             Some("T")
         );
         assert_eq!(
-            toggle_watch(&mut s, "owner/r", 7, "T2"),
+            toggle_watch(&mut state, "owner/r", 7, "T2"),
             "watching Owner/R#7 again"
         );
         assert_eq!(
-            toggle_watch(&mut s, "owner/r", 9, "T"),
+            toggle_watch(&mut state, "owner/r", 9, "T"),
             "owner/r#9 is not watched: the watch takes a PR once its workspace finishes with it open"
         );
-        s.unwatched = Some(vec!["Owner/R#9".into(), "o/x#1".into()]);
+        state.unwatched = Some(vec!["Owner/R#9".into(), "o/x#1".into()]);
         assert_eq!(
-            toggle_watch(&mut s, "owner/r", 9, "T"),
+            toggle_watch(&mut state, "owner/r", 9, "T"),
             "Owner/R#9 is watched again once its workspace finishes"
         );
-        assert_eq!(s.unwatched, Some(vec!["o/x#1".to_owned()]));
+        assert_eq!(state.unwatched, Some(vec!["o/x#1".to_owned()]));
     }
 
     #[test]
     fn unwatching_reports_whether_it_was_watched() {
-        let mut s = state(&[entry("w", 7)]);
-        assert!(unwatch(&mut s, "Owner/R#7"));
-        assert!(!unwatch(&mut s, "Owner/R#7"));
+        let mut state = state(&[entry("w", 7)]);
+        assert!(unwatch(&mut state, "Owner/R#7"));
+        assert!(!unwatch(&mut state, "Owner/R#7"));
     }
 
     #[test]
@@ -472,27 +493,33 @@ mod tests {
 
     #[test]
     fn watched_only_when_done_open_and_clean() {
-        let f = EnrollFacts {
+        let facts = EnrollFacts {
             state: Some(&AgentState::Done),
             pr_open: true,
         };
-        assert!(should_watch(f, || true));
-        assert!(!should_watch(f, || false));
+        assert!(should_watch(facts, || true));
+        assert!(!should_watch(facts, || false));
         assert!(!should_watch(
             EnrollFacts {
                 pr_open: false,
-                ..f
+                ..facts
             },
             || panic!("clean must not run")
         ));
         assert!(!should_watch(
             EnrollFacts {
                 state: Some(&AgentState::Idle),
-                ..f
+                ..facts
             },
             || panic!("clean must not run")
         ));
-        assert!(!should_watch(EnrollFacts { state: None, ..f }, || true));
+        assert!(!should_watch(
+            EnrollFacts {
+                state: None,
+                ..facts
+            },
+            || true
+        ));
     }
 
     #[test]
@@ -508,12 +535,12 @@ mod tests {
     #[test]
     fn a_failed_delivery_waits_out_the_retry() {
         let now = parse_utc("2026-12-15T10:30:15Z").unwrap_or(0);
-        let mut e = entry("w", 7);
-        assert!(!retry_held(&e, now));
-        e = mark_failed(&e, "refused", "2026-12-15T10:10:15Z");
-        assert!(retry_held(&e, now));
-        e.failed_at = Some("2026-12-15T09:30:15Z".into());
-        assert!(!retry_held(&e, now));
+        let mut entry = entry("w", 7);
+        assert!(!retry_held(&entry, now));
+        entry = mark_failed(&entry, "refused", "2026-12-15T10:10:15Z");
+        assert!(retry_held(&entry, now));
+        entry.failed_at = Some("2026-12-15T09:30:15Z".into());
+        assert!(!retry_held(&entry, now));
     }
 
     #[test]
@@ -536,7 +563,7 @@ mod tests {
             pr: None,
             ..claim.clone()
         };
-        let w = WorkspaceState {
+        let watching = WorkspaceState {
             created: None,
             local_review: None,
             cleanup: None,
@@ -555,7 +582,7 @@ mod tests {
             extra: ob_proto::Extra::new(),
         };
         assert_eq!(
-            watched_claims(&w),
+            watched_claims(&watching),
             [WatchedClaim {
                 repo: "a".into(),
                 branch: "feat".into(),
@@ -566,14 +593,14 @@ mod tests {
 
     #[test]
     fn a_workspace_holds_the_branch_it_claims_or_another_layer_of_its_stack() {
-        let mut s = state(&[entry("w", 7)]);
+        let mut state = state(&[entry("w", 7)]);
         let claim = |branch: &str| Claim {
             branch: Some(branch.into()),
             pr: None,
             rebound_from: None,
             extra: ob_proto::Extra::new(),
         };
-        let w = WorkspaceState {
+        let watching = WorkspaceState {
             created: None,
             local_review: None,
             cleanup: None,
@@ -591,12 +618,12 @@ mod tests {
             zero_comments: None,
             extra: ob_proto::Extra::new(),
         };
-        s.workspaces.insert("w".into(), w);
+        state.workspaces.insert("w".into(), watching);
         let alone = |_: &str, _: &str| Vec::new();
         let stack = |_: &str, _: &str| vec!["feat".to_owned(), "feat-top".to_owned()];
-        assert_eq!(watched_workspaces(&s, &alone), BTreeSet::new());
+        assert_eq!(watched_workspaces(&state, &alone), BTreeSet::new());
         assert_eq!(
-            watched_workspaces(&s, &stack),
+            watched_workspaces(&state, &stack),
             BTreeSet::from(["w".to_owned()])
         );
     }

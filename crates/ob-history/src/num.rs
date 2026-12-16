@@ -3,47 +3,51 @@
 use serde::Serializer;
 
 /// Serialises a whole number as an integer (`12`, not `12.0`), as `JSON.stringify` does.
-pub fn js_number<S: Serializer>(value: &f64, s: S) -> Result<S::Ok, S::Error> {
+pub fn js_number<Source: Serializer>(
+    value: &f64,
+    text: Source,
+) -> Result<Source::Ok, Source::Error> {
     #[expect(
         clippy::cast_possible_truncation,
         reason = "guarded: the value is whole and below 2^53, so the cast is exact"
     )]
     if value.fract() == 0.0 && value.abs() < 9e15 {
-        s.serialize_i64(*value as i64)
+        text.serialize_i64(*value as i64)
     } else {
-        s.serialize_f64(*value)
+        text.serialize_f64(*value)
     }
 }
 
 /// A JSON number the way `JSON.stringify` prints it: a whole number as an integer, else the shortest round trip.
 /// NaN and infinities are `null`, as in JavaScript.
 #[must_use]
-pub fn num(x: f64) -> serde_json::Value {
+pub fn num(elem: f64) -> serde_json::Value {
     #[expect(
         clippy::cast_possible_truncation,
         reason = "guarded: the value is whole and below 2^53, so the cast is exact"
     )]
-    if x.fract() == 0.0 && x.abs() < 9e15 {
-        serde_json::Value::from(x as i64)
+    if elem.fract() == 0.0 && elem.abs() < 9e15 {
+        serde_json::Value::from(elem as i64)
     } else {
-        serde_json::Number::from_f64(x).map_or(serde_json::Value::Null, serde_json::Value::Number)
+        serde_json::Number::from_f64(elem)
+            .map_or(serde_json::Value::Null, serde_json::Value::Number)
     }
 }
 
 /// `Math.round` for non-negative values: halves round up.
-pub fn round_js(x: f64) -> f64 {
-    (x + 0.5).floor()
+pub fn round_js(elem: f64) -> f64 {
+    (elem + 0.5).floor()
 }
 
 /// `x.toFixed(digits)` for a non-negative `x`: an exact tie rounds up, where Rust's `{:.n}` rounds it to even.
 #[must_use]
-pub fn to_fixed(x: f64, digits: usize) -> String {
-    let exact = format!("{x:.80}");
+pub fn to_fixed(elem: f64, digits: usize) -> String {
+    let exact = format!("{elem:.80}");
     let Some((whole, frac)) = exact.split_once('.') else {
-        return format!("{x:.digits$}");
+        return format!("{elem:.digits$}");
     };
     let (kept, rest) = frac.split_at(digits.min(frac.len()));
-    let tie = rest.starts_with('5') && rest.chars().skip(1).all(|c| c == '0');
+    let tie = rest.starts_with('5') && rest.chars().skip(1).all(|ch| ch == '0');
 
     match (tie, whole.parse::<u128>(), kept.parse::<u128>()) {
         (true, Ok(int), Ok(tail)) => {
@@ -56,25 +60,25 @@ pub fn to_fixed(x: f64, digits: usize) -> String {
                 width = digits
             )
         }
-        _ => format!("{x:.digits$}"),
+        _ => format!("{elem:.digits$}"),
     }
 }
 
 /// `x.toFixed(1)` for a non-negative `x`.
 #[must_use]
-pub fn to_fixed1(x: f64) -> String {
-    to_fixed(x, 1)
+pub fn to_fixed1(elem: f64) -> String {
+    to_fixed(elem, 1)
 }
 
 /// `String(x)` for a number: a whole number without a fraction. Exponent forms (below 1e-6, from 1e21) are not reproduced; counters and times never get there.
 #[must_use]
-pub fn js_str(x: f64) -> String {
-    if x.is_nan() {
+pub fn js_str(elem: f64) -> String {
+    if elem.is_nan() {
         "NaN".to_owned()
-    } else if x.fract() == 0.0 && x.abs() < 1e21 {
-        format!("{x:.0}")
+    } else if elem.fract() == 0.0 && elem.abs() < 1e21 {
+        format!("{elem:.0}")
     } else {
-        format!("{x}")
+        format!("{elem}")
     }
 }
 
@@ -90,8 +94,8 @@ mod tests {
     #[case(0.05, "0.1")]
     #[case(12.0, "12.0")]
     #[case(2.5, "2.5")]
-    fn to_fixed_matches_javascript(#[case] x: f64, #[case] want: &str) {
-        assert_eq!(to_fixed1(x), want, "toFixed(1) of {x}");
+    fn to_fixed_matches_javascript(#[case] elem: f64, #[case] want: &str) {
+        assert_eq!(to_fixed1(elem), want, "toFixed(1) of {elem}");
     }
 
     #[rstest]
@@ -100,23 +104,30 @@ mod tests {
     #[case(2.0, 2, "2.00")]
     #[case(0.0625, 3, "0.063")]
     #[case(0.085, 3, "0.085")]
-    fn to_fixed_takes_any_digit_count(#[case] x: f64, #[case] digits: usize, #[case] want: &str) {
-        assert_eq!(to_fixed(x, digits), want, "toFixed({digits}) of {x}");
+    fn to_fixed_takes_any_digit_count(
+        #[case] elem: f64,
+        #[case] digits: usize,
+        #[case] want: &str,
+    ) {
+        assert_eq!(to_fixed(elem, digits), want, "toFixed({digits}) of {elem}");
     }
 
     #[rstest]
     #[case(12.0, "12")]
     #[case(0.5, "0.5")]
     #[case(123_456.0, "123456")]
-    fn js_str_prints_what_string_prints(#[case] x: f64, #[case] want: &str) {
-        assert_eq!(js_str(x), want);
+    fn js_str_prints_what_string_prints(#[case] elem: f64, #[case] want: &str) {
+        assert_eq!(js_str(elem), want);
     }
 
     #[rstest]
     #[case(0.5, 1.0)]
     #[case(1.49, 1.0)]
     #[case(2.5, 3.0)]
-    fn round_matches_javascript(#[case] x: f64, #[case] want: f64) {
-        assert!((round_js(x) - want).abs() < f64::EPSILON, "round of {x}");
+    fn round_matches_javascript(#[case] elem: f64, #[case] want: f64) {
+        assert!(
+            (round_js(elem) - want).abs() < f64::EPSILON,
+            "round of {elem}"
+        );
     }
 }

@@ -61,15 +61,15 @@ fn ceil_seconds(headroom: f64, run_ms: f64) -> u64 {
 /// `heavy-timeout-seconds` for a heavy command when that is longer. A command that has passed before then gets at
 /// least `timeout-headroom` times its usual run time, up to `max-timeout-seconds`.
 pub fn timeout_for(
-    s: &TimeoutSettings,
+    text: &TimeoutSettings,
     command: &str,
     heavy: bool,
     estimate_run_ms: Option<f64>,
 ) -> TimeoutLimit {
-    if let Some(rule) = s
+    if let Some(rule) = text
         .timeout_rules
         .iter()
-        .find(|r| command.contains(&r.pattern))
+        .find(|res| command.contains(&res.pattern))
     {
         return TimeoutLimit {
             seconds: rule.seconds,
@@ -77,22 +77,22 @@ pub fn timeout_for(
         };
     }
 
-    let base = if heavy && s.heavy_timeout_seconds > s.timeout_seconds {
+    let base = if heavy && text.heavy_timeout_seconds > text.timeout_seconds {
         TimeoutLimit {
-            seconds: s.heavy_timeout_seconds,
+            seconds: text.heavy_timeout_seconds,
             source: TimeoutSource::Heavy,
         }
     } else {
         TimeoutLimit {
-            seconds: s.timeout_seconds,
+            seconds: text.timeout_seconds,
             source: TimeoutSource::Default,
         }
     };
 
     match estimate_run_ms {
-        Some(run_ms) if s.timeout_headroom > 0.0 => {
-            let want = ceil_seconds(s.timeout_headroom, run_ms);
-            let cap = base.seconds.max(s.max_timeout_seconds);
+        Some(run_ms) if text.timeout_headroom > 0.0 => {
+            let want = ceil_seconds(text.timeout_headroom, run_ms);
+            let cap = base.seconds.max(text.max_timeout_seconds);
 
             if want > base.seconds {
                 TimeoutLimit {

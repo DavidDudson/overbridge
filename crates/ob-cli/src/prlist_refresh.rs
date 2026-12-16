@@ -143,7 +143,7 @@ impl Gh for CommandGh {
                 stderr = buf;
             }
         }
-        let code = child.wait().ok().and_then(|s| s.code());
+        let code = child.wait().ok().and_then(|text_s| text_s.code());
 
         Some(Done {
             ok: code == Some(0),
@@ -159,43 +159,47 @@ fn call(gh: &dyn Gh, cmd: &[String], limit: Duration) -> Result<Done, Bad> {
 }
 
 /// `(r.stderr || r.stdout).trim().split("\n")[0]`.
-fn first_line(r: &Done) -> &str {
-    let text = if r.stderr.is_empty() {
-        &r.stdout
+fn first_line(result: &Done) -> &str {
+    let text = if result.stderr.is_empty() {
+        &result.stdout
     } else {
-        &r.stderr
+        &result.stderr
     };
 
     js_trim(text).split('\n').next().unwrap_or("")
 }
 
 /// The first line of the output, or `exit <code>` when there is none.
-fn failure(r: &Done) -> Result<String, Bad> {
-    match first_line(r) {
-        "" => Ok(format!("exit {}", r.code.ok_or(Bad::Unsupported)?)),
+fn failure(result: &Done) -> Result<String, Bad> {
+    match first_line(result) {
+        "" => Ok(format!("exit {}", result.code.ok_or(Bad::Unsupported)?)),
         line => Ok(line.to_owned()),
     }
 }
 
 /// `parseReply` and `readProbe`: the reply's body decides, since `gh api graphql` exits 1 when any node errors yet prints the data.
-fn reply<T>(
-    r: &Done,
-    parse: impl Fn(&str) -> Result<T, Bad>,
+fn reply<Item>(
+    result: &Done,
+    parse: impl Fn(&str) -> Result<Item, Bad>,
     step: Option<&str>,
-) -> Result<T, Bad> {
-    match parse(&r.stdout) {
-        Err(Bad::Error(_)) if !r.ok => Err(Bad::Error(format!(
+) -> Result<Item, Bad> {
+    match parse(&result.stdout) {
+        Err(Bad::Error(_)) if !result.ok => Err(Bad::Error(format!(
             "gh api graphql failed: {}{}",
-            failure(r)?,
-            step.map_or_else(String::new, |s| format!(" ({s})"))
+            failure(result)?,
+            step.map_or_else(String::new, |text_s| format!(" ({text_s})"))
         ))),
         other => other,
     }
 }
 
 /// `readProbe`.
-fn read_probe(gh: &dyn Gh, q: &str) -> Result<Probe, Bad> {
-    reply(&call(gh, &probe_command(q), SYNC_LIMIT)?, parse_probe, None)
+fn read_probe(gh: &dyn Gh, query: &str) -> Result<Probe, Bad> {
+    reply(
+        &call(gh, &probe_command(query), SYNC_LIMIT)?,
+        parse_probe,
+        None,
+    )
 }
 
 /// `detailRows`: GitHub answers a busy moment with a 502 or 504, so a failed call is tried once more.
@@ -231,16 +235,16 @@ fn read_my_prs(
     let mut rows = Vec::new();
 
     for wave in parts.chunks(PARALLEL_CALLS) {
-        let done: Vec<Result<Vec<Value>, Bad>> = std::thread::scope(|s| {
+        let done: Vec<Result<Vec<Value>, Bad>> = std::thread::scope(|text_s| {
             let mut started = Vec::new();
 
             for part in wave {
-                started.push(s.spawn(move || detail_rows(gh, part)));
+                started.push(text_s.spawn(move || detail_rows(gh, part)));
             }
 
             started
                 .into_iter()
-                .map(|h| h.join().unwrap_or(Err(Bad::Unsupported)))
+                .map(|handle| handle.join().unwrap_or(Err(Bad::Unsupported)))
                 .collect()
         });
 
@@ -258,7 +262,7 @@ fn review_orgs(orgs: &[String]) -> Vec<Option<&str>> {
     if orgs.is_empty() {
         vec![None]
     } else {
-        orgs.iter().map(|o| Some(o.as_str())).collect()
+        orgs.iter().map(|opts| Some(opts.as_str())).collect()
     }
 }
 
@@ -271,17 +275,17 @@ fn read_reviews(
 ) -> Result<Vec<Value>, Bad> {
     let mut lists = Vec::new();
 
-    for (i, org) in review_orgs(orgs).into_iter().enumerate() {
-        let size = page_sizes.get(i).copied().unwrap_or(REVIEW_PAGE_SIZE);
-        let r = call(gh, &review_command(login, org, size), SYNC_LIMIT)?;
+    for (idx, org) in review_orgs(orgs).into_iter().enumerate() {
+        let size = page_sizes.get(idx).copied().unwrap_or(REVIEW_PAGE_SIZE);
+        let result = call(gh, &review_command(login, org, size), SYNC_LIMIT)?;
 
-        if !r.ok {
+        if !result.ok {
             return Err(Bad::Error(format!(
                 "gh api graphql failed: {}",
-                first_line(&r)
+                first_line(&result)
             )));
         }
-        lists.push(rows_from_reviews(&r.stdout, login)?);
+        lists.push(rows_from_reviews(&result.stdout, login)?);
     }
 
     filter_orgs(merge_rows(lists)?, orgs)
@@ -310,7 +314,9 @@ fn github_login(
 
             first_line(&who).clone_into(&mut failed);
 
-            who.ok.then_some(who.stdout).filter(|s| !s.is_empty())
+            who.ok
+                .then_some(who.stdout)
+                .filter(|text_s| !text_s.is_empty())
         })
         .ok()
         .ok_or(Bad::Unsupported)?;
@@ -319,7 +325,7 @@ fn github_login(
         return Err(Bad::Unsupported);
     }
 
-    match found.filter(|s| !s.is_empty()) {
+    match found.filter(|text_s| !text_s.is_empty()) {
         Some(me) => Ok(me),
         None => Err(Bad::Error(format!(
             "gh api user failed: {}",
@@ -333,22 +339,24 @@ fn github_login(
 }
 
 /// JavaScript truthiness.
-fn truthy(v: &Value) -> bool {
-    match v {
+fn truthy(val: &Value) -> bool {
+    match val {
         Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        Value::String(s) => !s.is_empty(),
+        Value::Bool(second) => *second,
+        Value::Number(num) => num.as_f64().is_some_and(|file| file != 0.0),
+        Value::String(text_s) => !text_s.is_empty(),
         Value::Array(_) | Value::Object(_) => true,
     }
 }
 
 /// Whether JavaScript prints the value as `serde_json` does: no float, no integer past a double, no key it lists first.
-fn plain(v: &Value) -> bool {
-    match v {
-        Value::Number(n) => n.as_i64().is_some_and(|i| i.abs() <= SAFE),
-        Value::Array(a) => a.iter().all(plain),
-        Value::Object(o) => o.iter().all(|(k, v)| !is_index(k) && plain(v)),
+fn plain(val: &Value) -> bool {
+    match val {
+        Value::Number(num) => num.as_i64().is_some_and(|idx| idx.abs() <= SAFE),
+        Value::Array(arg) => arg.iter().all(plain),
+        Value::Object(opts) => opts
+            .iter()
+            .all(|(key_k, val)| !is_index(key_k) && plain(val)),
         _ => true,
     }
 }
@@ -361,32 +369,33 @@ fn is_young(at: Option<i64>, now: i64, interval: i64) -> bool {
 /// `readPrList`: the cache as TypeScript reads it, or the empty one; an odd shape is left to TypeScript.
 fn read_old(path: &Path) -> Result<Obj, Bad> {
     let empty = || {
-        let mut o = Obj::new();
+        let mut opts = Obj::new();
 
-        o.insert("at".into(), Value::from(0));
-        o.insert("rows".into(), Value::Array(Vec::new()));
+        opts.insert("at".into(), Value::from(0));
+        opts.insert("rows".into(), Value::Array(Vec::new()));
 
-        o
+        opts
     };
     let Ok(bytes) = std::fs::read(path) else {
         return Ok(empty());
     };
     let text = String::from_utf8(bytes).ok().ok_or(Bad::Unsupported)?;
     let Value::Object(old) = (match crate::prlist_rows::parse_json(&text) {
-        Ok(v) => v,
+        Ok(val) => val,
         Err(Bad::Error(_)) => return Ok(empty()),
         Err(Bad::Unsupported) => return Err(Bad::Unsupported),
     }) else {
         return Err(Bad::Unsupported);
     };
     let rows = old.get("rows").and_then(Value::as_array);
-    let ints = |k: &str| old.get(k).is_none_or(Value::is_i64);
-    let strings = |k: &str| old.get(k).is_none_or(Value::is_string);
+    let ints = |key_k: &str| old.get(key_k).is_none_or(Value::is_i64);
+    let strings = |key_k: &str| old.get(key_k).is_none_or(Value::is_string);
     let seen_ok = rows.is_some_and(|rows| {
-        rows.iter().all(|r| {
-            r.as_object().is_some_and(|r| {
-                r.get("seenAt").is_none_or(|s| {
-                    !truthy(s) || (s.is_string() && r.get("url").is_some_and(Value::is_string))
+        rows.iter().all(|result| {
+            result.as_object().is_some_and(|result| {
+                result.get("seenAt").is_none_or(|text_s| {
+                    !truthy(text_s)
+                        || (text_s.is_string() && result.get("url").is_some_and(Value::is_string))
                 })
             })
         })
@@ -408,10 +417,13 @@ fn read_old(path: &Path) -> Result<Obj, Bad> {
 /// The ISO time each URL's row was first listed, from the cached rows.
 fn seen_of(rows: &[Value]) -> HashMap<String, String> {
     rows.iter()
-        .filter_map(|r| {
-            let seen = r.get("seenAt").filter(|s| truthy(s))?.as_str()?;
+        .filter_map(|result| {
+            let seen = result
+                .get("seenAt")
+                .filter(|text_s| truthy(text_s))?
+                .as_str()?;
 
-            Some((r.get("url")?.as_str()?.to_owned(), seen.to_owned()))
+            Some((result.get("url")?.as_str()?.to_owned(), seen.to_owned()))
         })
         .collect()
 }
@@ -421,29 +433,32 @@ fn carry_seen_at(rows: Vec<Value>, previous: &[Value], now: &str) -> Vec<Value> 
     let seen = seen_of(previous);
 
     rows.into_iter()
-        .map(|mut r| {
-            let url = r.get("url").and_then(Value::as_str).unwrap_or("");
+        .map(|mut result| {
+            let url = result.get("url").and_then(Value::as_str).unwrap_or("");
             let at = seen.get(url).map_or(now, String::as_str).to_owned();
 
-            if let Value::Object(o) = &mut r {
-                o.insert("seenAt".into(), Value::String(at));
+            if let Value::Object(opts) = &mut result {
+                opts.insert("seenAt".into(), Value::String(at));
             }
 
-            r
+            result
         })
         .collect()
 }
 
 /// `gateRow` with no gate: a gated row is pending again.
 fn ungate(row: Value) -> Value {
-    let Value::Object(o) = row else {
+    let Value::Object(opts) = row else {
         return row;
     };
 
-    if !o.get("gated").is_some_and(truthy) {
-        return Value::Object(o);
+    if !opts.get("gated").is_some_and(truthy) {
+        return Value::Object(opts);
     }
-    let mut out: Obj = o.into_iter().filter(|(k, _)| k != "gated").collect();
+    let mut out: Obj = opts
+        .into_iter()
+        .filter(|(key_k, _)| key_k != "gated")
+        .collect();
 
     out.insert("ci".into(), Value::String("pending".to_owned()));
 
@@ -462,8 +477,8 @@ fn watched_keys(urls: &[&str]) -> Result<HashSet<String>, Bad> {
             return Err(Bad::Unsupported);
         }
 
-        if let Some(m) = re.find(url)
-            && let (Some(slug), Some(number)) = (m.group(1), m.group(2))
+        if let Some(msg) = re.find(url)
+            && let (Some(slug), Some(number)) = (msg.group(1), msg.group(2))
         {
             keys.insert(format!(
                 "{}#{}",
@@ -502,28 +517,28 @@ impl Notif {
         };
         let text = String::from_utf8(bytes).ok().ok_or(Bad::Unsupported)?;
         let raw = match crate::prlist_rows::parse_json(&text) {
-            Ok(Value::Object(o)) => o,
+            Ok(Value::Object(opts)) => opts,
             Ok(_) | Err(Bad::Error(_)) => return Ok(empty),
             Err(Bad::Unsupported) => return Err(Bad::Unsupported),
         };
-        let number = |k: &str, dflt: i64| match raw.get(k) {
-            Some(Value::Number(n)) => n
+        let number = |key_k: &str, dflt: i64| match raw.get(key_k) {
+            Some(Value::Number(num)) => num
                 .as_i64()
-                .filter(|i| i.abs() <= SAFE)
+                .filter(|idx| idx.abs() <= SAFE)
                 .ok_or(Bad::Unsupported),
             _ => Ok(dflt),
         };
-        let text = |k: &str| raw.get(k).and_then(Value::as_str).map(str::to_owned);
+        let text = |key_k: &str| raw.get(key_k).and_then(Value::as_str).map(str::to_owned);
         let seen: Vec<(String, String)> =
             raw.get("seen")
                 .and_then(Value::as_object)
-                .map_or_else(Vec::new, |o| {
-                    o.iter()
-                        .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+                .map_or_else(Vec::new, |opts| {
+                    opts.iter()
+                        .filter_map(|(key_k, val)| Some((key_k.clone(), val.as_str()?.to_owned())))
                         .collect()
                 });
 
-        if seen.iter().any(|(k, _)| is_index(k)) {
+        if seen.iter().any(|(key_k, _)| is_index(key_k)) {
             return Err(Bad::Unsupported);
         }
 
@@ -539,28 +554,28 @@ impl Notif {
 
     /// `writeJsonAtomic`: compact, readable by the owner alone.
     fn write(&self, path: &Path) -> bool {
-        let mut o = Obj::new();
+        let mut opts = Obj::new();
 
-        if let Some(e) = &self.etag {
-            o.insert("etag".into(), Value::String(e.clone()));
+        if let Some(err) = &self.etag {
+            opts.insert("etag".into(), Value::String(err.clone()));
         }
 
-        if let Some(m) = &self.last_modified {
-            o.insert("lastModified".into(), Value::String(m.clone()));
+        if let Some(msg) = &self.last_modified {
+            opts.insert("lastModified".into(), Value::String(msg.clone()));
         }
-        o.insert("nextAt".into(), Value::from(self.next_at));
-        o.insert("retryAt".into(), Value::from(self.retry_at));
-        o.insert("realAt".into(), Value::from(self.real_at));
-        o.insert(
+        opts.insert("nextAt".into(), Value::from(self.next_at));
+        opts.insert("retryAt".into(), Value::from(self.retry_at));
+        opts.insert("realAt".into(), Value::from(self.real_at));
+        opts.insert(
             "seen".into(),
             Value::Object(
                 self.seen
                     .iter()
-                    .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+                    .map(|(key_k, val)| (key_k.clone(), Value::String(val.clone())))
                     .collect(),
             ),
         );
-        let Ok(mut text) = serde_json::to_string(&Value::Object(o)) else {
+        let Ok(mut text) = serde_json::to_string(&Value::Object(opts)) else {
             return false;
         };
 
@@ -577,7 +592,7 @@ fn write_file(path: &Path, text: &str, mode: Option<u32>) -> bool {
     };
     std::fs::create_dir_all(dir).is_ok()
         && match mode {
-            Some(m) => ob_fs::write_atomic_mode(path, text.as_bytes(), m),
+            Some(msg) => ob_fs::write_atomic_mode(path, text.as_bytes(), msg),
             None => ob_fs::write_atomic(path, text.as_bytes()),
         }
         .is_ok()
@@ -606,27 +621,27 @@ fn config(env: &Env) -> Result<Config, Bad> {
         .and_then(Value::as_array)
         .ok_or(Bad::Unsupported)?
         .iter()
-        .map(|o| o.as_str().map(str::to_owned).ok_or(Bad::Unsupported))
+        .map(|opts| opts.as_str().map(str::to_owned).ok_or(Bad::Unsupported))
         .collect::<Result<Vec<_>, _>>()?;
     let layer_list =
-        std::iter::once(json.get("defaults")).chain(["owners", "repos"].iter().flat_map(|k| {
-            json.get(*k)
+        std::iter::once(json.get("defaults")).chain(["owners", "repos"].iter().flat_map(|key_k| {
+            json.get(*key_k)
                 .and_then(Value::as_object)
                 .into_iter()
-                .flat_map(|m| m.values().map(Some))
+                .flat_map(|msg| msg.values().map(Some))
         }));
     let mut has_gates = false;
 
     for layer in layer_list.flatten() {
-        let gates = layer.get("ci").and_then(|c| c.get("gates"));
+        let gates = layer.get("ci").and_then(|ch| ch.get("gates"));
 
-        if gates.is_some_and(|g| g.as_array().is_none()) {
+        if gates.is_some_and(|guard| guard.as_array().is_none()) {
             return Err(Bad::Unsupported);
         }
 
         has_gates |= gates
             .and_then(Value::as_array)
-            .is_some_and(|a| !a.is_empty());
+            .is_some_and(|arg| !arg.is_empty());
     }
     let watch = json.get("watch").ok_or(Bad::Unsupported)?;
     let conditional_poll = watch
@@ -635,13 +650,13 @@ fn config(env: &Env) -> Result<Config, Bad> {
         .ok_or(Bad::Unsupported)?;
     let webhooks = watch
         .get("webhooks")
-        .and_then(|w| w.get("enabled"))
+        .and_then(|ws| ws.get("enabled"))
         .and_then(Value::as_bool)
         .ok_or(Bad::Unsupported)?;
     let minutes = watch
         .get("reconcileMinutes")
         .and_then(Value::as_f64)
-        .filter(|m| m.is_finite() && (0.0..=1_440.0).contains(m))
+        .filter(|msg| msg.is_finite() && (0.0..=1_440.0).contains(msg))
         .ok_or(Bad::Unsupported)?;
 
     Ok(Config {
@@ -659,14 +674,14 @@ fn parse_reply(out: &str) -> Option<RestReply> {
     let text = out.replace('\r', "");
     let (head, body) = text
         .split_once("\n\n")
-        .map_or((text.as_str(), ""), |(h, b)| (h, b));
+        .map_or((text.as_str(), ""), |(handle, second)| (handle, second));
     let mut lines = head.split('\n');
     let first = lines.next().unwrap_or("");
     let status = first
         .strip_prefix("HTTP/")?
         .split_whitespace()
         .nth(1)
-        .filter(|s| s.len() == 3 && s.bytes().all(|b| b.is_ascii_digit()))?
+        .filter(|text_s| text_s.len() == 3 && text_s.bytes().all(|second| second.is_ascii_digit()))?
         .parse::<u16>()
         .ok()?;
     let headers = lines
@@ -689,7 +704,7 @@ fn notif_command(state: &NotifState) -> Vec<String> {
     let (path, headers) = ob_prlist::notif_request(state);
     let mut cmd: Vec<String> = ["gh", "api", "--include"]
         .iter()
-        .map(|s| (*s).to_owned())
+        .map(|text_s| (*text_s).to_owned())
         .collect();
 
     cmd.push(path.trim_start_matches('/').to_owned());
@@ -708,42 +723,42 @@ fn notif_command(state: &NotifState) -> Vec<String> {
     cmd
 }
 
-fn to_state(n: &Notif) -> Result<NotifState, Bad> {
-    let ms = |v: i64| u64::try_from(v).ok().ok_or(Bad::Unsupported);
+fn to_state(num: &Notif) -> Result<NotifState, Bad> {
+    let ms = |val: i64| u64::try_from(val).ok().ok_or(Bad::Unsupported);
 
     Ok(NotifState {
-        etag: n.etag.clone(),
-        last_modified: n.last_modified.clone(),
-        next_at: ms(n.next_at)?,
-        retry_at: ms(n.retry_at)?,
-        real_at: ms(n.real_at)?,
-        seen: n.seen.iter().cloned().collect::<BTreeMap<_, _>>(),
+        etag: num.etag.clone(),
+        last_modified: num.last_modified.clone(),
+        next_at: ms(num.next_at)?,
+        retry_at: ms(num.retry_at)?,
+        real_at: ms(num.real_at)?,
+        seen: num.seen.iter().cloned().collect::<BTreeMap<_, _>>(),
     })
 }
 
 /// The state back in the order TypeScript keeps it: what was seen before in its order, then the PRs the feed named now.
-fn from_state(s: &NotifState, before: &Notif, named: &[String]) -> Result<Notif, Bad> {
-    let int = |v: u64| i64::try_from(v).ok().ok_or(Bad::Unsupported);
+fn from_state(text_s: &NotifState, before: &Notif, named: &[String]) -> Result<Notif, Bad> {
+    let int = |val: u64| i64::try_from(val).ok().ok_or(Bad::Unsupported);
     let mut seen: Vec<(String, String)> = before
         .seen
         .iter()
-        .filter_map(|(k, _)| Some((k.clone(), s.seen.get(k)?.clone())))
+        .filter_map(|(key_k, _)| Some((key_k.clone(), text_s.seen.get(key_k)?.clone())))
         .collect();
 
     for key in named {
-        if let Some(v) = s.seen.get(key)
-            && !seen.iter().any(|(k, _)| k == key)
+        if let Some(val) = text_s.seen.get(key)
+            && !seen.iter().any(|(key_k, _)| key_k == key)
         {
-            seen.push((key.clone(), v.clone()));
+            seen.push((key.clone(), val.clone()));
         }
     }
 
     Ok(Notif {
-        etag: s.etag.clone(),
-        last_modified: s.last_modified.clone(),
-        next_at: int(s.next_at)?,
-        retry_at: int(s.retry_at)?,
-        real_at: int(s.real_at)?,
+        etag: text_s.etag.clone(),
+        last_modified: text_s.last_modified.clone(),
+        next_at: int(text_s.next_at)?,
+        retry_at: int(text_s.retry_at)?,
+        real_at: int(text_s.real_at)?,
         seen,
     })
 }
@@ -760,13 +775,13 @@ fn notif_verdict(
     let open: Vec<&Value> = old
         .get("rows")
         .and_then(Value::as_array)
-        .map_or_else(Vec::new, |a| a.iter().collect())
+        .map_or_else(Vec::new, |arg| arg.iter().collect())
         .into_iter()
-        .filter(|r| !r.get("merged").is_some_and(truthy))
+        .filter(|result| !result.get("merged").is_some_and(truthy))
         .collect();
     let urls: Vec<&str> = open
         .iter()
-        .map(|r| r.get("url").and_then(Value::as_str).unwrap_or(""))
+        .map(|result| result.get("url").and_then(Value::as_str).unwrap_or(""))
         .collect();
 
     if !cfg.conditional_poll || open.is_empty() || now < state.retry_at {
@@ -808,10 +823,14 @@ fn with_gates(env: &Env, cfg: &Config, rows: Vec<Value>) -> Result<Vec<Value>, B
     if !cfg.has_gates {
         return Ok(rows.into_iter().map(ungate).collect());
     }
-    let named = |r: &Value| {
-        r.get("pending")
+    let named = |result: &Value| {
+        result
+            .get("pending")
             .and_then(Value::as_array)
-            .is_some_and(|p| p.iter().any(|n| n.as_str().is_some_and(|s| !s.is_ascii())))
+            .is_some_and(|pred| {
+                pred.iter()
+                    .any(|num| num.as_str().is_some_and(|text_s| !text_s.is_ascii()))
+            })
     };
 
     if rows.iter().any(named) {
@@ -879,7 +898,7 @@ fn refresh(
     if let Some((answer, kept)) = &notif {
         let quiet = matches!(answer, NotifAnswer::Unchanged(_))
             && within(now - state.real_at, cfg.reconcile_ms)
-            && full_at.is_some_and(|f| now - f < FULL_MAX_AGE_MS);
+            && full_at.is_some_and(|file| now - file < FULL_MAX_AGE_MS);
 
         if quiet {
             if !kept.write(&notif_path) {
@@ -891,7 +910,7 @@ fn refresh(
         // the server holds caches for the PRs the feed named: dropping them is a call to its socket, which TypeScript makes
         let named = matches!(answer, NotifAnswer::Changed { prs, .. } if !prs.is_empty());
 
-        if named && vars("OVERBRIDGE_NO_SERVER").is_none_or(|v| v.is_empty()) {
+        if named && vars("OVERBRIDGE_NO_SERVER").is_none_or(|val| val.is_empty()) {
             return Err(Bad::Unsupported);
         }
     }
@@ -911,7 +930,7 @@ fn refresh(
         };
         let signature = probes
             .iter()
-            .map(|p| p.signature.as_str())
+            .map(|pred| pred.signature.as_str())
             .collect::<Vec<_>>()
             .join("\n--\n");
 
@@ -974,7 +993,7 @@ fn read_rows(
     };
     let sizes: Vec<usize> = probes
         .iter()
-        .map(|p| cap.min(page_size_for(p.count)))
+        .map(|pred| cap.min(page_size_for(pred.count)))
         .collect();
 
     match login {
@@ -1043,7 +1062,7 @@ fn store(
     let message = cache
         .get("error")
         .and_then(Value::as_str)
-        .filter(|e| !e.is_empty())
+        .filter(|err| !err.is_empty())
         .map(str::to_owned);
     let Ok(mut text) = serde_json::to_string_pretty(&Value::Object(cache)) else {
         return Err(Bad::Unsupported);
@@ -1074,13 +1093,13 @@ fn store(
     }
     let open = rows
         .iter()
-        .filter(|r| !r.get("merged").is_some_and(truthy))
+        .filter(|result| !result.get("merged").is_some_and(truthy))
         .count();
 
     Ok(format!(
         "{}: {open} open PR(s){}",
         kind.name(),
-        message.map_or_else(String::new, |m| format!("; {m}"))
+        message.map_or_else(String::new, |msg| format!("; {msg}"))
     ))
 }
 
@@ -1120,14 +1139,14 @@ pub fn run(env: &Env, kind: Kind, args: &[&str], log: &mut dyn FnMut(&str)) -> E
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .ok()
-            .and_then(|d| i64::try_from(d.as_millis()).ok())
+            .and_then(|data| i64::try_from(data.as_millis()).ok())
             .unwrap_or_default()
     };
 
     run_with(
         env,
         &CommandGh,
-        &|k| std::env::var(k).ok(),
+        &|key_k| std::env::var(key_k).ok(),
         &now,
         kind,
         args,

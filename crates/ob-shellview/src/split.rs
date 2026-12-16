@@ -67,87 +67,87 @@ pub fn split_command(cmd: &str) -> Result<Vec<Vec<String>>, Refused> {
     let chars: Vec<char> = cmd.chars().collect();
     let mut parts = Parts::default();
     let mut quote: Option<char> = None;
-    let mut i = 0;
+    let mut index = 0;
 
-    while let Some(&c) = chars.get(i) {
-        let next = chars.get(i + 1).copied();
+    while let Some(&ch) = chars.get(index) {
+        let next = chars.get(index + 1).copied();
 
         if quote == Some('\'') {
-            if c == '\'' {
+            if ch == '\'' {
                 quote = None;
             } else {
-                parts.word.push(c);
+                parts.word.push(ch);
             }
 
-            i += 1;
+            index += 1;
             continue;
         }
 
-        if c == '`' || (c == '$' && next == Some('(')) {
+        if ch == '`' || (ch == '$' && next == Some('(')) {
             return Err(Refused::CommandSubstitution);
         }
 
         if quote == Some('"') {
-            if c == '"' {
+            if ch == '"' {
                 quote = None;
-            } else if c == '\\' && next.is_some() {
-                i += 1;
-                parts.word.extend(chars.get(i));
+            } else if ch == '\\' && next.is_some() {
+                index += 1;
+                parts.word.extend(chars.get(index));
             } else {
-                parts.word.push(c);
+                parts.word.push(ch);
             }
 
-            i += 1;
+            index += 1;
             continue;
         }
 
-        if c == '\'' || c == '"' {
-            quote = Some(c);
+        if ch == '\'' || ch == '"' {
+            quote = Some(ch);
             parts.in_word = true;
-        } else if c == '\\' && next.is_some() {
-            i += 1;
-            parts.word.extend(chars.get(i));
+        } else if ch == '\\' && next.is_some() {
+            index += 1;
+            parts.word.extend(chars.get(index));
             parts.in_word = true;
-        } else if (c == '<' || c == '>') && next == Some('(') {
+        } else if (ch == '<' || ch == '>') && next == Some('(') {
             return Err(Refused::ProcessSubstitution);
-        } else if c == '<' {
+        } else if ch == '<' {
             if next == Some('>') {
                 return Err(Refused::Redirection);
             }
 
             parts.end_word();
-        } else if c == '>' {
-            let rest: String = chars.iter().skip(i).collect();
+        } else if ch == '>' {
+            let rest: String = chars.iter().skip(index).collect();
             let safe = SAFE_REDIRECT
                 .find(&rest)
-                .and_then(|m| rest.get(m.range()))
+                .and_then(|found| rest.get(found.range()))
                 .ok_or(Refused::FileRedirection)?;
 
             // the `2` of `2>&1` names a descriptor, not an argument
             if parts.in_word
                 && parts.word.len() == 1
-                && parts.word.chars().all(|d| d.is_ascii_digit())
+                && parts.word.chars().all(|digit| digit.is_ascii_digit())
             {
                 parts.word.clear();
                 parts.in_word = false;
             }
 
             parts.end_word();
-            i += safe.chars().count().saturating_sub(1);
-        } else if matches!(c, ';' | '|' | '&' | '\n') {
+            index += safe.chars().count().saturating_sub(1);
+        } else if matches!(ch, ';' | '|' | '&' | '\n') {
             parts.end_segment();
 
-            if (c == '|' || c == '&') && next == Some(c) {
-                i += 1;
+            if (ch == '|' || ch == '&') && next == Some(ch) {
+                index += 1;
             }
-        } else if is_ws(c) {
+        } else if is_ws(ch) {
             parts.end_word();
         } else {
-            parts.word.push(c);
+            parts.word.push(ch);
             parts.in_word = true;
         }
 
-        i += 1;
+        index += 1;
     }
 
     if quote.is_some() {
@@ -167,7 +167,7 @@ mod tests {
 
     fn words(rows: &[&[&str]]) -> Vec<Vec<String>> {
         rows.iter()
-            .map(|r| r.iter().map(|w| (*w).to_owned()).collect())
+            .map(|row| row.iter().map(|word| (*word).to_owned()).collect())
             .collect()
     }
 

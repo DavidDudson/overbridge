@@ -25,24 +25,27 @@ impl Json {
     }
 
     /// An object from `pairs`, in order.
-    pub fn object<const N: usize>(pairs: [(&str, Self); N]) -> Self {
+    pub fn object<const COUNT: usize>(pairs: [(&str, Self); COUNT]) -> Self {
         Self::Obj(
             pairs
                 .into_iter()
-                .map(|(k, v)| (String::from(k), v))
+                .map(|(kind, val)| (String::from(kind), val))
                 .collect(),
         )
     }
 
     /// A string value.
-    pub fn text(s: impl Into<String>) -> Self {
-        Self::Str(s.into())
+    pub fn text(string: impl Into<String>) -> Self {
+        Self::Str(string.into())
     }
 
     /// The value of `key` in an object.
     pub fn get(&self, key: &str) -> Option<&Self> {
         match self {
-            Self::Obj(pairs) => pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+            Self::Obj(pairs) => pairs
+                .iter()
+                .find(|(kind, _)| kind == key)
+                .map(|(_, val)| val),
             _ => None,
         }
     }
@@ -50,7 +53,7 @@ impl Json {
     /// The text of a string value.
     pub fn as_str(&self) -> Option<&str> {
         match self {
-            Self::Str(s) => Some(s),
+            Self::Str(string) => Some(string),
             _ => None,
         }
     }
@@ -66,7 +69,7 @@ impl Json {
             Self::Obj(pairs) => pairs,
             _ => &[],
         };
-        pairs.iter().map(|(k, _)| k.as_str())
+        pairs.iter().map(|(kind, _)| kind.as_str())
     }
 
     /// `typeof`, for the scalar kinds an error message names.
@@ -89,14 +92,14 @@ impl Json {
 
     fn write(&self, out: &mut String) {
         match self {
-            Self::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-            Self::Num(n) if n.is_finite() => out.push_str(&js::number_to_string(*n)),
+            Self::Bool(byte) => out.push_str(if *byte { "true" } else { "false" }),
+            Self::Num(name) if name.is_finite() => out.push_str(&js::number_to_string(*name)),
             Self::Null | Self::Num(_) => out.push_str("null"),
-            Self::Str(s) => write_string(s, out),
+            Self::Str(string) => write_string(string, out),
             Self::Arr(items) => {
                 out.push('[');
-                for (i, item) in items.iter().enumerate() {
-                    if i > 0 {
+                for (index, item) in items.iter().enumerate() {
+                    if index > 0 {
                         out.push(',');
                     }
                     item.write(out);
@@ -105,13 +108,13 @@ impl Json {
             }
             Self::Obj(pairs) => {
                 out.push('{');
-                for (i, (k, v)) in pairs.iter().enumerate() {
-                    if i > 0 {
+                for (index, (kind, val)) in pairs.iter().enumerate() {
+                    if index > 0 {
                         out.push(',');
                     }
-                    write_string(k, out);
+                    write_string(kind, out);
                     out.push(':');
-                    v.write(out);
+                    val.write(out);
                 }
                 out.push('}');
             }
@@ -121,34 +124,34 @@ impl Json {
 
 /// Set `key` in an ordered list of pairs: replaced in place when present, else added last.
 pub fn insert_pair(pairs: &mut Vec<(String, Json)>, key: String, value: Json) {
-    match pairs.iter_mut().find(|(k, _)| *k == key) {
+    match pairs.iter_mut().find(|(kind, _)| *kind == key) {
         Some(slot) => slot.1 = value,
         None => pairs.push((key, value)),
     }
 }
 
-fn write_string(s: &str, out: &mut String) {
+fn write_string(string: &str, out: &mut String) {
     // serde_json escapes what JSON.stringify does: quote, backslash and controls (b f n r t, else a 4-digit hex escape)
-    if let Ok(quoted) = serde_json::to_string(s) {
+    if let Ok(quoted) = serde_json::to_string(string) {
         out.push_str(&quoted);
     }
 }
 
 impl From<bool> for Json {
-    fn from(b: bool) -> Self {
-        Self::Bool(b)
+    fn from(byte: bool) -> Self {
+        Self::Bool(byte)
     }
 }
 
 impl From<&str> for Json {
-    fn from(s: &str) -> Self {
-        Self::Str(String::from(s))
+    fn from(string: &str) -> Self {
+        Self::Str(String::from(string))
     }
 }
 
 impl From<String> for Json {
-    fn from(s: String) -> Self {
-        Self::Str(s)
+    fn from(string: String) -> Self {
+        Self::Str(string)
     }
 }
 
@@ -163,55 +166,55 @@ struct JsonVisitor;
 impl<'de> Visitor<'de> for JsonVisitor {
     type Value = Json;
 
-    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("any JSON value")
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("any JSON value")
     }
 
-    fn visit_bool<E>(self, v: bool) -> Result<Json, E> {
-        Ok(Json::Bool(v))
-    }
-
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "JavaScript reads every number as a double"
-    )]
-    fn visit_i64<E>(self, v: i64) -> Result<Json, E> {
-        Ok(Json::Num(v as f64))
+    fn visit_bool<Failure>(self, val: bool) -> Result<Json, Failure> {
+        Ok(Json::Bool(val))
     }
 
     #[expect(
         clippy::cast_precision_loss,
         reason = "JavaScript reads every number as a double"
     )]
-    fn visit_u64<E>(self, v: u64) -> Result<Json, E> {
-        Ok(Json::Num(v as f64))
+    fn visit_i64<Failure>(self, val: i64) -> Result<Json, Failure> {
+        Ok(Json::Num(val as f64))
     }
 
-    fn visit_f64<E>(self, v: f64) -> Result<Json, E> {
-        Ok(Json::Num(v))
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "JavaScript reads every number as a double"
+    )]
+    fn visit_u64<Failure>(self, val: u64) -> Result<Json, Failure> {
+        Ok(Json::Num(val as f64))
     }
 
-    fn visit_str<E>(self, v: &str) -> Result<Json, E> {
-        Ok(Json::Str(String::from(v)))
+    fn visit_f64<Failure>(self, val: f64) -> Result<Json, Failure> {
+        Ok(Json::Num(val))
     }
 
-    fn visit_string<E>(self, v: String) -> Result<Json, E> {
-        Ok(Json::Str(v))
+    fn visit_str<Failure>(self, val: &str) -> Result<Json, Failure> {
+        Ok(Json::Str(String::from(val)))
     }
 
-    fn visit_unit<E>(self) -> Result<Json, E> {
+    fn visit_string<Failure>(self, val: String) -> Result<Json, Failure> {
+        Ok(Json::Str(val))
+    }
+
+    fn visit_unit<Failure>(self) -> Result<Json, Failure> {
         Ok(Json::Null)
     }
 
-    fn visit_none<E>(self) -> Result<Json, E> {
+    fn visit_none<Failure>(self) -> Result<Json, Failure> {
         Ok(Json::Null)
     }
 
-    fn visit_some<D: Deserializer<'de>>(self, d: D) -> Result<Json, D::Error> {
-        Json::deserialize(d)
+    fn visit_some<Data: Deserializer<'de>>(self, dir: Data) -> Result<Json, Data::Error> {
+        Json::deserialize(dir)
     }
 
-    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Json, A::Error> {
+    fn visit_seq<Alpha: SeqAccess<'de>>(self, mut seq: Alpha) -> Result<Json, Alpha::Error> {
         let mut items = Vec::new();
 
         while let Some(item) = seq.next_element()? {
@@ -221,11 +224,11 @@ impl<'de> Visitor<'de> for JsonVisitor {
         Ok(Json::Arr(items))
     }
 
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Json, A::Error> {
+    fn visit_map<Alpha: MapAccess<'de>>(self, mut map: Alpha) -> Result<Json, Alpha::Error> {
         let mut pairs = Vec::new();
 
-        while let Some((k, v)) = map.next_entry::<String, Json>()? {
-            insert_pair(&mut pairs, k, v);
+        while let Some((kind, val)) = map.next_entry::<String, Json>()? {
+            insert_pair(&mut pairs, kind, val);
         }
 
         Ok(Json::Obj(pairs))
@@ -233,8 +236,8 @@ impl<'de> Visitor<'de> for JsonVisitor {
 }
 
 impl<'de> Deserialize<'de> for Json {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        d.deserialize_any(JsonVisitor)
+    fn deserialize<Data: Deserializer<'de>>(dir: Data) -> Result<Self, Data::Error> {
+        dir.deserialize_any(JsonVisitor)
     }
 }
 
@@ -245,15 +248,15 @@ mod tests {
 
     #[test]
     fn keys_keep_their_order_and_a_duplicate_keeps_its_first_place() {
-        let v = Json::parse(r#"{"z":1,"a":{"y":[1,2.50,1e21]},"z":2}"#).unwrap();
-        assert_eq!(v.stringify(), r#"{"z":2,"a":{"y":[1,2.5,1e+21]}}"#);
+        let val = Json::parse(r#"{"z":1,"a":{"y":[1,2.50,1e21]},"z":2}"#).unwrap();
+        assert_eq!(val.stringify(), r#"{"z":2,"a":{"y":[1,2.5,1e+21]}}"#);
     }
 
     #[test]
     fn strings_escape_as_json_stringify_does() {
-        let v = Json::text("a\"b\\c\n\x01\x7fé");
+        let val = Json::text("a\"b\\c\n\x01\x7fé");
         let want = format!("\"a\\\"b\\\\c\\n{}u0001\x7fé\"", '\\');
-        assert_eq!(v.stringify(), want);
+        assert_eq!(val.stringify(), want);
     }
 
     #[test]
@@ -263,10 +266,10 @@ mod tests {
 
     #[test]
     fn object_helpers() {
-        let v = Json::object([("a", Json::from(true)), ("b", Json::Null)]);
-        assert_eq!(v.keys().collect::<Vec<_>>(), ["a", "b"]);
-        assert!(v.is_object());
-        assert_eq!(v.get("a"), Some(&Json::Bool(true)));
+        let val = Json::object([("a", Json::from(true)), ("b", Json::Null)]);
+        assert_eq!(val.keys().collect::<Vec<_>>(), ["a", "b"]);
+        assert!(val.is_object());
+        assert_eq!(val.get("a"), Some(&Json::Bool(true)));
         assert_eq!(Json::Arr(vec![]).keys().count(), 0);
     }
 }

@@ -45,7 +45,7 @@ pub fn valid_id(id: &str) -> bool {
         && id.len() <= 128
         && id
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+            .all(|item| item.is_ascii_alphanumeric() || matches!(item, '-' | '_' | '.'))
 }
 
 /// The call a request makes; none for a path under `/session` that names nothing.
@@ -55,7 +55,7 @@ pub fn parse(method: &Method, path: &str) -> Option<Call> {
         return None;
     }
     let rest = path.strip_prefix(PREFIX)?;
-    let parts: Vec<&str> = rest.split('/').filter(|p| !p.is_empty()).collect();
+    let parts: Vec<&str> = rest.split('/').filter(|item| !item.is_empty()).collect();
     let owned = |id: &str| valid_id(id).then(|| id.to_owned());
 
     match (method.as_str(), parts.as_slice()) {
@@ -132,11 +132,11 @@ pub struct SpawnBody {
 impl SpawnBody {
     #[must_use]
     pub fn size(&self) -> Size {
-        let d = Size::default();
+        let item = Size::default();
 
         Size {
-            rows: self.rows.unwrap_or(d.rows),
-            cols: self.cols.unwrap_or(d.cols),
+            rows: self.rows.unwrap_or(item.rows),
+            cols: self.cols.unwrap_or(item.cols),
         }
     }
 
@@ -146,7 +146,7 @@ impl SpawnBody {
             argv: self
                 .supervise
                 .as_ref()
-                .map_or_else(|| self.argv.clone(), |s| s.argv(&s.extra)),
+                .map_or_else(|| self.argv.clone(), |text| text.argv(&text.extra)),
             env: self.env.clone(),
             cwd: self.cwd.clone(),
         }
@@ -175,8 +175,8 @@ pub struct SignalBody {
 
 /// The HTTP status of a failed call.
 #[must_use]
-pub const fn status_of(e: &PtyError) -> u16 {
-    match e {
+pub const fn status_of(err: &PtyError) -> u16 {
+    match err {
         PtyError::Unknown(_) => 404,
         PtyError::Exists(_) | PtyError::Ended => 409,
         PtyError::EmptyArgv => 400,
@@ -204,9 +204,9 @@ mod tests {
     #[case::unknown_verb("POST", "/session/w/dance", None)]
     #[case::sibling_prefix("GET", "/sessions", None)]
     fn routes(#[case] method: &str, #[case] path: &str, #[case] want: Option<Call>) {
-        let m = Method::from_bytes(method.as_bytes()).unwrap();
+        let item = Method::from_bytes(method.as_bytes()).unwrap();
 
-        assert_eq!(parse(&m, path), want);
+        assert_eq!(parse(&item, path), want);
     }
 
     #[test]
@@ -231,7 +231,7 @@ mod tests {
     #[case(PtyError::Exists("w".into()), 409)]
     #[case(PtyError::Ended, 409)]
     #[case(PtyError::EmptyArgv, 400)]
-    fn errors_map_to_statuses(#[case] e: PtyError, #[case] status: u16) {
-        assert_eq!(status_of(&e), status);
+    fn errors_map_to_statuses(#[case] err: PtyError, #[case] status: u16) {
+        assert_eq!(status_of(&err), status);
     }
 }

@@ -288,11 +288,11 @@ impl std::ops::Deref for Review {
 }
 
 impl<'de> Deserialize<'de> for Review {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+    fn deserialize<De: serde::Deserializer<'de>>(deserializer: De) -> Result<Self, De::Error> {
         let value = Value::deserialize(deserializer)?;
         let keys = value
             .as_object()
-            .map_or_else(Vec::new, |m| m.keys().cloned().collect());
+            .map_or_else(Vec::new, |map| map.keys().cloned().collect());
         let fields = ReviewFields::deserialize(&value).map_err(serde::de::Error::custom)?;
         Ok(Self { fields, keys })
     }
@@ -500,23 +500,23 @@ impl Record {
     #[must_use]
     pub const fn at(&self) -> f64 {
         match self {
-            Self::Claude(r) => r.at,
-            Self::Check(r) => r.at,
-            Self::Usage(r) => r.at,
-            Self::Context(r) => r.at,
-            Self::Subagent(r) => r.at,
-            Self::Review(r) => r.fields.at,
-            Self::ReviewOutcome(r) => r.at,
-            Self::Stage(r) => r.at,
-            Self::Reclaim(r) => r.at,
-            Self::Denial(r) => r.at,
-            Self::Audit(r) | Self::Hook(r) => r.at,
-            Self::Job(r) => r.at,
-            Self::Request(r) => r.at,
-            Self::EngineError(r) => r.at,
-            Self::UsageSample(r) => r.at,
-            Self::MachineSample(r) => r.at,
-            Self::LimitSample(r) => r.at,
+            Self::Claude(row) => row.at,
+            Self::Check(row) => row.at,
+            Self::Usage(row) => row.at,
+            Self::Context(row) => row.at,
+            Self::Subagent(row) => row.at,
+            Self::Review(row) => row.fields.at,
+            Self::ReviewOutcome(row) => row.at,
+            Self::Stage(row) => row.at,
+            Self::Reclaim(row) => row.at,
+            Self::Denial(row) => row.at,
+            Self::Audit(row) | Self::Hook(row) => row.at,
+            Self::Job(row) => row.at,
+            Self::Request(row) => row.at,
+            Self::EngineError(row) => row.at,
+            Self::UsageSample(row) => row.at,
+            Self::MachineSample(row) => row.at,
+            Self::LimitSample(row) => row.at,
         }
     }
 }

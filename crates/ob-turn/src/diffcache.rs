@@ -50,10 +50,12 @@ pub fn focused_diff_args(context: u32, base: &str, target: Option<&str>) -> Vec<
 pub fn key_of(base: &str, target: &str, context: u32) -> String {
     let digest = Sha1::digest(format!("{base}\0{target}\0{context}").as_bytes());
 
-    digest.iter().fold(String::with_capacity(40), |mut hex, b| {
-        write!(hex, "{b:02x}").unwrap_or_default();
-        hex
-    })
+    digest
+        .iter()
+        .fold(String::with_capacity(40), |mut hex, byte| {
+            write!(hex, "{byte:02x}").unwrap_or_default();
+            hex
+        })
 }
 
 fn file_of(meta: &Path, base: &str, target: &str, context: u32) -> PathBuf {
@@ -64,7 +66,7 @@ fn file_of(meta: &Path, base: &str, target: &str, context: u32) -> PathBuf {
 pub fn read_cached_diff(meta: &Path, base: &str, target: &str, context: u32) -> Option<String> {
     fs::read(file_of(meta, base, target, context))
         .ok()
-        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// Keep the diff of two trees; best effort, an atomic rename so a reader never sees half a file.
@@ -86,8 +88,8 @@ pub fn prune_diff_cache(meta: &Path, now: SystemTime, max_age: Duration) {
     for entry in entries.flatten() {
         let old = entry
             .metadata()
-            .and_then(|m| m.modified())
-            .is_ok_and(|t| now.duration_since(t).is_ok_and(|age| age > max_age));
+            .and_then(|meta| meta.modified())
+            .is_ok_and(|modified| now.duration_since(modified).is_ok_and(|age| age > max_age));
 
         if old {
             fs::remove_file(entry.path()).unwrap_or_default();

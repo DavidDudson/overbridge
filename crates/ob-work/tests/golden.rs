@@ -68,24 +68,24 @@ fn want(file: &str) -> String {
 }
 
 /// What a command printed, with the fixture root named `<ROOT>` and the time zeroed.
-fn shown(w: &World, text: &str) -> String {
+fn shown(world: &World, text: &str) -> String {
     let at = regex_free_zero_at(text);
 
-    at.replace(w.root.to_str().unwrap(), "<ROOT>")
+    at.replace(world.root.to_str().unwrap(), "<ROOT>")
 }
 
 fn regex_free_zero_at(text: &str) -> String {
-    let Some(i) = text.find("\"at\":") else {
+    let Some(at) = text.find("\"at\":") else {
         return text.to_owned();
     };
-    let (head, rest) = text.split_at(i + 5);
+    let (head, rest) = text.split_at(at + 5);
     let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
 
     format!("{head}0{}", rest.get(digits..).unwrap_or_default())
 }
 
-fn printed(w: &World, args: &[&str]) -> String {
-    let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+fn printed(world: &World, args: &[&str]) -> String {
+    let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = {
         let mut io = Io {
@@ -95,13 +95,13 @@ fn printed(w: &World, args: &[&str]) -> String {
         };
 
         match args.as_slice() {
-            [p] if p == "prereqs" => prereqs(&w.host, &mut io),
-            [s, rest @ ..] if s == "skill" => {
+            [first] if first == "prereqs" => prereqs(&world.host, &mut io),
+            [first, rest @ ..] if first == "skill" => {
                 let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
 
-                begin(&w.env, &GitCli, &w.host, &rest, &mut io)
+                begin(&world.env, &GitCli, &world.host, &rest, &mut io)
             }
-            _ => run(&w.env, &args, &mut io),
+            _ => run(&world.env, &args, &mut io),
         }
     };
 
@@ -133,20 +133,27 @@ const CASES: &[(&[&str], &str)] = &[
 #[test]
 fn commands_print_what_typescript_prints() {
     for (args, file) in CASES {
-        let w = world();
+        let world = world();
 
-        assert_eq!(shown(&w, &printed(&w, args)), want(file), "{args:?}");
+        assert_eq!(
+            shown(&world, &printed(&world, args)),
+            want(file),
+            "{args:?}"
+        );
     }
 }
 
 #[test]
 fn phase_writes_what_typescript_writes() {
-    let w = world();
+    let world = world();
 
-    assert_eq!(printed(&w, &["phase", "implement", "--stack", "2/3"]), "");
-    let file = std::fs::read_to_string(w.root.join(".overbridge/phase/w.json")).unwrap();
+    assert_eq!(
+        printed(&world, &["phase", "implement", "--stack", "2/3"]),
+        ""
+    );
+    let file = std::fs::read_to_string(world.root.join(".overbridge/phase/w.json")).unwrap();
 
-    assert_eq!(shown(&w, &file), want("phase-implement.txt"));
+    assert_eq!(shown(&world, &file), want("phase-implement.txt"));
 }
 
 /// A source repo with one commit on `main`, for a clone.
@@ -177,7 +184,7 @@ fn init_and_repo_add_write_what_typescript_writes() {
     let base = dir.path().canonicalize().unwrap();
     let root = base.join("root");
     let src = source(&base);
-    let w = World {
+    let writer = World {
         _dir: dir,
         env: Env {
             cwd: base.clone(),
@@ -192,10 +199,10 @@ fn init_and_repo_add_write_what_typescript_writes() {
     };
     let url = src.to_str().unwrap();
     let words = |args: &[&str]| -> (Exit, String, String) {
-        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        let args: Vec<String> = args.iter().map(|left| (*left).to_owned()).collect();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(
-            &w.env,
+            &writer.env,
             &args,
             &mut Io {
                 now_ms: 0,
@@ -203,10 +210,10 @@ fn init_and_repo_add_write_what_typescript_writes() {
                 err: &mut err,
             },
         );
-        let show = |b: Vec<u8>| {
-            String::from_utf8(b)
+        let show = |second: Vec<u8>| {
+            String::from_utf8(second)
                 .unwrap()
-                .replace(w.root.to_str().unwrap(), "<ROOT>")
+                .replace(writer.root.to_str().unwrap(), "<ROOT>")
                 .replace(url, "<SRC>")
         };
 
@@ -227,8 +234,8 @@ fn init_and_repo_add_write_what_typescript_writes() {
     );
     assert_eq!(
         shown(
-            &w,
-            &std::fs::read_to_string(w.root.join("repos.toml")).unwrap()
+            &writer,
+            &std::fs::read_to_string(writer.root.join("repos.toml")).unwrap()
         )
         .replace(url, "<SRC>"),
         want("repos-after-add.toml")
@@ -271,14 +278,14 @@ fn gh_prints_what_typescript_prints() {
             "gh-issues-json.txt",
         ),
     ] {
-        let w = world();
+        let ws = world();
         let words: Vec<String> = std::iter::once("gh")
             .chain(args.iter().copied())
             .map(str::to_owned)
             .collect();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = ob_work::run_with(
-            &w.env,
+            &ws.env,
             &words,
             &Replay(reply.clone()),
             &mut Io {
@@ -324,28 +331,36 @@ fn commit_file(dir: &Path, file: &str) {
 /// The stack `l1 <- l2 <- top` in `w/app` as the TypeScript run was recorded: `l1` equals origin, origin's `l2` is one
 /// commit ahead, and `top` (checked out) is unpushed.
 fn stack_world() -> World {
-    let w = world();
+    let ws_w = world();
     let (origin, work, other) = (
-        w.root.join("origin.git"),
-        w.root.join("w/app"),
-        w.root.join("other"),
+        ws_w.root.join("origin.git"),
+        ws_w.root.join("w/app"),
+        ws_w.root.join("other"),
     );
-    let s = |p: &Path| p.to_str().unwrap().to_owned();
+    let state = |pred: &Path| pred.to_str().unwrap().to_owned();
 
     git_in(
-        &w.root,
-        &["init", "-q", "--bare", "-b", "main", &s(&origin)],
+        &ws_w.root,
+        &["init", "-q", "--bare", "-b", "main", &state(&origin)],
     );
-    git_in(&w.root, &["clone", "-q", &s(&origin), &s(&other)]);
+    git_in(
+        &ws_w.root,
+        &["clone", "-q", &state(&origin), &state(&other)],
+    );
     git_in(&other, &["checkout", "-q", "-b", "main"]);
     commit_file(&other, "a.txt");
     git_in(&other, &["push", "-q", "origin", "main"]);
     git_in(
-        &w.root,
-        &["clone", "-q", &s(&origin), &s(&w.root.join("w/app.new"))],
+        &ws_w.root,
+        &[
+            "clone",
+            "-q",
+            &state(&origin),
+            &state(&ws_w.root.join("w/app.new")),
+        ],
     );
     std::fs::remove_dir_all(&work).unwrap();
-    std::fs::rename(w.root.join("w/app.new"), &work).unwrap();
+    std::fs::rename(ws_w.root.join("w/app.new"), &work).unwrap();
     for (branch, file) in [("l1", "l1.txt"), ("l2", "l2.txt")] {
         git_in(&work, &["checkout", "-q", "-b", branch]);
         commit_file(&work, file);
@@ -357,19 +372,19 @@ fn stack_world() -> World {
     git_in(&other, &["push", "-q", "origin", "l2"]);
     git_in(&work, &["checkout", "-q", "-b", "top"]);
     commit_file(&work, "top.txt");
-    std::fs::create_dir_all(w.root.join(".bare/app.git")).unwrap();
+    std::fs::create_dir_all(ws_w.root.join(".bare/app.git")).unwrap();
     std::fs::write(
-        w.root.join(".bare/app.git/gh-stack"),
+        ws_w.root.join(".bare/app.git/gh-stack"),
         r#"{"stacks":[{"number":1,"trunk":{"branch":"main"},"branches":[{"branch":"l1"},{"branch":"l2"},{"branch":"top"}]}]}"#,
     )
     .unwrap();
 
-    w
+    ws_w
 }
 
 #[test]
 fn stack_verify_prints_what_typescript_prints() {
-    let w = stack_world();
+    let ws_w = stack_world();
 
     for (args, code, file) in [
         (["stack", "verify"].as_slice(), 1, "stack-verify-dry.txt"),
@@ -379,10 +394,10 @@ fn stack_verify_prints_what_typescript_prints() {
             "stack-verify-fix.txt",
         ),
     ] {
-        let words: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        let words: Vec<String> = args.iter().map(|arg_a| (*arg_a).to_owned()).collect();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(
-            &w.env,
+            &ws_w.env,
             &words,
             &mut Io {
                 now_ms: 0,
@@ -414,11 +429,13 @@ fn every_route_has_a_golden_case() {
     let cased: Vec<&str> = CASES
         .iter()
         .filter_map(|(args, _)| args.first().copied())
-        .chain(["phase", "gh", "stack", "verify", "silence", "init", "repo", "add"])
+        .chain([
+            "phase", "gh", "stack", "verify", "silence", "init", "repo", "add",
+        ])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES
         .iter()
-        .filter(|words| !words.iter().all(|w| cased.contains(w)))
+        .filter(|words| !words.iter().all(|world| cased.contains(world)))
         .collect();
 
     assert_eq!(missing, Vec::<&&[&str]>::new());
@@ -481,7 +498,7 @@ fn silence_prints_what_typescript_prints() {
 #[test]
 fn silence_toggle_writes_what_typescript_writes() {
     let (_dir, env) = silence_world();
-    let url = |n: u32| format!("https://github.com/acme/app/pull/{n}");
+    let url = |num: u32| format!("https://github.com/acme/app/pull/{num}");
 
     // the second toggle is an item already in the file: it keeps its place, as a JavaScript Map does
     assert_eq!(

@@ -13,17 +13,18 @@ use std::time::Instant;
 use common::{issue_node, pr_node, rig_with, world};
 use ob_gh::{GhBulkPolicy, GhRequest, Need, ReadOptions, handle_read, run_gh_request};
 
-fn percentile(sorted: &[u128], p: usize) -> u128 {
-    sorted[(sorted.len() - 1) * p / 100]
+fn percentile(sorted: &[u128], percent: usize) -> u128 {
+    sorted[(sorted.len() - 1) * percent / 100]
 }
 
 #[tokio::test]
 #[ignore = "reads the wall clock; run by hand for the numbers"]
 async fn warm_read_latency() {
-    let mut nodes: Vec<serde_json::Value> = (1..=20).map(|n| issue_node(n, "OPEN")).collect();
-    nodes.extend((21..=40).map(|n| {
+    let mut nodes: Vec<serde_json::Value> =
+        (1..=20).map(|number| issue_node(number, "OPEN")).collect();
+    nodes.extend((21..=40).map(|node| {
         pr_node(
-            n,
+            node,
             "OPEN",
             "SUCCESS",
             "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -39,16 +40,16 @@ async fn warm_read_latency() {
 
     let (mut store, mut handler) = (Vec::new(), Vec::new());
     for _ in 0..3000 {
-        let t = Instant::now();
-        let r = rig
+        let start = Instant::now();
+        let reply = rig
             .bulk
             .read("o/r", &five, &ReadOptions::new(Need::Meta))
             .await;
-        store.push(t.elapsed().as_nanos());
-        assert_eq!(r.items.len(), 5);
-        let t = Instant::now();
+        store.push(start.elapsed().as_nanos());
+        assert_eq!(reply.items.len(), 5);
+        let start = Instant::now();
         let (status, _) = handle_read(&rig.bulk, body).await;
-        handler.push(t.elapsed().as_nanos());
+        handler.push(start.elapsed().as_nanos());
         assert_eq!(status, 200);
     }
     let req = GhRequest::Items {
@@ -86,7 +87,7 @@ fn warm_pr_status_latency() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|c| c["name"] == "bot threads")
+        .find(|check| check["name"] == "bot threads")
         .unwrap();
     let bundle: ob_gh::PrContext = serde_json::from_value(case["bundle"].clone()).unwrap();
     let dir = tempfile::tempdir().unwrap();
@@ -95,7 +96,7 @@ fn warm_pr_status_latency() {
     let spent = |_: &str| 0;
     let mut times = Vec::new();
     for _ in 0..3000 {
-        let t = Instant::now();
+        let start = Instant::now();
         let held = ob_gh::read_stored(dir.path(), "o/r", 5).unwrap();
         assert!(ob_gh::is_fresh(&held, None, false, held.built_at + 1000));
         let facts = ob_gh::StatusFacts {
@@ -110,7 +111,7 @@ fn warm_pr_status_latency() {
         };
         let out = serde_json::to_string(&ob_gh::status_of(&held, &facts)).unwrap();
         assert!(out.contains("resolve-feedback"));
-        times.push(t.elapsed().as_nanos());
+        times.push(start.elapsed().as_nanos());
     }
     times.sort_unstable();
     println!(

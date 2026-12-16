@@ -55,16 +55,16 @@ impl Read for Pipe {
                 Err(_) => return Ok(0),
             }
         }
-        let n = self.1.len().min(buf.len());
-        buf[..n].copy_from_slice(&self.1[..n]);
-        self.1.drain(..n);
+        let len = self.1.len().min(buf.len());
+        buf[..len].copy_from_slice(&self.1[..len]);
+        self.1.drain(..len);
 
-        Ok(n)
+        Ok(len)
     }
 }
 
-fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().expect("lock")
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().expect("lock")
 }
 
 struct Sink(Arc<Mutex<Vec<u8>>>);

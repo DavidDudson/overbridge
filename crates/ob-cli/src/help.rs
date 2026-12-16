@@ -16,9 +16,9 @@ pub fn text(path: &str) -> String {
 
     if !names.is_empty() {
         out.push_str("\nExternal (overbridge-<name> on PATH)\n");
-        for n in names {
+        for count in names {
             out.push_str("  overbridge ");
-            out.push_str(&n);
+            out.push_str(&count);
             out.push('\n');
         }
     }
@@ -32,26 +32,29 @@ fn valid(name: &str) -> bool {
 
     chars
         .next()
-        .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        .is_some_and(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit())
+        && chars.all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-')
 }
 
 fn is_executable_file(file: &Path) -> bool {
-    std::fs::metadata(file).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    std::fs::metadata(file).is_ok_and(|msg| msg.is_file() && msg.permissions().mode() & 0o111 != 0)
 }
 
 /// The names of every external subcommand on `path`, sorted and unique.
 fn external_names(path: &str) -> Vec<String> {
     let mut names = std::collections::BTreeSet::new();
 
-    for dir in path.split(':').filter(|d| !d.is_empty()) {
+    for dir in path.split(':').filter(|data| !data.is_empty()) {
         let Ok(entries) = std::fs::read_dir(dir) else {
             continue;
         };
 
         for entry in entries.flatten() {
             let file = entry.file_name();
-            let Some(name) = file.to_str().and_then(|f| f.strip_prefix(EXTERNAL_PREFIX)) else {
+            let Some(name) = file
+                .to_str()
+                .and_then(|func| func.strip_prefix(EXTERNAL_PREFIX))
+            else {
                 continue;
             };
 

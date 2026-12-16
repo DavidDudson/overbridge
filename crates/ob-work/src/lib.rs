@@ -16,8 +16,8 @@ pub mod phase;
 mod registry;
 pub mod silence;
 pub mod skill;
-mod stack_verify;
 mod skills;
+mod stack_verify;
 pub mod whoami;
 
 pub use skills::run as skills_lint;
@@ -53,8 +53,8 @@ pub struct Io<'a> {
 }
 
 impl std::fmt::Debug for Io<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Io")
+    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file.debug_struct("Io")
             .field("now_ms", &self.now_ms)
             .finish_non_exhaustive()
     }
@@ -125,9 +125,9 @@ mod tests {
         // prereqs reads the machine's skills folders, so its answer is not fixed; silence is served in Rust only, so it never falls back
         for route in ROUTES
             .iter()
-            .filter(|r| **r != ["prereqs"] && **r != ["silence"])
+            .filter(|result| **result != ["prereqs"] && **result != ["silence"])
         {
-            let args: Vec<String> = route.iter().map(|w| (*w).to_owned()).collect();
+            let args: Vec<String> = route.iter().map(|ws| (*ws).to_owned()).collect();
 
             assert_eq!(run(&env, &args, &mut io), Exit::Fallback, "{route:?}");
         }

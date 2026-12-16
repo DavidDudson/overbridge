@@ -75,11 +75,11 @@ mod tests {
         #[case] held: &str,
         #[case] dropped: u64,
     ) {
-        let mut s = Scrollback::new(cap);
-        for p in pushes {
-            s.push(p);
+        let mut scrollback = Scrollback::new(cap);
+        for push in pushes {
+            scrollback.push(push);
         }
-        assert_eq!(s.snapshot(), held.as_bytes(), "held bytes");
-        assert_eq!(s.dropped(), dropped, "dropped count");
+        assert_eq!(scrollback.snapshot(), held.as_bytes(), "held bytes");
+        assert_eq!(scrollback.dropped(), dropped, "dropped count");
     }
 }

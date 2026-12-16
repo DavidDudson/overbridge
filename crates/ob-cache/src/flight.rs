@@ -34,8 +34,8 @@ impl<T: Send + 'static> Wake for Shared<T> {
         self.woken.store(true, Ordering::SeqCst);
         let waiters = std::mem::take(&mut lock(&self.state).waiters);
 
-        for w in waiters {
-            w.wake();
+        for waiter in waiters {
+            waiter.wake();
         }
     }
 }
@@ -79,7 +79,11 @@ impl<T: Clone + Send + 'static> Flight<T> {
                 return Poll::Ready(done.clone());
             }
 
-            if !state.waiters.iter().any(|w| w.will_wake(cx.waker())) {
+            if !state
+                .waiters
+                .iter()
+                .any(|waiter| waiter.will_wake(cx.waker()))
+            {
                 state.waiters.push(cx.waker().clone());
             }
 
@@ -102,8 +106,8 @@ impl<T: Clone + Send + 'static> Flight<T> {
                     let waiters = std::mem::take(&mut state.waiters);
                     drop(state);
 
-                    for w in waiters {
-                        w.wake();
+                    for waiter in waiters {
+                        waiter.wake();
                     }
 
                     return Poll::Ready(done);

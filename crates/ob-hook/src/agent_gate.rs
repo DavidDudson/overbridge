@@ -89,11 +89,15 @@ pub fn verdict(input: &Input) -> Verdict {
     }
 
     // each reserved start counts a core: it is too new to show in the sample
-    let busy = input.cpu_percent.map(|c| {
-        effective_cpu_percent(c, f64::from(input.reserved), f64::from(input.cores.max(1)))
+    let busy = input.cpu_percent.map(|cpu| {
+        effective_cpu_percent(
+            cpu,
+            f64::from(input.reserved),
+            f64::from(input.cores.max(1)),
+        )
     });
 
-    if busy.is_some_and(|b| b >= input.settings.max_cpu_percent) {
+    if busy.is_some_and(|busy_percent| busy_percent >= input.settings.max_cpu_percent) {
         Verdict::Cpu
     } else {
         Verdict::Start
@@ -120,7 +124,7 @@ pub fn message(verdict: Verdict, input: &Input, waited_seconds: u64) -> String {
     } else {
         let cpu = input
             .cpu_percent
-            .map_or_else(|| "unknown".to_owned(), |c| format!("{}%", c.round()));
+            .map_or_else(|| "unknown".to_owned(), |cpu| format!("{}%", cpu.round()));
 
         format!(
             "the CPU is {cpu} busy (max {}%)",
@@ -146,9 +150,12 @@ pub fn wait_notice(waited_ms: u64) -> String {
 /// `--wait-seconds <n>`: the wait the session's hook timeout allows; none when absent or not a positive number.
 #[must_use]
 pub fn wait_arg(args: &[String]) -> Option<u64> {
-    let at = args.iter().position(|a| a == "--wait-seconds")?;
+    let at = args.iter().position(|arg| arg == "--wait-seconds")?;
 
-    args.get(at + 1)?.parse().ok().filter(|n| *n > 0)
+    args.get(at + 1)?
+        .parse()
+        .ok()
+        .filter(|seconds| *seconds > 0)
 }
 
 /// Whether the hook input comes from inside a subagent (it names the agent). Such a call never waits: its parent holds a
@@ -157,8 +164,9 @@ pub fn wait_arg(args: &[String]) -> Option<u64> {
 pub fn from_subagent(raw: &str) -> bool {
     serde_json::from_str::<Value>(raw)
         .ok()
-        .and_then(|v| {
-            v.get("agent_id")
+        .and_then(|value| {
+            value
+                .get("agent_id")
                 .and_then(Value::as_str)
                 .map(|id| !id.is_empty())
         })
@@ -177,8 +185,8 @@ pub struct Ports<'a> {
 }
 
 impl std::fmt::Debug for Ports<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Ports").finish_non_exhaustive()
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fmt.debug_struct("Ports").finish_non_exhaustive()
     }
 }
 
@@ -205,13 +213,13 @@ fn file_ages(dir: &Path, now: u64) -> Vec<u64> {
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
-        .filter_map(|e| age_ms(&e.path(), now))
+        .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
+        .filter_map(|entry| age_ms(&entry.path(), now))
         .collect()
 }
 
 fn count(ages: impl Iterator<Item = u64>, younger_than: u64) -> u32 {
-    u32::try_from(ages.filter(|a| *a < younger_than).count()).unwrap_or(u32::MAX)
+    u32::try_from(ages.filter(|age| *age < younger_than).count()).unwrap_or(u32::MAX)
 }
 
 /// Reservations still live: files in the gate folder younger than `RESERVE_MS`.
@@ -226,8 +234,8 @@ pub fn running_agents(meta: &Path, now: u64) -> u32 {
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|e| e.file_name().to_string_lossy().ends_with(".sub"))
-        .flat_map(|e| file_ages(&e.path(), now));
+        .filter(|entry| entry.file_name().to_string_lossy().ends_with(".sub"))
+        .flat_map(|entry| file_ages(&entry.path(), now));
 
     count(ages, RUNNING_MAX_MS)
 }
@@ -236,7 +244,7 @@ pub fn running_agents(meta: &Path, now: u64) -> u32 {
 fn prune_reservations(meta: &Path, now: u64) {
     for entry in fs::read_dir(gate_dir(meta)).into_iter().flatten().flatten() {
         let old = !entry.file_name().to_string_lossy().starts_with('.')
-            && age_ms(&entry.path(), now).is_some_and(|a| a >= RESERVE_MS);
+            && age_ms(&entry.path(), now).is_some_and(|age| age >= RESERVE_MS);
 
         if old {
             drop(fs::remove_file(entry.path()));
@@ -265,14 +273,14 @@ fn lock(meta: &Path, now: u64) -> io::Result<Option<Lock>> {
 
     match fs::create_dir(&path) {
         Ok(()) => Ok(Some(Lock(path))),
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-            if age_ms(&path, now).is_some_and(|a| a > LOCK_STALE_MS) {
+        Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
+            if age_ms(&path, now).is_some_and(|age| age > LOCK_STALE_MS) {
                 drop(fs::remove_dir_all(&path));
             }
 
             Ok(None)
         }
-        Err(e) => Err(e),
+        Err(err) => Err(err),
     }
 }
 
@@ -394,7 +402,7 @@ pub struct Outcome {
 
 fn load_settings(env: &Env) -> Result<Settings, String> {
     let layers =
-        ob_config::load_root_layers(&env.root.join("config.yml")).map_err(|e| e.to_string())?;
+        ob_config::load_root_layers(&env.root.join("config.yml")).map_err(|err| err.to_string())?;
 
     Ok(Settings::from_json(&layers.to_json()["agentGate"]))
 }
@@ -454,7 +462,7 @@ fn gate_call(
         )
     };
     let settings = match timer.run("config", || load_settings(env)) {
-        Ok(s) => s,
+        Ok(text) => text,
         Err(why) => return skipped(&why),
     };
     let allowed = wait_arg(args).unwrap_or(settings.wait_seconds);
@@ -593,7 +601,7 @@ mod tests {
 
     #[test]
     fn the_wait_argument_and_the_subagent_check_read_the_input() {
-        let args = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let args = |list: &[&str]| list.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
 
         assert_eq!(
             [
@@ -730,7 +738,7 @@ mod tests {
     #[test]
     fn a_busy_cpu_holds_a_start_only_while_others_run() {
         let meta = tempfile::tempdir().unwrap();
-        let s = Settings {
+        let settings = Settings {
             wait_seconds: 2,
             ..settings(4, 80.0)
         };
@@ -738,18 +746,18 @@ mod tests {
         touch(&meta.path().join("agent/a.sub/s1"), 0);
 
         assert_eq!(
-            gate(meta.path(), s, Some(95.0)).0.as_deref(),
+            gate(meta.path(), settings, Some(95.0)).0.as_deref(),
             Some(
                 "overbridge agent gate: waited 2s and the CPU is 95% busy (max 80%). Start fewer subagents at once, or retry this one after the others finish."
             )
         );
-        assert_eq!(gate(meta.path(), s, Some(20.0)).0, None);
+        assert_eq!(gate(meta.path(), settings, Some(20.0)).0, None);
     }
 
     #[test]
     fn a_held_lock_refuses_after_the_wait_and_a_stale_one_is_broken() {
         let meta = tempfile::tempdir().unwrap();
-        let s = Settings {
+        let settings = Settings {
             wait_seconds: 2,
             ..settings(4, 80.0)
         };
@@ -757,7 +765,7 @@ mod tests {
 
         fs::create_dir_all(&lock_path).unwrap();
 
-        let (refusal, _) = gate(meta.path(), s, None);
+        let (refusal, _) = gate(meta.path(), settings, None);
 
         assert_eq!(
             refusal,
@@ -773,7 +781,7 @@ mod tests {
             .set_modified(SystemTime::now() - Duration::from_secs(20))
             .unwrap();
 
-        assert_eq!(gate(meta.path(), s, None).0, None);
+        assert_eq!(gate(meta.path(), settings, None).0, None);
     }
 
     #[test]

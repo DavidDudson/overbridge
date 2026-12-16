@@ -31,11 +31,11 @@ pub fn turns(input: TurnsInput) -> Turns {
         turns: input
             .ring
             .into_iter()
-            .map(|t| Turn {
-                at: t.at,
-                ended_at: t.ended_at,
-                prompt: t.prompt,
-                files: t.files.unwrap_or_default(),
+            .map(|item| Turn {
+                at: item.at,
+                ended_at: item.ended_at,
+                prompt: item.prompt,
+                files: item.files.unwrap_or_default(),
             })
             .collect(),
     }
