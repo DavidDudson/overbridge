@@ -44,7 +44,6 @@ const ROOT_KEYS: &[&str] = &[
     "logs",
     "working-hours",
     "check-wake",
-    "rust",
     "decorators",
     "bindings",
 ];
@@ -174,8 +173,6 @@ const GH_BULK_KEYS: &[&str] = &[
 ];
 const NATIVE_TOOLS_KEYS: &[&str] = &["mode", "allow"];
 const NATIVE_MODES: &[&str] = &["off", "nudge", "ban"];
-const RUST_SURFACES: &[&str] = &["hook", "mcp", "cli", "server"];
-const RUST_MODES: &[&str] = &["off", "shadow", "on"];
 const GUARD_KEYS: &[&str] = &[
     "read-paths",
     "read-root-config",
@@ -304,12 +301,7 @@ fn default_root() -> Obj {
     put("ghBulk", default_gh_bulk());
     put("nativeTools", json!({ "mode": "ban", "allow": [] }));
     put("request", default_request());
-    put("rust", default_rust());
     o
-}
-
-fn default_rust() -> Value {
-    json!({ "hook": "on", "mcp": "on", "cli": "on", "server": "on" })
 }
 
 fn default_agent_gate() -> Value {
@@ -649,35 +641,6 @@ fn parse_native_tools(p: &mut Problems, raw: Option<&Value>) -> Value {
             json!({ "mode": mode, "allow": allow })
         }
     }
-}
-
-fn parse_rust(p: &mut Problems, raw: Option<&Value>) -> Value {
-    let mut out = default_rust();
-    let Some(raw) = raw.filter(|r| !r.is_null()) else {
-        return out;
-    };
-    let Value::Object(raw) = raw else {
-        p.add(
-            "rust",
-            &format!("expected a mapping with {}", RUST_SURFACES.join(", ")),
-        );
-
-        return out;
-    };
-    p.unknown_keys(raw, RUST_SURFACES, "rust");
-
-    for surface in RUST_SURFACES {
-        let text = p.string(raw, surface, "rust", false);
-        let key = format!("rust.{surface}");
-
-        if let Some(mode) = p.one_of(text.as_deref(), RUST_MODES, &key)
-            && let Some(slot) = out.get_mut(*surface)
-        {
-            *slot = mode.into();
-        }
-    }
-
-    out
 }
 
 /// `parseDecorators`: the root `decorators` list, `None` when it is absent or names none.
@@ -2021,7 +1984,6 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
         "nativeTools".into(),
         parse_native_tools(&mut p, raw.get("native-tools")),
     );
-    out.insert("rust".into(), parse_rust(&mut p, raw.get("rust")));
     out.insert(
         "agentLaunch".into(),
         parse_agent_launch(&mut p, raw.get("agent-launch")),

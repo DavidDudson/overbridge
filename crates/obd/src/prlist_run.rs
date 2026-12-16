@@ -24,7 +24,7 @@ use crate::files::meta_dir;
 use crate::handler::{Core, Reply};
 use crate::prlist_files::{drop_hints, gate_lookup, take_hints};
 use crate::silence_run::SilenceHandle;
-use crate::webhook_run::{github_orgs, server_on};
+use crate::webhook_run::github_orgs;
 
 /// How long the TS server may take to drop its caches for the PRs a notification named.
 const INVALIDATE_LIMIT: Duration = Duration::from_millis(800);
@@ -354,17 +354,12 @@ pub async fn answer(
     Some(Reply::json(status, &body))
 }
 
-/// Build the service and give it to the daemon: obd fronts the TS server and `rust.server` is `on`. Anything else (or a token
-/// that cannot be read) leaves the route with the TS server, which is the rollback.
+/// Build the service and give it to the daemon: obd fronts the TS server. A token
+/// that cannot be read leaves the route with the TS server.
 pub async fn install(cfg: Config, core: Arc<Core>) {
     let Some(up) = core.upstream.as_ref().map(|u| u.sock.clone()) else {
         return;
     };
-    let file = cfg.root.join(ROOT_CONFIG_FILE);
-    let on = ob_config::load_root_layers(&file).is_ok_and(|l| server_on(l.to_json()));
-    if !on {
-        return;
-    }
     let gate = Arc::new(RateGate::new(system_clock()));
     let gh = match GhClient::connect(ClientConfig::default(), Arc::clone(&gate)).await {
         Ok(gh) => gh,

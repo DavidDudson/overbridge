@@ -1,0 +1,21 @@
+[package]
+name = "ob-prlist"
+description = "What the PR list refreshes share, free of any HTTP or async runtime: webhook hints, CI gates and the notification probe's judge and state."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+regex.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
