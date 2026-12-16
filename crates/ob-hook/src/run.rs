@@ -422,7 +422,7 @@ fn prompt_bookkeeping(call: &Hook<'_>, ports: &Ports<'_>, timer: &mut Timer) {
     let named = env.name.is_some();
 
     timer.run("snapshot", || {
-        drop(ob_turn::snapshot::snapshot_turn(
+        drop(ob_turn::snapshot::record(
             meta,
             &env.root.join(ws),
             ws,

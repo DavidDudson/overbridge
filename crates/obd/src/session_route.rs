@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use bytes::Bytes;
 use hyper::Method;
-use ob_pty::{ExitInfo, PtyError, Size, SpawnSpec};
+use ob_pty::{ExitInfo, Size, Spawn, error};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -145,8 +145,8 @@ impl SpawnBody {
     }
 
     #[must_use]
-    pub fn spec(&self) -> SpawnSpec {
-        SpawnSpec {
+    pub fn spec(&self) -> Spawn {
+        Spawn {
             argv: self
                 .supervise
                 .as_ref()
@@ -179,12 +179,12 @@ pub struct SignalBody {
 
 /// The HTTP status of a failed call.
 #[must_use]
-pub const fn status_of(err: &PtyError) -> u16 {
+pub const fn status_of(err: &error::Failure) -> u16 {
     match err {
-        PtyError::Unknown(_) => 404,
-        PtyError::Exists(_) | PtyError::Ended => 409,
-        PtyError::EmptyArgv => 400,
-        PtyError::Spawn { .. } | PtyError::Io(_) => 500,
+        error::Failure::Unknown(_) => 404,
+        error::Failure::Exists(_) | error::Failure::Ended => 409,
+        error::Failure::EmptyArgv => 400,
+        error::Failure::Spawn { .. } | error::Failure::Io(_) => 500,
     }
 }
 
@@ -231,11 +231,11 @@ mod tests {
     }
 
     #[rstest]
-    #[case(PtyError::Unknown("w".into()), 404)]
-    #[case(PtyError::Exists("w".into()), 409)]
-    #[case(PtyError::Ended, 409)]
-    #[case(PtyError::EmptyArgv, 400)]
-    fn errors_map_to_statuses(#[case] err: PtyError, #[case] status: u16) {
+    #[case(error::Failure::Unknown("w".into()), 404)]
+    #[case(error::Failure::Exists("w".into()), 409)]
+    #[case(error::Failure::Ended, 409)]
+    #[case(error::Failure::EmptyArgv, 400)]
+    fn errors_map_to_statuses(#[case] err: error::Failure, #[case] status: u16) {
         assert_eq!(status_of(&err), status);
     }
 }

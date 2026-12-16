@@ -2,7 +2,7 @@
 //!
 //! It prints nothing. The work is `ob-mux`'s `fit_widths`, ported from `fitWidths` of `src/mux.ts`. A run that asks for the render-stats meter, or names the session through the legacy `WS_SESSION`, stays with TypeScript, which wraps the exec or words a warning.
 
-use ob_mux::{Exec, SystemExec, TabLayout as _, TmuxMux, TmuxOptions};
+use ob_mux::{Exec, TabLayout as _, exec, tmux};
 
 use crate::Exit;
 
@@ -20,8 +20,8 @@ fn session(var: &dyn Fn(&str) -> Option<String>) -> Option<String> {
 }
 
 /// Fit the widths of the session `opts` names through `exec`, pausing between passes as `ob-mux` does.
-fn fit(exec: impl Exec, opts: TmuxOptions) {
-    TmuxMux::new(exec, opts).fit_widths();
+fn fit(exec: impl Exec, opts: tmux::Options) {
+    tmux::Client::new(exec, opts).fit_widths();
 }
 
 /// Run `widths` with `args` (none are taken), reading the process environment through `var`.
@@ -29,14 +29,14 @@ pub(crate) fn run(var: &dyn Fn(&str) -> Option<String>, args: &[&str]) -> Exit {
     let Some(session) = session(var).filter(|_| args.is_empty()) else {
         return Exit::Fallback;
     };
-    let opts = TmuxOptions {
+    let opts = tmux::Options {
         session,
         in_session: var("TMUX").is_some(),
         own_pane: var("TMUX_PANE"),
         conf: None,
     };
 
-    fit(SystemExec::default(), opts);
+    fit(exec::System::default(), opts);
 
     Exit::Code(0)
 }
@@ -45,7 +45,6 @@ pub(crate) fn run(var: &dyn Fn(&str) -> Option<String>, args: &[&str]) -> Exit {
 mod tests {
     use std::cell::RefCell;
 
-    use ob_mux::ExecResult;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -55,17 +54,17 @@ mod tests {
     struct Tmux(RefCell<Vec<String>>);
 
     impl Exec for &Tmux {
-        fn run(&self, cmd: &[String]) -> ExecResult {
+        fn run(&self, cmd: &[String]) -> exec::Outcome {
             self.0.borrow_mut().push(cmd.join(" "));
 
             match cmd.get(1).map(String::as_str) {
-                Some("list-clients") => ExecResult::success("200\n"),
-                Some("list-panes") => ExecResult::success(concat!(
+                Some("list-clients") => exec::Outcome::success("200\n"),
+                Some("list-panes") => exec::Outcome::success(concat!(
                     "%1|||@1|||200|||sidebar|||0|||100|||1|||50|||50|||\n",
                     "%2|||@1|||200|||w1 · claude|||101|||49|||1|||50|||50|||\n",
                     "%3|||@1|||200|||w1 · diff|||151|||49|||1|||50|||50|||\n",
                 )),
-                _ => ExecResult::success(""),
+                _ => exec::Outcome::success(""),
             }
         }
     }
@@ -95,12 +94,12 @@ mod tests {
     fn a_wide_sidebar_is_resized_in_the_named_session() {
         let tmux = Tmux(RefCell::new(Vec::new()));
 
-        TmuxMux::new(
+        tmux::Client::new(
             &tmux,
-            TmuxOptions {
+            tmux::Options {
                 session: "dev".to_owned(),
                 in_session: true,
-                ..TmuxOptions::default()
+                ..tmux::Options::default()
             },
         )
         .with_pause(|_| ())

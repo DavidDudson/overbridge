@@ -12,9 +12,9 @@
 use std::collections::BTreeMap;
 
 use ob_proto::agent::AgentState;
-use ob_proto::state::{State, WatchEntry, WorkspaceState};
+use ob_proto::state::{State, WatchEntry, Workspace};
 use ob_watch::{MainBreak, PrFacts, WatchConfig};
-use obd::pass::PassError;
+use obd::pass;
 use obd::watch_nudge::StackLayer;
 use obd::watch_tick::{
     AgentInfo, HeldContext, WatchActs, WatchAgents, WatchPrs, WatchReport, WatchRepos, WatchRows,
@@ -116,25 +116,25 @@ impl WatchRepos for Fake {
 }
 
 impl WatchActs for Fake {
-    fn is_removing(&self, item: &WorkspaceState) -> bool {
+    fn is_removing(&self, item: &Workspace) -> bool {
         item.removing.is_some()
     }
     fn remove(&mut self, ws: &str) -> Option<String> {
         self.removed.push(ws.to_owned());
         None
     }
-    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, PassError> {
+    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, pass::Failure> {
         if let Some(err) = &self.fail_delivery {
             return Err(err.clone().into());
         }
         self.delivered.push((entry.ws.clone(), prompt.to_owned()));
         Ok("sent".into())
     }
-    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), PassError> {
+    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), pass::Failure> {
         self.nudged.push((ws.to_owned(), prompt.to_owned()));
         Ok(())
     }
-    fn thaw(&mut self, _ws: &str) -> Result<(), PassError> {
+    fn thaw(&mut self, _ws: &str) -> Result<(), pass::Failure> {
         Ok(())
     }
 }

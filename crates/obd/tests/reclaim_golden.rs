@@ -7,17 +7,13 @@
     reason = "a malformed fixture should panic with its message"
 )]
 
-use ob_proc::usage::UsageGroup;
+use ob_proc::usage;
 use obd::pressure::{
-    Candidates, MachineConfig, PressureAction, PressureInput, PressureNote, Why, assess,
-    deprioritise_targets, describe_action, machine_line, plan_pressure, pressure_message,
-    rank_victims, victims_of,
+    self, Candidates, MachineConfig, Why, assess, deprioritise_targets, describe_action,
+    machine_line, rank_victims, victims_of,
 };
 use obd::pressure_state::{Paused, PressureState, Sleeper};
-use obd::reclaim::{
-    Machine, ReclaimConfig, ReclaimInput, ReclaimState, clip, heavy_roots, plan_reclaim,
-    program_of, reclaim_message,
-};
+use obd::reclaim::{self, Machine, clip, heavy_roots, program_of};
 use obd::usage_record::MachineSample;
 use pretty_assertions::assert_eq;
 use serde::Serialize;
@@ -86,11 +82,11 @@ fn strings(value: &Value) -> Vec<String> {
         .collect()
 }
 
-fn assessment(left: &obd::pressure::Assessment) -> Value {
+fn assessment(left: &pressure::Assessment) -> Value {
     json!({"cpuHot": left.cpu_hot, "memHot": left.mem_hot, "critical": left.critical, "calm": left.calm, "reasons": left.reasons})
 }
 
-fn action_of(value: &Value) -> PressureAction {
+fn action_of(value: &Value) -> pressure::Action {
     let why = |value: &Value| {
         if text(&value["why"]) == "calm" {
             Why::Calm
@@ -99,50 +95,50 @@ fn action_of(value: &Value) -> PressureAction {
         }
     };
     match text(&value["type"]) {
-        "deprioritise" => PressureAction::Deprioritise {
+        "deprioritise" => pressure::Action::Deprioritise {
             victim: de(&value["victim"]),
         },
-        "pause" => PressureAction::Pause {
+        "pause" => pressure::Action::Pause {
             victim: de(&value["victim"]),
         },
-        "sleep" => PressureAction::Sleep {
+        "sleep" => pressure::Action::Sleep {
             victim: de(&value["victim"]),
         },
-        "kill" => PressureAction::Kill {
+        "kill" => pressure::Action::Kill {
             victim: de(&value["victim"]),
             was_asleep: value["wasAsleep"].as_bool().expect("bool"),
         },
-        "resume" => PressureAction::Resume {
+        "resume" => pressure::Action::Resume {
             sleeper: de::<Sleeper>(&value["sleeper"]),
             why: why(value),
         },
-        "unpause" => PressureAction::Unpause {
+        "unpause" => pressure::Action::Unpause {
             paused: de::<Paused>(&value["paused"]),
             why: why(value),
         },
-        "remove" => PressureAction::Remove {
+        "remove" => pressure::Action::Remove {
             paused: de::<Paused>(&value["paused"]),
         },
         other => panic!("unknown action {other}"),
     }
 }
 
-fn action_json(left: &PressureAction) -> Value {
+fn action_json(left: &pressure::Action) -> Value {
     let why = |item: Why| item.name();
     let mut value = match left {
-        PressureAction::Deprioritise { victim }
-        | PressureAction::Pause { victim }
-        | PressureAction::Sleep { victim } => json!({"victim": ser(victim)}),
-        PressureAction::Kill { victim, was_asleep } => {
+        pressure::Action::Deprioritise { victim }
+        | pressure::Action::Pause { victim }
+        | pressure::Action::Sleep { victim } => json!({"victim": ser(victim)}),
+        pressure::Action::Kill { victim, was_asleep } => {
             json!({"victim": ser(victim), "wasAsleep": was_asleep})
         }
-        PressureAction::Resume { sleeper, why: item } => {
+        pressure::Action::Resume { sleeper, why: item } => {
             json!({"sleeper": ser(sleeper), "why": why(*item)})
         }
-        PressureAction::Unpause { paused, why: item } => {
+        pressure::Action::Unpause { paused, why: item } => {
             json!({"paused": ser(paused), "why": why(*item)})
         }
-        PressureAction::Remove { paused } => json!({"paused": ser(paused)}),
+        pressure::Action::Remove { paused } => json!({"paused": ser(paused)}),
     };
     value["type"] = json!(left.name());
     norm(value)
@@ -172,7 +168,7 @@ fn programs_match_ts() {
 #[test]
 fn heavy_roots_match_ts() {
     for item in cases()["heavy"].as_array().expect("list") {
-        let group: UsageGroup = de(&item["group"]);
+        let group: usage::Group = de(&item["group"]);
         assert_eq!(
             ser(&heavy_roots(&group)),
             norm(item["roots"].clone()),
@@ -186,10 +182,10 @@ fn heavy_roots_match_ts() {
 fn reclaim_streaks_and_hogs_match_ts() {
     for item in cases()["reclaim"].as_array().expect("list") {
         let index = &item["input"];
-        let groups: Vec<UsageGroup> = de(&index["groups"]);
-        let config: ReclaimConfig = de(&index["config"]);
-        let state: ReclaimState = de(&index["state"]);
-        let plan = plan_reclaim(&ReclaimInput {
+        let groups: Vec<usage::Group> = de(&index["groups"]);
+        let config: reclaim::Config = de(&index["config"]);
+        let state: reclaim::State = de(&index["state"]);
+        let plan = reclaim::plan(&reclaim::Input {
             groups: &groups,
             machine: machine(&index["machine"]),
             cpu_measured: index["cpuMeasured"].as_bool().expect("bool"),
@@ -220,7 +216,7 @@ fn machine_readings_match_ts() {
 fn victims_and_their_order_match_ts() {
     for item in cases()["victims"].as_array().expect("list") {
         let config: MachineConfig = de(&item["config"]);
-        let groups: Vec<UsageGroup> = de(&item["groups"]);
+        let groups: Vec<usage::Group> = de(&item["groups"]);
         let entry = machine(&json!({"cores": 4, "memKb": 16_000_000}));
         let rank = class_rank(&item["classes"]);
         let cand = Candidates {
@@ -262,7 +258,7 @@ fn victims_and_their_order_match_ts() {
 fn every_rung_of_the_ladder_matches_ts() {
     for item in cases()["pressure"].as_array().expect("list") {
         let index = &item["input"];
-        let groups: Vec<UsageGroup> = de(&index["groups"]);
+        let groups: Vec<usage::Group> = de(&index["groups"]);
         let config: MachineConfig = de(&index["config"]);
         let sample: MachineSample = de(&index["sample"]);
         let state: PressureState = de(&index["state"]);
@@ -278,7 +274,7 @@ fn every_rung_of_the_ladder_matches_ts() {
             idle.as_ref()
                 .is_some_and(|line| line.iter().any(|entry| entry == ws))
         };
-        let plan = plan_pressure(&PressureInput {
+        let plan = pressure::plan(&pressure::Input {
             candidates: Candidates {
                 groups: &groups,
                 machine: machine(&index["machine"]),
@@ -304,7 +300,7 @@ fn every_rung_of_the_ladder_matches_ts() {
 #[test]
 fn messages_the_agent_reads_match_ts_to_the_byte() {
     let item = &cases()["messages"];
-    let note = PressureNote {
+    let note = pressure::Note {
         machine: text(&item["note"]["machine"]).to_owned(),
         reasons: strings(&item["note"]["reasons"]),
         sleep_max_seconds: item["note"]["sleepMaxSeconds"].as_u64().expect("secs"),
@@ -315,31 +311,31 @@ fn messages_the_agent_reads_match_ts_to_the_byte() {
         let want = entry["message"].as_str();
         let got = action
             .victim()
-            .and_then(|_| pressure_message(&action, &note));
+            .and_then(|_| pressure::message(&action, &note));
         assert_eq!(got.as_deref(), want, "{}", entry["line"]);
     }
     for entry in item["reclaim"].as_array().expect("list") {
-        let hog = obd::reclaim::Hog {
+        let hog = reclaim::Hog {
             ws: text(&entry["hog"]["ws"]).to_owned(),
             reason: de(&entry["hog"]["reason"]),
             cpu_percent: num(&entry["hog"]["cpuPercent"]),
             mem_percent: num(&entry["hog"]["memPercent"]),
             roots: Vec::new(),
         };
-        let roots: Vec<obd::reclaim::HeavyRoot> = entry["hog"]["roots"]
+        let roots: Vec<reclaim::HeavyRoot> = entry["hog"]["roots"]
             .as_array()
             .expect("list")
             .iter()
-            .map(|reply| obd::reclaim::HeavyRoot {
+            .map(|reply| reclaim::HeavyRoot {
                 pid: de(&reply["pid"]),
                 label: text(&reply["label"]).to_owned(),
                 procs: de(&reply["procs"]),
                 pids: de(&reply["pids"]),
             })
             .collect();
-        let hog = obd::reclaim::Hog { roots, ..hog };
+        let hog = reclaim::Hog { roots, ..hog };
         assert_eq!(
-            reclaim_message(&hog, 3, 20),
+            reclaim::message(&hog, 3, 20),
             text(&entry["message"]),
             "{}",
             hog.ws

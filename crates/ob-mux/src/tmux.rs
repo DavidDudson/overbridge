@@ -2,9 +2,9 @@
 
 use ob_shellview::shell_quote;
 
-use crate::exec::{Exec, ExecResult};
+use crate::exec::{Exec, Outcome};
 use crate::layout::{TabFocus, TabSpec, tab_fill, tab_open};
-use crate::widths::{PaneBox, ResizeStep, active_is_stale, plan_heights, plan_widths};
+use crate::widths::{self, PaneBox, ResizeStep, active_is_stale, plan_heights};
 
 /// A pane as the multiplexer lists it. `id` is what `focus_pane` and `close_pane` take back.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,7 +67,7 @@ impl MuxResult {
         }
     }
 
-    fn of(result: &ExecResult) -> Self {
+    fn of(result: &Outcome) -> Self {
         if result.ok {
             Self::OK
         } else {
@@ -146,7 +146,7 @@ pub const FIT_MAX_PASSES: usize = 8;
 pub const SEND_PAUSE_MS: u64 = 150;
 
 #[derive(Debug, Clone, Default)]
-pub struct TmuxOptions {
+pub struct Options {
     pub session: String,
     /// Whether `TMUX` is set in this process's environment.
     pub in_session: bool,
@@ -156,13 +156,13 @@ pub struct TmuxOptions {
     pub conf: Option<String>,
 }
 
-pub struct TmuxMux<Runner> {
+pub struct Client<Runner> {
     exec: Runner,
-    opts: TmuxOptions,
+    opts: Options,
     pause: Box<dyn Fn(u64)>,
 }
 
-impl<Runner> std::fmt::Debug for TmuxMux<Runner> {
+impl<Runner> std::fmt::Debug for Client<Runner> {
     fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         fmt.debug_struct("TmuxMux")
             .field("opts", &self.opts)
@@ -208,8 +208,8 @@ struct Window {
     active: bool,
 }
 
-impl<Runner: Exec> TmuxMux<Runner> {
-    pub fn new(exec: Runner, opts: TmuxOptions) -> Self {
+impl<Runner: Exec> Client<Runner> {
+    pub fn new(exec: Runner, opts: Options) -> Self {
         Self {
             exec,
             opts,
@@ -230,7 +230,7 @@ impl<Runner: Exec> TmuxMux<Runner> {
         self
     }
 
-    fn tmux(&self, args: &[&str]) -> ExecResult {
+    fn tmux(&self, args: &[&str]) -> Outcome {
         self.exec.run(
             &std::iter::once("tmux")
                 .chain(args.iter().copied())
@@ -239,7 +239,7 @@ impl<Runner: Exec> TmuxMux<Runner> {
         )
     }
 
-    fn tmux_owned(&self, args: &[String]) -> ExecResult {
+    fn tmux_owned(&self, args: &[String]) -> Outcome {
         self.exec.run(
             &std::iter::once("tmux".to_owned())
                 .chain(args.iter().cloned())
@@ -373,12 +373,12 @@ impl<Runner: Exec> TmuxMux<Runner> {
         }
     }
 
-    fn swap(&self, id: &str, with: &str) -> ExecResult {
+    fn swap(&self, id: &str, with: &str) -> Outcome {
         self.tmux(&["swap-window", "-d", "-s", id, "-t", with])
     }
 }
 
-impl<Runner: Exec> TabLayout for TmuxMux<Runner> {
+impl<Runner: Exec> TabLayout for Client<Runner> {
     fn open_tab(&self, spec: &TabSpec, focus: TabFocus) -> MuxResult {
         let opened = self.tmux_owned(&tab_open(&self.opts.session, spec, false, true));
 
@@ -404,7 +404,7 @@ impl<Runner: Exec> TabLayout for TmuxMux<Runner> {
             let Some((client_width, boxes)) = self.read_boxes() else {
                 return;
             };
-            let mut steps = plan_widths(&boxes, Some(client_width));
+            let mut steps = widths::plan(&boxes, Some(client_width));
             steps.extend(plan_heights(&boxes, Some(client_width)));
             self.apply_steps(&steps);
 
@@ -433,7 +433,7 @@ impl<Runner: Exec> TabLayout for TmuxMux<Runner> {
     }
 }
 
-impl<Runner: Exec> Mux for TmuxMux<Runner> {
+impl<Runner: Exec> Mux for Client<Runner> {
     fn in_session(&self) -> bool {
         self.opts.in_session
     }
@@ -687,11 +687,11 @@ mod tests {
     #[derive(Clone, Default)]
     struct Fake {
         calls: Rc<RefCell<Vec<Vec<String>>>>,
-        answers: Rc<RefCell<VecDeque<ExecResult>>>,
+        answers: Rc<RefCell<VecDeque<Outcome>>>,
     }
 
     impl Fake {
-        fn answering(answers: Vec<ExecResult>) -> Self {
+        fn answering(answers: Vec<Outcome>) -> Self {
             Self {
                 answers: Rc::new(RefCell::new(answers.into())),
                 ..Self::default()
@@ -708,19 +708,19 @@ mod tests {
     }
 
     impl Exec for Fake {
-        fn run(&self, cmd: &[String]) -> ExecResult {
+        fn run(&self, cmd: &[String]) -> Outcome {
             self.calls.borrow_mut().push(cmd.to_vec());
             self.answers
                 .borrow_mut()
                 .pop_front()
-                .unwrap_or_else(|| ExecResult::success(""))
+                .unwrap_or_else(|| Outcome::success(""))
         }
     }
 
-    fn mux(fake: &Fake) -> TmuxMux<Fake> {
-        TmuxMux::new(
+    fn mux(fake: &Fake) -> Client<Fake> {
+        Client::new(
             fake.clone(),
-            TmuxOptions {
+            Options {
                 session: "ob".to_owned(),
                 in_session: true,
                 own_pane: Some("%1".to_owned()),
@@ -734,7 +734,7 @@ mod tests {
 
     #[test]
     fn view_is_one_spawn_with_tabs_and_focus() {
-        let fake = Fake::answering(vec![ExecResult::success(WINDOWS)]);
+        let fake = Fake::answering(vec![Outcome::success(WINDOWS)]);
         let (tabs, focused) = mux(&fake).view();
 
         assert_eq!(
@@ -752,13 +752,13 @@ mod tests {
 
     #[test]
     fn view_without_a_session_is_empty() {
-        let fake = Fake::answering(vec![ExecResult::failure("no server")]);
+        let fake = Fake::answering(vec![Outcome::failure("no server")]);
         assert_eq!(mux(&fake).view(), (Vec::new(), None));
     }
 
     #[test]
     fn go_to_tab_uses_the_window_id_in_one_call() {
-        let fake = Fake::answering(vec![ExecResult::success(WINDOWS), ExecResult::success("")]);
+        let fake = Fake::answering(vec![Outcome::success(WINDOWS), Outcome::success("")]);
         assert_eq!(mux(&fake).go_to_tab("a", Some("%7")), MuxResult::OK);
         assert_eq!(
             fake.calls().get(1).map(String::as_str),
@@ -769,9 +769,9 @@ mod tests {
     #[test]
     fn a_stale_pane_still_switches_the_tab() {
         let fake = Fake::answering(vec![
-            ExecResult::success(WINDOWS),
-            ExecResult::failure("no pane"),
-            ExecResult::success(""),
+            Outcome::success(WINDOWS),
+            Outcome::failure("no pane"),
+            Outcome::success(""),
         ]);
         assert_eq!(mux(&fake).go_to_tab("a", Some("%99")), MuxResult::OK);
         assert_eq!(
@@ -782,7 +782,7 @@ mod tests {
 
     #[test]
     fn an_unknown_tab_is_an_error() {
-        let fake = Fake::answering(vec![ExecResult::success(WINDOWS)]);
+        let fake = Fake::answering(vec![Outcome::success(WINDOWS)]);
         assert_eq!(
             mux(&fake).go_to_tab("zzz", None),
             MuxResult::failed("no tab zzz")
@@ -791,10 +791,7 @@ mod tests {
 
     #[test]
     fn move_tab_swaps_down_to_the_index_in_one_call() {
-        let fake = Fake::answering(vec![
-            ExecResult::success(WINDOWS),
-            ExecResult::success(WINDOWS),
-        ]);
+        let fake = Fake::answering(vec![Outcome::success(WINDOWS), Outcome::success(WINDOWS)]);
         mux(&fake).move_tab("b", 0);
         assert_eq!(
             fake.calls().get(2).map(String::as_str),
@@ -805,10 +802,10 @@ mod tests {
     #[test]
     fn move_tab_finishes_one_swap_at_a_time_when_the_batch_fails() {
         let fake = Fake::answering(vec![
-            ExecResult::success(WINDOWS),
-            ExecResult::success(WINDOWS),
-            ExecResult::failure("gone"),
-            ExecResult::success("@1|||@root|||0\n@3|||b|||0\n"),
+            Outcome::success(WINDOWS),
+            Outcome::success(WINDOWS),
+            Outcome::failure("gone"),
+            Outcome::success("@1|||@root|||0\n@3|||b|||0\n"),
         ]);
         mux(&fake).move_tab("b", 0);
         assert_eq!(
@@ -820,7 +817,7 @@ mod tests {
 
     #[test]
     fn list_panes_parses_titles_with_spaces() {
-        let fake = Fake::answering(vec![ExecResult::success(
+        let fake = Fake::answering(vec![Outcome::success(
             "%1|||a|||w · diff 1.2|||0\n%2|||b|||t|||1\n",
         )]);
         assert_eq!(
@@ -875,7 +872,7 @@ mod tests {
     #[case::background(TabFocus::Background, FILL.to_owned())]
     #[case::foreground(TabFocus::Foreground, format!("{FILL} ; select-window -t @5"))]
     fn open_tab_is_two_spawns(#[case] focus: TabFocus, #[case] fill: String) {
-        let fake = Fake::answering(vec![ExecResult::success("@5\n")]);
+        let fake = Fake::answering(vec![Outcome::success("@5\n")]);
 
         assert_eq!(mux(&fake).open_tab(&tab(), focus), MuxResult::OK);
         assert_eq!(
@@ -889,7 +886,7 @@ mod tests {
 
     #[test]
     fn a_tab_that_fails_to_open_is_not_filled() {
-        let fake = Fake::answering(vec![ExecResult::failure("no server")]);
+        let fake = Fake::answering(vec![Outcome::failure("no server")]);
 
         assert_eq!(
             mux(&fake).open_tab(&tab(), TabFocus::Background),
@@ -904,11 +901,11 @@ mod tests {
     const LIST_CLIENTS: &str = "tmux list-clients -t =ob -F #{client_width}";
     const LIST_PANES: &str = "tmux list-panes -s -t =ob -F #{pane_id}|||#{window_id}|||#{window_width}|||#{pane_title}|||#{pane_left}|||#{pane_width}|||#{window_active}|||#{window_height}|||#{pane_height}|||#{@rows}";
 
-    fn fitting(answers: &[&str]) -> (Fake, Rc<RefCell<Vec<u64>>>, TmuxMux<Fake>) {
+    fn fitting(answers: &[&str]) -> (Fake, Rc<RefCell<Vec<u64>>>, Client<Fake>) {
         let fake = Fake::answering(
             answers
                 .iter()
-                .map(|answer| ExecResult::success(answer))
+                .map(|answer| Outcome::success(answer))
                 .collect(),
         );
         let pauses = Rc::new(RefCell::new(Vec::new()));
@@ -951,7 +948,7 @@ mod tests {
 
         assert_eq!(fake.calls().len(), 1);
         assert!(pauses.borrow().is_empty());
-        assert!(!mux(&Fake::answering(vec![ExecResult::success("")])).fit_heights());
+        assert!(!mux(&Fake::answering(vec![Outcome::success("")])).fit_heights());
     }
 
     #[test]
@@ -974,7 +971,7 @@ mod tests {
 
     #[test]
     fn a_failed_paste_sends_no_enter() {
-        let fake = Fake::answering(vec![ExecResult::failure("no pane")]);
+        let fake = Fake::answering(vec![Outcome::failure("no pane")]);
         assert!(!mux(&fake).send_text("%3", "x"));
         assert_eq!(fake.calls().len(), 1);
     }
@@ -1007,14 +1004,14 @@ mod tests {
     #[case::split_left_sized(pane(Direction::Left, false, Some("75%"), &["ob", "panel"]), "tmux split-window -P -F #{pane_id} -t %3 -h -b -l 75% -c /d ob panel")]
     #[case::default_shell(pane(Direction::Down, false, None, &[]), "tmux split-window -P -F #{pane_id} -t %3 -v -c /d")]
     fn new_pane_command_line(#[case] req: NewPane, #[case] first_call: &str) {
-        let fake = Fake::answering(vec![ExecResult::success("%9\n")]);
+        let fake = Fake::answering(vec![Outcome::success("%9\n")]);
         assert!(mux(&fake).new_pane(&req));
         assert_eq!(fake.calls().first().map(String::as_str), Some(first_call));
     }
 
     #[test]
     fn a_split_gets_its_title_after_it_opens() {
-        let fake = Fake::answering(vec![ExecResult::success("%9\n")]);
+        let fake = Fake::answering(vec![Outcome::success("%9\n")]);
         assert!(mux(&fake).new_pane(&pane(Direction::Right, false, None, &["x"])));
         assert_eq!(
             fake.calls().get(1).map(String::as_str),

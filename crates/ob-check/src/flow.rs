@@ -18,17 +18,17 @@ use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
 
 use ob_checkq::command::{chain_refusal, path_exists, with_local_bin};
-use ob_checkq::estimate::{estimate_for, read_estimates, record_run_time};
-use ob_checkq::gate::{GateSettings, skips_queue};
+use ob_checkq::estimate::{read_estimates, record_run_time, recorded_for};
+use ob_checkq::gate::{self, skips_queue};
 use ob_checkq::pass::{
     Failure, Pass, ReplayScope, failed_on, failure_kind, failure_marker, passed_on, read_failures,
-    read_passes, reads_a_ref, record_failure, record_pass, ref_stamp, replay_line,
+    read_passes, reads_a_ref, record_failure, record_success, ref_stamp, replay_line,
     replayable_failure, should_record, worktree_inputs_stamp,
 };
-use ob_checkq::run::{Limits, RunResult, RunSpec, kill_group, run_held, system_clock_ms};
-use ob_checkq::scope::{refusal_message, scope_refusal};
-use ob_checkq::ticket::{Ticket, ticket_name};
-use ob_checkq::timeout::{TimeoutRule, TimeoutSettings, TimeoutSource, timeout_for};
+use ob_checkq::run::{Finished, Launch, Limits, kill_group, supervise, system_clock_ms};
+use ob_checkq::scope::{find_refusal, refusal_message};
+use ob_checkq::ticket::{Ticket, file_name};
+use ob_checkq::timeout::{self, limit_for};
 use ob_checkq::watch::{KILL_GRACE_ENV, kill_grace_ms, timeout_refusal};
 use ob_cli::Env;
 use ob_shellview::{invocations, runner_in, shell_quote};
@@ -37,7 +37,7 @@ use tokio::runtime::Builder;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::oneshot;
 
-use crate::args::shell::{ShellDeps, ShellInvocation, SystemShell, shell_invocation};
+use crate::args::shell;
 use crate::args::{self, Located, Parse, Parsed, Stop, Target, js_relative};
 use crate::queue::{self, Clock, Open, SystemClock, SystemHost, WaitConfig, wait_for_start};
 use crate::record::{self, ClaimContext, Class, Ended, Run, redact_command, workspace_class};
@@ -269,8 +269,8 @@ fn strings(value: Option<&Value>) -> Vec<String> {
         .collect()
 }
 
-fn gate_settings(config: &Value) -> GateSettings {
-    GateSettings {
+fn gate_settings(config: &Value) -> gate::Settings {
+    gate::Settings {
         max_load_percent: cq_f64(config, "maxLoadPercent", 300.0),
         max_cpu_percent: cq_f64(config, "maxCpuPercent", 75.0),
         max_parallel: config
@@ -282,13 +282,13 @@ fn gate_settings(config: &Value) -> GateSettings {
     }
 }
 
-fn timeout_settings(config: &Value) -> TimeoutSettings {
-    let rules: Vec<TimeoutRule> = config
+fn timeout_settings(config: &Value) -> timeout::Settings {
+    let rules: Vec<timeout::Rule> = config
         .pointer("/checkQueue/timeoutRules")
         .and_then(|val| serde_json::from_value(val.clone()).ok())
         .unwrap_or_default();
 
-    TimeoutSettings {
+    timeout::Settings {
         timeout_seconds: cq_u64(config, "timeoutSeconds", 120),
         heavy_timeout_seconds: cq_u64(config, "heavyTimeoutSeconds", 360),
         timeout_rules: rules,
@@ -324,13 +324,13 @@ struct Plan {
     target: Target,
     /// The shell-quoted command: what tickets, history and the pass store call it.
     command: String,
-    inv: ShellInvocation,
+    inv: shell::Invocation,
     heavy: bool,
     class: Option<Class>,
     timeout_seconds: u64,
     stall_seconds: u64,
     wait_seconds: u64,
-    gate: GateSettings,
+    gate: gate::Settings,
     caps: Caps,
 }
 
@@ -338,7 +338,7 @@ struct Warnings(RefCell<Vec<String>>);
 
 /// The system shell lookups, with its warnings kept for the caller to print.
 struct Deps<'a> {
-    inner: SystemShell,
+    inner: shell::System,
     warnings: &'a Warnings,
 }
 
@@ -347,7 +347,7 @@ const fn ignore(_: &str) {}
 /// Drop a result that only says the other side is gone.
 fn swallow<Item, ErrorKind>(_: Result<Item, ErrorKind>) {}
 
-impl ShellDeps for Deps<'_> {
+impl shell::Deps for Deps<'_> {
     fn capture(&self, command: &str, dir: &Path) -> Result<String, String> {
         self.inner.capture(command, dir)
     }
@@ -466,14 +466,14 @@ fn plan(
     let local = with_local_bin(&argv, &cwd, &dir, &bin_dirs, &path_exists);
     let warnings = Warnings(RefCell::new(Vec::new()));
     let deps = Deps {
-        inner: SystemShell { warn: ignore },
+        inner: shell::System { warn: ignore },
         warnings: &warnings,
     };
-    let inv = shell_invocation(
+    let inv = shell::invocation(
         &target.repo,
         &target.dir,
         target.shell_spec().as_ref(),
-        ShellInvocation {
+        shell::Invocation {
             cmd: local,
             cwd: target.cwd.clone(),
             env: Vec::new(),
@@ -495,12 +495,12 @@ fn plan(
 
     let heavy = is_heavy(&argv);
     let meta = env.meta();
-    let estimate = estimate_for(
+    let estimate = recorded_for(
         &read_estimates(&meta),
         &target.repo,
         &redact_command(&command),
     );
-    let limit = timeout_for(
+    let limit = limit_for(
         &timeout_settings(&target.config),
         &command,
         heavy,
@@ -514,7 +514,7 @@ fn plan(
     let class =
         class_of(env, located, &target, &mut notes).map_err(|string| stopped(log, string))?;
 
-    if parsed.timeout_seconds.is_none() && limit.source != TimeoutSource::Default {
+    if parsed.timeout_seconds.is_none() && limit.source != timeout::Source::Default {
         log(&format!(
             "overbridge check: time limit {}s ({}): {command}",
             limit.seconds,
@@ -569,7 +569,7 @@ fn scope_check(
         .map(|val| ("NX_SKIP_NX_CACHE".to_owned(), val))
         .into_iter()
         .collect();
-    let Some(refusal) = scope_refusal(argv, max, &inherited) else {
+    let Some(refusal) = find_refusal(argv, max, &inherited) else {
         return Ok(());
     };
 
@@ -821,7 +821,7 @@ fn ticket_for(plan: &Plan, queued_at_ms: i64) -> Ticket {
 
 fn append_history(meta: &Path, run: &Run<'_>) {
     // best effort, as `recordCheck`: the exit code never depends on the history
-    drop(record::record_run(&meta.join("history"), run));
+    drop(record::append(&meta.join("history"), run));
 }
 
 /// Queue, wait for the turn and run the command, recording the run. Returns the exit code, or the signal's when one stopped it.
@@ -859,7 +859,7 @@ fn queued_with(
     std::fs::create_dir_all(dir).map_err(|err| Some(refused(log, &err.to_string())))?;
     let queued_at = system_clock_ms();
     let me = ticket_for(plan, queued_at);
-    let file = dir.join(ticket_name(&me));
+    let file = dir.join(file_name(&me));
     queue::write_ticket(&file, &me).map_err(|err| Some(refused(log, &err.to_string())))?;
 
     let waits: RefCell<queue::WaitsMs> = RefCell::default();
@@ -892,7 +892,7 @@ fn queued_with(
     };
 
     let cfg = &plan.gate;
-    let estimate = estimate_for(&read_estimates(meta), repo, &redact_command(&plan.command))
+    let estimate = recorded_for(&read_estimates(meta), repo, &redact_command(&plan.command))
         .map(|err| (err.run_ms, err.runs));
     let quick = skips_queue(estimate, cfg) && !(plan.heavy && cfg.heavy_max_parallel > 0);
 
@@ -970,7 +970,7 @@ fn queued_with(
     env.extend(plan.inv.env.iter().cloned());
     env.push((HELD_ENV.to_owned(), "1".to_owned()));
     let view = has_view(ctx.parsed);
-    let spec = RunSpec {
+    let spec = Launch {
         cmd: plan.inv.cmd.clone(),
         cwd: Some(plan.inv.cwd.clone()),
         env,
@@ -988,7 +988,7 @@ fn queued_with(
         running_since_ms: Some(started),
         ..me.clone()
     };
-    let ran = run_held(
+    let ran = supervise(
         &spec,
         limits,
         |pid| {
@@ -1014,7 +1014,7 @@ fn queued_with(
 
         return Err(None);
     }
-    let RunResult {
+    let Finished {
         code,
         stop_message,
         tail,
@@ -1155,7 +1155,7 @@ fn record_outcome(stored: &Stored<'_>, stamp: &str, after: Option<&str>, out: &O
             tree: stamp.to_owned(),
             at_ms: now,
         };
-        record_pass(meta, repo, command, pass, pass_dir);
+        record_success(meta, repo, command, pass, pass_dir);
         record_failure(meta, repo, command, None, pass_dir);
     } else if after == Some(stamp) && replayable_failure(code, &out.tail) {
         let failure = Failure {

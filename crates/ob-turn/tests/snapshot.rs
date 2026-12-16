@@ -16,10 +16,10 @@ use std::path::Path;
 use std::process::Command;
 
 use ob_turn::diffcache::{MIN_CONTEXT, read_cached_diff};
-use ob_turn::ring::read_ring;
+use ob_turn::ring;
 use ob_turn::snapshot::{
-    Options, Seed, close_turn, read_turn_snapshot, snapshot_turn, turn_snapshot_path,
-    workspace_repos, worktree_tree,
+    Options, Seed, close_turn, read_start, record, turn_snapshot_path, workspace_repos,
+    worktree_tree,
 };
 use pretty_assertions::assert_eq;
 
@@ -218,7 +218,7 @@ fn a_turn_is_snapshotted_then_closed_with_its_files_and_diff() {
     busy(&ws_dir.join("app"));
     let opts = Options::default();
 
-    snapshot_turn(
+    record(
         &meta,
         &ws_dir,
         "w",
@@ -227,8 +227,8 @@ fn a_turn_is_snapshotted_then_closed_with_its_files_and_diff() {
     )
     .unwrap();
 
-    let (at, start) = read_turn_snapshot(&meta, "w").expect("a start");
-    let ring = read_ring(&meta, "w");
+    let (at, start) = read_start(&meta, "w").expect("a start");
+    let ring = ring::read(&meta, "w");
 
     assert_eq!((at, start.len()), (1_000.0, 1), "snapshot file");
     assert_eq!(
@@ -245,7 +245,7 @@ fn a_turn_is_snapshotted_then_closed_with_its_files_and_diff() {
     put(&ws_dir.join("app"), "extra.txt", "a\nb\n");
     close_turn(&meta, &ws_dir, "w", &opts).unwrap();
 
-    let ring = read_ring(&meta, "w");
+    let ring = ring::read(&meta, "w");
     let turn = &ring[0];
     let files: Vec<_> = turn
         .files
@@ -287,7 +287,7 @@ fn a_turn_is_snapshotted_then_closed_with_its_files_and_diff() {
     close_turn(&meta, &ws_dir, "w", &opts).unwrap();
 
     assert_eq!(
-        read_ring(&meta, "w"),
+        ring::read(&meta, "w"),
         ring,
         "closing a closed turn changes nothing"
     );
@@ -300,11 +300,11 @@ fn an_interrupted_turn_ends_where_the_next_begins() {
     busy(&ws_dir.join("app"));
     let opts = Options::default();
 
-    snapshot_turn(&meta, &ws_dir, "w", (1, None), &opts).unwrap();
+    record(&meta, &ws_dir, "w", (1, None), &opts).unwrap();
     put(&ws_dir.join("app"), "later.txt", "x\n");
-    snapshot_turn(&meta, &ws_dir, "w", (2, Some("again")), &opts).unwrap();
+    record(&meta, &ws_dir, "w", (2, Some("again")), &opts).unwrap();
 
-    let ring = read_ring(&meta, "w");
+    let ring = ring::read(&meta, "w");
 
     assert_eq!(ring.len(), 2, "two turns");
     assert_eq!(
@@ -324,18 +324,22 @@ fn a_disabled_snapshot_drops_the_last_start_and_closes_nothing() {
     let (meta, ws_dir) = (root.path().join("meta"), root.path().join("ws"));
     busy(&ws_dir.join("app"));
 
-    snapshot_turn(&meta, &ws_dir, "w", (1, None), &Options::default()).unwrap();
+    record(&meta, &ws_dir, "w", (1, None), &Options::default()).unwrap();
 
     let off = Options {
         disabled: true,
         ..Options::default()
     };
 
-    snapshot_turn(&meta, &ws_dir, "w", (2, None), &off).unwrap();
+    record(&meta, &ws_dir, "w", (2, None), &off).unwrap();
     close_turn(&meta, &ws_dir, "w", &off).unwrap();
 
     assert!(!turn_snapshot_path(&meta, "w").exists(), "no start file");
-    assert_eq!(read_ring(&meta, "w").len(), 1, "the ring is left as it was");
+    assert_eq!(
+        ring::read(&meta, "w").len(),
+        1,
+        "the ring is left as it was"
+    );
 }
 
 #[test]
@@ -344,10 +348,10 @@ fn a_workspace_with_no_repo_records_nothing() {
     let (meta, ws_dir) = (root.path().join("meta"), root.path().join("ws"));
     fs::create_dir_all(&ws_dir).unwrap();
 
-    snapshot_turn(&meta, &ws_dir, "w", (1, None), &Options::default()).unwrap();
+    record(&meta, &ws_dir, "w", (1, None), &Options::default()).unwrap();
 
     assert_eq!(
-        (read_turn_snapshot(&meta, "w"), read_ring(&meta, "w").len()),
+        (read_start(&meta, "w"), ring::read(&meta, "w").len()),
         (None, 0),
         "nothing recorded"
     );

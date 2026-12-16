@@ -56,7 +56,7 @@ impl LoadKind {
 
 /// One tool call's place in the context.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ContextCall {
+pub struct Call {
     pub id: String,
     pub tool: Option<String>,
     pub before: f64,
@@ -66,7 +66,7 @@ pub struct ContextCall {
 
 /// Context a harness addition put in, with the source it came from.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ContextLoad {
+pub struct Addition {
     pub kind: LoadKind,
     pub src: String,
     pub tokens: f64,
@@ -75,15 +75,15 @@ pub struct ContextLoad {
 
 /// What one turn's transcript lines did to the context.
 #[derive(Debug, Clone, PartialEq)]
-pub struct TurnContext {
+pub struct Turn {
     pub start: Option<f64>,
     pub end: f64,
     pub added: Option<f64>,
-    pub calls: Vec<ContextCall>,
-    pub loads: Vec<ContextLoad>,
+    pub calls: Vec<Call>,
+    pub loads: Vec<Addition>,
 }
 
-impl TurnContext {
+impl Turn {
     #[must_use]
     pub fn to_json(&self) -> Value {
         let calls = self.calls.iter().map(|ch| {
@@ -433,7 +433,7 @@ fn context_line(line: &str) -> Option<Map<String, Value>> {
 /// so the last usage per id counts and its tool calls are joined. Subagent lines, synthetic messages and messages with no
 /// usage (the REPL's own) are not calls of their own: a tool call they carry belongs to the call before. `None` when
 /// the text has no main-thread call. `prev` is the context size the previous turn ended on; `home` is shortened to `~`.
-pub fn parse_context(text: &str, prev: Option<f64>, home: Option<&str>) -> Option<TurnContext> {
+pub fn parse(text: &str, prev: Option<f64>, home: Option<&str>) -> Option<Turn> {
     let mut fold = ContextFold::default();
 
     for raw in text.split('\n').filter_map(context_line) {
@@ -448,12 +448,12 @@ pub fn parse_context(text: &str, prev: Option<f64>, home: Option<&str>) -> Optio
 }
 
 /// The turn's calls and loads from the messages folded so far.
-fn summarize(msgs: &[Msg], free: Vec<Load>, prev: Option<f64>) -> Option<TurnContext> {
+fn summarize(msgs: &[Msg], free: Vec<Load>, prev: Option<f64>) -> Option<Turn> {
     let end = msgs.last().map(|found| found.ctx + found.out)?;
-    let mut calls: Vec<ContextCall> = Vec::new();
-    let mut loads: Vec<ContextLoad> = free
+    let mut calls: Vec<Call> = Vec::new();
+    let mut loads: Vec<Addition> = free
         .into_iter()
-        .map(|line| ContextLoad {
+        .map(|line| Addition {
             kind: line.kind,
             src: line.src,
             tokens: line.tokens,
@@ -477,7 +477,7 @@ fn summarize(msgs: &[Msg], free: Vec<Load>, prev: Option<f64>) -> Option<TurnCon
             .sum();
 
         for line in &found.loads {
-            loads.push(ContextLoad {
+            loads.push(Addition {
                 kind: line.kind,
                 src: line.src.clone(),
                 tokens: line.tokens,
@@ -486,7 +486,7 @@ fn summarize(msgs: &[Msg], free: Vec<Load>, prev: Option<f64>) -> Option<TurnCon
         }
 
         for line in &found.early {
-            loads.push(ContextLoad {
+            loads.push(Addition {
                 kind: line.kind,
                 src: line.src.clone(),
                 tokens: line.tokens,
@@ -514,7 +514,7 @@ fn summarize(msgs: &[Msg], free: Vec<Load>, prev: Option<f64>) -> Option<TurnCon
         let n_tools = found.tools.len() as f64;
 
         for ((id, name), word) in found.tools.iter().zip(&weights) {
-            calls.push(ContextCall {
+            calls.push(Call {
                 id: id.clone(),
                 tool: (!name.is_empty()).then(|| name.clone()),
                 before: found.ctx,
@@ -527,7 +527,7 @@ fn summarize(msgs: &[Msg], free: Vec<Load>, prev: Option<f64>) -> Option<TurnCon
     calls.truncate(MAX_CALLS);
     loads.truncate(MAX_LOADS);
 
-    Some(TurnContext {
+    Some(Turn {
         start: prev,
         end,
         added: prev.map(|path| end - path),

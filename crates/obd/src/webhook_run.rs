@@ -22,7 +22,7 @@ use serde_json::{Number, Value};
 use tokio::net::TcpListener;
 use tokio::task::{JoinHandle, JoinSet};
 
-use crate::webhook::{Decide, DeliveryRing, Reply, WakeBatcher, WebhookHint, decide, precheck};
+use crate::webhook::{self, Decide, DeliveryRing, Reply, WakeBatcher, decide, precheck};
 
 /// How long a secret read by command is kept before the command runs again.
 pub const SECRET_TTL_MS: i64 = 5 * 60_000;
@@ -158,7 +158,7 @@ fn save_ring(meta: &Path, ring: &mut DeliveryRing, now: i64) -> std::io::Result<
 ///
 /// # Errors
 /// The I/O failure.
-pub fn append_hint(meta: &Path, hint: &WebhookHint) -> std::io::Result<()> {
+pub fn append_hint(meta: &Path, hint: &webhook::Hint) -> std::io::Result<()> {
     std::fs::create_dir_all(meta)?;
     let mut file = std::fs::OpenOptions::new()
         .append(true)
@@ -346,7 +346,7 @@ fn locked<Item>(msg: &Mutex<Item>) -> MutexGuard<'_, Item> {
 }
 
 impl Shared {
-    fn hint(self: &Arc<Self>, handle: &WebhookHint) -> Result<(), ()> {
+    fn hint(self: &Arc<Self>, handle: &webhook::Hint) -> Result<(), ()> {
         let ws = &self.wiring;
         if !is_relevant(&handle.repo, &listed_repos(&ws.meta), &ws.orgs) {
             // once per repo, so a repo missing from the cached @prs list is diagnosable
@@ -426,7 +426,7 @@ impl Shared {
         };
         let now = (self.wiring.now)();
         let meta = self.wiring.meta.clone();
-        let mut on_hint = |handle: &WebhookHint| self.hint(handle);
+        let mut on_hint = |handle: &webhook::Hint| self.hint(handle);
         let mut persist = |ring: &mut DeliveryRing| {
             // the ring then lives in memory only
             let _kept = save_ring(&meta, ring, now).is_ok();

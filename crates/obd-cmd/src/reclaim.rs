@@ -1,7 +1,7 @@
 //! `overbridge reclaim [apply [--dry-run] | resume] [--json]`: the streaks the server counted, a pass now, or waking what is asleep.
 
 use ob_cli::Env;
-use obd::pass::PassError;
+use obd::pass;
 use obd::pressure::{describe_action, machine_line};
 use obd::pressure_state::{read_pressure, read_reclaim};
 use obd::reclaim_run::{self, RunReport, iso};
@@ -102,11 +102,11 @@ fn resume(env: &Env) -> String {
 }
 
 /// One pass now: the text to print, or why it could not run.
-fn apply(env: &Env, now_ms: u64, mode: Mode) -> Result<String, PassError> {
+fn apply(env: &Env, now_ms: u64, mode: Mode) -> Result<String, pass::Failure> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(|err| PassError::from(format!("cannot start a runtime: {err}")))?;
+        .map_err(|err| pass::Failure::from(format!("cannot start a runtime: {err}")))?;
     let Some(procs) = scan::list(&runtime) else {
         return Ok(OFF.to_owned());
     };

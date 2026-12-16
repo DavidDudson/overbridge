@@ -9,11 +9,11 @@ use std::thread;
 
 use ob_checkq::estimate::{eta_slots, eta_summary, queue_etas, read_estimates};
 use ob_checkq::gate::{
-    Gate, GateSettings, Machine, effective_cpu_percent, gate_for, heavy_slot_full, unsettled_load,
+    self, Gate, Machine, decide, effective_cpu_percent, heavy_slot_full, unsettled_load,
 };
 use ob_checkq::run::{reap, system_clock_ms};
 use ob_checkq::ticket::{
-    Ticket, blockers_of, comparator_for, read_overrides, read_tickets, split_queue, ticket_name,
+    Ticket, blockers_of, comparator_for, file_name, read_overrides, read_tickets, split_queue,
 };
 
 /// How long the wait sleeps between two looks at the queue.
@@ -285,7 +285,7 @@ pub struct WaitOutcome {
 #[derive(Debug, Clone, Copy)]
 pub struct WaitConfig<'a> {
     pub dir: &'a Path,
-    pub settings: &'a GateSettings,
+    pub settings: &'a gate::Settings,
     /// `wait-seconds`, for the messages.
     pub wait_seconds: u64,
     pub deadline_ms: i64,
@@ -329,14 +329,14 @@ fn eta_line(me: &Ticket, live: &[Ticket], cfg: &WaitConfig<'_>, now_ms: i64) -> 
     let slots = eta_slots(running_count, cfg.settings.max_parallel);
     let etas = queue_etas(live, &store, slots, now_ms, &cfg.redact);
 
-    eta_summary(etas.get(&ticket_name(me)))
+    eta_summary(etas.get(&file_name(me)))
 }
 
 #[expect(
     clippy::too_many_lines,
     reason = "one poll loop: the gate, the wait split and the announcements read best together"
 )]
-/// Wait until `me` may start (see `gate_for`). `on_wait` gets the split so far after each poll, with the interval now running, so a run stopped while queued can record it. Everything announced goes to `log`.
+/// Wait until `me` may start (see `decide`). `on_wait` gets the split so far after each poll, with the interval now running, so a run stopped while queued can record it. Everything announced goes to `log`.
 pub fn wait_for_start(
     me: &Ticket,
     cfg: &WaitConfig<'_>,
@@ -370,7 +370,7 @@ pub fn wait_for_start(
             cpu_percent,
             now_ms: now,
         };
-        let gate = gate_for(me, &live, cfg.settings, &machine, &overrides);
+        let gate = decide(me, &live, cfg.settings, &machine, &overrides);
 
         if let Some(open) = last {
             let gap = WaitsMs::from([(open.cause, now - open.at_ms)]);
@@ -437,7 +437,7 @@ pub fn wait_for_start(
             };
         }
 
-        let names: Vec<String> = ahead.iter().map(|task| ticket_name(task)).collect();
+        let names: Vec<String> = ahead.iter().map(|task| file_name(task)).collect();
         let key = (gate, names);
 
         if announced.as_ref() != Some(&key) {
@@ -480,7 +480,7 @@ pub fn write_ticket(file: &Path, ticket: &Ticket) -> io::Result<()> {
 
 /// Drop the ticket's file; a missing file is fine.
 pub fn leave(dir: &Path, ticket: &Ticket) {
-    drop(fs::remove_file(dir.join(ticket_name(ticket))));
+    drop(fs::remove_file(dir.join(file_name(ticket))));
 }
 
 #[cfg(test)]
@@ -546,8 +546,8 @@ mod tests {
 
     const ME_PID: i64 = 100;
 
-    fn settings(max_parallel: Option<usize>) -> GateSettings {
-        GateSettings {
+    fn settings(max_parallel: Option<usize>) -> gate::Settings {
+        gate::Settings {
             max_load_percent: 80.0,
             max_cpu_percent: 101.0,
             max_parallel,
@@ -583,7 +583,7 @@ mod tests {
         let dir = root.path().join("check-queue");
         fs::create_dir_all(&dir).expect("queue dir");
         for task in tickets {
-            write_ticket(&dir.join(ticket_name(task)), task).expect("write ticket");
+            write_ticket(&dir.join(file_name(task)), task).expect("write ticket");
         }
         Queue { root, dir }
     }
@@ -603,7 +603,7 @@ mod tests {
 
     fn run(
         query: &Queue,
-        settings: &GateSettings,
+        settings: &gate::Settings,
         host: &FakeHost,
         wait_seconds: u64,
         after_sleep: AfterSleep<'_>,
@@ -642,7 +642,7 @@ mod tests {
 
     fn me_in(query: &Queue) {
         let me = ticket(ME_PID, 1_000, None);
-        write_ticket(&query.dir.join(ticket_name(&me)), &me).expect("write me");
+        write_ticket(&query.dir.join(file_name(&me)), &me).expect("write me");
     }
 
     fn waits(pairs: &[(WaitCause, i64)]) -> WaitsMs {
@@ -678,7 +678,7 @@ mod tests {
         let earlier = ticket(50, 500, None);
         let query = queue(&[&earlier]);
         me_in(&query);
-        let gone = query.dir.join(ticket_name(&earlier));
+        let gone = query.dir.join(file_name(&earlier));
         let result = run(
             &query,
             &settings(None),
@@ -804,7 +804,7 @@ mod tests {
         );
         assert_eq!(orphan.wait().expect("wait").signal(), Some(9));
         assert_eq!(
-            (result.outcome.started, result.logs, query.dir.join(ticket_name(&dead)).exists()),
+            (result.outcome.started, result.logs, query.dir.join(file_name(&dead)).exists()),
             (
                 true,
                 vec!["overbridge check: the holder from ghost died; killing what it left running: sleep 30".to_owned()],
@@ -923,7 +923,7 @@ mod tests {
         let query = queue(&[]);
         let mut task = ticket(7, 1_700_000_000_123, Some(1_700_000_000_456));
         task.priority = Some("high".to_owned());
-        let file = query.dir.join(ticket_name(&task));
+        let file = query.dir.join(file_name(&task));
         write_ticket(&file, &task).expect("write");
         assert_eq!(
             fs::read_to_string(&file).expect("read"),

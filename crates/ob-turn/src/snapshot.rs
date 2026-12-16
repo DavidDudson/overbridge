@@ -17,8 +17,7 @@ use crate::diffcache::{
 use crate::gitexec::{run, run_trim};
 use crate::js::write_atomic;
 use crate::ring::{
-    EndExtra, MAX_TURN_FILES, Trees, TurnFile, end_turn, prompt_title, read_ring, start_turn,
-    write_ring,
+    self, EndExtra, MAX_TURN_FILES, Trees, TurnFile, end_turn, prompt_title, start_turn,
 };
 
 /// The hook holds the prompt while it runs, so repos together get about this long: no repo starts once it is spent.
@@ -180,7 +179,7 @@ fn trees_value(trees: &Trees) -> Value {
 /// # Errors
 ///
 /// The I/O error when the previous snapshot cannot be removed or the snapshot or ring cannot be written.
-pub fn snapshot_turn(
+pub fn record(
     meta: &Path,
     ws_dir: &Path,
     ws: &str,
@@ -213,9 +212,9 @@ pub fn snapshot_turn(
         reason = "epoch milliseconds are far below 2^53"
     )]
     let at = now_ms as f64;
-    let ring = end_turn(&read_ring(meta, ws), &trees, &EndExtra::default());
+    let ring = end_turn(&ring::read(meta, ws), &trees, &EndExtra::default());
 
-    write_ring(
+    ring::write(
         meta,
         ws,
         &start_turn(&ring, at, trees, prompt_title(prompt)),
@@ -239,7 +238,7 @@ pub fn close_turn(meta: &Path, ws_dir: &Path, ws: &str, options: &Options) -> io
         return Ok(());
     }
 
-    let ring = read_ring(meta, ws);
+    let ring = ring::read(meta, ws);
     let Some(last) = ring.last().filter(|text| text.end.is_none()) else {
         return Ok(());
     };
@@ -265,7 +264,7 @@ pub fn close_turn(meta: &Path, ws_dir: &Path, ws: &str, options: &Options) -> io
     )]
     let ended_at = crate::now_ms() as f64;
 
-    write_ring(
+    ring::write(
         meta,
         ws,
         &end_turn(
@@ -371,7 +370,7 @@ fn precompute_diffs(meta: &Path, ws_dir: &Path, start: &Trees, end: &Trees, time
 
 /// The recorded turn start (`<meta>/turn/<ws>.json`), or `None` when none was taken.
 #[must_use]
-pub fn read_turn_snapshot(meta: &Path, ws: &str) -> Option<(f64, Trees)> {
+pub fn read_start(meta: &Path, ws: &str) -> Option<(f64, Trees)> {
     let Value::Object(raw) =
         serde_json::from_slice(&fs::read(turn_snapshot_path(meta, ws)).ok()?).ok()?
     else {

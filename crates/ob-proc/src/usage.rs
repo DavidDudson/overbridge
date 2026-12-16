@@ -51,7 +51,7 @@ pub struct ProcNode {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct UsageGroup {
+pub struct Group {
     pub name: String,
     pub kind: GroupKind,
     pub cpu_percent: f64,
@@ -63,17 +63,17 @@ pub struct UsageGroup {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct UsageSnapshot {
+pub struct Snapshot {
     pub at: f64,
     #[serde(default)]
-    pub groups: Vec<UsageGroup>,
+    pub groups: Vec<Group>,
     /// Every sampled process's CPU seconds, so the next sample can turn the difference into a CPU share.
     pub cpu_seconds: BTreeMap<String, f64>,
 }
 
-/// Input to `usage_snapshot`.
+/// Input to `snapshot`.
 #[derive(Clone, Copy)]
-pub struct UsageInput<'a> {
+pub struct Input<'a> {
     pub procs: &'a [ProcInfo],
     pub root: &'a str,
     pub server_pid: Option<u32>,
@@ -83,11 +83,11 @@ pub struct UsageInput<'a> {
     pub known: &'a HashSet<String>,
     pub subagents: &'a dyn Fn(&str) -> Vec<SubagentNode>,
     /// The last snapshot, for CPU shares from the CPU seconds used since.
-    pub previous: Option<&'a UsageSnapshot>,
+    pub previous: Option<&'a Snapshot>,
     pub now: f64,
 }
 
-impl std::fmt::Debug for UsageInput<'_> {
+impl std::fmt::Debug for Input<'_> {
     fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         fmt.debug_struct("UsageInput")
             .field("root", &self.root)
@@ -183,11 +183,7 @@ pub fn short_label(command: &str) -> String {
 /// The CPU share each process used since `previous`: the CPU seconds it gained over the wall time. A process that
 /// was not in `previous` (or a first sample) keeps the share `ps` reported.
 #[must_use]
-pub fn cpu_shares(
-    procs: &[ProcInfo],
-    previous: Option<&UsageSnapshot>,
-    now: f64,
-) -> HashMap<u32, f64> {
+pub fn cpu_shares(procs: &[ProcInfo], previous: Option<&Snapshot>, now: f64) -> HashMap<u32, f64> {
     let wall = previous.map_or(0.0, |proc| (now - proc.at) / 1000.0);
     procs
         .iter()
@@ -209,7 +205,7 @@ pub fn cpu_shares(
 struct GroupContext<'a> {
     owners: &'a HashMap<u32, String>,
     root_hosts: &'a HashSet<u32>,
-    input: &'a UsageInput<'a>,
+    input: &'a Input<'a>,
 }
 
 fn group_of(
@@ -312,7 +308,7 @@ fn root_hosts(procs: &[ProcInfo], by_pid: &ByPid<'_>, root: &str) -> HashSet<u32
 
 /// The usage snapshot: groups by kind (strays and gone workspaces first, as they need action), then by CPU.
 #[must_use]
-pub fn usage_snapshot(input: &UsageInput<'_>) -> UsageSnapshot {
+pub fn snapshot(input: &Input<'_>) -> Snapshot {
     let by_pid = by_pid_of(input.procs);
     let owners = workspace_owners(input.procs);
     let shares = cpu_shares(input.procs, input.previous, input.now);
@@ -338,7 +334,7 @@ pub fn usage_snapshot(input: &UsageInput<'_>) -> UsageSnapshot {
         }
     }
 
-    let mut groups: Vec<UsageGroup> = order
+    let mut groups: Vec<Group> = order
         .into_iter()
         .filter_map(|key| {
             let procs = placed.remove(&key)?;
@@ -348,7 +344,7 @@ pub fn usage_snapshot(input: &UsageInput<'_>) -> UsageSnapshot {
                 kids.entry(proc.ppid).or_default().push(proc);
             }
             let (kind, name) = key;
-            Some(UsageGroup {
+            Some(Group {
                 cpu_percent: procs.iter().fold(0.0, |text, proc| {
                     text + shares.get(&proc.pid).copied().unwrap_or(0.0)
                 }),
@@ -382,7 +378,7 @@ pub fn usage_snapshot(input: &UsageInput<'_>) -> UsageSnapshot {
             .then_with(|| locale_cmp(&left.name, &right.name))
     });
 
-    UsageSnapshot {
+    Snapshot {
         at: input.now,
         groups,
         cpu_seconds: input

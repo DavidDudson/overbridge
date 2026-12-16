@@ -27,14 +27,14 @@ const NICE_STEP: i32 = 4;
 
 /// A check queue class from the root `priority-classes`, highest first.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PriorityClass {
+pub struct Class {
     pub name: String,
     pub default: bool,
     pub nice: Option<i32>,
     pub background: bool,
 }
 
-impl PriorityClass {
+impl Class {
     /// The classes of the root config's `checkClasses` array; an entry with no name is left out.
     #[must_use]
     pub fn from_config(classes: &Value) -> Vec<Self> {
@@ -73,7 +73,7 @@ pub fn default_nice(rank: usize) -> i32 {
 
 /// Every class's target, highest first.
 #[must_use]
-pub fn class_targets(classes: &[PriorityClass]) -> Vec<ClassTarget> {
+pub fn class_targets(classes: &[Class]) -> Vec<ClassTarget> {
     classes
         .iter()
         .enumerate()
@@ -85,7 +85,7 @@ pub fn class_targets(classes: &[PriorityClass]) -> Vec<ClassTarget> {
         .collect()
 }
 
-fn default_class_name(classes: &[PriorityClass]) -> &str {
+fn default_class_name(classes: &[Class]) -> &str {
     classes
         .iter()
         .find(|item| item.default)
@@ -95,7 +95,7 @@ fn default_class_name(classes: &[PriorityClass]) -> &str {
 
 /// The target of class `name`; an unknown name gets the default class's.
 #[must_use]
-pub fn class_target(classes: &[PriorityClass], name: &str) -> ClassTarget {
+pub fn class_target(classes: &[Class], name: &str) -> ClassTarget {
     let rank = classes
         .iter()
         .position(|item| item.name == name)
@@ -119,7 +119,7 @@ pub fn class_target(classes: &[PriorityClass], name: &str) -> ClassTarget {
 /// What one pass found and set for a workspace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct WorkspacePriority {
+pub struct Workspace {
     #[serde(rename = "class")]
     pub class_name: String,
     pub nice: i32,
@@ -134,21 +134,21 @@ pub struct WorkspacePriority {
 
 /// `<meta>/cpu-priority.json`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PriorityReport {
+pub struct Report {
     pub at: u64,
-    pub workspaces: BTreeMap<String, WorkspacePriority>,
+    pub workspaces: BTreeMap<String, Workspace>,
 }
 
 /// What to renice and move in or out of Darwin background, and the report to keep.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PriorityPlan {
+pub struct Plan {
     pub renice: Vec<(i32, Vec<u32>)>,
     pub to_background: Vec<u32>,
     pub to_foreground: Vec<u32>,
-    pub report: PriorityReport,
+    pub report: Report,
 }
 
-/// What `plan_priority` reads.
+/// What `plan` reads.
 #[derive(Debug, Clone, Copy)]
 pub struct PlanInput<'a> {
     pub procs: &'a [EnvProc],
@@ -158,7 +158,7 @@ pub struct PlanInput<'a> {
     pub targets: &'a [(String, ClassTarget)],
     /// Every class's nice, to tell a nice this code set from one the user chose.
     pub class_nices: &'a [i32],
-    pub previous: &'a BTreeMap<String, WorkspacePriority>,
+    pub previous: &'a BTreeMap<String, Workspace>,
     pub policy: BackgroundPolicy,
     pub now: u64,
 }
@@ -255,7 +255,7 @@ struct Walk<'a> {
     to_renice: Vec<u32>,
     to_background: Vec<u32>,
     to_foreground: Vec<u32>,
-    entry: WorkspacePriority,
+    entry: Workspace,
 }
 
 fn walk<'a>(
@@ -314,7 +314,7 @@ fn walk<'a>(
         to_renice,
         to_background,
         to_foreground,
-        entry: WorkspacePriority {
+        entry: Workspace {
             class_name: target.name.clone(),
             nice: target.nice,
             background,
@@ -327,7 +327,7 @@ fn walk<'a>(
 
 /// What to renice and move in or out of Darwin background, and the report to keep.
 #[must_use]
-pub fn plan_priority(input: &PlanInput<'_>) -> PriorityPlan {
+pub fn plan(input: &PlanInput<'_>) -> Plan {
     let owners = workspace_of(
         input.procs,
         &protected_pids(input.procs, input.extra_protected),
@@ -365,7 +365,7 @@ pub fn plan_priority(input: &PlanInput<'_>) -> PriorityPlan {
     nices.sort_unstable();
     nices.dedup();
 
-    PriorityPlan {
+    Plan {
         renice: nices
             .into_iter()
             .map(|nice| {
@@ -386,7 +386,7 @@ pub fn plan_priority(input: &PlanInput<'_>) -> PriorityPlan {
             .flat_map(|item| item.to_foreground.iter().copied())
             .chain(orphaned)
             .collect(),
-        report: PriorityReport {
+        report: Report {
             at: input.now,
             workspaces: per_ws
                 .into_iter()
@@ -397,42 +397,42 @@ pub fn plan_priority(input: &PlanInput<'_>) -> PriorityPlan {
 }
 
 /// What a pass reads from the config and the clock.
-pub trait PriorityConfig {
+pub trait Config {
     /// The root `config.yml`'s `cpu-priority`: false stops every pass.
     fn enabled(&self) -> bool;
     /// Each live workspace's class name, as its top cache last recorded it; a workspace with none yet is left out.
     fn classes(&self) -> Vec<(String, String)>;
-    fn priority_classes(&self) -> Vec<PriorityClass>;
+    fn priority_classes(&self) -> Vec<Class>;
     fn policy(&self) -> BackgroundPolicy;
     fn now(&self) -> u64;
 }
 
 /// What a pass reads about the processes and the last report.
-pub trait PriorityProcs {
+pub trait Procs {
     /// `None` when the process list cannot be read: the pass then changes nothing.
     fn procs(&self) -> Option<Vec<EnvProc>>;
     /// Processes to leave alone besides the multiplexers: the server.
     fn extra_protected(&self) -> Vec<u32>;
-    fn previous(&self) -> PriorityReport;
+    fn previous(&self) -> Report;
 }
 
 /// What a pass changes.
-pub trait PriorityEffects {
+pub trait Effects {
     /// Renice every thread of `pids` to `nice`.
     fn renice(&mut self, nice: i32, pids: &[u32]);
     /// `taskpolicy -b -p pid` (`true`) or `taskpolicy -B -p pid` (`false`).
     fn background(&mut self, pid: u32, on: bool);
-    fn write(&mut self, report: &PriorityReport);
+    fn write(&mut self, report: &Report);
 }
 
 /// The effects of a pass, so a test can fake them: anything that has the three parts.
-pub trait ApplyDeps: PriorityConfig + PriorityProcs + PriorityEffects {}
+pub trait ApplyDeps: Config + Procs + Effects {}
 
-impl<Item: PriorityConfig + PriorityProcs + PriorityEffects> ApplyDeps for Item {}
+impl<Item: Config + Procs + Effects> ApplyDeps for Item {}
 
 /// Take every process an earlier pass put in Darwin background back out, and forget them. Only a recorded pid that is
 /// still a workspace's process is touched, since a stale report can name a pid the OS has given to something else.
-fn release(deps: &mut dyn ApplyDeps) -> Option<PriorityReport> {
+fn release(deps: &mut dyn ApplyDeps) -> Option<Report> {
     let procs = deps.procs()?;
     if deps.policy() == BackgroundPolicy::Darwin {
         let owners = workspace_of(&procs, &protected_pids(&procs, &deps.extra_protected()));
@@ -447,7 +447,7 @@ fn release(deps: &mut dyn ApplyDeps) -> Option<PriorityReport> {
             }
         }
     }
-    let report = PriorityReport {
+    let report = Report {
         at: deps.now(),
         workspaces: BTreeMap::new(),
     };
@@ -457,7 +457,7 @@ fn release(deps: &mut dyn ApplyDeps) -> Option<PriorityReport> {
 
 /// One pass: renice and move each workspace's processes to its class, and record what was done. `None` when the
 /// process list could not be read, so the last report (and its background pids) stays.
-pub fn apply_priority(deps: &mut dyn ApplyDeps) -> Option<PriorityReport> {
+pub fn apply(deps: &mut dyn ApplyDeps) -> Option<Report> {
     if !deps.enabled() {
         return release(deps);
     }
@@ -474,7 +474,7 @@ pub fn apply_priority(deps: &mut dyn ApplyDeps) -> Option<PriorityReport> {
         .collect();
     let extra = deps.extra_protected();
     let previous = deps.previous();
-    let plan = plan_priority(&PlanInput {
+    let plan = plan(&PlanInput {
         procs: &procs,
         extra_protected: &extra,
         targets: &targets,

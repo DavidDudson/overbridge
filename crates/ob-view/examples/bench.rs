@@ -4,9 +4,9 @@
 
 use std::time::Instant;
 
-use ob_view::prs::{PrsInput, prs};
-use ob_view::sidebar::{SidebarInput, sidebar};
-use ob_view::turns::{TurnsInput, turns};
+use ob_view::prs::{self, prs};
+use ob_view::sidebar::{self, sidebar};
+use ob_view::turns::{self, turns};
 use serde::{Serialize, de::DeserializeOwned};
 
 const WORKSPACES: usize = 25;
@@ -87,7 +87,7 @@ fn main() {
     let rows = [
         (
             "sidebar, 25 workspaces",
-            measure(&input_text(), |index: SidebarInput| sidebar(&index)),
+            measure(&input_text(), |index: sidebar::Input| sidebar(&index)),
         ),
         ("prs, 50 rows", measure(&prs_text(), prs_of)),
         ("turns, 50 turns", measure(&turns_text(), turns_of)),
@@ -97,10 +97,10 @@ fn main() {
     }
 }
 
-fn prs_of(input: PrsInput) -> ob_proto::gui::Prs {
+fn prs_of(input: prs::Input) -> ob_proto::gui::Prs {
     prs(input)
 }
 
-fn turns_of(input: TurnsInput) -> ob_proto::gui::Turns {
+fn turns_of(input: turns::Input) -> ob_proto::gui::Turns {
     turns(input)
 }

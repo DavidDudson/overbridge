@@ -2,8 +2,8 @@
 
 use std::io::{Read, Write};
 
-use crate::error::PtyError;
-use crate::spec::{Size, SpawnSpec};
+use crate::error::Failure;
+use crate::spec::{Size, Spawn};
 
 /// How a session ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,14 +25,14 @@ pub trait Control: Send {
     ///
     /// # Errors
     ///
-    /// [`PtyError`] when the terminal rejects the new size.
-    fn resize(&self, size: Size) -> Result<(), PtyError>;
+    /// [`Failure`] when the terminal rejects the new size.
+    fn resize(&self, size: Size) -> Result<(), Failure>;
     /// Signal the child and everything in its session (a dev-shell wrapper leaves the agent a grandchild).
     ///
     /// # Errors
     ///
-    /// [`PtyError`] when the signal cannot be delivered.
-    fn signal(&self, signal: Signal) -> Result<(), PtyError>;
+    /// [`Failure`] when the signal cannot be delivered.
+    fn signal(&self, signal: Signal) -> Result<(), Failure>;
 }
 
 /// Blocks until the child exits.
@@ -51,11 +51,11 @@ pub struct Spawned {
 }
 
 /// Starts a child from a spec in a new terminal.
-pub trait PtyBackend: Send + Sync {
+pub trait Backend: Send + Sync {
     /// Start the child.
     ///
     /// # Errors
     ///
-    /// [`PtyError`] when the terminal cannot be opened or the child cannot be started.
-    fn spawn(&self, spec: &SpawnSpec, size: Size) -> Result<Spawned, PtyError>;
+    /// [`Failure`] when the terminal cannot be opened or the child cannot be started.
+    fn spawn(&self, spec: &Spawn, size: Size) -> Result<Spawned, Failure>;
 }

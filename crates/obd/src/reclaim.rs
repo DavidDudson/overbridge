@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use ob_proc::parse::basename;
-use ob_proc::usage::{GroupKind, ProcNode, UsageGroup};
+use ob_proc::usage::{self, GroupKind, ProcNode};
 use serde::{Deserialize, Serialize};
 
 use crate::pressure::MachineConfig;
@@ -49,12 +49,12 @@ const PROTECTED: [&str; 6] = ["claude", "agy", "overbridge", "ws", "tmux", "zell
 /// Why a workspace was reclaimed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum ReclaimReason {
+pub enum Reason {
     Cpu,
     Memory,
 }
 
-impl ReclaimReason {
+impl Reason {
     /// The word history records and messages use.
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -68,7 +68,7 @@ impl ReclaimReason {
 /// The `reclaim` block of the root config.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ReclaimConfig {
+pub struct Config {
     pub enabled: bool,
     pub cpu_percent: f64,
     pub memory_percent: f64,
@@ -86,7 +86,7 @@ pub struct Streak {
 
 /// `<meta>/reclaim.json`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct ReclaimState {
+pub struct State {
     pub at: f64,
     pub streaks: BTreeMap<String, Streak>,
 }
@@ -107,7 +107,7 @@ pub struct HeavyRoot {
 #[serde(rename_all = "camelCase")]
 pub struct Hog {
     pub ws: String,
-    pub reason: ReclaimReason,
+    pub reason: Reason,
     /// The workspace's share of the machine's CPU (all cores = 100) and memory.
     pub cpu_percent: f64,
     pub mem_percent: f64,
@@ -194,31 +194,31 @@ fn roots_below(node: &ProcNode) -> Vec<HeavyRoot> {
 
 /// The topmost heavy process of each tree in the group.
 #[must_use]
-pub fn heavy_roots(group: &UsageGroup) -> Vec<HeavyRoot> {
+pub fn heavy_roots(group: &usage::Group) -> Vec<HeavyRoot> {
     group.roots.iter().flat_map(roots_below).collect()
 }
 
-/// Input to `plan_reclaim`.
+/// Input to `plan`.
 #[derive(Debug, Clone, Copy)]
-pub struct ReclaimInput<'a> {
-    pub groups: &'a [UsageGroup],
+pub struct Input<'a> {
+    pub groups: &'a [usage::Group],
     pub machine: Machine,
     /// False when the sample had no earlier one to measure CPU against: only memory counts then.
     pub cpu_measured: bool,
-    pub config: &'a ReclaimConfig,
-    pub state: &'a ReclaimState,
+    pub config: &'a Config,
+    pub state: &'a State,
     pub now: f64,
 }
 
 /// The state to keep and the workspaces to act on.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ReclaimPlan {
-    pub state: ReclaimState,
+pub struct Plan {
+    pub state: State,
     pub hogs: Vec<Hog>,
 }
 
 /// A workspace's CPU share of the machine (per core) and its memory share, in percent.
-fn shares_of(group: &UsageGroup, index: &ReclaimInput<'_>) -> (f64, f64) {
+fn shares_of(group: &usage::Group, index: &Input<'_>) -> (f64, f64) {
     let cpu = if index.cpu_measured {
         group.cpu_percent / f64::from(index.machine.cores.max(1))
     } else {
@@ -233,7 +233,7 @@ fn shares_of(group: &UsageGroup, index: &ReclaimInput<'_>) -> (f64, f64) {
 }
 
 /// The streak after one more sample: a share over its limit extends it, anything else ends it.
-fn streak_after(before: Streak, cpu: f64, mem: f64, config: &ReclaimConfig) -> Streak {
+fn streak_after(before: Streak, cpu: f64, mem: f64, config: &Config) -> Streak {
     Streak {
         cpu: if cpu > config.cpu_percent {
             before.cpu + 1
@@ -248,11 +248,11 @@ fn streak_after(before: Streak, cpu: f64, mem: f64, config: &ReclaimConfig) -> S
     }
 }
 
-const fn reason_of(streak: Streak, config: &ReclaimConfig) -> Option<ReclaimReason> {
+const fn reason_of(streak: Streak, config: &Config) -> Option<Reason> {
     if streak.cpu >= config.samples {
-        Some(ReclaimReason::Cpu)
+        Some(Reason::Cpu)
     } else if streak.mem >= config.samples {
-        Some(ReclaimReason::Memory)
+        Some(Reason::Memory)
     } else {
         None
     }
@@ -260,10 +260,10 @@ const fn reason_of(streak: Streak, config: &ReclaimConfig) -> Option<ReclaimReas
 
 /// The workspace to act on, when its streak reached the limit and a heavy tree is running in it.
 fn hog_of(
-    group: &UsageGroup,
+    group: &usage::Group,
     streak: Streak,
     shares: (f64, f64),
-    config: &ReclaimConfig,
+    config: &Config,
 ) -> Option<Hog> {
     let reason = reason_of(streak, config)?;
     let roots = heavy_roots(group);
@@ -277,7 +277,7 @@ fn hog_of(
 }
 
 /// The streaks carried over from the last pass: none when it was too long ago to say anything about now.
-fn carried_streaks(index: &ReclaimInput<'_>, gap: f64) -> BTreeMap<String, Streak> {
+fn carried_streaks(index: &Input<'_>, gap: f64) -> BTreeMap<String, Streak> {
     // a streak from before the server stopped, or from a long gap, says nothing about now
     if index.state.at > 0.0 && gap > MAX_GAP_MS {
         return BTreeMap::new();
@@ -287,11 +287,11 @@ fn carried_streaks(index: &ReclaimInput<'_>, gap: f64) -> BTreeMap<String, Strea
 
 /// One pass: each workspace's streaks, and the ones whose streak reached `samples` while a heavy tree is running.
 #[must_use]
-pub fn plan_reclaim(index: &ReclaimInput<'_>) -> ReclaimPlan {
+pub fn plan(index: &Input<'_>) -> Plan {
     let gap = index.now - index.state.at;
     // a call made right after another (a manual `apply`) is not another timed observation
     if index.state.at > 0.0 && gap < MIN_GAP_MS {
-        return ReclaimPlan {
+        return Plan {
             state: index.state.clone(),
             hogs: Vec::new(),
         };
@@ -317,8 +317,8 @@ pub fn plan_reclaim(index: &ReclaimInput<'_>) -> ReclaimPlan {
         }
     }
 
-    ReclaimPlan {
-        state: ReclaimState {
+    Plan {
+        state: State {
             at: index.now,
             streaks,
         },
@@ -328,10 +328,10 @@ pub fn plan_reclaim(index: &ReclaimInput<'_>) -> ReclaimPlan {
 
 /// What the agent is told, as one line: what happened and what to do instead.
 #[must_use]
-pub fn reclaim_message(headers: &Hog, samples: u32, pass_seconds: u32) -> String {
+pub fn message(headers: &Hog, samples: u32, pass_seconds: u32) -> String {
     let what = match headers.reason {
-        ReclaimReason::Cpu => format!("{}% of the machine's CPU", headers.cpu_percent.round()),
-        ReclaimReason::Memory => {
+        Reason::Cpu => format!("{}% of the machine's CPU", headers.cpu_percent.round()),
+        Reason::Memory => {
             format!("{}% of the machine's memory", headers.mem_percent.round())
         }
     };

@@ -78,7 +78,7 @@ pub struct CompactionNote {
 
 /// What one turn's new transcript lines add up to.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct TurnUsage {
+pub struct Usage {
     pub totals: TokenTotals,
     /// Calls by model name, in the order the models first appear.
     pub models: Vec<(String, f64)>,
@@ -106,7 +106,7 @@ fn compaction_json(note: &CompactionNote) -> Value {
     Value::Object(name)
 }
 
-impl TurnUsage {
+impl Usage {
     pub fn to_json(&self) -> Value {
         let mut opts = Map::new();
         self.totals.put(&mut opts);
@@ -287,7 +287,7 @@ impl UsageFold {
 }
 
 /// Add one call to the running totals and the per-model tallies.
-fn tally_call(total: &mut TurnUsage, by_model: &mut Vec<(String, TokenTotals)>, call: &Call) {
+fn tally_call(total: &mut Usage, by_model: &mut Vec<(String, TokenTotals)>, call: &Call) {
     total.totals.add(&call.totals);
 
     match by_model.iter_mut().find(|(model, _)| *model == call.model) {
@@ -319,7 +319,7 @@ fn tally_call(total: &mut TurnUsage, by_model: &mut Vec<(String, TokenTotals)>, 
 /// line per id counts once. Synthetic messages and lines that are not assistant messages are skipped. `None` when nothing
 /// in `text` carries usage.
 #[must_use]
-pub fn parse_usage(text: &str) -> Option<TurnUsage> {
+pub fn parse(text: &str) -> Option<Usage> {
     let mut fold = UsageFold::default();
 
     for line in text.split('\n') {
@@ -334,9 +334,9 @@ pub fn parse_usage(text: &str) -> Option<TurnUsage> {
         return None;
     }
 
-    let mut total = TurnUsage {
+    let mut total = Usage {
         compactions,
-        ..TurnUsage::default()
+        ..Usage::default()
     };
     let mut by_model: Vec<(String, TokenTotals)> = Vec::new();
 
@@ -481,8 +481,8 @@ pub fn take_transcript(meta: &Path, ws: &str, transcript: &str) -> io::Result<Op
 /// # Errors
 ///
 /// The errors of [`take_transcript`].
-pub fn take_usage(meta: &Path, ws: &str, transcript: &str) -> io::Result<Option<TurnUsage>> {
-    Ok(take_transcript(meta, ws, transcript)?.and_then(|tail| parse_usage(&tail.text)))
+pub fn take(meta: &Path, ws: &str, transcript: &str) -> io::Result<Option<Usage>> {
+    Ok(take_transcript(meta, ws, transcript)?.and_then(|tail| parse(&tail.text)))
 }
 
 /// Remember the context size a turn ended on, which the next `take_transcript` returns as `carry`. A no-op before the first read of a transcript.

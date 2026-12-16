@@ -95,7 +95,7 @@ pub(crate) fn mark_live(
 /// `shipAskFor`: the workspace exists, is not a review or admin one, has no PR and is not awaiting local review. A state that cannot be
 /// read gives `false`.
 #[must_use]
-pub fn ship_ask_for(root: &Path, meta: &Path, ws: &str) -> bool {
+pub fn applies(root: &Path, meta: &Path, ws: &str) -> bool {
     let Ok(text) = std::fs::read_to_string(meta.join("state.json")) else {
         return false;
     };
@@ -208,15 +208,15 @@ mod tests {
     fn the_state_decides(#[case] word: Value, #[case] ask: bool) {
         let (_dir, root, meta) = world(&word);
 
-        assert_eq!(ship_ask_for(&root, &meta, "ws1"), ask);
+        assert_eq!(applies(&root, &meta, "ws1"), ask);
     }
 
     #[test]
     fn no_state_or_no_workspace_asks_nothing() {
         let (_dir, root, meta) = world(&json!({ "repos": {} }));
 
-        assert!(!ship_ask_for(&root, &meta, "ws2"));
-        assert!(!ship_ask_for(&root, &root.join("nowhere"), "ws1"));
+        assert!(!applies(&root, &meta, "ws2"));
+        assert!(!applies(&root, &root.join("nowhere"), "ws1"));
     }
 
     #[test]

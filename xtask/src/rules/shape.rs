@@ -9,7 +9,7 @@ use syn::{
 };
 
 use crate::Violation;
-use crate::source::{SourceFile, is_cfg_test, line_of, type_name};
+use crate::source::{self, is_cfg_test, line_of, type_name};
 
 /// Rule id: `Deref` or `DerefMut` on a single-field tuple struct.
 pub const DEREF_NEWTYPE: &str = "deref-newtype";
@@ -25,7 +25,7 @@ pub const MAX_REQUIRED_METHODS: usize = 5;
 
 /// `Deref` on a newtype leaks the whole API of the type it wraps. Checked crate-wide.
 #[must_use]
-pub fn deref_newtype(files: &[SourceFile]) -> Vec<Violation> {
+pub fn deref_newtype(files: &[source::File]) -> Vec<Violation> {
     struct Newtypes(BTreeSet<String>);
     impl<'ast> Visit<'ast> for Newtypes {
         fn visit_item_struct(&mut self, item: &'ast ItemStruct) {
@@ -34,7 +34,7 @@ pub fn deref_newtype(files: &[SourceFile]) -> Vec<Violation> {
             }
         }
     }
-    struct Finder<'a>(&'a SourceFile, &'a BTreeSet<String>, Vec<Violation>);
+    struct Finder<'a>(&'a source::File, &'a BTreeSet<String>, Vec<Violation>);
     impl<'ast> Visit<'ast> for Finder<'_> {
         fn visit_item_impl(&mut self, i: &'ast ItemImpl) {
             let tr = i
@@ -72,8 +72,8 @@ pub fn deref_newtype(files: &[SourceFile]) -> Vec<Violation> {
 
 /// Inherent methods that take `&mut self`: core types are values, so return a new one.
 #[must_use]
-pub fn mut_self(file: &SourceFile) -> Vec<Violation> {
-    struct Finder<'a>(&'a SourceFile, Vec<Violation>);
+pub fn mut_self(file: &source::File) -> Vec<Violation> {
+    struct Finder<'a>(&'a source::File, Vec<Violation>);
     impl Finder<'_> {
         fn check(&mut self, method: &ImplItemFn) {
             let Some(FnArg::Receiver(receiver)) = method.sig.inputs.first() else {
@@ -120,8 +120,8 @@ pub fn mut_self(file: &SourceFile) -> Vec<Violation> {
 
 /// `dyn` in a core crate: core is generic and statically dispatched.
 #[must_use]
-pub fn dyn_in_core(file: &SourceFile) -> Vec<Violation> {
-    struct Finder<'a>(&'a SourceFile, Vec<Violation>);
+pub fn dyn_in_core(file: &source::File) -> Vec<Violation> {
+    struct Finder<'a>(&'a source::File, Vec<Violation>);
     impl<'ast> Visit<'ast> for Finder<'_> {
         fn visit_item_mod(&mut self, module: &'ast ItemMod) {
             if !is_cfg_test(&module.attrs) {
@@ -151,7 +151,7 @@ pub const TRAIT_SIZE_STALE: &str = "trait-size-stale";
 /// The required-method count of every trait in `files`, keyed `crate::Trait` (the largest wins when two
 /// modules reuse a name).
 #[must_use]
-pub fn trait_sizes(files: &[SourceFile], krate: &str) -> BTreeMap<String, usize> {
+pub fn trait_sizes(files: &[source::File], krate: &str) -> BTreeMap<String, usize> {
     struct Finder<'a>(&'a str, BTreeMap<String, usize>);
     impl<'ast> Visit<'ast> for Finder<'_> {
         fn visit_item_trait(&mut self, item: &'ast ItemTrait) {
@@ -200,12 +200,12 @@ pub fn trait_ceilings_stale(
 /// existing larger traits, keyed `crate::Trait`.
 #[must_use]
 pub fn trait_size(
-    file: &SourceFile,
+    file: &source::File,
     krate: &str,
     limits: &BTreeMap<String, usize>,
 ) -> Vec<Violation> {
     struct Finder<'a>(
-        &'a SourceFile,
+        &'a source::File,
         &'a str,
         &'a BTreeMap<String, usize>,
         Vec<Violation>,

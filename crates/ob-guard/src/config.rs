@@ -20,7 +20,7 @@ pub struct Deny {
 
 /// What the guard reads of the `guard` block.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct GuardConfig {
+pub struct Config {
     pub read_paths: Vec<String>,
     /// `None` when the config does not say; only `false` turns the exception off.
     pub read_root_config: Option<bool>,
@@ -61,7 +61,7 @@ const MS_SLACK: f64 = 0.002;
 ///
 /// # Errors
 /// The root config is invalid or unreadable. The caller blocks: the guard fails closed.
-pub fn load(src: &Sources<'_>) -> Result<GuardConfig, String> {
+pub fn load(src: &Sources<'_>) -> Result<Config, String> {
     if let Some(hit) = read_cache(src) {
         return Ok(hit);
     }
@@ -74,7 +74,7 @@ pub fn load(src: &Sources<'_>) -> Result<GuardConfig, String> {
 
 /// The cached config when the file's key is the one for `src.config` right now.
 #[must_use]
-pub fn read_cache(src: &Sources<'_>) -> Option<GuardConfig> {
+pub fn read_cache(src: &Sources<'_>) -> Option<Config> {
     if src.no_cache || src.version.is_empty() || src.version == "dev" {
         return None;
     }
@@ -203,7 +203,7 @@ fn deny_rules(guard: &serde_json::Map<String, Value>) -> Option<Vec<Deny>> {
 
 /// The layers the guard reads, field by field; anything that does not have the shape `pickGuardLayers` wrote is `None`.
 #[must_use]
-pub fn decode_layers(layers: Option<&Value>) -> Option<GuardConfig> {
+pub fn decode_layers(layers: Option<&Value>) -> Option<Config> {
     let layers = layers?;
     let guard = layers.get("guard")?.as_object()?;
     let native = native_mode(layers)?;
@@ -214,7 +214,7 @@ pub fn decode_layers(layers: Option<&Value>) -> Option<GuardConfig> {
     let read_root_config = optional_flag(guard, "readRootConfig").ok()?;
     let deny = deny_rules(guard)?;
 
-    Some(GuardConfig {
+    Some(Config {
         read_paths,
         read_root_config,
         deny,
@@ -261,8 +261,8 @@ mod tests {
         )
     }
 
-    fn expected() -> GuardConfig {
-        GuardConfig {
+    fn expected() -> Config {
+        Config {
             read_paths: vec!["/shared".into()],
             read_root_config: Some(false),
             deny: vec![Deny {
@@ -368,7 +368,7 @@ mod tests {
 
         assert_eq!(
             load(&src),
-            Ok(GuardConfig {
+            Ok(Config {
                 native_allow: vec![],
                 ..expected()
             })

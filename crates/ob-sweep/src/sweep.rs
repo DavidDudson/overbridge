@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use ob_gh::parse_utc;
-use ob_proto::state::{CleanupCause, RemovalBlock, State, WorkspaceState};
+use ob_proto::state::{CleanupCause, RemovalBlock, State, Workspace};
 use ob_watch::is_due;
 use serde::{Deserialize, Serialize};
 
@@ -31,7 +31,7 @@ pub enum Verdict {
 
 /// Whether a recorded removal failure still holds the sweep off; an error with no time (an older build's) never does.
 #[must_use]
-pub fn error_holds(workspace: &WorkspaceState, now: u64) -> bool {
+pub fn error_holds(workspace: &Workspace, now: u64) -> bool {
     let (Some(_), Some(at)) = (&workspace.remove_error, &workspace.remove_error_at) else {
         return false;
     };
@@ -42,7 +42,7 @@ pub fn error_holds(workspace: &WorkspaceState, now: u64) -> bool {
     parse_utc(at).is_some_and(|at| i128::from(now) - i128::from(at) < i128::from(hold))
 }
 
-fn claims(workspace: &WorkspaceState) -> impl Iterator<Item = &ob_proto::state::Claim> {
+fn claims(workspace: &Workspace) -> impl Iterator<Item = &ob_proto::state::Claim> {
     workspace.repos.values().filter(|claim| {
         claim
             .branch
@@ -53,13 +53,13 @@ fn claims(workspace: &WorkspaceState) -> impl Iterator<Item = &ob_proto::state::
 
 /// The workspace holds one claim (a stack's layers share it); a workspace on several repos' branches is left to the user.
 #[must_use]
-pub fn single_claim(workspace: &WorkspaceState) -> bool {
+pub fn single_claim(workspace: &Workspace) -> bool {
     claims(workspace).count() == 1
 }
 
 /// Every claimed branch has a PR, so the network check is worth making.
 #[must_use]
-pub fn every_claim_has_pr(workspace: &WorkspaceState) -> bool {
+pub fn every_claim_has_pr(workspace: &Workspace) -> bool {
     let mut claimed = claims(workspace).peekable();
     claimed.peek().is_some() && claimed.all(|claim| claim.pr.is_some())
 }
@@ -68,7 +68,7 @@ pub fn every_claim_has_pr(workspace: &WorkspaceState) -> bool {
 #[derive(Debug, Clone, Copy)]
 pub struct VerdictInput<'a> {
     pub ws: &'a str,
-    pub workspace: &'a WorkspaceState,
+    pub workspace: &'a Workspace,
     /// Whether every claimed PR merged (`TopCache.merged` is set).
     pub merged: bool,
     pub now: u64,
@@ -108,12 +108,7 @@ pub fn verdict_for(
 }
 
 /// A workspace no sweep may touch: an orchestration tab, a review environment, an admin or iceboxed workspace, one being removed.
-fn off_limits(
-    ws: &str,
-    workspace: &WorkspaceState,
-    now: u64,
-    alive: &impl Fn(u64) -> bool,
-) -> bool {
+fn off_limits(ws: &str, workspace: &Workspace, now: u64, alive: &impl Fn(u64) -> bool) -> bool {
     is_orchestration_tab(ws)
         || workspace.review.is_some()
         || workspace.admin.is_some()
@@ -373,12 +368,12 @@ pub fn claim_sweep(state: &mut State, now: u64, interval_ms: u64) -> bool {
 
 #[cfg(test)]
 pub(crate) mod tests_support {
-    use ob_proto::state::{Claim, WorkspaceState};
+    use ob_proto::state::{Claim, Workspace};
     use serde_json::json;
     use std::collections::BTreeMap;
 
-    pub(crate) fn workspace(repos: BTreeMap<String, Claim>) -> WorkspaceState {
-        let mut workspace: WorkspaceState =
+    pub(crate) fn workspace(repos: BTreeMap<String, Claim>) -> Workspace {
+        let mut workspace: Workspace =
             serde_json::from_value(json!({ "created": "now", "repos": {} })).expect("a workspace");
         workspace.repos = repos;
         workspace
@@ -394,7 +389,7 @@ mod tests {
 
     const NOW: u64 = 1_800_000_000_000;
 
-    fn ws(value: Value) -> WorkspaceState {
+    fn ws(value: Value) -> Workspace {
         let mut base =
             json!({ "created": "now", "repos": { "app": { "branch": "feat/1", "pr": 1 } } });
         if let (Some(base), Value::Object(extra)) = (base.as_object_mut(), value) {
@@ -429,7 +424,7 @@ mod tests {
         reason = "a test builder: each flag is one independent fact"
     )]
     fn verdict(
-        workspace: &WorkspaceState,
+        workspace: &Workspace,
         name: &str,
         merged: bool,
         clean: bool,

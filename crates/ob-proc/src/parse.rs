@@ -42,7 +42,7 @@ pub(crate) fn stat_fields(stat: &str) -> Option<(&str, Vec<&str>)> {
 
 /// `/proc/<pid>/stat`: `<pid> (<comm>) <state> <ppid> ...`; comm may hold spaces and parens, so cut at the last `)`.
 #[must_use]
-pub fn parse_stat(pid: u32, stat: &str) -> Option<Proc> {
+pub fn proc_stat(pid: u32, stat: &str) -> Option<Proc> {
     let (comm, rest) = stat_fields(stat)?;
     let state = rest.first().filter(|text| !text.is_empty())?;
     let parent = rest.get(1)?.parse().ok()?;
@@ -56,7 +56,7 @@ pub fn parse_stat(pid: u32, stat: &str) -> Option<Proc> {
 
 /// One line of `ps -o pid=,ppid=,stat=,comm=`. macOS prints comm as a path that may hold spaces, so it is the rest.
 #[must_use]
-pub fn parse_ps_line(line: &str) -> Option<Proc> {
+pub fn ps_line(line: &str) -> Option<Proc> {
     let (id_text, rest) = token(line)?;
     let (parent_text, rest) = token(rest)?;
     let (state, rest) = token(rest)?;
@@ -82,7 +82,7 @@ fn seconds_field(text: &str) -> Option<f64> {
 
 /// CPU time as `ps -o time=` prints it: `[[dd-]hh:]mm:ss` on Linux, `mm:ss.cc` on macOS. `None` when it is not a time.
 #[must_use]
-pub fn parse_cpu_time(text: &str) -> Option<f64> {
+pub fn cpu_time(text: &str) -> Option<f64> {
     let text = text.trim();
     let (days, rest) = match text.split_once('-') {
         Some((digits, rest)) if all_digits(digits) => (digits.parse::<f64>().ok()?, rest),
@@ -108,7 +108,7 @@ pub fn parse_cpu_time(text: &str) -> Option<f64> {
 
 /// One line of `ps -A -o pgid=,stat=,time=`.
 #[must_use]
-pub fn parse_group_line(line: &str) -> Option<GroupProc> {
+pub fn group_line(line: &str) -> Option<GroupProc> {
     let mut words = line.split_whitespace();
     let (pgid, state, time) = (words.next()?, words.next()?, words.next()?);
     if words.next().is_some() || !all_digits(pgid) {
@@ -117,7 +117,7 @@ pub fn parse_group_line(line: &str) -> Option<GroupProc> {
     Some(GroupProc {
         pgid: pgid.parse().ok()?,
         state: state.to_owned(),
-        cpu_seconds: parse_cpu_time(time)?,
+        cpu_seconds: cpu_time(time)?,
     })
 }
 
@@ -209,7 +209,7 @@ fn env_map(full: &str, names: &[&str]) -> BTreeMap<String, String> {
 
 /// One line of `ps -AE -o pid=,ppid=,pcpu=,rss=,time=,etime=,command=`.
 #[must_use]
-pub fn parse_info_ps_line(line: &str, names: &[&str]) -> Option<ProcInfo> {
+pub fn info_ps_line(line: &str, names: &[&str]) -> Option<ProcInfo> {
     let (id_text, rest) = token(line)?;
     let (parent_text, rest) = token(rest)?;
     let (pcpu, rest) = token(rest)?;
@@ -229,9 +229,9 @@ pub fn parse_info_ps_line(line: &str, names: &[&str]) -> Option<ProcInfo> {
         return None;
     }
     let elapsed = if etime.contains(':') {
-        parse_cpu_time(etime)
+        cpu_time(etime)
     } else {
-        parse_cpu_time(&format!("0:{etime}"))
+        cpu_time(&format!("0:{etime}"))
     };
     let command = without_env(full);
     let comm = basename(command.split(' ').next().unwrap_or("")).to_owned();
@@ -241,7 +241,7 @@ pub fn parse_info_ps_line(line: &str, names: &[&str]) -> Option<ProcInfo> {
         comm,
         command,
         cpu_percent: pcpu.parse().ok()?,
-        cpu_seconds: parse_cpu_time(time).unwrap_or(0.0),
+        cpu_seconds: cpu_time(time).unwrap_or(0.0),
         rss_kb: rss.parse().ok()?,
         elapsed_seconds: elapsed.unwrap_or(0.0),
         env: env_map(full, names),
@@ -252,7 +252,7 @@ pub fn parse_info_ps_line(line: &str, names: &[&str]) -> Option<ProcInfo> {
 
 /// One line of `ps -AE -o pid=,ppid=,nice=,stat=,command=`: macOS appends the environment to the command line.
 #[must_use]
-pub fn parse_env_ps_line(line: &str, name: &str) -> Option<EnvProc> {
+pub fn env_ps_line(line: &str, name: &str) -> Option<EnvProc> {
     let (id_text, rest) = token(line)?;
     let (parent_text, rest) = token(rest)?;
     let (nice, rest) = token(rest)?;
@@ -274,8 +274,8 @@ pub fn parse_env_ps_line(line: &str, name: &str) -> Option<EnvProc> {
 
 /// `/proc/<pid>/stat` plus its nice value: field 19 of `proc(5)`, index 16 after `comm)`.
 #[must_use]
-pub fn parse_env_proc_stat(pid: u32, stat: &str, env: Option<String>) -> Option<EnvProc> {
-    let proc = parse_stat(pid, stat)?;
+pub fn env_proc_stat(pid: u32, stat: &str, env: Option<String>) -> Option<EnvProc> {
+    let proc = proc_stat(pid, stat)?;
     let (_, fields) = stat_fields(stat)?;
     let nice = fields.get(16)?.parse().ok()?;
     Some(EnvProc {
@@ -298,7 +298,7 @@ pub fn environ_value(environ: &[u8], name: &str) -> Option<String> {
         .find_map(|entry| entry.strip_prefix(prefix.as_str()).map(str::to_owned))
 }
 
-/// Everything `/proc` says about one process, already read: what `parse_proc_info` turns into a `ProcInfo`.
+/// Everything `/proc` says about one process, already read: what `proc_info` turns into a `ProcInfo`.
 #[derive(Debug, Clone, Copy)]
 pub struct ProcFiles<'a> {
     pub stat: &'a str,
@@ -311,8 +311,8 @@ pub struct ProcFiles<'a> {
 
 /// A `ProcInfo` from a Linux process's `stat`, `cmdline` and `environ`. The tick rate is 100 Hz (`USER_HZ`) on every Linux target.
 #[must_use]
-pub fn parse_proc_info(pid: u32, files: &ProcFiles<'_>, names: &[&str]) -> Option<ProcInfo> {
-    let proc = parse_stat(pid, files.stat)?;
+pub fn proc_info(pid: u32, files: &ProcFiles<'_>, names: &[&str]) -> Option<ProcInfo> {
+    let proc = proc_stat(pid, files.stat)?;
     let (_, fields) = stat_fields(files.stat)?;
     let number = |index: usize| {
         fields
@@ -360,7 +360,7 @@ pub fn parse_proc_info(pid: u32, files: &ProcFiles<'_>, names: &[&str]) -> Optio
 
 /// A `GroupProc` from a Linux process's `stat`: pgrp is index 2, utime and stime indexes 11 and 12.
 #[must_use]
-pub fn parse_group_stat(stat: &str) -> Option<GroupProc> {
+pub fn group_stat(stat: &str) -> Option<GroupProc> {
     let (_, fields) = stat_fields(stat)?;
     let number = |index: usize| {
         fields

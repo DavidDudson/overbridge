@@ -7,7 +7,7 @@ use syn::visit::Visit;
 use syn::{ImplItem, ItemFn, ItemImpl};
 
 use crate::Violation;
-use crate::source::{SourceFile, is_pub, line_of, type_name};
+use crate::source::{self, is_pub, line_of, type_name};
 
 /// Rule id: a type with `TryFrom` or `FromStr` also has `pub fn new`.
 pub const FALLIBLE_NEW: &str = "fallible-new";
@@ -16,7 +16,7 @@ pub const CONVERSION_FN: &str = "conversion-fn";
 
 /// Runs both rules over every file of one crate (the fallible set is crate-wide).
 #[must_use]
-pub fn check(files: &[SourceFile]) -> Vec<Violation> {
+pub fn check(files: &[source::File]) -> Vec<Violation> {
     let mut fallible = Collect(BTreeSet::new());
     for file in files {
         fallible.visit_file(&file.ast);
@@ -49,7 +49,7 @@ impl<'ast> Visit<'ast> for Collect {
 }
 
 struct Finder<'a> {
-    file: &'a SourceFile,
+    file: &'a source::File,
     fallible: &'a BTreeSet<String>,
     out: Vec<Violation>,
 }

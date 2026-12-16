@@ -1,7 +1,6 @@
 //! The daemon's pass tick: every `PASS_TICK` it runs the due passes it owns on a blocking thread, one tick at a time, and
 //! keeps the marker file current so the TS server leaves those passes to it.
 
-use crate::pass::PassError;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,17 +13,17 @@ use ob_proc::{ProcCache, Procs};
 use tokio::runtime::Handle;
 
 use crate::job_record::{self, JobUse};
-use crate::pass::{Marker, PassName, TickDeps, clear_marker, due_passes, run_passes, write_marker};
+use crate::pass::{self, Marker, TickDeps, clear_marker, due_passes, run_passes, write_marker};
 use crate::reclaim_run::{self, Taken};
 use crate::{priority_run, reap_run, usage_pass, usage_record};
 
 /// The passes obd can run in-process; `--own-pass` rejects any other.
-pub const SUPPORTED: [PassName; 5] = [
-    PassName::Usage,
-    PassName::Reap,
-    PassName::Reclaim,
-    PassName::Priority,
-    PassName::Export,
+pub const SUPPORTED: [pass::Name; 5] = [
+    pass::Name::Usage,
+    pass::Name::Reap,
+    pass::Name::Reclaim,
+    pass::Name::Priority,
+    pass::Name::Export,
 ];
 
 /// What the scans keep between ticks: a long-lived process's command line and environment are read once, not every 10 s.
@@ -69,9 +68,13 @@ impl TickDeps for SystemDeps {
             .block_on(Procs::system().list_default_cached(&mut cache))
     }
 
-    fn run(&mut self, pass: PassName, procs: Option<&Vec<ProcInfo>>) -> Result<(), PassError> {
+    fn run(
+        &mut self,
+        pass: pass::Name,
+        procs: Option<&Vec<ProcInfo>>,
+    ) -> Result<(), pass::Failure> {
         match (pass, procs) {
-            (PassName::Usage, Some(procs)) => {
+            (pass::Name::Usage, Some(procs)) => {
                 let now = now_ms();
                 let measured = reclaim_run::measured(&self.meta, now);
                 let snapshot = usage_pass::sample(&self.root, &self.meta, procs, now);
@@ -93,7 +96,7 @@ impl TickDeps for SystemDeps {
                 }
                 Ok(())
             }
-            (PassName::Reclaim, Some(procs)) => reclaim_run::run_reported(
+            (pass::Name::Reclaim, Some(procs)) => reclaim_run::run_reported(
                 &self.root,
                 &self.meta,
                 &reclaim_run::RunTick {
@@ -105,8 +108,10 @@ impl TickDeps for SystemDeps {
                 false,
             )
             .map(|_report| ()),
-            (PassName::Reap, Some(procs)) => reap_run::run(&self.root, &self.meta, &self.rt, procs),
-            (PassName::Priority, procs) => priority_run::run(
+            (pass::Name::Reap, Some(procs)) => {
+                reap_run::run(&self.root, &self.meta, &self.rt, procs)
+            }
+            (pass::Name::Priority, procs) => priority_run::run(
                 &self.root,
                 &self.meta,
                 &self.rt,
@@ -121,7 +126,7 @@ impl TickDeps for SystemDeps {
         JobUse::now()
     }
 
-    fn job(&mut self, pass: PassName, ms: u64, failure: Option<&str>, used: JobUse) {
+    fn job(&mut self, pass: pass::Name, ms: u64, failure: Option<&str>, used: JobUse) {
         if let Some(message) = failure {
             tracing::warn!(pass = pass.name(), message, "pass failed");
         }
@@ -158,7 +163,7 @@ fn epoch_ms() -> u64 {
 pub struct Ticker {
     pub root: PathBuf,
     pub meta: PathBuf,
-    pub owned: Vec<PassName>,
+    pub owned: Vec<pass::Name>,
     pub pid: u32,
     /// How often the usage series records (`perf.usage-interval-seconds`).
     pub interval_ms: f64,
@@ -175,7 +180,7 @@ impl Drop for BusyGuard {
 }
 
 /// Forget when `due` last ran, so the next tick tries them again.
-fn release_due(last: &Mutex<HashMap<PassName, Duration>>, due: &[PassName]) {
+fn release_due(last: &Mutex<HashMap<pass::Name, Duration>>, due: &[pass::Name]) {
     let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
     for item in due {
         last.remove(item);
@@ -186,7 +191,7 @@ impl Ticker {
     /// Hand the passes back, and let go of what the reclaim loop holds stopped: a stopped tree has no one left to continue it.
     pub fn retire(&self) {
         clear_marker(&self.meta, self.pid);
-        if self.owned.contains(&PassName::Reclaim) {
+        if self.owned.contains(&pass::Name::Reclaim) {
             let resumed = reclaim_run::resume_sleepers(&self.meta, &Handle::current());
             if !resumed.is_empty() {
                 tracing::info!(workspaces = ?resumed, "continued what the reclaim loop held stopped");
@@ -212,7 +217,7 @@ impl Ticker {
     pub fn tick(
         self: &Arc<Self>,
         busy: &Arc<AtomicBool>,
-        last: &Arc<Mutex<HashMap<PassName, Duration>>>,
+        last: &Arc<Mutex<HashMap<pass::Name, Duration>>>,
         epoch: Instant,
     ) {
         if busy.swap(true, Ordering::AcqRel) {
@@ -240,7 +245,11 @@ impl Ticker {
     }
 
     /// The passes due at `now`, marked as run at `now`.
-    fn claim_due(&self, last: &Mutex<HashMap<PassName, Duration>>, now: Duration) -> Vec<PassName> {
+    fn claim_due(
+        &self,
+        last: &Mutex<HashMap<pass::Name, Duration>>,
+        now: Duration,
+    ) -> Vec<pass::Name> {
         let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
         let due = due_passes(&self.owned, &last, now);
         for item in &due {
@@ -250,7 +259,7 @@ impl Ticker {
     }
 
     /// Run `due` against the real system; returns the failure count.
-    fn run_due(&self, due: &[PassName], rt: Handle) -> usize {
+    fn run_due(&self, due: &[pass::Name], rt: Handle) -> usize {
         let mut deps = SystemDeps {
             root: self.root.clone(),
             meta: self.meta.clone(),

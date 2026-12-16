@@ -18,7 +18,7 @@ pub const HIDDEN_POLL_MS: i64 = 30_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct MuxView {
+pub struct View {
     pub order: Vec<String>,
     /// None when the multiplexer could not say, such as outside a session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -27,7 +27,7 @@ pub struct MuxView {
 }
 
 #[must_use]
-pub fn view_path(dir: &Path) -> PathBuf {
+pub fn path(dir: &Path) -> PathBuf {
     dir.join("mux-view.json")
 }
 
@@ -49,8 +49,8 @@ fn age_ms(path: &Path, now_ms: i64) -> f64 {
         })
 }
 
-fn read_cached(dir: &Path) -> Option<MuxView> {
-    serde_json::from_str(&std::fs::read_to_string(view_path(dir)).ok()?).ok()
+fn read_cached(dir: &Path) -> Option<View> {
+    serde_json::from_str(&std::fs::read_to_string(path(dir)).ok()?).ok()
 }
 
 /// True when this caller should refresh the view; touches the lock so the other panes skip this round.
@@ -72,16 +72,16 @@ fn claim_refresh(dir: &Path, now_ms: i64) -> std::io::Result<bool> {
     Ok(true)
 }
 
-fn write_view(dir: &Path, view: &MuxView) -> std::io::Result<()> {
-    let file = view_path(dir);
+fn write_view(dir: &Path, view: &View) -> std::io::Result<()> {
+    let file = path(dir);
     let text = serde_json::to_string(view).map_err(std::io::Error::other)?;
     ob_fs::write_atomic(&file, text.as_bytes()).map_err(Into::into)
 }
 
-fn refresh(dir: &Path, mux: &dyn Mux, now_ms: i64) -> std::io::Result<MuxView> {
+fn refresh(dir: &Path, mux: &dyn Mux, now_ms: i64) -> std::io::Result<View> {
     // one tmux call for both: the order and the active tab
     let (order, focused) = mux.view();
-    let view = MuxView {
+    let view = View {
         order,
         focused,
         at_ms: now_ms,
@@ -92,7 +92,7 @@ fn refresh(dir: &Path, mux: &dyn Mux, now_ms: i64) -> std::io::Result<MuxView> {
 
 /// The shared view, refreshed from the multiplexer when stale and no other pane is refreshing it. Never fails: an
 /// unreadable folder reads as an empty view.
-pub fn read_view(dir: &Path, mux: &dyn Mux, now_ms: i64) -> MuxView {
+pub fn read(dir: &Path, mux: &dyn Mux, now_ms: i64) -> View {
     let cached = read_cached(dir);
 
     if let Some(view) = cached
@@ -105,34 +105,28 @@ pub fn read_view(dir: &Path, mux: &dyn Mux, now_ms: i64) -> MuxView {
     match claim_refresh(dir, now_ms) {
         Ok(true) => refresh(dir, mux, now_ms).unwrap_or_default(),
         Ok(false) => cached.unwrap_or_default(),
-        Err(_) => MuxView::default(),
+        Err(_) => View::default(),
     }
 }
 
 /// True when `tab` is the focused tab, or when the multiplexer could not say, so a pane never goes quiet by mistake.
 #[must_use]
-pub fn is_focused(tab: &str, view: &MuxView) -> bool {
+pub fn is_focused(tab: &str, view: &View) -> bool {
     view.focused.as_deref().is_none_or(|focused| focused == tab)
 }
 
 /// Whether a poll tick should do its full work: always on the focused tab, every [`HIDDEN_POLL_MS`] on a hidden one. A
 /// hidden pane that holds a live event stream (`live`) does not poll at all.
 #[must_use]
-pub fn should_poll(
-    tab: &str,
-    view: &MuxView,
-    last_poll_at_ms: i64,
-    now_ms: i64,
-    live: bool,
-) -> bool {
+pub fn should_poll(tab: &str, view: &View, last_poll_at_ms: i64, now_ms: i64, live: bool) -> bool {
     is_focused(tab, view) || (!live && now_ms - last_poll_at_ms >= HIDDEN_POLL_MS)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::exec::{Exec, ExecResult};
-    use crate::tmux::{TmuxMux, TmuxOptions};
+    use crate::exec::{Exec, Outcome};
+    use crate::tmux::{Client, Options};
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use std::cell::Cell;
@@ -142,24 +136,24 @@ mod tests {
     struct Counting(Rc<Cell<usize>>);
 
     impl Exec for Counting {
-        fn run(&self, _cmd: &[String]) -> ExecResult {
+        fn run(&self, _cmd: &[String]) -> Outcome {
             self.0.set(self.0.get() + 1);
-            ExecResult::success("@1|||@root|||0\n@2|||a|||1\n")
+            Outcome::success("@1|||@root|||0\n@2|||a|||1\n")
         }
     }
 
-    fn mux(counter: &Counting) -> TmuxMux<Counting> {
-        TmuxMux::new(
+    fn mux(counter: &Counting) -> Client<Counting> {
+        Client::new(
             counter.clone(),
-            TmuxOptions {
+            Options {
                 session: "ob".to_owned(),
-                ..TmuxOptions::default()
+                ..Options::default()
             },
         )
     }
 
-    fn view(focused: Option<&str>) -> MuxView {
-        MuxView {
+    fn view(focused: Option<&str>) -> View {
+        View {
             order: vec!["a".to_owned()],
             focused: focused.map(str::to_owned),
             at_ms: 0,
@@ -173,10 +167,10 @@ mod tests {
         let mux_handle = mux(&spawns);
         let now = 1_700_000_000_000;
 
-        let first = read_view(dir.path(), &mux_handle, now);
+        let first = read(dir.path(), &mux_handle, now);
         assert_eq!(
             first,
-            MuxView {
+            View {
                 order: vec!["@root".to_owned(), "a".to_owned()],
                 focused: Some("a".to_owned()),
                 at_ms: now
@@ -184,13 +178,13 @@ mod tests {
         );
 
         assert_eq!(
-            read_view(dir.path(), &mux_handle, now + 500),
+            read(dir.path(), &mux_handle, now + 500),
             first,
             "a fresh view is served from the file"
         );
         assert_eq!(spawns.0.get(), 1);
 
-        let stale = read_view(dir.path(), &mux_handle, now + 1_500);
+        let stale = read(dir.path(), &mux_handle, now + 1_500);
         assert_eq!((stale.at_ms, spawns.0.get()), (now + 1_500, 2));
     }
 
@@ -201,22 +195,18 @@ mod tests {
         let mux_handle = mux(&spawns);
         let now = 1_700_000_000_000;
 
-        let first = read_view(dir.path(), &mux_handle, now);
+        let first = read(dir.path(), &mux_handle, now);
         // another pane refreshed the lock just now but has not written the view yet
-        std::fs::write(
-            view_path(dir.path()),
-            serde_json::to_string(&first).unwrap(),
-        )
-        .unwrap();
+        std::fs::write(path(dir.path()), serde_json::to_string(&first).unwrap()).unwrap();
         claim_refresh(dir.path(), now + 1_400).unwrap();
 
-        assert_eq!(read_view(dir.path(), &mux_handle, now + 1_500), first);
+        assert_eq!(read(dir.path(), &mux_handle, now + 1_500), first);
         assert_eq!(spawns.0.get(), 1);
     }
 
     #[test]
     fn the_file_format_matches_the_typescript_side() {
-        let snapshot = MuxView {
+        let snapshot = View {
             order: vec!["a".to_owned()],
             focused: None,
             at_ms: 5,
@@ -225,11 +215,11 @@ mod tests {
             serde_json::to_string(&snapshot).unwrap(),
             r#"{"order":["a"],"atMs":5}"#
         );
-        let parsed: MuxView =
+        let parsed: View =
             serde_json::from_str(r#"{"order":["a","b"],"focused":"b","atMs":7}"#).unwrap();
         assert_eq!(
             parsed,
-            MuxView {
+            View {
                 order: vec!["a".to_owned(), "b".to_owned()],
                 focused: Some("b".to_owned()),
                 at_ms: 7

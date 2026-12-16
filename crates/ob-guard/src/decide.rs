@@ -5,10 +5,10 @@
 
 use std::path::{Path, PathBuf};
 
-use ob_proto::hook::HookInput;
+use ob_proto::hook;
 
-use crate::config::{self, GuardConfig, Sources};
-use crate::orchestrator::{OrchCtx, check_orchestrator};
+use crate::config::{self, Sources};
+use crate::orchestrator::{self, OrchCtx};
 use crate::rm_allow;
 use crate::scope::{Vars, is_review, mcp_loaded, repos_of, root_of, workspace_of};
 use crate::tools::{Agent, Ctx, GhNudge, NativeMode, Verdict, check};
@@ -23,14 +23,14 @@ pub struct Decision {
     pub allow_rm: Option<String>,
 }
 
-fn orchestrator_native(cfg: &Result<GuardConfig, String>) -> (NativeMode, Vec<String>) {
+fn orchestrator_native(cfg: &Result<config::Config, String>) -> (NativeMode, Vec<String>) {
     cfg.as_ref().map_or((NativeMode::Off, Vec::new()), |ch| {
         (ch.native, ch.native_allow.clone())
     })
 }
 
 /// The workspace the orchestrator's call removes, when `rm_allow` says that is safe to do without a prompt.
-fn safe_rm_target(input: &HookInput, root: &Path, meta: &Path) -> Option<String> {
+fn safe_rm_target(input: &hook::Input, root: &Path, meta: &Path) -> Option<String> {
     let tool = input.tool_name.as_deref().unwrap_or_default();
     let target = if tool == "Bash" {
         rm_allow::target_of_command(
@@ -51,7 +51,7 @@ fn safe_rm_target(input: &HookInput, root: &Path, meta: &Path) -> Option<String>
 /// `guardReason` plus `safeRmAllow`. `version` keys the TypeScript config cache (empty: never use it). `agent` is whose call it is.
 #[must_use]
 pub fn decide(
-    input: &HookInput,
+    input: &hook::Input,
     vars: &dyn Vars,
     version: &str,
     now_ms: u64,
@@ -93,7 +93,7 @@ pub fn decide(
             native_allow,
             native_loaded: mcp_loaded(&meta, tab),
         };
-        let verdict = check_orchestrator(input, &ctx);
+        let verdict = orchestrator::check(input, &ctx);
         let allow_rm = matches!(verdict, Verdict::Allow | Verdict::Advice(_))
             .then(|| safe_rm_target(input, &root, &meta))
             .flatten();
@@ -120,7 +120,7 @@ pub fn decide(
             let ship_ask = input.tool_name.as_deref() == Some("AskUserQuestion")
                 && cfg.local_review
                 && !review
-                && crate::ship_ask::ship_ask_for(&root, &meta, &ws);
+                && crate::ship_ask::applies(&root, &meta, &ws);
             let ctx = Ctx {
                 root,
                 ws: ws.clone(),

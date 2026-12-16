@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use ob_proto::hook::HookInput;
+use ob_proto::hook;
 use ob_shellview::command_invocations;
 use ob_shellview::js::re;
 use regress::Regex;
@@ -572,7 +572,7 @@ fn own_tool(tool: &str) -> bool {
 
 /// `checkOrchestrator`: [`Verdict::Block`] with the reason, [`Verdict::Advice`] for an allowed call with a native-tools nudge, else [`Verdict::Allow`].
 #[must_use]
-pub fn check_orchestrator(input: &HookInput, ctx: &OrchCtx) -> Verdict {
+pub fn check(input: &hook::Input, ctx: &OrchCtx) -> Verdict {
     let tool = input.tool_name.as_deref().unwrap_or_default();
     let cwd = PathBuf::from(input.cwd.as_deref().unwrap_or("/"));
     let target = input

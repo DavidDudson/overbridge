@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 
 use ob_proto::Doc;
-use ob_proto::agent::{AgentFile, TurnSummary};
+use ob_proto::agent::{self, TurnSummary};
 use ob_proto::history::HistoryRecord;
 use ob_proto::state::State;
 use ob_testkit::{fixture, read_json, repo_root};
@@ -76,7 +76,7 @@ fn agent_fixtures_write_back_byte_for_byte() {
         if path.file_name().is_some_and(|name| name == "turn.json") {
             same_bytes::<TurnSummary>(&text, false, &what);
         } else {
-            same_bytes::<AgentFile>(&text, false, &what);
+            same_bytes::<agent::File>(&text, false, &what);
         }
     }
 }
@@ -153,7 +153,7 @@ fn hook_fixtures_record_files_that_write_back_unchanged() {
                 same_bytes::<TurnSummary>(&text, false, &what);
                 checked += 1;
             } else if is_agent_file(name) {
-                same_bytes::<AgentFile>(&text, false, &what);
+                same_bytes::<agent::File>(&text, false, &what);
                 checked += 1;
             } else if name.starts_with("history/") {
                 checked += same_history_lines(&text, &what);

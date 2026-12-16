@@ -13,7 +13,7 @@ use std::fs;
 use std::thread::sleep;
 use std::time::Duration;
 
-use ob_pty::{Host, NativePty, Size, SpawnSpec};
+use ob_pty::{Host, NativePty, Size, Spawn};
 
 fn status_kb(field: &str) -> u64 {
     fs::read_to_string("/proc/self/status")
@@ -49,7 +49,7 @@ fn main() {
         .unwrap_or(10);
     let base = status_kb("VmRSS:");
     let host = Host::new(Box::new(NativePty), 256 * 1024);
-    let spec = SpawnSpec {
+    let spec = Spawn {
         argv: vec!["cat".into()],
         env: BTreeMap::new(),
         cwd: "/".into(),

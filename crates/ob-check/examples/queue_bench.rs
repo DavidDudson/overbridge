@@ -11,8 +11,8 @@ use std::time::Instant;
 use ob_check::queue::{
     Clock as _, Env, SystemClock, SystemHost, WaitConfig, leave, wait_for_start, write_ticket,
 };
-use ob_checkq::gate::GateSettings;
-use ob_checkq::ticket::{Ticket, ticket_name};
+use ob_checkq::gate;
+use ob_checkq::ticket::{Ticket, file_name};
 
 const RUNS: usize = 200;
 const ACCEPTANCE_MS: f64 = 5.0;
@@ -37,7 +37,7 @@ fn main() {
     std::fs::create_dir_all(&queue).expect("queue dir");
 
     // limits no machine reaches, so the gate measures its own cost and not this host's load
-    let settings = GateSettings {
+    let settings = gate::Settings {
         max_load_percent: 1.0e9,
         max_cpu_percent: 100.0,
         max_parallel: None,
@@ -76,7 +76,7 @@ fn main() {
             redact: str::to_owned,
         };
 
-        write_ticket(&queue.join(ticket_name(&ticket)), &ticket).expect("write ticket");
+        write_ticket(&queue.join(file_name(&ticket)), &ticket).expect("write ticket");
         let outcome = wait_for_start(&ticket, &cfg, &env, &mut |_| {}, &mut |_, _| {});
         samples.push(started.elapsed().as_secs_f64() * 1000.0);
         leave(&queue, &ticket);

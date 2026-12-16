@@ -4,7 +4,6 @@
 //! tick that the daemon fires every `export::TICK`. Each export is an `ob stats export` child, the native command; this
 //! only schedules it, as `src/server.ts` does.
 
-use crate::pass::PassError;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -16,7 +15,7 @@ use tokio::runtime::Handle;
 
 use crate::export::{Exporter, Intervals, Mode, Run, Store, Watch};
 use crate::export_status::{Status, export_path, read_status, status_file, write_status};
-use crate::pass::{PassName, owns};
+use crate::pass::{self, owns};
 use crate::ticker::BusyGuard;
 
 /// How long one export may run before it is killed; the TS server's worker limit.
@@ -64,7 +63,7 @@ pub async fn run_command(
     program: &OsString,
     args: &[&str],
     limit: Duration,
-) -> Result<u64, PassError> {
+) -> Result<u64, pass::Failure> {
     let child = tokio::process::Command::new(program)
         .args(args)
         .stdin(std::process::Stdio::null())
@@ -137,7 +136,7 @@ impl Watch for SystemDeps {
 }
 
 impl Run for SystemDeps {
-    fn run(&mut self, mode: Mode) -> Result<u64, PassError> {
+    fn run(&mut self, mode: Mode) -> Result<u64, pass::Failure> {
         let mut args = vec!["stats", "export"];
         args.extend_from_slice(mode.args());
         self.rt
@@ -199,7 +198,7 @@ impl Live {
     /// no longer hands the export to this daemon: the TS server runs its own once the marker is stale, and two exporters
     /// would write the same files.
     pub fn tick(self: &Arc<Self>) -> Option<tokio::task::JoinHandle<()>> {
-        if !owns(&self.meta, self.pid, epoch_ms(), PassName::Export) {
+        if !owns(&self.meta, self.pid, epoch_ms(), pass::Name::Export) {
             tracing::debug!("export tick skipped: the pass marker does not hold the export");
             return None;
         }
@@ -248,7 +247,7 @@ mod tests {
     }
 
     /// Paused time makes the limit elapse the moment the runtime idles, which is what the timeout case wants and the others must not have.
-    fn sh(script: &str, limit: Duration, paused: bool) -> Result<u64, PassError> {
+    fn sh(script: &str, limit: Duration, paused: bool) -> Result<u64, pass::Failure> {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .start_paused(paused)
@@ -264,7 +263,7 @@ mod tests {
     #[case::success_without_a_count("echo hello >&2", Err("stats export did not say how many lines it wrote".into()))]
     fn a_child_is_judged_by_its_exit_and_stderr(
         #[case] script: &str,
-        #[case] want: Result<u64, PassError>,
+        #[case] want: Result<u64, pass::Failure>,
     ) {
         assert_eq!(sh(script, CHILD_LIMIT, false), want);
     }
@@ -341,7 +340,7 @@ mod tests {
         assert!(live.tick().is_none(), "no marker, no export");
         let marker = |at: u64| Marker {
             pid: 7,
-            passes: vec![PassName::Export],
+            passes: vec![pass::Name::Export],
             at,
         };
         let now = epoch_ms();

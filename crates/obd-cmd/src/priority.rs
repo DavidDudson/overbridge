@@ -4,8 +4,8 @@ use std::sync::Mutex;
 
 use ob_cli::Env;
 use ob_proc::ProcCache;
-use obd::pass::PassError;
-use obd::priority::{PriorityReport, WORKSPACE_ENV};
+use obd::pass;
+use obd::priority::{self, WORKSPACE_ENV};
 use obd::priority_run;
 
 use crate::{Exit, Io};
@@ -14,7 +14,7 @@ const NO_PASS: &str = "no pass has run yet (overbridge priority apply runs one)"
 
 /// The report as the table `overbridge priority` prints.
 #[must_use]
-pub(crate) fn format_report(report: &PriorityReport) -> String {
+pub(crate) fn format_report(report: &priority::Report) -> String {
     if report.workspaces.is_empty() {
         return NO_PASS.to_owned();
     }
@@ -107,11 +107,11 @@ fn fail(io: &mut Io<'_>, message: &str) -> Exit {
 }
 
 /// One pass in this process; the cause when it could not run (the process list could not be read, or no runtime).
-fn apply(env: &Env) -> Result<(), PassError> {
+fn apply(env: &Env) -> Result<(), pass::Failure> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(|err| PassError::from(format!("cannot start a runtime: {err}")))?;
+        .map_err(|err| pass::Failure::from(format!("cannot start a runtime: {err}")))?;
     let cache = Mutex::new(ProcCache::new(&[WORKSPACE_ENV], false));
     priority_run::run(&env.root, &env.meta(), runtime.handle(), &cache, None)
 }

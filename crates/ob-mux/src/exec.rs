@@ -8,13 +8,13 @@ use ob_spawn::wait_within;
 
 /// What one command printed and whether it succeeded.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct ExecResult {
+pub struct Outcome {
     pub ok: bool,
     pub stdout: String,
     pub stderr: String,
 }
 
-impl ExecResult {
+impl Outcome {
     #[must_use]
     pub fn success(stdout: &str) -> Self {
         Self {
@@ -36,17 +36,17 @@ impl ExecResult {
 
 /// Runs one multiplexer command; tests pass a fake to see the calls without a session.
 pub trait Exec {
-    fn run(&self, cmd: &[String]) -> ExecResult;
+    fn run(&self, cmd: &[String]) -> Outcome;
 }
 
 /// Runs the command as a child process with a time limit. A missing binary or a timeout reads as a failed call, the
 /// same as running outside a session.
 #[derive(Debug, Clone, Copy)]
-pub struct SystemExec {
+pub struct System {
     pub timeout: Duration,
 }
 
-impl Default for SystemExec {
+impl Default for System {
     fn default() -> Self {
         Self {
             timeout: Duration::from_secs(5),
@@ -63,10 +63,10 @@ fn drain(mut pipe: impl Read + Send + 'static) -> std::thread::JoinHandle<String
     })
 }
 
-impl Exec for SystemExec {
-    fn run(&self, cmd: &[String]) -> ExecResult {
+impl Exec for System {
+    fn run(&self, cmd: &[String]) -> Outcome {
         let Some((program, args)) = cmd.split_first() else {
-            return ExecResult::failure("empty command");
+            return Outcome::failure("empty command");
         };
 
         let Ok(mut child) = Command::new(program)
@@ -76,7 +76,7 @@ impl Exec for SystemExec {
             .stderr(Stdio::piped())
             .spawn()
         else {
-            return ExecResult::failure("");
+            return Outcome::failure("");
         };
 
         let out = child.stdout.take().map(drain);
@@ -90,7 +90,7 @@ impl Exec for SystemExec {
             .and_then(|handle| handle.join().ok())
             .unwrap_or_default();
 
-        ExecResult {
+        Outcome {
             ok: status.is_some_and(|status| status.success()),
             stdout,
             stderr,
@@ -110,10 +110,10 @@ mod tests {
 
     #[test]
     fn captures_output_and_status() {
-        let exec = SystemExec::default();
+        let exec = System::default();
         assert_eq!(
             exec.run(&argv(&["sh", "-c", "printf out; printf err >&2"])),
-            ExecResult {
+            Outcome {
                 ok: true,
                 stdout: "out".to_owned(),
                 stderr: "err".to_owned()
@@ -125,18 +125,18 @@ mod tests {
     #[test]
     fn a_missing_binary_is_a_failed_call() {
         assert_eq!(
-            SystemExec::default().run(&argv(&["/nonexistent/ob-mux-test"])),
-            ExecResult::failure("")
+            System::default().run(&argv(&["/nonexistent/ob-mux-test"])),
+            Outcome::failure("")
         );
         assert_eq!(
-            SystemExec::default().run(&[]),
-            ExecResult::failure("empty command")
+            System::default().run(&[]),
+            Outcome::failure("empty command")
         );
     }
 
     #[test]
     fn a_slow_command_is_stopped_at_the_limit() {
-        let exec = SystemExec {
+        let exec = System {
             timeout: Duration::from_millis(50),
         };
         let started = Instant::now();

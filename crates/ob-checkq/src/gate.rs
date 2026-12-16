@@ -19,7 +19,7 @@ pub enum Gate {
 
 /// The `check-queue` settings the gate reads.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct GateSettings {
+pub struct Settings {
     pub max_load_percent: f64,
     pub max_cpu_percent: f64,
     pub max_parallel: Option<usize>,
@@ -80,7 +80,7 @@ pub fn unsettled_load(running: &[&Ticket], now_ms: i64) -> f64 {
 
 /// Whether a heavy ticket that has not started is held by `heavy-max-parallel` now.
 #[must_use]
-pub fn heavy_slot_full(live: &[Ticket], settings: &GateSettings) -> bool {
+pub fn heavy_slot_full(live: &[Ticket], settings: &Settings) -> bool {
     settings.heavy_max_parallel > 0
         && live
             .iter()
@@ -91,7 +91,7 @@ pub fn heavy_slot_full(live: &[Ticket], settings: &GateSettings) -> bool {
 
 /// Whether a check this quick starts at once instead of queueing. `run_ms` and `runs` are the exact command's own.
 #[must_use]
-pub fn skips_queue(estimate: Option<(f64, usize)>, settings: &GateSettings) -> bool {
+pub fn skips_queue(estimate: Option<(f64, usize)>, settings: &Settings) -> bool {
     estimate.is_some_and(|(run_ms, runs)| {
         runs >= SKIP_MIN_RUNS && run_ms < settings.skip_queue_seconds * 1_000.0
     })
@@ -99,10 +99,10 @@ pub fn skips_queue(estimate: Option<(f64, usize)>, settings: &GateSettings) -> b
 
 /// Whether `me` may start now, given the live queue, or what holds it back.
 #[must_use]
-pub fn gate_for(
+pub fn decide(
     me: &Ticket,
     live: &[Ticket],
-    settings: &GateSettings,
+    settings: &Settings,
     machine: &Machine,
     overrides: &QueueOverrides,
 ) -> Gate {
@@ -121,7 +121,7 @@ pub fn gate_for(
     cap_gate(me, &running, settings, machine)
 }
 
-fn cap_gate(me: &Ticket, running: &[&Ticket], settings: &GateSettings, machine: &Machine) -> Gate {
+fn cap_gate(me: &Ticket, running: &[&Ticket], settings: &Settings, machine: &Machine) -> Gate {
     // `max-parallel` is per lane: heavy runs do not use up a light run's slots, and light runs do not hold a heavy one back
     let in_lane = if me.is_heavy() {
         running.len()
@@ -173,8 +173,8 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
 
-    fn settings() -> GateSettings {
-        GateSettings {
+    fn settings() -> Settings {
+        Settings {
             max_load_percent: 80.0,
             max_cpu_percent: 80.0,
             max_parallel: None,
@@ -211,13 +211,13 @@ mod tests {
         }
     }
 
-    fn gate(me: &Ticket, live: &[Ticket], text: &GateSettings, msg: &Machine, now: i64) -> Gate {
+    fn gate(me: &Ticket, live: &[Ticket], text: &Settings, msg: &Machine, now: i64) -> Gate {
         let at = Machine {
             now_ms: now,
             ..*msg
         };
 
-        gate_for(me, live, text, &at, &QueueOverrides::new())
+        decide(me, live, text, &at, &QueueOverrides::new())
     }
 
     #[test]
@@ -247,7 +247,7 @@ mod tests {
 
     #[test]
     fn max_parallel_counts_only_its_lane() {
-        let text = GateSettings {
+        let text = Settings {
             max_parallel: Some(1),
             ..settings()
         };
@@ -279,7 +279,7 @@ mod tests {
 
     #[test]
     fn heavy_cap_holds_a_heavy_ticket() {
-        let text = GateSettings {
+        let text = Settings {
             heavy_max_parallel: 1,
             ..settings()
         };
@@ -323,7 +323,7 @@ mod tests {
             gate(
                 &me,
                 &live,
-                &GateSettings {
+                &Settings {
                     max_cpu_percent: 101.0,
                     ..settings()
                 },

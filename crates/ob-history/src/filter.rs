@@ -76,7 +76,7 @@ pub fn parse_size(text: &str) -> Option<f64> {
 
 /// `filterCommands`: slow is the worst run, failed is any failed run. Retried and large need single calls, so they keep nothing.
 #[must_use]
-pub fn filter_commands(rows: &[Value], ch: &Criteria) -> Vec<Value> {
+pub fn commands(rows: &[Value], ch: &Criteria) -> Vec<Value> {
     if ch.retried || ch.larger_than_chars.is_some() {
         return Vec::new();
     }

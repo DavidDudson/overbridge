@@ -17,7 +17,7 @@ use crate::job_record::JobUse;
 /// process list is not read stale after reclaim has ended build trees.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum PassName {
+pub enum Name {
     Usage,
     Reap,
     Reclaim,
@@ -28,12 +28,7 @@ pub enum PassName {
 }
 
 /// The tick passes, in run order.
-pub const PASS_ORDER: [PassName; 4] = [
-    PassName::Usage,
-    PassName::Reap,
-    PassName::Reclaim,
-    PassName::Priority,
-];
+pub const PASS_ORDER: [Name; 4] = [Name::Usage, Name::Reap, Name::Reclaim, Name::Priority];
 
 /// How often the tick fires; the TS server's `PASS_TICK_MS`.
 pub const PASS_TICK: Duration = Duration::from_secs(10);
@@ -41,7 +36,7 @@ pub const PASS_TICK: Duration = Duration::from_secs(10);
 /// A tick may fire a little early; a pass within this of its beat still counts as due.
 pub const TICK_SLACK: Duration = Duration::from_secs(1);
 
-impl PassName {
+impl Name {
     /// The pass's own beat (`USAGE_PASS_MS`, `REAP_PASS_MS`, `RECLAIM_PASS_MS`, `PRIORITY_PASS_MS` in TS).
     #[must_use]
     pub const fn every(self) -> Duration {
@@ -83,10 +78,10 @@ impl PassName {
 /// monotonic offsets from any fixed start.
 #[must_use]
 pub fn due_passes<State: std::hash::BuildHasher>(
-    owned: &[PassName],
-    last: &HashMap<PassName, Duration, State>,
+    owned: &[Name],
+    last: &HashMap<Name, Duration, State>,
     now: Duration,
-) -> Vec<PassName> {
+) -> Vec<Name> {
     PASS_ORDER
         .into_iter()
         .filter(|item| owned.contains(item))
@@ -98,25 +93,25 @@ pub fn due_passes<State: std::hash::BuildHasher>(
 }
 
 /// What a tick runs; real ones are in the daemon, so a test can count the process scans.
-/// Error a pass, effect or export run reports; the message is for logs.
+/// Failure a pass, effect or export run reports; the message is for logs.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PassError(String);
+pub struct Failure(String);
 
-impl std::fmt::Display for PassError {
+impl std::fmt::Display for Failure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
     }
 }
 
-impl std::error::Error for PassError {}
+impl std::error::Error for Failure {}
 
-impl From<String> for PassError {
+impl From<String> for Failure {
     fn from(text: String) -> Self {
         Self(text)
     }
 }
 
-impl From<&str> for PassError {
+impl From<&str> for Failure {
     fn from(text: &str) -> Self {
         Self(text.to_owned())
     }
@@ -131,18 +126,18 @@ pub trait TickDeps {
     ///
     /// # Errors
     ///
-    /// Returns the pass failure as a `PassError`.
-    fn run(&mut self, pass: PassName, procs: Option<&Self::Procs>) -> Result<(), PassError>;
+    /// Returns the pass failure as a `Failure`.
+    fn run(&mut self, pass: Name, procs: Option<&Self::Procs>) -> Result<(), Failure>;
     /// What this process has used so far; a pass's cost is the difference of two readings.
     fn meter(&mut self) -> JobUse;
     /// Record how long a pass took and what it cost; `failure` is why it did not run clean.
-    fn job(&mut self, pass: PassName, ms: u64, failure: Option<&str>, used: JobUse);
+    fn job(&mut self, pass: Name, ms: u64, failure: Option<&str>, used: JobUse);
     fn now_ms(&mut self) -> u64;
 }
 
 /// Run `names` in pass order: one process list serves every pass that reads it. Returns the failure count.
-pub fn run_passes<Data: TickDeps>(names: &[PassName], deps: &mut Data) -> usize {
-    let wanted: Vec<PassName> = PASS_ORDER
+pub fn run_passes<Data: TickDeps>(names: &[Name], deps: &mut Data) -> usize {
+    let wanted: Vec<Name> = PASS_ORDER
         .into_iter()
         .filter(|item| names.contains(item))
         .collect();
@@ -160,7 +155,7 @@ pub fn run_passes<Data: TickDeps>(names: &[PassName], deps: &mut Data) -> usize 
         let started = deps.now_ms();
         let result = if pass.uses_proc_list() && procs.is_none() && needs_list {
             Err("could not list processes".into())
-        } else if pass.uses_proc_list() || pass == PassName::Priority {
+        } else if pass.uses_proc_list() || pass == Name::Priority {
             // priority takes the list when one was made for another pass, and reads its own otherwise
             deps.run(pass, procs.as_ref())
         } else {
@@ -184,7 +179,7 @@ pub fn run_passes<Data: TickDeps>(names: &[PassName], deps: &mut Data) -> usize 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Marker {
     pub pid: u32,
-    pub passes: Vec<PassName>,
+    pub passes: Vec<Name>,
     /// Epoch ms of the last clean tick; the TS server ignores a marker older than its `MARKER_MAX_AGE_MS` (60 s).
     pub at: u64,
 }
@@ -194,7 +189,7 @@ pub const MARKER_MAX_AGE_MS: u64 = 60_000;
 
 /// Whether the marker at `meta` is `pid`'s, fresh at `now_ms` and names `pass`: the TS server has left `pass` to this daemon.
 #[must_use]
-pub fn owns(meta: &Path, pid: u32, now_ms: u64, pass: PassName) -> bool {
+pub fn owns(meta: &Path, pid: u32, now_ms: u64, pass: Name) -> bool {
     fs::read_to_string(marker_path(meta))
         .ok()
         .and_then(|time| serde_json::from_str::<Marker>(&time).ok())
@@ -244,11 +239,11 @@ mod tests {
     }
 
     #[rstest]
-    #[case::never_run(&[], 100, &[PassName::Usage, PassName::Reap, PassName::Reclaim, PassName::Priority])]
-    #[case::beats_not_come(&[(PassName::Usage, 95), (PassName::Reap, 95), (PassName::Reclaim, 95), (PassName::Priority, 95)], 100, &[])]
-    #[case::slack_counts(&[(PassName::Usage, 91), (PassName::Reap, 41), (PassName::Reclaim, 81), (PassName::Priority, 81)], 100, &[PassName::Usage, PassName::Reap, PassName::Reclaim, PassName::Priority])]
-    #[case::only_reap_waits(&[(PassName::Usage, 90), (PassName::Reap, 50), (PassName::Reclaim, 80), (PassName::Priority, 80)], 100, &[PassName::Usage, PassName::Reclaim, PassName::Priority])]
-    fn due(#[case] last: &[(PassName, u64)], #[case] now: u64, #[case] want: &[PassName]) {
+    #[case::never_run(&[], 100, &[Name::Usage, Name::Reap, Name::Reclaim, Name::Priority])]
+    #[case::beats_not_come(&[(Name::Usage, 95), (Name::Reap, 95), (Name::Reclaim, 95), (Name::Priority, 95)], 100, &[])]
+    #[case::slack_counts(&[(Name::Usage, 91), (Name::Reap, 41), (Name::Reclaim, 81), (Name::Priority, 81)], 100, &[Name::Usage, Name::Reap, Name::Reclaim, Name::Priority])]
+    #[case::only_reap_waits(&[(Name::Usage, 90), (Name::Reap, 50), (Name::Reclaim, 80), (Name::Priority, 80)], 100, &[Name::Usage, Name::Reclaim, Name::Priority])]
+    fn due(#[case] last: &[(Name, u64)], #[case] now: u64, #[case] want: &[Name]) {
         let last: HashMap<_, _> = last
             .iter()
             .map(|(item, time)| (*item, text(*time)))
@@ -259,20 +254,16 @@ mod tests {
 
     #[test]
     fn due_only_lists_passes_obd_owns() {
-        let got = due_passes(
-            &[PassName::Priority, PassName::Usage],
-            &HashMap::new(),
-            text(0),
-        );
+        let got = due_passes(&[Name::Priority, Name::Usage], &HashMap::new(), text(0));
 
-        assert_eq!(got, [PassName::Usage, PassName::Priority]);
+        assert_eq!(got, [Name::Usage, Name::Priority]);
     }
 
     #[derive(Default)]
     struct Fake {
         calls: Vec<String>,
         list_ok: bool,
-        fail: Option<PassName>,
+        fail: Option<Name>,
         clock: u64,
         cpu: u64,
     }
@@ -284,7 +275,7 @@ mod tests {
             self.calls.push("list".into());
             self.list_ok.then_some(7)
         }
-        fn run(&mut self, pass: PassName, procs: Option<&u8>) -> Result<(), PassError> {
+        fn run(&mut self, pass: Name, procs: Option<&u8>) -> Result<(), Failure> {
             self.calls.push(format!(
                 "{}:{}",
                 pass.name(),
@@ -304,7 +295,7 @@ mod tests {
                 gh: 0,
             }
         }
-        fn job(&mut self, pass: PassName, ms: u64, failure: Option<&str>, used: JobUse) {
+        fn job(&mut self, pass: Name, ms: u64, failure: Option<&str>, used: JobUse) {
             if let Some(message) = failure {
                 self.calls.push(format!("err:{}:{message}", pass.name()));
             }
@@ -328,10 +319,7 @@ mod tests {
             ..Fake::default()
         };
 
-        let failed = run_passes(
-            &[PassName::Priority, PassName::Reclaim, PassName::Usage],
-            &mut item,
-        );
+        let failed = run_passes(&[Name::Priority, Name::Reclaim, Name::Usage], &mut item);
 
         assert_eq!(failed, 0);
         assert_eq!(
@@ -352,7 +340,7 @@ mod tests {
     fn priority_alone_reads_no_list() {
         let mut item = Fake::default();
 
-        run_passes(&[PassName::Priority], &mut item);
+        run_passes(&[Name::Priority], &mut item);
 
         assert_eq!(item.calls, ["priority:none", "job:priority:5:true:3"]);
     }
@@ -361,7 +349,7 @@ mod tests {
     fn unreadable_list_fails_list_passes_but_not_priority() {
         let mut item = Fake::default();
 
-        let failed = run_passes(&[PassName::Usage, PassName::Priority], &mut item);
+        let failed = run_passes(&[Name::Usage, Name::Priority], &mut item);
 
         assert_eq!(failed, 1);
         assert_eq!(
@@ -380,11 +368,11 @@ mod tests {
     fn a_failing_pass_does_not_stop_the_next() {
         let mut item = Fake {
             list_ok: true,
-            fail: Some(PassName::Usage),
+            fail: Some(Name::Usage),
             ..Fake::default()
         };
 
-        let failed = run_passes(&[PassName::Usage, PassName::Reap], &mut item);
+        let failed = run_passes(&[Name::Usage, Name::Reap], &mut item);
 
         assert_eq!(failed, 1);
         assert_eq!(
@@ -405,7 +393,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let item = Marker {
             pid: 42,
-            passes: vec![PassName::Usage],
+            passes: vec![Name::Usage],
             at: 1500,
         };
 

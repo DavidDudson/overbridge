@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use ob_history::num::{js_number, round_js};
 use ob_history::store::file_for;
-use ob_proc::usage::{GroupKind, UsageSnapshot};
+use ob_proc::usage::{self, GroupKind};
 use serde::{Deserialize, Serialize};
 
 /// `USAGE_PASS_MS`.
@@ -317,7 +317,7 @@ pub fn record_due(last_at: Option<f64>, now: f64, interval_ms: f64, pass_ms: f64
 
 /// The records of a snapshot: one per workspace or orchestration group that has processes.
 #[must_use]
-pub fn workspace_records(snapshot: &UsageSnapshot) -> Vec<(String, UsageSampleRecord)> {
+pub fn workspace_records(snapshot: &usage::Snapshot) -> Vec<(String, UsageSampleRecord)> {
     snapshot
         .groups
         .iter()
@@ -461,7 +461,7 @@ fn write_state(file: &Path, state: &RecordState) -> std::io::Result<()> {
 /// # Errors
 ///
 /// Returns `Err` when the state file or a record cannot be written.
-pub fn record_usage(snapshot: &UsageSnapshot, deps: &RecordDeps<'_>) -> std::io::Result<bool> {
+pub fn record_usage(snapshot: &usage::Snapshot, deps: &RecordDeps<'_>) -> std::io::Result<bool> {
     let state_file = deps.meta.join("usage-record.json");
     let last: Option<RecordState> = fs::read_to_string(&state_file)
         .ok()
@@ -537,7 +537,6 @@ pub fn interval_ms(root: &Path) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ob_proc::usage::UsageGroup;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -663,8 +662,8 @@ mod tests {
         );
     }
 
-    fn snapshot(at: f64) -> UsageSnapshot {
-        let group = |name: &str, kind| UsageGroup {
+    fn snapshot(at: f64) -> usage::Snapshot {
+        let group = |name: &str, kind| usage::Group {
             name: name.to_owned(),
             kind,
             cpu_percent: 12.34,
@@ -673,7 +672,7 @@ mod tests {
             roots: vec![],
             subagents: vec![],
         };
-        UsageSnapshot {
+        usage::Snapshot {
             at,
             groups: vec![
                 group("ws1", GroupKind::Workspace),

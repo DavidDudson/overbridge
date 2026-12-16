@@ -33,7 +33,7 @@ pub mod worklist_refresh;
 pub mod worklist_values;
 
 pub use env::Env;
-pub use git::{Git, GitCli};
+pub use git::{Cli as GitCli, Git};
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const PORTED: &[&[&str]] = &[

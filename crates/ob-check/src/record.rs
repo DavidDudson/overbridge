@@ -368,7 +368,7 @@ pub struct Run<'a> {
 }
 
 /// The `check` record of `run` (`appendCheck`).
-pub fn check_record(run: &Run<'_>) -> CheckRecord {
+pub fn build(run: &Run<'_>) -> CheckRecord {
     let me = run.ticket;
     let at = run.ended_ms.unwrap_or(run.started_ms);
     let queued_ms = run.started_ms - me.queued_at_ms;
@@ -429,7 +429,7 @@ fn in_order(mut fields: Map<String, Value>, order: &[&str]) -> Map<String, Value
 
 /// The JSON line of `record` with its keys in the order the TypeScript writer builds them, so both write the same bytes.
 #[must_use]
-pub fn record_line(record: &CheckRecord) -> Option<Value> {
+pub fn line(record: &CheckRecord) -> Option<Value> {
     let Value::Object(fields) =
         serde_json::to_value(HistoryRecord::Check(Box::new(record.clone()))).ok()?
     else {
@@ -518,9 +518,9 @@ pub fn append_line(
 /// # Errors
 ///
 /// Returns the [`FsError`] from [`append_line`] when the history file cannot be written.
-pub fn record_run(history_dir: &Path, run: &Run<'_>) -> Result<(), FsError> {
-    let record = check_record(run);
-    let line = record_line(&record).unwrap_or(Value::Null);
+pub fn append(history_dir: &Path, run: &Run<'_>) -> Result<(), FsError> {
+    let record = build(run);
+    let line = line(&record).unwrap_or(Value::Null);
 
     append_line(history_dir, &run.ticket.ws, &line, MAX_FILE_BYTES)
 }

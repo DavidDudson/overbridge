@@ -7,7 +7,7 @@ use syn::{
 };
 
 use crate::Violation;
-use crate::source::{SourceFile, is_cfg_test, is_pub, line_of};
+use crate::source::{self, is_cfg_test, is_pub, line_of};
 
 /// Rule id.
 pub const RULE: &str = "bare-primitive";
@@ -20,7 +20,7 @@ const BARE: [&str; 17] = [
 /// Public functions, methods and trait methods that take or return a bare primitive.
 /// Trait impls are skipped: their signatures are dictated by the trait.
 #[must_use]
-pub fn check(file: &SourceFile) -> Vec<Violation> {
+pub fn check(file: &source::File) -> Vec<Violation> {
     let mut finder = Finder {
         file,
         out: Vec::new(),
@@ -30,7 +30,7 @@ pub fn check(file: &SourceFile) -> Vec<Violation> {
 }
 
 struct Finder<'a> {
-    file: &'a SourceFile,
+    file: &'a source::File,
     out: Vec<Violation>,
 }
 

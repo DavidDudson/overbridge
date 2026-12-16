@@ -295,7 +295,8 @@ pub struct AgentLaunch {
 /// One workspace's record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct WorkspaceState {
+#[schemars(rename = "WorkspaceState")]
+pub struct Workspace {
     /// ISO time it was created; unset on a record written by an older build.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created: Option<String>,
@@ -427,7 +428,7 @@ pub struct NudgeRecord {
 #[serde(rename_all = "camelCase")]
 pub struct State {
     pub version: u64,
-    pub workspaces: BTreeMap<String, WorkspaceState>,
+    pub workspaces: BTreeMap<String, Workspace>,
     /// Watched PRs by `owner/name#number`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watching: Option<BTreeMap<String, WatchEntry>>,

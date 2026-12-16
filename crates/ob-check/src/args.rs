@@ -519,8 +519,8 @@ pub struct Target {
 impl Target {
     /// The `shell` block of the config, when the repo declares one.
     #[must_use]
-    pub fn shell_spec(&self) -> Option<shell::ShellSpec> {
-        shell::ShellSpec::from_config(&self.config)
+    pub fn shell_spec(&self) -> Option<shell::Spec> {
+        shell::Spec::from_config(&self.config)
     }
 }
 
@@ -599,7 +599,7 @@ pub mod shell {
 
     /// How to enter a repo's dev shell: the `shell` block of its config.
     #[derive(Debug, Clone, PartialEq, Eq)]
-    pub struct ShellSpec {
+    pub struct Spec {
         /// A command prefix; the command to run is appended.
         pub enter: String,
         /// A command printing the dev env as `env -0` does; the env is cached and the command runs directly with it.
@@ -608,7 +608,7 @@ pub mod shell {
         pub key: Vec<String>,
     }
 
-    impl ShellSpec {
+    impl Spec {
         /// The spec in a resolved config, if it has one.
         pub fn from_config(config: &Json) -> Option<Self> {
             let spec = config.get("shell")?.as_object()?;
@@ -634,7 +634,7 @@ pub mod shell {
 
     /// A command ready to spawn: where, with what env.
     #[derive(Debug, Clone, PartialEq, Eq)]
-    pub struct ShellInvocation {
+    pub struct Invocation {
         pub cmd: Vec<String>,
         pub cwd: PathBuf,
         /// Overlaid on the caller's env.
@@ -644,7 +644,7 @@ pub mod shell {
     }
 
     /// What the shell lookup touches, injected so tests need no shell, disk or `PATH`.
-    pub trait ShellDeps {
+    pub trait Deps {
         /// Run the spec's `env` command in `dir`; its stdout, or the text TypeScript fails with.
         ///
         /// # Errors
@@ -725,11 +725,7 @@ pub mod shell {
 
     /// The cache key for a repo's resolved env: the worktree, the shell config and the contents of every `key`
     /// file (a missing file hashes as absent, so creating it invalidates too).
-    pub fn cache_key(
-        dir: &Path,
-        spec: &ShellSpec,
-        read: &dyn Fn(&Path) -> Option<String>,
-    ) -> String {
+    pub fn cache_key(dir: &Path, spec: &Spec, read: &dyn Fn(&Path) -> Option<String>) -> String {
         let mut handle = Sha256::new();
         let head = serde_json::json!([dir.to_string_lossy(), spec.enter, spec.env]);
         handle.update(head.to_string().as_bytes());
@@ -755,8 +751,8 @@ pub mod shell {
     pub fn resolve_env(
         repo: &str,
         dir: &Path,
-        spec: &ShellSpec,
-        deps: &dyn ShellDeps,
+        spec: &Spec,
+        deps: &dyn Deps,
     ) -> Result<EnvVars, Stop> {
         let Some(command) = spec.env.as_deref().filter(|error| !error.is_empty()) else {
             return Ok(Vec::new());
@@ -808,7 +804,7 @@ pub mod shell {
     }
 
     /// Run `inner` through `enter`, in `cwd`: the prefix runs where the repo's config lives, then the command moves to `cwd`.
-    fn through(enter: &str, dir: &Path, cwd: &Path, inner: &[String]) -> ShellInvocation {
+    fn through(enter: &str, dir: &Path, cwd: &Path, inner: &[String]) -> Invocation {
         let script = format!("{enter} sh -c 'cd \"$1\" && shift && exec \"$@\"' sh \"$@\"");
         let cmd = [
             "sh".to_owned(),
@@ -821,7 +817,7 @@ pub mod shell {
         .chain(inner.iter().cloned())
         .collect();
 
-        ShellInvocation {
+        Invocation {
             cmd,
             cwd: dir.to_path_buf(),
             env: Vec::new(),
@@ -837,13 +833,13 @@ pub mod shell {
     ///
     /// # Errors
     /// As [`resolve_env`].
-    pub fn shell_invocation(
+    pub fn invocation(
         repo: &str,
         dir: &Path,
-        spec: Option<&ShellSpec>,
-        plain: ShellInvocation,
-        deps: &dyn ShellDeps,
-    ) -> Result<ShellInvocation, Stop> {
+        spec: Option<&Spec>,
+        plain: Invocation,
+        deps: &dyn Deps,
+    ) -> Result<Invocation, Stop> {
         let Some(spec) = spec else {
             return Ok(plain);
         };
@@ -864,7 +860,7 @@ pub mod shell {
         }
 
         if spec.env.as_deref().is_some_and(|error| !error.is_empty()) {
-            return Ok(ShellInvocation {
+            return Ok(Invocation {
                 env: resolve_env(repo, dir, spec, deps)?,
                 ..plain
             });
@@ -875,11 +871,11 @@ pub mod shell {
 
     /// The real shell, disk and `PATH`; `warn` is where a warning goes.
     #[derive(Debug, Clone, Copy)]
-    pub struct SystemShell {
+    pub struct System {
         pub warn: fn(&str),
     }
 
-    impl ShellDeps for SystemShell {
+    impl Deps for System {
         fn capture(&self, command: &str, dir: &Path) -> Result<String, String> {
             let failed =
                 |why: &str| format!("shell.env `{command}` failed in {}:\n{why}", dir.display());

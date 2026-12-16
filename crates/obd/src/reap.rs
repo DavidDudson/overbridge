@@ -1,7 +1,7 @@
 //! The reap pass: kill the processes of workspaces that are gone and move aside the folders only they kept alive.
 //! Ports `reap` and `deadTmpFiles` of `src/reap.ts`; the real effects are in `reap_run`.
 
-use crate::pass::PassError;
+use crate::pass;
 use std::collections::HashSet;
 
 use ob_proc::model::ProcInfo;
@@ -26,7 +26,7 @@ pub struct Failed {
 
 /// What one pass found and stopped.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct ReapReport {
+pub struct Report {
     pub orphans: Vec<Orphans>,
     /// Folders of gone workspaces that only those processes kept re-creating, moved aside once they stopped.
     pub husks: Vec<String>,
@@ -34,7 +34,7 @@ pub struct ReapReport {
 }
 
 /// What a pass reads.
-pub trait ReapRead {
+pub trait Read {
     /// Every workspace state lists; `None` when state cannot be read, which leaves orphans alone.
     fn known(&self) -> Option<HashSet<String>>;
     /// Whether the folder still holds a workspace: a worktree, or overbridge's generated `.claude` or `.agents`.
@@ -45,13 +45,13 @@ pub trait ReapRead {
 }
 
 /// What a pass changes.
-pub trait ReapEffects {
+pub trait Effects {
     /// Move the folder of `ws` aside, where `prune` deletes it later.
     ///
     /// # Errors
     ///
     /// Returns `Err` when the folder cannot be moved aside.
-    fn remove_folder(&mut self, ws: &str) -> Result<(), PassError>;
+    fn remove_folder(&mut self, ws: &str) -> Result<(), pass::Failure>;
     /// Delete folders moved aside more than `REAPED_KEEP_MS` ago.
     fn prune(&mut self);
     fn set_pending(&mut self, ws: &[String]);
@@ -59,13 +59,13 @@ pub trait ReapEffects {
 }
 
 /// The effects a pass needs, so a test can fake them: anything that has both parts.
-pub trait ReapDeps: ReapRead + ReapEffects {}
+pub trait Deps: Read + Effects {}
 
-impl<Item: ReapRead + ReapEffects> ReapDeps for Item {}
+impl<Item: Read + Effects> Deps for Item {}
 
 /// What a pass reads besides its effects.
 #[derive(Debug, Clone, Copy)]
-pub struct ReapInput<'a> {
+pub struct Input<'a> {
     pub procs: &'a [ProcInfo],
     pub root: &'a str,
     /// The caller; it and its ancestors are never killed.
@@ -84,7 +84,7 @@ pub fn is_workspace_name(name: &str) -> bool {
 }
 
 /// One pass: kill processes left by gone workspaces.
-pub fn reap(input: &ReapInput<'_>, deps: &mut dyn ReapDeps) -> ReapReport {
+pub fn reap(input: &Input<'_>, deps: &mut dyn Deps) -> Report {
     let by_pid = by_pid_of(input.procs);
     let keep: HashSet<u32> = ancestry(&by_pid, input.self_pid)
         .iter()
@@ -127,7 +127,7 @@ pub fn reap(input: &ReapInput<'_>, deps: &mut dyn ReapDeps) -> ReapReport {
         .collect();
 
     if input.dry_run {
-        return ReapReport {
+        return Report {
             orphans,
             husks: candidates,
             failed: Vec::new(),
@@ -149,7 +149,7 @@ pub fn reap(input: &ReapInput<'_>, deps: &mut dyn ReapDeps) -> ReapReport {
     let pending: Vec<String> = failed.iter().map(|file| file.ws.clone()).collect();
     deps.set_pending(&pending);
 
-    ReapReport {
+    Report {
         orphans,
         husks,
         failed,
@@ -158,7 +158,7 @@ pub fn reap(input: &ReapInput<'_>, deps: &mut dyn ReapDeps) -> ReapReport {
 
 /// The `reap.log` lines for a report, without their time stamps.
 #[must_use]
-pub fn log_lines(report: &ReapReport, reaped_dir: &str) -> Vec<String> {
+pub fn log_lines(report: &Report, reaped_dir: &str) -> Vec<String> {
     let join = |pids: &[u32]| {
         pids.iter()
             .map(u32::to_string)

@@ -71,7 +71,7 @@ impl Client {
                 .filter(|item| !item.is_empty())
                 .map_or_else(|| tmp.to_path_buf(), PathBuf::from),
             id: BuildId {
-                version: obd::version::resolve_version(env("OVERBRIDGE_VERSION").as_deref()),
+                version: obd::version::resolve(env("OVERBRIDGE_VERSION").as_deref()),
                 build_time: obd::version::parse_build_time(env("OVERBRIDGE_BUILD_TIME").as_deref()),
             },
             started_ms: ms_since_epoch(now),

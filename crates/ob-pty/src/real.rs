@@ -6,9 +6,9 @@
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use rustix::process::{Pid, Signal as Sig, kill_process_group};
 
-use crate::backend::{Control, ExitInfo, PtyBackend, Signal, Spawned, Waiter};
-use crate::error::PtyError;
-use crate::spec::{Size, SpawnSpec};
+use crate::backend::{Backend, Control, ExitInfo, Signal, Spawned, Waiter};
+use crate::error::Failure;
+use crate::spec::{Size, Spawn};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NativePty;
@@ -28,15 +28,15 @@ struct Native {
 }
 
 impl Control for Native {
-    fn resize(&self, size: Size) -> Result<(), PtyError> {
+    fn resize(&self, size: Size) -> Result<(), Failure> {
         self.master
             .resize(pty_size(size))
-            .map_err(|err| PtyError::Io(std::io::Error::other(err.to_string())))
+            .map_err(|err| Failure::Io(std::io::Error::other(err.to_string())))
     }
 
-    fn signal(&self, signal: Signal) -> Result<(), PtyError> {
+    fn signal(&self, signal: Signal) -> Result<(), Failure> {
         let Some(group) = self.group else {
-            return Err(PtyError::Ended);
+            return Err(Failure::Ended);
         };
         let sig = match signal {
             Signal::Term => Sig::TERM,
@@ -45,7 +45,7 @@ impl Control for Native {
         // a group that is already gone is the outcome the caller wanted
         match kill_process_group(group, sig) {
             Ok(()) | Err(rustix::io::Errno::SRCH) => Ok(()),
-            Err(err) => Err(PtyError::Io(err.into())),
+            Err(err) => Err(Failure::Io(err.into())),
         }
     }
 }
@@ -85,10 +85,10 @@ impl Waiter for Reap {
     }
 }
 
-impl PtyBackend for NativePty {
-    fn spawn(&self, spec: &SpawnSpec, size: Size) -> Result<Spawned, PtyError> {
+impl Backend for NativePty {
+    fn spawn(&self, spec: &Spawn, size: Size) -> Result<Spawned, Failure> {
         let program = spec.program()?;
-        let fail = |err: &dyn std::fmt::Display| PtyError::Spawn {
+        let fail = |err: &dyn std::fmt::Display| Failure::Spawn {
             program: program.to_owned(),
             reason: err.to_string(),
         };

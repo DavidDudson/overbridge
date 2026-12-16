@@ -6,7 +6,7 @@ use std::time::SystemTime;
 use clap::{Parser, Subcommand};
 use obd::daemon::{Config, Daemon, UpstreamConfig};
 use obd::files::pid_alive;
-use obd::pass::PassName;
+use obd::pass;
 use obd::ticker::SUPPORTED;
 use tokio::signal::unix::{SignalKind, signal};
 
@@ -39,10 +39,10 @@ enum Cmd {
 }
 
 /// The passes named on the command line; one obd cannot run yet is an error, so a typo never silently drops a pass.
-fn own_passes(names: &[String]) -> anyhow::Result<Vec<PassName>> {
+fn own_passes(names: &[String]) -> anyhow::Result<Vec<pass::Name>> {
     let mut out = Vec::new();
     for name in names {
-        let pass = PassName::parse(name)
+        let pass = pass::Name::parse(name)
             .filter(|item| SUPPORTED.contains(item))
             .ok_or_else(|| anyhow::anyhow!("obd cannot run the {name} pass yet"))?;
         if !out.contains(&pass) {
@@ -127,19 +127,19 @@ mod tests {
         assert_eq!(own_passes(&names(&[])).unwrap(), []);
         assert_eq!(
             own_passes(&names(&["usage", "usage"])).unwrap(),
-            [PassName::Usage]
+            [pass::Name::Usage]
         );
         assert_eq!(
             own_passes(&names(&["export", "usage"])).unwrap(),
-            [PassName::Export, PassName::Usage]
+            [pass::Name::Export, pass::Name::Usage]
         );
         assert_eq!(
             own_passes(&names(&["priority", "reap", "reclaim", "usage"])).unwrap(),
             [
-                PassName::Priority,
-                PassName::Reap,
-                PassName::Reclaim,
-                PassName::Usage
+                pass::Name::Priority,
+                pass::Name::Reap,
+                pass::Name::Reclaim,
+                pass::Name::Usage
             ]
         );
         let err = own_passes(&names(&["nap"])).unwrap_err().to_string();

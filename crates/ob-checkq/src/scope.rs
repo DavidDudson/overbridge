@@ -11,7 +11,7 @@ use regress::Regex;
 
 /// The rule a refused command broke.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ScopeRule {
+pub enum Rule {
     RunManyAll,
     RunManyTooMany,
     AffectedAll,
@@ -19,8 +19,8 @@ pub enum ScopeRule {
     SkipCache,
 }
 
-impl ScopeRule {
-    /// The rule's name as the TypeScript `ScopeRule` spells it.
+impl Rule {
+    /// The rule's name as the TypeScript `Rule` spells it.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -35,8 +35,8 @@ impl ScopeRule {
 
 /// Why a command is unscoped.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ScopeRefusal {
-    pub rule: ScopeRule,
+pub struct Refusal {
+    pub rule: Rule,
     /// Why the run is unscoped, naming the words that make it so.
     pub reason: String,
     /// The nx target, when the command names one; it fills in the suggested `nx affected`.
@@ -206,9 +206,9 @@ fn test_scoped(args: &[String]) -> bool {
     })
 }
 
-fn unscoped_test(what: &str, target: &str) -> ScopeRefusal {
-    ScopeRefusal {
-        rule: ScopeRule::UnscopedTest,
+fn unscoped_test(what: &str, target: &str) -> Refusal {
+    Refusal {
+        rule: Rule::UnscopedTest,
         reason: format!("{what} runs every test"),
         target: Some(target.to_owned()),
     }
@@ -233,17 +233,13 @@ fn without_projects(args: &[String]) -> Vec<String> {
         .collect()
 }
 
-fn run_many_refusal(
-    args: &[String],
-    max_projects: usize,
-    targets: &[String],
-) -> Option<ScopeRefusal> {
+fn run_many_refusal(args: &[String], max_projects: usize, targets: &[String]) -> Option<Refusal> {
     let target = targets.first().map_or("<target>", String::as_str);
     let projects = flag_values(args, &PROJECTS_FLAG).unwrap_or_default();
 
     if projects.is_empty() || args.iter().any(|left| left == "--all") {
-        return Some(ScopeRefusal {
-            rule: ScopeRule::RunManyAll,
+        return Some(Refusal {
+            rule: Rule::RunManyAll,
             reason: "nx run-many with no -p/--projects runs every project".to_owned(),
             target: Some(target.to_owned()),
         });
@@ -253,8 +249,8 @@ fn run_many_refusal(
         .iter()
         .find(|path| path.contains('*') || path.starts_with("tag:"))
     {
-        return Some(ScopeRefusal {
-            rule: ScopeRule::RunManyTooMany,
+        return Some(Refusal {
+            rule: Rule::RunManyTooMany,
             reason: format!(
                 "nx run-many -p {pattern} is a pattern that can match any number of projects"
             ),
@@ -263,8 +259,8 @@ fn run_many_refusal(
     }
 
     if projects.len() > max_projects {
-        return Some(ScopeRefusal {
-            rule: ScopeRule::RunManyTooMany,
+        return Some(Refusal {
+            rule: Rule::RunManyTooMany,
             reason: format!(
                 "nx run-many -p lists {} projects, over the cap of {max_projects} (check-scope.max-projects)",
                 projects.len()
@@ -281,7 +277,7 @@ fn run_many_refusal(
         .then(|| unscoped_test(&format!("nx run-many -t {test}"), test))
 }
 
-fn nx_refusal(args: &[String], max_projects: usize) -> Option<ScopeRefusal> {
+fn nx_refusal(args: &[String], max_projects: usize) -> Option<Refusal> {
     let sub_at = first_positional(args, 0);
     let sub = args.get(sub_at).map(String::as_str);
     let targets = flag_values(args, &TARGETS_FLAG).unwrap_or_default();
@@ -297,14 +293,11 @@ fn nx_refusal(args: &[String], max_projects: usize) -> Option<ScopeRefusal> {
             .or_else(|| sub.split(':').nth(1))
             .unwrap_or("<target>");
 
-        return args
-            .iter()
-            .any(|left| left == "--all")
-            .then(|| ScopeRefusal {
-                rule: ScopeRule::AffectedAll,
-                reason: "nx affected --all runs every project".to_owned(),
-                target: Some(target.to_owned()),
-            });
+        return args.iter().any(|left| left == "--all").then(|| Refusal {
+            rule: Rule::AffectedAll,
+            reason: "nx affected --all runs every project".to_owned(),
+            target: Some(target.to_owned()),
+        });
     }
 
     let sub_index = sub.and_then(|text| args.iter().position(|left| left == text));
@@ -358,7 +351,7 @@ fn call_refusal<Source: BuildHasher>(
     call: &Invocation,
     max_projects: usize,
     inherited: &HashMap<String, String, Source>,
-) -> Option<ScopeRefusal> {
+) -> Option<Refusal> {
     let skip = call
         .args
         .iter()
@@ -367,8 +360,8 @@ fn call_refusal<Source: BuildHasher>(
         .or_else(|| skip_cache_env(call, inherited));
 
     if let Some(skip) = skip.filter(|text| !text.is_empty()) {
-        return Some(ScopeRefusal {
-            rule: ScopeRule::SkipCache,
+        return Some(Refusal {
+            rule: Rule::SkipCache,
             reason: format!("{skip} turns off the nx cache, so every project runs again"),
             target: None,
         });
@@ -395,11 +388,11 @@ fn call_refusal<Source: BuildHasher>(
 /// `inherited` is the environment the
 /// command starts with, read for `NX_SKIP_NX_CACHE`. Best effort: it reads common forms, not every shell construct.
 #[must_use]
-pub fn scope_refusal<Source: BuildHasher>(
+pub fn find_refusal<Source: BuildHasher>(
     argv: &[String],
     max_projects: usize,
     inherited: &HashMap<String, String, Source>,
-) -> Option<ScopeRefusal> {
+) -> Option<Refusal> {
     invocations(argv, 0)
         .iter()
         .find_map(|call| call_refusal(call, max_projects, inherited))
@@ -407,7 +400,7 @@ pub fn scope_refusal<Source: BuildHasher>(
 
 /// Why the command is unscoped and what to run instead; `headline` is the first line.
 #[must_use]
-pub fn refusal_message(headline: &str, refusal: &ScopeRefusal) -> String {
+pub fn refusal_message(headline: &str, refusal: &Refusal) -> String {
     let target = refusal.target.as_deref().unwrap_or("<target>");
 
     [
@@ -442,7 +435,7 @@ mod tests {
     }
 
     fn rule_of(words: &[&str]) -> Option<&'static str> {
-        scope_refusal(&argv(words), CAP, &HashMap::new()).map(|res| res.rule.as_str())
+        find_refusal(&argv(words), CAP, &HashMap::new()).map(|res| res.rule.as_str())
     }
 
     fn sh(cmd: &str) -> Vec<&str> {
@@ -785,7 +778,7 @@ mod tests {
         let lint = ["nx", "affected", "-t", "lint", "--base=origin/main"];
         let with = |lead: &[&str]| -> Vec<String> { argv(&[lead, &lint[..]].concat()) };
         let rule = |words: Vec<String>, inherited: &HashMap<String, String>| {
-            scope_refusal(&words, CAP, inherited).map(|res| res.rule.as_str())
+            find_refusal(&words, CAP, inherited).map(|res| res.rule.as_str())
         };
         let on = env(&[("NX_SKIP_NX_CACHE", "true")]);
         let off = env(&[("NX_SKIP_NX_CACHE", "false")]);
@@ -800,19 +793,19 @@ mod tests {
             Some("skip-cache")
         );
         assert_eq!(
-            scope_refusal(&with(&[]), CAP, &on).map(|res| res.reason),
+            find_refusal(&with(&[]), CAP, &on).map(|res| res.reason),
             Some("NX_SKIP_NX_CACHE=true in the environment turns off the nx cache, so every project runs again".to_owned())
         );
     }
 
     #[test]
     fn refusals_carry_reason_and_target() {
-        let cases: Vec<(Vec<&str>, usize, ScopeRefusal)> = vec![
+        let cases: Vec<(Vec<&str>, usize, Refusal)> = vec![
             (
                 vec!["nx", "run-many", "-t", "typecheck", "-p", "a,b,c,d,e,f"],
                 5,
-                ScopeRefusal {
-                    rule: ScopeRule::RunManyTooMany,
+                Refusal {
+                    rule: Rule::RunManyTooMany,
                     reason: "nx run-many -p lists 6 projects, over the cap of 5 (check-scope.max-projects)".to_owned(),
                     target: Some("typecheck".to_owned()),
                 },
@@ -820,8 +813,8 @@ mod tests {
             (
                 vec!["nx", "run-many", "-t", "lint", "-p", "*"],
                 5,
-                ScopeRefusal {
-                    rule: ScopeRule::RunManyTooMany,
+                Refusal {
+                    rule: Rule::RunManyTooMany,
                     reason: "nx run-many -p * is a pattern that can match any number of projects".to_owned(),
                     target: Some("lint".to_owned()),
                 },
@@ -829,8 +822,8 @@ mod tests {
             (
                 vec!["nx", "run-many"],
                 5,
-                ScopeRefusal {
-                    rule: ScopeRule::RunManyAll,
+                Refusal {
+                    rule: Rule::RunManyAll,
                     reason: "nx run-many with no -p/--projects runs every project".to_owned(),
                     target: Some("<target>".to_owned()),
                 },
@@ -838,8 +831,8 @@ mod tests {
             (
                 vec!["nx", "affected:test", "--all"],
                 5,
-                ScopeRefusal {
-                    rule: ScopeRule::AffectedAll,
+                Refusal {
+                    rule: Rule::AffectedAll,
                     reason: "nx affected --all runs every project".to_owned(),
                     target: Some("test".to_owned()),
                 },
@@ -847,8 +840,8 @@ mod tests {
             (
                 vec!["pnpm", "test"],
                 5,
-                ScopeRefusal {
-                    rule: ScopeRule::UnscopedTest,
+                Refusal {
+                    rule: Rule::UnscopedTest,
                     reason: "the test script runs every test".to_owned(),
                     target: Some("test".to_owned()),
                 },
@@ -856,8 +849,8 @@ mod tests {
             (
                 vec!["npx", "vitest"],
                 5,
-                ScopeRefusal {
-                    rule: ScopeRule::UnscopedTest,
+                Refusal {
+                    rule: Rule::UnscopedTest,
                     reason: "vitest runs every test".to_owned(),
                     target: Some("test".to_owned()),
                 },
@@ -865,8 +858,8 @@ mod tests {
             (
                 vec!["nx", "run-many", "-t", "test", "-p", "a,b"],
                 5,
-                ScopeRefusal {
-                    rule: ScopeRule::UnscopedTest,
+                Refusal {
+                    rule: Rule::UnscopedTest,
                     reason: "nx run-many -t test runs every test".to_owned(),
                     target: Some("test".to_owned()),
                 },
@@ -874,8 +867,8 @@ mod tests {
             (
                 vec!["nx", "affected", "-t", "lint", "--skip-nx-cache"],
                 5,
-                ScopeRefusal {
-                    rule: ScopeRule::SkipCache,
+                Refusal {
+                    rule: Rule::SkipCache,
                     reason: "--skip-nx-cache turns off the nx cache, so every project runs again".to_owned(),
                     target: None,
                 },
@@ -883,13 +876,13 @@ mod tests {
         ];
 
         for (words, cap, expected) in cases {
-            let got = scope_refusal(&argv(&words), cap, &HashMap::new());
+            let got = find_refusal(&argv(&words), cap, &HashMap::new());
 
             assert_eq!(got, Some(expected), "{words:?}");
         }
 
         assert_eq!(
-            scope_refusal(
+            find_refusal(
                 &argv(&["nx", "run-many", "-t", "lint", "-p", "a,b,c,d,e,f"]),
                 10,
                 &HashMap::new()
@@ -930,7 +923,7 @@ mod tests {
 
     #[test]
     fn message_text() {
-        let refusal = scope_refusal(
+        let refusal = find_refusal(
             &argv(&["nx", "run-many", "-t", "typecheck"]),
             CAP,
             &HashMap::new(),
@@ -955,8 +948,8 @@ mod tests {
             expected
         );
 
-        let bare = ScopeRefusal {
-            rule: ScopeRule::SkipCache,
+        let bare = Refusal {
+            rule: Rule::SkipCache,
             reason: "r".to_owned(),
             target: None,
         };

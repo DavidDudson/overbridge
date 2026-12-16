@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ob_mux::{Exec, ExecResult, Mux, MuxPane, SystemExec};
+use ob_mux::{Exec, Mux, MuxPane, exec};
 use serde_json::Value;
 
 use crate::mux_run::session_mux;
@@ -49,8 +49,8 @@ pub fn claims_from_state(state: &Value, root: &Path, ws: &str) -> Option<Vec<Cla
 
 /// The git CLI with a time limit per call, as `git -C <wt> <args>`.
 #[must_use]
-pub const fn system_git() -> SystemExec {
-    SystemExec {
+pub const fn system_git() -> exec::System {
+    exec::System {
         timeout: GIT_TIMEOUT,
     }
 }
@@ -63,7 +63,7 @@ fn git(exec: &dyn Exec, wt: &Path, args: &[&str]) -> (bool, String) {
         .chain(args.iter().copied())
         .map(str::to_owned)
         .collect();
-    let ExecResult { ok, stdout, .. } = exec.run(&cmd);
+    let exec::Outcome { ok, stdout, .. } = exec.run(&cmd);
 
     (ok, stdout.trim().to_owned())
 }
@@ -258,34 +258,34 @@ pub fn live_mux_facts(meta: &Path) -> MuxFacts {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ob_mux::{TmuxMux, TmuxOptions};
+    use ob_mux::tmux;
     use pretty_assertions::assert_eq;
     use serde_json::json;
     use std::collections::BTreeMap;
 
     /// Answers each git call by its subcommand, and logs the calls.
     struct FakeGit {
-        status: ExecResult,
-        rev_list: ExecResult,
-        stash: ExecResult,
-        branch: ExecResult,
+        status: exec::Outcome,
+        rev_list: exec::Outcome,
+        stash: exec::Outcome,
+        branch: exec::Outcome,
         calls: std::cell::RefCell<Vec<String>>,
     }
 
     impl FakeGit {
         fn clean() -> Self {
             Self {
-                status: ExecResult::success(""),
-                rev_list: ExecResult::success("0\n"),
-                stash: ExecResult::success(""),
-                branch: ExecResult::success("feat\n"),
+                status: exec::Outcome::success(""),
+                rev_list: exec::Outcome::success("0\n"),
+                stash: exec::Outcome::success(""),
+                branch: exec::Outcome::success("feat\n"),
                 calls: std::cell::RefCell::default(),
             }
         }
     }
 
     impl Exec for FakeGit {
-        fn run(&self, cmd: &[String]) -> ExecResult {
+        fn run(&self, cmd: &[String]) -> exec::Outcome {
             self.calls.borrow_mut().push(cmd[3..].join(" "));
             match cmd[3].as_str() {
                 "status" => self.status.clone(),
@@ -316,66 +316,68 @@ mod tests {
             ("nothing unsaved", FakeGit::clean(), Some("feat"), true),
             (
                 "dirty",
-                with(|group| group.status = ExecResult::success(" M a\n")),
+                with(|group| group.status = exec::Outcome::success(" M a\n")),
                 Some("feat"),
                 false,
             ),
             (
                 "failed status reads clean",
-                with(|group| group.status = ExecResult::failure("boom")),
+                with(|group| group.status = exec::Outcome::failure("boom")),
                 Some("feat"),
                 true,
             ),
             (
                 "unpushed commits",
-                with(|group| group.rev_list = ExecResult::success("2")),
+                with(|group| group.rev_list = exec::Outcome::success("2")),
                 Some("feat"),
                 false,
             ),
             (
                 "failed rev-list is unpushed",
-                with(|group| group.rev_list = ExecResult::failure("")),
+                with(|group| group.rev_list = exec::Outcome::failure("")),
                 Some("feat"),
                 false,
             ),
             (
                 "stash on the claimed branch",
-                with(|group| group.stash = ExecResult::success("On feat: wip\n")),
+                with(|group| group.stash = exec::Outcome::success("On feat: wip\n")),
                 Some("feat"),
                 false,
             ),
             (
                 "WIP stash on the checked-out branch",
                 with(|group| {
-                    group.stash = ExecResult::success("WIP on other: abc msg\n");
-                    group.branch = ExecResult::success("other\n");
+                    group.stash = exec::Outcome::success("WIP on other: abc msg\n");
+                    group.branch = exec::Outcome::success("other\n");
                 }),
                 Some("feat"),
                 false,
             ),
             (
                 "stash on another branch",
-                with(|group| group.stash = ExecResult::success("On other: wip\nWIP on main: x\n")),
+                with(|group| {
+                    group.stash = exec::Outcome::success("On other: wip\nWIP on main: x\n");
+                }),
                 Some("feat"),
                 true,
             ),
             (
                 "branch prefix is not a match",
-                with(|group| group.stash = ExecResult::success("On feature: wip\n")),
+                with(|group| group.stash = exec::Outcome::success("On feature: wip\n")),
                 Some("feat"),
                 true,
             ),
             (
                 "failed stash list counts as a stash",
-                with(|group| group.stash = ExecResult::failure("")),
+                with(|group| group.stash = exec::Outcome::failure("")),
                 Some("feat"),
                 false,
             ),
             (
                 "detached head reads as (no branch)",
                 with(|group| {
-                    group.branch = ExecResult::success("");
-                    group.stash = ExecResult::success("On (no branch): x\n");
+                    group.branch = exec::Outcome::success("");
+                    group.stash = exec::Outcome::success("On (no branch): x\n");
                 }),
                 None,
                 false,
@@ -391,7 +393,7 @@ mod tests {
     #[test]
     fn git_clean_stops_at_the_first_unsaved_check_and_skips_missing_worktrees() {
         let dir = tempfile::tempdir().unwrap();
-        let dirty = with(|group| group.status = ExecResult::success("?? x"));
+        let dirty = with(|group| group.status = exec::Outcome::success("?? x"));
 
         assert!(!git_clean(&claim(&dir, Some("feat")), &dirty));
         assert_eq!(*dirty.calls.borrow(), vec!["status --porcelain"]);
@@ -428,24 +430,24 @@ mod tests {
         assert_eq!(claims_from_state(&state, Path::new("/r"), "x"), None);
     }
 
-    struct FakeTmux(Vec<(&'static str, ExecResult)>);
+    struct FakeTmux(Vec<(&'static str, exec::Outcome)>);
 
     impl Exec for &FakeTmux {
-        fn run(&self, cmd: &[String]) -> ExecResult {
+        fn run(&self, cmd: &[String]) -> exec::Outcome {
             self.0.iter().find(|(sub, _)| cmd[1] == *sub).map_or_else(
-                || ExecResult::failure("no answer"),
+                || exec::Outcome::failure("no answer"),
                 |(_, result)| result.clone(),
             )
         }
     }
 
-    fn tmux(fake: &FakeTmux, in_session: bool) -> TmuxMux<&FakeTmux> {
-        TmuxMux::new(
+    fn tmux(fake: &FakeTmux, in_session: bool) -> tmux::Client<&FakeTmux> {
+        tmux::Client::new(
             fake,
-            TmuxOptions {
+            tmux::Options {
                 session: "ob".to_owned(),
                 in_session,
-                ..TmuxOptions::default()
+                ..tmux::Options::default()
             },
         )
     }
@@ -454,12 +456,12 @@ mod tests {
         FakeTmux(vec![
             (
                 "list-windows",
-                ExecResult::success("@1|||a|||0\n@2|||b|||1\n@3|||c|||0\n"),
+                exec::Outcome::success("@1|||a|||0\n@2|||b|||1\n@3|||c|||0\n"),
             ),
-            ("display-message", ExecResult::success("b\n")),
+            ("display-message", exec::Outcome::success("b\n")),
             (
                 "list-panes",
-                ExecResult::success(
+                exec::Outcome::success(
                     "%1|||a|||a · claude|||0\n%2|||b|||b · claude|||1\n%3|||b|||b · terminal|||0\n%4|||a|||other · claude|||0\n",
                 ),
             ),
@@ -492,18 +494,18 @@ mod tests {
         FakeTmux(vec![
             (
                 "list-windows",
-                ExecResult::success("@1|||a|||1\n@2|||b|||0\n"),
+                exec::Outcome::success("@1|||a|||1\n@2|||b|||0\n"),
             ),
-            ("display-message", ExecResult::success("a\n")),
+            ("display-message", exec::Outcome::success("a\n")),
             (
                 "list-panes",
-                ExecResult::success("%1|||a|||a · claude|||0\n%2|||b|||b · claude|||1\n"),
+                exec::Outcome::success("%1|||a|||a · claude|||0\n%2|||b|||b · claude|||1\n"),
             ),
-            ("send-keys", ExecResult::success("")),
+            ("send-keys", exec::Outcome::success("")),
         ])
     }
 
-    fn quiet(fake: &FakeTmux) -> TmuxMux<&FakeTmux> {
+    fn quiet(fake: &FakeTmux) -> tmux::Client<&FakeTmux> {
         tmux(fake, true).with_pause(|_| {})
     }
 

@@ -5,7 +5,7 @@
 //! opens a tab, types or removes) goes through the hidden `overbridge watch effect <kind>`, which prints JSON. One
 //! snapshot per tick, one process per effect, each with a time limit.
 
-use crate::pass::PassError;
+use crate::pass;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -18,7 +18,7 @@ use ob_gh::{
     MAX_PAGE_SIZE, PrListKind, bundle_file, context_dir, parse_utc, read_prlist, read_stored,
 };
 use ob_proto::agent::AgentState;
-use ob_proto::state::{State, WatchEntry, WorkspaceState};
+use ob_proto::state::{State, WatchEntry, Workspace};
 use ob_watch::{
     MainBreak, PrFacts, WATCH_STARTUP_MS, WATCH_TICK_MS, WatchConfig, claim_watch, read_main_red,
     release_watch, take_single_flight,
@@ -247,7 +247,7 @@ struct Port<'a> {
 }
 
 impl Port<'_> {
-    fn effect(&self, kind: &str, input: &Value, ms: u64) -> Result<Value, PassError> {
+    fn effect(&self, kind: &str, input: &Value, ms: u64) -> Result<Value, pass::Failure> {
         let mut argv = self.run.shim.clone();
         argv.extend(["watch".into(), "effect".into(), kind.into()]);
         let out = exec(self.rt, &argv, &input.to_string(), ms)?;
@@ -459,7 +459,7 @@ impl WatchRepos for Port<'_> {
 }
 
 impl WatchActs for Port<'_> {
-    fn is_removing(&self, writer: &WorkspaceState) -> bool {
+    fn is_removing(&self, writer: &Workspace) -> bool {
         let Some(removing) = &writer.removing else {
             return false;
         };
@@ -476,12 +476,12 @@ impl WatchActs for Port<'_> {
             Err(err) => Some(err.to_string()),
         }
     }
-    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, PassError> {
+    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, pass::Failure> {
         // a live agent pane just takes the task; opening a tab or pane, or recreating the workspace, is still the TS effect
         if let Some(mux) = session_mux(&self.run.meta)
             && let Some(sent) = deliver_to_live_pane(&mux, &self.raw_state(), &entry.ws, prompt)
         {
-            return sent.map_err(|err| PassError::from(err.to_string()));
+            return sent.map_err(|err| pass::Failure::from(err.to_string()));
         }
         let entry = serde_json::to_value(entry).map_err(|err| err.to_string())?;
         self.effect(
@@ -491,12 +491,12 @@ impl WatchActs for Port<'_> {
         )
         .map(|value| value.as_str().unwrap_or("sent").to_owned())
     }
-    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), PassError> {
+    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), pass::Failure> {
         let mux = session_mux(&self.run.meta)
             .ok_or_else(|| format!("{ws} has no running agent pane: no tmux session"))?;
-        type_into(&mux, ws, prompt).map_err(|err| PassError::from(err.to_string()))
+        type_into(&mux, ws, prompt).map_err(|err| pass::Failure::from(err.to_string()))
     }
-    fn thaw(&mut self, ws: &str) -> Result<(), PassError> {
+    fn thaw(&mut self, ws: &str) -> Result<(), pass::Failure> {
         self.effect("thaw", &json!({ "ws": ws }), DELIVER_MS)
             .map(|_| ())
     }

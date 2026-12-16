@@ -98,7 +98,11 @@ fn pass_key_is_the_ts_digest() {
     ];
 
     for (repo, dir, command, key) in cases {
-        assert_eq!(pass_key(repo, dir, command), *key, "{repo} {dir} {command}");
+        assert_eq!(
+            entry_key(repo, dir, command),
+            *key,
+            "{repo} {dir} {command}"
+        );
     }
 }
 
@@ -358,8 +362,8 @@ fn glob_matches_bun() {
 
 #[test]
 fn a_pass_matches_only_the_same_repo_command_tree_and_dir() {
-    let store = with_pass(
-        PassStore::default(),
+    let store = with_success(
+        Passes::default(),
         "app",
         "just test",
         pass_at("t1", 1.0),
@@ -372,8 +376,8 @@ fn a_pass_matches_only_the_same_repo_command_tree_and_dir() {
     assert!(!passed_on(&store, "other", "just test", "t1", ""));
     assert!(!passed_on(&store, "app", "just test", "t1", "packages/a"));
 
-    let sub = with_pass(
-        PassStore::default(),
+    let sub = with_success(
+        Passes::default(),
         "app",
         "c",
         pass_at("t1", 1.0),
@@ -385,22 +389,22 @@ fn a_pass_matches_only_the_same_repo_command_tree_and_dir() {
 
 #[test]
 fn a_later_pass_replaces_the_earlier_tree_and_moves_to_the_end() {
-    let store = with_pass(PassStore::default(), "app", "c", pass_at("t1", 1.0), "");
-    let store = with_pass(store, "app", "other", pass_at("t", 2.0), "");
-    let store = with_pass(store, "app", "c", pass_at("t2", 3.0), "");
+    let store = with_success(Passes::default(), "app", "c", pass_at("t1", 1.0), "");
+    let store = with_success(store, "app", "other", pass_at("t", 2.0), "");
+    let store = with_success(store, "app", "c", pass_at("t2", 3.0), "");
 
     assert!(!passed_on(&store, "app", "c", "t1", ""));
     assert!(passed_on(&store, "app", "c", "t2", ""));
     assert_eq!(
         store.keys().collect::<Vec<_>>(),
-        [pass_key("app", "", "other"), pass_key("app", "", "c")]
+        [entry_key("app", "", "other"), entry_key("app", "", "c")]
     );
 }
 
 #[test]
 fn only_the_newest_kept_passes_stay() {
-    let store = (0..KEPT_PASSES + 5).fold(PassStore::default(), |string, idx| {
-        with_pass(string, "app", &format!("c{idx}"), pass_at("t", 0.0), "")
+    let store = (0..KEPT_PASSES + 5).fold(Passes::default(), |string, idx| {
+        with_success(string, "app", &format!("c{idx}"), pass_at("t", 0.0), "")
     });
 
     assert_eq!(store.len(), KEPT_PASSES);
@@ -432,8 +436,8 @@ fn a_pass_records_only_on_an_unchanged_tree(
 /// Recorded from `JSON.stringify` of the TS stores: same keys, key order and number text.
 #[test]
 fn stores_serialize_to_the_ts_bytes() {
-    let passes = with_pass(
-        with_pass(PassStore::default(), "app", "a", pass_at("t1", 1.5), ""),
+    let passes = with_success(
+        with_success(Passes::default(), "app", "a", pass_at("t1", 1.5), ""),
         "app",
         "b",
         pass_at("t2", 2.0),
@@ -477,17 +481,17 @@ fn stores_serialize_to_the_ts_bytes() {
 #[test]
 fn passes_round_trip_through_the_file_and_a_bad_file_reads_as_empty() {
     let meta = tempfile::tempdir().unwrap();
-    assert_eq!(read_passes(meta.path()), PassStore::default());
+    assert_eq!(read_passes(meta.path()), Passes::default());
 
-    record_pass(meta.path(), "app", "just test", pass_at("t1", 5.0), "");
-    record_pass(meta.path(), "app", "just lint", pass_at("t2", 6.0), "sub");
+    record_success(meta.path(), "app", "just test", pass_at("t1", 5.0), "");
+    record_success(meta.path(), "app", "just lint", pass_at("t2", 6.0), "sub");
     let text = std::fs::read_to_string(passes_file(meta.path())).unwrap();
     assert_eq!(
         text,
         format!(
             "{{\"{}\":{{\"tree\":\"t1\",\"atMs\":5}},\"{}\":{{\"tree\":\"t2\",\"atMs\":6}}}}\n",
-            pass_key("app", "", "just test"),
-            pass_key("app", "sub", "just lint")
+            entry_key("app", "", "just test"),
+            entry_key("app", "sub", "just lint")
         )
     );
     let read = read_passes(meta.path());
@@ -496,7 +500,7 @@ fn passes_round_trip_through_the_file_and_a_bad_file_reads_as_empty() {
 
     for bad in ["{not json", "[]", "\"x\"", "null", ""] {
         std::fs::write(passes_file(meta.path()), bad).unwrap();
-        assert_eq!(read_passes(meta.path()), PassStore::default(), "{bad}");
+        assert_eq!(read_passes(meta.path()), Passes::default(), "{bad}");
     }
 
     std::fs::write(
@@ -515,7 +519,7 @@ fn a_file_keeps_its_key_order_when_read_and_rewritten() {
         r#"{"zz":{"tree":"a","atMs":1},"aa":{"tree":"b","atMs":2}}"#,
     )
     .unwrap();
-    record_pass(meta.path(), "app", "c", pass_at("t", 3.0), "");
+    record_success(meta.path(), "app", "c", pass_at("t", 3.0), "");
     let text = std::fs::read_to_string(passes_file(meta.path())).unwrap();
 
     assert!(

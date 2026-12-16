@@ -11,7 +11,7 @@ use crate::Violation;
     clippy::partial_pub_fields,
     reason = "`text` is private so the tree and the text cannot drift apart"
 )]
-pub struct SourceFile {
+pub struct File {
     /// Path as shown in violations.
     pub path: String,
     text: String,
@@ -19,7 +19,7 @@ pub struct SourceFile {
     pub ast: syn::File,
 }
 
-impl std::fmt::Debug for SourceFile {
+impl std::fmt::Debug for File {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SourceFile")
             .field("path", &self.path)
@@ -27,7 +27,7 @@ impl std::fmt::Debug for SourceFile {
     }
 }
 
-impl SourceFile {
+impl File {
     /// Parses `text`; a syntax error comes back as a `parse-error` violation.
     ///
     /// # Errors

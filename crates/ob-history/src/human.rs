@@ -7,9 +7,9 @@ use crate::num::num;
 /// Upper bounds, in characters, of the length buckets; one more bucket holds everything longer.
 const BUCKET_LIMITS: [f64; 4] = [20.0, 100.0, 500.0, 2000.0];
 
-/// `HumanStats`: counts and lengths only, never the text.
+/// `Stats`: counts and lengths only, never the text.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct HumanStats {
+pub struct Stats {
     /// Prompts a person sent, apart from the ones the watch typed.
     pub prompts: f64,
     /// Prompts typed by automation.
@@ -44,7 +44,7 @@ fn bucket_of(chars: f64) -> usize {
         .unwrap_or(BUCKET_LIMITS.len())
 }
 
-impl HumanStats {
+impl Stats {
     /// `addPrompt`: count one prompt. `chars` is none for a record from before lengths were kept.
     pub fn add_prompt(&mut self, chars: Option<f64>, auto: bool) {
         if auto {
@@ -131,7 +131,7 @@ mod tests {
 
     #[test]
     fn an_automated_or_unmeasured_prompt_adds_no_length() {
-        let mut hours = HumanStats::default();
+        let mut hours = Stats::default();
         hours.add_prompt(Some(50.0), true);
         hours.add_prompt(None, false);
         hours.add_prompt(Some(150.0), false);

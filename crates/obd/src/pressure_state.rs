@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use ob_history::num::js_number;
 use serde::{Deserialize, Serialize};
 
-use crate::reclaim::ReclaimState;
+use crate::reclaim;
 use crate::usage_record::{MachineRaw, MachineSample};
 
 /// A workspace tree the loop stopped with SIGSTOP.
@@ -81,7 +81,7 @@ pub fn reclaim_path(meta: &Path) -> PathBuf {
 
 /// Parse the file; a missing or malformed one is an empty state, so nothing stays asleep because of a bad file.
 #[must_use]
-pub fn parse_pressure_state(text: &str) -> PressureState {
+pub fn parse(text: &str) -> PressureState {
     let mut state: PressureState = serde_json::from_str(text).unwrap_or_default();
     // a pid of 0 or 1 would signal a process group or init
     for stream in &mut state.asleep {
@@ -92,10 +92,8 @@ pub fn parse_pressure_state(text: &str) -> PressureState {
 
 #[must_use]
 pub fn read_pressure(meta: &Path) -> PressureState {
-    fs::read_to_string(pressure_path(meta)).map_or_else(
-        |_| PressureState::default(),
-        |time| parse_pressure_state(&time),
-    )
+    fs::read_to_string(pressure_path(meta))
+        .map_or_else(|_| PressureState::default(), |time| parse(&time))
 }
 
 fn write_atomic(file: &Path, text: &str) -> std::io::Result<()> {
@@ -113,7 +111,7 @@ pub fn write_pressure(meta: &Path, state: &PressureState) -> std::io::Result<()>
 
 /// The reclaimer's streaks; a missing or malformed file is an empty state.
 #[must_use]
-pub fn read_reclaim(meta: &Path) -> ReclaimState {
+pub fn read_reclaim(meta: &Path) -> reclaim::State {
     fs::read_to_string(reclaim_path(meta))
         .ok()
         .and_then(|time| serde_json::from_str(&time).ok())
@@ -125,7 +123,7 @@ pub fn read_reclaim(meta: &Path) -> ReclaimState {
 /// # Errors
 ///
 /// Returns `Err` when the state cannot be serialised or written.
-pub fn write_reclaim(meta: &Path, state: &ReclaimState) -> std::io::Result<()> {
+pub fn write_reclaim(meta: &Path, state: &reclaim::State) -> std::io::Result<()> {
     write_atomic(&reclaim_path(meta), &serde_json::to_string(state)?)
 }
 

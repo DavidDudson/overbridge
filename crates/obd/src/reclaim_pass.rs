@@ -10,19 +10,13 @@
 
 use std::path::Path;
 
-use ob_proc::usage::UsageSnapshot;
+use ob_proc::usage;
 use ob_proto::history::{HistoryRecord, ReclaimRecord};
 use serde_json::Number;
 
-use crate::pressure::{
-    Candidates, MachineConfig, PressureAction, PressureInput, PressureNote, PressurePlan, Victim,
-    describe_action, machine_line, plan_pressure, pressure_message,
-};
+use crate::pressure::{self, Candidates, MachineConfig, Victim, describe_action, machine_line};
 use crate::pressure_state::{PressureState, Sleeper};
-use crate::reclaim::{
-    Hog, Machine, ReclaimConfig, ReclaimInput, ReclaimPlan, ReclaimState, plan_reclaim, program_of,
-    reclaim_message,
-};
+use crate::reclaim::{self, Hog, Machine, program_of};
 use crate::usage_record::{MachineRaw, MachineSample, sample_of};
 
 /// The nice value of a deprioritised tree (`MAX_NICE` in `src/check-priority.ts`).
@@ -88,19 +82,19 @@ pub struct Reclaimed {
 /// What the per-workspace pass did.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReclaimReport {
-    pub plan: ReclaimPlan,
+    pub plan: reclaim::Plan,
     pub reclaimed: Vec<Reclaimed>,
 }
 
 /// Everything the per-workspace pass reads.
 #[derive(Debug, Clone, Copy)]
 pub struct ReclaimDeps<'a> {
-    pub config: &'a ReclaimConfig,
-    pub snapshot: &'a UsageSnapshot,
+    pub config: &'a reclaim::Config,
+    pub snapshot: &'a usage::Snapshot,
     /// False when the sample had no earlier one to measure CPU against: only memory counts then.
     pub cpu_measured: bool,
     pub machine: Machine,
-    pub state: &'a ReclaimState,
+    pub state: &'a reclaim::State,
     /// Processes never ended: the server and this pass.
     pub protected: &'a [u32],
     pub now: f64,
@@ -136,9 +130,9 @@ pub fn reclaim_pass(
     os: &dyn Os,
     fx: &dyn Effects,
     dry_run: bool,
-    store: &dyn Fn(&ReclaimState),
+    store: &dyn Fn(&reclaim::State),
 ) -> ReclaimReport {
-    let plan = plan_reclaim(&ReclaimInput {
+    let plan = reclaim::plan(&reclaim::Input {
         groups: &deps.snapshot.groups,
         machine: deps.machine,
         cpu_measured: deps.cpu_measured,
@@ -180,7 +174,7 @@ fn end_hog(hog: &Hog, deps: &ReclaimDeps<'_>, os: &dyn Os, fx: &dyn Effects) -> 
 
     let told = fx.tell(
         &hog.ws,
-        &reclaim_message(hog, deps.config.samples, PASS_SECONDS),
+        &reclaim::message(hog, deps.config.samples, PASS_SECONDS),
     );
     fx.record(
         &hog.ws,
@@ -213,11 +207,11 @@ pub fn history_line(record: &ReclaimRecord) -> Option<String> {
 
 /// Everything the machine loop reads.
 pub struct PressureDeps<'a> {
-    pub config: &'a ReclaimConfig,
+    pub config: &'a reclaim::Config,
     /// A fresh read of the machine; `None` off Linux, where there is nothing to read.
     pub raw: Option<MachineRaw>,
     /// A fresh usage sample; `None` when the process list cannot be read.
-    pub snapshot: Option<&'a UsageSnapshot>,
+    pub snapshot: Option<&'a usage::Snapshot>,
     pub machine: Machine,
     /// A workspace's priority class rank (0 highest), and how many classes there are.
     pub class_rank: &'a dyn Fn(&str) -> usize,
@@ -238,7 +232,7 @@ impl std::fmt::Debug for PressureDeps<'_> {
 /// What the machine loop did.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PressureReport {
-    pub plan: PressurePlan,
+    pub plan: pressure::Plan,
     pub sample: MachineSample,
     pub dry_run: bool,
     /// The state to store, with the effects' own changes folded in.
@@ -348,7 +342,7 @@ pub fn pressure_pass(
     // obd has no pause rung: workspaces the TS loop paused stay recorded and out of the plan, so they cannot hold an episode open
     let paused = std::mem::take(&mut live.paused);
 
-    let plan = plan_pressure(&PressureInput {
+    let plan = pressure::plan(&pressure::Input {
         candidates: Candidates {
             groups: &snapshot.groups,
             machine: deps.machine,
@@ -362,7 +356,7 @@ pub fn pressure_pass(
         state: &live,
         now: deps.now,
     });
-    let note = PressureNote {
+    let note = pressure::Note {
         machine: machine_line(&sample),
         reasons: plan.assessment.reasons.clone(),
         sleep_max_seconds: item.sleep_max_seconds,
@@ -465,7 +459,7 @@ fn stop_order(pids: &[u32]) -> Vec<u32> {
 
 /// What one action needs besides itself.
 struct Step<'a> {
-    note: &'a PressureNote,
+    note: &'a pressure::Note,
     base: &'a Base,
     deps: &'a PressureDeps<'a>,
     os: &'a dyn Os,
@@ -480,10 +474,10 @@ fn signal_all(os: &dyn Os, pids: &[u32], sig: Sig) {
     }
 }
 
-fn apply(action: &PressureAction, keep: PressureState, text: &Step<'_>) -> PressureState {
+fn apply(action: &pressure::Action, keep: PressureState, text: &Step<'_>) -> PressureState {
     let (os, fx, deps, base, note) = (text.os, text.fx, text.deps, text.base, text.note);
     match action {
-        PressureAction::Resume { sleeper, why } => {
+        pressure::Action::Resume { sleeper, why } => {
             cont_all(os, std::slice::from_ref(sleeper));
             let mut rec = step_record(
                 base,
@@ -499,12 +493,12 @@ fn apply(action: &PressureAction, keep: PressureState, text: &Step<'_>) -> Press
             fx.log(&format!(
                 "resumed {}: {} ({})",
                 sleeper.ws,
-                crate::reclaim::clip(&sleeper.label, 80),
+                reclaim::clip(&sleeper.label, 80),
                 why.name()
             ));
             keep
         }
-        PressureAction::Unpause { paused, .. } | PressureAction::Remove { paused } => {
+        pressure::Action::Unpause { paused, .. } | pressure::Action::Remove { paused } => {
             // the planner is never handed paused workspaces, so this is a safeguard
             fx.log(&format!(
                 "{} is paused: obd does not thaw workspaces, run overbridge thaw {}",
@@ -512,7 +506,7 @@ fn apply(action: &PressureAction, keep: PressureState, text: &Step<'_>) -> Press
             ));
             keep
         }
-        PressureAction::Pause { victim } => {
+        pressure::Action::Pause { victim } => {
             fx.log(&format!(
                 "could not pause {}: obd does not pause workspaces",
                 victim.ws
@@ -531,18 +525,18 @@ fn apply(action: &PressureAction, keep: PressureState, text: &Step<'_>) -> Press
                 ..keep
             }
         }
-        PressureAction::Deprioritise { victim } => {
+        pressure::Action::Deprioritise { victim } => {
             os.renice(MAX_NICE, &victim.pids);
             record_victim(victim, action, text, false);
             fx.log(&format!(
                 "deprioritised {}: {} ({})",
                 victim.ws,
-                crate::reclaim::clip(&victim.label, 80),
+                reclaim::clip(&victim.label, 80),
                 note.machine
             ));
             keep
         }
-        PressureAction::Sleep { victim } => {
+        pressure::Action::Sleep { victim } => {
             os.watchdog(&victim.stop_pids, text.sleep_max.saturating_add(30));
             signal_all(os, &stop_order(&victim.stop_pids), Sig::Stop);
             let told = tell_victim(action, note, fx);
@@ -550,12 +544,12 @@ fn apply(action: &PressureAction, keep: PressureState, text: &Step<'_>) -> Press
             fx.log(&format!(
                 "stopped {}: {} ({})",
                 victim.ws,
-                crate::reclaim::clip(&victim.label, 80),
+                reclaim::clip(&victim.label, 80),
                 note.machine
             ));
             keep
         }
-        PressureAction::Kill { victim, .. } => {
+        pressure::Action::Kill { victim, .. } => {
             // a stopped tree has to run to see the TERM, and a stopped check wrapper has to run to see its child die
             signal_all(os, &victim.stop_pids, Sig::Cont);
             signal_all(os, &victim.pids, Sig::Term);
@@ -572,7 +566,7 @@ fn apply(action: &PressureAction, keep: PressureState, text: &Step<'_>) -> Press
             fx.log(&format!(
                 "killed {}: {} ({})",
                 victim.ws,
-                crate::reclaim::clip(&victim.label, 80),
+                reclaim::clip(&victim.label, 80),
                 note.machine
             ));
             keep
@@ -580,14 +574,14 @@ fn apply(action: &PressureAction, keep: PressureState, text: &Step<'_>) -> Press
     }
 }
 
-fn tell_victim(action: &PressureAction, note: &PressureNote, fx: &dyn Effects) -> bool {
+fn tell_victim(action: &pressure::Action, note: &pressure::Note, fx: &dyn Effects) -> bool {
     action
         .victim()
-        .zip(pressure_message(action, note))
+        .zip(pressure::message(action, note))
         .is_some_and(|(value, text)| fx.tell(&value.ws, &text))
 }
 
-fn record_victim(value: &Victim, action: &PressureAction, text: &Step<'_>, told: bool) {
+fn record_victim(value: &Victim, action: &pressure::Action, text: &Step<'_>, told: bool) {
     let mut rec = step_record(
         text.base,
         text.deps,

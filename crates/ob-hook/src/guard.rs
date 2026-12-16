@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 use ob_guard::decide::decide;
 use ob_guard::scope::Vars;
 use ob_guard::{Agent, Verdict};
-use ob_proto::hook::HookInput;
+use ob_proto::hook;
 use ob_shellview::js::{self, group, re, replace_with};
 use regress::Regex;
 use serde_json::{Map, Value, json};
@@ -149,7 +149,7 @@ fn payload(raw: &str, agent: Agent) -> Option<Value> {
 }
 
 /// Decide, record and answer one `PreToolUse` call. `raw` is the payload from stdin; `record` is `--record` (agy's guard always records: it takes one decision per hook entry).
-pub fn run_guard(
+pub fn execute(
     env: &Env,
     raw: &str,
     record: bool,
@@ -176,7 +176,7 @@ pub fn run_guard(
         object.remove("hook_event_name");
     }
 
-    let Ok(input) = serde_json::from_value::<HookInput>(typed) else {
+    let Ok(input) = serde_json::from_value::<hook::Input>(typed) else {
         return blocked(
             agent,
             "overbridge guard: internal error, blocking to be safe: the payload is not a hook input",

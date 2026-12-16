@@ -7,9 +7,9 @@ use std::path::Path;
 use serde_json::{Map, Value};
 
 use crate::call_views::{call_lines as view_lines, call_rows, call_view_json, is_call_view};
-use crate::calls::{call_lines, filter_calls, recent_calls};
+use crate::calls::{self, call_lines};
 use crate::deps::Deps;
-use crate::filter::{Criteria, filter_commands, parse_duration, parse_size};
+use crate::filter::{self, Criteria, parse_duration, parse_size};
 use crate::num::num;
 use crate::prices::Prices;
 use crate::record::Linked;
@@ -267,13 +267,13 @@ fn by_calls(
     }
     let mut out = Printed::default();
     if opts.by.as_deref() == Some("calls") {
-        let read = recent_calls(&all, point.tool, env.now);
-        let kept = filter_calls(&read, &point.criteria);
+        let read = calls::recent(&all, point.tool, env.now);
+        let kept = calls::filtered(&read, &point.criteria);
         if opts.json {
             out.out = format!(
                 "{}\n",
                 pretty(&Value::Array(
-                    kept.iter().map(crate::calls::Call::to_json).collect()
+                    kept.iter().map(calls::Call::to_json).collect()
                 ))
             );
         } else {
@@ -642,7 +642,7 @@ fn by_merged(by_total: bool, opts: &Options, point: &Plan, env: &Env<'_>, rows: 
         }
     } else {
         let commands = array(repos::command_rows(&total.to_json()));
-        let kept = filter_commands(&commands, &point.criteria);
+        let kept = filter::commands(&commands, &point.criteria);
         if opts.json {
             out.out = format!("{}\n", pretty(&Value::Array(kept)));
         } else {

@@ -1,7 +1,7 @@
 //! The shell of the reclaim pass: real signals, renice, the detached SIGCONT watchdog, typing into the agent's pane,
 //! history and the state files. The decisions are in `reclaim`, `pressure` and `reclaim_pass`.
 
-use crate::pass::PassError;
+use crate::pass;
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
@@ -12,7 +12,7 @@ use std::process::{Command, Stdio};
 use ob_mux::Mux as _;
 use ob_proc::Procs;
 use ob_proc::model::ProcInfo;
-use ob_proc::usage::{GroupKind, UsageSnapshot};
+use ob_proc::usage::{self, GroupKind};
 use ob_proto::history::{HistoryRecord, ReclaimRecord};
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::Value;
@@ -22,7 +22,7 @@ use crate::mux_run::session_mux;
 use crate::pressure_state::{
     PressureState, read_pressure, read_reclaim, write_pressure, write_reclaim,
 };
-use crate::reclaim::{Machine, ReclaimConfig, ReclaimState};
+use crate::reclaim::{self, Machine};
 use crate::reclaim_pass::{
     Effects, HISTORY_MAX_BYTES, Os, PressureDeps, PressureOutcome, PressureReport, ReclaimDeps,
     ReclaimReport, Sig, pressure_pass, reclaim_pass,
@@ -159,7 +159,7 @@ pub fn iso(ms: f64) -> String {
 }
 
 /// The `reclaim` block of the root config.
-fn load_config(root: &Path) -> Result<ReclaimConfig, PassError> {
+fn load_config(root: &Path) -> Result<reclaim::Config, pass::Failure> {
     let layers =
         ob_config::load_root_layers(&root.join("config.yml")).map_err(|err| err.to_string())?;
     let block = layers
@@ -167,14 +167,15 @@ fn load_config(root: &Path) -> Result<ReclaimConfig, PassError> {
         .get("reclaim")
         .cloned()
         .ok_or_else(|| "config has no reclaim block".to_owned())?;
-    serde_json::from_value(block).map_err(|err| PassError::from(format!("reclaim config: {err}")))
+    serde_json::from_value(block)
+        .map_err(|err| pass::Failure::from(format!("reclaim config: {err}")))
 }
 
 /// A workspace's priority class rank from the classes of the root config and its top cache.
 fn ranks(
     root: &Path,
     meta: &Path,
-    snapshot: &UsageSnapshot,
+    snapshot: &usage::Snapshot,
 ) -> (HashMap<String, usize>, usize, usize) {
     let classes: Vec<Value> = ob_config::load_root_layers(&root.join("config.yml"))
         .ok()
@@ -248,7 +249,7 @@ fn cores() -> u32 {
 /// A usage sample taken by the usage pass of this tick, and whether it had an earlier one to measure CPU against.
 #[derive(Debug, Clone)]
 pub struct Taken {
-    pub snapshot: UsageSnapshot,
+    pub snapshot: usage::Snapshot,
     pub measured: bool,
 }
 
@@ -278,9 +279,9 @@ pub struct RunTick<'a> {
 
 /// Record that the per-workspace reclaimer is off, so its streaks start over when it is switched on.
 fn store_disabled(meta: &Path, now: f64) {
-    let off = ReclaimState {
+    let off = reclaim::State {
         at: now,
-        ..ReclaimState::default()
+        ..reclaim::State::default()
     };
     if let Err(err) = write_reclaim(meta, &off) {
         tracing::warn!(error = %err, "could not write reclaim.json");
@@ -297,7 +298,7 @@ pub fn run_reported(
     meta: &Path,
     tick: &RunTick<'_>,
     dry_run: bool,
-) -> Result<RunReport, PassError> {
+) -> Result<RunReport, pass::Failure> {
     let RunTick {
         rt,
         procs,
@@ -332,7 +333,7 @@ pub fn run_reported(
     let reclaim = if config.enabled {
         let state = read_reclaim(meta);
         let protected = protected_pids(meta);
-        let store = |text_s: &ReclaimState| {
+        let store = |text_s: &reclaim::State| {
             if let Err(err) = write_reclaim(meta, text_s) {
                 tracing::warn!(error = %err, "could not write reclaim.json");
             }

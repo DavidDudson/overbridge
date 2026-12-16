@@ -10,7 +10,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use ob_proto::state::{State, WorkspaceState};
+use ob_proto::state::{State, Workspace};
 use ob_sweep::{
     PortError, REMOVING_GRACE_MS, ReapCandidate, ReapPort, Reaper, ReviewEnvConfig, ReviewOpen,
     ReviewPort, ReviewRow, ReviewRows, ReviewTick, VerdictInput, every_claim_has_pr,
@@ -69,7 +69,7 @@ fn repo_of(slug: &str) -> Option<String> {
 fn verdicts() {
     for case in list(&cases()["verdict"]) {
         let raw = &case["input"];
-        let workspace: WorkspaceState = de(&raw["workspace"]);
+        let workspace: Workspace = de(&raw["workspace"]);
         let input = VerdictInput {
             ws: raw["ws"].as_str().expect("ws"),
             workspace: &workspace,
@@ -86,7 +86,7 @@ fn verdicts() {
 #[test]
 fn claims() {
     for case in list(&cases()["claims"]) {
-        let workspace: WorkspaceState = de(&json!({ "created": "now", "repos": case["repos"] }));
+        let workspace: Workspace = de(&json!({ "created": "now", "repos": case["repos"] }));
         assert_eq!(
             json!(every_claim_has_pr(&workspace)),
             case["every"],

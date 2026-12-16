@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ob_proto::{HookDecision, HookInput, schema};
+use ob_proto::{hook, schema};
 use ob_testkit::{fixture, read_json, repo_root};
 use pretty_assertions::assert_eq;
 
@@ -59,14 +59,14 @@ fn guard_fixtures_parse_and_round_trip() {
 
     for path in files {
         let fx = read_json(&path).unwrap();
-        let input: HookInput = serde_json::from_value(fx["input"].clone()).unwrap();
+        let input: hook::Input = serde_json::from_value(fx["input"].clone()).unwrap();
         assert_eq!(
             serde_json::to_value(&input).unwrap(),
             fx["input"],
             "{}",
             path.display()
         );
-        let verdict: HookDecision = serde_json::from_value(fx["expect"].clone()).unwrap();
+        let verdict: hook::Decision = serde_json::from_value(fx["expect"].clone()).unwrap();
         assert_eq!(
             serde_json::to_value(&verdict).unwrap(),
             fx["expect"],
@@ -83,7 +83,7 @@ fn hook_fixtures_parse_and_round_trip() {
 
     for path in files {
         let fx = read_json(&path).unwrap();
-        let input: HookInput = serde_json::from_value(fx["input"].clone()).unwrap();
+        let input: hook::Input = serde_json::from_value(fx["input"].clone()).unwrap();
         assert_eq!(
             serde_json::to_value(&input).unwrap(),
             fx["input"],

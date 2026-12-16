@@ -3,10 +3,10 @@
 use schemars::{JsonSchema, schema_for};
 use serde_json::{Map, Value};
 
-use crate::agent::{AgentFile, TurnSummary};
+use crate::agent::{self, TurnSummary};
 use crate::gui;
 use crate::history::HistoryRecord;
-use crate::hook::{HookDecision, HookInput, HookOutput};
+use crate::hook;
 use crate::state::State;
 
 /// Rebuilds `value` with every object's keys sorted. `serde_json`'s `preserve_order` is a workspace-wide
@@ -37,11 +37,11 @@ fn schema_of<T: JsonSchema>() -> Value {
 #[must_use]
 pub fn all() -> Vec<(&'static str, Value)> {
     vec![
-        ("hook-input", schema_of::<HookInput>()),
-        ("hook-output", schema_of::<HookOutput>()),
-        ("hook-decision", schema_of::<HookDecision>()),
+        ("hook-input", schema_of::<hook::Input>()),
+        ("hook-output", schema_of::<hook::Output>()),
+        ("hook-decision", schema_of::<hook::Decision>()),
         ("state", schema_of::<State>()),
-        ("agent-state", schema_of::<AgentFile>()),
+        ("agent-state", schema_of::<agent::File>()),
         ("agent-turn", schema_of::<TurnSummary>()),
         ("history-record", schema_of::<HistoryRecord>()),
         ("gui-hello", schema_of::<gui::Hello>()),

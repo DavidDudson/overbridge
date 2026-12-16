@@ -14,8 +14,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use ob_spawn::wait_within;
 use rustix::process::{Pid, Signal, kill_process, kill_process_group, test_kill_process_group};
 
-use crate::ticket::{QueueOverrides, Ticket, read_tickets, ticket_name};
-use crate::watch::{RunWatch, StopReason, exit_for, watch_step};
+use crate::ticket::{QueueOverrides, Ticket, file_name, read_tickets};
+use crate::watch::{StopReason, Watchdog, advance, exit_for};
 
 /// Lines of output a failed run replays.
 pub const TAIL_LINES: usize = 40;
@@ -296,7 +296,7 @@ pub fn kill_group(pgid: i64, grace_ms: u64) {
 
 /// What to run.
 #[derive(Debug, Clone, Default)]
-pub struct RunSpec {
+pub struct Launch {
     pub cmd: Vec<String>,
     pub cwd: Option<PathBuf>,
     /// Added to the supervisor's own environment.
@@ -307,7 +307,7 @@ pub struct RunSpec {
     pub capture: bool,
     /// With `capture`: keep the output off the terminal.
     pub silent: bool,
-    /// With `capture`: also keep what the run printed (the last [`KEEP_BYTES`] bytes) in [`RunResult::output`].
+    /// With `capture`: also keep what the run printed (the last [`KEEP_BYTES`] bytes) in [`Finished::output`].
     pub keep_output: bool,
 }
 
@@ -319,7 +319,7 @@ pub struct Limits {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RunResult {
+pub struct Finished {
     /// The command's own exit code, `128 + signo` when a signal ended it, or 124 or 137 when the watchdog stopped it.
     pub code: i32,
     pub stopped: Option<StopReason>,
@@ -380,7 +380,7 @@ fn settle(handle: Option<JoinHandle<()>>) {
     }
 }
 
-fn spawn(spec: &RunSpec) -> io::Result<Child> {
+fn spawn(spec: &Launch) -> io::Result<Child> {
     let (program, args) = spec
         .cmd
         .split_first()
@@ -415,12 +415,12 @@ fn spawn(spec: &RunSpec) -> io::Result<Child> {
 /// # Errors
 ///
 /// Returns the I/O error when the command cannot be spawned or its output cannot be read.
-pub fn run_held(
-    spec: &RunSpec,
+pub fn supervise(
+    spec: &Launch,
     limits: Limits,
     on_start: impl FnOnce(u32),
     clock: &dyn Fn() -> i64,
-) -> io::Result<RunResult> {
+) -> io::Result<Finished> {
     let mut child = spawn(spec)?;
     let pid = child.id();
     on_start(pid);
@@ -446,7 +446,7 @@ pub fn run_held(
     });
 
     let started = clock();
-    let mut watch = RunWatch {
+    let mut watch = Watchdog {
         sample: None,
         sampled_ms: started,
         started_ms: started,
@@ -456,7 +456,7 @@ pub fn run_held(
         if let Some(status) = child.try_wait()? {
             break status;
         }
-        verdict = watch_step(
+        verdict = advance(
             &mut watch,
             clock(),
             limits.timeout_seconds,
@@ -481,14 +481,14 @@ pub fn run_held(
             .map(|right| String::from_utf8_lossy(&right).into_owned())
     });
     Ok(match verdict {
-        Some(value) => RunResult {
+        Some(value) => Finished {
             code: exit_for(value.reason),
             stopped: Some(value.reason),
             stop_message: Some(value.message),
             tail,
             output,
         },
-        None => RunResult {
+        None => Finished {
             code: exit_code_of(status),
             stopped: None,
             stop_message: None,
@@ -513,7 +513,7 @@ pub fn stop_ticket(item: &Ticket, dir: &Path) {
     {
         signal_group(run, Signal::KILL);
     }
-    drop(fs::remove_file(dir.join(ticket_name(item))));
+    drop(fs::remove_file(dir.join(file_name(item))));
 }
 
 /// What a reap says before it kills the group a dead holder left.
@@ -533,11 +533,11 @@ pub fn reap(item: &Ticket, dir: &Path, log: &mut dyn FnMut(&str)) {
         log(&reap_message(item));
         signal_group(run, Signal::KILL);
     }
-    drop(fs::remove_file(dir.join(ticket_name(item))));
+    drop(fs::remove_file(dir.join(file_name(item))));
 }
 
 fn stopped(item: &Ticket, dir: &Path) -> bool {
-    !dir.join(ticket_name(item)).exists() && item.run_pid.is_none_or(|run| !group_alive(run))
+    !dir.join(file_name(item)).exists() && item.run_pid.is_none_or(|run| !group_alive(run))
 }
 
 /// Stop every check `ws` has queued or running (see `stop_ticket`) and return once each one's command is gone.
@@ -571,7 +571,7 @@ pub fn stop_checks_for(ws: &str, dir: &Path, kill_grace_ms: u64) -> Result<usize
         if let Some(run) = item.run_pid {
             signal_group(run, Signal::KILL);
         }
-        drop(fs::remove_file(dir.join(ticket_name(item))));
+        drop(fs::remove_file(dir.join(file_name(item))));
     }
     wait_until(KILL_WAIT_MS, 100, &|| {
         late.iter().all(|item| stopped(item, dir))
@@ -605,12 +605,12 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    fn sh(script: &str) -> RunSpec {
-        RunSpec {
+    fn sh(script: &str) -> Launch {
+        Launch {
             cmd: vec!["sh".into(), "-c".into(), script.into()],
             capture: true,
             silent: true,
-            ..RunSpec::default()
+            ..Launch::default()
         }
     }
 
@@ -620,9 +620,9 @@ mod tests {
         kill_grace_ms: 100,
     };
 
-    fn run(spec: &RunSpec, limits: Limits) -> (RunResult, u32) {
+    fn run(spec: &Launch, limits: Limits) -> (Finished, u32) {
         let mut pid = 0;
-        let result = run_held(spec, limits, |pred| pid = pred, &system_clock_ms).expect("spawn");
+        let result = supervise(spec, limits, |pred| pid = pred, &system_clock_ms).expect("spawn");
         (result, pid)
     }
 
@@ -639,12 +639,12 @@ mod tests {
 
     #[test]
     fn a_missing_program_is_a_spawn_error() {
-        let spec = RunSpec {
+        let spec = Launch {
             cmd: vec!["/nonexistent/overbridge-test".into()],
-            ..RunSpec::default()
+            ..Launch::default()
         };
-        assert!(run_held(&spec, ROOMY, |_| (), &system_clock_ms).is_err());
-        assert!(run_held(&RunSpec::default(), ROOMY, |_| (), &system_clock_ms).is_err());
+        assert!(supervise(&spec, ROOMY, |_| (), &system_clock_ms).is_err());
+        assert!(supervise(&Launch::default(), ROOMY, |_| (), &system_clock_ms).is_err());
     }
 
     #[test]
@@ -669,7 +669,7 @@ mod tests {
     fn stdout_goes_to_the_file_when_asked() {
         let dir = tempfile::tempdir().expect("tempdir");
         let file = dir.path().join("out.txt");
-        let spec = RunSpec {
+        let spec = Launch {
             stdout_file: Some(file.clone()),
             ..sh("echo hi; echo err >&2")
         };
@@ -681,7 +681,7 @@ mod tests {
     #[test]
     fn cwd_and_env_reach_the_command() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let spec = RunSpec {
+        let spec = Launch {
             cwd: Some(dir.path().to_path_buf()),
             env: vec![("OB_RUN_TEST".into(), "yes".into())],
             ..sh("echo $OB_RUN_TEST; pwd -P")
@@ -815,7 +815,7 @@ mod tests {
     }
 
     fn write_ticket(dir: &Path, item: &Ticket) -> PathBuf {
-        let path = dir.join(ticket_name(item));
+        let path = dir.join(file_name(item));
         fs::write(&path, serde_json::to_string(item).expect("json")).expect("write");
         path
     }

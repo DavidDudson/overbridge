@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
-use crate::human::HumanStats;
+use crate::human;
 use crate::num::num;
 use crate::prices::{CostTotals, Prices, usage_cost};
 use crate::record::{Check, Claude, Record, Subagent, Tokens, Usage};
@@ -122,7 +122,7 @@ pub fn context_of(item: &Tokens) -> f64 {
 
 /// Token totals with the context sizes of the turns.
 #[derive(Debug, Clone, Default)]
-pub struct SummaryTokens {
+pub struct TokenTotals {
     /// The totals.
     pub totals: Tokens,
     /// Turns that have a usage record.
@@ -137,7 +137,7 @@ pub struct SummaryTokens {
     pub models: Keyed<f64>,
 }
 
-impl SummaryTokens {
+impl TokenTotals {
     fn to_json(&self) -> Value {
         let mut meta = tokens_json(&self.totals);
         meta.insert("turns".to_owned(), num(self.turns));
@@ -326,7 +326,7 @@ pub struct Summary {
     /// Questions asked.
     pub questions: f64,
     /// How often a person got involved.
-    pub human: HumanStats,
+    pub human: human::Stats,
     /// `permission_ms + question_ms`.
     pub blocked_ms: f64,
     /// Stop to the next prompt, when the gap is short.
@@ -356,7 +356,7 @@ pub struct Summary {
     /// Check runs by group.
     pub groups: Keyed<GroupTally>,
     /// Token totals.
-    pub tokens: SummaryTokens,
+    pub tokens: TokenTotals,
     /// Cost of the turns' tokens.
     pub cost: CostTotals,
     /// Compactions.

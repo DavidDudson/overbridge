@@ -3,7 +3,7 @@
 //! Ports `dueExport` and `createExporter` of
 //! `src/server-export.ts`, pure over injected deps so a test fakes the clock and every read.
 
-use crate::pass::PassError;
+use crate::pass;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -79,7 +79,7 @@ impl Default for Intervals {
 
 /// Which export is due, or none.
 #[must_use]
-pub const fn due_export(item: &Due, index: &Intervals) -> Option<Mode> {
+pub const fn due_mode(item: &Due, index: &Intervals) -> Option<Mode> {
     if item.now.saturating_sub(item.last_start_at) < index.min_ms {
         return None;
     }
@@ -120,7 +120,7 @@ pub trait Run {
     /// # Errors
     ///
     /// Returns `Err` with the reason the export did not finish.
-    fn run(&mut self, mode: Mode) -> Result<u64, PassError>;
+    fn run(&mut self, mode: Mode) -> Result<u64, pass::Failure>;
     fn now(&mut self) -> u64;
     fn log(&mut self, line: &str);
 }
@@ -229,7 +229,7 @@ impl Exporter {
                 .max(disk.as_ref().map_or(0, |text| text.online_at)),
             gh_paused: deps.gh_paused(),
         };
-        let Some(mode) = due_export(&due, &self.intervals) else {
+        let Some(mode) = due_mode(&due, &self.intervals) else {
             return false;
         };
 
@@ -272,7 +272,7 @@ mod tests {
             gh_paused: false,
         };
         file(&mut item);
-        due_export(&item, &Intervals::default())
+        due_mode(&item, &Intervals::default())
     }
 
     #[rstest]
@@ -300,7 +300,7 @@ mod tests {
         links_at: u64,
         paused: bool,
         status: Option<Status>,
-        results: Vec<Result<u64, PassError>>,
+        results: Vec<Result<u64, pass::Failure>>,
         ran: Vec<(u64, Mode)>,
         run_takes: u64,
         during_run: Option<Status>,
@@ -339,7 +339,7 @@ mod tests {
     }
 
     impl Run for Fake {
-        fn run(&mut self, mode: Mode) -> Result<u64, PassError> {
+        fn run(&mut self, mode: Mode) -> Result<u64, pass::Failure> {
             self.ran.push((self.clock, mode));
             self.clock += self.run_takes;
             if let Some(text) = self.during_run.take() {

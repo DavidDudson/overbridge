@@ -55,7 +55,7 @@ impl Stack {
 
 /// The stack of `stacks` holding `branch`.
 #[must_use]
-pub fn stack_of<'a>(stacks: &'a [Stack], branch: &str) -> Option<&'a Stack> {
+pub fn containing<'a>(stacks: &'a [Stack], branch: &str) -> Option<&'a Stack> {
     if branch.is_empty() {
         return None;
     }

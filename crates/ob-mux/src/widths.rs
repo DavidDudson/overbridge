@@ -78,7 +78,7 @@ fn by_window(panes: &[PaneBox]) -> Vec<Vec<&PaneBox>> {
 /// A window with no sidebar is left alone; with
 /// `client_width`, a window of any other width is left alone too (it has not been sized to the client yet).
 #[must_use]
-pub fn plan_widths(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeStep> {
+pub fn plan(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeStep> {
     let mut steps = Vec::new();
 
     for group in by_window(panes) {
@@ -233,19 +233,19 @@ mod tests {
     #[test]
     fn a_drifted_row_sets_the_sidebar_then_the_agent() {
         assert_eq!(
-            plan_widths(&row(20, 39, 36), Some(100)),
+            plan(&row(20, 39, 36), Some(100)),
             vec![wide("%1", 25), wide("%2", 36)]
         );
     }
 
     #[test]
     fn a_fitted_row_needs_nothing() {
-        assert_eq!(plan_widths(&row(25, 36, 37), Some(100)), Vec::new());
+        assert_eq!(plan(&row(25, 36, 37), Some(100)), Vec::new());
     }
 
     #[test]
     fn a_window_not_yet_as_wide_as_the_client_is_left_alone() {
-        assert_eq!(plan_widths(&row(20, 39, 36), Some(120)), Vec::new());
+        assert_eq!(plan(&row(20, 39, 36), Some(120)), Vec::new());
     }
 
     #[test]
@@ -254,7 +254,7 @@ mod tests {
             pane("%1", "sidebar", 0, 20),
             pane("%2", "x · claude", 26, 70),
         ];
-        assert_eq!(plan_widths(&panes, None), vec![wide("%1", 25)]);
+        assert_eq!(plan(&panes, None), vec![wide("%1", 25)]);
     }
 
     #[test]

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gh::parse_utc;
 use ob_proto::agent::AgentState;
-use ob_proto::state::{AgentKind, AgentLaunch, State, WatchEntry, WorkspaceState};
+use ob_proto::state::{AgentKind, AgentLaunch, State, WatchEntry, Workspace};
 
 use crate::facts::PrFacts;
 
@@ -182,7 +182,7 @@ pub struct WatchedClaim {
 
 /// Every claimed repo of `w` with its PR; none for a review environment or the admin workspace.
 #[must_use]
-pub fn watched_claims(watching: &WorkspaceState) -> Vec<WatchedClaim> {
+pub fn watched_claims(watching: &Workspace) -> Vec<WatchedClaim> {
     // a review environment holds someone else's PR for the user to decide on: nothing may be sent to it or close it
     if watching.review.is_some() || watching.admin.is_some() {
         return Vec::new();
@@ -575,7 +575,7 @@ mod tests {
             pr: None,
             ..claim.clone()
         };
-        let watching = WorkspaceState {
+        let watching = Workspace {
             created: None,
             local_review: None,
             cleanup: None,
@@ -612,7 +612,7 @@ mod tests {
             rebound_from: None,
             extra: ob_proto::Extra::new(),
         };
-        let watching = WorkspaceState {
+        let watching = Workspace {
             created: None,
             local_review: None,
             cleanup: None,

@@ -5,11 +5,11 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use xtask::config::{ArchConfig, ExpectBudget};
+use xtask::config::{Arch, ExpectBudget};
 use xtask::rules::layers::{self, CrateInfo};
 use xtask::rules::ratchet::{self, Counted};
 use xtask::rules::{budget, constructors, errors, manifest, primitives, shape};
-use xtask::source::SourceFile;
+use xtask::source;
 use xtask::workspace::parse_metadata;
 use xtask::{Violation, run_arch};
 
@@ -23,8 +23,8 @@ fn text(rel: &str) -> Result<String, String> {
     fs::read_to_string(fixture(rel)).map_err(|err| format!("{rel}: {err}"))
 }
 
-fn source(rel: &str) -> Result<SourceFile, String> {
-    SourceFile::parse(rel, &text(rel)?).map_err(|violation| violation.to_string())
+fn source(rel: &str) -> Result<source::File, String> {
+    source::File::parse(rel, &text(rel)?).map_err(|violation| violation.to_string())
 }
 
 fn show(found: impl IntoIterator<Item = Violation>) -> Vec<String> {
@@ -217,7 +217,7 @@ fn error_shape_rules() -> Result<(), String> {
         ],
         "assert-in-src bad"
     );
-    let main = SourceFile::parse(
+    let main = source::File::parse(
         "demo/src/main.rs",
         "use anyhow::Result;\nfn main() -> Result<()> { Ok(()) }\n",
     )
@@ -232,7 +232,7 @@ fn error_shape_rules() -> Result<(), String> {
 
 #[test]
 fn error_ceilings_ratchet() -> Result<(), String> {
-    let config = ArchConfig::parse(
+    let config = Arch::parse(
         "arch/arch.toml",
         "[layers]\n[core]\ncrates = []\n[stringly-error]\ndefault = 0\n[stringly-error.crates]\ndemo = 3\n",
     )
@@ -281,12 +281,12 @@ fn error_ceilings_ratchet() -> Result<(), String> {
 
 #[test]
 fn cfg_test_module_files_are_test_code() -> Result<(), String> {
-    let lib = SourceFile::parse(
+    let lib = source::File::parse(
         "demo/src/lib.rs",
         "#[cfg(test)]\nmod corpus_tests;\nmod real;\n",
     )
     .map_err(|val| val.to_string())?;
-    let nested = SourceFile::parse("demo/src/real.rs", "#[cfg(test)]\nmod fixtures;\n")
+    let nested = source::File::parse("demo/src/real.rs", "#[cfg(test)]\nmod fixtures;\n")
         .map_err(|val| val.to_string())?;
     let test_only = errors::test_only_modules(&[lib, nested]);
     for (path, expected) in [
@@ -372,7 +372,7 @@ fn core_clippy_matches_the_template() {
 }
 
 fn layer_run(dir: &str, manifests: &[(&str, &str)]) -> Result<Vec<String>, String> {
-    let config = ArchConfig::parse("arch.toml", &text(&format!("{dir}/layers/arch.toml"))?)
+    let config = Arch::parse("arch.toml", &text(&format!("{dir}/layers/arch.toml"))?)
         .map_err(|err| err.to_string())?;
     let crates: Vec<CrateInfo> = parse_metadata(
         &text(&format!("{dir}/layers/metadata.json"))?,
@@ -409,7 +409,7 @@ fn layers_point_downward() -> Result<(), String> {
 #[test]
 fn syntax_errors_are_reported_not_skipped() {
     assert_eq!(
-        SourceFile::parse("x.rs", "fn 1() {}")
+        source::File::parse("x.rs", "fn 1() {}")
             .err()
             .map(|violation| violation.to_string())
             .as_deref(),

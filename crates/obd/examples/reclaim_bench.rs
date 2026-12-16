@@ -1,4 +1,4 @@
-//! Cost of one reclaim pass's decisions and state files: `plan_reclaim` and `plan_pressure` over the recorded five-group snapshot, then
+//! Cost of one reclaim pass's decisions and state files: `reclaim::plan` and `pressure::plan` over the recorded five-group snapshot, then
 //! `reclaim.json` and `pressure.json` written, with the process's resident memory. Run: `cargo run --release -p obd --example reclaim_bench`.
 #![allow(
     clippy::print_stdout,
@@ -12,10 +12,10 @@
 
 use std::time::Instant;
 
-use ob_proc::usage::UsageGroup;
-use obd::pressure::{Candidates, MachineConfig, PressureInput, plan_pressure};
+use ob_proc::usage;
+use obd::pressure::{self, Candidates, MachineConfig};
 use obd::pressure_state::{PressureState, write_pressure, write_reclaim};
-use obd::reclaim::{Machine, ReclaimConfig, ReclaimInput, ReclaimState, plan_reclaim};
+use obd::reclaim::{self, Machine};
 use obd::usage_record::MachineSample;
 
 const WARMUP: usize = 200;
@@ -46,8 +46,9 @@ fn main() {
         serde_json::from_str(include_str!("../../../proto/fixtures/reclaim/cases.json"))
             .expect("fixture");
     let input = &fixture["reclaim"][0]["input"];
-    let groups: Vec<UsageGroup> = serde_json::from_value(input["groups"].clone()).expect("groups");
-    let config: ReclaimConfig = serde_json::from_value(input["config"].clone()).expect("config");
+    let groups: Vec<usage::Group> =
+        serde_json::from_value(input["groups"].clone()).expect("groups");
+    let config: reclaim::Config = serde_json::from_value(input["config"].clone()).expect("config");
     let machine_config: &MachineConfig = &config.machine;
     let sample: MachineSample =
         serde_json::from_value(fixture["pressure"][2]["input"]["sample"].clone()).expect("sample");
@@ -59,7 +60,7 @@ fn main() {
     std::fs::create_dir_all(&meta).expect("meta dir");
     let before = rss_kib();
 
-    let mut reclaim_state = ReclaimState::default();
+    let mut reclaim_state = reclaim::State::default();
     let mut pressure_state = PressureState {
         hot: 3,
         ..PressureState::default()
@@ -68,7 +69,7 @@ fn main() {
     for index in 0..WARMUP + COUNT {
         let time = Instant::now();
         let now = (index as f64).mul_add(20_000.0, 5_000_000.0);
-        let plan = plan_reclaim(&ReclaimInput {
+        let plan = reclaim::plan(&reclaim::Input {
             groups: &groups,
             machine,
             cpu_measured: true,
@@ -76,7 +77,7 @@ fn main() {
             state: &reclaim_state,
             now,
         });
-        let ladder = plan_pressure(&PressureInput {
+        let ladder = pressure::plan(&pressure::Input {
             candidates: Candidates {
                 groups: &groups,
                 machine,

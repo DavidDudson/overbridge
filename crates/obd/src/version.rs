@@ -10,7 +10,7 @@ pub struct BuildId {
 
 /// The version to show: the injected rev, else `dev`. The TS server also reads `package.json`; a daemon has none.
 #[must_use]
-pub fn resolve_version(env_version: Option<&str>) -> String {
+pub fn resolve(env_version: Option<&str>) -> String {
     match env_version {
         Some(value) if !value.is_empty() => value.to_owned(),
         _ => "dev".to_owned(),
@@ -73,7 +73,7 @@ mod tests {
     #[case(Some(""), "dev")]
     #[case(None, "dev")]
     fn resolves_version(#[case] env: Option<&str>, #[case] want: &str) {
-        assert_eq!(resolve_version(env), want, "env {env:?}");
+        assert_eq!(resolve(env), want, "env {env:?}");
     }
 
     #[rstest]

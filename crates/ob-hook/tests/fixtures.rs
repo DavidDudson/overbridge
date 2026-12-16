@@ -273,9 +273,9 @@ fn fixtures_cover_every_hook_event() {
     assert_eq!(recorded, want);
 
     for name in &recorded {
-        let event: Result<ob_proto::hook::HookEvent, _> =
+        let event: Result<ob_proto::hook::Event, _> =
             serde_json::from_value(Value::String(name.clone()));
 
-        assert!(event.is_ok(), "{name} is not a HookEvent");
+        assert!(event.is_ok(), "{name} is not a hook::Event");
     }
 }

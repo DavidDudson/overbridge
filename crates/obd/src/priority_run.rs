@@ -3,7 +3,7 @@
 //! The process list with each process's `OVERBRIDGE_NAME`, renice per thread, macOS
 //! `taskpolicy`, the workspaces' classes from state and their top caches, and `cpu-priority.json`. The decisions are in `priority`.
 
-use crate::pass::PassError;
+use crate::pass;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -18,10 +18,7 @@ use serde_json::Value;
 use tokio::runtime::Handle;
 
 use crate::files::pid_alive;
-use crate::priority::{
-    BackgroundPolicy, PriorityClass, PriorityConfig, PriorityEffects, PriorityProcs,
-    PriorityReport, WORKSPACE_ENV, WorkspacePriority, apply_priority,
-};
+use crate::priority::{self, BackgroundPolicy, WORKSPACE_ENV};
 use crate::usage_pass::server_pid;
 
 /// How long a `taskpolicy` call may run (`LOCAL_CALL_TIMEOUT_MS`).
@@ -82,7 +79,7 @@ fn report_path(meta: &Path) -> PathBuf {
 
 /// The last pass's report keeping only well-formed workspace entries; empty when the file is missing or unreadable.
 #[must_use]
-pub fn read_report(meta: &Path) -> PriorityReport {
+pub fn read_report(meta: &Path) -> priority::Report {
     let parsed = fs::read_to_string(report_path(meta))
         .ok()
         .and_then(|time| serde_json::from_str::<Value>(&time).ok())
@@ -93,17 +90,17 @@ pub fn read_report(meta: &Path) -> PriorityReport {
                 .as_object()?
                 .iter()
                 .filter_map(|(ws, item)| {
-                    serde_json::from_value::<WorkspacePriority>(item.clone())
+                    serde_json::from_value::<priority::Workspace>(item.clone())
                         .ok()
                         .map(|item| (ws.clone(), item))
                 })
                 .collect();
-            Some(PriorityReport { at, workspaces })
+            Some(priority::Report { at, workspaces })
         });
     parsed.unwrap_or_default()
 }
 
-fn write_report(meta: &Path, report: &PriorityReport) -> std::io::Result<()> {
+fn write_report(meta: &Path, report: &priority::Report) -> std::io::Result<()> {
     let file = report_path(meta);
     let text = format!("{}\n", serde_json::to_string(report)?);
     ob_fs::write_atomic(&file, text.as_bytes()).map_err(Into::into)
@@ -174,7 +171,7 @@ pub struct SystemPriority<'c> {
     procs: Procs,
     rt: Handle,
     config: Value,
-    classes: Vec<PriorityClass>,
+    classes: Vec<priority::Class>,
     /// Kept by the caller between passes, so each process's environment is read once.
     cache: &'c Mutex<ProcCache>,
     /// The usage pass's scan of this tick, when there was one: the same processes without a second `/proc` read.
@@ -212,7 +209,7 @@ impl<'c> SystemPriority<'c> {
         rt: &Handle,
         cache: &'c Mutex<ProcCache>,
         shared: Option<Vec<EnvProc>>,
-    ) -> Result<Self, PassError> {
+    ) -> Result<Self, pass::Failure> {
         let layers = ob_config::load_root_layers(&root.join("config.yml"))
             .map_err(|err| format!("could not read config.yml: {err}"))?;
         Ok(Self {
@@ -221,14 +218,14 @@ impl<'c> SystemPriority<'c> {
             procs: Procs::system(),
             rt: rt.clone(),
             config: layers.to_json().clone(),
-            classes: PriorityClass::from_config(layers.check_classes()),
+            classes: priority::Class::from_config(layers.check_classes()),
             cache,
             shared,
         })
     }
 }
 
-impl PriorityConfig for SystemPriority<'_> {
+impl priority::Config for SystemPriority<'_> {
     fn enabled(&self) -> bool {
         self.config
             .get("cpuPriority")
@@ -240,7 +237,7 @@ impl PriorityConfig for SystemPriority<'_> {
         live_classes(&self.meta, now_ms())
     }
 
-    fn priority_classes(&self) -> Vec<PriorityClass> {
+    fn priority_classes(&self) -> Vec<priority::Class> {
         self.classes.clone()
     }
 
@@ -257,7 +254,7 @@ impl PriorityConfig for SystemPriority<'_> {
     }
 }
 
-impl PriorityProcs for SystemPriority<'_> {
+impl priority::Procs for SystemPriority<'_> {
     fn procs(&self) -> Option<Vec<EnvProc>> {
         if let Some(shared) = &self.shared {
             return Some(shared.clone());
@@ -276,12 +273,12 @@ impl PriorityProcs for SystemPriority<'_> {
             .collect()
     }
 
-    fn previous(&self) -> PriorityReport {
+    fn previous(&self) -> priority::Report {
         read_report(&self.meta)
     }
 }
 
-impl PriorityEffects for SystemPriority<'_> {
+impl priority::Effects for SystemPriority<'_> {
     fn renice(&mut self, nice: i32, pids: &[u32]) {
         renice_threads(&self.procs, nice, pids);
     }
@@ -294,7 +291,7 @@ impl PriorityEffects for SystemPriority<'_> {
         );
     }
 
-    fn write(&mut self, report: &PriorityReport) {
+    fn write(&mut self, report: &priority::Report) {
         if let Err(err) = write_report(&self.meta, report) {
             tracing::warn!(error = %err, "could not write cpu-priority.json");
         }
@@ -312,9 +309,9 @@ pub fn run(
     rt: &Handle,
     cache: &Mutex<ProcCache>,
     shared: Option<&[ProcInfo]>,
-) -> Result<(), PassError> {
+) -> Result<(), pass::Failure> {
     let mut deps = SystemPriority::new(root, meta, rt, cache, shared.and_then(env_procs_of))?;
-    apply_priority(&mut deps)
+    priority::apply(&mut deps)
         .map(|_| ())
         .ok_or_else(|| "could not list processes".into())
 }
@@ -333,7 +330,7 @@ mod tests {
     #[test]
     fn a_report_round_trips_and_a_bad_entry_is_dropped() {
         let tmp = tempfile::tempdir().unwrap();
-        let good = WorkspacePriority {
+        let good = priority::Workspace {
             class_name: "low".to_owned(),
             nice: 9,
             background: true,
@@ -341,7 +338,7 @@ mod tests {
             stuck: 0,
             background_pids: vec![4, 5],
         };
-        let report = PriorityReport {
+        let report = priority::Report {
             at: 7,
             workspaces: std::iter::once(("a".to_owned(), good)).collect(),
         };
@@ -355,7 +352,7 @@ mod tests {
         .unwrap();
         assert_eq!(read_report(tmp.path()).workspaces.len(), 1);
         fs::write(report_path(tmp.path()), "nope").unwrap();
-        assert_eq!(read_report(tmp.path()), PriorityReport::default());
+        assert_eq!(read_report(tmp.path()), priority::Report::default());
     }
 
     #[test]

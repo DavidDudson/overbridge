@@ -1,8 +1,8 @@
 //! Every case in `proto/fixtures/orchestrator/cases.json` (recorded from the TypeScript `checkOrchestrator`) gets the same verdict from the Rust port.
 
-use ob_guard::orchestrator::{OrchCtx, check_orchestrator};
+use ob_guard::orchestrator::{self, OrchCtx};
 use ob_guard::{NativeMode, Verdict};
-use ob_proto::hook::HookInput;
+use ob_proto::hook;
 use ob_testkit::{fixture, read_json};
 use serde_json::Value;
 
@@ -43,7 +43,7 @@ fn replays_the_typescript_verdicts() {
 
     for case in cases {
         let name = case["name"].as_str().unwrap_or_default();
-        let input: HookInput = serde_json::from_value(case["input"].clone()).unwrap();
+        let input: hook::Input = serde_json::from_value(case["input"].clone()).unwrap();
         let want = match case["expect"]["verdict"].as_str() {
             Some("allow") => Verdict::Allow,
             Some("nudge") => {
@@ -52,7 +52,7 @@ fn replays_the_typescript_verdicts() {
             Some("block") => Verdict::Block(case["expect"]["reason"].as_str().unwrap().to_owned()),
             other => panic!("{name}: unexpected verdict {other:?}"),
         };
-        let got = check_orchestrator(&input, &ctx_of(&case["ctx"]));
+        let got = orchestrator::check(&input, &ctx_of(&case["ctx"]));
 
         if got != want {
             wrong.push(format!("{name}: want {want:?}, got {got:?}"));
@@ -69,7 +69,7 @@ fn replays_the_typescript_verdicts() {
     );
 }
 
-fn bash(command: &str) -> Result<HookInput, serde_json::Error> {
+fn bash(command: &str) -> Result<hook::Input, serde_json::Error> {
     serde_json::from_value(serde_json::json!({
         "hook_event_name": "PreToolUse",
         "cwd": "/w",
@@ -83,14 +83,14 @@ fn orchestrator_may_read_pr_checks_but_not_other_pr_actions() {
     let ctx = ctx_of(&serde_json::json!({ "root": "/w", "home": "/home/u" }));
 
     assert_eq!(
-        check_orchestrator(&bash("overbridge pr checks --pr 7").unwrap(), &ctx),
+        orchestrator::check(&bash("overbridge pr checks --pr 7").unwrap(), &ctx),
         Verdict::Allow
     );
 
     for blocked in ["overbridge pr reply T1", "overbridge pr-checks"] {
         assert!(
             matches!(
-                check_orchestrator(&bash(blocked).unwrap(), &ctx),
+                orchestrator::check(&bash(blocked).unwrap(), &ctx),
                 Verdict::Block(_)
             ),
             "{blocked} should be blocked"

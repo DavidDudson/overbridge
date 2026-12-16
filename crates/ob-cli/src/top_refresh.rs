@@ -267,7 +267,7 @@ fn write_atomic(file: &Path, text: &str) -> Option<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::GitCli;
+    use crate::git::Cli;
     use pretty_assertions::assert_eq;
 
     const STATE: &str = r#"{"version":1,"workspaces":{"ws":{"repos":{"app":{"branch":"feat/x"},"lib":{}}},"pr":{"repos":{"app":{"branch":"b","pr":4}}}}}"#;
@@ -299,7 +299,7 @@ mod tests {
     }
 
     fn refreshed(env: &Env, args: &[&str]) -> (Exit, Option<String>) {
-        let exit = run(env, &GitCli, args, &mut |_| {});
+        let exit = run(env, &Cli, args, &mut |_| {});
         let text = std::fs::read_to_string(env.meta().join("top/ws.json")).ok();
         let masked = text.map(|ticket| ticket.lines().map(mask_at).collect::<Vec<_>>().join("\n"));
 
@@ -344,7 +344,7 @@ mod tests {
 
         let (_d, env) = fixture(STATE, Some("{\"links\":[],\"at\":1.5}"));
         std::fs::write(env.meta().join("top/ws.json"), "{\"links\":[],\"at\":1.5}").unwrap();
-        assert_eq!(run(&env, &GitCli, &[], &mut |_| {}), Exit::Fallback);
+        assert_eq!(run(&env, &Cli, &[], &mut |_| {}), Exit::Fallback);
     }
 
     #[test]

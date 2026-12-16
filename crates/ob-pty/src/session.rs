@@ -6,10 +6,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use crate::backend::{Control, ExitInfo, PtyBackend, Signal, Waiter};
-use crate::error::PtyError;
+use crate::backend::{Backend, Control, ExitInfo, Signal, Waiter};
+use crate::error::Failure;
 use crate::scrollback::Scrollback;
-use crate::spec::{Size, SpawnSpec};
+use crate::spec::{Size, Spawn};
 
 /// Chunks an attached client may lag behind before it is dropped (it reattaches and replays the scrollback).
 const CLIENT_QUEUE: usize = 256;
@@ -56,13 +56,13 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// [`PtyError`] when the backend cannot start the child.
+    /// [`Failure`] when the backend cannot start the child.
     pub fn start(
-        backend: &dyn PtyBackend,
-        spec: &SpawnSpec,
+        backend: &dyn Backend,
+        spec: &Spawn,
         size: Size,
         scrollback_cap: usize,
-    ) -> Result<Arc<Self>, PtyError> {
+    ) -> Result<Arc<Self>, Failure> {
         let spawned = backend.spawn(spec, size)?;
         let session = Arc::new(Self {
             pid: spawned.pid,
@@ -158,10 +158,10 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// [`PtyError::Ended`] when the child has exited; [`PtyError::Io`] when the write or flush fails.
-    pub fn write(&self, data: &[u8]) -> Result<(), PtyError> {
+    /// [`Failure::Ended`] when the child has exited; [`Failure::Io`] when the write or flush fails.
+    pub fn write(&self, data: &[u8]) -> Result<(), Failure> {
         if !self.running() {
-            return Err(PtyError::Ended);
+            return Err(Failure::Ended);
         }
         let mut writer = lock(&self.writer);
         writer.write_all(data)?;
@@ -175,8 +175,8 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// [`PtyError`] when the terminal rejects the new size.
-    pub fn resize(&self, size: Size) -> Result<(), PtyError> {
+    /// [`Failure`] when the terminal rejects the new size.
+    pub fn resize(&self, size: Size) -> Result<(), Failure> {
         lock(&self.control).resize(size)
     }
 
@@ -184,10 +184,10 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// [`PtyError::Ended`] when the child has exited; otherwise the error from delivering the signal.
-    pub fn signal(&self, signal: Signal) -> Result<(), PtyError> {
+    /// [`Failure::Ended`] when the child has exited; otherwise the error from delivering the signal.
+    pub fn signal(&self, signal: Signal) -> Result<(), Failure> {
         if !self.running() {
-            return Err(PtyError::Ended);
+            return Err(Failure::Ended);
         }
 
         lock(&self.control).signal(signal)

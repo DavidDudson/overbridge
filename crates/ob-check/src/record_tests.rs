@@ -106,7 +106,7 @@ fn ticket(command: &str, heavy: bool, hold: bool) -> Ticket {
         heavy: heavy.then_some(true),
         run_pid: None,
         running_since_ms: None,
-        hold: hold.then(|| ob_checkq::ticket::TicketHold {
+        hold: hold.then(|| ob_checkq::ticket::Hold {
             stamp: "s".to_owned(),
             pass_dir: "p".to_owned(),
         }),
@@ -159,7 +159,7 @@ fn appends_the_bytes_the_typescript_writer_wrote() {
     ];
 
     for run in &runs {
-        record_run(&history, run).unwrap();
+        append(&history, run).unwrap();
     }
 
     let want = concat!(

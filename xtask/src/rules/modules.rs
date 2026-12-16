@@ -12,7 +12,7 @@ use syn::{ItemFn, ItemImpl, ItemMod, ItemUse, Path as SynPath, UseTree};
 use crate::Violation;
 use crate::config::Ceilings;
 use crate::rules::ratchet::{self, Counted};
-use crate::source::{SourceFile, is_cfg_test};
+use crate::source::{self, is_cfg_test};
 
 /// Rule id: a crate has more modules in import cycles than its ceiling.
 pub const CYCLE: &str = "module-cycle";
@@ -51,7 +51,7 @@ fn use_targets(tree: &UseTree, out: &mut BTreeSet<String>) {
     }
 }
 
-fn crate_targets(file: &SourceFile) -> BTreeSet<String> {
+fn crate_targets(file: &source::File) -> BTreeSet<String> {
     struct Finder(BTreeSet<String>);
     impl<'ast> Visit<'ast> for Finder {
         fn visit_item_mod(&mut self, module: &'ast ItemMod) {
@@ -93,7 +93,7 @@ fn crate_targets(file: &SourceFile) -> BTreeSet<String> {
 
 /// The import graph between the top-level modules of one crate.
 #[must_use]
-pub fn graph(src_dir: &str, files: &[SourceFile]) -> BTreeMap<String, BTreeSet<String>> {
+pub fn graph(src_dir: &str, files: &[source::File]) -> BTreeMap<String, BTreeSet<String>> {
     let mut edges: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for file in files {
         if let Some(module) = module_of(src_dir, &file.path) {

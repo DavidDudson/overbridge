@@ -5,8 +5,7 @@ use pretty_assertions::assert_eq;
 use serde_json::{Map, Value};
 
 use super::shell::{
-    EnvVars, ShellDeps, ShellInvocation, ShellSpec, cache_key, env_diff, leading_program,
-    parse_env0, shell_invocation,
+    Deps, EnvVars, Invocation, Spec, cache_key, env_diff, invocation, leading_program, parse_env0,
 };
 use super::*;
 
@@ -347,7 +346,7 @@ impl Fake {
     }
 }
 
-impl ShellDeps for Fake {
+impl Deps for Fake {
     fn capture(&self, command: &str, dir: &Path) -> Result<String, String> {
         self.captured
             .borrow_mut()
@@ -383,8 +382,8 @@ impl ShellDeps for Fake {
     }
 }
 
-fn spec(enter: &str, env: Option<&str>, key: &[&str]) -> ShellSpec {
-    ShellSpec {
+fn spec(enter: &str, env: Option<&str>, key: &[&str]) -> Spec {
+    Spec {
         enter: enter.to_owned(),
         env: env.map(str::to_owned),
         key: key.iter().map(|key_k| (*key_k).to_owned()).collect(),
@@ -487,15 +486,15 @@ fn the_leading_program_skips_assignments_and_builtins() {
     }
 }
 
-fn run(fake: &Fake, spec: Option<&ShellSpec>, words: &[&str], cwd: &str) -> ShellInvocation {
-    let plain = ShellInvocation {
+fn run(fake: &Fake, spec: Option<&Spec>, words: &[&str], cwd: &str) -> Invocation {
+    let plain = Invocation {
         cmd: argv(words),
         cwd: PathBuf::from(cwd),
         env: Vec::new(),
         stdout: None,
     };
 
-    shell_invocation("app", Path::new("/wt"), spec, plain, fake).unwrap()
+    invocation("app", Path::new("/wt"), spec, plain, fake).unwrap()
 }
 
 #[test]
@@ -504,7 +503,7 @@ fn no_shell_runs_the_command_as_it_is() {
 
     assert_eq!(
         got,
-        ShellInvocation {
+        Invocation {
             cmd: argv(&["echo", "hi"]),
             cwd: PathBuf::from("/wt/sub"),
             env: vec![],
@@ -524,7 +523,7 @@ fn an_enter_prefix_wraps_the_command_and_moves_it_to_the_cwd() {
 
     assert_eq!(
         got,
-        ShellInvocation {
+        Invocation {
             cmd: argv(&[
                 "sh",
                 "-c",
@@ -575,7 +574,7 @@ fn a_captured_env_is_cached_and_reused() {
     let shell = spec("x", Some("nix print-dev-env"), &["k"]);
     let first = run(&fake, Some(&shell), &["cargo", "test"], "/wt/sub");
     let second = run(&fake, Some(&shell), &["cargo", "test"], "/wt/sub");
-    let want = ShellInvocation {
+    let want = Invocation {
         cmd: argv(&["cargo", "test"]),
         cwd: PathBuf::from("/wt/sub"),
         env: vec![("NEW".to_owned(), "2".to_owned())],
