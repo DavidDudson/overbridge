@@ -68,12 +68,18 @@ fn strings(v: Option<&Value>) -> Option<Vec<String>> {
         .collect()
 }
 
-fn optional<T>(v: Option<&Value>, f: impl Fn(&Value) -> Option<T>) -> Option<Option<T>> {
-    match v {
-        None => Some(None),
-        Some(v) => f(v).map(Some),
-    }
+/// A field that may be absent: Ok(None) when it is, Ok(Some) when it is present and `f` reads it, Err when it is present and
+/// `f` does not.
+fn optional<T>(
+    v: Option<&Value>,
+    f: impl Fn(&Value) -> Option<T>,
+) -> Result<Option<T>, Unreadable> {
+    v.map_or(Ok(None), |v| f(v).map(Some).ok_or(Unreadable))
 }
+
+/// A present field of the wrong type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Unreadable;
 
 /// `isWorkRow`: a row with every field present of its type, else None.
 fn row_of(v: &Value) -> Option<Row> {
@@ -81,23 +87,23 @@ fn row_of(v: &Value) -> Option<Row> {
     let text = |k: &str| o.get(k)?.as_str().map(str::to_owned);
     let status = text("status").filter(|s| STATUSES.contains(&s.as_str()))?;
 
-    let priority = optional(o.get("priority"), Value::as_i64)?;
+    let priority = optional(o.get("priority"), Value::as_i64).ok()?;
 
     for k in ["parent", "epic", "epicTitle", "type"] {
-        optional(o.get(k), |s| s.as_str().map(str::to_owned))?;
+        optional(o.get(k), |s| s.as_str().map(str::to_owned)).ok()?;
     }
 
     Some(Row {
         repo: text("repo")?,
-        repos: optional(o.get("repos"), |r| strings(Some(r)))?,
+        repos: optional(o.get("repos"), |r| strings(Some(r))).ok()?,
         id: text("id")?,
         title: text("title")?,
         status,
         labels: strings(o.get("labels"))?,
         blocked_by: strings(o.get("blockedBy"))?,
-        parent: optional(o.get("parent"), |s| s.as_str().map(str::to_owned))?,
+        parent: optional(o.get("parent"), |s| s.as_str().map(str::to_owned)).ok()?,
         priority,
-        kind: optional(o.get("type"), |s| s.as_str().map(str::to_owned))?,
+        kind: optional(o.get("type"), |s| s.as_str().map(str::to_owned)).ok()?,
         updated_at: {
             text("url")?;
             text("updatedAt")?
@@ -504,17 +510,22 @@ pub fn show(env: &Env, git: &dyn Git, args: &[&str]) -> Option<String> {
         } else {
             r.row.status.as_str()
         };
-        out.push_str(&format!(
-            "{}\t{status}\t{}\t{}\t{}\n",
-            r.rank,
-            r.key,
-            r.row.title,
-            r.reasons.join(", ")
-        ));
+        let fields = [
+            r.rank.to_string(),
+            status.to_owned(),
+            r.key.clone(),
+            r.row.title.clone(),
+            r.reasons.join(", "),
+        ];
+
+        out.push_str(&fields.join("\t"));
+        out.push('\n');
     }
 
     for n in &notes {
-        out.push_str(&format!("note: {n}\n"));
+        out.push_str("note: ");
+        out.push_str(n);
+        out.push('\n');
     }
 
     Some(out)

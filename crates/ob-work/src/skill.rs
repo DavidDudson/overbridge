@@ -349,7 +349,7 @@ mod tests {
         std::fs::write(root.join("config.yml"), config).expect("config");
         std::fs::write(ws.join("overbridge.yml"), repo_yml).expect("repo config");
         let env = Env {
-            root: root.clone(),
+            root,
             cwd: ws,
             name: Some("w".to_owned()),
         };
