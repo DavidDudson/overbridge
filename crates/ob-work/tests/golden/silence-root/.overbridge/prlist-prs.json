@@ -1,0 +1,16 @@
+{
+  "at": 1000,
+  "rows": [
+    {
+      "url": "https://github.com/acme/app/pull/1",
+      "title": "one",
+      "updatedAt": "2026-12-01T00:00:00.000Z",
+      "merged": false
+    },
+    {
+      "url": "https://github.com/acme/app/pull/2",
+      "title": "two",
+      "merged": true
+    }
+  ]
+}

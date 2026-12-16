@@ -1,5 +1,6 @@
 //! How much of the diff is left to read: files and changed lines before and after, and what hid the rest.
 
+use crate::error::DiffError;
 use crate::js::{OrdMap, round};
 use crate::render::{show_file, tally};
 use crate::types::{AnalyzedFile, Change, FocusOptions, Noise, changes};
@@ -151,8 +152,11 @@ pub fn render_stats(s: &Stats) -> String {
 }
 
 /// The stats of a unified diff.
-pub fn focused_stats(diff_text: &str, options: &FocusOptions) -> String {
-    render_stats(&stats_of(&analyze(&parse_diff(diff_text), options)))
+pub fn focused_stats(diff_text: &str, options: &FocusOptions) -> Result<String, DiffError> {
+    Ok(render_stats(&stats_of(&analyze(
+        &parse_diff(diff_text)?,
+        options,
+    )?)))
 }
 
 fn _tally_is_shared(k: &OrdMap<Noise, usize>) -> String {

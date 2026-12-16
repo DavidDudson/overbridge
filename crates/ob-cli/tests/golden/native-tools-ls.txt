@@ -17,7 +17,7 @@ mcp__overbridge__guard_propose [any]            overbridge guard propose
 mcp__overbridge__guard_draft [any]              overbridge guard draft
 mcp__overbridge__guard_ls [any]                 overbridge guard ls
 mcp__overbridge__guard_show [any]               overbridge guard show
-mcp__overbridge__pr_checks [any]                overbridge pr-checks
+mcp__overbridge__pr_checks [any]                overbridge pr checks
 mcp__overbridge__checkout [workspace]           overbridge checkout
 mcp__overbridge__release [any]                  overbridge release
 mcp__overbridge__cleanup_mark [workspace]       overbridge cleanup mark

@@ -130,17 +130,17 @@ fn matches_typescript_on_every_case() {
         let opts = options(&case["options"]);
 
         assert_eq!(
-            focused_diff(diff, &opts),
+            focused_diff(diff, &opts).expect("renders"),
             case["focused"].as_str().unwrap_or_default(),
             "focused output of {name}"
         );
         assert_eq!(
-            focused_stats(diff, &opts),
+            focused_stats(diff, &opts).expect("counts"),
             case["stats"].as_str().unwrap_or_default(),
             "stats of {name}"
         );
 
-        let files = analyze(&parse_diff(diff), &opts);
+        let files = analyze(&parse_diff(diff).expect("parses"), &opts).expect("analyzes");
         let want = case["rows"].as_array().expect("rows is an array");
 
         assert_eq!(files.len(), want.len(), "file count of {name}");
@@ -150,7 +150,8 @@ fn matches_typescript_on_every_case() {
                 f,
                 opts.max_whole_file_lines.unwrap_or(20),
                 opts.context.unwrap_or(2),
-            );
+            )
+            .expect("side rows");
 
             assert_eq!(got, expected_rows(w), "side rows of {} in {name}", f.path);
         }

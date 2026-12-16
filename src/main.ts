@@ -98,7 +98,6 @@ Setup
                                                 through the recent ones
   overbridge diff-viewer [--ws name] [--pane]   the tab's diff column (--pane: q refreshes, never closes) and the diff overlay (D): a file list beside one scrolling side-by-side diff (--pane: the diff alone, inline); the list jumps to a file;
                                                 v focused/full, s summary, c relaxed context, t turn/branch, q closes
-  overbridge sync                            fetch every bare repo
   overbridge sidebar [--ws name|@tab]           tab sidebar pane (run by the generated layout)
   overbridge serve                              the one long-running process that owns network refreshes and the shared
                                         cache; panels and hooks start it on demand, it exits when idle, and each
@@ -284,7 +283,7 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge pr context [repo] [--pr n] [--fresh] [--full] [--json]   the PR's context bundle (unresolved threads with text and hunk, reviews,
                                         failing checks with a log tail, conflict facts) from the server's cache, with its age;
                                         read-only, --fresh reads GitHub again
-  overbridge pr-checks [repo] [--pr n]          the PR's checks as gh pr checks --json name,state,bucket,link,
+  overbridge pr checks [repo] [--pr n]          the PR's checks as gh pr checks --json name,state,bucket,link,
                                         from the server's shared PR read (falls back to gh with no server)
   overbridge gh issues <n>... [--repo r]        issues and PRs together in ONE GraphQL call, from the server's shared cache (says its age;
         [--fields a,b] [--json] [--fresh]       --fresh reads live). Also: gh pr-state [n]..., gh linked <n>..., gh prs --head b.../--search q,
@@ -781,12 +780,6 @@ async function runCommand(argv: string[]): Promise<number> {
       return modsCommand(rest);
     }
 
-    case "silence": {
-      const { silenceCommand } = await import("./silence-cmd");
-      await silenceCommand(rest);
-      break;
-    }
-
     case "top": {
       const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const } });
 
@@ -811,9 +804,6 @@ async function runCommand(argv: string[]): Promise<number> {
       break;
     }
 
-    case "sync":
-      cmd.sync();
-      break;
     case "new": {
       const { values, positionals } = opts(rest, { repo: { type: "string", short: "r", multiple: true }, agent: { type: "string" } });
       cmd.newWorkspace(positionals[0], values.repo ?? [], undefined, agentFlag(values.agent));
@@ -937,6 +927,14 @@ async function runCommand(argv: string[]): Promise<number> {
     }
 
     case "pr": {
+      if (rest[0] === "checks" && !(await import("./config")).loadRepos()["checks"]) {
+        const { values, positionals } = opts(rest.slice(1), { ...ws, pr: { type: "string" as const } });
+        const target = cmd.prChecksTarget(positionals[0], values.pr, values.ws);
+        const { prChecks, defaultPrChecksDeps } = await import("./pr-checks-run");
+
+        return prChecks(target, defaultPrChecksDeps());
+      }
+
       if (rest[0] === "context" && !(await import("./config")).loadRepos()["context"]) {
         const { values, positionals } = opts(rest.slice(1), { ...ws, pr: { type: "string" as const }, fresh: { type: "boolean" as const }, full: { type: "boolean" as const }, json: { type: "boolean" as const } });
         const target = cmd.prChecksTarget(positionals[0], values.pr, values.ws);
@@ -1024,12 +1022,6 @@ async function runCommand(argv: string[]): Promise<number> {
       return stackCommand(rest);
     }
 
-    case "skills": {
-      const { skillsCommand } = await import("./skills-cmd");
-
-      return skillsCommand(rest);
-    }
-
     case "request": {
       const { requestCommand } = await import("./request-cmd");
 
@@ -1064,14 +1056,6 @@ async function runCommand(argv: string[]): Promise<number> {
       const { ghMain } = await import("./gh-bulk-run");
 
       return ghMain(rest);
-    }
-
-    case "pr-checks": {
-      const { values, positionals } = opts(rest, { ...ws, pr: { type: "string" as const } });
-      const target = cmd.prChecksTarget(positionals[0], values.pr, values.ws);
-      const { prChecks, defaultPrChecksDeps } = await import("./pr-checks-run");
-
-      return prChecks(target, defaultPrChecksDeps());
     }
 
     case "up": {

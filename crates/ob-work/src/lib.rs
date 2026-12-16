@@ -13,9 +13,14 @@ pub mod ahead;
 pub mod gh;
 pub mod git;
 pub mod phase;
+pub mod silence;
+mod registry;
 pub mod skill;
 mod stack_verify;
+mod skills;
 pub mod whoami;
+
+pub use skills::run as skills_lint;
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const ROUTES: &[&[&str]] = &[
@@ -26,6 +31,9 @@ pub const ROUTES: &[&[&str]] = &[
     &["prereqs"],
     &["skill"],
     &["stack", "verify"],
+    &["silence"],
+    &["init"],
+    &["repo", "add"],
 ];
 
 /// How a command ended.
@@ -81,6 +89,9 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["whoami"] => whoami::run(env, io),
+        ["silence", rest @ ..] => silence::run(env, server, rest, io),
+        ["init", rest @ ..] => registry::init(env, rest, io),
+        ["repo", "add", rest @ ..] => registry::repo_add(env, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
         ["prereqs"] => {
@@ -111,8 +122,11 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, so its answer is not fixed
-        for route in ROUTES.iter().filter(|r| **r != ["prereqs"]) {
+        // prereqs reads the machine's skills folders, so its answer is not fixed; silence is served in Rust only, so it never falls back
+        for route in ROUTES
+            .iter()
+            .filter(|r| **r != ["prereqs"] && **r != ["silence"])
+        {
             let args: Vec<String> = route.iter().map(|w| (*w).to_owned()).collect();
 
             assert_eq!(run(&env, &args, &mut io), Exit::Fallback, "{route:?}");

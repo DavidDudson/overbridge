@@ -345,7 +345,7 @@ export function pressureMessage(action: Extract<PressureAction, { victim: Victim
   const local = v.kind !== VictimKind.Other;
 
   const next = local
-    ? `Do not rerun it locally. Push and let CI run it (overbridge pr-checks), or ask the user with AskUserQuestion for permission to rerun it locally. Once the machine is calm you may queue it again with: ${rerun}`
+    ? `Do not rerun it locally. Push and let CI run it (overbridge pr checks), or ask the user with AskUserQuestion for permission to rerun it locally. Once the machine is calm you may queue it again with: ${rerun}`
     : "This is not a check, so tell the user with AskUserQuestion: give them the command, its size and these options: leave it stopped, rerun it later, or run it elsewhere.";
 
   if (action.type === "pause" && v.kind === VictimKind.Idle) {
@@ -353,11 +353,11 @@ export function pressureMessage(action: Extract<PressureAction, { victim: Victim
   }
 
   if (action.type === "pause") {
-    return `overbridge paused this workspace because ${why}; ${what} was the heaviest of it. Its checks and apps were stopped and its agent closed, with nothing unsaved. It thaws by itself when the machine is calm, and at the latest after ${a.sleepMaxSeconds}s: read this handoff, then do not start heavy work locally at once (push and use overbridge pr-checks).`;
+    return `overbridge paused this workspace because ${why}; ${what} was the heaviest of it. Its checks and apps were stopped and its agent closed, with nothing unsaved. It thaws by itself when the machine is calm, and at the latest after ${a.sleepMaxSeconds}s: read this handoff, then do not start heavy work locally at once (push and use overbridge pr checks).`;
   }
 
   if (action.type === "sleep") {
-    return `overbridge paused ${what} because ${why}. It is stopped (SIGSTOP), not killed: it resumes by itself when the machine is calm, and at the latest after ${a.sleepMaxSeconds}s. Do not start more heavy work locally meanwhile. ${local ? `If it is a check you can wait, or push and use CI (overbridge pr-checks).` : next}`;
+    return `overbridge paused ${what} because ${why}. It is stopped (SIGSTOP), not killed: it resumes by itself when the machine is calm, and at the latest after ${a.sleepMaxSeconds}s. Do not start more heavy work locally meanwhile. ${local ? `If it is a check you can wait, or push and use CI (overbridge pr checks).` : next}`;
   }
 
   return `overbridge killed ${what} because ${why}. ${next}`;

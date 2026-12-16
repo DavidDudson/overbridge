@@ -168,6 +168,6 @@ export function reclaimMessage(h: Hog, samples: number, passSeconds: number): st
 
   return (
     `overbridge reclaimed this machine: this workspace alone held ${what} for ${samples * passSeconds}s, so overbridge force-stopped its build/test processes (${h.roots.reduce((n, r) => n + r.procs, 0)} processes: ${killed}). ` +
-    "Do not rerun it locally. Push and use CI for the result (overbridge pr-checks), or ask the user with AskUserQuestion for permission to rerun it."
+    "Do not rerun it locally. Push and use CI for the result (overbridge pr checks), or ask the user with AskUserQuestion for permission to rerun it."
   );
 }

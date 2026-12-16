@@ -209,7 +209,7 @@ const HELP_CASES: &[(&[&str], &str)] = &[
 fn help_and_native_tools_print_what_typescript_prints() {
     for (args, file) in HELP_CASES {
         let Outcome::Done(text) = want(file) else {
-            unreachable!()
+            panic!("{file} is not a finished outcome")
         };
 
         if args.starts_with(&["native-tools"]) {

@@ -1,11 +1,9 @@
 //! The mini diff, its side-by-side rows and the marker that stands for a hidden block.
 
-use std::sync::LazyLock;
-
-use regex::Regex;
-
+use crate::error::DiffError;
 use crate::js::{OrdMap, indent_of, strip_cr, trim};
 use crate::lexer::{self, Lang, is_star_line};
+use crate::patterns::{Patterns, patterns};
 use crate::types::{
     AnalyzedFile, AnalyzedHunk, Change, FileStatus, FocusOptions, Noise, Part, changes,
     count_changed_lines,
@@ -24,36 +22,17 @@ const RESET: &str = "\x1b[0m";
 const CONTEXT_LINES: usize = 2;
 const MAX_TARGETS: usize = 4;
 
-#[expect(
-    clippy::expect_used,
-    reason = "literal patterns covered by the render tests"
-)]
-static IMPORT_QUOTED: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"['"<]([^'">]+)['">]"#).expect("literal pattern compiles"));
-
-#[expect(
-    clippy::expect_used,
-    reason = "literal patterns covered by the render tests"
-)]
-static IMPORT_WORD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?-u:\b)(?:from|import|use|using|include)\s+([A-Za-z0-9_.:]+)")
-        .expect("literal pattern compiles")
-});
-
-#[expect(
-    clippy::expect_used,
-    reason = "literal patterns covered by the render tests"
-)]
-static CLOSERS_ONLY: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[)\]}>,;\s]+$").expect("literal pattern compiles"));
-
 /// The module an import line names, else the line itself; used to say what an imports change added.
-pub fn import_target(line: &str) -> String {
-    if let Some(m) = IMPORT_QUOTED.captures(line).and_then(|c| c.get(1)) {
+pub fn import_target(line: &str) -> Result<String, DiffError> {
+    Ok(target_of(patterns()?, line))
+}
+
+fn target_of(p: &Patterns, line: &str) -> String {
+    if let Some(m) = p.import_quoted.captures(line).and_then(|c| c.get(1)) {
         return m.as_str().to_owned();
     }
 
-    if let Some(m) = IMPORT_WORD.captures(line).and_then(|c| c.get(1)) {
+    if let Some(m) = p.import_word.captures(line).and_then(|c| c.get(1)) {
         return m.as_str().to_owned();
     }
     let t = trim(line);
@@ -70,13 +49,13 @@ pub fn show_file(f: &AnalyzedFile) -> bool {
     f.noise.is_none() && (f.binary || changes(f).any(is_signal) || f.hunks.is_empty())
 }
 
-fn unique(lines: &[String]) -> Vec<String> {
+fn unique(p: &Patterns, lines: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
 
     for t in lines
         .iter()
         .filter(|l| !trim(l).is_empty())
-        .map(|l| import_target(l))
+        .map(|l| target_of(p, l))
     {
         if !out.contains(&t) {
             out.push(t);
@@ -87,10 +66,10 @@ fn unique(lines: &[String]) -> Vec<String> {
 }
 
 /// `⋯ imports +zod −lodash`: what a hidden block was, short enough to scan.
-fn marker(c: &Change, kind: Noise) -> String {
+fn marker(p: &Patterns, c: &Change, kind: Noise) -> String {
     if kind == Noise::Imports {
-        let gone = unique(&c.removed);
-        let came = unique(&c.added);
+        let gone = unique(p, &c.removed);
+        let came = unique(p, &c.added);
         let net: Vec<String> = came
             .iter()
             .filter(|t| !gone.contains(t))
@@ -157,12 +136,12 @@ fn reflowed(layout: usize) -> String {
     )
 }
 
-fn render_hunk(hunk: &AnalyzedHunk, context: usize) -> Vec<String> {
+fn render_hunk(p: &Patterns, hunk: &AnalyzedHunk, context: usize) -> Vec<String> {
     let mut out = vec![format!("{DIM}{}{RESET}", hunk.header)];
     let total = hunk.parts.len();
 
-    for (i, p) in hunk.parts.iter().enumerate() {
-        match p {
+    for (i, part) in hunk.parts.iter().enumerate() {
+        match part {
             Part::Context(lines) => out.extend(
                 context_edges(lines, i, total, context)
                     .into_iter()
@@ -171,7 +150,7 @@ fn render_hunk(hunk: &AnalyzedHunk, context: usize) -> Vec<String> {
             Part::Change(c) if c.silent => {}
             Part::Change(c) => {
                 if let Some(kind) = c.noise {
-                    out.push(format!("{DIM} {}{RESET}", marker(c, kind)));
+                    out.push(format!("{DIM} {}{RESET}", marker(p, c, kind)));
                     continue;
                 }
                 out.extend(
@@ -197,18 +176,18 @@ fn render_hunk(hunk: &AnalyzedHunk, context: usize) -> Vec<String> {
 
 /// A whole file in at most `max` lines: the top two nesting levels, without imports, comments, closers or blank
 /// lines (declarations, class members, test titles, top keys). A file that fits is returned as is.
-fn outline(lines: &[String], lang: &Lang, max: usize) -> Vec<String> {
+fn outline(p: &Patterns, lines: &[String], lang: &Lang, max: usize) -> Vec<String> {
     if lines.len() <= max {
         return lines.to_vec();
     }
-    let imported = lexer::import_rows(lines, lang);
+    let imported = lexer::import_rows(p, lines, lang);
     let unit = lines
         .iter()
         .filter(|l| !trim(l).is_empty() && indent_of(l) > 0)
         .map(|l| indent_of(l))
         .min();
     let level = |l: &str| unit.map_or(0, |u| indent_of(l) / u);
-    let is_comment = |t: &str| lang.comment.is_match(t) || (lang.block && is_star_line(t));
+    let is_comment = |t: &str| lang.comment(p).is_match(t) || (lang.block && is_star_line(p, t));
     let kept: Vec<String> = lines
         .iter()
         .enumerate()
@@ -216,7 +195,7 @@ fn outline(lines: &[String], lang: &Lang, max: usize) -> Vec<String> {
             !trim(l).is_empty()
                 && !imported.contains(i)
                 && level(l) <= 1
-                && !CLOSERS_ONLY.is_match(l)
+                && !p.closers_only.is_match(l)
                 && !is_comment(trim(l))
         })
         .map(|(_, l)| l.clone())
@@ -260,12 +239,16 @@ fn plural(n: usize) -> &'static str {
 }
 
 /// The mini diff: files with real changes first, then one line per file that was all noise.
+pub fn render_focused(files: &[AnalyzedFile], options: &FocusOptions) -> Result<String, DiffError> {
+    Ok(render_in(patterns()?, files, options))
+}
+
 #[expect(
     clippy::too_many_lines,
     clippy::cognitive_complexity,
     reason = "one pass over the files in the order of the original, so the two stay comparable"
 )]
-pub fn render_focused(files: &[AnalyzedFile], options: &FocusOptions) -> String {
+fn render_in(p: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) -> String {
     if files.is_empty() {
         return String::new();
     }
@@ -354,7 +337,7 @@ pub fn render_focused(files: &[AnalyzedFile], options: &FocusOptions) -> String 
                     }
                 })
                 .collect();
-            let outlined = outline(&lines, lexer::lang_of(&f.path), max_whole);
+            let outlined = outline(p, &lines, lexer::lang_of(&f.path), max_whole);
             body.extend(
                 outlined
                     .iter()
@@ -382,7 +365,7 @@ pub fn render_focused(files: &[AnalyzedFile], options: &FocusOptions) -> String 
                 .iter()
                 .any(|p| matches!(p, Part::Change(c) if is_signal(c)))
             {
-                body.extend(render_hunk(h, context));
+                body.extend(render_hunk(p, h, context));
             } else {
                 for kind in h
                     .parts
@@ -466,11 +449,19 @@ fn side(text: &str, changed: bool) -> SideText {
 /// One file as side-by-side rows with the same cuts as `render_focused`: noise blocks become one-line notes, context is
 /// trimmed to the context length beside a change, a removed run sits beside the added run that replaced it, and a new or
 /// deleted file is outlined down one side. A file with nothing worth reading is a single note.
+pub fn side_rows(
+    f: &AnalyzedFile,
+    max_whole: usize,
+    context: usize,
+) -> Result<Vec<SideRow>, DiffError> {
+    Ok(side_rows_in(patterns()?, f, max_whole, context))
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "one pass in the order of the original, so the two stay comparable"
 )]
-pub fn side_rows(f: &AnalyzedFile, max_whole: usize, context: usize) -> Vec<SideRow> {
+fn side_rows_in(p: &Patterns, f: &AnalyzedFile, max_whole: usize, context: usize) -> Vec<SideRow> {
     let cs: Vec<&Change> = changes(f).collect();
 
     if let Some(kind) = f.noise {
@@ -509,7 +500,7 @@ pub fn side_rows(f: &AnalyzedFile, max_whole: usize, context: usize) -> Vec<Side
                 }
             })
             .collect();
-        let shown = outline(&lines, lexer::lang_of(&f.path), max_whole);
+        let shown = outline(p, &lines, lexer::lang_of(&f.path), max_whole);
         let mut rows: Vec<SideRow> = shown
             .iter()
             .map(|t| {
@@ -565,8 +556,8 @@ pub fn side_rows(f: &AnalyzedFile, max_whole: usize, context: usize) -> Vec<Side
         rows.push(SideRow::Note(h.header.clone()));
         let total = h.parts.len();
 
-        for (i, p) in h.parts.iter().enumerate() {
-            match p {
+        for (i, part) in h.parts.iter().enumerate() {
+            match part {
                 Part::Context(lines) => {
                     rows.extend(
                         context_edges(lines, i, total, context)
@@ -580,7 +571,7 @@ pub fn side_rows(f: &AnalyzedFile, max_whole: usize, context: usize) -> Vec<Side
                 Part::Change(c) if c.silent => {}
                 Part::Change(c) => {
                     if let Some(kind) = c.noise {
-                        rows.push(SideRow::Note(marker(c, kind)));
+                        rows.push(SideRow::Note(marker(p, c, kind)));
                         continue;
                     }
 
@@ -610,6 +601,6 @@ pub fn side_rows(f: &AnalyzedFile, max_whole: usize, context: usize) -> Vec<Side
 }
 
 /// Unified diff text in, mini diff out.
-pub fn focused_diff(diff_text: &str, options: &FocusOptions) -> String {
-    render_focused(&analyze(&parse_diff(diff_text), options), options)
+pub fn focused_diff(diff_text: &str, options: &FocusOptions) -> Result<String, DiffError> {
+    render_focused(&analyze(&parse_diff(diff_text)?, options)?, options)
 }

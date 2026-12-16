@@ -133,7 +133,7 @@ describe("triggers", () => {
     const ci = { kind: TriggerKind.Ci, key: "h", why: "CI failed" };
     expect(promptFor([fb, ci], url)).toStartWith(`/resolve-feedback ${url} (overbridge watch: a bot commented, CI failed`);
     expect(promptFor([conflict, ci], url)).toStartWith("/merge-main (overbridge watch: merge conflict, CI failed");
-    expect(promptFor([ci], url)).toContain("overbridge pr-checks");
+    expect(promptFor([ci], url)).toContain("overbridge pr checks");
   });
 
   test("every task ends at the push, after the digest", () => {

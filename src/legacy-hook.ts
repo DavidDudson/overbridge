@@ -16,7 +16,7 @@ export function legacyHook(which: "hook" | "guard", args: readonly string[]): nu
 
   if (!process.env[FORWARDED]) {
     try {
-      const ran = Bun.spawnSync({ cmd: [process.env.OVERBRIDGE_OB || "ob", which, ...args], env: { ...process.env, [FORWARDED]: "1" }, stdin: "inherit", stdout: "pipe", stderr: "pipe" });
+      const ran = Bun.spawnSync({ cmd: [process.env.OVERBRIDGE_OB || "ob", which, ...args], env: { ...process.env, [FORWARDED]: "1" }, stdin: "inherit", stdout: "pipe", stderr: "pipe", timeout: 30_000 });
       const out = ran.stdout.toString();
       const blocked = which === "guard" && (agy ? ran.exitCode === 0 && out.includes('"decision":"deny"') : ran.exitCode === 2);
 

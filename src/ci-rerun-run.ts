@@ -9,7 +9,7 @@ import { isRecord, run, type RunResult } from "./util";
 
 export type Runner = (cmd: string[], opts?: { cwd?: string }) => RunResult;
 
-/** The fields `gh pr checks` prints, matching `overbridge pr-checks`. */
+/** The fields `gh pr checks` prints, matching `overbridge pr checks`. */
 const GH_FIELDS = "name,state,bucket,link";
 
 /** Where reruns are counted: one small file, keys `<slug>#<pr>@<head>|<check>`. */

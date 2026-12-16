@@ -27,7 +27,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__guard_draft` | `overbridge guard draft` | `proposal`, `?diff`, `?patch` | any |
 | `mcp__overbridge__guard_ls` | `overbridge guard ls` | none | any |
 | `mcp__overbridge__guard_show` | `overbridge guard show` | `proposal` | any |
-| `mcp__overbridge__pr_checks` | `overbridge pr-checks` | `?repo`, `?pr` | any |
+| `mcp__overbridge__pr_checks` | `overbridge pr checks` | `?repo`, `?pr` | any |
 | `mcp__overbridge__checkout` | `overbridge checkout` | `?repo`, `ref` | workspace |
 | `mcp__overbridge__release` | `overbridge release` | `?repo`, `?cleanup`, `?reason`, `?items` | any |
 | `mcp__overbridge__cleanup_mark` | `overbridge cleanup mark` | `?reason`, `?items` | workspace |

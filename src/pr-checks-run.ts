@@ -4,7 +4,7 @@ import type { PrChecksDeps } from "./pr-checks";
 
 export { prChecks } from "./pr-checks";
 
-/** The fields `gh pr checks` prints, matching `overbridge pr-checks`'s own rows. */
+/** The fields `gh pr checks` prints, matching `overbridge pr checks`'s own rows. */
 const GH_FIELDS = "name,state,bucket,link";
 
 /** The real server, `gh` and stdio. */

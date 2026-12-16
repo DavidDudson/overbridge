@@ -65,3 +65,30 @@ fn replays_the_typescript_verdicts() {
         wrong.join("\n")
     );
 }
+
+fn bash(command: &str) -> HookInput {
+    serde_json::from_value(serde_json::json!({
+        "hook_event_name": "PreToolUse",
+        "cwd": "/w",
+        "tool_name": "Bash",
+        "tool_input": { "command": command }
+    }))
+    .unwrap()
+}
+
+#[test]
+fn orchestrator_may_read_pr_checks_but_not_other_pr_actions() {
+    let ctx = ctx_of(&serde_json::json!({ "root": "/w", "home": "/home/u" }));
+
+    assert_eq!(
+        check_orchestrator(&bash("overbridge pr checks --pr 7"), &ctx),
+        Verdict::Allow
+    );
+
+    for blocked in ["overbridge pr reply T1", "overbridge pr-checks"] {
+        assert!(
+            matches!(check_orchestrator(&bash(blocked), &ctx), Verdict::Block(_)),
+            "{blocked} should be blocked"
+        );
+    }
+}
