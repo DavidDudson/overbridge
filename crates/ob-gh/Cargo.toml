@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 jiff.workspace = true
+ob-fs = { path = "../ob-fs" }
 regex.workspace = true
 reqwest.workspace = true
 serde.workspace = true

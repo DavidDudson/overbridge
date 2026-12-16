@@ -152,16 +152,8 @@ fn load_ring(meta: &Path) -> DeliveryRing {
 fn save_ring(meta: &Path, ring: &mut DeliveryRing, now: i64) -> std::io::Result<()> {
     std::fs::create_dir_all(meta)?;
     let path = deliveries_path(meta);
-    let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
     let text = format!("{}\n", ring.to_json(now));
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&tmp)?;
-    file.write_all(text.as_bytes())?;
-    std::fs::rename(&tmp, &path)
+    ob_fs::write_atomic_mode(&path, text.as_bytes(), 0o600).map_err(Into::into)
 }
 
 /// Append one hint to `<meta>/watch-hints.jsonl` (0600), as one write so a reader never sees half a line.

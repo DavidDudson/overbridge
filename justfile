@@ -25,7 +25,8 @@ lint-skills:
     bun src/cli.ts skills lint plugin plugin-review
 
 lint-config:
-    bun test/run.ts {{config_tests}}
+    cargo build --locked -p ob-hook
+    OVERBRIDGE_HOOK_BIN="$PWD/target/debug/ob-hook" bun test/run.ts {{config_tests}}
 
 typecheck:
     bun run typecheck

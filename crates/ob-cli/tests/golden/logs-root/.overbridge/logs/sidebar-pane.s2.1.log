@@ -1,0 +1,2 @@
+{"ts":"2026-01-03T00:00:00.000Z","level":"warn","component":"sidebar-pane","pid":1,"session":"s","build":"t","msg":"redraw lag"}
+{"ts":"2026-01-03T00:00:01.000Z","level":"info","component":"sidebar-pane","pid":1,"session":"s","build":"t","msg":"resized"}

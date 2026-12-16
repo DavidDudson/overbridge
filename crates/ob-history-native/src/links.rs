@@ -5,8 +5,7 @@
 //! entry of the wrong type, say, where TypeScript throws and the caller falls back to the snapshot) is `None`, so the
 //! TypeScript command answers.
 
-use std::io::Write as _;
-use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 
 use serde::Deserialize;
@@ -733,25 +732,8 @@ pub(crate) fn write_snapshot(meta: &Path, ws: &str, links: &Value) -> std::io::R
         .mode(0o700)
         .create(&dir)?;
     let file = dir.join(format!("{}.json", safe(ws)));
-    let tmp = dir.join(format!("{}.json.{}.tmp", safe(ws), std::process::id()));
-    let mut out = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&tmp)?;
-
     let text = serde_json::to_string(links)?;
-    let done = out
-        .write_all(text.as_bytes())
-        .and_then(|()| std::fs::rename(&tmp, file));
-
-    drop(out);
-    if done.is_err() {
-        std::fs::remove_file(&tmp).unwrap_or_default();
-    }
-
-    done
+    ob_fs::write_atomic_mode(&file, text.as_bytes(), 0o600).map_err(Into::into)
 }
 
 /// `ownerRepo`: `owner/name` of a GitHub remote URL (ssh or https).

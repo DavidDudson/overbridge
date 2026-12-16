@@ -1,0 +1,3 @@
+cli            1 files       2 KB  last write 0s ago
+server         2 files       1 KB  last write 0s ago
+sidebar-pane   1 files       0 KB  last write 0s ago

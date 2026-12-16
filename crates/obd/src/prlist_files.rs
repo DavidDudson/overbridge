@@ -53,7 +53,7 @@ pub fn take_hints(meta: &Path, now: u64) -> usize {
     let live = hints_path(meta);
     let taken = taken_path(meta);
     let fresh = meta.join(format!("watch-hints.jsonl.{}.new", std::process::id()));
-    if std::fs::rename(&live, &fresh).is_ok()
+    if ob_fs::move_path(&live, &fresh).is_ok()
         && let Ok(text) = std::fs::read_to_string(&fresh)
     {
         let _kept = append(&taken, &text).is_ok();

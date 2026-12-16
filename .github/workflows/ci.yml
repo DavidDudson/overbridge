@@ -51,6 +51,8 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           just: "true"
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
       - run: just lint-config
 
   typecheck:

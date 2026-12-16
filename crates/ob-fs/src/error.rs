@@ -48,6 +48,15 @@ pub enum FsError {
     Lock(#[from] LockError),
 }
 
+impl From<FsError> for io::Error {
+    fn from(error: FsError) -> Self {
+        match error {
+            FsError::Io { source, .. } => source,
+            other => Self::other(other),
+        }
+    }
+}
+
 impl FsError {
     /// A closure that wraps an I/O error with the path it came from.
     pub(crate) fn io(path: &Path) -> impl FnOnce(io::Error) -> Self + '_ {

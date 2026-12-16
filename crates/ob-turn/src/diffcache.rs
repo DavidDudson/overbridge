@@ -4,8 +4,7 @@
 
 use std::fmt::Write as _;
 use std::fs;
-use std::io::Write as _;
-use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -71,28 +70,11 @@ pub fn read_cached_diff(meta: &Path, base: &str, target: &str, context: u32) -> 
 /// Keep the diff of two trees; best effort, an atomic rename so a reader never sees half a file.
 pub fn write_cached_diff(meta: &Path, base: &str, target: &str, context: u32, text: &str) {
     let file = file_of(meta, base, target, context);
-    let mut tmp = file.as_os_str().to_owned();
-    tmp.push(format!(".{}.tmp", std::process::id()));
-    let tmp = PathBuf::from(tmp);
-
-    let written = fs::DirBuilder::new()
+    let dir = fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
-        .create(turn_diff_dir(meta))
-        .and_then(|()| {
-            fs::OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(true)
-                .mode(0o600)
-                .open(&tmp)
-        })
-        .and_then(|mut f| f.write_all(text.as_bytes()))
-        .and_then(|()| fs::rename(&tmp, &file));
-
-    if written.is_err() {
-        fs::remove_file(&tmp).unwrap_or_default();
-    }
+        .create(turn_diff_dir(meta));
+    let _written = dir.is_ok() && ob_fs::write_atomic_mode(&file, text.as_bytes(), 0o600).is_ok();
 }
 
 /// Drop every cached diff last written more than `max_age` before `now`.

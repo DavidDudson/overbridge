@@ -95,9 +95,7 @@ pub fn read_pressure(meta: &Path) -> PressureState {
 }
 
 fn write_atomic(file: &Path, text: &str) -> std::io::Result<()> {
-    let tmp = file.with_extension(format!("json.{}.tmp", std::process::id()));
-    fs::write(&tmp, text)?;
-    fs::rename(&tmp, file)
+    ob_fs::write_atomic(file, text.as_bytes()).map_err(Into::into)
 }
 
 pub fn write_pressure(meta: &Path, state: &PressureState) -> std::io::Result<()> {

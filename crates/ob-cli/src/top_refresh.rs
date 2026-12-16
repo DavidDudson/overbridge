@@ -258,15 +258,7 @@ fn now_ms() -> Option<String> {
 /// Write `text` through a temp file and a rename, as `writeFileAtomic` does; None when it fails.
 fn write_atomic(file: &Path, text: &str) -> Option<()> {
     std::fs::create_dir_all(file.parent()?).ok()?;
-    let mut tmp = file.as_os_str().to_owned();
-    tmp.push(format!(".{}.rs.tmp", std::process::id()));
-    let tmp = std::path::PathBuf::from(tmp);
-
-    if std::fs::write(&tmp, text).is_err() || std::fs::rename(&tmp, file).is_err() {
-        drop(std::fs::remove_file(&tmp));
-
-        return None;
-    }
+    ob_fs::write_atomic(file, text.as_bytes()).ok()?;
 
     Some(())
 }

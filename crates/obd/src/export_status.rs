@@ -3,8 +3,7 @@
 //! that module's `statusAfterSuccess` and `statusAfterFailure` printed.
 
 use std::fs;
-use std::io::Write as _;
-use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -148,16 +147,7 @@ pub fn write_status(file: &Path, status: &Status) -> std::io::Result<()> {
             .mode(0o700)
             .create(dir)?;
     }
-    let tmp = file.with_extension(format!("json.{}.tmp", std::process::id()));
-    let mut out = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&tmp)?;
-    out.write_all(serde_json::to_string(status)?.as_bytes())?;
-    drop(out);
-    fs::rename(&tmp, file)
+    ob_fs::write_atomic_mode(file, serde_json::to_string(status)?.as_bytes(), 0o600).map_err(Into::into)
 }
 
 #[cfg(test)]

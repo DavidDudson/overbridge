@@ -2,8 +2,8 @@
 //! and each workspace's links, writes the lines by rename (or to stdout with `--out -`), and for a full export by hand records
 //! `<meta>/export/status.json` so the live export's reader sees it.
 
-use std::io::{Read as _, Write as _};
-use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+use std::io::Read;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -103,27 +103,7 @@ fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
             .mode(0o700)
             .create(dir)?;
     }
-    let mut tmp = path.as_os_str().to_owned();
-
-    tmp.push(format!(".{}.tmp", std::process::id()));
-    let tmp = PathBuf::from(tmp);
-    let mut out = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&tmp)?;
-
-    let done = out
-        .write_all(text.as_bytes())
-        .and_then(|()| std::fs::rename(&tmp, path));
-
-    drop(out);
-    if done.is_err() {
-        std::fs::remove_file(&tmp).unwrap_or_default();
-    }
-
-    done
+    ob_fs::write_atomic_mode(path, text.as_bytes(), 0o600).map_err(Into::into)
 }
 
 /// `statusAfterSuccess` written over what `status.json` says now: a manual full export replaces the live file, so its status must say so.

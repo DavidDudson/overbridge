@@ -442,17 +442,8 @@ impl std::fmt::Debug for RecordDeps<'_> {
 }
 
 fn write_state(file: &Path, state: &RecordState) -> std::io::Result<()> {
-    let tmp = file.with_extension(format!("json.{}.tmp", std::process::id()));
-    let mut out = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&tmp)?;
-    out.write_all(serde_json::to_string(state)?.as_bytes())?;
-    out.write_all(b"\n")?;
-    drop(out);
-    fs::rename(&tmp, file)
+    let text = format!("{}\n", serde_json::to_string(state)?);
+    ob_fs::write_atomic_mode(file, text.as_bytes(), 0o600).map_err(Into::into)
 }
 
 /// Append this snapshot's samples when an interval has passed since the last. Returns whether it did.
