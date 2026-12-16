@@ -1,4 +1,4 @@
-//! What a Bash command wrote to GitHub that `overbridge gh`'s cache may hold (`ghWrites`, `src/gh-writes.ts`).
+//! What a Bash command wrote to GitHub that `overbridge gh`'s cache may hold.
 
 use std::sync::LazyLock;
 
