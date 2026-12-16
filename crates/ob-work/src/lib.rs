@@ -40,6 +40,14 @@ pub struct Io<'a> {
     pub err: &'a mut dyn Write,
 }
 
+impl std::fmt::Debug for Io<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Io")
+            .field("now_ms", &self.now_ms)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Run `args` (the words from the command name on).
 pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Exit {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
