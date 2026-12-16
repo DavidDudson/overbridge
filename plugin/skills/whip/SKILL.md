@@ -31,7 +31,6 @@ try to work around the guard.
 ## 1. Inventory
 
 ```sh
-overbridge sync                      # fetch every bare repo, so origin/<default> is current
 overbridge status --all --json       # ws, agent, repo, branch (claim), pr, head, dirty, stack, proposals
 overbridge repo ls                   # repo name → URL; take OWNER/REPO from the URL
 ```

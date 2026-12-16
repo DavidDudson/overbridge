@@ -19,12 +19,13 @@ fn main() -> Result<(), String> {
     let mut times: Vec<f64> = (0..RUNS)
         .map(|_| {
             let start = Instant::now();
-            let files = analyze(&parse_diff(&text), &options);
+            let files = parse_diff(&text).and_then(|data| analyze(&data, &options));
             std::hint::black_box(&files);
 
-            start.elapsed().as_secs_f64() * 1000.0
+            files.map(|_| start.elapsed().as_secs_f64() * 1000.0)
         })
-        .collect();
+        .collect::<Result<_, _>>()
+        .map_err(|entry: ob_diff::DiffError| entry.to_string())?;
 
     times.sort_by(f64::total_cmp);
     let (p50, p95) = (times[RUNS / 2], times[RUNS * 95 / 100]);

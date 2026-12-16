@@ -1,11 +1,9 @@
 //! The mini diff, its side-by-side rows and the marker that stands for a hidden block.
 
-use std::sync::LazyLock;
-
-use regex::Regex;
-
+use crate::error::DiffError;
 use crate::js::{OrdMap, indent_of, strip_cr, trim};
 use crate::lexer::{self, Lang, is_star_line};
+use crate::patterns::{Patterns, patterns};
 use crate::types::{
     AnalyzedFile, AnalyzedHunk, Change, FileStatus, FocusOptions, Noise, Part, changes,
     count_changed_lines,
@@ -24,41 +22,22 @@ const RESET: &str = "\x1b[0m";
 const CONTEXT_LINES: usize = 2;
 const MAX_TARGETS: usize = 4;
 
-#[expect(
-    clippy::expect_used,
-    reason = "literal patterns covered by the render tests"
-)]
-static IMPORT_QUOTED: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"['"<]([^'">]+)['">]"#).expect("literal pattern compiles"));
-
-#[expect(
-    clippy::expect_used,
-    reason = "literal patterns covered by the render tests"
-)]
-static IMPORT_WORD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?-u:\b)(?:from|import|use|using|include)\s+([A-Za-z0-9_.:]+)")
-        .expect("literal pattern compiles")
-});
-
-#[expect(
-    clippy::expect_used,
-    reason = "literal patterns covered by the render tests"
-)]
-static CLOSERS_ONLY: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[)\]}>,;\s]+$").expect("literal pattern compiles"));
-
 /// The module an import line names, else the line itself; used to say what an imports change added.
-pub fn import_target(line: &str) -> String {
-    if let Some(found) = IMPORT_QUOTED.captures(line).and_then(|ch| ch.get(1)) {
-        return found.as_str().to_owned();
+pub fn import_target(line: &str) -> Result<String, DiffError> {
+    Ok(target_of(patterns()?, line))
+}
+
+fn target_of(pred: &Patterns, line: &str) -> String {
+    if let Some(msg) = pred.import_quoted.captures(line).and_then(|ch| ch.get(1)) {
+        return msg.as_str().to_owned();
     }
 
-    if let Some(found) = IMPORT_WORD.captures(line).and_then(|ch| ch.get(1)) {
-        return found.as_str().to_owned();
+    if let Some(msg) = pred.import_word.captures(line).and_then(|ch| ch.get(1)) {
+        return msg.as_str().to_owned();
     }
-    let text = trim(line);
+    let ticket = trim(line);
 
-    text.strip_suffix(',').unwrap_or(text).to_owned()
+    ticket.strip_suffix(',').unwrap_or(ticket).to_owned()
 }
 
 fn is_signal(ch: &Change) -> bool {
@@ -70,16 +49,16 @@ pub fn show_file(file: &AnalyzedFile) -> bool {
     file.noise.is_none() && (file.binary || changes(file).any(is_signal) || file.hunks.is_empty())
 }
 
-fn unique(lines: &[String]) -> Vec<String> {
+fn unique(pred: &Patterns, lines: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
 
-    for text in lines
+    for ticket in lines
         .iter()
-        .filter(|line| !trim(line).is_empty())
-        .map(|line| import_target(line))
+        .filter(|label| !trim(label).is_empty())
+        .map(|label| target_of(pred, label))
     {
-        if !out.contains(&text) {
-            out.push(text);
+        if !out.contains(&ticket) {
+            out.push(ticket);
         }
     }
 
@@ -87,18 +66,18 @@ fn unique(lines: &[String]) -> Vec<String> {
 }
 
 /// `⋯ imports +zod −lodash`: what a hidden block was, short enough to scan.
-fn marker(ch: &Change, kind: Noise) -> String {
+fn marker(pred: &Patterns, ch: &Change, kind: Noise) -> String {
     if kind == Noise::Imports {
-        let gone = unique(&ch.removed);
-        let came = unique(&ch.added);
+        let gone = unique(pred, &ch.removed);
+        let came = unique(pred, &ch.added);
         let net: Vec<String> = came
             .iter()
-            .filter(|text| !gone.contains(text))
-            .map(|text| format!("+{text}"))
+            .filter(|ticket| !gone.contains(ticket))
+            .map(|ticket| format!("+{ticket}"))
             .chain(
                 gone.iter()
-                    .filter(|text| !came.contains(text))
-                    .map(|text| format!("\u{2212}{text}")),
+                    .filter(|ticket| !came.contains(ticket))
+                    .map(|ticket| format!("\u{2212}{ticket}")),
             )
             .collect();
 
@@ -124,7 +103,7 @@ fn marker(ch: &Change, kind: Noise) -> String {
         "\u{22ef} {kind}{} +{} \u{2212}{}",
         ch.note
             .as_ref()
-            .map_or_else(String::new, |name| format!(" {name}")),
+            .map_or_else(String::new, |num| format!(" {num}")),
         ch.added.len(),
         ch.removed.len()
     )
@@ -157,32 +136,32 @@ fn reflowed(layout: usize) -> String {
     )
 }
 
-fn render_hunk(hunk: &AnalyzedHunk, context: usize) -> Vec<String> {
+fn render_hunk(pred: &Patterns, hunk: &AnalyzedHunk, context: usize) -> Vec<String> {
     let mut out = vec![format!("{DIM}{}{RESET}", hunk.header)];
     let total = hunk.parts.len();
 
-    for (idx, path) in hunk.parts.iter().enumerate() {
-        match path {
+    for (idx, part) in hunk.parts.iter().enumerate() {
+        match part {
             Part::Context(lines) => out.extend(
                 context_edges(lines, idx, total, context)
                     .into_iter()
-                    .map(|line| format!(" {}", strip_cr(line))),
+                    .map(|label| format!(" {}", strip_cr(label))),
             ),
             Part::Change(ch) if ch.silent => {}
             Part::Change(ch) => {
                 if let Some(kind) = ch.noise {
-                    out.push(format!("{DIM} {}{RESET}", marker(ch, kind)));
+                    out.push(format!("{DIM} {}{RESET}", marker(pred, ch, kind)));
                     continue;
                 }
                 out.extend(
                     ch.removed
                         .iter()
-                        .map(|line| format!("{RED}-{}{RESET}", strip_cr(line))),
+                        .map(|label| format!("{RED}-{}{RESET}", strip_cr(label))),
                 );
                 out.extend(
                     ch.added
                         .iter()
-                        .map(|line| format!("{GREEN}+{}{RESET}", strip_cr(line))),
+                        .map(|label| format!("{GREEN}+{}{RESET}", strip_cr(label))),
                 );
 
                 if ch.layout > 0 {
@@ -197,29 +176,31 @@ fn render_hunk(hunk: &AnalyzedHunk, context: usize) -> Vec<String> {
 
 /// A whole file in at most `max` lines: the top two nesting levels, without imports, comments, closers or blank
 /// lines (declarations, class members, test titles, top keys). A file that fits is returned as is.
-fn outline(lines: &[String], lang: &Lang, max: usize) -> Vec<String> {
+fn outline(pred: &Patterns, lines: &[String], lang: &Lang, max: usize) -> Vec<String> {
     if lines.len() <= max {
         return lines.to_vec();
     }
-    let imported = lexer::import_rows(lines, lang);
+    let imported = lexer::import_rows(pred, lines, lang);
     let unit = lines
         .iter()
-        .filter(|line| !trim(line).is_empty() && indent_of(line) > 0)
-        .map(|line| indent_of(line))
+        .filter(|label| !trim(label).is_empty() && indent_of(label) > 0)
+        .map(|label| indent_of(label))
         .min();
-    let level = |line: &str| unit.map_or(0, |url| indent_of(line) / url);
-    let is_comment = |text: &str| lang.comment.is_match(text) || (lang.block && is_star_line(text));
+    let level = |label: &str| unit.map_or(0, |user| indent_of(label) / user);
+    let is_comment = |ticket: &str| {
+        lang.comment(pred).is_match(ticket) || (lang.block && is_star_line(pred, ticket))
+    };
     let kept: Vec<String> = lines
         .iter()
         .enumerate()
-        .filter(|(idx, line)| {
-            !trim(line).is_empty()
+        .filter(|(idx, label)| {
+            !trim(label).is_empty()
                 && !imported.contains(idx)
-                && level(line) <= 1
-                && !CLOSERS_ONLY.is_match(line)
-                && !is_comment(trim(line))
+                && level(label) <= 1
+                && !pred.closers_only.is_match(label)
+                && !is_comment(trim(label))
         })
-        .map(|(_, line)| line.clone())
+        .map(|(_, label)| label.clone())
         .collect();
 
     if kept.is_empty() {
@@ -254,22 +235,26 @@ fn file_name(file: &AnalyzedFile) -> String {
 pub(crate) fn tally(kinds: &OrdMap<Noise, usize>) -> String {
     kinds
         .iter()
-        .map(|(key, name)| format!("{key} {name}"))
+        .map(|(key, num)| format!("{key} {num}"))
         .collect::<Vec<_>>()
         .join(" \u{b7} ")
 }
 
-fn plural(name: usize) -> &'static str {
-    if name == 1 { "" } else { "s" }
+fn plural(num: usize) -> &'static str {
+    if num == 1 { "" } else { "s" }
 }
 
 /// The mini diff: files with real changes first, then one line per file that was all noise.
+pub fn render_focused(files: &[AnalyzedFile], options: &FocusOptions) -> Result<String, DiffError> {
+    Ok(render_in(patterns()?, files, options))
+}
+
 #[expect(
     clippy::too_many_lines,
     clippy::cognitive_complexity,
     reason = "one pass over the files in the order of the original, so the two stay comparable"
 )]
-pub fn render_focused(files: &[AnalyzedFile], options: &FocusOptions) -> String {
+fn render_in(pred: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) -> String {
     if files.is_empty() {
         return String::new();
     }
@@ -290,7 +275,7 @@ pub fn render_focused(files: &[AnalyzedFile], options: &FocusOptions) -> String 
             let same = file
                 .same_as
                 .as_ref()
-                .map_or_else(String::new, |text| format!(" of {text}"));
+                .map_or_else(String::new, |state| format!(" of {state}"));
             let size = if added + removed > 0 {
                 format!(" +{added} \u{2212}{removed}")
             } else {
@@ -329,7 +314,7 @@ pub fn render_focused(files: &[AnalyzedFile], options: &FocusOptions) -> String 
                     " (renamed from {}{})",
                     file.old_path,
                     file.similarity
-                        .map_or_else(String::new, |text| format!(", {text}%"))
+                        .map_or_else(String::new, |state| format!(", {state}%"))
                 ),
                 other => format!(" ({})", other.as_str()),
             }
@@ -359,11 +344,11 @@ pub fn render_focused(files: &[AnalyzedFile], options: &FocusOptions) -> String 
                     }
                 })
                 .collect();
-            let outlined = outline(&lines, lexer::lang_of(&file.path), max_whole);
+            let outlined = outline(pred, &lines, lexer::lang_of(&file.path), max_whole);
             body.extend(
                 outlined
                     .iter()
-                    .map(|line| format!("{color}{sign}{}{RESET}", strip_cr(line))),
+                    .map(|label| format!("{color}{sign}{}{RESET}", strip_cr(label))),
             );
 
             if lines.len() > outlined.len() {
@@ -382,19 +367,19 @@ pub fn render_focused(files: &[AnalyzedFile], options: &FocusOptions) -> String 
         }
         let mut quiet: OrdMap<Noise, usize> = OrdMap::default();
 
-        for hunk in &file.hunks {
-            if hunk
+        for handle in &file.hunks {
+            if handle
                 .parts
                 .iter()
-                .any(|part| matches!(part, Part::Change(ch) if is_signal(ch)))
+                .any(|pred| matches!(pred, Part::Change(ch) if is_signal(ch)))
             {
-                body.extend(render_hunk(hunk, context));
+                body.extend(render_hunk(pred, handle, context));
             } else {
-                for kind in hunk
+                for kind in handle
                     .parts
                     .iter()
-                    .filter_map(|part| {
-                        if let Part::Change(ch) = part {
+                    .filter_map(|pred| {
+                        if let Part::Change(ch) = pred {
                             Some(ch)
                         } else {
                             None
@@ -431,7 +416,7 @@ pub fn render_focused(files: &[AnalyzedFile], options: &FocusOptions) -> String 
         Vec::new()
     } else {
         std::iter::once(format!("{DIM}collapsed{RESET}"))
-            .chain(collapsed.iter().map(|line| format!("{DIM}{line}{RESET}")))
+            .chain(collapsed.iter().map(|label| format!("{DIM}{label}{RESET}")))
             .chain(std::iter::once(String::new()))
             .collect()
     };
@@ -472,11 +457,24 @@ fn side(text: &str, changed: bool) -> SideText {
 /// One file as side-by-side rows with the same cuts as `render_focused`: noise blocks become one-line notes, context is
 /// trimmed to the context length beside a change, a removed run sits beside the added run that replaced it, and a new or
 /// deleted file is outlined down one side. A file with nothing worth reading is a single note.
+pub fn side_rows(
+    file: &AnalyzedFile,
+    max_whole: usize,
+    context: usize,
+) -> Result<Vec<SideRow>, DiffError> {
+    Ok(side_rows_in(patterns()?, file, max_whole, context))
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "one pass in the order of the original, so the two stay comparable"
 )]
-pub fn side_rows(file: &AnalyzedFile, max_whole: usize, context: usize) -> Vec<SideRow> {
+fn side_rows_in(
+    pred: &Patterns,
+    file: &AnalyzedFile,
+    max_whole: usize,
+    context: usize,
+) -> Vec<SideRow> {
     let cs: Vec<&Change> = changes(file).collect();
 
     if let Some(kind) = file.noise {
@@ -484,7 +482,7 @@ pub fn side_rows(file: &AnalyzedFile, max_whole: usize, context: usize) -> Vec<S
             "{kind}{} (hidden)",
             file.same_as
                 .as_ref()
-                .map_or_else(String::new, |text| format!(" of {text}"))
+                .map_or_else(String::new, |state| format!(" of {state}"))
         ))];
     }
 
@@ -515,18 +513,18 @@ pub fn side_rows(file: &AnalyzedFile, max_whole: usize, context: usize) -> Vec<S
                 }
             })
             .collect();
-        let shown = outline(&lines, lexer::lang_of(&file.path), max_whole);
+        let shown = outline(pred, &lines, lexer::lang_of(&file.path), max_whole);
         let mut rows: Vec<SideRow> = shown
             .iter()
-            .map(|tail| {
+            .map(|ticket| {
                 if added {
                     SideRow::Pair {
                         left: None,
-                        right: Some(side(tail, true)),
+                        right: Some(side(ticket, true)),
                     }
                 } else {
                     SideRow::Pair {
-                        left: Some(side(tail, true)),
+                        left: Some(side(ticket, true)),
                         right: None,
                     }
                 }
@@ -545,17 +543,17 @@ pub fn side_rows(file: &AnalyzedFile, max_whole: usize, context: usize) -> Vec<S
     let mut rows = Vec::new();
     let mut quiet: OrdMap<Noise, usize> = OrdMap::default();
 
-    for hunk in &file.hunks {
-        if !hunk
+    for handle in &file.hunks {
+        if !handle
             .parts
             .iter()
-            .any(|part| matches!(part, Part::Change(ch) if is_signal(ch)))
+            .any(|pred| matches!(pred, Part::Change(ch) if is_signal(ch)))
         {
-            for kind in hunk
+            for kind in handle
                 .parts
                 .iter()
-                .filter_map(|part| {
-                    if let Part::Change(ch) = part {
+                .filter_map(|pred| {
+                    if let Part::Change(ch) = pred {
                         Some(ch)
                     } else {
                         None
@@ -568,30 +566,30 @@ pub fn side_rows(file: &AnalyzedFile, max_whole: usize, context: usize) -> Vec<S
             }
             continue;
         }
-        rows.push(SideRow::Note(hunk.header.clone()));
-        let total = hunk.parts.len();
+        rows.push(SideRow::Note(handle.header.clone()));
+        let total = handle.parts.len();
 
-        for (idx, part) in hunk.parts.iter().enumerate() {
+        for (idx, part) in handle.parts.iter().enumerate() {
             match part {
                 Part::Context(lines) => {
                     rows.extend(context_edges(lines, idx, total, context).into_iter().map(
-                        |line| SideRow::Pair {
-                            left: Some(side(line, false)),
-                            right: Some(side(line, false)),
+                        |label| SideRow::Pair {
+                            left: Some(side(label, false)),
+                            right: Some(side(label, false)),
                         },
                     ));
                 }
                 Part::Change(ch) if ch.silent => {}
                 Part::Change(ch) => {
                     if let Some(kind) = ch.noise {
-                        rows.push(SideRow::Note(marker(ch, kind)));
+                        rows.push(SideRow::Note(marker(pred, ch, kind)));
                         continue;
                     }
 
                     for key in 0..ch.removed.len().max(ch.added.len()) {
                         rows.push(SideRow::Pair {
-                            left: ch.removed.get(key).map(|tail| side(tail, true)),
-                            right: ch.added.get(key).map(|tail| side(tail, true)),
+                            left: ch.removed.get(key).map(|ticket| side(ticket, true)),
+                            right: ch.added.get(key).map(|ticket| side(ticket, true)),
                         });
                     }
 
@@ -614,6 +612,6 @@ pub fn side_rows(file: &AnalyzedFile, max_whole: usize, context: usize) -> Vec<S
 }
 
 /// Unified diff text in, mini diff out.
-pub fn focused_diff(diff_text: &str, options: &FocusOptions) -> String {
-    render_focused(&analyze(&parse_diff(diff_text), options), options)
+pub fn focused_diff(diff_text: &str, options: &FocusOptions) -> Result<String, DiffError> {
+    render_focused(&analyze(&parse_diff(diff_text)?, options)?, options)
 }

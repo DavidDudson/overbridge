@@ -73,12 +73,12 @@ fn run_at(env: &Env, args: &[&str], now_ms: f64) -> Option<String> {
         _ => return None,
     };
 
-    Some(
-        lines
-            .iter()
-            .flat_map(|line| [line.as_str(), "\n"])
-            .collect(),
-    )
+    let mut out = String::new();
+    for left in &lines {
+        out.push_str(left);
+        out.push('\n');
+    }
+    Some(out)
 }
 
 /// `--lines n` (digits only), `--level l` and at most one component; every other shape is a usage error or odd.
@@ -93,7 +93,7 @@ fn parse<'a>(rest: &[&'a str]) -> Option<Opts<'a>> {
             "--lines" | "-n" => {
                 let value = *it.next()?;
 
-                if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+                if value.is_empty() || !value.bytes().all(|second| second.is_ascii_digit()) {
                     return None;
                 }
                 lines = value.parse().unwrap_or(usize::MAX);
@@ -125,7 +125,7 @@ fn component_of(name: &str) -> Option<&str> {
     let (component, session) = rest.rsplit_once('.')?;
 
     (!seq.is_empty()
-        && seq.bytes().all(|byte| byte.is_ascii_digit())
+        && seq.bytes().all(|second| second.is_ascii_digit())
         && !session.is_empty()
         && !component.is_empty())
     .then_some(component)
@@ -175,10 +175,10 @@ fn files_of<'a>(files: &'a [LogFile], component: Option<&str>) -> Option<Vec<&'a
         .filter(|file| component.is_none_or(|ch| ch.is_empty() || file.component == ch))
         .collect();
 
-    mine.sort_by(|arg, byte| byte.mtime_ms.total_cmp(&arg.mtime_ms));
+    mine.sort_by(|arg, second| second.mtime_ms.total_cmp(&arg.mtime_ms));
 
     mine.windows(2)
-        .all(|work| work.first().map(|file| file.mtime_ms) != work.get(1).map(|file| file.mtime_ms))
+        .all(|ws| ws.first().map(|file| file.mtime_ms) != ws.get(1).map(|file| file.mtime_ms))
         .then_some(mine)
 }
 
@@ -192,10 +192,9 @@ fn ls_lines(files: &[LogFile], now_ms: f64) -> Option<Vec<String>> {
     for file in files {
         // letters, digits and "-" in lower case order the same in `localeCompare` as by byte
         if file.component.is_empty()
-            || !file
-                .component
-                .bytes()
-                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+            || !file.component.bytes().all(|second| {
+                second.is_ascii_lowercase() || second.is_ascii_digit() || second == b'-'
+            })
         {
             return None;
         }
@@ -204,7 +203,7 @@ fn ls_lines(files: &[LogFile], now_ms: f64) -> Option<Vec<String>> {
             None => by.push((&file.component, vec![file])),
         }
     }
-    by.sort_by(|arg, byte| arg.0.cmp(byte.0));
+    by.sort_by(|arg, second| arg.0.cmp(second.0));
 
     Some(
         by.iter()
@@ -212,7 +211,7 @@ fn ls_lines(files: &[LogFile], now_ms: f64) -> Option<Vec<String>> {
                 let bytes: u64 = list.iter().map(|file| file.bytes).sum();
                 let last = list
                     .iter()
-                    .fold(f64::MIN, |module, file| module.max(file.mtime_ms));
+                    .fold(f64::MIN, |msg, file| msg.max(file.mtime_ms));
                 // JavaScript's Math.round rounds halves up; toFixed(0) of a multiple of 1/1024 does the same
                 let secs = ((now_ms - last) / 1000.0 + 0.5).floor().max(0.0);
 
@@ -231,18 +230,18 @@ fn level_of(line: &str) -> Option<&str> {
     const KEY: &str = "\"level\":\"";
     let mut from = 0;
 
-    while let Some(index) = line.get(from..)?.find(KEY) {
-        let start = from + index + KEY.len();
+    while let Some(idx) = line.get(from..)?.find(KEY) {
+        let start = from + idx + KEY.len();
         let rest = line.get(start..)?;
         let word = rest
             .bytes()
-            .take_while(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+            .take_while(|second| second.is_ascii_alphanumeric() || *second == b'_')
             .count();
 
         if word > 0 && rest.as_bytes().get(word) == Some(&b'"') {
             return rest.get(..word);
         }
-        from += index + 1;
+        from += idx + 1;
     }
 
     None

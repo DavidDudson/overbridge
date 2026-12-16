@@ -208,7 +208,9 @@ const HELP_CASES: &[(&[&str], &str)] = &[
 #[test]
 fn help_and_native_tools_print_what_typescript_prints() {
     for (args, file) in HELP_CASES {
-        let text = std::fs::read_to_string(golden().join(file)).unwrap();
+        let Outcome::Done(text) = want(file) else {
+            panic!("{file} is not a finished outcome")
+        };
 
         if args.starts_with(&["native-tools"]) {
             assert_eq!(

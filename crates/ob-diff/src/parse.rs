@@ -1,32 +1,17 @@
 //! Reads unified diff text (`git diff`, with or without `-M`) into files. Unknown lines are skipped.
 
-use std::sync::LazyLock;
-
-use regex::Regex;
-
+use crate::error::DiffError;
+use crate::patterns::{Patterns, patterns};
 use crate::types::{DiffLine, FileDiff, FileStatus, Hunk, LineKind};
 
-static HUNK_HEADER: LazyLock<Regex> =
-    LazyLock::new(|| compile(r"^@@ -([0-9]+)(?:,([0-9]+))? \+([0-9]+)(?:,([0-9]+))? @@"));
-
 /// A character that could recolour or hide terminal output (control, bidi, zero-width). A trailing CR stays until render.
-static UNSAFE_CHAR: LazyLock<Regex> = LazyLock::new(|| compile(r"[\p{Cc}\p{Cf}--[\t\r]]"));
-
-#[expect(
-    clippy::expect_used,
-    reason = "both patterns are literals covered by the parse tests"
-)]
-fn compile(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("literal pattern compiles")
-}
-
-fn clean(line: &str) -> String {
-    UNSAFE_CHAR.replace_all(line, "\u{fffd}").into_owned()
+fn clean(pred: &Patterns, line: &str) -> String {
+    pred.unsafe_char.replace_all(line, "\u{fffd}").into_owned()
 }
 
 /// `Number.parseInt(s, 10)`: the leading digits, or nothing.
-fn parse_int(text: &str) -> Option<i64> {
-    let digits: String = text
+fn parse_int(state: &str) -> Option<i64> {
+    let digits: String = state
         .trim_start()
         .chars()
         .take_while(char::is_ascii_digit)
@@ -35,33 +20,33 @@ fn parse_int(text: &str) -> Option<i64> {
     digits.parse().ok()
 }
 
-fn count(found: Option<regex::Match<'_>>) -> i64 {
-    found
-        .and_then(|found| found.as_str().parse().ok())
-        .unwrap_or(1)
+fn count(msg: Option<regex::Match<'_>>) -> i64 {
+    msg.and_then(|msg| msg.as_str().parse().ok()).unwrap_or(1)
 }
 
-fn number(found: Option<regex::Match<'_>>) -> usize {
-    found
-        .and_then(|found| found.as_str().parse().ok())
-        .unwrap_or(0)
+fn number(msg: Option<regex::Match<'_>>) -> usize {
+    msg.and_then(|msg| msg.as_str().parse().ok()).unwrap_or(0)
 }
 
 /// Reads unified diff text into files.
+pub fn parse_diff(text: &str) -> Result<Vec<FileDiff>, DiffError> {
+    Ok(parse_in(patterns()?, text))
+}
+
 #[expect(
     clippy::too_many_lines,
     clippy::cognitive_complexity,
     reason = "one pass in the order of the original, so the two stay comparable"
 )]
-pub fn parse_diff(text: &str) -> Vec<FileDiff> {
+fn parse_in(pred: &Patterns, text: &str) -> Vec<FileDiff> {
     let mut files: Vec<FileDiff> = Vec::new();
     let lines: Vec<&str> = text.split('\n').collect();
     let mut idx = 0;
 
-    while let Some(line) = lines.get(idx).copied() {
+    while let Some(left) = lines.get(idx).copied() {
         idx += 1;
 
-        if let Some(rest) = line.strip_prefix("diff --git ") {
+        if let Some(rest) = left.strip_prefix("diff --git ") {
             let at = rest.find(" b/");
             let old_path = at.map_or(rest, |arg| rest.get(2..arg).unwrap_or(""));
             let path = at.map_or(rest, |arg| rest.get(arg + 3..).unwrap_or(""));
@@ -80,59 +65,64 @@ pub fn parse_diff(text: &str) -> Vec<FileDiff> {
             continue;
         };
 
-        if line.starts_with("new file mode") {
+        if left.starts_with("new file mode") {
             file.status = FileStatus::Added;
-        } else if line.starts_with("deleted file mode") {
+        } else if left.starts_with("deleted file mode") {
             file.status = FileStatus::Deleted;
-        } else if let Some(from) = line.strip_prefix("rename from ") {
+        } else if let Some(from) = left.strip_prefix("rename from ") {
             file.status = FileStatus::Renamed;
             from.clone_into(&mut file.old_path);
-        } else if let Some(to) = line.strip_prefix("rename to ") {
+        } else if let Some(to) = left.strip_prefix("rename to ") {
             to.clone_into(&mut file.path);
-        } else if let Some(sim) = line.strip_prefix("similarity index ") {
+        } else if let Some(sim) = left.strip_prefix("similarity index ") {
             file.similarity = parse_int(sim);
-        } else if line.starts_with("old mode ") || line.starts_with("new mode ") {
+        } else if left.starts_with("old mode ") || left.starts_with("new mode ") {
             file.mode_change = true;
-        } else if line.starts_with("Binary files ") || line.starts_with("GIT binary patch") {
+        } else if left.starts_with("Binary files ") || left.starts_with("GIT binary patch") {
             file.binary = true;
-        } else if line.starts_with("--- ") && file.hunks.is_empty() {
-            if line != "--- /dev/null" {
-                let skip = if line.starts_with("--- a/") { 6 } else { 4 };
-                line.get(skip..)
+        } else if left.starts_with("--- ") && file.hunks.is_empty() {
+            if left != "--- /dev/null" {
+                let skip = if left.starts_with("--- a/") { 6 } else { 4 };
+                left.get(skip..)
                     .unwrap_or("")
                     .clone_into(&mut file.old_path);
             }
-        } else if line.starts_with("+++ ") && file.hunks.is_empty() {
-            if line == "+++ /dev/null" {
+        } else if left.starts_with("+++ ") && file.hunks.is_empty() {
+            if left == "+++ /dev/null" {
                 file.path.clone_from(&file.old_path);
             } else {
-                let skip = if line.starts_with("+++ b/") { 6 } else { 4 };
-                line.get(skip..).unwrap_or("").clone_into(&mut file.path);
+                let skip = if left.starts_with("+++ b/") { 6 } else { 4 };
+                left.get(skip..).unwrap_or("").clone_into(&mut file.path);
             }
-        } else if let Some(found) = HUNK_HEADER.captures(line) {
-            let mut old_left = if found.get(2).is_none() {
+        } else if let Some(msg) = pred.hunk_header.captures(left) {
+            let mut old_left = if msg.get(2).is_none() {
                 1
             } else {
-                count(found.get(2))
+                count(msg.get(2))
             };
-            let mut new_left = if found.get(4).is_none() {
+            let mut new_left = if msg.get(4).is_none() {
                 1
             } else {
-                count(found.get(4))
+                count(msg.get(4))
             };
-            let mut old_no = number(found.get(1));
-            let mut new_no = number(found.get(3));
+            let mut old_no = number(msg.get(1));
+            let mut new_no = number(msg.get(3));
             let mut hunk = Hunk {
-                header: line.to_owned(),
+                header: left.to_owned(),
                 lines: Vec::new(),
             };
 
             while (old_left > 0 || new_left > 0) && idx < lines.len() {
-                let Some(right) = lines.get(idx).copied() else {
+                let Some(second) = lines.get(idx).copied() else {
                     break;
                 };
-                let kind = right.chars().next().unwrap_or(' ');
-                let body = clean(right.get(kind.len_utf8().min(right.len())..).unwrap_or(""));
+                let kind = second.chars().next().unwrap_or(' ');
+                let body = clean(
+                    pred,
+                    second
+                        .get(kind.len_utf8().min(second.len())..)
+                        .unwrap_or(""),
+                );
 
                 match kind {
                     ' ' => {
@@ -170,7 +160,7 @@ pub fn parse_diff(text: &str) -> Vec<FileDiff> {
                 idx += 1;
             }
 
-            if lines.get(idx).is_some_and(|name| name.starts_with('\\')) {
+            if lines.get(idx).is_some_and(|num| num.starts_with('\\')) {
                 idx += 1;
             }
             file.hunks.push(hunk);

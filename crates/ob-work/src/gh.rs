@@ -17,13 +17,13 @@ use crate::{Exit, Io, Server};
 fn owner_repo(url: &str) -> Option<String> {
     let mut from = 0;
 
-    while let Some(at) = url.get(from..).and_then(|tail| tail.find("github.com")) {
+    while let Some(at) = url.get(from..).and_then(|text_s| text_s.find("github.com")) {
         let start = from + at + "github.com".len();
         from = start;
-        let Some(tail) = url.get(start..) else {
-            break;
+        let Some(after) = url.get(start..) else {
+            continue;
         };
-        let Some(rest) = tail.strip_prefix(':').or_else(|| tail.strip_prefix('/')) else {
+        let Some(rest) = after.strip_prefix(':').or_else(|| after.strip_prefix('/')) else {
             continue;
         };
         let rest = rest.strip_suffix('/').unwrap_or(rest);
@@ -47,10 +47,10 @@ fn slug_of_dir(dir: &Path) -> Option<String> {
     owner_repo(&git_out(dir, &["remote", "get-url", "origin"])?)
 }
 
-/// This workspace's repo claims in `state.json`: name, branch and PR.
-/// A repo claim: name, branch and PR.
+/// One repo claim: name, branch and PR.
 type Claim = (String, Option<String>, Option<u64>);
 
+/// This workspace's repo claims in `state.json`.
 fn claims(env: &Env, ws: &str) -> Option<Vec<Claim>> {
     let state: Value =
         serde_json::from_str(&std::fs::read_to_string(env.meta().join("state.json")).ok()?).ok()?;

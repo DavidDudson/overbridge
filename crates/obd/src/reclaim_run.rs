@@ -99,34 +99,16 @@ pub struct SystemEffects<'a> {
     pub now_ms: f64,
 }
 
-/// `flatLine`: control characters become a space, then trim.
-fn flat_line(text: &str) -> String {
-    let mut out = String::new();
-    let mut gap = false;
-    for item in text.chars() {
-        if matches!(item as u32, 0..=0x1f | 0x7f) {
-            gap = true;
-        } else {
-            if gap {
-                out.push(' ');
-                gap = false;
-            }
-            out.push(item);
-        }
-    }
-    out.trim().to_owned()
-}
-
 impl Effects for SystemEffects<'_> {
     fn tell(&self, ws: &str, text: &str) -> bool {
         let Some(mux) = session_mux(self.meta) else {
             return false;
         };
         let title = format!("{ws} · claude");
-        let flat = flat_line(text);
+        let flat = crate::watch_host::flat_line(text);
         mux.list_panes()
             .into_iter()
-            .find(|item| !item.exited && item.tab == ws && item.title == title)
+            .find(|pred| !pred.exited && pred.tab == ws && pred.title == title)
             .is_some_and(|pane| !flat.is_empty() && mux.send_text(&pane.id, &flat))
     }
 
@@ -195,30 +177,30 @@ fn ranks(
 ) -> (HashMap<String, usize>, usize, usize) {
     let classes: Vec<Value> = ob_config::load_root_layers(&root.join("config.yml"))
         .ok()
-        .and_then(|line| line.check_classes().as_array().cloned())
+        .and_then(|left| left.check_classes().as_array().cloned())
         .unwrap_or_default();
-    let name_of = |item: &Value| item.get("name").and_then(Value::as_str).map(str::to_owned);
+    let name_of = |ch: &Value| ch.get("name").and_then(Value::as_str).map(str::to_owned);
     let default_name = classes
         .iter()
-        .find(|item| item.get("default").and_then(Value::as_bool) == Some(true))
+        .find(|ch| ch.get("default").and_then(Value::as_bool) == Some(true))
         .or_else(|| classes.first())
         .and_then(name_of)
         .unwrap_or_default();
     let position = |name: &str| {
         classes
             .iter()
-            .position(|item| name_of(item).as_deref() == Some(name))
+            .position(|ch| name_of(ch).as_deref() == Some(name))
     };
     let fallback = position(&default_name).unwrap_or(0);
     let by_ws = snapshot
         .groups
         .iter()
-        .filter(|guard| guard.kind == GroupKind::Workspace)
-        .map(|guard| {
+        .filter(|group| group.kind == GroupKind::Workspace)
+        .map(|group| {
             let priority =
-                fs::read_to_string(meta.join("top").join(format!("{}.json", guard.name)))
+                fs::read_to_string(meta.join("top").join(format!("{}.json", group.name)))
                     .ok()
-                    .and_then(|time| serde_json::from_str::<Value>(&time).ok())
+                    .and_then(|ticket| serde_json::from_str::<Value>(&ticket).ok())
                     .and_then(|value| {
                         value
                             .get("priority")
@@ -226,7 +208,7 @@ fn ranks(
                             .map(str::to_owned)
                     })
                     .unwrap_or_default();
-            (guard.name.clone(), position(&priority).unwrap_or(fallback))
+            (group.name.clone(), position(&priority).unwrap_or(fallback))
         })
         .collect();
     (by_ws, fallback, classes.len())
@@ -238,12 +220,12 @@ fn pid_file(meta: &Path, stem: &str) -> Option<u32> {
         .trim()
         .parse()
         .ok()
-        .filter(|item| *item > 0)
+        .filter(|pred| *pred > 0)
 }
 
 /// Processes a pass never ends: obd, its parent and the TS server.
 fn protected_pids(meta: &Path) -> Vec<u32> {
-    let parent = rustix::process::getppid().and_then(|item| u32::try_from(item.as_raw_pid()).ok());
+    let parent = rustix::process::getppid().and_then(|pred| u32::try_from(pred.as_raw_pid()).ok());
     [
         Some(std::process::id()),
         parent,
@@ -272,7 +254,7 @@ pub struct Taken {
 /// Whether the stored sample is recent enough to measure a CPU share against.
 #[must_use]
 pub fn measured(meta: &Path, now: f64) -> bool {
-    read_usage(meta).is_some_and(|item| now - item.at < COMPARABLE_MS)
+    read_usage(meta).is_some_and(|pred| now - pred.at < COMPARABLE_MS)
 }
 
 /// One reclaim pass: the per-workspace reclaimer, then the machine loop. `taken` is the tick's own usage sample; without
@@ -300,8 +282,8 @@ pub fn run(
         }
     };
     let own;
-    let (snapshot, cpu_measured) = if let Some(time) = taken {
-        (&time.snapshot, time.measured)
+    let (snapshot, cpu_measured) = if let Some(ticket) = taken {
+        (&ticket.snapshot, ticket.measured)
     } else {
         let before = measured(meta, now);
         own = sample(root, meta, procs, now);
@@ -312,14 +294,14 @@ pub fn run(
     let raw = read_machine(now);
     let machine = Machine {
         cores: cores(),
-        mem_kb: raw.as_ref().map_or(0.0, |reply| reply.mem_total_kb),
+        mem_kb: raw.as_ref().map_or(0.0, |result| result.mem_total_kb),
     };
 
     if config.enabled {
         let state = read_reclaim(meta);
         let protected = protected_pids(meta);
-        let store = |text: &ReclaimState| {
-            if let Err(err) = write_reclaim(meta, text) {
+        let store = |text_s: &ReclaimState| {
+            if let Err(err) = write_reclaim(meta, text_s) {
                 tracing::warn!(error = %err, "could not write reclaim.json");
             }
         };
@@ -350,8 +332,8 @@ pub fn run(
 
     let (by_ws, fallback, class_count) = ranks(root, meta, snapshot);
     let class_rank = move |ws: &str| by_ws.get(ws).copied().unwrap_or(fallback);
-    let store_pressure = |text: &PressureState| {
-        if let Err(err) = write_pressure(meta, text) {
+    let store_pressure = |text_s: &PressureState| {
+        if let Err(err) = write_pressure(meta, text_s) {
             tracing::warn!(error = %err, "could not write pressure.json");
         }
     };
@@ -372,7 +354,9 @@ pub fn run(
         &store_pressure,
     );
     match outcome {
-        PressureOutcome::Off(text) | PressureOutcome::NoSnapshot(text) => store_pressure(&text),
+        PressureOutcome::Off(text_s) | PressureOutcome::NoSnapshot(text_s) => {
+            store_pressure(&text_s);
+        }
         PressureOutcome::Ran(report) if !dry_run => store_pressure(&report.keep),
         PressureOutcome::Ran(_) | PressureOutcome::NoMachine => {}
     }
