@@ -184,15 +184,95 @@ struct Enriched<'a> {
     reviewers: Vec<Tally<'a>>,
 }
 
-fn enrich<'a>(rw: &'a Review, ctx: &Context<'_>) -> Enriched<'a> {
+/// The agents that ended while the panel was running.
+fn panel_of<'c>(rw: &Review, ctx: &'c Context<'_>) -> Vec<&'c Agent> {
     let from = rw
         .started_at
         .map_or(rw.at - PANEL_LOOKBACK_MS, |at| at - 5000.0);
-    let panel: Vec<&Agent> = ctx
-        .agents
+    ctx.agents
         .iter()
         .filter(|lt| lt.end >= from && lt.end <= rw.at + 5000.0)
+        .collect()
+}
+
+/// The earliest agent start, when at least two agents started.
+fn panel_start(panel: &[&Agent]) -> Option<f64> {
+    let starts: Vec<f64> = panel.iter().filter_map(|lt| lt.start).collect();
+    (starts.len() >= 2).then(|| starts.iter().copied().fold(f64::INFINITY, f64::min))
+}
+
+/// The unused agent whose end is nearest `ended`, within the match window.
+fn nearest_free(panel: &[&Agent], free: &[bool], ended: f64) -> Option<usize> {
+    let mut best: Option<(usize, f64)> = None;
+    for (kind, agent) in panel.iter().enumerate() {
+        if !free.get(kind).copied().unwrap_or(false) {
+            continue;
+        }
+        let gap = (agent.end - ended).abs();
+        if gap <= MATCH_WINDOW_MS && best.is_none_or(|(_, group)| gap < group) {
+            best = Some((kind, gap));
+        }
+    }
+    best.map(|(kind, _)| kind)
+}
+
+/// Pair each reviewer that ended with the agent that ended nearest it, earliest ender first: (reviewer, agent) indexes.
+fn pair_reviewers(rw: &Review, panel: &[&Agent]) -> Vec<(usize, usize)> {
+    let mut free = vec![true; panel.len()];
+    let end_of = |idx: usize| rw.reviewers.get(idx).and_then(|rv| rv.ended_at);
+    let mut by_end: Vec<usize> = (0..rw.reviewers.len())
+        .filter(|idx| end_of(*idx).is_some())
         .collect();
+    by_end.sort_by(|lt, rt| {
+        end_of(*lt)
+            .unwrap_or(0.0)
+            .total_cmp(&end_of(*rt).unwrap_or(0.0))
+    });
+    let mut pairs = Vec::new();
+    for idx in by_end {
+        let Some(kind) = end_of(idx).and_then(|ended| nearest_free(panel, &free, ended)) else {
+            continue;
+        };
+        if let Some(slot) = free.get_mut(kind) {
+            *slot = false;
+        }
+        pairs.push((idx, kind));
+    }
+    pairs
+}
+
+/// Fill what a reviewer lacks from the agent that ran it.
+fn fill_from_agent(rv: &mut Tally<'_>, agent: &Agent, started_at: Option<f64>) {
+    if rv.tokens.is_none() {
+        rv.tokens = agent.tokens;
+    }
+    if rv.cost.is_none() {
+        rv.cost = agent.cost;
+    }
+    if rv.queue.is_none()
+        && let (Some(start), Some(plan)) = (agent.start, started_at)
+        && start >= plan
+    {
+        rv.queue = Some(start - plan);
+    }
+}
+
+/// Fill the reviewers from their matched agents; whether any matched.
+fn fill_matches(out: &mut Enriched<'_>, rw: &Review, panel: &[&Agent]) -> bool {
+    let mut changed = false;
+    for (idx, kind) in pair_reviewers(rw, panel) {
+        let (Some(agent), Some(rv)) = (panel.get(kind), out.reviewers.get_mut(idx)) else {
+            continue;
+        };
+        fill_from_agent(rv, agent, out.started_at);
+        // the reviewer is a fresh copy, so a match counts as a change even when nothing was filled in
+        changed = true;
+    }
+    changed
+}
+
+fn enrich<'a>(rw: &'a Review, ctx: &Context<'_>) -> Enriched<'a> {
+    let panel = panel_of(rw, ctx);
     let mut out = Enriched {
         trigger: rw.trigger.as_deref(),
         started_at: rw.started_at,
@@ -218,64 +298,15 @@ fn enrich<'a>(rw: &'a Review, ctx: &Context<'_>) -> Enriched<'a> {
         changed |= found_trigger.is_some();
     }
 
-    if rw.started_at.is_none() {
-        let starts: Vec<f64> = panel.iter().filter_map(|lt| lt.start).collect();
-        if starts.len() >= 2 {
-            let first = starts.iter().copied().fold(f64::INFINITY, f64::min);
-            out.started_at = Some(first);
-            out.wall_ms = Some((rw.at - first).max(0.0));
-            changed = true;
-        }
-    }
-
-    let mut free = vec![true; panel.len()];
-    let end_of = |idx: usize| rw.reviewers.get(idx).and_then(|rv| rv.ended_at);
-    let mut by_end: Vec<usize> = (0..rw.reviewers.len())
-        .filter(|idx| end_of(*idx).is_some())
-        .collect();
-    by_end.sort_by(|lt, rt| {
-        end_of(*lt)
-            .unwrap_or(0.0)
-            .total_cmp(&end_of(*rt).unwrap_or(0.0))
-    });
-    for idx in by_end {
-        let Some(ended) = end_of(idx) else {
-            continue;
-        };
-        let mut best: Option<(usize, f64)> = None;
-        for (kind, agent) in panel.iter().enumerate() {
-            if !free.get(kind).copied().unwrap_or(false) {
-                continue;
-            }
-            let gap = (agent.end - ended).abs();
-            if gap <= MATCH_WINDOW_MS && best.is_none_or(|(_, group)| gap < group) {
-                best = Some((kind, gap));
-            }
-        }
-        let Some((kind, _)) = best else {
-            continue;
-        };
-        if let Some(slot) = free.get_mut(kind) {
-            *slot = false;
-        }
-        let (Some(agent), Some(rv)) = (panel.get(kind), out.reviewers.get_mut(idx)) else {
-            continue;
-        };
-        if rv.tokens.is_none() {
-            rv.tokens = agent.tokens;
-        }
-        if rv.cost.is_none() {
-            rv.cost = agent.cost;
-        }
-        if rv.queue.is_none()
-            && let (Some(start), Some(plan)) = (agent.start, out.started_at)
-            && start >= plan
-        {
-            rv.queue = Some(start - plan);
-        }
-        // the reviewer is a fresh copy, so a match counts as a change even when nothing was filled in
+    if rw.started_at.is_none()
+        && let Some(first) = panel_start(&panel)
+    {
+        out.started_at = Some(first);
+        out.wall_ms = Some((rw.at - first).max(0.0));
         changed = true;
     }
+
+    changed |= fill_matches(&mut out, rw, &panel);
 
     let costs: Vec<f64> = out.reviewers.iter().filter_map(|rv| rv.cost).collect();
     if rw.cost_usd.is_none() && !costs.is_empty() {
@@ -316,6 +347,33 @@ fn finding(func: &Finding, latest: &HashMap<&str, &str>) -> Value {
     Value::Object(meta)
 }
 
+/// Put a number under `key` when there is one.
+fn put_number(meta: &mut Map<String, Value>, key: &str, val: Option<f64>) {
+    if let Some(val) = val {
+        put(meta, key, num(val));
+    }
+}
+
+/// Put some text under `key` when there is any.
+fn put_text(meta: &mut Map<String, Value>, key: &str, val: Option<&str>) {
+    if let Some(val) = val {
+        put(meta, key, text(val));
+    }
+}
+
+/// Put the enriched number under `key` when the record had its own (`had`) or lacked one (not `had`).
+fn put_enriched(
+    meta: &mut Map<String, Value>,
+    key: &str,
+    recorded: Option<f64>,
+    enriched: Option<f64>,
+    had: bool,
+) {
+    if recorded.is_some() == had {
+        put_number(meta, key, enriched);
+    }
+}
+
 fn reviewer(time: &Tally<'_>, latest: &HashMap<&str, &str>) -> Value {
     let string = time.src;
     let mut meta = Map::new();
@@ -323,33 +381,19 @@ fn reviewer(time: &Tally<'_>, latest: &HashMap<&str, &str>) -> Value {
     put(&mut meta, "inScope", Value::Bool(string.in_scope));
     put(&mut meta, "found", severity(&string.found));
     put(&mut meta, "kept", severity(&string.kept));
-    if let Some(val) = &string.status {
-        put(&mut meta, "status", text(val));
-    }
+    put_text(&mut meta, "status", string.status.as_deref());
     for (key, val) in [
         ("startedAt", string.started_at),
         ("endedAt", string.ended_at),
         ("ms", string.ms),
     ] {
-        if let Some(val) = val {
-            put(&mut meta, key, num(val));
-        }
+        put_number(&mut meta, key, val);
     }
-    if let (Some(_), Some(val)) = (string.queue_ms, time.queue) {
-        put(&mut meta, "queueMs", num(val));
-    }
-    if let Some(val) = &string.effort {
-        put(&mut meta, "effort", text(val));
-    }
-    if let Some(val) = &string.model {
-        put(&mut meta, "model", text(val));
-    }
-    if let (Some(_), Some(val)) = (string.tokens, time.tokens) {
-        put(&mut meta, "tokens", num(val));
-    }
-    if let (Some(_), Some(val)) = (string.cost_usd, time.cost) {
-        put(&mut meta, "costUsd", num(val));
-    }
+    put_enriched(&mut meta, "queueMs", string.queue_ms, time.queue, true);
+    put_text(&mut meta, "effort", string.effort.as_deref());
+    put_text(&mut meta, "model", string.model.as_deref());
+    put_enriched(&mut meta, "tokens", string.tokens, time.tokens, true);
+    put_enriched(&mut meta, "costUsd", string.cost_usd, time.cost, true);
     if let Some(list) = &string.findings {
         put(
             &mut meta,
@@ -358,21 +402,9 @@ fn reviewer(time: &Tally<'_>, latest: &HashMap<&str, &str>) -> Value {
         );
     }
     // keys the record lacked and enrichment filled in come after the ones it had
-    if string.tokens.is_none()
-        && let Some(val) = time.tokens
-    {
-        put(&mut meta, "tokens", num(val));
-    }
-    if string.cost_usd.is_none()
-        && let Some(val) = time.cost
-    {
-        put(&mut meta, "costUsd", num(val));
-    }
-    if string.queue_ms.is_none()
-        && let Some(val) = time.queue
-    {
-        put(&mut meta, "queueMs", num(val));
-    }
+    put_enriched(&mut meta, "tokens", string.tokens, time.tokens, false);
+    put_enriched(&mut meta, "costUsd", string.cost_usd, time.cost, false);
+    put_enriched(&mut meta, "queueMs", string.queue_ms, time.queue, false);
     Value::Object(meta)
 }
 

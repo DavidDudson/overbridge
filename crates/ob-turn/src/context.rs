@@ -294,116 +294,136 @@ const KINDS: [&str; 3] = [
     "\"type\":\"attachment\"",
 ];
 
+/// Messages, ids and loads folded from transcript lines so far.
+#[derive(Default)]
+struct ContextFold {
+    msgs: Vec<Msg>,
+    by_id: HashMap<String, usize>,
+    free: Vec<Load>,
+}
+
+impl ContextFold {
+    fn assistant(&mut self, raw: &Map<String, Value>) {
+        let Some(message) = obj_field(raw, "message") else {
+            return;
+        };
+        let Some(usage) = obj_field(message, "usage") else {
+            return;
+        };
+
+        if str_field(message, "model") == Some("<synthetic>") {
+            return;
+        }
+
+        let get = |key: &str| num_field(usage, key).unwrap_or(0.0);
+        let ctx = get("input_tokens")
+            + get("cache_creation_input_tokens")
+            + get("cache_read_input_tokens");
+        let tools = tools_of(message);
+
+        // no usage: the call's own bookkeeping line, whose tools belong to the message before it
+        if ctx == 0.0 {
+            if let Some(last) = self.msgs.last_mut() {
+                join_tools(&mut last.tools, tools);
+            }
+            return;
+        }
+
+        let at = self.slot_of(str_field(message, "id"));
+
+        if let Some(msg) = self.msgs.get_mut(at) {
+            msg.ctx = ctx;
+            msg.out = get("output_tokens");
+            join_tools(&mut msg.tools, tools);
+        }
+    }
+
+    /// The position of the message with this id, adding one when it is new.
+    fn slot_of(&mut self, id: Option<&str>) -> usize {
+        if let Some(&at) = id.and_then(|idx| self.by_id.get(idx)) {
+            return at;
+        }
+
+        self.msgs.push(Msg::default());
+
+        let at = self.msgs.len() - 1;
+
+        if let Some(idx) = id {
+            self.by_id.insert(idx.to_owned(), at);
+        }
+
+        at
+    }
+
+    fn user(&mut self, raw: &Map<String, Value>) {
+        let results: Vec<&Map<String, Value>> = obj_field(raw, "message")
+            .and_then(|found| found.get("content"))
+            .and_then(Value::as_array)
+            .map_or_else(Vec::new, |ch| {
+                ch.iter()
+                    .filter_map(Value::as_object)
+                    .filter(|right| str_field(right, "type") == Some("tool_result"))
+                    .collect()
+            });
+
+        let Some(last) = self.msgs.last_mut() else {
+            return;
+        };
+
+        last.saw_result = !results.is_empty();
+
+        for rule in results {
+            if let Some(id) = str_field(rule, "tool_use_id") {
+                last.results
+                    .insert(id.to_owned(), size_of(rule.get("content")));
+            }
+        }
+    }
+
+    fn attachment(&mut self, raw: &Map<String, Value>, home: Option<&str>) {
+        let loads = obj_field(raw, "attachment").map_or_else(Vec::new, |arg| loads_of(arg, home));
+
+        match self.msgs.last_mut() {
+            Some(last) if last.saw_result => last.loads.extend(loads),
+            Some(last) => last.early.extend(loads),
+            None => self.free.extend(loads),
+        }
+    }
+}
+
+/// The main-thread line as an object, when it is one of the kinds that matter.
+fn context_line(line: &str) -> Option<Map<String, Value>> {
+    if !KINDS.iter().any(|key| line.contains(key)) {
+        return None;
+    }
+
+    let Ok(Value::Object(raw)) = serde_json::from_str::<Value>(line) else {
+        return None;
+    };
+
+    if raw.get("isSidechain") == Some(&Value::Bool(true)) {
+        return None;
+    }
+
+    Some(raw)
+}
+
 /// Fold transcript text (JSONL) into one turn's context. A streamed message is written several times with the same id,
 /// so the last usage per id counts and its tool calls are joined. Subagent lines, synthetic messages and messages with no
 /// usage (the REPL's own) are not calls of their own: a tool call they carry belongs to the call before. `None` when
 /// the text has no main-thread call. `prev` is the context size the previous turn ended on; `home` is shortened to `~`.
 pub fn parse_context(text: &str, prev: Option<f64>, home: Option<&str>) -> Option<TurnContext> {
-    let mut msgs: Vec<Msg> = Vec::new();
-    let mut by_id: HashMap<String, usize> = HashMap::new();
-    let mut free: Vec<Load> = Vec::new();
+    let mut fold = ContextFold::default();
 
-    for line in text.split('\n') {
-        if !KINDS.iter().any(|key| line.contains(key)) {
-            continue;
-        }
-
-        let Ok(Value::Object(raw)) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-
-        if raw.get("isSidechain") == Some(&Value::Bool(true)) {
-            continue;
-        }
-
+    for raw in text.split('\n').filter_map(context_line) {
         match str_field(&raw, "type") {
-            Some("assistant") => {
-                let Some(message) = obj_field(&raw, "message") else {
-                    continue;
-                };
-                let Some(usage) = obj_field(message, "usage") else {
-                    continue;
-                };
-
-                if str_field(message, "model") == Some("<synthetic>") {
-                    continue;
-                }
-
-                let get = |key: &str| num_field(usage, key).unwrap_or(0.0);
-                let ctx = get("input_tokens")
-                    + get("cache_creation_input_tokens")
-                    + get("cache_read_input_tokens");
-                let tools = tools_of(message);
-
-                // no usage: the call's own bookkeeping line, whose tools belong to the message before it
-                if ctx == 0.0 {
-                    if let Some(last) = msgs.last_mut() {
-                        join_tools(&mut last.tools, tools);
-                    }
-                    continue;
-                }
-
-                let id = str_field(message, "id");
-                let at = if let Some(&at) = id.and_then(|idx| by_id.get(idx)) {
-                    at
-                } else {
-                    msgs.push(Msg::default());
-
-                    if let Some(idx) = id {
-                        by_id.insert(idx.to_owned(), msgs.len() - 1);
-                    }
-
-                    msgs.len() - 1
-                };
-
-                if let Some(msg) = msgs.get_mut(at) {
-                    msg.ctx = ctx;
-                    msg.out = get("output_tokens");
-                    join_tools(&mut msg.tools, tools);
-                }
-            }
-            Some("user") => {
-                let results: Vec<&Map<String, Value>> = obj_field(&raw, "message")
-                    .and_then(|found| found.get("content"))
-                    .and_then(Value::as_array)
-                    .map_or_else(Vec::new, |ch| {
-                        ch.iter()
-                            .filter_map(Value::as_object)
-                            .filter(|right| str_field(right, "type") == Some("tool_result"))
-                            .collect()
-                    });
-
-                let Some(last) = msgs.last_mut() else {
-                    continue;
-                };
-
-                if results.is_empty() {
-                    last.saw_result = false;
-                } else {
-                    last.saw_result = true;
-
-                    for rule in results {
-                        if let Some(id) = str_field(rule, "tool_use_id") {
-                            last.results
-                                .insert(id.to_owned(), size_of(rule.get("content")));
-                        }
-                    }
-                }
-            }
-            _ => {
-                let loads =
-                    obj_field(&raw, "attachment").map_or_else(Vec::new, |arg| loads_of(arg, home));
-
-                match msgs.last_mut() {
-                    Some(last) if last.saw_result => last.loads.extend(loads),
-                    Some(last) => last.early.extend(loads),
-                    None => free.extend(loads),
-                }
-            }
+            Some("assistant") => fold.assistant(&raw),
+            Some("user") => fold.user(&raw),
+            _ => fold.attachment(&raw, home),
         }
     }
 
-    summarize(&msgs, free, prev)
+    summarize(&fold.msgs, fold.free, prev)
 }
 
 /// The turn's calls and loads from the messages folded so far.

@@ -219,13 +219,178 @@ struct Ctx<'a> {
     now_iso: String,
 }
 
+/// What a tick reads: the workspaces' state and the open PR rows.
+struct Facts<'a> {
+    state: &'a State,
+    rows: &'a WatchRows,
+}
+
+impl<'a> Facts<'a> {
+    /// The open, unmerged, nudgeable rows of a unit's PRs.
+    fn rows_of(&self, user: &Unit) -> Vec<(u64, &'a ob_watch::PrFacts)> {
+        user.prs
+            .iter()
+            .filter(|pr| nudgeable(self.state, &user.slug, **pr))
+            .filter_map(|pr| {
+                row_of(self.rows, &user.slug, *pr)
+                    .filter(|reply| !reply.merged)
+                    .map(|reply| (*pr, reply))
+            })
+            .collect()
+    }
+
+    /// The repos with a unit whose PR fails a check, each once.
+    fn failing_slugs(&self, units: &[Unit]) -> Vec<String> {
+        let mut failing_slugs: Vec<String> = Vec::new();
+        for user in units {
+            let failing = self.rows_of(user).iter().any(|(_, reply)| {
+                reply.ci.as_deref() == Some("failure")
+                    && reply.failing.as_ref().is_some_and(|file| !file.is_empty())
+            });
+            if failing && !failing_slugs.contains(&user.slug) {
+                failing_slugs.push(user.slug.clone());
+            }
+        }
+        failing_slugs
+    }
+}
+
+/// The default branches that are red: the tick's own read when it has one, else a read of the repos with a failing PR.
+fn broken_of<Param: WatchPort>(
+    port: &Param,
+    tick_red: Option<&BTreeMap<String, MainBreak>>,
+    failing_slugs: &[String],
+) -> BTreeMap<String, MainBreak> {
+    match tick_red {
+        Some(known) => known.clone(),
+        None if failing_slugs.is_empty() => BTreeMap::new(),
+        None => port.main_red(failing_slugs),
+    }
+}
+
+fn planned_layer(
+    pr: u64,
+    reply: &ob_watch::PrFacts,
+    main: Option<&MainBreak>,
+    config: &WatchConfig,
+    now: u64,
+) -> PlannedLayer {
+    PlannedLayer {
+        pr,
+        url: reply.url.clone(),
+        needs: needs_of(
+            reply,
+            main,
+            draft_hold_of(
+                reply.draft,
+                reply.head_pushed_at.as_deref(),
+                now,
+                config.draft_hold_hours,
+            ),
+        ),
+        failing: reply.failing.clone().unwrap_or_default(),
+    }
+}
+
+fn plan_unit(
+    unit: Unit,
+    rows: &[(u64, &ob_watch::PrFacts)],
+    main: Option<&MainBreak>,
+    config: &WatchConfig,
+    now: u64,
+) -> Planned {
+    let reds: BTreeSet<&String> =
+        main.map_or_else(BTreeSet::new, |item| item.failing.iter().collect());
+    let mut shared: Vec<String> = rows
+        .iter()
+        .flat_map(|(_, reply)| reply.failing.iter().flatten())
+        .filter(|file| reds.contains(file))
+        .cloned()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    shared.sort();
+    let layers = rows
+        .iter()
+        .map(|(pr, reply)| planned_layer(*pr, reply, main, config, now))
+        .collect();
+    Planned {
+        unit,
+        layers,
+        shared,
+    }
+}
+
+/// The workspace that fixes a break on `slug`'s default branch: the one already doing it, else the best candidate.
+fn fixer_of(planned: &[Planned], slug: &str, prior: Option<&str>) -> Option<String> {
+    let candidates: Vec<MainCandidate> = planned
+        .iter()
+        .filter(|entry| same(&entry.unit.slug, slug) && !entry.shared.is_empty())
+        .map(|entry| MainCandidate {
+            ws: entry.unit.ws.clone(),
+            pr: entry.unit.prs.iter().copied().min().unwrap_or(0),
+        })
+        .collect();
+    if candidates.is_empty() {
+        return None;
+    }
+    route_main_fix(&candidates, prior)
+}
+
+/// One workspace per repo fixes a break on the default branch; the others leave it. Returns the fixers by lowercase slug and
+/// records the choice.
+fn route_fixers<Param: WatchPort>(
+    port: &mut Param,
+    state: &State,
+    planned: &[Planned],
+    broken: &BTreeMap<String, MainBreak>,
+    any_failing: bool,
+) -> BTreeMap<String, String> {
+    let mut fixers: BTreeMap<String, String> = BTreeMap::new();
+    let mut main_fix: BTreeMap<String, String> = BTreeMap::new();
+    for slug in broken.keys() {
+        let prior = state
+            .main_fix
+            .iter()
+            .flatten()
+            .find(|(text, _)| same(text, slug))
+            .map(|(_, value)| value.as_str());
+        if let Some(fixer) = fixer_of(planned, slug, prior) {
+            fixers.insert(slug.to_lowercase(), fixer.clone());
+            main_fix.insert(slug.clone(), fixer);
+        }
+    }
+    let held = state.main_fix.clone().unwrap_or_default();
+    if main_fix != held && (any_failing || !held.is_empty()) {
+        port.update(&mut |text| text.main_fix = (!main_fix.is_empty()).then(|| main_fix.clone()));
+    }
+    fixers
+}
+
+/// A unit that no longer exists leaves no record behind.
+fn forget_gone<Param: WatchPort>(port: &mut Param, state: &State, live: &BTreeSet<String>) {
+    let gone: Vec<String> = state
+        .nudges
+        .iter()
+        .flat_map(BTreeMap::keys)
+        .filter(|kind| !live.contains(*kind))
+        .cloned()
+        .collect();
+    if gone.is_empty() {
+        return;
+    }
+    port.update(&mut |text| {
+        if let Some(count) = text.nudges.as_mut() {
+            for kind in &gone {
+                count.remove(kind);
+            }
+        }
+    });
+}
+
 /// Nudge each idle workspace whose PRs have needs: one message per workspace and repo, listing every layer of a stack bottom to
 /// top. A busy, iceboxed, departing or just-woken workspace, a paused or opted-out PR and a need-set sent lately are left alone.
 /// `sent` are the workspaces a trigger already messaged this tick.
-#[expect(
-    clippy::too_many_lines,
-    reason = "the tick's phases read top to bottom"
-)]
 pub fn nudge_tick<Param: WatchPort>(
     port: &mut Param,
     rows: &WatchRows,
@@ -243,104 +408,23 @@ pub fn nudge_tick<Param: WatchPort>(
     let units = units_of(&*port, &state);
     let units = dedupe(&*port, &state, units, report);
 
-    let rows_of = |user: &Unit| -> Vec<(u64, &ob_watch::PrFacts)> {
-        user.prs
-            .iter()
-            .filter(|pr| nudgeable(&state, &user.slug, **pr))
-            .filter_map(|pr| {
-                row_of(rows, &user.slug, *pr)
-                    .filter(|reply| !reply.merged)
-                    .map(|reply| (*pr, reply))
-            })
-            .collect()
+    let facts = Facts {
+        state: &state,
+        rows,
     };
-    let mut failing_slugs: Vec<String> = Vec::new();
-    for user in &units {
-        let failing = rows_of(user).iter().any(|(_, reply)| {
-            reply.ci.as_deref() == Some("failure")
-                && reply.failing.as_ref().is_some_and(|file| !file.is_empty())
-        });
-        if failing && !failing_slugs.contains(&user.slug) {
-            failing_slugs.push(user.slug.clone());
-        }
-    }
-    let broken: BTreeMap<String, MainBreak> = match tick_red {
-        Some(known) => known.clone(),
-        None if failing_slugs.is_empty() => BTreeMap::new(),
-        None => port.main_red(&failing_slugs),
-    };
+    let failing_slugs = facts.failing_slugs(&units);
+    let broken = broken_of(&*port, tick_red, &failing_slugs);
 
     let planned: Vec<Planned> = units
         .into_iter()
         .map(|unit| {
             let main = main_break_of(&broken, &unit.slug);
-            let reds: BTreeSet<&String> =
-                main.map_or_else(BTreeSet::new, |item| item.failing.iter().collect());
-            let rows = rows_of(&unit);
-            let mut shared: Vec<String> = rows
-                .iter()
-                .flat_map(|(_, reply)| reply.failing.iter().flatten())
-                .filter(|file| reds.contains(file))
-                .cloned()
-                .collect::<BTreeSet<_>>()
-                .into_iter()
-                .collect();
-            shared.sort();
-            let layers = rows
-                .iter()
-                .map(|(pr, reply)| PlannedLayer {
-                    pr: *pr,
-                    url: reply.url.clone(),
-                    needs: needs_of(
-                        reply,
-                        main,
-                        draft_hold_of(
-                            reply.draft,
-                            reply.head_pushed_at.as_deref(),
-                            now,
-                            config.draft_hold_hours,
-                        ),
-                    ),
-                    failing: reply.failing.clone().unwrap_or_default(),
-                })
-                .collect();
-            Planned {
-                unit,
-                layers,
-                shared,
-            }
+            let unit_rows = facts.rows_of(&unit);
+            plan_unit(unit, &unit_rows, main, config, now)
         })
         .collect();
 
-    // one workspace per repo fixes a break on the default branch; the others leave it
-    let mut fixers: BTreeMap<String, String> = BTreeMap::new();
-    let mut main_fix: BTreeMap<String, String> = BTreeMap::new();
-    for slug in broken.keys() {
-        let candidates: Vec<MainCandidate> = planned
-            .iter()
-            .filter(|entry| same(&entry.unit.slug, slug) && !entry.shared.is_empty())
-            .map(|entry| MainCandidate {
-                ws: entry.unit.ws.clone(),
-                pr: entry.unit.prs.iter().copied().min().unwrap_or(0),
-            })
-            .collect();
-        let prior = state
-            .main_fix
-            .iter()
-            .flatten()
-            .find(|(text, _)| same(text, slug))
-            .map(|(_, value)| value.as_str());
-        if !candidates.is_empty()
-            && let Some(fixer) = route_main_fix(&candidates, prior)
-        {
-            fixers.insert(slug.to_lowercase(), fixer.clone());
-            main_fix.insert(slug.clone(), fixer);
-        }
-    }
-    let held = state.main_fix.clone().unwrap_or_default();
-    if main_fix != held && (!failing_slugs.is_empty() || !held.is_empty()) {
-        port.update(&mut |text| text.main_fix = (!main_fix.is_empty()).then(|| main_fix.clone()));
-    }
+    let fixers = route_fixers(port, &state, &planned, &broken, !failing_slugs.is_empty());
 
     let ctx = Ctx {
         red: &broken,
@@ -355,24 +439,7 @@ pub fn nudge_tick<Param: WatchPort>(
         live.insert(entry.unit.key.clone());
         nudge_unit(port, &state, entry, &ctx, report);
     }
-
-    // a unit that no longer exists leaves no record behind
-    let gone: Vec<String> = state
-        .nudges
-        .iter()
-        .flat_map(BTreeMap::keys)
-        .filter(|kind| !live.contains(*kind))
-        .cloned()
-        .collect();
-    if !gone.is_empty() {
-        port.update(&mut |text| {
-            if let Some(count) = text.nudges.as_mut() {
-                for kind in &gone {
-                    count.remove(kind);
-                }
-            }
-        });
-    }
+    forget_gone(port, &state, &live);
 }
 
 fn main_role(

@@ -2,10 +2,10 @@
 
 use serde_json::{Map, Value};
 
-use crate::call_views::call_rows;
+use crate::call_views::{CallRow, call_rows};
 use crate::calls::contexts;
 use crate::num::{js_str, num, round_js};
-use crate::record::Record;
+use crate::record::{Context, Record};
 use crate::report::{cut, pad_end, pad_start, token_text};
 
 /// Context added by calls of one tool (Bash by its pattern or label).
@@ -44,6 +44,73 @@ pub struct View {
     turns: Turns,
 }
 
+/// The entry of `list` that `found` accepts, added with `make` when none does.
+fn entry_of<Item>(
+    list: &mut Vec<Item>,
+    found: impl Fn(&Item) -> bool,
+    make: impl FnOnce() -> Item,
+) -> Option<&mut Item> {
+    let at = if let Some(idx) = list.iter().position(found) {
+        idx
+    } else {
+        list.push(make());
+        list.len().saturating_sub(1)
+    };
+    list.get_mut(at)
+}
+
+/// What a call counts under: a Bash call by its pattern or label, any other by its tool.
+fn tool_key(row: &CallRow) -> String {
+    if row.tool != "Bash" {
+        return row.tool.clone();
+    }
+    row.pattern.clone().unwrap_or_else(|| {
+        if row.label.is_empty() {
+            "Bash".to_owned()
+        } else {
+            format!("({})", row.label)
+        }
+    })
+}
+
+fn tally_tool(tools: &mut Vec<Tool>, key: &str, added: f64) {
+    let found = |item: &Tool| item.key == key;
+    let fresh = || Tool {
+        key: key.to_owned(),
+        calls: 0.0,
+        added: 0.0,
+        max: 0.0,
+    };
+    if let Some(item) = entry_of(tools, found, fresh) {
+        item.calls += 1.0;
+        item.added += added;
+        item.max = item.max.max(added);
+    }
+}
+
+fn tally_turn(turns: &mut Turns, loads: &mut Vec<Load>, ch: &Context) {
+    turns.count += 1.0;
+    turns.peak = turns.peak.max(ch.end.unwrap_or(0.0));
+    if let Some(added) = ch.added {
+        turns.measured += 1.0;
+        turns.added += added;
+        turns.max = turns.max.max(added);
+    }
+    for line in &ch.loads {
+        let found = |elem: &Load| elem.kind == line.kind && elem.src == line.src;
+        let fresh = || Load {
+            kind: line.kind.clone(),
+            src: line.src.clone(),
+            loads: 0.0,
+            tokens: 0.0,
+        };
+        if let Some(elem) = entry_of(loads, found, fresh) {
+            elem.loads += 1.0;
+            elem.tokens += line.tokens;
+        }
+    }
+}
+
 /// Context added by tool, by load source and per turn, most first.
 #[must_use]
 pub fn view(all: &[(String, Vec<Record>)]) -> View {
@@ -56,63 +123,11 @@ pub fn view(all: &[(String, Vec<Record>)]) -> View {
             let Some(added) = by_call.get(row.id.as_str()).and_then(|ch| ch.added) else {
                 continue;
             };
-            let key = if row.tool == "Bash" {
-                row.pattern.clone().unwrap_or_else(|| {
-                    if row.label.is_empty() {
-                        "Bash".to_owned()
-                    } else {
-                        format!("({})", row.label)
-                    }
-                })
-            } else {
-                row.tool
-            };
-            let at = if let Some(idx) = tools.iter().position(|item| item.key == key) {
-                idx
-            } else {
-                tools.push(Tool {
-                    key,
-                    calls: 0.0,
-                    added: 0.0,
-                    max: 0.0,
-                });
-                tools.len().saturating_sub(1)
-            };
-            if let Some(item) = tools.get_mut(at) {
-                item.calls += 1.0;
-                item.added += added;
-                item.max = item.max.max(added);
-            }
+            tally_tool(&mut tools, &tool_key(&row), added);
         }
         for rec in records {
             let Record::Context(ch) = rec else { continue };
-            turns.count += 1.0;
-            turns.peak = turns.peak.max(ch.end.unwrap_or(0.0));
-            if let Some(added) = ch.added {
-                turns.measured += 1.0;
-                turns.added += added;
-                turns.max = turns.max.max(added);
-            }
-            for line in &ch.loads {
-                let at = if let Some(idx) = loads
-                    .iter()
-                    .position(|elem| elem.kind == line.kind && elem.src == line.src)
-                {
-                    idx
-                } else {
-                    loads.push(Load {
-                        kind: line.kind.clone(),
-                        src: line.src.clone(),
-                        loads: 0.0,
-                        tokens: 0.0,
-                    });
-                    loads.len().saturating_sub(1)
-                };
-                if let Some(elem) = loads.get_mut(at) {
-                    elem.loads += 1.0;
-                    elem.tokens += line.tokens;
-                }
-            }
+            tally_turn(&mut turns, &mut loads, ch);
         }
     }
     tools.sort_by(|first, second| second.added.total_cmp(&first.added));

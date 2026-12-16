@@ -16,6 +16,8 @@ mod native_tools;
 pub mod natural;
 pub mod prlist_refresh;
 pub mod prlist_rows;
+#[cfg(test)]
+mod prlist_rows_tests;
 pub mod prlist_status;
 pub mod refresh;
 pub mod repos;

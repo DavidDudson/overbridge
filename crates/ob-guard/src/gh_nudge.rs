@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use ob_shellview::js::{group, is_match, re, replace_with, trim, words};
-use regress::Regex;
+use regress::{Match, Regex};
 use serde_json::{Map, Value, json};
 
 /// Where the record of recent reads lives and what the window is; the guard builds one per call.
@@ -203,99 +203,129 @@ fn named_option<'a>(ticket: &'a str, next: Option<&'a str>) -> Option<(&'static 
     None
 }
 
+/// What the tokens of one read's arguments name.
+#[derive(Default)]
+struct ReadArgs {
+    numbers: Vec<u64>,
+    heads: Vec<String>,
+    repo: Option<String>,
+    search: Option<String>,
+}
+
+/// The number a ticket token names: `12`, `#12` or an issue or pull URL.
+fn ticket_number(ticket: &str) -> Option<u64> {
+    digits(ticket.strip_prefix('#').unwrap_or(ticket)).or_else(|| {
+        URL_NUMBER
+            .find(ticket)
+            .and_then(|unit| group(&unit, ticket, 1))
+            .and_then(digits)
+    })
+}
+
+impl ReadArgs {
+    /// Reads one token of the arguments, with the token after it.
+    fn take(&mut self, ticket: &str, next: Option<&str>, list: bool) {
+        match named_option(ticket, next) {
+            Some(("repo", value)) => self.repo = Some(unquote(value).to_owned()),
+            Some(("head", value)) => self.heads.push(unquote(value).to_owned()),
+            Some((_, value)) => self.search = Some(unquote(value).to_owned()),
+            None if !ticket.starts_with('-') && self.numbers.is_empty() && !list => {
+                self.numbers.extend(ticket_number(ticket));
+            }
+            None => {}
+        }
+    }
+}
+
+/// The arguments of one read. `raw` is the command as typed, for quoted search text.
+fn parse_read_args(args: &str, raw: &str, list: bool) -> ReadArgs {
+    let tokens: Vec<&str> = words(trim(args))
+        .map(|ticket| ticket.trim_end_matches(['\'', '"']))
+        .collect();
+    let mut parsed = ReadArgs::default();
+
+    for (idx, ticket) in tokens.iter().enumerate() {
+        parsed.take(ticket, tokens.get(idx + 1).copied(), list);
+    }
+
+    // a quoted search has spaces the word split above cut: read it from the command as typed
+    if parsed.search.is_some()
+        && let Some(query) = QUOTED_SEARCH
+            .find(raw)
+            .and_then(|query| group(&query, raw, 1))
+    {
+        parsed.search = Some(unquote(query).to_owned());
+    }
+
+    parsed
+}
+
+/// The read one `gh issue|pr` match runs, or `None` for one that only opens a browser, comments or watches.
+fn read_of(msg: &Match, view: &str, raw: &str, loop_nums: Option<&[u64]>) -> Option<GhRead> {
+    let kind = format!(
+        "{} {}",
+        group(msg, view, 1).unwrap_or_default(),
+        group(msg, view, 2).unwrap_or_default()
+    );
+    let args = group(msg, view, 3).unwrap_or_default();
+
+    if is_match(&SKIP_FLAGS, &format!(" {args} ")) {
+        return None;
+    }
+
+    let list = kind == "pr list" || kind == "issue list";
+    let parsed = parse_read_args(args, raw, list);
+    let numbers = match loop_nums {
+        Some(nums) if parsed.numbers.is_empty() => nums.to_vec(),
+        _ => parsed.numbers,
+    };
+
+    Some(GhRead {
+        kind,
+        numbers,
+        repo: parsed.repo.filter(|result| !result.is_empty()),
+        heads: parsed
+            .heads
+            .into_iter()
+            .filter(|handle| !handle.is_empty())
+            .collect(),
+        search: parsed.search.filter(|text_s| !text_s.is_empty()),
+        state: is_match(&STATE_FIELDS, args),
+        looped: loop_nums.is_some(),
+    })
+}
+
+/// The read one `gh search` match runs.
+fn search_read(msg: &Match, view: &str, looped: bool) -> GhRead {
+    let rest = group(msg, view, 2).unwrap_or_default();
+    let stripped = replace_with(&SEARCH_FLAGS, rest, true, |_| String::new());
+
+    GhRead {
+        kind: "search".to_owned(),
+        numbers: vec![],
+        repo: None,
+        heads: vec![],
+        search: Some(trim(&stripped).to_owned()).filter(|text_s| !text_s.is_empty()),
+        state: false,
+        looped,
+    }
+}
+
 /// The per-item reads `view` (the command with its data dropped) runs. `raw` is the command as typed, for quoted search text.
 #[must_use]
 pub fn gh_reads(view: &str, raw: &str) -> Vec<GhRead> {
     let looped = is_match(&LOOP, view);
-    let loop_nums = if looped { loop_numbers(view) } else { vec![] };
-    let mut out = Vec::new();
+    let loop_nums = looped.then(|| loop_numbers(view));
+    let mut out: Vec<GhRead> = READ
+        .find_iter(view)
+        .filter_map(|msg| read_of(&msg, view, raw, loop_nums.as_deref()))
+        .collect();
 
-    for msg in READ.find_iter(view) {
-        let kind = format!(
-            "{} {}",
-            group(&msg, view, 1).unwrap_or_default(),
-            group(&msg, view, 2).unwrap_or_default()
-        );
-        let args = group(&msg, view, 3).unwrap_or_default();
-
-        if is_match(&SKIP_FLAGS, &format!(" {args} ")) {
-            continue;
-        }
-
-        let tokens: Vec<&str> = words(trim(args))
-            .map(|ticket| ticket.trim_end_matches(['\'', '"']))
-            .collect();
-        let mut numbers: Vec<u64> = Vec::new();
-        let mut heads: Vec<String> = Vec::new();
-        let mut repo: Option<String> = None;
-        let mut search: Option<String> = None;
-        let list = kind == "pr list" || kind == "issue list";
-
-        for (idx, ticket) in tokens.iter().enumerate() {
-            let next = tokens.get(idx + 1).copied();
-
-            match named_option(ticket, next) {
-                Some(("repo", value)) => repo = Some(unquote(value).to_owned()),
-                Some(("head", value)) => heads.push(unquote(value).to_owned()),
-                Some((_, value)) => search = Some(unquote(value).to_owned()),
-                None if !ticket.starts_with('-') && numbers.is_empty() && !list => {
-                    let count = digits(ticket.strip_prefix('#').unwrap_or(ticket)).or_else(|| {
-                        URL_NUMBER
-                            .find(ticket)
-                            .and_then(|unit| group(&unit, ticket, 1))
-                            .and_then(digits)
-                    });
-
-                    if let Some(count) = count {
-                        numbers.push(count);
-                    }
-                }
-                None => {}
-            }
-        }
-
-        // a quoted search has spaces the word split above cut: read it from the command as typed
-        if search.is_some()
-            && let Some(query) = QUOTED_SEARCH
-                .find(raw)
-                .and_then(|query| group(&query, raw, 1))
-        {
-            search = Some(unquote(query).to_owned());
-        }
-
-        out.push(GhRead {
-            kind,
-            numbers: if looped && numbers.is_empty() {
-                loop_nums.clone()
-            } else {
-                numbers
-            },
-            repo: repo.filter(|result| !result.is_empty()),
-            heads: heads
-                .into_iter()
-                .filter(|handle| !handle.is_empty())
-                .collect(),
-            search: search.filter(|text_s| !text_s.is_empty()),
-            state: is_match(&STATE_FIELDS, args),
-            looped,
-        });
-    }
-
-    for msg in SEARCH.find_iter(view) {
-        let rest = group(&msg, view, 2).unwrap_or_default();
-        let stripped = replace_with(&SEARCH_FLAGS, rest, true, |_| String::new());
-
-        out.push(GhRead {
-            kind: "search".to_owned(),
-            numbers: vec![],
-            repo: None,
-            heads: vec![],
-            search: Some(trim(&stripped).to_owned()).filter(|text_s| !text_s.is_empty()),
-            state: false,
-            looped,
-        });
-    }
-
+    out.extend(
+        SEARCH
+            .find_iter(view)
+            .map(|msg| search_read(&msg, view, looped)),
+    );
     out
 }
 
@@ -307,40 +337,72 @@ fn quoted(text: &str) -> String {
     serde_json::to_string(text).unwrap_or_default()
 }
 
-/// The one `overbridge` command that replaces `reads`, which are all one kind.
-#[must_use]
-pub fn bulk_command(reads: &[GhRead]) -> String {
-    let Some(first) = reads.first() else {
-        return String::new();
-    };
-    let mut repos: Vec<Option<&String>> = Vec::new();
+/// The items of `items` once each, in first-seen order.
+fn distinct<T: PartialEq>(items: impl Iterator<Item = T>) -> Vec<T> {
+    let mut seen: Vec<T> = Vec::new();
 
-    for result in reads {
-        if !repos.contains(&result.repo.as_ref()) {
-            repos.push(result.repo.as_ref());
+    for item in items {
+        if !seen.contains(&item) {
+            seen.push(item);
         }
     }
 
-    let single = repos.len() <= 1;
-    let mut refs: Vec<String> = Vec::new();
+    seen
+}
 
-    for result in reads {
-        for count in &result.numbers {
-            let key = if single {
+/// The item references of `reads`: bare numbers for one repo, `owner/repo#n` for several.
+fn bulk_refs(reads: &[GhRead], single: bool) -> Vec<String> {
+    distinct(reads.iter().flat_map(|result| {
+        result.numbers.iter().map(move |count| {
+            if single {
                 count.to_string()
             } else {
                 format!(
                     "{}#{count}",
                     result.repo.as_deref().unwrap_or("<owner/repo>")
                 )
-            };
-
-            if !refs.contains(&key) {
-                refs.push(key);
             }
-        }
+        })
+    }))
+}
+
+/// The command for `pr list` reads: by head branch when any is named, else by search text.
+fn pr_list_command(reads: &[GhRead], repo: &str) -> String {
+    let heads = distinct(reads.iter().flat_map(|result| &result.heads));
+
+    if !heads.is_empty() {
+        let flags: Vec<String> = heads
+            .iter()
+            .map(|handle| format!("--head {handle}"))
+            .collect();
+
+        return format!("overbridge gh prs {}{repo}", flags.join(" "));
     }
 
+    let search = reads
+        .iter()
+        .find_map(|result| result.search.as_deref())
+        .unwrap_or("<words>");
+
+    format!("overbridge gh prs --search {}{repo}", quoted(search))
+}
+
+/// The command for a `pr checks` read.
+fn checks_command(first: &GhRead) -> String {
+    match first.numbers.first().filter(|count| **count != 0) {
+        Some(count) => format!("overbridge pr checks --pr {count}"),
+        None => "overbridge pr checks".to_owned(),
+    }
+}
+
+/// The one `overbridge` command that replaces `reads`, which are all one kind.
+#[must_use]
+pub fn bulk_command(reads: &[GhRead]) -> String {
+    let Some(first) = reads.first() else {
+        return String::new();
+    };
+    let single = distinct(reads.iter().map(|result| result.repo.as_ref())).len() <= 1;
+    let refs = bulk_refs(reads, single);
     let nums = if refs.is_empty() {
         "<n>...".to_owned()
     } else {
@@ -357,35 +419,8 @@ pub fn bulk_command(reads: &[GhRead]) -> String {
             format!("overbridge gh pr-state {}{repo}", refs.join(" "))
         }
         "issue view" | "pr view" => format!("overbridge gh issues {nums}{repo}"),
-        "pr checks" => match first.numbers.first().filter(|count| **count != 0) {
-            Some(count) => format!("overbridge pr checks --pr {count}"),
-            None => "overbridge pr checks".to_owned(),
-        },
-        "pr list" => {
-            let mut heads: Vec<&String> = Vec::new();
-
-            for handle in reads.iter().flat_map(|result| &result.heads) {
-                if !heads.contains(&handle) {
-                    heads.push(handle);
-                }
-            }
-
-            if !heads.is_empty() {
-                let flags: Vec<String> = heads
-                    .iter()
-                    .map(|handle| format!("--head {handle}"))
-                    .collect();
-
-                return format!("overbridge gh prs {}{repo}", flags.join(" "));
-            }
-
-            let search = reads
-                .iter()
-                .find_map(|result| result.search.as_deref())
-                .unwrap_or("<words>");
-
-            format!("overbridge gh prs --search {}{repo}", quoted(search))
-        }
+        "pr checks" => checks_command(first),
+        "pr list" => pr_list_command(reads, &repo),
         "issue list" => format!(
             "overbridge gh search --type issues {}{repo}",
             quoted(first.search.as_deref().unwrap_or("<words>"))

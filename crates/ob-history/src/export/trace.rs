@@ -351,6 +351,76 @@ fn key_of(item: &TurnRow) -> String {
     item.session.clone().unwrap_or_else(|| "unknown".to_owned())
 }
 
+/// A session's turns, in order of first appearance.
+fn group_sessions(turns: &[TurnRow]) -> Vec<(String, Vec<&TurnRow>)> {
+    let mut sessions: Vec<(String, Vec<&TurnRow>)> = Vec::new();
+
+    for item in turns {
+        let key_x = key_of(item);
+
+        match sessions.iter_mut().find(|(string, _)| *string == key_x) {
+            Some((_, list)) => list.push(item),
+            None => sessions.push((key_x, vec![item])),
+        }
+    }
+
+    sessions
+}
+
+/// The compactions and subagents of one session.
+type Extras<'a> = Vec<(String, Vec<&'a CompactionRow>, Vec<&'a SubagentRow>)>;
+
+/// Each compaction and subagent filed under the session of the turn that started before it (or its own session).
+fn extras_of<'a>(
+    turns: &[TurnRow],
+    compactions: &'a [CompactionRow],
+    subagents: &'a [SubagentRow],
+) -> Extras<'a> {
+    let session_at = |at: f64, own: Option<&str>| -> String {
+        let before = turns
+            .iter()
+            .rev()
+            .find(|item| item.start <= at)
+            .or_else(|| turns.first());
+
+        own.map_or_else(
+            || before.map_or_else(|| "unknown".to_owned(), key_of),
+            str::to_owned,
+        )
+    };
+    let mut extra: Extras<'a> = Vec::new();
+    let mut bucket = |key_x: String| -> usize {
+        if let Some(idx) = extra.iter().position(|(string, _, _)| *string == key_x) {
+            idx
+        } else {
+            extra.push((key_x, Vec::new(), Vec::new()));
+            extra.len() - 1
+        }
+    };
+    let place_c: Vec<(usize, &'a CompactionRow)> = compactions
+        .iter()
+        .map(|ch| (bucket(session_at(ch.at, ch.session.as_deref())), ch))
+        .collect();
+    let place_s: Vec<(usize, &'a SubagentRow)> = subagents
+        .iter()
+        .map(|string| (bucket(session_at(string.end, None)), string))
+        .collect();
+
+    for (idx, ch) in place_c {
+        if let Some(err) = extra.get_mut(idx) {
+            err.1.push(ch);
+        }
+    }
+
+    for (idx, string) in place_s {
+        if let Some(err) = extra.get_mut(idx) {
+            err.2.push(string);
+        }
+    }
+
+    extra
+}
+
 /// The OTLP request lines for one workspace: a trace per session.
 pub(super) fn trace_lines(
     weight: &Workspace<'_>,
@@ -360,53 +430,8 @@ pub(super) fn trace_lines(
     let folded = fold_rows(records, prices);
     let (turns, summary) = (&folded.turns, &folded.summary);
 
-    let mut sessions: Vec<(String, Vec<&TurnRow>)> = Vec::new();
-    for item in turns {
-        let key_x = key_of(item);
-        match sessions.iter_mut().find(|(string, _)| *string == key_x) {
-            Some((_, list)) => list.push(item),
-            None => sessions.push((key_x, vec![item])),
-        }
-    }
-    // a compaction or subagent belongs to the session of the turn that started before it
-    let session_at = |at: f64, own: Option<&str>| -> String {
-        let before = turns
-            .iter()
-            .rev()
-            .find(|item| item.start <= at)
-            .or_else(|| turns.first());
-        own.map_or_else(
-            || before.map_or_else(|| "unknown".to_owned(), key_of),
-            str::to_owned,
-        )
-    };
-    let mut extra: Vec<(String, Vec<&CompactionRow>, Vec<&SubagentRow>)> = Vec::new();
-    let mut bucket = |key_x: String| -> usize {
-        if let Some(idx) = extra.iter().position(|(string, _, _)| *string == key_x) {
-            idx
-        } else {
-            extra.push((key_x, Vec::new(), Vec::new()));
-            extra.len() - 1
-        }
-    };
-    let mut place_c: Vec<(usize, &CompactionRow)> = Vec::new();
-    for ch in &folded.compactions {
-        place_c.push((bucket(session_at(ch.at, ch.session.as_deref())), ch));
-    }
-    let mut place_s: Vec<(usize, &SubagentRow)> = Vec::new();
-    for string in &folded.subagents {
-        place_s.push((bucket(session_at(string.end, None)), string));
-    }
-    for (idx, ch) in place_c {
-        if let Some(err) = extra.get_mut(idx) {
-            err.1.push(ch);
-        }
-    }
-    for (idx, string) in place_s {
-        if let Some(err) = extra.get_mut(idx) {
-            err.2.push(string);
-        }
-    }
+    let mut sessions = group_sessions(turns);
+    let extra = extras_of(turns, &folded.compactions, &folded.subagents);
     for (key_x, _, _) in &extra {
         if !sessions.iter().any(|(string, _)| string == key_x) {
             sessions.push((key_x.clone(), Vec::new()));

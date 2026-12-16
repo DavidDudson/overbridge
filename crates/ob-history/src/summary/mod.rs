@@ -12,6 +12,7 @@ use crate::prices::{CostTotals, Prices, usage_cost};
 use crate::record::{Check, Claude, Record, Tokens, Usage};
 
 mod tallies;
+mod usage_fold;
 pub use tallies::{CheckTally, CommandTally, GroupTally, Tally, add_check, check_failed};
 
 #[cfg(test)]
@@ -661,48 +662,15 @@ impl<'a> Folder<'a> {
             }
             let size = f64::from(u32::try_from(last.skills.len()).unwrap_or(u32::MAX));
             for name in &last.skills {
-                let key_x = self.totals.skill_tokens.entry(name, SkillCost::default);
-                key_x.turns += 1.0;
-                key_x.tokens += (context_of(&user.tokens) + user.tokens.output) / size;
-                key_x.output += user.tokens.output / size;
-                if let Some(cost) = cost {
-                    key_x.usd += cost / size;
-                    key_x.priced += 1.0;
-                }
+                let entry = self.totals.skill_tokens.entry(name, SkillCost::default);
+                usage_fold::credit_skill(entry, user, cost, size);
             }
         }
         for note in user.compactions.iter().flatten() {
-            let found = self.compactions.get(self.measured_from..).and_then(|rest| {
-                rest.iter()
-                    .position(|ch| ch.before.is_none() && ch.after.is_none())
-            });
-            if let Some(pos) = found {
-                let idx = self.measured_from + pos;
-                self.measured_from = idx + 1;
-                if let Some(row) = self.compactions.get_mut(idx) {
-                    row.before = note.before.or(row.before);
-                    row.after = note.after.or(row.after);
-                    if row.trigger.is_none() {
-                        row.trigger = note.trigger.clone().filter(|item| !item.is_empty());
-                    }
-                }
-            }
-            if let (Some(before), Some(after)) = (note.before, note.after) {
-                self.totals.compaction.before_sum += before;
-                self.totals.compaction.after_sum += after;
-                self.totals.compaction.measured += 1.0;
-            }
+            self.measure_compaction(note);
         }
         if has_calls {
-            let item = &mut self.totals.tokens;
-            add_tokens(&mut item.totals, &user.tokens);
-            item.turns += 1.0;
-            item.context_sum += user.last_context;
-            item.peak_context = item.peak_context.max(user.peak_context);
-            item.sidechain_calls += user.sidechain_calls;
-            for (meta, size) in user.models.iter() {
-                *item.models.entry(meta, Default::default) += *size;
-            }
+            self.add_usage_tokens(user);
         }
     }
 
@@ -952,6 +920,61 @@ impl<'a> Folder<'a> {
         self.open.clear();
     }
 
+    /// A session starting or ending closes whatever turn was open.
+    fn session_boundary(&mut self, rec: &Claude) {
+        if rec.event == "SessionStart" {
+            self.totals.sessions += 1.0;
+            if matches!(rec.source.as_deref(), Some("startup" | "clear")) {
+                self.since_compact = None;
+            }
+        }
+        self.turn_start = None;
+        self.last_stop = None;
+        self.notified_at = None;
+        self.before = None;
+        if rec.session.is_some() {
+            self.session.clone_from(&rec.session);
+        }
+        self.open.clear();
+    }
+
+    /// A tool call opening inside a turn, and a question put to the user.
+    fn pre_tool_use(&mut self, rec: &'a Claude) {
+        if self.turn_start.is_none() {
+            return;
+        }
+        if let Some(id) = truthy(rec.id.as_ref()) {
+            self.open.insert(
+                id,
+                OpenCall {
+                    at: rec.at,
+                    tool: rec.tool.as_deref().unwrap_or("?"),
+                    cls: truthy(rec.cls.as_ref()),
+                    label: truthy(rec.label.as_ref()),
+                },
+            );
+        }
+        if rec
+            .tool
+            .as_deref()
+            .is_some_and(|item| QUESTION_TOOLS.contains(&item))
+        {
+            self.totals.human.questions_asked += 1.0;
+        }
+    }
+
+    /// The first blocking notification of a turn counts as a permission asked.
+    fn notification(&mut self, rec: &Claude) {
+        let blocking = rec
+            .ntype
+            .as_deref()
+            .is_none_or(|size| BLOCKING_NOTICES.contains(&size));
+        if self.turn_start.is_some() && self.notified_at.is_none() && blocking {
+            self.notified_at = Some(rec.at);
+            self.totals.human.permissions_asked += 1.0;
+        }
+    }
+
     fn claude(&mut self, rec: &'a Claude) {
         match rec.event.as_str() {
             "PreCompact" => self.pre_compact(rec),
@@ -962,55 +985,10 @@ impl<'a> Folder<'a> {
                 }
             }
             "SubagentStop" => self.subagent_stop(rec),
-            "SessionStart" | "SessionEnd" => {
-                if rec.event == "SessionStart" {
-                    self.totals.sessions += 1.0;
-                    if matches!(rec.source.as_deref(), Some("startup" | "clear")) {
-                        self.since_compact = None;
-                    }
-                }
-                self.turn_start = None;
-                self.last_stop = None;
-                self.notified_at = None;
-                self.before = None;
-                if rec.session.is_some() {
-                    self.session.clone_from(&rec.session);
-                }
-                self.open.clear();
-            }
+            "SessionStart" | "SessionEnd" => self.session_boundary(rec),
             "UserPromptSubmit" => self.prompt(rec),
-            "PreToolUse" => {
-                if self.turn_start.is_some() {
-                    if let Some(id) = truthy(rec.id.as_ref()) {
-                        self.open.insert(
-                            id,
-                            OpenCall {
-                                at: rec.at,
-                                tool: rec.tool.as_deref().unwrap_or("?"),
-                                cls: truthy(rec.cls.as_ref()),
-                                label: truthy(rec.label.as_ref()),
-                            },
-                        );
-                    }
-                    if rec
-                        .tool
-                        .as_deref()
-                        .is_some_and(|item| QUESTION_TOOLS.contains(&item))
-                    {
-                        self.totals.human.questions_asked += 1.0;
-                    }
-                }
-            }
-            "Notification" => {
-                let blocking = rec
-                    .ntype
-                    .as_deref()
-                    .is_none_or(|size| BLOCKING_NOTICES.contains(&size));
-                if self.turn_start.is_some() && self.notified_at.is_none() && blocking {
-                    self.notified_at = Some(rec.at);
-                    self.totals.human.permissions_asked += 1.0;
-                }
-            }
+            "PreToolUse" => self.pre_tool_use(rec),
+            "Notification" => self.notification(rec),
             "PostToolUse" | "PostToolUseFailure" => self.tool_result(rec),
             "Stop" => self.stop(rec),
             _ => {}

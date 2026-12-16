@@ -222,7 +222,27 @@ pub fn check(input: &HookInput, ctx: &Ctx) -> Verdict {
 
     let root_cfg = root_config(&ctx.root);
     let reads_root_config = ctx.read_root_config != Some(false) && !ctx.review;
+    let readable_root = reads_root_config.then_some(root_cfg.as_path());
 
+    for path in &tool_paths(tool, ti) {
+        let abs = scope.expand(path);
+        let named = scope.named(path);
+        let refusal = if is_write {
+            write_refusal(tool, &scope, &abs, &named, &root_cfg)
+        } else {
+            read_refusal(&scope, &abs, &named, readable_root)
+        };
+
+        if let Some(reason) = refusal {
+            return Verdict::Block(reason);
+        }
+    }
+
+    Verdict::Allow
+}
+
+/// The paths a file tool call names.
+fn tool_paths(tool: &str, ti: &Map<String, Value>) -> Vec<String> {
     let mut paths: Vec<String> = PATH_KEYS
         .iter()
         .filter_map(|key| string_field(ti, key))
@@ -241,49 +261,55 @@ pub fn check(input: &HookInput, ctx: &Ctx) -> Verdict {
         paths.push(pattern.to_owned());
     }
 
+    paths
+}
+
+/// Why a write to `abs` (named `named` in messages) is refused, or `None`.
+fn write_refusal(
+    tool: &str,
+    scope: &Scope<'_>,
+    abs: &Path,
+    named: &Path,
+    root_cfg: &Path,
+) -> Option<String> {
     let ws_path = &scope.ws_path;
 
-    for path in &paths {
-        let abs = scope.expand(path);
-        let named = scope.named(path);
-        let abs_text = named.display();
+    if !is_inside(abs, ws_path) && !scope.in_tmp(abs) {
+        let hint = if abs == root_cfg {
+            format!(". {}", propose_hint())
+        } else {
+            String::new()
+        };
 
-        if is_write {
-            if !is_inside(&abs, ws_path) && !scope.in_tmp(&abs) {
-                let hint = if abs == root_cfg {
-                    format!(". {}", propose_hint())
-                } else {
-                    String::new()
-                };
-
-                return Verdict::Block(format!(
-                    "{tool} on {abs_text} is outside workspace {} ({}){hint}",
-                    ctx.ws,
-                    ws_path.display()
-                ));
-            }
-
-            if is_inside(&abs, &ws_path.join(".claude")) {
-                return Verdict::Block(
-                    "workspace .claude config is managed by overbridge".to_owned(),
-                );
-            }
-
-            if is_inside(&abs, &ws_path.join(".agents")) {
-                return Verdict::Block(
-                    "workspace .agents config is managed by overbridge".to_owned(),
-                );
-            }
-        } else if scope.foreign(&abs) && !(reads_root_config && abs == root_cfg) {
-            return Verdict::Block(format!(
-                "{abs_text} is outside workspace {}; only {} is accessible",
-                ctx.ws,
-                ws_path.display()
-            ));
-        }
+        return Some(format!(
+            "{tool} on {} is outside workspace {} ({}){hint}",
+            named.display(),
+            scope.ctx.ws,
+            ws_path.display()
+        ));
     }
 
-    Verdict::Allow
+    [".claude", ".agents"]
+        .into_iter()
+        .find(|dir| is_inside(abs, &ws_path.join(dir)))
+        .map(|dir| format!("workspace {dir} config is managed by overbridge"))
+}
+
+/// Why a read of `abs` is refused, or `None`. `readable_root` is the root config when reads of it are allowed.
+fn read_refusal(
+    scope: &Scope<'_>,
+    abs: &Path,
+    named: &Path,
+    readable_root: Option<&Path>,
+) -> Option<String> {
+    (scope.foreign(abs) && readable_root != Some(abs)).then(|| {
+        format!(
+            "{} is outside workspace {}; only {} is accessible",
+            named.display(),
+            scope.ctx.ws,
+            scope.ws_path.display()
+        )
+    })
 }
 
 #[cfg(test)]

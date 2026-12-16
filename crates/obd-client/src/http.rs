@@ -174,17 +174,7 @@ fn parse(raw: &[u8]) -> Option<Reply> {
     let rest = raw.get(split + 4..)?;
     let mut lines = head.split("\r\n");
     let status = lines.next()?.split(' ').nth(1)?.parse::<u16>().ok()?;
-    let mut chunked = false;
-    let mut length = None;
-    for (key, value) in lines.filter_map(|line| line.split_once(':')) {
-        if key.eq_ignore_ascii_case("transfer-encoding")
-            && value.trim().eq_ignore_ascii_case("chunked")
-        {
-            chunked = true;
-        } else if key.eq_ignore_ascii_case("content-length") {
-            length = value.trim().parse::<usize>().ok();
-        }
-    }
+    let (chunked, length) = framing(lines);
     let body = if chunked {
         dechunk(rest)?
     } else if let Some(len) = length {
@@ -197,6 +187,22 @@ fn parse(raw: &[u8]) -> Option<Reply> {
         status,
         body: String::from_utf8_lossy(&body).into_owned(),
     })
+}
+
+/// Whether the headers say the body is chunked, and the last `content-length` they give.
+fn framing<'a>(lines: impl Iterator<Item = &'a str>) -> (bool, Option<usize>) {
+    let mut chunked = false;
+    let mut length = None;
+    for (key, value) in lines.filter_map(|line| line.split_once(':')) {
+        if key.eq_ignore_ascii_case("transfer-encoding")
+            && value.trim().eq_ignore_ascii_case("chunked")
+        {
+            chunked = true;
+        } else if key.eq_ignore_ascii_case("content-length") {
+            length = value.trim().parse::<usize>().ok();
+        }
+    }
+    (chunked, length)
 }
 
 fn dechunk(mut rest: &[u8]) -> Option<Vec<u8>> {

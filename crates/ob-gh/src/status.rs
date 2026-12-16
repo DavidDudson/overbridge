@@ -309,24 +309,8 @@ fn done(action: NextAction, why: impl Into<String>, command: impl Into<String>) 
     }
 }
 
-/// The one step to take, from the first rule that matches. Order matters: what blocks the rest comes first.
-#[must_use]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one flat rule list, read top to bottom"
-)]
-pub fn next_of(
-    pr_status: &PrStatus,
-    pr_context: &PrContext,
-    status_facts: &StatusFacts<'_>,
-) -> StatusNext {
-    if pr_status.state != "OPEN" {
-        return done(
-            NextAction::None,
-            format!("the PR is {}", pr_status.state.to_lowercase()),
-            "",
-        );
-    }
+/// The step when the base blocks the PR: a conflict, a required update, or an unpushed head.
+fn base_next(pr_status: &PrStatus) -> Option<StatusNext> {
     // DIRTY is GitHub's own word for a conflict, so it counts when the server could not measure one
     if pr_status.base.conflicts == Some(true) || pr_status.merge_state_status == "DIRTY" {
         let why = if pr_status.base.files.is_empty() {
@@ -334,7 +318,7 @@ pub fn next_of(
         } else {
             format!("the base conflicts in {}", pr_status.base.files.join(", "))
         };
-        return done(NextAction::MergeMain, why, "/merge-main");
+        return Some(done(NextAction::MergeMain, why, "/merge-main"));
     }
     // behind alone is not a step: only a repo that requires an up-to-date branch reports BEHIND
     if pr_status.merge_state_status == "BEHIND" {
@@ -343,29 +327,37 @@ pub fn next_of(
             .behind
             .filter(|number| *number > 0)
             .map_or_else(String::new, |number| format!(" by {number}"));
-        return done(
+        return Some(done(
             NextAction::MergeMain,
             format!(
                 "the branch is behind {}{by} and the repo requires it up to date",
                 pr_status.base.ref_
             ),
             "/merge-main",
-        );
+        ));
     }
-    if pr_status.pushed == Some(false) {
-        return done(
+    (pr_status.pushed == Some(false)).then(|| {
+        done(
             NextAction::Push,
             "this worktree's HEAD is not the PR's head",
             "git push",
-        );
-    }
+        )
+    })
+}
+
+/// The step when a check failed: rerun an infrastructure failure, else fix the first failure.
+fn failed_check_next(
+    pr_status: &PrStatus,
+    pr_context: &PrContext,
+    status_facts: &StatusFacts<'_>,
+) -> Option<StatusNext> {
     if let Some(infra) = pr_status
         .checks
         .failed
         .iter()
         .find(|check| check.class == FailClass::Infra && check.reruns_left > 0)
     {
-        return done(
+        return Some(done(
             NextAction::Rerun,
             format!(
                 "{} failed on infrastructure; {} rerun(s) left",
@@ -377,56 +369,65 @@ pub fn next_of(
                 pr_context.pr,
                 shell_word(&infra.name)
             ),
-        );
+        ));
     }
-    if let Some(failed) = pr_status.checks.failed.first() {
-        let class = match failed.class {
-            FailClass::Infra => "infra",
-            FailClass::Fail => "fail",
-            FailClass::Cancel => "cancel",
-        };
-        return done(
-            NextAction::FixCi,
-            format!(
-                "{} failed ({class}); {} failing",
-                failed.name,
-                pr_status.checks.failed.len()
-            ),
-            format!(
-                "overbridge ci logs {} --pr {} --failed",
-                status_facts.repo, pr_context.pr
-            ),
-        );
-    }
+    let failed = pr_status.checks.failed.first()?;
+    let class = match failed.class {
+        FailClass::Infra => "infra",
+        FailClass::Fail => "fail",
+        FailClass::Cancel => "cancel",
+    };
+    Some(done(
+        NextAction::FixCi,
+        format!(
+            "{} failed ({class}); {} failing",
+            failed.name,
+            pr_status.checks.failed.len()
+        ),
+        format!(
+            "overbridge ci logs {} --pr {} --failed",
+            status_facts.repo, pr_context.pr
+        ),
+    ))
+}
+
+/// The step when a review thread is open or a human asked for changes.
+fn review_next(
+    pr_status: &PrStatus,
+    pr_context: &PrContext,
+    status_facts: &StatusFacts<'_>,
+) -> Option<StatusNext> {
     if !pr_status.threads.bot.is_empty() {
-        return done(
+        return Some(done(
             NextAction::ResolveFeedback,
             format!("{} unresolved bot thread(s)", pr_status.threads.bot.len()),
             "/resolve-feedback",
-        );
+        ));
     }
     if !pr_status.threads.human.is_empty() {
-        return done(
+        return Some(done(
             NextAction::AddressReview,
             format!(
                 "{} unresolved human thread(s): fix the code, leave the threads to the reviewer",
                 pr_status.threads.human.len()
             ),
             context_command(pr_context, status_facts),
-        );
+        ));
     }
-    if let Some(changes) = pr_status
+    let changes = pr_status
         .reviews
         .latest
         .iter()
-        .find(|row| !row.bot && row.state == "CHANGES_REQUESTED")
-    {
-        return done(
-            NextAction::AddressReview,
-            format!("{} requested changes", changes.author),
-            context_command(pr_context, status_facts),
-        );
-    }
+        .find(|row| !row.bot && row.state == "CHANGES_REQUESTED")?;
+    Some(done(
+        NextAction::AddressReview,
+        format!("{} requested changes", changes.author),
+        context_command(pr_context, status_facts),
+    ))
+}
+
+/// The step when something is still running: checks, gates, a review, or GitHub's own merge state.
+fn waiting_next(pr_status: &PrStatus) -> Option<StatusNext> {
     let gating: Vec<&str> = pr_status
         .checks
         .gates
@@ -450,41 +451,52 @@ pub fn next_of(
     .into_iter()
     .flatten()
     .collect();
-    if !waiting.is_empty() {
-        return done(NextAction::Wait, waiting.join("; "), "");
-    }
+    (!waiting.is_empty()).then(|| done(NextAction::Wait, waiting.join("; "), ""))
+}
+
+/// The step when the read is stale or cut short, so nothing can be called ready.
+fn unverified_next(
+    pr_status: &PrStatus,
+    pr_context: &PrContext,
+    status_facts: &StatusFacts<'_>,
+) -> Option<StatusNext> {
     // an answer built on a cut-short or stale read must not read as "ready": one fresh read when that can help, then the facts to check by hand
     let stale = status_facts
         .note
         .is_some_and(|note| note.starts_with("stale"));
     if stale && !status_facts.fresh {
-        return done(
+        return Some(done(
             NextAction::Refresh,
             "the bundle is stale",
             format!(
                 "overbridge pr status {} --pr {} --fresh",
                 status_facts.repo, pr_context.pr
             ),
-        );
+        ));
     }
-    if !pr_status.truncated.is_empty() || stale {
-        let what = if pr_status.truncated.is_empty() {
-            format!(
-                "GitHub could not be read again ({})",
-                status_facts.note.unwrap_or("")
-            )
-        } else {
-            format!(
-                "GitHub's reply was cut short ({})",
-                pr_status.truncated.join(", ")
-            )
-        };
-        return done(
-            NextAction::Verify,
-            format!("{what}, so nothing can be called ready: check the rest by hand"),
-            context_command(pr_context, status_facts),
-        );
+    if pr_status.truncated.is_empty() && !stale {
+        return None;
     }
+    let what = if pr_status.truncated.is_empty() {
+        format!(
+            "GitHub could not be read again ({})",
+            status_facts.note.unwrap_or("")
+        )
+    } else {
+        format!(
+            "GitHub's reply was cut short ({})",
+            pr_status.truncated.join(", ")
+        )
+    };
+    Some(done(
+        NextAction::Verify,
+        format!("{what}, so nothing can be called ready: check the rest by hand"),
+        context_command(pr_context, status_facts),
+    ))
+}
+
+/// The step when nothing is open: blocked on a rule, or ready.
+fn settled_next(pr_status: &PrStatus) -> StatusNext {
     if pr_status.merge_state_status == "BLOCKED" {
         return done(
             NextAction::Wait,
@@ -493,6 +505,28 @@ pub fn next_of(
         );
     }
     done(NextAction::Ready, "nothing is outstanding", "")
+}
+
+/// The one step to take, from the first rule that matches. Order matters: what blocks the rest comes first.
+#[must_use]
+pub fn next_of(
+    pr_status: &PrStatus,
+    pr_context: &PrContext,
+    status_facts: &StatusFacts<'_>,
+) -> StatusNext {
+    if pr_status.state != "OPEN" {
+        return done(
+            NextAction::None,
+            format!("the PR is {}", pr_status.state.to_lowercase()),
+            "",
+        );
+    }
+    base_next(pr_status)
+        .or_else(|| failed_check_next(pr_status, pr_context, status_facts))
+        .or_else(|| review_next(pr_status, pr_context, status_facts))
+        .or_else(|| waiting_next(pr_status))
+        .or_else(|| unverified_next(pr_status, pr_context, status_facts))
+        .unwrap_or_else(|| settled_next(pr_status))
 }
 
 fn last_lines(text: &str, count: usize) -> String {

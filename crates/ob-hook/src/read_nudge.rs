@@ -221,33 +221,54 @@ fn sed_read(args: &[String]) -> Option<FileRead> {
     })
 }
 
+/// The line window of a `head` or `tail`: how many lines, and the line a `tail -n +N` starts at.
+#[derive(Default)]
+struct Window {
+    lines: Option<i64>,
+    from: Option<i64>,
+}
+
+impl Window {
+    /// Reads the value after `-n`; `None` when it is not a count.
+    fn set_count(&mut self, kind: Kind, next: &str) -> Option<()> {
+        let found = COUNT_VALUE.find(next)?;
+        let value = number(js::group(&found, next, 2).unwrap_or(""))?;
+
+        // `tail -n +N` starts at line N
+        if js::group(&found, next, 1).is_some_and(|part| !part.is_empty()) && kind == Kind::Tail {
+            self.from = Some(value);
+        } else {
+            self.lines = Some(value);
+        }
+
+        Some(())
+    }
+}
+
+/// The count an argument like `-5` or `--lines=5` carries.
+fn inline_count(arg: &str) -> Option<i64> {
+    [&COUNT_N, &COUNT_LINES, &COUNT_DASH].iter().find_map(|re| {
+        re.find(arg)
+            .and_then(|found| js::group(&found, arg, 1).and_then(number))
+    })
+}
+
+/// Whether a flag changes what `head` or `tail` reads beyond the window.
+fn is_other_flag(arg: &str) -> bool {
+    test(&FOLLOW, arg) || (arg.starts_with('-') && arg != "-q" && arg != "-v")
+}
+
 fn head_tail(kind: Kind, args: &[String]) -> Option<FileRead> {
-    let mut lines: Option<i64> = None;
-    let mut from: Option<i64> = None;
+    let mut window = Window::default();
     let mut files: Vec<String> = Vec::new();
     let mut iter = args.iter();
 
     while let Some(arg) = iter.next() {
-        let count = [&COUNT_N, &COUNT_LINES, &COUNT_DASH].iter().find_map(|re| {
-            re.find(arg)
-                .and_then(|found| js::group(&found, arg, 1).and_then(number))
-        });
-
         if arg == "-n" || arg == "--lines" {
-            let next = iter.next().map_or("", String::as_str);
-            let found = COUNT_VALUE.find(next)?;
-            let value = number(js::group(&found, next, 2).unwrap_or(""))?;
-
-            // `tail -n +N` starts at line N
-            if js::group(&found, next, 1).is_some_and(|part| !part.is_empty()) && kind == Kind::Tail
-            {
-                from = Some(value);
-            } else {
-                lines = Some(value);
-            }
-        } else if count.is_some() {
-            lines = count;
-        } else if test(&FOLLOW, arg) || (arg.starts_with('-') && arg != "-q" && arg != "-v") {
+            window.set_count(kind, iter.next().map_or("", String::as_str))?;
+        } else if let Some(count) = inline_count(arg) {
+            window.lines = Some(count);
+        } else if is_other_flag(arg) {
             return None;
         } else if !arg.starts_with('-') {
             files.push(arg.clone());
@@ -258,24 +279,19 @@ fn head_tail(kind: Kind, args: &[String]) -> Option<FileRead> {
         return None;
     }
 
-    let mut read = FileRead {
+    Some(FileRead {
         kind,
         files,
-        from: None,
-        lines: None,
-    };
-
-    if from.is_none() {
-        read.lines = Some(lines.unwrap_or(DEFAULT_LINES));
-    }
-
-    if kind == Kind::Head {
-        read.from = Some(1);
-    } else if from.is_some() {
-        read.from = from;
-    }
-
-    Some(read)
+        from: if kind == Kind::Head {
+            Some(1)
+        } else {
+            window.from
+        },
+        lines: window
+            .from
+            .is_none()
+            .then(|| window.lines.unwrap_or(DEFAULT_LINES)),
+    })
 }
 
 /// The plain file read one simple command (no pipes) makes, or `None`.

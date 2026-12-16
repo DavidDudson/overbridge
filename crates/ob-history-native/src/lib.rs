@@ -351,6 +351,30 @@ pub(crate) fn serve_ran(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_
     }
 }
 
+/// The `hooks` view's stdout and stderr.
+fn hooks_answer(opts: &Options, meta: &Path, now: f64) -> Option<(String, String)> {
+    let since = opts
+        .hours
+        .map_or(0.0, |hunk| (-hunk).mul_add(3_600_000.0, now));
+    let text = hooks::report(meta, opts.ws.as_deref(), since, opts.json).ok()?;
+
+    Some((format!("{text}\n"), String::new()))
+}
+
+/// The workspaces' PR links, read only for the `prs` view.
+fn pr_links(
+    opts: &Options,
+    meta: &Path,
+    now: f64,
+    probe: &Probe<'_>,
+) -> Option<Vec<(String, Value)>> {
+    if opts.by.as_deref() == Some("prs") && !opts.idle {
+        links_of(meta, opts.ws.as_deref(), now, probe.slug, None, false)
+    } else {
+        Some(Vec::new())
+    }
+}
+
 /// The stdout and stderr of a view, none when a file it needs cannot be read.
 fn answer(
     opts: &Options,
@@ -362,12 +386,7 @@ fn answer(
     let root = meta.parent()?;
 
     if opts.by.as_deref() == Some("hooks") && !opts.idle {
-        let since = opts
-            .hours
-            .map_or(0.0, |hunk| (-hunk).mul_add(3_600_000.0, now));
-        let text = hooks::report(meta, opts.ws.as_deref(), since, opts.json).ok()?;
-
-        return Some((format!("{text}\n"), String::new()));
+        return hooks_answer(opts, meta, now);
     }
     let settings = settings(root);
     let queue = opts.by.as_deref() == Some("queue");
@@ -375,11 +394,7 @@ fn answer(
         || (settings.working_hours.is_some()
             && matches!(opts.by.as_deref(), Some("usage" | "machine")));
     let claims = if opts.idle { claims(meta)? } else { Vec::new() };
-    let links = if opts.by.as_deref() == Some("prs") && !opts.idle {
-        links_of(meta, opts.ws.as_deref(), now, probe.slug, None, false)?
-    } else {
-        Vec::new()
-    };
+    let links = pr_links(opts, meta, now, probe)?;
     let max_parallel = if queue {
         max_parallel(root, meta)
     } else {

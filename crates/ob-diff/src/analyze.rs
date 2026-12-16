@@ -1,7 +1,7 @@
 //! Tags the noise in each file: whole-file noise first (generated, rename, mode), then block by block,
 //! then the kinds that need the whole diff to be proven (renames, threaded edits, mirrors, repeated files).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::error::DiffError;
 use crate::js::trim;
@@ -50,16 +50,16 @@ fn analyze_files(pred: &Patterns, files: &[FileDiff], options: &FocusOptions) ->
             let plain =
                 |noise: Option<Noise>, hunks: Vec<AnalyzedHunk>| to_analyzed(file, noise, hunks);
             let no_pools = || {
-                analyze_all(
+                analyze_all(&HunkCtx {
                     pred,
                     file,
                     lang,
-                    &Pool::new(),
-                    &Pool::new(),
+                    removed_pool: &Pool::new(),
+                    added_pool: &Pool::new(),
                     keep,
-                    None,
-                    false,
-                )
+                    facts: None,
+                    hide_imports: false,
+                })
             };
 
             if !file.binary && lexer::is_generated(pred, file, &options.generated) {
@@ -104,16 +104,16 @@ fn analyze_files(pred: &Patterns, files: &[FileDiff], options: &FocusOptions) ->
 
             plain(
                 None,
-                analyze_all(
+                analyze_all(&HunkCtx {
                     pred,
                     file,
                     lang,
-                    &removed_pool,
-                    &added_pool,
+                    removed_pool: &removed_pool,
+                    added_pool: &added_pool,
                     keep,
-                    options.facts.get(&file.path),
-                    options.hide_imports,
-                ),
+                    facts: options.facts.get(&file.path),
+                    hide_imports: options.hide_imports,
+                }),
             )
         })
         .collect()
@@ -134,35 +134,30 @@ fn to_analyzed(file: &FileDiff, noise: Option<Noise>, hunks: Vec<AnalyzedHunk>) 
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "forwards the per-file context to analyze_hunk, which takes the same list"
-)]
-fn analyze_all(
-    pred: &Patterns,
-    file: &FileDiff,
-    lang: &Lang,
-    removed_pool: &Pool,
-    added_pool: &Pool,
-    keep: &HashSet<Noise>,
-    facts: Option<&FileFacts>,
+/// What every hunk of one file is analyzed against.
+struct HunkCtx<'a> {
+    pred: &'a Patterns,
+    file: &'a FileDiff,
+    lang: &'a Lang,
+    removed_pool: &'a Pool,
+    added_pool: &'a Pool,
+    keep: &'a HashSet<Noise>,
+    facts: Option<&'a FileFacts>,
     hide_imports: bool,
-) -> Vec<AnalyzedHunk> {
-    file.hunks
+}
+
+impl HunkCtx<'_> {
+    /// An added or deleted file: every line is new or gone, so no line-level noise applies.
+    fn whole_file(&self) -> bool {
+        matches!(self.file.status, FileStatus::Added | FileStatus::Deleted)
+    }
+}
+
+fn analyze_all(ctx: &HunkCtx<'_>) -> Vec<AnalyzedHunk> {
+    ctx.file
+        .hunks
         .iter()
-        .map(|handle| {
-            analyze_hunk(
-                pred,
-                file,
-                handle,
-                lang,
-                removed_pool,
-                added_pool,
-                keep,
-                facts,
-                hide_imports,
-            )
-        })
+        .map(|handle| analyze_hunk(ctx, handle))
         .collect()
 }
 
@@ -190,25 +185,56 @@ fn tokens_for(facts: &FileFacts, gone: &[&DiffLine], came: &[&DiffLine], paired:
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "a direct port of analyzeHunk; every argument is a distinct input of the step"
-)]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one pass over a hunk, kept in the order of the original so the two stay comparable"
-)]
-fn analyze_hunk(
-    pred: &Patterns,
-    file: &FileDiff,
-    hunk: &Hunk,
-    lang: &Lang,
-    removed_pool: &Pool,
-    added_pool: &Pool,
-    keep: &HashSet<Noise>,
-    facts: Option<&FileFacts>,
-    hide_imports: bool,
-) -> AnalyzedHunk {
+/// One run of removed and added lines between context.
+struct Block<'a> {
+    removed: Vec<&'a DiffLine>,
+    added: Vec<&'a DiffLine>,
+}
+
+impl Block<'_> {
+    fn paired(&self) -> bool {
+        !self.removed.is_empty() && !self.added.is_empty()
+    }
+}
+
+/// Take the run of context lines starting at `idx`.
+fn take_context(lines: &[DiffLine], idx: &mut usize) -> Vec<String> {
+    let mut context = Vec::new();
+
+    while let Some(line) = lines
+        .get(*idx)
+        .filter(|line| line.kind == LineKind::Context)
+    {
+        context.push(line.text.clone());
+        *idx += 1;
+    }
+
+    context
+}
+
+/// Take the run of removed and added lines starting at `idx`.
+fn take_block<'a>(lines: &'a [DiffLine], idx: &mut usize) -> Block<'a> {
+    let mut block = Block {
+        removed: Vec::new(),
+        added: Vec::new(),
+    };
+
+    while let Some(line) = lines
+        .get(*idx)
+        .filter(|line| line.kind != LineKind::Context)
+    {
+        if line.kind == LineKind::Removed {
+            block.removed.push(line);
+        } else {
+            block.added.push(line);
+        }
+        *idx += 1;
+    }
+
+    block
+}
+
+fn analyze_hunk(ctx: &HunkCtx<'_>, hunk: &Hunk) -> AnalyzedHunk {
     let mut parts: Vec<Part> = Vec::new();
     let mut seen: Vec<String> = Vec::new(); // the new-side lines before the current part, for imports inside braces
     let lines = &hunk.lines;
@@ -219,135 +245,170 @@ fn analyze_hunk(
             .get(idx)
             .is_some_and(|line| line.kind == LineKind::Context)
         {
-            let mut ctx = Vec::new();
+            let context = take_context(lines, &mut idx);
 
-            while let Some(line) = lines.get(idx).filter(|line| line.kind == LineKind::Context) {
-                ctx.push(line.text.clone());
-                idx += 1;
-            }
-            seen.extend(ctx.iter().cloned());
-            parts.push(Part::Context(ctx));
+            seen.extend(context.iter().cloned());
+            parts.push(Part::Context(context));
             continue;
         }
-        let mut removed_lines: Vec<&DiffLine> = Vec::new();
-        let mut added_lines: Vec<&DiffLine> = Vec::new();
-
-        while let Some(line) = lines.get(idx).filter(|line| line.kind != LineKind::Context) {
-            if line.kind == LineKind::Removed {
-                removed_lines.push(line);
-            } else {
-                added_lines.push(line);
-            }
-            idx += 1;
-        }
-        let removed = texts(&removed_lines);
-        let added = texts(&added_lines);
-        let mut change = Change {
-            removed: removed.clone(),
-            added: added.clone(),
-            ..Change::default()
-        };
-        let whole_file = matches!(file.status, FileStatus::Added | FileStatus::Deleted);
+        let block = take_block(lines, &mut idx);
         let next = lines.get(idx).map_or("", |line| line.text.as_str());
-        let mut noise = if whole_file {
-            None
-        } else {
-            facts
-                .and_then(|func| facts_verdict(pred, func, &removed_lines, &added_lines))
-                .or_else(|| {
-                    classify(
-                        pred,
-                        &removed,
-                        &added,
-                        next,
-                        &seen,
-                        lang,
-                        removed_pool,
-                        added_pool,
-                        facts.is_none(),
-                    )
-                })
-        };
-        let paired = !removed_lines.is_empty() && !added_lines.is_empty();
 
-        if let Some(func) = facts
-            .filter(|func| func.old_tokens.is_some() && func.new_tokens.is_some() && !whole_file)
-        {
-            let set = tokens_for(func, &removed_lines, &added_lines, paired);
-
-            if noise.is_none() && modifiers_only(&set.removed, &set.added) {
-                noise = Some(Noise::Modifiers);
-            }
-            change.tokens = Some(set);
-        }
-
-        if hide_imports && !whole_file && lang.imports.is_some() {
-            let removed_imports = lexer::import_lines(pred, &removed, &seen, lang);
-            let added_imports = lexer::import_lines(pred, &added, &seen, lang);
-
-            if noise == Some(Noise::Imports)
-                || (noise.is_none() && (!removed_imports.is_empty() || !added_imports.is_empty()))
-            {
-                // keep only what is not an import; with nothing left the whole block is silent
-                let rest_removed: Vec<&DiffLine> = removed_lines
-                    .iter()
-                    .enumerate()
-                    .filter(|(num, _)| !removed_imports.contains(num))
-                    .map(|(_, line)| *line)
-                    .collect();
-                let rest_added: Vec<&DiffLine> = added_lines
-                    .iter()
-                    .enumerate()
-                    .filter(|(num, _)| !added_imports.contains(num))
-                    .map(|(_, line)| *line)
-                    .collect();
-                let left: Vec<String> = texts(&rest_removed)
-                    .into_iter()
-                    .chain(texts(&rest_added))
-                    .collect();
-
-                if lexer::non_blank(&left).is_empty() {
-                    change.noise = Some(Noise::Imports);
-                    change.silent = true;
-                    parts.push(Part::Change(change));
-                    seen.extend(added);
-                    continue;
-                }
-
-                if noise.is_none() {
-                    change.removed = texts(&rest_removed);
-                    change.added = texts(&rest_added);
-
-                    if let Some(func) = facts {
-                        trim_layout(&mut change, &rest_removed, &rest_added, func);
-                    }
-
-                    // the tokens follow the lines that stay, so the cross-block rules never see an import
-                    if let Some(func) = facts.filter(|_| change.tokens.is_some()) {
-                        change.tokens = Some(tokens_for(func, &rest_removed, &rest_added, paired));
-                    }
-                    parts.push(Part::Change(change));
-                    seen.extend(added);
-                    continue;
-                }
-            }
-        }
-
-        if let Some(num) = noise.filter(|num| !keep.contains(num)) {
-            change.noise = Some(num);
-        } else if noise.is_none()
-            && let Some(func) = facts.filter(|_| !whole_file)
-        {
-            trim_layout(&mut change, &removed_lines, &added_lines, func);
-        }
-        parts.push(Part::Change(change));
-        seen.extend(added);
+        parts.push(Part::Change(analyze_block(ctx, &block, next, &seen)));
+        seen.extend(texts(&block.added));
     }
 
     AnalyzedHunk {
         header: hunk.header.clone(),
         parts,
     }
+}
+
+/// The noise verdict of one block, first from the syntax-aware facts, then from the line patterns.
+fn block_noise(ctx: &HunkCtx<'_>, block: &Block<'_>, next: &str, seen: &[String]) -> Option<Noise> {
+    ctx.facts
+        .and_then(|func| facts_verdict(ctx.pred, func, &block.removed, &block.added))
+        .or_else(|| {
+            classify(
+                ctx.pred,
+                &texts(&block.removed),
+                &texts(&block.added),
+                next,
+                seen,
+                ctx.lang,
+                ctx.removed_pool,
+                ctx.added_pool,
+                ctx.facts.is_none(),
+            )
+        })
+}
+
+/// Attach the changed tokens to `change`; a block that only changed modifiers gets that noise when it has none.
+fn attach_tokens(
+    ctx: &HunkCtx<'_>,
+    block: &Block<'_>,
+    change: &mut Change,
+    noise: Option<Noise>,
+) -> Option<Noise> {
+    let Some(func) = ctx
+        .facts
+        .filter(|func| func.old_tokens.is_some() && func.new_tokens.is_some() && !ctx.whole_file())
+    else {
+        return noise;
+    };
+    let set = tokens_for(func, &block.removed, &block.added, block.paired());
+    let modifiers = noise.is_none() && modifiers_only(&set.removed, &set.added);
+
+    change.tokens = Some(set);
+
+    if modifiers {
+        Some(Noise::Modifiers)
+    } else {
+        noise
+    }
+}
+
+/// The lines of `lines` whose position is not in `skip`.
+fn without_positions<'a>(lines: &[&'a DiffLine], skip: &BTreeSet<usize>) -> Vec<&'a DiffLine> {
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(num, _)| !skip.contains(num))
+        .map(|(_, line)| *line)
+        .collect()
+}
+
+/// Narrow `change` to the lines that are not imports; the tokens follow, so the cross-block rules never see an import.
+fn keep_non_imports(
+    ctx: &HunkCtx<'_>,
+    change: &mut Change,
+    rest_removed: &[&DiffLine],
+    rest_added: &[&DiffLine],
+    paired: bool,
+) {
+    change.removed = texts(rest_removed);
+    change.added = texts(rest_added);
+
+    if let Some(func) = ctx.facts {
+        trim_layout(change, rest_removed, rest_added, func);
+    }
+
+    if let Some(func) = ctx.facts.filter(|_| change.tokens.is_some()) {
+        change.tokens = Some(tokens_for(func, rest_removed, rest_added, paired));
+    }
+}
+
+/// Hide the import lines of a block. True when `change` is final, false when the block goes on to the noise step.
+fn trim_imports(
+    ctx: &HunkCtx<'_>,
+    block: &Block<'_>,
+    seen: &[String],
+    noise: Option<Noise>,
+    change: &mut Change,
+) -> bool {
+    let removed_imports = lexer::import_lines(ctx.pred, &change.removed, seen, ctx.lang);
+    let added_imports = lexer::import_lines(ctx.pred, &change.added, seen, ctx.lang);
+    let any_import = !removed_imports.is_empty() || !added_imports.is_empty();
+
+    if noise != Some(Noise::Imports) && !(noise.is_none() && any_import) {
+        return false;
+    }
+
+    // keep only what is not an import; with nothing left the whole block is silent
+    let rest_removed = without_positions(&block.removed, &removed_imports);
+    let rest_added = without_positions(&block.added, &added_imports);
+    let left: Vec<String> = texts(&rest_removed)
+        .into_iter()
+        .chain(texts(&rest_added))
+        .collect();
+
+    if lexer::non_blank(&left).is_empty() {
+        change.noise = Some(Noise::Imports);
+        change.silent = true;
+
+        return true;
+    }
+
+    if noise.is_some() {
+        return false;
+    }
+
+    keep_non_imports(ctx, change, &rest_removed, &rest_added, block.paired());
+
+    true
+}
+
+fn analyze_block(ctx: &HunkCtx<'_>, block: &Block<'_>, next: &str, seen: &[String]) -> Change {
+    let mut change = Change {
+        removed: texts(&block.removed),
+        added: texts(&block.added),
+        ..Change::default()
+    };
+    let whole_file = ctx.whole_file();
+    let noise = if whole_file {
+        None
+    } else {
+        block_noise(ctx, block, next, seen)
+    };
+    let noise = attach_tokens(ctx, block, &mut change, noise);
+
+    if ctx.hide_imports
+        && !whole_file
+        && ctx.lang.imports.is_some()
+        && trim_imports(ctx, block, seen, noise, &mut change)
+    {
+        return change;
+    }
+
+    if let Some(num) = noise.filter(|num| !ctx.keep.contains(num)) {
+        change.noise = Some(num);
+    } else if noise.is_none()
+        && let Some(func) = ctx.facts.filter(|_| !whole_file)
+    {
+        trim_layout(&mut change, &block.removed, &block.added, func);
+    }
+
+    change
 }
 
 /// Drops from a signal block the lines the syntax-aware differ did not report: they only changed in layout.
@@ -521,72 +582,119 @@ fn token_blocks(files: &[AnalyzedFile]) -> Vec<At> {
 }
 
 /// Marks the kinds that need the whole diff to be proven, from difftastic's changed tokens.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one pass in the order of the original, so the two stay comparable"
-)]
 fn cross_block(pred: &Patterns, files: &mut [AnalyzedFile], keep: &HashSet<Noise>) {
     let blocks = token_blocks(files);
 
     if blocks.is_empty() {
         return;
     }
-    let tokens_of =
-        |files: &[AnalyzedFile], at: At| change_at(files, at).and_then(|ch| ch.tokens.clone());
     let all_tokens: Vec<(At, TokenSet)> = blocks
         .iter()
-        .filter_map(|at| tokens_of(files, *at).map(|ticket| (*at, ticket)))
+        .filter_map(|at| {
+            change_at(files, *at)
+                .and_then(|ch| ch.tokens.clone())
+                .map(|ticket| (*at, ticket))
+        })
         .collect();
-    let added_text: HashSet<&str> = all_tokens
-        .iter()
-        .flat_map(|(_, ticket)| ticket.added.iter().map(|item| item.text.as_str()))
-        .collect();
-    let removed_text: HashSet<&str> = all_tokens
-        .iter()
-        .flat_map(|(_, ticket)| ticket.removed.iter().map(|item| item.text.as_str()))
-        .collect();
-    let mut uses: HashMap<&str, usize> = HashMap::new();
-    let mut target: HashMap<&str, HashSet<&str>> = HashMap::new();
-    let mut source: HashMap<&str, HashSet<&str>> = HashMap::new();
-    let mut pairs_of: Vec<(At, Vec<(String, String)>)> = Vec::new();
 
-    for (at, ticket) in &all_tokens {
-        let Some(pairs) = rename_pairs(&ticket.removed, &ticket.added) else {
-            continue;
+    hide_renames(files, &all_tokens, keep);
+    hide_threaded(files, &all_tokens, keep);
+    hide_mirrors(pred, files, keep);
+}
+
+/// A block whose removed and added tokens pair up as renames.
+struct RenameCandidate<'a> {
+    at: At,
+    ticket: &'a TokenSet,
+    pairs: Vec<(String, String)>,
+}
+
+/// How often each name is renamed from and to across the diff, to tell a consistent rename from a coincidence.
+struct RenameIndex<'a> {
+    uses: HashMap<&'a str, usize>,
+    target: HashMap<&'a str, HashSet<&'a str>>,
+    source: HashMap<&'a str, HashSet<&'a str>>,
+    added_text: HashSet<&'a str>,
+    removed_text: HashSet<&'a str>,
+}
+
+impl<'a> RenameIndex<'a> {
+    fn new(all_tokens: &'a [(At, TokenSet)], candidates: &'a [RenameCandidate<'a>]) -> Self {
+        let mut index = Self {
+            uses: HashMap::new(),
+            target: HashMap::new(),
+            source: HashMap::new(),
+            added_text: all_tokens
+                .iter()
+                .flat_map(|(_, ticket)| ticket.added.iter().map(|item| item.text.as_str()))
+                .collect(),
+            removed_text: all_tokens
+                .iter()
+                .flat_map(|(_, ticket)| ticket.removed.iter().map(|item| item.text.as_str()))
+                .collect(),
         };
 
-        for tok in &ticket.removed {
-            *uses.entry(tok.text.as_str()).or_insert(0) += 1;
+        for candidate in candidates {
+            for tok in &candidate.ticket.removed {
+                *index.uses.entry(tok.text.as_str()).or_insert(0) += 1;
+            }
+
+            for (from, to) in &candidate.pairs {
+                index
+                    .target
+                    .entry(from.as_str())
+                    .or_default()
+                    .insert(to.as_str());
+                index
+                    .source
+                    .entry(to.as_str())
+                    .or_default()
+                    .insert(from.as_str());
+            }
         }
-        pairs_of.push((*at, pairs));
+
+        index
     }
 
-    for (_, pairs) in &pairs_of {
-        for (from, to) in pairs {
-            target.entry(from.as_str()).or_default().insert(to.as_str());
-            source.entry(to.as_str()).or_default().insert(from.as_str());
-        }
+    fn valid(&self, from: &str, to: &str) -> bool {
+        self.target.get(from).is_some_and(|state| state.len() == 1)
+            && self.source.get(to).is_some_and(|state| state.len() == 1)
+            && !self.added_text.contains(from)
+            && !self.removed_text.contains(to)
+            && self.uses.get(from).copied().unwrap_or(0) >= RENAME_MIN_USES
     }
-    let valid = |from: &str, to: &str| {
-        target.get(from).is_some_and(|state| state.len() == 1)
-            && source.get(to).is_some_and(|state| state.len() == 1)
-            && !added_text.contains(from)
-            && !removed_text.contains(to)
-            && uses.get(from).copied().unwrap_or(0) >= RENAME_MIN_USES
-    };
-    let hides: Vec<(At, String)> = pairs_of
+}
+
+fn rename_note(pairs: &[(String, String)]) -> String {
+    pairs
         .iter()
-        .filter(|(_, pairs)| pairs.iter().all(|(from, to)| valid(from, to)))
-        .map(|(at, pairs)| {
-            (
-                *at,
-                pairs
-                    .iter()
-                    .map(|(from, to)| format!("{from}\u{2192}{to}"))
-                    .collect::<Vec<_>>()
-                    .join(" "),
-            )
+        .map(|(from, to)| format!("{from}\u{2192}{to}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Hide the blocks that only rename identifiers, each name consistently.
+fn hide_renames(files: &mut [AnalyzedFile], all_tokens: &[(At, TokenSet)], keep: &HashSet<Noise>) {
+    let candidates: Vec<RenameCandidate<'_>> = all_tokens
+        .iter()
+        .filter_map(|(at, ticket)| {
+            rename_pairs(&ticket.removed, &ticket.added).map(|pairs| RenameCandidate {
+                at: *at,
+                ticket,
+                pairs,
+            })
         })
+        .collect();
+    let index = RenameIndex::new(all_tokens, &candidates);
+    let hides: Vec<(At, String)> = candidates
+        .iter()
+        .filter(|candidate| {
+            candidate
+                .pairs
+                .iter()
+                .all(|(from, to)| index.valid(from, to))
+        })
+        .map(|candidate| (candidate.at, rename_note(&candidate.pairs)))
         .collect();
 
     for (at, note) in hides {
@@ -594,30 +702,71 @@ fn cross_block(pred: &Patterns, files: &mut [AnalyzedFile], keep: &HashSet<Noise
             hide_block(ch, Noise::Identifiers, note, keep);
         }
     }
+}
+
+/// Group the blocks that thread the same edit, by key, in order of first appearance.
+fn group_threaded(files: &[AnalyzedFile], all_tokens: &[(At, TokenSet)]) -> Vec<(String, Vec<At>)> {
     let mut threaded: Vec<(String, Vec<At>)> = Vec::new();
 
-    for (at, ticket) in &all_tokens {
+    for (at, ticket) in all_tokens {
         if change_at(files, *at).is_none_or(|ch| ch.noise.is_some()) {
             continue;
         }
+        let Some(key) = threaded_key(&ticket.removed, &ticket.added, ticket.paired) else {
+            continue;
+        };
 
-        if let Some(key) = threaded_key(&ticket.removed, &ticket.added, ticket.paired) {
-            match threaded.iter_mut().find(|(key_k, _)| *key_k == key) {
-                Some((_, group)) => group.push(*at),
-                None => threaded.push((key, vec![*at])),
-            }
+        match threaded.iter_mut().find(|(key_k, _)| *key_k == key) {
+            Some((_, group)) => group.push(*at),
+            None => threaded.push((key, vec![*at])),
         }
     }
 
-    for (key, group) in threaded {
-        if group.len() >= THREADED_MIN {
-            for at in group.into_iter().skip(1) {
-                if let Some(ch) = change_at_mut(files, at) {
-                    hide_block(ch, Noise::Threaded, format!("{key} (as above)"), keep);
-                }
+    threaded
+}
+
+/// Show each threaded edit once and hide its repeats.
+fn hide_threaded(files: &mut [AnalyzedFile], all_tokens: &[(At, TokenSet)], keep: &HashSet<Noise>) {
+    let groups = group_threaded(files, all_tokens);
+
+    for (key, group) in groups
+        .into_iter()
+        .filter(|(_, group)| group.len() >= THREADED_MIN)
+    {
+        for at in group.into_iter().skip(1) {
+            if let Some(ch) = change_at_mut(files, at) {
+                hide_block(ch, Noise::Threaded, format!("{key} (as above)"), keep);
             }
         }
     }
+}
+
+fn change_of(part: &mut Part) -> Option<&mut Change> {
+    if let Part::Change(ch) = part {
+        Some(ch)
+    } else {
+        None
+    }
+}
+
+/// The mirror keys of a block, when every one of them also appears in a changed block elsewhere.
+fn mirrored_keys(pred: &Patterns, ch: &Change, elsewhere: &HashSet<String>) -> Option<Vec<String>> {
+    let ticket = ch.tokens.as_ref().filter(|_| ch.noise.is_none())?;
+    let tokens: Vec<Token> = ticket
+        .removed
+        .iter()
+        .chain(&ticket.added)
+        .cloned()
+        .collect();
+
+    mirror_keys_in(pred, &tokens).filter(|keys| {
+        keys.iter()
+            .all(|key_k| key_k.chars().count() >= 3 && elsewhere.contains(key_k))
+    })
+}
+
+/// Hide the blocks of a mirror file whose keys are all changed elsewhere.
+fn hide_mirrors(pred: &Patterns, files: &mut [AnalyzedFile], keep: &HashSet<Noise>) {
     let elsewhere: HashSet<String> = files
         .iter()
         .filter(|func| func.noise.is_none() && !is_mirror_file(&func.path))
@@ -635,40 +784,12 @@ fn cross_block(pred: &Patterns, files: &mut [AnalyzedFile], keep: &HashSet<Noise
             .hunks
             .iter_mut()
             .flat_map(|handle| handle.parts.iter_mut())
-            .filter_map(|pred| {
-                if let Part::Change(ch) = pred {
-                    Some(ch)
-                } else {
-                    None
-                }
-            })
+            .filter_map(change_of)
         {
-            let keys = ch
-                .tokens
-                .as_ref()
-                .filter(|_| ch.noise.is_none())
-                .and_then(|ticket| {
-                    mirror_keys_in(
-                        pred,
-                        &ticket
-                            .removed
-                            .iter()
-                            .chain(&ticket.added)
-                            .cloned()
-                            .collect::<Vec<_>>(),
-                    )
-                });
+            if let Some(keys) = mirrored_keys(pred, ch, &elsewhere) {
+                let note = keys.iter().take(3).cloned().collect::<Vec<_>>().join(" ");
 
-            if let Some(keys) = keys.filter(|ks| {
-                ks.iter()
-                    .all(|key_k| key_k.chars().count() >= 3 && elsewhere.contains(key_k))
-            }) {
-                hide_block(
-                    ch,
-                    Noise::Mirrors,
-                    keys.iter().take(3).cloned().collect::<Vec<_>>().join(" "),
-                    keep,
-                );
+                hide_block(ch, Noise::Mirrors, note, keep);
             }
         }
     }

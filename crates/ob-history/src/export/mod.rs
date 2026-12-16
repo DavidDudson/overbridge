@@ -698,6 +698,26 @@ fn error_lines(records: &[Record], since: f64) -> Vec<Value> {
     })
 }
 
+/// The manifest line: version, export time, workspaces, and the optional window start and generator.
+fn manifest_line(input: &Input<'_>) -> Value {
+    let mut manifest = Map::new();
+    manifest.insert("overbridge_export_version".to_owned(), num(EXPORT_VERSION));
+    manifest.insert("type".to_owned(), text("manifest"));
+    manifest.insert("exported_at".to_owned(), Value::String(iso(input.now)));
+    manifest.insert(
+        "workspaces".to_owned(),
+        Value::Array(input.workspaces.iter().map(|ws| text(ws.ws)).collect()),
+    );
+    if let Some(string) = input.since {
+        manifest.insert("since".to_owned(), Value::String(iso(string)));
+    }
+    if let Some(grp) = input.generator.filter(|grp| !grp.is_empty()) {
+        manifest.insert("generator".to_owned(), text(grp));
+    }
+
+    Value::Object(manifest)
+}
+
 /// Every line of an export, manifest first. Pure.
 #[must_use]
 #[expect(
@@ -713,21 +733,7 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
         .map(|ws| (ws, ws.all.iter().filter(|rc| rc.at() >= from).collect()))
         .collect();
 
-    let mut manifest = Map::new();
-    manifest.insert("overbridge_export_version".to_owned(), num(EXPORT_VERSION));
-    manifest.insert("type".to_owned(), text("manifest"));
-    manifest.insert("exported_at".to_owned(), Value::String(iso(input.now)));
-    manifest.insert(
-        "workspaces".to_owned(),
-        Value::Array(input.workspaces.iter().map(|ws| text(ws.ws)).collect()),
-    );
-    if let Some(string) = input.since {
-        manifest.insert("since".to_owned(), Value::String(iso(string)));
-    }
-    if let Some(grp) = input.generator.filter(|grp| !grp.is_empty()) {
-        manifest.insert("generator".to_owned(), text(grp));
-    }
-    let mut lines = vec![Value::Object(manifest)];
+    let mut lines = vec![manifest_line(input)];
 
     // every workspace's runs share one queue, so depth and waits are read across all of them
     let mut runs: Vec<Run<'_>> = Vec::new();

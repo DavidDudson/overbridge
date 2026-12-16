@@ -117,6 +117,32 @@ fn truthy(node: &Value, key: &str) -> Option<String> {
     own(node, key).filter(|text| !text.is_empty())
 }
 
+/// Copy each `from` key of `node` that exists to the row under its `to` name.
+fn copy_present(row: &mut Map<String, Value>, node: &Value, pairs: &[(&str, &str)]) {
+    for (from, to) in pairs {
+        if let Some(value) = node.get(*from) {
+            row.insert((*to).into(), value.clone());
+        }
+    }
+}
+
+/// Copy each `from` key of `node` that holds a non-empty text to the row under its `to` name.
+fn copy_truthy(row: &mut Map<String, Value>, node: &Value, pairs: &[(&str, &str)]) {
+    for (from, to) in pairs {
+        if let Some(value) = truthy(node, from) {
+            row.insert((*to).into(), value.into());
+        }
+    }
+}
+
+/// Whether the check contexts were cut short by paging.
+fn checks_cut(contexts: Option<&Value>) -> bool {
+    contexts
+        .and_then(|node| obj_of(node, "pageInfo"))
+        .and_then(|page_info| page_info.get("hasNextPage"))
+        == Some(&Value::Bool(true))
+}
+
 /// One search result as a row.
 #[must_use]
 pub fn row_from_node(node: &Value, me: &str) -> Value {
@@ -137,11 +163,11 @@ pub fn row_from_node(node: &Value, me: &str) -> Value {
             .unwrap_or("")
             .into(),
     );
-    for key in ["number", "title", "url"] {
-        if let Some(value) = node.get(key) {
-            row.insert(key.into(), value.clone());
-        }
-    }
+    copy_present(
+        &mut row,
+        node,
+        &[("number", "number"), ("title", "title"), ("url", "url")],
+    );
     row.insert(
         "author".into(),
         obj_of(node, "author")
@@ -149,11 +175,11 @@ pub fn row_from_node(node: &Value, me: &str) -> Value {
             .unwrap_or("")
             .into(),
     );
-    for (from, to) in [("isDraft", "draft"), ("updatedAt", "updatedAt")] {
-        if let Some(value) = node.get(from) {
-            row.insert(to.into(), value.clone());
-        }
-    }
+    copy_present(
+        &mut row,
+        node,
+        &[("isDraft", "draft"), ("updatedAt", "updatedAt")],
+    );
     let state = rollup.and_then(|node| str_of(node, "state"));
     row.insert("ci".into(), ci_from_rollup(state).into());
     row.insert("bots".into(), Value::Array(reviewer_statuses(&view, url)));
@@ -161,36 +187,29 @@ pub fn row_from_node(node: &Value, me: &str) -> Value {
         "group".into(),
         if direct { "direct" } else { "team" }.into(),
     );
-    if let Some(head) = truthy(node, "headRefOid") {
-        row.insert("head".into(), head.into());
-    }
-    let cut = contexts
-        .and_then(|node| obj_of(node, "pageInfo"))
-        .and_then(|page_info| page_info.get("hasNextPage"));
-    if cut == Some(&Value::Bool(true)) {
+    copy_truthy(&mut row, node, &[("headRefOid", "head")]);
+    if checks_cut(contexts) {
         row.insert("checksCut".into(), true.into());
     }
     if state == Some("PENDING") {
         row.insert("pending".into(), pending_checks(&view.checks).into());
     }
-    for (from, to) in [
-        ("mergeable", "mergeable"),
-        ("headRefName", "branch"),
-        ("baseRefName", "base"),
-    ] {
-        if let Some(value) = truthy(node, from) {
-            row.insert(to.into(), value.into());
-        }
-    }
+    copy_truthy(
+        &mut row,
+        node,
+        &[
+            ("mergeable", "mergeable"),
+            ("headRefName", "branch"),
+            ("baseRefName", "base"),
+        ],
+    );
     if node
         .get("isCrossRepository")
         .is_some_and(|value| !matches!(value, Value::Null | Value::Bool(false)))
     {
         row.insert("crossRepo".into(), true.into());
     }
-    if let Some(decision) = truthy(node, "reviewDecision") {
-        row.insert("decision".into(), decision.into());
-    }
+    copy_truthy(&mut row, node, &[("reviewDecision", "decision")]);
     if !direct {
         row.insert("via".into(), teams.join(", ").into());
     }

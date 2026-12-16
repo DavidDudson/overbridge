@@ -35,12 +35,20 @@ fn overlapping_calls_count_once_and_an_unfinished_turn_is_interrupted() {
         claude(6000, "Stop", &json!({})),
         claude(6000 + 1_800_001, "UserPromptSubmit", &json!({"auto": true})),
     ]);
+    assert_overlap_times(&text);
+    assert_overlap_commands(&text);
+}
+
+fn assert_overlap_times(text: &Value) {
     assert_eq!(text["interrupted"], 1);
     assert_eq!(text["toolMs"], 3000);
     assert_eq!(text["turns"], 1);
     assert_eq!(text["modelMs"], 0);
     assert_eq!(text["awayMs"], 1_800_001);
     assert_eq!(text["idleMs"], 0);
+}
+
+fn assert_overlap_commands(text: &Value) {
     assert_eq!(text["tools"], json!({"Bash": {"count": 2, "ms": 4500}}));
     assert_eq!(text["bash"], json!({"test": {"count": 2, "ms": 4500}}));
     assert_eq!(

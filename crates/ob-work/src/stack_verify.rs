@@ -127,81 +127,99 @@ fn drop_count(git: &dyn Git, branch: &str) -> Option<usize> {
     })
 }
 
+/// The layer for `branch` as its action calls for: a stop when it diverged or needs a fix, the move applied with `fix`.
+fn judge(git: &dyn Git, branch: &str, fix: bool) -> Layer {
+    let action = action_for(git, branch);
+    let mut layer = Layer {
+        branch: branch.to_owned(),
+        action,
+        applied: false,
+        drops: 0,
+        stop: None,
+    };
+
+    match action {
+        Action::Diverged => {
+            // the count tells a rewrite that kept every patch (drops 0) from one that lost work
+            layer.drops = drop_count(git, branch).unwrap_or(0);
+            layer.stop = Some(format!(
+                "{branch} and origin/{branch} have diverged ({} origin commits have no equal patch locally): ask which side is right",
+                layer.drops
+            ));
+        }
+        Action::Create | Action::FastForward if fix => apply_move(git, &mut layer),
+        Action::Create | Action::FastForward => {
+            let what = if action == Action::Create {
+                "missing locally"
+            } else {
+                "behind origin"
+            };
+
+            layer.stop = Some(format!("{} is {what}: run with --fix", layer.branch));
+        }
+        Action::NotPushed | Action::Keep => {}
+    }
+
+    layer
+}
+
+/// Create or fast-forward the layer's branch to its origin ref, or stop with why it could not be.
+fn apply_move(git: &dyn Git, layer: &mut Layer) {
+    let branch = layer.branch.as_str();
+    let remote = format!("refs/remotes/origin/{branch}");
+    let moved = if layer.action == Action::Create {
+        git.run(&["branch", branch, &remote])
+    } else {
+        git.run(&["branch", "-f", branch, &remote])
+    };
+
+    // a branch another workspace holds cannot be moved: that is the right outcome, so say so
+    if moved.ok {
+        layer.applied = true;
+    } else {
+        let why = if moved.stderr.is_empty() {
+            "another workspace may hold it"
+        } else {
+            moved.stderr.as_str()
+        };
+
+        layer.stop = Some(format!(
+            "{branch} could not be moved to origin/{branch}: {why}"
+        ));
+    }
+}
+
+/// Stop the layer when pushing it would drop commits from origin, or when they cannot be compared.
+fn check_drops(git: &dyn Git, layer: &mut Layer) {
+    let branch = layer.branch.clone();
+
+    match drop_count(git, &branch) {
+        None => {
+            layer.stop = Some(format!(
+                "could not compare {branch} with origin/{branch}: git cherry failed"
+            ));
+        }
+        Some(num) => layer.drops = num,
+    }
+
+    if layer.drops > 0 {
+        layer.stop = Some(format!(
+            "pushing {branch} would drop {} commits from origin/{branch}",
+            layer.drops
+        ));
+    }
+}
+
 /// Verify `below` (every branch under the head, bottom first). With `fix`, create and fast-forward moves are applied.
 /// A stop leaves the layers above it unjudged: they stack on a branch that is not right yet.
 fn verify(git: &dyn Git, below: &[String], fix: bool) -> Vec<Layer> {
     let mut layers = Vec::new();
 
     for branch in below {
-        let action = action_for(git, branch);
-        let remote = format!("refs/remotes/origin/{branch}");
-        let mut layer = Layer {
-            branch: branch.clone(),
-            action,
-            applied: false,
-            drops: 0,
-            stop: None,
-        };
+        let mut layer = judge(git, branch, fix);
 
-        match action {
-            Action::Diverged => {
-                // the count tells a rewrite that kept every patch (drops 0) from one that lost work
-                layer.drops = drop_count(git, branch).unwrap_or(0);
-                layer.stop = Some(format!(
-                    "{branch} and origin/{branch} have diverged ({} origin commits have no equal patch locally): ask which side is right",
-                    layer.drops
-                ));
-            }
-            Action::Create | Action::FastForward if fix => {
-                let moved = if action == Action::Create {
-                    git.run(&["branch", branch, &remote])
-                } else {
-                    git.run(&["branch", "-f", branch, &remote])
-                };
-
-                // a branch another workspace holds cannot be moved: that is the right outcome, so say so
-                if moved.ok {
-                    layer.applied = true;
-                } else {
-                    let why = if moved.stderr.is_empty() {
-                        "another workspace may hold it"
-                    } else {
-                        moved.stderr.as_str()
-                    };
-
-                    layer.stop = Some(format!(
-                        "{branch} could not be moved to origin/{branch}: {why}"
-                    ));
-                }
-            }
-            Action::Create | Action::FastForward => {
-                let what = if action == Action::Create {
-                    "missing locally"
-                } else {
-                    "behind origin"
-                };
-
-                layer.stop = Some(format!("{branch} is {what}: run with --fix"));
-            }
-            Action::NotPushed | Action::Keep => {}
-        }
-
-        if layer.stop.is_none() && action != Action::NotPushed {
-            match drop_count(git, branch) {
-                None => {
-                    layer.stop = Some(format!(
-                        "could not compare {branch} with origin/{branch}: git cherry failed"
-                    ));
-                }
-                Some(num) => layer.drops = num,
-            }
-
-            if layer.drops > 0 {
-                layer.stop = Some(format!(
-                    "pushing {branch} would drop {} commits from origin/{branch}",
-                    layer.drops
-                ));
-            }
+        if layer.stop.is_none() && layer.action != Action::NotPushed {
+            check_drops(git, &mut layer);
         }
 
         let stopped = layer.stop.is_some();

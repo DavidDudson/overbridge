@@ -174,33 +174,7 @@ fn mentions_are_found_as_the_typescript_code_finds_them() {
 fn queries_and_searches_are_the_typescript_text() {
     let text = &fixtures()["text"];
     assert_eq!(PROBE_QUERY, text["probeQuery"].as_str().unwrap());
-    for case in text["mentionQuery"].as_array().unwrap() {
-        assert_eq!(
-            mention_query(usize::try_from(case["count"].as_u64().unwrap()).unwrap()),
-            case["expected"].as_str().unwrap()
-        );
-    }
-    for case in text["searchQuery"].as_array().unwrap() {
-        let orgs: Vec<String> = case["orgs"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|org| org.as_str().unwrap().to_owned())
-            .collect();
-        assert_eq!(search_query(&orgs), case["expected"].as_str().unwrap());
-    }
-    for case in text["searchString"].as_array().unwrap() {
-        assert_eq!(
-            review_search_string(case["login"].as_str().unwrap(), case["org"].as_str()),
-            case["expected"].as_str().unwrap()
-        );
-    }
-    for case in text["pageSizes"].as_array().unwrap() {
-        assert_eq!(
-            page_size_for(usize::try_from(case["count"].as_u64().unwrap()).unwrap()),
-            usize::try_from(case["expected"].as_u64().unwrap()).unwrap()
-        );
-    }
+    text_cases_match(text);
     let probes = [
         Probe {
             signature: "a".into(),
@@ -215,6 +189,31 @@ fn queries_and_searches_are_the_typescript_text() {
         combined_signature(&probes),
         text["combined"].as_str().unwrap()
     );
+}
+
+fn text_cases_match(text: &Value) {
+    for case in text["mentionQuery"].as_array().unwrap() {
+        assert_eq!(
+            mention_query(usize::try_from(case["count"].as_u64().unwrap()).unwrap()),
+            case["expected"].as_str().unwrap()
+        );
+    }
+    for case in text["searchQuery"].as_array().unwrap() {
+        let orgs: Vec<String> = serde_json::from_value(case["orgs"].clone()).unwrap();
+        assert_eq!(search_query(&orgs), case["expected"].as_str().unwrap());
+    }
+    for case in text["searchString"].as_array().unwrap() {
+        assert_eq!(
+            review_search_string(case["login"].as_str().unwrap(), case["org"].as_str()),
+            case["expected"].as_str().unwrap()
+        );
+    }
+    for case in text["pageSizes"].as_array().unwrap() {
+        assert_eq!(
+            page_size_for(usize::try_from(case["count"].as_u64().unwrap()).unwrap()),
+            usize::try_from(case["expected"].as_u64().unwrap()).unwrap()
+        );
+    }
 }
 
 const NOW: u64 = 10_000_000;

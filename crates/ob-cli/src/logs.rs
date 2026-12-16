@@ -50,26 +50,8 @@ fn run_at(env: &Env, args: &[&str], now_ms: f64) -> Option<String> {
     let files = list(&dir)?;
     let lines = match (*sub, opts.component) {
         ("ls", None) => ls_lines(&files, now_ms)?,
-        ("path", component) => {
-            let mine = files_of(&files, component)?;
-
-            vec![match mine.first() {
-                Some(newest) => newest.path.to_str()?.to_owned(),
-                None => dir.to_str()?.to_owned(),
-            }]
-        }
-        ("tail", component) => {
-            let mine = files_of(&files, component)?;
-
-            if mine.is_empty() {
-                vec![match component {
-                    Some(ch) if !ch.is_empty() => format!("no logs for {ch}"),
-                    _ => "no logs yet".to_owned(),
-                }]
-            } else {
-                tail_lines(&mine, opts.lines, opts.level)?
-            }
-        }
+        ("path", component) => path_lines(&files, component, &dir)?,
+        ("tail", component) => tail_output(&files, component, &opts)?,
         _ => return None,
     };
 
@@ -79,6 +61,34 @@ fn run_at(env: &Env, args: &[&str], now_ms: f64) -> Option<String> {
         out.push('\n');
     }
     Some(out)
+}
+
+/// `path`: the newest file of the component, or the log folder when there is none.
+fn path_lines(
+    files: &[LogFile],
+    component: Option<&str>,
+    dir: &std::path::Path,
+) -> Option<Vec<String>> {
+    let mine = files_of(files, component)?;
+
+    Some(vec![match mine.first() {
+        Some(newest) => newest.path.to_str()?.to_owned(),
+        None => dir.to_str()?.to_owned(),
+    }])
+}
+
+/// `tail`: the kept lines of the component's files, or a note when it has none.
+fn tail_output(files: &[LogFile], component: Option<&str>, opts: &Opts<'_>) -> Option<Vec<String>> {
+    let mine = files_of(files, component)?;
+
+    if !mine.is_empty() {
+        return tail_lines(&mine, opts.lines, opts.level);
+    }
+
+    Some(vec![match component {
+        Some(ch) if !ch.is_empty() => format!("no logs for {ch}"),
+        _ => "no logs yet".to_owned(),
+    }])
 }
 
 /// `--lines n` (digits only), `--level l` and at most one component; every other shape is a usage error or odd.

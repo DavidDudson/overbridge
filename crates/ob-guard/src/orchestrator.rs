@@ -207,181 +207,196 @@ fn end_segment(
     words.clear();
 }
 
-/// `splitCommand`: simple commands as word lists, or the reason the command cannot be shown safely.
-pub fn split_command(cmd: &str) -> Result<Vec<Vec<String>>, String> {
-    let chars: Vec<char> = cmd.chars().collect();
-    let mut segments: Vec<Vec<String>> = Vec::new();
-    let mut words: Vec<String> = Vec::new();
-    let mut word = String::new();
-    let mut in_word = false;
-    let mut quote: Option<char> = None;
-    let mut idx = 0;
+/// Why a scan stopped: the guard message for a construct it cannot show safely.
+pub(crate) struct Refused(String);
 
-    while idx < chars.len() {
-        let Some(&ch) = chars.get(idx) else { break };
+/// The state of a `split_command` scan: the finished segments, the word being read and any open quote.
+#[derive(Default)]
+struct Scan {
+    segments: Vec<Vec<String>>,
+    words: Vec<String>,
+    word: String,
+    in_word: bool,
+    quote: Option<char>,
+}
+
+impl Scan {
+    fn end_word(&mut self) {
+        end_word(&mut self.words, &mut self.word, &mut self.in_word);
+    }
+
+    fn end_segment(&mut self) {
+        end_segment(
+            &mut self.segments,
+            &mut self.words,
+            &mut self.word,
+            &mut self.in_word,
+        );
+    }
+
+    /// Reads the character at `idx`; the index of the next one to read.
+    fn step(&mut self, chars: &[char], idx: usize, ch: char) -> Result<usize, Refused> {
         let next = chars.get(idx + 1).copied();
 
-        if quote == Some('\'') {
+        if self.quote == Some('\'') {
             if ch == '\'' {
-                quote = None;
+                self.quote = None;
             } else {
-                word.push(ch);
+                self.word.push(ch);
             }
 
-            idx += 1;
-
-            continue;
+            return Ok(idx + 1);
         }
 
         if ch == '`' || (ch == '$' && next == Some('(')) {
-            return Err(blocked("command substitution"));
+            return Err(Refused(blocked("command substitution")));
         }
 
-        if quote == Some('"') {
-            if ch == '"' {
-                quote = None;
-            } else if ch == '\\' && next.is_some() {
-                idx += 1;
-                word.extend(chars.get(idx));
-            } else {
-                word.push(ch);
-            }
+        let last = if self.quote == Some('"') {
+            self.double_quoted(chars, idx, ch)
+        } else {
+            self.unquoted(chars, idx, ch)?
+        };
 
-            idx += 1;
+        Ok(last + 1)
+    }
 
-            continue;
+    /// A character inside double quotes; the index of the last character it took.
+    fn double_quoted(&mut self, chars: &[char], idx: usize, ch: char) -> usize {
+        if ch == '"' {
+            self.quote = None;
+        } else if ch == '\\' && chars.get(idx + 1).is_some() {
+            self.word.extend(chars.get(idx + 1));
+
+            return idx + 1;
+        } else {
+            self.word.push(ch);
         }
 
-        if ch == '\'' || ch == '"' {
-            quote = Some(ch);
-            in_word = true;
-        } else if ch == '\\' && next.is_some() {
-            idx += 1;
-            word.extend(chars.get(idx));
-            in_word = true;
-        } else if (ch == '<' || ch == '>') && next == Some('(') {
-            return Err(blocked("process substitution"));
-        } else if ch == '<' {
-            if next == Some('>') {
-                return Err(blocked("redirection"));
+        idx
+    }
+
+    /// A character outside any quote; the index of the last character it took.
+    fn unquoted(&mut self, chars: &[char], idx: usize, ch: char) -> Result<usize, Refused> {
+        let next = chars.get(idx + 1).copied();
+
+        match ch {
+            '\'' | '"' => {
+                self.quote = Some(ch);
+                self.in_word = true;
             }
+            '\\' if next.is_some() => {
+                self.word.extend(next.as_ref());
+                self.in_word = true;
 
-            end_word(&mut words, &mut word, &mut in_word);
-        } else if ch == '>' {
-            let rest: String = chars.get(idx..).unwrap_or_default().iter().collect();
-            let Some(safe) = SAFE_REDIRECT.find(&rest) else {
-                return Err(blocked("redirection to a file"));
-            };
-
-            // the `2` of `2>&1` names a descriptor, not an argument
-            if in_word && word.len() == 1 && word.chars().all(|dir| dir.is_ascii_digit()) {
-                word.clear();
-                in_word = false;
+                return Ok(idx + 1);
             }
+            '<' | '>' if next == Some('(') => return Err(Refused(blocked("process substitution"))),
+            '<' if next == Some('>') => return Err(Refused(blocked("redirection"))),
+            '<' => self.end_word(),
+            '>' => return self.output_redirect(chars, idx),
+            ';' | '|' | '&' | '\n' => {
+                self.end_segment();
 
-            end_word(&mut words, &mut word, &mut in_word);
-            idx += rest
+                if (ch == '|' || ch == '&') && next == Some(ch) {
+                    return Ok(idx + 1);
+                }
+            }
+            _ if js_space(ch) => self.end_word(),
+            _ => {
+                self.word.push(ch);
+                self.in_word = true;
+            }
+        }
+
+        Ok(idx)
+    }
+
+    /// A `>` at `idx`: only the safe redirects pass; the index of the last character of the one it read.
+    fn output_redirect(&mut self, chars: &[char], idx: usize) -> Result<usize, Refused> {
+        let rest: String = chars.get(idx..).unwrap_or_default().iter().collect();
+        let Some(safe) = SAFE_REDIRECT.find(&rest) else {
+            return Err(Refused(blocked("redirection to a file")));
+        };
+
+        // the `2` of `2>&1` names a descriptor, not an argument
+        if self.in_word && self.word.len() == 1 && self.word.chars().all(|dir| dir.is_ascii_digit())
+        {
+            self.word.clear();
+            self.in_word = false;
+        }
+
+        self.end_word();
+
+        Ok(idx
+            + rest
                 .get(..safe.end())
                 .map_or(1, |text| text.chars().count())
-                .saturating_sub(1);
-        } else if matches!(ch, ';' | '|' | '&' | '\n') {
-            end_segment(&mut segments, &mut words, &mut word, &mut in_word);
+                .saturating_sub(1))
+    }
+}
 
-            if (ch == '|' || ch == '&') && next == Some(ch) {
-                idx += 1;
-            }
-        } else if js_space(ch) {
-            end_word(&mut words, &mut word, &mut in_word);
-        } else {
-            word.push(ch);
-            in_word = true;
-        }
+/// `splitCommand`: simple commands as word lists, or the reason the command cannot be shown safely.
+pub(crate) fn split_command(cmd: &str) -> Result<Vec<Vec<String>>, Refused> {
+    let chars: Vec<char> = cmd.chars().collect();
+    let mut scan = Scan::default();
+    let mut idx = 0;
 
-        idx += 1;
+    while let Some(&ch) = chars.get(idx) {
+        idx = scan.step(&chars, idx, ch)?;
     }
 
-    if quote.is_some() {
-        return Err(blocked("an unterminated quote"));
+    if scan.quote.is_some() {
+        return Err(Refused(blocked("an unterminated quote")));
     }
 
-    end_segment(&mut segments, &mut words, &mut word, &mut in_word);
+    scan.end_segment();
 
-    Ok(segments)
+    Ok(scan.segments)
 }
 
 fn has_positional(args: &[String]) -> bool {
     args.iter().any(|arg| !arg.starts_with('-'))
 }
 
-fn git_verb_reason(verb: &str, rest: &[String]) -> Option<String> {
+/// `git branch` and `git tag` read only when they list and write nothing.
+fn branch_read_only(rest: &[String]) -> bool {
+    let listing = rest.iter().any(|arg| arg == "--list" || arg == "-l");
+    let writes = rest.iter().any(|arg| GIT_BRANCH_WRITE.find(arg).is_some());
+
+    !writes && (listing || !has_positional(rest))
+}
+
+/// Whether the read-only verb `verb` runs with these arguments.
+fn git_verb_allowed(verb: &str, rest: &[String]) -> bool {
     let sub = rest.first().map(String::as_str);
-    let refused = || {
-        Some(blocked(&format!(
-            "`git {}`",
-            std::iter::once(verb)
-                .chain(rest.iter().map(String::as_str))
-                .collect::<Vec<_>>()
-                .join(" ")
-        )))
-    };
 
     match verb {
-        "branch" | "tag" => {
-            let listing = rest.iter().any(|arg| arg == "--list" || arg == "-l");
-            let writes = rest.iter().any(|arg| GIT_BRANCH_WRITE.find(arg).is_some());
-
-            if writes || (!listing && has_positional(rest)) {
-                refused()
-            } else {
-                None
-            }
-        }
-        "remote" => {
-            if matches!(sub, None | Some("-v" | "show" | "get-url")) {
-                None
-            } else {
-                refused()
-            }
-        }
-        "stash" => {
-            if matches!(sub, Some("list" | "show")) {
-                None
-            } else {
-                refused()
-            }
-        }
-        "worktree" => {
-            if sub == Some("list") {
-                None
-            } else {
-                refused()
-            }
-        }
-        "config" => {
-            if rest.iter().any(|arg| {
-                ["--get", "--get-all", "--get-regexp", "--list", "-l"].contains(&arg.as_str())
-            }) {
-                None
-            } else {
-                refused()
-            }
-        }
-        "reflog" => {
-            if sub.is_none_or(|sub_arg| sub_arg == "show" || sub_arg.starts_with('-')) {
-                None
-            } else {
-                refused()
-            }
-        }
-        "fetch" => {
-            if rest.iter().any(|arg| arg.contains(':')) {
-                refused()
-            } else {
-                None
-            }
-        }
-        _ => None,
+        "branch" | "tag" => branch_read_only(rest),
+        "remote" => matches!(sub, None | Some("-v" | "show" | "get-url")),
+        "stash" => matches!(sub, Some("list" | "show")),
+        "worktree" => sub == Some("list"),
+        "config" => rest.iter().any(|arg| {
+            ["--get", "--get-all", "--get-regexp", "--list", "-l"].contains(&arg.as_str())
+        }),
+        "reflog" => sub.is_none_or(|sub_arg| sub_arg == "show" || sub_arg.starts_with('-')),
+        "fetch" => !rest.iter().any(|arg| arg.contains(':')),
+        _ => true,
     }
+}
+
+fn git_verb_reason(verb: &str, rest: &[String]) -> Option<String> {
+    if git_verb_allowed(verb, rest) {
+        return None;
+    }
+
+    Some(blocked(&format!(
+        "`git {}`",
+        std::iter::once(verb)
+            .chain(rest.iter().map(String::as_str))
+            .collect::<Vec<_>>()
+            .join(" ")
+    )))
 }
 
 fn git_reason(args: &[String]) -> Option<String> {
@@ -570,7 +585,7 @@ pub fn check_orchestrator(input: &HookInput, ctx: &OrchCtx) -> Verdict {
             .map_or_else(String::new, js_string);
         let segments = match split_command(&command) {
             Ok(sub_arg) => sub_arg,
-            Err(reason) => return Verdict::Block(reason),
+            Err(Refused(reason)) => return Verdict::Block(reason),
         };
         let refused = segments.iter().find_map(|sub_arg| segment_reason(sub_arg));
 

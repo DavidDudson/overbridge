@@ -62,6 +62,61 @@ fn lines(table: &Value) -> Option<String> {
     Some(out.join("\n") + "\n")
 }
 
+/// The ``Arguments`` cell of a tool: its positionals, then its flags, or `none`.
+fn argument_cell(ticket: &Value) -> Option<String> {
+    let mut fields = Vec::new();
+
+    for path in list(ticket, "positionals")? {
+        let required = path.get("required").and_then(Value::as_bool) == Some(true);
+        fields.push(format!(
+            "`{}{}`",
+            if required { "" } else { "?" },
+            text(path, "name")?
+        ));
+    }
+    for file in list(ticket, "flags")? {
+        fields.push(format!("`?{}`", text(file, "name")?));
+    }
+
+    Some(if fields.is_empty() {
+        "none".to_owned()
+    } else {
+        fields.join(", ")
+    })
+}
+
+/// One markdown table row per tool.
+fn tool_rows(table: &Value, server: &str) -> Option<Vec<String>> {
+    let mut rows: Vec<String> = Vec::new();
+
+    for ticket in list(table, "tools")? {
+        rows.push(format!(
+            "| `mcp__{server}__{}` | `overbridge {}` | {} | {} |",
+            text(ticket, "tool")?,
+            cli(ticket)?,
+            argument_cell(ticket)?,
+            text(ticket, "scope")?
+        ));
+    }
+
+    Some(rows)
+}
+
+/// One bullet per command that stays Bash.
+fn shell_rows(table: &Value) -> Option<Vec<String>> {
+    let mut shell: Vec<String> = Vec::new();
+
+    for state in list(table, "staysShell")? {
+        shell.push(format!(
+            "- `overbridge {}`: {}",
+            text(state, "cli")?,
+            text(state, "why")?
+        ));
+    }
+
+    Some(shell)
+}
+
 /// The table as the markdown `plugin/skills/workspace/tools.md` holds.
 fn markdown(table: &Value) -> Option<String> {
     let server = text(table, "server")?;
@@ -75,46 +130,9 @@ of the same name (`mcp__overbridge__status {\"all\":true}`). A workspace's agent
 | --- | --- | --- | --- |\n",
     );
 
-    let mut rows: Vec<String> = Vec::new();
+    let rows = tool_rows(table, server)?;
+    let shell = shell_rows(table)?;
 
-    for ticket in list(table, "tools")? {
-        let mut fields = Vec::new();
-
-        for path in list(ticket, "positionals")? {
-            let required = path.get("required").and_then(Value::as_bool) == Some(true);
-            fields.push(format!(
-                "`{}{}`",
-                if required { "" } else { "?" },
-                text(path, "name")?
-            ));
-        }
-        for file in list(ticket, "flags")? {
-            fields.push(format!("`?{}`", text(file, "name")?));
-        }
-
-        let args = if fields.is_empty() {
-            "none".to_owned()
-        } else {
-            fields.join(", ")
-        };
-
-        rows.push(format!(
-            "| `mcp__{server}__{}` | `overbridge {}` | {args} | {} |",
-            text(ticket, "tool")?,
-            cli(ticket)?,
-            text(ticket, "scope")?
-        ));
-    }
-
-    let mut shell: Vec<String> = Vec::new();
-
-    for state in list(table, "staysShell")? {
-        shell.push(format!(
-            "- `overbridge {}`: {}",
-            text(state, "cli")?,
-            text(state, "why")?
-        ));
-    }
     out.push_str(&rows.join("\n"));
     out.push_str("\n\nStays Bash:\n\n");
     out.push_str(&shell.join("\n"));

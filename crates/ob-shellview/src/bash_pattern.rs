@@ -174,66 +174,98 @@ static FAIL_CLASSES: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
     .collect()
 });
 
-/// Split a command into words and operators (`&&`, `||`, `;`, `|`, newline), keeping quoted text inside its word.
-pub fn tokenize(text: &str) -> Vec<String> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut out = Vec::new();
-    let mut word = String::new();
-    let mut quote: Option<char> = None;
-    let mut index = 0;
+/// Scanner state for [`tokenize`].
+struct Tokenizer {
+    chars: Vec<char>,
+    index: usize,
+    word: String,
+    out: Vec<String>,
+    quote: Option<char>,
+}
 
-    let flush = |word: &mut String, out: &mut Vec<String>| {
-        if !word.is_empty() {
-            out.push(std::mem::take(word));
+impl Tokenizer {
+    fn flush(&mut self) {
+        if !self.word.is_empty() {
+            self.out.push(std::mem::take(&mut self.word));
         }
-    };
-
-    while let Some(&ch) = chars.get(index) {
-        let prev = index
-            .checked_sub(1)
-            .and_then(|before| chars.get(before))
-            .copied();
-
-        if let Some(open) = quote {
-            word.push(ch);
-
-            if ch == '\\' && open == '"' {
-                index += 1;
-                word.extend(chars.get(index));
-            } else if ch == open {
-                quote = None;
-            }
-        } else if ch == '\'' || ch == '"' {
-            quote = Some(ch);
-            word.push(ch);
-        } else if ch == '\\' {
-            word.push(ch);
-            index += 1;
-            word.extend(chars.get(index));
-        } else if is_ws(ch) && ch != '\n' {
-            flush(&mut word, &mut out);
-        } else if ch == '\n' || ch == ';' {
-            flush(&mut word, &mut out);
-            out.push(";".to_owned());
-        } else if (ch == '&' || ch == '|') && prev != Some('>') && prev != Some('<') {
-            flush(&mut word, &mut out);
-
-            if chars.get(index + 1) == Some(&ch) {
-                out.push(format!("{ch}{ch}"));
-                index += 1;
-            } else {
-                out.push(if ch == '|' { "|" } else { ";" }.to_owned());
-            }
-        } else {
-            word.push(ch);
-        }
-
-        index += 1;
     }
 
-    flush(&mut word, &mut out);
+    /// Skip to the next character and add it to the word as is.
+    fn push_escaped(&mut self) {
+        self.index += 1;
+        self.word.extend(self.chars.get(self.index));
+    }
 
-    out
+    fn quoted(&mut self, ch: char, open: char) {
+        self.word.push(ch);
+
+        if ch == '\\' && open == '"' {
+            self.push_escaped();
+        } else if ch == open {
+            self.quote = None;
+        }
+    }
+
+    fn operator(&mut self, ch: char) {
+        self.flush();
+
+        if self.chars.get(self.index + 1) == Some(&ch) {
+            self.out.push(format!("{ch}{ch}"));
+            self.index += 1;
+        } else {
+            self.out.push(if ch == '|' { "|" } else { ";" }.to_owned());
+        }
+    }
+
+    fn step(&mut self, ch: char) {
+        if let Some(open) = self.quote {
+            return self.quoted(ch, open);
+        }
+
+        let prev = self
+            .index
+            .checked_sub(1)
+            .and_then(|before| self.chars.get(before))
+            .copied();
+
+        match ch {
+            '\'' | '"' => {
+                self.quote = Some(ch);
+                self.word.push(ch);
+            }
+            '\\' => {
+                self.word.push(ch);
+                self.push_escaped();
+            }
+            '\n' | ';' => {
+                self.flush();
+                self.out.push(";".to_owned());
+            }
+            _ if is_ws(ch) => self.flush(),
+            '&' | '|' if prev != Some('>') && prev != Some('<') => self.operator(ch),
+            _ => self.word.push(ch),
+        }
+    }
+}
+
+/// Split a command into words and operators (`&&`, `||`, `;`, `|`, newline), keeping quoted text inside its word.
+pub fn tokenize(text: &str) -> Vec<String> {
+    let mut state = Tokenizer {
+        chars: text.chars().collect(),
+        index: 0,
+        word: String::new(),
+        out: Vec::new(),
+        quote: None,
+    };
+
+    while let Some(&ch) = state.chars.get(state.index) {
+        state.step(ch);
+        state.index += 1;
+    }
+
+    state.flush();
+
+    state.out
 }
 
 fn is_operator(token: &str) -> bool {
@@ -361,15 +393,7 @@ fn segment_pattern(words: &[String], depth: usize) -> String {
         .filter(|word| !assignment(word) || all_assignments)
         .cloned()
         .collect();
-    let mut lead: Vec<String> = Vec::new();
-
-    while list.len() > 1
-        && list
-            .first()
-            .is_some_and(|word| LEAD.contains(&word.as_str()))
-    {
-        lead.push(list.remove(0));
-    }
+    let mut lead = take_lead(&mut list);
 
     if !lead.is_empty() {
         lead.push(segment_pattern(&list, depth));
@@ -380,19 +404,7 @@ fn segment_pattern(words: &[String], depth: usize) -> String {
     let first = list.first().map_or("", String::as_str);
 
     if KEYWORDS.contains(&first) {
-        let mapped: Vec<String> = list
-            .iter()
-            .enumerate()
-            .map(|(index, word)| {
-                if index == 0 || KEYWORDS.contains(&word.as_str()) {
-                    word.clone()
-                } else {
-                    collapse_word(word)
-                }
-            })
-            .collect();
-
-        return squeeze(&mapped).join(" ");
+        return keyword_pattern(&list);
     }
 
     let program = unquote_ends(first)
@@ -405,80 +417,153 @@ fn segment_pattern(words: &[String], depth: usize) -> String {
         return collapsed(&list).join(" ");
     }
 
-    let mut rest: Vec<String> = list.iter().skip(1).cloned().collect();
-    let mut out = vec![program.clone()];
+    let rest: Vec<String> = list.iter().skip(1).cloned().collect();
 
-    if is_match(&SHELLS, &program) && depth < 2 {
-        let body = rest
-            .iter()
-            .position(|word| is_match(&DASH_C, word))
-            .and_then(|ch| rest.get(ch + 1));
+    program_pattern(&program, rest, depth)
+}
 
-        if let Some(body) = body.filter(|body| is_match(&QUOTE_WRAPPED, body)) {
-            let inner = sub(body, 1, body.len().saturating_sub(1));
+/// Remove the leading wrapper words (`LEAD`) from `list`, keeping at least one word.
+fn take_lead(list: &mut Vec<String>) -> Vec<String> {
+    let mut lead: Vec<String> = Vec::new();
 
-            return format!("{program} -c [{}]", pattern_of(inner, depth + 1).pattern);
+    while list.len() > 1
+        && list
+            .first()
+            .is_some_and(|word| LEAD.contains(&word.as_str()))
+    {
+        lead.push(list.remove(0));
+    }
+
+    lead
+}
+
+fn keyword_pattern(list: &[String]) -> String {
+    let mapped: Vec<String> = list
+        .iter()
+        .enumerate()
+        .map(|(index, word)| {
+            if index == 0 || KEYWORDS.contains(&word.as_str()) {
+                word.clone()
+            } else {
+                collapse_word(word)
+            }
+        })
+        .collect();
+
+    squeeze(&mapped).join(" ")
+}
+
+/// The pattern of a known program and the words after it.
+fn program_pattern(program: &str, mut rest: Vec<String>, depth: usize) -> String {
+    if depth < 2 {
+        let nested =
+            shell_pattern(program, &rest, depth).or_else(|| runner_pattern(program, &rest, depth));
+
+        if let Some(found) = nested {
+            return found;
         }
     }
 
-    if RUNNERS.contains(&program.as_str()) && depth < 2 {
-        let at = rest
-            .iter()
-            .position(|word| !word.starts_with('-') && !is_match(&DURATION, word));
-
-        if let Some(at) = at {
-            let head = collapsed(rest.get(..at).unwrap_or_default());
-            let mut start = vec![program];
-
-            start.extend(head);
-
-            return format!(
-                "{} {}",
-                start.join(" "),
-                segment_pattern(rest.get(at..).unwrap_or_default(), depth + 1)
-            );
-        }
-    }
-
+    let mut out = vec![program.to_owned()];
     let sub_word = rest.first().cloned();
 
-    if let Some(sw) = sub_word
-        .as_deref()
-        .filter(|text| SUBCOMMANDS.contains(&program.as_str()) && is_match(&SUBWORD, text))
-    {
-        out.push(sw.to_owned());
-        rest.remove(0);
+    take_subcommands(program, sub_word.as_deref(), &mut out, &mut rest);
 
-        if second_level(&program).contains(&sw)
-            && rest.first().is_some_and(|word| is_match(&SUBWORD, word))
-        {
-            out.push(rest.remove(0));
-        }
-    }
-
-    let dash = if program == "overbridge" && matches!(sub_word.as_deref(), Some("check" | "shell"))
-    {
-        rest.iter().position(|word| word == "--")
-    } else {
-        None
-    };
-
-    if let Some(dash) = dash.filter(|_| depth < 2) {
-        let mut parts = out;
-
-        parts.extend(collapsed(rest.get(..dash).unwrap_or_default()));
-        parts.push("--".to_owned());
-        parts.push(segment_pattern(
-            rest.get(dash + 1..).unwrap_or_default(),
-            depth + 1,
-        ));
-
-        return parts.join(" ");
+    if let Some(found) = wrapped_pattern(program, sub_word.as_deref(), &out, &rest, depth) {
+        return found;
     }
 
     out.extend(rest.iter().map(|word| collapse_word(word)));
 
     squeeze(&out).join(" ")
+}
+
+/// `sh -c '<body>'` carries the pattern of its body.
+fn shell_pattern(program: &str, rest: &[String], depth: usize) -> Option<String> {
+    if !is_match(&SHELLS, program) {
+        return None;
+    }
+
+    let body = rest
+        .iter()
+        .position(|word| is_match(&DASH_C, word))
+        .and_then(|ch| rest.get(ch + 1))
+        .filter(|body| is_match(&QUOTE_WRAPPED, body))?;
+    let inner = sub(body, 1, body.len().saturating_sub(1));
+
+    Some(format!(
+        "{program} -c [{}]",
+        pattern_of(inner, depth + 1).pattern
+    ))
+}
+
+/// A runner such as `timeout 5 cmd` carries the pattern of `cmd`.
+fn runner_pattern(program: &str, rest: &[String], depth: usize) -> Option<String> {
+    if !RUNNERS.contains(&program) {
+        return None;
+    }
+
+    let at = rest
+        .iter()
+        .position(|word| !word.starts_with('-') && !is_match(&DURATION, word))?;
+    let head = collapsed(rest.get(..at).unwrap_or_default());
+    let mut start = vec![program.to_owned()];
+
+    start.extend(head);
+
+    Some(format!(
+        "{} {}",
+        start.join(" "),
+        segment_pattern(rest.get(at..).unwrap_or_default(), depth + 1)
+    ))
+}
+
+/// Move a subcommand word (and a second-level one) from `rest` onto `out`.
+fn take_subcommands(
+    program: &str,
+    sub_word: Option<&str>,
+    out: &mut Vec<String>,
+    rest: &mut Vec<String>,
+) {
+    let Some(word) =
+        sub_word.filter(|text| SUBCOMMANDS.contains(&program) && is_match(&SUBWORD, text))
+    else {
+        return;
+    };
+
+    out.push(word.to_owned());
+    rest.remove(0);
+
+    if second_level(program).contains(&word)
+        && rest.first().is_some_and(|next| is_match(&SUBWORD, next))
+    {
+        out.push(rest.remove(0));
+    }
+}
+
+/// `overbridge check|shell <repo> -- cmd` carries the pattern of `cmd`.
+fn wrapped_pattern(
+    program: &str,
+    sub_word: Option<&str>,
+    out: &[String],
+    rest: &[String],
+    depth: usize,
+) -> Option<String> {
+    if program != "overbridge" || depth >= 2 || !matches!(sub_word, Some("check" | "shell")) {
+        return None;
+    }
+
+    let dash = rest.iter().position(|word| word == "--")?;
+    let mut parts = out.to_vec();
+
+    parts.extend(collapsed(rest.get(..dash).unwrap_or_default()));
+    parts.push("--".to_owned());
+    parts.push(segment_pattern(
+        rest.get(dash + 1..).unwrap_or_default(),
+        depth + 1,
+    ));
+
+    Some(parts.join(" "))
 }
 
 fn unquote_ends(word: &str) -> &str {

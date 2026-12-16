@@ -215,6 +215,74 @@ pub struct ReclaimPlan {
     pub hogs: Vec<Hog>,
 }
 
+/// A workspace's CPU share of the machine (per core) and its memory share, in percent.
+fn shares_of(group: &UsageGroup, index: &ReclaimInput<'_>) -> (f64, f64) {
+    let cpu = if index.cpu_measured {
+        group.cpu_percent / f64::from(index.machine.cores.max(1))
+    } else {
+        0.0
+    };
+    let mem = if index.machine.mem_kb > 0.0 {
+        kb(group.rss_kb) / index.machine.mem_kb * 100.0
+    } else {
+        0.0
+    };
+    (cpu, mem)
+}
+
+/// The streak after one more sample: a share over its limit extends it, anything else ends it.
+fn streak_after(before: Streak, cpu: f64, mem: f64, config: &ReclaimConfig) -> Streak {
+    Streak {
+        cpu: if cpu > config.cpu_percent {
+            before.cpu + 1
+        } else {
+            0
+        },
+        mem: if mem > config.memory_percent {
+            before.mem + 1
+        } else {
+            0
+        },
+    }
+}
+
+fn reason_of(streak: Streak, config: &ReclaimConfig) -> Option<ReclaimReason> {
+    if streak.cpu >= config.samples {
+        Some(ReclaimReason::Cpu)
+    } else if streak.mem >= config.samples {
+        Some(ReclaimReason::Memory)
+    } else {
+        None
+    }
+}
+
+/// The workspace to act on, when its streak reached the limit and a heavy tree is running in it.
+fn hog_of(
+    group: &UsageGroup,
+    streak: Streak,
+    shares: (f64, f64),
+    config: &ReclaimConfig,
+) -> Option<Hog> {
+    let reason = reason_of(streak, config)?;
+    let roots = heavy_roots(group);
+    (!roots.is_empty()).then(|| Hog {
+        ws: group.name.clone(),
+        reason,
+        cpu_percent: shares.0,
+        mem_percent: shares.1,
+        roots,
+    })
+}
+
+/// The streaks carried over from the last pass: none when it was too long ago to say anything about now.
+fn carried_streaks(index: &ReclaimInput<'_>, gap: f64) -> BTreeMap<String, Streak> {
+    // a streak from before the server stopped, or from a long gap, says nothing about now
+    if index.state.at > 0.0 && gap > MAX_GAP_MS {
+        return BTreeMap::new();
+    }
+    index.state.streaks.clone()
+}
+
 /// One pass: each workspace's streaks, and the ones whose streak reached `samples` while a heavy tree is running.
 #[must_use]
 pub fn plan_reclaim(index: &ReclaimInput<'_>) -> ReclaimPlan {
@@ -226,14 +294,7 @@ pub fn plan_reclaim(index: &ReclaimInput<'_>) -> ReclaimPlan {
             hogs: Vec::new(),
         };
     }
-    // a streak from before the server stopped, or from a long gap, says nothing about now
-    let lapsed = index.state.at > 0.0 && gap > MAX_GAP_MS;
-    let previous = if lapsed {
-        BTreeMap::new()
-    } else {
-        index.state.streaks.clone()
-    };
-    let item = index.config;
+    let previous = carried_streaks(index, gap);
     let mut streaks = BTreeMap::new();
     let mut hogs = Vec::new();
 
@@ -243,50 +304,13 @@ pub fn plan_reclaim(index: &ReclaimInput<'_>) -> ReclaimPlan {
         .iter()
         .filter(|guard| guard.kind == GroupKind::Workspace)
     {
-        let cpu = if index.cpu_measured {
-            group.cpu_percent / f64::from(index.machine.cores.max(1))
-        } else {
-            0.0
-        };
-        let mem = if index.machine.mem_kb > 0.0 {
-            kb(group.rss_kb) / index.machine.mem_kb * 100.0
-        } else {
-            0.0
-        };
+        let shares = shares_of(group, index);
         let before = previous.get(&group.name).copied().unwrap_or_default();
-        let streak = Streak {
-            cpu: if cpu > item.cpu_percent {
-                before.cpu + 1
-            } else {
-                0
-            },
-            mem: if mem > item.memory_percent {
-                before.mem + 1
-            } else {
-                0
-            },
-        };
-        let reason = if streak.cpu >= item.samples {
-            Some(ReclaimReason::Cpu)
-        } else if streak.mem >= item.samples {
-            Some(ReclaimReason::Memory)
-        } else {
-            None
-        };
-        let roots = reason.map_or_else(Vec::new, |_| heavy_roots(group));
-
-        if let (Some(reason), false) = (reason, roots.is_empty()) {
+        let streak = streak_after(before, shares.0, shares.1, index.config);
+        if let Some(hog) = hog_of(group, streak, shares, index.config) {
             // the next pass starts counting again
-            hogs.push(Hog {
-                ws: group.name.clone(),
-                reason,
-                cpu_percent: cpu,
-                mem_percent: mem,
-                roots,
-            });
-            continue;
-        }
-        if streak.cpu > 0 || streak.mem > 0 {
+            hogs.push(hog);
+        } else if streak.cpu > 0 || streak.mem > 0 {
             streaks.insert(group.name.clone(), streak);
         }
     }

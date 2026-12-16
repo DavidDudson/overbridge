@@ -2,6 +2,7 @@
 //! `/status` rules (`src/server.ts`, `src/server-net.ts`, `src/version.ts`), run beside it as a sidecar.
 
 pub mod daemon;
+mod daemon_beats;
 pub mod events;
 pub mod export;
 pub mod export_run;

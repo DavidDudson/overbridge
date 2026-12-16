@@ -140,41 +140,75 @@ fn optional_strings(guard: &serde_json::Map<String, Value>, key: &str) -> Option
     guard.get(key).map_or_else(|| Some(Vec::new()), strings)
 }
 
+/// The native-tools mode; an unknown mode is `None`.
+fn native_mode(layers: &Value) -> Option<NativeMode> {
+    match layers.get("nativeTools")?.get("mode")?.as_str()? {
+        "off" => Some(NativeMode::Off),
+        "nudge" => Some(NativeMode::Nudge),
+        "ban" => Some(NativeMode::Ban),
+        _ => None,
+    }
+}
+
+/// A flag value that is not a bool.
+struct NotBool;
+
+/// The optional `readRootConfig` flag: absent or null is `Ok(None)`, a non-bool is an error.
+fn optional_flag(
+    guard: &serde_json::Map<String, Value>,
+    key: &str,
+) -> Result<Option<bool>, NotBool> {
+    match guard.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => value.as_bool().map(Some).ok_or(NotBool),
+    }
+}
+
+/// The window of the `gh` bulk nudge, in milliseconds.
+fn gh_window_ms(layers: &Value) -> Option<u64> {
+    Some(
+        layers
+            .get("ghBulk")?
+            .get("windowSeconds")?
+            .as_u64()?
+            .saturating_mul(1000),
+    )
+}
+
+/// The native tools the config allows.
+fn native_allow(layers: &Value) -> Option<Vec<String>> {
+    optional_strings(layers.get("nativeTools")?.as_object()?, "allow")
+}
+
+/// The deny rules; any entry of the wrong shape makes the whole list `None`.
+fn deny_rules(guard: &serde_json::Map<String, Value>) -> Option<Vec<Deny>> {
+    guard
+        .get("deny")?
+        .as_array()?
+        .iter()
+        .map(|dir| {
+            let pattern = dir.get("pattern")?;
+
+            Some(Deny {
+                regex: pattern.get("regex")?.as_str()?.to_owned(),
+                flags: pattern.get("flags")?.as_str()?.to_owned(),
+                reason: dir.get("reason")?.as_str()?.to_owned(),
+            })
+        })
+        .collect()
+}
+
 /// The layers the guard reads, field by field; anything that does not have the shape `pickGuardLayers` wrote is `None`.
 pub fn decode_layers(layers: Option<&Value>) -> Option<GuardConfig> {
     let layers = layers?;
     let guard = layers.get("guard")?.as_object()?;
-    let native = match layers.get("nativeTools")?.get("mode")?.as_str()? {
-        "off" => NativeMode::Off,
-        "nudge" => NativeMode::Nudge,
-        "ban" => NativeMode::Ban,
-        _ => return None,
-    };
+    let native = native_mode(layers)?;
     let check_wake = flag(layers, "checkWake", "enabled")?;
     let gh_nudge = flag(layers, "ghBulk", "nudge")?;
     let local_review = flag(layers, "watch", "localReview")?;
-    let gh_window_ms = layers
-        .get("ghBulk")?
-        .get("windowSeconds")?
-        .as_u64()?
-        .saturating_mul(1000);
-    let native_allow = optional_strings(layers.get("nativeTools")?.as_object()?, "allow")?;
     let read_paths = strings(guard.get("readPaths")?)?;
-    let read_root_config = match guard.get("readRootConfig") {
-        None | Some(Value::Null) => None,
-        Some(value) => Some(value.as_bool()?),
-    };
-    let mut deny = Vec::new();
-
-    for dir in guard.get("deny")?.as_array()? {
-        let pattern = dir.get("pattern")?;
-
-        deny.push(Deny {
-            regex: pattern.get("regex")?.as_str()?.to_owned(),
-            flags: pattern.get("flags")?.as_str()?.to_owned(),
-            reason: dir.get("reason")?.as_str()?.to_owned(),
-        });
-    }
+    let read_root_config = optional_flag(guard, "readRootConfig").ok()?;
+    let deny = deny_rules(guard)?;
 
     Some(GuardConfig {
         read_paths,
@@ -185,8 +219,8 @@ pub fn decode_layers(layers: Option<&Value>) -> Option<GuardConfig> {
         check_wake,
         gh_nudge,
         native,
-        native_allow,
-        gh_window_ms,
+        native_allow: native_allow(layers)?,
+        gh_window_ms: gh_window_ms(layers)?,
         local_review,
     })
 }

@@ -7,7 +7,7 @@ allow-dbg-in-tests = true
 allow-print-in-tests = true
 
 too-many-arguments-threshold = 6
-cognitive-complexity-threshold = 20
+cognitive-complexity-threshold = 10
 enum-variant-size-threshold = 128
 max-fn-params-bools = 1
 

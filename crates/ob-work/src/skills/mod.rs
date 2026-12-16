@@ -631,6 +631,24 @@ fn persona_problems(
             "no guard-* key: a built-in persona needs a machine guard (guard-paths or guard-files)",
         ));
     }
+    out.extend(section_problems(file, text, &folder));
+
+    if let Some((panel_file, rows)) = panel
+        && !rows.iter().any(|(name, _)| *name == folder)
+    {
+        out.push(Problem::at(
+            file,
+            1,
+            format!("no row for {folder} in {panel_file}"),
+        ));
+    }
+
+    out
+}
+
+/// The missing or misordered sections of a persona, and an Output line that names another persona.
+fn section_problems(file: &str, text: &str, folder: &str) -> Vec<Problem> {
+    let mut out = Vec::new();
     let heading = re(r"(?m)^## (.+)$");
     let headings: Vec<(String, usize)> = heading
         .all(text)
@@ -671,16 +689,6 @@ fn persona_problems(
             file,
             line_of(text, text.find("## Output")),
             format!("the Output JSON line must name \"persona\":\"{folder}\""),
-        ));
-    }
-
-    if let Some((panel_file, rows)) = panel
-        && !rows.iter().any(|(name, _)| *name == folder)
-    {
-        out.push(Problem::at(
-            file,
-            1,
-            format!("no row for {folder} in {panel_file}"),
         ));
     }
 

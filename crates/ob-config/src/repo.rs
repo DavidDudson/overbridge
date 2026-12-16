@@ -11,6 +11,8 @@ use crate::problems::Problems;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
+use crate::repo_buttons::{check_app_id, validate_button};
+
 /// How a layer is read: `partial` layers may omit required keys; `root` allows the root-only keys.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
@@ -74,7 +76,6 @@ const APP_KEYS: &[&str] = &[
 const APP_WHEN: &[&str] = &["always", "feature-branch"];
 const COMMAND_NAMES: &[&str] = &["lint", "typecheck", "test", "build", "format"];
 const HOOK_NAMES: &[&str] = &["post-add", "post-checkout", "post-pr", "pre-remove"];
-const BUTTON_KEYS: &[&str] = &["id", "label", "status", "run", "url", "side"];
 const CHECK_SCOPE_KEYS: &[&str] = &["mode", "max-projects"];
 const CHECK_SCOPE_MODES: &[&str] = &["enforce", "warn", "off"];
 const CHECK_ASSERTIONS_KEYS: &[&str] = &["mode", "helpers"];
@@ -238,19 +239,6 @@ fn link_template_problems(template: &str) -> Vec<String> {
     problems
 }
 
-pub(crate) fn app_id_ok(id: &str) -> bool {
-    let mut chars = id.chars();
-
-    chars.next().is_some_and(|ch| ch.is_ascii_alphanumeric())
-        && chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
-}
-
-fn app_id_message(id: &str) -> String {
-    format!(
-        "'{id}' must start with a letter or digit and use only letters, digits, '.', '_' and '-'"
-    )
-}
-
 fn port_ok(val: &Value) -> bool {
     whole(val).is_some_and(|func| (1.0..=65535.0).contains(&func))
 }
@@ -382,10 +370,6 @@ pub fn validate_config(
     pred.finish(file).map(|()| config)
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one block per key, in the order the TypeScript parser reports problems"
-)]
 fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     let Some(pm) = def(raw, "project-management") else {
         return;
@@ -408,26 +392,24 @@ fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     let tech_debt = pred.string(pm, "tech-debt", path, false);
     let branch = pred.string(pm, "branch", path, false);
 
-    if let Some(branch) = present(branch.as_ref()) {
-        for problem in template_problems(branch, BRANCH_PLACEHOLDERS, true) {
-            pred.add("project-management.branch", &problem);
-        }
-    }
+    check_template(
+        pred,
+        branch.as_ref(),
+        BRANCH_PLACEHOLDERS,
+        "project-management.branch",
+    );
 
     let workspace = pred.string(pm, "workspace", path, false);
 
-    if let Some(workspace) = present(workspace.as_ref()) {
-        for problem in template_problems(workspace, WORKSPACE_PLACEHOLDERS, true) {
-            pred.add("project-management.workspace", &problem);
-        }
-    }
+    check_template(
+        pred,
+        workspace.as_ref(),
+        WORKSPACE_PLACEHOLDERS,
+        "project-management.workspace",
+    );
 
     let issue_type = pred.string(pm, "issue-type", path, false);
-    let worklist_jql = if pm.get("worklist-jql").and_then(Value::as_str) == Some("") {
-        Some(String::new())
-    } else {
-        pred.string(pm, "worklist-jql", path, false)
-    };
+    let worklist_jql = parse_worklist_jql(pred, pm, path);
     let scope_text = pred.string(pm, "worklist-scope", path, false);
     let worklist_scope = pred.one_of(
         scope_text.as_deref(),
@@ -436,37 +418,10 @@ fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     );
     let worklist_project = pred.string(pm, "worklist-project", path, false);
 
-    if let Some(project) = present(worklist_project.as_ref())
-        && !is_worklist_project(project)
-    {
-        pred.add(
-            "project-management.worklist-project",
-            "expected <owner>/<number> or a project number, e.g. DavidDudson/2",
-        );
-    }
+    check_worklist_project(pred, worklist_project.as_ref());
 
     let worklist_statuses = pred.string_list(pm, "worklist-statuses", path);
-    let mut branch_types: Option<Obj> = None;
-
-    if let Some(types) = def(pm, "branch-types") {
-        if let Value::Object(types) = types {
-            let mut out = Obj::new();
-
-            for ty in js_keys(types) {
-                if let Some(value) = pred.string(types, ty, "project-management.branch-types", true)
-                {
-                    out.insert(ty.clone(), value.into());
-                }
-            }
-
-            branch_types = Some(out);
-        } else {
-            pred.add(
-                "project-management.branch-types",
-                "expected a mapping of item type to branch type",
-            );
-        }
-    }
+    let branch_types = parse_branch_types(pred, pm);
 
     let (Some(name), Some(project)) = (name, project.filter(|sval| !sval.is_empty())) else {
         return;
@@ -475,39 +430,84 @@ fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     out.insert("name".into(), name.into());
     out.insert("project".into(), project.into());
 
-    for (key, value) in [
-        ("url", &url),
-        ("techDebt", &tech_debt),
-        ("branch", &branch),
-        ("workspace", &workspace),
-        ("issueType", &issue_type),
-    ] {
-        if let Some(val) = present(value.as_ref()) {
-            out.insert(key.into(), val.clone().into());
+    let text = |value: &Option<String>| present(value.as_ref()).map(|val| Value::from(val.clone()));
+    let optional = [
+        ("url", text(&url)),
+        ("techDebt", text(&tech_debt)),
+        ("branch", text(&branch)),
+        ("workspace", text(&workspace)),
+        ("issueType", text(&issue_type)),
+        ("branchTypes", branch_types.map(Value::Object)),
+        ("worklistJql", worklist_jql.map(Value::from)),
+        ("worklistScope", worklist_scope.map(Value::from)),
+        ("worklistProject", text(&worklist_project)),
+        (
+            "worklistStatuses",
+            worklist_statuses.map(|statuses| json!(statuses)),
+        ),
+    ];
+
+    out.extend(
+        optional
+            .into_iter()
+            .filter_map(|(key, value)| Some((key.to_owned(), value?))),
+    );
+
+    config["projectManagement"] = Value::Object(out);
+}
+
+/// Report every template problem of a set value under `field`.
+fn check_template(pred: &mut Problems, value: Option<&String>, allowed: &[&str], field: &str) {
+    let Some(template) = present(value) else {
+        return;
+    };
+
+    for problem in template_problems(template, allowed, true) {
+        pred.add(field, &problem);
+    }
+}
+
+/// An explicitly empty JQL is kept; anything else is a plain optional string.
+fn parse_worklist_jql(pred: &mut Problems, pm: &Obj, path: &str) -> Option<String> {
+    if pm.get("worklist-jql").and_then(Value::as_str) == Some("") {
+        return Some(String::new());
+    }
+
+    pred.string(pm, "worklist-jql", path, false)
+}
+
+fn check_worklist_project(pred: &mut Problems, value: Option<&String>) {
+    let Some(project) = present(value) else {
+        return;
+    };
+
+    if !is_worklist_project(project) {
+        pred.add(
+            "project-management.worklist-project",
+            "expected <owner>/<number> or a project number, e.g. DavidDudson/2",
+        );
+    }
+}
+
+fn parse_branch_types(pred: &mut Problems, pm: &Obj) -> Option<Obj> {
+    let types = def(pm, "branch-types")?;
+    let Value::Object(types) = types else {
+        pred.add(
+            "project-management.branch-types",
+            "expected a mapping of item type to branch type",
+        );
+
+        return None;
+    };
+    let mut out = Obj::new();
+
+    for ty in js_keys(types) {
+        if let Some(value) = pred.string(types, ty, "project-management.branch-types", true) {
+            out.insert(ty.clone(), value.into());
         }
     }
 
-    if let Some(types) = branch_types {
-        out.insert("branchTypes".into(), Value::Object(types));
-    }
-
-    if let Some(jql) = worklist_jql {
-        out.insert("worklistJql".into(), jql.into());
-    }
-
-    if let Some(scope) = worklist_scope {
-        out.insert("worklistScope".into(), scope.into());
-    }
-
-    if let Some(project) = present(worklist_project.as_ref()) {
-        out.insert("worklistProject".into(), project.clone().into());
-    }
-
-    if let Some(statuses) = worklist_statuses {
-        out.insert("worklistStatuses".into(), json!(statuses));
-    }
-
-    config["projectManagement"] = Value::Object(out);
+    Some(out)
 }
 
 /// `/^(?:[\w.-]+\/)?\d+$/`.
@@ -608,54 +608,16 @@ fn validate_app(entry: &Obj, path: &str, pred: &mut Problems) -> Option<Value> {
     pred.unknown_keys(entry, APP_KEYS, path);
     let id = pred.string(entry, "id", path, true);
 
-    if let Some(id) = &id
-        && !app_id_ok(id)
-    {
-        pred.add(&format!("{path}.id"), &app_id_message(id));
-    }
+    check_app_id(pred, id.as_ref(), path);
 
     let start = pred.string(entry, "start", path, true);
     let label = pred.string(entry, "label", path, false);
     let dir = pred.string(entry, "dir", path, false);
     let prepare = pred.string(entry, "prepare", path, false);
-    let stop = if def(entry, "stop").is_some() {
-        pred.string(entry, "stop", path, false)
-    } else {
-        None
-    };
-    let mut ports: Vec<Value> = Vec::new();
-
-    if let Some(val) = entry.get("ports") {
-        match val {
-            Value::Array(items) if items.iter().all(port_ok) => {
-                let unique: HashSet<String> = items
-                    .iter()
-                    .filter_map(|val| whole(val).map(fmt_num))
-                    .collect();
-
-                if unique.len() == items.len() {
-                    ports.clone_from(items);
-                } else {
-                    pred.add(&format!("{path}.ports"), "duplicate port");
-                }
-            }
-            _ => pred.add(
-                &format!("{path}.ports"),
-                "expected a list of ports (1-65535)",
-            ),
-        }
-    }
-
+    let stop = def(entry, "stop").and_then(|_| pred.string(entry, "stop", path, false));
+    let ports = parse_ports(pred, entry, path);
     let ready = parse_ready(pred, entry, path);
-    let mut open = false;
-
-    if let Some(val) = entry.get("open") {
-        match val.as_bool() {
-            Some(right) => open = right,
-            None => pred.add(&format!("{path}.open"), "expected true or false"),
-        }
-    }
-
+    let open = parse_open(pred, entry, path);
     let when_text = pred.string(entry, "when", path, false);
     let when = pred
         .one_of(when_text.as_deref(), APP_WHEN, &format!("{path}.when"))
@@ -663,21 +625,14 @@ fn validate_app(entry: &Obj, path: &str, pred: &mut Problems) -> Option<Value> {
     let ready_url = ready.as_ref().and_then(|res| {
         (res["kind"] == "http").then(|| res["url"].as_str().unwrap_or_default().to_owned())
     });
-    let uses_port = [
+    let commands = [
         start.as_deref(),
         stop.as_deref(),
         prepare.as_deref(),
         ready_url.as_deref(),
-    ]
-    .iter()
-    .any(|sval| sval.is_some_and(|sval| sval.contains("{port}")));
+    ];
 
-    if uses_port && ports.is_empty() {
-        pred.add(
-            &format!("{path}.ports"),
-            "required when a command or ready url uses {port}",
-        );
-    }
+    check_port_placeholder(pred, path, ports.is_empty(), commands);
 
     if ready
         .as_ref()
@@ -713,6 +668,66 @@ fn validate_app(entry: &Obj, path: &str, pred: &mut Problems) -> Option<Value> {
     }
 
     Some(Value::Object(app))
+}
+
+/// Ports must be a duplicate-free list of valid ports; anything else is reported and dropped.
+fn parse_ports(pred: &mut Problems, entry: &Obj, path: &str) -> Vec<Value> {
+    let Some(val) = entry.get("ports") else {
+        return Vec::new();
+    };
+
+    match val {
+        Value::Array(items) if items.iter().all(port_ok) => {
+            let unique: HashSet<String> = items
+                .iter()
+                .filter_map(|val| whole(val).map(fmt_num))
+                .collect();
+
+            if unique.len() == items.len() {
+                return items.clone();
+            }
+
+            pred.add(&format!("{path}.ports"), "duplicate port");
+        }
+        _ => pred.add(
+            &format!("{path}.ports"),
+            "expected a list of ports (1-65535)",
+        ),
+    }
+
+    Vec::new()
+}
+
+/// The `open` flag, false when unset or not a boolean.
+fn parse_open(pred: &mut Problems, entry: &Obj, path: &str) -> bool {
+    let Some(val) = entry.get("open") else {
+        return false;
+    };
+
+    val.as_bool().unwrap_or_else(|| {
+        pred.add(&format!("{path}.open"), "expected true or false");
+
+        false
+    })
+}
+
+/// Commands that use `{port}` need at least one declared port.
+fn check_port_placeholder(
+    pred: &mut Problems,
+    path: &str,
+    ports_empty: bool,
+    commands: [Option<&str>; 4],
+) {
+    let uses_port = commands
+        .iter()
+        .any(|sval| sval.is_some_and(|sval| sval.contains("{port}")));
+
+    if uses_port && ports_empty {
+        pred.add(
+            &format!("{path}.ports"),
+            "required when a command or ready url uses {port}",
+        );
+    }
 }
 
 fn parse_ready(pred: &mut Problems, entry: &Obj, path: &str) -> Option<Obj> {
@@ -1046,69 +1061,7 @@ fn mcp_servers_and_buttons(pred: &mut Problems, raw: &Obj, config: &mut Value, r
             continue;
         };
 
-        pred.unknown_keys(entry, BUTTON_KEYS, &here);
-        let id = pred.string(entry, "id", &here, true);
-
-        if let Some(id) = &id
-            && !app_id_ok(id)
-        {
-            pred.add(&format!("{here}.id"), &app_id_message(id));
-        }
-
-        if let Some(id) = present(id.as_ref()) {
-            if seen.contains(id) {
-                pred.add(
-                    &format!("{here}.id"),
-                    &format!("duplicate button id '{id}'"),
-                );
-            }
-
-            seen.insert(id.clone());
-        }
-
-        let label = pred.string(entry, "label", &here, true);
-        let status = pred.string(entry, "status", &here, false);
-        let run = pred.string(entry, "run", &here, false);
-        let url = pred.string(entry, "url", &here, false);
-
-        if present(run.as_ref()).is_some() && present(url.as_ref()).is_some() {
-            pred.add(&here, "set run or url, not both");
-        }
-
-        if present(run.as_ref()).is_none()
-            && present(url.as_ref()).is_none()
-            && present(status.as_ref()).is_none()
-            && !pred.partial
-        {
-            pred.add(&here, "set run, url or status");
-        }
-
-        let side_text = pred.string(entry, "side", &here, false);
-        let side = pred
-            .one_of(
-                side_text.as_deref(),
-                &["left", "right"],
-                &format!("{here}.side"),
-            )
-            .unwrap_or("right");
-
-        if let (Some(id), Some(label)) = (
-            id.filter(|sval| !sval.is_empty()),
-            label.filter(|sval| !sval.is_empty()),
-        ) {
-            let mut button = Obj::new();
-            button.insert("id".into(), id.into());
-            button.insert("label".into(), label.into());
-            button.insert("side".into(), side.into());
-
-            for (key, value) in [("status", status), ("run", run), ("url", url)] {
-                if let Some(val) = value.filter(|val| !val.is_empty()) {
-                    button.insert(key.into(), val.into());
-                }
-            }
-
-            out.push(Value::Object(button));
-        }
+        out.extend(validate_button(pred, entry, &here, &mut seen));
     }
 
     config["buttons"] = Value::Array(out);

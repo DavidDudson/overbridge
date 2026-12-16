@@ -282,6 +282,50 @@ struct Attempt<'a> {
     force: bool,
 }
 
+/// Whether this read may ask the notifications feed whether anything changed.
+fn asks_notifications(attempt: &Attempt<'_>, hinted: bool) -> bool {
+    attempt.kind == PrListKind::Prs
+        && !attempt.force
+        && !hinted
+        && attempt.old.error.is_none()
+        && attempt.old.full_at.is_some()
+}
+
+/// The quiet outcome, when the feed says nothing changed and the last full read is recent enough.
+fn quiet_outcome<Deps: PrListDeps>(
+    deps: &Deps,
+    attempt: &Attempt<'_>,
+    notif: Option<&NotifAnswer>,
+) -> Option<Outcome> {
+    let number = notif?;
+    let Attempt {
+        old, state, now, ..
+    } = *attempt;
+    let recent = old
+        .full_at
+        .is_some_and(|at| now < at.saturating_add(FULL_MAX_AGE_MS));
+    if !is_quiet(number, state, now, deps.reconcile_ms()) || !recent {
+        return None;
+    }
+    deps.write_notif(number.state());
+    Some(Outcome::Quiet(PrListCache {
+        at: now,
+        ..old.clone()
+    }))
+}
+
+fn page_sizes_of(kind: PrListKind, probes: &[Probe]) -> Vec<usize> {
+    let cap = if kind == PrListKind::Reviews {
+        REVIEW_PAGE_SIZE
+    } else {
+        MAX_PAGE_SIZE
+    };
+    probes
+        .iter()
+        .map(|part| cap.min(page_size_for(part.count)))
+        .collect()
+}
+
 async fn attempt<Deps: PrListDeps>(
     deps: &Deps,
     attempt: &Attempt<'_>,
@@ -302,21 +346,11 @@ async fn attempt<Deps: PrListDeps>(
     };
     // webhook deliveries the server received since the last read: each is a change, whatever the feed says
     let hinted = kind == PrListKind::Prs && deps.hinted(now);
-    if kind == PrListKind::Prs && !force && !hinted && old.error.is_none() && old.full_at.is_some()
-    {
+    if asks_notifications(attempt, hinted) {
         *notif = notif_verdict(deps, &old.rows, state, now).await;
     }
-    if let Some(number) = notif.as_ref()
-        && is_quiet(number, state, now, deps.reconcile_ms())
-        && old
-            .full_at
-            .is_some_and(|at| now < at.saturating_add(FULL_MAX_AGE_MS))
-    {
-        deps.write_notif(number.state());
-        return Ok(Outcome::Quiet(PrListCache {
-            at: now,
-            ..old.clone()
-        }));
+    if let Some(outcome) = quiet_outcome(deps, attempt, notif.as_ref()) {
+        return Ok(outcome);
     }
     if let Some(NotifAnswer::Changed { prs, .. }) = notif.as_ref() {
         deps.invalidate_named(&old.rows, prs).await;
@@ -331,15 +365,7 @@ async fn attempt<Deps: PrListDeps>(
             ..old.clone()
         }));
     }
-    let cap = if kind == PrListKind::Reviews {
-        REVIEW_PAGE_SIZE
-    } else {
-        MAX_PAGE_SIZE
-    };
-    let page_sizes: Vec<usize> = probes
-        .iter()
-        .map(|part| cap.min(page_size_for(part.count)))
-        .collect();
+    let page_sizes = page_sizes_of(kind, &probes);
     let rows = deps
         .read_full(&FullRead {
             kind,

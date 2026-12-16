@@ -6,12 +6,12 @@
 )]
 
 use crate::error::ConfigError;
-use crate::js::{
-    Json, Obj, def, fmt_num, js_keys, num_json, number_with_unit, stringify, to_js_string, whole,
-};
+use crate::js::{Json, Obj, def, js_keys, num_json, number_with_unit, stringify, to_js_string};
 use crate::problems::Problems;
 use crate::repo::{CONFIG_VERSION, Options, default_classes, validate_config};
 use serde_json::{Value, json};
+
+use crate::root_classes::parse_classes;
 
 const ROOT_KEYS: &[&str] = &[
     "version",
@@ -226,8 +226,6 @@ const DEFAULT_WATCH_BOTS: &[&str] = &[
 ];
 const MB: f64 = 1_048_576.0;
 const DAY_MS: f64 = 86_400_000.0;
-const MIN_WORKSPACE_NICE: f64 = 1.0;
-const MAX_NICE: f64 = 19.0;
 
 /// The root config's layers: what `RootLayers` is in `src/project-config.ts`, as the JSON the TypeScript side produces.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -389,108 +387,6 @@ fn block<'a>(pred: &mut Problems, raw: Option<&'a Value>, path: &str, expected: 
             Block::Default
         }
     }
-}
-
-fn parse_classes(pred: &mut Problems, raw: &Obj) -> Option<Vec<Value>> {
-    let list = def(raw, "priority-classes")?;
-    let Value::Array(list) = list else {
-        pred.add(
-            "priority-classes",
-            "expected a non-empty list of { name, icon, default? }, highest first",
-        );
-
-        return None;
-    };
-
-    if list.is_empty() {
-        pred.add(
-            "priority-classes",
-            "expected a non-empty list of { name, icon, default? }, highest first",
-        );
-
-        return None;
-    }
-
-    let mut classes: Vec<Obj> = Vec::new();
-
-    for (idx, entry) in list.iter().enumerate() {
-        let at = format!("priority-classes[{idx}]");
-        let Value::Object(entry) = entry else {
-            pred.add(&at, "expected a mapping with name and icon");
-
-            continue;
-        };
-
-        pred.unknown_keys(
-            entry,
-            &["name", "icon", "default", "nice", "background"],
-            &at,
-        );
-        let name = pred.string(entry, "name", &at, true);
-        let icon = pred.string(entry, "icon", &at, true);
-
-        for key in ["default", "background"] {
-            if let Some(val) = entry.get(key)
-                && !val.is_boolean()
-            {
-                pred.add(&format!("{at}.{key}"), "expected true or false");
-            }
-        }
-
-        let nice = entry.get("nice");
-        let nice_ok = nice
-            .and_then(whole)
-            .filter(|number| (MIN_WORKSPACE_NICE..=MAX_NICE).contains(number));
-
-        if let Some(nice) = nice
-            && nice_ok.is_none()
-        {
-            pred.add(&format!("{at}.nice"), &format!("expected a whole number from {} to {} (0 belongs to the multiplexer and the sidebars), got {}", fmt_num(MIN_WORKSPACE_NICE), fmt_num(MAX_NICE), stringify(nice)));
-        }
-
-        let (Some(name), Some(icon)) = (name, icon) else {
-            continue;
-        };
-        let mut cls = Obj::new();
-        cls.insert("name".into(), name.into());
-        cls.insert("icon".into(), icon.into());
-
-        if entry.get("default") == Some(&Value::Bool(true)) {
-            cls.insert("default".into(), true.into());
-        }
-
-        if let Some(number) = nice_ok {
-            cls.insert("nice".into(), num_json(number));
-        }
-
-        if entry.get("background") == Some(&Value::Bool(true)) {
-            cls.insert("background".into(), true.into());
-        }
-
-        classes.push(cls);
-    }
-
-    let names: Vec<&str> = classes
-        .iter()
-        .map(|ch| ch["name"].as_str().unwrap_or_default())
-        .collect();
-
-    for (idx, number) in names.iter().enumerate() {
-        if names.iter().position(|item| item == number) != Some(idx) {
-            pred.add("priority-classes", &format!("\"{number}\" is listed twice"));
-        }
-    }
-
-    if classes
-        .iter()
-        .filter(|ch| ch.contains_key("default"))
-        .count()
-        > 1
-    {
-        pred.add("priority-classes", "only one class can be the default");
-    }
-
-    Some(classes.into_iter().map(Value::Object).collect())
 }
 
 fn parse_agent_rules(pred: &mut Problems, raw: Option<&Value>) -> Vec<Value> {
@@ -872,28 +768,8 @@ fn parse_binding(pred: &mut Problems, spec: &Obj, here: &str) -> Option<Value> {
     let prompt = pred.string(spec, "prompt", here, false);
     let to = pred.string(spec, "to", here, false);
 
-    if run.is_some() && send.is_some() {
-        pred.add(here, "set run or send, not both");
-    } else if def(spec, "run").is_none() && def(spec, "send").is_none() {
-        pred.add(here, "needs run or send");
-    }
-
-    // a leading ! runs a shell command in the agent's own TUI, outside every tool call the guard sees
-    if send.as_deref().is_some_and(|state| state.starts_with('!')) {
-        pred.add(
-            &format!("{here}.send"),
-            "may not start with '!': it would run a shell command outside the guard",
-        );
-    }
-
-    if to.is_some() && send.is_none() {
-        pred.add(&format!("{here}.to"), "only a send binding has a target");
-    } else if to.as_deref().is_some_and(|ticket| !ticket.starts_with('@')) {
-        pred.add(
-            &format!("{here}.to"),
-            "expected an orchestration tab such as @root",
-        );
-    }
+    check_binding_action(pred, spec, here, run.as_ref(), send.as_ref());
+    check_binding_target(pred, here, send.as_ref(), to.as_ref());
 
     let label = label?;
 
@@ -904,21 +780,54 @@ fn parse_binding(pred: &mut Problems, spec: &Obj, here: &str) -> Option<Value> {
     let mut binding = Obj::new();
     binding.insert("label".into(), label.into());
 
-    if let Some(run) = run {
-        binding.insert("run".into(), run.into());
-    } else if let Some(send) = send {
-        binding.insert("send".into(), send.into());
-    }
-
-    if let Some(prompt) = prompt {
-        binding.insert("prompt".into(), prompt.into());
-    }
-
-    if let Some(to) = to {
-        binding.insert("to".into(), to.into());
+    // exactly one of run and send is set here
+    for (key, value) in [("run", run), ("send", send), ("prompt", prompt), ("to", to)] {
+        if let Some(text) = value {
+            binding.insert(key.into(), text.into());
+        }
     }
 
     Some(Value::Object(binding))
+}
+
+/// A binding sets run or send, and a send may not start with `!`.
+fn check_binding_action(
+    pred: &mut Problems,
+    spec: &Obj,
+    here: &str,
+    run: Option<&String>,
+    send: Option<&String>,
+) {
+    if run.is_some() && send.is_some() {
+        pred.add(here, "set run or send, not both");
+    } else if def(spec, "run").is_none() && def(spec, "send").is_none() {
+        pred.add(here, "needs run or send");
+    }
+
+    // a leading ! runs a shell command in the agent's own TUI, outside every tool call the guard sees
+    if send.is_some_and(|state| state.starts_with('!')) {
+        pred.add(
+            &format!("{here}.send"),
+            "may not start with '!': it would run a shell command outside the guard",
+        );
+    }
+}
+
+/// Only a send binding has a target, and it names an orchestration tab.
+fn check_binding_target(
+    pred: &mut Problems,
+    here: &str,
+    send: Option<&String>,
+    to: Option<&String>,
+) {
+    if to.is_some() && send.is_none() {
+        pred.add(&format!("{here}.to"), "only a send binding has a target");
+    } else if to.is_some_and(|ticket| !ticket.starts_with('@')) {
+        pred.add(
+            &format!("{here}.to"),
+            "expected an orchestration tab such as @root",
+        );
+    }
 }
 
 /// `bindings`: per pane, a key of one printable character mapped to `{ label, run | send, prompt?, to? }`.
@@ -1880,40 +1789,17 @@ fn layer_map(
 ///
 /// # Errors
 /// [`ConfigError::Rejected`] with the TypeScript parser's text, or [`ConfigError::Defer`].
-#[expect(
-    clippy::too_many_lines,
-    reason = "one step per root key, in the order the TypeScript parser reports problems"
-)]
 pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, ConfigError> {
     let mut out = default_root();
     let mut defaults: Option<Obj> = None;
-    let finish = |out: Obj, defaults: Option<Obj>, owners: Obj, repos: Obj| {
-        let check_classes = out["checkClasses"].clone();
-        let mut json = Obj::new();
-        json.insert("file".into(), file.into());
-
-        if let Some(data) = &defaults {
-            json.insert("defaults".into(), Value::Object(data.clone()));
-        }
-
-        for (key_k, val) in out {
-            json.insert(key_k, val);
-        }
-
-        json.insert("owners".into(), Value::Object(owners.clone()));
-        json.insert("repos".into(), Value::Object(repos.clone()));
-
-        RootLayers {
-            file: file.into(),
-            defaults,
-            owners,
-            repos,
-            check_classes,
-            json: Value::Object(json),
-        }
-    };
     let Some(raw) = raw.filter(|result| !result.is_null()) else {
-        return Ok(finish(out, None, Obj::new(), Obj::new()));
+        return Ok(assemble_root_layers(
+            file,
+            out,
+            None,
+            Obj::new(),
+            Obj::new(),
+        ));
     };
     let Value::Object(raw) = raw else {
         return Err(ConfigError::Rejected(format!(
@@ -1959,6 +1845,88 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
         false,
     );
 
+    let classes = parse_root_agent_settings(&mut pred, raw, &mut out);
+
+    parse_root_mods(&mut pred, raw, &mut out);
+    parse_root_blocks(&mut pred, raw, &mut out);
+
+    if let Some(classes) = classes.filter(|ch| !ch.is_empty()) {
+        out.insert("checkClasses".into(), Value::Array(classes));
+    }
+
+    out.insert("guard".into(), parse_guard(&mut pred, raw));
+    pred.finish(file)?;
+    validate_root_layers(file, defaults.as_ref(), &owners, &repos)?;
+
+    Ok(assemble_root_layers(file, out, defaults, owners, repos))
+}
+
+/// The root JSON and the layers of a root config that passed every check.
+fn assemble_root_layers(
+    file: &str,
+    out: Obj,
+    defaults: Option<Obj>,
+    owners: Obj,
+    repos: Obj,
+) -> RootLayers {
+    let check_classes = out["checkClasses"].clone();
+    let mut json = Obj::new();
+    json.insert("file".into(), file.into());
+
+    if let Some(data) = &defaults {
+        json.insert("defaults".into(), Value::Object(data.clone()));
+    }
+
+    for (key_k, val) in out {
+        json.insert(key_k, val);
+    }
+
+    json.insert("owners".into(), Value::Object(owners.clone()));
+    json.insert("repos".into(), Value::Object(repos.clone()));
+
+    RootLayers {
+        file: file.into(),
+        defaults,
+        owners,
+        repos,
+        check_classes,
+        json: Value::Object(json),
+    }
+}
+
+/// Validate the defaults, every owner and every repo layer as partial root layers.
+fn validate_root_layers(
+    file: &str,
+    defaults: Option<&Obj>,
+    owners: &Obj,
+    repos: &Obj,
+) -> Result<(), ConfigError> {
+    let layer = Options {
+        partial: true,
+        root: true,
+    };
+
+    if let Some(data) = defaults {
+        validate_config(
+            Some(&Value::Object(data.clone())),
+            &format!("{file} (defaults)"),
+            layer,
+        )?;
+    }
+
+    for (owner, line) in owners {
+        validate_config(Some(line), &format!("{file} (owners.{owner})"), layer)?;
+    }
+
+    for (name, line) in repos {
+        validate_config(Some(line), &format!("{file} (repos.{name})"), layer)?;
+    }
+
+    Ok(())
+}
+
+/// Skill, persona and org lists, priority classes (returned), the agent and its rules, gates and launch.
+fn parse_root_agent_settings(pred: &mut Problems, raw: &Obj, out: &mut Obj) -> Option<Vec<Value>> {
     out.insert(
         "skillExtensions".into(),
         json!(
@@ -1977,7 +1945,7 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
         "githubOrgs".into(),
         json!(pred.string_list(raw, "github-orgs", "").unwrap_or_default()),
     );
-    let classes = parse_classes(&mut pred, raw);
+    let classes = parse_classes(pred, raw);
     let agent_text = pred.string(raw, "agent", "", false);
     out.insert(
         "agent".into(),
@@ -1987,7 +1955,7 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
     );
     out.insert(
         "agentRules".into(),
-        Value::Array(parse_agent_rules(&mut pred, raw.get("agent-rules"))),
+        Value::Array(parse_agent_rules(pred, raw.get("agent-rules"))),
     );
 
     for (key, field) in [("cpu-priority", "cpuPriority"), ("reap", "reap")] {
@@ -2002,21 +1970,26 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
 
     out.insert(
         "agentGate".into(),
-        parse_agent_gate(&mut pred, raw.get("agent-gate")),
+        parse_agent_gate(pred, raw.get("agent-gate")),
     );
     out.insert(
         "checkWake".into(),
-        parse_check_wake(&mut pred, raw.get("check-wake")),
+        parse_check_wake(pred, raw.get("check-wake")),
     );
     out.insert(
         "nativeTools".into(),
-        parse_native_tools(&mut pred, raw.get("native-tools")),
+        parse_native_tools(pred, raw.get("native-tools")),
     );
     out.insert(
         "agentLaunch".into(),
-        parse_agent_launch(&mut pred, raw.get("agent-launch")),
+        parse_agent_launch(pred, raw.get("agent-launch")),
     );
 
+    classes
+}
+
+/// The mods directory, tmux config and bundled-mods switch.
+fn parse_root_mods(pred: &mut Problems, raw: &Obj, out: &mut Obj) {
     if let Some(dir) = pred
         .string(raw, "mods-dir", "", false)
         .filter(|data| !data.is_empty())
@@ -2038,75 +2011,38 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
     }
 
     out.insert("bundledMods".into(), not_false(raw, "bundled-mods").into());
-    out.insert("prices".into(), parse_prices(&mut pred, raw.get("prices")));
-    out.insert(
-        "timeouts".into(),
-        parse_timeouts(&mut pred, raw.get("timeouts")),
-    );
+}
+
+/// Prices, timeouts, watch, review, reclaim and the other keyed blocks, up to perf.
+fn parse_root_blocks(pred: &mut Problems, raw: &Obj, out: &mut Obj) {
+    out.insert("prices".into(), parse_prices(pred, raw.get("prices")));
+    out.insert("timeouts".into(), parse_timeouts(pred, raw.get("timeouts")));
     out.insert(
         "watch".into(),
-        parse_watch(&mut pred, raw.get("watch"), &mut |pred, source| {
+        parse_watch(pred, raw.get("watch"), &mut |pred, source| {
             pred.pattern_ok(source)
         }),
     );
     out.insert(
         "reviewEnv".into(),
-        parse_review_env(&mut pred, raw.get("review-env")),
+        parse_review_env(pred, raw.get("review-env")),
     );
-    out.insert(
-        "reclaim".into(),
-        parse_reclaim(&mut pred, raw.get("reclaim")),
-    );
-    out.insert(
-        "ghBulk".into(),
-        parse_gh_bulk(&mut pred, raw.get("gh-bulk")),
-    );
-    out.insert(
-        "request".into(),
-        parse_request(&mut pred, raw.get("request")),
-    );
-    out.insert("logs".into(), parse_logs(&mut pred, raw.get("logs")));
+    out.insert("reclaim".into(), parse_reclaim(pred, raw.get("reclaim")));
+    out.insert("ghBulk".into(), parse_gh_bulk(pred, raw.get("gh-bulk")));
+    out.insert("request".into(), parse_request(pred, raw.get("request")));
+    out.insert("logs".into(), parse_logs(pred, raw.get("logs")));
 
-    if let Some(hours) = parse_working_hours(&mut pred, raw.get("working-hours")) {
+    if let Some(hours) = parse_working_hours(pred, raw.get("working-hours")) {
         out.insert("workingHours".into(), hours);
     }
 
-    if let Some(decorators) = parse_decorators(&mut pred, raw.get("decorators")) {
+    if let Some(decorators) = parse_decorators(pred, raw.get("decorators")) {
         out.insert("decorators".into(), decorators);
     }
 
-    if let Some(bindings) = parse_bindings(&mut pred, raw.get("bindings")) {
+    if let Some(bindings) = parse_bindings(pred, raw.get("bindings")) {
         out.insert("bindings".into(), bindings);
     }
 
-    out.insert("perf".into(), parse_perf(&mut pred, raw));
-
-    if let Some(classes) = classes.filter(|ch| !ch.is_empty()) {
-        out.insert("checkClasses".into(), Value::Array(classes));
-    }
-
-    out.insert("guard".into(), parse_guard(&mut pred, raw));
-    pred.finish(file)?;
-    let layer = Options {
-        partial: true,
-        root: true,
-    };
-
-    if let Some(data) = &defaults {
-        validate_config(
-            Some(&Value::Object(data.clone())),
-            &format!("{file} (defaults)"),
-            layer,
-        )?;
-    }
-
-    for (owner, line) in &owners {
-        validate_config(Some(line), &format!("{file} (owners.{owner})"), layer)?;
-    }
-
-    for (name, line) in &repos {
-        validate_config(Some(line), &format!("{file} (repos.{name})"), layer)?;
-    }
-
-    Ok(finish(out, defaults, owners, repos))
+    out.insert("perf".into(), parse_perf(pred, raw));
 }

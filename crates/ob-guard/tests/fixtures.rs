@@ -82,8 +82,11 @@ fn ctx_of(ctx_json: &Value, store_dir: &Path) -> Ctx {
         gh_nudge: ctx_json.get("ghNudge").map_or(GhNudge::Off, |nudge| {
             GhNudge::Record(Nudge {
                 dir: store_dir.to_path_buf(),
-                window_ms: nudge["windowMs"].as_u64().unwrap_or_default(),
-                now_ms: nudge["now"].as_u64().unwrap_or_default(),
+                window_ms: nudge
+                    .get("windowMs")
+                    .and_then(Value::as_u64)
+                    .unwrap_or_default(),
+                now_ms: nudge.get("now").and_then(Value::as_u64).unwrap_or_default(),
             })
         }),
         ship_ask: ctx_json
@@ -106,6 +109,44 @@ fn text_of(value: &Value, key: &str) -> String {
         .to_owned()
 }
 
+/// The verdict a case expects, or why the case is malformed.
+fn expected_verdict(case: &Value, name: &str) -> Result<Verdict, String> {
+    let expect = case.get("expect");
+    let text = |key: &str| {
+        expect
+            .and_then(|found| found.get(key))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .ok_or_else(|| format!("{name}: expect.{key} is not a string"))
+    };
+
+    match expect
+        .and_then(|found| found.get("verdict"))
+        .and_then(Value::as_str)
+    {
+        Some("allow") => Ok(Verdict::Allow),
+        Some("nudge") => text("context").map(Verdict::Advice),
+        Some("block") => text("reason").map(Verdict::Block),
+        other => Err(format!("{name}: unexpected verdict {other:?}")),
+    }
+}
+
+/// How the gh-read record in `file` differs from what the case expects, or `None`. `seeded` is what the record held before the call.
+fn store_mismatch(case: &Value, file: &Path, seeded: Option<&str>, name: &str) -> Option<String> {
+    let after = std::fs::read_to_string(file).ok();
+    let have: Option<Value> = after
+        .as_deref()
+        .map(|tail| serde_json::from_str(tail).unwrap_or(Value::Null));
+    let want_store = match case.get("store") {
+        None | Some(Value::Null) => {
+            seeded.map(|tail| serde_json::from_str(tail).unwrap_or(Value::Null))
+        }
+        Some(value) => Some(value.clone()),
+    };
+
+    (have != want_store).then(|| format!("{name}: store want {want_store:?}, got {have:?}"))
+}
+
 #[test]
 fn replays_the_typescript_verdicts() {
     let mut judged = 0;
@@ -125,38 +166,19 @@ fn replays_the_typescript_verdicts() {
         }
 
         let got = check(&input, &ctx_of(&case["ctx"], dir.path()));
-        let want = match case["expect"]["verdict"].as_str() {
-            Some("allow") => Verdict::Allow,
-            Some("nudge") => {
-                Verdict::Advice(case["expect"]["context"].as_str().unwrap().to_owned())
-            }
-            Some("block") => Verdict::Block(case["expect"]["reason"].as_str().unwrap().to_owned()),
-            other => panic!("{name}: unexpected verdict {other:?}"),
-        };
+        let want = expected_verdict(&case, &name);
 
         judged += 1;
 
-        if got != want {
-            wrong.push(format!("{name}: want {want:?}, got {got:?}"));
+        match want {
+            Ok(want) if got == want => {}
+            Ok(want) => wrong.push(format!("{name}: want {want:?}, got {got:?}")),
+            Err(problem) => wrong.push(problem),
         }
 
         if case.get("store").is_some() {
-            let after = std::fs::read_to_string(&file).ok();
-            let have: Option<Value> = after
-                .as_deref()
-                .map(|tail| serde_json::from_str(tail).unwrap());
-            let want_store = match &case["store"] {
-                Value::Null => seeded
-                    .as_deref()
-                    .map(|tail| serde_json::from_str(tail).unwrap()),
-                value => Some(value.clone()),
-            };
-
             stored += 1;
-
-            if have != want_store {
-                wrong.push(format!("{name}: store want {want_store:?}, got {have:?}"));
-            }
+            wrong.extend(store_mismatch(&case, &file, seeded.as_deref(), &name));
         }
     }
 

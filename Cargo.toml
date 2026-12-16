@@ -207,6 +207,7 @@ unused_trait_names = "deny"
 
 
 # Lints with no violations, denied so they cannot regress.
+cognitive_complexity = "deny"          # clippy.toml threshold 10; restriction group since clippy 1.8x, so not implied by nursery
 too_many_lines = "deny"                # clippy default threshold 100
 large_types_passed_by_value = "deny"
 type_complexity = "deny"

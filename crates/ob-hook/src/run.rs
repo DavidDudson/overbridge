@@ -278,55 +278,87 @@ fn bookkeeping(
     timer: &mut Timer,
 ) {
     let tool = str_field(input, "tool_name");
-    let tool_input = input.get("tool_input").unwrap_or(&Value::Null);
-    let command = str_field(tool_input, "command");
+    let command = str_field(input.get("tool_input").unwrap_or(&Value::Null), "command");
     let id = str_field(input, "tool_use_id").unwrap_or("");
-    let source = str_field(input, "source");
     let named = env.name.is_some();
 
     if tool == Some("Bash") {
-        if event == "PreToolUse" && command.is_some_and(|text| !is_check_command(text)) {
-            drop(tooling::mark(meta, ws, id));
-        } else if matches!(event, "PostToolUse" | "PostToolUseFailure") {
-            tooling::clear(meta, ws, id);
-        }
+        track_bash_call(meta, ws, event, command, id);
     }
 
     if matches!(event, "UserPromptSubmit" | "Stop" | "SessionEnd") {
         tooling::clear_all(meta, ws);
     }
 
-    drop(turn::record(meta, ws, event, tool, source, (ports.now)()));
+    drop(turn::record(
+        meta,
+        ws,
+        event,
+        tool,
+        str_field(input, "source"),
+        (ports.now)(),
+    ));
 
-    if event == "UserPromptSubmit" {
-        prompt_bookkeeping(env, meta, ws, input, ports, timer);
-    } else if event == "Stop" && !stop_hook_active(input) {
-        timer.run("snapshot", || {
-            drop(ob_turn::snapshot::close_turn(
-                meta,
-                &env.root.join(ws),
-                ws,
-                &ob_turn::snapshot::Options::from_env(),
-            ));
-        });
-    }
-
-    if event == "PostToolUse" && named {
-        drop(edits::record(&env.root, meta, ws, input));
-    }
-
-    if event == "PostToolUse"
-        && tool == Some("Bash")
-        && let (Some(command), Some(name)) = (command, env.name.as_deref())
-        && let Some(numbers) = gh_writes(command)
-    {
-        timer.run("server", || (ports.post)(&invalidate_path(name, &numbers)));
+    match event {
+        "UserPromptSubmit" => prompt_bookkeeping(env, meta, ws, input, ports, timer),
+        "Stop" if !stop_hook_active(input) => close_turn(env, meta, ws, timer),
+        "PostToolUse" => post_tool_bookkeeping(env, meta, ws, input, (timer, ports)),
+        _ => {}
     }
 
     if named && matches!(event, "SessionStart" | "UserPromptSubmit" | "PostToolUse") {
         drop(origin::record(meta, ws, event, input, (ports.now)()));
     }
 
+    track_subagents(meta, ws, event, input);
+}
+
+/// Marks a Bash call that is not a check as running, and clears the mark when it ends.
+fn track_bash_call(meta: &Path, ws: &str, event: &str, command: Option<&str>, id: &str) {
+    if event == "PreToolUse" && command.is_some_and(|text| !is_check_command(text)) {
+        drop(tooling::mark(meta, ws, id));
+    } else if matches!(event, "PostToolUse" | "PostToolUseFailure") {
+        tooling::clear(meta, ws, id);
+    }
+}
+
+/// Closes the turn's snapshot when the agent stops.
+fn close_turn(env: &Env, meta: &Path, ws: &str, timer: &mut Timer) {
+    timer.run("snapshot", || {
+        drop(ob_turn::snapshot::close_turn(
+            meta,
+            &env.root.join(ws),
+            ws,
+            &ob_turn::snapshot::Options::from_env(),
+        ));
+    });
+}
+
+/// What a finished tool call records: the edit it made, and the server cache a `gh` write invalidates.
+fn post_tool_bookkeeping(
+    env: &Env,
+    meta: &Path,
+    ws: &str,
+    input: &Value,
+    (timer, ports): (&mut Timer, &Ports<'_>),
+) {
+    if env.name.is_some() {
+        drop(edits::record(&env.root, meta, ws, input));
+    }
+
+    let command = str_field(input.get("tool_input").unwrap_or(&Value::Null), "command");
+
+    if str_field(input, "tool_name") == Some("Bash")
+        && let (Some(command), Some(name)) = (command, env.name.as_deref())
+        && let Some(numbers) = gh_writes(command)
+    {
+        timer.run("server", || (ports.post)(&invalidate_path(name, &numbers)));
+    }
+}
+
+/// Marks and clears the subagents the event starts and stops.
+fn track_subagents(meta: &Path, ws: &str, event: &str, input: &Value) {
+    let source = str_field(input, "source");
     let agent = str_field(input, "agent_id").filter(|agent| !agent.is_empty());
 
     match (event, agent) {

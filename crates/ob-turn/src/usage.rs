@@ -183,89 +183,150 @@ fn call_of(usage: &Map<String, Value>, model: &str, side: bool, session: Option<
     }
 }
 
-/// Fold transcript text (JSONL) into usage. A streamed message is written several times with the same id, so the last
-/// line per id counts once. Synthetic messages and lines that are not assistant messages are skipped. `None` when nothing
-/// in `text` carries usage.
-pub fn parse_usage(text: &str) -> Option<TurnUsage> {
-    let mut calls: Vec<Call> = Vec::new();
-    let mut index: HashMap<String, usize> = HashMap::new();
-    let mut compactions: Vec<CompactionNote> = Vec::new();
-    let mut waiting: Option<usize> = None;
-    let mut anonymous = 0_usize;
+/// Calls and compactions folded from transcript lines so far.
+#[derive(Default)]
+struct UsageFold {
+    calls: Vec<Call>,
+    index: HashMap<String, usize>,
+    compactions: Vec<CompactionNote>,
+    waiting: Option<usize>,
+    anonymous: usize,
+}
 
-    for line in text.split('\n') {
+impl UsageFold {
+    fn fold_line(&mut self, line: &str) {
         let boundary = line.contains("compact_boundary");
 
         if !boundary && !line.contains("\"usage\"") {
-            continue;
+            return;
         }
 
         let Ok(Value::Object(raw)) = serde_json::from_str::<Value>(line) else {
-            continue;
+            return;
         };
 
         if boundary && str_field(&raw, "subtype") == Some("compact_boundary") {
-            let meta = obj_field(&raw, "compactMetadata");
-
-            compactions.push(CompactionNote {
-                trigger: meta
-                    .and_then(|obj| str_field(obj, "trigger"))
-                    .map(str::to_owned),
-                before: meta.and_then(|obj| num_field(obj, "preTokens")),
-                after: None,
-            });
-            waiting = Some(compactions.len() - 1);
-            continue;
+            self.compaction(&raw);
+        } else if str_field(&raw, "type") == Some("assistant") {
+            self.call(&raw);
         }
+    }
 
-        if str_field(&raw, "type") != Some("assistant") {
-            continue;
-        }
+    fn compaction(&mut self, raw: &Map<String, Value>) {
+        let meta = obj_field(raw, "compactMetadata");
 
-        let Some(message) = obj_field(&raw, "message") else {
-            continue;
+        self.compactions.push(CompactionNote {
+            trigger: meta
+                .and_then(|obj| str_field(obj, "trigger"))
+                .map(str::to_owned),
+            before: meta.and_then(|obj| num_field(obj, "preTokens")),
+            after: None,
+        });
+        self.waiting = Some(self.compactions.len() - 1);
+    }
+
+    fn call(&mut self, raw: &Map<String, Value>) {
+        let Some(message) = obj_field(raw, "message") else {
+            return;
         };
         let (Some(usage), Some(model)) = (obj_field(message, "usage"), str_field(message, "model"))
         else {
-            continue;
+            return;
         };
 
         if model == "<synthetic>" {
-            continue;
+            return;
         }
 
-        let id = str_field(message, "id").map_or_else(
-            || {
-                anonymous += 1;
-                format!("#{}", anonymous - 1)
-            },
-            str::to_owned,
-        );
+        let id = self.id_of(message);
         let call = call_of(
             usage,
             model,
             raw.get("isSidechain") == Some(&Value::Bool(true)),
-            str_field(&raw, "sessionId"),
+            str_field(raw, "sessionId"),
         );
 
-        // the first main-thread call after a compaction shows how small it made the context
-        if let (Some(word), false) = (waiting, call.side) {
-            if let Some(note) = compactions.get_mut(word) {
-                note.after =
-                    Some(call.totals.input + call.totals.cache_create + call.totals.cache_read);
-            }
-            waiting = None;
-        }
+        self.note_context_after_compaction(&call);
+        self.record(id, call);
+    }
 
-        if let Some(&at) = index.get(&id) {
-            if let Some(slot) = calls.get_mut(at) {
+    /// The message id, or a fresh one for a message that has none.
+    fn id_of(&mut self, message: &Map<String, Value>) -> String {
+        str_field(message, "id").map_or_else(
+            || {
+                self.anonymous += 1;
+                format!("#{}", self.anonymous - 1)
+            },
+            str::to_owned,
+        )
+    }
+
+    /// The first main-thread call after a compaction shows how small it made the context.
+    fn note_context_after_compaction(&mut self, call: &Call) {
+        let (Some(word), false) = (self.waiting, call.side) else {
+            return;
+        };
+
+        if let Some(note) = self.compactions.get_mut(word) {
+            note.after =
+                Some(call.totals.input + call.totals.cache_create + call.totals.cache_read);
+        }
+        self.waiting = None;
+    }
+
+    /// The last line per id counts once.
+    fn record(&mut self, id: String, call: Call) {
+        if let Some(&at) = self.index.get(&id) {
+            if let Some(slot) = self.calls.get_mut(at) {
                 *slot = call;
             }
         } else {
-            index.insert(id, calls.len());
-            calls.push(call);
+            self.index.insert(id, self.calls.len());
+            self.calls.push(call);
         }
     }
+}
+
+/// Add one call to the running totals and the per-model tallies.
+fn tally_call(total: &mut TurnUsage, by_model: &mut Vec<(String, TokenTotals)>, call: &Call) {
+    total.totals.add(&call.totals);
+
+    match by_model.iter_mut().find(|(model, _)| *model == call.model) {
+        Some((_, tail)) => tail.add(&call.totals),
+        None => by_model.push((call.model.clone(), call.totals)),
+    }
+
+    match total.models.iter_mut().find(|(key, _)| *key == call.model) {
+        Some((_, name)) => *name += 1.0,
+        None => total.models.push((call.model.clone(), 1.0)),
+    }
+
+    if call.session.is_some() {
+        total.session.clone_from(&call.session);
+    }
+
+    if call.side {
+        total.sidechain_calls += 1.0;
+        return;
+    }
+
+    total.last_context = call.totals.input + call.totals.cache_create + call.totals.cache_read;
+    total.peak_context = total.peak_context.max(total.last_context);
+}
+
+/// Fold transcript text (JSONL) into usage. A streamed message is written several times with the same id, so the last
+/// line per id counts once. Synthetic messages and lines that are not assistant messages are skipped. `None` when nothing
+/// in `text` carries usage.
+pub fn parse_usage(text: &str) -> Option<TurnUsage> {
+    let mut fold = UsageFold::default();
+
+    for line in text.split('\n') {
+        fold.fold_line(line);
+    }
+
+    let UsageFold {
+        calls, compactions, ..
+    } = fold;
 
     if calls.is_empty() && compactions.is_empty() {
         return None;
@@ -278,29 +339,7 @@ pub fn parse_usage(text: &str) -> Option<TurnUsage> {
     let mut by_model: Vec<(String, TokenTotals)> = Vec::new();
 
     for call in &calls {
-        total.totals.add(&call.totals);
-
-        match by_model.iter_mut().find(|(model, _)| *model == call.model) {
-            Some((_, tail)) => tail.add(&call.totals),
-            None => by_model.push((call.model.clone(), call.totals)),
-        }
-
-        match total.models.iter_mut().find(|(key, _)| *key == call.model) {
-            Some((_, name)) => *name += 1.0,
-            None => total.models.push((call.model.clone(), 1.0)),
-        }
-
-        if call.session.is_some() {
-            total.session.clone_from(&call.session);
-        }
-
-        if call.side {
-            total.sidechain_calls += 1.0;
-            continue;
-        }
-
-        total.last_context = call.totals.input + call.totals.cache_create + call.totals.cache_read;
-        total.peak_context = total.peak_context.max(total.last_context);
+        tally_call(&mut total, &mut by_model, call);
     }
 
     if !calls.is_empty() {
