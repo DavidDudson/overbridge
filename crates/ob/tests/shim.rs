@@ -66,7 +66,7 @@ fn a_ported_command_runs_in_rust_by_default_and_not_with_cli_off() -> Res {
     let dir = temp_dir()?;
     let cli = fake_cli(dir.path(), "ts-ran")?;
 
-    std::fs::create_dir(dir.path().join(".overbridge"))?;
+    std::fs::create_dir_all(dir.path().join(".overbridge"))?;
     std::fs::write(
         dir.path().join(".overbridge/state.json"),
         "{\"version\":1,\"workspaces\":{}}\n",

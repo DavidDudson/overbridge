@@ -75,7 +75,7 @@ pub fn compat(server: u32) -> Compat {
 }
 
 /// The data of the first SSE event (`event: hello`) on a connection.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Hello {
     pub schema_version: u32,
@@ -135,7 +135,7 @@ pub struct TopItem {
 }
 
 /// Where a PR sits in its stack.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Layer {
     pub n: u32,
     pub of: u32,

@@ -85,9 +85,16 @@ id! {
     IssueNumber(u64), "issue number", rules::number
 }
 
+impl Copy for PrNumber {}
+impl Copy for IssueNumber {}
+
 as_str!(WorkspaceName, RepoName, BranchName, SessionId);
 
 #[cfg(test)]
+#[expect(
+    unnameable_types,
+    reason = "the id declared here exists to test the macro expansion"
+)]
 mod tests {
     use ob_testkit::laws::{self, LawViolation};
 

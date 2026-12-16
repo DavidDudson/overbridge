@@ -45,7 +45,7 @@ pub struct Psi {
 }
 
 /// One read of the machine; a sample needs the one before it for the CPU share.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MachineRaw {
     pub at: f64,
@@ -206,12 +206,12 @@ pub fn sample_of(now: &MachineRaw, before: Option<&MachineRaw>) -> MachineSample
 /// `Math.round(n * 10^places) / 10^places`.
 #[must_use]
 pub fn round_to(n: f64, places: i32) -> f64 {
-    let f = 10f64.powi(places);
+    let f = 10_f64.powi(places);
     round_js(n * f) / f
 }
 
 /// One workspace's (or orchestration tab's) processes at one moment.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UsageSampleRecord {
     pub kind: &'static str,
@@ -224,7 +224,7 @@ pub struct UsageSampleRecord {
 }
 
 /// The whole machine at one moment.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MachineSampleRecord {
     pub kind: &'static str,
@@ -268,7 +268,7 @@ pub struct LimitPoint {
 }
 
 /// `<meta>/limits.json`.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Limits {
     #[serde(default)]
@@ -283,7 +283,7 @@ pub fn read_limits(meta: &Path) -> Option<Limits> {
 }
 
 /// A limit-sample record.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LimitSampleRecord {
     pub kind: &'static str,
@@ -385,7 +385,7 @@ pub fn baseline_for(
 }
 
 /// What the last record left behind (`<meta>/usage-record.json`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordState {
     pub at: f64,
@@ -487,7 +487,7 @@ pub fn record_usage(snapshot: &UsageSnapshot, deps: &RecordDeps<'_>) -> std::io:
         &state_file,
         &RecordState {
             at: snapshot.at,
-            raw: Some(raw.clone()),
+            raw: Some(raw),
             limits_at: fresh
                 .map(|l| l.at)
                 .or_else(|| last.as_ref().and_then(|s| s.limits_at)),

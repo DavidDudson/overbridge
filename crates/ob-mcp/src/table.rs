@@ -147,17 +147,6 @@ impl Table {
     }
 }
 
-impl Spec {
-    /// Whether a caller of kind `scope`-matching `who` may use this tool.
-    pub fn allowed_for(&self, who: crate::server::Who) -> bool {
-        match self.scope {
-            Scope::Any => true,
-            Scope::Workspace => who == crate::server::Who::Workspace,
-            Scope::Orchestrator => who == crate::server::Who::Orchestrator,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

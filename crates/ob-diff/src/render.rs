@@ -262,6 +262,7 @@ fn plural(n: usize) -> &'static str {
 /// The mini diff: files with real changes first, then one line per file that was all noise.
 #[allow(
     clippy::too_many_lines,
+    clippy::cognitive_complexity,
     reason = "one pass over the files in the order of the original, so the two stay comparable"
 )]
 pub fn render_focused(files: &[AnalyzedFile], options: &FocusOptions) -> String {

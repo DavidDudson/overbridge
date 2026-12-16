@@ -258,7 +258,7 @@ pub fn row_json(fields: Vec<(&str, Value)>) -> Value {
 }
 
 fn parse(text: &str) -> Result<Value, Fail> {
-    serde_json::from_str(text).map_err(|_| Fail::Unsupported)
+    serde_json::from_str(text).ok().ok_or(Fail::Unsupported)
 }
 
 /// `worklist-scope`: whose issues the list shows.

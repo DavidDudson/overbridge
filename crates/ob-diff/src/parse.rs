@@ -46,6 +46,7 @@ fn number(m: Option<regex::Match<'_>>) -> usize {
 /// Reads unified diff text into files.
 #[allow(
     clippy::too_many_lines,
+    clippy::cognitive_complexity,
     reason = "one pass in the order of the original, so the two stay comparable"
 )]
 pub fn parse_diff(text: &str) -> Vec<FileDiff> {

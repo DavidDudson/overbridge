@@ -48,6 +48,10 @@ fn word(p: &PaneSpec) -> String {
 
 /// The command that opens `t`'s window. `first` makes it the session's first window (`new-session`);
 /// `print_id` asks tmux to print the new window's id.
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "the two flags are independent tmux options"
+)]
 pub fn tab_open(session: &str, t: &TabSpec, first: bool, print_id: bool) -> TmuxCommand {
     let id: &[&str] = if print_id {
         &["-P", "-F", "#{window_id}"]

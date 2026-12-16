@@ -3,7 +3,7 @@
 
 use crate::js;
 use crate::json::{Json, insert_pair};
-use crate::table::{Flag, FlagType, Positional, Spec, Table};
+use crate::table::{Flag, FlagType, Positional, Scope, Spec, Table};
 
 /// The prefix of Claude's name for a tool.
 pub const MCP_PREFIX: &str = "mcp__overbridge__";
@@ -83,6 +83,15 @@ impl Spec {
             .iter()
             .map(Param::Positional)
             .chain(self.flags.iter().map(Param::Flag))
+    }
+
+    /// Whether a caller of kind `scope`-matching `who` may use this tool.
+    pub fn allowed_for(&self, who: crate::server::Who) -> bool {
+        match self.scope {
+            Scope::Any => true,
+            Scope::Workspace => who == crate::server::Who::Workspace,
+            Scope::Orchestrator => who == crate::server::Who::Orchestrator,
+        }
     }
 }
 

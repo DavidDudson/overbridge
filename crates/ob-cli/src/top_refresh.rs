@@ -168,6 +168,10 @@ fn old_cache(file: &Path) -> Option<Old> {
 
 /// The highest class of the claims, as `workspaceClass` finds it; Some(None) for a workspace with no claim; None when a
 /// repo's config needs more than this reads.
+#[expect(
+    clippy::option_option,
+    reason = "None means the config needs more than this reads; Some(None) is a workspace with no claim"
+)]
 fn workspace_class(env: &Env, ws: &str, claims: &[Claim]) -> Option<Option<Class>> {
     if claims.is_empty() {
         return Some(None);
@@ -262,7 +266,7 @@ fn write_atomic(file: &Path, text: &str) -> Option<()> {
     let tmp = std::path::PathBuf::from(tmp);
 
     if std::fs::write(&tmp, text).is_err() || std::fs::rename(&tmp, file).is_err() {
-        std::fs::remove_file(&tmp).ok();
+        drop(std::fs::remove_file(&tmp));
 
         return None;
     }
@@ -271,10 +275,6 @@ fn write_atomic(file: &Path, text: &str) -> Option<()> {
 }
 
 #[cfg(test)]
-#[expect(
-    clippy::unwrap_used,
-    reason = "test helpers: a failure should abort the test with the error"
-)]
 mod tests {
     use super::*;
     use crate::git::GitCli;

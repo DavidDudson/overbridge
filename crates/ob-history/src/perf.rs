@@ -210,7 +210,8 @@ pub(crate) fn read_all(dir: &Path) -> anyhow::Result<Vec<(String, Vec<Record>)>>
             .into_iter()
             .map(|h| {
                 h.join()
-                    .map_err(|_| anyhow::anyhow!("a history reader thread panicked"))
+                    .ok()
+                    .ok_or_else(|| anyhow::anyhow!("a history reader thread panicked"))
             })
             .collect::<anyhow::Result<Vec<_>>>()
             .map(|parts| parts.into_iter().flatten().collect())
@@ -232,21 +233,20 @@ pub fn compute(meta: &Path, deps: &Deps, now: f64) -> anyhow::Result<Value> {
     let series = series::read(&meta.join("usage-history"));
 
     let views: Vec<Value> = std::thread::scope(|scope| {
-        let all = &all;
-        let errors = &errors;
-        let series = &series;
+        let (all_ref, errors_ref, series_ref) = (&all, &errors, &series);
         let handles: Vec<_> = WINDOWS
             .iter()
             .map(|(_, ms)| {
                 let since = ms.map_or(0.0, |ms| now - ms);
-                scope.spawn(move || window(all, errors, series, deps, now, since))
+                scope.spawn(move || window(all_ref, errors_ref, series_ref, deps, now, since))
             })
             .collect();
         handles
             .into_iter()
             .map(|h| {
                 h.join()
-                    .map_err(|_| anyhow::anyhow!("a window thread panicked"))
+                    .ok()
+                    .ok_or_else(|| anyhow::anyhow!("a window thread panicked"))
             })
             .collect::<anyhow::Result<Vec<_>>>()
     })?;

@@ -15,7 +15,7 @@ use crate::stages::{BLOCKING_NOTICES, QUESTION_TOOLS};
 const CHECK_LABEL: &str = "overbridge check";
 
 /// A Bash call with the time it spent blocked, by kind.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct Blocked {
     ms: f64,
     queue_ms: f64,

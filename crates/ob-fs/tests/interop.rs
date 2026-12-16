@@ -69,7 +69,7 @@ fn ten_thousand_writes_each_from_typescript_and_rust_lose_and_tear_nothing() -> 
     let status = bun.wait()?;
 
     assert!(status.success(), "bun hammer exited with {status}");
-    rust.map_err(|_| "rust writer panicked")??;
+    rust.ok().ok_or("rust writer panicked")??;
 
     let state: Value = serde_json::from_slice(&std::fs::read(meta.state_file())?)?;
     assert_eq!(state["hammer"]["ts"], json!(WRITES), "typescript counter");

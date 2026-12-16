@@ -123,10 +123,10 @@ mod tests {
         let path = d.path().join("h.jsonl");
         thread::scope(|s| {
             for w in 0..4_u32 {
-                let path = &path;
+                let shared = &path;
                 s.spawn(move || {
                     for i in 0..500_u32 {
-                        append(path, &[json!({"w": w, "i": i, "pad": "x".repeat(200)})]).unwrap();
+                        append(shared, &[json!({"w": w, "i": i, "pad": "x".repeat(200)})]).unwrap();
                     }
                 });
             }

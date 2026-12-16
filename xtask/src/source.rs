@@ -7,6 +7,10 @@ use syn::{Attribute, Type, Visibility};
 use crate::Violation;
 
 /// A file read from disk (or a fixture), parsed once.
+#[expect(
+    clippy::partial_pub_fields,
+    reason = "`text` is private so the tree and the text cannot drift apart"
+)]
 pub struct SourceFile {
     /// Path as shown in violations.
     pub path: String,

@@ -98,6 +98,10 @@ fn requested_view(argv: &[String]) -> Option<&str> {
     None
 }
 
+#[expect(
+    clippy::use_debug,
+    reason = "the message quotes the view the way the TypeScript build printed it"
+)]
 fn not_ported(view: Option<&str>) -> anyhow::Result<ExitCode> {
     let mut err = std::io::stderr();
     writeln!(err, "ob-history: view {view:?} is not ported")?;

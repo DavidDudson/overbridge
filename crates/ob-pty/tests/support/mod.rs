@@ -4,7 +4,7 @@
 
 use std::io::{self, Read, Write};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use ob_pty::{Control, ExitInfo, PtyBackend, PtyError, Signal, Size, SpawnSpec, Spawned, Waiter};
 
@@ -63,11 +63,15 @@ impl Read for Pipe {
     }
 }
 
+fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().expect("lock")
+}
+
 struct Sink(Arc<Mutex<Vec<u8>>>);
 
 impl Write for Sink {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.0.lock().expect("lock").extend_from_slice(buf);
+        locked(&self.0).extend_from_slice(buf);
         Ok(buf.len())
     }
 
@@ -83,12 +87,12 @@ struct Ctl {
 
 impl Control for Ctl {
     fn resize(&self, size: Size) -> Result<(), PtyError> {
-        self.sizes.lock().expect("lock").push(size);
+        locked(&self.sizes).push(size);
         Ok(())
     }
 
     fn signal(&self, signal: Signal) -> Result<(), PtyError> {
-        self.signals.lock().expect("lock").push(signal);
+        locked(&self.signals).push(signal);
         Ok(())
     }
 }
@@ -123,7 +127,7 @@ impl PtyBackend for FakePty {
         let written = Arc::new(Mutex::new(Vec::new()));
         let signals = Arc::new(Mutex::new(Vec::new()));
         let sizes = Arc::new(Mutex::new(Vec::new()));
-        self.made.lock().expect("lock").push(Fake {
+        locked(&self.made).push(Fake {
             out: Some(out),
             exit,
             written: Arc::clone(&written),

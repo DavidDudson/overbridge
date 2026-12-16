@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use super::model::{CheckTimes, Error, Measured};
+use super::model::{BudgetError, CheckTimes, Measured};
 use super::parse::parse_tree;
 
 /// The platform the tree is read for, so the numbers do not depend on the machine (or pull in wasm-only crates).
@@ -13,13 +13,17 @@ const TREE_TARGET: &str = "x86_64-unknown-linux-gnu";
 /// What the gate needs from cargo; a fake in tests.
 pub(crate) trait Cargo {
     /// `cargo tree --prefix none --format "{p}"` over the whole workspace for `TREE_TARGET`.
-    fn tree(&self) -> Result<String, Error>;
+    fn tree(&self) -> Result<String, BudgetError>;
     /// Wall time of one `cargo check` into an empty target directory.
-    fn clean_check(&self) -> Result<Duration, Error>;
+    fn clean_check(&self) -> Result<Duration, BudgetError>;
 }
 
 /// Measure the workspace: always the tree, and `runs` clean checks when `time` is set.
-pub(crate) fn measure(cargo: &impl Cargo, runs: usize, time: bool) -> Result<Measured, Error> {
+pub(crate) fn measure(
+    cargo: &impl Cargo,
+    runs: usize,
+    time: bool,
+) -> Result<Measured, BudgetError> {
     let facts = parse_tree(&cargo.tree()?);
     let check = if time {
         Some(CheckTimes(
@@ -58,15 +62,15 @@ impl SystemCargo {
     }
 }
 
-fn failure(args: &[&str], detail: String) -> Error {
-    Error::Cargo {
+fn failure(args: &[&str], detail: String) -> BudgetError {
+    BudgetError::Cargo {
         command: format!("cargo {}", args.join(" ")),
         detail,
     }
 }
 
 impl Cargo for SystemCargo {
-    fn tree(&self) -> Result<String, Error> {
+    fn tree(&self) -> Result<String, BudgetError> {
         let args = [
             "tree",
             "--workspace",
@@ -91,7 +95,7 @@ impl Cargo for SystemCargo {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
 
-    fn clean_check(&self) -> Result<Duration, Error> {
+    fn clean_check(&self) -> Result<Duration, BudgetError> {
         let args = [
             "check",
             "--workspace",
@@ -100,7 +104,7 @@ impl Cargo for SystemCargo {
             "--quiet",
         ];
         let target = self.root.join("target").join("xtask-budget");
-        let cleared = |source| Error::Io {
+        let cleared = |source| BudgetError::Io {
             path: target.display().to_string(),
             source,
         };
@@ -138,11 +142,11 @@ mod tests {
     }
 
     impl Cargo for Fake {
-        fn tree(&self) -> Result<String, Error> {
+        fn tree(&self) -> Result<String, BudgetError> {
             Ok(self.tree.to_owned())
         }
 
-        fn clean_check(&self) -> Result<Duration, Error> {
+        fn clean_check(&self) -> Result<Duration, BudgetError> {
             self.checks.set(self.checks.get() + 1);
             Ok(Duration::from_secs(self.checks.get() * 10))
         }

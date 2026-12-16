@@ -2,7 +2,7 @@
 //! the recent merges, then the details `PRS_PER_CALL` PRs at a time, `PARALLEL_CALLS` calls at once, in search order. The reviews
 //! list is in `review_rows.rs`. Both go through [`GraphQl`], so a test injects the transport.
 
-use std::future::{Future, poll_fn};
+use std::future::poll_fn;
 use std::pin::Pin;
 use std::task::Poll;
 

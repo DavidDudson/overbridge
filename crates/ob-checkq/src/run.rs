@@ -339,7 +339,7 @@ fn tee(
     mut to: Option<Box<dyn Write + Send>>,
 ) -> JoinHandle<()> {
     thread::spawn(move || {
-        let mut buf = [0u8; 8192];
+        let mut buf = [0_u8; 8192];
         while let Ok(n) = from.read(&mut buf) {
             let Some(chunk) = buf.get(..n).filter(|c| !c.is_empty()) else {
                 break;

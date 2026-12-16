@@ -34,6 +34,7 @@ pub enum Exit {
 }
 
 /// The process context a command runs in, apart from `Env`: the clock and the two output streams.
+#[expect(missing_debug_implementations, reason = "holds trait-object writers")]
 pub struct Io<'a> {
     pub now_ms: u64,
     pub out: &'a mut dyn Write,

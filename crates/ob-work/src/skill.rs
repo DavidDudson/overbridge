@@ -240,10 +240,10 @@ fn parse<'a>(args: &[&'a str]) -> Option<Ask<'a>> {
         match a {
             "--phase" => phases.push(it.next()?),
             "--config" => keys.push(it.next()?),
-            a if a.starts_with("--phase=") => phases.push(a.strip_prefix("--phase=")?),
-            a if a.starts_with("--config=") => keys.push(a.strip_prefix("--config=")?),
-            a if a.starts_with('-') => return None,
-            a => positionals.push(a),
+            arg if arg.starts_with("--phase=") => phases.push(arg.strip_prefix("--phase=")?),
+            arg if arg.starts_with("--config=") => keys.push(arg.strip_prefix("--config=")?),
+            flag if flag.starts_with('-') => return None,
+            word => positionals.push(word),
         }
     }
     let [skill] = positionals.as_slice() else {
@@ -349,7 +349,7 @@ mod tests {
         std::fs::write(root.join("config.yml"), config).expect("config");
         std::fs::write(ws.join("overbridge.yml"), repo_yml).expect("repo config");
         let env = Env {
-            root: root.clone(),
+            root,
             cwd: ws,
             name: Some("w".to_owned()),
         };

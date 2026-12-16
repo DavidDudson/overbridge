@@ -222,7 +222,7 @@ pub fn hint_from(event: &str, payload: &Value, delivery: &str, at: i64) -> Optio
 }
 
 /// One delivery's answer.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reply {
     pub status: u16,
     pub body: &'static str,
@@ -322,7 +322,7 @@ pub fn decide(
 
 /// Collapses a burst of events into one watch wake: after `delay_ms`, and never closer than `min_gap_ms` to the last. The timer
 /// is the caller's: `poke` says how long to wait (or that a wake is already waiting), `fired` records that it went off.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub struct WakeBatcher {
     pending: bool,
     last: Option<i64>,

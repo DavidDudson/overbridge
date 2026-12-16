@@ -210,6 +210,10 @@ struct Kept {
 }
 
 /// Record `state` for `ws` unless it is the same state, with the same goal and call, written moments ago.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the process boundary, environment and clock are injected one by one"
+)]
 pub(crate) fn record_state(
     meta: &Path,
     ws: &str,

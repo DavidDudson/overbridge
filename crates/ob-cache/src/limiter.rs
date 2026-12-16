@@ -1,7 +1,6 @@
 //! A counting limit with a first-in first-out queue. A finishing holder hands its slot straight to the next waiter.
 
 use std::collections::VecDeque;
-use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};

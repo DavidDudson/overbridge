@@ -3,7 +3,6 @@
 //! GitHub client and rate gate, the root config read on each use (as `loadRootLayers` is), the shared files under the meta dir.
 //! The TS server keeps the route as the rollback: obd takes it only once [`install`] has built the service.
 
-use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};

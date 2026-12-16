@@ -148,7 +148,9 @@ mod tests {
     impl FromStr for Even {
         type Err = String;
         fn from_str(s: &str) -> Result<Self, String> {
-            let n: u8 = s.parse().map_err(|_| format!("'{s}' is not a number"))?;
+            let n: u8 = s
+                .parse()
+                .map_err(|e| format!("'{s}' is not a number: {e}"))?;
             if n.is_multiple_of(2) {
                 Ok(Self(n))
             } else {
@@ -169,7 +171,7 @@ mod tests {
     impl FromStr for Padded {
         type Err = String;
         fn from_str(s: &str) -> Result<Self, String> {
-            s.trim().parse().map(Self).map_err(|_| "no".to_owned())
+            s.trim().parse().map(Self).map_err(|e| format!("no: {e}"))
         }
     }
 

@@ -257,6 +257,10 @@ fn advice(env: &Env, meta: &Path, ws: &str, event: &str, input: &Value, now: u64
     reply
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the process boundary, environment and clock are injected one by one"
+)]
 fn bookkeeping(
     env: &Env,
     meta: &Path,

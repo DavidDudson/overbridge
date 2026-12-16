@@ -371,6 +371,10 @@ mod tests {
         format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z")
     }
 
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "a test builder: each flag is one independent fact"
+    )]
     fn verdict(
         w: &WorkspaceState,
         name: &str,

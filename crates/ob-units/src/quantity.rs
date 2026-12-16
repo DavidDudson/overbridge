@@ -95,6 +95,10 @@ quantity! {
 }
 
 #[cfg(test)]
+#[expect(
+    unnameable_types,
+    reason = "the quantity declared here exists to test the macro expansion"
+)]
 mod tests {
     use ob_testkit::laws::{self, LawViolation};
 

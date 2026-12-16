@@ -105,7 +105,8 @@ fn exec(rt: &Handle, argv: &[String], input: &str, ms: u64) -> Result<String, St
         };
         let out = tokio::time::timeout(Duration::from_millis(ms), run)
             .await
-            .map_err(|_| format!("{program} took longer than {}s", ms / 1000))?
+            .ok()
+            .ok_or_else(|| format!("{program} took longer than {}s", ms / 1000))?
             .map_err(|e| e.to_string())?;
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())

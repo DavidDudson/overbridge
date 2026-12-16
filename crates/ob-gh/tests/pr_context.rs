@@ -155,13 +155,13 @@ impl ContextDeps for Deps {
     }
 
     fn write(&self, b: &PrContext) -> Result<(), String> {
-        if *self.0.save_fails.lock().unwrap() {
+        if *self.0.save_fails.lock().map_err(|e| e.to_string())? {
             return Err("disk full".into());
         }
         self.0
             .disk
             .lock()
-            .unwrap()
+            .map_err(|e| e.to_string())?
             .insert((b.slug.clone(), b.pr), b.clone());
         Ok(())
     }

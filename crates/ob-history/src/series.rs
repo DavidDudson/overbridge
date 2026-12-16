@@ -127,7 +127,7 @@ fn js_round(x: f64) -> f64 {
 
 /// `round(n, places)` of `usage-series.ts`.
 fn round_to(n: f64, places: i32) -> f64 {
-    let scale = 10f64.powi(places);
+    let scale = 10_f64.powi(places);
     js_round(n * scale) / scale
 }
 

@@ -9,6 +9,10 @@ use serde_json::{Map, Value};
 
 /// A typed value and the shape of the text it was parsed from.
 #[derive(Debug, Clone)]
+#[expect(
+    clippy::partial_pub_fields,
+    reason = "the value is edited in place; `shape` is the parsed text and stays private"
+)]
 pub struct Doc<T> {
     /// The typed record; change it and write it back with [`Doc::to_string`].
     pub value: T,

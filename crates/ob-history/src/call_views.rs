@@ -511,7 +511,7 @@ pub fn failure_tallies(rows: &[&CallRow]) -> Vec<FailureTally> {
     out
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub struct GateTally {
     pub gate: &'static str,
     pub calls: usize,
