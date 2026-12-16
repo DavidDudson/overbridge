@@ -30,7 +30,7 @@ const HEADER: &str = "# overbridge repo registry. Add with `overbridge repo add 
 
 /// Why a step failed, worded as TypeScript words it.
 #[derive(Debug)]
-struct Failed(String);
+pub(crate) struct Failed(pub(crate) String);
 
 impl From<std::io::Error> for Failed {
     fn from(entry: std::io::Error) -> Self {
@@ -42,9 +42,19 @@ impl From<std::io::Error> for Failed {
 const CLONE_LIMIT: Duration = Duration::from_secs(600);
 const GIT_LIMIT: Duration = Duration::from_secs(120);
 
-/// Whether the pre-rename `.ws` meta folder is waiting for TypeScript to rename it.
-fn legacy_meta(env: &Env) -> bool {
-    !env.meta().exists() && env.root.join(".ws").exists()
+/// Rename the pre-rename `.ws` meta folder in place the first time it is seen, as TypeScript does.
+fn migrate_legacy(env: &Env) -> Result<(), Failed> {
+    if !env.meta().exists() && env.root.join(".ws").exists() {
+        std::fs::rename(env.root.join(".ws"), env.meta())?;
+    }
+
+    Ok(())
+}
+
+fn said_failure(io: &mut Io<'_>, why: &str) -> Exit {
+    match writeln!(io.err, "overbridge: {why}") {
+        Ok(()) | Err(_) => Exit::Code(1),
+    }
 }
 
 /// Write the header into a missing `repos.toml`.
@@ -56,17 +66,17 @@ fn init_repos_file(path: &Path) -> std::io::Result<()> {
 }
 
 /// `overbridge init`: create the root, its `.bare` and meta folders and the registry file; print the root.
-pub(crate) fn init(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
-    if !args.is_empty() || legacy_meta(env) {
-        return Exit::Fallback;
+pub(crate) fn init(env: &Env, _args: &[&str], io: &mut Io<'_>) -> Exit {
+    if let Err(why) = migrate_legacy(env) {
+        return said_failure(io, &why.0);
     }
     let made = [env.root.clone(), env.root.join(".bare"), env.meta()]
         .iter()
         .try_for_each(std::fs::create_dir_all)
         .and_then(|()| init_repos_file(&env.root.join("repos.toml")));
 
-    if made.is_err() {
-        return Exit::Fallback;
+    if let Err(why) = made {
+        return said_failure(io, &why.to_string());
     }
     let root = std::fs::canonicalize(&env.root).unwrap_or_else(|_| env.root.clone());
 
@@ -76,24 +86,39 @@ pub(crate) fn init(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     }
 }
 
-/// The arguments of `repo add <name> <url> [--branch b]`, or None when TypeScript words the error.
-fn parse_add<'a>(args: &[&'a str]) -> Option<(&'a str, &'a str, Option<&'a str>)> {
+/// The arguments of `repo add <name> <url> [--branch b]`, or the usage or option error TypeScript prints.
+fn parse_add<'a>(args: &[&'a str]) -> Result<(&'a str, &'a str, Option<&'a str>), Failed> {
     let mut branch = None;
     let mut positionals = Vec::new();
     let mut it = args.iter().copied();
 
     while let Some(first) = it.next() {
         match first {
-            "--branch" => branch = Some(it.next().filter(|second| !second.starts_with('-'))?),
-            flag if flag.starts_with('-') => return None,
+            "--branch" => {
+                branch = Some(
+                    it.next()
+                        .filter(|second| !second.starts_with('-'))
+                        .ok_or_else(|| {
+                            Failed("Option '--branch <value>' argument missing".to_owned())
+                        })?,
+                );
+            }
+            flag if flag.starts_with("--branch=") => branch = flag.strip_prefix("--branch="),
+            flag if flag.starts_with('-') && flag != "-" => {
+                return Err(Failed(format!(
+                    "Unknown option '{flag}'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"{flag}\""
+                )));
+            }
             word => positionals.push(word),
         }
     }
     let [name, url] = positionals.as_slice() else {
-        return None;
+        return Err(Failed(
+            "usage: overbridge repo add <name> <url> [--branch b]".to_owned(),
+        ));
     };
 
-    Some((name, url, branch))
+    Ok((name, url, branch))
 }
 
 fn valid_name(name: &str) -> bool {
@@ -118,6 +143,32 @@ fn name_is_free(text: &str, name: &str) -> Option<bool> {
     }
 
     Some(!repos.contains_key(name))
+}
+
+/// What TypeScript's loader says of a `repos.toml` it cannot use: the parse error, else the first repo with no url.
+fn unreadable_registry(text: &str) -> String {
+    let data: toml::Table = match toml::from_str(text) {
+        Ok(data) => data,
+        Err(why) => return format!("repos.toml: {}", why.message()),
+    };
+    let bad = data
+        .get("repos")
+        .and_then(toml::Value::as_table)
+        .and_then(|repos| {
+            repos
+                .iter()
+                .find(|(_, spec)| {
+                    spec.get("url")
+                        .and_then(toml::Value::as_str)
+                        .is_none_or(str::is_empty)
+                })
+                .map(|(name, _)| name.clone())
+        });
+
+    bad.map_or_else(
+        || "repos.toml: unreadable".to_owned(),
+        |name| format!("repos.toml: repos.{name} has no url"),
+    )
 }
 
 /// `git <args>` inside `limit`: trimmed stdout, or the text of the failure.
@@ -254,22 +305,31 @@ fn register(file: &Path, block: &str) -> Result<(), Failed> {
 
 /// `overbridge repo add <name> <url> [--branch b]`: clone the repo bare and register it.
 pub(crate) fn repo_add(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let Some((name, url, branch)) = parse_add(args) else {
-        return Exit::Fallback;
+    let (name, url, branch) = match parse_add(args) {
+        Ok(parsed) => parsed,
+        Err(Failed(why)) => return said_failure(io, &why),
     };
+
+    if !valid_name(name) {
+        return said_failure(
+            io,
+            &format!("invalid repo name '{name}' (letters, digits, - and _)"),
+        );
+    }
+    if let Err(why) = migrate_legacy(env) {
+        return said_failure(io, &why.0);
+    }
     let file = env.root.join("repos.toml");
     let text = match std::fs::read_to_string(&file) {
         Ok(ticket) => ticket,
         Err(entry) if entry.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(_) => return Exit::Fallback,
+        Err(entry) => return said_failure(io, &entry.to_string()),
     };
 
-    if !valid_name(name)
-        || url.is_empty()
-        || name_is_free(&text, name) != Some(true)
-        || legacy_meta(env)
-    {
-        return Exit::Fallback;
+    match name_is_free(&text, name) {
+        Some(true) => {}
+        Some(false) => return said_failure(io, &format!("repo '{name}' already registered")),
+        None => return said_failure(io, &unreadable_registry(&text)),
     }
     let bare = env.root.join(".bare").join(format!("{name}.git"));
     let added = ensure_bare(&bare, url, branch, io.err)

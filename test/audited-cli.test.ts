@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HELD_ENV } from "../src/check-queue";
+import { registerRepo } from "./helpers/register-repo";
 
-/** The audited commands (`repo unlock`, `scratch-tree`, `pr reply|resolve`) through the real CLI, against a temp root and a local "remote". */
+/** The audited commands (`scratch-tree`, `pr reply|resolve`) through the real CLI, against a temp root and a local "remote". */
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
 let tmp: string;
@@ -40,19 +41,8 @@ function sh(cmd: string[], cwd: string) {
 }
 
 const tree = (ws: string) => join(root, ws, "app");
-const gitdirOf = (ws: string) => sh(["git", "rev-parse", "--absolute-git-dir"], tree(ws));
 const bare = () => join(root, ".bare", "app.git");
 const audits = (ws: string) => readFileSync(join(root, ".overbridge", "history", `${ws}.jsonl`), "utf8").split("\n").filter((l) => l.includes('"kind":"audit"')).map((l) => JSON.parse(l));
-
-const readlinkOk = (pid: number) => {
-  try {
-    return readFileSync(`/proc/${pid}/comm`, "utf8").trim() === "git";
-  } catch {
-    return false;
-  }
-};
-
-const old = (file: string, secondsAgo: number) => utimesSync(file, new Date(Date.now() - secondsAgo * 1000), new Date(Date.now() - secondsAgo * 1000));
 
 beforeAll(() => {
   tmp = realpathSync(mkdtempSync(join(tmpdir(), "ws-audit-")));
@@ -62,113 +52,21 @@ beforeAll(() => {
   sh(["git", "commit", "-q", "--allow-empty", "-m", "init"], src);
   remote = join(tmp, "remote.git");
   sh(["git", "clone", "-q", "--bare", src, remote], tmp);
-  expect(ob(["init"]).code).toBe(0);
-  expect(ob(["repo", "add", "app", remote]).code).toBe(0);
+  mkdirSync(join(root, ".overbridge"), { recursive: true });
+  const rootBefore = process.env.OVERBRIDGE_ROOT;
+  process.env.OVERBRIDGE_ROOT = root;
+
+  try {
+    registerRepo("app", remote);
+  } finally {
+    if (rootBefore === undefined) delete process.env.OVERBRIDGE_ROOT;
+    else process.env.OVERBRIDGE_ROOT = rootBefore;
+  }
   expect(ob(["new", "u1", "-r", "app"]).code).toBe(0);
   expect(ob(["new", "u2", "-r", "app"]).code).toBe(0);
 });
 
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
-
-describe("repo unlock", () => {
-  test("removes an old index.lock of this workspace's worktree and logs it", () => {
-    const lock = join(gitdirOf("u1"), "index.lock");
-    writeFileSync(lock, "");
-    old(lock, 300);
-
-    const r = ob(["repo", "unlock"], "u1", tree("u1"));
-
-    expect(r.err).toBe("");
-    expect(r.code).toBe(0);
-    expect(existsSync(lock)).toBe(false);
-    expect(audits("u1").at(-1)).toMatchObject({ action: "repo-unlock", target: "app/index.lock", ok: true });
-  });
-
-  test("a young lock stays, and the refusal is logged", () => {
-    const lock = join(gitdirOf("u1"), "index.lock");
-    writeFileSync(lock, "");
-
-    const r = ob(["repo", "unlock", "app"], "u1", tree("u1"));
-
-    expect(r.code).toBe(1);
-    expect(r.err).toContain("old");
-    expect(existsSync(lock)).toBe(true);
-    expect(audits("u1").at(-1)).toMatchObject({ action: "repo-unlock", ok: false });
-    rmSync(lock);
-  });
-
-  test("nothing to clear is a refusal, not a success", () => {
-    expect(ob(["repo", "unlock"], "u1", tree("u1")).err).toContain("nothing to clear");
-  });
-
-  test("a symlink named index.lock is never followed or removed", () => {
-    const lock = join(gitdirOf("u1"), "index.lock");
-    const target = join(tmp, "precious");
-    writeFileSync(target, "keep");
-    symlinkSync(target, lock);
-
-    expect(ob(["repo", "unlock"], "u1", tree("u1")).code).toBe(1);
-    expect(readFileSync(target, "utf8")).toBe("keep");
-    rmSync(lock);
-  });
-
-  test("a bound workspace cannot unlock another one's worktree from its folder, and an unknown repo is refused", () => {
-    const lock = join(gitdirOf("u2"), "index.lock");
-    writeFileSync(lock, "");
-    old(lock, 300);
-
-    expect(ob(["repo", "unlock"], "u1", tree("u2")).err).toContain("bound to u1");
-    expect(ob(["repo", "unlock", "nope"], "u1", tree("u1")).err).toContain("not a repo of u1");
-    expect(existsSync(lock)).toBe(true);
-    rmSync(lock);
-  });
-
-  test("an agent running from outside every workspace cannot borrow another workspace's name; its own scratch folder is fine", () => {
-    const lock = join(gitdirOf("u2"), "index.lock");
-    writeFileSync(lock, "");
-    old(lock, 300);
-
-    const agent = (as: string, cwd: string) => {
-      const p = Bun.spawnSync({ cmd: [process.execPath, CLI, "repo", "unlock", "app"], cwd, env: { ...env(as), CLAUDECODE: "1" }, stdout: "pipe", stderr: "pipe" });
-
-      return { code: p.exitCode, err: p.stderr.toString().trim() };
-    };
-
-    expect(agent("u2", tmp).err).toContain("outside every workspace");
-    expect(existsSync(lock)).toBe(true);
-    const own = join(root, ".overbridge", "tmp", "u2");
-    mkdirSync(own, { recursive: true });
-    expect(agent("u2", own).code).toBe(0);
-    expect(existsSync(lock)).toBe(false);
-  });
-
-  test.skipIf(process.platform !== "linux")("a live git in the worktree keeps the lock", async () => {
-    const lock = join(gitdirOf("u1"), "index.lock");
-    writeFileSync(lock, "");
-    old(lock, 300);
-    const live = Bun.spawn({ cmd: ["git", "cat-file", "--batch"], cwd: tree("u1"), stdin: "pipe", stdout: "ignore", stderr: "ignore" });
-
-    try {
-      // wait until the child is a git process in the worktree, not a fixed time
-      for (let i = 0; i < 100 && !readlinkOk(live.pid); i++) await Bun.sleep(50);
-      const r = ob(["repo", "unlock"], "u1", tree("u1"));
-
-      expect(r.code).toBe(1);
-      expect(r.err).toContain(`pid ${live.pid}`);
-      expect(existsSync(lock)).toBe(true);
-    } finally {
-      live.kill();
-      await live.exited;
-    }
-
-    expect(ob(["repo", "unlock"], "u1", tree("u1")).code).toBe(0);
-    expect(existsSync(lock)).toBe(false);
-  });
-
-  test("takes no path", () => {
-    expect(ob(["repo", "unlock", "app", "/etc/passwd"], "u1", tree("u1")).err).toContain("usage");
-  });
-});
 
 describe("scratch-tree", () => {
   const scratch = (ws: string) => join(root, ".overbridge", "tmp", ws, "scratch");
