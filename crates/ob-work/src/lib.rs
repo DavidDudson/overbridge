@@ -17,6 +17,7 @@ mod diff;
 mod gh;
 mod git;
 mod phase;
+mod pr_checks;
 mod registry;
 mod repo_unlock;
 mod scratch_tree;
@@ -36,6 +37,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["decorators"],
     &["diff", "focus"],
     &["widths"],
+    &["pr", "checks"],
     &["whoami"],
     &["phase"],
     &["ahead"],
@@ -76,6 +78,11 @@ impl std::fmt::Debug for Io<'_> {
 pub trait Server: Sync {
     /// `POST path` with a JSON body: the status and body of the answer, none when no server answers.
     fn post(&self, path: &str, body: &str) -> Option<(u16, String)>;
+
+    /// `GET path`: the status and body of the answer, none when no server answers.
+    fn get(&self, _path: &str) -> Option<(u16, String)> {
+        None
+    }
 }
 
 /// No server: every ask goes unanswered.
@@ -99,6 +106,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
 
     match words.as_slice() {
         ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
+        ["pr", "checks", rest @ ..] => pr_checks::run(env, &GitCli, server, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["decorators", rest @ ..] => decorators::run(env, rest, io),
         ["diff", "focus", rest @ ..] => diff::run(env, rest),
@@ -154,7 +162,7 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence, whoami, init, repo and scratch-tree are served in Rust only, so they never fall back
+        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence, whoami, init, repo, scratch-tree and pr are served in Rust only, so they never fall back
         for route in ROUTES.iter().filter(|result| {
             ![
                 "prereqs",
@@ -164,6 +172,7 @@ mod tests {
                 "init",
                 "repo",
                 "scratch-tree",
+                "pr",
             ]
             .contains(&result[0])
         }) {

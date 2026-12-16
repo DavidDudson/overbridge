@@ -43,15 +43,15 @@ fn owner_repo(url: &str) -> Option<String> {
 }
 
 /// `owner/name` of the repo checked out in `dir`, from its `origin`.
-fn slug_of_dir(dir: &Path) -> Option<String> {
+pub(crate) fn slug_of_dir(dir: &Path) -> Option<String> {
     owner_repo(&git_out(dir, &["remote", "get-url", "origin"])?)
 }
 
 /// One repo claim: name, branch and PR.
-type Claim = (String, Option<String>, Option<u64>);
+pub(crate) type Claim = (String, Option<String>, Option<u64>);
 
 /// This workspace's repo claims in `state.json`.
-fn claims(env: &Env, ws: &str) -> Option<Vec<Claim>> {
+pub(crate) fn claims(env: &Env, ws: &str) -> Option<Vec<Claim>> {
     let state: Value =
         serde_json::from_str(&std::fs::read_to_string(env.meta().join("state.json")).ok()?).ok()?;
     let repos = state

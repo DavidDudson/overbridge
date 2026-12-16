@@ -1,0 +1,4 @@
+exit 8
+gh 7
+--- out
+--- err
