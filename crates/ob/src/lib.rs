@@ -82,6 +82,19 @@ pub fn cli_mode(root: &std::path::Path) -> Mode {
         .unwrap_or_default()
 }
 
+/// The environment variable that overrides the config's `rust.cli` mode (`off`, `shadow` or `on`); an unknown value is ignored.
+pub const CLI_MODE_VAR: &str = "OVERBRIDGE_RUST_CLI";
+
+/// The commands Rust runs itself, with the process's stdout, stderr and exit code, not as text in and text out: `ob check`.
+pub const CLIENTS: &[Ported] = &[&["check"]];
+
+/// The `rust.cli` mode: `over` (from [`CLI_MODE_VAR`]) wins when it names a mode, else the root config's.
+pub fn effective_cli_mode(root: &std::path::Path, over: Option<&OsString>) -> Mode {
+    over.and_then(|v| v.to_str())
+        .and_then(Mode::parse)
+        .unwrap_or_else(|| cli_mode(root))
+}
+
 /// The program to run for the TypeScript CLI, from `OVERBRIDGE_TS` (an empty value counts as unset).
 pub fn ts_cli(var: Option<OsString>) -> OsString {
     var.filter(|v| !v.is_empty())
@@ -162,6 +175,39 @@ mod tests {
             Mode::Shadow
         );
         assert_eq!(mode(Some("rust: [broken")), Mode::Off);
+    }
+
+    #[test]
+    fn the_mode_variable_overrides_the_config() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("config.yml"),
+            "version: 1\nrust:\n  cli: off\n",
+        )
+        .unwrap();
+        let over = |v: Option<&str>| effective_cli_mode(dir.path(), v.map(OsString::from).as_ref());
+
+        assert_eq!(over(None), Mode::Off);
+        assert_eq!(over(Some("on")), Mode::On);
+        assert_eq!(over(Some("shadow")), Mode::Shadow);
+        assert_eq!(over(Some("bogus")), Mode::Off);
+        assert_eq!(over(Some("")), Mode::Off);
+    }
+
+    #[rstest]
+    #[case(CLIENTS, Mode::On, false, &["check", "--", "true"], Route::Rust)]
+    #[case(CLIENTS, Mode::Off, false, &["check"], Route::TypeScript)]
+    #[case(CLIENTS, Mode::On, true, &["check"], Route::TypeScript)]
+    #[case(CLIENTS, Mode::On, false, &["checkout"], Route::TypeScript)]
+    #[case(PORTED, Mode::On, false, &["check"], Route::TypeScript)]
+    fn check_is_a_client_not_a_text_command(
+        #[case] table: &[Ported],
+        #[case] cli: Mode,
+        #[case] kill: bool,
+        #[case] words: &[&str],
+        #[case] want: Route,
+    ) {
+        assert_eq!(route(table, cli, kill, &args(words)), want);
     }
 
     #[rstest]

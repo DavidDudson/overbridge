@@ -16,6 +16,7 @@ describe("prlist points", () => {
   });
 
   test("a simulated day costs the TS path its pinned points, and the Rust path no more", async () => {
+    // SAFETY: loadScript parses the pinned script file, which always carries the expected block.
     const script = loadScript() as ReturnType<typeof loadScript> & { expected: { rust: { points: number }; ts: { points: number; calls: Record<string, number> } } };
     const day = await replayDay(script);
 

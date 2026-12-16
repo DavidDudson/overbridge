@@ -5,6 +5,7 @@ import { OverbridgeError } from "./util";
 import { toggleWatch, unwatch } from "./watch";
 import { loadRootLayers } from "./project-config";
 import { readFileSync } from "node:fs";
+import { watchEffect } from "./watch-effect";
 import { defaultWatchDeps, openPrRow, releaseWatchLock, runWatchTick, takeWatchLock, wakeWatched, watchStatusPath, type WatchStatus } from "./watch-run";
 
 /** The last tick's gaps, or undefined before one ran. */
@@ -91,6 +92,20 @@ export async function watchCommand(args: string[]): Promise<void> {
     const report = await runWatchTick();
 
     return console.log(JSON.stringify(report));
+  }
+
+  // internal: the Rust daemon's tick asks for what it has no port for (JSON in on stdin, JSON out on stdout)
+  if (sub === "effect" && rest.length === 1) {
+    const text = await Bun.stdin.text();
+
+    try {
+      // SAFETY: the Rust caller writes a JSON object; anything else fails in the effect and prints as an error
+      const input = (text.trim() ? JSON.parse(text) : {}) as Record<string, unknown>;
+
+      return console.log(JSON.stringify({ ok: true, value: (await watchEffect(rest[0]!, input)) ?? null }));
+    } catch (e) {
+      return console.log(JSON.stringify({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+    }
   }
 
   if (sub === "rm" && rest.length === 1) {

@@ -20,8 +20,12 @@ pub enum PassName {
     Reap,
     Reclaim,
     Priority,
+    /// The live stats export: not a tick pass (it has its own timer, `export::TICK`), but ownable, so the marker can tell the
+    /// TS server to stop its own exporter.
+    Export,
 }
 
+/// The tick passes, in run order.
 pub const PASS_ORDER: [PassName; 4] = [
     PassName::Usage,
     PassName::Reap,
@@ -43,6 +47,7 @@ impl PassName {
             Self::Usage => Duration::from_secs(10),
             Self::Reap => Duration::from_secs(60),
             Self::Reclaim | Self::Priority => Duration::from_secs(20),
+            Self::Export => crate::export::TICK,
         }
     }
 
@@ -53,18 +58,22 @@ impl PassName {
             Self::Reap => "reap",
             Self::Reclaim => "reclaim",
             Self::Priority => "priority",
+            Self::Export => "export",
         }
     }
 
     #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
-        PASS_ORDER.into_iter().find(|p| p.name() == s)
+        PASS_ORDER
+            .into_iter()
+            .chain([Self::Export])
+            .find(|p| p.name() == s)
     }
 
     /// Whether this pass reads the shared process list (priority reads its own).
     #[must_use]
     pub const fn uses_proc_list(self) -> bool {
-        !matches!(self, Self::Priority)
+        !matches!(self, Self::Priority | Self::Export)
     }
 }
 
@@ -146,6 +155,22 @@ pub struct Marker {
     pub passes: Vec<PassName>,
     /// Epoch ms of the last clean tick; the TS server ignores a marker older than its `MARKER_MAX_AGE_MS` (60 s).
     pub at: u64,
+}
+
+/// The TS server ignores a marker older than this (`MARKER_MAX_AGE_MS`).
+pub const MARKER_MAX_AGE_MS: u64 = 60_000;
+
+/// Whether the marker at `meta` is `pid`'s, fresh at `now_ms` and names `pass`: the TS server has left `pass` to this daemon.
+#[must_use]
+pub fn owns(meta: &Path, pid: u32, now_ms: u64, pass: PassName) -> bool {
+    fs::read_to_string(marker_path(meta))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Marker>(&t).ok())
+        .is_some_and(|m| {
+            m.pid == pid
+                && now_ms.saturating_sub(m.at) <= MARKER_MAX_AGE_MS
+                && m.passes.contains(&pass)
+        })
 }
 
 /// `<meta>/obd-passes.json`, read by the TS server.

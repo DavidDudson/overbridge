@@ -125,7 +125,7 @@ fn answer(block: bool, reason: Option<&str>) -> Value {
 }
 
 /// The workspaces root: `OVERBRIDGE_ROOT` or `~/workspaces`, symlinks resolved when it exists.
-fn root_of(vars: &dyn Vars, home: &Path) -> PathBuf {
+pub(crate) fn root_of(vars: &dyn Vars, home: &Path) -> PathBuf {
     let dir = vars
         .get("OVERBRIDGE_ROOT")
         .map_or_else(|| home.join("workspaces"), PathBuf::from);
@@ -135,7 +135,7 @@ fn root_of(vars: &dyn Vars, home: &Path) -> PathBuf {
 }
 
 /// `workspaceOf`: the first folder of `dir` under `root`, unless it is hidden.
-fn workspace_of(root: &Path, dir: &Path) -> Option<String> {
+pub(crate) fn workspace_of(root: &Path, dir: &Path) -> Option<String> {
     let rel = resolve(Path::new("/"), dir)
         .strip_prefix(root)
         .ok()?
@@ -147,7 +147,7 @@ fn workspace_of(root: &Path, dir: &Path) -> Option<String> {
 
 /// Whether `ws` is a review environment: its state entry has a `review` key. A state file that cannot be used counts as
 /// one for a workspace named like one, so the guard fails closed where it matters.
-fn is_review(meta: &Path, ws: &str) -> bool {
+pub(crate) fn is_review(meta: &Path, ws: &str) -> bool {
     let by_name = ws.starts_with("review-");
     let text = match std::fs::read_to_string(meta.join("state.json")) {
         Ok(t) => t,
@@ -169,7 +169,7 @@ fn is_review(meta: &Path, ws: &str) -> bool {
 
 /// Whether session `key` has a tool server running (`mcpLoaded`): its `.mcp` marker names a live process. Without `/proc` a marker is
 /// taken as live.
-fn mcp_loaded(meta: &Path, key: &str) -> bool {
+pub(crate) fn mcp_loaded(meta: &Path, key: &str) -> bool {
     let pid = std::fs::read_to_string(meta.join("agent").join(format!("{key}.mcp")))
         .ok()
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
@@ -180,7 +180,7 @@ fn mcp_loaded(meta: &Path, key: &str) -> bool {
 }
 
 /// The repos `ws` holds (`reposOf`): the keys of its state entry's `repos`; `None` when the state cannot be read.
-fn repos_of(meta: &Path, ws: &str) -> Option<Vec<String>> {
+pub(crate) fn repos_of(meta: &Path, ws: &str) -> Option<Vec<String>> {
     let text = std::fs::read_to_string(meta.join("state.json")).ok()?;
     let state: Value = serde_json::from_str(&text).ok()?;
 

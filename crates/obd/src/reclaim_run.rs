@@ -8,7 +8,7 @@ use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use ob_mux::{Mux, SystemExec, TmuxMux, TmuxOptions};
+use ob_mux::Mux;
 use ob_proc::Procs;
 use ob_proc::model::ProcInfo;
 use ob_proc::usage::{GroupKind, UsageSnapshot};
@@ -17,6 +17,7 @@ use rustix::process::{Pid, Signal, kill_process, setpriority_process};
 use serde_json::Value;
 use tokio::runtime::Handle;
 
+use crate::mux_run::session_mux;
 use crate::pressure_state::{
     PressureState, read_pressure, read_reclaim, write_pressure, write_reclaim,
 };
@@ -25,7 +26,7 @@ use crate::reclaim_pass::{
     Effects, HISTORY_MAX_BYTES, Os, PressureDeps, PressureOutcome, ReclaimDeps, Sig, pressure_pass,
     reclaim_pass,
 };
-use crate::usage_pass::{COMPARABLE_MS, live_session, read_usage, sample, server_pid};
+use crate::usage_pass::{COMPARABLE_MS, read_usage, sample, server_pid};
 use crate::usage_record::{append, read_machine};
 
 /// The real process effects.
@@ -126,16 +127,9 @@ fn flat_line(text: &str) -> String {
 
 impl Effects for SystemEffects<'_> {
     fn tell(&self, ws: &str, text: &str) -> bool {
-        let Some(session) = live_session(self.meta) else {
+        let Some(mux) = session_mux(self.meta) else {
             return false;
         };
-        let mux = TmuxMux::new(
-            SystemExec::default(),
-            TmuxOptions {
-                session,
-                ..TmuxOptions::default()
-            },
-        );
         let title = format!("{ws} · claude");
         let flat = flat_line(text);
         mux.list_panes()

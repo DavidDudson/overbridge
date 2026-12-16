@@ -1,0 +1,14 @@
+cpu     avg   55%  p95   96%  max   99%  ▇▆▇▃▄▃▂▆▃▅▆▅▄▆▅▃▁▇ ▅▅▆▄▅▄▄█▅▆▃▄▅▇▆▃▃▄▄ ▆
+memory  avg   58%  p95   88%  max   90%  ▄▄▅▆▆▅▇▅▇▅▄▅▇▅▄▆▇▄▅▄▃▆▆▄▅▅▄▅▅▇▄▆▃▆▆▆▆▅▆▄
+load    avg   4.9  p95   8.7  max   9.0  ▁▅▅▂▄▇▄▄▃▄▄▆▆▆▅▃ ▆▆▅▅▄▅▅▄▆▄▆▅▄▂▆▅▆▁▄▅▅█▄
+stall   mem PSI max 20%                 ▇▅▆ ▇▅▄▂ ▄▃▄▂▅ ▂▂  ▇▆▄▄ ▄ ▇▄▆▂ ▃▁▂▂ ▅▆▇▂
+
+pressure 50m00s under pressure (20.8% of covered time)
+swap     avg 16%, max 30% used
+memory   lowest available 1.2G of 15.3G
+covered  4h00m (97 samples), last 0m ago
+
+session avg   53%  p95   95%  max  100%  ▄▄▄ ▅▆  ▂▄▄▃▅▄▇▅▄▄ ▄ ▁▅▆█ ▅▅ ▇ ▇▆▂▄  ▇ ▄
+        now 48% (45m ago), resets in 1h15m, burn 16.0%/h, 80% at the reset, limit in 3h15m; 44 windows, 44 samples
+weekly  avg   54%  p95   93%  max   96%  ▅   ▇▃  ▆▂▂▆█▅▆▅ ▆ ▆ ▇█▂▇  ▃   ▅▃▃▂  ▅  
+        now 91% (1h ago), resets in 14h0m working, burn 4.3%/h, 152% at the reset, limit in 2h4m working (before the reset); 32 windows, 32 samples

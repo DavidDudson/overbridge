@@ -123,7 +123,7 @@ fn ws_rows(
     records: &[&Record],
     links: &Value,
     prices: Option<&Prices>,
-    since: f64,
+    since: Option<f64>,
     out: &mut Vec<Value>,
 ) {
     let mut cands: Vec<Cand<'_>> = Vec::new();
@@ -174,11 +174,13 @@ fn ws_rows(
         .and_then(|i| str_of(i, "id"))
         .filter(|i| !i.is_empty());
     for (c, acc) in cands.iter().zip(&accs) {
-        let touched = acc.turns > 0.0
-            || acc.reruns > 0.0
-            || ["createdAt", "mergedAt"]
-                .iter()
-                .any(|k| ms(str_of(c.pr, k)).is_some_and(|t| t >= since));
+        let touched = since.is_none_or(|since| {
+            acc.turns > 0.0
+                || acc.reruns > 0.0
+                || ["createdAt", "mergedAt"]
+                    .iter()
+                    .any(|k| ms(str_of(c.pr, k)).is_some_and(|t| t >= since))
+        });
         if !touched {
             continue;
         }
@@ -248,7 +250,19 @@ pub fn rows(linked: &[Linked<'_>], prices: Option<&Prices>, since: f64) -> Value
     let mut out = Vec::new();
     for l in linked {
         if let Some(links) = l.links {
-            ws_rows(l.ws, l.records, links, prices, since, &mut out);
+            ws_rows(l.ws, l.records, links, prices, Some(since), &mut out);
+        }
+    }
+    Value::Array(out)
+}
+
+/// `prRows` of every workspace with no window filter: what `overbridge history --by prs` starts from.
+#[must_use]
+pub fn rows_all(linked: &[Linked<'_>], prices: Option<&Prices>) -> Value {
+    let mut out = Vec::new();
+    for l in linked {
+        if let Some(links) = l.links {
+            ws_rows(l.ws, l.records, links, prices, None, &mut out);
         }
     }
     Value::Array(out)

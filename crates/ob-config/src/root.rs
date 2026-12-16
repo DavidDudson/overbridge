@@ -44,7 +44,12 @@ const ROOT_KEYS: &[&str] = &[
     "working-hours",
     "check-wake",
     "rust",
+    "bindings",
 ];
+/// The panes a key binding can live in (`BINDING_PANES` in `src/binding-types.ts`).
+const BINDING_PANES: &[&str] = &["sidebar", "tickets", "prs"];
+/// The keys of one binding.
+const BINDING_FIELDS: &[&str] = &["label", "run", "send", "prompt", "to"];
 const AGENT_KINDS: &[&str] = &["claude", "agy"];
 const AGENT_GATE_KEYS: &[&str] = &["max-running", "max-cpu-percent", "wait-seconds"];
 const CHECK_WAKE_KEYS: &[&str] = &["agent-wait-seconds", "icebox-after-minutes"];
@@ -290,7 +295,7 @@ fn default_root() -> Obj {
 }
 
 fn default_rust() -> Value {
-    json!({ "hook": "off", "mcp": "off", "cli": "on", "server": "off" })
+    json!({ "hook": "on", "mcp": "off", "cli": "on", "server": "off" })
 }
 
 fn default_agent_gate() -> Value {
@@ -747,6 +752,132 @@ fn parse_agent_launch(p: &mut Problems, raw: Option<&Value>) -> Value {
     }
 
     Value::Object(out)
+}
+
+/// A key a binding may take: one printable ASCII character, not a space (`isBindingKey`).
+fn is_binding_key(key: &str) -> bool {
+    let mut chars = key.chars();
+
+    matches!((chars.next(), chars.next()), (Some(c), None) if c.is_ascii_graphic())
+}
+
+/// One binding at `here`: `{ label, run | send, prompt?, to? }`, as `parseBinding` checks it. `None` when it is not
+/// usable (a problem is recorded for it).
+fn parse_binding(p: &mut Problems, spec: &Obj, here: &str) -> Option<Value> {
+    p.unknown_keys(spec, BINDING_FIELDS, here);
+    let label = p.string(spec, "label", here, true);
+    let run = p.string(spec, "run", here, false);
+    let send = p.string(spec, "send", here, false);
+    let prompt = p.string(spec, "prompt", here, false);
+    let to = p.string(spec, "to", here, false);
+
+    if run.is_some() && send.is_some() {
+        p.add(here, "set run or send, not both");
+    } else if def(spec, "run").is_none() && def(spec, "send").is_none() {
+        p.add(here, "needs run or send");
+    }
+
+    // a leading ! runs a shell command in the agent's own TUI, outside every tool call the guard sees
+    if send.as_deref().is_some_and(|s| s.starts_with('!')) {
+        p.add(
+            &format!("{here}.send"),
+            "may not start with '!': it would run a shell command outside the guard",
+        );
+    }
+
+    if to.is_some() && send.is_none() {
+        p.add(&format!("{here}.to"), "only a send binding has a target");
+    } else if to.as_deref().is_some_and(|t| !t.starts_with('@')) {
+        p.add(
+            &format!("{here}.to"),
+            "expected an orchestration tab such as @root",
+        );
+    }
+
+    let label = label?;
+
+    if run.is_some() == send.is_some() {
+        return None;
+    }
+
+    let mut binding = Obj::new();
+    binding.insert("label".into(), label.into());
+
+    if let Some(run) = run {
+        binding.insert("run".into(), run.into());
+    } else if let Some(send) = send {
+        binding.insert("send".into(), send.into());
+    }
+
+    if let Some(prompt) = prompt {
+        binding.insert("prompt".into(), prompt.into());
+    }
+
+    if let Some(to) = to {
+        binding.insert("to".into(), to.into());
+    }
+
+    Some(Value::Object(binding))
+}
+
+/// `bindings`: per pane, a key of one printable character mapped to `{ label, run | send, prompt?, to? }`.
+/// Only the shape is checked, as in `parseBindings`; a clash with a pane's own keys is checked by the panes.
+/// `None` when the block is absent or binds nothing.
+fn parse_bindings(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
+    let raw = raw.filter(|r| !r.is_null())?;
+    let Value::Object(raw) = raw else {
+        p.add(
+            "bindings",
+            &format!(
+                "expected a mapping of pane ({}) to key bindings",
+                BINDING_PANES.join(", ")
+            ),
+        );
+
+        return None;
+    };
+
+    p.unknown_keys(raw, BINDING_PANES, "bindings");
+    let mut out = Obj::new();
+
+    for pane in BINDING_PANES {
+        let Some(keys) = def(raw, pane) else {
+            continue;
+        };
+        let at = format!("bindings.{pane}");
+        let Value::Object(keys) = keys else {
+            p.add(&at, "expected a mapping of key to { label, run or send }");
+
+            continue;
+        };
+        let mut table = Obj::new();
+
+        for key in js_keys(keys) {
+            let here = format!("{at}.{key}");
+
+            if !is_binding_key(key) {
+                p.add(&here, "a key is one printable character, such as N");
+
+                continue;
+            }
+
+            let Value::Object(spec) = &keys[key.as_str()] else {
+                p.add(&here, "expected a mapping with label and run or send");
+
+                continue;
+            };
+
+            if let Some(binding) = parse_binding(p, spec, &here) {
+                table.insert(key.clone(), binding);
+            }
+        }
+
+        if !table.is_empty() {
+            out.insert((*pane).into(), Value::Object(table));
+        }
+    }
+
+    (!out.is_empty()).then_some(Value::Object(out))
 }
 
 fn parse_prices(p: &mut Problems, raw: Option<&Value>) -> Value {
@@ -1799,6 +1930,10 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
 
     if let Some(hours) = parse_working_hours(&mut p, raw.get("working-hours")) {
         out.insert("workingHours".into(), hours);
+    }
+
+    if let Some(bindings) = parse_bindings(&mut p, raw.get("bindings")) {
+        out.insert("bindings".into(), bindings);
     }
 
     out.insert("perf".into(), parse_perf(&mut p, raw));
