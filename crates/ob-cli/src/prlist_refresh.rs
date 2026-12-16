@@ -10,7 +10,7 @@
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::io::Read;
+use std::io::Read as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::rc::Rc;
@@ -863,30 +863,31 @@ fn refresh(
     let now_ms = u64::try_from(now).ok().ok_or(Bad::Unsupported)?;
     // webhook deliveries the server received since the last read: each is a change, whatever the feed says
     let hinted = kind == Kind::Prs && cfg.webhooks && ob_prlist::take_hints(&meta, now_ms) > 0;
-    let mut notif: Option<(NotifAnswer, Notif)> = None;
-
-    if kind == Kind::Prs
+    let notif = if kind == Kind::Prs
         && !force
         && !hinted
         && old.get("error").is_none()
         && full_at.is_some()
     {
-        notif = notif_verdict(gh, &old, &cfg, &state, now)?;
-    }
+        notif_verdict(gh, &old, &cfg, &state, now)?
+    } else {
+        None
+    };
 
     if let Some((answer, kept)) = &notif {
         let quiet = matches!(answer, NotifAnswer::Unchanged(_))
-            && ((now - state.real_at) as f64) < cfg.reconcile_ms;
+            && within(now - state.real_at, cfg.reconcile_ms)
+            && full_at.is_some_and(|f| now - f < FULL_MAX_AGE_MS);
 
-        if quiet && full_at.is_some_and(|f| now - f < FULL_MAX_AGE_MS) {
+        if quiet {
             if !kept.write(&notif_path) {
                 return Err(Bad::Unsupported);
             }
-            let mut cache = old.clone();
+            let mut cache = old;
 
             cache.insert("at".into(), Value::from(now));
 
-            return store(env, &cfg, kind, cache, now, None);
+            return store(env, &cfg, kind, cache, now, Finish::Stand);
         }
 
         // the server holds caches for the PRs the feed named: dropping them is a call to its socket, which TypeScript makes
@@ -980,18 +981,34 @@ fn refresh(
         }
     };
 
-    store(env, &cfg, kind, cache, now, Some(notif.map(|(_, kept)| kept)))
+    store(env, &cfg, kind, cache, now, Finish::Read(notif.map(|(_, kept)| kept)))
 }
 
-/// Write the cache with its CI gates applied, then (after a read) the notification state, and say what to log. `after` is none for
-/// a cache that stands as it was (a quiet feed): nothing else is written then; otherwise it holds the probe's state, if it ran.
+/// What `store` does after the cache.
+enum Finish {
+    /// The cache stands as it was (a quiet feed): nothing else is written.
+    Stand,
+    /// A read finished: the probe's state, if the feed was asked.
+    Read(Option<Notif>),
+}
+
+/// Whether `elapsed` milliseconds is under `limit` (JavaScript compares the two as floats).
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "milliseconds since a time stamp are far below 2^52"
+)]
+fn within(elapsed: i64, limit: f64) -> bool {
+    (elapsed as f64) < limit
+}
+
+/// Write the cache with its CI gates applied, then (after a read) the notification state, and say what to log.
 fn store(
     env: &Env,
     cfg: &Config,
     kind: Kind,
     mut cache: Obj,
     now: i64,
-    after: Option<Option<Notif>>,
+    after: Finish,
 ) -> Result<String, Bad> {
     let meta = env.meta();
     let path = meta.join(format!("prlist-{}.json", kind.name()));
@@ -1026,7 +1043,7 @@ fn store(
     // after the read, so a failed or killed one leaves the notification unhandled and the next refresh sees it again
     if kind == Kind::Prs
         && !failed
-        && let Some(probed) = after
+        && let Finish::Read(probed) = after
     {
         let mut next = match probed {
             Some(state) => state,

@@ -70,8 +70,8 @@ pub fn pending_checks(checks: &[Check]) -> Vec<String> {
 /// A row gated before is first put back to pending, so a gate that no longer applies lets it go.
 #[must_use]
 pub fn gate_row(row: &Value, gate: Option<&Regex>) -> Value {
-    let matches = |name: &str| gate.is_some_and(|g| g.is_match(name));
-    let matches: &dyn Fn(&str) -> bool = &matches;
+    let test = |name: &str| gate.is_some_and(|g| g.is_match(name));
+    let matches: &dyn Fn(&str) -> bool = &test;
     ob_prlist::gate_row(row, gate.map(|_| matches))
 }
 

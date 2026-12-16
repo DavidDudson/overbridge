@@ -140,8 +140,8 @@ pub fn gate_rows<M>(
         .map(|row| {
             let slug = row.get("repo").and_then(Value::as_str).unwrap_or("");
             let gate = gate_of(slug);
-            let check = |name: &str| gate.as_ref().is_some_and(|g| is_gate(g, name));
-            let check: &dyn Fn(&str) -> bool = &check;
+            let test = |name: &str| gate.as_ref().is_some_and(|g| is_gate(g, name));
+            let check: &dyn Fn(&str) -> bool = &test;
             gate_row(row, gate.as_ref().map(|_| check))
         })
         .collect()
