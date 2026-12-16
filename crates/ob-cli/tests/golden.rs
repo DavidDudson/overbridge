@@ -69,7 +69,10 @@ fn root_commands_print_what_typescript_prints() {
 const EXT_CASES: &[(&[&str], &str)] = &[
     (&["ext", "list"], "ext-list.txt"),
     (&["ext", "loop-item", "plan"], "ext-loop-item-plan.txt"),
-    (&["ext", "loop-item", "read-item"], "ext-loop-item-read-item.txt"),
+    (
+        &["ext", "loop-item", "read-item"],
+        "ext-loop-item-read-item.txt",
+    ),
     (&["ext", "other", "plan"], "ext-other-plan.txt"),
     (&["ext", "all", "plan"], "ext-all-plan.txt"),
     (&["ext", "loop-item", "missing"], "ext-none.txt"),

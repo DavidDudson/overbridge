@@ -24,7 +24,13 @@ pub fn notice(args: &[String]) -> Option<Notice> {
     let (which, rest) = args.split_first()?;
     let guard = match which.as_str() {
         "hook" => false,
-        "guard" if rest.first().is_none_or(|a| !GUARD_SUBCOMMANDS.contains(&a.as_str())) => true,
+        "guard"
+            if rest
+                .first()
+                .is_none_or(|a| !GUARD_SUBCOMMANDS.contains(&a.as_str())) =>
+        {
+            true
+        }
         _ => return None,
     };
     let agy = if guard {
@@ -86,7 +92,11 @@ mod tests {
 
             assert_eq!(got.stdout, case["stdout"].as_str().unwrap(), "{args:?}");
             assert_eq!(got.stderr, case["stderr"].as_str().unwrap(), "{args:?}");
-            assert_eq!(i64::from(got.code), case["exit"].as_i64().unwrap(), "{args:?}");
+            assert_eq!(
+                i64::from(got.code),
+                case["exit"].as_i64().unwrap(),
+                "{args:?}"
+            );
         }
     }
 
