@@ -86,8 +86,30 @@ export function watchFacts() {
   };
 }
 
+/** What the Rust tick sends an effect on stdin: only the fields that effect reads are present. */
+export interface WatchEffectInput {
+  ws?: string;
+  repo?: string;
+  branch?: string;
+  pr?: number;
+  prompt?: string;
+  entry?: WatchEntry;
+}
+
+/** What an effect answers: each effect's own result, or `null` where it found nothing. */
+export type WatchEffectValue =
+  | Awaited<ReturnType<typeof watchFacts>>
+  | Awaited<ReturnType<typeof gitClean>>
+  | Awaited<ReturnType<typeof sendWatchTask>>
+  | Awaited<ReturnType<typeof preTick>>
+  | Awaited<ReturnType<typeof postTick>>
+  | NonNullable<ReturnType<typeof holderOf>>
+  | NonNullable<ReturnType<typeof beginRemoval>>
+  | boolean
+  | null;
+
 /** One effect or on-demand read for the Rust tick: `input` is parsed from stdin, the answer is printed as JSON. A throw is the caller's `{error}`. */
-export async function watchEffect(kind: string, input: Record<string, unknown>): Promise<unknown> {
+export async function watchEffect(kind: string, input: WatchEffectInput): Promise<WatchEffectValue> {
   switch (kind) {
     case "facts":
       return watchFacts();
@@ -99,6 +121,7 @@ export async function watchEffect(kind: string, input: Record<string, unknown>):
 
       return holderOf(readState(), repo, String(input.branch), Number(input.pr), stacks, holdings(repo, stacks)) ?? null;
     }
+
     case "deliver":
       // SAFETY: the Rust tick sends the WatchEntry it read from state.json
       return sendWatchTask(input.entry as WatchEntry, String(input.prompt));
