@@ -163,10 +163,7 @@ fn gh_prints_what_typescript_prints() {
     let reply = want("gh-reply.json");
 
     for (args, file) in [
-        (
-            ["issues", "12", "13", "--repo", "acme/app"].as_slice(),
-            "gh-issues.txt",
-        ),
+        (["issues", "12", "13", "--repo", "acme/app"].as_slice(), "gh-issues.txt"),
         (
             ["issues", "12", "13", "--repo", "acme/app", "--json"].as_slice(),
             "gh-issues-json.txt",
