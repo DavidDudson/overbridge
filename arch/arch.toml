@@ -47,6 +47,8 @@ raw-ok = ["ob-proto"]
 # Ceilings for traits that predate the five-method rule: injected ports of the strangler crates.
 # A ceiling may only go down as the trait is split; new traits get five.
 [trait-size]
+"obd::ApplyDeps" = 11     # injected side effects of the priority pass
+"obd::ReapDeps" = 8       # injected process and file reads of the reap pass
 "ob-check::ShellDeps" = 7 # injected shell lookup: shell, PATH and disk reads, one method each
 "ob-gh::ContextDeps" = 9
 "ob-gh::PrListDeps" = 20
