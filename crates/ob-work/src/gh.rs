@@ -54,7 +54,11 @@ type Claim = (String, Option<String>, Option<u64>);
 fn claims(env: &Env, ws: &str) -> Option<Vec<Claim>> {
     let state: Value =
         serde_json::from_str(&std::fs::read_to_string(env.meta().join("state.json")).ok()?).ok()?;
-    let repos = state.get("workspaces")?.get(ws)?.get("repos")?.as_object()?;
+    let repos = state
+        .get("workspaces")?
+        .get(ws)?
+        .get("repos")?
+        .as_object()?;
 
     Some(
         repos
@@ -173,7 +177,11 @@ pub fn run(env: &Env, git: &dyn Git, server: &dyn Server, args: &[&str], io: &mu
     let Ok(code) = runtime.block_on(gh_command(&words, &deps)) else {
         return Exit::Fallback;
     };
-    let text = |m: &Mutex<String>| m.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+    let text = |m: &Mutex<String>| {
+        m.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    };
 
     if io.out.write_all(text(&deps.out).as_bytes()).is_err()
         || io.err.write_all(text(&deps.err).as_bytes()).is_err()
@@ -284,6 +292,9 @@ mod tests {
     fn what_typescript_words_is_left_to_it_with_nothing_printed(#[case] args: &[&str]) {
         let (exit, out, err) = go(&Canned(None), args);
 
-        assert_eq!((exit, out, err), (Exit::Fallback, String::new(), String::new()));
+        assert_eq!(
+            (exit, out, err),
+            (Exit::Fallback, String::new(), String::new())
+        );
     }
 }

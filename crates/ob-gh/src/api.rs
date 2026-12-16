@@ -12,11 +12,11 @@ use crate::bulk::{
     BulkReply, GhBulk, GhBulkPolicy, GraphQl, ItemRead, ListValue, Need, ReadOptions,
 };
 use crate::client::{ClientConfig, GhClient};
-use crate::rate::{RateGate, system_clock};
 use crate::item::GhItem;
 use crate::query::{
     build_heads_query, build_search_query, heads_object, is_safe_branch, parse_heads, parse_search,
 };
+use crate::rate::{RateGate, system_clock};
 
 /// Most numbers one items request may name.
 pub const MAX_NUMBERS: usize = 200;
