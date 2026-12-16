@@ -8,7 +8,9 @@ pub mod config_get;
 pub mod env;
 pub mod ext;
 pub mod git;
+pub mod help;
 pub mod logs;
+mod native_tools;
 pub mod natural;
 pub mod prlist_refresh;
 pub mod prlist_rows;
@@ -38,6 +40,12 @@ pub const PORTED: &[&[&str]] = &[
     &["ext"],
     &["worklist", "show"],
     &["logs"],
+    &["help"],
+    &["-h"],
+    &["--help"],
+    &["native-tools"],
+    // a bare `ob` prints the help: an empty row matches no words
+    &[],
 ];
 
 /// What a command produced.
@@ -61,6 +69,10 @@ pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
         ["ext", rest @ ..] => ext::run(env, git, std::env::var("HOME").ok().as_deref(), rest),
         ["worklist", "show", rest @ ..] => worklist::show(env, git, rest),
         ["logs", rest @ ..] => logs::run(env, rest),
+        ["help" | "-h" | "--help"] | [] => {
+            Some(help::text(&std::env::var("PATH").unwrap_or_default()))
+        }
+        ["native-tools", rest @ ..] => native_tools::run(rest),
         _ => None,
     };
 

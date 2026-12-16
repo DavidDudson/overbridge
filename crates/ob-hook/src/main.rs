@@ -23,14 +23,8 @@ fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
-        .and_then(|duration| u64::try_from(duration.as_millis()).ok())
+        .and_then(|data| u64::try_from(data.as_millis()).ok())
         .unwrap_or(0)
-}
-
-/// Whether the kill switch is set: the hook then records nothing and the subagent gate lets every start through. The guard still decides, so a
-/// call is never unchecked.
-fn killed() -> bool {
-    var(ob_hook::KILL_SWITCH).is_some_and(|value| !value.is_empty())
 }
 
 /// `ob-hook agent-gate [--wait-seconds <n>]`: the subagent gate.
@@ -39,10 +33,6 @@ fn agent_gate(env: &Env, args: &[String]) -> ExitCode {
     let mut raw = Vec::new();
 
     timer.run("stdin", || drop(std::io::stdin().read_to_end(&mut raw)));
-
-    if killed() {
-        return ExitCode::SUCCESS;
-    }
 
     let outcome = ob_hook::agent_gate::run_hook(
         env,
@@ -73,7 +63,7 @@ fn agent_gate(env: &Env, args: &[String]) -> ExitCode {
 fn with_ports<Output>(
     env: &Env,
     home: &std::path::Path,
-    run: impl FnOnce(&Ports<'_>) -> Output,
+    file: impl FnOnce(&Ports<'_>) -> Output,
 ) -> Output {
     let serve: Vec<String> = env
         .self_cmd
@@ -104,7 +94,7 @@ fn with_ports<Output>(
     let spawn = |ws: &str| ob_hook::spawn_refresh(&env.self_cmd, ws, home);
     let background = || ob_hook::background_shells(std::process::id(), env.bg_parent);
 
-    run(&Ports {
+    file(&Ports {
         now: &now_ms,
         post: &post,
         notify_refresh: &notify,
@@ -196,7 +186,7 @@ fn hook(env: &Env, home: &std::path::Path) -> ExitCode {
     drop(std::io::stdin().read_to_end(&mut raw));
 
     let reply = hook_input(&raw, env.agent)
-        .filter(|input| !killed() && route(input) == Route::Handle)
+        .filter(|input| route(input) == Route::Handle)
         .and_then(|input| {
             with_ports(env, home, |ports| {
                 run(env, &input, ports, &mut Timer::start())

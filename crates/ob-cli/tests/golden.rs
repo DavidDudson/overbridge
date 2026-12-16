@@ -1,5 +1,5 @@
 //! `ob-cli` against the TypeScript CLI's output: the files in `tests/golden` are what `overbridge` prints over the
-//! fixture roots there (`test/ob-cli-golden.test.ts` fails when they go stale).
+//! fixture roots there (frozen; edit them by hand).
 
 #![allow(
     clippy::unwrap_used,
@@ -116,7 +116,7 @@ fn config_get_prints_what_typescript_prints() {
 }
 
 /// The golden cases of `logs`: the fixture root, the arguments and the file. The `logs-root` files carry the write times
-/// set by `stamp_logs` (far ahead of now, so `ls` prints `0s ago`), as `test/ob-cli-golden.test.ts` sets them.
+/// set by `stamp_logs` (far ahead of now, so `ls` prints `0s ago`).
 const LOGS_CASES: &[(&str, &[&str], &str)] = &[
     ("logs-root", &["logs", "ls"], "logs-ls.txt"),
     ("logs-root", &["logs", "tail"], "logs-tail.txt"),
@@ -195,6 +195,47 @@ fn logs_print_what_typescript_prints() {
     }
 }
 
+/// The golden cases of `help` (no external subcommands on `PATH` when the TypeScript output was recorded) and `native-tools`.
+const HELP_CASES: &[(&[&str], &str)] = &[
+    (&["help"], "help.txt"),
+    (&["-h"], "help.txt"),
+    (&["--help"], "help.txt"),
+    (&[], "help.txt"),
+    (&["native-tools", "ls"], "native-tools-ls.txt"),
+    (&["native-tools", "md"], "native-tools-md.txt"),
+];
+
+#[test]
+fn help_and_native_tools_print_what_typescript_prints() {
+    for (args, file) in HELP_CASES {
+        let text = std::fs::read_to_string(golden().join(file)).unwrap();
+
+        if args.starts_with(&["native-tools"]) {
+            assert_eq!(
+                native(&env("root", None), args),
+                Outcome::Done(text),
+                "{args:?}"
+            );
+        } else {
+            // the process's PATH may hold an `overbridge-<name>` that adds a section TypeScript printed without
+            let Outcome::Done(got) = native(&env("root", None), args) else {
+                panic!("{args:?} fell back")
+            };
+
+            assert!(got.starts_with(&text), "{args:?}");
+            assert_eq!(ob_cli::help::text(""), text, "{args:?}");
+        }
+    }
+
+    let json =
+        std::fs::read_to_string(golden().join("../../../../proto/native-tools.json")).unwrap();
+
+    assert_eq!(
+        native(&env("root", None), &["native-tools", "json"]),
+        Outcome::Done(json)
+    );
+}
+
 /// A command added to `PORTED` without a golden case would route to Rust unchecked against TypeScript.
 #[test]
 fn every_ported_command_has_a_golden_case() {
@@ -205,6 +246,8 @@ fn every_ported_command_has_a_golden_case() {
         .chain(CONFIG_CASES.iter().map(|_| vec!["config", "get"]))
         .chain(EXT_CASES.iter().map(|(args, _)| args.to_vec()))
         .chain(LOGS_CASES.iter().map(|(_, args, _)| args.to_vec()))
+        .chain(HELP_CASES.iter().map(|(args, _)| args.to_vec()))
+        .chain(std::iter::once(vec!["native-tools", "json"]))
         .collect();
     let missing: Vec<&&[&str]> = PORTED
         .iter()
@@ -233,7 +276,10 @@ fn every_ported_command_has_a_golden_case() {
 #[case::logs_unknown_flag(&["logs", "tail", "--other"])]
 #[case::logs_two_components(&["logs", "tail", "a", "b"])]
 #[case::logs_unknown_subcommand(&["logs", "nope"])]
-#[case::nothing(&[])]
+#[case::help_word(&["help", "me"])]
+#[case::native_tools_coverage_hours(&["native-tools", "coverage", "--hours", "0"])]
+#[case::native_tools_usage(&["native-tools"])]
+#[case::native_tools_extra(&["native-tools", "ls", "x"])]
 fn what_it_cannot_answer_is_left_to_typescript(#[case] args: &[&str]) {
     assert_eq!(native(&env("root", None), args), Outcome::Fallback);
 }

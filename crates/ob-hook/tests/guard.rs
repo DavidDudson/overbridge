@@ -1,4 +1,4 @@
-//! `ob-hook guard` as a process: the exit code, what it says, and the files it leaves; agy answers in its own shape and the kill switch never unchecks a call.
+//! `ob-hook guard` as a process: the exit code, what it says, and the files it leaves; agy answers in its own shape.
 
 #![allow(
     clippy::unwrap_used,
@@ -87,8 +87,9 @@ impl World {
     fn lines(&self, rel: &str) -> Vec<Value> {
         fs::read_to_string(self.root.join(".overbridge").join(rel)).map_or_else(
             |_| Vec::new(),
-            |tool| {
-                tool.lines()
+            |ticket| {
+                ticket
+                    .lines()
                     .map(|line| serde_json::from_str(line).unwrap())
                     .collect()
             },
@@ -102,16 +103,15 @@ fn read(path: &Path, tool: &str) -> Value {
 
 #[test]
 fn a_read_inside_the_workspace_is_allowed_and_recorded() {
-    let world = World::new();
+    let ws = World::new();
 
-    world
-        .call(&["--record"], &read(&world.root, "Read"), &[])
+    ws.call(&["--record"], &read(&ws.root, "Read"), &[])
         .success()
         .stdout("")
         .stderr("");
 
-    let history = world.lines("history/ws1.jsonl");
-    let timing = world.lines("hook-timing/ws1.jsonl");
+    let history = ws.lines("history/ws1.jsonl");
+    let timing = ws.lines("hook-timing/ws1.jsonl");
 
     assert_eq!(history.len(), 1);
     assert_eq!(history[0]["tool"], "Read");
@@ -123,59 +123,56 @@ fn a_read_inside_the_workspace_is_allowed_and_recorded() {
 
 #[test]
 fn a_read_outside_is_blocked_with_the_reason_and_counted_as_a_denial() {
-    let world = World::new();
-    let mut input = read(&world.root, "Read");
+    let ws = World::new();
+    let mut input = read(&ws.root, "Read");
 
-    let foreign = world.root.join("ws2/a.ts");
+    let foreign = ws.root.join("ws2/a.ts");
 
     input["tool_input"] = json!({ "file_path": foreign });
 
-    world
-        .call(&["--record"], &input, &[])
-        .code(2)
-        .stderr(format!(
-            "overbridge guard: {} is outside workspace ws1; only {} is accessible\n",
-            foreign.display(),
-            world.root.join("ws1").display()
-        ));
+    ws.call(&["--record"], &input, &[]).code(2).stderr(format!(
+        "overbridge guard: {} is outside workspace ws1; only {} is accessible\n",
+        foreign.display(),
+        ws.root.join("ws1").display()
+    ));
 
-    let history = world.lines("history/ws1.jsonl");
+    let history = ws.lines("history/ws1.jsonl");
     let denial = history
         .iter()
-        .find(|reason| reason["kind"] == "denial")
+        .find(|result| result["kind"] == "denial")
         .unwrap();
 
     assert_eq!(denial["source"], "guard");
     assert_eq!(denial["rule"], "guard:path-is-outside-workspace-ws1-only");
-    assert_eq!(world.lines("hook-timing/ws1.jsonl")[0]["outcome"], "block");
+    assert_eq!(ws.lines("hook-timing/ws1.jsonl")[0]["outcome"], "block");
 }
 
 #[test]
 fn a_bash_call_the_rules_refuse_is_blocked() {
-    let world = World::new();
-    let input = json!({ "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": world.root.join("ws1/app"), "tool_input": { "command": format!("ls {}", world.root.join("ws2").display()) } });
+    let ws = World::new();
+    let input = json!({ "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": ws.root.join("ws1/app"), "tool_input": { "command": format!("ls {}", ws.root.join("ws2").display()) } });
 
-    world.call(&[], &input, &[]).code(2);
+    ws.call(&[], &input, &[]).code(2);
 }
 
 #[test]
 fn the_orchestrator_may_read_but_not_run_arbitrary_commands() {
-    let world = World::new();
-    let bash = |command: &str| json!({ "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": world.root, "tool_input": { "command": command } });
+    let ws = World::new();
+    let bash = |command: &str| json!({ "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": ws.root, "tool_input": { "command": command } });
     let tab = [("OVERBRIDGE_TAB", "@root"), ("OVERBRIDGE_NAME", "")];
 
-    world.call(&[], &bash("git status"), &tab).success();
-    world.call(&[], &bash("rm -rf x"), &tab).code(2);
+    ws.call(&[], &bash("git status"), &tab).success();
+    ws.call(&[], &bash("rm -rf x"), &tab).code(2);
 }
 
 #[test]
 fn an_unreadable_config_blocks_every_call() {
-    let world = World::new();
+    let ws = World::new();
 
-    fs::write(world.root.join("config.yml"), "version: [unclosed\n").unwrap();
+    fs::write(ws.root.join("config.yml"), "version: [unclosed\n").unwrap();
 
-    let stderr = world
-        .call(&[], &read(&world.root, "Read"), &[])
+    let stderr = ws
+        .call(&[], &read(&ws.root, "Read"), &[])
         .code(2)
         .get_output()
         .stderr
@@ -191,24 +188,24 @@ fn an_unreadable_config_blocks_every_call() {
 
 #[test]
 fn a_missing_home_blocks_the_call() {
-    let world = World::new();
+    let ws = World::new();
     let mut cmd = Command::cargo_bin("ob-hook").unwrap();
 
     cmd.env_clear()
-        .env("OVERBRIDGE_ROOT", &world.root)
+        .env("OVERBRIDGE_ROOT", &ws.root)
         .env("OVERBRIDGE_NAME", "ws1")
         .arg("guard")
-        .write_stdin(read(&world.root, "Read").to_string())
+        .write_stdin(read(&ws.root, "Read").to_string())
         .assert()
         .code(2);
 }
 
 #[test]
 fn the_orchestrator_removal_of_an_unmarked_workspace_gets_no_allow() {
-    let world = World::new();
-    let rm = json!({ "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": world.root, "tool_input": { "command": "overbridge rm ws1" } });
+    let ws = World::new();
+    let rm = json!({ "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": ws.root, "tool_input": { "command": "overbridge rm ws1" } });
     let tab = [("OVERBRIDGE_TAB", "@root"), ("OVERBRIDGE_NAME", "")];
-    let out = world.call(&[], &rm, &tab).get_output().stdout.clone();
+    let out = ws.call(&[], &rm, &tab).get_output().stdout.clone();
 
     assert!(
         !String::from_utf8_lossy(&out).contains("permissionDecision"),
@@ -219,12 +216,12 @@ fn the_orchestrator_removal_of_an_unmarked_workspace_gets_no_allow() {
 
 #[test]
 fn a_payload_that_is_not_json_is_blocked() {
-    let world = World::new();
+    let ws = World::new();
     let mut cmd = Command::cargo_bin("ob-hook").unwrap();
 
     cmd.env_clear()
-        .env("HOME", world.dir.path())
-        .env("OVERBRIDGE_ROOT", &world.root)
+        .env("HOME", ws.dir.path())
+        .env("OVERBRIDGE_ROOT", &ws.root)
         .arg("guard")
         .write_stdin("nope")
         .assert()
@@ -237,20 +234,19 @@ fn agy_call(path: &Path, name: &str, args: &Value) -> Value {
 
 #[test]
 fn agy_allows_by_saying_nothing_and_still_records_the_call() {
-    let world = World::new();
+    let ws = World::new();
     let input = agy_call(
-        &world.root,
+        &ws.root,
         "read_file",
-        &json!({ "AbsolutePath": world.root.join("ws1/app/a.ts") }),
+        &json!({ "AbsolutePath": ws.root.join("ws1/app/a.ts") }),
     );
 
-    world
-        .call(&["--agy"], &input, &[])
+    ws.call(&["--agy"], &input, &[])
         .success()
         .stdout("")
         .stderr("");
 
-    let history = world.lines("history/ws1.jsonl");
+    let history = ws.lines("history/ws1.jsonl");
 
     assert_eq!(history.len(), 1);
     assert_eq!(history[0]["tool"], "Read");
@@ -258,31 +254,23 @@ fn agy_allows_by_saying_nothing_and_still_records_the_call() {
 
 #[test]
 fn agy_denies_with_its_json_and_exit_zero() {
-    let world = World::new();
-    let foreign = world.root.join("ws2/a.ts");
-    let outside = agy_call(
-        &world.root,
-        "read_file",
-        &json!({ "AbsolutePath": foreign }),
-    );
+    let ws = World::new();
+    let foreign = ws.root.join("ws2/a.ts");
+    let outside = agy_call(&ws.root, "read_file", &json!({ "AbsolutePath": foreign }));
     let reason = format!(
         "overbridge guard: {} is outside workspace ws1; only {} is accessible",
         foreign.display(),
-        world.root.join("ws1").display()
+        ws.root.join("ws1").display()
     );
 
-    world
-        .call(&["--agy"], &outside, &[])
-        .success()
-        .stdout(format!(
-            "{}\n",
-            json!({ "decision": "deny", "reason": reason })
-        ));
+    ws.call(&["--agy"], &outside, &[]).success().stdout(format!(
+        "{}\n",
+        json!({ "decision": "deny", "reason": reason })
+    ));
     assert_eq!(
-        world
-            .lines("history/ws1.jsonl")
+        ws.lines("history/ws1.jsonl")
             .iter()
-            .filter(|reason| reason["kind"] == "denial")
+            .filter(|result| result["kind"] == "denial")
             .count(),
         1
     );
@@ -298,26 +286,13 @@ fn agy_calls_it_cannot_allow_are_denied(
     #[case] args: Value,
     #[case] reason: &str,
 ) {
-    let world = World::new();
+    let ws = World::new();
     let want = format!(
         "{}\n",
         json!({ "decision": "deny", "reason": format!("overbridge guard: {reason}") })
     );
 
-    world
-        .call(&["--agy"], &agy_call(&world.root, tool, &args), &[])
+    ws.call(&["--agy"], &agy_call(&ws.root, tool, &args), &[])
         .success()
         .stdout(want);
-}
-
-#[test]
-fn the_kill_switch_never_unchecks_a_call() {
-    let world = World::new();
-    let mut input = read(&world.root, "Read");
-
-    input["tool_input"] = json!({ "file_path": world.root.join("ws2/a.ts") });
-
-    world
-        .call(&["--record"], &input, &[("OVERBRIDGE_NO_RUST", "1")])
-        .code(2);
 }

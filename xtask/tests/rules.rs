@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 
 use xtask::config::{ArchConfig, ExpectBudget};
 use xtask::rules::layers::{self, CrateInfo};
-use xtask::rules::{budget, constructors, manifest, primitives, shape};
+use xtask::rules::ratchet::{self, Counted};
+use xtask::rules::{budget, constructors, errors, manifest, primitives, shape};
 use xtask::source::SourceFile;
 use xtask::workspace::parse_metadata;
 use xtask::{Violation, run_arch};
@@ -167,6 +168,137 @@ fn expect_budget() -> Result<(), String> {
         ),
         "an unlisted crate has none"
     );
+    Ok(())
+}
+
+#[test]
+fn error_shape_rules() -> Result<(), String> {
+    let ok = source("ok/errors.rs")?;
+    let bad = source("bad/errors.rs")?;
+    for family in errors::FAMILIES {
+        assert_eq!(
+            show((family.check)(&ok)),
+            Vec::<String>::new(),
+            "{} ok fixture",
+            family.rule
+        );
+    }
+    assert_eq!(
+        show((errors::FAMILIES[0].check)(&bad)),
+        [
+            "bad/errors.rs:1 panic-allow clippy::indexing_slicing escape in non-test code; return a typed error or restructure instead",
+            "bad/errors.rs:21 panic-allow clippy::unwrap_used escape in non-test code; return a typed error or restructure instead",
+            "bad/errors.rs:27 panic-allow clippy::expect_used escape in non-test code; return a typed error or restructure instead",
+        ],
+        "panic-allow bad"
+    );
+    assert_eq!(
+        show((errors::FAMILIES[1].check)(&bad)),
+        [
+            "bad/errors.rs:5 stringly-error read returns Result<_, String>; return a thiserror enum from the crate's error.rs",
+            "bad/errors.rs:10 stringly-error boxed returns Result<_, Box<dyn Error>>; return a thiserror enum from the crate's error.rs",
+            "bad/errors.rs:15 stringly-error probe returns Result<_, &str>; return a thiserror enum from the crate's error.rs",
+        ],
+        "stringly-error bad"
+    );
+    assert_eq!(
+        show((errors::FAMILIES[2].check)(&bad)),
+        [
+            "bad/errors.rs:3 anyhow-in-lib anyhow outside a binary's main.rs; use the crate's thiserror enum",
+            "bad/errors.rs:22 anyhow-in-lib anyhow outside a binary's main.rs; use the crate's thiserror enum",
+            "bad/errors.rs:30 anyhow-in-lib anyhow outside a binary's main.rs; use the crate's thiserror enum",
+        ],
+        "anyhow-in-lib bad"
+    );
+    assert_eq!(
+        show((errors::FAMILIES[3].check)(&bad)),
+        [
+            "bad/errors.rs:6 assert-in-src assert! outside tests panics at runtime; return a typed error, or use const { assert!(..) } for a compile-time check"
+        ],
+        "assert-in-src bad"
+    );
+    let main = SourceFile::parse(
+        "demo/src/main.rs",
+        "use anyhow::Result;\nfn main() -> Result<()> { Ok(()) }\n",
+    )
+    .map_err(|val| val.to_string())?;
+    assert_eq!(
+        show((errors::FAMILIES[2].check)(&main)),
+        Vec::<String>::new(),
+        "a main.rs may use anyhow"
+    );
+    Ok(())
+}
+
+#[test]
+fn error_ceilings_ratchet() -> Result<(), String> {
+    let config = ArchConfig::parse(
+        "arch/arch.toml",
+        "[layers]\n[core]\ncrates = []\n[stringly-error]\ndefault = 0\n[stringly-error.crates]\ndemo = 3\n",
+    )
+    .map_err(|entry| entry.to_string())?;
+    let sites = (errors::FAMILIES[1].check)(&source("bad/errors.rs")?);
+    let counted = |num: usize| {
+        [Counted {
+            krate: "demo",
+            manifest: "demo/Cargo.toml",
+            actual: num,
+            detail: errors::detail(&sites[..num.min(sites.len())]),
+        }]
+    };
+    let family = errors::FAMILIES[1];
+    let run = |num: usize, ceilings: &xtask::config::Ceilings| {
+        show(ratchet::check(
+            (family.rule, family.stale),
+            family.what,
+            family.table,
+            &counted(num),
+            ceilings,
+        ))
+    };
+    let ceilings = (family.ceilings)(&config);
+    assert_eq!(
+        run(3, ceilings),
+        Vec::<String>::new(),
+        "at the ceiling passes"
+    );
+    assert_eq!(
+        run(4, ceilings),
+        [
+            "demo/Cargo.toml:1 stringly-error demo has 4 functions with a string or boxed error, ceiling 3; reduce it, or raise [stringly-error.crates] in arch/arch.toml in this diff; sites: bad/errors.rs:5, bad/errors.rs:10, bad/errors.rs:15"
+        ],
+        "over the ceiling"
+    );
+    assert_eq!(
+        run(2, ceilings),
+        [
+            "arch/arch.toml:1 stringly-error-stale [stringly-error.crates] gives demo 3 functions with a string or boxed error but it has 2; lower the ceiling to 2"
+        ],
+        "a loose ceiling is stale"
+    );
+    Ok(())
+}
+
+#[test]
+fn cfg_test_module_files_are_test_code() -> Result<(), String> {
+    let lib = SourceFile::parse(
+        "demo/src/lib.rs",
+        "#[cfg(test)]\nmod corpus_tests;\nmod real;\n",
+    )
+    .map_err(|val| val.to_string())?;
+    let nested = SourceFile::parse("demo/src/real.rs", "#[cfg(test)]\nmod fixtures;\n")
+        .map_err(|val| val.to_string())?;
+    let test_only = errors::test_only_modules(&[lib, nested]);
+    for (path, expected) in [
+        ("demo/src/corpus_tests.rs", true),
+        ("demo/src/corpus_tests/mod.rs", true),
+        ("demo/src/corpus_tests/deep/x.rs", true),
+        ("demo/src/real.rs", false),
+        ("demo/src/real/fixtures.rs", true),
+        ("demo/src/corpus_tests_extra.rs", false),
+    ] {
+        assert_eq!(errors::is_test_file(path, &test_only), expected, "{path}");
+    }
     Ok(())
 }
 

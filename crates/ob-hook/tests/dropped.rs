@@ -1,4 +1,4 @@
-//! What the binary does with a payload it does not record (an event it does not know, text that is not JSON, the kill switch): it drops it
+//! What the binary does with a payload it does not record (an event it does not know, text that is not JSON): it drops it
 //! quietly. agy reads a JSON answer from every hook, so it always gets `{}`.
 
 #![allow(
@@ -52,7 +52,6 @@ fn run(args: &[&str], stdin: &str, extra_env: &[(&str, &str)]) -> (String, bool)
 #[case::stop(r#"{"hook_event_name":"Stop"}"#, &[], true)]
 #[case::unknown_event(r#"{"hook_event_name":"SomethingNew"}"#, &[], false)]
 #[case::prompt(r#"{"hook_event_name":"UserPromptSubmit","prompt":"hi"}"#, &[], true)]
-#[case::kill_switch(r#"{"hook_event_name":"PreToolUse","tool_name":"Read"}"#, &[("OVERBRIDGE_NO_RUST", "1")], false)]
 #[case::not_json("not json at all", &[], false)]
 #[case::missing_file(r#"{"hook_event_name":"PostToolUseFailure","tool_name":"Read","error":"File does not exist."}"#, &[], true)]
 #[case::recorded(r#"{"hook_event_name":"PreToolUse","tool_name":"Read"}"#, &[], true)]

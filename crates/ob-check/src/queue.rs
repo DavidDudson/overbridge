@@ -178,7 +178,7 @@ pub fn pids_alive_in(proc_root: &Path, pids: &[i64]) -> HashSet<i64> {
 
 /// Tickets whose owner is alive, in queue order, and the ones left by dead owners, with every owner looked up in one batch.
 pub fn split_live(tickets: Vec<Ticket>, host: &dyn Host) -> (Vec<Ticket>, Vec<Ticket>) {
-    let pids: Vec<i64> = tickets.iter().map(|item| item.pid).collect();
+    let pids: Vec<i64> = tickets.iter().map(|task| task.pid).collect();
     let alive = host.pids_alive(&pids);
 
     split_queue(tickets, |pid| alive.contains(&pid))
@@ -221,10 +221,10 @@ impl WaitCause {
 pub type WaitsMs = BTreeMap<WaitCause, i64>;
 
 /// `a` plus `b`, cause by cause, dropping causes that sum to nothing.
-pub fn add_waits(left: &WaitsMs, right: &WaitsMs) -> WaitsMs {
+pub fn add_waits(left: &WaitsMs, second: &WaitsMs) -> WaitsMs {
     let mut sum = left.clone();
 
-    for (cause, ms) in right {
+    for (cause, ms) in second {
         *sum.entry(*cause).or_insert(0) += ms;
     }
 
@@ -245,7 +245,7 @@ pub fn wait_cause_of(gate: Gate, ahead: &[&Ticket], slot_full: bool) -> Option<W
             if slot_full
                 && ahead
                     .iter()
-                    .any(|item| item.is_heavy() && !item.is_running())
+                    .any(|task| task.is_heavy() && !task.is_running())
             {
                 WaitCause::HeadOfLine
             } else {
@@ -294,25 +294,25 @@ pub struct Env<'a> {
 }
 
 impl fmt::Debug for Env<'_> {
-    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt.debug_struct("Env").finish_non_exhaustive()
+    fn fmt(&self, func: &mut fmt::Formatter<'_>) -> fmt::Result {
+        func.debug_struct("Env").finish_non_exhaustive()
     }
 }
 
 /// A number as `Number.prototype.toFixed` prints it: a tie rounds up.
-fn js_fixed(elem: f64, digits: usize) -> String {
+fn js_fixed(item: f64, digits: usize) -> String {
     let scale = 10_f64.powi(i32::try_from(digits).unwrap_or(0));
-    let scaled = elem * scale;
+    let scaled = item * scale;
 
-    if elem >= 0.0 && (scaled.fract() - 0.5).abs() < f64::EPSILON {
+    if item >= 0.0 && (scaled.fract() - 0.5).abs() < f64::EPSILON {
         format!("{:.digits$}", (scaled.floor() + 1.0) / scale)
     } else {
-        format!("{elem:.digits$}")
+        format!("{item:.digits$}")
     }
 }
 
-fn label(item: &Ticket) -> String {
-    format!("{}/{}: {}", item.ws, item.repo, item.command)
+fn label(task: &Ticket) -> String {
+    format!("{}/{}: {}", task.ws, task.repo, task.command)
 }
 
 /// `; estimated start in ~2m, run ~3m10s` from past runs of the exact same commands, so the agent knows how long it waits.
@@ -320,12 +320,12 @@ fn eta_line(me: &Ticket, live: &[Ticket], cfg: &WaitConfig<'_>, now_ms: i64) -> 
     let store = read_estimates(cfg.dir.parent().unwrap_or(cfg.dir));
     let running: Vec<Ticket> = live
         .iter()
-        .filter(|item| item.is_running())
+        .filter(|task| task.is_running())
         .cloned()
         .collect();
     let waiting: Vec<Ticket> = live
         .iter()
-        .filter(|item| !item.is_running())
+        .filter(|task| !task.is_running())
         .cloned()
         .collect();
     let slots = eta_slots(running.len(), cfg.settings.max_parallel);
@@ -357,8 +357,8 @@ pub fn wait_for_start(
         let overrides = read_overrides(cfg.dir);
         let (live, dead) = split_live(read_tickets(cfg.dir, &overrides), env.host);
 
-        for item in &dead {
-            reap(item, cfg.dir, &mut *log);
+        for task in &dead {
+            reap(task, cfg.dir, &mut *log);
         }
 
         let now = env.clock.now_ms();
@@ -390,11 +390,11 @@ pub fn wait_for_start(
         last = Some(open);
         on_wait(&waits_ms, Some(open));
 
-        let running: Vec<&Ticket> = live.iter().filter(|item| item.is_running()).collect();
+        let running: Vec<&Ticket> = live.iter().filter(|task| task.is_running()).collect();
         let running_now = if running.is_empty() {
             "nothing running yet".to_owned()
         } else {
-            let labels: Vec<String> = running.iter().map(|item| label(item)).collect();
+            let labels: Vec<String> = running.iter().map(|task| label(task)).collect();
             format!("running: {}", labels.join("; "))
         };
         let unsettled = unsettled_load(&running, now);
@@ -438,7 +438,7 @@ pub fn wait_for_start(
             };
         }
 
-        let names: Vec<String> = ahead.iter().map(|item| ticket_name(item)).collect();
+        let names: Vec<String> = ahead.iter().map(|task| ticket_name(task)).collect();
         let key = (gate, names);
 
         if announced.as_ref() != Some(&key) {
@@ -579,8 +579,8 @@ mod tests {
         let root = tempfile::tempdir().expect("tempdir");
         let dir = root.path().join("check-queue");
         fs::create_dir_all(&dir).expect("queue dir");
-        for item in tickets {
-            write_ticket(&dir.join(ticket_name(item)), item).expect("write ticket");
+        for task in tickets {
+            write_ticket(&dir.join(ticket_name(task)), task).expect("write ticket");
         }
         Queue { root, dir }
     }
@@ -648,9 +648,9 @@ mod tests {
     fn starts_at_once_when_the_queue_is_empty() {
         let query = queue(&[]);
         me_in(&query);
-        let res = run(&query, &settings(None), 0.0, &[], 60, Box::new(|_| ()));
+        let result = run(&query, &settings(None), 0.0, &[], 60, Box::new(|_| ()));
         assert_eq!(
-            (res.outcome, res.logs, res.now),
+            (result.outcome, result.logs, result.now),
             (
                 WaitOutcome {
                     started: true,
@@ -668,7 +668,7 @@ mod tests {
         let query = queue(&[&earlier]);
         me_in(&query);
         let gone = query.dir.join(ticket_name(&earlier));
-        let res = run(
+        let result = run(
             &query,
             &settings(None),
             0.0,
@@ -681,7 +681,7 @@ mod tests {
             }),
         );
         assert_eq!(
-            (res.outcome, res.logs, res.now),
+            (result.outcome, result.logs, result.now),
             (
                 WaitOutcome {
                     started: true,
@@ -701,9 +701,9 @@ mod tests {
         let holder = ticket(50, 500, Some(500));
         let query = queue(&[&holder]);
         me_in(&query);
-        let res = run(&query, &settings(Some(1)), 0.0, &[], 3, Box::new(|_| ()));
+        let result = run(&query, &settings(Some(1)), 0.0, &[], 3, Box::new(|_| ()));
         assert_eq!(
-            (res.outcome, res.logs, res.now),
+            (result.outcome, result.logs, result.now),
             (
                 WaitOutcome {
                     started: false,
@@ -723,9 +723,9 @@ mod tests {
         let holder = ticket(50, 500, Some(0));
         let query = queue(&[&holder]);
         me_in(&query);
-        let res = run(&query, &settings(None), 8.0, &[], 1, Box::new(|_| ()));
+        let result = run(&query, &settings(None), 8.0, &[], 1, Box::new(|_| ()));
         assert_eq!(
-            (res.outcome.started, res.logs),
+            (result.outcome.started, result.logs),
             (
                 false,
                 vec![
@@ -745,9 +745,9 @@ mod tests {
             query.root.path(),
             &[("app".to_owned(), "build".to_owned(), 10_000.0)],
         );
-        let res = run(&query, &settings(Some(1)), 0.0, &[], 1, Box::new(|_| ()));
+        let result = run(&query, &settings(Some(1)), 0.0, &[], 1, Box::new(|_| ()));
         assert_eq!(
-            res.logs.first().map(String::as_str),
+            result.logs.first().map(String::as_str),
             Some(
                 "overbridge check: waiting behind 1 in the queue (max-parallel 1); running: other/app: build; estimated start in ~10s, run ~10s"
             )
@@ -767,10 +767,10 @@ mod tests {
         dead.command = "sleep 30".to_owned();
         let query = queue(&[&dead]);
         me_in(&query);
-        let res = run(&query, &settings(None), 0.0, &[50], 60, Box::new(|_| ()));
+        let result = run(&query, &settings(None), 0.0, &[50], 60, Box::new(|_| ()));
         assert_eq!(orphan.wait().expect("wait").signal(), Some(9));
         assert_eq!(
-            (res.outcome.started, res.logs, query.dir.join(ticket_name(&dead)).exists()),
+            (result.outcome.started, result.logs, query.dir.join(ticket_name(&dead)).exists()),
             (
                 true,
                 vec!["overbridge check: the holder from ghost died; killing what it left running: sleep 30".to_owned()],
@@ -861,8 +861,8 @@ mod tests {
     #[case(6.4, 1, "6.4")]
     #[case(9.0, 2, "9.00")]
     #[case(0.125, 2, "0.13")]
-    fn to_fixed_rounds_ties_up(#[case] elem: f64, #[case] digits: usize, #[case] expected: &str) {
-        assert_eq!(js_fixed(elem, digits), expected);
+    fn to_fixed_rounds_ties_up(#[case] item: f64, #[case] digits: usize, #[case] expected: &str) {
+        assert_eq!(js_fixed(item, digits), expected);
     }
 
     #[test]
@@ -887,17 +887,17 @@ mod tests {
     #[test]
     fn a_ticket_is_written_whole_and_left_cleanly() {
         let query = queue(&[]);
-        let mut item = ticket(7, 1_700_000_000_123, Some(1_700_000_000_456));
-        item.priority = Some("high".to_owned());
-        let file = query.dir.join(ticket_name(&item));
-        write_ticket(&file, &item).expect("write");
+        let mut task = ticket(7, 1_700_000_000_123, Some(1_700_000_000_456));
+        task.priority = Some("high".to_owned());
+        let file = query.dir.join(ticket_name(&task));
+        write_ticket(&file, &task).expect("write");
         assert_eq!(
             fs::read_to_string(&file).expect("read"),
             "{\"pid\":7,\"ws\":\"other\",\"repo\":\"app\",\"command\":\"build\",\"queuedAtMs\":1700000000123,\"priority\":\"high\",\"rank\":0,\"runPid\":7,\"runningSinceMs\":1700000000456}\n"
         );
         assert_eq!(fs::read_dir(&query.dir).expect("dir").count(), 1);
-        leave(&query.dir, &item);
-        leave(&query.dir, &item);
+        leave(&query.dir, &task);
+        leave(&query.dir, &task);
         assert_eq!(fs::read_dir(&query.dir).expect("dir").count(), 0);
     }
 }

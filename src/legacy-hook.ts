@@ -5,7 +5,7 @@
  * No imports: it runs on every tool call of such a workspace.
  */
 
-const GONE = "the TypeScript hooks were removed; relaunch this workspace so its settings call ob-hook (ob-hook is missing or rust.hook is off: there are no hooks)";
+const GONE = "the TypeScript hooks were removed; relaunch this workspace so its settings call ob-hook (ob-hook is missing: there are no hooks)";
 
 /** Set on the `ob` child so an `ob` that hands the call back here cannot start another. */
 const FORWARDED = "OVERBRIDGE_LEGACY_HOOK";

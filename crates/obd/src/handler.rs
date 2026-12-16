@@ -37,7 +37,7 @@ pub struct Core {
     pub events: Events,
     /// The TS server behind this daemon; none means obd answers alone (the sidecar).
     pub upstream: Option<Upstream>,
-    /// The PR list refresh, once obd can answer it; until then (or with `rust.server` off) the TS server does.
+    /// The PR list refresh; the TS server answers when obd has no service.
     prlist: OnceLock<PrListHandle>,
     /// The mention scan, once obd can answer it (it shares the PR list refresh's client).
     silence: OnceLock<SilenceHandle>,

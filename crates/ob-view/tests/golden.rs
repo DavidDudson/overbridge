@@ -1,4 +1,4 @@
-//! Every input in `proto/fixtures/gui-input` (recorded from the TypeScript samples by `tools/gui-fixtures.ts`) goes through the
+//! Every input in `proto/fixtures/gui-input` (frozen from the TypeScript samples, now `test/helpers/gui-samples.ts`) goes through the
 //! Rust builder and must equal the model `src/gui-model.ts` built from it, `proto/fixtures/gui/<same name>.json`.
 
 use ob_proto::gui::{Agent, Prs, Requests, Review, Sidebar, Top, Turns, Worklist};

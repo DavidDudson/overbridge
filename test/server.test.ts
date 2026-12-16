@@ -10,7 +10,7 @@ import type { ServerStatus } from "../src/server-cmd";
 import { withState } from "../src/state";
 import { createEvents } from "../src/server-events";
 import type { ViewReaders } from "../src/gui-views";
-import { GUI_SAMPLES as S } from "../tools/gui-fixtures";
+import { GUI_SAMPLES as S } from "./helpers/gui-samples";
 import { BUILD_HEADER, call, claimStart, holdTracker, notifyRefresh, pidFile, releaseServerFiles, ServerHold, serverHold, serveStem, socketPath, spawnObd, START_LOCK_MS, startServer, takePidFile, VERSION_HEADER } from "../src/server-net";
 import { pidAlive } from "../src/proc";
 import type { TopCache } from "../src/top";
@@ -411,23 +411,19 @@ describe("server files behind obd", () => {
     expect(socketPath(`/${"d".repeat(120)}`)).toMatch(/overbridge-\d+-[0-9a-f]{12}\.sock$/);
   });
 
-  test("the server serves under server-ts only with rust.server on, no kill switch and obd installed", () => {
+  test("the server serves under server-ts only when obd is installed", () => {
     const saved = { bin: process.env.OVERBRIDGE_OBD_BIN };
 
     try {
       process.env.OVERBRIDGE_OBD_BIN = "/bin/obd";
-      expect(serveStem("off", {})).toBe("server");
-      expect(serveStem("shadow", {})).toBe("server");
-      expect(serveStem("on", {})).toBe("server-ts");
-      expect(serveStem("on", { OVERBRIDGE_NO_RUST: "1" })).toBe("server");
-      expect(serveStem("on", { OVERBRIDGE_NO_RUST: "0" })).toBe("server-ts");
+      expect(serveStem()).toBe("server-ts");
       process.env.OVERBRIDGE_OBD_BIN = "";
-      // no obd on the PATH either: the rollback keeps the TS server on server.sock
+      // no obd on the PATH either: the TS server stays on server.sock
       const path = process.env.PATH;
       process.env.PATH = "";
 
       try {
-        expect(serveStem("on", {})).toBe("server");
+        expect(serveStem()).toBe("server");
       } finally {
         if (path === undefined) delete process.env.PATH;
         else process.env.PATH = path;

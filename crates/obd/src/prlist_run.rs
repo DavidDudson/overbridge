@@ -24,7 +24,7 @@ use crate::files::meta_dir;
 use crate::handler::{Core, Reply};
 use crate::prlist_files::{drop_hints, gate_lookup, take_hints};
 use crate::silence_run::SilenceHandle;
-use crate::webhook_run::{github_orgs, server_on};
+use crate::webhook_run::github_orgs;
 
 /// How long the TS server may take to drop its caches for the PRs a notification named.
 const INVALIDATE_LIMIT: Duration = Duration::from_millis(800);
@@ -47,20 +47,21 @@ pub fn is_route(path: &str) -> bool {
 #[must_use]
 pub fn force_of(query: Option<&str>) -> bool {
     query
-        .and_then(|item| {
-            item.split('&')
-                .find_map(|entry| entry.strip_prefix("force="))
+        .and_then(|queue| {
+            queue
+                .split('&')
+                .find_map(|pred| pred.strip_prefix("force="))
         })
         .is_some_and(|value| value == "1")
 }
 
 fn encode(text: &str) -> String {
     text.bytes()
-        .map(|right| match right {
+        .map(|second| match second {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                char::from(right).to_string()
+                char::from(second).to_string()
             }
-            _ => format!("%{right:02X}"),
+            _ => format!("%{second:02X}"),
         })
         .collect()
 }
@@ -124,12 +125,12 @@ impl<Item> LiveDeps<Item> {
         }
     }
 
-    fn setting<Ret>(&self, read: impl FnOnce(&Value) -> Option<Ret>) -> Option<Ret> {
+    fn setting<Setting>(&self, read: impl FnOnce(&Value) -> Option<Setting>) -> Option<Setting> {
         read(self.layers()?.to_json())
     }
 
     fn webhooks_on(&self) -> bool {
-        self.setting(|inner| inner.pointer("/watch/webhooks/enabled")?.as_bool())
+        self.setting(|jdx| jdx.pointer("/watch/webhooks/enabled")?.as_bool())
             .unwrap_or(false)
     }
 }
@@ -164,7 +165,7 @@ impl<Item: GraphQl + NotifSource> LiveDeps<Item> {
 
 impl<Item: GraphQl + NotifSource> PrListDeps for LiveDeps<Item> {
     fn orgs(&self) -> Vec<String> {
-        self.setting(|inner| Some(github_orgs(inner)))
+        self.setting(|jdx| Some(github_orgs(jdx)))
             .unwrap_or_default()
     }
 
@@ -189,13 +190,13 @@ impl<Item: GraphQl + NotifSource> PrListDeps for LiveDeps<Item> {
     }
 
     fn conditional_poll(&self) -> bool {
-        self.setting(|inner| inner.pointer("/watch/conditionalPoll")?.as_bool())
+        self.setting(|jdx| jdx.pointer("/watch/conditionalPoll")?.as_bool())
             .unwrap_or(true)
     }
 
     fn reconcile_ms(&self) -> u64 {
         minutes_ms(
-            self.setting(|inner| inner.pointer("/watch/reconcileMinutes")?.as_f64())
+            self.setting(|jdx| jdx.pointer("/watch/reconcileMinutes")?.as_f64())
                 .unwrap_or(DEFAULT_RECONCILE_MINUTES),
         )
     }
@@ -228,8 +229,8 @@ impl<Item: GraphQl + NotifSource> PrListDeps for LiveDeps<Item> {
         Ok(login)
     }
 
-    async fn probe(&self, item: &str, forced: bool) -> Result<Probe, String> {
-        read_probe(&self.gh, item, forced).await
+    async fn probe(&self, queue: &str, forced: bool) -> Result<Probe, String> {
+        read_probe(&self.gh, queue, forced).await
     }
 
     async fn notifs(
@@ -358,17 +359,12 @@ pub async fn answer(
     Some(Reply::json(status, &body))
 }
 
-/// Build the service and give it to the daemon: obd fronts the TS server and `rust.server` is `on`. Anything else (or a token
-/// that cannot be read) leaves the route with the TS server, which is the rollback.
+/// Build the service and give it to the daemon: obd fronts the TS server. A token
+/// that cannot be read leaves the route with the TS server.
 pub async fn install(cfg: Config, core: Arc<Core>) {
     let Some(up) = core.upstream.as_ref().map(|unit| unit.sock.clone()) else {
         return;
     };
-    let file = cfg.root.join(ROOT_CONFIG_FILE);
-    let on = ob_config::load_root_layers(&file).is_ok_and(|line| server_on(line.to_json()));
-    if !on {
-        return;
-    }
     let gate = Arc::new(RateGate::new(system_clock()));
     let gh = match GhClient::connect(ClientConfig::default(), Arc::clone(&gate)).await {
         Ok(gh) => gh,

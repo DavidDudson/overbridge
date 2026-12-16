@@ -79,7 +79,7 @@ fn slug_from_url(url: &str) -> Option<String> {
             Some(num) if !num.is_empty() => num,
             _ => name,
         };
-        let word = |string: &str| !string.is_empty() && string.chars().all(is_word_char);
+        let word = |state: &str| !state.is_empty() && state.chars().all(is_word_char);
 
         (word(owner) && word(name)).then(|| format!("{owner}/{name}"))
     })
@@ -87,10 +87,10 @@ fn slug_from_url(url: &str) -> Option<String> {
 
 /// `/^[\w.-]+\/[\w.-]+$/`.
 fn is_slug(text: &str) -> bool {
-    text.split_once('/').is_some_and(|(arg, byte)| {
-        let word = |string: &str| !string.is_empty() && string.chars().all(is_word_char);
+    text.split_once('/').is_some_and(|(arg, second)| {
+        let word = |state: &str| !state.is_empty() && state.chars().all(is_word_char);
 
-        word(arg) && word(byte)
+        word(arg) && word(second)
     })
 }
 
@@ -146,7 +146,7 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
         let project = match pm
             .worklist_project
             .as_deref()
-            .filter(|part| !part.is_empty())
+            .filter(|pred| !pred.is_empty())
         {
             Some(spec) => {
                 let parsed = parse_project(spec, owner, pm.statuses.as_deref());
@@ -177,7 +177,7 @@ fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail
                 .map(|(result, _)| result.repo.clone())
                 .collect(),
             filter,
-            site: site.filter(|string| !string.is_empty()),
+            site: site.filter(|state| !state.is_empty()),
         });
     }
     cannot.extend(bad);
@@ -190,11 +190,11 @@ fn filter_by_org(sources: Vec<Source>, orgs: &[String]) -> Vec<Source> {
     if orgs.is_empty() {
         return sources;
     }
-    let owners: HashSet<String> = orgs.iter().map(|obj| obj.to_lowercase()).collect();
+    let owners: HashSet<String> = orgs.iter().map(|opts| opts.to_lowercase()).collect();
 
     sources
         .into_iter()
-        .filter(|string| match string {
+        .filter(|state| match state {
             Source::Github { slug, .. } => {
                 owners.contains(&slug.split('/').next().unwrap_or("").to_lowercase())
             }
@@ -212,8 +212,8 @@ struct Read {
 }
 
 /// `readSource`: a source that fails adds a note and no rows.
-fn read_source(ctx: &Ctx<'_>, string: &Source) -> Result<Read, Fail> {
-    let rows: Rows = match string {
+fn read_source(ctx: &Ctx<'_>, state: &Source) -> Result<Read, Fail> {
+    let rows: Rows = match state {
         Source::Github {
             repo,
             slug,
@@ -221,7 +221,7 @@ fn read_source(ctx: &Ctx<'_>, string: &Source) -> Result<Read, Fail> {
             scope,
             project,
         } => match project {
-            Some(part) => project_rows(ctx, part, slug, repo, columns),
+            Some(pred) => project_rows(ctx, pred, slug, repo, columns),
             None => github_rows(ctx, slug, repo, columns, scope.unwrap_or(Scope::Assigned)),
         },
         Source::Jira {
@@ -242,10 +242,10 @@ fn read_source(ctx: &Ctx<'_>, string: &Source) -> Result<Read, Fail> {
             rows: Vec::new(),
             notes: vec![format!(
                 "{}: {}",
-                string.name(),
+                state.name(),
                 why.lines().next().unwrap_or("")
             )],
-            failed: match string {
+            failed: match state {
                 Source::Github { repo, .. } => vec![repo.clone()],
                 Source::Jira { repos, .. } => repos.clone(),
             },
@@ -255,25 +255,25 @@ fn read_source(ctx: &Ctx<'_>, string: &Source) -> Result<Read, Fail> {
 
 /// `isWorkRow`: every field present has its type.
 fn is_work_row(value: &Value) -> bool {
-    let Some(obj) = value.as_object() else {
+    let Some(opts) = value.as_object() else {
         return false;
     };
-    let text = |key_k: &str| obj.get(key_k).is_some_and(Value::is_string);
+    let text = |key_k: &str| opts.get(key_k).is_some_and(Value::is_string);
     let strings = |value: &Value| {
         value
             .as_array()
             .is_some_and(|arg| arg.iter().all(Value::is_string))
     };
-    let listed = |key_k: &str| obj.get(key_k).is_some_and(strings);
-    let optional = |key_k: &str, check: &dyn Fn(&Value) -> bool| obj.get(key_k).is_none_or(check);
+    let listed = |key_k: &str| opts.get(key_k).is_some_and(strings);
+    let optional = |key_k: &str, check: &dyn Fn(&Value) -> bool| opts.get(key_k).is_none_or(check);
 
     ["repo", "id", "title", "url", "updatedAt"]
         .iter()
         .all(|key_k| text(key_k))
-        && obj
+        && opts
             .get("status")
             .and_then(Value::as_str)
-            .is_some_and(|string| ["todo", "in-progress", "blocked", "done"].contains(&string))
+            .is_some_and(|state| ["todo", "in-progress", "blocked", "done"].contains(&state))
         && listed("blockedBy")
         && listed("labels")
         && optional("repos", &strings)
@@ -288,7 +288,7 @@ fn has_float(value: &Value) -> bool {
     match value {
         Value::Number(num) => !(num.is_i64() || num.is_u64()),
         Value::Array(arg) => arg.iter().any(has_float),
-        Value::Object(obj) => obj.values().any(has_float),
+        Value::Object(opts) => opts.values().any(has_float),
         _ => false,
     }
 }
@@ -298,10 +298,10 @@ fn previous_rows(path: &Path) -> Result<Vec<Value>, Fail> {
     let Ok(text) = std::fs::read_to_string(path) else {
         return Ok(Vec::new());
     };
-    let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(&text) else {
+    let Ok(Value::Object(opts)) = serde_json::from_str::<Value>(&text) else {
         return Ok(Vec::new());
     };
-    let (Some(Value::Array(rows)), Some(Value::Array(_))) = (obj.get("rows"), obj.get("notes"))
+    let (Some(Value::Array(rows)), Some(Value::Array(_))) = (opts.get("rows"), opts.get("notes"))
     else {
         return Ok(Vec::new());
     };
@@ -332,7 +332,7 @@ fn keep_last_good(previous: Vec<Value>, fresh: Vec<Value>, failed: &[String]) ->
     rows.extend(previous.into_iter().filter(|result| {
         let repo = result.get("repo").and_then(Value::as_str).unwrap_or("");
 
-        failed.iter().any(|handle| handle == repo) && !have.contains(&row_key(result))
+        failed.iter().any(|func| func == repo) && !have.contains(&row_key(result))
     }));
 
     rows
@@ -355,8 +355,8 @@ fn object<'a>(value: &'a Value, key: &str) -> Option<&'a serde_json::Map<String,
 }
 
 /// A string member that is not empty: TypeScript tests these for truthiness.
-fn text_of(obj: &serde_json::Map<String, Value>, key: &str) -> Option<String> {
-    obj.get(key).and_then(Value::as_str).map(str::to_owned)
+fn text_of(opts: &serde_json::Map<String, Value>, key: &str) -> Option<String> {
+    opts.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
 fn pm_of(config: &Value) -> Option<Pm> {
@@ -367,14 +367,14 @@ fn pm_of(config: &Value) -> Option<Pm> {
         project: text_of(pm, "project")?,
         url: text_of(pm, "url"),
         jql: text_of(pm, "worklistJql"),
-        scope: text_of(pm, "worklistScope").and_then(|string| Scope::parse(&string)),
+        scope: text_of(pm, "worklistScope").and_then(|state| Scope::parse(&state)),
         worklist_project: text_of(pm, "worklistProject"),
         statuses: pm
             .get("worklistStatuses")
             .and_then(Value::as_array)
             .map(|arg| {
                 arg.iter()
-                    .filter_map(|string| string.as_str().map(str::to_owned))
+                    .filter_map(|state| state.as_str().map(str::to_owned))
                     .collect()
             }),
     })
@@ -387,6 +387,7 @@ fn committed(
     branch: &str,
     name: &str,
     layers: &RootLayers,
+    owner: Option<&str>,
 ) -> Result<Result<Value, String>, Fail> {
     let file = format!("{name}:overbridge.yml");
     let raw = match git.show(bare, &format!("origin/{branch}:overbridge.yml")) {
@@ -397,7 +398,7 @@ fn committed(
         None => None,
     };
 
-    match resolve_config(raw.as_ref(), Some(name), &file, layers, None) {
+    match resolve_config(raw.as_ref(), Some(name), &file, layers, owner) {
         Ok(config) => Ok(Ok(config)),
         Err(ConfigError::Rejected(why)) => Ok(Err(why.lines().next().unwrap_or("").to_owned())),
         Err(_) => Err(Fail::Unsupported),
@@ -407,7 +408,7 @@ fn committed(
 /// `planWorklist`: the reads a refresh makes, and the notes for repos whose config cannot be read.
 fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
     let text = match std::fs::read_to_string(env.root.join("repos.toml")) {
-        Ok(item) => item,
+        Ok(ticket) => ticket,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(_) => return Err(Fail::Unsupported),
     };
@@ -417,20 +418,12 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
         .ok_or(Fail::Unsupported)?;
     let json = layers.to_json();
 
-    // an owner layer applies by the repo's remote, which this does not read
-    if json
-        .get("owners")
-        .and_then(Value::as_object)
-        .is_none_or(|obj| !obj.is_empty())
-    {
-        return Err(Fail::Unsupported);
-    }
     let orgs: Vec<String> = json
         .get("githubOrgs")
         .and_then(Value::as_array)
         .ok_or(Fail::Unsupported)?
         .iter()
-        .map(|obj| obj.as_str().map(str::to_owned).ok_or(Fail::Unsupported))
+        .map(|opts| opts.as_str().map(str::to_owned).ok_or(Fail::Unsupported))
         .collect::<Result<_, _>>()?;
     let mut boards = Vec::new();
     let mut notes = Vec::new();
@@ -445,17 +438,19 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
                 .ok_or(Fail::Unsupported)?;
 
             // JavaScript lists keys that are array indexes first
-            if name.bytes().all(|byte| byte.is_ascii_digit()) {
+            if name.bytes().all(|second| second.is_ascii_digit()) {
                 return Err(Fail::Unsupported);
             }
             let bare = env.root.join(".bare").join(format!("{name}.git"));
             let branch = match spec.get("default_branch") {
-                Some(toml::Value::String(byte)) if !byte.is_empty() => Some(byte.clone()),
+                Some(toml::Value::String(second)) if !second.is_empty() => Some(second.clone()),
                 _ => git.symbolic_head(&bare),
             }
             .ok_or(Fail::Unsupported)?;
 
-            match committed(git, &bare, &branch, name, &layers)? {
+            let owner = crate::repos::owner_of(env, &layers, name).ok_or(Fail::Unsupported)?;
+
+            match committed(git, &bare, &branch, name, &layers, owner.as_deref())? {
                 Ok(config) => boards.push(RepoBoard {
                     repo: name.clone(),
                     url: url.to_owned(),
@@ -485,7 +480,7 @@ fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<Stri
     let (sources, plan_notes) = plan(env, git)?;
     let mut read = Read::default();
     let needs = |program: &str| {
-        sources.iter().any(|string| match string {
+        sources.iter().any(|state| match state {
             Source::Github { .. } => program == "gh",
             Source::Jira { .. } => program == "jira",
         })
@@ -493,13 +488,13 @@ fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<Stri
 
     if ["gh", "jira"]
         .iter()
-        .any(|part| needs(part) && !ctx.runner.available(part))
+        .any(|pred| needs(pred) && !ctx.runner.available(pred))
     {
         return Err(Fail::Unsupported);
     }
 
-    for string in &sources {
-        let result = read_source(ctx, string)?;
+    for state in &sources {
+        let result = read_source(ctx, state)?;
 
         read.rows.extend(result.rows);
         read.notes.extend(result.notes);
@@ -651,11 +646,11 @@ mod tests {
 
     #[test]
     fn a_bad_worklist_project_adds_a_note_and_reads_the_issues() {
-        let mut part = pm("github", "x");
+        let mut pred = pm("github", "x");
 
-        part.worklist_project = Some("acme/two".to_owned());
+        pred.worklist_project = Some("acme/two".to_owned());
         let (sources, notes) =
-            board_sources(&[board("a", "git@github.com:acme/a.git", part)]).unwrap();
+            board_sources(&[board("a", "git@github.com:acme/a.git", pred)]).unwrap();
 
         assert_eq!(notes, vec!["a: bad worklist-project acme/two"]);
         assert_eq!(sources.len(), 1);

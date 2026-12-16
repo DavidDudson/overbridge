@@ -188,6 +188,6 @@ mod tests {
         let (arg, byte) = (uuid().unwrap(), uuid().unwrap());
         assert_eq!(arg.len(), 36);
         assert_eq!(arg.chars().nth(14), Some('4'));
-        assert!(arg != byte, "two uuids: {arg}");
+        assert!(arg != byte, "two uuids differ");
     }
 }

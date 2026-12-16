@@ -1983,9 +1983,11 @@ dependencies = [
  "ob-mcp",
  "ob-testkit",
  "ob-work",
+ "obd-client",
  "predicates",
  "pretty_assertions",
  "rstest",
+ "rustix",
  "serde_json",
  "tempfile",
 ]
@@ -2043,6 +2045,7 @@ dependencies = [
  "ob-fs",
  "ob-git",
  "ob-meter",
+ "ob-prlist",
  "pretty_assertions",
  "regress",
  "rstest",
@@ -2059,7 +2062,9 @@ dependencies = [
  "regex",
  "serde-saphyr",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
+ "toml",
 ]
 
 [[package]]
@@ -2088,6 +2093,7 @@ version = "0.0.0"
 dependencies = [
  "jiff",
  "ob-fs",
+ "ob-prlist",
  "pretty_assertions",
  "regex",
  "reqwest",
@@ -2238,6 +2244,16 @@ dependencies = [
  "pretty_assertions",
  "rstest",
  "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "ob-prlist"
+version = "0.0.0"
+dependencies = [
+ "pretty_assertions",
+ "regex",
  "serde_json",
  "tempfile",
 ]
@@ -2397,10 +2413,12 @@ dependencies = [
  "ob-cli",
  "ob-config",
  "ob-fs",
+ "ob-gh",
  "pretty_assertions",
  "rstest",
  "serde_json",
  "tempfile",
+ "tokio",
  "toml",
 ]
 
@@ -2423,6 +2441,7 @@ dependencies = [
  "ob-job",
  "ob-meter",
  "ob-mux",
+ "ob-prlist",
  "ob-proc",
  "ob-proto",
  "ob-pty",

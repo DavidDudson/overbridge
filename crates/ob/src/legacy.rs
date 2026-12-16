@@ -2,9 +2,9 @@
 //!
 //! The hooks run in Rust (`ob-hook`), so these only say how to get them. The guard blocks (it never fails open); the
 //! recorder says the same and lets the call through.
-//! Nothing here reads the config or the environment, so the kill switch cannot reach it.
+//! Nothing here reads the config or the environment.
 
-const GONE: &str = "the TypeScript hooks were removed; relaunch this workspace so its settings call ob-hook (ob-hook is missing or rust.hook is off: there are no hooks)";
+const GONE: &str = "the TypeScript hooks were removed; relaunch this workspace so its settings call ob-hook (ob-hook is missing: there are no hooks)";
 
 /// The words after `guard` that are the TypeScript proposal commands, not the hook.
 pub const GUARD_SUBCOMMANDS: &[&str] = &["propose", "draft", "ls", "show", "apply", "reject"];

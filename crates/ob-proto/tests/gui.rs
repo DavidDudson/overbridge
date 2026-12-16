@@ -1,4 +1,4 @@
-//! The GUI fixtures in `proto/fixtures/gui` (recorded from `src/gui-model.ts` by `tools/gui-fixtures.ts`) must parse as
+//! The GUI fixtures in `proto/fixtures/gui` (frozen from `src/gui-model.ts`, edited by hand since) must parse as
 //! the Rust view models and write back unchanged.
 
 use ob_proto::gui::{

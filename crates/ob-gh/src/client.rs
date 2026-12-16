@@ -1,5 +1,6 @@
 //! One pooled HTTP client for GitHub's GraphQL and REST APIs, behind the [`RateGate`].
 
+pub use ob_prlist::RestReply;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -76,28 +77,6 @@ pub enum GhError {
     Token(String),
 }
 
-/// A REST reply, read whatever its status (a conditional read answers 304).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RestReply {
-    /// HTTP status.
-    pub status: u16,
-    /// Header names lowercased, in the order received.
-    pub headers: Vec<(String, String)>,
-    /// The body text.
-    pub body: String,
-}
-
-impl RestReply {
-    /// The first header named `name` (any case).
-    #[must_use]
-    pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.as_str())
-    }
-}
-
 /// What the client has spent, for the job meter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClientStats {
@@ -154,7 +133,7 @@ async fn gh_auth_token(timeout: Duration) -> Result<String, GhError> {
         .await
         .ok()
         .ok_or_else(|| GhError::Token("gh auth token timed out".into()))?
-        .map_err(|err| GhError::Token(err.to_string()))?;
+        .map_err(|entry| GhError::Token(entry.to_string()))?;
     let token = String::from_utf8_lossy(&out.stdout).trim().to_owned();
     if out.status.success() && !token.is_empty() {
         Ok(token)
@@ -173,7 +152,7 @@ impl GhClient {
     pub async fn connect(config: ClientConfig, gate: Arc<RateGate>) -> Result<Self, GhError> {
         let gh_spawns = AtomicU64::new(0);
         let token = match config.token {
-            Token::Fixed(fixed) => fixed,
+            Token::Fixed(ticket) => ticket,
             Token::GhCli => {
                 let token = gh_auth_token(config.request_timeout).await;
                 gh_spawns.fetch_add(1, Ordering::Relaxed);
@@ -190,7 +169,7 @@ impl GhClient {
             .http2_keep_alive_timeout(Duration::from_secs(10))
             .http2_keep_alive_while_idle(true)
             .build()
-            .map_err(|err| GhError::Transport(err.to_string()))?;
+            .map_err(|entry| GhError::Transport(entry.to_string()))?;
         Ok(Self {
             inner: Arc::new(Inner {
                 http,
@@ -224,19 +203,17 @@ impl GhClient {
             .bearer_auth(&self.inner.token)
             .send()
             .await
-            .map_err(|err| GhError::Transport(err.to_string()))?;
+            .map_err(|entry| GhError::Transport(entry.to_string()))?;
         let status = res.status().as_u16();
         let headers = res
             .headers()
             .iter()
-            .filter_map(|(key, value)| {
-                Some((key.as_str().to_owned(), value.to_str().ok()?.to_owned()))
-            })
+            .filter_map(|(key, val)| Some((key.as_str().to_owned(), val.to_str().ok()?.to_owned())))
             .collect();
         let body = res
             .text()
             .await
-            .map_err(|err| GhError::Transport(err.to_string()))?;
+            .map_err(|entry| GhError::Transport(entry.to_string()))?;
         Ok(Raw {
             status,
             headers,
@@ -252,7 +229,7 @@ impl GhClient {
             _ => gate.message(),
         };
         match message {
-            Some(message) if !(forced && gate.allow_forced()) => Err(GhError::Paused(message)),
+            Some(msg) if !(forced && gate.allow_forced()) => Err(GhError::Paused(msg)),
             _ => Ok(()),
         }
     }
@@ -280,7 +257,7 @@ impl GhClient {
             raw.headers
                 .iter()
                 .find(|(key, _)| key == name)
-                .and_then(|(_, value)| value.parse::<u64>().ok())
+                .and_then(|(_, val)| val.parse::<u64>().ok())
         };
         if let (Some(left), Some(reset)) =
             (find("x-ratelimit-remaining"), find("x-ratelimit-reset"))
@@ -320,7 +297,7 @@ impl GhClient {
             });
         }
         let value: Value =
-            serde_json::from_str(&raw.body).map_err(|err| GhError::Parse(err.to_string()))?;
+            serde_json::from_str(&raw.body).map_err(|entry| GhError::Parse(entry.to_string()))?;
         if let Some(rate) = value.pointer("/data/rateLimit")
             && let (Some(left), Some(reset)) = (
                 rate.get("remaining").and_then(Value::as_u64),
@@ -336,7 +313,7 @@ impl GhClient {
             Some(errors) if !has_data && !errors.is_empty() => {
                 let first = errors
                     .first()
-                    .and_then(|error| error.get("message"))
+                    .and_then(|entry| entry.get("message"))
                     .and_then(Value::as_str);
                 Err(GhError::GraphQl(
                     first.unwrap_or("unknown error").to_owned(),
@@ -363,8 +340,8 @@ impl GhClient {
             .http
             .get(format!("{}{path}", self.inner.base))
             .header("accept", "application/vnd.github+json");
-        for (key, value) in headers {
-            req = req.header(*key, *value);
+        for (key, val) in headers {
+            req = req.header(*key, *val);
         }
         let raw = self.send(req).await?;
         if let Some(limited) = self.observe(&raw, RateBudget::Core).await {
@@ -392,8 +369,8 @@ impl GhClient {
             .post(format!("{}/graphql", self.inner.base))
             .json(&json!({ "query": RATE_LIMIT_QUERY }));
         let raw = self.send(req).await.ok()?;
-        let value: Value = serde_json::from_str(&raw.body).ok()?;
-        let rate = value.pointer("/data/rateLimit")?;
+        let val: Value = serde_json::from_str(&raw.body).ok()?;
+        let rate = val.pointer("/data/rateLimit")?;
         (rate.get("remaining")?.as_u64()? == 0)
             .then(|| parse_utc(rate.get("resetAt")?.as_str()?))
             .flatten()
@@ -405,17 +382,16 @@ impl GhClient {
             .http
             .get(format!("{}/rate_limit", self.inner.base));
         let raw = self.send(req).await.ok()?;
-        let value: Value = serde_json::from_str(&raw.body).ok()?;
-        value
-            .get("resources")?
+        let val: Value = serde_json::from_str(&raw.body).ok()?;
+        val.get("resources")?
             .as_object()?
             .iter()
             .filter(|(name, _)| name.as_str() != "graphql")
-            .filter(|(_, node)| node.get("remaining").and_then(Value::as_u64) == Some(0))
-            .filter_map(|(_, node)| node.get("reset")?.as_u64())
-            .filter(|&text| text > 0)
+            .filter(|(_, result)| result.get("remaining").and_then(Value::as_u64) == Some(0))
+            .filter_map(|(_, result)| result.get("reset")?.as_u64())
+            .filter(|&state| state > 0)
             .min()
-            .map(|text| text * 1000)
+            .map(|state| state * 1000)
     }
 }
 
@@ -450,17 +426,17 @@ mod tests {
     async fn a_burst_of_reads_shares_one_connection_and_spawns_no_gh() {
         let stub = Stub::start(|_| ok_data()).await;
         let now = Arc::new(AtomicU64::new(1));
-        let gh_client = client(&stub, gate(&now)).await;
+        let ch = client(&stub, gate(&now)).await;
         for _ in 0..20 {
-            let value = gh_client
+            let val = ch
                 .graphql("query{viewer{login}}", &json!({}), false)
                 .await
                 .unwrap();
-            assert_eq!(value["data"]["viewer"]["login"], "a");
+            assert_eq!(val["data"]["viewer"]["login"], "a");
         }
         assert_eq!(stub.connections(), 1);
         assert_eq!(
-            gh_client.stats(),
+            ch.stats(),
             ClientStats {
                 requests: 20,
                 gh_spawns: 0
@@ -474,10 +450,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_rate_limit_pauses_reads_until_the_reset_github_reports() {
-        let stub = Stub::start(|request| {
-            if request.path == "/rate_limit" {
+        let stub = Stub::start(|result| {
+            if result.path == "/rate_limit" {
                 Reply::json(200, &format!(r#"{{"resources":{{"core":{{"remaining":0,"reset":{RESET_S}}},"graphql":{{"remaining":9,"reset":1}}}}}}"#))
-            } else if request.body.contains("rateLimit{remaining") {
+            } else if result.body.contains("rateLimit{remaining") {
                 Reply::json(200, r#"{"data":{"rateLimit":{"remaining":0,"resetAt":"2030-01-01T00:00:00Z"}}}"#)
             } else {
                 Reply::json(403, r#"{"message":"API rate limit exceeded for user ID 1"}"#)
@@ -485,19 +461,13 @@ mod tests {
         })
         .await;
         let now = Arc::new(AtomicU64::new(RESET_S * 1000 - 600_000));
-        let rate_gate = gate(&now);
-        let gh_client = client(&stub, Arc::clone(&rate_gate)).await;
-        let err = gh_client
-            .graphql("query{x}", &json!({}), false)
-            .await
-            .unwrap_err();
+        let group = gate(&now);
+        let ch = client(&stub, Arc::clone(&group)).await;
+        let err = ch.graphql("query{x}", &json!({}), false).await.unwrap_err();
         assert!(matches!(err, GhError::RateLimited(_)), "{err:?}");
-        assert_eq!(rate_gate.stats().until_ms, Some(RESET_S * 1000));
+        assert_eq!(group.stats().until_ms, Some(RESET_S * 1000));
         let sent = stub.requests().len();
-        let err = gh_client
-            .graphql("query{x}", &json!({}), false)
-            .await
-            .unwrap_err();
+        let err = ch.graphql("query{x}", &json!({}), false).await.unwrap_err();
         assert!(matches!(err, GhError::Paused(_)), "{err:?}");
         assert_eq!(stub.requests().len(), sent);
     }
@@ -511,10 +481,10 @@ mod tests {
             )
         })
         .await;
-        let rate_gate = gate(&Arc::new(AtomicU64::new(1)));
-        let gh_client = client(&stub, Arc::clone(&rate_gate)).await;
-        gh_client.graphql("q", &json!({}), false).await.unwrap();
-        assert_eq!(rate_gate.message(), None);
+        let group = gate(&Arc::new(AtomicU64::new(1)));
+        let ch = client(&stub, Arc::clone(&group)).await;
+        ch.graphql("q", &json!({}), false).await.unwrap();
+        assert_eq!(group.message(), None);
     }
 
     #[tokio::test]
@@ -525,31 +495,28 @@ mod tests {
                 .with("x-ratelimit-reset", "4102444800")
         })
         .await;
-        let rate_gate = gate(&Arc::new(AtomicU64::new(1)));
-        let gh_client = client(&stub, Arc::clone(&rate_gate)).await;
-        gh_client
-            .rest_get("/notifications", &[], false)
-            .await
-            .unwrap();
-        assert_eq!(rate_gate.hold(300), None);
+        let group = gate(&Arc::new(AtomicU64::new(1)));
+        let ch = client(&stub, Arc::clone(&group)).await;
+        ch.rest_get("/notifications", &[], false).await.unwrap();
+        assert_eq!(group.hold(300), None);
     }
 
     #[tokio::test]
     async fn a_forced_read_gets_through_a_pause_once() {
         let stub = Stub::start(|_| Reply::json(403, "API rate limit exceeded")).await;
         let now = Arc::new(AtomicU64::new(1_000_000));
-        let gh_client = client(&stub, gate(&now)).await;
-        gh_client.graphql("q", &json!({}), false).await.unwrap_err();
-        let first = gh_client.graphql("q", &json!({}), true).await.unwrap_err();
-        let second = gh_client.graphql("q", &json!({}), true).await.unwrap_err();
+        let ch = client(&stub, gate(&now)).await;
+        ch.graphql("q", &json!({}), false).await.unwrap_err();
+        let first = ch.graphql("q", &json!({}), true).await.unwrap_err();
+        let second = ch.graphql("q", &json!({}), true).await.unwrap_err();
         assert!(matches!(first, GhError::RateLimited(_)), "{first:?}");
         assert!(matches!(second, GhError::Paused(_)), "{second:?}");
     }
 
     #[tokio::test]
     async fn graphql_errors_without_data_fail_and_partial_data_passes() {
-        let stub = Stub::start(|request| {
-            if request.body.contains("partial") {
+        let stub = Stub::start(|result| {
+            if result.body.contains("partial") {
                 Reply::json(
                     200,
                     r#"{"data":{"a":null},"errors":[{"message":"not found"}]}"#,
@@ -559,18 +526,12 @@ mod tests {
             }
         })
         .await;
-        let gh_client = client(&stub, gate(&Arc::new(AtomicU64::new(1)))).await;
+        let ch = client(&stub, gate(&Arc::new(AtomicU64::new(1)))).await;
         assert_eq!(
-            gh_client
-                .graphql("partial", &json!({}), false)
-                .await
-                .unwrap()["errors"][0]["message"],
+            ch.graphql("partial", &json!({}), false).await.unwrap()["errors"][0]["message"],
             "not found"
         );
-        let err = gh_client
-            .graphql("broken", &json!({}), false)
-            .await
-            .unwrap_err();
+        let err = ch.graphql("broken", &json!({}), false).await.unwrap_err();
         assert_eq!(err.to_string(), "GraphQL error: bad query");
     }
 
@@ -583,29 +544,26 @@ mod tests {
             )
         })
         .await;
-        let rate_gate = gate(&Arc::new(AtomicU64::new(1)));
-        let gh_client = client(&stub, Arc::clone(&rate_gate)).await;
-        gh_client.graphql("q", &json!({}), false).await.unwrap();
-        assert_eq!(rate_gate.hold(300).map(|hold| hold.hard), Some(false));
+        let group = gate(&Arc::new(AtomicU64::new(1)));
+        let ch = client(&stub, Arc::clone(&group)).await;
+        ch.graphql("q", &json!({}), false).await.unwrap();
+        assert_eq!(group.hold(300).map(|handle| handle.hard), Some(false));
     }
 
     #[tokio::test]
     async fn conditional_rest_reads_return_304_and_headers() {
-        let stub = Stub::start(|request| {
-            if request.header("if-none-match") == Some("\"e1\"") {
+        let stub = Stub::start(|result| {
+            if result.header("if-none-match") == Some("\"e1\"") {
                 Reply::json(304, "").with("x-poll-interval", "60")
             } else {
                 Reply::json(200, "[]").with("etag", "\"e1\"")
             }
         })
         .await;
-        let gh_client = client(&stub, gate(&Arc::new(AtomicU64::new(1)))).await;
-        let first = gh_client
-            .rest_get("/notifications", &[], false)
-            .await
-            .unwrap();
+        let ch = client(&stub, gate(&Arc::new(AtomicU64::new(1)))).await;
+        let first = ch.rest_get("/notifications", &[], false).await.unwrap();
         assert_eq!((first.status, first.header("ETag")), (200, Some("\"e1\"")));
-        let second = gh_client
+        let second = ch
             .rest_get("/notifications", &[("if-none-match", "\"e1\"")], false)
             .await
             .unwrap();
@@ -624,10 +582,10 @@ mod tests {
             request_timeout: Duration::from_millis(100),
             ..ClientConfig::default()
         };
-        let gh_client = GhClient::connect(config, gate(&Arc::new(AtomicU64::new(1))))
+        let ch = GhClient::connect(config, gate(&Arc::new(AtomicU64::new(1))))
             .await
             .unwrap();
-        let err = gh_client.graphql("q", &json!({}), false).await.unwrap_err();
+        let err = ch.graphql("q", &json!({}), false).await.unwrap_err();
         assert!(matches!(err, GhError::Transport(_)), "{err:?}");
     }
 }

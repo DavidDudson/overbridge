@@ -9,9 +9,9 @@ use serde::Deserialize;
 
 use crate::config::{ArchConfig, ExpectBudget};
 use crate::rules::layers::CrateInfo;
-use crate::rules::ratchet::Counted;
+use crate::rules::ratchet::{self, Counted};
 use crate::rules::{
-    budget, constructors, files, layers, manifest, modules, primitives, shape, visibility,
+    budget, constructors, errors, files, layers, manifest, modules, primitives, shape, visibility,
 };
 use crate::source::SourceFile;
 use crate::{Violation, XtaskError};
@@ -215,6 +215,47 @@ fn cycle_groups(root: &Path, scanned: &Scanned, krate: &str) -> Vec<Vec<String>>
     modules::cycles(&modules::graph(&src_dir(root, scanned, krate), files))
 }
 
+/// The sites of every error-shape family in one crate's non-test files, in `errors::FAMILIES` order.
+fn error_sites_of(src: &[SourceFile]) -> Vec<Vec<Violation>> {
+    let test_only = errors::test_only_modules(src);
+    errors::FAMILIES
+        .iter()
+        .map(|family| {
+            src.iter()
+                .filter(|func| !errors::is_test_file(&func.path, &test_only))
+                .flat_map(family.check)
+                .collect()
+        })
+        .collect()
+}
+
+/// Each error-shape family's per-crate site counts against its ceilings in `arch/arch.toml`.
+fn error_ceilings(
+    sites: &[Vec<(&CrateInfo, Vec<Violation>)>],
+    config: &ArchConfig,
+) -> Vec<Violation> {
+    let mut found = Vec::new();
+    for (family, per_crate) in errors::FAMILIES.iter().zip(sites) {
+        let counts: Vec<Counted<'_>> = per_crate
+            .iter()
+            .map(|(krate, found_here)| Counted {
+                krate: &krate.name,
+                manifest: &krate.manifest,
+                actual: found_here.len(),
+                detail: errors::detail(found_here),
+            })
+            .collect();
+        found.extend(ratchet::check(
+            (family.rule, family.stale),
+            family.what,
+            family.table,
+            &counts,
+            (family.ceilings)(config),
+        ));
+    }
+    found
+}
+
 /// Runs every rule over the workspace at `root`; the result is sorted by path and line.
 pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
     let mut scanned = scan(root)?;
@@ -222,6 +263,8 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
     let mut cycle_counts = Vec::new();
     let mut surfaces = Vec::new();
     let mut sizes = BTreeMap::new();
+    let mut error_sites: Vec<Vec<(&CrateInfo, Vec<Violation>)>> =
+        errors::FAMILIES.iter().map(|_| Vec::new()).collect();
     let groups: Vec<Vec<Vec<String>>> = scanned
         .crates
         .iter()
@@ -236,6 +279,9 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
             scanned.escapes.get(&krate.name).copied().unwrap_or(0),
             &scanned.budgets,
         ));
+        for (slot, sites) in error_sites.iter_mut().zip(error_sites_of(src)) {
+            slot.push((krate, sites));
+        }
         found.extend(shape::deref_newtype(src));
         for file in src {
             found.extend(shape::trait_size(
@@ -278,6 +324,7 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
         &scanned.config.trait_size,
     ));
     found.extend(modules::check(&cycle_counts, &scanned.config.module_cycles));
+    found.extend(error_ceilings(&error_sites, &scanned.config));
     let counted = |pick: fn(&(&CrateInfo, usize, usize)) -> usize| -> Vec<Counted<'_>> {
         surfaces
             .iter()

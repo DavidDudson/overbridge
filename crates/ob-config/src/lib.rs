@@ -2,7 +2,7 @@
 //!
 //! This is a port of `src/project-config.ts`. Values stay JSON (`serde_json::Value`) in the shape the TypeScript
 //! side produces, so a resolved config compares equal with the TS one and `config get` can walk it by key.
-//! `test/fixtures/config-corpus.json` (written by `tools/config-corpus.ts`) holds the TS outcome of every corpus
+//! `test/fixtures/config-corpus.json` (frozen from the TypeScript parser, edited by hand) holds the TS outcome of every corpus
 //! case; `tests/corpus.rs` replays it and requires the same config or the same error text.
 //!
 //! One thing is not judged here: a regular expression the `regex` crate rejects, which the JS engine may accept
@@ -10,6 +10,7 @@
 //! `src/request-policy.ts`. Those return [`ConfigError::Defer`] and the caller falls back to the TypeScript parser.
 
 mod error;
+mod gates;
 mod js;
 mod layering;
 mod problems;
@@ -17,6 +18,7 @@ mod repo;
 mod root;
 
 pub use error::ConfigError;
+pub use gates::{gate_lookup, registry};
 pub use js::Json;
 pub use layering::{get_config_value, overlay, resolve_config};
 pub use repo::{Options, validate_config};

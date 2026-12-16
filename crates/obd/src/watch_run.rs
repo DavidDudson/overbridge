@@ -28,7 +28,10 @@ use tokio::runtime::Handle;
 
 use crate::files::pid_alive;
 use crate::reclaim_run::iso;
+use crate::watch_facts::{agent_facts, claimed_cache, open_proposals, pending_wakes};
+use crate::watch_host::{claims_from_state, git_clean, live_mux_facts, system_git};
 use crate::watch_nudge::StackLayer;
+use crate::watch_stacks::{holder, repo_slugs, stack_facts};
 use crate::watch_tick::{
     AgentInfo, HeldContext, WATCH_ROWS_MAX_AGE_MS, WatchActs, WatchAgents, WatchPrs, WatchReport,
     WatchRepos, WatchRows, WatchStore, WsCache, watch_tick,
@@ -69,7 +72,7 @@ pub fn write_marker(meta: &Path, pid: u32, at: u64) {
 pub fn clear_marker(meta: &Path, pid: u32) {
     let ours = std::fs::read_to_string(marker_path(meta))
         .ok()
-        .and_then(|time| serde_json::from_str::<Value>(&time).ok())
+        .and_then(|ticket| serde_json::from_str::<Value>(&ticket).ok())
         .is_some_and(|value| value.get("pid").and_then(Value::as_u64) == Some(u64::from(pid)));
     if ours {
         let _removed = std::fs::remove_file(marker_path(meta));
@@ -79,8 +82,8 @@ pub fn clear_marker(meta: &Path, pid: u32) {
 fn epoch_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |item| {
-            u64::try_from(item.as_millis()).unwrap_or(u64::MAX)
+        .map_or(0, |data| {
+            u64::try_from(data.as_millis()).unwrap_or(u64::MAX)
         })
 }
 
@@ -171,6 +174,56 @@ pub struct Facts {
     stacks: BTreeMap<String, StackFacts>,
 }
 
+/// `watchFacts` of `src/watch-effect.ts`: the one snapshot a tick reads, as the JSON `Facts` deserializes. An error where TS throws
+/// (an unreadable root config or repo list, a cache that needs a workspace state lacks), so the beat fails as before.
+fn read_facts(meta: &Path) -> Result<Value, String> {
+    let root = meta.parent().ok_or("the meta dir has no parent")?;
+    let file = root.join(ob_config::ROOT_CONFIG_FILE);
+    let layers =
+        ob_config::load_root_layers(&file).map_err(|err| format!("{}: {err}", file.display()))?;
+    let cfg = layers.to_json();
+    let state: State = read_json(&meta.join("state.json"))
+        .ok()
+        .flatten()
+        .unwrap_or_else(fallback_state);
+    let mux = live_mux_facts(meta);
+    let wakes_on = cfg.pointer("/checkWake/enabled") == Some(&Value::Bool(true));
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |data| data.as_secs_f64() * 1000.0);
+    let alive = |pid: u32| pid_alive(pid);
+    let mut workspaces = serde_json::Map::new();
+    for ws in state.workspaces.keys() {
+        let cache = claimed_cache(meta, &state, ws)?;
+        workspaces.insert(
+            ws.clone(),
+            json!({
+                "agent": agent_facts(meta, ws, now, &alive),
+                "cache": cache,
+                "hasAgentPane": mux.has_agent_pane(ws),
+                "waitsOnChecks": wakes_on && pending_wakes(meta, ws) > 0,
+                "proposals": open_proposals(meta, ws),
+            }),
+        );
+    }
+    let claimed: BTreeSet<&str> = state
+        .workspaces
+        .values()
+        .flat_map(|writer| writer.repos.keys().map(String::as_str))
+        .collect();
+    Ok(json!({
+        "watch": cfg.get("watch").cloned().unwrap_or(Value::Null),
+        "githubOrgs": cfg.get("githubOrgs").cloned().unwrap_or_else(|| json!([])),
+        "reviewsOn": cfg.pointer("/reviewEnv/enabled") == Some(&Value::Bool(true)),
+        "wakesOn": wakes_on,
+        "inSession": mux.in_session,
+        "focused": mux.focused,
+        "workspaces": workspaces,
+        "repos": repo_slugs(root)?,
+        "stacks": stack_facts(root, claimed),
+    }))
+}
+
 /// What the daemon needs to run the watch.
 #[derive(Debug, Clone)]
 pub struct WatchRunner {
@@ -242,8 +295,8 @@ impl WatchStore for Port<'_> {
             LockPolicy::default(),
             &SystemPace,
             fallback_state,
-            |text: &mut State| {
-                change(text);
+            |text_s: &mut State| {
+                change(text_s);
                 Ok::<(), std::convert::Infallible>(())
             },
         );
@@ -270,8 +323,8 @@ impl WatchPrs for Port<'_> {
         let open: Vec<PrFacts> = list
             .rows
             .into_iter()
-            .filter_map(|reply| serde_json::from_value::<PrFacts>(reply).ok())
-            .filter(|reply| !reply.merged)
+            .filter_map(|row| serde_json::from_value::<PrFacts>(row).ok())
+            .filter(|row| !row.merged)
             .collect();
         Some(WatchRows {
             complete: open.len() < MAX_PAGE_SIZE,
@@ -280,7 +333,7 @@ impl WatchPrs for Port<'_> {
                 .facts
                 .github_orgs
                 .iter()
-                .map(|item| item.to_lowercase())
+                .map(|opts| opts.to_lowercase())
                 .collect(),
         })
     }
@@ -300,38 +353,43 @@ impl WatchPrs for Port<'_> {
         })
     }
     fn cache(&self, ws: &str) -> WsCache {
-        self.ws(ws).map_or_else(WsCache::default, |entry| WsCache {
-            prs_open: entry.cache.prs_open,
-            merged: entry.cache.merged == Some(true),
-            title: entry.cache.title.clone(),
+        self.ws(ws).map_or_else(WsCache::default, |writer| WsCache {
+            prs_open: writer.cache.prs_open,
+            merged: writer.cache.merged == Some(true),
+            title: writer.cache.title.clone(),
         })
     }
     fn open_proposals(&self, ws: &str) -> u64 {
-        self.ws(ws).map_or(0, |entry| entry.proposals)
+        self.ws(ws).map_or(0, |writer| writer.proposals)
     }
 }
 
 impl WatchAgents for Port<'_> {
     fn agent(&self, ws: &str) -> AgentInfo {
-        let left = self.ws(ws).map(|item| &item.agent);
+        let arg = self.ws(ws).map(|writer| &writer.agent);
         AgentInfo {
-            state: left
-                .and_then(|left| left.state.clone())
-                .and_then(|text| serde_json::from_value::<AgentState>(Value::String(text)).ok()),
-            at_ms: left.and_then(|left| left.at_ms),
-            turn_start_ms: left.and_then(|left| left.turn_start_ms),
+            state: arg.and_then(|arg| arg.state.clone()).and_then(|text_s| {
+                serde_json::from_value::<AgentState>(Value::String(text_s)).ok()
+            }),
+            at_ms: arg.and_then(|arg| arg.at_ms),
+            turn_start_ms: arg.and_then(|arg| arg.turn_start_ms),
         }
     }
     fn clean(&self, ws: &str) -> bool {
         // unreadable git means unsaved work may be there: never claim it clean
-        self.effect("clean", &json!({ "ws": ws }), READ_MS)
-            .is_ok_and(|value| value.as_bool() == Some(true))
+        let Some(root) = self.run.meta.parent() else {
+            return false;
+        };
+        let state: Option<Value> = read_json(&self.state_file()).ok().flatten();
+        state
+            .and_then(|text_s| claims_from_state(&text_s, root, ws))
+            .is_some_and(|claims| git_clean(&claims, &system_git()))
     }
     fn has_agent_pane(&self, ws: &str) -> bool {
-        self.ws(ws).is_none_or(|item| item.has_agent_pane)
+        self.ws(ws).is_none_or(|writer| writer.has_agent_pane)
     }
     fn waits_on_checks(&self, ws: &str) -> bool {
-        self.woken.contains(ws) || self.ws(ws).is_some_and(|item| item.waits_on_checks)
+        self.woken.contains(ws) || self.ws(ws).is_some_and(|writer| writer.waits_on_checks)
     }
     fn focused(&self) -> Option<String> {
         self.facts.focused.clone()
@@ -346,9 +404,10 @@ impl WatchRepos for Port<'_> {
         self.facts
             .repos
             .iter()
-            .find(|(_, text)| {
-                text.as_deref()
-                    .is_some_and(|text| text.eq_ignore_ascii_case(slug))
+            .find(|(_, text_s)| {
+                text_s
+                    .as_deref()
+                    .is_some_and(|text_s| text_s.eq_ignore_ascii_case(slug))
             })
             .map(|(name, _)| name.clone())
     }
@@ -356,12 +415,13 @@ impl WatchRepos for Port<'_> {
         self.facts
             .stacks
             .get(repo)
-            .and_then(|text| {
-                text.display
+            .and_then(|text_s| {
+                text_s
+                    .display
                     .iter()
-                    .find(|line| line.iter().any(|right| right == branch))
+                    .find(|left| left.iter().any(|second| second == branch))
             })
-            .filter(|line| line.len() > 1)
+            .filter(|left| left.len() > 1)
             .cloned()
             .unwrap_or_default()
     }
@@ -371,10 +431,10 @@ impl WatchRepos for Port<'_> {
             .get(repo)?
             .local
             .iter()
-            .find(|line| line.iter().any(|item| item.branch == branch))
-            .filter(|line| line.len() > 1)
-            .map(|line| {
-                line.iter()
+            .find(|left| left.iter().any(|item| item.branch == branch))
+            .filter(|left| left.len() > 1)
+            .map(|left| {
+                left.iter()
                     .map(|item| StackLayer {
                         branch: item.branch.clone(),
                         pr: item.pr,
@@ -383,18 +443,14 @@ impl WatchRepos for Port<'_> {
             })
     }
     fn holder(&self, repo: &str, branch: &str, pr: u64) -> Result<Option<String>, String> {
-        self.effect(
-            "holder",
-            &json!({ "repo": repo, "branch": branch, "pr": pr }),
-            READ_MS,
-        )
-        .map(|value| value.as_str().map(str::to_owned))
+        let root = self.run.meta.parent().ok_or("the meta dir has no parent")?;
+        holder(root, &self.state(), repo, branch, Some(pr))
     }
 }
 
 impl WatchActs for Port<'_> {
-    fn is_removing(&self, item: &WorkspaceState) -> bool {
-        let Some(removing) = &item.removing else {
+    fn is_removing(&self, writer: &WorkspaceState) -> bool {
+        let Some(removing) = &writer.removing else {
             return false;
         };
         if let Some(pid) = removing.pid {
@@ -449,8 +505,8 @@ fn exec_any(rt: &Handle, argv: &[String], ms: u64) -> String {
             .await
             .ok()
             .and_then(Result::ok)
-            .map_or_else(String::new, |item| {
-                String::from_utf8_lossy(&item.stdout).into_owned()
+            .map_or_else(String::new, |opts| {
+                String::from_utf8_lossy(&opts.stdout).into_owned()
             })
     })
 }
@@ -494,7 +550,9 @@ fn claim(run: &WatchRunner, now: u64, interval: u64) -> bool {
         LockPolicy::default(),
         &SystemPace,
         fallback_state,
-        |text: &mut State| Ok::<bool, std::convert::Infallible>(claim_watch(text, now, interval)),
+        |text_s: &mut State| {
+            Ok::<bool, std::convert::Infallible>(claim_watch(text_s, now, interval))
+        },
     );
     match done {
         Ok(taken) => taken,
@@ -515,8 +573,8 @@ fn take_flight(run: &WatchRunner) -> bool {
         LockPolicy::default(),
         &SystemPace,
         fallback_state,
-        |text: &mut State| {
-            Ok::<bool, std::convert::Infallible>(take_single_flight(text, pid, |holder| {
+        |text_s: &mut State| {
+            Ok::<bool, std::convert::Infallible>(take_single_flight(text_s, pid, |holder| {
                 u32::try_from(holder).is_ok_and(pid_alive)
             }))
         },
@@ -544,8 +602,8 @@ fn release_flight(run: &WatchRunner) {
         LockPolicy::default(),
         &SystemPace,
         fallback_state,
-        |text: &mut State| {
-            release_watch(text, pid);
+        |text_s: &mut State| {
+            release_watch(text_s, pid);
             Ok::<(), std::convert::Infallible>(())
         },
     );
@@ -592,13 +650,12 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
-                .filter_map(|item| item.as_str().map(str::to_owned))
+                .filter_map(|writer| writer.as_str().map(str::to_owned))
                 .collect();
         }
         Err(err) => tracing::warn!(error = err, "watch: the pre-tick extras failed"),
     }
-    match port
-        .effect("facts", &json!({}), READ_MS)
+    match read_facts(&run.meta)
         .and_then(|value| serde_json::from_value::<Facts>(value).map_err(|err| err.to_string()))
     {
         Ok(facts) => port.facts = facts,
@@ -628,7 +685,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     if let Err(err) = extra(&port, "post") {
         tracing::warn!(error = err, "watch: the post-tick extras failed");
     }
-    report.map_or(Beat::Skipped, |reply| Beat::Ran(Box::new(reply)))
+    report.map_or(Beat::Skipped, |row| Beat::Ran(Box::new(row)))
 }
 
 /// A beat running longer than this is wedged: the marker stops, so the sidebars' tick takes over.
@@ -766,7 +823,7 @@ mod tests {
     fn calls(dir: &Path) -> Vec<String> {
         std::fs::read_to_string(dir.join("calls")).map_or_else(
             |_| Vec::new(),
-            |time| time.lines().map(str::to_owned).collect(),
+            |ticket| ticket.lines().map(str::to_owned).collect(),
         )
     }
 
@@ -792,10 +849,7 @@ mod tests {
 
         beat(&run, rt().handle(), true);
 
-        assert_eq!(
-            calls(dir.path()),
-            vec!["pre".to_owned(), "facts".to_owned()]
-        );
+        assert_eq!(calls(dir.path()), vec!["pre".to_owned()]);
         let after = state_of(dir.path());
         assert_eq!(after.get("watchPid"), None);
         assert_eq!(after["futureField"], json!({ "a": [1, 2] }));
@@ -810,7 +864,7 @@ mod tests {
         let first = calls(dir.path()).len();
         beat(&run, handle.handle(), false);
 
-        assert_eq!((first, calls(dir.path()).len()), (2, 2));
+        assert_eq!((first, calls(dir.path()).len()), (1, 1));
         assert!(state_of(dir.path())["watchAt"].as_u64().is_some());
     }
 
@@ -853,6 +907,44 @@ mod tests {
                 2,
                 Some(true),
                 Some("acme/app")
+            )
+        );
+    }
+
+    #[test]
+    fn the_snapshot_is_read_from_the_meta_dir_without_the_typescript_side() {
+        let root = tempfile::tempdir().unwrap();
+        let meta = root.path().join(".overbridge");
+        std::fs::create_dir_all(meta.join("agent")).unwrap();
+        std::fs::write(
+            meta.join("state.json"),
+            json!({ "version": 1, "workspaces": { "ws1": { "repos": {} } } }).to_string(),
+        )
+        .unwrap();
+        std::fs::write(
+            meta.join("agent").join("ws1.turn.json"),
+            r#"{"startedAt":3}"#,
+        )
+        .unwrap();
+
+        let facts = read_facts(&meta).unwrap();
+
+        assert_eq!(
+            (
+                facts["inSession"].clone(),
+                facts["workspaces"]["ws1"]["agent"]["turnStartMs"].clone(),
+                facts["workspaces"]["ws1"]["hasAgentPane"].clone(),
+                facts["workspaces"]["ws1"]["proposals"].clone(),
+                facts["workspaces"]["ws1"]["waitsOnChecks"].clone(),
+                facts["repos"].clone(),
+            ),
+            (
+                json!(false),
+                json!(3),
+                json!(true),
+                json!(0),
+                json!(false),
+                json!({})
             )
         );
     }

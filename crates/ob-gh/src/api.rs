@@ -2,15 +2,21 @@
 //! `/gh/read` and `/gh/invalidate` handlers. Both are pure over the store: the HTTP layer only carries bodies and queries.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::bulk::{BulkReply, GhBulk, GraphQl, ItemRead, ListValue, Need, ReadOptions};
+use crate::bulk::{
+    BulkReply, GhBulk, GhBulkPolicy, GraphQl, ItemRead, ListValue, Need, ReadOptions,
+};
+use crate::client::{ClientConfig, GhClient};
 use crate::item::GhItem;
 use crate::query::{
     build_heads_query, build_search_query, heads_object, is_safe_branch, parse_heads, parse_search,
 };
+use crate::rate::{RateGate, system_clock};
 
 /// Most numbers one items request may name.
 pub const MAX_NUMBERS: usize = 200;
@@ -74,8 +80,86 @@ pub enum GhRequest {
     },
 }
 
+impl GhRequest {
+    /// The `POST /gh/read` body: what `parse_request` and the TypeScript server read.
+    #[must_use]
+    pub fn to_body(&self) -> String {
+        let need = |num: Need| match num {
+            Need::Meta => "meta",
+            Need::State => "state",
+        };
+        match self {
+            Self::Items {
+                repo,
+                numbers,
+                need: num,
+                fresh,
+                body,
+                links,
+                heads,
+            } => {
+                let mut val = json!({
+                    "op": "items", "repo": repo, "numbers": numbers, "need": need(*num),
+                    "fresh": fresh, "body": body, "links": links,
+                });
+                if let (false, Some(opts)) = (heads.is_empty(), val.as_object_mut()) {
+                    opts.insert(
+                        "heads".to_owned(),
+                        Value::Object(heads.iter().map(|(kind, handle)| (kind.to_string(), json!(handle))).collect()),
+                    );
+                }
+                val
+            }
+            Self::Heads {
+                repo,
+                heads,
+                state,
+                limit,
+                fresh,
+            } => json!({
+                "op": "heads", "repo": repo, "heads": heads, "state": state, "limit": limit, "fresh": fresh,
+            }),
+            Self::Search {
+                query,
+                limit,
+                fresh,
+            } => json!({ "op": "search", "query": query, "limit": limit, "fresh": fresh }),
+        }
+        .to_string()
+    }
+}
+
+/// Read a server's reply body.
+///
+/// # Errors
+/// The body is not a reply.
+pub fn parse_reply(body: &str) -> Result<GhReply, String> {
+    serde_json::from_str(body)
+        .map_err(|entry| format!("the server's reply is not a gh reply: {entry}"))
+}
+
+/// Run one request against a store of this process alone: the answer when no server serves one.
+///
+/// # Errors
+/// GitHub cannot be reached (no token, no network), or the request's problem.
+pub async fn read_locally(result: &GhRequest) -> Result<GhReply, String> {
+    let gate = Arc::new(RateGate::new(system_clock()));
+    let client = GhClient::connect(ClientConfig::default(), Arc::clone(&gate))
+        .await
+        .map_err(|entry| entry.to_string())?;
+    let bulk = GhBulk::new(
+        client,
+        gate,
+        system_clock(),
+        GhBulkPolicy::default(),
+        Duration::from_millis(100),
+    );
+
+    run_gh_request(&bulk, result).await
+}
+
 /// The answer to a [`GhRequest`].
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GhReply {
     /// An items read: each number's answer.

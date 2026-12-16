@@ -4,9 +4,6 @@ use std::path::{Path, PathBuf};
 
 use ob_guard::Agent;
 
-/// The environment variable that forces TypeScript whatever the config says.
-pub const KILL_SWITCH: &str = "OVERBRIDGE_NO_RUST";
-
 /// The environment variable naming the TypeScript CLI to run: a program and its leading arguments, split on spaces.
 const TS_CLI_VAR: &str = "OVERBRIDGE_TS";
 

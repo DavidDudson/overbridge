@@ -1,7 +1,7 @@
 //! `overbridge top refresh [--ws name] [--force]`.
 //!
 //! Ported for a workspace whose refresh needs no outside read: no claim holds a PR, no repo config sets a work item
-//! provider (read for a claimed branch), buttons or check-queue priority rules, and the root config has no owner layer. Then
+//! provider (read for a claimed branch), buttons or check-queue priority rules. Then
 //! the refresh asks `gh` nothing and only rewrites `<meta>/top/<ws>.json`: the branches, the class, `prsOpen: false`
 //! and what the old cache carried. Everything else (a claimed PR, a provider, buttons, rules, a cache or state file this
 //! cannot print back as JavaScript does) is left to TypeScript before anything is written.
@@ -50,7 +50,9 @@ fn refresh(env: &Env, args: &[&str]) -> Option<()> {
     let claimed: Vec<(String, Json)> = claims
         .iter()
         .filter_map(|ch| match ch.branch.as_deref() {
-            Some(byte) if !byte.is_empty() => Some((ch.repo.clone(), Json::Str(byte.to_owned()))),
+            Some(second) if !second.is_empty() => {
+                Some((ch.repo.clone(), Json::Str(second.to_owned())))
+            }
             _ => None,
         })
         .collect();
@@ -61,8 +63,8 @@ fn refresh(env: &Env, args: &[&str]) -> Option<()> {
     ];
 
     for (key, text) in [("headline", old.headline), ("title", old.title)] {
-        if let Some(item) = text.filter(|item| !item.is_empty()) {
-            cache.push((key.to_owned(), Json::Str(item)));
+        if let Some(ticket) = text.filter(|ticket| !ticket.is_empty()) {
+            cache.push((key.to_owned(), Json::Str(ticket)));
         }
     }
     if let Some(ch) = class {
@@ -108,7 +110,7 @@ fn claims_of(env: &Env, ws: &str) -> Option<Vec<Claim>> {
             }
             let branch = match claim.get("branch") {
                 None | Some(Json::Null) => None,
-                Some(Json::Str(byte)) => Some(byte.clone()),
+                Some(Json::Str(second)) => Some(second.clone()),
                 Some(_) => return None,
             };
 
@@ -130,7 +132,7 @@ struct Old {
 /// The previous cache: the empty one when the file is missing; None when it is not what `topCacheFault` accepts.
 fn old_cache(file: &Path) -> Option<Old> {
     let text = match std::fs::read_to_string(file) {
-        Ok(item) => item,
+        Ok(ticket) => ticket,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
             return Some(Old {
                 links: Json::Arr(Vec::new()),
@@ -175,22 +177,15 @@ fn old_cache(file: &Path) -> Option<Old> {
 fn workspace_class(env: &Env, ws: &str, claims: &[Claim]) -> Option<Class> {
     let layers = load_root_layers(&env.root.join("config.yml")).ok()?;
 
-    if layers
-        .to_json()
-        .get("owners")
-        .and_then(Value::as_object)
-        .is_none_or(|obj| !obj.is_empty())
-    {
-        return None;
-    }
     let mut best: Option<Class> = None;
 
     for claim in claims {
         let file = env.root.join(ws).join(&claim.repo).join("overbridge.yml");
-        let config = load_config_file(&file, Some(&claim.repo), &layers, None).ok()?;
+        let owner = crate::repos::owner_of(env, &layers, &claim.repo)?;
+        let config = load_config_file(&file, Some(&claim.repo), &layers, owner.as_deref()).ok()?;
         let class = claim_class(&config, claim)?;
 
-        if best.as_ref().is_none_or(|byte| class.rank < byte.rank) {
+        if best.as_ref().is_none_or(|second| class.rank < second.rank) {
             best = Some(class);
         }
     }
@@ -200,10 +195,13 @@ fn workspace_class(env: &Env, ws: &str, claims: &[Claim]) -> Option<Class> {
 
 /// One claim's class from its resolved config: the repo's `priority`, else the default class.
 fn claim_class(config: &Value, claim: &Claim) -> Option<Class> {
-    let has_branch = claim.branch.as_deref().is_some_and(|byte| !byte.is_empty());
+    let has_branch = claim
+        .branch
+        .as_deref()
+        .is_some_and(|second| !second.is_empty());
     let provider = config
         .get("projectManagement")
-        .is_some_and(|part| !part.is_null());
+        .is_some_and(|pred| !pred.is_null());
 
     if !config.get("buttons")?.as_array()?.is_empty() || (provider && has_branch) {
         return None;
@@ -222,11 +220,11 @@ fn claim_class(config: &Value, claim: &Claim) -> Option<Class> {
         .iter()
         .position(|ch| ch.get("default").and_then(Value::as_bool) == Some(true))
         .or(if names.is_empty() { None } else { Some(0) })
-        .and_then(|index| names.get(index).copied())
+        .and_then(|idx| names.get(idx).copied())
         .unwrap_or_default();
     let want = match queue.get("priority") {
         None | Some(Value::Null) => default,
-        Some(part) => part.as_str()?,
+        Some(pred) => pred.as_str()?,
     };
     let default_rank = names
         .iter()
@@ -295,8 +293,9 @@ mod tests {
     fn refreshed(env: &Env, args: &[&str]) -> (Exit, Option<String>) {
         let exit = run(env, &GitCli, args, &mut |_| {});
         let text = std::fs::read_to_string(env.meta().join("top/ws.json")).ok();
-        let masked = text.map(|item| {
-            item.lines()
+        let masked = text.map(|ticket| {
+            ticket
+                .lines()
                 .map(|line| {
                     if line.starts_with("  \"at\": ") {
                         "  \"at\": 0,"
