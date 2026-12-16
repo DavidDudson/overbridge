@@ -25,16 +25,8 @@ interface PerfClaim {
   paused: boolean;
 }
 
-/** The deps file for the workspaces of `store`: links read once per workspace, and the claims the idle list is made of. */
-export function perfDepsFile(store: HistoryStore, deps: ViewDeps, state: State | undefined, idleDays: number, now: number): PerfDepsFile {
-  const links: Record<string, WorkspaceLinks> = {};
-
-  for (const ws of store.workspaces()) {
-    const l = deps.links?.(ws);
-
-    if (l) links[ws] = l;
-  }
-
+/** One claim per workspace that holds a repo. */
+function claimsOf(state: State | undefined): PerfClaim[] {
   const claims: PerfClaim[] = [];
 
   for (const [ws, w] of Object.entries(state?.workspaces ?? {})) {
@@ -45,6 +37,20 @@ export function perfDepsFile(store: HistoryStore, deps: ViewDeps, state: State |
     claims.push(claim);
   }
 
+  return claims;
+}
+
+/** The deps file for the workspaces of `store`: links read once per workspace, and the claims the idle list is made of. */
+export function perfDepsFile(store: HistoryStore, deps: ViewDeps, state: State | undefined, idleDays: number, now: number): PerfDepsFile {
+  const links: Record<string, WorkspaceLinks> = {};
+
+  for (const ws of store.workspaces()) {
+    const l = deps.links?.(ws);
+
+    if (l) links[ws] = l;
+  }
+
+  const claims = claimsOf(state);
   const file: PerfDepsFile = { prices: deps.prices, links, utcOffsetMinutes: -new Date(now).getTimezoneOffset(), usageGapMs: deps.usage?.gapMs ?? 0, idleDays, claims };
 
   if (deps.maxParallel !== undefined) file.maxParallel = deps.maxParallel;

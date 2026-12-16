@@ -80,34 +80,46 @@ function usageByTurn(ring: readonly RingTurn[], records: readonly HistoryRecord[
 }
 
 /** One turn. `next` is when the following turn began (or now), which bounds a turn that never recorded its stop. */
-function entryOf(t: RingTurn, next: number, running: boolean, records: readonly HistoryRecord[], usage: readonly UsageRecord[]): TurnEntry {
-  const end = t.endedAt ?? next;
-  const tools = new Map<string, number>();
-  const labels = new Set<string>();
-  let tokens: number | undefined;
-  let output: number | undefined;
-  let checks = 0;
-  let failedChecks = 0;
+interface Tally {
+  tools: Map<string, number>;
+  labels: Set<string>;
+  checks: number;
+  failedChecks: number;
+}
+
+/** The tool calls, labels and check runs in `records` between `from` and `to`. */
+function tallyRecords(records: readonly HistoryRecord[], from: number, to: number): Tally {
+  const tally: Tally = { tools: new Map(), labels: new Set(), checks: 0, failedChecks: 0 };
 
   for (const r of records) {
-    if (r.at < t.at || r.at > end) continue;
+    if (r.at < from || r.at > to) continue;
 
     if (r.kind === "claude" && r.event === "PreToolUse" && r.tool) {
-      tools.set(r.tool, (tools.get(r.tool) ?? 0) + 1);
+      tally.tools.set(r.tool, (tally.tools.get(r.tool) ?? 0) + 1);
 
-      if (r.label) labels.add(r.label);
+      if (r.label) tally.labels.add(r.label);
     } else if (r.kind === "check") {
-      checks++;
+      tally.checks++;
 
-      if (checkFailed(r)) failedChecks++;
+      if (checkFailed(r)) tally.failedChecks++;
     }
   }
 
-  for (const u of usage) {
-    tokens = (tokens ?? 0) + contextOf(u) + u.output;
-    output = (output ?? 0) + u.output;
-  }
+  return tally;
+}
 
+/** Context plus output tokens, and output tokens, summed over a turn's usage records; undefined with no records. */
+function tokenTotals(usage: readonly UsageRecord[]): { tokens: number; output: number } | undefined {
+  if (!usage.length) return undefined;
+
+  return { tokens: usage.reduce((n, u) => n + contextOf(u) + u.output, 0), output: usage.reduce((n, u) => n + u.output, 0) };
+}
+
+/** One turn. `next` is when the following turn began (or now), which bounds a turn that never recorded its stop. */
+function entryOf(t: RingTurn, next: number, running: boolean, records: readonly HistoryRecord[], usage: readonly UsageRecord[]): TurnEntry {
+  const end = t.endedAt ?? next;
+  const { tools, labels, checks, failedChecks } = tallyRecords(records, t.at, end);
+  const totals = tokenTotals(usage);
   const files = t.files ?? [];
   const prompt = t.prompt ?? "(no prompt recorded)";
   const toolList = [...tools.entries()].sort((a, b) => b[1] - a[1]);
@@ -133,9 +145,7 @@ function entryOf(t: RingTurn, next: number, running: boolean, records: readonly 
 
   if (t.endedAt !== undefined) entry.endedAt = t.endedAt;
 
-  if (tokens !== undefined) entry.tokens = tokens;
-
-  if (output !== undefined) entry.output = output;
+  if (totals) Object.assign(entry, totals);
 
   if (repo) entry.repo = repo;
 
@@ -305,8 +315,15 @@ export function renderCategories(entries: readonly TurnEntry[], width: number, h
 
 const FOOTER = "j/k move  space expand  e editor  d diff  f focus diff  m mode  c context  t categories";
 
+/** The columns and rows a pane has. */
+export interface PaneSize {
+  width: number;
+  height: number;
+}
+
 /** The panel's lines: a header, the rows from `top`, a footer. Row `i` of `rows` is drawn at line `i - top + 1`. */
-export function renderTurns(rows: readonly Row[], state: TurnsState, width: number, height: number, top: number, note?: string): string[] {
+export function renderTurns(rows: readonly Row[], state: TurnsState, size: PaneSize, top: number, note?: string): string[] {
+  const { width, height } = size;
   const gap = 2;
   const fixed = Object.values(FIXED).reduce((n, w) => n + w + gap, 0) + 2;
   const desc = Math.max(8, width - fixed);

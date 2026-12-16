@@ -306,7 +306,8 @@ export interface LimitStats {
 }
 
 /** Fold one window of the limits samples in [from, to]; undefined when none carries it. */
-export function foldLimit(records: readonly LimitSampleRecord[], which: LimitWindow, from: number, to: number, maxGapMs: number, workingHours?: WorkingHours): LimitStats | undefined {
+export function foldLimit(records: readonly LimitSampleRecord[], which: LimitWindow, from: number, to: number, opts: { maxGapMs: number; workingHours?: WorkingHours }): LimitStats | undefined {
+  const { maxGapMs, workingHours } = opts;
   const rows = inWindow(records.filter((r) => r[which] !== undefined), from, to);
   const lastRow = rows[rows.length - 1];
 

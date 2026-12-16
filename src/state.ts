@@ -8,7 +8,7 @@ import type { NudgeRecord } from "./nudge";
 import { metaDir } from "./paths";
 import { pidAlive } from "./proc";
 import { type Cover, overlaps } from "./stack";
-import { describeValue, errorMessage, fail, isRecord, isString, type Json } from "./util";
+import { describeValue, errorMessage, fail, isRecord, isString, type Json, type JsonObject } from "./util";
 
 /** What a claim was moved from by a re-bind (`overbridge start` inside a task workspace, or `--here`). */
 export type ReboundFrom = { branch: string; pr?: number };
@@ -282,31 +282,31 @@ const isLineRange = (v: Json): boolean => Array.isArray(v) && v.length === 2 && 
 
 const isRiskMark = (v: Json): boolean => isRecord(v) && isString(v.repo) && isString(v.file) && isString(v.why) && (v.lines === undefined || isLineRange(v.lines));
 
-export function workspaceFault(w: Json | undefined): string | undefined {
-  if (!isRecord(w)) return `state record is ${describeValue(w)}, not a mapping`;
+const isDateString = (v: Json | undefined): boolean => isString(v) && !Number.isNaN(Date.parse(v));
 
-  if (!isRecord(w.repos)) return `state record has ${w.repos === undefined ? "no repos" : `repos as ${describeValue(w.repos)}`}`;
-
+/** Why the removal fields of a workspace record are wrong, or undefined. */
+function removalFault(w: JsonObject): string | undefined {
   if (w.removing !== undefined) {
     if (!isRecord(w.removing)) return `state record has removing as ${describeValue(w.removing)}`;
 
-    if (!isString(w.removing.since) || Number.isNaN(Date.parse(w.removing.since))) return "state record's removing has no valid since";
+    if (!isDateString(w.removing.since)) return "state record's removing has no valid since";
   }
 
   if (w.removeError !== undefined && !isString(w.removeError)) return `state record has removeError as ${describeValue(w.removeError)}`;
 
-  if (w.removeErrorAt !== undefined && (!isString(w.removeErrorAt) || Number.isNaN(Date.parse(w.removeErrorAt)))) {
-    return `state record has removeErrorAt as ${describeValue(w.removeErrorAt)}`;
-  }
+  if (w.removeErrorAt !== undefined && !isDateString(w.removeErrorAt)) return `state record has removeErrorAt as ${describeValue(w.removeErrorAt)}`;
 
   if (w.removeFailures !== undefined && !(isJsonNumber(w.removeFailures) && Number.isInteger(w.removeFailures) && w.removeFailures >= 0)) {
     return `state record has removeFailures as ${describeValue(w.removeFailures)}`;
   }
 
-  if (w.removalBlocked !== undefined && !Object.values<unknown>(RemovalBlock).includes(w.removalBlocked)) {
-    return `state record has removalBlocked as ${JSON.stringify(w.removalBlocked)}`;
-  }
+  if (w.removalBlocked !== undefined && !Object.values<unknown>(RemovalBlock).includes(w.removalBlocked)) return `state record has removalBlocked as ${JSON.stringify(w.removalBlocked)}`;
 
+  return undefined;
+}
+
+/** Why the cleanup and local review fields of a workspace record are wrong, or undefined. */
+function reviewFault(w: JsonObject): string | undefined {
   if (w.cleanup !== undefined && !(isRecord(w.cleanup) && isString(w.cleanup.reason) && isString(w.cleanup.at) && isRecord(w.cleanup.heads))) {
     return `state record has cleanup as ${describeValue(w.cleanup)}`;
   }
@@ -319,13 +319,21 @@ export function workspaceFault(w: Json | undefined): string | undefined {
     return `state record has localReview.risks as ${describeValue(w.localReview.risks)}`;
   }
 
-  if (w.agent !== undefined && !isAgentKind(w.agent)) return `state record has agent as ${JSON.stringify(w.agent)}`;
+  return undefined;
+}
 
+export function workspaceFault(w: Json | undefined): string | undefined {
+  if (!isRecord(w)) return `state record is ${describeValue(w)}, not a mapping`;
+
+  if (!isRecord(w.repos)) return `state record has ${w.repos === undefined ? "no repos" : `repos as ${describeValue(w.repos)}`}`;
+  const fault = removalFault(w) ?? reviewFault(w);
+
+  if (fault !== undefined) return fault;
+
+  if (w.agent !== undefined && !isAgentKind(w.agent)) return `state record has agent as ${JSON.stringify(w.agent)}`;
   const launch = w.launch === undefined ? undefined : launchFault(w.launch);
 
-  if (launch !== undefined) return `state record has a bad launch: ${launch}`;
-
-  return undefined;
+  return launch === undefined ? undefined : `state record has a bad launch: ${launch}`;
 }
 
 /** `workspaceFault` as a type guard, for callers that need no message. */

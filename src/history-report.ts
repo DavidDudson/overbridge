@@ -244,12 +244,11 @@ export function tokenLines(s: Summary): string[] {
   ];
 }
 
-/** Plain-text lines for one workspace: the Claude split, then the check runs by class. */
-export function summaryLines({ ws, summary: s, stages, denials }: WorkspaceSummary): string[] {
+/** The workspace's heading, its Claude time split and its turn counts. */
+function headLines(ws: string, s: Summary): string[] {
   const active = activeMs(s);
-  const checkMs = checkTotals(s).ms;
 
-  const lines = [
+  return [
     `${ws}: ${s.turns} turn${s.turns === 1 ? "" : "s"}, ${duration(s.turnMs)} in turns`,
     `  claude   model ${duration(s.modelMs)} (${pct(s.modelMs, active)})  tools ${duration(s.toolMs)} (${pct(s.toolMs, active)})  ` +
       `blocked ${duration(s.blockedMs)} (${pct(s.blockedMs, active)}: permission ${duration(s.permissionMs)} ${s.permissions}×, questions ${duration(s.questionMs)} ${s.questions}×)  ` +
@@ -257,6 +256,12 @@ export function summaryLines({ ws, summary: s, stages, denials }: WorkspaceSumma
       (s.awayMs > 0 ? `  away ${duration(s.awayMs)}` : ""),
     `  turns    ${s.toolCalls} tool call${s.toolCalls === 1 ? "" : "s"}, ${s.turns ? (s.toolCalls / s.turns).toFixed(1) : "0"} per turn, most ${s.maxCallsPerTurn}${s.toolFailures ? `, ${s.toolFailures} failed` : ""}${s.interrupted ? `, ${s.interrupted} interrupted turn${s.interrupted === 1 ? "" : "s"}` : ""}`,
   ];
+}
+
+/** Plain-text lines for one workspace: the Claude split, then the check runs by class. */
+export function summaryLines({ ws, summary: s, stages, denials }: WorkspaceSummary): string[] {
+  const checkMs = checkTotals(s).ms;
+  const lines = headLines(ws, s);
 
   for (const l of humanLines(s.human)) lines.push(`  ${l}`);
 

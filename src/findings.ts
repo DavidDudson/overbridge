@@ -1,4 +1,4 @@
-import { isJsonObject, isJsonString, type JsonValue, numberField, stringField } from "./json";
+import { isJsonObject, isJsonString, type JsonObject, type JsonValue, numberField, stringField } from "./json";
 import { findingId } from "./review-record";
 
 /**
@@ -174,44 +174,69 @@ const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
 const REASON_HELP = `reason must be one of: ${REASON_IDS.join(", ")} (overbridge findings taxonomy explains each)`;
 
-/** A disposition from loose input, or why it is not one. `now` and `ws` are the caller's. */
-export function dispositionFrom(raw: JsonValue, ws: string, now: number, by = "agent"): { ok: true; value: Disposition } | { ok: false; error: string } {
-  if (!isJsonObject(raw)) return { ok: false, error: `expected an object like {"id":"a1b2c3d4","outcome":"not-actioned","reason":"incorrect-claim","note":"the call site already validates"}, got ${JSON.stringify(raw)}` };
-  const id = (stringField(raw, "id") ?? "").trim();
-  const outcome = OUTCOMES.find((o) => o === raw.outcome);
-  const reason = REASON_IDS.find((r) => r === raw.reason);
-  const note = oneLine(stringField(raw, "note") ?? "");
+type DispositionResult = { ok: true; value: Disposition } | { ok: false; error: string };
 
-  if (!id) return { ok: false, error: `a disposition needs an id (the finding's id or its thread id), got ${JSON.stringify(raw.id)}` };
+/** The not-actioned reason a disposition carries, or why it is wrong; an actioned one takes none. */
+function reasonFault(raw: JsonObject, outcome: Disposition["outcome"], reason: Reason | undefined, id: string, note: string): string | undefined {
+  if (outcome === "actioned") {
+    return raw.reason !== undefined && raw.reason !== "" ? `${id}: an actioned finding takes no reason, got ${JSON.stringify(raw.reason)}; use fix as-suggested|different if you want to say how` : undefined;
+  }
 
-  if (!outcome) return { ok: false, error: `${id}: outcome must be actioned or not-actioned, got ${JSON.stringify(raw.outcome)}` };
+  if (!reason) return `${id}: a not-actioned finding needs a reason; ${REASON_HELP}, got ${JSON.stringify(raw.reason ?? "")}`;
 
-  if (note.length < NOTE_MIN) return { ok: false, error: `${id}: note is required, one line saying why (at least ${NOTE_MIN} characters), got ${JSON.stringify(raw.note ?? "")}` };
+  if (reason === "ignored" && note.length < IGNORED_NOTE_MIN) return `${id}: ignored is the last resort; the note must say (at least ${IGNORED_NOTE_MIN} characters) why no more specific reason fits, or pick one that does`;
 
-  if (note.length > NOTE_MAX) return { ok: false, error: `${id}: note is ${note.length} characters; keep it to one line of at most ${NOTE_MAX}` };
+  return undefined;
+}
 
-  const d: Disposition = { kind: "disposition", at: now, ws, id, outcome, note, by };
-
-  if (outcome === "not-actioned") {
-    if (!reason) return { ok: false, error: `${id}: a not-actioned finding needs a reason; ${REASON_HELP}, got ${JSON.stringify(raw.reason ?? "")}` };
-
-    if (reason === "ignored" && note.length < IGNORED_NOTE_MIN) return { ok: false, error: `${id}: ignored is the last resort; the note must say (at least ${IGNORED_NOTE_MIN} characters) why no more specific reason fits, or pick one that does` };
-    d.reason = reason;
-  } else if (raw.reason !== undefined && raw.reason !== "") return { ok: false, error: `${id}: an actioned finding takes no reason, got ${JSON.stringify(raw.reason)}; use fix as-suggested|different if you want to say how` };
-
+/** The fix and duplicateOf of a disposition, set on `d`, or why they are wrong. */
+function applyExtras(d: Disposition, raw: JsonObject, reason: Reason | undefined): string | undefined {
   if (raw.fix !== undefined) {
-    const fix = FIX_KINDS.find((f) => f === raw.fix);
+    const fix = FIX_KINDS.find((k) => k === raw.fix);
 
-    if (!fix || outcome !== "actioned") return { ok: false, error: `${id}: fix is ${FIX_KINDS.join(" or ")} and goes with actioned, got ${JSON.stringify(raw.fix)}` };
+    if (!fix || d.outcome !== "actioned") return `${d.id}: fix is ${FIX_KINDS.join(" or ")} and goes with actioned, got ${JSON.stringify(raw.fix)}`;
     d.fix = fix;
   }
 
   const duplicateOf = stringField(raw, "duplicateOf")?.trim();
 
-  if (duplicateOf) {
-    if (reason !== "duplicate") return { ok: false, error: `${id}: duplicateOf goes with reason duplicate` };
-    d.duplicateOf = duplicateOf;
-  }
+  if (!duplicateOf) return undefined;
+
+  if (reason !== "duplicate") return `${d.id}: duplicateOf goes with reason duplicate`;
+  d.duplicateOf = duplicateOf;
+
+  return undefined;
+}
+
+/** The id, outcome and note checks of a disposition, with the error for the first that fails. */
+function dispositionBasics(raw: JsonObject, id: string, outcome: Disposition["outcome"] | undefined, note: string): string | undefined {
+  if (!id) return `a disposition needs an id (the finding's id or its thread id), got ${JSON.stringify(raw.id)}`;
+
+  if (!outcome) return `${id}: outcome must be actioned or not-actioned, got ${JSON.stringify(raw.outcome)}`;
+
+  if (note.length < NOTE_MIN) return `${id}: note is required, one line saying why (at least ${NOTE_MIN} characters), got ${JSON.stringify(raw.note ?? "")}`;
+
+  if (note.length > NOTE_MAX) return `${id}: note is ${note.length} characters; keep it to one line of at most ${NOTE_MAX}`;
+
+  return undefined;
+}
+
+/** A disposition from loose input, or why it is not one. `now` and `ws` are the caller's. */
+export function dispositionFrom(raw: JsonValue, ws: string, now: number, by = "agent"): DispositionResult {
+  if (!isJsonObject(raw)) return { ok: false, error: `expected an object like {"id":"a1b2c3d4","outcome":"not-actioned","reason":"incorrect-claim","note":"the call site already validates"}, got ${JSON.stringify(raw)}` };
+  const id = (stringField(raw, "id") ?? "").trim();
+  const outcome = OUTCOMES.find((o) => o === raw.outcome);
+  const reason = REASON_IDS.find((r) => r === raw.reason);
+  const note = oneLine(stringField(raw, "note") ?? "");
+  const error = dispositionBasics(raw, id, outcome, note);
+
+  if (error !== undefined || !outcome) return { ok: false, error: error ?? "" };
+  const d: Disposition = { kind: "disposition", at: now, ws, id, outcome, note, by };
+  const fault = reasonFault(raw, outcome, reason, id, note) ?? applyExtras(d, raw, reason);
+
+  if (fault !== undefined) return { ok: false, error: fault };
+
+  if (reason && outcome === "not-actioned") d.reason = reason;
 
   return { ok: true, value: d };
 }
@@ -401,6 +426,30 @@ export interface Cluster {
   reviewers: string[];
 }
 
+/** Unions the findings of one workspace (`idx` into `findings`) that say the same thing or share a dedupe key. */
+function unionWorkspace(findings: readonly Resolved[], idx: readonly number[], toks: readonly ReturnType<typeof tokens>[], union: (a: number, b: number) => void) {
+  for (let x = 0; x < idx.length; x++) {
+    for (let y = x + 1; y < idx.length; y++) {
+      const i = idx[x]!;
+      const j = idx[y]!;
+
+      if (sameIssue(findings[i]!, findings[j]!, toks[i], toks[j])) union(i, j);
+    }
+  }
+
+  const keys = new Map<string, number>();
+
+  for (const i of idx) {
+    const k = findings[i]!.dedupeKey;
+
+    if (k === undefined) continue;
+    const seen = keys.get(k);
+
+    if (seen === undefined) keys.set(k, i);
+    else union(seen, i);
+  }
+}
+
 /** Findings grouped by issue: matched by text and place within a workspace, by a shared `dedupeKey`, or by an agent's link. */
 export function clusters(findings: readonly Resolved[], links: readonly FindingLink[] = []): Cluster[] {
   const parent = findings.map((_, i) => i);
@@ -411,28 +460,7 @@ export function clusters(findings: readonly Resolved[], links: readonly FindingL
 
   for (const [i, f] of findings.entries()) byWs.set(f.ws, [...(byWs.get(f.ws) ?? []), i]);
 
-  for (const idx of byWs.values()) {
-    for (let x = 0; x < idx.length; x++) {
-      for (let y = x + 1; y < idx.length; y++) {
-        const i = idx[x]!;
-        const j = idx[y]!;
-
-        if (sameIssue(findings[i]!, findings[j]!, toks[i], toks[j])) union(i, j);
-      }
-    }
-
-    const keys = new Map<string, number>();
-
-    for (const i of idx) {
-      const k = findings[i]!.dedupeKey;
-
-      if (k === undefined) continue;
-      const seen = keys.get(k);
-
-      if (seen === undefined) keys.set(k, i);
-      else union(seen, i);
-    }
-  }
+  for (const idx of byWs.values()) unionWorkspace(findings, idx, toks, union);
 
   const indexOf = new Map<string, number>();
 
@@ -505,6 +533,39 @@ export const overlapRate = (r: StatsRow) => percent(r.overlapping, r.findings);
 
 export const uniqueRate = (r: StatsRow) => percent(r.unique, r.findings);
 
+/** Counts one finding into its stats row; `alone` is that no other source or reviewer raised the same issue. */
+function tally(row: StatsRow, d: Disposition | undefined, alone: boolean) {
+  row.findings += 1;
+
+  if (alone) row.unique += 1;
+  else row.overlapping += 1;
+
+  if (d?.outcome === "actioned") {
+    row.actioned += 1;
+    row.decided += 1;
+
+    if (alone) row.uniqueActioned += 1;
+
+    return;
+  }
+
+  if (d?.outcome !== "not-actioned" || d.reason === "needs-human") {
+    row.pending += 1;
+
+    return;
+  }
+
+  row.notActioned += 1;
+  row.decided += 1;
+
+  if (!d.reason) return;
+  row.byReason[d.reason] = (row.byReason[d.reason] ?? 0) + 1;
+
+  if (isNoiseReason(d.reason)) row.noise += 1;
+
+  if (d.reason === "ignored") row.ignored += 1;
+}
+
 /** Every grouping of `findings` with the overlap between sources and between reviewers. */
 export function findingsStats(findings: readonly Resolved[], links: readonly FindingLink[] = []): FindingsStats {
   const groups = clusters(findings, links);
@@ -516,31 +577,7 @@ export function findingsStats(findings: readonly Resolved[], links: readonly Fin
       for (const f of c.members) {
         const key = keyOf(f);
         const row = rows.get(key) ?? emptyRow(key);
-        const alone = otherOf(c).length < 2;
-        const d = f.disposition;
-        row.findings += 1;
-
-        if (alone) row.unique += 1;
-        else row.overlapping += 1;
-
-        if (d?.outcome === "actioned") {
-          row.actioned += 1;
-          row.decided += 1;
-
-          if (alone) row.uniqueActioned += 1;
-        } else if (d?.outcome === "not-actioned" && d.reason !== "needs-human") {
-          row.notActioned += 1;
-          row.decided += 1;
-
-          if (d.reason) {
-            row.byReason[d.reason] = (row.byReason[d.reason] ?? 0) + 1;
-
-            if (isNoiseReason(d.reason)) row.noise += 1;
-
-            if (d.reason === "ignored") row.ignored += 1;
-          }
-        } else row.pending += 1;
-
+        tally(row, f.disposition, otherOf(c).length < 2);
         rows.set(key, row);
       }
     }

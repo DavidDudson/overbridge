@@ -115,6 +115,68 @@ const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
 /** A comment that starts within this many lines of the top can be a licence header or a generated-file marker. */
 const HEADER_LINES = 10;
 
+const META_PREFIXES = ["+++", "---", "diff ", "-", "\\"];
+
+/** A diff line that is file metadata, a removal or a "no newline" marker: none of them is an added or context line. */
+const isNonAddedMeta = (raw: string): boolean => META_PREFIXES.some((p) => raw.startsWith(p));
+
+interface DiffScan {
+  comments: AddedComment[];
+  run: AddedComment[];
+  generated: boolean;
+  line: number;
+  inBlock: boolean;
+}
+
+// a run of added comment lines that starts in the header and names a licence is the file's licence header; one that says it is generated marks the file
+function endRun(s: DiffScan): void {
+  if (!s.run.length) return;
+
+  const text = s.run.map((c) => c.text).join("\n");
+  const header = s.run[0]!.line <= HEADER_LINES;
+
+  if (header && GENERATED_TEXT.test(text)) s.generated = true;
+  else if (!(header && LICENCE.test(text))) s.comments.push(...s.run);
+  s.run = [];
+}
+
+function scanAddedLine(s: DiffScan, text: string, family: Family | undefined): void {
+  const wasBlock = s.inBlock;
+  const scan: Scan | undefined = family ? commentIn(text, family, s.inBlock) : undefined;
+
+  s.inBlock = scan?.inBlock ?? false;
+
+  if (scan?.comment) s.run.push({ line: s.line, text: text.trim() });
+
+  if (!scan?.comment || (wasBlock && !s.inBlock)) endRun(s);
+
+  s.line++;
+}
+
+function scanDiffLine(s: DiffScan, raw: string, family: Family | undefined): void {
+  const hunk = HUNK.exec(raw);
+
+  if (hunk) {
+    endRun(s);
+    s.line = Number(hunk[1]);
+    s.inBlock = false;
+
+    return;
+  }
+
+  if (isNonAddedMeta(raw)) return;
+
+  if (raw.startsWith("+")) {
+    scanAddedLine(s, raw.slice(1), family);
+
+    return;
+  }
+
+  endRun(s);
+
+  if (raw.startsWith(" ")) s.line++;
+}
+
 /** The comments and docs change in `patch`, the unified diff of one edit to `path`. */
 export function addedComments(path: string, patch: string): Added {
   const docs = isDocsPath(path);
@@ -122,57 +184,11 @@ export function addedComments(path: string, patch: string): Added {
 
   if (GENERATED_PATH.test(path)) return { comments: [], docs: false };
 
-  const comments: AddedComment[] = [];
-  let run: AddedComment[] = [];
-  let generated = false;
-  let line = 0;
-  let inBlock = false;
+  const s: DiffScan = { comments: [], run: [], generated: false, line: 0, inBlock: false };
 
-  // a run of added comment lines that starts in the header and names a licence is the file's licence header; one that says it is generated marks the file
-  const endRun = () => {
-    if (!run.length) return;
+  for (const raw of patch.split("\n")) scanDiffLine(s, raw, family);
 
-    const text = run.map((c) => c.text).join("\n");
-    const header = run[0]!.line <= HEADER_LINES;
+  endRun(s);
 
-    if (header && GENERATED_TEXT.test(text)) generated = true;
-    else if (!(header && LICENCE.test(text))) comments.push(...run);
-    run = [];
-  };
-
-  for (const raw of patch.split("\n")) {
-    const hunk = HUNK.exec(raw);
-
-    if (hunk) {
-      endRun();
-      line = Number(hunk[1]);
-      inBlock = false;
-      continue;
-    }
-
-    if (raw.startsWith("+++") || raw.startsWith("---") || raw.startsWith("diff ") || raw.startsWith("-") || raw.startsWith("\\")) continue;
-
-    if (!raw.startsWith("+")) {
-      endRun();
-
-      if (raw.startsWith(" ")) line++;
-      continue;
-    }
-
-    const text = raw.slice(1);
-    const wasBlock = inBlock;
-    const scan: Scan | undefined = family ? commentIn(text, family, inBlock) : undefined;
-
-    inBlock = scan?.inBlock ?? false;
-
-    if (scan?.comment) run.push({ line, text: text.trim() });
-
-    if (!scan?.comment || (wasBlock && !inBlock)) endRun();
-
-    line++;
-  }
-
-  endRun();
-
-  return generated ? { comments: [], docs: false } : { comments, docs };
+  return s.generated ? { comments: [], docs: false } : { comments: s.comments, docs };
 }

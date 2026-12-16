@@ -5,7 +5,7 @@ import { holdings } from "./commands";
 import { localStacks } from "./stack";
 import { getWorkspace, readState } from "./state";
 import { realGh, type Gh } from "./review-post";
-import { isJsonObject, type JsonValue, numberField, objectField, parseJson, stringField } from "./json";
+import { isJsonObject, type JsonObject, type JsonValue, numberField, objectField, parseJson, stringField } from "./json";
 import { realPath, isInside, UNRESOLVABLE, wsDir, wsTmpPath } from "./paths";
 import { statSync } from "node:fs";
 
@@ -91,36 +91,53 @@ export function readThread(gh: Gh, id: string): ThreadRead {
     return { error: "could not read the thread: gh printed no JSON" };
   }
 
-  const data = isJsonObject(parsed) ? objectField(parsed, "data") : undefined;
+  const thread = isJsonObject(parsed) ? threadFrom(parsed) : undefined;
+
+  return thread ? { thread } : { error: `${id} is not a pull request review thread id` };
+}
+
+const commentFrom = (n: JsonValue): ThreadFacts["comments"][number] => {
+  const author = isJsonObject(n) ? objectField(n, "author") : undefined;
+
+  return { login: (author && stringField(author, "login")) || "", type: (author && stringField(author, "__typename")) || "", ours: (isJsonObject(n) ? stringField(n, "body") ?? "" : "").trimEnd().endsWith(REPLY_MARKER) };
+};
+
+const stringIn = (o: JsonObject | undefined, key: string, field: string): string | undefined => {
+  const inner = o && objectField(o, key);
+
+  return inner ? stringField(inner, field) : undefined;
+};
+
+const prFacts = (pr: JsonObject): Pick<ThreadFacts, "pr" | "headRef" | "fork"> => ({
+  pr: numberField(pr, "number") ?? 0,
+  headRef: stringField(pr, "headRefName") ?? "",
+  fork: pr.isCrossRepository !== false,
+});
+
+/** The thread in a parsed GraphQL answer, or undefined when the node is not a review thread. */
+function threadFrom(parsed: JsonObject): ThreadFacts | undefined {
+  const data = objectField(parsed, "data");
   const node = data && objectField(data, "node");
   const pr = node && objectField(node, "pullRequest");
   const comments = node && objectField(node, "comments");
-  const slug = pr && objectField(pr, "repository") && stringField(objectField(pr, "repository")!, "nameWithOwner");
-  const viewer = data && objectField(data, "viewer") && stringField(objectField(data, "viewer")!, "login");
+  const slug = stringIn(pr, "repository", "nameWithOwner");
+  const viewer = stringIn(data, "viewer", "login");
   const list = comments?.nodes;
   const nodeId = node && stringField(node, "id");
 
   if (!node || stringField(node, "__typename") !== "PullRequestReviewThread" || !pr || !comments || !slug || !viewer || !nodeId || !Array.isArray(list)) {
-    return { error: `${id} is not a pull request review thread id` };
+    return undefined;
   }
 
-  const thread: ThreadFacts = {
+  return {
     id: nodeId,
     isResolved: node.isResolved === true,
     slug,
-    pr: numberField(pr, "number") ?? 0,
-    headRef: stringField(pr, "headRefName") ?? "",
-    fork: pr.isCrossRepository !== false,
+    ...prFacts(pr),
     viewer,
-    comments: list.map((n) => {
-      const author = isJsonObject(n) ? objectField(n, "author") : undefined;
-
-      return { login: (author && stringField(author, "login")) || "", type: (author && stringField(author, "__typename")) || "", ours: (isJsonObject(n) ? stringField(n, "body") ?? "" : "").trimEnd().endsWith(REPLY_MARKER) };
-    }),
+    comments: list.map(commentFrom),
     truncated: (numberField(comments, "totalCount") ?? Number.POSITIVE_INFINITY) > list.length,
   };
-
-  return { thread };
 }
 
 /** What each repo of `ws` holds: the PRs and branches its claim covers, stacks widened. */
@@ -149,6 +166,17 @@ export const defaultThreadDeps = (): ThreadDeps => ({ gh: realGh, held: heldBy, 
 const REPLY = `mutation($id:ID!,$body:String!){ addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$body}){ comment{ url } } }`;
 const RESOLVE = `mutation($id:ID!){ resolveReviewThread(input:{threadId:$id}){ thread{ isResolved } } }`;
 
+/** The trimmed reply text; refuses a reply with none or too much. */
+function replyText(refuse: Refuse, op: ThreadOp, body: string | undefined): string | undefined {
+  const text = op === ThreadOp.Reply ? body?.trim() : undefined;
+
+  if (op === ThreadOp.Reply && !text) refuse("a reply needs text: --body or --body-file");
+
+  if (text && text.length > MAX_BODY - REPLY_MARKER.length - 1) refuse(`the reply is longer than GitHub's ${MAX_BODY} characters`);
+
+  return text;
+}
+
 /** Reply to (`body` given) or resolve a bot's review thread for `ws`. Fails with the reason when it may not; returns what it did. */
 export function threadAction(ws: string, op: ThreadOp, id: string, body: string | undefined, deps: ThreadDeps = defaultThreadDeps()): string {
   const action = op === ThreadOp.Reply ? AuditAction.PrReply : AuditAction.PrResolve;
@@ -159,11 +187,7 @@ export function threadAction(ws: string, op: ThreadOp, id: string, body: string 
 
   if (deps.isReview(ws)) refuse("this is a review environment: nothing is posted to GitHub from here; hold the feedback and the user posts it");
 
-  const text = op === ThreadOp.Reply ? body?.trim() : undefined;
-
-  if (op === ThreadOp.Reply && !text) refuse("a reply needs text: --body or --body-file");
-
-  if (text && text.length > MAX_BODY - REPLY_MARKER.length - 1) refuse(`the reply is longer than GitHub's ${MAX_BODY} characters`);
+  const text = replyText(refuse, op, body);
 
   const read = readThread(deps.gh, id);
 

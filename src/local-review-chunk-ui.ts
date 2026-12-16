@@ -143,14 +143,43 @@ function approveStep(state: ChunkUi, ctx: ChunkCtx): ChunkStep {
   return { state, action: ChunkAction.Approve };
 }
 
+type KeyStep = (state: ChunkUi, ctx: ChunkCtx) => ChunkStep;
+
+const none = (s: ChunkUi): ChunkStep => ({ state: s, action: ChunkAction.None });
+const act = (action: ChunkAction): KeyStep => (state) => ({ state, action });
+const scrollBy = (lines: (ctx: ChunkCtx) => number): KeyStep => (state, ctx) => none(scroll(state, ctx, lines(ctx)));
+const goToAt = (at: (state: ChunkUi, ctx: ChunkCtx) => number): KeyStep => (state, ctx) => none(goTo(state, ctx, at(state, ctx)));
+const page = (ctx: ChunkCtx) => Math.max(1, ctx.height - 1);
+
+const sendStep: KeyStep = (state, ctx) => (notesIn(state, ctx.chunks).length ? { state, action: ChunkAction.Send } : { state, action: ChunkAction.None, notice: "no notes to send: c adds one to this chunk" });
+
+const KEY_STEPS = new Map<string, KeyStep>(Object.entries({
+  "]": goToAt((s) => s.at + 1),
+  "[": goToAt((s) => s.at - 1),
+  "}": (state, ctx) => jumpRisky(state, ctx, Direction.Forward),
+  "{": (state, ctx) => jumpRisky(state, ctx, Direction.Backward),
+  j: scrollBy(() => 1),
+  down: scrollBy(() => 1),
+  k: scrollBy(() => -1),
+  up: scrollBy(() => -1),
+  pgdn: scrollBy(page),
+  " ": scrollBy(page),
+  pgup: scrollBy((ctx) => -page(ctx)),
+  home: goToAt(() => 0),
+  g: goToAt(() => 0),
+  end: goToAt((_, ctx) => ctx.chunks.length - 1),
+  G: goToAt((_, ctx) => ctx.chunks.length - 1),
+  c: noteTarget,
+  s: sendStep,
+  y: approveStep,
+  r: act(ChunkAction.Reload),
+  q: act(ChunkAction.Back),
+  escape: act(ChunkAction.Back),
+  "ctrl-c": act(ChunkAction.Back),
+}));
+
 export function stepChunks(state: ChunkUi, input: ViewerInput, ctx: ChunkCtx): ChunkStep {
-  const none = (s: ChunkUi): ChunkStep => ({ state: s, action: ChunkAction.None });
-
-  if (input.kind === "drag" || input.kind === "release") return none(state);
-
-  if (input.kind === "click") {
-    return none(state);
-  }
+  if (input.kind === "drag" || input.kind === "release" || input.kind === "click") return none(state);
 
   if (input.kind === "wheel") {
     return state.mode === ChunkMode.Note ? none(state) : none(scroll(state, ctx, input.lines));
@@ -160,47 +189,7 @@ export function stepChunks(state: ChunkUi, input: ViewerInput, ctx: ChunkCtx): C
     return stepNoteMode(state, input.key, ctx.chunks[state.at]);
   }
 
-  switch (input.key) {
-    case "]":
-      return none(goTo(state, ctx, state.at + 1));
-    case "[":
-      return none(goTo(state, ctx, state.at - 1));
-    case "}":
-      return jumpRisky(state, ctx, Direction.Forward);
-    case "{":
-      return jumpRisky(state, ctx, Direction.Backward);
-    case "j":
-    case "down":
-      return none(scroll(state, ctx, 1));
-    case "k":
-    case "up":
-      return none(scroll(state, ctx, -1));
-    case "pgdn":
-    case " ":
-      return none(scroll(state, ctx, Math.max(1, ctx.height - 1)));
-    case "pgup":
-      return none(scroll(state, ctx, -Math.max(1, ctx.height - 1)));
-    case "home":
-    case "g":
-      return none(goTo(state, ctx, 0));
-    case "end":
-    case "G":
-      return none(goTo(state, ctx, ctx.chunks.length - 1));
-    case "c":
-      return noteTarget(state, ctx);
-    case "s":
-      return notesIn(state, ctx.chunks).length ? { state, action: ChunkAction.Send } : { state, action: ChunkAction.None, notice: "no notes to send: c adds one to this chunk" };
-    case "y":
-      return approveStep(state, ctx);
-    case "r":
-      return { state, action: ChunkAction.Reload };
-    case "q":
-    case "escape":
-    case "ctrl-c":
-      return { state, action: ChunkAction.Back };
-    default:
-      return none(state);
-  }
+  return (KEY_STEPS.get(input.key) ?? none)(state, ctx);
 }
 
 export interface ChunkHead {

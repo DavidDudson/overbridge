@@ -61,62 +61,70 @@ export interface LocalReviewController {
   input(input: ViewerInput, redraw: () => void): void;
 }
 
-export function createLocalReviewController(run: (args: readonly string[]) => Promise<string> = runChild, now: () => number = Date.now, deps: ReviewDeps = realReviewDeps()): LocalReviewController {
-  let rows: LocalReviewRow[] = [];
-  let selected = 0;
-  let offset = 0;
-  let notice = "";
-  let fault = "";
-  let busy = false;
-  let review: Review | undefined;
-  let height = 24;
-  const kept = new Map<string, ReadonlyMap<string, string>>();
-  const approved = new Map<string, string | undefined>();
+class LocalReviewPane {
+  rows: LocalReviewRow[] = [];
+  selected = 0;
+  offset = 0;
+  notice = "";
+  fault = "";
+  busy = false;
+  review: Review | undefined;
+  height = 24;
+  readonly kept = new Map<string, ReadonlyMap<string, string>>();
+  readonly approved = new Map<string, string | undefined>();
 
-  const markHeads = (ws: string): Record<string, string> | undefined => {
+  constructor(
+    private readonly run: (args: readonly string[]) => Promise<string>,
+    private readonly now: () => number,
+    private readonly deps: ReviewDeps,
+  ) {}
+
+  private markHeads(ws: string): Record<string, string> | undefined {
     const { state, fault: failed } = tryReadState();
 
     return failed ? undefined : state.workspaces[ws]?.localReview?.heads;
-  };
+  }
 
-  const reload = () => {
+  reload(): void {
     const { state, fault: failed } = tryReadState();
-    fault = failed ?? "";
+    this.fault = failed ?? "";
 
     if (failed) {
       return;
     }
 
-    const ws = rows[selected]?.ws;
-    rows = localReviewRows(state, (ws, e) => reportError("local-review", e, { what: "read a local review row", ws }), deps.live).filter((r) => !approved.has(r.ws) || approved.get(r.ws) !== state.workspaces[r.ws]?.localReview?.at);
-    const moved = rows.findIndex((r) => r.ws === ws);
+    const ws = this.rows[this.selected]?.ws;
+    this.rows = localReviewRows(state, (w, e) => reportError("local-review", e, { what: "read a local review row", ws: w }), this.deps.live).filter(
+      (r) => !this.approved.has(r.ws) || this.approved.get(r.ws) !== state.workspaces[r.ws]?.localReview?.at,
+    );
+    const moved = this.rows.findIndex((r) => r.ws === ws);
 
     if (moved >= 0) {
-      selected = moved;
+      this.selected = moved;
     }
-  };
+  }
 
-  const act = (args: (ws: string) => readonly string[], doing: string, redraw: () => void) => {
-    const chosen = rows[selected];
+  private act(args: (ws: string) => readonly string[], doing: string, redraw: () => void): void {
+    const chosen = this.rows[this.selected];
 
-    if (!chosen || busy) {
+    if (!chosen || this.busy) {
       return;
     }
 
-    busy = true;
-    notice = `${doing} ${chosen.ws}…`;
-    void run(args(chosen.ws)).then((next) => {
-      busy = false;
-      notice = next;
-      reload();
+    this.busy = true;
+    this.notice = `${doing} ${chosen.ws}…`;
+    void this.run(args(chosen.ws)).then((next) => {
+      this.busy = false;
+      this.notice = next;
+      this.reload();
       redraw();
     });
-  };
+  }
 
-  const open = (row: LocalReviewRow) => {
+  private open(row: LocalReviewRow): void {
     const chunks = (() => {
       try {
-        return deps.load(row.ws);
+        return this.deps.load(row.ws);
       } catch (e) {
         reportError("local-review", e, { what: "load the branch diff", ws: row.ws });
 
@@ -124,38 +132,38 @@ export function createLocalReviewController(run: (args: readonly string[]) => Pr
       }
     })();
 
-    review = { row, heads: markHeads(row.ws), chunks, ui: initialChunkUi(kept.get(row.ws)), notice: "" };
-  };
+    this.review = { row, heads: this.markHeads(row.ws), chunks, ui: initialChunkUi(this.kept.get(row.ws)), notice: "" };
+  }
 
-  const leave = (r: Review) => {
-    kept.set(r.row.ws, r.ui.notes);
-    review = undefined;
-  };
+  private leave(r: Review): void {
+    this.kept.set(r.row.ws, r.ui.notes);
+    this.review = undefined;
+  }
 
-  const stillCurrent = (r: Review): boolean => {
-    const now = markHeads(r.row.ws);
+  private stillCurrent(r: Review): boolean {
+    const now = this.markHeads(r.row.ws);
 
-    return rows.some((row) => row.ws === r.row.ws) && now !== undefined && r.heads !== undefined && sameHeads(now, r.heads);
-  };
+    return this.rows.some((row) => row.ws === r.row.ws) && now !== undefined && r.heads !== undefined && sameHeads(now, r.heads);
+  }
 
-  const deliver = (r: Review, text: string, done: string, after: (ok: boolean) => void, redraw: () => void) => {
-    busy = true;
+  private deliver(r: Review, text: string, done: string, after: (ok: boolean) => void, redraw: () => void): void {
+    this.busy = true;
     r.notice = `sending to ${r.row.ws}…`;
-    const sent = r.row.iceboxed ? run(["thaw", r.row.ws, "--prompt", text]) : Promise.resolve(deps.type(r.row.ws, text));
+    const sent = r.row.iceboxed ? this.run(["thaw", r.row.ws, "--prompt", text]) : Promise.resolve(this.deps.type(r.row.ws, text));
 
     void sent.then((error) => {
-      busy = false;
+      this.busy = false;
       r.notice = error || done;
       after(!error);
-      reload();
+      this.reload();
       redraw();
     });
-  };
+  }
 
-  const approve = (r: Review, redraw: () => void) => {
-    reload();
+  private approve(r: Review, redraw: () => void): void {
+    this.reload();
 
-    if (!stillCurrent(r)) {
+    if (!this.stillCurrent(r)) {
       r.notice = `${r.row.ws} changed since this review opened (a commit, PR or cleared mark): r reloads the diff`;
 
       return;
@@ -163,107 +171,118 @@ export function createLocalReviewController(run: (args: readonly string[]) => Pr
 
     const markAt = tryReadState().state.workspaces[r.row.ws]?.localReview?.at;
 
-    deliver(r, SHIP_PROMPT, "", (ok) => {
+    this.deliver(r, SHIP_PROMPT, "", (ok) => {
       if (ok) {
-        approved.set(r.row.ws, markAt);
-        notice = `approved: ${r.row.ws} runs ${SHIP_PROMPT}`;
-        review = undefined;
+        this.approved.set(r.row.ws, markAt);
+        this.notice = `approved: ${r.row.ws} runs ${SHIP_PROMPT}`;
+        this.review = undefined;
       }
     }, redraw);
-  };
+  }
 
-  const reviewInput = (r: Review, input: ViewerInput, redraw: () => void) => {
-    if (busy) {
+  private send(r: Review, redraw: () => void): void {
+    const notes = notesIn(r.ui, r.chunks);
+
+    this.deliver(r, changeRequest(notes), `sent ${plural(notes.length, "note")} to ${r.row.ws}`, (ok) => {
+      if (ok) {
+        const sent = new Set(notes.map((n) => chunkKey(n.chunk)));
+        r.ui = { ...r.ui, notes: new Map([...r.ui.notes].filter(([key]) => !sent.has(key))) };
+        r.row = { ...r.row, iceboxed: false };
+        this.kept.set(r.row.ws, r.ui.notes);
+      }
+    }, redraw);
+  }
+
+  private reviewInput(r: Review, input: ViewerInput, redraw: () => void): void {
+    if (this.busy) {
       return;
     }
 
     const ctx = { chunks: r.chunks, risks: r.row.risks };
-    const step = stepChunks(r.ui, input, { ...ctx, height: chunkBodyHeight(r.ui, ctx, r.row, height) });
+    const step = stepChunks(r.ui, input, { ...ctx, height: chunkBodyHeight(r.ui, ctx, r.row, this.height) });
     r.ui = step.state;
     r.notice = step.notice ?? "";
 
     if (step.action === ChunkAction.Back) {
-      leave(r);
+      this.leave(r);
     } else if (step.action === ChunkAction.Reload) {
-      kept.set(r.row.ws, r.ui.notes);
-      open(r.row);
+      this.kept.set(r.row.ws, r.ui.notes);
+      this.open(r.row);
     } else if (step.action === ChunkAction.Send) {
-      const notes = notesIn(r.ui, r.chunks);
-      deliver(r, changeRequest(notes), `sent ${plural(notes.length, "note")} to ${r.row.ws}`, (ok) => {
-        if (ok) {
-          const sent = new Set(notes.map((n) => chunkKey(n.chunk)));
-          r.ui = { ...r.ui, notes: new Map([...r.ui.notes].filter(([key]) => !sent.has(key))) };
-          r.row = { ...r.row, iceboxed: false };
-          kept.set(r.row.ws, r.ui.notes);
-        }
-      }, redraw);
+      this.send(r, redraw);
     } else if (step.action === ChunkAction.Approve) {
-      approve(r, redraw);
+      this.approve(r, redraw);
     }
-  };
+  }
 
-  const listKey = (key: string, redraw: () => void) => {
-    if (!busy) {
-      notice = "";
+  private listKey(key: string, redraw: () => void): void {
+    if (!this.busy) {
+      this.notice = "";
     }
 
     const action = resolve(Keyset.localReview, key);
-    const chosen = rows[selected];
+    const chosen = this.rows[this.selected];
 
     if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom) {
-      selected = moveSelection(action, selected, rows.length);
-    } else if (action === Action.Enter && chosen && !busy) {
-      open(chosen);
+      this.selected = moveSelection(action, this.selected, this.rows.length);
+    } else if (action === Action.Enter && chosen && !this.busy) {
+      this.open(chosen);
     } else if (action === Action.Freeze && chosen) {
       if (chosen.iceboxed) {
-        act((ws) => ["thaw", ws], "thawing", redraw);
+        this.act((ws) => ["thaw", ws], "thawing", redraw);
       } else {
-        notice = `${chosen.ws} is not iceboxed: its tab is open`;
+        this.notice = `${chosen.ws} is not iceboxed: its tab is open`;
       }
     } else if (action === Action.Delete) {
-      act((ws) => ["local-review", "clear", "--ws", ws], "dropping", redraw);
+      this.act((ws) => ["local-review", "clear", "--ws", ws], "dropping", redraw);
     } else if (action === Action.Refresh) {
-      reload();
+      this.reload();
     }
-  };
+  }
 
-  const input = (i: ViewerInput, redraw: () => void) => {
-    if (review) {
-      reviewInput(review, i, redraw);
+  input(i: ViewerInput, redraw: () => void): void {
+    if (this.review) {
+      this.reviewInput(this.review, i, redraw);
     } else if (i.kind === "key") {
-      listKey(i.key, redraw);
+      this.listKey(i.key, redraw);
     } else if (i.kind === "wheel") {
-      selected = moveSelection(i.lines > 0 ? Action.Down : Action.Up, selected, rows.length);
+      this.selected = moveSelection(i.lines > 0 ? Action.Down : Action.Up, this.selected, this.rows.length);
     }
-  };
+  }
+
+  lines(h: number, width: number): string[] {
+    this.height = h;
+
+    if (this.review) {
+      return chunkScreen(this.review.ui, { chunks: this.review.chunks, risks: this.review.row.risks }, this.review.row, { rows: h, cols: width }, this.review.notice);
+    }
+
+    this.selected = Math.min(this.selected, Math.max(0, this.rows.length - 1));
+    const body = Math.max(1, h - LOCAL_REVIEW_CHROME);
+
+    if (this.selected < this.offset) {
+      this.offset = this.selected;
+    }
+
+    if (this.selected >= this.offset + body) {
+      this.offset = this.selected - body + 1;
+    }
+
+    const message = !this.busy && this.fault ? `error: ${this.fault}` : this.notice;
+
+    return renderLocalReview(this.rows, { selected: this.selected, offset: this.offset, height: h, width, message, now: this.now() });
+  }
+}
+
+export function createLocalReviewController(run: (args: readonly string[]) => Promise<string> = runChild, now: () => number = Date.now, deps: ReviewDeps = realReviewDeps()): LocalReviewController {
+  const pane = new LocalReviewPane(run, now, deps);
 
   return {
-    reload,
-    reviewing: () => review !== undefined,
-    lines(h, width) {
-      height = h;
-
-      if (review) {
-        return chunkScreen(review.ui, { chunks: review.chunks, risks: review.row.risks }, review.row, { rows: h, cols: width }, review.notice);
-      }
-
-      selected = Math.min(selected, Math.max(0, rows.length - 1));
-      const body = Math.max(1, h - LOCAL_REVIEW_CHROME);
-
-      if (selected < offset) {
-        offset = selected;
-      }
-
-      if (selected >= offset + body) {
-        offset = selected - body + 1;
-      }
-
-      const message = !busy && fault ? `error: ${fault}` : notice;
-
-      return renderLocalReview(rows, { selected, offset, height: h, width, message, now: now() });
-    },
-    key: (key, redraw) => input({ kind: "key", key }, redraw),
-    input,
+    reload: () => pane.reload(),
+    reviewing: () => pane.review !== undefined,
+    lines: (h, width) => pane.lines(h, width),
+    key: (key, redraw) => pane.input({ kind: "key", key }, redraw),
+    input: (i, redraw) => pane.input(i, redraw),
   };
 }
 

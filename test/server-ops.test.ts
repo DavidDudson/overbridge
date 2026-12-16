@@ -58,7 +58,9 @@ describe("rate limit gate", () => {
     expect(gate.allowForced()).toBe(true);
     expect(gate.allowForced()).toBe(false);
   });
+});
 
+describe("rate limit gate, reset lookup", () => {
   test("a reset that is too near is stretched, one too far is cut, an unreadable one keeps the default", async () => {
     const at = async (reset: number | undefined) => {
       const gate = new RateGate({ now: () => 0, lookupReset: async () => reset });
@@ -119,7 +121,9 @@ describe("rate limit gate", () => {
       expect(await ghResetLookup(fakeGh("null null", "0").gh)).toBeUndefined();
     });
   });
+});
 
+describe("rate limit gate, scopes", () => {
   test("another failure during a pause does not count as a new trip", () => {
     const gate = new RateGate({ now: () => 0 });
     gate.observe("API rate limit exceeded");
@@ -170,7 +174,9 @@ describe("rate limit gate", () => {
     expect(gate.message()).toBeUndefined();
   });
 
-  // the PR's CI is running, so the batcher keeps its short TTL (`ttlFor`)
+});
+
+describe("rate limit gate, simulated reply", () => {
   test("simulated rate-limit reply: the batcher stops calling gh until the reset and serves its last reply", async () => {
     let t = 0;
     let calls = 0;

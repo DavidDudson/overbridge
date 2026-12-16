@@ -368,6 +368,21 @@ const CSI = /^\x1b\[[0-9;?]*[ -/]*[@-~]/;
 /** Lines one wheel notch scrolls. */
 const WHEEL_LINES = 3;
 
+/** One SGR mouse report as an input: a wheel notch or a left button event; undefined for any other button. */
+function decodeMouse(mouse: RegExpExecArray): ViewerInput | undefined {
+  const button = Number(mouse[1]);
+
+  if (button === 64 || button === 65) return { kind: "wheel", lines: button === 64 ? -WHEEL_LINES : WHEEL_LINES };
+  const at = { col: Number(mouse[2]) - 1, row: Number(mouse[3]) - 1 };
+  const left = (button & ~(4 | 8 | 16 | 32)) === 0;
+
+  if (left && mouse[4] === "m") return { kind: "release", ...at };
+
+  if (left && (button & 32) !== 0) return { kind: "drag", ...at };
+
+  return left ? { kind: "click", ...at } : undefined;
+}
+
 /** Reads a chunk from a raw terminal with SGR mouse reporting on: keys, wheel notches and left clicks. */
 export function decodeViewerInput(data: string): ViewerInput[] {
   const out: ViewerInput[] = [];
@@ -377,18 +392,9 @@ export function decodeViewerInput(data: string): ViewerInput[] {
     const mouse = MOUSE.exec(rest);
 
     if (mouse) {
-      const button = Number(mouse[1]);
+      const input = decodeMouse(mouse);
 
-      if (button === 64 || button === 65) out.push({ kind: "wheel", lines: button === 64 ? -WHEEL_LINES : WHEEL_LINES });
-      else {
-        const at = { col: Number(mouse[2]) - 1, row: Number(mouse[3]) - 1 };
-        const left = (button & ~(4 | 8 | 16 | 32)) === 0;
-
-        if (left && mouse[4] === "m") out.push({ kind: "release", ...at });
-        else if (left && (button & 32) !== 0) out.push({ kind: "drag", ...at });
-        else if (left) out.push({ kind: "click", ...at });
-      }
-
+      if (input) out.push(input);
       rest = rest.slice(mouse[0].length);
       continue;
     }
@@ -402,13 +408,8 @@ export function decodeViewerInput(data: string): ViewerInput[] {
     }
 
     if (rest.startsWith(ESC)) {
-      if (rest.length === 1) {
-        out.push({ kind: "key", key: "escape" });
-        rest = "";
-      } else {
-        rest = rest.slice(CSI.exec(rest)?.[0].length ?? 1);
-      }
-
+      if (rest.length === 1) out.push({ kind: "key", key: "escape" });
+      rest = rest.slice(CSI.exec(rest)?.[0].length ?? 1);
       continue;
     }
 
@@ -462,19 +463,77 @@ export function jump(state: ViewerState, ctx: ViewerContext, sel: number): Viewe
   };
 }
 
+/** Keys that only ask the loop for something. */
+const KEY_ACTIONS: ReadonlyMap<string, ViewerAction> = new Map<string, ViewerAction>([
+  ["q", "quit"],
+  ["escape", "quit"],
+  ["ctrl-c", "quit"],
+  ["v", "mode"],
+  ["t", "scope"],
+  ["c", "context"],
+  ["r", "refresh"],
+  ["[", "older"],
+  ["]", "newer"],
+]);
+
+/** Keys that choose another file, as an offset from the chosen one. */
+const FILE_STEPS: ReadonlyMap<string, number> = new Map([
+  ["up", -1],
+  ["p", -1],
+  ["down", 1],
+  ["n", 1],
+  ["enter", 0],
+]);
+
+const pageLines = (height: number): number => Math.max(1, height - 1);
+
+const halfLines = (height: number): number => Math.max(1, Math.floor(height / 2));
+
+/** Keys that scroll: where each puts the top line, from the current one, the document's length and the body's height. */
+const SCROLL_KEYS: ReadonlyMap<string, (top: number, total: number, height: number) => number> = new Map([
+  ["j", (top: number) => top + 1],
+  ["k", (top: number) => top - 1],
+  ["pgdn", (top: number, _total: number, height: number) => top + pageLines(height)],
+  [" ", (top: number, _total: number, height: number) => top + pageLines(height)],
+  ["pgup", (top: number, _total: number, height: number) => top - pageLines(height)],
+  ["b", (top: number, _total: number, height: number) => top - pageLines(height)],
+  ["halfdown", (top: number, _total: number, height: number) => top + halfLines(height)],
+  ["halfup", (top: number, _total: number, height: number) => top - halfLines(height)],
+  ["g", () => 0],
+  ["home", () => 0],
+  ["G", (_top: number, total: number) => total],
+  ["end", (_top: number, total: number) => total],
+]);
+
+/** Scrolling moves the diff, and the list's choice follows to the file in view. */
+function scrolled(state: ViewerState, ctx: ViewerContext, top: number): StepResult {
+  const total = state.summary ? ctx.summaryLines : ctx.docLines;
+  const next = clampTop(top, total, ctx.height);
+  const sel = state.summary ? state.sel : fileAt(ctx.starts, next);
+
+  return { state: { ...state, top: next, sel, listTop: listTopFor(sel, state.listTop, ctx.height, ctx.starts.length) } };
+}
+
+/** The state after a key, and the action it asks for. */
+function stepKey(state: ViewerState, key: string, ctx: ViewerContext): StepResult {
+  const action = KEY_ACTIONS.get(key);
+
+  if (action) return { state, action };
+
+  if (key === "s") return { state: state.summary ? jump(state, ctx, state.sel) : { ...state, summary: true, top: 0 } };
+  const fileStep = FILE_STEPS.get(key);
+
+  if (fileStep !== undefined) return { state: jump(state, ctx, state.sel + fileStep) };
+  const scroll = SCROLL_KEYS.get(key);
+
+  if (!scroll) return { state };
+
+  return scrolled(state, ctx, scroll(state.top, state.summary ? ctx.summaryLines : ctx.docLines, ctx.height));
+}
+
 /** The state after one input, and the action it asks for. */
 export function step(state: ViewerState, input: ViewerInput, ctx: ViewerContext): StepResult {
-  const total = state.summary ? ctx.summaryLines : ctx.docLines;
-
-  /** Scrolling moves the diff, and the list's choice follows to the file in view. */
-  const scrollTo = (top: number): StepResult => {
-    const next = clampTop(top, total, ctx.height);
-    const sel = state.summary ? state.sel : fileAt(ctx.starts, next);
-
-    return { state: { ...state, top: next, sel, listTop: listTopFor(sel, state.listTop, ctx.height, ctx.starts.length) } };
-  };
-
-  if (input.kind === "wheel") return scrollTo(state.top + input.lines);
+  if (input.kind === "wheel") return scrolled(state, ctx, state.top + input.lines);
 
   if (input.kind === "drag" || input.kind === "release") return { state };
 
@@ -486,56 +545,7 @@ export function step(state: ViewerState, input: ViewerInput, ctx: ViewerContext)
     return { state };
   }
 
-  switch (input.key) {
-    case "q":
-    case "escape":
-    case "ctrl-c":
-      return { state, action: "quit" };
-    case "v":
-      return { state, action: "mode" };
-    case "t":
-      return { state, action: "scope" };
-    case "c":
-      return { state, action: "context" };
-    case "r":
-      return { state, action: "refresh" };
-    case "[":
-      return { state, action: "older" };
-    case "]":
-      return { state, action: "newer" };
-    case "s":
-      return { state: state.summary ? jump(state, ctx, state.sel) : { ...state, summary: true, top: 0 } };
-    case "up":
-    case "p":
-      return { state: jump(state, ctx, state.sel - 1) };
-    case "down":
-    case "n":
-      return { state: jump(state, ctx, state.sel + 1) };
-    case "enter":
-      return { state: jump(state, ctx, state.sel) };
-    case "j":
-      return scrollTo(state.top + 1);
-    case "k":
-      return scrollTo(state.top - 1);
-    case "pgdn":
-    case " ":
-      return scrollTo(state.top + Math.max(1, ctx.height - 1));
-    case "pgup":
-    case "b":
-      return scrollTo(state.top - Math.max(1, ctx.height - 1));
-    case "halfdown":
-      return scrollTo(state.top + Math.max(1, Math.floor(ctx.height / 2)));
-    case "halfup":
-      return scrollTo(state.top - Math.max(1, Math.floor(ctx.height / 2)));
-    case "g":
-    case "home":
-      return scrollTo(0);
-    case "G":
-    case "end":
-      return scrollTo(total);
-    default:
-      return { state };
-  }
+  return stepKey(state, input.key, ctx);
 }
 
 /** The keys the footer lists. */

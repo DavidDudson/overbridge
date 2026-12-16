@@ -24,8 +24,8 @@ describe("pr lists", () => {
     expect(age("nope", now)).toBe("");
   });
   test("render marks selection and empty state", () => {
-    expect(renderPrList("reviews", [], 0, 0, 10, 80).join("\n")).toContain("nothing waiting for your review");
-    expect(renderPrList("prs", rowsFromSearch(JSON.stringify([hit])), 0, 0, 10, 80).join("\n")).toContain("o/r");
+    expect(renderPrList("reviews", [], { selected: 0, offset: 0, height: 10, width: 80 }).join("\n")).toContain("nothing waiting for your review");
+    expect(renderPrList("prs", rowsFromSearch(JSON.stringify([hit])), { selected: 0, offset: 0, height: 10, width: 80 }).join("\n")).toContain("o/r");
   });
 });
 
@@ -125,7 +125,7 @@ describe("reviews view", () => {
   });
   test("one frame like Pull Requests: a column header, a section per group, the legend and counts", () => {
     const rows = [mk(1, "direct"), mk(2, "team")];
-    const out = renderPrList("reviews", rows, 0, 0, 24, 120);
+    const out = renderPrList("reviews", rows, { selected: 0, offset: 0, height: 24, width: 120 });
     expect(out).toHaveLength(24);
     expect(out.every((l) => textWidth(l.replace(/\x1b\[[0-9;]*m/g, "")) === 120)).toBe(true);
     const plain = out.map((l) => l.replace(/\x1b\[[0-9;]*m/g, ""));
@@ -137,7 +137,7 @@ describe("reviews view", () => {
     expect(plain.at(-1)).toContain("1 direct · 1 via teams");
   });
   test("an empty list says so", () => {
-    const text = renderPrList("reviews", [], 0, 0, 20, 100).join("\n");
+    const text = renderPrList("reviews", [], { selected: 0, offset: 0, height: 20, width: 100 }).join("\n");
     expect(text).toContain("nothing waiting for your review");
   });
 });

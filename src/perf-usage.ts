@@ -48,8 +48,23 @@ function usageLine(r: UsageRow): string {
   return `${r.ws.slice(0, 26).padEnd(26)} ${mem(r.lastMemKb)} ${mem(r.memKb.avg)} ${mem(r.memKb.p95)} ${mem(r.memKb.max)}  ${cpuCell(r.lastCpu)} ${cpuCell(r.cpu.avg)} ${cpuCell(r.cpu.max)}  ${String(r.lastProcs).padStart(5)}`;
 }
 
+/** Where the usage view sits on screen and what it shows besides the rows. */
+interface UsageFrame {
+  selected: number;
+  offset: number;
+  height: number;
+  width: number;
+  windowLabel: string;
+  windowMs: number | undefined;
+  sort: SortState | undefined;
+  message?: string;
+  now?: number;
+  limits?: LimitsView;
+}
+
 /** The usage view as screen rows; the selected row's coverage and p95 show below. */
-export function renderUsage(list: readonly UsageRow[], selected: number, offset: number, height: number, width: number, windowLabel: string, windowMs: number | undefined, sort: SortState | undefined, message = "", now = Date.now(), limits?: LimitsView): string[] {
+export function renderUsage(list: readonly UsageRow[], frame: UsageFrame): string[] {
+  const { selected, offset, height, width, windowLabel, windowMs, sort, message = "", now = Date.now(), limits } = frame;
   const inner = width - 4;
   const body = Math.max(1, height - CHROME);
   const mark = (label: string, padded: string, id: string, right = false) => markCell(padded, label, sort, id, right);
@@ -165,8 +180,19 @@ export function limitSummary(view: LimitsView | undefined): string {
   return `limits  ${LIMIT_WINDOWS.map(part).join("; ")}`;
 }
 
+/** Where the machine view sits on screen and what it shows besides the summary. */
+interface MachineFrame {
+  height: number;
+  width: number;
+  windowLabel: string;
+  message?: string;
+  now?: number;
+  limits?: LimitsView;
+}
+
 /** The machine view as screen rows. */
-export function renderMachine(view: MachineView | undefined, height: number, width: number, windowLabel: string, message = "", now = Date.now(), limits?: LimitsView): string[] {
+export function renderMachine(view: MachineView | undefined, frame: MachineFrame): string[] {
+  const { height, width, windowLabel, message = "", now = Date.now(), limits } = frame;
   const inner = width - 4;
   const body = Math.max(1, height - 4);
   const cells = Math.max(10, Math.min(60, inner - 46));

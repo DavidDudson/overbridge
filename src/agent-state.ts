@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isJsonNumber, isJsonObject, numberField, parseJson, stringField, type JsonValue } from "./json";
+import { isJsonNumber, isJsonObject, numberField, parseJson, stringField, type JsonObject, type JsonValue } from "./json";
 import { metaDir } from "./paths";
 import { pidAlive } from "./proc";
 import { ICON } from "./icons";
@@ -199,54 +199,54 @@ export interface AgentRecord {
 }
 
 
+/** The optional fields of a record: each kept only when it is well formed and not stale. */
+function recordDetail(raw: JsonObject, known: AgentState, agents: number, now: number): Omit<AgentRecord, "state" | "reason"> {
+  const detail: Omit<AgentRecord, "state" | "reason"> = { agents };
+  const began = numberField(raw, "since") ?? numberField(raw, "at");
+  const tool = stringField(raw, "tool");
+  const goal = stringField(raw, "goal");
+  const action = stringField(raw, "action");
+  const actionSince = numberField(raw, "actionSince");
+
+  if (began !== undefined) detail.since = began;
+
+  if (tool !== undefined && known === "waiting" && TOOL_NAME.test(tool)) detail.tool = tool;
+
+  if (goal !== undefined && GOAL_TEXT.test(goal)) detail.goal = goal;
+
+  // a call whose end the hook never saw (a denied tool) must not stay on the card
+  if (action !== undefined && TOOL_NAME.test(action) && (actionSince === undefined || now - actionSince < ACTION_MAX_MS)) {
+    detail.action = action;
+
+    if (actionSince !== undefined) detail.actionSince = actionSince;
+  }
+
+  return detail;
+}
+
+function parseAgentRecord(raw: JsonValue, ws: string, now: number, alive: (pid: number) => boolean): AgentRecord | undefined {
+  if (!isJsonObject(raw)) return undefined;
+  const known = AGENT_STATES.find((s) => s === raw.state);
+
+  if (!known) return undefined;
+  const at = numberField(raw, "at");
+  const subagents = runningSubagents(metaDir(), ws, now);
+  const hasSubagents = subagents > 0;
+  const liveBg = Array.isArray(raw.bg) ? raw.bg.filter((p) => isJsonNumber(p) && alive(p)).length : 0;
+
+  // a subagent can run for longer than a turn goes without a tool call, so it keeps `busy` alive
+  if (at !== undefined && now - at > STALE_MS[known] && !(known === "busy" && hasSubagents)) return undefined;
+  const detail = recordDetail(raw, known, subagents + liveBg, now);
+
+  if (known === "done" && (hasSubagents || liveBg > 0)) return { state: "bg", ...detail };
+  const reason = stringField(raw, "reason");
+
+  return reason === undefined ? { state: known, ...detail } : { state: known, reason, ...detail };
+}
+
 function readAgentRecord(ws: string, now: number, alive: (pid: number) => boolean): AgentRecord | undefined {
   try {
-    const raw = parseJson(readFileSync(agentStateFile(ws), "utf8"));
-
-    if (!isJsonObject(raw)) return undefined;
-    const { state, bg } = raw;
-    const at = numberField(raw, "at");
-    const known = AGENT_STATES.find((s) => s === state);
-
-    if (!known) {
-      return undefined;
-    }
-
-    const subagents = runningSubagents(metaDir(), ws, now);
-    const hasSubagents = subagents > 0;
-    const liveBg = Array.isArray(bg) ? bg.filter((p) => isJsonNumber(p) && alive(p)).length : 0;
-    const began = numberField(raw, "since") ?? at;
-    const tool = stringField(raw, "tool");
-    const detail: Omit<AgentRecord, "state" | "reason"> = { agents: subagents + liveBg };
-
-    if (began !== undefined) detail.since = began;
-
-    if (tool !== undefined && known === "waiting" && TOOL_NAME.test(tool)) detail.tool = tool;
-    const goal = stringField(raw, "goal");
-    const action = stringField(raw, "action");
-    const actionSince = numberField(raw, "actionSince");
-
-    if (goal !== undefined && GOAL_TEXT.test(goal)) detail.goal = goal;
-
-    // a call whose end the hook never saw (a denied tool) must not stay on the card
-    if (action !== undefined && TOOL_NAME.test(action) && (actionSince === undefined || now - actionSince < ACTION_MAX_MS)) {
-      detail.action = action;
-
-      if (actionSince !== undefined) detail.actionSince = actionSince;
-    }
-
-    // a subagent can run for longer than a turn goes without a tool call, so it keeps `busy` alive
-    if (at !== undefined && now - at > STALE_MS[known] && !(known === "busy" && hasSubagents)) {
-      return undefined;
-    }
-
-    if (known === "done" && (hasSubagents || liveBg > 0)) {
-      return { state: "bg", ...detail };
-    }
-
-    const reason = stringField(raw, "reason");
-
-    return reason === undefined ? { state: known, ...detail } : { state: known, reason, ...detail };
+    return parseAgentRecord(parseJson(readFileSync(agentStateFile(ws), "utf8")), ws, now, alive);
   } catch {
     return undefined;
   }
@@ -346,9 +346,16 @@ function turnChange(event: string, tool: string | undefined, source: string | un
   }
 }
 
+/** The hook event a turn summary reacts to, with the tool and session source it carried. */
+interface TurnHook {
+  event: string;
+  tool?: string;
+  source?: string;
+}
+
 /** Apply `event` to `ws`'s turn summary. Best effort: a parallel hook may lose a count. */
-export function recordTurn(meta: string, ws: string, event: string, tool: string | undefined, source: string | undefined, now = Date.now()) {
-  const change = turnChange(event, tool, source, now);
+export function recordTurn(meta: string, ws: string, hook: TurnHook, now = Date.now()) {
+  const change = turnChange(hook.event, hook.tool, hook.source, now);
 
   if (!change) return;
   const file = turnPath(meta, ws);

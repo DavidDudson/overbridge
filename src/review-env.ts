@@ -53,6 +53,22 @@ export interface ReviewPlan {
 
 const isDone = (s: ReviewStatus): boolean => s === ReviewStatus.Posted || s === ReviewStatus.Approved;
 
+interface Tracked {
+  ws: string;
+  review: NonNullable<State["workspaces"][string]["review"]>;
+}
+
+const headMoved = (review: Tracked["review"], row: PrRow): boolean => review.status === ReviewStatus.Ready && !!row.head && !!review.head && row.head !== review.head;
+
+interface OpenRules {
+  state: State;
+  config: ReviewEnvConfig;
+  dismissed: ReadonlySet<string>;
+}
+
+const cannotOpen = (row: PrRow, ws: string, rules: OpenRules): boolean =>
+  row.draft || rules.dismissed.has(reviewKey(row.repo, row.number)) || !!rules.state.workspaces[ws] || (row.group === "team" && !rules.config.includeTeams);
+
 /** What one tick should do, from the request list and the state. */
 export function reviewPlan(input: ReviewPlanInput): ReviewPlan {
   const { rows, state, config } = input;
@@ -63,20 +79,15 @@ export function reviewPlan(input: ReviewPlanInput): ReviewPlan {
   }
 
   const live = Object.entries(state.workspaces).filter(([, w]) => w.review && !isRemoving(w) && !isIceboxed(w));
-  const byKey = new Map(live.map(([ws, w]) => [reviewKey(w.review!.slug, w.review!.pr), { ws, review: w.review! }] as const));
-  const dismissed = new Set(state.reviewDismissed ?? []);
+  const byKey = new Map<string, Tracked>(live.map(([ws, w]) => [reviewKey(w.review!.slug, w.review!.pr), { ws, review: w.review! }] as const));
+  const rules: OpenRules = { state, config, dismissed: new Set(state.reviewDismissed ?? []) };
   let room = config.maxActive - live.filter(([, w]) => !isDone(w.review!.status)).length;
 
   for (const row of rows) {
-    const key = reviewKey(row.repo, row.number);
-    const existing = byKey.get(key);
+    const existing = byKey.get(reviewKey(row.repo, row.number));
 
     if (existing) {
-      const { review, ws } = existing;
-
-      if (review.status === ReviewStatus.Ready && row.head && review.head && row.head !== review.head) {
-        plan.refresh.push({ ws, head: row.head, url: row.url, pr: row.number });
-      }
+      if (headMoved(existing.review, row)) plan.refresh.push({ ws: existing.ws, head: row.head!, url: row.url, pr: row.number });
 
       continue;
     }
@@ -84,7 +95,7 @@ export function reviewPlan(input: ReviewPlanInput): ReviewPlan {
     const repo = input.repoOf(row.repo);
     const ws = repo ? reviewWsName(repo, row.number) : undefined;
 
-    if (!repo || !ws || row.draft || dismissed.has(key) || state.workspaces[ws] || (row.group === "team" && !config.includeTeams) || room <= 0) {
+    if (!repo || !ws || room <= 0 || cannotOpen(row, ws, rules)) {
       continue;
     }
 

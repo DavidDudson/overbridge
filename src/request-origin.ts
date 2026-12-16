@@ -113,15 +113,17 @@ export function recordOrigin(meta: string, ws: string, event: string, input: Ori
   if (event !== "PostToolUse") return;
   const reason = toolTaint(input.tool_name, input.command);
 
-  if (!reason) return;
+  if (reason) mergeTaint(meta, ws, reason, input.session_id, now);
+}
 
+function mergeTaint(meta: string, ws: string, reason: string, sessionId: string | undefined, now: number): void {
   // hooks of parallel tool calls race on this file: write, read back and merge again if another hook's reason went missing
   for (let attempt = 0; attempt < MERGE_TRIES; attempt++) {
     const current = readOrigin(meta, ws);
 
     if (current?.taint.includes(reason)) return;
     const origin: Origin = { turn: current?.turn ?? randomUUID(), taint: [...(current?.taint ?? []), reason], startedAt: current?.startedAt ?? now };
-    const session = input.session_id ?? current?.session;
+    const session = sessionId ?? current?.session;
 
     if (session) origin.session = session;
     writeOrForget(meta, ws, origin);

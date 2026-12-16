@@ -115,54 +115,116 @@ export function pickRepo(key: string, repos: readonly string[]): string | undefi
   return n > 0 && n <= Math.min(9, repos.length) ? repos[n - 1] : undefined;
 }
 
+/** What `renderWorklist` draws beside the list: where it scrolls to, how big it is, and the line under it. */
+export interface WorklistRender {
+  selected: number;
+  offset: number;
+  height: number;
+  width: number;
+  message?: string | undefined;
+  notes?: string[] | undefined;
+  filter?: string | undefined;
+  now?: number | undefined;
+  silenced?: ReadonlySet<string> | undefined;
+  /** The legend of the bindings the pane has, appended to its own. */
+  bound?: string | undefined;
+  sort?: SortState | undefined;
+  decor?: ListDecor | undefined;
+}
+
+/** How wide the columns of one list are: the epic column when it fits, and the decorators' columns beside the title. */
+interface ListLayout {
+  inner: number;
+  hasEpic: boolean;
+  fields: ReturnType<typeof fieldColumns>;
+}
+
+function layoutOf(list: readonly Ranked[], width: number, decor: ListDecor | undefined): ListLayout {
+  const inner = width - 4;
+  // only Jira sets an epic, so a list without one keeps the width for titles
+  // the epic column shows only when the title still gets MIN_TITLE_WIDTH columns beside it
+  const hasEpic = list.some((r) => r.epic) && inner >= ROW_PREFIX_WIDTH + EPIC_WIDTH + 1 + MIN_TITLE_WIDTH;
+
+  // a decorator's columns take what the title can spare beyond MIN_TITLE_WIDTH, the last ones giving way first
+  return { inner, hasEpic, fields: fieldColumns(decor, inner - ROW_PREFIX_WIDTH - (hasEpic ? EPIC_WIDTH + 1 : 0), MIN_TITLE_WIDTH) };
+}
+
+function headerLine(layout: ListLayout, sort: SortState | undefined): string {
+  // no sort leaves every cell as it was; a sorted column gets ▲/▼ in its padding (markCell keeps the widths)
+  const mark = (label: string, padded: string, id: string, last = false) => markCell(padded, label, sort, id, last);
+  const epic = layout.hasEpic ? `${mark("epic", fit("epic", EPIC_WIDTH), "epic")} ` : "";
+  const header = `${"".padEnd(2)} ${mark("#", "#".padEnd(3), "rank")} ${mark("ready", "ready".padEnd(5), "ready")} ${mark("stream", "stream".padEnd(6), "stream")} ${mark("item", "item".padEnd(14), "item")} ${epic}${fieldHeader(layout.fields)}${mark("title", "title", "title", true)}`;
+
+  return boxRow(dim(fit(header, layout.inner)));
+}
+
+/** What a list row needs besides the row: the layout, which items are silenced, and the decorators' cells. */
+interface RowContext {
+  layout: ListLayout;
+  silenced: ReadonlySet<string>;
+  now: number;
+  decor: ListDecor | undefined;
+}
+
+function listRow(r: Ranked, isSelected: boolean, ctx: RowContext): string {
+  const { inner, hasEpic, fields } = ctx.layout;
+  const glyph = statusGlyph(r, ctx.now);
+  const extra = ctx.decor?.rows.get(r.key);
+  const epic = hasEpic ? `${fit(epicCell(r), EPIC_WIDTH)} ` : "";
+  const before = `${cell(glyph.icon, 2)} ${String(r.rank).padEnd(3)} ${readyLabel(r).padEnd(5)} ${`s${r.stream}`.padEnd(6)} ${r.key.slice(0, 14).padEnd(14)} ${epic}${fieldCells(fields, extra)}`;
+  const title = silencedTitle(stripControl(r.title), ctx.silenced.has(r.url));
+  const muted = ctx.silenced.has(r.url);
+
+  if (!extra?.badges.length) {
+    const text = fit(`${before}${title}`, inner);
+
+    return boxRow(isSelected ? inverse(text) : muted ? dim(text) : colorize(text, glyph.color));
+  }
+
+  // a row with badges keeps them after its title, each in its own colour unless the row is selected or silenced
+  const head = fit(before, Math.min(inner, textWidth(before)));
+  const titled = titleCell(title, extra.badges, Math.max(0, inner - textWidth(head)));
+  const plain = `${head}${plainCell(titled)}`;
+
+  return boxRow(isSelected ? inverse(plain) : muted ? dim(plain) : `${colorize(`${head}${titled.title}`, glyph.color)}${paintedTail(titled)}`);
+}
+
+/** The line under the list: the pane's message, the last good list's error, or the legend. */
+function statusRow(o: WorklistRender, inner: number): string {
+  const notes = o.notes ?? [];
+  const shown = o.message || (notes[0] ? `error: ${notes[0]}${notes.length > 1 ? ` (+${notes.length - 1} more)` : ""}; showing the last good list` : "");
+
+  if (shown.startsWith("error: ")) return boxRow(colorize(fit(shown, inner), "red"));
+
+  if (shown) return boxRow(bold(fit(shown, inner)));
+
+  return boxRow(dim(fit(o.bound ? `${LIST_LEGEND}   ${o.bound}` : LIST_LEGEND, inner)));
+}
+
 /**
  * The panel as screen rows: a table of ranked items with the selected row inverted, then the selected
  * row's reasons and a legend. `decor` (the decorators of the Tickets list) adds columns before the title and badges after
  * it, by item key. Pure, so it is snapshot-tested.
  */
-export function renderWorklist(list: Ranked[], selected: number, offset: number, height: number, width: number, message = "", notes: string[] = [], filter = "", now = Date.now(), silenced: ReadonlySet<string> = new Set(), bound = "", sort?: SortState, decor?: ListDecor): string[] {
-  const inner = width - 4;
-  const body = Math.max(1, height - CHROME);
-  // only Jira sets an epic, so a list without one keeps the width for titles
-  // the epic column shows only when the title still gets MIN_TITLE_WIDTH columns beside it
-  const hasEpic = list.some((r) => r.epic) && inner >= ROW_PREFIX_WIDTH + EPIC_WIDTH + 1 + MIN_TITLE_WIDTH;
-  const epicColumn = (text: string) => (hasEpic ? `${fit(text, EPIC_WIDTH)} ` : "");
-  // a decorator's columns take what the title can spare beyond MIN_TITLE_WIDTH, the last ones giving way first
-  const fields = fieldColumns(decor, inner - ROW_PREFIX_WIDTH - (hasEpic ? EPIC_WIDTH + 1 : 0), MIN_TITLE_WIDTH);
-  // no sort leaves every cell as it was; a sorted column gets ▲/▼ in its padding (markCell keeps the widths)
-  const mark = (label: string, padded: string, id: string, last = false) => markCell(padded, label, sort, id, last);
-  const header = `${"".padEnd(2)} ${mark("#", "#".padEnd(3), "rank")} ${mark("ready", "ready".padEnd(5), "ready")} ${mark("stream", "stream".padEnd(6), "stream")} ${mark("item", "item".padEnd(14), "item")} ${hasEpic ? `${mark("epic", fit("epic", EPIC_WIDTH), "epic")} ` : ""}${fieldHeader(fields)}${mark("title", "title", "title", true)}`;
-  const by = sortTitle(sort, SORT_COLUMNS);
-  const rows: string[] = [boxTop(by ? `Tickets · ${by}` : "Tickets", width), boxRow(dim(fit(header, inner)))];
-  const visible = list.slice(offset, offset + body);
+export function renderWorklist(list: Ranked[], o: WorklistRender): string[] {
+  const layout = layoutOf(list, o.width, o.decor);
+  const { inner } = layout;
+  const body = Math.max(1, o.height - CHROME);
+  const filter = o.filter ?? "";
+  const ctx: RowContext = { layout, silenced: o.silenced ?? new Set(), now: o.now ?? Date.now(), decor: o.decor };
+  const by = sortTitle(o.sort, SORT_COLUMNS);
+  const visible = list.slice(o.offset, o.offset + body);
+  const rows: string[] = [boxTop(by ? `Tickets · ${by}` : "Tickets", o.width), headerLine(layout, o.sort)];
 
-  for (const [i, r] of visible.entries()) {
-    const glyph = statusGlyph(r, now);
-    const icon = cell(glyph.icon, 2);
-    const extra = decor?.rows.get(r.key);
-    const before = `${icon} ${String(r.rank).padEnd(3)} ${readyLabel(r).padEnd(5)} ${`s${r.stream}`.padEnd(6)} ${r.key.slice(0, 14).padEnd(14)} ${epicColumn(epicCell(r))}${fieldCells(fields, extra)}`;
-    const title = silencedTitle(stripControl(r.title), silenced.has(r.url));
+  for (const [i, r] of visible.entries()) rows.push(listRow(r, o.offset + i === o.selected, ctx));
 
-    if (!extra?.badges.length) {
-      const text = fit(`${before}${title}`, inner);
-      rows.push(boxRow(offset + i === selected ? inverse(text) : silenced.has(r.url) ? dim(text) : colorize(text, glyph.color)));
-      continue;
-    }
+  const empty = filter ? `nothing matches /${filter}` : "nothing assigned to you";
 
-    // a row with badges keeps them after its title, each in its own colour unless the row is selected or silenced
-    const head = fit(before, Math.min(inner, textWidth(before)));
-    const titled = titleCell(title, extra.badges, Math.max(0, inner - textWidth(head)));
-    const plain = `${head}${plainCell(titled)}`;
-    rows.push(boxRow(offset + i === selected ? inverse(plain) : silenced.has(r.url) ? dim(plain) : `${colorize(`${head}${titled.title}`, glyph.color)}${paintedTail(titled)}`));
-  }
-
-  for (let i = visible.length; i < body; i++) rows.push(boxRow(list.length === 0 && i === 0 ? dim(fit(filter ? `nothing matches /${filter}` : "nothing assigned to you", inner)) : fit("", inner)));
-  const chosen = list[selected];
+  for (let i = visible.length; i < body; i++) rows.push(boxRow(list.length === 0 && i === 0 ? dim(fit(empty, inner)) : fit("", inner)));
+  const chosen = list[o.selected];
   rows.push(boxRow(fit(chosen ? `why: ${chosen.reasons.join(", ")}` : "", inner)));
-  const shown = message || (notes[0] ? `error: ${notes[0]}${notes.length > 1 ? ` (+${notes.length - 1} more)` : ""}; showing the last good list` : "");
-  const status = shown.startsWith("error: ") ? colorize(fit(shown, inner), "red") : shown ? bold(fit(shown, inner)) : dim(fit(bound ? `${LIST_LEGEND}   ${bound}` : LIST_LEGEND, inner));
-  rows.push(boxRow(status));
-  rows.push(boxBottom(width, filter ? `${list.length} match /${filter}` : `${list.length} open`));
+  rows.push(statusRow(o, inner));
+  rows.push(boxBottom(o.width, filter ? `${list.length} match /${filter}` : `${list.length} open`));
 
   return rows;
 }
@@ -187,266 +249,311 @@ export function openItem(item: Pick<Ranked, "key" | "url">, open: (url: string) 
   return "";
 }
 
-/** `overbridge worklist`: the @work tab's pane, the Tickets list with the frozen workspaces as its second view. */
-export async function worklistPane() {
-  let cache = readWorklist();
-  let view: WorkView = WorkView.Tickets;
-  const frozen = createFrozenController();
-  let selected = 0;
-  let offset = 0;
-  let message = "";
-  let busy = false;
+/** The state of the Tickets pane, which the module's functions below read and move. */
+interface Pane {
+  cache: WorklistCache;
+  view: WorkView;
+  selected: number;
+  offset: number;
+  message: string;
+  busy: boolean;
   /** The item waiting for a repo choice, when it can be started in more than one. */
-  let picking: Ranked | undefined;
+  picking: Ranked | undefined;
   /** The `/` filter; while `typing`, keys edit it instead of moving. */
-  let filter = "";
-  let typing = false;
+  filter: string;
+  typing: boolean;
   /** The item whose detail view is open. */
-  let detail: Ranked | undefined;
+  detail: Ranked | undefined;
   /** Read once per refreshed list, since each read runs git in every repo the list names. */
-  let classes: { at: number; classOf: ClassOf } | undefined;
-  /** The root config's `bindings`: read at start, then only when the file changed. */
-  const bindings = bindingSource();
+  classes: { at: number; classOf: ClassOf } | undefined;
   /** The column sort `s`, `<`/`>` and `S` choose; none keeps the ranked order. It lasts as long as the pane, as in Stats. */
-  let sort: SortState | undefined;
-
-  const classOf = () => {
-    if (classes?.at !== cache.at) {
-      classes = { at: cache.at, classOf: loadClassOf(cache.rows) };
-    }
-
-    return classes.classOf;
-  };
-
-  const everything = () => rank(cache.rows, classOf());
-  const ranked = () => sortRows(filterRanked(everything(), filter), SORT_COLUMNS, sort);
-
-  /** The decorators of the Tickets list: with none naming it, a turn returns at once and nothing is gathered or run. */
-  const decorate = listDecorateReader("tickets");
-  let decorated: ListDecorated | undefined;
-
-  /** One decorate turn; whether what the rows show changed, so a redraw is worth it. */
-  const decorTurn = (): boolean => {
-    const before = decorSignature(decorated);
-    decorated = decorate(() => {
-      const input = ticketsInput(everything());
-
-      return { input, key: ticketsKey(input) };
-    });
-
-    return decorSignature(decorated) !== before;
-  };
-
-  /** A ticket as a binding sees it: found again by its link once the list moved, its holder looked up only when it runs. */
-  const ticketRow = (r: Ranked): BindingRow => ({ id: r.url || r.key, target: () => ticketTarget(r, workspaceForItem(claimedBranches(), r.id, rowRepos(r))) });
-
-  const keys = createBindingController({
-    pane: "tickets",
-    source: bindings,
-    run: (b, target, input) => runBinding(b, target, input),
-    rowById: (id) => {
-      const r = everything().find((x) => (x.url || x.key) === id);
-
-      return r ? ticketRow(r) : undefined;
-    },
-    settled: (outcome) => {
-      message = outcome.ok ? outcome.message : `error: ${outcome.message}`;
-      // re-read the list so a change the binding made shows
-      cache = readWorklist();
-      draw();
-    },
-    noun: "ticket",
-  });
-
-  /** Show what a binding key or prompt input did; an open prompt draws itself. */
-  const showStep = (step: BindingStep) => {
-    if (step.kind === "note") message = step.error && step.message ? `error: ${step.message}` : step.message;
-    else if (step.kind === "started") message = `${step.label}…`;
-  };
-
-  const draw = () => {
-    const list = ranked();
-    const height = process.stdout.rows ?? 24;
-    selected = Math.min(selected, Math.max(0, list.length - 1));
-    const body = Math.max(1, height - CHROME);
-
-    if (selected < offset) offset = selected;
-
-    if (selected >= offset + body) offset = selected - body + 1;
-    const width = process.stdout.columns ?? 80;
-    const typed = keys.promptText();
-    // a long prompt keeps its end, and so its cursor, on screen
-    const shown = typing ? `/${filter}▏` : typed ? fitTail(typed, width - 4) : "";
-    // a decorator that failed says so where the legend is, unless the pane has something of its own to say
-    const said = message || (decorated?.error ? `error: ${decorated.error}` : "");
-    const rows = view === WorkView.Frozen ? frozen.lines(height, width) : detail ? renderDetail(detail, everything(), height, width, message) : renderWorklist(list, selected, offset, height, width, shown || (busy ? `${spinner(Date.now())} ${said}` : said), cache.notes, filter, Date.now(), silencedSet(list), keys.legend(), sort, decorated?.decor);
-    process.stdout.write(frame(rows, height, width));
-  };
-
+  sort: SortState | undefined;
+  decorated: ListDecorated | undefined;
   /** When the last refresh started, so a failing one waits a full interval before the next try. */
-  let refreshStartedAtMs = 0;
+  refreshStartedAtMs: number;
+  readonly frozen: ReturnType<typeof createFrozenController>;
+  /** The root config's `bindings`: read at start, then only when the file changed. */
+  readonly bindings: ReturnType<typeof bindingSource>;
+  /** The decorators of the Tickets list: with none naming it, a turn returns at once and nothing is gathered or run. */
+  readonly decorate: ReturnType<typeof listDecorateReader>;
+  readonly keys: ReturnType<typeof createBindingController>;
+}
 
-  const refresh = (force = false) => {
-    if (busy) return;
-    busy = true;
-    refreshStartedAtMs = Date.now();
-    message = "refreshing…";
-    draw();
-    void refreshWorklistAny({ force }).then((result) => {
-      cache = readWorklist();
-      decorTurn();
-      message = result.ok ? mentionScanError() : `error: ${result.error}`;
-      busy = false;
-      message ||= spawnMentionRefresh();
-      // a bindings block that would not load says so after a refresh, as it does on an unbound key
-      const fault = bindings.fault();
+function classOf(p: Pane): ClassOf {
+  if (p.classes?.at !== p.cache.at) {
+    p.classes = { at: p.cache.at, classOf: loadClassOf(p.cache.rows) };
+  }
 
-      if (!message && fault) message = `error: ${fault}`;
-      draw();
-    });
+  return p.classes.classOf;
+}
+
+const everything = (p: Pane) => rank(p.cache.rows, classOf(p));
+const ranked = (p: Pane) => sortRows(filterRanked(everything(p), p.filter), SORT_COLUMNS, p.sort);
+
+/** One decorate turn; whether what the rows show changed, so a redraw is worth it. */
+function decorTurn(p: Pane): boolean {
+  const before = decorSignature(p.decorated);
+  p.decorated = p.decorate(() => {
+    const input = ticketsInput(everything(p));
+
+    return { input, key: ticketsKey(input) };
+  });
+
+  return decorSignature(p.decorated) !== before;
+}
+
+/** A ticket as a binding sees it: found again by its link once the list moved, its holder looked up only when it runs. */
+const bindingRow = (r: Ranked): BindingRow => ({ id: r.url || r.key, target: () => ticketTarget(r, workspaceForItem(claimedBranches(), r.id, rowRepos(r))) });
+
+/** Show what a binding key or prompt input did; an open prompt draws itself. */
+function showStep(p: Pane, step: BindingStep): void {
+  if (step.kind === "note") p.message = step.error && step.message ? `error: ${step.message}` : step.message;
+  else if (step.kind === "started") p.message = `${step.label}…`;
+}
+
+function newPane(): Pane {
+  const bindings = bindingSource();
+
+  const pane: Pane = {
+    cache: readWorklist(),
+    view: WorkView.Tickets,
+    selected: 0,
+    offset: 0,
+    message: "",
+    busy: false,
+    picking: undefined,
+    filter: "",
+    typing: false,
+    detail: undefined,
+    classes: undefined,
+    sort: undefined,
+    decorated: undefined,
+    refreshStartedAtMs: 0,
+    frozen: createFrozenController(),
+    bindings,
+    decorate: listDecorateReader("tickets"),
+    keys: createBindingController({
+      pane: "tickets",
+      source: bindings,
+      run: (b, target, input) => runBinding(b, target, input),
+      rowById: (id) => {
+        const r = everything(pane).find((x) => (x.url || x.key) === id);
+
+        return r ? bindingRow(r) : undefined;
+      },
+      settled: (outcome) => {
+        pane.message = outcome.ok ? outcome.message : `error: ${outcome.message}`;
+        // re-read the list so a change the binding made shows
+        pane.cache = readWorklist();
+        draw(pane);
+      },
+      noun: "ticket",
+    }),
   };
 
-  const quit = () => {
-    process.stdout.write(LEAVE_SCREEN);
-    process.stdin.setRawMode?.(false);
-    process.exit(0);
-  };
+  return pane;
+}
 
-  process.stdout.write(ENTER_SCREEN);
-  process.stdin.setRawMode?.(true);
-  process.stdin.setEncoding("utf8");
+/** The pane's own line under the list: the filter or prompt being typed, else its message with a decorator's failure and the spinner. */
+function paneMessage(p: Pane, width: number): string {
+  const typed = p.keys.promptText();
+  // a long prompt keeps its end, and so its cursor, on screen
+  const shown = p.typing ? `/${p.filter}▏` : typed ? fitTail(typed, width - 4) : "";
+  // a decorator that failed says so where the legend is, unless the pane has something of its own to say
+  const said = p.message || (p.decorated?.error ? `error: ${p.decorated.error}` : "");
 
-  const startIn = async (repo: string, item: Ranked) => {
-    message = `starting ${item.key} in ${repo}…`;
-    draw();
-    const footer = await runStart(repo, item.id);
-    message = footer.kind === FooterKind.Error ? `error: ${footer.message}` : `started ${item.key} in ${repo}`;
-  };
+  return shown || (p.busy ? `${spinner(Date.now())} ${said}` : said);
+}
 
-  process.stdin.on("data", async (data: string) => {
-    const inputs = decodeInput(data);
+function draw(p: Pane): void {
+  const list = ranked(p);
+  const height = process.stdout.rows ?? 24;
+  const width = process.stdout.columns ?? 80;
+  const body = Math.max(1, height - CHROME);
+  p.selected = Math.min(p.selected, Math.max(0, list.length - 1));
 
-    for (const [i, input] of inputs.entries()) {
-      if (input.kind !== "key") continue;
-      const list = ranked();
-      const chosen = list[selected];
+  if (p.selected < p.offset) p.offset = p.selected;
 
-      // an open prompt takes the rest of the chunk, so q, digits and the tail of a paste are typed, never pane keys
-      if (keys.prompt()) {
-        showStep(keys.feed(inputs.slice(i)));
-        break;
-      }
+  if (p.selected >= p.offset + body) p.offset = p.selected - body + 1;
+  let rows: string[];
 
-      if (view === WorkView.Frozen) {
-        const action = resolve(Keyset.frozen, input.key);
+  if (p.view === WorkView.Frozen) rows = p.frozen.lines(height, width);
+  else if (p.detail) rows = renderDetail(p.detail, everything(p), height, width, p.message);
+  else rows = renderWorklist(list, { selected: p.selected, offset: p.offset, height, width, message: paneMessage(p, width), notes: p.cache.notes, filter: p.filter, now: Date.now(), silenced: silencedSet(list), bound: p.keys.legend(), sort: p.sort, decor: p.decorated?.decor });
+  process.stdout.write(frame(rows, height, width));
+}
 
-        if (action === Action.Quit) quit();
-        else if (action === Action.View) view = WorkView.Tickets;
-        else frozen.key(input.key, draw);
+function refresh(p: Pane, force = false): void {
+  if (p.busy) return;
+  p.busy = true;
+  p.refreshStartedAtMs = Date.now();
+  p.message = "refreshing…";
+  draw(p);
+  void refreshWorklistAny({ force }).then((result) => {
+    p.cache = readWorklist();
+    decorTurn(p);
+    p.message = result.ok ? mentionScanError() : `error: ${result.error}`;
+    p.busy = false;
+    p.message ||= spawnMentionRefresh();
+    // a bindings block that would not load says so after a refresh, as it does on an unbound key
+    const fault = p.bindings.fault();
 
-        continue;
-      }
+    if (!p.message && fault) p.message = `error: ${fault}`;
+    draw(p);
+  });
+}
 
-      if (typing) {
-        if (input.key === "enter") typing = false;
-        else if (input.key === "escape" || input.key === "ctrl-c") {
-          typing = false;
-          filter = "";
-        } else if (input.key === "\x7f" || input.key === "\b") filter = filter.slice(0, -1);
-        else if ([...input.key].length === 1) filter += input.key;
-        selected = 0;
-        offset = 0;
-        continue;
-      }
+function quit(): void {
+  process.stdout.write(LEAVE_SCREEN);
+  process.stdin.setRawMode?.(false);
+  process.exit(0);
+}
 
-      if (detail) {
-        const action = resolve(Keyset.worklistDetail, input.key);
+async function startIn(p: Pane, repo: string, item: Ranked): Promise<void> {
+  p.message = `starting ${item.key} in ${repo}…`;
+  draw(p);
+  const footer = await runStart(repo, item.id);
+  p.message = footer.kind === FooterKind.Error ? `error: ${footer.message}` : `started ${item.key} in ${repo}`;
+}
 
-        if (action === Action.Back || input.key === "enter") detail = undefined;
-        else if (action === Action.Quit) quit();
-        else if (action === Action.Open) {
-          message = openItem(detail);
-        } else if (action === Action.New) {
-          const item = detail;
-          const repos = rowRepos(item);
-          detail = undefined;
+/** Start `item` in its one repo, or ask which of several. */
+async function beginStart(p: Pane, item: Ranked): Promise<void> {
+  const repos = rowRepos(item);
 
-          if (repos.length === 1) await startIn(repos[0]!, item);
-          else {
-            picking = item;
-            message = repoPrompt(item.key, repos);
-          }
-        }
+  if (repos.length === 1) {
+    await startIn(p, repos[0]!, item);
+  } else {
+    p.picking = item;
+    p.message = repoPrompt(item.key, repos);
+  }
+}
 
-        continue;
-      }
+function frozenKey(p: Pane, key: string): void {
+  const action = resolve(Keyset.frozen, key);
 
-      if (picking) {
-        const item = picking;
-        const repo = pickRepo(input.key, item.repos ?? []);
+  if (action === Action.Quit) quit();
+  else if (action === Action.View) p.view = WorkView.Tickets;
+  else p.frozen.key(key, () => draw(p));
+}
 
-        if (repo) {
-          picking = undefined;
-          await startIn(repo, item);
-        } else if (input.key === "escape" || input.key === "q" || input.key === "ctrl-c") {
-          picking = undefined;
-          message = "";
-        }
+function typeKey(p: Pane, key: string): void {
+  if (key === "enter") p.typing = false;
+  else if (key === "escape" || key === "ctrl-c") {
+    p.typing = false;
+    p.filter = "";
+  } else if (key === "\x7f" || key === "\b") p.filter = p.filter.slice(0, -1);
+  else if ([...key].length === 1) p.filter += key;
+  p.selected = 0;
+  p.offset = 0;
+}
 
-        continue;
-      }
+async function detailKey(p: Pane, detail: Ranked, key: string): Promise<void> {
+  const action = resolve(Keyset.worklistDetail, key);
 
-      const action = resolve(Keyset.worklist, input.key);
+  if (action === Action.Back || key === "enter") p.detail = undefined;
+  else if (action === Action.Quit) quit();
+  else if (action === Action.Open) p.message = openItem(detail);
+  else if (action === Action.New) {
+    p.detail = undefined;
+    await beginStart(p, detail);
+  }
+}
 
-      if (action === Action.Quit) quit();
-      else if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom) selected = moveSelection(action, selected, list.length);
-      else if (action === Action.View) {
-        view = WorkView.Frozen;
-        message = "";
-        frozen.reload();
-      } else if (action === Action.Refresh) {
-        keys.reload();
-        refresh(true);
-      } else if (action === Action.Silence && chosen) message = toggleMessage(chosen, chosen.key);
-      else if (action === Action.Open && chosen) {
-        message = openItem(chosen);
-      } else if (action === Action.Filter) typing = true;
-      else if (action === Action.Sort || action === Action.SortNext || action === Action.SortPrev || action === Action.SortDir) {
-        ({ sort, selected } = resortTickets(filterRanked(everything(), filter), sort, action, selected));
-      } else if (input.key === "escape" && filter) filter = "";
-      else if ((action === Action.Enter || action === Action.In) && chosen) {
-        detail = chosen;
-        message = "";
-      } else if (action === Action.New && chosen) {
-        const item = chosen;
-        const repos = rowRepos(item);
+async function pickKey(p: Pane, item: Ranked, key: string): Promise<void> {
+  const repo = pickRepo(key, item.repos ?? []);
 
-        if (repos.length === 1) {
-          await startIn(repos[0]!, item);
-        } else {
-          picking = item;
-          message = repoPrompt(item.key, repos);
-        }
-      } else if (action === undefined) {
-        // a key the pane does not bind may be a binding: one runs at a time, and a prompt keeps the ticket it opened on
-        showStep(keys.press(input.key, chosen ? ticketRow(chosen) : undefined));
-      }
+  if (repo) {
+    p.picking = undefined;
+    await startIn(p, repo, item);
+  } else if (key === "escape" || key === "q" || key === "ctrl-c") {
+    p.picking = undefined;
+    p.message = "";
+  }
+}
+
+const MOVES: ReadonlySet<Action | undefined> = new Set([Action.Down, Action.Up, Action.Top, Action.Bottom]);
+const SORTS: ReadonlySet<Action | undefined> = new Set([Action.Sort, Action.SortNext, Action.SortPrev, Action.SortDir]);
+
+/** The list's keys that need no row: movement, view, refresh, filter and sort. False when `action` is none of them. */
+function listNav(p: Pane, action: Action | undefined, list: readonly Ranked[]): boolean {
+  if (action === Action.Quit) quit();
+  else if (action !== undefined && MOVES.has(action)) p.selected = moveSelection(action, p.selected, list.length);
+  else if (action === Action.View) {
+    p.view = WorkView.Frozen;
+    p.message = "";
+    p.frozen.reload();
+  } else if (action === Action.Refresh) {
+    p.keys.reload();
+    refresh(p, true);
+  } else if (action === Action.Filter) p.typing = true;
+  else if (action !== undefined && SORTS.has(action)) ({ sort: p.sort, selected: p.selected } = resortTickets(filterRanked(everything(p), p.filter), p.sort, action, p.selected));
+  else return false;
+
+  return true;
+}
+
+async function listKey(p: Pane, key: string): Promise<void> {
+  const list = ranked(p);
+  const chosen = list[p.selected];
+  const action = resolve(Keyset.worklist, key);
+
+  if (listNav(p, action, list)) return;
+
+  if (action === Action.Silence && chosen) p.message = toggleMessage(chosen, chosen.key);
+  else if (action === Action.Open && chosen) p.message = openItem(chosen);
+  else if (key === "escape" && p.filter) p.filter = "";
+  else if ((action === Action.Enter || action === Action.In) && chosen) {
+    p.detail = chosen;
+    p.message = "";
+  } else if (action === Action.New && chosen) await beginStart(p, chosen);
+  // a key the pane does not bind may be a binding: one runs at a time, and a prompt keeps the ticket it opened on
+  else if (action === undefined) showStep(p, p.keys.press(key, chosen ? bindingRow(chosen) : undefined));
+}
+
+/** Route one key to the view that has the pane's focus. */
+async function dispatchKey(p: Pane, key: string): Promise<void> {
+  if (p.view === WorkView.Frozen) return frozenKey(p, key);
+
+  if (p.typing) return typeKey(p, key);
+
+  if (p.detail) return detailKey(p, p.detail, key);
+
+  if (p.picking) return pickKey(p, p.picking, key);
+
+  return listKey(p, key);
+}
+
+async function onData(p: Pane, data: string): Promise<void> {
+  const inputs = decodeInput(data);
+
+  for (const [i, input] of inputs.entries()) {
+    if (input.kind !== "key") continue;
+
+    // an open prompt takes the rest of the chunk, so q, digits and the tail of a paste are typed, never pane keys
+    if (p.keys.prompt()) {
+      showStep(p, p.keys.feed(inputs.slice(i)));
+      break;
     }
 
-    draw();
-  });
-  onResize(process.stdout, draw);
+    await dispatchKey(p, input.key);
+  }
+
+  draw(p);
+}
+
+function wireTimers(p: Pane): void {
+  onResize(process.stdout, () => draw(p));
   setInterval(() => {
-    if (Date.now() - Math.max(cache.at, refreshStartedAtMs) >= WORKLIST_REFRESH_MS) refresh();
+    if (Date.now() - Math.max(p.cache.at, p.refreshStartedAtMs) >= WORKLIST_REFRESH_MS) refresh(p);
 
     // a decorator's run lands on a later turn: redraw once its rows do
-    if (decorTurn()) draw();
+    if (decorTurn(p)) draw(p);
   }, 1000);
 
   const pickUp = () => {
-    cache = readWorklist().at > cache.at ? readWorklist() : cache;
-    decorTurn();
-    draw();
+    p.cache = readWorklist().at > p.cache.at ? readWorklist() : p.cache;
+    decorTurn(p);
+    draw(p);
   };
 
   // the server says when the list was rebuilt, so the pane shows it at once; the 5 s read stays as the fallback
@@ -462,20 +569,31 @@ export async function worklistPane() {
 
   // a freeze or thaw from anywhere changes state, and ages move, so the frozen view re-reads on both
   const reloadFrozen = () => {
-    if (view !== WorkView.Frozen) return;
-    frozen.reload();
-    draw();
+    if (p.view !== WorkView.Frozen) return;
+    p.frozen.reload();
+    draw(p);
   };
 
   watchState(reloadFrozen);
   setInterval(reloadFrozen, FROZEN_REFRESH_MS);
   // a spinner turns on every item in progress, so the pane redraws on a short tick while one is listed
   setInterval(() => {
-    if (view === WorkView.Tickets && !detail && (busy || workAnimated(ranked()))) draw();
+    if (p.view === WorkView.Tickets && !p.detail && (p.busy || workAnimated(ranked(p)))) draw(p);
   }, 200);
-  decorTurn();
-  draw();
+}
 
-  if (cache.at === 0) refresh();
+/** `overbridge worklist`: the @work tab's pane, the Tickets list with the frozen workspaces as its second view. */
+export async function worklistPane() {
+  const p = newPane();
+
+  process.stdout.write(ENTER_SCREEN);
+  process.stdin.setRawMode?.(true);
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (data: string) => onData(p, data));
+  wireTimers(p);
+  decorTurn(p);
+  draw(p);
+
+  if (p.cache.at === 0) refresh(p);
   await new Promise(() => {});
 }

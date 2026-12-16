@@ -94,42 +94,45 @@ function owner(cands: readonly Candidate[], at: number): Candidate | undefined {
   return (sorted.filter((d) => d.t! <= at).pop() ?? sorted[0])!.c;
 }
 
+const DATE_KEYS = ["url", "commits", "commitsAfterOpen", "createdAt", "readyAt", "firstGreenAt", "firstReviewAt", "approvedAt", "mergedAt"] as const;
+
+/** The time-between fields of a row: its key, and the two PR timestamps it spans. */
+const SPANS = [
+  ["openToGreenMs", "createdAt", "firstGreenAt"],
+  ["greenToMergeMs", "firstGreenAt", "mergedAt"],
+  ["openToMergeMs", "createdAt", "mergedAt"],
+  ["reviewWaitMs", "readyAt", "firstReviewAt"],
+  ["reviewResolveMs", "firstReviewAt", "approvedAt"],
+] as const;
+
+/** One PR as a row, before its turns and check reruns are counted. */
+function prRow(ws: string, links: WorkspaceLinks, c: Candidate): PrRow {
+  const p = c.pr;
+  const row: PrRow = { ws, repo: c.repo.slug ?? c.repo.repo, number: p.number, state: p.state ?? "unknown", turns: 0, unpricedTurns: 0, checkReruns: 0 };
+  const item = links.items[0]?.id;
+
+  if (item) row.item = item;
+
+  for (const k of DATE_KEYS) {
+    if (p[k] !== undefined) Object.assign(row, { [k]: p[k] });
+  }
+
+  for (const [key, from, to] of SPANS) {
+    const span = between(p[from], p[to]);
+
+    if (span !== undefined) row[key] = span;
+  }
+
+  return row;
+}
+
 /** One workspace's PR rows. `prices` is the root config's price table. */
 export function prRows(ws: string, records: readonly HistoryRecord[], links: WorkspaceLinks | undefined, prices?: PriceTable): PrRow[] {
   if (!links) return [];
   const cands: Candidate[] = links.repos.flatMap((repo) => repo.prs.map((pr) => ({ repo, pr })));
 
   if (!cands.length) return [];
-  const rows = new Map<Candidate, PrRow>();
-
-  for (const c of cands) {
-    const p = c.pr;
-    const row: PrRow = { ws, repo: c.repo.slug ?? c.repo.repo, number: p.number, state: p.state ?? "unknown", turns: 0, unpricedTurns: 0, checkReruns: 0 };
-    const item = links.items[0]?.id;
-
-    if (item) row.item = item;
-
-    for (const k of ["url", "commits", "commitsAfterOpen", "createdAt", "readyAt", "firstGreenAt", "firstReviewAt", "approvedAt", "mergedAt"] as const) {
-      if (p[k] !== undefined) Object.assign(row, { [k]: p[k] });
-    }
-
-    const open = between(p.createdAt, p.firstGreenAt);
-    const toMerge = between(p.firstGreenAt, p.mergedAt);
-    const total = between(p.createdAt, p.mergedAt);
-    const wait = between(p.readyAt, p.firstReviewAt);
-    const resolve = between(p.firstReviewAt, p.approvedAt);
-
-    if (open !== undefined) row.openToGreenMs = open;
-
-    if (toMerge !== undefined) row.greenToMergeMs = toMerge;
-
-    if (total !== undefined) row.openToMergeMs = total;
-
-    if (wait !== undefined) row.reviewWaitMs = wait;
-
-    if (resolve !== undefined) row.reviewResolveMs = resolve;
-    rows.set(c, row);
-  }
+  const rows = new Map<Candidate, PrRow>(cands.map((c) => [c, prRow(ws, links, c)]));
 
   for (const t of foldHistory(records, undefined, prices).turns) {
     const row = rows.get(owner(cands, t.start)!);
