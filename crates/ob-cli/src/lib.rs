@@ -8,6 +8,7 @@ pub mod config_get;
 pub mod env;
 pub mod ext;
 pub mod git;
+pub mod logs;
 pub mod natural;
 pub mod prlist_refresh;
 pub mod prlist_rows;
@@ -36,6 +37,7 @@ pub const PORTED: &[&[&str]] = &[
     &["repo", "list"],
     &["ext"],
     &["worklist", "show"],
+    &["logs"],
 ];
 
 /// What a command produced.
@@ -58,6 +60,7 @@ pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
         ["repo", "ls" | "list"] => repos::list(env),
         ["ext", rest @ ..] => ext::run(env, git, std::env::var("HOME").ok().as_deref(), rest),
         ["worklist", "show", rest @ ..] => worklist::show(env, git, rest),
+        ["logs", rest @ ..] => logs::run(env, rest),
         _ => None,
     };
 

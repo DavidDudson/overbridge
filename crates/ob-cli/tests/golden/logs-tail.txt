@@ -1,0 +1,24 @@
+{"ts":"2026-01-01T00:00:00.000Z","level":"info","component":"server","pid":1,"session":"s","build":"t","msg":"boot"}
+{"ts":"2026-01-01T00:00:01.000Z","level":"debug","component":"server","pid":1,"session":"s","build":"t","msg":"tick"}
+{"ts":"2026-01-01T00:00:02.000Z","level":"warn","component":"server","pid":1,"session":"s","build":"t","msg":"slow pass"}
+{"ts":"2026-01-01T00:00:03.000Z","level":"error","component":"server","pid":1,"session":"s","build":"t","msg":"pass failed"}
+{"ts":"2026-01-04T00:00:00.000Z","level":"info","component":"cli","pid":1,"session":"s","build":"t","msg":"line 00 xxxxxxxxxx"}
+{"ts":"2026-01-04T00:00:00.000Z","level":"info","component":"cli","pid":1,"session":"s","build":"t","msg":"line 01 xxxxxxxxxx"}
+{"ts":"2026-01-04T00:00:00.000Z","level":"info","component":"cli","pid":1,"session":"s","build":"t","msg":"line 02 xxxxxxxxxx"}
+{"ts":"2026-01-04T00:00:00.000Z","level":"info","component":"cli","pid":1,"session":"s","build":"t","msg":"line 03 xxxxxxxxxx"}
+{"ts":"2026-01-04T00:00:00.000Z","level":"info","component":"cli","pid":1,"session":"s","build":"t","msg":"line 04 xxxxxxxxxx"}
+{"ts":"2026-01-04T00:00:00.000Z","level":"info","component":"cli","pid":1,"session":"s","build":"t","msg":"line 05 xxxxxxxxxx"}
+{"ts":"2026-01-04T00:00:00.000Z","level":"info","component":"cli","pid":1,"session":"s","build":"t","msg":"line 06 xxxxxxxxxx"}
+{"ts":"2026-01-04T00:00:00.000Z","level":"info","component":"cli","pid":1,"session":"s","build":"t","msg":"line 07 xxxxxxxxxx"}
+{"ts":"2026-01-04T00:00:00.000Z","level":"info","component":"cli","pid":1,"session":"s","build":"t","msg":"line 08 xxxxxxxxxx"}
+{"ts":"2026-01-04T00:00:00.000Z","level":"info","component":"cli","pid":1,"session":"s","build":"t","msg":"line 09 xxxxxxxxxx"}
+{"ts":"2026-01-04T00:00:00.000Z","level":"info","component":"cli","pid":1,"session":"s","build":"t","msg":"line 10 xxxxxxxxxx"}
+{"ts":"2026-01-04T00:00:00.000Z","level":"info","component":"cli","pid":1,"session":"s","build":"t","msg":"line 11 xxxxxxxxxx"}
+{"ts":"2026-01-03T00:00:00.000Z","level":"warn","component":"sidebar-pane","pid":1,"session":"s","build":"t","msg":"redraw lag"}
+{"ts":"2026-01-03T00:00:01.000Z","level":"info","component":"sidebar-pane","pid":1,"session":"s","build":"t","msg":"resized"}
+{"ts":"2026-01-02T00:00:00.000Z","level":"info","component":"server","pid":1,"session":"s","build":"t","msg":"restart"}
+plain line with no level
+{"ts":"2026-01-02T00:00:01.000Z","level":"trace","component":"server","pid":1,"session":"s","build":"t","msg":"unknown level"}
+{"level":"","msg":"first","x":{"level":"error"}}
+{"ts":"2026-01-02T00:00:02.000Z","level":"error","component":"server","pid":1,"session":"s","build":"t","msg":"crash"}
+{"ts":"2026-01-02T00:00:03.000Z","level":"debug","component":"server","pid":1,"session":"s","build":"t","msg":"after"}
