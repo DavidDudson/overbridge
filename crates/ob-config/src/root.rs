@@ -1985,11 +1985,11 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
         out.insert("modsDir".into(), dir.into());
     }
 
-    if let Some(file) = p
+    if let Some(path) = p
         .string(raw, "tmux-conf", "", false)
         .filter(|f| !f.is_empty())
     {
-        out.insert("tmuxConf".into(), file.into());
+        out.insert("tmuxConf".into(), path.into());
     }
 
     if let Some(v) = raw.get("bundled-mods")

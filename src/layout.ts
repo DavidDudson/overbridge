@@ -6,7 +6,6 @@ import { ORCHESTRATION_TABS, type OrchestrationTab } from "./orchestration";
 import { expandRootDir, sessionName, worktreePath, wsDir } from "./paths";
 import { turnsTitle } from "./pane-title";
 import { TOP_ROWS, TURNS_ROWS } from "./pane-widths";
-import { loadRootLayers } from "./project-config";
 import { agentOf, readState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { DEFAULT_LEADER } from "./leader";
@@ -218,18 +217,8 @@ export function resumable(workspaces: string[], home?: string, agentDirs: Readon
   ]);
 }
 
-/** The root `tmux-conf`, resolved; a root config that does not load leaves it out, so it never stops the session from starting. */
-function tmuxInclude(): string | undefined {
-  try {
-    const configured = loadRootLayers().tmuxConf;
-
-    return configured === undefined ? undefined : expandRootDir(configured);
-  } catch (e) {
-    process.stderr.write(`overbridge: ${errorMessage(e)}; not sourcing tmux-conf\n`);
-
-    return undefined;
-  }
-}
+/** The root `tmux-conf` as `up` sources it: absolute, `~/` or root-relative, resolved like `mods-dir`; unset stays unset. */
+export const tmuxInclude = (configured: string | undefined): string | undefined => (configured === undefined ? undefined : expandRootDir(configured));
 
 /** The generated tmux command script `up` sources, and the server `conf` it starts with. */
 export interface LayoutChoice {
@@ -237,12 +226,12 @@ export interface LayoutChoice {
   conf: string;
 }
 
-/** The layout `up` would use: always the generated script, since tmux has no layout file. */
-export function chooseLayout(workspaces: string[], self: string[], session = sessionName()): LayoutChoice {
+/** The layout `up` would use: always the generated script, since tmux has no layout file. `include` is the resolved root `tmux-conf`. */
+export function chooseLayout(workspaces: string[], self: string[], session = sessionName(), include?: string): LayoutChoice {
   const agentDirs = Object.fromEntries(workspaces.map((ws) => [ws, agentDirOf(ws)]));
   const state = readState();
   const agyWorkspaces = new Set(workspaces.filter((ws) => agentOf(state.workspaces[ws]) === AgentKind.Agy));
   const opts = { resume: resumable(workspaces, undefined, agentDirs, agyWorkspaces), sidebarWidth: sidebarWidth(), agentDirs };
 
-  return { text: layoutScript(session, layoutSpecs(workspaces, self, opts)), conf: tmuxConf(self, leaderOrDefault(), tmuxInclude()) };
+  return { text: layoutScript(session, layoutSpecs(workspaces, self, opts)), conf: tmuxConf(self, leaderOrDefault(), include) };
 }

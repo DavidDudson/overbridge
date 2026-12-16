@@ -18,7 +18,7 @@ import { historyStore, redactCommand } from "./history";
 import { runAssertions } from "./assertion-run";
 import { checkChanged, DEFAULT_TARGETS, StepKind, type StepResult } from "./check-changed";
 import { CheckResult, checkKey, clearLocalFacts, recordCheckOutcome } from "./progress-facts";
-import { agentDirOf, canResume, chooseLayout } from "./layout";
+import { agentDirOf, canResume, chooseLayout, tmuxInclude } from "./layout";
 import { isOrchestrationTab, orchestrationRemoveMessage, ROOT_TAB, type OrchestrationTab } from "./orchestration";
 import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
@@ -738,7 +738,8 @@ export function up(fresh: boolean, mux: Mux = defaultMux()) {
   const names = workspaceNames();
   names.forEach(scaffold);
   const session = sessionName();
-  const choice = chooseLayout(names, selfCommand(), session);
+  // a root config that does not load stops `up` here with its own error, as `reapForUp` would just after
+  const choice = chooseLayout(names, selfCommand(), session, tmuxInclude(loadRootLayers().tmuxConf));
   const file = layoutPath();
   writeFileSync(file, choice.text);
   writeFileSync(tmuxConfPath(), choice.conf);

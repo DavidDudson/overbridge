@@ -44,8 +44,11 @@ Multi-repo workspaces for parallel Claude Code sessions, laid out in tmux.
   reach Claude, and pane titles left alone. Its bindings are Alt+1…9, Alt+`,`, Alt+`.` and Alt+w, which run
   `overbridge go` and `overbridge next`, plus the leader chord (Ctrl+Space by default, `[keys] leader`, `off` to disable; see Keys).
   Since tmux starts with that file, `~/.tmux.conf` is not read. `tmux-conf` in the root `config.yml` names a file of your own
-  that the generated config sources last, so its lines can add bindings or override overbridge's. It is read when `overbridge up`
-  starts the tmux server (run `tmux source-file <file>` to apply an edit at once), and a missing file is no error:
+  that the generated config sources last, so its lines can add bindings or change overbridge's settings, except `base-index`:
+  the layout addresses tabs by number from 0, so overbridge sets it back to 0 after your file. The file is read when
+  `overbridge up` starts the tmux server; a server already running on the default socket ignores `-f`, and with it the
+  include. Run `tmux source-file <file>` to apply an edit at once. A missing file is no error. It is root-only because a tmux
+  line can run commands (`run-shell`):
 
   ```tmux
   # ~/.config/overbridge/tmux.conf
@@ -1063,7 +1066,7 @@ owners:               # under the repo's overbridge.yml, for every repo a GitHub
       lint: pnpm lint
 mods-dir: ~/.claude/mods   # where overbridge mods installs Claude Code mods (see Mods)
 bundled-mods: true         # false stops workspace Claudes loading the mods that ship with overbridge
-tmux-conf: ~/.config/overbridge/tmux.conf   # your own tmux lines, sourced last by the generated server config (see tmux)
+tmux-conf: ~/.config/overbridge/tmux.conf   # your own tmux lines, sourced last by the generated server config (see tmux); base-index stays 0
 review-env:           # a workspace per review request, feedback held (see Review environments)
   enabled: true
   max-active: 3

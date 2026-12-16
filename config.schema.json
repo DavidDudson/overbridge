@@ -69,7 +69,7 @@
       "minLength": 1
     },
     "tmux-conf": {
-      "description": "A tmux file of your own that the generated server config sources last (source-file -q), so it can add bindings or override overbridge's. Absolute, ~/-relative or relative to the root. Read when overbridge up starts the tmux server; a missing file is no error. Root-only.",
+      "description": "A tmux file of your own that the generated server config sources last (source-file -q), so it can add bindings or change overbridge's settings; base-index is set back to 0 after it, since the layout addresses tabs by number. Absolute, ~/-relative or relative to the root. Read when overbridge up starts the tmux server; a missing file is no error. Root-only, since a tmux line can run commands. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "string",
       "minLength": 1
     },

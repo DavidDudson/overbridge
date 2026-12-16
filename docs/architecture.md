@@ -127,8 +127,10 @@ What each module does and the rules that come with it. Read the entry for a modu
   after `=`. Read tabs and panes through `-F` formats, never by parsing text. `src/tmux-layout.ts` renders a `TabSpec` as
   tmux commands (`tabOpen`, `tabFill`), the `overbridge layout` script and the server config. `PaneSpec.frame` puts the pane's
   title in the border above it (`pane-border-format`, `tmuxConf`). The server config ends with `source-file -q` of the root
-  `tmux-conf` when one is set (`tmuxInclude` in `src/layout.ts` resolves it with `expandRootDir`; a root config that does not
-  load leaves it out with a warning, as a bad leader does), so a user's own lines come last and nothing else in the file changes.
+  `tmux-conf` when one is set, then `set -g base-index 0` again, since `layoutScript` addresses tabs by index from 0. `up` reads
+  the key (`tmuxInclude` in `src/layout.ts` resolves it with `expandRootDir`, as `modsDir` does) and passes the path to
+  `chooseLayout`; a root config that does not load stops `up` with its own error, as `reapForUp` would. Unset, the file is
+  unchanged.
 - `src/layout.ts` describes each tab as data (`TabSpec`: `workspaceTabSpec`, `orchestrationTabSpec`, `layoutSpecs`); `chooseLayout`
   renders them as the tmux script and config. There is no user layout file.
 - `src/orchestration.ts` lists the orchestration tabs (`@root`: Claude in the root). Their names start with `@` so they never
