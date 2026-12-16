@@ -47,6 +47,7 @@ ob-watch = 2
 ob-units = 0
 obd = 4
 obd-client = 5
+obd-cmd = 5
 xtask = 0
 
 # Workspace dependencies one crate may have. A crate not listed here may have `default`. A ceiling may go
@@ -55,11 +56,12 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob = 7
+ob = 8
 ob-check = 7
 ob-cli = 5
 ob-guard = 4
 ob-work = 6
+obd-cmd = 4
 ob-hook = 9
 obd = 14
 
@@ -134,6 +136,7 @@ ob-watch = 98
 ob-work = 20
 ob = 20
 obd-client = 15
+obd-cmd = 2
 obd = 481
 xtask = 87
 

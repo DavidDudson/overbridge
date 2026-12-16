@@ -1983,6 +1983,7 @@ dependencies = [
  "ob-testkit",
  "ob-work",
  "obd-client",
+ "obd-cmd",
  "predicates",
  "pretty_assertions",
  "rstest",
@@ -2479,6 +2480,20 @@ dependencies = [
  "rstest",
  "rustix",
  "tempfile",
+]
+
+[[package]]
+name = "obd-cmd"
+version = "0.0.0"
+dependencies = [
+ "ob-cli",
+ "ob-proc",
+ "ob-work",
+ "obd",
+ "pretty_assertions",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

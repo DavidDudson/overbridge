@@ -94,8 +94,9 @@ const defaultTickDeps = (): TickDeps => ({
     await reclaimCommand(["apply"], sample);
   },
   priority: async () => {
-    const { priorityCommand } = await import("./cpu-priority-run");
-    priorityCommand(["apply"]);
+    const { startPriorityPass } = await import("./cpu-priority-run");
+
+    if (await startPriorityPass()) throw new Error("overbridge priority apply failed");
   },
   error: tickError(),
   job: (name, ms, ok, use) => recordRun(name, ms, ok, undefined, use),
