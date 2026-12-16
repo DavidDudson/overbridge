@@ -15,7 +15,8 @@ use crate::ship_ask::mark_live;
 /// The `rm` tool's name.
 pub const RM_TOOL: &str = "mcp__overbridge__rm";
 
-static NAME: LazyLock<Regex> = LazyLock::new(|| ob_shellview::js::re(r"^[A-Za-z0-9][A-Za-z0-9._-]*$", ""));
+static NAME: LazyLock<Regex> =
+    LazyLock::new(|| ob_shellview::js::re(r"^[A-Za-z0-9][A-Za-z0-9._-]*$", ""));
 
 fn is_name(s: &str) -> bool {
     NAME.find(s).is_some()
@@ -30,7 +31,11 @@ pub fn target_of_command(command: &str) -> Option<String> {
     };
 
     match words.as_slice() {
-        [program, sub, name] if matches!(program.as_str(), "overbridge" | "ws") && sub == "rm" && is_name(name) => Some(name.clone()),
+        [program, sub, name]
+            if matches!(program.as_str(), "overbridge" | "ws") && sub == "rm" && is_name(name) =>
+        {
+            Some(name.clone())
+        }
         _ => None,
     }
 }
@@ -47,14 +52,22 @@ pub fn target_of_tool(tool: &str, input: Option<&Map<String, Value>>) -> Option<
 }
 
 fn present(w: &Map<String, Value>, key: &str) -> bool {
-    w.get(key).is_some_and(|v| !v.is_null() && *v != Value::Bool(false))
+    w.get(key)
+        .is_some_and(|v| !v.is_null() && *v != Value::Bool(false))
 }
 
 /// Stdout of `git -C wt <args>`, trimmed; `None` when git fails.
 fn git(wt: &Path, args: &[&str]) -> Option<String> {
-    let out = Command::new("git").arg("-C").arg(wt).args(args).output().ok()?;
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(wt)
+        .args(args)
+        .output()
+        .ok()?;
 
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
 /// Repos of the workspace holding uncommitted changes or unpushed commits (`unsavedRepos`); any git error counts as unpushed.
@@ -66,7 +79,8 @@ fn unsaved(root: &Path, ws: &str, repos: &Map<String, Value>) -> Vec<String> {
 
             wt.exists()
                 && (git(&wt, &["status", "--porcelain"]).is_some_and(|s| !s.is_empty())
-                    || git(&wt, &["rev-list", "--count", "HEAD", "--not", "--remotes"]).is_none_or(|s| s != "0"))
+                    || git(&wt, &["rev-list", "--count", "HEAD", "--not", "--remotes"])
+                        .is_none_or(|s| s != "0"))
         })
         .cloned()
         .collect()
@@ -80,7 +94,11 @@ fn open_proposals(meta: &Path, ws: &str) -> usize {
     let Ok(Value::Object(batch)) = serde_json::from_str::<Value>(&text) else {
         return 0;
     };
-    let Some(list) = batch.get("proposals").and_then(Value::as_array).filter(|_| batch.get("v") == Some(&Value::from(1))) else {
+    let Some(list) = batch
+        .get("proposals")
+        .and_then(Value::as_array)
+        .filter(|_| batch.get("v") == Some(&Value::from(1)))
+    else {
         return 0;
     };
     let kinds = ["rules", "docs", "markdown", "comments", "code", "other"];
@@ -93,17 +111,33 @@ fn open_proposals(meta: &Path, ws: &str) -> usize {
                 && num_of(p, "id")
                 && num_of(p, "rev")
                 && ["dir", "file", "why", "diff"].iter().all(|k| text_of(p, k))
-                && p.get("kind").and_then(Value::as_str).is_some_and(|k| kinds.contains(&k))
-                && matches!(p.get("status").and_then(Value::as_str), Some("pending" | "changed"))
+                && p.get("kind")
+                    .and_then(Value::as_str)
+                    .is_some_and(|k| kinds.contains(&k))
+                && matches!(
+                    p.get("status").and_then(Value::as_str),
+                    Some("pending" | "changed")
+                )
         })
         .count()
 }
 
 /// `rmVerdict` over facts read from `<meta>/state.json` and git: `Ok` when removing `ws` is safe enough to skip the prompt, else why not.
 pub fn verdict(root: &Path, meta: &Path, ws: &str) -> Result<(), String> {
-    let state: Value = std::fs::read_to_string(meta.join("state.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).ok_or_else(|| format!("no workspace named {ws}"))?;
-    let w = state.get("workspaces").and_then(|all| all.get(ws)).and_then(Value::as_object).ok_or_else(|| format!("no workspace named {ws}"))?;
-    let repos = w.get("repos").and_then(Value::as_object).cloned().unwrap_or_default();
+    let state: Value = std::fs::read_to_string(meta.join("state.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .ok_or_else(|| format!("no workspace named {ws}"))?;
+    let w = state
+        .get("workspaces")
+        .and_then(|all| all.get(ws))
+        .and_then(Value::as_object)
+        .ok_or_else(|| format!("no workspace named {ws}"))?;
+    let repos = w
+        .get("repos")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
 
     if present(w, "admin") {
         return Err("an admin workspace is removed by the user".to_owned());
@@ -117,10 +151,17 @@ pub fn verdict(root: &Path, meta: &Path, ws: &str) -> Result<(), String> {
         return Err("it is already being removed".to_owned());
     }
 
-    let live = w.get("cleanup").and_then(|c| c.get("heads")).and_then(Value::as_object).is_some_and(|heads| mark_live(heads, &repos, root, ws));
+    let live = w
+        .get("cleanup")
+        .and_then(|c| c.get("heads"))
+        .and_then(Value::as_object)
+        .is_some_and(|heads| mark_live(heads, &repos, root, ws));
 
     if !live {
-        return Err("it is not marked ready for cleanup, or a commit, push or PR since cleared the mark".to_owned());
+        return Err(
+            "it is not marked ready for cleanup, or a commit, push or PR since cleared the mark"
+                .to_owned(),
+        );
     }
 
     let unsaved = unsaved(root, ws, &repos);
@@ -131,7 +172,10 @@ pub fn verdict(root: &Path, meta: &Path, ws: &str) -> Result<(), String> {
 
     match open_proposals(meta, ws) {
         0 => Ok(()),
-        n => Err(format!("{n} proposal{} still wait on the user", if n == 1 { "" } else { "s" })),
+        n => Err(format!(
+            "{n} proposal{} still wait on the user",
+            if n == 1 { "" } else { "s" }
+        )),
     }
 }
 
@@ -142,7 +186,11 @@ pub fn allow_output(ws: &str, context: Option<&str>) -> String {
 
     out.insert("hookEventName".into(), "PreToolUse".into());
     out.insert("permissionDecision".into(), "allow".into());
-    out.insert("permissionDecisionReason".into(), format!("overbridge guard: {ws} is marked ready for cleanup and holds no unsaved work").into());
+    out.insert(
+        "permissionDecisionReason".into(),
+        format!("overbridge guard: {ws} is marked ready for cleanup and holds no unsaved work")
+            .into(),
+    );
 
     if let Some(c) = context.filter(|c| !c.is_empty()) {
         out.insert("additionalContext".into(), c.into());
@@ -180,18 +228,39 @@ mod tests {
     #[case(RM_TOOL, json!({"workspace": "-x"}), None)]
     #[case(RM_TOOL, json!({}), None)]
     #[case("mcp__overbridge__status", json!({"workspace": "ws1"}), None)]
-    fn the_tool_names_one_workspace(#[case] tool: &str, #[case] input: Value, #[case] want: Option<&str>) {
+    fn the_tool_names_one_workspace(
+        #[case] tool: &str,
+        #[case] input: Value,
+        #[case] want: Option<&str>,
+    ) {
         assert_eq!(target_of_tool(tool, input.as_object()).as_deref(), want);
     }
 
     fn sh(dir: &Path, args: &[&str]) {
-        let ok = Command::new("git").arg("-C").arg(dir).args(args).env("GIT_AUTHOR_NAME", "t").env("GIT_AUTHOR_EMAIL", "t@t").env("GIT_COMMITTER_NAME", "t").env("GIT_COMMITTER_EMAIL", "t@t").status().unwrap().success();
+        let ok = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@t")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@t")
+            .status()
+            .unwrap()
+            .success();
 
         assert!(ok, "git {args:?}");
     }
 
     /// A root holding workspace `ws1` with one pushed clone `app`; the state names `extra` on top of a mark at its HEAD.
-    fn world(extra: &Value) -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf, std::path::PathBuf) {
+    fn world(
+        extra: &Value,
+    ) -> (
+        tempfile::TempDir,
+        std::path::PathBuf,
+        std::path::PathBuf,
+        std::path::PathBuf,
+    ) {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("root");
         let meta = root.join(".overbridge");
@@ -204,14 +273,30 @@ mod tests {
         std::fs::create_dir_all(wt.parent().unwrap()).unwrap();
         let base = dir.path().join("base");
 
-        sh(&root, &["clone", "-q", origin.to_str().unwrap(), base.to_str().unwrap()]);
+        sh(
+            &root,
+            &[
+                "clone",
+                "-q",
+                origin.to_str().unwrap(),
+                base.to_str().unwrap(),
+            ],
+        );
         std::fs::write(base.join("f"), "x").unwrap();
         sh(&base, &["add", "f"]);
         sh(&base, &["commit", "-q", "-m", "x"]);
         sh(&base, &["push", "-q", "origin", "HEAD"]);
-        sh(&base, &["worktree", "add", "-q", "--detach", wt.to_str().unwrap()]);
+        sh(
+            &base,
+            &["worktree", "add", "-q", "--detach", wt.to_str().unwrap()],
+        );
 
-        let head = Command::new("git").arg("-C").arg(&wt).args(["rev-parse", "HEAD"]).output().unwrap();
+        let head = Command::new("git")
+            .arg("-C")
+            .arg(&wt)
+            .args(["rev-parse", "HEAD"])
+            .output()
+            .unwrap();
         let sha = String::from_utf8(head.stdout).unwrap().trim().to_owned();
         let mut w = json!({ "repos": { "app": {} }, "cleanup": { "reason": "done", "at": "t", "heads": { "app": sha } } });
 
@@ -219,7 +304,11 @@ mod tests {
             w[k] = v.clone();
         }
 
-        std::fs::write(meta.join("state.json"), json!({ "workspaces": { "ws1": w } }).to_string()).unwrap();
+        std::fs::write(
+            meta.join("state.json"),
+            json!({ "workspaces": { "ws1": w } }).to_string(),
+        )
+        .unwrap();
 
         (dir, root, meta, wt)
     }
@@ -249,7 +338,10 @@ mod tests {
 
         std::fs::write(wt.join("g"), "y").unwrap();
 
-        assert_eq!(verdict(&root, &meta, "ws1"), Err("it has unsaved work in app".to_owned()));
+        assert_eq!(
+            verdict(&root, &meta, "ws1"),
+            Err("it has unsaved work in app".to_owned())
+        );
     }
 
     #[rstest]
@@ -263,7 +355,11 @@ mod tests {
 
         list.extend(std::iter::repeat_n(one, n));
         std::fs::create_dir_all(meta.join("propose")).unwrap();
-        std::fs::write(meta.join("propose/ws1.json"), json!({"v": 1, "nextId": 9, "proposals": list}).to_string()).unwrap();
+        std::fs::write(
+            meta.join("propose/ws1.json"),
+            json!({"v": 1, "nextId": 9, "proposals": list}).to_string(),
+        )
+        .unwrap();
 
         assert_eq!(verdict(&root, &meta, "ws1"), Err(reason.to_owned()));
     }
@@ -272,7 +368,10 @@ mod tests {
     fn an_unknown_workspace_is_refused() {
         let (_d, root, meta, _wt) = world(&json!({}));
 
-        assert_eq!(verdict(&root, &meta, "nope"), Err("no workspace named nope".to_owned()));
+        assert_eq!(
+            verdict(&root, &meta, "nope"),
+            Err("no workspace named nope".to_owned())
+        );
     }
 
     #[test]

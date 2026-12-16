@@ -35,7 +35,8 @@ pub struct Outcome {
 
 static LEAD: LazyLock<Regex> = LazyLock::new(|| re(r"^overbridge guard:\s*", ""));
 static EXACT: LazyLock<Regex> = LazyLock::new(|| re(r"(run exactly: )`[^`]*`", "g"));
-static PATH: LazyLock<Regex> = LazyLock::new(|| re(r#"(?<![\w<>])(?:~|\.{1,2})?/[\w.@~+-][^\s'"`),;:]*"#, "g"));
+static PATH: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"(?<![\w<>])(?:~|\.{1,2})?/[\w.@~+-][^\s'"`),;:]*"#, "g"));
 static HASH: LazyLock<Regex> = LazyLock::new(|| re(r"\b[0-9a-f]{7,40}\b", "g"));
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| re(r"\b\d+\b", "g"));
 static SPACES: LazyLock<Regex> = LazyLock::new(|| re(r"\s+", "g"));
@@ -44,7 +45,9 @@ static NON_WORD: LazyLock<Regex> = LazyLock::new(|| re(r"[^a-z0-9]+", "g"));
 /// `normalizeReason`: paths, hashes and numbers collapse, so one rule with different arguments is one case.
 fn normalize_reason(text: &str) -> String {
     let t = replace_with(&LEAD, text, false, |_| String::new());
-    let t = replace_with(&EXACT, &t, true, |m| format!("{}`<command>`", group(m, &t, 1).unwrap_or_default()));
+    let t = replace_with(&EXACT, &t, true, |m| {
+        format!("{}`<command>`", group(m, &t, 1).unwrap_or_default())
+    });
     let t = replace_with(&PATH, &t, true, |_| "<path>".to_owned());
     let t = replace_with(&HASH, &t, true, |_| "<hash>".to_owned());
     let t = replace_with(&NUMBER, &t, true, |_| "<n>".to_owned());
@@ -59,12 +62,21 @@ fn rule_id(reason: &str) -> String {
     let words = replace_with(&NON_WORD, &lower, true, |_| " ".to_owned());
     let first: Vec<&str> = words.split(' ').filter(|w| !w.is_empty()).take(6).collect();
 
-    format!("guard:{}", if first.is_empty() { "unknown".to_owned() } else { first.join("-") })
+    format!(
+        "guard:{}",
+        if first.is_empty() {
+            "unknown".to_owned()
+        } else {
+            first.join("-")
+        }
+    )
 }
 
 /// `guardDenial`: the record for a call the guard blocked with `reason`; nothing of the command is kept but its class.
 fn guard_denial(input: &Value, reason: &str, at: u64) -> Value {
-    let tool = str_field(input, "tool_name").filter(|t| !t.is_empty()).unwrap_or("?");
+    let tool = str_field(input, "tool_name")
+        .filter(|t| !t.is_empty())
+        .unwrap_or("?");
     let reason = normalize_reason(reason);
     let mut record = Map::new();
 
@@ -85,7 +97,11 @@ fn guard_denial(input: &Value, reason: &str, at: u64) -> Value {
 }
 
 fn blocked(message: &str) -> Outcome {
-    Outcome { code: 2, stdout: None, stderr: Some(message.to_owned()) }
+    Outcome {
+        code: 2,
+        stdout: None,
+        stderr: Some(message.to_owned()),
+    }
 }
 
 /// The answer when the guard ran out of time before deciding: a call that only reads goes ahead with a note, anything else is blocked.
@@ -105,12 +121,28 @@ pub fn timed_out(tool: Option<&str>) -> Outcome {
 }
 
 /// Decide, record and answer one `PreToolUse` call. `raw` is the payload from stdin; `record` is `--record`.
-pub fn run_guard(env: &Env, raw: &str, record: bool, vars: &dyn Vars, version: &str, ports: &Ports<'_>, timer: &mut Timer) -> Outcome {
-    let Some(mut value) = serde_json::from_str::<Value>(raw).ok().filter(Value::is_object) else {
-        return blocked("overbridge guard: internal error, blocking to be safe: the payload is not a JSON object");
+pub fn run_guard(
+    env: &Env,
+    raw: &str,
+    record: bool,
+    vars: &dyn Vars,
+    version: &str,
+    ports: &Ports<'_>,
+    timer: &mut Timer,
+) -> Outcome {
+    let Some(mut value) = serde_json::from_str::<Value>(raw)
+        .ok()
+        .filter(Value::is_object)
+    else {
+        return blocked(
+            "overbridge guard: internal error, blocking to be safe: the payload is not a JSON object",
+        );
     };
 
-    timer.payload(str_field(&value, "hook_event_name"), str_field(&value, "tool_name"));
+    timer.payload(
+        str_field(&value, "hook_event_name"),
+        str_field(&value, "tool_name"),
+    );
 
     // an event name this build does not list must not make the guard fail
     let mut typed = value.clone();
@@ -120,7 +152,9 @@ pub fn run_guard(env: &Env, raw: &str, record: bool, vars: &dyn Vars, version: &
     }
 
     let Ok(input) = serde_json::from_value::<HookInput>(typed) else {
-        return blocked("overbridge guard: internal error, blocking to be safe: the payload is not a hook input");
+        return blocked(
+            "overbridge guard: internal error, blocking to be safe: the payload is not a hook input",
+        );
     };
     let now = (ports.now)();
     let decision = timer.run("rules", || decide(&input, vars, version, now));
@@ -134,12 +168,21 @@ pub fn run_guard(env: &Env, raw: &str, record: bool, vars: &dyn Vars, version: &
 
     // history keeps each denial for the Stats tab; an agent outside any workspace has no history to write to
     if let (Some(reason), Some(ws)) = (&reason, ws.as_deref().filter(|w| !w.is_empty())) {
-        timer.run("denial", || drop(append_trim(&store_file(&meta, "history", ws), &guard_denial(&value, reason, now), MAX_FILE_BYTES)));
+        timer.run("denial", || {
+            drop(append_trim(
+                &store_file(&meta, "history", ws),
+                &guard_denial(&value, reason, now),
+                MAX_FILE_BYTES,
+            ))
+        });
     }
 
     if record {
         // the guard writes the call's one timing record itself
-        let quiet = Env { timing: false, ..env.clone() };
+        let quiet = Env {
+            timing: false,
+            ..env.clone()
+        };
 
         if let Some(o) = value.as_object_mut() {
             o.insert("hook_event_name".into(), "PreToolUse".into());
@@ -162,7 +205,15 @@ pub fn run_guard(env: &Env, raw: &str, record: bool, vars: &dyn Vars, version: &
     if env.timing
         && let Some(ws) = ws.as_deref().filter(|w| !w.is_empty())
     {
-        timing::append(&meta, ws, &timer.finish_as((ports.now)(), "guard", if reason.is_some() { "block" } else { "ok" }));
+        timing::append(
+            &meta,
+            ws,
+            &timer.finish_as(
+                (ports.now)(),
+                "guard",
+                if reason.is_some() { "block" } else { "ok" },
+            ),
+        );
     }
 
     outcome
@@ -177,8 +228,14 @@ mod tests {
 
     #[rstest]
     #[case("overbridge guard: nope", "nope")]
-    #[case("cat /w/ws1/a.ts is outside workspace ws1; only /w/ws1 is accessible", "cat <path> is outside workspace ws1; only <path> is accessible")]
-    #[case("run exactly: `overbridge check app -- ls`", "run exactly: `<command>`")]
+    #[case(
+        "cat /w/ws1/a.ts is outside workspace ws1; only /w/ws1 is accessible",
+        "cat <path> is outside workspace ws1; only <path> is accessible"
+    )]
+    #[case(
+        "run exactly: `overbridge check app -- ls`",
+        "run exactly: `<command>`"
+    )]
     #[case("commit abc1234def and 12 files", "commit <hash> and <n> files")]
     #[case("a   b\n c", "a b c")]
     fn reasons_collapse_to_a_rule(#[case] text: &str, #[case] want: &str) {
@@ -187,7 +244,10 @@ mod tests {
 
     #[test]
     fn the_rule_is_the_first_six_words() {
-        assert_eq!(rule_id("the orchestrator only coordinates, so <path> is not allowed here"), "guard:the-orchestrator-only-coordinates-so-path");
+        assert_eq!(
+            rule_id("the orchestrator only coordinates, so <path> is not allowed here"),
+            "guard:the-orchestrator-only-coordinates-so-path"
+        );
         assert_eq!(rule_id("!!!"), "guard:unknown");
     }
 

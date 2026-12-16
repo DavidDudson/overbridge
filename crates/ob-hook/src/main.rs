@@ -118,8 +118,19 @@ fn agent_gate(env: &Env, args: &[String]) -> ExitCode {
 
 /// Run `f` with the real ports: the clock, the server client and the refresh spawner.
 fn with_ports<R>(env: &Env, home: &std::path::Path, f: impl FnOnce(&Ports<'_>) -> R) -> R {
-    let serve: Vec<String> = env.self_cmd.iter().cloned().chain(["serve".to_owned()]).collect();
-    let client = Client::from_env(var, rustix::process::getuid().as_raw(), &std::env::temp_dir(), serve, SystemTime::now());
+    let serve: Vec<String> = env
+        .self_cmd
+        .iter()
+        .cloned()
+        .chain(["serve".to_owned()])
+        .collect();
+    let client = Client::from_env(
+        var,
+        rustix::process::getuid().as_raw(),
+        &std::env::temp_dir(),
+        serve,
+        SystemTime::now(),
+    );
     let post = |path: &str| {
         client
             .call(
@@ -158,13 +169,19 @@ fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
     let killed = var(ob_hook::KILL_SWITCH).is_some_and(|v| !v.is_empty());
 
     if killed || args.iter().any(|a| a == "--agy") {
-        let sub: Vec<String> = std::iter::once("guard".to_owned()).chain(args.iter().cloned()).collect();
+        let sub: Vec<String> = std::iter::once("guard".to_owned())
+            .chain(args.iter().cloned())
+            .collect();
 
         return exec_ts(env, &raw, &sub);
     }
 
     let text = String::from_utf8_lossy(&raw).into_owned();
-    let tool = serde_json::from_str::<Value>(&text).ok().and_then(|v| v.get("tool_name").and_then(Value::as_str).map(str::to_owned));
+    let tool = serde_json::from_str::<Value>(&text).ok().and_then(|v| {
+        v.get("tool_name")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    });
     let answered = Arc::new(AtomicBool::new(false));
     let watchdog = Arc::clone(&answered);
 
@@ -175,13 +192,18 @@ fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
             let outcome = ob_hook::guard::timed_out(tool.as_deref());
 
             emit(&outcome);
-            #[allow(clippy::exit, reason = "the deadline answered; the guard thread is still deciding and must not answer twice")]
+            #[allow(
+                clippy::exit,
+                reason = "the deadline answered; the guard thread is still deciding and must not answer twice"
+            )]
             std::process::exit(i32::from(outcome.code));
         }
     });
 
     let record = args.iter().any(|a| a == "--record");
-    let outcome = with_ports(env, home, |ports| ob_hook::guard::run_guard(env, &text, record, &var, "", ports, &mut timer));
+    let outcome = with_ports(env, home, |ports| {
+        ob_hook::guard::run_guard(env, &text, record, &var, "", ports, &mut timer)
+    });
 
     if answered.swap(true, Ordering::SeqCst) {
         return ExitCode::from(2);
@@ -231,7 +253,9 @@ fn main() -> ExitCode {
         return exec_ts(&env, &raw, &hook_args);
     }
 
-    let reply = with_ports(&env, &home, |ports| run(&env, &input, ports, &mut Timer::start()));
+    let reply = with_ports(&env, &home, |ports| {
+        run(&env, &input, ports, &mut Timer::start())
+    });
 
     if let Some(reply) = reply {
         drop(writeln!(std::io::stdout(), "{}", reply.to_json()));

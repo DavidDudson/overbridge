@@ -22,21 +22,36 @@ pub struct Decision {
 }
 
 fn orchestrator_native(cfg: &Result<GuardConfig, String>) -> (NativeMode, Vec<String>) {
-    cfg.as_ref().map_or((NativeMode::Off, Vec::new()), |c| (c.native, c.native_allow.clone()))
+    cfg.as_ref().map_or((NativeMode::Off, Vec::new()), |c| {
+        (c.native, c.native_allow.clone())
+    })
 }
 
 /// `guardReason` plus `safeRmAllow`. `version` keys the TypeScript config cache (empty: never use it).
 #[must_use]
 pub fn decide(input: &HookInput, vars: &dyn Vars, version: &str, now_ms: u64) -> Decision {
-    let none = |verdict| Decision { ws: None, verdict, allow_rm: None };
+    let none = |verdict| Decision {
+        ws: None,
+        verdict,
+        allow_rm: None,
+    };
     let Some(home) = vars.get("HOME").map(PathBuf::from) else {
-        return none(Verdict::Block("internal error, blocking to be safe: HOME is not set".to_owned()));
+        return none(Verdict::Block(
+            "internal error, blocking to be safe: HOME is not set".to_owned(),
+        ));
     };
     let root = root_of(vars, &home);
     let meta = root.join(".overbridge");
     let cache = meta.join("guard-config.json");
     let config_file = root.join("config.yml");
-    let sources = Sources { cache: &cache, config: &config_file, version, no_cache: vars.get("OVERBRIDGE_NO_GUARD_CACHE").is_some_and(|v| !v.is_empty()) };
+    let sources = Sources {
+        cache: &cache,
+        config: &config_file,
+        version,
+        no_cache: vars
+            .get("OVERBRIDGE_NO_GUARD_CACHE")
+            .is_some_and(|v| !v.is_empty()),
+    };
     let tab = vars.get("OVERBRIDGE_TAB").filter(|t| !t.is_empty());
     let named = vars.get("OVERBRIDGE_NAME").filter(|n| !n.is_empty());
 
@@ -56,7 +71,14 @@ pub fn decide(input: &HookInput, vars: &dyn Vars, version: &str, now_ms: u64) ->
             .then(|| {
                 let tool = input.tool_name.as_deref().unwrap_or_default();
                 let target = if tool == "Bash" {
-                    rm_allow::target_of_command(input.tool_input.as_ref().and_then(|t| t.get("command")).and_then(serde_json::Value::as_str).unwrap_or_default())
+                    rm_allow::target_of_command(
+                        input
+                            .tool_input
+                            .as_ref()
+                            .and_then(|t| t.get("command"))
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or_default(),
+                    )
                 } else {
                     rm_allow::target_of_tool(tool, input.tool_input.as_ref())
                 };
@@ -65,17 +87,29 @@ pub fn decide(input: &HookInput, vars: &dyn Vars, version: &str, now_ms: u64) ->
             })
             .flatten();
 
-        return Decision { ws: Some(tab.clone()), verdict, allow_rm };
+        return Decision {
+            ws: Some(tab.clone()),
+            verdict,
+            allow_rm,
+        };
     }
 
-    let cwd = input.agent_cwd.clone().or_else(|| input.cwd.clone()).map(PathBuf::from).or_else(|| std::env::current_dir().ok());
+    let cwd = input
+        .agent_cwd
+        .clone()
+        .or_else(|| input.cwd.clone())
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_dir().ok());
     let Some(ws) = named.or_else(|| cwd.as_deref().and_then(|c| workspace_of(&root, c))) else {
         return none(Verdict::Allow);
     };
     let verdict = match config::load(&sources) {
         Ok(cfg) => {
             let review = is_review(&meta, &ws);
-            let ship_ask = input.tool_name.as_deref() == Some("AskUserQuestion") && cfg.local_review && !review && crate::ship_ask::ship_ask_for(&root, &meta, &ws);
+            let ship_ask = input.tool_name.as_deref() == Some("AskUserQuestion")
+                && cfg.local_review
+                && !review
+                && crate::ship_ask::ship_ask_for(&root, &meta, &ws);
             let ctx = Ctx {
                 root,
                 ws: ws.clone(),
@@ -91,7 +125,15 @@ pub fn decide(input: &HookInput, vars: &dyn Vars, version: &str, now_ms: u64) ->
                 native: cfg.native,
                 native_allow: cfg.native_allow,
                 native_loaded: mcp_loaded(&meta, &ws),
-                gh_nudge: if cfg.gh_nudge { GhNudge::Record(crate::gh_nudge::Nudge { dir: meta.join("gh-nudge"), window_ms: cfg.gh_window_ms, now_ms }) } else { GhNudge::Off },
+                gh_nudge: if cfg.gh_nudge {
+                    GhNudge::Record(crate::gh_nudge::Nudge {
+                        dir: meta.join("gh-nudge"),
+                        window_ms: cfg.gh_window_ms,
+                        now_ms,
+                    })
+                } else {
+                    GhNudge::Off
+                },
                 ship_ask,
             };
 
@@ -100,5 +142,9 @@ pub fn decide(input: &HookInput, vars: &dyn Vars, version: &str, now_ms: u64) ->
         Err(e) => Verdict::Block(format!("internal error, blocking to be safe: {e}")),
     };
 
-    Decision { ws: Some(ws), verdict, allow_rm: None }
+    Decision {
+        ws: Some(ws),
+        verdict,
+        allow_rm: None,
+    }
 }
