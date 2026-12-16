@@ -149,7 +149,7 @@ export function legendEntries(keyset: readonly Action[], words: Partial<Record<A
 
   if (has(Action.Top) && has(Action.Bottom)) out.push({ key: `${keyLabel(Action.Top)}/${keyLabel(Action.Bottom)}`, word: words[Action.Top] ?? "ends" });
 
-  if (has(Action.SortPrev) && has(Action.SortNext)) out.push({ key: `${keyLabel(Action.SortPrev)}/${keyLabel(Action.SortNext)}`, word: words[Action.SortPrev] ?? "column" });
+  if (has(Action.SortPrev) && has(Action.SortNext) && words[Action.SortPrev] !== "") out.push({ key: `${keyLabel(Action.SortPrev)}/${keyLabel(Action.SortNext)}`, word: words[Action.SortPrev] ?? "column" });
 
   for (const action of keyset) {
     if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom || action === Action.SortPrev || action === Action.SortNext) continue;
@@ -188,7 +188,7 @@ const A = Action;
 export const Keyset = {
   prs: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.Expand, A.NextTable, A.Open, A.Silence, A.Refresh, A.Quit],
   reviews: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.Expand, A.NextTable, A.View, A.Post, A.Approve, A.Dismiss, A.Open, A.Sort, A.Silence, A.Refresh, A.Quit],
-  worklist: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.In, A.New, A.Open, A.Filter, A.Silence, A.View, A.Refresh, A.Quit],
+  worklist: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.In, A.New, A.Open, A.Filter, A.Sort, A.SortPrev, A.SortNext, A.SortDir, A.Silence, A.View, A.Refresh, A.Quit],
   worklistDetail: [A.New, A.Open, A.Back, A.Quit],
   checksQueue: [A.Down, A.Up, A.Top, A.Bottom, A.Delete, A.View, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
   checksRecent: [A.Down, A.Up, A.Top, A.Bottom, A.Filter, A.View, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],

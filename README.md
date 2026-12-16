@@ -918,7 +918,8 @@ repos:
 Each workspace card in the sidebar shows its class icon under the agent glyph.
 
 The `@work` list (and `overbridge worklist show`) uses the same classes as its second ranking layer: among ready
-items with the same Jira priority, a higher class comes first. An item takes the highest class any of its repos'
+items with the same Jira priority, a higher class comes first. The list opens in this ranked order; `s`, `<`/`>` and `S`
+sort it by another column (see Sorting Stats tables and Tickets). An item takes the highest class any of its repos'
 rules give it. It has no branch until it starts, so `branch` rules never match it.
 
 **CPU priority.** The class also sets how much CPU a workspace gets. Every 20 seconds the server sets the nice value of
@@ -1729,11 +1730,19 @@ and its footer legend is built from the same table.
 | `esc`, `h`, `←` | back, cancel, clear filter | `r` | refresh |
 | `/` | filter | `␣` | expand (a stack in `@prs`) |
 | `s` | cycle sort | `q` | quit |
-| `<` / `>`, `[` / `]` | sort column left / right (Stats tables) | `S` | flip ascending / descending (Stats tables) |
+| `<` / `>`, `[` / `]` | sort column left / right (Stats tables, Tickets) | `S` | flip ascending / descending (Stats tables, Tickets) |
 | `v` | cycle view | `a` | sidebar: next tab that needs you |
 | `f` | cycle source filter (sidebar: focus, hiding working, tooling, checking and watched workspaces) | `n` | new (sidebar: workspace; `@work`: start item) |
 
-**Sorting Stats tables.** The dashboard's tables sort too: `tab` / `shift-tab` focus a table (its title shows ▸ and the sort), and the same keys then sort it. Every list in the Stats tab sorts by any column: sessions and repos, commands, denials, hooks, Mob review (reviewers and panels), procs, the check queue, check runs and the Bash, REPL and tool calls. `<`/`>` (or `[`/`]`) move the sort column, `S` flips the direction, and `s` still steps through the few columns the view had presets for. The sorted column's header shows ▲ or ▼, the choice is kept per view while the pane lives, the cursor stays on its row, and equal rows keep the view's default order. In the check queue the first column (`#`) is queue order; `K`/`J`/`T`/`B` move a check only while it is sorted that way. Columns are declared with a typed comparator (`src/table-sort.ts`), so a new column is one row in its view's list.
+**Sorting Stats tables and Tickets.** The dashboard's tables sort too: `tab` / `shift-tab` focus a table (its title shows ▸ and the sort), and the same keys then sort it. Every list in the Stats tab sorts by any column: sessions and repos, commands, denials, hooks, Mob review (reviewers and panels), procs, the check queue, check runs and the Bash, REPL and tool calls. `<`/`>` (or `[`/`]`) move the sort column, `S` flips the direction, and `s` still steps through the few columns the view had presets for. The sorted column's header shows ▲ or ▼, the choice is kept per view while the pane lives, the cursor stays on its row, and equal rows keep the view's default order. In the check queue the first column (`#`) is queue order; `K`/`J`/`T`/`B` move a check only while it is sorted that way. Columns are declared with a typed comparator (`src/table-sort.ts`), so a new column is one row in its view's list.
+The Tickets tab (`@work`) sorts the same way. It starts in its ranked order, and `s` steps through epic, priority and item,
+then back to that ranked list with its plain title. By epic, tickets group under their epic's title (A to Z, those with none
+last) and keep their rank inside each group; the epic step is skipped when no ticket has an epic. By priority, tickets order by
+their priority field (p0 first, none last), then by priority class (see Check queue's Priority), regardless of readiness;
+priority is a sort, not a column, so no header cell is marked. `<`/`>` reach every printed column (`#`, ready, stream, item,
+epic, title) and `S` flips the direction of any sort. Equal values keep their rank. The title of the frame names the sort
+(`Tickets · by epic ▲`), which matters for priority and when the pane is too narrow for the epic column. The choice lasts
+while the pane runs; the frozen view (`v`) and a ticket's detail keep their own keys.
 
 **Pressing a top panel button while Claude has the keyboard.** The multiplexer takes one chord, the leader
 (`Ctrl+Space`; set `[keys] leader = "alt-x"` in `repos.toml` for another), before Claude sees it; the next key is a

@@ -1,5 +1,5 @@
 /**
- * One sort model for every Stats table. A view declares its columns (an id, a label, a kind and a value) and keeps a
+ * One sort model for every sortable table: the Stats tab's lists and Tickets. A view declares its columns (an id, a label, a kind and a value) and keeps a
  * `SortState` for as long as its pane lives; `sortRows` orders the rows. Pure: no I/O, no terminal.
  */
 

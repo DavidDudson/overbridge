@@ -40,6 +40,11 @@ describe("the key table", () => {
 });
 
 describe("legendOf", () => {
+  test("a pane can leave the sort-column pair out, as it can any action, by naming it with an empty word", () => {
+    expect(legendOf(Keyset.checksQueue)).toContain("</> column");
+    expect(legendOf(Keyset.checksQueue, { [Action.SortPrev]: "" })).not.toContain("</>");
+  });
+
   test("pairs movement and names every other action by its key", () => {
     expect(legendOf(Keyset.frozen, { [Action.Freeze]: "thaw" })).toBe("j/k move   g/G ends   z thaw   v view   r refresh   q quit");
   });
