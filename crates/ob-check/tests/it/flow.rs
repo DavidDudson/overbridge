@@ -1,12 +1,60 @@
 //! The plain check flow end to end: `flow::run` against a temp root with a state file and a git worktree, running real commands.
 
-#[cfg(test)]
-mod support;
-
-use ob_check::Exit;
+use crate::support::Fixture;
+use ob_check::{Exit, run};
+use ob_cli::Env;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
-use support::Fixture;
+
+pub(crate) struct Outcome {
+    exit: Exit,
+    log: Vec<String>,
+}
+
+impl Outcome {
+    fn said(&self, text: &str) -> bool {
+        self.log.iter().any(|line| line.contains(text))
+    }
+}
+
+/// The flow run against a fixture, and the counters its scripts keep.
+trait Flow: Sized {
+    fn with_var(self, key: &str, value: &str) -> Self;
+    fn check(&self, args: &[&str]) -> Outcome;
+    /// How many lines a script appended to its counter file.
+    fn runs(&self, name: &str) -> usize;
+}
+
+impl Flow for Fixture {
+    fn with_var(mut self, key: &str, value: &str) -> Self {
+        self.vars.insert(key.to_owned(), value.to_owned());
+
+        self
+    }
+
+    fn check(&self, args: &[&str]) -> Outcome {
+        let vars = self.vars.clone();
+        let lookup = |kind: &str| vars.get(kind).cloned();
+        let env = Env::from_vars(lookup, self.root().join("cq").join("app")).unwrap();
+        let words: Vec<String> = args.iter().map(|left| (*left).to_owned()).collect();
+        let mut log = Vec::new();
+        let mut sink = Vec::new();
+        let exit = run(
+            &env,
+            &words,
+            &lookup,
+            &mut |line| log.push(line.to_owned()),
+            &mut sink,
+        );
+
+        Outcome { exit, log }
+    }
+
+    fn runs(&self, name: &str) -> usize {
+        std::fs::read_to_string(self.root().join("scripts").join(name))
+            .map_or(0, |item| item.lines().count())
+    }
+}
 
 /// The script's path relative to the worktree. The command text is classified by word, so an
 /// absolute path under a `/build/` temp dir (the nix sandbox's) would turn a plain command
