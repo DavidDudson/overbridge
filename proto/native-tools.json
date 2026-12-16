@@ -1889,10 +1889,6 @@
       "why": "starts and stops the repo's apps"
     },
     {
-      "cli": "sync",
-      "why": "fetches every bare repo; user and orchestrator"
-    },
-    {
       "cli": "repo unlock",
       "why": "audited privileged command"
     },

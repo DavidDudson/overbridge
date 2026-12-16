@@ -105,13 +105,6 @@ export function repoList() {
   );
 }
 
-export function sync() {
-  for (const spec of Object.values(loadRepos())) {
-    log(`fetching ${spec.name}`);
-    git.fetch(spec);
-  }
-}
-
 export function newWorkspace(name: string | undefined, repos: string[], mux?: Mux, agent?: AgentKind) {
   if (!name) fail("usage: overbridge new <name> [-r repo]... [--agent claude|agy] (name it for its work item, e.g. ENG-123 or gh-app-12)");
   createWorkspace(name, repos, agent);

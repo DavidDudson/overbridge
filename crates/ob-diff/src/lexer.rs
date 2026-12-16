@@ -2,13 +2,13 @@
 //! (formatting only, imports, comments, moved lines). Conservative: when in doubt a block is signal.
 
 use std::collections::BTreeSet;
-use std::sync::LazyLock;
-
 use regex::Regex;
 
 use crate::js::trim;
+use crate::patterns::Patterns;
 
-pub(crate) type Re = &'static LazyLock<Regex>;
+/// Picks one of the crate's compiled patterns out of the set.
+pub(crate) type Re = fn(&Patterns) -> &Regex;
 
 /// Per-language lexing rules.
 #[expect(
@@ -32,98 +32,63 @@ pub(crate) struct Lang {
     pub(crate) block: bool,
 }
 
-#[expect(
-    clippy::expect_used,
-    reason = "every pattern in this file is a literal checked by the tests that load it"
-)]
-fn re(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("literal pattern compiles")
-}
 
-macro_rules! pattern {
-    ($name:ident, $src:expr) => {
-        static $name: LazyLock<Regex> = LazyLock::new(|| re($src));
-    };
-}
+impl Lang {
+    /// The line-comment pattern of the language.
+    pub(crate) fn comment<'p>(&self, p: &'p Patterns) -> &'p Regex {
+        (self.comment)(p)
+    }
 
-pattern!(NEVER, r"a\A");
-pattern!(SLASH_COMMENT, r"^(//|/\*|\*/)");
-pattern!(HASH_COMMENT, r"^#");
-pattern!(DOUBLE_SLASH, r"^//");
-pattern!(
-    JS_IMPORTS,
-    r#"(?m)^\s*(?:import\s+(?:type\s+)?(?:[^;'"]*?\sfrom\s*)?['"][^'"]+['"]|export\s+(?:type\s+)?(?:\*|\{[^}]*\})(?:\s+as\s+[A-Za-z0-9_]+)?\s+from\s*['"][^'"]+['"]|(?:const|let|var)\s+[^=;]+=\s*require\(\s*['"][^'"]+['"]\s*\))\s*;?\s*$"#
-);
-pattern!(
-    JS_OPENER,
-    r"^(?:import|export)\s+(?:type\s+)?(?:[A-Za-z0-9_$]+\s*,\s*)?\{$"
-);
-pattern!(
-    PY_IMPORTS,
-    r"(?m)^\s*(?:from\s+[A-Za-z0-9_.]+\s+import\s+(?:\([^)]*\)|[^\n(]+)|import\s+[^\n]+)\s*$"
-);
-pattern!(PY_OPENER, r"^from\s+\S+\s+import\s*\($");
-pattern!(
-    RUST_IMPORTS,
-    r"(?m)^\s*(?:pub(?:\([^)]*\))?\s+)?(?:use\s+[^;]+;|extern\s+crate\s+[^;]+;)\s*$"
-);
-pattern!(
-    RUST_OPENER,
-    r"^(?:pub(?:\([^)]*\))?\s+)?use\s+[A-Za-z0-9_:]*\{$"
-);
-pattern!(
-    GO_IMPORTS,
-    r#"(?m)^\s*import\s*(?:\([^)]*\)|(?:[A-Za-z0-9_.]+\s+)?"[^"]+")\s*$"#
-);
-pattern!(GO_OPENER, r"^import\s*\($");
-pattern!(
-    JVM_IMPORTS,
-    r"(?m)^\s*(?:import|using|package)\s+[^\n;]+;?\s*$"
-);
-pattern!(
-    C_IMPORTS,
-    r#"(?m)^\s*#\s*(?:include|import)\s+[<"][^>"]+[>"]\s*$"#
-);
+    /// The import-statement pattern, when the language has one.
+    pub(crate) fn imports<'p>(&self, p: &'p Patterns) -> Option<&'p Regex> {
+        self.imports.map(|f| f(p))
+    }
+
+    /// The pattern of the line before an import's member list, when the language has one.
+    pub(crate) fn opener<'p>(&self, p: &'p Patterns) -> Option<&'p Regex> {
+        self.opener.map(|f| f(p))
+    }
+}
 
 static JS: Lang = Lang {
-    comment: &SLASH_COMMENT,
-    imports: Some(&JS_IMPORTS),
-    opener: Some(&JS_OPENER),
+    comment: |p| &p.slash_comment,
+    imports: Some(|p| &p.js_imports),
+    opener: Some(|p| &p.js_opener),
     indent: false,
     quotes: true,
     semicolons: true,
     block: true,
 };
 static PY: Lang = Lang {
-    comment: &HASH_COMMENT,
-    imports: Some(&PY_IMPORTS),
-    opener: Some(&PY_OPENER),
+    comment: |p| &p.hash_comment,
+    imports: Some(|p| &p.py_imports),
+    opener: Some(|p| &p.py_opener),
     indent: true,
     quotes: true,
     semicolons: false,
     block: false,
 };
 static RUST: Lang = Lang {
-    comment: &DOUBLE_SLASH,
-    imports: Some(&RUST_IMPORTS),
-    opener: Some(&RUST_OPENER),
+    comment: |p| &p.double_slash,
+    imports: Some(|p| &p.rust_imports),
+    opener: Some(|p| &p.rust_opener),
     indent: false,
     quotes: false,
     semicolons: false,
     block: false,
 };
 static GO: Lang = Lang {
-    comment: &DOUBLE_SLASH,
-    imports: Some(&GO_IMPORTS),
-    opener: Some(&GO_OPENER),
+    comment: |p| &p.double_slash,
+    imports: Some(|p| &p.go_imports),
+    opener: Some(|p| &p.go_opener),
     indent: false,
     quotes: false,
     semicolons: false,
     block: false,
 };
 static JVM: Lang = Lang {
-    comment: &SLASH_COMMENT,
-    imports: Some(&JVM_IMPORTS),
+    comment: |p| &p.slash_comment,
+    imports: Some(|p| &p.jvm_imports),
     opener: None,
     indent: false,
     quotes: false,
@@ -131,8 +96,8 @@ static JVM: Lang = Lang {
     block: true,
 };
 static C: Lang = Lang {
-    comment: &SLASH_COMMENT,
-    imports: Some(&C_IMPORTS),
+    comment: |p| &p.slash_comment,
+    imports: Some(|p| &p.c_imports),
     opener: None,
     indent: false,
     quotes: false,
@@ -140,7 +105,7 @@ static C: Lang = Lang {
     block: true,
 };
 static HASH: Lang = Lang {
-    comment: &HASH_COMMENT,
+    comment: |p| &p.hash_comment,
     imports: None,
     opener: None,
     indent: false,
@@ -149,7 +114,7 @@ static HASH: Lang = Lang {
     block: false,
 };
 static HASH_INDENT: Lang = Lang {
-    comment: &HASH_COMMENT,
+    comment: |p| &p.hash_comment,
     imports: None,
     opener: None,
     indent: true,
@@ -158,7 +123,7 @@ static HASH_INDENT: Lang = Lang {
     block: false,
 };
 static PLAIN: Lang = Lang {
-    comment: &NEVER,
+    comment: |p| &p.never,
     imports: None,
     opener: None,
     indent: false,
@@ -168,7 +133,7 @@ static PLAIN: Lang = Lang {
 };
 /// Unknown files: whitespace at the start of a line may matter, nothing is a comment.
 static UNKNOWN: Lang = Lang {
-    comment: &NEVER,
+    comment: |p| &p.never,
     imports: None,
     opener: None,
     indent: true,
@@ -197,9 +162,6 @@ pub(crate) fn lang_of(path: &str) -> &'static Lang {
     }
 }
 
-pattern!(GENERATED_MIN, r"\.min\.(js|css)$");
-pattern!(GENERATED_EXT, r"\.(pb\.go|generated\.[A-Za-z0-9_]+)$");
-pattern!(GENERATED_DIR, r"(^|/)(dist|__generated__)/");
 
 /// Dependency lockfiles by name: package managers that do not end theirs in `.lock`.
 const LOCKFILES: [&str; 14] = [
@@ -231,48 +193,35 @@ fn is_lockfile(path: &str) -> bool {
     lock || LOCKFILES.contains(&base.as_str())
 }
 
-pattern!(
-    GENERATED_HEADER,
-    r"(?i)@generated|\bDO NOT EDIT\b|\bauto-?generated\b|\bgenerated (?:by|file|code)\b"
-);
 const HEADER_LINES: usize = 10;
 
 /// An unchanged line in the first lines of a file that says so. A line the diff adds proves nothing: its author could write it.
-fn has_generated_header(file: &crate::FileDiff) -> bool {
+fn has_generated_header(p: &Patterns, file: &crate::FileDiff) -> bool {
     file.hunks.iter().any(|h| {
         h.lines.iter().any(|l| {
             l.kind == crate::LineKind::Context
                 && l.no <= HEADER_LINES
-                && GENERATED_HEADER.is_match(&l.text)
+                && p.generated_header.is_match(&l.text)
         })
     })
 }
 
-pub(crate) fn is_generated(file: &crate::FileDiff, globs: &[String]) -> bool {
+pub(crate) fn is_generated(p: &Patterns, file: &crate::FileDiff, globs: &[String]) -> bool {
     is_lockfile(&file.path)
-        || GENERATED_MIN.is_match(&file.path)
-        || GENERATED_EXT.is_match(&file.path)
-        || GENERATED_DIR.is_match(&file.path)
+        || p.generated_min.is_match(&file.path)
+        || p.generated_ext.is_match(&file.path)
+        || p.generated_dir.is_match(&file.path)
         || globs.iter().any(|g| crate::glob::matches(g, &file.path))
-        || has_generated_header(file)
+        || has_generated_header(p, file)
 }
 
-pattern!(TEST_DIR, r"(^|/)(__tests__|tests?|specs?|e2e)/");
-pattern!(TEST_SUFFIX, r"\.(test|spec|stories)\.[A-Za-z0-9_]+$");
-pattern!(TEST_DASH, r"[_-]tests?\.[A-Za-z0-9_]+$");
-pattern!(TEST_PY, r"(^|/)test_[^/]+\.py$");
-pattern!(TEST_JVM, r"Tests?\.(kt|java|cs|swift)$");
 
-pub(crate) fn is_test_file(path: &str) -> bool {
-    [&TEST_DIR, &TEST_SUFFIX, &TEST_DASH, &TEST_PY, &TEST_JVM]
+pub(crate) fn is_test_file(p: &Patterns, path: &str) -> bool {
+    [&p.test_dir, &p.test_suffix, &p.test_dash, &p.test_py, &p.test_jvm]
         .iter()
         .any(|re| re.is_match(path))
 }
 
-pattern!(
-    TOKEN,
-    r#""(?:[^"\\]|\\[^\n\r\u{2028}\u{2029}])*"|'(?:[^'\\]|\\[^\n\r\u{2028}\u{2029}])*'|`(?:[^`\\]|\\[^\n\r\u{2028}\u{2029}])*`|[A-Za-z_$][A-Za-z0-9_$]*|[0-9][A-Za-z0-9_.]*|[-+*/%=!<>&|^~?.:]{2,3}|\S"#
-);
 
 /// 'x' and "x" are the same token when neither needs an escape.
 fn unquote(t: &str, on: bool) -> String {
@@ -303,7 +252,7 @@ fn is_closer(t: &str) -> bool {
 }
 
 /// What a formatter cannot change: tokens without `;`, trailing commas, whitespace and quote style.
-pub(crate) fn tokens<S: AsRef<str>>(lines: &[S], style: Style) -> Vec<String> {
+pub(crate) fn tokens<S: AsRef<str>>(p: &Patterns, lines: &[S], style: Style) -> Vec<String> {
     let mut all: Vec<String> = Vec::new();
 
     for line in lines {
@@ -313,7 +262,7 @@ pub(crate) fn tokens<S: AsRef<str>>(lines: &[S], style: Style) -> Vec<String> {
             all.push(format!("⇥{}", crate::js::indent_of(line)));
         }
         all.extend(
-            TOKEN
+            p.token
                 .find_iter(line)
                 .map(|m| unquote(m.as_str(), style.quotes)),
         );
@@ -338,16 +287,10 @@ pub(crate) fn tokens<S: AsRef<str>>(lines: &[S], style: Style) -> Vec<String> {
         .collect()
 }
 
-pattern!(COMMENT_OPENER, r"//|/\*|#|--");
-pattern!(JUMP, r"(?-u:\b)(?:return|throw|break|continue|yield)\s*$");
-pattern!(
-    CONTINUES,
-    r"^\s*(?:[(\[`+\-/*.]|(?:if|while|for|else|do)(?-u:\b))"
-);
 
 /// True when only layout changed. Joining lines can change meaning (onto a line comment, after `return`) and
 /// `;` is optional only line for line, so a block whose line count changed with either at stake is signal.
-pub(crate) fn format_only(removed: &[String], added: &[String], next: &str, lang: &Lang) -> bool {
+pub(crate) fn format_only(p: &Patterns, removed: &[String], added: &[String], next: &str, lang: &Lang) -> bool {
     let same_lines = removed.len() == added.len();
     let crlf = |ls: &[String]| ls.iter().any(|l| l.ends_with('\r'));
 
@@ -356,31 +299,27 @@ pub(crate) fn format_only(removed: &[String], added: &[String], next: &str, lang
     }
     let both = || removed.iter().chain(added.iter());
 
-    if !same_lines && both().any(|l| COMMENT_OPENER.is_match(l) || JUMP.is_match(l)) {
+    if !same_lines && both().any(|l| p.comment_opener.is_match(l) || p.jump.is_match(l)) {
         return false;
     }
     let continues = both()
         .map(String::as_str)
         .chain(std::iter::once(next))
-        .any(|l| CONTINUES.is_match(l));
+        .any(|l| p.continues.is_match(l));
     let style = style_of(lang, same_lines && !continues);
 
-    tokens(removed, style) == tokens(added, style)
+    tokens(p, removed, style) == tokens(p, added, style)
 }
 
 pub(crate) fn non_blank(lines: &[String]) -> Vec<&String> {
     lines.iter().filter(|l| !trim(l).is_empty()).collect()
 }
 
-pattern!(
-    MEMBER,
-    r#"^(?:[A-Za-z0-9_$]+(?:\s+as\s+[A-Za-z0-9_$]+)?|type\s+[A-Za-z0-9_$]+|"[^"]+"|[A-Za-z0-9_.]+\s+"[^"]+"),?$"#
-);
 
 /// True when every line of a change is an import statement, or a member inside an import's braces.
-pub(crate) fn only_imports(lines: &[String], before: &[String], lang: &Lang) -> bool {
+pub(crate) fn only_imports(p: &Patterns, lines: &[String], before: &[String], lang: &Lang) -> bool {
     let real = non_blank(lines);
-    let Some(imports) = lang.imports else {
+    let Some(imports) = lang.imports(p) else {
         return false;
     };
 
@@ -398,13 +337,13 @@ pub(crate) fn only_imports(lines: &[String], before: &[String], lang: &Lang) -> 
     }
 
     lang.opener.is_some()
-        && real.iter().all(|l| MEMBER.is_match(trim(l)))
-        && inside_import_braces(before, lang)
+        && real.iter().all(|l| p.member.is_match(trim(l)))
+        && inside_import_braces(p, before, lang)
 }
 
 /// True when the lines before sit inside an import's braces: members back to an opener.
-fn inside_import_braces(before: &[String], lang: &Lang) -> bool {
-    let Some(opener) = lang.opener else {
+fn inside_import_braces(p: &Patterns, before: &[String], lang: &Lang) -> bool {
+    let Some(opener) = lang.opener(p) else {
         return false;
     };
 
@@ -415,7 +354,7 @@ fn inside_import_braces(before: &[String], lang: &Lang) -> bool {
             return true;
         }
 
-        if !MEMBER.is_match(t) {
+        if !p.member.is_match(t) {
             return false;
         }
     }
@@ -439,9 +378,9 @@ fn line_starts(lines: &[String]) -> Vec<usize> {
 }
 
 /// Indexes of the lines that are import statements (or members inside an import's braces, given `before`).
-pub(crate) fn import_lines(lines: &[String], before: &[String], lang: &Lang) -> BTreeSet<usize> {
+pub(crate) fn import_lines(p: &Patterns, lines: &[String], before: &[String], lang: &Lang) -> BTreeSet<usize> {
     let mut found = BTreeSet::new();
-    let Some(imports) = lang.imports else {
+    let Some(imports) = lang.imports(p) else {
         return found;
     };
     let starts = line_starts(lines);
@@ -466,11 +405,11 @@ pub(crate) fn import_lines(lines: &[String], before: &[String], lang: &Lang) -> 
         }
     }
 
-    if lang.opener.is_some() && inside_import_braces(before, lang) {
+    if lang.opener.is_some() && inside_import_braces(p, before, lang) {
         found.extend(
             lines
                 .iter()
-                .take_while(|l| MEMBER.is_match(trim(l)))
+                .take_while(|l| p.member.is_match(trim(l)))
                 .enumerate()
                 .map(|(i, _)| i),
         );
@@ -480,9 +419,9 @@ pub(crate) fn import_lines(lines: &[String], before: &[String], lang: &Lang) -> 
 }
 
 /// Rows covered by import statements, for `outline`: every row of each match, counted from the row the match starts in.
-pub(crate) fn import_rows(lines: &[String], lang: &Lang) -> BTreeSet<usize> {
+pub(crate) fn import_rows(p: &Patterns, lines: &[String], lang: &Lang) -> BTreeSet<usize> {
     let mut imported = BTreeSet::new();
-    let Some(imports) = lang.imports else {
+    let Some(imports) = lang.imports(p) else {
         return imported;
     };
     let starts = line_starts(lines);
@@ -499,30 +438,24 @@ pub(crate) fn import_rows(lines: &[String], lang: &Lang) -> BTreeSet<usize> {
 }
 
 /// The tokens of one line, joined: the key two lines share when only layout separates them.
-pub(crate) fn line_key(line: &str, lang: &Lang) -> String {
-    tokens(&[line], style_of(lang, true)).join(" ")
+pub(crate) fn line_key(p: &Patterns, line: &str, lang: &Lang) -> String {
+    tokens(p, &[line], style_of(lang, true)).join(" ")
 }
 
-pattern!(STAR_LINE, r"^\*(\s|$)");
-pattern!(
-    DIRECTIVE,
-    r"^(?:#!|//\s*(?:go:|#|@ts-|eslint|prettier|nolint|nosec|biome|istanbul)|/\*\s*(?:eslint|prettier|istanbul|webpack)|#\s*(?:type:|noqa|pragma|nosec|shellcheck|pylint|pyright|mypy|fmt:|isort:))"
-);
-pattern!(BLOCK_COMMENT, r"/\*[^\n\r\u{2028}\u{2029}]*?\*/");
 
-pub(crate) fn is_star_line(t: &str) -> bool {
-    STAR_LINE.is_match(t)
+pub(crate) fn is_star_line(p: &Patterns, t: &str) -> bool {
+    p.star_line.is_match(t)
 }
 
-pub(crate) fn is_directive(t: &str) -> bool {
-    DIRECTIVE.is_match(t)
+pub(crate) fn is_directive(p: &Patterns, t: &str) -> bool {
+    p.directive.is_match(t)
 }
 
 /// True when the line is nothing but comment: no code after a closing star-slash or before an opener.
-fn comment_only(line: &str, lang: &Lang) -> bool {
+fn comment_only(p: &Patterns, line: &str, lang: &Lang) -> bool {
     let mut t = trim(line).to_owned();
 
-    if DIRECTIVE.is_match(&t) {
+    if p.directive.is_match(&t) {
         return false;
     }
 
@@ -530,14 +463,14 @@ fn comment_only(line: &str, lang: &Lang) -> bool {
         if let Some(rest) = t.strip_prefix("*/") {
             t = trim(rest).to_owned();
         }
-        t = trim(&BLOCK_COMMENT.replace_all(&t, " ")).to_owned();
+        t = trim(&p.block_comment.replace_all(&t, " ")).to_owned();
 
         if let Some(open) = t.find("/*") {
             t = trim(t.get(..open).unwrap_or("")).to_owned();
         }
     }
 
-    t.is_empty() || (lang.comment.is_match(&t) && !t.starts_with("/*") && !t.starts_with("*/"))
+    t.is_empty() || (lang.comment(p).is_match(&t) && !t.starts_with("/*") && !t.starts_with("*/"))
 }
 
 /// True when `before` leaves a block comment open.
@@ -560,7 +493,7 @@ fn in_block_comment(before: &[String]) -> bool {
 }
 
 /// True when every line is a comment and each `/*` closes inside the block; `*` lines count only inside a comment.
-pub(crate) fn only_comments(real: &[&String], before: &[String], lang: &Lang) -> bool {
+pub(crate) fn only_comments(p: &Patterns, real: &[&String], before: &[String], lang: &Lang) -> bool {
     if real.is_empty() {
         return false;
     }
@@ -576,8 +509,8 @@ pub(crate) fn only_comments(real: &[&String], before: &[String], lang: &Lang) ->
     real.iter().all(|l| {
         let t = trim(l);
 
-        (star_ok && STAR_LINE.is_match(t) && !DIRECTIVE.is_match(t))
-            || (lang.comment.is_match(t) && comment_only(l, lang))
+        (star_ok && p.star_line.is_match(t) && !p.directive.is_match(t))
+            || (lang.comment(p).is_match(t) && comment_only(p, l, lang))
     })
 }
 

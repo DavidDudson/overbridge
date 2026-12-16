@@ -73,11 +73,12 @@ fn run_at(env: &Env, args: &[&str], now_ms: f64) -> Option<String> {
         _ => return None,
     };
 
-    Some(lines.iter().fold(String::new(), |mut out, l| {
+    let mut out = String::new();
+    for l in &lines {
         out.push_str(l);
         out.push('\n');
-        out
-    }))
+    }
+    Some(out)
 }
 
 /// `--lines n` (digits only), `--level l` and at most one component; every other shape is a usage error or odd.

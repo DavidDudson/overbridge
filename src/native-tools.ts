@@ -187,7 +187,6 @@ export const PLANNED: readonly { cli: string; why: string }[] = [
   { cli: "relaunch", why: "launch settings; own-workspace and flag checks to carry over" },
   { cli: "model", why: "launch settings" },
   { cli: "app", why: "starts and stops the repo's apps" },
-  { cli: "sync", why: "fetches every bare repo; user and orchestrator" },
   { cli: "repo unlock", why: "audited privileged command" },
   { cli: "repo under", why: "audited privileged command" },
   { cli: "scratch-tree", why: "audited privileged command" },
