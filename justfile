@@ -155,9 +155,9 @@ proto-record:
     bun tools/gui-fixtures.ts
     OB_PROTO_BLESS=1 cargo test -p ob-proto --test proto
 
-# Idle resident memory of the MCP servers: the TypeScript one and the Rust one (build it first with `cargo build --release -p ob-mcp`).
+# Idle resident memory of the Rust MCP server (build it first with `cargo build --release -p ob-mcp`).
 mcp-rss:
-    bun tools/mcp-rss.ts "bun src/cli.ts mcp" "target/release/ob-mcp"
+    bun tools/mcp-rss.ts "target/release/ob-mcp"
 
 # Release build of the workspace through Nix (crane); prints the store path.
 rust-nix:

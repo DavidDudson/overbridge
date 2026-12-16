@@ -1513,10 +1513,19 @@ async function runCommand(argv: string[]): Promise<number> {
       });
     }
 
-    case "mcp":
-      console.error("overbridge mcp: the TypeScript tool server was removed; relaunch this workspace so its --mcp-config starts `ob mcp` (ob is missing or rust.mcp is off: there are no overbridge tools)");
+    case "mcp": {
+      const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
 
-      return 1;
+      if (!bin) {
+        console.error("overbridge mcp: the tool server is `ob mcp` and ob is not installed (set OVERBRIDGE_OB or put ob on PATH)");
+
+        return 1;
+      }
+
+      const child = Bun.spawn({ cmd: [bin, "mcp"], stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+
+      return await child.exited;
+    }
 
     case "admin": {
       const { adminCommand } = await import("./admin-cmd");
