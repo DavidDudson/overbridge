@@ -330,7 +330,7 @@ or ~/.claude; install, update and rm refuse to run under Claude, so run them fro
 Hooks
   overbridge guard                              Claude PreToolUse hook (reads JSON on stdin)
   overbridge mcp                                run the tool server (the Rust ob mcp)
-  overbridge native-tools ls|md|json|coverage [--hours n]  the tools (md: the skill's table, json: the table for Rust), and how much of the Bash history of overbridge calls they cover
+  overbridge native-tools ls|md|json|coverage [--hours n]  the tools (md: the skill's table, json: the committed table), and how much of the Bash history of overbridge calls they cover
 
 Extending
   overbridge <name> [args]                      runs overbridge-<name> from PATH when <name> is not built in;

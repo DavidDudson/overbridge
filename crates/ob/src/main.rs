@@ -294,12 +294,19 @@ impl ob_work::Server for Daemon {
 
 /// What a ported command prints, or the message it fails with, when Rust can answer it; None runs the TypeScript CLI.
 fn native(args: &[std::ffi::OsString]) -> Option<Result<String, String>> {
-    let env = Env::from_process()?;
-
     let words: Vec<String> = args
         .iter()
         .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
+
+    if let [first, rest @ ..] = words.as_slice()
+        && first == "native-tools"
+    {
+        let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
+        return Some(ob_cli::native_tools::run(&rest));
+    }
+
+    let env = Env::from_process()?;
 
     if route(PORTED, args) != Route::Rust {
         return None;

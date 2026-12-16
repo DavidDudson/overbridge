@@ -2,7 +2,6 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { agentDirOf } from "./layout";
 import { excludeInRepo } from "./git";
-const MCP_SERVER = "overbridge";
 import { ghReposCache, metaDir, ORCHESTRATION_ENV, orchestrationPlansDir, PLANS_DIR, root, scratchEnv, selfCommand, worktreePath, wsDir } from "./paths";
 import { pluginSettings, workspacePluginSettings } from "./plugins";
 import { defaultIde, fileLinkSection } from "./file-links";
@@ -15,6 +14,9 @@ import { zeroCommentsMarker } from "./zero-comments-nudge";
 import { AgentKind } from "./agent-kind";
 import { scaffoldAgy } from "./agy";
 import { errorMessage, log, shellQuote } from "./util";
+
+/** The MCP server's name, so Claude's tool names are `mcp__overbridge__<tool>`; `proto/native-tools.json` names the same server. */
+const MCP_SERVER = "overbridge";
 
 /**
  * Commands the overbridge skills run that auto mode's classifier otherwise blocks as unrequested writes to a

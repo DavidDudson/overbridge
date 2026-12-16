@@ -10,9 +10,6 @@ import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
 import { type CodeRabbitConfig, DEFAULT_CODERABBIT, flagProblem, MAX_CODERABBIT_TIMEOUT_SECONDS } from "./coderabbit";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
 import { defaultLogConfig, isLogLevel, LOG_LEVELS, type LogConfig, parseAge, parseBytes, parseCount } from "./log";
-export const NATIVE_MODES = ["off", "nudge", "ban"] as const;
-
-export type NativeMode = (typeof NATIVE_MODES)[number];
 import { repoOf, root, worktreePath } from "./paths";
 import { defaultPreCommit, type PreCommitConfig } from "./pre-commit";
 import { programVerdict } from "./request-policy";
@@ -25,6 +22,10 @@ import { defaultIde, linkTemplateProblems } from "./file-links";
 import { IDES, type IdeConfig } from "./ide";
 import { type ClockSpan, parseClock, type Weekday, WEEKDAYS, type WorkingHours } from "./working-hours";
 import { errorMessage, fail, isBoolean, isNumber, isRecord, isString, type Json, type JsonObject } from "./util";
+
+export const NATIVE_MODES = ["off", "nudge", "ban"] as const;
+
+export type NativeMode = (typeof NATIVE_MODES)[number];
 
 /** Per-repo rules live in `overbridge.yml` at the repo (worktree) root. */
 export const CONFIG_FILE = "overbridge.yml";

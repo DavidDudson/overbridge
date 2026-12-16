@@ -13,7 +13,7 @@ const USAGE: &str = "usage: overbridge native-tools ls|md|json\n       overbridg
 const UNREADABLE: &str = "the native-tools table is unreadable";
 
 /// What the command prints, or the message it fails with.
-pub(crate) fn run(args: &[&str]) -> Result<String, String> {
+pub fn run(args: &[&str]) -> Result<String, String> {
     let table =
         || serde_json::from_str::<Value>(TABLE).map_err(|_unreadable| UNREADABLE.to_owned());
 
