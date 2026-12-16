@@ -29,15 +29,13 @@ describe("hookView", () => {
 
     expect(view.rows).toMatchObject([{ runs: 1, max: 40 }]);
     expect(view.missing).toEqual({ calls: 1, missing: 1 });
-    expect(view.shadow).toBeUndefined();
   });
 
-  test("the shadow gate reads its own evidence, not the window, and the rows show each impl", () => {
+  test("the rows show each impl", () => {
     const run = (at: number, ms: number, impl: "ts" | "rust"): HookRecord => ({ kind: "hook", at, hook: "guard", event: "PreToolUse", ms, boot: 0, stages: {}, outcome: "ok", impl });
-    const view = hookView(100, store({ w: [run(50, 9, "rust"), run(150, 4, "rust"), run(160, 40, "ts")] }), store({}), () => ({ records: [{ at: 120, kind: "verdict", rule: "outside-workspace" }], runs: [50, 150, 200] }));
+    const view = hookView(100, store({ w: [run(50, 9, "rust"), run(150, 4, "rust"), run(160, 40, "ts")] }), store({}));
 
     expect(view.rows.map((r) => [r.impl, r.runs])).toEqual([["ts", 1], ["rust", 1]]);
-    expect(view.shadow).toMatchObject({ compared: 3, mismatches: 1, calls: 2, ready: false });
   });
 });
 
@@ -50,8 +48,6 @@ describe("renderHooks", () => {
     expect(lines.some((l) => l.includes("PreToolUse") && l.includes("rust"))).toBe(true);
     expect(lines.some((l) => l.includes("PreToolUse") && l.includes("80ms"))).toBe(true);
     expect(lines.some((l) => l.includes("1 of 4 tool calls"))).toBe(true);
-    expect(lines.some((l) => l.includes("shadow guard"))).toBe(false);
-    expect(renderHooks({ ...view, shadow: { compared: 1204, mismatches: 0, errors: 0, byRule: [], calls: 1204, days: 2, ready: false } }, view.rows, 0, 0, 20, 100, "24h", HOOK_DEFAULT, HOOKS_CHROME).map(strip).some((l) => l.includes("shadow guard: 1,204 compared · 0 mismatches · gate 1,204/5,000 calls, 2/7 days: not ready"))).toBe(true);
     expect(renderHooks({ rows: [], offenders: [], missing: { calls: 0, missing: 0 } }, [], 0, 0, 12, 100, "1h", undefined, HOOKS_CHROME).map(strip).some((l) => l.includes("no hook runs yet"))).toBe(true);
   });
 });

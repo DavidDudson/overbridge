@@ -224,14 +224,15 @@ export const HOOK_TIMEOUT_SECONDS = 15;
 export const STATE_HOOK_TIMEOUT_SECONDS = 60;
 
 /**
- * The Rust hook binary, when `rust.hook` is `on`: `OVERBRIDGE_HOOK_BIN`, else `ob-hook` on `PATH`. Undefined (TypeScript hooks) when the mode is not `on`, the kill switch is set, the root config cannot be read or no binary is installed.
+ * The Rust hook binary, when `rust.hook` is not `off`: `OVERBRIDGE_HOOK_BIN`, else `ob-hook` on `PATH`. Undefined (TypeScript hooks) when the mode is not `on`, the kill switch is set, the root config cannot be read or no binary is installed.
  * Rolling back is `rust.hook: off`; the next scaffold writes the TypeScript commands again.
  */
 export function rustHookBin(env: Record<string, string | undefined> = process.env, mode: () => string = () => loadRootLayers().rust.hook): string | undefined {
   if (env.OVERBRIDGE_NO_RUST) return undefined;
 
   try {
-    if (mode() !== "on") return undefined;
+    // the hook has no shadow stage any more: every mode but `off` runs the binary
+    if (mode() === "off") return undefined;
   } catch {
     return undefined;
   }

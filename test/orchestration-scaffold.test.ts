@@ -26,7 +26,7 @@ afterAll(() => {
 describe("the Rust hook binary", () => {
   test.each([
     { name: "on and installed", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook" }, mode: "on", want: "/bin/ob-hook" },
-    { name: "shadow keeps TypeScript", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook" }, mode: "shadow", want: undefined },
+    { name: "shadow no longer exists for the hook, so it runs the binary", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook" }, mode: "shadow", want: "/bin/ob-hook" },
     { name: "off keeps TypeScript", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook" }, mode: "off", want: undefined },
     { name: "the kill switch keeps TypeScript", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook", OVERBRIDGE_NO_RUST: "1" }, mode: "on", want: undefined },
     { name: "not installed keeps TypeScript", env: { PATH: "/nonexistent" }, mode: "on", want: undefined },
