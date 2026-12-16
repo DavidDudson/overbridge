@@ -66,7 +66,7 @@ fn walk(items: &[Item], out: &mut Surface) {
                 for member in &i.items {
                     match member {
                         ImplItem::Fn(m) if is_pub(&m.vis) => {
-                            out.items.push(m.sig.ident.to_string())
+                            out.items.push(m.sig.ident.to_string());
                         }
                         ImplItem::Const(m) if is_pub(&m.vis) => out.items.push(m.ident.to_string()),
                         ImplItem::Type(m) if is_pub(&m.vis) => out.items.push(m.ident.to_string()),
