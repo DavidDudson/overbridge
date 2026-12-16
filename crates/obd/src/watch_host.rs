@@ -128,7 +128,7 @@ pub fn git_clean(claims: &[Claim], exec: &dyn Exec) -> bool {
 }
 
 /// `flatLine`: control characters become a space, then trim.
-pub fn flat_line(text: &str) -> String {
+pub(crate) fn flat_line(text: &str) -> String {
     let mut out = String::new();
     let mut gap = false;
     for c in text.chars() {
@@ -147,41 +147,48 @@ pub fn flat_line(text: &str) -> String {
 
 /// `findPane` of `src/pane-title.ts`: the live `<ws> · claude` pane of `ws`'s tab.
 #[must_use]
-pub fn agent_pane<'a>(panes: &'a [MuxPane], ws: &str) -> Option<&'a MuxPane> {
+pub(crate) fn agent_pane<'a>(panes: &'a [MuxPane], ws: &str) -> Option<&'a MuxPane> {
     let title = format!("{ws} · claude");
     panes
         .iter()
         .find(|p| !p.exited && p.tab == ws && p.title == title)
 }
 
+/// Why a task could not be typed into a workspace's agent pane; the messages are the TS `typeInto`'s.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum TypeIntoError {
+    #[error(
+        "{ws} has no running agent pane in this tmux session; open its tab with `overbridge tab {ws}`"
+    )]
+    NoPane { ws: String },
+    #[error("could not type into {ws}'s agent pane ({pane}); tmux refused the input")]
+    Refused { ws: String, pane: String },
+}
+
 /// `typeInto` of `src/send.ts`: type `text`, flattened to one line, into `ws`'s agent pane and submit it.
-pub fn type_into(mux: &dyn Mux, ws: &str, text: &str) -> Result<(), String> {
+pub(crate) fn type_into(mux: &dyn Mux, ws: &str, text: &str) -> Result<(), TypeIntoError> {
     let panes = mux.list_panes();
-    let pane = agent_pane(&panes, ws).ok_or_else(|| {
-        format!(
-            "{ws} has no running agent pane in this tmux session; open its tab with `overbridge tab {ws}`"
-        )
-    })?;
+    let pane = agent_pane(&panes, ws).ok_or_else(|| TypeIntoError::NoPane { ws: ws.to_owned() })?;
 
     if mux.send_text(&pane.id, &flat_line(text)) {
         Ok(())
     } else {
-        Err(format!(
-            "could not type into {ws}'s agent pane ({}); tmux refused the input",
-            pane.id
-        ))
+        Err(TypeIntoError::Refused {
+            ws: ws.to_owned(),
+            pane: pane.id.clone(),
+        })
     }
 }
 
 /// The part of `deliverTo` (`src/watch-run.ts`) that needs no tab or pane opened: `ws` is a workspace of `state` with a tab and
 /// a live agent pane, so the task is typed in. None when the tab or pane must be opened, which is still the TS effect's work.
 #[must_use]
-pub fn deliver_to_live_pane(
+pub(crate) fn deliver_to_live_pane(
     mux: &dyn Mux,
     state: &Value,
     ws: &str,
     prompt: &str,
-) -> Option<Result<String, String>> {
+) -> Option<Result<String, TypeIntoError>> {
     let workspace = state.get("workspaces")?.get(ws)?;
     if !mux.in_session() || !mux.tabs().iter().any(|t| t == ws) {
         return None;
@@ -502,12 +509,12 @@ mod tests {
 
         assert_eq!(type_into(&m, "a", "go\nnow"), Ok(()));
         assert_eq!(
-            type_into(&m, "b", "x"),
-            Err("b has no running agent pane in this tmux session; open its tab with `overbridge tab b`".to_owned())
+            type_into(&m, "b", "x").unwrap_err().to_string(),
+            "b has no running agent pane in this tmux session; open its tab with `overbridge tab b`"
         );
         assert_eq!(
-            type_into(&m, "gone", "x"),
-            Err("gone has no running agent pane in this tmux session; open its tab with `overbridge tab gone`".to_owned())
+            type_into(&m, "gone", "x").unwrap_err().to_string(),
+            "gone has no running agent pane in this tmux session; open its tab with `overbridge tab gone`"
         );
     }
 
@@ -517,8 +524,8 @@ mod tests {
         fake.0.retain(|(sub, _)| *sub != "send-keys");
 
         assert_eq!(
-            type_into(&quiet(&fake), "a", "x"),
-            Err("could not type into a's agent pane (%1); tmux refused the input".to_owned())
+            type_into(&quiet(&fake), "a", "x").unwrap_err().to_string(),
+            "could not type into a's agent pane (%1); tmux refused the input"
         );
     }
 

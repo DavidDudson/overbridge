@@ -469,7 +469,7 @@ impl WatchActs for Port<'_> {
         // a live agent pane just takes the task; opening a tab or pane, or recreating the workspace, is still the TS effect
         if let Some(mux) = session_mux(&self.run.meta) {
             if let Some(sent) = deliver_to_live_pane(&mux, &self.raw_state(), &entry.ws, prompt) {
-                return sent;
+                return sent.map_err(|e| e.to_string());
             }
         }
         let entry = serde_json::to_value(entry).map_err(|e| e.to_string())?;
@@ -483,7 +483,7 @@ impl WatchActs for Port<'_> {
     fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), String> {
         let mux = session_mux(&self.run.meta)
             .ok_or_else(|| format!("{ws} has no running agent pane: no tmux session"))?;
-        type_into(&mux, ws, prompt)
+        type_into(&mux, ws, prompt).map_err(|e| e.to_string())
     }
     fn thaw(&mut self, ws: &str) -> Result<(), String> {
         self.effect("thaw", &json!({ "ws": ws }), DELIVER_MS)
