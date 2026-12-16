@@ -37,6 +37,11 @@ build:
     bun .build-check/cli.js help > /dev/null
     rm -rf .build-check
 
+# The check-queue e2e suite against the Rust `ob` binary: `ob` runs `check` itself (OVERBRIDGE_RUST_CLI=on) and execs the TypeScript CLI for the rest.
+rust-e2e-check:
+    cargo build --release --locked -p ob
+    OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts test/e2e-check-queue.test.ts
+
 # Unit tests: every non-e2e file outside config_tests, split in two by alternate files (n = 1 or 2).
 test-unit n:
     #!/usr/bin/env bash

@@ -1,0 +1,71 @@
+{
+  "days": 30,
+  "panels": 2,
+  "reused": 0,
+  "failedPanels": 0,
+  "meanPanelSize": 2,
+  "reviewers": [
+    {
+      "name": "correctness",
+      "runs": 2,
+      "failed": 0,
+      "skipped": 0,
+      "skippedRate": 0,
+      "totalMs": 120000,
+      "found": {
+        "changeRequested": 4,
+        "nit": 2,
+        "future": 0
+      },
+      "foundTotal": 6,
+      "perRun": 3,
+      "hitRate": 1,
+      "kept": 4,
+      "useful": 2,
+      "medianMs": 60000,
+      "p95Ms": 60000,
+      "fixedRate": 0.5,
+      "duplicateRate": 0,
+      "usefulPerMin": 1,
+      "costUsd": 0.8,
+      "usefulPerUsd": 2.5
+    },
+    {
+      "name": "code-review",
+      "runs": 0,
+      "failed": 2,
+      "skipped": 0,
+      "skippedRate": 0,
+      "totalMs": 0,
+      "found": {
+        "changeRequested": 0,
+        "nit": 0,
+        "future": 0
+      },
+      "foundTotal": 0,
+      "perRun": 0,
+      "hitRate": 0,
+      "kept": 0,
+      "useful": 0
+    },
+    {
+      "name": "security",
+      "runs": 0,
+      "failed": 0,
+      "skipped": 2,
+      "skippedRate": 1,
+      "totalMs": 0,
+      "found": {
+        "changeRequested": 0,
+        "nit": 0,
+        "future": 0
+      },
+      "foundTotal": 0,
+      "perRun": 0,
+      "hitRate": 0,
+      "kept": 0,
+      "useful": 0
+    }
+  ],
+  "drop": []
+}

@@ -1,6 +1,8 @@
 # How many `#[expect(...)]` attributes and `// arch-allow(rule): reason` comments each crate may hold,
 # counted over src, tests, examples and benches. The count may go down; raising a number is a reviewed diff.
 [budget]
-ob-fs = 1    # SystemPace::pause: the one real sleep, waiting on the wall clock like withState
+ob-check = 1  # queue.rs wait_for_start: one poll loop, split only by scattering its state
+ob-checkq = 2 # scope.rs: a long table test; run.rs pause: the supervisor's one real sleep
+ob-fs = 1     # SystemPace::pause: the one real sleep, waiting on the wall clock like withState
 ob-proto = 4
-ob-units = 1 # Ratio::of: the one audited u64 to f64 cast
+ob-units = 1  # Ratio::of: the one audited u64 to f64 cast

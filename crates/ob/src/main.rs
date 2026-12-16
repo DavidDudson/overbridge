@@ -5,7 +5,10 @@ use std::os::unix::process::CommandExt;
 use std::process::Command;
 
 use anyhow::{Context, Result};
-use ob::{KILL_SWITCH, PORTED, Route, TS_CLI_VAR, cli_mode, is_mcp, kill_switch, route, ts_cli};
+use ob::{
+    CLI_MODE_VAR, CLIENTS, KILL_SWITCH, PORTED, Route, TS_CLI_VAR, effective_cli_mode, is_mcp,
+    kill_switch, route, ts_cli,
+};
 use ob_cli::{Env, GitCli, Outcome};
 
 fn main() -> Result<()> {
@@ -24,6 +27,10 @@ fn main() -> Result<()> {
         }
 
         return Ok(());
+    }
+
+    if !kill && let Some(code) = check(&args) {
+        std::process::exit(code);
     }
 
     if !kill && let Some(text) = native(&args) {
@@ -71,11 +78,44 @@ fn guard_shadow(args: &[std::ffi::OsString]) {
     }
 }
 
+/// The `rust.cli` mode for this process: `OVERBRIDGE_RUST_CLI` over the root config.
+fn mode_of(env: &Env) -> ob::Mode {
+    effective_cli_mode(&env.root, std::env::var_os(CLI_MODE_VAR).as_ref())
+}
+
+/// Run `ob check` in Rust when `rust.cli` is `on`: the exit code, or None to run the TypeScript CLI (nothing was printed).
+fn check(args: &[std::ffi::OsString]) -> Option<i32> {
+    let env = Env::from_process()?;
+
+    if route(CLIENTS, mode_of(&env), false, args) != Route::Rust {
+        return None;
+    }
+    let words: Vec<String> = args
+        .iter()
+        .skip(1)
+        .map(|a| a.to_str().map(str::to_owned))
+        .collect::<Option<_>>()?;
+    let vars = |k: &str| std::env::var(k).ok();
+    let mut stderr = std::io::stderr();
+    let mut log = |line: &str| {
+        // a closed stderr cannot be reported anywhere
+        writeln!(stderr, "{line}").unwrap_or_default();
+    };
+    let mut stdout = std::io::stdout();
+    let exit = ob_check::run(&env, &words, &vars, &mut log, &mut stdout);
+    stdout.flush().unwrap_or_default();
+
+    match exit {
+        ob_check::Exit::Code(code) => Some(code),
+        ob_check::Exit::Fallback => None,
+    }
+}
+
 /// What a ported command prints, when `rust.cli` is `on` and Rust can answer it; None runs the TypeScript CLI.
 fn native(args: &[std::ffi::OsString]) -> Option<String> {
     let env = Env::from_process()?;
 
-    if route(PORTED, cli_mode(&env.root), false, args) != Route::Rust {
+    if route(PORTED, mode_of(&env), false, args) != Route::Rust {
         return None;
     }
     let words: Vec<String> = args
