@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ob_cli::{Env, GitCli, Outcome, run};
+use ob_cli::{Env, GitCli, Outcome, PORTED, run};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 
@@ -36,27 +36,56 @@ fn want(file: &str) -> Outcome {
     Outcome::Done(std::fs::read_to_string(golden().join(file)).unwrap())
 }
 
-#[rstest]
-#[case::table(&["status"], "status.txt")]
-#[case::alias(&["st", "--all"], "status.txt")]
-#[case::json(&["status", "--json"], "status-json.txt")]
-#[case::repo_ls(&["repo", "ls"], "repo-ls.txt")]
-#[case::repo_list(&["repo", "list"], "repo-ls.txt")]
-fn root_commands_print_what_typescript_prints(#[case] args: &[&str], #[case] file: &str) {
-    assert_eq!(native(&env("root", None), args), want(file));
+/// The golden cases over the `root` fixture: the arguments and the file holding what TypeScript prints.
+const ROOT_CASES: &[(&[&str], &str)] = &[
+    (&["status"], "status.txt"),
+    (&["st", "--all"], "status.txt"),
+    (&["status", "--json"], "status-json.txt"),
+    (&["repo", "ls"], "repo-ls.txt"),
+    (&["repo", "list"], "repo-ls.txt"),
+];
+
+/// The golden cases over the `config-root` fixture: the key and the file.
+const CONFIG_CASES: &[(&str, &str)] = &[
+    ("commands.test", "config-get-string.txt"),
+    ("commands", "config-get-map.txt"),
+];
+
+#[test]
+fn root_commands_print_what_typescript_prints() {
+    for (args, file) in ROOT_CASES {
+        assert_eq!(native(&env("root", None), args), want(file), "{args:?}");
+    }
 }
 
-#[rstest]
-#[case::string("commands.test", "config-get-string.txt")]
-#[case::mapping("commands", "config-get-map.txt")]
-fn config_get_prints_what_typescript_prints(#[case] key: &str, #[case] file: &str) {
+#[test]
+fn config_get_prints_what_typescript_prints() {
     let env = env("config-root", None);
     let app = env.root.join("ws/app");
 
-    assert_eq!(
-        native(&env, &["config", "get", key, app.to_str().unwrap()]),
-        want(file)
-    );
+    for (key, file) in CONFIG_CASES {
+        assert_eq!(
+            native(&env, &["config", "get", key, app.to_str().unwrap()]),
+            want(file),
+            "{key}"
+        );
+    }
+}
+
+/// A command added to `PORTED` without a golden case would route to Rust unchecked against TypeScript.
+#[test]
+fn every_ported_command_has_a_golden_case() {
+    let cased: Vec<Vec<&str>> = ROOT_CASES
+        .iter()
+        .map(|(args, _)| args.to_vec())
+        .chain(CONFIG_CASES.iter().map(|_| vec!["config", "get"]))
+        .collect();
+    let missing: Vec<&&[&str]> = PORTED
+        .iter()
+        .filter(|words| !cased.iter().any(|a| a.starts_with(words)))
+        .collect();
+
+    assert_eq!(missing, Vec::<&&[&str]>::new());
 }
 
 #[rstest]
