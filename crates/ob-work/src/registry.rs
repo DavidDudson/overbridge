@@ -3,7 +3,7 @@
 //! Anything TypeScript words before a change is made (a usage error, a bad or taken name, a registry it cannot read) is
 //! `Exit::Fallback`. A git call that fails after the clone began is worded here, in TypeScript's shape.
 
-use std::io::{Read, Write as _};
+use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -28,6 +28,16 @@ const HEADER: &str = "# overbridge repo registry. Add with `overbridge repo add 
 # leader = \"ctrl-space\"     # chord that presses a top panel button while Claude has focus: ctrl- or alt-, then space or a letter; \"off\" binds none
 ";
 
+/// Why a step failed, worded as TypeScript words it.
+#[derive(Debug)]
+struct Failed(String);
+
+impl From<std::io::Error> for Failed {
+    fn from(e: std::io::Error) -> Self {
+        Self(e.to_string())
+    }
+}
+
 /// A clone may take a while; every other git call here is local or one fetch.
 const CLONE_LIMIT: Duration = Duration::from_secs(600);
 const GIT_LIMIT: Duration = Duration::from_secs(120);
@@ -46,7 +56,7 @@ fn init_repos_file(path: &Path) -> std::io::Result<()> {
 }
 
 /// `overbridge init`: create the root, its `.bare` and meta folders and the registry file; print the root.
-pub fn init(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn init(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     if !args.is_empty() || legacy_meta(env) {
         return Exit::Fallback;
     }
@@ -110,49 +120,49 @@ fn name_is_free(text: &str, name: &str) -> Option<bool> {
     Some(!repos.contains_key(name))
 }
 
-fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<String> {
-    std::thread::spawn(move || {
-        let mut buf = String::new();
-
-        if let Some(mut p) = pipe {
-            match p.read_to_string(&mut buf) {
-                Ok(_) | Err(_) => {}
-            }
-        }
-        buf
-    })
-}
-
 /// `git <args>` inside `limit`: trimmed stdout, or the text of the failure.
-fn git(args: &[&str], limit: Duration) -> Result<String, String> {
+fn git(args: &[&str], limit: Duration) -> Result<String, Failed> {
     let words = args.join(" ");
-    let fail = |why: &str| format!("`git {words}` failed:\n{why}");
-    let mut child = Command::new("git")
+    let fail = |why: &str| Failed(format!("`git {words}` failed:\n{why}"));
+    let child = Command::new("git")
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| fail(&e.to_string()))?;
-    let out = drain(child.stdout.take());
-    let err = drain(child.stderr.take());
-    let status = ob_spawn::wait_within(&mut child, limit);
-    let out = out.join().unwrap_or_default();
-    let err = err.join().unwrap_or_default();
+    let pid = child.id();
+    let (tx, rx) = std::sync::mpsc::channel();
 
-    match status {
-        Some(s) if s.success() => Ok(out.trim().to_owned()),
-        Some(_) => Err(fail(if err.trim().is_empty() {
-            out.trim()
+    std::thread::spawn(move || match tx.send(child.wait_with_output()) {
+        Ok(()) | Err(_) => {}
+    });
+
+    let Ok(done) = rx.recv_timeout(limit) else {
+        match Command::new("kill").arg(pid.to_string()).status() {
+            Ok(_) | Err(_) => {}
+        }
+        return Err(fail("timed out"));
+    };
+    let out = done.map_err(|e| fail(&e.to_string()))?;
+    let (stdout, stderr) = (
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr),
+    );
+
+    if out.status.success() {
+        Ok(stdout.trim().to_owned())
+    } else {
+        Err(fail(if stderr.trim().is_empty() {
+            stdout.trim()
         } else {
-            err.trim()
-        })),
-        None => Err(fail("timed out")),
+            stderr.trim()
+        }))
     }
 }
 
 /// The repo's default branch: the one named, else the bare clone's HEAD.
-fn default_branch(bare: &Path, named: Option<&str>) -> Result<String, String> {
+fn default_branch(bare: &Path, named: Option<&str>) -> Result<String, Failed> {
     match named {
         Some(b) => Ok(b.to_owned()),
         None => git(
@@ -174,16 +184,16 @@ fn ensure_bare(
     url: &str,
     named: Option<&str>,
     err: &mut dyn std::io::Write,
-) -> Result<(), String> {
+) -> Result<(), Failed> {
     if bare.exists() {
         return Ok(());
     }
     let b = bare.display().to_string();
 
     if let Some(dir) = bare.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(dir)?;
     }
-    writeln!(err, "cloning {url} → {b}").map_err(|e| e.to_string())?;
+    writeln!(err, "cloning {url} → {b}")?;
     git(&["clone", "--bare", url, &b], CLONE_LIMIT)?;
     git(
         &[
@@ -230,18 +240,17 @@ fn repo_block(name: &str, url: &str, branch: Option<&str>) -> String {
     block
 }
 
-fn register(file: &Path, block: &str) -> Result<(), String> {
-    init_repos_file(file).map_err(|e| e.to_string())?;
-    let mut f = std::fs::OpenOptions::new()
-        .append(true)
-        .open(file)
-        .map_err(|e| e.to_string())?;
+fn register(file: &Path, block: &str) -> Result<(), Failed> {
+    init_repos_file(file)?;
+    let mut f = std::fs::OpenOptions::new().append(true).open(file)?;
 
-    f.write_all(block.as_bytes()).map_err(|e| e.to_string())
+    f.write_all(block.as_bytes())?;
+
+    Ok(())
 }
 
 /// `overbridge repo add <name> <url> [--branch b]`: clone the repo bare and register it.
-pub fn repo_add(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn repo_add(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let Some((name, url, branch)) = parse_add(args) else {
         return Exit::Fallback;
     };
@@ -265,7 +274,7 @@ pub fn repo_add(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         .and_then(|()| default_branch(&bare, branch));
     let said = match &added {
         Ok(def) => writeln!(io.err, "registered {name} (default branch {def})"),
-        Err(why) => writeln!(io.err, "overbridge: {why}"),
+        Err(Failed(why)) => writeln!(io.err, "overbridge: {why}"),
     };
 
     match (added, said) {

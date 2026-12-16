@@ -13,7 +13,7 @@ pub mod ahead;
 pub mod gh;
 pub mod git;
 pub mod phase;
-pub mod registry;
+mod registry;
 pub mod skill;
 pub mod whoami;
 
