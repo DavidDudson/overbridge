@@ -1,7 +1,7 @@
 //! The guard's decision for a call, as `guardReason` in `src/guard.ts` makes it: the orchestrator's rules for an orchestration tab, else the
 //! workspace rules, with the root config read through [`config::load`] and the per-item `gh` read nudge keeping its record.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use ob_proto::hook::HookInput;
 
@@ -27,12 +27,27 @@ fn orchestrator_native(cfg: &Result<GuardConfig, String>) -> (NativeMode, Vec<St
     })
 }
 
+/// The workspace the orchestrator's call removes, when `rm_allow` says that is safe to do without a prompt.
+fn safe_rm_target(input: &HookInput, root: &Path, meta: &Path) -> Option<String> {
+    let tool = input.tool_name.as_deref().unwrap_or_default();
+    let target = if tool == "Bash" {
+        rm_allow::target_of_command(
+            input
+                .tool_input
+                .as_ref()
+                .and_then(|t| t.get("command"))
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default(),
+        )
+    } else {
+        rm_allow::target_of_tool(tool, input.tool_input.as_ref())
+    };
+
+    target.filter(|ws| rm_allow::verdict(root, meta, ws).is_ok())
+}
+
 /// `guardReason` plus `safeRmAllow`. `version` keys the TypeScript config cache (empty: never use it). `agent` is whose call it is.
 #[must_use]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one pass over the rules in the order guardReason has them"
-)]
 pub fn decide(
     input: &HookInput,
     vars: &dyn Vars,
@@ -78,23 +93,7 @@ pub fn decide(
         };
         let verdict = check_orchestrator(input, &ctx);
         let allow_rm = matches!(verdict, Verdict::Allow | Verdict::Advice(_))
-            .then(|| {
-                let tool = input.tool_name.as_deref().unwrap_or_default();
-                let target = if tool == "Bash" {
-                    rm_allow::target_of_command(
-                        input
-                            .tool_input
-                            .as_ref()
-                            .and_then(|t| t.get("command"))
-                            .and_then(serde_json::Value::as_str)
-                            .unwrap_or_default(),
-                    )
-                } else {
-                    rm_allow::target_of_tool(tool, input.tool_input.as_ref())
-                };
-
-                target.filter(|ws| rm_allow::verdict(&root, &meta, ws).is_ok())
-            })
+            .then(|| safe_rm_target(input, &root, &meta))
             .flatten();
 
         return Decision {
