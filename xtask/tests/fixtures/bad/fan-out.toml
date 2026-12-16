@@ -1,0 +1,17 @@
+[layers]
+a = 1
+b = 0
+
+[layer-names]
+0 = "base"
+1 = "top"
+
+[core]
+crates = []
+
+[fan-out]
+default = 0
+
+[fan-out.crates]
+b = 2
+ghost = 1
