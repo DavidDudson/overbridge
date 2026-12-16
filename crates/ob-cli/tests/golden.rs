@@ -1,5 +1,5 @@
 //! `ob-cli` against the TypeScript CLI's output: the files in `tests/golden` are what `overbridge` prints over the
-//! fixture roots there (`test/ob-cli-golden.test.ts` fails when they go stale).
+//! fixture roots there (frozen; edit them by hand).
 
 #![allow(
     clippy::unwrap_used,
@@ -116,7 +116,7 @@ fn config_get_prints_what_typescript_prints() {
 }
 
 /// The golden cases of `logs`: the fixture root, the arguments and the file. The `logs-root` files carry the write times
-/// set by `stamp_logs` (far ahead of now, so `ls` prints `0s ago`), as `test/ob-cli-golden.test.ts` sets them.
+/// set by `stamp_logs` (far ahead of now, so `ls` prints `0s ago`).
 const LOGS_CASES: &[(&str, &[&str], &str)] = &[
     ("logs-root", &["logs", "ls"], "logs-ls.txt"),
     ("logs-root", &["logs", "tail"], "logs-tail.txt"),
