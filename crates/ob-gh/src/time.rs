@@ -2,7 +2,10 @@
 
 /// Milliseconds since the epoch for `YYYY-MM-DDTHH:MM:SS[.fff]Z`, the form GraphQL's `resetAt` has.
 pub fn parse_utc(text: &str) -> Option<u64> {
-    if !text.ends_with('Z') || text.as_bytes().get(10) != Some(&b'T') {
+    if !text.ends_with('Z')
+        || text.as_bytes().get(10) != Some(&b'T')
+        || text.as_bytes().get(16) != Some(&b':')
+    {
         return None;
     }
 
@@ -66,6 +69,11 @@ mod tests {
     #[case("2024-02-29T00:00:00Z", Some(1_709_164_800_000))]
     #[case("2026-12-15T10:30:15+01:00", None)]
     #[case("2026-13-15T10:30:15Z", None)]
+    #[case("2026-02-30T10:30:15Z", None)]
+    #[case("2026-12-15T10:30Z", None)]
+    #[case("2026-12-15t10:30:15Z", None)]
+    #[case("2026-12-15 10:30:15Z", None)]
+    #[case("1969-12-31T23:59:59Z", None)]
     #[case("soon", None)]
     #[case("", None)]
     fn parses_resets(#[case] text: &str, #[case] ms: Option<u64>) {
