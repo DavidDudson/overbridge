@@ -1,15 +1,15 @@
 name: ci
 
-# Pushes to main run this through release.yml, which releases only after it passes.
-# Branch protection requires only `ci-ok`; add or rename shards freely behind it.
+# Pull requests run only the areas their diff touches (.github/scripts/changes.sh); pushes to main
+# run everything through release.yml, which releases only after it passes. Branch protection
+# requires only `ci-ok`, which fails on a failed or cancelled job and on a skipped job whose area
+# changed (.github/scripts/ci-ok.sh). Add or rename shards freely behind it.
+#
+# Targets: every job under 10 min, the PR critical path under 7. Each timeout-minutes is about 2x the
+# job's p95 so a hung job fails fast. macOS nix runs nightly (nightly.yml), never here.
 on:
   pull_request:
   workflow_call:
-    inputs:
-      macos:
-        description: Run the macOS leg too. Callers set false to skip it.
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -20,10 +20,32 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      rust: ${{ steps.c.outputs.rust }}
+      ts: ${{ steps.c.outputs.ts }}
+      nix: ${{ steps.c.outputs.nix }}
+      macos: ${{ steps.c.outputs.macos }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The PR merge commit and its first parent (the base tip) are enough for the diff.
+          fetch-depth: 2
+      - id: c
+        env:
+          CI_PR: ${{ github.event_name == 'pull_request' }}
+          CI_FULL: ${{ github.event_name != 'pull_request' }}
+        run: |
+          if [ "$CI_PR" = true ]; then files=$(git diff --name-only HEAD^1 HEAD || true); else files=""; fi
+          printf '%s\n' "$files" | .github/scripts/changes.sh | tee -a "$GITHUB_OUTPUT"
+
   lint-oxlint:
     name: lint / oxlint
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -34,7 +56,7 @@ jobs:
   lint-skills:
     name: lint / skills
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -44,8 +66,10 @@ jobs:
 
   lint-config:
     name: lint / config-schema
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.ts == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -53,12 +77,16 @@ jobs:
           just: "true"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just lint-config
 
   typecheck:
     name: typecheck
+    needs: changes
+    if: needs.changes.outputs.ts == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -68,8 +96,10 @@ jobs:
 
   build:
     name: build
+    needs: changes
+    if: needs.changes.outputs.ts == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -79,8 +109,10 @@ jobs:
 
   test-unit-1:
     name: test / unit-1
+    needs: changes
+    if: needs.changes.outputs.ts == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -90,8 +122,10 @@ jobs:
 
   test-unit-2:
     name: test / unit-2
+    needs: changes
+    if: needs.changes.outputs.ts == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -101,8 +135,10 @@ jobs:
 
   test-e2e-check:
     name: test / e2e-check
+    needs: changes
+    if: needs.changes.outputs.ts == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -112,8 +148,10 @@ jobs:
 
   test-e2e-workspace:
     name: test / e2e-workspace
+    needs: changes
+    if: needs.changes.outputs.ts == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -123,8 +161,10 @@ jobs:
 
   test-e2e-misc:
     name: test / e2e-misc
+    needs: changes
+    if: needs.changes.outputs.ts == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -134,19 +174,25 @@ jobs:
 
   rust-build:
     name: rust / build
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just rust-build
 
   rs-test:
     name: rust / test
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -154,17 +200,19 @@ jobs:
           just: "true"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just rs-test
 
   # Only what must be proven on macOS: `ps` lookups (src/proc.ts), taskpolicy/nice
   # (src/cpu-priority*.ts), process-group kills (src/bounded.ts), path/temp-dir semantics and
-  # the real check queue. Lint, typecheck and pure logic are platform-independent.
+  # the real check queue. Pull requests that touch TypeScript only; the gate is `changes.outputs.macos`.
   test-macos:
     name: test / macos
-    # A pull_request run has no inputs, and null == false is true in expressions, so test the event first.
-    if: ${{ github.event_name == 'pull_request' || inputs.macos }}
+    needs: changes
+    if: ${{ needs.changes.outputs.macos == 'true' }}
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -174,8 +222,10 @@ jobs:
 
   rs-fmt:
     name: rust / fmt
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
@@ -187,30 +237,40 @@ jobs:
 
   rs-clippy:
     name: rust / clippy
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just rs-clippy
 
   rs-doc:
     name: rust / doc
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just rs-doc
 
   rs-deny:
     name: rust / deny
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
@@ -222,8 +282,10 @@ jobs:
 
   rs-machete:
     name: rust / machete
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
@@ -235,24 +297,32 @@ jobs:
 
   rs-arch:
     name: rust / arch
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just rs-arch
 
   rs-fixture:
     name: rust / fixture
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny,cargo-machete,taplo-cli
@@ -260,8 +330,10 @@ jobs:
 
   rust-e2e-check:
     name: rust / e2e-check
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -269,42 +341,56 @@ jobs:
           just: "true"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just rust-e2e-check
 
   rust-budget:
     name: rust / budget
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
       - run: rustup toolchain install
       - run: just rust-budget --runs 3
 
-  rust-nix:
+  # Linux nix only: the package build plus the test check, which share one deps build. fmt and clippy
+  # already run above, so they are not repeated here. Runs on PRs that touch the flake, the lockfile,
+  # the toolchain or a crate manifest, and on every main push. aarch64-darwin runs nightly.
+  nix-linux:
     name: rust / nix (${{ matrix.system }})
+    needs: changes
+    if: ${{ needs.changes.outputs.nix == 'true' }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
           - { system: x86_64-linux, os: ubuntu-latest }
           - { system: aarch64-linux, os: ubuntu-24.04-arm }
-          - { system: aarch64-darwin, os: macos-latest }
     steps:
       - uses: actions/checkout@v4
       - uses: DeterminateSystems/nix-installer-action@v23
       - uses: DeterminateSystems/magic-nix-cache-action@v15
-      - run: nix build .#checks.${{ matrix.system }}.rust-fmt .#checks.${{ matrix.system }}.rust-clippy .#checks.${{ matrix.system }}.rust-test .#packages.${{ matrix.system }}.rust --print-build-logs
+      - run: nix build .#checks.${{ matrix.system }}.rust-test .#packages.${{ matrix.system }}.rust --print-build-logs
 
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [lint-oxlint, lint-skills, lint-config, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, typecheck, build, test-unit-1, test-unit-2, test-e2e-check, test-e2e-workspace, test-e2e-misc, test-macos, rust-build, rs-test, rust-e2e-check, rust-budget, rust-nix]
+    needs: [changes, lint-oxlint, lint-skills, lint-config, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, typecheck, build, test-unit-1, test-unit-2, test-e2e-check, test-e2e-workspace, test-e2e-misc, test-macos, rust-build, rs-test, rust-e2e-check, rust-budget, nix-linux]
     runs-on: ubuntu-latest
+    timeout-minutes: 2
     steps:
-      - run: |
-          echo '${{ toJSON(needs) }}'
-          # test-macos may be skipped on purpose (release); anything else failing or cancelled fails the gate.
-          test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = "false"
+      - uses: actions/checkout@v4
+      - env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          RUST: ${{ needs.changes.outputs.rust }}
+          TS: ${{ needs.changes.outputs.ts }}
+          NIX: ${{ needs.changes.outputs.nix }}
+          MACOS: ${{ needs.changes.outputs.macos }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: .github/scripts/ci-ok.sh <<<"$NEEDS"
