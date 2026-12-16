@@ -726,7 +726,8 @@ fn read_skills(dir: &Path) -> std::io::Result<Vec<(String, String)>> {
         for entry in entries {
             let path = entry.path();
 
-            if path.is_dir() {
+            // a symlink to a folder is not followed, as `Dirent.isDirectory()` did not
+            if entry.file_type()?.is_dir() {
                 walk(base, &path, out)?;
             } else if path.extension().is_some_and(|e| e == "md") {
                 let rel = path.strip_prefix(base).unwrap_or(&path);

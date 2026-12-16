@@ -364,3 +364,20 @@ fn usage_and_a_missing_folder_are_errors_on_stderr() {
         assert_eq!(out, Vec::<u8>::new());
     }
 }
+
+#[test]
+fn a_folder_symlink_is_not_followed() {
+    let dir = tempfile::tempdir().unwrap();
+    let skills = dir.path().join("p/skills");
+
+    std::fs::create_dir_all(&skills).unwrap();
+    std::fs::write(skills.join("a.md"), "x\n").unwrap();
+    std::os::unix::fs::symlink(".", skills.join("loop")).unwrap();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = run(dir.path(), &["lint", "p"], &mut out, &mut err);
+
+    assert_eq!(
+        (code, String::from_utf8_lossy(&out).into_owned(), err),
+        (0, "skills lint: 1 files clean\n".to_owned(), Vec::new())
+    );
+}
