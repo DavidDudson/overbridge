@@ -147,7 +147,7 @@ fn record_status(meta: &Path, path: &Path, offline: bool, started: f64, lines: u
 /// What `stats export ...` prints and how it exits. `argv` is the whole command line, `stats export` first; `slug` reads `owner/name` of a
 /// worktree's remote and `gh` runs `gh`, which an `--offline` export never calls.
 #[must_use]
-pub fn serve_export(
+pub(crate) fn serve_export(
     argv: &[String],
     meta: &Path,
     clock: &dyn Fn() -> f64,
@@ -259,7 +259,7 @@ pub fn serve_export(
     }
 }
 
-/// [`serve_export`] against this machine: the real clock, `git` and `gh`.
+/// `serve_export` against this machine: the real clock, `git` and `gh`.
 #[must_use]
 pub fn serve_export_cli(argv: &[String], meta: &Path) -> Served {
     let version = std::env::var("OVERBRIDGE_VERSION")

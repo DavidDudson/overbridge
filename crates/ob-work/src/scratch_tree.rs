@@ -161,19 +161,21 @@ fn is_sha(text: &str) -> bool {
 }
 
 /// Add a detached worktree of `repo` at `rev` for `ws`: its path and the target of the audit record, or the reason it was refused.
-fn create(env: &Env, ws: &str, repo: &str, rev: &str) -> Result<(PathBuf, String), String> {
-    let repos = repos_of(env, ws).map_err(|Failed(why)| why)?;
+fn create(env: &Env, ws: &str, repo: &str, rev: &str) -> Result<(PathBuf, String), Failed> {
+    let repos = repos_of(env, ws)?;
 
     if !repos.iter().any(|have| have == repo) {
-        return Err(format!("{repo} is not a repo of {ws}"));
+        return Err(Failed(format!("{repo} is not a repo of {ws}")));
     }
     if !plain_rev(rev) {
-        return Err(format!("{rev} is not a plain branch, tag or commit"));
+        return Err(Failed(format!(
+            "{rev} is not a plain branch, tag or commit"
+        )));
     }
     let bare = bare_of(env, repo);
 
     if !bare.exists() {
-        return Err(format!("{repo} has no clone here"));
+        return Err(Failed(format!("{repo} has no clone here")));
     }
     let resolved = git_in(
         &bare,
@@ -187,22 +189,22 @@ fn create(env: &Env, ws: &str, repo: &str, rev: &str) -> Result<(PathBuf, String
     );
 
     if !resolved.ok || !is_sha(&resolved.stdout) {
-        return Err(format!(
+        return Err(Failed(format!(
             "{rev} is not a commit in {repo}; fetch it first if it is new"
-        ));
+        )));
     }
     let dir = scratch_root(env, ws);
 
     if dir.exists() && trusted_scratch_root(env, ws).is_none() {
-        return Err(format!(
+        return Err(Failed(format!(
             "{} is not a plain folder; remove it by hand",
             dir.display()
-        ));
+        )));
     }
     if scratch_trees(env, ws).len() >= MAX_SCRATCH_TREES {
-        return Err(format!(
+        return Err(Failed(format!(
             "{MAX_SCRATCH_TREES} scratch trees exist; remove one with overbridge scratch-tree rm <path>"
-        ));
+        )));
     }
     let stem = format!(
         "{repo}-{}",
@@ -220,8 +222,7 @@ fn create(env: &Env, ws: &str, repo: &str, rev: &str) -> Result<(PathBuf, String
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode_700()
-        .create(&dir)
-        .map_err(|why| why.to_string())?;
+        .create(&dir)?;
     let added = git_in(
         &bare,
         &[
@@ -235,18 +236,22 @@ fn create(env: &Env, ws: &str, repo: &str, rev: &str) -> Result<(PathBuf, String
     );
 
     if !added.ok {
-        return Err(format!(
+        return Err(Failed(format!(
             "git worktree add failed: {}",
             added.first_error_line()
-        ));
+        )));
     }
 
     Ok((path, format!("{repo} {rev} -> {name}")))
 }
 
 /// Remove one of `ws`'s scratch trees; only a direct child of its scratch folder can be named. The tree and the audit target.
-fn remove(env: &Env, ws: &str, given: &str) -> Result<(PathBuf, String), String> {
-    let not_ours = || format!("{given} is not one of this workspace's scratch trees");
+fn remove(env: &Env, ws: &str, given: &str) -> Result<(PathBuf, String), Failed> {
+    let not_ours = || {
+        Failed(format!(
+            "{given} is not one of this workspace's scratch trees"
+        ))
+    };
     let absolute = if Path::new(given).is_absolute() {
         PathBuf::from(given)
     } else {
@@ -269,7 +274,7 @@ fn remove(env: &Env, ws: &str, given: &str) -> Result<(PathBuf, String), String>
                 .iter()
                 .any(|worktree| real_path(worktree).as_deref() == Some(tree.as_path()))
         })
-        .ok_or_else(|| format!("{given} is not a registered worktree"))?;
+        .ok_or_else(|| Failed(format!("{given} is not a registered worktree")))?;
     let bare = bare_of(env, &repo);
     let removed = git_in(
         &bare,
@@ -277,10 +282,10 @@ fn remove(env: &Env, ws: &str, given: &str) -> Result<(PathBuf, String), String>
     );
 
     if !removed.ok {
-        return Err(format!(
+        return Err(Failed(format!(
             "git worktree remove failed: {}",
             removed.first_error_line()
-        ));
+        )));
     }
     git_in(&bare, &["worktree", "prune"]);
     let name = tree
@@ -294,7 +299,7 @@ fn remove(env: &Env, ws: &str, given: &str) -> Result<(PathBuf, String), String>
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let words = match words_of(args) {
         Ok(words) => words,
-        Err(why) => return fail(io, &why),
+        Err(Failed(why)) => return fail(io, &why),
     };
     let ws = match bound_workspace(env) {
         Ok(ws) => ws,
@@ -329,7 +334,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
                     drop(writeln!(io.out, "removed {}", tree.display()));
                     Exit::Code(0)
                 }
-                Err(why) => {
+                Err(Failed(why)) => {
                     audit.record(given, false, Some(&why), io.err);
                     fail(io, &why)
                 }
@@ -341,7 +346,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
                 drop(writeln!(io.out, "{}", path.display()));
                 Exit::Code(0)
             }
-            Err(why) => {
+            Err(Failed(why)) => {
                 audit.record(&format!("{repo} {rev}"), false, Some(&why), io.err);
                 fail(io, &why)
             }

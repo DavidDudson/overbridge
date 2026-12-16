@@ -9,22 +9,22 @@ use std::io::Write;
 use ob_cli::Env;
 use ob_cli::GitCli;
 
-pub mod ahead;
+mod ahead;
 mod app;
+mod audited;
 mod decorators;
 mod diff;
-mod audited;
-pub mod gh;
-pub mod git;
-pub mod phase;
+mod gh;
+mod git;
+mod phase;
 mod registry;
 mod repo_unlock;
 mod scratch_tree;
-pub mod silence;
+mod silence;
 pub mod skill;
 mod skills;
 mod stack_verify;
-pub mod whoami;
+mod whoami;
 mod widths;
 
 pub use skills::run as skills_lint;
@@ -156,7 +156,16 @@ mod tests {
 
         // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence, whoami, init, repo and scratch-tree are served in Rust only, so they never fall back
         for route in ROUTES.iter().filter(|result| {
-            !["prereqs", "silence", "widths", "whoami", "init", "repo", "scratch-tree"].contains(&result[0])
+            ![
+                "prereqs",
+                "silence",
+                "widths",
+                "whoami",
+                "init",
+                "repo",
+                "scratch-tree",
+            ]
+            .contains(&result[0])
         }) {
             let args: Vec<String> = route.iter().map(|ws| (*ws).to_owned()).collect();
 

@@ -4,6 +4,7 @@ use std::sync::Mutex;
 
 use ob_cli::Env;
 use ob_proc::ProcCache;
+use obd::pass::PassError;
 use obd::priority::{PriorityReport, WORKSPACE_ENV};
 use obd::priority_run;
 
@@ -106,11 +107,11 @@ fn fail(io: &mut Io<'_>, message: &str) -> Exit {
 }
 
 /// One pass in this process; the cause when it could not run (the process list could not be read, or no runtime).
-fn apply(env: &Env) -> Result<(), String> {
+fn apply(env: &Env) -> Result<(), PassError> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(|err| format!("cannot start a runtime: {err}"))?;
+        .map_err(|err| PassError::from(format!("cannot start a runtime: {err}")))?;
     let cache = Mutex::new(ProcCache::new(&[WORKSPACE_ENV], false));
     priority_run::run(&env.root, &env.meta(), runtime.handle(), &cache, None)
 }

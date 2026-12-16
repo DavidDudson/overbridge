@@ -10,6 +10,7 @@
 use std::collections::{HashMap, HashSet};
 
 use ob_proc::model::ProcInfo;
+use obd::pass::PassError;
 use obd::reap::{ReapEffects, ReapInput, ReapRead, TmpFile, dead_tmp_files, reap};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
@@ -65,9 +66,9 @@ impl ReapRead for Fake {
 }
 
 impl ReapEffects for Fake {
-    fn remove_folder(&mut self, ws: &str) -> Result<(), String> {
+    fn remove_folder(&mut self, ws: &str) -> Result<(), PassError> {
         if let Some(err) = self.move_fails.get(ws) {
-            return Err(err.clone());
+            return Err(err.clone().into());
         }
         self.removed.push(ws.to_owned());
         Ok(())

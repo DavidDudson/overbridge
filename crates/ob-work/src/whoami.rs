@@ -5,7 +5,7 @@ use ob_cli::Env;
 use crate::{Exit, Io};
 
 /// Prints the workspace name; outside a workspace it fails, as TypeScript's `fail` does.
-pub fn run(env: &Env, io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(env: &Env, io: &mut Io<'_>) -> Exit {
     let Some(name) = &env.name else {
         writeln!(io.err, "overbridge: not inside a workspace").unwrap_or_default();
 

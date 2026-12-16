@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use ob_proto::agent::AgentState;
 use ob_proto::state::{State, WatchEntry, WorkspaceState};
 use ob_watch::{MainBreak, PrFacts, WatchConfig};
+use obd::pass::PassError;
 use obd::watch_nudge::StackLayer;
 use obd::watch_tick::{
     AgentInfo, HeldContext, WatchActs, WatchAgents, WatchPrs, WatchReport, WatchRepos, WatchRows,
@@ -122,18 +123,18 @@ impl WatchActs for Fake {
         self.removed.push(ws.to_owned());
         None
     }
-    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, String> {
+    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, PassError> {
         if let Some(err) = &self.fail_delivery {
-            return Err(err.clone());
+            return Err(err.clone().into());
         }
         self.delivered.push((entry.ws.clone(), prompt.to_owned()));
         Ok("sent".into())
     }
-    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), String> {
+    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), PassError> {
         self.nudged.push((ws.to_owned(), prompt.to_owned()));
         Ok(())
     }
-    fn thaw(&mut self, _ws: &str) -> Result<(), String> {
+    fn thaw(&mut self, _ws: &str) -> Result<(), PassError> {
         Ok(())
     }
 }

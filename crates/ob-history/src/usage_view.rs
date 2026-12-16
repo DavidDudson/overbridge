@@ -9,7 +9,7 @@ use crate::report::{ago, cut, duration, field, pad_end, pad_start, pct};
 use crate::series::left_secs;
 
 /// What the machine views say with no sample.
-pub const NO_MACHINE_SAMPLES: &str =
+pub(crate) const NO_MACHINE_SAMPLES: &str =
     "no machine samples yet: the server records every perf.usage-interval-seconds";
 
 const BLOCKS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
@@ -18,7 +18,7 @@ const WEEK_SECS: f64 = 7.0 * 86_400.0;
 
 /// `formatKb`: `1.2G`, `340M`, `12K` for a size in kB.
 #[must_use]
-pub fn format_kb(kb: f64) -> String {
+pub(crate) fn format_kb(kb: f64) -> String {
     if kb >= 1024.0 * 1024.0 {
         return format!("{}G", to_fixed(kb / 1024.0 / 1024.0, 1));
     }
@@ -30,7 +30,7 @@ pub fn format_kb(kb: f64) -> String {
 
 /// `formatCpu`: `12%` or `0.4%` for a CPU share.
 #[must_use]
-pub fn format_cpu(percent: f64) -> String {
+pub(crate) fn format_cpu(percent: f64) -> String {
     if percent >= 10.0 {
         format!("{}%", js_str(round_js(percent)))
     } else {
@@ -52,7 +52,7 @@ fn child<'a>(value: &'a Value, key: &str) -> &'a Value {
 
 /// One usage table row: the workspace, then memory now / avg / p95 / max, CPU now / avg / max, and processes now.
 #[must_use]
-pub fn usage_line(row: &Value) -> String {
+pub(crate) fn usage_line(row: &Value) -> String {
     let mem = |kb: f64| pad_start(&format_kb(kb), 6);
     let cpu = |path: f64| pad_start(&format_cpu(path), 5);
     let (meta, ch) = (child(row, "memKb"), child(row, "cpu"));
@@ -72,7 +72,7 @@ pub fn usage_line(row: &Value) -> String {
 
 /// `--by usage` text: the table and, for every workspace, the limits summary; one line when no sample.
 #[must_use]
-pub fn usage_text(rows: &[Value], limits: &Value, every_workspace: bool) -> String {
+pub(crate) fn usage_text(rows: &[Value], limits: &Value, every_workspace: bool) -> String {
     if rows.is_empty() {
         return "no usage samples yet".to_owned();
     }
@@ -131,7 +131,7 @@ fn downsample(values: &[Option<f64>], cells: usize) -> Vec<Option<f64>> {
 
 /// `sparkline`: a cell per value scaled 0..`max`, a space where there was no sample.
 #[must_use]
-pub fn sparkline(values: &[Option<f64>], max: f64, cells: usize) -> String {
+pub(crate) fn sparkline(values: &[Option<f64>], max: f64, cells: usize) -> String {
     let scale = if max == 0.0 { 1.0 } else { max };
     downsample(values, cells)
         .into_iter()
@@ -178,7 +178,7 @@ fn stat_text(string: Option<&Value>, file: fn(f64) -> String) -> String {
 
 /// Whether the limits view has either window.
 #[must_use]
-pub fn has_limits(limits: &Value) -> bool {
+pub(crate) fn has_limits(limits: &Value) -> bool {
     ["fiveHour", "weekly"]
         .iter()
         .any(|kind| limits.get(kind).is_some_and(|value| !value.is_null()))
@@ -269,7 +269,7 @@ fn burn_text(string: &Value, hours: Option<&Value>) -> String {
 
 /// Claude's usage limits as plain lines: per window the percent used (average, p95, peak) with a sparkline, then where it stands.
 #[must_use]
-pub fn limit_lines(limits: &Value, cells: usize, now: f64, offset_min: f64) -> Vec<String> {
+pub(crate) fn limit_lines(limits: &Value, cells: usize, now: f64, offset_min: f64) -> Vec<String> {
     let mut out = Vec::new();
     for (key, name, window_secs) in WINDOWS {
         let Some(string) = limits.get(key).filter(|value| !value.is_null()) else {
@@ -332,7 +332,7 @@ pub fn limit_lines(limits: &Value, cells: usize, now: f64, offset_min: f64) -> V
 
 /// One line for the usage view's detail row: each window's percent now, peak and burn.
 #[must_use]
-pub fn limit_summary(limits: &Value) -> String {
+pub(crate) fn limit_summary(limits: &Value) -> String {
     if !has_limits(limits) {
         return String::new();
     }
@@ -362,7 +362,7 @@ pub fn limit_summary(limits: &Value) -> String {
 
 /// The machine summary as plain lines: one per measure with its numbers and a sparkline `cells` wide, then the time under pressure and coverage.
 #[must_use]
-pub fn machine_lines(
+pub(crate) fn machine_lines(
     view: &Value,
     cells: usize,
     now: f64,

@@ -193,7 +193,7 @@ pub(crate) fn bound_workspace(env: &Env) -> Result<&str, Failed> {
 }
 
 /// The positional words of an audited command, or the option error TypeScript's argument parser prints. After `--` every word is positional.
-pub(crate) fn words_of<'a>(args: &[&'a str]) -> Result<Vec<&'a str>, String> {
+pub(crate) fn words_of<'a>(args: &[&'a str]) -> Result<Vec<&'a str>, Failed> {
     let mut words = Vec::new();
     let mut literal = false;
 
@@ -203,9 +203,9 @@ pub(crate) fn words_of<'a>(args: &[&'a str]) -> Result<Vec<&'a str>, String> {
         } else if *arg == "--" {
             literal = true;
         } else {
-            return Err(format!(
+            return Err(Failed(format!(
                 "Unknown option '{arg}'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"{arg}\""
-            ));
+            )));
         }
     }
 
