@@ -52,6 +52,16 @@ impl SourceFile {
             })
     }
 
+    /// The file's text.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// How many lines the file has.
+    pub fn line_count(&self) -> usize {
+        self.text.lines().count()
+    }
+
     /// How many `// arch-allow(...)` escapes the file holds.
     pub fn allow_count(&self) -> usize {
         self.text

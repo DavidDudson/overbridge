@@ -8,12 +8,27 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 const USAGE: &str =
-    "usage: cargo xtask arch | cargo xtask budget [--runs N] [--skip-time] [--enforce]";
+    "usage: cargo xtask arch [--report] | cargo xtask budget [--runs N] [--skip-time] [--enforce]";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .map_or_else(|| PathBuf::from("."), PathBuf::from)
+}
+
+fn arch_report(out: &mut impl Write, err: &mut impl Write) -> io::Result<ExitCode> {
+    match xtask::report(&root()) {
+        Ok(lines) => {
+            for line in &lines {
+                writeln!(out, "{line}")?;
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Err(error) => {
+            writeln!(err, "arch: {error}")?;
+            Ok(ExitCode::from(2))
+        }
+    }
 }
 
 fn arch(out: &mut impl Write, err: &mut impl Write) -> io::Result<ExitCode> {
@@ -41,6 +56,9 @@ fn run() -> io::Result<ExitCode> {
     let mut out = io::stdout().lock();
     let mut err = io::stderr().lock();
     match args.split_first() {
+        Some((task, rest)) if task == "arch" && rest.first().is_some_and(|a| a == "--report") => {
+            arch_report(&mut out, &mut err)
+        }
         Some((task, _)) if task == "arch" => arch(&mut out, &mut err),
         Some((task, rest)) if task == "budget" => match budget::run(rest, &mut out) {
             Ok(code) => Ok(code),

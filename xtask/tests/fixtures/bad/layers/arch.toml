@@ -3,5 +3,8 @@ a = 0
 b = 0
 z = 3
 
+[layer-names]
+0 = "base"
+
 [core]
 crates = []

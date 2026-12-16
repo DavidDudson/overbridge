@@ -12,4 +12,4 @@ pub mod workspace;
 
 pub use error::XtaskError;
 pub use violation::Violation;
-pub use workspace::run_arch;
+pub use workspace::{report, run_arch};
