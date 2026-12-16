@@ -56,6 +56,9 @@ pub const CLIENTS: &[Ported] = &[
 /// The commands `ob-work` runs with the process's stdout, stderr and exit code: `whoami`, `phase`, `ahead`.
 pub const WORK: &[Ported] = ob_work::ROUTES;
 
+/// The commands `obd-cmd` runs with the process's stdout, stderr and exit code: the ones the daemon owns, `priority`.
+pub const DAEMON: &[Ported] = obd_cmd::ROUTES;
+
 /// The program to run for the TypeScript CLI, from `OVERBRIDGE_TS` (an empty value counts as unset).
 pub fn ts_cli(var: Option<OsString>) -> OsString {
     var.filter(|value| !value.is_empty())

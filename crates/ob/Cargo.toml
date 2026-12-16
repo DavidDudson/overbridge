@@ -22,6 +22,7 @@ ob-job = { path = "../ob-job" }
 ob-mcp = { path = "../ob-mcp" }
 ob-work = { path = "../ob-work" }
 obd-client = { path = "../obd-client" }
+obd-cmd = { path = "../obd-cmd" }
 rustix.workspace = true
 
 [dev-dependencies]

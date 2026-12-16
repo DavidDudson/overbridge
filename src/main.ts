@@ -737,18 +737,6 @@ async function runCommand(argv: string[]): Promise<number> {
       return reapCommand(rest);
     }
 
-    case "reclaim": {
-      const { reclaimCommand } = await import("./reclaim-run");
-
-      return reclaimCommand(rest);
-    }
-
-    case "priority": {
-      const { priorityCommand } = await import("./cpu-priority-run");
-      priorityCommand(rest);
-      break;
-    }
-
     case "decorators": {
       const { decoratorsCommand } = await import("./decorators-run");
 

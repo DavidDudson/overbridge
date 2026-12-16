@@ -5,7 +5,7 @@ use std::os::unix::process::CommandExt as _;
 use std::process::Command;
 
 use anyhow::{Context as _, Result};
-use ob::{CLIENTS, PORTED, Route, TS_CLI_VAR, WORK, is_mcp, route, ts_cli};
+use ob::{CLIENTS, DAEMON, PORTED, Route, TS_CLI_VAR, WORK, is_mcp, route, ts_cli};
 use ob_cli::{Env, GitCli, Outcome};
 
 fn main() -> Result<()> {
@@ -29,6 +29,10 @@ fn main() -> Result<()> {
     }
 
     if let Some(code) = work(&args) {
+        std::process::exit(code);
+    }
+
+    if let Some(code) = daemon_command(&args) {
         std::process::exit(code);
     }
 
@@ -205,6 +209,46 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
     std::io::stdout().flush().unwrap_or_default();
 
     code
+}
+
+/// Run a command the daemon owns in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
+fn daemon_command(args: &[std::ffi::OsString]) -> Option<i32> {
+    if route(DAEMON, args) != Route::Rust {
+        return None;
+    }
+    // the TypeScript CLI no longer has these commands, so a failure here is reported, never handed over
+    let refuse = |why: &str| {
+        // a closed stderr cannot be reported anywhere
+        writeln!(std::io::stderr(), "overbridge: {why}").unwrap_or_default();
+
+        Some(1)
+    };
+    let Some(env) = Env::from_process() else {
+        return refuse("cannot resolve the workspaces root or this workspace's name");
+    };
+    let Some(words) = args
+        .iter()
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect::<Option<Vec<String>>>()
+    else {
+        return refuse("an argument is not valid UTF-8");
+    };
+    let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
+    let exit = obd_cmd::run(
+        &env,
+        &words,
+        &mut obd_cmd::Io {
+            now_ms: epoch_ms(),
+            out: &mut stdout,
+            err: &mut stderr,
+        },
+    );
+    std::io::stdout().flush().unwrap_or_default();
+
+    match exit {
+        obd_cmd::Exit::Code(code) => Some(code),
+        obd_cmd::Exit::Fallback => refuse("this command is served by ob only and could not run"),
+    }
 }
 
 /// The running server, over its socket: a read that finds none is the command's own to answer.

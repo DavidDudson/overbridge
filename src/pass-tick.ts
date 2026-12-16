@@ -89,13 +89,15 @@ const defaultTickDeps = (): TickDeps => ({
     const { reapCommand } = await import("./reap");
     reapCommand([], procs);
   },
-  reclaim: async (sample) => {
-    const { reclaimCommand } = await import("./reclaim-run");
-    await reclaimCommand(["apply"], sample);
+  reclaim: async () => {
+    const { startReclaimPass } = await import("./reclaim-run");
+
+    if (await startReclaimPass()) throw new Error("overbridge reclaim apply failed");
   },
   priority: async () => {
-    const { priorityCommand } = await import("./cpu-priority-run");
-    priorityCommand(["apply"]);
+    const { startPriorityPass } = await import("./cpu-priority-run");
+
+    if (await startPriorityPass()) throw new Error("overbridge priority apply failed");
   },
   error: tickError(),
   job: (name, ms, ok, use) => recordRun(name, ms, ok, undefined, use),

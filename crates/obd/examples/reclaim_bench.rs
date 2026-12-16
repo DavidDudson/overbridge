@@ -1,6 +1,5 @@
 //! Cost of one reclaim pass's decisions and state files: `plan_reclaim` and `plan_pressure` over the recorded five-group snapshot, then
-//! `reclaim.json` and `pressure.json` written, with the process's resident memory. The TypeScript twin is `tools/bench-reclaim.ts`; both run
-//! the same inputs. Run: `cargo run --release -p obd --example reclaim_bench`.
+//! `reclaim.json` and `pressure.json` written, with the process's resident memory. Run: `cargo run --release -p obd --example reclaim_bench`.
 #![allow(
     clippy::print_stdout,
     clippy::expect_used,

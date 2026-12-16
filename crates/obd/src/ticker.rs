@@ -93,7 +93,7 @@ impl TickDeps for SystemDeps {
                 }
                 Ok(())
             }
-            (PassName::Reclaim, Some(procs)) => reclaim_run::run(
+            (PassName::Reclaim, Some(procs)) => reclaim_run::run_reported(
                 &self.root,
                 &self.meta,
                 &self.rt,
@@ -101,7 +101,8 @@ impl TickDeps for SystemDeps {
                 self.taken.as_ref(),
                 now_ms(),
                 false,
-            ),
+            )
+            .map(|_report| ()),
             (PassName::Reap, Some(procs)) => reap_run::run(&self.root, &self.meta, &self.rt, procs),
             (PassName::Priority, procs) => priority_run::run(
                 &self.root,
