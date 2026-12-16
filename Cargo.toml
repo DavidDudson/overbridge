@@ -82,6 +82,10 @@ clap = { version = "4.6", default-features = false, features = [
   "error-context",
 ] }
 # Typed errors in library crates.
+# Insertion-ordered map with a total `entry` API (already in the graph through serde_json).
+indexmap = { version = "2", default-features = false, features = ["std"] }
+# Checked numeric conversions (`ToPrimitive`), so a cast is a typed `Option`, not an `as`.
+num-traits = { version = "0.2", default-features = false, features = ["std"] }
 thiserror = { version = "2.0", default-features = false, features = ["std"] }
 # Context-carrying errors at binary edges.
 anyhow = { version = "1.0", default-features = false, features = ["std"] }

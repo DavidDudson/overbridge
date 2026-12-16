@@ -77,13 +77,9 @@ fn meta_dir(arg: Option<PathBuf>) -> Option<PathBuf> {
 }
 
 fn now_ms() -> f64 {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "epoch milliseconds fit a double exactly until the year 287396"
-    )]
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |data| data.as_millis() as f64)
+        .map_or(0.0, |data| ob_history::num::to_f64(data.as_millis()))
 }
 
 /// The value of `--by` in a raw argument list, read before clap so flags of an unported view cannot fail the parse.
@@ -100,13 +96,10 @@ fn requested_view(argv: &[String]) -> Option<&str> {
     None
 }
 
-#[expect(
-    clippy::use_debug,
-    reason = "the message quotes the view the way the TypeScript build printed it"
-)]
 fn not_ported(view: Option<&str>) -> anyhow::Result<ExitCode> {
     let mut err = std::io::stderr();
-    writeln!(err, "ob-history: view {view:?} is not ported")?;
+    let shown = view.map_or_else(|| "undefined".to_owned(), |name| serde_json::Value::from(name).to_string());
+    writeln!(err, "ob-history: view {shown} is not ported")?;
     Ok(ExitCode::from(NOT_PORTED))
 }
 

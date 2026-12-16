@@ -196,25 +196,19 @@ fn window(
 }
 
 /// Every workspace's records, each file read on a thread of its own pool.
-#[expect(
-    clippy::needless_collect,
-    reason = "every thread must start before the first is joined"
-)]
 pub(crate) fn read_all(dir: &Path) -> anyhow::Result<Vec<(String, Vec<Record>)>> {
     let names = store::workspaces(dir);
     let width = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
     let chunk = names.len().div_ceil(width).max(1);
     std::thread::scope(|scope| {
-        let handles: Vec<_> = names
-            .chunks(chunk)
-            .map(|part| {
-                scope.spawn(move || {
-                    part.iter()
-                        .map(|ws| (ws.clone(), store::read_records(dir, ws, 0.0)))
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
+        let mut handles = Vec::new();
+        for part in names.chunks(chunk) {
+            handles.push(scope.spawn(move || {
+                part.iter()
+                    .map(|ws| (ws.clone(), store::read_records(dir, ws, 0.0)))
+                    .collect::<Vec<_>>()
+            }));
+        }
         handles
             .into_iter()
             .map(|hours| {
@@ -232,10 +226,6 @@ pub(crate) fn read_all(dir: &Path) -> anyhow::Result<Vec<(String, Vec<Record>)>>
 ///
 /// # Errors
 /// A reader or window thread panicked.
-#[expect(
-    clippy::needless_collect,
-    reason = "every thread must start before the first is joined"
-)]
 pub fn compute(meta: &Path, deps: &Deps, now: f64) -> anyhow::Result<Value> {
     let dir = meta.join("history");
     let all = read_all(&dir)?;
@@ -244,13 +234,13 @@ pub fn compute(meta: &Path, deps: &Deps, now: f64) -> anyhow::Result<Value> {
 
     let views: Vec<Value> = std::thread::scope(|scope| {
         let (all_ref, errors_ref, series_ref) = (&all, &errors, &series);
-        let handles: Vec<_> = WINDOWS
-            .iter()
-            .map(|(_, ms)| {
-                let since = ms.map_or(0.0, |ms| now - ms);
-                scope.spawn(move || window(all_ref, errors_ref, series_ref, deps, now, since))
-            })
-            .collect();
+        let mut handles = Vec::new();
+        for (_, ms) in WINDOWS {
+            let since = ms.map_or(0.0, |ms| now - ms);
+            handles.push(
+                scope.spawn(move || window(all_ref, errors_ref, series_ref, deps, now, since)),
+            );
+        }
         handles
             .into_iter()
             .map(|hours| {

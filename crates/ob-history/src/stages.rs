@@ -148,12 +148,8 @@ pub(crate) struct Turn<'a> {
 
 /// One subagent run (`SubagentRow`).
 #[derive(Debug)]
-#[expect(
-    clippy::partial_pub_fields,
-    reason = "`agent` is only read through this module"
-)]
 pub(crate) struct Sub<'a> {
-    agent: &'a str,
+    pub agent: &'a str,
     pub start: Option<f64>,
     pub end: f64,
     pub usage: Option<&'a Usage>,

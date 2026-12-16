@@ -7,7 +7,7 @@
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 
-use crate::num::{js_str, num};
+use crate::num::{js_str, num, to_f64, to_i64};
 use crate::ordered::Ordered;
 use crate::pressure::{Span, wait_facts};
 use crate::prices::Prices;
@@ -59,11 +59,7 @@ pub struct Input<'a> {
 /// `new Date(ms).toISOString()`.
 #[must_use]
 pub fn iso(ms: f64) -> String {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "epoch ms is far below 2^63"
-    )]
-    let item = ms as i64;
+    let item = to_i64(ms);
     let days = item.div_euclid(86_400_000);
     let rest = item.rem_euclid(86_400_000);
     // days to civil date (Howard Hinnant's algorithm)
@@ -104,11 +100,7 @@ fn js_round(elem: f64) -> f64 {
 
 /// `nano(ms)`: ms as nanoseconds in a string.
 fn nano(ms: f64) -> String {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "epoch ms is far below 2^63"
-    )]
-    let total = js_round(ms) as i128;
+    let total = i128::from(to_i64(js_round(ms)));
     (total * 1_000_000).to_string()
 }
 
@@ -199,51 +191,16 @@ fn number(val: &Value, key: &str) -> Option<f64> {
 }
 
 /// The attributes that tie a workspace to its repos, branches, PRs and work items. Arrays line up: entry n of each `overbridge.pr.*` is the same PR.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one attribute per line, in the order the format lists them"
-)]
-fn link_attributes(links: Option<&Value>, rows: &[Value]) -> At {
-    let mut left = At::default();
-    let Some(links) = links else {
-        return left;
-    };
-    let repos = list(links, "repos");
-    let prs: Vec<(&Value, &Value)> = repos
-        .iter()
-        .flat_map(|row| list(row, "prs").iter().map(move |point| (row, point)))
-        .collect();
-    let repo_name = |row: &Value| {
-        field(row, "slug")
-            .or_else(|| field(row, "repo"))
-            .unwrap_or_default()
-            .to_owned()
-    };
-    let items = list(links, "items");
-    let of_prs = |pick: &dyn Fn(&Value) -> String| -> Vec<String> {
-        prs.iter().map(|(_, point)| pick(point)).collect()
-    };
-    let times = |left: &mut At, key: &str, field_name: &str| {
-        if !rows.is_empty() {
-            left.strs(
-                key,
-                &of_prs(&|point| field(point, field_name).unwrap_or_default().to_owned()),
-            );
-        }
-    };
-    let named = |left: &mut At, key: &str, pick: &str| {
-        if !rows.is_empty() {
-            let val: Vec<f64> = (0..prs.len())
-                .map(|idx| {
-                    rows.get(idx)
-                        .and_then(|row| number(row, pick))
-                        .unwrap_or(-1.0)
-                })
-                .collect();
-            left.ints(key, &val);
-        }
-    };
+/// The repo a row names: its slug, else its bare name.
+fn repo_name(row: &Value) -> String {
+    field(row, "slug")
+        .or_else(|| field(row, "repo"))
+        .unwrap_or_default()
+        .to_owned()
+}
 
+/// The repo, repo-name and branch attributes: one entry per repo.
+fn repo_attributes(left: &mut At, repos: &[Value]) {
     left.strs(
         "overbridge.repo",
         &repos.iter().map(repo_name).collect::<Vec<_>>(),
@@ -266,6 +223,13 @@ fn link_attributes(links: Option<&Value>, rows: &[Value]) -> At {
             })
             .collect::<Vec<_>>(),
     );
+}
+
+/// The attributes of every PR of the workspace, one array entry per PR.
+fn pr_attributes(left: &mut At, prs: &[(&Value, &Value)]) {
+    let of_prs = |pick: &dyn Fn(&Value) -> String| -> Vec<String> {
+        prs.iter().map(|(_, point)| pick(point)).collect()
+    };
     left.ints(
         "overbridge.pr.number",
         &prs.iter()
@@ -309,6 +273,10 @@ fn link_attributes(links: Option<&Value>, rows: &[Value]) -> At {
             })
             .collect::<Vec<_>>(),
     );
+}
+
+/// The work item attributes and the whole link table as JSON.
+fn item_attributes(left: &mut At, links: &Value, items: &[Value]) {
     left.strs(
         "overbridge.item.id",
         &items
@@ -334,6 +302,46 @@ fn link_attributes(links: Option<&Value>, rows: &[Value]) -> At {
         "overbridge.links.json",
         serde_json::to_string(links).ok().as_deref(),
     );
+}
+
+fn link_attributes(links: Option<&Value>, rows: &[Value]) -> At {
+    let mut left = At::default();
+    let Some(links) = links else {
+        return left;
+    };
+    let repos = list(links, "repos");
+    let prs: Vec<(&Value, &Value)> = repos
+        .iter()
+        .flat_map(|row| list(row, "prs").iter().map(move |point| (row, point)))
+        .collect();
+    let items = list(links, "items");
+    let of_prs = |pick: &dyn Fn(&Value) -> String| -> Vec<String> {
+        prs.iter().map(|(_, point)| pick(point)).collect()
+    };
+    let times = |left: &mut At, key: &str, field_name: &str| {
+        if !rows.is_empty() {
+            left.strs(
+                key,
+                &of_prs(&|point| field(point, field_name).unwrap_or_default().to_owned()),
+            );
+        }
+    };
+    let named = |left: &mut At, key: &str, pick: &str| {
+        if !rows.is_empty() {
+            let val: Vec<f64> = (0..prs.len())
+                .map(|idx| {
+                    rows.get(idx)
+                        .and_then(|row| number(row, pick))
+                        .unwrap_or(-1.0)
+                })
+                .collect();
+            left.ints(key, &val);
+        }
+    };
+
+    repo_attributes(&mut left, repos);
+    pr_attributes(&mut left, &prs);
+    item_attributes(&mut left, links, items);
     times(&mut left, "overbridge.pr.created_at", "createdAt");
     times(&mut left, "overbridge.pr.ready_at", "readyAt");
     times(&mut left, "overbridge.pr.first_green_at", "firstGreenAt");
@@ -515,23 +523,8 @@ fn wait_span(
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one attribute per line, in the order the format lists them"
-)]
-fn turn_spans(trace: &str, ws: &str, session: &str, item: &TurnRow) -> Vec<Value> {
-    let mut skills: Vec<&str> = Vec::new();
-    for ch in &item.calls {
-        if let Some(label) = ch.label.as_deref().filter(|_| ch.tool == "Skill")
-            && !skills.contains(&label)
-        {
-            skills.push(label);
-        }
-    }
-    let id = |what: &str, at: f64, total: usize| {
-        hex(&format!("{trace}|{what}|{}|{total}", js_str(at)), 16)
-    };
-    let turn_id = id("turn", item.start, 0);
+/// The attributes of a turn's `invoke_agent` span, one per line in the order the format lists them.
+fn turn_attributes(ws: &str, session: &str, item: &TurnRow) -> At {
     let user = item.usage.as_ref();
     let tk = user.map(|user| &user.tokens);
 
@@ -618,6 +611,24 @@ fn turn_spans(trace: &str, ws: &str, session: &str, item: &TurnRow) -> Vec<Value
         "overbridge.turn.interrupted_before",
         item.interrupted_before,
     );
+    left
+}
+
+fn turn_spans(trace: &str, ws: &str, session: &str, item: &TurnRow) -> Vec<Value> {
+    let mut skills: Vec<&str> = Vec::new();
+    for ch in &item.calls {
+        if let Some(label) = ch.label.as_deref().filter(|_| ch.tool == "Skill")
+            && !skills.contains(&label)
+        {
+            skills.push(label);
+        }
+    }
+    let id = |what: &str, at: f64, total: usize| {
+        hex(&format!("{trace}|{what}|{}|{total}", js_str(at)), 16)
+    };
+    let turn_id = id("turn", item.start, 0);
+    let user = item.usage.as_ref();
+    let left = turn_attributes(ws, session, item);
     let turn = SpanOut {
         trace: trace.to_owned(),
         id: turn_id.clone(),
@@ -630,20 +641,18 @@ fn turn_spans(trace: &str, ws: &str, session: &str, item: &TurnRow) -> Vec<Value
         error: false,
     };
 
+    let ctx = TurnCtx {
+        trace,
+        turn_id: &turn_id,
+        user,
+        cost: item.cost_usd,
+        skills: &skills,
+        id: &id,
+    };
     let mut given: Vec<&str> = Vec::new();
     let mut calls = Vec::new();
     for (total, ch) in item.calls.iter().enumerate() {
-        calls.push(call_span(
-            trace,
-            &turn_id,
-            ch,
-            total,
-            user,
-            item.cost_usd,
-            &skills,
-            &mut given,
-            &id,
-        ));
+        calls.push(call_span(&ctx, ch, total, &mut given));
     }
 
     let mut out = Vec::new();
@@ -658,21 +667,30 @@ fn turn_spans(trace: &str, ws: &str, session: &str, item: &TurnRow) -> Vec<Value
     out
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the pieces of one tool-call span the turn already holds"
-)]
+/// What every tool-call span of one turn shares.
+struct TurnCtx<'a> {
+    trace: &'a str,
+    turn_id: &'a str,
+    user: Option<&'a Usage>,
+    cost: Option<f64>,
+    skills: &'a [&'a str],
+    id: &'a dyn Fn(&str, f64, usize) -> String,
+}
+
 fn call_span<'a>(
-    trace: &str,
-    turn_id: &str,
+    ctx: &TurnCtx<'_>,
     ch: &'a ToolSpan,
     total: usize,
-    user: Option<&Usage>,
-    cost: Option<f64>,
-    skills: &[&str],
     given: &mut Vec<&'a str>,
-    id: &dyn Fn(&str, f64, usize) -> String,
 ) -> SpanOut {
+    let TurnCtx {
+        trace,
+        turn_id,
+        user,
+        cost,
+        skills,
+        id,
+    } = *ctx;
     let mut left = At::default();
     left.str("gen_ai.operation.name", Some("execute_tool"))
         .str("gen_ai.tool.name", Some(&ch.tool))
@@ -710,9 +728,8 @@ fn call_span<'a>(
     }
 }
 
-#[expect(clippy::cast_precision_loss, reason = "a count is far below 2^53")]
-const fn count(total: usize) -> f64 {
-    total as f64
+fn count(total: usize) -> f64 {
+    to_f64(total)
 }
 
 fn compaction_span(trace: &str, ws: &str, session: &str, ch: &CompactionRow) -> Value {
@@ -1337,12 +1354,13 @@ fn review_lines(ws: &str, records: &[&Record], prices: Option<&Prices>) -> Vec<V
         .collect()
 }
 
+/// Whether two recorded times are equal, as the TypeScript's `===` finds a run by them.
+fn same_time(left: f64, right: f64) -> bool {
+    left.partial_cmp(&right) == Some(std::cmp::Ordering::Equal)
+}
+
 /// Every line of an export, manifest first. Pure.
 #[must_use]
-#[expect(
-    clippy::float_cmp,
-    reason = "the TypeScript finds a run by `===` on its recorded times"
-)]
 pub fn build(input: &Input<'_>) -> Vec<Value> {
     let from = input.since.unwrap_or(0.0);
     let prices = input.prices;
@@ -1405,8 +1423,8 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
                 let me = runs.iter().position(|string| {
                     string.ws == ws.ws
                         && string.repo == ch.repo
-                        && string.span.end == ch.at
-                        && string.span.run_start == run_start
+                        && same_time(string.span.end, ch.at)
+                        && same_time(string.span.run_start, run_start)
                 });
                 let wait = me.filter(|_| ch.queued_ms > 0.0).and_then(|idx| {
                     let run = spans.get(idx)?;

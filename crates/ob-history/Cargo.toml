@@ -16,6 +16,8 @@ path = "src/main.rs"
 
 [dependencies]
 ob-fs = { path = "../ob-fs" }
+indexmap.workspace = true
+num-traits.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 serde.workspace = true

@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
 use crate::human::HumanStats;
@@ -22,11 +23,11 @@ const QUESTION_TOOLS: [&str; 2] = ["AskUserQuestion", "ExitPlanMode"];
 
 /// An object keyed by name, in the order the keys were first inserted.
 #[derive(Debug, Clone)]
-pub struct Keyed<Kind>(Vec<(String, Kind)>);
+pub struct Keyed<Kind>(IndexMap<String, Kind>);
 
 impl<Kind> Default for Keyed<Kind> {
     fn default() -> Self {
-        Self(Vec::new())
+        Self(IndexMap::new())
     }
 }
 
@@ -39,30 +40,15 @@ impl<Kind> Keyed<Kind> {
     /// The value of `key`.
     #[must_use]
     pub fn get(&self, key: &str) -> Option<&Kind> {
-        self.0
-            .iter()
-            .find(|(key_x, _)| key_x == key)
-            .map(|(_, val)| val)
+        self.0.get(key)
     }
 
     /// The value of `key`, made by `make` and appended when absent.
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "the index comes from position() or from the length after a push"
-    )]
     pub fn entry(&mut self, key: &str, make: impl FnOnce() -> Kind) -> &mut Kind {
-        let at = self
-            .0
-            .iter()
-            .position(|(key_x, _)| key_x == key)
-            .unwrap_or_else(|| {
-                self.0.push((key.to_owned(), make()));
-                self.0.len() - 1
-            });
-        &mut self.0[at].1
+        self.0.entry(key.to_owned()).or_insert_with(make)
     }
 
-    /// As a JSON object.
+/// As a JSON object.
     pub fn to_json(&self, one: impl Fn(&Kind) -> Value) -> Value {
         Value::Object(
             self.0
@@ -80,9 +66,11 @@ fn add_tally<Kind: Clone>(
     item: &Kind,
     join: impl FnOnce(&mut Kind, &Kind),
 ) {
-    match into.0.iter_mut().find(|(key_x, _)| key_x == key) {
-        Some((_, prev)) => join(prev, item),
-        None => into.0.push((key.to_owned(), item.clone())),
+    match into.0.get_mut(key) {
+        Some(prev) => join(prev, item),
+        None => {
+            into.0.insert(key.to_owned(), item.clone());
+        }
     }
 }
 
