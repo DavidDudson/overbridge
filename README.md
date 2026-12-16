@@ -1445,7 +1445,8 @@ it ends only when you remove it.
 
 ### Extension keys
 
-A top-level key that starts with `x-`, such as `x-acme`, passes validation in either file. overbridge keeps it as
+A key that starts with `x-`, such as `x-acme`, passes validation at the top of `overbridge.yml`, and in the root
+`config.yml` under `defaults`, `owners.<owner>` or `repos.<name>` (not at its top level). overbridge keeps it as
 written and never reads it, so skills and tools built on overbridge can keep their own settings next to its
 settings. Read one with `overbridge config get x-acme.squad`. Extension keys merge across layers like any other
 mapping.
@@ -2267,7 +2268,7 @@ set up repos they can't commit to.
   - **`OVERBRIDGE_ROOT`**: the workspaces root, with symlinks resolved.
   - **`OVERBRIDGE_SELF`**: how to call overbridge back, such as `overbridge` or `/path/to/bun /path/to/cli.ts`.
   - **`OVERBRIDGE_NAME`**: the workspace the caller is bound to, when there is one.
-- **Settings**: top-level `x-<name>` keys in `overbridge.yml` or the root `config.yml`. See
+- **Settings**: `x-<name>` keys at the top of `overbridge.yml`, or under the root `config.yml`'s `defaults`. See
   [Extension keys](#extension-keys).
 - **Repo setup outside the repo**: the [root `config.yml`](#root-configyml).
 
