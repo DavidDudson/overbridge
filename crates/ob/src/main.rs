@@ -5,17 +5,13 @@ use std::os::unix::process::CommandExt as _;
 use std::process::Command;
 
 use anyhow::{Context as _, Result};
-use ob::{
-    CLI_MODE_VAR, CLIENTS, KILL_SWITCH, PORTED, Route, TS_CLI_VAR, WORK, effective_cli_mode,
-    is_mcp, kill_switch, route, ts_cli,
-};
+use ob::{CLIENTS, PORTED, Route, TS_CLI_VAR, WORK, is_mcp, route, ts_cli};
 use ob_cli::{Env, GitCli, Outcome};
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let kill = kill_switch(std::env::var_os(KILL_SWITCH).as_ref());
 
-    // an old workspace's settings still call `hook` and `guard`: they answer whatever the kill switch says, since the guard must block
+    // an old workspace's settings still call `hook` and `guard`: the guard must block, so they answer before anything else
     if let Some(notice) = legacy_notice(&args) {
         // a closed stream cannot be reported anywhere, and the exit code is what the hook caller reads
         write!(std::io::stdout(), "{}", notice.stdout).unwrap_or_default();
@@ -23,20 +19,19 @@ fn main() -> Result<()> {
         std::process::exit(notice.code);
     }
 
-    // `ob mcp` is the tool server: there is no TypeScript one to fall back to, so the kill switch does not reach it.
+    // `ob mcp` is the tool server: there is no TypeScript one to fall back to.
     if is_mcp(&args) {
         return ob_mcp::run_child().map_err(anyhow::Error::msg);
     }
 
-    if !kill && let Some(code) = check(&args) {
+    if let Some(code) = check(&args) {
         std::process::exit(code);
     }
 
-    if !kill && let Some(code) = work(&args) {
+    if let Some(code) = work(&args) {
         std::process::exit(code);
     }
 
-    // history is always native: the mode and the kill switch do not apply
     if let Some(code) = history(&args) {
         std::process::exit(code);
     }
@@ -51,7 +46,7 @@ fn main() -> Result<()> {
         std::process::exit(code);
     }
 
-    if !kill && let Some(text) = native(&args) {
+    if let Some(text) = native(&args) {
         return std::io::stdout()
             .write_all(text.as_bytes())
             .context("cannot write to stdout");
@@ -79,11 +74,6 @@ fn legacy_notice(args: &[std::ffi::OsString]) -> Option<ob::legacy::Notice> {
     ob::legacy::notice(&words)
 }
 
-/// The `rust.cli` mode for this process: `OVERBRIDGE_RUST_CLI` over the root config.
-fn mode_of(env: &Env) -> ob::Mode {
-    effective_cli_mode(&env.root, std::env::var_os(CLI_MODE_VAR).as_ref())
-}
-
 /// Epoch milliseconds now.
 fn epoch_ms() -> u64 {
     std::time::SystemTime::now()
@@ -91,11 +81,11 @@ fn epoch_ms() -> u64 {
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
-/// Run `ob check` in Rust when `rust.cli` is `on`: the exit code, or None to run the TypeScript CLI (nothing was printed).
+/// Run `ob check` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
 fn check(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
 
-    if route(CLIENTS, mode_of(&env), false, args) != Route::Rust {
+    if route(CLIENTS, args) != Route::Rust {
         return None;
     }
     let mut stderr = std::io::stderr();
@@ -151,11 +141,11 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
     }
 }
 
-/// Run a work-item command in Rust when `rust.cli` is `on`: the exit code, or None to run the TypeScript CLI (nothing was printed).
+/// Run a work-item command in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
 fn work(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
 
-    if route(WORK, mode_of(&env), false, args) != Route::Rust {
+    if route(WORK, args) != Route::Rust {
         return None;
     }
     let words: Vec<String> = args
@@ -210,17 +200,16 @@ impl ob_work::Server for Daemon {
     }
 }
 
-/// What a ported command prints, when `rust.cli` is `on` and Rust can answer it; None runs the TypeScript CLI.
+/// What a ported command prints, when Rust can answer it; None runs the TypeScript CLI.
 fn native(args: &[std::ffi::OsString]) -> Option<String> {
     let env = Env::from_process()?;
 
-    let mode = mode_of(&env);
     let words: Vec<String> = args
         .iter()
         .map(|a| a.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
 
-    if route(PORTED, mode, false, args) != Route::Rust {
+    if route(PORTED, args) != Route::Rust {
         return None;
     }
 

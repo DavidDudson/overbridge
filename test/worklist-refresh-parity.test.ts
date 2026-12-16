@@ -48,7 +48,6 @@ test("worklist refresh writes the cache, the values and the log line the Rust re
       PATH: `${join(fixture, "bin")}:${process.env.PATH}`,
       OVERBRIDGE_ROOT: root,
       OVERBRIDGE_NAME: "",
-      OVERBRIDGE_RUST_CLI: "off",
       GH_CONFIG_DIR: join(dir, "gh"),
       GH_TOKEN: undefined,
       GITHUB_TOKEN: undefined,

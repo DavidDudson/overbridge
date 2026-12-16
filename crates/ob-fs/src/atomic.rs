@@ -235,7 +235,10 @@ mod tests {
         fs::write(&f.file, "old").unwrap();
         write_atomic_mode(&f.file, b"new\n", 0o600).unwrap();
         assert_eq!(fs::read_to_string(&f.file).unwrap(), "new\n");
-        assert_eq!(fs::metadata(&f.file).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(&f.file).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
         let left = fs::read_dir(f.file.parent().unwrap()).unwrap().count();
         assert_eq!(left, 1, "only the file itself is left");
     }
@@ -245,7 +248,10 @@ mod tests {
         let f = files();
         let missing = f.file.parent().unwrap().join("no/such/dir/x.json");
         let err = write_atomic_mode(&missing, b"x", 0o600).unwrap_err();
-        assert!(matches!(&err, FsError::Io { path, .. } if *path == missing), "got {err:?}");
+        assert!(
+            matches!(&err, FsError::Io { path, .. } if *path == missing),
+            "got {err:?}"
+        );
     }
 
     #[test]

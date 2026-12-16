@@ -29,16 +29,13 @@ type Arm = keyof typeof ARMS;
 const REAL_ROOT = Bun.env.OVERBRIDGE_ROOT ?? "";
 
 /**
- * A root that mirrors the real one (same workspaces, same state, same bare repos) with `rust.cli: on`, so `ob` answers
- * natively and the real root config stays untouched. The TypeScript arm reads the real root.
+ * A root that mirrors the real one (same workspaces, same state, same bare repos) with its own config copy, so the real root config stays untouched. The TypeScript arm reads the real root.
  */
 function rustOnRoot(skip: string[] = []): string {
   const root = mkdtempSync(join(tmpdir(), "bench-status-"));
   const config = readFileSync(join(REAL_ROOT, "config.yml"), "utf8");
 
-  if (/^rust:/m.test(config)) throw new Error("the root config already has a rust: block; set rust.cli: on there and pass --same-root");
-
-  writeFileSync(join(root, "config.yml"), `${config}\nrust:\n  cli: on\n`);
+  writeFileSync(join(root, "config.yml"), config);
 
   for (const entry of readdirSync(REAL_ROOT)) {
     if (entry !== "config.yml" && !skip.includes(entry)) symlinkSync(join(REAL_ROOT, entry), join(root, entry));
