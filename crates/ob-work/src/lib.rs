@@ -10,6 +10,7 @@ use ob_cli::Env;
 use ob_cli::GitCli;
 
 pub mod ahead;
+pub mod gh;
 pub mod git;
 pub mod phase;
 pub mod skill;
@@ -17,6 +18,7 @@ pub mod whoami;
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const ROUTES: &[&[&str]] = &[
+    &["gh"],
     &["whoami"],
     &["phase"],
     &["ahead"],
@@ -48,11 +50,33 @@ impl std::fmt::Debug for Io<'_> {
     }
 }
 
-/// Run `args` (the words from the command name on).
+/// The overbridge server, as far as a command asks it something. `ob` supplies the real one (`obd-client`, a layer above).
+pub trait Server: Sync {
+    /// `POST path` with a JSON body: the status and body of the answer, none when no server answers.
+    fn post(&self, path: &str, body: &str) -> Option<(u16, String)>;
+}
+
+/// No server: every ask goes unanswered.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoServer;
+
+impl Server for NoServer {
+    fn post(&self, _path: &str, _body: &str) -> Option<(u16, String)> {
+        None
+    }
+}
+
+/// Run `args` (the words from the command name on) with no server to ask.
 pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Exit {
+    run_with(env, args, &NoServer, io)
+}
+
+/// Run `args` (the words from the command name on), asking `server` what a command reads from it.
+pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>) -> Exit {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
 
     match words.as_slice() {
+        ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
         ["whoami"] => whoami::run(env, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),

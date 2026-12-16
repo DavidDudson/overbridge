@@ -12,7 +12,7 @@
 6 = "hooks: binaries the agent runs on every tool call"
 
 [layers]
-ob = 5
+ob = 6
 ob-cache = 1
 ob-check = 3
 ob-checkq = 2
@@ -54,10 +54,11 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob = 7
+ob = 8
 ob-check = 7
 ob-cli = 4
 ob-guard = 4
+ob-work = 4
 ob-hook = 9
 obd = 13
 
@@ -108,7 +109,7 @@ ob-cli = 70
 ob-config = 18
 ob-diff = 44
 ob-fs = 29
-ob-gh = 278
+ob-gh = 281
 ob-git = 24
 ob-guard = 47
 ob-history-native = 9
@@ -128,7 +129,7 @@ ob-turn = 63
 ob-units = 7
 ob-view = 27
 ob-watch = 98
-ob-work = 15
+ob-work = 19
 ob = 20
 obd-client = 15
 obd = 444
@@ -154,7 +155,7 @@ ob-shellview = 2
 ob-testkit = 1
 ob-turn = 5
 ob-view = 7
-ob-work = 5
+ob-work = 6
 ob = 1
 obd = 34
 xtask = 16
