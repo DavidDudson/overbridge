@@ -17,6 +17,8 @@ ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
+regex.workspace = true
+regress.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 tokio.workspace = true

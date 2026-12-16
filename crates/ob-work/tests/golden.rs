@@ -163,7 +163,10 @@ fn gh_prints_what_typescript_prints() {
     let reply = want("gh-reply.json");
 
     for (args, file) in [
-        (["issues", "12", "13", "--repo", "acme/app"].as_slice(), "gh-issues.txt"),
+        (
+            ["issues", "12", "13", "--repo", "acme/app"].as_slice(),
+            "gh-issues.txt",
+        ),
         (
             ["issues", "12", "13", "--repo", "acme/app", "--json"].as_slice(),
             "gh-issues-json.txt",
@@ -190,6 +193,17 @@ fn gh_prints_what_typescript_prints() {
         assert_eq!(String::from_utf8(out).unwrap(), want(file), "{args:?}");
         assert!(err.is_empty(), "{args:?}");
     }
+}
+
+#[test]
+fn skills_lint_prints_what_typescript_printed() {
+    let cwd = golden().join("skills");
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = ob_work::skills_lint(&cwd, &["lint", "plugin"], &mut out, &mut err);
+
+    assert_eq!(code, 1);
+    assert_eq!(String::from_utf8(out).unwrap(), want("skills-lint.txt"));
+    assert!(err.is_empty());
 }
 
 /// A route added without a golden case would answer natively unchecked against TypeScript.
