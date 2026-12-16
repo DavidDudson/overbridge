@@ -1,0 +1,2 @@
+code: 0
+removed <ROOT>/.overbridge/tmp/u1/scratch/app-SHA

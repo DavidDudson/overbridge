@@ -6,85 +6,16 @@
     reason = "test helpers: a failure should abort the test with the error"
 )]
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use common::{World, world};
 use ob_cli::Env;
 use ob_work::{Exit, Io, run};
 use pretty_assertions::assert_eq;
-
-struct World {
-    _dir: tempfile::TempDir,
-    root: PathBuf,
-}
-
-fn git(dir: &Path, args: &[&str]) {
-    let done = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .env("GIT_AUTHOR_NAME", "t")
-        .env("GIT_AUTHOR_EMAIL", "t@t")
-        .env("GIT_COMMITTER_NAME", "t")
-        .env("GIT_COMMITTER_EMAIL", "t@t")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_SYSTEM", "/dev/null")
-        .output()
-        .unwrap();
-
-    assert!(
-        done.status.success(),
-        "{args:?}: {}",
-        String::from_utf8_lossy(&done.stderr)
-    );
-}
-
-/// A root with a bare clone of `app` and workspaces u1 and u2 holding hand-made linked worktrees of it.
-fn world() -> World {
-    let dir = tempfile::tempdir().unwrap();
-    let base = dir.path().canonicalize().unwrap();
-    let (root, src) = (base.join("root"), base.join("src"));
-
-    std::fs::create_dir_all(src.clone()).unwrap();
-    std::fs::create_dir_all(root.join(".overbridge")).unwrap();
-    std::fs::create_dir_all(root.join(".bare")).unwrap();
-    git(&src, &["init", "-q", "-b", "main"]);
-    git(&src, &["commit", "-q", "--allow-empty", "-m", "one"]);
-    git(
-        &base,
-        &[
-            "clone",
-            "-q",
-            "--bare",
-            src.to_str().unwrap(),
-            root.join(".bare/app.git").to_str().unwrap(),
-        ],
-    );
-
-    for name in ["u1", "u2"] {
-        let tree = root.join(name).join("app");
-        let gitdir = root.join(".bare/app.git/worktrees").join(name);
-
-        std::fs::create_dir_all(&tree).unwrap();
-        std::fs::create_dir_all(&gitdir).unwrap();
-        std::fs::write(tree.join(".git"), format!("gitdir: {}\n", gitdir.display())).unwrap();
-        std::fs::write(
-            gitdir.join("gitdir"),
-            tree.join(".git").display().to_string(),
-        )
-        .unwrap();
-    }
-    let ws = r#"{"created":"2026-01-01T00:00:00.000Z","repos":{"app":{}}}"#;
-
-    std::fs::write(
-        root.join(".overbridge/state.json"),
-        format!(r#"{{"version":1,"workspaces":{{"u1":{ws},"u2":{ws}}}}}"#),
-    )
-    .unwrap();
-
-    World { _dir: dir, root }
-}
 
 fn lock_path(world: &World) -> PathBuf {
     world.root.join(".bare/app.git/worktrees/u1/index.lock")

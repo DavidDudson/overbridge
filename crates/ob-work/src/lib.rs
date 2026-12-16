@@ -13,11 +13,13 @@ pub mod ahead;
 mod app;
 mod decorators;
 mod diff;
+mod audited;
 pub mod gh;
 pub mod git;
 pub mod phase;
 mod registry;
 mod repo_unlock;
+mod scratch_tree;
 pub mod silence;
 pub mod skill;
 mod skills;
@@ -43,6 +45,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["silence"],
     &["init"],
     &["repo"],
+    &["scratch-tree"],
 ];
 
 /// How a command ended.
@@ -120,6 +123,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             ));
             Exit::Code(1)
         }
+        ["scratch-tree", rest @ ..] => scratch_tree::run(env, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
         ["prereqs"] => {
@@ -150,9 +154,9 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence, init and repo are served in Rust only, so they never fall back
+        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence, init, repo and scratch-tree are served in Rust only, so they never fall back
         for route in ROUTES.iter().filter(|result| {
-            !["prereqs", "silence", "widths", "init", "repo"].contains(&result[0])
+            !["prereqs", "silence", "widths", "init", "repo", "scratch-tree"].contains(&result[0])
         }) {
             let args: Vec<String> = route.iter().map(|ws| (*ws).to_owned()).collect();
 

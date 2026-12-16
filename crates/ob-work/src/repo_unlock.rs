@@ -4,14 +4,13 @@
 //! git process may be using the worktree. Every run, allowed or refused, is an audit record in the workspace's history.
 
 use std::os::unix::fs::MetadataExt as _;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use ob_cli::Env;
 use ob_proc::ProcFs;
 use ob_proc::ProcInfo;
-use ob_proc::tree::{ancestry, by_pid_of};
-use serde_json::json;
 
+use crate::audited::{Audit, bound_workspace, fail, real_path, repos_of, resolve, words_of};
 use crate::registry::Failed;
 use crate::{Exit, Io};
 
@@ -26,42 +25,6 @@ const GIT_ENV_NAMES: [&str; 4] = [
 ];
 const GIT_PATH_OPTIONS: [&str; 3] = ["-C", "--git-dir", "--work-tree"];
 const COMMAND_PREVIEW_CHARS: usize = 60;
-/// A history file is cut to its newest half once it passes this size.
-const MAX_HISTORY_BYTES: u64 = 4 * 1024 * 1024;
-
-/// `path.resolve`: `part` against `base`, normalised without touching the disk.
-fn resolve(base: &Path, part: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-
-    for component in base.join(part).components() {
-        match component {
-            Component::ParentDir => {
-                out.pop();
-            }
-            Component::CurDir => {}
-            other => out.push(other),
-        }
-    }
-
-    out
-}
-
-/// `realPath`: the longest existing prefix resolved, the rest appended; None for a dangling symlink.
-fn real_path(path: &Path) -> Option<PathBuf> {
-    let mut tail: Vec<std::ffi::OsString> = Vec::new();
-    let mut current = path.to_path_buf();
-
-    loop {
-        if let Ok(real) = std::fs::canonicalize(&current) {
-            return Some(tail.iter().rev().fold(real, |acc, part| acc.join(part)));
-        }
-        if std::fs::symlink_metadata(&current).is_ok_and(|meta| meta.is_symlink()) {
-            return None;
-        }
-        tail.push(current.file_name()?.to_owned());
-        current = current.parent()?.to_path_buf();
-    }
-}
 
 /// What `unlock_refusal` judges.
 #[derive(Debug)]
@@ -244,141 +207,6 @@ fn worktree_gitdir(bare: &Path, worktree: &Path) -> Result<PathBuf, Failed> {
     Ok(pointed)
 }
 
-/// What an audited command writes to the workspace's history. Never fails the command: a record that could not be written is said on stderr.
-struct Audit<'audit> {
-    history: PathBuf,
-    ws: &'audit str,
-    now_ms: u64,
-}
-
-impl Audit<'_> {
-    fn record(&self, target: &str, ok: bool, detail: Option<&str>, err: &mut dyn std::io::Write) {
-        let mut line = json!({"kind": "audit", "at": self.now_ms, "action": "repo-unlock", "target": target, "ok": ok});
-
-        if let (Some(text), Some(map)) = (detail, line.as_object_mut()) {
-            map.insert("detail".to_owned(), json!(text));
-        }
-        let file = self.history.join(format!("{}.jsonl", safe_name(self.ws)));
-        let written = std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode_700()
-            .create(&self.history)
-            .map_err(|source| source.to_string())
-            .and_then(|()| ob_fs::append(&file, &[line]).map_err(|source| source.to_string()))
-            .and_then(|()| cut_to_newest_half(&file).map_err(|source| source.to_string()));
-
-        if let Err(why) = written {
-            drop(writeln!(err, "warning: audit record not written: {why}"));
-        }
-    }
-}
-
-trait Mode700 {
-    fn mode_700(&mut self) -> &mut Self;
-}
-
-impl Mode700 for std::fs::DirBuilder {
-    fn mode_700(&mut self) -> &mut Self {
-        std::os::unix::fs::DirBuilderExt::mode(self, 0o700)
-    }
-}
-
-fn safe_name(ws: &str) -> String {
-    ws.chars()
-        .map(|ch| {
-            if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '@' | '.' | '-') {
-                ch
-            } else {
-                '_'
-            }
-        })
-        .collect()
-}
-
-fn cut_to_newest_half(file: &Path) -> std::io::Result<()> {
-    if std::fs::metadata(file)?.len() <= MAX_HISTORY_BYTES {
-        return Ok(());
-    }
-    let text = std::fs::read_to_string(file)?;
-    let lines: Vec<&str> = text.lines().filter(|line| !line.is_empty()).collect();
-    let kept = lines.get(lines.len() / 2..).unwrap_or_default();
-
-    std::fs::write(file, format!("{}\n", kept.join("\n")))
-}
-
-fn fail(io: &mut Io<'_>, why: &str) -> Exit {
-    drop(writeln!(io.err, "overbridge: {why}"));
-    Exit::Code(1)
-}
-
-/// Whether this process runs under an agent: `CLAUDECODE` is set or an ancestor is `claude`.
-fn is_agent() -> bool {
-    if std::env::var("CLAUDECODE").is_ok_and(|value| !value.is_empty()) {
-        return true;
-    }
-    let Some(procs) = ProcFs::system().and_then(|fs| fs.list_proc_info(&[], false)) else {
-        return false;
-    };
-    let by_pid = by_pid_of(&procs);
-
-    ancestry(&by_pid, std::process::id())
-        .iter()
-        .any(|proc| proc.comm == "claude")
-}
-
-/// The workspace under `root` that `dir` is in, unless hidden.
-fn workspace_in(root: &Path, dir: &Path) -> Option<String> {
-    let rel = resolve(Path::new("/"), dir)
-        .strip_prefix(root)
-        .ok()?
-        .to_path_buf();
-    let first = rel.components().next()?.as_os_str().to_str()?.to_owned();
-
-    (!first.starts_with('.')).then_some(first)
-}
-
-/// The repos `ws` claims, in state order, or the reason there is no such workspace.
-fn repos_of(env: &Env, ws: &str) -> Result<Vec<String>, Failed> {
-    let text = std::fs::read_to_string(env.meta().join("state.json")).unwrap_or_default();
-    let state: serde_json::Value = if text.is_empty() {
-        json!({"version": 1, "workspaces": {}})
-    } else {
-        serde_json::from_str(&text).map_err(|source| Failed(source.to_string()))?
-    };
-    let record = state
-        .get("workspaces")
-        .and_then(|all| all.get(ws))
-        .ok_or_else(|| Failed(format!("no workspace '{ws}'")))?;
-
-    Ok(record
-        .get("repos")
-        .and_then(serde_json::Value::as_object)
-        .map_or_default(|repos| repos.keys().cloned().collect()))
-}
-
-/// The positional words of `repo unlock`, or the option or usage error TypeScript prints.
-fn positionals_of<'a>(args: &[&'a str]) -> Result<Vec<&'a str>, String> {
-    let mut positionals = Vec::new();
-    let mut literal = false;
-
-    for arg in args {
-        if literal || !arg.starts_with('-') || *arg == "-" {
-            positionals.push(*arg);
-        } else if *arg == "--" {
-            literal = true;
-        } else {
-            return Err(format!(
-                "Unknown option '{arg}'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"{arg}\""
-            ));
-        }
-    }
-    if positionals.len() > 1 {
-        return Err("usage: overbridge repo unlock [repo]".to_owned());
-    }
-
-    Ok(positionals)
-}
-
 /// The repo to unlock: the one named, else the workspace's only one.
 fn choose_repo(repos: &[String], named: Option<&str>, ws: &str) -> Result<String, String> {
     match named {
@@ -434,34 +262,19 @@ fn remove_if_unchanged(
 
 /// `overbridge repo unlock [repo]`.
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let positionals = match positionals_of(args) {
-        Ok(found) => found,
+    let positionals = match words_of(args) {
+        Ok(found) if found.len() <= 1 => found,
+        Ok(_) => return fail(io, "usage: overbridge repo unlock [repo]"),
         Err(why) => return fail(io, &why),
     };
-    let Some(ws) = env.name.as_deref() else {
-        return fail(
-            io,
-            "not inside a workspace; cd into one or pass --ws <name>",
-        );
+    let ws = match bound_workspace(env) {
+        Ok(ws) => ws,
+        Err(Failed(why)) => return fail(io, &why),
     };
     let repos = match repos_of(env, ws) {
         Ok(repos) => repos,
         Err(Failed(why)) => return fail(io, &why),
     };
-    let here = workspace_in(&env.root, &env.cwd);
-
-    if let Some(other) = here.as_deref().filter(|here| *here != ws) {
-        return fail(
-            io,
-            &format!("this shell is in workspace {other} but is bound to {ws}; run it from {ws}"),
-        );
-    }
-    if here.is_none() && is_agent() && !env.cwd.starts_with(env.meta().join("tmp").join(ws)) {
-        return fail(
-            io,
-            &format!("run this from {ws}'s own folder: this shell is outside every workspace"),
-        );
-    }
     let repo = match choose_repo(&repos, positionals.first().copied(), ws) {
         Ok(found) => found,
         Err(why) => return fail(io, &why),
@@ -470,6 +283,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
         history: env.meta().join("history"),
         ws,
         now_ms: io.now_ms,
+        action: "repo-unlock",
     };
     let target = format!("{repo}/{LOCK_NAME}");
     let refuse = |io: &mut Io<'_>, why: &str| {
