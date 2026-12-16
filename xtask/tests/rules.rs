@@ -185,6 +185,7 @@ fn error_shape_rules() -> Result<(), String> {
         [
             "bad/errors.rs:1 panic-allow clippy::indexing_slicing escape in non-test code; return a typed error or restructure instead",
             "bad/errors.rs:21 panic-allow clippy::unwrap_used escape in non-test code; return a typed error or restructure instead",
+            "bad/errors.rs:27 panic-allow clippy::expect_used escape in non-test code; return a typed error or restructure instead",
         ],
         "panic-allow bad"
     );
@@ -202,6 +203,7 @@ fn error_shape_rules() -> Result<(), String> {
         [
             "bad/errors.rs:3 anyhow-in-lib anyhow outside a binary's main.rs; use the crate's thiserror enum",
             "bad/errors.rs:22 anyhow-in-lib anyhow outside a binary's main.rs; use the crate's thiserror enum",
+            "bad/errors.rs:30 anyhow-in-lib anyhow outside a binary's main.rs; use the crate's thiserror enum",
         ],
         "anyhow-in-lib bad"
     );

@@ -23,3 +23,8 @@ impl Thing {
         Ok(1)
     }
 }
+
+#[cfg_attr(not(test), allow(clippy::expect_used, reason = "demo"))]
+pub fn wrapped() {}
+
+use {anyhow::Result as Res};

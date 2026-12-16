@@ -36,3 +36,20 @@ mod tests {
         assert!(check().is_ok());
     }
 }
+
+#[test]
+#[allow(clippy::unwrap_used, reason = "test")]
+fn top_level_test() {
+    assert_eq!(1, 1);
+}
+
+#[cfg(test)]
+fn helper() -> Result<(), String> {
+    assert!(true);
+    Ok(())
+}
+
+#[cfg(test)]
+use anyhow::Context as _;
+
+const _: () = assert!(size_of::<u8>() == 1);
