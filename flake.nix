@@ -55,7 +55,7 @@
           doCheck = false;
           meta.mainProgram = "ob-hook";
         });
-        # `obd`, the daemon the TypeScript server runs behind (OVERBRIDGE_RUST_OBD).
+        # `obd`, the daemon the TypeScript server runs behind (`rust.server`, on by default).
         obd = r.craneLib.buildPackage (r.common // {
           inherit (r) cargoArtifacts;
           pname = "obd";

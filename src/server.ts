@@ -40,7 +40,7 @@ import { type PrListCache, type PrListKind, readPrList } from "./prlist-data";
 import { cachedClaimedPrs, prefetchFor, slugsOfWorkspace } from "./server-prs";
 import { GhBulk, type GhBulkPolicy } from "./gh-bulk";
 import { type GhReply, type GhRequest, requestProblem, runGhRequest } from "./gh-bulk-api";
-import { defaultGhBulkConfig, loadRootLayers } from "./project-config";
+import { defaultGhBulkConfig, loadRootLayers, type RustMode } from "./project-config";
 import { ghRun } from "./pr-batch";
 import { fetchLogs, type LogsReply, type LogsRequest, parseLogsRequest } from "./ci-logs";
 import { serverLogsDeps } from "./ci-logs-run";
@@ -747,6 +747,15 @@ export const workerCall = <T, Message extends object>(file: string, message: Mes
     pick: (r) => r.value as T | undefined,
   });
 
+/** `rust.server` from the root config; `off` when it cannot be read, so a broken config keeps the TS server on its own socket. */
+function serverRustMode(): RustMode {
+  try {
+    return loadRootLayers().rust.server;
+  } catch {
+    return "off";
+  }
+}
+
 /** `overbridge serve`: runs until idle, killed, its code is removed, or a client of a newer version calls. */
 export async function serve(): Promise<void> {
   mkdirSync(metaDir(), { recursive: true });
@@ -758,7 +767,7 @@ export async function serve(): Promise<void> {
   };
 
   // behind obd this server serves under server-ts.*, and obd owns server.sock and server.pid
-  const stem = serveStem();
+  const stem = serveStem(serverRustMode());
   const behindObd = stem === UPSTREAM_STEM;
   const pid = pidFile(stem);
 

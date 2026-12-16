@@ -48,14 +48,14 @@ export const SERVER_STEM = "server";
 /** The files of the TS server when the Rust obd daemon fronts it: obd owns `server.sock` and `server.pid`. */
 export const UPSTREAM_STEM = "server-ts";
 
-/** Set to anything non-empty to front the server with obd. Unset keeps the TS server on `server.sock`, the rollback. */
-export const obdRequested = (): boolean => !!process.env.OVERBRIDGE_RUST_OBD;
+/** Whether obd fronts the server: `rust.server` is `on` and the kill switch (`OVERBRIDGE_NO_RUST`) is not set. `off` and `shadow` keep the TS server on `server.sock`, the rollback (two daemons cannot share the socket). */
+export const obdRequested = (mode: string, env: Record<string, string | undefined> = process.env): boolean => mode === "on" && !(env.OVERBRIDGE_NO_RUST && env.OVERBRIDGE_NO_RUST !== "0");
 
 /** The obd binary: `$OVERBRIDGE_OBD_BIN`, else `obd` on the PATH; undefined when there is none. */
 export const obdBinary = (): string | undefined => process.env.OVERBRIDGE_OBD_BIN || Bun.which("obd") || undefined;
 
 /** The files a server started now serves under: behind obd when it is asked for and installed, else `server`. */
-export const serveStem = (): string => (obdRequested() && obdBinary() ? UPSTREAM_STEM : SERVER_STEM);
+export const serveStem = (mode: string, env: Record<string, string | undefined> = process.env): string => (obdRequested(mode, env) && obdBinary() ? UPSTREAM_STEM : SERVER_STEM);
 
 /** The pid the server's pid file holds, or undefined when it is missing or not a pid. */
 export function readServerPid(stem = SERVER_STEM): number | undefined {
