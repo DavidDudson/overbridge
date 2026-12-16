@@ -65,7 +65,7 @@ overbridge init
 overbridge repo add app git@github.com:you/app.git
 overbridge repo add infra git@github.com:you/infra.git
 overbridge new scratch -r app           # an empty workspace so there is a session to open
-overbridge up                           # tmux session over the existing workspaces
+overbridge up                           # tmux session over the existing workspaces (needs at least one)
 overbridge start app 12                 # workspace gh-app-12 on the issue's branch, in a new tab running /loop-item (plan approval, then the work)
 overbridge start app ENG-123            # a Jira item: workspace ENG-123
 overbridge start app --task file-x --prompt 'file a ticket for X'   # no item yet: workspace file-x on branch task/file-x

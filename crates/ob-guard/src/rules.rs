@@ -72,7 +72,7 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
         ),
         (
             concat!(git!(), r"worktree\b(?!\s+list\b)").to_owned(),
-            "worktrees are managed by overbridge; `git worktree list` and `overbridge worktree ls` read them, `overbridge scratch-tree <repo> <rev>` makes a throwaway one, anything else is the user's".to_owned(),
+            "worktrees are managed by overbridge; `git worktree list` reads them, `overbridge scratch-tree <repo> <rev>` makes a throwaway one, anything else is the user's".to_owned(),
         ),
         (concat!(cmd!(), r"(?:overbridge|ws)\s+watch\s+(?:wake|toggle)\b").to_owned(), "waking or pausing a watched PR is the user's, from the @prs tab".to_owned()),
         (
@@ -89,7 +89,7 @@ pub(crate) static BASH_RULES: LazyLock<Vec<(Regex, String)>> = LazyLock::new(|| 
             "approving, denying and listing requests are the user's: ask with `overbridge request --why <reason> -- <argv...>` and wait".to_owned(),
         ),
         (
-            concat!(cmd!(), r"(?:overbridge|ws)\s+(?:new|rm|up|claude|send|init|layout|spinup|checks|config\s+set|mods\s+(?:install|update|rm))\b").to_owned(),
+            concat!(cmd!(), r"(?:overbridge|ws)\s+(?:new|rm|up|claude|send|init|layout|checks|config\s+set|mods\s+(?:install|update|rm))\b").to_owned(),
             "workspace admin commands are for the user, not a workspace Claude".to_owned(),
         ),
         (

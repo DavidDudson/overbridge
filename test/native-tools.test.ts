@@ -88,6 +88,10 @@ describe("mapping from a Bash call", () => {
     expect(native(cmd)).toEqual({ tool, args });
   });
 
+  test.each(["st --all", "co app feat/x", "spinup", "ps", "worktree ls"])("the culled command %s has no native tool", (cmd) => {
+    expect(adviceFor(cmd.split(" "))?.kind).not.toBe("native");
+  });
+
   test("the longest prefix wins: pr reply is not pr", () => {
     expect(native("pr reply T1").tool).toBe("pr_reply");
   });
