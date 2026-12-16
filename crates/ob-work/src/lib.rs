@@ -7,14 +7,22 @@
 use std::io::Write;
 
 use ob_cli::Env;
+use ob_cli::GitCli;
 
 pub mod ahead;
 pub mod git;
 pub mod phase;
+pub mod skill;
 pub mod whoami;
 
 /// The commands served here, as the leading words `ob` routes on.
-pub const ROUTES: &[&[&str]] = &[&["whoami"], &["phase"], &["ahead"]];
+pub const ROUTES: &[&[&str]] = &[
+    &["whoami"],
+    &["phase"],
+    &["ahead"],
+    &["prereqs"],
+    &["skill"],
+];
 
 /// How a command ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +48,12 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Exit {
         ["whoami"] => whoami::run(env, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
+        ["prereqs"] => {
+            skill::Host::from_process().map_or(Exit::Fallback, |host| skill::prereqs(&host, io))
+        }
+        ["skill", rest @ ..] => skill::Host::from_process().map_or(Exit::Fallback, |host| {
+            skill::begin(env, &GitCli, &host, rest, io)
+        }),
         _ => Exit::Fallback,
     }
 }
@@ -62,7 +76,8 @@ mod tests {
             err: &mut err,
         };
 
-        for route in ROUTES {
+        // prereqs reads the machine's skills folders, so its answer is not fixed
+        for route in ROUTES.iter().filter(|r| **r != ["prereqs"]) {
             let args: Vec<String> = route.iter().map(|w| (*w).to_owned()).collect();
 
             assert_eq!(run(&env, &args, &mut io), Exit::Fallback, "{route:?}");
