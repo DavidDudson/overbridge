@@ -1,9 +1,9 @@
 //! `overbridge worklist show`: the ranked work list a Claude reads, from the cache `worklist.json`.
 //!
 //! The twin of `rank` in `src/pm/worklist.ts` and `showWorklist` in `src/worklist-run.ts`. Anything TypeScript derives more
-//! from than this reads is left to it: a key that is not ASCII (JavaScript compares UTF-16 units), a registered repo
-//! whose committed config this cannot judge, a non-ASCII remote under a root `owners` layer.
+//! from than this reads is left to it: a registered repo whose committed config this cannot judge.
 
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -12,11 +12,12 @@ use serde_json::Value;
 
 use crate::env::Env;
 use crate::git::Git;
+use crate::js_text::cmp_utf16;
 
 const STATUSES: [&str; 4] = ["todo", "in-progress", "blocked", "done"];
 
 /// One cached work row.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Row {
     pub repo: String,
     pub repos: Option<Vec<String>>,
@@ -26,7 +27,7 @@ pub struct Row {
     pub labels: Vec<String>,
     pub blocked_by: Vec<String>,
     pub parent: Option<String>,
-    pub priority: Option<i64>,
+    pub priority: Option<f64>,
     pub kind: Option<String>,
     pub updated_at: String,
 }
@@ -88,7 +89,7 @@ fn row_of(value: &Value) -> Option<Row> {
     let text = |key_k: &str| opts.get(key_k)?.as_str().map(str::to_owned);
     let status = text("status").filter(|state| STATUSES.contains(&state.as_str()))?;
 
-    let priority = optional(opts.get("priority"), Value::as_i64).ok()?;
+    let priority = optional(opts.get("priority"), Value::as_f64).ok()?;
 
     for key_k in ["parent", "epic", "epicTitle", "type"] {
         optional(opts.get(key_k), |state| state.as_str().map(str::to_owned)).ok()?;
@@ -115,6 +116,35 @@ fn row_of(value: &Value) -> Option<Row> {
     })
 }
 
+/// Whether `text` holds what `JSON.parse` accepts and `serde_json` does not: a surrogate escape (`\ud800` to `\udfff`, which may
+/// be unpaired) or a number with a three-digit exponent (read as Infinity or 0).
+fn only_javascript_reads(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
+    let surrogate = lower.match_indices("\\ud").any(|(at, _)| {
+        bytes
+            .get(at + 3)
+            .is_some_and(|digit| matches!(digit, b'8'..=b'9' | b'a'..=b'f'))
+    });
+    let exponent = bytes.iter().enumerate().any(|(at, byte)| {
+        let digits = bytes
+            .get(at + 1..)
+            .unwrap_or_default()
+            .iter()
+            .skip_while(|sign| matches!(sign, b'+' | b'-'))
+            .take_while(|digit| digit.is_ascii_digit())
+            .count();
+        let after_digit = at
+            .checked_sub(1)
+            .and_then(|prev| bytes.get(prev))
+            .is_some_and(u8::is_ascii_digit);
+
+        *byte == b'e' && after_digit && digits >= 3
+    });
+
+    surrogate || exponent
+}
+
 /// The cache: its valid rows and its notes; empty for a missing or unusable file. None when a row is not one this
 /// reads the same way as TypeScript.
 fn read_cache(path: &Path) -> Option<(Vec<Row>, Vec<String>)> {
@@ -122,7 +152,13 @@ fn read_cache(path: &Path) -> Option<(Vec<Row>, Vec<String>)> {
         return Some((Vec::new(), Vec::new()));
     };
     let Ok(Value::Object(opts)) = serde_json::from_str::<Value>(&text) else {
-        return Some((Vec::new(), Vec::new()));
+        // JSON.parse reads a lone surrogate escape and an out-of-range number (Infinity) that serde_json refuses; the
+        // file is then a cache TypeScript ranks and this cannot hold
+        return if only_javascript_reads(&text) {
+            None
+        } else {
+            Some((Vec::new(), Vec::new()))
+        };
     };
     let (Some(Value::Array(rows)), Some(Value::Array(notes))) =
         (opts.get("rows"), opts.get("notes"))
@@ -136,14 +172,6 @@ fn read_cache(path: &Path) -> Option<(Vec<Row>, Vec<String>)> {
     let mut kept = Vec::new();
 
     for result in rows {
-        // a priority that is not an i64 (a float) is a valid row this cannot hold; leave the cache to TypeScript
-        if result
-            .get("priority")
-            .is_some_and(|pred| pred.is_number() && !pred.is_i64())
-        {
-            return None;
-        }
-
         kept.extend(row_of(result));
     }
 
@@ -323,7 +351,7 @@ struct Scored {
     row: Row,
     key: String,
     ready: bool,
-    prio: i64,
+    prio: f64,
     class_rank: usize,
     unblocks: usize,
     parent_busy: bool,
@@ -338,33 +366,33 @@ struct Ranked {
     reasons: Vec<String>,
 }
 
-fn priority_of(labels: &[String]) -> i64 {
-    let mut best = 9;
+fn priority_of(labels: &[String]) -> f64 {
+    let mut best = 9.0;
 
     for raw in labels {
         let line = raw.to_lowercase();
         let count = match line.as_str() {
-            "p0" => Some(0),
-            "p1" => Some(1),
-            "p2" => Some(2),
-            "p3" => Some(3),
+            "p0" => Some(0.0),
+            "p1" => Some(1.0),
+            "p2" => Some(2.0),
+            "p3" => Some(3.0),
             _ => {
                 let rest = line
                     .strip_prefix("priority")
                     .map(|result| result.trim_start_matches([':', '/', ' ', '-']));
 
                 match rest {
-                    Some("critical") => Some(0),
-                    Some("high") => Some(1),
-                    Some("medium") => Some(2),
-                    Some("low") => Some(3),
+                    Some("critical") => Some(0.0),
+                    Some("high") => Some(1.0),
+                    Some("medium") => Some(2.0),
+                    Some("low") => Some(3.0),
                     _ => None,
                 }
             }
         };
 
         if let Some(count) = count {
-            best = best.min(count);
+            best = f64::min(best, count);
         }
     }
 
@@ -413,8 +441,8 @@ fn rank(rows: &[Row], class_of: &dyn Fn(&Row) -> Option<Class>) -> Vec<Ranked> {
             };
             let mut reasons = vec![first.to_owned()];
 
-            if prio < 9 {
-                reasons.push(format!("priority p{prio}"));
+            if prio < 9.0 {
+                reasons.push(format!("priority p{}", crate::js_text::number(prio)));
             }
 
             if let Some(ch) = &class {
@@ -443,15 +471,20 @@ fn rank(rows: &[Row], class_of: &dyn Fn(&Row) -> Option<Class>) -> Vec<Ranked> {
         .collect();
 
     scored.sort_by(|arg, second| {
+        // rows are finite (JSON has no NaN or Infinity), so a total order is a partial one here
         second
             .ready
             .cmp(&arg.ready)
-            .then(arg.prio.cmp(&second.prio))
+            .then(
+                arg.prio
+                    .partial_cmp(&second.prio)
+                    .unwrap_or(Ordering::Equal),
+            )
             .then(arg.class_rank.cmp(&second.class_rank))
             .then(second.unblocks.cmp(&arg.unblocks))
             .then(second.parent_busy.cmp(&arg.parent_busy))
-            .then_with(|| arg.row.updated_at.cmp(&second.row.updated_at))
-            .then_with(|| arg.key.cmp(&second.key))
+            .then_with(|| cmp_utf16(&arg.row.updated_at, &second.row.updated_at))
+            .then_with(|| cmp_utf16(&arg.key, &second.key))
     });
 
     scored
@@ -467,23 +500,10 @@ fn rank(rows: &[Row], class_of: &dyn Fn(&Row) -> Option<Class>) -> Vec<Ranked> {
         .collect()
 }
 
-/// `overbridge worklist show`: the text TypeScript prints, or None to leave it to TypeScript.
-pub fn show(env: &Env, git: &dyn Git, args: &[&str]) -> Option<String> {
-    if !args.is_empty() {
-        return None;
-    }
-
+/// `overbridge worklist show`: the text TypeScript prints, or None to leave it to TypeScript. It reads no flag, as in
+/// TypeScript, so the caller drops whatever follows `show`.
+pub fn show(env: &Env, git: &dyn Git) -> Option<String> {
     let (rows, notes) = read_cache(&env.meta().join("worklist.json"))?;
-    let ascii = rows.iter().all(|result| {
-        result.key().is_ascii()
-            && result.updated_at.is_ascii()
-            && result.blocked_by.iter().all(|second| second.is_ascii())
-    });
-
-    if !ascii {
-        return None;
-    }
-
     let names: HashSet<String> = rows
         .iter()
         .flat_map(|result| result.repos().into_iter().map(str::to_owned))
@@ -602,7 +622,7 @@ mod tests {
         let config = "version: 1\ncheck-queue:\n  priority-rules:\n    - priority: low\n      label: ^slow$\n";
 
         assert_eq!(
-            show(&env, &Fake(config), &[]),
+            show(&env, &Fake(config)),
             Some(
                 "1\tready\tapp#2\tplain\tready, class normal\n2\tready\tapp#1\tslow one\tready, class low\n"
                     .to_owned()
@@ -621,7 +641,7 @@ mod tests {
         let config = "version: 1\ncheck-queue:\n  priority-rules:\n    - priority: low\n      label: ^slow$\n";
 
         assert_eq!(
-            show(&env, &Fake(config), &[]),
+            show(&env, &Fake(config)),
             Some(
                 "1\tready\tapp#1\tplain\tready, class normal\n2\tready\tapp#1\tslow one\tready, class low\n"
                     .to_owned()
@@ -634,7 +654,7 @@ mod tests {
         let (_d, env) = root("not json");
 
         assert_eq!(
-            show(&env, &Fake(""), &[]),
+            show(&env, &Fake("")),
             Some("nothing assigned to you\n".to_owned())
         );
     }
@@ -644,6 +664,36 @@ mod tests {
         let (_d, env) = root(ROWS);
         let config = "version: 1\ncheck-queue:\n  priority-rules:\n    - priority: low\n      label: \"(\"\n";
 
-        assert_eq!(show(&env, &Fake(config), &[]), None);
+        assert_eq!(show(&env, &Fake(config)), None);
+    }
+
+    #[test]
+    fn a_cache_only_javascript_reads_is_left_to_typescript() {
+        for text in [
+            r#"{"rows":[{"repo":"app","id":"\ud800","title":"t","url":"u","status":"todo","labels":[],"blockedBy":[],"updatedAt":"x"}],"notes":[]}"#,
+            r#"{"rows":[{"repo":"app","id":"1","title":"t","url":"u","status":"todo","labels":[],"blockedBy":[],"updatedAt":"x","priority":1e999}],"notes":[]}"#,
+        ] {
+            let (_dir, env) = root(text);
+
+            assert_eq!(show(&env, &Fake("")), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_float_priority_outranks_a_label_and_prints_as_javascript() {
+        let (_dir, env) = root(
+            r#"{"rows":[
+            {"repo":"app","id":"1","title":"label p1","url":"u","status":"todo","labels":["p1"],"blockedBy":[],"updatedAt":"2026-01-01"},
+            {"repo":"app","id":"2","title":"half","url":"u","status":"todo","labels":[],"blockedBy":[],"priority":0.5,"updatedAt":"2026-01-02"}
+        ],"notes":[]}"#,
+        );
+
+        assert_eq!(
+            show(&env, &Fake("")),
+            Some(
+                "1\tready\tapp#2\thalf\tready, priority p0.5, class normal\n2\tready\tapp#1\tlabel p1\tready, priority p1, class normal\n"
+                    .to_owned()
+            )
+        );
     }
 }

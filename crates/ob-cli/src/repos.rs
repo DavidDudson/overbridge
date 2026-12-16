@@ -46,9 +46,6 @@ pub fn owner_of(env: &Env, layers: &RootLayers, repo: &str) -> Option<Option<Str
         return Some(None);
     };
 
-    if !url.is_ascii() {
-        return None;
-    }
     let re = Regex::new(r"github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$").ok()?;
     let slug = re
         .find(url)
@@ -183,16 +180,21 @@ mod tests {
     }
 
     #[test]
-    fn a_non_ascii_remote_is_left_to_typescript() {
+    fn a_non_ascii_remote_reads_as_javascript_does() {
         let dir = tempfile::tempdir().unwrap();
         let layers = layers_with_owner(dir.path());
         std::fs::write(
             dir.path().join("repos.toml"),
-            "[repos.a]\nurl = \"git@github.com:acm\u{e9}/a.git\"\n",
+            "[repos.a]\nurl = \"git@github.com:acm\u{e9}/a.git\"\n[repos.b]\nurl = \"https://ex\u{e4}mple.com/mirror/github.com/Acme/b.git\"\n",
         )
         .unwrap();
 
-        assert_eq!(owner_of(&env(dir.path()), &layers, "a"), None);
+        // `\w` is ASCII in JavaScript, so a letter like é ends the slug and nothing matches
+        assert_eq!(owner_of(&env(dir.path()), &layers, "a"), Some(None));
+        assert_eq!(
+            owner_of(&env(dir.path()), &layers, "b"),
+            Some(Some("acme".to_owned()))
+        );
     }
 
     #[test]
