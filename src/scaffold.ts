@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { agentDirOf } from "./layout";
 import { excludeInRepo } from "./git";
-import { MCP_SERVER } from "./native-tools";
+const MCP_SERVER = "overbridge";
 import { ghReposCache, metaDir, ORCHESTRATION_ENV, orchestrationPlansDir, PLANS_DIR, root, scratchEnv, selfCommand, worktreePath, wsDir } from "./paths";
 import { pluginSettings, workspacePluginSettings } from "./plugins";
 import { defaultIde, fileLinkSection } from "./file-links";

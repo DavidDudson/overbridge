@@ -2100,7 +2100,7 @@ the cache and the panel refreshes it every minute (`r` forces one).
 
 Agents call overbridge through tools, not through the Bash tool. `overbridge mcp` is a stdio MCP server (Claude is launched with
 `--mcp-config`, so the tools are `mcp__overbridge__<tool>`, and in a Code Mode REPL `tools.mcp__overbridge__status({all: true})`).
-Each tool is a row of `src/native-tools.ts`: the CLI words it replaces, named arguments, and who may call it (a workspace's agent,
+Each tool is a row of `proto/native-tools.json`: the CLI words it replaces, named arguments, and who may call it (a workspace's agent,
 the orchestrator, or either). A call builds the CLI's argv from the arguments and runs it as a child with the agent's environment, so there is no
 shell to quote for (a `'` or backtick in a `send` text or a `start` prompt is just text), the result is the CLI's JSON compacted, and the
 authority is the Bash call's: the user-only commands (`new`, `up`, `review post`, `watch wake`, `config set`, `mods`) have no tool.

@@ -1,6 +1,6 @@
 //! The guard's `native-tools` rule: an `overbridge` call in Bash that has a native tool is refused or advised, naming the tool call that
-//! replaces it. Port of `nativeVerdict`, `adviceFor`, `specFor` and `toArgs` in `src/native-tools.ts`. The table is
-//! `proto/native-tools.json`, written from the TypeScript one by `overbridge native-tools json` (`test/native-tools-cmd.test.ts` fails when it is stale), so the two cannot drift.
+//! replaces it. Port of `nativeVerdict`, `adviceFor`, `specFor` and `toArgs` of the removed `src/native-tools.ts`. The table is
+//! `proto/native-tools.json`, frozen from the removed TypeScript table and edited by hand.
 
 use std::sync::LazyLock;
 

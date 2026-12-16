@@ -1326,20 +1326,6 @@ async function runCommand(argv: string[]): Promise<number> {
       return cmd.check(positionals[0], rest.slice(cut + 1), values.ws, timeoutSeconds, !!values.force, undefined, !!values.fresh, view);
     }
 
-    case "native-tools": {
-      const { nativeToolsCommand } = await import("./native-tools-cmd");
-
-      return nativeToolsCommand(rest, (hours) => {
-        const ob = process.env.OVERBRIDGE_OB || Bun.which("ob");
-
-        if (!ob) throw new OverbridgeError("native-tools coverage reads `ob history`: set OVERBRIDGE_OB or put ob on PATH");
-
-        const r = Bun.spawnSync({ cmd: [ob, "history", "--by", "commands", "--hours", String(hours), "--json"], stdout: "pipe", stderr: "inherit" });
-
-        return r.stdout.toString();
-      });
-    }
-
     case "mcp": {
       const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
 

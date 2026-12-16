@@ -10,7 +10,9 @@ import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
 import { type CodeRabbitConfig, DEFAULT_CODERABBIT, flagProblem, MAX_CODERABBIT_TIMEOUT_SECONDS } from "./coderabbit";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
 import { defaultLogConfig, isLogLevel, LOG_LEVELS, type LogConfig, parseAge, parseBytes, parseCount } from "./log";
-import { NATIVE_MODES, type NativeMode } from "./native-tools";
+export const NATIVE_MODES = ["off", "nudge", "ban"] as const;
+
+export type NativeMode = (typeof NATIVE_MODES)[number];
 import { repoOf, root, worktreePath } from "./paths";
 import { defaultPreCommit, type PreCommitConfig } from "./pre-commit";
 import { programVerdict } from "./request-policy";
