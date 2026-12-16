@@ -95,7 +95,7 @@ fn mcp_is_served_in_rust() -> Res {
     Ok(())
 }
 
-/// A root whose `.overbridge` is the history golden meta folder, .
+/// A root whose `.overbridge` is the history golden meta folder.
 fn history_root() -> Result<tempfile::TempDir, Box<dyn Error>> {
     let dir = temp_dir()?;
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ob-history/tests/golden");

@@ -77,7 +77,8 @@ describe("the Rust MCP server", () => {
       expect(JSON.parse(mcpConfig()).mcpServers).toEqual({});
     } finally {
       delete process.env.OVERBRIDGE_OB;
-      process.env.PATH = savedPath;
+      if (savedPath === undefined) delete process.env.PATH;
+      else process.env.PATH = savedPath;
     }
   });
 });

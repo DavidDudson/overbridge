@@ -31,7 +31,7 @@ export const ALLOWED_COMMANDS = [
 
 /**
  * The Rust `ob` binary that serves the tool server: `OVERBRIDGE_OB`, else `ob` on `PATH`. Undefined when no binary is installed:
- * there is no TypeScript tool server any more, so the agent then has no overbridge tools.
+ * there is no TypeScript tool server, so the agent then has no overbridge tools.
  */
 export function rustMcpBin(env: Record<string, string | undefined> = process.env): string | undefined {
   return env.OVERBRIDGE_OB || Bun.which("ob", { PATH: env.PATH }) || undefined;

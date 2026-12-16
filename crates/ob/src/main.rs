@@ -32,7 +32,6 @@ fn main() -> Result<()> {
         std::process::exit(code);
     }
 
-    // history is always native
     if let Some(code) = history(&args) {
         std::process::exit(code);
     }
