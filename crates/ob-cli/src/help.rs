@@ -10,6 +10,7 @@ const HELP: &str = include_str!("../tests/golden/help.txt");
 const EXTERNAL_PREFIX: &str = "overbridge-";
 
 /// The help text: the command list, then the `overbridge-<name>` executables found on `path`.
+#[must_use]
 pub fn text(path: &str) -> String {
     let names = external_names(path);
     let mut out = HELP.to_owned();

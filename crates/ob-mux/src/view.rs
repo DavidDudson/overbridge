@@ -26,6 +26,7 @@ pub struct MuxView {
     pub at_ms: i64,
 }
 
+#[must_use]
 pub fn view_path(dir: &Path) -> PathBuf {
     dir.join("mux-view.json")
 }
@@ -109,12 +110,14 @@ pub fn read_view(dir: &Path, mux: &dyn Mux, now_ms: i64) -> MuxView {
 }
 
 /// True when `tab` is the focused tab, or when the multiplexer could not say, so a pane never goes quiet by mistake.
+#[must_use]
 pub fn is_focused(tab: &str, view: &MuxView) -> bool {
     view.focused.as_deref().is_none_or(|focused| focused == tab)
 }
 
 /// Whether a poll tick should do its full work: always on the focused tab, every [`HIDDEN_POLL_MS`] on a hidden one. A
 /// hidden pane that holds a live event stream (`live`) does not poll at all.
+#[must_use]
 pub fn should_poll(
     tab: &str,
     view: &MuxView,

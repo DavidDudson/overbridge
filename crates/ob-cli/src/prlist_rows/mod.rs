@@ -80,6 +80,7 @@ fn field(name: &str, value: &str) -> [String; 2] {
 }
 
 /// `searchQuery`: your open PRs, narrowed to `orgs`.
+#[must_use]
 pub fn search_query(orgs: &[String]) -> String {
     let mut words = vec!["is:pr".to_owned(), "is:open".into(), "author:@me".into()];
 
@@ -106,6 +107,7 @@ fn merged_query(orgs: &[String], now: i64) -> Option<String> {
 }
 
 /// `graphqlCommand`: the search for up to `page_size` open PRs' ids, plus the recent merges.
+#[must_use]
 pub fn search_command(orgs: &[String], page_size: usize, now: i64) -> Option<Vec<String>> {
     let query = format!(
         "query($q:String!,$m:String!){{search(query:$q,type:ISSUE,first:{page_size}){{nodes{{...on PullRequest{{id}}}}}} recent:search(query:$m,type:ISSUE,first:{MERGED_PAGE_SIZE}){{nodes{{...on PullRequest{{number url title state updatedAt mergedAt author{{login}} repository{{nameWithOwner}}}}}}}}}}"
@@ -120,6 +122,7 @@ pub fn search_command(orgs: &[String], page_size: usize, now: i64) -> Option<Vec
 }
 
 /// `detailCommand`: the details of the PRs with `ids`.
+#[must_use]
 pub fn detail_command(ids: &[String]) -> Vec<String> {
     let query = format!(
         "query($ids:[ID!]!){{nodes(ids:$ids){{...on PullRequest{{...F number author{{login}} reviewDecision isInMergeQueue autoMergeRequest{{enabledAt}} repository{{nameWithOwner}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}}}}}}}} {PR_FRAGMENT}"
@@ -136,6 +139,7 @@ pub fn detail_command(ids: &[String]) -> Vec<String> {
 }
 
 /// `probeCommand`.
+#[must_use]
 pub fn probe_command(quote: &str) -> Vec<String> {
     let mut args = Vec::new();
 
@@ -146,6 +150,7 @@ pub fn probe_command(quote: &str) -> Vec<String> {
 }
 
 /// `reviewCommand`: one search of up to `page_size` review requests.
+#[must_use]
 pub fn review_command(login: &str, org: Option<&str>, page_size: usize) -> Vec<String> {
     let query = format!(
         "query($q: String!) {{ search(query: $q, type: ISSUE, first: {page_size}) {{ nodes {{ ... on PullRequest {{{REVIEW_FIELDS} }} }} }} }}"
@@ -167,11 +172,13 @@ pub fn review_search(login: &str, org: Option<&str>) -> String {
 }
 
 /// `pageSizeFor`.
+#[must_use]
 pub fn page_size_for(count: usize) -> usize {
     MAX_PAGE_SIZE.min(1.max(count + PAGE_HEADROOM))
 }
 
 /// `new Date(ms).toISOString()`; none for a year JavaScript writes with a sign.
+#[must_use]
 pub fn iso(ms: i64) -> Option<String> {
     let days = ms.div_euclid(86_400_000);
     let rest = ms.rem_euclid(86_400_000);
@@ -432,6 +439,7 @@ fn is_plain_time(string: &str) -> bool {
 }
 
 /// A key JavaScript lists before the others (an array index).
+#[must_use]
 pub fn is_index(key_k: &str) -> bool {
     !key_k.is_empty()
         && key_k.bytes().all(|byte| byte.is_ascii_digit())

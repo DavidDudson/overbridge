@@ -57,6 +57,7 @@ pub struct Numstat {
 }
 
 /// Reads `git diff --numstat` output. A line that is not `<n|-><TAB><n|-><TAB>...` is skipped.
+#[must_use]
 pub fn parse_numstat(text: &str) -> Numstat {
     let mut total = Numstat::default();
 

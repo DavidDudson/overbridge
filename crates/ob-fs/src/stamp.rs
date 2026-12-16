@@ -17,6 +17,7 @@ pub struct Stamp {
 
 impl Stamp {
     /// The stamp of `path`, or `None` when it cannot be read.
+    #[must_use]
     pub fn of(path: &Path) -> Option<Self> {
         fs::metadata(path).ok().map(|meta| Self {
             mtime_sec: meta.mtime(),

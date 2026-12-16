@@ -49,6 +49,7 @@ impl SourceFile {
     }
 
     /// True when the line above `item_line` is `// arch-allow(<rule>): <reason>`.
+    #[must_use]
     pub fn allowed(&self, rule: &str, item_line: usize) -> bool {
         item_line
             .checked_sub(2)
@@ -60,16 +61,19 @@ impl SourceFile {
     }
 
     /// The file's text.
+    #[must_use]
     pub fn text(&self) -> &str {
         &self.text
     }
 
     /// How many lines the file has.
+    #[must_use]
     pub fn line_count(&self) -> usize {
         self.text.lines().count()
     }
 
     /// How many `// arch-allow(...)` escapes the file holds.
+    #[must_use]
     pub fn allow_count(&self) -> usize {
         self.text
             .lines()
@@ -79,6 +83,7 @@ impl SourceFile {
 }
 
 /// The 1-based start line of a span.
+#[must_use]
 pub fn line(span: Span) -> usize {
     span.start().line
 }
@@ -89,11 +94,13 @@ pub fn line_of(node: &impl Spanned) -> usize {
 }
 
 /// `pub`, not `pub(crate)` or private.
+#[must_use]
 pub const fn is_pub(vis: &Visibility) -> bool {
     matches!(vis, Visibility::Public(_))
 }
 
 /// `#[cfg(test)]`.
+#[must_use]
 pub fn is_cfg_test(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attr| {
         attr.path().is_ident("cfg")
@@ -102,6 +109,7 @@ pub fn is_cfg_test(attrs: &[Attribute]) -> bool {
 }
 
 /// The last path segment of a type, `Foo` for `a::b::Foo<T>`.
+#[must_use]
 pub fn type_name(ty: &Type) -> Option<String> {
     match ty {
         Type::Path(path) => path

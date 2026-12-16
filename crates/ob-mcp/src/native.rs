@@ -17,6 +17,7 @@ pub const NATIVE_VAR: &str = "OVERBRIDGE_MCP_NATIVE";
 pub const DEFAULT_NATIVE: &str = "history,status,config,repo";
 
 /// The commands the variable names (or the default when unset).
+#[must_use]
 pub fn enabled(var: Option<&str>) -> Vec<String> {
     var.unwrap_or(DEFAULT_NATIVE)
         .split(',')
@@ -35,6 +36,7 @@ pub struct NativeExec {
 }
 
 impl NativeExec {
+    #[must_use]
     pub fn new(meta: Option<PathBuf>, commands: Vec<String>, fallback: Box<dyn Exec>) -> Self {
         Self {
             meta,

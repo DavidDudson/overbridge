@@ -420,6 +420,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
 
     /// Drop what a write may have changed: `numbers` are forgotten, and with none every open PR's live state is marked
     /// stale. Returns how many entries it touched.
+    #[must_use]
     pub fn invalidate(&self, repo: &str, numbers: &[u64]) -> usize {
         let mut state = self.lock();
         let mut touched = 0;

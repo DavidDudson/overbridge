@@ -80,6 +80,7 @@ pub struct Reaper {
 }
 
 impl Reaper {
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }

@@ -23,6 +23,7 @@ pub enum Json {
 
 impl Json {
     /// The value of `key` when this is an object.
+    #[must_use]
     pub fn get(&self, key: &str) -> Option<&Self> {
         match self {
             Self::Obj(fields) => fields
@@ -34,6 +35,7 @@ impl Json {
     }
 
     /// The text when this is a string.
+    #[must_use]
     pub fn as_str(&self) -> Option<&str> {
         match self {
             Self::Str(src) => Some(src),
@@ -42,6 +44,7 @@ impl Json {
     }
 
     /// The fields when this is an object.
+    #[must_use]
     pub fn fields(&self) -> Option<&[(String, Self)]> {
         match self {
             Self::Obj(fields) => Some(fields),
@@ -50,6 +53,7 @@ impl Json {
     }
 
     /// `JSON.stringify(self, null, 2)`.
+    #[must_use]
     pub fn pretty(&self) -> String {
         let mut out = String::new();
         self.write(0, &mut out);
@@ -100,6 +104,7 @@ fn quoted(src: &str) -> String {
 }
 
 /// Parse `text`; None for malformed JSON or a value this cannot print back as JavaScript does.
+#[must_use]
 pub fn parse(text: &str) -> Option<Json> {
     let mut path = Parser {
         bytes: text.as_bytes(),

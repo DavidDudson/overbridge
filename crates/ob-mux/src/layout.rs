@@ -52,6 +52,7 @@ fn word(pane: &PaneSpec) -> String {
     clippy::fn_params_excessive_bools,
     reason = "the two flags are independent tmux options"
 )]
+#[must_use]
 pub fn tab_open(session: &str, tab: &TabSpec, first: bool, print_id: bool) -> TmuxCommand {
     let id: &[&str] = if print_id {
         &["-P", "-F", "#{window_id}"]
@@ -102,6 +103,7 @@ fn titled(win: &str, pane: &PaneSpec) -> Vec<TmuxCommand> {
 }
 
 /// The commands that fill the window `win` (an id or index, never a name) after `tab_open`.
+#[must_use]
 pub fn tab_fill(win: &str, tab: &TabSpec) -> Vec<TmuxCommand> {
     let mut out = vec![title(win, &tab.main)];
     out.extend(titled(win, &tab.main));

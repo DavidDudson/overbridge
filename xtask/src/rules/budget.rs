@@ -12,6 +12,7 @@ use crate::source::SourceFile;
 pub const RULE: &str = "expect-budget";
 
 /// Escapes in one file: `#[expect(...)]` attributes plus `// arch-allow(...)` comments.
+#[must_use]
 pub fn count(file: &SourceFile) -> usize {
     struct Counter(usize);
     impl<'ast> Visit<'ast> for Counter {
@@ -27,6 +28,7 @@ pub fn count(file: &SourceFile) -> usize {
 }
 
 /// Compares a crate's total against its budget; `manifest` is where the finding is reported.
+#[must_use]
 pub fn check(
     krate: &str,
     manifest: &str,

@@ -6,6 +6,7 @@ fn width(text: &str) -> usize {
 }
 
 /// `header` and `rows` padded to their column widths, two spaces apart, each line trimmed at the end.
+#[must_use]
 pub fn render(header: &[&str], rows: &[Vec<String>]) -> String {
     let all: Vec<Vec<&str>> = std::iter::once(header.to_vec())
         .chain(

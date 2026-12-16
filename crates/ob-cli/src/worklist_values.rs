@@ -23,6 +23,7 @@ pub struct Values {
 }
 
 impl Values {
+    #[must_use]
     pub fn new(meta: &Path) -> Self {
         Self {
             path: meta.join("values.json"),

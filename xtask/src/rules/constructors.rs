@@ -15,6 +15,7 @@ pub const FALLIBLE_NEW: &str = "fallible-new";
 pub const CONVERSION_FN: &str = "conversion-fn";
 
 /// Runs both rules over every file of one crate (the fallible set is crate-wide).
+#[must_use]
 pub fn check(files: &[SourceFile]) -> Vec<Violation> {
     let mut fallible = Collect(BTreeSet::new());
     for file in files {

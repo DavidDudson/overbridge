@@ -31,6 +31,7 @@ pub struct Stats {
 
 impl Stats {
     /// What hid the rest, per kind, in the order the kinds first appeared.
+    #[must_use]
     pub fn hidden(&self) -> Vec<(Noise, HiddenStats)> {
         self.hidden
             .iter()
@@ -117,6 +118,7 @@ const fn plural(name: usize) -> &'static str {
 }
 
 /// `overbridge diff --focused --stats`: the numbers behind the mini diff.
+#[must_use]
 pub fn render_stats(text: &Stats) -> String {
     let mut rows = vec![
         format!(

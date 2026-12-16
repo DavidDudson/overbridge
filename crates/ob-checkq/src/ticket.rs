@@ -47,16 +47,19 @@ pub struct Ticket {
 }
 
 impl Ticket {
+    #[must_use]
     pub const fn is_running(&self) -> bool {
         self.run_pid.is_some()
     }
 
+    #[must_use]
     pub fn is_heavy(&self) -> bool {
         self.heavy == Some(true)
     }
 }
 
 /// Zero-padded so the file names sort in queue order.
+#[must_use]
 pub fn ticket_name(item: &Ticket) -> String {
     format!("{:015}-{}.json", item.queued_at_ms, item.pid)
 }
@@ -70,6 +73,7 @@ const CLASS_SPAN_MS: f64 = 1e14;
     clippy::cast_precision_loss,
     reason = "the TypeScript side computes the same key in f64"
 )]
+#[must_use]
 pub fn default_key(rank: u32, queued_at_ms: i64) -> f64 {
     f64::from(rank).mul_add(CLASS_SPAN_MS, queued_at_ms as f64)
 }
@@ -78,6 +82,7 @@ pub fn default_key(rank: u32, queued_at_ms: i64) -> f64 {
 pub const OVERRIDES_FILE: &str = "order.state";
 
 /// The overrides for sorting; none when the file is missing or unreadable, so a bad file only loses manual moves.
+#[must_use]
 pub fn read_overrides(dir: &Path) -> QueueOverrides {
     let parsed = std::fs::read_to_string(dir.join(OVERRIDES_FILE))
         .ok()
@@ -98,6 +103,7 @@ pub fn read_overrides(dir: &Path) -> QueueOverrides {
 }
 
 /// Queue order by time alone, as an older overbridge sorts.
+#[must_use]
 pub fn by_queue_order(left: &Ticket, right: &Ticket) -> Ordering {
     left.queued_at_ms
         .cmp(&right.queued_at_ms)
@@ -105,6 +111,7 @@ pub fn by_queue_order(left: &Ticket, right: &Ticket) -> Ordering {
 }
 
 /// A ticket's place in the queue: the view's override, else its class rank and when it was queued.
+#[must_use]
 pub fn ticket_key(item: &Ticket, overrides: &QueueOverrides) -> f64 {
     overrides
         .get(&ticket_name(item))
@@ -122,6 +129,7 @@ pub enum Comparator<'a> {
 }
 
 impl Comparator<'_> {
+    #[must_use]
     pub fn compare(self, left: &Ticket, right: &Ticket) -> Ordering {
         match self {
             Self::ByQueueOrder => by_queue_order(left, right),
@@ -143,6 +151,7 @@ impl Comparator<'_> {
 
 /// While a ticket with no `rank` (an older overbridge) is queued, every process sorts by time; two orders at once
 /// would leave each waiting on the other.
+#[must_use]
 pub fn comparator_for<'a>(tickets: &[Ticket], overrides: &'a QueueOverrides) -> Comparator<'a> {
     if tickets.iter().any(|item| item.rank.is_none()) {
         Comparator::ByQueueOrder
@@ -152,6 +161,7 @@ pub fn comparator_for<'a>(tickets: &[Ticket], overrides: &'a QueueOverrides) -> 
 }
 
 /// The live tickets that sort ahead of `me`.
+#[must_use]
 pub fn ahead_of<'a>(me: &Ticket, live: &'a [Ticket], cmp: Comparator<'_>) -> Vec<&'a Ticket> {
     live.iter()
         .filter(|item| cmp.compare(item, me) == Ordering::Less)
@@ -160,6 +170,7 @@ pub fn ahead_of<'a>(me: &Ticket, live: &'a [Ticket], cmp: Comparator<'_>) -> Vec
 
 /// The tickets ahead that `me` waits for: a light ticket skips heavy ones that wait on a full heavy slot, never one
 /// that could start, so lights cannot starve it.
+#[must_use]
 pub fn blockers_of<'a>(
     me: &Ticket,
     live: &'a [Ticket],

@@ -66,6 +66,7 @@ fn absorb_blocks(input: &[u8], state: &mut [u64; 3]) -> usize {
 }
 
 /// Wyhash (final version 4) of `input` with seed 0.
+#[must_use]
 pub fn wyhash(input: &[u8]) -> u64 {
     let length = input.len();
     let start = mix(SECRET[0], SECRET[1]);
@@ -125,6 +126,7 @@ fn base36(mut value: u64) -> String {
 }
 
 /// `Bun.hash(text).toString(36)`.
+#[must_use]
 pub fn token_hash(text: &str) -> String {
     base36(wyhash(text.as_bytes()))
 }

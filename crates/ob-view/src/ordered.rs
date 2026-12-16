@@ -22,6 +22,7 @@ impl<Elem> Ordered<Elem> {
     }
 
     /// Whether the object had no keys.
+    #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

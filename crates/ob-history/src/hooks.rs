@@ -46,6 +46,7 @@ impl<'de: 'a, 'a> Deserialize<'de> for Stages<'a> {
 }
 
 /// The part of a run that took longest: `boot`, a named stage, or `other` for time no stage covers. The first of equals wins.
+#[must_use]
 pub fn dominant_stage(ms: f64, boot: f64, stages: &[(Cow<'_, str>, f64)]) -> (String, f64) {
     let covered: f64 = stages.iter().map(|(_, value)| value).sum();
     let other = (ms - boot - covered).max(0.0);
@@ -198,6 +199,7 @@ impl RunAcc {
     }
 
     /// Rows, slowest p95 first, and the slowest runs.
+    #[must_use]
     pub fn finish(self) -> (Vec<Row>, Vec<Offender>) {
         let mut rows: Vec<Row> = self
             .groups
@@ -261,6 +263,7 @@ impl MissingAcc {
         }
     }
 
+    #[must_use]
     pub fn finish(self) -> MissingPre {
         MissingPre {
             calls: self.ended.len(),
@@ -274,6 +277,7 @@ impl MissingAcc {
 }
 
 /// `850ms`, `1.3s`.
+#[must_use]
 pub fn ms_text(total: f64) -> String {
     if total >= 1000.0 {
         format!("{}s", to_fixed1(total / 1000.0))
@@ -283,6 +287,7 @@ pub fn ms_text(total: f64) -> String {
 }
 
 /// The text of `--by hooks`.
+#[must_use]
 pub fn lines(rows: &[Row], offenders: &[Offender], missing: MissingPre) -> Vec<String> {
     if rows.is_empty() {
         return vec![

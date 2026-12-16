@@ -24,6 +24,7 @@ pub const TRAIT_SIZE: &str = "trait-size";
 pub const MAX_REQUIRED_METHODS: usize = 5;
 
 /// `Deref` on a newtype leaks the whole API of the type it wraps. Checked crate-wide.
+#[must_use]
 pub fn deref_newtype(files: &[SourceFile]) -> Vec<Violation> {
     struct Newtypes(BTreeSet<String>);
     impl<'ast> Visit<'ast> for Newtypes {
@@ -70,6 +71,7 @@ pub fn deref_newtype(files: &[SourceFile]) -> Vec<Violation> {
 }
 
 /// Inherent methods that take `&mut self`: core types are values, so return a new one.
+#[must_use]
 pub fn mut_self(file: &SourceFile) -> Vec<Violation> {
     struct Finder<'a>(&'a SourceFile, Vec<Violation>);
     impl Finder<'_> {
@@ -117,6 +119,7 @@ pub fn mut_self(file: &SourceFile) -> Vec<Violation> {
 }
 
 /// `dyn` in a core crate: core is generic and statically dispatched.
+#[must_use]
 pub fn dyn_in_core(file: &SourceFile) -> Vec<Violation> {
     struct Finder<'a>(&'a SourceFile, Vec<Violation>);
     impl<'ast> Visit<'ast> for Finder<'_> {
@@ -147,6 +150,7 @@ pub const TRAIT_SIZE_STALE: &str = "trait-size-stale";
 
 /// The required-method count of every trait in `files`, keyed `crate::Trait` (the largest wins when two
 /// modules reuse a name).
+#[must_use]
 pub fn trait_sizes(files: &[SourceFile], krate: &str) -> BTreeMap<String, usize> {
     struct Finder<'a>(&'a str, BTreeMap<String, usize>);
     impl<'ast> Visit<'ast> for Finder<'_> {
@@ -173,6 +177,7 @@ pub fn trait_sizes(files: &[SourceFile], krate: &str) -> BTreeMap<String, usize>
 }
 
 /// Every `[trait-size]` entry must match a real trait at exactly its size: a ceiling only goes down.
+#[must_use]
 pub fn trait_ceilings_stale(
     sizes: &BTreeMap<String, usize>,
     limits: &BTreeMap<String, usize>,
@@ -193,6 +198,7 @@ pub fn trait_ceilings_stale(
 
 /// A trait with more than five required methods does more than one job. `limits` holds the ceilings of
 /// existing larger traits, keyed `crate::Trait`.
+#[must_use]
 pub fn trait_size(
     file: &SourceFile,
     krate: &str,

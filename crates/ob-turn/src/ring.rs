@@ -52,6 +52,7 @@ pub struct EndExtra {
     pub files: Option<Vec<TurnFile>>,
 }
 
+#[must_use]
 pub fn ring_path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("turn").join(format!("{ws}.ring.json"))
 }
@@ -89,6 +90,7 @@ fn file_of(item: &Value) -> Option<TurnFile> {
 }
 
 /// The recorded turns in `text`, oldest first; empty when it is not a ring.
+#[must_use]
 pub fn parse_ring(text: &str) -> Vec<RingTurn> {
     let Ok(Value::Array(items)) = serde_json::from_str::<Value>(text) else {
         return Vec::new();
@@ -119,6 +121,7 @@ pub fn parse_ring(text: &str) -> Vec<RingTurn> {
 }
 
 /// The recorded turns, oldest first; empty when none, or when the file cannot be read.
+#[must_use]
 pub fn read_ring(meta: &Path, ws: &str) -> Vec<RingTurn> {
     fs::read(ring_path(meta, ws)).map_or_else(
         |_| Vec::new(),
@@ -136,6 +139,7 @@ fn trees_json(trees: &Trees) -> Value {
 }
 
 impl RingTurn {
+    #[must_use]
     pub fn to_json(&self) -> Value {
         let mut opts = Map::new();
         opts.insert("at".to_owned(), num(self.at));
@@ -177,6 +181,7 @@ pub fn ring_json(ring: &[RingTurn]) -> Value {
 }
 
 /// The ring after a turn began at `at`; a turn that started at the same time replaces the one before (a repeat of the same prompt), and the oldest fall off.
+#[must_use]
 pub fn start_turn(
     ring: &[RingTurn],
     at: f64,
@@ -203,6 +208,7 @@ pub fn start_turn(
 }
 
 /// The ring with the newest turn closed at `end`; a turn already closed stays as it is.
+#[must_use]
 pub fn end_turn(ring: &[RingTurn], end: &Trees, extra: &EndExtra) -> Vec<RingTurn> {
     let last = ring.len().saturating_sub(1);
 
@@ -224,6 +230,7 @@ pub fn end_turn(ring: &[RingTurn], end: &Trees, extra: &EndExtra) -> Vec<RingTur
 }
 
 /// The turn running when `ms` happened: the newest that began at or before it (within the clock skew); `None` when none did.
+#[must_use]
 pub fn turn_at(ring: &[RingTurn], ms: f64) -> Option<&RingTurn> {
     ring.iter()
         .rev()

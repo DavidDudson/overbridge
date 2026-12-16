@@ -518,6 +518,7 @@ pub struct Target {
 
 impl Target {
     /// The `shell` block of the config, when the repo declares one.
+    #[must_use]
     pub fn shell_spec(&self) -> Option<shell::ShellSpec> {
         shell::ShellSpec::from_config(&self.config)
     }
@@ -666,6 +667,7 @@ pub mod shell {
     }
 
     /// Parse NUL-separated `KEY=VALUE` pairs, as `env -0` prints them. Entries without a key are dropped.
+    #[must_use]
     pub fn parse_env0(text: &str) -> EnvVars {
         js_order(text.split('\0').filter_map(|entry| {
             let (key_k, val) = entry.split_once('=')?;
@@ -786,6 +788,7 @@ pub mod shell {
 
     /// The program a shell command starts, skipping leading `VAR=value` assignments; None when it starts with
     /// a shell keyword or builtin, or is empty.
+    #[must_use]
     pub fn leading_program(command: &str) -> Option<&str> {
         let word = js::words(command).find(|writer| !is_assignment(writer))?;
 

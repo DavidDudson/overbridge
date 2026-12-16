@@ -40,11 +40,13 @@ pub fn draft_hold_of(
 }
 
 /// Whether every failing check is also red on the default branch, so no push to the PR fixes them; never for a cut-short check list.
+#[must_use]
 pub fn fails_only_with_main(failing: &[String], checks_cut: bool, main_failing: &[String]) -> bool {
     !checks_cut && !failing.is_empty() && failing.iter().all(|check| main_failing.contains(check))
 }
 
 /// The entry of `red` for `slug`, matched without case.
+#[must_use]
 pub fn main_break_of<'a, Item>(red: &'a BTreeMap<String, Item>, slug: &str) -> Option<&'a Item> {
     red.iter()
         .find(|(key, _)| key.eq_ignore_ascii_case(slug))

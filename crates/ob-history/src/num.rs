@@ -39,6 +39,7 @@ pub fn num(elem: f64) -> serde_json::Value {
 }
 
 /// `Math.round` for non-negative values: halves round up.
+#[must_use]
 pub fn round_js(elem: f64) -> f64 {
     (elem + 0.5).floor()
 }

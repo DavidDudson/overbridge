@@ -21,6 +21,7 @@ pub struct Layer {
 
 impl Stack {
     /// The JSON `status --json` shows: `number` and a layer's `pr` only when set.
+    #[must_use]
     pub fn to_json(&self) -> Value {
         let mut obj = Map::new();
 
@@ -46,12 +47,14 @@ impl Stack {
     }
 
     /// The stack with `branch` as a layer.
+    #[must_use]
     pub fn has(&self, branch: &str) -> bool {
         self.layers.iter().any(|line| line.branch == branch)
     }
 }
 
 /// The stack of `stacks` holding `branch`.
+#[must_use]
 pub fn stack_of<'a>(stacks: &'a [Stack], branch: &str) -> Option<&'a Stack> {
     if branch.is_empty() {
         return None;
@@ -62,6 +65,7 @@ pub fn stack_of<'a>(stacks: &'a [Stack], branch: &str) -> Option<&'a Stack> {
 
 /// Every stack in the catalogs of bare repo `bare`, a stack listed twice once. None when TypeScript must judge:
 /// a catalog or folder that cannot be read, or one whose shape is not the one gh-stack writes.
+#[must_use]
 pub fn read_stacks(bare: &Path) -> Option<Vec<Stack>> {
     let mut all = Vec::new();
 

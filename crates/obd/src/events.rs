@@ -21,6 +21,7 @@ pub const HEARTBEAT_FRAME: &str = ": ping\n\n";
 pub const CONNECTED_FRAME: &str = ": connected\n\n";
 
 /// The first frame of every stream: the GUI schema version, before any `changed`. Same text as `helloFrame()` in `src/gui-model.ts`.
+#[must_use]
 pub fn hello_frame() -> String {
     format!("event: hello\ndata: {{\"schemaVersion\":{SCHEMA_VERSION}}}\n\n")
 }

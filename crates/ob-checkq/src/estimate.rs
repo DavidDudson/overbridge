@@ -25,11 +25,13 @@ pub struct Estimate {
     pub runs: usize,
 }
 
+#[must_use]
 pub fn estimates_file(dir: &Path) -> PathBuf {
     dir.join("check-estimates.json")
 }
 
 /// The store key of a repo's exact (redacted) command.
+#[must_use]
 pub fn estimate_key(repo: &str, redacted_command: &str) -> String {
     format!("cmd {repo} {redacted_command}")
 }
@@ -48,6 +50,7 @@ fn median(values: &[f64]) -> f64 {
 }
 
 /// `store` with `run_ms` appended under the run's key.
+#[must_use]
 pub fn with_run(
     mut store: EstimateStore,
     repo: &str,
@@ -68,6 +71,7 @@ pub fn with_run(
 
 /// The usual run time of exactly this command in `repo`; none before its first run, and for a command too long for its
 /// key to tell it from another that starts the same way.
+#[must_use]
 pub fn estimate_for(store: &EstimateStore, repo: &str, redacted_command: &str) -> Option<Estimate> {
     if redacted_command.chars().count() >= REDACTED_MAX_CHARS {
         return None;
@@ -83,6 +87,7 @@ pub fn estimate_for(store: &EstimateStore, repo: &str, redacted_command: &str) -
 
 /// The store in `dir`; empty when it is missing or unreadable, since estimates are only a hint. Keys with a value that
 /// is not a list of non-negative numbers are dropped.
+#[must_use]
 pub fn read_estimates(dir: &Path) -> EstimateStore {
     let parsed = std::fs::read_to_string(estimates_file(dir))
         .ok()
@@ -238,11 +243,13 @@ pub fn queue_etas(
 }
 
 /// How many checks run at once in the estimate: what runs now, at least one, at most `max_parallel`.
+#[must_use]
 pub fn eta_slots(running_count: usize, max_parallel: Option<usize>) -> usize {
     max_parallel.unwrap_or(usize::MAX).min(running_count.max(1))
 }
 
 /// When the last of `done_ms_list` finishes, or none when any of them is unknown.
+#[must_use]
 pub fn last_done_ms(done_ms_list: &[Option<f64>]) -> Option<f64> {
     done_ms_list
         .iter()
@@ -252,6 +259,7 @@ pub fn last_done_ms(done_ms_list: &[Option<f64>]) -> Option<f64> {
 }
 
 /// `; estimated start in ~2m, run ~3m10s`, with each part only when it is known, or empty when neither is.
+#[must_use]
 pub fn eta_summary(eta: Option<&Eta>) -> String {
     let parts: Vec<String> = eta
         .into_iter()
@@ -278,6 +286,7 @@ pub fn eta_summary(eta: Option<&Eta>) -> String {
     clippy::cast_sign_loss,
     reason = "rounded and clamped to a non-negative whole number of seconds first"
 )]
+#[must_use]
 pub fn format_duration(ms: f64) -> String {
     let secs = (ms / 1000.0).round().max(0.0) as u64;
 

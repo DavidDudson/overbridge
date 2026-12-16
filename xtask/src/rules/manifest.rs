@@ -10,6 +10,7 @@ pub const MACHETE: &str = "machete-comment";
 pub const CLIPPY_COPY: &str = "core-clippy";
 
 /// Every crate must carry `[lints] workspace = true`; there is no per-crate override.
+#[must_use]
 pub fn lints_workspace(path: &str, text: &str) -> Option<Violation> {
     let opted_in = text
         .parse::<toml::Table>()
@@ -26,6 +27,7 @@ pub fn lints_workspace(path: &str, text: &str) -> Option<Violation> {
 }
 
 /// Each entry of `[package.metadata.cargo-machete] ignored` needs a `#` comment on its own line.
+#[must_use]
 pub fn machete_comments(path: &str, text: &str) -> Vec<Violation> {
     let mut out = Vec::new();
     let mut in_section = false;
@@ -65,6 +67,7 @@ pub fn machete_comments(path: &str, text: &str) -> Vec<Violation> {
 
 /// A core crate carries a byte-for-byte copy of the template, because a crate's `clippy.toml` replaces
 /// the root one instead of merging with it. `actual` is `None` when the file is missing.
+#[must_use]
 pub fn core_clippy(path: &str, template: &str, actual: Option<&str>) -> Option<Violation> {
     match actual {
         Some(text) if text == template => None,

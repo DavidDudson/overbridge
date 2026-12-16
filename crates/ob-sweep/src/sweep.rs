@@ -30,6 +30,7 @@ pub enum Verdict {
 }
 
 /// Whether a recorded removal failure still holds the sweep off; an error with no time (an older build's) never does.
+#[must_use]
 pub fn error_holds(workspace: &WorkspaceState, now: u64) -> bool {
     let (Some(_), Some(at)) = (&workspace.remove_error, &workspace.remove_error_at) else {
         return false;
@@ -51,11 +52,13 @@ fn claims(workspace: &WorkspaceState) -> impl Iterator<Item = &ob_proto::state::
 }
 
 /// The workspace holds one claim (a stack's layers share it); a workspace on several repos' branches is left to the user.
+#[must_use]
 pub fn single_claim(workspace: &WorkspaceState) -> bool {
     claims(workspace).count() == 1
 }
 
 /// Every claimed branch has a PR, so the network check is worth making.
+#[must_use]
 pub fn every_claim_has_pr(workspace: &WorkspaceState) -> bool {
     let mut claimed = claims(workspace).peekable();
     claimed.peek().is_some() && claimed.all(|claim| claim.pr.is_some())
@@ -225,6 +228,7 @@ pub struct SweepOutcome {
 
 impl SweepOutcome {
     /// Every checked workspace's verdict.
+    #[must_use]
     pub fn all(&self) -> BTreeMap<String, Verdict> {
         self.verdicts
             .iter()

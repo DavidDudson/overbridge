@@ -240,6 +240,7 @@ pub fn backticked_data(cmd: &str) -> Option<String> {
 }
 
 /// `cmd` read as the guard's text rules should: heredoc data bodies, message flags' values and `echo`/`printf` strings removed.
+#[must_use]
 pub fn shell_view(cmd: &str) -> String {
     let stripped = strip_heredocs(cmd);
 
@@ -288,6 +289,7 @@ pub fn cd_target(piece: &str) -> Option<String> {
 }
 
 /// `view` for the path scan only: a quoted phrase (a search pattern, a script, a message) is no path, so it is blanked.
+#[must_use]
 pub fn path_view(view: &str) -> String {
     replace_with(&QUOTED, view, true, |found| {
         let span = group_all(found, view);

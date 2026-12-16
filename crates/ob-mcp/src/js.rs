@@ -1,6 +1,7 @@
 //! The JavaScript string and number rules the replies depend on, so they match the TypeScript server's byte for byte.
 
 /// ECMAScript `\s`, and what `String.prototype.trim` removes. Rust's `char::is_whitespace` differs (it has U+0085, lacks U+FEFF).
+#[must_use]
 pub const fn is_space(ch: char) -> bool {
     matches!(
         ch,
@@ -31,6 +32,7 @@ pub fn utf16_len(text: &str) -> usize {
 }
 
 /// `s.slice(0, units)`, cut back to a character boundary: a cut through a surrogate pair drops the whole character.
+#[must_use]
 pub fn utf16_prefix(text: &str, units: usize) -> &str {
     let mut used = 0;
 
@@ -106,6 +108,7 @@ fn parse_radix(digits: &str, radix: u32) -> f64 {
 }
 
 /// `Number(s)` for a string: NaN when it is no number.
+#[must_use]
 pub fn parse_number(text: &str) -> f64 {
     let item = trim(text);
 

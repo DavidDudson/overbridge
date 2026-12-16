@@ -400,6 +400,7 @@ pub fn run_reported(
 }
 
 /// SIGCONT every recorded sleeper and forget them: obd's exit. Returns the workspaces resumed.
+#[must_use]
 pub fn resume_sleepers(meta: &Path, rt: &Handle) -> Vec<String> {
     let os = SystemOs { rt: rt.clone() };
     crate::pressure_state::resume_all(meta, &|pid| os.signal(pid, Sig::Cont)).unwrap_or_default()

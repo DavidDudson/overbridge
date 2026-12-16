@@ -82,6 +82,7 @@ pub const FAMILIES: [Family; 4] = [
 ];
 
 /// The first sites of a crate, appended to its over-ceiling finding.
+#[must_use]
 pub fn detail(sites: &[Violation]) -> String {
     const SHOWN: usize = 8;
     let mut out = String::from("; sites: ");
@@ -123,6 +124,7 @@ const ASSERT_MACROS: [&str; 6] = [
 
 /// Module stems declared as `#[cfg(test)] mod name;`, as `dir/name` paths. The file `dir/name.rs`, `dir/name/mod.rs`
 /// and everything under `dir/name/` is test code.
+#[must_use]
 pub fn test_only_modules(files: &[SourceFile]) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for file in files {
@@ -147,6 +149,7 @@ pub fn test_only_modules(files: &[SourceFile]) -> BTreeSet<String> {
 }
 
 /// True when `path` is a file of one of the `test_only_modules`.
+#[must_use]
 pub fn is_test_file(path: &str, test_only: &BTreeSet<String>) -> bool {
     test_only.iter().any(|stem| {
         path.strip_prefix(stem.as_str())

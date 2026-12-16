@@ -34,6 +34,7 @@ fn schema_of<T: JsonSchema>() -> Value {
 }
 
 /// Every exported schema as (file stem, schema), in a stable order.
+#[must_use]
 pub fn all() -> Vec<(&'static str, Value)> {
     vec![
         ("hook-input", schema_of::<HookInput>()),

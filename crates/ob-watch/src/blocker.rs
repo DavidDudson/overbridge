@@ -43,11 +43,13 @@ pub enum BlockRead<'a> {
 }
 
 /// `owner/name#n`.
+#[must_use]
 pub fn describe_blocker(blocker: &PrBlocker) -> String {
     format!("{}#{}", blocker.slug, blocker.pr)
 }
 
 /// The head of `item` with failed CI and the head with a conflict, as `Blocked.seen` records them.
+#[must_use]
 pub fn seen_of(item: &GhItem) -> BlockSeen {
     let head = item.head_sha.clone().unwrap_or_default();
     BlockSeen {
@@ -58,6 +60,7 @@ pub fn seen_of(item: &GhItem) -> BlockSeen {
 }
 
 /// Decide one workspace blocked on a PR, from its read.
+#[must_use]
 pub fn pr_block_verdict(
     blocker: &PrBlocker,
     seen: Option<&BlockSeen>,
@@ -125,6 +128,7 @@ fn is_slug(text: &str) -> bool {
 }
 
 /// `owner/name#n` or a GitHub PR URL as a PR blocker; `None` when it is neither.
+#[must_use]
 pub fn parse_pr_blocker(text: &str) -> Option<PrBlocker> {
     let (slug, number) = text.split_once('#').or_else(|| {
         let rest = text.strip_prefix("https://github.com/")?;
@@ -168,6 +172,7 @@ pub fn pr_block_refusal(
 }
 
 /// The handoff's next line for a workspace blocked on `b`.
+#[must_use]
 pub fn pr_blocked_next(blocker: &PrBlocker) -> String {
     format!(
         "You are blocked on {}; overbridge's watch thaws you when it merges, or when its CI fails or it conflicts. If you were thawed by hand, check its state, then carry on",
@@ -176,6 +181,7 @@ pub fn pr_blocked_next(blocker: &PrBlocker) -> String {
 }
 
 /// The task a workspace gets when its blocker merged.
+#[must_use]
 pub fn pr_merged_prompt(blocker: &PrBlocker) -> String {
     format!(
         "The PR you were blocked on, {}, has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do.",
@@ -184,6 +190,7 @@ pub fn pr_merged_prompt(blocker: &PrBlocker) -> String {
 }
 
 /// The task a workspace gets when its blocker's CI failed or it conflicts.
+#[must_use]
 pub fn pr_changed_prompt(blocker: &PrBlocker, changes: &[&str]) -> String {
     let name = describe_blocker(blocker);
     format!(

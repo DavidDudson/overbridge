@@ -39,11 +39,13 @@ impl Env {
     }
 
     /// The context of this process.
+    #[must_use]
     pub fn from_process() -> Option<Self> {
         Self::from_vars(|key| std::env::var(key).ok(), std::env::current_dir().ok()?)
     }
 
     /// `<root>/.overbridge`.
+    #[must_use]
     pub fn meta(&self) -> PathBuf {
         self.root.join(".overbridge")
     }
@@ -78,6 +80,7 @@ fn workspace_of(root: &Path, dir: &Path) -> Option<String> {
 }
 
 /// The repo of the worktree containing `dir` (`<root>/<ws>/<repo>/…`).
+#[must_use]
 pub fn repo_of(root: &Path, dir: &Path) -> Option<String> {
     let rel = absolute(Path::new("/"), dir)
         .strip_prefix(root)

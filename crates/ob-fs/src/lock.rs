@@ -43,6 +43,7 @@ pub struct LockPolicy {
 
 impl LockPolicy {
     /// A policy with explicit times.
+    #[must_use]
     pub const fn new(wait: Duration, stale: Duration, poll: Duration) -> Self {
         Self { wait, stale, poll }
     }

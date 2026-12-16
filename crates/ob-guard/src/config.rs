@@ -73,6 +73,7 @@ pub fn load(src: &Sources<'_>) -> Result<GuardConfig, String> {
 }
 
 /// The cached config when the file's key is the one for `src.config` right now.
+#[must_use]
 pub fn read_cache(src: &Sources<'_>) -> Option<GuardConfig> {
     if src.no_cache || src.version.is_empty() || src.version == "dev" {
         return None;
@@ -201,6 +202,7 @@ fn deny_rules(guard: &serde_json::Map<String, Value>) -> Option<Vec<Deny>> {
 }
 
 /// The layers the guard reads, field by field; anything that does not have the shape `pickGuardLayers` wrote is `None`.
+#[must_use]
 pub fn decode_layers(layers: Option<&Value>) -> Option<GuardConfig> {
     let layers = layers?;
     let guard = layers.get("guard")?.as_object()?;

@@ -47,6 +47,7 @@ impl Default for CliGit {
 }
 
 impl CliGit {
+    #[must_use]
     pub const fn with_timeout(timeout: Duration) -> Self {
         Self { timeout }
     }

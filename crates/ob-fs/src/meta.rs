@@ -30,21 +30,25 @@ impl MetaDir {
     }
 
     /// `state.json`.
+    #[must_use]
     pub fn state_file(&self) -> PathBuf {
         self.0.join("state.json")
     }
 
     /// `state.lock`, the lock `state_file` is updated under.
+    #[must_use]
     pub fn state_lock(&self) -> PathBuf {
         self.0.join("state.lock")
     }
 
     /// `agent/`: one `<ws>.json` per workspace.
+    #[must_use]
     pub fn agent_dir(&self) -> PathBuf {
         self.0.join("agent")
     }
 
     /// `history/`: one jsonl per workspace.
+    #[must_use]
     pub fn history_dir(&self) -> PathBuf {
         self.0.join("history")
     }

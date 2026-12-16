@@ -31,6 +31,7 @@ const POLL_MS: u64 = 10;
 const PS_TIMEOUT_MS: u64 = 5_000;
 
 /// Milliseconds since the Unix epoch.
+#[must_use]
 pub fn system_clock_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -234,6 +235,7 @@ fn members_from_ps(pgid: i32) -> Option<Vec<GroupMember>> {
 }
 
 /// The live processes of group `pgid`; `None` when neither `/proc` nor `ps` can be read.
+#[must_use]
 pub fn group_members(pgid: i32) -> Option<Vec<GroupMember>> {
     if Path::new("/proc/self").exists() {
         members_from_proc(Path::new("/proc"), pgid)
@@ -250,6 +252,7 @@ fn group_pid(pgid: i64) -> Option<Pid> {
 }
 
 /// True while any non-zombie process is in the group, even after its leader exits.
+#[must_use]
 pub fn group_alive(pgid: i64) -> bool {
     let Some(leader) = group_pid(pgid) else {
         return false;
@@ -261,6 +264,7 @@ pub fn group_alive(pgid: i64) -> bool {
 }
 
 /// Total CPU seconds used so far by the live processes of group `pgid`.
+#[must_use]
 pub fn group_cpu_seconds(pgid: i64) -> f64 {
     group_pid(pgid)
         .and_then(|pid| group_members(pid.as_raw_nonzero().get()))
@@ -513,6 +517,7 @@ pub fn stop_ticket(item: &Ticket, dir: &Path) {
 }
 
 /// What a reap says before it kills the group a dead holder left.
+#[must_use]
 pub fn reap_message(item: &Ticket) -> String {
     format!(
         "overbridge check: the holder from {} died; killing what it left running: {}",

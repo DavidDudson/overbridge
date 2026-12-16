@@ -38,6 +38,7 @@ const fn plural(count: u64) -> &'static str {
 }
 
 /// The needs of one PR, none when it has none. `main` marks checks also red on the default branch; a held `draft` has no conflict, CI or behind need.
+#[must_use]
 pub fn needs_of(row: &PrFacts, main: Option<&MainBreak>, draft: DraftHold) -> Vec<Need> {
     let conflicting = row.mergeable.as_deref() == Some("CONFLICTING")
         || row.merge_state.as_deref() == Some("DIRTY");
@@ -130,6 +131,7 @@ pub fn needs_of(row: &PrFacts, main: Option<&MainBreak>, draft: DraftHold) -> Ve
 }
 
 /// Drop the ci need whose failing checks are all red on the default branch: nothing in the PR can fix them, so it is not a need to act on.
+#[must_use]
 pub fn without_main_only(
     needs: &[Need],
     failing: &[String],
@@ -148,6 +150,7 @@ pub fn without_main_only(
 }
 
 /// A short hash of one unit's need-sets (one per PR, bottom to top): equal while the same things are wrong.
+#[must_use]
 pub fn need_hash(per_pr: &[(u64, Vec<Need>)]) -> String {
     let text = per_pr
         .iter()

@@ -142,6 +142,7 @@ impl std::fmt::Debug for Ctx<'_> {
 pub type Columns = HashMap<String, String>;
 
 /// `String.prototype.trim`: its whitespace is not Rust's (`U+0085` stays, `U+FEFF` goes).
+#[must_use]
 pub fn js_trim(string: &str) -> &str {
     string.trim_matches(|ch: char| {
         matches!(
@@ -159,6 +160,7 @@ pub fn js_trim(string: &str) -> &str {
 }
 
 /// `statusFromColumn`.
+#[must_use]
 pub fn status_from_column(column: Option<&str>, columns: &Columns) -> &'static str {
     let Some(column) = column.filter(|ch| !ch.is_empty()) else {
         return "todo";
@@ -205,6 +207,7 @@ fn is_jira_key(id: &str) -> bool {
 }
 
 /// `keyOf`.
+#[must_use]
 pub fn key_of(repo: &str, id: &str) -> String {
     if is_jira_key(id) {
         id.to_owned()
@@ -269,6 +272,7 @@ pub const fn opt_obj(value: Option<&Value>) -> Result<Option<&Map<String, Value>
 }
 
 /// A work row's JSON, its fields in the order TypeScript builds them.
+#[must_use]
 pub fn row_json(fields: Vec<(&str, Value)>) -> Value {
     Value::Object(
         fields
@@ -291,6 +295,7 @@ pub enum Scope {
 }
 
 impl Scope {
+    #[must_use]
     pub fn parse(string: &str) -> Option<Self> {
         match string {
             "assigned" => Some(Self::Assigned),
@@ -627,6 +632,7 @@ pub fn parse_project(
 }
 
 /// `[\w.-]`.
+#[must_use]
 pub const fn is_word_char(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '-')
 }

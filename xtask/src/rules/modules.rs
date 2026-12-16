@@ -20,6 +20,7 @@ pub const CYCLE: &str = "module-cycle";
 pub const STALE: &str = "module-cycle-stale";
 
 /// The top-level module a file belongs to; `None` for the crate root and `src/bin`.
+#[must_use]
 pub fn module_of(src_dir: &str, path: &str) -> Option<String> {
     let rel = path.strip_prefix(src_dir)?.trim_start_matches('/');
     let first = rel.split('/').next()?;
@@ -91,6 +92,7 @@ fn crate_targets(file: &SourceFile) -> BTreeSet<String> {
 }
 
 /// The import graph between the top-level modules of one crate.
+#[must_use]
 pub fn graph(src_dir: &str, files: &[SourceFile]) -> BTreeMap<String, BTreeSet<String>> {
     let mut edges: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for file in files {
@@ -156,6 +158,7 @@ impl<'a> Tarjan<'a> {
 }
 
 /// The groups of two or more modules that reach each other, each sorted, the list sorted.
+#[must_use]
 pub fn cycles(edges: &BTreeMap<String, BTreeSet<String>>) -> Vec<Vec<String>> {
     let mut tarjan = Tarjan {
         edges,
@@ -195,6 +198,7 @@ pub fn counted<'a>(krate: &'a str, manifest: &'a str, groups: &[Vec<String>]) ->
 }
 
 /// Compares every crate's modules-in-cycles count with `[module-cycles]`.
+#[must_use]
 pub fn check(counted: &[Counted<'_>], limits: &Ceilings) -> Vec<Violation> {
     ratchet::check(
         (CYCLE, STALE),

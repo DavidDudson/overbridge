@@ -19,6 +19,7 @@ pub const TS_CLI_VAR: &str = "OVERBRIDGE_TS";
 pub const DEFAULT_TS_CLI: &str = "overbridge";
 
 /// Which kind of caller this process serves, from the environment Claude gave it: a tab with no workspace is the orchestrator.
+#[must_use]
 pub fn who_is(tab: Option<&str>, name: Option<&str>) -> Who {
     let set = |value: Option<&str>| value.is_some_and(|text| !text.is_empty());
 
@@ -84,6 +85,7 @@ pub fn meta_dir() -> Option<PathBuf> {
 }
 
 /// The TypeScript CLI to run: `OVERBRIDGE_TS` (an empty value counts as unset), else `overbridge`.
+#[must_use]
 pub fn ts_program() -> OsString {
     std::env::var_os(TS_CLI_VAR)
         .filter(|value| !value.is_empty())

@@ -20,6 +20,7 @@ pub struct Notice {
 /// The notice for `args` (the words after the program name), or None when the words are not a legacy hook.
 ///
 /// `hook` takes any flags; `guard` is a legacy call unless its first word is one of `GUARD_SUBCOMMANDS`, so `guard propose` is not.
+#[must_use]
 pub fn notice(args: &[String]) -> Option<Notice> {
     let (which, rest) = args.split_first()?;
     let guard = match which.as_str() {

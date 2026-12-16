@@ -192,6 +192,7 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
     }
 
     /// Counters.
+    #[must_use]
     pub fn stats(&self) -> ContextStats {
         let state = self.lock();
         ContextStats {
@@ -204,6 +205,7 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
     }
 
     /// A write the server knows of: the bundles of `numbers` (all of the repo's when empty) are read again next time. Resolves how many.
+    #[must_use]
     pub fn invalidate(&self, slug: &str, numbers: &[u64]) -> usize {
         let targets: Vec<u64> = if numbers.is_empty() {
             self.inner.deps.list(slug)

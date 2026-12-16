@@ -87,6 +87,7 @@ pub struct Git {
 }
 
 impl Git {
+    #[must_use]
     pub const fn new(backends: Backends, cli: CliGit) -> Self {
         Self {
             backends,

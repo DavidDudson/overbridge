@@ -10,6 +10,7 @@ pub const LINES: &str = "file-lines";
 pub const STALE: &str = "file-lines-stale";
 
 /// Checks `(path, line count)` pairs against `limits`.
+#[must_use]
 pub fn check(files: &[(String, usize)], limits: &FileLines) -> Vec<Violation> {
     let mut out = Vec::new();
     for (path, lines) in files {
@@ -55,6 +56,7 @@ pub fn check(files: &[(String, usize)], limits: &FileLines) -> Vec<Violation> {
 }
 
 /// The files longer than `over` lines, longest first: what `--report` prints.
+#[must_use]
 pub fn longest(files: &[(String, usize)], over: usize) -> Vec<(String, usize)> {
     let mut long: Vec<(String, usize)> = files
         .iter()

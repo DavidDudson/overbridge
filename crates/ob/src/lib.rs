@@ -36,6 +36,7 @@ fn is_ported(ported: &[Ported], args: &[OsString]) -> bool {
 }
 
 /// Pick the implementation for `args`: Rust when it starts with the words of a ported command, else TypeScript.
+#[must_use]
 pub fn route(ported: &[Ported], args: &[OsString]) -> Route {
     if is_ported(ported, args) {
         Route::Rust
@@ -60,12 +61,14 @@ pub const WORK: &[Ported] = ob_work::ROUTES;
 pub const DAEMON: &[Ported] = obd_cmd::ROUTES;
 
 /// The program to run for the TypeScript CLI, from `OVERBRIDGE_TS` (an empty value counts as unset).
+#[must_use]
 pub fn ts_cli(var: Option<OsString>) -> OsString {
     var.filter(|value| !value.is_empty())
         .unwrap_or_else(|| OsString::from(DEFAULT_TS_CLI))
 }
 
 /// Whether `args` is exactly `mcp`: the stdio tool server, which `ob` serves itself.
+#[must_use]
 pub fn is_mcp(args: &[OsString]) -> bool {
     matches!(args, [word] if word == "mcp")
 }

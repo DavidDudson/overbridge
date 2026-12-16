@@ -12,6 +12,7 @@ const fn primary(byte: u8) -> u8 {
 }
 
 /// Whether the order of `name` is known here: ASCII letters, digits and `-`, and no number with a leading zero.
+#[must_use]
 pub fn judgeable(name: &str) -> bool {
     let bytes = name.as_bytes();
 
@@ -36,6 +37,7 @@ fn digits(byte: &[u8]) -> &[u8] {
 }
 
 /// Order of two judgeable names: numbers by value, other characters by primary weight, then lower case before upper.
+#[must_use]
 pub fn compare(arg: &str, byte: &str) -> Ordering {
     let (mut elem, mut yes) = (arg.as_bytes(), byte.as_bytes());
 

@@ -47,6 +47,7 @@ impl Noise {
         Self::Mirrors,
     ];
 
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Format => "format",
@@ -66,6 +67,7 @@ impl Noise {
         }
     }
 
+    #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|name| name.as_str() == text)
     }
@@ -107,6 +109,7 @@ pub enum FileStatus {
 }
 
 impl FileStatus {
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Modified => "modified",

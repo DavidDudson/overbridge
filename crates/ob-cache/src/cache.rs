@@ -80,6 +80,7 @@ pub struct GetOptions {
 }
 
 impl GetOptions {
+    #[must_use]
     pub const fn new(ttl_ms: i64, stale_ms: i64) -> Self {
         Self {
             ttl_ms,
@@ -230,6 +231,7 @@ pub struct Stats {
 }
 
 impl Stats {
+    #[must_use]
     pub fn key(&self, key: &str) -> Option<&KeyStats> {
         self.keys
             .iter()
@@ -278,6 +280,7 @@ fn stale_or_throw<T: Clone>(entry: &Entry<T>, cause: String) -> Result<Got<T>, C
 }
 
 impl<T: Clone + Send + 'static> Cache<T> {
+    #[must_use]
     pub fn new(opts: Options) -> Self {
         let limiter = Limiter::new(opts.max_in_flight);
 
@@ -302,6 +305,7 @@ impl<T: Clone + Send + 'static> Cache<T> {
     }
 
     /// The value held for `key` whatever its age, without fetching or counting a hit.
+    #[must_use]
     pub fn peek(&self, key: &str) -> Option<T> {
         let cell = lock(&self.inner.map).by_key.get(key).cloned()?;
         lock(&cell).value.clone()
@@ -318,6 +322,7 @@ impl<T: Clone + Send + 'static> Cache<T> {
     }
 
     /// Whether any fetch is running or queued.
+    #[must_use]
     pub fn busy(&self) -> bool {
         let (active, queued) = self.inner.limiter.counts();
 
@@ -491,6 +496,7 @@ impl<T: Clone + Send + 'static> Cache<T> {
         Self::wait(cell, &next, Served::Fresh)
     }
 
+    #[must_use]
     pub fn stats(&self) -> Stats {
         let now = self.now();
         let keys = {

@@ -28,6 +28,7 @@ pub struct DigestSource<'a> {
 }
 
 /// `ms` as the short age the digest names: seconds under 90 s, minutes under 90 min, else hours.
+#[must_use]
 pub fn age_text(ms: u64) -> String {
     let secs = (ms + 500) / 1000;
     if secs < 90 {
@@ -167,6 +168,7 @@ fn conflict_part(context: &PrContext, age_ms: u64) -> String {
 
 /// The digest of `src` for `wants`, or none when it has nothing to say. The bundle's age is in it, so a stale read is visible,
 /// and so is the way to the rest.
+#[must_use]
 pub fn digest_of(src: DigestSource<'_>, wants: Wants) -> Option<String> {
     let context = src.bundle;
     let mut parts: Vec<String> = Vec::new();

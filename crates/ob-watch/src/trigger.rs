@@ -56,6 +56,7 @@ pub const OPEN_GATE: TriggerGate = TriggerGate {
 };
 
 /// The newest review or comment by a login that matches `bots` after `since` (ISO), with its login.
+#[must_use]
 pub fn new_bot_activity(
     activity: &Activity,
     bots: &[Regex],
@@ -83,6 +84,7 @@ fn threads_text(num: u64) -> String {
 /// Each fires once per bot activity, per head commit, or per count of open bot threads.
 /// Feedback and conflicts read the PR as it is now (open bot threads, `mergeable`), so what was there before the watch
 /// began fires too; only bot activity needs a time to compare with. `gate` holds conflicts and CI back.
+#[must_use]
 pub fn triggers_for(
     entry: &WatchEntry,
     row: &PrFacts,
@@ -138,6 +140,7 @@ pub fn triggers_for(
 }
 
 /// `fired` minus what the PR no longer shows, so the same state coming back fires again; `None` when nothing changes.
+#[must_use]
 pub fn rearm_fired(
     fired: Option<&WatchFired>,
     ci: Option<&str>,
@@ -163,6 +166,7 @@ pub fn rearm_fired(
 }
 
 /// `entry` once `triggers` were delivered at `now_iso`: feedback moves the notice on, the others remember the head they fired for.
+#[must_use]
 pub fn mark_fired(entry: &WatchEntry, triggers: &[Trigger], now_iso: &str) -> WatchEntry {
     let has = |kind| triggers.iter().find(|trigger| trigger.kind == kind);
     let feedback = has(TriggerKind::Feedback);
@@ -206,6 +210,7 @@ pub fn mark_fired(entry: &WatchEntry, triggers: &[Trigger], now_iso: &str) -> Wa
 
 /// The triggers a wake from `@prs` sends: a conflict and failed CI when the PR has them, else a pass over the review feedback.
 /// The head-keyed kinds need the head, so the tick knows they fired.
+#[must_use]
 pub fn manual_triggers(row: &PrFacts) -> Vec<Trigger> {
     let head = row.head.as_deref().filter(|head| !head.is_empty());
     let found: Vec<Trigger> = [
@@ -260,6 +265,7 @@ pub struct Wants {
 }
 
 /// What `triggers` ask about.
+#[must_use]
 pub fn wants_of(triggers: &[Trigger]) -> Wants {
     let any = |kind| triggers.iter().any(|trigger| trigger.kind == kind);
     Wants {
@@ -274,6 +280,7 @@ pub fn wants_of(triggers: &[Trigger]) -> Wants {
 /// Review feedback goes to `/resolve-feedback`, which also merges the default branch and gets CI
 /// green; a conflict alone to `/merge-main`; failed CI alone to a plain request. Each says why, so the agent knows what woke it,
 /// names the stack layer to move to when `layer` is given, and ends at the push. A `digest` follows the task.
+#[must_use]
 pub fn prompt_for(
     triggers: &[Trigger],
     url: &str,
