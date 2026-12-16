@@ -29,12 +29,12 @@ pub enum UpdateError<E> {
     Aborted(E),
 }
 
-/// `<path>.<pid>.<n>.tmp`: the `<pid>` part is `writeState`'s name, and `<n>` counts writes in this process so two unlocked
+/// `<path>.<n>.<pid>.tmp`: ends in `.<pid>.tmp` as `writeState`'s name does, so the temp reaper finds the writer's pid, and `<n>` counts writes in this process so two unlocked
 /// writers of one path never share a temp file.
 fn temp_path(path: &Path) -> PathBuf {
     let mut name: OsString = path.as_os_str().to_owned();
     let n = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    name.push(format!(".{}.{n}.tmp", std::process::id()));
+    name.push(format!(".{n}.{}.tmp", std::process::id()));
     PathBuf::from(name)
 }
 
