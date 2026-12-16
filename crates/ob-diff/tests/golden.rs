@@ -1,5 +1,5 @@
-//! Byte-for-byte parity with the TypeScript focused diff: `tests/golden/cases.json` is written by
-//! `bun crates/ob-diff/tests/golden/generate.ts` from the TS implementation.
+//! Byte-for-byte parity with the TypeScript focused diff: `tests/golden/cases.json` was written from the TS
+//! implementation and is frozen: edit it by hand.
 
 use std::collections::{HashMap, HashSet};
 

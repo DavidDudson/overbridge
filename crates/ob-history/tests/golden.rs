@@ -1,5 +1,5 @@
 //! `ob-history` against what the TypeScript `overbridge history` printed over the same fixture set
-//! (regenerate with `bun tools/history-golden.ts`).
+//! (frozen; edit the files by hand).
 
 use std::fs;
 use std::path::PathBuf;

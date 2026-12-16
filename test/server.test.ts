@@ -10,7 +10,7 @@ import type { ServerStatus } from "../src/server-cmd";
 import { withState } from "../src/state";
 import { createEvents } from "../src/server-events";
 import type { ViewReaders } from "../src/gui-views";
-import { GUI_SAMPLES as S } from "../tools/gui-fixtures";
+import { GUI_SAMPLES as S } from "./helpers/gui-samples";
 import { BUILD_HEADER, call, claimStart, holdTracker, notifyRefresh, pidFile, releaseServerFiles, ServerHold, serverHold, serveStem, socketPath, spawnObd, START_LOCK_MS, startServer, takePidFile, VERSION_HEADER } from "../src/server-net";
 import { pidAlive } from "../src/proc";
 import type { TopCache } from "../src/top";

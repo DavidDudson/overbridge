@@ -1,5 +1,5 @@
 //! `ob-work` against the TypeScript CLI's output: the files in `tests/golden` are what `overbridge` prints over the
-//! fixture root there (`test/ob-work-golden.test.ts` fails when they go stale).
+//! fixture root there (frozen; edit them by hand).
 
 #![allow(
     clippy::unwrap_used,
