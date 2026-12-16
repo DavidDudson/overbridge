@@ -43,6 +43,17 @@ Multi-repo workspaces for parallel Claude Code sessions, laid out in tmux.
   (`.overbridge/tmux.conf`): no prefix key, no status bar, mouse on, extended keys on so Shift+Enter and Ctrl+Enter
   reach Claude, and pane titles left alone. Its bindings are Alt+1…9, Alt+`,`, Alt+`.` and Alt+w, which run
   `overbridge go` and `overbridge next`, plus the leader chord (Ctrl+Space by default, `[keys] leader`, `off` to disable; see Keys).
+  Since tmux starts with that file, `~/.tmux.conf` is not read. `tmux-conf` in the root `config.yml` names a file of your own
+  that the generated config sources last, so its lines can add bindings or override overbridge's. It is read when `overbridge up`
+  starts the tmux server (run `tmux source-file <file>` to apply an edit at once), and a missing file is no error:
+
+  ```tmux
+  # ~/.config/overbridge/tmux.conf
+  bind -n C-M-Left select-pane -L     # Ctrl+Alt+arrows move between the sidebar, the list or Claude, and a terminal
+  bind -n C-M-Right select-pane -R
+  bind -n C-M-Up select-pane -U
+  bind -n C-M-Down select-pane -D
+  ```
 
 ## Quick start
 
@@ -1050,6 +1061,7 @@ owners:               # under the repo's overbridge.yml, for every repo a GitHub
       lint: pnpm lint
 mods-dir: ~/.claude/mods   # where overbridge mods installs Claude Code mods (see Mods)
 bundled-mods: true         # false stops workspace Claudes loading the mods that ship with overbridge
+tmux-conf: ~/.config/overbridge/tmux.conf   # your own tmux lines, sourced last by the generated server config (see tmux)
 review-env:           # a workspace per review request, feedback held (see Review environments)
   enabled: true
   max-active: 3

@@ -95,9 +95,10 @@ const WHEEL_BINDINGS = (["Up", "Down"] as const).map((dir) => {
  * The server config: no prefix and no status bar (so no key is taken from the apps), the mouse on, extended keys
  * forwarded so Shift+Enter and Ctrl+Enter reach Claude, pane titles left to overbridge, and truecolour. The only
  * bindings are the root-table Alt keys that run the CLI's `go` and `next`, and the leader chord (Ctrl+Space by default),
- * which opens a key table whose keys run `overbridge top press`.
+ * which opens a key table whose keys run `overbridge top press`. `include` (the root `tmux-conf`, resolved) is sourced last,
+ * quietly, so the user's own lines can add bindings or override these, and a missing file is no error.
  */
-export function tmuxConf(self: string[], leader: Leader | null = DEFAULT_LEADER): string {
+export function tmuxConf(self: string[], leader: Leader | null = DEFAULT_LEADER, include?: string): string {
   const cmd = self.map(shellQuote).join(" ");
   const go = (arg: string) => `run-shell -b ${tmuxQuote(`${cmd} go ${arg}`)}`;
 
@@ -131,5 +132,6 @@ export function tmuxConf(self: string[], leader: Leader | null = DEFAULT_LEADER)
     `bind -n M-. ${go("next")}`,
     `bind -n M-w run-shell -b ${tmuxQuote(`${cmd} next`)}`,
     ...(leader ? tmuxLeaderLines(self, leader) : []),
+    ...(include ? [`source-file -q ${tmuxQuote(include)}`] : []),
   ].join("\n")}\n`;
 }
