@@ -6,8 +6,8 @@ use std::process::Command;
 
 use anyhow::{Context, Result};
 use ob::{
-    CLI_MODE_VAR, CLIENTS, KILL_SWITCH, NATIVE, PORTED, Route, TS_CLI_VAR, WORK,
-    effective_cli_mode, is_mcp, kill_switch, route, ts_cli,
+    CLI_MODE_VAR, CLIENTS, KILL_SWITCH, PORTED, Route, TS_CLI_VAR, WORK, effective_cli_mode,
+    is_mcp, kill_switch, route, ts_cli,
 };
 use ob_cli::{Env, GitCli, Outcome};
 
@@ -25,6 +25,11 @@ fn main() -> Result<()> {
     }
 
     if !kill && let Some(code) = work(&args) {
+        std::process::exit(code);
+    }
+
+    // history is always native: the mode and the kill switch do not apply
+    if let Some(code) = history(&args) {
         std::process::exit(code);
     }
 
@@ -122,9 +127,6 @@ fn native(args: &[std::ffi::OsString]) -> Option<String> {
         .map(|a| a.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
 
-    if route(NATIVE, mode, false, args) == Route::Rust {
-        return ob_history_native::serve(&words, &env.meta());
-    }
     if route(PORTED, mode, false, args) != Route::Rust {
         return None;
     }
@@ -133,4 +135,37 @@ fn native(args: &[std::ffi::OsString]) -> Option<String> {
         Outcome::Done(text) => Some(text),
         Outcome::Fallback => None,
     }
+}
+
+/// `ob history ...`: stdout, stderr and the exit code, or None when `args` is not `history`. Once it is, it always exits.
+fn history(args: &[std::ffi::OsString]) -> Option<i32> {
+    if args.first()? != "history" {
+        return None;
+    }
+    let fail = |message: &str| {
+        // a closed stderr cannot be reported anywhere
+        writeln!(std::io::stderr(), "overbridge: {message}").unwrap_or_default();
+        Some(1)
+    };
+    let Some(env) = Env::from_process() else {
+        return fail("cannot find the overbridge root");
+    };
+    let Some(words) = args
+        .iter()
+        .map(|a| a.to_str().map(str::to_owned))
+        .collect::<Option<Vec<String>>>()
+    else {
+        return fail("arguments must be valid UTF-8");
+    };
+    let served = ob_history_native::serve_cli(&words, &env.meta());
+    let mut stdout = std::io::stdout();
+
+    // a closed pipe cannot be reported anywhere
+    stdout.write_all(served.out.as_bytes()).unwrap_or_default();
+    stdout.flush().unwrap_or_default();
+    std::io::stderr()
+        .write_all(served.err.as_bytes())
+        .unwrap_or_default();
+
+    Some(served.code)
 }

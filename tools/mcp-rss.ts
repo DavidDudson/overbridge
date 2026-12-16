@@ -2,7 +2,7 @@
  * Idle resident memory of an MCP stdio server: starts each command, performs the handshake and a tool listing, then reads
  * VmRSS from /proc once it is idle. Linux only.
  *
- *   bun tools/mcp-rss.ts "bun src/cli.ts mcp" "target/release/ob-mcp"
+ *   bun tools/mcp-rss.ts "target/release/ob-mcp"
  *
  * Prints one JSON object: command → idle RSS in KiB.
  */
