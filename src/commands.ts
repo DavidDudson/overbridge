@@ -24,6 +24,7 @@ import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
 import { clearSubagents, sessionEndedForGood } from "./agent-state";
 import { afterAgentExit, launchArgs } from "./agent-restart";
+import { runHosted } from "./session-host";
 import { CaptureBuffer, hasView, renderOutput, type OutputView } from "./check-output";
 import { failedOn, failureKind, failureMarker, readFailures, recordFailure, replayableFailure, replayLine, ReplayScope, TailBuffer, passedOn, readPasses, recordPass, READS_A_REF, refStamp, resolveRef, shouldRecord, worktreeInputsStamp } from "./check-pass";
 import { worktreeTree } from "./turn-snapshot";
@@ -793,6 +794,11 @@ export async function claude(ws: string, extra: string[]): Promise<never> {
     const inv = agentInvocation(ws, launchArgs(extra, canResume(ws), extra));
     process.exit(exec(inv.cmd, { cwd: inv.cwd, env: inv.env }));
   }
+
+  // obd hosts the session when it can: the agent then outlives this pane and obd supervises it (crates/obd/src/session_run.rs)
+  const hosted = await runHosted({ ws, meta: metaDir(), invoke: (args) => agentInvocation(ws, args), extra: launchArgs(extra, canResume(ws), extra) });
+
+  if (hosted !== undefined) process.exit(hosted);
 
   const agent: RunningAgent = { tree: [] };
   // Ctrl-C belongs to the agent; without a handler it would also kill this supervisor

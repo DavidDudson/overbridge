@@ -88,6 +88,9 @@ async fn main() -> anyhow::Result<ExitCode> {
     };
     tracing::info!(sock = %cfg.sock().display(), "serving");
 
+    daemon
+        .core()
+        .set_sessions(obd::session_run::SessionHandle::native());
     let receiver = obd::webhook_run::start_for(&cfg).await;
     // after the socket is serving: reading the token spawns `gh`, and the route stays with the TS server until this is done
     tokio::spawn(obd::prlist_run::install(cfg.clone(), daemon.core()));

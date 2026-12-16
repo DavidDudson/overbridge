@@ -2017,6 +2017,7 @@ dependencies = [
  "ob-mux",
  "ob-proc",
  "ob-proto",
+ "ob-pty",
  "ob-sweep",
  "ob-watch",
  "pretty_assertions",

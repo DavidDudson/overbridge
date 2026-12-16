@@ -22,6 +22,8 @@ pub mod reap_run;
 pub mod reclaim;
 pub mod reclaim_pass;
 pub mod reclaim_run;
+pub mod session_route;
+pub mod session_run;
 pub mod silence_run;
 pub mod ticker;
 pub mod upstream;

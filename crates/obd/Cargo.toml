@@ -34,6 +34,7 @@ ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
 ob-history = { path = "../ob-history" }
 ob-mux = { path = "../ob-mux" }
+ob-pty = { path = "../ob-pty" }
 ob-proto = { path = "../ob-proto" }
 ob-proc = { path = "../ob-proc" }
 ob-sweep = { path = "../ob-sweep" }

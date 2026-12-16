@@ -1,0 +1,676 @@
+//! The agent session host inside obd: `/session/*` answered from an [`ob_pty::Host`] whose sessions outlive every client, and the
+//! supervisor that starts a supervised agent again (port of the loop in `src/commands.ts`). Agent state is never written here:
+//! it stays hook-driven, so the tmux sidebar reads the same files whoever hosts the terminal.
+//!
+//! A supervised session records `<meta>/agent/<ws>.launcher.json` with the agent's pid as both fields. `overbridge stop`
+//! then signals the agent itself, which the policy reads as "stay stopped", and `overbridge relaunch` leaves a request file and
+//! signals it, which the supervisor reads first. Nothing ever signals obd.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use bytes::Bytes;
+use hyper::body::{Body, Frame};
+use ob_pty::policy::{AfterExit, ExitFacts, after_agent_exit, launch_args, restart_after};
+use ob_pty::supervise::{
+    Launcher, RelaunchRequest, clear_launcher, now_ms, relaunch_extra, take_relaunch_request,
+    write_launcher,
+};
+use ob_pty::{Event, ExitInfo, Host, NativePty, PtyError, Signal};
+use serde_json::{Value, json};
+use tokio::sync::mpsc;
+
+use crate::handler::Reply;
+use crate::session_route::{
+    Call, ResizeBody, SignalBody, SignalName, SpawnBody, Supervise, TAG_EXIT, TAG_OUTPUT,
+    exit_json, frame, status_of,
+};
+
+/// Scrollback kept per session: the screen a late client replays.
+pub const SCROLLBACK: usize = 1 << 20;
+/// How often a supervisor looks at its agent.
+const POLL: Duration = Duration::from_millis(100);
+/// How long a start that threw (no process) waits before the next try, as `SPAWN_RETRY_MS` in `src/commands.ts`.
+const SPAWN_RETRY: Duration = Duration::from_secs(2);
+/// How long a relaunch waits for the agent to exit on SIGTERM before it sends SIGKILL (`RELAUNCH_KILL_MS` in `src/commands.ts`).
+const RELAUNCH_KILL: Duration = Duration::from_secs(10);
+/// Frames an attach stream may hold before the client counts as gone.
+const BACKLOG: usize = 256;
+
+/// What `Core` holds once obd hosts sessions.
+#[derive(Clone)]
+pub struct SessionHandle {
+    host: Arc<Host>,
+    supervised: Arc<Mutex<BTreeSet<String>>>,
+}
+
+impl std::fmt::Debug for SessionHandle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SessionHandle").finish_non_exhaustive()
+    }
+}
+
+impl SessionHandle {
+    #[must_use]
+    pub fn new(host: Host) -> Self {
+        Self {
+            host: Arc::new(host),
+            supervised: Arc::default(),
+        }
+    }
+
+    /// The host on real pseudo-terminals.
+    #[must_use]
+    pub fn native() -> Self {
+        Self::new(Host::new(Box::new(NativePty), SCROLLBACK))
+    }
+
+    /// Whether any session runs or is being supervised: the daemon must not idle-exit under it.
+    #[must_use]
+    pub fn busy(&self) -> bool {
+        self.host.busy() || self.supervised.lock().is_ok_and(|s| !s.is_empty())
+    }
+
+    /// Ask every session to stop (the daemon is going away on purpose).
+    pub fn stop_all(&self) {
+        self.host.stop_all(Signal::Term);
+    }
+}
+
+/// What the supervisor does next.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Next {
+    Stop,
+    Start {
+        extra: Vec<String>,
+        streak: u32,
+        delay: Duration,
+    },
+}
+
+/// The step after an exit: a relaunch request wins, else the restart policy. `first` is the first start's own arguments.
+#[must_use]
+pub fn next_step(
+    request: Option<&RelaunchRequest>,
+    facts: &ExitFacts,
+    first: &[String],
+    can_resume: bool,
+) -> Next {
+    if let Some(r) = request {
+        return Next::Start {
+            extra: launch_args(&relaunch_extra(r), can_resume, first),
+            streak: 0,
+            delay: Duration::ZERO,
+        };
+    }
+    match after_agent_exit(facts) {
+        AfterExit::Stop => Next::Stop,
+        AfterExit::Restart {
+            streak,
+            delay,
+            args,
+        } => Next::Start {
+            extra: launch_args(&args, can_resume, first),
+            streak,
+            delay,
+        },
+    }
+}
+
+/// Whether the user closed the session on purpose: the agent record says `end` for `prompt_input_exit`.
+#[must_use]
+pub fn ended_for_good(meta: &Path, ws: &str) -> bool {
+    let file = meta.join("agent").join(format!("{ws}.json"));
+    let Some(record) = std::fs::read_to_string(file)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+    else {
+        return false;
+    };
+
+    record.get("state").and_then(Value::as_str) == Some("end")
+        && record.get("reason").and_then(Value::as_str) == Some("prompt_input_exit")
+}
+
+/// Whether a fresh, well-formed relaunch request waits. A stale or malformed file is removed, never obeyed: it would end a
+/// healthy agent and then read as a stop.
+fn request_pending(meta: &Path, ws: &str) -> bool {
+    let file = ob_pty::supervise::relaunch_request_path(meta, ws);
+    let Ok(text) = std::fs::read_to_string(&file) else {
+        return false;
+    };
+    let fresh = serde_json::from_str::<Value>(&text)
+        .ok()
+        .and_then(|raw| ob_pty::supervise::parse_relaunch_request(&raw, now_ms()))
+        .is_some();
+    if !fresh {
+        drop(std::fs::remove_file(&file));
+    }
+
+    fresh
+}
+
+async fn supervise(handle: SessionHandle, body: SpawnBody, sup: Supervise) {
+    let id = body.id.clone();
+    let first = sup.extra.clone();
+    let mut streak = 0_u32;
+    let mut started = Instant::now();
+
+    loop {
+        let Ok(session) = handle.host.get(&id) else {
+            break;
+        };
+        let child = session.pid().unwrap_or(0);
+        if let Err(e) = write_launcher(&sup.meta, &sup.ws, Launcher { pid: child, child }) {
+            tracing::warn!(session = %id, error = %e, "could not record the launcher; stop and relaunch cannot find the agent");
+        }
+        let mut asked: Option<Instant> = None;
+        while session.running() {
+            tokio::time::sleep(POLL).await;
+            // a relaunch request ends the agent the way the TS supervisor's handler did: terminate, and kill what is left after a grace
+            if request_pending(&sup.meta, &sup.ws) {
+                match asked {
+                    None => {
+                        drop(session.signal(Signal::Term));
+                        asked = Some(Instant::now());
+                    }
+                    Some(at) if at.elapsed() >= RELAUNCH_KILL => {
+                        drop(session.signal(Signal::Kill));
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
+        clear_launcher(&sup.meta, &sup.ws, child);
+
+        let facts = ExitFacts {
+            elapsed: started.elapsed(),
+            streak,
+            ended_for_good: ended_for_good(&sup.meta, &sup.ws),
+            signal: session.exit().and_then(|e| e.signal),
+        };
+        let request = take_relaunch_request(&sup.meta, &sup.ws, now_ms());
+        let Next::Start {
+            mut extra,
+            streak: next_streak,
+            mut delay,
+        } = next_step(request.as_ref(), &facts, &first, true)
+        else {
+            break;
+        };
+        streak = next_streak;
+        tracing::info!(session = %id, delay_ms = delay.as_millis(), "starting the agent again");
+
+        loop {
+            tokio::time::sleep(delay).await;
+            started = Instant::now();
+            let mut spec = body.spec();
+            spec.argv = sup.argv(&extra);
+            match handle.host.spawn(&id, &spec, body.size()) {
+                Ok(_) => break,
+                Err(PtyError::Exists(_)) => return finish(&handle, &id),
+                Err(e) => {
+                    let failed = restart_after(started.elapsed(), streak);
+                    streak = failed.streak;
+                    delay = failed.delay.max(SPAWN_RETRY);
+                    extra = first.clone();
+                    tracing::warn!(session = %id, error = %e, "the agent did not start; trying again");
+                }
+            }
+        }
+    }
+    finish(&handle, &id);
+}
+
+fn finish(handle: &SessionHandle, id: &str) {
+    if let Ok(mut s) = handle.supervised.lock() {
+        s.remove(id);
+    }
+}
+
+fn error(status: u16, message: &str) -> Reply {
+    Reply::json(status, &json!({ "error": message }))
+}
+
+fn pty_error(e: &PtyError) -> Reply {
+    error(status_of(e), &e.to_string())
+}
+
+fn json_body<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, Reply> {
+    serde_json::from_slice(bytes).map_err(|e| error(400, &format!("bad body: {e}")))
+}
+
+/// Answer every call but `attach`, which streams.
+pub fn answer(handle: &SessionHandle, call: &Call, bytes: &[u8]) -> Reply {
+    match call {
+        Call::Spawn => spawn(handle, bytes),
+        Call::List => Reply::json(
+            200,
+            &json!({ "sessions": handle.host.list().iter().map(|s| json!({
+                "id": s.id,
+                "pid": s.pid,
+                "running": s.exit.is_none(),
+                "supervised": handle.supervised.lock().is_ok_and(|m| m.contains(&s.id)),
+                "exit": s.exit.as_ref().map(exit_json),
+            })).collect::<Vec<_>>() }),
+        ),
+        Call::Attach(_) => error(400, "attach streams"),
+        Call::Input(id) => with_session(handle, id, |s| s.write(bytes)),
+        Call::Resize(id) => match json_body::<ResizeBody>(bytes) {
+            Ok(b) => with_session(handle, id, |s| {
+                s.resize(ob_pty::Size {
+                    rows: b.rows,
+                    cols: b.cols,
+                })
+            }),
+            Err(r) => r,
+        },
+        Call::Signal(id) => match json_body::<SignalBody>(bytes) {
+            Ok(b) => with_session(handle, id, |s| {
+                s.signal(match b.signal {
+                    SignalName::Term => Signal::Term,
+                    SignalName::Kill => Signal::Kill,
+                })
+            }),
+            Err(r) => r,
+        },
+        Call::Reap(id) => match handle.host.reap(id) {
+            Ok(()) => Reply::json(200, &json!({ "ok": true })),
+            Err(e) => pty_error(&e),
+        },
+    }
+}
+
+fn with_session(
+    handle: &SessionHandle,
+    id: &str,
+    f: impl FnOnce(&ob_pty::Session) -> Result<(), PtyError>,
+) -> Reply {
+    match handle.host.get(id).and_then(|s| f(&s)) {
+        Ok(()) => Reply::json(200, &json!({ "ok": true })),
+        Err(e) => pty_error(&e),
+    }
+}
+
+fn spawn(handle: &SessionHandle, bytes: &[u8]) -> Reply {
+    let body: SpawnBody = match json_body(bytes) {
+        Ok(b) => b,
+        Err(r) => return r,
+    };
+    if !crate::session_route::valid_id(&body.id) {
+        return error(400, "bad session id");
+    }
+    let spec = body.spec();
+    let session = match handle.host.spawn(&body.id, &spec, body.size()) {
+        Ok(s) => s,
+        Err(e) => return pty_error(&e),
+    };
+    if let Some(sup) = body.supervise.clone() {
+        if let Ok(mut s) = handle.supervised.lock() {
+            s.insert(body.id.clone());
+        }
+        tokio::spawn(supervise(handle.clone(), body.clone(), sup));
+    }
+
+    Reply::json(200, &json!({ "id": body.id, "pid": session.pid() }))
+}
+
+/// The attach stream of `id`: the replay, then live output, then the exit frame. The session does not care if the client leaves.
+pub fn attach(handle: &SessionHandle, id: &str) -> Result<AttachStream, Reply> {
+    let session = handle.host.get(id).map_err(|e| pty_error(&e))?;
+    let attached = session.attach();
+    let (tx, rx) = mpsc::channel::<Bytes>(BACKLOG);
+    if !attached.replay.is_empty() {
+        drop(tx.try_send(frame(TAG_OUTPUT, &attached.replay)));
+    }
+    // the pump hands over on a std channel; one blocking thread moves it to the async body and ends when either side goes
+    std::thread::Builder::new()
+        .name("obd-attach".into())
+        .spawn(move || {
+            while let Ok(event) = attached.events.recv() {
+                let (bytes, last) = match event {
+                    Event::Output(b) => (frame(TAG_OUTPUT, &b), false),
+                    Event::Exit(info) => (exit_frame(&info), true),
+                };
+                if tx.blocking_send(bytes).is_err() || last {
+                    break;
+                }
+            }
+        })
+        .map_err(|e| error(500, &e.to_string()))?;
+
+    Ok(AttachStream { rx })
+}
+
+fn exit_frame(info: &ExitInfo) -> Bytes {
+    frame(TAG_EXIT, exit_json(info).to_string().as_bytes())
+}
+
+/// The body of an attach response.
+#[derive(Debug)]
+pub struct AttachStream {
+    rx: mpsc::Receiver<Bytes>,
+}
+
+impl Body for AttachStream {
+    type Data = Bytes;
+    type Error = std::convert::Infallible;
+
+    fn poll_frame(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<Frame<Bytes>, Self::Error>>> {
+        self.rx.poll_recv(cx).map(|o| o.map(|b| Ok(Frame::data(b))))
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "test code")]
+mod tests {
+    use ob_pty::supervise::SessionMode;
+    use rstest::rstest;
+
+    use super::*;
+
+    fn facts(elapsed_s: u64, streak: u32, ended: bool, signal: Option<&str>) -> ExitFacts {
+        ExitFacts {
+            elapsed: Duration::from_secs(elapsed_s),
+            streak,
+            ended_for_good: ended,
+            signal: signal.map(str::to_owned),
+        }
+    }
+
+    fn start(extra: &[&str], streak: u32, delay_s: u64) -> Next {
+        Next::Start {
+            extra: extra.iter().map(|s| (*s).to_owned()).collect(),
+            streak,
+            delay: Duration::from_secs(delay_s),
+        }
+    }
+
+    #[rstest]
+    #[case::long_run_resumes(facts(60, 0, false, None), start(&["--continue"], 0, 0))]
+    #[case::first_quick_exit_resumes(facts(1, 0, false, None), start(&["--continue"], 1, 0))]
+    #[case::second_quick_exit_starts_fresh(facts(1, 1, false, None), start(&[], 2, 0))]
+    #[case::third_quick_exit_backs_off(facts(1, 2, false, None), start(&[], 3, 1))]
+    #[case::user_ended_it(facts(60, 0, true, None), Next::Stop)]
+    #[case::terminated(facts(60, 0, false, Some("SIGTERM")), Next::Stop)]
+    #[case::killed(facts(60, 0, false, Some("SIGKILL")), Next::Stop)]
+    #[case::crashed_restarts(facts(60, 0, false, Some("SIGSEGV")), start(&["--continue"], 0, 0))]
+    fn the_exit_policy_decides_the_next_step(#[case] f: ExitFacts, #[case] want: Next) {
+        assert_eq!(next_step(None, &f, &[], true), want);
+    }
+
+    #[test]
+    fn a_relaunch_request_beats_the_policy_and_resets_the_streak() {
+        let r = RelaunchRequest {
+            session: SessionMode::Continue,
+            prompt: "go".into(),
+            requested_at_ms: 0,
+        };
+
+        assert_eq!(
+            next_step(Some(&r), &facts(1, 2, true, Some("SIGTERM")), &[], true),
+            start(&["--continue", "--", "go"], 0, 0)
+        );
+    }
+
+    #[test]
+    fn a_resume_with_no_conversation_drops_the_flag() {
+        let first = vec!["--model".to_owned(), "x".to_owned()];
+
+        assert_eq!(
+            next_step(None, &facts(60, 0, false, None), &first, false),
+            start(&["--model", "x"], 0, 0)
+        );
+    }
+
+    #[test]
+    fn only_a_prompt_input_exit_ends_a_session_for_good() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("agent").join("w.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let check = |text: &str| {
+            std::fs::write(&file, text).unwrap();
+            ended_for_good(dir.path(), "w")
+        };
+
+        assert!(check(r#"{"state":"end","reason":"prompt_input_exit"}"#));
+        assert!(!check(r#"{"state":"end","reason":"clear"}"#));
+        assert!(!check(
+            r#"{"state":"working","reason":"prompt_input_exit"}"#
+        ));
+        assert!(!ended_for_good(dir.path(), "other"));
+    }
+
+    fn spawn_body(id: &str, script: &str, cwd: &Path, supervise: Option<&Path>) -> String {
+        json!({
+            "id": id,
+            "cwd": cwd,
+            "supervise": supervise.map(|meta| json!({
+                "ws": id, "meta": meta, "head": ["sh", "-c", script, "sh"],
+            })),
+            "argv": ["sh", "-c", script],
+        })
+        .to_string()
+    }
+
+    async fn wait_for_lines(file: &Path, n: usize) {
+        tokio::time::timeout(Duration::from_secs(30), async {
+            while std::fs::read_to_string(file)
+                .unwrap_or_default()
+                .lines()
+                .count()
+                < n
+            {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+    }
+
+    async fn first_output(stream: &mut AttachStream, want: &str) -> String {
+        let mut text = String::new();
+        while !text.contains(want) {
+            let b = tokio::time::timeout(Duration::from_secs(20), stream.rx.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            text.push_str(&String::from_utf8_lossy(&b[5..]));
+        }
+        text
+    }
+
+    #[tokio::test]
+    async fn a_session_outlives_its_client_and_a_new_one_replays_the_screen() {
+        let dir = tempfile::tempdir().unwrap();
+        let handle = SessionHandle::native();
+        let spawned = answer(
+            &handle,
+            &Call::Spawn,
+            spawn_body("w", "echo hello; cat", dir.path(), None).as_bytes(),
+        );
+        assert_eq!(spawned.status, 200);
+
+        let mut first = attach(&handle, "w").unwrap();
+        first_output(&mut first, "hello").await;
+        drop(first);
+
+        assert!(handle.busy(), "detaching does not end the session");
+        let mut again = attach(&handle, "w").unwrap();
+        let replay = first_output(&mut again, "hello").await;
+        assert!(replay.contains("hello"));
+        assert_eq!(
+            answer(&handle, &Call::Input("w".into()), b"typed\n").status,
+            200
+        );
+        first_output(&mut again, "typed").await;
+
+        let signal = answer(&handle, &Call::Signal("w".into()), br#"{"signal":"kill"}"#);
+        assert_eq!(signal.status, 200);
+        while handle.busy() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(answer(&handle, &Call::Reap("w".into()), b"").status, 200);
+    }
+
+    #[tokio::test]
+    async fn a_second_spawn_of_a_running_name_is_a_409_and_an_unknown_name_a_404() {
+        let dir = tempfile::tempdir().unwrap();
+        let handle = SessionHandle::native();
+        let body = spawn_body("w", "cat", dir.path(), None);
+
+        assert_eq!(answer(&handle, &Call::Spawn, body.as_bytes()).status, 200);
+        assert_eq!(answer(&handle, &Call::Spawn, body.as_bytes()).status, 409);
+        assert_eq!(
+            answer(&handle, &Call::Input("nope".into()), b"x").status,
+            404
+        );
+        assert_eq!(answer(&handle, &Call::Spawn, b"{").status, 400);
+        handle.stop_all();
+    }
+
+    #[tokio::test]
+    async fn a_supervised_agent_relaunches_on_a_request_then_stays_down_once_ended_for_good() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let out = dir.path().join("runs");
+        std::fs::create_dir_all(meta.join("agent")).unwrap();
+        std::fs::write(
+            meta.join("agent/w.json"),
+            r#"{"state":"end","reason":"prompt_input_exit"}"#,
+        )
+        .unwrap();
+        ob_pty::supervise::write_relaunch_request(
+            &meta,
+            "w",
+            &RelaunchRequest {
+                session: SessionMode::Continue,
+                prompt: "hi".into(),
+                requested_at_ms: now_ms(),
+            },
+        )
+        .unwrap();
+        let handle = SessionHandle::native();
+        let script = format!("echo \"$@\" >> {}", out.display());
+
+        let spawned = answer(
+            &handle,
+            &Call::Spawn,
+            spawn_body("w", &script, dir.path(), Some(&meta)).as_bytes(),
+        );
+        assert_eq!(spawned.status, 200);
+        tokio::time::timeout(Duration::from_secs(30), async {
+            while handle.busy() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+
+        let runs = std::fs::read_to_string(&out).unwrap();
+        assert_eq!(runs.lines().collect::<Vec<_>>(), ["", "--continue -- hi"]);
+        assert!(!ob_pty::supervise::launcher_path(&meta, "w").exists());
+        assert!(!ob_pty::supervise::relaunch_request_path(&meta, "w").exists());
+        assert!(
+            !meta.join("agent").join("w.launcher.json").exists(),
+            "the launcher file is withdrawn"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_request_file_made_while_the_agent_runs_ends_it_and_starts_it_with_the_prompt() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let out = dir.path().join("runs");
+        let handle = SessionHandle::native();
+        let script = format!("echo \"$@\" >> {}; cat", out.display());
+        let body = spawn_body("w", &script, dir.path(), Some(&meta));
+
+        answer(&handle, &Call::Spawn, body.as_bytes());
+        wait_for_lines(&out, 1).await;
+        let request = RelaunchRequest {
+            session: SessionMode::Fresh,
+            prompt: "again".into(),
+            requested_at_ms: now_ms(),
+        };
+        ob_pty::supervise::write_relaunch_request(&meta, "w", &request).unwrap();
+        wait_for_lines(&out, 2).await;
+
+        let runs = std::fs::read_to_string(&out).unwrap();
+        assert_eq!(runs.lines().collect::<Vec<_>>(), ["", "-- again"]);
+        handle.stop_all();
+    }
+
+    #[tokio::test]
+    async fn a_stale_request_file_is_removed_and_the_running_agent_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let handle = SessionHandle::native();
+        answer(
+            &handle,
+            &Call::Spawn,
+            spawn_body("w", "cat", dir.path(), Some(&meta)).as_bytes(),
+        );
+        let stale = RelaunchRequest {
+            session: SessionMode::Fresh,
+            prompt: "old".into(),
+            requested_at_ms: 1,
+        };
+        ob_pty::supervise::write_relaunch_request(&meta, "w", &stale).unwrap();
+        let file = ob_pty::supervise::relaunch_request_path(&meta, "w");
+        tokio::time::timeout(Duration::from_secs(30), async {
+            while file.exists() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+
+        let listed = answer(&handle, &Call::List, b"");
+        let rows = serde_json::from_str::<Value>(&listed.body).unwrap();
+        assert_eq!(rows["sessions"][0]["running"], true);
+        handle.stop_all();
+    }
+
+    #[tokio::test]
+    async fn a_supervised_agent_records_itself_as_its_own_launcher() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let handle = SessionHandle::native();
+
+        let spawned = answer(
+            &handle,
+            &Call::Spawn,
+            spawn_body("w", "cat", dir.path(), Some(&meta)).as_bytes(),
+        );
+        let pid = serde_json::from_str::<Value>(&spawned.body).unwrap()["pid"]
+            .as_u64()
+            .unwrap();
+        let launcher = tokio::time::timeout(Duration::from_secs(20), async {
+            loop {
+                if let Some(l) = ob_pty::supervise::read_launcher(&meta, "w") {
+                    return l;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+
+        assert_eq!(
+            (u64::from(launcher.pid), u64::from(launcher.child)),
+            (pid, pid)
+        );
+        std::fs::write(
+            meta.join("agent/w.json"),
+            r#"{"state":"end","reason":"prompt_input_exit"}"#,
+        )
+        .unwrap();
+        handle.stop_all();
+    }
+}
