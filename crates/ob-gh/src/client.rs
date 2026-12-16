@@ -1,5 +1,6 @@
 //! One pooled HTTP client for GitHub's GraphQL and REST APIs, behind the [`RateGate`].
 
+pub use ob_prlist::RestReply;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -74,28 +75,6 @@ pub enum GhError {
     /// `gh auth token` gave no token.
     #[error("no GitHub token: {0}")]
     Token(String),
-}
-
-/// A REST reply, read whatever its status (a conditional read answers 304).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RestReply {
-    /// HTTP status.
-    pub status: u16,
-    /// Header names lowercased, in the order received.
-    pub headers: Vec<(String, String)>,
-    /// The body text.
-    pub body: String,
-}
-
-impl RestReply {
-    /// The first header named `name` (any case).
-    #[must_use]
-    pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case(name))
-            .map(|(_, v)| v.as_str())
-    }
 }
 
 /// What the client has spent, for the job meter.

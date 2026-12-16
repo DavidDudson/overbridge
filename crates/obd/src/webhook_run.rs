@@ -44,11 +44,7 @@ pub fn deliveries_path(meta: &Path) -> PathBuf {
     meta.join("webhook-deliveries.json")
 }
 
-/// `<meta>/watch-hints.jsonl`, which `src/watch-hints.ts` takes whole on the next PR list refresh.
-#[must_use]
-pub fn hints_path(meta: &Path) -> PathBuf {
-    meta.join("watch-hints.jsonl")
-}
+pub use ob_prlist::hints_path;
 
 /// Milliseconds since the epoch, as `Date.now()`.
 #[must_use]
