@@ -95,21 +95,19 @@ mod tests {
         assert_eq!(now.since(before), expected);
     }
 
-    #[rstest]
-    #[case("gh", 1, 1)]
-    #[case("jira", 1, 0)]
-    fn a_spawn_counts_a_child_and_a_gh_call_only_for_gh(
-        #[case] program: &str,
-        #[case] children: u64,
-        #[case] gh: u64,
-    ) {
-        let before = JobUse::now();
+    /// One test, because the counters are process-wide: no other test here counts, so the deltas are exact.
+    #[test]
+    fn a_spawn_counts_a_child_and_a_gh_call_only_for_gh() {
+        let delta = |program: &str| {
+            let before = JobUse::now();
 
-        count_spawn(program);
+            count_spawn(program);
 
-        let used = JobUse::now().since(before);
+            let used = JobUse::now().since(before);
 
-        // other tests in this process may count too, so only a floor is exact
-        assert!(used.children >= children && used.gh >= gh);
+            (used.children, used.gh)
+        };
+
+        assert_eq!((delta("gh"), delta("jira")), ((1, 1), (1, 0)));
     }
 }
