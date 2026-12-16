@@ -467,10 +467,10 @@ impl WatchActs for Port<'_> {
     }
     fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, String> {
         // a live agent pane just takes the task; opening a tab or pane, or recreating the workspace, is still the TS effect
-        if let Some(mux) = session_mux(&self.run.meta) {
-            if let Some(sent) = deliver_to_live_pane(&mux, &self.raw_state(), &entry.ws, prompt) {
-                return sent.map_err(|e| e.to_string());
-            }
+        if let Some(mux) = session_mux(&self.run.meta)
+            && let Some(sent) = deliver_to_live_pane(&mux, &self.raw_state(), &entry.ws, prompt)
+        {
+            return sent.map_err(|e| e.to_string());
         }
         let entry = serde_json::to_value(entry).map_err(|e| e.to_string())?;
         self.effect(

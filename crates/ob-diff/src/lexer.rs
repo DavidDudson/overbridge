@@ -1,8 +1,8 @@
 //! The language-agnostic lexer: per-language patterns, token normalisation and the line-level noise tests
 //! (formatting only, imports, comments, moved lines). Conservative: when in doubt a block is signal.
 
-use std::collections::BTreeSet;
 use regex::Regex;
+use std::collections::BTreeSet;
 
 use crate::js::trim;
 use crate::patterns::Patterns;
@@ -31,7 +31,6 @@ pub(crate) struct Lang {
     /// C-style block comments, whose continuation lines start with `*`.
     pub(crate) block: bool,
 }
-
 
 impl Lang {
     /// The line-comment pattern of the language.
@@ -162,7 +161,6 @@ pub(crate) fn lang_of(path: &str) -> &'static Lang {
     }
 }
 
-
 /// Dependency lockfiles by name: package managers that do not end theirs in `.lock`.
 const LOCKFILES: [&str; 14] = [
     "package-lock.json",
@@ -215,13 +213,17 @@ pub(crate) fn is_generated(p: &Patterns, file: &crate::FileDiff, globs: &[String
         || has_generated_header(p, file)
 }
 
-
 pub(crate) fn is_test_file(p: &Patterns, path: &str) -> bool {
-    [&p.test_dir, &p.test_suffix, &p.test_dash, &p.test_py, &p.test_jvm]
-        .iter()
-        .any(|re| re.is_match(path))
+    [
+        &p.test_dir,
+        &p.test_suffix,
+        &p.test_dash,
+        &p.test_py,
+        &p.test_jvm,
+    ]
+    .iter()
+    .any(|re| re.is_match(path))
 }
-
 
 /// 'x' and "x" are the same token when neither needs an escape.
 fn unquote(t: &str, on: bool) -> String {
@@ -287,10 +289,15 @@ pub(crate) fn tokens<S: AsRef<str>>(p: &Patterns, lines: &[S], style: Style) -> 
         .collect()
 }
 
-
 /// True when only layout changed. Joining lines can change meaning (onto a line comment, after `return`) and
 /// `;` is optional only line for line, so a block whose line count changed with either at stake is signal.
-pub(crate) fn format_only(p: &Patterns, removed: &[String], added: &[String], next: &str, lang: &Lang) -> bool {
+pub(crate) fn format_only(
+    p: &Patterns,
+    removed: &[String],
+    added: &[String],
+    next: &str,
+    lang: &Lang,
+) -> bool {
     let same_lines = removed.len() == added.len();
     let crlf = |ls: &[String]| ls.iter().any(|l| l.ends_with('\r'));
 
@@ -314,7 +321,6 @@ pub(crate) fn format_only(p: &Patterns, removed: &[String], added: &[String], ne
 pub(crate) fn non_blank(lines: &[String]) -> Vec<&String> {
     lines.iter().filter(|l| !trim(l).is_empty()).collect()
 }
-
 
 /// True when every line of a change is an import statement, or a member inside an import's braces.
 pub(crate) fn only_imports(p: &Patterns, lines: &[String], before: &[String], lang: &Lang) -> bool {
@@ -378,7 +384,12 @@ fn line_starts(lines: &[String]) -> Vec<usize> {
 }
 
 /// Indexes of the lines that are import statements (or members inside an import's braces, given `before`).
-pub(crate) fn import_lines(p: &Patterns, lines: &[String], before: &[String], lang: &Lang) -> BTreeSet<usize> {
+pub(crate) fn import_lines(
+    p: &Patterns,
+    lines: &[String],
+    before: &[String],
+    lang: &Lang,
+) -> BTreeSet<usize> {
     let mut found = BTreeSet::new();
     let Some(imports) = lang.imports(p) else {
         return found;
@@ -442,7 +453,6 @@ pub(crate) fn line_key(p: &Patterns, line: &str, lang: &Lang) -> String {
     tokens(p, &[line], style_of(lang, true)).join(" ")
 }
 
-
 pub(crate) fn is_star_line(p: &Patterns, t: &str) -> bool {
     p.star_line.is_match(t)
 }
@@ -493,7 +503,12 @@ fn in_block_comment(before: &[String]) -> bool {
 }
 
 /// True when every line is a comment and each `/*` closes inside the block; `*` lines count only inside a comment.
-pub(crate) fn only_comments(p: &Patterns, real: &[&String], before: &[String], lang: &Lang) -> bool {
+pub(crate) fn only_comments(
+    p: &Patterns,
+    real: &[&String],
+    before: &[String],
+    lang: &Lang,
+) -> bool {
     if real.is_empty() {
         return false;
     }

@@ -153,7 +153,10 @@ pub fn render_stats(s: &Stats) -> String {
 
 /// The stats of a unified diff.
 pub fn focused_stats(diff_text: &str, options: &FocusOptions) -> Result<String, DiffError> {
-    Ok(render_stats(&stats_of(&analyze(&parse_diff(diff_text)?, options)?)))
+    Ok(render_stats(&stats_of(&analyze(
+        &parse_diff(diff_text)?,
+        options,
+    )?)))
 }
 
 fn _tally_is_shared(k: &OrdMap<Noise, usize>) -> String {

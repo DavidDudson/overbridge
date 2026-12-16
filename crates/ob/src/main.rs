@@ -41,6 +41,11 @@ fn main() -> Result<()> {
         std::process::exit(code);
     }
 
+    // skills lint is always native: the TypeScript command is gone
+    if let Some(code) = skills(&args) {
+        std::process::exit(code);
+    }
+
     if let Some(text) = native(&args) {
         return std::io::stdout()
             .write_all(text.as_bytes())
@@ -237,6 +242,30 @@ fn native(args: &[std::ffi::OsString]) -> Option<String> {
         Outcome::Done(text) => Some(text),
         Outcome::Fallback => None,
     }
+}
+
+/// `ob skills ...`: the exit code, or None when `args` is not `skills`. Once it is, it always exits.
+fn skills(args: &[std::ffi::OsString]) -> Option<i32> {
+    if args.first()? != "skills" {
+        return None;
+    }
+    let words: Option<Vec<&str>> = args.iter().skip(1).map(|a| a.to_str()).collect();
+    let cwd = std::env::current_dir().ok();
+    let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
+    let code = if let (Some(words), Some(cwd)) = (words, cwd) {
+        ob_work::skills_lint(&cwd, &words, &mut stdout, &mut stderr)
+    } else {
+        // a closed stderr cannot be reported anywhere
+        writeln!(
+            stderr,
+            "overbridge: cannot read the arguments or the current folder"
+        )
+        .unwrap_or_default();
+        1
+    };
+    stdout.flush().unwrap_or_default();
+
+    Some(code)
 }
 
 /// `ob history ...`: stdout, stderr and the exit code, or None when `args` is not `history`. Once it is, it always exits.

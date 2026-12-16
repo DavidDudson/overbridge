@@ -23,8 +23,8 @@ pub use render::{
     show_file, side_rows,
 };
 pub use rules::{
-    is_docs_file, is_ident, is_mirror_file, modifiers_only, normalize_key,
-    rename_pairs, threaded_key,
+    is_docs_file, is_ident, is_mirror_file, modifiers_only, normalize_key, rename_pairs,
+    threaded_key,
 };
 pub use stats::{HiddenStats, Stats, focused_stats, render_stats, stats_of};
 pub use types::{

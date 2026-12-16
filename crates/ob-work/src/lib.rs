@@ -16,7 +16,10 @@ pub mod phase;
 pub mod silence;
 mod registry;
 pub mod skill;
+mod skills;
 pub mod whoami;
+
+pub use skills::run as skills_lint;
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const ROUTES: &[&[&str]] = &[

@@ -186,7 +186,7 @@ fn init_and_repo_add_write_what_typescript_writes() {
         },
         root,
         host: Host {
-            home: base.clone(),
+            home: base,
             claude_config_dir: None,
         },
     };
@@ -292,6 +292,17 @@ fn gh_prints_what_typescript_prints() {
         assert_eq!(String::from_utf8(out).unwrap(), want(file), "{args:?}");
         assert!(err.is_empty(), "{args:?}");
     }
+}
+
+#[test]
+fn skills_lint_prints_what_typescript_printed() {
+    let cwd = golden().join("skills");
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = ob_work::skills_lint(&cwd, &["lint", "plugin"], &mut out, &mut err);
+
+    assert_eq!(code, 1);
+    assert_eq!(String::from_utf8(out).unwrap(), want("skills-lint.txt"));
+    assert_eq!(err, Vec::<u8>::new());
 }
 
 /// A route added without a golden case would answer natively unchecked against TypeScript.

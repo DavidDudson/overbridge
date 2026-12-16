@@ -1022,12 +1022,6 @@ async function runCommand(argv: string[]): Promise<number> {
       return stackCommand(rest);
     }
 
-    case "skills": {
-      const { skillsCommand } = await import("./skills-cmd");
-
-      return skillsCommand(rest);
-    }
-
     case "request": {
       const { requestCommand } = await import("./request-cmd");
 

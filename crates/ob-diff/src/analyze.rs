@@ -56,7 +56,10 @@ fn analyze_files(p: &Patterns, files: &[FileDiff], options: &FocusOptions) -> Ve
                 return plain(unless_kept(Noise::Generated), no_pools());
             }
 
-            if file.status == FileStatus::Added && !file.binary && lexer::is_test_file(p, &file.path) {
+            if file.status == FileStatus::Added
+                && !file.binary
+                && lexer::is_test_file(p, &file.path)
+            {
                 return plain(unless_kept(Noise::Tests), no_pools());
             }
 
@@ -356,7 +359,12 @@ fn trim_layout(change: &mut Change, removed: &[&DiffLine], added: &[&DiffLine], 
 
 /// The syntax-aware differ's verdict on a block: no line of it reported as changed means only layout moved,
 /// and changed lines that are all comments (and not tool directives) are a comment edit. Else `None`.
-fn facts_verdict(p: &Patterns, facts: &FileFacts, removed: &[&DiffLine], added: &[&DiffLine]) -> Option<Noise> {
+fn facts_verdict(
+    p: &Patterns,
+    facts: &FileFacts,
+    removed: &[&DiffLine],
+    added: &[&DiffLine],
+) -> Option<Noise> {
     let changed_removed: Vec<&&DiffLine> = removed
         .iter()
         .filter(|l| facts.old_changed.contains(&l.no))
