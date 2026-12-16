@@ -35,7 +35,9 @@ pub fn run(env: &Env, git: &dyn Git, home: Option<&str>, args: &[&str]) -> Optio
         ["list", ..] => Some(
             all_extensions(&dirs)
                 .iter()
-                .map(|(skill, phase, file)| format!("{skill} {phase}\t{}\n", file.to_str().unwrap_or_default()))
+                .map(|(skill, phase, file)| {
+                    format!("{skill} {phase}\t{}\n", file.to_str().unwrap_or_default())
+                })
                 .collect(),
         ),
         [skill, phase, ..] => render(&extension_files(skill, phase, &dirs)?),
@@ -75,11 +77,19 @@ fn extension_files(skill: &str, phase: &str, dirs: &[PathBuf]) -> Option<Vec<Pat
     if !valid_name(skill) || !valid_name(phase) {
         return None;
     }
-    let names: &[&str] = if skill == "all" { &["all"] } else { &["all", skill] };
+    let names: &[&str] = if skill == "all" {
+        &["all"]
+    } else {
+        &["all", skill]
+    };
 
     Some(
         dirs.iter()
-            .flat_map(|dir| names.iter().map(move |n| normalize(&dir.join(n).join(format!("{phase}.md")))))
+            .flat_map(|dir| {
+                names
+                    .iter()
+                    .map(move |n| normalize(&dir.join(n).join(format!("{phase}.md"))))
+            })
             .filter(|f| f.is_file())
             .collect(),
     )
@@ -90,16 +100,26 @@ fn all_extensions(dirs: &[PathBuf]) -> Vec<(String, String, PathBuf)> {
     let mut out = Vec::new();
 
     for dir in dirs {
-        let Some(skills) = sorted_names(dir) else { continue };
+        let Some(skills) = sorted_names(dir) else {
+            continue;
+        };
 
         for skill in skills.iter().filter(|s| valid_name(s)) {
-            let Some(files) = sorted_names(&dir.join(skill)) else { continue };
+            let Some(files) = sorted_names(&dir.join(skill)) else {
+                continue;
+            };
 
             for f in files {
-                let Some(phase) = f.strip_suffix(".md") else { continue };
+                let Some(phase) = f.strip_suffix(".md") else {
+                    continue;
+                };
 
                 if valid_name(phase) {
-                    out.push((skill.clone(), phase.to_owned(), normalize(&dir.join(skill).join(&f))));
+                    out.push((
+                        skill.clone(),
+                        phase.to_owned(),
+                        normalize(&dir.join(skill).join(&f)),
+                    ));
                 }
             }
         }
@@ -125,7 +145,11 @@ fn render(files: &[PathBuf]) -> Option<String> {
 
     for f in files {
         let text = std::fs::read_to_string(f).ok()?;
-        parts.push(format!("<!-- overbridge ext: {} -->\n{}\n", f.to_str()?, trim_end(&text)));
+        parts.push(format!(
+            "<!-- overbridge ext: {} -->\n{}\n",
+            f.to_str()?,
+            trim_end(&text)
+        ));
     }
 
     Some(parts.join("\n"))
@@ -143,7 +167,16 @@ mod tests {
 
     #[test]
     fn names_are_lowercase_words_with_dashes() {
-        for (name, ok) in [("plan", true), ("read-item", true), ("1a", true), ("-a", false), ("A", false), ("a_b", false), ("", false), ("a.md", false)] {
+        for (name, ok) in [
+            ("plan", true),
+            ("read-item", true),
+            ("1a", true),
+            ("-a", false),
+            ("A", false),
+            ("a_b", false),
+            ("", false),
+            ("a.md", false),
+        ] {
             assert_eq!(valid_name(name), ok, "{name}");
         }
     }
