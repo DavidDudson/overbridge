@@ -1443,7 +1443,7 @@ async function runCommand(argv: string[]): Promise<number> {
         return guardSubcommand(rest);
       }
 
-      return legacyHook("guard", rest.includes("--agy"));
+      return legacyHook("guard", rest);
     case undefined:
     case "help":
     case "-h":

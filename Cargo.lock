@@ -1981,9 +1981,11 @@ dependencies = [
  "ob-history-native",
  "ob-mcp",
  "ob-testkit",
+ "ob-work",
  "predicates",
  "pretty_assertions",
  "rstest",
+ "serde_json",
  "tempfile",
 ]
 
@@ -2336,6 +2338,19 @@ dependencies = [
  "serde_json",
  "sha1",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ob-work"
+version = "0.0.0"
+dependencies = [
+ "ob-cli",
+ "ob-config",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+ "tempfile",
+ "toml",
 ]
 
 [[package]]

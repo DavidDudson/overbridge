@@ -1,0 +1,3 @@
+all plan	@ROOT@/exts/all/plan.md
+loop-item plan	@ROOT@/exts/loop-item/plan.md
+loop-item read-item	@ROOT@/exts/loop-item/read-item.md

@@ -1,0 +1,166 @@
+//! `overbridge ext <skill> <phase>` and `overbridge ext list`: the skill extension files (`src/ext.ts`).
+//!
+//! A file is `<dir>/<skill>/<phase>.md`; `<dir>/all/<phase>.md` applies to every skill. The dirs are the root config's
+//! `skill-extensions` (absolute, `~/`, or relative to the root), then the repo's `.overbridge/ext`.
+
+use std::path::{Path, PathBuf};
+
+use ob_config::load_root_layers;
+
+use crate::env::{Env, absolute};
+use crate::git::Git;
+
+const REPO_EXT_DIR: &str = ".overbridge/ext";
+
+/// What TypeScript prints, or None to leave it to TypeScript (a usage line, an invalid name, an unreadable config or file).
+pub fn run(env: &Env, git: &dyn Git, home: Option<&str>, args: &[&str]) -> Option<String> {
+    let layers = load_root_layers(&env.root.join("config.yml")).ok()?;
+    let configured: Vec<String> = layers
+        .to_json()
+        .get("skillExtensions")?
+        .as_array()?
+        .iter()
+        .map(|d| d.as_str().map(str::to_owned))
+        .collect::<Option<_>>()?;
+    let mut dirs = Vec::new();
+
+    for d in &configured {
+        dirs.push(expand(&env.root, d, home.filter(|h| !h.is_empty())?));
+    }
+    if let Some(top) = git.toplevel(&env.cwd) {
+        dirs.push(normalize(&top.join(REPO_EXT_DIR)));
+    }
+
+    match args {
+        ["list", ..] => Some(
+            all_extensions(&dirs)
+                .iter()
+                .map(|(skill, phase, file)| format!("{skill} {phase}\t{}\n", file.to_str().unwrap_or_default()))
+                .collect(),
+        ),
+        [skill, phase, ..] => render(&extension_files(skill, phase, &dirs)?),
+        _ => None,
+    }
+}
+
+/// `~` and `~/x` against `home`, an absolute dir as it is, any other against the root.
+fn expand(root: &Path, dir: &str, home: &str) -> PathBuf {
+    if let Some(rest) = dir.strip_prefix("~/") {
+        normalize(&Path::new(home).join(rest))
+    } else if dir == "~" {
+        normalize(Path::new(home))
+    } else if Path::new(dir).is_absolute() {
+        PathBuf::from(dir)
+    } else {
+        absolute(root, Path::new(dir))
+    }
+}
+
+/// `path.join`'s normalisation: no `.`, `..` or doubled separators.
+fn normalize(p: &Path) -> PathBuf {
+    absolute(Path::new("/"), p)
+}
+
+fn valid_name(s: &str) -> bool {
+    let mut bytes = s.bytes();
+
+    bytes
+        .next()
+        .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// The files for `skill` at `phase`, in the order to read them; None for an invalid name.
+fn extension_files(skill: &str, phase: &str, dirs: &[PathBuf]) -> Option<Vec<PathBuf>> {
+    if !valid_name(skill) || !valid_name(phase) {
+        return None;
+    }
+    let names: &[&str] = if skill == "all" { &["all"] } else { &["all", skill] };
+
+    Some(
+        dirs.iter()
+            .flat_map(|dir| names.iter().map(move |n| normalize(&dir.join(n).join(format!("{phase}.md")))))
+            .filter(|f| f.is_file())
+            .collect(),
+    )
+}
+
+/// Every extension file under `dirs` as (skill, phase, file), in read order.
+fn all_extensions(dirs: &[PathBuf]) -> Vec<(String, String, PathBuf)> {
+    let mut out = Vec::new();
+
+    for dir in dirs {
+        let Some(skills) = sorted_names(dir) else { continue };
+
+        for skill in skills.iter().filter(|s| valid_name(s)) {
+            let Some(files) = sorted_names(&dir.join(skill)) else { continue };
+
+            for f in files {
+                let Some(phase) = f.strip_suffix(".md") else { continue };
+
+                if valid_name(phase) {
+                    out.push((skill.clone(), phase.to_owned(), normalize(&dir.join(skill).join(&f))));
+                }
+            }
+        }
+    }
+
+    out
+}
+
+/// The entry names of `dir`, sorted as JavaScript's default sort does for ASCII names (a name that is not UTF-8 is not a valid one, so it is dropped); None when it cannot be read.
+fn sorted_names(dir: &Path) -> Option<Vec<String>> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .collect();
+    names.sort();
+
+    Some(names)
+}
+
+/// Each file's text under a comment naming it, joined by a blank line; None for a file that is not UTF-8.
+fn render(files: &[PathBuf]) -> Option<String> {
+    let mut parts = Vec::new();
+
+    for f in files {
+        let text = std::fs::read_to_string(f).ok()?;
+        parts.push(format!("<!-- overbridge ext: {} -->\n{}\n", f.to_str()?, trim_end(&text)));
+    }
+
+    Some(parts.join("\n"))
+}
+
+/// `String.prototype.trimEnd`: JavaScript's whitespace, which has U+FEFF but not U+0085.
+fn trim_end(s: &str) -> &str {
+    s.trim_end_matches(|c: char| c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+
+    #[test]
+    fn names_are_lowercase_words_with_dashes() {
+        for (name, ok) in [("plan", true), ("read-item", true), ("1a", true), ("-a", false), ("A", false), ("a_b", false), ("", false), ("a.md", false)] {
+            assert_eq!(valid_name(name), ok, "{name}");
+        }
+    }
+
+    #[test]
+    fn dirs_expand_against_home_and_the_root() {
+        let root = Path::new("/r");
+
+        assert_eq!(expand(root, "~", "/h"), PathBuf::from("/h"));
+        assert_eq!(expand(root, "~/x//y/", "/h"), PathBuf::from("/h/x/y"));
+        assert_eq!(expand(root, "/abs/x", "/h"), PathBuf::from("/abs/x"));
+        assert_eq!(expand(root, "ext/../e", "/h"), PathBuf::from("/r/e"));
+    }
+
+    #[test]
+    fn trim_end_follows_javascript() {
+        assert_eq!(trim_end("a \n\t\u{feff}\u{a0}"), "a");
+        assert_eq!(trim_end("a\u{85}"), "a\u{85}");
+    }
+}
