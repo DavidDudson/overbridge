@@ -1843,7 +1843,7 @@ fn layer_map(
 ///
 /// # Errors
 /// [`ConfigError::Rejected`] with the TypeScript parser's text, or [`ConfigError::Defer`].
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one step per root key, in the order the TypeScript parser reports problems"
 )]

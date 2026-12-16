@@ -78,6 +78,10 @@ fn count(git: &dyn AheadGit, wt: &Path, range: &str) -> Option<u64> {
 }
 
 /// One worktree's row: Some(None) when it is not ahead or cannot be read, None when TypeScript must judge.
+#[expect(
+    clippy::option_option,
+    reason = "outer None: TypeScript must judge; inner None: not ahead or unreadable"
+)]
 fn row(
     env: &Env,
     git: &dyn AheadGit,

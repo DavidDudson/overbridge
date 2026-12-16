@@ -83,7 +83,7 @@ impl Exec for SystemExec {
             match child.try_wait() {
                 Ok(Some(status)) => break Some(status),
                 Ok(None) if Instant::now() < deadline => {
-                    #[allow(
+                    #[expect(
                         clippy::disallowed_methods,
                         reason = "bounded poll of a child under a hard time limit; std has no timed wait"
                     )]

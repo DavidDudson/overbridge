@@ -9,7 +9,7 @@
 use std::time::Instant;
 
 use ob_check::queue::{
-    Clock, Env, SystemClock, SystemHost, WaitConfig, leave, wait_for_start, write_ticket,
+    Clock as _, Env, SystemClock, SystemHost, WaitConfig, leave, wait_for_start, write_ticket,
 };
 use ob_checkq::gate::GateSettings;
 use ob_checkq::ticket::{Ticket, ticket_name};
@@ -20,7 +20,7 @@ const ACCEPTANCE_MS: f64 = 5.0;
 fn quantile(sorted: &[f64], q: f64) -> f64 {
     let last = sorted.len().saturating_sub(1);
     // the index is a rounded fraction of a small length, so the casts cannot lose anything
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         clippy::cast_precision_loss,

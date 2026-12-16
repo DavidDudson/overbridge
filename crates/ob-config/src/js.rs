@@ -72,7 +72,7 @@ pub(crate) fn parse_yaml(text: &str) -> Result<Json, YamlFault> {
 }
 
 /// JS has one number type: a float with no fraction is the integer.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     reason = "guarded by is_int and MAX_SAFE"
 )]
@@ -95,7 +95,7 @@ pub(crate) fn is_int(f: f64) -> bool {
 }
 
 /// A JSON number the way JS holds it.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     reason = "guarded by is_int and MAX_SAFE"
 )]
@@ -290,7 +290,7 @@ pub(crate) fn regex_source(source: &str) -> String {
 }
 
 /// `/^(\d+(?:\.\d+)?)\s*(unit)?$/i` over a trimmed string: the number and the lower-cased unit.
-#[allow(
+#[expect(
     clippy::string_slice,
     reason = "the indices come from ASCII-digit scans, so they sit on char boundaries"
 )]

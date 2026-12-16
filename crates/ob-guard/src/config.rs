@@ -1,7 +1,7 @@
 //! The guard's view of the root config: the `guard-config.json` cache the removed TypeScript guard kept (`src/guard-config.ts`),
 //! read under its key when one still matches, and `ob-config` when it does not (nothing writes the cache now).
 
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
 
 use serde_json::Value;
@@ -110,7 +110,7 @@ fn key_matches(key: &str, config: &Path, version: &str) -> bool {
         && close(c, meta.ctime(), meta.ctime_nsec())
 }
 
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     reason = "a timestamp in ms fits a double's 53 bits, as it does in JavaScript"
 )]
@@ -206,7 +206,7 @@ mod tests {
     fn key_of(config: &Path, version: &str) -> String {
         let m = std::fs::metadata(config).unwrap();
 
-        #[allow(clippy::cast_precision_loss, reason = "test timestamps fit a double")]
+        #[expect(clippy::cast_precision_loss, reason = "test timestamps fit a double")]
         let ms = |s: i64, n: i64| (s as f64).mul_add(1000.0, n as f64 / 1e6);
 
         format!(

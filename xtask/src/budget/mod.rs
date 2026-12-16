@@ -13,7 +13,7 @@ mod shell;
 use std::io::Write;
 use std::path::Path;
 use std::process::ExitCode;
-use std::str::FromStr;
+use std::str::FromStr as _;
 
 pub(crate) use model::Error;
 use model::{Budget, Mode};

@@ -68,6 +68,10 @@ fn strings(v: Option<&Value>) -> Option<Vec<String>> {
         .collect()
 }
 
+#[expect(
+    clippy::option_option,
+    reason = "outer None: wrong type; inner None: field absent"
+)]
 fn optional<T>(v: Option<&Value>, f: impl Fn(&Value) -> Option<T>) -> Option<Option<T>> {
     match v {
         None => Some(None),
@@ -504,17 +508,23 @@ pub fn show(env: &Env, git: &dyn Git, args: &[&str]) -> Option<String> {
         } else {
             r.row.status.as_str()
         };
-        out.push_str(&format!(
-            "{}\t{status}\t{}\t{}\t{}\n",
-            r.rank,
-            r.key,
-            r.row.title,
-            r.reasons.join(", ")
-        ));
+        out.push_str(
+            &[
+                r.rank.to_string(),
+                status.to_owned(),
+                r.key.clone(),
+                r.row.title.clone(),
+                r.reasons.join(", "),
+            ]
+            .join("\t"),
+        );
+        out.push('\n');
     }
 
     for n in &notes {
-        out.push_str(&format!("note: {n}\n"));
+        out.push_str("note: ");
+        out.push_str(n);
+        out.push('\n');
     }
 
     Some(out)

@@ -29,7 +29,7 @@ pub enum FlagType {
 
 /// A word after the CLI's command words.
 #[derive(Debug, Clone, Deserialize)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "one field per key of the generated JSON table"
 )]

@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::{LazyLock, mpsc};
@@ -48,7 +48,7 @@ pub(crate) fn take_compact_restart(meta: &Path, ws: &str, now: u64) -> bool {
         text.trim().parse::<f64>().ok()
     };
 
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "epoch milliseconds are far below 2^53"
     )]

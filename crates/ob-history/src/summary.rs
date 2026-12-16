@@ -43,7 +43,7 @@ impl<T> Keyed<T> {
     }
 
     /// The value of `key`, made by `make` and appended when absent.
-    #[allow(
+    #[expect(
         clippy::indexing_slicing,
         reason = "the index comes from position() or from the length after a push"
     )]

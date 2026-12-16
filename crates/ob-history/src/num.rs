@@ -4,7 +4,7 @@ use serde::Serializer;
 
 /// Serialises a whole number as an integer (`12`, not `12.0`), as `JSON.stringify` does.
 pub fn js_number<S: Serializer>(value: &f64, s: S) -> Result<S::Ok, S::Error> {
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         reason = "guarded: the value is whole and below 2^53, so the cast is exact"
     )]
@@ -19,7 +19,7 @@ pub fn js_number<S: Serializer>(value: &f64, s: S) -> Result<S::Ok, S::Error> {
 /// NaN and infinities are `null`, as in JavaScript.
 #[must_use]
 pub fn num(x: f64) -> serde_json::Value {
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         reason = "guarded: the value is whole and below 2^53, so the cast is exact"
     )]

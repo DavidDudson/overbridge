@@ -4,7 +4,7 @@
 //! the error text is the JavaScript engine's, so the refresh is left to TypeScript.
 
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::Read as _;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;

@@ -70,7 +70,7 @@ pub fn parse(argv: &[String]) -> Option<Options> {
 }
 
 fn now_ms() -> f64 {
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "epoch milliseconds fit a double exactly until the year 287396"
     )]
@@ -284,7 +284,7 @@ pub fn serve_with(
 }
 
 /// What [`serve_with`] reads from the machine: the local UTC offset (minutes), and `owner/name` of the git remote of a worktree.
-#[allow(missing_debug_implementations, reason = "two borrowed closures")]
+#[expect(missing_debug_implementations, reason = "two borrowed closures")]
 pub struct Probe<'a> {
     pub offset: &'a dyn Fn() -> Option<f64>,
     pub slug: &'a dyn Fn(&Path) -> Option<String>,

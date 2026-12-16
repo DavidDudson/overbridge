@@ -13,7 +13,7 @@ use std::time::Duration;
 use obd::webhook_run::{CommandRunner, Effects, Receiver, SecretSource, WebhookConfig, Wiring};
 use pretty_assertions::assert_eq;
 use serde_json::Number;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpStream;
 
 const BODY: &str = r#"{"number":7,"repository":{"full_name":"o/r"},"pull_request":{"number":7}}"#;

@@ -30,7 +30,7 @@ pub enum Agent {
 
 /// What `check` needs besides the call: the workspace it runs in and the root config's `guard` block.
 #[derive(Debug, Clone, Default)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "one flag per rule that reads the config or the workspace state"
 )]

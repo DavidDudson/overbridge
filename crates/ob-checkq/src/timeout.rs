@@ -48,7 +48,7 @@ pub struct TimeoutLimit {
     pub source: TimeoutSource,
 }
 
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "the value is a non-negative whole number of seconds, rounded up first"

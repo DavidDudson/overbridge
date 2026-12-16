@@ -3,8 +3,8 @@
 
 use std::collections::HashSet;
 use std::fs;
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+use std::io::Write as _;
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 
 use ob_proc::model::ProcInfo;
@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn sample_is_stored_0600_and_read_back() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let dir = meta_with(&[]);
 
         let snap = sample(Path::new("/ws"), dir.path(), &[], 1_000.0);

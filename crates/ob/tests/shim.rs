@@ -1,7 +1,7 @@
 //! The `ob` binary against a fake TypeScript CLI that prints what it was given.
 
 use std::error::Error;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use assert_cmd::Command;

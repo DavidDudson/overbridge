@@ -2,7 +2,7 @@
 //! Usage: `cargo run --release -p ob-fs --example bench -- [updates] [appends] [reads]`
 
 use std::error::Error;
-use std::io::Write;
+use std::io::Write as _;
 use std::time::Instant;
 
 use ob_fs::{LockPolicy, MetaDir, ReadCache, SystemPace, append, update_json};

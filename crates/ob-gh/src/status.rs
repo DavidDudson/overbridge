@@ -25,7 +25,7 @@ pub enum WatchState {
 }
 
 /// Local facts the status needs besides the bundle.
-#[allow(missing_debug_implementations, reason = "holds a closure")]
+#[expect(missing_debug_implementations, reason = "holds a closure")]
 pub struct StatusFacts<'a> {
     /// The repo name `overbridge` commands take.
     pub repo: &'a str,
@@ -298,7 +298,7 @@ fn done(action: NextAction, why: impl Into<String>, command: impl Into<String>) 
 
 /// The one step to take, from the first rule that matches. Order matters: what blocks the rest comes first.
 #[must_use]
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one flat rule list, read top to bottom"
 )]

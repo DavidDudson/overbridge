@@ -301,7 +301,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_tick_runs_the_cli_once_and_writes_the_status() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let dir = tempfile::tempdir().unwrap();
         let meta = dir.path().join(".overbridge");
         let cli = dir.path().join("fake-overbridge");

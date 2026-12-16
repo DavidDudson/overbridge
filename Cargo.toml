@@ -175,6 +175,9 @@ undocumented_unsafe_blocks = "deny"
 allow_attributes_without_reason = "deny"
 let_underscore_must_use = "deny"
 missing_assert_message = "deny"
+allow_attributes = "deny"
+unused_trait_names = "deny"
+
 
 clone_on_ref_ptr = "warn"
 str_to_string = "warn"

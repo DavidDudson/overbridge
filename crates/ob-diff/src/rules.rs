@@ -138,7 +138,7 @@ pub fn normalize_key(s: &str) -> String {
         .collect()
 }
 
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "literal pattern covered by the rules tests"
 )]

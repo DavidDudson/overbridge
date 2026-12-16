@@ -99,7 +99,7 @@ pub fn idle_victim(group: &UsageGroup, machine: Machine) -> Victim {
 
 /// How the machine reads against the limits.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "four independent readings of one sample, each tested on its own"
 )]

@@ -1,6 +1,6 @@
 //! The git reads `ahead` needs, behind a trait so tests inject a fake and the process boundary stays in one place.
 
-use std::io::Read;
+use std::io::Read as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;

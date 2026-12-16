@@ -1,10 +1,10 @@
 //! `ob`: runs a ported command in Rust and hands every other command to the TypeScript CLI.
 
-use std::io::Write;
-use std::os::unix::process::CommandExt;
+use std::io::Write as _;
+use std::os::unix::process::CommandExt as _;
 use std::process::Command;
 
-use anyhow::{Context, Result};
+use anyhow::{Context as _, Result};
 use ob::{
     CLI_MODE_VAR, CLIENTS, KILL_SWITCH, PORTED, Route, TS_CLI_VAR, WORK, effective_cli_mode,
     is_mcp, kill_switch, route, ts_cli,

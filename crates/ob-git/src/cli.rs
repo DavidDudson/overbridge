@@ -1,7 +1,7 @@
 //! The `git` CLI backend: every call is bounded by a time limit, and a failure to spawn, a timeout or a
 //! non-zero exit reads as "git could not tell".
 
-use std::io::Read;
+use std::io::Read as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;

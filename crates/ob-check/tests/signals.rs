@@ -12,7 +12,7 @@
 
 mod support;
 
-use std::io::Write;
+use std::io::Write as _;
 use std::process::ExitCode;
 
 use ob_check::{Exit, run};

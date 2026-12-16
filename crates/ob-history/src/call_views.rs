@@ -135,7 +135,7 @@ pub fn call_rows(ws: &str, records: &[Record]) -> Vec<CallRow> {
 }
 
 fn quantile(sorted: &[f64], q: f64) -> f64 {
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         clippy::cast_precision_loss,
@@ -923,7 +923,7 @@ fn retry_lines(rows: &[&CallRow], limit: usize) -> Vec<String> {
 fn repl_lines(rows: &[&CallRow]) -> Vec<String> {
     let t = repl_tally(rows);
     let share = if t.bash_calls > 0 {
-        #[allow(clippy::cast_precision_loss, reason = "call counts are far below 2^53")]
+        #[expect(clippy::cast_precision_loss, reason = "call counts are far below 2^53")]
         let pct = 100.0 * t.inner_bash as f64 / t.bash_calls as f64;
         js_str(round_js(pct))
     } else {
