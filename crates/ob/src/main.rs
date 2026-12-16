@@ -162,9 +162,17 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
         .ok()
         .and_then(|d| u64::try_from(d.as_millis()).ok())?;
     let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
-    let exit = ob_work::run(
+    let server = Daemon(obd_client::Client::from_env(
+        |k| std::env::var(k).ok(),
+        rustix::process::getuid().as_raw(),
+        &std::env::temp_dir(),
+        Vec::new(),
+        std::time::SystemTime::now(),
+    ));
+    let exit = ob_work::run_with(
         &env,
         &words,
+        &server,
         &mut ob_work::Io {
             now_ms,
             out: &mut stdout,
@@ -176,6 +184,24 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
     match exit {
         ob_work::Exit::Code(code) => Some(code),
         ob_work::Exit::Fallback => None,
+    }
+}
+
+/// The running server, over its socket: a read that finds none is the command's own to answer.
+struct Daemon(obd_client::Client);
+
+impl ob_work::Server for Daemon {
+    fn post(&self, path: &str, body: &str) -> Option<(u16, String)> {
+        self.0
+            .call(
+                "POST",
+                path,
+                &obd_client::CallOptions {
+                    timeout: Some(std::time::Duration::from_secs(60)),
+                    body: Some(body.to_owned()),
+                },
+            )
+            .map(|r| (r.status, r.body))
     }
 }
 

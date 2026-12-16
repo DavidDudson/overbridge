@@ -1,0 +1,27 @@
+{
+  "items": {
+    "12": {
+      "item": {
+        "number": 12,
+        "kind": "issue",
+        "repo": "acme/app",
+        "title": "Bug",
+        "state": "OPEN",
+        "url": "https://github.com/acme/app/issues/12",
+        "labels": [
+          "x",
+          "y"
+        ],
+        "author": "ann",
+        "complete": true
+      },
+      "ageMs": 0,
+      "source": "live"
+    },
+    "13": {
+      "item": null,
+      "ageMs": 0,
+      "source": "live"
+    }
+  }
+}
