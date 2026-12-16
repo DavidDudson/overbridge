@@ -381,6 +381,7 @@ fn render_file(
             tally(&quiet)
         ));
     }
+    body.push(String::new());
 
     body
 }
