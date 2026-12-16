@@ -610,7 +610,14 @@ describe("start --agent", () => {
   afterEach(() => rmSync(rootConfig(), { force: true }));
 
   test("--agent agy stores the agent and writes the agy files in the workspace folder", () => {
-    start("app", "80", undefined, { provider: agyItems(), plugins: noProblems, agent: AgentKind.Agy });
+    process.env.OVERBRIDGE_HOOK_BIN = "/bin/ob-hook";
+
+    try {
+      start("app", "80", undefined, { provider: agyItems(), plugins: noProblems, agent: AgentKind.Agy });
+    } finally {
+      delete process.env.OVERBRIDGE_HOOK_BIN;
+    }
+
     const dir = join(tmp, "workspaces", "gh-app-80");
 
     expect(readState().workspaces["gh-app-80"]?.agent).toBe(AgentKind.Agy);

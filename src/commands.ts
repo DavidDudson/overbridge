@@ -66,7 +66,7 @@ import { dropScratchTrees } from "./scratch-tree";
 import { agentGitEnv, preCommitReplacement } from "./git-hook";
 import { type PreCommitConfig, withBase } from "./pre-commit";
 import { branchBase } from "./branch-base";
-import { splitCommand } from "./guard-orchestrator";
+import { splitCommand } from "./split-command";
 import type { Subprocess } from "bun";
 
 /** What a workspace really holds in `repo`: its claim, its worktree head, and the stacks of either. */

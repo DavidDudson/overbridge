@@ -34,6 +34,7 @@ export const env = () => ({
   ...rustEnv(),
   OVERBRIDGE_ROOT: root,
   OVERBRIDGE_NAME: "",
+  OVERBRIDGE_HOOK_BIN: "/bin/ob-hook", // the scaffold writes no hooks without a hook binary
   OVERBRIDGE_IDE: "", // file links follow it when no ide is configured
   CLAUDECODE: "", // the suite may run inside Claude Code; this marks a caller as an agent
   XDG_CACHE_HOME: join(tmp, "cache"),

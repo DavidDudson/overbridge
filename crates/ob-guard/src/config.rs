@@ -1,5 +1,5 @@
-//! The guard's view of the root config: the `guard-config.json` cache the TypeScript guard keeps (`src/guard-config.ts`),
-//! read back under the same key, and `ob-config` when the cache does not hold.
+//! The guard's view of the root config: the `guard-config.json` cache the removed TypeScript guard kept (`src/guard-config.ts`),
+//! read under its key when one still matches, and `ob-config` when it does not (nothing writes the cache now).
 
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;

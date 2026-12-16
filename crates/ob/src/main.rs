@@ -15,8 +15,8 @@ fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let kill = kill_switch(std::env::var_os(KILL_SWITCH).as_ref());
 
-    // `ob mcp` is the tool server, served here unless the kill switch sends it back to TypeScript.
-    if !kill && is_mcp(&args) {
+    // `ob mcp` is the tool server: there is no TypeScript one to fall back to, so the kill switch does not reach it.
+    if is_mcp(&args) {
         return ob_mcp::run_child().map_err(anyhow::Error::msg);
     }
 

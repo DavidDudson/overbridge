@@ -5,7 +5,7 @@ import { jobOfCommand, markJobFailed } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
 import { REQUIRED_SKILLS, requiredSkillProblems } from "./plugins";
 import { appCommand } from "./app-command";
-import { guardCommand } from "./guard";
+import { legacyHook } from "./legacy-hook";
 import { isGuardSubcommand } from "./proposal";
 import { send } from "./send";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
@@ -336,7 +336,7 @@ or ~/.claude; install, update and rm refuse to run under Claude, so run them fro
 
 Hooks
   overbridge guard                              Claude PreToolUse hook (reads JSON on stdin)
-  overbridge mcp                                the tool server Claude loads (mcp__overbridge__*): the CLI's commands as tools with structured arguments
+  overbridge mcp                                removed: the tool server is the Rust ob mcp
   overbridge native-tools ls|md|json|coverage [--hours n]  the tools (md: the skill's table, json: the table for Rust), and how much of the Bash history of overbridge calls they cover
 
 Extending
@@ -1513,11 +1513,10 @@ async function runCommand(argv: string[]): Promise<number> {
       });
     }
 
-    case "mcp": {
-      const { serve, spawnExec, whoIs } = await import("./mcp");
+    case "mcp":
+      console.error("overbridge mcp: the TypeScript tool server was removed; relaunch this workspace so its --mcp-config starts `ob mcp` (ob is missing or rust.mcp is off: there are no overbridge tools)");
 
-      return serve(whoIs(process.env), spawnExec(selfCommand()), process.env.OVERBRIDGE_NAME || process.env.OVERBRIDGE_TAB || "");
-    }
+      return 1;
 
     case "admin": {
       const { adminCommand } = await import("./admin-cmd");
@@ -1532,7 +1531,7 @@ async function runCommand(argv: string[]): Promise<number> {
         return guardSubcommand(rest);
       }
 
-      return guardCommand(rest);
+      return legacyHook("guard", rest.includes("--agy"));
     case undefined:
     case "help":
     case "-h":

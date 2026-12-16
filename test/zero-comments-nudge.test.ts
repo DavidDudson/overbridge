@@ -3,8 +3,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clearSeen, zeroCommentsAdvice, zeroCommentsMarker } from "../src/zero-comments-nudge";
-import { recordHook } from "../src/agent-hook";
-import { AgentKind } from "../src/agent-kind";
 
 let tmp: string;
 let meta: string;
@@ -67,40 +65,5 @@ describe("zeroCommentsAdvice", () => {
   test("a call that is not an edit gets none", () => {
     on();
     expect(zeroCommentsAdvice(meta, "w", "Bash", "1", {}, {})).toBeUndefined();
-  });
-});
-
-describe("recordHook", () => {
-  const payload = (path: string): Parameters<typeof recordHook>[0] => ({ hook_event_name: "PostToolUse", tool_name: "Edit", tool_use_id: "t1", tool_input: { file_path: path }, tool_response: edit(path, "// x") });
-
-  test("advises through additionalContext, Claude only", async () => {
-    on();
-    const f = join(tmp, "w", "a.ts");
-    const reply = await recordHook(payload(f), AgentKind.Claude);
-
-    expect(reply).toMatchObject({ hookSpecificOutput: { hookEventName: "PostToolUse" } });
-    clearSeen(meta, "w");
-    expect(await recordHook(payload(f), AgentKind.Agy)).toBeUndefined();
-  });
-
-  test("a new prompt through the hook lets the same file be nudged again", async () => {
-    on();
-    const f = join(tmp, "w", "a.ts");
-
-    expect(await recordHook(payload(f), AgentKind.Claude)).toBeDefined();
-    expect(await recordHook(payload(f), AgentKind.Claude)).toBeUndefined();
-    await recordHook({ hook_event_name: "UserPromptSubmit", prompt: "next" }, AgentKind.Claude);
-    expect(await recordHook(payload(f), AgentKind.Claude)).toBeDefined();
-  });
-
-  test("the reply carries the zero-comments text", async () => {
-    on();
-    const reply = await recordHook(payload(join(tmp, "w", "a.ts")), AgentKind.Claude);
-
-    expect(reply).toMatchObject({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: expect.stringContaining("Zero-comments mode") } });
-  });
-
-  test("mode off: no reply", async () => {
-    expect(await recordHook(payload(join(tmp, "w", "a.ts")), AgentKind.Claude)).toBeUndefined();
   });
 });

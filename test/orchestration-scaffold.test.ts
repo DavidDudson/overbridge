@@ -27,15 +27,26 @@ describe("the Rust hook binary", () => {
   test.each([
     { name: "on and installed", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook" }, mode: "on", want: "/bin/ob-hook" },
     { name: "shadow no longer exists for the hook, so it runs the binary", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook" }, mode: "shadow", want: "/bin/ob-hook" },
-    { name: "off keeps TypeScript", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook" }, mode: "off", want: undefined },
-    { name: "the kill switch keeps TypeScript", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook", OVERBRIDGE_NO_RUST: "1" }, mode: "on", want: undefined },
-    { name: "not installed keeps TypeScript", env: { PATH: "/nonexistent" }, mode: "on", want: undefined },
+    { name: "off means no hooks", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook" }, mode: "off", want: undefined },
+    { name: "the kill switch still installs them: the binary honours it when it runs", env: { OVERBRIDGE_HOOK_BIN: "/bin/ob-hook", OVERBRIDGE_NO_RUST: "1" }, mode: "on", want: "/bin/ob-hook" },
+    { name: "not installed means no hooks", env: { PATH: "/nonexistent" }, mode: "on", want: undefined },
   ])("$name", ({ env, mode, want }) => {
     expect(rustHookBin(env, () => mode)).toBe(want);
   });
 
-  test("an unreadable root config keeps TypeScript", () => {
+  test("an unreadable root config means no hooks", () => {
     expect(rustHookBin({ OVERBRIDGE_HOOK_BIN: "/bin/ob-hook" }, () => { throw new Error("bad config"); })).toBeUndefined();
+  });
+
+  test("with no binary the settings carry no hooks", () => {
+    const saved = process.env.PATH;
+    process.env.PATH = "/nonexistent";
+
+    try {
+      expect(JSON.parse(readFileSync(scaffoldOrchestration("@none"), "utf8")).hooks).toEqual({});
+    } finally {
+      process.env.PATH = saved;
+    }
   });
 
   test("the settings run it directly, with no shell wrapper", () => {
@@ -57,25 +68,25 @@ describe("the Rust hook binary", () => {
 describe("the Rust MCP server", () => {
   test.each([
     { name: "on and installed", env: { OVERBRIDGE_OB: "/bin/ob" }, mode: "on", want: "/bin/ob" },
-    { name: "shadow keeps TypeScript", env: { OVERBRIDGE_OB: "/bin/ob" }, mode: "shadow", want: undefined },
-    { name: "off keeps TypeScript", env: { OVERBRIDGE_OB: "/bin/ob" }, mode: "off", want: undefined },
-    { name: "the kill switch keeps TypeScript", env: { OVERBRIDGE_OB: "/bin/ob", OVERBRIDGE_NO_RUST: "1" }, mode: "on", want: undefined },
-    { name: "not installed keeps TypeScript", env: { PATH: "/nonexistent" }, mode: "on", want: undefined },
+    { name: "shadow starts nothing", env: { OVERBRIDGE_OB: "/bin/ob" }, mode: "shadow", want: undefined },
+    { name: "off starts nothing", env: { OVERBRIDGE_OB: "/bin/ob" }, mode: "off", want: undefined },
+    { name: "the kill switch does not reach it", env: { OVERBRIDGE_OB: "/bin/ob", OVERBRIDGE_NO_RUST: "1" }, mode: "on", want: "/bin/ob" },
+    { name: "not installed starts nothing", env: { PATH: "/nonexistent" }, mode: "on", want: undefined },
   ])("$name", ({ env, mode, want }) => {
     expect(rustMcpBin(env, () => mode)).toBe(want);
   });
 
-  test("an unreadable root config keeps TypeScript", () => {
+  test("an unreadable root config starts nothing", () => {
     expect(rustMcpBin({ OVERBRIDGE_OB: "/bin/ob" }, () => { throw new Error("bad config"); })).toBeUndefined();
   });
 
-  test("the MCP config starts the binary's mcp command, and is the TypeScript server's when it is off", () => {
+  test("the MCP config starts the binary's mcp command, and lists no server when it is off", () => {
     process.env.OVERBRIDGE_OB = "/bin/ob";
 
     try {
       expect(JSON.parse(mcpConfig()).mcpServers.overbridge).toEqual({ type: "stdio", command: "/bin/ob", args: ["mcp"] });
       writeFileSync(join(tmp, "config.yml"), "version: 1\nrust:\n  mcp: off\n");
-      expect(JSON.parse(mcpConfig()).mcpServers.overbridge.command).not.toBe("/bin/ob");
+      expect(JSON.parse(mcpConfig()).mcpServers).toEqual({});
     } finally {
       delete process.env.OVERBRIDGE_OB;
       rmSync(join(tmp, "config.yml"), { force: true });
@@ -84,6 +95,14 @@ describe("the Rust MCP server", () => {
 });
 
 describe("orchestration tab scaffolding", () => {
+  beforeAll(() => {
+    process.env.OVERBRIDGE_HOOK_BIN = "/bin/ob-hook";
+  });
+
+  afterAll(() => {
+    delete process.env.OVERBRIDGE_HOOK_BIN;
+  });
+
   test("its settings install the guard and name the tab, with no workspace", () => {
     const settings = JSON.parse(readFileSync(scaffoldOrchestration("@root"), "utf8"));
     expect(settings.env).toMatchObject({ OVERBRIDGE_TAB: "@root", OVERBRIDGE_NAME: "", OVERBRIDGE_ROOT: tmp });

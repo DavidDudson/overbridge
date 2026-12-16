@@ -2,8 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { Finish } from "../src/finish";
 import { type Entry, entryLines, Lane, laneOf, Section, sortEntries, stateText, WAITING_GLYPH, wantsYou, withWaitingGlyph } from "../src/sidebar";
 import { clearTooling, isCheckCommand, markTooling, readTooling } from "../src/agent-state";
-import { recordHook } from "../src/agent-hook";
-import { AgentKind } from "../src/agent-kind";
 import { checksOf } from "../src/sidebar";
 import { metaDir } from "../src/paths";
 
@@ -93,54 +91,3 @@ describe("checks per workspace", () => {
   });
 });
 
-describe("tooling marker from the hook", () => {
-  const saved = process.env.OVERBRIDGE_NAME;
-  const fire = (hook_event_name: string, tool_name = "Bash", command = "git status", tool_use_id = "t1") => recordHook({ hook_event_name, tool_name, tool_use_id, tool_input: { command } }, AgentKind.Claude);
-
-  const restore = () => (saved === undefined ? delete process.env.OVERBRIDGE_NAME : (process.env.OVERBRIDGE_NAME = saved));
-
-  test("a Bash command that is not a check sets it; the matching result, a stop or a prompt clears it", async () => {
-    process.env.OVERBRIDGE_NAME = "hk";
-
-    try {
-      await fire("PreToolUse");
-      expect(readTooling("hk")).toBe(true);
-      await fire("PostToolUse", "Read");
-      expect(readTooling("hk")).toBe(true);
-      await fire("PostToolUse");
-      expect(readTooling("hk")).toBe(false);
-      await fire("PreToolUse");
-      await fire("Stop");
-      expect(readTooling("hk")).toBe(false);
-    } finally {
-      restore();
-    }
-  });
-
-  test("overlapping Bash calls keep it until the last one ends", async () => {
-    process.env.OVERBRIDGE_NAME = "hk3";
-
-    try {
-      await fire("PreToolUse", "Bash", "sleep 5", "a");
-      await fire("PreToolUse", "Bash", "sleep 9", "b");
-      await fire("PostToolUse", "Bash", "sleep 5", "a");
-      expect(readTooling("hk3")).toBe(true);
-      await fire("PostToolUse", "Bash", "sleep 9", "b");
-      expect(readTooling("hk3")).toBe(false);
-    } finally {
-      restore();
-    }
-  });
-
-  test("a check, or a tool that is not Bash, leaves it unset", async () => {
-    process.env.OVERBRIDGE_NAME = "hk2";
-
-    try {
-      await fire("PreToolUse", "Bash", "overbridge check app -- just test");
-      await fire("PreToolUse", "Read", "x");
-      expect(readTooling("hk2")).toBe(false);
-    } finally {
-      restore();
-    }
-  });
-});

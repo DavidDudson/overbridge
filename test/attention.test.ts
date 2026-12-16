@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentStateFile, agentStatePath, clearSubagent, clearSubagents, EndReason, listSubagents, markSubagent, readAgentState, runningSubagents, STALE_MS, SUBAGENT_MAX_MS } from "../src/agent-state";
-import { clearCompact, COMPACT_MARKER_MS, markCompact, nextState, recordState, takeCompactRestart } from "../src/agent-hook";
-import { limitColor, limitRows, readLimits, timeLeft, WEEK_SECS } from "../src/limits";
+import { agentStateFile, agentStatePath, clearSubagent, clearSubagents, listSubagents, markSubagent, readAgentState, runningSubagents, STALE_MS, SUBAGENT_MAX_MS } from "../src/agent-state";
+import { seedState } from "./helpers/seed-state";
+import { limitColor, limitRows, timeLeft, WEEK_SECS } from "../src/limits";
 import { landingTab, pickNext } from "../src/next";
 import { tmuxMux } from "../src/mux";
 import { findPane, openDiffOverlay, renderDiff, togglePane } from "../src/panes";
@@ -108,12 +108,12 @@ describe("agent state with background tasks", () => {
     rmSync(tmp, { recursive: true, force: true });
   });
   test("done reads as bg while a recorded background shell lives", () => {
-    recordState(join(tmp, ".overbridge"), "w1", "done", Date.now(), [4242]);
+    seedState(join(tmp, ".overbridge"), "w1", { state: "done", at: Date.now(), since: Date.now(), bg: [4242] });
     expect(readAgentState("w1", Date.now(), () => true)).toBe("bg");
     expect(readAgentState("w1", Date.now(), () => false)).toBe("done");
   });
   test("done without background shells stays done", () => {
-    recordState(join(tmp, ".overbridge"), "w1", "done");
+    seedState(join(tmp, ".overbridge"), "w1", { state: "done", at: Date.now(), since: Date.now() });
     expect(readAgentState("w1", Date.now(), () => true)).toBe("done");
     writeFileSync(agentStateFile("w1"), JSON.stringify({ state: "busy", at: Date.now(), bg: [1] }));
     expect(readAgentState("w1", Date.now(), () => true)).toBe("busy");
@@ -221,20 +221,6 @@ describe("pane toggles", () => {
   });
 });
 
-describe("notification types", () => {
-  test("only a blocking notification is waiting", () => {
-    expect(nextState("Notification", undefined, "busy", undefined, { type: "permission_prompt" })).toBe("waiting");
-    expect(nextState("Notification", undefined, "busy", undefined, { type: "elicitation_dialog" })).toBe("waiting");
-    expect(nextState("Notification", undefined, "done", undefined, { type: "idle_prompt" })).toBeUndefined();
-    expect(nextState("Notification", undefined, "bg", undefined, { type: "auth_success" })).toBeUndefined();
-  });
-
-  test("a Claude that sends no type is judged by its idle message", () => {
-    expect(nextState("Notification", undefined, "done", undefined, { message: "Claude is waiting for your input" })).toBeUndefined();
-    expect(nextState("Notification", undefined, "busy", undefined, { message: "Claude needs your permission to use Bash" })).toBe("waiting");
-  });
-});
-
 describe("subagents", () => {
   const dir = mkdtempSync(join(tmpdir(), "overbridge-sub-"));
   const meta2 = join(dir, ".overbridge");
@@ -277,59 +263,6 @@ describe("subagents", () => {
       { id: "a2", type: "" },
     ]);
     expect(listSubagents(meta2, "w1", Date.now() + SUBAGENT_MAX_MS + 1)).toEqual([]);
-  });
-});
-
-describe("nextState", () => {
-  test("a started or cleared session is empty; resume and compact are idle", () => {
-    expect(nextState("SessionStart", "clear", undefined)).toBe("empty");
-    expect(nextState("SessionStart", "startup", "done")).toBe("empty");
-    expect(nextState("SessionStart", "resume", undefined)).toBe("idle");
-    expect(nextState("SessionStart", "compact", undefined)).toBe("idle");
-  });
-  test("the idle notification does not turn empty into waiting", () => {
-    expect(nextState("Notification", undefined, "empty")).toBeUndefined();
-    expect(nextState("Notification", undefined, "busy")).toBe("waiting");
-    expect(nextState("UserPromptSubmit", undefined, "empty")).toBe("busy");
-  });
-  test("a permission request waits and a failed tool carries on", () => {
-    expect(nextState("PermissionRequest", undefined, "busy")).toBe("waiting");
-    expect(nextState("PostToolUseFailure", undefined, "waiting")).toBe("busy");
-    expect(nextState("UserPromptSubmit", undefined, "empty")).toBe("busy");
-  });
-  test("a session ended by /clear or /resume records nothing; any other end is end", () => {
-    expect(nextState("SessionEnd", undefined, undefined, EndReason.Clear)).toBeUndefined();
-    expect(nextState("SessionEnd", undefined, undefined, EndReason.Resume)).toBeUndefined();
-    expect(nextState("SessionEnd", undefined, undefined, EndReason.PromptInputExit)).toBe("end");
-    expect(nextState("SessionEnd", undefined, undefined, EndReason.Other)).toBe("end");
-    expect(nextState("SessionEnd", undefined, undefined)).toBe("end");
-  });
-});
-
-describe("auto-compact restart", () => {
-  let meta: string;
-  beforeEach(() => {
-    meta = realpathSync(mkdtempSync(join(tmpdir(), "overbridge-compact-")));
-  });
-  afterEach(() => rmSync(meta, { recursive: true, force: true }));
-
-  test("a stop right after an auto-compact is restarted, once", () => {
-    markCompact(meta, "w1", 1_000);
-    expect(takeCompactRestart(meta, "w1", 2_000)).toBe(true);
-    expect(takeCompactRestart(meta, "w1", 2_000)).toBe(false);
-  });
-  test("no marker, a cleared marker or a stale one means a normal stop", () => {
-    expect(takeCompactRestart(meta, "w1")).toBe(false);
-    markCompact(meta, "w1", 1_000);
-    clearCompact(meta, "w1");
-    expect(takeCompactRestart(meta, "w1", 2_000)).toBe(false);
-    markCompact(meta, "w1", 1_000);
-    expect(takeCompactRestart(meta, "w1", 1_000 + COMPACT_MARKER_MS)).toBe(false);
-  });
-  test("markers are per workspace", () => {
-    markCompact(meta, "w1", 1_000);
-    expect(takeCompactRestart(meta, "w2", 1_500)).toBe(false);
-    expect(takeCompactRestart(meta, "w1", 1_500)).toBe(true);
   });
 });
 

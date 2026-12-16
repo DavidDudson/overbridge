@@ -3,7 +3,7 @@
 // ready for cleanup (`overbridge cleanup mark`, still live) with nothing uncommitted or unpushed. Pure: the facts come in, a verdict goes out.
 import { proposalsText } from "./change-proposal";
 import { markLive, type MarkRepo } from "./cleanup-mark";
-import { splitCommand } from "./guard-orchestrator";
+import { splitCommand } from "./split-command";
 import { type JsonObject, stringField } from "./json";
 import { NAME_RE } from "./paths";
 import type { WorkspaceState } from "./state";

@@ -3,7 +3,7 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readF
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isJsonObject, isJsonString, parseJson, type JsonObject } from "./json";
-import { isInside, packageRoot, realPath, root, selfCommand, wsDir } from "./paths";
+import { isInside, packageRoot, realPath, root, wsDir } from "./paths";
 import { REQUIRED_SKILLS, requiredSkillProblems, skillDirs, type PluginProblems } from "./plugins";
 import { fail, log, run, shellQuote } from "./util";
 
@@ -30,15 +30,15 @@ export function agyArgs(extra: readonly string[]): string[] {
   return [AGY, ...flags, ...(prompt ? ["-i", prompt] : [])];
 }
 
-/** One agy hook handler: overbridge's command (the Rust hook binary `bin` when there is one), with the workspace in its environment so it never depends on agy passing its own on. */
-const handler = (ws: string, sub: string[], bin?: string) => ({
+/** One agy hook handler: the hook binary `bin`, with the workspace in its environment so it never depends on agy passing its own on. */
+const handler = (ws: string, sub: string[], bin: string) => ({
   type: "command",
-  command: ["env", `OVERBRIDGE_NAME=${ws}`, `OVERBRIDGE_ROOT=${root()}`, ...(bin ? [bin] : selfCommand()), ...sub].map(shellQuote).join(" "),
+  command: ["env", `OVERBRIDGE_NAME=${ws}`, `OVERBRIDGE_ROOT=${root()}`, bin, ...sub].map(shellQuote).join(" "),
   timeout: 30,
 });
 
 /** Workspace `ws`'s `hooks.json`. PreToolUse runs only the guard, which records the call too, since agy takes one decision per entry. */
-export function agyHooks(ws: string, bin?: string) {
+export function agyHooks(ws: string, bin: string) {
   const record = handler(ws, ["hook", "--agy"], bin);
 
   return {
@@ -196,7 +196,10 @@ command's working directory, since overbridge finds the repo's \`overbridge.yml\
 export function scaffoldAgy(ws: string, brief: string, bin?: string) {
   const dir = join(wsDir(ws), AGY_DIR);
   mkdirSync(dir, { recursive: true });
-  writeAtomic(join(dir, "hooks.json"), `${JSON.stringify(agyHooks(ws, bin), null, 2)}\n`);
+  writeAtomic(join(dir, "hooks.json"), `${JSON.stringify(bin ? agyHooks(ws, bin) : {}, null, 2)}\n`);
+
+  if (!bin) console.error("WARNING: no agy hooks written: rust.hook is off or ob-hook is not installed. This agent has no guard and no history.");
+
   copyAgySkills(join(dir, "skills"), agySkills());
   rmSync(join(dir, "skills.json"), { force: true });
   writeAtomic(join(wsDir(ws), AGY_BRIEF), `${brief}${agyBriefNote(ws)}`);

@@ -1,5 +1,5 @@
-//! Replays `proto/fixtures/nudge/corpus.json`, recorded from the TypeScript nudges by `tools/nudge-corpus.ts`: every case must give the same value here,
-//! advice text included. Regenerate with `just rust-nudge-corpus` after a deliberate change to the TypeScript, with the port in step.
+//! Replays `proto/fixtures/nudge/corpus.json`, recorded from the TypeScript nudges before they were removed (now frozen, edited by hand with the Rust rule): every case must give the same value here,
+//! advice text included. A rule change edits the case in the same commit as the Rust.
 
 use std::cell::{Cell, RefCell};
 use std::fs;

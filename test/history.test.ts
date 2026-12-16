@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { recordHistory } from "../src/agent-hook";
 import { bashClass, type ClaudeEvent, classifyCommand, commandLabel, type CommandClass, claudeRecord, type ClaudeRecord, fileStore, type HistoryRecord, summarize } from "../src/history";
 import { CheckExit, recordCheck, recordKilled } from "../src/check-queue";
 import { WaitCause } from "../src/wait-cause";
@@ -109,10 +108,6 @@ describe("fileStore", () => {
     expect(at.at(-1)).toBe(19);
     expect(at.length).toBeLessThan(20);
     expect(readFileSync(join(dir, "a.jsonl"), "utf8").length).toBeLessThan(600);
-  });
-  test("a history fault never reaches the hook", () => {
-    const broken = { append: () => { throw new Error("disk full"); }, read: () => [], workspaces: () => [] };
-    expect(() => recordHistory("a", { hook_event_name: "Stop" }, broken)).not.toThrow();
   });
 });
 

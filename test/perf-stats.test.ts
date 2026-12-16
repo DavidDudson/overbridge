@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { recordHistory } from "../src/agent-hook";
 import { checkPressure, runSpans, runWait } from "../src/check-pressure";
 import { type CheckRecord, type ClaudeEvent, type ClaudeRecord, claudeRecord, fileStore, foldHistory, type HistoryRecord, mergeSummaries, type SubagentRecord, type UsageRecord } from "../src/history";
 import { extraLines, pressureLines, topSkillTokens } from "../src/history-report";
@@ -174,22 +173,6 @@ describe("subagents", () => {
     expect(f.summary.subagents).toMatchObject({ count: 1, measured: 1 });
   });
 
-  test("the hook reads a stopped subagent's own transcript", () => {
-    const dir = mkdtempSync(join(tmpdir(), "overbridge-sub-"));
-
-    try {
-      const path = join(dir, "agent.jsonl");
-      Bun.write(path, JSON.stringify({ type: "assistant", isSidechain: true, message: { id: "x", model: "model-a", usage: { input_tokens: 7, output_tokens: 3 } } }) + "\n");
-      const store = fileStore(join(dir, "h"));
-      recordHistory("w", { hook_event_name: "SubagentStop", agent_id: "a1", agent_type: "Explore", agent_transcript_path: path }, store, 5, dir);
-      const got = store.read("w");
-
-      expect(got[0]).toMatchObject({ kind: "claude", event: "SubagentStop", agent: "a1", atype: "Explore" });
-      expect(got[1]).toMatchObject({ kind: "subagent", agent: "a1", atype: "Explore", usage: { input: 7, output: 3 } });
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
 });
 
 describe("skill token cost", () => {
