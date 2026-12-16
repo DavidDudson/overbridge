@@ -198,7 +198,7 @@ export function scaffoldAgy(ws: string, brief: string, bin?: string) {
   mkdirSync(dir, { recursive: true });
   writeAtomic(join(dir, "hooks.json"), `${JSON.stringify(bin ? agyHooks(ws, bin) : {}, null, 2)}\n`);
 
-  if (!bin) console.error("WARNING: no agy hooks written: rust.hook is off or ob-hook is not installed. This agent has no guard and no history.");
+  if (!bin) console.error("WARNING: no agy hooks written: ob-hook is not installed. This agent has no guard and no history.");
 
   copyAgySkills(join(dir, "skills"), agySkills());
   rmSync(join(dir, "skills.json"), { force: true });

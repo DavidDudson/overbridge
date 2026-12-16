@@ -370,6 +370,7 @@ fn committed(
     branch: &str,
     name: &str,
     layers: &RootLayers,
+    owner: Option<&str>,
 ) -> Result<Result<Value, String>, Fail> {
     let file = format!("{name}:overbridge.yml");
     let raw = match git.show(bare, &format!("origin/{branch}:overbridge.yml")) {
@@ -380,7 +381,7 @@ fn committed(
         None => None,
     };
 
-    match resolve_config(raw.as_ref(), Some(name), &file, layers, None) {
+    match resolve_config(raw.as_ref(), Some(name), &file, layers, owner) {
         Ok(config) => Ok(Ok(config)),
         Err(ConfigError::Rejected(why)) => Ok(Err(why.lines().next().unwrap_or("").to_owned())),
         Err(_) => Err(Fail::Unsupported),
@@ -400,14 +401,6 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
         .ok_or(Fail::Unsupported)?;
     let json = layers.to_json();
 
-    // an owner layer applies by the repo's remote, which this does not read
-    if json
-        .get("owners")
-        .and_then(Value::as_object)
-        .is_none_or(|o| !o.is_empty())
-    {
-        return Err(Fail::Unsupported);
-    }
     let orgs: Vec<String> = json
         .get("githubOrgs")
         .and_then(Value::as_array)
@@ -438,7 +431,9 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
             }
             .ok_or(Fail::Unsupported)?;
 
-            match committed(git, &bare, &branch, name, &layers)? {
+            let owner = crate::repos::owner_of(env, &layers, name).ok_or(Fail::Unsupported)?;
+
+            match committed(git, &bare, &branch, name, &layers, owner.as_deref())? {
                 Ok(config) => boards.push(RepoBoard {
                     repo: name.clone(),
                     url: url.to_owned(),
