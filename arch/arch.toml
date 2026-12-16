@@ -53,3 +53,5 @@ raw-ok = ["ob-proto"]
 "ob-git::GitRead" = 13
 "ob-git::GitWrite" = 6
 "ob-mux::Mux" = 21
+"obd::ApplyDeps" = 11 # injected ports of the priority pass; split it as the pass is ported further
+"obd::ReapDeps" = 8 # injected ports of the reap pass; split it as the pass is ported further
