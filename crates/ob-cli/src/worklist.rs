@@ -252,16 +252,6 @@ fn load_queues(
     };
     let layers = load_root_layers(&env.root.join("config.yml")).ok()?;
 
-    // an owner layer applies by the repo's remote, which this does not read
-    if layers
-        .to_json()
-        .get("owners")
-        .and_then(Value::as_object)
-        .is_none_or(|o| !o.is_empty())
-    {
-        return None;
-    }
-
     let mut out = HashMap::new();
 
     for (name, spec) in repos {
@@ -282,7 +272,9 @@ fn load_queues(
         };
         let Some(branch) = branch else { continue };
 
-        if let Some(config) = committed(git, &bare, &branch, name, &layers).ok()? {
+        let owner = crate::repos::owner_of(env, &layers, name)?;
+
+        if let Some(config) = committed(git, &bare, &branch, name, &layers, owner.as_deref()).ok()? {
             out.insert(name.clone(), config);
         }
     }
@@ -300,6 +292,7 @@ fn committed(
     branch: &str,
     name: &str,
     layers: &RootLayers,
+    owner: Option<&str>,
 ) -> Result<Option<Value>, Deferred> {
     let file = format!("{name}:overbridge.yml");
     let raw = match git.show(bare, &format!("origin/{branch}:overbridge.yml")) {
@@ -311,7 +304,7 @@ fn committed(
         None => None,
     };
 
-    match resolve_config(raw.as_ref(), Some(name), &file, layers, None) {
+    match resolve_config(raw.as_ref(), Some(name), &file, layers, owner) {
         Ok(config) => Ok(Some(config)),
         Err(ConfigError::Defer(_)) => Err(Deferred),
         Err(_) => Ok(None),

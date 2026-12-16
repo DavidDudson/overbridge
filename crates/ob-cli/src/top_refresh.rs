@@ -175,19 +175,12 @@ fn old_cache(file: &Path) -> Option<Old> {
 fn workspace_class(env: &Env, ws: &str, claims: &[Claim]) -> Option<Class> {
     let layers = load_root_layers(&env.root.join("config.yml")).ok()?;
 
-    if layers
-        .to_json()
-        .get("owners")
-        .and_then(Value::as_object)
-        .is_none_or(|o| !o.is_empty())
-    {
-        return None;
-    }
     let mut best: Option<Class> = None;
 
     for claim in claims {
         let file = env.root.join(ws).join(&claim.repo).join("overbridge.yml");
-        let config = load_config_file(&file, Some(&claim.repo), &layers, None).ok()?;
+        let owner = crate::repos::owner_of(env, &layers, &claim.repo)?;
+        let config = load_config_file(&file, Some(&claim.repo), &layers, owner.as_deref()).ok()?;
         let class = claim_class(&config, claim)?;
 
         if best.as_ref().is_none_or(|b| class.rank < b.rank) {
