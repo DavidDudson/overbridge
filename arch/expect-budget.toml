@@ -6,4 +6,5 @@ ob-cli = 5    # worklist_values.rs and top_refresh.rs: the worklist port landed 
 ob-checkq = 2 # scope.rs: a long table test; run.rs pause: the supervisor's one real sleep
 ob-fs = 1     # SystemPace::pause: the one real sleep, waiting on the wall clock like withState
 ob-proto = 4
+ob-spawn = 1  # pause: the one real sleep of the bounded child wait
 ob-units = 1  # Ratio::of: the one audited u64 to f64 cast

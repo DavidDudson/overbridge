@@ -14,7 +14,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ob_checkq::command::{chain_refusal, path_exists, with_local_bin};
 use ob_checkq::estimate::{estimate_for, read_estimates, record_run_time};
@@ -30,7 +30,8 @@ use ob_checkq::ticket::{Ticket, ticket_name};
 use ob_checkq::timeout::{TimeoutRule, TimeoutSettings, TimeoutSource, timeout_for};
 use ob_checkq::watch::{KILL_GRACE_ENV, kill_grace_ms, timeout_refusal};
 use ob_cli::Env;
-use ob_shellview::{invocations, runner_in};
+use ob_shellview::{invocations, runner_in, shell_quote};
+use ob_spawn::wait_within;
 use serde_json::Value;
 use tokio::runtime::Builder;
 use tokio::signal::unix::{SignalKind, signal};
@@ -67,8 +68,6 @@ const GIT_TIMEOUT_MS: u64 = 10_000;
 const GIT_QUERY_TIMEOUT_MS: u64 = 30_000;
 /// The largest `git ls-files` listing read.
 const LS_FILES_MAX_BYTES: usize = 256 * 1024 * 1024;
-/// How often a child of this flow is looked at.
-const POLL_MS: u64 = 5;
 /// How often the wait looks for a stop signal while it sleeps.
 const SLICE_MS: u64 = 20;
 /// `DEFAULT_REQUIRE_CHECK_SCRIPTS`: package scripts that are heavy.
@@ -127,30 +126,8 @@ const LIGHT_NX: &[&str] = &[
     "-h",
 ];
 
-#[allow(
-    clippy::disallowed_methods,
-    reason = "children and signals are polled on the wall clock"
-)]
-fn pause(ms: u64) {
-    thread::sleep(Duration::from_millis(ms));
-}
-
 fn set(vars: &dyn Fn(&str) -> Option<String>, key: &str) -> bool {
     vars(key).is_some_and(|v| !v.is_empty())
-}
-
-/// `shellQuote` of `src/util.ts`.
-fn shell_quote(arg: &str) -> String {
-    let safe = !arg.is_empty()
-        && arg
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c));
-
-    if safe {
-        arg.to_owned()
-    } else {
-        format!("'{}'", arg.replace('\'', "'\\''"))
-    }
 }
 
 fn refused(log: &mut dyn FnMut(&str), message: &str) -> Exit {
@@ -667,18 +644,7 @@ fn bounded(mut cmd: Command, timeout_ms: u64, max_bytes: usize) -> Option<String
         drop(stdout.by_ref().take(limit).read_to_end(&mut buf));
         buf
     });
-    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
-            Ok(None) if Instant::now() < deadline => pause(POLL_MS),
-            _ => {
-                drop(child.kill());
-                drop(child.wait());
-                break None;
-            }
-        }
-    };
+    let status = wait_within(&mut child, Duration::from_millis(timeout_ms));
     let bytes = reader.join().ok()?;
 
     (status?.success() && bytes.len() <= max_bytes)
@@ -1559,16 +1525,6 @@ mod tests {
     #[case("vitest run", None)]
     fn bans_package_runners(#[case] command: &str, #[case] want: Option<&str>) {
         assert_eq!(runner_refusal(command).as_deref(), want);
-    }
-
-    #[rstest]
-    #[case("a", "a")]
-    #[case("a b", "'a b'")]
-    #[case("it's", "'it'\\''s'")]
-    #[case("", "''")]
-    #[case("--x=y/z.sh", "--x=y/z.sh")]
-    fn quotes_like_typescript(#[case] arg: &str, #[case] want: &str) {
-        assert_eq!(shell_quote(arg), want);
     }
 
     fn vars(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
