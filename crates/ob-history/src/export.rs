@@ -1,4 +1,4 @@
-//! `overbridge stats export` (`src/stats-export.ts`): the performance history as JSON lines for analysis, byte for byte as the TypeScript wrote them.
+//! `ob stats export`: the performance history as JSON lines for analysis. The output is byte for byte what `tests/golden/export` holds.
 //!
 //! Line types, told apart by their top-level key: the manifest (`overbridge_export_version`), an OTLP/JSON `resourceSpans` request per
 //! workspace session, a CTRF report per check run, and the `review`, `stage`, `denial`, `error`, `reviewer`, `usage`, `machine` and `limit`
@@ -428,7 +428,7 @@ fn wait_kind(k: WaitKind) -> &'static str {
     }
 }
 
-/// One span with its keys in the order the TypeScript literal writes them.
+/// One span with its keys in the order the goldens fix.
 struct SpanOut {
     trace: String,
     id: String,

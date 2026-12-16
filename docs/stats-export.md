@@ -15,7 +15,7 @@ While `overbridge serve` runs, it keeps the default output current, so a reader 
 
 - An offline export runs when a history file changed after the last export started, or a links snapshot changed after it finished. Every export rewrites the links snapshots, so a snapshot written during an export doesn't trigger the next one.
 - An online export, which reads `gh`, runs once an hour so that PR state and lifecycle stay current. It waits while `gh` is paused by a rate limit. Offline exports still run during the pause.
-- At most one export runs per minute, in a worker thread. A full export of about 150 workspaces takes about 3 seconds.
+- At most one export runs per minute, as an `ob stats export` child process. A full export of about 150 workspaces takes about 3 seconds.
 
 Set `perf: {live-export: false}` in the root `config.yml` to turn this off. The server exits after 10 minutes with no client, and the file then stops changing. A reader that finds it stale can run `ob stats export --offline --out -` itself.
 

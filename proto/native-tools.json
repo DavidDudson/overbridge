@@ -1923,7 +1923,7 @@
     },
     {
       "cli": "stats",
-      "why": "export"
+      "why": "export writes a file the user reads; ob serves it"
     },
     {
       "cli": "icebox",

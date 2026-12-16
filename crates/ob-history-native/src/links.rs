@@ -741,9 +741,17 @@ pub(crate) fn write_snapshot(meta: &Path, ws: &str, links: &Value) -> std::io::R
         .mode(0o600)
         .open(&tmp)?;
 
-    out.write_all(serde_json::to_string(links)?.as_bytes())?;
+    let text = serde_json::to_string(links)?;
+    let done = out
+        .write_all(text.as_bytes())
+        .and_then(|()| std::fs::rename(&tmp, file));
+
     drop(out);
-    std::fs::rename(&tmp, file)
+    if done.is_err() {
+        std::fs::remove_file(&tmp).unwrap_or_default();
+    }
+
+    done
 }
 
 /// `ownerRepo`: `owner/name` of a GitHub remote URL (ssh or https).

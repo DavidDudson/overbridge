@@ -737,7 +737,7 @@ export async function exportInChild(mode: ExportMode, timeoutMs = 120_000): Prom
   const child = Bun.spawn({ cmd: [ob, "stats", "export", ...exportArgs(mode)], stdin: "ignore", stdout: "ignore", stderr: "pipe", timeout: timeoutMs, killSignal: "SIGKILL" });
   const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited]);
 
-  if (child.signalCode) throw new Error(`stats export (${mode}) timed out after ${Math.round(timeoutMs / 1000)} s`);
+  if (child.signalCode) throw new Error(`stats export (${mode}) killed by ${child.signalCode} (limit ${Math.round(timeoutMs / 1000)} s)`);
 
   if (code !== 0) throw new Error(stderr.trim().split("\n").pop() || `stats export (${mode}) exited with ${code}`);
   const written = /^wrote (\d+) lines to /m.exec(stderr);

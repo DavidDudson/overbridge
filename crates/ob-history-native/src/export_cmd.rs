@@ -1,6 +1,6 @@
-//! `overbridge stats export`: the command around `ob_history::export::build`. It reads the history, the usage series, the engine errors
+//! `ob stats export`: the command around `ob_history::export::build`. It reads the history, the usage series, the engine errors
 //! and each workspace's links, writes the lines by rename (or to stdout with `--out -`), and for a full export by hand records
-//! `<meta>/export/status.json` so the live export's reader sees it. What `src/stats-cmd.ts` did.
+//! `<meta>/export/status.json` so the live export's reader sees it.
 
 use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -34,7 +34,7 @@ struct Args {
     full_commands: bool,
 }
 
-/// The words after `stats export`, or none for anything the TypeScript parser rejects.
+/// The words after `stats export`, or none for an argument list the command rejects.
 fn parse(words: &[String]) -> Option<Args> {
     let mut args = Args::default();
     let mut it = words.iter().flat_map(|w| match w.split_once('=') {
@@ -114,9 +114,16 @@ fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
         .mode(0o600)
         .open(&tmp)?;
 
-    out.write_all(text.as_bytes())?;
+    let done = out
+        .write_all(text.as_bytes())
+        .and_then(|()| std::fs::rename(&tmp, path));
+
     drop(out);
-    std::fs::rename(&tmp, path)
+    if done.is_err() {
+        std::fs::remove_file(&tmp).unwrap_or_default();
+    }
+
+    done
 }
 
 /// `statusAfterSuccess` written over what `status.json` says now: a manual full export replaces the live file, so its status must say so.
