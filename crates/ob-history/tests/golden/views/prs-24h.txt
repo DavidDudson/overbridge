@@ -1,0 +1,6 @@
+o/overbridge#100 MERGED alpha: 10 turns, cost $0.35 (+6 unpriced), reruns 0, commits after open 1; open→green 24h00m, green→merge 49h00m, open→merge 73h00m; review wait 47h00m, resolve 24h00m
+o/overbridge#101 MERGED beta-2: 18 turns, cost $0.58 (+13 unpriced), reruns 0, commits after open 1; open→green 24h00m, green→merge 49h00m, open→merge 73h00m; review wait 47h00m, resolve 24h00m
+
+cycle time per item:
+alpha (#100): created→first commit 23h00m, →PR 1h00m, →merge n/a, total n/a
+beta-2 (#101): created→first commit 23h00m, →PR 1h00m, →merge n/a, total n/a

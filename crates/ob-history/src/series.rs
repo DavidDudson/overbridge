@@ -537,6 +537,20 @@ fn window_progress(
     }
 }
 
+/// `windowProgress(..).leftSecs`: seconds of a limit window left at `now_secs`, in working time when `working_hours` (the deps file's
+/// object, days taken in the zone `offset_min` minutes from UTC) is given, else wall time.
+#[must_use]
+pub fn left_secs(
+    resets_at: f64,
+    window_secs: f64,
+    now_secs: f64,
+    working_hours: Option<&Value>,
+    offset_min: f64,
+) -> f64 {
+    let hours: Option<Hours> = working_hours.and_then(|v| Hours::deserialize(v).ok());
+    window_progress(resets_at, window_secs, now_secs, hours.as_ref(), offset_min).1
+}
+
 #[derive(Clone, Copy)]
 enum Which {
     FiveHour,

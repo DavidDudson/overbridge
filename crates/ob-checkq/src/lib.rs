@@ -3,8 +3,12 @@
 //! `src/check-timeout.ts`. The ticket folder and `check-estimates.json` formats are unchanged, so a TypeScript
 //! `overbridge check` and a Rust one share one queue. Process supervision and the `ob check` client are not here yet.
 
+pub mod command;
 pub mod estimate;
 pub mod gate;
+pub mod pass;
+pub mod run;
+pub mod scope;
 pub mod ticket;
 pub mod timeout;
 pub mod watch;

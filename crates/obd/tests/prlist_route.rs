@@ -185,6 +185,7 @@ impl Rig {
             upstream: None,
             worker_file: None,
             passes: Vec::new(),
+            watch: None,
         };
         let daemon = Daemon::start(&cfg, |_| true, SystemTime::now())
             .unwrap()

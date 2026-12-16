@@ -185,12 +185,14 @@ const OBD_PASSES = ["usage", "reap", "reclaim", "priority"];
 /** Start obd detached, fronting the TS server that `overbridge serve` runs under `UPSTREAM_STEM`. A second obd exits at once. */
 export function spawnObd(bin: string, self: string[] = selfCommand(), spawn: (cmd: string[], env?: Record<string, string>) => void = defaultSpawn): void {
   const upstream = [...self, "serve"].flatMap((a) => ["--upstream-arg", a]);
+  // obd runs the watch tick, so no sidebar starts one (`obdOwnsWatch`)
+  const watch = self.flatMap((a) => ["--watch-arg", a]);
   const build = overbridgeBuildTime();
   // obd names itself `dev` without these, and every versioned client would then get a 409
   const version = { OVERBRIDGE_VERSION: overbridgeVersion() };
   const identity = build === undefined ? version : { ...version, OVERBRIDGE_BUILD_TIME: String(build) };
   const owned = OBD_PASSES.flatMap((p) => ["--own-pass", p]);
-  spawn([bin, "--stem", SERVER_STEM, "--upstream-stem", UPSTREAM_STEM, ...owned, ...upstream, "serve"], identity);
+  spawn([bin, "--stem", SERVER_STEM, "--upstream-stem", UPSTREAM_STEM, ...owned, ...upstream, ...watch, "serve"], identity);
 }
 
 function defaultSpawn(cmd: string[], extraEnv: Record<string, string> = {}) {

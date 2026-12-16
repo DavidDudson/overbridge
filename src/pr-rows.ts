@@ -98,6 +98,8 @@ export interface ViewState {
   watch?: { marks: ReadonlyMap<string, WatchMark>; checkedAt?: number | undefined; /** The watch entry of each watched row, by URL. */ entries?: ReadonlyMap<string, WatchEntry> };
   /** The workspace behind each row's PR, by URL. */
   workspaces?: ReadonlyMap<string, WsCell>;
+  /** The root config's bindings for the pane, as a legend fragment drawn after the pane's own keys. */
+  bound?: string;
 }
 
 /** One screen line of a sectioned PR list: a section header, or the row at `row` of the ordered rows. */

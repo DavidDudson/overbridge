@@ -105,10 +105,10 @@ function watchLegend(mark: WatchMark | undefined): string[] {
 }
 
 /** The footer legend: the keys that act on the selected row first, then the movement keys. */
-export function legendFor(row: PrRow | undefined, mark?: WatchMark): string {
+export function legendFor(row: PrRow | undefined, mark?: WatchMark, bound = ""): string {
   const keys = row && !row.merged ? [...actionsOf(row).map((a) => `${ACTION_KEY[a].key} ${ACTION_KEY[a].word}`), ...watchLegend(mark)] : [];
 
-  return [...keys, LEGEND].join("   ");
+  return [...keys, LEGEND, ...(bound ? [bound] : [])].join("   ");
 }
 
 function checkedLabel(checkedAt: number | undefined, now: number): string {
@@ -159,7 +159,7 @@ export function detailLine(row: PrRow | undefined, watch: ViewState["watch"], ce
 }
 
 /** The Pull Requests panel as screen rows: PRs in sections by stage, each with what to do next. Pure, so it is snapshot-tested. */
-function render(rows: readonly PrRow[], { selected, offset, height, width, message, now, silenced = new Set(), watch, workspaces }: ViewState): string[] {
+function render(rows: readonly PrRow[], { selected, offset, height, width, message, now, silenced = new Set(), watch, workspaces, bound = "" }: ViewState): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - PRS_CHROME);
   const markOf = (r: PrRow | undefined) => (r ? watch?.marks.get(r.url) : undefined);
@@ -205,7 +205,7 @@ function render(rows: readonly PrRow[], { selected, offset, height, width, messa
   const detail = detailLine(rows[selected], watch, workspaces?.get(rows[selected]?.url ?? ""), now);
 
   out.push(boxRow(detail ? fit(detail, inner) : fit("", inner)));
-  out.push(boxRow(message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(legendFor(rows[selected] && ownRow(rows[selected]), markOf(rows[selected])), inner))));
+  out.push(boxRow(message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(legendFor(rows[selected] && ownRow(rows[selected]), markOf(rows[selected]), bound), inner))));
   const open = rows.filter((r) => !r.merged);
   const conflicts = open.filter(isConflict).length;
   const mine = open.filter(needsMe).length;

@@ -1,0 +1,6 @@
+2 panels in the last 1 days, 2.0 reviewers per panel on average.
+
+Reviewer     Runs  Fail  Skip  Found  /run  CR  Nit  Fut  Fixed  Dup  Median   p95  Total  Useful/min  Useful/$   Cost
+correctness     2     0    0%      6   3.0   4    2    0    50%   0%    1.0m  1.0m   2.0m         1.0       2.5  $0.80
+code-review     0     2    0%      0   0.0   0    0    0      —    —       —     —     0s           —         —      —
+security        0     0  100%      0   0.0   0    0    0      —    —       —     —     0s           —         —      —

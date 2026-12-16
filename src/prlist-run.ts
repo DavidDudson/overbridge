@@ -38,6 +38,10 @@ import { entries as sidebarEntries, Section, sortEntries } from "./sidebar";
 import { loadRootLayers } from "./project-config";
 import { errorMessage } from "./util";
 import { decodeInput, ENTER_SCREEN, frame, LEAVE_SCREEN } from "./term";
+import { isBindingKey } from "./binding-types";
+import { bindingFor, bindingLegend, type BindingTarget, keyOwner, paneBindings } from "./bindings";
+import { bindingSource, runBinding } from "./bindings-run";
+import { type Prompt, promptInput, promptLine, PromptStepKind } from "./prompt";
 
 export { age, type PrRow };
 
@@ -328,6 +332,10 @@ export async function prPanel(first: PrListKind = "prs") {
   /** The watch entries and last tick, re-read on the slow tick and after a watch key; a state it cannot read shows nothing watched. */
   let watchFacts: Pick<State, "watching" | "watchAt"> = {};
   let wsFacts: ReadonlyMap<string, WsCell> = new Map();
+  /** The root config's `bindings` (read at start, then only when the file changed), and the prompt one of them opened. */
+  const bindings = bindingSource();
+  const bound = () => paneBindings(bindings.bindings(), "prs");
+  let prompting: Prompt | undefined;
 
   const readWatchFacts = () => {
     const { state } = tryReadState();
@@ -378,8 +386,9 @@ export async function prPanel(first: PrListKind = "prs") {
         list.offset = Math.min(list.offset, Math.max(0, view.lineCount(rows[kind]) - body));
       }
 
-      const message = list.busy ? `${spinner(now)} ${list.message}` : list.message;
-      const ui: ViewState = { selected: focused ? list.selected : -1, offset: list.offset, height: tableHeight, width, message, now, sort, silenced: silencedSet(rows[kind]) };
+      const typed = focused && prompting ? promptLine(`${prompting.label ?? prompting.binding}: `, prompting) : "";
+      const message = typed || (list.busy ? `${spinner(now)} ${list.message}` : list.message);
+      const ui: ViewState = { selected: focused ? list.selected : -1, offset: list.offset, height: tableHeight, width, message, now, sort, silenced: silencedSet(rows[kind]), bound: bindingLegend(bound()) };
 
       if (kind === "prs") {
         if (watchOn) ui.watch = watchViewOf(watchFacts, rows.prs);
@@ -428,6 +437,35 @@ export async function prPanel(first: PrListKind = "prs") {
         draw();
         after();
       });
+  };
+
+  /** Run the binding on `key` for PR `row` of list `kind`, then re-read what the pane shows so a change it made appears. */
+  const runBound = (key: string, kind: PrListKind, row: PrRow, input?: string) => {
+    const b = bindingFor(bound(), key);
+    const list = lists[kind];
+
+    if (!b) {
+      list.message = `error: no binding on ${key} any more`;
+
+      return;
+    }
+
+    if (list.busy) return;
+    list.busy = true;
+    list.message = `${b.label}…`;
+    draw();
+    const target: BindingTarget = { pr: row.number, prUrl: row.url, repo: row.repo };
+    const ws = wsFacts.get(row.url)?.ws;
+
+    if (ws) target.name = ws;
+    void runBinding(b, target, input).then((outcome) => {
+      list.busy = false;
+      list.note = outcome.ok ? outcome.message : `error: ${outcome.message}`;
+      list.message = list.note;
+      installCache(kind, readPrList(kind));
+      readWatchFacts();
+      draw();
+    });
   };
 
   // the change shows up in the list only after a full read
@@ -610,6 +648,21 @@ export async function prPanel(first: PrListKind = "prs") {
         continue;
       }
 
+      // an open prompt takes every key, so q and y are typed
+      if (prompting) {
+        const step = promptInput(prompting, input);
+
+        if (step.kind === PromptStepKind.Cancel) prompting = undefined;
+        else if (step.kind === PromptStepKind.Edit) prompting = step.prompt;
+        else {
+          prompting = undefined;
+
+          if (chosen && step.prompt.binding !== undefined) runBound(step.prompt.binding, focus, chosen, step.prompt.text);
+        }
+
+        continue;
+      }
+
       const step = focus === "prs" || confirming ? keyStep(confirming, input.key, focus === "prs" ? chosen : undefined, lists.prs.busy, (url) => rowsOf("prs").map(ownRow).find((r) => r.url === url)) : undefined;
 
       if (step?.handled) {
@@ -647,10 +700,20 @@ export async function prPanel(first: PrListKind = "prs") {
         lists.reviews.selected = Math.max(0, rowsOf("reviews").findIndex((r) => r.url === url));
       } else if (action === Action.Silence && shown) {
         list.message = silenceAll(ownRows(shown));
-      } else if (action === Action.Refresh) refresh(focus, true);
-      else if (focus === "reviews" && chosen && (action === Action.View || action === Action.Post || action === Action.Approve || action === Action.Dismiss)) onReviewKey(chosen, action);
+      } else if (action === Action.Refresh) {
+        bindings.reload();
+        refresh(focus, true);
+      } else if (focus === "reviews" && chosen && (action === Action.View || action === Action.Post || action === Action.Approve || action === Action.Dismiss)) onReviewKey(chosen, action);
       else if ((action === Action.Open || action === Action.Enter) && chosen) {
         Bun.spawn({ cmd: ["gh", "pr", "view", "--web", chosen.url], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+      } else if (action === undefined && isBindingKey(input.key) && keyOwner("prs", input.key) === undefined) {
+        // a key the pane does not bind may be a binding: look the config up again only then, never on a draw
+        bindings.reload();
+        const b = bindingFor(bound(), input.key);
+
+        if (b && !chosen) list.message = `${b.label}: no PR selected`;
+        else if (b && chosen && b.prompt !== undefined) prompting = { text: "", binding: b.key, label: b.prompt };
+        else if (b && chosen) runBound(b.key, focus, chosen);
       }
     }
 

@@ -3,9 +3,13 @@
 
 pub mod daemon;
 pub mod events;
+pub mod export;
+pub mod export_run;
+pub mod export_status;
 pub mod files;
 pub mod handler;
 pub mod job_record;
+pub mod mux_run;
 pub mod pass;
 pub mod pressure;
 pub mod pressure_state;
@@ -24,5 +28,8 @@ pub mod upstream;
 pub mod usage_pass;
 pub mod usage_record;
 pub mod version;
+pub mod watch_nudge;
+pub mod watch_run;
+pub mod watch_tick;
 pub mod webhook;
 pub mod webhook_run;

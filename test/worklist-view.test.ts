@@ -21,6 +21,12 @@ const row = (id: string, o: Partial<WorkRow> = {}): WorkRow => ({
 describe("renderWorklist", () => {
   const list = rank([row("1", { labels: ["p0"] }), row("2", { blockedBy: ["ob#1"] }), row("3", { status: "in-progress" })]);
 
+  test("the root config's bindings follow the pane's own keys in the legend", () => {
+    const legend = (bound?: string) => renderWorklist(list, 0, 0, 12, 200, "", [], "", Date.now(), new Set(), bound).map(strip).at(-2) ?? "";
+    expect(legend("T ticket sync")).toContain("q quit   T ticket sync");
+    expect(legend()).not.toContain("ticket sync");
+  });
+
   test("rows fit the width and the height", () => {
     const rows = renderWorklist(list, 0, 0, 12, 60);
     expect(rows).toHaveLength(12);

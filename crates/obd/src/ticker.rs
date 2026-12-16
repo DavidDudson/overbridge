@@ -17,11 +17,12 @@ use crate::reclaim_run::{self, Taken};
 use crate::{priority_run, reap_run, usage_pass, usage_record};
 
 /// The passes obd can run in-process; `--own-pass` rejects any other.
-pub const SUPPORTED: [PassName; 4] = [
+pub const SUPPORTED: [PassName; 5] = [
     PassName::Usage,
     PassName::Reap,
     PassName::Reclaim,
     PassName::Priority,
+    PassName::Export,
 ];
 
 /// The real dependencies of one tick.
@@ -78,7 +79,7 @@ impl TickDeps for SystemDeps {
             ),
             (PassName::Reap, Some(procs)) => reap_run::run(&self.root, &self.meta, &self.rt, procs),
             (PassName::Priority, _) => priority_run::run(&self.root, &self.meta, &self.rt),
-            (_, None) => Err(format!("the {} pass has no process list", pass.name())),
+            _ => Err(format!("the {} pass cannot run in the tick", pass.name())),
         }
     }
 
@@ -127,7 +128,7 @@ pub struct Ticker {
 }
 
 /// Clears the busy flag when the tick ends, however it ends (a panic included).
-struct BusyGuard(Arc<AtomicBool>);
+pub(crate) struct BusyGuard(pub(crate) Arc<AtomicBool>);
 
 impl Drop for BusyGuard {
     fn drop(&mut self) {

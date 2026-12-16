@@ -504,6 +504,33 @@ pub fn latest(
     Value::Array(out)
 }
 
+/// Every panel at or after `since` as `reviewRecords` reads them: each workspace's records from 45 minutes before `since` give the
+/// enrichment its context, and each review record in the window is enriched; every status is kept (the report counts reused marks).
+#[must_use]
+pub fn panels_since(
+    all: &[(String, Vec<Record>)],
+    prices: Option<&Prices>,
+    since: f64,
+) -> Vec<(String, Value)> {
+    let mut out = Vec::new();
+    for (ws, records) in all {
+        let read: Vec<Record> = records
+            .iter()
+            .filter(|r| r.at() >= since - PANEL_LOOKBACK_MS)
+            .cloned()
+            .collect();
+        let ctx = Context::new(&read, prices);
+        for r in &read {
+            if let Record::Review(review) = r
+                && review.at >= since
+            {
+                out.push((ws.clone(), record_json(review, &ctx)));
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
