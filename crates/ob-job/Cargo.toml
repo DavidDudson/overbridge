@@ -1,0 +1,23 @@
+[package]
+name = "ob-job"
+description = "Job history rows for the overbridge processes that run a periodic command: the row, its append, and a timed run"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-meter = { path = "../ob-meter" }
+ob-proto = { path = "../ob-proto" }
+serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
