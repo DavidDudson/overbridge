@@ -186,7 +186,7 @@ an owner in `github-orgs`) drops the server's `overbridge gh` and `pr context` e
 names none), marks the cached @prs list old, appends a hint for the next refresh to read in full, and asks for a watch tick within two
 seconds (bursts share one, at least 15 s apart). That tick goes through `triggersFor` as usual, so a draft hold and `skip-main-red`
 still apply; a webhook never wakes a workspace by itself. Webhooks add speed, not coverage: events are lost while the machine is
-off or the tunnel is down, so the periodic probe, the notification feed and the 10 minute full read all stay. With `rust.server: on` and the Rust daemon in front of the server (`OVERBRIDGE_RUST_OBD`), the daemon binds the port and does all of the above with the same files and the same answers, and the TypeScript server leaves the port alone; `rust.server: off` or `shadow` (two listeners cannot share a port) keep the TypeScript receiver.
+off or the tunnel is down, so the periodic probe, the notification feed and the 10 minute full read all stay. With `rust.server: on` (the default) and the Rust daemon in front of the server, the daemon binds the port and does all of the above with the same files and the same answers, and the TypeScript server leaves the port alone; `rust.server: off` or `shadow` (two listeners cannot share a port) keep the TypeScript receiver.
 
 Delivery, pick one:
 - Development: `gh webhook forward --repo=OWNER/REPO --events=pull_request,pull_request_review,pull_request_review_comment,issue_comment,check_suite,check_run,push --url=http://127.0.0.1:47821/webhook` (needs the `gh-webhook` extension; its secret is passed with `--secret`, so export the same value in `OVERBRIDGE_WEBHOOK_SECRET`).
@@ -1996,7 +1996,7 @@ native-tools:
 
 The Rust port replaces the TypeScript implementation one surface at a time. The root `config.yml` `rust` block (root-only) says, per surface,
 who answers: `off` (TypeScript only), `shadow` (both run, Rust's answer is compared with TypeScript's and dropped) or `on` (Rust answers).
-`hook`, `mcp` and `cli` default to `on` and `server` to `off`; every surface `off` is the TypeScript-only rollback. `OVERBRIDGE_NO_RUST=1` in the environment forces TypeScript
+Every surface defaults to `on`; every surface `off` is the TypeScript-only rollback. With `server: on` the Rust daemon `obd` owns `server.sock`, `server.pid`, the watch tick, the passes, the webhook receiver, the stats export and the session host, and the TypeScript server runs behind it under `server-ts.*`; `nix build` installs `obd` beside `ob`, and the server starts it when it is on the `PATH` (`OVERBRIDGE_OBD_BIN` names it) and stays on `server.sock` itself when it is not. `server: off` (or `OVERBRIDGE_NO_RUST=1`) is the rollback: the next server start serves `server.sock` itself, and `overbridge server stop` stops a daemon-fronted pair first. `OVERBRIDGE_NO_RUST=1` in the environment forces TypeScript
 whatever the block says.
 
 ```yaml

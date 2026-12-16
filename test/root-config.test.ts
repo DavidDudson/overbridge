@@ -280,10 +280,10 @@ describe("loadRootLayers", () => {
     expect(thrown(() => loadRootLayers())).toContain("native-tools");
   });
 
-  test("rust defaults hook, mcp and cli to on and server to off, takes modes per surface and rejects the rest", () => {
+  test("rust defaults every surface to on, takes modes per surface and rejects the rest", () => {
     const defaults = defaultRustConfig();
 
-    expect(defaults).toEqual({ hook: "on", mcp: "on", cli: "on", server: "off" });
+    expect(defaults).toEqual({ hook: "on", mcp: "on", cli: "on", server: "on" });
 
     expect(loadRootLayers().rust).toEqual(defaults);
     writeRoot("rust:\n  hook: shadow\n  cli: on\n");

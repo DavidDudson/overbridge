@@ -2231,9 +2231,9 @@ export type RustSurface = (typeof RUST_SURFACES)[number];
 /** The root `rust` block: per surface, `off` (TypeScript only), `shadow` (both run, Rust's answer is compared and dropped) or `on` (Rust answers). */
 export type RustConfig = Record<RustSurface, RustMode>;
 
-export const defaultRustConfig = (): RustConfig => ({ hook: "on", mcp: "on", cli: "on", server: "off" });
+export const defaultRustConfig = (): RustConfig => ({ hook: "on", mcp: "on", cli: "on", server: "on" });
 
-/** `rust` (root-only): a mapping of `RUST_SURFACES` to `RUST_MODES`; an unset surface takes its default (`hook`, `mcp` and `cli` are `on`, `server` is `off`). */
+/** `rust` (root-only): a mapping of `RUST_SURFACES` to `RUST_MODES`; an unset surface takes its default (all four are `on`). */
 function parseRust(p: Problems, raw: Json | undefined): RustConfig {
   const out = defaultRustConfig();
 

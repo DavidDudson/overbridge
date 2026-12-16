@@ -412,28 +412,29 @@ describe("server files behind obd", () => {
     expect(socketPath(`/${"d".repeat(120)}`)).toMatch(/overbridge-\d+-[0-9a-f]{12}\.sock$/);
   });
 
-  test("the server serves under server-ts only when obd is asked for and installed", () => {
-    const saved = { want: process.env.OVERBRIDGE_RUST_OBD, bin: process.env.OVERBRIDGE_OBD_BIN };
+  test("the server serves under server-ts only with rust.server on, no kill switch and obd installed", () => {
+    const saved = { bin: process.env.OVERBRIDGE_OBD_BIN };
 
     try {
-      delete process.env.OVERBRIDGE_RUST_OBD;
       process.env.OVERBRIDGE_OBD_BIN = "/bin/obd";
-      expect(serveStem()).toBe("server");
-      process.env.OVERBRIDGE_RUST_OBD = "1";
-      expect(serveStem()).toBe("server-ts");
+      expect(serveStem("off", {})).toBe("server");
+      expect(serveStem("shadow", {})).toBe("server");
+      expect(serveStem("on", {})).toBe("server-ts");
+      expect(serveStem("on", { OVERBRIDGE_NO_RUST: "1" })).toBe("server");
+      expect(serveStem("on", { OVERBRIDGE_NO_RUST: "0" })).toBe("server-ts");
       process.env.OVERBRIDGE_OBD_BIN = "";
       // no obd on the PATH either: the rollback keeps the TS server on server.sock
       const path = process.env.PATH;
       process.env.PATH = "";
 
       try {
-        expect(serveStem()).toBe("server");
+        expect(serveStem("on", {})).toBe("server");
       } finally {
         if (path === undefined) delete process.env.PATH;
         else process.env.PATH = path;
       }
     } finally {
-      for (const [k, v] of [["OVERBRIDGE_RUST_OBD", saved.want], ["OVERBRIDGE_OBD_BIN", saved.bin]] as const) {
+      for (const [k, v] of [["OVERBRIDGE_OBD_BIN", saved.bin]] as const) {
         if (v === undefined) delete process.env[k];
         else process.env[k] = v;
       }
