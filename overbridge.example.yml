@@ -146,11 +146,11 @@ icebox:
 # agent:
 #   zero-comments: true
 
-# The Rust port, per surface: off (TypeScript only; the default for mcp only) | shadow (both run, Rust's answer is compared and dropped) | on.
+# The Rust port, per surface: off (TypeScript only; every surface defaults to on) | shadow (both run, Rust's answer is compared and dropped) | on.
 # Root config.yml only; a repo's overbridge.yml cannot set it. OVERBRIDGE_NO_RUST=1 forces TypeScript.
 # rust:
 #   hook: on
-#   mcp: off
+#   mcp: on
 #   cli: on     # default: ported read-only commands run in Rust; off is the rollback
 #   server: on  # default: the obd daemon fronts the TS server; off is the rollback
 

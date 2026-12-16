@@ -292,12 +292,12 @@
       ]
     },
     "rust": {
-      "description": "Which parts of overbridge the Rust port answers, per surface: hook (the hook binary), mcp (the tool server), cli (CLI commands) and server (the HTTP server). off: TypeScript only (the default only for mcp; hook, cli and server default to on). shadow: both run, Rust's answer is compared with TypeScript's and dropped. on: Rust answers. All four off is the working rollback, and the OVERBRIDGE_NO_RUST environment variable forces TypeScript whatever this says. Root-only.",
+      "description": "Which parts of overbridge the Rust port answers, per surface: hook (the hook binary), mcp (the tool server), cli (CLI commands) and server (the HTTP server). off: TypeScript only (the default for none: every surface defaults to on). shadow: both run, Rust's answer is compared with TypeScript's and dropped. on: Rust answers. All four off is the working rollback, and the OVERBRIDGE_NO_RUST environment variable forces TypeScript whatever this says. Root-only.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "hook": { "description": "The hook binary (`ob-hook`: guard, agent-gate and the recording hooks). Default: on; it falls back to TypeScript when `ob-hook` is not installed.", "enum": ["off", "shadow", "on"] },
-        "mcp": { "description": "The MCP tool server. Default: off.", "enum": ["off", "shadow", "on"] },
+        "mcp": { "description": "The MCP tool server: on starts Claude's tool server as `ob mcp` (Rust, in-process history), off or shadow the TypeScript one. Default: on.", "enum": ["off", "shadow", "on"] },
         "cli": { "description": "CLI commands, one by one as they are ported. Default: on (status, config get and repo ls run in Rust and fall back to TypeScript when Rust cannot answer).", "enum": ["off", "shadow", "on"] },
         "server": { "description": "The HTTP server: with on, the `obd` daemon owns `server.sock`, the watch tick, the passes, the webhook receiver, the stats export and the session host, and the TypeScript server runs behind it; it stays on `server.sock` itself when `obd` is not installed. Default: on; off is the rollback, and shadow keeps the TypeScript server because two daemons cannot share the socket.", "enum": ["off", "shadow", "on"] }
       }

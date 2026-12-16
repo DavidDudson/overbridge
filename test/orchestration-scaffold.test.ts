@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { firstSessionArgs, orchestrationArgs } from "../src/commands";
-import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, rustHookBin, scaffoldOrchestration } from "../src/scaffold";
+import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, rustHookBin, rustMcpBin, scaffoldOrchestration } from "../src/scaffold";
 
 let tmp: string;
 const savedRoot = process.env.OVERBRIDGE_ROOT;
@@ -50,6 +50,35 @@ describe("the Rust hook binary", () => {
       expect(hooks.Stop[0].hooks[0].command).toBe("/bin/ob-hook");
     } finally {
       delete process.env.OVERBRIDGE_HOOK_BIN;
+    }
+  });
+});
+
+describe("the Rust MCP server", () => {
+  test.each([
+    { name: "on and installed", env: { OVERBRIDGE_OB: "/bin/ob" }, mode: "on", want: "/bin/ob" },
+    { name: "shadow keeps TypeScript", env: { OVERBRIDGE_OB: "/bin/ob" }, mode: "shadow", want: undefined },
+    { name: "off keeps TypeScript", env: { OVERBRIDGE_OB: "/bin/ob" }, mode: "off", want: undefined },
+    { name: "the kill switch keeps TypeScript", env: { OVERBRIDGE_OB: "/bin/ob", OVERBRIDGE_NO_RUST: "1" }, mode: "on", want: undefined },
+    { name: "not installed keeps TypeScript", env: { PATH: "/nonexistent" }, mode: "on", want: undefined },
+  ])("$name", ({ env, mode, want }) => {
+    expect(rustMcpBin(env, () => mode)).toBe(want);
+  });
+
+  test("an unreadable root config keeps TypeScript", () => {
+    expect(rustMcpBin({ OVERBRIDGE_OB: "/bin/ob" }, () => { throw new Error("bad config"); })).toBeUndefined();
+  });
+
+  test("the MCP config starts the binary's mcp command, and is the TypeScript server's when it is off", () => {
+    process.env.OVERBRIDGE_OB = "/bin/ob";
+
+    try {
+      expect(JSON.parse(mcpConfig()).mcpServers.overbridge).toEqual({ type: "stdio", command: "/bin/ob", args: ["mcp"] });
+      writeFileSync(join(tmp, "config.yml"), "version: 1\nrust:\n  mcp: off\n");
+      expect(JSON.parse(mcpConfig()).mcpServers.overbridge.command).not.toBe("/bin/ob");
+    } finally {
+      delete process.env.OVERBRIDGE_OB;
+      rmSync(join(tmp, "config.yml"), { force: true });
     }
   });
 });

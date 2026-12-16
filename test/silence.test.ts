@@ -14,6 +14,7 @@ import { prsView } from "../src/prs-view";
 import { reviewsView } from "../src/reviews-view";
 import type { PrRow } from "../src/pr-rows";
 import type { RunResult } from "../src/util";
+import type { JsonObject } from "../src/json";
 
 const URL_A = "https://github.com/o/r/pull/1";
 const URL_B = "https://github.com/o/r/issues/2";
@@ -374,17 +375,22 @@ describe("on disk", () => {
   });
 });
 
+interface ScanReply {
+  status: number;
+  body: JsonObject;
+}
+
 describe("serverScanMentions", () => {
   test("only the route's own 502 is a failed scan; the proxy's 502 leaves the local scan to run", async () => {
     const dir = mkdtempSync(join(tmpdir(), "overbridge-scan-sock-"));
-    let reply = { status: 502, body: { error: "GitHub rate limit", scanned: false } as Record<string, unknown> };
+    let reply: ScanReply = { status: 502, body: { error: "GitHub rate limit", scanned: false } };
     const sock = join(dir, "s.sock");
     const server = Bun.serve({ unix: sock, fetch: () => Response.json(reply.body, { status: reply.status }) });
 
     try {
       const failed = await serverScanMentions([URL_A], { sock, start: false });
       expect(failed).toBeInstanceOf(Error);
-      expect((failed as Error).message).toBe("GitHub rate limit");
+      expect(failed instanceof Error ? failed.message : undefined).toBe("GitHub rate limit");
 
       reply = { status: 502, body: { error: "upstream unavailable" } };
       expect(await serverScanMentions([URL_A], { sock, start: false })).toBeUndefined();

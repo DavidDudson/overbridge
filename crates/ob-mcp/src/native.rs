@@ -5,6 +5,8 @@
 
 use std::path::PathBuf;
 
+use ob_cli::{Env, GitCli, Outcome};
+
 use crate::js;
 use crate::server::{Exec, Ran};
 
@@ -12,7 +14,7 @@ use crate::server::{Exec, Ran};
 pub const NATIVE_VAR: &str = "OVERBRIDGE_MCP_NATIVE";
 
 /// The commands served in process when `OVERBRIDGE_MCP_NATIVE` is unset.
-pub const DEFAULT_NATIVE: &str = "history";
+pub const DEFAULT_NATIVE: &str = "history,status,config,repo";
 
 /// The commands the variable names (or the default when unset).
 pub fn enabled(var: Option<&str>) -> Vec<String> {
@@ -72,6 +74,7 @@ pub struct NativeExec {
     meta: Option<PathBuf>,
     commands: Vec<String>,
     fallback: Box<dyn Exec>,
+    env: Option<Env>,
 }
 
 impl NativeExec {
@@ -80,6 +83,26 @@ impl NativeExec {
             meta,
             commands,
             fallback,
+            env: Env::from_process(),
+        }
+    }
+
+    /// The context the ported CLI commands (`status`, `config get`, `repo ls`) run in; none leaves them to the child.
+    #[must_use]
+    pub fn with_env(mut self, env: Option<Env>) -> Self {
+        self.env = env;
+        self
+    }
+
+    /// A ported CLI command (`status`, `config get`, `repo ls`) answered by `ob-cli`, the text the CLI prints; none when it cannot judge.
+    fn cli(&self, argv: &[String]) -> Option<Ran> {
+        match ob_cli::run(self.env.as_ref()?, &GitCli, argv) {
+            Outcome::Done(stdout) => Some(Ran {
+                code: 0,
+                stdout,
+                stderr: String::new(),
+            }),
+            Outcome::Fallback => None,
         }
     }
 
@@ -126,6 +149,9 @@ impl Exec for NativeExec {
     fn run(&self, argv: &[String]) -> Ran {
         let served = match argv.first().map(String::as_str) {
             Some("history") if self.on("history") => self.history(argv),
+            Some("status" | "st") if self.on("status") => self.cli(argv),
+            Some("config") if self.on("config") => self.cli(argv),
+            Some("repo") if self.on("repo") => self.cli(argv),
             _ => None,
         };
 
@@ -174,7 +200,7 @@ mod tests {
     }
 
     #[rstest]
-    #[case(None, vec!["history"])]
+    #[case(None, vec!["history", "status", "config", "repo"])]
     #[case(Some(""), vec![])]
     #[case(Some("history, pr"), vec!["history", "pr"])]
     fn the_enabled_list(#[case] var: Option<&str>, #[case] want: Vec<&str>) {
@@ -232,6 +258,55 @@ mod tests {
         let argv = "history --by hooks";
 
         assert_eq!(native("").run(&words(argv)).code, 9);
+    }
+
+    fn root_with(repos: &str) -> (tempfile::TempDir, Option<Env>) {
+        let dir = tempfile::tempdir().unwrap();
+
+        std::fs::write(dir.path().join("repos.toml"), repos).unwrap();
+
+        let root = dir.path().to_str().unwrap().to_owned();
+        let env = Env::from_vars(
+            |k| (k == "OVERBRIDGE_ROOT").then(|| root.clone()),
+            dir.path().to_path_buf(),
+        );
+
+        (dir, env)
+    }
+
+    #[test]
+    fn a_ported_cli_command_is_what_the_cli_prints_and_starts_no_child() {
+        let (_dir, env) = root_with("[repos.alpha]\nurl = \"git@example.com:o/alpha.git\"\n");
+        let ran = native("repo").with_env(env).run(&words("repo ls"));
+
+        assert_eq!(
+            (ran.code, ran.stderr, ran.stdout.lines().count()),
+            (0, String::new(), 2)
+        );
+        assert!(ran.stdout.contains("alpha"), "{}", ran.stdout);
+    }
+
+    #[rstest]
+    #[case("repo", "repo add x y")]
+    #[case("repo", "config get")]
+    #[case("config", "config set a b")]
+    #[case("status", "status --bogus")]
+    fn what_ob_cli_cannot_judge_is_the_childs(#[case] listed: &str, #[case] argv: &str) {
+        let (_dir, env) = root_with("");
+        let ran = native(listed).with_env(env).run(&words(argv));
+
+        assert_eq!(ran.code, 9);
+        assert_eq!(ran.stdout, argv);
+    }
+
+    #[test]
+    fn a_ported_command_not_listed_is_the_childs() {
+        let (_dir, env) = root_with("");
+
+        assert_eq!(
+            native("history").with_env(env).run(&words("repo ls")).code,
+            9
+        );
     }
 
     #[derive(Debug)]
