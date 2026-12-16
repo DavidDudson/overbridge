@@ -1,4 +1,4 @@
-//! `overbridge native-tools ls|md|json`: the table of tools that replace the CLI through Bash (`src/native-tools-cmd.ts`),
+//! `overbridge native-tools ls|md|json|coverage`: the table of tools that replace the CLI through Bash,
 //! read from `proto/native-tools.json`, the file `ob-guard` and `ob-mcp` read too.
 
 use serde_json::Value;
@@ -8,18 +8,30 @@ use crate::worklist_board::{CommandRunner, Runner};
 /// `proto/native-tools.json`, as committed: `json` prints it as it is.
 const TABLE: &str = include_str!("../../../proto/native-tools.json");
 
-/// What TypeScript prints, or None to leave it to TypeScript (`coverage`, a usage error, a table of an odd shape).
-pub(crate) fn run(args: &[&str]) -> Option<String> {
+const USAGE: &str = "usage: overbridge native-tools ls|md|json\n       overbridge native-tools coverage [--hours n]";
+
+const UNREADABLE: &str = "the native-tools table is unreadable";
+
+/// What the command prints, or the message it fails with.
+pub(crate) fn run(args: &[&str]) -> Result<String, String> {
+    let table =
+        || serde_json::from_str::<Value>(TABLE).map_err(|_unreadable| UNREADABLE.to_owned());
+
     match args {
         ["coverage", rest @ ..] => {
-            let exe = std::env::current_exe().ok()?;
+            let exe = std::env::current_exe()
+                .ok()
+                .and_then(|path| path.to_str().map(str::to_owned))
+                .ok_or_else(|| {
+                    "native-tools coverage reads `ob history`: cannot find ob".to_owned()
+                })?;
 
-            coverage(rest, &CommandRunner, exe.to_str()?)
+            coverage(rest, &CommandRunner, &exe)
         }
-        ["ls"] => lines(&serde_json::from_str(TABLE).ok()?),
-        ["md"] => markdown(&serde_json::from_str(TABLE).ok()?),
-        ["json"] => Some(TABLE.to_owned()),
-        _ => None,
+        ["ls"] => lines(&table()?).ok_or_else(|| UNREADABLE.to_owned()),
+        ["md"] => markdown(&table()?).ok_or_else(|| UNREADABLE.to_owned()),
+        ["json"] => Ok(TABLE.to_owned()),
+        _ => Err(USAGE.to_owned()),
     }
 }
 
@@ -127,8 +139,7 @@ of the same name (`mcp__overbridge__status {\"all\":true}`). A workspace's agent
 const BAN_DEFAULT_PERCENT: f64 = 90.0;
 
 /// `native-tools coverage [--hours n]`: the share of the Bash history the table covers, read from `<exe> history --by commands`.
-/// None (TypeScript answers) for a usage error, a failed history call or a count JavaScript would spell differently.
-fn coverage(args: &[&str], runner: &dyn Runner, exe: &str) -> Option<String> {
+fn coverage(args: &[&str], runner: &dyn Runner, exe: &str) -> Result<String, String> {
     let hours = match args {
         [] => "720",
         ["--hours", num]
@@ -139,7 +150,7 @@ fn coverage(args: &[&str], runner: &dyn Runner, exe: &str) -> Option<String> {
         {
             num.trim_start_matches('0')
         }
-        _ => return None,
+        _ => return Err(USAGE.to_owned()),
     };
     let out = runner.run(&[
         exe.to_owned(),
@@ -152,13 +163,15 @@ fn coverage(args: &[&str], runner: &dyn Runner, exe: &str) -> Option<String> {
     ]);
 
     if !out.ok {
-        return None;
+        return Err("cannot read `ob history --by commands`".to_owned());
     }
 
-    let counts = label_counts(&serde_json::from_str(&out.stdout).ok()?)?;
-    let table: Value = serde_json::from_str(TABLE).ok()?;
+    let rows: Value = serde_json::from_str(&out.stdout)
+        .map_err(|_invalid| "`ob history --by commands` printed no JSON".to_owned())?;
+    let counts = label_counts(&rows).ok_or_else(|| "a call count is too large".to_owned())?;
+    let table: Value = serde_json::from_str(TABLE).map_err(|_unreadable| UNREADABLE.to_owned())?;
 
-    report(&table, &counts)
+    report(&table, &counts).ok_or_else(|| "a call count is too large".to_owned())
 }
 
 /// Calls per subcommand from the rows of `history --by commands --json`: Bash rows labelled `overbridge <sub>` or `ws <sub>`, in first-seen order.
@@ -182,12 +195,8 @@ fn label_counts(rows: &Value) -> Option<Vec<(String, u64)>> {
         else {
             continue;
         };
-        // an integer-like key would reorder in a JavaScript object, and a count must be an exact whole number
+        // a count must be an exact whole number
         let num = count.as_u64().filter(|num| *num < (1 << 53))?;
-
-        if sub.bytes().all(|second| second.is_ascii_digit()) {
-            return None;
-        }
 
         match counts.iter_mut().find(|(line, _)| line == sub) {
             Some(entry) => entry.1 = entry.1.checked_add(num)?,
@@ -195,7 +204,17 @@ fn label_counts(rows: &Value) -> Option<Vec<(String, u64)>> {
         }
     }
 
-    Some(counts)
+    // a JavaScript object lists integer-like keys first, in ascending order
+    let (mut numeric, rest): (Vec<_>, Vec<_>) = counts.into_iter().partition(|(sub, _)| {
+        sub.bytes().all(|digit| digit.is_ascii_digit())
+            && sub.len() < 10
+            && (sub == "0" || !sub.starts_with('0'))
+    });
+
+    numeric.sort_by_key(|(sub, _)| sub.parse::<u64>().unwrap_or(0));
+    numeric.extend(rest);
+
+    Some(numeric)
 }
 
 #[derive(PartialEq, Eq, Clone, Copy)]
@@ -243,6 +262,22 @@ fn classify(table: &Value, label: &str) -> Option<Class> {
     })
 }
 
+/// `percent` to one decimal as JavaScript's `toFixed(1)` prints it: an exact tie rounds up, where Rust rounds to even.
+fn one_decimal(percent: f64) -> String {
+    let wide = format!("{percent:.40}");
+    let tie = wide.split_once('.').is_some_and(|(_, data)| {
+        let mut digits = data.bytes().skip(1);
+
+        digits.next() == Some(b'5') && digits.all(|digit| digit == b'0')
+    });
+
+    if tie {
+        format!("{:.1}", percent + 1e-9)
+    } else {
+        format!("{percent:.1}")
+    }
+}
+
 fn report(table: &Value, counts: &[(String, u64)]) -> Option<String> {
     let (mut native, mut shell, mut open) = (0_u64, 0_u64, 0_u64);
     let mut not_covered: Vec<(&str, u64)> = Vec::new();
@@ -269,18 +304,7 @@ fn report(table: &Value, counts: &[(String, u64)]) -> Option<String> {
         native_f / movable_f
     };
     let percent = share * 100.0;
-    let shown = format!("{percent:.1}");
-
-    // JavaScript rounds an exact tie up and Rust to even: leave those to TypeScript
-    if format!("{percent:.40}")
-        .split_once('.')
-        .is_some_and(|(_, data)| {
-            data.strip_prefix('5')
-                .is_some_and(|result| result.bytes().all(|second| second == b'0'))
-        })
-    {
-        return None;
-    }
+    let shown = one_decimal(percent);
 
     not_covered.sort_by_key(|arg| std::cmp::Reverse(arg.1));
 
@@ -367,7 +391,14 @@ mod tests {
     }
 
     #[test]
-    fn a_usage_error_is_left_to_typescript() {
+    fn one_decimal_rounds_an_exact_tie_up_like_javascript() {
+        assert_eq!(one_decimal(12.25), "12.3");
+        assert_eq!(one_decimal(94.74), "94.7");
+        assert_eq!(one_decimal(100.0), "100.0");
+    }
+
+    #[test]
+    fn a_usage_error_prints_the_usage() {
         let fake = Fake("[]".to_owned(), std::cell::RefCell::default());
 
         for args in [
@@ -376,7 +407,11 @@ mod tests {
             &["--hours", "1e1"],
             &["x"],
         ] {
-            assert_eq!(coverage(args, &fake, "ob"), None, "{args:?}");
+            assert_eq!(
+                coverage(args, &fake, "ob"),
+                Err(USAGE.to_owned()),
+                "{args:?}"
+            );
         }
     }
 }

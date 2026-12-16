@@ -50,10 +50,18 @@ fn main() -> Result<()> {
         std::process::exit(code);
     }
 
-    if let Some(text) = native(&args) {
-        return std::io::stdout()
-            .write_all(text.as_bytes())
-            .context("cannot write to stdout");
+    match native(&args) {
+        Some(Ok(text)) => {
+            return std::io::stdout()
+                .write_all(text.as_bytes())
+                .context("cannot write to stdout");
+        }
+        Some(Err(message)) => {
+            // a closed stderr cannot be reported anywhere
+            writeln!(std::io::stderr(), "overbridge: {message}").unwrap_or_default();
+            std::process::exit(1);
+        }
+        None => {}
     }
 
     let program = ts_cli(std::env::var_os(TS_CLI_VAR));
@@ -284,8 +292,8 @@ impl ob_work::Server for Daemon {
     }
 }
 
-/// What a ported command prints, when Rust can answer it; None runs the TypeScript CLI.
-fn native(args: &[std::ffi::OsString]) -> Option<String> {
+/// What a ported command prints, or the message it fails with, when Rust can answer it; None runs the TypeScript CLI.
+fn native(args: &[std::ffi::OsString]) -> Option<Result<String, String>> {
     let env = Env::from_process()?;
 
     let words: Vec<String> = args
@@ -298,7 +306,8 @@ fn native(args: &[std::ffi::OsString]) -> Option<String> {
     }
 
     match ob_cli::run(&env, &GitCli, &words) {
-        Outcome::Done(text) => Some(text),
+        Outcome::Done(text) => Some(Ok(text)),
+        Outcome::Failed(message) => Some(Err(message)),
         Outcome::Fallback => None,
     }
 }

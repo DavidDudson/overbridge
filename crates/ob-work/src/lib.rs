@@ -123,6 +123,10 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
                 Err(_) => Exit::Code(1),
             },
             ob_cli::Outcome::Fallback => Exit::Code(1),
+            ob_cli::Outcome::Failed(message) => {
+                drop(writeln!(io.err, "overbridge: {message}"));
+                Exit::Code(1)
+            }
         },
         ["repo", ..] => {
             drop(writeln!(

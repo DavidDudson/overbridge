@@ -59,6 +59,11 @@ impl NativeExec {
                 stdout,
                 stderr: String::new(),
             }),
+            Outcome::Failed(message) => Some(Ran {
+                code: 1,
+                stdout: String::new(),
+                stderr: format!("overbridge: {message}\n"),
+            }),
             Outcome::Fallback => None,
         }
     }
