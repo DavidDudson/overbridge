@@ -1,6 +1,7 @@
 //! The reap pass: kill the processes of workspaces that are gone and move aside the folders only they kept alive.
 //! Ports `reap` and `deadTmpFiles` of `src/reap.ts`; the real effects are in `reap_run`.
 
+use crate::pass::PassError;
 use std::collections::HashSet;
 
 use ob_proc::model::ProcInfo;
@@ -45,7 +46,7 @@ pub trait ReapRead {
 
 /// What a pass changes.
 pub trait ReapEffects {
-    fn remove_folder(&mut self, ws: &str) -> Result<(), String>;
+    fn remove_folder(&mut self, ws: &str) -> Result<(), PassError>;
     /// Delete folders moved aside more than `REAPED_KEEP_MS` ago.
     fn prune(&mut self);
     fn set_pending(&mut self, ws: &[String]);
@@ -131,7 +132,10 @@ pub fn reap(input: &ReapInput<'_>, deps: &mut dyn ReapDeps) -> ReapReport {
     for ws in candidates {
         match deps.remove_folder(&ws) {
             Ok(()) => husks.push(ws),
-            Err(error) => failed.push(Failed { ws, error }),
+            Err(error) => failed.push(Failed {
+                ws,
+                error: error.to_string(),
+            }),
         }
     }
     deps.prune();

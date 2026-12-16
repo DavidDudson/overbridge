@@ -5,7 +5,7 @@ use ob_cli::Env;
 use crate::{Exit, Io};
 
 /// Prints the workspace name. Outside a workspace TypeScript words the failure.
-pub fn run(env: &Env, io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(env: &Env, io: &mut Io<'_>) -> Exit {
     let Some(name) = &env.name else {
         return Exit::Fallback;
     };

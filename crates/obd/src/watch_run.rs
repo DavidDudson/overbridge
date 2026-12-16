@@ -5,6 +5,7 @@
 //! opens a tab, types or removes) goes through the hidden `overbridge watch effect <kind>`, which prints JSON. One
 //! snapshot per tick, one process per effect, each with a time limit.
 
+use crate::pass::PassError;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -465,12 +466,12 @@ impl WatchActs for Port<'_> {
             Err(e) => Some(e),
         }
     }
-    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, String> {
+    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, PassError> {
         // a live agent pane just takes the task; opening a tab or pane, or recreating the workspace, is still the TS effect
         if let Some(mux) = session_mux(&self.run.meta)
             && let Some(sent) = deliver_to_live_pane(&mux, &self.raw_state(), &entry.ws, prompt)
         {
-            return sent.map_err(|e| e.to_string());
+            return sent.map_err(|e| PassError::from(e.to_string()));
         }
         let entry = serde_json::to_value(entry).map_err(|e| e.to_string())?;
         self.effect(
@@ -479,15 +480,17 @@ impl WatchActs for Port<'_> {
             DELIVER_MS,
         )
         .map(|v| v.as_str().unwrap_or("sent").to_owned())
+        .map_err(PassError::from)
     }
-    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), String> {
+    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), PassError> {
         let mux = session_mux(&self.run.meta)
             .ok_or_else(|| format!("{ws} has no running agent pane: no tmux session"))?;
-        type_into(&mux, ws, prompt).map_err(|e| e.to_string())
+        type_into(&mux, ws, prompt).map_err(|e| PassError::from(e.to_string()))
     }
-    fn thaw(&mut self, ws: &str) -> Result<(), String> {
+    fn thaw(&mut self, ws: &str) -> Result<(), PassError> {
         self.effect("thaw", &json!({ "ws": ws }), DELIVER_MS)
             .map(|_| ())
+            .map_err(PassError::from)
     }
 }
 

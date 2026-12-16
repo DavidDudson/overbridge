@@ -19,7 +19,7 @@ pub use obd::handler::{BUILD_HEADER, Reply, VERSION_HEADER};
 pub use obd::upstream::START_LOCK;
 
 /// When the calling process started (ms since epoch); servers of older builds used it to decide who may replace them.
-pub const CLIENT_START_HEADER: &str = "x-overbridge-client-start";
+pub(crate) const CLIENT_START_HEADER: &str = "x-overbridge-client-start";
 /// The default timeout of a call.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_millis(500);
 
@@ -216,7 +216,7 @@ fn ms_since_epoch(t: SystemTime) -> u64 {
 
 /// Run `cmd` detached: own process group, no stdio, no workspace name (so the CPU priority pass never counts the
 /// server as that workspace's), from the home directory.
-pub fn spawn_detached(cmd: &[String]) -> io::Result<()> {
+pub(crate) fn spawn_detached(cmd: &[String]) -> io::Result<()> {
     use std::os::unix::process::CommandExt as _;
 
     let (program, args) = cmd
@@ -273,6 +273,20 @@ mod tests {
         }
     }
 
+    /// True once `got` holds a whole request: the head, and as many body bytes as its content-length says.
+    fn request_complete(got: &[u8]) -> bool {
+        let text = String::from_utf8_lossy(got);
+        let Some((head, body)) = text.split_once("\r\n\r\n") else {
+            return false;
+        };
+        let want = head
+            .lines()
+            .find_map(|l| l.strip_prefix("content-length: "))
+            .and_then(|n| n.parse::<usize>().ok())
+            .unwrap_or(0);
+        body.len() >= want
+    }
+
     /// Serve one connection with `reply`, recording the request text it read; a `None` reply reads and never answers.
     fn fake_server(
         sock: &Path,
@@ -285,8 +299,16 @@ mod tests {
         let t = std::thread::spawn(move || {
             let (mut s, _) = listener.accept().unwrap();
             let mut buf = [0_u8; 4096];
-            let n = s.read(&mut buf).unwrap();
-            *log.lock().unwrap() = String::from_utf8_lossy(&buf[..n]).into_owned();
+            // the client writes the head and the body apart: read until both are in, or a reply would race the body
+            let mut got = Vec::new();
+            while !request_complete(&got) {
+                let n = s.read(&mut buf).unwrap();
+                if n == 0 {
+                    break;
+                }
+                got.extend_from_slice(&buf[..n]);
+            }
+            *log.lock().unwrap() = String::from_utf8_lossy(&got).into_owned();
             match reply {
                 Some(r) => s.write_all(r.as_bytes()).unwrap(),
                 None => {

@@ -54,7 +54,7 @@ pub fn list_stored(meta: &Path, slug: &str) -> Vec<u64> {
 pub fn write_stored(meta: &Path, bundle: &PrContext) -> Result<(), String> {
     let file = context_dir(meta).join(bundle_file(&bundle.slug, bundle.pr));
     let text = serde_json::to_string(bundle).map_err(|e| e.to_string())?;
-    crate::files::write_atomic(&file, &format!("{text}\n"), 0o600)
+    crate::files::write_atomic(&file, &format!("{text}\n"), 0o600).map_err(|e| e.to_string())
 }
 
 /// What the item store knows of a PR, as the freshness rule reads it.

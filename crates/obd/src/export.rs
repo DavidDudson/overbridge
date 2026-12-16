@@ -1,6 +1,7 @@
 //! The live stats export: when one is due and the one-at-a-time loop around it. Ports `dueExport` and `createExporter` of
 //! `src/server-export.ts`, pure over injected deps so a test fakes the clock and every read.
 
+use crate::pass::PassError;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -107,7 +108,7 @@ pub trait Store {
 /// What an export does and says.
 pub trait Run {
     /// Run one export; the lines written, or why it failed.
-    fn run(&mut self, mode: Mode) -> Result<u64, String>;
+    fn run(&mut self, mode: Mode) -> Result<u64, PassError>;
     fn now(&mut self) -> u64;
     fn log(&mut self, line: &str);
 }
@@ -176,6 +177,7 @@ impl Exporter {
                 )
             }
             Err(error) => {
+                let error = error.to_string();
                 deps.log(&format!("stats export ({}) failed: {error}", mode.name()));
                 let status = after_failure(
                     deps.read_status().as_ref(),
@@ -286,7 +288,7 @@ mod tests {
         links_at: u64,
         paused: bool,
         status: Option<Status>,
-        results: Vec<Result<u64, String>>,
+        results: Vec<Result<u64, PassError>>,
         ran: Vec<(u64, Mode)>,
         run_takes: u64,
         during_run: Option<Status>,
@@ -325,7 +327,7 @@ mod tests {
     }
 
     impl Run for Fake {
-        fn run(&mut self, mode: Mode) -> Result<u64, String> {
+        fn run(&mut self, mode: Mode) -> Result<u64, PassError> {
             self.ran.push((self.clock, mode));
             self.clock += self.run_takes;
             if let Some(s) = self.during_run.take() {
@@ -404,7 +406,7 @@ mod tests {
         let mut d = Fake::new(T);
         assert!(ex.tick(&mut d));
 
-        d.results.push(Err("gh exploded".to_owned()));
+        d.results.push(Err("gh exploded".into()));
         d.clock = T + 75_000;
         d.history_at = T + 70_000;
         assert!(ex.tick(&mut d));
@@ -434,7 +436,7 @@ mod tests {
     fn a_failed_online_run_waits_the_hour_before_reading_gh_again() {
         let mut ex = Exporter::default();
         let mut d = Fake::new(T);
-        d.results.push(Err("rate limited".to_owned()));
+        d.results.push(Err("rate limited".into()));
         assert!(ex.tick(&mut d));
 
         d.clock = T + 120_000;

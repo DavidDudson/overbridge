@@ -1,6 +1,7 @@
 //! The daemon's pass tick: every `PASS_TICK` it runs the due passes it owns on a blocking thread, one tick at a time, and
 //! keeps the marker file current so the TS server leaves those passes to it.
 
+use crate::pass::PassError;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -68,7 +69,7 @@ impl TickDeps for SystemDeps {
             .block_on(Procs::system().list_default_cached(&mut cache))
     }
 
-    fn run(&mut self, pass: PassName, procs: Option<&Vec<ProcInfo>>) -> Result<(), String> {
+    fn run(&mut self, pass: PassName, procs: Option<&Vec<ProcInfo>>) -> Result<(), PassError> {
         match (pass, procs) {
             (PassName::Usage, Some(procs)) => {
                 let now = now_ms();
@@ -109,7 +110,7 @@ impl TickDeps for SystemDeps {
                 &self.caches.env,
                 procs.map(Vec::as_slice),
             ),
-            _ => Err(format!("the {} pass cannot run in the tick", pass.name())),
+            _ => Err(format!("the {} pass cannot run in the tick", pass.name()).into()),
         }
     }
 

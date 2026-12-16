@@ -1,6 +1,7 @@
 //! The shell of the priority pass: the process list with each process's `OVERBRIDGE_NAME`, renice per thread, macOS
 //! `taskpolicy`, the workspaces' classes from state and their top caches, and `cpu-priority.json`. The decisions are in `priority`.
 
+use crate::pass::PassError;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -203,7 +204,7 @@ impl<'c> SystemPriority<'c> {
         rt: &Handle,
         cache: &'c Mutex<ProcCache>,
         shared: Option<Vec<EnvProc>>,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, PassError> {
         let layers = ob_config::load_root_layers(&root.join("config.yml"))
             .map_err(|e| format!("could not read config.yml: {e}"))?;
         Ok(Self {
@@ -299,11 +300,11 @@ pub fn run(
     rt: &Handle,
     cache: &Mutex<ProcCache>,
     shared: Option<&[ProcInfo]>,
-) -> Result<(), String> {
+) -> Result<(), PassError> {
     let mut deps = SystemPriority::new(root, meta, rt, cache, shared.and_then(env_procs_of))?;
     apply_priority(&mut deps)
         .map(|_| ())
-        .ok_or_else(|| "could not list processes".to_owned())
+        .ok_or_else(|| "could not list processes".into())
 }
 
 #[cfg(test)]

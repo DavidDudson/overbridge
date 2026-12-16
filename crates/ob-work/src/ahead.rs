@@ -186,7 +186,7 @@ fn rows(env: &Env, git: &dyn AheadGit) -> Option<Vec<Row>> {
 }
 
 /// `ahead`'s text, or None to leave it to TypeScript.
-pub fn render(env: &Env, git: &dyn AheadGit, json: bool) -> Option<String> {
+pub(crate) fn render(env: &Env, git: &dyn AheadGit, json: bool) -> Option<String> {
     let rows = rows(env, git)?;
 
     if json {
@@ -219,7 +219,7 @@ pub fn render(env: &Env, git: &dyn AheadGit, json: bool) -> Option<String> {
 }
 
 /// Run `ahead` with its arguments after the command word.
-pub fn run(env: &Env, git: &dyn AheadGit, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(env: &Env, git: &dyn AheadGit, args: &[&str], io: &mut Io<'_>) -> Exit {
     let json = match args {
         [] => false,
         ["--json"] => true,

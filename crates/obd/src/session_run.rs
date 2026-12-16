@@ -29,7 +29,7 @@ use crate::session_route::{
 };
 
 /// Scrollback kept per session: the screen a late client replays.
-pub const SCROLLBACK: usize = 1 << 20;
+pub(crate) const SCROLLBACK: usize = 1 << 20;
 /// How often a supervisor looks at its agent.
 const POLL: Duration = Duration::from_millis(100);
 /// How long a start that threw (no process) waits before the next try, as `SPAWN_RETRY_MS` in `src/commands.ts`.
@@ -92,7 +92,7 @@ pub enum Next {
 
 /// The step after an exit: a relaunch request wins, else the restart policy. `first` is the first start's own arguments.
 #[must_use]
-pub fn next_step(
+pub(crate) fn next_step(
     request: Option<&RelaunchRequest>,
     facts: &ExitFacts,
     first: &[String],

@@ -414,7 +414,9 @@ fn every_route_has_a_golden_case() {
     let cased: Vec<&str> = CASES
         .iter()
         .filter_map(|(args, _)| args.first().copied())
-        .chain(["phase", "gh", "stack", "verify", "silence", "init", "repo", "add"])
+        .chain([
+            "phase", "gh", "stack", "verify", "silence", "init", "repo", "add",
+        ])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES
         .iter()

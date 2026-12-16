@@ -39,7 +39,7 @@ fn release_parts(version: &str) -> Option<(u64, u64, u64)> {
 
 /// Whether `candidate` is a later release than `current`. A rev or `dev` on either side is never newer.
 #[must_use]
-pub fn is_newer_release(candidate: &str, current: &str) -> bool {
+pub(crate) fn is_newer_release(candidate: &str, current: &str) -> bool {
     match (release_parts(candidate), release_parts(current)) {
         (Some(a), Some(b)) => a > b,
         _ => false,

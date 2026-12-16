@@ -96,13 +96,37 @@ pub fn due_passes<S: std::hash::BuildHasher>(
 }
 
 /// What a tick runs; real ones are in the daemon, so a test can count the process scans.
+/// Error a pass, effect or export run reports; the message is for logs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PassError(String);
+
+impl std::fmt::Display for PassError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for PassError {}
+
+impl From<String> for PassError {
+    fn from(s: String) -> Self {
+        Self(s)
+    }
+}
+
+impl From<&str> for PassError {
+    fn from(s: &str) -> Self {
+        Self(s.to_owned())
+    }
+}
+
 pub trait TickDeps {
     type Procs;
 
     /// The shared process list; `None` when it cannot be read.
     fn list_procs(&mut self) -> Option<Self::Procs>;
     /// Run one pass over the shared list (priority gets it only when another pass made one, else `None`: it reads its own).
-    fn run(&mut self, pass: PassName, procs: Option<&Self::Procs>) -> Result<(), String>;
+    fn run(&mut self, pass: PassName, procs: Option<&Self::Procs>) -> Result<(), PassError>;
     /// What this process has used so far; a pass's cost is the difference of two readings.
     fn meter(&mut self) -> JobUse;
     /// Record how long a pass took and what it cost; `failure` is why it did not run clean.
@@ -129,7 +153,7 @@ pub fn run_passes<D: TickDeps>(names: &[PassName], deps: &mut D) -> usize {
     for pass in wanted {
         let started = deps.now_ms();
         let result = if pass.uses_proc_list() && procs.is_none() && needs_list {
-            Err("could not list processes".to_owned())
+            Err("could not list processes".into())
         } else if pass.uses_proc_list() || pass == PassName::Priority {
             // priority takes the list when one was made for another pass, and reads its own otherwise
             deps.run(pass, procs.as_ref())
@@ -143,6 +167,7 @@ pub fn run_passes<D: TickDeps>(names: &[PassName], deps: &mut D) -> usize {
         }
         let ms = deps.now_ms().saturating_sub(started);
         let now = deps.meter();
+        let failure = failure.map(|f| f.to_string());
         deps.job(pass, ms, failure.as_deref(), now.since(mark));
         mark = now;
     }
@@ -246,7 +271,7 @@ mod tests {
             self.calls.push("list".into());
             self.list_ok.then_some(7)
         }
-        fn run(&mut self, pass: PassName, procs: Option<&u8>) -> Result<(), String> {
+        fn run(&mut self, pass: PassName, procs: Option<&u8>) -> Result<(), PassError> {
             self.calls.push(format!(
                 "{}:{}",
                 pass.name(),

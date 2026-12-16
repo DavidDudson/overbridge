@@ -1,6 +1,7 @@
 //! The shell of the reclaim pass: real signals, renice, the detached SIGCONT watchdog, typing into the agent's pane,
 //! history and the state files. The decisions are in `reclaim`, `pressure` and `reclaim_pass`.
 
+use crate::pass::PassError;
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
@@ -158,7 +159,7 @@ pub fn iso(ms: f64) -> String {
 }
 
 /// The `reclaim` block of the root config.
-pub fn load_config(root: &Path) -> Result<ReclaimConfig, String> {
+pub fn load_config(root: &Path) -> Result<ReclaimConfig, PassError> {
     let layers =
         ob_config::load_root_layers(&root.join("config.yml")).map_err(|e| e.to_string())?;
     let block = layers
@@ -166,7 +167,7 @@ pub fn load_config(root: &Path) -> Result<ReclaimConfig, String> {
         .get("reclaim")
         .cloned()
         .ok_or_else(|| "config has no reclaim block".to_owned())?;
-    serde_json::from_value(block).map_err(|e| format!("reclaim config: {e}"))
+    Ok(serde_json::from_value(block).map_err(|e| format!("reclaim config: {e}"))?)
 }
 
 /// A workspace's priority class rank from the classes of the root config and its top cache.
@@ -265,7 +266,7 @@ pub fn run(
     taken: Option<&Taken>,
     now: f64,
     dry_run: bool,
-) -> Result<(), String> {
+) -> Result<(), PassError> {
     let config = match load_config(root) {
         Ok(config) => config,
         Err(e) => {

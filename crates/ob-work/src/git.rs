@@ -12,7 +12,7 @@ use ob_cli::Git as _;
 const LIMIT: Duration = Duration::from_secs(10);
 
 /// What `ahead` reads from a worktree.
-pub trait AheadGit {
+pub(crate) trait AheadGit {
     /// The branch HEAD is on, else `detached@<short sha>`.
     fn head(&self, wt: &Path) -> String;
     /// Whether `git status --porcelain` lists anything.
@@ -23,7 +23,7 @@ pub trait AheadGit {
 
 /// The `git` binary, time-limited; HEAD through `ob-cli`'s in-process read.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct GitProc;
+pub(crate) struct GitProc;
 
 impl AheadGit for GitProc {
     fn head(&self, wt: &Path) -> String {

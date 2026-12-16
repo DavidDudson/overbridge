@@ -9,16 +9,16 @@ use std::io::Write;
 use ob_cli::Env;
 use ob_cli::GitCli;
 
-pub mod ahead;
-pub mod gh;
-pub mod git;
-pub mod phase;
+mod ahead;
+mod gh;
+mod git;
+mod phase;
 mod registry;
-pub mod silence;
+mod silence;
 pub mod skill;
-mod stack_verify;
 mod skills;
-pub mod whoami;
+mod stack_verify;
+mod whoami;
 
 pub use skills::run as skills_lint;
 

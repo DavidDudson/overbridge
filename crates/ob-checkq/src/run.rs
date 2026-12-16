@@ -614,13 +614,21 @@ mod tests {
     }
 
     #[test]
-    fn capture_keeps_the_last_lines_of_stdout_and_stderr() {
-        let (r, _) = run(&sh("seq 1 100; echo oops >&2"), ROOMY);
+    fn capture_keeps_the_last_lines_of_stdout() {
+        let (r, _) = run(&sh("seq 1 100"), ROOMY);
         let lines: Vec<String> = r.tail.lines().map(str::to_owned).collect();
         assert_eq!(lines.len(), 40);
-        assert!(lines.contains(&"oops".to_owned()));
         assert!(lines.contains(&"100".to_owned()));
         assert!(!lines.contains(&"60".to_owned()));
+    }
+
+    /// Stdout and stderr have a reader thread each, so their order in the tail is not fixed: assert on both being there.
+    #[test]
+    fn capture_keeps_stdout_and_stderr_together() {
+        let (r, _) = run(&sh("echo out; echo oops >&2"), ROOMY);
+        let mut lines: Vec<&str> = r.tail.lines().collect();
+        lines.sort_unstable();
+        assert_eq!(lines, ["oops", "out"]);
     }
 
     #[test]

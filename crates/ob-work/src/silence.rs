@@ -192,13 +192,49 @@ fn read_store(meta: &Path) -> Store {
     read_value(&meta.join("silenced.json")).map_or_else(Store::default, |v| parse_store(&v))
 }
 
+/// Why a silence could not be read, written or scanned for, worded for the user.
+#[derive(Debug)]
+struct SilenceError(String);
+
+impl std::fmt::Display for SilenceError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for SilenceError {}
+
+impl From<String> for SilenceError {
+    fn from(s: String) -> Self {
+        Self(s)
+    }
+}
+
+impl From<&str> for SilenceError {
+    fn from(s: &str) -> Self {
+        Self(s.to_owned())
+    }
+}
+
+impl From<ob_fs::FsError> for SilenceError {
+    fn from(e: ob_fs::FsError) -> Self {
+        Self(e.to_string())
+    }
+}
+
+impl From<std::io::Error> for SilenceError {
+    fn from(e: std::io::Error) -> Self {
+        Self(e.to_string())
+    }
+}
+
 /// The store for a toggle to write back: a missing file is empty; one it cannot read is an error, so a write never
 /// replaces silences it could not read.
-fn read_store_for_write(path: &Path) -> Result<Store, String> {
+fn read_store_for_write(path: &Path) -> Result<Store, SilenceError> {
     let body = match std::fs::read_to_string(path) {
         Ok(body) => body,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Store::default()),
-        Err(e) => return Err(e.to_string()),
+        Err(e) => return Err(e.into()),
     };
     let shown = path.display();
     let raw: Value = serde_json::from_str(&body).ok().ok_or_else(|| {
@@ -206,9 +242,9 @@ fn read_store_for_write(path: &Path) -> Result<Store, String> {
     })?;
 
     if !raw.get("items").is_some_and(Value::is_object) {
-        return Err(format!(
+        return Err(SilenceError(format!(
             "{shown} has no \"items\" mapping; fix or delete it to silence items again"
-        ));
+        )));
     }
 
     Ok(parse_store(&raw))
@@ -242,7 +278,7 @@ fn read_mentions(meta: &Path) -> Mentions {
     }
 }
 
-fn write_mentions(meta: &Path, cache: &Mentions) -> Result<(), String> {
+fn write_mentions(meta: &Path, cache: &Mentions) -> Result<(), SilenceError> {
     let mentions: Map<String, Value> = cache
         .by_url
         .iter()
@@ -260,8 +296,10 @@ fn write_mentions(meta: &Path, cache: &Mentions) -> Result<(), String> {
     if let Some(s) = &cache.signature {
         body.insert("signature".into(), json!(s));
     }
-    std::fs::create_dir_all(meta).map_err(|e| e.to_string())?;
-    ob_fs::write_json(&meta.join("mentions.json"), &Value::Object(body)).map_err(|e| e.to_string())
+    std::fs::create_dir_all(meta)?;
+    ob_fs::write_json(&meta.join("mentions.json"), &Value::Object(body))?;
+
+    Ok(())
 }
 
 /// When an item's silence started.
@@ -404,7 +442,7 @@ fn toggle(env: &Env, url: &str, io: &mut Io<'_>) -> Exit {
     }
 }
 
-fn toggle_store(meta: &Path, row: &Row, now_ms: u64) -> Result<&'static str, String> {
+fn toggle_store(meta: &Path, row: &Row, now_ms: u64) -> Result<&'static str, SilenceError> {
     let path = meta.join("silenced.json");
     let store = read_store_for_write(&path)?;
     let mentions = read_mentions(meta).by_url;
@@ -435,8 +473,8 @@ fn toggle_store(meta: &Path, row: &Row, now_ms: u64) -> Result<&'static str, Str
         .map(|(u, (s, at))| (u.clone(), json!({ "state": s, "at": at })))
         .collect();
 
-    std::fs::create_dir_all(meta).map_err(|e| e.to_string())?;
-    ob_fs::write_json(&path, &json!({ "items": items })).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(meta)?;
+    ob_fs::write_json(&path, &json!({ "items": items }))?;
 
     Ok(state)
 }
@@ -445,7 +483,7 @@ fn toggle_store(meta: &Path, row: &Row, now_ms: u64) -> Result<&'static str, Str
 fn served_scan(
     server: &dyn Server,
     urls: &[String],
-) -> Option<Result<BTreeMap<String, String>, String>> {
+) -> Option<Result<BTreeMap<String, String>, SilenceError>> {
     let body = json!({ "urls": urls, "force": false }).to_string();
     let (status, reply) = server.post("/refresh/silence", &body)?;
     let reply: Value = serde_json::from_str(&reply).ok()?;
@@ -461,9 +499,9 @@ fn served_scan(
         }
         // only the route's own failure carries `scanned: false`; the daemon proxy's 502 means no scan ran
         502 if reply.get("scanned").and_then(Value::as_bool) == Some(false) => {
-            Some(Err(text(&reply, "error").unwrap_or_else(|| {
-                "the server could not scan for mentions".to_owned()
-            })))
+            Some(Err(SilenceError(text(&reply, "error").unwrap_or_else(
+                || "the server could not scan for mentions".to_owned(),
+            ))))
         }
         _ => None,
     }
@@ -473,12 +511,11 @@ fn served_scan(
 const SCAN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
 
 /// The scan with this process's own GitHub client, for a server that cannot take it.
-fn local_scan(urls: &[String]) -> Result<BTreeMap<String, String>, String> {
+fn local_scan(urls: &[String]) -> Result<BTreeMap<String, String>, SilenceError> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
-        .build()
-        .map_err(|e| e.to_string())?;
-    let user_failed = |e: &dyn std::fmt::Display| format!("gh api user failed: {e}");
+        .build()?;
+    let user_failed = |e: &dyn std::fmt::Display| SilenceError(format!("gh api user failed: {e}"));
 
     runtime
         .block_on(tokio::time::timeout(SCAN_TIMEOUT, async {
@@ -493,14 +530,14 @@ fn local_scan(urls: &[String]) -> Result<BTreeMap<String, String>, String> {
                 .filter(|l| reply.status == 200 && !l.is_empty())
                 .ok_or_else(|| user_failed(&format!("HTTP {}", reply.status)))?;
 
-            scan_mentions(&gh, urls, &me).await
+            scan_mentions(&gh, urls, &me).await.map_err(SilenceError)
         }))
         .ok()
         .ok_or_else(|| {
-            format!(
+            SilenceError(format!(
                 "the mention scan took longer than {} s",
                 SCAN_TIMEOUT.as_secs()
-            )
+            ))
         })?
 }
 
@@ -541,13 +578,13 @@ fn refresh(env: &Env, server: &dyn Server, io: &mut Io<'_>) -> Exit {
             Err(error) => Mentions {
                 at: now,
                 by_url: old.by_url,
-                error: Some(error),
+                error: Some(error.to_string()),
                 signature: None,
             },
         };
 
         if let Err(e) = write_mentions(&meta, &cache) {
-            return fail(io, &e);
+            return fail(io, &e.to_string());
         }
         cache
     };
@@ -575,7 +612,7 @@ fn fail(io: &mut Io<'_>, message: &str) -> Exit {
 }
 
 /// Run `silence <args>`.
-pub fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>) -> Exit {
     match args {
         [] | ["ls"] => ls(env, io),
         ["refresh"] => refresh(env, server, io),

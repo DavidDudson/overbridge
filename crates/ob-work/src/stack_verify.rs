@@ -4,7 +4,6 @@
 //! GitHub closes its PR), then the push is checked to drop nothing from origin. A failure or an argument TypeScript words
 //! (usage, a fetch error, a catalog this cannot read) is left to TypeScript before anything is printed.
 
-use std::io::Write;
 use std::path::Path;
 
 use ob_cli::Env;
@@ -104,7 +103,7 @@ fn action_for(git: &dyn Git, branch: &str) -> Action {
 
     // equal is an ancestor both ways
     match (ancestor(&local, &remote), ancestor(&remote, &local)) {
-        (true, true) | (false, true) => Action::Keep,
+        (true | false, true) => Action::Keep,
         (true, false) => Action::FastForward,
         (false, false) => Action::Diverged,
     }
@@ -270,8 +269,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
             };
 
             stack_of(&stacks, &branch)
-                .map(|s| s.layers.iter().map(|l| l.branch.clone()).collect())
-                .unwrap_or_default()
+                .map_or_default(|s| s.layers.iter().map(|l| l.branch.clone()).collect())
         }
         None => Vec::new(),
     };
@@ -310,7 +308,7 @@ mod tests {
 
     /// A bare origin holding `main`, a clone to test in and a second clone to push as someone else.
     struct World {
-        _dir: tempfile::TempDir,
+        dir: tempfile::TempDir,
         work: std::path::PathBuf,
         other: std::path::PathBuf,
     }
@@ -361,11 +359,7 @@ mod tests {
         git(&work, &["checkout", "-q", "-b", "lower"]);
         commit(&work, "l.txt");
         git(&work, &["push", "-q", "origin", "lower"]);
-        let world = World {
-            _dir: dir,
-            work,
-            other,
-        };
+        let world = World { dir, work, other };
 
         setup(&world);
         git(&world.work, &["fetch", "-q", "origin"]);
@@ -516,7 +510,7 @@ mod tests {
     #[test]
     fn a_branch_another_worktree_holds_is_reported_not_claimed_moved() {
         let w = world(origin_moves);
-        let held = w._dir.path().join("held");
+        let held = w.dir.path().join("held");
 
         git(
             &w.work,

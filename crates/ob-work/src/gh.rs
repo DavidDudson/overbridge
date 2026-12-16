@@ -159,7 +159,13 @@ impl GhDeps for Deps<'_> {
 }
 
 /// `gh <issues|pr-state|linked|prs|search> ...`.
-pub fn run(env: &Env, git: &dyn Git, server: &dyn Server, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(
+    env: &Env,
+    git: &dyn Git,
+    server: &dyn Server,
+    args: &[&str],
+    io: &mut Io<'_>,
+) -> Exit {
     let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

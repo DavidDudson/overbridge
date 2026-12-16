@@ -14,39 +14,39 @@ use crate::summary::{GroupTally, Summary};
 
 /// Reads a number field of a JSON row; a missing one is 0.
 #[must_use]
-pub fn field(row: &Value, key: &str) -> f64 {
+pub(crate) fn field(row: &Value, key: &str) -> f64 {
     row.get(key).and_then(Value::as_f64).unwrap_or(0.0)
 }
 
 /// Reads a string field of a JSON row; a missing one is empty.
 #[must_use]
-pub fn text<'a>(row: &'a Value, key: &str) -> &'a str {
+pub(crate) fn text<'a>(row: &'a Value, key: &str) -> &'a str {
     row.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
 /// `s.padStart(width)`.
 #[must_use]
-pub fn pad_start(s: &str, width: usize) -> String {
+pub(crate) fn pad_start(s: &str, width: usize) -> String {
     let n = s.chars().count();
     format!("{}{s}", " ".repeat(width.saturating_sub(n)))
 }
 
 /// `s.padEnd(width)`.
 #[must_use]
-pub fn pad_end(s: &str, width: usize) -> String {
+pub(crate) fn pad_end(s: &str, width: usize) -> String {
     let n = s.chars().count();
     format!("{s}{}", " ".repeat(width.saturating_sub(n)))
 }
 
 /// `s.slice(0, n)`.
 #[must_use]
-pub fn cut(s: &str, n: usize) -> String {
+pub(crate) fn cut(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
 /// `1h05m`, `4m12s`, `3.4s`, `120ms`: the shortest honest form of a duration.
 #[must_use]
-pub fn duration(ms: f64) -> String {
+pub(crate) fn duration(ms: f64) -> String {
     if ms < 1000.0 {
         return format!("{}ms", js_str(round_js(ms)));
     }
@@ -66,7 +66,7 @@ pub fn duration(ms: f64) -> String {
 
 /// `formatDuration` of the check estimates: `45s`, `4m12s`, `1h05m`.
 #[must_use]
-pub fn clock(ms: f64) -> String {
+pub(crate) fn clock(ms: f64) -> String {
     let secs = round_js((ms / 1000.0).max(0.0));
     if secs < 60.0 {
         return format!("{}s", js_str(secs));
@@ -85,7 +85,7 @@ pub fn clock(ms: f64) -> String {
 
 /// `tokenText`: tokens as `850`, `3.4k`, `12k`, `1.2M`; `-` when unknown.
 #[must_use]
-pub fn token_text(n: Option<f64>) -> String {
+pub(crate) fn token_text(n: Option<f64>) -> String {
     let Some(n) = n else {
         return "-".to_owned();
     };
@@ -104,13 +104,13 @@ pub fn token_text(n: Option<f64>) -> String {
 
 /// `addedText`: what a call added, signed (`+3.4k`), for a column; `-` when unknown.
 #[must_use]
-pub fn added_text(added: Option<f64>) -> String {
+pub(crate) fn added_text(added: Option<f64>) -> String {
     added.map_or_else(|| "-".to_owned(), |a| format!("+{}", token_text(Some(a))))
 }
 
 /// `5m`, `3h`, `2d`: how long ago, for a table.
 #[must_use]
-pub fn ago(ms: f64) -> String {
+pub(crate) fn ago(ms: f64) -> String {
     let m = (ms / 60_000.0).floor().max(0.0);
     if m < 60.0 {
         format!("{}m", js_str(m))
@@ -123,7 +123,7 @@ pub fn ago(ms: f64) -> String {
 
 /// The share of `part` in `whole`, in percent to one decimal.
 #[must_use]
-pub fn percent(part: f64, whole: f64) -> f64 {
+pub(crate) fn percent(part: f64, whole: f64) -> f64 {
     if whole > 0.0 {
         round_js(part / whole * 1000.0) / 10.0
     } else {
@@ -133,13 +133,13 @@ pub fn percent(part: f64, whole: f64) -> f64 {
 
 /// `12.4%`.
 #[must_use]
-pub fn pct(part: f64, whole: f64) -> String {
+pub(crate) fn pct(part: f64, whole: f64) -> String {
     format!("{}%", to_fixed(percent(part, whole), 1))
 }
 
 /// `1.2M`, `34.5k`, `812`: a token count.
 #[must_use]
-pub fn format_tokens(n: f64) -> String {
+pub(crate) fn format_tokens(n: f64) -> String {
     if n >= 1e6 {
         format!("{}M", to_fixed(n / 1e6, 1))
     } else if n >= 1e4 {
@@ -151,7 +151,7 @@ pub fn format_tokens(n: f64) -> String {
 
 /// `formatUsd`: `$1.23`, `<$0.01`, or `n/a`.
 #[must_use]
-pub fn format_usd(usd: Option<f64>) -> String {
+pub(crate) fn format_usd(usd: Option<f64>) -> String {
     match usd {
         None => "n/a".to_owned(),
         Some(u) if u > 0.0 && u < 0.01 => "<$0.01".to_owned(),
@@ -161,7 +161,7 @@ pub fn format_usd(usd: Option<f64>) -> String {
 
 /// `$1.23` plus a note when some turns had no price.
 #[must_use]
-pub fn cost_label(c: &CostTotals) -> String {
+pub(crate) fn cost_label(c: &CostTotals) -> String {
     if c.priced <= 0.0 {
         return "n/a".to_owned();
     }
@@ -199,7 +199,7 @@ fn s_of(n: f64) -> &'static str {
 
 /// A stage's words, such as `CI fixes`; a stage this build does not know shows as recorded.
 #[must_use]
-pub fn stage_label(stage: &str) -> &str {
+pub(crate) fn stage_label(stage: &str) -> &str {
     match stage {
         "check" => "local check",
         "check-fix" => "check fixes",
@@ -219,7 +219,7 @@ pub fn stage_label(stage: &str) -> &str {
 
 /// One line per stage: entries, wall time and its share, turns, tokens, cost, checks and the time spent waiting on others.
 #[must_use]
-pub fn stage_table_lines(stages: &[Value]) -> Vec<String> {
+pub(crate) fn stage_table_lines(stages: &[Value]) -> Vec<String> {
     let wall: f64 = stages.iter().map(|s| field(s, "wallMs")).sum();
     stages
         .iter()
@@ -272,7 +272,7 @@ pub fn stage_table_lines(stages: &[Value]) -> Vec<String> {
 
 /// One line per case: source, rule, count, workspaces hit and when it was last seen.
 #[must_use]
-pub fn denial_table_lines(rows: &[Value], now: f64) -> Vec<String> {
+pub(crate) fn denial_table_lines(rows: &[Value], now: f64) -> Vec<String> {
     rows.iter()
         .map(|r| {
             let spaces = r
@@ -450,7 +450,7 @@ fn extra_lines(summary: &Summary) -> Vec<String> {
 
 /// Plain-text lines for one workspace: the Claude split, then the check runs by class.
 #[must_use]
-pub fn summary_lines(
+pub(crate) fn summary_lines(
     ws: &str,
     sum: &Summary,
     stages: &[Value],
@@ -555,7 +555,7 @@ pub fn summary_lines(
 
 /// One plain-text line for a command row (`commandRows`).
 #[must_use]
-pub fn command_line(c: &Value) -> String {
+pub(crate) fn command_line(c: &Value) -> String {
     let count = field(c, "count");
     let failed = field(c, "failed");
     let full = c
@@ -588,7 +588,7 @@ pub fn command_line(c: &Value) -> String {
 
 /// Plain-text lines for one repo: its check time by group, with each group's share.
 #[must_use]
-pub fn repo_lines(r: &Value) -> Vec<String> {
+pub(crate) fn repo_lines(r: &Value) -> Vec<String> {
     let count = field(r, "count");
     let failed = field(r, "failed");
     let mut lines = vec![format!(
@@ -640,7 +640,7 @@ pub fn repo_lines(r: &Value) -> Vec<String> {
 
 /// `mergeDenialRows`: per-workspace rows added into one list, most refused first.
 #[must_use]
-pub fn merge_denials(lists: &[Vec<Value>]) -> Vec<Value> {
+pub(crate) fn merge_denials(lists: &[Vec<Value>]) -> Vec<Value> {
     struct Case {
         source: String,
         rule: String,
