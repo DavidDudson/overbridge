@@ -121,13 +121,8 @@ pub fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
 
     match done {
         Ok(()) => Exit::Code(0),
-        Err(e) => {
-            match writeln!(io.err, "error: {e}") {
-                Ok(()) | Err(_) => {}
-            }
-
-            Exit::Code(1)
-        }
+        // nothing was printed, so TypeScript words the failure
+        Err(_) => Exit::Fallback,
     }
 }
 

@@ -90,7 +90,7 @@ pub fn prereqs(host: &Host, io: &mut Io<'_>) -> Exit {
 fn emit(io: &mut Io<'_>, text: &str) -> Exit {
     match io.out.write_all(text.as_bytes()) {
         Ok(()) => Exit::Code(0),
-        Err(_) => Exit::Fallback,
+        Err(_) => Exit::Code(1),
     }
 }
 
@@ -176,8 +176,8 @@ fn render_extensions(skill: &str, phase: &str, dirs: &[PathBuf]) -> Option<Strin
             if file.is_file() {
                 let text = std::fs::read_to_string(&file).ok()?;
 
-                // JavaScript's trimEnd also strips a byte order mark
-                if text.contains('\u{feff}') {
+                // JavaScript's trimEnd strips a byte order mark and not U+0085, Rust's does the opposite
+                if text.contains('\u{feff}') || text.contains('\u{85}') {
                     return None;
                 }
                 parts.push(format!(

@@ -12,7 +12,7 @@ pub fn run(env: &Env, io: &mut Io<'_>) -> Exit {
 
     match writeln!(io.out, "{name}") {
         Ok(()) => Exit::Code(0),
-        Err(_) => Exit::Fallback,
+        Err(_) => Exit::Code(1),
     }
 }
 

@@ -224,7 +224,7 @@ pub fn run(env: &Env, git: &dyn AheadGit, args: &[&str], io: &mut Io<'_>) -> Exi
 
     match io.out.write_all(text.as_bytes()) {
         Ok(()) => Exit::Code(0),
-        Err(_) => Exit::Fallback,
+        Err(_) => Exit::Code(1),
     }
 }
 
