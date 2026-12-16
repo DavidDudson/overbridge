@@ -17,6 +17,7 @@ const cases: [string, string, string[]][] = [
   ["status.txt", "root", ["status"]],
   ["status-json.txt", "root", ["status", "--json"]],
   ["repo-ls.txt", "root", ["repo", "ls"]],
+  ["worklist-show.txt", "worklist-root", ["worklist", "show"]],
   ["config-get-string.txt", "config-root", ["config", "get", "commands.test", "ws/app"]],
   ["config-get-map.txt", "config-root", ["config", "get", "commands", "ws/app"]],
 ];

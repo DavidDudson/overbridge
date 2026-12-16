@@ -1,0 +1,60 @@
+{
+ "items": [
+  {
+   "id": "a",
+   "title": "One",
+   "status": "Todo",
+   "labels": [
+    "bug"
+   ],
+   "priority": "P1",
+   "content": {
+    "type": "Issue",
+    "number": 21,
+    "repository": "acme/board",
+    "title": "Board one",
+    "url": "https://github.com/acme/board/issues/21"
+   }
+  },
+  {
+   "id": "b",
+   "title": "Two",
+   "status": "In progress",
+   "content": {
+    "type": "Issue",
+    "number": 22,
+    "repository": "acme/board",
+    "url": "u22"
+   }
+  },
+  {
+   "id": "c",
+   "title": "Done",
+   "status": "Done",
+   "content": {
+    "type": "Issue",
+    "number": 23,
+    "repository": "acme/board"
+   }
+  },
+  {
+   "id": "d",
+   "title": "Other",
+   "status": "Todo",
+   "content": {
+    "type": "Issue",
+    "number": 24,
+    "repository": "acme/other"
+   }
+  },
+  {
+   "id": "e",
+   "title": "Draft",
+   "status": "Todo",
+   "content": {
+    "type": "DraftIssue"
+   }
+  }
+ ],
+ "totalCount": 5
+}

@@ -24,6 +24,14 @@ pub trait Git: Sync {
     fn changed(&self, wt: &Path) -> Vec<String>;
     /// The top folder of the repository holding `cwd`.
     fn toplevel(&self, cwd: &Path) -> Option<PathBuf>;
+    /// `git symbolic-ref --short HEAD` in a bare repo: its default branch.
+    fn symbolic_head(&self, _bare: &Path) -> Option<String> {
+        None
+    }
+    /// `git show <spec>` in a repo: the file's text, none when git fails.
+    fn show(&self, _repo: &Path, _spec: &str) -> Option<String> {
+        None
+    }
 }
 
 /// `ob-git` for HEAD (in-process), the `git` binary for the rest, every spawn time-limited.
@@ -48,6 +56,14 @@ impl Git for GitCli {
         run(cwd, &["rev-parse", "--show-toplevel"])
             .filter(|t| !t.is_empty())
             .map(PathBuf::from)
+    }
+
+    fn symbolic_head(&self, bare: &Path) -> Option<String> {
+        run(bare, &["symbolic-ref", "--short", "HEAD"]).filter(|b| !b.is_empty())
+    }
+
+    fn show(&self, repo: &Path, spec: &str) -> Option<String> {
+        run(repo, &["show", spec])
     }
 }
 

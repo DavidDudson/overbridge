@@ -1,0 +1,77 @@
+{
+ "data": {
+  "repository": {
+   "issues": {
+    "pageInfo": {
+     "hasNextPage": true,
+     "endCursor": "CUR1"
+    },
+    "nodes": [
+     {
+      "number": 1,
+      "title": "Issue 1",
+      "url": "https://github.com/acme/x/issues/1",
+      "updatedAt": "2026-01-02T00:00:00Z",
+      "assignees": {
+       "totalCount": 1
+      },
+      "projectItems": {
+       "nodes": []
+      },
+      "labels": {
+       "nodes": [
+        {
+         "name": "blocked"
+        },
+        {
+         "name": "p1"
+        }
+       ]
+      },
+      "parent": {
+       "number": 9
+      },
+      "blockedBy": {
+       "nodes": [
+        {
+         "number": 4,
+         "state": "OPEN"
+        },
+        {
+         "number": 5,
+         "state": "CLOSED"
+        }
+       ]
+      }
+     },
+     {
+      "number": 2,
+      "title": "Issue 2",
+      "url": "https://github.com/acme/x/issues/2",
+      "updatedAt": "2026-01-03T00:00:00Z",
+      "assignees": {
+       "totalCount": 1
+      },
+      "projectItems": {
+       "nodes": [
+        null,
+        {
+         "fieldValueByName": {
+          "name": "QA"
+         }
+        }
+       ]
+      },
+      "labels": {
+       "nodes": []
+      },
+      "parent": null,
+      "blockedBy": {
+       "nodes": []
+      }
+     }
+    ]
+   }
+  }
+ }
+}

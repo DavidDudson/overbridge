@@ -1,0 +1,35 @@
+[repos.app]
+url = "git@github.com:acme/app.git"
+default_branch = "main"
+
+[repos.lib]
+url = "https://github.com/acme/lib.git"
+default_branch = "main"
+
+[repos.board]
+url = "git@github.com:acme/board.git"
+default_branch = "main"
+
+[repos.flaky]
+url = "git@github.com:acme/flaky.git"
+default_branch = "main"
+
+[repos.tickets-a]
+url = "git@example.com:jira/a.git"
+default_branch = "main"
+
+[repos.tickets-b]
+url = "git@example.com:jira/b.git"
+default_branch = "main"
+
+[repos.broken]
+url = "git@github.com:acme/broken.git"
+default_branch = "main"
+
+[repos.lost]
+url = "https://example.com/lost"
+default_branch = "main"
+
+[repos.foreign]
+url = "git@github.com:other/foreign.git"
+default_branch = "main"

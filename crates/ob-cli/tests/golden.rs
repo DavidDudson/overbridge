@@ -58,6 +58,20 @@ const CONFIG_CASES: &[(&str, &str)] = &[
     ("commands", "config-get-map.txt"),
 ];
 
+/// The golden case over the `worklist-root` fixture.
+const WORKLIST_CASES: &[(&[&str], &str)] = &[(&["worklist", "show"], "worklist-show.txt")];
+
+#[test]
+fn worklist_show_prints_what_typescript_prints() {
+    for (args, file) in WORKLIST_CASES {
+        assert_eq!(
+            native(&env("worklist-root", None), args),
+            want(file),
+            "{args:?}"
+        );
+    }
+}
+
 #[test]
 fn root_commands_print_what_typescript_prints() {
     for (args, file) in ROOT_CASES {
@@ -104,6 +118,7 @@ fn every_ported_command_has_a_golden_case() {
     let cased: Vec<Vec<&str>> = ROOT_CASES
         .iter()
         .map(|(args, _)| args.to_vec())
+        .chain(WORKLIST_CASES.iter().map(|(args, _)| args.to_vec()))
         .chain(CONFIG_CASES.iter().map(|_| vec!["config", "get"]))
         .chain(EXT_CASES.iter().map(|(args, _)| args.to_vec()))
         .collect();
@@ -124,6 +139,8 @@ fn every_ported_command_has_a_golden_case() {
 #[case::ext_phase_missing(&["ext", "loop-item"])]
 #[case::ext_bad_skill(&["ext", "Bad", "plan"])]
 #[case::ext_bad_phase(&["ext", "loop-item", "--x"])]
+#[case::worklist_flag(&["worklist", "show", "--json"])]
+#[case::worklist_refresh(&["worklist", "refresh"])]
 #[case::nothing(&[])]
 fn what_it_cannot_answer_is_left_to_typescript(#[case] args: &[&str]) {
     assert_eq!(native(&env("root", None), args), Outcome::Fallback);

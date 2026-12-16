@@ -1,0 +1,688 @@
+//! `overbridge worklist refresh`: read every registered repo's board into `<meta>/worklist.json`.
+//!
+//! The twin of `refreshWorklist` in `src/worklist-data.ts`. The cache and the notes are what TypeScript writes, byte for
+//! byte; anything TypeScript derives more from than this reads (an odd config, a reply of an unexpected shape, a
+//! `gh` token in the environment) is left to it before the cache is written.
+
+use std::collections::HashSet;
+use std::path::Path;
+
+use ob_config::{ConfigError, RootLayers, load_root_layers, parse_yaml, resolve_config};
+use serde_json::{Value, json};
+
+use crate::env::Env;
+use crate::git::Git;
+use crate::refresh::Exit;
+use crate::worklist_board::{
+    Columns, CommandRunner, Ctx, Fail, Project, Rows, Runner, Scope, github_rows, is_word_char,
+    key_of, parse_project, project_rows,
+};
+use crate::worklist_jira::jira_rows;
+use crate::worklist_values::Values;
+
+/// A repo's `project-management` block, as the resolved config holds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Pm {
+    name: String,
+    project: String,
+    url: Option<String>,
+    jql: Option<String>,
+    scope: Option<Scope>,
+    worklist_project: Option<String>,
+    statuses: Option<Vec<String>>,
+}
+
+/// `RepoBoard`: what the plan reads of one repo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RepoBoard {
+    repo: String,
+    url: String,
+    pm: Option<Pm>,
+    columns: Columns,
+}
+
+/// `BoardSource`: one board read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Source {
+    Github {
+        repo: String,
+        slug: String,
+        columns: Columns,
+        scope: Option<Scope>,
+        project: Option<Project>,
+    },
+    Jira {
+        project: String,
+        repos: Vec<String>,
+        filter: Option<String>,
+        site: Option<String>,
+    },
+}
+
+impl Source {
+    fn name(&self) -> &str {
+        match self {
+            Self::Github { repo, .. } => repo,
+            Self::Jira { project, .. } => project,
+        }
+    }
+}
+
+/// `slugFromUrl`: `/github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/`.
+fn slug_from_url(url: &str) -> Option<String> {
+    url.match_indices("github.com").find_map(|(at, host)| {
+        let rest = url.get(at + host.len()..)?;
+        let rest = rest.strip_prefix(':').or_else(|| rest.strip_prefix('/'))?;
+        let (owner, name) = rest.split_once('/')?;
+        let name = name.strip_suffix('/').unwrap_or(name);
+        let name = match name.strip_suffix(".git") {
+            Some(n) if !n.is_empty() => n,
+            _ => name,
+        };
+        let word = |s: &str| !s.is_empty() && s.chars().all(is_word_char);
+
+        (word(owner) && word(name)).then(|| format!("{owner}/{name}"))
+    })
+}
+
+/// `/^[\w.-]+\/[\w.-]+$/`.
+fn is_slug(text: &str) -> bool {
+    text.split_once('/').is_some_and(|(a, b)| {
+        let word = |s: &str| !s.is_empty() && s.chars().all(is_word_char);
+
+        word(a) && word(b)
+    })
+}
+
+/// Repos on one Jira project, filter and site: they share a read.
+type JiraGroup<'a> = (
+    (String, Option<String>, Option<String>),
+    Vec<(&'a RepoBoard, &'a Pm)>,
+);
+
+/// `boardSources`: the reads a refresh makes, and a note for each repo whose board could not be planned.
+fn board_sources(repos: &[RepoBoard]) -> Result<(Vec<Source>, Vec<String>), Fail> {
+    let with_pm: Vec<(&RepoBoard, &Pm)> = repos
+        .iter()
+        .filter_map(|r| r.pm.as_ref().map(|pm| (r, pm)))
+        .collect();
+    let github: Vec<(&RepoBoard, &Pm, Option<String>)> = with_pm
+        .iter()
+        .filter(|(_, pm)| pm.name == "github")
+        .map(|(r, pm)| {
+            let slug =
+                slug_from_url(&r.url).or_else(|| is_slug(&pm.project).then(|| pm.project.clone()));
+
+            (*r, *pm, slug)
+        })
+        .collect();
+    let mut groups: Vec<JiraGroup<'_>> = Vec::new();
+
+    for (r, pm) in with_pm.iter().filter(|(_, pm)| pm.name == "jira") {
+        if !pm.project.is_ascii() {
+            return Err(Fail::Unsupported);
+        }
+        let key = (pm.project.to_uppercase(), pm.jql.clone(), pm.url.clone());
+
+        match groups.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, group)) => group.push((r, pm)),
+            None => groups.push((key, vec![(r, pm)])),
+        }
+    }
+    let mut sources = Vec::new();
+    let mut cannot = Vec::new();
+    let mut bad = Vec::new();
+
+    for (r, pm, slug) in &github {
+        let Some(slug) = slug else {
+            cannot.push(format!(
+                "{}: cannot tell the GitHub repo from {}",
+                r.repo, r.url
+            ));
+
+            continue;
+        };
+        let owner = slug.split('/').next();
+        let project = match pm.worklist_project.as_deref().filter(|p| !p.is_empty()) {
+            Some(spec) => {
+                let parsed = parse_project(spec, owner, pm.statuses.as_deref());
+
+                if parsed.is_none() {
+                    bad.push(format!("{}: bad worklist-project {spec}", r.repo));
+                }
+
+                parsed
+            }
+            None => None,
+        };
+
+        sources.push(Source::Github {
+            repo: r.repo.clone(),
+            slug: slug.clone(),
+            columns: r.columns.clone(),
+            scope: pm.scope,
+            project,
+        });
+    }
+
+    for ((project, filter, site), group) in groups {
+        sources.push(Source::Jira {
+            project,
+            repos: group.iter().map(|(r, _)| r.repo.clone()).collect(),
+            filter,
+            site: site.filter(|s| !s.is_empty()),
+        });
+    }
+    cannot.extend(bad);
+
+    Ok((sources, cannot))
+}
+
+/// `filterBoardsByOrg`: GitHub boards owned by one of `orgs` (any case); no orgs keeps all.
+fn filter_by_org(sources: Vec<Source>, orgs: &[String]) -> Vec<Source> {
+    if orgs.is_empty() {
+        return sources;
+    }
+    let owners: HashSet<String> = orgs.iter().map(|o| o.to_lowercase()).collect();
+
+    sources
+        .into_iter()
+        .filter(|s| match s {
+            Source::Github { slug, .. } => {
+                owners.contains(&slug.split('/').next().unwrap_or("").to_lowercase())
+            }
+            Source::Jira { .. } => true,
+        })
+        .collect()
+}
+
+/// What a plan's reads returned: `SourceRead`.
+#[derive(Debug, Default)]
+struct Read {
+    rows: Vec<Value>,
+    notes: Vec<String>,
+    failed: Vec<String>,
+}
+
+/// `readSource`: a source that fails adds a note and no rows.
+fn read_source(ctx: &Ctx<'_>, s: &Source) -> Result<Read, Fail> {
+    let rows: Rows = match s {
+        Source::Github {
+            repo,
+            slug,
+            columns,
+            scope,
+            project,
+        } => match project {
+            Some(p) => project_rows(ctx, p, slug, repo, columns),
+            None => github_rows(ctx, slug, repo, columns, scope.unwrap_or(Scope::Assigned)),
+        },
+        Source::Jira {
+            project,
+            repos,
+            filter,
+            site,
+        } => jira_rows(ctx, project, repos, filter.as_deref(), site.as_deref()),
+    };
+
+    match rows {
+        Ok(rows) => Ok(Read {
+            rows,
+            ..Read::default()
+        }),
+        Err(Fail::Unsupported) => Err(Fail::Unsupported),
+        Err(Fail::Failed(why)) => Ok(Read {
+            rows: Vec::new(),
+            notes: vec![format!(
+                "{}: {}",
+                s.name(),
+                why.lines().next().unwrap_or("")
+            )],
+            failed: match s {
+                Source::Github { repo, .. } => vec![repo.clone()],
+                Source::Jira { repos, .. } => repos.clone(),
+            },
+        }),
+    }
+}
+
+/// `isWorkRow`: every field present has its type.
+fn is_work_row(v: &Value) -> bool {
+    let Some(o) = v.as_object() else {
+        return false;
+    };
+    let text = |k: &str| o.get(k).is_some_and(Value::is_string);
+    let strings = |v: &Value| v.as_array().is_some_and(|a| a.iter().all(Value::is_string));
+    let listed = |k: &str| o.get(k).is_some_and(strings);
+    let optional = |k: &str, check: &dyn Fn(&Value) -> bool| o.get(k).is_none_or(check);
+
+    ["repo", "id", "title", "url", "updatedAt"]
+        .iter()
+        .all(|k| text(k))
+        && o.get("status")
+            .and_then(Value::as_str)
+            .is_some_and(|s| ["todo", "in-progress", "blocked", "done"].contains(&s))
+        && listed("blockedBy")
+        && listed("labels")
+        && optional("repos", &strings)
+        && ["parent", "epic", "epicTitle", "type"]
+            .iter()
+            .all(|k| optional(k, &Value::is_string))
+        && optional("priority", &Value::is_number)
+}
+
+/// A number JavaScript would print differently from `serde_json`.
+fn has_float(v: &Value) -> bool {
+    match v {
+        Value::Number(n) => !(n.is_i64() || n.is_u64()),
+        Value::Array(a) => a.iter().any(has_float),
+        Value::Object(o) => o.values().any(has_float),
+        _ => false,
+    }
+}
+
+/// `readWorklist().rows`: the cached rows that are work rows; none for a missing or unusable file.
+fn previous_rows(path: &Path) -> Result<Vec<Value>, Fail> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Ok(Vec::new());
+    };
+    let Ok(Value::Object(o)) = serde_json::from_str::<Value>(&text) else {
+        return Ok(Vec::new());
+    };
+    let (Some(Value::Array(rows)), Some(Value::Array(_))) = (o.get("rows"), o.get("notes")) else {
+        return Ok(Vec::new());
+    };
+    let kept: Vec<Value> = rows.iter().filter(|r| is_work_row(r)).cloned().collect();
+
+    if kept.iter().any(has_float) {
+        return Err(Fail::Unsupported);
+    }
+
+    Ok(kept)
+}
+
+fn row_key(row: &Value) -> String {
+    let text = |k: &str| row.get(k).and_then(Value::as_str).unwrap_or("");
+
+    key_of(text("repo"), text("id"))
+}
+
+/// `keepLastGood`: the fresh rows, plus the last good rows of every repo whose read failed.
+fn keep_last_good(previous: Vec<Value>, fresh: Vec<Value>, failed: &[String]) -> Vec<Value> {
+    let have: HashSet<String> = fresh.iter().map(row_key).collect();
+    let mut rows = fresh;
+
+    rows.extend(previous.into_iter().filter(|r| {
+        let repo = r.get("repo").and_then(Value::as_str).unwrap_or("");
+
+        failed.iter().any(|f| f == repo) && !have.contains(&row_key(r))
+    }));
+
+    rows
+}
+
+/// `writeWorklist`: a temp file renamed over the cache.
+fn write_cache(meta: &Path, cache: &Value) -> bool {
+    let Ok(mut text) = serde_json::to_string_pretty(cache) else {
+        return false;
+    };
+    let path = meta.join("worklist.json");
+    let tmp = meta.join(format!("worklist.json.{}.tmp", std::process::id()));
+
+    text.push('\n');
+
+    std::fs::create_dir_all(meta).is_ok()
+        && std::fs::write(&tmp, text).is_ok()
+        && std::fs::rename(&tmp, path).is_ok()
+}
+
+fn object<'a>(v: &'a Value, key: &str) -> Option<&'a serde_json::Map<String, Value>> {
+    v.get(key).and_then(Value::as_object)
+}
+
+/// A string member that is not empty: TypeScript tests these for truthiness.
+fn text_of(o: &serde_json::Map<String, Value>, key: &str) -> Option<String> {
+    o.get(key).and_then(Value::as_str).map(str::to_owned)
+}
+
+fn pm_of(config: &Value) -> Option<Pm> {
+    let pm = object(config, "projectManagement")?;
+
+    Some(Pm {
+        name: text_of(pm, "name")?,
+        project: text_of(pm, "project")?,
+        url: text_of(pm, "url"),
+        jql: text_of(pm, "worklistJql"),
+        scope: text_of(pm, "worklistScope").and_then(|s| Scope::parse(&s)),
+        worklist_project: text_of(pm, "worklistProject"),
+        statuses: pm
+            .get("worklistStatuses")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|s| s.as_str().map(str::to_owned))
+                    .collect()
+            }),
+    })
+}
+
+/// `committedConfig`: Ok(Err(note)) is a config that does not load.
+fn committed(
+    git: &dyn Git,
+    bare: &Path,
+    branch: &str,
+    name: &str,
+    layers: &RootLayers,
+) -> Result<Result<Value, String>, Fail> {
+    let file = format!("{name}:overbridge.yml");
+    let raw = match git.show(bare, &format!("origin/{branch}:overbridge.yml")) {
+        Some(text) => match parse_yaml(&text, &file) {
+            Ok(v) => Some(v),
+            Err(_) => return Err(Fail::Unsupported),
+        },
+        None => None,
+    };
+
+    match resolve_config(raw.as_ref(), Some(name), &file, layers, None) {
+        Ok(config) => Ok(Ok(config)),
+        Err(ConfigError::Rejected(why)) => Ok(Err(why.lines().next().unwrap_or("").to_owned())),
+        Err(_) => Err(Fail::Unsupported),
+    }
+}
+
+/// `planWorklist`: the reads a refresh makes, and the notes for repos whose config cannot be read.
+fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
+    let text = match std::fs::read_to_string(env.root.join("repos.toml")) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(_) => return Err(Fail::Unsupported),
+    };
+    let data: toml::Table = toml::from_str(&text).map_err(|_| Fail::Unsupported)?;
+    let layers = load_root_layers(&env.root.join("config.yml")).map_err(|_| Fail::Unsupported)?;
+    let json = layers.to_json();
+
+    // an owner layer applies by the repo's remote, which this does not read
+    if json
+        .get("owners")
+        .and_then(Value::as_object)
+        .is_none_or(|o| !o.is_empty())
+    {
+        return Err(Fail::Unsupported);
+    }
+    let orgs: Vec<String> = json
+        .get("githubOrgs")
+        .and_then(Value::as_array)
+        .ok_or(Fail::Unsupported)?
+        .iter()
+        .map(|o| o.as_str().map(str::to_owned).ok_or(Fail::Unsupported))
+        .collect::<Result<_, _>>()?;
+    let mut boards = Vec::new();
+    let mut notes = Vec::new();
+
+    if let Some(toml::Value::Table(repos)) = data.get("repos") {
+        for (name, spec) in repos {
+            let spec = spec.as_table().ok_or(Fail::Unsupported)?;
+            let url = spec
+                .get("url")
+                .and_then(toml::Value::as_str)
+                .filter(|u| !u.is_empty())
+                .ok_or(Fail::Unsupported)?;
+
+            // JavaScript lists keys that are array indexes first
+            if name.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(Fail::Unsupported);
+            }
+            let bare = env.root.join(".bare").join(format!("{name}.git"));
+            let branch = match spec.get("default_branch") {
+                Some(toml::Value::String(b)) if !b.is_empty() => Some(b.clone()),
+                _ => git.symbolic_head(&bare),
+            }
+            .ok_or(Fail::Unsupported)?;
+
+            match committed(git, &bare, &branch, name, &layers)? {
+                Ok(config) => boards.push(RepoBoard {
+                    repo: name.clone(),
+                    url: url.to_owned(),
+                    pm: pm_of(&config),
+                    columns: object(&config, "boardColumns").map_or_else(Columns::new, |c| {
+                        c.iter()
+                            .filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_owned())))
+                            .collect()
+                    }),
+                }),
+                Err(why) => notes.push(format!("{name}: {why}")),
+            }
+        }
+    }
+    let (sources, planned) = board_sources(&boards)?;
+
+    notes.extend(planned);
+
+    Ok((filter_by_org(sources, &orgs), notes))
+}
+
+fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<String, Fail> {
+    let (sources, plan_notes) = plan(env, git)?;
+    let mut read = Read::default();
+    let needs = |program: &str| {
+        sources.iter().any(|s| match s {
+            Source::Github { .. } => program == "gh",
+            Source::Jira { .. } => program == "jira",
+        })
+    };
+
+    if ["gh", "jira"]
+        .iter()
+        .any(|p| needs(p) && !ctx.runner.available(p))
+    {
+        return Err(Fail::Unsupported);
+    }
+
+    for s in &sources {
+        let r = read_source(ctx, s)?;
+
+        read.rows.extend(r.rows);
+        read.notes.extend(r.notes);
+        read.failed.extend(r.failed);
+    }
+    let meta = env.meta();
+    let previous = previous_rows(&meta.join("worklist.json"))?;
+    let rows = keep_last_good(previous, read.rows, &read.failed);
+    let mut notes = plan_notes;
+
+    notes.extend(read.notes);
+    let count = rows.len();
+    let cache = json!({ "at": now, "rows": rows, "notes": notes });
+
+    if !write_cache(&meta, &cache) {
+        return Err(Fail::Unsupported);
+    }
+
+    Ok(format!(
+        "worklist: {count} open item(s){}",
+        if notes.is_empty() {
+            String::new()
+        } else {
+            format!("; {}", notes.join("; "))
+        }
+    ))
+}
+
+/// `overbridge worklist refresh` with the process boundary, the environment and the clock injected.
+pub fn run_with(
+    env: &Env,
+    git: &dyn Git,
+    runner: &dyn Runner,
+    vars: &dyn Fn(&str) -> Option<String>,
+    now: &dyn Fn() -> i64,
+    args: &[&str],
+    log: &mut dyn FnMut(&str),
+) -> Exit {
+    if !args.is_empty() {
+        return Exit::Fallback;
+    }
+    let values = Values::new(&env.meta());
+    let ctx = Ctx {
+        runner,
+        values: &values,
+        vars,
+        now,
+    };
+
+    match try_refresh(env, git, &ctx, now()) {
+        Ok(line) => {
+            log(&line);
+
+            Exit::Code(0)
+        }
+        Err(_) => Exit::Fallback,
+    }
+}
+
+/// `overbridge worklist refresh`.
+pub fn run(env: &Env, git: &dyn Git, args: &[&str], log: &mut dyn FnMut(&str)) -> Exit {
+    let now = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .and_then(|d| i64::try_from(d.as_millis()).ok())
+            .unwrap_or_default()
+    };
+
+    run_with(
+        env,
+        git,
+        &CommandRunner,
+        &|k| std::env::var(k).ok(),
+        &now,
+        args,
+        log,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+
+    fn pm(name: &str, project: &str) -> Pm {
+        Pm {
+            name: name.to_owned(),
+            project: project.to_owned(),
+            url: None,
+            jql: None,
+            scope: None,
+            worklist_project: None,
+            statuses: None,
+        }
+    }
+
+    fn board(repo: &str, url: &str, pm: Pm) -> RepoBoard {
+        RepoBoard {
+            repo: repo.to_owned(),
+            url: url.to_owned(),
+            pm: Some(pm),
+            columns: Columns::new(),
+        }
+    }
+
+    #[test]
+    fn slugs_come_from_ssh_and_https_remotes() {
+        assert_eq!(
+            [
+                slug_from_url("git@github.com:acme/app.git"),
+                slug_from_url("https://github.com/acme/app/"),
+                slug_from_url("https://github.com/acme/app.git.git"),
+                slug_from_url("https://gitlab.com/acme/app"),
+            ],
+            [
+                Some("acme/app".to_owned()),
+                Some("acme/app".to_owned()),
+                Some("acme/app.git".to_owned()),
+                None
+            ]
+        );
+    }
+
+    #[test]
+    fn repos_on_one_jira_project_share_a_read_and_a_bad_remote_adds_a_note() {
+        let (sources, notes) = board_sources(&[
+            board("a", "u", pm("jira", "eng")),
+            board("b", "u", pm("jira", "ENG")),
+            board("c", "elsewhere", pm("github", "nope")),
+        ])
+        .unwrap();
+
+        assert_eq!(
+            sources,
+            vec![Source::Jira {
+                project: "ENG".to_owned(),
+                repos: vec!["a".to_owned(), "b".to_owned()],
+                filter: None,
+                site: None
+            }]
+        );
+        assert_eq!(notes, vec!["c: cannot tell the GitHub repo from elsewhere"]);
+    }
+
+    #[test]
+    fn a_bad_worklist_project_adds_a_note_and_reads_the_issues() {
+        let mut p = pm("github", "x");
+
+        p.worklist_project = Some("acme/two".to_owned());
+        let (sources, notes) =
+            board_sources(&[board("a", "git@github.com:acme/a.git", p)]).unwrap();
+
+        assert_eq!(notes, vec!["a: bad worklist-project acme/two"]);
+        assert_eq!(sources.len(), 1);
+    }
+
+    #[test]
+    fn orgs_keep_their_boards_and_every_jira_source() {
+        let github = |slug: &str| Source::Github {
+            repo: "r".to_owned(),
+            slug: slug.to_owned(),
+            columns: Columns::new(),
+            scope: None,
+            project: None,
+        };
+        let jira = Source::Jira {
+            project: "ENG".to_owned(),
+            repos: vec![],
+            filter: None,
+            site: None,
+        };
+        let kept = filter_by_org(
+            vec![github("Acme/a"), github("other/b"), jira.clone()],
+            &["acme".to_owned()],
+        );
+
+        assert_eq!(kept, vec![github("Acme/a"), jira]);
+    }
+
+    #[test]
+    fn a_failed_repo_keeps_its_last_rows_and_fresh_rows_win() {
+        let row = |repo: &str, id: &str, title: &str| json!({"repo":repo,"id":id,"title":title,"url":"","status":"todo","labels":[],"blockedBy":[],"updatedAt":""});
+        let rows = keep_last_good(
+            vec![
+                row("a", "1", "old"),
+                row("a", "2", "old"),
+                row("b", "1", "old"),
+            ],
+            vec![row("a", "1", "new")],
+            &["a".to_owned()],
+        );
+
+        assert_eq!(rows, vec![row("a", "1", "new"), row("a", "2", "old")]);
+    }
+
+    #[test]
+    fn a_cached_row_with_a_wrong_field_is_not_a_work_row() {
+        let good = json!({"repo":"a","id":"1","title":"t","url":"","status":"todo","labels":[],"blockedBy":[],"updatedAt":"","priority":1});
+        let mut bad = good.clone();
+
+        bad["labels"] = json!("x");
+
+        assert_eq!((is_work_row(&good), is_work_row(&bad)), (true, false));
+    }
+}
