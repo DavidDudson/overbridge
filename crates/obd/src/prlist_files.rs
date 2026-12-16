@@ -1,4 +1,6 @@
-//! What the PR list route reads besides GitHub: the webhook hints, the repo registry and a repo's CI gate pattern, shared with the
+//! What the PR list route reads besides GitHub.
+//!
+//! The webhook hints, the repo registry and a repo's CI gate pattern, shared with the
 //! native CLI through `ob-prlist`. Here the gate pattern is compiled with the `regex` crate.
 
 use std::path::Path;

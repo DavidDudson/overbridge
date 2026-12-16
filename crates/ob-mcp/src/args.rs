@@ -1,4 +1,5 @@
 //! A tool call's arguments: the argv they become, the schema text and the error messages naming a working call.
+//!
 //! Mirrors `toArgv`, `describeParam`, `exampleText`, `failureText` and `softFailure` in `src/native-tools.ts`.
 
 use crate::js;
@@ -342,6 +343,11 @@ fn push_positional(
 }
 
 /// The CLI argv a tool call runs, from §given§ (an object); or a message naming the value, the shape and a working call.
+///
+/// # Errors
+///
+/// Returns a message naming the bad value, the expected shape and a working call when `given` holds an unknown argument,
+/// a value of the wrong type or a missing required argument.
 pub fn to_argv(table: &Table, spec: &Spec, given: &Json) -> Result<Vec<String>, String> {
     let known: Vec<&str> = spec.params().map(|path| path.name()).collect();
     let eg = format!(" Example: {}", example_text(table, spec));

@@ -126,7 +126,9 @@ pub fn watched_keys<'a>(urls: impl IntoIterator<Item = &'a str>) -> BTreeSet<Str
         .collect()
 }
 
-/// Judge one reply. A 304 is unchanged. A 200 is changed only when a watched PR has a notification newer than the one already
+/// Judge one reply.
+///
+/// A 304 is unchanged. A 200 is changed only when a watched PR has a notification newer than the one already
 /// acted on (reading a notification in the browser moves the feed's validators but not these), or the page is full. Anything
 /// else is unusable and the caller reads in full.
 #[must_use]

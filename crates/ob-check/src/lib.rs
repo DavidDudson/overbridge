@@ -5,6 +5,7 @@ pub mod flow;
 pub mod queue;
 pub mod record;
 
+mod flow_git;
 mod flow_view;
 
 pub use flow::{Exit, run};

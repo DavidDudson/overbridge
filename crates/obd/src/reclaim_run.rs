@@ -288,6 +288,10 @@ fn store_disabled(meta: &Path, now: f64) {
 }
 
 /// One reclaim pass: the per-workspace reclaimer, then the machine loop.
+///
+/// # Errors
+///
+/// Returns `Err` when the reclaim config cannot be read or has no `reclaim` block; the sleepers are continued first.
 pub fn run_reported(
     root: &Path,
     meta: &Path,

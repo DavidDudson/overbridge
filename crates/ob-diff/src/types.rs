@@ -207,7 +207,9 @@ pub fn count_changed_lines<'a>(cs: impl IntoIterator<Item = &'a Change>) -> (usi
     })
 }
 
-/// What a syntax-aware differ (difftastic) says about one file: the 1-based lines it reports as changed on each side,
+/// What a syntax-aware differ (difftastic) says about one file.
+///
+/// It holds the 1-based lines it reports as changed on each side,
 /// and, of those, the lines where every changed token is a comment. A line it does not report only changed in layout.
 #[derive(Debug, Clone, Default)]
 pub struct FileFacts {

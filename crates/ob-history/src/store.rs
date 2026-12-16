@@ -86,7 +86,9 @@ pub fn workspaces(dir: &Path) -> Vec<String> {
     names
 }
 
-/// Calls `f` for each record of `ws` at or after `since` (epoch ms), oldest first. A missing file, a line that is not
+/// Calls `f` for each record of `ws` at or after `since` (epoch ms), oldest first.
+///
+/// A missing file, a line that is not
 /// JSON and a record with no numeric `at` or an unknown kind are skipped, as the TypeScript store does. A line that
 /// does not contain `needle` is skipped unparsed: pass text every wanted record holds, such as `"claude"`.
 pub fn for_each(

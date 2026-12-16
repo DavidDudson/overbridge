@@ -173,9 +173,8 @@ max = 1000
 [file-lines.allow]
 "crates/ob-gh/tests/prlist.rs" = 1025
 "crates/ob-cli/src/prlist_refresh.rs" = 1233
-"crates/ob-check/src/args.rs" = 1795
-"crates/ob-check/src/flow.rs" = 1434
-"crates/ob-config/src/repo.rs" = 1586
+"crates/ob-check/src/flow.rs" = 1339
+"crates/ob-config/src/repo.rs" = 1373
 "crates/ob-config/src/root.rs" = 1949
 "crates/ob-history/src/call_views.rs" = 1119
 "crates/ob-history/src/summary/mod.rs" = 1083

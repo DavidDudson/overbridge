@@ -51,6 +51,10 @@ pub enum LawViolation {
 }
 
 /// Every canonical input parses, displays as itself and parses back to an equal value.
+///
+/// # Errors
+///
+/// Returns the first [`LawViolation`]: an input that is rejected, displays differently, or parses back to an unequal value.
 pub fn fromstr_display_roundtrip<T>(canonical: &[&str]) -> Result<(), LawViolation>
 where
     T: FromStr + Display + PartialEq,
@@ -82,6 +86,10 @@ where
 }
 
 /// Each `(text, accepted)` row parses (or fails to) as the table says.
+///
+/// # Errors
+///
+/// Returns the first [`LawViolation`] for a row whose outcome differs from its `accepted` flag.
 pub fn fromstr_table<T>(rows: &[(&str, bool)]) -> Result<(), LawViolation>
 where
     T: FromStr,
@@ -110,6 +118,10 @@ where
 }
 
 /// Each `(raw, accepted)` row converts (or fails to) as the table says.
+///
+/// # Errors
+///
+/// Returns the first [`LawViolation`] for a row whose outcome differs from its `accepted` flag.
 pub fn tryfrom_table<T, R>(rows: &[(R, bool)]) -> Result<(), LawViolation>
 where
     T: TryFrom<R>,

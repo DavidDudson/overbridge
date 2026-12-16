@@ -1,4 +1,6 @@
-//! `POST /refresh/prlist/<prs|reviews>[?force=1]` answered in obd (port of the route in `src/server.ts` and `refreshPrList` in
+//! `POST /refresh/prlist/<prs|reviews>[?force=1]` answered in obd.
+//!
+//! (Port of the route in `src/server.ts` and `refreshPrList` in
 //! `src/prlist-refresh.ts`, whose decisions live in `ob_gh::refresh_prlist`). [`LiveDeps`] is the real `PrListDeps`: one shared
 //! GitHub client and rate gate, the root config read on each use (as `loadRootLayers` is), the shared files under the meta dir.
 //! The TS server keeps the route as the rollback: obd takes it only once [`install`] has built the service.
@@ -338,7 +340,9 @@ impl PrListHandle {
     }
 }
 
-/// Answer one `POST /refresh/prlist/<kind>`. A list read now (`served: "fresh"`) tells the panes to read it again, with the keys
+/// Answer one `POST /refresh/prlist/<kind>`.
+///
+/// A list read now (`served: "fresh"`) tells the panes to read it again, with the keys
 /// the TS server publishes: `prlist:<kind>` and `prs:<kind>`. A hit, a stale value and a joined read publish nothing.
 pub async fn answer(
     handle: &PrListHandle,

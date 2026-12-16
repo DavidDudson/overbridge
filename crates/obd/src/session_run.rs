@@ -1,4 +1,6 @@
-//! The agent session host inside obd: `/session/*` answered from an [`ob_pty::Host`] whose sessions outlive every client, and the
+//! The agent session host inside obd.
+//!
+//! `/session/*` is answered from an [`ob_pty::Host`] whose sessions outlive every client, and the
 //! supervisor that starts a supervised agent again (port of the loop in `src/commands.ts`). Agent state is never written here:
 //! it stays hook-driven, so the tmux sidebar reads the same files whoever hosts the terminal.
 //!
@@ -368,6 +370,10 @@ fn spawn(handle: &SessionHandle, bytes: &[u8]) -> Reply {
 }
 
 /// The attach stream of `id`: the replay, then live output, then the exit frame. The session does not care if the client leaves.
+///
+/// # Errors
+///
+/// Returns `Err` with the reply to send when `id` is not a session or the pump thread cannot be started.
 pub fn attach(handle: &SessionHandle, id: &str) -> Result<AttachStream, Reply> {
     let session = handle.host.get(id).map_err(|err| pty_error(&err))?;
     let attached = session.attach();

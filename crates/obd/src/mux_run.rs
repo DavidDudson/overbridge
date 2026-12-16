@@ -26,7 +26,9 @@ pub fn session_mux(meta: &Path) -> Option<TmuxMux<SystemExec>> {
     ))
 }
 
-/// Open `spec` as a tab of the session. A failed open is retried after each pause; a tab that appeared despite the
+/// Open `spec` as a tab of the session.
+///
+/// A failed open is retried after each pause; a tab that appeared despite the
 /// failure counts as opened, so a retry never doubles it. Outside a session there is nothing to add to.
 pub fn open_tab_with_retry(
     mux: &(impl Mux + TabLayout),

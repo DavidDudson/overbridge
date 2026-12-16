@@ -155,6 +155,10 @@ pub fn render_stats(text: &Stats) -> String {
 }
 
 /// The stats of a unified diff.
+///
+/// # Errors
+///
+/// Returns [`DiffError::Pattern`] when a built-in pattern fails to compile.
 pub fn focused_stats(diff_text: &str, options: &FocusOptions) -> Result<String, DiffError> {
     Ok(render_stats(&stats_of(&analyze(
         &parse_diff(diff_text)?,

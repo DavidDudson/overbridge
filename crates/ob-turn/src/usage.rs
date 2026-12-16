@@ -312,7 +312,9 @@ fn tally_call(total: &mut TurnUsage, by_model: &mut Vec<(String, TokenTotals)>, 
     total.peak_context = total.peak_context.max(total.last_context);
 }
 
-/// Fold transcript text (JSONL) into usage. A streamed message is written several times with the same id, so the last
+/// Fold transcript text (JSONL) into usage.
+///
+/// A streamed message is written several times with the same id, so the last
 /// line per id counts once. Synthetic messages and lines that are not assistant messages are skipped. `None` when nothing
 /// in `text` carries usage.
 pub fn parse_usage(text: &str) -> Option<TurnUsage> {
@@ -386,10 +388,16 @@ fn saved_offset(file: &Path) -> Option<Map<String, Value>> {
     }
 }
 
-/// The transcript lines appended since the last call for `ws`, and the offset moves past them. A transcript that is new to `ws`
+/// The transcript lines appended since the last call for `ws`; the offset moves past them.
+///
+/// A transcript that is new to `ws`
 /// (another session) or shorter than the offset (rewritten) is read from the start only when it is small (a fresh session);
 /// a large one is earlier history, so the offset jumps to its end and nothing is returned. One read is at most
 /// `MAX_READ_BYTES`, the newest part. Only whole lines are read. `Ok(None)` when there is nothing, or the transcript is unreadable.
+///
+/// # Errors
+///
+/// The I/O error when the transcript range cannot be read or the offset file cannot be written.
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -466,11 +474,19 @@ pub fn take_transcript(meta: &Path, ws: &str, transcript: &str) -> io::Result<Op
 }
 
 /// The usage in the lines `take_transcript` returns.
+///
+/// # Errors
+///
+/// The errors of [`take_transcript`].
 pub fn take_usage(meta: &Path, ws: &str, transcript: &str) -> io::Result<Option<TurnUsage>> {
     Ok(take_transcript(meta, ws, transcript)?.and_then(|tail| parse_usage(&tail.text)))
 }
 
 /// Remember the context size a turn ended on, which the next `take_transcript` returns as `carry`. A no-op before the first read of a transcript.
+///
+/// # Errors
+///
+/// The I/O error when the offset file cannot be written.
 pub fn remember_context(meta: &Path, ws: &str, transcript: &str, end: f64) -> io::Result<()> {
     let file = offset_file(meta, ws);
 

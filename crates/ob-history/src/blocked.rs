@@ -136,7 +136,9 @@ fn overlap(first: (f64, f64), second: (f64, f64)) -> f64 {
     (first.1.min(second.1) - first.0.max(second.0)).max(0.0)
 }
 
-/// Each finished Bash call of one workspace with the time it spent blocked. A call that never waited is left out. A check record and a
+/// Each finished Bash call of one workspace with the time it spent blocked.
+///
+/// A call that never waited is left out. A check record and a
 /// prompt each belong to one call: a record goes to the first call it ended inside, a wait to the call it overlaps most (the earlier on a tie).
 #[must_use]
 pub fn calls(ws: &str, records: &[Record]) -> Vec<Blocked> {

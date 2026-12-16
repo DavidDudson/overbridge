@@ -1,4 +1,6 @@
-//! The native backend: `portable-pty` opens the terminal and starts the child in its own session (`setsid`), so the
+//! The native backend over `portable-pty`.
+//!
+//! `portable-pty` opens the terminal and starts the child in its own session (`setsid`), so the
 //! child's pid is also its process group and one signal reaches a dev-shell wrapper and the agent under it.
 
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};

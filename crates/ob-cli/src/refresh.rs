@@ -23,6 +23,7 @@ pub const CLIENT_COMMANDS: &[&[&str]] = &[
 ];
 
 /// The job a client command records under (`jobOfCommand` in `src/job-meter.ts`), or none for a command that records no job.
+///
 /// `top` takes flags before its action, so its first positional word decides, skipping the value of `--ws`.
 #[must_use]
 pub fn job_of(args: &[String]) -> Option<&'static str> {

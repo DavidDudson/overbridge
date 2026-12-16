@@ -1,4 +1,6 @@
-//! `overbridge agent-gate` in Rust (`src/agent-gate.ts`): the `PreToolUse` hook on Claude's `Agent` tool. It holds each new subagent until fewer than
+//! `overbridge agent-gate` in Rust (`src/agent-gate.ts`): the `PreToolUse` hook on Claude's `Agent` tool.
+//!
+//! It holds each new subagent until fewer than
 //! `max-running` run across the machine and the CPU has room, and refuses after `wait-seconds`. The files are TypeScript's: running subagents are the
 //! markers under `<meta>/agent/<ws>.sub/`, a start the gate allowed is a file in `<meta>/agent-gate/`, and an mkdir of `.lock` there serialises the decisions.
 
@@ -158,7 +160,9 @@ pub fn wait_arg(args: &[String]) -> Option<u64> {
         .filter(|seconds| *seconds > 0)
 }
 
-/// Whether the hook input comes from inside a subagent (it names the agent). Such a call never waits: its parent holds a
+/// Whether the hook input comes from inside a subagent (it names the agent).
+///
+/// Such a call never waits: its parent holds a
 /// slot already, and a parent waiting on a child the gate holds back would deadlock once every slot is a parent.
 #[must_use]
 pub fn from_subagent(raw: &str) -> bool {

@@ -66,7 +66,9 @@ pub fn pending_checks(checks: &[Check]) -> Vec<String> {
         .collect()
 }
 
-/// A row with its CI gates applied: a pending row whose pending checks are all gates reads as passing, with `gated` set.
+/// A row with its CI gates applied.
+///
+/// A pending row whose pending checks are all gates reads as passing, with `gated` set.
 /// A row gated before is first put back to pending, so a gate that no longer applies lets it go.
 #[must_use]
 pub fn gate_row(row: &Value, gate: Option<&Regex>) -> Value {

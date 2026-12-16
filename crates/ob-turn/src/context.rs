@@ -424,7 +424,9 @@ fn context_line(line: &str) -> Option<Map<String, Value>> {
     Some(raw)
 }
 
-/// Fold transcript text (JSONL) into one turn's context. A streamed message is written several times with the same id,
+/// Fold transcript text (JSONL) into one turn's context.
+///
+/// A streamed message is written several times with the same id,
 /// so the last usage per id counts and its tool calls are joined. Subagent lines, synthetic messages and messages with no
 /// usage (the REPL's own) are not calls of their own: a tool call they carry belongs to the call before. `None` when
 /// the text has no main-thread call. `prev` is the context size the previous turn ended on; `home` is shortened to `~`.

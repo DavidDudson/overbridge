@@ -349,6 +349,10 @@ struct Json<'a> {
 }
 
 /// What `overbridge history --by hooks` prints. `since` is epoch ms (0 for no window).
+///
+/// # Errors
+///
+/// Returns an error when the JSON report cannot be serialised.
 pub fn report(meta: &Path, ws: Option<&str>, since: f64, json: bool) -> anyhow::Result<String> {
     let history = meta.join("history");
     let timing = meta.join("hook-timing");

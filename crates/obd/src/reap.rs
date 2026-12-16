@@ -46,6 +46,11 @@ pub trait ReapRead {
 
 /// What a pass changes.
 pub trait ReapEffects {
+    /// Move the folder of `ws` aside, where `prune` deletes it later.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the folder cannot be moved aside.
     fn remove_folder(&mut self, ws: &str) -> Result<(), PassError>;
     /// Delete folders moved aside more than `REAPED_KEEP_MS` ago.
     fn prune(&mut self);

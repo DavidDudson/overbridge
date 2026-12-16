@@ -1,4 +1,6 @@
-//! The usage series: after each usage pass, one record per workspace and one for the machine in
+//! The usage series.
+//!
+//! After each usage pass, one record per workspace and one for the machine in
 //! `<meta>/usage-history`, plus Claude's usage limits when the statusline wrote new ones. Ports `src/usage-record.ts`,
 //! the recording half of `src/usage-series.ts` and `src/machine-load.ts`. Linux only: off Linux the machine cannot be
 //! read, so nothing is recorded.
@@ -400,6 +402,10 @@ pub struct RecordState {
 }
 
 /// Append one JSON line to `<dir>/<key>.jsonl`, cutting the file to its newest half past `max_bytes`.
+///
+/// # Errors
+///
+/// Returns `Err` when the directory cannot be created, the record cannot be serialised, or the file cannot be written, read or trimmed.
 pub fn append(
     dir: &Path,
     key: &str,
@@ -451,6 +457,10 @@ fn write_state(file: &Path, state: &RecordState) -> std::io::Result<()> {
 }
 
 /// Append this snapshot's samples when an interval has passed since the last. Returns whether it did.
+///
+/// # Errors
+///
+/// Returns `Err` when the state file or a record cannot be written.
 pub fn record_usage(snapshot: &UsageSnapshot, deps: &RecordDeps<'_>) -> std::io::Result<bool> {
     let state_file = deps.meta.join("usage-record.json");
     let last: Option<RecordState> = fs::read_to_string(&state_file)

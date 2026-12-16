@@ -23,6 +23,10 @@ const CONTEXT_LINES: usize = 2;
 const MAX_TARGETS: usize = 4;
 
 /// The module an import line names, else the line itself; used to say what an imports change added.
+///
+/// # Errors
+///
+/// Returns [`DiffError::Pattern`] when a built-in pattern fails to compile.
 pub fn import_target(line: &str) -> Result<String, DiffError> {
     Ok(target_of(patterns()?, line))
 }
@@ -306,6 +310,10 @@ fn bump_quiet(quiet: &mut OrdMap<Noise, usize>, handle: &AnalyzedHunk) {
 }
 
 /// The mini diff: files with real changes first, then one line per file that was all noise.
+///
+/// # Errors
+///
+/// Returns [`DiffError::Pattern`] when a built-in pattern fails to compile.
 pub fn render_focused(files: &[AnalyzedFile], options: &FocusOptions) -> Result<String, DiffError> {
     Ok(render_in(patterns()?, files, options))
 }
@@ -471,9 +479,15 @@ fn side(text: &str, changed: bool) -> SideText {
     }
 }
 
-/// One file as side-by-side rows with the same cuts as `render_focused`: noise blocks become one-line notes, context is
-/// trimmed to the context length beside a change, a removed run sits beside the added run that replaced it, and a new or
-/// deleted file is outlined down one side. A file with nothing worth reading is a single note.
+/// One file as side-by-side rows with the same cuts as `render_focused`.
+///
+/// Noise blocks become one-line notes, context is trimmed to the context length beside a change, a removed run sits
+/// beside the added run that replaced it, and a new or deleted file is outlined down one side. A file with nothing
+/// worth reading is a single note.
+///
+/// # Errors
+///
+/// Returns [`DiffError::Pattern`] when a built-in pattern fails to compile.
 pub fn side_rows(
     file: &AnalyzedFile,
     max_whole: usize,
@@ -663,6 +677,10 @@ fn side_rows_in(
 }
 
 /// Unified diff text in, mini diff out.
+///
+/// # Errors
+///
+/// Returns [`DiffError::Pattern`] when a built-in pattern fails to compile.
 pub fn focused_diff(diff_text: &str, options: &FocusOptions) -> Result<String, DiffError> {
     render_focused(&analyze(&parse_diff(diff_text)?, options)?, options)
 }

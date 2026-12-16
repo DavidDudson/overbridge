@@ -90,6 +90,10 @@ pub fn sample(root: &Path, meta: &Path, procs: &[ProcInfo], now_ms: f64) -> Usag
 }
 
 /// Write `usage.json` 0600 (it holds every workspace process's command line), atomically.
+///
+/// # Errors
+///
+/// Returns `Err` when the snapshot cannot be serialised or the file cannot be written.
 pub fn write_usage(meta: &Path, snapshot: &UsageSnapshot) -> std::io::Result<()> {
     let file = usage_path(meta);
     let text = format!("{}\n", serde_json::to_string(snapshot)?);

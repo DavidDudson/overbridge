@@ -197,6 +197,10 @@ pub fn iso(ms: i64) -> Option<String> {
 }
 
 /// `parseJson`: a body that is not JSON, or that TypeScript's parser would read differently from this one.
+///
+/// # Errors
+///
+/// Returns [`Bad::Unsupported`] when TypeScript would read the body differently (a lone surrogate escape, an out-of-range number or too deep nesting), and [`Bad::Error`] when it is not JSON.
 pub fn parse_json(text: &str) -> Result<Value, Bad> {
     serde_json::from_str::<Value>(text).map_err(|err| {
         let why = err.to_string();
@@ -658,6 +662,10 @@ pub struct Search {
 }
 
 /// `searchFromGraphql`.
+///
+/// # Errors
+///
+/// Returns [`Bad::Error`] when the reply has no search results (with GitHub's first error message if it gave one), and propagates the failure of [`parse_json`] or of reading a merged row.
 pub fn search_from_graphql(out: &str) -> Result<Search, Bad> {
     let body = parse_json(out)?;
     let data = object(object(Some(&body)).and_then(|byte| byte.get("data")));
@@ -690,6 +698,10 @@ pub fn search_from_graphql(out: &str) -> Result<Search, Bad> {
 }
 
 /// `rowsFromDetails`.
+///
+/// # Errors
+///
+/// Returns [`Bad::Error`] when the reply has no pull requests (with GitHub's first error message if it gave one), and propagates the failure of [`parse_json`] or of reading a row.
 pub fn rows_from_details(out: &str) -> Result<Vec<Value>, Bad> {
     let body = parse_json(out)?;
     let list = object(object(Some(&body)).and_then(|byte| byte.get("data")))
@@ -728,6 +740,10 @@ fn probe_rollup(node: &Obj) -> Option<String> {
 }
 
 /// `parseProbe`.
+///
+/// # Errors
+///
+/// Returns [`Bad::Error`] when the reply has no search results (with GitHub's first error message if it gave one), and propagates the failure of [`parse_json`].
 pub fn parse_probe(out: &str) -> Result<Probe, Bad> {
     let body = parse_json(out)?;
     let list = object(object(Some(&body)).and_then(|byte| byte.get("data")))
@@ -800,6 +816,10 @@ fn seconds(row: &Value) -> Result<i64, Bad> {
 }
 
 /// `mergeRows`: rows deduplicated by URL (the first place, the last row), newest update first.
+///
+/// # Errors
+///
+/// Returns [`Bad`] when a row's update time cannot be read.
 pub fn merge_rows(lists: Vec<Vec<Value>>) -> Result<Vec<Value>, Bad> {
     let mut rows: Vec<Value> = Vec::new();
 
@@ -825,6 +845,10 @@ pub fn merge_rows(lists: Vec<Vec<Value>>) -> Result<Vec<Value>, Bad> {
 }
 
 /// `filterOrgs`: only rows in `orgs`; no orgs means every owner.
+///
+/// # Errors
+///
+/// Returns [`Bad::Unsupported`] when a row's repo name is not ASCII, since TypeScript lower-cases it differently.
 pub fn filter_orgs(rows: Vec<Value>, orgs: &[String]) -> Result<Vec<Value>, Bad> {
     if orgs.is_empty() {
         return Ok(rows);

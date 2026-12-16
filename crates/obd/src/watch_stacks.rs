@@ -1,4 +1,6 @@
-//! The stack and claim facts the watch tick asks the TS `watch effect` for: gh-stack catalogs (`src/stack.ts`
+//! The stack and claim facts the watch tick asks the TS `watch effect` for.
+//!
+//! These are gh-stack catalogs (`src/stack.ts`
 //! `localStacks`, `displayStacks`, `stackOf`, `stackBranches`, `cover`), the claim owner behind effect `holder`
 //! (`holderOf` in `src/watch-run.ts`, `claimOwner` in `src/state.ts`, `holdings` in `src/commands.ts`) and the registered
 //! repos' `owner/name` slugs (`slugOf`, `loadRepos`, `ownerRepo`).
@@ -231,11 +233,19 @@ fn stacks_in(
 }
 
 /// `localStacks`: for claim checks, any unreadable catalog is an error so a claim never fails open.
+///
+/// # Errors
+///
+/// Returns `Err` when a catalog of the repo cannot be listed or read.
 pub fn local_stacks(root: &Path, repo: &str) -> Result<Vec<Stack>, String> {
     stacks_in(&bare_path(root, repo), read_catalog)
 }
 
 /// `displayStacks`: an unreadable worktree catalog is skipped and logged.
+///
+/// # Errors
+///
+/// Returns `Err` when the catalogs of the repo cannot be listed.
 pub fn display_stacks(root: &Path, repo: &str) -> Result<Vec<Stack>, String> {
     stacks_in(&bare_path(root, repo), |pred| {
         Ok(read_worktree_catalog(pred))
@@ -386,6 +396,8 @@ pub fn current_branch(wt: &Path) -> Option<String> {
     Some(out.trim().to_owned()).filter(|second| !second.is_empty())
 }
 
+/// `holderOf`: the workspace whose claim overlaps a layer, widened by its stacks.
+///
 /// `claimOwner` with `self` = "" and `holdings` as `coverOf`, the body of `holderOf`: the workspace whose claim on
 /// `repo` overlaps `branch`/`pr` widened by `stacks`. `head_of(ws)` is the branch checked out in that workspace's
 /// worktree of `repo`. Workspaces are tried in name order (`State.workspaces` is a `BTreeMap`; TS used insertion order).
@@ -413,6 +425,10 @@ pub fn holder_of(
 
 /// Effect `holder` end to end: `localStacks` (an error when a catalog is bad, as TS throws) then `holderOf` with each
 /// claimant's real worktree head.
+///
+/// # Errors
+///
+/// Returns `Err` when a stack catalog of the repo cannot be read.
 pub fn holder(
     root: &Path,
     state: &State,
@@ -447,8 +463,14 @@ pub fn owner_repo(url: &str) -> Option<String> {
     ))
 }
 
-/// `repos` of `watchFacts`: every registered repo (`repos.toml` under `root`; none when the file is missing) with its
+/// `repos` of `watchFacts`: every registered repo and its `slugOf`.
+///
+/// The repos are in `repos.toml` under `root` (none when the file is missing), each with its
 /// `slugOf` (null for a non-GitHub url). An error where `loadRepos` fails: a file that is not TOML, or a repo with no url.
+///
+/// # Errors
+///
+/// Returns `Err` when `repos.toml` cannot be read or parsed, or a repo has no url.
 pub fn repo_slugs(root: &Path) -> Result<BTreeMap<String, Option<String>>, String> {
     let path = root.join("repos.toml");
     let text = match std::fs::read_to_string(&path) {

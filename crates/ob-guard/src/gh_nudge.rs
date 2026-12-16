@@ -1,4 +1,6 @@
-//! The nudge off per-item `gh` reads: port of `src/gh-nudge.ts`. A loop or chain of per-item reads in one command is refused with the bulk
+//! The nudge off per-item `gh` reads: port of `src/gh-nudge.ts`.
+//!
+//! A loop or chain of per-item reads in one command is refused with the bulk
 //! command; a second read of a kind within the window, in a separate call, is answered once and then let through. The record of recent
 //! reads is `<dir>/<ws>.json`, byte-compatible with the TypeScript store.
 

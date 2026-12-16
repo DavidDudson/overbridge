@@ -1,4 +1,6 @@
-//! The reclaimer's decision, pure: a workspace that alone holds most of the machine's CPU or memory for several passes
+//! The reclaimer's decision, pure.
+//!
+//! A workspace that alone holds most of the machine's CPU or memory for several passes
 //! in a row loses its heavy process trees (builds, test runs, bundlers), never the agent, the multiplexer, overbridge or
 //! an orchestration tab. Ports `src/reclaim.ts`.
 

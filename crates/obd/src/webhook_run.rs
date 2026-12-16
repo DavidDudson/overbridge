@@ -1,4 +1,6 @@
-//! The receiver itself: a loopback listener over the pure core in [`crate::webhook`]. Port of `src/webhook-run.ts`. obd starts it
+//! The receiver itself: a loopback listener over the pure core in [`crate::webhook`].
+//!
+//! Port of `src/webhook-run.ts`. obd starts it
 //! only when it fronts the TS server (which then does not bind the port), and it never takes the
 //! daemon down: a port it cannot bind is logged and the receiver stays off.
 
@@ -452,6 +454,7 @@ fn answer(result: &Reply) -> Response<Full<Bytes>> {
 }
 
 /// Effects on the TS server obd fronts, as requests to its socket: `POST /gh/invalidate`, `/watch/expire` and `/watch/wake`.
+///
 /// Each is sent on its own task with a short limit; one that fails is only logged, since the hint file still carries the news.
 #[derive(Debug, Clone)]
 pub struct UpstreamEffects {
@@ -512,7 +515,9 @@ impl Effects for UpstreamEffects {
     }
 }
 
-/// Start the receiver the daemon's config asks for: obd fronts the TS server, `watch` and
+/// Start the receiver the daemon's config asks for.
+///
+/// It starts when obd fronts the TS server, `watch` and
 /// `watch.webhooks` are enabled. None when any is not (the TS server then keeps the receiver), or the port cannot be bound.
 pub async fn start_for(cfg: &crate::daemon::Config) -> Option<Receiver> {
     let upstream = cfg.upstream.as_ref()?;

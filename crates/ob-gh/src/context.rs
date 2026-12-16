@@ -496,7 +496,9 @@ fn unknown(reason: String) -> ConflictFacts {
     }
 }
 
-/// Behind and ahead of the base, and the files a merge of the base into the head would conflict in. Measured by commit id on the
+/// Behind and ahead of the base, and the files a merge of the base into the head would conflict in.
+///
+/// Measured by commit id on the
 /// clone's own objects, so no ref has to be current and no worktree is touched; commits missing from the clone say so.
 pub async fn conflict_of<Gql: Git + Sync>(
     git: &Gql,
@@ -602,7 +604,9 @@ fn older(at: u64, now: u64, max: u64) -> bool {
     now.saturating_sub(at) > max || at.saturating_sub(now) > max
 }
 
-/// Whether `bundle` still answers (`dirty`: a write the server knows of since it was read). A write drops it and a finished PR never
+/// Whether `bundle` still answers (`dirty`: a write the server knows of since it was read).
+///
+/// A write drops it and a finished PR never
 /// expires. Otherwise it is served for [`UNPROBED_TTL_MS`], and past that only while the store, having looked at the PR since the
 /// bundle was read, still sees the same head, update time and check state.
 #[must_use]

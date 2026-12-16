@@ -21,12 +21,20 @@ pub fn fixture(rel: &str) -> PathBuf {
 }
 
 /// Read and parse a JSON file; the error names the path.
+///
+/// # Errors
+///
+/// Returns the path and cause as text when the file cannot be read or is not valid JSON.
 pub fn read_json(path: &Path) -> Result<Value, String> {
     let text = std::fs::read_to_string(path).map_err(|err| format!("{}: {err}", path.display()))?;
     serde_json::from_str(&text).map_err(|err| format!("{}: {err}", path.display()))
 }
 
 /// A fresh empty folder, removed on drop.
+///
+/// # Errors
+///
+/// Returns the cause as text when the folder cannot be created.
 pub fn temp_dir() -> Result<TempDir, String> {
     tempfile::tempdir().map_err(|err| err.to_string())
 }

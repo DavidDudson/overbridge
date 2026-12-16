@@ -88,7 +88,9 @@ pub struct WatchVerdict {
     pub message: String,
 }
 
-/// One watchdog tick over a running command at `now_ms`: the reason to stop it, if any. Timeout wins over a stall; the
+/// One watchdog tick over a running command at `now_ms`: the reason to stop it, if any.
+///
+/// Timeout wins over a stall; the
 /// CPU is read (`cpu_seconds`) only when a sample is due, and `watch` keeps the last sample between ticks.
 pub fn watch_step(
     watch: &mut RunWatch,
@@ -118,8 +120,9 @@ pub fn watch_step(
     })
 }
 
-/// The wait an agent's check may take: `wait-seconds`, cut so that the wait, the run and the margin fit in one Bash
-/// call (600 s). A check that gives up in time exits 75 with its reason; one past the call dies with no answer.
+/// The wait an agent's check may take.
+///
+/// It is `wait-seconds`, cut so that the wait, the run and the margin fit in one Bash call (600 s). A check that gives up in time exits 75 with its reason; one past the call dies with no answer.
 pub fn agent_wait_seconds(wait_seconds: u64, timeout_seconds: u64) -> u64 {
     const BASH_TOOL_TIMEOUT_SECONDS: u64 = 600;
     const GIVE_UP_MARGIN_SECONDS: u64 = 30;

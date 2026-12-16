@@ -1,4 +1,6 @@
-//! `POST /refresh/silence` answered in obd: the mention scan of `overbridge silence refresh` (port of `scanMentions` in
+//! `POST /refresh/silence` answered in obd.
+//!
+//! The mention scan of `overbridge silence refresh` (port of `scanMentions` in
 //! `src/mention-scan.ts`, whose pure parts live in `ob_gh::mention`). The body names the URLs to scan, `{"urls": [...], "force": bool}`;
 //! the reply is `{"mentions": {url: time}}`, or a 502 `{"error", "scanned": false}` the caller records as a failed scan (a 502 without `scanned` is the proxy's: the upstream is down). Deciding which URLs are
 //! watched and writing `mentions.json` stay with the caller. The scan shares the client and rate gate of the PR list refresh, and

@@ -1,4 +1,6 @@
-//! The stdio loop: one JSON-RPC message per line in, one per line out. Requests run on their own threads, as the TypeScript
+//! The stdio loop: one JSON-RPC message per line in, one per line out.
+//!
+//! Requests run on their own threads, as the TypeScript
 //! server's promises do, so a slow call does not hold up a ping and replies come in completion order.
 
 use std::io::{self, BufRead, Write};
@@ -27,6 +29,10 @@ fn answer<Writer: Write>(server: &Server, who: Who, out: &Mutex<Writer>, line: &
 }
 
 /// Serve `input` until it closes, then wait for the calls still running.
+///
+/// # Errors
+///
+/// Returns the I/O error when reading a line from `input` fails.
 pub fn serve<Ret: BufRead, Writer: Write + Send>(
     server: &Server,
     who: Who,

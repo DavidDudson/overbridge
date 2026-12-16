@@ -1,4 +1,6 @@
-//! The per-workspace reads the TS watch asks of `overbridge watch effect facts`, read straight from the meta dir. Ports
+//! The per-workspace reads the TS watch asks of `overbridge watch effect facts`, read straight from the meta dir.
+//!
+//! Ports
 //! `readAgentDetail`, `readAgentAt` (`src/agent-state.ts`), `readTurn` (`src/gauge.ts`), `claimedCache` (`src/top.ts`),
 //! `openProposals` (`src/change-proposal-store.ts`) and `pendingCount(readWake(..))` (`src/check-wake.ts`,
 //! `src/check-wake-store.ts`). A missing or corrupt file gives the default TS gives. Times are epoch ms as `f64`, as in JS.
@@ -129,7 +131,9 @@ fn running_subagents(meta: &Path, ws: &str, now: f64) -> usize {
         .count()
 }
 
-/// `readAgentDetail(ws)?.state`: the recorded state, or none when there is none, it is stale (`busy` stays alive while a
+/// `readAgentDetail(ws)?.state`: the recorded agent state.
+///
+/// The state is none when there is none, it is stale (`busy` stays alive while a
 /// subagent runs) or the file is unreadable. `done` reads as `bg` while a subagent or a live background shell exists.
 /// `alive` answers for each `bg` pid; a pid that is not a whole number in `1..=u32::MAX` counts as dead (TS would ask
 /// `process.kill` about it).
@@ -234,7 +238,9 @@ fn is_top_cache(opts: &Map<String, Value>) -> bool {
         && opts.get("at").is_some_and(Value::is_number)
 }
 
-/// `claimedCache(ws)` over the cache file `readTopCache` reads (a missing, unreadable or misshapen one is the empty cache):
+/// `claimedCache(ws)` over the cache file `readTopCache` reads.
+///
+/// A missing, unreadable or misshapen file is the empty cache:
 /// `merged` and `prsOpen` are dropped once a claim in `state` moved off the branch the cache was built for. A cache with no
 /// `branches`, or with neither, is trusted. Errors, as `getWorkspace` does, when that check needs `ws` and `state` has no such workspace.
 ///
@@ -304,7 +310,9 @@ fn is_proposal(value: &Value) -> bool {
         && num_field(pred, "rev").is_some()
 }
 
-/// `openProposals(meta, ws)`: the stored proposals still `pending` or `changed`. A missing file, invalid JSON or a batch
+/// `openProposals(meta, ws)`: the stored proposals still `pending` or `changed`.
+///
+/// A missing file, invalid JSON or a batch
 /// whose `v` is not 1 or whose `proposals` is not an array holds none; a proposal that does not parse is skipped.
 #[must_use]
 pub fn open_proposals(meta: &Path, ws: &str) -> usize {
@@ -352,7 +360,9 @@ fn is_wake_entry(value: &Value) -> bool {
     })
 }
 
-/// `pendingCount(readWake(ws))`: the entries, in the batches that parse, with no parsed result. An entry whose `result` does
+/// `pendingCount(readWake(ws))`: the entries, in the batches that parse, with no parsed result.
+///
+/// An entry whose `result` does
 /// not parse (an unknown outcome, say) is still pending. A missing or corrupt file, or one without a `batches` array, has none.
 #[must_use]
 pub fn pending_wakes(meta: &Path, ws: &str) -> usize {

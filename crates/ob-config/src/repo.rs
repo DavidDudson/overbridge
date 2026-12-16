@@ -6,12 +6,13 @@
 )]
 
 use crate::error::ConfigError;
-use crate::js::{Json, Obj, def, fmt_num, is_extension_key, js_keys, stringify, whole};
+use crate::js::{Json, Obj, def, is_extension_key, js_keys, stringify};
 use crate::problems::Problems;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
-use crate::repo_buttons::{check_app_id, validate_button};
+use crate::repo_apps::apps;
+use crate::repo_buttons::validate_button;
 
 /// How a layer is read: `partial` layers may omit required keys; `root` allows the root-only keys.
 #[derive(Debug, Clone, Copy, Default)]
@@ -70,10 +71,6 @@ const WORKLIST_SCOPES: &[&str] = &["assigned", "unassigned", "all"];
 const BRANCH_PLACEHOLDERS: &[&str] = &["id", "number", "slug", "type"];
 const WORKSPACE_PLACEHOLDERS: &[&str] = &["id", "number", "repo"];
 const WORK_STATUSES: &[&str] = &["todo", "in-progress", "blocked", "done"];
-const APP_KEYS: &[&str] = &[
-    "id", "label", "dir", "start", "stop", "prepare", "ports", "ready", "open", "when",
-];
-const APP_WHEN: &[&str] = &["always", "feature-branch"];
 const COMMAND_NAMES: &[&str] = &["lint", "typecheck", "test", "build", "format"];
 const HOOK_NAMES: &[&str] = &["post-add", "post-checkout", "post-pr", "pre-remove"];
 const CHECK_SCOPE_KEYS: &[&str] = &["mode", "max-projects"];
@@ -239,10 +236,6 @@ fn link_template_problems(template: &str) -> Vec<String> {
     problems
 }
 
-fn port_ok(val: &Value) -> bool {
-    whole(val).is_some_and(|func| (1.0..=65535.0).contains(&func))
-}
-
 /// A path below the repo root: no `..`, no absolute path, no glob or pathspec magic, and never git's or the workspace's own files.
 fn is_prunable_path(path: &str) -> bool {
     let mut normalized = path;
@@ -295,7 +288,9 @@ fn present(value: Option<&String>) -> Option<&String> {
     value.filter(|val| !val.is_empty())
 }
 
-/// Validate parsed YAML. The error names `file` and every offending key. With `partial`, `raw` is one layer
+/// Validate parsed YAML.
+///
+/// The error names `file` and every offending key. With `partial`, `raw` is one layer
 /// of a merged config, so a missing required key is not an error. With `root`, the root-only keys (`hooks`,
 /// `buttons`, `mcp-servers`) are allowed, and `check-queue.timeout-seconds` is read rather than ignored.
 ///
@@ -564,214 +559,6 @@ fn board(pred: &mut Problems, raw: &Obj, config: &mut Value) {
         ) {
             config["boardColumns"][name.trim().to_lowercase()] = status.into();
         }
-    }
-}
-
-fn apps(pred: &mut Problems, raw: &Obj, config: &mut Value) {
-    let Some(apps) = def(raw, "apps") else { return };
-    let Value::Array(apps) = apps else {
-        pred.add("apps", "expected a list");
-
-        return;
-    };
-    let mut seen: HashSet<String> = HashSet::new();
-    let mut out: Vec<Value> = Vec::new();
-
-    for (idx, entry) in apps.iter().enumerate() {
-        let path = format!("apps[{idx}]");
-        let Value::Object(entry) = entry else {
-            pred.add(&path, "expected a mapping");
-
-            continue;
-        };
-        let before = pred.list.len();
-
-        if let Some(app) = validate_app(entry, &path, pred) {
-            let id = app["id"].as_str().unwrap_or_default().to_owned();
-
-            if seen.contains(&id) {
-                pred.add(&format!("{path}.id"), &format!("duplicate app id '{id}'"));
-            }
-
-            seen.insert(id);
-
-            if pred.list.len() == before {
-                out.push(app);
-            }
-        }
-    }
-
-    config["apps"] = Value::Array(out);
-}
-
-fn validate_app(entry: &Obj, path: &str, pred: &mut Problems) -> Option<Value> {
-    pred.unknown_keys(entry, APP_KEYS, path);
-    let id = pred.string(entry, "id", path, true);
-
-    check_app_id(pred, id.as_ref(), path);
-
-    let start = pred.string(entry, "start", path, true);
-    let label = pred.string(entry, "label", path, false);
-    let dir = pred.string(entry, "dir", path, false);
-    let prepare = pred.string(entry, "prepare", path, false);
-    let stop = def(entry, "stop").and_then(|_| pred.string(entry, "stop", path, false));
-    let ports = parse_ports(pred, entry, path);
-    let ready = parse_ready(pred, entry, path);
-    let open = parse_open(pred, entry, path);
-    let when_text = pred.string(entry, "when", path, false);
-    let when = pred
-        .one_of(when_text.as_deref(), APP_WHEN, &format!("{path}.when"))
-        .unwrap_or("always");
-    let ready_url = ready.as_ref().and_then(|res| {
-        (res["kind"] == "http").then(|| res["url"].as_str().unwrap_or_default().to_owned())
-    });
-    let commands = [
-        start.as_deref(),
-        stop.as_deref(),
-        prepare.as_deref(),
-        ready_url.as_deref(),
-    ];
-
-    check_port_placeholder(pred, path, ports.is_empty(), commands);
-
-    if ready
-        .as_ref()
-        .is_some_and(|res| res["kind"] == "tcp" && !res.contains_key("port"))
-        && ports.is_empty()
-    {
-        pred.add(&format!("{path}.ready.tcp"), "{port} needs ports");
-    }
-
-    let (Some(id), Some(start)) = (
-        id.filter(|sval| !sval.is_empty()),
-        start.filter(|sval| !sval.is_empty()),
-    ) else {
-        return None;
-    };
-    let mut app = Obj::new();
-    app.insert("id".into(), id.clone().into());
-    app.insert("label".into(), label.unwrap_or(id).into());
-    app.insert("dir".into(), dir.unwrap_or_else(|| ".".into()).into());
-    app.insert("start".into(), start.into());
-    app.insert("ports".into(), Value::Array(ports));
-    app.insert("open".into(), open.into());
-    app.insert("when".into(), when.into());
-
-    for (key, value) in [("stop", stop), ("prepare", prepare)] {
-        if let Some(val) = value.filter(|val| !val.is_empty()) {
-            app.insert(key.into(), val.into());
-        }
-    }
-
-    if let Some(ready) = ready {
-        app.insert("ready".into(), Value::Object(ready));
-    }
-
-    Some(Value::Object(app))
-}
-
-/// Ports must be a duplicate-free list of valid ports; anything else is reported and dropped.
-fn parse_ports(pred: &mut Problems, entry: &Obj, path: &str) -> Vec<Value> {
-    let Some(val) = entry.get("ports") else {
-        return Vec::new();
-    };
-
-    match val {
-        Value::Array(items) if items.iter().all(port_ok) => {
-            let unique: HashSet<String> = items
-                .iter()
-                .filter_map(|val| whole(val).map(fmt_num))
-                .collect();
-
-            if unique.len() == items.len() {
-                return items.clone();
-            }
-
-            pred.add(&format!("{path}.ports"), "duplicate port");
-        }
-        _ => pred.add(
-            &format!("{path}.ports"),
-            "expected a list of ports (1-65535)",
-        ),
-    }
-
-    Vec::new()
-}
-
-/// The `open` flag, false when unset or not a boolean.
-fn parse_open(pred: &mut Problems, entry: &Obj, path: &str) -> bool {
-    let Some(val) = entry.get("open") else {
-        return false;
-    };
-
-    val.as_bool().unwrap_or_else(|| {
-        pred.add(&format!("{path}.open"), "expected true or false");
-
-        false
-    })
-}
-
-/// Commands that use `{port}` need at least one declared port.
-fn check_port_placeholder(
-    pred: &mut Problems,
-    path: &str,
-    ports_empty: bool,
-    commands: [Option<&str>; 4],
-) {
-    let uses_port = commands
-        .iter()
-        .any(|sval| sval.is_some_and(|sval| sval.contains("{port}")));
-
-    if uses_port && ports_empty {
-        pred.add(
-            &format!("{path}.ports"),
-            "required when a command or ready url uses {port}",
-        );
-    }
-}
-
-fn parse_ready(pred: &mut Problems, entry: &Obj, path: &str) -> Option<Obj> {
-    let res = def(entry, "ready")?;
-    let here = format!("{path}.ready");
-    let Value::Object(res) = res else {
-        pred.add(&here, "expected a mapping with http or tcp");
-
-        return None;
-    };
-
-    pred.unknown_keys(res, &["http", "tcp"], &here);
-
-    if res.contains_key("http") == res.contains_key("tcp") {
-        pred.add(&here, "set exactly one of http or tcp");
-
-        return None;
-    }
-
-    if res.contains_key("http") {
-        return pred.string(res, "http", &here, true).map(|url| {
-            Obj::from_iter([
-                ("kind".to_owned(), "http".into()),
-                ("url".to_owned(), url.into()),
-            ])
-        });
-    }
-
-    let tcp = &res["tcp"];
-
-    if tcp.as_str() == Some("{port}") || tcp.as_bool() == Some(true) {
-        Some(Obj::from_iter([("kind".to_owned(), "tcp".into())]))
-    } else if port_ok(tcp) {
-        Some(Obj::from_iter([
-            ("kind".to_owned(), "tcp".into()),
-            ("port".to_owned(), tcp.clone()),
-        ]))
-    } else {
-        pred.add(
-            &format!("{here}.tcp"),
-            "expected a port number or \"{port}\"",
-        );
-
-        None
     }
 }
 

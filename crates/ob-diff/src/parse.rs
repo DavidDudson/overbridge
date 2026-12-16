@@ -29,6 +29,10 @@ fn number(msg: Option<regex::Match<'_>>) -> usize {
 }
 
 /// Reads unified diff text into files.
+///
+/// # Errors
+///
+/// Returns [`DiffError::Pattern`] when a built-in pattern fails to compile.
 pub fn parse_diff(text: &str) -> Result<Vec<FileDiff>, DiffError> {
     Ok(parse_in(patterns()?, text))
 }

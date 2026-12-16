@@ -1,4 +1,6 @@
-//! The protocol between `overbridge relaunch` and the agent supervisor: the launcher and request files under
+//! The protocol between `overbridge relaunch` and the agent supervisor.
+//!
+//! It covers the launcher and request files under
 //! `<meta>/agent`, the signal, and the process-tree lookups. Ports `src/agent-supervisor.ts`; the files are the same
 //! bytes, so a TypeScript `relaunch` can ask a Rust supervisor and the other way round.
 
@@ -73,6 +75,11 @@ fn read_value(file: &Path) -> Option<Value> {
     serde_json::from_str(&fs::read_to_string(file).ok()?).ok()
 }
 
+/// Record the supervisor `launcher` for workspace `ws`.
+///
+/// # Errors
+///
+/// The I/O error when the file cannot be written.
 pub fn write_launcher(meta: &Path, ws: &str, launcher: Launcher) -> io::Result<()> {
     write_atomic(&launcher_path(meta, ws), &launcher)
 }
@@ -94,6 +101,11 @@ pub fn clear_launcher(meta: &Path, ws: &str, pid: u32) {
     }
 }
 
+/// Record a relaunch `request` for workspace `ws`.
+///
+/// # Errors
+///
+/// The I/O error when the file cannot be written.
 pub fn write_relaunch_request(meta: &Path, ws: &str, request: &RelaunchRequest) -> io::Result<()> {
     write_atomic(&relaunch_request_path(meta, ws), request)
 }

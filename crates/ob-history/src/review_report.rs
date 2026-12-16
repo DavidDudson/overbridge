@@ -1,4 +1,6 @@
-//! `overbridge history --by reviews`: what each mob-review reviewer found over the window (`statsReport` of `src/review-metrics.ts`
+//! `overbridge history --by reviews`: what each mob-review reviewer found over the window.
+//!
+//! This is `statsReport` of `src/review-metrics.ts`
 //! and `reviewStats` of `src/review-stats.ts`), over the panels `reviews::panels_since` enriches.
 
 use std::collections::HashMap;

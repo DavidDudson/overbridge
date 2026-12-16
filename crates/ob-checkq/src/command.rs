@@ -238,7 +238,9 @@ fn is_set_only(part: &str) -> bool {
         .is_some_and(|rest| rest.chars().next().is_none_or(is_ws))
 }
 
-/// The commands a script chains at its top level (`;`, `&&`, `||`, `&`, newline). Quotes, `$(...)`, backticks, `[[ ]]`
+/// The commands a script chains at its top level.
+///
+/// Chaining is `;`, `&&`, `||`, `&` or a newline. Quotes, `$(...)`, backticks, `[[ ]]`
 /// and comments never split, and a pipeline is one command. A subshell or brace group splits like the rest, since it
 /// chains as much as the top level does.
 pub fn chained_commands(script: &str) -> Vec<String> {

@@ -1,4 +1,6 @@
-//! The tab layout's widths and heights as a pure plan (`src/pane-widths.ts`): the sidebar holds
+//! The tab layout's widths and heights as a pure plan (`src/pane-widths.ts`).
+//!
+//! The sidebar holds
 //! `SIDEBAR_PERCENT` of the window and the rest is split evenly between the agent pane and the diff pane beside it.
 
 /// The sidebar's share of the window, in percent.
@@ -69,7 +71,9 @@ fn by_window(panes: &[PaneBox]) -> Vec<Vec<&PaneBox>> {
     groups.into_iter().map(|(_, group)| group).collect()
 }
 
-/// The resizes that fix each window's widths, sidebar first. A window with no sidebar is left alone; with
+/// The resizes that fix each window's widths, sidebar first.
+///
+/// A window with no sidebar is left alone; with
 /// `client_width`, a window of any other width is left alone too (it has not been sized to the client yet).
 pub fn plan_widths(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeStep> {
     let mut steps = Vec::new();

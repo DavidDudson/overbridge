@@ -1,4 +1,6 @@
-//! The live stats export: when one is due and the one-at-a-time loop around it. Ports `dueExport` and `createExporter` of
+//! The live stats export: when one is due and the one-at-a-time loop around it.
+//!
+//! Ports `dueExport` and `createExporter` of
 //! `src/server-export.ts`, pure over injected deps so a test fakes the clock and every read.
 
 use crate::pass::PassError;
@@ -101,6 +103,11 @@ pub trait Watch {
 /// The status file. It is read on every tick, because a full `stats export` by hand writes it too.
 pub trait Store {
     fn read_status(&mut self) -> Option<Status>;
+    /// Write the status file.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the status cannot be serialised or the file cannot be written.
     fn write_status(&mut self, status: &Status) -> std::io::Result<()>;
     /// The export file the status describes.
     fn path(&self) -> String;
@@ -109,6 +116,10 @@ pub trait Store {
 /// What an export does and says.
 pub trait Run {
     /// Run one export; the lines written, or why it failed.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` with the reason the export did not finish.
     fn run(&mut self, mode: Mode) -> Result<u64, PassError>;
     fn now(&mut self) -> u64;
     fn log(&mut self, line: &str);

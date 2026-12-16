@@ -1,4 +1,6 @@
-//! The guard's decision for a call, as `guardReason` in `src/guard.ts` makes it: the orchestrator's rules for an orchestration tab, else the
+//! The guard's decision for a call, as `guardReason` in `src/guard.ts` makes it.
+//!
+//! It is the orchestrator's rules for an orchestration tab, else the
 //! workspace rules, with the root config read through [`config::load`] and the per-item `gh` read nudge keeping its record.
 
 use std::path::{Path, PathBuf};

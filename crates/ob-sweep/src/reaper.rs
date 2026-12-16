@@ -10,12 +10,28 @@ pub const GIT_RECHECK_MS: u64 = 10_000;
 /// What the reaper asks of the world, one workspace at a time. A failed answer is that workspace's fault; the others go on.
 pub trait ReapPort {
     /// Whether the user ended the workspace's session on purpose.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the session record cannot be read.
     fn ended_for_good(&self, ws: &str) -> Result<bool, PortError>;
     /// Whether git holds no unsaved work.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when git cannot be read.
     fn git_clean(&self, ws: &str) -> Result<bool, PortError>;
     /// Start removing `ws`; the refusal, or none once it is under way.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the removal cannot be started.
     fn remove(&self, ws: &str) -> Result<Option<String>, PortError>;
     /// Proposals still waiting on the user.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the proposals cannot be counted.
     fn open_proposals(&self, ws: &str) -> Result<u64, PortError>;
 }
 

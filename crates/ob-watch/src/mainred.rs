@@ -72,6 +72,9 @@ fn text(node: &Value, key: &str) -> Option<String> {
 }
 
 /// The red checks of each repo in a reply; a repo the reply does not show (no access, no default branch) is absent.
+///
+/// # Errors
+/// [`MainRedError::NotJson`] when `out` is not JSON, [`MainRedError::NoData`] when the reply has no `data` object.
 pub fn parse_main_red(
     out: &str,
     slugs: &[String],
@@ -120,7 +123,9 @@ pub fn parse_main_red(
         .collect())
 }
 
-/// The red checks of each of `slugs`' default branches; empty when GitHub could not be read, so nothing is claimed red.
+/// The red checks of each of `slugs`' default branches.
+///
+/// Empty when GitHub could not be read, so nothing is claimed red.
 /// `run` sends one query through `gh api graphql` and returns what it printed (it prints the other repos even when one errors).
 pub fn read_main_red(
     slugs: &[String],

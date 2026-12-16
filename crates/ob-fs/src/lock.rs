@@ -69,6 +69,10 @@ impl StateLock {
     /// Take the lock at `path`, making its folder if needed.
     ///
     /// A lock file older than the policy's stale time is removed and the take retried at once.
+    ///
+    /// # Errors
+    ///
+    /// [`LockError::Held`] when the lock is still held after the policy's wait; [`LockError::Io`] when the folder or file cannot be created or a stale lock cannot be removed.
     pub fn acquire(path: &Path, policy: LockPolicy, pace: &impl Pace) -> Result<Self, LockError> {
         let io_err = |source: io::Error| LockError::Io {
             path: path.to_path_buf(),

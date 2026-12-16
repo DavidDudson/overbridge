@@ -1,4 +1,6 @@
-//! A JSON value that keeps object keys in the order they arrived, writes numbers and strings as `JSON.stringify` does,
+//! A JSON value that keeps object keys in the order they arrived.
+//!
+//! It writes numbers and strings as `JSON.stringify` does,
 //! and reads a duplicate key as `JSON.parse` does (last value, first position). `serde_json::Value` sorts its keys, which would change the wire bytes.
 
 use std::fmt;
@@ -20,6 +22,10 @@ pub enum Json {
 
 impl Json {
     /// Parse one JSON document.
+    ///
+    /// # Errors
+    ///
+    /// Returns the `serde_json` error when `text` is not valid JSON.
     pub fn parse(text: &str) -> Result<Self, serde_json::Error> {
         serde_json::from_str(text)
     }

@@ -15,6 +15,7 @@ mod js;
 mod layering;
 mod problems;
 mod repo;
+mod repo_apps;
 mod repo_buttons;
 mod root;
 mod root_classes;

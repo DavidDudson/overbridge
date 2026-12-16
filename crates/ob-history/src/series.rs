@@ -570,7 +570,9 @@ fn window_progress(
     }
 }
 
-/// `windowProgress(..).leftSecs`: seconds of a limit window left at `now_secs`, in working time when `working_hours` (the deps file's
+/// `windowProgress(..).leftSecs`: seconds of a limit window left at `now_secs`.
+///
+/// It is in working time when `working_hours` (the deps file's
 /// object, days taken in the zone `offset_min` minutes from UTC) is given, else wall time.
 #[must_use]
 pub fn left_secs(

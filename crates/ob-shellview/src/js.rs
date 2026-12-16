@@ -52,6 +52,10 @@ pub fn from(text: &str, from: usize) -> &str {
 }
 
 /// A pattern compiled once; every pattern in this crate is a literal, so a failure is a programming error caught by the first test.
+///
+/// # Panics
+///
+/// When `pattern` or `flags` do not compile.
 #[expect(
     clippy::expect_used,
     reason = "pattern literals, proven valid by every test that touches them"

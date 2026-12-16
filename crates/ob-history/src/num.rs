@@ -3,6 +3,10 @@
 use serde::Serializer;
 
 /// Serialises a whole number as an integer (`12`, not `12.0`), as `JSON.stringify` does.
+///
+/// # Errors
+///
+/// Returns the serializer's error when it fails to write the value.
 pub fn js_number<Source: Serializer>(
     value: &f64,
     text: Source,

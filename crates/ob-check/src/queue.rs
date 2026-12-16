@@ -461,6 +461,10 @@ pub fn wait_for_start(
 }
 
 /// Write `ticket` to `file` through a `.tmp` file and a rename, so a reader never sees half of it. The bytes are what `JSON.stringify` plus a newline wrote.
+///
+/// # Errors
+///
+/// Returns an I/O error when the ticket cannot be serialised or the temp file cannot be written and renamed.
 pub fn write_ticket(file: &Path, ticket: &Ticket) -> io::Result<()> {
     let json = serde_json::to_string(ticket).map_err(io::Error::other)?;
 

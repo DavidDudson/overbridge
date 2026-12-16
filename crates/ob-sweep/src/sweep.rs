@@ -72,9 +72,15 @@ pub struct VerdictInput<'a> {
     pub open_proposals: u64,
 }
 
-/// Decide one workspace. Orchestration tabs, multi-claim workspaces, iceboxed ones, ones being removed and ones whose last removal
+/// Decide one workspace.
+///
+/// Orchestration tabs, multi-claim workspaces, iceboxed ones, ones being removed and ones whose last removal
 /// failed within its backoff are kept. A busy agent does not hold a merged workspace back: removal closes its tab and stops it,
 /// once git holds nothing unsaved. `clean` is asked only once every PR has merged.
+///
+/// # Errors
+///
+/// Returns the [`PortError`] of `clean` when git cannot be read.
 pub fn verdict_for(
     input: &VerdictInput<'_>,
     alive: impl FnOnce(u64) -> bool,
@@ -126,7 +132,9 @@ pub fn sweep_candidates(state: &State, now: u64, alive: &impl Fn(u64) -> bool) -
         .collect()
 }
 
-/// Workspaces with no PR to read whose agent marked them ready for cleanup (`overbridge cleanup mark`): a task that filed tickets,
+/// Workspaces with no PR to read whose agent marked them ready for cleanup (`overbridge cleanup mark`).
+///
+/// A task that filed tickets,
 /// a spike that came to nothing. They have no merge to wait for, so the mark is what finishes them. A workspace whose claims all
 /// have PRs is the PR check's.
 pub fn marked_candidates(state: &State, now: u64, alive: &impl Fn(u64) -> bool) -> Vec<String> {
@@ -158,14 +166,34 @@ pub fn stale_candidates(
 /// What the sweep reads of the world, one workspace at a time. A failed read keeps that workspace.
 pub trait SweepFacts {
     /// When the workspace's top cache was written.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the cache cannot be read.
     fn cache_at(&self, ws: &str) -> Result<Option<u64>, PortError>;
     /// Whether every claimed PR has merged (the cache, after any refresh).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the cache cannot be read.
     fn merged(&self, ws: &str) -> Result<bool, PortError>;
     /// Whether git holds no unsaved work: nothing uncommitted, no stash, each HEAD its PR's head.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when git cannot be read.
     fn clean(&self, ws: &str) -> Result<bool, PortError>;
     /// Whether a marked workspace may go: the mark is live and git holds nothing unsaved.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the mark or git cannot be read.
     fn rm_ok(&self, ws: &str) -> Result<bool, PortError>;
     /// Proposals still waiting on the user.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the proposals cannot be counted.
     fn open_proposals(&self, ws: &str) -> Result<u64, PortError>;
 }
 
@@ -256,7 +284,9 @@ fn check_marked(
     })
 }
 
-/// `overbridge top sweep`: refresh every single-claim workspace with a PR whose cache is old, decide each workspace, and list the
+/// `overbridge top sweep`.
+///
+/// Refresh every single-claim workspace with a PR whose cache is old, decide each workspace, and list the
 /// removals. A check that fails keeps its workspace, so one bad read never removes anything.
 pub fn sweep_merged(
     state: &State,

@@ -207,7 +207,9 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers.get(name).and_then(|value| value.to_str().ok())
 }
 
-/// Pick the route. A caller of another build gets a 409; only one of a newer build also makes this daemon go, so builds
+/// Pick the route.
+///
+/// A caller of another build gets a 409; only one of a newer build also makes this daemon go, so builds
 /// running side by side (an older pane that outlived an upgrade, a dev checkout) cannot keep killing each other's daemon.
 #[must_use]
 pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now: Instant) -> Route {

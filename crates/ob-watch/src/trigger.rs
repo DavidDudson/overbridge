@@ -78,7 +78,9 @@ fn threads_text(num: u64) -> String {
     )
 }
 
-/// The triggers `row` fires for `entry`: each once per bot activity, per head commit, or per count of open bot threads.
+/// The triggers `row` fires for `entry`.
+///
+/// Each fires once per bot activity, per head commit, or per count of open bot threads.
 /// Feedback and conflicts read the PR as it is now (open bot threads, `mergeable`), so what was there before the watch
 /// began fires too; only bot activity needs a time to compare with. `gate` holds conflicts and CI back.
 pub fn triggers_for(
@@ -267,7 +269,9 @@ pub fn wants_of(triggers: &[Trigger]) -> Wants {
     }
 }
 
-/// The task the agent gets. Review feedback goes to `/resolve-feedback`, which also merges the default branch and gets CI
+/// The task the agent gets.
+///
+/// Review feedback goes to `/resolve-feedback`, which also merges the default branch and gets CI
 /// green; a conflict alone to `/merge-main`; failed CI alone to a plain request. Each says why, so the agent knows what woke it,
 /// names the stack layer to move to when `layer` is given, and ends at the push. A `digest` follows the task.
 pub fn prompt_for(

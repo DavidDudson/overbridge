@@ -1,4 +1,6 @@
-//! The CPU priority pass: renice each workspace's processes to its class and, on macOS, move them in or out of Darwin
+//! The CPU priority pass: renice each workspace's processes to its class.
+//!
+//! On macOS it also moves them in or out of Darwin
 //! background. Ports `src/cpu-priority.ts` (`planPriority`, `protectedPids`, `workspaceOf`), the class targets of
 //! `src/check-priority.ts` and `applyPriority` of `src/cpu-priority-run.ts`; the real effects are in `priority_run`.
 

@@ -1,4 +1,6 @@
-//! One watch tick (`watchTick` in `src/watch-run.ts`): enroll the workspaces that finished and the PRs on the @prs list, remove
+//! One watch tick (`watchTick` in `src/watch-run.ts`).
+//!
+//! Enroll the workspaces that finished and the PRs on the @prs list, remove
 //! the idle ones, fire each entry's triggers and nudge idle workspaces whose PR has needs. Every rule is `ob-watch`'s; this
 //! module is the order they run in and the state edits between them, over a [`WatchPort`] that holds every read and effect, so a
 //! tick is tested with fakes.
@@ -145,6 +147,10 @@ pub trait WatchRepos {
     /// The layers of the stack `branch` is in, bottom to top, when it has more than one.
     fn stack_layers(&self, repo: &str, branch: &str) -> Option<Vec<StackLayer>>;
     /// The workspace holding `branch` (or its PR) of `repo`, any layer of any stack.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the holder cannot be worked out, for example an unreadable stack catalog.
     fn holder(&self, repo: &str, branch: &str, pr: u64) -> Result<Option<String>, String>;
 }
 
@@ -155,10 +161,22 @@ pub trait WatchActs {
     /// Start removing `ws` as watched and idle; a refusal says why.
     fn remove(&mut self, ws: &str) -> Option<String>;
     /// Hand `prompt` to the entry's workspace: type it, reopen its agent, or recreate the workspace. Says what it did.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the prompt cannot be delivered.
     fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, PassError>;
     /// Type `prompt` into the live agent of `ws`; never reopens a tab or recreates a workspace.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the prompt cannot be typed into the agent.
     fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), PassError>;
     /// Thaw an iceboxed workspace.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err` when the workspace cannot be thawed.
     fn thaw(&mut self, ws: &str) -> Result<(), PassError>;
 }
 

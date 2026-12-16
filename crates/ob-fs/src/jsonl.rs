@@ -14,6 +14,10 @@ use crate::error::FsError;
 ///
 /// The whole batch goes out in one `write` on an `O_APPEND` handle, as `appendFileSync` does, so lines from
 /// concurrent writers in either language never interleave inside a line.
+///
+/// # Errors
+///
+/// [`FsError::Json`] when a record cannot be serialized; [`FsError::Io`] when the folder or file cannot be created or written.
 pub fn append<T: Serialize>(path: &Path, records: &[T]) -> Result<(), FsError> {
     let mut batch = Vec::new();
     for record in records {
@@ -45,6 +49,10 @@ pub fn append<T: Serialize>(path: &Path, records: &[T]) -> Result<(), FsError> {
 
 /// The records of `path`, oldest first. A missing file has none; a line that is not JSON of type `T` (a torn
 /// write, bad UTF-8, a blank line) is skipped, as the TypeScript stores skip it.
+///
+/// # Errors
+///
+/// [`FsError::Io`] when the file exists but cannot be opened.
 pub fn read<T: DeserializeOwned>(path: &Path) -> Result<impl Iterator<Item = T>, FsError> {
     let reader = match File::open(path) {
         Ok(file) => Some(BufReader::new(file)),

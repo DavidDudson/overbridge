@@ -15,7 +15,9 @@ fn only_gates(row: &Map<String, Value>, gate: Option<&dyn Fn(&str) -> bool>) -> 
         && pending.iter().all(|count| count.as_str().is_some_and(gate))
 }
 
-/// A row with its CI gates applied: a pending row whose pending checks are all gates reads as passing, with `gated` set.
+/// A row with its CI gates applied.
+///
+/// A pending row whose pending checks are all gates reads as passing, with `gated` set.
 /// A row gated before is first put back to pending, so a gate that no longer applies lets it go.
 #[must_use]
 pub fn gate_row(row: &Value, gate: Option<&dyn Fn(&str) -> bool>) -> Value {

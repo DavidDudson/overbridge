@@ -237,8 +237,9 @@ pub fn record_pass(meta: &Path, repo: &str, command: &str, pass: Pass, dir: &str
     write_atomic(&passes_file(meta), &format!("{}\n", json(&store)), false).unwrap_or(());
 }
 
-/// The failure to replay for exactly `command` in `repo`, run from repo-relative `dir`, on `tree`, if it is younger
-/// than its kind's limit; `stamp` is the tree and the current time. A passing rerun on the same stamp is a pass, which is answered before this is read.
+/// The failure to replay for exactly `command` in `repo`, if it is younger than its kind's limit.
+///
+/// The command runs from repo-relative `dir` on `tree`; `stamp` is the tree and the current time. A passing rerun on the same stamp is a pass, which is answered before this is read.
 pub fn failed_on<'a>(
     store: &'a FailureStore,
     repo: &str,
@@ -447,7 +448,9 @@ pub fn refs_in(command: &str) -> Vec<String> {
     refs
 }
 
-/// The stamp of a command that names git refs: `tree` plus what each ref resolves to, so a moved ref (a fetch) is another stamp.
+/// The stamp of a command that names git refs.
+///
+/// It is `tree` plus what each ref resolves to, so a moved ref (a fetch) is another stamp.
 /// None, so no reuse, when the command names no ref (a ref flag with no ref) or a ref does not resolve. Call it only for a command matching [`reads_a_ref`].
 pub fn ref_stamp(
     tree: &str,
@@ -477,14 +480,18 @@ pub trait InputsDeps {
     fn read(&self, path: &str) -> Option<Vec<u8>>;
 }
 
-/// The git and filesystem reads of a worktree: `git ls-files -z --cached --others --exclude-standard` run in `dir` (none when
+/// The git and filesystem reads of a worktree.
+///
+/// `ls_files` is `git ls-files -z --cached --others --exclude-standard` run in `dir` (none when
 /// it fails or its output is too large), and a file under `dir` (none when unreadable). The real one bounds the git call.
 pub trait Worktree {
     fn ls_files(&self, dir: &str) -> Option<String>;
     fn read(&self, dir: &str, path: &str) -> Option<Vec<u8>>;
 }
 
-/// The stamp of the files `globs` match: a digest of the globs, then each matching path with its content digest, in path order.
+/// The stamp of the files `globs` match.
+///
+/// It is a digest of the globs, then each matching path with its content digest, in path order.
 /// None when nothing matches, since a misspelt glob would otherwise reuse a pass forever. `salt` goes into the digest: the pass store
 /// is shared by every workspace, and a command's effect (an install) lives in its own worktree, so the worktree path is the salt.
 pub fn inputs_stamp(globs: &[String], deps: &dyn InputsDeps, salt: &str) -> Option<String> {

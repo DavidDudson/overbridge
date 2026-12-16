@@ -207,6 +207,9 @@ unused_trait_names = "deny"
 
 
 # Lints with no violations, denied so they cannot regress.
+missing_errors_doc = "deny"
+missing_panics_doc = "deny"
+too_long_first_doc_paragraph = "deny"
 excessive_nesting = "deny"  # clippy.toml threshold 4; complexity group but not on by default in our set
 cognitive_complexity = "deny"          # clippy.toml threshold 10; restriction group since clippy 1.8x, so not implied by nursery
 too_many_lines = "deny"                # clippy default threshold 100
@@ -247,14 +250,11 @@ needless_pass_by_ref_mut = "warn"
 
 # Pedantic/nursery noise we choose not to follow.
 module_name_repetitions = "allow"
-missing_errors_doc = "allow"
-missing_panics_doc = "allow"           # panics are denied outright, so a `# Panics` section has nothing to say
 must_use_candidate = "allow"
 missing_const_for_fn = "allow"
 option_if_let_else = "allow"
 significant_drop_tightening = "allow"
 redundant_pub_crate = "allow"          # clashes with rustc unreachable_pub
-too_long_first_doc_paragraph = "allow"
 
 # clippy and test in CI: no debug info, smaller target dir, faster link.
 [profile.ci]

@@ -40,7 +40,9 @@ pub fn join(base: &Path, parts: &[&str]) -> PathBuf {
     resolve(Path::new("/"), &out)
 }
 
-/// `p` with every symlink resolved, for a path that may not exist yet: the deepest existing ancestor is resolved and the
+/// `p` with every symlink resolved, for a path that may not exist yet.
+///
+/// The deepest existing ancestor is resolved and the
 /// missing tail put back. A dangling symlink on the way is [`UNRESOLVABLE`], since where a write through it lands is unknown.
 pub fn real_path(path: &Path) -> PathBuf {
     let mut tail: Vec<OsString> = Vec::new();

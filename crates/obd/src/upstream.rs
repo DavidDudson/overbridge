@@ -132,6 +132,10 @@ impl Upstream {
 }
 
 /// Send `req` to the upstream and hand back its answer unchanged.
+///
+/// # Errors
+///
+/// Returns `ProxyError::Unavailable` when the socket cannot be connected, and `ProxyError::Failed` when the handshake or the request fails.
 pub async fn forward<ItemB>(
     sock: &Path,
     req: Request<ItemB>,
@@ -156,6 +160,10 @@ where
 }
 
 /// `POST target` (a path and query) with no body to the upstream; its status. Bounded by `limit`.
+///
+/// # Errors
+///
+/// Returns `ProxyError::Unavailable` when the request cannot be built, the upstream cannot be reached or `limit` passes, and `ProxyError::Failed` when the exchange fails.
 pub async fn post(sock: &Path, target: &str, limit: Duration) -> Result<u16, ProxyError> {
     let req = Request::post(target)
         .header(hyper::header::HOST, "localhost")

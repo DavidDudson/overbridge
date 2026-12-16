@@ -41,6 +41,10 @@ fn temp_path(path: &Path) -> PathBuf {
 /// Write `bytes` to a temp file beside `path` and rename it over `path`, so a reader sees all or nothing.
 ///
 /// A TypeScript reader never looks at temp files, so the extra counter in the name costs no compatibility.
+///
+/// # Errors
+///
+/// [`FsError::Io`] when the temp file cannot be written or renamed; the temp file is then removed.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FsError> {
     let tmp = temp_path(path);
     fs::write(&tmp, bytes)
@@ -55,11 +59,19 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FsError> {
 }
 
 /// Rename `from` to `to`, replacing a file at `to`; a folder moves whole when both are on one filesystem.
+///
+/// # Errors
+///
+/// [`FsError::Io`] when the rename fails.
 pub fn move_path(from: &Path, to: &Path) -> Result<(), FsError> {
     fs::rename(from, to).map_err(FsError::io(to))
 }
 
 /// [`write_atomic`] with the temp file created as `mode` (such as `0o600`), so the file never exists with wider bits.
+///
+/// # Errors
+///
+/// [`FsError::Io`] when the temp file already exists or cannot be created, written or renamed; the temp file is then removed.
 pub fn write_atomic_mode(path: &Path, bytes: &[u8], mode: u32) -> Result<(), FsError> {
     let tmp = temp_path(path);
     fs::OpenOptions::new()
@@ -79,6 +91,10 @@ pub fn write_atomic_mode(path: &Path, bytes: &[u8], mode: u32) -> Result<(), FsE
 }
 
 /// Read `path` as JSON: `None` when it does not exist, an error when it does not parse.
+///
+/// # Errors
+///
+/// [`FsError::Json`] when the file is not valid JSON for `Item`; [`FsError::Io`] when it cannot be read for any reason but being absent.
 pub fn read_json<Item: DeserializeOwned>(path: &Path) -> Result<Option<Item>, FsError> {
     match fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes)
@@ -93,6 +109,10 @@ pub fn read_json<Item: DeserializeOwned>(path: &Path) -> Result<Option<Item>, Fs
 }
 
 /// Write `value` as `JSON.stringify(value, null, 2) + "\n"` would, atomically.
+///
+/// # Errors
+///
+/// [`FsError::Json`] when `value` cannot be serialized; otherwise the errors of [`write_atomic`].
 pub fn write_json<Item: Serialize>(path: &Path, value: &Item) -> Result<(), FsError> {
     let mut text = serde_json::to_string_pretty(value).map_err(|source| FsError::Json {
         path: path.to_path_buf(),
@@ -106,6 +126,10 @@ pub fn write_json<Item: Serialize>(path: &Path, value: &Item) -> Result<(), FsEr
 ///
 /// A missing file starts from `fallback()`. A file that does not parse is an error and is left alone. When
 /// `change` returns an error nothing is written.
+///
+/// # Errors
+///
+/// [`UpdateError`] when the lock cannot be taken, the file cannot be read or parsed, `change` fails, or the result cannot be written.
 pub fn update_json<Item, Output, Failure>(
     file: &Path,
     locking: (&Path, LockPolicy),

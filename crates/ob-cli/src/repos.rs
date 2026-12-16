@@ -6,7 +6,9 @@ use regress::Regex;
 use crate::env::Env;
 use crate::table;
 
-/// `repoOwner` read through the root `owners` layers (`ownerOf`): the lower-cased GitHub owner of the remote of `repo`, none when
+/// `repoOwner` read through the root `owners` layers (`ownerOf`).
+///
+/// It is the lower-cased GitHub owner of the remote of `repo`, none when
 /// no layer needs one, the repo is not registered or its remote is not on GitHub. The outer none is a registry or remote this does
 /// not judge as TypeScript does (TOML, a non-ASCII URL): the caller leaves the command to TypeScript.
 pub fn owner_of(env: &Env, layers: &RootLayers, repo: &str) -> Option<Option<String>> {

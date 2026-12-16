@@ -40,6 +40,10 @@ impl Host {
     }
 
     /// Start `id`. A running session of that name refuses; an ended one is replaced.
+    ///
+    /// # Errors
+    ///
+    /// [`PtyError::Exists`] when a session of that name is running; otherwise the errors of [`Session::start`].
     pub fn spawn(&self, id: &str, spec: &SpawnSpec, size: Size) -> Result<Arc<Session>, PtyError> {
         let mut map = self.map();
         if map.get(id).is_some_and(|live| live.running()) {
@@ -51,6 +55,11 @@ impl Host {
         Ok(session)
     }
 
+    /// The session named `id`.
+    ///
+    /// # Errors
+    ///
+    /// [`PtyError::Unknown`] when there is no such session.
     pub fn get(&self, id: &str) -> Result<Arc<Session>, PtyError> {
         self.map()
             .get(id)
@@ -59,6 +68,10 @@ impl Host {
     }
 
     /// Forget an ended session.
+    ///
+    /// # Errors
+    ///
+    /// [`PtyError::Unknown`] when there is no such session; [`PtyError::Exists`] when it is still running.
     pub fn reap(&self, id: &str) -> Result<(), PtyError> {
         let mut map = self.map();
         match map.get(id) {

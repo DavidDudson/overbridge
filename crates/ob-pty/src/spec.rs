@@ -18,6 +18,10 @@ pub struct SpawnSpec {
 
 impl SpawnSpec {
     /// The program to run.
+    ///
+    /// # Errors
+    ///
+    /// [`PtyError::EmptyArgv`] when `argv` is empty.
     pub fn program(&self) -> Result<&str, PtyError> {
         self.argv
             .first()

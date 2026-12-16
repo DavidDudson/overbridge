@@ -71,7 +71,9 @@ fn gates_pattern(patterns: &[String]) -> Option<String> {
     })
 }
 
-/// The gate matcher of a repo slug, looked up once per slug. `compile` turns the alternation into the caller's matcher (case
+/// The gate matcher of a repo slug, looked up once per slug.
+///
+/// `compile` turns the alternation into the caller's matcher (case
 /// insensitive) or none when its engine rejects it, so every caller keeps the engine whose matching it must equal.
 pub fn gate_lookup<'a, Message: Clone + 'a>(
     layers: &'a RootLayers,
