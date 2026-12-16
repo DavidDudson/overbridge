@@ -1190,6 +1190,48 @@ keys are taken.
 
 Like hooks, buttons are only read from the root `config.yml`, because `status` runs without anyone pressing anything.
 
+### Key bindings
+
+`bindings` in the root `config.yml` gives a key the sidebar, the Tickets tab (`@work`) or the Pull Requests tab (`@prs`)
+does not use itself a command to run or a text to type into an agent. Like hooks and buttons, it is read only from the
+root `config.yml`, because a key press runs it.
+
+```yaml
+bindings:
+  sidebar:                 # sidebar | tickets | prs
+    N: { label: note, prompt: Note, run: 'my-notes set "$OVERBRIDGE_NAME" "$OVERBRIDGE_INPUT"' }
+    P: { label: priority, run: my-notes priority "$OVERBRIDGE_NAME" cycle }
+  tickets:
+    T: { label: ticket sync, send: /ticket-sync, to: "@root" }
+  prs:
+    C: { label: copy link, run: 'printf %s "$OVERBRIDGE_PR_URL" | pbcopy' }
+```
+
+- **The key** is one printable character other than a space. `overbridge config check` and `overbridge config set` refuse a
+  key the pane already uses (a digit, a key of the shared table that the pane's views take, or one of the pane's own keys
+  such as the sidebar's `p` or `@prs`'s `m`), naming what uses it. A pane also skips such a binding, so its own keys
+  always win.
+- **`label`** (required) names the key in the pane's legend and in the `?` help panel. `overbridge keys` lists every binding.
+- **`run`** is a `sh -c` command, run in the overbridge root as a child of the pane, so the pane keeps drawing, and stopped
+  after 30 seconds. The footer then says `<label>: done` or shows the first line of its error, and the pane re-reads what it
+  shows.
+- **`send`** types its text into an agent pane and submits it, as if you had typed it: into `to` (an orchestration tab such
+  as `@root`), else into the workspace the row stands for. The text may not start with `!`, which would run a shell command
+  outside the guard. An iceboxed workspace, or one with no agent pane in the session, is reported in the footer.
+- **`prompt`** opens a one-line prompt first, in the pane's footer (Esc cancels). Its text reaches `run` as
+  `$OVERBRIDGE_INPUT` and is appended to `send` after a space.
+
+What `run` gets, beside `OVERBRIDGE_ROOT` and `OVERBRIDGE_SELF` (a variable is left out when there is nothing to put in it):
+
+| Pane | Variables |
+| --- | --- |
+| sidebar | `OVERBRIDGE_NAME` (the sidebar's own tab, the one `z` and `d` act on), `OVERBRIDGE_ITEM` |
+| tickets | `OVERBRIDGE_ITEM`, `OVERBRIDGE_ITEM_URL`, `OVERBRIDGE_REPO`, and `OVERBRIDGE_NAME` when a workspace holds the ticket |
+| prs | `OVERBRIDGE_PR`, `OVERBRIDGE_PR_URL`, `OVERBRIDGE_REPO` (`owner/name`), and `OVERBRIDGE_NAME` when a workspace holds the PR |
+
+A pane reads the block once when it starts, and again only when the file has changed since: on its refresh key, when the
+help panel opens, and on a key it does not bind. It never reads it on a draw or a poll.
+
 ### Project MCP servers
 
 In every new workspace, Claude asks before it starts a server from the repo's `.mcp.json`. `mcp-servers` in the root `config.yml` lists the servers to approve ahead of time, under `defaults`, `owners.<owner>`, or `repos.<name>`.

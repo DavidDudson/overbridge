@@ -22,6 +22,10 @@ import { Action, Keyset, legendOf, moveSelection, resolve } from "./keys";
 import { bold, boxBottom, boxRow, boxTop, cell, colorize, decodeInput, dim, ENTER_SCREEN, fit, frame, inverse, LEAVE_SCREEN, stripControl } from "./term";
 import { createFrozenController } from "./frozen-run";
 import { watchState } from "./state";
+import { isBindingKey } from "./binding-types";
+import { bindingFor, bindingLegend, type BindingTarget, keyOwner, paneBindings, workspaceForItem } from "./bindings";
+import { bindingSource, claimedBranches, runBinding } from "./bindings-run";
+import { type Prompt, promptInput, promptLine, PromptStepKind } from "./prompt";
 
 /** What the Tickets tab shows: the ranked tickets, or the frozen workspaces, ticketed or not. */
 export const WorkView = { Tickets: "tickets", Frozen: "frozen" } as const;
@@ -113,7 +117,7 @@ export function pickRepo(key: string, repos: readonly string[]): string | undefi
  * The panel as screen rows: a table of ranked items with the selected row inverted, then the selected
  * row's reasons and a legend. Pure, so it is snapshot-tested.
  */
-export function renderWorklist(list: Ranked[], selected: number, offset: number, height: number, width: number, message = "", notes: string[] = [], filter = "", now = Date.now(), silenced: ReadonlySet<string> = new Set()): string[] {
+export function renderWorklist(list: Ranked[], selected: number, offset: number, height: number, width: number, message = "", notes: string[] = [], filter = "", now = Date.now(), silenced: ReadonlySet<string> = new Set(), bound = ""): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - CHROME);
   // only Jira sets an epic, so a list without one keeps the width for titles
@@ -135,7 +139,7 @@ export function renderWorklist(list: Ranked[], selected: number, offset: number,
   const chosen = list[selected];
   rows.push(boxRow(fit(chosen ? `why: ${chosen.reasons.join(", ")}` : "", inner)));
   const shown = message || (notes[0] ? `error: ${notes[0]}${notes.length > 1 ? ` (+${notes.length - 1} more)` : ""}; showing the last good list` : "");
-  const status = shown.startsWith("error: ") ? colorize(fit(shown, inner), "red") : shown ? bold(fit(shown, inner)) : dim(fit(LIST_LEGEND, inner));
+  const status = shown.startsWith("error: ") ? colorize(fit(shown, inner), "red") : shown ? bold(fit(shown, inner)) : dim(fit(bound ? `${LIST_LEGEND}   ${bound}` : LIST_LEGEND, inner));
   rows.push(boxRow(status));
   rows.push(boxBottom(width, filter ? `${list.length} match /${filter}` : `${list.length} open`));
 
@@ -180,6 +184,10 @@ export async function worklistPane() {
   let detail: Ranked | undefined;
   /** Read once per refreshed list, since each read runs git in every repo the list names. */
   let classes: { at: number; classOf: ClassOf } | undefined;
+  /** The root config's `bindings` (read at start, then only when the file changed), and the prompt one of them opened. */
+  const bindings = bindingSource();
+  const bound = () => paneBindings(bindings.bindings(), "tickets");
+  let prompting: Prompt | undefined;
 
   const classOf = () => {
     if (classes?.at !== cache.at) {
@@ -202,8 +210,8 @@ export async function worklistPane() {
 
     if (selected >= offset + body) offset = selected - body + 1;
     const width = process.stdout.columns ?? 80;
-    const shown = typing ? `/${filter}▏` : "";
-    const rows = view === WorkView.Frozen ? frozen.lines(height, width) : detail ? renderDetail(detail, everything(), height, width, message) : renderWorklist(list, selected, offset, height, width, typing ? shown : busy ? `${spinner(Date.now())} ${message}` : message, cache.notes, filter, Date.now(), silencedSet(list));
+    const shown = typing ? `/${filter}▏` : prompting ? promptLine(`${prompting.label ?? prompting.binding}: `, prompting) : "";
+    const rows = view === WorkView.Frozen ? frozen.lines(height, width) : detail ? renderDetail(detail, everything(), height, width, message) : renderWorklist(list, selected, offset, height, width, shown || (busy ? `${spinner(Date.now())} ${message}` : message), cache.notes, filter, Date.now(), silencedSet(list), bindingLegend(bound()));
     process.stdout.write(frame(rows, height, width));
   };
 
@@ -242,11 +250,47 @@ export async function worklistPane() {
     message = footer.kind === FooterKind.Error ? `error: ${footer.message}` : `started ${item.key} in ${repo}`;
   };
 
+  /** Run the binding on `key` for ticket `row`, then re-read the list so a change it made shows. */
+  const runBound = async (key: string, row: Ranked, input?: string) => {
+    const b = bindingFor(bound(), key);
+
+    if (!b) {
+      message = `error: no binding on ${key} any more`;
+
+      return;
+    }
+
+    message = `${b.label}…`;
+    draw();
+    const target: BindingTarget = { item: row.id, itemUrl: row.url, repo: row.repo };
+    const name = workspaceForItem(claimedBranches(), row.id, rowRepos(row));
+
+    if (name) target.name = name;
+    const outcome = await runBinding(b, target, input);
+    message = outcome.ok ? outcome.message : `error: ${outcome.message}`;
+    cache = readWorklist();
+  };
+
   process.stdin.on("data", async (data: string) => {
     for (const input of decodeInput(data)) {
       if (input.kind !== "key") continue;
       const list = ranked();
       const chosen = list[selected];
+
+      // an open prompt takes every key, so q and digits are typed
+      if (prompting) {
+        const step = promptInput(prompting, input);
+
+        if (step.kind === PromptStepKind.Cancel) prompting = undefined;
+        else if (step.kind === PromptStepKind.Edit) prompting = step.prompt;
+        else {
+          prompting = undefined;
+
+          if (chosen && step.prompt.binding !== undefined) await runBound(step.prompt.binding, chosen, step.prompt.text);
+        }
+
+        continue;
+      }
 
       if (view === WorkView.Frozen) {
         const action = resolve(Keyset.frozen, input.key);
@@ -315,8 +359,10 @@ export async function worklistPane() {
         view = WorkView.Frozen;
         message = "";
         frozen.reload();
-      } else if (action === Action.Refresh) refresh(true);
-      else if (action === Action.Silence && chosen) message = toggleMessage(chosen, chosen.key);
+      } else if (action === Action.Refresh) {
+        bindings.reload();
+        refresh(true);
+      } else if (action === Action.Silence && chosen) message = toggleMessage(chosen, chosen.key);
       else if (action === Action.Open && chosen) {
         message = openItem(chosen);
       } else if (action === Action.Filter) typing = true;
@@ -334,6 +380,14 @@ export async function worklistPane() {
           picking = item;
           message = repoPrompt(item.key, repos);
         }
+      } else if (action === undefined && isBindingKey(input.key) && keyOwner("tickets", input.key) === undefined) {
+        // a key the pane does not bind may be a binding: look the config up again only then, never on a draw
+        bindings.reload();
+        const b = bindingFor(bound(), input.key);
+
+        if (b && !chosen) message = `${b.label}: no ticket selected`;
+        else if (b && chosen && b.prompt !== undefined) prompting = { text: "", binding: b.key, label: b.prompt };
+        else if (b && chosen) await runBound(b.key, chosen);
       }
     }
 

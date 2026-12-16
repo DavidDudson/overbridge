@@ -154,6 +154,17 @@ icebox:
 #   cli: off
 #   server: off
 
+# Key bindings: a key a pane does not bind itself (sidebar, tickets, prs) runs a command or types a text into an agent.
+# Root config.yml only. `prompt` asks for a line first ($OVERBRIDGE_INPUT for run, appended to send); `to` sends to an
+# orchestration tab instead of the row's own workspace. `overbridge config check` refuses a key the pane already uses.
+# bindings:
+#   sidebar:
+#     N: { label: note, prompt: Note, run: 'my-notes set "$OVERBRIDGE_NAME" "$OVERBRIDGE_INPUT"' }
+#   tickets:
+#     T: { label: ticket sync, send: /ticket-sync, to: "@root" }
+#   prs:
+#     C: { label: copy link, run: 'printf %s "$OVERBRIDGE_PR_URL" | pbcopy' }
+
 ide: vscode                  # vscode | zed | webstorm | none; default: $OVERBRIDGE_IDE, then $EDITOR (personal; usually leave unset)
 # or a mapping, for the links agents write for file references (see the README):
 # ide: { name: zed, link: "zed://file{path}:{line}", github: true }

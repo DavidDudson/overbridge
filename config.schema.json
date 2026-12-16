@@ -297,6 +297,16 @@
         "server": { "description": "The HTTP server. Default: off.", "enum": ["off", "shadow", "on"] }
       }
     },
+    "bindings": {
+      "description": "Keys a pane does not bind itself, mapped to a command or to a text typed into an agent, per pane: sidebar (the tab sidebar), tickets (@work) and prs (@prs). A key is one printable character; `overbridge config check` and `config set` refuse one the pane already uses. Each binding shows in the pane's legend and the ? help panel. Root-only.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sidebar": { "$ref": "#/$defs/binding-table" },
+        "tickets": { "$ref": "#/$defs/binding-table" },
+        "prs": { "$ref": "#/$defs/binding-table" }
+      }
+    },
     "native-tools": {
       "description": "Whether an agent's Bash tool may run the overbridge CLI. overbridge's own tools (the MCP server, tools named mcp__overbridge__*) return the same results as structured data with nothing to quote, so a Bash call that has one is refused (ban) or let through with advice (nudge). A command with no tool yet, and overbridge check and overbridge shell (which run the user's own command and stay shell), are always allowed. A session whose tool server is not running (it started before the tools existed) is only advised, never stranded. false is mode off. Hooks, the statusline, the sidebars and the user's terminal never pass through this guard. Root-only.",
       "oneOf": [
@@ -402,6 +412,25 @@
     }
   },
   "$defs": {
+    "binding-table": {
+      "description": "Key to binding. A key is one printable ASCII character, not a space.",
+      "type": ["object", "null"],
+      "propertyNames": { "pattern": "^[!-~]$" },
+      "additionalProperties": { "$ref": "#/$defs/binding" }
+    },
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {
+        "label": { "description": "What the key does, in the pane's legend and the help panel.", "type": "string", "minLength": 1 },
+        "run": { "description": "A sh -c command, run in the overbridge root and stopped after 30 s. It gets OVERBRIDGE_ROOT, OVERBRIDGE_SELF, the selected row (OVERBRIDGE_NAME, OVERBRIDGE_ITEM, OVERBRIDGE_ITEM_URL, OVERBRIDGE_REPO, OVERBRIDGE_PR, OVERBRIDGE_PR_URL) and the prompt's text as OVERBRIDGE_INPUT.", "type": "string", "minLength": 1 },
+        "send": { "description": "Text typed into an agent pane and submitted, such as /ticket-sync; the prompt's text follows after a space. Never starts with !.", "type": "string", "minLength": 1, "pattern": "^[^!]" },
+        "prompt": { "description": "Ask for one line of text first; this is the question.", "type": "string", "minLength": 1 },
+        "to": { "description": "send only: the orchestration tab to type into, such as @root. Default: the workspace the row stands for (the sidebar's own tab, or the workspace holding the ticket or PR).", "type": "string", "pattern": "^@" }
+      },
+      "oneOf": [{ "required": ["run"], "not": { "required": ["send"] } }, { "required": ["send"], "not": { "required": ["run"] } }]
+    },
     "agent-settings": {
       "description": "How the agent behaves in a repo. Every key is optional.",
       "type": "object",
