@@ -33,6 +33,8 @@ ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
 ob-history = { path = "../ob-history" }
+ob-job = { path = "../ob-job" }
+ob-meter = { path = "../ob-meter" }
 ob-mux = { path = "../ob-mux" }
 ob-pty = { path = "../ob-pty" }
 ob-proto = { path = "../ob-proto" }

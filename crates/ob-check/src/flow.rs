@@ -14,7 +14,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ob_checkq::command::{chain_refusal, path_exists, with_local_bin};
 use ob_checkq::estimate::{estimate_for, read_estimates, record_run_time};
@@ -69,7 +69,6 @@ const GIT_QUERY_TIMEOUT_MS: u64 = 30_000;
 /// The largest `git ls-files` listing read.
 const LS_FILES_MAX_BYTES: usize = 256 * 1024 * 1024;
 /// How often a child of this flow is looked at.
-const POLL_MS: u64 = 5;
 /// How often the wait looks for a stop signal while it sleeps.
 const SLICE_MS: u64 = 20;
 /// `DEFAULT_REQUIRE_CHECK_SCRIPTS`: package scripts that are heavy.
@@ -127,14 +126,6 @@ const LIGHT_NX: &[&str] = &[
     "--help",
     "-h",
 ];
-
-#[allow(
-    clippy::disallowed_methods,
-    reason = "children and signals are polled on the wall clock"
-)]
-fn pause(ms: u64) {
-    thread::sleep(Duration::from_millis(ms));
-}
 
 fn set(vars: &dyn Fn(&str) -> Option<String>, key: &str) -> bool {
     vars(key).is_some_and(|v| !v.is_empty())
