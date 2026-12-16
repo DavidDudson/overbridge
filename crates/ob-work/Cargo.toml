@@ -17,6 +17,7 @@ ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
+ob-mux = { path = "../ob-mux" }
 ob-spawn = { path = "../ob-spawn" }
 regex.workspace = true
 regress.workspace = true
