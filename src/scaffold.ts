@@ -94,7 +94,7 @@ export function scaffold(ws: string) {
   writeFileSync(join(dir, "CLAUDE.md"), brief);
   writeZeroCommentsMarker(ws, zeroComments);
 
-  if (agentOf(readState().workspaces[ws]) === AgentKind.Agy) scaffoldAgy(ws, brief);
+  if (agentOf(readState().workspaces[ws]) === AgentKind.Agy) scaffoldAgy(ws, brief, rustHookBin());
 }
 
 /** The marker the agent hook reads for the mode: present while it is on, gone while it is off. */

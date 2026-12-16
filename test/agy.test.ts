@@ -69,6 +69,13 @@ describe("agyHooks", () => {
     expect(command).toEndWith("guard --agy");
     expect(hooks.Stop[0]!.command).toEndWith("hook --agy");
   });
+
+  test("runs the Rust hook binary directly when there is one", () => {
+    const hooks = agyHooks("w1", "/bin/ob-hook").overbridge;
+
+    expect(hooks.PreToolUse[0]!.hooks[0]!.command).toEndWith(" /bin/ob-hook guard --agy");
+    expect(hooks.Stop[0]!.command).toEndWith(" /bin/ob-hook hook --agy");
+  });
 });
 
 describe("agySkills", () => {

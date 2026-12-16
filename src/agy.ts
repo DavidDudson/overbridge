@@ -30,20 +30,20 @@ export function agyArgs(extra: readonly string[]): string[] {
   return [AGY, ...flags, ...(prompt ? ["-i", prompt] : [])];
 }
 
-/** One agy hook handler: overbridge's command, with the workspace in its environment so it never depends on agy passing its own on. */
-const handler = (ws: string, sub: string[]) => ({
+/** One agy hook handler: overbridge's command (the Rust hook binary `bin` when there is one), with the workspace in its environment so it never depends on agy passing its own on. */
+const handler = (ws: string, sub: string[], bin?: string) => ({
   type: "command",
-  command: ["env", `OVERBRIDGE_NAME=${ws}`, `OVERBRIDGE_ROOT=${root()}`, ...selfCommand(), ...sub].map(shellQuote).join(" "),
+  command: ["env", `OVERBRIDGE_NAME=${ws}`, `OVERBRIDGE_ROOT=${root()}`, ...(bin ? [bin] : selfCommand()), ...sub].map(shellQuote).join(" "),
   timeout: 30,
 });
 
 /** Workspace `ws`'s `hooks.json`. PreToolUse runs only the guard, which records the call too, since agy takes one decision per entry. */
-export function agyHooks(ws: string) {
-  const record = handler(ws, ["hook", "--agy"]);
+export function agyHooks(ws: string, bin?: string) {
+  const record = handler(ws, ["hook", "--agy"], bin);
 
   return {
     [HOOK_NAME]: {
-      PreToolUse: [{ matcher: "*", hooks: [handler(ws, ["guard", "--agy"])] }],
+      PreToolUse: [{ matcher: "*", hooks: [handler(ws, ["guard", "--agy"], bin)] }],
       PostToolUse: [{ matcher: "*", hooks: [record] }],
       SessionStart: [record],
       PreInvocation: [record],
@@ -193,10 +193,10 @@ command's working directory, since overbridge finds the repo's \`overbridge.yml\
 `;
 
 /** (Re)write the agy files for workspace `ws`, with `brief` as its AGENTS.md. Idempotent. */
-export function scaffoldAgy(ws: string, brief: string) {
+export function scaffoldAgy(ws: string, brief: string, bin?: string) {
   const dir = join(wsDir(ws), AGY_DIR);
   mkdirSync(dir, { recursive: true });
-  writeAtomic(join(dir, "hooks.json"), `${JSON.stringify(agyHooks(ws), null, 2)}\n`);
+  writeAtomic(join(dir, "hooks.json"), `${JSON.stringify(agyHooks(ws, bin), null, 2)}\n`);
   copyAgySkills(join(dir, "skills"), agySkills());
   rmSync(join(dir, "skills.json"), { force: true });
   writeAtomic(join(wsDir(ws), AGY_BRIEF), `${brief}${agyBriefNote(ws)}`);

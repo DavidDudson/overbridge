@@ -1,4 +1,4 @@
-//! `ob-hook guard` as a process: the exit code, what it says, and the files it leaves; agy and the kill switch hand the call to the TypeScript CLI.
+//! `ob-hook guard` as a process: the exit code, what it says, and the files it leaves; agy answers in its own shape and the kill switch never unchecks a call.
 
 #![allow(
     clippy::unwrap_used,
@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 
 use assert_cmd::Command;
 use pretty_assertions::assert_eq;
+use rstest::rstest;
 use serde_json::{Value, json};
 
 struct World {
@@ -223,24 +224,82 @@ fn a_payload_that_is_not_json_is_blocked() {
         .code(2);
 }
 
+fn agy_call(path: &Path, name: &str, args: &Value) -> Value {
+    json!({ "hookEventName": "PreToolUse", "conversationId": "c1", "cwd": path.join("ws1/app"), "toolCall": { "id": "t1", "name": name, "args": args } })
+}
+
 #[test]
-fn agy_and_the_kill_switch_run_the_typescript_guard() {
+fn agy_allows_by_saying_nothing_and_still_records_the_call() {
     let w = World::new();
-
-    w.call(&["--agy"], &read(&w.root, "Read"), &[]).success();
-    assert_eq!(
-        fs::read_to_string(w.dir.path().join("ts-args")).unwrap(),
-        "guard\n--agy\n"
+    let input = agy_call(
+        &w.root,
+        "read_file",
+        &json!({ "AbsolutePath": w.root.join("ws1/app/a.ts") }),
     );
 
-    w.call(
-        &["--record"],
-        &read(&w.root, "Read"),
-        &[("OVERBRIDGE_NO_RUST", "1")],
-    )
-    .success();
-    assert_eq!(
-        fs::read_to_string(w.dir.path().join("ts-args")).unwrap(),
-        "guard\n--record\n"
+    w.call(&["--agy"], &input, &[])
+        .success()
+        .stdout("")
+        .stderr("");
+
+    let history = w.lines("history/ws1.jsonl");
+
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0]["tool"], "Read");
+}
+
+#[test]
+fn agy_denies_with_its_json_and_exit_zero() {
+    let w = World::new();
+    let foreign = w.root.join("ws2/a.ts");
+    let outside = agy_call(&w.root, "read_file", &json!({ "AbsolutePath": foreign }));
+    let reason = format!(
+        "overbridge guard: {} is outside workspace ws1; only {} is accessible",
+        foreign.display(),
+        w.root.join("ws1").display()
     );
+
+    w.call(&["--agy"], &outside, &[]).success().stdout(format!(
+        "{}\n",
+        json!({ "decision": "deny", "reason": reason })
+    ));
+    assert_eq!(
+        w.lines("history/ws1.jsonl")
+            .iter()
+            .filter(|r| r["kind"] == "denial")
+            .count(),
+        1
+    );
+}
+
+#[rstest]
+#[case::agents_config("run_command", json!({ "CommandLine": "cat .agents/hooks.json" }), "workspace .agents config is managed by overbridge")]
+#[case::script_agents("run_workflow", json!({ "Script": "touch .agents/x" }), "workspace .agents config is managed by overbridge")]
+#[case::no_command("run_command", json!({}), "agy's run_command call has no CommandLine, so overbridge cannot check it")]
+#[case::no_path("read_file", json!({ "Other": 1 }), "agy's read_file call names no path overbridge can find, so it cannot check it")]
+fn agy_calls_it_cannot_allow_are_denied(
+    #[case] tool: &str,
+    #[case] args: Value,
+    #[case] reason: &str,
+) {
+    let w = World::new();
+    let want = format!(
+        "{}\n",
+        json!({ "decision": "deny", "reason": format!("overbridge guard: {reason}") })
+    );
+
+    w.call(&["--agy"], &agy_call(&w.root, tool, &args), &[])
+        .success()
+        .stdout(want);
+}
+
+#[test]
+fn the_kill_switch_never_unchecks_a_call() {
+    let w = World::new();
+    let mut input = read(&w.root, "Read");
+
+    input["tool_input"] = json!({ "file_path": w.root.join("ws2/a.ts") });
+
+    w.call(&["--record"], &input, &[("OVERBRIDGE_NO_RUST", "1")])
+        .code(2);
 }

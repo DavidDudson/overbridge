@@ -1,15 +1,15 @@
-//! `ob-hook`: the agent hook for the tool events, with the TypeScript hook as the fallback for the rest.
+//! `ob-hook`: the agent hook, the guard and the subagent gate for Claude and agy.
 
-use std::fs::File;
-use std::io::{Read, Seek, SeekFrom, Write};
-use std::os::unix::process::CommandExt;
+use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::process::{Command, ExitCode, Stdio};
+use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_fs::{Pace, SystemPace};
+use ob_guard::Agent;
+use ob_hook::agy::from_agy;
 use ob_hook::dispatch::{Route, route};
 use ob_hook::{Env, Ports, Timer, run};
 use obd_client::{CallOptions, Client, NotifyOptions};
@@ -27,53 +27,10 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// Say why the TypeScript hook did not run, on stderr: the agent shows it as a hook error instead of losing the event unseen.
-fn report(program: &str, why: &std::io::Error) -> ExitCode {
-    drop(writeln!(
-        std::io::stderr(),
-        "ob-hook: cannot run the TypeScript hook `{program}`: {why}"
-    ));
-
-    ExitCode::FAILURE
-}
-
-/// Run the TypeScript hook on `stdin`, replacing this process. When no temp file can hold the payload it is piped to a child
-/// instead, so the event reaches TypeScript either way.
-fn exec_ts(env: &Env, stdin: &[u8], subcommand: &[String]) -> ExitCode {
-    let Some((program, args)) = env.ts_cli.split_first() else {
-        return ExitCode::SUCCESS;
-    };
-    let fed = tempfile::tempfile().and_then(|mut f| {
-        f.write_all(stdin)?;
-        f.seek(SeekFrom::Start(0))?;
-
-        Ok::<File, std::io::Error>(f)
-    });
-    let mut command = Command::new(program);
-
-    command.args(args).args(subcommand);
-
-    if let Ok(file) = fed {
-        return report(program, &command.stdin(file).exec());
-    }
-
-    command.stdin(Stdio::piped());
-
-    let child = command.spawn().and_then(|mut child| {
-        if let Some(mut pipe) = child.stdin.take() {
-            pipe.write_all(stdin)?;
-        }
-
-        child.wait()
-    });
-
-    match child {
-        Ok(status) => status
-            .code()
-            .and_then(|c| u8::try_from(c).ok())
-            .map_or(ExitCode::FAILURE, ExitCode::from),
-        Err(why) => report(program, &why),
-    }
+/// Whether the kill switch is set: the hook then records nothing and the subagent gate lets every start through. The guard still decides, so a
+/// call is never unchecked.
+fn killed() -> bool {
+    var(ob_hook::KILL_SWITCH).is_some_and(|v| !v.is_empty())
 }
 
 /// `ob-hook agent-gate [--wait-seconds <n>]`: the subagent gate.
@@ -83,12 +40,8 @@ fn agent_gate(env: &Env, args: &[String]) -> ExitCode {
 
     timer.run("stdin", || drop(std::io::stdin().read_to_end(&mut raw)));
 
-    if var(ob_hook::KILL_SWITCH).is_some_and(|v| !v.is_empty()) {
-        let sub: Vec<String> = std::iter::once("agent-gate".to_owned())
-            .chain(args.iter().cloned())
-            .collect();
-
-        return exec_ts(env, &raw, &sub);
+    if killed() {
+        return ExitCode::SUCCESS;
     }
 
     let outcome = ob_hook::agent_gate::run_hook(
@@ -156,32 +109,30 @@ fn with_ports<R>(env: &Env, home: &std::path::Path, f: impl FnOnce(&Ports<'_>) -
     })
 }
 
-/// The guard gives up this long after it starts (`GUARD_DEADLINE_MS`): the hook's own timeout is longer, and Claude would otherwise let the call run unchecked.
+/// The guard gives up this long after it starts (`GUARD_DEADLINE_MS`): the hook's own timeout is longer, and the agent would otherwise let the call run unchecked.
 const GUARD_DEADLINE: Duration = Duration::from_secs(20);
 
-/// `ob-hook guard [--record] [--agy]`: the `PreToolUse` guard. agy's rules and the kill switch run the TypeScript guard.
+/// `ob-hook guard [--record] [--agy]`: the `PreToolUse` guard.
 fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
     let mut timer = Timer::start();
     let mut raw = Vec::new();
 
     timer.run("stdin", || drop(std::io::stdin().read_to_end(&mut raw)));
 
-    let killed = var(ob_hook::KILL_SWITCH).is_some_and(|v| !v.is_empty());
-
-    if killed || args.iter().any(|a| a == "--agy") {
-        let sub: Vec<String> = std::iter::once("guard".to_owned())
-            .chain(args.iter().cloned())
-            .collect();
-
-        return exec_ts(env, &raw, &sub);
-    }
-
     let text = String::from_utf8_lossy(&raw).into_owned();
-    let tool = serde_json::from_str::<Value>(&text).ok().and_then(|v| {
-        v.get("tool_name")
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-    });
+    let agent = env.agent;
+    let tool = serde_json::from_str::<Value>(&text)
+        .ok()
+        .and_then(|v| match agent {
+            Agent::Claude => v
+                .get("tool_name")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            Agent::Agy => from_agy(&v)
+                .get("tool_name")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+        });
     let answered = Arc::new(AtomicBool::new(false));
     let watchdog = Arc::clone(&answered);
 
@@ -189,7 +140,7 @@ fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
         SystemPace.pause(GUARD_DEADLINE);
 
         if !watchdog.swap(true, Ordering::SeqCst) {
-            let outcome = ob_hook::guard::timed_out(tool.as_deref());
+            let outcome = ob_hook::guard::timed_out(tool.as_deref(), agent);
 
             emit(&outcome);
             #[allow(
@@ -224,42 +175,52 @@ fn emit(outcome: &ob_hook::guard::Outcome) {
     }
 }
 
-fn main() -> ExitCode {
-    let home = var("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from);
-    let env = Env::from_vars(&var, &home);
-    let argv: Vec<String> = std::env::args().skip(1).collect();
+/// The payload as the recorder reads it: Claude's must be a JSON object; agy's is translated to Claude's shape.
+fn hook_input(raw: &[u8], agent: Agent) -> Option<Value> {
+    let parsed: Value = serde_json::from_slice(raw).ok()?;
 
-    if let Some(("agent-gate", rest)) = argv.split_first().map(|(a, rest)| (a.as_str(), rest)) {
-        return agent_gate(&env, rest);
+    match agent {
+        Agent::Claude => parsed.is_object().then_some(parsed),
+        Agent::Agy => Some(from_agy(&parsed)),
     }
+}
 
-    if let Some(("guard", rest)) = argv.split_first().map(|(a, rest)| (a.as_str(), rest)) {
-        return guard(&env, &home, rest);
-    }
-
-    let hook_args = ["hook".to_owned()];
+/// `ob-hook [hook] [--agy]`: record one hook event. An event this binary does not know is dropped. agy reads a JSON answer from every hook, so it always gets one.
+fn hook(env: &Env, home: &std::path::Path) -> ExitCode {
     let mut raw = Vec::new();
 
     drop(std::io::stdin().read_to_end(&mut raw));
 
-    let parsed: Option<Value> = serde_json::from_slice(&raw).ok().filter(Value::is_object);
-    let killed = var(ob_hook::KILL_SWITCH).is_some_and(|v| !v.is_empty());
+    let reply = hook_input(&raw, env.agent)
+        .filter(|input| !killed() && route(input) == Route::Handle)
+        .and_then(|input| {
+            with_ports(env, home, |ports| {
+                run(env, &input, ports, &mut Timer::start())
+            })
+        });
 
-    let Some(input) = parsed.filter(|_| !killed) else {
-        return exec_ts(&env, &raw, &hook_args);
-    };
-
-    if route(&input) == Route::Exec {
-        return exec_ts(&env, &raw, &hook_args);
-    }
-
-    let reply = with_ports(&env, &home, |ports| {
-        run(&env, &input, ports, &mut Timer::start())
-    });
-
-    if let Some(reply) = reply {
-        drop(writeln!(std::io::stdout(), "{}", reply.to_json()));
+    match (reply, env.agent) {
+        (Some(reply), _) => drop(writeln!(std::io::stdout(), "{}", reply.to_json())),
+        (None, Agent::Agy) => drop(writeln!(std::io::stdout(), "{{}}")),
+        (None, Agent::Claude) => {}
     }
 
     ExitCode::SUCCESS
+}
+
+fn main() -> ExitCode {
+    let home = var("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from);
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    let agent = if argv.iter().any(|a| a == "--agy") {
+        Agent::Agy
+    } else {
+        Agent::Claude
+    };
+    let env = Env::from_vars(&var, &home).for_agent(agent);
+
+    match argv.split_first().map(|(a, rest)| (a.as_str(), rest)) {
+        Some(("agent-gate", rest)) => agent_gate(&env, rest),
+        Some(("guard", rest)) => guard(&env, &home, rest),
+        _ => hook(&env, &home),
+    }
 }
