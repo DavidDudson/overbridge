@@ -1,0 +1,314 @@
+//! `overbridge prs refresh` and `reviews refresh` over the fixture in `tests/prlist`, with its fake `gh` script: the files in
+//! `tests/prlist/expected` are what the TypeScript CLI writes and sends (`test/prlist-refresh-parity.test.ts` fails when they go stale).
+
+#![expect(
+    clippy::unwrap_used,
+    reason = "test helpers outside a #[test] fn: a failure should abort the test with the error"
+)]
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use ob_cli::Env;
+use ob_cli::prlist_refresh::{Done, Gh, Kind, run_with};
+use ob_cli::prlist_rows::{
+    detail_command, probe_command, review_command, review_search, search_command, search_query,
+};
+use ob_cli::refresh::Exit;
+use pretty_assertions::assert_eq;
+use regress::Regex;
+use serde_json::{Value, json};
+
+const NOW: i64 = 1_800_000_000_000;
+
+fn fixture() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/prlist")
+}
+
+/// Runs the fixture's `bin/gh` script in place of `gh`, answering as `fake` says.
+struct Script {
+    fake: String,
+    calls: AtomicUsize,
+}
+
+impl Script {
+    fn new(fake: &str) -> Self {
+        Self {
+            fake: fake.to_owned(),
+            calls: AtomicUsize::new(0),
+        }
+    }
+}
+
+impl Gh for Script {
+    fn run(&self, cmd: &[String], _limit: Duration) -> Option<Done> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let (_, args) = cmd.split_first().unwrap();
+        let out = Command::new(fixture().join("bin/gh"))
+            .args(args)
+            .env("FAKE_GH", &self.fake)
+            .output()
+            .unwrap();
+
+        Some(Done {
+            ok: out.status.success(),
+            code: out.status.code(),
+            stdout: String::from_utf8_lossy(&out.stdout).trim().to_owned(),
+            stderr: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        })
+    }
+}
+
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+fn root() -> (tempfile::TempDir, Env) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+
+    copy(&fixture().join("root"), &root);
+
+    let env = Env {
+        cwd: root.clone(),
+        root: root.canonicalize().unwrap(),
+        name: None,
+    };
+
+    (dir, env)
+}
+
+fn replace_all(re: &Regex, text: &str, with: impl Fn(&str) -> String) -> String {
+    let mut out = String::new();
+    let mut at = 0;
+
+    for m in re.find_iter(text) {
+        let key = m.group(1).unwrap();
+
+        out.push_str(text.get(at..key.end).unwrap());
+        out.push_str(&with(text.get(m.range()).unwrap()));
+        at = m.end();
+    }
+    out.push_str(text.get(at..).unwrap());
+
+    out
+}
+
+/// The clock is the only thing that differs between two runs.
+fn unclocked(text: &str) -> String {
+    let times = Regex::new(r#"("(?:at|fullAt|realAt)": ?)\d+"#).unwrap();
+    let seen = Regex::new(r#"("seenAt": ?")(?!1999)[^"]*""#).unwrap();
+    let text = replace_all(&times, text, |_| "0".to_owned());
+
+    replace_all(&seen, &text, |_| "NOW\"".to_owned())
+}
+
+fn run(
+    env: &Env,
+    gh: &Script,
+    vars: &[(&str, &str)],
+    kind: Kind,
+    args: &[&str],
+) -> (Exit, Vec<String>) {
+    let mut log = Vec::new();
+    let exit = run_with(
+        env,
+        gh,
+        &|k| {
+            vars.iter()
+                .find(|(n, _)| *n == k)
+                .map(|(_, v)| (*v).to_owned())
+        },
+        &|| NOW,
+        kind,
+        args,
+        &mut |line| log.push(line.to_owned()),
+    );
+
+    (exit, log)
+}
+
+fn expected(name: &str) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(fixture().join("expected").join(name)).unwrap())
+        .unwrap()
+}
+
+#[test]
+fn the_caches_the_notification_state_and_the_logs_are_what_typescript_writes() {
+    let (dir, env) = root();
+    let config = dir.path().join("gh");
+    let vars = [("GH_CONFIG_DIR", config.to_str().unwrap())];
+    let mut got = Vec::new();
+
+    for step in expected("steps.json").as_array().unwrap() {
+        let args: Vec<&str> = step["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a.as_str().unwrap())
+            .collect();
+        let kind = if args[0] == "prs" {
+            Kind::Prs
+        } else {
+            Kind::Reviews
+        };
+        let gh = Script::new(step["fake"].as_str().unwrap());
+        let (exit, log) = run(&env, &gh, &vars, kind, &args[2..]);
+        let files: serde_json::Map<String, Value> = step["files"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(|f| {
+                let text = std::fs::read_to_string(env.meta().join(f)).ok();
+
+                (
+                    f.clone(),
+                    text.map_or(Value::Null, |t| Value::String(unclocked(&t))),
+                )
+            })
+            .collect();
+
+        assert_eq!(exit, Exit::Code(0), "{}", step["name"]);
+        got.push(json!({
+            "name": step["name"],
+            "args": step["args"],
+            "fake": step["fake"],
+            "exit": 0,
+            "stdout": "",
+            "stderr": if log.is_empty() { String::new() } else { format!("{}\n", log.join("\n")) },
+            "files": files,
+        }));
+    }
+
+    assert_eq!(Value::Array(got), expected("steps.json"));
+}
+
+#[test]
+fn the_commands_are_the_ones_typescript_sends() {
+    let org = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>();
+    let got = json!({
+        "search": search_command(&org(&["Acme", "b"]), 7, NOW).unwrap(),
+        "searchNoOrgs": search_command(&[], 100, NOW).unwrap(),
+        "searchQuery": search_query(&org(&["Acme"])),
+        "details": detail_command(&org(&["I1", "I2"])),
+        "probe": probe_command("is:pr x"),
+        "review": review_command("me", Some("Acme"), 3),
+        "reviewNoOrg": review_command("me", None, 50),
+        "reviewSearch": review_search("me", Some("Acme")),
+    });
+
+    assert_eq!(got, expected("commands.json"));
+}
+
+#[test]
+fn what_it_cannot_reproduce_is_left_to_typescript_with_nothing_written() {
+    let (dir, env) = root();
+    let config = dir.path().join("gh");
+    let vars = [("GH_CONFIG_DIR", config.to_str().unwrap())];
+    let gh = Script::new("");
+    let before = std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap();
+
+    assert_eq!(
+        run(&env, &gh, &vars, Kind::Prs, &["--other"]),
+        (Exit::Fallback, vec![])
+    );
+    assert_eq!(
+        run(&env, &gh, &vars, Kind::Prs, &["now"]),
+        (Exit::Fallback, vec![])
+    );
+    assert_eq!(
+        run(&env, &gh, &[("GH_TOKEN", "t")], Kind::Reviews, &[]),
+        (Exit::Fallback, vec![])
+    );
+    assert_eq!(
+        gh.calls.load(Ordering::SeqCst),
+        0,
+        "no call before a fallback"
+    );
+    assert_eq!(
+        std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap(),
+        before
+    );
+    assert_eq!(env.meta().join("prlist-reviews.json").exists(), false);
+    assert_eq!(env.meta().join("values.json").exists(), false);
+}
+
+#[test]
+fn a_root_config_it_cannot_honour_is_left_to_typescript_before_any_call() {
+    let base = "version: 1\ngithub-orgs: [Acme]\nwatch:\n  conditional-poll: false\n";
+    let cases = [
+        ("gates in defaults", "defaults:\n  ci:\n    gates: [lint]\n"),
+        (
+            "gates in an owner",
+            "owners:\n  me:\n    ci:\n      gates: [lint]\n",
+        ),
+        (
+            "gates in a repo",
+            "repos:\n  app:\n    ci:\n      gates: [lint]\n",
+        ),
+        ("webhooks on", "  webhooks:\n    enabled: true\n"),
+    ];
+
+    for (what, extra) in cases {
+        let (dir, env) = root();
+        let config = dir.path().join("gh");
+        let vars = [("GH_CONFIG_DIR", config.to_str().unwrap())];
+        let gh = Script::new("");
+
+        std::fs::write(env.root.join("config.yml"), format!("{base}{extra}")).unwrap();
+
+        assert_eq!(
+            run(&env, &gh, &vars, Kind::Prs, &[]),
+            (Exit::Fallback, vec![]),
+            "{what}"
+        );
+        assert_eq!(gh.calls.load(Ordering::SeqCst), 0, "{what}");
+    }
+}
+
+#[test]
+fn a_young_cache_the_notification_probe_could_answer_for_is_left_to_typescript() {
+    let (_dir, env) = root();
+    let cache = json!({
+        "at": NOW - 1000,
+        "rows": [{"url": "https://github.com/Acme/app/pull/1", "repo": "Acme/app"}],
+        "signature": "s",
+        "fullAt": NOW - 1000
+    });
+    let path = env.meta().join("prlist-prs.json");
+    let text = format!("{}\n", serde_json::to_string_pretty(&cache).unwrap());
+
+    std::fs::write(
+        env.root.join("config.yml"),
+        "version: 1\ngithub-orgs: [Acme]\n",
+    )
+    .unwrap();
+    std::fs::write(&path, &text).unwrap();
+
+    let gh = Script::new("");
+
+    assert_eq!(
+        run(&env, &gh, &[], Kind::Prs, &[]),
+        (Exit::Fallback, vec![])
+    );
+    assert_eq!(gh.calls.load(Ordering::SeqCst), 0);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+
+    let (exit, log) = run(&env, &gh, &[], Kind::Prs, &["--force"]);
+
+    assert_eq!(exit, Exit::Code(0));
+    assert_eq!(log, vec!["prs: 2 open PR(s)"]);
+}

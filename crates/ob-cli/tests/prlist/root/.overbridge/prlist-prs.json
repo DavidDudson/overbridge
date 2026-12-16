@@ -1,0 +1,20 @@
+{
+  "at": 1,
+  "rows": [
+    {
+      "repo": "Acme/app",
+      "number": 1,
+      "title": "old",
+      "url": "https://github.com/Acme/app/pull/1",
+      "author": "me",
+      "draft": false,
+      "updatedAt": "2025-01-01T00:00:00Z",
+      "ci": "pending",
+      "decision": "",
+      "bots": [],
+      "seenAt": "1999-01-01T00:00:00.000Z"
+    }
+  ],
+  "signature": "stale",
+  "fullAt": 1000
+}
