@@ -180,7 +180,7 @@ max = 1000
 "crates/ob-config/src/root.rs" = 2112
 "crates/ob-history/src/call_views.rs" = 1119
 "crates/ob-history/src/summary/mod.rs" = 1149
-"crates/ob-mux/src/tmux.rs" = 1057
+"crates/ob-mux/src/tmux.rs" = 1052
 "crates/obd/src/daemon.rs" = 1164
 
 # Error-shape ceilings (rules panic-allow, stringly-error, anyhow-in-lib, assert-in-src; the -stale ids fire when a
