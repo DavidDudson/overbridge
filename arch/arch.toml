@@ -191,7 +191,6 @@ default = 0
 
 [panic-allow.crates]
 ob-config = 6
-ob-diff = 6
 ob-history = 1
 ob-shellview = 1
 obd = 1

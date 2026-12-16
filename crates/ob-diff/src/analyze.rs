@@ -3,10 +3,12 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::error::DiffError;
 use crate::js::trim;
 use crate::lexer::{self, Lang, is_directive};
+use crate::patterns::{Patterns, patterns};
 use crate::rules::{
-    is_docs_file, is_mirror_file, mirror_keys, modifiers_only, normalize_key, rename_pairs,
+    is_docs_file, is_mirror_file, mirror_keys_in, modifiers_only, normalize_key, rename_pairs,
     threaded_key,
 };
 use crate::types::{
@@ -23,14 +25,15 @@ const MOVED_MIN_LINES: usize = 3;
 type Pool = HashMap<String, usize>;
 
 /// Tags the noise in each file.
-pub fn analyze(files: &[FileDiff], options: &FocusOptions) -> Vec<AnalyzedFile> {
-    let mut analyzed = analyze_files(files, options);
-    cross_block(&mut analyzed, &options.keep);
+pub fn analyze(files: &[FileDiff], options: &FocusOptions) -> Result<Vec<AnalyzedFile>, DiffError> {
+    let p = patterns()?;
+    let mut analyzed = analyze_files(p, files, options);
+    cross_block(p, &mut analyzed, &options.keep);
 
-    group_repeats(analyzed, &options.keep)
+    Ok(group_repeats(analyzed, &options.keep))
 }
 
-fn analyze_files(files: &[FileDiff], options: &FocusOptions) -> Vec<AnalyzedFile> {
+fn analyze_files(p: &Patterns, files: &[FileDiff], options: &FocusOptions) -> Vec<AnalyzedFile> {
     let keep = &options.keep;
 
     files
@@ -47,13 +50,13 @@ fn analyze_files(files: &[FileDiff], options: &FocusOptions) -> Vec<AnalyzedFile
             let plain =
                 |noise: Option<Noise>, hunks: Vec<AnalyzedHunk>| to_analyzed(file, noise, hunks);
             let no_pools =
-                || analyze_all(file, lang, &Pool::new(), &Pool::new(), keep, None, false);
+                || analyze_all(p, file, lang, &Pool::new(), &Pool::new(), keep, None, false);
 
-            if !file.binary && lexer::is_generated(file, &options.generated) {
+            if !file.binary && lexer::is_generated(p, file, &options.generated) {
                 return plain(unless_kept(Noise::Generated), no_pools());
             }
 
-            if file.status == FileStatus::Added && !file.binary && lexer::is_test_file(&file.path) {
+            if file.status == FileStatus::Added && !file.binary && lexer::is_test_file(p, &file.path) {
                 return plain(unless_kept(Noise::Tests), no_pools());
             }
 
@@ -80,13 +83,14 @@ fn analyze_files(files: &[FileDiff], options: &FocusOptions) -> Vec<AnalyzedFile
                     } else {
                         &mut added_pool
                     };
-                    *pool.entry(lexer::line_key(&l.text, lang)).or_insert(0) += 1;
+                    *pool.entry(lexer::line_key(p, &l.text, lang)).or_insert(0) += 1;
                 }
             }
 
             plain(
                 None,
                 analyze_all(
+                    p,
                     file,
                     lang,
                     &removed_pool,
@@ -120,6 +124,7 @@ fn to_analyzed(file: &FileDiff, noise: Option<Noise>, hunks: Vec<AnalyzedHunk>) 
     reason = "forwards the per-file context to analyze_hunk, which takes the same list"
 )]
 fn analyze_all(
+    p: &Patterns,
     file: &FileDiff,
     lang: &Lang,
     removed_pool: &Pool,
@@ -132,6 +137,7 @@ fn analyze_all(
         .iter()
         .map(|h| {
             analyze_hunk(
+                p,
                 file,
                 h,
                 lang,
@@ -178,6 +184,7 @@ fn tokens_for(facts: &FileFacts, gone: &[&DiffLine], came: &[&DiffLine], paired:
     reason = "one pass over a hunk, kept in the order of the original so the two stay comparable"
 )]
 fn analyze_hunk(
+    p: &Patterns,
     file: &FileDiff,
     hunk: &Hunk,
     lang: &Lang,
@@ -228,9 +235,10 @@ fn analyze_hunk(
             None
         } else {
             facts
-                .and_then(|f| facts_verdict(f, &removed_lines, &added_lines))
+                .and_then(|f| facts_verdict(p, f, &removed_lines, &added_lines))
                 .or_else(|| {
                     classify(
+                        p,
                         &removed,
                         &added,
                         next,
@@ -256,8 +264,8 @@ fn analyze_hunk(
         }
 
         if hide_imports && !whole_file && lang.imports.is_some() {
-            let removed_imports = lexer::import_lines(&removed, &seen, lang);
-            let added_imports = lexer::import_lines(&added, &seen, lang);
+            let removed_imports = lexer::import_lines(p, &removed, &seen, lang);
+            let added_imports = lexer::import_lines(p, &added, &seen, lang);
 
             if noise == Some(Noise::Imports)
                 || (noise.is_none() && (!removed_imports.is_empty() || !added_imports.is_empty()))
@@ -348,7 +356,7 @@ fn trim_layout(change: &mut Change, removed: &[&DiffLine], added: &[&DiffLine], 
 
 /// The syntax-aware differ's verdict on a block: no line of it reported as changed means only layout moved,
 /// and changed lines that are all comments (and not tool directives) are a comment edit. Else `None`.
-fn facts_verdict(facts: &FileFacts, removed: &[&DiffLine], added: &[&DiffLine]) -> Option<Noise> {
+fn facts_verdict(p: &Patterns, facts: &FileFacts, removed: &[&DiffLine], added: &[&DiffLine]) -> Option<Noise> {
     let changed_removed: Vec<&&DiffLine> = removed
         .iter()
         .filter(|l| facts.old_changed.contains(&l.no))
@@ -372,7 +380,7 @@ fn facts_verdict(facts: &FileFacts, removed: &[&DiffLine], added: &[&DiffLine]) 
         && !changed_removed
             .iter()
             .chain(&changed_added)
-            .any(|l| is_directive(trim(&l.text)))
+            .any(|l| is_directive(p, trim(&l.text)))
     {
         return Some(Noise::Comments);
     }
@@ -386,6 +394,7 @@ fn facts_verdict(facts: &FileFacts, removed: &[&DiffLine], added: &[&DiffLine]) 
     reason = "a direct port of classify; every argument is a distinct input of the step"
 )]
 fn classify(
+    p: &Patterns,
     removed: &[String],
     added: &[String],
     next: &str,
@@ -395,18 +404,18 @@ fn classify(
     added_pool: &Pool,
     lex_comments: bool,
 ) -> Option<Noise> {
-    if lexer::format_only(removed, added, next, lang) {
+    if lexer::format_only(p, removed, added, next, lang) {
         return Some(Noise::Format);
     }
     let both: Vec<String> = removed.iter().chain(added).cloned().collect();
 
-    if lexer::only_imports(&both, before, lang) {
+    if lexer::only_imports(p, &both, before, lang) {
         return Some(Noise::Imports);
     }
 
     // every non-blank line must keep its count across the file, so a short changed line is never hidden with a moved one
     let real = lexer::non_blank(&both);
-    let keys: Vec<String> = real.iter().map(|l| lexer::line_key(l, lang)).collect();
+    let keys: Vec<String> = real.iter().map(|l| lexer::line_key(p, l, lang)).collect();
     let moved = !keys.is_empty()
         && keys.iter().all(|k| {
             removed_pool.get(k).copied().unwrap_or(0) == added_pool.get(k).copied().unwrap_or(0)
@@ -422,7 +431,7 @@ fn classify(
         return Some(Noise::Moved);
     }
 
-    if lex_comments && lexer::only_comments(&real, before, lang) {
+    if lex_comments && lexer::only_comments(p, &real, before, lang) {
         return Some(Noise::Comments);
     }
 
@@ -483,7 +492,7 @@ fn token_blocks(files: &[AnalyzedFile]) -> Vec<At> {
     clippy::too_many_lines,
     reason = "one pass in the order of the original, so the two stay comparable"
 )]
-fn cross_block(files: &mut [AnalyzedFile], keep: &HashSet<Noise>) {
+fn cross_block(p: &Patterns, files: &mut [AnalyzedFile], keep: &HashSet<Noise>) {
     let blocks = token_blocks(files);
 
     if blocks.is_empty() {
@@ -606,7 +615,8 @@ fn cross_block(files: &mut [AnalyzedFile], keep: &HashSet<Noise>) {
                 .as_ref()
                 .filter(|_| c.noise.is_none())
                 .and_then(|t| {
-                    mirror_keys(
+                    mirror_keys_in(
+                        p,
                         &t.removed
                             .iter()
                             .chain(&t.added)
