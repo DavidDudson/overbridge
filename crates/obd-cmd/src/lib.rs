@@ -1,5 +1,5 @@
 //! The commands the daemon owns, run as clients with their own stdio and exit code: each is a thin front over a pass or a
-//! read that `obd` runs, so the TypeScript CLI has nothing left to serve for them.
+//! read that `obd` runs.
 
 use ob_cli::Env;
 pub use ob_work::{Exit, Io};

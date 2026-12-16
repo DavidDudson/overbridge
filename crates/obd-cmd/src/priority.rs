@@ -20,6 +20,7 @@ pub(crate) fn format_report(report: &PriorityReport) -> String {
     let header = ["workspace", "class", "nice", "background", "procs", "stuck"]
         .map(str::to_owned)
         .to_vec();
+    let header_len = header.len();
     let mut table = vec![header];
     table.extend(report.workspaces.iter().map(|(ws, row)| {
         vec![
@@ -35,7 +36,7 @@ pub(crate) fn format_report(report: &PriorityReport) -> String {
             },
         ]
     }));
-    let mut widths = vec![0_usize; 6];
+    let mut widths = vec![0_usize; header_len];
     for row in &table {
         for (width, cell) in widths.iter_mut().zip(row) {
             *width = (*width).max(cell.chars().count());
@@ -62,10 +63,10 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let action = args.first().copied();
     match action {
         Some("apply") => {
-            if !apply(env) {
+            if let Err(cause) = apply(env) {
                 return fail(
                     io,
-                    "overbridge priority apply: could not list processes (ps failed or timed out); nothing was changed",
+                    &format!("overbridge priority apply: {cause} (nothing was changed)"),
                 );
             }
         }
@@ -81,7 +82,15 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     }
     let report = priority_run::read_report(&env.meta());
     let text = if json {
-        serde_json::to_string_pretty(&report).unwrap_or_default()
+        match serde_json::to_string_pretty(&report) {
+            Ok(text) => text,
+            Err(err) => {
+                return fail(
+                    io,
+                    &format!("overbridge priority: cannot write the report: {err}"),
+                );
+            }
+        }
     } else {
         format_report(&report)
     };
@@ -96,16 +105,14 @@ fn fail(io: &mut Io<'_>, message: &str) -> Exit {
     Exit::Code(1)
 }
 
-/// One pass in this process; false when the process list could not be read.
-fn apply(env: &Env) -> bool {
-    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+/// One pass in this process; the cause when it could not run (the process list could not be read, or no runtime).
+fn apply(env: &Env) -> Result<(), String> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-    else {
-        return false;
-    };
+        .map_err(|err| format!("cannot start a runtime: {err}"))?;
     let cache = Mutex::new(ProcCache::new(&[WORKSPACE_ENV], false));
-    priority_run::run(&env.root, &env.meta(), runtime.handle(), &cache, None).is_ok()
+    priority_run::run(&env.root, &env.meta(), runtime.handle(), &cache, None)
 }
 
 #[cfg(test)]

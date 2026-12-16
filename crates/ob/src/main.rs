@@ -213,15 +213,26 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
 
 /// Run a command the daemon owns in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
 fn daemon_command(args: &[std::ffi::OsString]) -> Option<i32> {
-    let env = Env::from_process()?;
-
     if route(DAEMON, args) != Route::Rust {
         return None;
     }
-    let words: Vec<String> = args
+    // the TypeScript CLI no longer has these commands, so a failure here is reported, never handed over
+    let refuse = |why: &str| {
+        // a closed stderr cannot be reported anywhere
+        writeln!(std::io::stderr(), "overbridge: {why}").unwrap_or_default();
+
+        Some(1)
+    };
+    let Some(env) = Env::from_process() else {
+        return refuse("cannot resolve the workspaces root or this workspace's name");
+    };
+    let Some(words) = args
         .iter()
         .map(|arg| arg.to_str().map(str::to_owned))
-        .collect::<Option<_>>()?;
+        .collect::<Option<Vec<String>>>()
+    else {
+        return refuse("an argument is not valid UTF-8");
+    };
     let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
     let exit = obd_cmd::run(
         &env,
@@ -236,7 +247,7 @@ fn daemon_command(args: &[std::ffi::OsString]) -> Option<i32> {
 
     match exit {
         obd_cmd::Exit::Code(code) => Some(code),
-        obd_cmd::Exit::Fallback => None,
+        obd_cmd::Exit::Fallback => refuse("this command is served by ob only and could not run"),
     }
 }
 

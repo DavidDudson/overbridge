@@ -1,5 +1,5 @@
 //! `obd-cmd` against the TypeScript CLI's output: the files in `tests/golden` are what `overbridge` prints over the
-//! fixture root there (frozen; edit them by hand).
+//! fixture root there; change one by hand only when the intended output changes.
 
 #![allow(
     clippy::unwrap_used,
