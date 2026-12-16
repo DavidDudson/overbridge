@@ -38,26 +38,64 @@ pub struct OrchCtx {
 }
 
 const ALLOWED_TOOLS: [&str; 22] = [
-    "Read", "Glob", "Grep", "LS", "LSP", "WebFetch", "WebSearch", "ToolSearch", "AskUserQuestion", "TodoWrite", "Agent", "Task", "Skill",
-    "EnterPlanMode", "ExitPlanMode", "BashOutput", "REPL", "Poll", "ListAgents", "SendMessage", "ListMcpResourcesTool", "ReadMcpResourceTool",
+    "Read",
+    "Glob",
+    "Grep",
+    "LS",
+    "LSP",
+    "WebFetch",
+    "WebSearch",
+    "ToolSearch",
+    "AskUserQuestion",
+    "TodoWrite",
+    "Agent",
+    "Task",
+    "Skill",
+    "EnterPlanMode",
+    "ExitPlanMode",
+    "BashOutput",
+    "REPL",
+    "Poll",
+    "ListAgents",
+    "SendMessage",
+    "ListMcpResourcesTool",
+    "ReadMcpResourceTool",
 ];
 
-static MCP_READ: LazyLock<Regex> = LazyLock::new(|| re(r"^mcp__.+__(?:get|search|list|read|fetch|view|lookup|query|find)[A-Za-z_]*$", "i"));
-static SAFE_REDIRECT: LazyLock<Regex> = LazyLock::new(|| re(r"^>>?\s*(?:&\d|/dev/null(?![^\s;&|]))", ""));
+static MCP_READ: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"^mcp__.+__(?:get|search|list|read|fetch|view|lookup|query|find)[A-Za-z_]*$",
+        "i",
+    )
+});
+static SAFE_REDIRECT: LazyLock<Regex> =
+    LazyLock::new(|| re(r"^>>?\s*(?:&\d|/dev/null(?![^\s;&|]))", ""));
 static ASSIGN: LazyLock<Regex> = LazyLock::new(|| re(r"^[A-Za-z_][A-Za-z0-9_]*=", ""));
-static GIT_BRANCH_WRITE: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:-[dDmMcCfu]$|--(?:delete|move|copy|force|set-upstream-to|unset-upstream|edit-description))", ""));
-static GIT_ALONE: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:--no-pager|--git-dir=.+|--work-tree=.+)$", ""));
+static GIT_BRANCH_WRITE: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"^(?:-[dDmMcCfu]$|--(?:delete|move|copy|force|set-upstream-to|unset-upstream|edit-description))",
+        "",
+    )
+});
+static GIT_ALONE: LazyLock<Regex> =
+    LazyLock::new(|| re(r"^(?:--no-pager|--git-dir=.+|--work-tree=.+)$", ""));
 static METHOD_EQ: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:-X|--method=)(.+)$", ""));
-static API_BODY: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:-[fF]|--field|--raw-field|--input)", ""));
+static API_BODY: LazyLock<Regex> =
+    LazyLock::new(|| re(r"^(?:-[fF]|--field|--raw-field|--input)", ""));
 
 /// Utilities that only read or print, each with the flags that would let it write or run a command.
 fn read_util(cmd: &str) -> Option<&'static [&'static str]> {
     let flags: &'static [&'static str] = match cmd {
-        "ls" | "eza" | "tree" | "cat" | "bat" | "head" | "tail" | "grep" | "wc" | "jq" | "pwd" | "echo" | "printf" | "cd" | "which" | "file" | "stat" | "du" | "dust" | "date" | "cut" | "tr" => &[],
+        "ls" | "eza" | "tree" | "cat" | "bat" | "head" | "tail" | "grep" | "wc" | "jq" | "pwd"
+        | "echo" | "printf" | "cd" | "which" | "file" | "stat" | "du" | "dust" | "date" | "cut"
+        | "tr" => &[],
         "rg" => &["--pre"],
         "sort" => &["-o", "--output"],
         "fd" => &["-x", "--exec", "-X", "--exec-batch"],
-        "find" => &["-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"],
+        "find" => &[
+            "-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf",
+            "-fls",
+        ],
         _ => return None,
     };
 
@@ -65,8 +103,27 @@ fn read_util(cmd: &str) -> Option<&'static [&'static str]> {
 }
 
 const GIT_READ: [&str; 21] = [
-    "status", "log", "show", "diff", "rev-parse", "ls-files", "ls-remote", "blame", "describe", "shortlog", "cat-file", "merge-base", "grep", "fetch", "branch", "tag", "remote", "stash",
-    "worktree", "config", "reflog",
+    "status",
+    "log",
+    "show",
+    "diff",
+    "rev-parse",
+    "ls-files",
+    "ls-remote",
+    "blame",
+    "describe",
+    "shortlog",
+    "cat-file",
+    "merge-base",
+    "grep",
+    "fetch",
+    "branch",
+    "tag",
+    "remote",
+    "stash",
+    "worktree",
+    "config",
+    "reflog",
 ];
 
 /// `gh` groups and their read-only subcommands; an empty list allows the group.
@@ -88,8 +145,10 @@ fn gh_read(group: &str) -> Option<&'static [&'static str]> {
 /// `overbridge` subcommands the orchestrator may run, with the actions allowed (empty: all).
 fn overbridge_allowed(sub: &str) -> Option<&'static [&'static str]> {
     let actions: &'static [&'static str] = match sub {
-        "status" | "ahead" | "whoami" | "ps" | "gh" | "pr-checks" | "next" | "start" | "rm" | "icebox" | "block" | "thaw" | "relaunch" | "model" | "send" | "tab" | "go" | "cleanup" | "release"
-        | "up" | "layout" | "sync" | "diff" | "history" | "help" | "--help" | "-h" | "version" | "--version" | "ext" => &[],
+        "status" | "ahead" | "whoami" | "ps" | "gh" | "pr-checks" | "next" | "start" | "rm"
+        | "icebox" | "block" | "thaw" | "relaunch" | "model" | "send" | "tab" | "go"
+        | "cleanup" | "release" | "up" | "layout" | "sync" | "diff" | "history" | "help"
+        | "--help" | "-h" | "version" | "--version" | "ext" => &[],
         "worktree" => &["ls", "list"],
         "logs" => &["ls", "tail", "path"],
         "repo" => &["ls", "add"],
@@ -106,8 +165,22 @@ fn overbridge_allowed(sub: &str) -> Option<&'static [&'static str]> {
 
 /// JavaScript's `\s`: the characters `/\s/.test` accepts.
 fn js_space(c: char) -> bool {
-    matches!(c, '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')
-        || ('\u{2000}'..='\u{200a}').contains(&c)
+    matches!(
+        c,
+        '\t' | '\n'
+            | '\u{b}'
+            | '\u{c}'
+            | '\r'
+            | ' '
+            | '\u{a0}'
+            | '\u{1680}'
+            | '\u{2028}'
+            | '\u{2029}'
+            | '\u{202f}'
+            | '\u{205f}'
+            | '\u{3000}'
+            | '\u{feff}'
+    ) || ('\u{2000}'..='\u{200a}').contains(&c)
 }
 
 fn end_word(words: &mut Vec<String>, word: &mut String, in_word: &mut bool) {
@@ -119,7 +192,12 @@ fn end_word(words: &mut Vec<String>, word: &mut String, in_word: &mut bool) {
     *in_word = false;
 }
 
-fn end_segment(segments: &mut Vec<Vec<String>>, words: &mut Vec<String>, word: &mut String, in_word: &mut bool) {
+fn end_segment(
+    segments: &mut Vec<Vec<String>>,
+    words: &mut Vec<String>,
+    word: &mut String,
+    in_word: &mut bool,
+) {
     end_word(words, word, in_word);
 
     if !words.is_empty() {
@@ -202,7 +280,10 @@ pub fn split_command(cmd: &str) -> Result<Vec<Vec<String>>, String> {
             }
 
             end_word(&mut words, &mut word, &mut in_word);
-            i += rest.get(..safe.end()).map_or(1, |t| t.chars().count()).saturating_sub(1);
+            i += rest
+                .get(..safe.end())
+                .map_or(1, |t| t.chars().count())
+                .saturating_sub(1);
         } else if matches!(c, ';' | '|' | '&' | '\n') {
             end_segment(&mut segments, &mut words, &mut word, &mut in_word);
 
@@ -234,23 +315,71 @@ fn has_positional(args: &[String]) -> bool {
 
 fn git_verb_reason(verb: &str, rest: &[String]) -> Option<String> {
     let sub = rest.first().map(String::as_str);
-    let refused = || Some(blocked(&format!("`git {}`", std::iter::once(verb).chain(rest.iter().map(String::as_str)).collect::<Vec<_>>().join(" "))));
+    let refused = || {
+        Some(blocked(&format!(
+            "`git {}`",
+            std::iter::once(verb)
+                .chain(rest.iter().map(String::as_str))
+                .collect::<Vec<_>>()
+                .join(" ")
+        )))
+    };
 
     match verb {
         "branch" | "tag" => {
             let listing = rest.iter().any(|a| a == "--list" || a == "-l");
             let writes = rest.iter().any(|a| GIT_BRANCH_WRITE.find(a).is_some());
 
-            if writes || (!listing && has_positional(rest)) { refused() } else { None }
+            if writes || (!listing && has_positional(rest)) {
+                refused()
+            } else {
+                None
+            }
         }
-        "remote" => if matches!(sub, None | Some("-v" | "show" | "get-url")) { None } else { refused() },
-        "stash" => if matches!(sub, Some("list" | "show")) { None } else { refused() },
-        "worktree" => if sub == Some("list") { None } else { refused() },
+        "remote" => {
+            if matches!(sub, None | Some("-v" | "show" | "get-url")) {
+                None
+            } else {
+                refused()
+            }
+        }
+        "stash" => {
+            if matches!(sub, Some("list" | "show")) {
+                None
+            } else {
+                refused()
+            }
+        }
+        "worktree" => {
+            if sub == Some("list") {
+                None
+            } else {
+                refused()
+            }
+        }
         "config" => {
-            if rest.iter().any(|a| ["--get", "--get-all", "--get-regexp", "--list", "-l"].contains(&a.as_str())) { None } else { refused() }
+            if rest.iter().any(|a| {
+                ["--get", "--get-all", "--get-regexp", "--list", "-l"].contains(&a.as_str())
+            }) {
+                None
+            } else {
+                refused()
+            }
         }
-        "reflog" => if sub.is_none_or(|s| s == "show" || s.starts_with('-')) { None } else { refused() },
-        "fetch" => if rest.iter().any(|a| a.contains(':')) { refused() } else { None },
+        "reflog" => {
+            if sub.is_none_or(|s| s == "show" || s.starts_with('-')) {
+                None
+            } else {
+                refused()
+            }
+        }
+        "fetch" => {
+            if rest.iter().any(|a| a.contains(':')) {
+                refused()
+            } else {
+                None
+            }
+        }
         _ => None,
     }
 }
@@ -258,8 +387,11 @@ fn git_verb_reason(verb: &str, rest: &[String]) -> Option<String> {
 fn git_reason(args: &[String]) -> Option<String> {
     let mut at = 0;
 
-    while let Some(a) = args.get(at).map(String::as_str).filter(|a| a.starts_with('-')) {
-
+    while let Some(a) = args
+        .get(at)
+        .map(String::as_str)
+        .filter(|a| a.starts_with('-'))
+    {
         if matches!(a, "-C" | "--git-dir" | "--work-tree") {
             at += 2;
         } else if GIT_ALONE.find(a).is_some() {
@@ -272,7 +404,9 @@ fn git_reason(args: &[String]) -> Option<String> {
     let verb = args.get(at).map(String::as_str);
 
     match verb {
-        Some(v) if GIT_READ.contains(&v) => git_verb_reason(v, args.get(at + 1..).unwrap_or_default()),
+        Some(v) if GIT_READ.contains(&v) => {
+            git_verb_reason(v, args.get(at + 1..).unwrap_or_default())
+        }
         _ => Some(blocked(&format!("`git {}`", verb.unwrap_or("")))),
     }
 }
@@ -281,7 +415,12 @@ fn gh_api_reason(args: &[String]) -> Option<String> {
     let method_at = args.iter().position(|a| a == "-X" || a == "--method");
     let method = match method_at {
         Some(i) => args.get(i + 1).cloned(),
-        None => args.iter().find_map(|a| METHOD_EQ.find(a).and_then(|m| m.group(1).and_then(|r| a.get(r)).map(str::to_owned)).filter(|s| !s.is_empty())),
+        None => args.iter().find_map(|a| {
+            METHOD_EQ
+                .find(a)
+                .and_then(|m| m.group(1).and_then(|r| a.get(r)).map(str::to_owned))
+                .filter(|s| !s.is_empty())
+        }),
     };
 
     if let Some(m) = method.filter(|m| !m.eq_ignore_ascii_case("GET")) {
@@ -303,30 +442,52 @@ fn gh_reason(args: &[String]) -> Option<String> {
     }
 
     let sub = args.get(1).map_or("", String::as_str);
-    let allowed = group.and_then(gh_read).filter(|subs| subs.is_empty() || subs.contains(&sub));
+    let allowed = group
+        .and_then(gh_read)
+        .filter(|subs| subs.is_empty() || subs.contains(&sub));
 
     if allowed.is_some() {
         return None;
     }
 
-    Some(blocked(&format!("`gh {}`", args.iter().take(2).map(String::as_str).collect::<Vec<_>>().join(" "))))
+    Some(blocked(&format!(
+        "`gh {}`",
+        args.iter()
+            .take(2)
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(" ")
+    )))
 }
 
 fn overbridge_reason(args: &[String]) -> Option<String> {
     let sub = args.first().map(String::as_str);
     let action = args.get(1).map_or("", String::as_str);
 
-    if sub == Some("relaunch") && args.iter().any(|a| a == "--" || a == "--env" || a.starts_with("--env=")) {
+    if sub == Some("relaunch")
+        && args
+            .iter()
+            .any(|a| a == "--" || a == "--env" || a.starts_with("--env="))
+    {
         return Some("an agent can relaunch only with --no-code-mode and --chrome; --env and agent arguments are for the user".to_owned());
     }
 
-    let allowed = sub.and_then(overbridge_allowed).filter(|actions| actions.is_empty() || actions.contains(&action));
+    let allowed = sub
+        .and_then(overbridge_allowed)
+        .filter(|actions| actions.is_empty() || actions.contains(&action));
 
     if allowed.is_some() {
         return None;
     }
 
-    Some(blocked(&format!("`overbridge {}`", args.iter().take(2).map(String::as_str).collect::<Vec<_>>().join(" "))))
+    Some(blocked(&format!(
+        "`overbridge {}`",
+        args.iter()
+            .take(2)
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(" ")
+    )))
 }
 
 fn segment_reason(words: &[String]) -> Option<String> {
@@ -338,7 +499,13 @@ fn segment_reason(words: &[String]) -> Option<String> {
     match program {
         "git" => return git_reason(args),
         "gh" => return gh_reason(args),
-        "gs" => return gh_reason(&std::iter::once("stack".to_owned()).chain(args.iter().cloned()).collect::<Vec<_>>()),
+        "gs" => {
+            return gh_reason(
+                &std::iter::once("stack".to_owned())
+                    .chain(args.iter().cloned())
+                    .collect::<Vec<_>>(),
+            );
+        }
         "overbridge" | "ws" => return overbridge_reason(args),
         _ => {}
     }
@@ -348,7 +515,11 @@ fn segment_reason(words: &[String]) -> Option<String> {
     };
 
     args.iter()
-        .find(|a| flags.iter().any(|f| a.as_str() == *f || a.strip_prefix(f).is_some_and(|r| r.starts_with('='))))
+        .find(|a| {
+            flags
+                .iter()
+                .any(|f| a.as_str() == *f || a.strip_prefix(f).is_some_and(|r| r.starts_with('=')))
+        })
         .map(|bad| blocked(&format!("`{program} {bad}`")))
 }
 
@@ -361,11 +532,15 @@ fn writes_plan(ctx: &OrchCtx, cwd: &Path, target: Option<&str>) -> bool {
         return false;
     };
 
-    is_inside(&real_path(&resolve(cwd, &expand_in(&ctx.home, cwd, target))), &real_path(&ctx.plans_dir))
+    is_inside(
+        &real_path(&resolve(cwd, &expand_in(&ctx.home, cwd, target))),
+        &real_path(&ctx.plans_dir),
+    )
 }
 
 fn own_tool(tool: &str) -> bool {
-    tool.strip_prefix("mcp__overbridge__").is_some_and(native::orchestrator_may)
+    tool.strip_prefix("mcp__overbridge__")
+        .is_some_and(native::orchestrator_may)
 }
 
 /// `checkOrchestrator`: [`Verdict::Block`] with the reason, [`Verdict::Advice`] for an allowed call with a native-tools nudge, else [`Verdict::Allow`].
@@ -373,10 +548,18 @@ fn own_tool(tool: &str) -> bool {
 pub fn check_orchestrator(input: &HookInput, ctx: &OrchCtx) -> Verdict {
     let tool = input.tool_name.as_deref().unwrap_or_default();
     let cwd = PathBuf::from(input.cwd.as_deref().unwrap_or("/"));
-    let target = input.tool_input.as_ref().and_then(|t| t.get("file_path")).and_then(serde_json::Value::as_str);
+    let target = input
+        .tool_input
+        .as_ref()
+        .and_then(|t| t.get("file_path"))
+        .and_then(serde_json::Value::as_str);
 
     if tool == "Bash" {
-        let command = input.tool_input.as_ref().and_then(|t| t.get("command")).map_or_else(String::new, js_string);
+        let command = input
+            .tool_input
+            .as_ref()
+            .and_then(|t| t.get("command"))
+            .map_or_else(String::new, js_string);
         let segments = match split_command(&command) {
             Ok(s) => s,
             Err(reason) => return Verdict::Block(reason),
@@ -384,15 +567,31 @@ pub fn check_orchestrator(input: &HookInput, ctx: &OrchCtx) -> Verdict {
         let refused = segments.iter().find_map(|s| segment_reason(s));
 
         if let Some(refused) = &refused {
-            if segments.iter().flatten().any(|w| w.ends_with("config.yml") && is_root_config(ctx, &cwd, w)) {
+            if segments
+                .iter()
+                .flatten()
+                .any(|w| w.ends_with("config.yml") && is_root_config(ctx, &cwd, w))
+            {
                 return Verdict::Block(format!("{refused} {PROPOSE_HINT}"));
             }
 
             return Verdict::Block(refused.clone());
         }
 
-        let invocations: Vec<Vec<String>> = command_invocations(&command).into_iter().filter(|c| matches!(c.program.as_str(), "overbridge" | "ws")).map(|c| c.args).collect();
-        let v = native::verdict(&invocations, &Policy { mode: ctx.native, allow: &ctx.native_allow, who: Who::Orchestrator, loaded: ctx.native_loaded });
+        let invocations: Vec<Vec<String>> = command_invocations(&command)
+            .into_iter()
+            .filter(|c| matches!(c.program.as_str(), "overbridge" | "ws"))
+            .map(|c| c.args)
+            .collect();
+        let v = native::verdict(
+            &invocations,
+            &Policy {
+                mode: ctx.native,
+                allow: &ctx.native_allow,
+                who: Who::Orchestrator,
+                loaded: ctx.native_loaded,
+            },
+        );
 
         return match (v.block, v.advice) {
             (Some(b), _) => Verdict::Block(b),
@@ -408,14 +607,20 @@ pub fn check_orchestrator(input: &HookInput, ctx: &OrchCtx) -> Verdict {
     }
 
     if writes && target.is_some_and(|t| is_root_config(ctx, &cwd, t)) {
-        return Verdict::Block(format!("{} {PROPOSE_HINT}", blocked(&format!("the {tool} tool"))));
+        return Verdict::Block(format!(
+            "{} {PROPOSE_HINT}",
+            blocked(&format!("the {tool} tool"))
+        ));
     }
 
     if ALLOWED_TOOLS.contains(&tool) || MCP_READ.find(tool).is_some() || own_tool(tool) {
         return Verdict::Allow;
     }
 
-    Verdict::Block(blocked(&format!("the {} tool", if tool.is_empty() { "unnamed" } else { tool })))
+    Verdict::Block(blocked(&format!(
+        "the {} tool",
+        if tool.is_empty() { "unnamed" } else { tool }
+    )))
 }
 
 /// JavaScript's `String(value)` for a JSON value.
