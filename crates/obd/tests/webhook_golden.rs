@@ -1,5 +1,5 @@
-//! Parity with the TypeScript receiver: `proto/fixtures/webhook/cases.json` is recorded from `src/webhook.ts` by
-//! `tools/record-webhook-fixtures.ts` (`test/webhook-fixtures.test.ts` fails when it drifts), so every expected value here is one
+//! Parity with the TypeScript receiver: `proto/fixtures/webhook/cases.json` was recorded from `src/webhook.ts`,
+//! then frozen and edited by hand with the Rust rule, so every expected value here is one
 //! the TS code produced.
 #![allow(
     clippy::expect_used,

@@ -1,6 +1,5 @@
-//! Parity with the TypeScript CPU priority pass: `proto/fixtures/priority/cases.json` is recorded from `src/cpu-priority.ts`,
-//! `src/cpu-priority-run.ts` and `src/check-priority.ts` by `tools/record-priority-fixtures.ts` (`test/priority-fixtures.test.ts`
-//! fails when it drifts), so every expected value here is one the TS pass produced.
+//! Parity with the TypeScript CPU priority pass: `proto/fixtures/priority/cases.json` was recorded from `src/cpu-priority.ts`,
+//! `src/cpu-priority-run.ts` and `src/check-priority.ts`, then frozen and edited by hand with the Rust rule, so every expected value here is one the TS pass produced.
 #![allow(
     clippy::expect_used,
     clippy::indexing_slicing,

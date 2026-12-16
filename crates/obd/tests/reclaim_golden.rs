@@ -1,5 +1,5 @@
-//! Parity with the TypeScript reclaimer: `proto/fixtures/reclaim/cases.json` is recorded from `src/reclaim.ts` and `src/pressure.ts` by
-//! `tools/record-reclaim-fixtures.ts` (`test/reclaim-fixtures.test.ts` fails when it drifts), so every expected value here is one the TS
+//! Parity with the TypeScript reclaimer: `proto/fixtures/reclaim/cases.json` was recorded from `src/reclaim.ts` and `src/pressure.ts`,
+//! then frozen and edited by hand with the Rust rule, so every expected value here is one the TS
 //! planners produced.
 #![allow(
     clippy::expect_used,

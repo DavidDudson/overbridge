@@ -1,5 +1,5 @@
-//! The Rust port must answer what the TypeScript `overbridge gh` answers. The fixtures are recorded from the TS code by
-//! `bun tools/record-gh-bulk-fixtures.ts`: GraphQL replies parsed, and whole commands (queries sent, replies, output).
+//! The Rust port must answer what the TypeScript `overbridge gh` answers. The fixtures were recorded from the TS code and are now frozen,
+//! edited by hand: GraphQL replies parsed, and whole commands (queries sent, replies, output).
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,

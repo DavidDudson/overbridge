@@ -1,5 +1,5 @@
-//! Parity with the TypeScript reap pass: `proto/fixtures/reap/cases.json` is recorded from `src/reap.ts` by
-//! `tools/record-reap-fixtures.ts` (`test/reap-fixtures.test.ts` fails when it drifts), so every expected value here is one
+//! Parity with the TypeScript reap pass: `proto/fixtures/reap/cases.json` was recorded from `src/reap.ts`,
+//! then frozen and edited by hand with the Rust rule, so every expected value here is one
 //! the TS pass produced.
 #![allow(
     clippy::expect_used,

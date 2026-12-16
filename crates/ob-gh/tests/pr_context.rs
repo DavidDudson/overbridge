@@ -1,5 +1,5 @@
-//! PR context: replies parsed and statuses computed as the TypeScript code does (fixtures recorded by
-//! `bun tools/record-pr-context-fixtures.ts`), and the store's behaviour with a scripted GitHub and a hand-moved clock.
+//! PR context: replies parsed and statuses computed as the TypeScript code does (fixtures recorded from it,
+//! now frozen and edited by hand), and the store's behaviour with a scripted GitHub and a hand-moved clock.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,

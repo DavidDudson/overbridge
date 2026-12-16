@@ -1,5 +1,5 @@
-//! The PR list probes and refresh: replies judged as the TypeScript code does (fixtures recorded by
-//! `bun tools/record-prlist-fixtures.ts`), and the refresh decisions and route with a scripted GitHub and a hand-moved clock.
+//! The PR list probes and refresh: replies judged as the TypeScript code does (fixtures recorded from it,
+//! now frozen and edited by hand), and the refresh decisions and route with a scripted GitHub and a hand-moved clock.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,

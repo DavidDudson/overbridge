@@ -1,6 +1,5 @@
-//! Parity with the TypeScript removal rules: `proto/fixtures/sweep/cases.json` is recorded from `src/merge-sweep.ts`,
-//! `src/auto-remove.ts` and `src/review-env.ts` by `tools/record-sweep-fixtures.ts` (`test/sweep-fixtures.test.ts` fails when it
-//! drifts), so every expected value here is one the TypeScript rules produced.
+//! Parity with the TypeScript removal rules: `proto/fixtures/sweep/cases.json` was recorded from `src/merge-sweep.ts`,
+//! `src/auto-remove.ts` and `src/review-env.ts`, then frozen and edited by hand with the Rust rule, so every expected value here is one the TypeScript rules produced.
 #![allow(
     clippy::expect_used,
     clippy::indexing_slicing,

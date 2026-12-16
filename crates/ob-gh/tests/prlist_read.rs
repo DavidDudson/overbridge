@@ -1,5 +1,5 @@
-//! The full read of the PR lists: rows built as the TypeScript code builds them (fixtures recorded by
-//! `bun tools/record-prlist-fixtures.ts`, compared as serialized text so key order counts), and the read's calls and retries with a scripted GitHub.
+//! The full read of the PR lists: rows built as the TypeScript code builds them (fixtures recorded from it, now frozen and edited by hand,
+//! compared as serialized text so key order counts), and the read's calls and retries with a scripted GitHub.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
