@@ -162,14 +162,6 @@ icebox:
 # Absolute, ~/ or relative to the root. Root config.yml only; a repo's overbridge.yml cannot set it. See the README's tmux note.
 # tmux-conf: ~/.config/overbridge/tmux.conf
 
-# The Rust port, per surface: off (TypeScript only; every surface defaults to on) | shadow (both run, Rust's answer is compared and dropped) | on.
-# Root config.yml only; a repo's overbridge.yml cannot set it. OVERBRIDGE_NO_RUST=1 forces TypeScript.
-# rust:
-#   hook: on
-#   mcp: on
-#   cli: on     # default: ported read-only commands run in Rust; off is the rollback
-#   server: on  # default: the obd daemon fronts the TS server; off is the rollback
-
 # Key bindings: a key a pane does not bind itself (sidebar, tickets, prs) runs a command or types a text into an agent.
 # Root config.yml only. `prompt` asks for a line first ($OVERBRIDGE_INPUT for run, appended to send); `to` sends to an
 # orchestration tab instead of the row's own workspace. `overbridge config check` refuses a key the pane already uses.

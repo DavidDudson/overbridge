@@ -1,4 +1,4 @@
-//! `ob-hook guard` as a process: the exit code, what it says, and the files it leaves; agy answers in its own shape and the kill switch never unchecks a call.
+//! `ob-hook guard` as a process: the exit code, what it says, and the files it leaves; agy answers in its own shape.
 
 #![allow(
     clippy::unwrap_used,
@@ -291,15 +291,4 @@ fn agy_calls_it_cannot_allow_are_denied(
     w.call(&["--agy"], &agy_call(&w.root, tool, &args), &[])
         .success()
         .stdout(want);
-}
-
-#[test]
-fn the_kill_switch_never_unchecks_a_call() {
-    let w = World::new();
-    let mut input = read(&w.root, "Read");
-
-    input["tool_input"] = json!({ "file_path": w.root.join("ws2/a.ts") });
-
-    w.call(&["--record"], &input, &[("OVERBRIDGE_NO_RUST", "1")])
-        .code(2);
 }
