@@ -2,8 +2,8 @@
 //! and each workspace's links, writes the lines by rename (or to stdout with `--out -`), and for a full export by hand records
 //! `<meta>/export/status.json` so the live export's reader sees it.
 
-use std::io::Read;
-use std::os::unix::fs::DirBuilderExt;
+use std::io::Read as _;
+use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;

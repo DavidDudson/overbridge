@@ -475,7 +475,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use std::cell::{Cell, RefCell};
-    use std::os::unix::process::{CommandExt, ExitStatusExt};
+    use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
     use std::path::PathBuf;
     use std::process::Command;
 
