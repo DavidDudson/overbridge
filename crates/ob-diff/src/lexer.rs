@@ -10,11 +10,14 @@ use crate::patterns::Patterns;
 /// Picks one of the crate's compiled patterns out of the set.
 pub(crate) type Re = fn(&Patterns) -> &Regex;
 
+/// The comment forms a language has besides the line comment.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Comments {
+    Line,
+    Block,
+}
+
 /// Per-language lexing rules.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent switches of the language table, one per rule family"
-)]
 pub(crate) struct Lang {
     /// A trimmed line that is only a comment.
     pub(crate) comment: Re,
@@ -28,11 +31,16 @@ pub(crate) struct Lang {
     pub(crate) quotes: bool,
     /// A trailing `;` is optional.
     pub(crate) semicolons: bool,
-    /// C-style block comments, whose continuation lines start with `*`.
-    pub(crate) block: bool,
+    /// Whether C-style block comments, whose continuation lines start with `*`, exist.
+    pub(crate) comments: Comments,
 }
 
 impl Lang {
+    /// Whether the language has C-style block comments.
+    pub(crate) const fn block(&self) -> bool {
+        matches!(self.comments, Comments::Block)
+    }
+
     /// The line-comment pattern of the language.
     pub(crate) fn comment<'p>(&self, pred: &'p Patterns) -> &'p Regex {
         (self.comment)(pred)
@@ -56,7 +64,7 @@ static JS: Lang = Lang {
     indent: false,
     quotes: true,
     semicolons: true,
-    block: true,
+    comments: Comments::Block,
 };
 static PY: Lang = Lang {
     comment: |pred| &pred.hash_comment,
@@ -65,7 +73,7 @@ static PY: Lang = Lang {
     indent: true,
     quotes: true,
     semicolons: false,
-    block: false,
+    comments: Comments::Line,
 };
 static RUST: Lang = Lang {
     comment: |pred| &pred.double_slash,
@@ -74,7 +82,7 @@ static RUST: Lang = Lang {
     indent: false,
     quotes: false,
     semicolons: false,
-    block: false,
+    comments: Comments::Line,
 };
 static GO: Lang = Lang {
     comment: |pred| &pred.double_slash,
@@ -83,7 +91,7 @@ static GO: Lang = Lang {
     indent: false,
     quotes: false,
     semicolons: false,
-    block: false,
+    comments: Comments::Line,
 };
 static JVM: Lang = Lang {
     comment: |pred| &pred.slash_comment,
@@ -92,7 +100,7 @@ static JVM: Lang = Lang {
     indent: false,
     quotes: false,
     semicolons: false,
-    block: true,
+    comments: Comments::Block,
 };
 static CONFIG: Lang = Lang {
     comment: |pred| &pred.slash_comment,
@@ -101,7 +109,7 @@ static CONFIG: Lang = Lang {
     indent: false,
     quotes: false,
     semicolons: false,
-    block: true,
+    comments: Comments::Block,
 };
 static HASH: Lang = Lang {
     comment: |pred| &pred.hash_comment,
@@ -110,7 +118,7 @@ static HASH: Lang = Lang {
     indent: false,
     quotes: false,
     semicolons: false,
-    block: false,
+    comments: Comments::Line,
 };
 static HASH_INDENT: Lang = Lang {
     comment: |pred| &pred.hash_comment,
@@ -119,7 +127,7 @@ static HASH_INDENT: Lang = Lang {
     indent: true,
     quotes: false,
     semicolons: false,
-    block: false,
+    comments: Comments::Line,
 };
 static PLAIN: Lang = Lang {
     comment: |pred| &pred.never,
@@ -128,7 +136,7 @@ static PLAIN: Lang = Lang {
     indent: false,
     quotes: false,
     semicolons: false,
-    block: false,
+    comments: Comments::Line,
 };
 /// Unknown files: whitespace at the start of a line may matter, nothing is a comment.
 static UNKNOWN: Lang = Lang {
@@ -138,7 +146,7 @@ static UNKNOWN: Lang = Lang {
     indent: true,
     quotes: false,
     semicolons: false,
-    block: false,
+    comments: Comments::Line,
 };
 
 pub(crate) fn lang_of(path: &str) -> &'static Lang {
@@ -182,11 +190,9 @@ const LOCKFILES: [&str; 14] = [
 fn is_lockfile(path: &str) -> bool {
     let base = path.rsplit('/').next().unwrap_or(path).to_lowercase();
 
-    #[expect(
-        clippy::case_sensitive_file_extension_comparisons,
-        reason = "the name is lowercased above"
-    )]
-    let lock = base.ends_with(".lock");
+    let lock = std::path::Path::new(&base)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("lock"));
 
     lock || LOCKFILES.contains(&base.as_str())
 }
@@ -492,7 +498,7 @@ fn comment_only(pred: &Patterns, line: &str, lang: &Lang) -> bool {
         return false;
     }
 
-    if lang.block {
+    if lang.block() {
         if let Some(rest) = ticket.strip_prefix("*/") {
             ticket = trim(rest).to_owned();
         }
@@ -541,10 +547,10 @@ pub(crate) fn only_comments(
     let opens = real.iter().filter(|left| left.contains("/*")).count();
     let closes = real.iter().filter(|left| left.contains("*/")).count();
 
-    if lang.block && opens != closes {
+    if lang.block() && opens != closes {
         return false;
     }
-    let star_ok = lang.block
+    let star_ok = lang.block()
         && (in_block_comment(before) || real.iter().any(|left| trim(left).starts_with("/*")));
 
     real.iter().all(|left| {
