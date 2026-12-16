@@ -19,7 +19,7 @@ import { defaultExportPath, type ExportMode, exportArgs, exportStatusFile, newes
 import { historyDir } from "./history";
 import { linksDir } from "./stats-links";
 import { readState, withState } from "./state";
-import { isRelevant, obdOwnsReceiver, startWebhooks } from "./webhook-run";
+import { isRelevant, startWebhooks } from "./webhook-run";
 import { WATCH_TICK_MS } from "./watch-trigger";
 import { claimSweep } from "./sweep-trigger";
 import { PRIORITY_PASS_MS } from "./cpu-priority-run";
@@ -40,7 +40,7 @@ import { type PrListCache, type PrListKind, readPrList } from "./prlist-data";
 import { cachedClaimedPrs, prefetchFor, slugsOfWorkspace } from "./server-prs";
 import { GhBulk, type GhBulkPolicy } from "./gh-bulk";
 import { type GhReply, type GhRequest, requestProblem, runGhRequest } from "./gh-bulk-api";
-import { defaultGhBulkConfig, loadRootLayers, type RustMode } from "./project-config";
+import { defaultGhBulkConfig, loadRootLayers } from "./project-config";
 import { ghRun } from "./pr-batch";
 import { fetchLogs, type LogsReply, type LogsRequest, parseLogsRequest } from "./ci-logs";
 import { serverLogsDeps } from "./ci-logs-run";
@@ -757,15 +757,6 @@ export const workerCall = <T, Message extends object>(file: string, message: Mes
     pick: (r) => r.value as T | undefined,
   });
 
-/** `rust.server` from the root config; `off` when it cannot be read, so a broken config keeps the TS server on its own socket. */
-function serverRustMode(): RustMode {
-  try {
-    return loadRootLayers().rust.server;
-  } catch {
-    return "off";
-  }
-}
-
 /** `overbridge serve`: runs until idle, killed, its code is removed, or a client of a newer version calls. */
 export async function serve(): Promise<void> {
   mkdirSync(metaDir(), { recursive: true });
@@ -777,7 +768,7 @@ export async function serve(): Promise<void> {
   };
 
   // behind obd this server serves under server-ts.*, and obd owns server.sock and server.pid
-  const stem = serveStem(serverRustMode());
+  const stem = serveStem();
   const behindObd = stem === UPSTREAM_STEM;
   const pid = pidFile(stem);
 
@@ -1039,8 +1030,8 @@ export async function serve(): Promise<void> {
   const rootLayers = loadRootLayers();
   const watchCfg = rootLayers.watch;
 
-  // webhooks follow the watch: with it off there is nothing to wake; with rust.server on, obd binds the port instead
-  const webhooks = startWebhooks(watchCfg.enabled && !obdOwnsReceiver(behindObd, rootLayers.rust) ? watchCfg.webhooks : { ...watchCfg.webhooks, enabled: false }, {
+  // webhooks follow the watch: with it off there is nothing to wake; behind obd, obd binds the port instead
+  const webhooks = startWebhooks(watchCfg.enabled && !behindObd ? watchCfg.webhooks : { ...watchCfg.webhooks, enabled: false }, {
     invalidate: (repo, numbers) => {
       ghBulk.invalidate(repo, numbers.length ? numbers : undefined);
       contextStore.invalidate(repo, numbers.length ? numbers : undefined);

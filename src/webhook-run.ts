@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isJsonObject, parseJson } from "./json";
 import { metaDir } from "./paths";
-import type { RustConfig, WebhookConfig } from "./project-config";
+import type { WebhookConfig } from "./project-config";
 import { runAsync } from "./util";
 import { appendHint } from "./watch-hints";
 import { DeliveryRing, handleDelivery, WakeBatcher, type WebhookHint } from "./webhook";
@@ -19,9 +19,6 @@ export const SECRET_COMMAND_MS = 10_000;
 export const SECRET_RETRY_MS = 30_000;
 
 export const deliveriesPath = () => join(metaDir(), "webhook-deliveries.json");
-
-/** Whether obd binds the receiver's port: this server runs behind it and `rust.server` is `on` (`shadow` cannot, two listeners cannot share a port). `off` is the rollback. */
-export const obdOwnsReceiver = (behindObd: boolean, rust: Pick<RustConfig, "server">): boolean => behindObd && rust.server === "on";
 
 /** Whether a delivery for `repo` concerns anything watched: a repo with a listed PR, or an owner named in `github-orgs`. */
 export function isRelevant(repo: string, listedRepos: ReadonlySet<string>, orgs: readonly string[]): boolean {

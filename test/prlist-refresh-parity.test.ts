@@ -67,7 +67,6 @@ test("prs and reviews refresh write the caches, the notification state and the l
         PATH: `${join(fixture, "bin")}:${process.env.PATH}`,
         OVERBRIDGE_ROOT: root,
         OVERBRIDGE_NAME: "",
-        OVERBRIDGE_RUST_CLI: "off",
         GH_CONFIG_DIR: join(dir, "gh"),
         GH_TOKEN: undefined,
         GITHUB_TOKEN: undefined,
