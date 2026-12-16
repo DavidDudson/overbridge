@@ -11,8 +11,7 @@ import { Action, Keyset, resolve } from "../src/keys";
 import { VIEWS } from "../src/perf-views";
 import { WATCH_MARKER } from "../src/watch-turn";
 
-// eslint-disable-next-line no-control-regex -- stripping colour codes is the point
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+const strip = (s: string) => Bun.stripANSI(s);
 
 let meta: string;
 

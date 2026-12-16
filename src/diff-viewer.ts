@@ -5,7 +5,7 @@
  */
 import { type DiffView, headerLine, type Numstat } from "./diff-view";
 import type { SideRow } from "./focused-diff";
-import { dim, fit, inverse, stripControl, textWidth } from "./term";
+import { dim, fit, inverse, isUnsafeCode, stripControl, textWidth } from "./term";
 import { paintSegs, type Seg, wordSegments, type WordPair } from "./word-diff";
 
 const ESC = "\x1b";
@@ -51,9 +51,7 @@ export function widths(columns: number, layout: ViewerLayout = ViewerLayout.Spli
 /** Colour and weight only: no conceal, reverse or blink, so a file cannot hide or fake diff content. */
 const SGR = "\\x1b\\[(?:(?:0|1|2|3|4|22|23|24|27|3[0-79]|4[0-79]|9[0-7]|10[0-7]|[34]8;5;\\d{1,3}|[34]8;2;\\d{1,3};\\d{1,3};\\d{1,3})(?:;|(?=m)))*m";
 
-/** Control characters (C0 but tab and newline, DEL, C1) and bidi or line-separator characters that reorder or break a line. */
-// eslint-disable-next-line no-control-regex -- the control characters are what is being removed
-const UNSAFE = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+const unsafe = (ch: string): boolean => isUnsafeCode(ch.codePointAt(0)!);
 
 /**
  * Text that came from a changed file or a tool, made safe to write to the terminal: the colour sequences above stay, and
@@ -61,7 +59,7 @@ const UNSAFE = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a
  * A dropped escape leaves its parameters behind as inert, visible text, so nothing after it is lost.
  */
 export function sgrOnly(text: string): string {
-  return text.replace(new RegExp(`(${SGR})|${UNSAFE.source}`, "gu"), (_m, colour: string | undefined) => colour ?? "");
+  return text.replace(new RegExp(`(${SGR})|[\\s\\S]`, "gu"), (ch, colour: string | undefined) => colour ?? (unsafe(ch) ? "" : ch));
 }
 
 /** `s` cut to `width` visible columns, colour sequences kept whole and not counted; a colour set before the cut is reset. Everything else unsafe is dropped. */
@@ -84,7 +82,7 @@ export function clipAnsi(s: string, width: number): string {
 
     const ch = String.fromCodePoint(s.codePointAt(i)!);
 
-    if (UNSAFE.test(ch)) {
+    if (unsafe(ch)) {
       i += ch.length;
       continue;
     }
@@ -295,7 +293,7 @@ function walkCells(s: string, each: (piece: string, isChar: boolean, col: number
     const ch = String.fromCodePoint(s.codePointAt(i)!);
     const w = textWidth(ch);
 
-    if (!UNSAFE.test(ch)) each(ch, true, w > 0 ? col : last, w);
+    if (!unsafe(ch)) each(ch, true, w > 0 ? col : last, w);
 
     if (w > 0) last = col;
 

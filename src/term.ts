@@ -29,8 +29,19 @@ export const isColor = (name: string): name is Color => Object.hasOwn(COLORS, na
 export const cell = (s: string, width: number): string => s + " ".repeat(Math.max(0, width - textWidth(s)));
 
 /** `s` without control characters, so API text cannot move the cursor or spoof a row on the tty. */
-// eslint-disable-next-line no-control-regex -- stripping control characters is the point
-export const stripControl = (s: string): string => s.replace(/[\u0000-\u001f\u007f-\u009f]/g, "");
+export const stripControl = (s: string): string => [...s].filter((c) => !isControlCode(c.codePointAt(0)!)).join("");
+
+/** Whether a code point is a C0 or C1 control character or DEL. */
+const isControlCode = (code: number): boolean => code <= 0x1f || (code >= 0x7f && code <= 0x9f);
+
+const BIDI_AND_SEPARATORS = new Set([0x61c, 0x200e, 0x200f, 0x2028, 0x2029]);
+
+/** Whether a code point is a control character other than tab and newline, or a bidi or line-separator character that reorders or breaks a line. */
+export const isUnsafeCode = (code: number): boolean =>
+  (isControlCode(code) && code !== 0x09 && code !== 0x0a) ||
+  BIDI_AND_SEPARATORS.has(code) ||
+  (code >= 0x202a && code <= 0x202e) ||
+  (code >= 0x2066 && code <= 0x2069);
 
 export const colorize = (s: string, color: Color) => `${ESC}[${COLORS[color]}m${s}${ESC}[0m`;
 

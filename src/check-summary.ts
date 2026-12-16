@@ -131,16 +131,13 @@ const HEADER = /^> nx run ([^\s:]+):([^\s:]+)(?::\S+)?(?:\s+\[(.*)\])?\s*$/;
 const FAILED_TASK = /^\s*-\s+([^\s:]+):([^\s:]+)\s*$/;
 
 // Nx emits no colour with static output, but a repo can force it on: strip it
-// eslint-disable-next-line no-control-regex
-const ANSI = /\x1b\[[0-9;]*m/g;
-
 /**
  * The tasks of an Nx static-output run: each `> nx run project:target [cache note]` header, the lines under it, and the
  * "Failed tasks" list at the end. A task has `cache: hit` when its header says it came from the cache, `miss` when it
  * ran. `durationMs` is not in this output, so it stays unset.
  */
 export function parseNxRun(output: string): NxRun {
-  const lines = output.replace(ANSI, "").split("\n");
+  const lines = Bun.stripANSI(output).split("\n");
   const blocks = new Map<string, string[]>();
   const rows = new Map<string, Row>();
   const failedTasks = new Set<string>();

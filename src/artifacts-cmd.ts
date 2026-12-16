@@ -12,8 +12,7 @@ const USAGE = `usage: overbridge artifacts ls [--ws name | --all] [--kind k] [--
        overbridge artifacts viewer [--ws name | --all] [--id id]
 kinds: ${ARTIFACT_KINDS.join(", ")}`;
 
-// eslint-disable-next-line no-control-regex -- stripping colour codes is the point
-const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+const plain = (s: string) => Bun.stripANSI(s);
 
 /** `ws` when it is a workspace name or the orchestrator, so a `--ws ../..` never reaches the file system. */
 function checkedWs(ws: string | undefined): string | undefined {

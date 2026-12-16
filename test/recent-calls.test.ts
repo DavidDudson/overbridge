@@ -3,8 +3,7 @@ import { CALL_OPEN_MAX_MS, CallTool, recentCalls, renderCalls, callTotals } from
 import { claudeRecord, type ClaudeRecord, type HistoryRecord, type HistoryStore } from "../src/history";
 import { filterCalls } from "../src/call-filter";
 
-// eslint-disable-next-line no-control-regex -- stripping colour codes is the point
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+const strip = (s: string) => Bun.stripANSI(s);
 
 const storeOf = (byWs: Record<string, HistoryRecord[]>): HistoryStore => ({
   append: () => {},

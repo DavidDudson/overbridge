@@ -11,8 +11,7 @@ import { gapMsFor, limitsView, machineView, readSeries, SERIES_BUCKETS, usageRow
 const MIN = 60_000;
 const GAP = gapMsFor(60);
 
-// eslint-disable-next-line no-control-regex -- stripping colour codes is the point
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+const strip = (s: string) => Bun.stripANSI(s);
 
 const withStore = (fill: (store: ReturnType<typeof fileStore>) => void) => {
   const dir = mkdtempSync(join(tmpdir(), "perf-usage-"));
