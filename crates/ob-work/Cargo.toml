@@ -20,6 +20,7 @@ ob-gh = { path = "../ob-gh" }
 ob-spawn = { path = "../ob-spawn" }
 regex.workspace = true
 regress.workspace = true
+rustix.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 tokio.workspace = true

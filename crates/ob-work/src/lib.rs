@@ -10,6 +10,7 @@ use ob_cli::Env;
 use ob_cli::GitCli;
 
 pub mod ahead;
+mod app;
 pub mod gh;
 pub mod git;
 pub mod phase;
@@ -25,6 +26,7 @@ pub use skills::run as skills_lint;
 /// The commands served here, as the leading words `ob` routes on.
 pub const ROUTES: &[&[&str]] = &[
     &["gh"],
+    &["app"],
     &["whoami"],
     &["phase"],
     &["ahead"],
@@ -88,6 +90,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
     match words.as_slice() {
         ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
+        ["app", rest @ ..] => app::run(env, &app::System, rest, io),
         ["whoami"] => whoami::run(env, io),
         ["silence", rest @ ..] => silence::run(env, server, rest, io),
         ["init", rest @ ..] => registry::init(env, rest, io),

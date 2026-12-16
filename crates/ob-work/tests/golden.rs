@@ -116,6 +116,10 @@ const CASES: &[(&[&str], &str)] = &[
     (&["ahead"], "ahead.txt"),
     (&["ahead", "--json"], "ahead-json.txt"),
     (&["prereqs"], "prereqs.txt"),
+    (&["app"], "app-list.txt"),
+    (&["app", "web", "status"], "app-web.txt"),
+    (&["app", "db"], "app-db.txt"),
+    (&["app", "web", "log"], "app-log.txt"),
     (
         &[
             "skill",
