@@ -144,7 +144,7 @@ pub trait WatchRepos {
     /// The layers of the stack `branch` is in, bottom to top, when it has more than one.
     fn stack_layers(&self, repo: &str, branch: &str) -> Option<Vec<StackLayer>>;
     /// The workspace holding `branch` (or its PR) of `repo`, any layer of any stack.
-    fn holder(&self, repo: &str, branch: &str, pr: u64) -> Option<String>;
+    fn holder(&self, repo: &str, branch: &str, pr: u64) -> Result<Option<String>, String>;
 }
 
 /// What the watch does to a workspace.
@@ -336,8 +336,7 @@ impl<P: WatchPort> Tick<'_, P> {
             || self
                 .p
                 .holder(&entry.repo, &entry.branch, entry.pr)
-                .as_deref()
-                == Some(entry.ws.as_str())
+                .map_or(true, |owner| owner.as_deref() == Some(entry.ws.as_str()))
     }
 
     /// Watch every claimed PR of each workspace that has finished with its PRs open since the watch first ran. Only a PR on the
@@ -536,7 +535,15 @@ impl<P: WatchPort> Tick<'_, P> {
                     ));
                     continue;
                 };
-                let owner = self.p.holder(&repo, &branch, row.number);
+                let owner = match self.p.holder(&repo, &branch, row.number) {
+                    Ok(owner) => owner,
+                    Err(e) => {
+                        self.report
+                            .not_watched
+                            .push((key, format!("could not tell which workspace holds it: {e}")));
+                        continue;
+                    }
+                };
                 let held = owner.as_ref().and_then(|o| state.workspaces.get(o));
                 match (owner, held) {
                     (Some(owner), Some(held)) => base(repo, branch, owner, Some(held)),
@@ -721,7 +728,15 @@ impl<P: WatchPort> Tick<'_, P> {
             let owner = if w.is_some() {
                 None
             } else {
-                self.p.holder(&entry.repo, &entry.branch, entry.pr)
+                match self.p.holder(&entry.repo, &entry.branch, entry.pr) {
+                    Ok(owner) => owner,
+                    Err(e) => {
+                        self.p.log(&format!(
+                            "{key}: could not tell which workspace holds it: {e}"
+                        ));
+                        continue;
+                    }
+                }
             };
             // checkout refuses a PR another workspace holds, so recreating this one would fail on every retry
             if let Some(owner) = owner {

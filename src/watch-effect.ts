@@ -78,6 +78,7 @@ export function watchFacts() {
     githubOrgs: layers.githubOrgs,
     reviewsOn: layers.reviewEnv.enabled,
     wakesOn,
+    inSession,
     focused: inSession ? mux.currentTab() : undefined,
     workspaces,
     repos,

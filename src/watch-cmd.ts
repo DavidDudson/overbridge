@@ -97,10 +97,11 @@ export async function watchCommand(args: string[]): Promise<void> {
   // internal: the Rust daemon's tick asks for what it has no port for (JSON in on stdin, JSON out on stdout)
   if (sub === "effect" && rest.length === 1) {
     const text = await Bun.stdin.text();
-    // SAFETY: the Rust caller writes a JSON object; anything else throws below and prints as an error
-    const input = (text.trim() ? JSON.parse(text) : {}) as Record<string, unknown>;
 
     try {
+      // SAFETY: the Rust caller writes a JSON object; anything else fails in the effect and prints as an error
+      const input = (text.trim() ? JSON.parse(text) : {}) as Record<string, unknown>;
+
       return console.log(JSON.stringify({ ok: true, value: (await watchEffect(rest[0]!, input)) ?? null }));
     } catch (e) {
       return console.log(JSON.stringify({ ok: false, error: e instanceof Error ? e.message : String(e) }));

@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_fs::{LockPolicy, SystemPace, UpdateError, read_json, update_json, write_atomic};
@@ -94,12 +94,16 @@ fn exec(rt: &Handle, argv: &[String], input: &str, ms: u64) -> Result<String, St
             .kill_on_drop(true)
             .spawn()
             .map_err(|e| format!("could not start {program}: {e}"))?;
-        if let Some(mut stdin) = child.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            // a child that exits before reading closes the pipe: its exit status says why
-            let _written = stdin.write_all(input.as_bytes()).await;
-        }
-        let out = tokio::time::timeout(Duration::from_millis(ms), child.wait_with_output())
+        let stdin = child.stdin.take();
+        let run = async {
+            if let Some(mut stdin) = stdin {
+                use tokio::io::AsyncWriteExt;
+                // a child that exits before reading closes the pipe: its exit status says why
+                let _written = stdin.write_all(input.as_bytes()).await;
+            }
+            child.wait_with_output().await
+        };
+        let out = tokio::time::timeout(Duration::from_millis(ms), run)
             .await
             .map_err(|_| format!("{program} took longer than {}s", ms / 1000))?
             .map_err(|e| e.to_string())?;
@@ -157,6 +161,7 @@ pub struct Facts {
     watch: Value,
     github_orgs: Vec<String>,
     reviews_on: bool,
+    in_session: bool,
     focused: Option<String>,
     workspaces: BTreeMap<String, WsFacts>,
     repos: BTreeMap<String, Option<String>>,
@@ -367,14 +372,13 @@ impl WatchRepos for Port<'_> {
                     .collect()
             })
     }
-    fn holder(&self, repo: &str, branch: &str, pr: u64) -> Option<String> {
+    fn holder(&self, repo: &str, branch: &str, pr: u64) -> Result<Option<String>, String> {
         self.effect(
             "holder",
             &json!({ "repo": repo, "branch": branch, "pr": pr }),
             READ_MS,
         )
-        .ok()
-        .and_then(|v| v.as_str().map(str::to_owned))
+        .map(|v| v.as_str().map(str::to_owned))
     }
 }
 
@@ -507,7 +511,19 @@ fn take_flight(run: &WatchRunner) -> bool {
             }))
         },
     )
-    .unwrap_or(false)
+    .unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "watch: could not take the tick");
+        false
+    })
+}
+
+/// Holds the tick for its scope: a panic still lets go of `State.watchPid`.
+struct Flight<'a>(&'a WatchRunner);
+
+impl Drop for Flight<'_> {
+    fn drop(&mut self) {
+        release_flight(self.0);
+    }
 }
 
 fn release_flight(run: &WatchRunner) {
@@ -526,22 +542,32 @@ fn release_flight(run: &WatchRunner) {
 }
 
 /// One beat of the watch (`runWatchTick`): when the interval has come, take the tick, run the extras the TS side still owns,
-/// the PR tick, then the blockers and the review environments. `None` when it was not due or another process holds it.
-pub fn beat(run: &WatchRunner, rt: &Handle, first: bool) -> Option<WatchReport> {
+/// the PR tick, then the blockers and the review environments. `Skipped` when it was not due or another process holds it.
+pub fn beat(run: &WatchRunner, rt: &Handle, first: bool) -> Beat {
     let interval = if first {
         WATCH_STARTUP_MS
     } else {
         WATCH_TICK_MS
     };
     if !claim(run, epoch_ms(), interval) || !take_flight(run) {
-        return None;
+        return Beat::Skipped;
     }
-    let report = tick(run, rt);
-    release_flight(run);
-    report
+    let _flight = Flight(run);
+    tick(run, rt)
 }
 
-fn tick(run: &WatchRunner, rt: &Handle) -> Option<WatchReport> {
+/// How a beat ended.
+#[derive(Debug)]
+pub enum Beat {
+    /// Not due, held by another process, or nothing to watch.
+    Skipped,
+    /// The tick ran.
+    Ran(Box<WatchReport>),
+    /// The tick could not start: no snapshot, or no multiplexer session to act in.
+    Failed,
+}
+
+fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
     let mut port = Port {
         run,
         rt,
@@ -571,12 +597,18 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Option<WatchReport> {
                 error = e,
                 "watch: could not read the snapshot; no tick this beat"
             );
-            return None;
+            return Beat::Failed;
         }
+    }
+    if !port.facts.in_session {
+        tracing::warn!(
+            "watch: no multiplexer session, so nothing can be typed or removed; no tick this beat"
+        );
+        return Beat::Failed;
     }
     let enabled = port.config().enabled;
     if !enabled && !port.facts.reviews_on {
-        return None;
+        return Beat::Skipped;
     }
     let report = enabled.then(|| {
         let report = watch_tick(&mut port);
@@ -586,7 +618,21 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Option<WatchReport> {
     if let Err(e) = extra(&port, "post") {
         tracing::warn!(error = e, "watch: the post-tick extras failed");
     }
-    report
+    report.map_or(Beat::Skipped, |r| Beat::Ran(Box::new(r)))
+}
+
+/// A beat running longer than this is wedged: the marker stops, so the sidebars' tick takes over.
+const WEDGED_MS: u64 = 600_000;
+/// Failed beats in a row after which the daemon hands the watch back.
+const MAX_FAILED_BEATS: u32 = 3;
+
+/// Clears the busy flag when the beat ends, even by a panic.
+struct Busy(Arc<AtomicBool>);
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
 }
 
 /// The daemon's watch timer: polls often, ticks when due, and never two at once.
@@ -595,6 +641,8 @@ pub struct WatchTimer {
     run: WatchRunner,
     busy: Arc<AtomicBool>,
     started: Arc<AtomicBool>,
+    failed: Arc<AtomicU32>,
+    began: Arc<AtomicU64>,
 }
 
 impl WatchTimer {
@@ -605,31 +653,57 @@ impl WatchTimer {
             run,
             busy: Arc::new(AtomicBool::new(false)),
             started: Arc::new(AtomicBool::new(false)),
+            failed: Arc::new(AtomicU32::new(0)),
+            began: Arc::new(AtomicU64::new(0)),
         }
     }
 
-    /// Keep the marker fresh, and start a beat on a blocking thread unless the last one is still running.
+    /// Keep the marker fresh while the watch works, and start a beat on a blocking thread unless the last one is still running.
+    /// Failing or wedged beats stop the marker, so a sidebar's tick takes the watch back.
     pub fn poll(&self) {
-        write_marker(&self.run.meta, self.run.pid, epoch_ms());
+        let now = epoch_ms();
+        let began = self.began.load(Ordering::Acquire);
+        let wedged = began != 0 && now.saturating_sub(began) > WEDGED_MS;
+        if self.failed.load(Ordering::Acquire) < MAX_FAILED_BEATS && !wedged {
+            write_marker(&self.run.meta, self.run.pid, now);
+        }
         if self.busy.swap(true, Ordering::AcqRel) {
             return;
         }
         let run = self.run.clone();
-        let (busy, started) = (Arc::clone(&self.busy), Arc::clone(&self.started));
+        let busy = Busy(Arc::clone(&self.busy));
+        let (started, failed, began) = (
+            Arc::clone(&self.started),
+            Arc::clone(&self.failed),
+            Arc::clone(&self.began),
+        );
         let rt = Handle::current();
         tokio::task::spawn_blocking(move || {
+            let _busy = busy;
+            began.store(now, Ordering::Release);
             let first = !started.swap(true, Ordering::AcqRel);
-            if let Some(report) = beat(&run, &rt, first) {
-                tracing::info!(
-                    enrolled = report.enrolled.len(),
-                    fired = report.fired.len(),
-                    removed = report.removed.len(),
-                    dropped = report.dropped.len(),
-                    nudged = report.nudge.nudged.len(),
-                    "watch tick"
-                );
+            match beat(&run, &rt, first) {
+                Beat::Ran(report) => {
+                    failed.store(0, Ordering::Release);
+                    tracing::info!(
+                        enrolled = report.enrolled.len(),
+                        fired = report.fired.len(),
+                        removed = report.removed.len(),
+                        dropped = report.dropped.len(),
+                        nudged = report.nudge.nudged.len(),
+                        "watch tick"
+                    );
+                }
+                Beat::Failed => {
+                    if failed.fetch_add(1, Ordering::AcqRel) + 1 == MAX_FAILED_BEATS {
+                        tracing::warn!(
+                            "watch: {MAX_FAILED_BEATS} failed beats in a row; handing the watch back to the sidebars"
+                        );
+                    }
+                }
+                Beat::Skipped => {}
             }
-            busy.store(false, Ordering::Release);
+            began.store(0, Ordering::Release);
         });
     }
 
@@ -689,7 +763,7 @@ mod tests {
         let live = std::process::id();
         let (dir, run) = setup(&json!({ "version": 1, "workspaces": {}, "watchPid": live }));
 
-        assert!(beat(&run, rt().handle(), true).is_none());
+        assert!(matches!(beat(&run, rt().handle(), true), Beat::Skipped));
 
         assert_eq!(calls(dir.path()), Vec::<String>::new());
         assert_eq!(state_of(dir.path())["watchPid"], json!(live));
@@ -726,6 +800,62 @@ mod tests {
 
         assert_eq!((first, calls(dir.path()).len()), (2, 2));
         assert!(state_of(dir.path())["watchAt"].as_u64().is_some());
+    }
+
+    #[test]
+    fn the_facts_document_the_typescript_side_prints_reads_into_the_port() {
+        let doc = json!({
+            "watch": { "enabled": true, "bots": [] },
+            "inSession": true,
+            "focused": "ws1",
+            "workspaces": { "ws1": {
+                "agent": { "state": "done", "atMs": 5, "turnStartMs": 3 },
+                "cache": { "prsOpen": true, "merged": false, "title": "t" },
+                "hasAgentPane": true, "waitsOnChecks": true, "proposals": 2, "removing": false
+            } },
+            "repos": { "app": "acme/app" },
+            "stacks": {},
+        });
+        let facts: Facts = serde_json::from_value(doc).unwrap();
+        let ws = &facts.workspaces["ws1"];
+
+        assert_eq!(
+            (
+                facts.in_session,
+                facts.focused.as_deref(),
+                ws.agent.at_ms,
+                ws.agent.turn_start_ms,
+                ws.has_agent_pane,
+                ws.waits_on_checks,
+                ws.proposals,
+                ws.cache.prs_open,
+                facts.repos["app"].as_deref()
+            ),
+            (
+                true,
+                Some("ws1"),
+                Some(5),
+                Some(3),
+                true,
+                true,
+                2,
+                Some(true),
+                Some("acme/app")
+            )
+        );
+    }
+
+    #[test]
+    fn a_dropped_busy_flag_is_clear_even_after_a_panic() {
+        let flag = Arc::new(AtomicBool::new(true));
+        let held = Arc::clone(&flag);
+        let result = std::panic::catch_unwind(move || {
+            let _busy = Busy(held);
+            panic!("the beat failed");
+        });
+
+        assert!(result.is_err());
+        assert!(!flag.load(Ordering::Acquire));
     }
 
     #[test]

@@ -37,6 +37,7 @@ struct Fake {
     removed: Vec<String>,
     fail_delivery: Option<String>,
     red: BTreeMap<String, MainBreak>,
+    holder: Result<Option<String>, String>,
 }
 
 impl WatchStore for Fake {
@@ -108,8 +109,8 @@ impl WatchRepos for Fake {
     fn stack_layers(&self, _repo: &str, _branch: &str) -> Option<Vec<StackLayer>> {
         None
     }
-    fn holder(&self, _repo: &str, _branch: &str, _pr: u64) -> Option<String> {
-        None
+    fn holder(&self, _repo: &str, _branch: &str, _pr: u64) -> Result<Option<String>, String> {
+        self.holder.clone()
     }
 }
 
@@ -195,6 +196,7 @@ fn fake(state: State, rows: Vec<PrFacts>) -> Fake {
         removed: Vec::new(),
         fail_delivery: None,
         red: BTreeMap::new(),
+        holder: Ok(None),
     }
 }
 
@@ -233,6 +235,30 @@ fn an_agent_that_stopped_before_the_watch_began_is_only_watched_as_listed() {
         f.state.watching.as_ref().unwrap()["acme/app#7"].listed,
         Some(true)
     );
+}
+
+#[test]
+fn a_pr_is_not_enrolled_while_the_holder_lookup_fails() {
+    let mut f = fake(
+        state(json!({ "watchSince": T0 + 2 * HOUR })),
+        vec![row(
+            json!({ "number": 9, "branch": "feat/9-y", "url": "https://github.com/acme/app/pull/9" }),
+        )],
+    );
+    f.holder = Err("took longer than 60s".into());
+
+    let report = tick(&mut f);
+
+    assert_eq!(report.enrolled, Vec::<String>::new());
+    assert_eq!(
+        report.not_watched,
+        vec![(
+            "acme/app#9".to_owned(),
+            "could not tell which workspace holds it: took longer than 60s".to_owned()
+        )]
+    );
+    f.holder = Ok(None);
+    assert_eq!(tick(&mut f).enrolled, vec!["acme/app#9".to_owned()]);
 }
 
 #[test]
