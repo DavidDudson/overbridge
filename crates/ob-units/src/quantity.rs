@@ -24,24 +24,24 @@ impl ParseQuantityError {
 /// Declares a `u64` quantity: private field, saturating `+` and `-`, checked variants, `Sum`,
 /// `From<u64>`, `From<Self> for u64`, `Display` and `FromStr`. No `Deref`.
 macro_rules! quantity {
-    ($(#[$meta:meta])* $name:ident) => {
+    ($(#[$meta:meta])* $vis:vis $name:ident) => {
         $(#[$meta])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-        pub struct $name(u64);
+        $vis struct $name(u64);
 
         impl $name {
             /// The zero quantity.
-            pub const ZERO: Self = Self(0);
+            $vis const ZERO: Self = Self(0);
 
             /// `self + rhs`, or `None` on overflow.
             #[must_use]
-            pub const fn checked_add(self, rhs: Self) -> Option<Self> {
+            $vis const fn checked_add(self, rhs: Self) -> Option<Self> {
                 match self.0.checked_add(rhs.0) { Some(value) => Some(Self(value)), None => None }
             }
 
             /// `self - rhs`, or `None` when `rhs` is larger.
             #[must_use]
-            pub const fn checked_sub(self, rhs: Self) -> Option<Self> {
+            $vis const fn checked_sub(self, rhs: Self) -> Option<Self> {
                 match self.0.checked_sub(rhs.0) { Some(value) => Some(Self(value)), None => None }
             }
         }
@@ -79,26 +79,22 @@ macro_rules! quantity {
 
 quantity! {
     /// A size in bytes.
-    Bytes
+    pub Bytes
 }
 quantity! {
     /// A model token count.
-    Tokens
+    pub Tokens
 }
 quantity! {
     /// A number of items.
-    Count
+    pub Count
 }
 quantity! {
     /// A duration in milliseconds.
-    Millis
+    pub Millis
 }
 
 #[cfg(test)]
-#[expect(
-    unnameable_types,
-    reason = "the quantity declared here exists to test the macro expansion"
-)]
 mod tests {
     use ob_testkit::laws::{self, LawViolation};
 
@@ -106,7 +102,7 @@ mod tests {
 
     quantity! {
         /// Declared here to test the expansion on a fresh type.
-        Widgets
+        pub(crate) Widgets
     }
 
     #[test]

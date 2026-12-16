@@ -11,7 +11,5 @@ ob-mcp = 3
 ob-proto = 5
 ob-shellview = 1
 ob-turn = 7
-ob-units = 2          # Ratio::of: the one audited u64 to f64 cast
 obd-client = 2
-ob-ids = 1
 xtask = 1
