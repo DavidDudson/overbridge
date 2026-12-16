@@ -17,6 +17,8 @@ export interface PrListCache {
   signature?: string;
   /** When the rows were last read in full. */
   fullAt?: number;
+  /** Who `gh` is signed in as, for the reviews list: the login its read searched for, kept for a pane that must not ask `gh`. */
+  login?: string;
 }
 
 export const prListPath = (kind: PrListKind) => join(metaDir(), `prlist-${kind}.json`);

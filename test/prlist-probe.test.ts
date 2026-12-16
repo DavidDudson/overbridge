@@ -222,6 +222,15 @@ describe("refreshPrList", () => {
     expect(calls.at(-1)).toBe("detail");
   });
 
+  test("the reviews list keeps the login it searched for, so a pane reads it without asking gh; @prs has none", async () => {
+    const { runner } = github(() => [fullNode]);
+    expect(await refreshPrList("reviews", 1_000, runner)).toMatchObject({ login: "me" });
+    expect(readPrList("reviews").login).toBe("me");
+    expect((await refreshPrList("reviews", 2_000, runner)).login).toBe("me");
+    expect((await refreshPrList("reviews", 3_000, () => ({ ok: false, code: 1, stdout: "", stderr: "offline" }))).login).toBe("me");
+    expect((await refreshPrList("prs", 4_000, runner)).login).toBeUndefined();
+  });
+
   test("a changed probe, a forced refresh, or a failed last read reads in full", async () => {
     let updated = T1;
     const { runner, calls } = github(() => [{ ...fullNode, updatedAt: updated }]);

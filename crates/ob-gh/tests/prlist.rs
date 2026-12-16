@@ -230,6 +230,7 @@ fn read_cache(rows: Vec<Value>, signature: &str, full_ago: u64) -> PrListCache {
         error: None,
         signature: Some(signature.into()),
         full_at: Some(NOW - full_ago),
+        login: None,
     }
 }
 
@@ -408,6 +409,7 @@ async fn a_first_refresh_probes_reads_in_full_and_stamps_the_list() {
         error: None,
         signature: Some("S".into()),
         full_at: Some(NOW),
+        login: None,
     };
     assert_eq!(got, want);
     assert_eq!(deps.read_cache(PrListKind::Prs), want);
@@ -754,9 +756,16 @@ async fn reviews_probe_each_owner_and_size_the_read_by_its_count() {
             "read_full:[8, 50]:false"
         ]
     );
+    // the login the read searched for is kept with the list, for a pane that must not ask gh
+    assert_eq!(got.login.as_deref(), Some("me"));
+    assert_eq!(
+        deps.read_cache(PrListKind::Reviews).login.as_deref(),
+        Some("me")
+    );
     *fake.login.lock().unwrap() = Err("no token".into());
     let failed = refresh_prlist(&deps, PrListKind::Reviews, NOW + 1, false).await;
     assert_eq!(failed.error.as_deref(), Some("no token"));
+    assert_eq!(failed.login.as_deref(), Some("me"));
 }
 
 /// GraphQL points an hour: one point per probe, a refresh every 30 s, nothing else moving.
@@ -818,12 +827,13 @@ fn state_and_lists_round_trip_on_disk_in_the_shared_files() {
         error: None,
         signature: Some("S".into()),
         full_at: Some(4),
+        login: Some("me".into()),
     };
     write_prlist(dir.path(), PrListKind::Prs, &cache).unwrap();
     assert_eq!(read_prlist(dir.path(), PrListKind::Prs), cache);
     assert_eq!(
         std::fs::read_to_string(dir.path().join("prlist-prs.json")).unwrap(),
-        "{\n  \"at\": 5,\n  \"rows\": [\n    {\n      \"n\": 1\n    }\n  ],\n  \"signature\": \"S\",\n  \"fullAt\": 4\n}\n"
+        "{\n  \"at\": 5,\n  \"rows\": [\n    {\n      \"n\": 1\n    }\n  ],\n  \"signature\": \"S\",\n  \"fullAt\": 4,\n  \"login\": \"me\"\n}\n"
     );
 }
 

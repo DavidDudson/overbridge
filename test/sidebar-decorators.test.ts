@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DecorInput, DecorRecord } from "../src/decorators";
+import { type DecorInput, type DecorRecord, MIN_BADGE_COLS } from "../src/decorators";
 import { helpGroups } from "../src/help-keys";
 import type { DecoratorSpec } from "../src/project-config";
 import {
@@ -16,7 +16,6 @@ import {
   entryLines,
   gather,
   GROUP_KEY,
-  MIN_BADGE_COLS,
   renderSidebar,
   Section,
   type SidebarReaders,

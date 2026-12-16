@@ -28,7 +28,7 @@ pub(crate) const REVIEW_FIELDS: &str = r"
     ... on Bot { login }
     ... on Team { slug organization { login } }
   } } }
-  latestReviews(first: 20) { nodes { author { login } state submittedAt url } }
+  latestReviews(first: 20) { nodes { author { login } state submittedAt url commit { oid } } }
   comments(last: 30) { nodes { author { login } body createdAt url } }
   reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { author { login } } } } }
   commits(last: 1) { nodes { commit { statusCheckRollup {
@@ -194,7 +194,39 @@ pub fn row_from_node(node: &Value, me: &str) -> Value {
     if !direct {
         row.insert("via".into(), teams.join(", ").into());
     }
+    let reviews = reviews_of(node);
+    if !reviews.is_empty() {
+        row.insert("reviews".into(), Value::Array(reviews));
+    }
     Value::Object(row)
+}
+
+/// Each reviewer's latest review as a row keeps it: who, what they said, when, and the commit reviewed (for decorators).
+fn reviews_of(node: &Value) -> Vec<Value> {
+    nodes_of(node.get("latestReviews"))
+        .into_iter()
+        .map(|r| {
+            let mut review = Map::new();
+            review.insert(
+                "author".into(),
+                obj_of(r, "author")
+                    .and_then(|a| str_of(a, "login"))
+                    .unwrap_or("")
+                    .into(),
+            );
+            review.insert("state".into(), str_of(r, "state").unwrap_or("").into());
+            if let Some(at) = str_of(r, "submittedAt").filter(|s| !s.is_empty()) {
+                review.insert("submittedAt".into(), at.into());
+            }
+            if let Some(oid) = obj_of(r, "commit")
+                .and_then(|c| str_of(c, "oid"))
+                .filter(|s| !s.is_empty())
+            {
+                review.insert("commit".into(), oid.into());
+            }
+            Value::Object(review)
+        })
+        .collect()
 }
 
 /// Rows from one reply; a result that is not a PR with a number and a repository is skipped. A PR found by two searches is kept once by [`merge_rows`].
