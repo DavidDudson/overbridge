@@ -144,7 +144,7 @@ export function showDiffPanel(ws: string, deps: PaneDeps = defaultDeps()): strin
 
   if ((readDiffView(metaDir(), ws) ?? DEFAULT_VIEW).scope === "turn") return undefined;
 
-  return deps.mux.respawnPane(column.id, [...deps.self, "diff-pane", "--ws", ws]) ? undefined : "could not open the panel in the diff column";
+  return deps.mux.respawnPane(column.id, [...deps.self, "diff", "pane", "--ws", ws]) ? undefined : "could not open the panel in the diff column";
 }
 
 /**
@@ -267,14 +267,14 @@ export const FOLLOW_POLL_MS = 5_000;
 /** A viewer that exits sooner than this was not shown (no terminal): wait before looking again instead of spinning. */
 export const PAGER_MIN_MS = 200;
 
-/** Open the diff viewer (`overbridge diff-viewer`: a file list beside the scrolling side-by-side diff) as an overlay on the current tab. */
+/** Open the diff viewer (`overbridge diff viewer`: a file list beside the scrolling side-by-side diff) as an overlay on the current tab. */
 export function openDiffOverlay(ws: string, deps: PaneDeps = defaultDeps()): string | undefined {
   const opened = deps.mux.newPane({
     anchor: deps.mux.ownPaneId() ?? findPane(deps.mux.listPanes(), ws, "claude")?.id ?? "",
     direction: "right",
     title: overlayTitle(ws),
     cwd: terminalDir(ws),
-    command: [...deps.self, "diff-viewer", "--ws", ws],
+    command: [...deps.self, "diff", "viewer", "--ws", ws],
     closeOnExit: true,
     floating: true,
   });
@@ -323,7 +323,7 @@ export function emptyMessage(ws: string, view: DiffView): string {
  * `overbridge diff`: each claimed repo's changes since it left the default branch (committed and uncommitted), or with the turn
  * scope only what the agent's last turn changed, printed once. The focused mode (the default) prints the diff without its noise (see
  * `src/focused-diff.ts`); the full mode renders it inline with difftastic (else delta, else plain git). The tab's own diff column is
- * `overbridge diff-viewer`, which follows the changes; `sideBySide` renders the one-shot overlay text.
+ * `overbridge diff viewer`, which follows the changes; `sideBySide` renders the one-shot overlay text.
  */
 export function diff(ws: string, sideBySide = false, options: DiffOptions = { view: DEFAULT_VIEW, keep: new Set() }) {
   const view = options.view;

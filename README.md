@@ -2029,13 +2029,13 @@ second press within five seconds, and merges a stack atomically with `gh stack m
 (󰝥 stopped, 󰦖 starting, 󰗠 running, 󰀨 exited) and port, an editor button (`ide`), and the 󰆍 terminal / 󰢪 diff
 buttons. PR buttons are coloured by status: 󰘭 merged, 󰗠 mergeable (GitHub `CLEAN` or `HAS_HOOKS`: could be squash-merged now), 󰦖 pending (no conflict, but checks running or not `CLEAN`: review missing, behind, unstable), 󰀨 failing build or conflicts,
 󰍶 draft, 󰝥 closed. Every workspace tab opens with the diff already
-beside the agent (`overbridge diff-pane`: always the live diff viewer, inline with no file list, which follows the changes; `t` flips between the branch and a turn, `q` reads git again, and no key opens a prompt to dismiss); terminal opens a shell in
+beside the agent (`overbridge diff pane`: always the live diff viewer, inline with no file list, which follows the changes; `t` flips between the branch and a turn, `q` reads git again, and no key opens a prompt to dismiss); terminal opens a shell in
 the first repo, in a column to the agent's right, and a second press closes it. The diff button (`D`) always opens the diff viewer as an
-overlay (`overbridge diff-viewer`; a second press closes it, and so do `q` and Esc): a file list in the left quarter and, beside it, one
+overlay (`overbridge diff viewer`; a second press closes it, and so do `q` and Esc): a file list in the left quarter and, beside it, one
 side-by-side diff of every file that scrolls as a whole (`j`/`k`, the wheel, Space/`b`, `g`/`G`). The list only jumps: arrows or a click
 on a file move the diff to where that file starts, and scrolling moves the list's choice to the file in view. The header gives the files
 changed and the lines added (green) and deleted (red). While an agent works, each file it edits or deletes through a mod that runs
-`overbridge diff-focus <file>` (see `mods/compact-work`) makes every open viewer read git again and jump to it; `[` and `]` step back and forward through the
+`overbridge diff focus <file>` (see `mods/compact-work`) makes every open viewer read git again and jump to it; `[` and `]` step back and forward through the
 recent ones. `v` flips the focused and full views, `s` shows a summary (totals, each file's
 counts, why the focused view hides a file, and the files and lines before and after), `c` relaxes the context, and `t` flips between
 the whole branch and the last turn.
@@ -2050,13 +2050,13 @@ repo that holds most of the change, or in the folder of all the repos when no on
 VS Code, Zed and WebStorm, with that file's diff against how the turn found it, which is the nearest their command lines come to opening the diff panel. `d` opens the diff overlay, `f` focuses the diff column and `m`/`c` flip its mode and context.
 The prompt's first line is kept in `<meta>/turn/<ws>.ring.json` beside the turn's trees, never in the history. A tab opened before this layout keeps its old panes until it is reopened.
 
-**Targeted panel.** A mod's diff button (`overbridge diff-panel toggle --edit <id> --path <file> [--turn-at <ms>]` for one edit, `--turn-at <ms>` for one
+**Targeted panel.** A mod's diff button (`overbridge diff panel toggle --edit <id> --path <file> [--turn-at <ms>]` for one edit, `--turn-at <ms>` for one
 turn's change set) opens a panel in the tab's diff column in place of whatever it shows, even the branch scope (the column is respawned into
-`diff-pane`, which runs the viewer while a panel is open). An edit's panel shows only that call's hunk: the hook keeps each Edit, Write or MultiEdit's
+`diff pane`, which runs the viewer while a panel is open). An edit's panel shows only that call's hunk: the hook keeps each Edit, Write or MultiEdit's
 patch in `<meta>/diff-panel/<ws>.edits.jsonl` (the newest ~1 MB), and a file a shell command wrote, which has no patch, shows its change in the turn the
 button was on. A turn's panel diffs the tree recorded when its prompt was submitted against the tree recorded when it stopped
 (`<meta>/turn/<ws>.ring.json`, the last 20 turns, so an older turn's button still shows that turn), not the worktree now. Esc or `q`, the same button
-again, `overbridge diff-panel close`, or 30 seconds with no key closes it; the view it covered comes back as it was (the panel never writes the diff view
+again, `overbridge diff panel close`, or 30 seconds with no key closes it; the view it covered comes back as it was (the panel never writes the diff view
 or diff-focus files), and edits the agent made meanwhile do not move the screen until it closes. The panel's state is `<meta>/diff-panel/<ws>.json`.
 
 `overbridge diff` prints once, with no pager, and is focused by default: the changes since the default branch without their noise, as a
