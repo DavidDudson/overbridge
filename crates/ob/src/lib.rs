@@ -91,6 +91,9 @@ pub const CLI_MODE_VAR: &str = "OVERBRIDGE_RUST_CLI";
 /// The commands Rust runs itself, with the process's stdout, stderr and exit code, not as text in and text out: `ob check`.
 pub const CLIENTS: &[Ported] = &[&["check"]];
 
+/// The commands `ob-work` runs with the process's stdout, stderr and exit code: `whoami`, `phase`, `ahead`.
+pub const WORK: &[Ported] = ob_work::ROUTES;
+
 /// The `rust.cli` mode: `over` (from [`CLI_MODE_VAR`]) wins when it names a mode, else the root config's.
 pub fn effective_cli_mode(root: &std::path::Path, over: Option<&OsString>) -> Mode {
     over.and_then(|v| v.to_str())

@@ -27,6 +27,7 @@ ob-pty = 0
 ob-proto = 0
 ob-shellview = 0
 ob-sweep = 2
+ob-work = 2           # ob-cli (1) for Env, the natural order and the table
 ob-smoke = 0
 ob-testkit = 0
 ob-turn = 0

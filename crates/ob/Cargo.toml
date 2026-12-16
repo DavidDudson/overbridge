@@ -20,6 +20,7 @@ ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-history-native = { path = "../ob-history-native" }
 ob-mcp = { path = "../ob-mcp" }
+ob-work = { path = "../ob-work" }
 
 [dev-dependencies]
 assert_cmd.workspace = true
