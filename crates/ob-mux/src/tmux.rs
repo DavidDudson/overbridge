@@ -1,6 +1,8 @@
 //! The tmux backend: `-F` formats for every value, window ids for every target (`tmuxMux` in `src/mux.ts`).
 
 use crate::exec::{Exec, ExecResult};
+use crate::layout::{TabFocus, TabSpec, tab_fill, tab_open};
+use crate::widths::{PaneBox, ResizeStep, active_is_stale, plan_heights, plan_widths};
 
 /// A pane as the multiplexer lists it. `id` is what `focus_pane` and `close_pane` take back.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,7 +53,7 @@ pub struct MuxResult {
 }
 
 impl MuxResult {
-    const OK: Self = Self {
+    pub const OK: Self = Self {
         ok: true,
         error: None,
     };
@@ -117,8 +119,30 @@ pub trait Mux {
     fn create_command(&self, name: &str, layout: &str) -> Vec<String>;
 }
 
+/// Opening a workspace's tab and keeping the layout's widths and heights, apart from `Mux` so each trait stays small.
+pub trait TabLayout {
+    /// Open `spec` as a new tab of the session and fill its panes, in one spawn for the fill and the focus.
+    fn open_tab(&self, spec: &TabSpec, focus: TabFocus) -> MuxResult;
+    /// Bring every tab's widths and panel heights back to the layout, pass by pass until tmux has applied them.
+    fn fit_widths(&self);
+    /// Set the panels' heights to the rows they asked for; false with no attached client.
+    fn fit_heights(&self) -> bool;
+}
+
 /// Between the fields of one `-F` row; pane titles contain spaces and dots, so a space would not do.
 const SEP: &str = "|||";
+
+#[allow(
+    clippy::literal_string_with_formatting_args,
+    reason = "a tmux -F format, not a Rust one"
+)]
+const CLIENT_WIDTH_FORMAT: &str = "#{client_width}";
+
+/// Pause between `fit_widths` passes, so tmux has applied a resize before the widths are read again.
+pub const FIT_PAUSE_MS: u64 = 150;
+
+/// The most passes `fit_widths` makes.
+pub const FIT_MAX_PASSES: usize = 8;
 
 /// Pause between a paste and its Enter, so the agent's TUI has taken the paste in before it is submitted.
 pub const SEND_PAUSE_MS: u64 = 150;
@@ -162,7 +186,7 @@ pub fn shell_quote(arg: &str) -> String {
     }
 }
 
-fn quote_all(command: &[String]) -> String {
+pub(crate) fn quote_all(command: &[String]) -> String {
     command
         .iter()
         .map(|a| shell_quote(a))
@@ -183,7 +207,7 @@ fn chain(cmds: &[Vec<String>]) -> Vec<String> {
         .collect()
 }
 
-fn strings(parts: &[&str]) -> Vec<String> {
+pub(crate) fn strings(parts: &[&str]) -> Vec<String> {
     parts.iter().map(|p| (*p).to_owned()).collect()
 }
 
@@ -274,8 +298,154 @@ impl<E: Exec> TmuxMux<E> {
             .map(|w| w.id)
     }
 
+    /// The attached client's width and every pane of the session; none with no client yet (its attach runs the fit again).
+    fn read_boxes(&self) -> Option<(i64, Vec<PaneBox>)> {
+        let c = self.tmux(&[
+            "list-clients",
+            "-t",
+            &self.target(),
+            "-F",
+            CLIENT_WIDTH_FORMAT,
+        ]);
+        let client_width = if c.ok {
+            lines(&c.stdout)
+                .into_iter()
+                .filter_map(|l| l.parse::<i64>().ok())
+                .max()
+                .unwrap_or(0)
+        } else {
+            0
+        };
+
+        if client_width == 0 {
+            return None;
+        }
+
+        let format = [
+            "#{pane_id}",
+            "#{window_id}",
+            "#{window_width}",
+            "#{pane_title}",
+            "#{pane_left}",
+            "#{pane_width}",
+            "#{window_active}",
+            "#{window_height}",
+            "#{pane_height}",
+            "#{@rows}",
+        ]
+        .join(SEP);
+        let r = self.tmux(&["list-panes", "-s", "-t", &self.target(), "-F", &format]);
+
+        if !r.ok {
+            return None;
+        }
+
+        let boxes = lines(&r.stdout)
+            .into_iter()
+            .map(|l| {
+                let mut f = l.split(SEP);
+                let mut text = || f.next().unwrap_or("").to_owned();
+                let (id, window, window_width, title) = (text(), text(), text(), text());
+                let (left, width, active) = (text(), text(), text());
+                let (window_height, height, rows) = (text(), text(), text());
+                let num = |s: &str| s.parse::<i64>().unwrap_or(0);
+
+                PaneBox {
+                    id,
+                    window,
+                    window_width: num(&window_width),
+                    title,
+                    left: num(&left),
+                    width: num(&width),
+                    active: Some(active == "1"),
+                    window_height: Some(num(&window_height)),
+                    height: Some(num(&height)),
+                    want_rows: rows.parse::<i64>().ok(),
+                }
+            })
+            .collect();
+
+        Some((client_width, boxes))
+    }
+
+    /// One call for the steps; one that fails (a pane that just closed) ends the chain, so the rest run one by one.
+    fn apply_steps(&self, steps: &[ResizeStep]) {
+        let resizes: Vec<Vec<String>> = steps
+            .iter()
+            .map(|s| match s {
+                ResizeStep::Width { id, width } => {
+                    strings(&["resize-pane", "-t", id, "-x", &width.to_string()])
+                }
+                ResizeStep::Height { id, height } => {
+                    strings(&["resize-pane", "-t", id, "-y", &height.to_string()])
+                }
+            })
+            .collect();
+
+        if !resizes.is_empty() && !self.tmux_owned(&chain(&resizes)).ok {
+            for r in &resizes {
+                self.tmux_owned(r);
+            }
+        }
+    }
+
     fn swap(&self, id: &str, with: &str) -> ExecResult {
         self.tmux(&["swap-window", "-d", "-s", id, "-t", with])
+    }
+}
+
+impl<E: Exec> TabLayout for TmuxMux<E> {
+    fn open_tab(&self, spec: &TabSpec, focus: TabFocus) -> MuxResult {
+        let opened = self.tmux_owned(&tab_open(&self.opts.session, spec, false, true));
+
+        if !opened.ok {
+            return MuxResult::of(&opened);
+        }
+
+        let id = opened.stdout.trim().to_owned();
+        let mut fill = tab_fill(&id, spec);
+
+        // the whole fill (and the focus) is one tmux call: a process per split, title and border costs a spawn each
+        if focus == TabFocus::Foreground {
+            fill.push(strings(&["select-window", "-t", &id]));
+        }
+
+        MuxResult::of(&self.tmux_owned(&chain(&fill)))
+    }
+
+    fn fit_widths(&self) {
+        let mut previous: Option<Vec<ResizeStep>> = None;
+
+        for _ in 0..FIT_MAX_PASSES {
+            let Some((client_width, boxes)) = self.read_boxes() else {
+                return;
+            };
+            let mut steps = plan_widths(&boxes, Some(client_width));
+            steps.extend(plan_heights(&boxes, Some(client_width)));
+            self.apply_steps(&steps);
+
+            // done once nothing was set and the shown window is as wide as the client; else look again after tmux applies it
+            if steps.is_empty() && !active_is_stale(&boxes, client_width) {
+                return;
+            }
+
+            // the same steps again: tmux cannot give a pane that size, so another pass changes nothing
+            if !steps.is_empty() && previous.as_ref() == Some(&steps) {
+                return;
+            }
+
+            previous = Some(steps);
+            (self.pause)(FIT_PAUSE_MS);
+        }
+    }
+
+    fn fit_heights(&self) -> bool {
+        let Some((client_width, boxes)) = self.read_boxes() else {
+            return false;
+        };
+
+        self.apply_steps(&plan_heights(&boxes, Some(client_width)));
+        true
     }
 }
 
@@ -682,6 +852,107 @@ mod tests {
                 "tmux list-panes -s -t =ob -F #{pane_id}|||#{window_name}|||#{pane_title}|||#{pane_dead}"
             ]
         );
+    }
+
+    fn tab() -> TabSpec {
+        let pane = |name: &str, cwd: &str, cmd: &str| crate::layout::PaneSpec {
+            name: name.to_owned(),
+            cwd: cwd.to_owned(),
+            command: strings(&[cmd]),
+            size: None,
+            frame: false,
+            percent: None,
+        };
+
+        TabSpec {
+            name: "w".to_owned(),
+            focus: true,
+            sidebar: pane("sidebar", "/s", "sb"),
+            top: None,
+            main: pane("w · claude", "/w", "claude"),
+            side: None,
+            turns: None,
+        }
+    }
+
+    const FILL: &str = "tmux select-pane -t @5 -T w · claude ; split-window -f -b -h -l 25% -t @5 -c /s sb ; select-pane -t @5 -T sidebar";
+
+    #[rstest]
+    #[case::background(TabFocus::Background, FILL.to_owned())]
+    #[case::foreground(TabFocus::Foreground, format!("{FILL} ; select-window -t @5"))]
+    fn open_tab_is_two_spawns(#[case] focus: TabFocus, #[case] fill: String) {
+        let fake = Fake::answering(vec![ExecResult::success("@5\n")]);
+
+        assert_eq!(mux(&fake).open_tab(&tab(), focus), MuxResult::OK);
+        assert_eq!(
+            fake.calls(),
+            vec![
+                "tmux new-window -d -P -F #{window_id} -t ob: -n w -c /w claude".to_owned(),
+                fill
+            ]
+        );
+    }
+
+    #[test]
+    fn a_tab_that_fails_to_open_is_not_filled() {
+        let fake = Fake::answering(vec![ExecResult::failure("no server")]);
+
+        assert_eq!(
+            mux(&fake).open_tab(&tab(), TabFocus::Background),
+            MuxResult::failed("no server")
+        );
+        assert_eq!(fake.calls().len(), 1);
+    }
+
+    const CLIENT: &str = "100\n";
+    const SIDEBAR_20: &str = "%1|||@1|||100|||sidebar|||0|||20|||1|||40|||40|||\n";
+    const SIDEBAR_25: &str = "%1|||@1|||100|||sidebar|||0|||25|||1|||40|||40|||\n";
+    const LIST_CLIENTS: &str = "tmux list-clients -t =ob -F #{client_width}";
+    const LIST_PANES: &str = "tmux list-panes -s -t =ob -F #{pane_id}|||#{window_id}|||#{window_width}|||#{pane_title}|||#{pane_left}|||#{pane_width}|||#{window_active}|||#{window_height}|||#{pane_height}|||#{@rows}";
+
+    fn fitting(answers: &[&str]) -> (Fake, Rc<RefCell<Vec<u64>>>, TmuxMux<Fake>) {
+        let fake = Fake::answering(answers.iter().map(|a| ExecResult::success(a)).collect());
+        let pauses = Rc::new(RefCell::new(Vec::new()));
+        let seen = Rc::clone(&pauses);
+        let m = mux(&fake).with_pause(move |ms| seen.borrow_mut().push(ms));
+
+        (fake, pauses, m)
+    }
+
+    #[test]
+    fn fit_widths_looks_again_after_a_resize() {
+        let (fake, pauses, m) = fitting(&[CLIENT, SIDEBAR_20, "", CLIENT, SIDEBAR_25]);
+        m.fit_widths();
+
+        assert_eq!(
+            fake.calls(),
+            vec![
+                LIST_CLIENTS,
+                LIST_PANES,
+                "tmux resize-pane -t %1 -x 25",
+                LIST_CLIENTS,
+                LIST_PANES,
+            ]
+        );
+        assert_eq!(*pauses.borrow(), vec![150]);
+    }
+
+    #[test]
+    fn fit_widths_stops_when_a_pass_repeats_the_last() {
+        let (fake, _, m) = fitting(&[CLIENT, SIDEBAR_20, "", CLIENT, SIDEBAR_20, ""]);
+        m.fit_widths();
+
+        assert_eq!(fake.calls().len(), 6);
+    }
+
+    #[test]
+    fn fit_widths_with_no_client_reads_once_and_never_pauses() {
+        let (fake, pauses, m) = fitting(&[""]);
+        m.fit_widths();
+
+        assert_eq!(fake.calls().len(), 1);
+        assert!(pauses.borrow().is_empty());
+        assert!(!mux(&Fake::answering(vec![ExecResult::success("")])).fit_heights());
     }
 
     #[test]

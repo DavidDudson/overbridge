@@ -182,7 +182,7 @@ describe("decorated cards", () => {
 
 describe("the group key", () => {
   test("is listed in the help only while a decorator gives groups", () => {
-    const keys = (groupKey: boolean) => helpGroups("ws", { groupKey }).find((g) => g.title === "List")!.entries.map((e) => e.key);
+    const keys = (groupKey: boolean) => helpGroups("ws", undefined, { groupKey }).find((g) => g.title === "List")!.entries.map((e) => e.key);
     expect(keys(false)).not.toContain(GROUP_KEY);
     expect(keys(true)).toContain(GROUP_KEY);
   });

@@ -31,6 +31,31 @@ export function ownedPasses(text: string | undefined, alive: (pid: number) => bo
   }
 }
 
+/** `<meta>/obd-watch.json`: written by the obd that runs the watch tick itself, refreshed on each of its polls. */
+export const watchMarkerPath = (meta: string) => join(meta, "obd-watch.json");
+
+/** Whether marker text names an obd that is running and polling: a missing, malformed or stale marker hands the tick back to the sidebars. */
+export function ownsWatch(text: string | undefined, alive: (pid: number) => boolean, now: number): boolean {
+  if (text === undefined) return false;
+
+  try {
+    const raw: unknown = JSON.parse(text);
+
+    return isRecord(raw) && isNumber(raw.pid) && isNumber(raw.at) && now - raw.at <= MARKER_MAX_AGE_MS && alive(raw.pid);
+  } catch {
+    return false;
+  }
+}
+
+/** Whether obd runs the watch tick now, read from the meta dir. */
+export function obdOwnsWatch(meta: string, alive: (pid: number) => boolean, now = Date.now()): boolean {
+  try {
+    return ownsWatch(readFileSync(watchMarkerPath(meta), "utf8"), alive, now);
+  } catch {
+    return false;
+  }
+}
+
 /** `due` without the passes obd runs. */
 export const withoutOwned = (due: readonly PassName[], owned: ReadonlySet<OwnedPass>): PassName[] => due.filter((p) => !owned.has(p));
 

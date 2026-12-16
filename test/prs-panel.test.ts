@@ -119,6 +119,11 @@ describe("keys", () => {
     expect(legendFor(undefined)).toStartWith("j/k move");
   });
 
+  test("the root config's bindings follow the pane's own keys in the legend", () => {
+    expect(legendFor(undefined, undefined, "C copy link")).toEndWith("q quit   C copy link");
+    expect(legendFor(undefined)).toEndWith("q quit");
+  });
+
   test("a key acts only when the row's stage allows it", () => {
     expect(actionForKey("m", row())).toBe("merge");
     expect(actionForKey("m", row({ draft: true }))).toBeUndefined();

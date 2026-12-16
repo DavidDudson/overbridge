@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AgentLaunch, envNameFault } from "./agent-launch";
 import { AGENT_KINDS, AgentKind } from "./agent-kind";
+import { BINDING_FIELDS, BINDING_PANES, type Binding, type Bindings, isBindingKey } from "./binding-types";
 import type { TimeoutRule } from "./check-timeout";
 import { DEFAULT_TIMEOUT_SECONDS, type TimeoutKind, type TimeoutSeconds } from "./bounded";
 import { GateMode } from "./assertion-gate";
@@ -1411,7 +1412,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours", "check-wake", "rust", "decorators"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours", "check-wake", "rust", "bindings", "decorators"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -2092,6 +2093,8 @@ export interface RootLayers {
   workingHours?: WorkingHours;
   /** The root `decorators`: commands that add badges, a sort and groups to the sidebar's workspace cards. Unset when none are configured. */
   decorators?: DecoratorSpec[];
+  /** `bindings`: per pane, a free key mapped to a command or a text for an agent; unset when the block is absent or empty. */
+  bindings?: Bindings;
 }
 
 /** One root `decorators` entry (`src/decorators.ts`): a command the sidebar runs with its workspaces on stdin. */
@@ -2163,6 +2166,7 @@ function parseDecorators(p: Problems, raw: Json | undefined): DecoratorSpec[] {
     return [spec];
   });
 }
+
 
 const WORKING_HOURS_KEYS = ["days", "start", "end", "breaks"];
 const BREAK_KEYS = ["start", "end"];
@@ -2298,9 +2302,9 @@ export type RustSurface = (typeof RUST_SURFACES)[number];
 /** The root `rust` block: per surface, `off` (TypeScript only), `shadow` (both run, Rust's answer is compared and dropped) or `on` (Rust answers). */
 export type RustConfig = Record<RustSurface, RustMode>;
 
-export const defaultRustConfig = (): RustConfig => ({ hook: "off", mcp: "off", cli: "off", server: "off" });
+export const defaultRustConfig = (): RustConfig => ({ hook: "on", mcp: "off", cli: "on", server: "off" });
 
-/** `rust` (root-only): a mapping of `RUST_SURFACES` to `RUST_MODES`; unset surfaces stay `off`. */
+/** `rust` (root-only): a mapping of `RUST_SURFACES` to `RUST_MODES`; an unset surface takes its default (`hook` and `cli` are `on`, the rest `off`). */
 function parseRust(p: Problems, raw: Json | undefined): RustConfig {
   const out = defaultRustConfig();
 
@@ -2537,6 +2541,113 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
   return rootLayersFrom(existsSync(file) ? parseYaml(readFileSync(file, "utf8"), file) : undefined, file);
 }
 
+/** One binding at `here`: `{ label, run | send, prompt?, to? }`. Undefined when it is not usable (a problem is recorded for it). */
+function parseBinding(p: Problems, spec: JsonObject, here: string): Binding | undefined {
+  p.unknownKeys(spec, BINDING_FIELDS, here);
+  const label = p.string(spec, "label", here, true);
+  const run = p.string(spec, "run", here, false);
+  const send = p.string(spec, "send", here, false);
+  const prompt = p.string(spec, "prompt", here, false);
+  const to = p.string(spec, "to", here, false);
+
+  if (run !== undefined && send !== undefined) {
+    p.add(here, "set run or send, not both");
+  } else if ((spec.run === undefined || spec.run === null) && (spec.send === undefined || spec.send === null)) {
+    p.add(here, "needs run or send");
+  }
+
+  // a leading ! runs a shell command in the agent's own TUI, outside every tool call the guard sees
+  if (send?.startsWith("!")) {
+    p.add(`${here}.send`, "may not start with '!': it would run a shell command outside the guard");
+  }
+
+  if (to !== undefined && send === undefined) {
+    p.add(`${here}.to`, "only a send binding has a target");
+  } else if (to !== undefined && !to.startsWith("@")) {
+    p.add(`${here}.to`, "expected an orchestration tab such as @root");
+  }
+
+  if (label === undefined || (run === undefined) === (send === undefined)) {
+    return undefined;
+  }
+
+  const binding: Binding = run === undefined ? { label, send } : { label, run };
+
+  if (prompt !== undefined) {
+    binding.prompt = prompt;
+  }
+
+  if (to !== undefined) {
+    binding.to = to;
+  }
+
+  return binding;
+}
+
+/**
+ * `bindings`: per pane (`BINDING_PANES`), a key of one printable character mapped to `{ label, run | send, prompt?, to? }`.
+ * Only the shape is checked here; whether a key clashes with one the pane already binds is `bindingConflicts` in
+ * `src/bindings.ts`, which knows the panes' key tables. Undefined when the block is absent or binds nothing.
+ */
+function parseBindings(p: Problems, raw: Json | undefined): Bindings | undefined {
+  if (raw === undefined || raw === null) {
+    return undefined;
+  }
+
+  if (!isRecord(raw)) {
+    p.add("bindings", `expected a mapping of pane (${BINDING_PANES.join(", ")}) to key bindings`);
+
+    return undefined;
+  }
+
+  p.unknownKeys(raw, BINDING_PANES, "bindings");
+  const out: Bindings = {};
+
+  for (const pane of BINDING_PANES) {
+    const keys = raw[pane];
+
+    if (keys === undefined || keys === null) {
+      continue;
+    }
+
+    const at = `bindings.${pane}`;
+
+    if (!isRecord(keys)) {
+      p.add(at, "expected a mapping of key to { label, run or send }");
+      continue;
+    }
+
+    const table: Record<string, Binding> = {};
+
+    for (const key of Object.keys(keys)) {
+      const here = `${at}.${key}`;
+      const spec = keys[key];
+
+      if (!isBindingKey(key)) {
+        p.add(here, "a key is one printable character, such as N");
+        continue;
+      }
+
+      if (!isRecord(spec)) {
+        p.add(here, "expected a mapping with label and run or send");
+        continue;
+      }
+
+      const binding = parseBinding(p, spec, here);
+
+      if (binding) {
+        table[key] = binding;
+      }
+    }
+
+    if (Object.keys(table).length) {
+      out[pane] = table;
+    }
+  }
+
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
   const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), checkWake: defaultCheckWake(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true, usageIntervalSeconds: DEFAULT_USAGE_INTERVAL_SECONDS }, logs: defaultLogConfig(), timeouts: DEFAULT_TIMEOUT_SECONDS, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig(), rust: defaultRustConfig() };
@@ -2626,6 +2737,12 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
 
   if (decorators.length) {
     layers.decorators = decorators;
+  }
+
+  const bindings = parseBindings(p, raw.bindings);
+
+  if (bindings) {
+    layers.bindings = bindings;
   }
 
   if (raw.perf !== undefined && raw.perf !== null) {

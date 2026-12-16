@@ -14,10 +14,16 @@ use tokio::runtime::Handle;
 use crate::job_record::{self, JobUse};
 use crate::pass::{Marker, PassName, TickDeps, clear_marker, due_passes, run_passes, write_marker};
 use crate::reclaim_run::{self, Taken};
-use crate::{usage_pass, usage_record};
+use crate::{priority_run, reap_run, usage_pass, usage_record};
 
 /// The passes obd can run in-process; `--own-pass` rejects any other.
-pub const SUPPORTED: [PassName; 3] = [PassName::Usage, PassName::Reclaim, PassName::Export];
+pub const SUPPORTED: [PassName; 5] = [
+    PassName::Usage,
+    PassName::Reap,
+    PassName::Reclaim,
+    PassName::Priority,
+    PassName::Export,
+];
 
 /// The real dependencies of one tick.
 #[derive(Debug)]
@@ -71,7 +77,9 @@ impl TickDeps for SystemDeps {
                 now_ms(),
                 false,
             ),
-            _ => Err(format!("the {} pass is not ported yet", pass.name())),
+            (PassName::Reap, Some(procs)) => reap_run::run(&self.root, &self.meta, &self.rt, procs),
+            (PassName::Priority, _) => priority_run::run(&self.root, &self.meta, &self.rt),
+            _ => Err(format!("the {} pass cannot run in the tick", pass.name())),
         }
     }
 

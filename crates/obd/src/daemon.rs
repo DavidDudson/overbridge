@@ -29,6 +29,8 @@ use crate::version::{BuildId, parse_build_time, resolve_version};
 
 /// How often the daemon checks that its code and its files are still its own.
 pub const SWEEP_TICK: Duration = Duration::from_secs(5);
+/// How often the daemon looks whether the watch tick is due; the tick itself runs on the watch's own beat (`WATCH_TICK_MS`).
+const WATCH_POLL: Duration = Duration::from_secs(10);
 /// How often the idle check runs.
 const IDLE_CHECK: Duration = Duration::from_secs(30);
 /// While streams are open, ask the upstream for its status this often: the TS server counts any request as activity, and
@@ -53,6 +55,8 @@ pub struct Config {
     pub worker_file: Option<PathBuf>,
     /// The passes this daemon runs itself (see `ticker`); empty leaves them all to the TS server.
     pub passes: Vec<crate::pass::PassName>,
+    /// The command that starts `overbridge`, when this daemon runs the watch tick itself; none leaves it to the sidebars.
+    pub watch: Option<Vec<String>>,
 }
 
 /// The TS server behind the daemon.
@@ -93,6 +97,7 @@ impl Config {
             upstream: None,
             worker_file: None,
             passes: Vec::new(),
+            watch: None,
             runtime_dir: env("XDG_RUNTIME_DIR")
                 .filter(|d| !d.is_empty())
                 .map_or_else(|| tmp.to_path_buf(), PathBuf::from),
@@ -121,6 +126,7 @@ pub struct Daemon {
     idle_check: Duration,
     idle_exit: Duration,
     ticker: Option<Arc<crate::ticker::Ticker>>,
+    watch: Option<Arc<crate::watch_run::WatchTimer>>,
     /// The live stats export, when this daemon owns it and `perf.live-export` leaves it on.
     export: Option<Arc<crate::export_run::Live>>,
 }
@@ -171,6 +177,15 @@ impl Daemon {
             bound_inode,
             idle_check: IDLE_CHECK,
             idle_exit: IDLE_EXIT,
+            watch: cfg.watch.clone().map(|shim| {
+                Arc::new(crate::watch_run::WatchTimer::new(
+                    crate::watch_run::WatchRunner {
+                        meta: meta_dir(&cfg.root),
+                        pid: cfg.pid,
+                        shim,
+                    },
+                ))
+            }),
             export: passes
                 .contains(&crate::pass::PassName::Export)
                 .then(|| crate::export_run::Live::new(meta_dir(&cfg.root), cfg.pid)),
@@ -211,6 +226,7 @@ impl Daemon {
             idle_check,
             idle_exit,
             ticker,
+            watch,
             export,
         } = self;
         let mut conns = JoinSet::new();
@@ -219,6 +235,8 @@ impl Daemon {
         let mut sweep = tokio::time::interval(SWEEP_TICK);
         let mut pass_tick = tokio::time::interval(crate::pass::PASS_TICK);
         pass_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut watch_tick = tokio::time::interval(WATCH_POLL);
+        watch_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut export_tick = tokio::time::interval(crate::export::TICK);
         export_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let pass_busy = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -232,7 +250,7 @@ impl Daemon {
                 () = &mut stop => break,
                 () = core.drained() => break,
                 _ = idle.tick() => {
-                    if core.idle_for(Instant::now()) >= idle_exit && conns.is_empty() {
+                    if core.idle_for(Instant::now()) >= idle_exit && conns.is_empty() && !sessions_busy(&core) {
                         tracing::info!("idle; exiting");
                         break;
                     }
@@ -249,6 +267,11 @@ impl Daemon {
                 _ = pass_tick.tick(), if ticker.is_some() => {
                     if let Some(t) = &ticker {
                         t.tick(&pass_busy, &pass_last, pass_epoch);
+                    }
+                }
+                _ = watch_tick.tick(), if watch.is_some() => {
+                    if let Some(w) = &watch {
+                        w.poll();
                     }
                 }
                 _ = export_tick.tick(), if export.is_some() => {
@@ -274,6 +297,9 @@ impl Daemon {
 
         if let Some(t) = &ticker {
             t.retire();
+        }
+        if let Some(w) = &watch {
+            w.retire();
         }
         core.drain();
         drop(listener);
@@ -371,6 +397,7 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         Route::Publish => publish(core, req).await,
         Route::PrList => prlist(core, &req).await,
         Route::Silence => silence(core, req).await,
+        Route::Session(call) => session(core, call, req).await,
         Route::Proxy => proxy(core, req, now).await,
     }
 }
@@ -394,6 +421,48 @@ async fn prlist(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
             Reply::json(500, &serde_json::json!({ "error": "refresh aborted" }))
         }),
     )
+}
+
+/// Whether an agent session still runs, which keeps the daemon up.
+fn sessions_busy(core: &Core) -> bool {
+    core.sessions()
+        .is_some_and(crate::session_run::SessionHandle::busy)
+}
+
+/// `/session/*`: the agent session host. Attach streams until the session ends or the client goes; the session stays either way.
+async fn session(
+    core: &Arc<Core>,
+    call: crate::session_route::Call,
+    req: Request<Incoming>,
+) -> Response<Body> {
+    use crate::session_route::Call;
+    let Some(handle) = core.sessions().cloned() else {
+        return reply(&Reply::json(
+            404,
+            &serde_json::json!({ "error": "not found" }),
+        ));
+    };
+    if let Call::Attach(id) = &call {
+        return match crate::session_run::attach(&handle, id) {
+            Ok(stream) => Response::builder()
+                .header("content-type", "application/octet-stream")
+                .header("cache-control", "no-cache")
+                .body(stream.map_err(|never| match never {}).boxed_unsync())
+                .unwrap_or_default(),
+            Err(r) => reply(&r),
+        };
+    }
+    let Ok(bytes) = Limited::new(req.into_body(), crate::session_route::BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+    else {
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "bad body" }),
+        ));
+    };
+    reply(&crate::session_run::answer(&handle, &call, &bytes))
 }
 
 /// `POST /refresh/silence`: the mention scan of a list of URLs. Its own task, like the PR list refresh.
@@ -525,6 +594,7 @@ mod tests {
         Config {
             worker_file: None,
             passes: Vec::new(),
+            watch: None,
             root: root.to_path_buf(),
             stem: "obd".to_owned(),
             id: BuildId {
@@ -571,6 +641,32 @@ mod tests {
             ended.is_ok(),
             "a finished connection no longer holds the daemon up"
         );
+    }
+
+    #[tokio::test]
+    async fn a_running_session_keeps_an_idle_daemon_up_until_it_ends() {
+        let dir = short_tmp();
+        let c = cfg(dir.path(), 100, "v1", None);
+        let d = start(&c, true)
+            .unwrap()
+            .with_idle(Duration::from_millis(10), Duration::from_millis(50));
+        let handle = crate::session_run::SessionHandle::native();
+        d.core().set_sessions(handle.clone());
+        let body = serde_json::json!({ "id": "w", "argv": ["cat"], "cwd": dir.path() }).to_string();
+        let spawned = crate::session_run::answer(
+            &handle,
+            &crate::session_route::Call::Spawn,
+            body.as_bytes(),
+        );
+        assert_eq!(spawned.status, 200);
+        let mut task = tokio::spawn(d.run(std::future::pending()));
+
+        let early = tokio::time::timeout(Duration::from_millis(600), &mut task).await;
+        assert!(early.is_err(), "a hosted session holds the daemon up");
+
+        handle.stop_all();
+        let ended = tokio::time::timeout(Duration::from_secs(30), task).await;
+        assert!(ended.is_ok(), "the daemon idles out once no session runs");
     }
 
     #[tokio::test]
@@ -763,6 +859,7 @@ mod tests {
         Config {
             worker_file: None,
             passes: Vec::new(),
+            watch: None,
             upstream: Some(UpstreamConfig {
                 stem: "server-ts".to_owned(),
                 start: vec![],

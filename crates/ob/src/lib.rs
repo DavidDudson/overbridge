@@ -68,7 +68,7 @@ impl Mode {
     }
 }
 
-/// The `rust.cli` mode of the root config at `root`; `off` when the file is missing, invalid or says nothing.
+/// The `rust.cli` mode of the root config at `root`: `on` when the file is missing or says nothing (the default), `off` when it is invalid.
 pub fn cli_mode(root: &std::path::Path) -> Mode {
     ob_config::load_root_layers(&root.join("config.yml"))
         .ok()
@@ -166,7 +166,9 @@ mod tests {
             cli_mode(dir.path())
         };
 
-        assert_eq!(mode(None), Mode::Off);
+        assert_eq!(mode(None), Mode::On);
+        assert_eq!(mode(Some("version: 1\n")), Mode::On);
+        assert_eq!(mode(Some("version: 1\nrust:\n  cli: off\n")), Mode::Off);
         assert_eq!(mode(Some("version: 1\nrust:\n  cli: on\n")), Mode::On);
         assert_eq!(
             mode(Some("version: 1\nrust:\n  cli: shadow\n")),

@@ -623,6 +623,14 @@ describe("new workspace prompt", () => {
     expect(strip(footerRow({ kind: FooterKind.Prompt, prompt: { text: "", id: "79" } }, 30)).trimEnd()).toBe("repo for 79: █");
   });
 
+  test("a key binding's prompt asks its own question, and its outcome is a dim note", () => {
+    expect(strip(footerRow({ kind: FooterKind.Prompt, prompt: { text: "after NNI", binding: "N", label: "Note" } }, 30)).trimEnd()).toBe("Note: after NNI█");
+    expect(strip(footerRow({ kind: FooterKind.Busy, id: "note", verb: BusyVerb.Running }, 30)).trimEnd()).toBe("running note…");
+    const note = footerRow({ kind: FooterKind.Note, message: "note: done" }, 30);
+    expect(note).not.toContain("\x1b[31m");
+    expect(strip(note).trimEnd()).toBe("note: done");
+  });
+
   test("busy and error footers", () => {
     expect(strip(footerRow({ kind: FooterKind.Busy, id: "79" }, 20)).trimEnd()).toBe("starting 79…");
     const err = footerRow({ kind: FooterKind.Error, message: "79: not found in github" }, 30);

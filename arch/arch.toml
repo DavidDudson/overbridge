@@ -16,7 +16,7 @@ ob-fs = 0
 ob-gh = 0
 ob-git = 0
 ob-guard = 1
-ob-hook = 3
+ob-hook = 5
 ob-history = 0
 ob-ids = 0
 ob-mcp = 1
@@ -32,8 +32,8 @@ ob-turn = 0
 ob-view = 1
 ob-watch = 1
 ob-units = 0
-obd = 1
-obd-client = 2
+obd = 3
+obd-client = 4
 xtask = 0
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
