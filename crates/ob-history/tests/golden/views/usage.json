@@ -1,0 +1,42 @@
+[
+  {
+    "ws": "beta",
+    "samples": 289,
+    "coveredMs": 43200000,
+    "memKb": {
+      "avg": 2244802.21875,
+      "p95": 3840759,
+      "max": 3990987
+    },
+    "cpu": {
+      "avg": 154.61458333333334,
+      "p95": 288,
+      "max": 299
+    },
+    "procsMax": 40,
+    "lastAt": 1760000000000,
+    "lastMemKb": 2037963,
+    "lastCpu": 158,
+    "lastProcs": 38
+  },
+  {
+    "ws": "alpha",
+    "samples": 289,
+    "coveredMs": 43200000,
+    "memKb": {
+      "avg": 2037178.7256944445,
+      "p95": 3743360,
+      "max": 3943377
+    },
+    "cpu": {
+      "avg": 145.52430555555554,
+      "p95": 284,
+      "max": 300
+    },
+    "procsMax": 40,
+    "lastAt": 1760000000000,
+    "lastMemKb": 654192,
+    "lastCpu": 114,
+    "lastProcs": 13
+  }
+]

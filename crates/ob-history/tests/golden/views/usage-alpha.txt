@@ -1,0 +1,2 @@
+workspace                     mem    avg    p95    max    cpu   avg   max  procs
+alpha                        639M   1.9G   3.6G   3.8G   114%  146%  300%     13

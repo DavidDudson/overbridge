@@ -121,6 +121,10 @@ mod tests {
             own_passes(&names(&["usage", "usage"])).unwrap(),
             [PassName::Usage]
         );
+        assert_eq!(
+            own_passes(&names(&["export", "usage"])).unwrap(),
+            [PassName::Export, PassName::Usage]
+        );
         let err = own_passes(&names(&["reap"])).unwrap_err().to_string();
         assert_eq!(err, "obd cannot run the reap pass yet");
         assert!(own_passes(&names(&["nap"])).is_err());

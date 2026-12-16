@@ -1122,7 +1122,8 @@ export async function serve(): Promise<void> {
 
   if (liveExport) {
     setInterval(() => {
-      if (!exiting) {
+      // obd runs the export while its marker names it; a dead or stale marker hands it back
+      if (!exiting && !readOwnedPasses(metaDir(), pidAlive).has("export")) {
         void exporter.tick();
       }
     }, EXPORT_TICK_MS);

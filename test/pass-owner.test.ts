@@ -11,6 +11,8 @@ type Case = [name: string, text: string | undefined, alive: (pid: number) => boo
 const cases: Case[] = [
   ["a live owner's passes", marker('"passes":["usage","reap"]'), alive, ["usage", "reap"]],
   ["a dead owner hands them back", marker('"passes":["usage"]'), dead, []],
+  ["the live export is ownable beside the tick passes", marker('"passes":["usage","export"]'), alive, ["usage", "export"]],
+  ["a dead owner hands the export back", marker('"passes":["export"]'), dead, []],
   ["unknown pass names are dropped", marker('"passes":["usage","nap",7]'), alive, ["usage"]],
   ["no passes", marker('"passes":[]'), alive, []],
   ["a stale heartbeat hands them back", `{"pid":42,"at":${NOW - 61_000},"passes":["usage"]}`, alive, []],
@@ -58,5 +60,6 @@ describe("withoutOwned", () => {
   test("leaves the passes obd does not run, in order", () => {
     expect(withoutOwned(["usage", "reap", "reclaim"], new Set(["usage"]))).toEqual(["reap", "reclaim"]);
     expect(withoutOwned(["usage", "reap"], new Set())).toEqual(["usage", "reap"]);
+    expect(withoutOwned(["usage", "reap"], new Set(["export"]))).toEqual(["usage", "reap"]);
   });
 });
