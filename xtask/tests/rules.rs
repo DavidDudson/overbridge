@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use xtask::config::{ArchConfig, ExpectBudget};
+use xtask::config::{ArchConfig, ErrorBudget, ExpectBudget};
 use xtask::rules::layers::{self, CrateInfo};
-use xtask::rules::{budget, constructors, manifest, primitives, shape};
+use xtask::rules::{budget, constructors, errors, manifest, primitives, shape};
 use xtask::source::SourceFile;
 use xtask::workspace::parse_metadata;
 use xtask::{Violation, run_arch};
@@ -164,6 +164,110 @@ fn expect_budget() -> Result<(), String> {
         ),
         "an unlisted crate has none"
     );
+    Ok(())
+}
+
+#[test]
+fn error_shape_rules() -> Result<(), String> {
+    let ok = source("ok/errors.rs")?;
+    let bad = source("bad/errors.rs")?;
+    for (rule, check) in errors::RULES {
+        assert_eq!(show(check(&ok)), Vec::<String>::new(), "{rule} ok fixture");
+    }
+    assert_eq!(
+        show(errors::panic_allow(&bad)),
+        [
+            "bad/errors.rs:1 panic-allow clippy::indexing_slicing escape in non-test code; return a typed error or restructure instead",
+            "bad/errors.rs:21 panic-allow clippy::unwrap_used escape in non-test code; return a typed error or restructure instead",
+        ],
+        "panic-allow bad"
+    );
+    assert_eq!(
+        show(errors::stringly_error(&bad)),
+        [
+            "bad/errors.rs:5 stringly-error read returns Result<_, String>; return a thiserror enum from the crate's error.rs",
+            "bad/errors.rs:10 stringly-error boxed returns Result<_, Box<dyn Error>>; return a thiserror enum from the crate's error.rs",
+            "bad/errors.rs:15 stringly-error probe returns Result<_, &str>; return a thiserror enum from the crate's error.rs",
+        ],
+        "stringly-error bad"
+    );
+    assert_eq!(
+        show(errors::anyhow_in_lib(&bad)),
+        [
+            "bad/errors.rs:3 anyhow-in-lib anyhow outside a binary's main.rs; use the crate's thiserror enum",
+            "bad/errors.rs:22 anyhow-in-lib anyhow outside a binary's main.rs; use the crate's thiserror enum",
+        ],
+        "anyhow-in-lib bad"
+    );
+    assert_eq!(
+        show(errors::assert_in_src(&bad)),
+        [
+            "bad/errors.rs:6 assert-in-src assert! outside tests panics at runtime; return a typed error, or use const { assert!(..) } for a compile-time check"
+        ],
+        "assert-in-src bad"
+    );
+    let main = SourceFile::parse("demo/src/main.rs", "use anyhow::Result;\nfn main() -> Result<()> { Ok(()) }\n")
+        .map_err(|v| v.to_string())?;
+    assert_eq!(
+        show(errors::anyhow_in_lib(&main)),
+        Vec::<String>::new(),
+        "a main.rs may use anyhow"
+    );
+    Ok(())
+}
+
+#[test]
+fn error_budget_ratchets() -> Result<(), String> {
+    let budget = ErrorBudget::parse(
+        "arch/error-budget.toml",
+        "[stringly-error]\ndemo = 3\n[anyhow-in-lib]\nother = 1\n",
+    )
+    .map_err(|e| e.to_string())?;
+    assert_eq!(budget.allowed("stringly-error", "demo"), 3, "listed");
+    assert_eq!(budget.allowed("stringly-error", "other"), 0, "unlisted crate");
+    assert_eq!(budget.allowed("assert-in-src", "demo"), 0, "unlisted rule");
+
+    let sites = errors::stringly_error(&source("bad/errors.rs")?);
+    assert_eq!(
+        show(errors::over_budget("demo", "demo/Cargo.toml", errors::STRINGLY_ERROR, sites.clone(), &budget)),
+        Vec::<String>::new(),
+        "at budget passes"
+    );
+    let tight = ErrorBudget::parse("arch/error-budget.toml", "[stringly-error]\ndemo = 2\n")
+        .map_err(|e| e.to_string())?;
+    assert_eq!(
+        show(errors::over_budget("demo", "demo/Cargo.toml", errors::STRINGLY_ERROR, sites, &tight)),
+        [
+            "demo/Cargo.toml:1 stringly-error demo has 3 stringly-error sites, budget 2; remove them, or raise the budget in arch/error-budget.toml in this diff",
+            "bad/errors.rs:5 stringly-error read returns Result<_, String>; return a thiserror enum from the crate's error.rs",
+            "bad/errors.rs:10 stringly-error boxed returns Result<_, Box<dyn Error>>; return a thiserror enum from the crate's error.rs",
+            "bad/errors.rs:15 stringly-error probe returns Result<_, &str>; return a thiserror enum from the crate's error.rs",
+        ],
+        "over budget lists the summary then every site"
+    );
+    Ok(())
+}
+
+#[test]
+fn cfg_test_module_files_are_test_code() -> Result<(), String> {
+    let lib = SourceFile::parse(
+        "demo/src/lib.rs",
+        "#[cfg(test)]\nmod corpus_tests;\nmod real;\n",
+    )
+    .map_err(|v| v.to_string())?;
+    let nested = SourceFile::parse("demo/src/real.rs", "#[cfg(test)]\nmod fixtures;\n")
+        .map_err(|v| v.to_string())?;
+    let test_only = errors::test_only_modules(&[lib, nested]);
+    for (path, expected) in [
+        ("demo/src/corpus_tests.rs", true),
+        ("demo/src/corpus_tests/mod.rs", true),
+        ("demo/src/corpus_tests/deep/x.rs", true),
+        ("demo/src/real.rs", false),
+        ("demo/src/real/fixtures.rs", true),
+        ("demo/src/corpus_tests_extra.rs", false),
+    ] {
+        assert_eq!(errors::is_test_file(path, &test_only), expected, "{path}");
+    }
     Ok(())
 }
 

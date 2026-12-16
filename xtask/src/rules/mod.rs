@@ -2,6 +2,7 @@
 
 pub mod budget;
 pub mod constructors;
+pub mod errors;
 pub mod layers;
 pub mod manifest;
 pub mod primitives;

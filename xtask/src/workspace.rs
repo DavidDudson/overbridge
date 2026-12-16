@@ -7,9 +7,9 @@ use std::process::Command;
 
 use serde::Deserialize;
 
-use crate::config::{ArchConfig, ExpectBudget};
+use crate::config::{ArchConfig, ErrorBudget, ExpectBudget};
 use crate::rules::layers::CrateInfo;
-use crate::rules::{budget, constructors, layers, manifest, primitives, shape};
+use crate::rules::{budget, constructors, errors, layers, manifest, primitives, shape};
 use crate::source::SourceFile;
 use crate::{Violation, XtaskError};
 
@@ -130,6 +130,10 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
         "arch/expect-budget.toml",
         &read(&root.join("arch/expect-budget.toml"))?,
     )?;
+    let error_budgets = ErrorBudget::parse(
+        "arch/error-budget.toml",
+        &read(&root.join("arch/error-budget.toml"))?,
+    )?;
     let template = read(&root.join("clippy.core.toml"))?;
     let crates = parse_metadata(&metadata_json(root)?, root)?;
 
@@ -160,6 +164,22 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
             escapes,
             &budgets,
         ));
+
+        let test_only = errors::test_only_modules(&src);
+        for (rule, check) in errors::RULES {
+            let sites = src
+                .iter()
+                .filter(|f| !errors::is_test_file(&f.path, &test_only))
+                .flat_map(check)
+                .collect();
+            found.extend(errors::over_budget(
+                &krate.name,
+                &krate.manifest,
+                rule,
+                sites,
+                &error_budgets,
+            ));
+        }
 
         found.extend(shape::deref_newtype(&src));
         for file in &src {

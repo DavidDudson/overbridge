@@ -1,4 +1,4 @@
-//! The data the rules compare the code against: `arch/arch.toml` and `arch/expect-budget.toml`.
+//! The data the rules compare the code against: `arch/arch.toml`, `arch/expect-budget.toml` and `arch/error-budget.toml`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -34,6 +34,31 @@ pub struct CoreConfig {
 pub struct ExpectBudget {
     /// Allowed escapes per crate; a crate that is not listed has none.
     pub budget: BTreeMap<String, usize>,
+}
+
+/// `arch/error-budget.toml`: how many sites of each error-shape rule a crate may hold. One table per rule id,
+/// one `crate = count` line per crate; a crate that is not listed has none.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ErrorBudget {
+    /// Allowed sites per rule, then per crate.
+    #[serde(flatten)]
+    pub rules: BTreeMap<String, BTreeMap<String, usize>>,
+}
+
+impl ErrorBudget {
+    /// Parses `arch/error-budget.toml`.
+    pub fn parse(path: &str, text: &str) -> Result<Self, XtaskError> {
+        parse(path, text)
+    }
+
+    /// The sites `krate` may hold for `rule`.
+    pub fn allowed(&self, rule: &str, krate: &str) -> usize {
+        self.rules
+            .get(rule)
+            .and_then(|crates| crates.get(krate))
+            .copied()
+            .unwrap_or(0)
+    }
 }
 
 fn parse<T: for<'de> Deserialize<'de>>(path: &str, text: &str) -> Result<T, XtaskError> {
