@@ -13,6 +13,7 @@ pub mod ahead;
 pub mod gh;
 pub mod git;
 pub mod phase;
+mod registry;
 pub mod skill;
 mod skills;
 pub mod whoami;
@@ -27,6 +28,8 @@ pub const ROUTES: &[&[&str]] = &[
     &["ahead"],
     &["prereqs"],
     &["skill"],
+    &["init"],
+    &["repo", "add"],
 ];
 
 /// How a command ended.
@@ -81,6 +84,8 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
     match words.as_slice() {
         ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
         ["whoami"] => whoami::run(env, io),
+        ["init", rest @ ..] => registry::init(env, rest, io),
+        ["repo", "add", rest @ ..] => registry::repo_add(env, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
         ["prereqs"] => {

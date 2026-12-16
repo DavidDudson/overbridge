@@ -2,12 +2,9 @@
 //! They read the changed tokens difftastic reports (text plus grammar class), so no lexer or pattern guesses what
 //! a word is. Each rule answers one question and never guesses: `None` or `false` means "show it".
 
-use std::sync::LazyLock;
-
-use regex::Regex;
-
 use crate::js::trim;
 use crate::lexer::is_word_char;
+use crate::patterns::Patterns;
 use crate::types::Token;
 
 /// A name: word characters only, not starting with a digit.
@@ -138,23 +135,15 @@ pub fn normalize_key(s: &str) -> String {
         .collect()
 }
 
-#[expect(
-    clippy::expect_used,
-    reason = "literal pattern covered by the rules tests"
-)]
-static JS_NUMBER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^(?:[+-]?(?:[0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?|\.[0-9]+(?:[eE][+-]?[0-9]+)?|Infinity)|0[xX][0-9a-fA-F]+|0[oO][0-7]+|0[bB][01]+)$").expect("literal pattern compiles")
-});
-
 /// `!isNaN(Number(text))`: whether JavaScript reads the text as a number (the empty string reads as 0).
-fn reads_as_number(text: &str) -> bool {
+fn reads_as_number(p: &Patterns, text: &str) -> bool {
     let t = trim(text);
 
-    t.is_empty() || JS_NUMBER.is_match(t)
+    t.is_empty() || p.js_number.is_match(t)
 }
 
 /// The setting names a schema or example block touches: its words, less generic schema words and prose. `None` when none is left.
-pub fn mirror_keys(tokens: &[Token]) -> Option<Vec<String>> {
+pub(crate) fn mirror_keys_in(p: &Patterns, tokens: &[Token]) -> Option<Vec<String>> {
     let mut keys = Vec::new();
 
     for t in tokens {
@@ -170,7 +159,7 @@ pub fn mirror_keys(tokens: &[Token]) -> Option<Vec<String>> {
 
         if text.contains(' ')
             || GENERIC.contains(&text.to_lowercase().as_str())
-            || reads_as_number(&text)
+            || reads_as_number(p, &text)
             || text.is_empty()
         {
             continue;

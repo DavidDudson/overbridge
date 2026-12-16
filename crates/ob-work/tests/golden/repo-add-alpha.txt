@@ -1,0 +1,2 @@
+cloning <SRC> → <ROOT>/.bare/alpha.git
+registered alpha (default branch main)
