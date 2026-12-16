@@ -902,9 +902,6 @@ async function runCommand(argv: string[]): Promise<number> {
       break;
     }
 
-    case "whoami":
-      cmd.whoami();
-      break;
     case "prereqs": {
       const problems = requiredSkillProblems();
 

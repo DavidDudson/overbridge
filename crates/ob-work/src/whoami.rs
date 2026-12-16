@@ -4,10 +4,12 @@ use ob_cli::Env;
 
 use crate::{Exit, Io};
 
-/// Prints the workspace name. Outside a workspace TypeScript words the failure.
+/// Prints the workspace name; outside a workspace it fails, as TypeScript's `fail` does.
 pub fn run(env: &Env, io: &mut Io<'_>) -> Exit {
     let Some(name) = &env.name else {
-        return Exit::Fallback;
+        writeln!(io.err, "overbridge: not inside a workspace").unwrap_or_default();
+
+        return Exit::Code(1);
     };
 
     match writeln!(io.out, "{name}") {
@@ -30,7 +32,7 @@ mod tests {
         }
     }
 
-    fn go(name: Option<&str>) -> (Exit, String) {
+    fn go(name: Option<&str>) -> (Exit, String, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(
             &env(name),
@@ -41,12 +43,26 @@ mod tests {
             },
         );
 
-        (exit, String::from_utf8_lossy(&out).into_owned())
+        (
+            exit,
+            String::from_utf8_lossy(&out).into_owned(),
+            String::from_utf8_lossy(&err).into_owned(),
+        )
     }
 
     #[test]
-    fn bound_workspace_is_printed_and_none_is_left_to_typescript() {
-        assert_eq!(go(Some("ws1")), (Exit::Code(0), "ws1\n".to_owned()));
-        assert_eq!(go(None), (Exit::Fallback, String::new()));
+    fn bound_workspace_is_printed_and_none_fails_as_typescript_does() {
+        assert_eq!(
+            go(Some("ws1")),
+            (Exit::Code(0), "ws1\n".to_owned(), String::new())
+        );
+        assert_eq!(
+            go(None),
+            (
+                Exit::Code(1),
+                String::new(),
+                "overbridge: not inside a workspace\n".to_owned()
+            )
+        );
     }
 }
