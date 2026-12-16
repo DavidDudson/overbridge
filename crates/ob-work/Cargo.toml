@@ -16,8 +16,10 @@ name = "ob_work"
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
+ob-gh = { path = "../ob-gh" }
 serde_json.workspace = true
 toml.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true

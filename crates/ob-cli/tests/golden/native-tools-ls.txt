@@ -1,0 +1,79 @@
+mcp__overbridge__status [any]                   overbridge status
+mcp__overbridge__ahead [orchestrator]           overbridge ahead
+mcp__overbridge__whoami [any]                   overbridge whoami
+mcp__overbridge__prereqs [workspace]            overbridge prereqs
+mcp__overbridge__ext [any]                      overbridge ext
+mcp__overbridge__skill_begin [any]              overbridge skill begin
+mcp__overbridge__phase [workspace]              overbridge phase
+mcp__overbridge__start [any]                    overbridge start
+mcp__overbridge__send [orchestrator]            overbridge send
+mcp__overbridge__block [any]                    overbridge block
+mcp__overbridge__tab [orchestrator]             overbridge tab
+mcp__overbridge__rm [orchestrator]              overbridge rm
+mcp__overbridge__cleanup [orchestrator]         overbridge cleanup
+mcp__overbridge__prs_triage [orchestrator]      overbridge prs triage
+mcp__overbridge__worklist [orchestrator]        overbridge worklist show
+mcp__overbridge__guard_propose [any]            overbridge guard propose
+mcp__overbridge__guard_draft [any]              overbridge guard draft
+mcp__overbridge__guard_ls [any]                 overbridge guard ls
+mcp__overbridge__guard_show [any]               overbridge guard show
+mcp__overbridge__pr_checks [any]                overbridge pr-checks
+mcp__overbridge__checkout [workspace]           overbridge checkout
+mcp__overbridge__release [any]                  overbridge release
+mcp__overbridge__cleanup_mark [workspace]       overbridge cleanup mark
+mcp__overbridge__local_review_ready [workspace] overbridge local-review ready
+mcp__overbridge__local_review_risk [workspace]  overbridge local-review risk
+mcp__overbridge__local_review_clear [workspace] overbridge local-review clear
+mcp__overbridge__cleanup_unmark [workspace]     overbridge cleanup unmark
+mcp__overbridge__pr_record [workspace]          overbridge pr
+mcp__overbridge__pr_context [any]               overbridge pr context
+mcp__overbridge__pr_status [any]                overbridge pr status
+mcp__overbridge__pr_reply [workspace]           overbridge pr reply
+mcp__overbridge__pr_resolve [workspace]         overbridge pr resolve
+mcp__overbridge__item_view [any]                overbridge item view
+mcp__overbridge__item_brief [any]               overbridge item brief
+mcp__overbridge__item_from_branch [any]         overbridge item from-branch
+mcp__overbridge__item_branch [any]              overbridge item branch
+mcp__overbridge__item_assigned [any]            overbridge item assigned
+mcp__overbridge__item_create [workspace]        overbridge item create
+mcp__overbridge__item_close [workspace]         overbridge item close
+mcp__overbridge__item_edit [workspace]          overbridge item edit
+mcp__overbridge__config_get [any]               overbridge config get
+mcp__overbridge__config_show [any]              overbridge config show
+mcp__overbridge__config_check [any]             overbridge config check
+mcp__overbridge__review_plan [workspace]        overbridge review plan
+mcp__overbridge__review_aggregate [workspace]   overbridge review aggregate
+mcp__overbridge__review_status [workspace]      overbridge review status
+mcp__overbridge__review_coderabbit [workspace]  overbridge review coderabbit
+mcp__overbridge__review_stats [workspace]       overbridge review stats
+mcp__overbridge__review_outcome [workspace]     overbridge review outcome
+mcp__overbridge__findings_ingest [workspace]    overbridge findings ingest
+mcp__overbridge__findings_dispose [workspace]   overbridge findings dispose
+mcp__overbridge__findings_add [workspace]       overbridge findings add
+mcp__overbridge__findings_link [workspace]      overbridge findings link
+mcp__overbridge__findings_ls [workspace]        overbridge findings ls
+mcp__overbridge__findings_stats [workspace]     overbridge findings stats
+mcp__overbridge__findings_taxonomy [workspace]  overbridge findings taxonomy
+mcp__overbridge__review_mark [workspace]        overbridge review mark
+mcp__overbridge__ship_prepare [workspace]       overbridge ship prepare
+mcp__overbridge__propose_add [any]              overbridge propose add
+mcp__overbridge__propose_add_comments [any]     overbridge propose add-comments
+mcp__overbridge__propose_update [any]           overbridge propose update
+mcp__overbridge__propose_review [any]           overbridge propose review
+mcp__overbridge__propose_status [any]           overbridge propose status
+mcp__overbridge__propose_clear [any]            overbridge propose clear
+mcp__overbridge__comment_recommend_table [workspace]overbridge comment-recommend table
+mcp__overbridge__comment_recommend_apply [workspace]overbridge comment-recommend apply
+mcp__overbridge__sync_main [workspace]          overbridge sync-main
+mcp__overbridge__stack_verify [workspace]       overbridge stack verify
+mcp__overbridge__ci_rerun [workspace]           overbridge ci rerun
+mcp__overbridge__history [any]                  overbridge history
+mcp__overbridge__logs_ls [any]                  overbridge logs ls
+mcp__overbridge__logs_tail [any]                overbridge logs tail
+mcp__overbridge__logs_path [any]                overbridge logs path
+mcp__overbridge__repo_ls [any]                  overbridge repo ls
+mcp__overbridge__repo_add [any]                 overbridge repo add
+mcp__overbridge__review_hold [workspace]        overbridge review hold
+mcp__overbridge__gh_issues [any]                overbridge gh issues
+(stays Bash)                                    overbridge check: it runs the repo's heavy command in its dev shell, streams output and is killed by process group on a timeout: that is a Bash call, not a request/response tool
+(stays Bash)                                    overbridge shell: it runs an arbitrary command line in the repo's dev shell, which only the Bash tool can express
