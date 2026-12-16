@@ -233,12 +233,9 @@ impl Daemon {
         let mut idle = tokio::time::interval(idle_check);
         let mut keepalive = tokio::time::interval(UPSTREAM_KEEPALIVE);
         let mut sweep = tokio::time::interval(SWEEP_TICK);
-        let mut pass_tick = tokio::time::interval(crate::pass::PASS_TICK);
-        pass_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        let mut watch_tick = tokio::time::interval(WATCH_POLL);
-        watch_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        let mut export_tick = tokio::time::interval(crate::export::TICK);
-        export_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut pass_tick = delayed(crate::pass::PASS_TICK);
+        let mut watch_tick = delayed(WATCH_POLL);
+        let mut export_tick = delayed(crate::export::TICK);
         let pass_busy = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let pass_last = Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
         let pass_epoch = Instant::now();
@@ -258,7 +255,7 @@ impl Daemon {
                 // a finished connection is collected here, or the set never empties and the daemon never goes idle
                 Some(_done) = conns.join_next(), if !conns.is_empty() => {}
                 _ = sweep.tick() => {
-                    let current = tracker.observe(hold_of(read_pid(&pid_file), core.pid, inode_of(&sock), bound_inode));
+                    let current = tracker.observe(hold_of(read_pid(&pid_file), core.pid(), inode_of(&sock), bound_inode));
                     if let Some(why) = sweep_exit(core.worker_gone(), current) {
                         tracing::info!(why, "exiting");
                         break;
@@ -280,7 +277,7 @@ impl Daemon {
                     }
                 }
                 _ = keepalive.tick() => {
-                    if core.events.count() > 0 {
+                    if core.events().count() > 0 {
                         let core = Arc::clone(&core);
                         tokio::spawn(async move { let _answer = upstream_status(&core).await; });
                     }
@@ -303,11 +300,15 @@ impl Daemon {
         }
         core.drain();
         drop(listener);
-        core.events.close_all();
+        core.events().close_all();
         // a daemon that lost its files has a successor fronting the same upstream: leave it running
-        let ours =
-            hold_of(read_pid(&pid_file), core.pid, inode_of(&sock), bound_inode) == Hold::Held;
-        if let Some(up) = core.upstream.as_ref().filter(|_| ours) {
+        let ours = hold_of(
+            read_pid(&pid_file),
+            core.pid(),
+            inode_of(&sock),
+            bound_inode,
+        ) == Hold::Held;
+        if let Some(up) = core.upstream().filter(|_| ours) {
             // the server behind a daemon that is going has no front, and the next start brings up both
             if up.stop() {
                 tracing::info!("asked the upstream to exit");
@@ -318,7 +319,7 @@ impl Daemon {
         if tokio::time::timeout(DRAIN_GRACE, finish).await.is_err() {
             tracing::warn!("connections still open after the grace period");
         }
-        release_files(&sock, &pid_file, bound_inode, core.pid);
+        release_files(&sock, &pid_file, bound_inode, core.pid());
     }
 }
 
@@ -388,7 +389,7 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
             .header("cache-control", "no-cache")
             .header("connection", "keep-alive")
             .body(
-                core.events
+                core.events()
                     .subscribe(HEARTBEAT)
                     .map_err(|never| match never {})
                     .boxed_unsync(),
@@ -411,7 +412,7 @@ async fn prlist(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
     let core = Arc::clone(core);
     let answered = tokio::spawn(async move {
         let handle = core.prlist()?;
-        crate::prlist_run::answer(handle, &core.events, &path, force).await
+        crate::prlist_run::answer(handle, core.events(), &path, force).await
     })
     .await
     .ok()
@@ -424,6 +425,13 @@ async fn prlist(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
 }
 
 /// Whether an agent session still runs, which keeps the daemon up.
+/// A ticker that skips missed beats instead of bursting to catch up.
+fn delayed(period: Duration) -> tokio::time::Interval {
+    let mut tick = tokio::time::interval(period);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    tick
+}
+
 fn sessions_busy(core: &Core) -> bool {
     core.sessions()
         .is_some_and(crate::session_run::SessionHandle::busy)
@@ -492,7 +500,7 @@ async fn silence(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
 }
 
 async fn upstream_status(core: &Core) -> Option<serde_json::Value> {
-    let up = core.upstream.as_ref()?;
+    let up = core.upstream()?;
     let req = Request::builder()
         .method(Method::GET)
         .uri("/status")
@@ -500,7 +508,7 @@ async fn upstream_status(core: &Core) -> Option<serde_json::Value> {
         .body(Empty::<Bytes>::new())
         .ok()?;
     let fetch = async {
-        let resp = match forward(&up.sock, req).await {
+        let resp = match forward(up.sock(), req).await {
             Ok(resp) => resp,
             Err(err) => {
                 // streams and status calls may be all the traffic there is, so they bring a dead server back too
@@ -542,7 +550,7 @@ async fn publish(core: &Core, req: Request<Incoming>) -> Response<Body> {
         .and_then(|value| value.get("key")?.as_str().map(str::to_owned))
     {
         Some(key) => {
-            core.events.publish(&key);
+            core.events().publish(&key);
             reply(&Reply::json(200, &serde_json::json!({ "ok": true })))
         }
         None => reply(&Reply::json(
@@ -553,13 +561,13 @@ async fn publish(core: &Core, req: Request<Incoming>) -> Response<Body> {
 }
 
 async fn proxy(core: &Core, req: Request<Incoming>, now: Instant) -> Response<Body> {
-    let Some(up) = &core.upstream else {
+    let Some(up) = core.upstream() else {
         return reply(&Reply::json(
             404,
             &serde_json::json!({ "error": "not found" }),
         ));
     };
-    match forward(&up.sock, req).await {
+    match forward(up.sock(), req).await {
         Ok(resp) => resp.map(BodyExt::boxed_unsync),
         Err(err) => {
             if matches!(err, ProxyError::Unavailable(_)) {
@@ -971,7 +979,7 @@ mod tests {
 
         let (status, _) = call(&item.sock(), "GET", "/status", "", "").await;
         assert_eq!(status, 200);
-        assert!(core.upstream.is_some(), "fronted");
+        assert!(core.upstream().is_some(), "fronted");
         let seen = tokio::time::timeout(Duration::from_secs(10), async {
             while !marker.exists() {
                 tokio::task::yield_now().await;
@@ -1074,10 +1082,10 @@ mod tests {
         .unwrap();
         let entry = start(&item, true).unwrap();
         let core = entry.core();
-        let stream = core.events.subscribe(HEARTBEAT);
+        let stream = core.events().subscribe(HEARTBEAT);
         entry.run(std::future::ready(())).await;
 
-        assert_eq!(core.events.count(), 0);
+        assert_eq!(core.events().count(), 0);
         drop(stream);
         let status = child.wait().await.unwrap();
         assert!(

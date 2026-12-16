@@ -1,14 +1,4 @@
 //! The watch tick over a fake `WatchPort`: what it enrolls, fires, removes and nudges, and that it fires nothing twice.
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::panic,
-    clippy::needless_pass_by_value,
-    clippy::missing_assert_message,
-    reason = "test code: a panic is the failure"
-)]
-
 use std::collections::BTreeMap;
 
 use ob_proto::agent::AgentState;
@@ -138,27 +128,29 @@ impl WatchActs for Fake {
     }
 }
 
-fn state(extra: Value) -> State {
+type Res<T> = Result<T, Box<dyn std::error::Error>>;
+
+fn state(extra: Value) -> Res<State> {
     let mut value = json!({
         "version": 1,
         "watchSince": T0,
         "workspaces": { "ws1": { "created": "2026-12-01T00:00:00.000Z", "repos": { "app": { "branch": "feat/1-x", "pr": 7 } } } },
     });
-    for (key, val) in extra.as_object().cloned().unwrap_or_default() {
-        value[key] = val;
+    if let (Value::Object(target), Value::Object(fields)) = (&mut value, extra) {
+        target.extend(fields);
     }
-    serde_json::from_value(value).unwrap()
+    Ok(serde_json::from_value(value)?)
 }
 
-fn row(over: Value) -> PrFacts {
+fn row(over: Value) -> Res<PrFacts> {
     let mut value = json!({
         "repo": "acme/app", "number": 7, "title": "x", "url": "https://github.com/acme/app/pull/7",
         "branch": "feat/1-x", "mergeable": "MERGEABLE", "ci": "success", "head": "h1", "updatedAt": "2026-12-01T00:00:00.000Z",
     });
-    for (key, val) in over.as_object().cloned().unwrap_or_default() {
-        value[key] = val;
+    if let (Value::Object(target), Value::Object(fields)) = (&mut value, over) {
+        target.extend(fields);
     }
-    serde_json::from_value(value).unwrap()
+    Ok(serde_json::from_value(value)?)
 }
 
 fn watching(over: Value) -> Value {
@@ -166,8 +158,8 @@ fn watching(over: Value) -> Value {
         "repo": "app", "slug": "acme/app", "branch": "feat/1-x", "pr": 7, "ws": "ws1",
         "since": "2026-12-01T00:00:00.000Z", "noticedAt": "2026-12-01T00:00:00.000Z", "seen": true,
     });
-    for (key, val) in over.as_object().cloned().unwrap_or_default() {
-        err[key] = val;
+    if let (Value::Object(target), Value::Object(fields)) = (&mut err, over) {
+        target.extend(fields);
     }
     json!({ "watching": { "acme/app#7": err } })
 }
@@ -205,12 +197,16 @@ fn tick(file: &mut Fake) -> WatchReport {
 }
 
 #[test]
-fn a_workspace_that_stopped_after_the_watch_began_is_enrolled_once() {
-    let mut file = fake(state(json!({})), vec![row(json!({}))]);
+fn a_workspace_that_stopped_after_the_watch_began_is_enrolled_once() -> Res<()> {
+    let mut file = fake(state(json!({}))?, vec![row(json!({}))?]);
     file.agents.get_mut("ws1").unwrap().at_ms = Some(T0 + 90 * 60_000);
     file.now = T0 + 2 * HOUR;
 
-    assert_eq!(tick(&mut file).enrolled, vec!["acme/app#7".to_owned()]);
+    assert_eq!(
+        tick(&mut file).enrolled,
+        vec!["acme/app#7".to_owned()],
+        "a workspace that stopped after the watch began is enrolled once, check 1"
+    );
     let entry = &file.state.watching.as_ref().unwrap()["acme/app#7"];
     assert_eq!(
         (
@@ -218,58 +214,84 @@ fn a_workspace_that_stopped_after_the_watch_began_is_enrolled_once() {
             entry.branch.as_str(),
             entry.noticed_at.as_str()
         ),
-        ("ws1", "feat/1-x", "2026-12-01T00:20:00.000Z")
+        ("ws1", "feat/1-x", "2026-12-01T00:20:00.000Z"),
+        "a workspace that stopped after the watch began is enrolled once, check 2"
     );
-    assert_eq!(tick(&mut file).enrolled, Vec::<String>::new());
+    assert_eq!(
+        tick(&mut file).enrolled,
+        Vec::<String>::new(),
+        "a workspace that stopped after the watch began is enrolled once, check 3"
+    );
+    Ok(())
 }
 
 #[test]
-fn an_agent_that_stopped_before_the_watch_began_is_only_watched_as_listed() {
+fn an_agent_that_stopped_before_the_watch_began_is_only_watched_as_listed() -> Res<()> {
     let mut file = fake(
-        state(json!({ "watchSince": T0 + 2 * HOUR })),
-        vec![row(json!({}))],
+        state(json!({ "watchSince": T0 + 2 * HOUR }))?,
+        vec![row(json!({}))?],
     );
 
-    assert_eq!(tick(&mut file).enrolled, vec!["acme/app#7".to_owned()]);
+    assert_eq!(
+        tick(&mut file).enrolled,
+        vec!["acme/app#7".to_owned()],
+        "an agent that stopped before the watch began is only watched as listed, check 1"
+    );
     assert_eq!(
         file.state.watching.as_ref().unwrap()["acme/app#7"].listed,
-        Some(true)
+        Some(true),
+        "an agent that stopped before the watch began is only watched as listed, check 2"
     );
+    Ok(())
 }
 
 #[test]
-fn a_pr_is_not_enrolled_while_the_holder_lookup_fails() {
+fn a_pr_is_not_enrolled_while_the_holder_lookup_fails() -> Res<()> {
     let mut file = fake(
-        state(json!({ "watchSince": T0 + 2 * HOUR })),
+        state(json!({ "watchSince": T0 + 2 * HOUR }))?,
         vec![row(
             json!({ "number": 9, "branch": "feat/9-y", "url": "https://github.com/acme/app/pull/9" }),
-        )],
+        )?],
     );
     file.holder = Err("took longer than 60s".into());
 
     let report = tick(&mut file);
 
-    assert_eq!(report.enrolled, Vec::<String>::new());
+    assert_eq!(
+        report.enrolled,
+        Vec::<String>::new(),
+        "a pr is not enrolled while the holder lookup fails, check 1"
+    );
     assert_eq!(
         report.not_watched,
         vec![(
             "acme/app#9".to_owned(),
             "could not tell which workspace holds it: took longer than 60s".to_owned()
-        )]
+        )],
+        "a pr is not enrolled while the holder lookup fails, check 2"
     );
     file.holder = Ok(None);
-    assert_eq!(tick(&mut file).enrolled, vec!["acme/app#9".to_owned()]);
+    assert_eq!(
+        tick(&mut file).enrolled,
+        vec!["acme/app#9".to_owned()],
+        "a pr is not enrolled while the holder lookup fails, check 3"
+    );
+    Ok(())
 }
 
 #[test]
-fn a_conflict_is_sent_to_merge_main_once_per_head() {
+fn a_conflict_is_sent_to_merge_main_once_per_head() -> Res<()> {
     let mut file = fake(
-        state(watching(json!({}))),
-        vec![row(json!({ "mergeable": "CONFLICTING" }))],
+        state(watching(json!({})))?,
+        vec![row(json!({ "mergeable": "CONFLICTING" }))?],
     );
 
     let first = tick(&mut file);
-    assert_eq!(file.delivered.len(), 1);
+    assert_eq!(
+        file.delivered.len(),
+        1,
+        "a conflict is sent to merge main once per head, check 1"
+    );
     assert!(
         file.delivered[0]
             .1
@@ -277,134 +299,223 @@ fn a_conflict_is_sent_to_merge_main_once_per_head() {
         "{}",
         file.delivered[0].1
     );
-    assert_eq!(first.fired[0].outcome, "sent");
+    assert_eq!(
+        first.fired[0].outcome, "sent",
+        "a conflict is sent to merge main once per head, check 2"
+    );
 
     tick(&mut file);
-    assert_eq!(file.delivered.len(), 1);
+    assert_eq!(
+        file.delivered.len(),
+        1,
+        "a conflict is sent to merge main once per head, check 3"
+    );
 
     file.rows.as_mut().unwrap().rows[0].head = Some("h2".into());
     tick(&mut file);
-    assert_eq!(file.delivered.len(), 2);
+    assert_eq!(
+        file.delivered.len(),
+        2,
+        "a conflict is sent to merge main once per head, check 4"
+    );
+    Ok(())
 }
 
 #[test]
-fn a_busy_agent_finishes_before_it_is_told() {
+fn a_busy_agent_finishes_before_it_is_told() -> Res<()> {
     let mut file = fake(
-        state(watching(json!({}))),
-        vec![row(json!({ "mergeable": "CONFLICTING" }))],
+        state(watching(json!({})))?,
+        vec![row(json!({ "mergeable": "CONFLICTING" }))?],
     );
     file.agents.get_mut("ws1").unwrap().state = Some(AgentState::Busy);
 
     tick(&mut file);
-    assert_eq!(file.delivered.len(), 0);
+    assert_eq!(
+        file.delivered.len(),
+        0,
+        "a busy agent finishes before it is told, check 1"
+    );
 
     file.agents.get_mut("ws1").unwrap().state = Some(AgentState::Done);
     tick(&mut file);
-    assert_eq!(file.delivered.len(), 1);
+    assert_eq!(
+        file.delivered.len(),
+        1,
+        "a busy agent finishes before it is told, check 2"
+    );
+    Ok(())
 }
 
 #[test]
-fn a_failed_delivery_is_recorded_and_held_back_until_the_retry_time() {
+fn a_failed_delivery_is_recorded_and_held_back_until_the_retry_time() -> Res<()> {
     let mut file = fake(
-        state(watching(json!({}))),
-        vec![row(json!({ "mergeable": "CONFLICTING" }))],
+        state(watching(json!({})))?,
+        vec![row(json!({ "mergeable": "CONFLICTING" }))?],
     );
     file.fail_delivery = Some("no tab".into());
 
     let report = tick(&mut file);
     assert_eq!(
-        report.fired[0].outcome,
-        "failed: no tab; retrying after 30m"
+        report.fired[0].outcome, "failed: no tab; retrying after 30m",
+        "a failed delivery is recorded and held back until the retry time, check 1"
     );
     assert_eq!(
         file.state.watching.as_ref().unwrap()["acme/app#7"]
             .failure
             .as_deref(),
-        Some("no tab")
+        Some("no tab"),
+        "a failed delivery is recorded and held back until the retry time, check 2"
     );
 
     file.fail_delivery = None;
     file.now += 60_000;
     tick(&mut file);
-    assert_eq!(file.delivered.len(), 0);
+    assert_eq!(
+        file.delivered.len(),
+        0,
+        "a failed delivery is recorded and held back until the retry time, check 3"
+    );
 
     file.now += 30 * 60_000;
     tick(&mut file);
-    assert_eq!(file.delivered.len(), 1);
+    assert_eq!(
+        file.delivered.len(),
+        1,
+        "a failed delivery is recorded and held back until the retry time, check 4"
+    );
+    Ok(())
 }
 
 #[test]
-fn a_stale_pr_list_fires_and_drops_nothing() {
-    let mut file = fake(state(watching(json!({}))), vec![]);
+fn a_stale_pr_list_fires_and_drops_nothing() -> Res<()> {
+    let mut file = fake(state(watching(json!({})))?, vec![]);
     file.rows = None;
 
     let report = tick(&mut file);
-    assert_eq!((file.delivered.len(), report.dropped.len()), (0, 0));
-    assert!(report.error.is_some());
+    assert_eq!(
+        (file.delivered.len(), report.dropped.len()),
+        (0, 0),
+        "a stale pr list fires and drops nothing, check 1"
+    );
+    assert!(
+        report.error.is_some(),
+        "a stale pr list fires and drops nothing, check 2"
+    );
+    Ok(())
 }
 
 #[test]
-fn a_pr_that_left_the_list_is_dropped() {
-    let mut file = fake(state(watching(json!({}))), vec![]);
+fn a_pr_that_left_the_list_is_dropped() -> Res<()> {
+    let mut file = fake(state(watching(json!({})))?, vec![]);
 
-    assert_eq!(tick(&mut file).dropped, vec!["acme/app#7".to_owned()]);
-    assert!(file.state.watching.as_ref().unwrap().is_empty());
+    assert_eq!(
+        tick(&mut file).dropped,
+        vec!["acme/app#7".to_owned()],
+        "a pr that left the list is dropped, check 1"
+    );
+    assert!(
+        file.state.watching.as_ref().unwrap().is_empty(),
+        "a pr that left the list is dropped, check 2"
+    );
+    Ok(())
 }
 
 #[test]
-fn a_paused_pr_is_never_told_anything() {
+fn a_paused_pr_is_never_told_anything() -> Res<()> {
     let mut file = fake(
-        state(watching(json!({ "paused": "2026-12-01T00:00:00.000Z" }))),
-        vec![row(json!({ "mergeable": "CONFLICTING" }))],
+        state(watching(json!({ "paused": "2026-12-01T00:00:00.000Z" })))?,
+        vec![row(json!({ "mergeable": "CONFLICTING" }))?],
     );
 
     tick(&mut file);
-    assert_eq!(file.delivered.len(), 0);
+    assert_eq!(
+        file.delivered.len(),
+        0,
+        "a paused pr is never told anything, check 1"
+    );
+    Ok(())
 }
 
 #[test]
-fn an_idle_watched_workspace_is_removed_after_the_idle_limit_only() {
-    let mut file = fake(state(watching(json!({}))), vec![row(json!({}))]);
+fn an_idle_watched_workspace_is_removed_after_the_idle_limit_only() -> Res<()> {
+    let mut file = fake(state(watching(json!({})))?, vec![row(json!({}))?]);
     file.now = T0 + 30 * 60_000 + 9 * 60_000;
-    assert_eq!(tick(&mut file).removed, Vec::<String>::new());
+    assert_eq!(
+        tick(&mut file).removed,
+        Vec::<String>::new(),
+        "an idle watched workspace is removed after the idle limit only, check 1"
+    );
 
     file.now = T0 + 30 * 60_000 + 10 * 60_000;
-    assert_eq!(tick(&mut file).removed, vec!["ws1".to_owned()]);
-    assert_eq!(file.removed, vec!["ws1".to_owned()]);
+    assert_eq!(
+        tick(&mut file).removed,
+        vec!["ws1".to_owned()],
+        "an idle watched workspace is removed after the idle limit only, check 2"
+    );
+    assert_eq!(
+        file.removed,
+        vec!["ws1".to_owned()],
+        "an idle watched workspace is removed after the idle limit only, check 3"
+    );
+    Ok(())
 }
 
 #[test]
-fn a_workspace_with_unsaved_work_or_a_trigger_waiting_stays() {
-    let mut file = fake(state(watching(json!({}))), vec![row(json!({}))]);
+fn a_workspace_with_unsaved_work_or_a_trigger_waiting_stays() -> Res<()> {
+    let mut file = fake(state(watching(json!({})))?, vec![row(json!({}))?]);
     file.now = T0 + 5 * HOUR;
     file.clean = false;
-    assert_eq!(tick(&mut file).removed, Vec::<String>::new());
+    assert_eq!(
+        tick(&mut file).removed,
+        Vec::<String>::new(),
+        "a workspace with unsaved work or a trigger waiting stays, check 1"
+    );
 
     file.clean = true;
     file.rows.as_mut().unwrap().rows[0].mergeable = Some("CONFLICTING".into());
-    assert_eq!(tick(&mut file).removed, Vec::<String>::new());
+    assert_eq!(
+        tick(&mut file).removed,
+        Vec::<String>::new(),
+        "a workspace with unsaved work or a trigger waiting stays, check 2"
+    );
+    Ok(())
 }
 
 #[test]
-fn an_idle_workspace_with_a_failing_pr_is_nudged_once_per_cooldown() {
+fn an_idle_workspace_with_a_failing_pr_is_nudged_once_per_cooldown() -> Res<()> {
     let mut file = fake(
         state(watching(
             json!({ "fired": { "ci": "h1" }, "firedAt": "2026-12-01T00:00:00.000Z" }),
-        )),
+        ))?,
         vec![row(
             json!({ "ci": "failure", "failing": ["lint"], "head": "h1" }),
-        )],
+        )?],
     );
     file.now = T0 + 2 * HOUR;
 
     let report = tick(&mut file);
-    assert_eq!(file.nudged.len(), 1);
-    assert_eq!(file.nudged[0].0, "ws1");
-    assert_eq!(report.nudge.nudged[0].key, "ws1:acme/app#7");
+    assert_eq!(
+        file.nudged.len(),
+        1,
+        "an idle workspace with a failing pr is nudged once per cooldown, check 1"
+    );
+    assert_eq!(
+        file.nudged[0].0, "ws1",
+        "an idle workspace with a failing pr is nudged once per cooldown, check 2"
+    );
+    assert_eq!(
+        report.nudge.nudged[0].key, "ws1:acme/app#7",
+        "an idle workspace with a failing pr is nudged once per cooldown, check 3"
+    );
 
     file.now += 60_000;
     tick(&mut file);
-    assert_eq!(file.nudged.len(), 1);
+    assert_eq!(
+        file.nudged.len(),
+        1,
+        "an idle workspace with a failing pr is nudged once per cooldown, check 4"
+    );
+    Ok(())
 }
 
 /// 2026-12-15T00:00:00Z, the time the fixtures record a fire at.

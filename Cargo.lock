@@ -2443,6 +2443,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "num-traits",
  "ob-config",
  "ob-fs",
  "ob-gh",

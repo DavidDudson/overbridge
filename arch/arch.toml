@@ -193,7 +193,6 @@ default = 0
 [panic-allow.crates]
 ob-config = 6
 ob-shellview = 1
-obd = 1
 
 # Functions outside tests returning Result<_, String | &str | Box<dyn Error>>.
 [stringly-error]

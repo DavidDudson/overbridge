@@ -13,6 +13,7 @@ use ob_proto::Extra;
 use ob_proto::agent::AgentState;
 use ob_proto::state::{AgentKind, State, WatchEntry, WatchFired, WorkspaceState};
 use ob_sweep::is_orchestration_tab;
+use ob_watch::WatchedClaim;
 use ob_watch::{
     DigestSource, EnrollFacts, Fresh, MainBreak, PrFacts, TaskLayer, Trigger, TriggerGate,
     WATCH_RETRY_MS, WatchConfig, digest_of, draft_hold_of, enroll_entry, find_watch_key,
@@ -202,11 +203,7 @@ pub(crate) fn agent_of(item: &WorkspaceState) -> AgentKind {
 }
 
 fn iso_ms(ms: u64) -> String {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "epoch milliseconds are far below 2^53"
-    )]
-    iso(ms as f64)
+    iso(ob_history::num::to_f64(ms))
 }
 
 /// A workspace the watch may act on: there, not being removed and not iceboxed (thaw brings that one back).
@@ -226,16 +223,12 @@ pub(crate) fn row_of<'a>(read: &'a WatchRows, slug: &str, pr: u64) -> Option<&'a
 /// A tick's gates: the default branches' red checks for its failing PRs (read once, shared with the nudges) and what holds a
 /// trigger back.
 #[derive(Debug)]
-#[expect(
-    clippy::partial_pub_fields,
-    reason = "private fields hold state the other fields must not outrun"
-)]
 pub struct Gates {
     now: u64,
     hold_hours: i64,
     skip_main_red: bool,
     /// The red checks of each repo's default branch.
-    pub red: BTreeMap<String, MainBreak>,
+    red: BTreeMap<String, MainBreak>,
 }
 
 impl Gates {
@@ -360,25 +353,25 @@ impl<Param: WatchPort> Tick<'_, Param> {
                 continue;
             }
             for claim in watched_claims(item) {
-                self.enroll_claim(state, read, ws, item, &claim.repo, &claim.branch, claim.pr);
+                self.enroll_claim(state, read, ws, item, &claim);
             }
         }
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "one claim's facts, each read once by the caller"
-    )]
     fn enroll_claim(
         &mut self,
         state: &State,
         read: &WatchRows,
         ws: &str,
         item: &WorkspaceState,
-        repo: &str,
-        branch: &str,
-        pr: u64,
+        claim: &WatchedClaim,
     ) {
+        let WatchedClaim {
+            repo,
+            branch,
+            pr: claimed,
+        } = claim;
+        let pr = *claimed;
         let now = self.port.now();
         let agent = self.port.agent(ws);
         let Some(slug) = self.port.slug(repo) else {
@@ -658,10 +651,6 @@ impl<Param: WatchPort> Tick<'_, Param> {
 
     /// Fire each entry's triggers, and drop entries whose PR left the list (closed or merged) or whose workspace moved to another
     /// branch. Returns the workspaces messaged.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one entry's whole decision reads top to bottom"
-    )]
     fn fire(&mut self, read: Option<&WatchRows>, gates: &Gates) -> BTreeSet<String> {
         let state = self.port.state();
         let mut respawns = 0;
@@ -689,109 +678,165 @@ impl<Param: WatchPort> Tick<'_, Param> {
             if is_paused(entry) {
                 continue;
             }
-            let rearmed = rearm_fired(entry.fired.as_ref(), row.ci.as_deref(), row.bot_threads);
-            if rearmed.is_some() {
-                let (ci, threads) = (row.ci.clone(), row.bot_threads);
-                self.settle(key, &|elem| WatchEntry {
-                    fired: Some(
-                        rearm_fired(elem.fired.as_ref(), ci.as_deref(), threads).unwrap_or_else(
-                            || WatchFired {
-                                ci: None,
-                                conflict: None,
-                                threads: None,
-                                ci_rearmed: None,
-                                extra: Extra::new(),
-                            },
-                        ),
-                    ),
-                    ..elem.clone()
-                });
-            }
-            let armed = WatchEntry {
-                fired: rearmed.or_else(|| entry.fired.clone()),
-                ..entry.clone()
+            let firing = Firing {
+                key,
+                entry,
+                row,
+                state: &state,
+                item,
             };
+            let armed = self.rearm(&firing);
             let triggers = triggers_for(&armed, row, &self.config.bots, &gates.of_row(row));
             let now = self.port.now();
-            // a pane the last fire opened may not be titled yet, so it counts as open until AGENT_START_GRACE_MS has passed
-            let just_fired = entry
-                .fired_at
-                .as_deref()
-                .and_then(parse_utc)
-                .is_some_and(|at| {
-                    i128::from(now) - i128::from(at) < i128::from(AGENT_START_GRACE_MS)
-                });
-            let pane_open = just_fired || self.port.has_agent_pane(&entry.ws);
-            // a removed workspace comes back, an iceboxed or departing one waits, and a running or asking agent finishes first; one
-            // with no agent pane has nothing to finish. One task per workspace per tick: a second PR's triggers stay armed for the
-            // next tick, once the agent rests again
-            if triggers.is_empty()
-                || messaged.contains(&entry.ws)
-                || retry_held(entry, now)
-                || item.is_some_and(|item| {
-                    !actionable(&*self.port, Some(item))
-                        || (pane_open && !is_resting(self.port.agent(&entry.ws).state.as_ref()))
-                })
-            {
+            if self.held_back(&firing, &triggers, &messaged, now) {
                 continue;
             }
-            let owner = if item.is_some() {
-                None
-            } else {
-                match self.port.holder(&entry.repo, &entry.branch, entry.pr) {
-                    Ok(owner) => owner,
-                    Err(err) => {
-                        self.port.log(&format!(
-                            "{key}: could not tell which workspace holds it: {err}"
-                        ));
-                        continue;
-                    }
-                }
-            };
-            // checkout refuses a PR another workspace holds, so recreating this one would fail on every retry
-            if let Some(owner) = owner {
-                let moved = state.workspaces.get(&owner).map(agent_of);
-                self.settle(key, &|elem| WatchEntry {
-                    failure: None,
-                    failed_at: None,
-                    ws: owner.clone(),
-                    agent: moved.clone(),
-                    ..elem.clone()
-                });
-                continue;
+            if let Some(ws) = self.deliver(&firing, &triggers, now, &mut respawns) {
+                messaged.insert(ws);
             }
-            // creating a workspace is costly: the rest wait for the next tick
-            if item.is_none() {
-                if respawns >= MAX_RESPAWNS_PER_TICK {
-                    continue;
-                }
-                respawns += 1;
-            }
-            let prompt = self.task_for(&triggers, row, layer_of(&state, entry).as_ref());
-            let now_iso = iso_ms(now);
-            let outcome = match self.port.deliver(entry, &prompt) {
-                Ok(outcome) => {
-                    self.settle(key, &|elem| mark_fired(elem, &triggers, &now_iso));
-                    outcome
-                }
-                Err(failure) => {
-                    self.settle(key, &|elem| mark_failed(elem, &failure, &now_iso));
-                    format!(
-                        "failed: {failure}; retrying after {}m",
-                        WATCH_RETRY_MS / 60_000
-                    )
-                }
-            };
-            self.port.log(&format!("{key}: {outcome}"));
-            self.report.fired.push(Fired {
-                key: key.clone(),
-                prompt,
-                outcome,
-            });
-            messaged.insert(entry.ws.clone());
         }
         messaged
     }
+
+    /// The entry with its fired marks re-armed for the row's CI and bot threads, stored when they changed.
+    fn rearm(&mut self, firing: &Firing<'_>) -> WatchEntry {
+        let Firing {
+            key, entry, row, ..
+        } = *firing;
+        let rearmed = rearm_fired(entry.fired.as_ref(), row.ci.as_deref(), row.bot_threads);
+        if rearmed.is_some() {
+            let (ci, threads) = (row.ci.clone(), row.bot_threads);
+            self.settle(key, &|elem| WatchEntry {
+                fired: Some(
+                    rearm_fired(elem.fired.as_ref(), ci.as_deref(), threads).unwrap_or_else(|| {
+                        WatchFired {
+                            ci: None,
+                            conflict: None,
+                            threads: None,
+                            ci_rearmed: None,
+                            extra: Extra::new(),
+                        }
+                    }),
+                ),
+                ..elem.clone()
+            });
+        }
+        WatchEntry {
+            fired: rearmed.or_else(|| entry.fired.clone()),
+            ..entry.clone()
+        }
+    }
+
+    /// Whether this entry waits for a later tick: nothing armed, its workspace already messaged, a retry not due, or an agent
+    /// that is not resting.
+    fn held_back(
+        &self,
+        firing: &Firing<'_>,
+        triggers: &[Trigger],
+        messaged: &BTreeSet<String>,
+        now: u64,
+    ) -> bool {
+        let Firing { entry, item, .. } = *firing;
+        // a pane the last fire opened may not be titled yet, so it counts as open until AGENT_START_GRACE_MS has passed
+        let just_fired = entry
+            .fired_at
+            .as_deref()
+            .and_then(parse_utc)
+            .is_some_and(|at| i128::from(now) - i128::from(at) < i128::from(AGENT_START_GRACE_MS));
+        let pane_open = just_fired || self.port.has_agent_pane(&entry.ws);
+        // a removed workspace comes back, an iceboxed or departing one waits, and a running or asking agent finishes first; one
+        // with no agent pane has nothing to finish. One task per workspace per tick: a second PR's triggers stay armed for the
+        // next tick, once the agent rests again
+        triggers.is_empty()
+            || messaged.contains(&entry.ws)
+            || retry_held(entry, now)
+            || item.is_some_and(|item| {
+                !actionable(&*self.port, Some(item))
+                    || (pane_open && !is_resting(self.port.agent(&entry.ws).state.as_ref()))
+            })
+    }
+
+    /// Send the task for the armed triggers and record the outcome; the workspace messaged, or none when the entry moved to
+    /// the workspace that holds its PR or the tick's respawns are spent.
+    fn deliver(
+        &mut self,
+        firing: &Firing<'_>,
+        triggers: &[Trigger],
+        now: u64,
+        respawns: &mut usize,
+    ) -> Option<String> {
+        let Firing {
+            key,
+            entry,
+            row,
+            state,
+            item,
+        } = *firing;
+        let owner = if item.is_some() {
+            None
+        } else {
+            match self.port.holder(&entry.repo, &entry.branch, entry.pr) {
+                Ok(owner) => owner,
+                Err(err) => {
+                    self.port.log(&format!(
+                        "{key}: could not tell which workspace holds it: {err}"
+                    ));
+                    return None;
+                }
+            }
+        };
+        // checkout refuses a PR another workspace holds, so recreating this one would fail on every retry
+        if let Some(owner) = owner {
+            let moved = state.workspaces.get(&owner).map(agent_of);
+            self.settle(key, &|elem| WatchEntry {
+                failure: None,
+                failed_at: None,
+                ws: owner.clone(),
+                agent: moved.clone(),
+                ..elem.clone()
+            });
+            return None;
+        }
+        // creating a workspace is costly: the rest wait for the next tick
+        if item.is_none() {
+            if *respawns >= MAX_RESPAWNS_PER_TICK {
+                return None;
+            }
+            *respawns += 1;
+        }
+        let prompt = self.task_for(triggers, row, layer_of(state, entry).as_ref());
+        let now_iso = iso_ms(now);
+        let outcome = match self.port.deliver(entry, &prompt) {
+            Ok(outcome) => {
+                self.settle(key, &|elem| mark_fired(elem, triggers, &now_iso));
+                outcome
+            }
+            Err(failure) => {
+                self.settle(key, &|elem| mark_failed(elem, &failure, &now_iso));
+                format!(
+                    "failed: {failure}; retrying after {}m",
+                    WATCH_RETRY_MS / 60_000
+                )
+            }
+        };
+        self.port.log(&format!("{key}: {outcome}"));
+        self.report.fired.push(Fired {
+            key: key.to_owned(),
+            prompt,
+            outcome,
+        });
+        Some(entry.ws.clone())
+    }
+}
+
+/// One watched entry against its row of the @prs list.
+#[derive(Clone, Copy)]
+struct Firing<'a> {
+    key: &'a str,
+    entry: &'a WatchEntry,
+    row: &'a PrFacts,
+    state: &'a State,
+    item: Option<&'a WorkspaceState>,
 }
 
 /// One watch tick: enroll finished workspaces, remove idle ones, then fire triggers from the @prs list.

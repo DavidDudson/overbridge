@@ -188,7 +188,7 @@ fn read_facts(meta: &Path) -> Result<Value, String> {
     let state: State = read_json(&meta.join("state.json"))
         .ok()
         .flatten()
-        .unwrap_or_else(fallback_state);
+        .unwrap_or_else(State::default);
     let mux = live_mux_facts(meta);
     let wakes_on = cfg.pointer("/checkWake/enabled") == Some(&Value::Bool(true));
     let now = SystemTime::now()
@@ -279,15 +279,6 @@ impl Port<'_> {
     }
 }
 
-#[expect(
-    clippy::panic,
-    reason = "the literal is a valid state, so this never runs"
-)]
-fn fallback_state() -> State {
-    serde_json::from_value(json!({ "version": 1, "workspaces": {} }))
-        .unwrap_or_else(|err| panic!("a literal state parses: {err}"))
-}
-
 impl WatchStore for Port<'_> {
     fn config(&self) -> WatchConfig {
         WatchConfig::from_json(&self.facts.watch)
@@ -296,7 +287,7 @@ impl WatchStore for Port<'_> {
         read_json(&self.state_file())
             .ok()
             .flatten()
-            .unwrap_or_else(fallback_state)
+            .unwrap_or_else(State::default)
     }
     fn update(&mut self, change: &mut dyn FnMut(&mut State)) {
         let done = update_json(
@@ -304,7 +295,7 @@ impl WatchStore for Port<'_> {
             &self.run.meta.join("state.lock"),
             LockPolicy::default(),
             &SystemPace,
-            fallback_state,
+            State::default,
             |text_s: &mut State| {
                 change(text_s);
                 Ok::<(), std::convert::Infallible>(())
@@ -530,12 +521,8 @@ fn exec_any(rt: &Handle, argv: &[String], ms: u64) -> String {
 
 /// `watch-status.json`, as `writeStatus` wrote it.
 fn write_status(meta: &Path, state: &State, report: &WatchReport, now: u64) {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "epoch milliseconds are far below 2^53"
-    )]
     let mut status = json!({
-        "at": iso(now as f64),
+        "at": iso(ob_history::num::to_f64(now)),
         "watched": state.watching.as_ref().map_or(0, BTreeMap::len),
         "notWatched": report.not_watched.iter().map(|(key, reason)| json!({ "key": key, "reason": reason })).collect::<Vec<_>>(),
     });
@@ -566,7 +553,7 @@ fn claim(run: &WatchRunner, now: u64, interval: u64) -> bool {
         &run.meta.join("state.lock"),
         LockPolicy::default(),
         &SystemPace,
-        fallback_state,
+        State::default,
         |text_s: &mut State| {
             Ok::<bool, std::convert::Infallible>(claim_watch(text_s, now, interval))
         },
@@ -589,7 +576,7 @@ fn take_flight(run: &WatchRunner) -> bool {
         &run.meta.join("state.lock"),
         LockPolicy::default(),
         &SystemPace,
-        fallback_state,
+        State::default,
         |text_s: &mut State| {
             Ok::<bool, std::convert::Infallible>(take_single_flight(text_s, pid, |holder| {
                 u32::try_from(holder).is_ok_and(pid_alive)
@@ -618,7 +605,7 @@ fn release_flight(run: &WatchRunner) {
         &run.meta.join("state.lock"),
         LockPolicy::default(),
         &SystemPace,
-        fallback_state,
+        State::default,
         |text_s: &mut State| {
             release_watch(text_s, pid);
             Ok::<(), std::convert::Infallible>(())

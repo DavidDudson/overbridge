@@ -94,16 +94,13 @@ fn str_field<'a>(obj: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
     obj.get(key).and_then(Value::as_str)
 }
 
-#[expect(
-    clippy::ref_option,
-    reason = "serde's serialize_with hands the field by reference"
-)]
-fn js_opt<Source: Serializer>(
-    value: &Option<f64>,
+/// serde's `serialize_with` hands an `Option<f64>` field by reference; generic over `Copy + Into<Option<f64>>`.
+fn js_opt<Field: Copy + Into<Option<f64>>, Source: Serializer>(
+    value: &Field,
     name: Source,
 ) -> Result<Source::Ok, Source::Error> {
-    match value {
-        Some(number) => js_number(number, name),
+    match (*value).into() {
+        Some(number) => js_number(&number, name),
         None => name.serialize_none(),
     }
 }

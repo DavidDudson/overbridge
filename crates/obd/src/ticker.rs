@@ -92,15 +92,15 @@ impl TickDeps for SystemDeps {
                 }
                 Ok(())
             }
-            (PassName::Reclaim, Some(procs)) => reclaim_run::run(
-                &self.root,
-                &self.meta,
-                &self.rt,
+            (PassName::Reclaim, Some(procs)) => reclaim_run::run(&reclaim_run::Pass {
+                root: &self.root,
+                meta: &self.meta,
+                rt: &self.rt,
                 procs,
-                self.taken.as_ref(),
-                now_ms(),
-                false,
-            ),
+                taken: self.taken.as_ref(),
+                now: now_ms(),
+                dry_run: false,
+            }),
             (PassName::Reap, Some(procs)) => reap_run::run(&self.root, &self.meta, &self.rt, procs),
             (PassName::Priority, procs) => priority_run::run(
                 &self.root,

@@ -109,22 +109,20 @@ fn apply(env: &Env, now_ms: u64, mode: Mode) -> Result<String, String> {
     let Some(procs) = scan::list(&runtime) else {
         return Ok(OFF.to_owned());
     };
-    let report = reclaim_run::run_reported(
-        &env.root,
-        &env.meta(),
-        runtime.handle(),
-        &procs,
-        None,
+    let report = reclaim_run::run_reported(&reclaim_run::Pass {
+        root: &env.root,
+        meta: &env.meta(),
+        rt: runtime.handle(),
+        procs: &procs,
+        taken: None,
         // the clock is whole milliseconds well inside what a float holds exactly
         #[expect(
             clippy::cast_precision_loss,
             reason = "epoch milliseconds fit a float exactly"
         )]
-        {
-            now_ms as f64
-        },
-        mode.dry_run,
-    )?;
+        now: now_ms as f64,
+        dry_run: mode.dry_run,
+    })?;
     Ok(describe(&report, mode))
 }
 
