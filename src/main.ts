@@ -376,19 +376,6 @@ async function runCommand(argv: string[]): Promise<number> {
   if (logComponent) (await import("./log-run")).startLogging(logComponent);
 
   switch (sub) {
-    case "scratch-tree": {
-      const { positionals } = opts(rest, {});
-      const sc = await import("./scratch-tree");
-      const { auditedWs } = await import("./audit");
-      const who = auditedWs(() => cmd.requireWs());
-
-      if (positionals[0] === "ls" && positionals.length === 1) console.log(sc.scratchTrees(who).join("\n"));
-      else if (positionals[0] === "rm" && positionals.length === 2) console.log(sc.removeScratchTree(who, positionals[1]!));
-      else if (positionals.length === 2) console.log(sc.createScratchTree(who, positionals[0]!, positionals[1]!));
-      else throw new OverbridgeError("usage: overbridge scratch-tree <repo> <rev> | ls | rm <path>");
-      break;
-    }
-
     case "config": {
       const [action, target] = rest;
 

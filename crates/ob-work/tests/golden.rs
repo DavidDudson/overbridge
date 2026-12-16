@@ -480,7 +480,7 @@ fn every_route_has_a_golden_case() {
         .filter_map(|(args, _)| args.first().copied())
         .chain([
             "phase", "gh", "stack", "verify", "silence", "init", "repo", "add", "diff", "focus",
-            "widths",
+            "widths", "scratch-tree",
         ])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES
