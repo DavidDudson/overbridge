@@ -10481,7 +10481,7 @@
      "hook": "on",
      "mcp": "off",
      "cli": "on",
-     "server": "off"
+     "server": "on"
     },
     "tmuxConf": "~/.config/overbridge/tmux.conf"
    }
