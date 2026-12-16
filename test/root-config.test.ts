@@ -676,11 +676,15 @@ interface GuardCall {
 }
 
 describe("guard hook", () => {
-  const CLI = join(import.meta.dir, "..", "src", "cli.ts");
+  const HOOK = process.env.OVERBRIDGE_HOOK_BIN;
+
+  if (!HOOK) {
+    throw new Error("OVERBRIDGE_HOOK_BIN must name a built ob-hook (cargo build -p ob-hook); `just lint-config` sets it");
+  }
 
   const guard = (input: GuardCall) => {
     const p = Bun.spawnSync({
-      cmd: [process.execPath, CLI, "guard"],
+      cmd: [HOOK, "guard"],
       stdin: new TextEncoder().encode(JSON.stringify(input)),
       env: { ...process.env, OVERBRIDGE_ROOT: tmp, OVERBRIDGE_NAME: "" },
       stdout: "pipe",
@@ -700,7 +704,7 @@ describe("guard hook", () => {
 
   const agyGuard = (CommandLine: string) => {
     const p = Bun.spawnSync({
-      cmd: [process.execPath, CLI, "guard", "--agy"],
+      cmd: [HOOK, "guard", "--agy"],
       stdin: new TextEncoder().encode(JSON.stringify({ hookEventName: "PreToolUse", cwd: worktree("ws1", "app"), toolCall: { id: "t1", name: "run_command", args: { CommandLine } } })),
       env: { ...process.env, OVERBRIDGE_ROOT: tmp, OVERBRIDGE_NAME: "" },
       stdout: "pipe",
