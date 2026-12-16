@@ -99,31 +99,13 @@ pub struct SystemEffects<'a> {
     pub now_ms: f64,
 }
 
-/// `flatLine`: control characters become a space, then trim.
-fn flat_line(text: &str) -> String {
-    let mut out = String::new();
-    let mut gap = false;
-    for c in text.chars() {
-        if matches!(c as u32, 0..=0x1f | 0x7f) {
-            gap = true;
-        } else {
-            if gap {
-                out.push(' ');
-                gap = false;
-            }
-            out.push(c);
-        }
-    }
-    out.trim().to_owned()
-}
-
 impl Effects for SystemEffects<'_> {
     fn tell(&self, ws: &str, text: &str) -> bool {
         let Some(mux) = session_mux(self.meta) else {
             return false;
         };
         let title = format!("{ws} · claude");
-        let flat = flat_line(text);
+        let flat = crate::watch_host::flat_line(text);
         mux.list_panes()
             .into_iter()
             .find(|p| !p.exited && p.tab == ws && p.title == title)

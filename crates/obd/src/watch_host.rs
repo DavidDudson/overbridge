@@ -127,6 +127,75 @@ pub fn git_clean(claims: &[Claim], exec: &dyn Exec) -> bool {
     })
 }
 
+/// `flatLine`: control characters become a space, then trim.
+pub fn flat_line(text: &str) -> String {
+    let mut out = String::new();
+    let mut gap = false;
+    for c in text.chars() {
+        if matches!(c as u32, 0..=0x1f | 0x7f) {
+            gap = true;
+        } else {
+            if gap {
+                out.push(' ');
+                gap = false;
+            }
+            out.push(c);
+        }
+    }
+    out.trim().to_owned()
+}
+
+/// `findPane` of `src/pane-title.ts`: the live `<ws> · claude` pane of `ws`'s tab.
+#[must_use]
+pub fn agent_pane<'a>(panes: &'a [MuxPane], ws: &str) -> Option<&'a MuxPane> {
+    let title = format!("{ws} · claude");
+    panes
+        .iter()
+        .find(|p| !p.exited && p.tab == ws && p.title == title)
+}
+
+/// `typeInto` of `src/send.ts`: type `text`, flattened to one line, into `ws`'s agent pane and submit it.
+pub fn type_into(mux: &dyn Mux, ws: &str, text: &str) -> Result<(), String> {
+    let panes = mux.list_panes();
+    let pane = agent_pane(&panes, ws).ok_or_else(|| {
+        format!(
+            "{ws} has no running agent pane in this tmux session; open its tab with `overbridge tab {ws}`"
+        )
+    })?;
+
+    if mux.send_text(&pane.id, &flat_line(text)) {
+        Ok(())
+    } else {
+        Err(format!(
+            "could not type into {ws}'s agent pane ({}); tmux refused the input",
+            pane.id
+        ))
+    }
+}
+
+/// The part of `deliverTo` (`src/watch-run.ts`) that needs no tab or pane opened: `ws` is a workspace of `state` with a tab and
+/// a live agent pane, so the task is typed in. None when the tab or pane must be opened, which is still the TS effect's work.
+#[must_use]
+pub fn deliver_to_live_pane(
+    mux: &dyn Mux,
+    state: &Value,
+    ws: &str,
+    prompt: &str,
+) -> Option<Result<String, String>> {
+    let workspace = state.get("workspaces")?.get(ws)?;
+    if !mux.in_session() || !mux.tabs().iter().any(|t| t == ws) {
+        return None;
+    }
+    let panes = mux.list_panes();
+    agent_pane(&panes, ws)?;
+    let agent = workspace
+        .get("agent")
+        .and_then(Value::as_str)
+        .unwrap_or("claude");
+
+    Some(type_into(mux, ws, prompt).map(|()| format!("sent the task to {agent} in {ws}")))
+}
+
 /// The multiplexer as one tick sees it: tabs and panes are read only inside a session, as in `watchFacts`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MuxFacts {
@@ -405,6 +474,74 @@ mod tests {
 
         assert_eq!(facts, MuxFacts::default());
         assert!(facts.has_agent_pane("anything"));
+    }
+
+    fn typing() -> FakeTmux {
+        FakeTmux(vec![
+            (
+                "list-windows",
+                ExecResult::success("@1|||a|||1\n@2|||b|||0\n"),
+            ),
+            ("display-message", ExecResult::success("a\n")),
+            (
+                "list-panes",
+                ExecResult::success("%1|||a|||a · claude|||0\n%2|||b|||b · claude|||1\n"),
+            ),
+            ("send-keys", ExecResult::success("")),
+        ])
+    }
+
+    fn quiet(fake: &FakeTmux) -> TmuxMux<&FakeTmux> {
+        tmux(fake, true).with_pause(|_| {})
+    }
+
+    #[test]
+    fn type_into_needs_a_live_agent_pane() {
+        let fake = typing();
+        let m = quiet(&fake);
+
+        assert_eq!(type_into(&m, "a", "go\nnow"), Ok(()));
+        assert_eq!(
+            type_into(&m, "b", "x"),
+            Err("b has no running agent pane in this tmux session; open its tab with `overbridge tab b`".to_owned())
+        );
+        assert_eq!(
+            type_into(&m, "gone", "x"),
+            Err("gone has no running agent pane in this tmux session; open its tab with `overbridge tab gone`".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_refused_paste_is_an_error() {
+        let mut fake = typing();
+        fake.0.retain(|(sub, _)| *sub != "send-keys");
+
+        assert_eq!(
+            type_into(&quiet(&fake), "a", "x"),
+            Err("could not type into a's agent pane (%1); tmux refused the input".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_task_is_delivered_natively_only_to_a_workspace_with_a_tab_and_pane() {
+        let fake = typing();
+        let m = quiet(&fake);
+        let state = json!({"workspaces": {"a": {"agent": "agy"}, "b": {}, "c": {}}});
+        let at = |ws: &str| deliver_to_live_pane(&m, &state, ws, "task");
+
+        assert_eq!(at("a"), Some(Ok("sent the task to agy in a".to_owned())));
+        // b's agent pane exited; c has no tab; d is no workspace: the TS effect reopens or recreates
+        assert_eq!((at("b"), at("c"), at("d")), (None, None, None));
+        assert_eq!(
+            deliver_to_live_pane(&tmux(&fake, false), &state, "a", "task"),
+            None
+        );
+    }
+
+    #[test]
+    fn flat_line_turns_control_runs_into_one_space() {
+        assert_eq!(flat_line("  a\r\nb\x1b[0mc\t "), "a b [0mc");
+        assert_eq!(flat_line("\n"), "");
     }
 
     #[test]

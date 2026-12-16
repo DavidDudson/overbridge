@@ -26,7 +26,8 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
     }
-    ob_fs::write_atomic_mode(path, bytes, 0o600).with_context(|| format!("write {}", path.display()))
+    ob_fs::write_atomic_mode(path, bytes, 0o600)
+        .with_context(|| format!("write {}", path.display()))
 }
 
 /// Compute the views and write them; the file is what `JSON.stringify(views)` gives.
