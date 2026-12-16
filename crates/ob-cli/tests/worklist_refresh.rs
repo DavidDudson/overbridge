@@ -109,8 +109,7 @@ mod parity {
             .iter()
             .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
             .collect();
-        let mut log = Vec::new();
-        let exit = run_with(
+        let (exit, line) = run_with(
             env,
             &Committed,
             &Scripts,
@@ -120,10 +119,9 @@ mod parity {
                     .map(|(_, value)| value.clone())
             },
             &|| 1_800_000_000_000,
-            &mut |line| log.push(line.to_owned()),
         );
 
-        (exit, log)
+        (exit, line.into_iter().collect())
     }
 
     fn expected(name: &str) -> String {

@@ -1,11 +1,6 @@
 //! `ob-cli` against the TypeScript CLI's output: the files in `tests/golden` are what `overbridge` prints over the
 //! fixture roots there (frozen; edit them by hand).
 
-#![allow(
-    clippy::unwrap_used,
-    reason = "test helpers outside a #[test] fn: a failure should abort the test with the error"
-)]
-
 use std::path::{Path, PathBuf};
 
 use ob_cli::{Env, GitCli, Outcome, PORTED, run};
@@ -16,14 +11,16 @@ fn golden() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden")
 }
 
-fn env(root: &str, name: Option<&str>) -> Env {
-    let root = golden().join(root).canonicalize().unwrap();
+type Fallible<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-    Env {
+fn env(root: &str, name: Option<&str>) -> Fallible<Env> {
+    let root = golden().join(root).canonicalize()?;
+
+    Ok(Env {
         cwd: golden(),
         root,
         name: name.map(str::to_owned),
-    }
+    })
 }
 
 fn native(env: &Env, args: &[&str]) -> Outcome {
@@ -32,15 +29,17 @@ fn native(env: &Env, args: &[&str]) -> Outcome {
     run(env, &GitCli, &args)
 }
 
-fn want(file: &str) -> Outcome {
-    Outcome::Done(std::fs::read_to_string(golden().join(file)).unwrap())
+fn want(file: &str) -> Fallible<Outcome> {
+    Ok(Outcome::Done(std::fs::read_to_string(golden().join(file))?))
 }
 
 /// A golden with the fixture root's path written as `@ROOT@`, so the file holds on any machine.
-fn want_rooted(file: &str, env: &Env) -> Outcome {
-    let text = std::fs::read_to_string(golden().join(file)).unwrap();
+fn want_rooted(file: &str, env: &Env) -> Fallible<Outcome> {
+    let text = std::fs::read_to_string(golden().join(file))?;
 
-    Outcome::Done(text.replace("@ROOT@", env.root.to_str().unwrap()))
+    Ok(Outcome::Done(
+        text.replace("@ROOT@", env.root.to_str().ok_or("a UTF-8 root")?),
+    ))
 }
 
 /// The golden cases over the `root` fixture: the arguments and the file holding what TypeScript prints.
@@ -70,8 +69,8 @@ fn worklist_show_wide_shapes_print_what_typescript_prints() {
         &["worklist", "show", "--extra", "--flags"][..],
     ] {
         assert_eq!(
-            native(&env("worklist-wide-root", None), args),
-            want("worklist-show-wide.txt"),
+            native(&env("worklist-wide-root", None).unwrap(), args),
+            want("worklist-show-wide.txt").unwrap(),
             "{args:?}"
         );
     }
@@ -81,8 +80,8 @@ fn worklist_show_wide_shapes_print_what_typescript_prints() {
 fn worklist_show_prints_what_typescript_prints() {
     for (args, file) in WORKLIST_CASES {
         assert_eq!(
-            native(&env("worklist-root", None), args),
-            want(file),
+            native(&env("worklist-root", None).unwrap(), args),
+            want(file).unwrap(),
             "{args:?}"
         );
     }
@@ -91,7 +90,7 @@ fn worklist_show_prints_what_typescript_prints() {
 #[test]
 fn root_commands_print_what_typescript_prints() {
     for (args, file) in ROOT_CASES {
-        assert_eq!(native(&env("root", None), args), want(file), "{args:?}");
+        assert_eq!(native(&env("root", None).unwrap(), args), want(file).unwrap(), "{args:?}");
     }
 }
 
@@ -110,22 +109,22 @@ const EXT_CASES: &[(&[&str], &str)] = &[
 
 #[test]
 fn ext_prints_what_typescript_prints() {
-    let env = env("ext-root", None);
+    let env = env("ext-root", None).unwrap();
 
     for (args, file) in EXT_CASES {
-        assert_eq!(native(&env, args), want_rooted(file, &env), "{args:?}");
+        assert_eq!(native(&env, args), want_rooted(file, &env).unwrap(), "{args:?}");
     }
 }
 
 #[test]
 fn config_get_prints_what_typescript_prints() {
-    let env = env("config-root", None);
+    let env = env("config-root", None).unwrap();
     let app = env.root.join("ws/app");
 
     for (key, file) in CONFIG_CASES {
         assert_eq!(
             native(&env, &["config", "get", key, app.to_str().unwrap()]),
-            want(file),
+            want(file).unwrap(),
             "{key}"
         );
     }
@@ -185,7 +184,7 @@ const LOG_STAMPS: &[(&str, u64)] = &[
     ("cli.s3.1.log", 10),
 ];
 
-fn stamp_logs() {
+fn stamp_logs() -> Fallible {
     let logs = golden().join("logs-root/.overbridge/logs");
 
     for (name, secs) in LOG_STAMPS {
@@ -193,21 +192,21 @@ fn stamp_logs() {
 
         std::fs::File::options()
             .write(true)
-            .open(logs.join(name))
-            .unwrap()
-            .set_modified(at)
-            .unwrap();
+            .open(logs.join(name))?
+            .set_modified(at)?;
     }
+
+    Ok(())
 }
 
 #[test]
 fn logs_print_what_typescript_prints() {
-    stamp_logs();
+    stamp_logs().unwrap();
 
     for (root, args, file) in LOGS_CASES {
-        let env = env(root, None);
+        let env = env(root, None).unwrap();
 
-        assert_eq!(native(&env, args), want_rooted(file, &env), "{args:?}");
+        assert_eq!(native(&env, args), want_rooted(file, &env).unwrap(), "{args:?}");
     }
 }
 
@@ -224,19 +223,19 @@ const HELP_CASES: &[(&[&str], &str)] = &[
 #[test]
 fn help_and_native_tools_print_what_typescript_prints() {
     for (args, file) in HELP_CASES {
-        let Outcome::Done(text) = want(file) else {
+        let Outcome::Done(text) = want(file).unwrap() else {
             panic!("{file} is not a finished outcome")
         };
 
         if args.starts_with(&["native-tools"]) {
             assert_eq!(
-                native(&env("root", None), args),
+                native(&env("root", None).unwrap(), args),
                 Outcome::Done(text),
                 "{args:?}"
             );
         } else {
             // the process's PATH may hold an `overbridge-<name>` that adds a section TypeScript printed without
-            let Outcome::Done(got) = native(&env("root", None), args) else {
+            let Outcome::Done(got) = native(&env("root", None).unwrap(), args) else {
                 panic!("{args:?} fell back")
             };
 
@@ -249,7 +248,7 @@ fn help_and_native_tools_print_what_typescript_prints() {
         std::fs::read_to_string(golden().join("../../../../proto/native-tools.json")).unwrap();
 
     assert_eq!(
-        native(&env("root", None), &["native-tools", "json"]),
+        native(&env("root", None).unwrap(), &["native-tools", "json"]),
         Outcome::Done(json)
     );
 }
@@ -311,7 +310,7 @@ fn every_ported_command_has_a_golden_case() {
 #[case::logs_unknown_subcommand(&["logs", "nope"])]
 #[case::help_word(&["help", "me"])]
 fn what_it_cannot_answer_is_left_to_typescript(#[case] args: &[&str]) {
-    assert_eq!(native(&env("root", None), args), Outcome::Fallback);
+    assert_eq!(native(&env("root", None).unwrap(), args), Outcome::Fallback);
 }
 
 #[test]
@@ -335,7 +334,7 @@ fn a_workspace_being_removed_is_left_to_typescript() {
 
 #[test]
 fn a_bound_workspace_lists_only_itself_and_is_starred() {
-    let out = native(&env("root", Some("ws10")), &["status"]);
+    let out = native(&env("root", Some("ws10")).unwrap(), &["status"]);
     let Outcome::Done(text) = out else {
         panic!("status was not answered natively");
     };

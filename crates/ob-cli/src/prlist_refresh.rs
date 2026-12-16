@@ -1024,12 +1024,8 @@ enum Finish {
 }
 
 /// Whether `elapsed` milliseconds is under `limit` (JavaScript compares the two as floats).
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "milliseconds since a time stamp are far below 2^52"
-)]
 fn within(elapsed: i64, limit: f64) -> bool {
-    (elapsed as f64) < limit
+    crate::refresh::float(elapsed) < limit
 }
 
 /// Write the cache with its CI gates applied, then (after a read) the notification state, and say what to log.
@@ -1101,10 +1097,8 @@ fn store(
 }
 
 /// `overbridge prs refresh [--force]` and `reviews refresh [--force]` with the process boundary, the environment and the clock injected.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the process boundary, environment and clock are injected one by one"
-)]
+///
+/// The line to log comes back with the exit instead of through a callback.
 pub fn run_with(
     env: &Env,
     gh: &dyn Gh,
@@ -1112,21 +1106,16 @@ pub fn run_with(
     now: &dyn Fn() -> i64,
     kind: Kind,
     args: &[&str],
-    log: &mut dyn FnMut(&str),
-) -> Exit {
+) -> (Exit, Option<String>) {
     let force = match args {
         [] => false,
         ["--force"] => true,
-        _ => return Exit::Fallback,
+        _ => return (Exit::Fallback, None),
     };
 
     match refresh(env, gh, vars, now(), kind, force) {
-        Ok(line) => {
-            log(&line);
-
-            Exit::Code(0)
-        }
-        Err(_) => Exit::Fallback,
+        Ok(line) => (Exit::Code(0), Some(line)),
+        Err(_) => (Exit::Fallback, None),
     }
 }
 
@@ -1140,15 +1129,20 @@ pub fn run(env: &Env, kind: Kind, args: &[&str], log: &mut dyn FnMut(&str)) -> E
             .unwrap_or_default()
     };
 
-    run_with(
+    let (exit, line) = run_with(
         env,
         &CommandGh,
         &|key_k| std::env::var(key_k).ok(),
         &now,
         kind,
         args,
-        log,
-    )
+    );
+
+    if let Some(line) = line {
+        log(&line);
+    }
+
+    exit
 }
 
 #[cfg(test)]
