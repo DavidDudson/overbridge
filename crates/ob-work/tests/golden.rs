@@ -288,6 +288,28 @@ fn silence_toggle_writes_what_typescript_writes() {
     assert_eq!(saved, want_saved);
 }
 
+#[test]
+fn silence_toggle_never_replaces_a_store_it_cannot_read() {
+    for body in ["{ half", "[]", "{\"item\":{}}"] {
+        let (_dir, env) = silence_world();
+        let path = env.root.join(".overbridge/silenced.json");
+
+        std::fs::write(&path, body).unwrap();
+        let (exit, _, err) = silence(
+            &env,
+            &ob_work::NoServer,
+            &["toggle", "https://github.com/acme/app/pull/3"],
+        );
+
+        assert_eq!(exit, Exit::Code(1), "{body}");
+        assert!(
+            err.contains("could not save the silence for"),
+            "{body}: {err}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), body);
+    }
+}
+
 /// A server whose scan answers with the mentions it was given, and records what it was asked.
 struct Scan(std::sync::Mutex<Vec<String>>);
 

@@ -111,7 +111,7 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, so its answer is not fixed; silence has no TypeScript to fall back to
+        // prereqs reads the machine's skills folders, so its answer is not fixed; silence is served in Rust only, so it never falls back
         for route in ROUTES
             .iter()
             .filter(|r| **r != ["prereqs"] && **r != ["silence"])

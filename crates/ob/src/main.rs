@@ -220,7 +220,9 @@ impl ob_work::Server for Daemon {
                 "POST",
                 path,
                 &obd_client::CallOptions {
-                    timeout: Some(std::time::Duration::from_secs(60)),
+                    timeout: Some(std::time::Duration::from_secs(
+                        if path == "/refresh/silence" { 180 } else { 60 },
+                    )),
                     body: Some(body.to_owned()),
                 },
             )

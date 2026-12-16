@@ -1,8 +1,8 @@
-//! `overbridge silence [ls|refresh|toggle <url>]`: silenced list items (port of `src/silence-cmd.ts`).
+//! `overbridge silence [ls|refresh|toggle <url>]`: silenced list items.
 //!
 //! `silenced.json` holds what the user chose; only `toggle` writes it. `mentions.json` holds the newest comment that
 //! mentions the user on each watched item; only `refresh` writes it. A mention newer than a silence lifts it.
-//! The panes (still TypeScript) read both files through `src/silence.ts` and start `silence refresh` in the background.
+//! The panes read both files and start `silence refresh` in the background.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -30,7 +30,7 @@ struct Row {
     updated_at: Option<String>,
 }
 
-/// url to (state, at), in the order the file lists them (a JavaScript Map keeps insertion order, and a re-set keeps its place).
+/// url to (state, at), in the order the file lists them; a re-set keeps its place, so the file diff stays stable.
 #[derive(Debug, Clone, Default)]
 struct Store(Vec<(String, (String, String))>);
 
@@ -268,7 +268,7 @@ fn write_mentions(meta: &Path, cache: &Mentions) -> Result<(), String> {
 enum Since {
     /// A team review with no first sighting: any mention lifts it.
     Always,
-    /// A time that does not parse: no comparison holds, so the silence stays (NaN in JavaScript).
+    /// A time that does not parse: no comparison holds, so the silence stays.
     Unreadable,
     At(u64),
 }
@@ -387,7 +387,7 @@ fn ls(env: &Env, io: &mut Io<'_>) -> Exit {
     finish(&writeln!(io.out, "{out}"))
 }
 
-/// `silence toggle <url>`: flip one item and say which way it went (on stderr, as TypeScript's `log` does).
+/// `silence toggle <url>`: flip one item and say which way it went (on stderr: stdout carries only `ls`).
 fn toggle(env: &Env, url: &str, io: &mut Io<'_>) -> Exit {
     let meta = env.meta();
     let row = listed_rows(&meta)
@@ -469,6 +469,9 @@ fn served_scan(
     }
 }
 
+/// The longest a scan may run before it is abandoned and recorded as failed.
+const SCAN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
+
 /// The scan with this process's own GitHub client, for a server that cannot take it.
 fn local_scan(urls: &[String]) -> Result<BTreeMap<String, String>, String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -477,20 +480,28 @@ fn local_scan(urls: &[String]) -> Result<BTreeMap<String, String>, String> {
         .map_err(|e| e.to_string())?;
     let user_failed = |e: &dyn std::fmt::Display| format!("gh api user failed: {e}");
 
-    runtime.block_on(async {
-        let gate = std::sync::Arc::new(RateGate::new(system_clock()));
-        let gh = GhClient::connect(ClientConfig::default(), gate)
-            .await
-            .map_err(|e| user_failed(&e))?;
-        let reply = gh.get("/user", &[]).await.map_err(|e| user_failed(&e))?;
-        let me = serde_json::from_str::<Value>(&reply.body)
-            .ok()
-            .and_then(|v| text(&v, "login"))
-            .filter(|l| reply.status == 200 && !l.is_empty())
-            .ok_or_else(|| user_failed(&format!("HTTP {}", reply.status)))?;
+    runtime
+        .block_on(tokio::time::timeout(SCAN_TIMEOUT, async {
+            let gate = std::sync::Arc::new(RateGate::new(system_clock()));
+            let gh = GhClient::connect(ClientConfig::default(), gate)
+                .await
+                .map_err(|e| user_failed(&e))?;
+            let reply = gh.get("/user", &[]).await.map_err(|e| user_failed(&e))?;
+            let me = serde_json::from_str::<Value>(&reply.body)
+                .ok()
+                .and_then(|v| text(&v, "login"))
+                .filter(|l| reply.status == 200 && !l.is_empty())
+                .ok_or_else(|| user_failed(&format!("HTTP {}", reply.status)))?;
 
-        scan_mentions(&gh, urls, &me).await
-    })
+            scan_mentions(&gh, urls, &me).await
+        }))
+        .ok()
+        .ok_or_else(|| {
+            format!(
+                "the mention scan took longer than {} s",
+                SCAN_TIMEOUT.as_secs()
+            )
+        })?
 }
 
 /// `silence refresh`: scan every watched URL for a mention and write `mentions.json`. Skipped, keeping the last scan,
