@@ -247,6 +247,39 @@ fn what_it_cannot_reproduce_is_left_to_typescript_with_nothing_written() {
 }
 
 #[test]
+fn a_root_config_it_cannot_honour_is_left_to_typescript_before_any_call() {
+    let base = "version: 1\ngithub-orgs: [Acme]\nwatch:\n  conditional-poll: false\n";
+    let cases = [
+        ("gates in defaults", "defaults:\n  ci:\n    gates: [lint]\n"),
+        (
+            "gates in an owner",
+            "owners:\n  me:\n    ci:\n      gates: [lint]\n",
+        ),
+        (
+            "gates in a repo",
+            "repos:\n  app:\n    ci:\n      gates: [lint]\n",
+        ),
+        ("webhooks on", "  webhooks:\n    enabled: true\n"),
+    ];
+
+    for (what, extra) in cases {
+        let (dir, env) = root();
+        let config = dir.path().join("gh");
+        let vars = [("GH_CONFIG_DIR", config.to_str().unwrap())];
+        let gh = Script::new("");
+
+        std::fs::write(env.root.join("config.yml"), format!("{base}{extra}")).unwrap();
+
+        assert_eq!(
+            run(&env, &gh, &vars, Kind::Prs, &[]),
+            (Exit::Fallback, vec![]),
+            "{what}"
+        );
+        assert_eq!(gh.calls.load(Ordering::SeqCst), 0, "{what}");
+    }
+}
+
+#[test]
 fn a_young_cache_the_notification_probe_could_answer_for_is_left_to_typescript() {
     let (_dir, env) = root();
     let cache = json!({
