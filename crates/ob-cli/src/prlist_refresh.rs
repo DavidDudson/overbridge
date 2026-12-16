@@ -569,24 +569,12 @@ fn write_file(path: &Path, text: &str, mode: Option<u32>) -> bool {
     let Some(dir) = path.parent() else {
         return false;
     };
-    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-        return false;
-    };
-    let tmp = dir.join(format!("{name}.{}.tmp", std::process::id()));
-    let mut open = std::fs::OpenOptions::new();
-
-    open.write(true).create(true).truncate(true);
-
-    if let Some(m) = mode {
-        open.mode(m);
-    }
-
     std::fs::create_dir_all(dir).is_ok()
-        && open
-            .open(&tmp)
-            .and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes()))
-            .is_ok()
-        && std::fs::rename(&tmp, path).is_ok()
+        && match mode {
+            Some(m) => ob_fs::write_atomic_mode(path, text.as_bytes(), m),
+            None => ob_fs::write_atomic(path, text.as_bytes()),
+        }
+        .is_ok()
 }
 
 /// What the root config says that a refresh reads.
