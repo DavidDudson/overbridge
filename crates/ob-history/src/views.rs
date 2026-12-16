@@ -553,13 +553,71 @@ fn by_records(
     out
 }
 
+/// `--idle`: the claimed workspaces with no turn in `perf.idle-days` days.
+fn idle_view(o: &Options, env: &Env<'_>, deps: &Deps) -> Printed {
+    let dir = env.meta.join("history");
+    let last = |ws: &str| {
+        let mut last: Option<f64> = None;
+
+        store::for_each(&dir, ws, 0.0, Some("\"claude\""), |line| {
+            if line.kind.as_deref() == Some("claude")
+                && matches!(line.event.as_deref(), Some("Stop" | "UserPromptSubmit"))
+                && let Some(at) = line.at
+            {
+                last = Some(last.map_or(at, |l| l.max(at)));
+            }
+        });
+        last
+    };
+    let rows = array(perf::idle_rows(
+        &deps.claims,
+        &last,
+        deps.idle_days,
+        env.now,
+    ));
+    let text = if o.json {
+        pretty(&Value::Array(rows))
+    } else if rows.is_empty() {
+        format!(
+            "no claim idle for {}+ days",
+            crate::num::js_str(deps.idle_days)
+        )
+    } else {
+        rows.iter()
+            .map(|r| {
+                format!(
+                    "{}: idle {}d{}",
+                    text(r, "ws"),
+                    crate::num::js_str(field(r, "idleDays")),
+                    if r.get("lastTurnAt").is_none() {
+                        " (never had a turn)"
+                    } else {
+                        ""
+                    }
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+
+    Printed {
+        out: format!("{text}\n"),
+        err: String::new(),
+    }
+}
+
 /// Runs `o` (already checked by [`plan`]) for the views folded here.
 ///
 /// # Errors
 /// A history reader thread panicked.
 pub fn run(o: &Options, p: &Plan, env: &Env<'_>) -> anyhow::Result<Ran> {
     let by = o.by.as_deref();
-    if o.idle || !ported(by) || by == Some("hooks") {
+    if o.idle {
+        return Ok(env
+            .deps
+            .map_or(Ran::NotPorted, |d| Ran::Printed(idle_view(o, env, d))));
+    }
+    if !ported(by) || by == Some("hooks") {
         return Ok(Ran::NotPorted);
     }
     let since = o.hours.map_or(0.0, |h| (-h).mul_add(3_600_000.0, env.now));

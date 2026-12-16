@@ -111,6 +111,12 @@ export const NONE: [string, string[]][] = [
   ["edge-reviews.json", ["--by", "reviews", "--json"]],
 ];
 
+/** Claimed workspaces with state.json (crates/ob-history/tests/golden/idle): turns, no turn, iceboxed, being removed, none claimed. */
+export const IDLE: [string, string[]][] = [["idle.txt", ["--idle"]], ["idle.json", ["--idle","--json"]]];
+
+/** `--by prs` over a claimed workspace (crates/ob-history/tests/golden/claimed): its links are built from state.json, the top cache and the earlier snapshot. */
+export const CLAIMED: [string, string[]][] = [["claimed-prs.txt", ["--by","prs"]], ["claimed-prs.json", ["--by","prs","--json"]], ["claimed-prs-24h.txt", ["--by","prs","--hours","24"]]];
+
 /** Record-only views over the `rec` set: Nx checks, CI and prompt waits, context records, denials, a second workspace and the job history. */
 export const REC: [string, string[]][] = [
   ["rec-cache.txt", ["--by","cache"]],
@@ -181,4 +187,6 @@ record("edge", [...EDGE, ...NONE]);
 
 record("rec", REC);
 
+record("idle", IDLE);
+record("claimed", CLAIMED);
 console.log("wrote", out);

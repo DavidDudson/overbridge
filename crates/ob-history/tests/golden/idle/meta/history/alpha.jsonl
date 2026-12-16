@@ -1,0 +1,80 @@
+{"at":1759308800000,"kind":"stage","stage":"plan","cell":"active"}
+{"at":1759308800000,"kind":"claude","event":"SessionStart","session":"alpha-s1","source":"startup"}
+{"at":1759310120000,"kind":"claude","event":"UserPromptSubmit","session":"alpha-s1","chars":2782}
+{"at":1759310120739,"kind":"claude","event":"Stop","session":"alpha-s1"}
+{"at":1759310120739,"kind":"usage","input":483,"output":1835,"cacheCreate":10957,"cacheCreate1h":3025,"cacheRead":70190,"thinking":624,"calls":1,"webSearch":0,"webFetch":1,"models":{"claude-haiku-5-5":1},"lastContext":130779,"peakContext":132622,"sidechainCalls":1,"byModel":{"claude-haiku-5-5":{"input":483,"output":1835,"cacheCreate":10957,"cacheCreate1h":3025,"cacheRead":70190,"thinking":624,"calls":1,"webSearch":0,"webFetch":1}}}
+{"at":1759310120739,"kind":"context","start":1735,"end":69931,"added":6679,"calls":[],"loads":[{"kind":"rule","src":"~/a/CLAUDE.md","tokens":329}]}
+{"at":1759310124058,"kind":"check","repo":"overbridge","command":"cargo clippy","full":"cargo clippy --quiet","group":"cargo clippy","cls":"lint","queuedMs":9720,"waitsMs":{"cap":1865,"gate":3864},"heavy":true,"runMs":363735,"exit":0,"nx":{"hit":5,"miss":2,"replay":0,"startupMs":1586,"daemon":true}}
+{"at":1759313544058,"kind":"claude","event":"UserPromptSubmit","session":"alpha-s1","chars":1456}
+{"at":1759313545147,"kind":"claude","event":"PreToolUse","tool":"Grep","id":"alpha-1"}
+{"at":1759313555902,"kind":"claude","event":"PostToolUseFailure","tool":"Grep","id":"alpha-1","fail":"timeout","out":69}
+{"at":1759313555902,"kind":"denial","source":"permission","tool":"Grep","rule":"permission:net","reason":"refused a command"}
+{"at":1759313557588,"kind":"claude","event":"PreToolUse","tool":"Skill","id":"alpha-2","label":"loop-item"}
+{"at":1759313577088,"kind":"claude","event":"PostToolUse","tool":"Skill","id":"alpha-2","out":4142,"err":83,"lines":380}
+{"at":1759313578002,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"alpha-3","cls":"git","label":"git status","pattern":"git status","segs":3,"pipes":1}
+{"at":1759313623398,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"alpha-3","out":6597,"err":106,"lines":82}
+{"at":1759313624295,"kind":"claude","event":"PreToolUse","tool":"Grep","id":"alpha-4"}
+{"at":1759313644536,"kind":"claude","event":"PostToolUse","tool":"Grep","id":"alpha-4","out":7719,"err":140,"lines":300}
+{"at":1759313647654,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"alpha-5","cls":"lint","label":"just lint","pattern":"just lint","segs":2,"pipes":0}
+{"at":1759313681444,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"alpha-5","out":1137,"err":224,"lines":174}
+{"at":1759313685098,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"alpha-6","cls":"git","label":"git status","pattern":"git status","segs":3,"pipes":1}
+{"at":1759313686910,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"alpha-6","out":4767,"err":295,"lines":96}
+{"at":1759313690263,"kind":"claude","event":"PreToolUse","tool":"Grep","id":"alpha-7"}
+{"at":1759313691051,"kind":"claude","event":"Notification","ntype":"permission_prompt"}
+{"at":1759313699191,"kind":"claude","event":"PostToolUse","tool":"Grep","id":"alpha-7","out":1751,"err":110,"lines":197}
+{"at":1759313701971,"kind":"claude","event":"Stop","session":"alpha-s1"}
+{"at":1759313701971,"kind":"usage","input":613,"output":977,"cacheCreate":8840,"cacheCreate1h":900,"cacheRead":67528,"thinking":599,"calls":4,"webSearch":0,"webFetch":0,"models":{"claude-sonnet-5-5":4},"lastContext":138573,"peakContext":107633,"sidechainCalls":1,"byModel":{"claude-sonnet-5-5":{"input":613,"output":977,"cacheCreate":8840,"cacheCreate1h":900,"cacheRead":67528,"thinking":599,"calls":4,"webSearch":0,"webFetch":0}}}
+{"at":1759313701971,"kind":"context","start":2220,"end":77601,"added":225,"calls":[{"id":"alpha-1","tool":"Read","before":1000,"after":2000,"added":3201},{"id":"alpha-2","tool":"Read","before":1000,"after":2000,"added":2317},{"id":"alpha-3","tool":"Read","before":1000,"after":2000,"added":1353},{"id":"alpha-4","tool":"Read","before":1000,"after":2000,"added":1721},{"id":"alpha-5","tool":"Read","before":1000,"after":2000,"added":3414},{"id":"alpha-6","tool":"Read","before":1000,"after":2000,"added":1521},{"id":"alpha-7","tool":"Read","before":1000,"after":2000,"added":77}],"loads":[{"kind":"rule","src":"~/a/CLAUDE.md","tokens":711,"call":"alpha-1"}]}
+{"at":1759314841971,"kind":"claude","event":"UserPromptSubmit","session":"alpha-s1","chars":89}
+{"at":1759314844092,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"alpha-8","cls":"other","label":"rg","pattern":"rg <word> <path>","segs":3,"pipes":0}
+{"at":1759314873775,"kind":"claude","event":"Notification","ntype":"permission_prompt"}
+{"at":1759314888524,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"alpha-8","out":18727,"err":74,"lines":54}
+{"at":1759314889159,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"alpha-9","cls":"test","label":"bun test","pattern":"bun test <path>","segs":2,"pipes":0}
+{"at":1759314915384,"kind":"claude","event":"PostToolUseFailure","tool":"Bash","id":"alpha-9","fail":"timeout","out":41}
+{"at":1759314915384,"kind":"denial","source":"permission","tool":"Bash","rule":"permission:net","reason":"refused a path","cls":"test"}
+{"at":1759314917704,"kind":"claude","event":"PreToolUse","tool":"Skill","id":"alpha-10","label":"loop-item"}
+{"at":1759314974095,"kind":"claude","event":"PostToolUse","tool":"Skill","id":"alpha-10","out":16199,"err":208,"lines":293}
+{"at":1759314974839,"kind":"claude","event":"Stop","session":"alpha-s1"}
+{"at":1759314974839,"kind":"usage","input":783,"output":3318,"cacheCreate":11304,"cacheCreate1h":20,"cacheRead":37410,"thinking":666,"calls":9,"webSearch":1,"webFetch":2,"models":{"claude-opus-5-5":9},"lastContext":57252,"peakContext":187721,"sidechainCalls":0,"byModel":{"claude-opus-5-5":{"input":783,"output":3318,"cacheCreate":11304,"cacheCreate1h":20,"cacheRead":37410,"thinking":666,"calls":9,"webSearch":1,"webFetch":2}}}
+{"at":1759314974839,"kind":"context","start":8832,"end":28796,"added":2393,"calls":[{"id":"alpha-8","tool":"Read","before":1000,"after":2000,"added":4367},{"id":"alpha-9","tool":"Read","before":1000,"after":2000,"added":2078},{"id":"alpha-10","tool":"Read","before":1000,"after":2000,"added":3223}],"loads":[{"kind":"rule","src":"~/a/CLAUDE.md","tokens":657,"call":"alpha-8"}]}
+{"at":1759317134839,"kind":"claude","event":"UserPromptSubmit","session":"alpha-s1","chars":1229}
+{"at":1759317138310,"kind":"claude","event":"Stop","session":"alpha-s1"}
+{"at":1759317138310,"kind":"usage","input":689,"output":1885,"cacheCreate":8360,"cacheCreate1h":1686,"cacheRead":9563,"thinking":248,"calls":8,"webSearch":0,"webFetch":0,"models":{"claude-haiku-5-5":8},"lastContext":110302,"peakContext":106174,"sidechainCalls":2,"byModel":{"claude-haiku-5-5":{"input":689,"output":1885,"cacheCreate":8360,"cacheCreate1h":1686,"cacheRead":9563,"thinking":248,"calls":8,"webSearch":0,"webFetch":0}}}
+{"at":1759317138310,"kind":"context","start":8800,"end":66565,"added":-4541,"calls":[],"loads":[{"kind":"rule","src":"~/a/CLAUDE.md","tokens":551}]}
+{"at":1759317978310,"kind":"claude","event":"UserPromptSubmit","session":"alpha-s1","chars":51}
+{"at":1759317979988,"kind":"claude","event":"PreToolUse","tool":"Edit","id":"alpha-11"}
+{"at":1759317996999,"kind":"claude","event":"Notification","ntype":"permission_prompt"}
+{"at":1759318025561,"kind":"claude","event":"PostToolUse","tool":"Edit","id":"alpha-11","out":3839,"err":70,"lines":176}
+{"at":1759318029045,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"alpha-12","cls":"other","label":"rg","pattern":"rg <word> <path>","segs":1,"pipes":0}
+{"at":1759318080304,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"alpha-12","out":19317,"err":42,"lines":275}
+{"at":1759318081832,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"alpha-13","cls":"lint","label":"just lint","pattern":"just lint","segs":3,"pipes":0}
+{"at":1759318106248,"kind":"claude","event":"PostToolUseFailure","tool":"Bash","id":"alpha-13","fail":"exit","out":23}
+{"at":1759318108886,"kind":"claude","event":"Stop","session":"alpha-s1"}
+{"at":1759318108886,"kind":"usage","input":176,"output":2526,"cacheCreate":14531,"cacheCreate1h":2606,"cacheRead":3799,"thinking":102,"calls":4,"webSearch":1,"webFetch":2,"models":{"claude-haiku-5-5":4},"lastContext":36934,"peakContext":137528,"sidechainCalls":0,"byModel":{"claude-haiku-5-5":{"input":176,"output":2526,"cacheCreate":14531,"cacheCreate1h":2606,"cacheRead":3799,"thinking":102,"calls":4,"webSearch":1,"webFetch":2}}}
+{"at":1759318108886,"kind":"context","start":7754,"end":76701,"added":-4743,"calls":[{"id":"alpha-11","tool":"Read","before":1000,"after":2000,"added":1313},{"id":"alpha-12","tool":"Read","before":1000,"after":2000,"added":1444},{"id":"alpha-13","tool":"Read","before":1000,"after":2000,"added":4740}],"loads":[{"kind":"rule","src":"~/a/CLAUDE.md","tokens":242,"call":"alpha-11"}]}
+{"at":1759318108886,"kind":"reclaim","reason":"memory","cpuPercent":61,"memPercent":48,"procs":9,"killed":["vitest","tsc"],"told":true,"action":"sleep","command":"vitest run","sleptMs":40345}
+{"at":1759318108886,"kind":"audit","action":"repo-unlock","target":"index.lock","ok":true}
+{"at":1759322848886,"kind":"claude","event":"UserPromptSubmit","session":"alpha-s1","chars":472}
+{"at":1759322852363,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"alpha-14","cls":"other","label":"rg","pattern":"rg <word> <path>","segs":3,"pipes":0}
+{"at":1759322883122,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"alpha-14","out":4650,"err":68,"lines":277}
+{"at":1759322883951,"kind":"claude","event":"PreToolUse","tool":"Read","id":"alpha-15"}
+{"at":1759322904656,"kind":"claude","event":"PostToolUse","tool":"Read","id":"alpha-15","out":534,"err":222,"lines":226}
+{"at":1759322905978,"kind":"claude","event":"Stop","session":"alpha-s1"}
+{"at":1759322905978,"kind":"usage","input":376,"output":2317,"cacheCreate":10492,"cacheCreate1h":3246,"cacheRead":11949,"thinking":159,"calls":8,"webSearch":0,"webFetch":2,"models":{"claude-sonnet-5-5":8},"lastContext":41487,"peakContext":186114,"sidechainCalls":1,"byModel":{"claude-sonnet-5-5":{"input":376,"output":2317,"cacheCreate":10492,"cacheCreate1h":3246,"cacheRead":11949,"thinking":159,"calls":8,"webSearch":0,"webFetch":2}}}
+{"at":1759322905978,"kind":"context","start":1880,"end":50456,"added":946,"calls":[{"id":"alpha-14","tool":"Read","before":1000,"after":2000,"added":3522},{"id":"alpha-15","tool":"Read","before":1000,"after":2000,"added":1267}],"loads":[{"kind":"rule","src":"~/a/CLAUDE.md","tokens":440,"call":"alpha-14"}]}
+{"at":1759327285978,"kind":"claude","event":"UserPromptSubmit","session":"alpha-s1","chars":1295}
+{"at":1759327285978,"kind":"claude","event":"PreCompact","trigger":"auto"}
+{"at":1759327285978,"kind":"claude","event":"PostCompact"}
+{"at":1759327285978,"kind":"claude","event":"SubagentStart","agent":"a94837","atype":"general-purpose"}
+{"at":1759327374905,"kind":"claude","event":"SubagentStop","agent":"a94837","atype":"Explore"}
+{"at":1759327374905,"kind":"subagent","agent":"a94837","atype":"Explore","usage":{"input":843,"output":815,"cacheCreate":3841,"cacheCreate1h":3174,"cacheRead":11566,"thinking":81,"calls":2,"webSearch":1,"webFetch":1,"models":{"claude-opus-5-5":2},"lastContext":22468,"peakContext":189472,"sidechainCalls":1,"byModel":{"claude-opus-5-5":{"input":843,"output":815,"cacheCreate":3841,"cacheCreate1h":3174,"cacheRead":11566,"thinking":81,"calls":2,"webSearch":1,"webFetch":1}}}}
+{"at":1759327379406,"kind":"claude","event":"Stop","session":"alpha-s1"}
+{"at":1759327379406,"kind":"usage","input":546,"output":2716,"cacheCreate":16743,"cacheCreate1h":4995,"cacheRead":63907,"thinking":599,"calls":8,"webSearch":0,"webFetch":0,"models":{"claude-haiku-5-5":8},"lastContext":25008,"peakContext":112012,"sidechainCalls":2,"byModel":{"claude-haiku-5-5":{"input":546,"output":2716,"cacheCreate":16743,"cacheCreate1h":4995,"cacheRead":63907,"thinking":599,"calls":8,"webSearch":0,"webFetch":0}}}
+{"at":1759327379406,"kind":"context","start":8240,"end":68504,"added":1764,"calls":[],"loads":[{"kind":"rule","src":"~/a/CLAUDE.md","tokens":809}]}
+{"at":1759331819406,"kind":"claude","event":"UserPromptSubmit","session":"alpha-s1","chars":2837}
+{"at":1759331821535,"kind":"claude","event":"PreToolUse","tool":"REPL","id":"alpha-16"}
+{"at":1759331840067,"kind":"claude","event":"PostToolUse","tool":"REPL","id":"alpha-16","out":3610,"err":211,"lines":331}
+{"at":1759331840444,"kind":"claude","event":"PreToolUse","tool":"REPL","id":"alpha-17"}
+{"at":1759331863755,"kind":"claude","event":"PostToolUse","tool":"REPL","id":"alpha-17","out":2882,"err":137,"lines":117}
+{"at":1759331865289,"kind":"claude","event":"Stop","session":"alpha-s1"}
+{"at":1759331865289,"kind":"usage","input":598,"output":111,"cacheCreate":10570,"cacheCreate1h":367,"cacheRead":81641,"thinking":624,"calls":7,"webSearch":0,"webFetch":0,"models":{"claude-opus-5-5":7},"lastContext":90955,"peakContext":173762,"sidechainCalls":2,"byModel":{"claude-opus-5-5":{"input":598,"output":111,"cacheCreate":10570,"cacheCreate1h":367,"cacheRead":81641,"thinking":624,"calls":7,"webSearch":0,"webFetch":0}}}

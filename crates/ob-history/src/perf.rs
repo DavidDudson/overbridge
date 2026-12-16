@@ -29,27 +29,42 @@ fn put(map: &mut Map<String, Value>, key: &str, value: Value) {
 
 /// Claimed workspaces with no turn in `idle_days` days (`idleWorkspaces`), the idlest first.
 fn idle(all: &[(String, Vec<Record>)], deps: &Deps, now: f64) -> Value {
+    let last = |ws: &str| {
+        all.iter()
+            .find(|(w, _)| w == ws)
+            .and_then(|(_, records)| last_turn_at(records))
+    };
+
+    idle_rows(&deps.claims, &last, deps.idle_days, now)
+}
+
+/// The time of the newest prompt or stop in `records` (`lastTurnAt`).
+fn last_turn_at(records: &[Record]) -> Option<f64> {
+    records
+        .iter()
+        .filter_map(|r| match r {
+            Record::Claude(c) if c.event == "Stop" || c.event == "UserPromptSubmit" => Some(c.at),
+            _ => None,
+        })
+        .fold(None, |m: Option<f64>, at| Some(m.map_or(at, |m| m.max(at))))
+}
+
+/// `idleWorkspaces` over `claims`, whose last turn `last` looks up.
+#[must_use]
+pub fn idle_rows(
+    claims: &[crate::deps::Claim],
+    last: &dyn Fn(&str) -> Option<f64>,
+    idle_days: f64,
+    now: f64,
+) -> Value {
     let mut rows: Vec<(String, f64, Option<f64>)> = Vec::new();
-    for claim in deps.claims.iter().filter(|c| !c.paused) {
-        let last = all
-            .iter()
-            .find(|(ws, _)| *ws == claim.ws)
-            .and_then(|(_, records)| {
-                records
-                    .iter()
-                    .filter_map(|r| match r {
-                        Record::Claude(c) if c.event == "Stop" || c.event == "UserPromptSubmit" => {
-                            Some(c.at)
-                        }
-                        _ => None,
-                    })
-                    .fold(None, |m: Option<f64>, at| Some(m.map_or(at, |m| m.max(at))))
-            });
+    for claim in claims.iter().filter(|c| !c.paused) {
+        let last = last(&claim.ws);
         let created = claim.created.as_deref().and_then(parse_iso);
         let Some(since) = last.or(created) else {
             continue;
         };
-        if now - since < deps.idle_days * DAY_MS {
+        if now - since < idle_days * DAY_MS {
             continue;
         }
         rows.push((claim.ws.clone(), ((now - since) / DAY_MS).floor(), last));

@@ -25,49 +25,6 @@ pub fn enabled(var: Option<&str>) -> Vec<String> {
         .collect()
 }
 
-/// A parsed `history --by hooks` call.
-#[derive(Debug, PartialEq)]
-struct Hooks {
-    ws: Option<String>,
-    hours: Option<f64>,
-    json: bool,
-}
-
-/// The argv as a hooks view call, or none when it is anything else (another view, an unknown flag, a bad value).
-fn parse_hooks(argv: &[String]) -> Option<Hooks> {
-    let mut words = argv.iter().map(String::as_str);
-    let mut call = Hooks {
-        ws: None,
-        hours: None,
-        json: false,
-    };
-    let mut by = false;
-
-    if words.next() != Some("history") {
-        return None;
-    }
-
-    while let Some(word) = words.next() {
-        match word {
-            "--by" => by = words.next() == Some("hooks"),
-            "--ws" => call.ws = Some(String::from(words.next()?)),
-            "--hours" => {
-                let hours = js::parse_number(words.next()?);
-
-                if !(hours > 0.0 && hours.is_finite()) {
-                    return None;
-                }
-
-                call.hours = Some(hours);
-            }
-            "--json" => call.json = true,
-            _ => return None,
-        }
-    }
-
-    by.then_some(call)
-}
-
 /// Serves the ported commands from this process and hands the rest to the fallback.
 #[derive(Debug)]
 pub struct NativeExec {
@@ -111,38 +68,14 @@ impl NativeExec {
     }
 
     fn history(&self, argv: &[String]) -> Option<Ran> {
-        let meta = self.meta.as_deref()?;
-        let call = parse_hooks(argv)?;
-
-        if let Some(ws) = call.ws.as_deref()
-            && !ob_history::store::workspaces(&meta.join("history"))
-                .iter()
-                .any(|w| w == ws)
-        {
-            return None;
-        }
-
-        let since = call
-            .hours
-            .map_or(0.0, |h| (-h).mul_add(3_600_000.0, now_ms()));
-        let text = ob_history::hooks::report(meta, call.ws.as_deref(), since, call.json).ok()?;
+        let text = ob_history_native::serve(argv, self.meta.as_deref()?)?;
 
         Some(Ran {
             code: 0,
-            stdout: format!("{text}\n"),
+            stdout: text,
             stderr: String::new(),
         })
     }
-}
-
-#[allow(
-    clippy::cast_precision_loss,
-    reason = "epoch milliseconds fit a double exactly until the year 287396"
-)]
-fn now_ms() -> f64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0.0, |d| d.as_millis() as f64)
 }
 
 impl Exec for NativeExec {
@@ -208,20 +141,6 @@ mod tests {
     }
 
     #[rstest]
-    #[case("history --by hooks --json", true)]
-    #[case("history --by hooks --ws alpha --hours 2", true)]
-    #[case("history --by calls", false)]
-    #[case("history --json", false)]
-    #[case("history --by hooks --tool bash", false)]
-    #[case("history --by hooks --hours 0", false)]
-    #[case("history --by hooks --hours abc", false)]
-    #[case("history --by hooks --ws", false)]
-    #[case("pr status --by hooks", false)]
-    fn which_calls_are_understood(#[case] argv: &str, #[case] taken: bool) {
-        assert_eq!(parse_hooks(&words(argv)).is_some(), taken);
-    }
-
-    #[rstest]
     #[case("history --by hooks", "hooks.txt")]
     #[case("history --by hooks --json", "hooks.json")]
     #[case("history --by hooks --ws alpha", "hooks-alpha.txt")]
@@ -240,7 +159,7 @@ mod tests {
 
     #[rstest]
     #[case("history --by hooks --ws typo")]
-    #[case("history --by cache")]
+    #[case("history --ws nosuch")]
     #[case("logs ls")]
     fn anything_else_is_the_childs(#[case] argv: &str) {
         assert_eq!(
@@ -341,7 +260,7 @@ mod tests {
 
         assert_eq!(exec.run(&words("history --by hooks --json")).code, 0);
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
-        assert_eq!(exec.run(&words("history --by cache")).code, 9);
+        assert_eq!(exec.run(&words("history --ws nosuch")).code, 9);
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 }

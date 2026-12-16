@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "workspaces": {
+    "alpha": {
+      "created": "2025-09-09T08:53:20.000Z",
+      "repos": {
+        "overbridge": {
+          "branch": "feat/a"
+        }
+      }
+    },
+    "beta-2": {
+      "created": "2025-09-30T08:53:20.000Z",
+      "repos": {
+        "overbridge": {
+          "branch": "feat/b"
+        }
+      },
+      "iceboxed": {
+        "at": "2025-10-01T00:00:00.000Z",
+        "reason": "frozen"
+      }
+    },
+    "delta": {
+      "created": "2025-10-09T06:53:20.000Z",
+      "repos": {
+        "overbridge": {
+          "branch": "feat/d"
+        }
+      }
+    },
+    "empty": {
+      "created": "2025-01-01T00:00:00.000Z",
+      "repos": {}
+    },
+    "gamma": {
+      "created": "2025-08-01T00:00:00.000Z",
+      "repos": {
+        "overbridge": {
+          "branch": "feat/g"
+        }
+      }
+    },
+    "eta": {
+      "created": "2025-08-01T12:00:00.000Z",
+      "repos": {
+        "overbridge": {
+          "branch": "feat/e"
+        }
+      }
+    },
+    "theta": {
+      "created": "2025-10-01T00:00:00.000Z",
+      "repos": {
+        "overbridge": {
+          "branch": "feat/t"
+        }
+      },
+      "removing": {
+        "at": "2025-10-02T00:00:00.000Z"
+      }
+    }
+  }
+}

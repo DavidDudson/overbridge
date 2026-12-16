@@ -6,8 +6,8 @@ use std::process::Command;
 
 use anyhow::{Context, Result};
 use ob::{
-    CLI_MODE_VAR, CLIENTS, KILL_SWITCH, PORTED, Route, TS_CLI_VAR, effective_cli_mode, is_mcp,
-    kill_switch, route, ts_cli,
+    CLI_MODE_VAR, CLIENTS, KILL_SWITCH, NATIVE, PORTED, Route, TS_CLI_VAR, effective_cli_mode,
+    is_mcp, kill_switch, route, ts_cli,
 };
 use ob_cli::{Env, GitCli, Outcome};
 
@@ -115,13 +115,18 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
 fn native(args: &[std::ffi::OsString]) -> Option<String> {
     let env = Env::from_process()?;
 
-    if route(PORTED, mode_of(&env), false, args) != Route::Rust {
-        return None;
-    }
+    let mode = mode_of(&env);
     let words: Vec<String> = args
         .iter()
         .map(|a| a.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
+
+    if route(NATIVE, mode, false, args) == Route::Rust {
+        return ob_history_native::serve(&words, &env.meta());
+    }
+    if route(PORTED, mode, false, args) != Route::Rust {
+        return None;
+    }
 
     match ob_cli::run(&env, &GitCli, &words) {
         Outcome::Done(text) => Some(text),

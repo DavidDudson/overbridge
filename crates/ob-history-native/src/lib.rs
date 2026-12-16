@@ -1,0 +1,415 @@
+//! `overbridge history` answered in process, for the front ends (`ob`, `ob-mcp`) that have no deps file.
+//!
+//! A crate of its own so that `ob-history`, which the daemon and the guard use, does not depend on `ob-config`.
+//!
+//! The deps the TypeScript command reads from config and state are read here: the root `config.yml` prices, and for
+//! `--by queue` the cap of the first claimed repo and the local UTC offset. A call this module cannot answer exactly
+//! as the TypeScript command does (an unknown flag, a bad value, an unported view, any error) is `None`, so the caller
+//! runs the TypeScript command and its text stays the CLI's own.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::Deserialize;
+use serde_json::Value;
+
+use ob_history::deps::{Claim, Deps};
+use ob_history::ordered::Ordered;
+use ob_history::prices::Prices;
+use ob_history::views::{self, Env, Options, Ran};
+use ob_history::{hooks, store};
+
+mod links;
+
+use links::{Claimed as LinkClaim, RepoClaim, Sources};
+
+/// `DEFAULT_USAGE_INTERVAL_SECONDS`.
+const DEFAULT_USAGE_INTERVAL_SECONDS: f64 = 60.0;
+/// `perf.idle-days` when unset.
+const DEFAULT_IDLE_DAYS: f64 = 7.0;
+/// `USAGE_PASS_MS`: the server samples at least this often.
+const USAGE_PASS_MS: f64 = 10_000.0;
+/// `GAP_INTERVALS`: how many intervals apart two samples may be and still be one stretch.
+const GAP_INTERVALS: f64 = 2.5;
+
+/// The words of `history ...` as an `Options`, or none for anything this module does not take exactly.
+#[must_use]
+pub fn parse(argv: &[String]) -> Option<Options> {
+    let mut words = argv.iter().map(String::as_str);
+    let mut o = Options::default();
+
+    if words.next() != Some("history") {
+        return None;
+    }
+    while let Some(word) = words.next() {
+        match word {
+            "--by" => o.by = Some(words.next()?.to_owned()),
+            "--ws" => o.ws = Some(words.next()?.to_owned()),
+            "--tool" => o.tool = Some(words.next()?.to_owned()),
+            "--slower-than" => o.slower_than = Some(words.next()?.to_owned()),
+            "--larger-than" => o.larger_than = Some(words.next()?.to_owned()),
+            "--hours" => {
+                let hours = words.next()?.trim().parse::<f64>().ok()?;
+                if !(hours > 0.0 && hours.is_finite()) {
+                    return None;
+                }
+                o.hours = Some(hours);
+            }
+            "--json" => o.json = true,
+            "--idle" => o.idle = true,
+            "--failed" => o.flags.failed = true,
+            "--retried" => o.flags.retried = true,
+            _ => return None,
+        }
+    }
+    Some(o)
+}
+
+fn now_ms() -> f64 {
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "epoch milliseconds fit a double exactly until the year 287396"
+    )]
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_millis() as f64)
+}
+
+/// The root settings the views read (`rootPerf`): none of them when the file is missing or invalid.
+struct Settings {
+    prices: Option<Prices>,
+    usage_interval_seconds: f64,
+    working_hours: Option<Value>,
+    idle_days: f64,
+}
+
+fn settings(root: &Path) -> Settings {
+    let layers = ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE)).ok();
+    let json = layers.as_ref().map(ob_config::RootLayers::to_json);
+    let prices = json
+        .and_then(|j| j.get("prices"))
+        .filter(|t| t.as_object().is_some_and(|m| !m.is_empty()))
+        .and_then(|t| serde_json::from_value(t.clone()).ok());
+
+    Settings {
+        prices,
+        usage_interval_seconds: json
+            .and_then(|j| j.get("perf")?.get("usageIntervalSeconds")?.as_f64())
+            .unwrap_or(DEFAULT_USAGE_INTERVAL_SECONDS),
+        working_hours: json.and_then(|j| j.get("workingHours")).cloned(),
+        idle_days: json
+            .and_then(|j| j.get("perf")?.get("idleDays")?.as_f64())
+            .unwrap_or(DEFAULT_IDLE_DAYS),
+    }
+}
+
+#[derive(Deserialize)]
+struct State {
+    #[serde(default)]
+    workspaces: Ordered<Claimed>,
+}
+
+#[derive(Deserialize)]
+struct Claimed {
+    #[serde(default)]
+    repos: Ordered<RepoClaim>,
+    created: Option<String>,
+    agent: Option<String>,
+    iceboxed: Option<Value>,
+    removing: Option<Value>,
+}
+
+/// The links of each workspace `--by prs` reads (`ws`, or every workspace with history): a workspace claimed in
+/// `state.json` has its links built from the claims, the top cache and the repo's git remote, any other the saved
+/// snapshot. None when a claimed workspace's links cannot be built exactly as the TypeScript does.
+fn links_of(
+    meta: &Path,
+    ws: Option<&str>,
+    now: f64,
+    slug: &dyn Fn(&Path) -> Option<String>,
+) -> Option<Vec<(String, Value)>> {
+    let state: Option<State> = match std::fs::read_to_string(meta.join("state.json")) {
+        Ok(text) => Some(serde_json::from_str(&text).ok()?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => return None,
+    };
+    let names = match ws {
+        Some(ws) => vec![ws.to_owned()],
+        None => store::workspaces(&meta.join("history")),
+    };
+    let src = Sources {
+        meta,
+        root: meta.parent()?,
+        slug,
+    };
+    let mut out = Vec::new();
+
+    for name in names {
+        let claimed = state.as_ref().and_then(|s| s.workspaces.get(&name));
+
+        if let Some(c) = claimed {
+            let claim = LinkClaim {
+                repos: c.repos.iter().collect(),
+                created: c.created.as_deref(),
+                agent: c.agent.as_deref(),
+            };
+
+            out.push((name.clone(), links::read_links(&name, &claim, &src, now)?));
+        } else if let Some(links) = links::snapshot(meta, &name) {
+            out.push((name, links));
+        }
+    }
+    Some(out)
+}
+
+/// `idleFromState`'s list: the workspaces that hold a repo, none when `state.json` cannot be read.
+fn claims(meta: &Path) -> Option<Vec<Claim>> {
+    let state: State =
+        serde_json::from_str(&std::fs::read_to_string(meta.join("state.json")).ok()?).ok()?;
+    let truthy = |v: &Option<Value>| !matches!(v, None | Some(Value::Null | Value::Bool(false)));
+
+    Some(
+        state
+            .workspaces
+            .iter()
+            .filter(|(_, w)| w.repos.iter().next().is_some())
+            .map(|(ws, w)| Claim {
+                ws: ws.to_owned(),
+                created: w.created.clone(),
+                paused: truthy(&w.iceboxed) || truthy(&w.removing),
+            })
+            .collect(),
+    )
+}
+
+/// The check queue's `max-parallel` from the first claimed repo whose worktree exists (`maxParallelOf`).
+fn max_parallel(root: &Path, meta: &Path) -> Option<f64> {
+    let state: State =
+        serde_json::from_str(&std::fs::read_to_string(meta.join("state.json")).ok()?).ok()?;
+    let layers = ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE)).ok()?;
+
+    for (ws, claimed) in state.workspaces.iter() {
+        for (repo, _) in claimed.repos.iter() {
+            let dir: PathBuf = root.join(ws).join(repo);
+
+            if dir.exists() {
+                let config = ob_config::load_config_file(
+                    &dir.join(ob_config::CONFIG_FILE),
+                    Some(repo),
+                    &layers,
+                    None,
+                )
+                .ok()?;
+
+                return config.get("checkQueue")?.get("maxParallel")?.as_f64();
+            }
+        }
+    }
+    None
+}
+
+/// Local time's offset from UTC in minutes now, from `date +%z`; only the queue view reads it.
+fn utc_offset_minutes() -> Option<f64> {
+    let out = Command::new("date")
+        .arg("+%z")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let text = String::from_utf8(out.stdout).ok()?;
+    let text = text.trim();
+    let sign = match text.as_bytes().first()? {
+        b'+' => 1.0,
+        b'-' => -1.0,
+        _ => return None,
+    };
+    let digits = text.get(1..)?;
+
+    if digits.len() != 4 {
+        return None;
+    }
+    let hours: f64 = digits.get(..2)?.parse().ok()?;
+    let minutes: f64 = digits.get(2..)?.parse().ok()?;
+
+    Some(sign * hours.mul_add(60.0, minutes))
+}
+
+/// What `history` prints on stdout for `argv`, or none when the TypeScript command must answer.
+#[must_use]
+pub fn serve(argv: &[String], meta: &Path) -> Option<String> {
+    serve_at(argv, meta, now_ms())
+}
+
+/// [`serve`] at a given time.
+#[must_use]
+pub fn serve_at(argv: &[String], meta: &Path, now: f64) -> Option<String> {
+    serve_with(argv, meta, now, &utc_offset_minutes)
+}
+
+/// [`serve_at`] with the local UTC offset (minutes) read through `offset`, which only a view that needs it calls.
+#[must_use]
+pub fn serve_with(
+    argv: &[String],
+    meta: &Path,
+    now: f64,
+    offset: &dyn Fn() -> Option<f64>,
+) -> Option<String> {
+    serve_probing(
+        argv,
+        meta,
+        now,
+        &Probe {
+            offset,
+            slug: &remote_slug,
+        },
+    )
+}
+
+/// What [`serve_with`] reads from the machine: the local UTC offset (minutes), and `owner/name` of the git remote of a worktree.
+#[allow(missing_debug_implementations, reason = "two borrowed closures")]
+pub struct Probe<'a> {
+    pub offset: &'a dyn Fn() -> Option<f64>,
+    pub slug: &'a dyn Fn(&Path) -> Option<String>,
+}
+
+/// `slugOfDir`: the `origin` remote of the repo checked out in `dir`, a local read.
+fn remote_slug(dir: &Path) -> Option<String> {
+    // `git -C` of a folder that is not there fails, so skip the process
+    if !dir.is_dir() {
+        return None;
+    }
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["remote", "get-url", "origin"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+
+    out.status
+        .success()
+        .then(|| links::owner_repo(String::from_utf8_lossy(&out.stdout).trim()))?
+}
+
+/// [`serve_with`] with the machine reads given.
+#[must_use]
+pub fn serve_probing(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_>) -> Option<String> {
+    let o = parse(argv)?;
+    let plan = views::plan(&o).ok()?;
+    let root = meta.parent()?;
+
+    if o.ws.as_deref().is_some_and(|ws| {
+        !store::workspaces(&meta.join("history"))
+            .iter()
+            .any(|w| w == ws)
+    }) {
+        return None;
+    }
+    if o.by.as_deref() == Some("hooks") && !o.idle {
+        let since = o.hours.map_or(0.0, |h| (-h).mul_add(3_600_000.0, now));
+        let text = hooks::report(meta, o.ws.as_deref(), since, o.json).ok()?;
+
+        return Some(format!("{text}\n"));
+    }
+    let settings = settings(root);
+    let queue = o.by.as_deref() == Some("queue");
+    let zoned = queue
+        || (settings.working_hours.is_some()
+            && matches!(o.by.as_deref(), Some("usage" | "machine")));
+    let claims = if o.idle { claims(meta)? } else { Vec::new() };
+    let links = if o.by.as_deref() == Some("prs") && !o.idle {
+        links_of(meta, o.ws.as_deref(), now, probe.slug)?
+    } else {
+        Vec::new()
+    };
+    let max_parallel = if queue {
+        max_parallel(root, meta)
+    } else {
+        None
+    };
+    let utc_offset_minutes = if zoned { (probe.offset)()? } else { 0.0 };
+    let deps = Deps {
+        prices: settings.prices.clone(),
+        links: Ordered::from_entries(links),
+        max_parallel,
+        utc_offset_minutes,
+        usage_gap_ms: settings.usage_interval_seconds.max(USAGE_PASS_MS / 1000.0)
+            * 1000.0
+            * GAP_INTERVALS,
+        working_hours: settings.working_hours.clone(),
+        idle_days: settings.idle_days,
+        claims,
+    };
+    let env = Env {
+        meta,
+        now,
+        prices: settings.prices.as_ref(),
+        max_parallel,
+        utc_offset_minutes,
+        deps: Some(&deps),
+    };
+
+    match views::run(&o, &plan, &env).ok()? {
+        Ran::Printed(p) if p.err.is_empty() => Some(p.out),
+        Ran::Printed(_) | Ran::NotPorted => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    fn words(line: &str) -> Vec<String> {
+        line.split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[rstest]
+    #[case("history", true)]
+    #[case("history --by hooks --json", true)]
+    #[case("history --by calls --tool bash --slower-than 1m --failed", true)]
+    #[case("history --hours 0", false)]
+    #[case("history --hours abc", false)]
+    #[case("history --ws", false)]
+    #[case("history --by", false)]
+    #[case("history --unknown", false)]
+    #[case("history --by=hooks", false)]
+    #[case("status", false)]
+    fn parses_only_what_it_takes(#[case] line: &str, #[case] taken: bool) {
+        assert_eq!(parse(&words(line)).is_some(), taken);
+    }
+
+    #[test]
+    fn flags_land_in_the_options() {
+        let o = parse(&words(
+            "history --by calls --ws a --hours 2.5 --json --idle --retried",
+        ))
+        .unwrap();
+
+        assert_eq!(
+            (
+                o.by.as_deref(),
+                o.ws.as_deref(),
+                o.hours,
+                o.json,
+                o.idle,
+                o.flags.retried,
+                o.flags.failed
+            ),
+            (Some("calls"), Some("a"), Some(2.5), true, true, true, false)
+        );
+    }
+
+    #[rstest]
+    #[case("history --by nonsense")]
+    fn views_it_cannot_fold_are_left_to_typescript(#[case] line: &str) {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join(".overbridge");
+        std::fs::create_dir_all(meta.join("history")).unwrap();
+
+        assert_eq!(serve_at(&words(line), &meta, 1_000.0), None);
+    }
+}

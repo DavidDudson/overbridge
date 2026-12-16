@@ -125,3 +125,69 @@ fn mcp_is_served_in_rust_and_the_kill_switch_hands_it_to_typescript() -> Res {
 
     Ok(())
 }
+
+/// A root whose `.overbridge` is the history golden meta folder, with `rust.cli` set to `cli`.
+fn history_root(cli: &str) -> Result<tempfile::TempDir, Box<dyn Error>> {
+    let dir = temp_dir()?;
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ob-history/tests/golden");
+
+    std::os::unix::fs::symlink(golden.join("meta"), dir.path().join(".overbridge"))?;
+    std::fs::write(
+        dir.path().join("config.yml"),
+        format!("version: 1\nrust:\n  cli: {cli}\n"),
+    )?;
+
+    Ok(dir)
+}
+
+fn history(cli: &Path, root: &Path, args: &[&str]) -> Result<Command, Box<dyn Error>> {
+    let mut cmd = ob(cli)?;
+    cmd.env("OVERBRIDGE_ROOT", root)
+        .env_remove("OVERBRIDGE_NAME")
+        .arg("history")
+        .args(args);
+
+    Ok(cmd)
+}
+
+#[test]
+fn history_is_answered_in_rust_when_cli_is_on() -> Res {
+    let dir = temp_dir()?;
+    let cli = fake_cli(dir.path(), "ts-ran")?;
+    let root = history_root("on")?;
+    let want = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../ob-history/tests/golden/hooks.txt"),
+    )?;
+
+    history(&cli, root.path(), &["--by", "hooks"])?
+        .assert()
+        .success()
+        .stdout(want);
+
+    Ok(())
+}
+
+#[test]
+fn history_goes_to_typescript_when_off_killed_or_not_folded() -> Res {
+    let dir = temp_dir()?;
+    let cli = fake_cli(dir.path(), "ts-ran")?;
+    let off = history_root("off")?;
+    let on = history_root("on")?;
+    let ts = predicate::str::ends_with("ts-ran\n");
+
+    history(&cli, off.path(), &["--by", "hooks"])?
+        .assert()
+        .code(3)
+        .stdout(ts.clone());
+    history(&cli, on.path(), &["--by", "hooks"])?
+        .env(ob::KILL_SWITCH, "1")
+        .assert()
+        .code(3)
+        .stdout(ts.clone());
+    history(&cli, on.path(), &["--ws", "nosuch"])?
+        .assert()
+        .code(3)
+        .stdout(ts);
+
+    Ok(())
+}

@@ -1,0 +1,3 @@
+gamma: idle 69d (never had a turn)
+eta: idle 68d (never had a turn)
+alpha: idle 7d
