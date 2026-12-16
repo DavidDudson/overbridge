@@ -97,12 +97,11 @@ mod tests {
     fn the_read_only_commands_are_ported() {
         let status = args(&["status", "--json"]);
         let config = args(&["config", "get", "agent"]);
-        let repo = args(&["repo", "ls"]);
         let other = args(&["config", "set", "a", "b"]);
 
         assert_eq!(
-            [&status, &config, &repo, &other].map(|arg| route(PORTED, arg)),
-            [Route::Rust, Route::Rust, Route::Rust, Route::TypeScript]
+            [&status, &config, &other].map(|arg| route(PORTED, arg)),
+            [Route::Rust, Route::Rust, Route::TypeScript]
         );
     }
 
@@ -122,6 +121,15 @@ mod tests {
         #[case] want: Route,
     ) {
         assert_eq!(route(table, &args(words)), want);
+    }
+
+    #[rstest]
+    #[case(&["repo", "ls"], Route::Rust)]
+    #[case(&["repo", "unlock"], Route::Rust)]
+    #[case(&["repo"], Route::Rust)]
+    #[case(&["init"], Route::Rust)]
+    fn the_repo_commands_are_served_by_ob_work(#[case] words: &[&str], #[case] want: Route) {
+        assert_eq!(route(WORK, &args(words)), want);
     }
 
     #[rstest]

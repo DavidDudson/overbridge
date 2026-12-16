@@ -4,10 +4,13 @@
 use ob_cli::Env;
 pub use ob_work::{Exit, Io};
 
+mod jsnum;
 mod priority;
+mod reclaim;
+mod scan;
 
 /// The commands served here, as the leading words `ob` routes on.
-pub const ROUTES: &[&[&str]] = &[&["priority"]];
+pub const ROUTES: &[&[&str]] = &[&["priority"], &["reclaim"]];
 
 /// Run `args` (the words from the command name on).
 pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Exit {
@@ -15,6 +18,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Exit {
 
     match words.as_slice() {
         ["priority", rest @ ..] => priority::run(env, rest, io),
+        ["reclaim", rest @ ..] => reclaim::run(env, rest, io),
         _ => Exit::Fallback,
     }
 }

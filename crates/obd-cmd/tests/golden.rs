@@ -69,6 +69,9 @@ fn want(file: &str) -> String {
 const CASES: &[(&[&str], &str)] = &[
     (&["priority"], "priority.txt"),
     (&["priority", "--json"], "priority-json.txt"),
+    (&["reclaim"], "reclaim.txt"),
+    (&["reclaim", "--json"], "reclaim-json.txt"),
+    (&["reclaim", "resume"], "reclaim-resume.txt"),
 ];
 
 #[test]
