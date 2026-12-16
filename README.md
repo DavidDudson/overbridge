@@ -1190,6 +1190,49 @@ keys are taken.
 
 Like hooks, buttons are only read from the root `config.yml`, because `status` runs without anyone pressing anything.
 
+### Decorators
+
+`decorators` in the root `config.yml` adds your own facts to the sidebar's workspace cards: badges on a card's status
+line, a sort order and a grouping. Each decorator is a command; it reads the workspaces as JSON on stdin and prints what
+it adds to each one. Root-only, like `hooks` and `buttons`, since it runs without a key press.
+
+```yaml
+decorators:
+  - id: oli                      # unique: letters, digits, . _ -; names its sort and group view
+    run: overbridge decorate     # sh -c, in the root
+    timeout-seconds: 10          # optional, default 10, at most 120
+    refresh-seconds: 60          # optional, default 60: rerun at most this often while the input is unchanged
+    groups: [MINE, REVIEWING, SIDE]   # optional: the order of its groups
+```
+
+Its stdin is `{ "workspaces": [ { "name", "item", "title", "agent", "lane", "repos": [ { "repo", "branch", "pr" } ] } ] }`:
+the workspace cards (not the orchestration tabs, admin workspaces or review environments), with what each card already
+shows. Its stdout is one JSON object of workspace name to `{ badges, sort, group }`, every field optional:
+
+```json
+{ "ENG-39494": { "badges": [{ "text": "✎ waits on #4321", "color": "yellow" }], "sort": 0, "group": "MINE" } }
+```
+
+- **`badges`**: up to four per card, from all decorators together, after the card's status text; a short row cuts them
+  first, then the text. Colours are a button's: `red`, `green`, `yellow`, `blue`, `purple`, `cyan` and `grey`; an unknown
+  one is dropped. Text goes on one line, cut to 32 columns.
+- **`sort`**: a number. `s` then also orders the cards by it, lowest first, within each lane; a card without one goes last.
+- **`group`**: a name. `b` then heads the cards by group instead of by lane: `groups` in its config order, then the other
+  names, then `other` for cards it gave none.
+
+A row or field that is not valid is left out. A run that fails, times out or prints something that is not a JSON
+object keeps the last good output and shows `decorator <id>: <why>` in the sidebar footer.
+
+A sidebar that polls starts a decorator when it is due: it never ran, its input changed (workspaces, items, titles or
+claims; agent states and lanes reach it on its next `refresh-seconds`, since they change every turn), or `refresh-seconds`
+have passed, and never twice within 5 s. One sidebar takes the decorator's lock (`<meta>/decorators/<id>.lock`), writes the
+input and starts `overbridge decorators run <id>` detached and bounded, so no pane waits; the run writes
+`<meta>/decorators/<id>.json`, which every sidebar reads. With no `decorators`, nothing is read or run.
+
+`overbridge decorators refresh [id]` asks for a run on the next poll, so an extension that changes what its decorator
+prints (a note, a priority) calls it to show the change at once. `overbridge decorators` lists each decorator's last run,
+rows and error.
+
 ### Project MCP servers
 
 In every new workspace, Claude asks before it starts a server from the repo's `.mcp.json`. `mcp-servers` in the root `config.yml` lists the servers to approve ahead of time, under `defaults`, `owners.<owner>`, or `repos.<name>`.
@@ -1608,6 +1651,8 @@ then the rest) or by age (longest in its state first). The mode shows in the Wor
 workspace name so the order never shifts between redraws, and the Orchestration tabs stay first. Digits typed in the
 sidebar follow the order shown; the multiplexer's `⌥1`-`⌥9` keys follow tab position, so they match only in a-z order
 when tabs were opened in name order. In the reviews table of `@prs`, `s` cycles the same three orders (by status by default: conflicts first).
+When a decorator gives cards a sort (see [Decorators](#decorators)), `s` also steps through one order per such decorator,
+and `b` switches the Workspaces frame between its lanes and each decorator's groups; with no decorator giving groups, `b` does nothing.
 Orchestration tab names start with `@`, which a workspace name can't, so an orchestration tab's state
 and sidebar files never share a name with a workspace's.
 

@@ -1,4 +1,4 @@
-import type { SortMode } from "./sort-mode";
+import type { SidebarSort } from "./decorators";
 import type { SidebarLayout } from "./config";
 import type { ToolCall } from "./history-tail";
 import type { Entry } from "./sidebar";
@@ -21,7 +21,9 @@ export interface CardView {
   compact?: boolean;
   expanded?: { tab: string; toolCalls: ToolCall[] | undefined; now: number };
   /** How the workspaces are ordered, shown in the Workspaces title. */
-  sort?: SortMode;
+  sort?: SidebarSort;
+  /** The decorator whose groups head the Workspaces frame, shown in its title; unset groups by lane. */
+  grouping?: string;
   /** How many workspaces the focused view hides; undefined when the view is not focused. */
   hidden?: number;
 }

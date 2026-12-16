@@ -24,7 +24,10 @@ import { type QueueView, readQueue } from "./check-queue";
 import { CleanupCause, type CleanupRecord, finishedAs, FinishedAs, lastStage, recentlyFinished } from "./cleanup-log";
 import { Motion, sidebarMotion } from "./config";
 import { animate } from "./sidebar-motion";
-import { nextSort, SORT_LABEL, type SortMode, sortBy } from "./sort-mode";
+import { sortBy } from "./sort-mode";
+import { compareByDecor, type Decor, type DecorBadge, decorError, type DecorInput, type DecorInputRepo, type DecorInputRow, type DecorRecord, decoratorsGiving, decorOf, decorSortId, groupOrder, isDecorSort, nextGrouping, nextSidebarSort, NO_GROUP, offeredSort, type SidebarSort, sidebarSortLabel } from "./decorators";
+import { configuredDecorators, decorateTick } from "./decorators-run";
+import type { DecoratorSpec } from "./project-config";
 import { badgeColor, badgeLabel, badgeOf, badgeText, type TabBadge } from "./tab-badge";
 import { readBadge } from "./tab-badge-read";
 import { metaDir, selfCommand } from "./paths";
@@ -63,12 +66,12 @@ import { ICON } from "./icons";
 import { helpGroups } from "./help-keys";
 import { borderLabel, helpKeyStep, helpLines, panelRows, renderHelp, scrollHelp } from "./help-panel";
 
-import { ARTIFACTS_KEY, DIGIT_MS, FOCUS_KEY, FREEZE_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, REVIEW_KEY, SORT_KEY } from "./sidebar-keys";
+import { ARTIFACTS_KEY, DIGIT_MS, FOCUS_KEY, FREEZE_KEY, GROUP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, REVIEW_KEY, SORT_KEY } from "./sidebar-keys";
 import { pendingProposals } from "./change-proposal-store";
 import { proposalsText } from "./change-proposal";
 
 // the keys keep their old public path
-export { ARTIFACTS_KEY, DIGIT_MS, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, REVIEW_KEY, SORT_KEY } from "./sidebar-keys";
+export { ARTIFACTS_KEY, DIGIT_MS, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, GROUP_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, REVIEW_KEY, SORT_KEY } from "./sidebar-keys";
 
 /**
  * The vertical tab sidebar. Every tab runs its own copy, which marks its own tab as current.
@@ -163,6 +166,10 @@ export interface Entry {
   action?: string;
   actionSince?: number;
   proposals?: number;
+  /** What the root config's decorators said about this workspace: badges, sort values and groups (`src/decorators.ts`). */
+  decor?: Decor;
+  /** The heading this card sits under while the sidebar groups by a decorator (`GROUP_KEY`); unset groups it by lane. */
+  group?: string;
 }
 
 export { cardLabel, sidebarLabel, stripConventional } from "./top";
@@ -356,6 +363,69 @@ export const withReceipt = (list: Entry[], self: string, read: (ws: string) => R
     return receipt ? { ...e, receipt } : e;
   });
 
+/** Whether decorators see `e`: a workspace card, not an orchestration tab, an admin workspace or a review environment. */
+const isDecorated = (e: Entry): boolean => e.section !== Section.Orchestration && e.section !== Section.Reviews && !e.admin;
+
+/**
+ * What a decorator is given: the workspace cards it sees (`isDecorated`), by name, with each one's claims from `state`.
+ * Only what the cards already show, so nothing is read for it.
+ */
+export function decorInput(list: readonly Entry[], state: State): DecorInput {
+  const rows = list.flatMap((e): DecorInputRow[] => {
+    if (!isDecorated(e)) return [];
+    const w = state.workspaces[e.tab];
+    const claims = isWorkspaceState(w) ? Object.entries(w.repos).sort(([a], [b]) => naturalSort(a, b)) : [];
+
+    const repos = claims.map(([repo, c]) => {
+      const claim: DecorInputRepo = { repo };
+
+      if (c.branch) claim.branch = c.branch;
+
+      if (c.pr !== undefined) claim.pr = c.pr;
+
+      return claim;
+    });
+
+    const row: DecorInputRow = { name: e.tab, title: e.label, repos };
+    const lane = laneOf(e);
+
+    if (e.itemId) row.item = e.itemId;
+
+    if (e.state) row.agent = e.state;
+
+    if (lane) row.lane = lane;
+
+    return [row];
+  });
+
+  return { workspaces: rows.sort((a, b) => naturalSort(a.name, b.name)) };
+}
+
+/** `list` with each decorated card's decor from the records of `specs`. */
+export const withDecor = (list: Entry[], specs: readonly DecoratorSpec[], records: ReadonlyMap<string, DecorRecord | undefined>): Entry[] =>
+  list.map((e) => {
+    const decor = isDecorated(e) ? decorOf(specs, records, e.tab) : undefined;
+
+    return decor ? { ...e, decor } : e;
+  });
+
+/**
+ * The sidebar's decorate turn. `specs` is read on every poll (it is cached), so a config change applies; with none
+ * configured it returns undefined at once, so nothing is read and nothing runs. `tick` starts the due decorators.
+ */
+export function decorateReader(specs: () => readonly DecoratorSpec[], tick: typeof decorateTick = decorateTick): (list: Entry[], state: State) => Decorated | undefined {
+  return (list, state) => {
+    const configured = specs();
+
+    if (!configured.length) return undefined;
+    const records = tick(configured, decorInput(list, state));
+    const decorated = withDecor(list, configured, records);
+    const error = decorError(configured, records);
+
+    return error ? { list: decorated, error } : { list: decorated };
+  };
+}
+
 /** The removal in flight on `w`, else undefined; a malformed record has none. */
 const removingRecord = (w: WorkspaceState | undefined, now = Date.now()): Removing | undefined =>
   isWorkspaceState(w) && w.removing && isRemoving(w, now) ? w.removing : undefined;
@@ -517,18 +587,38 @@ const statusRank = (e: Entry): number => {
   return e.state === "busy" ? 2 : 3;
 };
 
-/** The orchestration tabs as they are, then the workspaces ordered by `mode`: a name, how much each needs you, or how long it has been in its state. */
-export function sortEntries(list: Entry[], mode: SortMode): Entry[] {
+/** A group view: the decorator whose groups head the Workspaces frame, and the order its config lists them in. */
+export interface Grouping {
+  id: string;
+  listed: readonly string[];
+}
+
+/** `items` in the order `mode` gives: a built-in mode, or a decorator's sort values (none last), then the name. */
+function orderBy(items: Entry[], mode: SidebarSort): Entry[] {
+  if (isDecorSort(mode)) {
+    const compare = compareByDecor(decorSortId(mode));
+
+    return items.toSorted((a, b) => compare({ name: a.tab, decor: a.decor }, { name: b.tab, decor: b.decor }));
+  }
+
+  return sortBy(items, mode, (e) => ({ name: e.tab, rank: statusRank(e), since: e.since }));
+}
+
+/**
+ * The orchestration tabs as they are, then the workspaces ordered by `mode`: a name, how much each needs you, how long it
+ * has been in its state, or a decorator's sort. They sit in their lanes, or, with `grouping`, under that decorator's groups.
+ */
+export function sortEntries(list: Entry[], mode: SidebarSort, grouping?: Grouping): Entry[] {
   const pinned = list.filter((e) => e.section === Section.Orchestration);
 
-  const sorted = (lane: Lane) =>
-    sortBy(
-      list.filter((e) => laneOf(e) === lane),
-      mode,
-      (e) => ({ name: e.tab, rank: statusRank(e), since: e.since }),
-    );
+  if (grouping) {
+    const workspaces = list.flatMap((e) => (e.section === Section.Orchestration ? [] : [{ ...e, group: e.decor?.group[grouping.id] ?? NO_GROUP }]));
+    const heads = groupOrder(grouping.listed, workspaces.map((e) => e.group));
 
-  return [...pinned, ...LANE_ORDER.flatMap(sorted)];
+    return [...pinned, ...heads.flatMap((g) => orderBy(workspaces.filter((e) => e.group === g), mode))];
+  }
+
+  return [...pinned, ...LANE_ORDER.flatMap((lane) => orderBy(list.filter((e) => laneOf(e) === lane), mode))];
 }
 
 /** The groups the focused view keeps: what wants you, what has stopped, and review environments. Working, checking, waiting and watching hide. */
@@ -548,9 +638,9 @@ export interface Arranged {
   hidden: number;
 }
 
-/** `list` in the order `mode` gives, trimmed by `focusEntries` when `focused`; `hidden` is how many it left out. */
-export function arrangeEntries(list: Entry[], mode: SortMode, focused: boolean, keep?: string): Arranged {
-  const sorted = sortEntries(list, mode);
+/** `list` in the order `mode` gives, under `grouping`'s groups when set, trimmed by `focusEntries` when `focused`; `hidden` is how many it left out. */
+export function arrangeEntries(list: Entry[], mode: SidebarSort, focused: boolean, keep?: string, grouping?: Grouping): Arranged {
+  const sorted = sortEntries(list, mode, grouping);
   const shown = focused ? focusEntries(sorted, keep) : sorted;
 
   return { list: shown, hidden: sorted.length - shown.length };
@@ -755,13 +845,14 @@ export function stateText(e: Entry, now = Date.now()): StatusLine {
   return line;
 }
 
-/** The Workspaces frame title: with how many agents want you (`ATTENTION` states) once any do. */
-export function workspacesTitle(list: Entry[], mode?: SortMode, hidden?: number): string {
+/** The Workspaces frame title: with how many agents want you (`ATTENTION` states) once any do, the sort, a decorator's group view and the focused view. */
+export function workspacesTitle(list: Entry[], mode?: SidebarSort, hidden?: number, grouping?: string): string {
   const n = list.filter((e) => e.section !== Section.Orchestration && wantsYou(e)).length;
   const base = n ? `Workspaces · ${n} need you` : "Workspaces";
-  const sorted = mode ? `${base} · ${SORT_LABEL[mode]}` : base;
+  const sorted = mode ? `${base} · ${sidebarSortLabel(mode)}` : base;
+  const grouped = grouping ? `${sorted} · ${grouping} groups` : sorted;
 
-  return hidden === undefined ? sorted : `${sorted} · focus, ${hidden} hidden`;
+  return hidden === undefined ? grouped : `${grouped} · focus, ${hidden} hidden`;
 }
 
 /** `text` broken at spaces into lines of at most `width` columns; an over-long word is split. */
@@ -837,11 +928,15 @@ export const entryHeight = (e: Entry, workspaceIndex: number, inner: number, vie
 /** The entry fields that decide a lane. */
 type LaneFacts = Pick<Entry, "state" | "finish" | "section" | "fault" | "error" | "blocked" | "unsaved" | "checks">;
 
-/** Whether entry `i` is the first of its lane, which the lane's header row sits above. */
-export const startsLane = (list: readonly LaneFacts[], i: number): boolean => {
-  const lane = laneOf(list[i]!);
+/** What heads entry `e`: its decorator group while the sidebar groups by one, else its lane; an orchestration tab has none. */
+const headingOf = (e: LaneFacts & Pick<Entry, "group">): string | undefined =>
+  e.section === Section.Orchestration ? undefined : e.group !== undefined ? `group:${e.group}` : laneOf(e);
 
-  return lane !== undefined && (i === 0 || laneOf(list[i - 1]!) !== lane);
+/** Whether entry `i` is the first of its lane (or decorator group), which the header row sits above. */
+export const startsLane = (list: readonly (LaneFacts & Pick<Entry, "group">)[], i: number): boolean => {
+  const heading = headingOf(list[i]!);
+
+  return heading !== undefined && (i === 0 || headingOf(list[i - 1]!) !== heading);
 };
 
 /** The header row above the first workspace of `lane`. */
@@ -852,6 +947,12 @@ const groupHeader = (glyph: string, name: string, inner: number): string => {
 };
 
 export const laneHeader = (lane: Lane, inner: number): string => groupHeader(LANE_GLYPH[lane], lane, inner);
+
+/** The glyph of a decorator group's header. */
+const DECOR_GROUP_GLYPH = "▸";
+
+/** The header row above the first card of `e`'s heading: its decorator group, else its lane. */
+export const headerFor = (e: Entry, inner: number): string => (e.group !== undefined ? groupHeader(DECOR_GROUP_GLYPH, e.group, inner) : laneHeader(laneOf(e)!, inner));
 
 export const FINISHED_TITLE = "recently finished";
 
@@ -899,12 +1000,14 @@ function expandedLines(e: Entry, workspaceIndex: number, selected: boolean, inne
   const indent = statusIndent(e);
   const status = statusFor(e);
   const titles = titleRows(e, workspaceIndex, inner, EXPANDED_TITLE_ROWS).map((r) => fit(r, inner));
-  const statusRow = status ? [fit(`${indent}${status.text}`, inner)] : [];
+  const badges = e.decor?.badges ?? [];
+  const badged = badges.length ? badgedRow(`${indent}${status?.text ?? ""}`, badges, undefined, inner) : undefined;
+  const statusRow = badged ? [badgedPlain(badged)] : status ? [fit(`${indent}${status.text}`, inner)] : [];
   const details = detailRows(e, toolCalls, now).map((r) => fit(`${" ".repeat(textWidth(indent))}${r}`, inner));
 
   if (selected) return [...titles, ...statusRow, ...details].map(inverse);
 
-  const painted = status ? statusRow.map((r) => paintStatus(r, status)) : [];
+  const painted = badged ? [badgedPainted(badged, status)] : status ? statusRow.map((r) => paintStatus(r, status)) : [];
 
   return [...titles, ...painted, ...details];
 }
@@ -935,6 +1038,60 @@ const edgeFor = (e: Entry): string | undefined => gaugeFor(e) ?? (e.progress && 
 /** The status row: the text fitted to `inner`, or, with a gauge, to what is left of it so the gauge stays at the right edge. */
 const statusRow = (text: string, gauge: string | undefined, inner: number): string =>
   gauge && inner > textWidth(gauge) + MIN_STATUS_COLS ? `${fit(text, inner - textWidth(gauge) - 1)} ${gauge}` : fit(text, inner);
+
+/** Narrowest a card's decorator badges are cut to before its status text gives way. */
+const MIN_BADGE_COLS = 6;
+
+/** A status row with decorator badges after its text, in parts: the status text, the badges, the padding, then the edge. */
+export interface BadgedRow {
+  status: string;
+  badges: DecorBadge[];
+  pad: string;
+  edge: string;
+}
+
+/**
+ * `text` (the indent and the status text) and `badges` fitted to `inner` columns, the edge (gauge or PR chips) at the right
+ * as `statusRow` places it. The badges follow the text; a short row cuts them first, down to `MIN_BADGE_COLS`, then the text.
+ */
+export function badgedRow(text: string, badges: readonly DecorBadge[], edge: string | undefined, inner: number): BadgedRow {
+  const edgeCols = edge && inner > textWidth(edge) + MIN_STATUS_COLS ? textWidth(edge) + 1 : 0;
+  const room = Math.max(0, inner - edgeCols);
+  const want = badges.reduce((n, b, i) => n + (i ? 1 : 0) + textWidth(b.text), 0);
+  const badgeCols = Math.max(0, Math.min(want, Math.max(MIN_BADGE_COLS, room - textWidth(text) - 1), room - 1));
+  const status = textWidth(text) + 1 + badgeCols <= room ? text : fit(text, Math.max(0, room - badgeCols - 1));
+  const kept: DecorBadge[] = [];
+  let used = 0;
+
+  for (const b of badges) {
+    const gap = kept.length ? 1 : 0;
+    const left = badgeCols - used - gap;
+
+    if (left <= 0) break;
+    const cut = textWidth(b.text) <= left ? b.text : fit(b.text, left).trimEnd();
+
+    if (!cut) break;
+    kept.push(b.color ? { text: cut, color: b.color } : { text: cut });
+    used += gap + textWidth(cut);
+
+    if (cut !== b.text) break;
+  }
+
+  const shown = textWidth(status) + (kept.length ? 1 + used : 0);
+
+  return { status, badges: kept, pad: " ".repeat(Math.max(0, room - shown)), edge: edgeCols ? ` ${edge}` : "" };
+}
+
+/** A badged row as plain text, for the selected (inverse) card. */
+export const badgedPlain = (r: BadgedRow): string => `${r.status}${r.badges.length ? ` ${r.badges.map((b) => b.text).join(" ")}` : ""}${r.pad}${r.edge}`;
+
+/** A badged row painted: the status text and edge as `paintStatus` colours them, each badge in its own colour. */
+function badgedPainted(r: BadgedRow, status: StatusLine | undefined): string {
+  const paint = (t: string) => (status ? paintStatus(t, status) : t);
+  const badges = r.badges.map((b) => (b.color ? colorize(b.text, b.color) : b.text)).join(" ");
+
+  return `${paint(r.status)}${r.badges.length ? ` ${badges}` : ""}${r.pad}${r.edge ? paint(r.edge) : ""}`;
+}
 
 /** `line` in the status colour, with the elapsed time in its own tint and each bar cell in its own colour, where they are still on the line after fitting. */
 function paintStatus(line: string, status: StatusLine): string {
@@ -1134,11 +1291,13 @@ export function entryLines(e: Entry, workspaceIndex: number, selected: boolean, 
   const titles = titleRows(e, workspaceIndex, inner).map((l) => fit(l, inner));
   const indent = statusIndent(e);
   const status = e.badge ? { text: badgeText(e.badge, Math.max(1, inner - textWidth(indent))), color: badgeColor(e.badge) } : statusFor(e);
-  const sub = statusRow(`${indent}${status?.text ?? ""}`, edgeFor(e), inner);
+  const badges = e.decor?.badges ?? [];
+  const badged = badges.length ? badgedRow(`${indent}${status?.text ?? ""}`, badges, edgeFor(e), inner) : undefined;
+  const sub = badged ? badgedPlain(badged) : statusRow(`${indent}${status?.text ?? ""}`, edgeFor(e), inner);
   const pad = " ".repeat(textWidth(indent));
   const stacks = (e.stacks ?? []).map((st) => fit(`${pad}${stackText(st)}`, inner));
   const receipt = e.receipt ? [fit(`${pad}${receiptText(e.receipt)}`, inner)] : [];
-  const subRow = [status ? paintStatus(sub, status) : sub];
+  const subRow = [badged ? badgedPainted(badged, status) : status ? paintStatus(sub, status) : sub];
 
   if (selected) return [...titles, sub, ...stacks, ...receipt].map(inverse);
   const lines = [...toneRows(titles, e), ...subRow, ...stacks.map(dim), ...receipt.map(dim)];
@@ -1172,6 +1331,17 @@ export interface SidebarReaders {
   workingHours?: () => WorkingHours | undefined;
   /** A hint that new internal errors appeared (`src/error-hint.ts`); shown in the footer when nothing is faulted. */
   errors?: () => string | undefined;
+  /**
+   * The cards with what the root config's decorators say about them (`decorateReader`), and the first decorator's error.
+   * Absent, or returning undefined, leaves the cards as they are: with no decorators nothing is read or run.
+   */
+  decorate?: (list: Entry[], state: State) => Decorated | undefined;
+}
+
+/** The cards with their decor, and a failed decorator's one-line error for the footer. */
+export interface Decorated {
+  list: Entry[];
+  error?: string;
 }
 
 /** One poll's result. The last good one is kept, so a poll that fails keeps the list on screen. */
@@ -1186,6 +1356,8 @@ export interface Model {
   fault?: string;
   /** New internal errors since the Stats errors view was last shown; the footer's last resort. */
   errorHint?: string;
+  /** A decorator whose last run failed, `decorator <id>: <why>`; shown in the footer when nothing else is. */
+  decorError?: string;
 }
 
 export const EMPTY_MODEL: Model = { list: [], limits: undefined, state: { version: 1, workspaces: {} } };
@@ -1247,11 +1419,14 @@ export function gather(readers: SidebarReaders, last: Model): Model {
     return withWaitingGlyph(flagged);
   });
 
+  const decorated = readers.decorate ? attempt("decorators", () => readers.decorate!(list, state), undefined) : undefined;
   const limits = attempt("limits", readers.limits, undefined);
   const workingHours = attempt("working hours", () => readers.workingHours?.(), undefined);
 
   const finishedRecords = attempt("recently finished", () => recentlyFinished(state.cleanups ?? [], new Set(Object.keys(state.workspaces))), last.finished ?? []);
-  const model: Model = { list: withCounts(list), limits, workingHours, state, finished: finishedRecords };
+  const model: Model = { list: withCounts(decorated?.list ?? list), limits, workingHours, state, finished: finishedRecords };
+
+  if (decorated?.error) model.decorError = decorated.error;
 
   if (faults[0]) model.fault = faults[0];
   const errorHint = readers.errors ? attempt("errors", readers.errors, undefined) : undefined;
@@ -1274,7 +1449,7 @@ export function renderSidebar(list: Entry[], current: number, offset: number, he
   const pinned = pinnedCount(list);
 
   const cards = (from: number, to: number) =>
-    list.slice(from, to).flatMap((e, i) => [...(startsLane(list, from + i) ? [laneHeader(laneOf(e)!, inner)] : []), ...entryLines(e, from + i - pinned, from + i === current, inner, view)]);
+    list.slice(from, to).flatMap((e, i) => [...(startsLane(list, from + i) ? [headerFor(e, inner)] : []), ...entryLines(e, from + i - pinned, from + i === current, inner, view)]);
 
   const pinnedFrame = pinned ? [boxTop("Orchestration", width), ...cards(0, pinned).map(boxRow), boxBottom(width)] : [];
   const bodyRows = Math.max(0, height - pinnedFrame.length - CHROME_TOP - CHROME_BOTTOM - footerLines.length - help.length);
@@ -1284,7 +1459,7 @@ export function renderSidebar(list: Entry[], current: number, offset: number, he
 
   return [
     ...pinnedFrame,
-    boxTop(workspacesTitle(list, view.sort, view.hidden), width),
+    boxTop(workspacesTitle(list, view.sort, view.hidden, view.grouping), width),
     ...body.slice(0, bodyRows).map(boxRow),
     boxDivider(width),
     ...limitRows(limits, inner, now, workingHours).map(boxRow),
@@ -1731,6 +1906,7 @@ export async function sidebar(wsOpt?: string) {
     limits: readLimits,
     workingHours: () => configuredWorkingHours(),
     errors: createErrorHintReader(),
+    decorate: decorateReader(() => configuredDecorators()),
   };
 
   let last: Model = EMPTY_MODEL;
@@ -1746,7 +1922,12 @@ export async function sidebar(wsOpt?: string) {
   /** Space shows this pane's own card in full. Nothing extra is read until it is on. */
   let expanded = false;
   let view: CardView = {};
-  let sortMode: SortMode = "alpha";
+  let sortMode: SidebarSort = "alpha";
+  /** The decorator whose groups head the list (`GROUP_KEY`); unset groups by lane. */
+  let grouping: string | undefined;
+  /** The decorators that gave any card of the last gather a sort, or a group: what `SORT_KEY` and `GROUP_KEY` cycle through. */
+  let sortIds: string[] = [];
+  let groupIds: string[] = [];
   /** The focused view (`FOCUS_KEY`): working and watched workspaces are left out of the list. */
   let focused = false;
   /** The gathered list before the focused view trims it, so toggling needs no new read. */
@@ -1754,6 +1935,22 @@ export async function sidebar(wsOpt?: string) {
 
   let killArmedAtMs: number | undefined;
   let digitTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** The group view `grouping` names, with its config's group order; undefined groups by lane. */
+  const groupingOf = (): Grouping | undefined => (grouping === undefined ? undefined : { id: grouping, listed: configuredDecorators().find((d) => d.id === grouping)?.groups ?? [] });
+
+  const arrange = () => arrangeEntries(full, sortMode, focused, self, groupingOf());
+
+  /** After a gather: which decorators gave a sort or a group, and drop a sort or group view whose decorator no longer does. */
+  const noteOffered = () => {
+    const specs = configuredDecorators();
+    const decors = full.map((e) => e.decor);
+    sortIds = decoratorsGiving(specs, decors, "sort");
+    groupIds = decoratorsGiving(specs, decors, "group");
+    sortMode = offeredSort(sortMode, sortIds);
+
+    if (grouping !== undefined && !groupIds.includes(grouping)) grouping = undefined;
+  };
 
   const hold = (digit: string) => {
     clearTimeout(digitTimer);
@@ -1813,7 +2010,8 @@ export async function sidebar(wsOpt?: string) {
       if (!pending) {
         last = gather(readers, { ...last, list: full });
         full = last.list;
-        last = { ...last, list: arrangeEntries(full, sortMode, focused, self).list };
+        noteOffered();
+        last = { ...last, list: arrange().list };
 
         // the focused sidebar's numbering is the one the user's keys follow; the @prs panel reads it. Unknown focus keeps the last mapping.
         if (readView().focused === self) publishDigits(last.list);
@@ -1825,14 +2023,14 @@ export async function sidebar(wsOpt?: string) {
     try {
       const list = animate(last.list, Date.now(), motion);
       const current = Math.max(0, list.findIndex((e) => e.tab === self));
-      view = { ...viewFor(layoutOf(readLayoutChoice(), layoutSetting), width, expanded ? self : undefined, recentToolCalls), sort: sortMode, hidden: focused ? arrangeEntries(full, sortMode, focused, self).hidden : undefined };
+      view = { ...viewFor(layoutOf(readLayoutChoice(), layoutSetting), width, expanded ? self : undefined, recentToolCalls), sort: sortMode, grouping, hidden: focused ? arrange().hidden : undefined };
       const heights = entryHeights(list, width, view);
       const pinned = pinnedCount(list);
       const workspaceHeights = heights.slice(pinned);
       const picked = list[current];
-      const drawn = footerToDraw(footer, inputFault, last.fault ?? startFault ?? last.errorHint, picked?.section === Section.Orchestration ? picked.fault : undefined);
+      const drawn = footerToDraw(footer, inputFault, last.fault ?? startFault ?? last.decorError ?? last.errorHint, picked?.section === Section.Orchestration ? picked.fault : undefined);
       footerRowCount = footerRows(drawn, inner).length;
-      const helpText = helpOpen ? helpLines(helpGroups(self), inner) : [];
+      const helpText = helpOpen ? helpLines(helpGroups(self, { groupKey: groupIds.length > 0 }), inner) : [];
       helpLineCount = helpText.length;
       helpRowCount = panelRows(helpOpen, height, helpText.length);
       helpOffset = scrollHelp(helpOffset, 0, helpText.length, helpRowCount);
@@ -2026,8 +2224,20 @@ export async function sidebar(wsOpt?: string) {
 
           if (input.kind === "key" && input.key === SORT_KEY) {
             hold("");
-            sortMode = nextSort(sortMode);
-            last = { ...last, list: arrangeEntries(full, sortMode, focused, self).list };
+            sortMode = nextSidebarSort(sortMode, sortIds);
+            last = { ...last, list: arrange().list };
+
+            return;
+          }
+
+          if (input.kind === "key" && input.key === GROUP_KEY) {
+            hold("");
+
+            // only a decorator that gives groups has a group view; with none the key does nothing
+            if (groupIds.length) {
+              grouping = nextGrouping(grouping, groupIds);
+              last = { ...last, list: arrange().list };
+            }
 
             return;
           }
@@ -2035,7 +2245,7 @@ export async function sidebar(wsOpt?: string) {
           if (input.kind === "key" && input.key === FOCUS_KEY) {
             hold("");
             focused = !focused;
-            last = { ...last, list: arrangeEntries(full, sortMode, focused, self).list };
+            last = { ...last, list: arrange().list };
 
             return;
           }

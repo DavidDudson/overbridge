@@ -72,6 +72,22 @@
       "description": "Whether every workspace Claude loads the mods that ship with overbridge (the package's mods/ folder, such as compact-work). They load in place from the installed package, so each upgrade brings their new versions. false turns them all off. Root-only. Default: true.",
       "type": "boolean"
     },
+    "decorators": {
+      "description": "Commands that add badges, a sort and groups to the sidebar's workspace cards. Each reads the workspaces as JSON on stdin and prints { \"<workspace>\": { \"badges\": [{ \"text\", \"color\" }], \"sort\": n, \"group\": \"name\" } }. A sidebar runs one when it is due, detached and bounded; s also orders the cards by a decorator's sort and b heads them by its groups. Root-only, since they run without a key press.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "run"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$", "description": "Unique; names the decorator's sort and group view, and its record file <meta>/decorators/<id>.json." },
+          "run": { "type": "string", "minLength": 1, "description": "Run with sh -c in the root, the workspaces as JSON on stdin." },
+          "timeout-seconds": { "type": "integer", "minimum": 1, "maximum": 120, "description": "Kill a run after this long; it keeps its last output. Default: 10." },
+          "refresh-seconds": { "type": "integer", "minimum": 1, "description": "Rerun at most this often while the workspaces it was given are unchanged. Default: 60." },
+          "groups": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The order of the groups it names; other names follow by name, then other." }
+        }
+      }
+    },
     "prices": {
       "description": "What each model costs, in USD per million tokens, so `overbridge history`, the Stats (@perf) tab and `overbridge stats export` can show cost. A key is a model name or a prefix of one (`claude-sonnet-5-5` also prices a dated id of it); the longest match wins. Nothing is built in, because prices change: with no price for a model its turns have no cost (shown as n/a), never 0. Cache prices left out leave a turn that used that kind of token unpriced. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "object",
