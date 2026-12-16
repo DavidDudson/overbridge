@@ -4,12 +4,16 @@
 use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
 use ob_spawn::wait_within;
 
 use crate::{GitRead, GitWrite, Numstat, parse_numstat};
+
+/// How long the output may stay unread once `git` has exited or been killed.
+const READ_GRACE: Duration = Duration::from_secs(1);
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(60);
@@ -71,12 +75,15 @@ fn exec(cwd: Option<&Path>, args: &[&str], timeout: Duration) -> Option<Run> {
     }
     let mut child = cmd.spawn().ok()?;
     let mut stdout = child.stdout.take()?;
-    let reader = thread::spawn(move || {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
         let mut buf = Vec::new();
-        stdout.read_to_end(&mut buf).is_ok().then_some(buf)
+        let read = stdout.read_to_end(&mut buf).is_ok();
+        tx.send(read.then_some(buf)).unwrap_or_default();
     });
     let status = wait_within(&mut child, timeout);
-    let buf = reader.join().ok()??;
+    // a descendant that inherited stdout can hold the pipe open after git is gone: stop waiting for it
+    let buf = rx.recv_timeout(READ_GRACE).ok()??;
 
     Some(Run {
         ok: status?.success(),

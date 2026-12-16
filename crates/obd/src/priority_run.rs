@@ -60,7 +60,7 @@ fn run_bounded(program: &str, args: &[String]) {
     };
     crate::job_record::count_child();
     if wait_within(&mut child, CALL_LIMIT).is_none() {
-        tracing::debug!(program, "stopped after the call limit");
+        tracing::debug!(program, "stopped: over the call limit or unreadable");
     }
 }
 

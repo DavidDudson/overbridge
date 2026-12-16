@@ -68,7 +68,6 @@ const GIT_TIMEOUT_MS: u64 = 10_000;
 const GIT_QUERY_TIMEOUT_MS: u64 = 30_000;
 /// The largest `git ls-files` listing read.
 const LS_FILES_MAX_BYTES: usize = 256 * 1024 * 1024;
-/// How often a child of this flow is looked at.
 /// How often the wait looks for a stop signal while it sleeps.
 const SLICE_MS: u64 = 20;
 /// `DEFAULT_REQUIRE_CHECK_SCRIPTS`: package scripts that are heavy.
