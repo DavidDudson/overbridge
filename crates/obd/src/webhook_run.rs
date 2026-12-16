@@ -1,5 +1,5 @@
 //! The receiver itself: a loopback listener over the pure core in [`crate::webhook`]. Port of `src/webhook-run.ts`. obd starts it
-//! only when `rust.server` is `on` and it fronts the TS server (which then does not bind the port), and it never takes the
+//! only when it fronts the TS server (which then does not bind the port), and it never takes the
 //! daemon down: a port it cannot bind is logged and the receiver stays off.
 
 use std::collections::HashSet;
@@ -90,12 +90,6 @@ impl WebhookConfig {
             events: strings("events").into_iter().collect(),
         })
     }
-}
-
-/// Whether `rust.server` hands the receiver to obd.
-#[must_use]
-pub fn server_on(layers: &Value) -> bool {
-    layers.pointer("/rust/server").and_then(Value::as_str) == Some("on")
 }
 
 /// `github-orgs`.
@@ -509,7 +503,7 @@ impl Effects for UpstreamEffects {
     }
 }
 
-/// Start the receiver the daemon's config asks for: obd fronts the TS server, `rust.server` is `on`, `watch` and
+/// Start the receiver the daemon's config asks for: obd fronts the TS server, `watch` and
 /// `watch.webhooks` are enabled. None when any is not (the TS server then keeps the receiver), or the port cannot be bound.
 pub async fn start_for(cfg: &crate::daemon::Config) -> Option<Receiver> {
     let upstream = cfg.upstream.as_ref()?;
@@ -525,15 +519,12 @@ pub async fn start_for(cfg: &crate::daemon::Config) -> Option<Receiver> {
         }
     };
     let json = layers.to_json();
-    if !server_on(json) {
-        return None;
-    }
     let Some(wh) = WebhookConfig::from_layers(json) else {
         if json.pointer("/watch/enabled") == Some(&Value::Bool(true))
             && json.pointer("/watch/webhooks/enabled") == Some(&Value::Bool(true))
         {
             tracing::warn!(
-                "webhooks: not started, watch.webhooks has a missing or mistyped port, secret-env, max-body-kb or events; the TS server skips its receiver while rust.server is on, so set rust.server to off or fix the config"
+                "webhooks: not started, watch.webhooks has a missing or mistyped port, secret-env, max-body-kb or events; the TS server leaves its receiver to obd, so fix the config"
             );
         }
         return None;
@@ -552,7 +543,7 @@ pub async fn start_for(cfg: &crate::daemon::Config) -> Option<Receiver> {
 }
 
 /// Bind 127.0.0.1:`port`, trying again while it is in use: an old daemon that is draining still holds it for a moment, and
-/// with `rust.server` on the TS server has left it to obd. None, logged, when every try fails.
+/// the TS server has left it to obd. None, logged, when every try fails.
 async fn bind_with_retry(port: u16, attempts: u32) -> Option<TcpListener> {
     let mut left = attempts.max(1);
     loop {
@@ -564,7 +555,7 @@ async fn bind_with_retry(port: u16, attempts: u32) -> Option<TcpListener> {
             }
             Err(e) => {
                 tracing::warn!(
-                    "webhooks: could not listen on 127.0.0.1:{port}: {e}; deliveries are refused until obd restarts, or set rust.server to off"
+                    "webhooks: could not listen on 127.0.0.1:{port}: {e}; deliveries are refused until obd restarts"
                 );
                 return None;
             }

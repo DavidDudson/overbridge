@@ -190,7 +190,7 @@ an owner in `github-orgs`) drops the server's `overbridge gh` and `pr context` e
 names none), marks the cached @prs list old, appends a hint for the next refresh to read in full, and asks for a watch tick within two
 seconds (bursts share one, at least 15 s apart). That tick goes through `triggersFor` as usual, so a draft hold and `skip-main-red`
 still apply; a webhook never wakes a workspace by itself. Webhooks add speed, not coverage: events are lost while the machine is
-off or the tunnel is down, so the periodic probe, the notification feed and the 10 minute full read all stay. With `rust.server: on` (the default) and the Rust daemon in front of the server, the daemon binds the port and does all of the above with the same files and the same answers, and the TypeScript server leaves the port alone; `rust.server: off` or `shadow` (two listeners cannot share a port) keep the TypeScript receiver.
+off or the tunnel is down, so the periodic probe, the notification feed and the 10 minute full read all stay. With the Rust daemon in front of the server, the daemon binds the port and does all of the above with the same files and the same answers, and the TypeScript server leaves the port alone; without the daemon installed (two listeners cannot share a port) the TypeScript receiver stays.
 
 Delivery, pick one:
 - Development: `gh webhook forward --repo=OWNER/REPO --events=pull_request,pull_request_review,pull_request_review_comment,issue_comment,check_suite,check_run,push --url=http://127.0.0.1:47821/webhook` (needs the `gh-webhook` extension; its secret is passed with `--secret`, so export the same value in `OVERBRIDGE_WEBHOOK_SECRET`).
@@ -1656,7 +1656,7 @@ The call views read what the hook records about each Bash call, never its text: 
 `--by hooks` is where the hook processes' time goes. Every `overbridge guard`, `hook` and `agent-gate` run writes one record (the hook, Claude's event, the tool name, the time from process start to exit, the boot before its own code ran, and its time in each stage: `stdin`, `config`, `state`, `rules`, `history`, `server`, `refresh`, `wait`) to `<meta>/hook-timing/<ws>.jsonl`, a file of its own capped at 1 MB so the volume never shortens the Claude history; never the payload. The view gives p50, p95 and max per hook and event with the stage that dominated the slowest run, the ten slowest runs and the tool calls whose `PreToolUse` never recorded: a hook killed at its timeout, or one that never started, leaves no record, and the `PostToolUse` that follows shows it. `OVERBRIDGE_NO_HOOK_TIMING=1` turns the records off. The Stats tab's hooks view (`v`, after denials) shows the same rows, sortable by every column, with the selected row's dominant stage, the slowest run and the calls with no recorded start below; it reads the timing files directly, so `perf.json` is unchanged.
 
 **Hook timeouts.** Every tool call runs hooks, and Claude kills one that outlasts its timeout and carries on without it (a killed guard lets the call through, and its `PreToolUse` goes unrecorded: the `--by hooks` view counts those). So the work is kept small and bounded:
-- PreToolUse is one process, `overbridge guard --record`: it decides the call, then records it as `overbridge hook` would, so a call starts one runtime, not two. It is `ob-hook guard --record`, a Rust binary. A workspace whose Claude started before the TypeScript hooks were removed still calls `overbridge guard` and `overbridge hook`: the guard blocks every call and says to relaunch, the recorder lets calls through. `rust.hook: off` or no `ob-hook` on `PATH` writes no hooks (a warning says so); `OVERBRIDGE_NO_RUST` keeps the guard deciding and stops recording.
+- PreToolUse is one process, `overbridge guard --record`: it decides the call, then records it as `overbridge hook` would, so a call starts one runtime, not two. It is `ob-hook guard --record`, a Rust binary. A workspace whose Claude started before the TypeScript hooks were removed still calls `overbridge guard` and `overbridge hook`: the guard blocks every call and says to relaunch, the recorder lets calls through. No `ob-hook` on `PATH` writes no hooks (a warning says so).
 - The guard entry has a 30 s timeout, the recorder after a tool call 15 s and the turn and session state hooks 60 s, instead of Claude's long default. The guard answers by itself after 20 s (`GUARD_DEADLINE_MS`). A call it had already decided keeps that decision. An undecided one goes ahead only when the tool just reads (`Read`, `Glob`, `Grep`, `WebFetch`, `WebSearch`, `TodoWrite`), with a note; Bash, a write and any other tool are blocked. The check itself is synchronous and cannot be cut short, so the deadline covers a payload that never arrives; the record is bounded separately (3 s) and abandoned when slow, since the decision is already made.
 - Every server call from a hook has a total deadline, not only an idle timeout (`call` in `src/server-net.ts`, which also closes the socket), and the agent hook's calls are 500 to 800 ms. Lock waits were reviewed: the hook and guard read state without its lock, the agent gate's lock is a non-blocking `mkdir` with a stale break, and `withState`'s wait is already capped (15 s), under the timeouts above.
 - A subagent held by the agent gate for 3 s or more gets a message when it starts (`waited 12s for a free slot`), so a deliberate wait does not look like a hang. The gate's own timeout stays `wait-seconds` + 30 s.
@@ -2124,28 +2124,14 @@ native-tools:
 30 days (`check` and `shell` were 4,558 more), which is why `ban` is the default. Not covered yet: `ci` (wait and logs), `relaunch`, `app`,
 `sync`, `repo unlock|under`.
 
-### The Rust port (`rust`)
+### The Rust port
 
-The Rust port replaces the TypeScript implementation one surface at a time. The root `config.yml` `rust` block (root-only) says, per surface,
-who answers: `off` (TypeScript only), `shadow` (both run, Rust's answer is compared with TypeScript's and dropped) or `on` (Rust answers).
-Every surface defaults to `on`; every surface `off` is the TypeScript-only rollback. With `server: on` the Rust daemon `obd` owns `server.sock`, `server.pid`, the watch tick, the passes, the webhook receiver, the stats export and the session host, and the TypeScript server runs behind it under `server-ts.*`; `nix build` installs `obd` beside `ob`, and the server starts it when it is on the `PATH` (`OVERBRIDGE_OBD_BIN` names it) and stays on `server.sock` itself when it is not. `server: off` (or `OVERBRIDGE_NO_RUST=1`) is the rollback: the next server start serves `server.sock` itself, and `overbridge server stop` stops a daemon-fronted pair first. `OVERBRIDGE_NO_RUST=1` in the environment forces TypeScript
-whatever the block says.
+The hook, the tool server, the CLI commands and the server are Rust, and there is no setting for it: the root `config.yml` has no `rust` block (a leftover one is an unknown-key error from `overbridge config check`; delete it), and there is no environment kill switch.
 
-```yaml
-# <root>/config.yml (root-only)
-rust:
-  hook: on       # on (default) | off
-  mcp: on        # default on; off is the rollback. Claude's tool server: `ob mcp` (Rust) or the TypeScript one
-  cli: on        # default on; off is the rollback. CLI commands, per command as they are ported
-  server: off
-```
-
-`ob` is the Rust entry point: it dispatches each command to Rust or TypeScript by that block and runs the TypeScript CLI (`OVERBRIDGE_TS`, default
-`overbridge` on `PATH`) for everything not ported yet. With `cli: on` (the default), `ob` answers `status`, `config get` and `repo ls` itself, byte for byte what the TypeScript CLI prints, and hands anything it cannot judge (a workspace being removed, an unset config key, a root `owners` layer, an error) to TypeScript. `nix build .#ob` builds it with the TypeScript CLI (`.#ts`) wired in; `nix build .#default` builds `ts`, `ob` and `obd` together.
-
-With `mcp: on` (the default), the `--mcp-config` overbridge hands Claude starts `ob mcp` (`OVERBRIDGE_OB`, else `ob` on `PATH`): the same tools, schemas and replies as the TypeScript server, in about 3.5 MiB instead of 51, and `history --by hooks` answered in process. `mcp: off` (or `shadow`, which has no comparison run yet) is the rollback: the next launch starts the TypeScript server. It also falls back to TypeScript when `ob` is not installed or `OVERBRIDGE_NO_RUST` is set.
-
-With `hook: on` (the default), the scaffolded settings run `ob-hook` (`OVERBRIDGE_HOOK_BIN`, else `ob-hook` on `PATH`; `nix build .#ob-hook`) directly for the guard, the agent gate and the recording hooks, and fall back to the TypeScript commands when it is not installed. `hook: off` is the rollback: the next scaffold writes the TypeScript commands. `hook: shadow` is gone: the hook has no comparison stage, so it behaves as `on`. The guard still decides every call when `OVERBRIDGE_NO_RUST=1` (the kill switch skips recording only).
+- **Server.** The Rust daemon `obd` owns `server.sock`, `server.pid`, the watch tick, the passes, the webhook receiver, the stats export and the session host, and the TypeScript server runs behind it under `server-ts.*`. `nix build` installs `obd` beside `ob`, and the server starts it when it is on the `PATH` (`OVERBRIDGE_OBD_BIN` names it); without `obd` installed the TypeScript server stays on `server.sock` itself. `overbridge server stop` stops a daemon-fronted pair first.
+- **CLI.** `ob` is the entry point: it answers each command that is ported itself, byte for byte what the TypeScript CLI printed, and runs the TypeScript CLI (`OVERBRIDGE_TS`, default `overbridge` on `PATH`) for everything not ported yet, and for a command it cannot judge (a workspace being removed, an unset config key, a root `owners` layer, an error). `nix build .#ob` builds it with the TypeScript CLI (`.#ts`) wired in; `nix build .#default` builds `ts`, `ob` and `obd` together.
+- **Tool server.** The `--mcp-config` overbridge hands Claude starts `ob mcp` (`OVERBRIDGE_OB`, else `ob` on `PATH`), in about 3.5 MiB, and answers `history --by hooks` in process. With no `ob` installed the agent has no `mcp__overbridge__*` tools and a warning says so.
+- **Hooks.** The scaffolded settings run `ob-hook` (`OVERBRIDGE_HOOK_BIN`, else `ob-hook` on `PATH`; `nix build .#ob-hook`) directly for the guard, the agent gate and the recording hooks. With no `ob-hook` installed a workspace gets no hooks and a warning says so.
 
 ### Engine logs and internal errors (`overbridge logs`)
 
