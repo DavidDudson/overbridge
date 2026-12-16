@@ -146,6 +146,16 @@ icebox:
 # agent:
 #   zero-comments: true
 
+# Decorators add badges, a sort (`s`) and groups (`b`) to the sidebar's workspace cards: a command reads the workspaces
+# as JSON on stdin and prints { "<workspace>": { "badges": [{ "text", "color" }], "sort": n, "group": "name" } }.
+# Root config.yml only; a repo's overbridge.yml cannot set it. See the README's Decorators section.
+# decorators:
+#   - id: oli
+#     run: overbridge decorate
+#     timeout-seconds: 10
+#     refresh-seconds: 60
+#     groups: [MINE, REVIEWING, SIDE]
+
 # The Rust port, per surface: off (TypeScript only; every surface defaults to on) | shadow (both run, Rust's answer is compared and dropped) | on.
 # Root config.yml only; a repo's overbridge.yml cannot set it. OVERBRIDGE_NO_RUST=1 forces TypeScript.
 # rust:

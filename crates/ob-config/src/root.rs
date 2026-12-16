@@ -45,6 +45,7 @@ const ROOT_KEYS: &[&str] = &[
     "working-hours",
     "check-wake",
     "rust",
+    "decorators",
     "bindings",
 ];
 /// The panes a key binding can live in (`BINDING_PANES` in `src/binding-types.ts`).
@@ -54,6 +55,10 @@ const BINDING_FIELDS: &[&str] = &["label", "run", "send", "prompt", "to"];
 const AGENT_KINDS: &[&str] = &["claude", "agy"];
 const AGENT_GATE_KEYS: &[&str] = &["max-running", "max-cpu-percent", "wait-seconds"];
 const CHECK_WAKE_KEYS: &[&str] = &["agent-wait-seconds", "icebox-after-minutes"];
+const DECORATOR_KEYS: &[&str] = &["id", "run", "timeout-seconds", "refresh-seconds", "groups"];
+const DEFAULT_DECORATOR_TIMEOUT_SECONDS: i64 = 10;
+const MAX_DECORATOR_TIMEOUT_SECONDS: f64 = 120.0;
+const DEFAULT_DECORATOR_REFRESH_SECONDS: i64 = 60;
 const PRICE_KEYS: &[&str] = &[
     "input",
     "output",
@@ -665,6 +670,84 @@ fn parse_rust(p: &mut Problems, raw: Option<&Value>) -> Value {
     }
 
     out
+}
+
+/// `parseDecorators`: the root `decorators` list, `None` when it is absent or names none.
+/// An entry with a problem is left out and the problem reported, with the TypeScript text.
+fn parse_decorators(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
+    let list = raw.filter(|v| !v.is_null())?;
+    let Value::Array(list) = list else {
+        p.add(
+            "decorators",
+            "expected a list of { id, run, timeout-seconds?, refresh-seconds?, groups? }",
+        );
+
+        return None;
+    };
+    let mut seen: Vec<String> = Vec::new();
+    let mut out: Vec<Value> = Vec::new();
+
+    for (i, entry) in list.iter().enumerate() {
+        let at = format!("decorators[{i}]");
+        let Value::Object(entry) = entry else {
+            p.add(&at, "expected a mapping with id and run");
+
+            continue;
+        };
+
+        p.unknown_keys(entry, DECORATOR_KEYS, &at);
+        let id = p.string(entry, "id", &at, true);
+        let run = p.string(entry, "run", &at, true);
+        let timeout = p
+            .positive_int(
+                entry,
+                "timeout-seconds",
+                &at,
+                Some(MAX_DECORATOR_TIMEOUT_SECONDS),
+            )
+            .unwrap_or(DEFAULT_DECORATOR_TIMEOUT_SECONDS);
+        let refresh = p
+            .positive_int(entry, "refresh-seconds", &at, None)
+            .unwrap_or(DEFAULT_DECORATOR_REFRESH_SECONDS);
+        let groups = p.string_list(entry, "groups", &at);
+
+        let (Some(id), Some(run)) = (id, run) else {
+            continue;
+        };
+        let mut chars = id.chars();
+        let first = chars.next().is_some_and(|c| c.is_ascii_alphanumeric());
+        let rest = chars.all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c));
+
+        if !(first && rest) {
+            p.add(&format!("{at}.id"), &format!("expected letters, digits, '.', '_' or '-', starting with a letter or digit (got {})", stringify(&Value::String(id))));
+
+            continue;
+        }
+
+        if seen.contains(&id) {
+            p.add(
+                &format!("{at}.id"),
+                &format!("'{id}' is already the id of another decorator"),
+            );
+
+            continue;
+        }
+
+        seen.push(id.clone());
+        let mut spec = Obj::new();
+        spec.insert("id".into(), id.into());
+        spec.insert("run".into(), run.into());
+        spec.insert("timeoutSeconds".into(), timeout.into());
+        spec.insert("refreshSeconds".into(), refresh.into());
+
+        if let Some(groups) = groups.filter(|g| !g.is_empty()) {
+            spec.insert("groups".into(), json!(groups));
+        }
+
+        out.push(Value::Object(spec));
+    }
+
+    (!out.is_empty()).then_some(Value::Array(out))
 }
 
 fn env_name_fault(name: &str) -> Option<String> {
@@ -1938,6 +2021,10 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
 
     if let Some(hours) = parse_working_hours(&mut p, raw.get("working-hours")) {
         out.insert("workingHours".into(), hours);
+    }
+
+    if let Some(decorators) = parse_decorators(&mut p, raw.get("decorators")) {
+        out.insert("decorators".into(), decorators);
     }
 
     if let Some(bindings) = parse_bindings(&mut p, raw.get("bindings")) {

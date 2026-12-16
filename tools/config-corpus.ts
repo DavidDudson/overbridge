@@ -286,6 +286,11 @@ const ROOT_YAML: [string, string][] = [
   ["guard deny inline flag", "guard:\n  deny:\n    - { pattern: '(?i)rm -rf', reason: r }\n"],
   ["guard deny posix class", "guard:\n  deny:\n    - { pattern: '[[:alpha:]]', reason: r }\n"],
   ["guard deny text anchor", "guard:\n  deny:\n    - { pattern: '\\\\Arm', reason: r }\n"],
+  ["decorators", "decorators:\n  - { id: oli, run: oli decorate }\n  - { id: team.badges, run: 'sh x', timeout-seconds: 5, refresh-seconds: 300, groups: [MINE, SIDE] }\n"],
+  ["decorators bad", "decorators:\n  - x\n  - { id: '-x', run: r }\n  - { id: a, run: r, timeout-seconds: 500, refresh-seconds: 0, groups: x, wat: 1 }\n  - { id: b }\n  - { id: c, run: r }\n  - { id: c, run: r }\n"],
+  ["decorators numeric id", "decorators:\n  - { id: 7, run: r, groups: [] }\n"],
+  ["decorators empty", "decorators: []\n"],
+  ["decorators not list", "decorators: x\n"],
   ["everything wrong", "version: 3\nwat: 1\nreap: 1\nagent: x\n"],
 ];
 

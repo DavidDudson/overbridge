@@ -53,9 +53,11 @@ const cpuNowMs = (): number => {
 /** Subcommands whose `<sub> refresh` is a periodic job, and the job name each records under. */
 const REFRESH_JOBS = new Map([["top", "top-refresh"], ["prs", "prs-refresh"], ["reviews", "reviews-refresh"], ["worklist", "worklist-refresh"], ["silence", "mention-scan"]]);
 
-/** The job name a periodic child command records under (`watch tick`, `top sweep`, `<list> refresh`, `silence refresh`), or undefined for any other command. */
+/** The job name a periodic child command records under (`watch tick`, `top sweep`, `<list> refresh`, `silence refresh`, `decorators run`), or undefined for any other command. */
 export function jobOfCommand(sub: string | undefined, rest: readonly string[]): string | undefined {
   if (sub === "watch" && rest[0] === "tick") return "watch-tick";
+
+  if (sub === "decorators" && rest[0] === "run") return "decorators";
 
   // `top` takes flags before its action (`top --ws demo refresh`), so read the first positional, as its handler does
   const action = sub === "top" ? firstPositional(rest) : rest[0];
