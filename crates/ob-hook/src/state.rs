@@ -133,6 +133,10 @@ pub(crate) struct Activity<'a> {
     pub action: Option<&'a Call>,
     /// Background shells of the session (a finished turn only).
     pub bg: &'a [u32],
+    /// Why the session ended (an `End` only).
+    pub end_reason: Option<&'a str>,
+    /// The tool the card is waiting on.
+    pub tool: Option<&'a str>,
 }
 
 /// What a hook event does to the card's goal: a prompt sets the one it states or clears it.
@@ -210,21 +214,44 @@ struct Kept {
     action_since: Option<u64>,
 }
 
+/// The goal and call a write leaves on the card: `old` while the state keeps them and the event says nothing, else what it says.
+fn carry(old: &Kept, goal: Option<&Goal>, action: Option<&Call>, keeps: bool, now: u64) -> Kept {
+    Kept {
+        goal: match goal {
+            None => keeps.then(|| old.goal.clone()).flatten(),
+            Some(Goal::Set(set)) => Some(set.clone()),
+            Some(Goal::Clear) => None,
+        },
+        action: match action {
+            None => keeps.then(|| old.action.clone()).flatten(),
+            Some(Call::Set(set)) => Some(set.clone()),
+            Some(Call::Clear) => None,
+        },
+        action_since: match action {
+            None => (keeps && old.action.is_some())
+                .then_some(old.action_since)
+                .flatten(),
+            Some(Call::Set(_)) => Some(now),
+            Some(Call::Clear) => None,
+        },
+    }
+}
+
 /// Record `state` for `ws` unless it is the same state, with the same goal and call, written moments ago.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the process boundary, environment and clock are injected one by one"
-)]
 pub(crate) fn record_state(
     meta: &Path,
     ws: &str,
     state: State,
     now: u64,
-    end_reason: Option<&str>,
-    tool: Option<&str>,
     activity: &Activity<'_>,
 ) -> std::io::Result<()> {
-    let (goal, action, bg) = (activity.goal, activity.action, activity.bg);
+    let Activity {
+        goal,
+        action,
+        bg,
+        end_reason,
+        tool,
+    } = *activity;
     let file = agent_file(meta, ws);
     let old: Option<Value> = fs::read(&file)
         .ok()
@@ -250,42 +277,18 @@ pub(crate) fn record_state(
         .map(str::to_owned);
     let old_action_since = old.as_ref().and_then(|old| number(old, "actionSince"));
 
-    let keeps = matches!(state, State::Busy | State::Waiting);
-    let kept = Kept {
-        goal: match goal {
-            None => {
-                if keeps {
-                    old_goal.clone()
-                } else {
-                    None
-                }
-            }
-            Some(Goal::Set(set)) => Some(set.clone()),
-            Some(Goal::Clear) => None,
-        },
-        action: match action {
-            None => {
-                if keeps {
-                    old_action.clone()
-                } else {
-                    None
-                }
-            }
-            Some(Call::Set(set)) => Some(set.clone()),
-            Some(Call::Clear) => None,
-        },
-        action_since: match action {
-            None => {
-                if keeps && old_action.is_some() {
-                    old_action_since
-                } else {
-                    None
-                }
-            }
-            Some(Call::Set(_)) => Some(now),
-            Some(Call::Clear) => None,
-        },
+    let old_kept = Kept {
+        goal: old_goal.clone(),
+        action: old_action.clone(),
+        action_since: old_action_since,
     };
+    let kept = carry(
+        &old_kept,
+        goal,
+        action,
+        matches!(state, State::Busy | State::Waiting),
+        now,
+    );
     let new_call = matches!(action, Some(Call::Set(_)));
 
     if same.is_some()
@@ -383,8 +386,6 @@ mod tests {
             "w",
             State::Busy,
             now,
-            None,
-            None,
             &Activity {
                 action,
                 ..Activity::default()
