@@ -75,7 +75,7 @@ pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
             Some(help::text(&std::env::var("PATH").unwrap_or_default()))
         }
         ["native-tools", rest @ ..] => {
-            return native_tools::run(rest).map_or_else(Outcome::Failed, Outcome::Done)
+            return native_tools::run(rest).map_or_else(Outcome::Failed, Outcome::Done);
         }
         _ => None,
     };
