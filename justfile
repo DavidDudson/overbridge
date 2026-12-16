@@ -141,23 +141,15 @@ bench-status *args:
 bench-perf *args:
     TZ=UTC bun tools/bench-perf-views.ts {{args}}
 
-# `overbridge history` per view: TypeScript against `ob-history` (needs `cargo build --release -p ob-history`)
-bench-history *args:
-    TZ=UTC bun tools/bench-history-views.ts {{args}}
-
-# `overbridge history` as `ob history` and through `ob mcp`, against the TypeScript CLI (needs `cargo build --release -p ob`).
-bench-history-front *args:
-    TZ=UTC bun tools/bench-history-front.ts {{args}}
-
 # Re-record proto/fixtures from the TypeScript implementation and regenerate proto/schemas from ob-proto; review the diff.
 proto-record:
     bun tools/record-fixtures.ts
     bun tools/gui-fixtures.ts
     OB_PROTO_BLESS=1 cargo test -p ob-proto --test proto
 
-# Idle resident memory of the MCP servers: the TypeScript one and the Rust one (build it first with `cargo build --release -p ob-mcp`).
+# Idle resident memory of the Rust MCP server (build it first with `cargo build --release -p ob-mcp`).
 mcp-rss:
-    bun tools/mcp-rss.ts "bun src/cli.ts mcp" "target/release/ob-mcp"
+    bun tools/mcp-rss.ts "target/release/ob-mcp"
 
 # Release build of the workspace through Nix (crane); prints the store path.
 rust-nix:

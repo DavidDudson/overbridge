@@ -181,22 +181,6 @@ describe("windows and the cache", () => {
     expect(await res.text()).toContain("disk full");
   });
 
-  test("history --by repo lists only the asked workspace, rejects other groupings and sorts by time", () => {
-    const meta = join(dir, ".overbridge", "history");
-    mkdirSync(meta, { recursive: true });
-    const line = (r: CheckRecord) => JSON.stringify(r) + "\n";
-    writeFileSync(join(meta, "a.jsonl"), line(run({ repo: "small", runMs: 1 })) + line(run({ repo: "big", runMs: 9 })));
-    writeFileSync(join(meta, "b.jsonl"), line(run({ repo: "other", runMs: 99 })));
-    const cli = (...args: string[]) => Bun.spawnSync([process.execPath, join(import.meta.dir, "..", "src", "cli.ts"), "history", ...args], { env: { ...process.env, OVERBRIDGE_ROOT: dir, OVERBRIDGE_NAME: "", OVERBRIDGE_NO_SERVER: "1" } });
-    const all: { repo: string }[] = JSON.parse(cli("--by", "repo", "--json").stdout.toString());
-    expect(all.map((r) => r.repo)).toEqual(["other", "big", "small"]);
-    const onlyA: { repo: string }[] = JSON.parse(cli("--by", "repo", "--json", "--ws", "a").stdout.toString());
-    expect(onlyA.map((r) => r.repo)).toEqual(["big", "small"]);
-    const bad = cli("--by", "nope");
-    expect(bad.exitCode).not.toBe(0);
-    expect(bad.stderr.toString()).toContain("usage: overbridge history");
-  });
-
   test("refreshPerf writes the file readPerfCache reads; loadPerf prefers it while young, else computes", () => {
     const store = fileStore(dir);
     store.append("a", run({ at: 5 }));

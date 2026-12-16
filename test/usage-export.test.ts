@@ -1,9 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileStore } from "../src/history";
-import { historyReport } from "../src/history-cli";
 import { buildExport } from "../src/stats-export";
 import { type LimitExportLine, usageExportLines } from "../src/usage-export";
 import { type Series } from "../src/usage-stats";
@@ -63,33 +58,5 @@ describe("buildExport", () => {
 
     expect(buildExport(base)).toHaveLength(1);
     expect(buildExport({ ...base, usage: { series, gapMs: GAP } }).slice(1).map((l) => Object.keys(l)[0])).toEqual(["usage", "usage", "machine", "limit", "limit"]);
-  });
-});
-
-describe("history --by usage|machine", () => {
-  const store = fileStore(mkdtempSync(join(tmpdir(), "usage-report-")));
-  const deps = { usage: { series: () => series, gapMs: GAP } };
-  const run = (by: string, json = false, ws?: string) => historyReport({ by, idle: false, json, ws }, store, deps, 2 * MIN);
-
-  test("a table of workspaces", () => {
-    const text = run("usage");
-
-    expect(text.split("\n")[0]).toContain("workspace");
-    expect(text).toContain("b ");
-    expect(run("usage", false, "a")).not.toContain("\nb ");
-  });
-
-  test("json rows", () => {
-    expect(JSON.parse(run("usage", true)).map((r: { ws: string }) => r.ws)).toEqual(["b", "a"]);
-  });
-
-  test("the machine summary and its json", () => {
-    expect(run("machine")).toContain("under pressure");
-    expect(JSON.parse(run("machine", true)).stats.samples).toBe(2);
-  });
-
-  test("says when there is nothing", () => {
-    expect(historyReport({ by: "usage", idle: false, json: false }, store, {}, MIN)).toBe("no usage samples yet");
-    expect(historyReport({ by: "machine", idle: false, json: false }, store, {}, MIN)).toContain("no machine samples yet");
   });
 });

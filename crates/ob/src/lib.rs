@@ -39,9 +39,6 @@ pub type Ported = &'static [&'static str];
 /// The commands the Rust port has taken over: the read-only ones `ob-cli` serves.
 pub const PORTED: &[Ported] = ob_cli::PORTED;
 
-/// The commands `ob` answers itself through a crate other than `ob-cli`: `history`, over `ob-history`.
-pub const NATIVE: &[Ported] = &[&["history"]];
-
 /// Whether `args` starts with the words of a ported command.
 fn is_ported(ported: &[Ported], args: &[OsString]) -> bool {
     ported
@@ -144,22 +141,6 @@ mod tests {
         #[case] want: Route,
     ) {
         assert_eq!(route(ported, cli, kill, &args(words)), want);
-    }
-
-    #[rstest]
-    #[case::on(Mode::On, false, &["history", "--by", "hooks"], Route::Rust)]
-    #[case::bare(Mode::On, false, &["history"], Route::Rust)]
-    #[case::off(Mode::Off, false, &["history"], Route::TypeScript)]
-    #[case::shadow(Mode::Shadow, false, &["history"], Route::TypeScript)]
-    #[case::kill_switch(Mode::On, true, &["history"], Route::TypeScript)]
-    #[case::other_command(Mode::On, false, &["histories"], Route::TypeScript)]
-    fn history_is_native(
-        #[case] cli: Mode,
-        #[case] kill: bool,
-        #[case] words: &[&str],
-        #[case] want: Route,
-    ) {
-        assert_eq!(route(NATIVE, cli, kill, &args(words)), want);
     }
 
     #[test]
