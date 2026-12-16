@@ -77,34 +77,37 @@ fn count(git: &dyn AheadGit, wt: &Path, range: &str) -> Option<u64> {
         .then(|| n.parse().ok())?
 }
 
-/// One worktree's row: Some(None) when it is not ahead or cannot be read, None when TypeScript must judge.
-#[expect(
-    clippy::option_option,
-    reason = "outer None: TypeScript must judge; inner None: not ahead or unreadable"
-)]
+/// A case TypeScript must judge.
+#[derive(Debug, Clone, Copy)]
+struct LeftToTypeScript;
+
+/// One worktree's row: Ok(None) when it is not ahead or cannot be read, Err when TypeScript must judge.
 fn row(
     env: &Env,
     git: &dyn AheadGit,
     ws: &str,
     repo: &str,
     pr: Option<u64>,
-) -> Option<Option<Row>> {
+) -> Result<Option<Row>, LeftToTypeScript> {
     let wt = env.root.join(ws).join(repo);
 
     if !wt.exists() {
-        return Some(None);
+        return Ok(None);
     }
     let branch = git.head(&wt);
-    let base = format!("origin/{}", default_branch(env, git, repo)?);
+    let base = format!(
+        "origin/{}",
+        default_branch(env, git, repo).ok_or(LeftToTypeScript)?
+    );
 
     if branch == "HEAD" || format!("origin/{branch}") == base {
-        return Some(None);
+        return Ok(None);
     }
     let ahead = count(git, &wt, &format!("{base}..HEAD"));
     let behind = count(git, &wt, &format!("HEAD..{base}"));
 
     let (Some(ahead @ 1..), Some(behind)) = (ahead, behind) else {
-        return Some(None);
+        return Ok(None);
     };
     let subjects: Vec<String> = git
         .out(
@@ -145,7 +148,7 @@ fn row(
         m.insert("pr".to_owned(), json!(pr));
     }
 
-    Some(Some(Row { json: m }))
+    Ok(Some(Row { json: m }))
 }
 
 fn rows(env: &Env, git: &dyn AheadGit) -> Option<Vec<Row>> {
@@ -173,7 +176,7 @@ fn rows(env: &Env, git: &dyn AheadGit) -> Option<Vec<Row>> {
         for (repo, claim) in repos {
             let pr = claim.get("pr").and_then(Value::as_u64);
 
-            if let Some(r) = row(env, git, ws, repo, pr)? {
+            if let Some(r) = row(env, git, ws, repo, pr).ok()? {
                 out.push(r);
             }
         }

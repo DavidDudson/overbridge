@@ -32,16 +32,18 @@ pub fn run(env: &Env, git: &dyn Git, home: Option<&str>, args: &[&str]) -> Optio
     }
 
     match args {
-        ["list", ..] => {
-            let mut out = String::new();
-            for (skill, phase, file) in all_extensions(&dirs) {
-                out.push_str(&[skill.as_str(), phase.as_str()].join(" "));
+        ["list", ..] => Some(all_extensions(&dirs).iter().fold(
+            String::new(),
+            |mut out, (skill, phase, file)| {
+                out.push_str(skill);
+                out.push(' ');
+                out.push_str(phase);
                 out.push('\t');
                 out.push_str(file.to_str().unwrap_or_default());
                 out.push('\n');
-            }
-            Some(out)
-        }
+                out
+            },
+        )),
         [skill, phase, ..] => render(&extension_files(skill, phase, &dirs)?),
         _ => None,
     }

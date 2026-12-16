@@ -1,86 +1,85 @@
 //! `top refresh` against the TypeScript CLI's cache files: the `top-refresh*.json` files in `tests/golden` are what
 //! `overbridge top refresh` writes over the `top-root` fixture (`test/top-refresh-parity.test.ts` fails when they go stale).
 
-#![expect(
-    clippy::unwrap_used,
-    reason = "test helpers outside a #[test] fn: a failure should abort the test with the error"
-)]
+#[cfg(test)]
+mod parity {
+    use std::path::{Path, PathBuf};
 
-use std::path::{Path, PathBuf};
+    use ob_cli::refresh::{Exit, run};
+    use ob_cli::{Env, GitCli};
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
 
-use ob_cli::refresh::{Exit, run};
-use ob_cli::{Env, GitCli};
-use pretty_assertions::assert_eq;
-use rstest::rstest;
+    fn golden() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden")
+    }
 
-fn golden() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden")
-}
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let target = to.join(entry.file_name());
 
-fn copy(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for entry in std::fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        let target = to.join(entry.file_name());
-
-        if entry.file_type().unwrap().is_dir() {
-            copy(&entry.path(), &target);
-        } else {
-            std::fs::copy(entry.path(), target).unwrap();
+            if entry.file_type().unwrap().is_dir() {
+                copy(&entry.path(), &target);
+            } else {
+                std::fs::copy(entry.path(), target).unwrap();
+            }
         }
     }
-}
 
-#[rstest]
-#[case(&["top", "refresh", "--ws", "ws"], "ws", "top-refresh.json")]
-#[case(&["top", "refresh", "--force", "--ws", "ws"], "ws", "top-refresh.json")]
-#[case(&["top", "refresh", "--ws", "bare"], "bare", "top-refresh-bare.json")]
-fn writes_what_typescript_writes(#[case] args: &[&str], #[case] ws: &str, #[case] file: &str) {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().canonicalize().unwrap().join("root");
-    copy(&golden().join("top-root"), &root);
-    let env = Env {
-        cwd: root.clone(),
-        root: root.clone(),
-        name: None,
-    };
-    let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
-    let mut logged = Vec::new();
+    #[rstest]
+    #[case(&["top", "refresh", "--ws", "ws"], "ws", "top-refresh.json")]
+    #[case(&["top", "refresh", "--force", "--ws", "ws"], "ws", "top-refresh.json")]
+    #[case(&["top", "refresh", "--ws", "bare"], "bare", "top-refresh-bare.json")]
+    fn writes_what_typescript_writes(#[case] args: &[&str], #[case] ws: &str, #[case] file: &str) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap().join("root");
+        copy(&golden().join("top-root"), &root);
+        let env = Env {
+            cwd: root.clone(),
+            root: root.clone(),
+            name: None,
+        };
+        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        let mut logged = Vec::new();
 
-    let exit = run(&env, &GitCli, &args, &mut |l| logged.push(l.to_owned()));
-    let written = std::fs::read_to_string(root.join(format!(".overbridge/top/{ws}.json"))).unwrap();
-    let masked: Vec<&str> = written
-        .lines()
-        .map(|l| {
-            if l.starts_with("  \"at\": ") {
-                "  \"at\": 0,"
-            } else {
-                l
-            }
-        })
-        .collect();
+        let exit = run(&env, &GitCli, &args, &mut |l| logged.push(l.to_owned()));
+        let written =
+            std::fs::read_to_string(root.join(format!(".overbridge/top/{ws}.json"))).unwrap();
+        let masked: Vec<&str> = written
+            .lines()
+            .map(|l| {
+                if l.starts_with("  \"at\": ") {
+                    "  \"at\": 0,"
+                } else {
+                    l
+                }
+            })
+            .collect();
 
-    assert_eq!(
-        (exit, logged.is_empty(), masked.join("\n") + "\n"),
-        (
-            Exit::Code(0),
-            true,
-            std::fs::read_to_string(golden().join(file)).unwrap()
-        )
-    );
-}
+        assert_eq!(
+            (exit, logged.is_empty(), masked.join("\n") + "\n"),
+            (
+                Exit::Code(0),
+                true,
+                std::fs::read_to_string(golden().join(file)).unwrap()
+            )
+        );
+    }
 
-#[test]
-fn a_command_it_does_not_serve_is_left_to_typescript() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().canonicalize().unwrap().join("root");
-    copy(&golden().join("top-root"), &root);
-    let env = Env {
-        cwd: root.clone(),
-        root,
-        name: None,
-    };
-    let args = ["top".to_owned(), "refresh".to_owned()];
+    #[test]
+    fn a_command_it_does_not_serve_is_left_to_typescript() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap().join("root");
+        copy(&golden().join("top-root"), &root);
+        let env = Env {
+            cwd: root.clone(),
+            root,
+            name: None,
+        };
+        let args = ["top".to_owned(), "refresh".to_owned()];
 
-    assert_eq!(run(&env, &GitCli, &args, &mut |_| {}), Exit::Fallback);
+        assert_eq!(run(&env, &GitCli, &args, &mut |_| {}), Exit::Fallback);
+    }
 }
