@@ -43,7 +43,6 @@ struct Flag {
 struct Spec {
     tool: String,
     cli: Vec<String>,
-    alias: Option<String>,
     positionals: Vec<Positional>,
     flags: Vec<Flag>,
     json: bool,
@@ -86,7 +85,6 @@ fn spec_of(v: &Value) -> Option<Spec> {
     Some(Spec {
         tool: v.get("tool")?.as_str()?.to_owned(),
         cli: strings(v.get("cli")),
-        alias: v.get("alias").and_then(Value::as_str).map(str::to_owned),
         positionals: v
             .get("positionals")?
             .as_array()?
@@ -136,13 +134,14 @@ static NATIVE: LazyLock<Table> = LazyLock::new(|| {
 
 /// The spec for the CLI words (after `overbridge`), the longest prefix first, the earlier row on a tie.
 fn spec_for(words: &[String]) -> Option<&'static Spec> {
-    let first = words.first();
     let mut best: Option<&'static Spec> = None;
 
     for s in &NATIVE.tools {
-        let hit = s.cli.iter().enumerate().all(|(i, w)| {
-            (i == 0 && s.alias.is_some() && s.alias.as_ref() == first) || words.get(i) == Some(w)
-        });
+        let hit = s
+            .cli
+            .iter()
+            .enumerate()
+            .all(|(i, w)| words.get(i) == Some(w));
 
         if hit && best.is_none_or(|b| s.cli.len() > b.cli.len()) {
             best = Some(s);
@@ -422,10 +421,10 @@ mod tests {
     #[case("status --all", r#"mcp__overbridge__status {"all":true}"#)]
     #[case("status -a --json", r#"mcp__overbridge__status {"all":true}"#)]
     #[case("item view 12", r#"mcp__overbridge__item_view {"id":"12"}"#)]
-    #[case("pr-checks --pr 12", r#"mcp__overbridge__pr_checks {"pr":"12"}"#)]
+    #[case("pr checks --pr 12", r#"mcp__overbridge__pr_checks {"pr":"12"}"#)]
     #[case("item view -- -5", r#"mcp__overbridge__item_view {"id":"-5"}"#)]
     #[case(
-        "pr-checks --pr=12 app",
+        "pr checks --pr=12 app",
         r#"mcp__overbridge__pr_checks {"repo":"app","pr":"12"}"#
     )]
     fn a_call_names_the_tool_call_that_replaces_it(#[case] cmd: &str, #[case] call: &str) {
@@ -475,7 +474,7 @@ mod tests {
     #[case::no_words(NativeMode::Ban, "")]
     #[case::missing_required_word(NativeMode::Ban, "item view")]
     #[case::extra_word(NativeMode::Ban, "status extra")]
-    #[case::flag_without_value(NativeMode::Ban, "pr-checks --pr")]
+    #[case::flag_without_value(NativeMode::Ban, "pr checks --pr")]
     fn nothing_to_say(#[case] mode: NativeMode, #[case] cmd: &str) {
         let calls = if cmd.is_empty() {
             vec![Vec::new()]

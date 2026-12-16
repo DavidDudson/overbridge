@@ -106,7 +106,7 @@ comments it stops after a short note, which is fine.
 ## 6. CI
 
 Anything pushed in steps 4 and 5 starts CI again: do not wait on it. If CI was already failing before your push, read the
-checks once with `overbridge pr-checks <repo> --pr <n>` and fix what this branch caused, as `ship-pr`'s `ci.md` says. Then
+checks once with `overbridge pr checks <repo> --pr <n>` and fix what this branch caused, as `ship-pr`'s `ci.md` says. Then
 stop once everything is pushed and say CI is left to the watch. Never report a build green you did not see green.
 When `overbridge ship prepare` prints `"watch": false` (the watch is off, or does not cover this repo or this PR), nothing
 follows CI for you: say so, and give the user the PR's checks link instead.

@@ -159,7 +159,7 @@ const commentOf = (node: JsonObject): ContextComment => {
   return { id: stringField(node, "id") ?? "", author: login, bot, body: stringField(node, "body") ?? "", createdAt: stringField(node, "createdAt") ?? "", updatedAt: stringField(node, "updatedAt") ?? "" };
 };
 
-/** The check contexts of the last commit, as the rows `pr-checks` shows (newest run per name). */
+/** The check contexts of the last commit, as the rows `pr checks` shows (newest run per name). */
 function checkRows(pull: JsonObject, truncated: string[]) {
   const commit = objectField(nodesOf(pull.commits)[0] ?? {}, "commit");
   const rollup = commit ? objectField(commit, "statusCheckRollup") : undefined;

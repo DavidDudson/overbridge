@@ -284,7 +284,7 @@ describe("what the agent is told", () => {
     expect(m).toContain("killed");
     expect(m).toContain("CPU 97%");
     expect(m).toContain("node nx.js run web:build");
-    expect(m).toContain("overbridge pr-checks");
+    expect(m).toContain("overbridge pr checks");
     expect(m).toContain("untrusted process text");
     expect(m).toContain("AskUserQuestion");
     expect(m).toContain("overbridge check web -- nx run web:build");

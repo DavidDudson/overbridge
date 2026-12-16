@@ -7,7 +7,7 @@ const USAGE = `usage: overbridge ci rerun [repo] [--pr n] --check <name>
        overbridge ci logs [repo] [--pr n | --run id] [--failed] [--tail n]`;
 
 /** Why nothing waits on CI: the watch wakes the workspace when it fails. */
-export const NO_CI_WAIT = "nothing waits on CI: push and stop, and overbridge's watch brings the workspace back when CI fails, a conflict appears or a review bot comments. `overbridge pr-checks` (the `pr_checks` tool) reads the checks once";
+export const NO_CI_WAIT = "nothing waits on CI: push and stop, and overbridge's watch brings the workspace back when CI fails, a conflict appears or a review bot comments. `overbridge pr checks` (the `pr_checks` tool) reads the checks once";
 
 /** `overbridge ci`: `rerun` reruns one failed check within the flake budget, `logs` prints failed runs' logs. Resolves the exit code. */
 export async function ciCommand(args: string[]): Promise<number> {
