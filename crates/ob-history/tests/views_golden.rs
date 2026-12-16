@@ -1,5 +1,5 @@
 //! `ob-history` against what the TypeScript `overbridge history` printed over the perf fixture set
-//! (regenerate with `TZ=UTC bun tools/history-views-golden.ts`): byte-equal text and JSON, one case per view.
+//! (frozen; edit the files by hand): byte-equal text and JSON, one case per view.
 
 use std::fs;
 use std::path::PathBuf;
