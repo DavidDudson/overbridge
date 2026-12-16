@@ -59,7 +59,7 @@ fn run() -> io::Result<ExitCode> {
         Some((task, rest)) if task == "arch" && rest.first().is_some_and(|a| a == "--report") => {
             arch_report(&mut out, &mut err)
         }
-        Some((task, _)) if task == "arch" => arch(&mut out, &mut err),
+        Some((task, rest)) if task == "arch" && rest.is_empty() => arch(&mut out, &mut err),
         Some((task, rest)) if task == "budget" => match budget::run(rest, &mut out) {
             Ok(code) => Ok(code),
             Err(e) => {

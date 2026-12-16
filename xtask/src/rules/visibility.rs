@@ -31,8 +31,22 @@ pub struct Surface {
     pub modules: usize,
 }
 
+fn attrs(item: &Item) -> &[syn::Attribute] {
+    match item {
+        Item::Fn(i) => &i.attrs,
+        Item::Struct(i) => &i.attrs,
+        Item::Enum(i) => &i.attrs,
+        Item::Union(i) => &i.attrs,
+        Item::Trait(i) => &i.attrs,
+        Item::Type(i) => &i.attrs,
+        Item::Const(i) => &i.attrs,
+        Item::Static(i) => &i.attrs,
+        _ => &[],
+    }
+}
+
 fn walk(items: &[Item], out: &mut Surface) {
-    for item in items {
+    for item in items.iter().filter(|i| !is_cfg_test(attrs(i))) {
         match item {
             Item::Mod(m) if !is_cfg_test(&m.attrs) => {
                 out.modules += usize::from(is_pub(&m.vis));

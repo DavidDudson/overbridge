@@ -58,6 +58,10 @@ pub fn parse_metadata(json: &str, root: &Path) -> Result<Vec<CrateInfo>, XtaskEr
         })
         .collect();
     crates.sort_by(|a, b| a.name.cmp(&b.name));
+    for krate in &mut crates {
+        krate.deps.sort();
+        krate.deps.dedup();
+    }
     Ok(crates)
 }
 

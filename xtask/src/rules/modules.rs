@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use syn::visit::{self, Visit};
-use syn::{ItemMod, ItemUse, Path as SynPath, UseTree};
+use syn::{ItemFn, ItemImpl, ItemMod, ItemUse, Path as SynPath, UseTree};
 
 use crate::Violation;
 use crate::config::Ceilings;
@@ -59,7 +59,19 @@ fn crate_targets(file: &SourceFile) -> BTreeSet<String> {
             }
         }
         fn visit_item_use(&mut self, u: &'ast ItemUse) {
-            use_targets(&u.tree, &mut self.0);
+            if !is_cfg_test(&u.attrs) {
+                use_targets(&u.tree, &mut self.0);
+            }
+        }
+        fn visit_item_fn(&mut self, f: &'ast ItemFn) {
+            if !is_cfg_test(&f.attrs) {
+                visit::visit_item_fn(self, f);
+            }
+        }
+        fn visit_item_impl(&mut self, i: &'ast ItemImpl) {
+            if !is_cfg_test(&i.attrs) {
+                visit::visit_item_impl(self, i);
+            }
         }
         fn visit_path(&mut self, p: &'ast SynPath) {
             let mut segments = p.segments.iter();

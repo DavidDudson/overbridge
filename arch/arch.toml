@@ -151,7 +151,7 @@ ob = 1
 obd = 34
 xtask = 16
 
-# Longest a file may be. Files already over it have their own ceiling, which only goes down; delete the entry
+# Longest a file may be (src, tests, examples and benches alike). Files already over it have their own ceiling, which only goes down; delete the entry
 # once the file fits. `cargo xtask arch --report` lists every file over 600 lines.
 [file-lines]
 max = 1000
