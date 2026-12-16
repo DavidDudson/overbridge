@@ -3,6 +3,7 @@
 
 use crate::env::Env;
 use crate::git::Git;
+use crate::prlist_refresh::Kind;
 
 /// How a refresh command ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,7 +15,12 @@ pub enum Exit {
 }
 
 /// The commands served here, as the leading words `ob` routes on.
-pub const CLIENT_COMMANDS: &[&[&str]] = &[&["worklist", "refresh"], &["top", "refresh"]];
+pub const CLIENT_COMMANDS: &[&[&str]] = &[
+    &["worklist", "refresh"],
+    &["top", "refresh"],
+    &["prs", "refresh"],
+    &["reviews", "refresh"],
+];
 
 /// The job a client command records under (`jobOfCommand` in `src/job-meter.ts`), or none for a command that records no job.
 /// `top` takes flags before its action, so its first positional word decides, skipping the value of `--ws`.
@@ -47,6 +53,10 @@ pub fn run(env: &Env, git: &dyn Git, args: &[String], log: &mut dyn FnMut(&str))
     match words.as_slice() {
         ["worklist", "refresh", rest @ ..] => crate::worklist_refresh::run(env, git, rest, log),
         ["top", "refresh", rest @ ..] => crate::top_refresh::run(env, git, rest, log),
+        ["prs", "refresh", rest @ ..] => crate::prlist_refresh::run(env, Kind::Prs, rest, log),
+        ["reviews", "refresh", rest @ ..] => {
+            crate::prlist_refresh::run(env, Kind::Reviews, rest, log)
+        }
         _ => Exit::Fallback,
     }
 }

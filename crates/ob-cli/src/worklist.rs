@@ -476,7 +476,8 @@ pub fn show(env: &Env, git: &dyn Git, args: &[&str]) -> Option<String> {
     } else {
         load_queues(env, git, &names)?
     };
-    let mut classes: HashMap<String, Option<Class>> = HashMap::new();
+    // by row, not by key: two rows can share one (the same item on two boards) and differ in label or kind
+    let mut classes: HashMap<*const Row, Option<Class>> = HashMap::new();
 
     for row in &rows {
         let mut found: Vec<Class> = Vec::new();
@@ -487,10 +488,10 @@ pub fn show(env: &Env, git: &dyn Git, args: &[&str]) -> Option<String> {
             }
         }
 
-        classes.insert(row.key(), found.into_iter().min_by_key(|c| c.rank));
+        classes.insert(row, found.into_iter().min_by_key(|c| c.rank));
     }
 
-    let ranked = rank(&rows, &|r| classes.get(&r.key()).cloned().flatten());
+    let ranked = rank(&rows, &|r| classes.get(&std::ptr::from_ref(r)).cloned().flatten());
 
     let mut out = String::new();
 
@@ -580,6 +581,25 @@ mod tests {
             show(&env, &Fake(config), &[]),
             Some(
                 "1\tready\tapp#2\tplain\tready, class normal\n2\tready\tapp#1\tslow one\tready, class low\n"
+                    .to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn rows_sharing_a_key_keep_their_own_class() {
+        let (_d, env) = root(
+            r#"{"rows":[
+            {"repo":"app","id":"1","title":"slow one","url":"u","status":"todo","labels":["slow"],"blockedBy":[],"updatedAt":"2026-01-02"},
+            {"repo":"app","id":"1","title":"plain","url":"u","status":"todo","labels":[],"blockedBy":[],"updatedAt":"2026-01-01"}
+        ],"notes":[]}"#,
+        );
+        let config = "version: 1\ncheck-queue:\n  priority-rules:\n    - priority: low\n      label: ^slow$\n";
+
+        assert_eq!(
+            show(&env, &Fake(config), &[]),
+            Some(
+                "1\tready\tapp#1\tplain\tready, class normal\n2\tready\tapp#1\tslow one\tready, class low\n"
                     .to_owned()
             )
         );

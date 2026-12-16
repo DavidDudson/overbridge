@@ -1,0 +1,38 @@
+{
+  "data": {
+    "search": {
+      "nodes": [
+        {
+          "id": "I1"
+        },
+        {
+          "id": "I2"
+        },
+        {}
+      ]
+    },
+    "recent": {
+      "nodes": [
+        {
+          "number": 3,
+          "url": "https://github.com/Acme/app/pull/3",
+          "title": "Done",
+          "state": "MERGED",
+          "updatedAt": "2026-01-02T01:00:00Z",
+          "mergedAt": "2026-01-02T00:30:00Z",
+          "author": {
+            "login": "tester"
+          },
+          "repository": {
+            "nameWithOwner": "Acme/app"
+          }
+        },
+        {
+          "number": 4,
+          "url": "u4",
+          "state": "CLOSED"
+        }
+      ]
+    }
+  }
+}
