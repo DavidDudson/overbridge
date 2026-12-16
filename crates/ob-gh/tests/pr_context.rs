@@ -1,5 +1,4 @@
-//! PR context: replies parsed and statuses computed as the TypeScript code does (fixtures recorded from it,
-//! now frozen and edited by hand), and the store's behaviour with a scripted GitHub and a hand-moved clock.
+//! Golden replay of PR context over `tests/fixtures/pr-context.json` (the source of truth, edited by hand), and the store's behaviour with a scripted GitHub and a hand-moved clock.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,

@@ -1,5 +1,4 @@
-//! Parity with the TypeScript removal rules: `proto/fixtures/sweep/cases.json` was recorded from `src/merge-sweep.ts`,
-//! `src/auto-remove.ts` and `src/review-env.ts`, then frozen and edited by hand with the Rust rule, so every expected value here is one the TypeScript rules produced.
+//! Golden cases in `proto/fixtures/sweep/cases.json` (the source of truth, edited by hand when the rule changes).
 #![allow(
     clippy::expect_used,
     clippy::indexing_slicing,

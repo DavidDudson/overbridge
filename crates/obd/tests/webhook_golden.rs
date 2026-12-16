@@ -1,6 +1,4 @@
-//! Parity with the TypeScript receiver: `proto/fixtures/webhook/cases.json` was recorded from `src/webhook.ts`,
-//! then frozen and edited by hand with the Rust rule, so every expected value here is one
-//! the TS code produced.
+//! Golden cases in `proto/fixtures/webhook/cases.json` (the source of truth, edited by hand when the rule changes).
 #![allow(
     clippy::expect_used,
     clippy::indexing_slicing,

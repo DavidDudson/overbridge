@@ -1,5 +1,4 @@
-//! Parity with the TypeScript watch rules: `proto/fixtures/watch/cases.json` was recorded from `src/watch.ts`, `src/nudge.ts`,
-//! `src/ci-hold.ts`, `src/main-red.ts`, `src/block-pr.ts` and `src/stamp.ts`, then frozen and edited by hand with the Rust rule, so every expected value here is one the TypeScript rules produced.
+//! Golden cases in `proto/fixtures/watch/cases.json` (the source of truth, edited by hand when the rule changes).
 #![allow(
     clippy::expect_used,
     clippy::indexing_slicing,

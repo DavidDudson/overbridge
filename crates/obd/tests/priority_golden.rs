@@ -1,5 +1,4 @@
-//! Parity with the TypeScript CPU priority pass: `proto/fixtures/priority/cases.json` was recorded from `src/cpu-priority.ts`,
-//! `src/cpu-priority-run.ts` and `src/check-priority.ts`, then frozen and edited by hand with the Rust rule, so every expected value here is one the TS pass produced.
+//! Golden cases in `proto/fixtures/priority/cases.json` (the source of truth, edited by hand when the rule changes).
 #![allow(
     clippy::expect_used,
     clippy::indexing_slicing,

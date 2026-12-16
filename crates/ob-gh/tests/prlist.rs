@@ -1,5 +1,4 @@
-//! The PR list probes and refresh: replies judged as the TypeScript code does (fixtures recorded from it,
-//! now frozen and edited by hand), and the refresh decisions and route with a scripted GitHub and a hand-moved clock.
+//! Golden replay of the PR list probes and refresh over `tests/fixtures/prlist.json` (the source of truth, edited by hand), and the refresh decisions and route with a scripted GitHub and a hand-moved clock.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,

@@ -1,6 +1,4 @@
-//! Parity with the TypeScript reclaimer: `proto/fixtures/reclaim/cases.json` was recorded from `src/reclaim.ts` and `src/pressure.ts`,
-//! then frozen and edited by hand with the Rust rule, so every expected value here is one the TS
-//! planners produced.
+//! Golden cases in `proto/fixtures/reclaim/cases.json` (the source of truth, edited by hand when the rule changes).
 #![allow(
     clippy::expect_used,
     clippy::indexing_slicing,
