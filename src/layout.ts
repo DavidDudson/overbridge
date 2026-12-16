@@ -97,7 +97,7 @@ export const turnsSpec = (ws: string, self: string[]): PaneSpec => ({
 export const diffSideSpec = (ws: string, self: string[]): PaneSpec => ({
   name: `${ws} · diff`,
   cwd: wsDir(ws),
-  command: [...self, "diff-pane", "--ws", ws],
+  command: [...self, "diff", "pane", "--ws", ws],
   frame: true,
 });
 

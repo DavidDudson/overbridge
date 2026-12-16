@@ -195,7 +195,7 @@ describe("pane toggles", () => {
     const f = fake([pane(1, "claude"), pane(5, "terminal")]);
     togglePane("w1", "diff", f.deps);
     const open = f.calls.find((c) => c[0] === "display-popup")!;
-    expect(open.at(-1)).toBe("ob diff-viewer --ws w1");
+    expect(open.at(-1)).toBe("ob diff viewer --ws w1");
     expect(f.calls.some((c) => c[0] === "kill-pane")).toBe(false);
   });
 
@@ -212,7 +212,7 @@ describe("pane toggles", () => {
     expect(openDiffOverlay("w1", f.deps)).toBeUndefined();
     const open = f.calls.find((c) => c[0] === "display-popup")!;
     expect(open).not.toContain("split-window");
-    expect(open.at(-1)).toBe("ob diff-viewer --ws w1");
+    expect(open.at(-1)).toBe("ob diff viewer --ws w1");
   });
 
   test("the overlay reports a pane the multiplexer would not open", () => {

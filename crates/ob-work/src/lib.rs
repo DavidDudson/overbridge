@@ -12,6 +12,7 @@ use ob_cli::GitCli;
 pub mod ahead;
 mod app;
 mod decorators;
+mod diff;
 pub mod gh;
 pub mod git;
 pub mod phase;
@@ -29,6 +30,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["gh"],
     &["app"],
     &["decorators"],
+    &["diff", "focus"],
     &["whoami"],
     &["phase"],
     &["ahead"],
@@ -93,6 +95,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["decorators", rest @ ..] => decorators::run(env, rest, io),
+        ["diff", "focus", rest @ ..] => diff::run(env, rest),
         ["app", rest @ ..] => app::run(env, &app::System, rest, io),
         ["whoami"] => whoami::run(env, io),
         ["silence", rest @ ..] => silence::run(env, server, rest, io),

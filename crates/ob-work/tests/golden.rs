@@ -267,9 +267,22 @@ fn decorators_refresh_writes_what_typescript_writes() {
     let w = world();
 
     printed(&w, &["decorators", "refresh", "lint"]);
-    let file = std::fs::read_to_string(w.root.join(".overbridge/decorators/lint.refresh.json")).unwrap();
+    let file =
+        std::fs::read_to_string(w.root.join(".overbridge/decorators/lint.refresh.json")).unwrap();
 
     assert_eq!(shown(&w, &file), want("decorators-refresh-file.txt"));
+}
+
+#[test]
+fn diff_focus_writes_what_typescript_writes() {
+    let w = world();
+
+    for path in ["/a/one.rs", "/a/two.rs", "/a/one.rs"] {
+        assert_eq!(printed(&w, &["diff", "focus", path]), "");
+    }
+    let file = std::fs::read_to_string(w.root.join(".overbridge/diff-focus/w.json")).unwrap();
+
+    assert_eq!(file, want("diff-focus-file.txt"));
 }
 
 /// What the server answers a `gh` read: the reply file both sides replay.
@@ -447,7 +460,7 @@ fn every_route_has_a_golden_case() {
         .iter()
         .filter_map(|(args, _)| args.first().copied())
         .chain([
-            "phase", "gh", "stack", "verify", "silence", "init", "repo", "add",
+            "phase", "gh", "stack", "verify", "silence", "init", "repo", "add", "diff", "focus",
         ])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES
