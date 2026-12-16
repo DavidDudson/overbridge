@@ -715,6 +715,10 @@ fn refresh(
 
             kept.insert("at".into(), Value::from(now));
 
+            if let Some(me) = &login {
+                kept.insert("login".into(), Value::String(me.clone()));
+            }
+
             return Ok(kept);
         }
         let cap = if kind == Kind::Reviews {
@@ -744,6 +748,10 @@ fn refresh(
         );
         cache.insert("signature".into(), Value::String(signature));
         cache.insert("fullAt".into(), Value::from(now));
+
+        if let Some(me) = &login {
+            cache.insert("login".into(), Value::String(me.clone()));
+        }
 
         Ok(cache)
     };
