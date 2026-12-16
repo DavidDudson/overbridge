@@ -1,0 +1,81 @@
+o/r#7 Add the thing
+https://github.com/o/r/pull/7
+state OPEN  merge CLEAN  checks FAILURE  head aaaaaaaa  read 90s ago
+behind 1, ahead 4, CONFLICTS in a.ts, b.ts
+
+unresolved threads: 2
+- T1 src/a.ts:12
+    alice: first
+      second
+    copilot [bot]: word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 
+- T2 src/b.ts (outdated) [bot]
+    bob [bot]: nit
+
+reviews:
+- alice CHANGES_REQUESTED: word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 word 😀 
+- bot COMMENTED
+- carol APPROVED: ok
+    ship
+
+failing checks: 3
+- build (FAILURE) https://github.com/o/r/actions/runs/1/job/2
+    log line 0
+    log line 1
+    log line 2
+    log line 3
+    log line 4
+    log line 5
+    log line 6
+    log line 7
+    log line 8
+    log line 9
+    log line 10
+    log line 11
+    log line 12
+    log line 13
+    log line 14
+    log line 15
+    log line 16
+    log line 17
+    log line 18
+    log line 19
+    log line 20
+    log line 21
+    log line 22
+    log line 23
+    log line 24
+    log line 25
+    log line 26
+    log line 27
+    log line 28
+    log line 29
+    log line 30
+    log line 31
+    log line 32
+    log line 33
+    log line 34
+    log line 35
+    log line 36
+    log line 37
+    log line 38
+    log line 39
+    log line 40
+    log line 41
+    log line 42
+    log line 43
+    log line 44
+    log line 45
+    log line 46
+    log line 47
+    log line 48
+    log line 49
+    log line 50
+    log line 51
+    log line 52
+    log line 53
+    log line 54
+- lint (FAILURE) https://x
+    log unavailable: not a GitHub Actions check: no log to read
+- quiet (FAILURE) https://y
+
+cut short by GitHub's page size: threads, reviews

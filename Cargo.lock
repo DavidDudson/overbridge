@@ -2428,6 +2428,7 @@ dependencies = [
  "regress",
  "rstest",
  "rustix",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",

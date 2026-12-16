@@ -15,6 +15,7 @@ use ob_cli::GitCli;
 mod ahead;
 mod app;
 mod audited;
+mod ci_logs;
 mod decorators;
 mod diff;
 mod gh;
@@ -22,6 +23,8 @@ mod git;
 mod phase;
 mod pr_act;
 mod pr_checks;
+mod pr_context;
+mod pr_target;
 mod registry;
 mod repo_unlock;
 mod scratch_tree;
@@ -42,6 +45,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["diff", "focus"],
     &["widths"],
     &["pr", "checks"],
+    &["pr", "context"],
     &["whoami"],
     &["phase"],
     &["ahead"],
@@ -112,6 +116,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
     match words.as_slice() {
         ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
         ["pr", "checks", rest @ ..] => pr_checks::run(env, &GitCli, server, rest, io),
+        ["pr", "context", rest @ ..] => pr_context::run(env, &GitCli, server, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["decorators", rest @ ..] => decorators::run(env, rest, io),
         ["diff", "focus", rest @ ..] => diff::run(env, rest),
