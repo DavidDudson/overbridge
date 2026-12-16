@@ -59,7 +59,7 @@ ob = 7
 ob-check = 7
 ob-cli = 5
 ob-guard = 4
-ob-work = 4
+ob-work = 5
 ob-hook = 9
 obd = 14
 
@@ -106,7 +106,7 @@ ob-meter = 9
 ob-cache = 27
 ob-check = 83
 ob-checkq = 153
-ob-cli = 115
+ob-cli = 116
 ob-config = 20
 ob-diff = 44
 ob-fs = 29
