@@ -5,7 +5,7 @@ use serde_json::Value;
 
 /// What one tick needs of the `watch` settings.
 #[derive(Debug, Clone)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "one flag per key of the watch block"
 )]

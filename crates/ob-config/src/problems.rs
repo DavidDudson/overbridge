@@ -132,7 +132,7 @@ impl Problems {
         self.whole_number(obj, key, path, 0.0, MAX_SAFE)
     }
 
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         reason = "the value is a whole number inside min..=max, both below MAX_SAFE"
     )]

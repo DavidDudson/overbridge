@@ -16,7 +16,7 @@ pub struct SessionInfo {
     pub exit: Option<ExitInfo>,
 }
 
-#[allow(missing_debug_implementations, reason = "holds a boxed backend")]
+#[expect(missing_debug_implementations, reason = "holds a boxed backend")]
 pub struct Host {
     backend: Box<dyn PtyBackend>,
     scrollback_cap: usize,

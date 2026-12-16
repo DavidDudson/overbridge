@@ -3,8 +3,8 @@
 //! each other. The counters it reads live in `ob-meter`.
 
 use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::io::{self, Write as _};
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
 use ob_meter::{JobUse, clear_failed, failed};
@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn appends_lines_and_creates_the_store_private() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let dir = tempfile::tempdir().unwrap();
         for at in [1, 2] {
             append(

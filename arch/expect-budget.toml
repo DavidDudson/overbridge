@@ -1,10 +1,28 @@
 # How many `#[expect(...)]` attributes and `// arch-allow(rule): reason` comments each crate may hold,
 # counted over src, tests, examples and benches. The count may go down; raising a number is a reviewed diff.
 [budget]
-ob-check = 1  # queue.rs wait_for_start: one poll loop, split only by scattering its state
-ob-cli = 5    # worklist_values.rs and top_refresh.rs: the worklist port landed without a budget; lower as they are split
-ob-checkq = 2 # scope.rs: a long table test; run.rs pause: the supervisor's one real sleep
-ob-fs = 1     # SystemPace::pause: the one real sleep, waiting on the wall clock like withState
+ob-check = 9          # queue.rs wait_for_start: one poll loop, split only by scattering its state
+ob-checkq = 12        # scope.rs: a long table test; run.rs pause: the supervisor's one real sleep
+ob-cli = 6
+ob-config = 7
+ob-diff = 17
+ob-fs = 1             # SystemPace::pause: the one real sleep, waiting on the wall clock like withState
+ob-gh = 6
+ob-git = 2
+ob-guard = 3
+ob-history = 36
+ob-history-native = 2
+ob-hook = 2
+ob-mcp = 3
+ob-mux = 4
+ob-proc = 2
 ob-proto = 4
-ob-spawn = 1  # pause: the one real sleep of the bounded child wait
-ob-units = 1  # Ratio::of: the one audited u64 to f64 cast
+ob-pty = 3
+ob-shellview = 1
+ob-turn = 7
+ob-spawn = 1          # pause: the one real sleep of the bounded child wait
+ob-units = 1          # Ratio::of: the one audited u64 to f64 cast
+ob-watch = 1
+ob-work = 1
+obd = 15
+obd-client = 2

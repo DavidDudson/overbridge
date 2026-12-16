@@ -1,6 +1,6 @@
 //! One bounded `git` call: the CLI under a time limit, killed past it.
 
-use std::io::Read;
+use std::io::Read as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;

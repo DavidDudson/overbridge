@@ -202,7 +202,7 @@ pub(crate) fn agent_of(w: &WorkspaceState) -> AgentKind {
 }
 
 fn iso_ms(ms: u64) -> String {
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "epoch milliseconds are far below 2^53"
     )]
@@ -357,7 +357,7 @@ impl<P: WatchPort> Tick<'_, P> {
         }
     }
 
-    #[allow(
+    #[expect(
         clippy::too_many_arguments,
         reason = "one claim's facts, each read once by the caller"
     )]
@@ -648,7 +648,7 @@ impl<P: WatchPort> Tick<'_, P> {
 
     /// Fire each entry's triggers, and drop entries whose PR left the list (closed or merged) or whose workspace moved to another
     /// branch. Returns the workspaces messaged.
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "one entry's whole decision reads top to bottom"
     )]

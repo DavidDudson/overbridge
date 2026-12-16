@@ -1,7 +1,7 @@
 //! A just-enough HTTP/1.1 client for the server's unix socket: one request, `connection: close`, read to the end.
 
 use std::fmt::Write as _;
-use std::io::{Read, Write};
+use std::io::{Read as _, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -318,7 +318,7 @@ mod tests {
                 }
                 got += n;
                 // a slow reader is the case under test; each read is quicker than the idle timeout
-                #[allow(
+                #[expect(
                     clippy::disallowed_methods,
                     reason = "the peer must drain slower than the sender can fill the socket"
                 )]

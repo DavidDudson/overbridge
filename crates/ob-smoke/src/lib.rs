@@ -3,7 +3,7 @@
 
 #[cfg(test)]
 mod tests {
-    use anyhow::Context;
+    use anyhow::Context as _;
     use clap::Parser;
     use pretty_assertions::assert_eq;
     use proptest::prelude::*;

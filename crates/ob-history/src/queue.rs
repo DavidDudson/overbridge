@@ -88,10 +88,6 @@ pub fn lines(p: &Value) -> Vec<String> {
         } else {
             String::new()
         };
-        #[allow(
-            clippy::float_cmp,
-            reason = "JavaScript truthiness: any nonzero wait prints"
-        )]
         let held = if heavy == 0.0 {
             String::new()
         } else {

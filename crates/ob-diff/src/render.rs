@@ -24,14 +24,14 @@ const RESET: &str = "\x1b[0m";
 const CONTEXT_LINES: usize = 2;
 const MAX_TARGETS: usize = 4;
 
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "literal patterns covered by the render tests"
 )]
 static IMPORT_QUOTED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"['"<]([^'">]+)['">]"#).expect("literal pattern compiles"));
 
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "literal patterns covered by the render tests"
 )]
@@ -40,7 +40,7 @@ static IMPORT_WORD: LazyLock<Regex> = LazyLock::new(|| {
         .expect("literal pattern compiles")
 });
 
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "literal patterns covered by the render tests"
 )]
@@ -260,7 +260,7 @@ fn plural(n: usize) -> &'static str {
 }
 
 /// The mini diff: files with real changes first, then one line per file that was all noise.
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one pass over the files in the order of the original, so the two stay comparable"
 )]
@@ -465,7 +465,7 @@ fn side(text: &str, changed: bool) -> SideText {
 /// One file as side-by-side rows with the same cuts as `render_focused`: noise blocks become one-line notes, context is
 /// trimmed to the context length beside a change, a removed run sits beside the added run that replaced it, and a new or
 /// deleted file is outlined down one side. A file with nothing worth reading is a single note.
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one pass in the order of the original, so the two stay comparable"
 )]

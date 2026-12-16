@@ -1,8 +1,8 @@
 //! What each edit changed, for the diff buttons: `recordEdit` of `src/edit-patches.ts`, into `<meta>/diff-panel/<ws>.edits.jsonl`.
 
 use std::fs::{self, OpenOptions};
-use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::io::Write as _;
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};

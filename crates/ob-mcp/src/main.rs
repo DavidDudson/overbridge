@@ -1,6 +1,6 @@
 //! `ob-mcp`: the overbridge tool server on stdio. `ob mcp` runs the same code.
 
-use std::io::Write;
+use std::io::Write as _;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {

@@ -90,7 +90,7 @@ pub(crate) fn tail16(s: &str, n: usize) -> String {
 }
 
 /// A JSON number the way JavaScript would print the value: whole numbers without a fraction.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_precision_loss,
     reason = "a whole number below 2^53 survives the round trip, checked by bits"
@@ -127,8 +127,8 @@ pub(crate) fn write_atomic(
     bytes: &[u8],
     mode: Option<u32>,
 ) -> std::io::Result<()> {
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
+    use std::io::Write as _;
+    use std::os::unix::fs::OpenOptionsExt as _;
 
     let mut tmp = file.as_os_str().to_owned();
     tmp.push(format!(".{}.tmp", std::process::id()));

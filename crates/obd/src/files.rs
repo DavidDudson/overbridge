@@ -2,12 +2,12 @@
 
 use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
-use std::os::unix::fs::MetadataExt;
+use std::io::{self, Write as _};
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use sha1::{Digest, Sha1};
+use sha1::{Digest as _, Sha1};
 
 /// `sockaddr_un` holds 104 bytes on macOS (108 on Linux); stay under the smaller.
 const SOCKET_PATH_MAX: usize = 104;

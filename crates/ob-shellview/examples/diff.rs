@@ -6,7 +6,7 @@
     reason = "a command-line example"
 )]
 
-use std::io::BufRead;
+use std::io::BufRead as _;
 use std::process::ExitCode;
 
 use ob_shellview::corpus::replay;

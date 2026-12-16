@@ -3,12 +3,12 @@
 
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
-use std::io::Write;
-use std::os::unix::process::CommandExt;
+use std::io::Write as _;
+use std::os::unix::process::CommandExt as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use ob_mux::Mux;
+use ob_mux::Mux as _;
 use ob_proc::Procs;
 use ob_proc::model::ProcInfo;
 use ob_proc::usage::{GroupKind, UsageSnapshot};

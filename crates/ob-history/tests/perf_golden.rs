@@ -120,7 +120,7 @@ fn the_file_is_byte_equal() -> anyhow::Result<()> {
 
 #[test]
 fn the_command_writes_the_golden_bytes_at_mode_0600_and_leaves_no_scratch() -> anyhow::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
     let dir = golden_dir();
     let out = tempfile::tempdir()?;
     let target = out.path().join("perf.json");

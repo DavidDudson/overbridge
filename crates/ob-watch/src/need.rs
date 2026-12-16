@@ -1,7 +1,7 @@
 //! What a PR lacks, as a nudge lists it (`needsOf`, `withoutMainOnly` and `needHash` of `src/nudge.ts`).
 
 use serde::{Deserialize, Serialize};
-use sha1::{Digest, Sha1};
+use sha1::{Digest as _, Sha1};
 
 use crate::facts::{MainBreak, PrFacts};
 use crate::hold::{DraftHold, fails_only_with_main};

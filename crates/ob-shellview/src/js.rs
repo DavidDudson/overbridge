@@ -52,7 +52,7 @@ pub fn from(s: &str, from: usize) -> &str {
 }
 
 /// A pattern compiled once; every pattern in this crate is a literal, so a failure is a programming error caught by the first test.
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "pattern literals, proven valid by every test that touches them"
 )]
