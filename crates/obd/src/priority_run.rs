@@ -161,7 +161,7 @@ fn live_classes(meta: &Path, now: u64) -> Vec<(String, String)> {
         .collect()
 }
 
-fn pid_file(meta: &Path, stem: &str) -> Option<u32> {
+pub(crate) fn pid_file(meta: &Path, stem: &str) -> Option<u32> {
     fs::read_to_string(meta.join(format!("{stem}.pid")))
         .ok()?
         .trim()
@@ -176,30 +176,31 @@ pub struct SystemPriority {
     pub meta: PathBuf,
     procs: Procs,
     rt: Handle,
+    config: Value,
+    classes: Vec<PriorityClass>,
 }
 
 impl SystemPriority {
-    #[must_use]
-    pub fn new(root: &Path, meta: &Path, rt: &Handle) -> Self {
-        Self {
+    /// Reads the root config once; an unreadable one fails the pass, so a half-written `config.yml` renices nothing.
+    pub fn new(root: &Path, meta: &Path, rt: &Handle) -> Result<Self, String> {
+        let layers = ob_config::load_root_layers(&root.join("config.yml"))
+            .map_err(|e| format!("could not read config.yml: {e}"))?;
+        Ok(Self {
             root: root.to_path_buf(),
             meta: meta.to_path_buf(),
             procs: Procs::system(),
             rt: rt.clone(),
-        }
-    }
-
-    fn config(&self) -> Option<Value> {
-        ob_config::load_root_layers(&self.root.join("config.yml"))
-            .ok()
-            .map(|l| l.to_json().clone())
+            config: layers.to_json().clone(),
+            classes: PriorityClass::from_config(layers.check_classes()),
+        })
     }
 }
 
 impl ApplyDeps for SystemPriority {
     fn enabled(&self) -> bool {
-        self.config()
-            .and_then(|c| c.get("cpuPriority").and_then(Value::as_bool))
+        self.config
+            .get("cpuPriority")
+            .and_then(Value::as_bool)
             .unwrap_or(true)
     }
 
@@ -212,10 +213,7 @@ impl ApplyDeps for SystemPriority {
     }
 
     fn priority_classes(&self) -> Vec<PriorityClass> {
-        let layers = ob_config::load_root_layers(&self.root.join("config.yml")).ok();
-        layers
-            .as_ref()
-            .map_or_else(Vec::new, |l| PriorityClass::from_config(l.check_classes()))
+        self.classes.clone()
     }
 
     /// The server (obd's own pid file and the TS server behind it): the multiplexers are found from the process list.
@@ -263,6 +261,14 @@ impl ApplyDeps for SystemPriority {
     }
 }
 
+/// One priority pass.
+pub fn run(root: &Path, meta: &Path, rt: &Handle) -> Result<(), String> {
+    let mut deps = SystemPriority::new(root, meta, rt)?;
+    apply_priority(&mut deps)
+        .map(|_| ())
+        .ok_or_else(|| "could not list processes".to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(
@@ -287,7 +293,7 @@ mod tests {
         };
         let report = PriorityReport {
             at: 7,
-            workspaces: [("a".to_owned(), good.clone())].into_iter().collect(),
+            workspaces: std::iter::once(("a".to_owned(), good)).collect(),
         };
         write_report(tmp.path(), &report).unwrap();
         assert_eq!(read_report(tmp.path()), report);
@@ -326,12 +332,4 @@ mod tests {
             [("live".to_owned(), "low".to_owned())]
         );
     }
-}
-
-/// One priority pass.
-pub fn run(root: &Path, meta: &Path, rt: &Handle) -> Result<(), String> {
-    let mut deps = SystemPriority::new(root, meta, rt);
-    apply_priority(&mut deps)
-        .map(|_| ())
-        .ok_or_else(|| "could not list processes".to_owned())
 }

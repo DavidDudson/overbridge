@@ -12,11 +12,13 @@ use serde_json::Value;
 use tokio::runtime::Handle;
 
 use crate::files::pid_alive;
+use crate::priority_run::pid_file;
 use crate::reap::{
     REAPED_KEEP_MS, ReapDeps, ReapInput, TERM_GRACE_MS, TmpFile, dead_tmp_files, log_lines, reap,
     tmp_pid,
 };
 use crate::reclaim_run::iso;
+use crate::usage_pass::server_pid;
 
 /// The generated folders of a workspace (`AGY_DIR` is `.agents`).
 const GENERATED: [&str; 2] = [".claude", ".agents"];
@@ -229,6 +231,74 @@ pub fn sweep_dead_tmp(dir: &Path, alive: &dyn Fn(u32) -> bool, now: f64) -> Vec<
     dead
 }
 
+/// Whether the root config still has `reap` on (`reap: false` turns the pass off).
+fn enabled(root: &Path) -> Result<bool, String> {
+    let layers =
+        ob_config::load_root_layers(&root.join("config.yml")).map_err(|e| e.to_string())?;
+    Ok(layers
+        .to_json()
+        .get("reap")
+        .and_then(Value::as_bool)
+        .unwrap_or(true))
+}
+
+/// The process list without the servers obd fronts and everything they started: they inherit the workspace name of the
+/// shell that launched obd, so a removed workspace would otherwise make them look like its orphans.
+fn without_servers(procs: &[ProcInfo], meta: &Path) -> Vec<ProcInfo> {
+    let mut drop: HashSet<u32> = [server_pid(meta), pid_file(meta, "server-ts")]
+        .into_iter()
+        .flatten()
+        .filter(|p| *p > 1)
+        .collect();
+    loop {
+        let children: Vec<u32> = procs
+            .iter()
+            .filter(|p| drop.contains(&p.ppid) && !drop.contains(&p.pid))
+            .map(|p| p.pid)
+            .collect();
+        if children.is_empty() {
+            break;
+        }
+        drop.extend(children);
+    }
+    procs
+        .iter()
+        .filter(|p| !drop.contains(&p.pid))
+        .cloned()
+        .collect()
+}
+
+/// One reap pass over the shared process list.
+pub fn run(root: &Path, meta: &Path, rt: &Handle, procs: &[ProcInfo]) -> Result<(), String> {
+    if !enabled(root)? {
+        return Ok(());
+    }
+    let mut deps = SystemReap {
+        root: root.to_path_buf(),
+        meta: meta.to_path_buf(),
+        rt: rt.clone(),
+    };
+    let procs = without_servers(procs, meta);
+    let report = reap(
+        &ReapInput {
+            procs: &procs,
+            root: &root.to_string_lossy(),
+            self_pid: std::process::id(),
+            dry_run: false,
+        },
+        &mut deps,
+    );
+    let reaped = deps.reaped();
+    record(meta, &log_lines(&report, &reaped.to_string_lossy()));
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "milliseconds since 1970 fit an f64 exactly"
+    )]
+    let now = now_ms() as f64;
+    sweep_dead_tmp(&meta.join("agent"), &pid_alive, now);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(
@@ -335,6 +405,44 @@ mod tests {
         assert_eq!(deps.pending(), Vec::<String>::new());
     }
 
+    fn proc(id: u32, parent: u32) -> ProcInfo {
+        serde_json::from_value(serde_json::json!({
+            "pid": id, "ppid": parent, "comm": "x", "command": "x", "cpuPercent": 0.0, "cpuSeconds": 0.0,
+            "rssKb": 1, "elapsedSeconds": 1, "env": {}
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn the_fronted_server_and_its_children_are_not_reap_candidates() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(tmp.path().join("server-ts.pid"), "20").unwrap();
+        let procs = [
+            proc(1, 0),
+            proc(20, 1),
+            proc(21, 20),
+            proc(22, 21),
+            proc(30, 1),
+        ];
+        let kept: Vec<u32> = without_servers(&procs, tmp.path())
+            .iter()
+            .map(|p| p.pid)
+            .collect();
+        assert_eq!(kept, [1, 30]);
+    }
+
+    #[test]
+    fn reap_false_in_the_root_config_turns_the_pass_off() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cfg = tmp.path().join("config.yml");
+        fs::write(&cfg, "reap: false\n").unwrap();
+        assert_eq!(enabled(tmp.path()), Ok(false));
+        fs::write(&cfg, "{}\n").unwrap();
+        assert_eq!(enabled(tmp.path()), Ok(true));
+        fs::write(&cfg, "reap: [unclosed\n").unwrap();
+        assert!(enabled(tmp.path()).is_err());
+    }
+
     #[test]
     fn only_the_temp_files_of_dead_writers_are_swept() {
         let tmp = tempfile::tempdir().unwrap();
@@ -348,45 +456,4 @@ mod tests {
         assert!(tmp.path().join("c.json").exists());
         assert!(!tmp.path().join("b.2.tmp").exists());
     }
-}
-
-/// Whether the root config still has `reap` on (`reap: false` turns the pass off).
-fn enabled(root: &Path) -> Result<bool, String> {
-    let layers =
-        ob_config::load_root_layers(&root.join("config.yml")).map_err(|e| e.to_string())?;
-    Ok(layers
-        .to_json()
-        .get("reap")
-        .and_then(Value::as_bool)
-        .unwrap_or(true))
-}
-
-/// One reap pass over the shared process list.
-pub fn run(root: &Path, meta: &Path, rt: &Handle, procs: &[ProcInfo]) -> Result<(), String> {
-    if !enabled(root)? {
-        return Ok(());
-    }
-    let mut deps = SystemReap {
-        root: root.to_path_buf(),
-        meta: meta.to_path_buf(),
-        rt: rt.clone(),
-    };
-    let report = reap(
-        &ReapInput {
-            procs,
-            root: &root.to_string_lossy(),
-            self_pid: std::process::id(),
-            dry_run: false,
-        },
-        &mut deps,
-    );
-    let reaped = deps.reaped();
-    record(meta, &log_lines(&report, &reaped.to_string_lossy()));
-    #[allow(
-        clippy::cast_precision_loss,
-        reason = "milliseconds since 1970 fit an f64 exactly"
-    )]
-    let now = now_ms() as f64;
-    sweep_dead_tmp(&meta.join("agent"), &pid_alive, now);
-    Ok(())
 }
