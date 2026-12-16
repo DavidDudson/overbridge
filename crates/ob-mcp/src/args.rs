@@ -1,5 +1,5 @@
 //! A tool call's arguments: the argv they become, the schema text and the error messages naming a working call.
-//! Mirrors `toArgv`, `describeParam`, `exampleText`, `failureText` and `softFailure` in `src/native-tools.ts`.
+//! Mirrors `toArgv`, `describeParam`, `exampleText`, `failureText` and `softFailure` of the removed `src/native-tools.ts`.
 
 use crate::js;
 use crate::json::{Json, insert_pair};

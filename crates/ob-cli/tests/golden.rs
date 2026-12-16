@@ -254,6 +254,22 @@ fn help_and_native_tools_print_what_typescript_prints() {
     );
 }
 
+/// The usage error of `native-tools`, as the TypeScript command worded it: `overbridge: <message>` on stderr, exit 1.
+#[rstest]
+#[case::coverage_hours(&["native-tools", "coverage", "--hours", "0"])]
+#[case::no_subcommand(&["native-tools"])]
+#[case::extra_word(&["native-tools", "ls", "x"])]
+#[case::unknown_subcommand(&["native-tools", "nope"])]
+fn native_tools_usage_errors_fail_with_the_usage(#[case] args: &[&str]) {
+    assert_eq!(
+        native(&env("root", None), args),
+        Outcome::Failed(
+            "usage: overbridge native-tools ls|md|json\n       overbridge native-tools coverage [--hours n]"
+                .to_owned()
+        )
+    );
+}
+
 /// A command added to `PORTED` without a golden case would route to Rust unchecked against TypeScript.
 #[test]
 fn every_ported_command_has_a_golden_case() {
@@ -294,9 +310,6 @@ fn every_ported_command_has_a_golden_case() {
 #[case::logs_two_components(&["logs", "tail", "a", "b"])]
 #[case::logs_unknown_subcommand(&["logs", "nope"])]
 #[case::help_word(&["help", "me"])]
-#[case::native_tools_coverage_hours(&["native-tools", "coverage", "--hours", "0"])]
-#[case::native_tools_usage(&["native-tools"])]
-#[case::native_tools_extra(&["native-tools", "ls", "x"])]
 fn what_it_cannot_answer_is_left_to_typescript(#[case] args: &[&str]) {
     assert_eq!(native(&env("root", None), args), Outcome::Fallback);
 }

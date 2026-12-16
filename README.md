@@ -2100,11 +2100,11 @@ the cache and the panel refreshes it every minute (`r` forces one).
 
 Agents call overbridge through tools, not through the Bash tool. `overbridge mcp` is a stdio MCP server (Claude is launched with
 `--mcp-config`, so the tools are `mcp__overbridge__<tool>`, and in a Code Mode REPL `tools.mcp__overbridge__status({all: true})`).
-Each tool is a row of `src/native-tools.ts`: the CLI words it replaces, named arguments, and who may call it (a workspace's agent,
+Each tool is a row of `proto/native-tools.json`: the CLI words it replaces, named arguments, and who may call it (a workspace's agent,
 the orchestrator, or either). A call builds the CLI's argv from the arguments and runs it as a child with the agent's environment, so there is no
 shell to quote for (a `'` or backtick in a `send` text or a `start` prompt is just text), the result is the CLI's JSON compacted, and the
 authority is the Bash call's: the user-only commands (`new`, `up`, `review post`, `watch wake`, `config set`, `mods`) have no tool.
-`overbridge native-tools ls` lists them; the same table is `plugin/skills/workspace/tools.md` (`overbridge native-tools md` regenerates it). `overbridge native-tools json` prints the table as JSON: `proto/native-tools.json` is that output, which the Rust port builds its table from.
+`overbridge native-tools ls` lists them; the same table is `plugin/skills/workspace/tools.md` (`overbridge native-tools md` regenerates it). `overbridge native-tools json` prints `proto/native-tools.json`, the hand-edited table (with `proto/mcp-tools.json` for the tool server's hints and examples).
 `overbridge check` and `overbridge shell` stay Bash: they run the user's own command in the repo's dev shell, stream its output, and `check` is
 killed by process group on a timeout, none of which a request/response tool carries.
 

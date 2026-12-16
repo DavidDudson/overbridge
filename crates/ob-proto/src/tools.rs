@@ -1,5 +1,4 @@
-//! The native-tools table, generated from `src/native-tools.ts`: `overbridge native-tools json` writes
-//! `proto/native-tools.json`, and this module reads it. TypeScript stays the source until the port retires it.
+//! The native-tools table, frozen from the removed `src/native-tools.ts` into `proto/native-tools.json` (edited by hand), which this module reads.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
