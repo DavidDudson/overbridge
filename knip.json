@@ -54,9 +54,6 @@
       "exports",
       "types"
     ],
-    "src/ask-rule.ts": [
-      "exports"
-    ],
     "src/assertion-gate.ts": [
       "exports"
     ],
