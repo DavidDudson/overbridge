@@ -585,7 +585,7 @@ export const HOOK_OUTCOMES = ["ok", "block", "error", "timeout"] as const;
 
 export type HookOutcome = (typeof HOOK_OUTCOMES)[number];
 
-/** Which implementation ran the hook: the TypeScript CLI or the Rust `ob` binary (see `rust.hook` in the root config). */
+/** Which implementation ran the hook: the TypeScript CLI or the Rust `ob` binary. */
 export const HOOK_IMPLS = ["ts", "rust"] as const;
 
 export type HookImpl = (typeof HOOK_IMPLS)[number];

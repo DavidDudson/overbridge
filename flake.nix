@@ -47,7 +47,7 @@
           '';
           meta.mainProgram = "ob";
         });
-        # `ob-hook`: the hook and guard binary a scaffolded settings file runs directly (rust.hook: on). No wrapper: it finds the TypeScript CLI through OVERBRIDGE_TS or `overbridge` on PATH.
+        # `ob-hook`: the hook and guard binary a scaffolded settings file runs directly . No wrapper: it finds the TypeScript CLI through OVERBRIDGE_TS or `overbridge` on PATH.
         ob-hook = r.craneLib.buildPackage (r.common // {
           inherit (r) cargoArtifacts;
           pname = "ob-hook";
@@ -55,7 +55,7 @@
           doCheck = false;
           meta.mainProgram = "ob-hook";
         });
-        # `obd`, the daemon the TypeScript server runs behind (`rust.server`, on by default).
+        # `obd`, the daemon the TypeScript server runs behind .
         obd = r.craneLib.buildPackage (r.common // {
           inherit (r) cargoArtifacts;
           pname = "obd";

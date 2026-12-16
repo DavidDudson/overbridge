@@ -30,25 +30,19 @@ export const ALLOWED_COMMANDS = [
 ];
 
 /**
- * The Rust `ob` binary that serves the tool server, when `rust.mcp` is `on`: `OVERBRIDGE_OB`, else `ob` on `PATH`. Undefined when the mode is not `on`, the root config cannot be read or no binary is installed:
- * there is no TypeScript tool server any more, so the agent then has no overbridge tools (rolling back is a revert or an older release). The kill switch does not matter here: `ob mcp` is always served by the binary.
+ * The Rust `ob` binary that serves the tool server: `OVERBRIDGE_OB`, else `ob` on `PATH`. Undefined when no binary is installed:
+ * there is no TypeScript tool server any more, so the agent then has no overbridge tools.
  */
-export function rustMcpBin(env: Record<string, string | undefined> = process.env, mode: () => string = () => loadRootLayers().rust.mcp): string | undefined {
-  try {
-    if (mode() !== "on") return undefined;
-  } catch {
-    return undefined;
-  }
-
+export function rustMcpBin(env: Record<string, string | undefined> = process.env): string | undefined {
   return env.OVERBRIDGE_OB || Bun.which("ob", { PATH: env.PATH }) || undefined;
 }
 
-/** The `--mcp-config` JSON that starts overbridge's tool server (`ob mcp`, tools named `mcp__overbridge__*`); no server, and a warning, when `rust.mcp` is not `on` or `ob` is not installed. */
+/** The `--mcp-config` JSON that starts overbridge's tool server (`ob mcp`, tools named `mcp__overbridge__*`); no server, and a warning, when `ob` is not installed. */
 export function mcpConfig(): string {
   const bin = rustMcpBin();
 
   if (!bin) {
-    log("WARNING: no overbridge tool server: rust.mcp is off or ob is not installed (set OVERBRIDGE_OB or put ob on PATH). This agent has no mcp__overbridge__* tools.");
+    log("WARNING: no overbridge tool server: ob is not installed (set OVERBRIDGE_OB or put ob on PATH). This agent has no mcp__overbridge__* tools.");
 
     return JSON.stringify({ mcpServers: {} });
   }
@@ -227,17 +221,9 @@ export const HOOK_TIMEOUT_SECONDS = 15;
 export const STATE_HOOK_TIMEOUT_SECONDS = 60;
 
 /**
- * The hook binary: `OVERBRIDGE_HOOK_BIN`, else `ob-hook` on `PATH`. Undefined when `rust.hook` is `off`, the root config cannot be read or no binary is installed: then the workspace gets no hooks (see `agentStateHooks`).
- * The kill switch (`OVERBRIDGE_NO_RUST`) is the binary's to honour when it runs: the guard keeps deciding and recording stops, so it does not remove the hooks here.
+ * The hook binary: `OVERBRIDGE_HOOK_BIN`, else `ob-hook` on `PATH`. Undefined when no binary is installed: then the workspace gets no hooks (see `agentStateHooks`).
  */
-export function rustHookBin(env: Record<string, string | undefined> = process.env, mode: () => string = () => loadRootLayers().rust.hook): string | undefined {
-  try {
-    // the hook has no shadow stage any more: every mode but `off` runs the binary
-    if (mode() === "off") return undefined;
-  } catch {
-    return undefined;
-  }
-
+export function rustHookBin(env: Record<string, string | undefined> = process.env): string | undefined {
   return env.OVERBRIDGE_HOOK_BIN || Bun.which("ob-hook", { PATH: env.PATH }) || undefined;
 }
 
@@ -248,7 +234,7 @@ function hookCommand(bin: string, sub: string, args: readonly string[]): string 
 
 /**
  * The hooks every Claude gets, all run by `ob-hook`: the guard (one process that decides the call and then records it, `--record`), the agent gate, and the
- * recorder of what the agent is doing (the sidebar glyphs, and the history of where its time goes). With `rust.hook: off` or no `ob-hook` installed there are
+ * recorder of what the agent is doing (the sidebar glyphs, and the history of where its time goes). With no `ob-hook` installed there are
  * no hooks at all, and a loud warning says so; only the permission-prompt gate, which is not a hook of `ob-hook`, stays.
  */
 function agentStateHooks() {
@@ -256,7 +242,7 @@ function agentStateHooks() {
   const promptSeconds = permissionPromptSeconds();
 
   if (!bin) {
-    log("WARNING: no hooks written: rust.hook is off or ob-hook is not installed (set OVERBRIDGE_HOOK_BIN or put ob-hook on PATH). This agent has no guard, no sidebar state and no history.");
+    log("WARNING: no hooks written: ob-hook is not installed (set OVERBRIDGE_HOOK_BIN or put ob-hook on PATH). This agent has no guard, no sidebar state and no history.");
 
     return promptSeconds === undefined ? {} : { PermissionRequest: [{ hooks: [permissionGateHook(promptSeconds)] }] };
   }
