@@ -20,6 +20,7 @@ function seedBare(root: string) {
     const bare = join(root, ".bare", file.replace(/\.yml$/, ".git"));
     const run = (args: string[], input?: string) => {
       const p = Bun.spawnSync({ cmd: ["git", "-C", bare, ...args], env: { ...process.env, ...git }, stdin: input === undefined ? undefined : new TextEncoder().encode(input), stdout: "pipe", stderr: "pipe" });
+
       expect(p.exitCode).toBe(0);
 
       return p.stdout.toString().trim();
@@ -43,7 +44,7 @@ test("worklist refresh writes the cache, the values and the log line the Rust re
     seedBare(root);
     mkdirSync(join(dir, "gh"));
 
-    const env: Record<string, string | undefined> = {
+    const env = {
       ...process.env,
       PATH: `${join(fixture, "bin")}:${process.env.PATH}`,
       OVERBRIDGE_ROOT: root,
@@ -52,9 +53,10 @@ test("worklist refresh writes the cache, the values and the log line the Rust re
       GH_CONFIG_DIR: join(dir, "gh"),
       GH_TOKEN: undefined,
       GITHUB_TOKEN: undefined,
-    };
+    } satisfies Record<string, string | undefined>;
 
     const p = Bun.spawnSync({ cmd: ["bun", cli, "worklist", "refresh"], env, cwd: root, stdout: "pipe", stderr: "pipe" });
+
     const got = {
       "stderr.txt": p.stderr.toString(),
       "worklist.json": unclocked(readFileSync(join(root, ".overbridge", "worklist.json"), "utf8")),
