@@ -29,13 +29,25 @@ impl World {
         fs::create_dir_all(root.join(".overbridge/top")).unwrap();
         fs::create_dir_all(root.join("ws1/app")).unwrap();
         fs::write(root.join(".overbridge/top/ws1.json"), "{}").unwrap();
-        fs::write(root.join(".overbridge/state.json"), json!({ "workspaces": { "ws1": { "repos": { "app": {} } } } }).to_string()).unwrap();
+        fs::write(
+            root.join(".overbridge/state.json"),
+            json!({ "workspaces": { "ws1": { "repos": { "app": {} } } } }).to_string(),
+        )
+        .unwrap();
         fs::write(root.join("config.yml"), "version: 1\n").unwrap();
 
-        Self { dir, root: fs::canonicalize(root).unwrap() }
+        Self {
+            dir,
+            root: fs::canonicalize(root).unwrap(),
+        }
     }
 
-    fn call(&self, args: &[&str], input: &Value, env: &[(&str, &str)]) -> assert_cmd::assert::Assert {
+    fn call(
+        &self,
+        args: &[&str],
+        input: &Value,
+        env: &[(&str, &str)],
+    ) -> assert_cmd::assert::Assert {
         let mut cmd = Command::cargo_bin("ob-hook").unwrap();
 
         cmd.env_clear()
@@ -61,14 +73,25 @@ impl World {
     fn fake_ts(&self) -> PathBuf {
         let script = self.dir.path().join("ts.sh");
 
-        fs::write(&script, "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$OUT/ts-args\"\ncat > /dev/null\n").unwrap();
+        fs::write(
+            &script,
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$OUT/ts-args\"\ncat > /dev/null\n",
+        )
+        .unwrap();
         fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
 
         script
     }
 
     fn lines(&self, rel: &str) -> Vec<Value> {
-        fs::read_to_string(self.root.join(".overbridge").join(rel)).map_or_else(|_| Vec::new(), |t| t.lines().map(|l| serde_json::from_str(l).unwrap()).collect())
+        fs::read_to_string(self.root.join(".overbridge").join(rel)).map_or_else(
+            |_| Vec::new(),
+            |t| {
+                t.lines()
+                    .map(|l| serde_json::from_str(l).unwrap())
+                    .collect()
+            },
+        )
     }
 }
 
@@ -80,7 +103,10 @@ fn read(path: &Path, tool: &str) -> Value {
 fn a_read_inside_the_workspace_is_allowed_and_recorded() {
     let w = World::new();
 
-    w.call(&["--record"], &read(&w.root, "Read"), &[]).success().stdout("").stderr("");
+    w.call(&["--record"], &read(&w.root, "Read"), &[])
+        .success()
+        .stdout("")
+        .stderr("");
 
     let history = w.lines("history/ws1.jsonl");
     let timing = w.lines("hook-timing/ws1.jsonl");
@@ -140,9 +166,19 @@ fn an_unreadable_config_blocks_every_call() {
 
     fs::write(w.root.join("config.yml"), "version: [unclosed\n").unwrap();
 
-    let stderr = w.call(&[], &read(&w.root, "Read"), &[]).code(2).get_output().stderr.clone();
+    let stderr = w
+        .call(&[], &read(&w.root, "Read"), &[])
+        .code(2)
+        .get_output()
+        .stderr
+        .clone();
 
-    assert!(String::from_utf8_lossy(&stderr).starts_with("overbridge guard: internal error, blocking to be safe"), "{}", String::from_utf8_lossy(&stderr));
+    assert!(
+        String::from_utf8_lossy(&stderr)
+            .starts_with("overbridge guard: internal error, blocking to be safe"),
+        "{}",
+        String::from_utf8_lossy(&stderr)
+    );
 }
 
 #[test]
@@ -166,7 +202,11 @@ fn the_orchestrator_removal_of_an_unmarked_workspace_gets_no_allow() {
     let tab = [("OVERBRIDGE_TAB", "@root"), ("OVERBRIDGE_NAME", "")];
     let out = w.call(&[], &rm, &tab).get_output().stdout.clone();
 
-    assert!(!String::from_utf8_lossy(&out).contains("permissionDecision"), "{}", String::from_utf8_lossy(&out));
+    assert!(
+        !String::from_utf8_lossy(&out).contains("permissionDecision"),
+        "{}",
+        String::from_utf8_lossy(&out)
+    );
 }
 
 #[test]
@@ -174,7 +214,13 @@ fn a_payload_that_is_not_json_is_blocked() {
     let w = World::new();
     let mut cmd = Command::cargo_bin("ob-hook").unwrap();
 
-    cmd.env_clear().env("HOME", w.dir.path()).env("OVERBRIDGE_ROOT", &w.root).arg("guard").write_stdin("nope").assert().code(2);
+    cmd.env_clear()
+        .env("HOME", w.dir.path())
+        .env("OVERBRIDGE_ROOT", &w.root)
+        .arg("guard")
+        .write_stdin("nope")
+        .assert()
+        .code(2);
 }
 
 #[test]
@@ -182,8 +228,19 @@ fn agy_and_the_kill_switch_run_the_typescript_guard() {
     let w = World::new();
 
     w.call(&["--agy"], &read(&w.root, "Read"), &[]).success();
-    assert_eq!(fs::read_to_string(w.dir.path().join("ts-args")).unwrap(), "guard\n--agy\n");
+    assert_eq!(
+        fs::read_to_string(w.dir.path().join("ts-args")).unwrap(),
+        "guard\n--agy\n"
+    );
 
-    w.call(&["--record"], &read(&w.root, "Read"), &[("OVERBRIDGE_NO_RUST", "1")]).success();
-    assert_eq!(fs::read_to_string(w.dir.path().join("ts-args")).unwrap(), "guard\n--record\n");
+    w.call(
+        &["--record"],
+        &read(&w.root, "Read"),
+        &[("OVERBRIDGE_NO_RUST", "1")],
+    )
+    .success();
+    assert_eq!(
+        fs::read_to_string(w.dir.path().join("ts-args")).unwrap(),
+        "guard\n--record\n"
+    );
 }

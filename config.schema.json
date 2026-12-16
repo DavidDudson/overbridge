@@ -68,6 +68,11 @@
       "type": "string",
       "minLength": 1
     },
+    "tmux-conf": {
+      "description": "A tmux file of your own that the generated server config sources last (source-file -q), so it can add bindings or override overbridge's. Absolute, ~/-relative or relative to the root. Read when overbridge up starts the tmux server; a missing file is no error. Root-only.",
+      "type": "string",
+      "minLength": 1
+    },
     "bundled-mods": {
       "description": "Whether every workspace Claude loads the mods that ship with overbridge (the package's mods/ folder, such as compact-work). They load in place from the installed package, so each upgrade brings their new versions. false turns them all off. Root-only. Default: true.",
       "type": "boolean"
@@ -287,12 +292,12 @@
       ]
     },
     "rust": {
-      "description": "Which parts of overbridge the Rust port answers, per surface: hook (the hook binary), mcp (the tool server), cli (CLI commands) and server (the HTTP server). off: TypeScript only (the default, except hook and cli, which default to on). shadow: both run, Rust's answer is compared with TypeScript's and dropped. on: Rust answers. All four off is the working rollback, and the OVERBRIDGE_NO_RUST environment variable forces TypeScript whatever this says. Root-only.",
+      "description": "Which parts of overbridge the Rust port answers, per surface: hook (the hook binary), mcp (the tool server), cli (CLI commands) and server (the HTTP server). off: TypeScript only (the default, except hook, mcp and cli, which default to on). shadow: both run, Rust's answer is compared with TypeScript's and dropped. on: Rust answers. All four off is the working rollback, and the OVERBRIDGE_NO_RUST environment variable forces TypeScript whatever this says. Root-only.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "hook": { "description": "The hook binary (`ob-hook`: guard, agent-gate and the recording hooks). Default: on; it falls back to TypeScript when `ob-hook` is not installed.", "enum": ["off", "shadow", "on"] },
-        "mcp": { "description": "The MCP tool server. Default: off.", "enum": ["off", "shadow", "on"] },
+        "mcp": { "description": "The MCP tool server: on starts Claude's tool server as `ob mcp` (Rust, in-process history), off or shadow the TypeScript one. Default: on.", "enum": ["off", "shadow", "on"] },
         "cli": { "description": "CLI commands, one by one as they are ported. Default: on (status, config get and repo ls run in Rust and fall back to TypeScript when Rust cannot answer).", "enum": ["off", "shadow", "on"] },
         "server": { "description": "The HTTP server. Default: off.", "enum": ["off", "shadow", "on"] }
       }

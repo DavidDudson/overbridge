@@ -146,6 +146,10 @@ interface PrNode {
 const hours = (script: DayScript) => Math.ceil(script.durationMs / 3_600_000);
 
 /** The scripted GitHub: PR state moves with the timeline; every call is priced and counted. */
+interface GraphqlReply {
+  data: object;
+}
+
 class World {
   readonly nodes: PrNode[];
   readonly outcome: Outcome;
@@ -206,7 +210,7 @@ class World {
     this.outcome.cost[label] = (this.outcome.cost[label] ?? 0) + points;
   }
 
-  graphql(query: string, q: string, ids: string[]): unknown {
+  graphql(query: string, q: string, ids: string[]): GraphqlReply {
     const reviews = q.includes("review-requested");
 
     if (query === this.probe) {

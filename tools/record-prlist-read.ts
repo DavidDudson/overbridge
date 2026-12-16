@@ -10,17 +10,18 @@ import { reviewQuery } from "../src/review-batch";
 import { readReviews } from "../src/prlist-refresh";
 import { carrySeenAt } from "../src/silence";
 import type { RunResult } from "../src/util";
+import type { JsonObject, JsonValue } from "../src/json";
 
 /** The clock the recorded reads run at: 2026-03-10T12:30:15.250Z. */
 export const NOW = Date.UTC(2026, 2, 10, 12, 30, 15, 250);
 
 interface Reply { ok: boolean; stdout: string; stderr: string }
 
-const good = (body: unknown): Reply => ({ ok: true, stdout: JSON.stringify(body), stderr: "" });
+const good = (body: JsonValue): Reply => ({ ok: true, stdout: JSON.stringify(body), stderr: "" });
 const failed = (stderr: string): Reply => ({ ok: false, stdout: "", stderr });
 const asResult = (r: Reply): RunResult => ({ ok: r.ok, code: r.ok ? 0 : 1, stdout: r.stdout, stderr: r.stderr });
 
-const rows = (value: unknown) => JSON.parse(JSON.stringify(value));
+const rows = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
 const attempt = async <T>(f: () => Promise<T> | T) => {
   try {
@@ -31,7 +32,7 @@ const attempt = async <T>(f: () => Promise<T> | T) => {
 };
 
 const page = (more = false) => ({ hasNextPage: more });
-const conn = (nodes: unknown[], more = false) => ({ pageInfo: page(more), nodes });
+const conn = (nodes: JsonValue[], more = false) => ({ pageInfo: page(more), nodes });
 const run = (name: string, status: string, conclusion: string | null, startedAt = "2026-03-10T10:00:10Z") => ({ __typename: "CheckRun", name, status, conclusion, detailsUrl: "https://ci/" + name, startedAt, completedAt: null });
 const stat = (context: string, state: string) => ({ __typename: "StatusContext", context, state, targetUrl: "https://status/" + context });
 const person = (login: string | null, type = "User") => (login === null ? null : { __typename: type, login });
@@ -39,12 +40,12 @@ const thread = (login: string | null, resolved: boolean, type = "User") => ({ is
 const review = (login: string, state: string, submittedAt: string, type = "Bot") => ({ author: person(login, type), state, submittedAt, url: "https://github.com/o/r/pull/1#review-" + login });
 const comment = (login: string, body: string, createdAt: string, type = "Bot") => ({ author: person(login, type), body, createdAt, url: "https://github.com/o/r/pull/1#comment-" + createdAt });
 
-type Rollup = { state: string; contexts: unknown[]; more?: boolean } | null;
+type Rollup = { state: string; contexts: JsonValue[]; more?: boolean } | null;
 
 const CLEAN: Rollup = { state: "SUCCESS", contexts: [run("build", "COMPLETED", "SUCCESS")] };
 
 /** One detail node, a clean open PR unless `over` changes it. */
-const detail = (n: number, over: Record<string, unknown> = {}, rollup: Rollup = CLEAN) => ({
+const detail = (n: number, over: JsonObject = {}, rollup: Rollup = CLEAN) => ({
   id: "PR_" + n,
   number: n,
   url: "https://github.com/o/r/pull/" + n,
@@ -72,10 +73,10 @@ const detail = (n: number, over: Record<string, unknown> = {}, rollup: Rollup = 
   ...over,
 });
 
-const searchReply = (ids: string[], recent: unknown[] = []) => good({ data: { search: { nodes: ids.map((id) => ({ id })) }, recent: { nodes: recent } } });
-const detailsReply = (nodes: unknown[]) => good({ data: { nodes } });
+const searchReply = (ids: string[], recent: JsonValue[] = []) => good({ data: { search: { nodes: ids.map((id) => ({ id })) }, recent: { nodes: recent } } });
+const detailsReply = (nodes: JsonValue[]) => good({ data: { nodes } });
 
-const merged = (n: number, over: Record<string, unknown> = {}) => ({
+const merged = (n: number, over: JsonObject = {}) => ({
   number: n,
   url: "https://github.com/o/r/pull/" + n,
   title: "Merged " + n,
@@ -273,7 +274,7 @@ async function prsCase(c: PrsCase) {
   const sent: { q: string; m: string; query: string }[] = [];
 
   const runner = (cmd: string[]): RunResult => {
-    const ids = cmd.filter((a) => a.startsWith("ids[]=")).map((a) => a.slice(6));
+    const ids = cmd.flatMap((a) => (a.startsWith("ids[]=") ? [a.slice(6)] : []));
 
     if (cmd.some((a) => a.startsWith("query=query($ids"))) {
       calls.push(ids);
@@ -293,11 +294,11 @@ async function prsCase(c: PrsCase) {
 }
 
 const team = (org: string, slug: string) => ({ __typename: "Team", slug, organization: { login: org } });
-const asked = (r: unknown) => ({ requestedReviewer: r });
+const asked = (r: JsonValue) => ({ requestedReviewer: r });
 const user = (login: string) => ({ __typename: "User", login });
 
 /** One review search result. */
-const rnode = (n: number, repo: string, over: Record<string, unknown> = {}, rollup: Rollup = CLEAN) => ({
+const rnode = (n: number, repo: string, over: JsonObject = {}, rollup: Rollup = CLEAN) => ({
   number: n,
   title: "Review " + n,
   url: "https://github.com/" + repo + "/pull/" + n,
@@ -319,7 +320,7 @@ const rnode = (n: number, repo: string, over: Record<string, unknown> = {}, roll
   ...over,
 });
 
-const rsearch = (nodes: unknown[]) => good({ data: { search: { nodes } } });
+const rsearch = (nodes: JsonValue[]) => good({ data: { search: { nodes } } });
 
 interface ReviewCase {
   name: string;
@@ -417,9 +418,9 @@ function reviewsCase(c: ReviewCase) {
   return { ...c, expected, calls };
 }
 
-const row = (over: Record<string, unknown>) => ({ repo: "o/r", number: 1, title: "t", url: "https://github.com/o/r/pull/1", author: "me", draft: false, updatedAt: "2026-03-01T00:00:00Z", ci: "pending", bots: [], ...over });
+const row = (over: Partial<PrRow>): PrRow => ({ repo: "o/r", number: 1, title: "t", url: "https://github.com/o/r/pull/1", author: "me", draft: false, updatedAt: "2026-03-01T00:00:00Z", ci: "pending", bots: [], ...over });
 
-const GATES: Record<string, string> = { "o/r": "^deploy|^release$", "o/none": "^never$" };
+const GATES = new Map([["o/r", "^deploy|^release$"], ["o/none", "^never$"]]);
 
 const gateRowsList = [
   row({ number: 1, pending: ["deploy-prod", "release"] }),
@@ -435,20 +436,20 @@ const gateRowsList = [
   row({ number: 11, gated: false, pending: ["deploy"] }),
   row({ number: 12, ci: "success", gated: true, pending: ["deploy"], checksCut: true }),
   row({ number: 13 }),
-] as unknown as PrRow[];
+];
 
 const gateCases = () => {
   const gateOf = (slug: string) => {
-    const source = GATES[slug];
+    const source = GATES.get(slug);
 
     return source === undefined ? undefined : new RegExp(source);
   };
 
-  return { gates: GATES, rows: rows(gateRowsList), expected: rows(gateRows(gateRowsList, gateOf)), noGates: rows(gateRows(gateRowsList, () => undefined)) };
+  return { gates: Object.fromEntries(GATES), rows: rows(gateRowsList), expected: rows(gateRows(gateRowsList, gateOf)), noGates: rows(gateRows(gateRowsList, () => undefined)) };
 };
 
 const seenCases = () => {
-  const mk = (url: string, extra: Record<string, unknown> = {}) => ({ url, title: url.slice(-1), ...extra });
+  const mk = (url: string, extra: JsonObject = {}) => ({ url, title: url.slice(-1), ...extra });
   const previous = [mk("u1", { seenAt: "2026-03-01T00:00:00.000Z" }), mk("u2"), mk("u3", { seenAt: "" }), mk("u1", { seenAt: "2026-03-02T00:00:00.000Z" }), mk("u5", { seenAt: "2026-02-01T00:00:00.000Z" })];
   const current = [mk("u1"), mk("u2"), mk("u3"), mk("u4", { seenAt: "2025-01-01T00:00:00.000Z" }), mk("u5", { extra: 1, seenAt: "stale" }), mk("u6", { seenAt: undefined })];
   const now = new Date(NOW).toISOString();

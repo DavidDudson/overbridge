@@ -31,6 +31,7 @@ const ROOT_KEYS: &[&str] = &[
     "agent-gate",
     "mods-dir",
     "bundled-mods",
+    "tmux-conf",
     "prices",
     "perf",
     "timeouts",
@@ -295,7 +296,7 @@ fn default_root() -> Obj {
 }
 
 fn default_rust() -> Value {
-    json!({ "hook": "on", "mcp": "off", "cli": "on", "server": "off" })
+    json!({ "hook": "on", "mcp": "on", "cli": "on", "server": "off" })
 }
 
 fn default_agent_gate() -> Value {
@@ -1899,6 +1900,13 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
         .filter(|d| !d.is_empty())
     {
         out.insert("modsDir".into(), dir.into());
+    }
+
+    if let Some(file) = p
+        .string(raw, "tmux-conf", "", false)
+        .filter(|f| !f.is_empty())
+    {
+        out.insert("tmuxConf".into(), file.into());
     }
 
     if let Some(v) = raw.get("bundled-mods")

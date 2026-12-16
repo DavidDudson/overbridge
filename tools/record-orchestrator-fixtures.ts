@@ -18,15 +18,36 @@ const HOME = "/home/u";
 
 type Native = Pick<NativePolicy, "mode" | "allow" | "loaded">;
 
+interface OrchestratorCtx {
+  root: string;
+  home: string;
+  native?: Native;
+}
+
 interface Case {
   name: string;
   input: HookInput;
   native?: Native;
 }
 
-const bash = (command: string, native?: Native): Case => ({ name: "bash " + (command.replaceAll("\n", "\\n") || "(empty)") + (native ? " " + native.mode + (native.loaded ? " loaded" : "") : ""), input: { hook_event_name: "PreToolUse", cwd: ROOT, tool_name: "Bash", tool_input: { command } }, ...(native ? { native } : {}) });
+const bash = (command: string, native?: Native): Case => {
+  const name = "bash " + (command.replaceAll("\n", "\\n") || "(empty)") + (native ? " " + native.mode + (native.loaded ? " loaded" : "") : "");
+  const made: Case = { name, input: { hook_event_name: "PreToolUse", cwd: ROOT, tool_name: "Bash", tool_input: { command } } };
 
-const tool = (name: string | undefined, tool_input?: Record<string, string>): Case => ({ name: "tool " + (name ?? "(none)") + (tool_input ? " " + Object.values(tool_input).join(" ") : ""), input: { hook_event_name: "PreToolUse", cwd: ROOT, ...(name === undefined ? {} : { tool_name: name }), ...(tool_input ? { tool_input } : {}) } });
+  if (native) made.native = native;
+
+  return made;
+};
+
+const tool = (name: string | undefined, tool_input?: Record<string, string>): Case => {
+  const input: HookInput = { hook_event_name: "PreToolUse", cwd: ROOT };
+
+  if (name !== undefined) input.tool_name = name;
+
+  if (tool_input) input.tool_input = tool_input;
+
+  return { name: "tool " + (name ?? "(none)") + (tool_input ? " " + Object.values(tool_input).join(" ") : ""), input };
+};
 
 const COMMANDS = [
   "ls", "ls | rg foo", "git status && git log", "git push", "git -c a=b log", "git -C /x status", "git --no-pager log", "git --git-dir=/x log", "git --bare status", "git", "git branch", "git branch -d x", "git branch --list", "git branch -a",
@@ -46,6 +67,7 @@ const NATIVES: Native[] = [{ mode: "nudge", allow: [], loaded: true }, { mode: "
 const TOOLS_PLAIN = ["Read", "Glob", "Grep", "LS", "LSP", "WebFetch", "WebSearch", "ToolSearch", "AskUserQuestion", "TodoWrite", "Agent", "Task", "Skill", "EnterPlanMode", "ExitPlanMode", "BashOutput", "REPL", "Poll", "ListAgents", "SendMessage", "ListMcpResourcesTool", "ReadMcpResourceTool", "Write", "Edit", "MultiEdit", "NotebookEdit", "WebFetchX", "Foo", "TaskStop", "mcp__overbridge__status", "mcp__overbridge__start", "mcp__overbridge__rm", "mcp__overbridge__checkout", "mcp__overbridge__item_create", "mcp__overbridge__nope", "mcp__github__get_issue", "mcp__github__search_code", "mcp__github__create_issue", "mcp__github__Get_Issue", "mcp__x__list", "mcp__x__listing_things", "mcp__x__relist", "mcp__easel__chart", ""];
 
 const PLANS = ROOT + "/.overbridge/orchestration/plans";
+
 const FILE_CASES: [string, string][] = [
   ["Write", PLANS + "/p.md"], ["Edit", PLANS + "/p.md"], ["MultiEdit", PLANS + "/sub/p.md"], ["NotebookEdit", PLANS + "/p.ipynb"], ["Write", PLANS + "/../x.md"], ["Write", PLANS], ["Write", ROOT + "/x.md"], ["Write", "/home/u/x"], ["Write", "~/x"], ["Write", "plans.md"],
   ["Write", ROOT + "/config.yml"], ["Edit", ROOT + "/config.yml"], ["MultiEdit", "config.yml"], ["NotebookEdit", ROOT + "/config.yml"], ["Write", ROOT + "/../w/config.yml"], ["Read", ROOT + "/config.yml"], ["Write", ""],
@@ -74,7 +96,11 @@ export function record() {
       const reason = checkOrchestrator(c.input, native);
       const expect = reason !== undefined ? { verdict: "block", reason } : advice.length ? { verdict: "nudge", context: advice.join("\n") } : { verdict: "allow" };
 
-      return { name: c.name, input: c.input, ctx: { root: ROOT, home: HOME, ...(c.native ? { native: c.native } : {}) }, expect };
+      const ctx: OrchestratorCtx = { root: ROOT, home: HOME };
+
+      if (c.native) ctx.native = c.native;
+
+      return { name: c.name, input: c.input, ctx, expect };
     });
   } finally {
     if (saved.root === undefined) delete process.env.OVERBRIDGE_ROOT;
