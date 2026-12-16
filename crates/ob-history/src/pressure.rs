@@ -22,11 +22,11 @@ const CAUSES: [&str; 8] = [
 type Waits = [f64; 8];
 
 /// One run's intervals, in epoch ms.
-struct Span<'a> {
-    start: f64,
-    run_start: f64,
-    end: f64,
-    waits: Option<&'a Ordered<f64>>,
+pub(crate) struct Span<'a> {
+    pub start: f64,
+    pub run_start: f64,
+    pub end: f64,
+    pub waits: Option<&'a Ordered<f64>>,
 }
 
 /// `totalWaitMs`: every known cause, summed in order.
@@ -59,7 +59,7 @@ fn waits_json(w: &Waits) -> Value {
     reason = "interval overlap compares the other run to this one by design"
 )]
 /// `waitFacts`: queue depth and, with a cap, the cap/gate split of one run that waited.
-fn wait_facts(
+pub(crate) fn wait_facts(
     spans: &[Span<'_>],
     me: usize,
     run: &Span<'_>,

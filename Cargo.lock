@@ -2084,6 +2084,7 @@ dependencies = [
 name = "ob-gh"
 version = "0.0.0"
 dependencies = [
+ "jiff",
  "ob-fs",
  "pretty_assertions",
  "regex",
@@ -2136,6 +2137,7 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
 ]
 
@@ -2144,6 +2146,7 @@ name = "ob-history-native"
 version = "0.0.0"
 dependencies = [
  "ob-config",
+ "ob-fs",
  "ob-history",
  "pretty_assertions",
  "rstest",
@@ -2201,6 +2204,7 @@ name = "ob-mcp"
 version = "0.0.0"
 dependencies = [
  "assert_cmd",
+ "getrandom 0.4.4",
  "ob-cli",
  "ob-history-native",
  "ob-testkit",
@@ -2432,6 +2436,7 @@ name = "obd-client"
 version = "0.0.0"
 dependencies = [
  "obd",
+ "percent-encoding",
  "pretty_assertions",
  "rstest",
  "rustix",

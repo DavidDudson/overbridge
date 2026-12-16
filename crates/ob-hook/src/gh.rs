@@ -1,9 +1,9 @@
 //! What a Bash command wrote to GitHub that `overbridge gh`'s cache may hold (`ghWrites`, `src/gh-writes.ts`).
 
-use std::fmt::Write;
 use std::sync::LazyLock;
 
 use ob_shellview::js::{self, group};
+use obd_client::encode_component;
 use regress::Regex;
 
 use crate::util::test;
@@ -53,19 +53,6 @@ pub(crate) fn gh_writes(command: &str) -> Option<Vec<u64>> {
     }
 
     (write || test(&API_WRITE, command) || test(&PUSH, command)).then_some(numbers)
-}
-
-/// `encodeURIComponent`.
-pub(crate) fn encode_component(text: &str) -> String {
-    text.bytes().fold(String::new(), |mut out, b| {
-        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
-            out.push(char::from(b));
-        } else {
-            let _written = write!(out, "%{b:02X}").is_ok();
-        }
-
-        out
-    })
 }
 
 /// The server path that drops what the cache holds for `ws`.

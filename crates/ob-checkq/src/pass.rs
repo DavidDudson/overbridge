@@ -6,7 +6,6 @@
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use ob_shellview::js;
@@ -115,13 +114,6 @@ impl<T: Serialize> Serialize for Store<T> {
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |mut out, b| {
-        write!(out, "{b:02x}").unwrap_or(());
-        out
-    })
-}
-
 fn cmp_utf16(a: &str, b: &str) -> Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
@@ -208,7 +200,10 @@ fn write_atomic(file: &Path, text: &str, private: bool) -> std::io::Result<()> {
 
 /// The store key: repo, execution directory and a digest of the complete command (never the raw command, and never truncated).
 pub fn pass_key(repo: &str, dir: &str, command: &str) -> String {
-    hex(&Sha256::digest(json(&[repo, dir, command]).as_bytes()))
+    format!(
+        "{:x}",
+        Sha256::digest(json(&[repo, dir, command]).as_bytes())
+    )
 }
 
 /// Whether a run that started on tree `before` may record a pass: it passed and the worktree did not change under it.
@@ -478,8 +473,8 @@ pub fn ref_stamp(
         .collect::<Option<Vec<_>>>()?;
 
     Some(format!(
-        "{tree}+refs:{}",
-        hex(&Sha256::digest(json(&shas).as_bytes()))
+        "{tree}+refs:{:x}",
+        Sha256::digest(json(&shas).as_bytes())
     ))
 }
 
@@ -528,7 +523,7 @@ pub fn inputs_stamp(globs: &[String], deps: &dyn InputsDeps, salt: &str) -> Opti
         hash.update(Sha256::digest(&bytes));
     }
 
-    (found > 0).then(|| format!("inputs:{}", hex(&hash.finalize())))
+    (found > 0).then(|| format!("inputs:{:x}", hash.finalize()))
 }
 
 /// A leading `./` (repeated) never matches a git path.

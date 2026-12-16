@@ -19,6 +19,7 @@ ob-fs = { path = "../ob-fs" }
 anyhow.workspace = true
 clap.workspace = true
 serde.workspace = true
+sha2.workspace = true
 # float_roundtrip: parse a float to the exact bits JavaScript does, so folds sum the same numbers
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 
