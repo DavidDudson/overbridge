@@ -265,6 +265,18 @@ describe("configSet", () => {
     expect(readFileSync(rootConfigPath(), "utf8")).toBe("version: 1\n");
   });
 
+  test("refuses a key binding on a key its pane already uses, naming what uses it", () => {
+    writeFileSync(rootConfigPath(), "version: 1\n");
+    expect(() => configSet("bindings.prs.m", "{label: mine, run: x}")).toThrow("bindings.prs.m: 'm' is taken by merge in the Pull Requests pane");
+    expect(readFileSync(rootConfigPath(), "utf8")).toBe("version: 1\n");
+  });
+
+  test("writes a key binding on a free key", () => {
+    writeFileSync(rootConfigPath(), "version: 1\n");
+    configSet("bindings.prs.C", "{label: copy link, run: x}");
+    expect(readFileSync(rootConfigPath(), "utf8")).toBe(`version: 1\nbindings:\n  prs:\n    C: {"label":"copy link","run":"x"}\n`);
+  });
+
   test("leaves the file alone when the editor refuses", () => {
     const yaml = "defaults:\n  ide: &e vscode\nrepos:\n  web:\n    ide: *e\n";
     writeFileSync(rootConfigPath(), yaml);

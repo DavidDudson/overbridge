@@ -188,10 +188,10 @@ export function linesOf(rows: readonly PrRow[]): Line[] {
 
 const scroll = (rows: readonly PrRow[], selected: number, offset: number, body: number): number => scrollLines(linesOf(rows), selected, offset, body);
 
-const legend = (sort: SortMode) => legendOf(Keyset.reviews, { [Action.Enter]: "", [Action.Sort]: `sort: ${SORT_LABEL[sort]}`, [Action.View]: "diff", [Action.Expand]: "stack", [Action.NextTable]: "", [Action.Open]: "web" });
+const legend = (sort: SortMode, bound = "") => [legendOf(Keyset.reviews, { [Action.Enter]: "", [Action.Sort]: `sort: ${SORT_LABEL[sort]}`, [Action.View]: "diff", [Action.Expand]: "stack", [Action.NextTable]: "", [Action.Open]: "web" }), ...(bound ? [bound] : [])].join("   ");
 
 /** The reviews table of the Pull Requests tab as screen rows: the requests asked of you above those asked of your teams, each under its own header. Pure, so it is snapshot-tested. */
-function render(rows: readonly PrRow[], { selected, offset, height, width, message, now, sort = DEFAULT_REVIEWS_SORT, silenced = new Set() }: ViewState): string[] {
+function render(rows: readonly PrRow[], { selected, offset, height, width, message, now, sort = DEFAULT_REVIEWS_SORT, silenced = new Set(), bound = "" }: ViewState): string[] {
   const inner = width - 4;
   const cols = columnsFor(inner);
   const ordered = order(rows);
@@ -211,7 +211,7 @@ function render(rows: readonly PrRow[], { selected, offset, height, width, messa
   });
 
   const padding = Array.from({ length: body - visible.length }, (_, i) => boxRow(rows.length === 0 && i === 0 ? dim(fit(EMPTY, inner)) : fit("", inner)));
-  const footer = message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(legend(sort), inner));
+  const footer = message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(legend(sort, bound), inner));
   const { direct, team } = split(rows);
   const parts = [`${prsIn(direct)} ${GROUPS.direct.unit}`, `${prsIn(team)} ${GROUPS.team.unit}`];
 

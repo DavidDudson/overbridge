@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync, renameSync, statSync, writeFile
 import { dirname, join } from "node:path";
 import { loadRepos } from "./config";
 import { ORCHESTRATION_ENV, packageRoot } from "./paths";
+import { bindingConflicts } from "./bindings";
 import { parseYaml, rootConfigPath, rootLayersFrom, suggest } from "./project-config";
 import { errorMessage, fail, isBoolean, isNumber, isRecord, isString, log, type Json, type JsonObject } from "./util";
 
@@ -398,10 +399,16 @@ export function configSet(key: string, valueText: string, repo?: string) {
   const value = parseConfigValue(valueText);
   const after = editedOrFail(file, before, path, value);
 
+  let conflicts: string[] = [];
+
   try {
-    rootLayersFrom(parseYaml(after, file), file);
+    conflicts = bindingConflicts(rootLayersFrom(parseYaml(after, file), file).bindings);
   } catch (e) {
     fail(`not written: ${errorMessage(e)}`);
+  }
+
+  if (conflicts.length) {
+    fail(`not written: ${file}:\n${conflicts.map((line) => `  ${line}`).join("\n")}`);
   }
 
   const tmp = `${file}.${process.pid}.tmp`;
