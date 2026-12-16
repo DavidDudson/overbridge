@@ -1412,7 +1412,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "tmux-conf", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours", "check-wake", "rust", "decorators", "bindings"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "tmux-conf", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours", "check-wake", "decorators", "bindings"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -2090,8 +2090,6 @@ export interface RootLayers {
   /** The root `native-tools`: whether `overbridge` through Bash is refused in favour of the tool server's tools. */
   nativeTools: NativeToolsConfig;
   request: RequestConfig;
-  /** The root `rust` block: which surfaces the Rust port answers. Every surface `off` is the TypeScript-only rollback. */
-  rust: RustConfig;
   workingHours?: WorkingHours;
   /** The root `decorators`: commands that add badges, a sort and groups to the sidebar's workspace cards. Unset when none are configured. */
   decorators?: DecoratorSpec[];
@@ -2323,39 +2321,6 @@ function parseNativeTools(p: Problems, raw: Json | undefined): NativeToolsConfig
   p.unknownKeys(raw, NATIVE_TOOLS_KEYS, "native-tools");
 
   return { mode: p.oneOf(p.string(raw, "mode", "native-tools", false), NATIVE_MODES, "native-tools.mode") ?? d.mode, allow: p.stringList(raw, "allow", "native-tools") ?? d.allow };
-}
-
-export const RUST_MODES = ["off", "shadow", "on"] as const;
-
-export type RustMode = (typeof RUST_MODES)[number];
-
-/** The parts of overbridge that can run in Rust: the hook binary, the MCP server, the CLI commands and the server. */
-export const RUST_SURFACES = ["hook", "mcp", "cli", "server"] as const;
-
-export type RustSurface = (typeof RUST_SURFACES)[number];
-
-/** The root `rust` block: per surface, `off` (TypeScript only), `shadow` (both run, Rust's answer is compared and dropped) or `on` (Rust answers). */
-export type RustConfig = Record<RustSurface, RustMode>;
-
-export const defaultRustConfig = (): RustConfig => ({ hook: "on", mcp: "on", cli: "on", server: "on" });
-
-/** `rust` (root-only): a mapping of `RUST_SURFACES` to `RUST_MODES`; an unset surface takes its default (all four are `on`). */
-function parseRust(p: Problems, raw: Json | undefined): RustConfig {
-  const out = defaultRustConfig();
-
-  if (raw === undefined || raw === null) return out;
-
-  if (!isRecord(raw)) {
-    p.add("rust", `expected a mapping with ${RUST_SURFACES.join(", ")}`);
-
-    return out;
-  }
-
-  p.unknownKeys(raw, [...RUST_SURFACES], "rust");
-
-  for (const surface of RUST_SURFACES) out[surface] = p.oneOf(p.string(raw, surface, "rust", false), RUST_MODES, `rust.${surface}`) ?? out[surface];
-
-  return out;
 }
 
 /** `agent-gate`: false, or a mapping of `AGENT_GATE_KEYS`; unset keys take the defaults. */
@@ -2716,7 +2681,7 @@ function parseBindings(p: Problems, raw: Json | undefined): Bindings | undefined
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), checkWake: defaultCheckWake(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true, usageIntervalSeconds: DEFAULT_USAGE_INTERVAL_SECONDS }, logs: defaultLogConfig(), timeouts: DEFAULT_TIMEOUT_SECONDS, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig(), rust: defaultRustConfig() };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), checkWake: defaultCheckWake(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true, usageIntervalSeconds: DEFAULT_USAGE_INTERVAL_SECONDS }, logs: defaultLogConfig(), timeouts: DEFAULT_TIMEOUT_SECONDS, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -2773,7 +2738,6 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   layers.agentGate = parseAgentGate(p, raw["agent-gate"]);
   layers.checkWake = parseCheckWake(p, raw["check-wake"]);
   layers.nativeTools = parseNativeTools(p, raw["native-tools"]);
-  layers.rust = parseRust(p, raw.rust);
 
   layers.agentLaunch = parseAgentLaunch(p, raw["agent-launch"]);
   const modsDir = p.string(raw, "mods-dir", "", false);

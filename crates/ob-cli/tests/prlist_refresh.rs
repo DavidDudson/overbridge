@@ -118,7 +118,7 @@ fn unclocked(text: &str) -> String {
 
 fn run(
     env: &Env,
-    gh: &Script,
+    gh: &dyn Gh,
     vars: &[(&str, &str)],
     kind: Kind,
     args: &[&str],
@@ -246,45 +246,57 @@ fn what_it_cannot_reproduce_is_left_to_typescript_with_nothing_written() {
     assert_eq!(env.meta().join("values.json").exists(), false);
 }
 
-#[test]
-fn a_root_config_it_cannot_honour_is_left_to_typescript_before_any_call() {
-    let base = "version: 1\ngithub-orgs: [Acme]\nwatch:\n  conditional-poll: false\n";
-    let cases = [
-        ("gates in defaults", "defaults:\n  ci:\n    gates: [lint]\n"),
-        (
-            "gates in an owner",
-            "owners:\n  me:\n    ci:\n      gates: [lint]\n",
-        ),
-        (
-            "gates in a repo",
-            "repos:\n  app:\n    ci:\n      gates: [lint]\n",
-        ),
-        ("webhooks on", "  webhooks:\n    enabled: true\n"),
-    ];
+/// Answers the notifications call as `feed` says and every other call from the fixture, keeping the commands it was given.
+struct Spy {
+    feed: String,
+    inner: Script,
+    seen: std::sync::Mutex<Vec<String>>,
+}
 
-    for (what, extra) in cases {
-        let (dir, env) = root();
-        let config = dir.path().join("gh");
-        let vars = [("GH_CONFIG_DIR", config.to_str().unwrap())];
-        let gh = Script::new("");
+impl Spy {
+    fn new(feed: &str) -> Self {
+        Self {
+            feed: feed.to_owned(),
+            inner: Script::new(""),
+            seen: std::sync::Mutex::new(Vec::new()),
+        }
+    }
 
-        std::fs::write(env.root.join("config.yml"), format!("{base}{extra}")).unwrap();
-
-        assert_eq!(
-            run(&env, &gh, &vars, Kind::Prs, &[]),
-            (Exit::Fallback, vec![]),
-            "{what}"
-        );
-        assert_eq!(gh.calls.load(Ordering::SeqCst), 0, "{what}");
+    fn notifications(&self) -> usize {
+        self.seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|c| c.contains("notifications"))
+            .count()
     }
 }
 
-#[test]
-fn a_young_cache_the_notification_probe_could_answer_for_is_left_to_typescript() {
-    let (_dir, env) = root();
+impl Gh for Spy {
+    fn run(&self, cmd: &[String], limit: Duration) -> Option<Done> {
+        self.seen.lock().unwrap().push(cmd.join(" "));
+
+        if cmd.iter().any(|a| a.starts_with("notifications")) {
+            return Some(Done {
+                ok: true,
+                code: Some(0),
+                stdout: self.feed.clone(),
+                stderr: String::new(),
+            });
+        }
+
+        self.inner.run(cmd, limit)
+    }
+}
+
+const URL: &str = "https://github.com/Acme/app/pull/1";
+
+/// A young cache of one open PR, a quiet-able notification state and `extra` after the config's `github-orgs`.
+fn young(extra: &str) -> (tempfile::TempDir, Env, String) {
+    let (dir, env) = root();
     let cache = json!({
         "at": NOW - 1000,
-        "rows": [{"url": "https://github.com/Acme/app/pull/1", "repo": "Acme/app"}],
+        "rows": [{"url": URL, "repo": "Acme/app", "number": 1, "ci": "pending", "pending": ["Deploy prod"]}],
         "signature": "s",
         "fullAt": NOW - 1000
     });
@@ -293,22 +305,114 @@ fn a_young_cache_the_notification_probe_could_answer_for_is_left_to_typescript()
 
     std::fs::write(
         env.root.join("config.yml"),
-        "version: 1\ngithub-orgs: [Acme]\n",
+        format!("version: 1\ngithub-orgs: [Acme]\n{extra}"),
     )
     .unwrap();
     std::fs::write(&path, &text).unwrap();
+    std::fs::write(
+        env.meta().join("notif-probe.json"),
+        format!(
+            "{{\"nextAt\":0,\"retryAt\":0,\"realAt\":{},\"seen\":{{}}}}\n",
+            NOW - 1000
+        ),
+    )
+    .unwrap();
 
-    let gh = Script::new("");
+    (dir, env, text)
+}
+
+#[test]
+fn a_quiet_feed_keeps_the_young_cache_and_notes_the_next_poll() {
+    let (_dir, env, _) = young("");
+    let gh = Spy::new("HTTP/2.0 304 Not Modified\netag: \"e1\"\nx-poll-interval: 90\n");
+    let (exit, log) = run(&env, &gh, &[], Kind::Prs, &[]);
+    let cache: Value =
+        serde_json::from_str(&std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap())
+            .unwrap();
+    let state = std::fs::read_to_string(env.meta().join("notif-probe.json")).unwrap();
+
+    assert_eq!(
+        (exit, log),
+        (Exit::Code(0), vec!["prs: 1 open PR(s)".to_owned()])
+    );
+    assert_eq!(
+        gh.seen.lock().unwrap().len(),
+        1,
+        "the feed alone, no search"
+    );
+    assert_eq!(cache["at"], json!(NOW));
+    assert_eq!(
+        state,
+        format!(
+            "{{\"nextAt\":{},\"retryAt\":0,\"realAt\":{},\"seen\":{{}}}}\n",
+            NOW + 90_000,
+            NOW - 1000
+        )
+    );
+}
+
+#[test]
+fn a_feed_that_names_a_listed_pr_is_left_to_typescript_while_a_server_runs() {
+    let (_dir, env, text) = young("");
+    let body = "HTTP/2.0 200 OK\netag: \"e2\"\n\n[{\"updated_at\":\"2026-01-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/Acme/app/pulls/1\"},\"repository\":{\"full_name\":\"Acme/app\"}}]";
+    let gh = Spy::new(body);
 
     assert_eq!(
         run(&env, &gh, &[], Kind::Prs, &[]),
         (Exit::Fallback, vec![])
     );
-    assert_eq!(gh.calls.load(Ordering::SeqCst), 0);
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+    assert_eq!(
+        std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap(),
+        text
+    );
+    assert_eq!(gh.notifications(), 1);
+}
 
-    let (exit, log) = run(&env, &gh, &[], Kind::Prs, &["--force"]);
+#[test]
+fn a_feed_that_is_no_clear_answer_is_left_to_typescript() {
+    let (_dir, env, text) = young("");
+    let gh = Spy::new("not http");
+
+    assert_eq!(
+        run(&env, &gh, &[], Kind::Prs, &[]),
+        (Exit::Fallback, vec![])
+    );
+    assert_eq!(
+        std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap(),
+        text
+    );
+}
+
+#[test]
+fn a_webhook_hint_skips_the_feed_and_reads_in_full() {
+    let (_dir, env, _) = young("watch:\n  webhooks:\n    enabled: true\n");
+    let hint = format!(
+        "{{\"repo\":\"Acme/app\",\"at\":{},\"numbers\":[1]}}\n",
+        NOW - 5000
+    );
+
+    std::fs::write(env.meta().join("watch-hints.jsonl"), hint).unwrap();
+
+    let gh = Spy::new("HTTP/2.0 304 Not Modified\n");
+    let (exit, _) = run(&env, &gh, &[], Kind::Prs, &[]);
 
     assert_eq!(exit, Exit::Code(0));
-    assert_eq!(log, vec!["prs: 2 open PR(s)"]);
+    assert_eq!(gh.notifications(), 0);
+    assert!(gh.seen.lock().unwrap().len() > 1, "the lists were read");
+    assert!(!env.meta().join("watch-hints.jsonl").exists());
+    assert!(!env.meta().join("watch-hints.jsonl.taken").exists());
+}
+
+#[test]
+fn ci_gates_pass_a_row_whose_pending_checks_are_all_gates() {
+    let (_dir, env, _) = young("defaults:\n  ci:\n    gates: ['^deploy']\n");
+    let gh = Spy::new("HTTP/2.0 304 Not Modified\n");
+    let (exit, _) = run(&env, &gh, &[], Kind::Prs, &[]);
+    let cache: Value =
+        serde_json::from_str(&std::fs::read_to_string(env.meta().join("prlist-prs.json")).unwrap())
+            .unwrap();
+
+    assert_eq!(exit, Exit::Code(0));
+    assert_eq!(cache["rows"][0]["ci"], json!("success"));
+    assert_eq!(cache["rows"][0]["gated"], json!(true));
 }

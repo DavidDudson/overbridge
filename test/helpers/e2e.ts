@@ -17,7 +17,7 @@ export const inherited = () => Object.fromEntries(Object.entries(process.env).fi
 
 /**
  * The command that runs the CLI: `bun src/cli.ts`, or the Rust `ob` binary when OVERBRIDGE_E2E_BIN names one. `ob` runs the
- * commands it ported itself (`OVERBRIDGE_RUST_CLI=on`) and execs the TypeScript CLI (`OVERBRIDGE_TS`) for the rest.
+ * commands it ported itself and execs the TypeScript CLI (`OVERBRIDGE_TS`) for the rest.
  */
 export const cliCmd = (): string[] => (process.env.OVERBRIDGE_E2E_BIN ? [process.env.OVERBRIDGE_E2E_BIN] : [process.execPath, CLI]);
 
@@ -26,7 +26,7 @@ export const cliShell = () => cliCmd().join(" ");
 
 const rustEnv = (): Record<string, string> =>
   process.env.OVERBRIDGE_E2E_BIN
-    ? { OVERBRIDGE_RUST_CLI: "on", OVERBRIDGE_TS: join(import.meta.dir, "ts-cli.sh"), OVERBRIDGE_NO_RUST: "" }
+    ? { OVERBRIDGE_TS: join(import.meta.dir, "ts-cli.sh") }
     : {};
 
 export const env = () => ({
