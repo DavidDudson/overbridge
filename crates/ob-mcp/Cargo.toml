@@ -17,6 +17,7 @@ name = "ob-mcp"
 path = "src/main.rs"
 
 [dependencies]
+ob-cli = { path = "../ob-cli" }
 ob-history = { path = "../ob-history" }
 regress.workspace = true
 serde.workspace = true
