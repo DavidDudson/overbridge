@@ -250,10 +250,7 @@ impl Daemon {
                 () = &mut stop => break,
                 () = core.drained() => break,
                 _ = idle.tick() => {
-                    if core.idle_for(Instant::now()) >= idle_exit
-                        && conns.is_empty()
-                        && !core.sessions().is_some_and(crate::session_run::SessionHandle::busy)
-                    {
+                    if core.idle_for(Instant::now()) >= idle_exit && conns.is_empty() && !sessions_busy(&core) {
                         tracing::info!("idle; exiting");
                         break;
                     }
@@ -424,6 +421,12 @@ async fn prlist(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
             Reply::json(500, &serde_json::json!({ "error": "refresh aborted" }))
         }),
     )
+}
+
+/// Whether an agent session still runs, which keeps the daemon up.
+fn sessions_busy(core: &Core) -> bool {
+    core.sessions()
+        .is_some_and(crate::session_run::SessionHandle::busy)
 }
 
 /// `/session/*`: the agent session host. Attach streams until the session ends or the client goes; the session stays either way.
