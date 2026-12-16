@@ -24,5 +24,8 @@ pub mod upstream;
 pub mod usage_pass;
 pub mod usage_record;
 pub mod version;
+pub mod watch_nudge;
+pub mod watch_run;
+pub mod watch_tick;
 pub mod webhook;
 pub mod webhook_run;
