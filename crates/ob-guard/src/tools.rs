@@ -162,6 +162,11 @@ impl<'a> Scope<'a> {
         self.expand_in(&self.cwd, p)
     }
 
+    /// `p` as named, for a message: absolute but with no symlink followed.
+    fn named(&self, p: &str) -> PathBuf {
+        crate::paths::named_in(&self.ctx.home, &self.cwd, p)
+    }
+
     /// The folder a Bash call runs in, resolved.
     pub(crate) fn cwd(&self) -> PathBuf {
         self.expand(&self.cwd.to_string_lossy())
@@ -237,7 +242,8 @@ pub fn check(input: &HookInput, ctx: &Ctx) -> Verdict {
 
     for p in &paths {
         let abs = scope.expand(p);
-        let abs_text = abs.display();
+        let named = scope.named(p);
+        let abs_text = named.display();
 
         if is_write {
             if !is_inside(&abs, ws_path) && !scope.in_tmp(&abs) {
