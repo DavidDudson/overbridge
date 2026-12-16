@@ -2400,6 +2400,7 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-gh",
+ "ob-spawn",
  "pretty_assertions",
  "rstest",
  "serde_json",

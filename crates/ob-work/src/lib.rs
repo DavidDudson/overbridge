@@ -14,6 +14,7 @@ pub mod gh;
 pub mod git;
 pub mod phase;
 pub mod skill;
+mod stack_verify;
 pub mod whoami;
 
 /// The commands served here, as the leading words `ob` routes on.
@@ -24,6 +25,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["ahead"],
     &["prereqs"],
     &["skill"],
+    &["stack", "verify"],
 ];
 
 /// How a command ended.
@@ -77,6 +79,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
 
     match words.as_slice() {
         ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
+        ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["whoami"] => whoami::run(env, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),

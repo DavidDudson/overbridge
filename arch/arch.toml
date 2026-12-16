@@ -58,7 +58,7 @@ ob = 8
 ob-check = 7
 ob-cli = 4
 ob-guard = 4
-ob-work = 4
+ob-work = 5
 ob-hook = 9
 obd = 13
 

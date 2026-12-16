@@ -163,7 +163,10 @@ fn gh_prints_what_typescript_prints() {
     let reply = want("gh-reply.json");
 
     for (args, file) in [
-        (["issues", "12", "13", "--repo", "acme/app"].as_slice(), "gh-issues.txt"),
+        (
+            ["issues", "12", "13", "--repo", "acme/app"].as_slice(),
+            "gh-issues.txt",
+        ),
         (
             ["issues", "12", "13", "--repo", "acme/app", "--json"].as_slice(),
             "gh-issues-json.txt",
@@ -192,13 +195,116 @@ fn gh_prints_what_typescript_prints() {
     }
 }
 
+fn git_in(dir: &Path, args: &[&str]) {
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@x")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@x")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_SYSTEM", "/dev/null")
+        .output()
+        .unwrap();
+
+    assert!(
+        out.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+fn commit_file(dir: &Path, file: &str) {
+    std::fs::write(dir.join(file), file).unwrap();
+    git_in(dir, &["add", "-A"]);
+    git_in(dir, &["commit", "-q", "-m", file]);
+}
+
+/// The stack `l1 <- l2 <- top` in `w/app` as the TypeScript run was recorded: `l1` equals origin, origin's `l2` is one
+/// commit ahead, and `top` (checked out) is unpushed.
+fn stack_world() -> World {
+    let w = world();
+    let (origin, work, other) = (
+        w.root.join("origin.git"),
+        w.root.join("w/app"),
+        w.root.join("other"),
+    );
+    let s = |p: &Path| p.to_str().unwrap().to_owned();
+
+    git_in(
+        &w.root,
+        &["init", "-q", "--bare", "-b", "main", &s(&origin)],
+    );
+    git_in(&w.root, &["clone", "-q", &s(&origin), &s(&other)]);
+    git_in(&other, &["checkout", "-q", "-b", "main"]);
+    commit_file(&other, "a.txt");
+    git_in(&other, &["push", "-q", "origin", "main"]);
+    git_in(
+        &w.root,
+        &["clone", "-q", &s(&origin), &s(&w.root.join("w/app.new"))],
+    );
+    std::fs::remove_dir_all(&work).unwrap();
+    std::fs::rename(w.root.join("w/app.new"), &work).unwrap();
+    for (branch, file) in [("l1", "l1.txt"), ("l2", "l2.txt")] {
+        git_in(&work, &["checkout", "-q", "-b", branch]);
+        commit_file(&work, file);
+        git_in(&work, &["push", "-q", "origin", branch]);
+    }
+    git_in(&other, &["fetch", "-q"]);
+    git_in(&other, &["checkout", "-q", "-b", "l2", "origin/l2"]);
+    commit_file(&other, "x.txt");
+    git_in(&other, &["push", "-q", "origin", "l2"]);
+    git_in(&work, &["checkout", "-q", "-b", "top"]);
+    commit_file(&work, "top.txt");
+    std::fs::create_dir_all(w.root.join(".bare/app.git")).unwrap();
+    std::fs::write(
+        w.root.join(".bare/app.git/gh-stack"),
+        r#"{"stacks":[{"number":1,"trunk":{"branch":"main"},"branches":[{"branch":"l1"},{"branch":"l2"},{"branch":"top"}]}]}"#,
+    )
+    .unwrap();
+
+    w
+}
+
+#[test]
+fn stack_verify_prints_what_typescript_prints() {
+    let w = stack_world();
+
+    for (args, code, file) in [
+        (["stack", "verify"].as_slice(), 1, "stack-verify-dry.txt"),
+        (
+            ["stack", "verify", "--fix"].as_slice(),
+            0,
+            "stack-verify-fix.txt",
+        ),
+    ] {
+        let words: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let exit = run(
+            &w.env,
+            &words,
+            &mut Io {
+                now_ms: 0,
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+
+        assert_eq!(exit, Exit::Code(code), "{args:?}");
+        assert_eq!(String::from_utf8(out).unwrap(), want(file), "{args:?}");
+        assert!(err.is_empty(), "{args:?}");
+    }
+}
+
 /// A route added without a golden case would answer natively unchecked against TypeScript.
 #[test]
 fn every_route_has_a_golden_case() {
     let cased: Vec<&str> = CASES
         .iter()
         .filter_map(|(args, _)| args.first().copied())
-        .chain(["phase", "gh"])
+        .chain(["phase", "gh", "stack", "verify"])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES
         .iter()
