@@ -62,14 +62,9 @@ fn write_atomic<T: Serialize>(file: &Path, value: &T) -> io::Result<()> {
     if let Some(dir) = file.parent() {
         fs::create_dir_all(dir)?;
     }
-    let mut tmp = file.as_os_str().to_owned();
-    tmp.push(format!(".{}.tmp", std::process::id()));
-    let tmp = PathBuf::from(tmp);
     let mut text = serde_json::to_string(value).map_err(io::Error::other)?;
     text.push('\n');
-    fs::write(&tmp, text)?;
-
-    fs::rename(&tmp, file)
+    ob_fs::write_atomic(file, text.as_bytes()).map_err(Into::into)
 }
 
 fn read_value(file: &Path) -> Option<Value> {

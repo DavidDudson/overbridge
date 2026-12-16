@@ -151,9 +151,9 @@ impl ReapEffects for SystemReap {
     /// Move a husk into `<meta>/reaped`, so a wrong call can be undone for `REAPED_KEEP_MS`.
     fn remove_folder(&mut self, ws: &str) -> Result<(), String> {
         fs::create_dir_all(self.reaped()).map_err(|e| e.to_string())?;
-        fs::rename(
-            self.root.join(ws),
-            self.reaped().join(format!("{ws}-{}", now_ms())),
+        ob_fs::move_path(
+            &self.root.join(ws),
+            &self.reaped().join(format!("{ws}-{}", now_ms())),
         )
         .map_err(|e| e.to_string())
     }

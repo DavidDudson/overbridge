@@ -297,7 +297,7 @@ mod tests {
         // give a new file the inode of one deleted a moment ago.
         let beside = dir.path().join("obd.sock.new");
         fs::write(&beside, "").unwrap();
-        fs::rename(&beside, &sock).unwrap();
+        ob_fs::move_path(&beside, &sock).unwrap();
         fs::write(&pid, "8").unwrap();
         release_files(&sock, &pid, bound, 7);
         assert_eq!((sock.exists(), pid.exists()), (true, true));

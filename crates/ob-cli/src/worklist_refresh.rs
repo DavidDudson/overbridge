@@ -327,13 +327,10 @@ fn write_cache(meta: &Path, cache: &Value) -> bool {
         return false;
     };
     let path = meta.join("worklist.json");
-    let tmp = meta.join(format!("worklist.json.{}.tmp", std::process::id()));
 
     text.push('\n');
 
-    std::fs::create_dir_all(meta).is_ok()
-        && std::fs::write(&tmp, text).is_ok()
-        && std::fs::rename(&tmp, path).is_ok()
+    std::fs::create_dir_all(meta).is_ok() && ob_fs::write_atomic(&path, text.as_bytes()).is_ok()
 }
 
 fn object<'a>(v: &'a Value, key: &str) -> Option<&'a serde_json::Map<String, Value>> {

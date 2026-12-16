@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-fs = { path = "../ob-fs" }
 serde_json.workspace = true
 sha1.workspace = true
 tempfile.workspace = true

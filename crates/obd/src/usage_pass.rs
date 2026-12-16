@@ -3,8 +3,6 @@
 
 use std::collections::HashSet;
 use std::fs;
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use ob_proc::model::ProcInfo;
@@ -93,17 +91,8 @@ pub fn sample(root: &Path, meta: &Path, procs: &[ProcInfo], now_ms: f64) -> Usag
 /// Write `usage.json` 0600 (it holds every workspace process's command line), atomically.
 pub fn write_usage(meta: &Path, snapshot: &UsageSnapshot) -> std::io::Result<()> {
     let file = usage_path(meta);
-    let tmp = file.with_extension(format!("json.{}.tmp", std::process::id()));
-    let mut out = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&tmp)?;
-    out.write_all(serde_json::to_string(snapshot)?.as_bytes())?;
-    out.write_all(b"\n")?;
-    drop(out);
-    fs::rename(&tmp, &file)
+    let text = format!("{}\n", serde_json::to_string(snapshot)?);
+    ob_fs::write_atomic_mode(&file, text.as_bytes(), 0o600).map_err(Into::into)
 }
 
 #[cfg(test)]

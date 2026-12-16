@@ -10,7 +10,6 @@
 )]
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde_json::{Map, Value, json};
 
@@ -18,8 +17,6 @@ use crate::worklist_board::Fail;
 
 /// Entries older than this are dropped on write: `KEEP_MS`.
 const KEEP_MS: i64 = 90 * 24 * 60 * 60_000;
-
-static TEMP: AtomicU32 = AtomicU32::new(0);
 
 /// The values file of one meta folder.
 #[derive(Debug, Clone)]
@@ -159,15 +156,7 @@ impl Values {
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir).unwrap_or_default();
         }
-        let tmp = self.path.with_extension(format!(
-            "json.{}.{}.tmp",
-            std::process::id(),
-            TEMP.fetch_add(1, Ordering::Relaxed)
-        ));
-
-        if std::fs::write(&tmp, text).is_ok() && std::fs::rename(&tmp, &self.path).is_err() {
-            std::fs::remove_file(&tmp).unwrap_or_default();
-        }
+        drop(ob_fs::write_atomic(&self.path, text.as_bytes()));
 
         Ok(())
     }

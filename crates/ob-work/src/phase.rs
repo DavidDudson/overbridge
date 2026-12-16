@@ -93,10 +93,7 @@ fn write(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
-
-    std::fs::write(&tmp, text)?;
-    std::fs::rename(&tmp, path)
+    ob_fs::write_atomic(path, text.as_bytes()).map_err(Into::into)
 }
 
 /// Record or clear this workspace's phase.

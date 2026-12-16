@@ -2,7 +2,6 @@
 //! Never blocks. Pure over `shell_view` text and an injected store; the store is `<meta>/read-nudge/<ws>.json`, shared with TypeScript.
 
 use std::fs;
-use std::path::Path;
 use std::sync::LazyLock;
 
 use ob_shellview::{cd_target, js};
@@ -784,11 +783,7 @@ impl ReadDeps for FileStore<'_> {
                 plain_dir(dir)?;
             }
 
-            let tmp =
-                Path::new(&format!("{}.{}", self.file.display(), std::process::id())).to_owned();
-
-            fs::write(&tmp, state.to_json().to_string())?;
-            fs::rename(&tmp, &self.file)
+            ob_fs::write_atomic(&self.file, state.to_json().to_string().as_bytes()).map_err(Into::into)
         };
 
         drop(write());

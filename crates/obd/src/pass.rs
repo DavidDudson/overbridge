@@ -182,9 +182,7 @@ pub fn marker_path(meta: &Path) -> PathBuf {
 /// Write the marker atomically.
 pub fn write_marker(meta: &Path, marker: &Marker) -> std::io::Result<()> {
     let file = marker_path(meta);
-    let tmp = file.with_extension(format!("{}.tmp", marker.pid));
-    fs::write(&tmp, serde_json::to_string(marker)?)?;
-    fs::rename(&tmp, &file)
+    ob_fs::write_atomic(&file, serde_json::to_string(marker)?.as_bytes()).map_err(Into::into)
 }
 
 /// Remove the marker when it is still ours (a successor's stays).

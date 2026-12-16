@@ -2020,6 +2020,7 @@ dependencies = [
 name = "ob-checkq"
 version = "0.0.0"
 dependencies = [
+ "ob-fs",
  "ob-shellview",
  "pretty_assertions",
  "regress",
@@ -2036,6 +2037,7 @@ name = "ob-cli"
 version = "0.0.0"
 dependencies = [
  "ob-config",
+ "ob-fs",
  "ob-git",
  "pretty_assertions",
  "regress",
@@ -2080,6 +2082,7 @@ dependencies = [
 name = "ob-gh"
 version = "0.0.0"
 dependencies = [
+ "ob-fs",
  "pretty_assertions",
  "regex",
  "reqwest",
@@ -2107,6 +2110,7 @@ name = "ob-guard"
 version = "0.0.0"
 dependencies = [
  "ob-config",
+ "ob-fs",
  "ob-proto",
  "ob-shellview",
  "ob-testkit",
@@ -2124,6 +2128,7 @@ dependencies = [
  "anyhow",
  "assert_cmd",
  "clap",
+ "ob-fs",
  "predicates",
  "pretty_assertions",
  "rstest",
@@ -2196,6 +2201,7 @@ dependencies = [
 name = "ob-mux"
 version = "0.0.0"
 dependencies = [
+ "ob-fs",
  "pretty_assertions",
  "rstest",
  "serde",
@@ -2230,6 +2236,7 @@ dependencies = [
 name = "ob-pty"
 version = "0.0.0"
 dependencies = [
+ "ob-fs",
  "portable-pty",
  "pretty_assertions",
  "rstest",
@@ -2300,6 +2307,7 @@ dependencies = [
 name = "ob-turn"
 version = "0.0.0"
 dependencies = [
+ "ob-fs",
  "pretty_assertions",
  "serde_json",
  "sha1",
@@ -2347,6 +2355,7 @@ version = "0.0.0"
 dependencies = [
  "ob-cli",
  "ob-config",
+ "ob-fs",
  "pretty_assertions",
  "rstest",
  "serde_json",

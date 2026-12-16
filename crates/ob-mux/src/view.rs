@@ -71,13 +71,8 @@ fn claim_refresh(dir: &Path, now_ms: i64) -> std::io::Result<bool> {
 
 fn write_view(dir: &Path, view: &MuxView) -> std::io::Result<()> {
     let file = view_path(dir);
-    let tmp = file.with_extension(format!("json.{}.tmp", std::process::id()));
-
-    std::fs::write(
-        &tmp,
-        serde_json::to_string(view).map_err(std::io::Error::other)?,
-    )?;
-    std::fs::rename(&tmp, file)
+    let text = serde_json::to_string(view).map_err(std::io::Error::other)?;
+    ob_fs::write_atomic(&file, text.as_bytes()).map_err(Into::into)
 }
 
 fn refresh(dir: &Path, mux: &dyn Mux, now_ms: i64) -> std::io::Result<MuxView> {

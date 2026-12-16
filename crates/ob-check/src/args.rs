@@ -883,12 +883,7 @@ pub mod shell {
             if let Some(parent) = file.parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            let mut tmp = file.as_os_str().to_owned();
-            tmp.push(format!(".{}.tmp", std::process::id()));
-            let tmp = PathBuf::from(tmp);
-            std::fs::write(&tmp, text)?;
-
-            std::fs::rename(&tmp, file)
+            ob_fs::write_atomic(file, text.as_bytes()).map_err(Into::into)
         }
 
         fn cache_dir(&self) -> PathBuf {

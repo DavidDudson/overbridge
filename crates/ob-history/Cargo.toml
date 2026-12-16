@@ -15,6 +15,7 @@ name = "ob-history"
 path = "src/main.rs"
 
 [dependencies]
+ob-fs = { path = "../ob-fs" }
 anyhow.workspace = true
 clap.workspace = true
 serde.workspace = true

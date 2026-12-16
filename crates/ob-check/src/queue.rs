@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::thread;
 
 use ob_checkq::estimate::{eta_slots, eta_summary, queue_etas, read_estimates};
@@ -458,13 +458,9 @@ pub fn wait_for_start(
 
 /// Write `ticket` to `file` through a `.tmp` file and a rename, so a reader never sees half of it. The bytes are what `JSON.stringify` plus a newline wrote.
 pub fn write_ticket(file: &Path, ticket: &Ticket) -> io::Result<()> {
-    let mut tmp = file.as_os_str().to_owned();
-    tmp.push(format!(".{}.tmp", std::process::id()));
-    let tmp = PathBuf::from(tmp);
     let json = serde_json::to_string(ticket).map_err(io::Error::other)?;
 
-    fs::write(&tmp, format!("{json}\n"))?;
-    fs::rename(&tmp, file)
+    ob_fs::write_atomic(file, format!("{json}\n").as_bytes()).map_err(Into::into)
 }
 
 /// Drop the ticket's file; a missing file is fine.
@@ -479,6 +475,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use std::cell::{Cell, RefCell};
+    use std::path::PathBuf;
     use std::os::unix::process::{CommandExt, ExitStatusExt};
     use std::process::Command;
 

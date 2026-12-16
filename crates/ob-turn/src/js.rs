@@ -127,27 +127,9 @@ pub(crate) fn write_atomic(
     bytes: &[u8],
     mode: Option<u32>,
 ) -> std::io::Result<()> {
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-
-    let mut tmp = file.as_os_str().to_owned();
-    tmp.push(format!(".{}.tmp", std::process::id()));
-    let tmp = std::path::PathBuf::from(tmp);
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-
-    if let Some(mode) = mode {
-        options.mode(mode);
+    match mode {
+        Some(mode) => ob_fs::write_atomic_mode(file, bytes, mode),
+        None => ob_fs::write_atomic(file, bytes),
     }
-
-    let written = options
-        .open(&tmp)
-        .and_then(|mut f| f.write_all(bytes))
-        .and_then(|()| std::fs::rename(&tmp, file));
-
-    if written.is_err() {
-        std::fs::remove_file(&tmp).unwrap_or_default();
-    }
-
-    written
+    .map_err(Into::into)
 }
