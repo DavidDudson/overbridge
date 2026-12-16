@@ -295,7 +295,7 @@ fn default_root() -> Obj {
 }
 
 fn default_rust() -> Value {
-    json!({ "hook": "on", "mcp": "off", "cli": "on", "server": "off" })
+    json!({ "hook": "on", "mcp": "on", "cli": "on", "server": "off" })
 }
 
 fn default_agent_gate() -> Value {
