@@ -159,7 +159,7 @@ pub fn iso(ms: f64) -> String {
 }
 
 /// The `reclaim` block of the root config.
-pub fn load_config(root: &Path) -> Result<ReclaimConfig, PassError> {
+fn load_config(root: &Path) -> Result<ReclaimConfig, PassError> {
     let layers =
         ob_config::load_root_layers(&root.join("config.yml")).map_err(|err| err.to_string())?;
     let block = layers
@@ -266,21 +266,40 @@ pub struct RunReport {
     pub machine: Option<PressureReport>,
 }
 
-/// One reclaim pass: the per-workspace reclaimer, then the machine loop. `taken` is the tick's own usage sample; without
-/// it the shared process list is sampled here.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the process boundary, environment and clock are injected one by one"
-)]
+/// What a reclaim pass reads from its tick: the runtime, the shared process list, the tick's own usage sample (without it the
+/// process list is sampled in the pass) and the clock.
+#[derive(Debug, Clone, Copy)]
+pub struct RunTick<'a> {
+    pub rt: &'a Handle,
+    pub procs: &'a [ProcInfo],
+    pub taken: Option<&'a Taken>,
+    pub now: f64,
+}
+
+/// Record that the per-workspace reclaimer is off, so its streaks start over when it is switched on.
+fn store_disabled(meta: &Path, now: f64) {
+    let off = ReclaimState {
+        at: now,
+        ..ReclaimState::default()
+    };
+    if let Err(err) = write_reclaim(meta, &off) {
+        tracing::warn!(error = %err, "could not write reclaim.json");
+    }
+}
+
+/// One reclaim pass: the per-workspace reclaimer, then the machine loop.
 pub fn run_reported(
     root: &Path,
     meta: &Path,
-    rt: &Handle,
-    procs: &[ProcInfo],
-    taken: Option<&Taken>,
-    now: f64,
+    tick: &RunTick<'_>,
     dry_run: bool,
 ) -> Result<RunReport, PassError> {
+    let RunTick {
+        rt,
+        procs,
+        taken,
+        now,
+    } = *tick;
     let config = match load_config(root) {
         Ok(config) => config,
         Err(err) => {
@@ -330,15 +349,7 @@ pub fn run_reported(
             &store,
         ))
     } else {
-        if let Err(err) = write_reclaim(
-            meta,
-            &ReclaimState {
-                at: now,
-                ..ReclaimState::default()
-            },
-        ) {
-            tracing::warn!(error = %err, "could not write reclaim.json");
-        }
+        store_disabled(meta, now);
         None
     };
 

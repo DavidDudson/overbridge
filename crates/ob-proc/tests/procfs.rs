@@ -21,21 +21,30 @@ use tempfile::TempDir;
 
 /// `/proc/<pid>/stat` with the fields the readers use: state, ppid, pgrp, utime (11), stime (12), nice (16),
 /// starttime (19), rss pages (21).
-#[expect(
-    clippy::too_many_arguments,
-    reason = "one argument per /proc field the test sets"
-)]
-fn stat_line(
+struct StatLine<'a> {
     pid: u32,
-    comm: &str,
-    state: &str,
+    comm: &'a str,
+    state: &'a str,
     parent: u32,
     group: u32,
     ticks: (u32, u32),
     nice: i32,
     start: u32,
     rss: u32,
-) -> String {
+}
+
+fn stat_line(fields: &StatLine<'_>) -> String {
+    let StatLine {
+        pid,
+        comm,
+        state,
+        parent,
+        group,
+        ticks,
+        nice,
+        start,
+        rss,
+    } = *fields;
     let (user, system) = ticks;
     format!(
         "{pid} ({comm}) {state} {parent} {group} 0 0 0 0 0 0 0 0 {user} {system} 0 0 20 {nice} 1 0 {start} 0 {rss} 0\n"
@@ -74,21 +83,51 @@ fn fake_proc() -> TempDir {
     add_proc(
         root,
         10,
-        &stat_line(10, "tmux", "S", 1, 10, (150, 50), 0, 1000, 25),
+        &stat_line(&StatLine {
+            pid: 10,
+            comm: "tmux",
+            state: "S",
+            parent: 1,
+            group: 10,
+            ticks: (150, 50),
+            nice: 0,
+            start: 1000,
+            rss: 25,
+        }),
         &["tmux", "attach", "-t", "w"],
         &["OVERBRIDGE_ROOT=/r", "HOME=/h"],
     );
     add_proc(
         root,
         11,
-        &stat_line(11, "a (b)", "Z", 10, 10, (0, 0), 5, 2000, 0),
+        &stat_line(&StatLine {
+            pid: 11,
+            comm: "a (b)",
+            state: "Z",
+            parent: 10,
+            group: 10,
+            ticks: (0, 0),
+            nice: 5,
+            start: 2000,
+            rss: 0,
+        }),
         &[],
         &["OVERBRIDGE_NAME=ws", "OVERBRIDGE_ROOT=/r"],
     );
     add_proc(
         root,
         12,
-        &stat_line(12, "node", "R", 10, 12, (100, 0), -3, 5_000_000, 10),
+        &stat_line(&StatLine {
+            pid: 12,
+            comm: "node",
+            state: "R",
+            parent: 10,
+            group: 12,
+            ticks: (100, 0),
+            nice: -3,
+            start: 5_000_000,
+            rss: 10,
+        }),
         &["node", "x.js"],
         &[],
     );

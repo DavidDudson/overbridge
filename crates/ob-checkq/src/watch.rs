@@ -33,6 +33,8 @@ pub struct CpuSample {
 pub struct RunWatch {
     pub sample: Option<CpuSample>,
     pub sampled_ms: i64,
+    /// When the command started, in epoch milliseconds.
+    pub started_ms: i64,
 }
 
 /// Keep the previous sample while the CPU time stands still, so `since_ms` marks when it stopped moving.
@@ -90,13 +92,12 @@ pub struct WatchVerdict {
 /// CPU is read (`cpu_seconds`) only when a sample is due, and `watch` keeps the last sample between ticks.
 pub fn watch_step(
     watch: &mut RunWatch,
-    started_ms: i64,
     now_ms: i64,
     timeout_seconds: u64,
     stall_seconds: u64,
     cpu_seconds: impl FnOnce() -> f64,
 ) -> Option<WatchVerdict> {
-    if now_ms - started_ms >= seconds_to_ms(timeout_seconds) {
+    if now_ms - watch.started_ms >= seconds_to_ms(timeout_seconds) {
         return Some(WatchVerdict {
             reason: StopReason::TimedOut,
             message: timed_out_message(timeout_seconds),
@@ -183,10 +184,11 @@ mod tests {
         let mut writer = RunWatch {
             sample: None,
             sampled_ms: 0,
+            started_ms: 0,
         };
         let stall = 40; // samples every 10 s
         let mut tick = |now: i64, cpu: f64| {
-            watch_step(&mut writer, 0, now, 3_600, stall, || cpu).map(|value| value.reason)
+            watch_step(&mut writer, now, 3_600, stall, || cpu).map(|value| value.reason)
         };
 
         assert_eq!(tick(10_000, 1.0), None);
@@ -204,9 +206,10 @@ mod tests {
                 since_ms: 0,
             }),
             sampled_ms: 0,
+            started_ms: 0,
         };
         let mut cpu_reads = 0;
-        let value = watch_step(&mut writer, 0, 100_000, 100, 10, || {
+        let value = watch_step(&mut writer, 100_000, 100, 10, || {
             cpu_reads += 1;
             1.0
         });
@@ -228,8 +231,9 @@ mod tests {
                 since_ms: 0,
             }),
             sampled_ms: 0,
+            started_ms: 0,
         };
-        let value = watch_step(&mut writer, 0, 50_000, 3_600, 40, || 1.0);
+        let value = watch_step(&mut writer, 50_000, 3_600, 40, || 1.0);
         assert_eq!(
             value.map(|value| value.message),
             Some("killed: it used no CPU for 40s (stall-seconds)".to_owned())

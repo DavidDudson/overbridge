@@ -135,6 +135,15 @@ pub(crate) struct Activity<'a> {
     pub bg: &'a [u32],
 }
 
+/// The state a write records, when, and what ended or held it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Stamp<'a> {
+    pub state: State,
+    pub now: u64,
+    pub end_reason: Option<&'a str>,
+    pub tool: Option<&'a str>,
+}
+
 /// What a hook event does to the card's goal: a prompt sets the one it states or clears it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Goal {
@@ -306,19 +315,18 @@ fn insert_kept(record: &mut Map<String, Value>, kept: Kept) {
 }
 
 /// Record `state` for `ws` unless it is the same state, with the same goal and call, written moments ago.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the process boundary, environment and clock are injected one by one"
-)]
 pub(crate) fn record_state(
     meta: &Path,
     ws: &str,
-    state: State,
-    now: u64,
-    end_reason: Option<&str>,
-    tool: Option<&str>,
+    stamp: &Stamp<'_>,
     activity: &Activity<'_>,
 ) -> std::io::Result<()> {
+    let Stamp {
+        state,
+        now,
+        end_reason,
+        tool,
+    } = *stamp;
     let file = agent_file(meta, ws);
     let prior = Prior::read(&file, state);
     let keeps = matches!(state, State::Busy | State::Waiting);
@@ -401,10 +409,12 @@ mod tests {
         record_state(
             meta,
             "w",
-            State::Busy,
-            now,
-            None,
-            None,
+            &Stamp {
+                state: State::Busy,
+                now,
+                end_reason: None,
+                tool: None,
+            },
             &Activity {
                 action,
                 ..Activity::default()

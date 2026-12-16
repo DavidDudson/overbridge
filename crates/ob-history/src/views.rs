@@ -442,7 +442,7 @@ fn by_usage(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
         .map_or(DEFAULT_USAGE_GAP_MS, |data| data.usage_gap_ms);
     let hours = env.deps.and_then(|data| data.working_hours.as_ref());
     let offset = env.utc_offset_minutes;
-    let limits = series::limits_view_at(&series, since, env.now, gap, hours, offset);
+    let limits = series::limits_view_at(&series, (since, env.now), gap, hours, offset);
     let mut out = Printed::default();
     if opts.by.as_deref() == Some("machine") {
         let view = series::machine_view(&series, since, env.now, gap);

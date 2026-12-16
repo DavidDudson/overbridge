@@ -388,17 +388,30 @@ fn forget_gone<Param: WatchPort>(port: &mut Param, state: &State, live: &BTreeSe
     });
 }
 
+/// What one nudge tick reads besides the port: the list, the config, the workspaces a trigger already messaged and the main
+/// breaks the tick found.
+#[derive(Debug, Clone, Copy)]
+pub struct NudgeInput<'a> {
+    pub rows: &'a WatchRows,
+    pub config: &'a WatchConfig,
+    /// The workspaces a trigger already messaged this tick.
+    pub sent: &'a BTreeSet<String>,
+    pub tick_red: Option<&'a BTreeMap<String, MainBreak>>,
+}
+
 /// Nudge each idle workspace whose PRs have needs: one message per workspace and repo, listing every layer of a stack bottom to
 /// top. A busy, iceboxed, departing or just-woken workspace, a paused or opted-out PR and a need-set sent lately are left alone.
-/// `sent` are the workspaces a trigger already messaged this tick.
-pub fn nudge_tick<Param: WatchPort>(
+pub(crate) fn nudge_tick<Param: WatchPort>(
     port: &mut Param,
-    rows: &WatchRows,
-    config: &WatchConfig,
+    input: &NudgeInput<'_>,
     report: &mut NudgeReport,
-    sent: &BTreeSet<String>,
-    tick_red: Option<&BTreeMap<String, MainBreak>>,
 ) {
+    let NudgeInput {
+        rows,
+        config,
+        sent,
+        tick_red,
+    } = *input;
     if !config.nudge {
         return;
     }

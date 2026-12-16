@@ -7,6 +7,8 @@ pub mod command;
 pub mod estimate;
 pub mod gate;
 pub mod pass;
+#[cfg(test)]
+mod pass_tests;
 pub mod run;
 pub mod scope;
 pub mod ticket;

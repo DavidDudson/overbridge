@@ -43,6 +43,14 @@ impl Script {
 }
 
 impl Gh for Script {
+    fn var(&self, _key: &str) -> Option<String> {
+        None
+    }
+
+    fn now(&self) -> i64 {
+        NOW
+    }
+
     fn run(&self, cmd: &[String], _limit: Duration) -> Option<Done> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let (_, args) = cmd.split_first()?;
@@ -116,6 +124,29 @@ fn unclocked(text: &str) -> String {
     replace_all(&seen, &text, |_| "NOW\"".to_owned())
 }
 
+/// `gh` with the environment variables `vars` and the fixed clock.
+struct Fixed<'a> {
+    gh: &'a dyn Gh,
+    vars: &'a [(&'a str, &'a str)],
+}
+
+impl Gh for Fixed<'_> {
+    fn run(&self, cmd: &[String], limit: Duration) -> Option<Done> {
+        self.gh.run(cmd, limit)
+    }
+
+    fn var(&self, key: &str) -> Option<String> {
+        self.vars
+            .iter()
+            .find(|(name, _)| *name == key)
+            .map(|(_, value)| (*value).to_owned())
+    }
+
+    fn now(&self) -> i64 {
+        NOW
+    }
+}
+
 fn run(
     env: &Env,
     gh: &dyn Gh,
@@ -124,19 +155,9 @@ fn run(
     args: &[&str],
 ) -> (Exit, Vec<String>) {
     let mut log = Vec::new();
-    let exit = run_with(
-        env,
-        gh,
-        &|key_k| {
-            vars.iter()
-                .find(|(count, _)| *count == key_k)
-                .map(|(_, value)| (*value).to_owned())
-        },
-        &|| NOW,
-        kind,
-        args,
-        &mut |line| log.push(line.to_owned()),
-    );
+    let exit = run_with(env, &Fixed { gh, vars }, kind, args, &mut |line| {
+        log.push(line.to_owned());
+    });
 
     (exit, log)
 }
@@ -291,6 +312,14 @@ impl Spy {
 }
 
 impl Gh for Spy {
+    fn var(&self, key: &str) -> Option<String> {
+        self.inner.var(key)
+    }
+
+    fn now(&self) -> i64 {
+        NOW
+    }
+
     fn run(&self, cmd: &[String], limit: Duration) -> Option<Done> {
         self.seen.lock().unwrap().push(cmd.join(" "));
 

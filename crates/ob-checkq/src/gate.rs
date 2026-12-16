@@ -33,6 +33,8 @@ pub struct Machine {
     pub cores: f64,
     /// How busy the CPU was over the last poll; none before a second sample.
     pub cpu_percent: Option<f64>,
+    /// When the machine was read, in epoch milliseconds.
+    pub now_ms: i64,
 }
 
 /// How long the 1-minute load average takes to show most of a new run.
@@ -95,7 +97,6 @@ pub fn gate_for(
     live: &[Ticket],
     settings: &GateSettings,
     machine: &Machine,
-    now_ms: i64,
     overrides: &QueueOverrides,
 ) -> Gate {
     let cmp = comparator_for(live, overrides);
@@ -110,16 +111,10 @@ pub fn gate_for(
     // a higher class or a moved ticket can sort ahead of runs already going, so the caps count every run
     let running: Vec<&Ticket> = live.iter().filter(|item| item.is_running()).collect();
 
-    cap_gate(me, &running, settings, machine, now_ms)
+    cap_gate(me, &running, settings, machine)
 }
 
-fn cap_gate(
-    me: &Ticket,
-    running: &[&Ticket],
-    settings: &GateSettings,
-    machine: &Machine,
-    now_ms: i64,
-) -> Gate {
+fn cap_gate(me: &Ticket, running: &[&Ticket], settings: &GateSettings, machine: &Machine) -> Gate {
     // `max-parallel` is per lane: heavy runs do not use up a light run's slots, and light runs do not hold a heavy one back
     let in_lane = if me.is_heavy() {
         running.len()
@@ -144,7 +139,7 @@ fn cap_gate(
     }
 
     // the load average counts threads waiting on more than the CPU, so it only backs up the measured CPU use
-    let unsettled = unsettled_load(running, now_ms);
+    let unsettled = unsettled_load(running, machine.now_ms);
 
     if !load_allows(
         machine.load1 + unsettled,
@@ -185,6 +180,7 @@ mod tests {
         load1: 0.0,
         cores: 8.0,
         cpu_percent: Some(10.0),
+        now_ms: 0,
     };
 
     #[expect(
@@ -209,7 +205,12 @@ mod tests {
     }
 
     fn gate(me: &Ticket, live: &[Ticket], text: &GateSettings, msg: &Machine, now: i64) -> Gate {
-        gate_for(me, live, text, msg, now, &QueueOverrides::new())
+        let at = Machine {
+            now_ms: now,
+            ..*msg
+        };
+
+        gate_for(me, live, text, &at, &QueueOverrides::new())
     }
 
     #[test]
@@ -219,6 +220,7 @@ mod tests {
             load1: 100.0,
             cores: 8.0,
             cpu_percent: Some(100.0),
+            now_ms: 0,
         };
         assert_eq!(
             gate(&me, std::slice::from_ref(&me), &settings(), &busy, 0),

@@ -14,8 +14,8 @@ use crate::env::Env;
 use crate::git::Git;
 use crate::refresh::Exit;
 use crate::worklist_board::{
-    Columns, CommandRunner, Ctx, Fail, Project, Rows, Runner, Scope, github_rows, is_word_char,
-    key_of, parse_project, project_rows,
+    Columns, CommandRunner, Ctx, Fail, Project, Rows, Scope, github_rows, is_word_char, key_of,
+    parse_project, project_rows,
 };
 use crate::worklist_jira::jira_rows;
 use crate::worklist_values::Values;
@@ -386,15 +386,21 @@ fn pm_of(config: &Value) -> Option<Pm> {
     })
 }
 
+/// A repo's bare clone, the branch whose committed config is read and the repo's name.
+struct Head<'a> {
+    bare: &'a Path,
+    branch: &'a str,
+    name: &'a str,
+}
+
 /// `committedConfig`: Ok(Err(note)) is a config that does not load.
 fn committed(
     git: &dyn Git,
-    bare: &Path,
-    branch: &str,
-    name: &str,
+    head: &Head<'_>,
     layers: &RootLayers,
     owner: Option<&str>,
 ) -> Result<Result<Value, String>, Fail> {
+    let Head { bare, branch, name } = *head;
     let file = format!("{name}:overbridge.yml");
     let raw = match git.show(bare, &format!("origin/{branch}:overbridge.yml")) {
         Some(text) => match parse_yaml(&text, &file) {
@@ -456,7 +462,13 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
 
             let owner = crate::repos::owner_of(env, &layers, name).ok_or(Fail::Unsupported)?;
 
-            match committed(git, &bare, &branch, name, &layers, owner.as_deref())? {
+            let head = Head {
+                bare: &bare,
+                branch: &branch,
+                name,
+            };
+
+            match committed(git, &head, &layers, owner.as_deref())? {
                 Ok(config) => boards.push(RepoBoard {
                     repo: name.clone(),
                     url: url.to_owned(),
@@ -530,23 +542,8 @@ fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<Stri
 }
 
 /// `overbridge worklist refresh` with the process boundary, the environment and the clock injected.
-pub fn run_with(
-    env: &Env,
-    git: &dyn Git,
-    runner: &dyn Runner,
-    vars: &dyn Fn(&str) -> Option<String>,
-    now: &dyn Fn() -> i64,
-    log: &mut dyn FnMut(&str),
-) -> Exit {
-    let values = Values::new(&env.meta());
-    let ctx = Ctx {
-        runner,
-        values: &values,
-        vars,
-        now,
-    };
-
-    match try_refresh(env, git, &ctx, now()) {
+pub fn run_with(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, log: &mut dyn FnMut(&str)) -> Exit {
+    match try_refresh(env, git, ctx, (ctx.now)()) {
         Ok(line) => {
             log(&line);
 
@@ -566,19 +563,21 @@ pub fn run(env: &Env, git: &dyn Git, _args: &[&str], log: &mut dyn FnMut(&str)) 
             .unwrap_or_default()
     };
 
-    run_with(
-        env,
-        git,
-        &CommandRunner,
-        &|key_k| std::env::var(key_k).ok(),
-        &now,
-        log,
-    )
+    let values = Values::new(&env.meta());
+    let ctx = Ctx {
+        runner: &CommandRunner,
+        values: &values,
+        vars: &|key_k| std::env::var(key_k).ok(),
+        now: &now,
+    };
+
+    run_with(env, git, &ctx, log)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::worklist_board::Runner;
     use pretty_assertions::assert_eq;
 
     fn pm(name: &str, project: &str) -> Pm {

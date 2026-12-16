@@ -169,15 +169,15 @@ fn trees_value(trees: &Trees) -> Value {
     )
 }
 
-/// Record every repo's tree as the start of a turn; repos where git fails are left out, so a turn diff never guesses.
+/// Record every repo's tree as the start of a turn at epoch ms `started.0` for the prompt `started.1`; repos where git fails are left out, so a turn diff never guesses.
 pub fn snapshot_turn(
     meta: &Path,
     ws_dir: &Path,
     ws: &str,
-    now_ms: i64,
-    prompt: Option<&str>,
+    started: (i64, Option<&str>),
     options: &Options,
 ) -> io::Result<()> {
+    let (now_ms, prompt) = started;
     let file = turn_snapshot_path(meta, ws);
 
     if options.disabled {

@@ -270,15 +270,11 @@ fn block_noise(ctx: &HunkCtx<'_>, block: &Block<'_>, next: &str, seen: &[String]
         .and_then(|func| facts_verdict(ctx.pred, func, &block.removed, &block.added))
         .or_else(|| {
             classify(
-                ctx.pred,
+                ctx,
                 &texts(&block.removed),
                 &texts(&block.added),
                 next,
                 seen,
-                ctx.lang,
-                ctx.removed_pool,
-                ctx.added_pool,
-                ctx.facts.is_none(),
             )
         })
 }
@@ -473,21 +469,15 @@ fn facts_verdict(
 }
 
 /// With `lex_comments` off the syntax-aware differ owns the comment call, so the lexer's guess at it is skipped.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "a direct port of classify; every argument is a distinct input of the step"
-)]
 fn classify(
-    pred: &Patterns,
+    ctx: &HunkCtx<'_>,
     removed: &[String],
     added: &[String],
     next: &str,
     before: &[String],
-    lang: &Lang,
-    removed_pool: &Pool,
-    added_pool: &Pool,
-    lex_comments: bool,
 ) -> Option<Noise> {
+    let (pred, lang) = (ctx.pred, ctx.lang);
+    let lex_comments = ctx.facts.is_none();
     if lexer::format_only(pred, removed, added, next, lang) {
         return Some(Noise::Format);
     }
@@ -505,8 +495,8 @@ fn classify(
         .collect();
     let moved = !keys.is_empty()
         && keys.iter().all(|key_k| {
-            removed_pool.get(key_k).copied().unwrap_or(0)
-                == added_pool.get(key_k).copied().unwrap_or(0)
+            ctx.removed_pool.get(key_k).copied().unwrap_or(0)
+                == ctx.added_pool.get(key_k).copied().unwrap_or(0)
         });
 
     if moved

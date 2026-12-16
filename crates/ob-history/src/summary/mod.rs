@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 use crate::human::HumanStats;
 use crate::num::num;
 use crate::prices::{CostTotals, Prices, usage_cost};
-use crate::record::{Check, Claude, Record, Tokens, Usage};
+use crate::record::{Check, Claude, Record, Subagent, Tokens, Usage};
 
 mod tallies;
 mod usage_fold;
@@ -612,15 +612,9 @@ impl<'a> Folder<'a> {
         self.subs.len() - 1
     }
 
-    fn subagent(
-        &mut self,
-        agent: &'a str,
-        atype: Option<&'a str>,
-        usage: &Usage,
-        prices: Option<&Prices>,
-        end: f64,
-    ) {
-        let at = self.sub_row(agent, atype, end);
+    fn subagent(&mut self, rec: &'a Subagent, prices: Option<&Prices>) {
+        let (usage, atype) = (&rec.usage, rec.atype.as_deref());
+        let at = self.sub_row(&rec.agent, atype, rec.at);
         let cost = usage_cost(usage, prices);
         if let Some(row) = self.subs.get_mut(at) {
             row.usage = Some(usage.clone());
@@ -1021,7 +1015,7 @@ pub fn fold_rows(records: &[&Record], prices: Option<&Prices>) -> Folded {
         match rec {
             Record::Check(ch) => file.check(ch),
             Record::Subagent(rec) => {
-                file.subagent(&rec.agent, rec.atype.as_deref(), &rec.usage, prices, rec.at);
+                file.subagent(rec, prices);
             }
             Record::Usage(user) => file.usage(user.at, &user.usage, prices),
             Record::Claude(ch) => file.claude(ch),

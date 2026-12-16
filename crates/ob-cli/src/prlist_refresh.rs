@@ -84,6 +84,12 @@ pub struct Done {
 pub trait Gh: Sync {
     /// Run `cmd`, killing it after `limit`. None when the program cannot be started.
     fn run(&self, cmd: &[String], limit: Duration) -> Option<Done>;
+
+    /// The environment variable `key`, if it is set.
+    fn var(&self, key: &str) -> Option<String>;
+
+    /// Milliseconds since the epoch.
+    fn now(&self) -> i64;
 }
 
 /// Runs the command with this process's `PATH`, every call time-limited.
@@ -91,6 +97,18 @@ pub trait Gh: Sync {
 pub struct CommandGh;
 
 impl Gh for CommandGh {
+    fn var(&self, key: &str) -> Option<String> {
+        std::env::var(key).ok()
+    }
+
+    fn now(&self) -> i64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .and_then(|data| i64::try_from(data.as_millis()).ok())
+            .unwrap_or_default()
+    }
+
     fn run(&self, cmd: &[String], limit: Duration) -> Option<Done> {
         let (program, args) = cmd.split_first()?;
         let mut child = Command::new(program)
@@ -292,13 +310,8 @@ fn read_reviews(
 }
 
 /// `githubLogin`: who `gh` is signed in as, kept per account for an hour in `values.json`.
-fn github_login(
-    gh: &dyn Gh,
-    values: &Values,
-    vars: &dyn Fn(&str) -> Option<String>,
-    now: i64,
-) -> Result<String, Bad> {
-    let stamp = values.account_stamp(vars);
+fn github_login(gh: &dyn Gh, values: &Values, now: i64) -> Result<String, Bad> {
+    let stamp = values.account_stamp(&|key| gh.var(key));
     let cmd: Vec<String> = ["gh", "api", "user", "--jq", ".login"]
         .map(str::to_owned)
         .to_vec();
@@ -856,14 +869,7 @@ fn with_gates(env: &Env, cfg: &Config, rows: Vec<Value>) -> Result<Vec<Value>, B
 }
 
 /// `refreshPrList`: the cache to write, and what to log.
-fn refresh(
-    env: &Env,
-    gh: &dyn Gh,
-    vars: &dyn Fn(&str) -> Option<String>,
-    now: i64,
-    kind: Kind,
-    force: bool,
-) -> Result<String, Bad> {
+fn refresh(env: &Env, gh: &dyn Gh, now: i64, kind: Kind, force: bool) -> Result<String, Bad> {
     let cfg = config(env)?;
     let meta = env.meta();
     let path = meta.join(format!("prlist-{}.json", kind.name()));
@@ -901,13 +907,17 @@ fn refresh(
             if !kept.write(&notif_path) {
                 return Err(Bad::Unsupported);
             }
-            return store(env, &cfg, kind, stamped(old, now, None), now, Finish::Stand);
+            return store(env, &cfg, kind, Stored::stand(stamped(old, now, None), now));
         }
 
         // the server holds caches for the PRs the feed named: dropping them is a call to its socket, which TypeScript makes
         let named = matches!(answer, NotifAnswer::Changed { prs, .. } if !prs.is_empty());
 
-        if named && vars("OVERBRIDGE_NO_SERVER").is_none_or(|val| val.is_empty()) {
+        if named
+            && gh
+                .var("OVERBRIDGE_NO_SERVER")
+                .is_none_or(|val| val.is_empty())
+        {
             return Err(Bad::Unsupported);
         }
     }
@@ -915,7 +925,7 @@ fn refresh(
 
     let read = || -> Result<Obj, Bad> {
         let login = match kind {
-            Kind::Reviews => Some(github_login(gh, &values, vars, now)?),
+            Kind::Reviews => Some(github_login(gh, &values, now)?),
             Kind::Prs => None,
         };
         let probes = match &login {
@@ -965,14 +975,13 @@ fn refresh(
         }
     };
 
-    store(
-        env,
-        &cfg,
-        kind,
+    let stored = Stored {
         cache,
         now,
-        Finish::Read(notif.map(|(_, kept)| kept)),
-    )
+        after: Finish::Read(notif.map(|(_, kept)| kept)),
+    };
+
+    store(env, &cfg, kind, stored)
 }
 
 /// The rows of a full read: the reviews of `login`, else the viewer's own PRs, each in pages sized from its probe.
@@ -1032,15 +1041,28 @@ fn within(elapsed: i64, limit: f64) -> bool {
     (elapsed as f64) < limit
 }
 
-/// Write the cache with its CI gates applied, then (after a read) the notification state, and say what to log.
-fn store(
-    env: &Env,
-    cfg: &Config,
-    kind: Kind,
-    mut cache: Obj,
+/// What `store` writes: the cache, when it was read, and what follows it.
+struct Stored {
+    cache: Obj,
     now: i64,
     after: Finish,
-) -> Result<String, Bad> {
+}
+
+impl Stored {
+    /// `cache` as it stands, read at `now`: nothing follows it.
+    const fn stand(cache: Obj, now: i64) -> Self {
+        Self {
+            cache,
+            now,
+            after: Finish::Stand,
+        }
+    }
+}
+
+/// Write the cache with its CI gates applied, then (after a read) the notification state, and say what to log.
+fn store(env: &Env, cfg: &Config, kind: Kind, stored: Stored) -> Result<String, Bad> {
+    let (now, after) = (stored.now, stored.after);
+    let mut cache = stored.cache;
     let meta = env.meta();
     let path = meta.join(format!("prlist-{}.json", kind.name()));
     let notif_path = meta.join("notif-probe.json");
@@ -1100,16 +1122,10 @@ fn store(
     ))
 }
 
-/// `overbridge prs refresh [--force]` and `reviews refresh [--force]` with the process boundary, the environment and the clock injected.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the process boundary, environment and clock are injected one by one"
-)]
+/// `overbridge prs refresh [--force]` and `reviews refresh [--force]` with the process boundary, the environment and the clock injected through `gh`.
 pub fn run_with(
     env: &Env,
     gh: &dyn Gh,
-    vars: &dyn Fn(&str) -> Option<String>,
-    now: &dyn Fn() -> i64,
     kind: Kind,
     args: &[&str],
     log: &mut dyn FnMut(&str),
@@ -1120,7 +1136,7 @@ pub fn run_with(
         _ => return Exit::Fallback,
     };
 
-    match refresh(env, gh, vars, now(), kind, force) {
+    match refresh(env, gh, gh.now(), kind, force) {
         Ok(line) => {
             log(&line);
 
@@ -1132,23 +1148,7 @@ pub fn run_with(
 
 /// `overbridge prs refresh` and `reviews refresh`.
 pub fn run(env: &Env, kind: Kind, args: &[&str], log: &mut dyn FnMut(&str)) -> Exit {
-    let now = || {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()
-            .and_then(|data| i64::try_from(data.as_millis()).ok())
-            .unwrap_or_default()
-    };
-
-    run_with(
-        env,
-        &CommandGh,
-        &|key_k| std::env::var(key_k).ok(),
-        &now,
-        kind,
-        args,
-        log,
-    )
+    run_with(env, &CommandGh, kind, args, log)
 }
 
 #[cfg(test)]

@@ -147,7 +147,7 @@ fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
 
     let record = args.iter().any(|arg| arg == "--record");
     let outcome = with_ports(env, home, |ports| {
-        ob_hook::guard::run_guard(env, &text, record, &var, "", ports, &mut timer)
+        ob_hook::guard::run_guard(env, &text, record, &var, (ports, &mut timer))
     });
 
     if answered.swap(true, Ordering::SeqCst) {

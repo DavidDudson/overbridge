@@ -308,8 +308,17 @@ fn load_queues(
 
         let owner = crate::repos::owner_of(env, &layers, name)?;
 
-        if let Some(config) =
-            committed(git, &bare, &branch, name, &layers, owner.as_deref()).ok()?
+        if let Some(config) = committed(
+            git,
+            &Head {
+                bare: &bare,
+                branch: &branch,
+                name,
+            },
+            &layers,
+            owner.as_deref(),
+        )
+        .ok()?
         {
             out.insert(name.clone(), config);
         }
@@ -321,15 +330,21 @@ fn load_queues(
 /// TypeScript must judge this config.
 struct Deferred;
 
+/// A repo's bare clone, the branch whose committed config is read and the repo's name.
+struct Head<'a> {
+    bare: &'a Path,
+    branch: &'a str,
+    name: &'a str,
+}
+
 /// `committedConfig`: Ok(None) is a config that does not load (no class).
 fn committed(
     git: &dyn Git,
-    bare: &Path,
-    branch: &str,
-    name: &str,
+    head: &Head<'_>,
     layers: &RootLayers,
     owner: Option<&str>,
 ) -> Result<Option<Value>, Deferred> {
+    let Head { bare, branch, name } = *head;
     let file = format!("{name}:overbridge.yml");
     let raw = match git.show(bare, &format!("origin/{branch}:overbridge.yml")) {
         Some(text) => match parse_yaml(&text, &file) {

@@ -20,7 +20,7 @@ use ob_checkq::command::{chain_refusal, path_exists, with_local_bin};
 use ob_checkq::estimate::{estimate_for, read_estimates, record_run_time};
 use ob_checkq::gate::{GateSettings, skips_queue};
 use ob_checkq::pass::{
-    Failure, ReplayScope, Worktree, failed_on, failure_kind, failure_marker, passed_on,
+    Failure, Pass, ReplayScope, Worktree, failed_on, failure_kind, failure_marker, passed_on,
     read_failures, read_passes, reads_a_ref, record_failure, record_pass, ref_stamp, replay_line,
     replayable_failure, should_record, worktree_inputs_stamp,
 };
@@ -478,8 +478,12 @@ fn plan(
         &target.repo,
         &target.dir,
         target.shell_spec().as_ref(),
-        &local,
-        &target.cwd,
+        ShellInvocation {
+            cmd: local,
+            cwd: target.cwd.clone(),
+            env: Vec::new(),
+            stdout: None,
+        },
         &deps,
     );
     for line in warnings.0.take() {
@@ -1164,21 +1168,28 @@ fn queued_with(
     })
 }
 
+/// Where a run's pass and failure records live: the meta folder, the plan, and the repo-relative folder it ran from.
+#[derive(Clone, Copy)]
+struct Stored<'a> {
+    meta: &'a Path,
+    plan: &'a Plan,
+    pass_dir: &'a str,
+}
+
 /// `replay` of `checkOnce`: the exit code of a check that already passed, or failed, on exactly this content.
 #[expect(clippy::cast_precision_loss, reason = "epoch ms fit f64 exactly")]
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the process boundary, environment and clock are injected one by one"
-)]
 fn replay(
-    meta: &Path,
-    plan: &Plan,
+    stored: &Stored<'_>,
     stamp: Option<&str>,
-    pass_dir: &str,
     scope: ReplayScope,
     failures_since_ms: f64,
     log: &mut dyn FnMut(&str),
 ) -> Option<i32> {
+    let Stored {
+        meta,
+        plan,
+        pass_dir,
+    } = *stored;
     let (repo, command) = (&plan.target.repo, &plan.command);
     let stamp = stamp?;
 
@@ -1192,7 +1203,16 @@ fn replay(
     }
     let now = system_clock_ms() as f64;
     let failures = read_failures(meta);
-    let cached = failed_on(&failures, repo, command, stamp, pass_dir, now)?;
+    let cached = failed_on(
+        &failures,
+        repo,
+        command,
+        &Pass {
+            tree: stamp.to_owned(),
+            at_ms: now,
+        },
+        pass_dir,
+    )?;
 
     if cached.at_ms < failures_since_ms {
         return None;
@@ -1217,20 +1237,22 @@ fn replay(
 
 /// Record what a finished run says about its stamp: a pass, a failure to replay, or that an older failure no longer stands.
 #[expect(clippy::cast_precision_loss, reason = "epoch ms fit f64 exactly")]
-fn record_outcome(
-    meta: &Path,
-    plan: &Plan,
-    stamp: &str,
-    after: Option<&str>,
-    pass_dir: &str,
-    out: &Outcome,
-) {
+fn record_outcome(stored: &Stored<'_>, stamp: &str, after: Option<&str>, out: &Outcome) {
+    let Stored {
+        meta,
+        plan,
+        pass_dir,
+    } = *stored;
     let (repo, command) = (&plan.target.repo, &plan.command);
     let code = i64::from(out.code);
     let now = system_clock_ms() as f64;
 
     if should_record(code, Some(stamp), after) {
-        record_pass(meta, repo, command, stamp, now, pass_dir);
+        let pass = Pass {
+            tree: stamp.to_owned(),
+            at_ms: now,
+        };
+        record_pass(meta, repo, command, pass, pass_dir);
         record_failure(meta, repo, command, None, pass_dir);
     } else if after == Some(stamp) && replayable_failure(code, &out.tail) {
         let failure = Failure {
@@ -1315,7 +1337,13 @@ fn finish(
     let scope = replay_scope(&stamper);
     let since = if parsed.fresh { f64::INFINITY } else { 0.0 };
 
-    if let Some(code) = replay(&meta, plan, stamp.as_deref(), &pass_dir, scope, since, log) {
+    let stored = Stored {
+        meta: &meta,
+        plan,
+        pass_dir: &pass_dir,
+    };
+
+    if let Some(code) = replay(&stored, stamp.as_deref(), scope, since, log) {
         return Ok(code);
     }
     let view = has_view(parsed);
@@ -1337,7 +1365,7 @@ fn finish(
     let after = stamp.as_deref().and_then(|_| stamper.current());
 
     if let Some(st) = stamp.as_deref() {
-        record_outcome(&meta, plan, st, after.as_deref(), &pass_dir, &outcome);
+        record_outcome(&stored, st, after.as_deref(), &outcome);
     }
 
     if view {
@@ -1402,174 +1430,5 @@ fn output_is_piped(vars: &dyn Fn(&str) -> Option<String>) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use pretty_assertions::assert_eq;
-    use rstest::rstest;
-
-    use super::*;
-
-    fn words(text: &str) -> Vec<String> {
-        text.split_whitespace().map(str::to_owned).collect()
-    }
-
-    #[rstest]
-    #[case("nx run web:test", true)]
-    #[case("nx graph", false)]
-    #[case("nx show projects", false)]
-    #[case("nx", true)]
-    #[case("tsc --noEmit", true)]
-    #[case("tsc --version", false)]
-    #[case("vitest run a.ts", true)]
-    #[case("bun test", true)]
-    #[case("pnpm test", true)]
-    #[case("pnpm test:unit", true)]
-    #[case("pnpm dev", false)]
-    #[case("echo hi", false)]
-    #[case("sh -c vitest", true)]
-    fn knows_heavy_commands(#[case] command: &str, #[case] heavy: bool) {
-        assert_eq!(is_heavy(&words(command)), heavy, "{command}");
-    }
-
-    #[rstest]
-    #[case(
-        "npx vitest",
-        Some(
-            "`npx` downloads and runs unpinned code: use a tool that is already installed (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."
-        )
-    )]
-    #[case(
-        "pnpm dlx tsc",
-        Some(
-            "`pnpm dlx` downloads and runs unpinned code: use a tool that is already installed (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user."
-        )
-    )]
-    #[case("vitest run", None)]
-    fn bans_package_runners(#[case] command: &str, #[case] want: Option<&str>) {
-        assert_eq!(runner_refusal(command).as_deref(), want);
-    }
-
-    fn vars(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
-        let map: HashMap<String, String> = pairs
-            .iter()
-            .map(|(kind, val)| ((*kind).to_owned(), (*val).to_owned()))
-            .collect();
-
-        move |kind| map.get(kind).cloned()
-    }
-
-    fn pairs(env: &[(String, String)]) -> Vec<(&str, &str)> {
-        env.iter()
-            .map(|(kind, val)| (kind.as_str(), val.as_str()))
-            .collect()
-    }
-
-    const CAPS: Caps = Caps {
-        threads: 2,
-        heavy_threads: 1,
-        heavy_memory_mb: 4096,
-    };
-
-    #[expect(
-        clippy::fn_params_excessive_bools,
-        reason = "a test builder: each flag is one independent fact"
-    )]
-    fn who(heavy: bool, review: bool) -> Who<'static> {
-        Who {
-            ws: "w",
-            repo: "app",
-            review,
-            heavy,
-        }
-    }
-
-    #[test]
-    fn caps_every_tool_and_shares_one_nx_cache_per_repo() {
-        let env = check_env(&CAPS, &who(false, false), Path::new("/m"), &vars(&[]));
-
-        assert_eq!(
-            pairs(&env),
-            vec![
-                ("NX_DAEMON", "false"),
-                ("NX_PARALLEL", "2"),
-                ("NG_BUILD_MAX_WORKERS", "2"),
-                ("GOMAXPROCS", "2"),
-                ("UV_THREADPOOL_SIZE", "2"),
-                ("VITEST_MAX_WORKERS", "2"),
-                ("NX_CACHE_DIRECTORY", "/m/nx-cache/app"),
-            ]
-        );
-    }
-
-    #[test]
-    fn a_review_workspace_gets_its_own_cache_and_a_heavy_run_its_own_width_and_memory() {
-        let env = check_env(
-            &CAPS,
-            &who(true, true),
-            Path::new("/m"),
-            &vars(&[("NODE_OPTIONS", "--trace-warnings")]),
-        );
-
-        assert_eq!(
-            pairs(&env),
-            vec![
-                ("NX_DAEMON", "false"),
-                ("NX_PARALLEL", "1"),
-                ("NG_BUILD_MAX_WORKERS", "1"),
-                ("GOMAXPROCS", "1"),
-                ("UV_THREADPOOL_SIZE", "1"),
-                ("VITEST_MAX_WORKERS", "1"),
-                ("NX_CACHE_DIRECTORY", "/m/nx-cache/app/w"),
-                ("NODE_OPTIONS", "--trace-warnings --max-old-space-size=4096"),
-            ]
-        );
-    }
-
-    #[test]
-    fn an_exported_cache_stays_and_zero_threads_adds_only_memory() {
-        let kept = check_env(
-            &CAPS,
-            &who(false, false),
-            Path::new("/m"),
-            &vars(&[("NX_CACHE_DIRECTORY", "/mine")]),
-        );
-        let zero = Caps {
-            threads: 0,
-            heavy_threads: 0,
-            ..CAPS
-        };
-        let heavy = check_env(&zero, &who(true, false), Path::new("/m"), &vars(&[]));
-        let own = check_env(
-            &CAPS,
-            &who(true, false),
-            Path::new("/m"),
-            &vars(&[("NODE_OPTIONS", "--max-old-space-size=100")]),
-        );
-
-        assert!(
-            !pairs(&kept)
-                .iter()
-                .any(|(kind, _)| *kind == "NX_CACHE_DIRECTORY")
-        );
-        assert_eq!(
-            pairs(&heavy),
-            vec![("NODE_OPTIONS", "--max-old-space-size=4096")]
-        );
-        assert!(!pairs(&own).iter().any(|(kind, _)| *kind == "NODE_OPTIONS"));
-    }
-
-    #[test]
-    fn waits_convert_to_the_records_unsigned_form() {
-        let waits = queue::WaitsMs::from([
-            (queue::WaitCause::Parallel, 1_500),
-            (queue::WaitCause::Queue, 20),
-            (queue::WaitCause::Cpu, 0),
-            (queue::WaitCause::Load, -5),
-        ]);
-        let want = record::WaitsMs::from([
-            (record::WaitCause::Queue, 20),
-            (record::WaitCause::Parallel, 1_500),
-        ]);
-
-        assert_eq!(record_waits(&waits), want);
-    }
-}
+#[path = "flow_tests.rs"]
+mod tests;

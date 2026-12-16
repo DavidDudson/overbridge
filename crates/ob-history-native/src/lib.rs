@@ -131,6 +131,13 @@ struct Claimed {
     removing: Option<Value>,
 }
 
+/// How links reach outside the files: `slug` reads `owner/name` of a worktree's remote, and `gh`, when given, runs `gh` for the PR lookups.
+#[derive(Clone, Copy)]
+pub(crate) struct Lookup<'a> {
+    pub(crate) slug: &'a dyn Fn(&Path) -> Option<String>,
+    pub(crate) gh: Option<Gh<'a>>,
+}
+
 /// The links of each workspace `--by prs` reads (`ws`, or every workspace with history): a workspace claimed in
 /// `state.json` has its links built from the claims, the top cache and the repo's git remote, any other the saved
 /// snapshot. None when a claimed workspace's links cannot be built exactly as the TypeScript does.
@@ -138,10 +145,10 @@ fn links_of(
     meta: &Path,
     ws: Option<&str>,
     now: f64,
-    slug: &dyn Fn(&Path) -> Option<String>,
-    gh: Option<Gh<'_>>,
+    lookup: Lookup<'_>,
     keep: bool,
 ) -> Option<Vec<(String, Value)>> {
+    let Lookup { slug, gh } = lookup;
     let state: Option<State> = match std::fs::read_to_string(meta.join("state.json")) {
         Ok(text) => Some(serde_json::from_str(&text).ok()?),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
@@ -369,7 +376,16 @@ fn pr_links(
     probe: &Probe<'_>,
 ) -> Option<Vec<(String, Value)>> {
     if opts.by.as_deref() == Some("prs") && !opts.idle {
-        links_of(meta, opts.ws.as_deref(), now, probe.slug, None, false)
+        links_of(
+            meta,
+            opts.ws.as_deref(),
+            now,
+            Lookup {
+                slug: probe.slug,
+                gh: None,
+            },
+            false,
+        )
     } else {
         Some(Vec::new())
     }

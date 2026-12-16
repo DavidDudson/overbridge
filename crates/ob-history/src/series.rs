@@ -605,16 +605,23 @@ impl Which {
     }
 }
 
+/// The working hours of a limits window and the local zone they are taken in.
+#[derive(Clone, Copy)]
+struct Zone<'a> {
+    hours: Option<&'a Hours>,
+    offset_min: f64,
+}
+
 /// `foldLimit`: one window of the limits samples in [from, to]; none when none carries it.
 fn fold_limit(
     records: &[LimitSample],
     which: Which,
     range: (f64, f64),
     max_gap_ms: f64,
-    hours: Option<&Hours>,
-    offset_min: f64,
+    zone: Zone<'_>,
 ) -> Option<Value> {
     let (from, to) = range;
+    let Zone { hours, offset_min } = zone;
     let idx = in_window(records, |row| which.point(row).is_some(), from, to);
     let rows = pick(records, &idx);
     let last_row = *rows.last()?;
@@ -703,7 +710,11 @@ pub(crate) fn export_limit(
     } else {
         Which::FiveHour
     };
-    fold_limit(&series.limits, which, (from, to), gap_ms, None, 0.0)
+    let zone = Zone {
+        hours: None,
+        offset_min: 0.0,
+    };
+    fold_limit(&series.limits, which, (from, to), gap_ms, zone)
 }
 
 /// `limitsView` (always present, as the TypeScript builds it); `working_hours` is the deps file's object, taken in UTC.
@@ -715,19 +726,19 @@ pub fn limits_view(
     gap_ms: f64,
     working_hours: Option<&Value>,
 ) -> Value {
-    limits_view_at(series, from, to, gap_ms, working_hours, 0.0)
+    limits_view_at(series, (from, to), gap_ms, working_hours, 0.0)
 }
 
 /// `limits_view` with working days taken in the local zone `utc_offset_minutes` from UTC.
 #[must_use]
 pub fn limits_view_at(
     series: &Series,
-    from: f64,
-    to: f64,
+    range: (f64, f64),
     gap_ms: f64,
     working_hours: Option<&Value>,
     utc_offset_minutes: f64,
 ) -> Value {
+    let (from, to) = range;
     let hours: Option<Hours> = working_hours.and_then(|val| Hours::deserialize(val).ok());
     let origin = if from > 0.0 {
         from
@@ -740,8 +751,10 @@ pub fn limits_view_at(
             window,
             (from, to),
             gap_ms,
-            hours.as_ref(),
-            utc_offset_minutes,
+            Zone {
+                hours: hours.as_ref(),
+                offset_min: utc_offset_minutes,
+            },
         )
     };
     let cells = |window: Which| {
@@ -793,7 +806,16 @@ mod tests {
 
     fn stat(rows: &[LimitSample]) -> Option<Value> {
         let to = rows.last().map_or(0.0, |row| row.at);
-        fold_limit(rows, Which::FiveHour, (0.0, to), 1e9, None, 0.0)
+        fold_limit(
+            rows,
+            Which::FiveHour,
+            (0.0, to),
+            1e9,
+            Zone {
+                hours: None,
+                offset_min: 0.0,
+            },
+        )
     }
 
     #[test]

@@ -87,12 +87,13 @@ fn is_done(status: &EnvStatus) -> bool {
 /// What one tick should do, from the request list and the state. An environment being removed or iceboxed counts as none.
 pub fn review_plan(
     read: &ReviewRows,
-    state: &State,
-    config: &ReviewEnvConfig,
+    tick: &ReviewTick<'_>,
     repo_of: impl Fn(&str) -> Option<String>,
-    now: u64,
     alive: &impl Fn(u64) -> bool,
 ) -> ReviewPlan {
+    let ReviewTick {
+        state, config, now, ..
+    } = *tick;
     let mut plan = ReviewPlan::default();
     if !config.enabled {
         return plan;
@@ -249,7 +250,7 @@ pub fn review_tick(
     let Some(read) = tick.rows.filter(|_| tick.config.enabled) else {
         return report;
     };
-    let plan = review_plan(read, tick.state, tick.config, repo_of, tick.now, alive);
+    let plan = review_plan(read, tick, repo_of, alive);
 
     for open in &plan.open {
         match port.open(open, &review_prompt(&open.row.url)) {
@@ -368,10 +369,13 @@ mod tests {
     ) -> ReviewPlan {
         review_plan(
             &ReviewRows { rows, complete },
-            snapshot,
-            cfg,
+            &ReviewTick {
+                config: cfg,
+                state: snapshot,
+                rows: None,
+                now: NOW,
+            },
             repo_of,
-            NOW,
             &|_| true,
         )
     }

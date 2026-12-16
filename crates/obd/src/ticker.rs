@@ -96,10 +96,12 @@ impl TickDeps for SystemDeps {
             (PassName::Reclaim, Some(procs)) => reclaim_run::run_reported(
                 &self.root,
                 &self.meta,
-                &self.rt,
-                procs,
-                self.taken.as_ref(),
-                now_ms(),
+                &reclaim_run::RunTick {
+                    rt: &self.rt,
+                    procs,
+                    taken: self.taken.as_ref(),
+                    now: now_ms(),
+                },
                 false,
             )
             .map(|_report| ()),

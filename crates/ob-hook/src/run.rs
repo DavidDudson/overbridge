@@ -14,7 +14,7 @@ use crate::history::{
     MAX_FILE_BYTES, append_trim, claude_record, enrich, is_not_found_error, store_file,
 };
 use crate::missing_path::{RealFs, missing_read, scope_for};
-use crate::prompt::{clear_seen, goal_of, record_human_input, record_watch_turn};
+use crate::prompt::{Typed, clear_seen, goal_of, record_human_input, record_watch_turn};
 use crate::read_nudge::{FileStore, cd_advice, read_advice_for};
 use crate::refresh::{cache_stale, claim};
 use crate::repl_chain::chain_advice_for;
@@ -22,7 +22,8 @@ use crate::session::{
     clear_subagent, clear_subagents, continuing_end, mark_compact, mark_subagent, subagent_record,
 };
 use crate::state::{
-    Activity, Goal, State, activity_action, next_state, read_state, record_state, waiting_tool,
+    Activity, Goal, Stamp, State, activity_action, next_state, read_state, record_state,
+    waiting_tool,
 };
 use crate::stop::{
     ASK_TOOL_REASON, COMPACT_RESTART_REASON, asked_in_text, take_compact_restart,
@@ -33,6 +34,17 @@ use crate::util::str_field;
 use crate::zero_comments::zero_comments_advice;
 use crate::{edits, origin, tooling, turn};
 use ob_shellview::shell_view;
+
+/// One hook call: who it is for and what arrived.
+#[derive(Clone, Copy)]
+struct Hook<'a> {
+    env: &'a Env,
+    meta: &'a Path,
+    ws: &'a str,
+    event: &'a str,
+    input: &'a Value,
+    now: u64,
+}
 
 /// What the hook needs from outside the process; tests pass fakes.
 pub struct Ports<'a> {
@@ -125,7 +137,17 @@ fn scope(env: &Env, ws: &str, input: &Value) -> crate::missing_path::PathScope {
     )
 }
 
-fn history(env: &Env, meta: &Path, ws: &str, event: &str, input: &Value, now: u64) {
+fn history(call: &Hook<'_>) {
+    let Hook {
+        env,
+        meta,
+        ws,
+        event,
+        input,
+        now,
+        ..
+    } = *call;
+
     if let Some(mut record) = claude_record(input, now) {
         enrich(&mut record, input, &|| scope(env, ws, input));
         drop(append_trim(
@@ -208,7 +230,17 @@ fn bash_advice(env: &Env, meta: &Path, ws: &str, input: &Value, now: u64) -> Opt
 }
 
 /// Every piece of advice a call earns, in the order TypeScript gives it.
-fn advice(env: &Env, meta: &Path, ws: &str, event: &str, input: &Value, now: u64) -> Option<Reply> {
+fn advice(call: &Hook<'_>) -> Option<Reply> {
+    let Hook {
+        env,
+        meta,
+        ws,
+        event,
+        input,
+        now,
+        ..
+    } = *call;
+
     let named = env.name.is_some();
     let tool = str_field(input, "tool_name");
     let mut reply: Option<Reply> = None;
@@ -264,19 +296,16 @@ fn advice(env: &Env, meta: &Path, ws: &str, event: &str, input: &Value, now: u64
     reply
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the process boundary, environment and clock are injected one by one"
-)]
-fn bookkeeping(
-    env: &Env,
-    meta: &Path,
-    ws: &str,
-    event: &str,
-    input: &Value,
-    ports: &Ports<'_>,
-    timer: &mut Timer,
-) {
+fn bookkeeping(call: &Hook<'_>, ports: &Ports<'_>, timer: &mut Timer) {
+    let Hook {
+        env,
+        meta,
+        ws,
+        event,
+        input,
+        ..
+    } = *call;
+
     let tool = str_field(input, "tool_name");
     let command = str_field(input.get("tool_input").unwrap_or(&Value::Null), "command");
     let id = str_field(input, "tool_use_id").unwrap_or("");
@@ -290,17 +319,16 @@ fn bookkeeping(
         tooling::clear_all(meta, ws);
     }
 
-    drop(turn::record(
-        meta,
-        ws,
-        event,
+    let received = turn::Event {
+        name: event,
         tool,
-        str_field(input, "source"),
-        (ports.now)(),
-    ));
+        source: str_field(input, "source"),
+    };
+
+    drop(turn::record(meta, ws, &received, (ports.now)()));
 
     match event {
-        "UserPromptSubmit" => prompt_bookkeeping(env, meta, ws, input, ports, timer),
+        "UserPromptSubmit" => prompt_bookkeeping(call, ports, timer),
         "Stop" if !stop_hook_active(input) => close_turn(env, meta, ws, timer),
         "PostToolUse" => post_tool_bookkeeping(env, meta, ws, input, (timer, ports)),
         _ => {}
@@ -380,14 +408,15 @@ fn track_subagents(meta: &Path, ws: &str, event: &str, input: &Value) {
 }
 
 /// What a prompt starts: the turn's start trees, the zero-comments memory, the watch marker and the typed text.
-fn prompt_bookkeeping(
-    env: &Env,
-    meta: &Path,
-    ws: &str,
-    input: &Value,
-    ports: &Ports<'_>,
-    timer: &mut Timer,
-) {
+fn prompt_bookkeeping(call: &Hook<'_>, ports: &Ports<'_>, timer: &mut Timer) {
+    let Hook {
+        env,
+        meta,
+        ws,
+        input,
+        ..
+    } = *call;
+
     let prompt = str_field(input, "prompt");
     let now = (ports.now)();
     let named = env.name.is_some();
@@ -397,8 +426,7 @@ fn prompt_bookkeeping(
             meta,
             &env.root.join(ws),
             ws,
-            i64::try_from(now).unwrap_or(i64::MAX),
-            prompt,
+            (i64::try_from(now).unwrap_or(i64::MAX), prompt),
             &ob_turn::snapshot::Options::from_env(),
         ));
     });
@@ -414,23 +442,27 @@ fn prompt_bookkeeping(
             drop(record_human_input(
                 meta,
                 ws,
-                prompt,
-                str_field(input, "session_id"),
-                now,
-                env.human_text,
+                &Typed {
+                    prompt,
+                    session: str_field(input, "session_id"),
+                    at: now,
+                    keep: env.human_text,
+                },
             ));
         });
     }
 }
 
-fn state(
-    meta: &Path,
-    ws: &str,
-    event: &str,
-    input: &Value,
-    now: u64,
-    (timer, ports): (&mut Timer, &Ports<'_>),
-) {
+fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
+    let Hook {
+        meta,
+        ws,
+        event,
+        input,
+        now,
+        ..
+    } = *call;
+
     let current = if matches!(event, "Notification" | "PreToolUse") {
         read_state(meta, ws, now)
     } else {
@@ -459,12 +491,14 @@ fn state(
         drop(record_state(
             meta,
             ws,
-            next,
-            now,
-            (next == State::End)
-                .then(|| str_field(input, "reason"))
-                .flatten(),
-            tool.as_deref(),
+            &Stamp {
+                state: next,
+                now,
+                end_reason: (next == State::End)
+                    .then(|| str_field(input, "reason"))
+                    .flatten(),
+                tool: tool.as_deref(),
+            },
             &Activity {
                 goal: goal.as_ref(),
                 action: action.as_ref(),
@@ -480,14 +514,17 @@ fn stop_hook_active(input: &Value) -> bool {
 
 /// A `Stop` the hook sends back: right after an automatic compaction, or after a turn that ended on a plain-text question. Either
 /// way the agent is busy again, and nothing else is recorded (`recordHook` returns here).
-fn stop_block(
-    env: &Env,
-    meta: &Path,
-    ws: &str,
-    event: &str,
-    input: &Value,
-    now: u64,
-) -> Option<Reply> {
+fn stop_block(call: &Hook<'_>) -> Option<Reply> {
+    let Hook {
+        env,
+        meta,
+        ws,
+        event,
+        input,
+        now,
+        ..
+    } = *call;
+
     if event != "Stop" || stop_hook_active(input) {
         return None;
     }
@@ -507,10 +544,12 @@ fn stop_block(
     drop(record_state(
         meta,
         ws,
-        State::Busy,
-        now,
-        None,
-        None,
+        &Stamp {
+            state: State::Busy,
+            now,
+            end_reason: None,
+            tool: None,
+        },
         &Activity::default(),
     ));
 
@@ -524,6 +563,14 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
     let meta = env.meta();
     let event = str_field(input, "hook_event_name").unwrap_or("");
     let now = (ports.now)();
+    let call = Hook {
+        env,
+        meta: &meta,
+        ws,
+        event,
+        input,
+        now,
+    };
 
     timer.payload(Some(event), str_field(input, "tool_name"));
 
@@ -533,7 +580,7 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
         drop(fs::remove_file(compact_marker(&meta, ws)));
     }
 
-    if let Some(reply) = stop_block(env, &meta, ws, event, input, now) {
+    if let Some(reply) = stop_block(&call) {
         if env.timing {
             timing::append(&meta, ws, &timer.finish((ports.now)()));
         }
@@ -541,12 +588,12 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
         return Some(reply);
     }
 
-    timer.run("history", || history(env, &meta, ws, event, input, now));
-    bookkeeping(env, &meta, ws, event, input, ports, timer);
+    timer.run("history", || history(&call));
+    bookkeeping(&call, ports, timer);
 
-    let reply = advice(env, &meta, ws, event, input, now);
+    let reply = advice(&call);
 
-    state(&meta, ws, event, input, now, (timer, ports));
+    state(&call, (timer, ports));
 
     if let Some(name) = env.name.as_deref()
         && cache_stale(&meta, name, (ports.now)())

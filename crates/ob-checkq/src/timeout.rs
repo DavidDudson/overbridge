@@ -135,50 +135,51 @@ mod tests {
     }
 
     #[rstest]
-    #[case::default("vitest run a.ts", false, None, 0.0, 300, TimeoutSource::Default)]
-    #[case::heavy("nx build", true, None, 0.0, 900, TimeoutSource::Heavy)]
+    #[case::default("vitest run a.ts", false, None, 0.0, (300, TimeoutSource::Default))]
+    #[case::heavy("nx build", true, None, 0.0, (900, TimeoutSource::Heavy))]
     #[case::rule_wins_over_heavy(
         "nx e2e app",
         true,
         Some(900_000.0),
         2.0,
-        1200,
-        TimeoutSource::Rule
+        (1200,
+        TimeoutSource::Rule)
     )]
-    #[case::adaptive("nx build", false, Some(400_000.0), 2.0, 800, TimeoutSource::Adaptive)]
+    #[case::adaptive("nx build", false, Some(400_000.0), 2.0, (800, TimeoutSource::Adaptive))]
     #[case::adaptive_rounds_up(
         "nx build",
         false,
         Some(200_500.0),
         2.0,
-        401,
-        TimeoutSource::Adaptive
+        (401,
+        TimeoutSource::Adaptive)
     )]
     #[case::adaptive_capped(
         "nx build",
         false,
         Some(1_500_000.0),
         2.0,
-        1800,
-        TimeoutSource::Adaptive
+        (1800,
+        TimeoutSource::Adaptive)
     )]
     #[case::fast_run_keeps_base(
         "nx build",
         false,
         Some(10_000.0),
         2.0,
-        300,
-        TimeoutSource::Default
+        (300,
+        TimeoutSource::Default)
     )]
-    #[case::headroom_off("nx build", false, Some(400_000.0), 0.0, 300, TimeoutSource::Default)]
+    #[case::headroom_off("nx build", false, Some(400_000.0), 0.0, (300, TimeoutSource::Default))]
     fn limit(
         #[case] command: &str,
         #[case] heavy: bool,
         #[case] run_ms: Option<f64>,
         #[case] headroom: f64,
-        #[case] seconds: u64,
-        #[case] source: TimeoutSource,
+        #[case] expected: (u64, TimeoutSource),
     ) {
+        let (seconds, source) = expected;
+
         assert_eq!(
             timeout_for(&settings(headroom), command, heavy, run_ms),
             TimeoutLimit { seconds, source }

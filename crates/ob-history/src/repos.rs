@@ -273,14 +273,18 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn check(
-        at: f64,
-        repo: &str,
-        command: &str,
-        group: Option<&str>,
-        exit: f64,
-        killed: bool,
-    ) -> Record {
+    /// How a check ended.
+    #[derive(Clone, Copy)]
+    enum Ended {
+        Exit(f64),
+        Killed,
+    }
+
+    fn check(at: f64, repo: &str, command: &str, group: Option<&str>, ended: Ended) -> Record {
+        let (exit, killed) = match ended {
+            Ended::Exit(code) => (code, false),
+            Ended::Killed => (1.0, true),
+        };
         let value = json!({"kind":"check","at":at,"repo":repo,"command":command,"group":group,"cls":"test",
             "queuedMs":1,"runMs":10,"exit":exit,"killed":killed});
         serde_json::from_value(value).unwrap()
@@ -289,11 +293,11 @@ mod tests {
     #[test]
     fn killed_runs_do_not_fail_and_fulls_are_newest_first_capped_at_three() {
         let history = [
-            check(4.0, "r", "d", Some("g"), 1.0, true),
-            check(1.0, "r", "a", Some("g"), 1.0, false),
-            check(2.0, "r", "b", Some("g"), 0.0, false),
-            check(3.0, "r", "c", Some("g"), 0.0, false),
-            check(5.0, "r", "b", Some("g"), 0.0, false),
+            check(4.0, "r", "d", Some("g"), Ended::Killed),
+            check(1.0, "r", "a", Some("g"), Ended::Exit(1.0)),
+            check(2.0, "r", "b", Some("g"), Ended::Exit(0.0)),
+            check(3.0, "r", "c", Some("g"), Ended::Exit(0.0)),
+            check(5.0, "r", "b", Some("g"), Ended::Exit(0.0)),
         ];
         let refs: Vec<&Record> = history.iter().collect();
         let got = summarize(&refs);
@@ -318,7 +322,7 @@ mod tests {
 
     #[test]
     fn no_group_falls_back_to_the_command() {
-        let history = [check(1.0, "r", "just x", None, 0.0, false)];
+        let history = [check(1.0, "r", "just x", None, Ended::Exit(0.0))];
         let refs: Vec<&Record> = history.iter().collect();
         assert_eq!(
             summarize(&refs)[0]["groups"]["just x"]["cls"],

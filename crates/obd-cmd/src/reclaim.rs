@@ -113,11 +113,13 @@ fn apply(env: &Env, now_ms: u64, mode: Mode) -> Result<String, PassError> {
     let report = reclaim_run::run_reported(
         &env.root,
         &env.meta(),
-        runtime.handle(),
-        &procs,
-        None,
-        // the clock is whole milliseconds, well inside what a float holds exactly
-        now_ms.to_string().parse().unwrap_or(0.0),
+        &reclaim_run::RunTick {
+            rt: runtime.handle(),
+            procs: &procs,
+            taken: None,
+            // the clock is whole milliseconds, well inside what a float holds exactly
+            now: now_ms.to_string().parse().unwrap_or(0.0),
+        },
         mode.dry_run,
     )?;
     Ok(describe(&report, mode))

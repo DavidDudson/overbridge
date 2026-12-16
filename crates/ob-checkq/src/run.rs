@@ -433,6 +433,7 @@ pub fn run_held(
     let mut watch = RunWatch {
         sample: None,
         sampled_ms: started,
+        started_ms: started,
     };
     let mut verdict = None;
     let status = loop {
@@ -441,7 +442,6 @@ pub fn run_held(
         }
         verdict = watch_step(
             &mut watch,
-            started,
             clock(),
             limits.timeout_seconds,
             limits.stall_seconds,

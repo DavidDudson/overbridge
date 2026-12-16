@@ -147,18 +147,12 @@ fn payload(raw: &str, agent: Agent) -> Option<Value> {
 }
 
 /// Decide, record and answer one `PreToolUse` call. `raw` is the payload from stdin; `record` is `--record` (agy's guard always records: it takes one decision per hook entry).
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the process boundary, environment and clock are injected one by one"
-)]
 pub fn run_guard(
     env: &Env,
     raw: &str,
     record: bool,
     vars: &dyn Vars,
-    version: &str,
-    ports: &Ports<'_>,
-    timer: &mut Timer,
+    (ports, timer): (&Ports<'_>, &mut Timer),
 ) -> Outcome {
     let agent = env.agent;
     let Some(mut value) = payload(raw, agent) else {
@@ -187,7 +181,7 @@ pub fn run_guard(
         );
     };
     let now = (ports.now)();
-    let decision = timer.run("rules", || decide(&input, vars, version, now, agent));
+    let decision = timer.run("rules", || decide(&input, vars, "", now, agent));
     let ws = decision.ws.clone().or_else(|| env.ws().map(str::to_owned));
     let meta = env.meta();
     let (reason, advice) = match &decision.verdict {

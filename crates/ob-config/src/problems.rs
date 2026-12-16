@@ -4,6 +4,7 @@ use crate::js::{
     MAX_SAFE, Obj, def, fmt_num, is_extension_key, is_int, js_keys, stringify, suggest,
 };
 use serde_json::Value;
+use std::ops::RangeInclusive;
 
 pub(crate) struct Problems {
     pub(crate) list: Vec<String>,
@@ -126,12 +127,12 @@ impl Problems {
         path: &str,
         max: Option<f64>,
     ) -> Option<i64> {
-        self.whole_number(obj, key, path, 1.0, max.unwrap_or(MAX_SAFE))
+        self.whole_number(obj, key, path, 1.0..=max.unwrap_or(MAX_SAFE))
     }
 
     /// A whole number from 0 up, or `None` when the key is absent.
     pub(crate) fn whole_int(&mut self, obj: &Obj, key: &str, path: &str) -> Option<i64> {
-        self.whole_number(obj, key, path, 0.0, MAX_SAFE)
+        self.whole_number(obj, key, path, 0.0..=MAX_SAFE)
     }
 
     #[expect(
@@ -143,9 +144,9 @@ impl Problems {
         obj: &Obj,
         key: &str,
         path: &str,
-        min: f64,
-        max: f64,
+        range: RangeInclusive<f64>,
     ) -> Option<i64> {
+        let (min, max) = (*range.start(), *range.end());
         let val = def(obj, key)?;
 
         if let Some(func) = val

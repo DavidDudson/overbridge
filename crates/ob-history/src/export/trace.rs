@@ -50,14 +50,15 @@ impl SpanOut {
     }
 }
 
-fn wait_span(
-    trace: &str,
-    ws: &str,
-    session: &str,
-    weight: &WaitSpan,
-    total: usize,
-    parent: Option<&str>,
-) -> SpanOut {
+/// The trace, workspace and session the spans of one turn belong to.
+struct Owner<'a> {
+    trace: &'a str,
+    ws: &'a str,
+    session: &'a str,
+}
+
+fn wait_span(owner: &Owner<'_>, weight: &WaitSpan, total: usize, parent: Option<&str>) -> SpanOut {
+    let Owner { trace, ws, session } = *owner;
     let mut at = At::default();
     at.str("overbridge.wait.kind", Some(wait_kind(weight.kind)))
         .str("overbridge.wait.tool", weight.tool.as_deref())
@@ -196,47 +197,55 @@ fn turn_spans(trace: &str, ws: &str, session: &str, item: &TurnRow) -> Vec<Value
 
     let mut given: Vec<&str> = Vec::new();
     let mut calls = Vec::new();
+    let owner = Owner { trace, ws, session };
+    let shared = CallShared {
+        trace,
+        turn_id: &turn_id,
+        user,
+        cost: item.cost_usd,
+        skills: &skills,
+        id: &id,
+    };
     for (total, ch) in item.calls.iter().enumerate() {
-        calls.push(call_span(
-            trace,
-            &turn_id,
-            ch,
-            total,
-            user,
-            item.cost_usd,
-            &skills,
-            &mut given,
-            &id,
-        ));
+        calls.push(call_span(&shared, ch, total, &mut given));
     }
 
     let mut out = Vec::new();
     if let Some(second) = &item.before {
-        out.push(wait_span(trace, ws, session, second, 0, None).json());
+        out.push(wait_span(&owner, second, 0, None).json());
     }
     out.push(turn.json());
     out.extend(calls.into_iter().map(SpanOut::json));
     for (total, weight) in item.waits.iter().enumerate() {
-        out.push(wait_span(trace, ws, session, weight, total + 1, Some(&turn_id)).json());
+        out.push(wait_span(&owner, weight, total + 1, Some(&turn_id)).json());
     }
     out
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the pieces of one tool-call span the turn already holds"
-)]
+/// What the tool-call spans of one turn share.
+struct CallShared<'a> {
+    trace: &'a str,
+    turn_id: &'a str,
+    user: Option<&'a Usage>,
+    cost: Option<f64>,
+    skills: &'a [&'a str],
+    id: &'a dyn Fn(&str, f64, usize) -> String,
+}
+
 fn call_span<'a>(
-    trace: &str,
-    turn_id: &str,
+    shared: &CallShared<'_>,
     ch: &'a ToolSpan,
     total: usize,
-    user: Option<&Usage>,
-    cost: Option<f64>,
-    skills: &[&str],
     given: &mut Vec<&'a str>,
-    id: &dyn Fn(&str, f64, usize) -> String,
 ) -> SpanOut {
+    let CallShared {
+        trace,
+        turn_id,
+        user,
+        cost,
+        skills,
+        id,
+    } = *shared;
     let mut left = At::default();
     left.str("gen_ai.operation.name", Some("execute_tool"))
         .str("gen_ai.tool.name", Some(&ch.tool))
