@@ -253,7 +253,7 @@ fn a_turn_is_snapshotted_then_closed_with_its_files_and_diff() {
         .as_ref()
         .expect("files")
         .iter()
-        .map(|f| (f.path.as_str(), f.added, f.deleted))
+        .map(|file| (file.path.as_str(), file.added, file.deleted))
         .collect();
 
     assert_eq!(

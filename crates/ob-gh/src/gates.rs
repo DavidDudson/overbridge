@@ -31,14 +31,14 @@ pub fn ci_from_rollup(state: Option<&str>) -> &'static str {
 pub fn failing_checks(checks: &[Check]) -> Vec<String> {
     checks
         .iter()
-        .filter(|c| match &c.status {
+        .filter(|check| match &check.status {
             Some(status) => {
                 status == "COMPLETED"
-                    && FAILED_CONCLUSIONS.contains(&c.conclusion.as_deref().unwrap_or(""))
+                    && FAILED_CONCLUSIONS.contains(&check.conclusion.as_deref().unwrap_or(""))
             }
-            None => FAILED_STATES.contains(&c.state.as_deref().unwrap_or("")),
+            None => FAILED_STATES.contains(&check.state.as_deref().unwrap_or("")),
         })
-        .filter_map(|c| c.label())
+        .filter_map(|check| check.label())
         .filter(|name| !name.is_empty())
         .map(str::to_owned)
         .collect::<BTreeSet<_>>()
@@ -47,10 +47,10 @@ pub fn failing_checks(checks: &[Check]) -> Vec<String> {
         .collect()
 }
 
-fn is_running(c: &Check) -> bool {
-    match &c.status {
+fn is_running(check: &Check) -> bool {
+    match &check.status {
         Some(status) => status != "COMPLETED",
-        None => matches!(c.state.as_deref(), Some("PENDING" | "EXPECTED")),
+        None => matches!(check.state.as_deref(), Some("PENDING" | "EXPECTED")),
     }
 }
 
@@ -59,8 +59,8 @@ fn is_running(c: &Check) -> bool {
 pub fn pending_checks(checks: &[Check]) -> Vec<String> {
     checks
         .iter()
-        .filter(|c| is_running(c))
-        .map(|c| c.label().unwrap_or("").to_owned())
+        .filter(|check| is_running(check))
+        .map(|check| check.label().unwrap_or("").to_owned())
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect()
@@ -77,7 +77,7 @@ fn only_gates(row: &Map<String, Value>, gate: Option<&Regex>) -> bool {
         && !pending.is_empty()
         && pending
             .iter()
-            .all(|n| n.as_str().is_some_and(|name| gate.is_match(name)))
+            .all(|value| value.as_str().is_some_and(|name| gate.is_match(name)))
 }
 
 /// A row with its CI gates applied: a pending row whose pending checks are all gates reads as passing, with `gated` set.
@@ -89,7 +89,7 @@ pub fn gate_row(row: &Value, gate: Option<&Regex>) -> Value {
     };
     let was_gated = fields
         .get("gated")
-        .is_some_and(|g| !matches!(g, Value::Null | Value::Bool(false)));
+        .is_some_and(|gated| !matches!(gated, Value::Null | Value::Bool(false)));
     let mut raw = fields.clone();
     if was_gated {
         raw.shift_remove("gated");
@@ -118,12 +118,12 @@ pub fn gate_rows(rows: &[Value], gate_of: impl Fn(&str) -> Option<Regex>) -> Vec
 pub fn carry_seen_at(rows: &[Value], previous: &[Value], now: &str) -> Vec<Value> {
     let seen: HashMap<&str, &str> = previous
         .iter()
-        .filter_map(|r| {
-            let at = r
+        .filter_map(|row| {
+            let at = row
                 .get("seenAt")
                 .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())?;
-            Some((r.get("url").and_then(Value::as_str)?, at))
+                .filter(|text| !text.is_empty())?;
+            Some((row.get("url").and_then(Value::as_str)?, at))
         })
         .collect();
     rows.iter()
@@ -132,7 +132,7 @@ pub fn carry_seen_at(rows: &[Value], previous: &[Value], now: &str) -> Vec<Value
             let at = row
                 .get("url")
                 .and_then(Value::as_str)
-                .and_then(|u| seen.get(u).copied())
+                .and_then(|url| seen.get(url).copied())
                 .unwrap_or(now);
             out.insert("seenAt".into(), at.into());
             Value::Object(out)

@@ -42,7 +42,7 @@ impl Host {
     /// Start `id`. A running session of that name refuses; an ended one is replaced.
     pub fn spawn(&self, id: &str, spec: &SpawnSpec, size: Size) -> Result<Arc<Session>, PtyError> {
         let mut map = self.map();
-        if map.get(id).is_some_and(|s| s.running()) {
+        if map.get(id).is_some_and(|live| live.running()) {
             return Err(PtyError::Exists(id.to_owned()));
         }
         let session = Session::start(self.backend.as_ref(), spec, size, self.scrollback_cap)?;
@@ -63,7 +63,7 @@ impl Host {
         let mut map = self.map();
         match map.get(id) {
             None => Err(PtyError::Unknown(id.to_owned())),
-            Some(s) if s.running() => Err(PtyError::Exists(id.to_owned())),
+            Some(session) if session.running() => Err(PtyError::Exists(id.to_owned())),
             Some(_) => {
                 map.remove(id);
                 Ok(())
@@ -75,10 +75,10 @@ impl Host {
     pub fn list(&self) -> Vec<SessionInfo> {
         self.map()
             .iter()
-            .map(|(id, s)| SessionInfo {
+            .map(|(id, session)| SessionInfo {
                 id: id.clone(),
-                pid: s.pid(),
-                exit: s.exit(),
+                pid: session.pid(),
+                exit: session.exit(),
             })
             .collect()
     }
@@ -86,13 +86,13 @@ impl Host {
     /// Whether any session still runs: the daemon must not idle-exit while one does.
     #[must_use]
     pub fn busy(&self) -> bool {
-        self.map().values().any(|s| s.running())
+        self.map().values().any(|session| session.running())
     }
 
     /// Ask every running session to stop.
     pub fn stop_all(&self, signal: Signal) {
-        for s in self.map().values() {
-            drop(s.signal(signal));
+        for session in self.map().values() {
+            drop(session.signal(signal));
         }
     }
 }

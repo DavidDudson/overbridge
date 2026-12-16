@@ -43,7 +43,7 @@ fn own_passes(names: &[String]) -> anyhow::Result<Vec<PassName>> {
     let mut out = Vec::new();
     for name in names {
         let pass = PassName::parse(name)
-            .filter(|p| SUPPORTED.contains(p))
+            .filter(|item| SUPPORTED.contains(item))
             .ok_or_else(|| anyhow::anyhow!("obd cannot run the {name} pass yet"))?;
         if !out.contains(&pass) {
             out.push(pass);
@@ -66,7 +66,7 @@ async fn main() -> anyhow::Result<ExitCode> {
     let (Some(Cmd::Serve) | None) = cli.command;
 
     let mut cfg = Config::from_env(
-        |k| std::env::var(k).ok(),
+        |key| std::env::var(key).ok(),
         &cli.stem,
         std::process::id(),
         rustix::process::getuid().as_raw(),
@@ -117,7 +117,12 @@ mod tests {
 
     #[test]
     fn own_passes_accepts_only_what_obd_can_run_and_collapses_repeats() {
-        let names = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let names = |value: &[&str]| {
+            value
+                .iter()
+                .map(|text| (*text).to_owned())
+                .collect::<Vec<_>>()
+        };
 
         assert_eq!(own_passes(&names(&[])).unwrap(), []);
         assert_eq!(

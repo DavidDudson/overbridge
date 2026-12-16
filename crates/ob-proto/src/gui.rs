@@ -137,7 +137,8 @@ pub struct TopItem {
 /// Where a PR sits in its stack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Layer {
-    pub n: u32,
+    #[serde(rename = "n")]
+    pub number: u32,
     pub of: u32,
 }
 
@@ -316,7 +317,8 @@ pub struct IdleWorkspace {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ReasonCount {
     pub reason: String,
-    pub n: u64,
+    #[serde(rename = "n")]
+    pub count: u64,
 }
 
 /// Review findings statistics.

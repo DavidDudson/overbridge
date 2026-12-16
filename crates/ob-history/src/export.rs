@@ -63,13 +63,13 @@ pub fn iso(ms: f64) -> String {
         clippy::cast_possible_truncation,
         reason = "epoch ms is far below 2^63"
     )]
-    let t = ms as i64;
-    let days = t.div_euclid(86_400_000);
-    let rest = t.rem_euclid(86_400_000);
+    let item = ms as i64;
+    let days = item.div_euclid(86_400_000);
+    let rest = item.rem_euclid(86_400_000);
     // days to civil date (Howard Hinnant's algorithm)
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
+    let zz = days + 719_468;
+    let era = zz.div_euclid(146_097);
+    let doe = zz.rem_euclid(146_097);
     let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
@@ -88,18 +88,18 @@ pub fn iso(ms: f64) -> String {
 fn hex(text: &str, len: usize) -> String {
     let digest = Sha256::digest(text.as_bytes());
     let mut out = String::with_capacity(64);
-    for b in digest {
-        out.push(char::from_digit(u32::from(b >> 4), 16).unwrap_or('0'));
-        out.push(char::from_digit(u32::from(b & 15), 16).unwrap_or('0'));
+    for second in digest {
+        out.push(char::from_digit(u32::from(second >> 4), 16).unwrap_or('0'));
+        out.push(char::from_digit(u32::from(second & 15), 16).unwrap_or('0'));
     }
     out.truncate(len);
     out
 }
 
 /// `Math.round`.
-fn js_round(x: f64) -> f64 {
-    let r = (x + 0.5).floor();
-    if r == 0.0 { 0.0 } else { r }
+fn js_round(elem: f64) -> f64 {
+    let row = (elem + 0.5).floor();
+    if row == 0.0 { 0.0 } else { row }
 }
 
 /// `nano(ms)`: ms as nanoseconds in a string.
@@ -108,12 +108,12 @@ fn nano(ms: f64) -> String {
         clippy::cast_possible_truncation,
         reason = "epoch ms is far below 2^63"
     )]
-    let n = js_round(ms) as i128;
-    (n * 1_000_000).to_string()
+    let total = js_round(ms) as i128;
+    (total * 1_000_000).to_string()
 }
 
-fn text(s: &str) -> Value {
-    Value::String(s.to_owned())
+fn text(string: &str) -> Value {
+    Value::String(string.to_owned())
 }
 
 /// The typed OTLP attributes of one span or resource, in the order they are added; an absent fact adds none.
@@ -129,43 +129,52 @@ impl At {
         self
     }
 
-    fn str(&mut self, key: &str, v: Option<&str>) -> &mut Self {
-        match v {
-            Some(v) => self.one(key, json!({"stringValue": v})),
+    fn str(&mut self, key: &str, val: Option<&str>) -> &mut Self {
+        match val {
+            Some(val) => self.one(key, json!({"stringValue": val})),
             None => self,
         }
     }
 
-    fn int(&mut self, key: &str, v: Option<f64>) -> &mut Self {
-        match v {
-            Some(v) => self.one(key, json!({"intValue": js_str(js_round(v))})),
+    fn int(&mut self, key: &str, val: Option<f64>) -> &mut Self {
+        match val {
+            Some(val) => self.one(key, json!({"intValue": js_str(js_round(val))})),
             None => self,
         }
     }
 
-    fn dbl(&mut self, key: &str, v: Option<f64>) -> &mut Self {
-        match v {
-            Some(v) => self.one(key, json!({"doubleValue": num(v)})),
+    fn dbl(&mut self, key: &str, val: Option<f64>) -> &mut Self {
+        match val {
+            Some(val) => self.one(key, json!({"doubleValue": num(val)})),
             None => self,
         }
     }
 
-    fn flag(&mut self, key: &str, v: bool) -> &mut Self {
-        self.one(key, json!({"boolValue": v}))
+    fn flag(&mut self, key: &str, val: bool) -> &mut Self {
+        self.one(key, json!({"boolValue": val}))
     }
 
-    fn strs(&mut self, key: &str, v: &[String]) -> &mut Self {
-        let values: Vec<Value> = v.iter().map(|s| json!({"stringValue": s})).collect();
+    fn strs(&mut self, key: &str, val: &[String]) -> &mut Self {
+        let values: Vec<Value> = val
+            .iter()
+            .map(|string| json!({"stringValue": string}))
+            .collect();
         self.one(key, json!({"arrayValue": {"values": values}}))
     }
 
-    fn ints(&mut self, key: &str, v: &[f64]) -> &mut Self {
-        let values: Vec<Value> = v.iter().map(|n| json!({"intValue": js_str(*n)})).collect();
+    fn ints(&mut self, key: &str, val: &[f64]) -> &mut Self {
+        let values: Vec<Value> = val
+            .iter()
+            .map(|total| json!({"intValue": js_str(*total)}))
+            .collect();
         self.one(key, json!({"arrayValue": {"values": values}}))
     }
 
-    fn flags(&mut self, key: &str, v: &[bool]) -> &mut Self {
-        let values: Vec<Value> = v.iter().map(|b| json!({"boolValue": b})).collect();
+    fn flags(&mut self, key: &str, val: &[bool]) -> &mut Self {
+        let values: Vec<Value> = val
+            .iter()
+            .map(|second| json!({"boolValue": second}))
+            .collect();
         self.one(key, json!({"arrayValue": {"values": values}}))
     }
 
@@ -175,18 +184,18 @@ impl At {
     }
 }
 
-fn field<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
-    v.get(key).and_then(Value::as_str)
+fn field<'a>(val: &'a Value, key: &str) -> Option<&'a str> {
+    val.get(key).and_then(Value::as_str)
 }
 
-fn list<'a>(v: &'a Value, key: &str) -> &'a [Value] {
-    v.get(key)
+fn list<'a>(val: &'a Value, key: &str) -> &'a [Value] {
+    val.get(key)
         .and_then(Value::as_array)
         .map_or(&[], Vec::as_slice)
 }
 
-fn number(v: &Value, key: &str) -> Option<f64> {
-    v.get(key).and_then(Value::as_f64)
+fn number(val: &Value, key: &str) -> Option<f64> {
+    val.get(key).and_then(Value::as_f64)
 }
 
 /// The attributes that tie a workspace to its repos, branches, PRs and work items. Arrays line up: entry n of each `overbridge.pr.*` is the same PR.
@@ -195,134 +204,142 @@ fn number(v: &Value, key: &str) -> Option<f64> {
     reason = "one attribute per line, in the order the format lists them"
 )]
 fn link_attributes(links: Option<&Value>, rows: &[Value]) -> At {
-    let mut a = At::default();
+    let mut left = At::default();
     let Some(links) = links else {
-        return a;
+        return left;
     };
     let repos = list(links, "repos");
     let prs: Vec<(&Value, &Value)> = repos
         .iter()
-        .flat_map(|r| list(r, "prs").iter().map(move |p| (r, p)))
+        .flat_map(|row| list(row, "prs").iter().map(move |point| (row, point)))
         .collect();
-    let repo_name = |r: &Value| {
-        field(r, "slug")
-            .or_else(|| field(r, "repo"))
+    let repo_name = |row: &Value| {
+        field(row, "slug")
+            .or_else(|| field(row, "repo"))
             .unwrap_or_default()
             .to_owned()
     };
     let items = list(links, "items");
     let of_prs = |pick: &dyn Fn(&Value) -> String| -> Vec<String> {
-        prs.iter().map(|(_, p)| pick(p)).collect()
+        prs.iter().map(|(_, point)| pick(point)).collect()
     };
-    let times = |a: &mut At, key: &str, field_name: &str| {
+    let times = |left: &mut At, key: &str, field_name: &str| {
         if !rows.is_empty() {
-            a.strs(
+            left.strs(
                 key,
-                &of_prs(&|p| field(p, field_name).unwrap_or_default().to_owned()),
+                &of_prs(&|point| field(point, field_name).unwrap_or_default().to_owned()),
             );
         }
     };
-    let named = |a: &mut At, key: &str, pick: &str| {
+    let named = |left: &mut At, key: &str, pick: &str| {
         if !rows.is_empty() {
-            let v: Vec<f64> = (0..prs.len())
-                .map(|i| rows.get(i).and_then(|r| number(r, pick)).unwrap_or(-1.0))
+            let val: Vec<f64> = (0..prs.len())
+                .map(|idx| {
+                    rows.get(idx)
+                        .and_then(|row| number(row, pick))
+                        .unwrap_or(-1.0)
+                })
                 .collect();
-            a.ints(key, &v);
+            left.ints(key, &val);
         }
     };
 
-    a.strs(
+    left.strs(
         "overbridge.repo",
         &repos.iter().map(repo_name).collect::<Vec<_>>(),
     );
-    a.strs(
+    left.strs(
         "overbridge.repo.name",
         &repos
             .iter()
-            .map(|r| field(r, "repo").unwrap_or_default().to_owned())
+            .map(|row| field(row, "repo").unwrap_or_default().to_owned())
             .collect::<Vec<_>>(),
     );
-    a.strs(
+    left.strs(
         "overbridge.branch",
         &repos
             .iter()
-            .filter_map(|r| {
-                field(r, "branch")
-                    .filter(|b| !b.is_empty())
+            .filter_map(|row| {
+                field(row, "branch")
+                    .filter(|second| !second.is_empty())
                     .map(str::to_owned)
             })
             .collect::<Vec<_>>(),
     );
-    a.ints(
+    left.ints(
         "overbridge.pr.number",
         &prs.iter()
-            .map(|(_, p)| number(p, "number").unwrap_or(f64::NAN))
+            .map(|(_, point)| number(point, "number").unwrap_or(f64::NAN))
             .collect::<Vec<_>>(),
     );
-    a.strs(
+    left.strs(
         "overbridge.pr.repo",
-        &prs.iter().map(|(r, _)| repo_name(r)).collect::<Vec<_>>(),
+        &prs.iter()
+            .map(|(row, _)| repo_name(row))
+            .collect::<Vec<_>>(),
     );
-    a.strs(
+    left.strs(
         "overbridge.pr.url",
-        &of_prs(&|p| field(p, "url").unwrap_or_default().to_owned()),
+        &of_prs(&|point| field(point, "url").unwrap_or_default().to_owned()),
     );
-    a.strs(
+    left.strs(
         "overbridge.pr.state",
-        &of_prs(&|p| field(p, "state").unwrap_or("unknown").to_owned()),
+        &of_prs(&|point| field(point, "state").unwrap_or("unknown").to_owned()),
     );
-    a.strs(
+    left.strs(
         "overbridge.pr.merged_at",
-        &of_prs(&|p| field(p, "mergedAt").unwrap_or_default().to_owned()),
+        &of_prs(&|point| field(point, "mergedAt").unwrap_or_default().to_owned()),
     );
-    a.strs(
+    left.strs(
         "overbridge.pr.stack_layer",
-        &of_prs(&|p| match p.get("layer") {
-            Some(l) if l.is_object() => format!(
+        &of_prs(&|point| match point.get("layer") {
+            Some(length) if length.is_object() => format!(
                 "{}/{}",
-                js_str(number(l, "n").unwrap_or(f64::NAN)),
-                js_str(number(l, "of").unwrap_or(f64::NAN))
+                js_str(number(length, "n").unwrap_or(f64::NAN)),
+                js_str(number(length, "of").unwrap_or(f64::NAN))
             ),
             _ => String::new(),
         }),
     );
-    a.flags(
+    left.flags(
         "overbridge.pr.claimed",
         &prs.iter()
-            .map(|(r, p)| number(r, "claimedPr").is_some_and(|c| number(p, "number") == Some(c)))
+            .map(|(row, point)| {
+                number(row, "claimedPr").is_some_and(|ch| number(point, "number") == Some(ch))
+            })
             .collect::<Vec<_>>(),
     );
-    a.strs(
+    left.strs(
         "overbridge.item.id",
         &items
             .iter()
-            .map(|i| field(i, "id").unwrap_or_default().to_owned())
+            .map(|idx| field(idx, "id").unwrap_or_default().to_owned())
             .collect::<Vec<_>>(),
     );
-    a.strs(
+    left.strs(
         "overbridge.item.provider",
         &items
             .iter()
-            .map(|i| field(i, "provider").unwrap_or_default().to_owned())
+            .map(|idx| field(idx, "provider").unwrap_or_default().to_owned())
             .collect::<Vec<_>>(),
     );
-    a.strs(
+    left.strs(
         "overbridge.item.title",
         &items
             .iter()
-            .map(|i| field(i, "title").unwrap_or_default().to_owned())
+            .map(|idx| field(idx, "title").unwrap_or_default().to_owned())
             .collect::<Vec<_>>(),
     );
-    a.str(
+    left.str(
         "overbridge.links.json",
         serde_json::to_string(links).ok().as_deref(),
     );
-    times(&mut a, "overbridge.pr.created_at", "createdAt");
-    times(&mut a, "overbridge.pr.ready_at", "readyAt");
-    times(&mut a, "overbridge.pr.first_green_at", "firstGreenAt");
-    times(&mut a, "overbridge.pr.first_review_at", "firstReviewAt");
-    times(&mut a, "overbridge.pr.approved_at", "approvedAt");
-    times(&mut a, "overbridge.pr.first_commit_at", "firstCommitAt");
+    times(&mut left, "overbridge.pr.created_at", "createdAt");
+    times(&mut left, "overbridge.pr.ready_at", "readyAt");
+    times(&mut left, "overbridge.pr.first_green_at", "firstGreenAt");
+    times(&mut left, "overbridge.pr.first_review_at", "firstReviewAt");
+    times(&mut left, "overbridge.pr.approved_at", "approvedAt");
+    times(&mut left, "overbridge.pr.first_commit_at", "firstCommitAt");
     for (key, pick) in [
         ("overbridge.pr.open_to_green_ms", "openToGreenMs"),
         ("overbridge.pr.green_to_merge_ms", "greenToMergeMs"),
@@ -333,94 +350,96 @@ fn link_attributes(links: Option<&Value>, rows: &[Value]) -> At {
         ("overbridge.pr.check_reruns", "checkReruns"),
         ("overbridge.pr.commits_after_open", "commitsAfterOpen"),
     ] {
-        named(&mut a, key, pick);
+        named(&mut left, key, pick);
     }
     if !rows.is_empty() {
         let costs: Vec<String> = (0..prs.len())
-            .map(|i| {
-                rows.get(i)
-                    .and_then(|r| number(r, "costUsd"))
+            .map(|idx| {
+                rows.get(idx)
+                    .and_then(|row| number(row, "costUsd"))
                     .map_or_else(String::new, js_str)
             })
             .collect();
-        a.strs("overbridge.pr.cost_usd", &costs);
+        left.strs("overbridge.pr.cost_usd", &costs);
     }
-    if let Some(c) = prs::cycle(links) {
-        let strs_of =
-            |k: &str| -> Option<String> { c.get(k).and_then(Value::as_str).map(str::to_owned) };
+    if let Some(ch) = prs::cycle(links) {
+        let strs_of = |key_x: &str| -> Option<String> {
+            ch.get(key_x).and_then(Value::as_str).map(str::to_owned)
+        };
         let ids: Vec<String> =
-            c.get("items")
+            ch.get("items")
                 .and_then(Value::as_array)
-                .map_or_else(Vec::new, |l| {
-                    l.iter()
-                        .filter_map(|v| v.as_str().map(str::to_owned))
+                .map_or_else(Vec::new, |length| {
+                    length
+                        .iter()
+                        .filter_map(|val| val.as_str().map(str::to_owned))
                         .collect()
                 });
-        a.strs("overbridge.cycle.item.id", &ids);
-        a.str(
+        left.strs("overbridge.cycle.item.id", &ids);
+        left.str(
             "overbridge.cycle.created_at",
             strs_of("createdAt").as_deref(),
         );
-        a.str(
+        left.str(
             "overbridge.cycle.first_commit_at",
             strs_of("firstCommitAt").as_deref(),
         );
-        a.str(
+        left.str(
             "overbridge.cycle.pr_opened_at",
             strs_of("prOpenedAt").as_deref(),
         );
-        a.str("overbridge.cycle.merged_at", strs_of("mergedAt").as_deref());
-        let ms = |k: &str| c.get(k).and_then(Value::as_f64);
-        a.int("overbridge.cycle.to_first_commit_ms", ms("toFirstCommitMs"));
-        a.int("overbridge.cycle.to_pr_ms", ms("toPrMs"));
-        a.int("overbridge.cycle.to_merge_ms", ms("toMergeMs"));
-        a.int("overbridge.cycle.total_ms", ms("totalMs"));
+        left.str("overbridge.cycle.merged_at", strs_of("mergedAt").as_deref());
+        let ms = |key_x: &str| ch.get(key_x).and_then(Value::as_f64);
+        left.int("overbridge.cycle.to_first_commit_ms", ms("toFirstCommitMs"));
+        left.int("overbridge.cycle.to_pr_ms", ms("toPrMs"));
+        left.int("overbridge.cycle.to_merge_ms", ms("toMergeMs"));
+        left.int("overbridge.cycle.total_ms", ms("totalMs"));
     }
-    a
+    left
 }
 
 /// The model with the most calls, ties by name.
 fn top_model(models: &Ordered<f64>) -> Option<&str> {
     let mut best: Option<(&str, f64)> = None;
-    for (m, n) in models.iter() {
+    for (table, total) in models.iter() {
         let better = best.is_none_or(|(bm, bn)| {
-            let d = bn - *n;
-            d > 0.0 || (d == 0.0 && locale_cmp(m, bm) == std::cmp::Ordering::Less)
+            let data = bn - *total;
+            data > 0.0 || (data == 0.0 && locale_cmp(table, bm) == std::cmp::Ordering::Less)
         });
         if better {
-            best = Some((m, *n));
+            best = Some((table, *total));
         }
     }
-    best.map(|b| b.0)
+    best.map(|second| second.0)
 }
 
-fn model_counts(u: &Usage) -> Vec<String> {
-    u.models
+fn model_counts(user: &Usage) -> Vec<String> {
+    user.models
         .iter()
-        .map(|(m, n)| format!("{m}={}", js_str(*n)))
+        .map(|(table, total)| format!("{table}={}", js_str(*total)))
         .collect()
 }
 
 /// A turn's tokens per model as one JSON string, since OTLP attributes cannot nest.
-fn by_model_json(u: &Usage) -> Option<String> {
-    let by = u.by_model.as_ref()?;
-    let mut m = Map::new();
-    for (model, t) in by.iter() {
-        m.insert(
+fn by_model_json(user: &Usage) -> Option<String> {
+    let by = user.by_model.as_ref()?;
+    let mut table = Map::new();
+    for (model, item) in by.iter() {
+        table.insert(
             model.to_owned(),
-            json!({"input": num(t.input), "output": num(t.output), "cacheCreate": num(t.cache_create), "cacheCreate1h": num(t.cache_create_1h), "cacheRead": num(t.cache_read), "calls": num(t.calls)}),
+            json!({"input": num(item.input), "output": num(item.output), "cacheCreate": num(item.cache_create), "cacheCreate1h": num(item.cache_create_1h), "cacheRead": num(item.cache_read), "calls": num(item.calls)}),
         );
     }
-    serde_json::to_string(&Value::Object(m)).ok()
+    serde_json::to_string(&Value::Object(table)).ok()
 }
 
-fn cache_hit_rate(u: &Usage) -> Option<f64> {
-    let all = context_of(&u.tokens);
-    (all > 0.0).then(|| u.tokens.cache_read / all)
+fn cache_hit_rate(user: &Usage) -> Option<f64> {
+    let all = context_of(&user.tokens);
+    (all > 0.0).then(|| user.tokens.cache_read / all)
 }
 
-fn wait_kind(k: WaitKind) -> &'static str {
-    match k {
+fn wait_kind(key_x: WaitKind) -> &'static str {
+    match key_x {
         WaitKind::Permission => "blocked_permission",
         WaitKind::Question => "blocked_question",
         WaitKind::Idle => "idle",
@@ -443,27 +462,27 @@ struct SpanOut {
 
 impl SpanOut {
     fn json(self) -> Value {
-        let mut m = Map::new();
-        m.insert("traceId".to_owned(), Value::String(self.trace));
-        m.insert("spanId".to_owned(), Value::String(self.id));
-        if let Some(p) = self.parent_in_literal {
-            m.insert("parentSpanId".to_owned(), Value::String(p));
+        let mut table = Map::new();
+        table.insert("traceId".to_owned(), Value::String(self.trace));
+        table.insert("spanId".to_owned(), Value::String(self.id));
+        if let Some(point) = self.parent_in_literal {
+            table.insert("parentSpanId".to_owned(), Value::String(point));
         }
-        m.insert("name".to_owned(), text(self.name));
-        m.insert("kind".to_owned(), json!(1));
-        m.insert(
+        table.insert("name".to_owned(), text(self.name));
+        table.insert("kind".to_owned(), json!(1));
+        table.insert(
             "startTimeUnixNano".to_owned(),
             Value::String(nano(self.start)),
         );
-        m.insert("endTimeUnixNano".to_owned(), Value::String(nano(self.end)));
-        m.insert("attributes".to_owned(), Value::Array(self.attributes.0));
-        if let Some(p) = self.parent_after {
-            m.insert("parentSpanId".to_owned(), Value::String(p));
+        table.insert("endTimeUnixNano".to_owned(), Value::String(nano(self.end)));
+        table.insert("attributes".to_owned(), Value::Array(self.attributes.0));
+        if let Some(point) = self.parent_after {
+            table.insert("parentSpanId".to_owned(), Value::String(point));
         }
         if self.error {
-            m.insert("status".to_owned(), json!({"code": 2}));
+            table.insert("status".to_owned(), json!({"code": 2}));
         }
-        Value::Object(m)
+        Value::Object(table)
     }
 }
 
@@ -471,22 +490,25 @@ fn wait_span(
     trace: &str,
     ws: &str,
     session: &str,
-    w: &WaitSpan,
-    n: usize,
+    weight: &WaitSpan,
+    total: usize,
     parent: Option<&str>,
 ) -> SpanOut {
     let mut at = At::default();
-    at.str("overbridge.wait.kind", Some(wait_kind(w.kind)))
-        .str("overbridge.wait.tool", w.tool.as_deref())
+    at.str("overbridge.wait.kind", Some(wait_kind(weight.kind)))
+        .str("overbridge.wait.tool", weight.tool.as_deref())
         .str("overbridge.workspace", Some(ws))
         .str("overbridge.session.id", Some(session));
     SpanOut {
         trace: trace.to_owned(),
-        id: hex(&format!("{trace}|wait|{}|{n}", js_str(w.start)), 16),
+        id: hex(
+            &format!("{trace}|wait|{}|{total}", js_str(weight.start)),
+            16,
+        ),
         parent_in_literal: None,
         name: "overbridge.wait",
-        start: w.start,
-        end: w.end,
+        start: weight.start,
+        end: weight.end,
         attributes: at,
         parent_after: parent.map(str::to_owned),
         error: false,
@@ -497,116 +519,141 @@ fn wait_span(
     clippy::too_many_lines,
     reason = "one attribute per line, in the order the format lists them"
 )]
-fn turn_spans(trace: &str, ws: &str, session: &str, t: &TurnRow) -> Vec<Value> {
+fn turn_spans(trace: &str, ws: &str, session: &str, item: &TurnRow) -> Vec<Value> {
     let mut skills: Vec<&str> = Vec::new();
-    for c in &t.calls {
-        if let Some(label) = c.label.as_deref().filter(|_| c.tool == "Skill")
+    for ch in &item.calls {
+        if let Some(label) = ch.label.as_deref().filter(|_| ch.tool == "Skill")
             && !skills.contains(&label)
         {
             skills.push(label);
         }
     }
-    let id = |what: &str, at: f64, n: usize| hex(&format!("{trace}|{what}|{}|{n}", js_str(at)), 16);
-    let turn_id = id("turn", t.start, 0);
-    let u = t.usage.as_ref();
-    let tk = u.map(|u| &u.tokens);
+    let id = |what: &str, at: f64, total: usize| {
+        hex(&format!("{trace}|{what}|{}|{total}", js_str(at)), 16)
+    };
+    let turn_id = id("turn", item.start, 0);
+    let user = item.usage.as_ref();
+    let tk = user.map(|user| &user.tokens);
 
-    let mut a = At::default();
-    a.str("gen_ai.operation.name", Some("invoke_agent"))
+    let mut left = At::default();
+    left.str("gen_ai.operation.name", Some("invoke_agent"))
         .str("gen_ai.provider.name", Some("anthropic"))
-        .str("gen_ai.request.model", u.and_then(|u| top_model(&u.models)))
-        .int("gen_ai.usage.input_tokens", tk.map(|t| t.input))
-        .int("gen_ai.usage.output_tokens", tk.map(|t| t.output))
+        .str(
+            "gen_ai.request.model",
+            user.and_then(|user| top_model(&user.models)),
+        )
+        .int("gen_ai.usage.input_tokens", tk.map(|item| item.input))
+        .int("gen_ai.usage.output_tokens", tk.map(|item| item.output))
         .int(
             "gen_ai.usage.cache_creation.input_tokens",
-            tk.map(|t| t.cache_create),
+            tk.map(|item| item.cache_create),
         )
         .int(
             "gen_ai.usage.cache_read.input_tokens",
-            tk.map(|t| t.cache_read),
+            tk.map(|item| item.cache_read),
         )
         .int("overbridge.usage.input_total_tokens", tk.map(context_of))
         .int(
             "overbridge.usage.cache_creation_1h_tokens",
-            tk.map(|t| t.cache_create_1h),
+            tk.map(|item| item.cache_create_1h),
         )
-        .int("overbridge.usage.thinking_tokens", tk.map(|t| t.thinking))
-        .int("overbridge.usage.calls", tk.map(|t| t.calls))
+        .int(
+            "overbridge.usage.thinking_tokens",
+            tk.map(|item| item.thinking),
+        )
+        .int("overbridge.usage.calls", tk.map(|item| item.calls))
         .int(
             "overbridge.usage.sidechain_calls",
-            u.map(|u| u.sidechain_calls),
+            user.map(|user| user.sidechain_calls),
         )
         .int(
             "overbridge.usage.web_search_requests",
-            tk.map(|t| t.web_search),
+            tk.map(|item| item.web_search),
         )
         .int(
             "overbridge.usage.web_fetch_requests",
-            tk.map(|t| t.web_fetch),
+            tk.map(|item| item.web_fetch),
         )
         .dbl(
             "overbridge.usage.cache_hit_rate",
-            u.and_then(cache_hit_rate),
+            user.and_then(cache_hit_rate),
         );
-    if let Some(u) = u {
-        a.strs("overbridge.usage.models", &model_counts(u));
+    if let Some(user) = user {
+        left.strs("overbridge.usage.models", &model_counts(user));
     }
-    a.str(
+    left.str(
         "overbridge.usage.by_model",
-        u.and_then(by_model_json).as_deref(),
+        user.and_then(by_model_json).as_deref(),
     )
-    .int("overbridge.context.tokens", u.map(|u| u.last_context))
-    .int("overbridge.context.peak_tokens", u.map(|u| u.peak_context))
-    .dbl("overbridge.cost.usd", t.cost_usd)
+    .int(
+        "overbridge.context.tokens",
+        user.map(|user| user.last_context),
+    )
+    .int(
+        "overbridge.context.peak_tokens",
+        user.map(|user| user.peak_context),
+    )
+    .dbl("overbridge.cost.usd", item.cost_usd)
     .str("overbridge.workspace", Some(ws))
     .str("overbridge.session.id", Some(session))
-    .int("overbridge.turn.index", Some(t.index))
-    .int("overbridge.turn.tool_calls", Some(count(t.calls.len())))
+    .int("overbridge.turn.index", Some(item.index))
+    .int("overbridge.turn.tool_calls", Some(count(item.calls.len())))
     .int(
         "overbridge.turn.tool_failures",
-        Some(count(t.calls.iter().filter(|c| c.failed).count())),
+        Some(count(item.calls.iter().filter(|ch| ch.failed).count())),
     )
     .int(
         "overbridge.turn.gap_before_ms",
-        t.before.as_ref().map(|b| b.end - b.start),
+        item.before.as_ref().map(|second| second.end - second.start),
     )
-    .int("overbridge.turn.working_ms", Some(t.working_ms))
-    .int("overbridge.turn.tool_ms", Some(t.tool_ms))
+    .int("overbridge.turn.working_ms", Some(item.working_ms))
+    .int("overbridge.turn.tool_ms", Some(item.tool_ms))
     .int(
         "overbridge.turn.blocked_ms",
-        Some(t.permission_ms + t.question_ms),
+        Some(item.permission_ms + item.question_ms),
     )
-    .int("overbridge.turn.permission_ms", Some(t.permission_ms))
-    .int("overbridge.turn.question_ms", Some(t.question_ms))
-    .flag("overbridge.turn.interrupted_before", t.interrupted_before);
+    .int("overbridge.turn.permission_ms", Some(item.permission_ms))
+    .int("overbridge.turn.question_ms", Some(item.question_ms))
+    .flag(
+        "overbridge.turn.interrupted_before",
+        item.interrupted_before,
+    );
     let turn = SpanOut {
         trace: trace.to_owned(),
         id: turn_id.clone(),
         parent_in_literal: None,
         name: "invoke_agent",
-        start: t.start,
-        end: t.end,
-        attributes: a,
+        start: item.start,
+        end: item.end,
+        attributes: left,
         parent_after: None,
         error: false,
     };
 
     let mut given: Vec<&str> = Vec::new();
     let mut calls = Vec::new();
-    for (n, c) in t.calls.iter().enumerate() {
+    for (total, ch) in item.calls.iter().enumerate() {
         calls.push(call_span(
-            trace, &turn_id, c, n, u, t.cost_usd, &skills, &mut given, &id,
+            trace,
+            &turn_id,
+            ch,
+            total,
+            user,
+            item.cost_usd,
+            &skills,
+            &mut given,
+            &id,
         ));
     }
 
     let mut out = Vec::new();
-    if let Some(b) = &t.before {
-        out.push(wait_span(trace, ws, session, b, 0, None).json());
+    if let Some(second) = &item.before {
+        out.push(wait_span(trace, ws, session, second, 0, None).json());
     }
     out.push(turn.json());
     out.extend(calls.into_iter().map(SpanOut::json));
-    for (n, w) in t.waits.iter().enumerate() {
-        out.push(wait_span(trace, ws, session, w, n + 1, Some(&turn_id)).json());
+    for (total, weight) in item.waits.iter().enumerate() {
+        out.push(wait_span(trace, ws, session, weight, total + 1, Some(&turn_id)).json());
     }
     out
 }
@@ -615,140 +662,142 @@ fn turn_spans(trace: &str, ws: &str, session: &str, t: &TurnRow) -> Vec<Value> {
     clippy::too_many_arguments,
     reason = "the pieces of one tool-call span the turn already holds"
 )]
-#[expect(
-    clippy::many_single_char_names,
-    reason = "the names the surrounding spans use"
-)]
 fn call_span<'a>(
     trace: &str,
     turn_id: &str,
-    c: &'a ToolSpan,
-    n: usize,
-    u: Option<&Usage>,
+    ch: &'a ToolSpan,
+    total: usize,
+    user: Option<&Usage>,
     cost: Option<f64>,
     skills: &[&str],
     given: &mut Vec<&'a str>,
     id: &dyn Fn(&str, f64, usize) -> String,
 ) -> SpanOut {
-    let mut a = At::default();
-    a.str("gen_ai.operation.name", Some("execute_tool"))
-        .str("gen_ai.tool.name", Some(&c.tool))
-        .str("overbridge.tool.cls", c.cls.as_deref())
-        .str("overbridge.tool.label", c.label.as_deref())
-        .int("overbridge.tool.out_chars", c.out_chars)
-        .int("overbridge.tool.err_chars", c.err_chars)
-        .int("overbridge.tool.out_lines", c.out_lines)
-        .str("overbridge.tool.fail", c.fail.as_deref());
+    let mut left = At::default();
+    left.str("gen_ai.operation.name", Some("execute_tool"))
+        .str("gen_ai.tool.name", Some(&ch.tool))
+        .str("overbridge.tool.cls", ch.cls.as_deref())
+        .str("overbridge.tool.label", ch.label.as_deref())
+        .int("overbridge.tool.out_chars", ch.out_chars)
+        .int("overbridge.tool.err_chars", ch.err_chars)
+        .int("overbridge.tool.out_lines", ch.out_lines)
+        .str("overbridge.tool.fail", ch.fail.as_deref());
     // the turn's tokens and cost, split equally between the skills it invoked, on each skill's first call
-    if let (true, Some(label), Some(u)) = (
-        c.tool == "Skill",
-        c.label.as_deref().filter(|l| !l.is_empty()),
-        u,
+    if let (true, Some(label), Some(user)) = (
+        ch.tool == "Skill",
+        ch.label.as_deref().filter(|length| !length.is_empty()),
+        user,
     ) && !given.contains(&label)
     {
         given.push(label);
-        let k = count(skills.len());
-        a.int(
+        let key_x = count(skills.len());
+        left.int(
             "overbridge.skill.tokens",
-            Some((context_of(&u.tokens) + u.tokens.output) / k),
+            Some((context_of(&user.tokens) + user.tokens.output) / key_x),
         )
-        .dbl("overbridge.skill.cost_usd", cost.map(|c| c / k));
+        .dbl("overbridge.skill.cost_usd", cost.map(|ch| ch / key_x));
     }
     SpanOut {
         trace: trace.to_owned(),
-        id: id("tool", c.start, n),
+        id: id("tool", ch.start, total),
         parent_in_literal: Some(turn_id.to_owned()),
         name: "execute_tool",
-        start: c.start,
-        end: c.end,
-        attributes: a,
+        start: ch.start,
+        end: ch.end,
+        attributes: left,
         parent_after: None,
-        error: c.failed,
+        error: ch.failed,
     }
 }
 
 #[expect(clippy::cast_precision_loss, reason = "a count is far below 2^53")]
-const fn count(n: usize) -> f64 {
-    n as f64
+const fn count(total: usize) -> f64 {
+    total as f64
 }
 
-fn compaction_span(trace: &str, ws: &str, session: &str, c: &CompactionRow) -> Value {
-    let mut a = At::default();
-    a.str("overbridge.compaction.trigger", c.trigger.as_deref())
-        .int("overbridge.compaction.context_before_tokens", c.before)
-        .int("overbridge.compaction.context_after_tokens", c.after)
+fn compaction_span(trace: &str, ws: &str, session: &str, ch: &CompactionRow) -> Value {
+    let mut left = At::default();
+    left.str("overbridge.compaction.trigger", ch.trigger.as_deref())
+        .int("overbridge.compaction.context_before_tokens", ch.before)
+        .int("overbridge.compaction.context_after_tokens", ch.after)
         .int(
             "overbridge.compaction.turns_since_previous",
-            c.turns_since_previous,
+            ch.turns_since_previous,
         )
         .str("overbridge.workspace", Some(ws))
         .str("overbridge.session.id", Some(session));
     SpanOut {
         trace: trace.to_owned(),
-        id: hex(&format!("{trace}|compaction|{}", js_str(c.at)), 16),
+        id: hex(&format!("{trace}|compaction|{}", js_str(ch.at)), 16),
         parent_in_literal: None,
         name: "overbridge.compaction",
-        start: c.at,
-        end: c.at,
-        attributes: a,
+        start: ch.at,
+        end: ch.at,
+        attributes: left,
         parent_after: None,
         error: false,
     }
     .json()
 }
 
-fn subagent_span(trace: &str, ws: &str, session: &str, s: &SubagentRow) -> Value {
-    let u = s.usage.as_ref();
-    let mut a = At::default();
-    a.str("overbridge.subagent.id", Some(&s.agent))
-        .str("overbridge.subagent.type", s.ty.as_deref())
-        .int("overbridge.subagent.duration_ms", s.duration_ms)
-        .int("gen_ai.usage.input_tokens", u.map(|u| u.tokens.input))
-        .int("gen_ai.usage.output_tokens", u.map(|u| u.tokens.output))
+fn subagent_span(trace: &str, ws: &str, session: &str, string: &SubagentRow) -> Value {
+    let user = string.usage.as_ref();
+    let mut left = At::default();
+    left.str("overbridge.subagent.id", Some(&string.agent))
+        .str("overbridge.subagent.type", string.ty.as_deref())
+        .int("overbridge.subagent.duration_ms", string.duration_ms)
+        .int(
+            "gen_ai.usage.input_tokens",
+            user.map(|user| user.tokens.input),
+        )
+        .int(
+            "gen_ai.usage.output_tokens",
+            user.map(|user| user.tokens.output),
+        )
         .int(
             "gen_ai.usage.cache_creation.input_tokens",
-            u.map(|u| u.tokens.cache_create),
+            user.map(|user| user.tokens.cache_create),
         )
         .int(
             "gen_ai.usage.cache_read.input_tokens",
-            u.map(|u| u.tokens.cache_read),
+            user.map(|user| user.tokens.cache_read),
         )
-        .int("overbridge.usage.calls", u.map(|u| u.tokens.calls));
-    if let Some(u) = u {
-        a.strs("overbridge.usage.models", &model_counts(u));
+        .int("overbridge.usage.calls", user.map(|user| user.tokens.calls));
+    if let Some(user) = user {
+        left.strs("overbridge.usage.models", &model_counts(user));
     }
-    a.dbl("overbridge.cost.usd", s.cost_usd)
+    left.dbl("overbridge.cost.usd", string.cost_usd)
         .str("overbridge.workspace", Some(ws))
         .str("overbridge.session.id", Some(session));
     SpanOut {
         trace: trace.to_owned(),
-        id: hex(&format!("{trace}|subagent|{}", s.agent), 16),
+        id: hex(&format!("{trace}|subagent|{}", string.agent), 16),
         parent_in_literal: None,
         name: "overbridge.subagent",
-        start: s.start.unwrap_or(s.end),
-        end: s.end,
-        attributes: a,
+        start: string.start.unwrap_or(string.end),
+        end: string.end,
+        attributes: left,
         parent_after: None,
         error: false,
     }
     .json()
 }
 
-fn key_of(t: &TurnRow) -> String {
-    t.session.clone().unwrap_or_else(|| "unknown".to_owned())
+fn key_of(item: &TurnRow) -> String {
+    item.session.clone().unwrap_or_else(|| "unknown".to_owned())
 }
 
 /// The OTLP request lines for one workspace: a trace per session.
-fn trace_lines(w: &Workspace<'_>, records: &[&Record], prices: Option<&Prices>) -> Vec<Value> {
+fn trace_lines(weight: &Workspace<'_>, records: &[&Record], prices: Option<&Prices>) -> Vec<Value> {
     let folded = fold_rows(records, prices);
     let (turns, summary) = (&folded.turns, &folded.summary);
 
     let mut sessions: Vec<(String, Vec<&TurnRow>)> = Vec::new();
-    for t in turns {
-        let k = key_of(t);
-        match sessions.iter_mut().find(|(s, _)| *s == k) {
-            Some((_, list)) => list.push(t),
-            None => sessions.push((k, vec![t])),
+    for item in turns {
+        let key_x = key_of(item);
+        match sessions.iter_mut().find(|(string, _)| *string == key_x) {
+            Some((_, list)) => list.push(item),
+            None => sessions.push((key_x, vec![item])),
         }
     }
     // a compaction or subagent belongs to the session of the turn that started before it
@@ -756,7 +805,7 @@ fn trace_lines(w: &Workspace<'_>, records: &[&Record], prices: Option<&Prices>) 
         let before = turns
             .iter()
             .rev()
-            .find(|t| t.start <= at)
+            .find(|item| item.start <= at)
             .or_else(|| turns.first());
         own.map_or_else(
             || before.map_or_else(|| "unknown".to_owned(), key_of),
@@ -764,80 +813,83 @@ fn trace_lines(w: &Workspace<'_>, records: &[&Record], prices: Option<&Prices>) 
         )
     };
     let mut extra: Vec<(String, Vec<&CompactionRow>, Vec<&SubagentRow>)> = Vec::new();
-    let mut bucket = |k: String| -> usize {
-        if let Some(i) = extra.iter().position(|(s, _, _)| *s == k) {
-            i
+    let mut bucket = |key_x: String| -> usize {
+        if let Some(idx) = extra.iter().position(|(string, _, _)| *string == key_x) {
+            idx
         } else {
-            extra.push((k, Vec::new(), Vec::new()));
+            extra.push((key_x, Vec::new(), Vec::new()));
             extra.len() - 1
         }
     };
     let mut place_c: Vec<(usize, &CompactionRow)> = Vec::new();
-    for c in &folded.compactions {
-        place_c.push((bucket(session_at(c.at, c.session.as_deref())), c));
+    for ch in &folded.compactions {
+        place_c.push((bucket(session_at(ch.at, ch.session.as_deref())), ch));
     }
     let mut place_s: Vec<(usize, &SubagentRow)> = Vec::new();
-    for s in &folded.subagents {
-        place_s.push((bucket(session_at(s.end, None)), s));
+    for string in &folded.subagents {
+        place_s.push((bucket(session_at(string.end, None)), string));
     }
-    for (i, c) in place_c {
-        if let Some(e) = extra.get_mut(i) {
-            e.1.push(c);
+    for (idx, ch) in place_c {
+        if let Some(err) = extra.get_mut(idx) {
+            err.1.push(ch);
         }
     }
-    for (i, s) in place_s {
-        if let Some(e) = extra.get_mut(i) {
-            e.2.push(s);
+    for (idx, string) in place_s {
+        if let Some(err) = extra.get_mut(idx) {
+            err.2.push(string);
         }
     }
-    for (k, _, _) in &extra {
-        if !sessions.iter().any(|(s, _)| s == k) {
-            sessions.push((k.clone(), Vec::new()));
+    for (key_x, _, _) in &extra {
+        if !sessions.iter().any(|(string, _)| string == key_x) {
+            sessions.push((key_x.clone(), Vec::new()));
         }
     }
 
-    let rows: Vec<Value> = w
+    let rows: Vec<Value> = weight.links.map_or_else(Vec::new, |length| {
+        prs::pr_rows(weight.ws, records, length, prices)
+    });
+    let agent = weight
         .links
-        .map_or_else(Vec::new, |l| prs::pr_rows(w.ws, records, l, prices));
-    let agent = w.links.and_then(|l| field(l, "agent")).unwrap_or("claude");
+        .and_then(|length| field(length, "agent"))
+        .unwrap_or("claude");
 
     sessions
         .iter()
         .map(|(session, list)| {
-            let trace = hex(&format!("{}|{session}", w.ws), 32);
-            let ex = extra.iter().find(|(s, _, _)| s == session);
-            let costs: Vec<f64> = list.iter().filter_map(|t| t.cost_usd).collect();
-            let session_cost = (!costs.is_empty()).then(|| costs.iter().fold(0.0, |n, c| n + c));
-            let unpriced = count(list.iter().filter(|t| t.usage.is_some() && t.cost_usd.is_none()).count());
+            let trace = hex(&format!("{}|{session}", weight.ws), 32);
+            let ex = extra.iter().find(|(string, _, _)| string == session);
+            let costs: Vec<f64> = list.iter().filter_map(|item| item.cost_usd).collect();
+            let session_cost = (!costs.is_empty()).then(|| costs.iter().fold(0.0, |total, ch| total + ch));
+            let unpriced = count(list.iter().filter(|item| item.usage.is_some() && item.cost_usd.is_none()).count());
 
-            let mut r = At::default();
-            r.str("service.name", Some("overbridge"))
-                .str("overbridge.workspace", Some(w.ws))
+            let mut row = At::default();
+            row.str("service.name", Some("overbridge"))
+                .str("overbridge.workspace", Some(weight.ws))
                 .str("overbridge.session.id", Some(session))
                 .str("overbridge.agent", Some(agent))
                 .dbl("overbridge.cost.usd", session_cost)
                 .int(
                     "overbridge.cost.unpriced_turns",
-                    list.iter().any(|t| t.usage.is_some()).then_some(unpriced),
+                    list.iter().any(|item| item.usage.is_some()).then_some(unpriced),
                 )
                 .dbl(
                     "overbridge.workspace.cost_usd",
                     (summary.cost.priced > 0.0).then_some(summary.cost.usd),
                 )
-                .int("overbridge.compaction.count", ex.map(|e| count(e.1.len())))
-                .int("overbridge.subagent.count", ex.map(|e| count(e.2.len())));
-            if let Some((days, candidate)) = w.idle {
-                r.dbl("overbridge.idle.days", Some(days)).flag("overbridge.idle.candidate", candidate);
+                .int("overbridge.compaction.count", ex.map(|err| count(err.1.len())))
+                .int("overbridge.subagent.count", ex.map(|err| count(err.2.len())));
+            if let Some((days, candidate)) = weight.idle {
+                row.dbl("overbridge.idle.days", Some(days)).flag("overbridge.idle.candidate", candidate);
             }
-            r.extend(link_attributes(w.links, &rows));
+            row.extend(link_attributes(weight.links, &rows));
 
-            let mut spans: Vec<Value> = list.iter().flat_map(|t| turn_spans(&trace, w.ws, session, t)).collect();
+            let mut spans: Vec<Value> = list.iter().flat_map(|item| turn_spans(&trace, weight.ws, session, item)).collect();
             if let Some((_, cs, ss)) = ex {
-                spans.extend(cs.iter().map(|c| compaction_span(&trace, w.ws, session, c)));
-                spans.extend(ss.iter().map(|s| subagent_span(&trace, w.ws, session, s)));
+                spans.extend(cs.iter().map(|ch| compaction_span(&trace, weight.ws, session, ch)));
+                spans.extend(ss.iter().map(|string| subagent_span(&trace, weight.ws, session, string)));
             }
             json!({"resourceSpans": [{
-                "resource": {"attributes": r.0},
+                "resource": {"attributes": row.0},
                 "scopeSpans": [{"scope": {"name": SCOPE_NAME, "version": js_str(EXPORT_VERSION)}, "spans": spans}],
             }]})
         })
@@ -852,10 +904,10 @@ struct Run<'a> {
 }
 
 /// CTRF's status for a check run: a killed run is neither a pass nor a failure of the command.
-fn ctrf_status(r: &Check) -> &'static str {
-    if r.killed == Some(true) {
+fn ctrf_status(row: &Check) -> &'static str {
+    if row.killed == Some(true) {
         "other"
-    } else if check_failed(r) {
+    } else if check_failed(row) {
         "failed"
     } else {
         "passed"
@@ -864,55 +916,55 @@ fn ctrf_status(r: &Check) -> &'static str {
 
 fn ctrf_report(
     ws: &str,
-    r: &Check,
+    row: &Check,
     now: f64,
     full: bool,
     wait: Option<(f64, Option<f64>, Option<f64>)>,
 ) -> Value {
-    let status = ctrf_status(r);
-    let start = r.at - r.run_ms;
+    let status = ctrf_status(row);
+    let start = row.at - row.run_ms;
     let mut extra = Map::new();
-    extra.insert("cls".to_owned(), text(&r.cls));
+    extra.insert("cls".to_owned(), text(&row.cls));
     let command = if full {
-        r.full.as_deref().unwrap_or(&r.command)
+        row.full.as_deref().unwrap_or(&row.command)
     } else {
-        &r.command
+        &row.command
     };
     extra.insert("command".to_owned(), text(command));
-    extra.insert("exit".to_owned(), num(r.exit));
-    extra.insert("queue_ms".to_owned(), num(r.queued_ms));
-    extra.insert("killed".to_owned(), Value::Bool(r.killed == Some(true)));
+    extra.insert("exit".to_owned(), num(row.exit));
+    extra.insert("queue_ms".to_owned(), num(row.queued_ms));
+    extra.insert("killed".to_owned(), Value::Bool(row.killed == Some(true)));
     if let Some((depth, cap, gate)) = wait {
         extra.insert("queue_depth".to_owned(), num(depth));
-        if let Some(c) = cap {
-            extra.insert("cap_wait_ms".to_owned(), num(c));
+        if let Some(ch) = cap {
+            extra.insert("cap_wait_ms".to_owned(), num(ch));
         }
-        if let Some(g) = gate {
-            extra.insert("gate_wait_ms".to_owned(), num(g));
+        if let Some(grp) = gate {
+            extra.insert("gate_wait_ms".to_owned(), num(grp));
         }
     }
-    if let Some(nx) = &r.nx {
+    if let Some(nx) = &row.nx {
         extra.insert("nx_hit".to_owned(), num(nx.hit));
         extra.insert("nx_miss".to_owned(), num(nx.miss));
         extra.insert("nx_replay".to_owned(), num(nx.replay));
-        if let Some(s) = nx.startup_ms {
-            extra.insert("nx_startup_ms".to_owned(), num(s));
+        if let Some(string) = nx.startup_ms {
+            extra.insert("nx_startup_ms".to_owned(), num(string));
         }
-        if let Some(d) = nx.daemon {
-            extra.insert("nx_daemon".to_owned(), Value::Bool(d));
+        if let Some(data) = nx.daemon {
+            extra.insert("nx_daemon".to_owned(), Value::Bool(data));
         }
     }
-    let h = hex(
-        &format!("{ws}|check|{}|{}|{}", js_str(r.at), r.repo, r.command),
+    let hours = hex(
+        &format!("{ws}|check|{}|{}|{}", js_str(row.at), row.repo, row.command),
         32,
     );
     let id = format!(
         "{}-{}-{}-{}-{}",
-        h.get(0..8).unwrap_or_default(),
-        h.get(8..12).unwrap_or_default(),
-        h.get(12..16).unwrap_or_default(),
-        h.get(16..20).unwrap_or_default(),
-        h.get(20..32).unwrap_or_default()
+        hours.get(0..8).unwrap_or_default(),
+        hours.get(8..12).unwrap_or_default(),
+        hours.get(12..16).unwrap_or_default(),
+        hours.get(16..20).unwrap_or_default(),
+        hours.get(20..32).unwrap_or_default()
     );
     json!({
         "reportFormat": "CTRF",
@@ -930,16 +982,16 @@ fn ctrf_report(
                 "skipped": 0,
                 "other": i32::from(status == "other"),
                 "start": num(start),
-                "stop": num(r.at),
+                "stop": num(row.at),
             },
             "tests": [{
-                "name": r.group.as_deref().unwrap_or(&r.command),
+                "name": row.group.as_deref().unwrap_or(&row.command),
                 "status": status,
-                "duration": num(r.run_ms),
-                "suite": r.repo,
+                "duration": num(row.run_ms),
+                "suite": row.repo,
                 "extra": Value::Object(extra),
             }],
-            "extra": {"workspace": ws, "repo": r.repo, "queue_ms": num(r.queued_ms)},
+            "extra": {"workspace": ws, "repo": row.repo, "queue_ms": num(row.queued_ms)},
         },
     })
 }
@@ -967,11 +1019,11 @@ fn stage_lines(
     spans
         .iter()
         .enumerate()
-        .map(|(i, sp)| {
-            let s = &sp.stats;
-            let mut m = Map::new();
-            let mut put = |k: &str, v: Value| {
-                m.insert(k.to_owned(), v);
+        .map(|(idx, sp)| {
+            let string = &sp.stats;
+            let mut table = Map::new();
+            let mut put = |key_x: &str, val: Value| {
+                table.insert(key_x.to_owned(), val);
             };
             put("workspace", text(ws));
             put("stage", text(sp.stage));
@@ -980,50 +1032,50 @@ fn stage_lines(
             put("end", Value::String(iso(sp.end)));
             put(
                 "open",
-                Value::Bool(i == last && sp.end >= now && sp.stage != "merged"),
+                Value::Bool(idx == last && sp.end >= now && sp.stage != "merged"),
             );
-            for (k, v) in [
-                ("wall_ms", s.wall_ms),
-                ("turns", s.turns),
-                ("turn_ms", s.turn_ms),
-                ("model_ms", s.model_ms),
-                ("tool_ms", s.tool_ms),
-                ("permission_ms", s.permission_ms),
-                ("question_ms", s.question_ms),
-                ("idle_ms", s.idle_ms),
-                ("away_ms", s.away_ms),
-                ("external_wait_ms", s.external_wait_ms),
-                ("tool_calls", s.tool_calls),
-                ("input_tokens", s.input_tokens),
-                ("output_tokens", s.output_tokens),
-                ("cache_read_tokens", s.cache_read_tokens),
-                ("cache_creation_tokens", s.cache_create_tokens),
-                ("unpriced_turns", s.unpriced_turns),
-                ("checks", s.checks),
-                ("check_failures", s.check_failures),
-                ("check_queue_ms", s.check_queue_ms),
-                ("check_run_ms", s.check_run_ms),
-                ("subagents", s.subagents),
-                ("subagent_tokens", s.subagent_tokens),
+            for (key_x, val) in [
+                ("wall_ms", string.wall_ms),
+                ("turns", string.turns),
+                ("turn_ms", string.turn_ms),
+                ("model_ms", string.model_ms),
+                ("tool_ms", string.tool_ms),
+                ("permission_ms", string.permission_ms),
+                ("question_ms", string.question_ms),
+                ("idle_ms", string.idle_ms),
+                ("away_ms", string.away_ms),
+                ("external_wait_ms", string.external_wait_ms),
+                ("tool_calls", string.tool_calls),
+                ("input_tokens", string.input_tokens),
+                ("output_tokens", string.output_tokens),
+                ("cache_read_tokens", string.cache_read_tokens),
+                ("cache_creation_tokens", string.cache_create_tokens),
+                ("unpriced_turns", string.unpriced_turns),
+                ("checks", string.checks),
+                ("check_failures", string.check_failures),
+                ("check_queue_ms", string.check_queue_ms),
+                ("check_run_ms", string.check_run_ms),
+                ("subagents", string.subagents),
+                ("subagent_tokens", string.subagent_tokens),
             ] {
-                put(k, num(v));
+                put(key_x, num(val));
             }
-            if s.priced_turns > 0.0 {
-                put("cost_usd", num(s.cost_usd));
+            if string.priced_turns > 0.0 {
+                put("cost_usd", num(string.cost_usd));
             }
-            if s.priced_subagents > 0.0 {
-                put("subagent_cost_usd", num(s.subagent_cost_usd));
+            if string.priced_subagents > 0.0 {
+                put("subagent_cost_usd", num(string.subagent_cost_usd));
             }
-            if let Some(g) = group_of(sp.stage) {
-                put("group", text(g));
+            if let Some(grp) = group_of(sp.stage) {
+                put("group", text(grp));
             }
-            if let Some(f) = sp.from {
-                put("from", text(f));
+            if let Some(file) = sp.from {
+                put("from", text(file));
             }
-            if let Some(c) = sp.cell {
-                put("cell", text(c));
+            if let Some(ch) = sp.cell {
+                put("cell", text(ch));
             }
-            json!({"stage": Value::Object(m)})
+            json!({"stage": Value::Object(table)})
         })
         .collect()
 }
@@ -1032,19 +1084,19 @@ fn denial_lines(within: &[WsRecords<'_>]) -> Vec<Value> {
     let rows = reclaims::denials(within);
     rows.as_array().map_or_else(Vec::new, |rows| {
         rows.iter()
-            .map(|r| {
-                let names: Vec<Value> = list(r, "workspaces").to_vec();
+            .map(|row| {
+                let names: Vec<Value> = list(row, "workspaces").to_vec();
                 json!({"denial": {
-                    "source": r.get("source"),
-                    "rule": r.get("rule"),
-                    "reason": r.get("reason"),
-                    "count": r.get("count"),
+                    "source": row.get("source"),
+                    "rule": row.get("rule"),
+                    "reason": row.get("reason"),
+                    "count": row.get("count"),
                     "workspaces": names.len(),
                     "workspace_names": names,
-                    "tools": r.get("tools"),
-                    "command_classes": r.get("commandClasses"),
-                    "first_seen": iso(number(r, "firstAt").unwrap_or(0.0)),
-                    "last_seen": iso(number(r, "lastAt").unwrap_or(0.0)),
+                    "tools": row.get("tools"),
+                    "command_classes": row.get("commandClasses"),
+                    "first_seen": iso(number(row, "firstAt").unwrap_or(0.0)),
+                    "last_seen": iso(number(row, "lastAt").unwrap_or(0.0)),
                 }})
             })
             .collect()
@@ -1055,39 +1107,42 @@ fn error_lines(records: &[Record], since: f64) -> Vec<Value> {
     let rows = reclaims::errors(records, since);
     rows.as_array().map_or_else(Vec::new, |rows| {
         rows.iter()
-            .map(|r| {
-                let names: Vec<Value> = list(r, "workspaces").to_vec();
-                let mut m = Map::new();
-                let mut put = |k: &str, v: Value| {
-                    m.insert(k.to_owned(), v);
+            .map(|row| {
+                let names: Vec<Value> = list(row, "workspaces").to_vec();
+                let mut table = Map::new();
+                let mut put = |key_x: &str, val: Value| {
+                    table.insert(key_x.to_owned(), val);
                 };
                 put(
                     "component",
-                    r.get("component").cloned().unwrap_or(Value::Null),
+                    row.get("component").cloned().unwrap_or(Value::Null),
                 );
-                put("message", r.get("message").cloned().unwrap_or(Value::Null));
-                put("fingerprint", r.get("fp").cloned().unwrap_or(Value::Null));
-                put("count", r.get("count").cloned().unwrap_or(Value::Null));
+                put(
+                    "message",
+                    row.get("message").cloned().unwrap_or(Value::Null),
+                );
+                put("fingerprint", row.get("fp").cloned().unwrap_or(Value::Null));
+                put("count", row.get("count").cloned().unwrap_or(Value::Null));
                 put(
                     "first_seen",
-                    Value::String(iso(number(r, "firstAt").unwrap_or(0.0))),
+                    Value::String(iso(number(row, "firstAt").unwrap_or(0.0))),
                 );
                 put(
                     "last_seen",
-                    Value::String(iso(number(r, "lastAt").unwrap_or(0.0))),
+                    Value::String(iso(number(row, "lastAt").unwrap_or(0.0))),
                 );
                 put("workspaces", json!(names.len()));
                 put("workspace_names", Value::Array(names));
                 put(
                     "fatal",
-                    r.get("fatal").cloned().unwrap_or(Value::Bool(false)),
+                    row.get("fatal").cloned().unwrap_or(Value::Bool(false)),
                 );
-                for (k, from) in [("build", "build"), ("frame", "frame"), ("stack", "stack")] {
-                    if let Some(v) = field(r, from).filter(|s| !s.is_empty()) {
-                        put(k, text(v));
+                for (key_x, from) in [("build", "build"), ("frame", "frame"), ("stack", "stack")] {
+                    if let Some(val) = field(row, from).filter(|string| !string.is_empty()) {
+                        put(key_x, text(val));
                     }
                 }
-                json!({"error": Value::Object(m)})
+                json!({"error": Value::Object(table)})
             })
             .collect()
     })
@@ -1100,18 +1155,19 @@ fn reviewer_lines(ws: &[(&str, Vec<&Record>)], prices: Option<&Prices>) -> Vec<V
         .collect();
     review_report::reviewer_rows(&panels)
         .iter()
-        .map(|m| {
-            let found = |k: &str| {
-                m.get("found")
-                    .and_then(|f| f.get(k))
+        .map(|table| {
+            let found = |key_x: &str| {
+                table
+                    .get("found")
+                    .and_then(|file| file.get(key_x))
                     .cloned()
                     .unwrap_or(Value::Null)
             };
             let mut out = Map::new();
-            let mut put = |k: &str, v: Value| {
-                out.insert(k.to_owned(), v);
+            let mut put = |key_x: &str, val: Value| {
+                out.insert(key_x.to_owned(), val);
             };
-            let get = |k: &str| m.get(k).cloned().unwrap_or(Value::Null);
+            let get = |key_x: &str| table.get(key_x).cloned().unwrap_or(Value::Null);
             put("name", get("name"));
             put("runs", get("runs"));
             put("failed", get("failed"));
@@ -1135,8 +1191,8 @@ fn reviewer_lines(ws: &[(&str, Vec<&Record>)], prices: Option<&Prices>) -> Vec<V
                 ("cost_usd", "costUsd"),
                 ("verdict", "verdict"),
             ] {
-                if let Some(v) = m.get(from) {
-                    put(to, v.clone());
+                if let Some(val) = table.get(from) {
+                    put(to, val.clone());
                 }
             }
             json!({"reviewer": Value::Object(out)})
@@ -1145,14 +1201,15 @@ fn reviewer_lines(ws: &[(&str, Vec<&Record>)], prices: Option<&Prices>) -> Vec<V
 }
 
 /// `Math.round(n * 100) / 100`.
-fn round2(n: f64) -> f64 {
-    js_round(n * 100.0) / 100.0
+fn round2(total: f64) -> f64 {
+    js_round(total * 100.0) / 100.0
 }
 
-fn stat(s: Option<&Value>) -> Value {
-    let get = |k: &str| {
-        s.and_then(|s| number(s, k))
-            .map_or(Value::Null, |n| num(round2(n)))
+fn stat(string: Option<&Value>) -> Value {
+    let get = |key_x: &str| {
+        string
+            .and_then(|string| number(string, key_x))
+            .map_or(Value::Null, |total| num(round2(total)))
     };
     json!({"avg": get("avg"), "p95": get("p95"), "max": get("max")})
 }
@@ -1166,45 +1223,45 @@ fn usage_lines(series: &Series, now: f64, since: Option<f64>, gap_ms: f64) -> Ve
         .as_array()
         .cloned()
         .unwrap_or_default();
-    rows.sort_by(|a, b| {
+    rows.sort_by(|left, second| {
         locale_cmp(
-            field(a, "ws").unwrap_or_default(),
-            field(b, "ws").unwrap_or_default(),
+            field(left, "ws").unwrap_or_default(),
+            field(second, "ws").unwrap_or_default(),
         )
     });
-    for r in &rows {
+    for row in &rows {
         out.push(json!({"usage": {
-            "workspace": r.get("ws"),
-            "samples": r.get("samples"),
-            "covered_ms": r.get("coveredMs"),
-            "memory_kb": stat(r.get("memKb")),
-            "cpu_percent": stat(r.get("cpu")),
-            "processes_max": r.get("procsMax"),
-            "last_seen": iso(number(r, "lastAt").unwrap_or(0.0)),
+            "workspace": row.get("ws"),
+            "samples": row.get("samples"),
+            "covered_ms": row.get("coveredMs"),
+            "memory_kb": stat(row.get("memKb")),
+            "cpu_percent": stat(row.get("cpu")),
+            "processes_max": row.get("procsMax"),
+            "last_seen": iso(number(row, "lastAt").unwrap_or(0.0)),
         }}));
     }
 
     if let Some(view) = series::machine_view(series, from, now, gap_ms)
-        && let Some(s) = view.get("stats")
+        && let Some(string) = view.get("stats")
     {
-        let mut m = Map::new();
-        let mut put = |k: &str, v: Value| {
-            m.insert(k.to_owned(), v);
+        let mut table = Map::new();
+        let mut put = |key_x: &str, val: Value| {
+            table.insert(key_x.to_owned(), val);
         };
-        let get = |k: &str| s.get(k).cloned().unwrap_or(Value::Null);
+        let get = |key_x: &str| string.get(key_x).cloned().unwrap_or(Value::Null);
         put("samples", get("samples"));
         put("covered_ms", get("coveredMs"));
         put("pressure_ms", get("pressureMs"));
-        if s.get("cpu").is_some() {
-            put("cpu_percent", stat(s.get("cpu")));
+        if string.get("cpu").is_some() {
+            put("cpu_percent", stat(string.get("cpu")));
         }
-        if s.get("load1").is_some() {
-            put("load1", stat(s.get("load1")));
+        if string.get("load1").is_some() {
+            put("load1", stat(string.get("load1")));
         }
-        put("memory_used_percent", stat(s.get("memUsedPercent")));
-        put("swap_used_percent", stat(s.get("swapUsedPercent")));
+        put("memory_used_percent", stat(string.get("memUsedPercent")));
+        put("swap_used_percent", stat(string.get("swapUsedPercent")));
         put("memory_available_min_kb", get("memAvailMinKb"));
-        let last = s.get("last").unwrap_or(&Value::Null);
+        let last = string.get("last").unwrap_or(&Value::Null);
         put(
             "memory_total_kb",
             last.get("memTotalKb").cloned().unwrap_or(Value::Null),
@@ -1213,23 +1270,23 @@ fn usage_lines(series: &Series, now: f64, since: Option<f64>, gap_ms: f64) -> Ve
             "last_seen",
             Value::String(iso(number(last, "at").unwrap_or(0.0))),
         );
-        out.push(json!({"machine": Value::Object(m)}));
+        out.push(json!({"machine": Value::Object(table)}));
     }
 
     for (weekly, name) in [(false, "session"), (true, "weekly")] {
-        let Some(s) = series::export_limit(series, weekly, from, now, gap_ms) else {
+        let Some(string) = series::export_limit(series, weekly, from, now, gap_ms) else {
             continue;
         };
-        let last = s.get("last").unwrap_or(&Value::Null);
-        let mut m = Map::new();
-        let mut put = |k: &str, v: Value| {
-            m.insert(k.to_owned(), v);
+        let last = string.get("last").unwrap_or(&Value::Null);
+        let mut table = Map::new();
+        let mut put = |key_x: &str, val: Value| {
+            table.insert(key_x.to_owned(), val);
         };
-        let get = |k: &str| s.get(k).cloned().unwrap_or(Value::Null);
+        let get = |key_x: &str| string.get(key_x).cloned().unwrap_or(Value::Null);
         put("window", text(name));
         put("samples", get("samples"));
         put("covered_ms", get("coveredMs"));
-        put("percent_used", stat(s.get("pct")));
+        put("percent_used", stat(string.get("pct")));
         put(
             "current_percent",
             last.get("pct").cloned().unwrap_or(Value::Null),
@@ -1244,8 +1301,8 @@ fn usage_lines(series: &Series, now: f64, since: Option<f64>, gap_ms: f64) -> Ve
             ("hours_to_limit", "hoursToLimit"),
             ("projected_percent_at_reset", "projectedPct"),
         ] {
-            if let Some(v) = s.get(from_key) {
-                put(to, v.clone());
+            if let Some(val) = string.get(from_key) {
+                put(to, val.clone());
             }
         }
         put("hits_limit", get("hitsLimit"));
@@ -1253,7 +1310,7 @@ fn usage_lines(series: &Series, now: f64, since: Option<f64>, gap_ms: f64) -> Ve
             "last_seen",
             Value::String(iso(number(last, "at").unwrap_or(0.0))),
         );
-        out.push(json!({"limit": Value::Object(m)}));
+        out.push(json!({"limit": Value::Object(table)}));
     }
     out
 }
@@ -1262,20 +1319,20 @@ fn review_lines(ws: &str, records: &[&Record], prices: Option<&Prices>) -> Vec<V
     reviews::enriched(records, prices)
         .into_iter()
         .map(|rec| {
-            let mut m = Map::new();
-            m.insert("workspace".to_owned(), text(ws));
-            m.insert(
+            let mut table = Map::new();
+            table.insert("workspace".to_owned(), text(ws));
+            table.insert(
                 "time".to_owned(),
                 Value::String(iso(number(&rec, "at").unwrap_or(0.0))),
             );
             if let Value::Object(map) = rec {
-                for (k, v) in map {
-                    if k != "kind" && k != "at" {
-                        m.insert(k, v);
+                for (key_x, val) in map {
+                    if key_x != "kind" && key_x != "at" {
+                        table.insert(key_x, val);
                     }
                 }
             }
-            json!({"review": Value::Object(m)})
+            json!({"review": Value::Object(table)})
         })
         .collect()
 }
@@ -1292,7 +1349,7 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
     let windows: Vec<(&Workspace<'_>, Vec<&Record>)> = input
         .workspaces
         .iter()
-        .map(|w| (w, w.all.iter().filter(|r| r.at() >= from).collect()))
+        .map(|ws| (ws, ws.all.iter().filter(|rc| rc.at() >= from).collect()))
         .collect();
 
     let mut manifest = Map::new();
@@ -1301,30 +1358,30 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
     manifest.insert("exported_at".to_owned(), Value::String(iso(input.now)));
     manifest.insert(
         "workspaces".to_owned(),
-        Value::Array(input.workspaces.iter().map(|w| text(w.ws)).collect()),
+        Value::Array(input.workspaces.iter().map(|ws| text(ws.ws)).collect()),
     );
-    if let Some(s) = input.since {
-        manifest.insert("since".to_owned(), Value::String(iso(s)));
+    if let Some(string) = input.since {
+        manifest.insert("since".to_owned(), Value::String(iso(string)));
     }
-    if let Some(g) = input.generator.filter(|g| !g.is_empty()) {
-        manifest.insert("generator".to_owned(), text(g));
+    if let Some(grp) = input.generator.filter(|grp| !grp.is_empty()) {
+        manifest.insert("generator".to_owned(), text(grp));
     }
     let mut lines = vec![Value::Object(manifest)];
 
     // every workspace's runs share one queue, so depth and waits are read across all of them
     let mut runs: Vec<Run<'_>> = Vec::new();
-    for (w, records) in &windows {
-        for r in records {
-            if let Record::Check(c) = r {
-                let run_start = c.at - c.run_ms;
+    for (ws, records) in &windows {
+        for rc in records {
+            if let Record::Check(ch) = rc {
+                let run_start = ch.at - ch.run_ms;
                 runs.push(Run {
-                    ws: w.ws,
-                    repo: &c.repo,
+                    ws: ws.ws,
+                    repo: &ch.repo,
                     span: Span {
-                        start: run_start - c.queued_ms,
+                        start: run_start - ch.queued_ms,
                         run_start,
-                        end: c.at,
-                        waits: c.waits_ms.as_ref(),
+                        end: ch.at,
+                        waits: ch.waits_ms.as_ref(),
                     },
                 });
             }
@@ -1332,42 +1389,42 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
     }
     let spans: Vec<Span<'_>> = runs
         .iter()
-        .map(|r| Span {
-            start: r.span.start,
-            run_start: r.span.run_start,
-            end: r.span.end,
-            waits: r.span.waits,
+        .map(|rc| Span {
+            start: rc.span.start,
+            run_start: rc.span.run_start,
+            end: rc.span.end,
+            waits: rc.span.waits,
         })
         .collect();
 
-    for (w, records) in &windows {
-        lines.extend(trace_lines(w, records, prices));
-        for r in records {
-            if let Record::Check(c) = r {
-                let run_start = c.at - c.run_ms;
-                let me = runs.iter().position(|s| {
-                    s.ws == w.ws
-                        && s.repo == c.repo
-                        && s.span.end == c.at
-                        && s.span.run_start == run_start
+    for (ws, records) in &windows {
+        lines.extend(trace_lines(ws, records, prices));
+        for rc in records {
+            if let Record::Check(ch) = rc {
+                let run_start = ch.at - ch.run_ms;
+                let me = runs.iter().position(|string| {
+                    string.ws == ws.ws
+                        && string.repo == ch.repo
+                        && string.span.end == ch.at
+                        && string.span.run_start == run_start
                 });
-                let wait = me.filter(|_| c.queued_ms > 0.0).and_then(|i| {
-                    let run = spans.get(i)?;
-                    let (depth, waited, cap) = wait_facts(&spans, i, run, input.max_parallel);
-                    Some((depth, cap, cap.map(|c| (waited - c).max(0.0))))
+                let wait = me.filter(|_| ch.queued_ms > 0.0).and_then(|idx| {
+                    let run = spans.get(idx)?;
+                    let (depth, waited, cap) = wait_facts(&spans, idx, run, input.max_parallel);
+                    Some((depth, cap, cap.map(|ch| (waited - ch).max(0.0))))
                 });
-                lines.push(ctrf_report(w.ws, c, input.now, input.full_commands, wait));
+                lines.push(ctrf_report(ws.ws, ch, input.now, input.full_commands, wait));
             }
         }
-        lines.extend(review_lines(w.ws, records, prices));
-        let whole: Vec<&Record> = w.all.iter().collect();
-        lines.extend(stage_lines(w.ws, &whole, input.now, from, prices));
+        lines.extend(review_lines(ws.ws, records, prices));
+        let whole: Vec<&Record> = ws.all.iter().collect();
+        lines.extend(stage_lines(ws.ws, &whole, input.now, from, prices));
     }
 
     let within: Vec<WsRecords<'_>> = windows
         .iter()
-        .map(|(w, records)| WsRecords {
-            ws: w.ws,
+        .map(|(ws, records)| WsRecords {
+            ws: ws.ws,
             records: records.clone(),
         })
         .collect();
@@ -1375,7 +1432,8 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
     if let Some(errors) = input.errors {
         lines.extend(error_lines(errors, from));
     }
-    let named: Vec<(&str, Vec<&Record>)> = windows.iter().map(|(w, r)| (w.ws, r.clone())).collect();
+    let named: Vec<(&str, Vec<&Record>)> =
+        windows.iter().map(|(ws, rc)| (ws.ws, rc.clone())).collect();
     lines.extend(reviewer_lines(&named, prices));
     if let Some((series, gap)) = input.usage {
         lines.extend(usage_lines(series, input.now, input.since, gap));
@@ -1386,8 +1444,10 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
 /// `lastTurnAt`: when the newest prompt or stop was recorded.
 fn last_turn_at(all: &[Record]) -> Option<f64> {
     all.iter()
-        .filter_map(|r| match r {
-            Record::Claude(c) if c.event == "Stop" || c.event == "UserPromptSubmit" => Some(c.at),
+        .filter_map(|row| match row {
+            Record::Claude(ch) if ch.event == "Stop" || ch.event == "UserPromptSubmit" => {
+                Some(ch.at)
+            }
             _ => None,
         })
         .reduce(f64::max)
@@ -1405,8 +1465,8 @@ pub fn idle_of(
 ) -> Option<(f64, bool)> {
     let base = last_turn_at(all).or_else(|| {
         links
-            .and_then(|l| field(l, "created"))
-            .filter(|c| !c.is_empty())
+            .and_then(|length| field(length, "created"))
+            .filter(|ch| !ch.is_empty())
             .and_then(crate::time::parse_iso)
     })?;
     let days = ((now - base) / 86_400_000.0).max(0.0);
@@ -1463,7 +1523,7 @@ mod tests {
     fn kinds(lines: &[Value]) -> Vec<String> {
         lines
             .iter()
-            .filter_map(|l| l.as_object()?.keys().next().cloned())
+            .filter_map(|length| length.as_object()?.keys().next().cloned())
             .collect()
     }
 
@@ -1471,8 +1531,8 @@ mod tests {
         attributes
             .as_array()?
             .iter()
-            .find(|a| a["key"] == key)
-            .map(|a| &a["value"])
+            .find(|left| left["key"] == key)
+            .map(|left| &left["value"])
     }
 
     const TURN: [&str; 3] = [
@@ -1488,7 +1548,7 @@ mod tests {
     fn resource(lines: &[Value]) -> Value {
         let trace = lines
             .iter()
-            .find(|l| l.get("resourceSpans").is_some())
+            .find(|length| length.get("resourceSpans").is_some())
             .unwrap();
         trace["resourceSpans"][0]["resource"]["attributes"].clone()
     }
@@ -1523,7 +1583,7 @@ mod tests {
         assert_eq!(
             lines
                 .iter()
-                .filter(|l| l.get("denial").is_some())
+                .filter(|length| length.get("denial").is_some())
                 .collect::<Vec<_>>(),
             vec![&json!({"denial": {
                 "source": "guard",
@@ -1580,19 +1640,19 @@ mod tests {
 
     #[test]
     fn only_the_last_stage_is_open_and_a_merge_never_is() {
-        let stage = |at: u32, s: &str, from: &str| {
-            format!(r#"{{"kind":"stage","at":{at},"stage":"{s}","cell":"running"{from}}}"#)
+        let stage = |at: u32, string: &str, from: &str| {
+            format!(r#"{{"kind":"stage","at":{at},"stage":"{string}","cell":"running"{from}}}"#)
         };
-        let from = |s: &str| format!(r#","from":"{s}""#);
+        let from = |string: &str| format!(r#","from":"{string}""#);
         let open = |all: &[Record], now: f64| -> Vec<(String, bool, f64)> {
             build(&input(all, now))
                 .iter()
-                .filter_map(|l| l.get("stage"))
-                .map(|s| {
+                .filter_map(|length| length.get("stage"))
+                .map(|string| {
                     (
-                        s["stage"].as_str().unwrap().to_owned(),
-                        s["open"].as_bool().unwrap(),
-                        s["wall_ms"].as_f64().unwrap(),
+                        string["stage"].as_str().unwrap().to_owned(),
+                        string["open"].as_bool().unwrap(),
+                        string["wall_ms"].as_f64().unwrap(),
                     )
                 })
                 .collect()
@@ -1636,7 +1696,7 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .find(|s| s["name"] == "invoke_agent")
+            .find(|string| string["name"] == "invoke_agent")
             .unwrap();
         let res = resource(&lines);
 

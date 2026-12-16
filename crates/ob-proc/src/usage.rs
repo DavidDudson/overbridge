@@ -88,8 +88,8 @@ pub struct UsageInput<'a> {
 }
 
 impl std::fmt::Debug for UsageInput<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("UsageInput")
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fmt.debug_struct("UsageInput")
             .field("root", &self.root)
             .field("procs", &self.procs.len())
             .finish_non_exhaustive()
@@ -98,8 +98,8 @@ impl std::fmt::Debug for UsageInput<'_> {
 
 const LABEL_MAX: usize = 160;
 
-fn utf16_len(s: &str) -> usize {
-    s.encode_utf16().count()
+fn utf16_len(text: &str) -> usize {
+    text.encode_utf16().count()
 }
 
 /// `/\S*\/node_modules\/\S*\/([^/\s]+)/g` replaced by its capture, within one whitespace-free word.
@@ -110,22 +110,23 @@ fn collapse_node_modules(word: &str) -> String {
     while let Some(tail) = word.get(pos..) {
         let found = (0..tail.len())
             .rev()
-            .filter(|m| tail.get(*m..).is_some_and(|t| t.starts_with(NM)))
-            .find_map(|m| {
-                let r = tail.get(m + NM.len()..)?;
-                let j = r
+            .filter(|at| tail.get(*at..).is_some_and(|text| text.starts_with(NM)))
+            .find_map(|at| {
+                let rest = tail.get(at + NM.len()..)?;
+                let end = rest
                     .char_indices()
                     .rev()
-                    .find(|(j, c)| {
-                        *c == '/'
-                            && r.get(j + 1..)
-                                .is_some_and(|n| !n.is_empty() && !n.starts_with('/'))
+                    .find(|(end, ch)| {
+                        *ch == '/'
+                            && rest
+                                .get(end + 1..)
+                                .is_some_and(|name| !name.is_empty() && !name.starts_with('/'))
                     })
-                    .map(|(j, _)| j)?;
-                let seg_start = j + 1;
-                let seg = r.get(seg_start..)?;
+                    .map(|(end, _)| end)?;
+                let seg_start = end + 1;
+                let seg = rest.get(seg_start..)?;
                 let seg_len = seg.find('/').unwrap_or(seg.len());
-                Some((m + NM.len() + seg_start + seg_len, seg.get(..seg_len)?))
+                Some((at + NM.len() + seg_start + seg_len, seg.get(..seg_len)?))
             });
         if let Some((end, capture)) = found {
             out.push_str(capture);
@@ -142,11 +143,11 @@ fn collapse_node_modules(word: &str) -> String {
 /// since a terminal would run them.
 #[must_use]
 pub fn short_label(command: &str) -> String {
-    let is_control = |c: char| matches!(c as u32, 0..=0x1f | 0x7f..=0x9f);
+    let is_control = |ch: char| matches!(ch as u32, 0..=0x1f | 0x7f..=0x9f);
     let clean: std::borrow::Cow<'_, str> = if command.chars().any(is_control) {
         command
             .chars()
-            .filter(|c| !is_control(*c))
+            .filter(|ch| !is_control(*ch))
             .collect::<String>()
             .into()
     } else {
@@ -168,12 +169,12 @@ pub fn short_label(command: &str) -> String {
     }
     let mut kept = String::new();
     let mut units = 0;
-    for c in text.chars() {
-        units += c.len_utf16();
+    for ch in text.chars() {
+        units += ch.len_utf16();
         if units > LABEL_MAX - 1 {
             break;
         }
-        kept.push(c);
+        kept.push(ch);
     }
     kept.push('…');
     kept
@@ -187,18 +188,20 @@ pub fn cpu_shares(
     previous: Option<&UsageSnapshot>,
     now: f64,
 ) -> HashMap<u32, f64> {
-    let wall = previous.map_or(0.0, |p| (now - p.at) / 1000.0);
+    let wall = previous.map_or(0.0, |proc| (now - proc.at) / 1000.0);
     procs
         .iter()
-        .map(|p| {
+        .map(|proc| {
             let before = previous
-                .and_then(|s| s.cpu_seconds.get(&p.pid.to_string()))
+                .and_then(|text| text.cpu_seconds.get(&proc.pid.to_string()))
                 .copied();
             let share = match before {
-                Some(b) if wall > 0.0 && p.cpu_seconds >= b => ((p.cpu_seconds - b) / wall) * 100.0,
-                _ => p.cpu_percent,
+                Some(baseline) if wall > 0.0 && proc.cpu_seconds >= baseline => {
+                    ((proc.cpu_seconds - baseline) / wall) * 100.0
+                }
+                _ => proc.cpu_percent,
             };
-            (p.pid, share)
+            (proc.pid, share)
         })
         .collect()
 }
@@ -210,33 +213,35 @@ struct GroupContext<'a> {
 }
 
 fn group_of(
-    p: &ProcInfo,
+    proc: &ProcInfo,
     chain: &[&ProcInfo],
     ctx: &GroupContext<'_>,
 ) -> Option<(String, GroupKind)> {
-    let host_at = chain.iter().position(|a| mux_host_of(a).is_some());
+    let host_at = chain
+        .iter()
+        .position(|ancestor| mux_host_of(ancestor).is_some());
     let host: Option<MuxHost> = host_at
-        .and_then(|i| chain.get(i))
-        .and_then(|a| mux_host_of(a));
+        .and_then(|index| chain.get(index))
+        .and_then(|ancestor| mux_host_of(ancestor));
     let below = chain.get(..host_at.unwrap_or(chain.len())).unwrap_or(&[]);
-    let ours = (host_at == Some(0) && ctx.root_hosts.contains(&p.pid))
-        || below.iter().any(|a| in_root(a, ctx.input.root));
+    let ours = (host_at == Some(0) && ctx.root_hosts.contains(&proc.pid))
+        || below.iter().any(|left| in_root(left, ctx.input.root));
 
-    if let (Some(h), Some(live)) = (&host, ctx.input.live_host)
-        && h.pid != live
+    if let (Some(host), Some(live)) = (&host, ctx.input.live_host)
+        && host.pid != live
         && ours
     {
         return Some((
             format!(
                 "stray tmux {} ({})",
-                h.session.as_deref().unwrap_or("?"),
-                h.pid
+                host.session.as_deref().unwrap_or("?"),
+                host.pid
             ),
             GroupKind::Stray,
         ));
     }
 
-    if let Some(ws) = ctx.owners.get(&p.pid)
+    if let Some(ws) = ctx.owners.get(&proc.pid)
         && ours
     {
         if ws.starts_with('@') {
@@ -253,8 +258,8 @@ fn group_of(
     // an orchestration agent blanks OVERBRIDGE_NAME, so its tab comes from the variable it starts with
     let tab = below
         .iter()
-        .filter_map(|a| a.env.get(ORCHESTRATION_ENV))
-        .find(|t| t.starts_with('@'));
+        .filter_map(|left| left.env.get(ORCHESTRATION_ENV))
+        .find(|text| text.starts_with('@'));
     if let Some(tab) = tab
         && ours
     {
@@ -262,12 +267,12 @@ fn group_of(
     }
 
     if let Some(server) = ctx.input.server_pid
-        && chain.iter().any(|a| a.pid == server)
+        && chain.iter().any(|left| left.pid == server)
     {
         return Some(("server".to_owned(), GroupKind::Server));
     }
 
-    if ours && host.is_some_and(|h| Some(h.pid) == ctx.input.live_host) {
+    if ours && host.is_some_and(|host| Some(host.pid) == ctx.input.live_host) {
         return Some(("session tmux".to_owned(), GroupKind::Session));
     }
 
@@ -275,22 +280,22 @@ fn group_of(
 }
 
 fn node_of(
-    p: &ProcInfo,
+    proc: &ProcInfo,
     members: &HashSet<u32>,
     kids: &HashMap<u32, Vec<&ProcInfo>>,
     shares: &HashMap<u32, f64>,
 ) -> ProcNode {
     ProcNode {
-        pid: p.pid,
-        comm: p.comm.clone(),
-        label: short_label(&p.command),
-        cpu_percent: shares.get(&p.pid).copied().unwrap_or(0.0),
-        rss_kb: p.rss_kb,
-        elapsed_seconds: p.elapsed_seconds,
-        children: kids.get(&p.pid).map_or_default(|list| {
+        pid: proc.pid,
+        comm: proc.comm.clone(),
+        label: short_label(&proc.command),
+        cpu_percent: shares.get(&proc.pid).copied().unwrap_or(0.0),
+        rss_kb: proc.rss_kb,
+        elapsed_seconds: proc.elapsed_seconds,
+        children: kids.get(&proc.pid).map_or_default(|list| {
             list.iter()
-                .filter(|c| members.contains(&c.pid))
-                .map(|c| node_of(c, members, kids, shares))
+                .filter(|ch| members.contains(&ch.pid))
+                .map(|ch| node_of(ch, members, kids, shares))
                 .collect()
         }),
     }
@@ -299,9 +304,9 @@ fn node_of(
 fn root_hosts(procs: &[ProcInfo], by_pid: &ByPid<'_>, root: &str) -> HashSet<u32> {
     procs
         .iter()
-        .filter(|p| in_root(p, root))
-        .filter_map(|p| host_of(by_pid, p.pid))
-        .map(|h| h.pid)
+        .filter(|proc| in_root(proc, root))
+        .filter_map(|proc| host_of(by_pid, proc.pid))
+        .map(|host| host.pid)
         .collect()
 }
 
@@ -320,15 +325,15 @@ pub fn usage_snapshot(input: &UsageInput<'_>) -> UsageSnapshot {
 
     let mut order: Vec<(GroupKind, String)> = Vec::new();
     let mut placed: HashMap<(GroupKind, String), Vec<&ProcInfo>> = HashMap::new();
-    for p in input.procs {
-        if let Some((name, kind)) = group_of(p, &ancestry(&by_pid, p.pid), &ctx) {
+    for proc in input.procs {
+        if let Some((name, kind)) = group_of(proc, &ancestry(&by_pid, proc.pid), &ctx) {
             let key = (kind, name);
             placed.entry(key.clone()).or_insert_with(|| {
                 order.push(key.clone());
                 Vec::new()
             });
             if let Some(list) = placed.get_mut(&key) {
-                list.push(p);
+                list.push(proc);
             }
         }
     }
@@ -337,22 +342,22 @@ pub fn usage_snapshot(input: &UsageInput<'_>) -> UsageSnapshot {
         .into_iter()
         .filter_map(|key| {
             let procs = placed.remove(&key)?;
-            let members: HashSet<u32> = procs.iter().map(|p| p.pid).collect();
+            let members: HashSet<u32> = procs.iter().map(|proc| proc.pid).collect();
             let mut kids: HashMap<u32, Vec<&ProcInfo>> = HashMap::new();
-            for p in &procs {
-                kids.entry(p.ppid).or_default().push(p);
+            for proc in &procs {
+                kids.entry(proc.ppid).or_default().push(proc);
             }
             let (kind, name) = key;
             Some(UsageGroup {
-                cpu_percent: procs
-                    .iter()
-                    .fold(0.0, |t, p| t + shares.get(&p.pid).copied().unwrap_or(0.0)),
-                rss_kb: procs.iter().map(|p| p.rss_kb).sum(),
+                cpu_percent: procs.iter().fold(0.0, |text, proc| {
+                    text + shares.get(&proc.pid).copied().unwrap_or(0.0)
+                }),
+                rss_kb: procs.iter().map(|proc| proc.rss_kb).sum(),
                 procs: procs.len(),
                 roots: procs
                     .iter()
-                    .filter(|p| !members.contains(&p.ppid))
-                    .map(|p| node_of(p, &members, &kids, &shares))
+                    .filter(|proc| !members.contains(&proc.ppid))
+                    .map(|proc| node_of(proc, &members, &kids, &shares))
                     .collect(),
                 subagents: if kind == GroupKind::Workspace {
                     (input.subagents)(&name)
@@ -365,15 +370,16 @@ pub fn usage_snapshot(input: &UsageInput<'_>) -> UsageSnapshot {
         })
         .collect();
 
-    groups.sort_by(|a, b| {
-        (a.kind as u8)
-            .cmp(&(b.kind as u8))
+    groups.sort_by(|left, right| {
+        (left.kind as u8)
+            .cmp(&(right.kind as u8))
             .then_with(|| {
-                b.cpu_percent
-                    .partial_cmp(&a.cpu_percent)
+                right
+                    .cpu_percent
+                    .partial_cmp(&left.cpu_percent)
                     .unwrap_or(std::cmp::Ordering::Equal)
             })
-            .then_with(|| locale_cmp(&a.name, &b.name))
+            .then_with(|| locale_cmp(&left.name, &right.name))
     });
 
     UsageSnapshot {
@@ -382,7 +388,7 @@ pub fn usage_snapshot(input: &UsageInput<'_>) -> UsageSnapshot {
         cpu_seconds: input
             .procs
             .iter()
-            .map(|p| (p.pid.to_string(), p.cpu_seconds))
+            .map(|proc| (proc.pid.to_string(), proc.cpu_seconds))
             .collect(),
     }
 }

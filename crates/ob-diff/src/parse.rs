@@ -25,8 +25,8 @@ fn clean(line: &str) -> String {
 }
 
 /// `Number.parseInt(s, 10)`: the leading digits, or nothing.
-fn parse_int(s: &str) -> Option<i64> {
-    let digits: String = s
+fn parse_int(text: &str) -> Option<i64> {
+    let digits: String = text
         .trim_start()
         .chars()
         .take_while(char::is_ascii_digit)
@@ -35,12 +35,16 @@ fn parse_int(s: &str) -> Option<i64> {
     digits.parse().ok()
 }
 
-fn count(m: Option<regex::Match<'_>>) -> i64 {
-    m.and_then(|m| m.as_str().parse().ok()).unwrap_or(1)
+fn count(found: Option<regex::Match<'_>>) -> i64 {
+    found
+        .and_then(|found| found.as_str().parse().ok())
+        .unwrap_or(1)
 }
 
-fn number(m: Option<regex::Match<'_>>) -> usize {
-    m.and_then(|m| m.as_str().parse().ok()).unwrap_or(0)
+fn number(found: Option<regex::Match<'_>>) -> usize {
+    found
+        .and_then(|found| found.as_str().parse().ok())
+        .unwrap_or(0)
 }
 
 /// Reads unified diff text into files.
@@ -52,15 +56,15 @@ fn number(m: Option<regex::Match<'_>>) -> usize {
 pub fn parse_diff(text: &str) -> Vec<FileDiff> {
     let mut files: Vec<FileDiff> = Vec::new();
     let lines: Vec<&str> = text.split('\n').collect();
-    let mut i = 0;
+    let mut idx = 0;
 
-    while let Some(l) = lines.get(i).copied() {
-        i += 1;
+    while let Some(line) = lines.get(idx).copied() {
+        idx += 1;
 
-        if let Some(rest) = l.strip_prefix("diff --git ") {
+        if let Some(rest) = line.strip_prefix("diff --git ") {
             let at = rest.find(" b/");
-            let old_path = at.map_or(rest, |a| rest.get(2..a).unwrap_or(""));
-            let path = at.map_or(rest, |a| rest.get(a + 3..).unwrap_or(""));
+            let old_path = at.map_or(rest, |arg| rest.get(2..arg).unwrap_or(""));
+            let path = at.map_or(rest, |arg| rest.get(arg + 3..).unwrap_or(""));
             files.push(FileDiff {
                 path: path.to_owned(),
                 old_path: old_path.to_owned(),
@@ -76,57 +80,59 @@ pub fn parse_diff(text: &str) -> Vec<FileDiff> {
             continue;
         };
 
-        if l.starts_with("new file mode") {
+        if line.starts_with("new file mode") {
             file.status = FileStatus::Added;
-        } else if l.starts_with("deleted file mode") {
+        } else if line.starts_with("deleted file mode") {
             file.status = FileStatus::Deleted;
-        } else if let Some(from) = l.strip_prefix("rename from ") {
+        } else if let Some(from) = line.strip_prefix("rename from ") {
             file.status = FileStatus::Renamed;
             from.clone_into(&mut file.old_path);
-        } else if let Some(to) = l.strip_prefix("rename to ") {
+        } else if let Some(to) = line.strip_prefix("rename to ") {
             to.clone_into(&mut file.path);
-        } else if let Some(sim) = l.strip_prefix("similarity index ") {
+        } else if let Some(sim) = line.strip_prefix("similarity index ") {
             file.similarity = parse_int(sim);
-        } else if l.starts_with("old mode ") || l.starts_with("new mode ") {
+        } else if line.starts_with("old mode ") || line.starts_with("new mode ") {
             file.mode_change = true;
-        } else if l.starts_with("Binary files ") || l.starts_with("GIT binary patch") {
+        } else if line.starts_with("Binary files ") || line.starts_with("GIT binary patch") {
             file.binary = true;
-        } else if l.starts_with("--- ") && file.hunks.is_empty() {
-            if l != "--- /dev/null" {
-                let skip = if l.starts_with("--- a/") { 6 } else { 4 };
-                l.get(skip..).unwrap_or("").clone_into(&mut file.old_path);
+        } else if line.starts_with("--- ") && file.hunks.is_empty() {
+            if line != "--- /dev/null" {
+                let skip = if line.starts_with("--- a/") { 6 } else { 4 };
+                line.get(skip..)
+                    .unwrap_or("")
+                    .clone_into(&mut file.old_path);
             }
-        } else if l.starts_with("+++ ") && file.hunks.is_empty() {
-            if l == "+++ /dev/null" {
+        } else if line.starts_with("+++ ") && file.hunks.is_empty() {
+            if line == "+++ /dev/null" {
                 file.path.clone_from(&file.old_path);
             } else {
-                let skip = if l.starts_with("+++ b/") { 6 } else { 4 };
-                l.get(skip..).unwrap_or("").clone_into(&mut file.path);
+                let skip = if line.starts_with("+++ b/") { 6 } else { 4 };
+                line.get(skip..).unwrap_or("").clone_into(&mut file.path);
             }
-        } else if let Some(m) = HUNK_HEADER.captures(l) {
-            let mut old_left = if m.get(2).is_none() {
+        } else if let Some(found) = HUNK_HEADER.captures(line) {
+            let mut old_left = if found.get(2).is_none() {
                 1
             } else {
-                count(m.get(2))
+                count(found.get(2))
             };
-            let mut new_left = if m.get(4).is_none() {
+            let mut new_left = if found.get(4).is_none() {
                 1
             } else {
-                count(m.get(4))
+                count(found.get(4))
             };
-            let mut old_no = number(m.get(1));
-            let mut new_no = number(m.get(3));
+            let mut old_no = number(found.get(1));
+            let mut new_no = number(found.get(3));
             let mut hunk = Hunk {
-                header: l.to_owned(),
+                header: line.to_owned(),
                 lines: Vec::new(),
             };
 
-            while (old_left > 0 || new_left > 0) && i < lines.len() {
-                let Some(b) = lines.get(i).copied() else {
+            while (old_left > 0 || new_left > 0) && idx < lines.len() {
+                let Some(right) = lines.get(idx).copied() else {
                     break;
                 };
-                let kind = b.chars().next().unwrap_or(' ');
-                let body = clean(b.get(kind.len_utf8().min(b.len())..).unwrap_or(""));
+                let kind = right.chars().next().unwrap_or(' ');
+                let body = clean(right.get(kind.len_utf8().min(right.len())..).unwrap_or(""));
 
                 match kind {
                     ' ' => {
@@ -161,11 +167,11 @@ pub fn parse_diff(text: &str) -> Vec<FileDiff> {
                     '\\' => {}
                     _ => break,
                 }
-                i += 1;
+                idx += 1;
             }
 
-            if lines.get(i).is_some_and(|n| n.starts_with('\\')) {
-                i += 1;
+            if lines.get(idx).is_some_and(|name| name.starts_with('\\')) {
+                idx += 1;
             }
             file.hunks.push(hunk);
         }

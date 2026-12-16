@@ -31,8 +31,8 @@ fn main() {
     let mut state = full;
     let seed = state["workspaces"]["ENG-1"].clone();
     let workspaces = state["workspaces"].as_object_mut().unwrap();
-    for i in 0..WORKSPACES {
-        workspaces.insert(format!("ws-{i}"), seed.clone());
+    for index in 0..WORKSPACES {
+        workspaces.insert(format!("ws-{index}"), seed.clone());
     }
     let text = serde_json::to_string_pretty(&state).unwrap();
 

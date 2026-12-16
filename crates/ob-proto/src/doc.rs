@@ -86,7 +86,7 @@ fn align(new: Value, like: &Value) -> Value {
             items
                 .into_iter()
                 .enumerate()
-                .map(|(i, item)| match shapes.get(i) {
+                .map(|(index, item)| match shapes.get(index) {
                     Some(shape) => align(item, shape),
                     None => item,
                 })
@@ -106,8 +106,10 @@ mod tests {
 
     #[derive(Debug, Serialize, Deserialize)]
     struct Rec {
-        a: u64,
-        b: Option<String>,
+        #[serde(rename = "a")]
+        first: u64,
+        #[serde(rename = "b")]
+        second: Option<String>,
         #[serde(flatten)]
         extra: Extra,
     }
@@ -131,8 +133,8 @@ mod tests {
     #[test]
     fn a_new_document_follows_the_types_field_order() {
         let doc = Doc::new(Rec {
-            a: 1,
-            b: Some("x".into()),
+            first: 1,
+            second: Some("x".into()),
             extra: Extra::new(),
         });
         assert_eq!(doc.to_string().unwrap(), r#"{"a":1,"b":"x"}"#);
@@ -141,7 +143,7 @@ mod tests {
     #[test]
     fn a_new_key_follows_the_old_ones() {
         let mut doc: Doc<Rec> = Doc::parse(r#"{"b":null,"a":1}"#).unwrap();
-        doc.value.b = Some("x".into());
+        doc.value.second = Some("x".into());
         doc.value.extra.insert("n".into(), 1.into());
         assert_eq!(doc.to_string().unwrap(), r#"{"b":"x","a":1,"n":1}"#);
     }

@@ -20,12 +20,16 @@ pub fn run(env: &Env, git: &dyn Git, home: Option<&str>, args: &[&str]) -> Optio
         .get("skillExtensions")?
         .as_array()?
         .iter()
-        .map(|d| d.as_str().map(str::to_owned))
+        .map(|data| data.as_str().map(str::to_owned))
         .collect::<Option<_>>()?;
     let mut dirs = Vec::new();
 
-    for d in &configured {
-        dirs.push(expand(&env.root, d, home.filter(|h| !h.is_empty())?));
+    for data in &configured {
+        dirs.push(expand(
+            &env.root,
+            data,
+            home.filter(|head| !head.is_empty())?,
+        ));
     }
     if let Some(top) = git.toplevel(&env.cwd) {
         dirs.push(normalize(&top.join(REPO_EXT_DIR)));
@@ -63,17 +67,17 @@ fn expand(root: &Path, dir: &str, home: &str) -> PathBuf {
 }
 
 /// `path.join`'s normalisation: no `.`, `..` or doubled separators.
-fn normalize(p: &Path) -> PathBuf {
-    absolute(Path::new("/"), p)
+fn normalize(part: &Path) -> PathBuf {
+    absolute(Path::new("/"), part)
 }
 
-fn valid_name(s: &str) -> bool {
-    let mut bytes = s.bytes();
+fn valid_name(string: &str) -> bool {
+    let mut bytes = string.bytes();
 
     bytes
         .next()
-        .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
 /// The files for `skill` at `phase`, in the order to read them; None for an invalid name.
@@ -92,9 +96,9 @@ fn extension_files(skill: &str, phase: &str, dirs: &[PathBuf]) -> Option<Vec<Pat
             .flat_map(|dir| {
                 names
                     .iter()
-                    .map(move |n| normalize(&dir.join(n).join(format!("{phase}.md"))))
+                    .map(move |count| normalize(&dir.join(count).join(format!("{phase}.md"))))
             })
-            .filter(|f| f.is_file())
+            .filter(|handle| handle.is_file())
             .collect(),
     )
 }
@@ -108,13 +112,13 @@ fn all_extensions(dirs: &[PathBuf]) -> Vec<(String, String, PathBuf)> {
             continue;
         };
 
-        for skill in skills.iter().filter(|s| valid_name(s)) {
+        for skill in skills.iter().filter(|string| valid_name(string)) {
             let Some(files) = sorted_names(&dir.join(skill)) else {
                 continue;
             };
 
-            for f in files {
-                let Some(phase) = f.strip_suffix(".md") else {
+            for handle in files {
+                let Some(phase) = handle.strip_suffix(".md") else {
                     continue;
                 };
 
@@ -122,7 +126,7 @@ fn all_extensions(dirs: &[PathBuf]) -> Vec<(String, String, PathBuf)> {
                     out.push((
                         skill.clone(),
                         phase.to_owned(),
-                        normalize(&dir.join(skill).join(&f)),
+                        normalize(&dir.join(skill).join(&handle)),
                     ));
                 }
             }
@@ -136,7 +140,7 @@ fn all_extensions(dirs: &[PathBuf]) -> Vec<(String, String, PathBuf)> {
 fn sorted_names(dir: &Path) -> Option<Vec<String>> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .ok()?
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter_map(|err| err.ok()?.file_name().into_string().ok())
         .collect();
     names.sort();
 
@@ -147,11 +151,11 @@ fn sorted_names(dir: &Path) -> Option<Vec<String>> {
 fn render(files: &[PathBuf]) -> Option<String> {
     let mut parts = Vec::new();
 
-    for f in files {
-        let text = std::fs::read_to_string(f).ok()?;
+    for handle in files {
+        let text = std::fs::read_to_string(handle).ok()?;
         parts.push(format!(
             "<!-- overbridge ext: {} -->\n{}\n",
-            f.to_str()?,
+            handle.to_str()?,
             trim_end(&text)
         ));
     }
@@ -160,8 +164,8 @@ fn render(files: &[PathBuf]) -> Option<String> {
 }
 
 /// `String.prototype.trimEnd`: JavaScript's whitespace, which has U+FEFF but not U+0085.
-fn trim_end(s: &str) -> &str {
-    s.trim_end_matches(|c: char| c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}'))
+fn trim_end(string: &str) -> &str {
+    string.trim_end_matches(|ch: char| ch == '\u{feff}' || (ch.is_whitespace() && ch != '\u{85}'))
 }
 
 #[cfg(test)]

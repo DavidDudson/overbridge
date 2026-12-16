@@ -51,12 +51,18 @@ fn add_proc(root: &Path, pid: u32, stat: &str, cmdline: &[&str], environ: &[&str
     fs::write(dir.join("stat"), stat).expect("stat");
     fs::write(
         dir.join("cmdline"),
-        cmdline.iter().map(|a| format!("{a}\0")).collect::<String>(),
+        cmdline
+            .iter()
+            .map(|arg| format!("{arg}\0"))
+            .collect::<String>(),
     )
     .expect("cmdline");
     fs::write(
         dir.join("environ"),
-        environ.iter().map(|a| format!("{a}\0")).collect::<String>(),
+        environ
+            .iter()
+            .map(|arg| format!("{arg}\0"))
+            .collect::<String>(),
     )
     .expect("environ");
 }
@@ -97,7 +103,7 @@ fn proc_info_reads_stat_cmdline_and_environ() {
     let mut infos = ProcFs::new(dir.path())
         .list_proc_info(&["OVERBRIDGE_ROOT", "OVERBRIDGE_NAME"], false)
         .expect("uptime readable");
-    infos.sort_by_key(|p| p.pid);
+    infos.sort_by_key(|info| info.pid);
     let tmux = infos.first().expect("tmux");
     let want = ProcInfo {
         pid: 10,
@@ -121,7 +127,7 @@ fn proc_info_reads_stat_cmdline_and_environ() {
         ),
         ("a (b)", "a (b)", Some("ws"))
     );
-    assert_eq!(infos.get(2).map(|p| p.elapsed_seconds), Some(0.0));
+    assert_eq!(infos.get(2).map(|info| info.elapsed_seconds), Some(0.0));
 }
 
 #[test]
@@ -131,7 +137,7 @@ fn rss_uses_the_injected_page_size() {
         .with_page_kb(16)
         .list_proc_info(&[], false)
         .expect("uptime readable");
-    let tmux = infos.iter().find(|p| p.pid == 10).expect("tmux");
+    let tmux = infos.iter().find(|info| info.pid == 10).expect("tmux");
     assert_eq!(tmux.rss_kb, 400);
 }
 
@@ -140,20 +146,20 @@ fn procfs_lists_procs_nice_groups_and_threads() {
     let dir = fake_proc();
     let fs = ProcFs::new(dir.path());
     let mut procs = fs.list_procs();
-    procs.sort_by_key(|p| p.pid);
+    procs.sort_by_key(|info| info.pid);
     assert_eq!(
         procs
             .iter()
-            .map(|p| (p.pid, p.state.as_str()))
+            .map(|info| (info.pid, info.state.as_str()))
             .collect::<Vec<_>>(),
         [(10, "S"), (11, "Z"), (12, "R")]
     );
 
     let mut env = fs.list_env_procs("OVERBRIDGE_NAME");
-    env.sort_by_key(|p| p.pid);
+    env.sort_by_key(|info| info.pid);
     assert_eq!(
         env.iter()
-            .map(|p| (p.pid, p.nice, p.env.as_deref()))
+            .map(|info| (info.pid, info.nice, info.env.as_deref()))
             .collect::<Vec<_>>(),
         [(10, 0, None), (11, 5, Some("ws")), (12, -3, None)]
     );
@@ -161,7 +167,7 @@ fn procfs_lists_procs_nice_groups_and_threads() {
     assert_eq!(
         fs.group_members(10)
             .iter()
-            .map(|g| g.cpu_seconds)
+            .map(|group| group.cpu_seconds)
             .collect::<Vec<_>>(),
         [2.0]
     );
@@ -196,7 +202,7 @@ impl PsRunner for CannedPs {
         self.calls
             .lock()
             .expect("lock")
-            .push(args.iter().map(|a| (*a).to_string()).collect());
+            .push(args.iter().map(|arg| (*arg).to_string()).collect());
         self.result.clone()
     }
 }
@@ -213,7 +219,7 @@ async fn ps_fallback_lists_and_filters() {
             .list_procs()
             .await
             .iter()
-            .map(|p| (p.pid, p.comm.as_str()))
+            .map(|info| (info.pid, info.comm.as_str()))
             .collect::<Vec<_>>(),
         [(1, "launchd"), (20, "sleep")]
     );
@@ -273,7 +279,7 @@ fn subagents_list_oldest_first_and_drop_leaks() {
     }
     let now = 2_000_000.0;
     let listed = list_subagents(dir.path(), now);
-    let mut got: Vec<(String, String)> = listed.into_iter().map(|s| (s.id, s.kind)).collect();
+    let mut got: Vec<(String, String)> = listed.into_iter().map(|sub| (sub.id, sub.kind)).collect();
     got.sort();
     assert_eq!(
         got,

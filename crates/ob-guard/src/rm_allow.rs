@@ -18,8 +18,8 @@ pub const RM_TOOL: &str = "mcp__overbridge__rm";
 static NAME: LazyLock<Regex> =
     LazyLock::new(|| ob_shellview::js::re(r"^[A-Za-z0-9][A-Za-z0-9._-]*$", ""));
 
-fn is_name(s: &str) -> bool {
-    NAME.find(s).is_some()
+fn is_name(text: &str) -> bool {
+    NAME.find(text).is_some()
 }
 
 /// The workspace named by exactly `overbridge rm <name>` (or `ws rm <name>`): one simple command, no flags, no variable prefix.
@@ -45,15 +45,18 @@ pub fn target_of_command(command: &str) -> Option<String> {
 pub fn target_of_tool(tool: &str, input: Option<&Map<String, Value>>) -> Option<String> {
     let input = input.filter(|_| tool == RM_TOOL)?;
     let workspace = input.get("workspace").and_then(Value::as_str)?;
-    let others = input.keys().any(|k| k != "workspace" && k != "force");
-    let forced = input.get("force").is_some_and(|f| *f != Value::Bool(false));
+    let others = input.keys().any(|key| key != "workspace" && key != "force");
+    let forced = input
+        .get("force")
+        .is_some_and(|forced_value| *forced_value != Value::Bool(false));
 
     (!others && !forced && is_name(workspace)).then(|| workspace.to_owned())
 }
 
-fn present(w: &Map<String, Value>, key: &str) -> bool {
-    w.get(key)
-        .is_some_and(|v| !v.is_null() && *v != Value::Bool(false))
+fn present(workspace: &Map<String, Value>, key: &str) -> bool {
+    workspace
+        .get(key)
+        .is_some_and(|value| !value.is_null() && *value != Value::Bool(false))
 }
 
 /// Stdout of `git -C wt <args>`, trimmed; `None` when git fails.
@@ -78,9 +81,9 @@ fn unsaved(root: &Path, ws: &str, repos: &Map<String, Value>) -> Vec<String> {
             let wt = root.join(ws).join(repo);
 
             wt.exists()
-                && (git(&wt, &["status", "--porcelain"]).is_some_and(|s| !s.is_empty())
+                && (git(&wt, &["status", "--porcelain"]).is_some_and(|text| !text.is_empty())
                     || git(&wt, &["rev-list", "--count", "HEAD", "--not", "--remotes"])
-                        .is_none_or(|s| s != "0"))
+                        .is_none_or(|text| text != "0"))
         })
         .cloned()
         .collect()
@@ -102,20 +105,23 @@ fn open_proposals(meta: &Path, ws: &str) -> usize {
         return 0;
     };
     let kinds = ["rules", "docs", "markdown", "comments", "code", "other"];
-    let text_of = |p: &Value, k: &str| p.get(k).is_some_and(Value::is_string);
-    let num_of = |p: &Value, k: &str| p.get(k).is_some_and(Value::is_number);
+    let text_of = |params: &Value, key: &str| params.get(key).is_some_and(Value::is_string);
+    let num_of = |params: &Value, key: &str| params.get(key).is_some_and(Value::is_number);
 
     list.iter()
-        .filter(|p| {
-            p.is_object()
-                && num_of(p, "id")
-                && num_of(p, "rev")
-                && ["dir", "file", "why", "diff"].iter().all(|k| text_of(p, k))
-                && p.get("kind")
+        .filter(|params| {
+            params.is_object()
+                && num_of(params, "id")
+                && num_of(params, "rev")
+                && ["dir", "file", "why", "diff"]
+                    .iter()
+                    .all(|key| text_of(params, key))
+                && params
+                    .get("kind")
                     .and_then(Value::as_str)
-                    .is_some_and(|k| kinds.contains(&k))
+                    .is_some_and(|key| kinds.contains(&key))
                 && matches!(
-                    p.get("status").and_then(Value::as_str),
+                    params.get("status").and_then(Value::as_str),
                     Some("pending" | "changed")
                 )
         })
@@ -126,34 +132,34 @@ fn open_proposals(meta: &Path, ws: &str) -> usize {
 pub fn verdict(root: &Path, meta: &Path, ws: &str) -> Result<(), String> {
     let state: Value = std::fs::read_to_string(meta.join("state.json"))
         .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
         .ok_or_else(|| format!("no workspace named {ws}"))?;
-    let w = state
+    let workspace = state
         .get("workspaces")
         .and_then(|all| all.get(ws))
         .and_then(Value::as_object)
         .ok_or_else(|| format!("no workspace named {ws}"))?;
-    let repos = w
+    let repos = workspace
         .get("repos")
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
 
-    if present(w, "admin") {
+    if present(workspace, "admin") {
         return Err("an admin workspace is removed by the user".to_owned());
     }
 
-    if present(w, "review") {
+    if present(workspace, "review") {
         return Err("a review environment is removed by the user".to_owned());
     }
 
-    if present(w, "removing") {
+    if present(workspace, "removing") {
         return Err("it is already being removed".to_owned());
     }
 
-    let live = w
+    let live = workspace
         .get("cleanup")
-        .and_then(|c| c.get("heads"))
+        .and_then(|context| context.get("heads"))
         .and_then(Value::as_object)
         .is_some_and(|heads| mark_live(heads, &repos, root, ws));
 
@@ -172,9 +178,9 @@ pub fn verdict(root: &Path, meta: &Path, ws: &str) -> Result<(), String> {
 
     match open_proposals(meta, ws) {
         0 => Ok(()),
-        n => Err(format!(
-            "{n} proposal{} still wait on the user",
-            if n == 1 { "" } else { "s" }
+        count => Err(format!(
+            "{count} proposal{} still wait on the user",
+            if count == 1 { "" } else { "s" }
         )),
     }
 }
@@ -192,8 +198,8 @@ pub fn allow_output(ws: &str, context: Option<&str>) -> String {
             .into(),
     );
 
-    if let Some(c) = context.filter(|c| !c.is_empty()) {
-        out.insert("additionalContext".into(), c.into());
+    if let Some(ch) = context.filter(|ch| !ch.is_empty()) {
+        out.insert("additionalContext".into(), ch.into());
     }
 
     serde_json::json!({ "hookSpecificOutput": out }).to_string()
@@ -298,15 +304,15 @@ mod tests {
             .output()
             .unwrap();
         let sha = String::from_utf8(head.stdout).unwrap().trim().to_owned();
-        let mut w = json!({ "repos": { "app": {} }, "cleanup": { "reason": "done", "at": "t", "heads": { "app": sha } } });
+        let mut workspace = json!({ "repos": { "app": {} }, "cleanup": { "reason": "done", "at": "t", "heads": { "app": sha } } });
 
-        for (k, v) in extra.as_object().unwrap() {
-            w[k] = v.clone();
+        for (key, value) in extra.as_object().unwrap() {
+            workspace[key] = value.clone();
         }
 
         std::fs::write(
             meta.join("state.json"),
-            json!({ "workspaces": { "ws1": w } }).to_string(),
+            json!({ "workspaces": { "ws1": workspace } }).to_string(),
         )
         .unwrap();
 
@@ -347,13 +353,13 @@ mod tests {
     #[rstest]
     #[case(1, "1 proposal still wait on the user")]
     #[case(2, "2 proposals still wait on the user")]
-    fn open_proposals_are_refused(#[case] n: usize, #[case] reason: &str) {
+    fn open_proposals_are_refused(#[case] count: usize, #[case] reason: &str) {
         let (_d, root, meta, _wt) = world(&json!({}));
         let one = json!({"id": 1, "dir": "d", "file": "f", "kind": "docs", "why": "w", "diff": "x", "status": "pending", "rev": 1});
         let done = json!({"id": 2, "dir": "d", "file": "f", "kind": "docs", "why": "w", "diff": "x", "status": "approved", "rev": 1});
         let mut list = vec![done; 1];
 
-        list.extend(std::iter::repeat_n(one, n));
+        list.extend(std::iter::repeat_n(one, count));
         std::fs::create_dir_all(meta.join("propose")).unwrap();
         std::fs::write(
             meta.join("propose/ws1.json"),

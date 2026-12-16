@@ -25,13 +25,13 @@ impl Env {
             return None;
         }
         let root = match get("OVERBRIDGE_ROOT") {
-            Some(r) if r.is_empty() => return None,
-            Some(r) => absolute(&cwd, Path::new(&r)),
+            Some(row) if row.is_empty() => return None,
+            Some(row) => absolute(&cwd, Path::new(&row)),
             None => Path::new(&get("HOME")?).join("workspaces"),
         };
         let root = std::fs::canonicalize(&root).unwrap_or(root);
         let name = match get("OVERBRIDGE_NAME") {
-            Some(n) if !n.is_empty() => Some(n),
+            Some(count) if !count.is_empty() => Some(count),
             _ => workspace_of(&root, &cwd),
         };
 
@@ -40,7 +40,7 @@ impl Env {
 
     /// The context of this process.
     pub fn from_process() -> Option<Self> {
-        Self::from_vars(|k| std::env::var(k).ok(), std::env::current_dir().ok()?)
+        Self::from_vars(|key| std::env::var(key).ok(), std::env::current_dir().ok()?)
     }
 
     /// `<root>/.overbridge`.
@@ -50,11 +50,11 @@ impl Env {
 }
 
 /// `p` made absolute against `cwd` and normalised without touching the disk, as `path.resolve` does.
-pub(crate) fn absolute(cwd: &Path, p: &Path) -> PathBuf {
+pub(crate) fn absolute(cwd: &Path, part: &Path) -> PathBuf {
     let mut out = PathBuf::new();
 
-    for c in cwd.join(p).components() {
-        match c {
+    for ch in cwd.join(part).components() {
+        match ch {
             Component::ParentDir => {
                 out.pop();
             }
@@ -85,7 +85,7 @@ pub(crate) fn repo_of(root: &Path, dir: &Path) -> Option<String> {
         .to_path_buf();
     let mut parts = rel
         .components()
-        .map(|c| c.as_os_str().to_str().map(str::to_owned));
+        .map(|ch| ch.as_os_str().to_str().map(str::to_owned));
     let ws = parts.next()??;
     let repo = parts.next()??;
 
@@ -100,10 +100,14 @@ mod tests {
     fn env_of(vars: &[(&str, &str)], cwd: &str) -> Option<Env> {
         let vars: Vec<(String, String)> = vars
             .iter()
-            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
             .collect();
         Env::from_vars(
-            |k| vars.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()),
+            |key| {
+                vars.iter()
+                    .find(|(count, _)| count == key)
+                    .map(|(_, value)| value.clone())
+            },
             PathBuf::from(cwd),
         )
     }
@@ -118,7 +122,7 @@ mod tests {
             "/nonexistent/ws/other/repo",
         );
 
-        assert_eq!(env.and_then(|e| e.name), Some("bound".to_owned()));
+        assert_eq!(env.and_then(|err| err.name), Some("bound".to_owned()));
     }
 
     #[test]
@@ -128,7 +132,7 @@ mod tests {
             "/nonexistent/ws/ENG-1/app/src",
         );
 
-        assert_eq!(env.and_then(|e| e.name), Some("ENG-1".to_owned()));
+        assert_eq!(env.and_then(|err| err.name), Some("ENG-1".to_owned()));
     }
 
     #[test]
@@ -140,7 +144,10 @@ mod tests {
         let outside = env_of(&[("OVERBRIDGE_ROOT", "/nonexistent/ws")], "/elsewhere");
 
         assert_eq!(
-            (hidden.and_then(|e| e.name), outside.and_then(|e| e.name)),
+            (
+                hidden.and_then(|err| err.name),
+                outside.and_then(|err| err.name)
+            ),
             (None, None)
         );
     }

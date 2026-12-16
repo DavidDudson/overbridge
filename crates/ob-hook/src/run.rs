@@ -49,8 +49,8 @@ pub struct Ports<'a> {
 }
 
 impl std::fmt::Debug for Ports<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Ports").finish_non_exhaustive()
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fmt.debug_struct("Ports").finish_non_exhaustive()
     }
 }
 
@@ -97,7 +97,10 @@ impl Reply {
     fn append(reply: Option<Self>, text: &str) -> Self {
         Self {
             event: "PostToolUse",
-            text: reply.map_or_else(|| text.to_owned(), |r| format!("{}\n{text}", r.text)),
+            text: reply.map_or_else(
+                || text.to_owned(),
+                |response| format!("{}\n{text}", response.text),
+            ),
             block: false,
             proceed: false,
         }
@@ -133,7 +136,8 @@ fn history(env: &Env, meta: &Path, ws: &str, event: &str, input: &Value, now: u6
     }
 
     if event == "Stop"
-        && let Some(transcript) = str_field(input, "transcript_path").filter(|t| !t.is_empty())
+        && let Some(transcript) =
+            str_field(input, "transcript_path").filter(|transcript| !transcript.is_empty())
     {
         for record in transcript_records(meta, ws, transcript, now, env.home.to_str()) {
             drop(append_trim(
@@ -146,8 +150,8 @@ fn history(env: &Env, meta: &Path, ws: &str, event: &str, input: &Value, now: u6
 
     if event == "SubagentStop"
         && let (Some(id), Some(path)) = (
-            str_field(input, "agent_id").filter(|a| !a.is_empty()),
-            str_field(input, "agent_transcript_path").filter(|p| !p.is_empty()),
+            str_field(input, "agent_id").filter(|agent| !agent.is_empty()),
+            str_field(input, "agent_transcript_path").filter(|path| !path.is_empty()),
         )
         && let Some(record) = subagent_record(path, id, str_field(input, "agent_type"), now)
     {
@@ -183,9 +187,12 @@ fn bash_advice(env: &Env, meta: &Path, ws: &str, input: &Value, now: u64) -> Opt
         return cd();
     }
 
-    let stdout = match input.get("tool_response").and_then(|r| r.get("stdout")) {
+    let stdout = match input
+        .get("tool_response")
+        .and_then(|response| response.get("stdout"))
+    {
         None | Some(Value::Null) => "",
-        Some(Value::String(s)) => s.as_str(),
+        Some(Value::String(text)) => text.as_str(),
         Some(_) => return None,
     };
     let store = FileStore {
@@ -278,7 +285,7 @@ fn bookkeeping(
     let named = env.name.is_some();
 
     if tool == Some("Bash") {
-        if event == "PreToolUse" && command.is_some_and(|c| !is_check_command(c)) {
+        if event == "PreToolUse" && command.is_some_and(|text| !is_check_command(text)) {
             drop(tooling::mark(meta, ws, id));
         } else if matches!(event, "PostToolUse" | "PostToolUseFailure") {
             tooling::clear(meta, ws, id);
@@ -320,7 +327,7 @@ fn bookkeeping(
         drop(origin::record(meta, ws, event, input, (ports.now)()));
     }
 
-    let agent = str_field(input, "agent_id").filter(|a| !a.is_empty());
+    let agent = str_field(input, "agent_id").filter(|agent| !agent.is_empty());
 
     match (event, agent) {
         ("SubagentStart", Some(id)) => drop(mark_subagent(
@@ -407,7 +414,7 @@ fn state(
     };
     let action = activity_action(event, input);
     let goal = (event == "UserPromptSubmit").then(|| {
-        goal_of(str_field(input, "prompt")).map_or(Goal::Clear, |g| Goal::Set(g.to_owned()))
+        goal_of(str_field(input, "prompt")).map_or(Goal::Clear, |goal| Goal::Set(goal.to_owned()))
     });
 
     let bg = if next == State::Done {
@@ -457,7 +464,8 @@ fn stop_block(
         COMPACT_RESTART_REASON
     } else if env.name.is_some()
         && env.agent == Agent::Claude
-        && str_field(input, "transcript_path").is_some_and(|p| !p.is_empty() && asked_in_text(p))
+        && str_field(input, "transcript_path")
+            .is_some_and(|path| !path.is_empty() && asked_in_text(path))
     {
         ASK_TOOL_REASON
     } else {

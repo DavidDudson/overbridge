@@ -47,7 +47,7 @@ fn main() -> ExitCode {
                 .as_object()
                 .into_iter()
                 .flatten()
-                .filter(|(k, v)| got.get(k.as_str()) != Some(*v));
+                .filter(|(key, value)| got.get(key.as_str()) != Some(*value));
 
             println!(
                 "MISMATCH input: {}",
@@ -58,10 +58,10 @@ fn main() -> ExitCode {
                     .unwrap_or(&Value::Null)
             );
 
-            for (k, v) in keys {
+            for (key, value) in keys {
                 println!(
-                    "  {k}: ts={v} rust={}",
-                    got.get(k.as_str()).unwrap_or(&Value::Null)
+                    "  {key}: ts={value} rust={}",
+                    got.get(key.as_str()).unwrap_or(&Value::Null)
                 );
             }
         }

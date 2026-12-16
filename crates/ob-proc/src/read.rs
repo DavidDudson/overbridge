@@ -27,8 +27,8 @@ fn kernel_page_kb(root: &Path) -> u64 {
     read_lossy(&root.join("self/smaps"))
         .and_then(|text| {
             text.lines()
-                .find_map(|l| l.strip_prefix("KernelPageSize:"))
-                .and_then(|v| v.trim().strip_suffix("kB")?.trim().parse().ok())
+                .find_map(|line| line.strip_prefix("KernelPageSize:"))
+                .and_then(|value| value.trim().strip_suffix("kB")?.trim().parse().ok())
         })
         .filter(|kb| *kb > 0)
         .unwrap_or(DEFAULT_PAGE_KB)
@@ -37,7 +37,7 @@ fn kernel_page_kb(root: &Path) -> u64 {
 fn read_lossy(path: &Path) -> Option<String> {
     std::fs::read(path)
         .ok()
-        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
 impl ProcFs {
@@ -66,7 +66,7 @@ impl ProcFs {
 
     fn pids(&self) -> Vec<u32> {
         std::fs::read_dir(&self.root).map_or_default(|dir| {
-            dir.filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok())
+            dir.filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok())
                 .collect()
         })
     }
@@ -88,7 +88,7 @@ impl ProcFs {
     pub fn list_procs(&self) -> Vec<Proc> {
         self.pids()
             .into_iter()
-            .filter_map(|p| self.read_proc(p))
+            .filter_map(|pid| self.read_proc(pid))
             .collect()
     }
 
@@ -100,7 +100,7 @@ impl ProcFs {
                 let stat = self.stat(pid)?;
                 let env = std::fs::read(self.file(pid, "environ"))
                     .ok()
-                    .and_then(|e| environ_value(&e, name));
+                    .and_then(|entry| environ_value(&entry, name));
                 parse_env_proc_stat(pid, &stat, env)
             })
             .collect()
@@ -132,7 +132,7 @@ impl ProcFs {
                 if with_cwd {
                     info.cwd = std::fs::read_link(self.file(pid, "cwd"))
                         .ok()
-                        .map(|p| p.to_string_lossy().into_owned());
+                        .map(|path| path.to_string_lossy().into_owned());
                 }
                 Some(info)
             })
@@ -145,8 +145,9 @@ impl ProcFs {
     pub fn thread_ids(&self, pid: u32) -> Vec<u32> {
         std::fs::read_dir(self.file(pid, "task")).map_or_else(
             |_| vec![pid],
-            |d| {
-                d.filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok())
+            |entries| {
+                entries
+                    .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok())
                     .collect()
             },
         )
@@ -157,7 +158,7 @@ impl ProcFs {
         self.pids()
             .into_iter()
             .filter_map(|pid| parse_group_stat(&self.stat(pid)?))
-            .filter(|g| g.pgid == pgid && !g.state.starts_with('Z'))
+            .filter(|group| group.pgid == pgid && !group.state.starts_with('Z'))
             .collect()
     }
 }
@@ -165,9 +166,9 @@ impl ProcFs {
 /// The process reader: `/proc` when there is one, else `ps`. The `/proc` path reads files synchronously inside the
 /// async methods (a scan is about a millisecond); a caller on a small runtime can wrap the call in `spawn_blocking`.
 #[derive(Debug, Clone)]
-pub struct Procs<P: PsRunner = SystemPs> {
+pub struct Procs<Runner: PsRunner = SystemPs> {
     proc_fs: Option<ProcFs>,
-    ps: P,
+    ps: Runner,
 }
 
 impl Procs<SystemPs> {
@@ -178,20 +179,20 @@ impl Procs<SystemPs> {
     }
 }
 
-impl<P: PsRunner> Procs<P> {
+impl<Runner: PsRunner> Procs<Runner> {
     #[must_use]
-    pub const fn new(proc_fs: Option<ProcFs>, ps: P) -> Self {
+    pub const fn new(proc_fs: Option<ProcFs>, ps: Runner) -> Self {
         Self { proc_fs, ps }
     }
 
     async fn ps_procs(&self, args: &[&str]) -> Vec<Proc> {
         let mut full = vec!["-o", PS_FIELDS];
         full.extend_from_slice(args);
-        let r = self.ps.run(&full).await;
-        if r.status != Some(0) {
+        let output = self.ps.run(&full).await;
+        if output.status != Some(0) {
             return Vec::new();
         }
-        r.stdout.lines().filter_map(parse_ps_line).collect()
+        output.stdout.lines().filter_map(parse_ps_line).collect()
     }
 
     /// The process `pid`, or `None` when it is gone.
@@ -218,19 +219,22 @@ impl<P: PsRunner> Procs<P> {
     pub async fn pid_alive(&self, pid: u32) -> bool {
         self.read_proc(pid)
             .await
-            .is_some_and(|p| !p.state.starts_with('Z'))
+            .is_some_and(|path| !path.state.starts_with('Z'))
     }
 
     /// The live, non-zombie processes among `pids`, with at most one `ps` on macOS. A `ps` that times out or
     /// crashes answers "all alive": a reap built on it would otherwise kill every run.
     pub async fn pids_alive(&self, pids: &[u32]) -> HashSet<u32> {
-        let unique: HashSet<u32> = pids.iter().copied().filter(|p| *p > 0).collect();
+        let unique: HashSet<u32> = pids.iter().copied().filter(|pid| *pid > 0).collect();
         let mut wanted: Vec<u32> = unique.into_iter().collect();
         wanted.sort_unstable();
         if let Some(fs) = &self.proc_fs {
             return wanted
                 .into_iter()
-                .filter(|p| fs.read_proc(*p).is_some_and(|x| !x.state.starts_with('Z')))
+                .filter(|pid| {
+                    fs.read_proc(*pid)
+                        .is_some_and(|info| !info.state.starts_with('Z'))
+                })
                 .collect();
         }
         if wanted.is_empty() {
@@ -241,16 +245,16 @@ impl<P: PsRunner> Procs<P> {
             .map(u32::to_string)
             .collect::<Vec<_>>()
             .join(",");
-        let r = self.ps.run(&["-o", PS_FIELDS, "-p", &list]).await;
-        alive_from_ps(&wanted, &r)
+        let output = self.ps.run(&["-o", PS_FIELDS, "-p", &list]).await;
+        alive_from_ps(&wanted, &output)
     }
 
     async fn ps_group_members(&self) -> Option<Vec<GroupProc>> {
-        let r = self.ps.run(&["-A", "-o", "pgid=,stat=,time="]).await;
-        if r.status != Some(0) || r.stdout.is_empty() {
+        let output = self.ps.run(&["-A", "-o", "pgid=,stat=,time="]).await;
+        if output.status != Some(0) || output.stdout.is_empty() {
             return None;
         }
-        Some(r.stdout.lines().filter_map(parse_group_line).collect())
+        Some(output.stdout.lines().filter_map(parse_group_line).collect())
     }
 
     /// The live (non-zombie) processes of group `pgid`; `None` when `ps` fails.
@@ -261,7 +265,7 @@ impl<P: PsRunner> Procs<P> {
         let all = self.ps_group_members().await?;
         Some(
             all.into_iter()
-                .filter(|g| g.pgid == pgid && !g.state.starts_with('Z'))
+                .filter(|group| group.pgid == pgid && !group.state.starts_with('Z'))
                 .collect(),
         )
     }
@@ -269,7 +273,9 @@ impl<P: PsRunner> Procs<P> {
     /// True while any non-zombie process is in the group, even after its leader exits. When `ps` fails the group
     /// is assumed alive: nothing here may signal, so there is no second opinion.
     pub async fn group_alive(&self, pgid: u32) -> bool {
-        self.group_members(pgid).await.is_none_or(|m| !m.is_empty())
+        self.group_members(pgid)
+            .await
+            .is_none_or(|members| !members.is_empty())
     }
 
     /// Total CPU seconds used so far by the live processes of group `pgid`.
@@ -278,7 +284,7 @@ impl<P: PsRunner> Procs<P> {
             .await
             .unwrap_or_default()
             .iter()
-            .map(|g| g.cpu_seconds)
+            .map(|group| group.cpu_seconds)
             .sum()
     }
 
@@ -287,17 +293,18 @@ impl<P: PsRunner> Procs<P> {
         if let Some(fs) = &self.proc_fs {
             return Some(fs.list_env_procs(name));
         }
-        let r = self
+        let output = self
             .ps
             .run(&["-AE", "-o", "pid=,ppid=,nice=,stat=,command="])
             .await;
-        if r.status != Some(0) || r.stdout.is_empty() {
+        if output.status != Some(0) || output.stdout.is_empty() {
             return None;
         }
         Some(
-            r.stdout
+            output
+                .stdout
                 .lines()
-                .filter_map(|l| parse_env_ps_line(l, name))
+                .filter_map(|line| parse_env_ps_line(line, name))
                 .collect(),
         )
     }
@@ -315,17 +322,18 @@ impl<P: PsRunner> Procs<P> {
         if let Some(fs) = &self.proc_fs {
             return fs.list_proc_info(names, with_cwd);
         }
-        let r = self
+        let output = self
             .ps
             .run(&["-AE", "-o", "pid=,ppid=,pcpu=,rss=,time=,etime=,command="])
             .await;
-        if r.status != Some(0) || r.stdout.is_empty() {
+        if output.status != Some(0) || output.stdout.is_empty() {
             return None;
         }
         Some(
-            r.stdout
+            output
+                .stdout
                 .lines()
-                .filter_map(|l| parse_info_ps_line(l, names))
+                .filter_map(|line| parse_info_ps_line(line, names))
                 .collect(),
         )
     }
@@ -339,14 +347,15 @@ impl<P: PsRunner> Procs<P> {
 /// The pids in `wanted` that a `ps -p` run lists as live (not zombies). Only exit 0 (some listed) and 1 (none listed)
 /// are an answer; a timeout, a crash or any other status leaves every pid alive, so a reap never kills on a failed `ps`.
 #[must_use]
-pub fn alive_from_ps(wanted: &[u32], r: &PsResult) -> HashSet<u32> {
-    if !matches!(r.status, Some(0 | 1)) {
+pub fn alive_from_ps(wanted: &[u32], output: &PsResult) -> HashSet<u32> {
+    if !matches!(output.status, Some(0 | 1)) {
         return wanted.iter().copied().collect();
     }
-    r.stdout
+    output
+        .stdout
         .lines()
         .filter_map(parse_ps_line)
-        .filter(|p| wanted.contains(&p.pid) && !p.state.starts_with('Z'))
-        .map(|p| p.pid)
+        .filter(|path| wanted.contains(&path.pid) && !path.state.starts_with('Z'))
+        .map(|path| path.pid)
         .collect()
 }

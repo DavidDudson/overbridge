@@ -30,20 +30,20 @@ impl Exec for ChildExec {
             .output();
 
         match out {
-            Ok(o) => Ran {
+            Ok(obj) => Ran {
                 // a child killed by a signal exits 128+signal, as a shell reports it
-                code: o
+                code: obj
                     .status
                     .code()
-                    .or_else(|| o.status.signal().map(|s| 128 + s))
+                    .or_else(|| obj.status.signal().map(|string| 128 + string))
                     .unwrap_or(1),
-                stdout: String::from_utf8_lossy(&o.stdout).into_owned(),
-                stderr: String::from_utf8_lossy(&o.stderr).into_owned(),
+                stdout: String::from_utf8_lossy(&obj.stdout).into_owned(),
+                stderr: String::from_utf8_lossy(&obj.stderr).into_owned(),
             },
-            Err(e) => Ran {
+            Err(err) => Ran {
                 code: 127,
                 stdout: String::new(),
-                stderr: format!("cannot run {}: {e}", self.program.to_string_lossy()),
+                stderr: format!("cannot run {}: {err}", self.program.to_string_lossy()),
             },
         }
     }
@@ -54,10 +54,10 @@ fn uuid() -> Option<String> {
     let mut bytes = [0_u8; 16];
     getrandom::fill(&mut bytes).ok()?;
 
-    let n = u128::from_be_bytes(bytes);
-    let n = (n & !(0xf_u128 << 76)) | (0x4_u128 << 76);
-    let n = (n & !(0x3_u128 << 62)) | (0x2_u128 << 62);
-    let hex = format!("{n:032x}");
+    let name = u128::from_be_bytes(bytes);
+    let name = (name & !(0xf_u128 << 76)) | (0x4_u128 << 76);
+    let name = (name & !(0x3_u128 << 62)) | (0x2_u128 << 62);
+    let hex = format!("{name:032x}");
 
     Some(format!(
         "{}-{}-{}-{}-{}",
@@ -85,7 +85,7 @@ impl FileSpill {
         let dir = ["TMPDIR", "TMP", "TEMP"]
             .iter()
             .filter_map(std::env::var_os)
-            .find(|v| !v.is_empty())
+            .find(|value| !value.is_empty())
             .map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
 
         Self::new(dir)
@@ -127,7 +127,7 @@ mod tests {
     fn has_extension(path: &str, ext: &str) -> bool {
         std::path::Path::new(path)
             .extension()
-            .is_some_and(|e| e == ext)
+            .is_some_and(|err| err == ext)
     }
 
     #[test]
@@ -185,9 +185,9 @@ mod tests {
 
     #[test]
     fn uuids_are_version_4_and_differ() {
-        let (a, b) = (uuid().unwrap(), uuid().unwrap());
-        assert_eq!(a.len(), 36);
-        assert_eq!(a.chars().nth(14), Some('4'));
-        assert!(a != b, "two uuids: {a}");
+        let (arg, byte) = (uuid().unwrap(), uuid().unwrap());
+        assert_eq!(arg.len(), 36);
+        assert_eq!(arg.chars().nth(14), Some('4'));
+        assert!(arg != byte, "two uuids: {arg}");
     }
 }

@@ -14,7 +14,7 @@ const BUDGET_MS: f64 = 20.0;
 
 fn main() -> Result<(), String> {
     let path = std::env::args().nth(1).ok_or("usage: bench <diff-file>")?;
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
+    let text = std::fs::read_to_string(&path).map_err(|err| format!("{path}: {err}"))?;
     let options = FocusOptions::default();
     let mut times: Vec<f64> = (0..RUNS)
         .map(|_| {

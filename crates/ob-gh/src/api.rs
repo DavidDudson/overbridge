@@ -98,19 +98,21 @@ pub struct GhReply {
     pub error: Option<String>,
 }
 
-fn is_slug(s: &str) -> bool {
-    let part = |p: &str| {
-        !p.is_empty()
-            && p.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+fn is_slug(text: &str) -> bool {
+    let part = |part_text: &str| {
+        !part_text.is_empty()
+            && part_text
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-'))
     };
-    s.split_once('/').is_some_and(|(o, n)| part(o) && part(n))
+    text.split_once('/')
+        .is_some_and(|(owner, name)| part(owner) && part(name))
 }
 
 /// Reject a request the server should not run: too many items, a bad repo, an unknown state.
 #[must_use]
-pub fn request_problem(r: &GhRequest) -> Option<String> {
-    match r {
+pub fn request_problem(request: &GhRequest) -> Option<String> {
+    match request {
         GhRequest::Items { repo, numbers, .. } => {
             if !is_slug(repo) {
                 return Some("repo must be owner/name".into());
@@ -131,7 +133,7 @@ pub fn request_problem(r: &GhRequest) -> Option<String> {
             if heads.is_empty() || heads.len() > MAX_HEADS {
                 return Some(format!("heads must be 1 to {MAX_HEADS} branch names"));
             }
-            if let Some(bad) = heads.iter().find(|h| !is_safe_branch(h)) {
+            if let Some(bad) = heads.iter().find(|head| !is_safe_branch(head)) {
                 return Some(format!(
                     "branch name {bad:?} has characters a query cannot carry"
                 ));
@@ -146,12 +148,12 @@ pub fn request_problem(r: &GhRequest) -> Option<String> {
     }
 }
 
-fn str_field(v: &Value, k: &str) -> Option<String> {
-    v.get(k).and_then(Value::as_str).map(str::to_owned)
+fn str_field(value: &Value, key: &str) -> Option<String> {
+    value.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
-fn flag(v: &Value, k: &str) -> bool {
-    v.get(k).and_then(Value::as_bool) == Some(true)
+fn flag(value: &Value, key: &str) -> bool {
+    value.get(key).and_then(Value::as_bool) == Some(true)
 }
 
 /// Read a request body; `Err` is the text of a 400.
@@ -160,62 +162,66 @@ fn flag(v: &Value, k: &str) -> bool {
 /// The body is not JSON, or lacks what its `op` needs.
 pub fn parse_request(body: &str) -> Result<GhRequest, String> {
     let bad = || "body must be a JSON request".to_owned();
-    let v: Value = serde_json::from_str(body).ok().ok_or_else(bad)?;
-    let limit = |v: &Value| match v.get("limit").and_then(Value::as_i64) {
-        Some(l) if l < 1 => 1,
-        Some(l) => usize::try_from(l).map_or(MAX_LIST, |l| l.min(MAX_LIST)),
+    let value: Value = serde_json::from_str(body).ok().ok_or_else(bad)?;
+    let limit = |value: &Value| match value.get("limit").and_then(Value::as_i64) {
+        Some(limit_value) if limit_value < 1 => 1,
+        Some(limit_value) => {
+            usize::try_from(limit_value).map_or(MAX_LIST, |limit_value| limit_value.min(MAX_LIST))
+        }
         None => 30,
     };
-    match v.get("op").and_then(Value::as_str) {
+    match value.get("op").and_then(Value::as_str) {
         Some("items") => {
-            let numbers = v
+            let numbers = value
                 .get("numbers")
                 .and_then(Value::as_array)
                 .ok_or_else(bad)?
                 .iter()
-                .map(|n| n.as_u64().filter(|n| *n > 0))
+                .map(|number| number.as_u64().filter(|number| *number > 0))
                 .collect::<Option<Vec<u64>>>()
                 .ok_or_else(|| format!("numbers must be 1 to {MAX_NUMBERS} positive integers"))?;
-            let need = match v.get("need").and_then(Value::as_str) {
+            let need = match value.get("need").and_then(Value::as_str) {
                 Some("meta") => Need::Meta,
                 Some("state") => Need::State,
                 _ => return Err("need must be meta or state".into()),
             };
-            let heads = v
+            let heads = value
                 .get("heads")
                 .and_then(Value::as_object)
-                .map_or_default(|m| {
-                    m.iter()
-                        .filter_map(|(k, v)| Some((k.parse().ok()?, v.as_str()?.to_owned())))
+                .map_or_default(|map| {
+                    map.iter()
+                        .filter_map(|(key, text)| {
+                            Some((key.parse().ok()?, text.as_str()?.to_owned()))
+                        })
                         .collect()
                 });
             Ok(GhRequest::Items {
-                repo: str_field(&v, "repo").ok_or_else(bad)?,
+                repo: str_field(&value, "repo").ok_or_else(bad)?,
                 numbers,
                 need,
-                fresh: flag(&v, "fresh"),
-                body: flag(&v, "body"),
-                links: flag(&v, "links"),
+                fresh: flag(&value, "fresh"),
+                body: flag(&value, "body"),
+                links: flag(&value, "links"),
                 heads,
             })
         }
         Some("heads") => Ok(GhRequest::Heads {
-            repo: str_field(&v, "repo").ok_or_else(bad)?,
-            heads: v
+            repo: str_field(&value, "repo").ok_or_else(bad)?,
+            heads: value
                 .get("heads")
                 .and_then(Value::as_array)
                 .ok_or_else(bad)?
                 .iter()
-                .filter_map(|h| h.as_str().map(str::to_owned))
+                .filter_map(|head| head.as_str().map(str::to_owned))
                 .collect(),
-            state: str_field(&v, "state").ok_or_else(bad)?,
-            limit: limit(&v),
-            fresh: flag(&v, "fresh"),
+            state: str_field(&value, "state").ok_or_else(bad)?,
+            limit: limit(&value),
+            fresh: flag(&value, "fresh"),
         }),
         Some("search") => Ok(GhRequest::Search {
-            query: str_field(&v, "query").ok_or_else(bad)?,
-            limit: limit(&v),
-            fresh: flag(&v, "fresh"),
+            query: str_field(&value, "query").ok_or_else(bad)?,
+            limit: limit(&value),
+            fresh: flag(&value, "fresh"),
         }),
         _ => Err(bad()),
     }
@@ -225,14 +231,14 @@ pub fn parse_request(body: &str) -> Result<GhRequest, String> {
 ///
 /// # Errors
 /// The request's problem, or a failed list read with nothing held to serve instead.
-pub async fn run_gh_request<T: GraphQl>(
-    bulk: &GhBulk<T>,
-    r: &GhRequest,
+pub async fn run_gh_request<Transport: GraphQl>(
+    bulk: &GhBulk<Transport>,
+    request: &GhRequest,
 ) -> Result<GhReply, String> {
-    if let Some(problem) = request_problem(r) {
+    if let Some(problem) = request_problem(request) {
         return Err(problem);
     }
-    match r {
+    match request {
         GhRequest::Items {
             repo,
             numbers,
@@ -270,17 +276,24 @@ pub async fn run_gh_request<T: GraphQl>(
                 .list(&key, *fresh, || async {
                     let query = build_heads_query(heads, states, (*limit).min(20))?;
                     let vars = json!({ "owner": owner, "name": name });
-                    let p = bulk
-                        .query(&query, &vars, *fresh, |v| parse_heads(v, repo, heads))
+                    let parsed = bulk
+                        .query(&query, &vars, *fresh, |value| {
+                            parse_heads(value, repo, heads)
+                        })
                         .await?;
-                    Ok(ListValue::Heads(p.value))
+                    Ok(ListValue::Heads(parsed.value))
                 })
                 .await?;
             let ListValue::Heads(by_head) = got.value else {
                 return Err("list read returned another kind".into());
             };
             Ok(GhReply {
-                list: Some(by_head.iter().flat_map(|(_, v)| v.clone()).collect()),
+                list: Some(
+                    by_head
+                        .iter()
+                        .flat_map(|(_, pulls)| pulls.clone())
+                        .collect(),
+                ),
                 by_head: Some(heads_object(&by_head)),
                 age_ms: Some(got.age_ms),
                 error: got.error,
@@ -296,20 +309,20 @@ pub async fn run_gh_request<T: GraphQl>(
             let got = bulk
                 .list(&key, *fresh, || async {
                     let vars = json!({ "q": query });
-                    let p = bulk
-                        .query(&build_search_query(*limit), &vars, *fresh, |v| {
-                            parse_search(v, "")
+                    let parsed = bulk
+                        .query(&build_search_query(*limit), &vars, *fresh, |value| {
+                            parse_search(value, "")
                         })
                         .await?;
-                    Ok(ListValue::Search(p.value))
+                    Ok(ListValue::Search(parsed.value))
                 })
                 .await?;
-            let ListValue::Search(s) = got.value else {
+            let ListValue::Search(search) = got.value else {
                 return Err("list read returned another kind".into());
             };
             Ok(GhReply {
-                list: Some(s.items),
-                total: Some(s.total),
+                list: Some(search.items),
+                total: Some(search.total),
                 age_ms: Some(got.age_ms),
                 error: got.error,
                 ..GhReply::default()
@@ -319,17 +332,17 @@ pub async fn run_gh_request<T: GraphQl>(
 }
 
 /// `POST /gh/read`: the status and JSON body to answer with.
-pub async fn handle_read<T: GraphQl>(bulk: &GhBulk<T>, body: &str) -> (u16, Value) {
+pub async fn handle_read<Transport: GraphQl>(bulk: &GhBulk<Transport>, body: &str) -> (u16, Value) {
     let request = match parse_request(body) {
-        Ok(r) => r,
-        Err(e) => return (400, json!({ "error": e })),
+        Ok(request) => request,
+        Err(err) => return (400, json!({ "error": err })),
     };
     if let Some(problem) = request_problem(&request) {
         return (400, json!({ "error": problem }));
     }
     match run_gh_request(bulk, &request).await {
         Ok(reply) => (200, serde_json::to_value(reply).unwrap_or(Value::Null)),
-        Err(e) => (500, json!({ "error": e })),
+        Err(err) => (500, json!({ "error": err })),
     }
 }
 
@@ -344,11 +357,12 @@ pub struct Invalidation {
     pub numbers: Vec<u64>,
 }
 
-fn is_ws_name(s: &str) -> bool {
-    !s.is_empty()
-        && s.len() <= 64
-        && s.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+fn is_ws_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-'))
 }
 
 /// Read the query of `POST /gh/invalidate?repo=&ws=&numbers=`; `Err` is the text of a 400.
@@ -360,26 +374,28 @@ pub fn parse_invalidation(
     ws: Option<&str>,
     numbers: Option<&str>,
 ) -> Result<Invalidation, String> {
-    if repo.is_some_and(|r| !is_slug(r)) {
+    if repo.is_some_and(|repo_name| !is_slug(repo_name)) {
         return Err("repo must be owner/name".into());
     }
-    if ws.is_some_and(|w| !is_ws_name(w)) {
+    if ws.is_some_and(|ws_name| !is_ws_name(ws_name)) {
         return Err("ws is not a workspace name".into());
     }
     Ok(Invalidation {
-        repo: repo.filter(|r| !r.is_empty()).map(str::to_owned),
-        ws: ws.filter(|w| !w.is_empty()).map(str::to_owned),
+        repo: repo
+            .filter(|repo_name| !repo_name.is_empty())
+            .map(str::to_owned),
+        ws: ws.filter(|ws_name| !ws_name.is_empty()).map(str::to_owned),
         numbers: numbers
             .unwrap_or_default()
             .split(',')
-            .filter_map(|n| n.parse::<u64>().ok().filter(|n| *n > 0))
+            .filter_map(|number| number.parse::<u64>().ok().filter(|number| *number > 0))
             .collect(),
     })
 }
 
 /// `POST /gh/invalidate`: drop what the write may have changed. `repos_of_ws` names the repos a workspace holds.
-pub fn handle_invalidate<T: GraphQl>(
-    bulk: &GhBulk<T>,
+pub fn handle_invalidate<Transport: GraphQl>(
+    bulk: &GhBulk<Transport>,
     scope: &Invalidation,
     repos_of_ws: impl Fn(&str) -> Vec<String>,
 ) -> Value {
@@ -387,8 +403,8 @@ pub fn handle_invalidate<T: GraphQl>(
 }
 
 /// [`handle_invalidate`], also dropping what `also` holds for each repo (the PR context store); its count adds to `touched`.
-pub fn handle_invalidate_with<T: GraphQl>(
-    bulk: &GhBulk<T>,
+pub fn handle_invalidate_with<Transport: GraphQl>(
+    bulk: &GhBulk<Transport>,
     scope: &Invalidation,
     repos_of_ws: impl Fn(&str) -> Vec<String>,
     also: impl Fn(&str, &[u64]) -> usize,
@@ -400,7 +416,9 @@ pub fn handle_invalidate_with<T: GraphQl>(
     };
     let touched: usize = repos
         .iter()
-        .map(|r| bulk.invalidate(r, &scope.numbers) + also(r, &scope.numbers))
+        .map(|repo_name| {
+            bulk.invalidate(repo_name, &scope.numbers) + also(repo_name, &scope.numbers)
+        })
         .sum();
     json!({ "touched": touched })
 }

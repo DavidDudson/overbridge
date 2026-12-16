@@ -23,14 +23,14 @@ fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
-        .and_then(|d| u64::try_from(d.as_millis()).ok())
+        .and_then(|duration| u64::try_from(duration.as_millis()).ok())
         .unwrap_or(0)
 }
 
 /// Whether the kill switch is set: the hook then records nothing and the subagent gate lets every start through. The guard still decides, so a
 /// call is never unchecked.
 fn killed() -> bool {
-    var(ob_hook::KILL_SWITCH).is_some_and(|v| !v.is_empty())
+    var(ob_hook::KILL_SWITCH).is_some_and(|value| !value.is_empty())
 }
 
 /// `ob-hook agent-gate [--wait-seconds <n>]`: the subagent gate.
@@ -70,7 +70,11 @@ fn agent_gate(env: &Env, args: &[String]) -> ExitCode {
 }
 
 /// Run `f` with the real ports: the clock, the server client and the refresh spawner.
-fn with_ports<R>(env: &Env, home: &std::path::Path, f: impl FnOnce(&Ports<'_>) -> R) -> R {
+fn with_ports<Output>(
+    env: &Env,
+    home: &std::path::Path,
+    run: impl FnOnce(&Ports<'_>) -> Output,
+) -> Output {
     let serve: Vec<String> = env
         .self_cmd
         .iter()
@@ -100,7 +104,7 @@ fn with_ports<R>(env: &Env, home: &std::path::Path, f: impl FnOnce(&Ports<'_>) -
     let spawn = |ws: &str| ob_hook::spawn_refresh(&env.self_cmd, ws, home);
     let background = || ob_hook::background_shells(std::process::id(), env.bg_parent);
 
-    f(&Ports {
+    run(&Ports {
         now: &now_ms,
         post: &post,
         notify_refresh: &notify,
@@ -123,12 +127,12 @@ fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
     let agent = env.agent;
     let tool = serde_json::from_str::<Value>(&text)
         .ok()
-        .and_then(|v| match agent {
-            Agent::Claude => v
+        .and_then(|value| match agent {
+            Agent::Claude => value
                 .get("tool_name")
                 .and_then(Value::as_str)
                 .map(str::to_owned),
-            Agent::Agy => from_agy(&v)
+            Agent::Agy => from_agy(&value)
                 .get("tool_name")
                 .and_then(Value::as_str)
                 .map(str::to_owned),
@@ -151,7 +155,7 @@ fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
         }
     });
 
-    let record = args.iter().any(|a| a == "--record");
+    let record = args.iter().any(|arg| arg == "--record");
     let outcome = with_ports(env, home, |ports| {
         ob_hook::guard::run_guard(env, &text, record, &var, "", ports, &mut timer)
     });
@@ -211,14 +215,14 @@ fn hook(env: &Env, home: &std::path::Path) -> ExitCode {
 fn main() -> ExitCode {
     let home = var("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from);
     let argv: Vec<String> = std::env::args().skip(1).collect();
-    let agent = if argv.iter().any(|a| a == "--agy") {
+    let agent = if argv.iter().any(|arg| arg == "--agy") {
         Agent::Agy
     } else {
         Agent::Claude
     };
     let env = Env::from_vars(&var, &home).for_agent(agent);
 
-    match argv.split_first().map(|(a, rest)| (a.as_str(), rest)) {
+    match argv.split_first().map(|(arg, rest)| (arg.as_str(), rest)) {
         Some(("agent-gate", rest)) => agent_gate(&env, rest),
         Some(("guard", rest)) => guard(&env, &home, rest),
         _ => hook(&env, &home),

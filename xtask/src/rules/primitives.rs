@@ -40,8 +40,8 @@ impl Finder<'_> {
         }
         let mut found: Vec<String> = Vec::new();
         for arg in &sig.inputs {
-            if let FnArg::Typed(t) = arg {
-                bare(&t.ty, &mut found);
+            if let FnArg::Typed(typed) = arg {
+                bare(&typed.ty, &mut found);
             }
         }
         if let ReturnType::Type(_, ty) = &sig.output {
@@ -64,8 +64,8 @@ impl Finder<'_> {
 
 fn bare(ty: &Type, found: &mut Vec<String>) {
     match ty {
-        Type::Path(p) => {
-            if let Some(seg) = p.path.segments.last() {
+        Type::Path(path) => {
+            if let Some(seg) = path.path.segments.last() {
                 let name = seg.ident.to_string();
                 if BARE.contains(&name.as_str()) {
                     found.push(name);
@@ -79,30 +79,30 @@ fn bare(ty: &Type, found: &mut Vec<String>) {
                 }
             }
         }
-        Type::Reference(r) => match &*r.elem {
-            Type::Path(p) if p.path.is_ident("str") => found.push("&str".to_owned()),
-            Type::Path(p) if p.path.is_ident("Path") => found.push("&Path".to_owned()),
+        Type::Reference(reference) => match &*reference.elem {
+            Type::Path(path) if path.path.is_ident("str") => found.push("&str".to_owned()),
+            Type::Path(path) if path.path.is_ident("Path") => found.push("&Path".to_owned()),
             other => bare(other, found),
         },
-        Type::Slice(s) => bare(&s.elem, found),
-        Type::Array(a) => bare(&a.elem, found),
-        Type::Paren(p) => bare(&p.elem, found),
-        Type::Group(g) => bare(&g.elem, found),
-        Type::Tuple(t) => t.elems.iter().for_each(|e| bare(e, found)),
+        Type::Slice(slice) => bare(&slice.elem, found),
+        Type::Array(array) => bare(&array.elem, found),
+        Type::Paren(path) => bare(&path.elem, found),
+        Type::Group(group) => bare(&group.elem, found),
+        Type::Tuple(tuple) => tuple.elems.iter().for_each(|elem| bare(elem, found)),
         _ => {}
     }
 }
 
 impl<'ast> Visit<'ast> for Finder<'_> {
-    fn visit_item_mod(&mut self, m: &'ast ItemMod) {
-        if !is_cfg_test(&m.attrs) {
-            visit::visit_item_mod(self, m);
+    fn visit_item_mod(&mut self, module: &'ast ItemMod) {
+        if !is_cfg_test(&module.attrs) {
+            visit::visit_item_mod(self, module);
         }
     }
 
-    fn visit_item_fn(&mut self, f: &'ast ItemFn) {
-        if is_pub(&f.vis) {
-            self.signature(&f.sig, line_of(f));
+    fn visit_item_fn(&mut self, func: &'ast ItemFn) {
+        if is_pub(&func.vis) {
+            self.signature(&func.sig, line_of(func));
         }
     }
 
@@ -111,21 +111,21 @@ impl<'ast> Visit<'ast> for Finder<'_> {
             return;
         }
         for item in &i.items {
-            if let ImplItem::Fn(m) = item
-                && is_pub(&m.vis)
+            if let ImplItem::Fn(method) = item
+                && is_pub(&method.vis)
             {
-                self.signature(&m.sig, line_of(m));
+                self.signature(&method.sig, line_of(method));
             }
         }
     }
 
-    fn visit_item_trait(&mut self, t: &'ast ItemTrait) {
-        if !is_pub(&t.vis) {
+    fn visit_item_trait(&mut self, trait_def: &'ast ItemTrait) {
+        if !is_pub(&trait_def.vis) {
             return;
         }
-        for item in &t.items {
-            if let TraitItem::Fn(m) = item {
-                self.signature(&m.sig, line_of(m));
+        for item in &trait_def.items {
+            if let TraitItem::Fn(method) = item {
+                self.signature(&method.sig, line_of(method));
             }
         }
     }

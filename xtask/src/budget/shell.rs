@@ -85,7 +85,7 @@ impl Cargo for SystemCargo {
         let output = self
             .command(&args)
             .output()
-            .map_err(|e| failure(&args, e.to_string()))?;
+            .map_err(|err| failure(&args, err.to_string()))?;
         if !output.status.success() {
             return Err(failure(
                 &args,
@@ -110,15 +110,15 @@ impl Cargo for SystemCargo {
         };
         match std::fs::remove_dir_all(&target) {
             Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(cleared(e)),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => return Err(cleared(err)),
         }
         let started = Instant::now();
         let status = self
             .command(&args)
             .env("CARGO_TARGET_DIR", &target)
             .status()
-            .map_err(|e| failure(&args, e.to_string()))?;
+            .map_err(|err| failure(&args, err.to_string()))?;
         let elapsed = started.elapsed();
         std::fs::remove_dir_all(&target).map_err(cleared)?;
         if status.success() {
@@ -164,11 +164,11 @@ mod tests {
         let got = measure(&fake, 3, true).ok();
         let secs: Option<Vec<u64>> = got
             .as_ref()
-            .and_then(|m| m.check.as_ref())
+            .and_then(|entry| entry.check.as_ref())
             .map(|times| times.0.iter().map(Duration::as_secs).collect());
         assert_eq!(secs, Some(vec![10, 20, 30]));
         assert_eq!(
-            got.map(|m| (m.unique_crates, m.proc_macros.len())),
+            got.map(|entry| (entry.unique_crates, entry.proc_macros.len())),
             Some((2, 1))
         );
     }
@@ -180,7 +180,7 @@ mod tests {
             checks: Cell::new(0),
         };
         let got = measure(&fake, 3, false).ok();
-        assert_eq!(got.map(|m| m.check), Some(None));
+        assert_eq!(got.map(|entry| entry.check), Some(None));
         assert_eq!(fake.checks.get(), 0);
     }
 }

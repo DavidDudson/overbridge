@@ -20,10 +20,10 @@ pub struct Timer {
 }
 
 fn round(ms: f64) -> Value {
-    let r = (ms * 10.0).round() / 10.0;
+    let rounded = (ms * 10.0).round() / 10.0;
 
     // `Display` prints a whole f64 without a fraction, so it parses back as the integer JavaScript would write
-    serde_json::from_str(&r.to_string()).unwrap_or_else(|_| Value::from(0))
+    serde_json::from_str(&rounded.to_string()).unwrap_or_else(|_| Value::from(0))
 }
 
 impl Timer {
@@ -44,13 +44,13 @@ impl Timer {
         self.tool = tool.map(str::to_owned);
     }
 
-    /// Time `f` as the stage `name`; a stage that runs twice adds up.
-    pub fn run<T>(&mut self, name: &str, f: impl FnOnce() -> T) -> T {
+    /// Time `func` as the stage `name`; a stage that runs twice adds up.
+    pub fn run<Output>(&mut self, name: &str, func: impl FnOnce() -> Output) -> Output {
         let from = Instant::now();
-        let out = f();
+        let out = func();
         let ms = from.elapsed().as_secs_f64() * 1000.0;
 
-        match self.stages.iter_mut().find(|(n, _)| n == name) {
+        match self.stages.iter_mut().find(|(stage, _)| stage == name) {
             Some((_, total)) => *total += ms,
             None => self.stages.push((name.to_owned(), ms)),
         }
@@ -74,7 +74,7 @@ impl Timer {
         record.insert("hook".into(), hook.into());
         record.insert("event".into(), self.event.as_str().into());
 
-        if let Some(tool) = self.tool.as_deref().filter(|t| !t.is_empty()) {
+        if let Some(tool) = self.tool.as_deref().filter(|tool| !tool.is_empty()) {
             record.insert(
                 "tool".into(),
                 tool.chars().take(80).collect::<String>().into(),
@@ -91,7 +91,7 @@ impl Timer {
             Value::Object(
                 self.stages
                     .iter()
-                    .map(|(n, ms)| (n.clone(), round(*ms)))
+                    .map(|(name, ms)| (name.clone(), round(*ms)))
                     .collect(),
             ),
         );

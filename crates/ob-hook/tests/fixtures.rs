@@ -38,40 +38,43 @@ fn now_ms() -> u64 {
 fn normalize(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::new();
-    let mut i = 0;
+    let mut index = 0;
 
-    while i < chars.len() {
-        let rest: String = chars[i..].iter().take(36).collect();
+    while index < chars.len() {
+        let rest: String = chars[index..].iter().take(36).collect();
 
         if is_uuid(&rest) {
             out.push_str("<uuid>");
-            i += 36;
-        } else if chars[i].is_ascii_digit() {
-            let run: usize = chars[i..].iter().take_while(|c| c.is_ascii_digit()).count();
+            index += 36;
+        } else if chars[index].is_ascii_digit() {
+            let run: usize = chars[index..]
+                .iter()
+                .take_while(|ch| ch.is_ascii_digit())
+                .count();
 
             if run >= 12 {
                 out.push_str("<ms>");
             } else {
-                out.extend(&chars[i..i + run]);
+                out.extend(&chars[index..index + run]);
             }
 
-            i += run;
+            index += run;
         } else {
-            out.push(chars[i]);
-            i += 1;
+            out.push(chars[index]);
+            index += 1;
         }
     }
 
     out
 }
 
-fn is_uuid(s: &str) -> bool {
-    s.len() == 36
-        && s.char_indices().all(|(i, c)| {
-            if matches!(i, 8 | 13 | 18 | 23) {
-                c == '-'
+fn is_uuid(text: &str) -> bool {
+    text.len() == 36
+        && text.char_indices().all(|(index, ch)| {
+            if matches!(index, 8 | 13 | 18 | 23) {
+                ch == '-'
             } else {
-                c.is_ascii_digit() || ('a'..='f').contains(&c)
+                ch.is_ascii_digit() || ('a'..='f').contains(&ch)
             }
         })
 }
@@ -106,17 +109,17 @@ fn fixtures() -> Vec<(String, Value)> {
     let mut files: Vec<PathBuf> = fs::read_dir(FIXTURES)
         .unwrap()
         .flatten()
-        .map(|e| e.path())
+        .map(|entry| entry.path())
         .collect();
 
     files.sort();
 
     files
         .into_iter()
-        .map(|p| {
+        .map(|part| {
             (
-                p.file_stem().unwrap().to_string_lossy().into_owned(),
-                serde_json::from_slice(&fs::read(&p).unwrap()).unwrap(),
+                part.file_stem().unwrap().to_string_lossy().into_owned(),
+                serde_json::from_slice(&fs::read(&part).unwrap()).unwrap(),
             )
         })
         .collect()
@@ -126,7 +129,7 @@ fn fixtures() -> Vec<(String, Value)> {
 fn record(input: &Value) -> (BTreeMap<String, String>, Value) {
     let root = tempfile::tempdir().unwrap();
     let root_path = fs::canonicalize(root.path()).unwrap();
-    let vars = |k: &str| match k {
+    let vars = |key: &str| match key {
         "OVERBRIDGE_ROOT" => Some(root_path.display().to_string()),
         "OVERBRIDGE_NAME" => Some("ws1".to_owned()),
         "OVERBRIDGE_NO_HOOK_TIMING" => Some("1".to_owned()),
@@ -163,7 +166,9 @@ fn record(input: &Value) -> (BTreeMap<String, String>, Value) {
 
     (
         snapshot(&env.meta()),
-        reply.map_or(Value::Null, |r| serde_json::from_str(&r.to_json()).unwrap()),
+        reply.map_or(Value::Null, |record| {
+            serde_json::from_str(&record.to_json()).unwrap()
+        }),
     )
 }
 
@@ -182,7 +187,7 @@ fn handled_events_write_what_typescript_wrote() {
             .as_object()
             .unwrap()
             .iter()
-            .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_owned()))
+            .map(|(key, value)| (key.clone(), value.as_str().unwrap().to_owned()))
             .collect();
 
         let (files, reply) = record(input);
@@ -225,8 +230,8 @@ fn handled_events_write_what_typescript_wrote() {
 fn no_recorded_event_runs_typescript() {
     let exec: Vec<String> = fixtures()
         .into_iter()
-        .filter(|(_, c)| route(&c["input"]) == Route::Exec)
-        .map(|(n, _)| n)
+        .filter(|(_, case)| route(&case["input"]) == Route::Exec)
+        .map(|(name, _)| name)
         .collect();
 
     assert_eq!(exec, Vec::<String>::new());

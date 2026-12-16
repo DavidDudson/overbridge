@@ -14,7 +14,7 @@ pub fn lints_workspace(path: &str, text: &str) -> Option<Violation> {
     let opted_in = text
         .parse::<toml::Table>()
         .ok()
-        .and_then(|t| t.get("lints")?.get("workspace")?.as_bool());
+        .and_then(|table| table.get("lints")?.get("workspace")?.as_bool());
     (opted_in != Some(true)).then(|| {
         Violation::new(
             path,

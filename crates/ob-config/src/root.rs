@@ -268,9 +268,9 @@ fn regex_value(source: &str, flags: &str) -> Value {
 }
 
 fn default_root() -> Obj {
-    let mut o = Obj::new();
-    let mut put = |k: &str, v: Value| {
-        o.insert(k.into(), v);
+    let mut other = Obj::new();
+    let mut put = |key_k: &str, val: Value| {
+        other.insert(key_k.into(), val);
     };
 
     put("owners", json!({}));
@@ -305,7 +305,7 @@ fn default_root() -> Obj {
     put("nativeTools", json!({ "mode": "ban", "allow": [] }));
     put("request", default_request());
     put("rust", default_rust());
-    o
+    other
 }
 
 fn default_rust() -> Value {
@@ -335,7 +335,7 @@ fn default_webhooks() -> Value {
 fn default_watch() -> Value {
     json!({
         "enabled": true, "idleMinutes": 10, "localReview": true, "localReviewIdleMinutes": 30,
-        "bots": DEFAULT_WATCH_BOTS.iter().map(|b| regex_value(b, "i")).collect::<Vec<_>>(),
+        "bots": DEFAULT_WATCH_BOTS.iter().map(|right| regex_value(right, "i")).collect::<Vec<_>>(),
         "nudge": true, "nudgeCooldownMinutes": 30, "nudgeMax": 3, "nudgeThaw": false, "draftHoldHours": 24,
         "skipMainRed": true, "conditionalPoll": true, "reconcileMinutes": 5, "webhooks": default_webhooks(),
     })
@@ -367,15 +367,15 @@ fn not_false(obj: &Obj, key: &str) -> bool {
 }
 
 /// `raw[key] !== undefined && !isBoolean(raw[key])` is a problem: null counts as set.
-fn check_bool(p: &mut Problems, obj: &Obj, key: &str, path: &str) {
-    if let Some(v) = obj.get(key)
-        && !v.is_boolean()
+fn check_bool(pred: &mut Problems, obj: &Obj, key: &str, path: &str) {
+    if let Some(val) = obj.get(key)
+        && !val.is_boolean()
     {
-        p.add(&format!("{path}.{key}"), "expected true or false");
+        pred.add(&format!("{path}.{key}"), "expected true or false");
     }
 }
 
-fn unwrap_or<T>(value: Option<T>, fallback: T) -> T {
+fn unwrap_or<Item>(value: Option<Item>, fallback: Item) -> Item {
     value.unwrap_or(fallback)
 }
 
@@ -386,23 +386,23 @@ enum Block<'a> {
     Map(&'a Obj),
 }
 
-fn block<'a>(p: &mut Problems, raw: Option<&'a Value>, path: &str, expected: &str) -> Block<'a> {
+fn block<'a>(pred: &mut Problems, raw: Option<&'a Value>, path: &str, expected: &str) -> Block<'a> {
     match raw {
         Some(Value::Bool(false)) => Block::Off,
         None | Some(Value::Null) => Block::Default,
-        Some(Value::Object(o)) => Block::Map(o),
+        Some(Value::Object(other)) => Block::Map(other),
         Some(_) => {
-            p.add(path, expected);
+            pred.add(path, expected);
 
             Block::Default
         }
     }
 }
 
-fn parse_classes(p: &mut Problems, raw: &Obj) -> Option<Vec<Value>> {
+fn parse_classes(pred: &mut Problems, raw: &Obj) -> Option<Vec<Value>> {
     let list = def(raw, "priority-classes")?;
     let Value::Array(list) = list else {
-        p.add(
+        pred.add(
             "priority-classes",
             "expected a non-empty list of { name, icon, default? }, highest first",
         );
@@ -411,7 +411,7 @@ fn parse_classes(p: &mut Problems, raw: &Obj) -> Option<Vec<Value>> {
     };
 
     if list.is_empty() {
-        p.add(
+        pred.add(
             "priority-classes",
             "expected a non-empty list of { name, icon, default? }, highest first",
         );
@@ -421,39 +421,39 @@ fn parse_classes(p: &mut Problems, raw: &Obj) -> Option<Vec<Value>> {
 
     let mut classes: Vec<Obj> = Vec::new();
 
-    for (i, entry) in list.iter().enumerate() {
-        let at = format!("priority-classes[{i}]");
+    for (idx, entry) in list.iter().enumerate() {
+        let at = format!("priority-classes[{idx}]");
         let Value::Object(entry) = entry else {
-            p.add(&at, "expected a mapping with name and icon");
+            pred.add(&at, "expected a mapping with name and icon");
 
             continue;
         };
 
-        p.unknown_keys(
+        pred.unknown_keys(
             entry,
             &["name", "icon", "default", "nice", "background"],
             &at,
         );
-        let name = p.string(entry, "name", &at, true);
-        let icon = p.string(entry, "icon", &at, true);
+        let name = pred.string(entry, "name", &at, true);
+        let icon = pred.string(entry, "icon", &at, true);
 
         for key in ["default", "background"] {
-            if let Some(v) = entry.get(key)
-                && !v.is_boolean()
+            if let Some(val) = entry.get(key)
+                && !val.is_boolean()
             {
-                p.add(&format!("{at}.{key}"), "expected true or false");
+                pred.add(&format!("{at}.{key}"), "expected true or false");
             }
         }
 
         let nice = entry.get("nice");
         let nice_ok = nice
             .and_then(whole)
-            .filter(|n| (MIN_WORKSPACE_NICE..=MAX_NICE).contains(n));
+            .filter(|count_n| (MIN_WORKSPACE_NICE..=MAX_NICE).contains(count_n));
 
         if let Some(nice) = nice
             && nice_ok.is_none()
         {
-            p.add(&format!("{at}.nice"), &format!("expected a whole number from {} to {} (0 belongs to the multiplexer and the sidebars), got {}", fmt_num(MIN_WORKSPACE_NICE), fmt_num(MAX_NICE), stringify(nice)));
+            pred.add(&format!("{at}.nice"), &format!("expected a whole number from {} to {} (0 belongs to the multiplexer and the sidebars), got {}", fmt_num(MIN_WORKSPACE_NICE), fmt_num(MAX_NICE), stringify(nice)));
         }
 
         let (Some(name), Some(icon)) = (name, icon) else {
@@ -467,8 +467,8 @@ fn parse_classes(p: &mut Problems, raw: &Obj) -> Option<Vec<Value>> {
             cls.insert("default".into(), true.into());
         }
 
-        if let Some(n) = nice_ok {
-            cls.insert("nice".into(), num_json(n));
+        if let Some(count_n) = nice_ok {
+            cls.insert("nice".into(), num_json(count_n));
         }
 
         if entry.get("background") == Some(&Value::Bool(true)) {
@@ -480,28 +480,36 @@ fn parse_classes(p: &mut Problems, raw: &Obj) -> Option<Vec<Value>> {
 
     let names: Vec<&str> = classes
         .iter()
-        .map(|c| c["name"].as_str().unwrap_or_default())
+        .map(|ch| ch["name"].as_str().unwrap_or_default())
         .collect();
 
-    for (i, n) in names.iter().enumerate() {
-        if names.iter().position(|x| x == n) != Some(i) {
-            p.add("priority-classes", &format!("\"{n}\" is listed twice"));
+    for (idx, count_n) in names.iter().enumerate() {
+        if names.iter().position(|elem| elem == count_n) != Some(idx) {
+            pred.add(
+                "priority-classes",
+                &format!("\"{count_n}\" is listed twice"),
+            );
         }
     }
 
-    if classes.iter().filter(|c| c.contains_key("default")).count() > 1 {
-        p.add("priority-classes", "only one class can be the default");
+    if classes
+        .iter()
+        .filter(|ch| ch.contains_key("default"))
+        .count()
+        > 1
+    {
+        pred.add("priority-classes", "only one class can be the default");
     }
 
     Some(classes.into_iter().map(Value::Object).collect())
 }
 
-fn parse_agent_rules(p: &mut Problems, raw: Option<&Value>) -> Vec<Value> {
-    let Some(raw) = raw.filter(|r| !r.is_null()) else {
+fn parse_agent_rules(pred: &mut Problems, raw: Option<&Value>) -> Vec<Value> {
+    let Some(raw) = raw.filter(|res| !res.is_null()) else {
         return Vec::new();
     };
     let Value::Array(raw) = raw else {
-        p.add(
+        pred.add(
             "agent-rules",
             "expected a list of { agent, priority, labels, parent }",
         );
@@ -510,10 +518,10 @@ fn parse_agent_rules(p: &mut Problems, raw: Option<&Value>) -> Vec<Value> {
     };
     let mut out = Vec::new();
 
-    for (i, entry) in raw.iter().enumerate() {
-        let at = format!("agent-rules[{i}]");
+    for (idx, entry) in raw.iter().enumerate() {
+        let at = format!("agent-rules[{idx}]");
         let Value::Object(entry) = entry else {
-            p.add(
+            pred.add(
                 &at,
                 "expected a mapping with agent and at least one of priority, labels, parent",
             );
@@ -522,24 +530,24 @@ fn parse_agent_rules(p: &mut Problems, raw: Option<&Value>) -> Vec<Value> {
         };
         let mut allowed = vec!["agent"];
         allowed.extend(RULE_CRITERIA);
-        p.unknown_keys(entry, &allowed, &at);
-        let agent_text = p.string(entry, "agent", &at, true);
-        let agent = p.one_of(agent_text.as_deref(), AGENT_KINDS, &format!("{at}.agent"));
-        let priority = p.string_list(entry, "priority", &at).unwrap_or_default();
-        let labels = p.string_list(entry, "labels", &at).unwrap_or_default();
-        let parent = p.string_list(entry, "parent", &at).unwrap_or_default();
+        pred.unknown_keys(entry, &allowed, &at);
+        let agent_text = pred.string(entry, "agent", &at, true);
+        let agent = pred.one_of(agent_text.as_deref(), AGENT_KINDS, &format!("{at}.agent"));
+        let priority = pred.string_list(entry, "priority", &at).unwrap_or_default();
+        let labels = pred.string_list(entry, "labels", &at).unwrap_or_default();
+        let parent = pred.string_list(entry, "parent", &at).unwrap_or_default();
 
-        for (j, id) in parent.iter().enumerate() {
-            let t = id.trim();
-            let digits = t.strip_prefix('#').unwrap_or(t);
+        for (jdx, id) in parent.iter().enumerate() {
+            let item = id.trim();
+            let digits = item.strip_prefix('#').unwrap_or(item);
 
-            if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
-                p.add(&format!("{at}.parent[{j}]"), &format!("\"{id}\" names no repo; write a GitHub issue as owner/repo#{digits}, since the rules apply to every repo"));
+            if !digits.is_empty() && digits.bytes().all(|right| right.is_ascii_digit()) {
+                pred.add(&format!("{at}.parent[{jdx}]"), &format!("\"{id}\" names no repo; write a GitHub issue as owner/repo#{digits}, since the rules apply to every repo"));
             }
         }
 
         if priority.is_empty() && labels.is_empty() && parent.is_empty() {
-            p.add(
+            pred.add(
                 &at,
                 &format!(
                     "set at least one of {}; the top-level agent is the default for every item",
@@ -560,9 +568,9 @@ fn parse_agent_rules(p: &mut Problems, raw: Option<&Value>) -> Vec<Value> {
     out
 }
 
-fn parse_agent_gate(p: &mut Problems, raw: Option<&Value>) -> Value {
+fn parse_agent_gate(pred: &mut Problems, raw: Option<&Value>) -> Value {
     match block(
-        p,
+        pred,
         raw,
         "agent-gate",
         &format!(
@@ -571,26 +579,26 @@ fn parse_agent_gate(p: &mut Problems, raw: Option<&Value>) -> Value {
         ),
     ) {
         Block::Off => {
-            let mut d = default_agent_gate();
-            d["enabled"] = false.into();
+            let mut data = default_agent_gate();
+            data["enabled"] = false.into();
 
-            d
+            data
         }
         Block::Default => default_agent_gate(),
         Block::Map(raw) => {
-            p.unknown_keys(raw, AGENT_GATE_KEYS, "agent-gate");
-            let max_running = p.positive_int(raw, "max-running", "agent-gate", None);
-            let cpu = p.positive_int(raw, "max-cpu-percent", "agent-gate", None);
-            let wait = p.positive_int(raw, "wait-seconds", "agent-gate", None);
+            pred.unknown_keys(raw, AGENT_GATE_KEYS, "agent-gate");
+            let max_running = pred.positive_int(raw, "max-running", "agent-gate", None);
+            let cpu = pred.positive_int(raw, "max-cpu-percent", "agent-gate", None);
+            let wait = pred.positive_int(raw, "wait-seconds", "agent-gate", None);
 
             json!({ "enabled": true, "maxRunning": unwrap_or(max_running, 6), "maxCpuPercent": unwrap_or(cpu, 85), "waitSeconds": unwrap_or(wait, 600) })
         }
     }
 }
 
-fn parse_check_wake(p: &mut Problems, raw: Option<&Value>) -> Value {
+fn parse_check_wake(pred: &mut Problems, raw: Option<&Value>) -> Value {
     match block(
-        p,
+        pred,
         raw,
         "check-wake",
         &format!(
@@ -599,20 +607,20 @@ fn parse_check_wake(p: &mut Problems, raw: Option<&Value>) -> Value {
         ),
     ) {
         Block::Off => {
-            let mut d = default_check_wake();
-            d["enabled"] = false.into();
+            let mut data = default_check_wake();
+            data["enabled"] = false.into();
 
-            d
+            data
         }
         Block::Default => default_check_wake(),
         Block::Map(raw) => {
-            p.unknown_keys(raw, CHECK_WAKE_KEYS, "check-wake");
-            let wait = p.positive_int(raw, "agent-wait-seconds", "check-wake", None);
+            pred.unknown_keys(raw, CHECK_WAKE_KEYS, "check-wake");
+            let wait = pred.positive_int(raw, "agent-wait-seconds", "check-wake", None);
             let icebox = if raw.get("icebox-after-minutes") == Some(&Value::Bool(false)) {
                 0
             } else {
                 unwrap_or(
-                    p.positive_int(raw, "icebox-after-minutes", "check-wake", None),
+                    pred.positive_int(raw, "icebox-after-minutes", "check-wake", None),
                     10,
                 )
             };
@@ -622,11 +630,11 @@ fn parse_check_wake(p: &mut Problems, raw: Option<&Value>) -> Value {
     }
 }
 
-fn parse_native_tools(p: &mut Problems, raw: Option<&Value>) -> Value {
+fn parse_native_tools(pred: &mut Problems, raw: Option<&Value>) -> Value {
     let default = json!({ "mode": "ban", "allow": [] });
 
     match block(
-        p,
+        pred,
         raw,
         "native-tools",
         &format!(
@@ -637,12 +645,12 @@ fn parse_native_tools(p: &mut Problems, raw: Option<&Value>) -> Value {
         Block::Off => json!({ "mode": "off", "allow": [] }),
         Block::Default => default,
         Block::Map(raw) => {
-            p.unknown_keys(raw, NATIVE_TOOLS_KEYS, "native-tools");
-            let text = p.string(raw, "mode", "native-tools", false);
-            let mode = p
+            pred.unknown_keys(raw, NATIVE_TOOLS_KEYS, "native-tools");
+            let text = pred.string(raw, "mode", "native-tools", false);
+            let mode = pred
                 .one_of(text.as_deref(), NATIVE_MODES, "native-tools.mode")
                 .unwrap_or("ban");
-            let allow = p
+            let allow = pred
                 .string_list(raw, "allow", "native-tools")
                 .unwrap_or_default();
 
@@ -651,26 +659,26 @@ fn parse_native_tools(p: &mut Problems, raw: Option<&Value>) -> Value {
     }
 }
 
-fn parse_rust(p: &mut Problems, raw: Option<&Value>) -> Value {
+fn parse_rust(pred: &mut Problems, raw: Option<&Value>) -> Value {
     let mut out = default_rust();
-    let Some(raw) = raw.filter(|r| !r.is_null()) else {
+    let Some(raw) = raw.filter(|res| !res.is_null()) else {
         return out;
     };
     let Value::Object(raw) = raw else {
-        p.add(
+        pred.add(
             "rust",
             &format!("expected a mapping with {}", RUST_SURFACES.join(", ")),
         );
 
         return out;
     };
-    p.unknown_keys(raw, RUST_SURFACES, "rust");
+    pred.unknown_keys(raw, RUST_SURFACES, "rust");
 
     for surface in RUST_SURFACES {
-        let text = p.string(raw, surface, "rust", false);
+        let text = pred.string(raw, surface, "rust", false);
         let key = format!("rust.{surface}");
 
-        if let Some(mode) = p.one_of(text.as_deref(), RUST_MODES, &key)
+        if let Some(mode) = pred.one_of(text.as_deref(), RUST_MODES, &key)
             && let Some(slot) = out.get_mut(*surface)
         {
             *slot = mode.into();
@@ -682,10 +690,10 @@ fn parse_rust(p: &mut Problems, raw: Option<&Value>) -> Value {
 
 /// `parseDecorators`: the root `decorators` list, `None` when it is absent or names none.
 /// An entry with a problem is left out and the problem reported, with the TypeScript text.
-fn parse_decorators(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
-    let list = raw.filter(|v| !v.is_null())?;
+fn parse_decorators(pred: &mut Problems, raw: Option<&Value>) -> Option<Value> {
+    let list = raw.filter(|val| !val.is_null())?;
     let Value::Array(list) = list else {
-        p.add(
+        pred.add(
             "decorators",
             "expected a list of { id, run, timeout-seconds?, refresh-seconds?, groups?, lists? }",
         );
@@ -695,18 +703,18 @@ fn parse_decorators(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
     let mut seen: Vec<String> = Vec::new();
     let mut out: Vec<Value> = Vec::new();
 
-    for (i, entry) in list.iter().enumerate() {
-        let at = format!("decorators[{i}]");
+    for (idx, entry) in list.iter().enumerate() {
+        let at = format!("decorators[{idx}]");
         let Value::Object(entry) = entry else {
-            p.add(&at, "expected a mapping with id and run");
+            pred.add(&at, "expected a mapping with id and run");
 
             continue;
         };
 
-        p.unknown_keys(entry, DECORATOR_KEYS, &at);
-        let id = p.string(entry, "id", &at, true);
-        let run = p.string(entry, "run", &at, true);
-        let timeout = p
+        pred.unknown_keys(entry, DECORATOR_KEYS, &at);
+        let id = pred.string(entry, "id", &at, true);
+        let run = pred.string(entry, "run", &at, true);
+        let timeout = pred
             .positive_int(
                 entry,
                 "timeout-seconds",
@@ -714,28 +722,28 @@ fn parse_decorators(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
                 Some(MAX_DECORATOR_TIMEOUT_SECONDS),
             )
             .unwrap_or(DEFAULT_DECORATOR_TIMEOUT_SECONDS);
-        let refresh = p
+        let refresh = pred
             .positive_int(entry, "refresh-seconds", &at, None)
             .unwrap_or(DEFAULT_DECORATOR_REFRESH_SECONDS);
-        let groups = p.string_list(entry, "groups", &at);
-        let listed = p.string_list(entry, "lists", &at);
-        let lists = decorator_lists(p, listed, &at);
+        let groups = pred.string_list(entry, "groups", &at);
+        let listed = pred.string_list(entry, "lists", &at);
+        let lists = decorator_lists(pred, listed, &at);
 
         let (Some(id), Some(run)) = (id, run) else {
             continue;
         };
         let mut chars = id.chars();
-        let first = chars.next().is_some_and(|c| c.is_ascii_alphanumeric());
-        let rest = chars.all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c));
+        let first = chars.next().is_some_and(|ch| ch.is_ascii_alphanumeric());
+        let rest = chars.all(|ch| ch.is_ascii_alphanumeric() || ".-_".contains(ch));
 
         if !(first && rest) {
-            p.add(&format!("{at}.id"), &format!("expected letters, digits, '.', '_' or '-', starting with a letter or digit (got {})", stringify(&Value::String(id))));
+            pred.add(&format!("{at}.id"), &format!("expected letters, digits, '.', '_' or '-', starting with a letter or digit (got {})", stringify(&Value::String(id))));
 
             continue;
         }
 
         if seen.contains(&id) {
-            p.add(
+            pred.add(
                 &format!("{at}.id"),
                 &format!("'{id}' is already the id of another decorator"),
             );
@@ -750,7 +758,7 @@ fn parse_decorators(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
         spec.insert("timeoutSeconds".into(), timeout.into());
         spec.insert("refreshSeconds".into(), refresh.into());
 
-        if let Some(groups) = groups.filter(|g| !g.is_empty()) {
+        if let Some(groups) = groups.filter(|group| !group.is_empty()) {
             spec.insert("groups".into(), json!(groups));
         }
 
@@ -765,11 +773,11 @@ fn parse_decorators(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
 }
 
 /// A decorator's `lists`: each one of `DECORATOR_LISTS`, once, and at least one; `None` (the default) when unset or wrong.
-fn decorator_lists(p: &mut Problems, raw: Option<Vec<String>>, at: &str) -> Option<Vec<String>> {
+fn decorator_lists(pred: &mut Problems, raw: Option<Vec<String>>, at: &str) -> Option<Vec<String>> {
     let raw = raw?;
 
     if raw.is_empty() {
-        p.add(
+        pred.add(
             &format!("{at}.lists"),
             &format!("expected at least one of {}", DECORATOR_LISTS.join(", ")),
         );
@@ -781,7 +789,7 @@ fn decorator_lists(p: &mut Problems, raw: Option<Vec<String>>, at: &str) -> Opti
 
     for name in &raw {
         if !DECORATOR_LISTS.contains(&name.as_str()) {
-            p.add(
+            pred.add(
                 &format!("{at}.lists"),
                 &format!(
                     "expected {} (got {})",
@@ -790,7 +798,7 @@ fn decorator_lists(p: &mut Problems, raw: Option<Vec<String>>, at: &str) -> Opti
                 ),
             );
         } else if lists.contains(name) {
-            p.add(&format!("{at}.lists"), &format!("'{name}' is listed twice"));
+            pred.add(&format!("{at}.lists"), &format!("'{name}' is listed twice"));
         } else {
             lists.push(name.clone());
         }
@@ -803,8 +811,8 @@ fn env_name_fault(name: &str) -> Option<String> {
     let mut chars = name.chars();
     let valid = chars
         .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_');
+        .is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_')
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
 
     if !valid {
         return Some(
@@ -816,12 +824,12 @@ fn env_name_fault(name: &str) -> Option<String> {
         .then(|| "OVERBRIDGE_* variables are set by overbridge".into())
 }
 
-fn parse_agent_launch(p: &mut Problems, raw: Option<&Value>) -> Value {
-    let Some(raw) = raw.filter(|r| !r.is_null()) else {
+fn parse_agent_launch(pred: &mut Problems, raw: Option<&Value>) -> Value {
+    let Some(raw) = raw.filter(|res| !res.is_null()) else {
         return json!({});
     };
     let Value::Object(raw) = raw else {
-        p.add(
+        pred.add(
             "agent-launch",
             &format!(
                 "expected a mapping of agent ({}) to env and args",
@@ -832,7 +840,7 @@ fn parse_agent_launch(p: &mut Problems, raw: Option<&Value>) -> Value {
         return json!({});
     };
 
-    p.unknown_keys(raw, AGENT_KINDS, "agent-launch");
+    pred.unknown_keys(raw, AGENT_KINDS, "agent-launch");
     let mut out = Obj::new();
 
     for kind in AGENT_KINDS {
@@ -841,18 +849,18 @@ fn parse_agent_launch(p: &mut Problems, raw: Option<&Value>) -> Value {
         };
         let at = format!("agent-launch.{kind}");
         let Value::Object(layer) = layer else {
-            p.add(&at, "expected a mapping with env and args");
+            pred.add(&at, "expected a mapping with env and args");
 
             continue;
         };
 
-        p.unknown_keys(layer, &["env", "args"], &at);
+        pred.unknown_keys(layer, &["env", "args"], &at);
         let env = def(layer, "env");
 
         if let Some(env) = env
             && !env.is_object()
         {
-            p.add(
+            pred.add(
                 &format!("{at}.env"),
                 "expected a mapping of variable name to value",
             );
@@ -863,16 +871,16 @@ fn parse_agent_launch(p: &mut Problems, raw: Option<&Value>) -> Value {
         if let Some(Value::Object(env)) = env {
             for name in js_keys(env) {
                 if let Some(fault) = env_name_fault(name) {
-                    p.add(&format!("{at}.env.{name}"), &fault);
+                    pred.add(&format!("{at}.env.{name}"), &fault);
 
                     continue;
                 }
 
                 match &env[name.as_str()] {
-                    v @ (Value::String(_) | Value::Number(_) | Value::Bool(_)) => {
-                        pairs.insert(name.clone(), to_js_string(v).into());
+                    val @ (Value::String(_) | Value::Number(_) | Value::Bool(_)) => {
+                        pairs.insert(name.clone(), to_js_string(val).into());
                     }
-                    _ => p.add(
+                    _ => pred.add(
                         &format!("{at}.env.{name}"),
                         "expected a string, number or boolean",
                     ),
@@ -880,7 +888,7 @@ fn parse_agent_launch(p: &mut Problems, raw: Option<&Value>) -> Value {
             }
         }
 
-        let args = p.string_list(layer, "args", &at).unwrap_or_default();
+        let args = pred.string_list(layer, "args", &at).unwrap_or_default();
         out.insert((*kind).into(), json!({ "env": pairs, "args": args }));
     }
 
@@ -891,37 +899,37 @@ fn parse_agent_launch(p: &mut Problems, raw: Option<&Value>) -> Value {
 fn is_binding_key(key: &str) -> bool {
     let mut chars = key.chars();
 
-    matches!((chars.next(), chars.next()), (Some(c), None) if c.is_ascii_graphic())
+    matches!((chars.next(), chars.next()), (Some(ch), None) if ch.is_ascii_graphic())
 }
 
 /// One binding at `here`: `{ label, run | send, prompt?, to? }`, as `parseBinding` checks it. `None` when it is not
 /// usable (a problem is recorded for it).
-fn parse_binding(p: &mut Problems, spec: &Obj, here: &str) -> Option<Value> {
-    p.unknown_keys(spec, BINDING_FIELDS, here);
-    let label = p.string(spec, "label", here, true);
-    let run = p.string(spec, "run", here, false);
-    let send = p.string(spec, "send", here, false);
-    let prompt = p.string(spec, "prompt", here, false);
-    let to = p.string(spec, "to", here, false);
+fn parse_binding(pred: &mut Problems, spec: &Obj, here: &str) -> Option<Value> {
+    pred.unknown_keys(spec, BINDING_FIELDS, here);
+    let label = pred.string(spec, "label", here, true);
+    let run = pred.string(spec, "run", here, false);
+    let send = pred.string(spec, "send", here, false);
+    let prompt = pred.string(spec, "prompt", here, false);
+    let to = pred.string(spec, "to", here, false);
 
     if run.is_some() && send.is_some() {
-        p.add(here, "set run or send, not both");
+        pred.add(here, "set run or send, not both");
     } else if def(spec, "run").is_none() && def(spec, "send").is_none() {
-        p.add(here, "needs run or send");
+        pred.add(here, "needs run or send");
     }
 
     // a leading ! runs a shell command in the agent's own TUI, outside every tool call the guard sees
-    if send.as_deref().is_some_and(|s| s.starts_with('!')) {
-        p.add(
+    if send.as_deref().is_some_and(|sval| sval.starts_with('!')) {
+        pred.add(
             &format!("{here}.send"),
             "may not start with '!': it would run a shell command outside the guard",
         );
     }
 
     if to.is_some() && send.is_none() {
-        p.add(&format!("{here}.to"), "only a send binding has a target");
-    } else if to.as_deref().is_some_and(|t| !t.starts_with('@')) {
-        p.add(
+        pred.add(&format!("{here}.to"), "only a send binding has a target");
+    } else if to.as_deref().is_some_and(|item| !item.starts_with('@')) {
+        pred.add(
             &format!("{here}.to"),
             "expected an orchestration tab such as @root",
         );
@@ -956,10 +964,10 @@ fn parse_binding(p: &mut Problems, spec: &Obj, here: &str) -> Option<Value> {
 /// `bindings`: per pane, a key of one printable character mapped to `{ label, run | send, prompt?, to? }`.
 /// Only the shape is checked, as in `parseBindings`; a clash with a pane's own keys is checked by the panes.
 /// `None` when the block is absent or binds nothing.
-fn parse_bindings(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
-    let raw = raw.filter(|r| !r.is_null())?;
+fn parse_bindings(pred: &mut Problems, raw: Option<&Value>) -> Option<Value> {
+    let raw = raw.filter(|res| !res.is_null())?;
     let Value::Object(raw) = raw else {
-        p.add(
+        pred.add(
             "bindings",
             &format!(
                 "expected a mapping of pane ({}) to key bindings",
@@ -970,7 +978,7 @@ fn parse_bindings(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
         return None;
     };
 
-    p.unknown_keys(raw, BINDING_PANES, "bindings");
+    pred.unknown_keys(raw, BINDING_PANES, "bindings");
     let mut out = Obj::new();
 
     for pane in BINDING_PANES {
@@ -979,7 +987,7 @@ fn parse_bindings(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
         };
         let at = format!("bindings.{pane}");
         let Value::Object(keys) = keys else {
-            p.add(&at, "expected a mapping of key to { label, run or send }");
+            pred.add(&at, "expected a mapping of key to { label, run or send }");
 
             continue;
         };
@@ -989,18 +997,18 @@ fn parse_bindings(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
             let here = format!("{at}.{key}");
 
             if !is_binding_key(key) {
-                p.add(&here, "a key is one printable character, such as N");
+                pred.add(&here, "a key is one printable character, such as N");
 
                 continue;
             }
 
             let Value::Object(spec) = &keys[key.as_str()] else {
-                p.add(&here, "expected a mapping with label and run or send");
+                pred.add(&here, "expected a mapping with label and run or send");
 
                 continue;
             };
 
-            if let Some(binding) = parse_binding(p, spec, &here) {
+            if let Some(binding) = parse_binding(pred, spec, &here) {
                 table.insert(key.clone(), binding);
             }
         }
@@ -1013,12 +1021,12 @@ fn parse_bindings(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
     (!out.is_empty()).then_some(Value::Object(out))
 }
 
-fn parse_prices(p: &mut Problems, raw: Option<&Value>) -> Value {
-    let Some(raw) = raw.filter(|r| !r.is_null()) else {
+fn parse_prices(pred: &mut Problems, raw: Option<&Value>) -> Value {
+    let Some(raw) = raw.filter(|res| !res.is_null()) else {
         return json!({});
     };
     let Value::Object(raw) = raw else {
-        p.add("prices", "expected a mapping of model name to { input, output, cache-write-5m, cache-write-1h, cache-read }");
+        pred.add("prices", "expected a mapping of model name to { input, output, cache-write-5m, cache-write-1h, cache-read }");
 
         return json!({});
     };
@@ -1027,29 +1035,29 @@ fn parse_prices(p: &mut Problems, raw: Option<&Value>) -> Value {
     for model in js_keys(raw) {
         let at = format!("prices.{model}");
         let Value::Object(entry) = &raw[model.as_str()] else {
-            p.add(&at, "expected a mapping with input, output and optionally cache-write-5m, cache-write-1h, cache-read (USD per million tokens)");
+            pred.add(&at, "expected a mapping with input, output and optionally cache-write-5m, cache-write-1h, cache-read (USD per million tokens)");
 
             continue;
         };
 
-        p.unknown_keys(entry, PRICE_KEYS, &at);
+        pred.unknown_keys(entry, PRICE_KEYS, &at);
         let mut num = |key: &str, required: bool| -> Option<Value> {
-            let Some(v) = def(entry, key) else {
+            let Some(val) = def(entry, key) else {
                 if required {
-                    p.add(&format!("{at}.{key}"), "required");
+                    pred.add(&format!("{at}.{key}"), "required");
                 }
 
                 return None;
             };
 
-            if v.as_f64().is_some_and(|f| f >= 0.0) {
-                Some(v.clone())
+            if val.as_f64().is_some_and(|func| func >= 0.0) {
+                Some(val.clone())
             } else {
-                p.add(
+                pred.add(
                     &format!("{at}.{key}"),
                     &format!(
                         "expected a price in USD per million tokens, 0 or more (got {})",
-                        stringify(v)
+                        stringify(val)
                     ),
                 );
 
@@ -1068,13 +1076,13 @@ fn parse_prices(p: &mut Problems, raw: Option<&Value>) -> Value {
         price.insert("input".into(), input);
         price.insert("output".into(), output);
 
-        for (key, v) in [
+        for (key, val) in [
             ("cacheWrite5m", short_write),
             ("cacheWrite1h", long_write),
             ("cacheRead", read),
         ] {
-            if let Some(v) = v {
-                price.insert(key.into(), v);
+            if let Some(val) = val {
+                price.insert(key.into(), val);
             }
         }
 
@@ -1084,12 +1092,12 @@ fn parse_prices(p: &mut Problems, raw: Option<&Value>) -> Value {
     Value::Object(out)
 }
 
-fn parse_timeouts(p: &mut Problems, raw: Option<&Value>) -> Value {
-    let Some(raw) = raw.filter(|r| !r.is_null()) else {
+fn parse_timeouts(pred: &mut Problems, raw: Option<&Value>) -> Value {
+    let Some(raw) = raw.filter(|res| !res.is_null()) else {
         return default_timeouts();
     };
     let Value::Object(raw) = raw else {
-        p.add(
+        pred.add(
             "timeouts",
             &format!("expected a mapping with {}", TIMEOUT_KEYS.join(", ")),
         );
@@ -1097,12 +1105,14 @@ fn parse_timeouts(p: &mut Problems, raw: Option<&Value>) -> Value {
         return default_timeouts();
     };
 
-    p.unknown_keys(raw, TIMEOUT_KEYS, "timeouts");
+    pred.unknown_keys(raw, TIMEOUT_KEYS, "timeouts");
     let mut out = default_timeouts();
 
     for kind in ["pass", "job", "refresh", "gh", "git", "query"] {
-        if let Some(n) = p.positive_int(raw, &format!("{kind}-seconds"), "timeouts", Some(3600.0)) {
-            out[kind] = n.into();
+        if let Some(count_n) =
+            pred.positive_int(raw, &format!("{kind}-seconds"), "timeouts", Some(3600.0))
+        {
+            out[kind] = count_n.into();
         }
     }
 
@@ -1111,7 +1121,7 @@ fn parse_timeouts(p: &mut Problems, raw: Option<&Value>) -> Value {
 
 /** `parseBytes`: `5MB`, `512k`, `1g` or a bare byte count. */
 fn parse_bytes(value: &Value) -> Option<f64> {
-    let (n, unit) = number_with_unit(&to_js_string(value))?;
+    let (count_n, unit) = number_with_unit(&to_js_string(value))?;
     let factor = match unit.as_str() {
         "" | "b" => 1.0,
         "k" | "kb" => 1024.0,
@@ -1119,19 +1129,20 @@ fn parse_bytes(value: &Value) -> Option<f64> {
         "g" | "gb" => 1024.0 * MB,
         _ => return None,
     };
-    let bytes = (n * factor).floor();
+    let bytes = (count_n * factor).floor();
 
     (bytes > 0.0).then_some(bytes)
 }
 
 fn parse_age(value: &Value) -> Option<f64> {
-    let (n, unit) = number_with_unit(&to_js_string(value))?;
-    let ms = n * match unit.as_str() {
-        "" | "d" => DAY_MS,
-        "h" => 3_600_000.0,
-        "m" => 60_000.0,
-        _ => return None,
-    };
+    let (count_n, unit) = number_with_unit(&to_js_string(value))?;
+    let ms = count_n
+        * match unit.as_str() {
+            "" | "d" => DAY_MS,
+            "h" => 3_600_000.0,
+            "m" => 60_000.0,
+            _ => return None,
+        };
 
     (ms > 0.0).then_some(ms)
 }
@@ -1139,24 +1150,24 @@ fn parse_age(value: &Value) -> Option<f64> {
 fn parse_count(value: &Value) -> Option<f64> {
     let text = to_js_string(value);
     let text = text.trim();
-    let n: f64 = if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) {
+    let count_n: f64 = if !text.is_empty() && text.bytes().all(|right| right.is_ascii_digit()) {
         text.parse().ok()?
     } else {
         0.0
     };
 
-    (n >= 1.0).then_some(n)
+    (count_n >= 1.0).then_some(count_n)
 }
 
 type SizeParser = fn(&Value) -> Option<f64>;
 
-fn parse_logs(p: &mut Problems, raw: Option<&Value>) -> Value {
+fn parse_logs(pred: &mut Problems, raw: Option<&Value>) -> Value {
     let mut out = default_logs();
-    let Some(raw) = raw.filter(|r| !r.is_null()) else {
+    let Some(raw) = raw.filter(|res| !res.is_null()) else {
         return out;
     };
     let Value::Object(raw) = raw else {
-        p.add(
+        pred.add(
             "logs",
             &format!("expected a mapping with {}", LOGS_KEYS.join(", ")),
         );
@@ -1164,12 +1175,12 @@ fn parse_logs(p: &mut Problems, raw: Option<&Value>) -> Value {
         return out;
     };
 
-    p.unknown_keys(raw, LOGS_KEYS, "logs");
+    pred.unknown_keys(raw, LOGS_KEYS, "logs");
 
     if let Some(level) = raw.get("level") {
-        match level.as_str().filter(|l| LOG_LEVELS.contains(l)) {
-            Some(l) => out["level"] = l.into(),
-            None => p.add(
+        match level.as_str().filter(|line| LOG_LEVELS.contains(line)) {
+            Some(line) => out["level"] = line.into(),
+            None => pred.add(
                 "logs.level",
                 &format!("expected one of {}", LOG_LEVELS.join(", ")),
             ),
@@ -1189,20 +1200,20 @@ fn parse_logs(p: &mut Problems, raw: Option<&Value>) -> Value {
     ];
 
     for (key, field, parse, hint) in sizes {
-        let Some(v) = raw.get(key) else { continue };
+        let Some(val) = raw.get(key) else { continue };
 
-        match parse(v) {
-            Some(n) => out[field] = num_json(n),
-            None => p.add(&format!("logs.{key}"), &format!("expected {hint}")),
+        match parse(val) {
+            Some(count_n) => out[field] = num_json(count_n),
+            None => pred.add(&format!("logs.{key}"), &format!("expected {hint}")),
         }
     }
 
     out
 }
 
-fn parse_gh_bulk(p: &mut Problems, raw: Option<&Value>) -> Value {
+fn parse_gh_bulk(pred: &mut Problems, raw: Option<&Value>) -> Value {
     match block(
-        p,
+        pred,
         raw,
         "gh-bulk",
         &format!(
@@ -1211,18 +1222,18 @@ fn parse_gh_bulk(p: &mut Problems, raw: Option<&Value>) -> Value {
         ),
     ) {
         Block::Off => {
-            let mut d = default_gh_bulk();
-            d["enabled"] = false.into();
-            d["nudge"] = false.into();
+            let mut data = default_gh_bulk();
+            data["enabled"] = false.into();
+            data["nudge"] = false.into();
 
-            d
+            data
         }
         Block::Default => default_gh_bulk(),
         Block::Map(raw) => {
-            p.unknown_keys(raw, GH_BULK_KEYS, "gh-bulk");
+            pred.unknown_keys(raw, GH_BULK_KEYS, "gh-bulk");
 
             for key in ["enabled", "nudge"] {
-                check_bool(p, raw, key, "gh-bulk");
+                check_bool(pred, raw, key, "gh-bulk");
             }
 
             let mut out = default_gh_bulk();
@@ -1241,14 +1252,14 @@ fn parse_gh_bulk(p: &mut Problems, raw: Option<&Value>) -> Value {
             ];
 
             for (key, field, positive) in fields {
-                let n = if positive {
-                    p.positive_int(raw, key, "gh-bulk", None)
+                let count_n = if positive {
+                    pred.positive_int(raw, key, "gh-bulk", None)
                 } else {
-                    p.whole_int(raw, key, "gh-bulk")
+                    pred.whole_int(raw, key, "gh-bulk")
                 };
 
-                if let Some(n) = n {
-                    out[field] = n.into();
+                if let Some(count_n) = count_n {
+                    out[field] = count_n.into();
                 }
             }
 
@@ -1259,13 +1270,13 @@ fn parse_gh_bulk(p: &mut Problems, raw: Option<&Value>) -> Value {
     }
 }
 
-fn parse_webhooks(p: &mut Problems, raw: Option<&Value>) -> Value {
+fn parse_webhooks(pred: &mut Problems, raw: Option<&Value>) -> Value {
     let mut out = default_webhooks();
-    let Some(raw) = raw.filter(|r| !r.is_null()) else {
+    let Some(raw) = raw.filter(|res| !res.is_null()) else {
         return out;
     };
     let Value::Object(raw) = raw else {
-        p.add(
+        pred.add(
             "watch.webhooks",
             &format!("expected a mapping with {}", WEBHOOK_KEYS.join(", ")),
         );
@@ -1274,58 +1285,61 @@ fn parse_webhooks(p: &mut Problems, raw: Option<&Value>) -> Value {
     };
     let path = "watch.webhooks";
 
-    p.unknown_keys(raw, WEBHOOK_KEYS, path);
-    check_bool(p, raw, "enabled", path);
-    let port = p.positive_int(raw, "port", path, Some(65535.0));
+    pred.unknown_keys(raw, WEBHOOK_KEYS, path);
+    check_bool(pred, raw, "enabled", path);
+    let port = pred.positive_int(raw, "port", path, Some(65535.0));
 
-    if port.is_some_and(|n| n < 1024) {
-        p.add("watch.webhooks.port", "expected a port from 1024 to 65535");
+    if port.is_some_and(|count_n| count_n < 1024) {
+        pred.add("watch.webhooks.port", "expected a port from 1024 to 65535");
     }
 
     let env = raw.get("secret-env");
-    let env_ok = |s: &str| {
-        let mut c = s.chars();
+    let env_ok = |sval: &str| {
+        let mut ch = sval.chars();
 
-        c.next()
-            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-            && c.all(|c| c.is_ascii_alphanumeric() || c == '_')
+        ch.next()
+            .is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_')
+            && ch.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
     };
 
     if let Some(env) = env
         && !env.as_str().is_some_and(env_ok)
     {
-        p.add(
+        pred.add(
             "watch.webhooks.secret-env",
             "expected the NAME of an environment variable, never the secret itself",
         );
     }
 
-    let command = p.string_list(raw, "secret-command", path);
-    let events = p.string_list(raw, "events", path);
+    let command = pred.string_list(raw, "secret-command", path);
+    let events = pred.string_list(raw, "events", path);
 
-    for e in events.iter().flatten() {
-        if !WEBHOOK_EVENTS.contains(&e.as_str()) {
-            p.add(
+    for err in events.iter().flatten() {
+        if !WEBHOOK_EVENTS.contains(&err.as_str()) {
+            pred.add(
                 "watch.webhooks.events",
-                &format!("unknown event {e}; expected {}", WEBHOOK_EVENTS.join(", ")),
+                &format!(
+                    "unknown event {err}; expected {}",
+                    WEBHOOK_EVENTS.join(", ")
+                ),
             );
         }
     }
 
     out["enabled"] = (raw.get("enabled") == Some(&Value::Bool(true))).into();
 
-    if let Some(n) = port.filter(|n| *n >= 1024) {
-        out["port"] = n.into();
+    if let Some(count_n) = port.filter(|count_n| *count_n >= 1024) {
+        out["port"] = count_n.into();
     }
 
-    if let Some(Value::String(s)) = env {
-        out["secretEnv"] = s.clone().into();
+    if let Some(Value::String(sval)) = env {
+        out["secretEnv"] = sval.clone().into();
     }
 
     out["secretCommand"] = json!(command.unwrap_or_default());
 
-    if let Some(n) = p.positive_int(raw, "max-body-kb", path, Some(1024.0)) {
-        out["maxBodyKb"] = n.into();
+    if let Some(count_n) = pred.positive_int(raw, "max-body-kb", path, Some(1024.0)) {
+        out["maxBodyKb"] = count_n.into();
     }
 
     if let Some(events) = events {
@@ -1336,16 +1350,16 @@ fn parse_webhooks(p: &mut Problems, raw: Option<&Value>) -> Value {
 }
 
 fn parse_watch(
-    p: &mut Problems,
+    pred: &mut Problems,
     raw: Option<&Value>,
     defer_pattern: &mut dyn FnMut(&mut Problems, &str) -> bool,
 ) -> Value {
     let mut out = default_watch();
-    let Some(raw) = raw.filter(|r| !r.is_null()) else {
+    let Some(raw) = raw.filter(|res| !res.is_null()) else {
         return out;
     };
     let Value::Object(raw) = raw else {
-        p.add(
+        pred.add(
             "watch",
             &format!("expected a mapping with {}", WATCH_KEYS.join(", ")),
         );
@@ -1353,18 +1367,18 @@ fn parse_watch(
         return out;
     };
 
-    p.unknown_keys(raw, WATCH_KEYS, "watch");
-    check_bool(p, raw, "enabled", "watch");
+    pred.unknown_keys(raw, WATCH_KEYS, "watch");
+    check_bool(pred, raw, "enabled", "watch");
 
     for key in ["nudge", "nudge-thaw", "conditional-poll", "local-review"] {
-        check_bool(p, raw, key, "watch");
+        check_bool(pred, raw, key, "watch");
     }
 
-    let bots = p.string_list(raw, "bots", "watch");
+    let bots = pred.string_list(raw, "bots", "watch");
     let mut compiled = Vec::new();
 
     for source in bots.iter().flatten() {
-        if defer_pattern(p, source) {
+        if defer_pattern(pred, source) {
             compiled.push(regex_value(source, "i"));
         }
     }
@@ -1375,7 +1389,7 @@ fn parse_watch(
         ("idle-minutes", "idleMinutes", 10),
         ("local-review-idle-minutes", "localReviewIdleMinutes", 30),
     ] {
-        out[field] = p
+        out[field] = pred
             .positive_int(raw, key, "watch", None)
             .unwrap_or(fallback)
             .into();
@@ -1393,35 +1407,35 @@ fn parse_watch(
         ("nudge-cooldown-minutes", "nudgeCooldownMinutes", 30),
         ("nudge-max", "nudgeMax", 3),
     ] {
-        out[field] = p
+        out[field] = pred
             .positive_int(raw, key, "watch", None)
             .unwrap_or(fallback)
             .into();
     }
 
     out["nudgeThaw"] = (raw.get("nudge-thaw") == Some(&Value::Bool(true))).into();
-    out["draftHoldHours"] = p
+    out["draftHoldHours"] = pred
         .whole_int(raw, "draft-hold-hours", "watch")
         .unwrap_or(24)
         .into();
     out["skipMainRed"] = not_false(raw, "skip-main-red").into();
     out["conditionalPoll"] = not_false(raw, "conditional-poll").into();
-    out["reconcileMinutes"] = p
+    out["reconcileMinutes"] = pred
         .positive_int(raw, "reconcile-minutes", "watch", Some(1440.0))
         .unwrap_or(5)
         .into();
-    out["webhooks"] = parse_webhooks(p, raw.get("webhooks"));
+    out["webhooks"] = parse_webhooks(pred, raw.get("webhooks"));
 
     out
 }
 
-fn parse_request(p: &mut Problems, raw: Option<&Value>) -> Value {
+fn parse_request(pred: &mut Problems, raw: Option<&Value>) -> Value {
     let mut out = default_request();
-    let Some(raw) = raw.filter(|r| !r.is_null()) else {
+    let Some(raw) = raw.filter(|res| !res.is_null()) else {
         return out;
     };
     let Value::Object(raw) = raw else {
-        p.add(
+        pred.add(
             "request",
             &format!("expected a mapping with {}", REQUEST_KEYS.join(", ")),
         );
@@ -1429,36 +1443,38 @@ fn parse_request(p: &mut Problems, raw: Option<&Value>) -> Value {
         return out;
     };
 
-    p.unknown_keys(raw, REQUEST_KEYS, "request");
+    pred.unknown_keys(raw, REQUEST_KEYS, "request");
 
     for key in ["enabled", "prompts"] {
         match def(raw, key) {
             None => {}
-            Some(Value::Bool(b)) => out[key] = (*b).into(),
-            Some(_) => p.add(&format!("request.{key}"), "expected true or false"),
+            Some(Value::Bool(right)) => out[key] = (*right).into(),
+            Some(_) => pred.add(&format!("request.{key}"), "expected true or false"),
         }
     }
 
     match def(raw, "allow") {
         None => {}
         Some(Value::Array(entries)) => {
-            for (i, entry) in entries.iter().enumerate() {
-                let argv = entry.as_array().filter(|a| a.iter().all(Value::is_string));
+            for (idx, entry) in entries.iter().enumerate() {
+                let argv = entry
+                    .as_array()
+                    .filter(|left| left.iter().all(Value::is_string));
 
                 if argv.is_none() {
-                    p.add(
-                        &format!("request.allow[{i}]"),
+                    pred.add(
+                        &format!("request.allow[{idx}]"),
                         "expected a list of strings: the exact argv",
                     );
                 } else {
-                    p.defer("request.allow: the argv policy lives in src/request-policy.ts");
+                    pred.defer("request.allow: the argv policy lives in src/request-policy.ts");
                 }
             }
         }
-        Some(_) => p.add("request.allow", "expected a list of argv lists"),
+        Some(_) => pred.add("request.allow", "expected a list of argv lists"),
     }
 
-    out["env"] = json!(p.string_list(raw, "env", "request").unwrap_or_default());
+    out["env"] = json!(pred.string_list(raw, "env", "request").unwrap_or_default());
     let limits: [(&str, &str, f64); 6] = [
         ("max-pending", "maxPending", 10.0),
         ("expiry-seconds", "expirySeconds", 3600.0),
@@ -1469,21 +1485,22 @@ fn parse_request(p: &mut Problems, raw: Option<&Value>) -> Value {
     ];
 
     for (key, field, max) in limits {
-        if let Some(n) = p.positive_int(raw, key, "request", Some(max)) {
-            out[field] = n.into();
+        if let Some(count_n) = pred.positive_int(raw, key, "request", Some(max)) {
+            out[field] = count_n.into();
         }
     }
 
-    if let Some(n) = p.positive_int(raw, "prompt-timeout-seconds", "request", Some(3600.0)) {
-        out["promptTimeoutSeconds"] = n.into();
+    if let Some(count_n) = pred.positive_int(raw, "prompt-timeout-seconds", "request", Some(3600.0))
+    {
+        out["promptTimeoutSeconds"] = count_n.into();
     }
 
     out
 }
 
-fn parse_machine(p: &mut Problems, raw: Option<&Value>) -> Value {
+fn parse_machine(pred: &mut Problems, raw: Option<&Value>) -> Value {
     match block(
-        p,
+        pred,
         raw,
         "reclaim.machine",
         &format!(
@@ -1492,19 +1509,19 @@ fn parse_machine(p: &mut Problems, raw: Option<&Value>) -> Value {
         ),
     ) {
         Block::Off => {
-            let mut d = default_machine();
-            d["enabled"] = false.into();
+            let mut data = default_machine();
+            data["enabled"] = false.into();
 
-            d
+            data
         }
         Block::Default => default_machine(),
         Block::Map(raw) => {
             let path = "reclaim.machine";
 
-            p.unknown_keys(raw, MACHINE_KEYS, path);
+            pred.unknown_keys(raw, MACHINE_KEYS, path);
 
             for key in ["enabled", "dry-run", "pause"] {
-                check_bool(p, raw, key, path);
+                check_bool(pred, raw, key, path);
             }
 
             let mut out = default_machine();
@@ -1525,14 +1542,14 @@ fn parse_machine(p: &mut Problems, raw: Option<&Value>) -> Value {
             ];
 
             for (key, field, max, positive) in &steps[..10] {
-                let n = if *positive {
-                    p.positive_int(raw, key, path, *max)
+                let count_n = if *positive {
+                    pred.positive_int(raw, key, path, *max)
                 } else {
-                    p.whole_int(raw, key, path)
+                    pred.whole_int(raw, key, path)
                 };
 
-                if let Some(n) = n {
-                    out[*field] = n.into();
+                if let Some(count_n) = count_n {
+                    out[*field] = count_n.into();
                 }
             }
 
@@ -1540,24 +1557,24 @@ fn parse_machine(p: &mut Problems, raw: Option<&Value>) -> Value {
 
             let (key, field, _, _) = steps[10];
 
-            if let Some(n) = p.whole_int(raw, key, path) {
-                out[field] = n.into();
+            if let Some(count_n) = pred.whole_int(raw, key, path) {
+                out[field] = count_n.into();
             }
 
-            if let Some(n) = p.positive_int(raw, "min-share", path, Some(100.0)) {
-                out["minShare"] = n.into();
+            if let Some(count_n) = pred.positive_int(raw, "min-share", path, Some(100.0)) {
+                out["minShare"] = count_n.into();
             }
 
-            out["protect"] = json!(p.string_list(raw, "protect", path).unwrap_or_default());
+            out["protect"] = json!(pred.string_list(raw, "protect", path).unwrap_or_default());
 
             out
         }
     }
 }
 
-fn parse_reclaim(p: &mut Problems, raw: Option<&Value>) -> Value {
+fn parse_reclaim(pred: &mut Problems, raw: Option<&Value>) -> Value {
     match block(
-        p,
+        pred,
         raw,
         "reclaim",
         &format!(
@@ -1566,15 +1583,15 @@ fn parse_reclaim(p: &mut Problems, raw: Option<&Value>) -> Value {
         ),
     ) {
         Block::Off => {
-            let mut d = default_reclaim();
-            d["enabled"] = false.into();
+            let mut data = default_reclaim();
+            data["enabled"] = false.into();
 
-            d
+            data
         }
         Block::Default => default_reclaim(),
         Block::Map(raw) => {
-            p.unknown_keys(raw, RECLAIM_KEYS, "reclaim");
-            check_bool(p, raw, "enabled", "reclaim");
+            pred.unknown_keys(raw, RECLAIM_KEYS, "reclaim");
+            check_bool(pred, raw, "enabled", "reclaim");
             let mut out = default_reclaim();
             out["enabled"] = not_false(raw, "enabled").into();
 
@@ -1584,25 +1601,25 @@ fn parse_reclaim(p: &mut Problems, raw: Option<&Value>) -> Value {
                 ("samples", "samples", None),
                 ("grace-seconds", "graceSeconds", None),
             ] {
-                if let Some(n) = p.positive_int(raw, key, "reclaim", max) {
-                    out[field] = n.into();
+                if let Some(count_n) = pred.positive_int(raw, key, "reclaim", max) {
+                    out[field] = count_n.into();
                 }
             }
 
-            out["machine"] = parse_machine(p, raw.get("machine"));
+            out["machine"] = parse_machine(pred, raw.get("machine"));
 
             out
         }
     }
 }
 
-fn parse_review_env(p: &mut Problems, raw: Option<&Value>) -> Value {
+fn parse_review_env(pred: &mut Problems, raw: Option<&Value>) -> Value {
     let mut out = default_review_env();
-    let Some(raw) = raw.filter(|r| !r.is_null()) else {
+    let Some(raw) = raw.filter(|res| !res.is_null()) else {
         return out;
     };
     let Value::Object(raw) = raw else {
-        p.add(
+        pred.add(
             "review-env",
             &format!("expected a mapping with {}", REVIEW_ENV_KEYS.join(", ")),
         );
@@ -1610,13 +1627,13 @@ fn parse_review_env(p: &mut Problems, raw: Option<&Value>) -> Value {
         return out;
     };
 
-    p.unknown_keys(raw, REVIEW_ENV_KEYS, "review-env");
-    check_bool(p, raw, "enabled", "review-env");
-    check_bool(p, raw, "include-teams", "review-env");
+    pred.unknown_keys(raw, REVIEW_ENV_KEYS, "review-env");
+    check_bool(pred, raw, "enabled", "review-env");
+    check_bool(pred, raw, "include-teams", "review-env");
     out["enabled"] = (raw.get("enabled") == Some(&Value::Bool(true))).into();
 
-    if let Some(n) = p.positive_int(raw, "max-active", "review-env", None) {
-        out["maxActive"] = n.into();
+    if let Some(count_n) = pred.positive_int(raw, "max-active", "review-env", None) {
+        out["maxActive"] = count_n.into();
     }
 
     out["includeTeams"] = (raw.get("include-teams") == Some(&Value::Bool(true))).into();
@@ -1626,43 +1643,43 @@ fn parse_review_env(p: &mut Problems, raw: Option<&Value>) -> Value {
 
 /// `parseClock`: `H:MM` or `HH:MM` from 00:00 to 24:00, as minutes.
 fn parse_clock(text: &str) -> Option<i64> {
-    let (h, m) = text.trim().split_once(':')?;
-    let digits = |s: &str, len: std::ops::RangeInclusive<usize>| {
-        len.contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())
+    let (handle, msg) = text.trim().split_once(':')?;
+    let digits = |sval: &str, len: std::ops::RangeInclusive<usize>| {
+        len.contains(&sval.len()) && sval.bytes().all(|right| right.is_ascii_digit())
     };
 
-    if !digits(h, 1..=2) || !digits(m, 2..=2) {
+    if !digits(handle, 1..=2) || !digits(msg, 2..=2) {
         return None;
     }
 
-    let (hours, minutes): (i64, i64) = (h.parse().ok()?, m.parse().ok()?);
+    let (hours, minutes): (i64, i64) = (handle.parse().ok()?, msg.parse().ok()?);
     let total = hours * 60 + minutes;
 
     (minutes < 60 && total <= 1440).then_some(total)
 }
 
-fn clock_field(p: &mut Problems, obj: &Obj, key: &str, path: &str) -> Option<i64> {
-    let Some(v) = def(obj, key) else {
-        p.add(
+fn clock_field(pred: &mut Problems, obj: &Obj, key: &str, path: &str) -> Option<i64> {
+    let Some(val) = def(obj, key) else {
+        pred.add(
             &format!("{path}.{key}"),
             "required, a quoted local time such as \"09:00\"",
         );
 
         return None;
     };
-    let minutes = v.as_str().and_then(parse_clock);
+    let minutes = val.as_str().and_then(parse_clock);
 
     if minutes.is_none() {
-        p.add(&format!("{path}.{key}"), &format!("expected a quoted local time from \"00:00\" to \"24:00\", such as \"09:00\" (got {})", stringify(v)));
+        pred.add(&format!("{path}.{key}"), &format!("expected a quoted local time from \"00:00\" to \"24:00\", such as \"09:00\" (got {})", stringify(val)));
     }
 
     minutes
 }
 
-fn parse_working_hours(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
-    let raw = raw.filter(|r| !r.is_null())?;
+fn parse_working_hours(pred: &mut Problems, raw: Option<&Value>) -> Option<Value> {
+    let raw = raw.filter(|res| !res.is_null())?;
     let Value::Object(raw) = raw else {
-        p.add(
+        pred.add(
             "working-hours",
             &format!("expected a mapping with {}", WORKING_HOURS_KEYS.join(", ")),
         );
@@ -1671,40 +1688,49 @@ fn parse_working_hours(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
     };
     let path = "working-hours";
 
-    p.unknown_keys(raw, WORKING_HOURS_KEYS, path);
-    let names = p.string_list(raw, "days", path).unwrap_or_default();
+    pred.unknown_keys(raw, WORKING_HOURS_KEYS, path);
+    let names = pred.string_list(raw, "days", path).unwrap_or_default();
     let days: Vec<&String> = names
         .iter()
-        .filter(|d| WEEKDAYS.contains(&d.as_str()))
+        .filter(|data| WEEKDAYS.contains(&data.as_str()))
         .collect();
 
-    for d in names.iter().filter(|d| !WEEKDAYS.contains(&d.as_str())) {
-        p.add(
+    for data in names
+        .iter()
+        .filter(|data| !WEEKDAYS.contains(&data.as_str()))
+    {
+        pred.add(
             "working-hours.days",
-            &format!("expected days from {} (got \"{d}\")", WEEKDAYS.join(", ")),
+            &format!(
+                "expected days from {} (got \"{data}\")",
+                WEEKDAYS.join(", ")
+            ),
         );
     }
 
     if def(raw, "days").is_none() || names.is_empty() {
-        p.add(
+        pred.add(
             "working-hours.days",
             "required, a non-empty list such as [mon, tue, wed, thu, fri]",
         );
     }
 
-    let start = clock_field(p, raw, "start", path);
-    let end = clock_field(p, raw, "end", path);
+    let start = clock_field(pred, raw, "start", path);
+    let end = clock_field(pred, raw, "end", path);
 
-    if let (Some(s), Some(e)) = (start, end)
-        && s >= e
+    if let (Some(sval), Some(err)) = (start, end)
+        && sval >= err
     {
-        p.add("working-hours.end", "expected a time after start");
+        pred.add("working-hours.end", "expected a time after start");
     }
 
     let empty = Value::Array(Vec::new());
-    let raw_breaks = raw.get("breaks").filter(|b| !b.is_null()).unwrap_or(&empty);
+    let raw_breaks = raw
+        .get("breaks")
+        .filter(|right| !right.is_null())
+        .unwrap_or(&empty);
     let Value::Array(raw_breaks) = raw_breaks else {
-        p.add(
+        pred.add(
             "working-hours.breaks",
             "expected a list of { start, end }, such as [{ start: \"12:00\", end: \"13:00\" }]",
         );
@@ -1713,10 +1739,10 @@ fn parse_working_hours(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
     };
     let mut breaks = Vec::new();
 
-    for (i, b) in raw_breaks.iter().enumerate() {
-        let at = format!("working-hours.breaks[{i}]");
-        let Value::Object(b) = b else {
-            p.add(
+    for (idx, right) in raw_breaks.iter().enumerate() {
+        let at = format!("working-hours.breaks[{idx}]");
+        let Value::Object(right) = right else {
+            pred.add(
                 &at,
                 "expected { start, end }, such as { start: \"12:00\", end: \"13:00\" }",
             );
@@ -1724,24 +1750,26 @@ fn parse_working_hours(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
             continue;
         };
 
-        p.unknown_keys(b, BREAK_KEYS, &at);
-        let s = clock_field(p, b, "start", &at);
-        let e = clock_field(p, b, "end", &at);
-        let (Some(s), Some(e)) = (s, e) else { continue };
+        pred.unknown_keys(right, BREAK_KEYS, &at);
+        let sval = clock_field(pred, right, "start", &at);
+        let err = clock_field(pred, right, "end", &at);
+        let (Some(sval), Some(err)) = (sval, err) else {
+            continue;
+        };
 
-        if s >= e {
-            p.add(&format!("{at}.end"), "expected a time after start");
+        if sval >= err {
+            pred.add(&format!("{at}.end"), "expected a time after start");
 
             continue;
         }
 
-        if let (Some(a), Some(z)) = (start, end)
-            && (s < a || e > z)
+        if let (Some(left), Some(val_z)) = (start, end)
+            && (sval < left || err > val_z)
         {
-            p.add(&at, "expected a break inside start and end");
+            pred.add(&at, "expected a break inside start and end");
         }
 
-        breaks.push(json!({ "startMin": s, "endMin": e }));
+        breaks.push(json!({ "startMin": sval, "endMin": err }));
     }
 
     let (Some(start), Some(end)) = (start, end) else {
@@ -1754,22 +1782,22 @@ fn parse_working_hours(p: &mut Problems, raw: Option<&Value>) -> Option<Value> {
 
     let mut unique: Vec<&String> = Vec::new();
 
-    for d in days {
-        if !unique.contains(&d) {
-            unique.push(d);
+    for data in days {
+        if !unique.contains(&data) {
+            unique.push(data);
         }
     }
 
     Some(json!({ "days": unique, "startMin": start, "endMin": end, "breaks": breaks }))
 }
 
-fn parse_perf(p: &mut Problems, raw: &Obj) -> Value {
+fn parse_perf(pred: &mut Problems, raw: &Obj) -> Value {
     let mut out = json!({ "idleDays": 7, "liveExport": true, "usageIntervalSeconds": 60 });
     let Some(perf) = def(raw, "perf") else {
         return out;
     };
     let Value::Object(perf) = perf else {
-        p.add(
+        pred.add(
             "perf",
             &format!("expected a mapping with {}", PERF_KEYS.join(", ")),
         );
@@ -1777,13 +1805,13 @@ fn parse_perf(p: &mut Problems, raw: &Obj) -> Value {
         return out;
     };
 
-    p.unknown_keys(perf, PERF_KEYS, "perf");
-    out["idleDays"] = p
+    pred.unknown_keys(perf, PERF_KEYS, "perf");
+    out["idleDays"] = pred
         .positive_int(perf, "idle-days", "perf", None)
         .unwrap_or(7)
         .into();
     out["liveExport"] = not_false(perf, "live-export").into();
-    out["usageIntervalSeconds"] = p
+    out["usageIntervalSeconds"] = pred
         .positive_int(perf, "usage-interval-seconds", "perf", None)
         .unwrap_or(60)
         .into();
@@ -1791,30 +1819,30 @@ fn parse_perf(p: &mut Problems, raw: &Obj) -> Value {
     out
 }
 
-fn parse_guard(p: &mut Problems, raw: &Obj) -> Value {
+fn parse_guard(pred: &mut Problems, raw: &Obj) -> Value {
     let mut out = default_root().remove("guard").unwrap_or_default();
     let Some(guard) = def(raw, "guard") else {
         return out;
     };
     let Value::Object(guard) = guard else {
-        p.add("guard", "expected a mapping with read-paths and deny");
+        pred.add("guard", "expected a mapping with read-paths and deny");
 
         return out;
     };
 
-    p.unknown_keys(guard, GUARD_KEYS, "guard");
+    pred.unknown_keys(guard, GUARD_KEYS, "guard");
     out["readPaths"] = json!(
-        p.string_list(guard, "read-paths", "guard")
+        pred.string_list(guard, "read-paths", "guard")
             .unwrap_or_default()
     );
-    check_bool(p, guard, "read-root-config", "guard");
+    check_bool(pred, guard, "read-root-config", "guard");
     out["readRootConfig"] = not_false(guard, "read-root-config").into();
 
-    if let Some(list) = p.string_list(guard, "require-check", "guard") {
+    if let Some(list) = pred.string_list(guard, "require-check", "guard") {
         out["requireCheck"] = json!(list);
     }
 
-    if let Some(list) = p.string_list(guard, "require-check-scripts", "guard") {
+    if let Some(list) = pred.string_list(guard, "require-check-scripts", "guard") {
         out["requireCheckScripts"] = json!(list);
     }
 
@@ -1823,29 +1851,29 @@ fn parse_guard(p: &mut Problems, raw: &Obj) -> Value {
         Some(Value::Array(rules)) => {
             let mut deny = Vec::new();
 
-            for (i, rule) in rules.iter().enumerate() {
-                let at = format!("guard.deny[{i}]");
+            for (idx, rule) in rules.iter().enumerate() {
+                let at = format!("guard.deny[{idx}]");
                 let Value::Object(rule) = rule else {
-                    p.add(&at, "expected a mapping with pattern and reason");
+                    pred.add(&at, "expected a mapping with pattern and reason");
 
                     continue;
                 };
 
-                p.unknown_keys(rule, &["pattern", "reason"], &at);
-                let source = p.string(rule, "pattern", &at, true);
-                let reason = p.string(rule, "reason", &at, true);
+                pred.unknown_keys(rule, &["pattern", "reason"], &at);
+                let source = pred.string(rule, "pattern", &at, true);
+                let reason = pred.string(rule, "reason", &at, true);
                 let (Some(source), Some(reason)) = (source, reason) else {
                     continue;
                 };
 
-                if p.pattern_ok(&source) {
+                if pred.pattern_ok(&source) {
                     deny.push(json!({ "pattern": regex_value(&source, ""), "reason": reason }));
                 }
             }
 
             out["deny"] = Value::Array(deny);
         }
-        Some(_) => p.add("guard.deny", "expected a list of { pattern, reason }"),
+        Some(_) => pred.add("guard.deny", "expected a list of { pattern, reason }"),
     }
 
     out
@@ -1853,7 +1881,7 @@ fn parse_guard(p: &mut Problems, raw: &Obj) -> Value {
 
 /// A layer the root config holds: a mapping, or null for none.
 fn layer_map(
-    p: &mut Problems,
+    pred: &mut Problems,
     raw: &Obj,
     key: &str,
     expected: &str,
@@ -1861,9 +1889,9 @@ fn layer_map(
     lower: bool,
 ) -> Obj {
     let mut out = Obj::new();
-    let Some(v) = def(raw, key) else { return out };
-    let Value::Object(layers) = v else {
-        p.add(key, expected);
+    let Some(val) = def(raw, key) else { return out };
+    let Value::Object(layers) = val else {
+        pred.add(key, expected);
 
         return out;
     };
@@ -1881,7 +1909,7 @@ fn layer_map(
                 );
             }
             Value::Null => {}
-            _ => p.add(&format!("{key}.{name}"), per_layer),
+            _ => pred.add(&format!("{key}.{name}"), per_layer),
         }
     }
 
@@ -1904,12 +1932,12 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
         let mut json = Obj::new();
         json.insert("file".into(), file.into());
 
-        if let Some(d) = &defaults {
-            json.insert("defaults".into(), Value::Object(d.clone()));
+        if let Some(data) = &defaults {
+            json.insert("defaults".into(), Value::Object(data.clone()));
         }
 
-        for (k, v) in out {
-            json.insert(k, v);
+        for (key_k, val) in out {
+            json.insert(key_k, val);
         }
 
         json.insert("owners".into(), Value::Object(owners.clone()));
@@ -1924,7 +1952,7 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
             json: Value::Object(json),
         }
     };
-    let Some(raw) = raw.filter(|r| !r.is_null()) else {
+    let Some(raw) = raw.filter(|res| !res.is_null()) else {
         return Ok(finish(out, None, Obj::new(), Obj::new()));
     };
     let Value::Object(raw) = raw else {
@@ -1932,30 +1960,30 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
             "{file}: expected a mapping at the top level"
         )));
     };
-    let mut p = Problems::new(false);
+    let mut pred = Problems::new(false);
 
-    p.unknown_keys(raw, ROOT_KEYS, "");
+    pred.unknown_keys(raw, ROOT_KEYS, "");
 
-    if let Some(v) = raw.get("version")
-        && v.as_i64() != Some(CONFIG_VERSION)
+    if let Some(val) = raw.get("version")
+        && val.as_i64() != Some(CONFIG_VERSION)
     {
-        p.add(
+        pred.add(
             "version",
             &format!(
                 "unsupported version {} (this overbridge reads version {CONFIG_VERSION})",
-                stringify(v)
+                stringify(val)
             ),
         );
     }
 
     match def(raw, "defaults") {
         None => {}
-        Some(Value::Object(d)) => defaults = Some(d.clone()),
-        Some(_) => p.add("defaults", "expected a mapping in overbridge.yml's format"),
+        Some(Value::Object(data)) => defaults = Some(data.clone()),
+        Some(_) => pred.add("defaults", "expected a mapping in overbridge.yml's format"),
     }
 
     let owners = layer_map(
-        &mut p,
+        &mut pred,
         raw,
         "owners",
         "expected a mapping of GitHub owner to settings",
@@ -1963,7 +1991,7 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
         true,
     );
     let repos = layer_map(
-        &mut p,
+        &mut pred,
         raw,
         "repos",
         "expected a mapping of repo name to settings",
@@ -1974,36 +2002,39 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
     out.insert(
         "skillExtensions".into(),
         json!(
-            p.string_list(raw, "skill-extensions", "")
+            pred.string_list(raw, "skill-extensions", "")
                 .unwrap_or_default()
         ),
     );
     out.insert(
         "personaDirs".into(),
-        json!(p.string_list(raw, "persona-dirs", "").unwrap_or_default()),
+        json!(
+            pred.string_list(raw, "persona-dirs", "")
+                .unwrap_or_default()
+        ),
     );
     out.insert(
         "githubOrgs".into(),
-        json!(p.string_list(raw, "github-orgs", "").unwrap_or_default()),
+        json!(pred.string_list(raw, "github-orgs", "").unwrap_or_default()),
     );
-    let classes = parse_classes(&mut p, raw);
-    let agent_text = p.string(raw, "agent", "", false);
+    let classes = parse_classes(&mut pred, raw);
+    let agent_text = pred.string(raw, "agent", "", false);
     out.insert(
         "agent".into(),
-        p.one_of(agent_text.as_deref(), AGENT_KINDS, "agent")
+        pred.one_of(agent_text.as_deref(), AGENT_KINDS, "agent")
             .unwrap_or("claude")
             .into(),
     );
     out.insert(
         "agentRules".into(),
-        Value::Array(parse_agent_rules(&mut p, raw.get("agent-rules"))),
+        Value::Array(parse_agent_rules(&mut pred, raw.get("agent-rules"))),
     );
 
     for (key, field) in [("cpu-priority", "cpuPriority"), ("reap", "reap")] {
-        if let Some(v) = raw.get(key)
-            && !v.is_boolean()
+        if let Some(val) = raw.get(key)
+            && !val.is_boolean()
         {
-            p.add(key, "expected true or false");
+            pred.add(key, "expected true or false");
         }
 
         out.insert(field.into(), not_false(raw, key).into());
@@ -2011,102 +2042,111 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
 
     out.insert(
         "agentGate".into(),
-        parse_agent_gate(&mut p, raw.get("agent-gate")),
+        parse_agent_gate(&mut pred, raw.get("agent-gate")),
     );
     out.insert(
         "checkWake".into(),
-        parse_check_wake(&mut p, raw.get("check-wake")),
+        parse_check_wake(&mut pred, raw.get("check-wake")),
     );
     out.insert(
         "nativeTools".into(),
-        parse_native_tools(&mut p, raw.get("native-tools")),
+        parse_native_tools(&mut pred, raw.get("native-tools")),
     );
-    out.insert("rust".into(), parse_rust(&mut p, raw.get("rust")));
+    out.insert("rust".into(), parse_rust(&mut pred, raw.get("rust")));
     out.insert(
         "agentLaunch".into(),
-        parse_agent_launch(&mut p, raw.get("agent-launch")),
+        parse_agent_launch(&mut pred, raw.get("agent-launch")),
     );
 
-    if let Some(dir) = p
+    if let Some(dir) = pred
         .string(raw, "mods-dir", "", false)
-        .filter(|d| !d.is_empty())
+        .filter(|data| !data.is_empty())
     {
         out.insert("modsDir".into(), dir.into());
     }
 
-    if let Some(path) = p
+    if let Some(path) = pred
         .string(raw, "tmux-conf", "", false)
-        .filter(|f| !f.is_empty())
+        .filter(|func| !func.is_empty())
     {
         out.insert("tmuxConf".into(), path.into());
     }
 
-    if let Some(v) = raw.get("bundled-mods")
-        && !v.is_boolean()
+    if let Some(val) = raw.get("bundled-mods")
+        && !val.is_boolean()
     {
-        p.add("bundled-mods", "expected true or false");
+        pred.add("bundled-mods", "expected true or false");
     }
 
     out.insert("bundledMods".into(), not_false(raw, "bundled-mods").into());
-    out.insert("prices".into(), parse_prices(&mut p, raw.get("prices")));
+    out.insert("prices".into(), parse_prices(&mut pred, raw.get("prices")));
     out.insert(
         "timeouts".into(),
-        parse_timeouts(&mut p, raw.get("timeouts")),
+        parse_timeouts(&mut pred, raw.get("timeouts")),
     );
     out.insert(
         "watch".into(),
-        parse_watch(&mut p, raw.get("watch"), &mut |p, source| {
-            p.pattern_ok(source)
+        parse_watch(&mut pred, raw.get("watch"), &mut |pred, source| {
+            pred.pattern_ok(source)
         }),
     );
     out.insert(
         "reviewEnv".into(),
-        parse_review_env(&mut p, raw.get("review-env")),
+        parse_review_env(&mut pred, raw.get("review-env")),
     );
-    out.insert("reclaim".into(), parse_reclaim(&mut p, raw.get("reclaim")));
-    out.insert("ghBulk".into(), parse_gh_bulk(&mut p, raw.get("gh-bulk")));
-    out.insert("request".into(), parse_request(&mut p, raw.get("request")));
-    out.insert("logs".into(), parse_logs(&mut p, raw.get("logs")));
+    out.insert(
+        "reclaim".into(),
+        parse_reclaim(&mut pred, raw.get("reclaim")),
+    );
+    out.insert(
+        "ghBulk".into(),
+        parse_gh_bulk(&mut pred, raw.get("gh-bulk")),
+    );
+    out.insert(
+        "request".into(),
+        parse_request(&mut pred, raw.get("request")),
+    );
+    out.insert("logs".into(), parse_logs(&mut pred, raw.get("logs")));
 
-    if let Some(hours) = parse_working_hours(&mut p, raw.get("working-hours")) {
+    if let Some(hours) = parse_working_hours(&mut pred, raw.get("working-hours")) {
         out.insert("workingHours".into(), hours);
     }
 
-    if let Some(decorators) = parse_decorators(&mut p, raw.get("decorators")) {
+    if let Some(decorators) = parse_decorators(&mut pred, raw.get("decorators")) {
         out.insert("decorators".into(), decorators);
     }
 
-    if let Some(bindings) = parse_bindings(&mut p, raw.get("bindings")) {
+    if let Some(bindings) = parse_bindings(&mut pred, raw.get("bindings")) {
         out.insert("bindings".into(), bindings);
     }
 
-    out.insert("perf".into(), parse_perf(&mut p, raw));
+    out.insert("perf".into(), parse_perf(&mut pred, raw));
 
-    if let Some(classes) = classes.filter(|c| !c.is_empty()) {
+    if let Some(classes) = classes.filter(|ch| !ch.is_empty()) {
         out.insert("checkClasses".into(), Value::Array(classes));
     }
 
-    out.insert("guard".into(), parse_guard(&mut p, raw));
-    p.finish(file)?;
+    out.insert("guard".into(), parse_guard(&mut pred, raw));
+    pred.finish(file)?;
     let layer = Options {
         partial: true,
         root: true,
     };
 
-    if let Some(d) = &defaults {
+    if let Some(data) = &defaults {
         validate_config(
-            Some(&Value::Object(d.clone())),
+            Some(&Value::Object(data.clone())),
             &format!("{file} (defaults)"),
             layer,
         )?;
     }
 
-    for (owner, l) in &owners {
-        validate_config(Some(l), &format!("{file} (owners.{owner})"), layer)?;
+    for (owner, line) in &owners {
+        validate_config(Some(line), &format!("{file} (owners.{owner})"), layer)?;
     }
 
-    for (name, l) in &repos {
-        validate_config(Some(l), &format!("{file} (repos.{name})"), layer)?;
+    for (name, line) in &repos {
+        validate_config(Some(line), &format!("{file} (repos.{name})"), layer)?;
     }
 
     Ok(finish(out, defaults, owners, repos))

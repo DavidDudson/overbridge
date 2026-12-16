@@ -31,18 +31,21 @@ pub struct Stats {
 impl Stats {
     /// What hid the rest, per kind, in the order the kinds first appeared.
     pub fn hidden(&self) -> Vec<(Noise, HiddenStats)> {
-        self.hidden.iter().map(|(k, h)| (*k, *h)).collect()
+        self.hidden
+            .iter()
+            .map(|(key, hunk)| (*key, *hunk))
+            .collect()
     }
 }
 
 fn line_count<'a>(cs: impl IntoIterator<Item = &'a Change>) -> usize {
     cs.into_iter()
-        .map(|c| c.added.len() + c.removed.len())
+        .map(|ch| ch.added.len() + ch.removed.len())
         .sum()
 }
 
 fn layout_count<'a>(cs: impl IntoIterator<Item = &'a Change>) -> usize {
-    cs.into_iter().map(|c| c.layout).sum()
+    cs.into_iter().map(|ch| ch.layout).sum()
 }
 
 /// How much of the diff is left to read.
@@ -50,37 +53,39 @@ pub fn stats_of(files: &[AnalyzedFile]) -> Stats {
     let mut hidden: OrdMap<Noise, HiddenStats> = OrdMap::default();
     let (mut review, mut lines, mut review_lines) = (0, 0, 0);
 
-    for f in files {
-        let cs: Vec<&Change> = changes(f).collect();
+    for file in files {
+        let cs: Vec<&Change> = changes(file).collect();
         lines += line_count(cs.iter().copied()) + layout_count(cs.iter().copied());
 
-        if let Some(kind) = f.noise {
-            let n = line_count(cs.iter().copied());
-            hidden.update(kind, HiddenStats::default, |h| {
-                h.files += 1;
-                h.lines += n;
+        if let Some(kind) = file.noise {
+            let name = line_count(cs.iter().copied());
+            hidden.update(kind, HiddenStats::default, |hunk| {
+                hunk.files += 1;
+                hunk.lines += name;
             });
             continue;
         }
         let layout = layout_count(cs.iter().copied());
 
         if layout > 0 {
-            hidden.update(Noise::Format, HiddenStats::default, |h| h.lines += layout);
+            hidden.update(Noise::Format, HiddenStats::default, |hunk| {
+                hunk.lines += layout;
+            });
         }
 
-        for c in &cs {
-            if let Some(kind) = c.noise {
-                let n = line_count([*c]);
-                hidden.update(kind, HiddenStats::default, |h| {
-                    h.blocks += 1;
-                    h.lines += n;
+        for ch in &cs {
+            if let Some(kind) = ch.noise {
+                let name = line_count([*ch]);
+                hidden.update(kind, HiddenStats::default, |hunk| {
+                    hunk.blocks += 1;
+                    hunk.lines += name;
                 });
             }
         }
 
-        if show_file(f) {
+        if show_file(file) {
             review += 1;
-            review_lines += line_count(cs.iter().copied().filter(|c| c.noise.is_none()));
+            review_lines += line_count(cs.iter().copied().filter(|ch| ch.noise.is_none()));
         }
     }
 
@@ -108,42 +113,42 @@ fn pct(before: usize, after: usize) -> String {
     )
 }
 
-fn plural(n: usize) -> &'static str {
-    if n == 1 { "" } else { "s" }
+fn plural(name: usize) -> &'static str {
+    if name == 1 { "" } else { "s" }
 }
 
 /// `overbridge diff --focused --stats`: the numbers behind the mini diff.
-pub fn render_stats(s: &Stats) -> String {
+pub fn render_stats(text: &Stats) -> String {
     let mut rows = vec![
         format!(
             "files  {} \u{2192} {}  ({})",
-            s.files,
-            s.review,
-            pct(s.files, s.review)
+            text.files,
+            text.review,
+            pct(text.files, text.review)
         ),
         format!(
             "lines  {} \u{2192} {}  ({})",
-            s.lines,
-            s.review_lines,
-            pct(s.lines, s.review_lines)
+            text.lines,
+            text.review_lines,
+            pct(text.lines, text.review_lines)
         ),
     ];
 
-    for (kind, h) in s.hidden.iter() {
-        let files = if h.files > 0 {
-            format!("{} file{}, ", h.files, plural(h.files))
+    for (kind, hunk) in text.hidden.iter() {
+        let files = if hunk.files > 0 {
+            format!("{} file{}, ", hunk.files, plural(hunk.files))
         } else {
             String::new()
         };
-        let blocks = if h.blocks > 0 {
-            format!("{} block{}, ", h.blocks, plural(h.blocks))
+        let blocks = if hunk.blocks > 0 {
+            format!("{} block{}, ", hunk.blocks, plural(hunk.blocks))
         } else {
             String::new()
         };
         rows.push(format!(
             "  {:<10} {files}{blocks}{} lines",
             kind.as_str(),
-            h.lines
+            hunk.lines
         ));
     }
 
@@ -155,6 +160,6 @@ pub fn focused_stats(diff_text: &str, options: &FocusOptions) -> String {
     render_stats(&stats_of(&analyze(&parse_diff(diff_text), options)))
 }
 
-fn _tally_is_shared(k: &OrdMap<Noise, usize>) -> String {
-    tally(k)
+fn _tally_is_shared(key: &OrdMap<Noise, usize>) -> String {
+    tally(key)
 }

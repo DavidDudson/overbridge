@@ -41,8 +41,8 @@ pub struct Io<'a> {
 }
 
 impl std::fmt::Debug for Io<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Io")
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fmt.debug_struct("Io")
             .field("now_ms", &self.now_ms)
             .finish_non_exhaustive()
     }
@@ -85,8 +85,8 @@ mod tests {
         };
 
         // prereqs reads the machine's skills folders, so its answer is not fixed
-        for route in ROUTES.iter().filter(|r| **r != ["prereqs"]) {
-            let args: Vec<String> = route.iter().map(|w| (*w).to_owned()).collect();
+        for route in ROUTES.iter().filter(|candidate| **candidate != ["prereqs"]) {
+            let args: Vec<String> = route.iter().map(|word| (*word).to_owned()).collect();
 
             assert_eq!(run(&env, &args, &mut io), Exit::Fallback, "{route:?}");
         }

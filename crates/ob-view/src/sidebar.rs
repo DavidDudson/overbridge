@@ -84,17 +84,19 @@ pub struct AgentInput {
 
 /// The agent file as the GUI sees it; none reads as `empty`.
 fn agent_file(agent: Option<&AgentIn>) -> AgentFile {
-    let (state, rest) = agent.map_or((AgentState::Empty, None), |a| (a.state.clone(), Some(a)));
+    let (state, rest) = agent.map_or((AgentState::Empty, None), |arg| {
+        (arg.state.clone(), Some(arg))
+    });
 
     AgentFile {
         state,
         at: None,
-        since: rest.and_then(|a| a.since),
-        reason: rest.and_then(|a| a.reason.clone()),
-        tool: rest.and_then(|a| a.tool.clone()),
-        goal: rest.and_then(|a| a.goal.clone()),
-        action: rest.and_then(|a| a.action.clone()),
-        action_since: rest.and_then(|a| a.action_since),
+        since: rest.and_then(|arg| arg.since),
+        reason: rest.and_then(|arg| arg.reason.clone()),
+        tool: rest.and_then(|arg| arg.tool.clone()),
+        goal: rest.and_then(|arg| arg.goal.clone()),
+        action: rest.and_then(|arg| arg.action.clone()),
+        action_since: rest.and_then(|arg| arg.action_since),
         bg: None,
         extra: Extra::new(),
     }
@@ -108,11 +110,11 @@ pub fn sidebar(input: &SidebarInput) -> Sidebar {
             .state
             .workspaces
             .iter()
-            .map(|(ws, w)| SidebarRow {
+            .map(|(ws, work)| SidebarRow {
                 ws: ws.to_owned(),
                 agent: agent_file(input.agents.get(ws)),
                 turn: input.turns.get(ws).cloned(),
-                repos: w
+                repos: work
                     .repos
                     .iter()
                     .map(|(repo, claim)| RepoClaim {
@@ -121,8 +123,11 @@ pub fn sidebar(input: &SidebarInput) -> Sidebar {
                         pr: claim.pr,
                     })
                     .collect(),
-                iceboxed: w.iceboxed.is_some(),
-                blocked: w.iceboxed.as_ref().is_some_and(|i| i.blocked.is_some()),
+                iceboxed: work.iceboxed.is_some(),
+                blocked: work
+                    .iceboxed
+                    .as_ref()
+                    .is_some_and(|index| index.blocked.is_some()),
             })
             .collect(),
     }

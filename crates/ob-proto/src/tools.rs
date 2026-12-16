@@ -107,7 +107,7 @@ impl Table {
 
     /// The tool called `name`.
     pub fn tool(&self, name: &str) -> Option<&ToolSpec> {
-        self.tools.iter().find(|t| t.tool == name)
+        self.tools.iter().find(|entry| entry.tool == name)
     }
 
     /// The full MCP name of tool `name`.
@@ -132,15 +132,16 @@ mod tests {
     #[test]
     fn tool_names_are_unique_and_cli_words_are_not_repeated() {
         let table = Table::load().unwrap();
-        let mut names: Vec<&str> = table.tools.iter().map(|t| t.tool.as_str()).collect();
-        let mut words: Vec<&[String]> = table.tools.iter().map(|t| t.cli.as_slice()).collect();
-        let (n, w) = (names.len(), words.len());
+        let mut names: Vec<&str> = table.tools.iter().map(|tool| tool.tool.as_str()).collect();
+        let mut words: Vec<&[String]> =
+            table.tools.iter().map(|tool| tool.cli.as_slice()).collect();
+        let (name_count, word_count) = (names.len(), words.len());
         names.sort_unstable();
         names.dedup();
         words.sort_unstable();
         words.dedup();
 
-        assert_eq!((names.len(), words.len()), (n, w));
+        assert_eq!((names.len(), words.len()), (name_count, word_count));
     }
 
     #[test]
@@ -161,7 +162,7 @@ mod tests {
             status
                 .flags
                 .iter()
-                .map(|f| f.name.as_str())
+                .map(|entry| entry.name.as_str())
                 .collect::<Vec<_>>(),
             ["all"]
         );
@@ -170,14 +171,18 @@ mod tests {
     #[test]
     fn commands_that_stay_in_bash_have_no_tool() {
         let table = Table::load().unwrap();
-        let stays: Vec<&str> = table.stays_shell.iter().map(|s| s.cli.as_str()).collect();
+        let stays: Vec<&str> = table
+            .stays_shell
+            .iter()
+            .map(|stay| stay.cli.as_str())
+            .collect();
 
         assert_eq!(stays, ["check", "shell"]);
         assert!(
             table
                 .tools
                 .iter()
-                .all(|t| !stays.contains(&t.cli.join(" ").as_str())),
+                .all(|tool| !stays.contains(&tool.cli.join(" ").as_str())),
             "a stays-Bash command has a tool"
         );
     }

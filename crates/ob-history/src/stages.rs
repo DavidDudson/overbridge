@@ -117,8 +117,8 @@ impl StageTally {
 }
 
 /// A count as the float the JSON numbers are built from.
-fn count(n: usize) -> f64 {
-    u32::try_from(n).map_or_else(|_| f64::from(u32::MAX), f64::from)
+fn count(size: usize) -> f64 {
+    u32::try_from(size).map_or_else(|_| f64::from(u32::MAX), f64::from)
 }
 
 /// The gap before a turn.
@@ -171,7 +171,7 @@ struct Cur {
 
 /// Total length covered by `spans`, counting overlapping time once.
 fn union_ms(spans: &mut [(f64, f64)]) -> f64 {
-    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    spans.sort_by(|left, second| left.0.total_cmp(&second.0));
     let mut total = 0.0;
     let mut end = f64::NEG_INFINITY;
     for &(from, to) in spans.iter() {
@@ -207,7 +207,7 @@ impl<'a> Folder<'a> {
     }
 
     fn sub_row(&mut self, agent: &'a str, at: f64) -> Option<&mut Sub<'a>> {
-        if self.subs.iter().all(|s| s.agent != agent) {
+        if self.subs.iter().all(|text| text.agent != agent) {
             self.subs.push(Sub {
                 agent,
                 start: None,
@@ -216,45 +216,45 @@ impl<'a> Folder<'a> {
                 cost_usd: None,
             });
         }
-        self.subs.iter_mut().find(|s| s.agent == agent)
+        self.subs.iter_mut().find(|text| text.agent == agent)
     }
 
-    fn claude(&mut self, c: &'a Claude) {
-        match c.event.as_str() {
+    fn claude(&mut self, ch: &'a Claude) {
+        match ch.event.as_str() {
             "SubagentStart" => {
-                if let Some(agent) = c.agent.as_deref().filter(|a| !a.is_empty()) {
-                    self.started.insert(agent, c.at);
+                if let Some(agent) = ch.agent.as_deref().filter(|left| !left.is_empty()) {
+                    self.started.insert(agent, ch.at);
                 }
             }
             "SubagentStop" => {
-                if let Some(agent) = c.agent.as_deref().filter(|a| !a.is_empty()) {
+                if let Some(agent) = ch.agent.as_deref().filter(|left| !left.is_empty()) {
                     let begun = self.started.remove(agent);
-                    if let (Some(row), Some(at)) = (self.sub_row(agent, c.at), begun) {
+                    if let (Some(row), Some(at)) = (self.sub_row(agent, ch.at), begun) {
                         row.start = Some(at);
                     }
                 }
             }
             "SessionStart" | "SessionEnd" => self.reset(),
-            "UserPromptSubmit" => self.prompt(c.at),
+            "UserPromptSubmit" => self.prompt(ch.at),
             "PreToolUse" => {
-                if let Some(id) = c.id.as_deref().filter(|i| !i.is_empty())
+                if let Some(id) = ch.id.as_deref().filter(|idx| !idx.is_empty())
                     && self.turn_start.is_some()
                 {
                     self.open
-                        .insert(id, (c.at, c.tool.as_deref().unwrap_or("?")));
+                        .insert(id, (ch.at, ch.tool.as_deref().unwrap_or("?")));
                 }
             }
             "Notification" => {
-                let blocking = c
+                let blocking = ch
                     .ntype
                     .as_deref()
-                    .is_none_or(|t| BLOCKING_NOTICES.contains(&t));
+                    .is_none_or(|item| BLOCKING_NOTICES.contains(&item));
                 if self.turn_start.is_some() && self.notified_at.is_none() && blocking {
-                    self.notified_at = Some(c.at);
+                    self.notified_at = Some(ch.at);
                 }
             }
-            "PostToolUse" | "PostToolUseFailure" => self.post(c),
-            "Stop" => self.stop(c.at),
+            "PostToolUse" | "PostToolUseFailure" => self.post(ch),
+            "Stop" => self.stop(ch.at),
             _ => {}
         }
     }
@@ -272,8 +272,8 @@ impl<'a> Folder<'a> {
         self.open.clear();
     }
 
-    fn post(&mut self, c: &Claude) {
-        let Some(id) = c.id.as_deref().filter(|i| !i.is_empty()) else {
+    fn post(&mut self, ch: &Claude) {
+        let Some(id) = ch.id.as_deref().filter(|idx| !idx.is_empty()) else {
             return;
         };
         let Some((began, tool)) = self.open.remove(id) else {
@@ -281,15 +281,15 @@ impl<'a> Folder<'a> {
         };
         self.cur.calls += 1;
         if QUESTION_TOOLS.contains(&tool) {
-            self.cur.question_ms += (c.at - began).max(0.0);
+            self.cur.question_ms += (ch.at - began).max(0.0);
             self.notified_at = None;
             return;
         }
-        let raised = self.notified_at.filter(|n| *n >= began);
-        let wait = raised.map_or(0.0, |n| c.at - n);
+        let raised = self.notified_at.filter(|size| *size >= began);
+        let wait = raised.map_or(0.0, |size| ch.at - size);
         self.cur.permission_ms += wait;
         self.notified_at = None;
-        let ms = (c.at - began - wait).max(0.0);
+        let ms = (ch.at - began - wait).max(0.0);
         self.cur.spans.push((began, began + ms));
     }
 
@@ -342,8 +342,8 @@ pub(crate) fn fold<'a>(
     prices: Option<&'a Prices>,
 ) -> (Vec<Turn<'a>>, Vec<Sub<'a>>) {
     let mut sorted = records.to_vec();
-    sorted.sort_by(|a, b| a.at().total_cmp(&b.at()));
-    let mut f = Folder {
+    sorted.sort_by(|left, second| left.at().total_cmp(&second.at()));
+    let mut file = Folder {
         prices,
         turns: Vec::new(),
         subs: Vec::new(),
@@ -355,14 +355,14 @@ pub(crate) fn fold<'a>(
         before: None,
         cur: Cur::default(),
     };
-    for r in sorted {
-        match r {
-            Record::Claude(c) => f.claude(c),
-            Record::Usage(u) => f.usage(u.at, &u.usage),
-            Record::Subagent(s) => {
-                let cost = usage_cost(&s.usage, prices);
-                if let Some(row) = f.sub_row(&s.agent, s.at) {
-                    row.usage = Some(&s.usage);
+    for rec in sorted {
+        match rec {
+            Record::Claude(ch) => file.claude(ch),
+            Record::Usage(user) => file.usage(user.at, &user.usage),
+            Record::Subagent(text) => {
+                let cost = usage_cost(&text.usage, prices);
+                if let Some(row) = file.sub_row(&text.agent, text.at) {
+                    row.usage = Some(&text.usage);
                     if cost.is_some() {
                         row.cost_usd = cost;
                     }
@@ -371,7 +371,7 @@ pub(crate) fn fold<'a>(
             _ => {}
         }
     }
-    (f.turns, f.subs)
+    (file.turns, file.subs)
 }
 
 /// One stretch of time in one stage.
@@ -391,40 +391,47 @@ fn stage_spans<'a>(sorted: &[&'a Record], now: f64) -> Vec<Span<'a>> {
     let mut marks: Vec<(&str, f64, Option<&str>, Option<&str>)> = Vec::new();
     let mut previous: Option<&str> = None;
     let mut first_at: Option<f64> = None;
-    for r in sorted {
-        let start = match r {
-            Record::Check(c) => c.at - c.run_ms,
+    for rec in sorted {
+        let start = match rec {
+            Record::Check(ch) => ch.at - ch.run_ms,
             other => other.at(),
         };
-        first_at = Some(first_at.map_or(start, |m| m.min(start)));
-        if let Record::Stage(s) = r {
-            if previous != Some(s.stage.as_str()) {
-                marks.push((s.stage.as_str(), s.at, s.from.as_deref(), s.cell.as_deref()));
+        first_at = Some(first_at.map_or(start, |meta| meta.min(start)));
+        if let Record::Stage(text) = rec {
+            if previous != Some(text.stage.as_str()) {
+                marks.push((
+                    text.stage.as_str(),
+                    text.at,
+                    text.from.as_deref(),
+                    text.cell.as_deref(),
+                ));
             }
-            previous = Some(s.stage.as_str());
+            previous = Some(text.stage.as_str());
         }
     }
     let mut spans = Vec::with_capacity(marks.len() + 1);
     if let Some(first) = first_at
-        && marks.first().is_none_or(|m| first < m.1)
+        && marks.first().is_none_or(|meta| first < meta.1)
     {
         spans.push(Span {
             stage: UNKNOWN_STAGE,
             start: first,
-            end: marks.first().map_or(now, |m| m.1),
+            end: marks.first().map_or(now, |meta| meta.1),
             entry: 1,
             from: None,
             cell: None,
         });
     }
     let mut entries: HashMap<&str, usize> = HashMap::new();
-    for (i, &(stage, at, from, cell)) in marks.iter().enumerate() {
+    for (idx, &(stage, at, from, cell)) in marks.iter().enumerate() {
         let entry = entries.entry(stage).or_insert(0);
         *entry += 1;
         let end = if stage == MERGED {
             at
         } else {
-            marks.get(i + 1).map_or_else(|| now.max(at), |m| m.1)
+            marks
+                .get(idx + 1)
+                .map_or_else(|| now.max(at), |meta| meta.1)
         };
         spans.push(Span {
             stage,
@@ -442,46 +449,46 @@ fn stage_spans<'a>(sorted: &[&'a Record], now: f64) -> Vec<Span<'a>> {
 fn overlap_ms(start: f64, end: f64, turns: &[Turn<'_>]) -> f64 {
     let mut cut: Vec<(f64, f64)> = turns
         .iter()
-        .filter_map(|t| {
-            let s = t.start.max(start);
-            let e = t.end.min(end);
-            (e > s).then_some((s, e))
+        .filter_map(|item| {
+            let text = item.start.max(start);
+            let err = item.end.min(end);
+            (err > text).then_some((text, err))
         })
         .collect();
-    cut.sort_by(|a, b| a.0.total_cmp(&b.0));
+    cut.sort_by(|left, second| left.0.total_cmp(&second.0));
     let mut total = 0.0;
     let mut reach = start;
-    for (s, e) in cut {
-        total += (e - s.max(reach)).max(0.0);
-        reach = reach.max(e);
+    for (text, err) in cut {
+        total += (err - text.max(reach)).max(0.0);
+        reach = reach.max(err);
     }
     total
 }
 
-fn turn_stats(t: &Turn<'_>) -> Stats {
-    let gap = t.before.map_or(0.0, |b| b.end - b.start);
-    let idle = t.before.is_some_and(|b| b.idle);
-    let away = t.before.is_some_and(|b| !b.idle);
-    let u = t.usage;
+fn turn_stats(item: &Turn<'_>) -> Stats {
+    let gap = item.before.map_or(0.0, |second| second.end - second.start);
+    let idle = item.before.is_some_and(|second| second.idle);
+    let away = item.before.is_some_and(|second| !second.idle);
+    let user = item.usage;
     Stats {
         turns: 1.0,
-        turn_ms: t.duration_ms,
-        model_ms: t.working_ms,
-        tool_ms: t.tool_ms,
-        permission_ms: t.permission_ms,
-        question_ms: t.question_ms,
+        turn_ms: item.duration_ms,
+        model_ms: item.working_ms,
+        tool_ms: item.tool_ms,
+        permission_ms: item.permission_ms,
+        question_ms: item.question_ms,
         idle_ms: if idle { gap } else { 0.0 },
         away_ms: if away { gap } else { 0.0 },
-        tool_calls: count(t.calls),
-        input_tokens: u.map_or(0.0, |u| {
-            u.tokens.input + u.tokens.cache_create + u.tokens.cache_read
+        tool_calls: count(item.calls),
+        input_tokens: user.map_or(0.0, |user| {
+            user.tokens.input + user.tokens.cache_create + user.tokens.cache_read
         }),
-        output_tokens: u.map_or(0.0, |u| u.tokens.output),
-        cache_read_tokens: u.map_or(0.0, |u| u.tokens.cache_read),
-        cache_create_tokens: u.map_or(0.0, |u| u.tokens.cache_create),
-        cost_usd: t.cost_usd.unwrap_or(0.0),
-        priced_turns: if t.cost_usd.is_some() { 1.0 } else { 0.0 },
-        unpriced_turns: if u.is_some() && t.cost_usd.is_none() {
+        output_tokens: user.map_or(0.0, |user| user.tokens.output),
+        cache_read_tokens: user.map_or(0.0, |user| user.tokens.cache_read),
+        cache_create_tokens: user.map_or(0.0, |user| user.tokens.cache_create),
+        cost_usd: item.cost_usd.unwrap_or(0.0),
+        priced_turns: if item.cost_usd.is_some() { 1.0 } else { 0.0 },
+        unpriced_turns: if user.is_some() && item.cost_usd.is_none() {
             1.0
         } else {
             0.0
@@ -490,28 +497,31 @@ fn turn_stats(t: &Turn<'_>) -> Stats {
     }
 }
 
-fn check_stats(c: &Check) -> Stats {
+fn check_stats(ch: &Check) -> Stats {
     Stats {
         checks: 1.0,
-        check_failures: if c.exit != 0.0 && c.killed != Some(true) {
+        check_failures: if ch.exit != 0.0 && ch.killed != Some(true) {
             1.0
         } else {
             0.0
         },
-        check_queue_ms: c.queued_ms,
-        check_run_ms: c.run_ms,
+        check_queue_ms: ch.queued_ms,
+        check_run_ms: ch.run_ms,
         ..Stats::default()
     }
 }
 
-fn sub_stats(s: &Sub<'_>) -> Stats {
+fn sub_stats(text: &Sub<'_>) -> Stats {
     Stats {
         subagents: 1.0,
-        subagent_tokens: s.usage.map_or(0.0, |u| {
-            u.tokens.input + u.tokens.cache_create + u.tokens.cache_read + u.tokens.output
+        subagent_tokens: text.usage.map_or(0.0, |user| {
+            user.tokens.input
+                + user.tokens.cache_create
+                + user.tokens.cache_read
+                + user.tokens.output
         }),
-        subagent_cost_usd: s.cost_usd.unwrap_or(0.0),
-        priced_subagents: if s.cost_usd.is_some() { 1.0 } else { 0.0 },
+        subagent_cost_usd: text.cost_usd.unwrap_or(0.0),
+        priced_subagents: if text.cost_usd.is_some() { 1.0 } else { 0.0 },
         ..Stats::default()
     }
 }
@@ -538,8 +548,8 @@ fn span_stats<'a>(
     let (turns, subs) = fold(sorted, prices);
     let checks: Vec<&Check> = sorted
         .iter()
-        .filter_map(|r| match r {
-            Record::Check(c) => Some(c),
+        .filter_map(|rec| match rec {
+            Record::Check(ch) => Some(ch),
             _ => None,
         })
         .collect();
@@ -552,14 +562,17 @@ fn span_stats<'a>(
         let end = whole.end;
         let within = |at: f64| at >= start && at < end;
         let mut sum = Stats::default();
-        for t in turns.iter().filter(|t| within(t.start)) {
-            sum.add(&turn_stats(t));
+        for item in turns.iter().filter(|item| within(item.start)) {
+            sum.add(&turn_stats(item));
         }
-        for c in checks.iter().filter(|c| within(c.at - c.run_ms)) {
-            sum.add(&check_stats(c));
+        for ch in checks.iter().filter(|ch| within(ch.at - ch.run_ms)) {
+            sum.add(&check_stats(ch));
         }
-        for s in subs.iter().filter(|s| within(s.start.unwrap_or(s.end))) {
-            sum.add(&sub_stats(s));
+        for text in subs
+            .iter()
+            .filter(|text| within(text.start.unwrap_or(text.end)))
+        {
+            sum.add(&sub_stats(text));
         }
         let wall = end - start;
         sum.wall_ms = wall;
@@ -586,7 +599,7 @@ pub(crate) fn export_spans<'a>(
     prices: Option<&'a Prices>,
 ) -> Vec<SpanStats<'a>> {
     let mut sorted = records.to_vec();
-    sorted.sort_by(|a, b| a.at().total_cmp(&b.at()));
+    sorted.sort_by(|left, second| left.at().total_cmp(&second.at()));
     span_stats(&sorted, now, since, prices)
 }
 
@@ -599,12 +612,12 @@ pub fn per_workspace(
     prices: Option<&Prices>,
 ) -> Vec<StageTally> {
     let mut sorted: Vec<&Record> = records.iter().collect();
-    sorted.sort_by(|a, b| a.at().total_cmp(&b.at()));
+    sorted.sort_by(|left, second| left.at().total_cmp(&second.at()));
     let per_span = span_stats(&sorted, now, since, prices);
     let mut order: Vec<&str> = Vec::new();
-    for s in &per_span {
-        if !order.contains(&s.stage) {
-            order.push(s.stage);
+    for text in &per_span {
+        if !order.contains(&text.stage) {
+            order.push(text.stage);
         }
     }
     order
@@ -618,14 +631,14 @@ pub fn per_workspace(
             };
             let mut entries = 0;
             let mut reentries = 0;
-            for s in per_span.iter().filter(|s| s.stage == stage) {
-                if s.entered {
+            for text in per_span.iter().filter(|text| text.stage == stage) {
+                if text.entered {
                     entries += 1;
-                    if s.entry > 1 {
+                    if text.entry > 1 {
                         reentries += 1;
                     }
                 }
-                tally.stats.add(&s.stats);
+                tally.stats.add(&text.stats);
             }
             tally.entries = count(entries);
             tally.reentries = count(reentries);
@@ -638,25 +651,25 @@ pub fn per_workspace(
 #[must_use]
 pub fn merged(lists: &[Vec<StageTally>]) -> Vec<StageTally> {
     let mut out: Vec<StageTally> = Vec::new();
-    for t in lists.iter().flatten() {
-        if out.iter().all(|o| o.stage != t.stage) {
+    for item in lists.iter().flatten() {
+        if out.iter().all(|opts| opts.stage != item.stage) {
             out.push(StageTally {
-                stage: t.stage.clone(),
+                stage: item.stage.clone(),
                 entries: 0.0,
                 reentries: 0.0,
                 stats: Stats::default(),
             });
         }
-        if let Some(o) = out.iter_mut().find(|o| o.stage == t.stage) {
-            o.entries += t.entries;
-            o.reentries += t.reentries;
-            o.stats.add(&t.stats);
+        if let Some(opts) = out.iter_mut().find(|opts| opts.stage == item.stage) {
+            opts.entries += item.entries;
+            opts.reentries += item.reentries;
+            opts.stats.add(&item.stats);
         }
     }
-    out.sort_by_key(|t| {
+    out.sort_by_key(|item| {
         STAGE_ORDER
             .iter()
-            .position(|s| *s == t.stage)
+            .position(|text| *text == item.stage)
             .unwrap_or(STAGE_ORDER.len())
     });
     out
@@ -675,25 +688,25 @@ mod tests {
     fn records(lines: &[&str]) -> Vec<Record> {
         lines
             .iter()
-            .map(|l| serde_json::from_str(l).unwrap())
+            .map(|line| serde_json::from_str(line).unwrap())
             .collect()
     }
 
-    fn json(t: &[StageTally]) -> String {
-        serde_json::to_string(&to_json(t)).unwrap()
+    fn json(item: &[StageTally]) -> String {
+        serde_json::to_string(&to_json(item)).unwrap()
     }
 
     #[test]
     fn a_repeated_stage_starts_nothing_and_merged_takes_no_time() {
-        let r = records(&[
+        let rec = records(&[
             r#"{"kind":"stage","at":100,"stage":"plan"}"#,
             r#"{"kind":"stage","at":200,"stage":"plan"}"#,
             r#"{"kind":"stage","at":300,"stage":"merged"}"#,
         ]);
-        let t = per_workspace(&r, 1000.0, 0.0, None);
-        let walls: Vec<(String, f64)> = t
+        let item = per_workspace(&rec, 1000.0, 0.0, None);
+        let walls: Vec<(String, f64)> = item
             .iter()
-            .map(|t| (t.stage.clone(), t.stats.wall_ms))
+            .map(|item| (item.stage.clone(), item.stats.wall_ms))
             .collect();
         assert_eq!(
             walls,
@@ -703,15 +716,22 @@ mod tests {
 
     #[test]
     fn a_span_cut_by_the_window_is_not_an_entry() {
-        let r = records(&[
+        let rec = records(&[
             r#"{"kind":"stage","at":100,"stage":"plan"}"#,
             r#"{"kind":"stage","at":500,"stage":"ci"}"#,
             r#"{"kind":"stage","at":700,"stage":"plan"}"#,
         ]);
-        let t = per_workspace(&r, 1000.0, 300.0, None);
-        let rows: Vec<(String, f64, f64, f64)> = t
+        let item = per_workspace(&rec, 1000.0, 300.0, None);
+        let rows: Vec<(String, f64, f64, f64)> = item
             .iter()
-            .map(|t| (t.stage.clone(), t.entries, t.reentries, t.stats.wall_ms))
+            .map(|item| {
+                (
+                    item.stage.clone(),
+                    item.entries,
+                    item.reentries,
+                    item.stats.wall_ms,
+                )
+            })
             .collect();
         assert_eq!(
             rows,
@@ -724,20 +744,20 @@ mod tests {
 
     #[test]
     fn a_prompt_after_thirty_minutes_is_away_and_a_turn_counts_in_its_span() {
-        let r = records(&[
+        let rec = records(&[
             r#"{"kind":"claude","at":0,"event":"UserPromptSubmit"}"#,
             r#"{"kind":"claude","at":10,"event":"Stop"}"#,
             r#"{"kind":"claude","at":1800011,"event":"UserPromptSubmit"}"#,
             r#"{"kind":"claude","at":1800021,"event":"Stop"}"#,
         ]);
-        let t = per_workspace(&r, 1_900_000.0, 0.0, None);
+        let item = per_workspace(&rec, 1_900_000.0, 0.0, None);
         let want = r#"[{"stage":"unknown","entries":1,"reentries":0,"wallMs":1900000,"turns":2,"turnMs":20,"modelMs":20,"toolMs":0,"permissionMs":0,"questionMs":0,"idleMs":0,"awayMs":1800001,"toolCalls":0,"inputTokens":0,"outputTokens":0,"cacheReadTokens":0,"cacheCreateTokens":0,"costUsd":0,"pricedTurns":0,"unpricedTurns":0,"checks":0,"checkFailures":0,"checkQueueMs":0,"checkRunMs":0,"subagents":0,"subagentTokens":0,"subagentCostUsd":0,"pricedSubagents":0,"externalWaitMs":1899980}]"#;
-        assert_eq!(json(&t), want);
+        assert_eq!(json(&item), want);
     }
 
     #[test]
     fn a_question_tool_is_blocked_time_and_a_permission_prompt_comes_off_tool_time() {
-        let r = records(&[
+        let rec = records(&[
             r#"{"kind":"claude","at":0,"event":"UserPromptSubmit"}"#,
             r#"{"kind":"claude","at":1,"event":"PreToolUse","id":"a","tool":"AskUserQuestion"}"#,
             r#"{"kind":"claude","at":51,"event":"PostToolUse","id":"a"}"#,
@@ -746,16 +766,16 @@ mod tests {
             r#"{"kind":"claude","at":80,"event":"PostToolUse","id":"b"}"#,
             r#"{"kind":"claude","at":100,"event":"Stop"}"#,
         ]);
-        let refs: Vec<&Record> = r.iter().collect();
+        let refs: Vec<&Record> = rec.iter().collect();
         let (turns, _) = fold(&refs, None);
-        let t = &turns[0];
+        let item = &turns[0];
         assert_eq!(
             (
-                t.question_ms,
-                t.permission_ms,
-                t.tool_ms,
-                t.working_ms,
-                t.calls
+                item.question_ms,
+                item.permission_ms,
+                item.tool_ms,
+                item.working_ms,
+                item.calls
             ),
             (50.0, 20.0, 8.0, 22.0, 2)
         );
@@ -763,20 +783,21 @@ mod tests {
 
     #[test]
     fn subagent_time_counts_where_it_started_else_where_it_ended() {
-        let r = records(&[
+        let rec = records(&[
             r#"{"kind":"claude","at":10,"event":"SubagentStart","agent":"x"}"#,
             r#"{"kind":"claude","at":20,"event":"SubagentStop","agent":"x"}"#,
             r#"{"kind":"claude","at":30,"event":"SubagentStop","agent":"y"}"#,
             r#"{"kind":"stage","at":15,"stage":"plan"}"#,
         ]);
-        let refs: Vec<&Record> = r.iter().collect();
+        let refs: Vec<&Record> = rec.iter().collect();
         let (_, subs) = fold(&refs, None);
-        let starts: Vec<(Option<f64>, f64)> = subs.iter().map(|s| (s.start, s.end)).collect();
+        let starts: Vec<(Option<f64>, f64)> =
+            subs.iter().map(|text| (text.start, text.end)).collect();
         assert_eq!(starts, [(Some(10.0), 20.0), (None, 30.0)]);
-        let t = per_workspace(&r, 100.0, 0.0, None);
-        let counts: Vec<(String, f64)> = t
+        let item = per_workspace(&rec, 100.0, 0.0, None);
+        let counts: Vec<(String, f64)> = item
             .iter()
-            .map(|t| (t.stage.clone(), t.stats.subagents))
+            .map(|item| (item.stage.clone(), item.stats.subagents))
             .collect();
         assert_eq!(
             counts,
@@ -786,15 +807,15 @@ mod tests {
 
     #[test]
     fn merging_orders_by_lifecycle_and_unknown_stages_go_last() {
-        let a = records(&[
+        let left = records(&[
             r#"{"kind":"stage","at":0,"stage":"zzz"}"#,
             r#"{"kind":"stage","at":10,"stage":"ci"}"#,
             r#"{"kind":"stage","at":20,"stage":"plan"}"#,
         ]);
-        let t = per_workspace(&a, 30.0, 0.0, None);
-        let order: Vec<String> = merged(&[t.clone(), t])
+        let item = per_workspace(&left, 30.0, 0.0, None);
+        let order: Vec<String> = merged(&[item.clone(), item])
             .iter()
-            .map(|t| format!("{}:{}", t.stage, t.entries))
+            .map(|item| format!("{}:{}", item.stage, item.entries))
             .collect();
         assert_eq!(order, ["plan:2", "ci:2", "zzz:2"]);
     }

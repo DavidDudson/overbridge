@@ -56,27 +56,29 @@ struct Table {
     stays_shell: Vec<String>,
 }
 
-fn strings(v: Option<&Value>) -> Vec<String> {
-    v.and_then(Value::as_array).map_or_default(|a| {
-        a.iter()
-            .filter_map(|s| s.as_str().map(str::to_owned))
+fn strings(value: Option<&Value>) -> Vec<String> {
+    value.and_then(Value::as_array).map_or_default(|items| {
+        items
+            .iter()
+            .filter_map(|spec| spec.as_str().map(str::to_owned))
             .collect()
     })
 }
 
-fn flag_of(v: &Value, key: &str) -> bool {
-    v.get(key).and_then(Value::as_bool).unwrap_or(false)
+fn flag_of(value: &Value, key: &str) -> bool {
+    value.get(key).and_then(Value::as_bool).unwrap_or(false)
 }
 
-fn name_of(v: &Value) -> String {
-    v.get("name")
+fn name_of(value: &Value) -> String {
+    value
+        .get("name")
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned()
 }
 
-fn spec_of(v: &Value) -> Option<Spec> {
-    let scope = match v.get("scope")?.as_str()? {
+fn spec_of(value: &Value) -> Option<Spec> {
+    let scope = match value.get("scope")?.as_str()? {
         "any" => Scope::Any,
         "workspace" => Scope::Workspace,
         "orchestrator" => Scope::Orchestrator,
@@ -84,51 +86,55 @@ fn spec_of(v: &Value) -> Option<Spec> {
     };
 
     Some(Spec {
-        tool: v.get("tool")?.as_str()?.to_owned(),
-        cli: strings(v.get("cli")),
-        alias: v.get("alias").and_then(Value::as_str).map(str::to_owned),
-        positionals: v
+        tool: value.get("tool")?.as_str()?.to_owned(),
+        cli: strings(value.get("cli")),
+        alias: value
+            .get("alias")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        positionals: value
             .get("positionals")?
             .as_array()?
             .iter()
-            .map(|p| Positional {
-                name: name_of(p),
-                required: flag_of(p, "required"),
-                rest: flag_of(p, "rest"),
-                text: flag_of(p, "text"),
+            .map(|positional| Positional {
+                name: name_of(positional),
+                required: flag_of(positional, "required"),
+                rest: flag_of(positional, "rest"),
+                text: flag_of(positional, "text"),
             })
             .collect(),
-        flags: v
+        flags: value
             .get("flags")?
             .as_array()?
             .iter()
-            .map(|f| Flag {
-                name: name_of(f),
-                boolean: f.get("type").and_then(Value::as_str) == Some("boolean"),
+            .map(|flag| Flag {
+                name: name_of(flag),
+                boolean: flag.get("type").and_then(Value::as_str) == Some("boolean"),
             })
             .collect(),
-        json: flag_of(v, "json"),
+        json: flag_of(value, "json"),
         scope,
     })
 }
 
 /// The table; empty when the embedded file does not parse (a test fails then, and no call is advised).
 static NATIVE: LazyLock<Table> = LazyLock::new(|| {
-    let Ok(v) = serde_json::from_str::<Value>(TABLE) else {
+    let Ok(value) = serde_json::from_str::<Value>(TABLE) else {
         return Table::default();
     };
 
     Table {
-        tools: v
+        tools: value
             .get("tools")
             .and_then(Value::as_array)
-            .map_or_default(|a| a.iter().filter_map(spec_of).collect()),
-        stays_shell: v
+            .map_or_default(|items| items.iter().filter_map(spec_of).collect()),
+        stays_shell: value
             .get("staysShell")
             .and_then(Value::as_array)
-            .map_or_default(|a| {
-                a.iter()
-                    .filter_map(|s| s.get("cli").and_then(Value::as_str).map(str::to_owned))
+            .map_or_default(|items| {
+                items
+                    .iter()
+                    .filter_map(|spec| spec.get("cli").and_then(Value::as_str).map(str::to_owned))
                     .collect()
             }),
     }
@@ -139,13 +145,14 @@ fn spec_for(words: &[String]) -> Option<&'static Spec> {
     let first = words.first();
     let mut best: Option<&'static Spec> = None;
 
-    for s in &NATIVE.tools {
-        let hit = s.cli.iter().enumerate().all(|(i, w)| {
-            (i == 0 && s.alias.is_some() && s.alias.as_ref() == first) || words.get(i) == Some(w)
+    for spec in &NATIVE.tools {
+        let hit = spec.cli.iter().enumerate().all(|(idx, word)| {
+            (idx == 0 && spec.alias.is_some() && spec.alias.as_ref() == first)
+                || words.get(idx) == Some(word)
         });
 
-        if hit && best.is_none_or(|b| s.cli.len() > b.cli.len()) {
-            best = Some(s);
+        if hit && best.is_none_or(|right| spec.cli.len() > right.cli.len()) {
+            best = Some(spec);
         }
     }
 
@@ -153,85 +160,85 @@ fn spec_for(words: &[String]) -> Option<&'static Spec> {
 }
 
 /// The flag `name` names; `-a` is `--all`.
-fn flag_named<'s>(s: &'s Spec, name: &str) -> Option<&'s Flag> {
-    let find = |n: &str| s.flags.iter().find(|f| f.name == n);
+fn flag_named<'s>(spec: &'s Spec, name: &str) -> Option<&'s Flag> {
+    let find = |num: &str| spec.flags.iter().find(|flag| flag.name == num);
 
     find(name).or_else(|| if name == "a" { find("all") } else { None })
 }
 
 /// Why `rest` could not become tool arguments, or the arguments, in the order `toArgs` builds them: positionals, then flags as typed.
-fn to_args(s: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> {
+fn to_args(spec: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> {
     let mut args = Map::new();
     let mut flagged = Map::new();
     let mut words: Vec<String> = Vec::new();
-    let mut i = 0;
+    let mut idx = 0;
 
-    while let Some(w) = rest.get(i) {
-        if w == "--" {
-            words.extend(rest.iter().skip(i + 1).cloned());
+    while let Some(word) = rest.get(idx) {
+        if word == "--" {
+            words.extend(rest.iter().skip(idx + 1).cloned());
             break;
         }
 
-        if !w.starts_with('-') || w == "-" {
-            words.push(w.clone());
-            i += 1;
+        if !word.starts_with('-') || word == "-" {
+            words.push(word.clone());
+            idx += 1;
             continue;
         }
 
-        let (raw, inline) = match w.split_once('=') {
+        let (raw, inline) = match word.split_once('=') {
             Some((raw, inline)) => (raw, Some(inline)),
-            None => (w.as_str(), None),
+            None => (word.as_str(), None),
         };
         let name = raw
             .strip_prefix("--")
             .or_else(|| raw.strip_prefix('-'))
             .unwrap_or(raw);
-        let found = flag_named(s, name);
+        let found = flag_named(spec, name);
 
-        if name == "json" && s.json {
-            i += 1;
+        if name == "json" && spec.json {
+            idx += 1;
             continue;
         }
 
-        let Some(f) = found else {
+        let Some(flag) = found else {
             return Err(format!("the flag {raw} has no tool argument"));
         };
 
-        if f.boolean {
-            flagged.insert(f.name.clone(), Value::Bool(true));
-            i += 1;
+        if flag.boolean {
+            flagged.insert(flag.name.clone(), Value::Bool(true));
+            idx += 1;
             continue;
         }
 
         let value = inline.or_else(|| {
-            i += 1;
-            rest.get(i).map(String::as_str)
+            idx += 1;
+            rest.get(idx).map(String::as_str)
         });
 
         let Some(value) = value else {
             return Err(format!("{raw} needs a value"));
         };
 
-        flagged.insert(f.name.clone(), Value::String(value.to_owned()));
-        i += 1;
+        flagged.insert(flag.name.clone(), Value::String(value.to_owned()));
+        idx += 1;
     }
 
-    let required = s.positionals.iter().filter(|p| p.required).count();
-    let optional = s
+    let required = spec.positionals.iter().filter(|pos| pos.required).count();
+    let optional = spec
         .positionals
         .len()
         .saturating_sub(required)
         .min(words.len().saturating_sub(required));
     let mut used = 0;
-    let mut skip_optional = s.positionals.len() - required - optional;
+    let mut skip_optional = spec.positionals.len() - required - optional;
 
-    for p in &s.positionals {
-        if !p.required && skip_optional > 0 {
+    for positional in &spec.positionals {
+        if !positional.required && skip_optional > 0 {
             skip_optional -= 1;
             continue;
         }
 
-        if p.rest {
+        if positional.rest {
             let tail = words
                 .iter()
                 .skip(used)
@@ -239,9 +246,9 @@ fn to_args(s: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> {
                 .map(Value::String)
                 .collect();
 
-            args.insert(p.name.clone(), Value::Array(tail));
+            args.insert(positional.name.clone(), Value::Array(tail));
             used = words.len();
-        } else if p.text {
+        } else if positional.text {
             let text = words
                 .iter()
                 .skip(used)
@@ -249,13 +256,13 @@ fn to_args(s: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> {
                 .collect::<Vec<_>>()
                 .join(" ");
 
-            args.insert(p.name.clone(), Value::String(text));
+            args.insert(positional.name.clone(), Value::String(text));
             used = words.len();
-        } else if let Some(w) = words.get(used) {
-            args.insert(p.name.clone(), Value::String(w.clone()));
+        } else if let Some(word) = words.get(used) {
+            args.insert(positional.name.clone(), Value::String(word.clone()));
             used += 1;
-        } else if p.required {
-            return Err(format!("missing {}", p.name));
+        } else if positional.required {
+            return Err(format!("missing {}", positional.name));
         }
     }
 
@@ -271,8 +278,8 @@ fn to_args(s: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> {
         ));
     }
 
-    for (k, v) in flagged {
-        args.insert(k, v);
+    for (key, val) in flagged {
+        args.insert(key, val);
     }
 
     Ok(args)
@@ -318,13 +325,13 @@ fn replacements(invocations: &[Vec<String>], policy: &Policy<'_>) -> Vec<String>
             continue;
         }
 
-        let Some(s) = spec_for(words) else {
+        let Some(spec) = spec_for(words) else {
             continue;
         };
-        let Ok(args) = to_args(s, words.get(s.cli.len()..).unwrap_or_default()) else {
+        let Ok(args) = to_args(spec, words.get(spec.cli.len()..).unwrap_or_default()) else {
             continue;
         };
-        let may = match s.scope {
+        let may = match spec.scope {
             Scope::Any => true,
             Scope::Workspace => policy.who == Who::Workspace,
             Scope::Orchestrator => policy.who == Who::Orchestrator,
@@ -334,12 +341,12 @@ fn replacements(invocations: &[Vec<String>], policy: &Policy<'_>) -> Vec<String>
             || policy
                 .allow
                 .iter()
-                .any(|a| *a == s.cli.join(" ") || *a == s.tool)
+                .any(|items| *items == spec.cli.join(" ") || *items == spec.tool)
         {
             continue;
         }
 
-        out.push(call_text(&s.tool, &args));
+        out.push(call_text(&spec.tool, &args));
     }
 
     out
@@ -351,7 +358,7 @@ pub fn orchestrator_may(name: &str) -> bool {
     NATIVE
         .tools
         .iter()
-        .any(|s| s.tool == name && matches!(s.scope, Scope::Any | Scope::Orchestrator))
+        .any(|spec| spec.tool == name && matches!(spec.scope, Scope::Any | Scope::Orchestrator))
 }
 
 /// `nativeVerdict`: what to do about the `overbridge` invocations of a command under `policy`.
@@ -498,7 +505,7 @@ mod tests {
         assert!(
             got.advice
                 .as_deref()
-                .is_some_and(|a| a.contains("status {}") && !a.contains("item_view")),
+                .is_some_and(|items| items.contains("status {}") && !items.contains("item_view")),
             "{got:?}"
         );
 
@@ -521,7 +528,7 @@ mod tests {
         );
 
         assert!(
-            got.advice.as_deref().is_some_and(|a| a.contains(
+            got.advice.as_deref().is_some_and(|items| items.contains(
                 r#"mcp__overbridge__pr_status {"repo":"app"}; mcp__overbridge__local_review_ready {"summary":"x"}"#
             )),
             "{got:?}"

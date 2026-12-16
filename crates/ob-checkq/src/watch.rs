@@ -38,7 +38,7 @@ pub struct RunWatch {
 /// Keep the previous sample while the CPU time stands still, so `since_ms` marks when it stopped moving.
 pub fn next_sample(prev: Option<CpuSample>, cpu_seconds: f64, now_ms: i64) -> CpuSample {
     match prev {
-        Some(p) if (p.cpu_seconds - cpu_seconds).abs() < f64::EPSILON => p,
+        Some(path) if (path.cpu_seconds - cpu_seconds).abs() < f64::EPSILON => path,
         _ => CpuSample {
             cpu_seconds,
             since_ms: now_ms,
@@ -66,9 +66,9 @@ pub fn sample_interval_ms(stall_seconds: u64) -> i64 {
 
 /// Why `--timeout-seconds` was refused: it may only lower the root config's limit, never raise it.
 pub fn timeout_refusal(requested_seconds: Option<u64>, limit_seconds: u64) -> Option<String> {
-    requested_seconds.filter(|r| *r > limit_seconds).map(|r| {
+    requested_seconds.filter(|res| *res > limit_seconds).map(|res| {
         format!(
-            "--timeout-seconds {r} is over the {limit_seconds}s limit (check-queue.timeout-seconds in the root config.yml); it can only lower it. Split the command into smaller checks instead"
+            "--timeout-seconds {res} is over the {limit_seconds}s limit (check-queue.timeout-seconds in the root config.yml); it can only lower it. Split the command into smaller checks instead"
         )
     })
 }
@@ -138,8 +138,12 @@ pub const KILL_GRACE_ENV: &str = "OVERBRIDGE_CHECK_KILL_GRACE_MS";
 /// How long to wait after TERM before KILL: the env's positive integer, else the 10 s default.
 pub fn kill_grace_ms(env_value: Option<&str>) -> u64 {
     env_value
-        .filter(|v| !v.starts_with('0') && !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
-        .and_then(|v| v.parse().ok())
+        .filter(|value| {
+            !value.starts_with('0')
+                && !value.is_empty()
+                && value.bytes().all(|right| right.is_ascii_digit())
+        })
+        .and_then(|value| value.parse().ok())
         .unwrap_or(10_000)
 }
 
@@ -176,13 +180,14 @@ mod tests {
 
     #[test]
     fn a_stall_needs_the_cpu_to_stand_still_for_the_whole_window() {
-        let mut w = RunWatch {
+        let mut writer = RunWatch {
             sample: None,
             sampled_ms: 0,
         };
         let stall = 40; // samples every 10 s
-        let mut tick =
-            |now: i64, cpu: f64| watch_step(&mut w, 0, now, 3_600, stall, || cpu).map(|v| v.reason);
+        let mut tick = |now: i64, cpu: f64| {
+            watch_step(&mut writer, 0, now, 3_600, stall, || cpu).map(|value| value.reason)
+        };
 
         assert_eq!(tick(10_000, 1.0), None);
         assert_eq!(tick(20_000, 1.0), None);
@@ -193,7 +198,7 @@ mod tests {
 
     #[test]
     fn a_timeout_wins_over_a_stall_and_skips_the_cpu_read() {
-        let mut w = RunWatch {
+        let mut writer = RunWatch {
             sample: Some(CpuSample {
                 cpu_seconds: 1.0,
                 since_ms: 0,
@@ -201,13 +206,13 @@ mod tests {
             sampled_ms: 0,
         };
         let mut cpu_reads = 0;
-        let v = watch_step(&mut w, 0, 100_000, 100, 10, || {
+        let value = watch_step(&mut writer, 0, 100_000, 100, 10, || {
             cpu_reads += 1;
             1.0
         });
         assert_eq!(cpu_reads, 0, "no CPU read at the limit");
         assert_eq!(
-            v,
+            value,
             Some(WatchVerdict {
                 reason: StopReason::TimedOut,
                 message: timed_out_message(100)
@@ -217,16 +222,16 @@ mod tests {
 
     #[test]
     fn stall_message_names_the_setting() {
-        let mut w = RunWatch {
+        let mut writer = RunWatch {
             sample: Some(CpuSample {
                 cpu_seconds: 1.0,
                 since_ms: 0,
             }),
             sampled_ms: 0,
         };
-        let v = watch_step(&mut w, 0, 50_000, 3_600, 40, || 1.0);
+        let value = watch_step(&mut writer, 0, 50_000, 3_600, 40, || 1.0);
         assert_eq!(
-            v.map(|v| v.message),
+            value.map(|value| value.message),
             Some("killed: it used no CPU for 40s (stall-seconds)".to_owned())
         );
     }

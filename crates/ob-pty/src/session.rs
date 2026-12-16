@@ -45,8 +45,10 @@ pub struct Session {
     control: Mutex<Box<dyn Control>>,
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl Session {
@@ -102,18 +104,18 @@ impl Session {
     fn pump(&self, mut reader: Box<dyn Read + Send>, done: &Sender<()>) {
         let mut buf = vec![0_u8; READ_CHUNK];
         // an error on the master is how Linux reports the last slave closing: it ends the stream like EOF does
-        while let Ok(n) = reader.read(&mut buf) {
-            let Some(chunk) = buf.get(..n).filter(|c| !c.is_empty()) else {
+        while let Ok(len) = reader.read(&mut buf) {
+            let Some(chunk) = buf.get(..len).filter(|slice| !slice.is_empty()) else {
                 break;
             };
             let mut inner = lock(&self.inner);
             inner.scrollback.push(chunk);
-            inner
-                .clients
-                .retain(|c| match c.try_send(Event::Output(chunk.to_vec())) {
+            inner.clients.retain(
+                |slice| match slice.try_send(Event::Output(chunk.to_vec())) {
                     Ok(()) => true,
                     Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => false,
-                });
+                },
+            );
         }
         done.send(()).unwrap_or(());
     }
@@ -125,9 +127,9 @@ impl Session {
         drained.recv_timeout(OUTPUT_GRACE).unwrap_or(());
         let mut inner = lock(&self.inner);
         inner.exit = Some(info.clone());
-        for c in inner.clients.drain(..) {
+        for client in inner.clients.drain(..) {
             // a client that is full or gone misses the exit; it learns it from `exit()` on reattach
-            drop(c.try_send(Event::Exit(info.clone())));
+            drop(client.try_send(Event::Exit(info.clone())));
         }
     }
 
@@ -152,9 +154,9 @@ impl Session {
         if !self.running() {
             return Err(PtyError::Ended);
         }
-        let mut w = lock(&self.writer);
-        w.write_all(data)?;
-        w.flush()?;
+        let mut writer = lock(&self.writer);
+        writer.write_all(data)?;
+        writer.flush()?;
 
         Ok(())
     }

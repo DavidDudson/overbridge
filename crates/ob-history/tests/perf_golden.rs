@@ -29,28 +29,30 @@ fn load() -> anyhow::Result<(Value, Value)> {
 /// The path of the first difference between two values, with both sides there.
 fn first_diff(path: &str, got: &Value, want: &Value) -> Option<String> {
     match (got, want) {
-        (Value::Object(g), Value::Object(w)) => {
-            for (k, wv) in w {
-                match g.get(k) {
+        (Value::Object(group), Value::Object(weight)) => {
+            for (kind, wv) in weight {
+                match group.get(kind) {
                     Some(gv) => {
-                        if let Some(d) = first_diff(&format!("{path}.{k}"), gv, wv) {
-                            return Some(d);
+                        if let Some(data) = first_diff(&format!("{path}.{kind}"), gv, wv) {
+                            return Some(data);
                         }
                     }
-                    None => return Some(format!("{path}.{k}: missing, want {wv}")),
+                    None => return Some(format!("{path}.{kind}: missing, want {wv}")),
                 }
             }
-            g.keys()
-                .find(|k| !w.contains_key(*k))
-                .map(|k| format!("{path}.{k}: unexpected"))
+            group
+                .keys()
+                .find(|kind| !weight.contains_key(*kind))
+                .map(|kind| format!("{path}.{kind}: unexpected"))
         }
-        (Value::Array(g), Value::Array(w)) => {
-            for (i, (gv, wv)) in g.iter().zip(w).enumerate() {
-                if let Some(d) = first_diff(&format!("{path}[{i}]"), gv, wv) {
-                    return Some(d);
+        (Value::Array(group), Value::Array(weight)) => {
+            for (idx, (gv, wv)) in group.iter().zip(weight).enumerate() {
+                if let Some(data) = first_diff(&format!("{path}[{idx}]"), gv, wv) {
+                    return Some(data);
                 }
             }
-            (g.len() != w.len()).then(|| format!("{path}: {} items, want {}", g.len(), w.len()))
+            (group.len() != weight.len())
+                .then(|| format!("{path}: {} items, want {}", group.len(), weight.len()))
         }
         _ => (got != want).then(|| format!("{path}: got {got}, want {want}")),
     }
@@ -64,7 +66,7 @@ fn pick(window: &Value, view: &str) -> Value {
                 window["workspaces"]
                     .as_array()
                     .map_or_else(Vec::new, |rows| {
-                        rows.iter().map(|r| r[key].clone()).collect()
+                        rows.iter().map(|row| row[key].clone()).collect()
                     }),
             )
         }

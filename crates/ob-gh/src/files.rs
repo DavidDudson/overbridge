@@ -9,6 +9,6 @@ use std::path::Path;
 /// The text of the I/O failure.
 pub(crate) fn write_atomic(file: &Path, text: &str, mode: u32) -> Result<(), String> {
     let dir = file.parent().ok_or_else(|| "no parent folder".to_owned())?;
-    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    ob_fs::write_atomic_mode(file, text.as_bytes(), mode).map_err(|e| e.to_string())
+    fs::create_dir_all(dir).map_err(|err| err.to_string())?;
+    ob_fs::write_atomic_mode(file, text.as_bytes(), mode).map_err(|err| err.to_string())
 }

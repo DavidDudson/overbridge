@@ -18,6 +18,6 @@ pub fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
-        .and_then(|d| i64::try_from(d.as_millis()).ok())
+        .and_then(|dir| i64::try_from(dir.as_millis()).ok())
         .unwrap_or(0)
 }

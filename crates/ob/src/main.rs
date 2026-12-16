@@ -68,7 +68,7 @@ fn main() -> Result<()> {
 fn legacy_notice(args: &[std::ffi::OsString]) -> Option<ob::legacy::Notice> {
     let words: Vec<String> = args
         .iter()
-        .map(|a| a.to_str().map(str::to_owned))
+        .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
 
     ob::legacy::notice(&words)
@@ -83,7 +83,9 @@ fn mode_of(env: &Env) -> ob::Mode {
 fn epoch_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        .map_or(0, |elapsed| {
+            u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+        })
 }
 
 /// Run `ob check` in Rust when `rust.cli` is `on`: the exit code, or None to run the TypeScript CLI (nothing was printed).
@@ -99,10 +101,10 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
         writeln!(stderr, "{line}").unwrap_or_default();
     };
 
-    if args.first().is_some_and(|a| a != "check") {
+    if args.first().is_some_and(|arg| arg != "check") {
         let all: Vec<String> = args
             .iter()
-            .map(|a| a.to_str().map(str::to_owned))
+            .map(|arg| arg.to_str().map(str::to_owned))
             .collect::<Option<_>>()?;
 
         let mut serve = || match ob_cli::refresh::run(&env, &GitCli, &all, &mut log) {
@@ -118,11 +120,11 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
             &env.meta(),
             job,
             epoch_ms,
-            |e| {
+            |err| {
                 // a closed stderr cannot be reported anywhere
                 writeln!(
                     std::io::stderr(),
-                    "overbridge: could not record the job: {e}"
+                    "overbridge: could not record the job: {err}"
                 )
                 .unwrap_or_default();
             },
@@ -133,9 +135,9 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
     let words: Vec<String> = args
         .iter()
         .skip(1)
-        .map(|a| a.to_str().map(str::to_owned))
+        .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
-    let vars = |k: &str| std::env::var(k).ok();
+    let vars = |name: &str| std::env::var(name).ok();
     let mut stdout = std::io::stdout();
     let exit = ob_check::run(&env, &words, &vars, &mut log, &mut stdout);
     stdout.flush().unwrap_or_default();
@@ -155,12 +157,12 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
     }
     let words: Vec<String> = args
         .iter()
-        .map(|a| a.to_str().map(str::to_owned))
+        .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()
-        .and_then(|d| u64::try_from(d.as_millis()).ok())?;
+        .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())?;
     let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
     let exit = ob_work::run(
         &env,
@@ -186,7 +188,7 @@ fn native(args: &[std::ffi::OsString]) -> Option<String> {
     let mode = mode_of(&env);
     let words: Vec<String> = args
         .iter()
-        .map(|a| a.to_str().map(str::to_owned))
+        .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
 
     if route(PORTED, mode, false, args) != Route::Rust {
@@ -231,7 +233,7 @@ fn served(
     };
     let Some(words) = args
         .iter()
-        .map(|a| a.to_str().map(str::to_owned))
+        .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<Vec<String>>>()
     else {
         return fail("arguments must be valid UTF-8");

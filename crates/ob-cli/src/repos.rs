@@ -6,8 +6,8 @@ use crate::table;
 /// The registry table, or None when `repos.toml` is one TypeScript must judge.
 pub fn list(env: &Env) -> Option<String> {
     let text = match std::fs::read_to_string(env.root.join("repos.toml")) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Ok(item) => item,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(_) => return None,
     };
 
@@ -27,9 +27,9 @@ fn rows(env: &Env, text: &str) -> Option<Vec<Vec<String>>> {
         .iter()
         .map(|(name, spec)| {
             let spec = spec.as_table()?;
-            let url = spec.get("url")?.as_str().filter(|u| !u.is_empty())?;
+            let url = spec.get("url")?.as_str().filter(|unit| !unit.is_empty())?;
             let default = match spec.get("default_branch") {
-                Some(toml::Value::String(b)) => b.as_str(),
+                Some(toml::Value::String(byte)) => byte.as_str(),
                 _ => "(remote HEAD)",
             };
             let cloned = env.root.join(".bare").join(format!("{name}.git")).exists();

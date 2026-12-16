@@ -17,7 +17,7 @@ use ob_checkq::ticket::{Ticket, ticket_name};
 const RUNS: usize = 200;
 const ACCEPTANCE_MS: f64 = 5.0;
 
-fn quantile(sorted: &[f64], q: f64) -> f64 {
+fn quantile(sorted: &[f64], query: f64) -> f64 {
     let last = sorted.len().saturating_sub(1);
     // the index is a rounded fraction of a small length, so the casts cannot lose anything
     #[expect(
@@ -26,7 +26,7 @@ fn quantile(sorted: &[f64], q: f64) -> f64 {
         clippy::cast_precision_loss,
         reason = "index into 200 samples"
     )]
-    let at = (last as f64 * q).round() as usize;
+    let at = (last as f64 * query).round() as usize;
 
     sorted.get(at).copied().unwrap_or_default()
 }

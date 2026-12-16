@@ -29,7 +29,7 @@ impl Host {
         Some(Self {
             home: PathBuf::from(std::env::var_os("HOME")?),
             claude_config_dir: std::env::var_os("CLAUDE_CONFIG_DIR")
-                .filter(|d| !d.is_empty())
+                .filter(|dir| !dir.is_empty())
                 .map(PathBuf::from),
         })
     }
@@ -47,11 +47,11 @@ fn skill_dirs(host: &Host) -> Vec<PathBuf> {
     let mut dirs = vec![config.join("skills")];
     let installed = std::fs::read_to_string(config.join("plugins/installed_plugins.json"))
         .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok());
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
 
     if let Some(plugins) = installed
         .as_ref()
-        .and_then(|i| i.get("plugins"))
+        .and_then(|item| item.get("plugins"))
         .and_then(Value::as_object)
     {
         dirs.extend(
@@ -59,8 +59,13 @@ fn skill_dirs(host: &Host) -> Vec<PathBuf> {
                 .values()
                 .filter_map(Value::as_array)
                 .flatten()
-                .filter_map(|e| e.get("installPath")?.as_str().filter(|p| !p.is_empty()))
-                .map(|p| Path::new(p).join("skills")),
+                .filter_map(|entry| {
+                    entry
+                        .get("installPath")?
+                        .as_str()
+                        .filter(|path| !path.is_empty())
+                })
+                .map(|path| Path::new(path).join("skills")),
         );
     }
 
@@ -70,9 +75,10 @@ fn skill_dirs(host: &Host) -> Vec<PathBuf> {
 fn prereqs_ok(host: &Host) -> bool {
     let dirs = skill_dirs(host);
 
-    REQUIRED_SKILLS
-        .iter()
-        .all(|name| dirs.iter().any(|d| d.join(name).join("SKILL.md").exists()))
+    REQUIRED_SKILLS.iter().all(|name| {
+        dirs.iter()
+            .any(|dir| dir.join(name).join("SKILL.md").exists())
+    })
 }
 
 /// `prereqs`: one line when every required skill is installed.
@@ -99,17 +105,17 @@ fn name_ok(name: &str) -> bool {
 
     bytes
         .next()
-        .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
 /// `--phase a,b` (or repeated) as a list of names.
 fn split_list(values: &[&str]) -> Vec<String> {
     values
         .iter()
-        .flat_map(|v| v.split(','))
+        .flat_map(|list| list.split(','))
         .map(str::trim)
-        .filter(|w| !w.is_empty())
+        .filter(|word| !word.is_empty())
         .map(str::to_owned)
         .collect()
 }
@@ -117,9 +123,9 @@ fn split_list(values: &[&str]) -> Vec<String> {
 fn unique(items: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut seen: Vec<String> = Vec::new();
 
-    for i in items {
-        if !seen.contains(&i) {
-            seen.push(i);
+    for item in items {
+        if !seen.contains(&item) {
+            seen.push(item);
         }
     }
 
@@ -127,15 +133,15 @@ fn unique(items: impl IntoIterator<Item = String>) -> Vec<String> {
 }
 
 /// `~`, `~/x`, an absolute path, or one relative to the root.
-fn expand_root_dir(d: &str, home: &Path, root: &Path) -> PathBuf {
-    if d == "~" {
+fn expand_root_dir(dir: &str, home: &Path, root: &Path) -> PathBuf {
+    if dir == "~" {
         home.to_path_buf()
-    } else if let Some(rest) = d.strip_prefix("~/") {
+    } else if let Some(rest) = dir.strip_prefix("~/") {
         home.join(rest)
-    } else if Path::new(d).is_absolute() {
-        PathBuf::from(d)
+    } else if Path::new(dir).is_absolute() {
+        PathBuf::from(dir)
     } else {
-        root.join(d)
+        root.join(dir)
     }
 }
 
@@ -147,7 +153,7 @@ fn extension_dirs(env: &Env, git: &dyn Git, host: &Host) -> Option<Vec<PathBuf>>
         .get("skillExtensions")?
         .as_array()?
         .iter()
-        .map(|d| Some(expand_root_dir(d.as_str()?, &host.home, &env.root)))
+        .map(|dir| Some(expand_root_dir(dir.as_str()?, &host.home, &env.root)))
         .collect::<Option<_>>()?;
 
     if let Some(top) = git.toplevel(&env.cwd) {
@@ -204,19 +210,28 @@ fn claims(env: &Env, ws: &str) -> Option<Vec<Value>> {
     Some(
         repos
             .iter()
-            .map(|(repo, c)| {
-                let mut m = Map::new();
-                m.insert("repo".to_owned(), json!(repo));
-                m.insert(
+            .map(|(repo, config)| {
+                let mut fields = Map::new();
+                fields.insert("repo".to_owned(), json!(repo));
+                fields.insert(
                     "branch".to_owned(),
-                    json!(c.get("branch").and_then(Value::as_str).unwrap_or_default()),
+                    json!(
+                        config
+                            .get("branch")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                    ),
                 );
 
-                if let Some(pr) = c.get("pr").and_then(Value::as_u64).filter(|n| *n > 0) {
-                    m.insert("pr".to_owned(), json!(pr));
+                if let Some(pr) = config
+                    .get("pr")
+                    .and_then(Value::as_u64)
+                    .filter(|num| *num > 0)
+                {
+                    fields.insert("pr".to_owned(), json!(pr));
                 }
 
-                Value::Object(m)
+                Value::Object(fields)
             })
             .collect(),
     )
@@ -236,12 +251,12 @@ fn parse<'a>(args: &[&'a str]) -> Option<Ask<'a>> {
     let (mut phases, mut keys, mut positionals) = (Vec::new(), Vec::new(), Vec::new());
     let mut it = rest.iter().copied();
 
-    while let Some(a) = it.next() {
-        match a {
+    while let Some(arg) = it.next() {
+        match arg {
             "--phase" => phases.push(it.next()?),
             "--config" => keys.push(it.next()?),
-            arg if arg.starts_with("--phase=") => phases.push(arg.strip_prefix("--phase=")?),
-            arg if arg.starts_with("--config=") => keys.push(arg.strip_prefix("--config=")?),
+            _ if arg.starts_with("--phase=") => phases.push(arg.strip_prefix("--phase=")?),
+            _ if arg.starts_with("--config=") => keys.push(arg.strip_prefix("--config=")?),
             flag if flag.starts_with('-') => return None,
             word => positionals.push(word),
         }
@@ -256,7 +271,7 @@ fn parse<'a>(args: &[&'a str]) -> Option<Ask<'a>> {
         keys: unique(
             DEFAULT_CONFIG_KEYS
                 .iter()
-                .map(|k| (*k).to_owned())
+                .map(|key| (*key).to_owned())
                 .chain(split_list(&keys)),
         ),
     })
@@ -283,12 +298,12 @@ pub fn begin(env: &Env, git: &dyn Git, host: &Host, args: &[&str], io: &mut Io<'
         extension_dirs(env, git, host).and_then(|dirs| {
             ask.phases
                 .iter()
-                .map(|p| Some((p, render_extensions(ask.skill, p, &dirs)?)))
+                .map(|path| Some((path, render_extensions(ask.skill, path, &dirs)?)))
                 .collect::<Option<Vec<_>>>()
                 .map(|all| {
                     all.into_iter()
-                        .filter(|(_, t)| !t.is_empty())
-                        .map(|(p, t)| (p.clone(), json!(t)))
+                        .filter(|(_, text)| !text.is_empty())
+                        .map(|(path, text)| (path.clone(), json!(text)))
                         .collect()
                 })
         })
@@ -299,10 +314,10 @@ pub fn begin(env: &Env, git: &dyn Git, host: &Host, args: &[&str], io: &mut Io<'
     let config: Option<Map<String, Value>> = ask
         .keys
         .iter()
-        .map(|k| {
-            let v = ob_cli::config_get::lookup(env, git, k, None)?;
+        .map(|key| {
+            let value = ob_cli::config_get::lookup(env, git, key, None)?;
 
-            Some((k.clone(), v.map_or(Value::Null, Value::String)))
+            Some((key.clone(), value.map_or(Value::Null, Value::String)))
         })
         .collect();
     let Some(config) = config else {
@@ -364,12 +379,12 @@ mod tests {
         }
     }
 
-    fn go(w: &World, args: &[&str]) -> (Exit, String) {
+    fn go(world: &World, args: &[&str]) -> (Exit, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = begin(
-            &w.env,
+            &world.env,
             &GitCli,
-            &w.host,
+            &world.host,
             args,
             &mut Io {
                 now_ms: 0,
@@ -383,16 +398,20 @@ mod tests {
 
     #[test]
     fn begin_prints_one_line_with_claims_ext_and_null_for_unset_config() {
-        let w = world(
+        let world = world(
             "version: 1\nskill-extensions: [ext]\n",
             "version: 1\ncommands:\n  test: just test\n",
         );
-        std::fs::create_dir_all(w.env.root.join("ext/loop-item")).expect("ext");
-        std::fs::write(w.env.root.join("ext/loop-item/plan.md"), "cover X  \n\n").expect("ext");
-        let ext_file = w.env.root.join("ext/loop-item/plan.md");
+        std::fs::create_dir_all(world.env.root.join("ext/loop-item")).expect("ext");
+        std::fs::write(
+            world.env.root.join("ext/loop-item/plan.md"),
+            "cover X  \n\n",
+        )
+        .expect("ext");
+        let ext_file = world.env.root.join("ext/loop-item/plan.md");
 
         let (exit, out) = go(
-            &w,
+            &world,
             &[
                 "begin",
                 "loop-item",
@@ -416,7 +435,7 @@ mod tests {
 
     #[test]
     fn prereqs_say_ok_and_a_missing_skill_falls_back() {
-        let w = world("version: 1\n", "version: 1\n");
+        let world = world("version: 1\n", "version: 1\n");
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let mut io = Io {
             now_ms: 0,
@@ -424,11 +443,11 @@ mod tests {
             err: &mut err,
         };
 
-        assert_eq!(prereqs(&w.host, &mut io), Exit::Code(0));
+        assert_eq!(prereqs(&world.host, &mut io), Exit::Code(0));
         assert_eq!(String::from_utf8_lossy(&out), "ok: gh-stack installed\n");
 
         let bare = Host {
-            home: w.env.root.join("none"),
+            home: world.env.root.join("none"),
             claude_config_dir: None,
         };
         let mut io = Io {
@@ -438,22 +457,22 @@ mod tests {
         };
 
         assert_eq!(prereqs(&bare, &mut io), Exit::Fallback);
-        assert_eq!(go_with(&w, &bare, &["begin", "x"]), Exit::Fallback);
+        assert_eq!(go_with(&world, &bare, &["begin", "x"]), Exit::Fallback);
     }
 
-    fn go_with(w: &World, host: &Host, args: &[&str]) -> Exit {
+    fn go_with(world: &World, host: &Host, args: &[&str]) -> Exit {
         let mut io = Io {
             now_ms: 0,
             out: &mut Vec::new(),
             err: &mut Vec::new(),
         };
 
-        begin(&w.env, &GitCli, host, args, &mut io)
+        begin(&world.env, &GitCli, host, args, &mut io)
     }
 
     #[test]
     fn what_typescript_words_falls_back() {
-        let w = world("version: 1\n", "version: 1\n");
+        let world = world("version: 1\n", "version: 1\n");
 
         for args in [
             &["begin"][..],
@@ -463,7 +482,7 @@ mod tests {
             &["begin", "x", "--phase", "Bad Phase"],
             &["begin", "Bad", "--phase", "plan"],
         ] {
-            assert_eq!(go(&w, args).0, Exit::Fallback, "{args:?}");
+            assert_eq!(go(&world, args).0, Exit::Fallback, "{args:?}");
         }
     }
 }

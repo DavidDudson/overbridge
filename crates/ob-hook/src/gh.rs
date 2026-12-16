@@ -34,21 +34,25 @@ pub(crate) fn gh_writes(command: &str) -> Option<Vec<u64>> {
     let mut numbers: Vec<u64> = Vec::new();
     let mut write = false;
 
-    for m in ITEM_WRITE.find_iter(command) {
+    for found in ITEM_WRITE.find_iter(command) {
         write = true;
 
-        let verb = group(&m, command, 1).unwrap_or("");
-        let rest = group(&m, command, 2).unwrap_or("");
-        let n = NUMBER
+        let verb = group(&found, command, 1).unwrap_or("");
+        let rest = group(&found, command, 2).unwrap_or("");
+        let number = NUMBER
             .find(rest)
-            .and_then(|n| group(&n, rest, 1))
-            .or_else(|| URL_NUMBER.find(rest).and_then(|n| group(&n, rest, 1)))
-            .and_then(|n| n.parse::<u64>().ok());
+            .and_then(|number| group(&number, rest, 1))
+            .or_else(|| {
+                URL_NUMBER
+                    .find(rest)
+                    .and_then(|number| group(&number, rest, 1))
+            })
+            .and_then(|number| number.parse::<u64>().ok());
 
-        if let Some(n) = n.filter(|_| verb != "create")
-            && !numbers.contains(&n)
+        if let Some(number) = number.filter(|_| verb != "create")
+            && !numbers.contains(&number)
         {
-            numbers.push(n);
+            numbers.push(number);
         }
     }
 

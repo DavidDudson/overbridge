@@ -36,8 +36,8 @@ fn run(args: &[&str], stdin: &str, extra_env: &[(&str, &str)]) -> (String, bool)
         .args(args)
         .write_stdin(stdin);
 
-    for (k, v) in extra_env {
-        cmd.env(k, v);
+    for (key, value) in extra_env {
+        cmd.env(key, value);
     }
 
     let out = cmd.assert().success().get_output().stdout.clone();

@@ -130,7 +130,7 @@ static JVM: Lang = Lang {
     semicolons: false,
     block: true,
 };
-static C: Lang = Lang {
+static C_LANG: Lang = Lang {
     comment: &SLASH_COMMENT,
     imports: Some(&C_IMPORTS),
     opener: None,
@@ -180,7 +180,7 @@ static UNKNOWN: Lang = Lang {
 pub(crate) fn lang_of(path: &str) -> &'static Lang {
     let ext = path
         .rfind('.')
-        .map_or(path, |i| path.get(i + 1..).unwrap_or(""))
+        .map_or(path, |idx| path.get(idx + 1..).unwrap_or(""))
         .to_lowercase();
 
     match ext.as_str() {
@@ -189,7 +189,7 @@ pub(crate) fn lang_of(path: &str) -> &'static Lang {
         "rs" => &RUST,
         "go" => &GO,
         "java" | "kt" | "kts" | "scala" | "swift" | "dart" | "cs" => &JVM,
-        "c" | "h" | "cc" | "cpp" | "hpp" => &C,
+        "c" | "h" | "cc" | "cpp" | "hpp" => &C_LANG,
         "sh" | "bash" | "rb" | "nix" | "toml" => &HASH,
         "yml" | "yaml" => &HASH_INDENT,
         "json" | "css" | "scss" => &PLAIN,
@@ -239,11 +239,11 @@ const HEADER_LINES: usize = 10;
 
 /// An unchanged line in the first lines of a file that says so. A line the diff adds proves nothing: its author could write it.
 fn has_generated_header(file: &crate::FileDiff) -> bool {
-    file.hunks.iter().any(|h| {
-        h.lines.iter().any(|l| {
-            l.kind == crate::LineKind::Context
-                && l.no <= HEADER_LINES
-                && GENERATED_HEADER.is_match(&l.text)
+    file.hunks.iter().any(|hunk| {
+        hunk.lines.iter().any(|line| {
+            line.kind == crate::LineKind::Context
+                && line.no <= HEADER_LINES
+                && GENERATED_HEADER.is_match(&line.text)
         })
     })
 }
@@ -253,7 +253,9 @@ pub(crate) fn is_generated(file: &crate::FileDiff, globs: &[String]) -> bool {
         || GENERATED_MIN.is_match(&file.path)
         || GENERATED_EXT.is_match(&file.path)
         || GENERATED_DIR.is_match(&file.path)
-        || globs.iter().any(|g| crate::glob::matches(g, &file.path))
+        || globs
+            .iter()
+            .any(|guard| crate::glob::matches(guard, &file.path))
         || has_generated_header(file)
 }
 
@@ -275,11 +277,11 @@ pattern!(
 );
 
 /// 'x' and "x" are the same token when neither needs an escape.
-fn unquote(t: &str, on: bool) -> String {
-    if on && t.starts_with('\'') && !t.contains('"') && !t.contains('\\') {
-        format!("\"{}\"", crate::js::inner(t))
+fn unquote(text: &str, on: bool) -> String {
+    if on && text.starts_with('\'') && !text.contains('"') && !text.contains('\\') {
+        format!("\"{}\"", crate::js::inner(text))
     } else {
-        t.to_owned()
+        text.to_owned()
     }
 }
 
@@ -298,12 +300,12 @@ pub(crate) const fn style_of(lang: &Lang, semicolons: bool) -> Style {
     }
 }
 
-fn is_closer(t: &str) -> bool {
-    matches!(t, ")" | "]" | "}")
+fn is_closer(text: &str) -> bool {
+    matches!(text, ")" | "]" | "}")
 }
 
 /// What a formatter cannot change: tokens without `;`, trailing commas, whitespace and quote style.
-pub(crate) fn tokens<S: AsRef<str>>(lines: &[S], style: Style) -> Vec<String> {
+pub(crate) fn tokens<Src: AsRef<str>>(lines: &[Src], style: Style) -> Vec<String> {
     let mut all: Vec<String> = Vec::new();
 
     for line in lines {
@@ -315,26 +317,26 @@ pub(crate) fn tokens<S: AsRef<str>>(lines: &[S], style: Style) -> Vec<String> {
         all.extend(
             TOKEN
                 .find_iter(line)
-                .map(|m| unquote(m.as_str(), style.quotes)),
+                .map(|found| unquote(found.as_str(), style.quotes)),
         );
     }
 
-    let next_real = |from: usize| all.iter().skip(from).find(|t| !t.starts_with('⇥'));
+    let next_real = |from: usize| all.iter().skip(from).find(|text| !text.starts_with('⇥'));
 
     all.iter()
         .enumerate()
-        .filter(|(i, t)| {
-            if t.as_str() == ";" && style.semicolons {
+        .filter(|(idx, text)| {
+            if text.as_str() == ";" && style.semicolons {
                 return false;
             }
 
-            if t.as_str() != "," {
+            if text.as_str() != "," {
                 return true;
             }
 
-            next_real(i + 1).is_some_and(|next| !is_closer(next))
+            next_real(idx + 1).is_some_and(|next| !is_closer(next))
         })
-        .map(|(_, t)| t.clone())
+        .map(|(_, text)| text.clone())
         .collect()
 }
 
@@ -349,27 +351,27 @@ pattern!(
 /// `;` is optional only line for line, so a block whose line count changed with either at stake is signal.
 pub(crate) fn format_only(removed: &[String], added: &[String], next: &str, lang: &Lang) -> bool {
     let same_lines = removed.len() == added.len();
-    let crlf = |ls: &[String]| ls.iter().any(|l| l.ends_with('\r'));
+    let crlf = |ls: &[String]| ls.iter().any(|line| line.ends_with('\r'));
 
     if crlf(removed) != crlf(added) {
         return false;
     }
     let both = || removed.iter().chain(added.iter());
 
-    if !same_lines && both().any(|l| COMMENT_OPENER.is_match(l) || JUMP.is_match(l)) {
+    if !same_lines && both().any(|line| COMMENT_OPENER.is_match(line) || JUMP.is_match(line)) {
         return false;
     }
     let continues = both()
         .map(String::as_str)
         .chain(std::iter::once(next))
-        .any(|l| CONTINUES.is_match(l));
+        .any(|line| CONTINUES.is_match(line));
     let style = style_of(lang, same_lines && !continues);
 
     tokens(removed, style) == tokens(added, style)
 }
 
 pub(crate) fn non_blank(lines: &[String]) -> Vec<&String> {
-    lines.iter().filter(|l| !trim(l).is_empty()).collect()
+    lines.iter().filter(|line| !trim(line).is_empty()).collect()
 }
 
 pattern!(
@@ -389,7 +391,7 @@ pub(crate) fn only_imports(lines: &[String], before: &[String], lang: &Lang) -> 
     }
     let joined = real
         .iter()
-        .map(|s| s.as_str())
+        .map(|text| text.as_str())
         .collect::<Vec<_>>()
         .join("\n");
 
@@ -398,7 +400,7 @@ pub(crate) fn only_imports(lines: &[String], before: &[String], lang: &Lang) -> 
     }
 
     lang.opener.is_some()
-        && real.iter().all(|l| MEMBER.is_match(trim(l)))
+        && real.iter().all(|line| MEMBER.is_match(trim(line)))
         && inside_import_braces(before, lang)
 }
 
@@ -409,13 +411,13 @@ fn inside_import_braces(before: &[String], lang: &Lang) -> bool {
     };
 
     for line in before.iter().rev() {
-        let t = trim(line);
+        let text = trim(line);
 
-        if opener.is_match(t) {
+        if opener.is_match(text) {
             return true;
         }
 
-        if !MEMBER.is_match(t) {
+        if !MEMBER.is_match(text) {
             return false;
         }
     }
@@ -429,9 +431,9 @@ fn line_starts(lines: &[String]) -> Vec<usize> {
 
     lines
         .iter()
-        .map(|l| {
+        .map(|line| {
             let start = at;
-            at += l.len() + 1;
+            at += line.len() + 1;
 
             start
         })
@@ -447,21 +449,24 @@ pub(crate) fn import_lines(lines: &[String], before: &[String], lang: &Lang) -> 
     let starts = line_starts(lines);
     let mut row = 0;
 
-    for m in imports.find_iter(&lines.join("\n")) {
-        while starts.get(row + 1).is_some_and(|s| *s <= m.start()) {
+    for matched in imports.find_iter(&lines.join("\n")) {
+        while starts
+            .get(row + 1)
+            .is_some_and(|text| *text <= matched.start())
+        {
             row += 1;
         }
         // the pattern may match a blank prefix; start at the first non-blank row of the match
-        let rows: Vec<&str> = m.as_str().split('\n').collect();
-        let first = rows.iter().position(|r| !trim(r).is_empty());
+        let rows: Vec<&str> = matched.as_str().split('\n').collect();
+        let first = rows.iter().position(|rule| !trim(rule).is_empty());
 
         if let Some(first) = first {
             found.extend(
                 rows.iter()
                     .enumerate()
                     .skip(first)
-                    .filter(|(_, r)| !trim(r).is_empty())
-                    .map(|(n, _)| row + n),
+                    .filter(|(_, rule)| !trim(rule).is_empty())
+                    .map(|(name, _)| row + name),
             );
         }
     }
@@ -470,9 +475,9 @@ pub(crate) fn import_lines(lines: &[String], before: &[String], lang: &Lang) -> 
         found.extend(
             lines
                 .iter()
-                .take_while(|l| MEMBER.is_match(trim(l)))
+                .take_while(|line| MEMBER.is_match(trim(line)))
                 .enumerate()
-                .map(|(i, _)| i),
+                .map(|(idx, _)| idx),
         );
     }
 
@@ -488,11 +493,14 @@ pub(crate) fn import_rows(lines: &[String], lang: &Lang) -> BTreeSet<usize> {
     let starts = line_starts(lines);
     let mut row = 0;
 
-    for m in imports.find_iter(&lines.join("\n")) {
-        while starts.get(row + 1).is_some_and(|s| *s <= m.start()) {
+    for found in imports.find_iter(&lines.join("\n")) {
+        while starts
+            .get(row + 1)
+            .is_some_and(|text| *text <= found.start())
+        {
             row += 1;
         }
-        imported.extend(row..row + m.as_str().split('\n').count());
+        imported.extend(row..row + found.as_str().split('\n').count());
     }
 
     imported
@@ -510,47 +518,48 @@ pattern!(
 );
 pattern!(BLOCK_COMMENT, r"/\*[^\n\r\u{2028}\u{2029}]*?\*/");
 
-pub(crate) fn is_star_line(t: &str) -> bool {
-    STAR_LINE.is_match(t)
+pub(crate) fn is_star_line(text: &str) -> bool {
+    STAR_LINE.is_match(text)
 }
 
-pub(crate) fn is_directive(t: &str) -> bool {
-    DIRECTIVE.is_match(t)
+pub(crate) fn is_directive(text: &str) -> bool {
+    DIRECTIVE.is_match(text)
 }
 
 /// True when the line is nothing but comment: no code after a closing star-slash or before an opener.
 fn comment_only(line: &str, lang: &Lang) -> bool {
-    let mut t = trim(line).to_owned();
+    let mut text = trim(line).to_owned();
 
-    if DIRECTIVE.is_match(&t) {
+    if DIRECTIVE.is_match(&text) {
         return false;
     }
 
     if lang.block {
-        if let Some(rest) = t.strip_prefix("*/") {
-            t = trim(rest).to_owned();
+        if let Some(rest) = text.strip_prefix("*/") {
+            text = trim(rest).to_owned();
         }
-        t = trim(&BLOCK_COMMENT.replace_all(&t, " ")).to_owned();
+        text = trim(&BLOCK_COMMENT.replace_all(&text, " ")).to_owned();
 
-        if let Some(open) = t.find("/*") {
-            t = trim(t.get(..open).unwrap_or("")).to_owned();
+        if let Some(open) = text.find("/*") {
+            text = trim(text.get(..open).unwrap_or("")).to_owned();
         }
     }
 
-    t.is_empty() || (lang.comment.is_match(&t) && !t.starts_with("/*") && !t.starts_with("*/"))
+    text.is_empty()
+        || (lang.comment.is_match(&text) && !text.starts_with("/*") && !text.starts_with("*/"))
 }
 
 /// True when `before` leaves a block comment open.
 fn in_block_comment(before: &[String]) -> bool {
     let mut open = false;
 
-    for l in before {
-        let (a, b) = (l.rfind("/*"), l.rfind("*/"));
+    for line in before {
+        let (arg, right) = (line.rfind("/*"), line.rfind("*/"));
 
-        match (a, b) {
-            (Some(a), Some(b)) if a > b => open = true,
+        match (arg, right) {
+            (Some(arg), Some(right)) if arg > right => open = true,
             (Some(_), None) => open = true,
-            (Some(a), Some(b)) if b > a => open = false,
+            (Some(arg), Some(right)) if right > arg => open = false,
             (None, Some(_)) => open = false,
             _ => {}
         }
@@ -564,24 +573,24 @@ pub(crate) fn only_comments(real: &[&String], before: &[String], lang: &Lang) ->
     if real.is_empty() {
         return false;
     }
-    let opens = real.iter().filter(|l| l.contains("/*")).count();
-    let closes = real.iter().filter(|l| l.contains("*/")).count();
+    let opens = real.iter().filter(|line| line.contains("/*")).count();
+    let closes = real.iter().filter(|line| line.contains("*/")).count();
 
     if lang.block && opens != closes {
         return false;
     }
-    let star_ok =
-        lang.block && (in_block_comment(before) || real.iter().any(|l| trim(l).starts_with("/*")));
+    let star_ok = lang.block
+        && (in_block_comment(before) || real.iter().any(|line| trim(line).starts_with("/*")));
 
-    real.iter().all(|l| {
-        let t = trim(l);
+    real.iter().all(|line| {
+        let text = trim(line);
 
-        (star_ok && STAR_LINE.is_match(t) && !DIRECTIVE.is_match(t))
-            || (lang.comment.is_match(t) && comment_only(l, lang))
+        (star_ok && STAR_LINE.is_match(text) && !DIRECTIVE.is_match(text))
+            || (lang.comment.is_match(text) && comment_only(line, lang))
     })
 }
 
 /// A `[A-Za-z0-9_$]` character: what the rules treat as part of a word.
-pub(crate) const fn is_word_char(c: char) -> bool {
-    c.is_ascii_alphanumeric() || c == '_' || c == '$'
+pub(crate) const fn is_word_char(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || ch == '_' || ch == '$'
 }

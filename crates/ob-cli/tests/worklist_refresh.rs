@@ -107,14 +107,18 @@ mod parity {
     fn refresh(env: &Env, vars: &[(&str, &str)], args: &[&str]) -> (Exit, Vec<String>) {
         let vars: Vec<(String, String)> = vars
             .iter()
-            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
             .collect();
         let mut log = Vec::new();
         let exit = run_with(
             env,
             &Committed,
             &Scripts,
-            &|k| vars.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()),
+            &|key| {
+                vars.iter()
+                    .find(|(count, _)| count == key)
+                    .map(|(_, value)| value.clone())
+            },
             &|| 1_800_000_000_000,
             args,
             &mut |line| log.push(line.to_owned()),
@@ -133,7 +137,7 @@ mod parity {
         let config = dir.path().join("gh");
         let (exit, log) = refresh(&env, &[("GH_CONFIG_DIR", config.to_str().unwrap())], &[]);
         let meta = env.meta();
-        let read = |f: &str| unclocked(&std::fs::read_to_string(meta.join(f)).unwrap());
+        let read = |file: &str| unclocked(&std::fs::read_to_string(meta.join(file)).unwrap());
 
         assert_eq!(exit, Exit::Code(0));
         assert_eq!(format!("{}\n", log.join("\n")), expected("stderr.txt"));

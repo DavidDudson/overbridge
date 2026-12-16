@@ -69,7 +69,7 @@ pub struct Env {
 }
 
 fn flag(get: &dyn Fn(&str) -> Option<String>, name: &str) -> bool {
-    get(name).is_some_and(|v| !v.is_empty())
+    get(name).is_some_and(|value| !value.is_empty())
 }
 
 fn legacy(get: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
@@ -81,25 +81,27 @@ impl Env {
     pub fn from_vars(get: &dyn Fn(&str) -> Option<String>, home: &Path) -> Self {
         let dir = legacy(get, "ROOT").map_or_else(|| home.join("workspaces"), PathBuf::from);
         let ts_cli: Vec<String> = get(TS_CLI_VAR)
-            .filter(|v| !v.is_empty())
+            .filter(|value| !value.is_empty())
             .unwrap_or_else(|| DEFAULT_TS_CLI.to_owned())
             .split(' ')
             .map(str::to_owned)
             .collect();
-        let self_cmd = legacy(get, "SELF").filter(|v| !v.is_empty()).map_or_else(
-            || ts_cli.clone(),
-            |v| v.split(' ').map(str::to_owned).collect(),
-        );
+        let self_cmd = legacy(get, "SELF")
+            .filter(|value| !value.is_empty())
+            .map_or_else(
+                || ts_cli.clone(),
+                |value| value.split(' ').map(str::to_owned).collect(),
+            );
 
         Self {
             root: std::fs::canonicalize(&dir).unwrap_or(dir),
-            name: legacy(get, "NAME").filter(|v| !v.is_empty()),
-            tab: get("OVERBRIDGE_TAB").filter(|v| !v.is_empty()),
-            timing: get("OVERBRIDGE_NO_HOOK_TIMING").is_none_or(|v| v.is_empty()),
+            name: legacy(get, "NAME").filter(|value| !value.is_empty()),
+            tab: get("OVERBRIDGE_TAB").filter(|value| !value.is_empty()),
+            timing: get("OVERBRIDGE_NO_HOOK_TIMING").is_none_or(|value| value.is_empty()),
             off: Nudge::ALL
                 .iter()
                 .copied()
-                .filter(|n| flag(get, n.switch()))
+                .filter(|number| flag(get, number.switch()))
                 .collect(),
             home: home.to_path_buf(),
             bg_parent: get("OVERBRIDGE_BG_SESSION").as_deref() == Some("parent"),

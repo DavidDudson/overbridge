@@ -1,19 +1,22 @@
 //! The column layout of `table()` in `src/commands.ts`.
 
 /// Length in UTF-16 code units, as JavaScript's `padEnd` counts.
-fn width(s: &str) -> usize {
-    s.encode_utf16().count()
+fn width(text: &str) -> usize {
+    text.encode_utf16().count()
 }
 
 /// `header` and `rows` padded to their column widths, two spaces apart, each line trimmed at the end.
 pub fn render(header: &[&str], rows: &[Vec<String>]) -> String {
     let all: Vec<Vec<&str>> = std::iter::once(header.to_vec())
-        .chain(rows.iter().map(|r| r.iter().map(String::as_str).collect()))
+        .chain(
+            rows.iter()
+                .map(|result| result.iter().map(String::as_str).collect()),
+        )
         .collect();
     let widths: Vec<usize> = (0..header.len())
-        .map(|i| {
+        .map(|index| {
             all.iter()
-                .map(|r| r.get(i).map_or(0, |c| width(c)))
+                .map(|result| result.get(index).map_or(0, |ch| width(ch)))
                 .max()
                 .unwrap_or(0)
         })
@@ -24,9 +27,9 @@ pub fn render(header: &[&str], rows: &[Vec<String>]) -> String {
         let line: Vec<String> = widths
             .iter()
             .enumerate()
-            .map(|(i, w)| {
-                let cell = row.get(i).copied().unwrap_or_default();
-                format!("{cell}{}", " ".repeat(w.saturating_sub(width(cell))))
+            .map(|(index, work)| {
+                let cell = row.get(index).copied().unwrap_or_default();
+                format!("{cell}{}", " ".repeat(work.saturating_sub(width(cell))))
             })
             .collect();
         out.push_str(line.join("  ").trim_end());

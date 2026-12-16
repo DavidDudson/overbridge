@@ -50,7 +50,7 @@ mod tests {
         let mut child = Command::new(program).spawn().unwrap();
 
         assert_eq!(
-            wait_within(&mut child, Duration::from_secs(10)).map(|s| s.success()),
+            wait_within(&mut child, Duration::from_secs(10)).map(|status| status.success()),
             success
         );
     }

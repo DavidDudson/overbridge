@@ -14,8 +14,8 @@ use crate::stages;
 use crate::time::parse_iso;
 
 /// The string at `key` of a JSON object.
-fn str_of<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
-    v.get(key).and_then(Value::as_str)
+fn str_of<'a>(val: &'a Value, key: &str) -> Option<&'a str> {
+    val.get(key).and_then(Value::as_str)
 }
 
 /// `Date.parse` of an optional ISO string, none when unknown.
@@ -25,13 +25,13 @@ fn ms(iso: Option<&str>) -> Option<f64> {
 
 /// `to - from` in ms, or none when either is unknown or `to` is before `from`.
 fn between(from: Option<&str>, to: Option<&str>) -> Option<f64> {
-    let (a, b) = (ms(from)?, ms(to)?);
-    (b >= a).then_some(b - a)
+    let (left, second) = (ms(from)?, ms(to)?);
+    (second >= left).then_some(second - left)
 }
 
 /// The items of a JSON array field, none when it is not an array.
-fn items<'a>(v: &'a Value, key: &str) -> &'a [Value] {
-    v.get(key)
+fn items<'a>(val: &'a Value, key: &str) -> &'a [Value] {
+    val.get(key)
         .and_then(Value::as_array)
         .map_or(&[], Vec::as_slice)
 }
@@ -48,7 +48,7 @@ struct Cand<'a> {
 impl Cand<'_> {
     fn claimed(&self) -> bool {
         match (self.repo.get("claimedPr"), self.pr.get("number")) {
-            (Some(Value::Number(c)), Some(Value::Number(n))) => c.as_f64() == n.as_f64(),
+            (Some(Value::Number(ch)), Some(Value::Number(count))) => ch.as_f64() == count.as_f64(),
             _ => false,
         }
     }
@@ -61,49 +61,49 @@ fn owner(cands: &[Cand<'_>], idx: &[usize], at: f64) -> Option<usize> {
         return idx.first().copied();
     }
     let mut dated: Vec<(usize, f64)> = Vec::with_capacity(idx.len());
-    for &i in idx {
-        match cands.get(i).and_then(|c| c.created) {
-            Some(t) => dated.push((i, t)),
+    for &index in idx {
+        match cands.get(index).and_then(|ch| ch.created) {
+            Some(tally) => dated.push((index, tally)),
             None => {
                 return idx
                     .iter()
                     .copied()
-                    .find(|&j| cands.get(j).is_some_and(Cand::claimed))
+                    .find(|&job| cands.get(job).is_some_and(Cand::claimed))
                     .or_else(|| idx.last().copied());
             }
         }
     }
-    dated.sort_by(|a, b| a.1.total_cmp(&b.1));
+    dated.sort_by(|left, second| left.1.total_cmp(&second.1));
     dated
         .iter()
         .rev()
-        .find(|d| d.1 <= at)
+        .find(|data| data.1 <= at)
         .or_else(|| dated.first())
-        .map(|d| d.0)
+        .map(|data| data.0)
 }
 
 /// Runs of a check command that came after a failed run of the same command in the same repo: when, and the repo.
 fn check_reruns<'a>(records: &[&'a Record]) -> Vec<(f64, &'a str)> {
     let mut runs: Vec<_> = records
         .iter()
-        .filter_map(|r| match r {
-            Record::Check(c) => Some(c),
+        .filter_map(|rec| match rec {
+            Record::Check(ch) => Some(ch),
             _ => None,
         })
         .collect();
-    runs.sort_by(|a, b| a.at.total_cmp(&b.at));
+    runs.sort_by(|left, second| left.at.total_cmp(&second.at));
     let mut failed: HashMap<(&str, &str), bool> = HashMap::new();
     let mut out = Vec::new();
-    for r in runs {
+    for rec in runs {
         // a stop from the check queue view is neither a rerun nor a pass or failure: what came before still stands
-        if r.killed == Some(true) {
+        if rec.killed == Some(true) {
             continue;
         }
-        let key = (r.repo.as_str(), r.command.as_str());
+        let key = (rec.repo.as_str(), rec.command.as_str());
         if failed.get(&key) == Some(&true) {
-            out.push((r.at, r.repo.as_str()));
+            out.push((rec.at, rec.repo.as_str()));
         }
-        failed.insert(key, r.exit != 0.0);
+        failed.insert(key, rec.exit != 0.0);
     }
     out
 }
@@ -146,14 +146,15 @@ fn ws_rows(
     let mut accs: Vec<Acc> = cands.iter().map(|_| Acc::default()).collect();
 
     let (turns, _) = stages::fold(records, prices);
-    for t in &turns {
-        let Some(acc) = owner(&cands, &all, t.start).and_then(|i| accs.get_mut(i)) else {
+    for tally in &turns {
+        let Some(acc) = owner(&cands, &all, tally.start).and_then(|index| accs.get_mut(index))
+        else {
             continue;
         };
         acc.turns += 1.0;
-        if let Some(cost) = t.cost_usd {
+        if let Some(cost) = tally.cost_usd {
             acc.cost = Some(acc.cost.unwrap_or(0.0) + cost);
-        } else if t.usage.is_some() {
+        } else if tally.usage.is_some() {
             acc.unpriced += 1.0;
         }
     }
@@ -161,57 +162,57 @@ fn ws_rows(
         let mine: Vec<usize> = cands
             .iter()
             .enumerate()
-            .filter(|(_, c)| c.name == repo || str_of(c.repo, "repo") == Some(repo))
-            .map(|(i, _)| i)
+            .filter(|(_, ch)| ch.name == repo || str_of(ch.repo, "repo") == Some(repo))
+            .map(|(index, _)| index)
             .collect();
-        if let Some(acc) = owner(&cands, &mine, at).and_then(|i| accs.get_mut(i)) {
+        if let Some(acc) = owner(&cands, &mine, at).and_then(|index| accs.get_mut(index)) {
             acc.reruns += 1.0;
         }
     }
 
     let item = items(links, "items")
         .first()
-        .and_then(|i| str_of(i, "id"))
-        .filter(|i| !i.is_empty());
-    for (c, acc) in cands.iter().zip(&accs) {
+        .and_then(|index| str_of(index, "id"))
+        .filter(|index| !index.is_empty());
+    for (ch, acc) in cands.iter().zip(&accs) {
         let touched = since.is_none_or(|since| {
             acc.turns > 0.0
                 || acc.reruns > 0.0
                 || ["createdAt", "mergedAt"]
                     .iter()
-                    .any(|k| ms(str_of(c.pr, k)).is_some_and(|t| t >= since))
+                    .any(|kind| ms(str_of(ch.pr, kind)).is_some_and(|tally| tally >= since))
         });
         if !touched {
             continue;
         }
-        out.push(Value::Object(row(ws, c, acc, item)));
+        out.push(Value::Object(row(ws, ch, acc, item)));
     }
 }
 
 /// One PR row, its keys in the order the TypeScript builds them.
-fn row(ws: &str, c: &Cand<'_>, acc: &Acc, item: Option<&str>) -> Map<String, Value> {
-    let p = c.pr;
-    let mut m = Map::new();
-    m.insert("ws".to_owned(), Value::String(ws.to_owned()));
-    m.insert("repo".to_owned(), Value::String(c.name.to_owned()));
-    m.insert(
+fn row(ws: &str, ch: &Cand<'_>, acc: &Acc, item: Option<&str>) -> Map<String, Value> {
+    let path = ch.pr;
+    let mut meta = Map::new();
+    meta.insert("ws".to_owned(), Value::String(ws.to_owned()));
+    meta.insert("repo".to_owned(), Value::String(ch.name.to_owned()));
+    meta.insert(
         "number".to_owned(),
-        p.get("number").cloned().unwrap_or(Value::Null),
+        path.get("number").cloned().unwrap_or(Value::Null),
     );
-    m.insert(
+    meta.insert(
         "state".to_owned(),
-        p.get("state")
-            .filter(|s| !s.is_null())
+        path.get("state")
+            .filter(|text| !text.is_null())
             .cloned()
             .unwrap_or_else(|| Value::String("unknown".to_owned())),
     );
-    m.insert("turns".to_owned(), num(acc.turns));
-    m.insert("unpricedTurns".to_owned(), num(acc.unpriced));
-    m.insert("checkReruns".to_owned(), num(acc.reruns));
+    meta.insert("turns".to_owned(), num(acc.turns));
+    meta.insert("unpricedTurns".to_owned(), num(acc.unpriced));
+    meta.insert("checkReruns".to_owned(), num(acc.reruns));
     if let Some(item) = item {
-        m.insert("item".to_owned(), Value::String(item.to_owned()));
+        meta.insert("item".to_owned(), Value::String(item.to_owned()));
     }
-    for k in [
+    for kind in [
         "url",
         "commits",
         "commitsAfterOpen",
@@ -222,11 +223,11 @@ fn row(ws: &str, c: &Cand<'_>, acc: &Acc, item: Option<&str>) -> Map<String, Val
         "approvedAt",
         "mergedAt",
     ] {
-        if let Some(v) = p.get(k).filter(|v| !v.is_null()) {
-            m.insert(k.to_owned(), v.clone());
+        if let Some(val) = path.get(kind).filter(|val| !val.is_null()) {
+            meta.insert(kind.to_owned(), val.clone());
         }
     }
-    let at = |k: &str| str_of(p, k);
+    let at = |kind: &str| str_of(path, kind);
     for (key, from, to) in [
         ("openToGreenMs", "createdAt", "firstGreenAt"),
         ("greenToMergeMs", "firstGreenAt", "mergedAt"),
@@ -234,14 +235,14 @@ fn row(ws: &str, c: &Cand<'_>, acc: &Acc, item: Option<&str>) -> Map<String, Val
         ("reviewWaitMs", "readyAt", "firstReviewAt"),
         ("reviewResolveMs", "firstReviewAt", "approvedAt"),
     ] {
-        if let Some(d) = between(at(from), at(to)) {
-            m.insert(key.to_owned(), num(d));
+        if let Some(data) = between(at(from), at(to)) {
+            meta.insert(key.to_owned(), num(data));
         }
     }
     if let Some(cost) = acc.cost {
-        m.insert("costUsd".to_owned(), num(cost));
+        meta.insert("costUsd".to_owned(), num(cost));
     }
-    m
+    meta
 }
 
 /// One workspace's `prRows`, every PR in the order of its links.
@@ -258,16 +259,16 @@ pub(crate) fn pr_rows(
 
 /// `cycleRow` of one workspace's links.
 pub(crate) fn cycle(links: &Value) -> Option<Map<String, Value>> {
-    cycle_row(links).map(|(m, _)| m)
+    cycle_row(links).map(|(meta, _)| meta)
 }
 
 /// `prRows` of every workspace, kept when the PR was touched in the window (`since`; 0 is all time), as a JSON array.
 #[must_use]
 pub fn rows(linked: &[Linked<'_>], prices: Option<&Prices>, since: f64) -> Value {
     let mut out = Vec::new();
-    for l in linked {
-        if let Some(links) = l.links {
-            ws_rows(l.ws, l.records, links, prices, Some(since), &mut out);
+    for line in linked {
+        if let Some(links) = line.links {
+            ws_rows(line.ws, line.records, links, prices, Some(since), &mut out);
         }
     }
     Value::Array(out)
@@ -277,9 +278,9 @@ pub fn rows(linked: &[Linked<'_>], prices: Option<&Prices>, since: f64) -> Value
 #[must_use]
 pub fn rows_all(linked: &[Linked<'_>], prices: Option<&Prices>) -> Value {
     let mut out = Vec::new();
-    for l in linked {
-        if let Some(links) = l.links {
-            ws_rows(l.ws, l.records, links, prices, None, &mut out);
+    for line in linked {
+        if let Some(links) = line.links {
+            ws_rows(line.ws, line.records, links, prices, None, &mut out);
         }
     }
     Value::Array(out)
@@ -288,56 +289,56 @@ pub fn rows_all(linked: &[Linked<'_>], prices: Option<&Prices>) -> Value {
 /// The earliest of the times that parse, as the string it was written in.
 fn earliest<'a>(times: impl Iterator<Item = Option<&'a str>>) -> Option<&'a str> {
     let mut best: Option<(&str, f64)> = None;
-    for t in times.flatten() {
-        if let Some(m) = parse_iso(t)
-            && best.is_none_or(|b| m < b.1)
+    for tally in times.flatten() {
+        if let Some(meta) = parse_iso(tally)
+            && best.is_none_or(|second| meta < second.1)
         {
-            best = Some((t, m));
+            best = Some((tally, meta));
         }
     }
-    best.map(|b| b.0)
+    best.map(|second| second.0)
 }
 
 /// The workspace's cycle (`cycleRow`): created, first commit, PR opened, merged, with when it merged. None without links or any PR.
 fn cycle_row(links: &Value) -> Option<(Map<String, Value>, Option<f64>)> {
     let prs: Vec<&Value> = items(links, "repos")
         .iter()
-        .flat_map(|r| items(r, "prs"))
-        .filter(|p| str_of(p, "state") != Some("closed"))
+        .flat_map(|rec| items(rec, "prs"))
+        .filter(|path| str_of(path, "state") != Some("closed"))
         .collect();
     if prs.is_empty() {
         return None;
     }
-    let mut m = Map::new();
-    m.insert(
+    let mut meta = Map::new();
+    meta.insert(
         "ws".to_owned(),
         links.get("ws").cloned().unwrap_or(Value::Null),
     );
-    m.insert(
+    meta.insert(
         "items".to_owned(),
         Value::Array(
             items(links, "items")
                 .iter()
-                .map(|i| i.get("id").cloned().unwrap_or(Value::Null))
+                .map(|index| index.get("id").cloned().unwrap_or(Value::Null))
                 .collect(),
         ),
     );
     let created = str_of(links, "created");
-    let first_commit = earliest(prs.iter().map(|p| str_of(p, "firstCommitAt")));
-    let opened = earliest(prs.iter().map(|p| str_of(p, "createdAt")));
-    let all_merged = prs
-        .iter()
-        .all(|p| str_of(p, "state") == Some("merged") && ms(str_of(p, "mergedAt")).is_some());
+    let first_commit = earliest(prs.iter().map(|path| str_of(path, "firstCommitAt")));
+    let opened = earliest(prs.iter().map(|path| str_of(path, "createdAt")));
+    let all_merged = prs.iter().all(|path| {
+        str_of(path, "state") == Some("merged") && ms(str_of(path, "mergedAt")).is_some()
+    });
     let merged = if all_merged {
         let mut best: Option<(&str, f64)> = None;
-        for t in prs.iter().filter_map(|p| str_of(p, "mergedAt")) {
-            if let Some(v) = parse_iso(t)
-                && best.is_none_or(|b| v > b.1)
+        for tally in prs.iter().filter_map(|path| str_of(path, "mergedAt")) {
+            if let Some(val) = parse_iso(tally)
+                && best.is_none_or(|second| val > second.1)
             {
-                best = Some((t, v));
+                best = Some((tally, val));
             }
         }
-        best.map(|b| b.0)
+        best.map(|second| second.0)
     } else {
         None
     };
@@ -347,8 +348,8 @@ fn cycle_row(links: &Value) -> Option<(Map<String, Value>, Option<f64>)> {
         ("prOpenedAt", opened),
         ("mergedAt", merged),
     ] {
-        if let Some(v) = value.filter(|v| !v.is_empty()) {
-            m.insert(key.to_owned(), Value::String(v.to_owned()));
+        if let Some(val) = value.filter(|val| !val.is_empty()) {
+            meta.insert(key.to_owned(), Value::String(val.to_owned()));
         }
     }
     for (key, from, to) in [
@@ -357,11 +358,11 @@ fn cycle_row(links: &Value) -> Option<(Map<String, Value>, Option<f64>)> {
         ("toMergeMs", opened, merged),
         ("totalMs", created, merged),
     ] {
-        if let Some(d) = between(from, to) {
-            m.insert(key.to_owned(), num(d));
+        if let Some(data) = between(from, to) {
+            meta.insert(key.to_owned(), num(data));
         }
     }
-    Some((m, ms(merged)))
+    Some((meta, ms(merged)))
 }
 
 /// `cycleRow` of every workspace's links, kept when merged in the window, as a JSON array.
@@ -370,9 +371,9 @@ pub fn cycles(linked: &[Linked<'_>], since: f64) -> Value {
     Value::Array(
         linked
             .iter()
-            .filter_map(|l| cycle_row(l.links?))
-            .filter(|(_, merged)| since == 0.0 || merged.is_some_and(|t| t >= since))
-            .map(|(m, _)| Value::Object(m))
+            .filter_map(|line| cycle_row(line.links?))
+            .filter(|(_, merged)| since == 0.0 || merged.is_some_and(|tally| tally >= since))
+            .map(|(meta, _)| Value::Object(meta))
             .collect(),
     )
 }
@@ -392,7 +393,7 @@ mod tests {
     }
 
     fn cycle(links: &Value) -> String {
-        cycle_row(links).map_or_else(String::new, |(m, _)| Value::Object(m).to_string())
+        cycle_row(links).map_or_else(String::new, |(meta, _)| Value::Object(meta).to_string())
     }
 
     #[test]
@@ -410,11 +411,11 @@ mod tests {
 
     #[test]
     fn the_last_merge_ends_a_cycle_of_several_prs() {
-        let l = json!({"ws":"a","created":"2025-10-01T00:00:00.000Z","items":[],"repos":[{"repo":"r","prs":[
+        let line = json!({"ws":"a","created":"2025-10-01T00:00:00.000Z","items":[],"repos":[{"repo":"r","prs":[
             {"number":1,"state":"merged","createdAt":"2025-10-02T00:00:00.000Z","mergedAt":"2025-10-03T00:00:00.000Z"},
             {"number":2,"state":"merged","createdAt":"2025-10-02T00:00:00.000Z","mergedAt":"2025-10-04T00:00:00.000Z"}]}]});
         assert_eq!(
-            cycle(&l),
+            cycle(&line),
             r#"{"ws":"a","items":[],"createdAt":"2025-10-01T00:00:00.000Z","prOpenedAt":"2025-10-02T00:00:00.000Z","mergedAt":"2025-10-04T00:00:00.000Z","toPrMs":86400000,"toMergeMs":172800000,"totalMs":259200000}"#
         );
     }
@@ -422,40 +423,40 @@ mod tests {
     #[test]
     fn work_belongs_to_the_last_pr_opened_before_it() {
         let repo = json!({"repo":"r","claimedPr":2});
-        let (a, b) = (
+        let (left, second) = (
             json!({"number":1,"createdAt":"2025-10-02T00:00:00.000Z"}),
             json!({"number":2,"createdAt":"2025-10-04T00:00:00.000Z"}),
         );
-        let mk = |p| mk_cand(&repo, p, ms(str_of(p, "createdAt")));
-        let cands = [mk(&a), mk(&b)];
+        let mk = |path| mk_cand(&repo, path, ms(str_of(path, "createdAt")));
+        let cands = [mk(&left), mk(&second)];
         let day = 86_400_000.0;
-        let t = 1_759_363_200_000.0; // 2025-10-02
-        assert_eq!(owner(&cands, &[0, 1], t - day), Some(0));
-        assert_eq!(owner(&cands, &[0, 1], t + day), Some(0));
+        let tally = 1_759_363_200_000.0; // 2025-10-02
+        assert_eq!(owner(&cands, &[0, 1], tally - day), Some(0));
+        assert_eq!(owner(&cands, &[0, 1], tally + day), Some(0));
         assert_eq!(owner(&cands, &[0, 1], 1_759_622_400_000.0), Some(1));
     }
 
     #[test]
     fn unknown_open_times_fall_back_to_the_claimed_pr() {
         let repo = json!({"repo":"r","claimedPr":1});
-        let (a, b) = (json!({"number":1}), json!({"number":2}));
-        let mk = |p| mk_cand(&repo, p, None);
-        let cands = [mk(&a), mk(&b)];
+        let (left, second) = (json!({"number":1}), json!({"number":2}));
+        let mk = |path| mk_cand(&repo, path, None);
+        let cands = [mk(&left), mk(&second)];
         assert_eq!(owner(&cands, &[0, 1], 0.0), Some(0));
     }
 
     #[test]
     fn a_rerun_follows_a_failure_and_a_killed_run_changes_nothing() {
-        let r: Vec<Record> = [
+        let rec: Vec<Record> = [
             r#"{"kind":"check","at":1,"repo":"r","command":"t","cls":"x","queuedMs":0,"runMs":0,"exit":1}"#,
             r#"{"kind":"check","at":2,"repo":"r","command":"t","cls":"x","queuedMs":0,"runMs":0,"exit":1,"killed":true}"#,
             r#"{"kind":"check","at":3,"repo":"r","command":"t","cls":"x","queuedMs":0,"runMs":0,"exit":0}"#,
             r#"{"kind":"check","at":4,"repo":"r","command":"t","cls":"x","queuedMs":0,"runMs":0,"exit":0}"#,
         ]
         .iter()
-        .map(|l| serde_json::from_str(l).unwrap())
+        .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-        let refs: Vec<&Record> = r.iter().collect();
+        let refs: Vec<&Record> = rec.iter().collect();
         assert_eq!(check_reruns(&refs), [(3.0, "r")]);
     }
 }

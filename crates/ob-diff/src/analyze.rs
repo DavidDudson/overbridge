@@ -73,14 +73,14 @@ fn analyze_files(files: &[FileDiff], options: &FocusOptions) -> Vec<AnalyzedFile
             let mut removed_pool = Pool::new();
             let mut added_pool = Pool::new();
 
-            for l in file.hunks.iter().flat_map(|h| &h.lines) {
-                if l.kind != LineKind::Context && !trim(&l.text).is_empty() {
-                    let pool = if l.kind == LineKind::Removed {
+            for line in file.hunks.iter().flat_map(|hunk| &hunk.lines) {
+                if line.kind != LineKind::Context && !trim(&line.text).is_empty() {
+                    let pool = if line.kind == LineKind::Removed {
                         &mut removed_pool
                     } else {
                         &mut added_pool
                     };
-                    *pool.entry(lexer::line_key(&l.text, lang)).or_insert(0) += 1;
+                    *pool.entry(lexer::line_key(&line.text, lang)).or_insert(0) += 1;
                 }
             }
 
@@ -130,10 +130,10 @@ fn analyze_all(
 ) -> Vec<AnalyzedHunk> {
     file.hunks
         .iter()
-        .map(|h| {
+        .map(|hunk| {
             analyze_hunk(
                 file,
-                h,
+                hunk,
                 lang,
                 removed_pool,
                 added_pool,
@@ -146,16 +146,16 @@ fn analyze_all(
 }
 
 fn texts(lines: &[&DiffLine]) -> Vec<String> {
-    lines.iter().map(|l| l.text.clone()).collect()
+    lines.iter().map(|line| line.text.clone()).collect()
 }
 
 fn tokens_for(facts: &FileFacts, gone: &[&DiffLine], came: &[&DiffLine], paired: bool) -> TokenSet {
     let pick = |lines: &[&DiffLine], map: &Option<HashMap<usize, Vec<Token>>>| -> Vec<Token> {
         lines
             .iter()
-            .flat_map(|l| {
+            .flat_map(|line| {
                 map.as_ref()
-                    .and_then(|m| m.get(&l.no))
+                    .and_then(|found| found.get(&line.no))
                     .cloned()
                     .unwrap_or_default()
             })
@@ -190,15 +190,18 @@ fn analyze_hunk(
     let mut parts: Vec<Part> = Vec::new();
     let mut seen: Vec<String> = Vec::new(); // the new-side lines before the current part, for imports inside braces
     let lines = &hunk.lines;
-    let mut i = 0;
+    let mut idx = 0;
 
-    while i < lines.len() {
-        if lines.get(i).is_some_and(|l| l.kind == LineKind::Context) {
+    while idx < lines.len() {
+        if lines
+            .get(idx)
+            .is_some_and(|line| line.kind == LineKind::Context)
+        {
             let mut ctx = Vec::new();
 
-            while let Some(l) = lines.get(i).filter(|l| l.kind == LineKind::Context) {
-                ctx.push(l.text.clone());
-                i += 1;
+            while let Some(line) = lines.get(idx).filter(|line| line.kind == LineKind::Context) {
+                ctx.push(line.text.clone());
+                idx += 1;
             }
             seen.extend(ctx.iter().cloned());
             parts.push(Part::Context(ctx));
@@ -207,13 +210,13 @@ fn analyze_hunk(
         let mut removed_lines: Vec<&DiffLine> = Vec::new();
         let mut added_lines: Vec<&DiffLine> = Vec::new();
 
-        while let Some(l) = lines.get(i).filter(|l| l.kind != LineKind::Context) {
-            if l.kind == LineKind::Removed {
-                removed_lines.push(l);
+        while let Some(line) = lines.get(idx).filter(|line| line.kind != LineKind::Context) {
+            if line.kind == LineKind::Removed {
+                removed_lines.push(line);
             } else {
-                added_lines.push(l);
+                added_lines.push(line);
             }
-            i += 1;
+            idx += 1;
         }
         let removed = texts(&removed_lines);
         let added = texts(&added_lines);
@@ -223,12 +226,12 @@ fn analyze_hunk(
             ..Change::default()
         };
         let whole_file = matches!(file.status, FileStatus::Added | FileStatus::Deleted);
-        let next = lines.get(i).map_or("", |l| l.text.as_str());
+        let next = lines.get(idx).map_or("", |line| line.text.as_str());
         let mut noise = if whole_file {
             None
         } else {
             facts
-                .and_then(|f| facts_verdict(f, &removed_lines, &added_lines))
+                .and_then(|flag| facts_verdict(flag, &removed_lines, &added_lines))
                 .or_else(|| {
                     classify(
                         &removed,
@@ -244,10 +247,10 @@ fn analyze_hunk(
         };
         let paired = !removed_lines.is_empty() && !added_lines.is_empty();
 
-        if let Some(f) =
-            facts.filter(|f| f.old_tokens.is_some() && f.new_tokens.is_some() && !whole_file)
+        if let Some(flag) = facts
+            .filter(|flag| flag.old_tokens.is_some() && flag.new_tokens.is_some() && !whole_file)
         {
-            let set = tokens_for(f, &removed_lines, &added_lines, paired);
+            let set = tokens_for(flag, &removed_lines, &added_lines, paired);
 
             if noise.is_none() && modifiers_only(&set.removed, &set.added) {
                 noise = Some(Noise::Modifiers);
@@ -266,14 +269,14 @@ fn analyze_hunk(
                 let rest_removed: Vec<&DiffLine> = removed_lines
                     .iter()
                     .enumerate()
-                    .filter(|(n, _)| !removed_imports.contains(n))
-                    .map(|(_, l)| *l)
+                    .filter(|(name, _)| !removed_imports.contains(name))
+                    .map(|(_, line)| *line)
                     .collect();
                 let rest_added: Vec<&DiffLine> = added_lines
                     .iter()
                     .enumerate()
-                    .filter(|(n, _)| !added_imports.contains(n))
-                    .map(|(_, l)| *l)
+                    .filter(|(name, _)| !added_imports.contains(name))
+                    .map(|(_, line)| *line)
                     .collect();
                 let left: Vec<String> = texts(&rest_removed)
                     .into_iter()
@@ -292,13 +295,13 @@ fn analyze_hunk(
                     change.removed = texts(&rest_removed);
                     change.added = texts(&rest_added);
 
-                    if let Some(f) = facts {
-                        trim_layout(&mut change, &rest_removed, &rest_added, f);
+                    if let Some(flag) = facts {
+                        trim_layout(&mut change, &rest_removed, &rest_added, flag);
                     }
 
                     // the tokens follow the lines that stay, so the cross-block rules never see an import
-                    if let Some(f) = facts.filter(|_| change.tokens.is_some()) {
-                        change.tokens = Some(tokens_for(f, &rest_removed, &rest_added, paired));
+                    if let Some(flag) = facts.filter(|_| change.tokens.is_some()) {
+                        change.tokens = Some(tokens_for(flag, &rest_removed, &rest_added, paired));
                     }
                     parts.push(Part::Change(change));
                     seen.extend(added);
@@ -307,12 +310,12 @@ fn analyze_hunk(
             }
         }
 
-        if let Some(n) = noise.filter(|n| !keep.contains(n)) {
-            change.noise = Some(n);
+        if let Some(name) = noise.filter(|name| !keep.contains(name)) {
+            change.noise = Some(name);
         } else if noise.is_none()
-            && let Some(f) = facts.filter(|_| !whole_file)
+            && let Some(flag) = facts.filter(|_| !whole_file)
         {
-            trim_layout(&mut change, &removed_lines, &added_lines, f);
+            trim_layout(&mut change, &removed_lines, &added_lines, flag);
         }
         parts.push(Part::Change(change));
         seen.extend(added);
@@ -328,12 +331,12 @@ fn analyze_hunk(
 fn trim_layout(change: &mut Change, removed: &[&DiffLine], added: &[&DiffLine], facts: &FileFacts) {
     let keep_removed: Vec<&DiffLine> = removed
         .iter()
-        .filter(|l| facts.old_changed.contains(&l.no))
+        .filter(|line| facts.old_changed.contains(&line.no))
         .copied()
         .collect();
     let keep_added: Vec<&DiffLine> = added
         .iter()
-        .filter(|l| facts.new_changed.contains(&l.no))
+        .filter(|line| facts.new_changed.contains(&line.no))
         .copied()
         .collect();
     let dropped = removed.len() - keep_removed.len() + (added.len() - keep_added.len());
@@ -351,11 +354,11 @@ fn trim_layout(change: &mut Change, removed: &[&DiffLine], added: &[&DiffLine], 
 fn facts_verdict(facts: &FileFacts, removed: &[&DiffLine], added: &[&DiffLine]) -> Option<Noise> {
     let changed_removed: Vec<&&DiffLine> = removed
         .iter()
-        .filter(|l| facts.old_changed.contains(&l.no))
+        .filter(|line| facts.old_changed.contains(&line.no))
         .collect();
     let changed_added: Vec<&&DiffLine> = added
         .iter()
-        .filter(|l| facts.new_changed.contains(&l.no))
+        .filter(|line| facts.new_changed.contains(&line.no))
         .collect();
 
     if changed_removed.is_empty() && changed_added.is_empty() {
@@ -363,16 +366,16 @@ fn facts_verdict(facts: &FileFacts, removed: &[&DiffLine], added: &[&DiffLine]) 
     }
     let comments = changed_removed
         .iter()
-        .all(|l| facts.old_comment.contains(&l.no))
+        .all(|line| facts.old_comment.contains(&line.no))
         && changed_added
             .iter()
-            .all(|l| facts.new_comment.contains(&l.no));
+            .all(|line| facts.new_comment.contains(&line.no));
 
     if comments
         && !changed_removed
             .iter()
             .chain(&changed_added)
-            .any(|l| is_directive(trim(&l.text)))
+            .any(|line| is_directive(trim(&line.text)))
     {
         return Some(Noise::Comments);
     }
@@ -406,16 +409,19 @@ fn classify(
 
     // every non-blank line must keep its count across the file, so a short changed line is never hidden with a moved one
     let real = lexer::non_blank(&both);
-    let keys: Vec<String> = real.iter().map(|l| lexer::line_key(l, lang)).collect();
+    let keys: Vec<String> = real
+        .iter()
+        .map(|line| lexer::line_key(line, lang))
+        .collect();
     let moved = !keys.is_empty()
-        && keys.iter().all(|k| {
-            removed_pool.get(k).copied().unwrap_or(0) == added_pool.get(k).copied().unwrap_or(0)
+        && keys.iter().all(|key| {
+            removed_pool.get(key).copied().unwrap_or(0) == added_pool.get(key).copied().unwrap_or(0)
         });
 
     if moved
         && keys
             .iter()
-            .filter(|k| k.chars().count() >= MOVED_MIN_KEY)
+            .filter(|key| key.chars().count() >= MOVED_MIN_KEY)
             .count()
             >= MOVED_MIN_LINES
     {
@@ -434,41 +440,47 @@ const THREADED_MIN: usize = 3;
 
 type At = (usize, usize, usize);
 
-fn change_at(files: &[AnalyzedFile], (f, h, p): At) -> Option<&Change> {
-    match files.get(f)?.hunks.get(h)?.parts.get(p)? {
-        Part::Change(c) => Some(c),
+fn change_at(files: &[AnalyzedFile], (file, hunk, path): At) -> Option<&Change> {
+    match files.get(file)?.hunks.get(hunk)?.parts.get(path)? {
+        Part::Change(ch) => Some(ch),
         Part::Context(_) => None,
     }
 }
 
-fn change_at_mut(files: &mut [AnalyzedFile], (f, h, p): At) -> Option<&mut Change> {
-    match files.get_mut(f)?.hunks.get_mut(h)?.parts.get_mut(p)? {
-        Part::Change(c) => Some(c),
+fn change_at_mut(files: &mut [AnalyzedFile], (file, hunk, path): At) -> Option<&mut Change> {
+    match files
+        .get_mut(file)?
+        .hunks
+        .get_mut(hunk)?
+        .parts
+        .get_mut(path)?
+    {
+        Part::Change(ch) => Some(ch),
         Part::Context(_) => None,
     }
 }
 
 /// Marks a block as noise unless the user asked to keep that kind.
-fn hide_block(c: &mut Change, kind: Noise, note: String, keep: &HashSet<Noise>) {
+fn hide_block(ch: &mut Change, kind: Noise, note: String, keep: &HashSet<Noise>) {
     if keep.contains(&kind) {
         return;
     }
-    c.noise = Some(kind);
-    c.note = Some(note);
+    ch.noise = Some(kind);
+    ch.note = Some(note);
 }
 
 /// Where every signal block that carries difftastic tokens sits.
 fn token_blocks(files: &[AnalyzedFile]) -> Vec<At> {
     let mut at = Vec::new();
 
-    for (fi, f) in files.iter().enumerate() {
-        if f.noise.is_some() || f.status != FileStatus::Modified {
+    for (fi, file) in files.iter().enumerate() {
+        if file.noise.is_some() || file.status != FileStatus::Modified {
             continue;
         }
 
-        for (hi, h) in f.hunks.iter().enumerate() {
-            for (pi, p) in h.parts.iter().enumerate() {
-                if matches!(p, Part::Change(c) if c.noise.is_none() && c.tokens.is_some()) {
+        for (hi, hunk) in file.hunks.iter().enumerate() {
+            for (pi, path) in hunk.parts.iter().enumerate() {
+                if matches!(path, Part::Change(ch) if ch.noise.is_none() && ch.tokens.is_some()) {
                     at.push((fi, hi, pi));
                 }
             }
@@ -490,30 +502,30 @@ fn cross_block(files: &mut [AnalyzedFile], keep: &HashSet<Noise>) {
         return;
     }
     let tokens_of =
-        |files: &[AnalyzedFile], at: At| change_at(files, at).and_then(|c| c.tokens.clone());
+        |files: &[AnalyzedFile], at: At| change_at(files, at).and_then(|ch| ch.tokens.clone());
     let all_tokens: Vec<(At, TokenSet)> = blocks
         .iter()
-        .filter_map(|at| tokens_of(files, *at).map(|t| (*at, t)))
+        .filter_map(|at| tokens_of(files, *at).map(|tail| (*at, tail)))
         .collect();
     let added_text: HashSet<&str> = all_tokens
         .iter()
-        .flat_map(|(_, t)| t.added.iter().map(|x| x.text.as_str()))
+        .flat_map(|(_, tail)| tail.added.iter().map(|elem| elem.text.as_str()))
         .collect();
     let removed_text: HashSet<&str> = all_tokens
         .iter()
-        .flat_map(|(_, t)| t.removed.iter().map(|x| x.text.as_str()))
+        .flat_map(|(_, tail)| tail.removed.iter().map(|elem| elem.text.as_str()))
         .collect();
     let mut uses: HashMap<&str, usize> = HashMap::new();
     let mut target: HashMap<&str, HashSet<&str>> = HashMap::new();
     let mut source: HashMap<&str, HashSet<&str>> = HashMap::new();
     let mut pairs_of: Vec<(At, Vec<(String, String)>)> = Vec::new();
 
-    for (at, t) in &all_tokens {
-        let Some(pairs) = rename_pairs(&t.removed, &t.added) else {
+    for (at, tail) in &all_tokens {
+        let Some(pairs) = rename_pairs(&tail.removed, &tail.added) else {
             continue;
         };
 
-        for tok in &t.removed {
+        for tok in &tail.removed {
             *uses.entry(tok.text.as_str()).or_insert(0) += 1;
         }
         pairs_of.push((*at, pairs));
@@ -526,8 +538,8 @@ fn cross_block(files: &mut [AnalyzedFile], keep: &HashSet<Noise>) {
         }
     }
     let valid = |from: &str, to: &str| {
-        target.get(from).is_some_and(|s| s.len() == 1)
-            && source.get(to).is_some_and(|s| s.len() == 1)
+        target.get(from).is_some_and(|str_val| str_val.len() == 1)
+            && source.get(to).is_some_and(|str_val| str_val.len() == 1)
             && !added_text.contains(from)
             && !removed_text.contains(to)
             && uses.get(from).copied().unwrap_or(0) >= RENAME_MIN_USES
@@ -548,19 +560,19 @@ fn cross_block(files: &mut [AnalyzedFile], keep: &HashSet<Noise>) {
         .collect();
 
     for (at, note) in hides {
-        if let Some(c) = change_at_mut(files, at) {
-            hide_block(c, Noise::Identifiers, note, keep);
+        if let Some(ch) = change_at_mut(files, at) {
+            hide_block(ch, Noise::Identifiers, note, keep);
         }
     }
     let mut threaded: Vec<(String, Vec<At>)> = Vec::new();
 
-    for (at, t) in &all_tokens {
-        if change_at(files, *at).is_none_or(|c| c.noise.is_some()) {
+    for (at, tail) in &all_tokens {
+        if change_at(files, *at).is_none_or(|ch| ch.noise.is_some()) {
             continue;
         }
 
-        if let Some(key) = threaded_key(&t.removed, &t.added, t.paired) {
-            match threaded.iter_mut().find(|(k, _)| *k == key) {
+        if let Some(key) = threaded_key(&tail.removed, &tail.added, tail.paired) {
+            match threaded.iter_mut().find(|(kind, _)| *kind == key) {
                 Some((_, group)) => group.push(*at),
                 None => threaded.push((key, vec![*at])),
             }
@@ -570,46 +582,47 @@ fn cross_block(files: &mut [AnalyzedFile], keep: &HashSet<Noise>) {
     for (key, group) in threaded {
         if group.len() >= THREADED_MIN {
             for at in group.into_iter().skip(1) {
-                if let Some(c) = change_at_mut(files, at) {
-                    hide_block(c, Noise::Threaded, format!("{key} (as above)"), keep);
+                if let Some(ch) = change_at_mut(files, at) {
+                    hide_block(ch, Noise::Threaded, format!("{key} (as above)"), keep);
                 }
             }
         }
     }
     let elsewhere: HashSet<String> = files
         .iter()
-        .filter(|f| f.noise.is_none() && !is_mirror_file(&f.path))
+        .filter(|file| file.noise.is_none() && !is_mirror_file(&file.path))
         .flat_map(changes)
-        .filter_map(|c| c.tokens.as_ref())
-        .flat_map(|t| t.removed.iter().chain(&t.added))
-        .map(|t| normalize_key(&t.text))
+        .filter_map(|ch| ch.tokens.as_ref())
+        .flat_map(|tail| tail.removed.iter().chain(&tail.added))
+        .map(|tail| normalize_key(&tail.text))
         .collect();
 
-    for f in files
+    for file in files
         .iter_mut()
-        .filter(|f| f.noise.is_none() && is_mirror_file(&f.path))
+        .filter(|file| file.noise.is_none() && is_mirror_file(&file.path))
     {
-        for c in f
+        for ch in file
             .hunks
             .iter_mut()
-            .flat_map(|h| h.parts.iter_mut())
-            .filter_map(|p| {
-                if let Part::Change(c) = p {
-                    Some(c)
+            .flat_map(|hunk| hunk.parts.iter_mut())
+            .filter_map(|part| {
+                if let Part::Change(ch) = part {
+                    Some(ch)
                 } else {
                     None
                 }
             })
         {
-            let keys = c
+            let keys = ch
                 .tokens
                 .as_ref()
-                .filter(|_| c.noise.is_none())
-                .and_then(|t| {
+                .filter(|_| ch.noise.is_none())
+                .and_then(|tail| {
                     mirror_keys(
-                        &t.removed
+                        &tail
+                            .removed
                             .iter()
-                            .chain(&t.added)
+                            .chain(&tail.added)
                             .cloned()
                             .collect::<Vec<_>>(),
                     )
@@ -617,10 +630,10 @@ fn cross_block(files: &mut [AnalyzedFile], keep: &HashSet<Noise>) {
 
             if let Some(keys) = keys.filter(|ks| {
                 ks.iter()
-                    .all(|k| k.chars().count() >= 3 && elsewhere.contains(k))
+                    .all(|kind| kind.chars().count() >= 3 && elsewhere.contains(kind))
             }) {
                 hide_block(
-                    c,
+                    ch,
                     Noise::Mirrors,
                     keys.iter().take(3).cloned().collect::<Vec<_>>().join(" "),
                     keep,
@@ -636,16 +649,23 @@ const MIN_REPEATS: usize = 3;
 type Signature = Vec<(Vec<String>, Vec<String>)>;
 
 /// The edit a modified file carries; `None` when it has none worth comparing.
-fn signature(f: &AnalyzedFile) -> Option<Signature> {
-    if f.noise.is_some() || f.status != FileStatus::Modified || f.binary || f.mode_change {
+fn signature(file: &AnalyzedFile) -> Option<Signature> {
+    if file.noise.is_some()
+        || file.status != FileStatus::Modified
+        || file.binary
+        || file.mode_change
+    {
         return None;
     }
-    let sig: Signature = changes(f)
-        .filter(|c| c.noise.is_none())
-        .map(|c| {
+    let sig: Signature = changes(file)
+        .filter(|ch| ch.noise.is_none())
+        .map(|ch| {
             (
-                c.removed.iter().map(|l| trim(l).to_owned()).collect(),
-                c.added.iter().map(|l| trim(l).to_owned()).collect(),
+                ch.removed
+                    .iter()
+                    .map(|line| trim(line).to_owned())
+                    .collect(),
+                ch.added.iter().map(|line| trim(line).to_owned()).collect(),
             )
         })
         .collect();
@@ -659,45 +679,48 @@ fn group_repeats(files: Vec<AnalyzedFile>, keep: &HashSet<Noise>) -> Vec<Analyze
     }
     let mut groups: Vec<(Signature, Vec<usize>)> = Vec::new();
 
-    for (i, f) in files.iter().enumerate() {
-        if let Some(sig) = signature(f) {
-            match groups.iter_mut().find(|(s, _)| *s == sig) {
-                Some((_, members)) => members.push(i),
-                None => groups.push((sig, vec![i])),
+    for (idx, file) in files.iter().enumerate() {
+        if let Some(sig) = signature(file) {
+            match groups.iter_mut().find(|(text, _)| *text == sig) {
+                Some((_, members)) => members.push(idx),
+                None => groups.push((sig, vec![idx])),
             }
         }
     }
     let mut head_of: HashMap<usize, usize> = HashMap::new();
     let mut others_of: HashMap<usize, Vec<usize>> = HashMap::new();
 
-    for (_, members) in groups.iter().filter(|(_, m)| m.len() >= MIN_REPEATS) {
+    for (_, members) in groups
+        .iter()
+        .filter(|(_, found)| found.len() >= MIN_REPEATS)
+    {
         let Some((first, rest)) = members.split_first() else {
             continue;
         };
 
         others_of.insert(*first, rest.to_vec());
 
-        for r in rest {
-            head_of.insert(*r, *first);
+        for rule in rest {
+            head_of.insert(*rule, *first);
         }
     }
-    let paths: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
+    let paths: Vec<String> = files.iter().map(|file| file.path.clone()).collect();
 
     files
         .into_iter()
         .enumerate()
-        .map(|(i, mut f)| {
-            if let Some(head) = head_of.get(&i) {
-                f.noise = Some(Noise::Repeated);
-                f.same_as = paths.get(*head).cloned();
-            } else if let Some(others) = others_of.get(&i) {
-                f.repeats = others
+        .map(|(idx, mut file)| {
+            if let Some(head) = head_of.get(&idx) {
+                file.noise = Some(Noise::Repeated);
+                file.same_as = paths.get(*head).cloned();
+            } else if let Some(others) = others_of.get(&idx) {
+                file.repeats = others
                     .iter()
-                    .filter_map(|o| paths.get(*o).cloned())
+                    .filter_map(|opts| paths.get(*opts).cloned())
                     .collect();
             }
 
-            f
+            file
         })
         .collect()
 }

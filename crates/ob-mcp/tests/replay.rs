@@ -25,7 +25,7 @@ impl Exec for Fake {
             code: 0,
             stdout: Json::object([(
                 "argv",
-                Json::Arr(argv.iter().map(|a| Json::from(a.as_str())).collect()),
+                Json::Arr(argv.iter().map(|arg| Json::from(arg.as_str())).collect()),
             )])
             .stringify(),
             stderr: String::new(),
@@ -33,23 +33,24 @@ impl Exec for Fake {
     }
 }
 
-fn text(v: &Json, key: &str) -> String {
-    v.get(key)
+fn text(value: &Json, key: &str) -> String {
+    value
+        .get(key)
         .and_then(Json::as_str)
         .map_or_else(String::new, String::from)
 }
 
 fn fake_of(case: &Json) -> Option<Ran> {
-    let e = case.get("exec")?;
-    let code = match e.get("code") {
-        Some(Json::Num(n)) => format!("{n}").parse().unwrap_or(0),
+    let err = case.get("exec")?;
+    let code = match err.get("code") {
+        Some(Json::Num(num)) => format!("{num}").parse().unwrap_or(0),
         _ => 0,
     };
 
     Some(Ran {
         code,
-        stdout: text(e, "stdout"),
-        stderr: text(e, "stderr"),
+        stdout: text(err, "stdout"),
+        stderr: text(err, "stderr"),
     })
 }
 
@@ -60,10 +61,10 @@ fn normalised(reply: &Json, tmp: &str) -> String {
     let mut out = String::new();
     let mut last = 0;
 
-    for m in uuid.find_iter(&json) {
-        out.push_str(json.get(last..m.start()).unwrap_or_default());
+    for module in uuid.find_iter(&json) {
+        out.push_str(json.get(last..module.start()).unwrap_or_default());
         out.push_str("<uuid>");
-        last = m.end();
+        last = module.end();
     }
 
     out.push_str(json.get(last..).unwrap_or_default());
@@ -97,8 +98,8 @@ fn replay(case: &Json) -> (Vec<String>, Vec<String>, String) {
 
     let got: Vec<String> = requests
         .iter()
-        .filter_map(|r| server.handle(who, &Request::from_json(r).unwrap()))
-        .map(|r| normalised(&r, &tmp_text))
+        .filter_map(|row| server.handle(who, &Request::from_json(row).unwrap()))
+        .map(|row| normalised(&row, &tmp_text))
         .collect();
 
     (got, expect.iter().map(Json::stringify).collect(), name)
@@ -109,10 +110,10 @@ fn first_difference(got: &str, want: &str) -> String {
     let at = got
         .chars()
         .zip(want.chars())
-        .take_while(|(a, b)| a == b)
+        .take_while(|(arg, byte)| arg == byte)
         .count();
     let from = at.saturating_sub(40);
-    let show = |s: &str| s.chars().skip(from).take(160).collect::<String>();
+    let show = |string: &str| string.chars().skip(from).take(160).collect::<String>();
 
     format!(
         "  at char {at}\n  got:  {}\n  want: {}",
@@ -126,7 +127,7 @@ fn every_recorded_transcript_replays_identically() {
     let dir = fixture("mcp");
     let mut names: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
-        .map(|e| e.unwrap().path())
+        .map(|err| err.unwrap().path())
         .collect();
     names.sort();
     assert!(names.len() >= 25, "mcp fixtures: {}", names.len());
@@ -138,9 +139,12 @@ fn every_recorded_transcript_replays_identically() {
         let (got, want, name) = replay(&case);
         assert_eq!(got.len(), want.len(), "{name}: reply count");
 
-        for (i, (g, w)) in got.iter().zip(&want).enumerate() {
-            if g != w {
-                failures.push(format!("{name} reply {i}:\n{}", first_difference(g, w)));
+        for (index, (group, work)) in got.iter().zip(&want).enumerate() {
+            if group != work {
+                failures.push(format!(
+                    "{name} reply {index}:\n{}",
+                    first_difference(group, work)
+                ));
             }
         }
     }

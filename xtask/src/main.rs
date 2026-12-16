@@ -56,14 +56,16 @@ fn run() -> io::Result<ExitCode> {
     let mut out = io::stdout().lock();
     let mut err = io::stderr().lock();
     match args.split_first() {
-        Some((task, rest)) if task == "arch" && rest.first().is_some_and(|a| a == "--report") => {
+        Some((task, rest))
+            if task == "arch" && rest.first().is_some_and(|arg| arg == "--report") =>
+        {
             arch_report(&mut out, &mut err)
         }
         Some((task, rest)) if task == "arch" && rest.is_empty() => arch(&mut out, &mut err),
         Some((task, rest)) if task == "budget" => match budget::run(rest, &mut out) {
             Ok(code) => Ok(code),
-            Err(e) => {
-                writeln!(err, "xtask: {e}")?;
+            Err(failure) => {
+                writeln!(err, "xtask: {failure}")?;
                 Ok(ExitCode::from(2))
             }
         },

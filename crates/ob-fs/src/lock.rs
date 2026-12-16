@@ -85,7 +85,7 @@ impl StateLock {
                         path: path.to_path_buf(),
                     });
                 }
-                Err(e) if e.kind() == ErrorKind::AlreadyExists => {
+                Err(err) if err.kind() == ErrorKind::AlreadyExists => {
                     if is_stale(path, policy.stale, pace.now()) {
                         remove(path).map_err(io_err)?;
                         continue;
@@ -97,7 +97,7 @@ impl StateLock {
                     }
                     pace.pause(policy.poll);
                 }
-                Err(e) => return Err(io_err(e)),
+                Err(err) => return Err(io_err(err)),
             }
         }
     }
@@ -112,7 +112,7 @@ impl Drop for StateLock {
 /// Whether the lock file was last touched more than `stale` before `now`; a vanished or future-dated file is not stale.
 fn is_stale(path: &Path, stale: Duration, now: SystemTime) -> bool {
     fs::metadata(path)
-        .and_then(|m| m.modified())
+        .and_then(|meta| meta.modified())
         .ok()
         .and_then(|modified| now.duration_since(modified).ok())
         .is_some_and(|age| age > stale)
@@ -121,7 +121,7 @@ fn is_stale(path: &Path, stale: Duration, now: SystemTime) -> bool {
 /// `rm -f`: a file that is already gone is fine.
 fn remove(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
-        Err(e) if e.kind() != ErrorKind::NotFound => Err(e),
+        Err(err) if err.kind() != ErrorKind::NotFound => Err(err),
         Ok(()) | Err(_) => Ok(()),
     }
 }
@@ -167,8 +167,8 @@ mod tests {
         fn pause(&self, span: Duration) {
             self.now.set(self.now.get() + span);
             self.pauses.set(self.pauses.get() + 1);
-            if let Some((n, path)) = &self.free_on
-                && *n == self.pauses.get()
+            if let Some((pause_number, path)) = &self.free_on
+                && *pause_number == self.pauses.get()
             {
                 fs::remove_file(path).unwrap();
             }

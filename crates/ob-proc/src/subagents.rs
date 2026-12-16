@@ -9,10 +9,11 @@ use crate::usage::SubagentNode;
 pub const SUBAGENT_MAX_MS: f64 = 6.0 * 3_600_000.0;
 
 /// `^[\w.:-]{1,64}$`.
-fn is_tool_name(s: &str) -> bool {
-    (1..=64).contains(&s.chars().count())
-        && s.chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':' | '-'))
+fn is_tool_name(text: &str) -> bool {
+    (1..=64).contains(&text.chars().count())
+        && text
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | ':' | '-'))
 }
 
 /// The running subagents in marker dir `dir`, oldest first, ignoring leaked markers. A marker removed while
@@ -23,8 +24,8 @@ pub fn list_subagents(dir: &Path, now_ms: f64) -> Vec<SubagentNode> {
         return Vec::new();
     };
     let mut out: Vec<SubagentNode> = entries
-        .filter_map(|e| {
-            let entry = e.ok()?;
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
             let id = entry.file_name().to_str()?.to_owned();
             let modified = entry
                 .metadata()
@@ -47,10 +48,10 @@ pub fn list_subagents(dir: &Path, now_ms: f64) -> Vec<SubagentNode> {
             })
         })
         .collect();
-    out.sort_by(|a, b| {
-        a.started_ms
-            .total_cmp(&b.started_ms)
-            .then_with(|| a.id.cmp(&b.id))
+    out.sort_by(|left, right| {
+        left.started_ms
+            .total_cmp(&right.started_ms)
+            .then_with(|| left.id.cmp(&right.id))
     });
     out
 }

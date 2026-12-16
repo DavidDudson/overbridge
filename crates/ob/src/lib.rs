@@ -43,9 +43,9 @@ pub const PORTED: &[Ported] = ob_cli::PORTED;
 
 /// Whether `args` starts with the words of a ported command.
 fn is_ported(ported: &[Ported], args: &[OsString]) -> bool {
-    ported
-        .iter()
-        .any(|words| args.len() >= words.len() && words.iter().zip(args).all(|(w, a)| a == w))
+    ported.iter().any(|words| {
+        args.len() >= words.len() && words.iter().zip(args).all(|(word, arg)| arg == word)
+    })
 }
 
 /// Pick the implementation for `args`. The kill switch wins, then a command that is not ported,
@@ -74,8 +74,8 @@ impl Mode {
 pub fn cli_mode(root: &std::path::Path) -> Mode {
     ob_config::load_root_layers(&root.join("config.yml"))
         .ok()
-        .and_then(|l| {
-            l.to_json()
+        .and_then(|line| {
+            line.to_json()
                 .get("rust")?
                 .get("cli")?
                 .as_str()
@@ -101,14 +101,14 @@ pub const WORK: &[Ported] = ob_work::ROUTES;
 
 /// The `rust.cli` mode: `over` (from [`CLI_MODE_VAR`]) wins when it names a mode, else the root config's.
 pub fn effective_cli_mode(root: &std::path::Path, over: Option<&OsString>) -> Mode {
-    over.and_then(|v| v.to_str())
+    over.and_then(|value| value.to_str())
         .and_then(Mode::parse)
         .unwrap_or_else(|| cli_mode(root))
 }
 
 /// The program to run for the TypeScript CLI, from `OVERBRIDGE_TS` (an empty value counts as unset).
 pub fn ts_cli(var: Option<OsString>) -> OsString {
-    var.filter(|v| !v.is_empty())
+    var.filter(|value| !value.is_empty())
         .unwrap_or_else(|| OsString::from(DEFAULT_TS_CLI))
 }
 
@@ -119,7 +119,7 @@ pub fn is_mcp(args: &[OsString]) -> bool {
 
 /// Whether the kill switch is set: any non-empty value but `0`.
 pub fn kill_switch(var: Option<&OsString>) -> bool {
-    var.is_some_and(|v| !v.is_empty() && v != "0")
+    var.is_some_and(|value| !value.is_empty() && value != "0")
 }
 
 #[cfg(test)]
@@ -162,7 +162,7 @@ mod tests {
         let other = args(&["config", "set", "a", "b"]);
 
         assert_eq!(
-            [&status, &config, &repo, &other].map(|a| route(PORTED, Mode::On, false, a)),
+            [&status, &config, &repo, &other].map(|argv| route(PORTED, Mode::On, false, argv)),
             [Route::Rust, Route::Rust, Route::Rust, Route::TypeScript]
         );
     }
@@ -171,8 +171,8 @@ mod tests {
     fn the_cli_mode_comes_from_the_root_config() {
         let dir = tempfile::tempdir().unwrap();
         let mode = |text: Option<&str>| {
-            if let Some(t) = text {
-                std::fs::write(dir.path().join("config.yml"), t).unwrap();
+            if let Some(body) = text {
+                std::fs::write(dir.path().join("config.yml"), body).unwrap();
             }
             cli_mode(dir.path())
         };
@@ -196,7 +196,9 @@ mod tests {
             "version: 1\nrust:\n  cli: off\n",
         )
         .unwrap();
-        let over = |v: Option<&str>| effective_cli_mode(dir.path(), v.map(OsString::from).as_ref());
+        let over = |value: Option<&str>| {
+            effective_cli_mode(dir.path(), value.map(OsString::from).as_ref())
+        };
 
         assert_eq!(over(None), Mode::Off);
         assert_eq!(over(Some("on")), Mode::On);

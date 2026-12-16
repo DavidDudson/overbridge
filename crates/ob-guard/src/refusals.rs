@@ -19,19 +19,19 @@ pub(crate) fn waits_on_ci(calls: &[Invocation]) -> bool {
             .args
             .iter()
             .enumerate()
-            .filter(|(i, a)| {
-                let before = i
+            .filter(|(idx, arg)| {
+                let before = idx
                     .checked_sub(1)
-                    .and_then(|p| inv.args.get(p))
+                    .and_then(|path| inv.args.get(path))
                     .map(String::as_str);
 
-                !(matches!(a.as_str(), "-R" | "--repo")
+                !(matches!(arg.as_str(), "-R" | "--repo")
                     || matches!(before, Some("-R" | "--repo"))
-                    || a.starts_with("--repo="))
+                    || arg.starts_with("--repo="))
             })
-            .map(|(_, a)| a.as_str())
+            .map(|(_, arg)| arg.as_str())
             .collect();
-        let word = |i: usize| words.get(i).copied();
+        let word = |idx: usize| words.get(idx).copied();
         let ci_wait = matches!(inv.program.as_str(), "overbridge" | "ws")
             && word(0) == Some("ci")
             && word(1) == Some("wait");
@@ -86,13 +86,13 @@ fn too_long(what: &str, text: &str) -> String {
 
 /// The value of the first `--flag value`, `--flag=value` or `-f value` among `args`.
 fn flag_value<'a>(args: &'a [String], long: &str, short: &str) -> Option<&'a str> {
-    args.iter().enumerate().find_map(|(i, a)| {
-        if a == long || a == short {
-            Some(args.get(i + 1).map(String::as_str))
-        } else if let Some(v) = a.strip_prefix(&format!("{long}=")) {
-            Some(Some(v))
-        } else if a.len() > short.len() && !a.starts_with("--") {
-            a.strip_prefix(short).map(Some)
+    args.iter().enumerate().find_map(|(idx, arg)| {
+        if arg == long || arg == short {
+            Some(args.get(idx + 1).map(String::as_str))
+        } else if let Some(value) = arg.strip_prefix(&format!("{long}=")) {
+            Some(Some(value))
+        } else if arg.len() > short.len() && !arg.starts_with("--") {
+            arg.strip_prefix(short).map(Some)
         } else {
             None
         }
@@ -113,16 +113,16 @@ pub(crate) fn title_refusal(calls: &[Invocation]) -> Option<String> {
             .then(|| flag_value(&inv.args, "--title", "-t"))
             .flatten()
             .map(first_line)
-            .filter(|t| t.encode_utf16().count() > TITLE_MAX_UTF16)
-            .map(|t| too_long("the PR title", t));
+            .filter(|text| text.encode_utf16().count() > TITLE_MAX_UTF16)
+            .map(|text| too_long("the PR title", text));
 
         title.or_else(|| {
-            (inv.program == "git" && inv.args.iter().any(|a| a == "commit"))
+            (inv.program == "git" && inv.args.iter().any(|arg| arg == "commit"))
                 .then(|| flag_value(&inv.args, "--message", "-m"))
                 .flatten()
                 .map(first_line)
-                .filter(|s| s.encode_utf16().count() > TITLE_MAX_UTF16)
-                .map(|s| too_long("the commit subject", s))
+                .filter(|str_val| str_val.encode_utf16().count() > TITLE_MAX_UTF16)
+                .map(|str_val| too_long("the commit subject", str_val))
         })
     })
 }
@@ -158,26 +158,26 @@ static DURATION: LazyLock<Regex> = LazyLock::new(|| re(r"^([\d.]+)([smhd]?)$", "
 fn sleep_args(view: &str) -> Vec<&str> {
     SLEEP
         .find_iter(view)
-        .filter_map(|m| group(&m, view, 1))
+        .filter_map(|found| group(&found, view, 1))
         .collect()
 }
 
 /// `sleep 1m 30`-style word lists summed in seconds; a word that is no duration adds nothing, an unparsable number makes the sum NaN as in JavaScript.
 fn sleep_seconds(args: &str) -> f64 {
     args.split(is_ws)
-        .filter(|w| !w.is_empty())
-        .map(|w| w.trim_matches(|c| c == '\'' || c == '"'))
-        .filter_map(|w| {
-            let m = DURATION.find(w)?;
-            let n: f64 = group(&m, w, 1)?.parse().unwrap_or(f64::NAN);
-            let unit = match group(&m, w, 2) {
+        .filter(|word| !word.is_empty())
+        .map(|word| word.trim_matches(|ch| ch == '\'' || ch == '"'))
+        .filter_map(|word| {
+            let found = DURATION.find(word)?;
+            let name: f64 = group(&found, word, 1)?.parse().unwrap_or(f64::NAN);
+            let unit = match group(&found, word, 2) {
                 Some("m") => 60.0,
                 Some("h") => 3600.0,
                 Some("d") => 86400.0,
                 _ => 1.0,
             };
 
-            Some(n * unit)
+            Some(name * unit)
         })
         .sum()
 }
@@ -186,11 +186,11 @@ fn longest_sleep(view: &str) -> f64 {
     sleep_args(view)
         .into_iter()
         .map(sleep_seconds)
-        .fold(0.0, |a, x| {
-            if a.is_nan() || x.is_nan() {
+        .fold(0.0, |arg, elem| {
+            if arg.is_nan() || elem.is_nan() {
                 f64::NAN
             } else {
-                a.max(x)
+                arg.max(elem)
             }
         })
 }

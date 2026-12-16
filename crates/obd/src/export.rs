@@ -76,15 +76,16 @@ impl Default for Intervals {
 
 /// Which export is due, or none.
 #[must_use]
-pub const fn due_export(o: &Due, i: &Intervals) -> Option<Mode> {
-    if o.now.saturating_sub(o.last_start_at) < i.min_ms {
+pub const fn due_export(item: &Due, index: &Intervals) -> Option<Mode> {
+    if item.now.saturating_sub(item.last_start_at) < index.min_ms {
         return None;
     }
-    if !o.gh_paused && o.now.saturating_sub(o.online_at) >= i.online_ms {
+    if !item.gh_paused && item.now.saturating_sub(item.online_at) >= index.online_ms {
         return Some(Mode::Online);
     }
-    let changed =
-        o.last_start_at == 0 || o.history_at > o.last_start_at || o.links_at > o.last_end_at;
+    let changed = item.last_start_at == 0
+        || item.history_at > item.last_start_at
+        || item.links_at > item.last_end_at;
     if changed { Some(Mode::Offline) } else { None }
 }
 
@@ -115,7 +116,7 @@ pub trait Run {
 /// Everything the exporter needs; the daemon's real ones are in `export_run`.
 pub trait Deps: Watch + Store + Run {}
 
-impl<T: Watch + Store + Run> Deps for T {}
+impl<Item: Watch + Store + Run> Deps for Item {}
 
 /// The counters `/status` shows.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -158,7 +159,7 @@ impl Exporter {
     }
 
     /// The status after one run. It is read again after the run, so an export by hand that finished during it is built on, not overwritten.
-    fn run_once<D: Deps>(&mut self, deps: &mut D, mode: Mode, started_at: u64) -> Status {
+    fn run_once<Data: Deps>(&mut self, deps: &mut Data, mode: Mode, started_at: u64) -> Status {
         let path = deps.path();
         match deps.run(mode) {
             Ok(lines) => {
@@ -193,7 +194,7 @@ impl Exporter {
     }
 
     /// Run an export if one is due; whether one ran.
-    pub fn tick<D: Deps>(&mut self, deps: &mut D) -> bool {
+    pub fn tick<Data: Deps>(&mut self, deps: &mut Data) -> bool {
         let now = deps.now();
         // what this daemon attempted; the status on disk may be newer, from an export run by hand
         let disk = deps.read_status();
@@ -204,7 +205,7 @@ impl Exporter {
             last_start_at: self
                 .attempted
                 .start
-                .max(disk.as_ref().map_or(0, |s| s.exported_at)),
+                .max(disk.as_ref().map_or(0, |text| text.exported_at)),
             last_end_at: self
                 .attempted
                 .end
@@ -212,7 +213,7 @@ impl Exporter {
             online_at: self
                 .attempted
                 .online
-                .max(disk.as_ref().map_or(0, |s| s.online_at)),
+                .max(disk.as_ref().map_or(0, |text| text.online_at)),
             gh_paused: deps.gh_paused(),
         };
         let Some(mode) = due_export(&due, &self.intervals) else {
@@ -231,8 +232,8 @@ impl Exporter {
         self.counters.last_ms = self.attempted.end.saturating_sub(now);
         self.counters.last_mode = Some(mode);
 
-        if let Err(e) = deps.write_status(&status) {
-            deps.log(&format!("stats export status not written: {e}"));
+        if let Err(err) = deps.write_status(&status) {
+            deps.log(&format!("stats export status not written: {err}"));
         }
         true
     }
@@ -245,36 +246,36 @@ mod tests {
     use rstest::rstest;
 
     const HOUR: u64 = 3_600_000;
-    const T: u64 = 1_760_000_000_000;
+    const NOW_MS: u64 = 1_760_000_000_000;
 
-    fn due(f: impl FnOnce(&mut Due)) -> Option<Mode> {
-        let mut o = Due {
-            now: T,
-            history_at: T - 500_000,
-            links_at: T - 500_000,
-            last_start_at: T - 200_000,
-            last_end_at: T - 190_000,
-            online_at: T - 1_000_000,
+    fn due(file: impl FnOnce(&mut Due)) -> Option<Mode> {
+        let mut item = Due {
+            now: NOW_MS,
+            history_at: NOW_MS - 500_000,
+            links_at: NOW_MS - 500_000,
+            last_start_at: NOW_MS - 200_000,
+            last_end_at: NOW_MS - 190_000,
+            online_at: NOW_MS - 1_000_000,
             gh_paused: false,
         };
-        f(&mut o);
-        due_export(&o, &Intervals::default())
+        file(&mut item);
+        due_export(&item, &Intervals::default())
     }
 
     #[rstest]
     #[case::nothing_changed(|_o: &mut Due| {}, None)]
-    #[case::the_first_run_reads_gh(|o: &mut Due| { o.last_start_at = 0; o.online_at = 0; }, Some(Mode::Online))]
-    #[case::the_first_run_while_paused_is_offline(|o: &mut Due| { o.last_start_at = 0; o.online_at = 0; o.gh_paused = true; }, Some(Mode::Offline))]
-    #[case::inside_the_minimum_nothing_runs(|o: &mut Due| { o.last_start_at = T - 59_999; o.history_at = T; }, None)]
-    #[case::at_the_minimum_a_change_runs(|o: &mut Due| { o.last_start_at = T - 60_000; o.history_at = T; }, Some(Mode::Offline))]
-    #[case::the_hour_makes_it_online(|o: &mut Due| { o.online_at = T - HOUR; }, Some(Mode::Online))]
-    #[case::just_under_the_hour_is_not(|o: &mut Due| { o.online_at = T - HOUR + 1; }, None)]
-    #[case::paused_waits_the_hour_out(|o: &mut Due| { o.online_at = T - 2 * HOUR; o.gh_paused = true; }, None)]
-    #[case::paused_still_exports_a_change_offline(|o: &mut Due| { o.online_at = T - 2 * HOUR; o.gh_paused = true; o.history_at = T - 1; }, Some(Mode::Offline))]
-    #[case::history_after_the_start(|o: &mut Due| { o.history_at = T - 199_999; }, Some(Mode::Offline))]
-    #[case::history_at_the_start_is_not_new(|o: &mut Due| { o.history_at = T - 200_000; }, None)]
-    #[case::links_after_the_end(|o: &mut Due| { o.links_at = T - 189_999; }, Some(Mode::Offline))]
-    #[case::links_at_the_end_are_the_exports_own(|o: &mut Due| { o.links_at = T - 190_000; }, None)]
+    #[case::the_first_run_reads_gh(|item: &mut Due| { item.last_start_at = 0; item.online_at = 0; }, Some(Mode::Online))]
+    #[case::the_first_run_while_paused_is_offline(|item: &mut Due| { item.last_start_at = 0; item.online_at = 0; item.gh_paused = true; }, Some(Mode::Offline))]
+    #[case::inside_the_minimum_nothing_runs(|item: &mut Due| { item.last_start_at = NOW_MS - 59_999; item.history_at = NOW_MS; }, None)]
+    #[case::at_the_minimum_a_change_runs(|item: &mut Due| { item.last_start_at = NOW_MS - 60_000; item.history_at = NOW_MS; }, Some(Mode::Offline))]
+    #[case::the_hour_makes_it_online(|item: &mut Due| { item.online_at = NOW_MS - HOUR; }, Some(Mode::Online))]
+    #[case::just_under_the_hour_is_not(|item: &mut Due| { item.online_at = NOW_MS - HOUR + 1; }, None)]
+    #[case::paused_waits_the_hour_out(|item: &mut Due| { item.online_at = NOW_MS - 2 * HOUR; item.gh_paused = true; }, None)]
+    #[case::paused_still_exports_a_change_offline(|item: &mut Due| { item.online_at = NOW_MS - 2 * HOUR; item.gh_paused = true; item.history_at = NOW_MS - 1; }, Some(Mode::Offline))]
+    #[case::history_after_the_start(|item: &mut Due| { item.history_at = NOW_MS - 199_999; }, Some(Mode::Offline))]
+    #[case::history_at_the_start_is_not_new(|item: &mut Due| { item.history_at = NOW_MS - 200_000; }, None)]
+    #[case::links_after_the_end(|item: &mut Due| { item.links_at = NOW_MS - 189_999; }, Some(Mode::Offline))]
+    #[case::links_at_the_end_are_the_exports_own(|item: &mut Due| { item.links_at = NOW_MS - 190_000; }, None)]
     fn which_export_is_due(#[case] edit: fn(&mut Due), #[case] want: Option<Mode>) {
         assert_eq!(due(edit), want);
     }
@@ -328,8 +329,8 @@ mod tests {
         fn run(&mut self, mode: Mode) -> Result<u64, String> {
             self.ran.push((self.clock, mode));
             self.clock += self.run_takes;
-            if let Some(s) = self.during_run.take() {
-                self.status = Some(s);
+            if let Some(text) = self.during_run.take() {
+                self.status = Some(text);
             }
             if self.results.is_empty() {
                 Ok(10)
@@ -361,38 +362,46 @@ mod tests {
         }
     }
 
-    fn summary(d: &Fake) -> Option<(u64, Mode, u64, u64)> {
-        d.status
-            .as_ref()
-            .map(|s| (s.exported_at, s.mode, s.online_at, s.duration_ms))
+    fn summary(item: &Fake) -> Option<(u64, Mode, u64, u64)> {
+        item.status.as_ref().map(|text| {
+            (
+                text.exported_at,
+                text.mode,
+                text.online_at,
+                text.duration_ms,
+            )
+        })
     }
 
     #[test]
     fn a_run_writes_the_status_and_the_next_tick_waits() {
         let mut ex = Exporter::default();
-        let mut d = Fake::new(T);
+        let mut item = Fake::new(NOW_MS);
 
-        assert!(ex.tick(&mut d));
-        assert_eq!(summary(&d), Some((T, Mode::Online, T, 2_000)));
-        assert_eq!(d.status.as_ref().map(|s| s.lines), Some(10));
+        assert!(ex.tick(&mut item));
+        assert_eq!(summary(&item), Some((NOW_MS, Mode::Online, NOW_MS, 2_000)));
+        assert_eq!(item.status.as_ref().map(|text| text.lines), Some(10));
 
-        d.clock = T + 15_000;
-        d.history_at = T + 14_000;
-        assert!(!ex.tick(&mut d), "a change inside the minute waits");
-        assert_eq!(d.ran, vec![(T, Mode::Online)]);
+        item.clock = NOW_MS + 15_000;
+        item.history_at = NOW_MS + 14_000;
+        assert!(!ex.tick(&mut item), "a change inside the minute waits");
+        assert_eq!(item.ran, vec![(NOW_MS, Mode::Online)]);
     }
 
     #[test]
     fn a_later_change_runs_offline_and_keeps_the_online_time() {
         let mut ex = Exporter::default();
-        let mut d = Fake::new(T);
-        assert!(ex.tick(&mut d));
+        let mut item = Fake::new(NOW_MS);
+        assert!(ex.tick(&mut item));
 
-        d.clock = T + 75_000;
-        d.history_at = T + 70_000;
-        assert!(ex.tick(&mut d));
+        item.clock = NOW_MS + 75_000;
+        item.history_at = NOW_MS + 70_000;
+        assert!(ex.tick(&mut item));
 
-        assert_eq!(summary(&d), Some((T + 75_000, Mode::Offline, T, 2_000)));
+        assert_eq!(
+            summary(&item),
+            Some((NOW_MS + 75_000, Mode::Offline, NOW_MS, 2_000))
+        );
         assert_eq!(ex.counters().runs, 2);
         assert_eq!(ex.counters().last_mode, Some(Mode::Offline));
         assert_eq!(ex.counters().last_ms, 2_000);
@@ -401,104 +410,110 @@ mod tests {
     #[test]
     fn a_failure_keeps_the_last_success_and_waits_out_the_interval() {
         let mut ex = Exporter::default();
-        let mut d = Fake::new(T);
-        assert!(ex.tick(&mut d));
+        let mut item = Fake::new(NOW_MS);
+        assert!(ex.tick(&mut item));
 
-        d.results.push(Err("gh exploded".to_owned()));
-        d.clock = T + 75_000;
-        d.history_at = T + 70_000;
-        assert!(ex.tick(&mut d));
+        item.results.push(Err("gh exploded".to_owned()));
+        item.clock = NOW_MS + 75_000;
+        item.history_at = NOW_MS + 70_000;
+        assert!(ex.tick(&mut item));
 
-        let s = d.status.clone().unwrap();
+        let text = item.status.clone().unwrap();
         assert_eq!(
-            (s.exported_at, s.error.as_deref(), s.failed_at),
-            (T, Some("gh exploded"), Some(T + 75_000))
+            (text.exported_at, text.error.as_deref(), text.failed_at),
+            (NOW_MS, Some("gh exploded"), Some(NOW_MS + 75_000))
         );
         assert_eq!(ex.counters().last_error.as_deref(), Some("gh exploded"));
         assert_eq!(
-            d.logs,
+            item.logs,
             vec!["stats export (offline) failed: gh exploded".to_owned()]
         );
 
-        d.clock = T + 100_000;
-        assert!(!ex.tick(&mut d), "the failed run counts as the last start");
+        item.clock = NOW_MS + 100_000;
+        assert!(
+            !ex.tick(&mut item),
+            "the failed run counts as the last start"
+        );
 
-        d.clock = T + 140_000;
-        d.history_at = T + 139_000;
-        assert!(ex.tick(&mut d));
+        item.clock = NOW_MS + 140_000;
+        item.history_at = NOW_MS + 139_000;
+        assert!(ex.tick(&mut item));
         assert_eq!(ex.counters().last_error, None);
-        assert_eq!(d.status.unwrap().error, None);
+        assert_eq!(item.status.unwrap().error, None);
     }
 
     #[test]
     fn a_failed_online_run_waits_the_hour_before_reading_gh_again() {
         let mut ex = Exporter::default();
-        let mut d = Fake::new(T);
-        d.results.push(Err("rate limited".to_owned()));
-        assert!(ex.tick(&mut d));
+        let mut item = Fake::new(NOW_MS);
+        item.results.push(Err("rate limited".to_owned()));
+        assert!(ex.tick(&mut item));
 
-        d.clock = T + 120_000;
-        d.history_at = T + 100_000;
-        assert!(ex.tick(&mut d));
+        item.clock = NOW_MS + 120_000;
+        item.history_at = NOW_MS + 100_000;
+        assert!(ex.tick(&mut item));
 
-        assert_eq!(d.ran, vec![(T, Mode::Online), (T + 120_000, Mode::Offline)]);
+        assert_eq!(
+            item.ran,
+            vec![(NOW_MS, Mode::Online), (NOW_MS + 120_000, Mode::Offline)]
+        );
     }
 
     #[test]
     fn an_export_by_hand_during_the_run_is_built_on_not_overwritten() {
         let mut ex = Exporter::default();
-        let mut d = Fake::new(T);
-        assert!(ex.tick(&mut d));
+        let mut item = Fake::new(NOW_MS);
+        assert!(ex.tick(&mut item));
 
-        d.clock = T + 75_000;
-        d.history_at = T + 70_000;
-        d.during_run = d.status.clone().map(|s| Status {
-            online_at: T + 76_000,
-            ..s
+        item.clock = NOW_MS + 75_000;
+        item.history_at = NOW_MS + 70_000;
+        item.during_run = item.status.clone().map(|text| Status {
+            online_at: NOW_MS + 76_000,
+            ..text
         });
-        assert!(ex.tick(&mut d));
+        assert!(ex.tick(&mut item));
 
         assert_eq!(
-            summary(&d),
-            Some((T + 75_000, Mode::Offline, T + 76_000, 2_000))
+            summary(&item),
+            Some((NOW_MS + 75_000, Mode::Offline, NOW_MS + 76_000, 2_000))
         );
     }
 
     #[test]
     fn a_status_written_by_hand_holds_the_schedule_off() {
         let mut ex = Exporter::default();
-        let mut d = Fake::new(T);
-        d.status = Some(Status {
-            v: 1,
-            path: d.path(),
-            exported_at: T - 10_000,
+        let mut item = Fake::new(NOW_MS);
+        item.status = Some(Status {
+            value: 1,
+            path: item.path(),
+            exported_at: NOW_MS - 10_000,
             mode: Mode::Online,
             lines: 3,
             duration_ms: 1_000,
-            online_at: T - 10_000,
+            online_at: NOW_MS - 10_000,
             error: None,
             failed_at: None,
         });
-        d.history_at = T - 5_000;
+        item.history_at = NOW_MS - 5_000;
 
-        assert!(!ex.tick(&mut d));
-        assert_eq!(d.ran, vec![]);
+        assert!(!ex.tick(&mut item));
+        assert_eq!(item.ran, vec![]);
     }
 
     #[test]
     fn a_status_that_cannot_be_written_is_logged_and_the_run_still_counts() {
         let mut ex = Exporter::default();
-        let mut d = Fake::new(T);
-        d.write_fails = true;
+        let mut item = Fake::new(NOW_MS);
+        item.write_fails = true;
 
-        assert!(ex.tick(&mut d));
+        assert!(ex.tick(&mut item));
         assert_eq!(ex.counters().runs, 1);
         assert_eq!(
-            d.logs,
+            item.logs,
             vec!["stats export status not written: disk full".to_owned()]
         );
         assert!(
-            !ex.tick(&mut d),
+            !ex.tick(&mut item),
             "the attempt is remembered without the file"
         );
     }

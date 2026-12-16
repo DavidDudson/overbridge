@@ -34,7 +34,7 @@ pub const ROOT_CONFIG_FILE: &str = "config.yml";
 /// # Errors
 /// [`ConfigError::Yaml`] when the text is not YAML a config can use.
 pub fn parse_yaml(text: &str, file: &str) -> Result<Json, ConfigError> {
-    js::parse_yaml(text).map_err(|e| match e {
+    js::parse_yaml(text).map_err(|err| match err {
         js::YamlFault::Invalid(why) => ConfigError::Yaml(format!("{file}: invalid YAML: {why}")),
         js::YamlFault::Quirk(why) => ConfigError::Defer(why.to_owned()),
     })
@@ -82,7 +82,7 @@ pub fn load_config_file(
 fn read_optional(path: &Path) -> Result<Option<String>, ConfigError> {
     match std::fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(ConfigError::Io(format!("{}: {e}", path.display()))),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(ConfigError::Io(format!("{}: {err}", path.display()))),
     }
 }

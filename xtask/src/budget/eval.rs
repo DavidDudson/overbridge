@@ -180,8 +180,13 @@ mod tests {
         Measured {
             unique_crates: crates,
             proc_macros: set(macros),
-            check: secs
-                .map(|runs| CheckTimes(runs.iter().map(|s| Duration::from_secs(*s)).collect())),
+            check: secs.map(|runs| {
+                CheckTimes(
+                    runs.iter()
+                        .map(|seconds| Duration::from_secs(*seconds))
+                        .collect(),
+                )
+            }),
         }
     }
 

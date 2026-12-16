@@ -26,21 +26,21 @@ fn cli(dir: &Path) -> Option<String> {
             .stderr(Stdio::null())
             .output()
             .ok()
-            .filter(|o| o.status.success())
+            .filter(|opts| opts.status.success())
     };
 
     run(&["read-tree", "HEAD"]);
     run(&["add", "-A", "--", "."])?;
 
-    run(&["write-tree"]).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+    run(&["write-tree"]).map(|opts| String::from_utf8_lossy(&opts.stdout).trim().to_owned())
 }
 
-fn time(runs: usize, mut f: impl FnMut() -> Option<String>) -> (f64, f64, Option<String>) {
+fn time(runs: usize, mut file: impl FnMut() -> Option<String>) -> (f64, f64, Option<String>) {
     let mut last = None;
     let mut ms: Vec<f64> = (0..runs)
         .map(|_| {
             let start = Instant::now();
-            last = f();
+            last = file();
 
             start.elapsed().as_secs_f64() * 1000.0
         })
@@ -56,8 +56,8 @@ fn main() -> Result<(), String> {
     let dir = args.next().ok_or("usage: snapshot <worktree> [runs]")?;
     let runs: usize = args
         .next()
-        .map_or(Ok(30), |r| r.parse())
-        .map_err(|e| format!("runs: {e}"))?;
+        .map_or(Ok(30), |rule| rule.parse())
+        .map_err(|err| format!("runs: {err}"))?;
     let dir = Path::new(&dir);
     let head = Options {
         seed: Seed::Head,

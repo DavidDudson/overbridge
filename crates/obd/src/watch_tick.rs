@@ -150,7 +150,7 @@ pub trait WatchRepos {
 /// What the watch does to a workspace.
 pub trait WatchActs {
     /// Whether `w` is being removed right now.
-    fn is_removing(&self, w: &WorkspaceState) -> bool;
+    fn is_removing(&self, item: &WorkspaceState) -> bool;
     /// Start removing `ws` as watched and idle; a refusal says why.
     fn remove(&mut self, ws: &str) -> Option<String>;
     /// Hand `prompt` to the entry's workspace: type it, reopen its agent, or recreate the workspace. Says what it did.
@@ -164,7 +164,7 @@ pub trait WatchActs {
 /// What one tick reads and does; tests fake every part.
 pub trait WatchPort: WatchStore + WatchPrs + WatchAgents + WatchRepos + WatchActs {}
 
-impl<T: WatchStore + WatchPrs + WatchAgents + WatchRepos + WatchActs> WatchPort for T {}
+impl<Item: WatchStore + WatchPrs + WatchAgents + WatchRepos + WatchActs> WatchPort for Item {}
 
 /// One task sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -197,8 +197,8 @@ pub struct WatchReport {
 }
 
 /// The agent of a workspace; Claude for a record with none.
-pub(crate) fn agent_of(w: &WorkspaceState) -> AgentKind {
-    w.agent.clone().unwrap_or(AgentKind::Claude)
+pub(crate) fn agent_of(item: &WorkspaceState) -> AgentKind {
+    item.agent.clone().unwrap_or(AgentKind::Claude)
 }
 
 fn iso_ms(ms: u64) -> String {
@@ -210,15 +210,17 @@ fn iso_ms(ms: u64) -> String {
 }
 
 /// A workspace the watch may act on: there, not being removed and not iceboxed (thaw brings that one back).
-fn actionable(port: &impl WatchPort, w: Option<&WorkspaceState>) -> bool {
-    w.is_some_and(|w| w.review.is_none() && !port.is_removing(w) && w.iceboxed.is_none())
+fn actionable(port: &impl WatchPort, item: Option<&WorkspaceState>) -> bool {
+    item.is_some_and(|item| {
+        item.review.is_none() && !port.is_removing(item) && item.iceboxed.is_none()
+    })
 }
 
 /// The open row of `slug#pr` in `read`, matched without case.
 pub(crate) fn row_of<'a>(read: &'a WatchRows, slug: &str, pr: u64) -> Option<&'a PrFacts> {
     read.rows
         .iter()
-        .find(|r| r.repo.eq_ignore_ascii_case(slug) && r.number == pr)
+        .find(|reply| reply.repo.eq_ignore_ascii_case(slug) && reply.number == pr)
 }
 
 /// A tick's gates: the default branches' red checks for its failing PRs (read once, shared with the nudges) and what holds a
@@ -238,14 +240,15 @@ pub struct Gates {
 
 impl Gates {
     fn of(port: &impl WatchPort, read: Option<&WatchRows>, config: &WatchConfig) -> Self {
-        let slugs: Vec<String> = read.map_or_else(Vec::new, |r| {
-            r.rows
+        let slugs: Vec<String> = read.map_or_else(Vec::new, |reply| {
+            reply
+                .rows
                 .iter()
-                .filter(|r| {
-                    r.ci.as_deref() == Some("failure")
-                        && r.failing.as_ref().is_some_and(|f| !f.is_empty())
+                .filter(|reply| {
+                    reply.ci.as_deref() == Some("failure")
+                        && reply.failing.as_ref().is_some_and(|file| !file.is_empty())
                 })
-                .map(|r| r.repo.clone())
+                .map(|reply| reply.repo.clone())
                 .collect::<BTreeSet<_>>()
                 .into_iter()
                 .collect()
@@ -274,7 +277,8 @@ impl Gates {
                 self.hold_hours,
             ),
             main_failing: if self.skip_main_red {
-                main_break_of(&self.red, &row.repo).map_or_else(Vec::new, |m| m.failing.clone())
+                main_break_of(&self.red, &row.repo)
+                    .map_or_else(Vec::new, |item| item.failing.clone())
             } else {
                 Vec::new()
             },
@@ -297,13 +301,13 @@ fn layer_of(state: &State, entry: &WatchEntry) -> Option<TaskLayer> {
     })
 }
 
-struct Tick<'a, P> {
-    p: &'a mut P,
+struct Tick<'a, Param> {
+    port: &'a mut Param,
     config: WatchConfig,
     report: WatchReport,
 }
 
-impl<P: WatchPort> Tick<'_, P> {
+impl<Param: WatchPort> Tick<'_, Param> {
     /// The task for `triggers` on `slug#pr`, with a digest of the held context bundle when it is of the head the trigger fired on
     /// and was read since the PR last changed (an older one would describe threads and failures that no longer apply).
     fn task_for(&self, triggers: &[Trigger], row: &PrFacts, layer: Option<&TaskLayer>) -> String {
@@ -311,7 +315,7 @@ impl<P: WatchPort> Tick<'_, P> {
             .head
             .as_deref()
             .and_then(|head| {
-                self.p
+                self.port
                     .context(&row.repo, row.number)
                     .map(|held| (head, held))
             })
@@ -320,14 +324,14 @@ impl<P: WatchPort> Tick<'_, P> {
                     && row
                         .updated_at
                         .as_deref()
-                        .is_none_or(|u| held.bundle.updated_at.as_str() >= u)
+                        .is_none_or(|unit| held.bundle.updated_at.as_str() >= unit)
             })
             .and_then(|(_, held)| {
                 digest_of(
                     DigestSource {
                         bundle: &held.bundle,
                         file: &held.file,
-                        age_ms: self.p.now().saturating_sub(held.bundle.built_at),
+                        age_ms: self.port.now().saturating_sub(held.bundle.built_at),
                     },
                     wants_of(triggers),
                 )
@@ -336,9 +340,9 @@ impl<P: WatchPort> Tick<'_, P> {
     }
 
     fn holds_entry(&self, state: &State, entry: &WatchEntry) -> bool {
-        holds_watched_branch(state, entry, &|repo, branch| self.p.layers(repo, branch))
+        holds_watched_branch(state, entry, &|repo, branch| self.port.layers(repo, branch))
             || self
-                .p
+                .port
                 .holder(&entry.repo, &entry.branch, entry.pr)
                 .map_or(true, |owner| owner.as_deref() == Some(entry.ws.as_str()))
     }
@@ -346,17 +350,17 @@ impl<P: WatchPort> Tick<'_, P> {
     /// Watch every claimed PR of each workspace that has finished with its PRs open since the watch first ran. Only a PR on the
     /// @prs list is taken: that list holds only your own PRs, so a PR someone else opened is never watched.
     fn enroll(&mut self, state: &State, read: &WatchRows) {
-        for (ws, w) in &state.workspaces {
-            if w.review.is_some()
-                || w.admin.is_some()
+        for (ws, item) in &state.workspaces {
+            if item.review.is_some()
+                || item.admin.is_some()
                 || is_orchestration_tab(ws)
-                || self.p.is_removing(w)
-                || w.iceboxed.is_some()
+                || self.port.is_removing(item)
+                || item.iceboxed.is_some()
             {
                 continue;
             }
-            for claim in watched_claims(w) {
-                self.enroll_claim(state, read, ws, w, &claim.repo, &claim.branch, claim.pr);
+            for claim in watched_claims(item) {
+                self.enroll_claim(state, read, ws, item, &claim.repo, &claim.branch, claim.pr);
             }
         }
     }
@@ -370,14 +374,14 @@ impl<P: WatchPort> Tick<'_, P> {
         state: &State,
         read: &WatchRows,
         ws: &str,
-        w: &WorkspaceState,
+        item: &WorkspaceState,
         repo: &str,
         branch: &str,
         pr: u64,
     ) {
-        let now = self.p.now();
-        let agent = self.p.agent(ws);
-        let Some(slug) = self.p.slug(repo) else {
+        let now = self.port.now();
+        let agent = self.port.agent(ws);
+        let Some(slug) = self.port.slug(repo) else {
             return;
         };
         if !stopped_since_watch(agent.at_ms, state.watch_since) || row_of(read, &slug, pr).is_none()
@@ -390,25 +394,25 @@ impl<P: WatchPort> Tick<'_, P> {
         if match_watch_key(state.unwatched.iter().flatten(), &slug, pr).is_some() {
             return;
         }
-        let old = state.watching.as_ref().and_then(|m| m.get(&key));
+        let old = state.watching.as_ref().and_then(|meta| meta.get(&key));
         if old.is_some_and(is_paused) {
             return;
         }
         let read_from = iso_ms(agent.turn_start_ms.or(agent.at_ms).unwrap_or(now));
         // already watched from this turn: no git read needed
-        if old.is_some_and(|o| {
-            o.ws == ws
-                && (o.noticed_at.as_str() >= read_from.as_str()
-                    || o.turn_started_at.as_deref().unwrap_or("") >= read_from.as_str())
+        if old.is_some_and(|other| {
+            other.ws == ws
+                && (other.noticed_at.as_str() >= read_from.as_str()
+                    || other.turn_started_at.as_deref().unwrap_or("") >= read_from.as_str())
         }) {
             return;
         }
-        let cache = self.p.cache(ws);
+        let cache = self.port.cache(ws);
         let facts = EnrollFacts {
             state: agent.state.as_ref(),
             pr_open: cache.prs_open == Some(true) && !cache.merged,
         };
-        if !should_watch(facts, || self.p.clean(ws)) {
+        if !should_watch(facts, || self.port.clean(ws)) {
             return;
         }
         let fresh = Fresh {
@@ -417,20 +421,20 @@ impl<P: WatchPort> Tick<'_, P> {
             branch: branch.to_owned(),
             pr,
             ws: ws.to_owned(),
-            title: cache.title.filter(|t| !t.is_empty()),
+            title: cache.title.filter(|time| !time.is_empty()),
             // the resolved kind, so a later change to the root default never respawns this conversation in another agent
-            agent: Some(agent_of(w)),
-            launch: w.launch.clone(),
+            agent: Some(agent_of(item)),
+            launch: item.launch.clone(),
         };
         let now_iso = iso_ms(now);
-        self.p.update(&mut |s| {
+        self.port.update(&mut |text| {
             let entry = enroll_entry(
-                s.watching.as_ref().and_then(|m| m.get(&key)),
+                text.watching.as_ref().and_then(|meta| meta.get(&key)),
                 &fresh,
                 &now_iso,
                 &read_from,
             );
-            s.watching
+            text.watching
                 .get_or_insert_with(BTreeMap::new)
                 .insert(key.clone(), entry);
         });
@@ -445,26 +449,27 @@ impl<P: WatchPort> Tick<'_, P> {
         pr: u64,
         branch: Option<&str>,
     ) -> Option<(String, WorkspaceState, String, String)> {
-        for (ws, w) in &state.workspaces {
+        for (ws, item) in &state.workspaces {
             // a workspace being removed still holds the branch until it is gone: fire waits for it, so no second one is made
-            if w.review.is_some() || is_orchestration_tab(ws) {
+            if item.review.is_some() || is_orchestration_tab(ws) {
                 continue;
             }
-            for (repo, c) in &w.repos {
-                let holds = c.pr == Some(pr)
-                    || branch.is_some_and(|b| {
-                        c.branch.as_deref().is_some_and(|cb| {
-                            cb == b || self.p.layers(repo, cb).iter().any(|l| l == b)
+            for (repo, elem) in &item.repos {
+                let holds = elem.pr == Some(pr)
+                    || branch.is_some_and(|right| {
+                        elem.branch.as_deref().is_some_and(|cb| {
+                            cb == right
+                                || self.port.layers(repo, cb).iter().any(|line| line == right)
                         })
                     });
-                if let Some(cb) = c.branch.as_deref().filter(|b| !b.is_empty())
+                if let Some(cb) = elem.branch.as_deref().filter(|right| !right.is_empty())
                     && holds
                     && self
-                        .p
+                        .port
                         .slug(repo)
-                        .is_some_and(|s| s.eq_ignore_ascii_case(slug))
+                        .is_some_and(|text| text.eq_ignore_ascii_case(slug))
                 {
-                    return Some((ws.clone(), w.clone(), repo.clone(), cb.to_owned()));
+                    return Some((ws.clone(), item.clone(), repo.clone(), cb.to_owned()));
                 }
             }
         }
@@ -474,11 +479,11 @@ impl<P: WatchPort> Tick<'_, P> {
     /// Watch every open PR on the @prs list that no entry holds, whatever its workspace does or its silence; a PR it cannot hold
     /// goes in the report with why.
     fn enroll_listed(&mut self, state: &State, read: &WatchRows) {
-        let now_iso = iso_ms(self.p.now());
-        for row in read.rows.iter().filter(|r| !r.merged) {
+        let now_iso = iso_ms(self.port.now());
+        for row in read.rows.iter().filter(|reply| !reply.merged) {
             let key = find_watch_key(state.watching.as_ref(), &row.repo, row.number)
                 .unwrap_or_else(|| watch_key(&row.repo, row.number));
-            if let Some(held) = state.watching.as_ref().and_then(|m| m.get(&key)) {
+            if let Some(held) = state.watching.as_ref().and_then(|meta| meta.get(&key)) {
                 if is_paused(held) {
                     self.report
                         .not_watched
@@ -504,7 +509,7 @@ impl<P: WatchPort> Tick<'_, P> {
                 ws,
                 title: Some(row.title.clone()),
                 agent: holder.map(agent_of),
-                launch: holder.and_then(|h| h.launch.clone()),
+                launch: holder.and_then(|headers| headers.launch.clone()),
                 since: now_iso.clone(),
                 noticed_at: now_iso.clone(),
                 fired: None,
@@ -519,36 +524,37 @@ impl<P: WatchPort> Tick<'_, P> {
                 paused: None,
                 extra: Extra::new(),
             };
-            let entry = if let Some((ws, w, repo, claimed)) =
+            let entry = if let Some((ws, item, repo, claimed)) =
                 self.claim_of(state, &row.repo, row.number, row.branch.as_deref())
             {
                 // a stack layer's PR keeps its own branch, so its entry follows that layer while the claim moves between layers
-                base(repo, row.branch.clone().unwrap_or(claimed), ws, Some(&w))
+                base(repo, row.branch.clone().unwrap_or(claimed), ws, Some(&item))
             } else {
-                let Some(repo) = self.p.repo_of(&row.repo) else {
+                let Some(repo) = self.port.repo_of(&row.repo) else {
                     self.report.not_watched.push((
                         key,
                         format!("{} is not registered (overbridge repo add), so no workspace can be made for it", row.repo),
                     ));
                     continue;
                 };
-                let Some(branch) = row.branch.clone().filter(|b| !b.is_empty()) else {
+                let Some(branch) = row.branch.clone().filter(|right| !right.is_empty()) else {
                     self.report.not_watched.push((
                         key,
                         "its head branch is not on the list yet; the next refresh reads it".into(),
                     ));
                     continue;
                 };
-                let owner = match self.p.holder(&repo, &branch, row.number) {
+                let owner = match self.port.holder(&repo, &branch, row.number) {
                     Ok(owner) => owner,
-                    Err(e) => {
-                        self.report
-                            .not_watched
-                            .push((key, format!("could not tell which workspace holds it: {e}")));
+                    Err(err) => {
+                        self.report.not_watched.push((
+                            key,
+                            format!("could not tell which workspace holds it: {err}"),
+                        ));
                         continue;
                     }
                 };
-                let held = owner.as_ref().and_then(|o| state.workspaces.get(o));
+                let held = owner.as_ref().and_then(|other| state.workspaces.get(other));
                 match (owner, held) {
                     (Some(owner), Some(held)) => base(repo, branch, owner, Some(held)),
                     _ => base(
@@ -560,11 +566,11 @@ impl<P: WatchPort> Tick<'_, P> {
                 }
             };
             let mut put = Some(entry);
-            self.p.update(&mut |s| {
-                if let Some(e) = put.take() {
-                    s.watching
+            self.port.update(&mut |text| {
+                if let Some(err) = put.take() {
+                    text.watching
                         .get_or_insert_with(BTreeMap::new)
-                        .insert(key.clone(), e);
+                        .insert(key.clone(), err);
                 }
             });
             self.report.enrolled.push(key);
@@ -576,7 +582,7 @@ impl<P: WatchPort> Tick<'_, P> {
         if entry.failure.is_some() {
             return false;
         }
-        let Some(row) = read.and_then(|r| row_of(r, &entry.slug, entry.pr)) else {
+        let Some(row) = read.and_then(|reply| row_of(reply, &entry.slug, entry.pr)) else {
             return false;
         };
         let armed = WatchEntry {
@@ -590,38 +596,38 @@ impl<P: WatchPort> Tick<'_, P> {
     /// Remove each watched workspace that has idled past `watch.idle-minutes` with nothing unsaved, unless it is in view or any
     /// of its PRs (a stack's layers, several claims) is paused, listed or has a trigger waiting. Each workspace is removed once.
     fn reap(&mut self, read: Option<&WatchRows>, gates: &Gates) {
-        let state = self.p.state();
+        let state = self.port.state();
         let mut by_workspace: BTreeMap<&str, Vec<&WatchEntry>> = BTreeMap::new();
-        for e in state.watching.iter().flat_map(BTreeMap::values) {
-            if self.holds_entry(&state, e) {
-                by_workspace.entry(e.ws.as_str()).or_default().push(e);
+        for err in state.watching.iter().flat_map(BTreeMap::values) {
+            if self.holds_entry(&state, err) {
+                by_workspace.entry(err.ws.as_str()).or_default().push(err);
             }
         }
         for (ws, entries) in by_workspace {
-            let w = state.workspaces.get(ws);
+            let item = state.workspaces.get(ws);
             // a trigger waiting on this tick goes to the workspace as it is, so removing it first would only make fire recreate it
-            if !actionable(&*self.p, w)
-                || self.p.focused().as_deref() == Some(ws)
-                || self.p.waits_on_checks(ws)
-                || entries.iter().any(|e| {
-                    is_paused(e) || e.listed == Some(true) || self.has_pending(e, read, gates)
+            if !actionable(&*self.port, item)
+                || self.port.focused().as_deref() == Some(ws)
+                || self.port.waits_on_checks(ws)
+                || entries.iter().any(|err| {
+                    is_paused(err) || err.listed == Some(true) || self.has_pending(err, read, gates)
                 })
             {
                 continue;
             }
-            let agent = self.p.agent(ws);
+            let agent = self.port.agent(ws);
             if !idle_expired(
                 agent.state.as_ref(),
                 agent.at_ms,
-                self.p.now(),
+                self.port.now(),
                 self.config.idle_minutes,
-            ) || self.p.open_proposals(ws) > 0
-                || !self.p.clean(ws)
+            ) || self.port.open_proposals(ws) > 0
+                || !self.port.clean(ws)
             {
                 continue;
             }
-            let refusal = self.p.remove(ws);
-            self.p.log(&refusal.clone().unwrap_or_else(|| {
+            let refusal = self.port.remove(ws);
+            self.port.log(&refusal.clone().unwrap_or_else(|| {
                 format!(
                     "removing {ws}: watched and idle for {}m",
                     self.config.idle_minutes
@@ -634,17 +640,17 @@ impl<P: WatchPort> Tick<'_, P> {
     }
 
     fn drop_key(&mut self, key: &str) {
-        self.p.update(&mut |s| {
-            if let Some(w) = s.watching.as_mut() {
-                w.remove(key);
+        self.port.update(&mut |text| {
+            if let Some(item) = text.watching.as_mut() {
+                item.remove(key);
             }
         });
         self.report.dropped.push(key.to_owned());
     }
 
     fn settle(&mut self, key: &str, next: &dyn Fn(&WatchEntry) -> WatchEntry) {
-        self.p.update(&mut |s| {
-            if let Some(current) = s.watching.as_mut().and_then(|m| m.get_mut(key)) {
+        self.port.update(&mut |text| {
+            if let Some(current) = text.watching.as_mut().and_then(|meta| meta.get_mut(key)) {
                 *current = next(current);
             }
         });
@@ -657,12 +663,12 @@ impl<P: WatchPort> Tick<'_, P> {
         reason = "one entry's whole decision reads top to bottom"
     )]
     fn fire(&mut self, read: Option<&WatchRows>, gates: &Gates) -> BTreeSet<String> {
-        let state = self.p.state();
+        let state = self.port.state();
         let mut respawns = 0;
         let mut messaged = BTreeSet::new();
         for (key, entry) in state.watching.iter().flatten() {
-            let w = state.workspaces.get(&entry.ws);
-            if w.is_some() && !self.holds_entry(&state, entry) {
+            let item = state.workspaces.get(&entry.ws);
+            if item.is_some() && !self.holds_entry(&state, entry) {
                 self.drop_key(key);
                 continue;
             }
@@ -675,9 +681,9 @@ impl<P: WatchPort> Tick<'_, P> {
                 continue;
             };
             if entry.seen != Some(true) {
-                self.settle(key, &|c| WatchEntry {
+                self.settle(key, &|elem| WatchEntry {
                     seen: Some(true),
-                    ..c.clone()
+                    ..elem.clone()
                 });
             }
             if is_paused(entry) {
@@ -686,9 +692,9 @@ impl<P: WatchPort> Tick<'_, P> {
             let rearmed = rearm_fired(entry.fired.as_ref(), row.ci.as_deref(), row.bot_threads);
             if rearmed.is_some() {
                 let (ci, threads) = (row.ci.clone(), row.bot_threads);
-                self.settle(key, &|c| WatchEntry {
+                self.settle(key, &|elem| WatchEntry {
                     fired: Some(
-                        rearm_fired(c.fired.as_ref(), ci.as_deref(), threads).unwrap_or_else(
+                        rearm_fired(elem.fired.as_ref(), ci.as_deref(), threads).unwrap_or_else(
                             || WatchFired {
                                 ci: None,
                                 conflict: None,
@@ -698,7 +704,7 @@ impl<P: WatchPort> Tick<'_, P> {
                             },
                         ),
                     ),
-                    ..c.clone()
+                    ..elem.clone()
                 });
             }
             let armed = WatchEntry {
@@ -706,7 +712,7 @@ impl<P: WatchPort> Tick<'_, P> {
                 ..entry.clone()
             };
             let triggers = triggers_for(&armed, row, &self.config.bots, &gates.of_row(row));
-            let now = self.p.now();
+            let now = self.port.now();
             // a pane the last fire opened may not be titled yet, so it counts as open until AGENT_START_GRACE_MS has passed
             let just_fired = entry
                 .fired_at
@@ -715,28 +721,28 @@ impl<P: WatchPort> Tick<'_, P> {
                 .is_some_and(|at| {
                     i128::from(now) - i128::from(at) < i128::from(AGENT_START_GRACE_MS)
                 });
-            let pane_open = just_fired || self.p.has_agent_pane(&entry.ws);
+            let pane_open = just_fired || self.port.has_agent_pane(&entry.ws);
             // a removed workspace comes back, an iceboxed or departing one waits, and a running or asking agent finishes first; one
             // with no agent pane has nothing to finish. One task per workspace per tick: a second PR's triggers stay armed for the
             // next tick, once the agent rests again
             if triggers.is_empty()
                 || messaged.contains(&entry.ws)
                 || retry_held(entry, now)
-                || w.is_some_and(|w| {
-                    !actionable(&*self.p, Some(w))
-                        || (pane_open && !is_resting(self.p.agent(&entry.ws).state.as_ref()))
+                || item.is_some_and(|item| {
+                    !actionable(&*self.port, Some(item))
+                        || (pane_open && !is_resting(self.port.agent(&entry.ws).state.as_ref()))
                 })
             {
                 continue;
             }
-            let owner = if w.is_some() {
+            let owner = if item.is_some() {
                 None
             } else {
-                match self.p.holder(&entry.repo, &entry.branch, entry.pr) {
+                match self.port.holder(&entry.repo, &entry.branch, entry.pr) {
                     Ok(owner) => owner,
-                    Err(e) => {
-                        self.p.log(&format!(
-                            "{key}: could not tell which workspace holds it: {e}"
+                    Err(err) => {
+                        self.port.log(&format!(
+                            "{key}: could not tell which workspace holds it: {err}"
                         ));
                         continue;
                     }
@@ -745,17 +751,17 @@ impl<P: WatchPort> Tick<'_, P> {
             // checkout refuses a PR another workspace holds, so recreating this one would fail on every retry
             if let Some(owner) = owner {
                 let moved = state.workspaces.get(&owner).map(agent_of);
-                self.settle(key, &|c| WatchEntry {
+                self.settle(key, &|elem| WatchEntry {
                     failure: None,
                     failed_at: None,
                     ws: owner.clone(),
                     agent: moved.clone(),
-                    ..c.clone()
+                    ..elem.clone()
                 });
                 continue;
             }
             // creating a workspace is costly: the rest wait for the next tick
-            if w.is_none() {
+            if item.is_none() {
                 if respawns >= MAX_RESPAWNS_PER_TICK {
                     continue;
                 }
@@ -763,20 +769,20 @@ impl<P: WatchPort> Tick<'_, P> {
             }
             let prompt = self.task_for(&triggers, row, layer_of(&state, entry).as_ref());
             let now_iso = iso_ms(now);
-            let outcome = match self.p.deliver(entry, &prompt) {
+            let outcome = match self.port.deliver(entry, &prompt) {
                 Ok(outcome) => {
-                    self.settle(key, &|c| mark_fired(c, &triggers, &now_iso));
+                    self.settle(key, &|elem| mark_fired(elem, &triggers, &now_iso));
                     outcome
                 }
                 Err(failure) => {
-                    self.settle(key, &|c| mark_failed(c, &failure, &now_iso));
+                    self.settle(key, &|elem| mark_failed(elem, &failure, &now_iso));
                     format!(
                         "failed: {failure}; retrying after {}m",
                         WATCH_RETRY_MS / 60_000
                     )
                 }
             };
-            self.p.log(&format!("{key}: {outcome}"));
+            self.port.log(&format!("{key}: {outcome}"));
             self.report.fired.push(Fired {
                 key: key.clone(),
                 prompt,
@@ -789,45 +795,45 @@ impl<P: WatchPort> Tick<'_, P> {
 }
 
 /// One watch tick: enroll finished workspaces, remove idle ones, then fire triggers from the @prs list.
-pub fn watch_tick<P: WatchPort>(port: &mut P) -> WatchReport {
+pub fn watch_tick<Param: WatchPort>(port: &mut Param) -> WatchReport {
     let config = port.config();
-    let mut t = Tick {
-        p: port,
+    let mut tick = Tick {
+        port,
         config,
         report: WatchReport::default(),
     };
-    if !t.config.enabled {
-        return t.report;
+    if !tick.config.enabled {
+        return tick.report;
     }
-    if t.p.state().watch_since.is_none() {
-        let since = t.p.now();
-        t.p.update(&mut |s| {
-            s.watch_since.get_or_insert(since);
+    if tick.port.state().watch_since.is_none() {
+        let since = tick.port.now();
+        tick.port.update(&mut |text| {
+            text.watch_since.get_or_insert(since);
         });
     }
-    let read = t.p.rows();
-    if let Some(r) = &read {
-        let state = t.p.state();
-        t.enroll(&state, r);
-        let state = t.p.state();
-        t.enroll_listed(&state, r);
+    let read = tick.port.rows();
+    if let Some(reply) = &read {
+        let state = tick.port.state();
+        tick.enroll(&state, reply);
+        let state = tick.port.state();
+        tick.enroll_listed(&state, reply);
     } else {
-        t.report.error = Some(
+        tick.report.error = Some(
             "the @prs list is older than 15 minutes or failed to refresh: nothing was read, so no PR was enrolled or checked".into(),
         );
     }
-    let gates = Gates::of(&*t.p, read.as_ref(), &t.config);
-    t.reap(read.as_ref(), &gates);
-    let messaged = t.fire(read.as_ref(), &gates);
-    if let Some(r) = &read {
+    let gates = Gates::of(&*tick.port, read.as_ref(), &tick.config);
+    tick.reap(read.as_ref(), &gates);
+    let messaged = tick.fire(read.as_ref(), &gates);
+    if let Some(reply) = &read {
         nudge_tick(
-            t.p,
-            r,
-            &t.config,
-            &mut t.report.nudge,
+            tick.port,
+            reply,
+            &tick.config,
+            &mut tick.report.nudge,
             &messaged,
             Some(&gates.red),
         );
     }
-    t.report
+    tick.report
 }

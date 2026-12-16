@@ -141,7 +141,7 @@ impl<'a> Scope<'a> {
         let readable = ctx
             .read_paths
             .iter()
-            .map(|p| expand_in(&ctx.home, &cwd, p))
+            .map(|path| expand_in(&ctx.home, &cwd, path))
             .collect();
 
         Self {
@@ -154,17 +154,17 @@ impl<'a> Scope<'a> {
         }
     }
 
-    pub(crate) fn expand_in(&self, dir: &Path, p: &str) -> PathBuf {
-        expand_in(&self.ctx.home, dir, p)
+    pub(crate) fn expand_in(&self, dir: &Path, path: &str) -> PathBuf {
+        expand_in(&self.ctx.home, dir, path)
     }
 
-    pub(crate) fn expand(&self, p: &str) -> PathBuf {
-        self.expand_in(&self.cwd, p)
+    pub(crate) fn expand(&self, path: &str) -> PathBuf {
+        self.expand_in(&self.cwd, path)
     }
 
     /// `p` as named, for a message: absolute but with no symlink followed.
-    fn named(&self, p: &str) -> PathBuf {
-        crate::paths::named_in(&self.ctx.home, &self.cwd, p)
+    fn named(&self, path: &str) -> PathBuf {
+        crate::paths::named_in(&self.ctx.home, &self.cwd, path)
     }
 
     /// The folder a Bash call runs in, resolved.
@@ -173,7 +173,9 @@ impl<'a> Scope<'a> {
     }
 
     fn in_tmp(&self, abs: &Path) -> bool {
-        self.tmp_path.as_deref().is_some_and(|t| is_inside(abs, t))
+        self.tmp_path
+            .as_deref()
+            .is_some_and(|tmp| is_inside(abs, tmp))
     }
 
     /// Under the root but outside this workspace; `read-paths` only ever relax reads, never writes.
@@ -223,8 +225,8 @@ pub fn check(input: &HookInput, ctx: &Ctx) -> Verdict {
 
     let mut paths: Vec<String> = PATH_KEYS
         .iter()
-        .filter_map(|k| string_field(ti, k))
-        .filter(|v| !v.is_empty())
+        .filter_map(|key| string_field(ti, key))
+        .filter(|value| !value.is_empty())
         .map(str::to_owned)
         .collect();
 
@@ -233,16 +235,17 @@ pub fn check(input: &HookInput, ctx: &Ctx) -> Verdict {
     }
 
     if tool == GLOB_TOOL
-        && let Some(pattern) = string_field(ti, "pattern").filter(|p| p.starts_with(['~', '/']))
+        && let Some(pattern) =
+            string_field(ti, "pattern").filter(|path| path.starts_with(['~', '/']))
     {
         paths.push(pattern.to_owned());
     }
 
     let ws_path = &scope.ws_path;
 
-    for p in &paths {
-        let abs = scope.expand(p);
-        let named = scope.named(p);
+    for path in &paths {
+        let abs = scope.expand(path);
+        let named = scope.named(path);
         let abs_text = named.display();
 
         if is_write {
@@ -315,32 +318,32 @@ mod tests {
             "AskUserQuestion",
             &json!({ "questions": [{ "question": "Which database?" }] }),
         );
-        let mut c = ctx(Path::new("/w"));
+        let mut ch = ctx(Path::new("/w"));
 
-        assert_eq!(check(&ask, &c), Verdict::Allow);
+        assert_eq!(check(&ask, &ch), Verdict::Allow);
 
-        c.ship_ask = true;
+        ch.ship_ask = true;
 
         assert_eq!(
-            check(&ask, &c),
+            check(&ask, &ch),
             Verdict::Block(crate::ship_ask::SHIP_ASK_REASON.to_owned())
         );
-        assert_eq!(check(&other, &c), Verdict::Allow);
+        assert_eq!(check(&other, &ch), Verdict::Allow);
     }
 
     #[test]
     fn an_unreadable_agy_call_blocks_with_its_reason() {
-        let c = ctx(Path::new("/w"));
+        let ch = ctx(Path::new("/w"));
 
         assert_eq!(
             check(
                 &call("AgyUnreadable", &json!({ "reason": "cannot parse" })),
-                &c
+                &ch
             ),
             Verdict::Block("cannot parse".into())
         );
         assert_eq!(
-            check(&call("AgyUnreadable", &json!({})), &c),
+            check(&call("AgyUnreadable", &json!({})), &ch),
             Verdict::Block("overbridge cannot read this agy tool call".into())
         );
     }
@@ -358,20 +361,20 @@ mod tests {
 
     #[test]
     fn read_paths_relax_reads_and_never_writes() {
-        let mut c = ctx(Path::new("/w"));
-        c.read_paths = vec!["/w/shared".into(), "~/notes".into()];
+        let mut ch = ctx(Path::new("/w"));
+        ch.read_paths = vec!["/w/shared".into(), "~/notes".into()];
 
         assert_eq!(
             check(
                 &call("Read", &json!({ "file_path": "/w/shared/doc.md" })),
-                &c
+                &ch
             ),
             Verdict::Allow
         );
         assert_eq!(
             check(
                 &call("Write", &json!({ "file_path": "/w/shared/doc.md" })),
-                &c
+                &ch
             ),
             Verdict::Block("Write on /w/shared/doc.md is outside workspace ws1 (/w/ws1)".into())
         );
@@ -380,19 +383,19 @@ mod tests {
     #[test]
     fn the_root_config_reads_unless_switched_off_or_in_review() {
         let read = call("Read", &json!({ "file_path": "/w/config.yml" }));
-        let mut c = ctx(Path::new("/w"));
+        let mut ch = ctx(Path::new("/w"));
 
-        assert_eq!(check(&read, &c), Verdict::Allow);
+        assert_eq!(check(&read, &ch), Verdict::Allow);
 
-        c.read_root_config = Some(false);
+        ch.read_root_config = Some(false);
         let blocked = Verdict::Block(
             "/w/config.yml is outside workspace ws1; only /w/ws1 is accessible".into(),
         );
-        assert_eq!(check(&read, &c), blocked);
+        assert_eq!(check(&read, &ch), blocked);
 
-        c.read_root_config = None;
-        c.review = true;
-        assert_eq!(check(&read, &c), blocked);
+        ch.read_root_config = None;
+        ch.review = true;
+        assert_eq!(check(&read, &ch), blocked);
     }
 
     #[test]
@@ -411,7 +414,7 @@ mod tests {
 
     #[test]
     fn managed_config_folders_cannot_be_written() {
-        let c = ctx(Path::new("/w"));
+        let ch = ctx(Path::new("/w"));
 
         assert_eq!(
             check(
@@ -419,7 +422,7 @@ mod tests {
                     "Write",
                     &json!({ "file_path": "/w/ws1/.claude/settings.json" })
                 ),
-                &c
+                &ch
             ),
             Verdict::Block("workspace .claude config is managed by overbridge".into())
         );
@@ -429,7 +432,7 @@ mod tests {
                     "MultiEdit",
                     &json!({ "file_path": "/w/ws1/.agents/hooks.json" })
                 ),
-                &c
+                &ch
             ),
             Verdict::Block("workspace .agents config is managed by overbridge".into())
         );
@@ -439,7 +442,7 @@ mod tests {
                     "Read",
                     &json!({ "file_path": "/w/ws1/.claude/settings.json" })
                 ),
-                &c
+                &ch
             ),
             Verdict::Allow
         );
@@ -447,29 +450,29 @@ mod tests {
 
     #[test]
     fn every_path_a_call_names_counts() {
-        let c = ctx(Path::new("/w"));
+        let ch = ctx(Path::new("/w"));
         let outside =
             Verdict::Block("/w/ws2/a is outside workspace ws1; only /w/ws1 is accessible".into());
 
         assert_eq!(
             check(
                 &call("Grep", &json!({ "path": "/w/ws1", "paths": ["/w/ws2/a"] })),
-                &c
+                &ch
             ),
             outside
         );
         assert_eq!(
-            check(&call("Glob", &json!({ "pattern": "/w/ws2/a" })), &c),
+            check(&call("Glob", &json!({ "pattern": "/w/ws2/a" })), &ch),
             outside
         );
         assert_eq!(
-            check(&call("Glob", &json!({ "pattern": "**/*.ts" })), &c),
+            check(&call("Glob", &json!({ "pattern": "**/*.ts" })), &ch),
             Verdict::Allow
         );
         assert_eq!(
             check(
                 &call("NotebookEdit", &json!({ "notebook_path": "/w/ws2/a" })),
-                &c
+                &ch
             ),
             Verdict::Block("NotebookEdit on /w/ws2/a is outside workspace ws1 (/w/ws1)".into())
         );
@@ -482,23 +485,23 @@ mod tests {
         std::fs::create_dir_all(root.join("ws1")).unwrap();
         std::fs::create_dir_all(root.join("ws2")).unwrap();
         std::fs::create_dir_all(root.join(".overbridge/tmp")).unwrap();
-        let c = ctx(&root);
-        let write = |c: &Ctx| {
+        let ch = ctx(&root);
+        let write = |ch: &Ctx| {
             check(
                 &call(
                     "Write",
                     &json!({ "file_path": root.join(".overbridge/tmp/ws1/x.json") }),
                 ),
-                c,
+                ch,
             )
         };
 
-        assert_eq!(write(&c), Verdict::Allow);
+        assert_eq!(write(&ch), Verdict::Allow);
 
         std::os::unix::fs::symlink(root.join("ws2"), root.join(".overbridge/tmp/ws1")).unwrap();
 
         assert!(
-            matches!(write(&c), Verdict::Block(_)),
+            matches!(write(&ch), Verdict::Block(_)),
             "a scratch symlink to another workspace is not a grant"
         );
     }
@@ -511,8 +514,13 @@ mod tests {
         std::fs::create_dir_all(root.join("ws2")).unwrap();
         std::os::unix::fs::symlink(root.join("ws2"), root.join("ws1/escape")).unwrap();
         std::os::unix::fs::symlink("/nonexistent/target", root.join("ws1/dangling")).unwrap();
-        let c = ctx(&root);
-        let write = |p: &str| check(&call("Write", &json!({ "file_path": root.join(p) })), &c);
+        let ch = ctx(&root);
+        let write = |part: &str| {
+            check(
+                &call("Write", &json!({ "file_path": root.join(part) })),
+                &ch,
+            )
+        };
 
         assert!(matches!(write("ws1/escape/x"), Verdict::Block(_)), "escape");
         assert!(

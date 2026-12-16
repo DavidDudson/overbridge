@@ -8,10 +8,10 @@ use std::time::Instant;
 use ob_fs::{LockPolicy, MetaDir, ReadCache, SystemPace, append, update_json};
 use serde_json::{Value, json};
 
-fn arg(n: usize, default: u32) -> u32 {
+fn arg(index: usize, default: u32) -> u32 {
     std::env::args()
-        .nth(n)
-        .and_then(|a| a.parse().ok())
+        .nth(index)
+        .and_then(|value| value.parse().ok())
         .unwrap_or(default)
 }
 
@@ -39,8 +39,8 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let log = dir.path().join("bench.jsonl");
     let start = Instant::now();
-    for i in 0..appends {
-        append(&log, &[json!({"w": "rs", "i": i})])?;
+    for seq in 0..appends {
+        append(&log, &[json!({"w": "rs", "i": seq})])?;
     }
     let appends_ms = millis(start);
 

@@ -22,94 +22,109 @@ fn fixture() -> Value {
 }
 
 /// JSON numbers as f64, so `40` (TS) equals `40.0` (serde of an f64).
-fn norm(v: Value) -> Value {
-    match v {
-        Value::Number(n) => n
+fn norm(value: Value) -> Value {
+    match value {
+        Value::Number(num) => num
             .as_f64()
             .and_then(Number::from_f64)
             .map_or(Value::Null, Value::Number),
-        Value::Array(a) => Value::Array(a.into_iter().map(norm).collect()),
-        Value::Object(o) => Value::Object(o.into_iter().map(|(k, v)| (k, norm(v))).collect()),
+        Value::Array(args) => Value::Array(args.into_iter().map(norm).collect()),
+        Value::Object(obj) => Value::Object(
+            obj.into_iter()
+                .map(|(key, value)| (key, norm(value)))
+                .collect(),
+        ),
         other => other,
     }
 }
 
-fn val<T: Serialize>(v: &T) -> Value {
-    norm(serde_json::to_value(v).expect("serializes"))
+fn val<Item: Serialize>(value: &Item) -> Value {
+    norm(serde_json::to_value(value).expect("serializes"))
 }
 
-fn str_arg(args: &Value, i: usize) -> &str {
-    args[i].as_str().expect("string arg")
+fn str_arg(args: &Value, index: usize) -> &str {
+    args[index].as_str().expect("string arg")
 }
 
-fn cases(f: &Value, parser: &str) -> Vec<(Value, Value)> {
-    f["parsers"][parser]
+fn cases(fixture: &Value, parser: &str) -> Vec<(Value, Value)> {
+    fixture["parsers"][parser]
         .as_array()
         .expect("cases")
         .iter()
-        .map(|c| (c["args"].clone(), norm(c["out"].clone())))
+        .map(|case| (case["args"].clone(), norm(case["out"].clone())))
         .collect()
 }
 
 #[test]
 fn parsers_match_ts() {
-    let f = fixture();
+    let fixture = fixture();
     let run = |name: &str, each: &dyn Fn(&Value) -> Value| {
-        let list = cases(&f, name);
+        let list = cases(&fixture, name);
         assert!(!list.is_empty(), "{name} has cases");
         for (args, want) in list {
             assert_eq!(each(&args), want, "{name} {args}");
         }
     };
-    run("parseStat", &|a| {
+    run("parseStat", &|args| {
         val(&parse::parse_stat(
-            a[0].as_u64().expect("pid") as u32,
-            str_arg(a, 1),
+            args[0].as_u64().expect("pid") as u32,
+            str_arg(args, 1),
         ))
     });
-    run("parsePsLine", &|a| {
-        val(&parse::parse_ps_line(str_arg(a, 0)))
+    run("parsePsLine", &|args| {
+        val(&parse::parse_ps_line(str_arg(args, 0)))
     });
-    run("parseCpuTime", &|a| {
-        val(&parse::parse_cpu_time(str_arg(a, 0)))
+    run("parseCpuTime", &|args| {
+        val(&parse::parse_cpu_time(str_arg(args, 0)))
     });
-    run("parseGroupLine", &|a| {
-        val(&parse::parse_group_line(str_arg(a, 0)))
+    run("parseGroupLine", &|args| {
+        val(&parse::parse_group_line(str_arg(args, 0)))
     });
-    run("parseEnvPsLine", &|a| {
-        val(&parse::parse_env_ps_line(str_arg(a, 0), str_arg(a, 1)))
+    run("parseEnvPsLine", &|args| {
+        val(&parse::parse_env_ps_line(
+            str_arg(args, 0),
+            str_arg(args, 1),
+        ))
     });
-    run("parseInfoPsLine", &|a| {
-        val(&parse::parse_info_ps_line(str_arg(a, 0), &PROC_ENV_NAMES))
+    run("parseInfoPsLine", &|args| {
+        val(&parse::parse_info_ps_line(
+            str_arg(args, 0),
+            &PROC_ENV_NAMES,
+        ))
     });
-    run("withoutEnv", &|a| val(&parse::without_env(str_arg(a, 0))));
-    run("shortLabel", &|a| val(&usage::short_label(str_arg(a, 0))));
-    run("muxHostOf", &|a| {
-        let p: ProcInfo = serde_json::from_value(a[0].clone()).expect("proc");
-        val(&tree::mux_host_of(&p))
+    run("withoutEnv", &|args| {
+        val(&parse::without_env(str_arg(args, 0)))
+    });
+    run("shortLabel", &|args| {
+        val(&usage::short_label(str_arg(args, 0)))
+    });
+    run("muxHostOf", &|args| {
+        let proc: ProcInfo = serde_json::from_value(args[0].clone()).expect("proc");
+        val(&tree::mux_host_of(&proc))
     });
 }
 
-fn procs_of(v: &Value) -> Vec<ProcInfo> {
-    serde_json::from_value(v.clone()).expect("procs")
+fn procs_of(value: &Value) -> Vec<ProcInfo> {
+    serde_json::from_value(value.clone()).expect("procs")
 }
 
-fn opt_pid(v: &Value) -> Option<u32> {
-    v.as_u64().map(|n| u32::try_from(n).expect("pid"))
+fn opt_pid(value: &Value) -> Option<u32> {
+    value.as_u64().map(|num| u32::try_from(num).expect("pid"))
 }
 
-fn strings(v: &Value) -> HashSet<String> {
-    v.as_array()
+fn strings(value: &Value) -> HashSet<String> {
+    value
+        .as_array()
         .expect("array")
         .iter()
-        .map(|s| s.as_str().expect("string").to_owned())
+        .map(|text| text.as_str().expect("string").to_owned())
         .collect()
 }
 
 #[test]
 fn usage_snapshots_match_ts() {
-    let f = fixture();
-    let list = f["usage"].as_array().expect("usage cases");
+    let fixture = fixture();
+    let list = fixture["usage"].as_array().expect("usage cases");
     assert!(list.len() >= 5);
     for case in list {
         let input = &case["input"];
@@ -141,8 +156,8 @@ fn usage_snapshots_match_ts() {
 
 #[test]
 fn tree_reads_match_ts() {
-    let f = fixture();
-    for case in f["tree"].as_array().expect("tree cases") {
+    let fixture = fixture();
+    for case in fixture["tree"].as_array().expect("tree cases") {
         let input = &case["input"];
         let procs = procs_of(&input["procs"]);
         let root = input["root"].as_str().expect("root");
@@ -158,7 +173,7 @@ fn tree_reads_match_ts() {
 
         let owners: HashMap<String, String> = tree::workspace_owners(&procs)
             .into_iter()
-            .map(|(p, w)| (p.to_string(), w))
+            .map(|(proc, workspace)| (proc.to_string(), workspace))
             .collect();
         assert_eq!(val(&owners), norm(case["owners"].clone()), "owners {name}");
 
@@ -205,12 +220,12 @@ fn tree_reads_match_ts() {
 
 #[test]
 fn fixture_covers_the_interesting_groups() {
-    let f = fixture();
-    let names: HashSet<String> = f["usage"][0]["out"]["groups"]
+    let fixture = fixture();
+    let names: HashSet<String> = fixture["usage"][0]["out"]["groups"]
         .as_array()
         .expect("groups")
         .iter()
-        .map(|g| g["name"].as_str().expect("name").to_owned())
+        .map(|group| group["name"].as_str().expect("name").to_owned())
         .collect();
     for want in [
         "a",

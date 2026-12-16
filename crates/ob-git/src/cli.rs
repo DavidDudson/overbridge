@@ -56,7 +56,7 @@ impl CliGit {
     }
 
     fn run_ok(&self, wt: &Path, args: &[&str]) -> bool {
-        self.run_in(wt, args).is_some_and(|r| r.ok)
+        self.run_in(wt, args).is_some_and(|output| output.ok)
     }
 }
 
@@ -96,9 +96,9 @@ impl GitRead for CliGit {
         if !wt.exists() {
             return None;
         }
-        let r = self.run_in(wt, &["branch", "--show-current"])?;
+        let output = self.run_in(wt, &["branch", "--show-current"])?;
 
-        Some(r.text().to_owned()).filter(|b| !b.is_empty())
+        Some(output.text().to_owned()).filter(|branch| !branch.is_empty())
     }
 
     fn head(&self, wt: &Path) -> String {
@@ -109,7 +109,7 @@ impl GitRead for CliGit {
         self.current_branch(wt).unwrap_or_else(|| {
             let short = self
                 .run_in(wt, &["rev-parse", "--short", "HEAD"])
-                .map_or_default(|r| r.text().to_owned());
+                .map_or_default(|output| output.text().to_owned());
 
             format!("detached@{short}")
         })
@@ -119,17 +119,17 @@ impl GitRead for CliGit {
         if !wt.exists() {
             return None;
         }
-        let r = self.run_in(wt, &["rev-parse", "HEAD"])?;
+        let output = self.run_in(wt, &["rev-parse", "HEAD"])?;
 
-        Some(r.text().to_owned()).filter(|s| r.ok && !s.is_empty())
+        Some(output.text().to_owned()).filter(|sha| output.ok && !sha.is_empty())
     }
 
     fn head_time_ms(&self, wt: &Path) -> Option<i64> {
         if !wt.exists() {
             return None;
         }
-        let r = self.run_in(wt, &["log", "-1", "--format=%ct"])?;
-        let secs: i64 = r.text().parse().ok().filter(|_| r.ok)?;
+        let output = self.run_in(wt, &["log", "-1", "--format=%ct"])?;
+        let secs: i64 = output.text().parse().ok().filter(|_| output.ok)?;
 
         secs.checked_mul(1000)
     }
@@ -138,7 +138,7 @@ impl GitRead for CliGit {
         wt.exists()
             && self
                 .run_in(wt, &["status", "--porcelain"])
-                .is_some_and(|r| !r.text().is_empty())
+                .is_some_and(|output| !output.text().is_empty())
     }
 
     fn changed_files(&self, wt: &Path, max: usize) -> Vec<String> {
@@ -147,7 +147,7 @@ impl GitRead for CliGit {
         }
         let Some(out) = self
             .run_in(wt, &["status", "--porcelain", "--branch", "-z"])
-            .filter(|r| r.ok)
+            .filter(|output| output.ok)
         else {
             return Vec::new();
         };
@@ -182,7 +182,7 @@ impl GitRead for CliGit {
                 &["fetch", "--quiet", "origin", pr_head],
                 FETCH_TIMEOUT,
             )
-            .is_some_and(|r| r.ok);
+            .is_some_and(|output| output.ok);
 
             if !fetched {
                 return false;
@@ -198,7 +198,7 @@ impl GitRead for CliGit {
         }
         let Some(list) = self
             .run_in(wt, &["stash", "list", "--format=%gs"])
-            .filter(|r| r.ok)
+            .filter(|output| output.ok)
         else {
             return true;
         };
@@ -207,7 +207,7 @@ impl GitRead for CliGit {
             .iter()
             .flatten()
             .copied()
-            .filter(|b| !b.is_empty())
+            .filter(|branch| !branch.is_empty())
             .collect();
         names.push(current.as_deref().unwrap_or("(no branch)"));
 
@@ -220,7 +220,7 @@ impl GitRead for CliGit {
         }
 
         self.run_in(wt, &["rev-list", "--count", "HEAD", "--not", "--remotes"])
-            .is_none_or(|r| !r.ok || r.text() != "0")
+            .is_none_or(|output| !output.ok || output.text() != "0")
     }
 
     fn commits_past(&self, wt: &Path, reference: &str) -> Option<u32> {
@@ -228,19 +228,22 @@ impl GitRead for CliGit {
             return None;
         }
         let range = format!("{reference}..HEAD");
-        let r = self.run_in(wt, &["rev-list", "--count", &range])?;
+        let output = self.run_in(wt, &["rev-list", "--count", &range])?;
 
-        if !r.ok || r.text().is_empty() || !r.text().bytes().all(|b| b.is_ascii_digit()) {
+        if !output.ok
+            || output.text().is_empty()
+            || !output.text().bytes().all(|byte| byte.is_ascii_digit())
+        {
             return None;
         }
 
-        r.text().parse().ok()
+        output.text().parse().ok()
     }
 
-    fn merge_base(&self, wt: &Path, a: &str, b: &str) -> Option<String> {
-        let r = self.run_in(wt, &["merge-base", a, b])?;
+    fn merge_base(&self, wt: &Path, left: &str, right: &str) -> Option<String> {
+        let output = self.run_in(wt, &["merge-base", left, right])?;
 
-        Some(r.text().to_owned()).filter(|s| r.ok && !s.is_empty())
+        Some(output.text().to_owned()).filter(|sha| output.ok && !sha.is_empty())
     }
 
     fn numstat(&self, wt: &Path, base: &str, target: Option<&str>) -> Option<Numstat> {
@@ -276,20 +279,22 @@ fn diff_args<'a>(mode: &'a str, base: &'a str, target: Option<&'a str>) -> Vec<&
 
 fn is_rename_or_copy(rec: &str) -> bool {
     let mut chars = rec.chars();
-    let (x, y) = (chars.next(), chars.next());
+    let (first, second) = (chars.next(), chars.next());
 
-    matches!(x, Some('R' | 'C')) || matches!(y, Some('R' | 'C'))
+    matches!(first, Some('R' | 'C')) || matches!(second, Some('R' | 'C'))
 }
 
 /// Whether a `git stash list --format=%gs` line names one of `branches`.
 pub(crate) fn stash_mentions(list: &str, branches: &[&str]) -> bool {
     list.lines().any(|line| {
-        branches.iter().any(|b| {
-            line.strip_prefix("On ")
-                .is_some_and(|rest| rest.strip_prefix(*b).is_some_and(|r| r.starts_with(':')))
-                || line
-                    .strip_prefix("WIP on ")
-                    .is_some_and(|rest| rest.strip_prefix(*b).is_some_and(|r| r.starts_with(':')))
+        branches.iter().any(|branch| {
+            line.strip_prefix("On ").is_some_and(|rest| {
+                rest.strip_prefix(*branch)
+                    .is_some_and(|tail| tail.starts_with(':'))
+            }) || line.strip_prefix("WIP on ").is_some_and(|rest| {
+                rest.strip_prefix(*branch)
+                    .is_some_and(|tail| tail.starts_with(':'))
+            })
         })
     })
 }
@@ -301,7 +306,7 @@ impl GitWrite for CliGit {
             &["fetch", "--quiet", "--all", "--prune"],
             FETCH_TIMEOUT,
         )
-        .is_some_and(|r| r.ok)
+        .is_some_and(|output| output.ok)
     }
 
     fn switch_to(&self, wt: &Path, branch: &str, base: &str) -> bool {
@@ -342,19 +347,23 @@ impl GitWrite for CliGit {
     }
 
     fn add_worktree(&self, repo: &Path, path: &Path, commit_ish: &str) -> bool {
-        let Some(p) = path.to_str() else { return false };
+        let Some(path_str) = path.to_str() else {
+            return false;
+        };
 
-        self.run_ok(repo, &["worktree", "add", "--detach", p, commit_ish])
+        self.run_ok(repo, &["worktree", "add", "--detach", path_str, commit_ish])
     }
 
     fn remove_worktree(&self, repo: &Path, path: &Path, force: bool) -> bool {
-        let Some(p) = path.to_str() else { return false };
+        let Some(path_str) = path.to_str() else {
+            return false;
+        };
         let mut args = vec!["worktree", "remove"];
 
         if force {
             args.push("--force");
         }
-        args.push(p);
+        args.push(path_str);
 
         self.run_ok(repo, &args)
     }
@@ -369,6 +378,6 @@ impl GitWrite for CliGit {
             &["push", "--quiet", "origin", branch],
             FETCH_TIMEOUT,
         )
-        .is_some_and(|r| r.ok)
+        .is_some_and(|output| output.ok)
     }
 }

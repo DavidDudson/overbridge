@@ -53,7 +53,7 @@ pub fn view(all: &[(String, Vec<Record>)]) -> View {
     for (ws, records) in all {
         let by_call = contexts(records);
         for row in call_rows(ws, records) {
-            let Some(added) = by_call.get(row.id.as_str()).and_then(|c| c.added) else {
+            let Some(added) = by_call.get(row.id.as_str()).and_then(|ch| ch.added) else {
                 continue;
             };
             let key = if row.tool == "Bash" {
@@ -67,8 +67,8 @@ pub fn view(all: &[(String, Vec<Record>)]) -> View {
             } else {
                 row.tool
             };
-            let at = if let Some(i) = tools.iter().position(|t| t.key == key) {
-                i
+            let at = if let Some(idx) = tools.iter().position(|item| item.key == key) {
+                idx
             } else {
                 tools.push(Tool {
                     key,
@@ -78,45 +78,45 @@ pub fn view(all: &[(String, Vec<Record>)]) -> View {
                 });
                 tools.len().saturating_sub(1)
             };
-            if let Some(t) = tools.get_mut(at) {
-                t.calls += 1.0;
-                t.added += added;
-                t.max = t.max.max(added);
+            if let Some(item) = tools.get_mut(at) {
+                item.calls += 1.0;
+                item.added += added;
+                item.max = item.max.max(added);
             }
         }
-        for r in records {
-            let Record::Context(c) = r else { continue };
+        for rec in records {
+            let Record::Context(ch) = rec else { continue };
             turns.count += 1.0;
-            turns.peak = turns.peak.max(c.end.unwrap_or(0.0));
-            if let Some(added) = c.added {
+            turns.peak = turns.peak.max(ch.end.unwrap_or(0.0));
+            if let Some(added) = ch.added {
                 turns.measured += 1.0;
                 turns.added += added;
                 turns.max = turns.max.max(added);
             }
-            for l in &c.loads {
-                let at = if let Some(i) = loads
+            for line in &ch.loads {
+                let at = if let Some(idx) = loads
                     .iter()
-                    .position(|x| x.kind == l.kind && x.src == l.src)
+                    .position(|elem| elem.kind == line.kind && elem.src == line.src)
                 {
-                    i
+                    idx
                 } else {
                     loads.push(Load {
-                        kind: l.kind.clone(),
-                        src: l.src.clone(),
+                        kind: line.kind.clone(),
+                        src: line.src.clone(),
                         loads: 0.0,
                         tokens: 0.0,
                     });
                     loads.len().saturating_sub(1)
                 };
-                if let Some(x) = loads.get_mut(at) {
-                    x.loads += 1.0;
-                    x.tokens += l.tokens;
+                if let Some(elem) = loads.get_mut(at) {
+                    elem.loads += 1.0;
+                    elem.tokens += line.tokens;
                 }
             }
         }
     }
-    tools.sort_by(|a, b| b.added.total_cmp(&a.added));
-    loads.sort_by(|a, b| b.tokens.total_cmp(&a.tokens));
+    tools.sort_by(|first, second| second.added.total_cmp(&first.added));
+    loads.sort_by(|first, second| second.tokens.total_cmp(&first.tokens));
     View {
         tools,
         loads,
@@ -128,21 +128,21 @@ impl View {
     /// The view as the JSON the TypeScript command prints.
     #[must_use]
     pub fn to_json(&self) -> Value {
-        let tools = self.tools.iter().map(|t| {
-            let mut m = Map::new();
-            m.insert("key".to_owned(), Value::String(t.key.clone()));
-            m.insert("calls".to_owned(), num(t.calls));
-            m.insert("added".to_owned(), num(t.added));
-            m.insert("max".to_owned(), num(t.max));
-            Value::Object(m)
+        let tools = self.tools.iter().map(|item| {
+            let mut meta = Map::new();
+            meta.insert("key".to_owned(), Value::String(item.key.clone()));
+            meta.insert("calls".to_owned(), num(item.calls));
+            meta.insert("added".to_owned(), num(item.added));
+            meta.insert("max".to_owned(), num(item.max));
+            Value::Object(meta)
         });
-        let loads = self.loads.iter().map(|l| {
-            let mut m = Map::new();
-            m.insert("kind".to_owned(), Value::String(l.kind.clone()));
-            m.insert("src".to_owned(), Value::String(l.src.clone()));
-            m.insert("loads".to_owned(), num(l.loads));
-            m.insert("tokens".to_owned(), num(l.tokens));
-            Value::Object(m)
+        let loads = self.loads.iter().map(|line| {
+            let mut meta = Map::new();
+            meta.insert("kind".to_owned(), Value::String(line.kind.clone()));
+            meta.insert("src".to_owned(), Value::String(line.src.clone()));
+            meta.insert("loads".to_owned(), num(line.loads));
+            meta.insert("tokens".to_owned(), num(line.tokens));
+            Value::Object(meta)
         });
         let mut turns = Map::new();
         turns.insert("turns".to_owned(), num(self.turns.count));
@@ -150,25 +150,25 @@ impl View {
         turns.insert("added".to_owned(), num(self.turns.added));
         turns.insert("max".to_owned(), num(self.turns.max));
         turns.insert("peak".to_owned(), num(self.turns.peak));
-        let mut m = Map::new();
-        m.insert("tools".to_owned(), Value::Array(tools.collect()));
-        m.insert("loads".to_owned(), Value::Array(loads.collect()));
-        m.insert("turns".to_owned(), Value::Object(turns));
-        Value::Object(m)
+        let mut meta = Map::new();
+        meta.insert("tools".to_owned(), Value::Array(tools.collect()));
+        meta.insert("loads".to_owned(), Value::Array(loads.collect()));
+        meta.insert("turns".to_owned(), Value::Object(turns));
+        Value::Object(meta)
     }
 
     /// `--by context` as text, at most `limit` lines of each list.
     #[must_use]
     pub fn lines(&self, limit: usize) -> Vec<String> {
-        let t = &self.turns;
-        if t.count <= 0.0 && self.tools.is_empty() {
+        let item = &self.turns;
+        if item.count <= 0.0 && self.tools.is_empty() {
             return vec!["no context recorded yet: it fills as turns stop".to_owned()];
         }
-        let growth = if t.measured > 0.0 {
+        let growth = if item.measured > 0.0 {
             format!(
                 ", growth per turn mean {}, largest {}",
-                token_text(Some(round_js(t.added / t.measured))),
-                token_text(Some(t.max))
+                token_text(Some(round_js(item.added / item.measured))),
+                token_text(Some(item.max))
             )
         } else {
             String::new()
@@ -176,8 +176,8 @@ impl View {
         let mut out = vec![
             format!(
                 "turns: {}, peak context {}{growth}",
-                js_str(t.count),
-                token_text(Some(t.peak))
+                js_str(item.count),
+                token_text(Some(item.peak))
             ),
             String::new(),
             "added by tool call (estimated):".to_owned(),
@@ -195,13 +195,13 @@ impl View {
         if !self.loads.is_empty() {
             out.push(String::new());
             out.push("loaded by source (estimated from the text):".to_owned());
-            for l in self.loads.iter().take(limit) {
+            for line in self.loads.iter().take(limit) {
                 out.push(format!(
                     "  {} {} {}× {}",
-                    pad_end(&l.kind, 8),
-                    pad_end(&cut(&l.src, 60), 60),
-                    pad_start(&js_str(l.loads), 4),
-                    pad_start(&token_text(Some(l.tokens)), 7),
+                    pad_end(&line.kind, 8),
+                    pad_end(&cut(&line.src, 60), 60),
+                    pad_start(&js_str(line.loads), 4),
+                    pad_start(&token_text(Some(line.tokens)), 7),
                 ));
             }
         }

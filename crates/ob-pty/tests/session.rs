@@ -23,8 +23,8 @@ fn start(fake: &FakePty) -> Arc<Session> {
 }
 
 /// Wait until the pump has taken everything emitted so far: a probe client sees the last chunk after it is in the scrollback.
-fn settle(s: &Session, fake: &support::Fake) {
-    let probe = s.attach();
+fn settle(session: &Session, fake: &support::Fake) {
+    let probe = session.attach();
     fake.emit(b"\0");
     while probe.events.recv().expect("event") != Event::Output(b"\0".to_vec()) {}
 }
@@ -32,16 +32,16 @@ fn settle(s: &Session, fake: &support::Fake) {
 #[test]
 fn reattach_replays_the_screen_then_streams() {
     let pty = FakePty::default();
-    let s = start(&pty);
+    let session = start(&pty);
     let fake = pty.take();
     fake.emit(b"abc");
-    settle(&s, &fake);
+    settle(&session, &fake);
 
-    let a = s.attach();
-    assert_eq!(a.replay, b"abc\0".to_vec(), "screen so far");
+    let attached = session.attach();
+    assert_eq!(attached.replay, b"abc\0".to_vec(), "screen so far");
     fake.emit(b"def");
     assert_eq!(
-        a.events.recv().expect("event"),
+        attached.events.recv().expect("event"),
         Event::Output(b"def".to_vec()),
         "live output"
     );
@@ -50,15 +50,15 @@ fn reattach_replays_the_screen_then_streams() {
 #[test]
 fn session_survives_every_client_leaving() {
     let pty = FakePty::default();
-    let s = start(&pty);
+    let session = start(&pty);
     let fake = pty.take();
-    drop(s.attach());
+    drop(session.attach());
     fake.emit(b"while nobody watched");
-    settle(&s, &fake);
+    settle(&session, &fake);
 
-    assert!(s.running(), "still running with no client");
+    assert!(session.running(), "still running with no client");
     assert_eq!(
-        s.attach().replay,
+        session.attach().replay,
         b"while nobody watched\0".to_vec(),
         "output kept for the next client"
     );
@@ -67,10 +67,10 @@ fn session_survives_every_client_leaving() {
 #[test]
 fn exit_reaches_attached_and_late_clients() {
     let pty = FakePty::default();
-    let s = start(&pty);
+    let session = start(&pty);
     let mut fake = pty.take();
     fake.emit(b"bye");
-    let live = s.attach();
+    let live = session.attach();
     fake.finish(3);
 
     let done = ExitInfo {
@@ -82,7 +82,7 @@ fn exit_reaches_attached_and_late_clients() {
         Some(Event::Exit(done.clone())),
         "attached client"
     );
-    let late = s.attach();
+    let late = session.attach();
     assert_eq!(late.replay, b"bye".to_vec(), "late replay");
     assert_eq!(
         late.events.recv().expect("event"),
@@ -90,7 +90,7 @@ fn exit_reaches_attached_and_late_clients() {
         "late client sees the exit"
     );
     assert!(
-        matches!(s.write(b"x"), Err(PtyError::Ended)),
+        matches!(session.write(b"x"), Err(PtyError::Ended)),
         "no input after exit"
     );
 }
@@ -98,15 +98,16 @@ fn exit_reaches_attached_and_late_clients() {
 #[test]
 fn input_resize_and_signals_reach_the_child() {
     let pty = FakePty::default();
-    let s = start(&pty);
+    let session = start(&pty);
     let fake = pty.take();
-    s.write(b"ls\r").expect("write");
-    s.resize(Size {
-        rows: 50,
-        cols: 120,
-    })
-    .expect("resize");
-    s.signal(Signal::Term).expect("signal");
+    session.write(b"ls\r").expect("write");
+    session
+        .resize(Size {
+            rows: 50,
+            cols: 120,
+        })
+        .expect("resize");
+    session.signal(Signal::Term).expect("signal");
 
     assert_eq!(
         *fake.written.lock().expect("lock"),
@@ -131,15 +132,15 @@ fn input_resize_and_signals_reach_the_child() {
 #[test]
 fn a_client_that_stops_reading_is_dropped_not_waited_for() {
     let pty = FakePty::default();
-    let s = start(&pty);
+    let session = start(&pty);
     let fake = pty.take();
-    let slow = s.attach();
+    let slow = session.attach();
     for _ in 0..300 {
         fake.emit(b"x");
     }
     // The pump runs on its own thread: wait until it has taken all 300 chunks. A probe client like `settle` uses would
     // itself overflow its 256-chunk queue if it attached while most of them were still pending.
-    while s.attach().replay.len() < 300 {
+    while session.attach().replay.len() < 300 {
         std::thread::yield_now();
     }
 
@@ -148,7 +149,7 @@ fn a_client_that_stops_reading_is_dropped_not_waited_for() {
         256,
         "queue held 256 chunks, then the client was cut"
     );
-    assert!(s.running(), "the session itself carries on");
+    assert!(session.running(), "the session itself carries on");
 }
 
 #[test]
@@ -182,9 +183,9 @@ fn host_refuses_a_running_name_and_replaces_an_ended_one() {
 #[test]
 fn a_descendant_holding_the_terminal_does_not_keep_the_session_running() {
     let pty = FakePty::default();
-    let s = start(&pty);
+    let session = start(&pty);
     let fake = pty.take();
-    let live = s.attach();
+    let live = session.attach();
     fake.exit_leaving_stream_open(7);
 
     let done = ExitInfo {
@@ -197,7 +198,7 @@ fn a_descendant_holding_the_terminal_does_not_keep_the_session_running() {
         "exit reported with the stream still open"
     );
     assert!(
-        !s.running(),
+        !session.running(),
         "ended, so a supervisor may restart it and the host may reuse the name"
     );
 }

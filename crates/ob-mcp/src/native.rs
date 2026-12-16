@@ -20,8 +20,8 @@ pub const DEFAULT_NATIVE: &str = "history,status,config,repo";
 pub fn enabled(var: Option<&str>) -> Vec<String> {
     var.unwrap_or(DEFAULT_NATIVE)
         .split(',')
-        .map(|s| String::from(js::trim(s)))
-        .filter(|s| !s.is_empty())
+        .map(|string| String::from(js::trim(string)))
+        .filter(|string| !string.is_empty())
         .collect()
 }
 
@@ -64,7 +64,7 @@ impl NativeExec {
     }
 
     fn on(&self, command: &str) -> bool {
-        self.commands.iter().any(|c| c == command)
+        self.commands.iter().any(|ch| ch == command)
     }
 
     fn served(
@@ -211,7 +211,7 @@ mod tests {
 
         let root = dir.path().to_str().unwrap().to_owned();
         let env = Env::from_vars(
-            |k| (k == "OVERBRIDGE_ROOT").then(|| root.clone()),
+            |key| (key == "OVERBRIDGE_ROOT").then(|| root.clone()),
             dir.path().to_path_buf(),
         );
 

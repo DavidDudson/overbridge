@@ -68,24 +68,24 @@ fn want(file: &str) -> String {
 }
 
 /// What a command printed, with the fixture root named `<ROOT>` and the time zeroed.
-fn shown(w: &World, text: &str) -> String {
+fn shown(world: &World, text: &str) -> String {
     let at = regex_free_zero_at(text);
 
-    at.replace(w.root.to_str().unwrap(), "<ROOT>")
+    at.replace(world.root.to_str().unwrap(), "<ROOT>")
 }
 
 fn regex_free_zero_at(text: &str) -> String {
-    let Some(i) = text.find("\"at\":") else {
+    let Some(at) = text.find("\"at\":") else {
         return text.to_owned();
     };
-    let (head, rest) = text.split_at(i + 5);
+    let (head, rest) = text.split_at(at + 5);
     let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
 
     format!("{head}0{}", rest.get(digits..).unwrap_or_default())
 }
 
-fn printed(w: &World, args: &[&str]) -> String {
-    let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+fn printed(world: &World, args: &[&str]) -> String {
+    let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = {
         let mut io = Io {
@@ -95,13 +95,13 @@ fn printed(w: &World, args: &[&str]) -> String {
         };
 
         match args.as_slice() {
-            [p] if p == "prereqs" => prereqs(&w.host, &mut io),
-            [s, rest @ ..] if s == "skill" => {
+            [first] if first == "prereqs" => prereqs(&world.host, &mut io),
+            [first, rest @ ..] if first == "skill" => {
                 let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
 
-                begin(&w.env, &GitCli, &w.host, &rest, &mut io)
+                begin(&world.env, &GitCli, &world.host, &rest, &mut io)
             }
-            _ => run(&w.env, &args, &mut io),
+            _ => run(&world.env, &args, &mut io),
         }
     };
 
@@ -133,20 +133,27 @@ const CASES: &[(&[&str], &str)] = &[
 #[test]
 fn commands_print_what_typescript_prints() {
     for (args, file) in CASES {
-        let w = world();
+        let world = world();
 
-        assert_eq!(shown(&w, &printed(&w, args)), want(file), "{args:?}");
+        assert_eq!(
+            shown(&world, &printed(&world, args)),
+            want(file),
+            "{args:?}"
+        );
     }
 }
 
 #[test]
 fn phase_writes_what_typescript_writes() {
-    let w = world();
+    let world = world();
 
-    assert_eq!(printed(&w, &["phase", "implement", "--stack", "2/3"]), "");
-    let file = std::fs::read_to_string(w.root.join(".overbridge/phase/w.json")).unwrap();
+    assert_eq!(
+        printed(&world, &["phase", "implement", "--stack", "2/3"]),
+        ""
+    );
+    let file = std::fs::read_to_string(world.root.join(".overbridge/phase/w.json")).unwrap();
 
-    assert_eq!(shown(&w, &file), want("phase-implement.txt"));
+    assert_eq!(shown(&world, &file), want("phase-implement.txt"));
 }
 
 /// A route added without a golden case would answer natively unchecked against TypeScript.
@@ -159,7 +166,7 @@ fn every_route_has_a_golden_case() {
         .collect();
     let missing: Vec<&&[&str]> = ROUTES
         .iter()
-        .filter(|words| !words.iter().all(|w| cased.contains(w)))
+        .filter(|words| !words.iter().all(|world| cased.contains(world)))
         .collect();
 
     assert_eq!(missing, Vec::<&&[&str]>::new());

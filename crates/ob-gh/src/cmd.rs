@@ -51,17 +51,19 @@ fn all_fields() -> Vec<String> {
         .iter()
         .chain(PR_ONLY_FIELDS.iter())
         .chain(std::iter::once(&"closedBy"))
-        .map(|s| (*s).to_owned())
+        .map(|text| (*text).to_owned())
         .collect()
 }
 
-fn is_slug(s: &str) -> bool {
-    let part = |p: &str| {
-        !p.is_empty()
-            && p.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+fn is_slug(text: &str) -> bool {
+    let part = |prefix: &str| {
+        !prefix.is_empty()
+            && prefix
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-'))
     };
-    s.split_once('/').is_some_and(|(o, n)| part(o) && part(n))
+    text.split_once('/')
+        .is_some_and(|(owner, number)| part(owner) && part(number))
 }
 
 /// A number as typed: `12`, `#12`, or `owner/name#12`.
@@ -71,13 +73,13 @@ fn is_slug(s: &str) -> bool {
 pub fn parse_ref(token: &str, repo: Option<&str>) -> Result<(String, u64), String> {
     let bad = || format!("'{token}' is not an issue or PR number");
     let (slug, rest) = match token.rsplit_once('#') {
-        Some((slug, n)) if !slug.is_empty() => (Some(slug), n),
-        Some((_, n)) => (None, n),
+        Some((slug, number)) if !slug.is_empty() => (Some(slug), number),
+        Some((_, number)) => (None, number),
         None => (None, token),
     };
-    if slug.is_some_and(|s| !is_slug(s))
+    if slug.is_some_and(|text| !is_slug(text))
         || rest.is_empty()
-        || !rest.bytes().all(|b| b.is_ascii_digit())
+        || !rest.bytes().all(|byte| byte.is_ascii_digit())
     {
         return Err(bad());
     }
@@ -102,15 +104,15 @@ pub fn group_refs(
     repo: Option<&str>,
 ) -> Result<Vec<(String, Vec<u64>)>, String> {
     let mut out: Vec<(String, Vec<u64>)> = Vec::new();
-    for t in tokens {
-        let (slug, n) = parse_ref(t, repo)?;
-        match out.iter_mut().find(|(r, _)| *r == slug) {
+    for text in tokens {
+        let (slug, number) = parse_ref(text, repo)?;
+        match out.iter_mut().find(|(repo_name, _)| *repo_name == slug) {
             Some((_, list)) => {
-                if !list.contains(&n) {
-                    list.push(n);
+                if !list.contains(&number) {
+                    list.push(number);
                 }
             }
-            None => out.push((slug, vec![n])),
+            None => out.push((slug, vec![number])),
         }
     }
     Ok(out)
@@ -118,29 +120,29 @@ pub fn group_refs(
 
 fn fields_of(raw: Option<&str>, fallback: &[&str], body: bool) -> Result<Vec<String>, String> {
     let mut list: Vec<String> = match raw {
-        None => fallback.iter().map(|s| (*s).to_owned()).collect(),
-        Some(r) => r
+        None => fallback.iter().map(|text| (*text).to_owned()).collect(),
+        Some(repo_name) => repo_name
             .split(',')
             .map(str::trim)
-            .filter(|f| !f.is_empty())
+            .filter(|field| !field.is_empty())
             .map(str::to_owned)
             .collect(),
     };
     let all = all_fields();
-    if let Some(bad) = list.iter().find(|f| !all.contains(f)) {
+    if let Some(bad) = list.iter().find(|field| !all.contains(field)) {
         return Err(format!("unknown field '{bad}'; fields: {}", all.join(", ")));
     }
-    if body && !list.iter().any(|f| f == "body") {
+    if body && !list.iter().any(|field| field == "body") {
         list.push("body".into());
     }
     Ok(list)
 }
 
-fn seen(r: &ItemRead) -> String {
-    match r.source {
+fn seen(item_read: &ItemRead) -> String {
+    match item_read.source {
         Source::Live => "live".into(),
-        Source::Cache => format!("cached {}", age_text(r.age_ms)),
-        Source::Stale => format!("cached {}, refreshing", age_text(r.age_ms)),
+        Source::Cache => format!("cached {}", age_text(item_read.age_ms)),
+        Source::Stale => format!("cached {}, refreshing", age_text(item_read.age_ms)),
     }
 }
 
@@ -160,16 +162,18 @@ pub fn render_items(
     if json {
         let rows: Vec<Value> = asked
             .iter()
-            .map(|n| match items.get(n) {
-                None => json!({ "number": n, "error": "not read" }),
-                Some(ItemRead { item: None, .. }) => json!({ "number": n, "error": "not found" }),
-                Some(r) => {
+            .map(|node| match items.get(node) {
+                None => json!({ "number": node, "error": "not read" }),
+                Some(ItemRead { item: None, .. }) => {
+                    json!({ "number": node, "error": "not found" })
+                }
+                Some(read) => {
                     let mut row = pick(
-                        r.item.as_ref().unwrap_or_else(|| unreachable_item()),
+                        read.item.as_ref().unwrap_or_else(|| unreachable_item()),
                         fields,
                     );
-                    row.insert("source".into(), json!(r.source));
-                    row.insert("ageSec".into(), json!((r.age_ms + 500) / 1000));
+                    row.insert("source".into(), json!(read.source));
+                    row.insert("ageSec".into(), json!((read.age_ms + 500) / 1000));
                     Value::Object(row)
                 }
             })
@@ -178,11 +182,11 @@ pub fn render_items(
     }
     asked
         .iter()
-        .map(|n| match items.get(n) {
-            None => format!("#{n} not read"),
-            Some(r) => match &r.item {
-                Some(item) => format!("{}  ({})", item_line(item, state), seen(r)),
-                None => format!("#{n} not found  ({})", seen(r)),
+        .map(|node| match items.get(node) {
+            None => format!("#{node} not read"),
+            Some(read) => match &read.item {
+                Some(item) => format!("{}  ({})", item_line(item, state), seen(read)),
+                None => format!("#{node} not found  ({})", seen(read)),
             },
         })
         .collect()
@@ -230,9 +234,9 @@ fn list_lines(
     if as_json {
         let rows: Vec<Value> = items
             .iter()
-            .map(|i| {
-                let mut row = pick(i, fields);
-                row.insert("repo".into(), json!(i.repo));
+            .map(|index| {
+                let mut row = pick(index, fields);
+                row.insert("repo".into(), json!(index.repo));
                 Value::Object(row)
             })
             .collect();
@@ -240,11 +244,11 @@ fn list_lines(
     }
     let mut lines: Vec<String> = items
         .iter()
-        .map(|i| {
-            if i.repo.is_empty() {
-                item_line(i, false)
+        .map(|index| {
+            if index.repo.is_empty() {
+                item_line(index, false)
             } else {
-                format!("{} {}", i.repo, item_line(i, false))
+                format!("{} {}", index.repo, item_line(index, false))
             }
         })
         .collect();
@@ -252,7 +256,9 @@ fn list_lines(
         format!("no matches  ({age})")
     } else {
         let more = match total {
-            Some(t) if t > items.len() as u64 => format!("; {t} match, showing {}", items.len()),
+            Some(text) if text > items.len() as u64 => {
+                format!("; {text} match, showing {}", items.len())
+            }
             _ => String::new(),
         };
         format!("({age}{more})")
@@ -275,17 +281,17 @@ struct Flags {
 }
 
 fn parse_flags(args: &[String]) -> Result<(Flags, Vec<String>), String> {
-    let mut f = Flags::default();
+    let mut flags = Flags::default();
     let mut positionals = Vec::new();
     let mut it = args.iter();
     let usage = |msg: String| format!("{msg}\n{GH_USAGE}");
     while let Some(arg) = it.next() {
-        let Some(flag) = arg.strip_prefix("--").filter(|s| !s.is_empty()) else {
+        let Some(flag) = arg.strip_prefix("--").filter(|text| !text.is_empty()) else {
             positionals.push(arg.clone());
             continue;
         };
         let (name, inline) = match flag.split_once('=') {
-            Some((n, v)) => (n, Some(v.to_owned())),
+            Some((name, value)) => (name, Some(value.to_owned())),
             None => (flag, None),
         };
         match name {
@@ -296,41 +302,41 @@ fn parse_flags(args: &[String]) -> Result<(Flags, Vec<String>), String> {
                     )));
                 }
                 match name {
-                    "body" => f.body = true,
-                    "json" => f.json = true,
-                    _ => f.fresh = true,
+                    "body" => flags.body = true,
+                    "json" => flags.json = true,
+                    _ => flags.fresh = true,
                 }
             }
             "repo" | "fields" | "head" | "search" | "state" | "type" | "limit" => {
                 let value = match inline {
-                    Some(v) => v,
+                    Some(value) => value,
                     None => it.next().cloned().ok_or_else(|| {
                         usage(format!("Option '--{name} <value>' argument missing"))
                     })?,
                 };
                 match name {
-                    "repo" => f.repo = Some(value),
-                    "fields" => f.fields = Some(value),
-                    "head" => f.head.push(value),
-                    "search" => f.search = Some(value),
-                    "state" => f.state = Some(value),
-                    "type" => f.kind = Some(value),
-                    _ => f.limit = Some(value),
+                    "repo" => flags.repo = Some(value),
+                    "fields" => flags.fields = Some(value),
+                    "head" => flags.head.push(value),
+                    "search" => flags.search = Some(value),
+                    "state" => flags.state = Some(value),
+                    "type" => flags.kind = Some(value),
+                    _ => flags.limit = Some(value),
                 }
             }
             _ => return Err(usage(format!("Unknown option '--{name}'"))),
         }
     }
-    Ok((f, positionals))
+    Ok((flags, positionals))
 }
 
-struct Run<'a, D: GhDeps> {
-    deps: &'a D,
+struct Run<'a, Deps: GhDeps> {
+    deps: &'a Deps,
     flags: Flags,
     repo: Option<String>,
 }
 
-impl<D: GhDeps> Run<'_, D> {
+impl<Deps: GhDeps> Run<'_, Deps> {
     #[expect(
         clippy::future_not_send,
         reason = "deps are the caller's and run on its thread"
@@ -367,13 +373,15 @@ impl<D: GhDeps> Run<'_, D> {
                 fields,
                 state,
             ));
-            if let Some(e) = &reply.error {
-                self.deps.err(&format!("overbridge gh: {e}"));
+            if let Some(error) = &reply.error {
+                self.deps.err(&format!("overbridge gh: {error}"));
             }
-            if numbers
-                .iter()
-                .any(|n| reply.items.as_ref().is_none_or(|i| !i.contains_key(n)))
-            {
+            if numbers.iter().any(|number| {
+                reply
+                    .items
+                    .as_ref()
+                    .is_none_or(|items| !items.contains_key(number))
+            }) {
                 failed = 1;
             }
         }
@@ -381,8 +389,8 @@ impl<D: GhDeps> Run<'_, D> {
         let text = if self.flags.json && replies.len() > 1 {
             let inner: Vec<&str> = lines
                 .iter()
-                .filter_map(|l| l.get(1..l.len().saturating_sub(1)))
-                .filter(|s| !s.is_empty())
+                .filter_map(|line| line.get(1..line.len().saturating_sub(1)))
+                .filter(|text| !text.is_empty())
                 .collect();
             format!("[{}]", inner.join(","))
         } else {
@@ -409,29 +417,29 @@ impl<D: GhDeps> Run<'_, D> {
     clippy::future_not_send,
     reason = "one flat flag parser; deps are the caller's and run on its thread"
 )]
-pub async fn gh_command<D: GhDeps>(args: &[String], deps: &D) -> Result<i32, String> {
+pub async fn gh_command<Deps: GhDeps>(args: &[String], deps: &Deps) -> Result<i32, String> {
     let Some((sub, rest)) = args.split_first() else {
         return Err(GH_USAGE.into());
     };
     let (flags, positionals) = parse_flags(rest)?;
     let limit = match flags.limit.as_deref() {
         None => 30,
-        Some(l) => l
+        Some(line) => line
             .parse::<usize>()
             .ok()
-            .filter(|n| *n > 0)
+            .filter(|number| *number > 0)
             .ok_or("--limit takes a positive number")?,
     };
     let repo = flags.repo.clone().or_else(|| deps.repo());
-    if let Some(r) = &flags.repo
-        && !is_slug(r)
+    if let Some(read) = &flags.repo
+        && !is_slug(read)
     {
         return Err(format!(
-            "--repo must be owner/name, got '{r}'; for example: overbridge gh issues 12 --repo acme/app"
+            "--repo must be owner/name, got '{read}'; for example: overbridge gh issues 12 --repo acme/app"
         ));
     }
     let run = Run { deps, flags, repo };
-    let f = &run.flags;
+    let flags = &run.flags;
     match sub.as_str() {
         "issues" | "items" | "view" => {
             if positionals.is_empty() {
@@ -440,7 +448,7 @@ pub async fn gh_command<D: GhDeps>(args: &[String], deps: &D) -> Result<i32, Str
             run.items(
                 &positionals,
                 Need::Meta,
-                &fields_of(f.fields.as_deref(), &DEFAULT_FIELDS, f.body)?,
+                &fields_of(flags.fields.as_deref(), &DEFAULT_FIELDS, flags.body)?,
                 false,
             )
             .await
@@ -464,37 +472,40 @@ pub async fn gh_command<D: GhDeps>(args: &[String], deps: &D) -> Result<i32, Str
                     repo: repo.clone(),
                     numbers: vec![*pr],
                     need: Need::State,
-                    fresh: f.fresh,
+                    fresh: flags.fresh,
                     body: false,
                     links: false,
                     heads: BTreeMap::from([(*pr, head.clone())]),
                 };
                 let reply = deps.ask(&req).await?;
-                let fields = fields_of(f.fields.as_deref(), &STATE_FIELDS, false)?;
+                let fields = fields_of(flags.fields.as_deref(), &STATE_FIELDS, false)?;
                 let empty = BTreeMap::new();
                 let lines = render_items(
                     &[*pr],
                     reply.items.as_ref().unwrap_or(&empty),
-                    f.json,
+                    flags.json,
                     &fields,
                     true,
                 );
                 deps.out(&format!("{}\n", lines.join("\n")));
-                if let Some(e) = &reply.error {
-                    deps.err(&format!("overbridge gh: {e}"));
+                if let Some(error) = &reply.error {
+                    deps.err(&format!("overbridge gh: {error}"));
                 }
                 return Ok(i32::from(
-                    reply.items.as_ref().is_none_or(|i| !i.contains_key(pr)),
+                    reply
+                        .items
+                        .as_ref()
+                        .is_none_or(|items| !items.contains_key(pr)),
                 ));
             }
             let tokens = match (&positionals[..], &claim) {
-                ([], Some(c)) => vec![format!("{}#{}", c.repo, c.pr)],
+                ([], Some(claim)) => vec![format!("{}#{}", claim.repo, claim.pr)],
                 _ => positionals.clone(),
             };
             run.items(
                 &tokens,
                 Need::State,
-                &fields_of(f.fields.as_deref(), &STATE_FIELDS, false)?,
+                &fields_of(flags.fields.as_deref(), &STATE_FIELDS, false)?,
                 true,
             )
             .await
@@ -504,12 +515,12 @@ pub async fn gh_command<D: GhDeps>(args: &[String], deps: &D) -> Result<i32, Str
                 return Err(GH_USAGE.into());
             }
             let mut lines = Vec::new();
-            for (r, numbers) in group_refs(&positionals, run.repo.as_deref())? {
+            for (repo_name, numbers) in group_refs(&positionals, run.repo.as_deref())? {
                 let req = GhRequest::Items {
-                    repo: r,
+                    repo: repo_name,
                     numbers: numbers.clone(),
                     need: Need::Meta,
-                    fresh: f.fresh,
+                    fresh: flags.fresh,
                     body: false,
                     links: true,
                     heads: BTreeMap::new(),
@@ -517,23 +528,23 @@ pub async fn gh_command<D: GhDeps>(args: &[String], deps: &D) -> Result<i32, Str
                 let reply = deps.ask(&req).await?;
                 let reads: Vec<Option<&ItemRead>> = numbers
                     .iter()
-                    .map(|n| reply.items.as_ref().and_then(|i| i.get(n)))
+                    .map(|number| reply.items.as_ref().and_then(|items| items.get(number)))
                     .collect();
-                if f.json {
+                if flags.json {
                     let rows: Vec<Value> = numbers
                         .iter()
                         .zip(&reads)
-                        .map(|(n, r)| {
-                            let item = r.and_then(|r| r.item.as_ref());
+                        .map(|(number, read)| {
+                            let item = read.and_then(|row| row.item.as_ref());
                             let mut row = Map::new();
-                            row.insert("number".into(), json!(n));
-                            if let Some(i) = item {
-                                row.insert("kind".into(), json!(i.kind));
-                                if let Some(c) = &i.closes {
-                                    row.insert("closes".into(), json!(c));
+                            row.insert("number".into(), json!(number));
+                            if let Some(index) = item {
+                                row.insert("kind".into(), json!(index.kind));
+                                if let Some(closes) = &index.closes {
+                                    row.insert("closes".into(), json!(closes));
                                 }
-                                if let Some(c) = &i.closed_by {
-                                    row.insert("closedBy".into(), json!(c));
+                                if let Some(closed_by) = &index.closed_by {
+                                    row.insert("closedBy".into(), json!(closed_by));
                                 }
                             }
                             Value::Object(row)
@@ -543,51 +554,51 @@ pub async fn gh_command<D: GhDeps>(args: &[String], deps: &D) -> Result<i32, Str
                 } else {
                     let items: Vec<Option<&GhItem>> = reads
                         .iter()
-                        .map(|r| r.and_then(|r| r.item.as_ref()))
+                        .map(|read| read.and_then(|read| read.item.as_ref()))
                         .collect();
                     lines.extend(linked_lines(&items, &numbers));
                 }
-                if let Some(e) = &reply.error {
-                    deps.err(&format!("overbridge gh: {e}"));
+                if let Some(error) = &reply.error {
+                    deps.err(&format!("overbridge gh: {error}"));
                 }
             }
             deps.out(&format!("{}\n", lines.join("\n")));
             Ok(0)
         }
         "prs" => {
-            let state = f.state.clone().unwrap_or_else(|| "open".into());
+            let state = flags.state.clone().unwrap_or_else(|| "open".into());
             let defaults: Vec<&str> = DEFAULT_FIELDS
                 .iter()
                 .copied()
                 .chain(["head", "checks", "mergeable"])
                 .collect();
-            let fields = fields_of(f.fields.as_deref(), &defaults, false)?;
-            if !f.head.is_empty() {
+            let fields = fields_of(flags.fields.as_deref(), &defaults, false)?;
+            if !flags.head.is_empty() {
                 let Some(repo) = &run.repo else {
                     return Err("no repo: pass --repo owner/name, or run inside a repo".into());
                 };
                 let req = GhRequest::Heads {
                     repo: repo.clone(),
-                    heads: f.head.clone(),
+                    heads: flags.head.clone(),
                     state,
                     limit,
-                    fresh: f.fresh,
+                    fresh: flags.fresh,
                 };
                 let reply = deps.ask(&req).await?;
                 let lines = list_lines(
                     reply.list.as_deref().unwrap_or(&[]),
-                    f.json,
+                    flags.json,
                     &fields,
-                    &Run::<D>::age(&reply),
+                    &Run::<Deps>::age(&reply),
                     None,
                 );
                 deps.out(&format!("{}\n", lines.join("\n")));
-                if let Some(e) = &reply.error {
-                    deps.err(&format!("overbridge gh: {e}"));
+                if let Some(error) = &reply.error {
+                    deps.err(&format!("overbridge gh: {error}"));
                 }
                 return Ok(0);
             }
-            let Some(text) = &f.search else {
+            let Some(text) = &flags.search else {
                 return Err(GH_USAGE.into());
             };
             let query = search_text(
@@ -600,19 +611,19 @@ pub async fn gh_command<D: GhDeps>(args: &[String], deps: &D) -> Result<i32, Str
                 .ask(&GhRequest::Search {
                     query,
                     limit,
-                    fresh: f.fresh,
+                    fresh: flags.fresh,
                 })
                 .await?;
             let lines = list_lines(
                 reply.list.as_deref().unwrap_or(&[]),
-                f.json,
+                flags.json,
                 &fields,
-                &Run::<D>::age(&reply),
+                &Run::<Deps>::age(&reply),
                 reply.total,
             );
             deps.out(&format!("{}\n", lines.join("\n")));
-            if let Some(e) = &reply.error {
-                deps.err(&format!("overbridge gh: {e}"));
+            if let Some(error) = &reply.error {
+                deps.err(&format!("overbridge gh: {error}"));
             }
             Ok(0)
         }
@@ -620,7 +631,7 @@ pub async fn gh_command<D: GhDeps>(args: &[String], deps: &D) -> Result<i32, Str
             if positionals.is_empty() {
                 return Err(GH_USAGE.into());
             }
-            let kind = match f.kind.as_deref() {
+            let kind = match flags.kind.as_deref() {
                 Some("prs") => Some(ItemKind::Pr),
                 Some("issues") => Some(ItemKind::Issue),
                 Some(_) => return Err("--type takes issues or prs".into()),
@@ -628,29 +639,29 @@ pub async fn gh_command<D: GhDeps>(args: &[String], deps: &D) -> Result<i32, Str
             };
             // an explicit --repo only: a search is the one read that may span repos
             let query = search_text(
-                f.repo.as_deref(),
+                flags.repo.as_deref(),
                 kind,
-                f.state.as_deref(),
+                flags.state.as_deref(),
                 Some(&positionals.join(" ")),
             );
             let reply = deps
                 .ask(&GhRequest::Search {
                     query,
                     limit,
-                    fresh: f.fresh,
+                    fresh: flags.fresh,
                 })
                 .await?;
-            let fields = fields_of(f.fields.as_deref(), &DEFAULT_FIELDS, false)?;
+            let fields = fields_of(flags.fields.as_deref(), &DEFAULT_FIELDS, false)?;
             let lines = list_lines(
                 reply.list.as_deref().unwrap_or(&[]),
-                f.json,
+                flags.json,
                 &fields,
-                &Run::<D>::age(&reply),
+                &Run::<Deps>::age(&reply),
                 reply.total,
             );
             deps.out(&format!("{}\n", lines.join("\n")));
-            if let Some(e) = &reply.error {
-                deps.err(&format!("overbridge gh: {e}"));
+            if let Some(error) = &reply.error {
+                deps.err(&format!("overbridge gh: {error}"));
             }
             Ok(0)
         }

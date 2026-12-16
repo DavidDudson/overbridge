@@ -6,18 +6,18 @@ use crate::{IdError, rules};
 
 /// How a raw representation is read from text. String ids take it as is; numbers parse it.
 pub(crate) trait FromText: Sized {
-    fn from_text(kind: &'static str, s: &str) -> Result<Self, IdError>;
+    fn from_text(kind: &'static str, text: &str) -> Result<Self, IdError>;
 }
 
 impl FromText for String {
-    fn from_text(_kind: &'static str, s: &str) -> Result<Self, IdError> {
-        Ok(s.to_owned())
+    fn from_text(_kind: &'static str, text: &str) -> Result<Self, IdError> {
+        Ok(text.to_owned())
     }
 }
 
 impl FromText for u64 {
-    fn from_text(kind: &'static str, s: &str) -> Result<Self, IdError> {
-        s.parse()
+    fn from_text(kind: &'static str, text: &str) -> Result<Self, IdError> {
+        text.parse()
             .map_err(|source: ParseIntError| IdError::NotANumber { kind, source })
     }
 }
@@ -116,7 +116,11 @@ mod tests {
             "try_from matches parse"
         );
         assert_eq!(
-            "a b".parse::<Tag>().err().map(|e| e.to_string()).as_deref(),
+            "a b"
+                .parse::<Tag>()
+                .err()
+                .map(|err| err.to_string())
+                .as_deref(),
             Some("tag has invalid character ' '"),
             "error names the kind"
         );
@@ -233,14 +237,22 @@ mod tests {
         let cases = [
             (
                 "workspace name",
-                "".parse::<WorkspaceName>().err().map(|e| e.to_string()),
+                "".parse::<WorkspaceName>().err().map(|err| err.to_string()),
             ),
             (
                 "workspace name",
-                "-a".parse::<WorkspaceName>().err().map(|e| e.to_string()),
+                "-a".parse::<WorkspaceName>()
+                    .err()
+                    .map(|err| err.to_string()),
             ),
-            ("pr", "0".parse::<PrNumber>().err().map(|e| e.to_string())),
-            ("pr", "x".parse::<PrNumber>().err().map(|e| e.to_string())),
+            (
+                "pr",
+                "0".parse::<PrNumber>().err().map(|err| err.to_string()),
+            ),
+            (
+                "pr",
+                "x".parse::<PrNumber>().err().map(|err| err.to_string()),
+            ),
         ];
         let want = [
             "workspace name is empty",

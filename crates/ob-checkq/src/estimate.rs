@@ -38,7 +38,7 @@ fn median(values: &[f64]) -> f64 {
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
     let mid = sorted.len() / 2;
-    let at = |i: usize| sorted.get(i).copied().unwrap_or(0.0);
+    let at = |idx: usize| sorted.get(idx).copied().unwrap_or(0.0);
 
     if sorted.len() % 2 == 1 {
         at(mid)
@@ -97,7 +97,7 @@ pub fn read_estimates(dir: &Path) -> EstimateStore {
             let runs = value
                 .as_array()?
                 .iter()
-                .map(|n| n.as_f64().filter(|n| n.is_finite() && *n >= 0.0))
+                .map(|num| num.as_f64().filter(|num| num.is_finite() && *num >= 0.0))
                 .collect::<Option<Vec<_>>>()?;
             Some((key, runs))
         })
@@ -146,15 +146,15 @@ pub struct Eta {
 
 type Lane = Option<f64>;
 
-fn plus(a: Option<f64>, b: Option<f64>) -> Option<f64> {
-    Some(a? + b?)
+fn plus(left: Option<f64>, right: Option<f64>) -> Option<f64> {
+    Some(left? + right?)
 }
 
 /// Known lanes first, earliest first, so the next check takes the lane that frees first.
 fn sort_lanes(mut lanes: Vec<Lane>) -> Vec<Lane> {
-    lanes.sort_by(|a, b| {
-        a.unwrap_or(f64::INFINITY)
-            .total_cmp(&b.unwrap_or(f64::INFINITY))
+    lanes.sort_by(|left, right| {
+        left.unwrap_or(f64::INFINITY)
+            .total_cmp(&right.unwrap_or(f64::INFINITY))
     });
     lanes
 }
@@ -174,18 +174,20 @@ pub fn queue_etas(
     now_ms: i64,
     redact: &dyn Fn(&str) -> String,
 ) -> BTreeMap<String, Eta> {
-    let run_of = |t: &Ticket| estimate_for(store, &t.repo, &redact(&t.command)).map(|e| e.run_ms);
+    let run_of = |item: &Ticket| {
+        estimate_for(store, &item.repo, &redact(&item.command)).map(|err| err.run_ms)
+    };
 
     let running_etas: Vec<(String, Eta)> = running
         .iter()
-        .map(|t| {
-            let run_ms = run_of(t);
-            let elapsed = (now_ms - t.running_since_ms.unwrap_or(now_ms)) as f64;
+        .map(|item| {
+            let run_ms = run_of(item);
+            let elapsed = (now_ms - item.running_since_ms.unwrap_or(now_ms)) as f64;
             (
-                ticket_name(t),
+                ticket_name(item),
                 Eta {
                     start_ms: Some(0.0),
-                    done_ms: run_ms.map(|r| (r - elapsed).max(0.0)),
+                    done_ms: run_ms.map(|res| (res - elapsed).max(0.0)),
                     run_ms,
                 },
             )
@@ -196,13 +198,13 @@ pub fn queue_etas(
     let mut lanes = sort_lanes(
         running_etas
             .iter()
-            .map(|(_, e)| e.done_ms)
+            .map(|(_, err)| err.done_ms)
             .chain(std::iter::repeat_n(Some(0.0), free))
             .collect(),
     );
     let mut etas = running_etas;
 
-    for t in waiting {
+    for item in waiting {
         let first = if lanes.is_empty() {
             None
         } else {
@@ -213,11 +215,11 @@ pub fn queue_etas(
         } else {
             Some(first.flatten().unwrap_or(0.0))
         };
-        let run_ms = run_of(t);
+        let run_ms = run_of(item);
         let done_ms = plus(start_ms, run_ms);
 
         etas.push((
-            ticket_name(t),
+            ticket_name(item),
             Eta {
                 start_ms,
                 done_ms,
@@ -249,11 +251,11 @@ pub fn last_done_ms(done_ms_list: &[Option<f64>]) -> Option<f64> {
 pub fn eta_summary(eta: Option<&Eta>) -> String {
     let parts: Vec<String> = eta
         .into_iter()
-        .flat_map(|e| {
+        .flat_map(|err| {
             [
-                e.start_ms
+                err.start_ms
                     .map(|ms| format!("estimated start in ~{}", format_duration(ms))),
-                e.run_ms.map(|ms| format!("run ~{}", format_duration(ms))),
+                err.run_ms.map(|ms| format!("run ~{}", format_duration(ms))),
             ]
         })
         .flatten()
@@ -322,14 +324,14 @@ mod tests {
         slots: usize,
         now: i64,
     ) -> Vec<(i64, Eta)> {
-        let by_name = queue_etas(running, waiting, store, slots, now, &|c| c.to_owned());
+        let by_name = queue_etas(running, waiting, store, slots, now, &|ch| ch.to_owned());
         running
             .iter()
             .chain(waiting)
-            .map(|t| {
+            .map(|item| {
                 (
-                    t.pid,
-                    by_name.get(&ticket_name(t)).copied().unwrap_or_default(),
+                    item.pid,
+                    by_name.get(&ticket_name(item)).copied().unwrap_or_default(),
                 )
             })
             .collect()
@@ -354,16 +356,16 @@ mod tests {
         assert_eq!(estimate_for(&store(&[]), "r", "build"), None);
         assert_eq!(estimate_for(&store(&[1.0]), "r", "other"), None);
         let long = "x".repeat(REDACTED_MAX_CHARS);
-        let s = EstimateStore::from([(estimate_key("r", &long), vec![1.0])]);
-        assert_eq!(estimate_for(&s, "r", &long), None);
+        let string = EstimateStore::from([(estimate_key("r", &long), vec![1.0])]);
+        assert_eq!(estimate_for(&string, "r", &long), None);
     }
 
     #[test]
     fn keeps_the_last_twenty_runs() {
-        let s = (1..=25).fold(EstimateStore::new(), |acc, i| {
-            with_run(acc, "r", "build", f64::from(i))
+        let string = (1..=25).fold(EstimateStore::new(), |acc, idx| {
+            with_run(acc, "r", "build", f64::from(idx))
         });
-        let runs = s.get("cmd r build").cloned().unwrap_or_default();
+        let runs = string.get("cmd r build").cloned().unwrap_or_default();
         assert_eq!(
             (runs.len(), runs.first().copied(), runs.last().copied()),
             (20, Some(6.0), Some(25.0))
@@ -404,13 +406,13 @@ mod tests {
 
     #[test]
     fn waiting_checks_take_the_first_free_lane() {
-        let s = store(&[10_000.0]);
+        let string = store(&[10_000.0]);
         let run = [ticket(1, "build", Some(0))];
         let wait = [ticket(2, "build", None), ticket(3, "build", None)];
 
-        let one_lane = etas(&run, &wait, &s, 1, 4_000);
+        let one_lane = etas(&run, &wait, &string, 1, 4_000);
         assert_eq!(
-            one_lane.first().map(|e| e.1),
+            one_lane.first().map(|err| err.1),
             Some(Eta {
                 start_ms: Some(0.0),
                 done_ms: Some(6_000.0),
@@ -418,7 +420,7 @@ mod tests {
             })
         );
         assert_eq!(
-            one_lane.get(1).map(|e| e.1),
+            one_lane.get(1).map(|err| err.1),
             Some(Eta {
                 start_ms: Some(6_000.0),
                 done_ms: Some(16_000.0),
@@ -426,7 +428,7 @@ mod tests {
             })
         );
         assert_eq!(
-            one_lane.get(2).map(|e| e.1),
+            one_lane.get(2).map(|err| err.1),
             Some(Eta {
                 start_ms: Some(16_000.0),
                 done_ms: Some(26_000.0),
@@ -434,20 +436,23 @@ mod tests {
             })
         );
 
-        let two_lanes = etas(&run, &wait, &s, 2, 4_000);
-        assert_eq!(two_lanes.get(1).and_then(|e| e.1.start_ms), Some(0.0));
-        assert_eq!(two_lanes.get(2).and_then(|e| e.1.start_ms), Some(6_000.0));
+        let two_lanes = etas(&run, &wait, &string, 2, 4_000);
+        assert_eq!(two_lanes.get(1).and_then(|err| err.1.start_ms), Some(0.0));
+        assert_eq!(
+            two_lanes.get(2).and_then(|err| err.1.start_ms),
+            Some(6_000.0)
+        );
     }
 
     #[test]
     fn an_unknown_run_blocks_every_later_start() {
-        let s = store(&[10_000.0]);
+        let string = store(&[10_000.0]);
         let run = [ticket(1, "unknown", Some(0))];
         let wait = [ticket(2, "build", None)];
-        let e = etas(&run, &wait, &s, 1, 1_000);
+        let err = etas(&run, &wait, &string, 1, 1_000);
 
         assert_eq!(
-            e.first().map(|e| e.1),
+            err.first().map(|err| err.1),
             Some(Eta {
                 start_ms: Some(0.0),
                 done_ms: None,
@@ -455,7 +460,7 @@ mod tests {
             })
         );
         assert_eq!(
-            e.get(1).map(|e| e.1),
+            err.get(1).map(|err| err.1),
             Some(Eta {
                 start_ms: None,
                 done_ms: None,

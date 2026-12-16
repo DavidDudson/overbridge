@@ -14,11 +14,11 @@ fn p50(mut samples: Vec<u128>) -> u128 {
     samples.get(samples.len() / 2).copied().unwrap_or(0)
 }
 
-fn time<T>(mut f: impl FnMut() -> T) -> u128 {
+fn time<T>(mut func: impl FnMut() -> T) -> u128 {
     let samples = (0..RUNS)
         .map(|_| {
             let start = Instant::now();
-            std::hint::black_box(f());
+            std::hint::black_box(func());
 
             start.elapsed().as_micros()
         })
@@ -42,9 +42,12 @@ fn report(repo: &Path) {
     println!("| operation | cli | gix | gix/cli |");
     println!("| --- | ---: | ---: | ---: |");
 
-    let row = |op: &str, c: u128, g: Option<u128>| match g {
-        Some(g) => println!("| {op} | {c} | {g} | {:.2} |", g as f64 / c.max(1) as f64),
-        None => println!("| {op} | {c} | n/a | n/a |"),
+    let row = |op: &str, cli_ns: u128, gix_ns: Option<u128>| match gix_ns {
+        Some(gix_ns) => println!(
+            "| {op} | {cli_ns} | {gix_ns} | {:.2} |",
+            gix_ns as f64 / cli_ns.max(1) as f64
+        ),
+        None => println!("| {op} | {cli_ns} | n/a | n/a |"),
     };
 
     row(

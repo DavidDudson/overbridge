@@ -57,7 +57,10 @@ impl NotifAnswer {
     #[must_use]
     pub const fn state(&self) -> &NotifState {
         match self {
-            Self::Unchanged(s) | Self::Changed { state: s, .. } => s,
+            Self::Unchanged(signature)
+            | Self::Changed {
+                state: signature, ..
+            } => signature,
         }
     }
 }
@@ -75,10 +78,10 @@ pub enum NotifVerdict {
 #[must_use]
 pub fn notif_request(state: &NotifState) -> (String, Vec<(&'static str, String)>) {
     let mut headers = Vec::new();
-    if let Some(etag) = state.etag.as_ref().filter(|e| !e.is_empty()) {
+    if let Some(etag) = state.etag.as_ref().filter(|err| !err.is_empty()) {
         headers.push(("if-none-match", etag.clone()));
     }
-    if let Some(at) = state.last_modified.as_ref().filter(|e| !e.is_empty()) {
+    if let Some(at) = state.last_modified.as_ref().filter(|err| !err.is_empty()) {
         headers.push(("if-modified-since", at.clone()));
     }
     (
@@ -90,17 +93,17 @@ pub fn notif_request(state: &NotifState) -> (String, Vec<(&'static str, String)>
 fn poll_ms(reply: &RestReply) -> u64 {
     let secs = reply
         .header("x-poll-interval")
-        .and_then(|v| v.trim().parse::<u64>().ok())
-        .filter(|n| *n > 0)
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|number| *number > 0)
         .unwrap_or(DEFAULT_POLL_SECONDS);
     secs.min(MAX_POLL_SECONDS) * 1000
 }
 
 /// `slug#number` of a notification's subject, lower-cased.
 fn pr_key(repo: &str, subject_url: &str) -> Option<String> {
-    let (_, n) = subject_url.rsplit_once("/pulls/")?;
-    (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-        .then(|| format!("{}#{n}", repo.to_lowercase()))
+    let (_, number) = subject_url.rsplit_once("/pulls/")?;
+    (!number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| format!("{}#{number}", repo.to_lowercase()))
 }
 
 static PR_URL: LazyLock<Option<Regex>> =
@@ -113,12 +116,12 @@ pub fn watched_keys<'a>(urls: impl IntoIterator<Item = &'a str>) -> BTreeSet<Str
         return BTreeSet::new();
     };
     urls.into_iter()
-        .filter_map(|u| {
-            let c = re.captures(u)?;
+        .filter_map(|url| {
+            let check = re.captures(url)?;
             Some(format!(
                 "{}#{}",
-                c.get(1)?.as_str().to_lowercase(),
-                c.get(2)?.as_str()
+                check.get(1)?.as_str().to_lowercase(),
+                check.get(2)?.as_str()
             ))
         })
         .collect()
@@ -140,8 +143,8 @@ pub fn judge_notifs(
         seen: state
             .seen
             .iter()
-            .filter(|(k, _)| watched.contains(*k))
-            .map(|(k, v)| (k.clone(), v.clone()))
+            .filter(|(key, _)| watched.contains(*key))
+            .map(|(key, value)| (key.clone(), value.clone()))
             .collect(),
         ..state.clone()
     };
@@ -160,18 +163,20 @@ pub fn judge_notifs(
     next.etag = reply.header("etag").map(str::to_owned);
     next.last_modified = reply.header("last-modified").map(str::to_owned);
     let mut prs: Vec<String> = Vec::new();
-    for n in list.iter().filter(|n| n.is_object()) {
-        let url = n
+    for node in list.iter().filter(|node| node.is_object()) {
+        let url = node
             .pointer("/subject/url")
             .and_then(Value::as_str)
             .unwrap_or("");
-        let repo = n.pointer("/repository/full_name").and_then(Value::as_str);
-        let key = n
+        let repo = node
+            .pointer("/repository/full_name")
+            .and_then(Value::as_str);
+        let key = node
             .get("subject")
-            .filter(|s| s.is_object())
+            .filter(|text| text.is_object())
             .zip(repo)
             .and_then(|(_, repo)| pr_key(repo, url));
-        let at = n.get("updated_at").and_then(Value::as_str).unwrap_or("");
+        let at = node.get("updated_at").and_then(Value::as_str).unwrap_or("");
         let Some(key) = key else { continue };
         if !watched.contains(&key) || at <= state.seen.get(&key).map_or("", String::as_str) {
             continue;
@@ -208,8 +213,8 @@ impl NotifSource for GhClient {
 }
 
 /// One conditional read: skipped while `X-Poll-Interval` has not elapsed. Never fails: a failed call is `Unusable`.
-pub async fn probe_notifs<S: NotifSource>(
-    source: &S,
+pub async fn probe_notifs<Source: NotifSource>(
+    source: &Source,
     state: &NotifState,
     watched: &BTreeSet<String>,
     now: u64,
@@ -218,10 +223,13 @@ pub async fn probe_notifs<S: NotifSource>(
         return NotifVerdict::Answer(NotifAnswer::Unchanged(state.clone()));
     }
     let (path, headers) = notif_request(state);
-    let headers: Vec<(&str, &str)> = headers.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let headers: Vec<(&str, &str)> = headers
+        .iter()
+        .map(|(key, value)| (*key, value.as_str()))
+        .collect();
     match source.get(&path, &headers).await {
         Ok(reply) => judge_notifs(&reply, state, watched, now),
-        Err(e) => NotifVerdict::Unusable(e.to_string()),
+        Err(err) => NotifVerdict::Unusable(err.to_string()),
     }
 }
 
@@ -237,8 +245,8 @@ pub fn notif_state_path(meta: &Path) -> PathBuf {
     meta.join("notif-probe.json")
 }
 
-fn text_of(o: &Map<String, Value>, key: &str) -> Option<String> {
-    o.get(key).and_then(Value::as_str).map(str::to_owned)
+fn text_of(owner: &Map<String, Value>, key: &str) -> Option<String> {
+    owner.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
 /// The stored state; a file that cannot be read starts over.
@@ -250,7 +258,7 @@ pub fn read_notif_state(meta: &Path) -> NotifState {
     let Ok(Value::Object(raw)) = serde_json::from_str::<Value>(&text) else {
         return NotifState::default();
     };
-    let number = |k: &str| raw.get(k).and_then(Value::as_u64).unwrap_or(0);
+    let number = |key: &str| raw.get(key).and_then(Value::as_u64).unwrap_or(0);
     NotifState {
         etag: text_of(&raw, "etag"),
         last_modified: text_of(&raw, "lastModified"),
@@ -260,9 +268,10 @@ pub fn read_notif_state(meta: &Path) -> NotifState {
         seen: raw
             .get("seen")
             .and_then(Value::as_object)
-            .map_or_default(|o| {
-                o.iter()
-                    .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+            .map_or_default(|owner| {
+                owner
+                    .iter()
+                    .filter_map(|(key, value)| Some((key.clone(), value.as_str()?.to_owned())))
                     .collect()
             }),
     }
@@ -273,26 +282,26 @@ pub fn read_notif_state(meta: &Path) -> NotifState {
 /// # Errors
 /// The text of the I/O failure.
 pub fn write_notif_state(meta: &Path, state: &NotifState) -> Result<(), String> {
-    let mut o = Map::new();
-    if let Some(e) = &state.etag {
-        o.insert("etag".into(), Value::String(e.clone()));
+    let mut object = Map::new();
+    if let Some(err) = &state.etag {
+        object.insert("etag".into(), Value::String(err.clone()));
     }
-    if let Some(l) = &state.last_modified {
-        o.insert("lastModified".into(), Value::String(l.clone()));
+    if let Some(last_modified) = &state.last_modified {
+        object.insert("lastModified".into(), Value::String(last_modified.clone()));
     }
-    o.insert("nextAt".into(), state.next_at.into());
-    o.insert("retryAt".into(), state.retry_at.into());
-    o.insert("realAt".into(), state.real_at.into());
-    o.insert(
+    object.insert("nextAt".into(), state.next_at.into());
+    object.insert("retryAt".into(), state.retry_at.into());
+    object.insert("realAt".into(), state.real_at.into());
+    object.insert(
         "seen".into(),
         Value::Object(
             state
                 .seen
                 .iter()
-                .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+                .map(|(key, value)| (key.clone(), Value::String(value.clone())))
                 .collect(),
         ),
     );
-    let text = serde_json::to_string(&Value::Object(o)).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string(&Value::Object(object)).map_err(|err| err.to_string())?;
     crate::files::write_atomic(&notif_state_path(meta), &format!("{text}\n"), 0o600)
 }

@@ -16,11 +16,11 @@ fn sorted(value: Value) -> Value {
     match value {
         Value::Object(map) => {
             let mut entries: Vec<(String, Value)> = map.into_iter().collect();
-            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            entries.sort_by(|left, right| left.0.cmp(&right.0));
             Value::Object(
                 entries
                     .into_iter()
-                    .map(|(k, v)| (k, sorted(v)))
+                    .map(|(key, child)| (key, sorted(child)))
                     .collect::<Map<_, _>>(),
             )
         }
@@ -65,7 +65,7 @@ mod tests {
     #[test]
     fn exports_every_schema_once_and_non_null() {
         let all = all();
-        let names: Vec<_> = all.iter().map(|(n, _)| *n).collect();
+        let names: Vec<_> = all.iter().map(|(name, _)| *name).collect();
         assert_eq!(
             names,
             [
@@ -90,7 +90,8 @@ mod tests {
             ]
         );
         assert!(
-            all.iter().all(|(_, s)| s.get("$schema").is_some()),
+            all.iter()
+                .all(|(_, schema)| schema.get("$schema").is_some()),
             "each schema names its draft"
         );
     }

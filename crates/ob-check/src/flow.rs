@@ -127,7 +127,7 @@ const LIGHT_NX: &[&str] = &[
 ];
 
 fn set(vars: &dyn Fn(&str) -> Option<String>, key: &str) -> bool {
-    vars(key).is_some_and(|v| !v.is_empty())
+    vars(key).is_some_and(|val| !val.is_empty())
 }
 
 fn refused(log: &mut dyn FnMut(&str), message: &str) -> Exit {
@@ -154,13 +154,13 @@ fn runner_refusal(command: &str) -> Option<String> {
 fn is_light(program: &str, args: &[String]) -> bool {
     let first = args
         .iter()
-        .find(|a| !a.starts_with('-') || *a == "--version" || *a == "--help");
+        .find(|lhs| !lhs.starts_with('-') || *lhs == "--version" || *lhs == "--help");
 
     if program == "nx" {
-        return first.is_some_and(|f| LIGHT_NX.contains(&f.as_str()));
+        return first.is_some_and(|fmt| LIGHT_NX.contains(&fmt.as_str()));
     }
 
-    args.iter().any(|a| a == "--version" || a == "--help")
+    args.iter().any(|lhs| lhs == "--version" || lhs == "--help")
 }
 
 /// `isHeavy` of `src/heavy.ts`: whether the command compiles or runs a whole toolchain.
@@ -176,8 +176,8 @@ fn is_heavy(argv: &[String]) -> bool {
     })
 }
 
-fn is_js_space(c: char) -> bool {
-    c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}')
+fn is_js_space(ch: char) -> bool {
+    ch == '\u{feff}' || (ch.is_whitespace() && ch != '\u{85}')
 }
 
 /// `renderOutput` of `src/check-output.ts`: what to print of a finished run's output.
@@ -195,12 +195,17 @@ fn render_output(
     let text = output.replace("\r\n", "\n").replace('\r', "\n");
     let lines: Vec<&str> = text.trim_end_matches(is_js_space).split('\n').collect();
     let kept: Vec<&str> = match grep {
-        Some(re) => lines.into_iter().filter(|l| re.find(l).is_some()).collect(),
+        Some(re) => lines
+            .into_iter()
+            .filter(|lhs_line| re.find(lhs_line).is_some())
+            .collect(),
         None => lines,
     };
-    let n = tail.or_else(|| quiet.then_some(DEFAULT_TAIL));
-    let cut: &[&str] = match n {
-        Some(n) => kept.get(kept.len().saturating_sub(n)..).unwrap_or_default(),
+    let count = tail.or_else(|| quiet.then_some(DEFAULT_TAIL));
+    let cut: &[&str] = match count {
+        Some(count) => kept
+            .get(kept.len().saturating_sub(count)..)
+            .unwrap_or_default(),
         None => &kept,
     };
     let dropped = kept.len() - cut.len();
@@ -209,10 +214,10 @@ fn render_output(
     if dropped > 0 {
         shown.push(format!(
             "... {dropped} earlier lines not shown (--tail {})",
-            n.unwrap_or(0)
+            count.unwrap_or(0)
         ));
     }
-    shown.extend(cut.iter().map(|l| (*l).to_owned()));
+    shown.extend(cut.iter().map(|lhs_line| (*lhs_line).to_owned()));
 
     shown.join("\n")
 }
@@ -232,7 +237,7 @@ fn check_env(
             &format!("--max-old-space-size={}", caps.heavy_memory_mb),
         ]
         .iter()
-        .filter(|s| !s.is_empty())
+        .filter(|string| !string.is_empty())
         .copied()
         .collect::<Vec<_>>()
         .join(" ");
@@ -322,7 +327,7 @@ fn gate_settings(config: &Value) -> GateSettings {
         max_parallel: config
             .pointer("/checkQueue/maxParallel")
             .and_then(Value::as_u64)
-            .and_then(|n| usize::try_from(n).ok()),
+            .and_then(|count| usize::try_from(count).ok()),
         heavy_max_parallel: usize::try_from(cq_u64(config, "heavyMaxParallel", 1)).unwrap_or(1),
         skip_queue_seconds: cq_f64(config, "skipQueueSeconds", 10.0),
     }
@@ -331,7 +336,7 @@ fn gate_settings(config: &Value) -> GateSettings {
 fn timeout_settings(config: &Value) -> TimeoutSettings {
     let rules: Vec<TimeoutRule> = config
         .pointer("/checkQueue/timeoutRules")
-        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .and_then(|val| serde_json::from_value(val.clone()).ok())
         .unwrap_or_default();
 
     TimeoutSettings {
@@ -352,9 +357,10 @@ fn read_state(meta: &Path) -> Option<Value> {
 fn is_review(meta: &Path, ws: &str) -> bool {
     read_state(meta).map_or_else(
         || ws.starts_with("review-"),
-        |s| {
-            s.pointer(&format!("/workspaces/{}/review", pointer_key(ws)))
-                .is_some_and(|r| !r.is_null())
+        |string| {
+            string
+                .pointer(&format!("/workspaces/{}/review", pointer_key(ws)))
+                .is_some_and(|res| !res.is_null())
         },
     )
 }
@@ -390,7 +396,7 @@ struct Deps<'a> {
 fn ignore(_: &str) {}
 
 /// Drop a result that only says the other side is gone.
-fn swallow<T, E>(_: Result<T, E>) {}
+fn swallow<Item, ErrorKind>(_: Result<Item, ErrorKind>) {}
 
 impl ShellDeps for Deps<'_> {
     fn capture(&self, command: &str, dir: &Path) -> Result<String, String> {
@@ -429,10 +435,10 @@ fn needs_item_facts(config: &Value) -> bool {
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .any(|r| {
+        .any(|res| {
             ["item", "type", "label"]
                 .iter()
-                .any(|k| r.get(k).is_some_and(|v| !v.is_null()))
+                .any(|kind| res.get(kind).is_some_and(|val| !val.is_null()))
         })
 }
 
@@ -466,7 +472,7 @@ fn class_of(
                 cwd: env.root.join(&target.ws).join(name),
             };
             match args::load(env, &other) {
-                Ok(t) => t.config,
+                Ok(tick) => tick.config,
                 Err(Stop::Fallback) => return Err(Stop::Fallback),
                 Err(Stop::Refuse(why)) => {
                     notes.push(format!(
@@ -504,7 +510,7 @@ fn plan(
     log: &mut dyn FnMut(&str),
 ) -> Result<Plan, Exit> {
     let argv = parsed.command.clone();
-    let target = args::load(env, located).map_err(|s| stopped(log, s))?;
+    let target = args::load(env, located).map_err(|string| stopped(log, string))?;
     let dir = target.dir.to_string_lossy().into_owned();
     let cwd = target.cwd.to_string_lossy().into_owned();
     let bin_dirs = strings(target.config.pointer("/checkQueue/binDirs"));
@@ -525,10 +531,10 @@ fn plan(
     for line in warnings.0.take() {
         log(&line);
     }
-    let inv = inv.map_err(|s| stopped(log, s))?;
+    let inv = inv.map_err(|string| stopped(log, string))?;
     let command = argv
         .iter()
-        .map(|a| shell_quote(a))
+        .map(|lhs| shell_quote(lhs))
         .collect::<Vec<_>>()
         .join(" ");
 
@@ -545,14 +551,15 @@ fn plan(
         &timeout_settings(&target.config),
         &command,
         heavy,
-        estimate.map(|e| e.run_ms),
+        estimate.map(|err| err.run_ms),
     );
 
     if let Some(too_long) = timeout_refusal(parsed.timeout_seconds, limit.seconds) {
         return Err(refused(log, &too_long));
     }
     let mut notes = Vec::new();
-    let class = class_of(env, located, &target, &mut notes).map_err(|s| stopped(log, s))?;
+    let class =
+        class_of(env, located, &target, &mut notes).map_err(|string| stopped(log, string))?;
 
     if parsed.timeout_seconds.is_none() && limit.source != TimeoutSource::Default {
         log(&format!(
@@ -603,10 +610,10 @@ fn scope_check(
     let max = config
         .pointer("/checkScope/maxProjects")
         .and_then(Value::as_u64)
-        .and_then(|n| usize::try_from(n).ok())
+        .and_then(|count| usize::try_from(count).ok())
         .unwrap_or(5);
     let inherited: HashMap<String, String> = vars("NX_SKIP_NX_CACHE")
-        .map(|v| ("NX_SKIP_NX_CACHE".to_owned(), v))
+        .map(|val| ("NX_SKIP_NX_CACHE".to_owned(), val))
         .into_iter()
         .collect();
     let Some(refusal) = scope_refusal(argv, max, &inherited) else {
@@ -680,8 +687,8 @@ fn worktree_tree(dir: &Path) -> Option<String> {
     drop(step(&["read-tree", "HEAD"]));
     let tree = step(&["add", "-A", "--", "."])
         .and_then(|_| step(&["write-tree"]))
-        .map(|t| t.trim().to_owned())
-        .filter(|t| !t.is_empty());
+        .map(|tick| tick.trim().to_owned())
+        .filter(|tick| !tick.is_empty());
     drop(std::fs::remove_dir_all(&tmp));
 
     tree
@@ -694,8 +701,8 @@ fn resolve_ref(dir: &Path, reference: &str) -> Option<String> {
         .arg(format!("{reference}^{{commit}}"));
 
     bounded(cmd, GIT_QUERY_TIMEOUT_MS, 1024 * 1024)
-        .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty())
+        .map(|string| string.trim().to_owned())
+        .filter(|string| !string.is_empty())
 }
 
 /// The real `git ls-files` and file reads of a worktree.
@@ -740,7 +747,7 @@ impl Stamper<'_> {
         let tree = worktree_tree(self.worktree)?;
 
         if self.ref_reuse {
-            return ref_stamp(&tree, self.command, &|r| resolve_ref(self.cwd, r));
+            return ref_stamp(&tree, self.command, &|res| resolve_ref(self.cwd, res));
         }
 
         Some(tree)
@@ -855,8 +862,8 @@ impl Watcher {
 }
 
 impl std::fmt::Debug for Watcher {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Watcher").finish_non_exhaustive()
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fmt.debug_struct("Watcher").finish_non_exhaustive()
     }
 }
 
@@ -876,7 +883,7 @@ fn record_waits(waits: &queue::WaitsMs) -> record::WaitsMs {
                 queue::WaitCause::Detached => record::WaitCause::Detached,
             };
 
-            Some((cause, u64::try_from(*ms).ok().filter(|m| *m > 0)?))
+            Some((cause, u64::try_from(*ms).ok().filter(|map_m| *map_m > 0)?))
         })
         .collect()
 }
@@ -884,7 +891,7 @@ fn record_waits(waits: &queue::WaitsMs) -> record::WaitsMs {
 fn exit_code_of(status: ExitStatus) -> i32 {
     status
         .code()
-        .or_else(|| status.signal().map(|s| 128 + s))
+        .or_else(|| status.signal().map(|string| 128 + string))
         .unwrap_or(1)
 }
 
@@ -908,8 +915,8 @@ struct Ctx<'a> {
     reuse: bool,
 }
 
-fn has_view(p: &Parsed) -> bool {
-    p.quiet || p.tail.is_some() || p.grep.is_some()
+fn has_view(pred: &Parsed) -> bool {
+    pred.quiet || pred.tail.is_some() || pred.grep.is_some()
 }
 
 /// A nested check inside a held run: the command runs at once, with no ticket and no history.
@@ -922,9 +929,9 @@ fn run_nested(plan: &Plan) -> Result<Outcome, String> {
     let status = Command::new(program)
         .args(rest)
         .current_dir(&inv.cwd)
-        .envs(inv.env.iter().map(|(k, v)| (k, v)))
+        .envs(inv.env.iter().map(|(kind, val)| (kind, val)))
         .status()
-        .map_err(|e| format!("{program}: {e}"))?;
+        .map_err(|err| format!("{program}: {err}"))?;
 
     Ok(Outcome {
         code: exit_code_of(status),
@@ -941,9 +948,9 @@ fn ticket_for(plan: &Plan, queued_at_ms: i64) -> Ticket {
         repo: plan.target.repo.clone(),
         command: plan.command.clone(),
         queued_at_ms,
-        priority: plan.class.as_ref().map(|c| c.name.clone()),
-        rank: plan.class.as_ref().map(|c| c.rank),
-        icon: plan.class.as_ref().map(|c| c.icon.clone()),
+        priority: plan.class.as_ref().map(|ch| ch.name.clone()),
+        rank: plan.class.as_ref().map(|ch| ch.rank),
+        icon: plan.class.as_ref().map(|ch| ch.icon.clone()),
         heavy: plan.heavy.then_some(true),
         run_pid: None,
         running_since_ms: None,
@@ -988,11 +995,11 @@ fn queued_with(
     let meta = ctx.meta;
     let repo = &plan.target.repo;
     let shared = &watcher.shared;
-    std::fs::create_dir_all(dir).map_err(|e| Some(refused(log, &e.to_string())))?;
+    std::fs::create_dir_all(dir).map_err(|err| Some(refused(log, &err.to_string())))?;
     let queued_at = system_clock_ms();
     let me = ticket_for(plan, queued_at);
     let file = dir.join(ticket_name(&me));
-    queue::write_ticket(&file, &me).map_err(|e| Some(refused(log, &e.to_string())))?;
+    queue::write_ticket(&file, &me).map_err(|err| Some(refused(log, &err.to_string())))?;
 
     let waits: RefCell<queue::WaitsMs> = RefCell::default();
     let open: Cell<Option<Open>> = Cell::new(None);
@@ -1001,11 +1008,14 @@ fn queued_with(
             kill_group(run_pid, grace);
         }
         let now = system_clock_ms();
-        let mut w = waits.borrow().clone();
-        if let (None, Some(o)) = (started, open.get()) {
-            w = queue::add_waits(&w, &queue::WaitsMs::from([(o.cause, now - o.at_ms)]));
+        let mut writer = waits.borrow().clone();
+        if let (None, Some(opt)) = (started, open.get()) {
+            writer = queue::add_waits(
+                &writer,
+                &queue::WaitsMs::from([(opt.cause, now - opt.at_ms)]),
+            );
         }
-        let waits_ms = record_waits(&w);
+        let waits_ms = record_waits(&writer);
         append_history(
             meta,
             &Run {
@@ -1022,7 +1032,7 @@ fn queued_with(
 
     let cfg = &plan.gate;
     let estimate = estimate_for(&read_estimates(meta), repo, &redact_command(&plan.command))
-        .map(|e| (e.run_ms, e.runs));
+        .map(|err| (err.run_ms, err.runs));
     let quick = skips_queue(estimate, cfg) && !(plan.heavy && cfg.heavy_max_parallel > 0);
 
     if !quick {
@@ -1048,10 +1058,10 @@ fn queued_with(
                     log(line);
                 }
             },
-            &mut |w, o| {
+            &mut |writer, opt| {
                 if shared.signo.load(Ordering::SeqCst) == 0 {
-                    *waits.borrow_mut() = w.clone();
-                    open.set(o);
+                    *waits.borrow_mut() = writer.clone();
+                    open.set(opt);
                 }
             },
         );
@@ -1150,13 +1160,13 @@ fn queued_with(
         output,
         ..
     } = match ran {
-        Ok(r) => r,
-        Err(e) => {
+        Ok(res) => res,
+        Err(err) => {
             queue::leave(dir, &me);
 
             return Err(Some(refused(
                 log,
-                &format!("{}: {e}", plan.inv.cmd.first().map_or("", String::as_str)),
+                &format!("{}: {err}", plan.inv.cmd.first().map_or("", String::as_str)),
             )));
         }
     };
@@ -1292,7 +1302,7 @@ pub fn run(
     _out: &mut dyn Write,
 ) -> Exit {
     let parsed = match args::parse(args) {
-        Parse::Run(p) => p,
+        Parse::Run(pred) => pred,
         Parse::Fallback => return Exit::Fallback,
         Parse::Refuse(message) => return refused(log, &message),
     };
@@ -1301,7 +1311,7 @@ pub fn run(
         return Exit::Fallback;
     }
     let located = match args::locate(env, &parsed) {
-        Ok(l) => l,
+        Ok(lhs_line) => lhs_line,
         Err(stop) => return stopped(log, stop),
     };
 
@@ -1312,7 +1322,7 @@ pub fn run(
         return refused(log, &chained);
     }
     let plan = match plan(env, &parsed, &located, vars, log) {
-        Ok(p) => p,
+        Ok(pred) => pred,
         Err(exit) => return exit,
     };
 
@@ -1335,8 +1345,8 @@ fn finish(
     let command = &plan.command;
     let inputs = config
         .get("checkInputs")
-        .and_then(|i| i.get(command.as_str()))
-        .map(|g| strings(Some(g)));
+        .and_then(|idx| idx.get(command.as_str()))
+        .map(|guard| strings(Some(guard)));
     let reads_ref = reads_a_ref(command);
     let ref_reuse = reads_ref
         && inputs.is_none()
@@ -1386,7 +1396,7 @@ fn finish(
     };
     let started = system_clock_ms();
     let outcome = if set(vars, HELD_ENV) {
-        run_nested(plan).map_err(|e| refused(log, &e))?
+        run_nested(plan).map_err(|err| refused(log, &err))?
     } else {
         queued(&ctx, log)?
     };
@@ -1401,8 +1411,8 @@ fn finish(
         let grep = parsed
             .grep
             .as_deref()
-            .and_then(|g| args::compile_grep(g).ok());
-        let tail = parsed.tail.and_then(|t| usize::try_from(t).ok());
+            .and_then(|guard| args::compile_grep(guard).ok());
+        let tail = parsed.tail.and_then(|tick| usize::try_from(tick).ok());
         let shown = render_output(&outcome.output, code, parsed.quiet, tail, grep.as_ref());
 
         if !shown.is_empty() {
@@ -1475,7 +1485,7 @@ mod tests {
         #[case] grep: Option<&str>,
         #[case] want: &str,
     ) {
-        let re = grep.map(|g| args::compile_grep(g).unwrap());
+        let re = grep.map(|guard| args::compile_grep(guard).unwrap());
 
         assert_eq!(render_output(output, exit, quiet, tail, re.as_ref()), want);
     }
@@ -1483,7 +1493,7 @@ mod tests {
     #[test]
     fn a_failing_quiet_run_shows_the_last_forty_lines() {
         let output = (1..=50)
-            .map(|i| format!("line {i}\n"))
+            .map(|idx| format!("line {idx}\n"))
             .collect::<Vec<_>>()
             .concat();
         let shown = render_output(&output, 1, true, None, None);
@@ -1534,14 +1544,16 @@ mod tests {
     fn vars(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
         let map: HashMap<String, String> = pairs
             .iter()
-            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .map(|(kind, val)| ((*kind).to_owned(), (*val).to_owned()))
             .collect();
 
-        move |k| map.get(k).cloned()
+        move |kind| map.get(kind).cloned()
     }
 
     fn pairs(env: &[(String, String)]) -> Vec<(&str, &str)> {
-        env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect()
+        env.iter()
+            .map(|(kind, val)| (kind.as_str(), val.as_str()))
+            .collect()
     }
 
     const CAPS: Caps = Caps {
@@ -1626,12 +1638,16 @@ mod tests {
             &vars(&[("NODE_OPTIONS", "--max-old-space-size=100")]),
         );
 
-        assert!(!pairs(&kept).iter().any(|(k, _)| *k == "NX_CACHE_DIRECTORY"));
+        assert!(
+            !pairs(&kept)
+                .iter()
+                .any(|(kind, _)| *kind == "NX_CACHE_DIRECTORY")
+        );
         assert_eq!(
             pairs(&heavy),
             vec![("NODE_OPTIONS", "--max-old-space-size=4096")]
         );
-        assert!(!pairs(&own).iter().any(|(k, _)| *k == "NODE_OPTIONS"));
+        assert!(!pairs(&own).iter().any(|(kind, _)| *kind == "NODE_OPTIONS"));
     }
 
     #[test]

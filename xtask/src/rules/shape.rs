@@ -27,9 +27,9 @@ pub const MAX_REQUIRED_METHODS: usize = 5;
 pub fn deref_newtype(files: &[SourceFile]) -> Vec<Violation> {
     struct Newtypes(BTreeSet<String>);
     impl<'ast> Visit<'ast> for Newtypes {
-        fn visit_item_struct(&mut self, s: &'ast ItemStruct) {
-            if matches!(&s.fields, Fields::Unnamed(f) if f.unnamed.len() == 1) {
-                self.0.insert(s.ident.to_string());
+        fn visit_item_struct(&mut self, item: &'ast ItemStruct) {
+            if matches!(&item.fields, Fields::Unnamed(fields) if fields.unnamed.len() == 1) {
+                self.0.insert(item.ident.to_string());
             }
         }
     }
@@ -39,8 +39,8 @@ pub fn deref_newtype(files: &[SourceFile]) -> Vec<Violation> {
             let tr = i
                 .trait_
                 .as_ref()
-                .and_then(|(_, p, _)| p.segments.last())
-                .map(|s| s.ident.to_string());
+                .and_then(|(_, path, _)| path.segments.last())
+                .map(|segment| segment.ident.to_string());
             let name = type_name(&i.self_ty);
             if let (Some(tr), Some(name)) = (tr, name)
                 && (tr == "Deref" || tr == "DerefMut")
@@ -73,9 +73,9 @@ pub fn deref_newtype(files: &[SourceFile]) -> Vec<Violation> {
 pub fn mut_self(file: &SourceFile) -> Vec<Violation> {
     struct Finder<'a>(&'a SourceFile, Vec<Violation>);
     impl<'ast> Visit<'ast> for Finder<'_> {
-        fn visit_item_mod(&mut self, m: &'ast ItemMod) {
-            if !is_cfg_test(&m.attrs) {
-                visit::visit_item_mod(self, m);
+        fn visit_item_mod(&mut self, module: &'ast ItemMod) {
+            if !is_cfg_test(&module.attrs) {
+                visit::visit_item_mod(self, module);
             }
         }
         fn visit_item_impl(&mut self, i: &'ast ItemImpl) {
@@ -83,20 +83,20 @@ pub fn mut_self(file: &SourceFile) -> Vec<Violation> {
                 return;
             }
             for item in &i.items {
-                let ImplItem::Fn(m) = item else { continue };
-                let Some(FnArg::Receiver(r)) = m.sig.inputs.first() else {
+                let ImplItem::Fn(method) = item else { continue };
+                let Some(FnArg::Receiver(receiver)) = method.sig.inputs.first() else {
                     continue;
                 };
-                let by_mut_ref = r.reference.is_some() && r.mutability.is_some()
-                    || matches!(&*r.ty, Type::Reference(t) if r.colon_token.is_some() && t.mutability.is_some());
-                if by_mut_ref && !self.0.allowed(MUT_SELF, line_of(m)) {
+                let by_mut_ref = receiver.reference.is_some() && receiver.mutability.is_some()
+                    || matches!(&*receiver.ty, Type::Reference(reference) if receiver.colon_token.is_some() && reference.mutability.is_some());
+                if by_mut_ref && !self.0.allowed(MUT_SELF, line_of(method)) {
                     self.1.push(Violation::new(
                         &self.0.path,
-                        line_of(&m.sig.ident),
+                        line_of(&method.sig.ident),
                         MUT_SELF,
                         format!(
                             "{}: `&mut self` on a core type; take self and return a new value",
-                            m.sig.ident
+                            method.sig.ident
                         ),
                     ));
                 }
@@ -112,21 +112,21 @@ pub fn mut_self(file: &SourceFile) -> Vec<Violation> {
 pub fn dyn_in_core(file: &SourceFile) -> Vec<Violation> {
     struct Finder<'a>(&'a SourceFile, Vec<Violation>);
     impl<'ast> Visit<'ast> for Finder<'_> {
-        fn visit_item_mod(&mut self, m: &'ast ItemMod) {
-            if !is_cfg_test(&m.attrs) {
-                visit::visit_item_mod(self, m);
+        fn visit_item_mod(&mut self, module: &'ast ItemMod) {
+            if !is_cfg_test(&module.attrs) {
+                visit::visit_item_mod(self, module);
             }
         }
-        fn visit_type_trait_object(&mut self, t: &'ast TypeTraitObject) {
-            if t.dyn_token.is_some() && !self.0.allowed(DYN_IN_CORE, line_of(t)) {
+        fn visit_type_trait_object(&mut self, object: &'ast TypeTraitObject) {
+            if object.dyn_token.is_some() && !self.0.allowed(DYN_IN_CORE, line_of(object)) {
                 self.1.push(Violation::new(
                     &self.0.path,
-                    line_of(t),
+                    line_of(object),
                     DYN_IN_CORE,
                     "dyn in a core crate; use a generic parameter",
                 ));
             }
-            visit::visit_type_trait_object(self, t);
+            visit::visit_type_trait_object(self, object);
         }
     }
     let mut finder = Finder(file, Vec::new());
@@ -142,15 +142,17 @@ pub const TRAIT_SIZE_STALE: &str = "trait-size-stale";
 pub fn trait_sizes(files: &[SourceFile], krate: &str) -> BTreeMap<String, usize> {
     struct Finder<'a>(&'a str, BTreeMap<String, usize>);
     impl<'ast> Visit<'ast> for Finder<'_> {
-        fn visit_item_trait(&mut self, t: &'ast ItemTrait) {
-            let required = t
+        fn visit_item_trait(&mut self, item: &'ast ItemTrait) {
+            let required = item
                 .items
                 .iter()
-                .filter(|i| matches!(i, TraitItem::Fn(f) if f.default.is_none()))
+                .filter(
+                    |member| matches!(member, TraitItem::Fn(method) if method.default.is_none()),
+                )
                 .count();
             let slot = self
                 .1
-                .entry(format!("{}::{}", self.0, t.ident))
+                .entry(format!("{}::{}", self.0, item.ident))
                 .or_insert(0);
             *slot = (*slot).max(required);
         }
@@ -195,25 +197,27 @@ pub fn trait_size(
         Vec<Violation>,
     );
     impl<'ast> Visit<'ast> for Finder<'_> {
-        fn visit_item_trait(&mut self, t: &'ast ItemTrait) {
-            let required = t
+        fn visit_item_trait(&mut self, item: &'ast ItemTrait) {
+            let required = item
                 .items
                 .iter()
-                .filter(|i| matches!(i, TraitItem::Fn(f) if f.default.is_none()))
+                .filter(
+                    |member| matches!(member, TraitItem::Fn(method) if method.default.is_none()),
+                )
                 .count();
             let max = self
                 .2
-                .get(&format!("{}::{}", self.1, t.ident))
+                .get(&format!("{}::{}", self.1, item.ident))
                 .copied()
                 .unwrap_or(MAX_REQUIRED_METHODS);
-            if required > max && !self.0.allowed(TRAIT_SIZE, line_of(t)) {
+            if required > max && !self.0.allowed(TRAIT_SIZE, line_of(item)) {
                 self.3.push(Violation::new(
                     &self.0.path,
-                    line_of(&t.ident),
+                    line_of(&item.ident),
                     TRAIT_SIZE,
                     format!(
                         "{} has {required} required methods, at most {max}; split it",
-                        t.ident
+                        item.ident
                     ),
                 ));
             }

@@ -49,8 +49,8 @@ fn refresh(env: &Env, args: &[&str]) -> Option<()> {
     };
     let claimed: Vec<(String, Json)> = claims
         .iter()
-        .filter_map(|c| match c.branch.as_deref() {
-            Some(b) if !b.is_empty() => Some((c.repo.clone(), Json::Str(b.to_owned()))),
+        .filter_map(|ch| match ch.branch.as_deref() {
+            Some(byte) if !byte.is_empty() => Some((ch.repo.clone(), Json::Str(byte.to_owned()))),
             _ => None,
         })
         .collect();
@@ -61,13 +61,13 @@ fn refresh(env: &Env, args: &[&str]) -> Option<()> {
     ];
 
     for (key, text) in [("headline", old.headline), ("title", old.title)] {
-        if let Some(t) = text.filter(|t| !t.is_empty()) {
-            cache.push((key.to_owned(), Json::Str(t)));
+        if let Some(item) = text.filter(|item| !item.is_empty()) {
+            cache.push((key.to_owned(), Json::Str(item)));
         }
     }
-    if let Some(c) = class {
-        cache.push(("priority".to_owned(), Json::Str(c.name)));
-        cache.push(("priorityIcon".to_owned(), Json::Str(c.icon)));
+    if let Some(ch) = class {
+        cache.push(("priority".to_owned(), Json::Str(ch.name)));
+        cache.push(("priorityIcon".to_owned(), Json::Str(ch.icon)));
     }
     cache.push(("prsOpen".to_owned(), Json::Bool(false)));
 
@@ -108,7 +108,7 @@ fn claims_of(env: &Env, ws: &str) -> Option<Vec<Claim>> {
             }
             let branch = match claim.get("branch") {
                 None | Some(Json::Null) => None,
-                Some(Json::Str(b)) => Some(b.clone()),
+                Some(Json::Str(byte)) => Some(byte.clone()),
                 Some(_) => return None,
             };
 
@@ -130,8 +130,8 @@ struct Old {
 /// The previous cache: the empty one when the file is missing; None when it is not what `topCacheFault` accepts.
 fn old_cache(file: &Path) -> Option<Old> {
     let text = match std::fs::read_to_string(file) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+        Ok(item) => item,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
             return Some(Old {
                 links: Json::Arr(Vec::new()),
                 headline: None,
@@ -145,16 +145,16 @@ fn old_cache(file: &Path) -> Option<Old> {
     let well_formed = raw.fields().is_some()
         && ["headline", "title", "message", "priority", "priorityIcon"]
             .iter()
-            .all(|k| kind(k, |v| matches!(v, Json::Str(_))))
+            .all(|key_k| kind(key_k, |value| matches!(value, Json::Str(_))))
         && ["prsOpen", "draftOnly"]
             .iter()
-            .all(|k| kind(k, |v| matches!(v, Json::Bool(_))))
+            .all(|key_k| kind(key_k, |value| matches!(value, Json::Bool(_))))
         && ["prActiveAt", "restCheckedAt"]
             .iter()
-            .all(|k| kind(k, |v| matches!(v, Json::Int(_))))
+            .all(|key_k| kind(key_k, |value| matches!(value, Json::Int(_))))
         && ["merged", "branches", "buttons", "buttonRuns"]
             .iter()
-            .all(|k| kind(k, |v| matches!(v, Json::Obj(_))))
+            .all(|key_k| kind(key_k, |value| matches!(value, Json::Obj(_))))
         && matches!(raw.get("links"), Some(Json::Arr(_)))
         && matches!(raw.get("at"), Some(Json::Int(_)));
 
@@ -179,7 +179,7 @@ fn workspace_class(env: &Env, ws: &str, claims: &[Claim]) -> Option<Class> {
         .to_json()
         .get("owners")
         .and_then(Value::as_object)
-        .is_none_or(|o| !o.is_empty())
+        .is_none_or(|obj| !obj.is_empty())
     {
         return None;
     }
@@ -190,7 +190,7 @@ fn workspace_class(env: &Env, ws: &str, claims: &[Claim]) -> Option<Class> {
         let config = load_config_file(&file, Some(&claim.repo), &layers, None).ok()?;
         let class = claim_class(&config, claim)?;
 
-        if best.as_ref().is_none_or(|b| class.rank < b.rank) {
+        if best.as_ref().is_none_or(|byte| class.rank < byte.rank) {
             best = Some(class);
         }
     }
@@ -200,10 +200,10 @@ fn workspace_class(env: &Env, ws: &str, claims: &[Claim]) -> Option<Class> {
 
 /// One claim's class from its resolved config: the repo's `priority`, else the default class.
 fn claim_class(config: &Value, claim: &Claim) -> Option<Class> {
-    let has_branch = claim.branch.as_deref().is_some_and(|b| !b.is_empty());
+    let has_branch = claim.branch.as_deref().is_some_and(|byte| !byte.is_empty());
     let provider = config
         .get("projectManagement")
-        .is_some_and(|p| !p.is_null());
+        .is_some_and(|part| !part.is_null());
 
     if !config.get("buttons")?.as_array()?.is_empty() || (provider && has_branch) {
         return None;
@@ -216,22 +216,25 @@ fn claim_class(config: &Value, claim: &Claim) -> Option<Class> {
     let classes = queue.get("classes")?.as_array()?;
     let names: Vec<&str> = classes
         .iter()
-        .map(|c| c.get("name").and_then(Value::as_str))
+        .map(|ch| ch.get("name").and_then(Value::as_str))
         .collect::<Option<_>>()?;
     let default = classes
         .iter()
-        .position(|c| c.get("default").and_then(Value::as_bool) == Some(true))
+        .position(|ch| ch.get("default").and_then(Value::as_bool) == Some(true))
         .or(if names.is_empty() { None } else { Some(0) })
-        .and_then(|i| names.get(i).copied())
+        .and_then(|index| names.get(index).copied())
         .unwrap_or_default();
     let want = match queue.get("priority") {
         None | Some(Value::Null) => default,
-        Some(p) => p.as_str()?,
+        Some(part) => part.as_str()?,
     };
-    let default_rank = names.iter().position(|n| *n == default).unwrap_or(0);
+    let default_rank = names
+        .iter()
+        .position(|count| *count == default)
+        .unwrap_or(0);
     let rank = names
         .iter()
-        .position(|n| *n == want)
+        .position(|count| *count == want)
         .unwrap_or(default_rank);
     let class = classes.get(rank)?;
 
@@ -292,13 +295,13 @@ mod tests {
     fn refreshed(env: &Env, args: &[&str]) -> (Exit, Option<String>) {
         let exit = run(env, &GitCli, args, &mut |_| {});
         let text = std::fs::read_to_string(env.meta().join("top/ws.json")).ok();
-        let masked = text.map(|t| {
-            t.lines()
-                .map(|l| {
-                    if l.starts_with("  \"at\": ") {
+        let masked = text.map(|item| {
+            item.lines()
+                .map(|line| {
+                    if line.starts_with("  \"at\": ") {
                         "  \"at\": 0,"
                     } else {
-                        l
+                        line
                     }
                 })
                 .collect::<Vec<_>>()

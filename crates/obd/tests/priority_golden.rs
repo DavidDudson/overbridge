@@ -18,47 +18,48 @@ use pretty_assertions::assert_eq;
 use serde_json::{Map, Value, json};
 
 fn cases() -> Value {
-    let v: Value =
+    let value: Value =
         serde_json::from_str(include_str!("../../../proto/fixtures/priority/cases.json"))
             .expect("cases.json parses");
     for key in ["classes", "protected", "owners", "apply"] {
         assert!(
-            !v[key].as_array().expect("list").is_empty(),
+            !value[key].as_array().expect("list").is_empty(),
             "{key} has no cases"
         );
     }
-    v
+    value
 }
 
-fn procs(v: &Value) -> Vec<EnvProc> {
-    serde_json::from_value(v.clone()).expect("procs")
+fn procs(value: &Value) -> Vec<EnvProc> {
+    serde_json::from_value(value.clone()).expect("procs")
 }
 
-fn pids(v: &Value) -> Vec<u32> {
-    v.as_array()
+fn pids(value: &Value) -> Vec<u32> {
+    value
+        .as_array()
         .expect("list")
         .iter()
-        .map(|p| u32::try_from(p.as_u64().expect("pid")).expect("fits"))
+        .map(|item| u32::try_from(item.as_u64().expect("pid")).expect("fits"))
         .collect()
 }
 
 #[test]
 fn class_targets_match_ts() {
-    for c in cases()["classes"].as_array().expect("list") {
-        let classes = PriorityClass::from_config(&c["classes"]);
+    for item in cases()["classes"].as_array().expect("list") {
+        let classes = PriorityClass::from_config(&item["classes"]);
         assert_eq!(
             serde_json::to_value(class_targets(&classes)).expect("serialises"),
-            c["targets"],
+            item["targets"],
             "{}",
-            c["name"]
+            item["name"]
         );
-        for n in c["byName"].as_array().expect("list") {
-            let name = n["name"].as_str().expect("name");
+        for count in item["byName"].as_array().expect("list") {
+            let name = count["name"].as_str().expect("name");
             assert_eq!(
                 serde_json::to_value(class_target(&classes, name)).expect("serialises"),
-                n["target"],
+                count["target"],
                 "{} / {name:?}",
-                c["name"]
+                item["name"]
             );
         }
     }
@@ -68,12 +69,12 @@ fn class_targets_match_ts() {
 fn protected_processes_match_ts() {
     let all = cases();
     let list = procs(&all["procs"]);
-    for c in all["protected"].as_array().expect("list") {
-        let mut got: Vec<u32> = protected_pids(&list, &pids(&c["extra"]))
+    for item in all["protected"].as_array().expect("list") {
+        let mut got: Vec<u32> = protected_pids(&list, &pids(&item["extra"]))
             .into_iter()
             .collect();
         got.sort_unstable();
-        assert_eq!(got, pids(&c["protected"]), "extra {}", c["extra"]);
+        assert_eq!(got, pids(&item["protected"]), "extra {}", item["extra"]);
     }
 }
 
@@ -81,13 +82,18 @@ fn protected_processes_match_ts() {
 fn workspace_owners_match_ts() {
     let all = cases();
     let list = procs(&all["procs"]);
-    for c in all["owners"].as_array().expect("list") {
-        let protected: HashSet<u32> = protected_pids(&list, &pids(&c["extra"]));
+    for item in all["owners"].as_array().expect("list") {
+        let protected: HashSet<u32> = protected_pids(&list, &pids(&item["extra"]));
         let got: Map<String, Value> = workspace_of(&list, &protected)
             .into_iter()
             .map(|(pid, ws)| (pid.to_string(), json!(ws)))
             .collect();
-        assert_eq!(Value::Object(got), c["owners"], "extra {}", c["extra"]);
+        assert_eq!(
+            Value::Object(got),
+            item["owners"],
+            "extra {}",
+            item["extra"]
+        );
     }
 }
 
@@ -167,38 +173,37 @@ impl PriorityEffects for Fake {
 fn whole_passes_match_ts() {
     let all = cases();
     let defaults = PriorityClass::from_config(&all["classes"][0]["classes"]);
-    for c in all["apply"].as_array().expect("list") {
-        let i = &c["input"];
+    for item in all["apply"].as_array().expect("list") {
+        let index = &item["input"];
         let mut fake = Fake {
-            enabled: i["enabled"].as_bool().expect("bool"),
-            procs: i["procs"].as_array().map(|_| procs(&i["procs"])),
-            classes: i["classes"]
+            enabled: index["enabled"].as_bool().expect("bool"),
+            procs: index["procs"].as_array().map(|_| procs(&index["procs"])),
+            classes: index["classes"]
                 .as_array()
                 .expect("list")
                 .iter()
-                .map(|p| {
+                .map(|entry| {
                     (
-                        p[0].as_str().expect("ws").to_owned(),
-                        p[1].as_str().expect("class").to_owned(),
+                        entry[0].as_str().expect("ws").to_owned(),
+                        entry[1].as_str().expect("class").to_owned(),
                     )
                 })
                 .collect(),
             priority_classes: defaults.clone(),
-            extra: pids(&i["extra"]),
-            previous: serde_json::from_value(i["previous"].clone()).expect("previous"),
-            policy: if i["policy"] == "darwin" {
+            extra: pids(&index["extra"]),
+            previous: serde_json::from_value(index["previous"].clone()).expect("previous"),
+            policy: if index["policy"] == "darwin" {
                 BackgroundPolicy::Darwin
             } else {
                 BackgroundPolicy::None
             },
-            now: i["now"].as_u64().expect("now"),
+            now: index["now"].as_u64().expect("now"),
             commands: Vec::new(),
             written: Vec::new(),
         };
         let result = apply_priority(&mut fake);
         let got = json!({"result": result, "commands": fake.commands, "written": fake.written});
-        let want =
-            json!({"result": c["result"], "commands": c["commands"], "written": c["written"]});
-        assert_eq!(got, want, "{}", c["name"]);
+        let want = json!({"result": item["result"], "commands": item["commands"], "written": item["written"]});
+        assert_eq!(got, want, "{}", item["name"]);
     }
 }

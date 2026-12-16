@@ -63,7 +63,7 @@ fn run_at(env: &Env, args: &[&str], now_ms: f64) -> Option<String> {
 
             if mine.is_empty() {
                 vec![match component {
-                    Some(c) if !c.is_empty() => format!("no logs for {c}"),
+                    Some(ch) if !ch.is_empty() => format!("no logs for {ch}"),
                     _ => "no logs yet".to_owned(),
                 }]
             } else {
@@ -73,7 +73,12 @@ fn run_at(env: &Env, args: &[&str], now_ms: f64) -> Option<String> {
         _ => return None,
     };
 
-    Some(lines.iter().map(|l| format!("{l}\n")).collect())
+    Some(
+        lines
+            .iter()
+            .flat_map(|line| [line.as_str(), "\n"])
+            .collect(),
+    )
 }
 
 /// `--lines n` (digits only), `--level l` and at most one component; every other shape is a usage error or odd.
@@ -83,23 +88,23 @@ fn parse<'a>(rest: &[&'a str]) -> Option<Opts<'a>> {
     let mut positional = Vec::new();
     let mut it = rest.iter();
 
-    while let Some(&a) = it.next() {
-        match a {
+    while let Some(&arg) = it.next() {
+        match arg {
             "--lines" | "-n" => {
-                let v = *it.next()?;
+                let value = *it.next()?;
 
-                if v.is_empty() || !v.bytes().all(|b| b.is_ascii_digit()) {
+                if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
                     return None;
                 }
-                lines = v.parse().unwrap_or(usize::MAX);
+                lines = value.parse().unwrap_or(usize::MAX);
             }
             "--level" => {
-                let v = *it.next()?;
+                let value = *it.next()?;
 
-                level = LEVELS.iter().position(|l| *l == v)?;
+                level = LEVELS.iter().position(|left| *left == value)?;
             }
-            _ if a.starts_with('-') => return None,
-            _ => positional.push(a),
+            _ if arg.starts_with('-') => return None,
+            _ => positional.push(arg),
         }
     }
     if lines == 0 || positional.len() > 1 {
@@ -120,7 +125,7 @@ fn component_of(name: &str) -> Option<&str> {
     let (component, session) = rest.rsplit_once('.')?;
 
     (!seq.is_empty()
-        && seq.bytes().all(|b| b.is_ascii_digit())
+        && seq.bytes().all(|byte| byte.is_ascii_digit())
         && !session.is_empty()
         && !component.is_empty())
     .then_some(component)
@@ -128,8 +133,8 @@ fn component_of(name: &str) -> Option<&str> {
 
 fn list(dir: &std::path::Path) -> Option<Vec<LogFile>> {
     let entries = match fs::read_dir(dir) {
-        Ok(e) => e,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
+        Ok(err) => err,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
         Err(_) => return None,
     };
     let mut files = Vec::new();
@@ -167,13 +172,13 @@ fn list(dir: &std::path::Path) -> Option<Vec<LogFile>> {
 fn files_of<'a>(files: &'a [LogFile], component: Option<&str>) -> Option<Vec<&'a LogFile>> {
     let mut mine: Vec<&LogFile> = files
         .iter()
-        .filter(|f| component.is_none_or(|c| c.is_empty() || f.component == c))
+        .filter(|file| component.is_none_or(|ch| ch.is_empty() || file.component == ch))
         .collect();
 
-    mine.sort_by(|a, b| b.mtime_ms.total_cmp(&a.mtime_ms));
+    mine.sort_by(|arg, byte| byte.mtime_ms.total_cmp(&arg.mtime_ms));
 
     mine.windows(2)
-        .all(|w| w.first().map(|f| f.mtime_ms) != w.get(1).map(|f| f.mtime_ms))
+        .all(|work| work.first().map(|file| file.mtime_ms) != work.get(1).map(|file| file.mtime_ms))
         .then_some(mine)
 }
 
@@ -184,28 +189,30 @@ fn ls_lines(files: &[LogFile], now_ms: f64) -> Option<Vec<String>> {
     }
     let mut by: Vec<(&str, Vec<&LogFile>)> = Vec::new();
 
-    for f in files {
+    for file in files {
         // letters, digits and "-" in lower case order the same in `localeCompare` as by byte
-        if f.component.is_empty()
-            || !f
+        if file.component.is_empty()
+            || !file
                 .component
                 .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
         {
             return None;
         }
-        match by.iter_mut().find(|(c, _)| *c == f.component) {
-            Some((_, list)) => list.push(f),
-            None => by.push((&f.component, vec![f])),
+        match by.iter_mut().find(|(ch, _)| *ch == file.component) {
+            Some((_, list)) => list.push(file),
+            None => by.push((&file.component, vec![file])),
         }
     }
-    by.sort_by(|a, b| a.0.cmp(b.0));
+    by.sort_by(|arg, byte| arg.0.cmp(byte.0));
 
     Some(
         by.iter()
             .map(|(component, list)| {
-                let bytes: u64 = list.iter().map(|f| f.bytes).sum();
-                let last = list.iter().fold(f64::MIN, |m, f| m.max(f.mtime_ms));
+                let bytes: u64 = list.iter().map(|file| file.bytes).sum();
+                let last = list
+                    .iter()
+                    .fold(f64::MIN, |module, file| module.max(file.mtime_ms));
                 // JavaScript's Math.round rounds halves up; toFixed(0) of a multiple of 1/1024 does the same
                 let secs = ((now_ms - last) / 1000.0 + 0.5).floor().max(0.0);
 
@@ -224,18 +231,18 @@ fn level_of(line: &str) -> Option<&str> {
     const KEY: &str = "\"level\":\"";
     let mut from = 0;
 
-    while let Some(i) = line.get(from..)?.find(KEY) {
-        let start = from + i + KEY.len();
+    while let Some(index) = line.get(from..)?.find(KEY) {
+        let start = from + index + KEY.len();
         let rest = line.get(start..)?;
         let word = rest
             .bytes()
-            .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
+            .take_while(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
             .count();
 
         if word > 0 && rest.as_bytes().get(word) == Some(&b'"') {
             return rest.get(..word);
         }
-        from += i + 1;
+        from += index + 1;
     }
 
     None
@@ -244,36 +251,36 @@ fn level_of(line: &str) -> Option<&str> {
 /// A line is kept when it has no level, an unknown one, or one at or above `level`.
 fn keep(line: &str, level: usize) -> bool {
     level_of(line)
-        .and_then(|lv| LEVELS.iter().position(|l| *l == lv))
+        .and_then(|lv| LEVELS.iter().position(|left| *left == lv))
         .is_none_or(|rank| rank <= level)
 }
 
 /// The last `n` kept lines, oldest first; the files come newest first and are read until enough lines are found.
-fn tail_lines(files: &[&LogFile], n: usize, level: usize) -> Option<Vec<String>> {
+fn tail_lines(files: &[&LogFile], num: usize, level: usize) -> Option<Vec<String>> {
     let mut chunks: Vec<Vec<String>> = Vec::new();
     let mut count = 0;
 
-    for f in files {
-        let text = String::from_utf8(fs::read(&f.path).ok()?).ok()?;
+    for file in files {
+        let text = String::from_utf8(fs::read(&file.path).ok()?).ok()?;
 
         if text.split('\n').count() > MAX_FILE_LINES {
             return None;
         }
         let lines: Vec<String> = text
             .split('\n')
-            .filter(|l| !l.is_empty() && keep(l, level))
+            .filter(|left| !left.is_empty() && keep(left, level))
             .map(str::to_owned)
             .collect();
 
         count += lines.len();
         chunks.push(lines);
 
-        if count >= n {
+        if count >= num {
             break;
         }
     }
     let all: Vec<String> = chunks.into_iter().rev().flatten().collect();
-    let skip = all.len().saturating_sub(n);
+    let skip = all.len().saturating_sub(num);
 
     Some(all.into_iter().skip(skip).collect())
 }
@@ -358,8 +365,8 @@ mod tests {
 
     #[test]
     fn path_is_the_newest_file_or_the_folder() {
-        let (d, env) = root(&[("a.s.1.log", "", 20), ("a.s.2.log", "", 10)]);
-        let logs = d.path().join(".overbridge/logs");
+        let (data, env) = root(&[("a.s.1.log", "", 20), ("a.s.2.log", "", 10)]);
+        let logs = data.path().join(".overbridge/logs");
 
         assert_eq!(
             out(&env, &["path", "a"]).unwrap(),
@@ -398,8 +405,12 @@ mod tests {
 
     #[test]
     fn a_non_utf8_file_is_left_to_typescript() {
-        let (d, env) = root(&[("a.s.1.log", "", 5)]);
-        fs::write(d.path().join(".overbridge/logs/a.s.1.log"), [0xff, b'\n']).unwrap();
+        let (data, env) = root(&[("a.s.1.log", "", 5)]);
+        fs::write(
+            data.path().join(".overbridge/logs/a.s.1.log"),
+            [0xff, b'\n'],
+        )
+        .unwrap();
 
         assert_eq!(out(&env, &["tail"]), None);
     }

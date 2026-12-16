@@ -22,8 +22,8 @@ pub struct Decision {
 }
 
 fn orchestrator_native(cfg: &Result<GuardConfig, String>) -> (NativeMode, Vec<String>) {
-    cfg.as_ref().map_or((NativeMode::Off, Vec::new()), |c| {
-        (c.native, c.native_allow.clone())
+    cfg.as_ref().map_or((NativeMode::Off, Vec::new()), |ch| {
+        (ch.native, ch.native_allow.clone())
     })
 }
 
@@ -35,7 +35,7 @@ fn safe_rm_target(input: &HookInput, root: &Path, meta: &Path) -> Option<String>
             input
                 .tool_input
                 .as_ref()
-                .and_then(|t| t.get("command"))
+                .and_then(|text| text.get("command"))
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or_default(),
         )
@@ -75,10 +75,10 @@ pub fn decide(
         version,
         no_cache: vars
             .get("OVERBRIDGE_NO_GUARD_CACHE")
-            .is_some_and(|v| !v.is_empty()),
+            .is_some_and(|value| !value.is_empty()),
     };
-    let tab = vars.get("OVERBRIDGE_TAB").filter(|t| !t.is_empty());
-    let named = vars.get("OVERBRIDGE_NAME").filter(|n| !n.is_empty());
+    let tab = vars.get("OVERBRIDGE_TAB").filter(|text| !text.is_empty());
+    let named = vars.get("OVERBRIDGE_NAME").filter(|name| !name.is_empty());
 
     if let (Some(tab), None) = (&tab, &named) {
         let cfg = config::load(&sources);
@@ -109,7 +109,7 @@ pub fn decide(
         .or_else(|| input.cwd.clone())
         .map(PathBuf::from)
         .or_else(|| std::env::current_dir().ok());
-    let Some(ws) = named.or_else(|| cwd.as_deref().and_then(|c| workspace_of(&root, c))) else {
+    let Some(ws) = named.or_else(|| cwd.as_deref().and_then(|ch| workspace_of(&root, ch))) else {
         return none(Verdict::Allow);
     };
     let verdict = match config::load(&sources) {
@@ -149,7 +149,7 @@ pub fn decide(
 
             check(input, &ctx)
         }
-        Err(e) => Verdict::Block(format!("internal error, blocking to be safe: {e}")),
+        Err(err) => Verdict::Block(format!("internal error, blocking to be safe: {err}")),
     };
 
     Decision {

@@ -30,15 +30,14 @@ pub(crate) fn parse_cpus(text: &str) -> Option<(Times, u32)> {
             continue;
         };
 
-        if !name
-            .strip_prefix("cpu")
-            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-        {
+        if !name.strip_prefix("cpu").is_some_and(|digits| {
+            !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+        }) {
             continue;
         }
 
         let ticks: Vec<f64> = fields.map(str::parse).collect::<Result<_, _>>().ok()?;
-        let at = |i: usize| ticks.get(i).copied();
+        let at = |index: usize| ticks.get(index).copied();
         let (user, nice, sys, idle) = (at(0)?, at(1)?, at(2)?, at(3)?);
         let irq = at(5).unwrap_or(0.0);
 
@@ -79,11 +78,11 @@ pub fn system_sample() -> Option<f64> {
 /// The number of cores, as Node's `cpus().length` counts them; the available parallelism where there is no `/proc/stat`.
 #[must_use]
 pub fn system_cores() -> u32 {
-    read_stat().and_then(|t| parse_cpus(&t)).map_or_else(
+    read_stat().and_then(|stat| parse_cpus(&stat)).map_or_else(
         || {
             thread::available_parallelism()
                 .ok()
-                .and_then(|n| u32::try_from(n.get()).ok())
+                .and_then(|count| u32::try_from(count.get()).ok())
                 .unwrap_or(1)
         },
         |(_, cores)| cores,
@@ -150,7 +149,7 @@ mod tests {
             })
         };
 
-        assert_eq!(sample(&read, &|d| slept.set(d)), Some(50.0));
+        assert_eq!(sample(&read, &|duration| slept.set(duration)), Some(50.0));
         assert_eq!(slept.get(), WINDOW);
         assert_eq!(sample(&|| None, &|_| ()), None);
     }

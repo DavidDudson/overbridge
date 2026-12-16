@@ -20,13 +20,13 @@ fn the_cost_model_prices_the_recorded_queries() {
     let detail = text["detailQuery"].as_str().unwrap();
     let sizes: Vec<u64> = [1, 4, 10, 25]
         .iter()
-        .map(|n| points::query_cost(detail, *n))
+        .map(|count| points::query_cost(detail, *count))
         .collect();
     let reviews: Vec<u64> = text["reviewQueries"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|q| points::query_cost(q["expected"].as_str().unwrap(), 0))
+        .map(|item| points::query_cost(item["expected"].as_str().unwrap(), 0))
         .collect();
     assert_eq!(points::query_cost(ob_gh::PROBE_QUERY, 0), 1);
     assert_eq!(sizes, [1, 4, 11, 27]);

@@ -15,8 +15,8 @@ pub const RULE: &str = "expect-budget";
 pub fn count(file: &SourceFile) -> usize {
     struct Counter(usize);
     impl<'ast> Visit<'ast> for Counter {
-        fn visit_attribute(&mut self, a: &'ast Attribute) {
-            if a.path().is_ident("expect") {
+        fn visit_attribute(&mut self, attribute: &'ast Attribute) {
+            if attribute.path().is_ident("expect") {
                 self.0 += 1;
             }
         }

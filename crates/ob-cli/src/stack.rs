@@ -22,32 +22,32 @@ pub struct Layer {
 impl Stack {
     /// The JSON `status --json` shows: `number` and a layer's `pr` only when set.
     pub fn to_json(&self) -> Value {
-        let mut o = Map::new();
+        let mut obj = Map::new();
 
-        if let Some(n) = self.number {
-            o.insert("number".to_owned(), n.into());
+        if let Some(name) = self.number {
+            obj.insert("number".to_owned(), name.into());
         }
-        o.insert("trunk".to_owned(), self.trunk.clone().into());
+        obj.insert("trunk".to_owned(), self.trunk.clone().into());
         let layers = self
             .layers
             .iter()
-            .map(|l| {
-                let mut m = Map::new();
-                m.insert("branch".to_owned(), l.branch.clone().into());
-                if let Some(pr) = l.pr {
-                    m.insert("pr".to_owned(), pr.into());
+            .map(|line| {
+                let mut module = Map::new();
+                module.insert("branch".to_owned(), line.branch.clone().into());
+                if let Some(pr) = line.pr {
+                    module.insert("pr".to_owned(), pr.into());
                 }
-                Value::Object(m)
+                Value::Object(module)
             })
             .collect();
-        o.insert("layers".to_owned(), Value::Array(layers));
+        obj.insert("layers".to_owned(), Value::Array(layers));
 
-        Value::Object(o)
+        Value::Object(obj)
     }
 
     /// The stack with `branch` as a layer.
     pub fn has(&self, branch: &str) -> bool {
-        self.layers.iter().any(|l| l.branch == branch)
+        self.layers.iter().any(|line| line.branch == branch)
     }
 }
 
@@ -57,7 +57,7 @@ pub fn stack_of<'a>(stacks: &'a [Stack], branch: &str) -> Option<&'a Stack> {
         return None;
     }
 
-    stacks.iter().find(|s| s.has(branch))
+    stacks.iter().find(|string| string.has(branch))
 }
 
 /// Every stack in the catalogs of bare repo `bare`, a stack listed twice once. None when TypeScript must judge:
@@ -68,14 +68,15 @@ pub fn read_stacks(bare: &Path) -> Option<Vec<Stack>> {
     for path in catalog_paths(bare)? {
         match std::fs::read_to_string(&path) {
             Ok(text) => all.extend(parse_catalog(&text)?),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
             Err(_) => return None,
         }
     }
-    let key = |s: &Stack| {
-        s.layers
+    let key = |string: &Stack| {
+        string
+            .layers
             .iter()
-            .map(|l| l.branch.as_str())
+            .map(|line| line.branch.as_str())
             .collect::<Vec<_>>()
             .join("\0")
     };
@@ -83,10 +84,10 @@ pub fn read_stacks(bare: &Path) -> Option<Vec<Stack>> {
 
     Some(
         all.into_iter()
-            .filter(|s| {
-                let k = key(s);
-                let fresh = !seen.contains(&k);
-                seen.push(k);
+            .filter(|string| {
+                let key_k = key(string);
+                let fresh = !seen.contains(&key_k);
+                seen.push(key_k);
                 fresh
             })
             .collect(),
@@ -98,22 +99,22 @@ fn catalog_paths(bare: &Path) -> Option<Vec<PathBuf>> {
     let admin = bare.join("worktrees");
     let mut names: Vec<String> = match std::fs::read_dir(&admin) {
         Ok(rd) => rd
-            .map(|e| e.ok().and_then(|e| e.file_name().into_string().ok()))
+            .map(|err| err.ok().and_then(|err| err.file_name().into_string().ok()))
             .collect::<Option<_>>()?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Vec::new(),
         Err(_) => return None,
     };
     names.sort();
     let mut paths: Vec<PathBuf> = names
         .iter()
-        .filter(|w| {
-            let dir = admin.join(w);
+        .filter(|work| {
+            let dir = admin.join(work);
 
             // only a folder known to be gone drops a worktree; an unreadable gitdir keeps it
             std::fs::read_to_string(dir.join("gitdir"))
-                .map_or(true, |g| dir.join(g.trim()).exists())
+                .map_or(true, |group| dir.join(group.trim()).exists())
         })
-        .map(|w| admin.join(w).join("gh-stack"))
+        .map(|work| admin.join(work).join("gh-stack"))
         .collect();
     paths.push(bare.join("gh-stack"));
 
@@ -124,30 +125,30 @@ fn parse_catalog(text: &str) -> Option<Vec<Stack>> {
     let file: Value = serde_json::from_str(text).ok()?;
     let stacks = match file.get("stacks") {
         None | Some(Value::Null) => return Some(Vec::new()),
-        Some(Value::Array(a)) => a,
+        Some(Value::Array(arg)) => arg,
         Some(_) => return None,
     };
 
     stacks.iter().map(parse_stack).collect()
 }
 
-fn parse_stack(s: &Value) -> Option<Stack> {
-    let number = match s.get("number") {
+fn parse_stack(string: &Value) -> Option<Stack> {
+    let number = match string.get("number") {
         None | Some(Value::Null) => None,
-        Some(v) => match v.as_u64() {
+        Some(value) => match value.as_u64() {
             Some(0) => None,
-            Some(n) => Some(n),
+            Some(name) => Some(name),
             None => return None,
         },
     };
-    let trunk = match s.get("trunk").and_then(|t| t.get("branch")) {
+    let trunk = match string.get("trunk").and_then(|item| item.get("branch")) {
         None | Some(Value::Null) => String::new(),
-        Some(Value::String(b)) => b.clone(),
+        Some(Value::String(byte)) => byte.clone(),
         Some(_) => return None,
     };
-    let layers = match s.get("branches") {
+    let layers = match string.get("branches") {
         None | Some(Value::Null) => Vec::new(),
-        Some(Value::Array(a)) => a.iter().map(parse_layer).collect::<Option<_>>()?,
+        Some(Value::Array(arg)) => arg.iter().map(parse_layer).collect::<Option<_>>()?,
         Some(_) => return None,
     };
 
@@ -158,11 +159,11 @@ fn parse_stack(s: &Value) -> Option<Stack> {
     })
 }
 
-fn parse_layer(b: &Value) -> Option<Layer> {
-    let branch = b.get("branch")?.as_str()?.to_owned();
-    let pr = match b.get("pullRequest").and_then(|p| p.get("number")) {
+fn parse_layer(byte: &Value) -> Option<Layer> {
+    let branch = byte.get("branch")?.as_str()?.to_owned();
+    let pr = match byte.get("pullRequest").and_then(|part| part.get("number")) {
         None | Some(Value::Null) => None,
-        Some(v) => Some(v.as_u64()?),
+        Some(value) => Some(value.as_u64()?),
     };
 
     Some(Layer { branch, pr })
@@ -200,10 +201,10 @@ mod tests {
 
     #[test]
     fn json_omits_what_is_unset() {
-        let stack = parse_catalog(CATALOG).and_then(|mut s| s.pop());
+        let stack = parse_catalog(CATALOG).and_then(|mut string| string.pop());
 
         assert_eq!(
-            stack.map(|s| s.to_json().to_string()),
+            stack.map(|string| string.to_json().to_string()),
             Some(r#"{"number":724,"trunk":"main","layers":[{"branch":"a","pr":724},{"branch":"b"}]}"#.to_owned())
         );
     }
@@ -225,8 +226,8 @@ mod tests {
         if worktree_catalog {
             std::fs::write(wt.join("gh-stack"), CATALOG).unwrap();
         }
-        if let Some(g) = gitdir {
-            std::fs::write(wt.join("gitdir"), g).unwrap();
+        if let Some(group) = gitdir {
+            std::fs::write(wt.join("gitdir"), group).unwrap();
         }
 
         bare
@@ -237,7 +238,7 @@ mod tests {
         let bare = bare_with(true, None);
         std::fs::write(bare.path().join("gh-stack"), CATALOG).unwrap();
 
-        assert_eq!(read_stacks(bare.path()).map(|s| s.len()), Some(1));
+        assert_eq!(read_stacks(bare.path()).map(|string| string.len()), Some(1));
     }
 
     #[test]

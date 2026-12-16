@@ -38,26 +38,30 @@ struct Dependency {
 /// Reads the workspace crates and their workspace-internal dependencies from `cargo metadata --no-deps`.
 pub fn parse_metadata(json: &str, root: &Path) -> Result<Vec<CrateInfo>, XtaskError> {
     let metadata: Metadata = serde_json::from_str(json)?;
-    let names: Vec<&str> = metadata.packages.iter().map(|p| p.name.as_str()).collect();
+    let names: Vec<&str> = metadata
+        .packages
+        .iter()
+        .map(|package| package.name.as_str())
+        .collect();
     let mut crates: Vec<CrateInfo> = metadata
         .packages
         .iter()
-        .map(|p| CrateInfo {
-            name: p.name.clone(),
-            manifest: relative(root, Path::new(&p.manifest_path)),
-            deps: p
+        .map(|package| CrateInfo {
+            name: package.name.clone(),
+            manifest: relative(root, Path::new(&package.manifest_path)),
+            deps: package
                 .dependencies
                 .iter()
-                .filter(|d| {
-                    d.path.is_some()
-                        && d.kind.as_deref() != Some("dev")
-                        && names.contains(&d.name.as_str())
+                .filter(|dep| {
+                    dep.path.is_some()
+                        && dep.kind.as_deref() != Some("dev")
+                        && names.contains(&dep.name.as_str())
                 })
-                .map(|d| d.name.clone())
+                .map(|dep| dep.name.clone())
                 .collect(),
         })
         .collect();
-    crates.sort_by(|a, b| a.name.cmp(&b.name));
+    crates.sort_by(|left, right| left.name.cmp(&right.name));
     for krate in &mut crates {
         krate.deps.sort();
         krate.deps.dedup();
@@ -83,15 +87,15 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
-    let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    let mut paths: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
     paths.sort();
     for path in paths {
         if path.is_dir() {
-            if path.file_name().is_some_and(|n| n == "fixtures") {
+            if path.file_name().is_some_and(|name| name == "fixtures") {
                 continue;
             }
             rust_files(&path, out);
-        } else if path.extension().is_some_and(|x| x == "rs") {
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
             out.push(path);
         }
     }
@@ -120,7 +124,7 @@ fn metadata_json(root: &Path) -> Result<String, XtaskError> {
         .args(["metadata", "--no-deps", "--format-version", "1", "--locked"])
         .current_dir(root)
         .output()
-        .map_err(|e| XtaskError::Metadata(e.to_string()))?;
+        .map_err(|err| XtaskError::Metadata(err.to_string()))?;
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     } else {
@@ -179,15 +183,17 @@ fn scan(root: &Path) -> Result<Scanned, XtaskError> {
 
         let src = parse_all(root, &dir.join("src"), &mut scanned.found)?;
         let mut escapes: usize = src.iter().map(budget::count).sum();
-        scanned
-            .lines
-            .extend(src.iter().map(|f| (f.path.clone(), f.line_count())));
+        scanned.lines.extend(
+            src.iter()
+                .map(|file| (file.path.clone(), file.line_count())),
+        );
         for extra in ["tests", "examples", "benches"] {
             let more = parse_all(root, &dir.join(extra), &mut scanned.found)?;
             escapes += more.iter().map(budget::count).sum::<usize>();
-            scanned
-                .lines
-                .extend(more.iter().map(|f| (f.path.clone(), f.line_count())));
+            scanned.lines.extend(
+                more.iter()
+                    .map(|file| (file.path.clone(), file.line_count())),
+            );
         }
         scanned.escapes.insert(krate.name.clone(), escapes);
         scanned.src.insert(krate.name.clone(), src);
@@ -201,7 +207,7 @@ fn src_dir(root: &Path, scanned: &Scanned, krate: &str) -> String {
     scanned
         .dirs
         .get(krate)
-        .map_or_else(String::new, |d| relative(root, &d.join("src")))
+        .map_or_else(String::new, |dir| relative(root, &dir.join("src")))
 }
 
 fn cycle_groups(root: &Path, scanned: &Scanned, krate: &str) -> Vec<Vec<String>> {
@@ -219,7 +225,7 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
     let groups: Vec<Vec<Vec<String>>> = scanned
         .crates
         .iter()
-        .map(|k| cycle_groups(root, &scanned, &k.name))
+        .map(|other| cycle_groups(root, &scanned, &other.name))
         .collect();
     for (krate, groups) in scanned.crates.iter().zip(&groups) {
         let empty = Vec::new();
@@ -243,14 +249,14 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
         let surface: Vec<_> = src.iter().map(visibility::surface).collect();
         surfaces.push((
             krate,
-            surface.iter().map(|s| s.items.len()).sum::<usize>(),
-            surface.iter().map(|s| s.modules).sum::<usize>(),
+            surface.iter().map(|entry| entry.items.len()).sum::<usize>(),
+            surface.iter().map(|entry| entry.modules).sum::<usize>(),
         ));
         if scanned.config.core.crates.contains(&krate.name) {
-            let clippy = scanned
-                .dirs
-                .get(&krate.name)
-                .map_or_else(|| PathBuf::from("clippy.toml"), |d| d.join("clippy.toml"));
+            let clippy = scanned.dirs.get(&krate.name).map_or_else(
+                || PathBuf::from("clippy.toml"),
+                |dir| dir.join("clippy.toml"),
+            );
             let actual = fs::read_to_string(&clippy).ok();
             found.extend(manifest::core_clippy(
                 &relative(root, &clippy),
@@ -275,20 +281,20 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
     let counted = |pick: fn(&(&CrateInfo, usize, usize)) -> usize| -> Vec<Counted<'_>> {
         surfaces
             .iter()
-            .map(|s| Counted {
-                krate: &s.0.name,
-                manifest: &s.0.manifest,
-                actual: pick(s),
+            .map(|entry| Counted {
+                krate: &entry.0.name,
+                manifest: &entry.0.manifest,
+                actual: pick(entry),
                 detail: String::new(),
             })
             .collect()
     };
     found.extend(visibility::check_items(
-        &counted(|s| s.1),
+        &counted(|entry| entry.1),
         &scanned.config.pub_budget,
     ));
     found.extend(visibility::check_mods(
-        &counted(|s| s.2),
+        &counted(|entry| entry.2),
         &scanned.config.pub_mod,
     ));
     found.extend(files::check(&scanned.lines, &scanned.config.file_lines));
@@ -322,13 +328,13 @@ pub fn report(root: &Path) -> Result<Vec<String>, XtaskError> {
     for krate in &scanned.crates {
         let names: Vec<String> = scanned.src.get(&krate.name).map_or_else(Vec::new, |fs| {
             fs.iter()
-                .flat_map(|f| visibility::surface(f).items)
+                .flat_map(|source| visibility::surface(source).items)
                 .collect()
         });
         let elsewhere: BTreeSet<String> = idents
             .iter()
-            .filter(|(n, _)| **n != krate.name)
-            .flat_map(|(_, s)| s.iter().cloned())
+            .filter(|(crate_name, _)| **crate_name != krate.name)
+            .flat_map(|(_, rows)| rows.iter().cloned())
             .collect();
         out.push(format!(
             "pub {}: {} items, {} not named by another crate",

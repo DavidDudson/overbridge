@@ -165,13 +165,13 @@ xtask = 16
 max = 1000
 
 [file-lines.allow]
-"crates/ob-gh/tests/prlist.rs" = 1010
-"crates/ob-check/src/args.rs" = 1791
-"crates/ob-check/src/flow.rs" = 1652
-"crates/ob-checkq/src/pass.rs" = 1662
-"crates/ob-config/src/repo.rs" = 1619
-"crates/ob-config/src/root.rs" = 2113
-"crates/ob-history/src/call_views.rs" = 1070
-"crates/ob-history/src/summary.rs" = 1183
-"crates/ob-mux/src/tmux.rs" = 1042
-"crates/obd/src/daemon.rs" = 1155
+"crates/ob-gh/tests/prlist.rs" = 1026
+"crates/ob-check/src/args.rs" = 1803
+"crates/ob-check/src/flow.rs" = 1668
+"crates/ob-checkq/src/pass.rs" = 1669
+"crates/ob-config/src/repo.rs" = 1633
+"crates/ob-config/src/root.rs" = 2153
+"crates/ob-history/src/call_views.rs" = 1119
+"crates/ob-history/src/summary.rs" = 1406
+"crates/ob-mux/src/tmux.rs" = 1057
+"crates/obd/src/daemon.rs" = 1163

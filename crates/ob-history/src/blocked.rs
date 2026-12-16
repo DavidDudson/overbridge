@@ -24,29 +24,30 @@ pub struct Blocked {
 }
 
 /// A character that makes a word in a regular expression: letter, digit or underscore.
-fn word_char(c: char) -> bool {
-    c.is_ascii_alphanumeric() || c == '_'
+fn word_char(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || ch == '_'
 }
 
 /// Every end of a whole-word `phrase` in `s` (a `\b` on both sides), as a byte offset.
-fn phrase_ends(s: &str, phrase: &str) -> Vec<usize> {
-    s.match_indices(phrase)
+fn phrase_ends(string: &str, phrase: &str) -> Vec<usize> {
+    string
+        .match_indices(phrase)
         .filter_map(|(at, found)| {
             let end = at + found.len();
-            let before = s.get(..at).and_then(|h| h.chars().next_back());
-            let after = s.get(end..).and_then(|t| t.chars().next());
+            let before = string.get(..at).and_then(|hours| hours.chars().next_back());
+            let after = string.get(end..).and_then(|item| item.chars().next());
             (!before.is_some_and(word_char) && !after.is_some_and(word_char)).then_some(end)
         })
         .collect()
 }
 
 /// The pattern `\bci wait\b|\bpr checks\b.*--watch|\brun watch\b`: an `overbridge ci wait`, a `gh pr checks --watch` or a `gh run watch`.
-fn ci_wait(s: &str) -> bool {
-    if !phrase_ends(s, "ci wait").is_empty() || !phrase_ends(s, "run watch").is_empty() {
+fn ci_wait(string: &str) -> bool {
+    if !phrase_ends(string, "ci wait").is_empty() || !phrase_ends(string, "run watch").is_empty() {
         return true;
     }
-    phrase_ends(s, "pr checks").into_iter().any(|end| {
-        s.get(end..).is_some_and(|rest| {
+    phrase_ends(string, "pr checks").into_iter().any(|end| {
+        string.get(end..).is_some_and(|rest| {
             let line = rest
                 .split(['\n', '\r', '\u{2028}', '\u{2029}'])
                 .next()
@@ -60,60 +61,60 @@ fn ci_wait(s: &str) -> bool {
 fn waits(records: &[Record]) -> Vec<(f64, f64)> {
     let mut claude: Vec<&Claude> = records
         .iter()
-        .filter_map(|r| match r {
-            Record::Claude(c) => Some(c),
+        .filter_map(|row| match row {
+            Record::Claude(ch) => Some(ch),
             _ => None,
         })
         .collect();
-    claude.sort_by(|a, b| a.at.total_cmp(&b.at));
+    claude.sort_by(|first, second| first.at.total_cmp(&second.at));
     let mut open: HashMap<&str, (f64, &str)> = HashMap::new();
     let mut turn_start: Option<f64> = None;
     let mut notified: Option<f64> = None;
     let mut cur: Vec<(f64, f64)> = Vec::new();
     let mut out: Vec<(f64, f64)> = Vec::new();
-    for c in claude {
-        match c.event.as_str() {
+    for ch in claude {
+        match ch.event.as_str() {
             "SessionStart" | "SessionEnd" => {
                 turn_start = None;
                 notified = None;
                 open.clear();
             }
             "UserPromptSubmit" => {
-                turn_start = Some(c.at);
+                turn_start = Some(ch.at);
                 notified = None;
                 cur.clear();
                 open.clear();
             }
             "PreToolUse" => {
-                if let Some(id) = c.id.as_deref().filter(|i| !i.is_empty())
+                if let Some(id) = ch.id.as_deref().filter(|idx| !idx.is_empty())
                     && turn_start.is_some()
                 {
-                    open.insert(id, (c.at, c.tool.as_deref().unwrap_or("?")));
+                    open.insert(id, (ch.at, ch.tool.as_deref().unwrap_or("?")));
                 }
             }
             "Notification" => {
-                let blocking = c
+                let blocking = ch
                     .ntype
                     .as_deref()
-                    .is_none_or(|t| BLOCKING_NOTICES.contains(&t));
+                    .is_none_or(|item| BLOCKING_NOTICES.contains(&item));
                 if turn_start.is_some() && notified.is_none() && blocking {
-                    notified = Some(c.at);
+                    notified = Some(ch.at);
                 }
             }
             "PostToolUse" | "PostToolUseFailure" => {
-                let Some(id) = c.id.as_deref().filter(|i| !i.is_empty()) else {
+                let Some(id) = ch.id.as_deref().filter(|idx| !idx.is_empty()) else {
                     continue;
                 };
                 let Some((began, tool)) = open.remove(id) else {
                     continue;
                 };
                 if QUESTION_TOOLS.contains(&tool) {
-                    cur.push((began, c.at));
+                    cur.push((began, ch.at));
                     notified = None;
                     continue;
                 }
-                if let Some(raised) = notified.filter(|n| *n >= began) {
-                    cur.push((raised, c.at));
+                if let Some(raised) = notified.filter(|count| *count >= began) {
+                    cur.push((raised, ch.at));
                 }
                 notified = None;
             }
@@ -131,8 +132,8 @@ fn waits(records: &[Record]) -> Vec<(f64, f64)> {
     out
 }
 
-fn overlap(a: (f64, f64), b: (f64, f64)) -> f64 {
-    (a.1.min(b.1) - a.0.max(b.0)).max(0.0)
+fn overlap(first: (f64, f64), second: (f64, f64)) -> f64 {
+    (first.1.min(second.1) - first.0.max(second.0)).max(0.0)
 }
 
 /// Each finished Bash call of one workspace with the time it spent blocked. A call that never waited is left out. A check record and a
@@ -141,45 +142,46 @@ fn overlap(a: (f64, f64), b: (f64, f64)) -> f64 {
 pub fn calls(ws: &str, records: &[Record]) -> Vec<Blocked> {
     let rows: Vec<_> = call_rows(ws, records)
         .into_iter()
-        .filter(|r| r.tool == "Bash")
+        .filter(|row| row.tool == "Bash")
         .collect();
     let mut user: HashMap<&str, f64> = HashMap::new();
     let mut queue: HashMap<&str, f64> = HashMap::new();
-    for w in waits(records) {
+    for weight in waits(records) {
         let mut best: Option<(f64, f64, &str)> = None;
-        for r in &rows {
-            let o = overlap((r.start, r.end), w);
-            if o > 0.0
-                && best
-                    .is_none_or(|(bo, bs, _)| o > bo || (o.total_cmp(&bo).is_eq() && r.start < bs))
+        for row in &rows {
+            let opts = overlap((row.start, row.end), weight);
+            if opts > 0.0
+                && best.is_none_or(|(bo, bs, _)| {
+                    opts > bo || (opts.total_cmp(&bo).is_eq() && row.start < bs)
+                })
             {
-                best = Some((o, r.start, r.id.as_str()));
+                best = Some((opts, row.start, row.id.as_str()));
             }
         }
-        if let Some((o, _, id)) = best {
-            *user.entry(id).or_insert(0.0) += o;
+        if let Some((opts, _, id)) = best {
+            *user.entry(id).or_insert(0.0) += opts;
         }
     }
-    for r in records {
-        let Record::Check(c) = r else { continue };
+    for row in records {
+        let Record::Check(ch) = row else { continue };
         let owner = rows
             .iter()
-            .find(|r| r.label == CHECK_LABEL && r.start <= c.at && c.at <= r.end);
+            .find(|row| row.label == CHECK_LABEL && row.start <= ch.at && ch.at <= row.end);
         if let Some(owner) = owner {
-            *queue.entry(owner.id.as_str()).or_insert(0.0) += c.queued_ms;
+            *queue.entry(owner.id.as_str()).or_insert(0.0) += ch.queued_ms;
         }
     }
     rows.iter()
-        .filter_map(|r| {
-            let ms = r.end - r.start;
-            let user_ms = user.get(r.id.as_str()).copied().unwrap_or(0.0).min(ms);
-            let ci_ms = if ci_wait(r.pattern.as_deref().unwrap_or(&r.label)) {
+        .filter_map(|row| {
+            let ms = row.end - row.start;
+            let user_ms = user.get(row.id.as_str()).copied().unwrap_or(0.0).min(ms);
+            let ci_ms = if ci_wait(row.pattern.as_deref().unwrap_or(&row.label)) {
                 ms - user_ms
             } else {
                 0.0
             };
             let queue_ms = queue
-                .get(r.id.as_str())
+                .get(row.id.as_str())
                 .copied()
                 .unwrap_or(0.0)
                 .min(ms - user_ms);
@@ -207,30 +209,30 @@ struct Tally {
 fn tallies(calls: &[Blocked]) -> Vec<Tally> {
     type Pick = fn(&Blocked) -> f64;
     let kinds: [(&str, Pick); 3] = [
-        ("queue", |c| c.queue_ms),
-        ("ci", |c| c.ci_ms),
-        ("user", |c| c.user_ms),
+        ("queue", |ch| ch.queue_ms),
+        ("ci", |ch| ch.ci_ms),
+        ("user", |ch| ch.user_ms),
     ];
     let mut out: Vec<Tally> = kinds
         .iter()
         .filter_map(|(blocker, pick)| {
-            let hit: Vec<&Blocked> = calls.iter().filter(|c| pick(c) > 0.0).collect();
+            let hit: Vec<&Blocked> = calls.iter().filter(|ch| pick(ch) > 0.0).collect();
             if hit.is_empty() {
                 return None;
             }
-            let mut d: Vec<f64> = hit.iter().map(|c| pick(c)).collect();
-            d.sort_by(f64::total_cmp);
+            let mut data: Vec<f64> = hit.iter().map(|ch| pick(ch)).collect();
+            data.sort_by(f64::total_cmp);
             Some(Tally {
                 blocker,
                 calls: u32::try_from(hit.len()).map_or_else(|_| f64::from(u32::MAX), f64::from),
-                blocked_ms: d.iter().fold(0.0, |s, x| s + x),
-                call_ms: hit.iter().fold(0.0, |s, c| s + c.ms),
-                p50: percentile(&d, 50.0).unwrap_or(0.0),
-                p95: percentile(&d, 95.0).unwrap_or(0.0),
+                blocked_ms: data.iter().fold(0.0, |string, elem| string + elem),
+                call_ms: hit.iter().fold(0.0, |string, ch| string + ch.ms),
+                p50: percentile(&data, 50.0).unwrap_or(0.0),
+                p95: percentile(&data, 95.0).unwrap_or(0.0),
             })
         })
         .collect();
-    out.sort_by(|a, b| b.blocked_ms.total_cmp(&a.blocked_ms));
+    out.sort_by(|first, second| second.blocked_ms.total_cmp(&first.blocked_ms));
     out
 }
 
@@ -240,15 +242,15 @@ pub fn to_json(calls: &[Blocked]) -> Value {
     Value::Array(
         tallies(calls)
             .iter()
-            .map(|t| {
-                let mut m = Map::new();
-                m.insert("blocker".to_owned(), Value::String(t.blocker.to_owned()));
-                m.insert("calls".to_owned(), num(t.calls));
-                m.insert("blockedMs".to_owned(), num(t.blocked_ms));
-                m.insert("callMs".to_owned(), num(t.call_ms));
-                m.insert("p50".to_owned(), num(t.p50));
-                m.insert("p95".to_owned(), num(t.p95));
-                Value::Object(m)
+            .map(|item| {
+                let mut meta = Map::new();
+                meta.insert("blocker".to_owned(), Value::String(item.blocker.to_owned()));
+                meta.insert("calls".to_owned(), num(item.calls));
+                meta.insert("blockedMs".to_owned(), num(item.blocked_ms));
+                meta.insert("callMs".to_owned(), num(item.call_ms));
+                meta.insert("p50".to_owned(), num(item.p50));
+                meta.insert("p95".to_owned(), num(item.p95));
+                Value::Object(meta)
             })
             .collect(),
     )
@@ -265,15 +267,15 @@ pub fn lines(calls: &[Blocked]) -> Vec<String> {
     if all.is_empty() {
         out.push("  none".to_owned());
     }
-    for t in &all {
+    for item in &all {
         out.push(format!(
             "  {} {} {} {} {}  {}",
-            pad_start(&js_str(t.calls), 5),
-            pad_start(&secs(t.blocked_ms), 8),
-            pad_start(&secs(t.call_ms), 12),
-            pad_start(&secs(t.p50), 6),
-            pad_start(&secs(t.p95), 6),
-            t.blocker
+            pad_start(&js_str(item.calls), 5),
+            pad_start(&secs(item.blocked_ms), 8),
+            pad_start(&secs(item.call_ms), 12),
+            pad_start(&secs(item.p50), 6),
+            pad_start(&secs(item.p95), 6),
+            item.blocker
         ));
     }
     out

@@ -54,7 +54,7 @@ impl TickDeps for SystemDeps {
                     snapshot: snapshot.clone(),
                     measured,
                 });
-                usage_pass::write_usage(&self.meta, &snapshot).map_err(|e| e.to_string())?;
+                usage_pass::write_usage(&self.meta, &snapshot).map_err(|err| err.to_string())?;
                 // the series is a view: a failing append never fails the pass that writes usage.json
                 let deps = usage_record::RecordDeps {
                     meta: &self.meta,
@@ -63,8 +63,8 @@ impl TickDeps for SystemDeps {
                     load1: &usage_record::load1,
                     limits: &|| usage_record::read_limits(&self.meta),
                 };
-                if let Err(e) = usage_record::record_usage(&snapshot, &deps) {
-                    tracing::warn!(error = %e, "could not record usage samples");
+                if let Err(err) = usage_record::record_usage(&snapshot, &deps) {
+                    tracing::warn!(error = %err, "could not record usage samples");
                 }
                 Ok(())
             }
@@ -94,8 +94,9 @@ impl TickDeps for SystemDeps {
         tracing::debug!(pass = pass.name(), ms, cpu_ms = used.cpu_ms, "pass");
         let record = job_record::record(pass, ms, failure.is_none(), epoch_ms(), used);
         // a view like the usage series: a full disk never fails the pass
-        if let Err(e) = job_record::append(&self.meta, record, job_record::JOB_HISTORY_MAX_BYTES) {
-            tracing::warn!(error = %e, pass = pass.name(), "could not record the job");
+        if let Err(err) = job_record::append(&self.meta, record, job_record::JOB_HISTORY_MAX_BYTES)
+        {
+            tracing::warn!(error = %err, pass = pass.name(), "could not record the job");
         }
     }
 
@@ -107,13 +108,15 @@ impl TickDeps for SystemDeps {
 fn now_ms() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
+        .map_or(0.0, |item| item.as_secs_f64() * 1000.0)
 }
 
 fn epoch_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        .map_or(0, |item| {
+            u64::try_from(item.as_millis()).unwrap_or(u64::MAX)
+        })
 }
 
 /// What the tick needs to run.
@@ -156,8 +159,8 @@ impl Ticker {
             passes: self.owned.clone(),
             at: epoch_ms(),
         };
-        if let Err(e) = write_marker(&self.meta, &marker) {
-            tracing::warn!(error = %e, "could not write the pass marker");
+        if let Err(err) = write_marker(&self.meta, &marker) {
+            tracing::warn!(error = %err, "could not write the pass marker");
         }
     }
 
@@ -183,8 +186,8 @@ impl Ticker {
             let due = {
                 let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
                 let due = due_passes(&this.owned, &last, now);
-                for p in &due {
-                    last.insert(*p, now);
+                for item in &due {
+                    last.insert(*item, now);
                 }
                 due
             };
@@ -203,8 +206,8 @@ impl Ticker {
             };
             if failed > 0 {
                 let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
-                for p in &due {
-                    last.remove(p);
+                for item in &due {
+                    last.remove(item);
                 }
             } else {
                 this.heartbeat();

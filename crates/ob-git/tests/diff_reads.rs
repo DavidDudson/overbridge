@@ -19,15 +19,15 @@ fn parses_numstat(#[case] text: &str, #[case] want: Numstat) {
 
 #[test]
 fn reads_a_branch_diff() {
-    let f = Fixture::new();
-    let base = f.sha();
+    let fixture = Fixture::new();
+    let base = fixture.sha();
     let git = Git::new(Backends::default(), CliGit::default());
 
-    f.write("added.txt", "one\ntwo\nthree\n");
-    f.commit("add a file");
+    fixture.write("added.txt", "one\ntwo\nthree\n");
+    fixture.commit("add a file");
 
     assert_eq!(
-        git.numstat(&f.wt, &base, None),
+        git.numstat(&fixture.wt, &base, None),
         Some(Numstat {
             files: 1,
             added: 3,
@@ -35,7 +35,7 @@ fn reads_a_branch_diff() {
         })
     );
     assert_eq!(
-        git.numstat(&f.wt, &base, Some("HEAD")),
+        git.numstat(&fixture.wt, &base, Some("HEAD")),
         Some(Numstat {
             files: 1,
             added: 3,
@@ -43,7 +43,7 @@ fn reads_a_branch_diff() {
         })
     );
 
-    let diff = git.unified(&f.wt, &base, None).unwrap_or_default();
+    let diff = git.unified(&fixture.wt, &base, None).unwrap_or_default();
 
     assert!(
         diff.starts_with("diff --git a/added.txt b/added.txt\nnew file mode 100644\n"),
@@ -54,9 +54,9 @@ fn reads_a_branch_diff() {
 
 #[test]
 fn an_unknown_revision_is_unknown() {
-    let f = Fixture::new();
+    let fixture = Fixture::new();
     let git = Git::new(Backends::default(), CliGit::default());
 
-    assert_eq!(git.numstat(&f.wt, "no-such-rev", None), None);
-    assert_eq!(git.unified(&f.wt, "no-such-rev", None), None);
+    assert_eq!(git.numstat(&fixture.wt, "no-such-rev", None), None);
+    assert_eq!(git.unified(&fixture.wt, "no-such-rev", None), None);
 }
