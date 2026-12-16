@@ -56,6 +56,9 @@ describe("job cost", () => {
     expect(jobOfCommand("top", ["--ws", "demo", "refresh"])).toBe("top-refresh");
     expect(jobOfCommand("top", ["--force", "sweep"])).toBe("sweep");
     expect(jobOfCommand("top", ["--ws", "refresh"])).toBeUndefined();
+    expect(jobOfCommand("decorators", ["run", "oli", "--token", "t"])).toBe("decorators");
+    expect(jobOfCommand("decorators", ["ls"])).toBeUndefined();
+    expect(jobOfCommand("decorators", ["refresh"])).toBeUndefined();
     expect(jobOfCommand("top", ["press", "refresh"])).toBeUndefined();
     expect(jobOfCommand("silence", ["refresh"])).toBe("mention-scan");
 

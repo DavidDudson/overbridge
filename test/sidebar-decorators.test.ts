@@ -16,6 +16,7 @@ import {
   entryLines,
   gather,
   GROUP_KEY,
+  MIN_BADGE_COLS,
   renderSidebar,
   Section,
   type SidebarReaders,
@@ -106,8 +107,8 @@ describe("decorated cards", () => {
   const records = new Map<string, DecorRecord | undefined>([
     ["oli", { key: "k", at: 1, rows: { "ENG-1": { badges: [{ text: "✎ waits on #4321", color: "yellow" }], sort: 2, group: "MINE" }, "ENG-2": { sort: 1, group: "SIDE" }, "ENG-3": { sort: 0 } } }],
   ]);
-  // all at rest, so all in the Stopped lane: a sort orders the cards within each lane, as the built-in modes do
 
+  // all at rest, so all in the Stopped lane: a sort orders the cards within each lane, as the built-in modes do
   const list = withDecor([orch("@root"), card("ENG-1", { state: "idle" }), card("ENG-2", { state: "idle" }), card("ENG-3", { state: "idle" })], specs, records);
 
   test("the reader runs the tick on the cards' input and gives the footer the first error", () => {
@@ -144,7 +145,7 @@ describe("decorated cards", () => {
     expect(badgedPlain(narrow)).toBe("     finished · stage … ✎ wai…");
     const tiny = badgedRow("     a long status text that fills", [{ text: "✎ waits on #4321" }], "◔", 30);
     expect(textWidth(badgedPlain(tiny))).toBe(30);
-    expect(tiny.badges[0]!.text).toHaveLength(6);
+    expect(textWidth(tiny.badges[0]!.text)).toBe(MIN_BADGE_COLS);
     expect(badgedPlain(tiny)).toEndWith(" ◔");
   });
 
@@ -166,6 +167,23 @@ describe("decorated cards", () => {
     expect(rows.some((r) => r.includes("── ▸ SIDE"))).toBe(true);
     expect(rows.some((r) => r.includes("── ▸ Other"))).toBe(true);
     expect(rows.some((r) => r.includes("Stopped"))).toBe(false);
+  });
+
+  test("a group view with several cards per group keeps each group's cards together, in the sort, under one heading each", () => {
+    const many = new Map<string, DecorRecord | undefined>([
+      ["oli", { key: "k", at: 1, rows: { "ENG-1": { group: "SIDE", sort: 2 }, "ENG-2": { group: "MINE", sort: 9 }, "ENG-3": { group: "SIDE", sort: 1 }, "ENG-4": { group: "MINE", sort: 3 } } }],
+    ]);
+
+    const cards = withDecor([orch("@root"), ...["ENG-1", "ENG-2", "ENG-3", "ENG-4"].map((n) => card(n, { state: "idle" }))], specs, many);
+    const grouped = arrangeEntries(cards, "decor:oli", false, undefined, { id: "oli", listed: specs[0]!.groups! }).list;
+    expect(grouped.map((e) => [e.tab, e.group])).toEqual([
+      ["@root", undefined],
+      ["ENG-4", "MINE"],
+      ["ENG-2", "MINE"],
+      ["ENG-3", "SIDE"],
+      ["ENG-1", "SIDE"],
+    ]);
+    expect(grouped.map((_, i) => startsLane(grouped, i))).toEqual([false, true, false, true, false]);
   });
 
   test("without a group view the lanes stay", () => {

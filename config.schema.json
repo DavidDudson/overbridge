@@ -78,7 +78,7 @@
       "type": "boolean"
     },
     "decorators": {
-      "description": "Commands that add badges, a sort and groups to the sidebar's workspace cards. Each reads the workspaces as JSON on stdin and prints { \"<workspace>\": { \"badges\": [{ \"text\", \"color\" }], \"sort\": n, \"group\": \"name\" } }. A sidebar runs one when it is due, detached and bounded; s also orders the cards by a decorator's sort and b heads them by its groups. Root-only, since they run without a key press.",
+      "description": "Commands that add badges, a sort and groups to the sidebar's workspace cards. Each reads the workspaces as JSON on stdin and prints { \"<workspace>\": { \"badges\": [{ \"text\", \"color\" }], \"sort\": n, \"group\": \"name\" } }. A sidebar starts one when it is due, detached; the command runs in a process group of its own, bounded by timeout-seconds. s also orders the cards by a decorator's sort and b heads them by its groups. Root-only, since they run without a key press. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "array",
       "items": {
         "type": "object",
@@ -89,7 +89,7 @@
           "run": { "type": "string", "minLength": 1, "description": "Run with sh -c in the root, the workspaces as JSON on stdin." },
           "timeout-seconds": { "type": "integer", "minimum": 1, "maximum": 120, "description": "Kill a run after this long; it keeps its last output. Default: 10." },
           "refresh-seconds": { "type": "integer", "minimum": 1, "description": "Rerun at most this often while the workspaces it was given are unchanged. Default: 60." },
-          "groups": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The order of the groups it names; other names follow by name, then other." }
+          "groups": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The order of the groups it names, each cut to 24 columns; other names follow by name, then other." }
         }
       }
     },

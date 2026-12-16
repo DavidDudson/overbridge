@@ -1,67 +1,71 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { bounded, TIMED_OUT_CODE } from "./bounded";
-import { type DecorInput, type DecorRecord, type InputFile, inputKey, isDue, MAX_OUTPUT_BYTES, parseDecoratorOutput, parseInputFile, parseRecord } from "./decorators";
-import { parseJson } from "./json";
+import {
+  cleanText,
+  type DecorInput,
+  type DecorRecord,
+  type InputFile,
+  inputKey,
+  MAX_ERROR_COLS,
+  MAX_OUTPUT_BYTES,
+  parseDecoratorOutput,
+  parseInputFile,
+  parseRecord,
+  parseRefresh,
+  parseStarted,
+  runDue,
+  type Started,
+} from "./decorators";
+import { isJsonNumber, isJsonObject, isJsonString, type JsonValue } from "./json";
 import { cachedRead } from "./gauge";
 import { metaDir, root, selfCommand } from "./paths";
-import { type DecoratorSpec, loadRootLayers, rootConfigPath } from "./project-config";
+import { pidAlive } from "./proc";
+import { writeJsonAtomic } from "./progress-facts";
+import { cachedRootLayers, DECORATOR_ID_RE, type DecoratorSpec, loadRootLayers, resetRootLayersCache, rootConfigPath } from "./project-config";
+import { isOlder } from "./stamp";
 import { errorMessage, spawnCwd } from "./util";
 
 /**
  * The I/O of decorators (`src/decorators.ts`). A sidebar that has gathered its cards asks `decorateTick` which decorators
- * are due; for each it takes the decorator's lock (one run at a time across every sidebar), writes the input it gathered
- * and starts `overbridge decorators run <id>` detached and bounded, so the pane never waits. The child runs the command and
- * writes `<meta>/decorators/<id>.json`, which every sidebar reads. With no decorators configured, nothing here runs.
+ * are due; for each it claims the decorator's lock (one run at a time across every sidebar and a run started by hand),
+ * which also stamps the start, writes the input it gathered and starts `overbridge decorators run <id> --token <t>`
+ * detached and bounded, so the pane never waits. The child runs the command in a process group of its own, bounded by
+ * `timeout-seconds`, and writes `<meta>/decorators/<id>.json`, which every sidebar reads. With no decorators configured,
+ * nothing here runs.
  */
 
-/** The root config is read at most this often for the decorators list, as the working hours are. */
-const SPECS_CACHE_MS = 30_000;
-
-/** A lock older than its decorator's time limit plus this was left by a run that died: it is taken over. */
+/** A lock this much older than its decorator's time limit was left by a run that died: it is taken over. */
 const STALE_LOCK_MARGIN_MS = 30_000;
 
 /** The detached run's own limit: the decorator's, plus time to start and to write its record. */
 const RUN_MARGIN_MS = 15_000;
 
+/** After the command exits, how long its output is still read: a process it left in the background may hold the pipes open. */
+const DRAIN_MS = 200;
+
+/** Most of a decorator's stderr that is read: its first line goes in the record. */
+const MAX_STDERR_BYTES = 16 * 1024;
+
 export const decoratorsDir = (meta = metaDir()) => join(meta, "decorators");
 export const recordFile = (id: string, meta = metaDir()) => join(decoratorsDir(meta), `${id}.json`);
 export const inputFile = (id: string, meta = metaDir()) => join(decoratorsDir(meta), `${id}.input.json`);
+export const startedFile = (id: string, meta = metaDir()) => join(decoratorsDir(meta), `${id}.started.json`);
+export const refreshFile = (id: string, meta = metaDir()) => join(decoratorsDir(meta), `${id}.refresh.json`);
 export const lockDir = (id: string, meta = metaDir()) => join(decoratorsDir(meta), `${id}.lock`);
+const OWNER_FILE = "owner.json";
+const ownerFile = (id: string, meta = metaDir()) => join(lockDir(id, meta), OWNER_FILE);
 
-let cachedSpecs: { at: number; specs: readonly DecoratorSpec[] } | undefined;
-
-/** The root config's decorators, re-read every `SPECS_CACHE_MS`; none when the config is missing or broken. */
+/** The root config's decorators (`cachedRootLayers`, read at most every 30 s); none when the config is missing or broken. */
 export function configuredDecorators(now: () => number = Date.now): readonly DecoratorSpec[] {
-  const at = now();
-
-  if (cachedSpecs === undefined || at - cachedSpecs.at > SPECS_CACHE_MS || at < cachedSpecs.at) {
-    let specs: readonly DecoratorSpec[] = [];
-
-    try {
-      specs = loadRootLayers().decorators ?? [];
-    } catch {
-      // a broken root config is reported by every other reader of it; the cards just go undecorated
-    }
-
-    cachedSpecs = { at, specs };
-  }
-
-  return cachedSpecs.specs;
+  // a broken root config is reported by every other reader of it; the cards just go undecorated
+  return cachedRootLayers(now())?.decorators ?? [];
 }
 
 /** Forget the cached decorators list (tests). */
 export function resetDecoratorsCache(): void {
-  cachedSpecs = undefined;
-}
-
-/** Write `value` as JSON by rename, so a reader never sees half a file. */
-function writeJsonAtomic(file: string, value: DecorRecord | InputFile): void {
-  mkdirSync(dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(value)}\n`);
-  renameSync(tmp, file);
+  resetRootLayersCache();
 }
 
 /** A decorator's record, read through the mtime cache, so an unchanged file is not parsed again on every poll. */
@@ -69,25 +73,30 @@ export const readRecord = (id: string, meta = metaDir()): DecorRecord | undefine
 
 export const writeRecord = (id: string, record: DecorRecord, meta = metaDir()): void => writeJsonAtomic(recordFile(id, meta), record);
 
-/**
- * Take `spec`'s run lock: a directory, whose `mkdir` is atomic, so of several sidebars polling at once one wins.
- * A lock older than the decorator's limit plus `STALE_LOCK_MARGIN_MS` was left by a run that died, and is taken over.
- */
-export function claimRun(spec: DecoratorSpec, now: number, meta = metaDir()): boolean {
-  const dir = lockDir(spec.id, meta);
-  mkdirSync(dirname(dir), { recursive: true });
+/** When the decorator's last run was claimed, and on which input. */
+export const readStarted = (id: string, meta = metaDir()): Started | undefined => cachedRead(startedFile(id, meta), parseStarted);
 
+/** When `overbridge decorators refresh` last asked for a run. */
+export const readRefresh = (id: string, meta = metaDir()): number | undefined => cachedRead(refreshFile(id, meta), parseRefresh);
+
+/** Who holds a run lock: the claim's token and time, and the run's pid once it has started. */
+interface LockOwner {
+  token: string;
+  at: number;
+  pid?: number;
+}
+
+function parseOwner(raw: JsonValue): LockOwner | undefined {
+  if (!isJsonObject(raw) || !isJsonString(raw.token) || !isJsonNumber(raw.at)) return undefined;
+
+  return isJsonNumber(raw.pid) ? { token: raw.token, at: raw.at, pid: raw.pid } : { token: raw.token, at: raw.at };
+}
+
+const readOwner = (id: string, meta: string): LockOwner | undefined => cachedRead(ownerFile(id, meta), parseOwner);
+
+/** `mkdir` of the lock directory, which is atomic: of several claimants at once, one wins. */
+function takeLock(dir: string): boolean {
   try {
-    mkdirSync(dir);
-
-    return true;
-  } catch {
-    // held: take it over only when its holder must be gone
-  }
-
-  try {
-    if (now - statSync(dir).mtimeMs < spec.timeoutSeconds * 1000 + RUN_MARGIN_MS + STALE_LOCK_MARGIN_MS) return false;
-    rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir);
 
     return true;
@@ -96,34 +105,137 @@ export function claimRun(spec: DecoratorSpec, now: number, meta = metaDir()): bo
   }
 }
 
-export const releaseRun = (id: string, meta = metaDir()): void => rmSync(lockDir(id, meta), { recursive: true, force: true });
+/**
+ * Remove a lock directory: only its owner file (and a temporary copy a crashed write left), then the directory itself, never
+ * recursively. A lock already gone is no error.
+ */
+function dropLock(id: string, meta: string): void {
+  const dir = lockDir(id, meta);
+  let names: string[];
+
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return;
+  }
+
+  for (const name of names) if (name.startsWith(OWNER_FILE)) rmSync(join(dir, name), { force: true });
+
+  try {
+    rmdirSync(dir);
+  } catch {
+    // gone, or holding something no claim writes: it goes stale and is left for a person to look at
+  }
+}
+
+/**
+ * Whether a held lock was left by a run that died: its run's pid is gone, or the lock (its claim, else the directory) is
+ * older than the run could last. A lock stamped ahead of now by more than that (the clock stepped back) is old too.
+ */
+export function isStaleLock(owner: LockOwner | undefined, dirMtime: number, now: number, spec: DecoratorSpec, alive: (pid: number) => boolean = pidAlive): boolean {
+  if (owner?.pid !== undefined && !alive(owner.pid)) return true;
+
+  return isOlder(owner?.at ?? dirMtime, now, spec.timeoutSeconds * 1000 + RUN_MARGIN_MS + STALE_LOCK_MARGIN_MS);
+}
+
+/**
+ * Claim `spec`'s run: take its lock (or a stale one over), record the claim's token as the lock's owner and stamp the start
+ * on `key`. Returns the token, which the run releases the lock with; undefined when another run holds it.
+ */
+export function claimRun(spec: DecoratorSpec, now: number, key: string, meta = metaDir(), alive: (pid: number) => boolean = pidAlive): string | undefined {
+  const dir = lockDir(spec.id, meta);
+  mkdirSync(dirname(dir), { recursive: true });
+
+  if (!takeLock(dir)) {
+    let mtime: number;
+
+    try {
+      mtime = statSync(dir).mtimeMs;
+    } catch {
+      return undefined;
+    }
+
+    if (!isStaleLock(readOwner(spec.id, meta), mtime, now, spec, alive)) return undefined;
+    dropLock(spec.id, meta);
+
+    // another claimant may take it between the two: it then holds it
+    if (!takeLock(dir)) return undefined;
+  }
+
+  const token = randomUUID();
+  writeJsonAtomic(ownerFile(spec.id, meta), { token, at: now });
+  writeJsonAtomic(startedFile(spec.id, meta), { key, at: now });
+
+  return token;
+}
+
+/** Release `id`'s lock if `token` still owns it; a lock another claim took over is left to its owner. */
+export function releaseRun(id: string, token: string, meta = metaDir()): void {
+  const owner = readOwner(id, meta);
+
+  if (owner !== undefined && owner.token !== token) return;
+  dropLock(id, meta);
+}
+
+/** Record the run's pid with the lock, so a claimant can see the run is gone without waiting out the lock's age. */
+function recordPid(id: string, token: string, pid: number, meta: string): void {
+  const owner = readOwner(id, meta);
+
+  if (owner?.token === token) writeJsonAtomic(ownerFile(id, meta), { ...owner, pid });
+}
 
 /** Hand `input` to a detached, bounded `overbridge decorators run <id>`; the lock is released when it cannot start. */
-export function startRun(spec: DecoratorSpec, key: string, input: DecorInput, meta = metaDir()): void {
+export function startRun(spec: DecoratorSpec, key: string, input: DecorInput, token: string, meta = metaDir()): void {
   try {
     writeJsonAtomic(inputFile(spec.id, meta), { key, input });
-    const proc = Bun.spawn({ cmd: [...selfCommand(), "decorators", "run", spec.id], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
+    const proc = Bun.spawn({ cmd: [...selfCommand(), "decorators", "run", spec.id, "--token", token], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
     void bounded(proc, spec.timeoutSeconds * 1000 + RUN_MARGIN_MS);
     proc.unref();
+    recordPid(spec.id, token, proc.pid, meta);
   } catch (e) {
-    releaseRun(spec.id, meta);
+    releaseRun(spec.id, token, meta);
     throw e;
+  }
+}
+
+/** Record a decorator that could not start: its last rows stay, with why; the start is stamped, so it is not retried every poll. */
+function recordStartFailure(id: string, key: string, record: DecorRecord, now: number, meta = metaDir()): void {
+  try {
+    writeJsonAtomic(startedFile(id, meta), { key, at: now });
+    writeRecord(id, record, meta);
+  } catch {
+    // the disk refuses even this: the footer shows the error from this poll's own copy
   }
 }
 
 /** What a sidebar's decorate turn reads and starts. Injectable, so tests start nothing. */
 export interface DecorateDeps {
   read: (id: string) => DecorRecord | undefined;
-  claim: (spec: DecoratorSpec, now: number) => boolean;
-  start: (spec: DecoratorSpec, key: string, input: DecorInput) => void;
+  started: (id: string) => Started | undefined;
+  refreshAt: (id: string) => number | undefined;
+  claim: (spec: DecoratorSpec, now: number, key: string) => string | undefined;
+  start: (spec: DecoratorSpec, key: string, input: DecorInput, token: string) => void;
+  failed: (id: string, key: string, record: DecorRecord, now: number) => void;
   now: () => number;
 }
 
-export const realDecorateDeps: DecorateDeps = { read: (id) => readRecord(id), claim: (spec, now) => claimRun(spec, now), start: (spec, key, input) => startRun(spec, key, input), now: Date.now };
+export const realDecorateDeps: DecorateDeps = {
+  read: (id) => readRecord(id),
+  started: (id) => readStarted(id),
+  refreshAt: (id) => readRefresh(id),
+  claim: (spec, now, key) => claimRun(spec, now, key),
+  start: (spec, key, input, token) => startRun(spec, key, input, token),
+  failed: (id, key, record, now) => recordStartFailure(id, key, record, now),
+  now: Date.now,
+};
+
+/** The last start a record stands for, for a decorator whose start file is missing. */
+const startedOf = (record: DecorRecord | undefined): Started | undefined => (record ? { key: record.key, at: record.at } : undefined);
 
 /**
  * One sidebar poll's decorators: start each one that is due (and whose lock this sidebar won) on `input`, and return every
- * record as it is now. A run started now shows on a later poll, once its record is written.
+ * record as it is now. A run started now shows on a later poll, once its record is written. A decorator that cannot start
+ * keeps its rows and gets `could not start: <why>`, and the others still run.
  */
 export function decorateTick(specs: readonly DecoratorSpec[], input: DecorInput, deps: DecorateDeps = realDecorateDeps): Map<string, DecorRecord | undefined> {
   const records = new Map<string, DecorRecord | undefined>();
@@ -134,7 +246,17 @@ export function decorateTick(specs: readonly DecoratorSpec[], input: DecorInput,
     const record = deps.read(spec.id);
     records.set(spec.id, record);
 
-    if (isDue(record, key, now, spec.refreshSeconds * 1000) && deps.claim(spec, now)) deps.start(spec, key, input);
+    if (!runDue(deps.started(spec.id) ?? startedOf(record), key, now, spec.refreshSeconds * 1000, deps.refreshAt(spec.id))) continue;
+
+    try {
+      const token = deps.claim(spec, now, key);
+
+      if (token !== undefined) deps.start(spec, key, input, token);
+    } catch (e) {
+      const failed: DecorRecord = { key: record?.key ?? key, at: record?.at ?? now, rows: record?.rows ?? {}, error: cleanText(`could not start: ${errorMessage(e)}`, MAX_ERROR_COLS) };
+      records.set(spec.id, failed);
+      deps.failed(spec.id, key, failed, now);
+    }
   }
 
   return records;
@@ -154,7 +276,8 @@ export interface RunDeps {
   read: (id: string) => DecorRecord | undefined;
   write: (id: string, record: DecorRecord) => void;
   exec: (spec: DecoratorSpec, stdin: string) => Promise<Ran>;
-  release: (id: string) => void;
+  claim: (spec: DecoratorSpec, now: number, key: string) => string | undefined;
+  release: (id: string, token: string) => void;
   now: () => number;
 }
 
@@ -170,10 +293,14 @@ function failureOf(spec: DecoratorSpec, ran: Ran): string | undefined {
 }
 
 /**
- * `overbridge decorators run <id>`: run the decorator on the input its sidebar wrote and record the rows. A failed run
- * records why and keeps the last good rows. The lock is released whatever happens. Returns the exit code.
+ * `overbridge decorators run <id> [--token <t>]`: run the decorator on the input its sidebar wrote and record the rows. A
+ * failed run records why and keeps the last good rows. `token` is the claim of the sidebar that started it; a run started by
+ * hand claims the lock itself, and refuses while another run holds it. The lock is released whatever happens. Returns the
+ * exit code.
  */
-export async function runDecorator(id: string, deps: RunDeps = realRunDeps()): Promise<number> {
+export async function runDecorator(id: string, token: string | undefined, deps: RunDeps = realRunDeps()): Promise<number> {
+  let held = token;
+
   try {
     const spec = deps.specs().find((s) => s.id === id);
 
@@ -192,6 +319,14 @@ export async function runDecorator(id: string, deps: RunDeps = realRunDeps()): P
     }
 
     const started = deps.now();
+    held ??= deps.claim(spec, started, given.key);
+
+    if (held === undefined) {
+      console.error(`overbridge decorators: '${id}' is running already`);
+
+      return 1;
+    }
+
     const last = deps.read(id);
     let error: string | undefined;
     let rows = last?.rows ?? {};
@@ -201,7 +336,7 @@ export async function runDecorator(id: string, deps: RunDeps = realRunDeps()): P
       error = failureOf(spec, ran);
 
       if (!error) {
-        const parsed = parseDecoratorOutput(ran.stdout.slice(0, MAX_OUTPUT_BYTES));
+        const parsed = parseDecoratorOutput(ran.stdout);
 
         if ("error" in parsed) error = parsed.error;
         else rows = parsed.rows;
@@ -210,31 +345,68 @@ export async function runDecorator(id: string, deps: RunDeps = realRunDeps()): P
       error = `could not run: ${errorMessage(e)}`;
     }
 
-    deps.write(id, error ? { key: given.key, at: started, rows, error } : { key: given.key, at: started, rows });
+    deps.write(id, error ? { key: given.key, at: started, rows, error: cleanText(error, MAX_ERROR_COLS) } : { key: given.key, at: started, rows });
 
     return error ? 1 : 0;
   } finally {
-    deps.release(id);
+    if (held !== undefined) deps.release(id, held);
   }
 }
 
-/** Run `spec.run` with `sh -c` in the root, `stdin` on its standard input, bounded by its time limit. */
-async function execDecorator(spec: DecoratorSpec, stdin: string): Promise<Ran> {
+/** A stream read as text, at most `maxBytes` of it; `stop` ends the read early and keeps what came. */
+interface Collected {
+  done: Promise<string>;
+  stop: () => void;
+}
+
+function collect(stream: ReadableStream<Uint8Array>, maxBytes: number): Collected {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+
+  const done = (async () => {
+    try {
+      for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+        if (size < maxBytes) chunks.push(chunk.value.subarray(0, maxBytes - size));
+        size += chunk.value.byteLength;
+      }
+    } catch {
+      // stopped, or the pipe broke: what came is kept
+    }
+
+    return Buffer.concat(chunks).toString("utf8");
+  })();
+
+  return { done, stop: () => void reader.cancel().catch(() => undefined) };
+}
+
+/**
+ * Run `spec.run` with `sh -c` in the root, `stdin` on its standard input. The command leads a process group of its own, so
+ * its time limit stops everything it started. Its output is read until it exits, then for at most `DRAIN_MS`: a process it
+ * left running in the background is not waited for.
+ */
+export async function execDecorator(spec: DecoratorSpec, stdin: string, cwd: string = root()): Promise<Ran> {
   // the run belongs to no workspace, whichever sidebar started it
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== "OVERBRIDGE_NAME"));
   const env = { ...inherited, OVERBRIDGE_ROOT: root(), OVERBRIDGE_SELF: selfCommand().join(" "), OVERBRIDGE_DECORATOR: spec.id };
-  const proc = Bun.spawn({ cmd: ["sh", "-c", spec.run], cwd: root(), stdin: new Blob([stdin]), stdout: "pipe", stderr: "pipe", env });
-  const [code, stdout, stderr] = await Promise.all([bounded(proc, spec.timeoutSeconds * 1000), new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+  const proc = Bun.spawn({ cmd: ["sh", "-c", spec.run], cwd, stdin: new Blob([stdin]), stdout: "pipe", stderr: "pipe", env, detached: true });
+  const out = collect(proc.stdout, MAX_OUTPUT_BYTES);
+  const err = collect(proc.stderr, MAX_STDERR_BYTES);
+  const code = await bounded(proc, spec.timeoutSeconds * 1000);
+
+  const drain = setTimeout(() => {
+    out.stop();
+    err.stop();
+  }, DRAIN_MS);
+
+  const [stdout, stderr] = await Promise.all([out.done, err.done]);
+  clearTimeout(drain);
 
   return { code, stdout, stderr };
 }
 
 function readInputFile(id: string): InputFile | undefined {
-  try {
-    return parseInputFile(parseJson(readFileSync(inputFile(id), "utf8")));
-  } catch {
-    return undefined;
-  }
+  return cachedRead(inputFile(id), parseInputFile);
 }
 
 export const realRunDeps = (): RunDeps => ({
@@ -242,59 +414,64 @@ export const realRunDeps = (): RunDeps => ({
   readInput: readInputFile,
   read: (id) => readRecord(id),
   write: (id, record) => writeRecord(id, record),
-  exec: execDecorator,
-  release: (id) => releaseRun(id),
+  exec: (spec, stdin) => execDecorator(spec, stdin),
+  claim: (spec, now, key) => claimRun(spec, now, key),
+  release: (id, token) => releaseRun(id, token),
   now: Date.now,
 });
 
 /** `overbridge decorators refresh [id]`: ask for a run on the next sidebar poll, keeping the rows shown until it lands. */
-export function refreshDecorators(id: string | undefined, specs: readonly DecoratorSpec[], read: (id: string) => DecorRecord | undefined = readRecord, write: (id: string, r: DecorRecord) => void = writeRecord): string[] {
+export function refreshDecorators(id: string | undefined, specs: readonly DecoratorSpec[], now: number = Date.now(), mark: (id: string, at: number) => void = (d, at) => writeJsonAtomic(refreshFile(d), { at })): string[] {
   const picked = specs.filter((s) => id === undefined || s.id === id);
 
   if (!picked.length) throw new Error(id === undefined ? `no decorators in ${rootConfigPath()}` : `no decorator '${id}' in ${rootConfigPath()}`);
 
   return picked.map((s) => {
-    const record = read(s.id);
-
-    if (record) write(s.id, { ...record, at: 0 });
+    // a run that is going now leaves the refresh standing: the next one is due once it ends
+    mark(s.id, now);
 
     return `${s.id}: runs on the next sidebar poll`;
   });
 }
 
 /** `overbridge decorators ls`: each decorator's last run, rows and error. */
-export function listDecorators(specs: readonly DecoratorSpec[], read: (id: string) => DecorRecord | undefined = readRecord, now = Date.now()): string[] {
+export function listDecorators(specs: readonly DecoratorSpec[], read: (id: string) => DecorRecord | undefined = readRecord, now = Date.now(), refreshAt: (id: string) => number | undefined = readRefresh): string[] {
   if (!specs.length) return [`no decorators in ${rootConfigPath()}`];
 
   return specs.map((s) => {
     const r = read(s.id);
+    const asked = refreshAt(s.id);
 
-    if (!r) return `${s.id}  never ran`;
-    const when = r.at === 0 ? "refresh asked" : `ran ${Math.max(0, Math.round((now - r.at) / 1000))}s ago`;
+    if (!r) return `${s.id}  ${asked === undefined ? "never ran" : "refresh asked"}`;
+    const when = asked !== undefined && asked >= r.at ? "refresh asked" : `ran ${Math.max(0, Math.round((now - r.at) / 1000))}s ago`;
     const rows = Object.keys(r.rows).length;
 
     return `${s.id}  ${when}  ${rows} row${rows === 1 ? "" : "s"}${r.error ? `  error: ${r.error}` : ""}`;
   });
 }
 
-export const DECORATORS_USAGE = "usage: overbridge decorators ls | refresh [id] | run <id>";
+export const DECORATORS_USAGE = "usage: overbridge decorators ls | refresh [id] | run <id> [--token <t>]";
 
-/** `overbridge decorators ls | refresh [id] | run <id>`. */
+/** `overbridge decorators ls | refresh [id] | run <id> [--token <t>]`. An id that is not a decorator id never reaches a path. */
 export async function decoratorsCommand(args: readonly string[]): Promise<number> {
-  const [action, id] = args;
+  const [action, id, flag, token] = args;
 
-  if (action === "run" && id) return runDecorator(id);
+  if (id !== undefined && !DECORATOR_ID_RE.test(id)) {
+    console.error(`overbridge decorators: not a decorator id: ${id}`);
 
-  const specs = loadRootLayers().decorators ?? [];
+    return 2;
+  }
 
-  if (action === "refresh") {
-    for (const line of refreshDecorators(id, specs)) console.log(line);
+  if (action === "run" && id && (flag === undefined || (flag === "--token" && token))) return runDecorator(id, token);
+
+  if (action === "refresh" && flag === undefined) {
+    for (const line of refreshDecorators(id, loadRootLayers().decorators ?? [])) console.log(line);
 
     return 0;
   }
 
-  if (action === "ls" || action === undefined) {
-    for (const line of listDecorators(specs)) console.log(line);
+  if ((action === "ls" || action === undefined) && id === undefined) {
+    for (const line of listDecorators(loadRootLayers().decorators ?? [])) console.log(line);
 
     return 0;
   }

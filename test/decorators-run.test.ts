@@ -1,29 +1,38 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TIMED_OUT_CODE } from "../src/bounded";
-import { type DecorInput, type DecorRecord, type InputFile, inputKey } from "../src/decorators";
+import { type DecorInput, type DecorRecord, type InputFile, inputKey, MIN_RUN_GAP_MS, type Started } from "../src/decorators";
 import {
   claimRun,
   configuredDecorators,
   type DecorateDeps,
   decorateTick,
+  decoratorsCommand,
+  execDecorator,
+  inputFile,
+  isStaleLock,
   listDecorators,
   lockDir,
   type Ran,
   readRecord,
+  readRefresh,
+  readStarted,
   refreshDecorators,
   releaseRun,
   resetDecoratorsCache,
   type RunDeps,
   runDecorator,
+  startRun,
   writeRecord,
 } from "../src/decorators-run";
+import { metaDir } from "../src/paths";
 import type { DecoratorSpec } from "../src/project-config";
 
 const spec = (id: string, extra: Partial<DecoratorSpec> = {}): DecoratorSpec => ({ id, run: "x", timeoutSeconds: 10, refreshSeconds: 60, ...extra });
 const input: DecorInput = { workspaces: [{ name: "ENG-1", title: "ENG-1: one", repos: [{ repo: "app", branch: "b" }] }] };
+const KEY = inputKey(input);
 
 let tmp: string;
 const savedRoot = process.env.OVERBRIDGE_ROOT;
@@ -41,29 +50,38 @@ afterEach(() => {
 });
 
 describe("decorateTick", () => {
-  const fake = (records: Record<string, DecorRecord>, now = 1_000_000) => {
+  const NOW = 1_000_000;
+
+  const fake = (records: Record<string, DecorRecord>, opts: { started?: Record<string, Started>; refresh?: Record<string, number>; startThrows?: string } = {}) => {
     const started: string[] = [];
     const claimed: string[] = [];
+    const failed: Array<[string, DecorRecord]> = [];
 
     const deps: DecorateDeps = {
       read: (id) => records[id],
+      started: (id) => opts.started?.[id],
+      refreshAt: (id) => opts.refresh?.[id],
       claim: (s) => {
         claimed.push(s.id);
 
-        return s.id !== "held";
+        return s.id === "held" ? undefined : `token-${s.id}`;
       },
-      start: (s, key, given) => {
+      start: (s, key, given, token) => {
         expect(key).toBe(inputKey(given));
+        expect(token).toBe(`token-${s.id}`);
+
+        if (s.id === opts.startThrows) throw new Error("ENOSPC: no space left");
         started.push(s.id);
       },
-      now: () => now,
+      failed: (id, _key, record) => failed.push([id, record]),
+      now: () => NOW,
     };
 
-    return { deps, started, claimed };
+    return { deps, started, claimed, failed };
   };
 
   test("starts each due decorator whose lock it wins, and returns every record as it is", () => {
-    const fresh: DecorRecord = { key: inputKey(input), at: 1_000_000 - 1_000, rows: { "ENG-1": { sort: 1 } } };
+    const fresh: DecorRecord = { key: KEY, at: NOW - 1_000, rows: { "ENG-1": { sort: 1 } } };
     const { deps, started, claimed } = fake({ fresh });
     const records = decorateTick([spec("new"), spec("fresh"), spec("held")], input, deps);
     expect(started).toEqual(["new"]);
@@ -73,34 +91,99 @@ describe("decorateTick", () => {
   });
 
   test("a change of input reruns it, but not within the gap since its last start", () => {
-    const old: DecorRecord = { key: "before", at: 1_000_000 - 10_000, rows: {} };
+    const old: DecorRecord = { key: "before", at: NOW - 10_000, rows: {} };
     const run = fake({ old });
     expect(decorateTick([spec("old")], input, run.deps).get("old")).toBe(old);
     expect(run.started).toEqual(["old"]);
-    const soon = fake({ old: { ...old, at: 1_000_000 - 1_000 } });
+    const soon = fake({ old: { ...old, at: NOW - 1_000 } });
     decorateTick([spec("old")], input, soon.deps);
     expect(soon.started).toEqual([]);
+  });
+
+  test("the start is stamped at the claim: a run that exited before writing a record is not started again on the next poll", () => {
+    // its record is old and from another input, but the claim stamped this input a second ago
+    const run = fake({ oli: { key: "before", at: NOW - 600_000, rows: {} } }, { started: { oli: { key: KEY, at: NOW - 1_000 } } });
+    decorateTick([spec("oli")], input, run.deps);
+    expect(run.claimed).toEqual([]);
+    // and once the gap has passed, the same input still waits for its refresh-seconds
+    const later = fake({}, { started: { oli: { key: KEY, at: NOW - MIN_RUN_GAP_MS - 1 } } });
+    decorateTick([spec("oli")], input, later.deps);
+    expect(later.claimed).toEqual([]);
+  });
+
+  test("a refresh asked for after the last start runs it on the next poll past the gap, so a refresh during a run is not lost", () => {
+    const stamp = { oli: { key: KEY, at: NOW - MIN_RUN_GAP_MS - 1 } };
+    const asked = fake({}, { started: stamp, refresh: { oli: NOW - 2_000 } });
+    decorateTick([spec("oli")], input, asked.deps);
+    expect(asked.started).toEqual(["oli"]);
+    const before = fake({}, { started: stamp, refresh: { oli: NOW - 600_000 } });
+    decorateTick([spec("oli")], input, before.deps);
+    expect(before.started).toEqual([]);
+  });
+
+  test("a decorator that cannot start keeps its rows, says why, and the others still run", () => {
+    const last: DecorRecord = { key: "before", at: NOW - 600_000, rows: { "ENG-1": { sort: 3 } } };
+    const run = fake({ oli: last }, { startThrows: "oli" });
+    const records = decorateTick([spec("oli"), spec("next")], input, run.deps);
+    expect(records.get("oli")).toEqual({ ...last, error: "could not start: ENOSPC: no space left" });
+    expect(run.failed).toEqual([["oli", { ...last, error: "could not start: ENOSPC: no space left" }]]);
+    expect(run.started).toEqual(["next"]);
   });
 });
 
 describe("the run lock", () => {
-  test("one claim wins until released; a lock older than the run could last is taken over", () => {
-    const s = spec("oli");
-    expect(claimRun(s, Date.now())).toBe(true);
-    expect(claimRun(s, Date.now())).toBe(false);
-    releaseRun("oli");
-    expect(claimRun(s, Date.now())).toBe(true);
-    const old = (Date.now() - 10 * 60_000) / 1000;
-    utimesSync(lockDir("oli"), old, old);
-    expect(claimRun(s, Date.now())).toBe(true);
-    expect(existsSync(lockDir("oli"))).toBe(true);
+  const s = spec("oli");
+
+  test("one claim wins until its token releases it; another token cannot release it", () => {
+    const token = claimRun(s, Date.now(), "k");
+    expect(token).toBeString();
+    expect(claimRun(s, Date.now(), "k")).toBeUndefined();
+    releaseRun("oli", "someone else's");
+    expect(claimRun(s, Date.now(), "k")).toBeUndefined();
+    releaseRun("oli", token!);
+    expect(existsSync(lockDir("oli"))).toBe(false);
+    expect(claimRun(s, Date.now(), "k")).toBeString();
+  });
+
+  test("the claim stamps the start on its input", () => {
+    const now = Date.now();
+    claimRun(s, now, "k1");
+    expect(readStarted("oli")).toEqual({ key: "k1", at: now });
+  });
+
+  test("a lock older than the run could last is taken over, and the new holder's lock then holds", () => {
+    const old = Date.now() - 10 * 60_000;
+    expect(claimRun(s, old, "k")).toBeString();
+    const took = claimRun(s, Date.now(), "k");
+    expect(took).toBeString();
+    expect(claimRun(s, Date.now(), "k")).toBeUndefined();
+  });
+
+  test("a lock whose run has gone is taken over at once; one whose run lives, or that has no pid yet, is held until it is old", () => {
+    const now = 1_000_000;
+    const limit = s.timeoutSeconds * 1000 + 15_000 + 30_000;
+    expect(isStaleLock({ token: "t", at: now, pid: 42 }, now, now, s, () => false)).toBe(true);
+    expect(isStaleLock({ token: "t", at: now, pid: 42 }, now, now, s, () => true)).toBe(false);
+    expect(isStaleLock({ token: "t", at: now }, now, now + limit - 1, s)).toBe(false);
+    expect(isStaleLock({ token: "t", at: now }, now, now + limit + 1, s)).toBe(true);
+    // no owner file: the directory's age decides; one stamped far ahead (the clock stepped back) is old
+    expect(isStaleLock(undefined, now, now + limit + 1, s)).toBe(true);
+    expect(isStaleLock({ token: "t", at: now + 2 * limit }, now, now, s)).toBe(true);
+  });
+
+  test("a start that fails releases the lock, so the next poll can claim it", () => {
+    const token = claimRun(s, Date.now(), "k")!;
+    // the input file's place is taken by a folder, so writing it fails before anything spawns
+    mkdirSync(inputFile("oli"), { recursive: true });
+    expect(() => startRun(s, "k", input, token)).toThrow();
+    expect(existsSync(lockDir("oli"))).toBe(false);
   });
 });
 
 describe("runDecorator", () => {
   const given: InputFile = { key: "k1", input };
 
-  const deps = (ran: Ran | Error, last?: DecorRecord) => {
+  const deps = (ran: Ran | Error, last?: DecorRecord, holder?: string) => {
     const written: Record<string, DecorRecord> = {};
     const released: string[] = [];
     const stdins: string[] = [];
@@ -117,19 +200,20 @@ describe("runDecorator", () => {
 
         return ran instanceof Error ? Promise.reject(ran) : Promise.resolve(ran);
       },
-      release: (id) => released.push(id),
+      claim: () => holder,
+      release: (id, token) => released.push(`${id}:${token}`),
       now: () => 42,
     };
 
     return { d, written, released, stdins };
   };
 
-  test("a run that works records its rows under the input's key, and releases the lock", async () => {
+  test("a run that works records its rows under the input's key, and releases the lock with its token", async () => {
     const t = deps({ code: 0, stdout: JSON.stringify({ "ENG-1": { badges: [{ text: "✎ note", color: "yellow" }] } }), stderr: "" });
-    expect(await runDecorator("oli", t.d)).toBe(0);
+    expect(await runDecorator("oli", "t1", t.d)).toBe(0);
     expect(t.written.oli).toEqual({ key: "k1", at: 42, rows: { "ENG-1": { badges: [{ text: "✎ note", color: "yellow" }] } } });
     expect(JSON.parse(t.stdins[0]!)).toEqual(input);
-    expect(t.released).toEqual(["oli"]);
+    expect(t.released).toEqual(["oli:t1"]);
   });
 
   test("a failed, timed-out or unreadable run keeps the last good rows and says why", async () => {
@@ -142,39 +226,99 @@ describe("runDecorator", () => {
       [new Error("ENOENT"), "could not run: ENOENT"],
     ] as const) {
       const t = deps(ran, last);
-      expect(await runDecorator("oli", t.d)).toBe(1);
+      expect(await runDecorator("oli", "t1", t.d)).toBe(1);
       expect(t.written.oli).toEqual({ key: "k1", at: 42, rows: last.rows, error: why });
-      expect(t.released).toEqual(["oli"]);
+      expect(t.released).toEqual(["oli:t1"]);
     }
   });
 
-  test("an unknown decorator or a missing input runs nothing, and still releases the lock", async () => {
+  test("an unknown decorator or a missing input runs nothing, and still releases the sidebar's lock", async () => {
     const t = deps({ code: 0, stdout: "{}", stderr: "" });
-    expect(await runDecorator("gone", t.d)).toBe(1);
+    expect(await runDecorator("gone", "t1", t.d)).toBe(1);
     t.d.readInput = () => undefined;
-    expect(await runDecorator("oli", t.d)).toBe(1);
+    expect(await runDecorator("oli", "t2", t.d)).toBe(1);
     expect(t.stdins).toEqual([]);
-    expect(t.released).toEqual(["gone", "oli"]);
+    expect(t.released).toEqual(["gone:t1", "oli:t2"]);
+  });
+
+  test("a run started by hand claims the lock itself, and refuses while another run holds it", async () => {
+    const free = deps({ code: 0, stdout: "{}", stderr: "" }, undefined, "mine");
+    expect(await runDecorator("oli", undefined, free.d)).toBe(0);
+    expect(free.released).toEqual(["oli:mine"]);
+    const held = deps({ code: 0, stdout: "{}", stderr: "" }, undefined, undefined);
+    expect(await runDecorator("oli", undefined, held.d)).toBe(1);
+    expect(held.stdins).toEqual([]);
+    expect(held.released).toEqual([]);
+  });
+});
+
+describe("execDecorator, for real", () => {
+  test("the command gets the input on stdin, the decorator's id and the root, and runs in the folder it is given", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "overbridge-decorator-cwd-"));
+
+    try {
+      const ran = await execDecorator(spec("oli", { run: 'cat; printf " %s %s " "$OVERBRIDGE_DECORATOR" "$OVERBRIDGE_ROOT"; pwd; echo oops >&2' }), "{}", dir);
+      expect(ran.code).toBe(0);
+      expect(ran.stdout).toBe(`{} oli ${realpathSync(tmp)} ${realpathSync(dir)}\n`);
+      expect(ran.stderr).toBe("oops\n");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("the time limit stops everything the command started, not only the shell", async () => {
+    const started = Date.now();
+    const ran = await execDecorator(spec("oli", { run: "sleep 4 | cat; true", timeoutSeconds: 1 }), "");
+    expect(ran.code).toBe(TIMED_OUT_CODE);
+    expect(Date.now() - started).toBeLessThan(2_500);
+  });
+
+  test("a process left running in the background is not waited for", async () => {
+    const started = Date.now();
+    const ran = await execDecorator(spec("oli", { run: "sleep 3 & echo '{}'" }), "");
+    expect(ran.code).toBe(0);
+    expect(ran.stdout).toBe("{}\n");
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+});
+
+describe("the decorators command", () => {
+  test("an id that is not a decorator id never reaches a path: run '../..' deletes nothing", async () => {
+    const victim = join(tmp, "victim");
+    mkdirSync(join(victim, "yarn.lock"), { recursive: true });
+    writeFileSync(join(victim, "yarn.lock", "keep"), "x");
+
+    expect(await decoratorsCommand(["run", "../../victim/yarn"])).toBe(2);
+    expect(await decoratorsCommand(["refresh", "a/b"])).toBe(2);
+    expect(existsSync(join(victim, "yarn.lock", "keep"))).toBe(true);
+    expect(existsSync(join(metaDir(), "decorators"))).toBe(false);
   });
 });
 
 describe("records, refresh and ls", () => {
-  test("a record written is read back; refresh asks for a run and keeps the rows shown", () => {
+  test("a record written is read back; refresh marks a run as asked for and leaves the rows shown", () => {
     writeRecord("oli", { key: "k", at: 5, rows: { w: { sort: 1 } } });
     expect(readRecord("oli")).toEqual({ key: "k", at: 5, rows: { w: { sort: 1 } } });
-    expect(refreshDecorators(undefined, [spec("oli"), spec("other")])).toEqual(["oli: runs on the next sidebar poll", "other: runs on the next sidebar poll"]);
-    expect(readRecord("oli")).toEqual({ key: "k", at: 0, rows: { w: { sort: 1 } } });
-    expect(readRecord("other")).toBeUndefined();
+    expect(refreshDecorators(undefined, [spec("oli"), spec("other")], 7_000)).toEqual(["oli: runs on the next sidebar poll", "other: runs on the next sidebar poll"]);
+    expect(readRefresh("oli")).toBe(7_000);
+    expect(readRefresh("other")).toBe(7_000);
+    expect(readRecord("oli")).toEqual({ key: "k", at: 5, rows: { w: { sort: 1 } } });
     expect(() => refreshDecorators("gone", [spec("oli")])).toThrow("no decorator 'gone'");
   });
 
-  test("ls says when each ran, how many rows it gave and why it failed", () => {
+  test("ls says when each ran, how many rows it gave, why it failed, and when a refresh is waiting", () => {
     const records = new Map<string, DecorRecord>([
       ["a", { key: "k", at: 10_000, rows: { w: {} }, error: "timed out after 10s" }],
-      ["b", { key: "k", at: 0, rows: {} }],
+      ["b", { key: "k", at: 10_000, rows: {} }],
     ]);
 
-    expect(listDecorators([spec("a"), spec("b"), spec("c")], (id) => records.get(id), 40_000)).toEqual(["a  ran 30s ago  1 row  error: timed out after 10s", "b  refresh asked  0 rows", "c  never ran"]);
+    const refresh = new Map([["b", 20_000]]);
+
+    expect(listDecorators([spec("a"), spec("b"), spec("c")], (id) => records.get(id), 40_000, (id) => refresh.get(id))).toEqual([
+      "a  ran 30s ago  1 row  error: timed out after 10s",
+      "b  refresh asked  0 rows",
+      "c  never ran",
+    ]);
   });
 });
 

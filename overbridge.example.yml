@@ -150,8 +150,8 @@ icebox:
 # as JSON on stdin and prints { "<workspace>": { "badges": [{ "text", "color" }], "sort": n, "group": "name" } }.
 # Root config.yml only; a repo's overbridge.yml cannot set it. See the README's Decorators section.
 # decorators:
-#   - id: oli
-#     run: overbridge decorate
+#   - id: notes
+#     run: my-notes decorate      # your own command, run with sh -c in the root
 #     timeout-seconds: 10
 #     refresh-seconds: 60
 #     groups: [MINE, REVIEWING, SIDE]

@@ -1215,8 +1215,8 @@ it adds to each one. Root-only, like `hooks` and `buttons`, since it runs withou
 
 ```yaml
 decorators:
-  - id: oli                      # unique: letters, digits, . _ -; names its sort and group view
-    run: overbridge decorate     # sh -c, in the root
+  - id: notes                    # unique: letters, digits, . _ -; names its sort and group view
+    run: my-notes decorate       # your own command: sh -c, in the root
     timeout-seconds: 10          # optional, default 10, at most 120
     refresh-seconds: 60          # optional, default 60: rerun at most this often while the input is unchanged
     groups: [MINE, REVIEWING, SIDE]   # optional: the order of its groups
@@ -1235,20 +1235,34 @@ shows. Its stdout is one JSON object of workspace name to `{ badges, sort, group
   one is dropped. Text goes on one line, cut to 32 columns.
 - **`sort`**: a number. `s` then also orders the cards by it, lowest first, within each lane; a card without one goes last.
 - **`group`**: a name. `b` then heads the cards by group instead of by lane: `groups` in its config order, then the other
-  names, then `other` for cards it gave none.
+  names, then `other` for cards it gave none. Group names, from the config or printed, go on one line, cut to 24 columns.
+
+A sort or group view stays while its decorator is configured, even after a run that gave no sort or groups (a fetch that
+failed quietly), and goes back to the built-in order or the lanes once the decorator is removed.
 
 A row or field that is not valid is left out. A run that fails, times out or prints something that is not a JSON
-object keeps the last good output and shows `decorator <id>: <why>` in the sidebar footer.
+object keeps the last good output and shows `decorator <id>: <why>` in the sidebar footer, as does a decorator that
+could not start (`could not start: <why>`).
 
 A sidebar that polls starts a decorator when it is due: it never ran, its input changed (workspaces, items, titles or
-claims; agent states and lanes reach it on its next `refresh-seconds`, since they change every turn), or `refresh-seconds`
-have passed, and never twice within 5 s. One sidebar takes the decorator's lock (`<meta>/decorators/<id>.lock`), writes the
-input and starts `overbridge decorators run <id>` detached and bounded, so no pane waits; the run writes
-`<meta>/decorators/<id>.json`, which every sidebar reads. With no `decorators`, nothing is read or run.
+claims; agent states and lanes reach it on its next `refresh-seconds`, since they change every turn), `refresh-seconds`
+have passed since its last start, or a refresh was asked for since. The start is stamped when the run is claimed, so a
+decorator never starts twice within 5 s, even when its run exits at once. Of every sidebar, and a run started by hand, one
+holds the decorator's lock (`<meta>/decorators/<id>.lock`) at a time; a lock whose run has died is taken over. The
+sidebar that takes it writes the input and starts `overbridge decorators run <id>` detached, so no pane waits. The run
+starts the command in a process group of its own, so `timeout-seconds` stops everything the command started; a process
+it leaves running in the background is not waited for. The run writes `<meta>/decorators/<id>.json`, which every sidebar
+reads. With no `decorators`, nothing is read or run.
 
-`overbridge decorators refresh [id]` asks for a run on the next poll, so an extension that changes what its decorator
-prints (a note, a priority) calls it to show the change at once. `overbridge decorators` lists each decorator's last run,
-rows and error.
+A sidebar starts decorators rather than the server because a decorator's input is the cards the sidebar gathered; of
+what a card shows, the server's readers lack only the lane. Running them from the server, as a button's `status` runs,
+is a possible follow-up.
+
+`overbridge decorators refresh [id]` asks for a run on the next poll; one asked for while a run is going runs once that
+run ends. So your own `overbridge-<name>` command (see [Extending](#extending)) that changes what its decorator prints,
+such as a note or a priority, calls it to show the change at once. `overbridge decorators` lists each decorator's last
+run, rows and error, and whether a refresh is waiting. `overbridge decorators run <id>` runs one by hand, unless another
+run holds its lock.
 
 ### Key bindings
 

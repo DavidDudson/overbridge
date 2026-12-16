@@ -25,7 +25,7 @@ import { CleanupCause, type CleanupRecord, finishedAs, FinishedAs, lastStage, re
 import { Motion, sidebarMotion } from "./config";
 import { animate } from "./sidebar-motion";
 import { sortBy } from "./sort-mode";
-import { compareByDecor, type Decor, type DecorBadge, decorError, type DecorInput, type DecorInputRepo, type DecorInputRow, type DecorRecord, decoratorsGiving, decorOf, decorSortId, groupOrder, isDecorSort, nextGrouping, nextSidebarSort, NO_GROUP, offeredSort, type SidebarSort, sidebarSortLabel } from "./decorators";
+import { compareByDecor, type Decor, type DecorBadge, decorError, type DecorInput, type DecorInputRepo, type DecorInputRow, type DecorRecord, decoratorsGiving, decorOf, decorSortId, groupOrder, isDecorSort, nextGrouping, nextSidebarSort, NO_GROUP, offeredGrouping, offeredSort, type SidebarSort, sidebarSortLabel } from "./decorators";
 import { configuredDecorators, decorateTick } from "./decorators-run";
 import type { DecoratorSpec } from "./project-config";
 import { badgeColor, badgeLabel, badgeOf, badgeText, type TabBadge } from "./tab-badge";
@@ -1006,16 +1006,12 @@ function expandedLines(e: Entry, workspaceIndex: number, selected: boolean, inne
   const indent = statusIndent(e);
   const status = statusFor(e);
   const titles = titleRows(e, workspaceIndex, inner, EXPANDED_TITLE_ROWS).map((r) => fit(r, inner));
-  const badges = e.decor?.badges ?? [];
-  const badged = badges.length ? badgedRow(`${indent}${status?.text ?? ""}`, badges, undefined, inner) : undefined;
-  const statusRow = badged ? [badgedPlain(badged)] : status ? [fit(`${indent}${status.text}`, inner)] : [];
+  const row = status || e.decor?.badges.length ? decoratedStatus(e, indent, status, undefined, inner) : undefined;
   const details = detailRows(e, toolCalls, now).map((r) => fit(`${" ".repeat(textWidth(indent))}${r}`, inner));
 
-  if (selected) return [...titles, ...statusRow, ...details].map(inverse);
+  if (selected) return [...titles, ...(row ? [row.plain] : []), ...details].map(inverse);
 
-  const painted = badged ? [badgedPainted(badged, status)] : status ? statusRow.map((r) => paintStatus(r, status)) : [];
-
-  return [...titles, ...painted, ...details];
+  return [...titles, ...(row ? [row.painted] : []), ...details];
 }
 
 /** What leads a status row: the priority icon under the agent glyph, else blanks as wide as the title's lead. */
@@ -1046,7 +1042,7 @@ const statusRow = (text: string, gauge: string | undefined, inner: number): stri
   gauge && inner > textWidth(gauge) + MIN_STATUS_COLS ? `${fit(text, inner - textWidth(gauge) - 1)} ${gauge}` : fit(text, inner);
 
 /** Narrowest a card's decorator badges are cut to before its status text gives way. */
-const MIN_BADGE_COLS = 6;
+export const MIN_BADGE_COLS = 6;
 
 /** A status row with decorator badges after its text, in parts: the status text, the badges, the padding, then the edge. */
 export interface BadgedRow {
@@ -1086,6 +1082,28 @@ export function badgedRow(text: string, badges: readonly DecorBadge[], edge: str
   const shown = textWidth(status) + (kept.length ? 1 + used : 0);
 
   return { status, badges: kept, pad: " ".repeat(Math.max(0, room - shown)), edge: edgeCols ? ` ${edge}` : "" };
+}
+
+/** A card's status row, plain for the selected (inverse) card and painted for the others. */
+interface StatusRows {
+  plain: string;
+  painted: string;
+}
+
+/** `e`'s status row: with its decorator badges after the text (`badgedRow`) when it has any, else the text and the edge (`statusRow`). */
+function decoratedStatus(e: Entry, indent: string, status: StatusLine | undefined, edge: string | undefined, inner: number): StatusRows {
+  const text = `${indent}${status?.text ?? ""}`;
+  const badges = e.decor?.badges ?? [];
+
+  if (badges.length) {
+    const r = badgedRow(text, badges, edge, inner);
+
+    return { plain: badgedPlain(r), painted: badgedPainted(r, status) };
+  }
+
+  const plain = statusRow(text, edge, inner);
+
+  return { plain, painted: status ? paintStatus(plain, status) : plain };
 }
 
 /** A badged row as plain text, for the selected (inverse) card. */
@@ -1297,13 +1315,12 @@ export function entryLines(e: Entry, workspaceIndex: number, selected: boolean, 
   const titles = titleRows(e, workspaceIndex, inner).map((l) => fit(l, inner));
   const indent = statusIndent(e);
   const status = e.badge ? { text: badgeText(e.badge, Math.max(1, inner - textWidth(indent))), color: badgeColor(e.badge) } : statusFor(e);
-  const badges = e.decor?.badges ?? [];
-  const badged = badges.length ? badgedRow(`${indent}${status?.text ?? ""}`, badges, edgeFor(e), inner) : undefined;
-  const sub = badged ? badgedPlain(badged) : statusRow(`${indent}${status?.text ?? ""}`, edgeFor(e), inner);
+  const row = decoratedStatus(e, indent, status, edgeFor(e), inner);
+  const sub = row.plain;
   const pad = " ".repeat(textWidth(indent));
   const stacks = (e.stacks ?? []).map((st) => fit(`${pad}${stackText(st)}`, inner));
   const receipt = e.receipt ? [fit(`${pad}${receiptText(e.receipt)}`, inner)] : [];
-  const subRow = [badged ? badgedPainted(badged, status) : status ? paintStatus(sub, status) : sub];
+  const subRow = [row.painted];
 
   if (selected) return [...titles, sub, ...stacks, ...receipt].map(inverse);
   const lines = [...toneRows(titles, e), ...subRow, ...stacks.map(dim), ...receipt.map(dim)];
@@ -1425,7 +1442,7 @@ export function gather(readers: SidebarReaders, last: Model): Model {
     return withWaitingGlyph(flagged);
   });
 
-  const decorated = readers.decorate ? attempt("decorators", () => readers.decorate!(list, state), undefined) : undefined;
+  const decorated = attempt("decorators", () => readers.decorate?.(list, state), undefined);
   const limits = attempt("limits", readers.limits, undefined);
   const workingHours = attempt("working hours", () => readers.workingHours?.(), undefined);
 
@@ -1895,15 +1912,18 @@ export async function sidebar(wsOpt?: string) {
 
   const arrange = () => arrangeEntries(full, sortMode, focused, self, groupingOf());
 
-  /** After a gather: which decorators gave a sort or a group, and drop a sort or group view whose decorator no longer does. */
+  /**
+   * After a gather: which decorators gave a sort or a group (what the keys cycle through). A sort or group view stays while
+   * its decorator is configured, even when a run gave nothing (a fetch that failed quietly), and goes when it is removed.
+   */
   const noteOffered = () => {
     const specs = configuredDecorators();
+    const configured = specs.map((d) => d.id);
     const decors = full.map((e) => e.decor);
     sortIds = decoratorsGiving(specs, decors, "sort");
     groupIds = decoratorsGiving(specs, decors, "group");
-    sortMode = offeredSort(sortMode, sortIds);
-
-    if (grouping !== undefined && !groupIds.includes(grouping)) grouping = undefined;
+    sortMode = offeredSort(sortMode, configured);
+    grouping = offeredGrouping(grouping, configured);
   };
 
   const hold = (digit: string) => {

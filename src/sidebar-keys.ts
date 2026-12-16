@@ -18,7 +18,7 @@ export const FREEZE_KEY = keyOf(Action.Freeze);
 /** Pressed twice within `CLEANUP_ARM_MS`, removes this sidebar's workspace and discards its unsaved work. */
 export const KILL_KEY = keyOf(Action.Delete);
 
-/** Cycles how the workspaces are ordered: a-z, by status, by age. */
+/** Cycles how the workspaces are ordered: a-z, by status, by age, then by each decorator that gives a sort. */
 export const SORT_KEY = keyOf(Action.Sort);
 
 /**
