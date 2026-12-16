@@ -1983,9 +1983,11 @@ dependencies = [
  "ob-mcp",
  "ob-testkit",
  "ob-work",
+ "obd-client",
  "predicates",
  "pretty_assertions",
  "rstest",
+ "rustix",
  "serde_json",
  "tempfile",
 ]
@@ -2397,10 +2399,12 @@ dependencies = [
  "ob-cli",
  "ob-config",
  "ob-fs",
+ "ob-gh",
  "pretty_assertions",
  "rstest",
  "serde_json",
  "tempfile",
+ "tokio",
  "toml",
 ]
 

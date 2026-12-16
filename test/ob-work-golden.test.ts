@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { cpSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ghCommand, type GhDeps } from "../src/gh-bulk-cmd";
 
 // crates/ob-work/tests/golden holds what this CLI prints over the fixture root there; the Rust side replays it.
 // `UPDATE_GOLDEN=1 bun test test/ob-work-golden.test.ts` rewrites the files.
@@ -27,6 +28,22 @@ const cases: [string, string[], string][] = [
   ["skill-begin.txt", ["skill", "begin", "loop-item", "--phase", "plan,read-item", "--config", "commands.test,loop.pr"], ""],
   ["phase-implement.txt", ["phase", "implement", "--stack", "2/3"], ".overbridge/phase/w.json"],
 ];
+
+// `gh` asks the server: both sides answer from gh-reply.json, so the printed text is the command's alone.
+const ghCases: [string, string[]][] = [
+  ["gh-issues.txt", ["issues", "12", "13", "--repo", "acme/app"]],
+  ["gh-issues-json.txt", ["issues", "12", "13", "--repo", "acme/app", "--json"]],
+];
+
+test.each(ghCases)("%s is what gh prints", async (file, args) => {
+  const reply = JSON.parse(readFileSync(join(golden, "gh-reply.json"), "utf8"));
+  let got = "";
+  const deps: GhDeps = { send: async () => reply, repo: () => undefined, claimed: () => undefined, out: (t) => void (got += t), err: (t) => void (got += t) };
+
+  await ghCommand(args, deps);
+  if (process.env.UPDATE_GOLDEN) writeFileSync(join(golden, file), got);
+  expect(got).toBe(readFileSync(join(golden, file), "utf8"));
+});
 
 test.each(cases)("%s is what the CLI prints", (file, args, read) => {
   const got = printed(args, read);
