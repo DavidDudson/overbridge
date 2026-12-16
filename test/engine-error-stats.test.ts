@@ -6,7 +6,6 @@ import { errorRows, newErrorCount } from "../src/engine-error-stats";
 import { emptyTokens } from "../src/usage";
 import { errorHint, hintText } from "../src/error-hint";
 import { fileStore, type EngineErrorRecord, type HistoryRecord } from "../src/history";
-import { buildExport, errorExportLines } from "../src/stats-export";
 
 const rec = (at: number, fp: string, over: Partial<EngineErrorRecord> = {}): EngineErrorRecord => ({ kind: "engine-error", at, fp, component: "server", message: "boom " + fp, count: 1, ...over });
 
@@ -48,19 +47,5 @@ describe("new errors", () => {
     expect(errorHint(store, 25, 100)).toBeUndefined();
     // errors older than a day never raise it
     expect(errorHint(store, 0, 10 * day)).toBeUndefined();
-  });
-});
-
-describe("export and history --by errors", () => {
-  test("error lines come after the denial lines and carry the fingerprint", () => {
-    const lines = errorExportLines(records, 8);
-
-    expect(lines[0]).toMatchObject({ error: { component: "server", fingerprint: "a", count: 5, workspaces: 1, workspace_names: ["w1"], fatal: false, first_seen: new Date(10).toISOString() } });
-    expect(lines[1]!.error.fatal).toBe(true);
-
-    const built = buildExport({ workspaces: [], now: 1000, errors: records });
-
-    expect(built.map((l) => Object.keys(l)[0])).toEqual(["overbridge_export_version", "error", "error", "error"]);
-    expect(buildExport({ workspaces: [], now: 1000 })).toHaveLength(1);
   });
 });

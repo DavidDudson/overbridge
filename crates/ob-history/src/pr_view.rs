@@ -6,7 +6,8 @@ use crate::num::{js_str, to_fixed};
 use crate::report::{duration, field, pad_end, text};
 
 /// What the text says with no PR row.
-pub const NO_PRS: &str = "no PRs linked yet: they appear after `overbridge stats export` or a workspace removal reads them";
+pub const NO_PRS: &str =
+    "no PRs linked yet: they appear after `ob stats export` or a workspace removal reads them";
 
 /// `ago(ms)` of the PR views: `n/a` or the duration.
 fn span(row: &Value, key: &str) -> String {

@@ -51,8 +51,8 @@ macro_rules! stats {
     ($($field:ident => $key:literal),* $(,)?) => {
         /// What one span, or every span of one stage, cost (`StageStats`); every field is a JSON number.
         #[derive(Debug, Clone, Copy, Default)]
-        struct Stats {
-            $($field: f64,)*
+        pub(crate) struct Stats {
+            $(pub $field: f64,)*
         }
 
         impl Stats {
@@ -377,12 +377,14 @@ struct Span<'a> {
     start: f64,
     end: f64,
     entry: usize,
+    from: Option<&'a str>,
+    cell: Option<&'a str>,
 }
 
 /// The spans of `sorted` (by time), oldest first, the last one open until `now` unless the work merged.
 /// A record that repeats the current stage starts nothing.
 fn stage_spans<'a>(sorted: &[&'a Record], now: f64) -> Vec<Span<'a>> {
-    let mut marks: Vec<(&str, f64)> = Vec::new();
+    let mut marks: Vec<(&str, f64, Option<&str>, Option<&str>)> = Vec::new();
     let mut previous: Option<&str> = None;
     let mut first_at: Option<f64> = None;
     for r in sorted {
@@ -393,7 +395,7 @@ fn stage_spans<'a>(sorted: &[&'a Record], now: f64) -> Vec<Span<'a>> {
         first_at = Some(first_at.map_or(start, |m| m.min(start)));
         if let Record::Stage(s) = r {
             if previous != Some(s.stage.as_str()) {
-                marks.push((s.stage.as_str(), s.at));
+                marks.push((s.stage.as_str(), s.at, s.from.as_deref(), s.cell.as_deref()));
             }
             previous = Some(s.stage.as_str());
         }
@@ -407,10 +409,12 @@ fn stage_spans<'a>(sorted: &[&'a Record], now: f64) -> Vec<Span<'a>> {
             start: first,
             end: marks.first().map_or(now, |m| m.1),
             entry: 1,
+            from: None,
+            cell: None,
         });
     }
     let mut entries: HashMap<&str, usize> = HashMap::new();
-    for (i, &(stage, at)) in marks.iter().enumerate() {
+    for (i, &(stage, at, from, cell)) in marks.iter().enumerate() {
         let entry = entries.entry(stage).or_insert(0);
         *entry += 1;
         let end = if stage == MERGED {
@@ -423,6 +427,8 @@ fn stage_spans<'a>(sorted: &[&'a Record], now: f64) -> Vec<Span<'a>> {
             start: at,
             end,
             entry: *entry,
+            from,
+            cell,
         });
     }
     spans
@@ -507,11 +513,15 @@ fn sub_stats(s: &Sub<'_>) -> Stats {
 }
 
 /// One span's cost; `entered` is false for a span that began before the window and was cut to it.
-struct SpanStats<'a> {
-    stage: &'a str,
-    entry: usize,
-    stats: Stats,
-    entered: bool,
+pub(crate) struct SpanStats<'a> {
+    pub stage: &'a str,
+    pub entry: usize,
+    pub stats: Stats,
+    pub entered: bool,
+    pub start: f64,
+    pub end: f64,
+    pub from: Option<&'a str>,
+    pub cell: Option<&'a str>,
 }
 
 /// Each span (cut to the window from `since`) with what it cost.
@@ -555,9 +565,25 @@ fn span_stats<'a>(
             entry: whole.entry,
             stats: sum,
             entered: whole.start >= since,
+            start,
+            end,
+            from: whole.from,
+            cell: whole.cell,
         });
     }
     out
+}
+
+/// `spanStats(records, now, since, prices)` for the export: each span cut to the window, with its cost; the records need not be sorted.
+pub(crate) fn export_spans<'a>(
+    records: &[&'a Record],
+    now: f64,
+    since: f64,
+    prices: Option<&'a Prices>,
+) -> Vec<SpanStats<'a>> {
+    let mut sorted = records.to_vec();
+    sorted.sort_by(|a, b| a.at().total_cmp(&b.at()));
+    span_stats(&sorted, now, since, prices)
 }
 
 /// `workspaceStages(records, now, since, prices)`: the stage tallies of one workspace; `records` is its whole history.

@@ -9,7 +9,6 @@ import { stagesSummaryLine } from "../src/perf-run";
 import { Cell, Stage } from "../src/progress";
 import { mergeTallies, spanStats, STAGE_ORDER, stageLabel, stageSpans, stageTallies, UNKNOWN_STAGE } from "../src/stage-stats";
 import { createStageTracker, recordedStage, stageFile, trackedStage } from "../src/stage-track";
-import { stageExportLines } from "../src/stats-export";
 
 const S = 1000;
 
@@ -136,20 +135,6 @@ describe("spanStats and tallies", () => {
   test("a window that holds only waiting still shows its stage time", () => {
     const stages = workspaceStages([stage(0, Stage.HumanReview)], 3600 * S, 0);
     expect(dashboardLines(emptySummary(), 1, [], { stages }).join("\n")).toContain("Time per stage");
-  });
-});
-
-describe("export stage lines", () => {
-  test("one line per span with its group, times and costs; only the last is open", () => {
-    const lines = stageExportLines("w", [stage(0, Stage.Implement), ...turn(5, 25), stage(60, Stage.Ci, Stage.Implement)], 100 * S);
-    expect(lines.map((l) => [l.stage.stage, l.stage.group, l.stage.open, l.stage.wall_ms])).toEqual([
-      [Stage.Implement, "local", false, 60 * S],
-      [Stage.Ci, "remote", true, 40 * S],
-    ]);
-    expect(stageExportLines("w", [stage(0, Stage.Ci), stage(10, Stage.Merged, Stage.Ci)], 100 * S).at(-1)!.stage).toMatchObject({ stage: Stage.Merged, open: false, wall_ms: 0 });
-    expect(stageExportLines("w", [stage(0, Stage.Ci), stage(10, Stage.Merged, Stage.Ci)], 10 * S).at(-1)!.stage.open).toBe(false);
-    expect(lines[0]!.stage).toMatchObject({ workspace: "w", entry: 1, turns: 1, output_tokens: 10, start: new Date(0).toISOString() });
-    expect(lines[1]!.stage.from).toBe(Stage.Implement);
   });
 });
 

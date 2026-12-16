@@ -34,9 +34,10 @@ struct Agent {
 }
 
 /// `foldHistory(..).subagents`: one row per agent, from its `subagent` usage record and its start and stop hooks.
-fn fold_agents(records: &[Record], prices: Option<&Prices>) -> Vec<Agent> {
+fn fold_agents(records: &[&Record], prices: Option<&Prices>) -> Vec<Agent> {
     let mut relevant: Vec<&Record> = records
         .iter()
+        .copied()
         .filter(|r| match r {
             Record::Subagent(_) => true,
             Record::Claude(c) => c.event == "SubagentStart" || c.event == "SubagentStop",
@@ -106,9 +107,10 @@ struct Context<'a> {
 }
 
 impl<'a> Context<'a> {
-    fn new(records: &'a [Record], prices: Option<&Prices>) -> Self {
+    fn new(records: &[&'a Record], prices: Option<&Prices>) -> Self {
         let mut outcomes: Vec<&ReviewOutcome> = records
             .iter()
+            .copied()
             .filter_map(|r| match r {
                 Record::ReviewOutcome(o) => Some(o),
                 _ => None,
@@ -119,6 +121,7 @@ impl<'a> Context<'a> {
             agents: fold_agents(records, prices),
             skills: records
                 .iter()
+                .copied()
                 .filter_map(|r| match r {
                     Record::Claude(c)
                         if c.event == "PreToolUse" && c.tool.as_deref() == Some("Skill") =>
@@ -408,11 +411,11 @@ fn field(key: &str, r: &Review, e: &Enriched<'_>, reviewers: &[Value]) -> Option
     }
 }
 
-/// `applyOutcomes(enrichReview(r, all), all)` as the JSON of the record.
-fn record_json(r: &Review, ctx: &Context<'_>) -> Value {
+/// `enrichReview(r, all)`, and with `apply` `applyOutcomes(.., all)` too, as the JSON of the record.
+fn record_json(r: &Review, ctx: &Context<'_>, apply: bool) -> Value {
     let e = enrich(r, ctx);
     let mut latest: HashMap<&str, &str> = HashMap::new();
-    if let Some(run) = r.run.as_deref() {
+    if let Some(run) = r.run.as_deref().filter(|_| apply) {
         for o in ctx.outcomes.iter().filter(|o| o.run == run && o.at >= r.at) {
             for item in &o.outcomes {
                 latest.insert(item.id.as_str(), item.outcome.as_str());
@@ -493,12 +496,13 @@ pub fn latest(
         let Some((ws, records)) = all.get(c.ws) else {
             continue;
         };
-        let ctx = contexts
-            .entry(c.ws)
-            .or_insert_with(|| Context::new(records, prices));
+        let ctx = contexts.entry(c.ws).or_insert_with(|| {
+            let refs: Vec<&Record> = records.iter().collect();
+            Context::new(&refs, prices)
+        });
         let mut m = Map::new();
         put(&mut m, "ws", text(ws));
-        put(&mut m, "record", record_json(c.review, ctx));
+        put(&mut m, "record", record_json(c.review, ctx, true));
         out.push(Value::Object(m));
     }
     Value::Array(out)
@@ -519,16 +523,45 @@ pub fn panels_since(
             .filter(|r| r.at() >= since - PANEL_LOOKBACK_MS)
             .cloned()
             .collect();
-        let ctx = Context::new(&read, prices);
+        let refs: Vec<&Record> = read.iter().collect();
+        let ctx = Context::new(&refs, prices);
         for r in &read {
             if let Record::Review(review) = r
                 && review.at >= since
             {
-                out.push((ws.clone(), record_json(review, &ctx)));
+                out.push((ws.clone(), record_json(review, &ctx, true)));
             }
         }
     }
     out
+}
+
+/// `enrichReview(r, records, prices)` of each review record of `records`, in their order, as the record's JSON.
+pub(crate) fn enriched(records: &[&Record], prices: Option<&Prices>) -> Vec<Value> {
+    let ctx = Context::new(records, prices);
+    records
+        .iter()
+        .filter_map(|r| match r {
+            Record::Review(review) => Some(record_json(review, &ctx, false)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `panelsOf(ws, records, prices)`: each review record enriched, with the outcomes recorded since.
+pub(crate) fn panels_of(
+    ws: &str,
+    records: &[&Record],
+    prices: Option<&Prices>,
+) -> Vec<(String, Value)> {
+    let ctx = Context::new(records, prices);
+    records
+        .iter()
+        .filter_map(|r| match r {
+            Record::Review(review) => Some((ws.to_owned(), record_json(review, &ctx, true))),
+            _ => None,
+        })
+        .collect()
 }
 
 #[cfg(test)]
