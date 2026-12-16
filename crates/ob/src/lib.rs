@@ -29,7 +29,12 @@ pub const PORTED: &[Ported] = ob_cli::PORTED;
 fn is_ported(ported: &[Ported], args: &[OsString]) -> bool {
     ported
         .iter()
-        .any(|words| args.len() >= words.len() && words.iter().zip(args).all(|(w, a)| a == w))
+        .any(|words| {
+            // the empty row is a bare `ob`, not a prefix of every command
+            (words.is_empty() == args.is_empty())
+                && args.len() >= words.len()
+                && words.iter().zip(args).all(|(w, a)| a == w)
+        })
 }
 
 /// Pick the implementation for `args`: Rust when it starts with the words of a ported command, else TypeScript.
