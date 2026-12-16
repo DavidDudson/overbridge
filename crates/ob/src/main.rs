@@ -269,6 +269,19 @@ impl ob_work::Server for Daemon {
             )
             .map(|result| (result.status, result.body))
     }
+
+    fn get(&self, path: &str) -> Option<(u16, String)> {
+        self.0
+            .call(
+                "GET",
+                path,
+                &obd_client::CallOptions {
+                    timeout: Some(std::time::Duration::from_secs(60)),
+                    body: None,
+                },
+            )
+            .map(|result| (result.status, result.body))
+    }
 }
 
 /// What a ported command prints, when Rust can answer it; None runs the TypeScript CLI.

@@ -113,19 +113,6 @@ export function parseServedView(body: string): ServedView | undefined {
   }
 }
 
-/** The server's answer to `GET /pr-checks`, or undefined when no server could answer. */
-export type ServedReply = { status: number; body: string } | undefined;
-
-/** What `prChecks` reads and calls, injected so tests need no server, git or `gh`. */
-export interface PrChecksDeps {
-  /** The server's reply for `repo` (`owner/name`) PR `pr`; `head` is the caller's local HEAD, which keeps the batch on its short TTL until GitHub has it. */
-  served: (repo: string, pr: number, head?: string) => Promise<ServedReply>;
-  /** Run `gh pr checks` in `dir` the usual way: the fallback with no server. Resolves its exit code. */
-  ghChecks: (pr: number, dir: string) => number;
-  out: (text: string) => void;
-  err: (text: string) => void;
-}
-
 export interface PrChecksTarget {
   /** `owner/name`. */
   slug: string;
@@ -133,43 +120,4 @@ export interface PrChecksTarget {
   dir: string;
   /** The local HEAD, when the PR is the one this worktree's branch holds. */
   head?: string;
-}
-
-/** Print `target`'s checks; resolves the exit code: 0 with rows, 1 when there are none or the read failed. */
-export async function prChecks(target: PrChecksTarget, deps: PrChecksDeps): Promise<number> {
-  // a PR this worktree does not hold has no local HEAD to tell a stale read from a fresh one, so GitHub is read directly
-  if (target.head === undefined) return deps.ghChecks(target.pr, target.dir);
-  const r = await deps.served(target.slug, target.pr, target.head);
-
-  if (r === undefined) return deps.ghChecks(target.pr, target.dir);
-  const reply = parseServedView(r.body);
-
-  // a PR the batch cut short (too many checks or threads) comes back with no view: read it the usual way
-  if (r.status === 200 && reply !== undefined && reply.view === undefined && reply.error === undefined) return deps.ghChecks(target.pr, target.dir);
-
-  if (r.status !== 200 || reply === undefined || reply.view === undefined) {
-    deps.err(`overbridge pr checks: reading ${target.slug}#${target.pr} failed: ${reply === undefined ? `server answered ${r.status} with a body that is not JSON` : (reply.error ?? `server answered ${r.status}`)}`);
-
-    return 1;
-  }
-
-  if (reply.view === null) {
-    deps.err(`overbridge pr checks: GitHub has no PR ${target.slug}#${target.pr}, or this account cannot see it`);
-
-    return 1;
-  }
-
-  const { rows, notes } = checksReport(reply.view, target.head);
-
-  for (const note of reply.error ? [`served from cache: ${reply.error}`, ...notes] : notes) deps.err(note);
-
-  if (rows.length === 0) {
-    deps.err(`overbridge pr checks: no checks reported on ${target.slug}#${target.pr} yet`);
-
-    return 1;
-  }
-
-  deps.out(`${JSON.stringify(rows)}\n`);
-
-  return 0;
 }

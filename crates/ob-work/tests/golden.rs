@@ -491,6 +491,8 @@ fn every_route_has_a_golden_case() {
             "focus",
             "widths",
             "scratch-tree",
+            "pr",
+            "checks",
         ])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES
