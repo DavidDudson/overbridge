@@ -212,7 +212,7 @@ struct Read {
 }
 
 /// `readSource`: a source that fails adds a note and no rows.
-fn read_source(ctx: &Ctx<'_>, state: &Source) -> Result<Read, Fail> {
+fn read_source(ctx: &Ctx<'_>, state: &Source) -> Read {
     let rows: Rows = match state {
         Source::Github {
             repo,
@@ -233,25 +233,31 @@ fn read_source(ctx: &Ctx<'_>, state: &Source) -> Result<Read, Fail> {
     };
 
     match rows {
-        Ok(rows) => Ok(Read {
+        Ok(rows) => Read {
             rows,
             ..Read::default()
-        }),
-        Err(Fail::Unsupported) => Err(Fail::Unsupported),
-        Err(Fail::Failed(why)) => Ok(Read {
+        },
+        Err(fail) => Read {
             rows: Vec::new(),
             notes: vec![format!(
                 "{}: {}",
                 state.name(),
-                why.lines().next().unwrap_or("")
+                match &fail {
+                    Fail::Failed(why) => why.lines().next().unwrap_or(""),
+                    // TypeScript's note is the JavaScript engine's text for the shape; this one names the cause
+                    Fail::Unsupported => UNREADABLE_REPLY,
+                }
             )],
             failed: match state {
                 Source::Github { repo, .. } => vec![repo.clone()],
                 Source::Jira { repos, .. } => repos.clone(),
             },
-        }),
+        },
     }
 }
+
+/// The note of a source whose reply is not the shape the reader expects.
+const UNREADABLE_REPLY: &str = "unexpected reply shape";
 
 /// `isWorkRow`: every field present has its type.
 fn is_work_row(value: &Value) -> bool {
@@ -494,7 +500,7 @@ fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<Stri
     }
 
     for state in &sources {
-        let result = read_source(ctx, state)?;
+        let result = read_source(ctx, state);
 
         read.rows.extend(result.rows);
         read.notes.extend(result.notes);
@@ -524,22 +530,14 @@ fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<Stri
 }
 
 /// `overbridge worklist refresh` with the process boundary, the environment and the clock injected.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the process boundary, environment and clock are injected one by one"
-)]
 pub fn run_with(
     env: &Env,
     git: &dyn Git,
     runner: &dyn Runner,
     vars: &dyn Fn(&str) -> Option<String>,
     now: &dyn Fn() -> i64,
-    args: &[&str],
     log: &mut dyn FnMut(&str),
 ) -> Exit {
-    if !args.is_empty() {
-        return Exit::Fallback;
-    }
     let values = Values::new(&env.meta());
     let ctx = Ctx {
         runner,
@@ -558,8 +556,8 @@ pub fn run_with(
     }
 }
 
-/// `overbridge worklist refresh`.
-pub fn run(env: &Env, git: &dyn Git, args: &[&str], log: &mut dyn FnMut(&str)) -> Exit {
+/// `overbridge worklist refresh`; the words after it are ignored, as TypeScript ignores them.
+pub fn run(env: &Env, git: &dyn Git, _args: &[&str], log: &mut dyn FnMut(&str)) -> Exit {
     let now = || {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -574,7 +572,6 @@ pub fn run(env: &Env, git: &dyn Git, args: &[&str], log: &mut dyn FnMut(&str)) -
         &CommandRunner,
         &|key_k| std::env::var(key_k).ok(),
         &now,
-        args,
         log,
     )
 }
@@ -693,6 +690,49 @@ mod tests {
         );
 
         assert_eq!(rows, vec![row("a", "1", "new"), row("a", "2", "old")]);
+    }
+
+    #[test]
+    fn a_reply_of_the_wrong_shape_fails_its_source_with_a_note_and_keeps_the_others() {
+        use crate::worklist_board::Out;
+
+        struct Odd;
+
+        impl Runner for Odd {
+            fn run(&self, _: &[String]) -> Out {
+                Out {
+                    ok: true,
+                    stdout: r#"{"data":{"repository":{"issues":{"nodes":[{"number":1}]}}}}"#
+                        .to_owned(),
+                    stderr: String::new(),
+                }
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let values = Values::new(dir.path());
+        let ctx = Ctx {
+            runner: &Odd,
+            values: &values,
+            vars: &|_| None,
+            now: &|| 0,
+        };
+        let source = Source::Github {
+            repo: "app".to_owned(),
+            slug: "acme/app".to_owned(),
+            columns: Columns::new(),
+            scope: Some(Scope::All),
+            project: None,
+        };
+        let read = read_source(&ctx, &source);
+
+        assert_eq!(
+            (read.rows, read.notes, read.failed),
+            (
+                vec![],
+                vec!["app: unexpected reply shape".to_owned()],
+                vec!["app".to_owned()]
+            )
+        );
     }
 
     #[test]

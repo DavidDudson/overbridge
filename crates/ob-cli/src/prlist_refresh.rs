@@ -298,28 +298,25 @@ fn github_login(
     vars: &dyn Fn(&str) -> Option<String>,
     now: i64,
 ) -> Result<String, Bad> {
-    let stamp = values.account_stamp(vars).ok().ok_or(Bad::Unsupported)?;
+    let stamp = values.account_stamp(vars);
     let cmd: Vec<String> = ["gh", "api", "user", "--jq", ".login"]
         .map(str::to_owned)
         .to_vec();
     let mut failed = String::new();
     let mut unrunnable = false;
-    let found = values
-        .cached(&format!("gh:user:{stamp}"), USER_TTL_MS, now, || {
-            let Some(who) = gh.run(&cmd, SYNC_LIMIT) else {
-                unrunnable = true;
+    let found = values.cached(&format!("gh:user:{stamp}"), USER_TTL_MS, now, || {
+        let Some(who) = gh.run(&cmd, SYNC_LIMIT) else {
+            unrunnable = true;
 
-                return None;
-            };
+            return None;
+        };
 
-            first_line(&who).clone_into(&mut failed);
+        first_line(&who).clone_into(&mut failed);
 
-            who.ok
-                .then_some(who.stdout)
-                .filter(|text_s| !text_s.is_empty())
-        })
-        .ok()
-        .ok_or(Bad::Unsupported)?;
+        who.ok
+            .then_some(who.stdout)
+            .filter(|text_s| !text_s.is_empty())
+    });
 
     if unrunnable {
         return Err(Bad::Unsupported);

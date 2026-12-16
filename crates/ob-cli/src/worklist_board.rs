@@ -1,7 +1,7 @@
 //! The GitHub board readers of `overbridge worklist refresh`: the twin of `src/pm/board-github.ts`.
 //!
-//! Every reply shape TypeScript would trip over (a missing field, a value of the wrong type) is [`Fail::Unsupported`]:
-//! the error text is the JavaScript engine's, so the refresh is left to TypeScript.
+//! Every reply shape TypeScript would trip over (a missing field, a value of the wrong type) is [`Fail::Unsupported`]: the
+//! refresh fails that source with its own note, since TypeScript's text there is the JavaScript engine's.
 
 use std::collections::HashMap;
 use std::io::Read as _;
@@ -120,7 +120,7 @@ impl Runner for CommandRunner {
 pub enum Fail {
     /// TypeScript throws this message: the source adds a note and no rows.
     Failed(String),
-    /// TypeScript must judge this reply.
+    /// A reply shape (or other input) TypeScript would trip over with an engine error text.
     Unsupported,
 }
 
@@ -481,7 +481,7 @@ fn first_line(string: &str) -> &str {
 
 /// `githubLogin`: who `gh` is signed in as, kept per account for an hour in `values.json`.
 fn github_login(ctx: &Ctx<'_>) -> Result<String, Fail> {
-    let stamp = ctx.values.account_stamp(ctx.vars)?;
+    let stamp = ctx.values.account_stamp(ctx.vars);
     let mut failure = String::new();
     let cmd: Vec<String> = ["gh", "api", "user", "--jq", ".login"]
         .map(str::to_owned)
@@ -500,7 +500,7 @@ fn github_login(ctx: &Ctx<'_>) -> Result<String, Fail> {
             who.ok
                 .then_some(who.stdout)
                 .filter(|string| !string.is_empty())
-        })?;
+        });
 
     match found.filter(|string| !string.is_empty()) {
         Some(me) => Ok(me),
