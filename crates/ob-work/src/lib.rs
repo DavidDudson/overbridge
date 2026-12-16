@@ -11,12 +11,15 @@ use ob_cli::GitCli;
 
 mod ahead;
 mod app;
+mod audited;
 mod decorators;
 mod diff;
 mod gh;
 mod git;
 mod phase;
 mod registry;
+mod repo_unlock;
+mod scratch_tree;
 mod silence;
 pub mod skill;
 mod skills;
@@ -41,7 +44,8 @@ pub const ROUTES: &[&[&str]] = &[
     &["stack", "verify"],
     &["silence"],
     &["init"],
-    &["repo", "add"],
+    &["repo"],
+    &["scratch-tree"],
 ];
 
 /// How a command ended.
@@ -104,6 +108,22 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["silence", rest @ ..] => silence::run(env, server, rest, io),
         ["init", rest @ ..] => registry::init(env, rest, io),
         ["repo", "add", rest @ ..] => registry::repo_add(env, rest, io),
+        ["repo", "unlock", rest @ ..] => repo_unlock::run(env, rest, io),
+        ["repo", "ls" | "list"] => match ob_cli::run(env, &GitCli, args) {
+            ob_cli::Outcome::Done(text) => match write!(io.out, "{text}") {
+                Ok(()) => Exit::Code(0),
+                Err(_) => Exit::Code(1),
+            },
+            ob_cli::Outcome::Fallback => Exit::Code(1),
+        },
+        ["repo", ..] => {
+            drop(writeln!(
+                io.err,
+                "overbridge: usage: overbridge repo add|ls|unlock"
+            ));
+            Exit::Code(1)
+        }
+        ["scratch-tree", rest @ ..] => scratch_tree::run(env, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
         ["prereqs"] => {
@@ -134,9 +154,17 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence is served in Rust only, so it never falls back
+        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence, init, repo and scratch-tree are served in Rust only, so they never fall back
         for route in ROUTES.iter().filter(|result| {
-            **result != ["prereqs"] && **result != ["silence"] && **result != ["widths"]
+            ![
+                "prereqs",
+                "silence",
+                "widths",
+                "init",
+                "repo",
+                "scratch-tree",
+            ]
+            .contains(&result[0])
         }) {
             let args: Vec<String> = route.iter().map(|ws| (*ws).to_owned()).collect();
 

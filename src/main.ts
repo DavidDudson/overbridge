@@ -376,43 +376,6 @@ async function runCommand(argv: string[]): Promise<number> {
   if (logComponent) (await import("./log-run")).startLogging(logComponent);
 
   switch (sub) {
-    case "init":
-      cmd.init();
-      break;
-    case "repo": {
-      const [action, ...r] = rest;
-
-      if (action === "add") {
-        const { values, positionals } = opts(r, { branch: { type: "string" } });
-
-        if (positionals.length !== 2) throw new OverbridgeError("usage: overbridge repo add <name> <url> [--branch b]");
-        cmd.repoAdd(positionals[0]!, positionals[1]!, values.branch);
-      } else if (action === "ls" || action === "list") cmd.repoList();
-      else if (action === "unlock") {
-        const { positionals } = opts(r, {});
-
-        if (positionals.length > 1) throw new OverbridgeError("usage: overbridge repo unlock [repo]");
-        const { repoUnlock, repoToUnlock } = await import("./repo-unlock");
-        const { auditedWs } = await import("./audit");
-        const who = auditedWs(() => cmd.requireWs());
-        console.log(repoUnlock(who, repoToUnlock(who, positionals[0])));
-      } else throw new OverbridgeError("usage: overbridge repo add|ls|unlock");
-      break;
-    }
-
-    case "scratch-tree": {
-      const { positionals } = opts(rest, {});
-      const sc = await import("./scratch-tree");
-      const { auditedWs } = await import("./audit");
-      const who = auditedWs(() => cmd.requireWs());
-
-      if (positionals[0] === "ls" && positionals.length === 1) console.log(sc.scratchTrees(who).join("\n"));
-      else if (positionals[0] === "rm" && positionals.length === 2) console.log(sc.removeScratchTree(who, positionals[1]!));
-      else if (positionals.length === 2) console.log(sc.createScratchTree(who, positionals[0]!, positionals[1]!));
-      else throw new OverbridgeError("usage: overbridge scratch-tree <repo> <rev> | ls | rm <path>");
-      break;
-    }
-
     case "config": {
       const [action, target] = rest;
 

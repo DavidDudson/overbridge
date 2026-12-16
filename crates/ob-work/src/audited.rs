@@ -1,0 +1,213 @@
+//! What the audited privileged commands (`repo unlock`, `scratch-tree`) share: the audit record in the workspace's history, the
+//! check that the shell is bound to the workspace it acts for, and path resolution that never trusts a symlink.
+
+use std::path::{Component, Path, PathBuf};
+
+use ob_cli::Env;
+use ob_proc::ProcFs;
+use ob_proc::tree::{ancestry, by_pid_of};
+use serde_json::json;
+
+use crate::registry::Failed;
+use crate::{Exit, Io};
+
+/// A history file is cut to its newest half once it passes this size.
+const MAX_HISTORY_BYTES: u64 = 4 * 1024 * 1024;
+
+/// `path.resolve`: `part` against `base`, normalised without touching the disk.
+pub(crate) fn resolve(base: &Path, part: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+
+    for component in base.join(part).components() {
+        match component {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            other => out.push(other),
+        }
+    }
+
+    out
+}
+
+/// `realPath`: the longest existing prefix resolved, the rest appended; None for a dangling symlink.
+pub(crate) fn real_path(path: &Path) -> Option<PathBuf> {
+    let mut tail: Vec<std::ffi::OsString> = Vec::new();
+    let mut current = path.to_path_buf();
+
+    loop {
+        if let Ok(real) = std::fs::canonicalize(&current) {
+            return Some(tail.iter().rev().fold(real, |acc, part| acc.join(part)));
+        }
+        if std::fs::symlink_metadata(&current).is_ok_and(|meta| meta.is_symlink()) {
+            return None;
+        }
+        tail.push(current.file_name()?.to_owned());
+        current = current.parent()?.to_path_buf();
+    }
+}
+
+/// What an audited command writes to the workspace's history. Never fails the command: a record that could not be written is said on stderr.
+pub(crate) struct Audit<'audit> {
+    pub(crate) history: PathBuf,
+    pub(crate) ws: &'audit str,
+    pub(crate) now_ms: u64,
+    /// The `AuditAction` this run is recorded as.
+    pub(crate) action: &'static str,
+}
+
+impl Audit<'_> {
+    pub(crate) fn record(
+        &self,
+        target: &str,
+        ok: bool,
+        detail: Option<&str>,
+        err: &mut dyn std::io::Write,
+    ) {
+        let mut line = json!({"kind": "audit", "at": self.now_ms, "action": self.action, "target": target, "ok": ok});
+
+        if let (Some(text), Some(map)) = (detail, line.as_object_mut()) {
+            map.insert("detail".to_owned(), json!(text));
+        }
+        let file = self.history.join(format!("{}.jsonl", safe_name(self.ws)));
+        let written = std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode_700()
+            .create(&self.history)
+            .map_err(|source| source.to_string())
+            .and_then(|()| ob_fs::append(&file, &[line]).map_err(|source| source.to_string()))
+            .and_then(|()| cut_to_newest_half(&file).map_err(|source| source.to_string()));
+
+        if let Err(why) = written {
+            drop(writeln!(err, "warning: audit record not written: {why}"));
+        }
+    }
+}
+
+pub(crate) trait Mode700 {
+    fn mode_700(&mut self) -> &mut Self;
+}
+
+impl Mode700 for std::fs::DirBuilder {
+    fn mode_700(&mut self) -> &mut Self {
+        std::os::unix::fs::DirBuilderExt::mode(self, 0o700)
+    }
+}
+
+pub(crate) fn safe_name(ws: &str) -> String {
+    ws.chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '@' | '.' | '-') {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+pub(crate) fn cut_to_newest_half(file: &Path) -> std::io::Result<()> {
+    if std::fs::metadata(file)?.len() <= MAX_HISTORY_BYTES {
+        return Ok(());
+    }
+    let text = std::fs::read_to_string(file)?;
+    let lines: Vec<&str> = text.lines().filter(|line| !line.is_empty()).collect();
+    let kept = lines.get(lines.len() / 2..).unwrap_or_default();
+
+    std::fs::write(file, format!("{}\n", kept.join("\n")))
+}
+
+pub(crate) fn fail(io: &mut Io<'_>, why: &str) -> Exit {
+    drop(writeln!(io.err, "overbridge: {why}"));
+    Exit::Code(1)
+}
+
+/// Whether this process runs under an agent: `CLAUDECODE` is set or an ancestor is `claude`.
+pub(crate) fn is_agent() -> bool {
+    if std::env::var("CLAUDECODE").is_ok_and(|value| !value.is_empty()) {
+        return true;
+    }
+    let Some(procs) = ProcFs::system().and_then(|fs| fs.list_proc_info(&[], false)) else {
+        return false;
+    };
+    let by_pid = by_pid_of(&procs);
+
+    ancestry(&by_pid, std::process::id())
+        .iter()
+        .any(|proc| proc.comm == "claude")
+}
+
+/// The workspace under `root` that `dir` is in, unless hidden.
+pub(crate) fn workspace_in(root: &Path, dir: &Path) -> Option<String> {
+    let rel = resolve(Path::new("/"), dir)
+        .strip_prefix(root)
+        .ok()?
+        .to_path_buf();
+    let first = rel.components().next()?.as_os_str().to_str()?.to_owned();
+
+    (!first.starts_with('.')).then_some(first)
+}
+
+/// The repos `ws` claims, in state order, or the reason there is no such workspace.
+pub(crate) fn repos_of(env: &Env, ws: &str) -> Result<Vec<String>, Failed> {
+    let text = std::fs::read_to_string(env.meta().join("state.json")).unwrap_or_default();
+    let state: serde_json::Value = if text.is_empty() {
+        json!({"version": 1, "workspaces": {}})
+    } else {
+        serde_json::from_str(&text).map_err(|source| Failed(source.to_string()))?
+    };
+    let record = state
+        .get("workspaces")
+        .and_then(|all| all.get(ws))
+        .ok_or_else(|| Failed(format!("no workspace '{ws}'")))?;
+
+    Ok(record
+        .get("repos")
+        .and_then(serde_json::Value::as_object)
+        .map_or_default(|repos| repos.keys().cloned().collect()))
+}
+
+/// The workspace an audited command acts for: the one this process is bound to. A shell in another workspace's folder is refused, and
+/// an agent outside every workspace may run only from its own workspace's scratch folder.
+pub(crate) fn bound_workspace(env: &Env) -> Result<&str, Failed> {
+    let Some(ws) = env.name.as_deref() else {
+        return Err(Failed(
+            "not inside a workspace; cd into one or pass --ws <name>".to_owned(),
+        ));
+    };
+    let here = workspace_in(&env.root, &env.cwd);
+
+    if let Some(other) = here.as_deref().filter(|here| *here != ws) {
+        return Err(Failed(format!(
+            "this shell is in workspace {other} but is bound to {ws}; run it from {ws}"
+        )));
+    }
+    if here.is_none() && is_agent() && !env.cwd.starts_with(env.meta().join("tmp").join(ws)) {
+        return Err(Failed(format!(
+            "run this from {ws}'s own folder: this shell is outside every workspace"
+        )));
+    }
+
+    Ok(ws)
+}
+
+/// The positional words of an audited command, or the option error TypeScript's argument parser prints. After `--` every word is positional.
+pub(crate) fn words_of<'a>(args: &[&'a str]) -> Result<Vec<&'a str>, Failed> {
+    let mut words = Vec::new();
+    let mut literal = false;
+
+    for arg in args {
+        if literal || !arg.starts_with('-') || *arg == "-" {
+            words.push(*arg);
+        } else if *arg == "--" {
+            literal = true;
+        } else {
+            return Err(Failed(format!(
+                "Unknown option '{arg}'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"{arg}\""
+            )));
+        }
+    }
+
+    Ok(words)
+}

@@ -36,8 +36,6 @@ pub use git::{Git, GitCli};
 pub const PORTED: &[&[&str]] = &[
     &["status"],
     &["config", "get"],
-    &["repo", "ls"],
-    &["repo", "list"],
     &["ext"],
     &["worklist", "show"],
     &["logs"],
