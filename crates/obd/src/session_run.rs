@@ -34,6 +34,8 @@ pub const SCROLLBACK: usize = 1 << 20;
 const POLL: Duration = Duration::from_millis(100);
 /// How long a start that threw (no process) waits before the next try, as `SPAWN_RETRY_MS` in `src/commands.ts`.
 const SPAWN_RETRY: Duration = Duration::from_secs(2);
+/// How long a relaunch waits for the agent to exit on SIGTERM before it sends SIGKILL (`RELAUNCH_KILL_MS` in `src/commands.ts`).
+const RELAUNCH_KILL: Duration = Duration::from_secs(10);
 /// Frames an attach stream may hold before the client counts as gone.
 const BACKLOG: usize = 256;
 
@@ -148,8 +150,22 @@ async fn supervise(handle: SessionHandle, body: SpawnBody, sup: Supervise) {
             &sup.ws,
             Launcher { pid: child, child },
         ));
+        let mut asked: Option<Instant> = None;
         while session.running() {
             tokio::time::sleep(POLL).await;
+            // a relaunch request ends the agent the way the TS supervisor's handler did: terminate, and kill what is left after a grace
+            if ob_pty::supervise::relaunch_request_path(&sup.meta, &sup.ws).exists() {
+                match asked {
+                    None => {
+                        drop(session.signal(Signal::Term));
+                        asked = Some(Instant::now());
+                    }
+                    Some(at) if at.elapsed() >= RELAUNCH_KILL => {
+                        drop(session.signal(Signal::Kill));
+                    }
+                    Some(_) => {}
+                }
+            }
         }
         clear_launcher(&sup.meta, &sup.ws, child);
 
@@ -220,6 +236,7 @@ pub fn answer(handle: &SessionHandle, call: &Call, bytes: &[u8]) -> Reply {
                 "id": s.id,
                 "pid": s.pid,
                 "running": s.exit.is_none(),
+                "supervised": handle.supervised.lock().is_ok_and(|m| m.contains_key(&s.id)),
                 "exit": s.exit.as_ref().map(exit_json),
             })).collect::<Vec<_>>() }),
         ),
@@ -425,6 +442,21 @@ mod tests {
         .to_string()
     }
 
+    async fn wait_for_lines(file: &Path, n: usize) {
+        tokio::time::timeout(Duration::from_secs(30), async {
+            while std::fs::read_to_string(file)
+                .unwrap_or_default()
+                .lines()
+                .count()
+                < n
+            {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+    }
+
     async fn first_output(stream: &mut AttachStream, want: &str) -> String {
         let mut text = String::new();
         while !text.contains(want) {
@@ -532,6 +564,30 @@ mod tests {
             !meta.join("agent").join("w.launcher.json").exists(),
             "the launcher file is withdrawn"
         );
+    }
+
+    #[tokio::test]
+    async fn a_request_file_made_while_the_agent_runs_ends_it_and_starts_it_with_the_prompt() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join("meta");
+        let out = dir.path().join("runs");
+        let handle = SessionHandle::native();
+        let script = format!("echo \"$@\" >> {}; cat", out.display());
+        let body = spawn_body("w", &script, dir.path(), Some(&meta));
+
+        answer(&handle, &Call::Spawn, body.as_bytes());
+        wait_for_lines(&out, 1).await;
+        let request = RelaunchRequest {
+            session: SessionMode::Fresh,
+            prompt: "again".into(),
+            requested_at_ms: now_ms(),
+        };
+        ob_pty::supervise::write_relaunch_request(&meta, "w", &request).unwrap();
+        wait_for_lines(&out, 2).await;
+
+        let runs = std::fs::read_to_string(&out).unwrap();
+        assert_eq!(runs.lines().collect::<Vec<_>>(), ["", "-- again"]);
+        handle.stop_all();
     }
 
     #[tokio::test]
