@@ -1977,7 +1977,6 @@ dependencies = [
  "assert_cmd",
  "ob-check",
  "ob-cli",
- "ob-config",
  "ob-history-native",
  "ob-job",
  "ob-mcp",
