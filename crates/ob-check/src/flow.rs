@@ -52,6 +52,9 @@ pub enum Exit {
 
 /// Set in a run's environment: a nested `overbridge check` then runs at once.
 const HELD_ENV: &str = "OVERBRIDGE_CHECK_HELD";
+/// Set to capture a run's output as if stdout and stderr were pipes. The tests set it: a nix build
+/// runs its builder on a pty, which would otherwise switch capture, and the failure replay, off.
+const CAPTURE_ENV: &str = "OVERBRIDGE_CHECK_CAPTURE";
 /// Set by the TypeScript holder that detaches a check for an agent.
 const HOLD_ENV: &str = "OVERBRIDGE_CHECK_HOLD";
 /// The exit code of a check that never got its turn.
@@ -1401,8 +1404,9 @@ fn finish(
         return Ok(code);
     }
     let view = has_view(parsed);
-    let reuse =
-        stamp.is_some() && !std::io::stdout().is_terminal() && !std::io::stderr().is_terminal();
+    let piped = set(vars, CAPTURE_ENV)
+        || (!std::io::stdout().is_terminal() && !std::io::stderr().is_terminal());
+    let reuse = stamp.is_some() && piped;
     let ctx = Ctx {
         meta: &meta,
         plan,

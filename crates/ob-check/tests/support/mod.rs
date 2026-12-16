@@ -71,6 +71,7 @@ impl Fixture {
                 root.to_string_lossy().into_owned(),
             ),
             ("OVERBRIDGE_NAME".to_owned(), "cq".to_owned()),
+            ("OVERBRIDGE_CHECK_CAPTURE".to_owned(), "1".to_owned()),
         ]);
 
         Self { dir, vars }
