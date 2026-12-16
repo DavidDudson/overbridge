@@ -47,8 +47,6 @@ export interface ToolSpec {
   tool: string;
   /** The CLI words it replaces: `["item", "view"]`. */
   cli: readonly string[];
-  /** Other spellings of the first word: `st` for `status`. */
-  alias?: string;
   description: string;
   positionals: readonly Positional[];
   flags: readonly Flag[];
@@ -86,7 +84,7 @@ export const GH_FIELDS = ["number", "kind", "repo", "title", "state", "url", "la
 export const HISTORY_BY = ["repo", "commands", "total", "prs", "skills", "queue", "usage", "machine", "denials", "errors", "reviews", "patterns", "output", "retries", "repl", "chains", "failures", "scripts", "gates", "cache", "blocked", "hooks", "jobs", "calls", "context"] as const;
 
 export const TOOLS: readonly ToolSpec[] = [
-  spec({ tool: "status", cli: ["status"], alias: "st", description: "Claims, heads, gh-stack position, dirty and iceboxed state of this workspace; all=true lists every workspace. A dirty worktree also lists changed (git status --porcelain lines, at most 50), so no separate git status is needed.", flags: [flag("all", "Every workspace, not only this one", "boolean")], json: true, readOnly: true }),
+  spec({ tool: "status", cli: ["status"], description: "Claims, heads, gh-stack position, dirty and iceboxed state of this workspace; all=true lists every workspace. A dirty worktree also lists changed (git status --porcelain lines, at most 50), so no separate git status is needed.", flags: [flag("all", "Every workspace, not only this one", "boolean")], json: true, readOnly: true }),
   spec({ tool: "ahead", cli: ["ahead"], description: "Workspaces whose branch holds commits main lacks.", json: true, readOnly: true, scope: "orchestrator" }),
   spec({ tool: "whoami", cli: ["whoami"], description: "The workspace for this session; from the orchestrator root, which is in none, says so instead of failing.", readOnly: true }),
   spec({ tool: "prereqs", cli: ["prereqs"], description: "Fails unless the skills overbridge's skills depend on are installed.", readOnly: true, scope: "workspace" }),
@@ -112,7 +110,7 @@ export const TOOLS: readonly ToolSpec[] = [
   spec({ tool: "guard_ls", cli: ["guard", "ls"], description: "Open config.yml change proposals: id, status, who asked, age, first line of the reason.", readOnly: true }),
   spec({ tool: "guard_show", cli: ["guard", "show"], description: "One proposal: the reason and the diff its patch makes to the current config.yml.", positionals: [word("proposal", "Proposal id or a unique prefix of it", true, "3f2a9c1b")], readOnly: true }),
   spec({ tool: "pr_checks", cli: ["pr-checks"], description: "The PR's checks (name, state, bucket, link) from the server's shared read.", positionals: [repoWord], flags: [prFlag], readOnly: true }),
-  spec({ tool: "checkout", cli: ["checkout"], alias: "co", description: "Claim and switch to a branch, PR number (#12) or PR URL; a stacked PR pulls its whole stack.", positionals: [repoWord, word("ref", "Branch, #pr or URL", true)], scope: "workspace" }),
+  spec({ tool: "checkout", cli: ["checkout"], description: "Claim and switch to a branch, PR number (#12) or PR URL; a stacked PR pulls its whole stack.", positionals: [repoWord, word("ref", "Branch, #pr or URL", true)], scope: "workspace" }),
   spec({ tool: "release", cli: ["release"], description: "Drop a branch's claim and detach the worktree in place. cleanup=true with a reason also marks the workspace ready for cleanup: use it when the work ends with no PR.", positionals: [repoWord], flags: [flag("cleanup", "Also mark the workspace ready for cleanup", "boolean"), flag("reason", "Why the workspace can go (with cleanup)"), flag("items", "Comma-separated follow-up item ids you filed (with cleanup)")] }),
   spec({ tool: "cleanup_mark", cli: ["cleanup", "mark"], description: "Mark this workspace ready for cleanup because it ended with no PR to ship (scope check said SPLIT, tickets filed, spike done, duplicate closed, blocked, abandoned). A clean workspace then reads as remove, with your reason; a commit, push or PR clears the mark.", flags: [flag("reason", "Why the workspace can go"), flag("items", "Comma-separated follow-up item ids you filed")], scope: "workspace" }),
   spec({ tool: "local_review_ready", cli: ["local-review", "ready"], description: "Mark this workspace's committed work as done and awaiting the user's local review, in place of asking \"should I ship?\": the sidebar lists it with your summary. Then mark the riskiest chunks with local_review_risk and end the turn. A commit or PR clears the mark.", flags: [flag("summary", "One line: what the work does", "string", "Adds the local review section to the sidebar")], scope: "workspace" }),
@@ -215,7 +213,7 @@ export const mcpName = (tool: string) => MCP_PREFIX + tool;
 /** A tool call as Claude shows it, for a refusal: `mcp__overbridge__status {"all":true}`. */
 export const callText = (tool: string, args: JsonObject) => mcpName(tool) + " " + JSON.stringify(args);
 
-const matches = (s: ToolSpec, words: readonly string[]): boolean => s.cli.every((w, i) => (i === 0 && s.alias === words[0]) || words[i] === w);
+const matches = (s: ToolSpec, words: readonly string[]): boolean => s.cli.every((w, i) => words[i] === w);
 
 /** The spec for the CLI words (after `overbridge`), longest prefix first. */
 export function specFor(words: readonly string[]): ToolSpec | undefined {
@@ -510,7 +508,7 @@ export function coverage(counts: Readonly<Record<string, number>>): Coverage {
     const a = adviceFor(words);
 
     // history labels are the subcommand alone: it counts when it has a tool and none of its forms is still planned
-    const whole = words.length === 1 && TOOLS.some((t) => t.cli[0] === words[0] || t.alias === words[0]) && !PLANNED.some((p) => p.cli.split(" ")[0] === words[0]);
+    const whole = words.length === 1 && TOOLS.some((t) => t.cli[0] === words[0]) && !PLANNED.some((p) => p.cli.split(" ")[0] === words[0]);
 
     if (a?.kind === "native" || (a?.kind === "unmapped" && specFor(words)) || whole) native += n;
     else if (a?.kind === "shell") shell += n;

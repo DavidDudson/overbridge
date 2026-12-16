@@ -420,7 +420,7 @@ mod tests {
     #[rstest]
     #[case("status", r"mcp__overbridge__status {}")]
     #[case("status --all", r#"mcp__overbridge__status {"all":true}"#)]
-    #[case("st -a --json", r#"mcp__overbridge__status {"all":true}"#)]
+    #[case("status -a --json", r#"mcp__overbridge__status {"all":true}"#)]
     #[case("item view 12", r#"mcp__overbridge__item_view {"id":"12"}"#)]
     #[case("pr-checks --pr 12", r#"mcp__overbridge__pr_checks {"pr":"12"}"#)]
     #[case("item view -- -5", r#"mcp__overbridge__item_view {"id":"-5"}"#)]

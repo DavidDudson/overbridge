@@ -66,8 +66,6 @@ overbridge worklist                               # the @work tab's pane (Ticket
 overbridge explore [sync <repo>|shell <repo>]     # the @explore tab's pane: pick a repo, run its apps and editor on a default-branch checkout; sync fast-forwards it when clean
 overbridge status --all
 
-overbridge spinup                                 # rebuild the tmux session over existing workspaces
-                                          # (creates an empty 'scratch' one if there are none; kills running panes)
 overbridge up [--fresh]                           # tmux session "workspaces": the @root tab (Claude in the
                                           # root, guarded to coordinate only), then one tab per workspace with a sidebar,
                                           # a top panel, and the agent

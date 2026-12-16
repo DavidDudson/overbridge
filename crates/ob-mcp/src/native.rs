@@ -89,7 +89,7 @@ impl Exec for NativeExec {
     fn run(&self, argv: &[String]) -> Ran {
         let served = match argv.first().map(String::as_str) {
             Some("history") if self.on("history") => Some(self.history(argv)),
-            Some("status" | "st") if self.on("status") => self.cli(argv),
+            Some("status") if self.on("status") => self.cli(argv),
             Some("config") if self.on("config") => self.cli(argv),
             Some("repo") if self.on("repo") => self.cli(argv),
             _ => None,
