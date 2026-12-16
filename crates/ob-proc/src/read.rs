@@ -6,11 +6,57 @@ use std::path::{Path, PathBuf};
 use crate::model::{EnvProc, GroupProc, PROC_ENV_NAMES, Proc, ProcInfo};
 use crate::parse::{
     ProcFiles, environ_value, parse_env_proc_stat, parse_env_ps_line, parse_group_line,
-    parse_group_stat, parse_info_ps_line, parse_proc_info, parse_ps_line, parse_stat,
+    parse_group_stat, parse_info_ps_line, parse_proc_info, parse_ps_line, parse_stat, stat_fields,
 };
 use crate::ps::{PsResult, PsRunner, SystemPs};
 
 const PS_FIELDS: &str = "pid=,ppid=,stat=,comm=";
+
+/// What one process's `cmdline` and `environ` said when it was first seen. Both are fixed for the life of a process
+/// except across an `exec`, which changes `comm` unless the new program shares its name; the key is
+/// (pid, start time, comm). Reading `environ` is most of a scan's cost, and a long-lived pid is read once.
+#[derive(Debug)]
+struct Seen {
+    start: String,
+    comm: String,
+    cmdline: Option<Vec<u8>>,
+    environ: Option<Vec<u8>>,
+}
+
+/// Per-process reads kept between scans (see `ProcFs::list_proc_info_cached`). It keeps only the environment entries
+/// named at construction, so it stays a few dozen bytes per process.
+#[derive(Debug)]
+pub struct ProcCache {
+    names: Vec<String>,
+    cmdline: bool,
+    seen: std::collections::HashMap<u32, Seen>,
+}
+
+impl ProcCache {
+    /// A cache for scans that read the `names` variables, and the command line when `cmdline` is set.
+    #[must_use]
+    pub fn new(names: &[&str], cmdline: bool) -> Self {
+        Self {
+            names: names.iter().map(|count| (*count).to_owned()).collect(),
+            cmdline,
+            seen: std::collections::HashMap::new(),
+        }
+    }
+
+    fn keep_env(&self, environ: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for entry in environ.split(|second| *second == 0) {
+            let named = self.names.iter().any(|count| {
+                entry.starts_with(count.as_bytes()) && entry.get(count.len()) == Some(&b'=')
+            });
+            if named {
+                out.extend_from_slice(entry);
+                out.push(0);
+            }
+        }
+        out
+    }
+}
 
 /// A `/proc` directory, real or a fixture.
 #[derive(Debug, Clone)]
@@ -138,6 +184,98 @@ impl ProcFs {
             })
             .collect();
         Some(infos)
+    }
+
+    /// Make `cache` hold `pid`'s files for the process `stat` describes; false when its command line cannot be read.
+    fn remember(&self, cache: &mut ProcCache, pid: u32, stat: &str) -> bool {
+        let Some((comm, func)) = stat_fields(stat) else {
+            return false;
+        };
+        let began = func.get(19).copied().unwrap_or("");
+        if cache
+            .seen
+            .get(&pid)
+            .is_some_and(|text_s| text_s.start == began && text_s.comm == comm)
+        {
+            return true;
+        }
+        let cmdline = if cache.cmdline {
+            match std::fs::read(self.file(pid, "cmdline")) {
+                Ok(ch) => Some(ch),
+                Err(_) => return false,
+            }
+        } else {
+            None
+        };
+        let environ = std::fs::read(self.file(pid, "environ"))
+            .ok()
+            .map(|err| cache.keep_env(&err));
+        cache.seen.insert(
+            pid,
+            Seen {
+                start: began.to_owned(),
+                comm: comm.to_owned(),
+                cmdline,
+                environ,
+            },
+        );
+        true
+    }
+
+    /// `list_proc_info` without the working directory, reading `cmdline` and `environ` once per process. Same
+    /// answer unless a process `exec`s a program of the same name.
+    #[must_use]
+    pub fn list_proc_info_cached(&self, cache: &mut ProcCache) -> Option<Vec<ProcInfo>> {
+        let uptime: f64 = read_lossy(&self.root.join("uptime"))?
+            .split(' ')
+            .next()?
+            .trim()
+            .parse()
+            .ok()?;
+        let pids = self.pids();
+        cache.seen.retain(|pred, _| pids.contains(pred));
+        let names: Vec<String> = cache.names.clone();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut infos = Vec::new();
+        for pid in pids {
+            let Some(stat) = self.stat(pid) else { continue };
+            if !self.remember(cache, pid, &stat) {
+                continue;
+            }
+            let Some(seen) = cache.seen.get(&pid) else {
+                continue;
+            };
+            let files = ProcFiles {
+                stat: &stat,
+                cmdline: seen.cmdline.as_deref().unwrap_or(&[]),
+                environ: seen.environ.as_deref(),
+                uptime_seconds: uptime,
+                page_kb: self.page_kb,
+            };
+            infos.extend(parse_proc_info(pid, &files, &names));
+        }
+        Some(infos)
+    }
+
+    /// `list_env_procs` reading `environ` once per process; `cache` must have been made for `name`.
+    #[must_use]
+    pub fn list_env_procs_cached(&self, name: &str, cache: &mut ProcCache) -> Vec<EnvProc> {
+        let pids = self.pids();
+        cache.seen.retain(|pred, _| pids.contains(pred));
+        let mut out = Vec::new();
+        for pid in pids {
+            let Some(stat) = self.stat(pid) else { continue };
+            if !self.remember(cache, pid, &stat) {
+                continue;
+            }
+            let env = cache
+                .seen
+                .get(&pid)
+                .and_then(|text_s| text_s.environ.as_deref())
+                .and_then(|err| environ_value(err, name));
+            out.extend(parse_env_proc_stat(pid, &stat, env));
+        }
+        out
     }
 
     /// Thread ids of `pid`; just `pid` when its task list cannot be read.
@@ -336,6 +474,26 @@ impl<Runner: PsRunner> Procs<Runner> {
                 .filter_map(|line| parse_info_ps_line(line, names))
                 .collect(),
         )
+    }
+
+    /// `list_default` through `cache` (made with `PROC_ENV_NAMES` and the command line); the `ps` path ignores it.
+    pub async fn list_default_cached(&self, cache: &mut ProcCache) -> Option<Vec<ProcInfo>> {
+        match &self.proc_fs {
+            Some(fs) => fs.list_proc_info_cached(cache),
+            None => self.list_default().await,
+        }
+    }
+
+    /// `list_env_procs` through `cache` (made for `name`, with no command line); the `ps` path ignores it.
+    pub async fn list_env_procs_cached(
+        &self,
+        name: &str,
+        cache: &mut ProcCache,
+    ) -> Option<Vec<EnvProc>> {
+        match &self.proc_fs {
+            Some(fs) => Some(fs.list_env_procs_cached(name, cache)),
+            None => self.list_env_procs(name).await,
+        }
     }
 
     /// `list_proc_info` with the default overbridge variables and no cwd.

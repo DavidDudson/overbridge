@@ -17,6 +17,7 @@ mod registry;
 pub mod silence;
 pub mod skill;
 mod skills;
+mod stack_verify;
 pub mod whoami;
 
 pub use skills::run as skills_lint;
@@ -29,6 +30,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["ahead"],
     &["prereqs"],
     &["skill"],
+    &["stack", "verify"],
     &["silence"],
     &["init"],
     &["repo", "add"],
@@ -85,6 +87,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
 
     match words.as_slice() {
         ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
+        ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["whoami"] => whoami::run(env, io),
         ["silence", rest @ ..] => silence::run(env, server, rest, io),
         ["init", rest @ ..] => registry::init(env, rest, io),

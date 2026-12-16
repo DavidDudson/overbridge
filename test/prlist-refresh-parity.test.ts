@@ -62,7 +62,7 @@ test("prs and reviews refresh write the caches, the notification state and the l
     mkdirSync(join(dir, "gh"));
 
     const steps = STEPS.map(([name, args, fake]) => {
-      const env: Record<string, string | undefined> = {
+      const env = {
         ...process.env,
         PATH: `${join(fixture, "bin")}:${process.env.PATH}`,
         OVERBRIDGE_ROOT: root,
@@ -71,7 +71,7 @@ test("prs and reviews refresh write the caches, the notification state and the l
         GH_TOKEN: undefined,
         GITHUB_TOKEN: undefined,
         FAKE_GH: fake,
-      };
+      } satisfies Record<string, string | undefined>;
 
       const p = Bun.spawnSync({ cmd: ["bun", cli, ...args], env, cwd: root, stdout: "pipe", stderr: "pipe" });
       const files = Object.fromEntries(FILES.map((f) => [f, existsSync(join(root, ".overbridge", f)) ? unclocked(readFileSync(join(root, ".overbridge", f), "utf8")) : null]));

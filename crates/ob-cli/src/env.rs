@@ -78,7 +78,7 @@ fn workspace_of(root: &Path, dir: &Path) -> Option<String> {
 }
 
 /// The repo of the worktree containing `dir` (`<root>/<ws>/<repo>/…`).
-pub(crate) fn repo_of(root: &Path, dir: &Path) -> Option<String> {
+pub fn repo_of(root: &Path, dir: &Path) -> Option<String> {
     let rel = absolute(Path::new("/"), dir)
         .strip_prefix(root)
         .ok()?

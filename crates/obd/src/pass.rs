@@ -101,7 +101,7 @@ pub trait TickDeps {
 
     /// The shared process list; `None` when it cannot be read.
     fn list_procs(&mut self) -> Option<Self::Procs>;
-    /// Run one pass over the shared list (priority gets `None`: it reads its own).
+    /// Run one pass over the shared list (priority gets it only when another pass made one, else `None`: it reads its own).
     fn run(&mut self, pass: PassName, procs: Option<&Self::Procs>) -> Result<(), String>;
     /// What this process has used so far; a pass's cost is the difference of two readings.
     fn meter(&mut self) -> JobUse;
@@ -130,7 +130,8 @@ pub fn run_passes<Data: TickDeps>(names: &[PassName], deps: &mut Data) -> usize 
         let started = deps.now_ms();
         let result = if pass.uses_proc_list() && procs.is_none() && needs_list {
             Err("could not list processes".to_owned())
-        } else if pass.uses_proc_list() {
+        } else if pass.uses_proc_list() || pass == PassName::Priority {
+            // priority takes the list when one was made for another pass, and reads its own otherwise
             deps.run(pass, procs.as_ref())
         } else {
             deps.run(pass, None)
@@ -306,7 +307,7 @@ mod tests {
                 "job:usage:5:true:3",
                 "reclaim:7",
                 "job:reclaim:5:true:3",
-                "priority:none",
+                "priority:7",
                 "job:priority:5:true:3"
             ]
         );

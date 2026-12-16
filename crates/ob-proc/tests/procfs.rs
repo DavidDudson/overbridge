@@ -15,7 +15,7 @@ use std::sync::Mutex;
 use ob_proc::model::ProcInfo;
 use ob_proc::read::alive_from_ps;
 use ob_proc::subagents::list_subagents;
-use ob_proc::{ProcFs, Procs, PsResult, PsRunner};
+use ob_proc::{ProcCache, ProcFs, Procs, PsResult, PsRunner};
 use pretty_assertions::assert_eq;
 use tempfile::TempDir;
 
@@ -116,6 +116,7 @@ fn proc_info_reads_stat_cmdline_and_environ() {
         elapsed_seconds: 4990.5,
         env: [("OVERBRIDGE_ROOT".to_string(), "/r".to_string())].into(),
         cwd: None,
+        proc_state: Some(("S".to_string(), 0)),
     };
     assert_eq!(tmux, &want);
     let zombie = infos.get(1).expect("zombie");
@@ -294,4 +295,35 @@ fn subagents_list_oldest_first_and_drop_leaks() {
     );
     assert_eq!(list_subagents(dir.path(), 1_000_000.0 + LEAK_MS), []);
     assert_eq!(list_subagents(&dir.path().join("missing"), now), []);
+}
+
+#[test]
+fn a_cached_scan_matches_a_plain_one_and_rereads_only_a_new_process() {
+    let dir = fake_proc();
+    let root = dir.path();
+    let fs_ = ProcFs::new(root);
+    let mut cache = ProcCache::new(&ob_proc::model::PROC_ENV_NAMES, true);
+
+    let plain = fs_
+        .list_proc_info(&ob_proc::model::PROC_ENV_NAMES, false)
+        .expect("scan");
+    let first = fs_.list_proc_info_cached(&mut cache).expect("scan");
+    assert_eq!(first, plain);
+
+    // a rewritten environ for the same process (same start time and comm) is not read again
+    fs::write(root.join("10").join("environ"), "OVERBRIDGE_NAME=other\0").expect("environ");
+    let second = fs_.list_proc_info_cached(&mut cache).expect("scan");
+    assert_eq!(second, plain);
+
+    // a new start time means a new process under a reused pid: it is read again
+    let stat = fs::read_to_string(root.join("10").join("stat")).expect("stat");
+    let mut fields: Vec<String> = stat.split(' ').map(str::to_owned).collect();
+    fields[21] = "999".to_owned();
+    fs::write(root.join("10").join("stat"), fields.join(" ")).expect("stat");
+    let third = fs_.list_proc_info_cached(&mut cache).expect("scan");
+    let ten = third.iter().find(|pred| pred.pid == 10).expect("pid 10");
+    assert_eq!(
+        ten.env.get("OVERBRIDGE_NAME").map(String::as_str),
+        Some("other")
+    );
 }

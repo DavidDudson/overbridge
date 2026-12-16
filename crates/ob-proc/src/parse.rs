@@ -29,7 +29,7 @@ pub fn basename(path: &str) -> &str {
 }
 
 /// The fields after `comm)` in `/proc/<pid>/stat`, split on spaces: state first, then ppid, pgrp, ...
-fn stat_fields(stat: &str) -> Option<(&str, Vec<&str>)> {
+pub(crate) fn stat_fields(stat: &str) -> Option<(&str, Vec<&str>)> {
     let open = stat.find('(')?;
     let close = stat.rfind(')')?;
     if close < open {
@@ -246,6 +246,7 @@ pub fn parse_info_ps_line(line: &str, names: &[&str]) -> Option<ProcInfo> {
         elapsed_seconds: elapsed.unwrap_or(0.0),
         env: env_map(full, names),
         cwd: None,
+        proc_state: None,
     })
 }
 
@@ -321,6 +322,10 @@ pub fn parse_proc_info(pid: u32, files: &ProcFiles<'_>, names: &[&str]) -> Optio
     let cpu_seconds = (number(11)? + number(12)?) / CLOCK_TICKS;
     let rss_pages: u64 = fields.get(21)?.parse().ok()?;
     let start_ticks = number(19)?;
+    let proc_state = fields
+        .get(16)
+        .and_then(|count| count.parse().ok())
+        .map(|nice| (proc.state.clone(), nice));
     let command = files
         .cmdline
         .split(|byte| *byte == 0)
@@ -349,6 +354,7 @@ pub fn parse_proc_info(pid: u32, files: &ProcFiles<'_>, names: &[&str]) -> Optio
         elapsed_seconds: (files.uptime_seconds - start_ticks / CLOCK_TICKS).max(0.0),
         env,
         cwd: None,
+        proc_state,
     })
 }
 

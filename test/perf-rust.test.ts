@@ -6,6 +6,7 @@ const views: PerfViews = { at: 5, windows: {}, idle: [], idleDays: 7 };
 
 function setup(rust: boolean) {
   const calls: string[] = [];
+
   const at = refreshWithRust({
     now: 9,
     ts: () => (calls.push("ts"), views),

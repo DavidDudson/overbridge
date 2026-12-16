@@ -4,11 +4,12 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use ob_proc::Procs;
+use ob_proc::model::PROC_ENV_NAMES;
 use ob_proc::model::ProcInfo;
+use ob_proc::{ProcCache, Procs};
 use tokio::runtime::Handle;
 
 use crate::job_record::{self, JobUse};
@@ -25,6 +26,22 @@ pub const SUPPORTED: [PassName; 5] = [
     PassName::Export,
 ];
 
+/// What the scans keep between ticks: a long-lived process's command line and environment are read once, not every 10 s.
+#[derive(Debug)]
+pub struct ScanCaches {
+    info: Mutex<ProcCache>,
+    env: Mutex<ProcCache>,
+}
+
+impl Default for ScanCaches {
+    fn default() -> Self {
+        Self {
+            info: Mutex::new(ProcCache::new(&PROC_ENV_NAMES, true)),
+            env: Mutex::new(ProcCache::new(&[crate::priority::WORKSPACE_ENV], false)),
+        }
+    }
+}
+
 /// The real dependencies of one tick.
 #[derive(Debug)]
 struct SystemDeps {
@@ -32,6 +49,7 @@ struct SystemDeps {
     meta: PathBuf,
     interval_ms: f64,
     rt: Handle,
+    caches: Arc<ScanCaches>,
     started: Instant,
     /// The usage pass's sample of this tick, which the reclaim pass reuses.
     taken: Option<Taken>,
@@ -41,7 +59,13 @@ impl TickDeps for SystemDeps {
     type Procs = Vec<ProcInfo>;
 
     fn list_procs(&mut self) -> Option<Vec<ProcInfo>> {
-        self.rt.block_on(Procs::system().list_default())
+        let mut cache = self
+            .caches
+            .info
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        self.rt
+            .block_on(Procs::system().list_default_cached(&mut cache))
     }
 
     fn run(&mut self, pass: PassName, procs: Option<&Vec<ProcInfo>>) -> Result<(), String> {
@@ -78,7 +102,13 @@ impl TickDeps for SystemDeps {
                 false,
             ),
             (PassName::Reap, Some(procs)) => reap_run::run(&self.root, &self.meta, &self.rt, procs),
-            (PassName::Priority, _) => priority_run::run(&self.root, &self.meta, &self.rt),
+            (PassName::Priority, procs) => priority_run::run(
+                &self.root,
+                &self.meta,
+                &self.rt,
+                &self.caches.env,
+                procs.map(Vec::as_slice),
+            ),
             _ => Err(format!("the {} pass cannot run in the tick", pass.name())),
         }
     }
@@ -128,6 +158,7 @@ pub struct Ticker {
     pub pid: u32,
     /// How often the usage series records (`perf.usage-interval-seconds`).
     pub interval_ms: f64,
+    pub caches: Arc<ScanCaches>,
 }
 
 /// Clears the busy flag when the tick ends, however it ends (a panic included).
@@ -169,7 +200,7 @@ impl Ticker {
     pub fn tick(
         self: &Arc<Self>,
         busy: &Arc<AtomicBool>,
-        last: &Arc<std::sync::Mutex<HashMap<PassName, Duration>>>,
+        last: &Arc<Mutex<HashMap<PassName, Duration>>>,
         epoch: Instant,
     ) {
         if busy.swap(true, Ordering::AcqRel) {
@@ -199,6 +230,7 @@ impl Ticker {
                     meta: this.meta.clone(),
                     interval_ms: this.interval_ms,
                     rt,
+                    caches: Arc::clone(&this.caches),
                     started: Instant::now(),
                     taken: None,
                 };
