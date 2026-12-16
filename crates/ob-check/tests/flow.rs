@@ -168,7 +168,7 @@ fn tail_and_grep_shape_a_failures_output() {
     let script = counted(
         &f,
         "loud.sh",
-        "i=1; while [ $i -le 60 ]; do echo \"line $i\"; i=$((i+1)); done\necho 'error: boom' >&2\nexit 2",
+        "exec 2>&1\ni=1; while [ $i -le 60 ]; do echo \"line $i\"; i=$((i+1)); done\necho 'error: boom' >&2\nexit 2",
     );
     let r = f.check(&[
         "--grep",
@@ -185,6 +185,16 @@ fn tail_and_grep_shape_a_failures_output() {
         r.log.first().map(String::as_str),
         Some("... 1 earlier lines not shown (--tail 1)\nerror: boom")
     );
+}
+
+#[test]
+fn a_failures_stderr_is_in_its_output() {
+    let f = Fixture::new("");
+    let script = counted(&f, "err.sh", "echo 'error: boom' >&2\nexit 2");
+    let r = f.check(&["--tail", "5", "--", "sh", &script]);
+
+    assert_eq!(r.exit, Exit::Code(2));
+    assert_eq!(r.log.first().map(String::as_str), Some("error: boom"));
 }
 
 #[test]

@@ -51,7 +51,7 @@ impl Fixture {
     /// A workspace `cq` with one repo `app`, whose `overbridge.yml` is the base config plus `extra`.
     pub fn new(extra: &str) -> Self {
         let dir = tempfile::Builder::new().prefix("flow").tempdir().unwrap();
-        let root = dir.path().canonicalize().unwrap();
+        let root = Self::base(&dir);
         let app = root.join("cq").join("app");
         std::fs::create_dir_all(&app).unwrap();
         std::fs::create_dir_all(root.join(".overbridge")).unwrap();
@@ -76,20 +76,26 @@ impl Fixture {
         Self { dir, vars }
     }
 
+    /// The fixture's root sits under a folder named `build`, as in the nix sandbox (`TMPDIR=/build`): a command whose path
+    /// holds a classifier word must still be labelled by what it runs, not by where the test lives.
+    fn base(dir: &TempDir) -> PathBuf {
+        dir.path().canonicalize().unwrap().join("build")
+    }
+
     pub fn root(&self) -> PathBuf {
-        self.dir.path().canonicalize().unwrap()
+        Self::base(&self.dir)
     }
 
     pub fn meta(&self) -> PathBuf {
         self.root().join(".overbridge")
     }
 
-    /// A script outside the worktree, so writing it does not change the tree a check stamps.
+    /// A script outside the worktree, so writing it does not change the tree a check stamps. The path returned is relative to
+    /// the worktree a check runs in, so the command line carries no part of the fixture's location.
     pub fn script(&self, name: &str, body: &str) -> PathBuf {
-        let file = self.root().join("scripts").join(name);
-        std::fs::write(&file, body).unwrap();
+        std::fs::write(self.root().join("scripts").join(name), body).unwrap();
 
-        file
+        Path::new("../../scripts").join(name)
     }
 
     pub fn with_var(mut self, key: &str, value: &str) -> Self {
