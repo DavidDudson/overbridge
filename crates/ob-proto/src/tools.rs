@@ -65,8 +65,6 @@ pub struct Flag {
 pub struct ToolSpec {
     pub tool: String,
     pub cli: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub alias: Option<String>,
     pub description: String,
     pub positionals: Vec<Positional>,
     pub flags: Vec<Flag>,
@@ -152,10 +150,9 @@ mod tests {
             (
                 status.read_only,
                 status.scope,
-                status.alias.as_deref(),
                 table.mcp_name("status")
             ),
-            (true, Scope::Any, None, "mcp__overbridge__status".to_owned())
+            (true, Scope::Any, "mcp__overbridge__status".to_owned())
         );
         assert_eq!(
             status
