@@ -2,8 +2,8 @@
 //! and each workspace's links, writes the lines by rename (or to stdout with `--out -`), and for a full export by hand records
 //! `<meta>/export/status.json` so the live export's reader sees it.
 
-use std::io::{Read, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::io::{Read as _, Write as _};
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -298,7 +298,7 @@ pub fn serve_export_cli(argv: &[String], meta: &Path) -> Served {
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::PermissionsExt as _;
 
     use pretty_assertions::assert_eq;
     use rstest::rstest;

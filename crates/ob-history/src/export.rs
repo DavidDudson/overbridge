@@ -5,7 +5,7 @@
 //! lines. The format is documented in `docs/stats-export.md`. Pure: the caller reads the history and hands it over.
 
 use serde_json::{Map, Value, json};
-use sha2::{Digest, Sha256};
+use sha2::{Digest as _, Sha256};
 
 use crate::num::{js_str, num};
 use crate::ordered::Ordered;
@@ -59,7 +59,7 @@ pub struct Input<'a> {
 /// `new Date(ms).toISOString()`.
 #[must_use]
 pub fn iso(ms: f64) -> String {
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         reason = "epoch ms is far below 2^63"
     )]
@@ -104,7 +104,7 @@ fn js_round(x: f64) -> f64 {
 
 /// `nano(ms)`: ms as nanoseconds in a string.
 fn nano(ms: f64) -> String {
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         reason = "epoch ms is far below 2^63"
     )]
@@ -190,7 +190,7 @@ fn number(v: &Value, key: &str) -> Option<f64> {
 }
 
 /// The attributes that tie a workspace to its repos, branches, PRs and work items. Arrays line up: entry n of each `overbridge.pr.*` is the same PR.
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one attribute per line, in the order the format lists them"
 )]
@@ -493,7 +493,7 @@ fn wait_span(
     }
 }
 
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one attribute per line, in the order the format lists them"
 )]
@@ -611,11 +611,11 @@ fn turn_spans(trace: &str, ws: &str, session: &str, t: &TurnRow) -> Vec<Value> {
     out
 }
 
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "the pieces of one tool-call span the turn already holds"
 )]
-#[allow(
+#[expect(
     clippy::many_single_char_names,
     reason = "the names the surrounding spans use"
 )]
@@ -667,7 +667,7 @@ fn call_span<'a>(
     }
 }
 
-#[allow(clippy::cast_precision_loss, reason = "a count is far below 2^53")]
+#[expect(clippy::cast_precision_loss, reason = "a count is far below 2^53")]
 const fn count(n: usize) -> f64 {
     n as f64
 }
@@ -1282,7 +1282,7 @@ fn review_lines(ws: &str, records: &[&Record], prices: Option<&Prices>) -> Vec<V
 
 /// Every line of an export, manifest first. Pure.
 #[must_use]
-#[allow(
+#[expect(
     clippy::float_cmp,
     reason = "the TypeScript finds a run by `===` on its recorded times"
 )]

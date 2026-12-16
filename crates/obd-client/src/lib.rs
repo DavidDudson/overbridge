@@ -174,7 +174,7 @@ impl Client {
         opts: &NotifyOptions,
         spawn: impl FnOnce(&[String]) -> io::Result<()>,
     ) -> bool {
-        let path = format!("/refresh/top/{}?async=1", http::encode_component(ws));
+        let path = format!("/refresh/top/{}?async=1", encode_component(ws));
         let call = CallOptions {
             timeout: Some(opts.timeout.unwrap_or(DEFAULT_TIMEOUT)),
             body: None,
