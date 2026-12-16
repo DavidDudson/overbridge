@@ -5,6 +5,7 @@ const run = (script: string, input: string, env: Record<string, string>) => {
     stdin: new TextEncoder().encode(input),
     env: { PATH: process.env.PATH ?? "", ...env },
   });
+
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
 };
 
@@ -32,6 +33,7 @@ describe("changes.sh", () => {
     ["unknown path runs all", ["something/new.bin"], { rust: "true", ts: "true", nix: "true", macos: "true" }],
     ["empty diff runs all", [], { rust: "true", ts: "true", nix: "true", macos: "true" }],
   ];
+
   test.each(table)("%s", (_n, paths, want) => {
     expect(areas(paths)).toEqual(want);
   });
@@ -44,6 +46,7 @@ describe("changes.sh", () => {
 describe("ci-ok.sh", () => {
   const needs = (r: Record<string, string>) => JSON.stringify(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, { result: v }])));
   const gates = { CHANGES_RESULT: "success", RUST: "false", TS: "true", NIX: "false", MACOS: "true" };
+
   const table: [string, Record<string, string>, Record<string, string>, number][] = [
     ["intended skips pass", { changes: "success", "rs-test": "skipped", "nix-linux": "skipped", typecheck: "success", "test-macos": "success" }, {}, 0],
     ["a failed job fails", { changes: "success", typecheck: "failure" }, {}, 1],
@@ -53,6 +56,7 @@ describe("ci-ok.sh", () => {
     ["config lint runs for ts-only changes", { changes: "success", "lint-config": "skipped" }, {}, 1],
     ["macos skipped on main passes", { changes: "success", "test-macos": "skipped" }, { MACOS: "false" }, 0],
   ];
+
   test.each(table)("%s", (_n, r, env, code) => {
     expect(run("ci-ok.sh", needs(r), { ...gates, ...env }).code).toBe(code);
   });
