@@ -11,7 +11,7 @@ import { isNumber, isRecord, isString, type Json } from "./util";
  */
 
 /** A workspace tree the loop stopped with SIGSTOP. */
-export interface Sleeper {
+interface Sleeper {
   ws: string;
   /** Every pid stopped (a check's wrapper first). */
   pids: number[];
@@ -21,7 +21,7 @@ export interface Sleeper {
 }
 
 /** A workspace the loop paused (iceboxed with reason `paused`); only these are thawed when the machine is calm. */
-export interface Paused {
+interface Paused {
   ws: string;
   /** Epoch ms it was paused. */
   since: number;

@@ -7,7 +7,7 @@ import { cpus, totalmem } from "node:os";
  */
 
 /** Cumulative CPU time, in any unit, since boot. */
-export interface CpuTimes {
+interface CpuTimes {
   busy: number;
   total: number;
 }
@@ -47,7 +47,7 @@ export interface MachineSample {
 }
 
 /** `cpu  user nice system idle iowait irq softirq steal ...` of /proc/stat. */
-export function parseProcStat(text: string): CpuTimes | undefined {
+function parseProcStat(text: string): CpuTimes | undefined {
   const line = text.split("\n").find((l) => l.startsWith("cpu "));
 
   if (!line) return undefined;
@@ -64,7 +64,7 @@ export function parseProcStat(text: string): CpuTimes | undefined {
 }
 
 /** /proc/meminfo as a kB map. */
-export function parseMeminfo(text: string): Record<string, number> {
+function parseMeminfo(text: string): Record<string, number> {
   return Object.fromEntries(text.split("\n").flatMap((l) => {
     const m = /^(\w+):\s+(\d+)/.exec(l);
 
@@ -73,7 +73,7 @@ export function parseMeminfo(text: string): Record<string, number> {
 }
 
 /** `pswpin` plus `pswpout` of /proc/vmstat. */
-export function parseVmstatSwap(text: string): number | undefined {
+function parseVmstatSwap(text: string): number | undefined {
   const get = (k: string) => new RegExp(`^${k} (\\d+)$`, "m").exec(text)?.[1];
   const [i, o] = [get("pswpin"), get("pswpout")];
 
@@ -81,7 +81,7 @@ export function parseVmstatSwap(text: string): number | undefined {
 }
 
 /** One /proc/pressure file: the avg10 of its `some` and `full` lines. */
-export function parsePressure(text: string): { some: number; full: number } | undefined {
+function parsePressure(text: string): { some: number; full: number } | undefined {
   const avg = (kind: string) => Number(new RegExp(`^${kind} avg10=([\\d.]+)`, "m").exec(text)?.[1] ?? Number.NaN);
   const some = avg("some");
 

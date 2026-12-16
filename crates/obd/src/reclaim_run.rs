@@ -23,8 +23,8 @@ use crate::pressure_state::{
 };
 use crate::reclaim::{Machine, ReclaimConfig, ReclaimState};
 use crate::reclaim_pass::{
-    Effects, HISTORY_MAX_BYTES, Os, PressureDeps, PressureOutcome, ReclaimDeps, Sig, pressure_pass,
-    reclaim_pass,
+    Effects, HISTORY_MAX_BYTES, Os, PressureDeps, PressureOutcome, PressureReport, ReclaimDeps,
+    ReclaimReport, Sig, pressure_pass, reclaim_pass,
 };
 use crate::usage_pass::{COMPARABLE_MS, read_usage, sample, server_pid};
 use crate::usage_record::{append, read_machine};
@@ -257,8 +257,15 @@ pub fn measured(meta: &Path, now: f64) -> bool {
     read_usage(meta).is_some_and(|pred| now - pred.at < COMPARABLE_MS)
 }
 
-/// One reclaim pass: the per-workspace reclaimer, then the machine loop. `taken` is the tick's own usage sample; without
-/// it the shared process list is sampled here.
+/// What one reclaim pass did: the per-workspace reclaimer (`None` when it is off) and the machine loop (`None` when it did not reach
+/// the planner).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RunReport {
+    pub reclaim: Option<ReclaimReport>,
+    pub machine: Option<PressureReport>,
+}
+
+/// One reclaim pass, as the tick runs it.
 #[expect(
     clippy::too_many_arguments,
     reason = "the process boundary, environment and clock are injected one by one"
@@ -272,6 +279,24 @@ pub fn run(
     now: f64,
     dry_run: bool,
 ) -> Result<(), String> {
+    run_reported(root, meta, rt, procs, taken, now, dry_run).map(|_report| ())
+}
+
+/// One reclaim pass: the per-workspace reclaimer, then the machine loop. `taken` is the tick's own usage sample; without
+/// it the shared process list is sampled here.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the process boundary, environment and clock are injected one by one"
+)]
+pub fn run_reported(
+    root: &Path,
+    meta: &Path,
+    rt: &Handle,
+    procs: &[ProcInfo],
+    taken: Option<&Taken>,
+    now: f64,
+    dry_run: bool,
+) -> Result<RunReport, String> {
     let config = match load_config(root) {
         Ok(config) => config,
         Err(err) => {
@@ -297,7 +322,7 @@ pub fn run(
         mem_kb: raw.as_ref().map_or(0.0, |result| result.mem_total_kb),
     };
 
-    if config.enabled {
+    let reclaim = if config.enabled {
         let state = read_reclaim(meta);
         let protected = protected_pids(meta);
         let store = |text_s: &ReclaimState| {
@@ -305,7 +330,7 @@ pub fn run(
                 tracing::warn!(error = %err, "could not write reclaim.json");
             }
         };
-        reclaim_pass(
+        Some(reclaim_pass(
             &ReclaimDeps {
                 config: &config,
                 snapshot,
@@ -319,16 +344,19 @@ pub fn run(
             &fx,
             dry_run,
             &store,
-        );
-    } else if let Err(err) = write_reclaim(
-        meta,
-        &ReclaimState {
-            at: now,
-            ..ReclaimState::default()
-        },
-    ) {
-        tracing::warn!(error = %err, "could not write reclaim.json");
-    }
+        ))
+    } else {
+        if let Err(err) = write_reclaim(
+            meta,
+            &ReclaimState {
+                at: now,
+                ..ReclaimState::default()
+            },
+        ) {
+            tracing::warn!(error = %err, "could not write reclaim.json");
+        }
+        None
+    };
 
     let (by_ws, fallback, class_count) = ranks(root, meta, snapshot);
     let class_rank = move |ws: &str| by_ws.get(ws).copied().unwrap_or(fallback);
@@ -353,14 +381,23 @@ pub fn run(
         dry_run,
         &store_pressure,
     );
-    match outcome {
+    let machine_report = match outcome {
         PressureOutcome::Off(text_s) | PressureOutcome::NoSnapshot(text_s) => {
             store_pressure(&text_s);
+            None
         }
-        PressureOutcome::Ran(report) if !dry_run => store_pressure(&report.keep),
-        PressureOutcome::Ran(_) | PressureOutcome::NoMachine => {}
-    }
-    Ok(())
+        PressureOutcome::Ran(report) => {
+            if !dry_run {
+                store_pressure(&report.keep);
+            }
+            Some(*report)
+        }
+        PressureOutcome::NoMachine => None,
+    };
+    Ok(RunReport {
+        reclaim,
+        machine: machine_report,
+    })
 }
 
 /// SIGCONT every recorded sleeper and forget them: obd's exit. Returns the workspaces resumed.
