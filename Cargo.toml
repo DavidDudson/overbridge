@@ -211,6 +211,9 @@ unused_trait_names = "deny"
 
 
 # Lints with no violations, denied so they cannot regress.
+too_many_lines = "deny"                # clippy default threshold 100
+large_types_passed_by_value = "deny"
+type_complexity = "deny"
 same_name_method = "deny"
 if_then_some_else_none = "deny"
 pub_without_shorthand = "deny"
