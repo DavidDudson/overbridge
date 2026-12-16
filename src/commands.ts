@@ -8,6 +8,8 @@ import * as git from "./git";
 import type { PrChecksTarget } from "./pr-checks";
 import { slugOfDir } from "./repo-slug";
 import { CheckScopeMode, checkClassNames, configPath, getConfigValue, loadConfigFile, loadRepoConfig, loadRootLayers, parseYaml, type ProjectConfig, rootConfigPath, setsRootOnlyTimeout } from "./project-config";
+import type { Bindings } from "./binding-types";
+import { bindingConflicts } from "./bindings";
 import { aheadRows } from "./ahead";
 import { parseWorktrees, psRows, psTable, worktreesFor, worktreeTable } from "./ps-view";
 import { noUnsavedWork, refreshTop } from "./top";
@@ -22,6 +24,7 @@ import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
 import { clearSubagents, sessionEndedForGood } from "./agent-state";
 import { afterAgentExit, launchArgs } from "./agent-restart";
+import { runHosted } from "./session-host";
 import { CaptureBuffer, hasView, renderOutput, type OutputView } from "./check-output";
 import { failedOn, failureKind, failureMarker, readFailures, recordFailure, replayableFailure, replayLine, ReplayScope, TailBuffer, passedOn, readPasses, recordPass, READS_A_REF, refStamp, resolveRef, shouldRecord, worktreeInputsStamp } from "./check-pass";
 import { worktreeTree } from "./turn-snapshot";
@@ -791,6 +794,11 @@ export async function claude(ws: string, extra: string[]): Promise<never> {
     const inv = agentInvocation(ws, launchArgs(extra, canResume(ws), extra));
     process.exit(exec(inv.cmd, { cwd: inv.cwd, env: inv.env }));
   }
+
+  // obd hosts the session when it can: the agent then outlives this pane and obd supervises it (crates/obd/src/session_run.rs)
+  const hosted = await runHosted({ ws, meta: metaDir(), invoke: (args) => agentInvocation(ws, args), extra: launchArgs(extra, canResume(ws), extra) });
+
+  if (hosted !== undefined) process.exit(hosted);
 
   const agent: RunningAgent = { tree: [] };
   // Ctrl-C belongs to the agent; without a handler it would also kill this supervisor
@@ -1616,9 +1624,16 @@ export function configTarget(arg?: string): { file: string; repo?: string } {
   return repo === undefined ? { file } : { file, repo };
 }
 
+/** Refuse a root config whose `bindings` take a key their pane already uses (`bindingConflicts`). */
+function failOnBindingConflicts(file: string, bindings: Bindings | undefined) {
+  const conflicts = bindingConflicts(bindings);
+
+  if (conflicts.length) fail(`${file}:\n${conflicts.map((line) => `  ${line}`).join("\n")}`);
+}
+
 /**
  * Check a repo's config with the root config's layers, or the root `config.yml` alone when that is the
- * target. Either file may be missing, but not both.
+ * target. Either file may be missing, but not both. A binding on a key its pane already uses fails the check.
  */
 export function configCheck(arg?: string) {
   const { file, repo } = configTarget(arg);
@@ -1626,7 +1641,7 @@ export function configCheck(arg?: string) {
 
   if (file === rootFile) {
     if (!existsSync(file)) fail(`${file} does not exist`);
-    loadRootLayers(file);
+    failOnBindingConflicts(file, loadRootLayers(file).bindings);
 
     return log(`${file}: ok`);
   }
@@ -1635,6 +1650,8 @@ export function configCheck(arg?: string) {
 
   if (!present.length) fail(`${file} does not exist`);
   const config = loadConfigFile(file, repo);
+
+  if (existsSync(rootFile)) failOnBindingConflicts(rootFile, loadRootLayers(rootFile).bindings);
   checkClassNames(config.checkQueue, config.checkQueue.classes).forEach((line) => log(`warning: ${line}; it falls back to the default class`));
 
   if (existsSync(file) && setsRootOnlyTimeout(parseYaml(readFileSync(file, "utf8"), file))) {

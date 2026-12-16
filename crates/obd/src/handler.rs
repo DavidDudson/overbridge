@@ -12,6 +12,8 @@ use tokio::sync::Notify;
 
 use crate::events::Events;
 use crate::prlist_run::{PrListHandle, is_route};
+use crate::session_route::{self, Call};
+use crate::session_run::SessionHandle;
 use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
 use crate::upstream::Upstream;
 use crate::version::{BuildId, parse_build_time, should_replace};
@@ -35,6 +37,8 @@ pub struct Core {
     prlist: OnceLock<PrListHandle>,
     /// The mention scan, once obd can answer it (it shares the PR list refresh's client).
     silence: OnceLock<SilenceHandle>,
+    /// The agent session host, once obd runs it.
+    sessions: OnceLock<SessionHandle>,
     /// The daemon's own executable: an upgrade that deletes it leaves a daemon no client can trust to start work.
     worker_file: Option<PathBuf>,
     started: Instant,
@@ -53,6 +57,7 @@ impl Core {
             upstream,
             prlist: OnceLock::new(),
             silence: OnceLock::new(),
+            sessions: OnceLock::new(),
             worker_file: None,
             started,
             last_request: std::sync::Mutex::new(started),
@@ -69,6 +74,17 @@ impl Core {
     /// Let obd answer `POST /refresh/silence` from now on. The first handle set stays.
     pub fn set_silence(&self, handle: SilenceHandle) {
         let _first = self.silence.set(handle).is_ok();
+    }
+
+    /// Let obd host agent sessions from now on. The first handle set stays.
+    pub fn set_sessions(&self, handle: SessionHandle) {
+        let _first = self.sessions.set(handle).is_ok();
+    }
+
+    /// The session host, when obd runs it.
+    #[must_use]
+    pub fn sessions(&self) -> Option<&SessionHandle> {
+        self.sessions.get()
     }
 
     /// The mention scan, when obd answers it.
@@ -177,6 +193,8 @@ pub enum Route {
     PrList,
     /// `POST /refresh/silence`, the mention scan read in obd; only once the scan is installed.
     Silence,
+    /// `/session/*`, the agent session host; only once obd runs it.
+    Session(Call),
     /// Everything else goes to the TS server.
     Proxy,
 }
@@ -226,6 +244,12 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
         (&Method::POST, "/events/publish") => Route::Publish,
         (&Method::POST, p) if core.prlist().is_some() && is_route(p) => Route::PrList,
         (&Method::POST, SILENCE_ROUTE) if core.silence().is_some() => Route::Silence,
+        (_, p) if core.sessions().is_some() && session_route::is_route(p) => {
+            session_route::parse(method, p).map_or_else(
+                || Route::Reply(Reply::json(404, &json!({ "error": "not found" }))),
+                Route::Session,
+            )
+        }
         _ if core.upstream.is_some() => Route::Proxy,
         _ => Route::Reply(Reply::json(404, &json!({ "error": "not found" }))),
     }

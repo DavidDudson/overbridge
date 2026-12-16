@@ -25,6 +25,9 @@ struct Cli {
     /// A pass obd runs itself instead of the TS server's `pass-tick` child (repeatable). `reclaim` has no pause rung: it never pauses or thaws a workspace.
     #[arg(long = "own-pass", global = true)]
     own_passes: Vec<String>,
+    /// One argv element of the command that starts `overbridge` (repeatable). Given, obd runs the watch tick itself and the sidebars stop starting one.
+    #[arg(long = "watch-arg", allow_hyphen_values = true)]
+    watch_arg: Vec<String>,
     #[command(subcommand)]
     command: Option<Cmd>,
 }
@@ -73,6 +76,7 @@ async fn main() -> anyhow::Result<ExitCode> {
     // an upgrade replaces the binary's path, so its absence says this daemon is old
     cfg.worker_file = std::env::current_exe().ok();
     cfg.passes = own_passes(&cli.own_passes)?;
+    cfg.watch = (!cli.watch_arg.is_empty()).then_some(cli.watch_arg);
     cfg.upstream = cli.upstream_stem.map(|stem| UpstreamConfig {
         stem,
         start: cli.upstream_start,
@@ -84,6 +88,9 @@ async fn main() -> anyhow::Result<ExitCode> {
     };
     tracing::info!(sock = %cfg.sock().display(), "serving");
 
+    daemon
+        .core()
+        .set_sessions(obd::session_run::SessionHandle::native());
     let receiver = obd::webhook_run::start_for(&cfg).await;
     // after the socket is serving: reading the token spawns `gh`, and the route stays with the TS server until this is done
     tokio::spawn(obd::prlist_run::install(cfg.clone(), daemon.core()));
@@ -121,8 +128,16 @@ mod tests {
             own_passes(&names(&["export", "usage"])).unwrap(),
             [PassName::Export, PassName::Usage]
         );
-        let err = own_passes(&names(&["reap"])).unwrap_err().to_string();
-        assert_eq!(err, "obd cannot run the reap pass yet");
-        assert!(own_passes(&names(&["nap"])).is_err());
+        assert_eq!(
+            own_passes(&names(&["priority", "reap", "reclaim", "usage"])).unwrap(),
+            [
+                PassName::Priority,
+                PassName::Reap,
+                PassName::Reclaim,
+                PassName::Usage
+            ]
+        );
+        let err = own_passes(&names(&["nap"])).unwrap_err().to_string();
+        assert_eq!(err, "obd cannot run the nap pass yet");
     }
 }

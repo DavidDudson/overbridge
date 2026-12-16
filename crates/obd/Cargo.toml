@@ -30,11 +30,15 @@ rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ob-config = { path = "../ob-config" }
+ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
 ob-history = { path = "../ob-history" }
 ob-mux = { path = "../ob-mux" }
+ob-pty = { path = "../ob-pty" }
 ob-proto = { path = "../ob-proto" }
 ob-proc = { path = "../ob-proc" }
+ob-sweep = { path = "../ob-sweep" }
+ob-watch = { path = "../ob-watch" }
 sha1.workspace = true
 sha2.workspace = true
 thiserror.workspace = true

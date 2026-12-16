@@ -5,6 +5,8 @@
 //! stay with the caller, so the rules are tested over literals and agree with the TypeScript ones on recorded fixtures.
 
 mod blocker;
+mod config;
+mod digest;
 mod entries;
 mod facts;
 mod hold;
@@ -19,6 +21,8 @@ pub use blocker::{
     describe_blocker, parse_pr_blocker, pr_block_refusal, pr_block_verdict, pr_blocked,
     pr_blocked_next, pr_changed_prompt, pr_merged_prompt, seen_of,
 };
+pub use config::WatchConfig;
+pub use digest::{DigestSource, MAX_DIGEST_CHARS, age_text, digest_of};
 pub use entries::{
     EnrollFacts, Fresh, LayersOf, WATCH_RETRY_MS, WatchMark, WatchedClaim, enroll_entry,
     find_watch_key, holds_watched_branch, idle_expired, is_paused, is_resting, mark_failed,

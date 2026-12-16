@@ -179,7 +179,7 @@ const agentGateWaitSeconds = () => {
 function agentGateHook() {
   const waitSeconds = agentGateWaitSeconds();
 
-  return { type: "command", command: [...selfCommand(), "agent-gate", "--wait-seconds", String(waitSeconds)].map(shellQuote).join(" "), timeout: waitSeconds + 30 };
+  return { type: "command", command: hookCommand("agent-gate", ["--wait-seconds", String(waitSeconds)]), timeout: waitSeconds + 30 };
 }
 
 const permissionPromptSeconds = (): number | undefined => {
@@ -206,7 +206,33 @@ export const HOOK_TIMEOUT_SECONDS = 15;
 /** The state hooks (turn start and end, session start and end) snapshot or close a turn in git, which can take a while on a big worktree. */
 export const STATE_HOOK_TIMEOUT_SECONDS = 60;
 
-const hook = (sub: string, args: readonly string[] = [], timeout = HOOK_TIMEOUT_SECONDS) => ({ type: "command", command: [...selfCommand(), sub, ...args].map(shellQuote).join(" "), timeout });
+/**
+ * The Rust hook binary, when `rust.hook` is `on`: `OVERBRIDGE_HOOK_BIN`, else `ob-hook` on `PATH`. Undefined (TypeScript hooks) when the mode is not `on`, the kill switch is set, the root config cannot be read or no binary is installed.
+ * Rolling back is `rust.hook: off`; the next scaffold writes the TypeScript commands again.
+ */
+export function rustHookBin(env: Record<string, string | undefined> = process.env, mode: () => string = () => loadRootLayers().rust.hook): string | undefined {
+  if (env.OVERBRIDGE_NO_RUST) return undefined;
+
+  try {
+    if (mode() !== "on") return undefined;
+  } catch {
+    return undefined;
+  }
+
+  return env.OVERBRIDGE_HOOK_BIN || Bun.which("ob-hook", { PATH: env.PATH }) || undefined;
+}
+
+/** The subcommands `ob-hook` answers itself: `hook` is its bare form. */
+const RUST_HOOKS = new Set(["hook", "guard", "agent-gate"]);
+
+/** A hook command: the Rust binary run directly (no shell wrapper) for the hooks it answers, else this CLI's subcommand. */
+function hookCommand(sub: string, args: readonly string[]): string {
+  const bin = rustHookBin();
+
+  return (bin && RUST_HOOKS.has(sub) ? [bin, ...(sub === "hook" ? [] : [sub]), ...args] : [...selfCommand(), sub, ...args]).map(shellQuote).join(" ");
+}
+
+const hook = (sub: string, args: readonly string[] = [], timeout = HOOK_TIMEOUT_SECONDS) => ({ type: "command", command: hookCommand(sub, args), timeout });
 
 /** The PreToolUse guard: one process that decides the call and then records it (`--record`), so a tool call starts one runtime, not two. */
 const guardHook = () => hook("guard", ["--record"], GUARD_TIMEOUT_SECONDS);

@@ -292,14 +292,24 @@
       ]
     },
     "rust": {
-      "description": "Which parts of overbridge the Rust port answers, per surface: hook (the hook binary), mcp (the tool server), cli (CLI commands) and server (the HTTP server). off: TypeScript only (default). shadow: both run, Rust's answer is compared with TypeScript's and dropped. on: Rust answers. All four off is the working rollback, and the OVERBRIDGE_NO_RUST environment variable forces TypeScript whatever this says. Root-only.",
+      "description": "Which parts of overbridge the Rust port answers, per surface: hook (the hook binary), mcp (the tool server), cli (CLI commands) and server (the HTTP server). off: TypeScript only (the default, except hook and cli, which default to on). shadow: both run, Rust's answer is compared with TypeScript's and dropped. on: Rust answers. All four off is the working rollback, and the OVERBRIDGE_NO_RUST environment variable forces TypeScript whatever this says. Root-only.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "hook": { "description": "The hook binary. Default: off.", "enum": ["off", "shadow", "on"] },
+        "hook": { "description": "The hook binary (`ob-hook`: guard, agent-gate and the recording hooks). Default: on; it falls back to TypeScript when `ob-hook` is not installed.", "enum": ["off", "shadow", "on"] },
         "mcp": { "description": "The MCP tool server. Default: off.", "enum": ["off", "shadow", "on"] },
-        "cli": { "description": "CLI commands, one by one as they are ported. Default: off.", "enum": ["off", "shadow", "on"] },
+        "cli": { "description": "CLI commands, one by one as they are ported. Default: on (status, config get and repo ls run in Rust and fall back to TypeScript when Rust cannot answer).", "enum": ["off", "shadow", "on"] },
         "server": { "description": "The HTTP server. Default: off.", "enum": ["off", "shadow", "on"] }
+      }
+    },
+    "bindings": {
+      "description": "Keys a pane does not bind itself, mapped to a command or to a text typed into an agent, per pane: sidebar (the tab sidebar), tickets (@work) and prs (@prs). A key is one printable character; `overbridge config check` and `config set` refuse one the pane already uses. Each binding shows in the pane's legend and the ? help panel. Root-only.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sidebar": { "$ref": "#/$defs/binding-table" },
+        "tickets": { "$ref": "#/$defs/binding-table" },
+        "prs": { "$ref": "#/$defs/binding-table" }
       }
     },
     "native-tools": {
@@ -407,6 +417,25 @@
     }
   },
   "$defs": {
+    "binding-table": {
+      "description": "Key to binding. A key is one printable ASCII character, not a space.",
+      "type": ["object", "null"],
+      "propertyNames": { "pattern": "^[!-~]$" },
+      "additionalProperties": { "$ref": "#/$defs/binding" }
+    },
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {
+        "label": { "description": "What the key does, in the pane's legend and the help panel.", "type": "string", "minLength": 1 },
+        "run": { "description": "A sh -c command, run in the overbridge root and stopped after 30 s. It gets OVERBRIDGE_ROOT, OVERBRIDGE_SELF, the selected row (OVERBRIDGE_NAME, OVERBRIDGE_ITEM, OVERBRIDGE_ITEM_URL, OVERBRIDGE_REPO, OVERBRIDGE_PR, OVERBRIDGE_PR_URL) and the prompt's text as OVERBRIDGE_INPUT.", "type": "string", "minLength": 1 },
+        "send": { "description": "Text typed into an agent pane and submitted, such as /ticket-sync; the prompt's text follows after a space. Never starts with !.", "type": "string", "minLength": 1, "pattern": "^[^!]" },
+        "prompt": { "description": "Ask for one line of text first; this is the question.", "type": "string", "minLength": 1 },
+        "to": { "description": "send only: the orchestration tab to type into, such as @root. Default: the workspace the row stands for (the sidebar's own tab, or the workspace holding the ticket or PR).", "type": "string", "pattern": "^@" }
+      },
+      "oneOf": [{ "required": ["run"], "not": { "required": ["send"] } }, { "required": ["send"], "not": { "required": ["run"] } }]
+    },
     "agent-settings": {
       "description": "How the agent behaves in a repo. Every key is optional.",
       "type": "object",
