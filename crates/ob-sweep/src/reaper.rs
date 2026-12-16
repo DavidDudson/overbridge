@@ -158,7 +158,6 @@ mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
     use std::cell::RefCell;
-    use std::collections::BTreeSet;
 
     /// Answers fixed per workspace, recording git checks and removals; `broken` names what throws for a workspace.
     #[derive(Default)]

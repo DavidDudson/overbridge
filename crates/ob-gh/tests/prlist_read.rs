@@ -38,7 +38,7 @@ fn texts(v: &Value) -> Vec<String> {
 fn reply_of(r: &Value) -> Result<Value, GhError> {
     let stdout = r["stdout"].as_str().unwrap();
     let stderr = r["stderr"].as_str().unwrap();
-    serde_json::from_str(stdout).map_err(|_| {
+    serde_json::from_str(stdout).ok().ok_or_else(|| {
         let text = if stderr.is_empty() { stdout } else { stderr };
         GhError::Paused(text.trim().lines().next().unwrap_or("").to_owned())
     })

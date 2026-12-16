@@ -3,7 +3,6 @@
 //! no disk. Single flight per PR; a rate-limit pause or a failed read serves the held bundle as stale instead of failing.
 
 use std::collections::HashMap;
-use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::Serialize;
@@ -100,7 +99,7 @@ pub enum ContextReply {
 }
 
 /// Store counters.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct ContextStats {
     /// Bundles built.
     pub builds: u64,

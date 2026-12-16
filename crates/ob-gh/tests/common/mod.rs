@@ -18,6 +18,10 @@ use serde_json::{Value, json};
 pub type Script = dyn Fn(&str, &Value) -> Result<Value, GhError> + Send + Sync;
 
 /// A GitHub answering from a closure; logs every query and its variables.
+#[expect(
+    clippy::partial_pub_fields,
+    reason = "the script is private; tests read the call log"
+)]
 pub struct Fake {
     script: Box<Script>,
     pub calls: Mutex<Vec<(String, Value, bool)>>,

@@ -140,6 +140,10 @@ fn payload(raw: &str, agent: Agent) -> Option<Value> {
 }
 
 /// Decide, record and answer one `PreToolUse` call. `raw` is the payload from stdin; `record` is `--record` (agy's guard always records: it takes one decision per hook entry).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the process boundary, environment and clock are injected one by one"
+)]
 pub fn run_guard(
     env: &Env,
     raw: &str,

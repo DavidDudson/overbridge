@@ -11,7 +11,7 @@ use crate::ordered::Ordered;
 use serde_json::Value;
 
 /// `TokenTotals`: what one turn's (or one subagent's) API calls used.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
 #[serde(default)]
 pub struct Tokens {
     pub input: f64,
@@ -123,7 +123,7 @@ pub struct Check {
 }
 
 /// Nx cache results of a check run.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Copy, Deserialize)]
 pub struct Nx {
     pub hit: f64,
     pub miss: f64,
@@ -183,7 +183,7 @@ pub struct Subagent {
 }
 
 /// Findings by severity.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
 #[serde(default)]
 pub struct Severity {
     #[serde(rename = "changeRequested")]
@@ -357,7 +357,7 @@ pub struct Denial {
 }
 
 /// `RequestHistoryRecord`, read for `at` only by the perf views.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Copy, Deserialize)]
 pub struct Request {
     pub at: f64,
 }
@@ -380,7 +380,7 @@ pub struct EngineError {
 }
 
 /// `UsageSampleRecord`: one workspace's processes at one moment.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Copy, Deserialize)]
 pub struct UsageSample {
     pub at: f64,
     #[serde(rename = "rssKb")]
@@ -390,7 +390,7 @@ pub struct UsageSample {
 }
 
 /// `MachineSampleRecord`: the whole machine at one moment.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Copy, Deserialize)]
 pub struct MachineSample {
     pub at: f64,
     pub cpu: Option<f64>,
@@ -420,7 +420,7 @@ pub struct LimitPoint {
 }
 
 /// `LimitSampleRecord`: Claude's usage limits at one moment.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Copy, Deserialize)]
 pub struct LimitSample {
     pub at: f64,
     #[serde(rename = "fiveHour")]
@@ -429,7 +429,7 @@ pub struct LimitSample {
 }
 
 /// A record kind the perf views fold nothing from, kept so the line still counts as a record (and sorts).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Copy, Deserialize)]
 pub struct Other {
     pub at: f64,
 }

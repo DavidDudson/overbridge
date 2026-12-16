@@ -21,7 +21,7 @@ fn round_trip<T: Serialize + DeserializeOwned>(json: &Value, name: &str) -> Resu
 #[test]
 fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), String> {
     let mut names: Vec<String> = std::fs::read_dir(fixture("gui"))
-        .unwrap()
+        .map_err(|e| e.to_string())?
         .flatten()
         .filter_map(|e| e.file_name().into_string().ok())
         .filter(|n| {
@@ -34,7 +34,7 @@ fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), S
     assert!(names.len() >= MIN_FIXTURES, "gui fixtures: {}", names.len());
 
     for file in names {
-        let json = read_json(&fixture("gui").join(&file)).unwrap();
+        let json = read_json(&fixture("gui").join(&file))?;
         let schema = file.split('.').next().unwrap_or_default();
         let done = match schema {
             "gui-hello" => round_trip::<Hello>(&json, &file),

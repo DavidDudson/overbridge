@@ -242,7 +242,7 @@ mod tests {
             .enable_all()
             .start_paused(paused)
             .build()
-            .unwrap();
+            .map_err(|e| e.to_string())?;
         rt.block_on(run_command(&OsString::from("sh"), &["-c", script], limit))
     }
 

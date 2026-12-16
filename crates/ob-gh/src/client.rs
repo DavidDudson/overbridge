@@ -152,7 +152,8 @@ async fn gh_auth_token(timeout: Duration) -> Result<String, GhError> {
         .output();
     let out = tokio::time::timeout(timeout, run)
         .await
-        .map_err(|_| GhError::Token("gh auth token timed out".into()))?
+        .ok()
+        .ok_or_else(|| GhError::Token("gh auth token timed out".into()))?
         .map_err(|e| GhError::Token(e.to_string()))?;
     let token = String::from_utf8_lossy(&out.stdout).trim().to_owned();
     if out.status.success() && !token.is_empty() {
@@ -417,8 +418,6 @@ impl GhClient {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::AtomicU64;
-
     use pretty_assertions::assert_eq;
 
     use super::*;

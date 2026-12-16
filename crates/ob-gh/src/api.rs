@@ -160,7 +160,7 @@ fn flag(v: &Value, k: &str) -> bool {
 /// The body is not JSON, or lacks what its `op` needs.
 pub fn parse_request(body: &str) -> Result<GhRequest, String> {
     let bad = || "body must be a JSON request".to_owned();
-    let v: Value = serde_json::from_str(body).map_err(|_| bad())?;
+    let v: Value = serde_json::from_str(body).ok().ok_or_else(bad)?;
     let limit = |v: &Value| match v.get("limit").and_then(Value::as_i64) {
         Some(l) if l < 1 => 1,
         Some(l) => usize::try_from(l).map_or(MAX_LIST, |l| l.min(MAX_LIST)),

@@ -6,7 +6,6 @@
     reason = "test helpers: a poisoned lock or a bad index is a test bug"
 )]
 
-use std::future::Future;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -45,7 +44,7 @@ impl Gate {
             let (tx, rx) = oneshot::channel();
             waiting.lock().unwrap().push(Some(tx));
 
-            Box::pin(async move { rx.await.map_err(|_| "dropped".to_owned())? })
+            Box::pin(async move { rx.await.ok().ok_or_else(|| "dropped".to_owned())? })
         }
     }
 

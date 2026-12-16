@@ -21,7 +21,7 @@ pub struct NudgeSettings {
 }
 
 /// What to do about one unit's need-set.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "act", rename_all = "lowercase")]
 pub enum NudgeDecision {
     /// Send the nudge.
@@ -369,6 +369,10 @@ mod tests {
         assert_eq!(route_main_fix(&[], None), None);
     }
 
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "a test builder: each flag is one independent fact"
+    )]
     fn holder(ws: &str, prs: &[u64], idle: bool, watched: bool) -> Holder {
         Holder {
             ws: ws.into(),

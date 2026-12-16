@@ -45,12 +45,12 @@ impl Script {
 impl Gh for Script {
     fn run(&self, cmd: &[String], _limit: Duration) -> Option<Done> {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        let (_, args) = cmd.split_first().unwrap();
+        let (_, args) = cmd.split_first()?;
         let out = Command::new(fixture().join("bin/gh"))
             .args(args)
             .env("FAKE_GH", &self.fake)
             .output()
-            .unwrap();
+            .ok()?;
 
         Some(Done {
             ok: out.status.success(),

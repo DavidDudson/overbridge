@@ -290,7 +290,7 @@ fn github_login(
     vars: &dyn Fn(&str) -> Option<String>,
     now: i64,
 ) -> Result<String, Bad> {
-    let stamp = values.account_stamp(vars).map_err(|_| Bad::Unsupported)?;
+    let stamp = values.account_stamp(vars).ok().ok_or(Bad::Unsupported)?;
     let cmd: Vec<String> = ["gh", "api", "user", "--jq", ".login"]
         .map(str::to_owned)
         .to_vec();
@@ -308,7 +308,8 @@ fn github_login(
 
             who.ok.then_some(who.stdout).filter(|s| !s.is_empty())
         })
-        .map_err(|_| Bad::Unsupported)?;
+        .ok()
+        .ok_or(Bad::Unsupported)?;
 
     if unrunnable {
         return Err(Bad::Unsupported);
@@ -366,7 +367,7 @@ fn read_old(path: &Path) -> Result<Obj, Bad> {
     let Ok(bytes) = std::fs::read(path) else {
         return Ok(empty());
     };
-    let text = String::from_utf8(bytes).map_err(|_| Bad::Unsupported)?;
+    let text = String::from_utf8(bytes).ok().ok_or(Bad::Unsupported)?;
     let Value::Object(old) = (match crate::prlist_rows::parse_json(&text) {
         Ok(v) => v,
         Err(Bad::Error(_)) => return Ok(empty()),
@@ -447,8 +448,9 @@ fn ungate(row: Value) -> Value {
 
 /// `watchedKeys`: the `slug#number` of each PR URL, lower-cased.
 fn watched_keys(urls: &[&str]) -> Result<HashSet<String>, Bad> {
-    let re =
-        Regex::new(r"github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)").map_err(|_| Bad::Unsupported)?;
+    let re = Regex::new(r"github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)")
+        .ok()
+        .ok_or(Bad::Unsupported)?;
     let mut keys = HashSet::new();
 
     for url in urls {
@@ -494,7 +496,7 @@ impl Notif {
         let Ok(bytes) = std::fs::read(path) else {
             return Ok(empty);
         };
-        let text = String::from_utf8(bytes).map_err(|_| Bad::Unsupported)?;
+        let text = String::from_utf8(bytes).ok().ok_or(Bad::Unsupported)?;
         let raw = match crate::prlist_rows::parse_json(&text) {
             Ok(Value::Object(o)) => o,
             Ok(_) | Err(Bad::Error(_)) => return Ok(empty),
@@ -597,7 +599,9 @@ struct Config {
 
 /// The root config, or [`Bad::Unsupported`] for what this does not judge: CI gates, webhooks (they leave hints to take).
 fn config(env: &Env, kind: Kind) -> Result<Config, Bad> {
-    let layers = load_root_layers(&env.root.join("config.yml")).map_err(|_| Bad::Unsupported)?;
+    let layers = load_root_layers(&env.root.join("config.yml"))
+        .ok()
+        .ok_or(Bad::Unsupported)?;
     let json = layers.to_json();
     let orgs = json
         .get("githubOrgs")
@@ -823,6 +827,10 @@ fn store(env: &Env, kind: Kind, mut cache: Obj, now: i64) -> Result<String, Bad>
 }
 
 /// `overbridge prs refresh [--force]` and `reviews refresh [--force]` with the process boundary, the environment and the clock injected.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the process boundary, environment and clock are injected one by one"
+)]
 pub fn run_with(
     env: &Env,
     gh: &dyn Gh,
