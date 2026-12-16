@@ -4,7 +4,7 @@ import { clientHeaders, serverDisabled, socketPath } from "./server-net";
 // The agent session host in obd (`/session/*`, crates/obd/src/session_route.rs): the pane runs a thin client of it.
 
 /** Set to run agents in obd's session host. Off by default: the agents are obd's children, so an obd restart (an upgrade) ends them. */
-export const SESSION_HOST_ENV = "OVERBRIDGE_SESSION_HOST";
+const SESSION_HOST_ENV = "OVERBRIDGE_SESSION_HOST";
 
 const TAG_OUTPUT = 0;
 const TAG_EXIT = 1;
@@ -19,7 +19,7 @@ export interface Parsed {
   rest: Buffer;
 }
 
-export interface Frame {
+interface Frame {
   tag: number;
   payload: Buffer;
 }
@@ -40,7 +40,7 @@ export function parseFrames(buf: Buffer): Parsed {
   return { frames, rest: buf.subarray(at) };
 }
 
-export interface Invocation {
+interface Invocation {
   cmd: string[];
   cwd: string;
   env: Record<string, string>;

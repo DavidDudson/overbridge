@@ -4,9 +4,9 @@ import { type Chunk, chunkKey, ChunkKind, riskOf } from "./local-review-chunks";
 import type { RiskMark } from "./state";
 import { bold, colorize, dim, plural } from "./term";
 
-export const ChunkMode = { Review: "review", Note: "note" } as const;
+const ChunkMode = { Review: "review", Note: "note" } as const;
 
-export type ChunkMode = (typeof ChunkMode)[keyof typeof ChunkMode];
+type ChunkMode = (typeof ChunkMode)[keyof typeof ChunkMode];
 
 export interface ChunkUi {
   at: number;
@@ -32,12 +32,12 @@ export interface ChunkCtx {
   height: number;
 }
 
-export const CHUNK_FOOTER = "]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and ship  r reload  q back";
+const CHUNK_FOOTER = "]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and ship  r reload  q back";
 
 export const initialChunkUi = (notes: ReadonlyMap<string, string> = new Map()): ChunkUi => ({ at: 0, top: 0, mode: ChunkMode.Review, input: "", notes });
 
 
-export const noteOf = (state: ChunkUi, chunk: Chunk | undefined): string | undefined => (chunk ? state.notes.get(chunkKey(chunk)) : undefined);
+const noteOf = (state: ChunkUi, chunk: Chunk | undefined): string | undefined => (chunk ? state.notes.get(chunkKey(chunk)) : undefined);
 
 export const notesIn = (state: ChunkUi, chunks: readonly Chunk[]): { chunk: Chunk; note: string }[] => chunks.flatMap((chunk) => {
   const note = noteOf(state, chunk);
@@ -45,7 +45,7 @@ export const notesIn = (state: ChunkUi, chunks: readonly Chunk[]): { chunk: Chun
   return note ? [{ chunk, note }] : [];
 });
 
-export const bodyOf = (chunk: Chunk | undefined): string[] => (chunk ? chunk.lines.map(safe) : []);
+const bodyOf = (chunk: Chunk | undefined): string[] => (chunk ? chunk.lines.map(safe) : []);
 
 const lastTop = (chunk: Chunk | undefined, height: number): number => Math.max(0, bodyOf(chunk).length - height);
 
@@ -75,7 +75,7 @@ function scroll(state: ChunkUi, ctx: ChunkCtx, lines: number): ChunkUi {
   return { ...state, top };
 }
 
-export const riskyIndexes = (ctx: Pick<ChunkCtx, "chunks" | "risks">): number[] => ctx.chunks.flatMap((c, i) => (riskOf(c, ctx.risks) ? [i] : []));
+const riskyIndexes = (ctx: Pick<ChunkCtx, "chunks" | "risks">): number[] => ctx.chunks.flatMap((c, i) => (riskOf(c, ctx.risks) ? [i] : []));
 
 const Direction = { Forward: "forward", Backward: "backward" } as const;
 
@@ -234,7 +234,7 @@ function headerRows(state: ChunkUi, ctx: ChunkCtx, head: ChunkHead): string[] {
   return rows;
 }
 
-export const EMPTY_REVIEW = "no committed changes against the branch base";
+const EMPTY_REVIEW = "no committed changes against the branch base";
 
 export function chunkScreen(state: ChunkUi, ctx: Omit<ChunkCtx, "height">, head: ChunkHead, size: { rows: number; cols: number }, notice = ""): string[] {
   const head0 = headerRows(state, { ...ctx, height: 0 }, head);

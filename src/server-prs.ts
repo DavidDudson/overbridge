@@ -91,7 +91,7 @@ export function cachedClaimedPrs(ttlMs: number, now: () => number = Date.now): (
 }
 
 /** The commit checked out in `dir`, or undefined when git cannot tell. */
-export async function localHead(dir: string): Promise<string | undefined> {
+async function localHead(dir: string): Promise<string | undefined> {
   try {
     const p = Bun.spawn(["git", "-C", dir, "rev-parse", "HEAD"], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
     const [out, code] = await Promise.all([new Response(p.stdout).text(), bounded(p, timeoutMs("git"))]);

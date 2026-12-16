@@ -21,7 +21,7 @@ const FAILED_CONCLUSIONS = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "
 const FAILED_STATES = new Set(["FAILURE", "ERROR"]);
 
 /** Most failing checks a message or row names. */
-export const MAX_FAILING = 10;
+const MAX_FAILING = 10;
 
 /** The sorted names of the failed checks in `contexts`: a completed check run that failed, or a commit status in error. */
 export function failingChecks(contexts: readonly CheckContext[]): string[] {
@@ -35,9 +35,9 @@ export function failingChecks(contexts: readonly CheckContext[]): string[] {
   return [...new Set(names)].toSorted().slice(0, MAX_FAILING);
 }
 
-export const NeedKind = { Conflict: "conflict", Ci: "ci", Threads: "threads", Behind: "behind", Blocked: "blocked" } as const;
+const NeedKind = { Conflict: "conflict", Ci: "ci", Threads: "threads", Behind: "behind", Blocked: "blocked" } as const;
 
-export type NeedKind = (typeof NeedKind)[keyof typeof NeedKind];
+type NeedKind = (typeof NeedKind)[keyof typeof NeedKind];
 
 export interface Need {
   kind: NeedKind;
@@ -224,7 +224,7 @@ export interface Holder {
   watched: boolean;
 }
 
-export function holderOrder(a: Holder, b: Holder): number {
+function holderOrder(a: Holder, b: Holder): number {
   return Number(b.watched) - Number(a.watched) || b.prs.size - a.prs.size || Number(a.idle) - Number(b.idle) || a.ws.localeCompare(b.ws);
 }
 

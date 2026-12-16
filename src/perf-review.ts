@@ -123,7 +123,7 @@ const pct = (x: number | undefined) => (x === undefined ? "—" : `${Math.round(
 const num = (x: number | undefined) => (x === undefined ? "—" : x.toFixed(1));
 
 /** One reviewer as a screen row. */
-export function reviewerLine(r: ReviewerMetrics): string {
+function reviewerLine(r: ReviewerMetrics): string {
   return `${r.name.slice(0, 22).padEnd(22)} ${String(r.runs).padStart(4)} ${String(r.failed).padStart(4)} ${pct(r.skippedRate).padStart(5)} ${String(r.foundTotal).padStart(5)} ${num(r.perRun).padStart(5)} ${pct(r.fixedRate).padStart(5)} ${pct(r.duplicateRate).padStart(5)} ${duration(r.medianMs ?? 0).padStart(7)} ${duration(r.p95Ms ?? 0).padStart(7)} ${duration(r.totalMs).padStart(7)} ${num(r.usefulPerMin).padStart(7)} ${num(r.usefulPerUsd).padStart(7)} ${r.costUsd === undefined ? "—".padStart(6) : `$${r.costUsd.toFixed(2)}`.padStart(6)}`;
 }
 

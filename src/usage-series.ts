@@ -56,8 +56,6 @@ export interface LimitSampleRecord {
   weekly?: LimitPoint;
 }
 
-export type SeriesRecord = UsageSampleRecord | MachineSampleRecord | LimitSampleRecord;
-
 /** The store key of the limits series. */
 export const LIMITS_KEY = "@limits";
 
@@ -216,10 +214,10 @@ export function foldUsage(records: readonly UsageSampleRecord[], from: number, t
 }
 
 /** PSI some-percent at or above which a machine is counted as under pressure. */
-export const PRESSURE_PSI = { memory: 10, cpu: 50, io: 50 } as const;
+const PRESSURE_PSI = { memory: 10, cpu: 50, io: 50 } as const;
 
 /** Memory in use at which a machine with no PSI (macOS) is counted as under pressure. */
-export const PRESSURE_MEM_PERCENT = 90;
+const PRESSURE_MEM_PERCENT = 90;
 
 /** Whether one machine sample is under pressure: a stall measure over its limit, or without PSI, memory nearly full. */
 export function pressured(r: MachineSampleRecord): boolean {

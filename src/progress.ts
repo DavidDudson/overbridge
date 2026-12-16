@@ -328,7 +328,7 @@ function withSkips(cells: Record<Stage, Cell>): Record<Stage, Cell> {
 }
 
 /** The first running or failed cell, else the first pending one, else merged. */
-export function currentOf(cells: Record<Stage, Cell>): Stage {
+function currentOf(cells: Record<Stage, Cell>): Stage {
   return STAGES.find((s) => cells[s] === Cell.Running || cells[s] === Cell.Failed) ?? STAGES.find((s) => !SETTLED.has(cells[s])) ?? Stage.Merged;
 }
 
@@ -397,7 +397,7 @@ const rankOf = (p: Progress): number => STAGES.indexOf(p.mergeable ? Stage.Merge
 type PrLink = Pick<TopLink, "status"> & { pr: Pick<PrInfo, "draft" | "reviewers" | "layer" | "decision" | "humanThreads" | "behind" | "head" | "ciFailedHead" | "checksPending" | "hasChecks" | "ciAt"> };
 
 /** One PR link as the bar reads it. */
-export const prFactsOfLink = (l: PrLink): PrFacts => ({
+const prFactsOfLink = (l: PrLink): PrFacts => ({
   status: l.status ?? "unknown",
   draft: l.pr.draft,
   reviewers: l.pr.reviewers ?? [],
@@ -413,7 +413,7 @@ export const prFactsOfLink = (l: PrLink): PrFacts => ({
 });
 
 /** The claimed PRs of a top cache, as the bar reads them. */
-export function prFactsOf(cache: Pick<TopCache, "links">): PrFacts[] {
+function prFactsOf(cache: Pick<TopCache, "links">): PrFacts[] {
   return cache.links.flatMap((l) => (l.pr && l.pr.claimed !== false ? [prFactsOfLink({ ...l, pr: l.pr })] : []));
 }
 

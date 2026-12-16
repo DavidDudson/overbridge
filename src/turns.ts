@@ -152,7 +152,7 @@ export const FILES_SHOWN = 12;
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 
-export function duration(ms: number): string {
+function duration(ms: number): string {
   const s = Math.round(ms / 1000);
 
   if (s < 60) return `${s}s`;
@@ -274,7 +274,7 @@ export const HEADER_ROWS = 1;
 export const wantedRows = (rowCount: number): number => Math.min(TURNS_MAX_ROWS, HEADER_ROWS + Math.max(1, rowCount) + 1);
 
 /** `1.2M`, `34k`, `870`. */
-export function compact(n: number): string {
+function compact(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
 
   return n >= 1_000 ? `${Math.round(n / 1_000)}k` : String(n);
@@ -303,7 +303,7 @@ export function renderCategories(entries: readonly TurnEntry[], width: number, h
   return out.slice(0, height);
 }
 
-export const FOOTER = "j/k move  space expand  e editor  d diff  f focus diff  m mode  c context  t categories";
+const FOOTER = "j/k move  space expand  e editor  d diff  f focus diff  m mode  c context  t categories";
 
 /** The panel's lines: a header, the rows from `top`, a footer. Row `i` of `rows` is drawn at line `i - top + 1`. */
 export function renderTurns(rows: readonly Row[], state: TurnsState, width: number, height: number, top: number, note?: string): string[] {

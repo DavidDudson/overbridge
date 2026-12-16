@@ -24,7 +24,7 @@ import { run, spawnCwd } from "./util";
 export { findPane, paneTitle };
 
 /** Where a terminal opens: the first claimed repo's worktree, else the workspace dir. */
-export function terminalDir(ws: string): string {
+function terminalDir(ws: string): string {
   const repo = terminalRepo(ws);
 
   return repo ? worktreePath(ws, repo) : wsDir(ws);
@@ -100,7 +100,7 @@ export function togglePane(ws: string, kind: PaneKind, deps: PaneDeps = defaultD
 }
 
 /** Title of the diff viewer overlay, which the diff button and the pager's `d` open. */
-export const overlayTitle = (ws: string) => `${paneTitle(ws, "diff")} (viewer)`;
+const overlayTitle = (ws: string) => `${paneTitle(ws, "diff")} (viewer)`;
 
 /** The diff button: close the viewer overlay when it is open, else open it over the tab; the tab's own diff column is left alone. */
 function toggleDiffOverlay(ws: string, panes: MuxPane[], claude: MuxPane | undefined, deps: PaneDeps): string | undefined {
@@ -163,7 +163,7 @@ export function focusClaude(tab: string, mux: Mux): boolean {
 }
 
 /** Delta needs room for side-by-side; below this many columns it is turned off. */
-export const SIDE_BY_SIDE_MIN_COLUMNS = 140;
+const SIDE_BY_SIDE_MIN_COLUMNS = 140;
 
 /** The pager command for a diff: the user's `delta` (git config styles), whitespace hidden by the caller's `-w`. */
 export function deltaCommand(columns: number, sideBySide = false): string[] {

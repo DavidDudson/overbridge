@@ -7,7 +7,7 @@ import { createTechDebtItem, type NewItem, type Provider } from "./pm/provider";
 import { loadRepoConfig, type ProjectManagement } from "./project-config";
 import { fail, run } from "./util";
 
-export const ITEM_USAGE = `usage: overbridge item <action>
+const ITEM_USAGE = `usage: overbridge item <action>
   view <id>                         {id,title,url} as JSON
   from-branch [branch]              the item id a branch names, or null (default: current branch)
   branch <id> [--title t]           a branch name for the item
@@ -20,7 +20,7 @@ export const ITEM_USAGE = `usage: overbridge item <action>
                                     prints {ok,...} as JSON, or {ok:false,step,done,next} and exits 1; safe to rerun`;
 
 /** A close that stopped part way: its message is the JSON to print, and the command exits 1. */
-export class ItemCloseFailed extends Error {}
+class ItemCloseFailed extends Error {}
 
 const readText = (file: string): string => readFileSync(file === "-" ? 0 : file, "utf8");
 

@@ -16,7 +16,7 @@ import { statSync } from "node:fs";
  */
 
 /** GitHub's limit on a comment body. */
-export const MAX_BODY = 65_536;
+const MAX_BODY = 65_536;
 
 const THREAD_ID_RE = /^[A-Za-z0-9_=-]{8,200}$/;
 
@@ -124,7 +124,7 @@ export function readThread(gh: Gh, id: string): ThreadRead {
 }
 
 /** What each repo of `ws` holds: the PRs and branches its claim covers, stacks widened. */
-export function heldBy(ws: string): Held[] {
+function heldBy(ws: string): Held[] {
   return Object.entries(getWorkspace(readState(), ws).repos).flatMap(([repo, claim]) => {
     const slug = registeredSlug(repo);
 

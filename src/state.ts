@@ -51,7 +51,7 @@ export type PrBlocker = { slug: string; pr: number };
 
 export type Blocker = WorkspaceBlocker | PrBlocker;
 
-export const isPrBlocker = (b: Blocker): b is PrBlocker => !("ws" in b);
+const isPrBlocker = (b: Blocker): b is PrBlocker => !("ws" in b);
 
 type BlockedBase = {
   /** Set once the blocker was removed without merging (ISO time and why): nothing revives the workspace; `thaw` or a new `block` does. */
@@ -75,7 +75,7 @@ export type Blocked = WorkspaceBlocked | PrBlocked;
 export const isPrBlocked = (b: Blocked): b is PrBlocked => "onPr" in b;
 
 /** What `b` waits on. */
-export const waitsOn = (b: Blocked): Blocker => (isPrBlocked(b) ? b.onPr : b.on);
+const waitsOn = (b: Blocked): Blocker => (isPrBlocked(b) ? b.onPr : b.on);
 
 export const describeBlocker = (b: Blocker): string =>
   isPrBlocker(b) ? `${b.slug}#${b.pr}` : `${b.ws}${b.branch ? ` (${b.repo ? `${b.repo}:` : ""}${b.branch}${b.pr ? ` #${b.pr}` : ""})` : ""}`;
@@ -105,7 +105,7 @@ export type ReviewEnv = {
 };
 
 /** An admin workspace (`src/admin.ts`): started by the user for home, nix-home and rule changes. */
-export type AdminMark = { since: string };
+type AdminMark = { since: string };
 
 /**
  * The agent's recommendation to remove its workspace (`overbridge cleanup mark`, `release --cleanup`): it ended with no PR to ship.
@@ -127,7 +127,7 @@ export type RiskMark = {
   why: string;
 };
 
-export type LocalReviewMark = {
+type LocalReviewMark = {
   summary: string;
   at: string;
   heads: Record<string, string>;

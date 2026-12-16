@@ -29,7 +29,7 @@ export const PARALLEL_CALLS = 4;
 export const MERGED_PAGE_SIZE = 10;
 
 /** How far back the merged section looks. */
-export const MERGED_WINDOW_MS = 24 * 3_600_000;
+const MERGED_WINDOW_MS = 24 * 3_600_000;
 
 /** The search for what I merged since `now - MERGED_WINDOW_MS` (GitHub takes a date, so it can include a few hours more). */
 export const mergedQuery = (orgs: readonly string[], now: number): string =>

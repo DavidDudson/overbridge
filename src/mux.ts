@@ -102,7 +102,7 @@ export interface Mux {
 }
 
 /** `run`, but a missing binary reads as a failed call, the same as running outside a session. */
-export const safeExec: MuxExec = (cmd) => {
+const safeExec: MuxExec = (cmd) => {
   try {
     return run(cmd);
   } catch {

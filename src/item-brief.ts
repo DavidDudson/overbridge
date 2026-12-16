@@ -13,9 +13,9 @@ const PRS_PER_SEARCH = 10;
 /** Single-quote `text` for a shell, so an untrusted title in a `next` command is never expanded. */
 const shellQuote = (text: string): string => "'" + text.replace(/'/g, "'\\''") + "'";
 
-export const Step = { Item: "item", Branch: "branch", Prs: "prs", Claim: "claim", Lineage: "lineage" } as const;
+const Step = { Item: "item", Branch: "branch", Prs: "prs", Claim: "claim", Lineage: "lineage" } as const;
 
-export type Step = (typeof Step)[keyof typeof Step];
+type Step = (typeof Step)[keyof typeof Step];
 
 export interface BriefClaim {
   ws: string;
@@ -43,7 +43,7 @@ export interface BriefDeps {
   ahead?: (branch: string) => number | undefined;
 }
 
-export interface BriefPr {
+interface BriefPr {
   number: number;
   state: string;
   draft?: boolean;
@@ -53,7 +53,7 @@ export interface BriefPr {
   checks?: string;
 }
 
-export interface Brief {
+interface Brief {
   ok: true;
   id: string;
   title: string;
@@ -74,7 +74,7 @@ export interface Brief {
   mine: boolean;
 }
 
-export interface BriefFailure {
+interface BriefFailure {
   ok: false;
   step: Step;
   error: string;

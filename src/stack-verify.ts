@@ -21,7 +21,7 @@ export const Action = {
 
 export type Action = (typeof Action)[keyof typeof Action];
 
-export interface LayerResult {
+interface LayerResult {
   branch: string;
   action: Action;
   /** Whether `--fix` applied the action. */
@@ -40,7 +40,7 @@ export interface StackVerify {
 export type Git = (args: string[]) => RunResult;
 
 /** How a local branch stands against `origin/<branch>`. */
-export function actionFor(git: Git, branch: string): Action {
+function actionFor(git: Git, branch: string): Action {
   // fully qualified: a tag named like the branch would win a short name
   const local = `refs/heads/${branch}`;
   const remote = `refs/remotes/origin/${branch}`;
@@ -60,7 +60,7 @@ export function actionFor(git: Git, branch: string): Action {
 }
 
 /** Origin commits of `branch` with no equal patch locally; compares patches, so a rewritten branch still passes. */
-export function dropCount(git: Git, branch: string): number | undefined {
+function dropCount(git: Git, branch: string): number | undefined {
   const r = git(["cherry", `refs/heads/${branch}`, `refs/remotes/origin/${branch}`]);
 
   return r.ok ? r.stdout.split("\n").filter((l) => l.startsWith("+")).length : undefined;

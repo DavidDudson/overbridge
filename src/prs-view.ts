@@ -26,7 +26,7 @@ export interface PrView {
 }
 
 /** The Pull Requests frame has a detail line above the footer for the selected PR's watch and workspace. */
-export const PRS_CHROME = CHROME + 1;
+const PRS_CHROME = CHROME + 1;
 
 const NEXT_WIDTH = 20;
 const MERGE_WIDTH = 8;
@@ -86,7 +86,7 @@ export function botIcon(bots: readonly ReviewerStatus[] | undefined, name: Revie
 }
 
 /** A watched row's glyph: an eye while triggers fire, a sleep sign while paused. */
-export function watchIcon(mark: WatchMark | undefined): string {
+function watchIcon(mark: WatchMark | undefined): string {
   if (mark === WatchMark.Watching) return ICON.Watching;
 
   if (mark === WatchMark.Paused) return ICON.Idle;

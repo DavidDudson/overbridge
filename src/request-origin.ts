@@ -18,12 +18,12 @@ export interface Origin {
   startedAt: number;
 }
 
-export const originPath = (meta: string, ws: string): string => join(meta, "agent", `${ws}.origin.json`);
+const originPath = (meta: string, ws: string): string => join(meta, "agent", `${ws}.origin.json`);
 
 const MESSAGE_MARKERS = ["<teammate-message", "<task-notification", "<cross-session-message"];
 
 /** The taint a prompt carries by itself. */
-export function promptTaint(prompt: string | undefined): string[] {
+function promptTaint(prompt: string | undefined): string[] {
   const taint: string[] = [];
 
   if (isWatchPrompt(prompt)) taint.push("the turn began with a task the watch typed from PR feedback");

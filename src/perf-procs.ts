@@ -106,7 +106,7 @@ export function procRows(snapshot: UsageSnapshot | undefined, o: { tree: boolean
 }
 
 /** Totals over every group, for the frame's footer. */
-export function totals(snapshot: UsageSnapshot | undefined): { cpuPercent: number; rssKb: number; procs: number } {
+function totals(snapshot: UsageSnapshot | undefined): { cpuPercent: number; rssKb: number; procs: number } {
   const groups = snapshot?.groups ?? [];
 
   return groups.reduce((t, g) => ({ cpuPercent: t.cpuPercent + g.cpuPercent, rssKb: t.rssKb + g.rssKb, procs: t.procs + g.procs }), { cpuPercent: 0, rssKb: 0, procs: 0 });

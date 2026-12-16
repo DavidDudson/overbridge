@@ -18,7 +18,7 @@ const ms = (iso: string | undefined): number | undefined => {
 };
 
 /** `to - from` in ms, or undefined when either is unknown or `to` is before `from`. */
-export function between(from: string | undefined, to: string | undefined): number | undefined {
+function between(from: string | undefined, to: string | undefined): number | undefined {
   const a = ms(from);
   const b = ms(to);
 
@@ -84,7 +84,7 @@ interface Candidate {
 }
 
 /** The PR a thing at `at` belongs to: the last opened by then, else the first; with unknown open times, the claimed PR. */
-export function owner(cands: readonly Candidate[], at: number): Candidate | undefined {
+function owner(cands: readonly Candidate[], at: number): Candidate | undefined {
   if (cands.length <= 1) return cands[0];
   const dated = cands.map((c) => ({ c, t: ms(c.pr.createdAt) }));
 
@@ -203,14 +203,3 @@ export function cycleRow(links: WorkspaceLinks | undefined): CycleRow | undefine
   return row;
 }
 
-/** Means over the rows that have the value: `n` of them, and their mean in ms. */
-export interface Mean {
-  n: number;
-  meanMs: number;
-}
-
-export function meanOf(values: readonly (number | undefined)[]): Mean | undefined {
-  const v = values.filter((x): x is number => x !== undefined);
-
-  return v.length ? { n: v.length, meanMs: v.reduce((a, b) => a + b, 0) / v.length } : undefined;
-}

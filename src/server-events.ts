@@ -42,4 +42,3 @@ export function createEvents(onPublish?: (key: string) => void) {
   };
 }
 
-export type Events = ReturnType<typeof createEvents>;

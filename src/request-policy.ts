@@ -4,9 +4,9 @@
 // what the approval screen cannot show (a script's contents, what a wrapper launches, a config key that runs a program).
 import { basename, isAbsolute, join, resolve, sep } from "node:path";
 
-export const ARGV_MAX_ITEMS = 64;
+const ARGV_MAX_ITEMS = 64;
 export const ARGV_ITEM_MAX = 4096;
-export const ARGV_TOTAL_MAX = 32768;
+const ARGV_TOTAL_MAX = 32768;
 export const WHY_MAX = 1000;
 
 export type Verdict = { kind: "ok" } | { kind: "deny"; reason: string } | { kind: "manual"; reason: string };

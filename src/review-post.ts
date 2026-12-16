@@ -21,7 +21,7 @@ export interface ReviewPayload {
   comments: { path: string; line: number; side: "RIGHT"; body: string }[];
 }
 
-export interface GhResult {
+interface GhResult {
   ok: boolean;
   stdout: string;
   stderr: string;

@@ -44,7 +44,7 @@ export interface PathFs {
   list: (p: string) => string[];
 }
 
-export const realFs: PathFs = {
+const realFs: PathFs = {
   exists: existsSync,
   list: (p) => {
     try {

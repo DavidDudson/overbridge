@@ -65,7 +65,7 @@ export function tabFill(win: string, t: TabSpec): TmuxCommand[] {
 /** One argument in tmux's own command syntax: double quotes, escaping `\`, `"` and `$`. */
 export const tmuxQuote = (s: string) => `"${s.replace(/[\\"$]/g, "\\$&")}"`;
 
-export const tmuxLine = (cmd: TmuxCommand) => cmd.map(tmuxQuote).join(" ");
+const tmuxLine = (cmd: TmuxCommand) => cmd.map(tmuxQuote).join(" ");
 
 /**
  * The tmux script `overbridge layout` prints and `up` sources: the first tab creates the session, the others follow,

@@ -34,7 +34,7 @@ export const nextView = (view: View): View => VIEWS[(VIEWS.indexOf(view) + 1) % 
 const BAR_WIDTH_CELLS = 20;
 
 /** A bar `BAR_WIDTH_CELLS` cells wide filled to `part` of `whole`. */
-export function bar(part: number, whole: number): string {
+function bar(part: number, whole: number): string {
   const cells = whole > 0 ? Math.round((Math.min(part, whole) / whole) * BAR_WIDTH_CELLS) : 0;
 
   return "█".repeat(cells) + "░".repeat(BAR_WIDTH_CELLS - cells);
@@ -128,7 +128,7 @@ const IDLE_COLUMNS: readonly Column<IdleWorkspace>[] = [
 ];
 
 /** A sortable table on the dashboard: where its section starts, so the pane can scroll to it, and its columns. */
-export interface DashTable {
+interface DashTable {
   id: string;
   line: number;
   columns: readonly Column<never>[];

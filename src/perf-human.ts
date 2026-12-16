@@ -50,7 +50,7 @@ export function readHumanRows(meta: string, ms: number | undefined, now = Date.n
 }
 
 /** `MM-DD HH:MM` in local time. */
-export function stamp(at: number): string {
+function stamp(at: number): string {
   const d = new Date(at);
   const p = (n: number) => String(n).padStart(2, "0");
 

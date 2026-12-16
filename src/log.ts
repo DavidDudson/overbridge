@@ -28,7 +28,7 @@ export interface LogConfig {
 
 export const MB = 1024 * 1024;
 
-export const DAY_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const defaultLogConfig = (): LogConfig => ({ level: "info", maxSize: 5 * MB, maxFiles: 5, maxTotal: 200 * MB, maxAge: 14 * DAY_MS });
 
@@ -81,7 +81,7 @@ export interface LogError {
   stack?: string;
 }
 
-export interface LogEntry {
+interface LogEntry {
   ts: string;
   level: LogLevel;
   component: string;
@@ -136,7 +136,7 @@ export function describeError(err: Thrown): LogError {
 }
 
 /** One line of the log file. */
-export const formatLine = (entry: LogEntry): string => JSON.stringify(entry) + "\n";
+const formatLine = (entry: LogEntry): string => JSON.stringify(entry) + "\n";
 
 /** The first stack frame as `function file` with no line numbers or directories, so a rebuild does not change it. */
 export function topFrame(stack: string | undefined): string {
@@ -151,7 +151,7 @@ export function topFrame(stack: string | undefined): string {
 }
 
 /** A message with paths, hashes and numbers collapsed, so two failures of one cause share it. */
-export const normalizeMessage = (text: string): string =>
+const normalizeMessage = (text: string): string =>
   text
     .replace(/(?<![\w<>])(?:~|\.{1,2})?\/[\w.@~+-][^\s'"`),;:]*/g, "<path>")
     .replace(/\b[0-9a-f]{7,40}\b/g, "<hash>")
@@ -186,13 +186,13 @@ export interface LogFile {
 }
 
 /** A log file's name: `<component>.<session>.<seq>.log`. */
-export const logFileName = (component: string, session: string, seq: number): string => `${component}.${session}.${seq}.log`;
+const logFileName = (component: string, session: string, seq: number): string => `${component}.${session}.${seq}.log`;
 
 /** The component of a file name made by `logFileName`. */
 export const componentOfFile = (name: string): string | undefined => /^(.+?)\.[^.]+\.\d+\.log$/.exec(name)?.[1];
 
 /** A log file written within this long is treated as open by a live process. */
-export const LIVE_MS = 10 * 60 * 1000;
+const LIVE_MS = 10 * 60 * 1000;
 
 /**
  * The files to delete: older than `maxAge`, then past `maxFiles` per component (oldest first), then oldest first until the
@@ -244,10 +244,10 @@ export interface LoggerDeps {
 }
 
 /** How long lines wait in memory before one append. */
-export const FLUSH_MS = 200;
+const FLUSH_MS = 200;
 
 /** A buffer past this many bytes is written at once. */
-export const FLUSH_BYTES = 64 * 1024;
+const FLUSH_BYTES = 64 * 1024;
 
 /** Lines held when appends keep failing; the oldest are dropped past it. */
 const MAX_PENDING_BYTES = 1024 * 1024;

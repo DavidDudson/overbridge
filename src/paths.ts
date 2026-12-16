@@ -11,11 +11,6 @@ export const packageRoot = () => fileURLToPath(new URL("..", import.meta.url)).r
 let quietLegacy = false;
 const warned = new Set<string>();
 
-/** Silence legacy-env warnings, for the guard hook that runs on every tool call. */
-export const silenceLegacyWarnings = () => {
-  quietLegacy = true;
-};
-
 /** `OVERBRIDGE_<name>`, falling back to the pre-rename `WS_<name>` with a one-time warning. */
 export function envVar(name: "ROOT" | "NAME" | "SELF" | "SESSION"): string | undefined {
   const current = process.env[`OVERBRIDGE_${name}`];

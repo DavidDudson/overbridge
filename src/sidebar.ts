@@ -77,7 +77,7 @@ import { pendingProposals } from "./change-proposal-store";
 import { proposalsText } from "./change-proposal";
 
 // the keys keep their old public path
-export { ARTIFACTS_KEY, DIGIT_MS, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, GROUP_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, REVIEW_KEY, SORT_KEY } from "./sidebar-keys";
+export { GROUP_KEY, KILL_KEY, PERF_KEY, PERF_TAB } from "./sidebar-keys";
 
 /**
  * The vertical tab sidebar. Every tab runs its own copy, which marks its own tab as current.
@@ -178,9 +178,9 @@ export interface Entry {
   group?: string;
 }
 
-export { cardLabel, sidebarLabel, stripConventional } from "./top";
+export { sidebarLabel, stripConventional } from "./top";
 
-export { currentTab, tabOrder };
+export { currentTab };
 
 const entryFor = (tab: string, section: Section, label: string, badge?: TabBadge): Entry => {
   const detail = readAgentDetail(tab);
@@ -480,7 +480,7 @@ export function entries(order: string[] = tabOrder(), state: State = readState()
 }
 
 /** The workspaces with a card, in the order the sidebar lists them (and numbers them): the main list, review environments, then watched ones. */
-export function workspaceOrder(order: string[], state: State): { ws: string; section: Section }[] {
+function workspaceOrder(order: string[], state: State): { ws: string; section: Section }[] {
   const workspaces = state.workspaces;
   const names = Object.keys(workspaces).filter((ws) => !hiddenByRemoval(workspaces, ws) && !isIced(workspaces, ws)).sort(naturalSort);
 
@@ -687,8 +687,8 @@ export function clampScroll(offset: number, heights: number[], rows: number): nu
 }
 
 /** Rows above the workspace list (top border) and below it (divider, two limit rows, bottom border). */
-export const CHROME_TOP = 1;
-export const CHROME_BOTTOM = 4;
+const CHROME_TOP = 1;
+const CHROME_BOTTOM = 4;
 
 /** Longest a title may wrap to. */
 const MAX_TITLE_ROWS = 3;
@@ -952,15 +952,15 @@ const groupHeader = (glyph: string, name: string, inner: number): string => {
   return dim(fit(head + "─".repeat(Math.max(0, inner - textWidth(head))), inner));
 };
 
-export const laneHeader = (lane: Lane, inner: number): string => groupHeader(LANE_GLYPH[lane], lane, inner);
+const laneHeader = (lane: Lane, inner: number): string => groupHeader(LANE_GLYPH[lane], lane, inner);
 
 /** The glyph of a decorator group's header. */
 const DECOR_GROUP_GLYPH = "▸";
 
 /** The header row above the first card of `e`'s heading: its decorator group, else its lane. */
-export const headerFor = (e: Entry, inner: number): string => (e.group !== undefined ? groupHeader(DECOR_GROUP_GLYPH, e.group, inner) : laneHeader(laneOf(e)!, inner));
+const headerFor = (e: Entry, inner: number): string => (e.group !== undefined ? groupHeader(DECOR_GROUP_GLYPH, e.group, inner) : laneHeader(laneOf(e)!, inner));
 
-export const FINISHED_TITLE = "recently finished";
+const FINISHED_TITLE = "recently finished";
 
 const FINISHED_GLYPH = "✓";
 
@@ -1015,7 +1015,7 @@ function expandedLines(e: Entry, workspaceIndex: number, selected: boolean, inne
 }
 
 /** What leads a status row: the priority icon under the agent glyph, else blanks as wide as the title's lead. */
-export function statusIndent(e: Pick<Entry, "glyph" | "priorityIcon">): string {
+function statusIndent(e: Pick<Entry, "glyph" | "priorityIcon">): string {
   const width = 3 + textWidth(e.glyph) + 1;
 
   if (!e.priorityIcon) {
@@ -1204,7 +1204,7 @@ interface Segment {
 }
 
 /** The first line of a fault, cut to `FAULT_SHORT_COLS`. */
-export const shortFault = (fault: string): string => fit(`✗ ${fault.split("\n")[0]!.trim()}`, FAULT_SHORT_COLS).trimEnd();
+const shortFault = (fault: string): string => fit(`✗ ${fault.split("\n")[0]!.trim()}`, FAULT_SHORT_COLS).trimEnd();
 
 /** The counters of the Orchestrator's card: `2 watching · 1 need you`; undefined when both are zero. */
 const countsText = (c: NonNullable<Entry["counts"]>): string | undefined => {
@@ -1217,7 +1217,7 @@ const countsText = (c: NonNullable<Entry["counts"]>): string | undefined => {
  * An orchestration card's inline status, highest priority first: the fault, the agent's state with its elapsed time,
  * the tab's badge, the counters, the last turn. A fault replaces the rest, which a broken card cannot vouch for.
  */
-export function inlineSegments(e: Entry): Segment[] {
+function inlineSegments(e: Entry): Segment[] {
   if (e.fault) return [{ text: shortFault(e.fault), color: FAULT_COLOR }];
 
   const status = e.state ? stateText(e) : undefined;
@@ -1234,7 +1234,7 @@ export function inlineSegments(e: Entry): Segment[] {
 }
 
 /** The segments that fit `room` columns, in priority order; one that does not fit is skipped. Only the first is ever cut to fit, and only when at least `MIN_CUT_COLS` remain. */
-export function fitSegments(segments: Segment[], room: number): Segment[] {
+function fitSegments(segments: Segment[], room: number): Segment[] {
   const kept: Segment[] = [];
   let used = 0;
 
@@ -1514,7 +1514,7 @@ export function footerToDraw(footer: Footer, inputFault: string | undefined, pol
 
 export const EMPTY_PROMPT: PromptFooter = { kind: FooterKind.Prompt, prompt: { text: "" } };
 
-export const promptLabel = (p: Prompt) => (p.binding !== undefined ? `${p.label ?? p.binding}: ` : p.id === undefined ? "new ws: " : `repo for ${p.id}: `);
+const promptLabel = (p: Prompt) => (p.binding !== undefined ? `${p.label ?? p.binding}: ` : p.id === undefined ? "new ws: " : `repo for ${p.id}: `);
 
 /** The footer's rows: none when idle, else its one row. */
 export const footerRows = (footer: Footer, inner: number): string[] => (footer.kind === FooterKind.Idle ? [] : [footerRow(footer, inner)]);
@@ -1572,7 +1572,7 @@ export function parseStart(p: Prompt, holds: readonly string[]): StartPlan {
 }
 
 /** The last non-empty stderr line without the CLI's `overbridge: ` prefix, else a line naming the command. */
-export function startError(repo: string, id: string, result: Finished): string {
+function startError(repo: string, id: string, result: Finished): string {
   return childError(`overbridge start ${repo} ${id}`, result);
 }
 
