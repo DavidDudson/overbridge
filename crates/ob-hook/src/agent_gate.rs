@@ -108,7 +108,7 @@ pub fn verdict(input: &Input) -> Verdict {
 
 /// Whether the verdict can depend on the CPU: with the gate off or nothing running it always starts, and with every slot taken it never does.
 #[must_use]
-pub fn needs_cpu(running: u32, reserved: u32, settings: &Settings) -> bool {
+pub const fn needs_cpu(running: u32, reserved: u32, settings: &Settings) -> bool {
     let active = running.saturating_add(reserved);
 
     settings.enabled && active > 0 && active < settings.max_running

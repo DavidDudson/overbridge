@@ -1102,10 +1102,10 @@ fn pre_commit(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     let run = pred.string(pre, "run", "pre-commit", false);
     let skips = skip.and_then(Value::as_bool).unwrap_or(true);
 
-    config["preCommit"] = match run {
-        None => json!({ "skip": skips }),
-        Some(run) => json!({ "skip": skips, "run": run }),
-    };
+    config["preCommit"] = run.map_or_else(
+        || json!({ "skip": skips }),
+        |run| json!({ "skip": skips, "run": run }),
+    );
 }
 
 fn parse_ide(pred: &mut Problems, raw: Option<&Value>) -> Option<Obj> {

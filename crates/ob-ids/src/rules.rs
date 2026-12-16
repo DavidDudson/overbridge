@@ -6,7 +6,7 @@ const NAME_MAX: usize = 100;
 const BRANCH_MAX: usize = 255;
 const SESSION_MAX: usize = 128;
 
-fn bounded(kind: &'static str, text: &str, max: usize) -> Result<(), IdError> {
+const fn bounded(kind: &'static str, text: &str, max: usize) -> Result<(), IdError> {
     if text.is_empty() {
         Err(IdError::Empty { kind })
     } else if text.len() > max {
@@ -78,7 +78,7 @@ pub(crate) fn branch(kind: &'static str, text: String) -> Result<String, IdError
 }
 
 /// A GitHub issue or PR number: one or more.
-pub(crate) fn number(kind: &'static str, value: u64) -> Result<u64, IdError> {
+pub(crate) const fn number(kind: &'static str, value: u64) -> Result<u64, IdError> {
     if value == 0 {
         Err(IdError::Zero { kind })
     } else {

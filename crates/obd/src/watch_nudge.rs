@@ -82,7 +82,7 @@ fn iso_ms(ms: u64) -> String {
     iso(ms as f64)
 }
 
-fn same(left: &str, right: &str) -> bool {
+const fn same(left: &str, right: &str) -> bool {
     left.eq_ignore_ascii_case(right)
 }
 
@@ -109,10 +109,10 @@ fn units_of(port: &impl WatchPort, state: &State) -> Vec<Unit> {
             let layers = branch
                 .and_then(|right| port.stack_layers(repo, right))
                 .filter(|line| !line.is_empty());
-            let prs: Vec<u64> = match layers {
-                Some(layers) => layers.iter().filter_map(|line| line.pr).collect(),
-                None => entry.pr.into_iter().collect(),
-            };
+            let prs: Vec<u64> = layers.map_or_else(
+                || entry.pr.into_iter().collect(),
+                |layers| layers.iter().filter_map(|line| line.pr).collect(),
+            );
             if let Some(bottom) = prs.first() {
                 units.push(Unit {
                     ws: ws.clone(),

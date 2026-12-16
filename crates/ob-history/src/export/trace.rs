@@ -2,7 +2,7 @@
 
 use super::*;
 
-fn wait_kind(key_x: WaitKind) -> &'static str {
+const fn wait_kind(key_x: WaitKind) -> &'static str {
     match key_x {
         WaitKind::Permission => "blocked_permission",
         WaitKind::Question => "blocked_question",
@@ -399,12 +399,13 @@ fn extras_of<'a>(
     };
     let mut extra: Extras<'a> = Vec::new();
     let mut bucket = |key_x: String| -> usize {
-        if let Some(idx) = extra.iter().position(|(string, _, _)| *string == key_x) {
-            idx
-        } else {
-            extra.push((key_x, Vec::new(), Vec::new()));
-            extra.len() - 1
-        }
+        extra
+            .iter()
+            .position(|(string, _, _)| *string == key_x)
+            .unwrap_or_else(|| {
+                extra.push((key_x, Vec::new(), Vec::new()));
+                extra.len() - 1
+            })
     };
     let place_c: Vec<(usize, &'a CompactionRow)> = compactions
         .iter()

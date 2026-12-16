@@ -214,19 +214,21 @@ fn git(args: &[&str], limit: Duration) -> Result<String, Failed> {
 
 /// The repo's default branch: the one named, else the bare clone's HEAD.
 fn default_branch(bare: &Path, named: Option<&str>) -> Result<String, Failed> {
-    match named {
-        Some(second) => Ok(second.to_owned()),
-        None => git(
-            &[
-                "-C",
-                &bare.display().to_string(),
-                "symbolic-ref",
-                "--short",
-                "HEAD",
-            ],
-            GIT_LIMIT,
-        ),
-    }
+    named.map_or_else(
+        || {
+            git(
+                &[
+                    "-C",
+                    &bare.display().to_string(),
+                    "symbolic-ref",
+                    "--short",
+                    "HEAD",
+                ],
+                GIT_LIMIT,
+            )
+        },
+        |second| Ok(second.to_owned()),
+    )
 }
 
 /// Clone `url` as a bare repo with a normal remote-tracking refspec; a no-op when it is there.

@@ -338,24 +338,27 @@ pub(crate) fn limit_summary(limits: &Value) -> String {
     }
     let parts: Vec<String> = WINDOWS
         .iter()
-        .map(
-            |(key, name, _)| match limits.get(key).filter(|value| !value.is_null()) {
-                Some(string) => {
-                    let burn = string
-                        .get("burnPerHour")
-                        .and_then(Value::as_f64)
-                        .map_or_else(String::new, |second| {
-                            format!(", {}%/h", to_fixed(second, 1))
-                        });
-                    format!(
-                        "{name} {} (peak {}{burn})",
-                        percent(field(child(string, "last"), "pct")),
-                        percent(field(child(string, "pct"), "max"))
-                    )
-                }
-                None => format!("{name} –"),
-            },
-        )
+        .map(|(key, name, _)| {
+            limits
+                .get(key)
+                .filter(|value| !value.is_null())
+                .map_or_else(
+                    || format!("{name} –"),
+                    |string| {
+                        let burn = string
+                            .get("burnPerHour")
+                            .and_then(Value::as_f64)
+                            .map_or_else(String::new, |second| {
+                                format!(", {}%/h", to_fixed(second, 1))
+                            });
+                        format!(
+                            "{name} {} (peak {}{burn})",
+                            percent(field(child(string, "last"), "pct")),
+                            percent(field(child(string, "pct"), "max"))
+                        )
+                    },
+                )
+        })
         .collect();
     format!("limits  {}", parts.join("; "))
 }

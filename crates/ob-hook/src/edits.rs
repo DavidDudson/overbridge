@@ -72,10 +72,10 @@ fn patch_text(rel: &str, created: bool, hunks: &[Value], content: Option<&str>) 
 
 /// `path` relative to `base` the way `path.relative` gives it when `path` is inside; else `path` without its leading slashes.
 fn relative_or_stripped(base: &Path, path: &Path) -> String {
-    match path.strip_prefix(base) {
-        Ok(rel) => rel.to_string_lossy().into_owned(),
-        Err(_) => path.to_string_lossy().trim_start_matches('/').to_owned(),
-    }
+    path.strip_prefix(base).map_or_else(
+        |_| path.to_string_lossy().trim_start_matches('/').to_owned(),
+        |rel| rel.to_string_lossy().into_owned(),
+    )
 }
 
 /// The record for one finished edit call: id, absolute path and its unified diff.

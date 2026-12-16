@@ -39,15 +39,16 @@ fn match_here(path: &[char], text: &[char]) -> bool {
         Some(('*', rest)) if rest.first() == Some(&'*') => {
             let after = rest.get(1..).unwrap_or(&[]);
 
-            if let Some(after_slash) = after.strip_prefix(&['/']) {
-                // `**/` matches any number of directories, none included
-                (0..=text.len()).any(|idx| {
-                    (idx == 0 || text.get(idx - 1) == Some(&'/'))
-                        && match_here(after_slash, text.get(idx..).unwrap_or(&[]))
-                })
-            } else {
-                (0..=text.len()).any(|idx| match_here(after, text.get(idx..).unwrap_or(&[])))
-            }
+            after.strip_prefix(&['/']).map_or_else(
+                || (0..=text.len()).any(|idx| match_here(after, text.get(idx..).unwrap_or(&[]))),
+                |after_slash| {
+                    // `**/` matches any number of directories, none included
+                    (0..=text.len()).any(|idx| {
+                        (idx == 0 || text.get(idx - 1) == Some(&'/'))
+                            && match_here(after_slash, text.get(idx..).unwrap_or(&[]))
+                    })
+                },
+            )
         }
         Some(('*', rest)) => {
             let segment = text.iter().take_while(|ch| **ch != '/').count();

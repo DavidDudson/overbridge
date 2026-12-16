@@ -37,7 +37,7 @@ pub fn by_pid_of(procs: &[ProcInfo]) -> ByPid<'_> {
     procs.iter().map(|proc| (proc.pid, proc)).collect()
 }
 
-fn is_word(ch: char) -> bool {
+const fn is_word(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || ch == '_'
 }
 

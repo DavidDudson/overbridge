@@ -87,11 +87,11 @@ impl<Elem> Store<Elem> {
         self.get(key).is_some()
     }
 
-    pub fn len(&self) -> usize {
+    pub const fn len(&self) -> usize {
         self.0.len()
     }
 
-    pub fn is_empty(&self) -> bool {
+    pub const fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
@@ -637,7 +637,7 @@ pub(crate) mod glob {
             Some(out)
         }
 
-        fn closes(ch: char, depth: usize) -> bool {
+        const fn closes(ch: char, depth: usize) -> bool {
             depth > 0 && matches!(ch, ',' | '}')
         }
 

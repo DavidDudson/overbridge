@@ -260,7 +260,7 @@ pub fn str_list(value: Option<&Value>) -> Result<Vec<String>, Fail> {
 /// # Errors
 ///
 /// Returns [`Fail::Unsupported`] when the value is another type.
-pub fn opt_obj(value: Option<&Value>) -> Result<Option<&Map<String, Value>>, Fail> {
+pub const fn opt_obj(value: Option<&Value>) -> Result<Option<&Map<String, Value>>, Fail> {
     match value {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Object(obj)) => Ok(Some(obj)),
@@ -366,10 +366,8 @@ fn in_scope(count: &Value, scope: Scope) -> Result<bool, Fail> {
     if scope != Scope::Unassigned {
         return Ok(true);
     }
-    let unheld = match member(member(Some(count), "assignees")?, "totalCount")? {
-        None => true,
-        Some(value) => value.as_f64() == Some(0.0),
-    };
+    let unheld = member(member(Some(count), "assignees")?, "totalCount")?
+        .is_none_or(|value| value.as_f64() == Some(0.0));
     let on_board = match member(Some(count), "projectItems")? {
         None => false,
         Some(items) => match items.get("nodes") {
@@ -516,17 +514,16 @@ fn github_login(ctx: &Ctx<'_>) -> Result<String, Fail> {
                 .filter(|string| !string.is_empty())
         });
 
-    match found.filter(|string| !string.is_empty()) {
-        Some(me) => Ok(me),
-        None => Err(Fail::Failed(format!(
+    found.filter(|string| !string.is_empty()).ok_or_else(|| {
+        Fail::Failed(format!(
             "github: cannot tell who is signed in: gh api user failed: {}",
             if failure.is_empty() {
                 "gh printed nothing"
             } else {
                 &failure
             }
-        ))),
-    }
+        ))
+    })
 }
 
 /// `githubRows`: open issues of `slug` as work rows of `repo`.
@@ -630,7 +627,7 @@ pub fn parse_project(
 }
 
 /// `[\w.-]`.
-pub fn is_word_char(ch: char) -> bool {
+pub const fn is_word_char(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '-')
 }
 
@@ -727,12 +724,10 @@ fn rows_from_project(
         }
         let item_status = opt_str(item.get("status"))?;
         let status = status_from_column(item_status.as_deref(), columns);
-        let skip = match &want {
-            Some(want) => {
-                !want.contains(&js_trim(item_status.as_deref().unwrap_or("")).to_lowercase())
-            }
-            None => status == "done",
-        };
+        let skip = want.as_ref().map_or_else(
+            || status == "done",
+            |want| !want.contains(&js_trim(item_status.as_deref().unwrap_or("")).to_lowercase()),
+        );
 
         if skip {
             continue;

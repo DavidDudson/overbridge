@@ -39,7 +39,7 @@ pub fn system_clock_ms() -> i64 {
         })
 }
 
-fn is_js_whitespace(ch: char) -> bool {
+const fn is_js_whitespace(ch: char) -> bool {
     ch == '\u{feff}' || (ch.is_whitespace() && ch != '\u{85}')
 }
 
@@ -254,10 +254,10 @@ pub fn group_alive(pgid: i64) -> bool {
     let Some(leader) = group_pid(pgid) else {
         return false;
     };
-    match group_members(leader.as_raw_nonzero().get()) {
-        Some(members) => !members.is_empty(),
-        None => test_kill_process_group(leader).is_ok(),
-    }
+    group_members(leader.as_raw_nonzero().get()).map_or_else(
+        || test_kill_process_group(leader).is_ok(),
+        |members| !members.is_empty(),
+    )
 }
 
 /// Total CPU seconds used so far by the live processes of group `pgid`.

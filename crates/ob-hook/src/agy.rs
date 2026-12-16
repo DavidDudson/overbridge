@@ -243,13 +243,19 @@ fn script_call(name: &str, args: &Value, base: Option<&str>) -> ToolCall {
 /// agy's tool call as the Claude tool the guard knows. A shell or file tool whose command or path is not where overbridge expects it is unreadable (denied).
 fn claude_tool(name: &str, args: &Value, base: Option<&str>) -> ToolCall {
     if name == SHELL_TOOL {
-        return match str_field(args, "CommandLine").filter(|dir| !dir.is_empty()) {
-            Some(command) => bash_call(command, str_field(args, "Cwd"), base, None),
-            None => unreadable(
-                name,
-                &format!("agy's {name} call has no CommandLine, so overbridge cannot check it"),
-            ),
-        };
+        return str_field(args, "CommandLine")
+            .filter(|dir| !dir.is_empty())
+            .map_or_else(
+                || {
+                    unreadable(
+                        name,
+                        &format!(
+                            "agy's {name} call has no CommandLine, so overbridge cannot check it"
+                        ),
+                    )
+                },
+                |command| bash_call(command, str_field(args, "Cwd"), base, None),
+            );
     }
 
     if name == SCRIPT_TOOL {

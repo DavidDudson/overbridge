@@ -905,7 +905,7 @@ struct Run {
 
 impl Run {
     /// Take one of the tick's respawns when `needed`; false once they are spent.
-    fn spend_respawn(&mut self, needed: bool) -> bool {
+    const fn spend_respawn(&mut self, needed: bool) -> bool {
         if !needed {
             return true;
         }

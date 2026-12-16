@@ -56,7 +56,7 @@ pub const fn seconds_to_ms(seconds: u64) -> i64 {
     (seconds as i64).saturating_mul(1_000)
 }
 
-pub fn is_stalled(sample: CpuSample, now_ms: i64, stall_seconds: u64) -> bool {
+pub const fn is_stalled(sample: CpuSample, now_ms: i64, stall_seconds: u64) -> bool {
     now_ms - sample.since_ms >= seconds_to_ms(stall_seconds)
 }
 

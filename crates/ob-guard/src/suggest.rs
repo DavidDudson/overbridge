@@ -51,17 +51,18 @@ fn flag_values(args: &[String], flag: &Regex) -> Option<Vec<String>> {
         .filter_map(|(idx, word)| {
             let found = flag.find(word)?;
 
-            Some(if let Some(value) = group(&found, word, 1) {
-                vec![value.to_owned()]
-            } else {
-                let rest = args.get(idx + 1..).unwrap_or_default();
-                let end = rest
-                    .iter()
-                    .position(|elem| elem.starts_with('-'))
-                    .unwrap_or(rest.len());
+            Some(group(&found, word, 1).map_or_else(
+                || {
+                    let rest = args.get(idx + 1..).unwrap_or_default();
+                    let end = rest
+                        .iter()
+                        .position(|elem| elem.starts_with('-'))
+                        .unwrap_or(rest.len());
 
-                rest.iter().take(end).cloned().collect()
-            })
+                    rest.iter().take(end).cloned().collect()
+                },
+                |value| vec![value.to_owned()],
+            ))
         })
         .collect();
 

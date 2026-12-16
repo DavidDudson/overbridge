@@ -5,7 +5,7 @@ use crate::args::{self, Parsed};
 /// `DEFAULT_TAIL` of `src/check-output.ts`.
 const DEFAULT_TAIL: usize = 40;
 
-fn is_js_space(ch: char) -> bool {
+const fn is_js_space(ch: char) -> bool {
     ch == '\u{feff}' || (ch.is_whitespace() && ch != '\u{85}')
 }
 

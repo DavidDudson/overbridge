@@ -361,9 +361,13 @@ impl<Transport: GraphQl> GhBulk<Transport> {
     /// The counters.
     #[must_use]
     pub fn stats(&self) -> GhBulkStats {
-        let state = self.lock();
-        let mut out = state.counters;
-        out.entries = state.held.len();
+        let mut out = {
+            let state = self.lock();
+            GhBulkStats {
+                entries: state.held.len(),
+                ..state.counters
+            }
+        };
         if let Some((left, reset)) = self.shared.gate.points() {
             out.remaining = Some(left);
             out.reset_at_ms = Some(reset);
@@ -407,10 +411,11 @@ impl<Transport: GraphQl> GhBulk<Transport> {
 
     /// Note an item another read already fetched (the claimed-PR batch), so a read of it costs no call.
     pub fn seed(&self, item: GhItem) {
+        let (repo, number) = (item.repo.clone(), item.number);
         let mut state = self.lock();
         state.counters.seeded += 1;
-        let (repo, number) = (item.repo.clone(), item.number);
         self.put(&mut state, &repo, number, Some(item));
+        drop(state);
     }
 
     /// Drop what a write may have changed: `numbers` are forgotten, and with none every open PR's live state is marked
@@ -440,6 +445,8 @@ impl<Transport: GraphQl> GhBulk<Transport> {
                 touched += 1;
             }
         }
+        drop(state);
+
         touched
     }
 
@@ -665,6 +672,8 @@ impl<Transport: GraphQl> GhBulk<Transport> {
                     self.put(&mut state, &index.repo, index.number, Some(index.clone()));
                 }
                 trim_lists(&mut state.lists);
+                drop(state);
+
                 Ok(ListRead {
                     value,
                     age_ms: 0,
@@ -704,11 +713,11 @@ impl<Transport: GraphQl> GhBulk<Transport> {
 
     /// One GraphQL call for `numbers`, joined with every other miss of the repo that starts within the window.
     async fn fetch_items(&self, repo: &str, numbers: &[u64], forced: bool) -> Result<(), String> {
-        let mut done = {
+        let (mut done, window) = {
             let mut state = self.lock();
-            if let Some(cur) = state.pending.get_mut(repo) {
+            let joined = if let Some(cur) = state.pending.get_mut(repo) {
                 cur.numbers.extend(numbers.iter().copied());
-                cur.done.clone()
+                (cur.done.clone(), None)
             } else {
                 let (tx, rx) = watch::channel(None);
                 state.pending.insert(
@@ -718,14 +727,19 @@ impl<Transport: GraphQl> GhBulk<Transport> {
                         done: rx.clone(),
                     },
                 );
-                self.spawn_window(repo.to_owned(), forced, tx);
-                rx
-            }
+                (rx, Some(tx))
+            };
+            drop(state);
+
+            joined
         };
-        match done.wait_for(Option::is_some).await {
-            Ok(value) => value.clone().unwrap_or(Ok(())),
-            Err(_) => Err("GitHub read was dropped".into()),
+        if let Some(tx) = window {
+            self.spawn_window(repo.to_owned(), forced, tx);
         }
+        done.wait_for(Option::is_some).await.map_or_else(
+            |_| Err("GitHub read was dropped".into()),
+            |value| value.clone().unwrap_or(Ok(())),
+        )
     }
 
     async fn run_items(&self, repo: &str, all: &[u64], forced: bool) -> Result<(), String> {
@@ -742,6 +756,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
             for (number, item) in parsed.value {
                 self.put(&mut state, repo, number, item);
             }
+            drop(state);
         }
         Ok(())
     }

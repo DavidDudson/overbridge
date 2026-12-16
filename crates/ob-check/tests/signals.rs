@@ -86,12 +86,11 @@ mod scenarios {
     /// The exit code of `child`, which must end within the wait: a run that is not killed would sleep for 30 seconds.
     fn exit_code(child: &mut Child) -> Option<i32> {
         let mut code = None;
-        wait_for(|| match child.try_wait().unwrap() {
-            Some(status) => {
+        wait_for(|| {
+            child.try_wait().unwrap().is_some_and(|status| {
                 code = status.code();
                 true
-            }
-            None => false,
+            })
         });
 
         code

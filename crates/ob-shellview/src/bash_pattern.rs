@@ -864,17 +864,19 @@ pub fn failure_class(error: &str, interrupted: bool) -> String {
         .find(error)
         .and_then(|found| group(&found, error, 1));
 
-    let class = match check {
-        Some(kind) => format!("check {kind}"),
-        None => FAIL_CLASSES
-            .iter()
-            .find(|(regex, _)| is_match(regex, error))
-            .map_or("other", |(_, ch)| ch)
-            .to_owned(),
-    };
+    let class = check.map_or_else(
+        || {
+            FAIL_CLASSES
+                .iter()
+                .find(|(regex, _)| is_match(regex, error))
+                .map_or("other", |(_, ch)| ch)
+                .to_owned()
+        },
+        |kind| format!("check {kind}"),
+    );
 
-    match code {
-        Some(ch) => format!("exit {ch}: {class}"),
-        None => format!("error: {class}"),
-    }
+    code.map_or_else(
+        || format!("error: {class}"),
+        |ch| format!("exit {ch}: {class}"),
+    )
 }

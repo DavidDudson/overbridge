@@ -56,8 +56,10 @@ pub fn run(env: &Env, git: &dyn Git, home: Option<&str>, args: &[&str]) -> Optio
 /// `~` and `~/x` against `home`, an absolute dir as it is, any other against the root.
 fn expand(root: &Path, dir: &str, home: &str) -> PathBuf {
     if let Some(rest) = dir.strip_prefix("~/") {
-        normalize(&Path::new(home).join(rest))
-    } else if dir == "~" {
+        return normalize(&Path::new(home).join(rest));
+    }
+
+    if dir == "~" {
         normalize(Path::new(home))
     } else if Path::new(dir).is_absolute() {
         PathBuf::from(dir)

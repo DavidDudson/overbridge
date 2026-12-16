@@ -202,7 +202,12 @@ pub fn judge_notifs(
 
 /// May the cached rows stand: the feed is quiet, and a real probe ran within `reconcile_ms`.
 #[must_use]
-pub fn is_quiet(answer: &NotifAnswer, state: &NotifState, now: u64, reconcile_ms: u64) -> bool {
+pub const fn is_quiet(
+    answer: &NotifAnswer,
+    state: &NotifState,
+    now: u64,
+    reconcile_ms: u64,
+) -> bool {
     matches!(answer, NotifAnswer::Unchanged(_)) && now.saturating_sub(state.real_at) < reconcile_ms
 }
 

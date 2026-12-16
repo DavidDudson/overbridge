@@ -430,20 +430,22 @@ fn git_reason(args: &[String]) -> Option<String> {
 
 fn gh_api_reason(args: &[String]) -> Option<String> {
     let method_at = args.iter().position(|arg| arg == "-X" || arg == "--method");
-    let method = match method_at {
-        Some(idx) => args.get(idx + 1).cloned(),
-        None => args.iter().find_map(|arg| {
-            METHOD_EQ
-                .find(arg)
-                .and_then(|matched| {
-                    matched
-                        .group(1)
-                        .and_then(|rest| arg.get(rest))
-                        .map(str::to_owned)
-                })
-                .filter(|sub_arg| !sub_arg.is_empty())
-        }),
-    };
+    let method = method_at.map_or_else(
+        || {
+            args.iter().find_map(|arg| {
+                METHOD_EQ
+                    .find(arg)
+                    .and_then(|matched| {
+                        matched
+                            .group(1)
+                            .and_then(|rest| arg.get(rest))
+                            .map(str::to_owned)
+                    })
+                    .filter(|sub_arg| !sub_arg.is_empty())
+            })
+        },
+        |idx| args.get(idx + 1).cloned(),
+    );
 
     if let Some(matched) = method.filter(|matched| !matched.eq_ignore_ascii_case("GET")) {
         return Some(blocked(&format!("`gh api --method {matched}`")));

@@ -57,24 +57,25 @@ fn tallies<'a>(records: &[&'a Record]) -> Vec<Tally<'a>> {
     for record in records {
         let Record::Check(ch) = *record else { continue };
         let Some(nx) = &ch.nx else { continue };
-        let at = if let Some(idx) = out.iter().position(|item| item.command == ch.command) {
-            idx
-        } else {
-            out.push(Tally {
-                command: &ch.command,
-                runs: 0.0,
-                hit: 0.0,
-                miss: 0.0,
-                replay: 0.0,
-                run_ms: 0.0,
-                startup_total_ms: 0.0,
-                startups: 0.0,
-                on: 0.0,
-                off: 0.0,
-                unknown: 0.0,
+        let at = out
+            .iter()
+            .position(|item| item.command == ch.command)
+            .unwrap_or_else(|| {
+                out.push(Tally {
+                    command: &ch.command,
+                    runs: 0.0,
+                    hit: 0.0,
+                    miss: 0.0,
+                    replay: 0.0,
+                    run_ms: 0.0,
+                    startup_total_ms: 0.0,
+                    startups: 0.0,
+                    on: 0.0,
+                    off: 0.0,
+                    unknown: 0.0,
+                });
+                out.len().saturating_sub(1)
             });
-            out.len().saturating_sub(1)
-        };
         let Some(item) = out.get_mut(at) else {
             continue;
         };

@@ -66,7 +66,7 @@ pub fn mention_variables(urls: &[String]) -> Value {
     )
 }
 
-fn is_word(ch: char) -> bool {
+const fn is_word(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || ch == '_'
 }
 

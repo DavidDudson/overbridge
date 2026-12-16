@@ -181,10 +181,10 @@ impl Client {
             timeout: Some(opts.timeout.unwrap_or(DEFAULT_TIMEOUT)),
             body: None,
         };
-        let reply = match &opts.sock {
-            Some(sock) => self.call_on(sock, "POST", &path, &call),
-            None => self.call("POST", &path, &call),
-        };
+        let reply = opts.sock.as_ref().map_or_else(
+            || self.call("POST", &path, &call),
+            |sock| self.call_on(sock, "POST", &path, &call),
+        );
         if reply.is_none() && opts.start {
             let _started = self.start_server(spawn, SystemTime::now());
         }

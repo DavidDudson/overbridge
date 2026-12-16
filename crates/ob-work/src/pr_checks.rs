@@ -75,7 +75,7 @@ pub(crate) struct Printed {
 }
 
 impl Printed {
-    fn gh() -> Self {
+    const fn gh() -> Self {
         Self {
             code: 0,
             out: String::new(),
@@ -315,27 +315,31 @@ fn resolve(env: &Env, git: &dyn Git, flags: &Flags) -> Result<Target, Refusal> {
         })
         .collect();
     let [(name, branch, claimed)] = candidates.as_slice() else {
-        return Err(Refusal::new(match &flags.repo {
-            None => format!(
-                "{ws} has {} candidate repos; name one: overbridge pr checks <repo>",
-                candidates.len()
-            ),
-            Some(repo) => format!("{repo} is not in {ws}"),
-        }));
+        return Err(Refusal::new(flags.repo.as_ref().map_or_else(
+            || {
+                format!(
+                    "{ws} has {} candidate repos; name one: overbridge pr checks <repo>",
+                    candidates.len()
+                )
+            },
+            |repo| format!("{repo} is not in {ws}"),
+        )));
     };
-    let pr = match &flags.pr {
-        None => *claimed,
-        Some(text) => text.parse::<u64>().ok(),
-    }
-    .filter(|number| *number > 0)
-    .ok_or_else(|| {
-        Refusal::new(match &flags.pr {
-            None => format!(
-                "{ws}/{name} has no PR recorded; run overbridge pr {name}, or pass --pr <number>"
-            ),
-            Some(text) => format!("--pr takes a PR number, not '{text}'"),
-        })
-    })?;
+    let pr = flags
+        .pr
+        .as_ref()
+        .map_or(*claimed, |text| text.parse::<u64>().ok())
+        .filter(|number| *number > 0)
+        .ok_or_else(|| {
+            Refusal::new(flags.pr.as_ref().map_or_else(
+                || {
+                    format!(
+                        "{ws}/{name} has no PR recorded; run overbridge pr {name}, or pass --pr <number>"
+                    )
+                },
+                |text| format!("--pr takes a PR number, not '{text}'"),
+            ))
+        })?;
     let dir = env.root.join(ws).join(name);
     let slug = slug_of_dir(&dir)
         .ok_or_else(|| Refusal::new(format!("{name}'s origin is not a GitHub repo")))?;

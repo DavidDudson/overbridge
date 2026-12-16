@@ -173,10 +173,9 @@ pub(crate) fn claude_record(input: &Value, at: u64) -> Option<Map<String, Value>
         .filter(|tool| *tool == "Skill")
         .and_then(|_| str_field(tool_input, "skill"))
         .map(|text| cut(text, 80));
-    let label = match command {
-        Some(command) => Some(bash_label(command)).filter(|line| !line.is_empty()),
-        None => skill,
-    };
+    let label = command.map_or(skill, |command| {
+        Some(bash_label(command)).filter(|line| !line.is_empty())
+    });
     let mut record = Map::new();
 
     record.insert("kind".into(), "claude".into());

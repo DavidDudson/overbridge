@@ -100,9 +100,7 @@ pub fn summarize(records: &[&Record]) -> Value {
     let mut repos: Vec<Repo<'_>> = Vec::new();
     let mut index: HashMap<&str, usize> = HashMap::new();
     for rec in checks {
-        let slot = if let Some(idx) = index.get(rec.repo.as_str()) {
-            *idx
-        } else {
+        let slot = index.get(rec.repo.as_str()).copied().unwrap_or_else(|| {
             repos.push(Repo {
                 name: &rec.repo,
                 count: 0.0,
@@ -113,7 +111,7 @@ pub fn summarize(records: &[&Record]) -> Value {
             });
             index.insert(&rec.repo, repos.len() - 1);
             repos.len() - 1
-        };
+        });
         let Some(item) = repos.get_mut(slot) else {
             continue;
         };

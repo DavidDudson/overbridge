@@ -248,7 +248,7 @@ fn streak_after(before: Streak, cpu: f64, mem: f64, config: &ReclaimConfig) -> S
     }
 }
 
-fn reason_of(streak: Streak, config: &ReclaimConfig) -> Option<ReclaimReason> {
+const fn reason_of(streak: Streak, config: &ReclaimConfig) -> Option<ReclaimReason> {
     if streak.cpu >= config.samples {
         Some(ReclaimReason::Cpu)
     } else if streak.mem >= config.samples {

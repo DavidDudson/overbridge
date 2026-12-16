@@ -580,7 +580,7 @@ impl<Deps: PrListDeps> PrListService<Deps> {
                 .as_ref()
                 .filter(|field| !force || field.queued_forced.load(Ordering::SeqCst))
                 .map(|field| field.rx.clone());
-            if let Some(rx) = join {
+            let started = if let Some(rx) = join {
                 (rx, Served::Shared)
             } else if !force && cached && age < PRLIST_TTL_MS {
                 return Ok((Served::Hit, None));
@@ -591,19 +591,20 @@ impl<Deps: PrListDeps> PrListService<Deps> {
                 let (tx, rx) = watch::channel(None);
                 self.launch(&mut state, Launch { kind, force, now }, tx);
                 (rx, Served::Fresh)
-            }
+            };
+            drop(state);
+
+            started
         };
-        let got = match rx.wait_for(Option::is_some).await {
-            Ok(value) => value.clone().unwrap_or_else(|| Err("read dropped".into())),
-            Err(_) => Err("read dropped".into()),
-        };
+        let got = rx
+            .wait_for(Option::is_some)
+            .await
+            .ok()
+            .and_then(|value| value.clone())
+            .unwrap_or_else(|| Err("read dropped".into()));
         match got {
             Ok(_) => Ok((served, None)),
-            Err(why) => {
-                let mut state = self.lock();
-                let err = state.entries.entry(name).or_default();
-                stale_or_err(err, why)
-            }
+            Err(why) => stale_or_err(self.lock().entries.entry(name).or_default(), why),
         }
     }
 
@@ -672,10 +673,11 @@ impl<Deps: PrListDeps> PrListService<Deps> {
         if err.flight.as_ref().is_some_and(|field| field.id == id) {
             err.flight = None;
         }
+        drop(state);
     }
 }
 
-fn stale_or_err(entry: &Entry, why: String) -> Result<(Served, Option<String>), String> {
+const fn stale_or_err(entry: &Entry, why: String) -> Result<(Served, Option<String>), String> {
     if entry.value.is_some() {
         Ok((Served::Stale, Some(why)))
     } else {

@@ -89,7 +89,7 @@ pub fn line_of(node: &impl Spanned) -> usize {
 }
 
 /// `pub`, not `pub(crate)` or private.
-pub fn is_pub(vis: &Visibility) -> bool {
+pub const fn is_pub(vis: &Visibility) -> bool {
     matches!(vis, Visibility::Public(_))
 }
 

@@ -182,10 +182,10 @@ fn array(val: Value) -> Vec<Value> {
 /// One workspace's records, or every workspace's.
 fn read(env: &Env<'_>, ws: Option<&str>) -> anyhow::Result<Vec<(String, Vec<Record>)>> {
     let dir = env.meta.join("history");
-    match ws {
-        Some(ws) => Ok(vec![(ws.to_owned(), store::read_records(&dir, ws, 0.0))]),
-        None => perf::read_all(&dir),
-    }
+    ws.map_or_else(
+        || perf::read_all(&dir),
+        |ws| Ok(vec![(ws.to_owned(), store::read_records(&dir, ws, 0.0))]),
+    )
 }
 
 struct Row {

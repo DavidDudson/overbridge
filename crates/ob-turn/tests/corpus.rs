@@ -38,6 +38,16 @@ fn section(ch: &Value, name: &str) -> Vec<Value> {
         .clone()
 }
 
+fn write_text(op: &Value) -> String {
+    op["text"].as_str().map_or_else(
+        || {
+            format!("{}\n", op["line"].as_str().unwrap())
+                .repeat(op["times"].as_u64().unwrap() as usize)
+        },
+        str::to_owned,
+    )
+}
+
 fn name_of(case: &Value) -> String {
     case["name"].as_str().unwrap_or("?").to_owned()
 }
@@ -220,12 +230,7 @@ fn transcript_offsets_match_typescript() {
         for op in case["ops"].as_array().unwrap() {
             match op["op"].as_str().unwrap() {
                 "write" => {
-                    let text = match op["text"].as_str() {
-                        Some(text) => text.to_owned(),
-                        None => format!("{}\n", op["line"].as_str().unwrap())
-                            .repeat(op["times"].as_u64().unwrap() as usize),
-                    };
-                    fs::write(&file, text).unwrap();
+                    fs::write(&file, write_text(op)).unwrap();
                 }
                 "append" => {
                     use std::io::Write as _;

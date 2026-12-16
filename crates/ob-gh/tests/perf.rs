@@ -13,7 +13,7 @@ use std::time::Instant;
 use common::{issue_node, pr_node, rig_with, world};
 use ob_gh::{GhBulkPolicy, GhRequest, Need, ReadOptions, handle_read, run_gh_request};
 
-fn percentile(sorted: &[u128], percent: usize) -> u128 {
+const fn percentile(sorted: &[u128], percent: usize) -> u128 {
     sorted[(sorted.len() - 1) * percent / 100]
 }
 

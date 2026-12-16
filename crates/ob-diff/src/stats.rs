@@ -112,7 +112,7 @@ fn pct(before: usize, after: usize) -> String {
     )
 }
 
-fn plural(name: usize) -> &'static str {
+const fn plural(name: usize) -> &'static str {
     if name == 1 { "" } else { "s" }
 }
 

@@ -166,7 +166,7 @@ impl Exporter {
     }
 
     #[must_use]
-    pub fn counters(&self) -> &Counters {
+    pub const fn counters(&self) -> &Counters {
         &self.counters
     }
 

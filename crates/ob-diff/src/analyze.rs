@@ -153,7 +153,7 @@ struct HunkCtx<'a> {
 
 impl HunkCtx<'_> {
     /// An added or deleted file: every line is new or gone, so no line-level noise applies.
-    fn whole_file(&self) -> bool {
+    const fn whole_file(&self) -> bool {
         matches!(self.file.status, FileStatus::Added | FileStatus::Deleted)
     }
 }
@@ -197,7 +197,7 @@ struct Block<'a> {
 }
 
 impl Block<'_> {
-    fn paired(&self) -> bool {
+    const fn paired(&self) -> bool {
         !self.removed.is_empty() && !self.added.is_empty()
     }
 }
@@ -735,7 +735,7 @@ fn hide_threaded(files: &mut [AnalyzedFile], all_tokens: &[(At, TokenSet)], keep
     }
 }
 
-fn change_of(part: &mut Part) -> Option<&mut Change> {
+const fn change_of(part: &mut Part) -> Option<&mut Change> {
     if let Part::Change(ch) = part {
         Some(ch)
     } else {

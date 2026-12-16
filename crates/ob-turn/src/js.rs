@@ -127,9 +127,9 @@ pub(crate) fn write_atomic(
     bytes: &[u8],
     mode: Option<u32>,
 ) -> std::io::Result<()> {
-    match mode {
-        Some(mode) => ob_fs::write_atomic_mode(file, bytes, mode),
-        None => ob_fs::write_atomic(file, bytes),
-    }
+    mode.map_or_else(
+        || ob_fs::write_atomic(file, bytes),
+        |mode| ob_fs::write_atomic_mode(file, bytes, mode),
+    )
     .map_err(Into::into)
 }

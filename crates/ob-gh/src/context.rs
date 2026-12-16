@@ -600,7 +600,7 @@ pub struct ContextProbe {
 /// How long a bundle is served when the store knows nothing of the PR to compare with.
 pub const UNPROBED_TTL_MS: u64 = 120_000;
 
-fn older(at: u64, now: u64, max: u64) -> bool {
+const fn older(at: u64, now: u64, max: u64) -> bool {
     now.saturating_sub(at) > max || at.saturating_sub(now) > max
 }
 

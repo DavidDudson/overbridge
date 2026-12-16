@@ -139,13 +139,13 @@ const FAILED_STATES: [&str; 2] = ["FAILURE", "ERROR"];
 
 impl CheckContext {
     fn failed(&self) -> bool {
-        match &self.status {
-            Some(status) => {
+        self.status.as_ref().map_or_else(
+            || FAILED_STATES.contains(&self.state.as_deref().unwrap_or("")),
+            |status| {
                 status == "COMPLETED"
                     && FAILED_CONCLUSIONS.contains(&self.conclusion.as_deref().unwrap_or(""))
-            }
-            None => FAILED_STATES.contains(&self.state.as_deref().unwrap_or("")),
-        }
+            },
+        )
     }
 }
 

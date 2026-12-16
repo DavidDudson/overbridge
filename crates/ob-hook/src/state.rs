@@ -79,10 +79,10 @@ pub(crate) fn agent_file(meta: &Path, ws: &str) -> PathBuf {
 
 /// Whether a notification means Claude is blocked on the user; a Claude too old to send a type is judged by its message.
 pub(crate) fn is_blocking(kind: Option<&str>, message: Option<&str>) -> bool {
-    match kind {
-        Some(kind) => BLOCKING.contains(&kind),
-        None => !message.is_some_and(|text| test(&IDLE_MESSAGE, text)),
-    }
+    kind.map_or_else(
+        || !message.is_some_and(|text| test(&IDLE_MESSAGE, text)),
+        |kind| BLOCKING.contains(&kind),
+    )
 }
 
 /// The state `event` records given the session's current state; `None` leaves the file alone.

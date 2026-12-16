@@ -55,10 +55,8 @@ fn read_head_sha(wt: &Path) -> Option<String> {
     let git_ref = head
         .strip_prefix("ref: ")
         .filter(|rule| !rule.is_empty() && !rule.contains('\n'))?;
-    let common = match std::fs::read_to_string(gitdir.join("commondir")) {
-        Ok(text) => gitdir.join(text.trim()),
-        Err(_) => gitdir.clone(),
-    };
+    let common = std::fs::read_to_string(gitdir.join("commondir"))
+        .map_or_else(|_| gitdir.clone(), |text| gitdir.join(text.trim()));
     let loose = common.join(git_ref);
 
     if loose.exists() {

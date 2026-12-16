@@ -51,6 +51,7 @@ impl Host {
         }
         let session = Session::start(self.backend.as_ref(), spec, size, self.scrollback_cap)?;
         map.insert(id.to_owned(), Arc::clone(&session));
+        drop(map);
 
         Ok(session)
     }
@@ -79,6 +80,7 @@ impl Host {
             Some(session) if session.running() => Err(PtyError::Exists(id.to_owned())),
             Some(_) => {
                 map.remove(id);
+                drop(map);
                 Ok(())
             }
         }

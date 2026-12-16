@@ -106,12 +106,14 @@ fn expected_rows(value: &Value) -> Vec<SideRow> {
         .as_array()
         .into_iter()
         .flatten()
-        .map(|row| match row.get("note").and_then(Value::as_str) {
-            Some(num) => SideRow::Note(num.to_owned()),
-            None => SideRow::Pair {
-                left: side(row.get("left"), "removed"),
-                right: side(row.get("right"), "added"),
-            },
+        .map(|row| {
+            row.get("note").and_then(Value::as_str).map_or_else(
+                || SideRow::Pair {
+                    left: side(row.get("left"), "removed"),
+                    right: side(row.get("right"), "added"),
+                },
+                |num| SideRow::Note(num.to_owned()),
+            )
         })
         .collect()
 }
