@@ -159,22 +159,45 @@ fn work(args: &[std::ffi::OsString]) -> Option<i32> {
         Vec::new(),
         std::time::SystemTime::now(),
     ));
-    let exit = ob_work::run_with(
-        &env,
-        &words,
-        &server,
-        &mut ob_work::Io {
-            now_ms,
-            out: &mut stdout,
-            err: &mut stderr,
-        },
-    );
-    stdout.flush().unwrap_or_default();
+    let mut serve = || {
+        let exit = ob_work::run_with(
+            &env,
+            &words,
+            &server,
+            &mut ob_work::Io {
+                now_ms,
+                out: &mut stdout,
+                err: &mut stderr,
+            },
+        );
 
-    match exit {
-        ob_work::Exit::Code(code) => Some(code),
-        ob_work::Exit::Fallback => None,
-    }
+        match exit {
+            ob_work::Exit::Code(code) => Some(code),
+            ob_work::Exit::Fallback => None,
+        }
+    };
+    // a periodic child records its own job row, as the TypeScript CLI did; a fallback records its own
+    let code = if words == ["silence", "refresh"] {
+        ob_job::timed(
+            &env.meta(),
+            "mention-scan",
+            epoch_ms,
+            |e| {
+                // a closed stderr cannot be reported anywhere
+                writeln!(
+                    std::io::stderr(),
+                    "overbridge: could not record the job: {e}"
+                )
+                .unwrap_or_default();
+            },
+            serve,
+        )
+    } else {
+        serve()
+    };
+    std::io::stdout().flush().unwrap_or_default();
+
+    code
 }
 
 /// The running server, over its socket: a read that finds none is the command's own to answer.
@@ -187,7 +210,9 @@ impl ob_work::Server for Daemon {
                 "POST",
                 path,
                 &obd_client::CallOptions {
-                    timeout: Some(std::time::Duration::from_secs(60)),
+                    timeout: Some(std::time::Duration::from_secs(
+                        if path == "/refresh/silence" { 180 } else { 60 },
+                    )),
                     body: Some(body.to_owned()),
                 },
             )

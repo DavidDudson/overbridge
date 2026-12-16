@@ -1,0 +1,20 @@
+{
+  "at": 1000,
+  "rows": [
+    {
+      "url": "https://github.com/acme/app/pull/3",
+      "group": "team",
+      "seenAt": "2026-12-02T00:00:00.000Z",
+      "updatedAt": "2026-12-02T00:00:00.000Z"
+    },
+    {
+      "url": "https://github.com/acme/app/pull/4",
+      "group": "team",
+      "seenAt": "2026-12-02T00:00:00.000Z"
+    },
+    {
+      "url": "https://github.com/acme/app/pull/5",
+      "group": "direct"
+    }
+  ]
+}

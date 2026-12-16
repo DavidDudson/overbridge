@@ -780,12 +780,6 @@ async function runCommand(argv: string[]): Promise<number> {
       return modsCommand(rest);
     }
 
-    case "silence": {
-      const { silenceCommand } = await import("./silence-cmd");
-      await silenceCommand(rest);
-      break;
-    }
-
     case "top": {
       const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const } });
 
