@@ -2,7 +2,7 @@
 //!
 //! This is a port of `src/project-config.ts`. Values stay JSON (`serde_json::Value`) in the shape the TypeScript
 //! side produces, so a resolved config compares equal with the TS one and `config get` can walk it by key.
-//! `test/fixtures/config-corpus.json` (written by `tools/config-corpus.ts`) holds the TS outcome of every corpus
+//! `test/fixtures/config-corpus.json` (frozen from the TypeScript parser, edited by hand) holds the TS outcome of every corpus
 //! case; `tests/corpus.rs` replays it and requires the same config or the same error text.
 //!
 //! One thing is not judged here: a regular expression the `regex` crate rejects, which the JS engine may accept

@@ -1,4 +1,4 @@
-//! Replays `proto/fixtures/hook/*.json`, recorded from the TypeScript `recordHook` by `tools/proto-fixtures.ts`: for every event this binary
+//! Replays `proto/fixtures/hook/*.json`, frozen from the TypeScript `recordHook` and edited by hand since: for every event this binary
 //! handles, the files it leaves under `.overbridge` must equal what TypeScript left, byte for byte once times and ids are masked.
 //! Every other event must be routed to the TypeScript hook.
 
@@ -34,7 +34,7 @@ fn now_ms() -> u64 {
     .unwrap()
 }
 
-/// `normalize` of `tools/proto-fixtures.ts`: uuids, runs of 12+ digits (times), and ISO times are masked.
+/// The masking the fixtures were recorded with: uuids, runs of 12+ digits (times), and ISO times are masked.
 fn normalize(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::new();
@@ -230,4 +230,42 @@ fn no_recorded_event_runs_typescript() {
         .collect();
 
     assert_eq!(exec, Vec::<String>::new());
+}
+
+#[test]
+fn fixtures_cover_every_hook_event() {
+    let mut recorded: Vec<String> = fixtures()
+        .iter()
+        .map(|(_, c)| c["input"]["hook_event_name"].as_str().unwrap().to_owned())
+        .collect();
+
+    recorded.sort();
+    recorded.dedup();
+
+    let mut want = [
+        "Notification",
+        "PostCompact",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "PreCompact",
+        "PreToolUse",
+        "SessionEnd",
+        "SessionStart",
+        "Stop",
+        "SubagentStart",
+        "SubagentStop",
+        "UserPromptSubmit",
+    ]
+    .map(str::to_owned);
+
+    want.sort();
+
+    assert_eq!(recorded, want);
+
+    for name in &recorded {
+        let event: Result<ob_proto::hook::HookEvent, _> =
+            serde_json::from_value(Value::String(name.clone()));
+
+        assert!(event.is_ok(), "{name} is not a HookEvent");
+    }
 }

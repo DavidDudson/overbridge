@@ -239,8 +239,8 @@ pub fn read_notif_state(meta: &Path) -> NotifState {
 /// Store `state`; only the owner reads it.
 ///
 /// # Errors
-/// The text of the I/O failure.
-pub fn write_notif_state(meta: &Path, state: &NotifState) -> Result<(), String> {
+/// The I/O failure.
+pub fn write_notif_state(meta: &Path, state: &NotifState) -> std::io::Result<()> {
     let mut o = Map::new();
     if let Some(e) = &state.etag {
         o.insert("etag".into(), Value::String(e.clone()));
@@ -261,11 +261,13 @@ pub fn write_notif_state(meta: &Path, state: &NotifState) -> Result<(), String> 
                 .collect(),
         ),
     );
-    let text = serde_json::to_string(&Value::Object(o)).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string(&Value::Object(o)).map_err(std::io::Error::other)?;
     let path = notif_state_path(meta);
-    let dir = path.parent().ok_or_else(|| "no parent folder".to_owned())?;
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    write_private(&path, format!("{text}\n").as_bytes()).map_err(|e| e.to_string())
+    let dir = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other("no parent folder"))?;
+    std::fs::create_dir_all(dir)?;
+    write_private(&path, format!("{text}\n").as_bytes())
 }
 
 /// Write `bytes` to `path` through a temp file created private (`0o600`) and a rename, so the file never exists with wider bits.

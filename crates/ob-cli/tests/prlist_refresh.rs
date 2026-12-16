@@ -354,10 +354,8 @@ fn a_quiet_feed_keeps_the_young_cache_and_notes_the_next_poll() {
 #[test]
 fn a_feed_that_names_a_listed_pr_is_left_to_typescript_while_a_server_runs() {
     let (_dir, env, text) = young("");
-    let body = format!(
-        "HTTP/2.0 200 OK\netag: \"e2\"\n\n[{{\"updated_at\":\"2026-01-01T00:00:00Z\",\"subject\":{{\"url\":\"https://api.github.com/repos/Acme/app/pulls/1\"}},\"repository\":{{\"full_name\":\"Acme/app\"}}}}]"
-    );
-    let gh = Spy::new(&body);
+    let body = "HTTP/2.0 200 OK\netag: \"e2\"\n\n[{\"updated_at\":\"2026-01-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/Acme/app/pulls/1\"},\"repository\":{\"full_name\":\"Acme/app\"}}]";
+    let gh = Spy::new(body);
 
     assert_eq!(
         run(&env, &gh, &[], Kind::Prs, &[]),

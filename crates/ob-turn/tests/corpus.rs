@@ -1,4 +1,4 @@
-//! Replays `proto/fixtures/turn/corpus.json`, recorded from the TypeScript code by `tools/turn-corpus.ts`: every case must
+//! Replays `proto/fixtures/turn/corpus.json`, frozen from the TypeScript code and edited by hand since: every case must
 //! produce the same value.
 
 #![allow(

@@ -885,11 +885,7 @@ fn refresh(
             if !kept.write(&notif_path) {
                 return Err(Bad::Unsupported);
             }
-            let mut cache = old;
-
-            cache.insert("at".into(), Value::from(now));
-
-            return store(env, &cfg, kind, cache, now, Finish::Stand);
+            return store(env, &cfg, kind, stamped(old, now, None), now, Finish::Stand);
         }
 
         // the server holds caches for the PRs the feed named: dropping them is a call to its socket, which TypeScript makes
@@ -926,34 +922,9 @@ fn refresh(
             && old.get("signature").and_then(Value::as_str) == Some(signature.as_str())
             && is_young(full_at, now, FULL_MAX_AGE_MS)
         {
-            let mut kept = old.clone();
-
-            kept.insert("at".into(), Value::from(now));
-
-            if let Some(me) = &login {
-                kept.insert("login".into(), Value::String(me.clone()));
-            }
-
-            return Ok(kept);
+            return Ok(stamped(old.clone(), now, login.as_deref()));
         }
-        let cap = if kind == Kind::Reviews {
-            REVIEW_PAGE_SIZE
-        } else {
-            MAX_PAGE_SIZE
-        };
-        let sizes: Vec<usize> = probes
-            .iter()
-            .map(|p| cap.min(page_size_for(p.count)))
-            .collect();
-        let rows = match &login {
-            Some(me) => read_reviews(gh, &cfg.orgs, &sizes, me)?,
-            None => read_my_prs(
-                gh,
-                &cfg.orgs,
-                sizes.first().copied().unwrap_or(MAX_PAGE_SIZE),
-                now,
-            )?,
-        };
+        let rows = read_rows(gh, &cfg.orgs, login.as_deref(), &probes, now)?;
         let mut cache = Obj::new();
 
         cache.insert("at".into(), Value::from(now));
@@ -964,19 +935,14 @@ fn refresh(
         cache.insert("signature".into(), Value::String(signature));
         cache.insert("fullAt".into(), Value::from(now));
 
-        if let Some(me) = &login {
-            cache.insert("login".into(), Value::String(me.clone()));
-        }
-
-        Ok(cache)
+        Ok(stamped(cache, now, login.as_deref()))
     };
     let cache = match read() {
         Ok(cache) => cache,
         Err(Bad::Unsupported) => return Err(Bad::Unsupported),
         Err(Bad::Error(message)) => {
-            let mut failed = old.clone();
+            let mut failed = stamped(old.clone(), now, None);
 
-            failed.insert("at".into(), Value::from(now));
             failed.insert("error".into(), Value::String(message));
 
             failed
@@ -991,6 +957,46 @@ fn refresh(
         now,
         Finish::Read(notif.map(|(_, kept)| kept)),
     )
+}
+
+/// The rows of a full read: the reviews of `login`, else the viewer's own PRs, each in pages sized from its probe.
+fn read_rows(
+    gh: &dyn Gh,
+    orgs: &[String],
+    login: Option<&str>,
+    probes: &[Probe],
+    now: i64,
+) -> Result<Vec<Value>, Bad> {
+    let cap = if login.is_some() {
+        REVIEW_PAGE_SIZE
+    } else {
+        MAX_PAGE_SIZE
+    };
+    let sizes: Vec<usize> = probes
+        .iter()
+        .map(|p| cap.min(page_size_for(p.count)))
+        .collect();
+
+    match login {
+        Some(me) => read_reviews(gh, orgs, &sizes, me),
+        None => read_my_prs(
+            gh,
+            orgs,
+            sizes.first().copied().unwrap_or(MAX_PAGE_SIZE),
+            now,
+        ),
+    }
+}
+
+/// `cache` read at `now`, with the reviews list's login when it has one.
+fn stamped(mut cache: Obj, now: i64, login: Option<&str>) -> Obj {
+    cache.insert("at".into(), Value::from(now));
+
+    if let Some(me) = login {
+        cache.insert("login".into(), Value::String(me.to_owned()));
+    }
+
+    cache
 }
 
 /// What `store` does after the cache.
