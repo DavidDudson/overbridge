@@ -15,7 +15,6 @@
       "cli": [
         "status"
       ],
-      "alias": "st",
       "description": "Claims, heads, gh-stack position, dirty and iceboxed state of this workspace; all=true lists every workspace. A dirty worktree also lists changed (git status --porcelain lines, at most 50), so no separate git status is needed.",
       "json": true
     },
@@ -489,7 +488,6 @@
       "cli": [
         "checkout"
       ],
-      "alias": "co",
       "description": "Claim and switch to a branch, PR number (#12) or PR URL; a stacked PR pulls its whole stack."
     },
     {

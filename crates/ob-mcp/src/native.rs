@@ -95,7 +95,7 @@ impl Exec for NativeExec {
             Some("history") if self.on("history") => {
                 Some(self.served(argv, ob_history_native::serve_cli))
             }
-            Some("status" | "st") if self.on("status") => self.cli(argv),
+            Some("status") if self.on("status") => self.cli(argv),
             Some("config") if self.on("config") => self.cli(argv),
             Some("repo") if self.on("repo") => self.cli(argv),
             _ => None,

@@ -1,0 +1,7 @@
+[repos.app]
+url = "git@github.com:acme/app.git"
+default_branch = "main"
+
+[repos.lib]
+url = "git@github.com:acme/lib.git"
+default_branch = "main"

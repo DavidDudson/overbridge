@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "workspaces": {
+    "ws": {
+      "repos": {
+        "app": {
+          "branch": "feat/9-x"
+        },
+        "lib": {}
+      }
+    },
+    "bare": {
+      "repos": {}
+    }
+  }
+}

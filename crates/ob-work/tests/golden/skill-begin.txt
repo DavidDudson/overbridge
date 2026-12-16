@@ -1,0 +1,1 @@
+{"ok":true,"workspace":"w","claim":[{"repo":"app","branch":"b1","pr":5},{"repo":"lib","branch":""}],"ext":{"plan":"<!-- overbridge ext: <ROOT>/ext/loop-item/plan.md -->\nCover the new commands.\n"},"config":{"project-management.name":null,"commands.test":"just test","loop.pr":"true"}}

@@ -312,7 +312,6 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge review mark                        record this tree as reviewed, so a repeat panel run on it is skipped
 
 Session (tmux)
-  overbridge spinup                             rebuild the session (creates an empty 'scratch' workspace if none)
   overbridge up [--fresh]                       attach/launch session: the orchestration tabs (@root: Claude in
                                         the root, guarded to coordinate only), then one tab per workspace
   overbridge layout                             print the generated layout (a tmux script)
@@ -405,23 +404,6 @@ async function runCommand(argv: string[]): Promise<number> {
       else if (positionals[0] === "rm" && positionals.length === 2) console.log(sc.removeScratchTree(who, positionals[1]!));
       else if (positionals.length === 2) console.log(sc.createScratchTree(who, positionals[0]!, positionals[1]!));
       else throw new OverbridgeError("usage: overbridge scratch-tree <repo> <rev> | ls | rm <path>");
-      break;
-    }
-
-    case "ps": {
-      const { values, positionals } = opts(rest, { json: { type: "boolean" } });
-
-      if (positionals.length) throw new OverbridgeError("usage: overbridge ps [--json]");
-      cmd.ps(!!values.json);
-      break;
-    }
-
-    case "worktree": {
-      const [action, ...r] = rest;
-      const { values, positionals } = opts(r, { json: { type: "boolean" } });
-
-      if ((action !== "ls" && action !== "list") || positionals.length) throw new OverbridgeError("usage: overbridge worktree ls [--json]");
-      cmd.worktreeLs(!!values.json);
       break;
     }
 
@@ -899,8 +881,7 @@ async function runCommand(argv: string[]): Promise<number> {
       break;
     }
 
-    case "status":
-    case "st": {
+    case "status": {
       const { values } = opts(rest, { all: { type: "boolean", short: "a" }, json: { type: "boolean" } });
       cmd.status(!!values.all, !!values.json);
       break;
@@ -941,8 +922,7 @@ async function runCommand(argv: string[]): Promise<number> {
       break;
     }
 
-    case "checkout":
-    case "co": {
+    case "checkout": {
       const { values, positionals } = opts(rest, ws);
       cmd.checkout(positionals, values.ws);
       break;
@@ -1108,10 +1088,6 @@ async function runCommand(argv: string[]): Promise<number> {
       break;
     }
 
-    case "spinup":
-      opts(rest, {});
-      cmd.spinup();
-      break;
     case "tab": {
       const { values, positionals } = opts(rest, { prompt: { type: "string" } });
 
@@ -1463,7 +1439,7 @@ async function runCommand(argv: string[]): Promise<number> {
         return guardSubcommand(rest);
       }
 
-      return legacyHook("guard", rest.includes("--agy"));
+      return legacyHook("guard", rest);
     case undefined:
     case "help":
     case "-h":

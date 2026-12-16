@@ -1,0 +1,6 @@
+version: 1
+project-management:
+  name: github
+  project: acme/board
+  worklist-project: "3"
+  worklist-statuses: [Todo, In progress]

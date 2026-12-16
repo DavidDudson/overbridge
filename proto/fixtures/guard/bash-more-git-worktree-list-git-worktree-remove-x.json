@@ -15,6 +15,6 @@
   },
   "expect": {
     "verdict": "block",
-    "reason": "worktrees are managed by overbridge; `git worktree list` and `overbridge worktree ls` read them, `overbridge scratch-tree <repo> <rev>` makes a throwaway one, anything else is the user's"
+    "reason": "worktrees are managed by overbridge; `git worktree list` reads them, `overbridge scratch-tree <repo> <rev>` makes a throwaway one, anything else is the user's"
   }
 }

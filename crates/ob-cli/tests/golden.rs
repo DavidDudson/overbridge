@@ -36,10 +36,17 @@ fn want(file: &str) -> Outcome {
     Outcome::Done(std::fs::read_to_string(golden().join(file)).unwrap())
 }
 
+/// A golden with the fixture root's path written as `@ROOT@`, so the file holds on any machine.
+fn want_rooted(file: &str, env: &Env) -> Outcome {
+    let text = std::fs::read_to_string(golden().join(file)).unwrap();
+
+    Outcome::Done(text.replace("@ROOT@", env.root.to_str().unwrap()))
+}
+
 /// The golden cases over the `root` fixture: the arguments and the file holding what TypeScript prints.
 const ROOT_CASES: &[(&[&str], &str)] = &[
     (&["status"], "status.txt"),
-    (&["st", "--all"], "status.txt"),
+    (&["status", "--all"], "status.txt"),
     (&["status", "--json"], "status-json.txt"),
     (&["repo", "ls"], "repo-ls.txt"),
     (&["repo", "list"], "repo-ls.txt"),
@@ -51,10 +58,46 @@ const CONFIG_CASES: &[(&str, &str)] = &[
     ("commands", "config-get-map.txt"),
 ];
 
+/// The golden case over the `worklist-root` fixture.
+const WORKLIST_CASES: &[(&[&str], &str)] = &[(&["worklist", "show"], "worklist-show.txt")];
+
+#[test]
+fn worklist_show_prints_what_typescript_prints() {
+    for (args, file) in WORKLIST_CASES {
+        assert_eq!(
+            native(&env("worklist-root", None), args),
+            want(file),
+            "{args:?}"
+        );
+    }
+}
+
 #[test]
 fn root_commands_print_what_typescript_prints() {
     for (args, file) in ROOT_CASES {
         assert_eq!(native(&env("root", None), args), want(file), "{args:?}");
+    }
+}
+
+/// The golden cases over the `ext-root` fixture (its config names the `exts` folder).
+const EXT_CASES: &[(&[&str], &str)] = &[
+    (&["ext", "list"], "ext-list.txt"),
+    (&["ext", "loop-item", "plan"], "ext-loop-item-plan.txt"),
+    (
+        &["ext", "loop-item", "read-item"],
+        "ext-loop-item-read-item.txt",
+    ),
+    (&["ext", "other", "plan"], "ext-other-plan.txt"),
+    (&["ext", "all", "plan"], "ext-all-plan.txt"),
+    (&["ext", "loop-item", "missing"], "ext-none.txt"),
+];
+
+#[test]
+fn ext_prints_what_typescript_prints() {
+    let env = env("ext-root", None);
+
+    for (args, file) in EXT_CASES {
+        assert_eq!(native(&env, args), want_rooted(file, &env), "{args:?}");
     }
 }
 
@@ -78,7 +121,9 @@ fn every_ported_command_has_a_golden_case() {
     let cased: Vec<Vec<&str>> = ROOT_CASES
         .iter()
         .map(|(args, _)| args.to_vec())
+        .chain(WORKLIST_CASES.iter().map(|(args, _)| args.to_vec()))
         .chain(CONFIG_CASES.iter().map(|_| vec!["config", "get"]))
+        .chain(EXT_CASES.iter().map(|(args, _)| args.to_vec()))
         .collect();
     let missing: Vec<&&[&str]> = PORTED
         .iter()
@@ -93,6 +138,12 @@ fn every_ported_command_has_a_golden_case() {
 #[case::config_set(&["config", "set", "a", "b"])]
 #[case::unset_key(&["config", "get", "guard.nope"])]
 #[case::repo_add(&["repo", "add", "x", "y"])]
+#[case::ext_usage(&["ext"])]
+#[case::ext_phase_missing(&["ext", "loop-item"])]
+#[case::ext_bad_skill(&["ext", "Bad", "plan"])]
+#[case::ext_bad_phase(&["ext", "loop-item", "--x"])]
+#[case::worklist_flag(&["worklist", "show", "--json"])]
+#[case::worklist_refresh(&["worklist", "refresh"])]
 #[case::nothing(&[])]
 fn what_it_cannot_answer_is_left_to_typescript(#[case] args: &[&str]) {
     assert_eq!(native(&env("root", None), args), Outcome::Fallback);

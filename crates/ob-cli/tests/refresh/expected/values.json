@@ -1,0 +1,14 @@
+{
+  "gh:user:none": {
+    "value": "tester",
+    "at": 0
+  },
+  "jira:ticket:ENG-1": {
+    "value": "{\"key\":\"ENG-1\",\"fields\":{\"summary\":\"The task\",\"issuetype\":{\"name\":\"Task\"},\"parent\":{\"key\":\"ENG-0\"}}}",
+    "at": 0
+  },
+  "jira:ticket:ENG-0": {
+    "value": "{\"key\":\"ENG-0\",\"fields\":{\"summary\":\"The epic \\\"E\\\"\",\"issuetype\":{\"name\":\"Epic\"},\"parent\":null}}",
+    "at": 0
+  }
+}

@@ -1,0 +1,95 @@
+[
+ {
+  "key": "ENG-2",
+  "fields": {
+   "summary": "S ENG-2",
+   "status": {
+    "name": "In Progress"
+   },
+   "priority": {
+    "name": "High"
+   },
+   "issueType": {
+    "name": "Sub-task"
+   },
+   "labels": [
+    "l"
+   ],
+   "updated": "2026-02-01T00:00:00.000+0000",
+   "parent": {
+    "key": "ENG-1"
+   },
+   "issueLinks": [
+    {
+     "type": {
+      "name": "Blocks",
+      "inward": "is blocked by"
+     },
+     "inwardIssue": {
+      "key": "ENG-9",
+      "fields": {
+       "status": {
+        "name": "To Do"
+       }
+      }
+     }
+    },
+    {
+     "type": {
+      "name": "Blocks"
+     },
+     "inwardIssue": {
+      "key": "ENG-8",
+      "fields": {
+       "status": {
+        "name": "Done"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "key": "ENG-3",
+  "fields": {
+   "summary": "S ENG-3",
+   "status": {
+    "name": "In Progress"
+   },
+   "priority": {
+    "name": "Weird"
+   },
+   "issueType": {
+    "name": "Task"
+   },
+   "labels": [
+    "l"
+   ],
+   "updated": "2026-02-01T00:00:00.000+0000",
+   "parent": {
+    "key": "ENG-0"
+   }
+  }
+ },
+ {
+  "key": "ENG-4",
+  "fields": {
+   "summary": "S ENG-4",
+   "status": {
+    "name": "To Do"
+   },
+   "priority": {
+    "name": "High"
+   },
+   "issueType": {
+    "name": "Task"
+   },
+   "labels": null,
+   "updated": "2026-02-01T00:00:00.000+0000",
+   "parent": {
+    "key": "ENG-99"
+   }
+  }
+ }
+]

@@ -1,0 +1,38 @@
+{
+  "links": [
+    {
+      "label": "ENG-9",
+      "url": "https://example.test/ENG-9",
+      "item": {
+        "id": "ENG-9",
+        "title": "Dark \"mode\" é",
+        "status": "Open"
+      }
+    },
+    {
+      "label": "PR #4",
+      "url": "https://example.test/pull/4",
+      "status": "passing",
+      "pr": {
+        "repo": "app",
+        "number": 4,
+        "title": "t",
+        "draft": false,
+        "dir": "/x",
+        "stack": [],
+        "reviewers": []
+      }
+    }
+  ],
+  "branches": {
+    "app": "feat/8-old"
+  },
+  "at": 1700000000000,
+  "headline": "ENG-9 Dark mode",
+  "title": "Dark mode",
+  "prsOpen": true,
+  "merged": {
+    "app": "abc"
+  },
+  "message": "stale"
+}

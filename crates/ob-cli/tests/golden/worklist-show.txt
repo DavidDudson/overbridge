@@ -1,0 +1,8 @@
+1	ready	app#2	Urgent bug	ready, priority p0, class normal
+2	ready	ENG-12	Jira story	ready, priority p1, class normal
+3	ready	app#1	Plain todo	ready, class normal, unblocks 1
+4	ready	app#5	Child of 4	ready, class normal, parent in progress
+5	ready	lib#7	After done	ready, class normal
+6	in-progress	app#4	In flight	in progress, priority p1, class normal
+7	blocked	app#3	Blocked by 1	waiting on blockers, class normal
+note: lib: could not read board

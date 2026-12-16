@@ -1,0 +1,5 @@
+<!-- overbridge ext: @ROOT@/exts/all/plan.md -->
+Applies to every skill.
+
+<!-- overbridge ext: @ROOT@/exts/loop-item/plan.md -->
+Cover the rollback.

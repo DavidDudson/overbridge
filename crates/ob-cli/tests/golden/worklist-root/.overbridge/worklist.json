@@ -1,0 +1,108 @@
+{
+  "at": 1,
+  "rows": [
+    {
+      "repo": "app",
+      "title": "Plain todo",
+      "url": "https://x/1",
+      "status": "todo",
+      "labels": [],
+      "blockedBy": [],
+      "updatedAt": "2026-01-03T00:00:00Z",
+      "id": "1"
+    },
+    {
+      "repo": "app",
+      "title": "Urgent bug",
+      "url": "https://x/1",
+      "status": "todo",
+      "labels": [
+        "p0"
+      ],
+      "blockedBy": [],
+      "updatedAt": "2026-01-05T00:00:00Z",
+      "id": "2"
+    },
+    {
+      "repo": "app",
+      "title": "Blocked by 1",
+      "url": "https://x/1",
+      "status": "blocked",
+      "labels": [],
+      "blockedBy": [
+        "app#1"
+      ],
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "id": "3"
+    },
+    {
+      "repo": "app",
+      "title": "In flight",
+      "url": "https://x/1",
+      "status": "in-progress",
+      "labels": [
+        "priority: high"
+      ],
+      "blockedBy": [],
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "id": "4"
+    },
+    {
+      "repo": "app",
+      "title": "Child of 4",
+      "url": "https://x/1",
+      "status": "todo",
+      "labels": [],
+      "blockedBy": [],
+      "updatedAt": "2026-01-02T00:00:00Z",
+      "id": "5",
+      "parent": "app#4"
+    },
+    {
+      "repo": "app",
+      "title": "Finished",
+      "url": "https://x/1",
+      "status": "done",
+      "labels": [],
+      "blockedBy": [],
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "id": "6"
+    },
+    {
+      "repo": "lib",
+      "title": "After done",
+      "url": "https://x/1",
+      "status": "todo",
+      "labels": [],
+      "blockedBy": [
+        "app#6"
+      ],
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "id": "7"
+    },
+    {
+      "repo": "ENG",
+      "title": "Jira story",
+      "url": "https://x/1",
+      "status": "todo",
+      "labels": [
+        "x"
+      ],
+      "blockedBy": [],
+      "updatedAt": "2026-01-01T00:00:00Z",
+      "id": "ENG-12",
+      "repos": [
+        "app",
+        "lib"
+      ],
+      "type": "Story",
+      "priority": 1
+    },
+    {
+      "id": "bad"
+    }
+  ],
+  "notes": [
+    "lib: could not read board"
+  ]
+}

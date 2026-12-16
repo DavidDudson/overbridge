@@ -155,12 +155,7 @@ mod tests {
                 status.alias.as_deref(),
                 table.mcp_name("status")
             ),
-            (
-                true,
-                Scope::Any,
-                Some("st"),
-                "mcp__overbridge__status".to_owned()
-            )
+            (true, Scope::Any, None, "mcp__overbridge__status".to_owned())
         );
         assert_eq!(
             status

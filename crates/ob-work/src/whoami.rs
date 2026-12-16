@@ -1,0 +1,52 @@
+//! `overbridge whoami`: the workspace this process is bound to.
+
+use ob_cli::Env;
+
+use crate::{Exit, Io};
+
+/// Prints the workspace name. Outside a workspace TypeScript words the failure.
+pub fn run(env: &Env, io: &mut Io<'_>) -> Exit {
+    let Some(name) = &env.name else {
+        return Exit::Fallback;
+    };
+
+    match writeln!(io.out, "{name}") {
+        Ok(()) => Exit::Code(0),
+        Err(_) => Exit::Code(1),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+    use std::path::PathBuf;
+
+    fn env(name: Option<&str>) -> Env {
+        Env {
+            root: PathBuf::from("/r"),
+            cwd: PathBuf::from("/r"),
+            name: name.map(str::to_owned),
+        }
+    }
+
+    fn go(name: Option<&str>) -> (Exit, String) {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let exit = run(
+            &env(name),
+            &mut Io {
+                now_ms: 0,
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+
+        (exit, String::from_utf8_lossy(&out).into_owned())
+    }
+
+    #[test]
+    fn bound_workspace_is_printed_and_none_is_left_to_typescript() {
+        assert_eq!(go(Some("ws1")), (Exit::Code(0), "ws1\n".to_owned()));
+        assert_eq!(go(None), (Exit::Fallback, String::new()));
+    }
+}

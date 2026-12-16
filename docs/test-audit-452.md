@@ -250,7 +250,6 @@ Too big or needing a source change, so filed as their own items ([#463](https://
 | `test/project-config.test.ts` | 28 | 196 | 1665 | 0.1 | 0.00 | 2.8 | 0 |
 | `test/prs-panel.test.ts` | 31 | 243 | - | - | 0.00 | 3.2 | 0 |
 | `test/prs-refresh.test.ts` | 18 | 143 | 133 | 1.1 | 0.00 | 1.9 | 0 |
-| `test/ps-view.test.ts` | 5 | 37 | 62 | 0.6 | 0.00 | 1.6 | 0 |
 | `test/read-nudge.test.ts` | 55 | 160 | 288 | 0.6 | 0.00 | 1.6 | 0 |
 | `test/reap.test.ts` | 24 | 183 | 247 | 0.7 | 0.40 | 1.8 | 0 |
 | `test/recent-calls.test.ts` | 5 | 62 | 111 | 0.6 | 0.00 | 4.0 | 0 |

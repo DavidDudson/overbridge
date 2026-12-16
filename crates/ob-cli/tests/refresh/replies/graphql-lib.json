@@ -1,0 +1,77 @@
+{
+ "data": {
+  "repository": {
+   "issues": {
+    "pageInfo": {
+     "hasNextPage": false,
+     "endCursor": null
+    },
+    "nodes": [
+     {
+      "number": 10,
+      "title": "Issue 10",
+      "url": "https://github.com/acme/x/issues/10",
+      "updatedAt": "2026-01-02T00:00:00Z",
+      "assignees": {
+       "totalCount": 0
+      },
+      "projectItems": {
+       "nodes": [
+        {
+         "fieldValueByName": {
+          "name": "Todo"
+         }
+        }
+       ]
+      },
+      "labels": {
+       "nodes": []
+      },
+      "parent": null,
+      "blockedBy": {
+       "nodes": []
+      }
+     },
+     {
+      "number": 11,
+      "title": "Issue 11",
+      "url": "https://github.com/acme/x/issues/11",
+      "updatedAt": "2026-01-03T00:00:00Z",
+      "assignees": {
+       "totalCount": 1
+      },
+      "projectItems": {
+       "nodes": []
+      },
+      "labels": {
+       "nodes": []
+      },
+      "parent": null,
+      "blockedBy": {
+       "nodes": []
+      }
+     },
+     {
+      "number": 12,
+      "title": "Issue 12",
+      "url": "https://github.com/acme/x/issues/12",
+      "updatedAt": "2026-01-04T00:00:00Z",
+      "assignees": {
+       "totalCount": 0
+      },
+      "projectItems": {
+       "nodes": []
+      },
+      "labels": {
+       "nodes": []
+      },
+      "parent": null,
+      "blockedBy": {
+       "nodes": []
+      }
+     }
+    ]
+   }
+  }
+ }
+}

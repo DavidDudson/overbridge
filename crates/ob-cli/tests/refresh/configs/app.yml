@@ -1,0 +1,7 @@
+version: 1
+project-management:
+  name: github
+  project: acme/app
+board:
+  columns:
+    QA: in-progress

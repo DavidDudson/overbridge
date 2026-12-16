@@ -145,11 +145,10 @@ fn gh_read(group: &str) -> Option<&'static [&'static str]> {
 /// `overbridge` subcommands the orchestrator may run, with the actions allowed (empty: all).
 fn overbridge_allowed(sub: &str) -> Option<&'static [&'static str]> {
     let actions: &'static [&'static str] = match sub {
-        "status" | "ahead" | "whoami" | "ps" | "gh" | "pr-checks" | "next" | "start" | "rm"
-        | "icebox" | "block" | "thaw" | "relaunch" | "model" | "send" | "tab" | "go"
-        | "cleanup" | "release" | "up" | "layout" | "sync" | "diff" | "history" | "help"
-        | "--help" | "-h" | "version" | "--version" | "ext" => &[],
-        "worktree" => &["ls", "list"],
+        "status" | "ahead" | "whoami" | "gh" | "pr-checks" | "next" | "start" | "rm" | "icebox"
+        | "block" | "thaw" | "relaunch" | "model" | "send" | "tab" | "go" | "cleanup"
+        | "release" | "up" | "layout" | "sync" | "diff" | "history" | "help" | "--help" | "-h"
+        | "version" | "--version" | "ext" => &[],
         "logs" => &["ls", "tail", "path"],
         "repo" => &["ls", "add"],
         "item" => &["view", "from-branch", "branch", "assigned"],

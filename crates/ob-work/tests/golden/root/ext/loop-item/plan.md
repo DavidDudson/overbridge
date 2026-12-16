@@ -1,0 +1,2 @@
+Cover the new commands.
+
