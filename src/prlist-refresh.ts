@@ -177,6 +177,8 @@ export async function refreshPrList(kind: PrListKind, now = Date.now(), runner: 
       const rows = carrySeenAt(await readPrs(kind, orgs, runner, pageSizes, login), old.rows, new Date(now).toISOString());
       cache = { at: now, rows, signature, fullAt: now };
     }
+
+    if (login) cache = { ...cache, login };
   } catch (e) {
     // `keepRows` refuses a cache with an error, so the next refresh reads in full
     cache = { ...old, at: now, error: errorMessage(e) };

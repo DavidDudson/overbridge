@@ -92,6 +92,7 @@ pub fn changed_lines(out: &str) -> Vec<String> {
 
 /// `git -C <dir> <args>`: trimmed stdout when it exits 0 inside the limit, else None.
 fn run(dir: &Path, args: &[&str]) -> Option<String> {
+    ob_meter::count_spawn("git");
     let mut child = Command::new("git")
         .arg("-C")
         .arg(dir)
