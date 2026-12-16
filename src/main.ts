@@ -5,7 +5,7 @@ import { jobOfCommand, markJobFailed } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
 import { REQUIRED_SKILLS, requiredSkillProblems } from "./plugins";
 import { appCommand } from "./app-command";
-import { guardCommand } from "./guard";
+import { legacyHook } from "./legacy-hook";
 import { isGuardSubcommand } from "./proposal";
 import { send } from "./send";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
@@ -1532,7 +1532,7 @@ async function runCommand(argv: string[]): Promise<number> {
         return guardSubcommand(rest);
       }
 
-      return guardCommand(rest);
+      return legacyHook("guard", rest.includes("--agy"));
     case undefined:
     case "help":
     case "-h":

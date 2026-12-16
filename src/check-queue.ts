@@ -4,8 +4,8 @@ import { dirname, join } from "node:path";
 import { defaultKey, type QueueOverrides, readOverrides } from "./check-priority";
 import { type CheckRecord, classifyCommand, commandGroup, commandLabel, redactCommand, type HistoryStore, historyStore } from "./history";
 import { type Estimate, estimateFor, etaSlots, etaSummary, queueEtas, readEstimates, recordRunTime } from "./check-estimate";
-import { tryReview } from "./guard";
 import { metaDir } from "./paths";
+import { readState } from "./state";
 import { CheckResult, checkKey, recordCheckOutcome } from "./progress-facts";
 import { createNxScan, daemonOf, isNxCommand, type NxCache, type NxScan } from "./nx-output";
 import type { TailBuffer } from "./check-pass";
@@ -263,6 +263,15 @@ export const timeoutRefusal = (requestedSeconds: number | undefined, limitSecond
     : undefined;
 
 /** Why a run was stopped at its time limit, and what the agent does next: the limit is fixed, so the work has to shrink. */
+/** Whether `ws` is a review environment. A state file that cannot be read counts as one for a workspace named like one, so a check never gets more room than a review may have. */
+function tryReview(ws: string): boolean {
+  try {
+    return readState().workspaces[ws]?.review !== undefined;
+  } catch {
+    return ws.startsWith("review-");
+  }
+}
+
 export const timedOutMessage = (limitSeconds: number): string =>
   `stopped after ${limitSeconds}s (the time limit; exit 124, NOT a pass and NOT a failure of the code: nothing was verified). This task is too big for one check: split it into smaller ones (one spec file, one project, or an affected-only mode such as \`--changed origin/<base>\`) and run each as its own check. Don't rerun it unchanged. If the command is necessary and slow, the user can give it a longer limit with a check-queue.timeout-rules entry (or heavy-timeout-seconds) in the root config.yml`;
 

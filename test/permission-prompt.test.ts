@@ -8,7 +8,6 @@ import { limitsOf, runDeps, type CmdDeps } from "../src/request-cmd";
 import { allowOutput, rmTargetOfCommand, rmTargetOfTool, rmVerdict, type RmFacts } from "../src/rm-allow";
 import { approve, deny } from "../src/request-run";
 import { Decision, createRequest, effectiveStatus, listRequests, PERMISSION_KIND, readRequest, Status } from "../src/request-store";
-import { safeRmAllow } from "../src/guard";
 import { DECLINED_MESSAGE, POLL_MS, promptArgv, promptOutput, SELF_PROMPTING, TIMEOUT_MESSAGE, TOO_LONG_MESSAGE, tooLong, waitForAnswer } from "../src/permission-prompt";
 import { describeRequest } from "../src/request-view";
 import { emptyModel, reload, renderRequests, stepRequests, waitingCount } from "../src/requests-view";
@@ -209,9 +208,12 @@ describe("the PermissionRequest hook in the settings", () => {
   beforeAll(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), "perm-scaf-")));
     process.env.OVERBRIDGE_ROOT = root;
+    process.env.OVERBRIDGE_HOOK_BIN = "/bin/ob-hook";
   });
 
   afterAll(() => {
+    delete process.env.OVERBRIDGE_HOOK_BIN;
+
     if (saved === undefined) delete process.env.OVERBRIDGE_ROOT;
     else process.env.OVERBRIDGE_ROOT = saved;
     rmSync(root, { recursive: true, force: true });
@@ -262,22 +264,6 @@ describe("rm of a workspace the orchestrator may run without a prompt", () => {
 
     expect(JSON.parse(out).hookSpecificOutput).toMatchObject({ permissionDecision: "allow", additionalContext: "use the rm tool" });
     expect(out.includes("\n")).toBe(false);
-  });
-
-  describe("the guard's shortcut", () => {
-    const orch = { OVERBRIDGE_TAB: "@root" };
-    const rm = { tool_name: "Bash", tool_input: { command: "overbridge rm w1" } };
-
-    test("a workspace agent never gets it, nor does a call that is not an rm", async () => {
-      expect(await safeRmAllow(rm, {})).toBeUndefined();
-      expect(await safeRmAllow(rm, { ...orch, OVERBRIDGE_NAME: "w2" })).toBeUndefined();
-      expect(await safeRmAllow({ tool_name: "Bash", tool_input: { command: "ls" } }, orch)).toBeUndefined();
-      expect(await safeRmAllow({ tool_name: "Bash", tool_input: { command: "overbridge rm w1 --force" } }, orch)).toBeUndefined();
-    });
-
-    test("an unmarked or unknown workspace, or facts that cannot be read, is no shortcut and never throws", async () => {
-      expect(await safeRmAllow(rm, orch)).toBeUndefined();
-    });
   });
 
   const refused: [string, Partial<RmFacts>, string][] = [

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recordState, waitingTool } from "../src/agent-hook";
@@ -106,12 +106,5 @@ describe("hook record", () => {
     mkdirSync(join(meta, "agent"), { recursive: true });
     writeFileSync(agentStatePath(meta, "w"), JSON.stringify({ state: "waiting", at: Date.now(), tool: "Ba\x1b]0;x\x07sh" }));
     expect(readAgentDetail("w")?.tool).toBeUndefined();
-  });
-  test("the hook records the tool only for a wait", () => {
-    const run = (input: { hook_event_name: string; tool_name: string }) => Bun.spawnSync({ cmd: [process.execPath, join(import.meta.dir, "..", "src", "cli.ts"), "hook"], env: { ...process.env, OVERBRIDGE_ROOT: tmp, OVERBRIDGE_NAME: "w", OVERBRIDGE_SELF: "true" }, stdin: Buffer.from(JSON.stringify(input)), stdout: "pipe", stderr: "pipe" });
-    run({ hook_event_name: "PermissionRequest", tool_name: "Bash" });
-    expect(readAgentDetail("w")).toMatchObject({ state: "waiting", tool: "Bash" });
-    run({ hook_event_name: "PostToolUse", tool_name: "Bash" });
-    expect(JSON.parse(readFileSync(agentStatePath(meta, "w"), "utf8")).tool).toBeUndefined();
   });
 });

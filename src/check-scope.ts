@@ -1,4 +1,4 @@
-import { splitCommand } from "./guard-orchestrator";
+import { splitCommand } from "./split-command";
 
 /** Finds an `overbridge check` command that runs the whole suite instead of what the branch changed. */
 

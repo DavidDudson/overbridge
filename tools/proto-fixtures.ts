@@ -1,29 +1,21 @@
 /**
  * Golden fixtures for the Rust port: each file in `proto/fixtures` holds one input and what the TypeScript
- * implementation did with it. `bun tools/record-fixtures.ts` records them; `test/proto-fixtures.test.ts`
- * replays every file, and the Rust crates read the same files. Inputs are synthetic: no real prompt or command text.
+ * implementation did with it. `bun tools/record-fixtures.ts` records the hook and mcp ones; `test/proto-fixtures.test.ts`
+ * replays them, and the Rust crates read the same files. The guard, orchestrator and agy folders were recorded from the
+ * TypeScript guard before it was removed: the Rust crates own them now, and a rule change edits the JSON with its test. Inputs are synthetic: no real prompt or command text.
  */
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { AgentKind } from "../src/agent-kind";
 import { recordHook } from "../src/agent-hook";
-import { ghNudge, type GhKind, type GhRead, type NudgeState } from "../src/gh-nudge";
-import { check, type GuardCtx, type HookInput } from "../src/guard";
 import type { JsonObject, JsonValue } from "../src/json";
 import { handle, type Who } from "../src/mcp";
 
-import { EXAMPLES, HINTS, type NativePolicy, TOOLS } from "../src/native-tools";
+import { EXAMPLES, HINTS, TOOLS } from "../src/native-tools";
 
 export const FIXTURES_DIR = join(import.meta.dir, "..", "proto", "fixtures");
 
-export type Verdict = { verdict: "allow" } | { verdict: "block"; reason: string } | { verdict: "nudge"; context: string };
-
-export interface GuardCase {
-  name: string;
-  input: HookInput;
-  ctx: { root: string; ws: string; home: string; review?: boolean; extra?: { readPaths: string[]; readRootConfig?: boolean; deny?: { regex: string; flags: string; reason: string }[]; requireCheck?: string[]; requireCheckScripts?: string[] }; checkWake?: boolean; repos?: string[]; native?: Pick<NativePolicy, "mode" | "allow" | "who" | "loaded">; /** The per-item gh read nudge, over a record held in memory: the clock, the window and the record as the store file holds it. */ ghNudge?: { now: number; windowMs: number; store?: NudgeState | [] }; shipAsk?: boolean; /** The agent whose call it is; absent is Claude. */ agent?: typeof AgentKind.Agy };
-}
 
 type HookPayload = Parameters<typeof recordHook>[0];
 
@@ -41,259 +33,6 @@ export interface McpCase {
   /** What the faked CLI answers to every call; absent, it exits 0 printing its argv as JSON. */
   exec?: { code: number; stdout: string; stderr?: string };
 }
-
-const CTX = { root: "/w", ws: "ws1", home: "/home/u" };
-const bash = (command: string, cwd = "/w/ws1/app"): HookInput => ({ hook_event_name: "PreToolUse", cwd, tool_name: "Bash", tool_input: { command } });
-const bgBash = (command: string): HookInput => ({ ...bash(command), tool_input: { command, run_in_background: true } });
-const tool = (tool_name: string, tool_input: JsonObject): HookInput => ({ hook_event_name: "PreToolUse", cwd: "/w/ws1/app", tool_name, tool_input });
-const NATIVE = { mode: "nudge", allow: [], who: "workspace", loaded: true } as const;
-
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
-
-const BASH_CASES: [string, Partial<GuardCase["ctx"]>?][] = [
-  ["git status"],
-  ["git commit -m 'fix checkout flow'"],
-  ["git push -u origin feat"],
-  ["git checkout -- src/x.ts"],
-  ["git restore src/x.ts"],
-  ["git worktree list"],
-  ["git switch main"],
-  ["git checkout feature"],
-  ["git checkout -b feat"],
-  ["gh pr checkout 12"],
-  ["git worktree add ../x"],
-  ["overbridge guard apply abc12345"],
-  ["overbridge admin start x"],
-  ["overbridge guard ls"],
-  ["overbridge check app -- just test"],
-  ["overbridge rm ws2"],
-  ["overbridge up --fresh"],
-  ["gh pr view 5", { review: true }],
-  ["gh pr diff 5", { review: true }],
-  ["gh pr comment 5 -b hi", { review: true }],
-  ["gh pr merge 5", { review: true }],
-  ["git push origin HEAD", { review: true }],
-  ["gh pr comment 5 -b hi"],
-  ["overbridge review post"],
-  ["gh pr checks --watch"],
-  ["gh run watch 123"],
-  ["cat /w/.overbridge/tmp/ws1/mob/diff.patch"],
-  ["cat /w/ws2/app/x.ts"],
-  ["overbridge status", { native: NATIVE }],
-  ["overbridge status --all --json", { native: NATIVE }],
-  ["overbridge phase plan", { native: NATIVE }],
-  ["overbridge status", { native: { ...NATIVE, mode: "ban" } }],
-  ["overbridge status", { native: { ...NATIVE, mode: "ban", loaded: false } }],
-  ["overbridge status", { native: { ...NATIVE, mode: "off" } }],
-  ["overbridge status", { native: { ...NATIVE, mode: "ban", allow: ["status"] } }],
-];
-
-const REQUIRE = { extra: { readPaths: [], requireCheck: ["tsc", "vitest", "nx"], requireCheckScripts: ["build"] }, repos: ["app"] };
-
-/** Bash calls beyond the first list: [name, command, ctx]. The names are fixed so a case keeps its file when the list grows. */
-const nudgeRead = (kind: GhKind, at: number, extra: Partial<GhRead> = {}): NudgeState["reads"][number] => ({ kind, at, read: { kind, numbers: [1], heads: [], state: false, loop: false, ...extra } });
-const nudgeStore = (reads: NudgeState["reads"], nudged: NudgeState["nudged"] = {}): NudgeState => ({ reads, nudged });
-const NUDGE = { now: 100_000, windowMs: 120_000 };
-
-const BASH_MORE: [string, string, Partial<GuardCase["ctx"]>][] = [
-  ["native-advice-then-block", "overbridge status && git worktree add ../x", { native: NATIVE }],
-  ["native-ban-allows-the-shell-forms", "overbridge check app -- just test", { native: { ...NATIVE, mode: "ban" } }],
-  ["gh-nudge-first-read", "gh issue view 1", { ghNudge: NUDGE }],
-  ["gh-nudge-second-read", "gh issue view 2", { ghNudge: { ...NUDGE, store: nudgeStore([nudgeRead("issue view", 95_000)]) } }],
-  ["gh-nudge-second-read-said-once", "gh issue view 3", { ghNudge: { ...NUDGE, store: nudgeStore([nudgeRead("issue view", 95_000)], { "issue view": 96_000 }) } }],
-  ["gh-nudge-window-passed", "gh issue view 2", { ghNudge: { now: 100_000, windowMs: 60_000, store: nudgeStore([nudgeRead("issue view", 1_000)]) } }],
-  ["gh-nudge-other-repo", "gh issue view 2 --repo o/r", { ghNudge: { ...NUDGE, store: nudgeStore([nudgeRead("issue view", 95_000)]) } }],
-  ["gh-nudge-pr-state", "gh pr view 2 --json reviewDecision", { ghNudge: { ...NUDGE, store: nudgeStore([nudgeRead("pr view", 95_000)]) } }],
-  ["gh-nudge-list-heads", "gh pr list --head b", { ghNudge: { ...NUDGE, store: nudgeStore([nudgeRead("pr list", 95_000, { numbers: [], heads: ["a"] })]) } }],
-  ["gh-nudge-search", "gh search prs 'fix the thing' --limit 3", { ghNudge: { ...NUDGE, store: nudgeStore([nudgeRead("search", 95_000, { numbers: [], search: "x" })]) } }],
-  ["gh-nudge-loop", "for n in 1 2 3; do gh issue view $n; done", { ghNudge: NUDGE }],
-  ["gh-nudge-seq-loop", "for n in $(seq 4 6); do gh pr view $n; done", { ghNudge: NUDGE }],
-  ["gh-nudge-chain-of-checks", "gh pr checks 5 && gh pr checks 6", { ghNudge: NUDGE }],
-  ["gh-nudge-chain-two-repos", "gh issue view 1 -R a/b; gh issue view 2 -R c/d", { ghNudge: NUDGE }],
-  ["gh-nudge-web-untouched", "gh pr view 5 --web", { ghNudge: NUDGE }],
-  ["gh-nudge-comments-untouched", "gh issue view 5 --comments", { ghNudge: NUDGE }],
-  ["gh-nudge-xargs", "echo 1 2 | xargs -n1 gh issue view", { ghNudge: NUDGE }],
-  ["gh-nudge-blocked-call-not-recorded", "git worktree add ../x; gh issue view 1", { ghNudge: NUDGE }],
-  ["gh-nudge-bad-record", "gh issue view 2", { ghNudge: { ...NUDGE, store: [] } }],
-  ["more-git-c-app-switch-c-feat","git -C app switch -c feat",{}],
-  ["more-cd-app-git-checkout","cd app && git checkout .",{}],
-  ["more-git-worktree-list-git-worktree-remove-x","git worktree list; git worktree remove ../x",{}],
-  ["more-cd-app-ws-send-ws2-hi","cd app && ws send ws2 hi",{}],
-  ["more-overbridge-relaunch-ws1-dangerously-skip-permissions","overbridge relaunch ws1 -- --dangerously-skip-permissions",{}],
-  ["more-overbridge-relaunch-ws1-env-node-options-x","overbridge relaunch ws1 --env NODE_OPTIONS=x",{}],
-  ["more-overbridge-relaunch-ws1-no-code-mode-chrome","overbridge relaunch ws1 --no-code-mode --chrome",{}],
-  ["more-overbridge-relaunch-ws1-prompt-see-envelope","overbridge relaunch ws1 --prompt 'see --envelope'",{}],
-  ["more-overbridge-watch-wake-o-r-1","overbridge watch wake o/r#1",{}],
-  ["more-printf-xyq-overbridge-checks","printf 'xyq' | overbridge checks",{}],
-  ["more-overbridge-config-set-guard-deny","overbridge config set guard.deny '[]'",{}],
-  ["more-overbridge-mods-install-https-example-test-x-git","overbridge mods install https://example.test/x.git",{}],
-  ["more-x-overbridge-rm-ws2","x=$(overbridge rm ws2)",{}],
-  ["more-overbridge-checkout-app-feat-ws-ws2","overbridge checkout app feat --ws ws2",{}],
-  ["more-cd-w-ws2","cd ~/../../w/ws2",{}],
-  ["more-ls-home-w-ws3","ls $HOME/../../w/ws3",{}],
-  ["more-cd","cd ../..",{}],
-  ["more-cd-parent","cd ..",{}],
-  ["more-gh-stack-checkout-42","gh stack checkout 42",{}],
-  ["more-gs-checkout-feat-api","gs checkout feat/api",{}],
-  ["more-gh-stack-trunk","gh stack trunk",{}],
-  ["more-gh-stack-unstack","gh stack unstack",{}],
-  ["more-gh-stack-quoted-unstack","gh stack 'unstack'",{}],
-  ["more-gh-stack-sub","gh stack $sub",{}],
-  ["more-gh-stack-r-owner-repo-unstack","gh stack -R owner/repo unstack",{}],
-  ["more-gh-stack-init-feat-auth","gh stack init feat/auth",{}],
-  ["more-gh-stack-submit-auto","gh stack submit --auto",{}],
-  ["more-gh-stack-version","gh stack --version",{}],
-  ["more-gh-stack-foo-sync","gh stack --foo sync",{}],
-  ["more-git-commit-m-gh-stack-checkout-docs","git commit -m 'gh stack checkout docs'",{}],
-  ["more-for-i-in-1-2-3-do-gh-pr-checks-7-sleep-30-done","for i in 1 2 3; do gh pr checks 7; sleep 30; done",{}],
-  ["more-while-true-do-gh-run-view-1-grep-q-done-break-sleep-20-done","while true; do gh run view 1 | grep -q done && break; sleep 20; done",{}],
-  ["more-while-do-gh-pr-checks-7-sleep-30-done","while :\ndo\n  gh pr checks 7\n  sleep 30\ndone",{}],
-  ["more-for-n-in-12-15-18-do-gh-pr-view-n-json-title-done","for n in 12 15 18; do gh pr view $n --json title; done",{}],
-  ["more-overbridge-ci-wait-app-pr-7","overbridge ci wait app --pr 7",{}],
-  ["more-cd-app-overbridge-ci-wait-app-pr-7-tail","cd app && overbridge ci wait app --pr 7 | tail",{}],
-  ["more-timeout-k-5-300-overbridge-ci-wait-app-pr-7","timeout -k 5 300 overbridge ci wait app --pr 7",{}],
-  ["more-sh-c-overbridge-ci-wait-app-pr-7","sh -c \"overbridge ci wait app --pr 7\"",{}],
-  ["more-git-commit-m-note-overbridge-ci-wait-app-pr-7","git commit -m 'note; overbridge ci wait app --pr 7'",{}],
-  ["more-overbridge-ci-rerun-app-pr-7","overbridge ci rerun app --pr 7",{}],
-  ["more-gh-pr-checks-7-watch","gh pr checks 7 --watch",{}],
-  ["more-bash-c-gh-pr-review-5-approve","bash -c 'gh pr review 5 --approve'",{}],
-  ["more-overbridge-request-approve-abc123","overbridge request approve abc123",{}],
-  ["more-overbridge-request-why-clear-a-lock-git-status","overbridge request --why 'clear a lock' -- git status",{}],
-  ["more-overbridge-request-status-abc123","overbridge request status abc123",{}],
-  ["more-cat-w-overbridge-requests-x-json","cat /w/.overbridge/requests/x.json",{}],
-  ["more-overbridge-guard-propose-why-block-w-ws2-diff-git-worktree-a","overbridge guard propose --why 'block /w/ws2' --diff '+  - git worktree add'",{}],
-  ["more-sd-a-b-w-config-yml","sd a b /w/config.yml",{}],
-  ["more-git-commit-m-run-rm-rf-first","git commit -m \"run `rm -rf` first\"",{}],
-  ["review-bash-c-gh-pr-review-5-approve","bash -c 'gh pr review 5 --approve'",{"review":true}],
-  ["review-env-x-1-gh-pr-comment-5-b-hi","env X=1 gh pr comment 5 -b hi",{"review":true}],
-  ["review-gh-pr-create","gh pr create",{"review":true}],
-  ["review-gh-api-method-delete-repos-a-b-pulls-5","gh api --method=DELETE repos/a/b/pulls/5",{"review":true}],
-  ["review-gh-api-graphql-raw-field-query-x","gh api graphql --raw-field query=x",{"review":true}],
-  ["review-gh-api-repos-a-b-pulls-5-files","gh api repos/a/b/pulls/5/files",{"review":true}],
-  ["review-gh-api-x-get-repos-a-b-pulls-5","gh api -X GET repos/a/b/pulls/5",{"review":true}],
-  ["review-gh-search-prs-foo","gh search prs foo",{"review":true}],
-  ["wake-sleep-120","sleep 120",{"checkWake":true}],
-  ["wake-sleep-10-tail-5-tmp-x-tasks-abc-output","sleep 10 && tail -5 /tmp/x/tasks/abc.output",{"checkWake":true}],
-  ["wake-git-commit-m-sleep-120","git commit -m 'sleep 120'",{"checkWake":true}],
-  ["wake-sleep-5","sleep 5",{"checkWake":true}],
-  ["require-tsc-noemit","tsc --noEmit",REQUIRE],
-  ["require-cd-app-npx-vitest-run-a-test-ts","cd app && npx vitest run a.test.ts",REQUIRE],
-  ["require-pnpm-exec-nx-affected-t-lint","pnpm exec nx affected -t lint",REQUIRE],
-  ["require-pnpm-nx-build-portal","pnpm nx build portal",REQUIRE],
-  ["require-overbridge-check-app-tsc-noemit","overbridge check app -- tsc --noEmit",REQUIRE],
-  ["require-git-commit-m-run-tsc-and-vitest","git commit -m \"run tsc and vitest\"",REQUIRE],
-  ["require-cat-tsconfig-json","cat tsconfig.json",REQUIRE],
-  ["require-pnpm-build","pnpm build",REQUIRE],
-  ["require-pnpm-install","pnpm install",REQUIRE],
-  ["require-bunx-nx-run-app-build","bunx nx run app:build",REQUIRE],
-  ["title-gh-pr-create-title-feat-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","gh pr create --title 'feat: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",{}],
-  ["title-git-commit-m-feat-short","git commit -m 'feat: short'",{}],
-  ["title-git-commit-m-feat-yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy","git commit -m 'feat: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy'",{}],
-  ["deny-force-push","git push --force origin x",{"extra":{"readPaths":[],"deny":[{"regex":"\\bgit\\s+push\\s+--force(?:\\s|$)","flags":"","reason":"use --force-with-lease"}]}}],
-  ["deny-force-with-lease","git push --force-with-lease origin x",{"extra":{"readPaths":[],"deny":[{"regex":"\\bgit\\s+push\\s+--force(?:\\s|$)","flags":"","reason":"use --force-with-lease"}]}}],
-  ["read-paths-bash","cat /w/.seeds/app.env",{"extra":{"readPaths":["/w/.seeds"]}}],
-];
-
-const FILE_CASES: [string, JsonObject][] = [
-  ["Write", { file_path: "/w/ws1/app/x.ts" }],
-  ["Edit", { file_path: "src/x.ts" }],
-  ["Read", { file_path: "/w/ws1/other/y" }],
-  ["Read", { file_path: "/nix/store/abc/README" }],
-  ["Write", { file_path: "/w/ws1/app/.overbridge-plans/shiny-plan.md" }],
-  ["Write", { file_path: "/home/u/.claude/plans/p.md" }],
-  ["Write", { file_path: "/w/ws1/.claude/plans/p.md" }],
-  ["Write", { file_path: "/w/ws2/app/.overbridge-plans/p.md" }],
-  ["Write", { file_path: "/w/.overbridge/tmp/ws1/mob/security.json" }],
-  ["Write", { file_path: "/w/.overbridge/tmp/ws2/x.json" }],
-  ["Write", { file_path: "/w/.overbridge/state.json" }],
-  ["Read", { file_path: "/w/ws2/app/x.ts" }],
-  ["Read", { file_path: "/w/ws10/app" }],
-  ["Grep", { path: "../../ws2" }],
-  ["Glob", { pattern: "/w/ws2/**/*.ts" }],
-  ["Write", { file_path: "/tmp/x" }],
-  ["Edit", { file_path: "~/.bashrc" }],
-  ["Edit", { file_path: "/w/ws1/.claude/settings.json" }],
-];
-
-const EXTRA_FILE_CASES: [string, string, JsonObject, Partial<GuardCase["ctx"]>][] = [
-  ["read-paths-allow", "Read", { file_path: "/w/shared/doc.md" }, { extra: { readPaths: ["/w/shared"] } }],
-  ["read-paths-home", "Read", { file_path: "/home/u/notes/a.md" }, { extra: { readPaths: ["~/notes"] } }],
-  ["read-paths-never-write", "Write", { file_path: "/w/shared/doc.md" }, { extra: { readPaths: ["/w/shared"] } }],
-  ["read-root-config", "Read", { file_path: "/w/config.yml" }, {}],
-  ["read-root-config-off", "Read", { file_path: "/w/config.yml" }, { extra: { readPaths: [], readRootConfig: false } }],
-  ["read-root-config-review", "Read", { file_path: "/w/config.yml" }, { review: true }],
-  ["write-root-config", "Edit", { file_path: "/w/config.yml" }, {}],
-  ["write-claude-dir", "Write", { file_path: "/w/ws1/.claude/settings.json" }, {}],
-  ["write-agents-dir", "MultiEdit", { file_path: "/w/ws1/.agents/hooks.json" }, {}],
-  ["read-claude-dir", "Read", { file_path: "/w/ws1/.claude/settings.json" }, {}],
-  ["notebook-outside", "NotebookEdit", { notebook_path: "/w/ws2/n.ipynb" }, {}],
-  ["grep-paths-list", "Grep", { path: "/w/ws1", paths: ["/w/ws2/a"] }, {}],
-  ["glob-absolute-pattern", "Glob", { pattern: "/w/ws2/**/*.ts" }, {}],
-  ["glob-relative-pattern", "Glob", { pattern: "**/*.ts" }, {}],
-  ["ls-home-relative", "LS", { path: "~/x" }, {}],
-  ["read-dotdot-sibling", "Read", { file_path: "../../ws2/a" }, {}],
-  ["other-tool-allowed", "WebFetch", { url: "https://example.com" }, {}],
-];
-
-const ask = (question: string, header?: string): HookInput => {
-  const q: JsonObject = { question };
-
-  if (header) q.header = header;
-  q.options = [];
-
-  return tool("AskUserQuestion", { questions: [q] });
-};
-
-const AGY = { ...CTX, agent: AgentKind.Agy };
-const scriptCall = (command: string, commands: string[], cwd = "/w/ws1/app"): HookInput => ({ hook_event_name: "PreToolUse", cwd, tool_name: "Bash", tool_input: { command, commands } });
-const BAN = { mode: "ban", allow: [], who: "workspace", loaded: true } as const;
-
-/** What only agy's guard decides: the `.agents` rules, script literals, and no native-tools ban. The same calls under Claude are the control. */
-const AGY_CASES: GuardCase[] = [
-  { name: "agy-bash-agents-hooks-json", input: bash("cat .agents/hooks.json"), ctx: AGY },
-  { name: "claude-bash-agents-hooks-json", input: bash("cat .agents/hooks.json"), ctx: CTX },
-  { name: "agy-bash-skills-json-reversed", input: bash("cat skills.json ../.agents"), ctx: AGY },
-  { name: "agy-bash-cd-agents", input: bash("cd ../.agents && ls"), ctx: AGY },
-  { name: "agy-bash-rm-agents", input: bash("rm -rf .agents"), ctx: AGY },
-  { name: "agy-bash-rm-agents-after-separator", input: bash("ls; rm -rf ../.agents/x"), ctx: AGY },
-  { name: "agy-bash-redirect-into-agents", input: bash("echo x > .agents/y"), ctx: AGY },
-  { name: "agy-bash-agents-near-miss-allowed", input: bash("rm -rf .agentsx other.agents"), ctx: AGY },
-  { name: "agy-bash-ls-allowed", input: bash("ls -la"), ctx: AGY },
-  { name: "agy-bash-cwd-inside-agents", input: bash("ls", "/w/ws1/.agents/sub"), ctx: AGY },
-  { name: "claude-bash-cwd-inside-agents", input: bash("ls", "/w/ws1/.agents/sub"), ctx: CTX },
-  { name: "agy-bash-native-ban-skipped", input: bash("overbridge status"), ctx: { ...AGY, native: BAN } },
-  { name: "claude-bash-native-ban", input: bash("overbridge status"), ctx: { ...CTX, native: BAN } },
-  { name: "agy-script-literal-blocked", input: scriptCall("echo ok", ["gh stack checkout 3"]), ctx: AGY },
-  { name: "agy-script-literal-agents-rule", input: scriptCall("echo ok", ["rm -rf .agents"]), ctx: AGY },
-  { name: "agy-script-literal-foreign-path", input: scriptCall("echo ok", ["ls /w/ws2/x"]), ctx: AGY },
-  { name: "agy-script-literal-wrapper-not-checked", input: scriptCall("echo ok", ["overbridge status | tail"]), ctx: AGY },
-  { name: "agy-script-command-wrapper-checked", input: scriptCall("overbridge status | tail", ["ls"]), ctx: AGY },
-  { name: "agy-script-literal-ticks-not-checked", input: scriptCall("echo ok", ['echo "`ls`"']), ctx: AGY },
-  { name: "agy-script-literals-all-allowed", input: scriptCall("echo ok", ["ls", "pwd", "cat a.ts"]), ctx: AGY },
-  { name: "agy-script-literal-wake", input: scriptCall("echo ok", ["sleep 120"]), ctx: { ...AGY, checkWake: true } },
-  { name: "agy-script-literal-deny-rule", input: scriptCall("echo ok", ["git push --force origin x"]), ctx: { ...AGY, extra: { readPaths: [], deny: [{ regex: "push --force", flags: "", reason: "no force" }] } } },
-  { name: "agy-unreadable-tool", input: tool("AgyUnreadable", { agy_tool: "run_command", reason: "agy's run_command call has no CommandLine, so overbridge cannot check it" }), ctx: AGY },
-  { name: "agy-write-agents-paths", input: tool("Write", { paths: ["/w/ws1/.agents/hooks.json"] }), ctx: AGY },
-  { name: "agy-read-foreign-paths", input: tool("Read", { paths: ["/w/ws2/a.ts"] }), ctx: AGY },
-  { name: "agy-write-paths-outside", input: tool("Write", { paths: ["/etc/x"], agy_tool: "mystery" }), ctx: AGY },
-];
-
-export const GUARD_CASES: GuardCase[] = [
-  { name: "ask-ship-refused", input: ask("Should I ship it?"), ctx: { ...CTX, shipAsk: true } },
-  { name: "ask-ship-in-header-refused", input: ask("Ready?", "Open a PR"), ctx: { ...CTX, shipAsk: true } },
-  { name: "ask-ship-allowed-with-a-pr", input: ask("Should I ship it?"), ctx: CTX },
-  { name: "ask-other-question-allowed", input: ask("Which database should we use?"), ctx: { ...CTX, shipAsk: true } },
-  { name: "ask-no-questions-allowed", input: tool("AskUserQuestion", {}), ctx: { ...CTX, shipAsk: true } },
-  ...EXTRA_FILE_CASES.map(([name, toolName, input, over]): GuardCase => ({ name: "extra-" + name, input: tool(toolName, input), ctx: { ...CTX, ...over } })),
-  ...BASH_CASES.map(([cmd, over]): GuardCase => ({ name: "bash-" + slug(cmd) + (over?.native ? "-" + over.native.mode + (over.native.loaded ? "" : "-unloaded") + (over.native.allow.length ? "-allowed" : "") : over?.review ? "-review" : ""), input: bash(cmd), ctx: { ...CTX, ...over } })),
-  ...BASH_MORE.map(([name, cmd, over]): GuardCase => ({ name: "bash-" + name, input: bash(cmd), ctx: { ...CTX, ...over } })),
-  { name: "bash-wake-check-in-background", input: bgBash("overbridge check app --changed"), ctx: { ...CTX, checkWake: true } },
-  { name: "bash-wake-off-check-in-background", input: bgBash("overbridge check app --changed"), ctx: CTX },
-  { name: "bash-foreign-cwd", input: bash("ls", "/w/ws2"), ctx: CTX },
-  ...AGY_CASES,
-  { name: "bash-spaced-relative-cd", input: bash("cd app && rg x ../lib", "/w/ws1"), ctx: CTX },
-  ...FILE_CASES.map(([name, input]): GuardCase => ({ name: slug(name + "-" + String(input.file_path ?? input.path ?? input.pattern)), input: tool(name, input), ctx: CTX })),
-];
 
 export const HOOK_CASES: HookCase[] = [
   { name: "session-start-startup", input: { hook_event_name: "SessionStart", source: "startup", cwd: "/w/ws1/app", session_id: "s1" } },
@@ -406,37 +145,6 @@ export const MCP_CASES: McpCase[] = [
   { name: "ping-and-unknown-method", who: "workspace", requests: [{ jsonrpc: "2.0", id: 1, method: "ping" }, { jsonrpc: "2.0", id: 2, method: "nope" }, { jsonrpc: "2.0", method: "notifications/initialized" }] },
 ];
 
-/** The guard's verdict on `c`: a block reason wins over advice, which makes it a nudge. */
-export const runGuard = (c: GuardCase): Verdict => judge(c).expect;
-
-interface Judged {
-  expect: Verdict;
-  store?: JsonValue;
-}
-
-/** The record a case seeds; an array stands for a store file that holds something other than a record, which the guard must read as no record. */
-function stored(store: NudgeState | [] | undefined): NudgeState | undefined {
-  if (store === undefined || Array.isArray(store)) return undefined;
-
-  return structuredClone(store);
-}
-
-/** The verdict on `c`, and the gh nudge's record after the call when the case has one. */
-export function judge(c: GuardCase): Judged {
-  const advice: string[] = [];
-  let saved: JsonValue | undefined;
-  const g = c.ctx.ghNudge;
-  const nudge = g && ((view: string, raw: string) => ghNudge(view, raw, { load: () => stored(g.store), save: (s) => { saved = toJson(s); }, now: () => g.now, windowMs: g.windowMs }));
-  const extra = c.ctx.extra && { ...c.ctx.extra, deny: (c.ctx.extra.deny ?? []).map((d) => ({ pattern: new RegExp(d.regex, d.flags), reason: d.reason })) };
-  const ctx: GuardCtx = { ...c.ctx, extra, native: c.ctx.native && { policy: c.ctx.native, advise: (t) => advice.push(t) }, ghNudge: nudge };
-  const reason = check(c.input, ctx);
-  const store = g ? { store: saved ?? null } : {};
-
-  if (reason) return { expect: { verdict: "block", reason }, ...store };
-
-  return { expect: advice.length ? { verdict: "nudge", context: advice.join("\n") } : { verdict: "allow" }, ...store };
-}
-
 /** A plain-JSON copy of `value`: what a fixture file holds and what a replay compares. */
 export function toJson<T extends object | null>(value: T): JsonValue {
   // SAFETY: JSON.parse of JSON.stringify output is JSON by construction
@@ -539,8 +247,6 @@ export interface Fixture {
 
 export async function record(): Promise<Fixture[]> {
   const out: Fixture[] = [];
-
-  for (const c of GUARD_CASES) out.push({ path: `guard/${c.name}.json`, json: toJson({ name: c.name, input: c.input, ctx: c.ctx, ...judge(c) }) });
 
   for (const c of HOOK_CASES) out.push({ path: `hook/${c.name}.json`, json: toJson({ name: c.name, input: c.input, expect: await runHook(c) }) });
 

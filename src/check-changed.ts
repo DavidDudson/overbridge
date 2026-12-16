@@ -1,4 +1,4 @@
-import { splitCommand } from "./guard-orchestrator";
+import { splitCommand } from "./split-command";
 import { isString } from "./util";
 import { buildSummary, type Failure, failuresByFile, nxRerun, type NxRun, Outcome, outcomeOfExit, parseNxRun, type Row, type Summary } from "./check-summary";
 
