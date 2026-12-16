@@ -11,7 +11,6 @@ import { CheckScopeMode, checkClassNames, configPath, getConfigValue, loadConfig
 import type { Bindings } from "./binding-types";
 import { bindingConflicts } from "./bindings";
 import { aheadRows } from "./ahead";
-import { parseWorktrees, psRows, psTable, worktreesFor, worktreeTable } from "./ps-view";
 import { noUnsavedWork, refreshTop } from "./top";
 import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
 import { historyStore, redactCommand } from "./history";
@@ -59,7 +58,7 @@ import { agyArgs, agyTrust, agyUntrust } from "./agy";
 import { errorMessage, exec, fail, isRecord, isString, log, must, naturalSort, run, shellQuote, spawnCwd } from "./util";
 import { type AgentLaunch, CODE_MODE_ENV, codeModeDefault, layerLaunch } from "./agent-launch";
 import { clearLauncher, ancestry, descendants, stopLauncherProcs, RELAUNCH_SIGNAL, relaunchExtra, takeRelaunchRequest, writeLauncher } from "./agent-supervisor";
-import { listEnvProcs, listProcInfo, listProcs, pidAlive, pidsAlive, readProc } from "./proc";
+import { listEnvProcs, listProcs, pidAlive, pidsAlive, readProc } from "./proc";
 import { constants } from "node:os";
 import { reapForUp, stopWorkspaceProcs } from "./reap";
 import { dropScratchTrees } from "./scratch-tree";
@@ -767,18 +766,6 @@ function recordLaunch(session: string, action: "attach" | "create" | "fresh") {
   } catch {
     // diagnostics only
   }
-}
-
-/** Name of the empty workspace `spinup` creates when there are none. */
-export const SCRATCH = "scratch";
-
-/** Rebuild the session over the existing workspaces; with none, create an empty scratch one first. */
-export function spinup(mux: Mux = defaultMux()) {
-  if (mux.inSession()) fail("already inside tmux; detach first");
-  init();
-
-  if (!Object.keys(readState().workspaces).length) createWorkspace(SCRATCH, []);
-  up(true, mux);
 }
 
 /** A workspace Claude's argv: `--name <ws>` names the session after its workspace so `ListAgents` and `SendMessage` reach it by that name. */
@@ -1579,27 +1566,6 @@ export function phase(args: string[], stack: string | undefined, clear: boolean)
 
   writePhase(ws, known, layer);
 }
-
-/** Read-only: the processes of this workspace (the orchestrator sees every workspace's). */
-export function ps(json: boolean) {
-  const procs = listProcInfo() ?? fail("cannot read the process list");
-  const rows = psRows(procs, root(), process.env.OVERBRIDGE_NAME || undefined);
-
-  if (json) console.log(JSON.stringify(rows, null, 2));
-  else table(["pid", "ppid", "workspace", "cpu s", "rss", "age", "command"], psTable(rows));
-}
-
-/** Read-only: the worktrees of the registered repos (a workspace sees its own folder's). */
-export function worktreeLs(json: boolean) {
-  const ws = process.env.OVERBRIDGE_NAME || undefined;
-  const all = Object.values(loadRepos()).flatMap((r) => (existsSync(barePath(r.name)) ? parseWorktrees(r.name, git_worktreeList(barePath(r.name))) : []));
-  const rows = worktreesFor(all, ws === undefined ? undefined : wsDir(ws));
-
-  if (json) console.log(JSON.stringify(rows, null, 2));
-  else table(["repo", "path", "branch", "head", "flags"], worktreeTable(rows));
-}
-
-const git_worktreeList = (bare: string): string => must(["git", "-C", bare, "worktree", "list", "--porcelain"]);
 
 export function whoami() {
   console.log(currentWorkspace() ?? fail("not inside a workspace"));

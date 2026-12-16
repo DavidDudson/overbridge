@@ -19,7 +19,6 @@ pub use git::{Git, GitCli};
 /// The commands served here, as the leading words `ob` routes on.
 pub const PORTED: &[&[&str]] = &[
     &["status"],
-    &["st"],
     &["config", "get"],
     &["repo", "ls"],
     &["repo", "list"],
@@ -38,7 +37,7 @@ pub enum Outcome {
 pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let text = match words.as_slice() {
-        ["status" | "st", rest @ ..] => {
+        ["status", rest @ ..] => {
             status::parse_flags(rest).and_then(|f| status::render(env, git, f))
         }
         ["config", "get", rest @ ..] => config_get::get(env, git, rest),

@@ -39,7 +39,7 @@ fn want(file: &str) -> Outcome {
 /// The golden cases over the `root` fixture: the arguments and the file holding what TypeScript prints.
 const ROOT_CASES: &[(&[&str], &str)] = &[
     (&["status"], "status.txt"),
-    (&["st", "--all"], "status.txt"),
+    (&["status", "--all"], "status.txt"),
     (&["status", "--json"], "status-json.txt"),
     (&["repo", "ls"], "repo-ls.txt"),
     (&["repo", "list"], "repo-ls.txt"),

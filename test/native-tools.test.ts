@@ -40,7 +40,7 @@ describe("table", () => {
 describe("mapping from a Bash call", () => {
   test.each([
     ["status", "status", {}],
-    ["st --all --json", "status", { all: true }],
+    ["status --all --json", "status", { all: true }],
     ["status -a", "status", { all: true }],
     ["whoami", "whoami", {}],
     ["prereqs", "prereqs", {}],
@@ -61,7 +61,7 @@ describe("mapping from a Bash call", () => {
     ["pr-checks", "pr_checks", {}],
     ["pr-checks app --pr 5", "pr_checks", { repo: "app", pr: "5" }],
     ["checkout #12", "checkout", { ref: "#12" }],
-    ["co app feat/x", "checkout", { repo: "app", ref: "feat/x" }],
+    ["checkout app feat/x", "checkout", { repo: "app", ref: "feat/x" }],
     ["release", "release", {}],
     ["release --cleanup --reason done --items 4,5", "release", { cleanup: true, reason: "done", items: "4,5" }],
     ["cleanup mark --reason dup --items 9", "cleanup_mark", { reason: "dup", items: "9" }],

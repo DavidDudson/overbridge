@@ -64,7 +64,8 @@ Multi-repo workspaces for parallel Claude Code sessions, laid out in tmux.
 overbridge init
 overbridge repo add app git@github.com:you/app.git
 overbridge repo add infra git@github.com:you/infra.git
-overbridge spinup                       # fresh tmux session over the existing workspaces ('scratch' if none)
+overbridge new scratch -r app           # an empty workspace so there is a session to open
+overbridge up                           # tmux session over the existing workspaces
 overbridge start app 12                 # workspace gh-app-12 on the issue's branch, in a new tab running /loop-item (plan approval, then the work)
 overbridge start app ENG-123            # a Jira item: workspace ENG-123
 overbridge start app --task file-x --prompt 'file a ticket for X'   # no item yet: workspace file-x on branch task/file-x
@@ -75,8 +76,8 @@ overbridge start app 12                 # inside file-x once it filed #12: re-bi
 overbridge start app 12 --here          # re-bind the current workspace from any claim, if nothing is uncommitted or unpushed
 ```
 
-`overbridge spinup` always rebuilds the session, killing running panes. Use `overbridge up` to just
-attach. `overbridge start` adds a tab to the running session in the background, so you stay on your tab; an
+`overbridge up --fresh` rebuilds the session, killing running panes. Plain `overbridge up` just
+attaches. `overbridge start` adds a tab to the running session in the background, so you stay on your tab; an
 item that already has a workspace is focused instead of started again. Workspaces can also be made by hand: `overbridge new <name> -r app -r infra`.
 
 **Cleanup.** A workspace with at least one open PR, where every other claimed branch has a merged PR, with no
@@ -1663,8 +1664,6 @@ A cleaned-up workspace has no card. Errors, failed removals, kept-by-the-sweep a
 Each workspace's Claude session is named after it (`claude --name <ws>`), so the orchestrator's `ListAgents` and
 `SendMessage` address it by workspace name. `overbridge ahead [--json]` lists workspaces whose branch holds commits main lacks,
 and the orchestrator's `revisit` skill uses it to ask each one's Claude whether those commits are still relevant.
-`overbridge ps [--json]` lists the processes of the calling workspace (the orchestrator sees every workspace's) and `overbridge worktree ls [--json]`
-the worktrees of the registered repos (a workspace sees its own folder's); both only read, so an agent needs no `pgrep` or `ls` of the bare repo.
 The guard also allows `git worktree list` and `git checkout --ours|--theirs <file>`, which change no branch.
 
 Three audited commands give an agent the few privileged actions it needs, each narrower than the `gh` or `git` call it replaces, each acting for the workspace it is bound to only (an `OVERBRIDGE_NAME` that disagrees with the folder it runs in is refused) and each logged to the workspace's history as an `audit` record, refused runs included:
@@ -2096,7 +2095,7 @@ rust:
 ```
 
 `ob` is the Rust entry point: it dispatches each command to Rust or TypeScript by that block and runs the TypeScript CLI (`OVERBRIDGE_TS`, default
-`overbridge` on `PATH`) for everything not ported yet. With `cli: on` (the default), `ob` answers `status` (`st`), `config get` and `repo ls` itself, byte for byte what the TypeScript CLI prints, and hands anything it cannot judge (a workspace being removed, an unset config key, a root `owners` layer, an error) to TypeScript. `nix build .#ob` builds it with the TypeScript CLI (`.#ts`) wired in; `nix build .#default` builds `ts`, `ob` and `obd` together.
+`overbridge` on `PATH`) for everything not ported yet. With `cli: on` (the default), `ob` answers `status`, `config get` and `repo ls` itself, byte for byte what the TypeScript CLI prints, and hands anything it cannot judge (a workspace being removed, an unset config key, a root `owners` layer, an error) to TypeScript. `nix build .#ob` builds it with the TypeScript CLI (`.#ts`) wired in; `nix build .#default` builds `ts`, `ob` and `obd` together.
 
 With `mcp: on` (the default), the `--mcp-config` overbridge hands Claude starts `ob mcp` (`OVERBRIDGE_OB`, else `ob` on `PATH`): the same tools, schemas and replies as the TypeScript server, in about 3.5 MiB instead of 51, and `history --by hooks` answered in process. `mcp: off` (or `shadow`, which has no comparison run yet) is the rollback: the next launch starts the TypeScript server. It also falls back to TypeScript when `ob` is not installed or `OVERBRIDGE_NO_RUST` is set.
 

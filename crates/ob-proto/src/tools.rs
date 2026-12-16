@@ -158,7 +158,7 @@ mod tests {
             (
                 true,
                 Scope::Any,
-                Some("st"),
+                None,
                 "mcp__overbridge__status".to_owned()
             )
         );
