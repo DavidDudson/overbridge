@@ -85,12 +85,18 @@ pub fn is_inside(child: &Path, parent: &Path) -> bool {
 
 /// `p` as the guard reads it: `~` and `~/` mean `home`, a relative path means `dir`, symlinks resolved.
 pub fn expand_in(home: &Path, dir: &Path, p: &str) -> PathBuf {
+    real_path(&named_in(home, dir, p))
+}
+
+/// `p` as the caller wrote it, `~` expanded and made absolute, symlinks left alone. What a block message shows, so it reads the
+/// same on every platform (macOS resolves `/tmp` to `/private/tmp`).
+pub fn named_in(home: &Path, dir: &Path, p: &str) -> PathBuf {
     let path = match p.strip_prefix('~') {
         Some(rest) if rest.is_empty() || rest.starts_with('/') => join(home, &[rest]),
         _ => PathBuf::from(p),
     };
 
-    real_path(&resolve(dir, &path))
+    resolve(dir, &path)
 }
 
 #[cfg(test)]
@@ -142,6 +148,23 @@ mod tests {
         assert_eq!(
             real_path(&base.join("link/new/file")),
             base.join("real/new/file")
+        );
+    }
+
+    #[test]
+    fn a_named_path_keeps_its_symlinks_and_expands_home() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = std::fs::canonicalize(dir.path()).unwrap();
+        std::fs::create_dir(base.join("real")).unwrap();
+        std::os::unix::fs::symlink(base.join("real"), base.join("link")).unwrap();
+
+        assert_eq!(
+            named_in(Path::new("/h"), &base, "link/x"),
+            base.join("link/x")
+        );
+        assert_eq!(
+            named_in(Path::new("/h"), &base, "~/a/../b"),
+            PathBuf::from("/h/b")
         );
     }
 
