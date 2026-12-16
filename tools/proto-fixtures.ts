@@ -1,18 +1,13 @@
 /**
  * Golden fixtures for the Rust port: each file in `proto/fixtures` holds one input and what the TypeScript
- * implementation did with it. `bun tools/record-fixtures.ts` records the mcp ones; `test/proto-fixtures.test.ts`
- * replays them, and the Rust crates read the same files. The guard, orchestrator, agy and hook folders were recorded from the
- * TypeScript hooks before they were removed: the Rust crates own them now, and a rule change edits the JSON with its test. Inputs are synthetic: no real prompt or command text.
+ * implementation did with it. `bun tools/record-fixtures.ts` writes only the tool table (`proto/mcp-tools.json`); the Rust crates read the fixtures.
+ * The guard, orchestrator, agy, hook and mcp folders were recorded from the TypeScript implementation before it was removed: the Rust crates own them now, and a rule change edits the JSON with its test. Inputs are synthetic: no real prompt or command text.
  */
-import { rmSync } from "node:fs";
 import { join } from "node:path";
 import type { JsonObject, JsonValue } from "../src/json";
-import { handle, type Who } from "../src/mcp";
-
 import { EXAMPLES, HINTS, TOOLS } from "../src/native-tools";
 
 export const FIXTURES_DIR = join(import.meta.dir, "..", "proto", "fixtures");
-
 
 type HookPayload = JsonObject & { hook_event_name: string };
 
@@ -21,134 +16,10 @@ export interface HookCase {
   input: HookPayload;
 }
 
-type McpRequest = Parameters<typeof handle>[1];
-
-export interface McpCase {
-  name: string;
-  who: Who;
-  requests: McpRequest[];
-  /** What the faked CLI answers to every call; absent, it exits 0 printing its argv as JSON. */
-  exec?: { code: number; stdout: string; stderr?: string };
-}
-
-const call = (id: number, name: string, args: JsonObject): McpRequest => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
-
-export const MCP_CASES: McpCase[] = [
-  { name: "initialize-and-list-workspace", who: "workspace", requests: [{ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05" } }, { jsonrpc: "2.0", id: 2, method: "tools/list" }] },
-  { name: "list-orchestrator", who: "orchestrator", requests: [{ jsonrpc: "2.0", id: 1, method: "tools/list" }] },
-  { name: "call-status", who: "workspace", requests: [{ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "mcp__overbridge__status", arguments: { all: true } } }] },
-  { name: "call-unknown-tool", who: "workspace", requests: [{ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "nope", arguments: {} } }] },
-  { name: "call-bad-params", who: "workspace", requests: [{ jsonrpc: "2.0", id: 1, method: "tools/call", params: { arguments: {} } }] },
-  { name: "call-argv-shapes", who: "workspace", requests: [
-    call(1, "status", { all: true, json: true }),
-    call(2, "item_view", { id: 123 }),
-    call(3, "item_view", { id: " ENG-7 " }),
-    call(4, "history", { by: "commands", hours: "24", failed: "true", idle: "false", tool: "bash" }),
-    call(5, "history", { hours: "#0.5", "slower-than": "30s" }),
-    call(6, "start", { repo: "app", ids: [1, "2", "3,4"], stack: true, prompt: "  keep my spaces  " }),
-    call(7, "gh_issues", { numbers: "12, 34", repo: "acme/app", fields: ["number", "title"], fresh: true }),
-    call(8, "gh_issues", { numbers: 12 }),
-    call(9, "pr_context", { pr: 12, full: true, repo: "app" }),
-    call(10, "checkout", { ref: "#12" }),
-    call(11, "skill_begin", { skill: "ship-pr", phase: "plan,implement", config: [] }),
-    call(12, "block", { workspace: "ws2", "on-pr": "acme/app#12" }),
-    call(13, "phase", { clear: true }),
-    call(14, "guard_propose", { why: "because", diff: "--- a/config.yml\n+++ b/config.yml\n" }),
-  ] },
-  { name: "call-orchestrator-argv", who: "orchestrator", requests: [
-    call(1, "send", { workspace: "ws1", text: "  continue  with -x  " }),
-    call(2, "rm", { workspace: "ws1", force: true }),
-    call(3, "tab", { workspace: "ws1", prompt: "go" }),
-    call(4, "ahead", {}),
-    call(5, "checkout", { ref: "#12" }),
-  ] },
-  { name: "call-bad-arguments", who: "workspace", requests: [
-    call(1, "item_view", {}),
-    call(2, "item_view", { id: "" }),
-    call(3, "item_view", { id: true }),
-    call(4, "item_view", { id: -5, extra: 1 }),
-    call(5, "item_view", { id: "-x" }),
-    call(6, "status", { all: "maybe" }),
-    call(7, "status", { nope: 1, other: 2 }),
-    call(8, "whoami", { x: 1 }),
-    call(9, "history", { hours: -1 }),
-    call(10, "history", { hours: 0 }),
-    call(11, "history", { hours: "abc" }),
-    call(12, "history", { hours: { a: 1, b: [1, 2] } }),
-    call(13, "history", { by: ["a long list of words to cut the shown value", "and more words after it so it is over sixty"] }),
-    call(14, "history", { by: null, hours: "0x10" }),
-    call(15, "start", { repo: "app", ids: [{}] }),
-    call(16, "start", { repo: "app", ids: "" }),
-    call(17, "gh_issues", { numbers: [] }),
-    call(18, "gh_issues", { numbers: [12], fields: [1, {}] }),
-    call(19, "send", {}),
-    call(20, "history", { hours: "Infinity" }),
-  ] },
-  { name: "call-bad-arguments-orchestrator", who: "orchestrator", requests: [call(1, "send", { workspace: "ws1" }), call(2, "send", { workspace: "ws1", text: "   " }), call(3, "send", { workspace: "--force", text: "x" })] },
-  { name: "call-failure-usage", who: "workspace", exec: { code: 1, stdout: "", stderr: "usage: overbridge item view <id>\n" }, requests: [call(1, "item_view", { id: 1 })] },
-  { name: "call-failure-hint-start", who: "workspace", exec: { code: 1, stdout: "", stderr: "branch 12-x already exists on origin\n" }, requests: [call(1, "start", { repo: "app", ids: [12] })] },
-  { name: "call-failure-hint-phase", who: "workspace", exec: { code: 2, stdout: "", stderr: "usage: overbridge phase <phase>" }, requests: [call(1, "phase", {})] },
-  { name: "call-failure-hint-gh-issues", who: "workspace", exec: { code: 1, stdout: "", stderr: "unknown field comments (fields: number)" }, requests: [call(1, "gh_issues", { numbers: [1] })] },
-  { name: "call-failure-hint-gh-issues-repo", who: "workspace", exec: { code: 1, stdout: "", stderr: "no repo here" }, requests: [call(1, "gh_issues", { numbers: [1] })] },
-  { name: "call-failure-json", who: "workspace", exec: { code: 1, stdout: "", stderr: '{"ok": false, "step": "x", "next": "usage"}' }, requests: [call(1, "pr_status", {})] },
-  { name: "call-failure-stdout-only", who: "workspace", exec: { code: 3, stdout: "  boom on stdout  \n", stderr: "  \n" }, requests: [call(1, "repo_ls", {})] },
-  { name: "call-failure-no-output", who: "workspace", exec: { code: 4, stdout: "", stderr: "" }, requests: [call(1, "repo_ls", {})] },
-  { name: "call-soft-config-get", who: "workspace", exec: { code: 1, stdout: "", stderr: "commands.test is not set" }, requests: [call(1, "config_get", { key: "commands.test" })] },
-  { name: "call-soft-sync-main", who: "workspace", exec: { code: 1, stdout: '{"status":"conflict","files":["a"]}', stderr: "" }, requests: [call(1, "sync_main", {})] },
-  { name: "call-soft-whoami", who: "orchestrator", exec: { code: 1, stdout: "", stderr: "overbridge: not inside a workspace" }, requests: [call(1, "whoami", {})] },
-  { name: "call-success-json-compacted", who: "workspace", exec: { code: 0, stdout: '{\n  "a": [1, 2.50, 1e21, 1e-7, 100000000000000000000000, -0, 0.1],\n  "b": {"z": 1, "a": "é\\n", "z": 2}\n}\n', stderr: "" }, requests: [call(1, "repo_ls", {})] },
-  { name: "call-success-text-and-empty", who: "workspace", exec: { code: 0, stdout: "  plain text  \n", stderr: "" }, requests: [call(1, "repo_ls", {}), call(2, "whoami", {})] },
-  { name: "call-success-empty", who: "workspace", exec: { code: 0, stdout: "\n", stderr: "" }, requests: [call(1, "repo_ls", {})] },
-  { name: "call-success-invalid-json-kept", who: "workspace", exec: { code: 0, stdout: '{"a": [1, 2', stderr: "" }, requests: [call(1, "repo_ls", {})] },
-  { name: "call-success-cut-and-spill", who: "workspace", exec: { code: 0, stdout: "[" + Array.from({ length: 6000 }, (_, i) => i).join(",") + "]", stderr: "" }, requests: [call(1, "repo_ls", {})] },
-  { name: "call-success-text-cut-and-spill", who: "workspace", exec: { code: 0, stdout: "x".repeat(30_001), stderr: "" }, requests: [call(1, "repo_ls", {})] },
-  { name: "call-failure-cut", who: "workspace", exec: { code: 1, stdout: "", stderr: "e".repeat(30_050) }, requests: [call(1, "repo_ls", {})] },
-  { name: "request-shapes", who: "workspace", requests: [
-    { jsonrpc: "2.0", id: "abc", method: "ping" },
-    { jsonrpc: "2.0", id: 1.5, method: "ping" },
-    { jsonrpc: "2.0", id: null, method: "ping" },
-    { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "whoami", arguments: [] } },
-    { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: 7 } },
-    { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "whoami", arguments: null } },
-    { jsonrpc: "2.0", id: 7, method: "initialize", params: { protocolVersion: 3 } },
-    { jsonrpc: "2.0", id: 8, method: "initialize" },
-    { jsonrpc: "2.0", id: 9 },
-    { jsonrpc: "2.0", method: "tools/call", params: { name: "whoami" } },
-  ] },
-  { name: "ping-and-unknown-method", who: "workspace", requests: [{ jsonrpc: "2.0", id: 1, method: "ping" }, { jsonrpc: "2.0", id: 2, method: "nope" }, { jsonrpc: "2.0", method: "notifications/initialized" }] },
-];
-
 /** A plain-JSON copy of `value`: what a fixture file holds and what a replay compares. */
 export function toJson<T extends object | null>(value: T): JsonValue {
   // SAFETY: JSON.parse of JSON.stringify output is JSON by construction
   return JSON.parse(JSON.stringify(value));
-}
-
-/** Where a long reply is saved while recording; the fixture names it `<tmp>` so a replay can use any folder. */
-const SPILL_DIR = "/tmp/ob-proto-mcp";
-
-/** The replies to `c.requests`, in order (a notification has none). The CLI is faked: it answers `c.exec`, or echoes its argv. */
-export async function runMcp(c: McpCase): Promise<JsonValue> {
-  const out: JsonValue[] = [];
-  const fake = c.exec;
-  const exec = async (argv: string[]) => (fake ? { code: fake.code, stdout: fake.stdout, stderr: fake.stderr ?? "" } : { code: 0, stdout: JSON.stringify({ argv }), stderr: "" });
-  const saved = process.env.TMPDIR;
-
-  process.env.TMPDIR = SPILL_DIR;
-
-  try {
-    for (const req of c.requests) {
-      const reply = await handle(c.who, req, exec);
-
-      if (reply) out.push(toJson(reply));
-    }
-  } finally {
-    if (saved === undefined) delete process.env.TMPDIR;
-    else process.env.TMPDIR = saved;
-    rmSync(SPILL_DIR, { recursive: true, force: true });
-  }
-
-  return JSON.parse(normalize(JSON.stringify(out)).replaceAll(SPILL_DIR, "<tmp>"));
 }
 
 /** The tool table the Rust MCP server is built from: every row, the failure hints and the example values, as `proto/mcp-tools.json`. */
@@ -160,20 +31,3 @@ export function mcpTable(): JsonValue {
   });
 }
 
-/** Clock readings and generated ids, so a recorded file never differs between runs. */
-const normalize = (text: string) => text.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "<uuid>").replace(/\d{12,}/g, "<ms>").replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, "<iso>");
-
-/** One fixture file: its path under `proto/fixtures` and its JSON. */
-export interface Fixture {
-  path: string;
-  json: JsonValue;
-}
-
-export async function record(): Promise<Fixture[]> {
-  const out: Fixture[] = [];
-
-  // an absent exec is undefined, which JSON leaves out, so the key order stays name, who, requests, exec, expect
-  for (const c of MCP_CASES) out.push({ path: `mcp/${c.name}.json`, json: toJson({ name: c.name, who: c.who, requests: c.requests, exec: c.exec, expect: await runMcp(c) }) });
-
-  return out;
-}

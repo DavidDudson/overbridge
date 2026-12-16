@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { agentModsRefusal, ancestorNames } from "./mods";
 import { metaDir, ORCHESTRATION_ENV, realPath, root } from "./paths";
-import { whoIs } from "./mcp";
 import { parseYaml, rootConfigPath, rootLayersFrom } from "./project-config";
 import { createProposal, listProposals, type PatchDeps, plainText, type Proposal, ProposalStatus, readProposal, tryPatch, writeProposal } from "./proposal";
 import { isOrchestrationTab } from "./orchestration";
@@ -308,7 +307,7 @@ export function proposerOf(cwd: string, rootDir: string, env: Record<string, str
 
   const tab = env[ORCHESTRATION_ENV];
 
-  return tab && whoIs(env) === "orchestrator" && cwd === rootDir && isOrchestrationTab(tab) ? tab : undefined;
+  return tab && !env.OVERBRIDGE_NAME && cwd === rootDir && isOrchestrationTab(tab) ? tab : undefined;
 }
 
 /** Whether `ws` may draft any proposal: an admin workspace, never an orchestration tab. */

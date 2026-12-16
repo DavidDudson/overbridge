@@ -61,7 +61,7 @@ describe("workflow", () => {
     expect(settings.extraKnownMarketplaces["overbridge-bundled-mods"].source.path).toBe(join(marketplace.path, "mods"));
 
     for (const event of ["SessionStart", "UserPromptSubmit", "PostToolUse", "Notification", "PermissionRequest", "SubagentStart", "SubagentStop", "PreCompact", "Stop", "SessionEnd"]) {
-      expect(settings.hooks[event][0].hooks[0].command).toMatch(/ hook$/);
+      expect(settings.hooks[event][0].hooks[0].command).toBe("/bin/ob-hook");
     }
   });
 

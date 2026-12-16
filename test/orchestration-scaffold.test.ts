@@ -68,25 +68,25 @@ describe("the Rust hook binary", () => {
 describe("the Rust MCP server", () => {
   test.each([
     { name: "on and installed", env: { OVERBRIDGE_OB: "/bin/ob" }, mode: "on", want: "/bin/ob" },
-    { name: "shadow keeps TypeScript", env: { OVERBRIDGE_OB: "/bin/ob" }, mode: "shadow", want: undefined },
-    { name: "off keeps TypeScript", env: { OVERBRIDGE_OB: "/bin/ob" }, mode: "off", want: undefined },
-    { name: "the kill switch keeps TypeScript", env: { OVERBRIDGE_OB: "/bin/ob", OVERBRIDGE_NO_RUST: "1" }, mode: "on", want: undefined },
-    { name: "not installed keeps TypeScript", env: { PATH: "/nonexistent" }, mode: "on", want: undefined },
+    { name: "shadow starts nothing", env: { OVERBRIDGE_OB: "/bin/ob" }, mode: "shadow", want: undefined },
+    { name: "off starts nothing", env: { OVERBRIDGE_OB: "/bin/ob" }, mode: "off", want: undefined },
+    { name: "the kill switch does not reach it", env: { OVERBRIDGE_OB: "/bin/ob", OVERBRIDGE_NO_RUST: "1" }, mode: "on", want: "/bin/ob" },
+    { name: "not installed starts nothing", env: { PATH: "/nonexistent" }, mode: "on", want: undefined },
   ])("$name", ({ env, mode, want }) => {
     expect(rustMcpBin(env, () => mode)).toBe(want);
   });
 
-  test("an unreadable root config keeps TypeScript", () => {
+  test("an unreadable root config starts nothing", () => {
     expect(rustMcpBin({ OVERBRIDGE_OB: "/bin/ob" }, () => { throw new Error("bad config"); })).toBeUndefined();
   });
 
-  test("the MCP config starts the binary's mcp command, and is the TypeScript server's when it is off", () => {
+  test("the MCP config starts the binary's mcp command, and lists no server when it is off", () => {
     process.env.OVERBRIDGE_OB = "/bin/ob";
 
     try {
       expect(JSON.parse(mcpConfig()).mcpServers.overbridge).toEqual({ type: "stdio", command: "/bin/ob", args: ["mcp"] });
       writeFileSync(join(tmp, "config.yml"), "version: 1\nrust:\n  mcp: off\n");
-      expect(JSON.parse(mcpConfig()).mcpServers.overbridge.command).not.toBe("/bin/ob");
+      expect(JSON.parse(mcpConfig()).mcpServers).toEqual({});
     } finally {
       delete process.env.OVERBRIDGE_OB;
       rmSync(join(tmp, "config.yml"), { force: true });

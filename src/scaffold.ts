@@ -30,12 +30,10 @@ export const ALLOWED_COMMANDS = [
 ];
 
 /**
- * The Rust `ob` binary that serves the tool server, when `rust.mcp` is `on`: `OVERBRIDGE_OB`, else `ob` on `PATH`. Undefined (the TypeScript server) when the mode is not `on`, the kill switch is set, the root config cannot be read or no binary is installed.
- * Rolling back is `rust.mcp: off`; the next launch starts the TypeScript server.
+ * The Rust `ob` binary that serves the tool server, when `rust.mcp` is `on`: `OVERBRIDGE_OB`, else `ob` on `PATH`. Undefined when the mode is not `on`, the root config cannot be read or no binary is installed:
+ * there is no TypeScript tool server any more, so the agent then has no overbridge tools (rolling back is a revert or an older release). The kill switch does not matter here: `ob mcp` is always served by the binary.
  */
 export function rustMcpBin(env: Record<string, string | undefined> = process.env, mode: () => string = () => loadRootLayers().rust.mcp): string | undefined {
-  if (env.OVERBRIDGE_NO_RUST) return undefined;
-
   try {
     if (mode() !== "on") return undefined;
   } catch {
@@ -45,12 +43,17 @@ export function rustMcpBin(env: Record<string, string | undefined> = process.env
   return env.OVERBRIDGE_OB || Bun.which("ob", { PATH: env.PATH }) || undefined;
 }
 
-/** The `--mcp-config` JSON that starts overbridge's tool server (`mcp`, tools named `mcp__overbridge__*`): the Rust `ob` when `rust.mcp` is `on`, else this same binary. */
+/** The `--mcp-config` JSON that starts overbridge's tool server (`ob mcp`, tools named `mcp__overbridge__*`); no server, and a warning, when `rust.mcp` is not `on` or `ob` is not installed. */
 export function mcpConfig(): string {
   const bin = rustMcpBin();
-  const [command, ...args] = bin ? [bin] : selfCommand();
 
-  return JSON.stringify({ mcpServers: { [MCP_SERVER]: { type: "stdio", command, args: [...args, "mcp"] } } });
+  if (!bin) {
+    log("WARNING: no overbridge tool server: rust.mcp is off or ob is not installed (set OVERBRIDGE_OB or put ob on PATH). This agent has no mcp__overbridge__* tools.");
+
+    return JSON.stringify({ mcpServers: {} });
+  }
+
+  return JSON.stringify({ mcpServers: { [MCP_SERVER]: { type: "stdio", command: bin, args: ["mcp"] } } });
 }
 
 /** Intent rules for the classifier: actions a command pattern cannot express. */

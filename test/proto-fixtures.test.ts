@@ -2,34 +2,16 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLAUDE_EVENTS } from "../src/history";
-import { FIXTURES_DIR, MCP_CASES, mcpTable, runMcp, type HookCase, type McpCase } from "../tools/proto-fixtures";
-import type { JsonValue } from "../src/json";
+import { FIXTURES_DIR, mcpTable, type HookCase } from "../tools/proto-fixtures";
 
-const load = <T extends { name: string }>(kind: string): T[] =>
-  // SAFETY: the files are written by tools/record-fixtures.ts from the case types
-  readdirSync(join(FIXTURES_DIR, kind)).map((file) => JSON.parse(readFileSync(join(FIXTURES_DIR, kind, file), "utf8")));
-
-const names = (xs: { name: string }[]) => xs.map((x) => x.name).sort();
-
-const hook = load<HookCase & { expect: JsonValue }>("hook");
-const mcp = load<McpCase & { expect: JsonValue }>("mcp");
+const hook: HookCase[] = readdirSync(join(FIXTURES_DIR, "hook")).map((file) => JSON.parse(readFileSync(join(FIXTURES_DIR, "hook", file), "utf8")));
 
 describe("fixture corpus", () => {
-  test("has a fixture for every case and nothing stale", () => {
-    expect(names(mcp)).toEqual(names(MCP_CASES));
-  });
-
   test("covers every hook event", () => {
     expect(new Set(hook.map((f) => f.input.hook_event_name))).toEqual(new Set(CLAUDE_EVENTS));
   });
-});
 
-describe("replay: the TypeScript implementation still does what was recorded", () => {
   test("the MCP tool table the Rust server embeds is current", () => {
     expect(JSON.parse(readFileSync(join(FIXTURES_DIR, "..", "mcp-tools.json"), "utf8"))).toEqual(mcpTable());
-  });
-
-  test.each(mcp.map((f) => [f.name, f] as const))("mcp %s", async (_name, f) => {
-    expect(await runMcp(f)).toEqual(f.expect);
   });
 });
