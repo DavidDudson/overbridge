@@ -6,8 +6,8 @@ use std::process::Command;
 
 use anyhow::{Context, Result};
 use ob::{
-    CLI_MODE_VAR, CLIENTS, KILL_SWITCH, NATIVE, PORTED, Route, TS_CLI_VAR, effective_cli_mode,
-    is_mcp, kill_switch, route, ts_cli,
+    CLI_MODE_VAR, CLIENTS, KILL_SWITCH, PORTED, Route, TS_CLI_VAR, effective_cli_mode, is_mcp,
+    kill_switch, route, ts_cli,
 };
 use ob_cli::{Env, GitCli, Outcome};
 
@@ -21,6 +21,11 @@ fn main() -> Result<()> {
     }
 
     if !kill && let Some(code) = check(&args) {
+        std::process::exit(code);
+    }
+
+    // there is no TypeScript `history`: it answers whatever the mode or the kill switch says
+    if let Some(code) = history(&args) {
         std::process::exit(code);
     }
 
@@ -85,9 +90,6 @@ fn native(args: &[std::ffi::OsString]) -> Option<String> {
         .map(|a| a.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
 
-    if route(NATIVE, mode, false, args) == Route::Rust {
-        return ob_history_native::serve(&words, &env.meta());
-    }
     if route(PORTED, mode, false, args) != Route::Rust {
         return None;
     }
@@ -96,4 +98,26 @@ fn native(args: &[std::ffi::OsString]) -> Option<String> {
         Outcome::Done(text) => Some(text),
         Outcome::Fallback => None,
     }
+}
+
+/// `ob history ...`: stdout, stderr and the exit code, or None when `args` is not `history`.
+fn history(args: &[std::ffi::OsString]) -> Option<i32> {
+    if args.first()? != "history" {
+        return None;
+    }
+    let env = Env::from_process()?;
+    let words: Vec<String> = args
+        .iter()
+        .map(|a| a.to_str().map(str::to_owned))
+        .collect::<Option<_>>()?;
+    let served = ob_history_native::serve_cli(&words, &env.meta());
+    let mut stdout = std::io::stdout();
+    let mut stderr = std::io::stderr();
+
+    // a closed pipe cannot be reported anywhere
+    stdout.write_all(served.out.as_bytes()).unwrap_or_default();
+    stdout.flush().unwrap_or_default();
+    stderr.write_all(served.err.as_bytes()).unwrap_or_default();
+
+    Some(served.code)
 }

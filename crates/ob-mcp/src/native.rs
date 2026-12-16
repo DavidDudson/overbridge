@@ -68,12 +68,12 @@ impl NativeExec {
     }
 
     fn history(&self, argv: &[String]) -> Option<Ran> {
-        let text = ob_history_native::serve(argv, self.meta.as_deref()?)?;
+        let served = ob_history_native::serve_cli(argv, self.meta.as_deref()?);
 
         Some(Ran {
-            code: 0,
-            stdout: text,
-            stderr: String::new(),
+            code: served.code,
+            stdout: served.out,
+            stderr: served.err,
         })
     }
 }
@@ -158,8 +158,6 @@ mod tests {
     }
 
     #[rstest]
-    #[case("history --by hooks --ws typo")]
-    #[case("history --ws nosuch")]
     #[case("logs ls")]
     fn anything_else_is_the_childs(#[case] argv: &str) {
         assert_eq!(
@@ -168,6 +166,20 @@ mod tests {
                 code: 9,
                 stdout: String::from(argv),
                 stderr: String::new()
+            }
+        );
+    }
+
+    #[rstest]
+    #[case("history --by hooks --ws typo", "no history for typo")]
+    #[case("history --ws nosuch", "no history for nosuch")]
+    fn a_history_error_is_the_errors_line_and_exit_1(#[case] argv: &str, #[case] message: &str) {
+        assert_eq!(
+            native("history").run(&words(argv)),
+            Ran {
+                code: 1,
+                stdout: String::new(),
+                stderr: format!("overbridge: {message}\n")
             }
         );
     }
@@ -260,7 +272,8 @@ mod tests {
 
         assert_eq!(exec.run(&words("history --by hooks --json")).code, 0);
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
-        assert_eq!(exec.run(&words("history --ws nosuch")).code, 9);
+        assert_eq!(exec.run(&words("history --ws nosuch")).code, 1);
+        assert_eq!(exec.run(&words("logs ls")).code, 9);
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 }

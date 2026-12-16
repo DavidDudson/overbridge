@@ -6,7 +6,6 @@ import { errorRows, newErrorCount } from "../src/engine-error-stats";
 import { emptyTokens } from "../src/usage";
 import { errorHint, hintText } from "../src/error-hint";
 import { fileStore, type EngineErrorRecord, type HistoryRecord } from "../src/history";
-import { historyReport } from "../src/history-cli";
 import { buildExport, errorExportLines } from "../src/stats-export";
 
 const rec = (at: number, fp: string, over: Partial<EngineErrorRecord> = {}): EngineErrorRecord => ({ kind: "engine-error", at, fp, component: "server", message: "boom " + fp, count: 1, ...over });
@@ -63,24 +62,5 @@ describe("export and history --by errors", () => {
 
     expect(built.map((l) => Object.keys(l)[0])).toEqual(["overbridge_export_version", "error", "error", "error"]);
     expect(buildExport({ workspaces: [], now: 1000 })).toHaveLength(1);
-  });
-
-  test("the text table, json rows and the empty case", () => {
-    const store = fileStore(mkdtempSync(join(tmpdir(), "err-report-")));
-    const deps = { errors: () => records };
-    const text = historyReport({ by: "errors", idle: false, json: false }, store, deps, 100);
-
-    expect(text).toContain("boom a");
-    expect(text.split("\n")[0]).toContain("server");
-    expect(JSON.parse(historyReport({ by: "errors", idle: false, json: true }, store, deps, 100)).map((r: { fp: string }) => r.fp)).toEqual(["a", "b", "old"]);
-    expect(historyReport({ by: "errors", idle: false, json: false }, store, {}, 100)).toBe("no internal errors recorded");
-  });
-
-  test("json rows leave the stack out, so a week of errors fits one tool reply", () => {
-    const store = fileStore(mkdtempSync(join(tmpdir(), "err-report-")));
-    const [first] = JSON.parse(historyReport({ by: "errors", idle: false, json: true }, store, { errors: () => records }, 100));
-
-    expect(first.fp).toBe("a");
-    expect(first.stack).toBeUndefined();
   });
 });
