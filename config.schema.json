@@ -4,6 +4,11 @@
   "description": "Settings that live outside the repos, at <OVERBRIDGE_ROOT>/config.yml. Each layer uses overbridge.yml's keys (see overbridge.schema.json), and any key may be left out because the layers merge. `overbridge config set <key> <value> [--repo name]` writes one value, such as defaults.ide zed, and refuses keys this schema and overbridge.schema.json do not describe.",
   "type": "object",
   "additionalProperties": false,
+  "patternProperties": {
+    "^x-[A-Za-z0-9]": {
+      "description": "Extension settings, kept as written and never read by overbridge: the lowest layer, under defaults, so defaults, owners, repos and the repo's overbridge.yml can override them. Read one with `overbridge config get x-<name>.<key>`. Builds older than the one that added it reject this key at the top of the root config: remove it before downgrading."
+    }
+  },
   "properties": {
     "version": { "const": 1 },
     "agent": {

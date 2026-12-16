@@ -106,8 +106,9 @@ fn without_root_only_timeout(raw: Option<&Value>) -> Option<Value> {
     }
 }
 
-/// The config for `repo`: built-in defaults, then the root `defaults`, then the root's `owners.<owner>`, then the
-/// repo's own file (`repo_raw`, parsed from `file`; none when there is no file), then the root's `repos.<repo>`.
+/// The config for `repo`: built-in defaults, then the root's top-level `x-` keys, then the root `defaults`, then the
+/// root's `owners.<owner>`, then the repo's own file (`repo_raw`, parsed from `file`; none when there is no file), then
+/// the root's `repos.<repo>`.
 /// `owner` is the GitHub owner of the repo's remote; the caller reads it from `repos.toml`.
 ///
 /// # Errors
@@ -160,7 +161,10 @@ pub fn resolve_config(
     } else {
         sources.join(" + ")
     };
-    let base = ide_as_mapping(layers.defaults.clone().map(Value::Object));
+    // the root's top-level `x-` keys sit under `defaults`, so every layer above can override an extension's setting
+    let extensions = layers.extensions.clone().map(Value::Object);
+    let defaults = layers.defaults.clone().map(Value::Object);
+    let base = ide_as_mapping(overlay(extensions.as_ref(), defaults.as_ref()));
     let owner_layer = ide_as_mapping(under.map(|(_, l)| l.clone()));
     let file_layer = ide_as_mapping(without_root_only_timeout(repo_raw));
     let top = ide_as_mapping(over.map(|(_, l)| l.clone()));

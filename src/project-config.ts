@@ -419,6 +419,13 @@ export function suggest(key: string, allowed: readonly string[]): string | undef
 /** `x-<name>` keys are left for extensions: overbridge keeps them as written and never reads them. */
 export const isExtensionKey = (key: string) => /^x-[A-Za-z0-9]/.test(key);
 
+/** A parsed file's top-level `x-` keys, as written; undefined when it has none, so a config without them is unchanged. */
+export function extensionsOf(raw: JsonObject): JsonObject | undefined {
+  const entries = Object.entries(raw).filter(([key]) => isExtensionKey(key));
+
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
 class Problems {
   readonly list: string[] = [];
   /** A partial layer of a merged config: required keys may come from another layer. */
@@ -671,9 +678,9 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
   if (!isRecord(raw)) fail(`${file}: expected a mapping at the top level`);
 
   p.unknownKeys(raw, TOP_KEYS, "", true);
-  const extensions = Object.entries(raw).filter(([key]) => isExtensionKey(key));
+  const extensions = extensionsOf(raw);
 
-  if (extensions.length) config.extensions = Object.fromEntries(extensions);
+  if (extensions) config.extensions = extensions;
 
   if (raw.version !== undefined && raw.version !== CONFIG_VERSION) {
     p.add("version", `unsupported version ${JSON.stringify(raw.version)} (this overbridge reads version ${CONFIG_VERSION})`);
@@ -2044,6 +2051,8 @@ export interface GuardConfig {
  */
 export interface RootLayers {
   file: string;
+  /** `x-<name>` keys at the top of the root config, kept as written: the lowest layer, under `defaults`. overbridge never reads them. */
+  extensions?: JsonObject;
   defaults?: JsonObject;
   /** By GitHub owner, lowercased: applies to every repo whose registered remote that owner holds. */
   owners: Record<string, JsonObject>;
@@ -2659,7 +2668,10 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   if (!isRecord(raw)) fail(`${file}: expected a mapping at the top level`);
 
   const p = new Problems();
-  p.unknownKeys(raw, ROOT_KEYS, "");
+  p.unknownKeys(raw, ROOT_KEYS, "", true);
+  const extensions = extensionsOf(raw);
+
+  if (extensions) layers.extensions = extensions;
 
   if (raw.version !== undefined && raw.version !== CONFIG_VERSION) {
     p.add("version", `unsupported version ${JSON.stringify(raw.version)} (this overbridge reads version ${CONFIG_VERSION})`);
@@ -2881,8 +2893,9 @@ function merge(base: Json | undefined, over: Json): Json {
 }
 
 /**
- * The config for `repo`: built-in defaults, then the root `defaults`, then the root's `owners.<owner>`, then the
- * repo's own file (`repoRaw`, parsed from `file`; undefined when there is none), then the root's `repos.<repo>`.
+ * The config for `repo`: built-in defaults, then the root's top-level `x-` keys, then the root `defaults`, then the
+ * root's `owners.<owner>`, then the repo's own file (`repoRaw`, parsed from `file`; undefined when there is none), then
+ * the root's `repos.<repo>`.
  */
 export function resolveConfig(
   repoRaw: Json | undefined,
@@ -2904,7 +2917,8 @@ export function resolveConfig(
 
   const label = sources.join(" + ") || file;
   // a repo file's root-only check-queue keys are dropped here, so any left come from the root config
-  const [base, owned, own, top] = [layers.defaults, under?.layer, withoutRootOnlyTimeout(repoRaw), over].map(ideAsMapping);
+  // the root's top-level `x-` keys sit under `defaults`, so every layer above can override an extension's setting
+  const [base, owned, own, top] = [overlay(layers.extensions, layers.defaults), under?.layer, withoutRootOnlyTimeout(repoRaw), over].map(ideAsMapping);
   const config = validateConfig(overlay(overlay(overlay(base, owned), own), top), label, { root: true });
 
   // an unknown class name falls back to the default class (`classInfo`), so a repo file naming a class this user's root lacks never blocks loading; `overbridge config check` reports it

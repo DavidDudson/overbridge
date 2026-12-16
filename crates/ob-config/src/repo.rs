@@ -6,7 +6,7 @@
 )]
 
 use crate::error::ConfigError;
-use crate::js::{Json, Obj, def, fmt_num, is_extension_key, js_keys, stringify, whole};
+use crate::js::{Json, Obj, def, extensions_of, fmt_num, js_keys, stringify, whole};
 use crate::problems::Problems;
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -331,13 +331,7 @@ pub fn validate_config(
     let mut config = default_config();
 
     p.unknown_keys_with(raw, TOP_KEYS, "", true);
-    let extensions: Obj = raw
-        .iter()
-        .filter(|(k, _)| is_extension_key(k))
-        .map(|(k, v)| (k.clone(), v.clone()))
-        .collect();
-
-    if !extensions.is_empty() {
+    if let Some(extensions) = extensions_of(raw) {
         config["extensions"] = Value::Object(extensions);
     }
 

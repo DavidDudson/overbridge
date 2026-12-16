@@ -204,6 +204,18 @@ pub(crate) fn is_extension_key(key: &str) -> bool {
         .is_some_and(|c| c.is_ascii_alphanumeric())
 }
 
+/// A parsed file's top-level `x-` keys in the order JavaScript lists them; `None` when it has none, so a config
+/// without them is unchanged.
+pub(crate) fn extensions_of(raw: &Obj) -> Option<Obj> {
+    let out: Obj = js_keys(raw)
+        .into_iter()
+        .filter(|k| is_extension_key(k))
+        .map(|k| (k.clone(), raw[k].clone()))
+        .collect();
+
+    (!out.is_empty()).then_some(out)
+}
+
 fn distance(a: &str, b: &str) -> usize {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     let mut row: Vec<usize> = (0..=b.len()).collect();

@@ -75,6 +75,26 @@ describe("overlay", () => {
   });
 });
 
+describe("root x- keys", () => {
+  const layersOf = (yaml: string) => rootLayersFrom(parseYaml(yaml, "config.yml"), "config.yml");
+
+  test("are kept as written at the top of the root config, and left out when there are none", () => {
+    expect(layersOf("x-acme:\n  squad: core\nx-list: [1, 2]\n").extensions).toEqual({ "x-acme": { squad: "core" }, "x-list": [1, 2] });
+    expect(layersOf("version: 1\n")).not.toHaveProperty("extensions");
+  });
+
+  test("a bare x- prefix is still an unknown key", () => {
+    expect(() => layersOf("x-: 1\n")).toThrow("x-: unknown key");
+  });
+
+  test("sit under defaults, owners, the repo file and repos when resolved", () => {
+    const layers = layersOf("x-acme: { squad: core, team: a }\ndefaults:\n  x-acme: { team: b }\nowners:\n  acme:\n    x-acme: { tier: o, lead: o }\nrepos:\n  app:\n    x-acme: { lead: c }\n");
+
+    expect(getConfigValue(resolveConfig(undefined, "app", "overbridge.yml", layers, "acme"), "x-acme")).toEqual({ squad: "core", team: "b", lead: "c", tier: "o" });
+    expect(getConfigValue(resolveConfig(parseYaml("x-acme: { squad: web }\n", "f.yml"), "app", "overbridge.yml", layers, "acme"), "x-acme.squad")).toBe("web");
+  });
+});
+
 describe("loadRootLayers", () => {
   test("a missing or empty file has no layers", () => {
     expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), checkWake: defaultCheckWake(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true, usageIntervalSeconds: 60 }, logs: defaultLogConfig(), timeouts: DEFAULT_TIMEOUT_SECONDS, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig(), rust: defaultRustConfig() });
@@ -560,6 +580,15 @@ describe("config commands", () => {
     const dir = worktree("ws1", "app");
     expect(captured(() => configGet("commands.test", dir))).toBe("root-test");
     expect(captured(() => configGet("x-acme.squad", dir))).toBe("B");
+  });
+
+  test("config get reads an x- key at the top of the root, under the defaults, the repo file and repos layers", () => {
+    writeRoot("x-acme: { squad: core, team: a, lead: z }\ndefaults:\n  x-acme: { team: b }\nrepos:\n  app:\n    x-acme: { lead: c }\n");
+    const dir = worktree("ws1", "app", "x-acme: { team: own }\n");
+    expect(captured(() => configGet("x-acme.squad", dir))).toBe("core");
+    expect(captured(() => configGet("x-acme.team", dir))).toBe("own");
+    expect(captured(() => configGet("x-acme.lead", dir))).toBe("c");
+    expect(captured(() => configGet("x-acme.team", worktree("ws1", "other")))).toBe("b");
   });
 
   test("config check covers the repo file and the root config, or the root config alone", () => {

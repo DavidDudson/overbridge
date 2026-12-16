@@ -1099,10 +1099,11 @@ repos:                # over one repo's overbridge.yml, by its name in repos.tom
 The layers apply in this order, and a later layer wins:
 
 1. Built-in defaults.
-2. `defaults` in the root `config.yml`.
-3. `owners.<owner>` in the root `config.yml`.
-4. The repo's `overbridge.yml`.
-5. `repos.<name>` in the root `config.yml`.
+2. Top-level `x-<name>` keys in the root `config.yml` (see Extension keys).
+3. `defaults` in the root `config.yml`.
+4. `owners.<owner>` in the root `config.yml`.
+5. The repo's `overbridge.yml`.
+6. `repos.<name>` in the root `config.yml`.
 
 Mappings merge key by key. Lists, such as `apps` and `review.personas`, replace the list below them whole. A
 `null` (`~`) removes the key. Each layer can be partial: a required key, such as `project-management.project`,
@@ -1445,10 +1446,18 @@ it ends only when you remove it.
 
 ### Extension keys
 
-A top-level key that starts with `x-`, such as `x-acme`, passes validation in either file. overbridge keeps it as
-written and never reads it, so skills and tools built on overbridge can keep their own settings next to its
-settings. Read one with `overbridge config get x-acme.squad`. Extension keys merge across layers like any other
-mapping.
+A top-level key that starts with `x-`, such as `x-acme`, passes validation in either file, and inside the root
+`config.yml`'s `defaults`, `owners.<owner>` and `repos.<name>` layers. overbridge keeps it as written and never reads it, so
+skills and tools built on overbridge can keep their own settings next to its settings. Read one with
+`overbridge config get x-acme.squad`, and write one at the root with `overbridge config set x-acme.squad core`.
+Extension keys merge across layers like any other mapping. At the top of the root `config.yml` they are the lowest layer,
+under `defaults`, so `defaults`, `owners`, `repos` and a repo's own `overbridge.yml` can override them:
+
+```yaml
+# <root>/config.yml
+x-oli:
+  groups: [MINE, REVIEWING, SIDE]   # read with `overbridge config get x-oli.groups`
+```
 
 ### Examples
 

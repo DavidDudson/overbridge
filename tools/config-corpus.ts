@@ -219,6 +219,8 @@ const ROOT_YAML: [string, string][] = [
   ["flags", "cpu-priority: false\nreap: false\nbundled-mods: false\nmods-dir: m\n"],
   ["tmux-conf", "tmux-conf: ~/.config/overbridge/tmux.conf\n"],
   ["tmux-conf empty", "tmux-conf: ''\n"],
+  ["x- keys", "x-acme:\n  squad: core\nx-oli: { groups: [MINE, REVIEWING, SIDE] }\nx-list: [1, 2]\n"],
+  ["x- bare prefix", "x-: 1\n"],
   ["flags bad", "cpu-priority: 1\nreap: 1\nbundled-mods: 1\n"],
   ["agent-gate", "agent-gate:\n  max-running: 3\n  max-cpu-percent: 50\n  wait-seconds: 9\n"],
   ["agent-gate off", "agent-gate: false\n"],
@@ -303,6 +305,8 @@ const ROOTS = {
   classes: "priority-classes:\n  - { name: urgent, icon: '!' }\n  - { name: normal, icon: '-', default: true }\ndefaults:\n  check-queue: { priority: urgent }\n",
   nullers: "defaults:\n  loop: { pr: false }\n  commands: { test: x }\n  check-queue: { timeout-seconds: 90, heavy-memory-mb: 100 }\nrepos:\n  app:\n    commands: ~\n    check-queue: { threads: 1 }\n",
   mcp: "defaults:\n  mcp-servers: [a]\nrepos:\n  app:\n    mcp-servers: [b]\n",
+  extensions: "x-acme:\n  squad: core\n  team: a\ndefaults:\n  x-acme:\n    team: b\nrepos:\n  app:\n    x-acme:\n      lead: c\n",
+  extensionOwners: "x-acme:\n  squad: core\n  team: a\ndefaults:\n  x-acme:\n    team: b\nowners:\n  acme:\n    x-acme:\n      tier: o\n      lead: o\nrepos:\n  app:\n    x-acme:\n      lead: c\n",
 };
 
 const RESOLVE: [string, keyof typeof ROOTS | string, string | undefined, string | undefined, string | undefined][] = [
@@ -324,6 +328,10 @@ const RESOLVE: [string, keyof typeof ROOTS | string, string | undefined, string 
   ["custom classes", "classes", "check-queue:\n  priority: nope\n", "app", undefined],
   ["nullers", "nullers", "commands:\n  lint: x\n", "app", undefined],
   ["mcp servers layered", "mcp", undefined, "app", undefined],
+  ["root x- keys under defaults and repos", "extensions", undefined, "app", undefined],
+  ["repo file overrides root x- keys", "extensions", "x-acme:\n  squad: web\n", "app", undefined],
+  ["owners over root x- keys", "extensionOwners", undefined, "app", "acme"],
+  ["root x- keys alone", "x-acme:\n  squad: core\n", undefined, undefined, undefined],
   ["bad root", "defaults:\n  wat: 1\n", undefined, "app", undefined],
   ["root layer invalid", "defaults:\n  loop: { approve: x }\n", undefined, "app", undefined],
 ];

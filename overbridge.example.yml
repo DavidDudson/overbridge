@@ -156,6 +156,12 @@ icebox:
 #     refresh-seconds: 60
 #     groups: [MINE, REVIEWING, SIDE]
 
+# Extension settings (`x-<name>`): kept as written and never read by overbridge; read one with
+# `overbridge config get x-<name>.<key>`. Allowed at the top of this file, and at the top of the root config.yml, where
+# they are the lowest layer, under defaults.
+# x-acme:
+#   squad: core
+
 # The Rust port, per surface: off (TypeScript only; every surface defaults to on) | shadow (both run, Rust's answer is compared and dropped) | on.
 # Root config.yml only; a repo's overbridge.yml cannot set it. OVERBRIDGE_NO_RUST=1 forces TypeScript.
 # rust:

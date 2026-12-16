@@ -7,7 +7,8 @@
 
 use crate::error::ConfigError;
 use crate::js::{
-    Json, Obj, def, fmt_num, js_keys, num_json, number_with_unit, stringify, to_js_string, whole,
+    Json, Obj, def, extensions_of, fmt_num, js_keys, num_json, number_with_unit, stringify,
+    to_js_string, whole,
 };
 use crate::problems::Problems;
 use crate::repo::{CONFIG_VERSION, Options, default_classes, validate_config};
@@ -228,6 +229,8 @@ const MAX_NICE: f64 = 19.0;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RootLayers {
     pub(crate) file: String,
+    /// The `x-*` keys at the top of the root config: the lowest layer, under `defaults`.
+    pub(crate) extensions: Option<Obj>,
     pub(crate) defaults: Option<Obj>,
     pub(crate) owners: Obj,
     pub(crate) repos: Obj,
@@ -1852,6 +1855,7 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
     let mut defaults: Option<Obj> = None;
     let finish = |out: Obj, defaults: Option<Obj>, owners: Obj, repos: Obj| {
         let check_classes = out["checkClasses"].clone();
+        let extensions = out.get("extensions").and_then(Value::as_object).cloned();
         let mut json = Obj::new();
         json.insert("file".into(), file.into());
 
@@ -1868,6 +1872,7 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
 
         RootLayers {
             file: file.into(),
+            extensions,
             defaults,
             owners,
             repos,
@@ -1885,7 +1890,10 @@ pub fn root_layers_from(raw: Option<&Json>, file: &str) -> Result<RootLayers, Co
     };
     let mut p = Problems::new(false);
 
-    p.unknown_keys(raw, ROOT_KEYS, "");
+    p.unknown_keys_with(raw, ROOT_KEYS, "", true);
+    if let Some(extensions) = extensions_of(raw) {
+        out.insert("extensions".into(), Value::Object(extensions));
+    }
 
     if let Some(v) = raw.get("version")
         && v.as_i64() != Some(CONFIG_VERSION)

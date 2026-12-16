@@ -23,6 +23,8 @@ describe("unknownKeyProblem", () => {
     "repos.web.ide",
     "owners.DavidDudson.review.ship-pr",
     "defaults.x-acme.squad.name",
+    "x-acme.squad",
+    "x-acme.squad.lead",
     "defaults.project-management.branch-types.Bug",
     "guard.read-paths",
     "github-orgs",
@@ -43,8 +45,8 @@ describe("unknownKeyProblem", () => {
     expect(problem("defaults.review.ship-pr.name")).toBe("unknown key 'name' under defaults.review.ship-pr");
   });
 
-  test("refuses an extension key at the root, where the schema allows none", () => {
-    expect(problem("x-acme.squad")).toStartWith("unknown key 'x-acme'");
+  test("still refuses a bare x- prefix at the root, which is no extension key", () => {
+    expect(problem("x-.squad")).toStartWith("unknown key 'x-'");
   });
 
   test("knows every mapping key in overbridge.example.yml as a defaults key", () => {
@@ -269,6 +271,12 @@ describe("configSet", () => {
     writeFileSync(rootConfigPath(), "version: 1\n");
     expect(() => configSet("bindings.prs.m", "{label: mine, run: x}")).toThrow("bindings.prs.m: 'm' is taken by merge in the Pull Requests pane");
     expect(readFileSync(rootConfigPath(), "utf8")).toBe("version: 1\n");
+  });
+
+  test("writes an extension key at the top of the root config", () => {
+    writeFileSync(rootConfigPath(), "version: 1\n");
+    configSet("x-acme.squad", "core");
+    expect(readFileSync(rootConfigPath(), "utf8")).toBe("version: 1\nx-acme:\n  squad: core\n");
   });
 
   test("writes a key binding on a free key", () => {
