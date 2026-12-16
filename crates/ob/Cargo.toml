@@ -25,6 +25,7 @@ ob-mcp = { path = "../ob-mcp" }
 assert_cmd.workspace = true
 ob-testkit = { path = "../ob-testkit" }
 pretty_assertions.workspace = true
+serde_json.workspace = true
 predicates.workspace = true
 rstest.workspace = true
 tempfile.workspace = true

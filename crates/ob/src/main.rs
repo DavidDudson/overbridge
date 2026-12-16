@@ -15,6 +15,14 @@ fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let kill = kill_switch(std::env::var_os(KILL_SWITCH).as_ref());
 
+    // an old workspace's settings still call `hook` and `guard`: they answer whatever the kill switch says, since the guard must block
+    if let Some(notice) = legacy_notice(&args) {
+        // a closed stream cannot be reported anywhere, and the exit code is what the hook caller reads
+        write!(std::io::stdout(), "{}", notice.stdout).unwrap_or_default();
+        write!(std::io::stderr(), "{}", notice.stderr).unwrap_or_default();
+        std::process::exit(notice.code);
+    }
+
     // `ob mcp` is the tool server: there is no TypeScript one to fall back to, so the kill switch does not reach it.
     if is_mcp(&args) {
         return ob_mcp::run_child().map_err(anyhow::Error::msg);
@@ -45,6 +53,16 @@ fn main() -> Result<()> {
             program.to_string_lossy()
         )
     })
+}
+
+/// The legacy hook notice for `args`, when they name one.
+fn legacy_notice(args: &[std::ffi::OsString]) -> Option<ob::legacy::Notice> {
+    let words: Vec<String> = args
+        .iter()
+        .map(|a| a.to_str().map(str::to_owned))
+        .collect::<Option<_>>()?;
+
+    ob::legacy::notice(&words)
 }
 
 /// The `rust.cli` mode for this process: `OVERBRIDGE_RUST_CLI` over the root config.

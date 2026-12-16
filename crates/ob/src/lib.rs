@@ -5,6 +5,8 @@
 
 use std::ffi::OsString;
 
+pub mod legacy;
+
 /// The environment variable that forces TypeScript whatever the config says.
 pub const KILL_SWITCH: &str = "OVERBRIDGE_NO_RUST";
 
