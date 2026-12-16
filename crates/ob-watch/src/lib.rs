@@ -4,6 +4,9 @@
 //! `src/watch-trigger.ts`. Every function is a pure function of its arguments: the clock, GitHub and the multiplexer
 //! stay with the caller, so the rules are tested over literals and agree with the TypeScript ones on recorded fixtures.
 
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+
 mod blocker;
 mod config;
 mod digest;
@@ -21,7 +24,7 @@ pub use blocker::{
     describe_blocker, parse_pr_blocker, pr_block_refusal, pr_block_verdict, pr_blocked,
     pr_blocked_next, pr_changed_prompt, pr_merged_prompt, seen_of,
 };
-pub use config::WatchConfig;
+pub use config::{NudgeConfig, WatchConfig};
 pub use digest::{DigestSource, MAX_DIGEST_CHARS, age_text, digest_of};
 pub use entries::{
     EnrollFacts, Fresh, LayersOf, WATCH_RETRY_MS, WatchMark, WatchedClaim, enroll_entry,
