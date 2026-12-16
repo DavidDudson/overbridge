@@ -16,12 +16,7 @@ export const EXPORT_MIN_INTERVAL_MS = 60_000;
 /** How often an export reads `gh` for PR state and lifecycle; the others use the links snapshots. */
 export const EXPORT_ONLINE_INTERVAL_MS = 60 * 60_000;
 
-/** What the export worker is sent. */
-export interface ExportJob {
-  mode: ExportMode;
-}
-
-/** What the export worker replies with. */
+/** What one export reports. */
 export interface ExportResult {
   lines: number;
 }

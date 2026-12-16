@@ -20,7 +20,13 @@ use ob_history::prices::Prices;
 use ob_history::views::{self, Env, Options, Ran};
 use ob_history::{hooks, store};
 
+mod export_cmd;
 mod links;
+
+pub use export_cmd::{serve_export, serve_export_cli};
+
+/// Runs `gh` with these arguments and returns its stdout, none when it failed or ran out of time.
+pub type Gh<'a> = &'a dyn Fn(&[&str]) -> Option<String>;
 
 use links::{Claimed as LinkClaim, RepoClaim, Sources};
 
@@ -131,6 +137,8 @@ fn links_of(
     ws: Option<&str>,
     now: f64,
     slug: &dyn Fn(&Path) -> Option<String>,
+    gh: Option<Gh<'_>>,
+    keep: bool,
 ) -> Option<Vec<(String, Value)>> {
     let state: Option<State> = match std::fs::read_to_string(meta.join("state.json")) {
         Ok(text) => Some(serde_json::from_str(&text).ok()?),
@@ -145,6 +153,7 @@ fn links_of(
         meta,
         root: meta.parent()?,
         slug,
+        gh,
     };
     let mut out = Vec::new();
 
@@ -158,7 +167,13 @@ fn links_of(
                 agent: c.agent.as_deref(),
             };
 
-            out.push((name.clone(), links::read_links(&name, &claim, &src, now)?));
+            let links = links::read_links(&name, &claim, &src, now)?;
+
+            // a failed write leaves the last snapshot: the links just read are still what the caller wants
+            if keep {
+                links::write_snapshot(meta, &name, &links).unwrap_or_default();
+            }
+            out.push((name.clone(), links));
         } else if let Some(links) = links::snapshot(meta, &name) {
             out.push((name, links));
         }
@@ -385,7 +400,7 @@ fn answer(
             && matches!(o.by.as_deref(), Some("usage" | "machine")));
     let claims = if o.idle { claims(meta)? } else { Vec::new() };
     let links = if o.by.as_deref() == Some("prs") && !o.idle {
-        links_of(meta, o.ws.as_deref(), now, probe.slug)?
+        links_of(meta, o.ws.as_deref(), now, probe.slug, None, false)?
     } else {
         Vec::new()
     };

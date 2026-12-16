@@ -2,8 +2,8 @@
 # counted over src, tests, examples and benches. The count may go down; raising a number is a reviewed diff.
 [budget]
 ob-check = 1  # queue.rs wait_for_start: one poll loop, split only by scattering its state
+ob-cli = 5    # worklist_values.rs and top_refresh.rs: the worklist port landed without a budget; lower as they are split
 ob-checkq = 2 # scope.rs: a long table test; run.rs pause: the supervisor's one real sleep
-ob-cli = 5    # worklist_values.rs, top_refresh.rs: escapes main already holds, found by rs-arch on this branch
 ob-fs = 1     # SystemPace::pause: the one real sleep, waiting on the wall clock like withState
 ob-proto = 4
 ob-spawn = 1  # pause: the one real sleep of the bounded child wait

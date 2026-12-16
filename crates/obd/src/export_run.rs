@@ -1,6 +1,6 @@
 //! The shell of the live export: the real file reads, the bounded `overbridge stats export` child and the single-flight
-//! tick that the daemon fires every `export::TICK`. Each export is that TS CLI child; this only schedules it, as
-//! `src/server.ts` does.
+//! tick that the daemon fires every `export::TICK`. Each export is an `ob stats export` child, the native command; this
+//! only schedules it, as `src/server.ts` does.
 
 use std::ffi::OsString;
 use std::fs;
@@ -19,8 +19,20 @@ use crate::ticker::BusyGuard;
 /// How long one export may run before it is killed; the TS server's worker limit.
 pub const CHILD_LIMIT: Duration = Duration::from_secs(120);
 
-/// The environment variable naming the TS CLI (`ob` reads the same one); `overbridge` on `PATH` when unset.
-const TS_CLI_VAR: &str = "OVERBRIDGE_TS";
+/// The environment variable naming the `ob` binary that runs the export.
+const OB_VAR: &str = "OVERBRIDGE_OB";
+
+/// The `ob` binary: `OVERBRIDGE_OB`, else the one next to this daemon, else `ob` on `PATH`.
+fn ob_program() -> OsString {
+    std::env::var_os(OB_VAR)
+        .filter(|v| !v.is_empty())
+        .or_else(|| {
+            let beside = std::env::current_exe().ok()?.parent()?.join("ob");
+
+            beside.is_file().then(|| beside.into_os_string())
+        })
+        .unwrap_or_else(|| OsString::from("ob"))
+}
 
 /// Whether `perf.live-export` of the root config leaves the export on (it does unless it is `false`).
 #[must_use]
@@ -160,13 +172,10 @@ pub struct Live {
 impl Live {
     #[must_use]
     pub fn new(meta: PathBuf, pid: u32) -> Arc<Self> {
-        let program = std::env::var_os(TS_CLI_VAR)
-            .filter(|v| !v.is_empty())
-            .unwrap_or_else(|| OsString::from("overbridge"));
-        Self::with_program(meta, pid, program)
+        Self::with_program(meta, pid, ob_program())
     }
 
-    /// As `new`, running `program` as the TS CLI.
+    /// As `new`, running `program` as `ob`.
     #[must_use]
     pub fn with_program(meta: PathBuf, pid: u32, program: OsString) -> Arc<Self> {
         Arc::new(Self {

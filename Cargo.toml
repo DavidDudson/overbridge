@@ -47,6 +47,12 @@ sha1 = { version = "0.10", default-features = false }
 # HMAC-SHA256 for webhook signatures (RustCrypto, pure Rust; `verify_slice` compares in constant time).
 hmac = { version = "0.12", default-features = false }
 sha2 = { version = "0.10", default-features = false }
+# OS random bytes for the reply-spill file names (UUID v4); already in the graph through gix.
+getrandom = { version = "0.4", default-features = false }
+# `encodeURIComponent` for server paths in obd-client; already in the graph through url and reqwest.
+percent-encoding = { version = "2.3", default-features = false, features = ["std"] }
+# RFC 3339 timestamp parsing in ob-gh; already in the graph through gix-date.
+jiff = { version = "0.2", default-features = false, features = ["std"] }
 # Derive (de)serialization for config, state and wire types.
 serde = { version = "1.0", default-features = false, features = ["std", "derive"] }
 # JSON for gh output, state files and tool payloads.
