@@ -13,8 +13,8 @@ use std::collections::HashSet;
 
 use ob_proc::model::EnvProc;
 use obd::priority::{
-    ApplyDeps, BackgroundPolicy, PriorityClass, PriorityReport, apply_priority, class_target,
-    class_targets, protected_pids, workspace_of,
+    BackgroundPolicy, PriorityClass, PriorityConfig, PriorityEffects, PriorityProcs,
+    PriorityReport, apply_priority, class_target, class_targets, protected_pids, workspace_of,
 };
 use pretty_assertions::assert_eq;
 use serde_json::{Map, Value, json};
@@ -106,30 +106,49 @@ struct Fake {
     written: Vec<PriorityReport>,
 }
 
-impl ApplyDeps for Fake {
+impl PriorityConfig for Fake {
     fn enabled(&self) -> bool {
         self.enabled
     }
-    fn procs(&self) -> Option<Vec<EnvProc>> {
-        self.procs.clone()
-    }
+
     fn classes(&self) -> Vec<(String, String)> {
         self.classes.clone()
     }
+
     fn priority_classes(&self) -> Vec<PriorityClass> {
         self.priority_classes.clone()
     }
+
+    fn policy(&self) -> BackgroundPolicy {
+        self.policy
+    }
+
+    fn now(&self) -> u64 {
+        self.now
+    }
+}
+
+impl PriorityProcs for Fake {
+    fn procs(&self) -> Option<Vec<EnvProc>> {
+        self.procs.clone()
+    }
+
     fn extra_protected(&self) -> Vec<u32> {
         self.extra.clone()
     }
+
     fn previous(&self) -> PriorityReport {
         self.previous.clone()
     }
+}
+
+impl PriorityEffects for Fake {
     fn renice(&mut self, nice: i32, pids: &[u32]) {
         let mut cmd = vec!["renice".to_owned(), nice.to_string(), "-p".to_owned()];
         cmd.extend(pids.iter().map(u32::to_string));
         self.commands.push(cmd);
     }
+
     fn background(&mut self, pid: u32, on: bool) {
         let flag = if on { "-b" } else { "-B" };
         self.commands.push(
@@ -140,14 +159,9 @@ impl ApplyDeps for Fake {
                 .collect(),
         );
     }
+
     fn write(&mut self, report: &PriorityReport) {
         self.written.push(report.clone());
-    }
-    fn policy(&self) -> BackgroundPolicy {
-        self.policy
-    }
-    fn now(&self) -> u64 {
-        self.now
     }
 }
 

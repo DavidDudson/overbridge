@@ -14,8 +14,8 @@ use tokio::runtime::Handle;
 
 use crate::files::pid_alive;
 use crate::priority::{
-    ApplyDeps, BackgroundPolicy, PriorityClass, PriorityReport, WORKSPACE_ENV, WorkspacePriority,
-    apply_priority,
+    BackgroundPolicy, PriorityClass, PriorityConfig, PriorityEffects, PriorityProcs,
+    PriorityReport, WORKSPACE_ENV, WorkspacePriority, apply_priority,
 };
 use crate::usage_pass::server_pid;
 
@@ -196,16 +196,12 @@ impl SystemPriority {
     }
 }
 
-impl ApplyDeps for SystemPriority {
+impl PriorityConfig for SystemPriority {
     fn enabled(&self) -> bool {
         self.config
             .get("cpuPriority")
             .and_then(Value::as_bool)
             .unwrap_or(true)
-    }
-
-    fn procs(&self) -> Option<Vec<EnvProc>> {
-        self.rt.block_on(self.procs.list_env_procs(WORKSPACE_ENV))
     }
 
     fn classes(&self) -> Vec<(String, String)> {
@@ -214,6 +210,24 @@ impl ApplyDeps for SystemPriority {
 
     fn priority_classes(&self) -> Vec<PriorityClass> {
         self.classes.clone()
+    }
+
+    fn policy(&self) -> BackgroundPolicy {
+        if cfg!(target_os = "macos") {
+            BackgroundPolicy::Darwin
+        } else {
+            BackgroundPolicy::None
+        }
+    }
+
+    fn now(&self) -> u64 {
+        now_ms()
+    }
+}
+
+impl PriorityProcs for SystemPriority {
+    fn procs(&self) -> Option<Vec<EnvProc>> {
+        self.rt.block_on(self.procs.list_env_procs(WORKSPACE_ENV))
     }
 
     /// The server (obd's own pid file and the TS server behind it): the multiplexers are found from the process list.
@@ -228,7 +242,9 @@ impl ApplyDeps for SystemPriority {
     fn previous(&self) -> PriorityReport {
         read_report(&self.meta)
     }
+}
 
+impl PriorityEffects for SystemPriority {
     fn renice(&mut self, nice: i32, pids: &[u32]) {
         renice_threads(&self.procs, nice, pids);
     }
@@ -246,18 +262,6 @@ impl ApplyDeps for SystemPriority {
         if let Err(e) = write_report(&self.meta, report) {
             tracing::warn!(error = %e, "could not write cpu-priority.json");
         }
-    }
-
-    fn policy(&self) -> BackgroundPolicy {
-        if cfg!(target_os = "macos") {
-            BackgroundPolicy::Darwin
-        } else {
-            BackgroundPolicy::None
-        }
-    }
-
-    fn now(&self) -> u64 {
-        now_ms()
     }
 }
 

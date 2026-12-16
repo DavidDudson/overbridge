@@ -32,21 +32,30 @@ pub struct ReapReport {
     pub failed: Vec<Failed>,
 }
 
-/// The effects a pass needs, so a test can fake them.
-pub trait ReapDeps {
+/// What a pass reads.
+pub trait ReapRead {
     /// Every workspace state lists; `None` when state cannot be read, which leaves orphans alone.
     fn known(&self) -> Option<HashSet<String>>;
     /// Whether the folder still holds a workspace: a worktree, or overbridge's generated `.claude` or `.agents`.
     fn holds_workspace(&self, ws: &str) -> bool;
     fn folder_exists(&self, ws: &str) -> bool;
+    /// Folders an earlier pass could not move; their processes are gone, so only this list brings them back.
+    fn pending(&self) -> Vec<String>;
+}
+
+/// What a pass changes.
+pub trait ReapEffects {
     fn remove_folder(&mut self, ws: &str) -> Result<(), String>;
     /// Delete folders moved aside more than `REAPED_KEEP_MS` ago.
     fn prune(&mut self);
-    /// Folders an earlier pass could not move; their processes are gone, so only this list brings them back.
-    fn pending(&self) -> Vec<String>;
     fn set_pending(&mut self, ws: &[String]);
     fn kill(&mut self, pids: &[u32]);
 }
+
+/// The effects a pass needs, so a test can fake them: anything that has both parts.
+pub trait ReapDeps: ReapRead + ReapEffects {}
+
+impl<T: ReapRead + ReapEffects> ReapDeps for T {}
 
 /// What a pass reads besides its effects.
 #[derive(Debug, Clone, Copy)]
