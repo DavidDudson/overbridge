@@ -1,15 +1,12 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
-    "src/cli.ts",
     "src/*-worker.ts",
     "src/*-run.ts",
     "src/*-cmd.ts",
     "test/**/*.test.ts",
-    "test/run.ts",
     "tools/*.ts",
-    "mods/**/*.ts",
-    "oxlint.config.ts"
+    "mods/**/*.ts"
   ],
   "project": [
     "src/**/*.ts",
@@ -17,11 +14,6 @@
   ],
   "ignore": [
     "tools/oxlint/anti-slop/effect/**"
-  ],
-  "ignoreDependencies": [
-    "semantic-release",
-    "conventional-changelog-conventionalcommits",
-    "@oxlint/plugins"
   ],
   "ignoreIssues": {
     "src/admin.ts": [
