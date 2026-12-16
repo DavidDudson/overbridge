@@ -2,7 +2,7 @@
 //!
 //! The twin of `rank` in `src/pm/worklist.ts` and `showWorklist` in `src/worklist-run.ts`. Anything TypeScript derives more
 //! from than this reads is left to it: a key that is not ASCII (JavaScript compares UTF-16 units), a registered repo
-//! whose committed config this cannot judge, a root `owners` layer.
+//! whose committed config this cannot judge, a non-ASCII remote under a root `owners` layer.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;

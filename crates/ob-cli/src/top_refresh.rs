@@ -1,7 +1,7 @@
 //! `overbridge top refresh [--ws name] [--force]`.
 //!
 //! Ported for a workspace whose refresh needs no outside read: no claim holds a PR, no repo config sets a work item
-//! provider (read for a claimed branch), buttons or check-queue priority rules, and the root config has no owner layer. Then
+//! provider (read for a claimed branch), buttons or check-queue priority rules. Then
 //! the refresh asks `gh` nothing and only rewrites `<meta>/top/<ws>.json`: the branches, the class, `prsOpen: false`
 //! and what the old cache carried. Everything else (a claimed PR, a provider, buttons, rules, a cache or state file this
 //! cannot print back as JavaScript does) is left to TypeScript before anything is written.
