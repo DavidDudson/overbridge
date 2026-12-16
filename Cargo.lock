@@ -2414,6 +2414,7 @@ dependencies = [
  "ob-config",
  "ob-fs",
  "ob-gh",
+ "ob-mux",
  "ob-spawn",
  "pretty_assertions",
  "regex",

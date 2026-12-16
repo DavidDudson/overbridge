@@ -22,6 +22,7 @@ pub mod skill;
 mod skills;
 mod stack_verify;
 pub mod whoami;
+mod widths;
 
 pub use skills::run as skills_lint;
 
@@ -31,6 +32,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["app"],
     &["decorators"],
     &["diff", "focus"],
+    &["widths"],
     &["whoami"],
     &["phase"],
     &["ahead"],
@@ -96,6 +98,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["decorators", rest @ ..] => decorators::run(env, rest, io),
         ["diff", "focus", rest @ ..] => diff::run(env, rest),
+        ["widths", rest @ ..] => widths::run(&|name| std::env::var(name).ok(), rest),
         ["app", rest @ ..] => app::run(env, &app::System, rest, io),
         ["whoami"] => whoami::run(env, io),
         ["silence", rest @ ..] => silence::run(env, server, rest, io),
@@ -131,10 +134,10 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, so its answer is not fixed; silence is served in Rust only, so it never falls back
+        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence is served in Rust only, so it never falls back
         for route in ROUTES
             .iter()
-            .filter(|result| **result != ["prereqs"] && **result != ["silence"])
+            .filter(|result| **result != ["prereqs"] && **result != ["silence"] && **result != ["widths"])
         {
             let args: Vec<String> = route.iter().map(|ws| (*ws).to_owned()).collect();
 
