@@ -2,7 +2,7 @@
 //!
 //! Exit 3 means "not ported": the caller runs the TypeScript command instead.
 
-use std::io::Write;
+use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -75,7 +75,7 @@ fn meta_dir(arg: Option<PathBuf>) -> Option<PathBuf> {
 }
 
 fn now_ms() -> f64 {
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "epoch milliseconds fit a double exactly until the year 287396"
     )]

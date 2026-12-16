@@ -7,8 +7,8 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::io::{IsTerminal, Read, Write};
-use std::os::unix::process::ExitStatusExt;
+use std::io::{IsTerminal as _, Read as _, Write};
+use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU64, Ordering};
@@ -973,7 +973,7 @@ fn queued(ctx: &Ctx<'_>, log: &mut dyn FnMut(&str)) -> Result<Outcome, Exit> {
 }
 
 /// `Err(None)` is a stop by signal: the ticket is already gone and the run recorded as killed.
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one run, from ticket to record, read top to bottom as runCheck is"
 )]
@@ -1180,7 +1180,7 @@ fn queued_with(
     );
     // a run that fails fast (a config error, a missing dependency) says nothing about how long a real run takes
     if code == 0 {
-        #[allow(
+        #[expect(
             clippy::cast_precision_loss,
             reason = "a run's length in ms fits f64 exactly"
         )]
@@ -1201,7 +1201,7 @@ fn queued_with(
 }
 
 /// `replay` of `checkOnce`: the exit code of a check that already passed, or failed, on exactly this content.
-#[allow(clippy::cast_precision_loss, reason = "epoch ms fit f64 exactly")]
+#[expect(clippy::cast_precision_loss, reason = "epoch ms fit f64 exactly")]
 fn replay(
     meta: &Path,
     plan: &Plan,
@@ -1248,7 +1248,7 @@ fn replay(
 }
 
 /// Record what a finished run says about its stamp: a pass, a failure to replay, or that an older failure no longer stands.
-#[allow(clippy::cast_precision_loss, reason = "epoch ms fit f64 exactly")]
+#[expect(clippy::cast_precision_loss, reason = "epoch ms fit f64 exactly")]
 fn record_outcome(
     meta: &Path,
     plan: &Plan,
@@ -1405,7 +1405,7 @@ fn finish(
             log(&shown);
         }
         if code == 0 && parsed.quiet {
-            #[allow(
+            #[expect(
                 clippy::cast_precision_loss,
                 reason = "a run's length in ms fits f64 exactly"
             )]

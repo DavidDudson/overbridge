@@ -1,13 +1,13 @@
 //! `ob-hook`: the agent hook, the guard and the subagent gate for Claude and agy.
 
-use std::io::{Read, Write};
+use std::io::{Read as _, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ob_fs::{Pace, SystemPace};
+use ob_fs::{Pace as _, SystemPace};
 use ob_guard::Agent;
 use ob_hook::agy::from_agy;
 use ob_hook::dispatch::{Route, route};
@@ -143,7 +143,7 @@ fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
             let outcome = ob_hook::guard::timed_out(tool.as_deref(), agent);
 
             emit(&outcome);
-            #[allow(
+            #[expect(
                 clippy::exit,
                 reason = "the deadline answered; the guard thread is still deciding and must not answer twice"
             )]

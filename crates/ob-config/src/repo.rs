@@ -177,7 +177,7 @@ fn default_config() -> Value {
 }
 
 /// The text of every `{name}` in `template`, in order.
-#[allow(
+#[expect(
     clippy::string_slice,
     reason = "the indices come from finding ASCII braces, so they sit on char boundaries"
 )]
@@ -382,7 +382,7 @@ pub fn validate_config(
     p.finish(file).map(|()| config)
 }
 
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one block per key, in the order the TypeScript parser reports problems"
 )]

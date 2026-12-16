@@ -9,7 +9,7 @@
     reason = "a bench binary: it prints, and a failed assert is its error report"
 )]
 
-use std::io::{Read, Write};
+use std::io::{Read as _, Write as _};
 use std::os::unix::net::UnixListener;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime};

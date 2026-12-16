@@ -38,7 +38,7 @@ pub(crate) fn inner(s: &str) -> String {
 }
 
 /// `Math.round` for a ratio: halves round toward positive infinity.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     reason = "a percentage of two line counts is far inside i64"
 )]

@@ -27,7 +27,7 @@ use obd::silence_run::SilenceHandle;
 use obd::version::BuildId;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::UnixStream;
 
 /// The old probe alone: with the notification feed on, a quiet one stands in for it.

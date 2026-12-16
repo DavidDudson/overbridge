@@ -21,7 +21,7 @@ use tempfile::TempDir;
 
 /// `/proc/<pid>/stat` with the fields the readers use: state, ppid, pgrp, utime (11), stime (12), nice (16),
 /// starttime (19), rss pages (21).
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "one argument per /proc field the test sets"
 )]
@@ -188,7 +188,7 @@ impl CannedPs {
 }
 
 impl PsRunner for CannedPs {
-    #[allow(
+    #[expect(
         clippy::unused_async_trait_impl,
         reason = "the trait method returns a future"
     )]

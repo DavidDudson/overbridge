@@ -171,7 +171,7 @@ impl<'de> Visitor<'de> for JsonVisitor {
         Ok(Json::Bool(v))
     }
 
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "JavaScript reads every number as a double"
     )]
@@ -179,7 +179,7 @@ impl<'de> Visitor<'de> for JsonVisitor {
         Ok(Json::Num(v as f64))
     }
 
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "JavaScript reads every number as a double"
     )]

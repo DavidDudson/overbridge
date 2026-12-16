@@ -37,7 +37,7 @@ struct Inner {
 }
 
 /// A running or ended terminal session.
-#[allow(missing_debug_implementations, reason = "holds boxed trait objects")]
+#[expect(missing_debug_implementations, reason = "holds boxed trait objects")]
 pub struct Session {
     pid: Option<u32>,
     inner: Mutex<Inner>,

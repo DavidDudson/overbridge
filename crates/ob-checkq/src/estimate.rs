@@ -164,7 +164,7 @@ fn sort_lanes(mut lanes: Vec<Lane>) -> Vec<Lane> {
 /// The ETA of every live ticket (keyed by [`ticket_name`]) from a queue in queue order. Runs share `slots` lanes: a
 /// waiting check starts when the first lane frees up. A check with no `run_ms` has no `done_ms`, and while it holds
 /// a lane no later check gets a `start_ms`, since that lane could free at any time. `redact` is `redactCommand`.
-#[allow(
+#[expect(
     clippy::cast_precision_loss,
     reason = "millisecond timestamps fit f64 exactly"
 )]
@@ -269,7 +269,7 @@ pub fn eta_summary(eta: Option<&Eta>) -> String {
 }
 
 /// A duration as `42s`, `3m05s` or `2h07m`.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "rounded and clamped to a non-negative whole number of seconds first"

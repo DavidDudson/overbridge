@@ -46,7 +46,7 @@ pub fn next_sample(prev: Option<CpuSample>, cpu_seconds: f64, now_ms: i64) -> Cp
     }
 }
 
-#[allow(
+#[expect(
     clippy::cast_possible_wrap,
     reason = "a configured number of seconds is far below i64::MAX"
 )]

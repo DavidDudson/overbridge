@@ -2,13 +2,13 @@
 //!
 //! HEAD is read in-process through `ob-git` (gix); the changed files spawn `git status`, which ob-git has no gix read for.
 
-use std::io::Read;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use ob_git::GitRead;
+use ob_git::GitRead as _;
 
 /// Most paths `changed` lists: a worktree with thousands of changes names the first of them.
 pub const CHANGED_MAX: usize = 50;

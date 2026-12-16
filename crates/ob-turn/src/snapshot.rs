@@ -198,7 +198,7 @@ pub fn snapshot_turn(
     write_atomic(&file, Value::Object(doc).to_string().as_bytes(), None)?;
 
     // a turn that was interrupted fired no Stop: it ended where this one begins
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "epoch milliseconds are far below 2^53"
     )]
@@ -245,7 +245,7 @@ pub fn close_turn(meta: &Path, ws_dir: &Path, ws: &str, options: &Options) -> io
         turn_files(ws_dir, &last.start, &end, options.git_timeout)
     };
 
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "epoch milliseconds are far below 2^53"
     )]

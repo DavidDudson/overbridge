@@ -11,7 +11,7 @@ use crate::js::trim;
 pub(crate) type Re = &'static LazyLock<Regex>;
 
 /// Per-language lexing rules.
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "independent switches of the language table, one per rule family"
 )]
@@ -32,7 +32,7 @@ pub(crate) struct Lang {
     pub(crate) block: bool,
 }
 
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "every pattern in this file is a literal checked by the tests that load it"
 )]
@@ -222,7 +222,7 @@ const LOCKFILES: [&str; 14] = [
 fn is_lockfile(path: &str) -> bool {
     let base = path.rsplit('/').next().unwrap_or(path).to_lowercase();
 
-    #[allow(
+    #[expect(
         clippy::case_sensitive_file_extension_comparisons,
         reason = "the name is lowercased above"
     )]

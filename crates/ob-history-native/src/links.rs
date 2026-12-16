@@ -5,8 +5,8 @@
 //! entry of the wrong type, say, where TypeScript throws and the caller falls back to the snapshot) is `None`, so the
 //! TypeScript command answers.
 
-use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::io::Write as _;
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::Path;
 
 use serde::Deserialize;

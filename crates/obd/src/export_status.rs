@@ -3,8 +3,8 @@
 //! that module's `statusAfterSuccess` and `statusAfterFailure` printed.
 
 use std::fs;
-use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::io::Write as _;
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -264,7 +264,7 @@ mod tests {
 
     #[test]
     fn write_then_read_round_trips_with_private_modes() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let dir = tempfile::tempdir().unwrap();
         let file = status_file(dir.path());
 

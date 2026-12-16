@@ -73,7 +73,7 @@ struct Unit {
 }
 
 fn iso_ms(ms: u64) -> String {
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "epoch milliseconds are far below 2^53"
     )]
@@ -224,7 +224,7 @@ struct Ctx<'a> {
 /// Nudge each idle workspace whose PRs have needs: one message per workspace and repo, listing every layer of a stack bottom to
 /// top. A busy, iceboxed, departing or just-woken workspace, a paused or opted-out PR and a need-set sent lately are left alone.
 /// `sent` are the workspaces a trigger already messaged this tick.
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "the tick's phases read top to bottom"
 )]
@@ -400,7 +400,7 @@ fn main_role(
     })
 }
 
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one unit's whole decision reads top to bottom"
 )]

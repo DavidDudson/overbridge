@@ -2,6 +2,8 @@
 //! Each value is validated once, where text enters the program (`FromStr` or `TryFrom`); after
 //! that the type is the proof. Fields are private and there is no `Deref`.
 
+#![deny(clippy::arithmetic_side_effects)]
+
 mod error;
 mod id;
 mod path;

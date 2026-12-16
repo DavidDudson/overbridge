@@ -130,7 +130,7 @@ impl TurnContext {
 
 /// Characters as an approximate token count (about 3.5 characters a token, rounded up).
 pub fn estimate_tokens(chars: usize) -> f64 {
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "a character count is far below 2^53"
     )]
@@ -448,7 +448,7 @@ fn summarize(msgs: &[Msg], free: Vec<Load>, prev: Option<f64>) -> Option<TurnCon
             continue;
         }
 
-        #[allow(
+        #[expect(
             clippy::cast_precision_loss,
             reason = "a result size is far below 2^53"
         )]
@@ -460,7 +460,7 @@ fn summarize(msgs: &[Msg], free: Vec<Load>, prev: Option<f64>) -> Option<TurnCon
         let total: f64 = weights.iter().sum();
         let result = grown.map(|g| (g - loaded).max(0.0));
 
-        #[allow(clippy::cast_precision_loss, reason = "a tool count is tiny")]
+        #[expect(clippy::cast_precision_loss, reason = "a tool count is tiny")]
         let n_tools = m.tools.len() as f64;
 
         for ((id, name), w) in m.tools.iter().zip(&weights) {

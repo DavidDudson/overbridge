@@ -112,7 +112,7 @@ fn downsample(values: &[Option<f64>], cells: usize) -> Vec<Option<f64>> {
                 .flatten()
                 .copied()
                 .collect();
-            #[allow(
+            #[expect(
                 clippy::cast_precision_loss,
                 reason = "a group holds at most a few hundred samples"
             )]
@@ -135,7 +135,7 @@ pub fn sparkline(values: &[Option<f64>], max: f64, cells: usize) -> String {
         .map(|v| {
             v.map_or(' ', |v| {
                 let at = round_js(v / scale * (7.0)).clamp(0.0, 7.0);
-                #[allow(
+                #[expect(
                     clippy::cast_possible_truncation,
                     clippy::cast_sign_loss,
                     reason = "clamped to 0..=7"

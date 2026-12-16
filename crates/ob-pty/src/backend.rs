@@ -32,7 +32,7 @@ pub trait Waiter: Send {
 }
 
 /// A started child: its pid, both ends of its terminal, and the handles to steer and reap it.
-#[allow(missing_debug_implementations, reason = "holds boxed trait objects")]
+#[expect(missing_debug_implementations, reason = "holds boxed trait objects")]
 pub struct Spawned {
     pub pid: Option<u32>,
     pub reader: Box<dyn Read + Send>,
