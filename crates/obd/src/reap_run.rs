@@ -14,8 +14,8 @@ use tokio::runtime::Handle;
 use crate::files::pid_alive;
 use crate::priority_run::pid_file;
 use crate::reap::{
-    REAPED_KEEP_MS, ReapDeps, ReapInput, TERM_GRACE_MS, TmpFile, dead_tmp_files, log_lines, reap,
-    tmp_pid,
+    REAPED_KEEP_MS, ReapEffects, ReapInput, ReapRead, TERM_GRACE_MS, TmpFile, dead_tmp_files,
+    log_lines, reap, tmp_pid,
 };
 use crate::reclaim_run::iso;
 use crate::usage_pass::server_pid;
@@ -122,7 +122,7 @@ impl SystemReap {
     }
 }
 
-impl ReapDeps for SystemReap {
+impl ReapRead for SystemReap {
     fn known(&self) -> Option<HashSet<String>> {
         read_known(&self.meta)
     }
@@ -135,6 +135,19 @@ impl ReapDeps for SystemReap {
         self.root.join(ws).exists()
     }
 
+    fn pending(&self) -> Vec<String> {
+        fs::read_to_string(self.pending_file())
+            .ok()
+            .and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok())
+            .map_or_else(Vec::new, |v| {
+                v.into_iter()
+                    .filter_map(|s| s.as_str().map(str::to_owned))
+                    .collect()
+            })
+    }
+}
+
+impl ReapEffects for SystemReap {
     /// Move a husk into `<meta>/reaped`, so a wrong call can be undone for `REAPED_KEEP_MS`.
     fn remove_folder(&mut self, ws: &str) -> Result<(), String> {
         fs::create_dir_all(self.reaped()).map_err(|e| e.to_string())?;
@@ -160,17 +173,6 @@ impl ReapDeps for SystemReap {
                 tracing::debug!(error = %e, "could not delete a reaped folder yet");
             }
         }
-    }
-
-    fn pending(&self) -> Vec<String> {
-        fs::read_to_string(self.pending_file())
-            .ok()
-            .and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok())
-            .map_or_else(Vec::new, |v| {
-                v.into_iter()
-                    .filter_map(|s| s.as_str().map(str::to_owned))
-                    .collect()
-            })
     }
 
     fn set_pending(&mut self, ws: &[String]) {

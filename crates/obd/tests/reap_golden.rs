@@ -12,7 +12,7 @@
 use std::collections::{HashMap, HashSet};
 
 use ob_proc::model::ProcInfo;
-use obd::reap::{ReapDeps, ReapInput, TmpFile, dead_tmp_files, reap};
+use obd::reap::{ReapEffects, ReapInput, ReapRead, TmpFile, dead_tmp_files, reap};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -46,16 +46,25 @@ struct Fake {
     set_pending: Option<Vec<String>>,
 }
 
-impl ReapDeps for Fake {
+impl ReapRead for Fake {
     fn known(&self) -> Option<HashSet<String>> {
         self.known.clone()
     }
+
     fn holds_workspace(&self, ws: &str) -> bool {
         self.holds.contains(ws)
     }
+
     fn folder_exists(&self, ws: &str) -> bool {
         self.folders.contains(ws)
     }
+
+    fn pending(&self) -> Vec<String> {
+        self.pending.clone()
+    }
+}
+
+impl ReapEffects for Fake {
     fn remove_folder(&mut self, ws: &str) -> Result<(), String> {
         if let Some(e) = self.move_fails.get(ws) {
             return Err(e.clone());
@@ -63,15 +72,15 @@ impl ReapDeps for Fake {
         self.removed.push(ws.to_owned());
         Ok(())
     }
+
     fn prune(&mut self) {
         self.pruned += 1;
     }
-    fn pending(&self) -> Vec<String> {
-        self.pending.clone()
-    }
+
     fn set_pending(&mut self, ws: &[String]) {
         self.set_pending = Some(ws.to_vec());
     }
+
     fn kill(&mut self, pids: &[u32]) {
         self.killed.push(pids.to_vec());
     }

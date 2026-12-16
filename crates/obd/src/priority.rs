@@ -384,26 +384,39 @@ pub fn plan_priority(input: &PlanInput<'_>) -> PriorityPlan {
     }
 }
 
-/// The effects of a pass, so a test can fake them.
-pub trait ApplyDeps {
+/// What a pass reads from the config and the clock.
+pub trait PriorityConfig {
     /// The root `config.yml`'s `cpu-priority`: false stops every pass.
     fn enabled(&self) -> bool;
-    /// `None` when the process list cannot be read: the pass then changes nothing.
-    fn procs(&self) -> Option<Vec<EnvProc>>;
     /// Each live workspace's class name, as its top cache last recorded it; a workspace with none yet is left out.
     fn classes(&self) -> Vec<(String, String)>;
     fn priority_classes(&self) -> Vec<PriorityClass>;
+    fn policy(&self) -> BackgroundPolicy;
+    fn now(&self) -> u64;
+}
+
+/// What a pass reads about the processes and the last report.
+pub trait PriorityProcs {
+    /// `None` when the process list cannot be read: the pass then changes nothing.
+    fn procs(&self) -> Option<Vec<EnvProc>>;
     /// Processes to leave alone besides the multiplexers: the server.
     fn extra_protected(&self) -> Vec<u32>;
     fn previous(&self) -> PriorityReport;
+}
+
+/// What a pass changes.
+pub trait PriorityEffects {
     /// Renice every thread of `pids` to `nice`.
     fn renice(&mut self, nice: i32, pids: &[u32]);
     /// `taskpolicy -b -p pid` (`true`) or `taskpolicy -B -p pid` (`false`).
     fn background(&mut self, pid: u32, on: bool);
     fn write(&mut self, report: &PriorityReport);
-    fn policy(&self) -> BackgroundPolicy;
-    fn now(&self) -> u64;
 }
+
+/// The effects of a pass, so a test can fake them: anything that has the three parts.
+pub trait ApplyDeps: PriorityConfig + PriorityProcs + PriorityEffects {}
+
+impl<T: PriorityConfig + PriorityProcs + PriorityEffects> ApplyDeps for T {}
 
 /// Take every process an earlier pass put in Darwin background back out, and forget them. Only a recorded pid that is
 /// still a workspace's process is touched, since a stale report can name a pid the OS has given to something else.
