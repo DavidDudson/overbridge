@@ -235,10 +235,6 @@ fn what_it_cannot_reproduce_is_left_to_typescript_with_nothing_written() {
         (Exit::Fallback, vec![])
     );
     assert_eq!(
-        run(&env, &gh, &[("GH_TOKEN", "t")], Kind::Reviews, &[]),
-        (Exit::Fallback, vec![])
-    );
-    assert_eq!(
         gh.calls.load(Ordering::SeqCst),
         0,
         "no call before a fallback"
@@ -249,6 +245,23 @@ fn what_it_cannot_reproduce_is_left_to_typescript_with_nothing_written() {
     );
     assert_eq!(env.meta().join("prlist-reviews.json").exists(), false);
     assert_eq!(env.meta().join("values.json").exists(), false);
+}
+
+#[test]
+fn a_gh_token_names_the_account_by_bun_hash_in_the_values_key() {
+    let (_dir, env) = root();
+    let gh = Script::new("");
+    let (exit, log) = run(&env, &gh, &[("GH_TOKEN", "t")], Kind::Reviews, &[]);
+    let values = std::fs::read_to_string(env.meta().join("values.json")).unwrap();
+
+    assert_eq!(
+        (exit, log),
+        (Exit::Code(0), vec!["reviews: 3 open PR(s)".to_owned()])
+    );
+    assert!(
+        values.contains("\"gh:user:token-gxllnxuy7hbh\""),
+        "{values}"
+    );
 }
 
 /// Answers the notifications call as `feed` says and every other call from the fixture, keeping the commands it was given.

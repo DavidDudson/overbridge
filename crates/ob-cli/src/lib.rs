@@ -4,6 +4,7 @@
 //! TypeScript derives more from than this reads (an odd file shape, a record it labels, a name whose sort order is
 //! not known here) is "cannot": the output of a native answer is the output TypeScript prints, byte for byte.
 
+pub mod bun_hash;
 pub mod config_get;
 pub mod env;
 pub mod ext;

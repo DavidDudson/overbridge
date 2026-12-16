@@ -2,7 +2,7 @@
 //!
 //! The twin of `refreshPrList` in `src/prlist-refresh.ts`. The cache and the log line are what TypeScript writes, byte for
 //! byte. Anything TypeScript derives more from than this reads is left to it before the cache is written: a reply of an
-//! unexpected shape, a number JavaScript prints differently, `GH_TOKEN` (the reviews list keys its login on the account), a
+//! unexpected shape, a number JavaScript prints differently, a
 //! cache file of an odd shape, a gate pattern or check name `regress` cannot judge as JavaScript does, a notifications reply that
 //! is no clear answer (TypeScript records the retry time and an engine error), and a feed that names PRs while a server runs
 //! (TypeScript drops the server's caches for them over its socket). CI gates, webhook hints and the notifications probe are served
@@ -298,28 +298,25 @@ fn github_login(
     vars: &dyn Fn(&str) -> Option<String>,
     now: i64,
 ) -> Result<String, Bad> {
-    let stamp = values.account_stamp(vars).ok().ok_or(Bad::Unsupported)?;
+    let stamp = values.account_stamp(vars);
     let cmd: Vec<String> = ["gh", "api", "user", "--jq", ".login"]
         .map(str::to_owned)
         .to_vec();
     let mut failed = String::new();
     let mut unrunnable = false;
-    let found = values
-        .cached(&format!("gh:user:{stamp}"), USER_TTL_MS, now, || {
-            let Some(who) = gh.run(&cmd, SYNC_LIMIT) else {
-                unrunnable = true;
+    let found = values.cached(&format!("gh:user:{stamp}"), USER_TTL_MS, now, || {
+        let Some(who) = gh.run(&cmd, SYNC_LIMIT) else {
+            unrunnable = true;
 
-                return None;
-            };
+            return None;
+        };
 
-            first_line(&who).clone_into(&mut failed);
+        first_line(&who).clone_into(&mut failed);
 
-            who.ok
-                .then_some(who.stdout)
-                .filter(|text_s| !text_s.is_empty())
-        })
-        .ok()
-        .ok_or(Bad::Unsupported)?;
+        who.ok
+            .then_some(who.stdout)
+            .filter(|text_s| !text_s.is_empty())
+    });
 
     if unrunnable {
         return Err(Bad::Unsupported);
