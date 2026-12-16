@@ -373,7 +373,7 @@ A pane's data and write commands are not on the list: they port to Rust and the 
 
 - `Git` trait pair: `GitRead` (reads) and `GitWrite` (fetch, push, switch, worktree add/remove, commit). Writes always run the `git` CLI under a hard time limit (`CliGit`, a watchdog thread kills a run past it). Reads dispatch per operation through `Backends`: `Backend::Gix` runs in-process through `GixGit`, `Backend::Cli` spawns `git`. `GixGit` methods return `None` when gix cannot tell and `Git` then asks the CLI, so an unreadable repo costs time, not correctness.
 - Semantics are `src/git.ts`'s: a missing worktree gets a neutral answer, and the guards against losing work (`has_unpushed`, `has_stash`, `contained_in_pr_head`) fail safe on a git error.
-- `tests/parity.rs` builds fixture repos with the real CLI (clean, unpushed, dirty, rename, detached, stash, a linked worktree of a bare repo) and asserts the same literal answer from both backends. `cargo run --release -p ob-git --example bench -- <repo>...` prints the table below.
+- `tests/it/parity.rs` (one test crate with `diff_reads` and the shared `support` fixture) builds fixture repos with the real CLI (clean, unpushed, dirty, rename, detached, stash, a linked worktree of a bare repo) and asserts the same literal answer from both backends. `cargo run --release -p ob-git --example bench -- <repo>...` prints the table below.
 - gix is pinned to 0.80 with `default-features = false, features = ["revision"]`: 0.91's sub-crates did not resolve from this machine's registry index. Moving to a newer gix is a re-run of the benchmark.
 - **Which backend wins, p50 microseconds, 25 runs** (gix at most half the CLI time keeps gix; otherwise the operation stays on the CLI, and `Backends::BENCHMARKED` records it):
 
