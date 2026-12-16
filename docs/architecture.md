@@ -305,6 +305,20 @@ What each module does and the rules that come with it. Read the entry for a modu
   `src/check-pass.ts` skips a repeat `overbridge check` whose command passed on the same `worktreeTree` (`--force` reruns), and the guard denies `gh` poll loops (`BASH_RULES`).
   A skill that describes shell for one of these steps should call the command instead; a new persona guard key goes in `GUARD_KEYS` (`skills-lint` reads it).
 
+### Bun pane keep list
+
+Epic acceptance C ("`src/` holds only the Bun TUI panes, plugin tooling and tests") is checked against this list. These commands are pane entry points: they draw a TUI and stay TypeScript on Bun, so `ob` keeps routing them to the TS CLI and they are never in `PORTED`, `WORK` or `CLIENTS`.
+
+| Command | Pane | Rust side |
+|---|---|---|
+| `perf` | the Stats (`@perf`) pane (`perfPane`) | data side is `ob history` (ported) |
+| `local-review-pane` | the local review pane (`src/local-review-pane.ts`) | data and writes are `local-review`, MCP-only |
+| `propose-ui` | the propose-changes review pane (`src/change-proposal-run.ts`) | `propose` is MCP-only |
+| `sidebar`, `top`, `worklist`, `prs`, `reviews`, `requests`, `turns`, `explore` | the sidebar and list panes | their data commands move to `ob-view` (see the view-model ticket) |
+| `diff pane`, `diff viewer` | the diff panes | entry points of the merged `diff <sub>` command |
+
+A pane's data and write commands are not on the list: they port to Rust and the pane reads them. A command that is not on this list and not ported yet is work still to do, never a keep. Adding a row needs a reason a Rust command cannot serve it (a TUI that draws), written here.
+
 ## Rust workspace
 
 - `Cargo.toml` (root) is a virtual workspace: `resolver = "3"`, `members = ["crates/*"]`, shared `[workspace.package]` (edition 2024, version, license). It sits beside `package.json`; the TypeScript tree is unchanged and neither toolchain sees the other's files. `Cargo.lock` is committed.
