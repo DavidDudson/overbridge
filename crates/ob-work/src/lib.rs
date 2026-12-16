@@ -135,10 +135,9 @@ mod tests {
         };
 
         // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence is served in Rust only, so it never falls back
-        for route in ROUTES
-            .iter()
-            .filter(|result| **result != ["prereqs"] && **result != ["silence"] && **result != ["widths"])
-        {
+        for route in ROUTES.iter().filter(|result| {
+            **result != ["prereqs"] && **result != ["silence"] && **result != ["widths"]
+        }) {
             let args: Vec<String> = route.iter().map(|ws| (*ws).to_owned()).collect();
 
             assert_eq!(run(&env, &args, &mut io), Exit::Fallback, "{route:?}");

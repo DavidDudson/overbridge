@@ -74,22 +74,22 @@ pub(crate) fn spec_of(app: &Value) -> Option<Spec> {
         .get("ports")?
         .as_array()?
         .iter()
-        .map(|p| p.as_u64().and_then(|p| u16::try_from(p).ok()))
+        .map(|part| part.as_u64().and_then(|part| u16::try_from(part).ok()))
         .collect::<Option<Vec<_>>>()?;
     let ready = match app.get("ready") {
         None | Some(Value::Null) => None,
-        Some(r) => Some(match r.get("kind")?.as_str()? {
+        Some(rec) => Some(match rec.get("kind")?.as_str()? {
             "http" => {
-                let url = r.get("url")?.as_str()?;
+                let url = rec.get("url")?.as_str()?;
 
                 if !url.starts_with("http://") {
                     return None;
                 }
                 Ready::Http(url.to_owned())
             }
-            "tcp" => Ready::Tcp(match r.get("port") {
+            "tcp" => Ready::Tcp(match rec.get("port") {
                 None | Some(Value::Null) => None,
-                Some(p) => Some(u16::try_from(p.as_u64()?).ok()?),
+                Some(part) => Some(u16::try_from(part.as_u64()?).ok()?),
             }),
             _ => return None,
         }),
@@ -144,7 +144,7 @@ pub(crate) fn read_record(env: &Env, ws: &str, repo: &str, id: &str) -> Option<R
     let port = raw
         .get("port")
         .and_then(Value::as_u64)
-        .and_then(|p| u16::try_from(p).ok());
+        .and_then(|part| u16::try_from(part).ok());
     let started_at_ms = raw.get("startedAtMs").and_then(Value::as_u64).unwrap_or(0);
 
     Some(Record {
@@ -154,25 +154,25 @@ pub(crate) fn read_record(env: &Env, ws: &str, repo: &str, id: &str) -> Option<R
     })
 }
 
-pub(crate) fn write_record(env: &Env, ws: &str, repo: &str, id: &str, r: &Record) -> bool {
-    let mut m = Map::new();
+pub(crate) fn write_record(env: &Env, ws: &str, repo: &str, id: &str, rec: &Record) -> bool {
+    let mut map = Map::new();
 
-    m.insert("pid".into(), json!(r.pid));
-    m.insert("startedAtMs".into(), json!(r.started_at_ms));
+    map.insert("pid".into(), json!(rec.pid));
+    map.insert("startedAtMs".into(), json!(rec.started_at_ms));
 
-    if let Some(p) = r.port {
-        m.insert("port".into(), json!(p));
+    if let Some(part) = rec.port {
+        map.insert("port".into(), json!(part));
     }
 
     std::fs::write(
         record_path(env, ws, repo, id),
-        format!("{}\n", Value::Object(m)),
+        format!("{}\n", Value::Object(map)),
     )
     .is_ok()
 }
 
-pub(crate) fn status_of(env: &Env, host: &dyn Host, ws: &str, f: &Found) -> Status {
-    let Some(record) = read_record(env, ws, &f.repo, &f.spec.id) else {
+pub(crate) fn status_of(env: &Env, host: &dyn Host, ws: &str, func: &Found) -> Status {
+    let Some(record) = read_record(env, ws, &func.repo, &func.spec.id) else {
         return Status::Stopped;
     };
 
@@ -180,22 +180,22 @@ pub(crate) fn status_of(env: &Env, host: &dyn Host, ws: &str, f: &Found) -> Stat
         return Status::Exited;
     }
 
-    match &f.spec.ready {
-        Some(r) if !host.ready(r, record.port) => Status::Starting,
+    match &func.spec.ready {
+        Some(rec) if !host.ready(rec, record.port) => Status::Starting,
         _ => Status::Running,
     }
 }
 
-pub(crate) fn describe(env: &Env, host: &dyn Host, ws: &str, f: &Found) -> String {
-    let status = status_of(env, host, ws, f);
-    let port = read_record(env, ws, &f.repo, &f.spec.id)
-        .and_then(|r| r.port)
-        .map_or_default(|p| format!(" :{p}"));
+pub(crate) fn describe(env: &Env, host: &dyn Host, ws: &str, func: &Found) -> String {
+    let status = status_of(env, host, ws, func);
+    let port = read_record(env, ws, &func.repo, &func.spec.id)
+        .and_then(|rec| rec.port)
+        .map_or_default(|part| format!(" :{part}"));
     let port = if status == Status::Stopped {
         String::new()
     } else {
         port
     };
 
-    format!("{}/{}: {}{port}", f.repo, f.spec.id, status.word())
+    format!("{}/{}: {}{port}", func.repo, func.spec.id, status.word())
 }

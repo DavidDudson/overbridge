@@ -39,7 +39,7 @@ fn read(file: &std::path::Path) -> Option<(f64, Vec<String>)> {
         .and_then(Value::as_array)
         .map_or_default(|list| {
             list.iter()
-                .filter_map(|p| p.as_str().map(str::to_owned))
+                .filter_map(|part| part.as_str().map(str::to_owned))
                 .collect()
         });
     let seq = raw.get("seq").and_then(Value::as_f64).unwrap_or(0.0);
@@ -65,7 +65,7 @@ pub(crate) fn run(env: &Env, args: &[&str]) -> Exit {
     }
     let (seq, mut recent) = read(&file).unwrap_or((0.0, Vec::new()));
     let done = (seq.fract() == 0.0 && (0.0..9e15).contains(&seq)).then(|| {
-        recent.retain(|p| *p != path);
+        recent.retain(|part| *part != path);
         recent.insert(0, path);
         recent.truncate(RECENT_MAX);
         // a float prints as 1, not 1.0, which is how JSON.stringify writes the sequence
@@ -136,8 +136,8 @@ mod tests {
             )
         );
 
-        for n in 0..40 {
-            assert_eq!(run(&env, &[&format!("/f/{n}")]), Exit::Code(0));
+        for count in 0..40 {
+            assert_eq!(run(&env, &[&format!("/f/{count}")]), Exit::Code(0));
         }
         let kept: Value = serde_json::from_str(&state(&env)).unwrap_or_default();
 

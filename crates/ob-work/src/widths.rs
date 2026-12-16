@@ -13,7 +13,7 @@ fn session(var: &dyn Fn(&str) -> Option<String>) -> Option<String> {
     }
 
     match (var("OVERBRIDGE_SESSION"), var("WS_SESSION")) {
-        (Some(s), _) => Some(s),
+        (Some(item), _) => Some(item),
         (None, None) => Some("workspaces".to_owned()),
         (None, Some(_)) => None,
     }
@@ -73,8 +73,8 @@ mod tests {
     fn vars<'a>(set: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
         move |name| {
             set.iter()
-                .find(|(k, _)| *k == name)
-                .map(|(_, v)| (*v).to_owned())
+                .find(|(key, _)| *key == name)
+                .map(|(_, val)| (*val).to_owned())
         }
     }
 
@@ -114,7 +114,7 @@ mod tests {
         assert!(
             calls
                 .iter()
-                .any(|c| c.starts_with("tmux resize-pane -t %1 -x")),
+                .any(|ch| ch.starts_with("tmux resize-pane -t %1 -x")),
             "{calls:?}"
         );
     }

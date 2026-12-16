@@ -264,23 +264,27 @@ fn init_and_repo_add_write_what_typescript_writes() {
 
 #[test]
 fn decorators_refresh_writes_what_typescript_writes() {
-    let w = world();
+    let fixture = world();
 
-    printed(&w, &["decorators", "refresh", "lint"]);
-    let file =
-        std::fs::read_to_string(w.root.join(".overbridge/decorators/lint.refresh.json")).unwrap();
+    printed(&fixture, &["decorators", "refresh", "lint"]);
+    let file = std::fs::read_to_string(
+        fixture
+            .root
+            .join(".overbridge/decorators/lint.refresh.json"),
+    )
+    .unwrap();
 
-    assert_eq!(shown(&w, &file), want("decorators-refresh-file.txt"));
+    assert_eq!(shown(&fixture, &file), want("decorators-refresh-file.txt"));
 }
 
 #[test]
 fn diff_focus_writes_what_typescript_writes() {
-    let w = world();
+    let fixture = world();
 
     for path in ["/a/one.rs", "/a/two.rs", "/a/one.rs"] {
-        assert_eq!(printed(&w, &["diff", "focus", path]), "");
+        assert_eq!(printed(&fixture, &["diff", "focus", path]), "");
     }
-    let file = std::fs::read_to_string(w.root.join(".overbridge/diff-focus/w.json")).unwrap();
+    let file = std::fs::read_to_string(fixture.root.join(".overbridge/diff-focus/w.json")).unwrap();
 
     assert_eq!(file, want("diff-focus-file.txt"));
 }
@@ -460,7 +464,8 @@ fn every_route_has_a_golden_case() {
         .iter()
         .filter_map(|(args, _)| args.first().copied())
         .chain([
-            "phase", "gh", "stack", "verify", "silence", "init", "repo", "add", "diff", "focus", "widths",
+            "phase", "gh", "stack", "verify", "silence", "init", "repo", "add", "diff", "focus",
+            "widths",
         ])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES

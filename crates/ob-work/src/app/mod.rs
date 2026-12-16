@@ -55,28 +55,28 @@ fn allocate(
         .map(String::as_str)
         .chain(std::iter::once(EXPLORE_TAB))
         .filter_map(|ws| {
-            let r = read_record(env, ws, repo, &spec.id)?;
+            let rec = read_record(env, ws, repo, &spec.id)?;
 
-            host.alive(r.pid).then(|| (ws.to_owned(), r.port))
+            host.alive(rec.pid).then(|| (ws.to_owned(), rec.port))
         })
         .collect();
 
-    if let Some(p) = spec
+    if let Some(part) = spec
         .ports
         .iter()
-        .find(|p| !held.iter().any(|(_, h)| *h == Some(**p)) && host.port_free(**p))
+        .find(|part| !held.iter().any(|(_, head)| *head == Some(**part)) && host.port_free(**part))
     {
-        return Ok(Some(*p));
+        return Ok(Some(*part));
     }
     let who = if held.is_empty() {
         "in use by other processes".to_owned()
     } else {
         let list: Vec<String> = held
             .iter()
-            .map(|(ws, p)| {
+            .map(|(ws, part)| {
                 format!(
                     "{ws}:{}",
-                    p.map_or_else(|| "undefined".into(), |p| p.to_string())
+                    part.map_or_else(|| "undefined".into(), |part| part.to_string())
                 )
             })
             .collect();
@@ -121,34 +121,34 @@ struct Ctx<'a> {
     no_wait: bool,
 }
 
-fn start(c: &Ctx<'_>, f: &Found, io: &mut Io<'_>) -> Done {
-    let (env, host, ws, spec) = (c.env, c.host, c.ws, &f.spec);
+fn start(ch: &Ctx<'_>, func: &Found, io: &mut Io<'_>) -> Done {
+    let (env, host, ws, spec) = (ch.env, ch.host, ch.ws, &func.spec);
 
-    if let Some(r) = read_record(env, ws, &f.repo, &spec.id)
-        && host.alive(r.pid)
+    if let Some(rec) = read_record(env, ws, &func.repo, &spec.id)
+        && host.alive(rec.pid)
     {
         return fail(format!(
             "{} is already running in {ws} (pid {})",
-            spec.id, r.pid
+            spec.id, rec.pid
         ));
     }
-    let port = allocate(env, host, c.workspaces, &f.repo, spec)?;
+    let port = allocate(env, host, ch.workspaces, &func.repo, spec)?;
 
-    std::fs::create_dir_all(apps_dir(env, ws, &f.repo))
+    std::fs::create_dir_all(apps_dir(env, ws, &func.repo))
         .or_else(|_| fail("cannot create the apps folder"))?;
-    std::fs::remove_file(record_path(env, ws, &f.repo, &spec.id)).unwrap_or_default();
-    let cwd = f.dir.join(&spec.dir);
-    let log = log_path(env, ws, &f.repo, &spec.id);
+    std::fs::remove_file(record_path(env, ws, &func.repo, &spec.id)).unwrap_or_default();
+    let cwd = func.dir.join(&spec.dir);
+    let log = log_path(env, ws, &func.repo, &spec.id);
 
     std::fs::write(&log, "").or_else(|_| fail("cannot write the app's log"))?;
 
     if let Some(prepare) = &spec.prepare {
         let code = host
             .run(&with_port(prepare, port), &cwd, Some(&log))
-            .map(|(c, _)| c);
+            .map(|(ch, _)| ch);
 
         if code != Some(0) {
-            let code = code.map_or_else(|| "null".to_owned(), |c| c.to_string());
+            let code = code.map_or_else(|| "null".to_owned(), |ch| ch.to_string());
 
             return fail(format!(
                 "{}: prepare failed (exit {code}); see {}",
@@ -166,10 +166,10 @@ fn start(c: &Ctx<'_>, f: &Found, io: &mut Io<'_>) -> Done {
         started_at_ms: host.now_ms(),
     };
 
-    if !write_record(env, ws, &f.repo, &spec.id, &record) {
+    if !write_record(env, ws, &func.repo, &spec.id, &record) {
         return fail("cannot write the app's record");
     }
-    let at = port.map_or_default(|p| format!(", port {p}"));
+    let at = port.map_or_default(|part| format!(", port {part}"));
 
     note(
         io,
@@ -180,14 +180,14 @@ fn start(c: &Ctx<'_>, f: &Found, io: &mut Io<'_>) -> Done {
         ),
     );
 
-    let Some(ready) = spec.ready.as_ref().filter(|_| !c.no_wait) else {
+    let Some(ready) = spec.ready.as_ref().filter(|_| !ch.no_wait) else {
         return Ok(());
     };
     let mut waited = 0;
 
     while !host.ready(ready, port) {
         if !host.alive(pid) || waited >= READY_TIMEOUT_MS {
-            return if status_of(env, host, ws, f) == Status::Exited {
+            return if status_of(env, host, ws, func) == Status::Exited {
                 fail(format!(
                     "{} exited before it was ready; see {}",
                     spec.id,
@@ -205,8 +205,8 @@ fn start(c: &Ctx<'_>, f: &Found, io: &mut Io<'_>) -> Done {
         waited += POLL_MS;
     }
     let url = match ready {
-        Ready::Http(u) => Some(with_port(u, port)),
-        Ready::Tcp(_) => port.map(|p| format!("http://localhost:{p}")),
+        Ready::Http(link) => Some(with_port(link, port)),
+        Ready::Tcp(_) => port.map(|part| format!("http://localhost:{part}")),
     };
 
     note(
@@ -214,37 +214,38 @@ fn start(c: &Ctx<'_>, f: &Found, io: &mut Io<'_>) -> Done {
         &format!(
             "{} is ready{}",
             spec.id,
-            url.as_ref().map_or_default(|u| format!(" at {u}"))
+            url.as_ref().map_or_default(|link| format!(" at {link}"))
         ),
     );
 
     if spec.open
-        && let Some(u) = url
+        && let Some(link) = url
     {
-        host.open_browser(&u);
+        host.open_browser(&link);
     }
 
     Ok(())
 }
 
-fn stop(c: &Ctx<'_>, f: &Found, io: &mut Io<'_>) -> Done {
-    let spec = &f.spec;
-    let Some(record) = read_record(c.env, c.ws, &f.repo, &spec.id) else {
+fn stop(ch: &Ctx<'_>, func: &Found, io: &mut Io<'_>) -> Done {
+    let spec = &func.spec;
+    let Some(record) = read_record(ch.env, ch.ws, &func.repo, &spec.id) else {
         note(io, &format!("{} is not running", spec.id));
 
         return Ok(());
     };
 
     if let Some(cmd) = &spec.stop {
-        match c
-            .host
-            .run(&with_port(cmd, record.port), &f.dir.join(&spec.dir), None)
-        {
+        match ch.host.run(
+            &with_port(cmd, record.port),
+            &func.dir.join(&spec.dir),
+            None,
+        ) {
             Some((0, _)) => {}
             failed => {
                 let (code, said) = failed.map_or_else(
                     || ("null".to_owned(), String::new()),
-                    |(c, s)| (c.to_string(), s),
+                    |(ch, item)| (ch.to_string(), item),
                 );
 
                 return fail(format!(
@@ -254,8 +255,8 @@ fn stop(c: &Ctx<'_>, f: &Found, io: &mut Io<'_>) -> Done {
             }
         }
     }
-    kill_group(c.host, record.pid);
-    std::fs::remove_file(record_path(c.env, c.ws, &f.repo, &spec.id)).unwrap_or_default();
+    kill_group(ch.host, record.pid);
+    std::fs::remove_file(record_path(ch.env, ch.ws, &func.repo, &spec.id)).unwrap_or_default();
     note(io, &format!("stopped {}", spec.id));
 
     Ok(())
@@ -274,7 +275,7 @@ struct Args<'a> {
 }
 
 fn parse<'a>(args: &[&'a str]) -> Option<Args<'a>> {
-    let mut a = Args {
+    let mut first = Args {
         ws: None,
         repo: None,
         no_wait: false,
@@ -282,25 +283,25 @@ fn parse<'a>(args: &[&'a str]) -> Option<Args<'a>> {
     };
     let mut it = args.iter().copied();
 
-    while let Some(w) = it.next() {
-        match w {
-            "--ws" => a.ws = Some(it.next()?),
-            "--repo" => a.repo = Some(it.next()?),
-            "--no-wait" => a.no_wait = true,
+    while let Some(world) = it.next() {
+        match world {
+            "--ws" => first.ws = Some(it.next()?),
+            "--repo" => first.repo = Some(it.next()?),
+            "--no-wait" => first.no_wait = true,
             flag if flag.starts_with('-') => return None,
-            word => a.words.push(word),
+            word => first.words.push(word),
         }
     }
 
-    (a.words.len() <= 2).then_some(a)
+    (first.words.len() <= 2).then_some(first)
 }
 
 /// Run `app` with `args` (the words after the command name).
 pub(crate) fn run(env: &Env, host: &dyn Host, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let Some(a) = parse(args) else {
+    let Some(first) = parse(args) else {
         return Exit::Fallback;
     };
-    let Some(ws) = a.ws.map(str::to_owned).or_else(|| env.name.clone()) else {
+    let Some(ws) = first.ws.map(str::to_owned).or_else(|| env.name.clone()) else {
         return Exit::Fallback;
     };
     let Ok(text) = std::fs::read_to_string(env.meta().join("state.json")) else {
@@ -314,7 +315,7 @@ pub(crate) fn run(env: &Env, host: &dyn Host, args: &[&str], io: &mut Io<'_>) ->
     };
     let Some(repos) = all
         .get(&ws)
-        .and_then(|w| w.get("repos"))
+        .and_then(|world| world.get("repos"))
         .and_then(Value::as_object)
     else {
         return Exit::Fallback;
@@ -324,22 +325,22 @@ pub(crate) fn run(env: &Env, host: &dyn Host, args: &[&str], io: &mut Io<'_>) ->
         &ws,
         repos
             .keys()
-            .filter(|r| a.repo.is_none_or(|o| o == r.as_str())),
+            .filter(|rec| first.repo.is_none_or(|obj| obj == rec.as_str())),
     ) else {
         return Exit::Fallback;
     };
     let workspaces: Vec<String> = all.keys().cloned().collect();
-    let action = a.words.get(1).copied().unwrap_or("status");
+    let action = first.words.get(1).copied().unwrap_or("status");
     let outcome = dispatch(
         &Ctx {
             env,
             host,
             workspaces: &workspaces,
             ws: &ws,
-            no_wait: a.no_wait,
+            no_wait: first.no_wait,
         },
         &found,
-        a.words.first().copied(),
+        first.words.first().copied(),
         action,
         io,
     );
@@ -385,7 +386,7 @@ fn discover<'a>(
 
 /// `Ok(None)` when nothing was done and TypeScript must answer.
 fn dispatch(
-    c: &Ctx<'_>,
+    ch: &Ctx<'_>,
     found: &[Found],
     id: Option<&str>,
     action: &str,
@@ -397,18 +398,18 @@ fn dispatch(
                 io,
                 &format!(
                     "no apps declared in {}; add an `apps:` list to a repo's overbridge.yml",
-                    c.ws
+                    ch.ws
                 ),
             );
         }
 
-        for f in found {
-            writeln!(io.out, "{}", describe(c.env, c.host, c.ws, f)).unwrap_or_default();
+        for func in found {
+            writeln!(io.out, "{}", describe(ch.env, ch.host, ch.ws, func)).unwrap_or_default();
         }
 
         return Ok(Some(()));
     };
-    let matches: Vec<&Found> = found.iter().filter(|f| f.spec.id == id).collect();
+    let matches: Vec<&Found> = found.iter().filter(|func| func.spec.id == id).collect();
 
     let [app] = matches.as_slice() else {
         // the message names the other apps or repos: TypeScript words it, and nothing has changed
@@ -416,17 +417,19 @@ fn dispatch(
     };
 
     match action {
-        "start" => start(c, app, io)?,
-        "stop" => stop(c, app, io)?,
+        "start" => start(ch, app, io)?,
+        "stop" => stop(ch, app, io)?,
         "restart" => {
-            stop(c, app, io)?;
-            start(c, app, io)?;
+            stop(ch, app, io)?;
+            start(ch, app, io)?;
         }
-        "status" => writeln!(io.out, "{}", describe(c.env, c.host, c.ws, app)).unwrap_or_default(),
+        "status" => {
+            writeln!(io.out, "{}", describe(ch.env, ch.host, ch.ws, app)).unwrap_or_default();
+        }
         "log" => writeln!(
             io.out,
             "{}",
-            log_path(c.env, c.ws, &app.repo, &app.spec.id).display()
+            log_path(ch.env, ch.ws, &app.repo, &app.spec.id).display()
         )
         .unwrap_or_default(),
         _ => return Ok(None),
