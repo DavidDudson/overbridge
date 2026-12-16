@@ -31,13 +31,13 @@ impl Ratio {
         if whole == 0 || part > whole {
             return None;
         }
-        Some(Self(to_float(part) / to_float(whole)))
+        Some(Self(float_of(part) / float_of(whole)))
     }
 }
 
 /// The one audited integer to float step: two exact 32-bit halves, rounded once on the sum, so
 /// counts above 2^53 lose low bits, which is fine for a display fraction.
-fn to_float(count: u64) -> f64 {
+pub(crate) fn float_of(count: u64) -> f64 {
     let high = u32::try_from(count >> 32).unwrap_or(u32::MAX);
     let low = u32::try_from(count & u64::from(u32::MAX)).unwrap_or(u32::MAX);
     f64::from(high).mul_add(4_294_967_296.0, f64::from(low))

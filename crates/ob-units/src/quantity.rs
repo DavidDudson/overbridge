@@ -39,6 +39,11 @@ macro_rules! quantity {
                 match self.0.checked_add(rhs.0) { Some(value) => Some(Self(value)), None => None }
             }
 
+            /// The quantity as a double, rounded once: above 2^53 the low bits are lost, as JavaScript
+            /// loses them.
+            #[must_use]
+            $vis fn to_float(self) -> f64 { $crate::ratio::float_of(self.0) }
+
             /// `self - rhs`, or `None` when `rhs` is larger.
             #[must_use]
             $vis const fn checked_sub(self, rhs: Self) -> Option<Self> {
@@ -103,6 +108,12 @@ mod tests {
     quantity! {
         /// Declared here to test the expansion on a fresh type.
         pub(crate) Widgets
+    }
+
+    #[test]
+    fn expansion_converts_to_a_double() {
+        let gap = (Widgets::from(3).to_float() - 3.0).abs();
+        assert!(gap < f64::EPSILON, "3 widgets are 3.0, off by {gap}");
     }
 
     #[test]
