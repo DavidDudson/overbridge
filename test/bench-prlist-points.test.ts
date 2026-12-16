@@ -22,5 +22,6 @@ describe("prlist points", () => {
 
     expect({ points: day.points, calls: day.calls }).toEqual(script.expected.ts);
     expect(script.expected.rust.points).toBeLessThanOrEqual(script.expected.ts.points);
-  });
+    // replays 2880 ticks of the refresh: 0.7 s alone, over bun's 5 s default on a loaded CI shard
+  }, 30_000);
 });
