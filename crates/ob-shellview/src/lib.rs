@@ -1,8 +1,8 @@
 //! Shell command views and Bash call patterns, ported from `src/shell-view.ts` and `src/bash-pattern.ts`.
 //!
 //! Pure: no I/O, no async, no dependency on another overbridge crate. Every function returns what its TypeScript
-//! twin returns for the same input; `proto/fixtures/shellview` and the differential run in `tools/shellview-corpus.ts`
-//! hold the two together.
+//! twin returns for the same input; the frozen corpus in `proto/fixtures/shellview`
+//! holds the two together.
 
 mod bash_pattern;
 #[doc(hidden)]

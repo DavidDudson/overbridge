@@ -1,5 +1,5 @@
 //! `ob-work` against the TypeScript CLI's output: the files in `tests/golden` are what `overbridge` prints over the
-//! fixture root there (`test/ob-work-golden.test.ts` fails when they go stale).
+//! fixture root there (frozen; edit them by hand).
 
 #![allow(
     clippy::unwrap_used,
@@ -149,13 +149,56 @@ fn phase_writes_what_typescript_writes() {
     assert_eq!(shown(&w, &file), want("phase-implement.txt"));
 }
 
+/// What the server answers a `gh` read: the reply file both sides replay.
+struct Replay(String);
+
+impl ob_work::Server for Replay {
+    fn post(&self, _path: &str, _body: &str) -> Option<(u16, String)> {
+        Some((200, self.0.clone()))
+    }
+}
+
+#[test]
+fn gh_prints_what_typescript_prints() {
+    let reply = want("gh-reply.json");
+
+    for (args, file) in [
+        (["issues", "12", "13", "--repo", "acme/app"].as_slice(), "gh-issues.txt"),
+        (
+            ["issues", "12", "13", "--repo", "acme/app", "--json"].as_slice(),
+            "gh-issues-json.txt",
+        ),
+    ] {
+        let w = world();
+        let words: Vec<String> = std::iter::once("gh")
+            .chain(args.iter().copied())
+            .map(str::to_owned)
+            .collect();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let exit = ob_work::run_with(
+            &w.env,
+            &words,
+            &Replay(reply.clone()),
+            &mut Io {
+                now_ms: 0,
+                out: &mut out,
+                err: &mut err,
+            },
+        );
+
+        assert_eq!(exit, Exit::Code(0), "{args:?}");
+        assert_eq!(String::from_utf8(out).unwrap(), want(file), "{args:?}");
+        assert!(err.is_empty(), "{args:?}");
+    }
+}
+
 /// A route added without a golden case would answer natively unchecked against TypeScript.
 #[test]
 fn every_route_has_a_golden_case() {
     let cased: Vec<&str> = CASES
         .iter()
         .filter_map(|(args, _)| args.first().copied())
-        .chain(["phase"])
+        .chain(["phase", "gh"])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES
         .iter()
