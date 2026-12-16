@@ -1,0 +1,2396 @@
+{
+ "reap": [
+  {
+   "name": "a gone workspace's processes die and its empty folder moves aside",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "command": "init",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws"
+      }
+     },
+     {
+      "pid": 10,
+      "ppid": 1,
+      "comm": "tmux",
+      "command": "tmux",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws"
+      }
+     },
+     {
+      "pid": 20,
+      "ppid": 10,
+      "comm": "claude",
+      "command": "claude",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "live"
+      }
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "live"
+      }
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 31,
+      "ppid": 30,
+      "comm": "vite",
+      "command": "vite",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 40,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "husk"
+      }
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "kept"
+      }
+     },
+     {
+      "pid": 60,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "@root"
+      }
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "../escape"
+      }
+     },
+     {
+      "pid": 80,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "iceboxed"
+      }
+     },
+     {
+      "pid": 90,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/elsewhere",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 100,
+      "ppid": 1,
+      "comm": "bash",
+      "command": "bash",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 101,
+      "ppid": 100,
+      "comm": "caller",
+      "command": "caller",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     }
+    ],
+    "root": "/ws",
+    "known": [
+     "live",
+     "iceboxed"
+    ],
+    "folders": [
+     "gone",
+     "husk",
+     "kept",
+     "iceboxed",
+     "live"
+    ],
+    "holds": [
+     "kept",
+     "live",
+     "iceboxed"
+    ],
+    "pending": [],
+    "moveFails": {},
+    "self": 101,
+    "dryRun": false
+   },
+   "report": {
+    "orphans": [
+     {
+      "ws": "../escape",
+      "pids": [
+       70
+      ]
+     },
+     {
+      "ws": "gone",
+      "pids": [
+       30,
+       31
+      ]
+     },
+     {
+      "ws": "husk",
+      "pids": [
+       40
+      ]
+     }
+    ],
+    "husks": [
+     "gone",
+     "husk"
+    ],
+    "failed": []
+   },
+   "killed": [
+    [
+     70,
+     30,
+     31,
+     40
+    ]
+   ],
+   "removed": [
+    "gone",
+    "husk"
+   ],
+   "pruned": 1,
+   "pending": []
+  },
+  {
+   "name": "a dry run kills and moves nothing",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "command": "init",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws"
+      }
+     },
+     {
+      "pid": 10,
+      "ppid": 1,
+      "comm": "tmux",
+      "command": "tmux",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws"
+      }
+     },
+     {
+      "pid": 20,
+      "ppid": 10,
+      "comm": "claude",
+      "command": "claude",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "live"
+      }
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "live"
+      }
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 31,
+      "ppid": 30,
+      "comm": "vite",
+      "command": "vite",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 40,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "husk"
+      }
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "kept"
+      }
+     },
+     {
+      "pid": 60,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "@root"
+      }
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "../escape"
+      }
+     },
+     {
+      "pid": 80,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "iceboxed"
+      }
+     },
+     {
+      "pid": 90,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/elsewhere",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 100,
+      "ppid": 1,
+      "comm": "bash",
+      "command": "bash",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 101,
+      "ppid": 100,
+      "comm": "caller",
+      "command": "caller",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     }
+    ],
+    "root": "/ws",
+    "known": [
+     "live",
+     "iceboxed"
+    ],
+    "folders": [
+     "gone",
+     "husk",
+     "kept",
+     "iceboxed",
+     "live"
+    ],
+    "holds": [
+     "kept",
+     "live",
+     "iceboxed"
+    ],
+    "pending": [],
+    "moveFails": {},
+    "self": 101,
+    "dryRun": true
+   },
+   "report": {
+    "orphans": [
+     {
+      "ws": "../escape",
+      "pids": [
+       70
+      ]
+     },
+     {
+      "ws": "gone",
+      "pids": [
+       30,
+       31
+      ]
+     },
+     {
+      "ws": "husk",
+      "pids": [
+       40
+      ]
+     }
+    ],
+    "husks": [
+     "gone",
+     "husk"
+    ],
+    "failed": []
+   },
+   "killed": [],
+   "removed": [],
+   "pruned": 0,
+   "pending": null
+  },
+  {
+   "name": "unreadable state leaves every process alone",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "command": "init",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws"
+      }
+     },
+     {
+      "pid": 10,
+      "ppid": 1,
+      "comm": "tmux",
+      "command": "tmux",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws"
+      }
+     },
+     {
+      "pid": 20,
+      "ppid": 10,
+      "comm": "claude",
+      "command": "claude",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "live"
+      }
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "live"
+      }
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 31,
+      "ppid": 30,
+      "comm": "vite",
+      "command": "vite",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 40,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "husk"
+      }
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "kept"
+      }
+     },
+     {
+      "pid": 60,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "@root"
+      }
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "../escape"
+      }
+     },
+     {
+      "pid": 80,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "iceboxed"
+      }
+     },
+     {
+      "pid": 90,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/elsewhere",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 100,
+      "ppid": 1,
+      "comm": "bash",
+      "command": "bash",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 101,
+      "ppid": 100,
+      "comm": "caller",
+      "command": "caller",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     }
+    ],
+    "root": "/ws",
+    "known": null,
+    "folders": [
+     "gone",
+     "husk",
+     "kept",
+     "iceboxed",
+     "live"
+    ],
+    "holds": [
+     "kept",
+     "live",
+     "iceboxed"
+    ],
+    "pending": [
+     "husk"
+    ],
+    "moveFails": {},
+    "self": 101,
+    "dryRun": false
+   },
+   "report": {
+    "orphans": [],
+    "husks": [],
+    "failed": []
+   },
+   "killed": [
+    []
+   ],
+   "removed": [],
+   "pruned": 1,
+   "pending": []
+  },
+  {
+   "name": "a failed move is retried next pass",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "command": "init",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws"
+      }
+     },
+     {
+      "pid": 10,
+      "ppid": 1,
+      "comm": "tmux",
+      "command": "tmux",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws"
+      }
+     },
+     {
+      "pid": 20,
+      "ppid": 10,
+      "comm": "claude",
+      "command": "claude",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "live"
+      }
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "live"
+      }
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 31,
+      "ppid": 30,
+      "comm": "vite",
+      "command": "vite",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 40,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "husk"
+      }
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "kept"
+      }
+     },
+     {
+      "pid": 60,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "@root"
+      }
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "../escape"
+      }
+     },
+     {
+      "pid": 80,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "iceboxed"
+      }
+     },
+     {
+      "pid": 90,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/elsewhere",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 100,
+      "ppid": 1,
+      "comm": "bash",
+      "command": "bash",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 101,
+      "ppid": 100,
+      "comm": "caller",
+      "command": "caller",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     }
+    ],
+    "root": "/ws",
+    "known": [
+     "live",
+     "iceboxed"
+    ],
+    "folders": [
+     "gone",
+     "husk",
+     "kept",
+     "iceboxed",
+     "live"
+    ],
+    "holds": [
+     "kept",
+     "live",
+     "iceboxed"
+    ],
+    "pending": [],
+    "moveFails": {
+     "gone": "EXDEV: cross-device link",
+     "husk": "EACCES"
+    },
+    "self": 101,
+    "dryRun": false
+   },
+   "report": {
+    "orphans": [
+     {
+      "ws": "../escape",
+      "pids": [
+       70
+      ]
+     },
+     {
+      "ws": "gone",
+      "pids": [
+       30,
+       31
+      ]
+     },
+     {
+      "ws": "husk",
+      "pids": [
+       40
+      ]
+     }
+    ],
+    "husks": [],
+    "failed": [
+     {
+      "ws": "gone",
+      "error": "EXDEV: cross-device link"
+     },
+     {
+      "ws": "husk",
+      "error": "EACCES"
+     }
+    ]
+   },
+   "killed": [
+    [
+     70,
+     30,
+     31,
+     40
+    ]
+   ],
+   "removed": [],
+   "pruned": 1,
+   "pending": [
+    "gone",
+    "husk"
+   ]
+  },
+  {
+   "name": "a retry whose workspace came back is dropped, one still gone is moved",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "command": "init",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws"
+      }
+     },
+     {
+      "pid": 10,
+      "ppid": 1,
+      "comm": "tmux",
+      "command": "tmux",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws"
+      }
+     },
+     {
+      "pid": 20,
+      "ppid": 10,
+      "comm": "claude",
+      "command": "claude",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "live"
+      }
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "live"
+      }
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 31,
+      "ppid": 30,
+      "comm": "vite",
+      "command": "vite",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 40,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "husk"
+      }
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "kept"
+      }
+     },
+     {
+      "pid": 60,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "@root"
+      }
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "../escape"
+      }
+     },
+     {
+      "pid": 80,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "iceboxed"
+      }
+     },
+     {
+      "pid": 90,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/elsewhere",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 100,
+      "ppid": 1,
+      "comm": "bash",
+      "command": "bash",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 101,
+      "ppid": 100,
+      "comm": "caller",
+      "command": "caller",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     }
+    ],
+    "root": "/ws",
+    "known": [
+     "live",
+     "husk"
+    ],
+    "folders": [
+     "gone",
+     "husk",
+     "old",
+     "live"
+    ],
+    "holds": [
+     "live"
+    ],
+    "pending": [
+     "husk",
+     "old"
+    ],
+    "moveFails": {},
+    "self": 101,
+    "dryRun": false
+   },
+   "report": {
+    "orphans": [
+     {
+      "ws": "../escape",
+      "pids": [
+       70
+      ]
+     },
+     {
+      "ws": "gone",
+      "pids": [
+       30,
+       31
+      ]
+     },
+     {
+      "ws": "iceboxed",
+      "pids": [
+       80
+      ]
+     },
+     {
+      "ws": "kept",
+      "pids": [
+       50
+      ]
+     }
+    ],
+    "husks": [
+     "gone",
+     "old"
+    ],
+    "failed": []
+   },
+   "killed": [
+    [
+     70,
+     30,
+     31,
+     80,
+     50
+    ]
+   ],
+   "removed": [
+    "gone",
+    "old"
+   ],
+   "pruned": 1,
+   "pending": []
+  },
+  {
+   "name": "a retry with no process left still moves its folder",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "command": "init",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws"
+      }
+     },
+     {
+      "pid": 10,
+      "ppid": 1,
+      "comm": "tmux",
+      "command": "tmux",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws"
+      }
+     },
+     {
+      "pid": 20,
+      "ppid": 10,
+      "comm": "claude",
+      "command": "claude",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "live"
+      }
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "live"
+      }
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 31,
+      "ppid": 30,
+      "comm": "vite",
+      "command": "vite",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 40,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "husk"
+      }
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "kept"
+      }
+     },
+     {
+      "pid": 60,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "@root"
+      }
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "../escape"
+      }
+     },
+     {
+      "pid": 80,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "iceboxed"
+      }
+     },
+     {
+      "pid": 90,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/elsewhere",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 100,
+      "ppid": 1,
+      "comm": "bash",
+      "command": "bash",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 101,
+      "ppid": 100,
+      "comm": "caller",
+      "command": "caller",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     }
+    ],
+    "root": "/ws",
+    "known": [
+     "live"
+    ],
+    "folders": [
+     "old",
+     "live"
+    ],
+    "holds": [
+     "live"
+    ],
+    "pending": [
+     "old"
+    ],
+    "moveFails": {},
+    "self": 1,
+    "dryRun": false
+   },
+   "report": {
+    "orphans": [
+     {
+      "ws": "../escape",
+      "pids": [
+       70
+      ]
+     },
+     {
+      "ws": "gone",
+      "pids": [
+       30,
+       31,
+       100,
+       101
+      ]
+     },
+     {
+      "ws": "husk",
+      "pids": [
+       40
+      ]
+     },
+     {
+      "ws": "iceboxed",
+      "pids": [
+       80
+      ]
+     },
+     {
+      "ws": "kept",
+      "pids": [
+       50
+      ]
+     }
+    ],
+    "husks": [
+     "old"
+    ],
+    "failed": []
+   },
+   "killed": [
+    [
+     70,
+     30,
+     31,
+     100,
+     101,
+     40,
+     80,
+     50
+    ]
+   ],
+   "removed": [
+    "old"
+   ],
+   "pruned": 1,
+   "pending": []
+  },
+  {
+   "name": "no gone workspace has nothing to do",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "command": "init",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws"
+      }
+     },
+     {
+      "pid": 10,
+      "ppid": 1,
+      "comm": "tmux",
+      "command": "tmux",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws"
+      }
+     },
+     {
+      "pid": 20,
+      "ppid": 10,
+      "comm": "claude",
+      "command": "claude",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "live"
+      }
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "live"
+      }
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 31,
+      "ppid": 30,
+      "comm": "vite",
+      "command": "vite",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 40,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "husk"
+      }
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "kept"
+      }
+     },
+     {
+      "pid": 60,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "@root"
+      }
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "../escape"
+      }
+     },
+     {
+      "pid": 80,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "iceboxed"
+      }
+     },
+     {
+      "pid": 90,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/elsewhere",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 100,
+      "ppid": 1,
+      "comm": "bash",
+      "command": "bash",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 101,
+      "ppid": 100,
+      "comm": "caller",
+      "command": "caller",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     }
+    ],
+    "root": "/ws",
+    "known": [
+     "live",
+     "gone",
+     "husk",
+     "kept"
+    ],
+    "folders": [
+     "gone",
+     "husk",
+     "kept",
+     "iceboxed",
+     "live"
+    ],
+    "holds": [],
+    "pending": [],
+    "moveFails": {},
+    "self": 101,
+    "dryRun": false
+   },
+   "report": {
+    "orphans": [
+     {
+      "ws": "../escape",
+      "pids": [
+       70
+      ]
+     },
+     {
+      "ws": "iceboxed",
+      "pids": [
+       80
+      ]
+     }
+    ],
+    "husks": [
+     "iceboxed"
+    ],
+    "failed": []
+   },
+   "killed": [
+    [
+     70,
+     80
+    ]
+   ],
+   "removed": [
+    "iceboxed"
+   ],
+   "pruned": 1,
+   "pending": []
+  },
+  {
+   "name": "the caller's own tree is never killed",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "command": "init",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws"
+      }
+     },
+     {
+      "pid": 10,
+      "ppid": 1,
+      "comm": "tmux",
+      "command": "tmux",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws"
+      }
+     },
+     {
+      "pid": 20,
+      "ppid": 10,
+      "comm": "claude",
+      "command": "claude",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "live"
+      }
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "live"
+      }
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 31,
+      "ppid": 30,
+      "comm": "vite",
+      "command": "vite",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 40,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "husk"
+      }
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "kept"
+      }
+     },
+     {
+      "pid": 60,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "@root"
+      }
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "../escape"
+      }
+     },
+     {
+      "pid": 80,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "iceboxed"
+      }
+     },
+     {
+      "pid": 90,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/elsewhere",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 100,
+      "ppid": 1,
+      "comm": "bash",
+      "command": "bash",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 101,
+      "ppid": 100,
+      "comm": "caller",
+      "command": "caller",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     }
+    ],
+    "root": "/ws",
+    "known": [
+     "live",
+     "iceboxed"
+    ],
+    "folders": [
+     "gone",
+     "husk",
+     "kept",
+     "iceboxed",
+     "live"
+    ],
+    "holds": [
+     "kept",
+     "live",
+     "iceboxed"
+    ],
+    "pending": [],
+    "moveFails": {},
+    "self": 31,
+    "dryRun": false
+   },
+   "report": {
+    "orphans": [
+     {
+      "ws": "../escape",
+      "pids": [
+       70
+      ]
+     },
+     {
+      "ws": "gone",
+      "pids": [
+       100,
+       101
+      ]
+     },
+     {
+      "ws": "husk",
+      "pids": [
+       40
+      ]
+     }
+    ],
+    "husks": [
+     "gone",
+     "husk"
+    ],
+    "failed": []
+   },
+   "killed": [
+    [
+     70,
+     100,
+     101,
+     40
+    ]
+   ],
+   "removed": [
+    "gone",
+    "husk"
+   ],
+   "pruned": 1,
+   "pending": []
+  },
+  {
+   "name": "a name that is no workspace name never reaches a path",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "command": "init",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws"
+      }
+     },
+     {
+      "pid": 10,
+      "ppid": 1,
+      "comm": "tmux",
+      "command": "tmux",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws"
+      }
+     },
+     {
+      "pid": 20,
+      "ppid": 10,
+      "comm": "claude",
+      "command": "claude",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "live"
+      }
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "live"
+      }
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 31,
+      "ppid": 30,
+      "comm": "vite",
+      "command": "vite",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 40,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "husk"
+      }
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "kept"
+      }
+     },
+     {
+      "pid": 60,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "@root"
+      }
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "../escape"
+      }
+     },
+     {
+      "pid": 80,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "iceboxed"
+      }
+     },
+     {
+      "pid": 90,
+      "ppid": 1,
+      "comm": "node",
+      "command": "node",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/elsewhere",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 100,
+      "ppid": 1,
+      "comm": "bash",
+      "command": "bash",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     },
+     {
+      "pid": 101,
+      "ppid": 100,
+      "comm": "caller",
+      "command": "caller",
+      "cpuPercent": 0,
+      "cpuSeconds": 0,
+      "rssKb": 1000,
+      "elapsedSeconds": 60,
+      "env": {
+       "OVERBRIDGE_ROOT": "/ws",
+       "OVERBRIDGE_NAME": "gone"
+      }
+     }
+    ],
+    "root": "/ws",
+    "known": [
+     "live",
+     "iceboxed"
+    ],
+    "folders": [
+     "../escape",
+     "gone"
+    ],
+    "holds": [
+     "kept",
+     "live",
+     "iceboxed"
+    ],
+    "pending": [
+     "../escape",
+     ".hidden"
+    ],
+    "moveFails": {},
+    "self": 101,
+    "dryRun": false
+   },
+   "report": {
+    "orphans": [
+     {
+      "ws": "../escape",
+      "pids": [
+       70
+      ]
+     },
+     {
+      "ws": "gone",
+      "pids": [
+       30,
+       31
+      ]
+     },
+     {
+      "ws": "husk",
+      "pids": [
+       40
+      ]
+     }
+    ],
+    "husks": [
+     "gone"
+    ],
+    "failed": []
+   },
+   "killed": [
+    [
+     70,
+     30,
+     31,
+     40
+    ]
+   ],
+   "removed": [
+    "gone"
+   ],
+   "pruned": 1,
+   "pending": []
+  }
+ ],
+ "tmp": {
+  "files": [
+   {
+    "name": "alive.100.tmp",
+    "mtimeMs": 0
+   },
+   {
+    "name": "dead.200.tmp",
+    "mtimeMs": 0
+   },
+   {
+    "name": "fresh.200.tmp",
+    "mtimeMs": 950000
+   },
+   {
+    "name": "exactly.200.tmp",
+    "mtimeMs": 940000
+   },
+   {
+    "name": "no-pid.tmp",
+    "mtimeMs": 0
+   },
+   {
+    "name": "dead.300.json",
+    "mtimeMs": 0
+   },
+   {
+    "name": "a.b.400.tmp",
+    "mtimeMs": 0
+   },
+   {
+    "name": "x.12ab.tmp",
+    "mtimeMs": 0
+   }
+  ],
+  "alive": [
+   100
+  ],
+  "now": 1000000,
+  "dead": [
+   "dead.200.tmp",
+   "exactly.200.tmp",
+   "a.b.400.tmp"
+  ]
+ }
+}

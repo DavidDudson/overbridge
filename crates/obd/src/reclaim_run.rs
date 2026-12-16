@@ -13,7 +13,7 @@ use ob_proc::Procs;
 use ob_proc::model::ProcInfo;
 use ob_proc::usage::{GroupKind, UsageSnapshot};
 use ob_proto::history::{HistoryRecord, ReclaimRecord};
-use rustix::process::{Pid, Signal, kill_process, setpriority_process};
+use rustix::process::{Pid, Signal, kill_process};
 use serde_json::Value;
 use tokio::runtime::Handle;
 
@@ -59,15 +59,7 @@ impl Os for SystemOs {
     }
 
     fn renice(&self, nice: i32, pids: &[u32]) {
-        let procs = Procs::system();
-        pids.iter()
-            .flat_map(|p| procs.thread_ids(*p))
-            .filter_map(pid_of)
-            .for_each(|tid| {
-                if let Err(e) = setpriority_process(Some(tid), nice) {
-                    tracing::debug!(tid = tid.as_raw_pid(), error = %e, "renice refused");
-                }
-            });
+        crate::priority_run::renice_threads(&Procs::system(), nice, pids);
     }
 
     fn watchdog(&self, pids: &[u32], seconds: u64) {

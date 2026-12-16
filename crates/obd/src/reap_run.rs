@@ -1,0 +1,459 @@
+//! The shell of the reap pass: real signals, the folder moves, `reap-pending.json` and `reap.log`. The decisions are in `reap`.
+
+use std::collections::HashSet;
+use std::fs::{self, OpenOptions};
+use std::io::{ErrorKind, Write};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use ob_proc::model::ProcInfo;
+use rustix::process::{Pid, Signal, kill_process};
+use serde_json::Value;
+use tokio::runtime::Handle;
+
+use crate::files::pid_alive;
+use crate::priority_run::pid_file;
+use crate::reap::{
+    REAPED_KEEP_MS, ReapDeps, ReapInput, TERM_GRACE_MS, TmpFile, dead_tmp_files, log_lines, reap,
+    tmp_pid,
+};
+use crate::reclaim_run::iso;
+use crate::usage_pass::server_pid;
+
+/// The generated folders of a workspace (`AGY_DIR` is `.agents`).
+const GENERATED: [&str; 2] = [".claude", ".agents"];
+
+fn is_dir(path: &Path) -> bool {
+    fs::metadata(path).is_ok_and(|m| m.is_dir())
+}
+
+fn is_missing(e: &std::io::Error) -> bool {
+    // ENOTDIR has no ErrorKind that is stable on every Rust we build with, so ask the errno
+    e.kind() == ErrorKind::NotFound || e.raw_os_error() == Some(20)
+}
+
+/// Whether `path` exists; one that cannot be checked (EACCES) counts as there, unlike `Path::exists`.
+fn present(path: &Path) -> bool {
+    match fs::metadata(path) {
+        Ok(_) => true,
+        Err(e) => !is_missing(&e),
+    }
+}
+
+/// Whether `dir` holds a workspace: overbridge's generated folders, or a child with a `.git` (a worktree). This reads no
+/// bare repo, so a pass stays cheap. A folder it cannot read counts as holding one.
+#[must_use]
+pub fn holds_workspace(dir: &Path) -> bool {
+    if GENERATED.iter().any(|g| is_dir(&dir.join(g))) {
+        return true;
+    }
+    match fs::read_dir(dir) {
+        Ok(entries) => entries
+            .filter_map(Result::ok)
+            .any(|e| present(&e.path().join(".git"))),
+        Err(e) => !is_missing(&e),
+    }
+}
+
+/// Every workspace `state.json` lists; `None` when it cannot be read as a state (`tryReadState`'s fault). A missing file is an empty state.
+#[must_use]
+pub fn read_known(meta: &Path) -> Option<HashSet<String>> {
+    let text = match fs::read_to_string(meta.join("state.json")) {
+        Ok(text) => text,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Some(HashSet::new()),
+        Err(_) => return None,
+    };
+    let value: Value = serde_json::from_str(&text).ok()?;
+    Some(
+        value
+            .get("workspaces")?
+            .as_object()?
+            .keys()
+            .cloned()
+            .collect(),
+    )
+}
+
+fn signal(pid: u32, sig: Signal) {
+    let Some(target) = i32::try_from(pid).ok().and_then(Pid::from_raw) else {
+        return;
+    };
+    // gone already, or not ours
+    if let Err(e) = kill_process(target, sig) {
+        tracing::debug!(pid, error = %e, "signal not delivered");
+    }
+}
+
+/// SIGTERM, then SIGKILL whatever is left after the grace.
+pub fn terminate(rt: &Handle, pids: &[u32], grace: Duration) {
+    for pid in pids {
+        signal(*pid, Signal::TERM);
+    }
+    let end = std::time::Instant::now() + grace;
+    while std::time::Instant::now() < end && pids.iter().any(|p| pid_alive(*p)) {
+        rt.block_on(tokio::time::sleep(Duration::from_millis(100)));
+    }
+    for pid in pids.iter().filter(|p| pid_alive(**p)) {
+        signal(*pid, Signal::KILL);
+    }
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// The real effects of a pass over `root` with its state in `meta`.
+#[derive(Debug)]
+pub struct SystemReap {
+    pub root: PathBuf,
+    pub meta: PathBuf,
+    pub rt: Handle,
+}
+
+impl SystemReap {
+    fn reaped(&self) -> PathBuf {
+        self.meta.join("reaped")
+    }
+
+    fn pending_file(&self) -> PathBuf {
+        self.meta.join("reap-pending.json")
+    }
+}
+
+impl ReapDeps for SystemReap {
+    fn known(&self) -> Option<HashSet<String>> {
+        read_known(&self.meta)
+    }
+
+    fn holds_workspace(&self, ws: &str) -> bool {
+        holds_workspace(&self.root.join(ws))
+    }
+
+    fn folder_exists(&self, ws: &str) -> bool {
+        self.root.join(ws).exists()
+    }
+
+    /// Move a husk into `<meta>/reaped`, so a wrong call can be undone for `REAPED_KEEP_MS`.
+    fn remove_folder(&mut self, ws: &str) -> Result<(), String> {
+        fs::create_dir_all(self.reaped()).map_err(|e| e.to_string())?;
+        fs::rename(
+            self.root.join(ws),
+            self.reaped().join(format!("{ws}-{}", now_ms())),
+        )
+        .map_err(|e| e.to_string())
+    }
+
+    /// Delete the folders moved aside more than `REAPED_KEEP_MS` ago; one that cannot be deleted waits for the next pass.
+    fn prune(&mut self) {
+        let Ok(entries) = fs::read_dir(self.reaped()) else {
+            return;
+        };
+        let now = now_ms();
+        for entry in entries.filter_map(Result::ok) {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let moved_at: Option<u64> = name.rsplit_once('-').and_then(|(_, n)| n.parse().ok());
+            if moved_at.is_some_and(|at| now.saturating_sub(at) > REAPED_KEEP_MS)
+                && let Err(e) = fs::remove_dir_all(entry.path())
+            {
+                tracing::debug!(error = %e, "could not delete a reaped folder yet");
+            }
+        }
+    }
+
+    fn pending(&self) -> Vec<String> {
+        fs::read_to_string(self.pending_file())
+            .ok()
+            .and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok())
+            .map_or_else(Vec::new, |v| {
+                v.into_iter()
+                    .filter_map(|s| s.as_str().map(str::to_owned))
+                    .collect()
+            })
+    }
+
+    fn set_pending(&mut self, ws: &[String]) {
+        let file = self.pending_file();
+        if ws.is_empty() && !file.exists() {
+            return;
+        }
+        let text = serde_json::to_string(ws).unwrap_or_else(|_| "[]".to_owned());
+        if let Err(e) = fs::write(&file, format!("{text}\n")) {
+            tracing::warn!(error = %e, "could not write reap-pending.json");
+        }
+    }
+
+    fn kill(&mut self, pids: &[u32]) {
+        terminate(&self.rt, pids, Duration::from_millis(TERM_GRACE_MS));
+    }
+}
+
+/// One line per thing a pass stopped, in `reap.log`, so a process that vanished shows who ended it.
+fn record(meta: &Path, lines: &[String]) {
+    for line in lines {
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "milliseconds since 1970 fit an f64 exactly"
+        )]
+        let stamp = iso(now_ms() as f64);
+        let written = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(meta.join("reap.log"))
+            .and_then(|mut f| f.write_all(format!("{stamp} {line}\n").as_bytes()));
+        if let Err(e) = written {
+            tracing::debug!(error = %e, "could not write reap.log");
+        }
+    }
+}
+
+/// The dead writers' temp files under `dir`, deleted; the names it removed.
+pub fn sweep_dead_tmp(dir: &Path, alive: &dyn Fn(u32) -> bool, now: f64) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let files: Vec<TmpFile> = entries
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let modified = e.metadata().ok()?.modified().ok()?;
+            let ms = modified.duration_since(UNIX_EPOCH).ok()?.as_secs_f64() * 1000.0;
+            tmp_pid(&name).map(|_| TmpFile { name, mtime_ms: ms })
+        })
+        .collect();
+    let dead = dead_tmp_files(&files, alive, now);
+    for name in &dead {
+        if let Err(e) = fs::remove_file(dir.join(name)) {
+            tracing::debug!(error = %e, "could not remove a dead temp file");
+        }
+    }
+    dead
+}
+
+/// Whether the root config still has `reap` on (`reap: false` turns the pass off).
+fn enabled(root: &Path) -> Result<bool, String> {
+    let layers =
+        ob_config::load_root_layers(&root.join("config.yml")).map_err(|e| e.to_string())?;
+    Ok(layers
+        .to_json()
+        .get("reap")
+        .and_then(Value::as_bool)
+        .unwrap_or(true))
+}
+
+/// The process list without the servers obd fronts and everything they started: they inherit the workspace name of the
+/// shell that launched obd, so a removed workspace would otherwise make them look like its orphans.
+fn without_servers(procs: &[ProcInfo], meta: &Path) -> Vec<ProcInfo> {
+    let mut drop: HashSet<u32> = [server_pid(meta), pid_file(meta, "server-ts")]
+        .into_iter()
+        .flatten()
+        .filter(|p| *p > 1)
+        .collect();
+    loop {
+        let children: Vec<u32> = procs
+            .iter()
+            .filter(|p| drop.contains(&p.ppid) && !drop.contains(&p.pid))
+            .map(|p| p.pid)
+            .collect();
+        if children.is_empty() {
+            break;
+        }
+        drop.extend(children);
+    }
+    procs
+        .iter()
+        .filter(|p| !drop.contains(&p.pid))
+        .cloned()
+        .collect()
+}
+
+/// One reap pass over the shared process list.
+pub fn run(root: &Path, meta: &Path, rt: &Handle, procs: &[ProcInfo]) -> Result<(), String> {
+    if !enabled(root)? {
+        return Ok(());
+    }
+    let mut deps = SystemReap {
+        root: root.to_path_buf(),
+        meta: meta.to_path_buf(),
+        rt: rt.clone(),
+    };
+    let procs = without_servers(procs, meta);
+    let report = reap(
+        &ReapInput {
+            procs: &procs,
+            root: &root.to_string_lossy(),
+            self_pid: std::process::id(),
+            dry_run: false,
+        },
+        &mut deps,
+    );
+    let reaped = deps.reaped();
+    record(meta, &log_lines(&report, &reaped.to_string_lossy()));
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "milliseconds since 1970 fit an f64 exactly"
+    )]
+    let now = now_ms() as f64;
+    sweep_dead_tmp(&meta.join("agent"), &pid_alive, now);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        reason = "a failing setup should panic with its message"
+    )]
+
+    use super::*;
+    use pretty_assertions::assert_eq;
+
+    fn rt() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_folder_with_a_worktree_or_generated_dir_holds_a_workspace() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::create_dir_all(root.join("worktree/repo/.git")).unwrap();
+        fs::create_dir_all(root.join("generated/.claude")).unwrap();
+        fs::create_dir_all(root.join("agents/.agents")).unwrap();
+        fs::create_dir_all(root.join("husk/stray")).unwrap();
+        fs::write(root.join("file"), "x").unwrap();
+
+        let held = |name: &str| holds_workspace(&root.join(name));
+        assert_eq!(
+            [
+                held("worktree"),
+                held("generated"),
+                held("agents"),
+                held("husk"),
+                held("missing"),
+                held("file")
+            ],
+            [true, true, true, false, false, false]
+        );
+    }
+
+    #[test]
+    fn state_is_known_unless_it_cannot_be_read_as_a_mapping() {
+        let tmp = tempfile::tempdir().unwrap();
+        let meta = tmp.path();
+        assert_eq!(read_known(meta), Some(HashSet::new()));
+        fs::write(
+            meta.join("state.json"),
+            r#"{"version":1,"workspaces":{"a":{},"b":{}}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            read_known(meta),
+            Some(["a", "b"].map(str::to_owned).into_iter().collect())
+        );
+        for bad in ["not json", r#"{"workspaces":[]}"#, "[]"] {
+            fs::write(meta.join("state.json"), bad).unwrap();
+            assert_eq!(read_known(meta), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_husk_moves_aside_and_an_old_one_is_pruned() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (root, meta) = (tmp.path().join("root"), tmp.path().join("meta"));
+        fs::create_dir_all(root.join("gone")).unwrap();
+        fs::create_dir_all(meta.join("reaped/old-1")).unwrap();
+        fs::create_dir_all(meta.join("reaped/fresh-9999999999999")).unwrap();
+        let runtime = rt();
+        let mut deps = SystemReap {
+            root: root.clone(),
+            meta: meta.clone(),
+            rt: runtime.handle().clone(),
+        };
+
+        deps.remove_folder("gone").unwrap();
+        deps.prune();
+
+        assert!(!root.join("gone").exists());
+        let kept: Vec<String> = fs::read_dir(meta.join("reaped"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(kept.len(), 2, "{kept:?}");
+        assert!(kept.iter().any(|k| k.starts_with("gone-")));
+        assert!(kept.contains(&"fresh-9999999999999".to_owned()));
+    }
+
+    #[test]
+    fn pending_folders_round_trip_and_an_empty_list_writes_nothing_new() {
+        let tmp = tempfile::tempdir().unwrap();
+        let runtime = rt();
+        let mut deps = SystemReap {
+            root: tmp.path().to_path_buf(),
+            meta: tmp.path().to_path_buf(),
+            rt: runtime.handle().clone(),
+        };
+        deps.set_pending(&[]);
+        assert!(!tmp.path().join("reap-pending.json").exists());
+        deps.set_pending(&["a".to_owned(), "b".to_owned()]);
+        assert_eq!(deps.pending(), ["a", "b"]);
+        deps.set_pending(&[]);
+        assert_eq!(deps.pending(), Vec::<String>::new());
+    }
+
+    fn proc(id: u32, parent: u32) -> ProcInfo {
+        serde_json::from_value(serde_json::json!({
+            "pid": id, "ppid": parent, "comm": "x", "command": "x", "cpuPercent": 0.0, "cpuSeconds": 0.0,
+            "rssKb": 1, "elapsedSeconds": 1, "env": {}
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn the_fronted_server_and_its_children_are_not_reap_candidates() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(tmp.path().join("server-ts.pid"), "20").unwrap();
+        let procs = [
+            proc(1, 0),
+            proc(20, 1),
+            proc(21, 20),
+            proc(22, 21),
+            proc(30, 1),
+        ];
+        let kept: Vec<u32> = without_servers(&procs, tmp.path())
+            .iter()
+            .map(|p| p.pid)
+            .collect();
+        assert_eq!(kept, [1, 30]);
+    }
+
+    #[test]
+    fn reap_false_in_the_root_config_turns_the_pass_off() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cfg = tmp.path().join("config.yml");
+        fs::write(&cfg, "reap: false\n").unwrap();
+        assert_eq!(enabled(tmp.path()), Ok(false));
+        fs::write(&cfg, "{}\n").unwrap();
+        assert_eq!(enabled(tmp.path()), Ok(true));
+        fs::write(&cfg, "reap: [unclosed\n").unwrap();
+        assert!(enabled(tmp.path()).is_err());
+    }
+
+    #[test]
+    fn only_the_temp_files_of_dead_writers_are_swept() {
+        let tmp = tempfile::tempdir().unwrap();
+        for name in ["a.1.tmp", "b.2.tmp", "c.json"] {
+            fs::write(tmp.path().join(name), "x").unwrap();
+        }
+        // far enough ahead that every file is past the grace
+        let swept = sweep_dead_tmp(tmp.path(), &|pid| pid == 1, 4_000_000_000_000.0);
+        assert_eq!(swept, ["b.2.tmp"]);
+        assert!(tmp.path().join("a.1.tmp").exists());
+        assert!(tmp.path().join("c.json").exists());
+        assert!(!tmp.path().join("b.2.tmp").exists());
+    }
+}
