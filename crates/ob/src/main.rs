@@ -81,17 +81,30 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
     if route(CLIENTS, mode_of(&env), false, args) != Route::Rust {
         return None;
     }
+    let mut stderr = std::io::stderr();
+    let mut log = |line: &str| {
+        // a closed stderr cannot be reported anywhere
+        writeln!(stderr, "{line}").unwrap_or_default();
+    };
+
+    if args.first().is_some_and(|a| a != "check") {
+        let all: Vec<String> = args
+            .iter()
+            .map(|a| a.to_str().map(str::to_owned))
+            .collect::<Option<_>>()?;
+
+        return match ob_cli::refresh::run(&env, &GitCli, &all, &mut log) {
+            ob_cli::refresh::Exit::Code(code) => Some(code),
+            ob_cli::refresh::Exit::Fallback => None,
+        };
+    }
+
     let words: Vec<String> = args
         .iter()
         .skip(1)
         .map(|a| a.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
     let vars = |k: &str| std::env::var(k).ok();
-    let mut stderr = std::io::stderr();
-    let mut log = |line: &str| {
-        // a closed stderr cannot be reported anywhere
-        writeln!(stderr, "{line}").unwrap_or_default();
-    };
     let mut stdout = std::io::stdout();
     let exit = ob_check::run(&env, &words, &vars, &mut log, &mut stdout);
     stdout.flush().unwrap_or_default();

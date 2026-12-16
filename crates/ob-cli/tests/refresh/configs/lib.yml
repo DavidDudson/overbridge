@@ -1,0 +1,5 @@
+version: 1
+project-management:
+  name: github
+  project: acme/lib
+  worklist-scope: unassigned

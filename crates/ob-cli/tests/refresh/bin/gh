@@ -1,0 +1,32 @@
+#!/bin/sh
+replies="$(dirname "$0")/../replies"
+case "$1 $2" in
+"api user")
+  echo tester
+  ;;
+"api graphql")
+  name=
+  after=
+  for a in "$@"; do
+    case "$a" in
+      name=*) name="${a#name=}" ;;
+      after=*) after="${a#after=}" ;;
+    esac
+  done
+  f="$replies/graphql-$name${after:+-$after}.json"
+  if [ ! -f "$f" ]; then
+    printf 'HTTP 502: Bad Gateway\nsecond line\n' >&2
+    exit 1
+  fi
+  cat "$f"
+  ;;
+"project item-list")
+  f="$replies/project-$5-$3.json"
+  [ -f "$f" ] || { echo "no project" >&2; exit 1; }
+  cat "$f"
+  ;;
+*)
+  echo "fake gh: unexpected: $*" >&2
+  exit 2
+  ;;
+esac

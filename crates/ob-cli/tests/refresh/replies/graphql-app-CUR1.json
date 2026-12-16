@@ -1,0 +1,62 @@
+{
+ "data": {
+  "repository": {
+   "issues": {
+    "pageInfo": {
+     "hasNextPage": false,
+     "endCursor": null
+    },
+    "nodes": [
+     {
+      "number": 3,
+      "title": "Ünïcode \"quoted\" title",
+      "url": "https://github.com/acme/x/issues/3",
+      "updatedAt": "2026-01-04T00:00:00Z",
+      "assignees": {
+       "totalCount": 1
+      },
+      "projectItems": {
+       "nodes": [
+        {
+         "fieldValueByName": {
+          "name": "Done"
+         }
+        }
+       ]
+      },
+      "labels": {
+       "nodes": []
+      },
+      "parent": null,
+      "blockedBy": {
+       "nodes": []
+      }
+     },
+     {
+      "number": 4,
+      "title": "Issue 4",
+      "url": "https://github.com/acme/x/issues/4",
+      "updatedAt": "2026-01-05T00:00:00Z",
+      "assignees": {
+       "totalCount": 1
+      },
+      "projectItems": {
+       "nodes": []
+      },
+      "labels": {
+       "nodes": [
+        {
+         "name": "In Progress"
+        }
+       ]
+      },
+      "parent": null,
+      "blockedBy": {
+       "nodes": []
+      }
+     }
+    ]
+   }
+  }
+ }
+}

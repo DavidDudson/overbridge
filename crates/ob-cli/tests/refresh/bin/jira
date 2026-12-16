@@ -1,0 +1,17 @@
+#!/bin/sh
+replies="$(dirname "$0")/../replies"
+case "$2" in
+list)
+  project=$(printf '%s' "$4" | sed 's/^project = \([A-Za-z0-9_]*\) .*/\1/')
+  cat "$replies/jira-list-$project.json"
+  ;;
+view)
+  f="$replies/jira-view-$3.json"
+  [ -f "$f" ] || { echo "not found" >&2; exit 1; }
+  cat "$f"
+  ;;
+*)
+  echo "fake jira: unexpected: $*" >&2
+  exit 2
+  ;;
+esac

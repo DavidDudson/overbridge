@@ -88,7 +88,7 @@ pub fn cli_mode(root: &std::path::Path) -> Mode {
 pub const CLI_MODE_VAR: &str = "OVERBRIDGE_RUST_CLI";
 
 /// The commands Rust runs itself, with the process's stdout, stderr and exit code, not as text in and text out: `ob check`.
-pub const CLIENTS: &[Ported] = &[&["check"]];
+pub const CLIENTS: &[Ported] = &[&["check"], &["worklist", "refresh"], &["top", "refresh"]];
 
 /// The commands `ob-work` runs with the process's stdout, stderr and exit code: `whoami`, `phase`, `ahead`.
 pub const WORK: &[Ported] = ob_work::ROUTES;

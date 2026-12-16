@@ -2038,6 +2038,7 @@ dependencies = [
  "ob-config",
  "ob-git",
  "pretty_assertions",
+ "regress",
  "rstest",
  "serde_json",
  "tempfile",

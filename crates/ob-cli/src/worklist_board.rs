@@ -1,0 +1,852 @@
+//! The GitHub board readers of `overbridge worklist refresh`: the twin of `src/pm/board-github.ts`.
+//!
+//! Every reply shape TypeScript would trip over (a missing field, a value of the wrong type) is [`Fail::Unsupported`]:
+//! the error text is the JavaScript engine's, so the refresh is left to TypeScript.
+
+use std::collections::HashMap;
+use std::io::Read;
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::time::Duration;
+
+use serde_json::{Map, Value, json};
+
+use crate::worklist_values::Values;
+
+/// How long one `gh` or `jira` call may run, as `RUN_TIMEOUT_MS` in `src/util.ts`.
+const RUN_LIMIT: Duration = Duration::from_mins(15);
+
+/// Most pages read per repo, as `MAX_PAGES`.
+const MAX_PAGES: usize = 50;
+
+/// What a finished command printed, trimmed as `run` in `src/util.ts` trims it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Out {
+    pub ok: bool,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+/// The process boundary: tests inject a fake.
+pub trait Runner {
+    fn run(&self, cmd: &[String]) -> Out;
+
+    /// Whether `program` can be started at all; a missing one fails with the JavaScript runtime's own wording.
+    fn available(&self, _program: &str) -> bool {
+        true
+    }
+}
+
+/// Runs the command with the `PATH` of this process, every call time-limited.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CommandRunner;
+
+impl Runner for CommandRunner {
+    fn available(&self, program: &str) -> bool {
+        std::env::var_os("PATH")
+            .is_some_and(|path| std::env::split_paths(&path).any(|d| d.join(program).is_file()))
+    }
+
+    fn run(&self, cmd: &[String]) -> Out {
+        let failed = |why: String| Out {
+            ok: false,
+            stdout: String::new(),
+            stderr: why,
+        };
+        let Some((program, args)) = cmd.split_first() else {
+            return failed(String::new());
+        };
+        let spawned = Command::new(program)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn();
+        let Ok(mut child) = spawned else {
+            return failed(format!("{program}: cannot run"));
+        };
+        let (tx, rx) = mpsc::channel();
+
+        if let Some(mut pipe) = child.stdout.take() {
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                let mut buf = Vec::new();
+                pipe.read_to_end(&mut buf).unwrap_or_default();
+                tx.send((true, buf)).unwrap_or_default();
+            });
+        }
+
+        if let Some(mut pipe) = child.stderr.take() {
+            std::thread::spawn(move || {
+                let mut buf = Vec::new();
+                pipe.read_to_end(&mut buf).unwrap_or_default();
+                tx.send((false, buf)).unwrap_or_default();
+            });
+        }
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+
+        for _ in 0..2 {
+            let Ok((is_stdout, buf)) = rx.recv_timeout(RUN_LIMIT) else {
+                child.kill().unwrap_or_default();
+                match child.wait() {
+                    Ok(_) | Err(_) => {}
+                }
+
+                return failed(format!(
+                    "{program} timed out after {}s",
+                    RUN_LIMIT.as_secs()
+                ));
+            };
+
+            if is_stdout {
+                stdout = buf;
+            } else {
+                stderr = buf;
+            }
+        }
+        let code = child.wait().ok().and_then(|s| s.code());
+
+        Out {
+            ok: code == Some(0),
+            stdout: String::from_utf8_lossy(&stdout).trim().to_owned(),
+            stderr: String::from_utf8_lossy(&stderr).trim().to_owned(),
+        }
+    }
+}
+
+/// Why a board could not be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Fail {
+    /// TypeScript throws this message: the source adds a note and no rows.
+    Failed(String),
+    /// TypeScript must judge this reply.
+    Unsupported,
+}
+
+pub type Rows = Result<Vec<Value>, Fail>;
+
+/// What the readers share: the process boundary, the values cache, the environment and the clock.
+pub struct Ctx<'a> {
+    pub runner: &'a dyn Runner,
+    pub values: &'a Values,
+    pub vars: &'a dyn Fn(&str) -> Option<String>,
+    pub now: &'a dyn Fn() -> i64,
+}
+
+impl std::fmt::Debug for Ctx<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Ctx").finish_non_exhaustive()
+    }
+}
+
+/// A column name to a status, as `columns` (`board.columns`, keys lower-cased) maps it.
+pub type Columns = HashMap<String, String>;
+
+/// `String.prototype.trim`: its whitespace is not Rust's (`U+0085` stays, `U+FEFF` goes).
+pub fn js_trim(s: &str) -> &str {
+    s.trim_matches(|c: char| {
+        matches!(
+            c,
+            '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+                ..='\u{200a}'
+                    | '\u{2028}'
+                    | '\u{2029}'
+                    | '\u{202f}'
+                    | '\u{205f}'
+                    | '\u{3000}'
+                    | '\u{feff}'
+        )
+    })
+}
+
+/// `statusFromColumn`.
+pub fn status_from_column(column: Option<&str>, columns: &Columns) -> &'static str {
+    let Some(column) = column.filter(|c| !c.is_empty()) else {
+        return "todo";
+    };
+    let key = js_trim(column).to_lowercase();
+
+    if let Some(status) = columns.get(&key) {
+        return match status.as_str() {
+            "todo" => "todo",
+            "in-progress" => "in-progress",
+            "blocked" => "blocked",
+            _ => "done",
+        };
+    }
+
+    if matches!(
+        key.as_str(),
+        "done" | "closed" | "complete" | "completed" | "released"
+    ) {
+        "done"
+    } else if ["progress", "doing", "review", "started"]
+        .iter()
+        .any(|w| key.contains(w))
+    {
+        "in-progress"
+    } else if key.contains("blocked") {
+        "blocked"
+    } else {
+        "todo"
+    }
+}
+
+/// `/^[A-Z][A-Z0-9_]*-\d+$/`.
+fn is_jira_key(id: &str) -> bool {
+    let Some((head, tail)) = id.rsplit_once('-') else {
+        return false;
+    };
+    let mut chars = head.chars();
+
+    chars.next().is_some_and(|c| c.is_ascii_uppercase())
+        && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+        && !tail.is_empty()
+        && tail.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// `keyOf`.
+pub fn key_of(repo: &str, id: &str) -> String {
+    if is_jira_key(id) {
+        id.to_owned()
+    } else {
+        format!("{repo}#{id}")
+    }
+}
+
+/// `String(n)` of a JSON integer JavaScript holds exactly.
+pub fn id_of(v: Option<&Value>) -> Result<String, Fail> {
+    v.and_then(Value::as_i64)
+        .filter(|n| n.unsigned_abs() <= (1 << 53))
+        .map(|n| n.to_string())
+        .ok_or(Fail::Unsupported)
+}
+
+/// An optional string: absent and null are none, another type is not judged here.
+pub fn opt_str(v: Option<&Value>) -> Result<Option<String>, Fail> {
+    match v {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.clone())),
+        Some(_) => Err(Fail::Unsupported),
+    }
+}
+
+/// An optional list of strings; absent and null are empty.
+pub fn str_list(v: Option<&Value>) -> Result<Vec<String>, Fail> {
+    match v {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(a)) => a
+            .iter()
+            .map(|s| s.as_str().map(str::to_owned).ok_or(Fail::Unsupported))
+            .collect(),
+        Some(_) => Err(Fail::Unsupported),
+    }
+}
+
+/// An object member that must be an object (or absent or null).
+pub fn opt_obj(v: Option<&Value>) -> Result<Option<&Map<String, Value>>, Fail> {
+    match v {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Object(o)) => Ok(Some(o)),
+        Some(_) => Err(Fail::Unsupported),
+    }
+}
+
+/// A work row's JSON, its fields in the order TypeScript builds them.
+pub fn row_json(fields: Vec<(&str, Value)>) -> Value {
+    Value::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+}
+
+fn parse(text: &str) -> Result<Value, Fail> {
+    serde_json::from_str(text).map_err(|_| Fail::Unsupported)
+}
+
+/// `worklist-scope`: whose issues the list shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    Assigned,
+    Unassigned,
+    All,
+}
+
+impl Scope {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "assigned" => Some(Self::Assigned),
+            "unassigned" => Some(Self::Unassigned),
+            "all" => Some(Self::All),
+            _ => None,
+        }
+    }
+}
+
+const BOARD_FIELDS: &str = "pageInfo{hasNextPage endCursor} nodes{number title url updatedAt assignees(first:1){totalCount} projectItems(first:10){nodes{fieldValueByName(name:\"Status\"){...on ProjectV2ItemFieldSingleSelectValue{name}}}} labels(first:20){nodes{name}} parent{number} blockedBy(first:20){nodes{number state}}}";
+
+/// `boardQuery`.
+fn board_query(scope: Scope) -> String {
+    let assigned = scope == Scope::Assigned;
+
+    format!(
+        "query($owner:String!,$name:String!{},$after:String){{repository(owner:$owner,name:$name){{issues(first:100,after:$after,states:OPEN,{}orderBy:{{field:UPDATED_AT,direction:DESC}}){{{BOARD_FIELDS}}}}}}}",
+        if assigned { ",$login:String!" } else { "" },
+        if assigned {
+            "filterBy:{assignee:$login},"
+        } else {
+            ""
+        },
+    )
+}
+
+/// The member `key` of an object, or none when `v` is absent, null or has no such member.
+fn member<'a>(v: Option<&'a Value>, key: &str) -> Result<Option<&'a Value>, Fail> {
+    match v {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Object(o)) => Ok(o.get(key).filter(|v| !v.is_null())),
+        Some(_) => Err(Fail::Unsupported),
+    }
+}
+
+fn nodes_of(reply: &Value) -> Result<Option<&Value>, Fail> {
+    let issues = member(
+        member(member(Some(reply), "data")?, "repository")?,
+        "issues",
+    )?;
+
+    Ok(issues)
+}
+
+/// `nextCursor`.
+fn next_cursor(reply: &Value) -> Result<Option<String>, Fail> {
+    let info = member(nodes_of(reply)?, "pageInfo")?;
+    let more = member(info, "hasNextPage")?;
+    let cursor = member(info, "endCursor")?;
+
+    match (more, cursor) {
+        (Some(Value::Bool(true)), Some(Value::String(c))) if !c.is_empty() => Ok(Some(c.clone())),
+        (Some(Value::Bool(true)), Some(_)) => Err(Fail::Unsupported),
+        (Some(Value::Bool(_)) | None, _) => Ok(None),
+        (Some(_), _) => Err(Fail::Unsupported),
+    }
+}
+
+fn truthy_name(v: Option<&Value>) -> Result<Option<String>, Fail> {
+    match v {
+        None | Some(Value::Null | Value::Bool(false)) => Ok(None),
+        Some(Value::String(s)) if s.is_empty() => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.clone())),
+        Some(_) => Err(Fail::Unsupported),
+    }
+}
+
+/// `inScope`.
+fn in_scope(n: &Value, scope: Scope) -> Result<bool, Fail> {
+    if scope != Scope::Unassigned {
+        return Ok(true);
+    }
+    let unheld = match member(member(Some(n), "assignees")?, "totalCount")? {
+        None => true,
+        Some(v) => v.as_f64() == Some(0.0),
+    };
+    let on_board = match member(Some(n), "projectItems")? {
+        None => false,
+        Some(items) => match items.get("nodes") {
+            Some(Value::Array(a)) => a.iter().any(|i| !i.is_null()),
+            _ => return Err(Fail::Unsupported),
+        },
+    };
+
+    Ok(unheld && on_board)
+}
+
+/// `boardColumn`: the `Status` of the first project item that has one.
+fn board_column(n: &Value) -> Result<Option<String>, Fail> {
+    let Some(items) = member(Some(n), "projectItems")? else {
+        return Ok(None);
+    };
+    let Some(Value::Array(nodes)) = items.get("nodes") else {
+        return Err(Fail::Unsupported);
+    };
+
+    for item in nodes {
+        let name = member(member(Some(item), "fieldValueByName")?, "name")?;
+
+        if let Some(name) = truthy_name(name)? {
+            return Ok(Some(name));
+        }
+    }
+
+    Ok(None)
+}
+
+/// `statusFromLabels`.
+fn status_from_labels(labels: &[String]) -> &'static str {
+    let none = Columns::new();
+    let found: Vec<&str> = labels
+        .iter()
+        .map(|l| status_from_column(Some(l), &none))
+        .collect();
+
+    if found.contains(&"blocked") {
+        "blocked"
+    } else if found.contains(&"in-progress") {
+        "in-progress"
+    } else {
+        "todo"
+    }
+}
+
+fn required_str(v: Option<&Value>) -> Result<String, Fail> {
+    v.and_then(Value::as_str)
+        .map(str::to_owned)
+        .ok_or(Fail::Unsupported)
+}
+
+/// `rowsFromGraphql`.
+fn rows_from_graphql(
+    reply: &Value,
+    repo: &str,
+    columns: &Columns,
+    scope: Scope,
+) -> Result<Vec<Value>, Fail> {
+    let nodes = match member(nodes_of(reply)?, "nodes")? {
+        None => return Ok(Vec::new()),
+        Some(Value::Array(a)) => a,
+        Some(_) => return Err(Fail::Unsupported),
+    };
+    let mut rows = Vec::new();
+
+    for n in nodes {
+        if !in_scope(n, scope)? {
+            continue;
+        }
+        let Some(Value::Array(label_nodes)) = n.pointer("/labels/nodes") else {
+            return Err(Fail::Unsupported);
+        };
+        let labels = label_nodes
+            .iter()
+            .map(|l| required_str(l.get("name")))
+            .collect::<Result<Vec<_>, _>>()?;
+        let column = board_column(n)?;
+        let from_column = status_from_column(column.as_deref(), columns);
+        let status = if from_column == "todo" {
+            status_from_labels(&labels)
+        } else {
+            from_column
+        };
+        let Some(Value::Array(blockers)) = n.pointer("/blockedBy/nodes") else {
+            return Err(Fail::Unsupported);
+        };
+        let mut blocked_by = Vec::new();
+
+        for b in blockers {
+            if b.get("state").and_then(Value::as_str) == Some("OPEN") {
+                blocked_by.push(json!(key_of(repo, &id_of(b.get("number"))?)));
+            }
+        }
+        let mut fields = vec![
+            ("repo", json!(repo)),
+            ("id", json!(id_of(n.get("number"))?)),
+            ("title", json!(required_str(n.get("title"))?)),
+            ("url", json!(required_str(n.get("url"))?)),
+            ("status", json!(status)),
+            ("labels", json!(labels)),
+            ("blockedBy", Value::Array(blocked_by)),
+            ("updatedAt", json!(required_str(n.get("updatedAt"))?)),
+        ];
+
+        if let Some(parent) = member(Some(n), "parent")? {
+            fields.push(("parent", json!(key_of(repo, &id_of(parent.get("number"))?))));
+        }
+
+        rows.push(row_json(fields));
+    }
+
+    Ok(rows)
+}
+
+/// The first line of what a failed command printed.
+fn first_line(s: &str) -> &str {
+    s.lines().next().unwrap_or("")
+}
+
+/// `githubLogin`: who `gh` is signed in as, kept per account for an hour in `values.json`.
+fn github_login(ctx: &Ctx<'_>) -> Result<String, Fail> {
+    let stamp = ctx.values.account_stamp(ctx.vars)?;
+    let mut failure = String::new();
+    let cmd: Vec<String> = ["gh", "api", "user", "--jq", ".login"]
+        .map(str::to_owned)
+        .to_vec();
+    let found = ctx
+        .values
+        .cached(&format!("gh:user:{stamp}"), 3_600_000, (ctx.now)(), || {
+            let who = ctx.runner.run(&cmd);
+            first_line(if who.stderr.is_empty() {
+                &who.stdout
+            } else {
+                &who.stderr
+            })
+            .clone_into(&mut failure);
+
+            who.ok.then_some(who.stdout).filter(|s| !s.is_empty())
+        })?;
+
+    match found.filter(|s| !s.is_empty()) {
+        Some(me) => Ok(me),
+        None => Err(Fail::Failed(format!(
+            "github: cannot tell who is signed in: gh api user failed: {}",
+            if failure.is_empty() {
+                "gh printed nothing"
+            } else {
+                &failure
+            }
+        ))),
+    }
+}
+
+/// `githubRows`: open issues of `slug` as work rows of `repo`.
+pub fn github_rows(ctx: &Ctx<'_>, slug: &str, repo: &str, columns: &Columns, scope: Scope) -> Rows {
+    let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
+    let name = name.split('/').next().unwrap_or("");
+    let mut login = Vec::new();
+
+    if scope == Scope::Assigned {
+        login.extend(["-F".to_owned(), format!("login={}", github_login(ctx)?)]);
+    }
+    let mut rows = Vec::new();
+    let mut after: Option<String> = None;
+
+    for _ in 0..MAX_PAGES {
+        let mut cmd: Vec<String> = [
+            "gh",
+            "api",
+            "graphql",
+            "-f",
+            &format!("query={}", board_query(scope)),
+            "-F",
+            &format!("owner={owner}"),
+            "-F",
+            &format!("name={name}"),
+        ]
+        .map(str::to_owned)
+        .to_vec();
+
+        cmd.extend(login.iter().cloned());
+
+        if let Some(after) = &after {
+            cmd.extend(["-F".to_owned(), format!("after={after}")]);
+        }
+        let r = ctx.runner.run(&cmd);
+
+        if !r.ok {
+            return Err(Fail::Failed(format!(
+                "github: reading {slug} failed: {}",
+                if r.stderr.is_empty() {
+                    &r.stdout
+                } else {
+                    &r.stderr
+                }
+            )));
+        }
+        let reply = parse(&r.stdout)?;
+
+        rows.extend(rows_from_graphql(&reply, repo, columns, scope)?);
+        after = next_cursor(&reply)?;
+
+        if after.is_none() {
+            return Ok(rows);
+        }
+    }
+
+    Err(Fail::Failed(format!(
+        "github: {slug} has more than {} open issues, stopping",
+        MAX_PAGES * 100
+    )))
+}
+
+/// A Projects v2 board: `worklist-project`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Project {
+    pub owner: String,
+    pub number: u64,
+    pub statuses: Option<Vec<String>>,
+}
+
+/// `parseProject`: `<owner>/<number>`, or a bare number for `default_owner`.
+pub fn parse_project(
+    spec: &str,
+    default_owner: Option<&str>,
+    statuses: Option<&[String]>,
+) -> Option<Project> {
+    let spec = js_trim(spec);
+    let (owner, number) = match spec.rsplit_once('/') {
+        Some((owner, number)) => (Some(owner), number),
+        None => (None, spec),
+    };
+
+    if owner.is_some_and(|o| o.is_empty() || !o.chars().all(is_word_char)) {
+        return None;
+    }
+
+    if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let owner = owner.or(default_owner).filter(|o| !o.is_empty())?;
+
+    Some(Project {
+        owner: owner.to_owned(),
+        number: number.parse().ok()?,
+        statuses: statuses.map(<[String]>::to_vec),
+    })
+}
+
+/// `[\w.-]`.
+pub fn is_word_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-')
+}
+
+/// `projectRows`: items of a Projects v2 board that belong to `slug`.
+pub fn project_rows(
+    ctx: &Ctx<'_>,
+    board: &Project,
+    slug: &str,
+    repo: &str,
+    columns: &Columns,
+) -> Rows {
+    let cmd: Vec<String> = [
+        "gh",
+        "project",
+        "item-list",
+        &board.number.to_string(),
+        "--owner",
+        &board.owner,
+        "--limit",
+        "500",
+        "--format",
+        "json",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let r = ctx.runner.run(&cmd);
+
+    if !r.ok {
+        let why = if r.stderr.is_empty() {
+            &r.stdout
+        } else {
+            &r.stderr
+        };
+
+        return Err(Fail::Failed(format!(
+            "github: reading project {}/{} failed: {}. Check `gh auth refresh -s project`",
+            board.owner,
+            board.number,
+            first_line(why.trim())
+        )));
+    }
+
+    rows_from_project(
+        &parse(&r.stdout)?,
+        slug,
+        repo,
+        board.statuses.as_deref(),
+        columns,
+    )
+}
+
+/// `rowsFromProject`.
+fn rows_from_project(
+    reply: &Value,
+    slug: &str,
+    repo: &str,
+    statuses: Option<&[String]>,
+    columns: &Columns,
+) -> Rows {
+    let items = match member(Some(reply), "items")? {
+        None => return Ok(Vec::new()),
+        Some(Value::Array(a)) => a,
+        Some(_) => return Err(Fail::Unsupported),
+    };
+    let want: Option<Vec<String>> =
+        statuses.map(|s| s.iter().map(|s| js_trim(s).to_lowercase()).collect());
+    let mut rows = Vec::new();
+
+    for i in items {
+        let Value::Object(item) = i else {
+            return Err(Fail::Unsupported);
+        };
+        let Some(Value::Object(c)) = item.get("content") else {
+            if item.get("content").is_none_or(Value::is_null) {
+                continue;
+            }
+
+            return Err(Fail::Unsupported);
+        };
+
+        if c.get("type").and_then(Value::as_str) != Some("Issue")
+            || !c.contains_key("number")
+            || c.get("repository").and_then(Value::as_str) != Some(slug)
+        {
+            continue;
+        }
+        let item_status = opt_str(item.get("status"))?;
+        let status = status_from_column(item_status.as_deref(), columns);
+        let skip = match &want {
+            Some(want) => {
+                !want.contains(&js_trim(item_status.as_deref().unwrap_or("")).to_lowercase())
+            }
+            None => status == "done",
+        };
+
+        if skip {
+            continue;
+        }
+        let mut labels = str_list(item.get("labels"))?;
+
+        if let Some(priority) = truthy_name(item.get("priority"))? {
+            labels.push(priority);
+        }
+        let title = match opt_str(c.get("title"))? {
+            Some(t) => t,
+            None => opt_str(item.get("title"))?.unwrap_or_default(),
+        };
+
+        rows.push(row_json(vec![
+            ("repo", json!(repo)),
+            ("id", json!(id_of(c.get("number"))?)),
+            ("title", json!(title)),
+            ("url", json!(opt_str(c.get("url"))?.unwrap_or_default())),
+            ("status", json!(status)),
+            ("labels", json!(labels)),
+            ("blockedBy", json!([])),
+            ("updatedAt", json!("")),
+        ]));
+    }
+
+    Ok(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+
+    fn columns(pairs: &[(&str, &str)]) -> Columns {
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn column_names_map_to_statuses() {
+        let none = Columns::new();
+        let custom = columns(&[("qa", "blocked")]);
+
+        assert_eq!(
+            [
+                status_from_column(Some(" Released "), &none),
+                status_from_column(Some("In Review"), &none),
+                status_from_column(Some("Blocked on QA"), &none),
+                status_from_column(Some("Backlog"), &none),
+                status_from_column(None, &none),
+                status_from_column(Some("QA"), &custom),
+            ],
+            ["done", "in-progress", "blocked", "todo", "todo", "blocked"]
+        );
+    }
+
+    #[test]
+    fn jira_keys_stand_alone_and_numbers_need_a_repo() {
+        assert_eq!(
+            (key_of("app", "ENG-12"), key_of("app", "12")),
+            ("ENG-12".to_owned(), "app#12".to_owned())
+        );
+    }
+
+    #[test]
+    fn projects_parse_with_or_without_an_owner() {
+        let want = |owner: &str, number| {
+            Some(Project {
+                owner: owner.to_owned(),
+                number,
+                statuses: None,
+            })
+        };
+
+        assert_eq!(parse_project("acme/2", Some("x"), None), want("acme", 2));
+        assert_eq!(parse_project(" 7 ", Some("x"), None), want("x", 7));
+        assert_eq!(parse_project("acme/two", Some("x"), None), None);
+        assert_eq!(parse_project("7", None, None), None);
+    }
+
+    #[test]
+    fn the_unassigned_query_leaves_the_login_out() {
+        assert_eq!(board_query(Scope::Unassigned).contains("login"), false);
+        assert!(board_query(Scope::Assigned).contains("filterBy:{assignee:$login}"));
+    }
+
+    #[test]
+    fn graphql_rows_take_status_from_the_column_then_the_labels() {
+        let reply = json!({"data":{"repository":{"issues":{"nodes":[
+            {"number":1,"title":"a","url":"u1","updatedAt":"t","assignees":{"totalCount":1},
+             "projectItems":{"nodes":[{"fieldValueByName":{"name":"Done"}}]},
+             "labels":{"nodes":[{"name":"blocked"}]},"parent":{"number":9},
+             "blockedBy":{"nodes":[{"number":4,"state":"OPEN"},{"number":5,"state":"CLOSED"}]}},
+            {"number":2,"title":"b","url":"u2","updatedAt":"t","projectItems":{"nodes":[null]},
+             "labels":{"nodes":[{"name":"In Progress"}]},"parent":null,"blockedBy":{"nodes":[]}}
+        ]}}}});
+        let rows = rows_from_graphql(&reply, "app", &Columns::new(), Scope::Assigned).unwrap();
+        let status = |i: usize| rows.get(i).and_then(|r| r.get("status")).cloned();
+
+        assert_eq!(
+            (status(0), status(1)),
+            (Some(json!("done")), Some(json!("in-progress")))
+        );
+        assert_eq!(
+            rows.first().and_then(|r| r.get("blockedBy")).cloned(),
+            Some(json!(["app#4"]))
+        );
+        assert_eq!(
+            rows.first().and_then(|r| r.get("parent")).cloned(),
+            Some(json!("app#9"))
+        );
+    }
+
+    #[test]
+    fn a_node_without_labels_is_left_to_typescript() {
+        let reply = json!({"data":{"repository":{"issues":{"nodes":[{"number":1}]}}}});
+
+        assert_eq!(
+            rows_from_graphql(&reply, "app", &Columns::new(), Scope::All),
+            Err(Fail::Unsupported)
+        );
+    }
+
+    #[test]
+    fn project_items_of_other_repos_drafts_and_done_are_left_out() {
+        let reply = json!({"items":[
+            {"title":"keep","status":"Todo","priority":"P1","labels":["x"],"content":{"type":"Issue","number":3,"repository":"acme/app","title":"Three","url":"u3"}},
+            {"title":"other","status":"Todo","content":{"type":"Issue","number":4,"repository":"acme/lib"}},
+            {"title":"draft","status":"Todo","content":{"type":"DraftIssue"}},
+            {"title":"gone","status":"Done","content":{"type":"Issue","number":5,"repository":"acme/app"}}
+        ]});
+        let rows = rows_from_project(&reply, "acme/app", "app", None, &Columns::new()).unwrap();
+
+        assert_eq!(
+            rows,
+            vec![
+                json!({"repo":"app","id":"3","title":"Three","url":"u3","status":"todo","labels":["x","P1"],"blockedBy":[],"updatedAt":""})
+            ]
+        );
+    }
+
+    #[test]
+    fn a_cursor_pages_only_while_there_is_a_next_page() {
+        let more = json!({"data":{"repository":{"issues":{"pageInfo":{"hasNextPage":true,"endCursor":"c1"}}}}});
+        let last = json!({"data":{"repository":{"issues":{"pageInfo":{"hasNextPage":false,"endCursor":"c2"}}}}});
+
+        assert_eq!(
+            (next_cursor(&more), next_cursor(&last)),
+            (Ok(Some("c1".to_owned())), Ok(None))
+        );
+    }
+}

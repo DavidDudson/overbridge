@@ -1,0 +1,5 @@
+version: 1
+project-management:
+  name: jira
+  project: eng
+  url: https://j.example.net/
