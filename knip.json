@@ -365,20 +365,77 @@
     "src/nudge.ts": [
       "exports"
     ],
+    "src/open-file.ts": [
+      "exports"
+    ],
+    "src/painter.ts": [
+      "exports"
+    ],
+    "src/panes.ts": [
+      "exports"
+    ],
+    "src/pass-owner.ts": [
+      "exports"
+    ],
+    "src/paths.ts": [
+      "exports"
+    ],
+    "src/perf-hooks.ts": [
+      "exports"
+    ],
+    "src/perf-human.ts": [
+      "exports"
+    ],
+    "src/perf-procs.ts": [
+      "exports"
+    ],
+    "src/perf-review.ts": [
+      "exports"
+    ],
+    "src/perf-usage.ts": [
+      "exports"
+    ],
     "src/perf-views.ts": [
       "exports",
       "types"
+    ],
+    "src/persona-guard.ts": [
+      "exports"
+    ],
+    "src/plugins.ts": [
+      "exports"
+    ],
+    "src/pm/board-github.ts": [
+      "exports"
+    ],
+    "src/pm/board-jira.ts": [
+      "exports"
     ],
     "src/pm/index.ts": [
       "exports",
       "types"
     ],
+    "src/pr-batch.ts": [
+      "exports"
+    ],
+    "src/pr-context-store.ts": [
+      "exports"
+    ],
     "src/pr-context.ts": [
       "exports",
       "types"
     ],
+    "src/pr-green.ts": [
+      "exports"
+    ],
     "src/pr-look.ts": [
       "types"
+    ],
+    "src/pr-stacks.ts": [
+      "exports"
+    ],
+    "src/pr-stage.ts": [
+      "exports"
     ],
     "src/pr-stats.ts": [
       "exports",
@@ -387,6 +444,18 @@
     "src/pr-status.ts": [
       "exports",
       "types"
+    ],
+    "src/pr-thread.ts": [
+      "exports"
+    ],
+    "src/pre-commit.ts": [
+      "exports"
+    ],
+    "src/pressure-state.ts": [
+      "exports"
+    ],
+    "src/pressure.ts": [
+      "exports"
     ],
     "src/prices.ts": [
       "exports"
@@ -661,75 +730,6 @@
     ],
     "tools/oxlint/anti-slop/vendor/eslint-stylistic/padding-line-options.d.ts": [
       "types"
-    ],
-    "src/open-file.ts": [
-      "exports"
-    ],
-    "src/painter.ts": [
-      "exports"
-    ],
-    "src/panes.ts": [
-      "exports"
-    ],
-    "src/pass-owner.ts": [
-      "exports"
-    ],
-    "src/paths.ts": [
-      "exports"
-    ],
-    "src/perf-hooks.ts": [
-      "exports"
-    ],
-    "src/perf-human.ts": [
-      "exports"
-    ],
-    "src/perf-procs.ts": [
-      "exports"
-    ],
-    "src/perf-review.ts": [
-      "exports"
-    ],
-    "src/perf-usage.ts": [
-      "exports"
-    ],
-    "src/persona-guard.ts": [
-      "exports"
-    ],
-    "src/plugins.ts": [
-      "exports"
-    ],
-    "src/pm/board-github.ts": [
-      "exports"
-    ],
-    "src/pm/board-jira.ts": [
-      "exports"
-    ],
-    "src/pr-batch.ts": [
-      "exports"
-    ],
-    "src/pr-context-store.ts": [
-      "exports"
-    ],
-    "src/pr-green.ts": [
-      "exports"
-    ],
-    "src/pr-stacks.ts": [
-      "exports"
-    ],
-    "src/pr-stage.ts": [
-      "exports"
-    ],
-    "src/pr-thread.ts": [
-      "exports"
-    ],
-    "src/pre-commit.ts": [
-      "exports"
-    ],
-    "src/pressure-state.ts": [
-      "exports"
-    ],
-    "src/pressure.ts": [
-      "exports"
     ]
   }
 }
