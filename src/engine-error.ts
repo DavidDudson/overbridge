@@ -10,7 +10,7 @@ import { join } from "node:path";
 /** The key the engine's errors are kept under in their store. */
 export const ENGINE_KEY = "@engine";
 
-export const engineErrorDir = () => join(metaDir(), "engine-errors");
+const engineErrorDir = () => join(metaDir(), "engine-errors");
 
 /** The engine's errors, in a folder of their own so they do not show as a workspace's history. */
 export const engineErrorStore = (dir = engineErrorDir()): HistoryStore => fileStore(dir, 2 * 1024 * 1024);

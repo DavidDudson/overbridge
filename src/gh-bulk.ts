@@ -83,7 +83,7 @@ const ANY = "__typename ...I ...P";
 const COST = "rateLimit{cost remaining resetAt}";
 
 /** Items per query: every one asks for a few small connections, so a larger set is paged. */
-export const ITEMS_PER_QUERY = 40;
+const ITEMS_PER_QUERY = 40;
 
 /** One query for `numbers` of one repo: `i<n>: issueOrPullRequest(number:<n>)`. */
 export function buildItemsQuery(numbers: readonly number[]): string {
@@ -93,7 +93,7 @@ export function buildItemsQuery(numbers: readonly number[]): string {
 }
 
 /** A branch name safe to put inside a GraphQL string. */
-export const SAFE_BRANCH = /^[\w./+-]+$/;
+const SAFE_BRANCH = /^[\w./+-]+$/;
 
 /** PRs whose head is each branch of one repo: `h<i>: pullRequests(headRefName:"b")`. */
 export function buildHeadsQuery(heads: readonly string[], states: readonly string[], perHead: number): string {
@@ -303,7 +303,7 @@ export const STATE_FIELDS = ["number", "kind", "title", "state", "url", "isDraft
 export const DEFAULT_FIELDS = ["number", "kind", "title", "state", "url", "labels", "closedAt"] as const;
 
 /** Whether `item` can answer a read that wants `needs`: a seeded entry lacks the body, the links and the branch names. */
-export const answers = (item: GhItem, needs: { body?: boolean; links?: boolean }): boolean => item.complete || (!needs.body && !needs.links);
+const answers = (item: GhItem, needs: { body?: boolean; links?: boolean }): boolean => item.complete || (!needs.body && !needs.links);
 
 export function pick(item: GhItem, fields: readonly string[]): JsonObject {
   const out: JsonObject = {};

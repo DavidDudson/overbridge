@@ -15,10 +15,10 @@ import { isNumber, isRecord, isString, type Json } from "./util";
 export const DEFAULT_TAIL = 40;
 
 /** Lines kept per step in the cache, so a later --tail up to this still has them. */
-export const KEPT_LINES = 400;
+const KEPT_LINES = 400;
 
 /** Steps shown in one reply, and logs kept in the store. */
-export const MAX_SECTIONS = 6;
+const MAX_SECTIONS = 6;
 const KEPT_FILES = 300;
 
 export interface Section {

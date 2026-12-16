@@ -12,9 +12,9 @@ import { isJsonObject, isJsonString, numberField, objectField, parseJson, type J
  */
 
 /** What a load is: startup memory files, a memory or rule pulled in by reading a folder, and the other harness additions. */
-export const LoadKind = { Memory: "memory", Nested: "nested", Skills: "skills", Mcp: "mcp", Agents: "agents", Hook: "hook", Session: "session" } as const;
+const LoadKind = { Memory: "memory", Nested: "nested", Skills: "skills", Mcp: "mcp", Agents: "agents", Hook: "hook", Session: "session" } as const;
 
-export type LoadKind = (typeof LoadKind)[keyof typeof LoadKind];
+type LoadKind = (typeof LoadKind)[keyof typeof LoadKind];
 
 /** One tool call's place in the context. */
 export interface ContextCall {
@@ -29,7 +29,7 @@ export interface ContextCall {
 }
 
 /** Context a harness addition put in, with the source it came from. */
-export interface ContextLoad {
+interface ContextLoad {
   kind: LoadKind;
   /** The file (shortened to `~/…`) or the name of the addition. */
   src: string;
@@ -60,7 +60,7 @@ const MAX_SRC = 160;
 const FILE_TOOLS = ["Read", "Edit", "Write", "MultiEdit", "NotebookEdit", "Glob", "Grep"];
 
 /** Characters as an approximate token count (about 3.5 characters a token, rounded up). */
-export const estimateTokens = (chars: number) => Math.ceil(chars / 3.5);
+const estimateTokens = (chars: number) => Math.ceil(chars / 3.5);
 
 interface Msg {
   ctx: number;

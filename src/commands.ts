@@ -282,7 +282,7 @@ function removeFolder(ws: string) {
  * their bare repos and pruned, then the folder goes. Without `force` it refuses when a worktree holds uncommitted
  * changes or commits on no remote branch, or the folder holds files that are neither a worktree nor generated.
  */
-export function removeOrphan(name: string, force: boolean) {
+function removeOrphan(name: string, force: boolean) {
   const worktrees = worktreesIn(name);
 
   if (!force) {
@@ -817,7 +817,7 @@ export async function claude(ws: string, extra: string[]): Promise<never> {
 const SPAWN_RETRY_MS = 2_000;
 
 /** Set to run the agent the old way, as a plain child with no supervisor; `relaunch` then reopens the tab instead. */
-export const NO_SUPERVISOR_ENV = "OVERBRIDGE_NO_SUPERVISOR";
+const NO_SUPERVISOR_ENV = "OVERBRIDGE_NO_SUPERVISOR";
 
 /** Root config's `agent-launch` for the workspace's agent kind, then the workspace's own (set by `relaunch`). */
 export const agentLaunchOf = (w: WorkspaceState, layers = loadRootLayers()): AgentLaunch => layerLaunch(layers.agentLaunch[agentOf(w)], w.launch);

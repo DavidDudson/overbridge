@@ -140,7 +140,7 @@ export const comparatorFor = (tickets: readonly Ticket[], overrides: QueueOverri
   tickets.some((t) => t.rank === undefined) ? byQueueOrder : queueComparator(overrides);
 
 /** The live tickets that sort ahead of `me`. */
-export const aheadOf = (me: Ticket, live: readonly Ticket[], cmp: TicketComparator): Ticket[] => live.filter((t) => cmp(t, me) < 0);
+const aheadOf = (me: Ticket, live: readonly Ticket[], cmp: TicketComparator): Ticket[] => live.filter((t) => cmp(t, me) < 0);
 
 /** The tickets ahead that `me` waits for: a light ticket skips heavy ones that wait on a full heavy slot, never one that could start, so lights cannot starve it. */
 export const blockersOf = (me: Ticket, live: readonly Ticket[], cmp: TicketComparator, slotFull: boolean): Ticket[] =>
@@ -272,7 +272,7 @@ function tryReview(ws: string): boolean {
   }
 }
 
-export const timedOutMessage = (limitSeconds: number): string =>
+const timedOutMessage = (limitSeconds: number): string =>
   `stopped after ${limitSeconds}s (the time limit; exit 124, NOT a pass and NOT a failure of the code: nothing was verified). This task is too big for one check: split it into smaller ones (one spec file, one project, or an affected-only mode such as \`--changed origin/<base>\`) and run each as its own check. Don't rerun it unchanged. If the command is necessary and slow, the user can give it a longer limit with a check-queue.timeout-rules entry (or heavy-timeout-seconds) in the root config.yml`;
 
 const isRunning = (t: Ticket) => t.runPid !== undefined;
@@ -535,7 +535,7 @@ function appendCheck(me: Ticket, startedMs: number, endedMs: number | undefined,
   }
 }
 
-export const withRemainder = (waitsMs: WaitsMs, queuedMs: number, cause: WaitCause): WaitsMs => addWaits(waitsMs, { [cause]: Math.max(0, queuedMs - totalWaitMs(waitsMs)) });
+const withRemainder = (waitsMs: WaitsMs, queuedMs: number, cause: WaitCause): WaitsMs => addWaits(waitsMs, { [cause]: Math.max(0, queuedMs - totalWaitMs(waitsMs)) });
 
 const label = (t: Ticket) => `${t.ws}/${t.repo}: ${t.command}`;
 

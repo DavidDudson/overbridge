@@ -53,12 +53,12 @@ export interface Summary {
 const QUEUED_EXIT = 75;
 
 /** Lines of a file's failure the summary keeps. */
-export const FAILURE_LINES = 3;
+const FAILURE_LINES = 3;
 
 /** Files whose failures are listed before "and n more". */
 export const FAILURE_FILES = 15;
 
-export const formatMs = (ms: number | undefined): string => {
+const formatMs = (ms: number | undefined): string => {
   if (ms === undefined) return "-";
 
   if (ms < 1000) return `${Math.round(ms)}ms`;

@@ -8,7 +8,7 @@ import { withState } from "./state";
 import { isNumber, isRecord, isString, type Json } from "./util";
 import { WATCH_TICK_MS } from "./watch-trigger";
 
-export const wakeDir = (meta: string = metaDir()): string => join(meta, "check-wake");
+const wakeDir = (meta: string = metaDir()): string => join(meta, "check-wake");
 
 const wakePath = (ws: string, meta?: string): string => join(wakeDir(meta), `${ws}.json`);
 

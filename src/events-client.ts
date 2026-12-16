@@ -8,11 +8,11 @@ import { clientHeaders, serverDisabled, socketPath } from "./server-net";
  */
 
 /** No byte (a heartbeat counts) for this long and the server is taken as hung: drop the stream and reconnect. */
-export const STALE_STREAM_MS = 45_000;
+const STALE_STREAM_MS = 45_000;
 const RECONNECT_MIN_MS = 1_000;
 const RECONNECT_MAX_MS = 30_000;
 
-export interface SseFrame {
+interface SseFrame {
   event: string;
   data: string;
 }

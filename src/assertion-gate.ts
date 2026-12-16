@@ -38,7 +38,7 @@ const COVERAGE_FILE = /(^|\/)(vitest|vite|jest)\.(config|workspace)\.[^/]*$|(^|\
 
 export const isTestFile = (path: string) => TEST_FILE.test(path);
 
-export const isCoverageFile = (path: string) => COVERAGE_FILE.test(path);
+const isCoverageFile = (path: string) => COVERAGE_FILE.test(path);
 
 /** A `/` starts a regex literal, not a division, after an operator or an opening bracket. */
 function regexAllowed(src: string, at: number): boolean {

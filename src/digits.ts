@@ -7,7 +7,7 @@ import { metaDir } from "./paths";
  * The hotkey number the sidebar shows on each workspace card. The sidebar publishes it (its sort mode and lane facts are its own),
  * so the @prs panel names the same workspace for the same number. Light: node builtins and `paths.ts` only.
  */
-export const digitsPath = (): string => join(metaDir(), "sidebar-digits.json");
+const digitsPath = (): string => join(metaDir(), "sidebar-digits.json");
 
 /** A list entry as far as numbering goes. */
 export interface DigitEntry {

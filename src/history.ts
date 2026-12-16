@@ -20,12 +20,12 @@ import { isWatchPrompt } from "./watch-turn";
  */
 
 /** Claude Code hook events that are recorded. */
-export const CLAUDE_EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Notification", "Stop", "SessionEnd", "PreCompact", "PostCompact", "SubagentStart", "SubagentStop"] as const;
+const CLAUDE_EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Notification", "Stop", "SessionEnd", "PreCompact", "PostCompact", "SubagentStart", "SubagentStop"] as const;
 
 export type ClaudeEvent = (typeof CLAUDE_EVENTS)[number];
 
 /** A coarse class for a command, so history never needs to keep a Claude Bash call's text. */
-export const COMMAND_CLASSES = ["test", "lint", "build", "typecheck", "format", "git", "other"] as const;
+const COMMAND_CLASSES = ["test", "lint", "build", "typecheck", "format", "git", "other"] as const;
 
 export type CommandClass = (typeof COMMAND_CLASSES)[number];
 
@@ -293,7 +293,7 @@ export interface UsageRecord extends TurnUsage {
  * before and after the turn, each tool call's before and after (keyed by the call's `id`, as in `ClaudeRecord`) and the
  * context loads (nested CLAUDE.md, rules, the skill list) with their source. Written right after the turn's `usage` record.
  */
-export interface ContextRecord extends TurnContext {
+interface ContextRecord extends TurnContext {
   kind: "context";
   /** Epoch ms: the `Stop` it belongs to. */
   at: number;
@@ -366,7 +366,7 @@ export const REVIEW_TRIGGERS = ["ship-pr", "review-pr", "manual"] as const;
 export type ReviewTrigger = (typeof REVIEW_TRIGGERS)[number];
 
 /** How a panel or one of its reviewers ended. `skipped`: its guard or its own `inScope:false` left it out; `mark-reused`: the tree was already marked reviewed, so no panel ran. */
-export const REVIEW_STATUSES = ["ok", "failed", "timed-out", "skipped", "mark-reused"] as const;
+const REVIEW_STATUSES = ["ok", "failed", "timed-out", "skipped", "mark-reused"] as const;
 
 export type ReviewRunStatus = (typeof REVIEW_STATUSES)[number];
 
@@ -374,7 +374,7 @@ export type ReviewRunStatus = (typeof REVIEW_STATUSES)[number];
  * What became of a finding. `open` is what the aggregate kept; `duplicate`, `copilot-duplicate` and `style-dropped` are the aggregate's own
  * drops; `fixed` and `skipped` are what the apply step did with it; `confirmed` and `contradicted` are what CI or a human review later said.
  */
-export const FINDING_OUTCOMES = ["open", "fixed", "skipped", "duplicate", "copilot-duplicate", "style-dropped", "confirmed", "contradicted"] as const;
+const FINDING_OUTCOMES = ["open", "fixed", "skipped", "duplicate", "copilot-duplicate", "style-dropped", "confirmed", "contradicted"] as const;
 
 export type FindingOutcome = (typeof FINDING_OUTCOMES)[number];
 
@@ -511,7 +511,7 @@ export interface ReclaimRecord {
 }
 
 /** Who refused a tool call. */
-export const DENIAL_SOURCES = ["guard", "classifier", "permission", "user"] as const;
+const DENIAL_SOURCES = ["guard", "classifier", "permission", "user"] as const;
 
 export type DenialSource = (typeof DENIAL_SOURCES)[number];
 
@@ -576,17 +576,17 @@ export interface RequestHistoryRecord {
 }
 
 /** The hooks whose runs are timed (`src/hook-timing.ts`). */
-export const HOOK_NAMES = ["guard", "hook", "agent-gate"] as const;
+const HOOK_NAMES = ["guard", "hook", "agent-gate"] as const;
 
 export type HookName = (typeof HOOK_NAMES)[number];
 
 /** How a hook run ended: allowed or recorded, blocked a call, failed inside the hook, or hit its own deadline. */
-export const HOOK_OUTCOMES = ["ok", "block", "error", "timeout"] as const;
+const HOOK_OUTCOMES = ["ok", "block", "error", "timeout"] as const;
 
 export type HookOutcome = (typeof HOOK_OUTCOMES)[number];
 
 /** Which implementation ran the hook: the TypeScript CLI or the Rust `ob` binary. */
-export const HOOK_IMPLS = ["ts", "rust"] as const;
+const HOOK_IMPLS = ["ts", "rust"] as const;
 
 export type HookImpl = (typeof HOOK_IMPLS)[number];
 
@@ -614,7 +614,7 @@ export interface HookRecord {
 }
 
 /** How a periodic server pass ended: exit 0, a failure, its time limit, or a tick skipped because the last pass was still running. */
-export const JOB_OUTCOMES = ["ok", "error", "timeout", "skipped"] as const;
+const JOB_OUTCOMES = ["ok", "error", "timeout", "skipped"] as const;
 
 export type JobOutcome = (typeof JOB_OUTCOMES)[number];
 
@@ -679,7 +679,7 @@ export interface HistoryStore {
 }
 
 /** A history file is cut to its newest half once it passes this size. */
-export const MAX_FILE_BYTES = 4 * 1024 * 1024;
+const MAX_FILE_BYTES = 4 * 1024 * 1024;
 
 const safeName = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 
@@ -853,7 +853,7 @@ export interface GroupTally extends Tally {
 export const checkFailed = (r: Pick<CheckRecord, "exit" | "killed">) => r.exit !== 0 && !r.killed;
 
 /** Add a check run to `groups`. */
-export function addCheck(groups: Record<string, GroupTally>, r: CheckRecord): void {
+function addCheck(groups: Record<string, GroupTally>, r: CheckRecord): void {
   const key = r.group ?? r.command;
   const prev = groups[key];
   const full = r.full ?? r.command;
@@ -898,7 +898,7 @@ export function summarizeRepos(records: readonly HistoryRecord[]): RepoSummary[]
 }
 
 /** Claude Bash calls of one command label: what it was (`cls`), how often, how long. */
-export interface CommandTally extends Tally {
+interface CommandTally extends Tally {
   /** Context the calls added (`context` records), summed over the `ctxN` calls that were measured. */
   ctx: number;
   ctxN: number;
@@ -935,10 +935,10 @@ export interface CompactionStats {
   gaps: number;
 }
 
-export const emptyCompaction = (): CompactionStats => ({ count: 0, auto: 0, manual: 0, beforeSum: 0, afterSum: 0, measured: 0, gapTurns: 0, gaps: 0 });
+const emptyCompaction = (): CompactionStats => ({ count: 0, auto: 0, manual: 0, beforeSum: 0, afterSum: 0, measured: 0, gapTurns: 0, gaps: 0 });
 
 /** Subagents of one type: runs, time, tokens read and written, and cost. */
-export interface SubagentTally extends Tally {
+interface SubagentTally extends Tally {
   /** Input (with cache) plus output tokens of the runs that kept their transcript. */
   tokens: number;
   usd: number;
@@ -955,10 +955,10 @@ export interface SubagentStats extends Tally {
   types: Record<string, SubagentTally>;
 }
 
-export const emptySubagents = (): SubagentStats => ({ count: 0, ms: 0, measured: 0, tokens: emptyTokens(), cost: emptyCost(), types: {} });
+const emptySubagents = (): SubagentStats => ({ count: 0, ms: 0, measured: 0, tokens: emptyTokens(), cost: emptyCost(), types: {} });
 
 /** What the turns that invoked a skill spent: each turn's tokens and cost split equally between the skills it invoked. */
-export interface SkillCost {
+interface SkillCost {
   turns: number;
   /** Input (with cache) plus output tokens. */
   tokens: number;
@@ -968,7 +968,7 @@ export interface SkillCost {
   priced: number;
 }
 
-export const emptySummaryTokens = (): SummaryTokens => ({ ...emptyTokens(), turns: 0, peakContext: 0, contextSum: 0, sidechainCalls: 0, models: {} });
+const emptySummaryTokens = (): SummaryTokens => ({ ...emptyTokens(), turns: 0, peakContext: 0, contextSum: 0, sidechainCalls: 0, models: {} });
 
 /** Notification types that ask the user for something: a permission prompt or an elicitation dialog. */
 const BLOCKING_NOTICES = ["permission_prompt", "elicitation_dialog"];
@@ -1139,7 +1139,7 @@ export function mergeSummaries(list: readonly Summary[]): Summary {
 }
 
 /** A gap between turns longer than this counts as away, not waiting. */
-export const AWAY_AFTER_MS = 30 * 60_000;
+const AWAY_AFTER_MS = 30 * 60_000;
 
 const bump = (t: Tally | undefined, ms: number): Tally => ({ count: (t?.count ?? 0) + 1, ms: (t?.ms ?? 0) + ms });
 
@@ -1163,7 +1163,7 @@ export const WaitKind = { Permission: "permission", Question: "question", Idle: 
 export type WaitKind = (typeof WaitKind)[keyof typeof WaitKind];
 
 /** An interval with nothing running for want of the user: `permission` and `question` block a turn; `idle` and `away` are the gap before it. */
-export interface WaitSpan {
+interface WaitSpan {
   kind: WaitKind;
   start: number;
   end: number;
@@ -1172,7 +1172,7 @@ export interface WaitSpan {
 }
 
 /** One tool call in a turn. */
-export interface ToolSpan {
+interface ToolSpan {
   tool: string;
   start: number;
   end: number;
@@ -1214,7 +1214,7 @@ export interface TurnRow {
 }
 
 /** One compaction: when, why, and what it did to the context. */
-export interface CompactionRow {
+interface CompactionRow {
   at: number;
   session?: string;
   trigger?: string;

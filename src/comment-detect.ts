@@ -98,7 +98,7 @@ function commentIn(line: string, family: Family, inBlock: boolean): Scan {
   return { comment: true, inBlock: block !== undefined && rest.startsWith(block[0]) && !rest.includes(block[1], block[0].length) };
 }
 
-export interface AddedComment {
+interface AddedComment {
   /** Line in the new file. */
   line: number;
   text: string;

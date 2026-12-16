@@ -9,7 +9,7 @@ import { isAbsolute, join, relative } from "node:path";
 import { isJsonObject, isJsonString, numberField, parseJson, stringField, type JsonObject, type JsonValue } from "./json";
 import { wsDir } from "./paths";
 
-export const EDIT_TOOLS: readonly string[] = ["Edit", "Write", "MultiEdit"];
+const EDIT_TOOLS: readonly string[] = ["Edit", "Write", "MultiEdit"];
 
 /** Past this size the file is cut to its newest half, so it never grows without end. */
 export const EDITS_MAX_BYTES = 1_000_000;

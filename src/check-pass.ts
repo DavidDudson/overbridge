@@ -16,7 +16,7 @@ import { isRecord, isString } from "./util";
  * Failures are cached the same way, so an unchanged failing check is not rerun either.
  */
 
-export interface Pass {
+interface Pass {
   tree: string;
   atMs: number;
 }
@@ -165,7 +165,7 @@ export function resolveRef(dir: string, ref: string): string | undefined {
 }
 
 /** The store key: repo, execution directory and a digest of the complete command (never the raw command, and never truncated). */
-export const passKey = (repo: string, dir: string, command: string): string => createHash("sha256").update(JSON.stringify([repo, dir, command])).digest("hex");
+const passKey = (repo: string, dir: string, command: string): string => createHash("sha256").update(JSON.stringify([repo, dir, command])).digest("hex");
 
 /** Whether a run that started on tree `before` may record a pass: it passed and the worktree did not change under it. */
 export const shouldRecord = (code: number, before: string | undefined, after: string | undefined): boolean => code === 0 && before !== undefined && after === before;

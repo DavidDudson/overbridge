@@ -25,7 +25,7 @@ export interface ViewerFile {
 }
 
 /** The list takes a quarter of the width, at least this many columns. */
-export const LIST_MIN_COLUMNS = 14;
+const LIST_MIN_COLUMNS = 14;
 
 export interface Widths {
   list: number;
@@ -366,7 +366,7 @@ const MOUSE = /^\x1b\[<(\d+);(\d+);(\d+)([Mm])/;
 const CSI = /^\x1b\[[0-9;?]*[ -/]*[@-~]/;
 
 /** Lines one wheel notch scrolls. */
-export const WHEEL_LINES = 3;
+const WHEEL_LINES = 3;
 
 /** Reads a chunk from a raw terminal with SGR mouse reporting on: keys, wheel notches and left clicks. */
 export function decodeViewerInput(data: string): ViewerInput[] {
@@ -431,7 +431,7 @@ export interface ViewerState {
 }
 
 /** What a key asks of the loop beyond moving: close, flip a switch, or read git again. */
-export type ViewerAction = "quit" | "mode" | "scope" | "context" | "refresh" | "older" | "newer";
+type ViewerAction = "quit" | "mode" | "scope" | "context" | "refresh" | "older" | "newer";
 
 export interface ViewerContext {
   /** First line of each file in the diff. */

@@ -43,7 +43,7 @@ export function loadRepos(): Record<string, RepoSpec> {
 }
 
 export const SIDEBAR_WIDTH = 60;
-export const SIDEBAR_WIDTH_RANGE = { min: 12, max: 200 } as const;
+const SIDEBAR_WIDTH_RANGE = { min: 12, max: 200 } as const;
 
 /** Columns of the tab sidebar: `[sidebar] width` in repos.toml, else the default. */
 export function sidebarWidth(): number {

@@ -124,7 +124,7 @@ export interface GraphBuildDeps {
 }
 
 /** The nx project name `nx run` takes; a name with a colon needs no quoting, since each word is its own argument. */
-export const runWord = (project: string, target: string) => `${project}:${target}`;
+const runWord = (project: string, target: string) => `${project}:${target}`;
 
 /** Read the graph (one check), then run each project's target (one check each), stopping at the first failure. Returns the exit code. */
 export async function graphBuild(o: GraphBuildOptions, deps: GraphBuildDeps): Promise<number> {

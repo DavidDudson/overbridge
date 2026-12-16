@@ -55,7 +55,7 @@ export interface WaitFacts {
 const runningAt = (spans: readonly RunSpan[], self: RunSpan, t: number) => spans.filter((o) => o !== self && o.runStart <= t && t < o.end).length;
 
 /** The depth and wait split of one run that waited. */
-export function waitFacts(spans: readonly RunSpan[], run: RunSpan, maxParallel?: number): WaitFacts {
+function waitFacts(spans: readonly RunSpan[], run: RunSpan, maxParallel?: number): WaitFacts {
   const waitedMs = run.runStart - run.start;
   const depth = spans.filter((o) => o !== run && o.start <= run.start && run.start < o.end).length;
   const facts: WaitFacts = { depth, waitedMs };
@@ -81,7 +81,7 @@ export function waitFacts(spans: readonly RunSpan[], run: RunSpan, maxParallel?:
 }
 
 /** One hour of the day's check traffic. */
-export interface HourPressure {
+interface HourPressure {
   hour: number;
   runs: number;
   /** Runs that queued at all. */

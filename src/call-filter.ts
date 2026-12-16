@@ -19,11 +19,11 @@ export const CHECK_KINDS: readonly FilterKind[] = [FilterKind.All, FilterKind.Sl
 export const COMMAND_KINDS: readonly FilterKind[] = [FilterKind.All, FilterKind.Slow, FilterKind.Failed];
 
 /** The slow thresholds `t` cycles (ms), and the large-output ones (characters). */
-export const SLOW_STEPS: readonly number[] = [10_000, 30_000, 60_000, 300_000];
-export const LARGE_STEPS: readonly number[] = [10_000, 50_000, 200_000];
+const SLOW_STEPS: readonly number[] = [10_000, 30_000, 60_000, 300_000];
+const LARGE_STEPS: readonly number[] = [10_000, 50_000, 200_000];
 
-export const DEFAULT_SLOW_MS = 60_000;
-export const DEFAULT_LARGE_CHARS = 50_000;
+const DEFAULT_SLOW_MS = 60_000;
+const DEFAULT_LARGE_CHARS = 50_000;
 
 /** What the pane has chosen: one kind, and the threshold each threshold-kind keeps. */
 export interface CallFilter {
@@ -86,7 +86,7 @@ export const criteriaOf = (filter: CallFilter): Criteria => {
   }
 };
 
-export const isEmptyCriteria = (c: Criteria) => c.slowerThanMs === undefined && !c.failed && !c.retried && c.largerThanChars === undefined;
+const isEmptyCriteria = (c: Criteria) => c.slowerThanMs === undefined && !c.failed && !c.retried && c.largerThanChars === undefined;
 
 /** `30s`, `1m`, `1.5h`, `500ms` or bare seconds as milliseconds; undefined when it is none of those. */
 export function parseDuration(text: string): number | undefined {

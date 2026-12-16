@@ -9,7 +9,7 @@ import { ICON } from "./icons";
  * What a workspace's agent is doing. `empty` is a session just started or cleared: no conversation to lose. `bg` is never recorded: it is `done` read while background
  * tasks recorded at the end of the turn are still running.
  */
-export const AGENT_STATES = ["empty", "idle", "busy", "done", "bg", "waiting", "end"] as const;
+const AGENT_STATES = ["empty", "idle", "busy", "done", "bg", "waiting", "end"] as const;
 
 export type AgentState = (typeof AGENT_STATES)[number];
 
@@ -24,14 +24,11 @@ export const EndReason = {
 
 export type EndReason = (typeof EndReason)[keyof typeof EndReason];
 
-/** End reasons that start another session in the same pane, so the workspace is still in use. */
-export const CONTINUING_END_REASONS: readonly string[] = [EndReason.Clear, EndReason.Resume];
-
 /**
  * Whether a session that ended for `reason` was closed on purpose, so its workspace can go. Quitting tmux or
  * rebooting also ends every session (reason `other`), and those workspaces resume when the session is relaunched.
  */
-export const endedForGood = (reason: string | undefined): boolean => reason === EndReason.PromptInputExit;
+const endedForGood = (reason: string | undefined): boolean => reason === EndReason.PromptInputExit;
 
 /** Agent states with no turn in progress: removing the workspace cannot cut off work. */
 export const AT_REST: ReadonlySet<AgentState | undefined> = new Set<AgentState | undefined>([undefined, "empty", "idle", "done", "end"]);
@@ -75,10 +72,9 @@ export const STALE_MS: Record<AgentState, number> = {
 export const agentStatePath = (meta: string, ws: string) => join(meta, "agent", `${ws}.json`);
 export const agentStateFile = (ws: string) => agentStatePath(metaDir(), ws);
 
-export { pidAlive };
 
 /** A goal as read back from the state file: letters and spaces, bounded (`fixing CI` has capitals). */
-export const GOAL_TEXT = /^[A-Za-z][A-Za-z ]{0,31}$/;
+const GOAL_TEXT = /^[A-Za-z][A-Za-z ]{0,31}$/;
 
 /** An `action` older than this is a call whose end the hook never saw. */
 const ACTION_MAX_MS = 30 * 60_000;
@@ -87,7 +83,7 @@ const ACTION_MAX_MS = 30 * 60_000;
 const TOOLING_MAX_MS = 30 * 60_000;
 
 /** `<meta>/agent/<ws>.tooling/`: one empty file per running Bash call that is not a check, named by its tool call id. */
-export const toolingDir = (meta: string, ws: string) => join(meta, "agent", `${ws}.tooling`);
+const toolingDir = (meta: string, ws: string) => join(meta, "agent", `${ws}.tooling`);
 
 /** Marks Bash call `id` as running for `ws`; overlapping calls each keep their own mark. */
 export function markTooling(meta: string, ws: string, id = ""): void {
@@ -118,7 +114,7 @@ export const isCheckCommand = (command: string): boolean => /^\s*(?:\w+=\S*\s+)*
 export const SUBAGENT_MAX_MS = 6 * 3600_000;
 
 /** `<meta>/agent/<ws>.sub/`: one empty file per running subagent, written by the SubagentStart/Stop hooks. */
-export const subagentDir = (meta: string, ws: string) => join(meta, "agent", `${ws}.sub`);
+const subagentDir = (meta: string, ws: string) => join(meta, "agent", `${ws}.sub`);
 
 const markerName = (id: string) => id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 100) || "_";
 
@@ -182,7 +178,7 @@ export function runningSubagents(meta: string, ws: string, now = Date.now()): nu
 }
 
 /** A tool name safe to draw in a terminal: no control characters, bounded. */
-export const TOOL_NAME = /^[\w.:-]{1,64}$/;
+const TOOL_NAME = /^[\w.:-]{1,64}$/;
 
 export interface AgentRecord {
   state: AgentState;
@@ -318,10 +314,10 @@ function turnFrom(raw: JsonValue): TurnSummary {
 export const turnPath = (meta: string, ws: string) => join(meta, "agent", `${ws}.turn.json`);
 
 /** Tools whose successful call counts as an edit. */
-export const EDIT_TOOLS: readonly string[] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
+const EDIT_TOOLS: readonly string[] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
 
 /** What `event` does to the turn summary: undefined for the many events (most tool calls) that leave it alone, so they cost no I/O. */
-export function turnChange(event: string, tool: string | undefined, source: string | undefined, now: number): ((t: TurnSummary) => TurnSummary) | "reset" | undefined {
+function turnChange(event: string, tool: string | undefined, source: string | undefined, now: number): ((t: TurnSummary) => TurnSummary) | "reset" | undefined {
   switch (event) {
     case "SessionStart":
       return source === "resume" || source === "compact" ? undefined : "reset";
