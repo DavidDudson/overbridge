@@ -66,6 +66,17 @@ export function fit(text: string, width: number): string {
   return `${out}…${" ".repeat(width - 1 - used)}`;
 }
 
+/** `text` in `width` columns, keeping its end visible: a cut starts with an ellipsis, so a prompt's cursor stays on screen. */
+export function fitTail(text: string, width: number): string {
+  if (textWidth(text) <= width) {
+    return fit(text, width);
+  }
+
+  const tail = [...text].reduceRight((kept, ch) => (textWidth(ch + kept) <= width - 1 ? ch + kept : kept), "");
+
+  return fit(`…${tail}`, width);
+}
+
 /** Colour and weight sequences, the only escapes a styled row carries. */
 const SGR_SEQ = /\x1b\[[0-9;]*m/g;
 

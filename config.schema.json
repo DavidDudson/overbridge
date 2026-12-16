@@ -319,7 +319,7 @@
       }
     },
     "bindings": {
-      "description": "Keys a pane does not bind itself, mapped to a command or to a text typed into an agent, per pane: sidebar (the tab sidebar), tickets (@work) and prs (@prs). A key is one printable character; `overbridge config check` and `config set` refuse one the pane already uses. Each binding shows in the pane's legend and the ? help panel. Root-only.",
+      "description": "Keys a pane does not bind itself, mapped to a command or to a text typed into an agent, per pane: sidebar (the tab sidebar), tickets (@work) and prs (@prs). A key is one printable character; a pane skips one it already uses, the root config.yml's `overbridge config check` and a `config set` that adds one refuse it, and a repo's `config check` warns. Each binding shows in the Tickets and Pull Requests legends and the sidebar's ? help panel. Root-only.",
       "type": "object",
       "additionalProperties": false,
       "properties": {

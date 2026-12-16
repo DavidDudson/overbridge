@@ -1,10 +1,14 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Bindings } from "../src/binding-types";
-import { bindingConflicts, bindingEntries, bindingEnv, bindingFor, bindingLegend, bindingLines, branchNamesItem, keyOwner, paneBindings, runOutcome, sendTargetOf, sendTextOf, workspaceForItem } from "../src/bindings";
-import { type BindingRunDeps, bindingSource, runBinding } from "../src/bindings-run";
+import { bindingConflicts, bindingEntries, bindingEnv, bindingFault, bindingFor, bindingLegend, bindingLines, branchNamesItem, keyOwner, newConflicts, paneBindings, prTarget, runOutcome, sendTargetOf, sendTextOf, sidebarTarget, ticketTarget, workspaceForItem } from "../src/bindings";
+import { type BindingRunDeps, bindingSource, hasBindingsBlock, runBinding, spawnBounded } from "../src/bindings-run";
 import { TIMED_OUT_CODE } from "../src/bounded";
 import { helpGroups } from "../src/help-keys";
 import { promptLine } from "../src/prompt";
+import * as sidebarKeys from "../src/sidebar-keys";
 
 const BINDINGS: Bindings = {
   sidebar: { N: { label: "note", prompt: "Note", run: 'my-notes set "$OVERBRIDGE_INPUT"' }, p: { label: "shadowed", run: "x" } },
@@ -24,6 +28,17 @@ describe("keyOwner", () => {
     expect(keyOwner("prs", "W")).toBe("wake workspace");
     expect(keyOwner("prs", "P")).toBe("post");
     expect(keyOwner("prs", "C")).toBeUndefined();
+  });
+
+  test("every key constant of the sidebar, and its moves, has an owner, so a new one can never be shadowed by a binding", () => {
+    const constants = Object.entries(sidebarKeys).filter(([name]) => name.endsWith("_KEY"));
+
+    expect(constants.map(([name]) => name)).toContain("GROUP_KEY");
+
+    for (const [name, key] of constants) expect(`${name} ${keyOwner("sidebar", String(key)) === undefined ? "free" : "owned"}`).toBe(`${name} owned`);
+
+    for (const key of ["j", "k", "h", "l", "q"]) expect(keyOwner("sidebar", key)).toBeDefined();
+    expect(keyOwner("sidebar", "b")).toBe("group by decorator / lanes");
   });
 
   test("a key of a pane's other view is taken too, so a binding never shadows it there", () => {
@@ -60,7 +75,32 @@ describe("bindingConflicts and paneBindings", () => {
       "  prs      m  mine             ignored: 'm' is taken by merge",
       '  prs      C  copy link        run: printf %s "$OVERBRIDGE_PR_URL"',
     ]);
-    expect(bindingLines(undefined)).toEqual(["bindings: none (add a `bindings` block to the root config.yml)"]);
+    expect(bindingLines(undefined)).toEqual([]);
+    expect(bindingLines({})).toEqual([]);
+  });
+
+  test("a clash already in the file is not new; one an edit adds is", () => {
+    const before: Bindings = { sidebar: { b: { label: "old", run: "x" } } };
+    const after: Bindings = { sidebar: { b: { label: "old", run: "x" } }, prs: { m: { label: "mine", run: "x" } } };
+
+    expect(newConflicts(before, before)).toEqual([]);
+    expect(newConflicts(before, after)).toEqual(["bindings.prs.m: 'm' is taken by merge in the Pull Requests pane"]);
+    expect(newConflicts(undefined, before)).toEqual(["bindings.sidebar.b: 'b' is taken by group by decorator / lanes in the sidebar"]);
+  });
+
+  test("a load error is one line that names the file, never its absolute path", () => {
+    expect(bindingFault("/home/u/ob/config.yml:\n  bindings.sidebar.N: unknown key 'lable'\n  watch: bad", "/home/u/ob/config.yml")).toBe("bindings not loaded: config.yml:; bindings.sidebar.N: unknown key 'lable'; watch: bad");
+  });
+});
+
+describe("what each pane's binding acts on", () => {
+  test("the sidebar's own tab and its ticket; a ticket with its link and repo; a PR with its number, link and owner/name", () => {
+    expect(bindingEnv(sidebarTarget("ENG-7", "ENG-7"))).toEqual({ OVERBRIDGE_NAME: "ENG-7", OVERBRIDGE_ITEM: "ENG-7" });
+    expect(bindingEnv(sidebarTarget("scratch"))).toEqual({ OVERBRIDGE_NAME: "scratch" });
+    expect(bindingEnv(ticketTarget({ id: "ENG-7", url: "https://j/ENG-7", repo: "web" }))).toEqual({ OVERBRIDGE_ITEM: "ENG-7", OVERBRIDGE_ITEM_URL: "https://j/ENG-7", OVERBRIDGE_REPO: "web" });
+    expect(bindingEnv(ticketTarget({ id: "ENG-7", url: "u", repo: "web" }, "ENG-7")).OVERBRIDGE_NAME).toBe("ENG-7");
+    expect(bindingEnv(prTarget({ number: 42, url: "https://g/o/r/pull/42", repo: "o/r" }))).toEqual({ OVERBRIDGE_PR: "42", OVERBRIDGE_PR_URL: "https://g/o/r/pull/42", OVERBRIDGE_REPO: "o/r" });
+    expect(bindingEnv(prTarget({ number: 42, url: "u", repo: "o/r" }, "review-r-42")).OVERBRIDGE_NAME).toBe("review-r-42");
   });
 });
 
@@ -91,13 +131,23 @@ describe("what a binding is told and does", () => {
     expect(runOutcome("note", { code: 3, stderr: "" })).toEqual({ ok: false, message: "note: exit code 3" });
   });
 
-  test("a branch names a GitHub number at its start or after / or #, and any other id as a whole word", () => {
-    expect(branchNamesItem("feat/12-title", "12")).toBe(true);
-    expect(branchNamesItem("12", "12")).toBe(true);
-    expect(branchNamesItem("feat/123-title", "12")).toBe(false);
-    expect(branchNamesItem("feat/ENG-12-title", "ENG-12")).toBe(true);
-    expect(branchNamesItem("feat/ENG-123-title", "ENG-12")).toBe(false);
-    expect(branchNamesItem("feat/XENG-12", "ENG-12")).toBe(false);
+  test.each<[string, string, boolean]>([
+    ["feat/12-title", "12", true],
+    ["12", "12", true],
+    ["12-title", "12", true],
+    ["task#12-x", "12", true],
+    ["feat/123-title", "12", false],
+    ["feat/112-title", "12", false],
+    ["feat/v12-title", "12", false],
+    ["feat/ENG-12-title", "ENG-12", true],
+    ["feat/eng-12-title", "ENG-12", true],
+    ["ENG-12", "ENG-12", true],
+    ["feat/ENG-123-title", "ENG-12", false],
+    ["feat/XENG-12", "ENG-12", false],
+    ["feat/ENG-12x", "ENG-12", true],
+  ])("branch %p names %p: %p", (branch, id, names) => {
+    // a GitHub number at the start or after / or #, then - or the end; any other id as a whole word, its digits not run on
+    expect(branchNamesItem(branch, id)).toBe(names);
   });
 
   test("the workspace holding a ticket: a key in any repo, a GitHub number only in its own repo", () => {
@@ -128,6 +178,7 @@ describe("runBinding", () => {
         calls.typed.push([target, text]);
       },
       iceboxed: () => false,
+      agentState: () => "idle",
       baseEnv: () => ({ OVERBRIDGE_ROOT: "/ob", OVERBRIDGE_SELF: "overbridge" }),
       ...over,
     };
@@ -140,6 +191,16 @@ describe("runBinding", () => {
     const outcome = await runBinding({ key: "N", label: "note", run: "my-notes" }, { name: "ENG-1" }, "hi", deps);
     expect(outcome).toEqual({ ok: true, message: "note: done" });
     expect(calls.spawned).toEqual([{ cmd: ["sh", "-c", "my-notes"], env: { OVERBRIDGE_ROOT: "/ob", OVERBRIDGE_SELF: "overbridge", OVERBRIDGE_NAME: "ENG-1", OVERBRIDGE_INPUT: "hi" }, ms: 30_000 }]);
+  });
+
+  test("a prompt's answer is trimmed once, and an empty one does nothing, for run and send alike", async () => {
+    const { calls, deps } = fake();
+    expect(await runBinding({ key: "N", label: "note", prompt: "Note", run: "my-notes" }, { name: "ENG-1" }, "  hi  ", deps)).toEqual({ ok: true, message: "note: done" });
+    expect(calls.spawned[0]?.env.OVERBRIDGE_INPUT).toBe("hi");
+    expect(await runBinding({ key: "N", label: "note", prompt: "Note", run: "my-notes" }, { name: "ENG-1" }, "   ", deps)).toEqual({ ok: false, message: "note: nothing typed, so nothing done" });
+    expect(await runBinding({ key: "S", label: "say", prompt: "Say", send: "/say" }, { name: "ENG-1" }, "", deps)).toEqual({ ok: false, message: "say: nothing typed, so nothing done" });
+    expect(calls.spawned).toHaveLength(1);
+    expect(calls.typed).toEqual([]);
   });
 
   test("a run that cannot start says why", async () => {
@@ -160,6 +221,10 @@ describe("runBinding", () => {
     expect((await runBinding({ key: "S", label: "s", send: " " }, { name: "ENG-1" }, "!rm -rf", deps)).message).toBe("s: refused, text starting with '!' would run a shell command outside the guard");
     expect(calls.typed).toEqual([]);
 
+    const asking = fake({ agentState: (t) => (t === "@root" ? "waiting" : "idle") });
+    expect(await runBinding({ key: "T", label: "sync", send: "/ticket-sync", to: "@root" }, {}, undefined, asking.deps)).toEqual({ ok: false, message: "sync: @root is asking you something; answer it there first" });
+    expect(asking.calls.typed).toEqual([]);
+
     const broken = fake({
       type: () => {
         throw new Error("ENG-1 has no running agent pane in this tmux session");
@@ -171,22 +236,23 @@ describe("runBinding", () => {
 });
 
 describe("bindingSource", () => {
-  test("reads at creation, again only when the mtime moved, and keeps a load error as its fault", () => {
+  test("reads at creation, again only when the mtime moved, and keeps a load error as one line while the file has a block", () => {
     let stamp: number | undefined = 1;
     let loads = 0;
+    let block = true;
     let next: Bindings | Error = BINDINGS;
 
-    const source = bindingSource(
-      "/ob/config.yml",
-      () => {
+    const source = bindingSource("/ob/config.yml", {
+      load: () => {
         loads++;
 
         if (next instanceof Error) throw next;
 
         return next;
       },
-      () => stamp,
-    );
+      mtime: () => stamp,
+      hasBlock: () => block,
+    });
 
     expect(loads).toBe(1);
     expect(source.bindings()).toBe(BINDINGS);
@@ -194,15 +260,56 @@ describe("bindingSource", () => {
     expect(loads).toBe(1);
 
     stamp = 2;
-    next = new Error("config.yml:\n  bindings: expected a mapping");
-    expect(source.reload()).toBe("bindings not loaded: config.yml:\n  bindings: expected a mapping");
+    next = new Error("/ob/config.yml:\n  bindings: expected a mapping");
+    expect(source.reload()).toBe("bindings not loaded: config.yml:; bindings: expected a mapping");
+    expect(source.fault()).toBe("bindings not loaded: config.yml:; bindings: expected a mapping");
     expect(source.bindings()).toBeUndefined();
     expect(loads).toBe(2);
+
+    // a broken config with no bindings block is not the bindings' business: the panes stay quiet about it
+    stamp = 3;
+    block = false;
+    expect(source.reload()).toBeUndefined();
+    expect(source.bindings()).toBeUndefined();
 
     stamp = undefined;
     expect(source.reload()).toBeUndefined();
     expect(source.bindings()).toBeUndefined();
-    expect(loads).toBe(2);
+    expect(loads).toBe(3);
+  });
+
+  test("a block is a top-level bindings key", () => {
+    expect(hasBindingsBlock("version: 1\nbindings:\n  prs: {}\n")).toBe(true);
+    expect(hasBindingsBlock("version: 1\ndefaults:\n  bindings: x\n")).toBe(false);
+  });
+});
+
+describe("spawnBounded", () => {
+  let dir = "";
+  const savedRoot = process.env.OVERBRIDGE_ROOT;
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "overbridge-bindings-"));
+    process.env.OVERBRIDGE_ROOT = dir;
+  });
+
+  afterAll(() => {
+    if (savedRoot === undefined) delete process.env.OVERBRIDGE_ROOT;
+    else process.env.OVERBRIDGE_ROOT = savedRoot;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("a process the command leaves in the background never holds the run past its own exit", async () => {
+    const started = Date.now();
+    const result = await spawnBounded(["sh", "-c", "sleep 5 &"], {}, 1000);
+
+    expect(result.code).toBe(0);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  test("the limit stops a command still running, and stderr is kept", async () => {
+    expect((await spawnBounded(["sh", "-c", "sleep 5"], {}, 300)).code).toBe(TIMED_OUT_CODE);
+    expect(await spawnBounded(["sh", "-c", "echo nope >&2; exit 3"], {}, 5000)).toEqual({ code: 3, stderr: "nope\n" });
   });
 });
 
@@ -214,6 +321,17 @@ describe("help and prompts", () => {
     expect(groups.find((g) => g.title === "Bindings")?.entries).toEqual([{ key: "N", word: "note" }]);
     expect(groups.find((g) => g.title === "Pull Requests")?.entries.some((e) => e.word === "mine")).toBe(false);
     expect(helpGroups("@work").some((g) => g.title === "Bindings")).toBe(false);
+  });
+
+  test("the Pull Requests pane's help lists its free bindings after its keys", () => {
+    const prs = helpGroups("@prs", BINDINGS).find((g) => g.title === "Pull Requests");
+    expect(prs?.entries.at(-1)).toEqual({ key: "C", word: "copy link" });
+  });
+
+  test("a bindings block that would not load says so at the head of the bindings group", () => {
+    const bound = helpGroups("@work", BINDINGS, { fault: "bindings not loaded: config.yml:; bad" }).find((g) => g.title === "Bindings");
+    expect(bound?.entries).toEqual([{ key: "!", word: "bindings not loaded: config.yml:; bad" }, { key: "N", word: "note" }]);
+    expect(helpGroups("@work", undefined, { fault: "bindings not loaded: x" }).find((g) => g.title === "Bindings")?.entries).toEqual([{ key: "!", word: "bindings not loaded: x" }]);
   });
 
   test("a prompt draws as its question, the text and a cursor", () => {

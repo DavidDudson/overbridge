@@ -54,7 +54,7 @@ import { WATCH_STARTUP_MS, WATCH_TICK_MS, watchTurn } from "./watch-trigger";
 import { readPriorityReportCached } from "./cpu-priority";
 import { readAsleepCached } from "./pressure-state";
 import { startPriorityPass } from "./cpu-priority-run";
-import { bold, boxBottom, boxDivider, boxRow, boxTop, type Color, colorize, decodeInput, dim, ENTER_SCREEN, fit, frame, type Input, inverse, LEAVE_SCREEN, stripControl, textWidth } from "./term";
+import { bold, boxBottom, boxDivider, boxRow, boxTop, type Color, colorize, decodeInput, dim, ENTER_SCREEN, fit, fitTail, frame, type Input, inverse, LEAVE_SCREEN, stripControl, textWidth } from "./term";
 import { beginRemoval } from "./remove";
 import { cardId, cardLabel, CLEANUP_ARM_MS, pressCleanup, readTopCacheChecked, type PrStatus, type TopCache } from "./top";
 import { defaultMux, type Mux } from "./mux";
@@ -66,9 +66,9 @@ import { errorMessage, isRecord, naturalSort } from "./util";
 import { overbridgeVersion } from "./version";
 import { ICON } from "./icons";
 import { helpGroups } from "./help-keys";
-import { type Prompt, promptInput, promptLine, PromptStepKind } from "./prompt";
-import { isBindingKey } from "./binding-types";
-import { bindingFor, type BindingTarget, keyOwner, paneBindings } from "./bindings";
+import { type Prompt, promptChunk, promptLine, PromptStepKind } from "./prompt";
+import { type BindingRow, type BindingStep, createBindingController } from "./binding-controller";
+import { sidebarTarget } from "./bindings";
 import { bindingSource, runBinding } from "./bindings-run";
 import { borderLabel, helpKeyStep, helpLines, panelRows, renderHelp, scrollHelp } from "./help-panel";
 
@@ -1500,9 +1500,6 @@ export type PromptFooter = Extract<Footer, { kind: typeof FooterKind.Prompt }>;
 
 export const IDLE_FOOTER: Footer = { kind: FooterKind.Idle };
 
-// the prompt model moved to src/prompt.ts; re-exported so callers of the sidebar keep their imports
-export { type Prompt, type PromptStep, promptInput, PromptStepKind } from "./prompt";
-
 /** The Orchestrator's card with its watched and needs-you counts, which the other orchestration cards do not show. */
 export function withCounts(list: Entry[]): Entry[] {
   const watching = list.filter((e) => e.section === Section.Watching).length;
@@ -1524,17 +1521,6 @@ export function footerToDraw(footer: Footer, inputFault: string | undefined, pol
 export const EMPTY_PROMPT: PromptFooter = { kind: FooterKind.Prompt, prompt: { text: "" } };
 
 export const promptLabel = (p: Prompt) => (p.binding !== undefined ? `${p.label ?? p.binding}: ` : p.id === undefined ? "new ws: " : `repo for ${p.id}: `);
-
-/** `text` in `width` columns, keeping its end visible: a cut starts with an ellipsis. */
-function fitTail(text: string, width: number): string {
-  if (textWidth(text) <= width) {
-    return fit(text, width);
-  }
-
-  const tail = [...text].reduceRight((kept, ch) => (textWidth(ch + kept) <= width - 1 ? ch + kept : kept), "");
-
-  return fit(`…${tail}`, width);
-}
 
 /** The footer's rows: none when idle, else its one row. */
 export const footerRows = (footer: Footer, inner: number): string[] => (footer.kind === FooterKind.Idle ? [] : [footerRow(footer, inner)]);
@@ -1998,7 +1984,7 @@ export async function sidebar(wsOpt?: string) {
       const picked = list[current];
       const drawn = footerToDraw(footer, inputFault, last.fault ?? startFault ?? last.decorError ?? last.errorHint, picked?.section === Section.Orchestration ? picked.fault : undefined);
       footerRowCount = footerRows(drawn, inner).length;
-      const helpText = helpOpen ? helpLines(helpGroups(self, bindings.bindings(), { groupKey: groupIds.length > 0 }), inner) : [];
+      const helpText = helpOpen ? helpLines(helpGroups(self, bindings.bindings(), { groupKey: groupIds.length > 0, fault: bindings.fault() }), inner) : [];
       helpLineCount = helpText.length;
       helpRowCount = panelRows(helpOpen, height, helpText.length);
       helpOffset = scrollHelp(helpOffset, 0, helpText.length, helpRowCount);
@@ -2016,22 +2002,29 @@ export async function sidebar(wsOpt?: string) {
     draw();
   };
 
-  /** Run the binding on `key` for this sidebar's tab, with the prompt's text when it asked for one. */
-  const runBound = (key: string, input?: string) => {
-    const b = bindingFor(paneBindings(bindings.bindings(), "sidebar"), key);
+  /** This sidebar's own tab, the one row its bindings act on, with its ticket when the card names one. */
+  const ownRow = (): BindingRow => ({ id: self, target: () => sidebarTarget(self, last.list.find((e) => e.tab === self)?.itemId) });
 
-    if (!b) return show({ kind: FooterKind.Error, message: `no binding on ${key} any more` });
-    show({ kind: FooterKind.Busy, id: b.label, verb: BusyVerb.Running });
-    const target: BindingTarget = { name: self };
-    const item = last.list.find((e) => e.tab === self)?.itemId;
+  const keys = createBindingController({
+    pane: "sidebar",
+    source: bindings,
+    run: (b, target, input) => runBinding(b, target, input),
+    rowById: (id) => (id === self ? ownRow() : undefined),
+    settled: (o) => show(o.ok ? { kind: FooterKind.Note, message: o.message } : { kind: FooterKind.Error, message: o.message }),
+    noun: "tab",
+  });
 
-    if (item) target.item = item;
-    void runBinding(b, target, input).then((o) => show(o.ok ? { kind: FooterKind.Note, message: o.message } : { kind: FooterKind.Error, message: o.message }));
+  /** Show what a binding key or prompt input did: its prompt, a running note, or the line it left. */
+  const showStep = (step: BindingStep) => {
+    if (step.kind === "prompt") {
+      const prompt = keys.prompt();
+
+      if (prompt) show({ kind: FooterKind.Prompt, prompt });
+    } else if (step.kind === "started") show({ kind: FooterKind.Busy, id: step.label, verb: BusyVerb.Running });
+    else if (step.kind === "note") show(step.message ? { kind: step.error ? FooterKind.Error : FooterKind.Note, message: step.message } : IDLE_FOOTER);
   };
 
   const submit = (prompt: Prompt) => {
-    if (prompt.binding !== undefined) return runBound(prompt.binding, prompt.text);
-
     const plan = parseStart(prompt, Object.keys(last.state.workspaces[self]?.repos ?? {}));
 
     switch (plan.kind) {
@@ -2046,22 +2039,20 @@ export async function sidebar(wsOpt?: string) {
     }
   };
 
+  /** The rest of an input chunk while a prompt is open: a binding's goes to its controller, the new-workspace one is edited here. */
+  const promptTakes = (rest: readonly Input[]) => {
+    if (footer.kind !== FooterKind.Prompt) return;
+
+    if (footer.prompt.binding !== undefined) return showStep(keys.feed(rest));
+    const step = promptChunk(footer.prompt, rest);
+
+    if (step.kind === PromptStepKind.Cancel) show(IDLE_FOOTER);
+    else if (step.kind === PromptStepKind.Submit) submit(step.prompt);
+    else show({ kind: FooterKind.Prompt, prompt: step.prompt });
+  };
+
   /** Feed one input to the footer; true when the footer took it and the sidebar keys skip it. */
   const footerTakes = (input: Input): boolean => {
-    if (footer.kind === FooterKind.Prompt) {
-      const step = promptInput(footer.prompt, input);
-
-      if (step.kind === PromptStepKind.Cancel) {
-        show(IDLE_FOOTER);
-      } else if (step.kind === PromptStepKind.Submit) {
-        submit(step.prompt);
-      } else {
-        show({ kind: FooterKind.Prompt, prompt: step.prompt });
-      }
-
-      return true;
-    }
-
     if (footer.kind === FooterKind.Error || footer.kind === FooterKind.Note) {
       show(IDLE_FOOTER);
     }
@@ -2097,7 +2088,16 @@ export async function sidebar(wsOpt?: string) {
       // one draw per chunk, so a fault from any key in it stays on screen
       inputFault = undefined;
 
-      for (const input of decodeInput(buf.toString())) {
+      const inputs = decodeInput(buf.toString());
+
+      for (const [i, input] of inputs.entries()) {
+        // an open prompt takes the rest of the chunk, so q, digits and the tail of a paste are typed, never sidebar keys
+        if (footer.kind === FooterKind.Prompt) {
+          guarded("key", () => promptTakes(inputs.slice(i)));
+          hold("");
+          break;
+        }
+
         let taken = false;
         guarded("key", () => {
           taken = footerTakes(input);
@@ -2251,17 +2251,14 @@ export async function sidebar(wsOpt?: string) {
             return;
           }
 
-          // a key the sidebar does not bind may be a binding: look the config up again only then, never on a poll
-          if (input.kind === "key" && isBindingKey(input.key) && keyOwner("sidebar", input.key) === undefined) {
-            bindings.reload();
-            const b = bindingFor(paneBindings(bindings.bindings(), "sidebar"), input.key);
+          // a key the sidebar does not bind may be a binding; a start or freeze in progress keeps the footer, a binding's own run answers that it is busy
+          if (input.kind === "key" && (footer.kind !== FooterKind.Busy || keys.busy())) {
+            const step = keys.press(input.key, ownRow());
 
-            if (b) {
+            if (step.kind !== "pass") {
               hold("");
 
-              if (footer.kind === FooterKind.Busy) return;
-
-              return b.prompt === undefined ? runBound(b.key) : show({ kind: FooterKind.Prompt, prompt: { text: "", binding: b.key, label: b.prompt } });
+              return showStep(step);
             }
           }
 

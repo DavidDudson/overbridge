@@ -1267,30 +1267,44 @@ bindings:
     C: { label: copy link, run: 'printf %s "$OVERBRIDGE_PR_URL" | pbcopy' }
 ```
 
-- **The key** is one printable character other than a space. `overbridge config check` and `overbridge config set` refuse a
-  key the pane already uses (a digit, a key of the shared table that the pane's views take, or one of the pane's own keys
-  such as the sidebar's `p` or `@prs`'s `m`), naming what uses it. A pane also skips such a binding, so its own keys
-  always win.
-- **`label`** (required) names the key in the pane's legend and in the `?` help panel. `overbridge keys` lists every binding.
+- **The key** is one printable character other than a space. A pane skips a binding on a key it already uses (a digit, a
+  key of the shared table that the pane's views take, or one of the pane's own keys such as the sidebar's `p` or `@prs`'s
+  `m`), so its own keys always win. `overbridge config check` of the root `config.yml` refuses such a binding, naming what
+  uses the key, and so does an `overbridge config set` that adds one. A repo's `config check` only warns about it, so a key
+  a later release takes never stops every repo's check before you move your binding.
+- **`label`** (required) names the key in the Tickets and Pull Requests legends and in the sidebar's `?` help panel, which
+  lists every pane's bindings (the sidebar has no legend of its own). `overbridge keys` lists every binding, and nothing
+  about bindings when there is no block.
 - **`run`** is a `sh -c` command, run in the overbridge root as a child of the pane, so the pane keeps drawing, and stopped
   after 30 seconds. The footer then says `<label>: done` or shows the first line of its error, and the pane re-reads what it
-  shows.
+  shows. The limit follows the command itself: a process it leaves in the background (`cmd &`) keeps running, and the pane
+  stops waiting for it once the command has exited.
 - **`send`** types its text into an agent pane and submits it, as if you had typed it: into `to` (an orchestration tab such
   as `@root`), else into the workspace the row stands for. The text may not start with `!`, which would run a shell command
-  outside the guard. An iceboxed workspace, or one with no agent pane in the session, is reported in the footer.
-- **`prompt`** opens a one-line prompt first, in the pane's footer (Esc cancels). Its text reaches `run` as
-  `$OVERBRIDGE_INPUT` and is appended to `send` after a space.
+  outside the guard. An iceboxed workspace, one with no agent pane in the session, and an agent that is asking you
+  something (a permission or a question, which the Enter would answer unseen) are reported in the footer instead.
+- **`prompt`** opens a one-line prompt first, in the pane's footer (Esc cancels). Its text, trimmed, reaches `run` as
+  `$OVERBRIDGE_INPUT` and is appended to `send` after a space; an empty answer does nothing. The prompt keeps the row it
+  was opened on, so a list that moves while you type never sends the text to another row (one that left the list is not
+  acted on). A paste with newlines is one answer, its lines joined by spaces: only an Enter that ends what you typed
+  submits, and nothing of a paste is read as a pane key.
+
+A pane runs one binding at a time: while one runs, another binding key says so instead of starting a second. In the
+Pull Requests pane a binding runs beside a list refresh, and the focused list waits to refresh while a prompt is open.
 
 What `run` gets, beside `OVERBRIDGE_ROOT` and `OVERBRIDGE_SELF` (a variable is left out when there is nothing to put in it):
 
 | Pane | Variables |
 | --- | --- |
-| sidebar | `OVERBRIDGE_NAME` (the sidebar's own tab, the one `z` and `d` act on), `OVERBRIDGE_ITEM` |
+| sidebar | `OVERBRIDGE_NAME` (the sidebar's own tab, the one `z` and `d` act on), and `OVERBRIDGE_ITEM` when its card names a ticket |
 | tickets | `OVERBRIDGE_ITEM`, `OVERBRIDGE_ITEM_URL`, `OVERBRIDGE_REPO`, and `OVERBRIDGE_NAME` when a workspace holds the ticket |
-| prs | `OVERBRIDGE_PR`, `OVERBRIDGE_PR_URL`, `OVERBRIDGE_REPO` (`owner/name`), and `OVERBRIDGE_NAME` when a workspace holds the PR |
+| prs | `OVERBRIDGE_PR`, `OVERBRIDGE_PR_URL`, `OVERBRIDGE_REPO` (`owner/name`), and `OVERBRIDGE_NAME` when a workspace holds the PR (on a review request, its review environment) |
 
 A pane reads the block once when it starts, and again only when the file has changed since: on its refresh key, when the
-help panel opens, and on a key it does not bind. It never reads it on a draw or a poll.
+help panel opens, and on a key it does not bind. It never reads it on a draw or a poll. A block that does not load leaves
+the pane with no bindings and says why in one line, without the file's path: after a refresh, on a key the pane does not
+bind, and at the head of the help panel's bindings. A root config that does not load and has no `bindings` block says
+nothing here.
 
 ### Project MCP servers
 

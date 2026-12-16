@@ -570,6 +570,22 @@ describe("config commands", () => {
     expect(captured(() => configCheck(worktree("ws1", "bare")))).toContain(`${rootConfigPath()}: ok`);
   });
 
+  test("config check: a binding on a key its pane uses fails the root config's own check, and only warns in a repo's", () => {
+    writeRoot("bindings:\n  sidebar:\n    b: { label: mine, run: x }\n    N: { label: note, run: x }\n");
+    const clash = "bindings.sidebar.b: 'b' is taken by group by decorator / lanes in the sidebar";
+    expect(() => configCheck(rootConfigPath())).toThrow(clash);
+
+    const out = captured(() => configCheck(worktree("ws1", "app", "commands: { test: t }\n")));
+    expect(out).toContain(`warning: ${rootConfigPath()}: ${clash}; the pane ignores this binding`);
+    expect(out).toContain(`+ ${rootConfigPath()}: ok`);
+  });
+
+  test("config check: free bindings pass both checks with nothing said about them", () => {
+    writeRoot("bindings:\n  prs:\n    C: { label: copy link, run: x }\n");
+    expect(captured(() => configCheck(rootConfigPath()))).toBe(`${rootConfigPath()}: ok`);
+    expect(captured(() => configCheck(worktree("ws1", "app", "commands: { test: t }\n")))).not.toContain("warning");
+  });
+
   test("config check fails when neither file exists", () => {
     expect(() => configCheck(worktree("ws1", "app"))).toThrow("does not exist");
     expect(() => configCheck(rootConfigPath())).toThrow("does not exist");

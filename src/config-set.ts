@@ -2,7 +2,8 @@ import { existsSync, readFileSync, realpathSync, renameSync, statSync, writeFile
 import { dirname, join } from "node:path";
 import { loadRepos } from "./config";
 import { ORCHESTRATION_ENV, packageRoot } from "./paths";
-import { bindingConflicts } from "./bindings";
+import type { Bindings } from "./binding-types";
+import { newConflicts } from "./bindings";
 import { parseYaml, rootConfigPath, rootLayersFrom, suggest } from "./project-config";
 import { errorMessage, fail, isBoolean, isNumber, isRecord, isString, log, type Json, type JsonObject } from "./util";
 
@@ -401,8 +402,9 @@ export function configSet(key: string, valueText: string, repo?: string) {
 
   let conflicts: string[] = [];
 
+  // only a clash this edit adds is refused: one already in the file (a key a later release took) must not block every other edit
   try {
-    conflicts = bindingConflicts(rootLayersFrom(parseYaml(after, file), file).bindings);
+    conflicts = newConflicts(bindingsOf(before, file), rootLayersFrom(parseYaml(after, file), file).bindings);
   } catch (e) {
     fail(`not written: ${errorMessage(e)}`);
   }
@@ -416,6 +418,15 @@ export function configSet(key: string, valueText: string, repo?: string) {
   writeFileSync(tmp, after, existsSync(file) ? { mode: statSync(file).mode & 0o777 } : {});
   renameSync(tmp, file);
   log(`${file}: ${shown} = ${JSON.stringify(value)}`);
+}
+
+/** The `bindings` of the root config as it stands, or none when it is empty or does not load (every clash then counts as new). */
+function bindingsOf(text: string, file: string): Bindings | undefined {
+  try {
+    return text ? rootLayersFrom(parseYaml(text, file), file).bindings : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The root config.yml, through any symlink so the rename replaces its target, not the link. */

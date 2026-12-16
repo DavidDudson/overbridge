@@ -271,6 +271,14 @@ describe("configSet", () => {
     expect(readFileSync(rootConfigPath(), "utf8")).toBe("version: 1\n");
   });
 
+  test("a clash already in the file never blocks another edit, but one the edit adds still does", () => {
+    // a later release took `b`, which the user had bound: their other edits keep working until they move it
+    writeFileSync(rootConfigPath(), "version: 1\nbindings:\n  sidebar:\n    b: { label: old, run: x }\n");
+    configSet("cpu-priority", "false");
+    expect(readFileSync(rootConfigPath(), "utf8")).toContain("cpu-priority: false");
+    expect(() => configSet("bindings.prs.m", "{label: mine, run: x}")).toThrow("bindings.prs.m: 'm' is taken by merge in the Pull Requests pane");
+  });
+
   test("writes a key binding on a free key", () => {
     writeFileSync(rootConfigPath(), "version: 1\n");
     configSet("bindings.prs.C", "{label: copy link, run: x}");

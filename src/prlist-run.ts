@@ -37,11 +37,10 @@ import { inWatchTurn } from "./watch-turn";
 import { entries as sidebarEntries, Section, sortEntries } from "./sidebar";
 import { loadRootLayers } from "./project-config";
 import { errorMessage } from "./util";
-import { decodeInput, ENTER_SCREEN, frame, LEAVE_SCREEN } from "./term";
-import { isBindingKey } from "./binding-types";
-import { bindingFor, bindingLegend, type BindingTarget, keyOwner, paneBindings } from "./bindings";
+import { decodeInput, ENTER_SCREEN, fitTail, frame, LEAVE_SCREEN } from "./term";
+import { type BindingRow, type BindingStep, createBindingController } from "./binding-controller";
+import { prTarget } from "./bindings";
 import { bindingSource, runBinding } from "./bindings-run";
-import { type Prompt, promptInput, promptLine, PromptStepKind } from "./prompt";
 
 export { age, type PrRow };
 
@@ -332,10 +331,8 @@ export async function prPanel(first: PrListKind = "prs") {
   /** The watch entries and last tick, re-read on the slow tick and after a watch key; a state it cannot read shows nothing watched. */
   let watchFacts: Pick<State, "watching" | "watchAt"> = {};
   let wsFacts: ReadonlyMap<string, WsCell> = new Map();
-  /** The root config's `bindings` (read at start, then only when the file changed), and the prompt one of them opened. */
+  /** The root config's `bindings`: read at start, then only when the file changed. */
   const bindings = bindingSource();
-  const bound = () => paneBindings(bindings.bindings(), "prs");
-  let prompting: Prompt | undefined;
 
   const readWatchFacts = () => {
     const { state } = tryReadState();
@@ -386,9 +383,11 @@ export async function prPanel(first: PrListKind = "prs") {
         list.offset = Math.min(list.offset, Math.max(0, view.lineCount(rows[kind]) - body));
       }
 
-      const typed = focused && prompting ? promptLine(`${prompting.label ?? prompting.binding}: `, prompting) : "";
+      const prompt = focused ? keys.promptText() : undefined;
+      // a long prompt keeps its end, and so its cursor, on screen
+      const typed = prompt ? fitTail(prompt, width - 4) : "";
       const message = typed || (list.busy ? `${spinner(now)} ${list.message}` : list.message);
-      const ui: ViewState = { selected: focused ? list.selected : -1, offset: list.offset, height: tableHeight, width, message, now, sort, silenced: silencedSet(rows[kind]), bound: bindingLegend(bound()) };
+      const ui: ViewState = { selected: focused ? list.selected : -1, offset: list.offset, height: tableHeight, width, message, now, sort, silenced: silencedSet(rows[kind]), bound: keys.legend() };
 
       if (kind === "prs") {
         if (watchOn) ui.watch = watchViewOf(watchFacts, rows.prs);
@@ -439,33 +438,56 @@ export async function prPanel(first: PrListKind = "prs") {
       });
   };
 
-  /** Run the binding on `key` for PR `row` of list `kind`, then re-read what the pane shows so a change it made appears. */
-  const runBound = (key: string, kind: PrListKind, row: PrRow, input?: string) => {
-    const b = bindingFor(bound(), key);
-    const list = lists[kind];
+  /** The workspace a review request's binding acts on: its review environment, else a workspace of the user's on the PR. */
+  const reviewWorkspace = (row: PrRow): string | undefined => {
+    const { state } = tryReadState();
 
-    if (!b) {
-      list.message = `error: no binding on ${key} any more`;
+    return reviewWsFor(state, row) ?? workspacesOf(state, [row]).get(row.url)?.ws;
+  };
 
-      return;
-    }
+  /** A PR row as a binding sees it, in list `kind`: found again by its link once the list moved, its workspace looked up when it runs. */
+  const prRow = (kind: PrListKind, row: PrRow): BindingRow => ({
+    id: `${kind} ${row.url}`,
+    target: () => prTarget(row, kind === "reviews" ? reviewWorkspace(row) : wsFacts.get(row.url)?.ws),
+  });
 
-    if (list.busy) return;
-    list.busy = true;
-    list.message = `${b.label}…`;
-    draw();
-    const target: BindingTarget = { pr: row.number, prUrl: row.url, repo: row.repo };
-    const ws = wsFacts.get(row.url)?.ws;
+  /** The list the running binding's footer belongs to. */
+  let boundKind: PrListKind = focus;
 
-    if (ws) target.name = ws;
-    void runBinding(b, target, input).then((outcome) => {
-      list.busy = false;
+  const keys = createBindingController({
+    pane: "prs",
+    source: bindings,
+    run: (b, target, input) => runBinding(b, target, input),
+    rowById: (id) => {
+      const kind: PrListKind = id.startsWith("reviews ") ? "reviews" : "prs";
+      const url = id.slice(kind.length + 1);
+      const row = rowsOf(kind).map(ownRow).find((r) => r.url === url);
+
+      return row ? prRow(kind, row) : undefined;
+    },
+    settled: (outcome) => {
+      const list = lists[boundKind];
       list.note = outcome.ok ? outcome.message : `error: ${outcome.message}`;
       list.message = list.note;
-      installCache(kind, readPrList(kind));
+      // re-read what the pane shows, so a change the binding made appears
+      installCache(boundKind, readPrList(boundKind));
       readWatchFacts();
       draw();
-    });
+    },
+    noun: "PR",
+  });
+
+  /** Show what a binding key or prompt input did in list `kind`'s footer; an open prompt draws itself. */
+  const showStep = (kind: PrListKind, step: BindingStep) => {
+    const list = lists[kind];
+
+    if (step.kind === "note") {
+      list.note = step.error && step.message ? `error: ${step.message}` : step.message;
+      list.message = list.note;
+    } else if (step.kind === "started") {
+      boundKind = kind;
+      list.message = `${step.label}…`;
+    }
   };
 
   // the change shows up in the list only after a full read
@@ -484,6 +506,9 @@ export async function prPanel(first: PrListKind = "prs") {
     // a refresh redraws the footer, which would wipe the merge prompt the next key answers
     if (kind === "prs" && confirming) return;
 
+    // nor move the rows under a binding's prompt; it runs once the prompt has closed
+    if (kind === focus && keys.prompt()) return;
+
     if (list.busy) {
       // the read running may keep the old rows; the user's `r` must still get a full read once it ends
       list.forceNext ||= force;
@@ -500,6 +525,10 @@ export async function prPanel(first: PrListKind = "prs") {
       list.message = list.note || (result.ok ? (list.cache.error ? `error: ${list.cache.error}` : mentionScanError()) : `error: ${result.error}`);
       list.busy = false;
       list.message ||= spawnMentionRefresh();
+      // a bindings block that would not load says so after a refresh, as it does on an unbound key
+      const fault = bindings.fault();
+
+      if (!list.message && fault) list.message = `error: ${fault}`;
       draw();
 
       if (list.forceNext) {
@@ -626,7 +655,9 @@ export async function prPanel(first: PrListKind = "prs") {
   process.stdin.setRawMode?.(true);
   process.stdin.setEncoding("utf8");
   process.stdin.on("data", (data: string) => {
-    for (const input of decodeInput(data)) {
+    const inputs = decodeInput(data);
+
+    for (const [i, input] of inputs.entries()) {
       if (input.kind !== "key") continue;
       const list = lists[focus];
       list.note = "";
@@ -648,19 +679,10 @@ export async function prPanel(first: PrListKind = "prs") {
         continue;
       }
 
-      // an open prompt takes every key, so q and y are typed
-      if (prompting) {
-        const step = promptInput(prompting, input);
-
-        if (step.kind === PromptStepKind.Cancel) prompting = undefined;
-        else if (step.kind === PromptStepKind.Edit) prompting = step.prompt;
-        else {
-          prompting = undefined;
-
-          if (chosen && step.prompt.binding !== undefined) runBound(step.prompt.binding, focus, chosen, step.prompt.text);
-        }
-
-        continue;
+      // an open prompt takes the rest of the chunk, so q, y and the tail of a paste are typed, never pane keys
+      if (keys.prompt()) {
+        showStep(focus, keys.feed(inputs.slice(i)));
+        break;
       }
 
       const step = focus === "prs" || confirming ? keyStep(confirming, input.key, focus === "prs" ? chosen : undefined, lists.prs.busy, (url) => rowsOf("prs").map(ownRow).find((r) => r.url === url)) : undefined;
@@ -701,19 +723,14 @@ export async function prPanel(first: PrListKind = "prs") {
       } else if (action === Action.Silence && shown) {
         list.message = silenceAll(ownRows(shown));
       } else if (action === Action.Refresh) {
-        bindings.reload();
+        keys.reload();
         refresh(focus, true);
       } else if (focus === "reviews" && chosen && (action === Action.View || action === Action.Post || action === Action.Approve || action === Action.Dismiss)) onReviewKey(chosen, action);
       else if ((action === Action.Open || action === Action.Enter) && chosen) {
         Bun.spawn({ cmd: ["gh", "pr", "view", "--web", chosen.url], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore" });
-      } else if (action === undefined && isBindingKey(input.key) && keyOwner("prs", input.key) === undefined) {
-        // a key the pane does not bind may be a binding: look the config up again only then, never on a draw
-        bindings.reload();
-        const b = bindingFor(bound(), input.key);
-
-        if (b && !chosen) list.message = `${b.label}: no PR selected`;
-        else if (b && chosen && b.prompt !== undefined) prompting = { text: "", binding: b.key, label: b.prompt };
-        else if (b && chosen) runBound(b.key, focus, chosen);
+      } else if (action === undefined) {
+        // a key the pane does not bind may be a binding: one runs at a time, beside a refresh, and a prompt keeps its PR
+        showStep(focus, keys.press(input.key, chosen ? prRow(focus, chosen) : undefined));
       }
     }
 
