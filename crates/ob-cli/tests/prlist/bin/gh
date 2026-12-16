@@ -1,0 +1,47 @@
+#!/bin/sh
+# Fake gh: answers by the kind of call; FAKE_GH=<kind>-fail makes that kind fail as GitHub does on a bad gateway.
+replies="$(dirname "$0")/../replies"
+case "$1 $2" in
+"api user")
+  [ "$FAKE_GH" = "user-fail" ] && { echo "HTTP 401: Bad credentials" >&2; exit 1; }
+  echo tester
+  ;;
+"api graphql")
+  kind=reviews
+  probe=
+  q=
+  for a in "$@"; do
+    case "$a" in
+      ids\[\]=*) kind=details ;;
+      m=*) kind=search ;;
+      q=*) q="${a#q=}" ;;
+      query=*"first:100){nodes{...on PullRequest{url updatedAt"*) probe=1 ;;
+    esac
+  done
+  if [ -n "$probe" ]; then
+    case "$q" in
+      *review-requested*) kind=reviews-probe ;;
+      *) kind=prs-probe ;;
+    esac
+  fi
+  case "$FAKE_GH" in
+    "$kind-fail" | "probe-fail" ) case "$kind" in *probe) fail=1 ;; esac ;;
+  esac
+  [ "$FAKE_GH" = "$kind-fail" ] && fail=1
+  if [ -n "$fail" ]; then
+    printf 'HTTP 502: Bad Gateway\nsecond line\n' >&2
+    exit 1
+  fi
+  case "$kind" in
+    details) cat "$replies/prs-details.json" ;;
+    search) cat "$replies/prs-search.json" ;;
+    prs-probe) cat "$replies/prs-probe.json" ;;
+    reviews-probe) cat "$replies/reviews-probe.json" ;;
+    reviews) cat "$replies/reviews-search.json" ;;
+  esac
+  ;;
+*)
+  echo "fake gh: unexpected: $*" >&2
+  exit 2
+  ;;
+esac

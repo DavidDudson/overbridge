@@ -244,6 +244,23 @@ fn row(ws: &str, c: &Cand<'_>, acc: &Acc, item: Option<&str>) -> Map<String, Val
     m
 }
 
+/// One workspace's `prRows`, every PR in the order of its links.
+pub(crate) fn pr_rows(
+    ws: &str,
+    records: &[&Record],
+    links: &Value,
+    prices: Option<&Prices>,
+) -> Vec<Value> {
+    let mut out = Vec::new();
+    ws_rows(ws, records, links, prices, None, &mut out);
+    out
+}
+
+/// `cycleRow` of one workspace's links.
+pub(crate) fn cycle(links: &Value) -> Option<Map<String, Value>> {
+    cycle_row(links).map(|(m, _)| m)
+}
+
 /// `prRows` of every workspace, kept when the PR was touched in the window (`since`; 0 is all time), as a JSON array.
 #[must_use]
 pub fn rows(linked: &[Linked<'_>], prices: Option<&Prices>, since: f64) -> Value {

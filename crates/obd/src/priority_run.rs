@@ -4,10 +4,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_proc::Procs;
 use ob_proc::model::EnvProc;
+use ob_spawn::wait_within;
 use rustix::process::{Pid, setpriority_process};
 use serde_json::Value;
 use tokio::runtime::Handle;
@@ -43,7 +44,7 @@ pub fn renice_threads(procs: &Procs, nice: i32, pids: &[u32]) {
 }
 
 /// Run `cmd` with no stdio and kill it after `CALL_LIMIT`.
-fn run_bounded(rt: &Handle, program: &str, args: &[String]) {
+fn run_bounded(program: &str, args: &[String]) {
     let spawned = Command::new(program)
         .args(args)
         .stdin(Stdio::null())
@@ -58,21 +59,8 @@ fn run_bounded(rt: &Handle, program: &str, args: &[String]) {
         }
     };
     crate::job_record::count_child();
-    let end = Instant::now() + CALL_LIMIT;
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => return,
-            Ok(None) if Instant::now() < end => {
-                rt.block_on(tokio::time::sleep(Duration::from_millis(20)));
-            }
-            Ok(None) | Err(_) => break,
-        }
-    }
-    if let Err(e) = child.kill() {
-        tracing::debug!(program, error = %e, "could not stop");
-    }
-    if let Err(e) = child.wait() {
-        tracing::debug!(program, error = %e, "could not reap");
+    if wait_within(&mut child, CALL_LIMIT).is_none() {
+        tracing::debug!(program, "stopped: over the call limit or unreadable");
     }
 }
 
@@ -252,7 +240,6 @@ impl PriorityEffects for SystemPriority {
     fn background(&mut self, pid: u32, on: bool) {
         let flag = if on { "-b" } else { "-B" };
         run_bounded(
-            &self.rt,
             "taskpolicy",
             &[flag.to_owned(), "-p".to_owned(), pid.to_string()],
         );

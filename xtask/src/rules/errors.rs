@@ -1,8 +1,8 @@
 //! Error-shape rules: `panic-allow`, `stringly-error`, `anyhow-in-lib` and `assert-in-src`.
 //!
-//! Each rule reports one finding per site in non-test code. The sites of a crate are compared with its row in
-//! `arch/error-budget.toml`; a crate over its budget gets a summary at its manifest plus every site. The counts
-//! may go down, never up without editing the budget in the same reviewed diff.
+//! Each rule finds sites in non-test code. A crate's count is a ceiling in `arch/arch.toml` (`[panic-allow]`,
+//! `[stringly-error]`, `[anyhow-in-lib]`, `[assert-in-src]`), checked by `ratchet::check`: over it is a finding, and a
+//! ceiling above the real count is a finding too, so the numbers only go down.
 
 use std::collections::BTreeSet;
 
@@ -14,28 +14,88 @@ use syn::{
 };
 
 use crate::Violation;
-use crate::config::ErrorBudget;
+use crate::config::{ArchConfig, Ceilings};
 use crate::source::{SourceFile, is_cfg_test, line_of};
 
 /// Rule id: an `allow` or `expect` of a panic-family lint outside tests.
-pub const PANIC_ALLOW: &str = "panic-allow";
+const PANIC_ALLOW: &str = "panic-allow";
 /// Rule id: a function returning `Result<_, String>`, `Result<_, &str>` or `Result<_, Box<dyn Error>>`.
-pub const STRINGLY_ERROR: &str = "stringly-error";
+const STRINGLY_ERROR: &str = "stringly-error";
 /// Rule id: `anyhow` outside a binary's `main.rs`.
-pub const ANYHOW_IN_LIB: &str = "anyhow-in-lib";
+const ANYHOW_IN_LIB: &str = "anyhow-in-lib";
 /// Rule id: a runtime `assert!`-family macro outside tests.
-pub const ASSERT_IN_SRC: &str = "assert-in-src";
+const ASSERT_IN_SRC: &str = "assert-in-src";
 
-/// One source rule: its id and the check over one parsed file.
-pub type SiteRule = (&'static str, fn(&SourceFile) -> Vec<Violation>);
+/// One rule family: the site finder and the `ratchet::check` wording and ceilings for its counts.
+#[derive(Debug, Clone, Copy)]
+pub struct Family {
+    /// Rule id of a crate over its ceiling.
+    pub rule: &'static str,
+    /// Rule id of a ceiling above the real count.
+    pub stale: &'static str,
+    /// What is counted, in a sentence.
+    pub what: &'static str,
+    /// The `arch/arch.toml` table that holds the ceilings.
+    pub table: &'static str,
+    /// Finds the sites in one parsed file.
+    pub check: fn(&SourceFile) -> Vec<Violation>,
+    /// The family's ceilings in the parsed config.
+    pub ceilings: fn(&ArchConfig) -> &Ceilings,
+}
 
-/// Every rule of this module, in the order they are reported.
-pub const RULES: [SiteRule; 4] = [
-    (PANIC_ALLOW, panic_allow),
-    (STRINGLY_ERROR, stringly_error),
-    (ANYHOW_IN_LIB, anyhow_in_lib),
-    (ASSERT_IN_SRC, assert_in_src),
+/// Every family of this module, in the order they are reported.
+pub const FAMILIES: [Family; 4] = [
+    Family {
+        rule: PANIC_ALLOW,
+        stale: "panic-allow-stale",
+        what: "panic-lint escapes",
+        table: "panic-allow.crates",
+        check: panic_allow,
+        ceilings: |c| &c.panic_allow,
+    },
+    Family {
+        rule: STRINGLY_ERROR,
+        stale: "stringly-error-stale",
+        what: "functions with a string or boxed error",
+        table: "stringly-error.crates",
+        check: stringly_error,
+        ceilings: |c| &c.stringly_error,
+    },
+    Family {
+        rule: ANYHOW_IN_LIB,
+        stale: "anyhow-in-lib-stale",
+        what: "anyhow uses outside main.rs",
+        table: "anyhow-in-lib.crates",
+        check: anyhow_in_lib,
+        ceilings: |c| &c.anyhow_in_lib,
+    },
+    Family {
+        rule: ASSERT_IN_SRC,
+        stale: "assert-in-src-stale",
+        what: "runtime asserts outside tests",
+        table: "assert-in-src.crates",
+        check: assert_in_src,
+        ceilings: |c| &c.assert_in_src,
+    },
 ];
+
+/// The first sites of a crate, appended to its over-ceiling finding.
+pub fn detail(sites: &[Violation]) -> String {
+    const SHOWN: usize = 8;
+    let mut out = String::from("; sites: ");
+    out.push_str(
+        &sites
+            .iter()
+            .take(SHOWN)
+            .map(|s| format!("{}:{}", s.path, s.line))
+            .collect::<Vec<_>>()
+            .join(", "),
+    );
+    if sites.len() > SHOWN {
+        out.push_str(", ...");
+    }
+    out
+}
 
 /// The clippy lints that ban a panic; escaping one in production code is what `panic-allow` counts.
 const PANIC_LINTS: [&str; 9] = [
@@ -102,33 +162,8 @@ fn is_binary_entry(path: &str) -> bool {
     path.ends_with("/main.rs") || path.contains("/src/bin/")
 }
 
-/// Findings of the crate `krate` for `rule` when they exceed its budget: a summary at `manifest` and each site.
-pub fn over_budget(
-    krate: &str,
-    manifest: &str,
-    rule: &'static str,
-    sites: Vec<Violation>,
-    budget: &ErrorBudget,
-) -> Vec<Violation> {
-    let allowed = budget.allowed(rule, krate);
-    if sites.len() <= allowed {
-        return Vec::new();
-    }
-    let mut out = vec![Violation::new(
-        manifest,
-        1,
-        rule,
-        format!(
-            "{krate} has {} {rule} sites, budget {allowed}; remove them, or raise the budget in arch/error-budget.toml in this diff",
-            sites.len()
-        ),
-    )];
-    out.extend(sites);
-    out
-}
-
 /// `#[allow]` or `#[expect]` of a panic-family lint in non-test code.
-pub fn panic_allow(file: &SourceFile) -> Vec<Violation> {
+fn panic_allow(file: &SourceFile) -> Vec<Violation> {
     struct Finder<'a>(&'a SourceFile, Vec<Violation>);
     impl<'ast> Visit<'ast> for Finder<'_> {
         fn visit_item_mod(&mut self, m: &'ast ItemMod) {
@@ -229,7 +264,7 @@ fn stringly_in(sig: &Signature) -> Option<&'static str> {
 }
 
 /// A function in non-test code whose error type is a string or a boxed `dyn Error`.
-pub fn stringly_error(file: &SourceFile) -> Vec<Violation> {
+fn stringly_error(file: &SourceFile) -> Vec<Violation> {
     struct Finder<'a>(&'a SourceFile, Vec<Violation>);
     impl Finder<'_> {
         fn check(&mut self, sig: &Signature) {
@@ -281,7 +316,7 @@ pub fn stringly_error(file: &SourceFile) -> Vec<Violation> {
 }
 
 /// `anyhow` in a file that is not a binary entry point.
-pub fn anyhow_in_lib(file: &SourceFile) -> Vec<Violation> {
+fn anyhow_in_lib(file: &SourceFile) -> Vec<Violation> {
     if is_binary_entry(&file.path) {
         return Vec::new();
     }
@@ -322,7 +357,7 @@ pub fn anyhow_in_lib(file: &SourceFile) -> Vec<Violation> {
 }
 
 /// `assert!`, `assert_eq!`, `debug_assert!` and friends outside tests; a `const { assert!(..) }` block is a compile-time check and passes.
-pub fn assert_in_src(file: &SourceFile) -> Vec<Violation> {
+fn assert_in_src(file: &SourceFile) -> Vec<Violation> {
     struct Finder<'a>(&'a SourceFile, Vec<Violation>);
     impl<'ast> Visit<'ast> for Finder<'_> {
         fn visit_item_mod(&mut self, m: &'ast ItemMod) {

@@ -3,12 +3,6 @@
 //! The file is shared with TypeScript, so a shape this does not read the way TypeScript does is
 //! [`Fail::Unsupported`] and the refresh is left to it.
 
-#![expect(
-    clippy::cast_precision_loss,
-    clippy::suboptimal_flops,
-    reason = "the file holds JavaScript numbers, and these reproduce their arithmetic"
-)]
-
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -18,6 +12,11 @@ use crate::worklist_board::Fail;
 
 /// Entries older than this are dropped on write: `KEEP_MS`.
 const KEEP_MS: i64 = 90 * 24 * 60 * 60_000;
+
+/// `n` as the JavaScript number the file holds: the nearest double, as a cast would give.
+fn js_number(n: i64) -> f64 {
+    n.to_string().parse().unwrap_or(f64::NAN)
+}
 
 static TEMP: AtomicU32 = AtomicU32::new(0);
 
@@ -68,17 +67,7 @@ impl Values {
             .and_then(|m| m.modified())
             .ok()
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| {
-                #[expect(
-                    clippy::cast_precision_loss,
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "mtimeMs is a double: this reproduces its arithmetic, then truncates"
-                )]
-                let ms = (d.as_secs() as f64 * 1000.0 + f64::from(d.subsec_nanos()) / 1e6).trunc()
-                    as u64;
-                ms.to_string()
-            });
+            .map(|d| d.as_millis().to_string());
 
         Ok(stamp.unwrap_or_else(|| "none".to_owned()))
     }
@@ -145,7 +134,7 @@ impl Values {
             }
             let at = e.get("at").and_then(Value::as_f64);
 
-            if at.is_some_and(|at| (now as f64) - at < KEEP_MS as f64) {
+            if at.is_some_and(|at| js_number(now) - at < js_number(KEEP_MS)) {
                 kept.insert(k, e);
             }
         }
@@ -175,7 +164,7 @@ impl Values {
 
 /// `isYoung`: not due, with a stamp ahead of now by more than the age not trusted.
 fn is_young(at: f64, now: i64, ttl_ms: i64) -> bool {
-    let (now, ttl) = (now as f64, ttl_ms as f64);
+    let (now, ttl) = (js_number(now), js_number(ttl_ms));
 
     at.is_finite() && now - at < ttl && at - now <= ttl
 }

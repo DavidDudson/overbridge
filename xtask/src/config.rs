@@ -1,4 +1,4 @@
-//! The data the rules compare the code against: `arch/arch.toml`, `arch/expect-budget.toml` and `arch/error-budget.toml`.
+//! The data the rules compare the code against: `arch/arch.toml` and `arch/expect-budget.toml`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,6 +17,72 @@ pub struct ArchConfig {
     /// methods. A ceiling may shrink; a trait without an entry may have five.
     #[serde(default, rename = "trait-size")]
     pub trait_size: BTreeMap<String, usize>,
+    /// What each layer number is for; every layer in `layers` needs a name, so a layer is an intent.
+    #[serde(default, rename = "layer-names")]
+    pub layer_names: BTreeMap<String, String>,
+    /// Workspace dependencies one crate may have.
+    #[serde(default, rename = "fan-out")]
+    pub fan_out: Ceilings,
+    /// Modules per crate that sit in an import cycle, ceilings only.
+    #[serde(default, rename = "module-cycles")]
+    pub module_cycles: Ceilings,
+    /// `pub` items per crate.
+    #[serde(default, rename = "pub-budget")]
+    pub pub_budget: Ceilings,
+    /// `pub mod` items per crate.
+    #[serde(default, rename = "pub-mod")]
+    pub pub_mod: Ceilings,
+    /// Line ceilings per file.
+    #[serde(default, rename = "file-lines")]
+    pub file_lines: FileLines,
+    /// `#[allow]` or `#[expect]` of a panic-family lint outside tests, per crate.
+    #[serde(default, rename = "panic-allow")]
+    pub panic_allow: Ceilings,
+    /// Functions returning `Result<_, String>`, `Result<_, &str>` or `Result<_, Box<dyn Error>>`, per crate.
+    #[serde(default, rename = "stringly-error")]
+    pub stringly_error: Ceilings,
+    /// `anyhow` uses outside a binary's `main.rs`, per crate.
+    #[serde(default, rename = "anyhow-in-lib")]
+    pub anyhow_in_lib: Ceilings,
+    /// Runtime `assert!`-family macros outside tests, per crate.
+    #[serde(default, rename = "assert-in-src")]
+    pub assert_in_src: Ceilings,
+}
+
+/// A per-crate ceiling table: a crate may hold up to `default` unless `crates` names it. A ceiling may
+/// go down, and one above the real count is itself a finding, so the numbers only shrink.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Default)]
+pub struct Ceilings {
+    /// Ceiling of a crate that has no entry.
+    #[serde(default)]
+    pub default: usize,
+    /// Ceiling per crate name.
+    #[serde(default)]
+    pub crates: BTreeMap<String, usize>,
+}
+
+/// The `[file-lines]` table.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct FileLines {
+    /// Most lines a file may have.
+    #[serde(default = "default_max_lines")]
+    pub max: usize,
+    /// Ceilings of files that are already longer, keyed by repo-relative path.
+    #[serde(default)]
+    pub allow: BTreeMap<String, usize>,
+}
+
+impl Default for FileLines {
+    fn default() -> Self {
+        Self {
+            max: default_max_lines(),
+            allow: BTreeMap::new(),
+        }
+    }
+}
+
+const fn default_max_lines() -> usize {
+    1000
 }
 
 /// The `[core]` table.
@@ -34,31 +100,6 @@ pub struct CoreConfig {
 pub struct ExpectBudget {
     /// Allowed escapes per crate; a crate that is not listed has none.
     pub budget: BTreeMap<String, usize>,
-}
-
-/// `arch/error-budget.toml`: how many sites of each error-shape rule a crate may hold. One table per rule id,
-/// one `crate = count` line per crate; a crate that is not listed has none.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct ErrorBudget {
-    /// Allowed sites per rule, then per crate.
-    #[serde(flatten)]
-    pub rules: BTreeMap<String, BTreeMap<String, usize>>,
-}
-
-impl ErrorBudget {
-    /// Parses `arch/error-budget.toml`.
-    pub fn parse(path: &str, text: &str) -> Result<Self, XtaskError> {
-        parse(path, text)
-    }
-
-    /// The sites `krate` may hold for `rule`.
-    pub fn allowed(&self, rule: &str, krate: &str) -> usize {
-        self.rules
-            .get(rule)
-            .and_then(|crates| crates.get(krate))
-            .copied()
-            .unwrap_or(0)
-    }
 }
 
 fn parse<T: for<'de> Deserialize<'de>>(path: &str, text: &str) -> Result<T, XtaskError> {

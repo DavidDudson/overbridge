@@ -1,15 +1,18 @@
 //! The shell: read the workspace from disk and `cargo metadata`, feed the rules.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde::Deserialize;
 
-use crate::config::{ArchConfig, ErrorBudget, ExpectBudget};
+use crate::config::{ArchConfig, ExpectBudget};
 use crate::rules::layers::CrateInfo;
-use crate::rules::{budget, constructors, errors, layers, manifest, primitives, shape};
+use crate::rules::ratchet::{self, Counted};
+use crate::rules::{
+    budget, constructors, errors, files, layers, manifest, modules, primitives, shape, visibility,
+};
 use crate::source::SourceFile;
 use crate::{Violation, XtaskError};
 
@@ -55,6 +58,10 @@ pub fn parse_metadata(json: &str, root: &Path) -> Result<Vec<CrateInfo>, XtaskEr
         })
         .collect();
     crates.sort_by(|a, b| a.name.cmp(&b.name));
+    for krate in &mut crates {
+        krate.deps.sort();
+        krate.deps.dedup();
+    }
     Ok(crates)
 }
 
@@ -123,79 +130,147 @@ fn metadata_json(root: &Path) -> Result<String, XtaskError> {
     }
 }
 
-/// Runs every rule over the workspace at `root`; the result is sorted by path and line.
-pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
+struct Scanned {
+    config: ArchConfig,
+    budgets: ExpectBudget,
+    template: String,
+    crates: Vec<CrateInfo>,
+    manifests: BTreeMap<String, String>,
+    dirs: BTreeMap<String, PathBuf>,
+    src: BTreeMap<String, Vec<SourceFile>>,
+    lines: Vec<(String, usize)>,
+    escapes: BTreeMap<String, usize>,
+    found: Vec<Violation>,
+}
+
+fn scan(root: &Path) -> Result<Scanned, XtaskError> {
     let config = ArchConfig::parse("arch/arch.toml", &read(&root.join("arch/arch.toml"))?)?;
     let budgets = ExpectBudget::parse(
         "arch/expect-budget.toml",
         &read(&root.join("arch/expect-budget.toml"))?,
     )?;
-    let error_budgets = ErrorBudget::parse(
-        "arch/error-budget.toml",
-        &read(&root.join("arch/error-budget.toml"))?,
-    )?;
     let template = read(&root.join("clippy.core.toml"))?;
     let crates = parse_metadata(&metadata_json(root)?, root)?;
-
-    let mut found = Vec::new();
-    let mut manifests = BTreeMap::new();
+    let mut scanned = Scanned {
+        config,
+        budgets,
+        template,
+        crates: Vec::new(),
+        manifests: BTreeMap::new(),
+        dirs: BTreeMap::new(),
+        src: BTreeMap::new(),
+        lines: Vec::new(),
+        escapes: BTreeMap::new(),
+        found: Vec::new(),
+    };
     for krate in &crates {
         let dir = root
             .join(&krate.manifest)
             .parent()
             .map_or_default(Path::to_path_buf);
         let text = read(&root.join(&krate.manifest))?;
-        found.extend(manifest::lints_workspace(&krate.manifest, &text));
-        found.extend(manifest::machete_comments(&krate.manifest, &text));
-        manifests.insert(krate.name.clone(), text);
+        scanned
+            .found
+            .extend(manifest::lints_workspace(&krate.manifest, &text));
+        scanned
+            .found
+            .extend(manifest::machete_comments(&krate.manifest, &text));
+        scanned.manifests.insert(krate.name.clone(), text);
 
-        let core = config.core.crates.contains(&krate.name);
-        let src = parse_all(root, &dir.join("src"), &mut found)?;
+        let src = parse_all(root, &dir.join("src"), &mut scanned.found)?;
         let mut escapes: usize = src.iter().map(budget::count).sum();
+        scanned
+            .lines
+            .extend(src.iter().map(|f| (f.path.clone(), f.line_count())));
         for extra in ["tests", "examples", "benches"] {
-            escapes += parse_all(root, &dir.join(extra), &mut found)?
-                .iter()
-                .map(budget::count)
-                .sum::<usize>();
+            let more = parse_all(root, &dir.join(extra), &mut scanned.found)?;
+            escapes += more.iter().map(budget::count).sum::<usize>();
+            scanned
+                .lines
+                .extend(more.iter().map(|f| (f.path.clone(), f.line_count())));
         }
+        scanned.escapes.insert(krate.name.clone(), escapes);
+        scanned.src.insert(krate.name.clone(), src);
+        scanned.dirs.insert(krate.name.clone(), dir);
+    }
+    scanned.crates = crates;
+    Ok(scanned)
+}
+
+fn src_dir(root: &Path, scanned: &Scanned, krate: &str) -> String {
+    scanned
+        .dirs
+        .get(krate)
+        .map_or_else(String::new, |d| relative(root, &d.join("src")))
+}
+
+fn cycle_groups(root: &Path, scanned: &Scanned, krate: &str) -> Vec<Vec<String>> {
+    let files = scanned.src.get(krate).map_or(&[][..], Vec::as_slice);
+    modules::cycles(&modules::graph(&src_dir(root, scanned, krate), files))
+}
+
+/// Runs every rule over the workspace at `root`; the result is sorted by path and line.
+pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
+    let mut scanned = scan(root)?;
+    let mut found = std::mem::take(&mut scanned.found);
+    let mut cycle_counts = Vec::new();
+    let mut surfaces = Vec::new();
+    let mut sizes = BTreeMap::new();
+    let mut error_sites: Vec<Vec<(&CrateInfo, Vec<Violation>)>> =
+        errors::FAMILIES.iter().map(|_| Vec::new()).collect();
+    let groups: Vec<Vec<Vec<String>>> = scanned
+        .crates
+        .iter()
+        .map(|k| cycle_groups(root, &scanned, &k.name))
+        .collect();
+    for (krate, groups) in scanned.crates.iter().zip(&groups) {
+        let empty = Vec::new();
+        let src = scanned.src.get(&krate.name).unwrap_or(&empty);
         found.extend(budget::check(
             &krate.name,
             &krate.manifest,
-            escapes,
-            &budgets,
+            scanned.escapes.get(&krate.name).copied().unwrap_or(0),
+            &scanned.budgets,
         ));
-
-        let test_only = errors::test_only_modules(&src);
-        for (rule, check) in errors::RULES {
+        let test_only = errors::test_only_modules(src);
+        for (slot, family) in error_sites.iter_mut().zip(errors::FAMILIES) {
             let sites = src
                 .iter()
                 .filter(|f| !errors::is_test_file(&f.path, &test_only))
-                .flat_map(check)
+                .flat_map(family.check)
                 .collect();
-            found.extend(errors::over_budget(
+            slot.push((krate, sites));
+        }
+        found.extend(shape::deref_newtype(src));
+        for file in src {
+            found.extend(shape::trait_size(
+                file,
                 &krate.name,
-                &krate.manifest,
-                rule,
-                sites,
-                &error_budgets,
+                &scanned.config.trait_size,
             ));
         }
-
-        found.extend(shape::deref_newtype(&src));
-        for file in &src {
-            found.extend(shape::trait_size(file, &krate.name, &config.trait_size));
-        }
-        if core {
-            let clippy = dir.join("clippy.toml");
+        sizes.extend(shape::trait_sizes(src, &krate.name));
+        cycle_counts.push(modules::counted(&krate.name, &krate.manifest, groups));
+        let surface: Vec<_> = src.iter().map(visibility::surface).collect();
+        surfaces.push((
+            krate,
+            surface.iter().map(|s| s.items.len()).sum::<usize>(),
+            surface.iter().map(|s| s.modules).sum::<usize>(),
+        ));
+        if scanned.config.core.crates.contains(&krate.name) {
+            let clippy = scanned
+                .dirs
+                .get(&krate.name)
+                .map_or_else(|| PathBuf::from("clippy.toml"), |d| d.join("clippy.toml"));
             let actual = fs::read_to_string(&clippy).ok();
             found.extend(manifest::core_clippy(
                 &relative(root, &clippy),
-                &template,
+                &scanned.template,
                 actual.as_deref(),
             ));
-            found.extend(constructors::check(&src));
-            for file in &src {
-                if !config.core.raw_ok.contains(&krate.name) {
+            found.extend(constructors::check(src));
+            for file in src {
+                if !scanned.config.core.raw_ok.contains(&krate.name) {
                     found.extend(primitives::check(file));
                 }
                 found.extend(shape::mut_self(file));
@@ -203,7 +278,96 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
             }
         }
     }
-    found.extend(layers::check(&crates, &config, &manifests));
+    found.extend(shape::trait_ceilings_stale(
+        &sizes,
+        &scanned.config.trait_size,
+    ));
+    found.extend(modules::check(&cycle_counts, &scanned.config.module_cycles));
+    for (family, per_crate) in errors::FAMILIES.iter().zip(&error_sites) {
+        let counted: Vec<Counted<'_>> = per_crate
+            .iter()
+            .map(|(krate, sites)| Counted {
+                krate: &krate.name,
+                manifest: &krate.manifest,
+                actual: sites.len(),
+                detail: errors::detail(sites),
+            })
+            .collect();
+        found.extend(ratchet::check(
+            (family.rule, family.stale),
+            family.what,
+            family.table,
+            &counted,
+            (family.ceilings)(&scanned.config),
+        ));
+    }
+    let counted = |pick: fn(&(&CrateInfo, usize, usize)) -> usize| -> Vec<Counted<'_>> {
+        surfaces
+            .iter()
+            .map(|s| Counted {
+                krate: &s.0.name,
+                manifest: &s.0.manifest,
+                actual: pick(s),
+                detail: String::new(),
+            })
+            .collect()
+    };
+    found.extend(visibility::check_items(
+        &counted(|s| s.1),
+        &scanned.config.pub_budget,
+    ));
+    found.extend(visibility::check_mods(
+        &counted(|s| s.2),
+        &scanned.config.pub_mod,
+    ));
+    found.extend(files::check(&scanned.lines, &scanned.config.file_lines));
+    found.extend(layers::check(
+        &scanned.crates,
+        &scanned.config,
+        &scanned.manifests,
+    ));
+    found.extend(layers::fan_out(&scanned.crates, &scanned.config));
     found.sort();
     Ok(found)
+}
+
+/// The numbers behind the ceilings, for `cargo xtask arch --report`: every cycle group, the `pub` items no
+/// other crate names, and the files over 600 lines. Informational; nothing here fails the build.
+pub fn report(root: &Path) -> Result<Vec<String>, XtaskError> {
+    let scanned = scan(root)?;
+    let mut idents: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    for (name, files) in &scanned.src {
+        let set = idents.entry(name).or_default();
+        for file in files {
+            set.extend(visibility::idents(file));
+        }
+    }
+    let mut out = Vec::new();
+    for krate in &scanned.crates {
+        for group in cycle_groups(root, &scanned, &krate.name) {
+            out.push(format!("cycle {}: {}", krate.name, group.join(" <-> ")));
+        }
+    }
+    for krate in &scanned.crates {
+        let names: Vec<String> = scanned.src.get(&krate.name).map_or_else(Vec::new, |fs| {
+            fs.iter()
+                .flat_map(|f| visibility::surface(f).items)
+                .collect()
+        });
+        let elsewhere: BTreeSet<String> = idents
+            .iter()
+            .filter(|(n, _)| **n != krate.name)
+            .flat_map(|(_, s)| s.iter().cloned())
+            .collect();
+        out.push(format!(
+            "pub {}: {} items, {} not named by another crate",
+            krate.name,
+            names.len(),
+            visibility::unused_outside(&names, &elsewhere)
+        ));
+    }
+    for (path, lines) in files::longest(&scanned.lines, 600) {
+        out.push(format!("lines {path}: {lines}"));
+    }
+    Ok(out)
 }

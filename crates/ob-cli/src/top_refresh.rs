@@ -42,7 +42,11 @@ fn refresh(env: &Env, args: &[&str]) -> Option<()> {
     let ws = workspace(env, args)?;
     let claims = claims_of(env, &ws)?;
     let old = old_cache(&env.meta().join("top").join(format!("{ws}.json")))?;
-    let class = workspace_class(env, &ws, &claims)?;
+    let class = if claims.is_empty() {
+        None
+    } else {
+        Some(workspace_class(env, &ws, &claims)?)
+    };
     let claimed: Vec<(String, Json)> = claims
         .iter()
         .filter_map(|c| match c.branch.as_deref() {
@@ -166,12 +170,9 @@ fn old_cache(file: &Path) -> Option<Old> {
     })
 }
 
-/// The highest class of the claims, as `workspaceClass` finds it; Some(None) for a workspace with no claim; None when a
-/// repo's config needs more than this reads.
-fn workspace_class(env: &Env, ws: &str, claims: &[Claim]) -> Option<Option<Class>> {
-    if claims.is_empty() {
-        return Some(None);
-    }
+/// The highest class of a workspace's claims, as `workspaceClass` finds it; None when a repo's config needs more than this
+/// reads, or there is no claim.
+fn workspace_class(env: &Env, ws: &str, claims: &[Claim]) -> Option<Class> {
     let layers = load_root_layers(&env.root.join("config.yml")).ok()?;
 
     if layers
@@ -194,7 +195,7 @@ fn workspace_class(env: &Env, ws: &str, claims: &[Claim]) -> Option<Option<Class
         }
     }
 
-    Some(best)
+    best
 }
 
 /// One claim's class from its resolved config: the repo's `priority`, else the default class.
@@ -262,7 +263,7 @@ fn write_atomic(file: &Path, text: &str) -> Option<()> {
     let tmp = std::path::PathBuf::from(tmp);
 
     if std::fs::write(&tmp, text).is_err() || std::fs::rename(&tmp, file).is_err() {
-        std::fs::remove_file(&tmp).ok();
+        drop(std::fs::remove_file(&tmp));
 
         return None;
     }
@@ -271,10 +272,6 @@ fn write_atomic(file: &Path, text: &str) -> Option<()> {
 }
 
 #[cfg(test)]
-#[expect(
-    clippy::unwrap_used,
-    reason = "test helpers: a failure should abort the test with the error"
-)]
 mod tests {
     use super::*;
     use crate::git::GitCli;

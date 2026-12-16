@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use xtask::config::{ArchConfig, ErrorBudget, ExpectBudget};
+use xtask::config::{ArchConfig, ExpectBudget};
 use xtask::rules::layers::{self, CrateInfo};
+use xtask::rules::ratchet::{self, Counted};
 use xtask::rules::{budget, constructors, errors, manifest, primitives, shape};
 use xtask::source::SourceFile;
 use xtask::workspace::parse_metadata;
@@ -171,11 +172,16 @@ fn expect_budget() -> Result<(), String> {
 fn error_shape_rules() -> Result<(), String> {
     let ok = source("ok/errors.rs")?;
     let bad = source("bad/errors.rs")?;
-    for (rule, check) in errors::RULES {
-        assert_eq!(show(check(&ok)), Vec::<String>::new(), "{rule} ok fixture");
+    for family in errors::FAMILIES {
+        assert_eq!(
+            show((family.check)(&ok)),
+            Vec::<String>::new(),
+            "{} ok fixture",
+            family.rule
+        );
     }
     assert_eq!(
-        show(errors::panic_allow(&bad)),
+        show((errors::FAMILIES[0].check)(&bad)),
         [
             "bad/errors.rs:1 panic-allow clippy::indexing_slicing escape in non-test code; return a typed error or restructure instead",
             "bad/errors.rs:21 panic-allow clippy::unwrap_used escape in non-test code; return a typed error or restructure instead",
@@ -183,7 +189,7 @@ fn error_shape_rules() -> Result<(), String> {
         "panic-allow bad"
     );
     assert_eq!(
-        show(errors::stringly_error(&bad)),
+        show((errors::FAMILIES[1].check)(&bad)),
         [
             "bad/errors.rs:5 stringly-error read returns Result<_, String>; return a thiserror enum from the crate's error.rs",
             "bad/errors.rs:10 stringly-error boxed returns Result<_, Box<dyn Error>>; return a thiserror enum from the crate's error.rs",
@@ -192,7 +198,7 @@ fn error_shape_rules() -> Result<(), String> {
         "stringly-error bad"
     );
     assert_eq!(
-        show(errors::anyhow_in_lib(&bad)),
+        show((errors::FAMILIES[2].check)(&bad)),
         [
             "bad/errors.rs:3 anyhow-in-lib anyhow outside a binary's main.rs; use the crate's thiserror enum",
             "bad/errors.rs:22 anyhow-in-lib anyhow outside a binary's main.rs; use the crate's thiserror enum",
@@ -200,7 +206,7 @@ fn error_shape_rules() -> Result<(), String> {
         "anyhow-in-lib bad"
     );
     assert_eq!(
-        show(errors::assert_in_src(&bad)),
+        show((errors::FAMILIES[3].check)(&bad)),
         [
             "bad/errors.rs:6 assert-in-src assert! outside tests panics at runtime; return a typed error, or use const { assert!(..) } for a compile-time check"
         ],
@@ -209,7 +215,7 @@ fn error_shape_rules() -> Result<(), String> {
     let main = SourceFile::parse("demo/src/main.rs", "use anyhow::Result;\nfn main() -> Result<()> { Ok(()) }\n")
         .map_err(|v| v.to_string())?;
     assert_eq!(
-        show(errors::anyhow_in_lib(&main)),
+        show((errors::FAMILIES[2].check)(&main)),
         Vec::<String>::new(),
         "a main.rs may use anyhow"
     );
@@ -217,33 +223,46 @@ fn error_shape_rules() -> Result<(), String> {
 }
 
 #[test]
-fn error_budget_ratchets() -> Result<(), String> {
-    let budget = ErrorBudget::parse(
-        "arch/error-budget.toml",
-        "[stringly-error]\ndemo = 3\n[anyhow-in-lib]\nother = 1\n",
+fn error_ceilings_ratchet() -> Result<(), String> {
+    let config = ArchConfig::parse(
+        "arch/arch.toml",
+        "[layers]\n[core]\ncrates = []\n[stringly-error]\ndefault = 0\n[stringly-error.crates]\ndemo = 3\n",
     )
     .map_err(|e| e.to_string())?;
-    assert_eq!(budget.allowed("stringly-error", "demo"), 3, "listed");
-    assert_eq!(budget.allowed("stringly-error", "other"), 0, "unlisted crate");
-    assert_eq!(budget.allowed("assert-in-src", "demo"), 0, "unlisted rule");
-
-    let sites = errors::stringly_error(&source("bad/errors.rs")?);
+    let sites = (errors::FAMILIES[1].check)(&source("bad/errors.rs")?);
+    let counted = |n: usize| {
+        [Counted {
+            krate: "demo",
+            manifest: "demo/Cargo.toml",
+            actual: n,
+            detail: errors::detail(&sites[..n.min(sites.len())]),
+        }]
+    };
+    let family = errors::FAMILIES[1];
+    let run = |n: usize, ceilings: &xtask::config::Ceilings| {
+        show(ratchet::check(
+            (family.rule, family.stale),
+            family.what,
+            family.table,
+            &counted(n),
+            ceilings,
+        ))
+    };
+    let ceilings = (family.ceilings)(&config);
+    assert_eq!(run(3, ceilings), Vec::<String>::new(), "at the ceiling passes");
     assert_eq!(
-        show(errors::over_budget("demo", "demo/Cargo.toml", errors::STRINGLY_ERROR, sites.clone(), &budget)),
-        Vec::<String>::new(),
-        "at budget passes"
-    );
-    let tight = ErrorBudget::parse("arch/error-budget.toml", "[stringly-error]\ndemo = 2\n")
-        .map_err(|e| e.to_string())?;
-    assert_eq!(
-        show(errors::over_budget("demo", "demo/Cargo.toml", errors::STRINGLY_ERROR, sites, &tight)),
+        run(4, ceilings),
         [
-            "demo/Cargo.toml:1 stringly-error demo has 3 stringly-error sites, budget 2; remove them, or raise the budget in arch/error-budget.toml in this diff",
-            "bad/errors.rs:5 stringly-error read returns Result<_, String>; return a thiserror enum from the crate's error.rs",
-            "bad/errors.rs:10 stringly-error boxed returns Result<_, Box<dyn Error>>; return a thiserror enum from the crate's error.rs",
-            "bad/errors.rs:15 stringly-error probe returns Result<_, &str>; return a thiserror enum from the crate's error.rs",
+            "demo/Cargo.toml:1 stringly-error demo has 4 functions with a string or boxed error, ceiling 3; reduce it, or raise [stringly-error.crates] in arch/arch.toml in this diff; sites: bad/errors.rs:5, bad/errors.rs:10, bad/errors.rs:15"
         ],
-        "over budget lists the summary then every site"
+        "over the ceiling"
+    );
+    assert_eq!(
+        run(2, ceilings),
+        [
+            "arch/arch.toml:1 stringly-error-stale [stringly-error.crates] gives demo 3 functions with a string or boxed error but it has 2; lower the ceiling to 2"
+        ],
+        "a loose ceiling is stale"
     );
     Ok(())
 }
@@ -368,6 +387,7 @@ fn layers_point_downward() -> Result<(), String> {
             "a/Cargo.toml:2 layer-edge a (layer 0) depends on b (layer 0); edges go to lower layers only",
             "c/Cargo.toml:1 layer-unmapped c is not in arch/arch.toml [layers]",
             "arch/arch.toml:1 layer-stale z is in [layers] but not in the workspace",
+            "arch/arch.toml:1 layer-unnamed layer 3 has no name in [layer-names]; say what it is for",
         ],
         "bad"
     );
