@@ -10,17 +10,22 @@ import {
   type DecorRecord,
   groupOrder,
   inputKey,
-  isDue,
   MAX_BADGE_COLS,
   MAX_BADGES,
   MIN_RUN_GAP_MS,
   nextGrouping,
   nextSidebarSort,
   NO_GROUP,
+  MAX_ERROR_COLS,
+  MAX_GROUP_COLS,
+  offeredGrouping,
   offeredSort,
   parseDecoratorOutput,
   parseInputFile,
   parseRecord,
+  parseRefresh,
+  parseStarted,
+  runDue,
   sidebarSortLabel,
 } from "../src/decorators";
 import { type DecoratorSpec, rootLayersFrom } from "../src/project-config";
@@ -94,6 +99,22 @@ describe("record and input files", () => {
     expect(parseRecord([])).toBeUndefined();
   });
 
+  test("a record's error is a command's stderr: no control sequence reaches the footer, and it is cut to one short line", () => {
+    const raw = { key: "k", at: 5, rows: {}, error: "exited 1: \x1b]52;c;cHduZWQ=\x07bad \x1b[31mred\x1b[0m\rover" };
+    const error = parseRecord(raw)?.error ?? "";
+    expect(error).not.toMatch(/[\x00-\x1f\x7f]/);
+    expect(error).toStartWith("exited 1:");
+    expect(textWidth(parseRecord({ ...raw, error: "x".repeat(500) })?.error ?? "")).toBe(MAX_ERROR_COLS);
+    expect(parseRecord({ ...raw, error: "\x1b\x07\r" })).not.toHaveProperty("error");
+  });
+
+  test("a start and a refresh read back from their files, and anything else is none", () => {
+    expect(parseStarted({ key: "k", at: 5 })).toEqual({ key: "k", at: 5 });
+    expect(parseStarted({ key: "k" })).toBeUndefined();
+    expect(parseRefresh({ at: 9 })).toBe(9);
+    expect(parseRefresh({ at: "soon" })).toBeUndefined();
+  });
+
   test("the input file reads back as written, dropping rows without a name or title", () => {
     const given = input();
     const written: JsonValue = JSON.parse(JSON.stringify({ key: "k", input: { workspaces: [...given.workspaces, { name: "x" }] } }));
@@ -110,14 +131,26 @@ describe("when a decorator runs", () => {
     expect(inputKey(input({ title: "ENG-1: renamed" }))).not.toBe(base);
   });
 
-  test("never ran, asked to, input changed or rows old: due; never twice within the gap", () => {
-    const record: DecorRecord = { key: "k", at: 100_000, rows: {} };
-    expect(isDue(undefined, "k", 0, 60_000)).toBe(true);
-    expect(isDue(record, "k", 100_000 + 59_000, 60_000)).toBe(false);
-    expect(isDue(record, "k", 100_000 + 60_000, 60_000)).toBe(true);
-    expect(isDue(record, "other", 100_000 + MIN_RUN_GAP_MS, 60_000)).toBe(true);
-    expect(isDue(record, "other", 100_000 + MIN_RUN_GAP_MS - 1, 60_000)).toBe(false);
-    expect(isDue({ ...record, at: 0 }, "k", 100_000, 60_000)).toBe(true);
+  test("never started, input changed or the start is old: due; never twice within the gap", () => {
+    const last = { key: "k", at: 100_000 };
+    expect(runDue(undefined, "k", 0, 60_000)).toBe(true);
+    expect(runDue(last, "k", 100_000 + 59_000, 60_000)).toBe(false);
+    expect(runDue(last, "k", 100_000 + 60_000, 60_000)).toBe(true);
+    expect(runDue(last, "other", 100_000 + MIN_RUN_GAP_MS, 60_000)).toBe(true);
+    expect(runDue(last, "other", 100_000 + MIN_RUN_GAP_MS - 1, 60_000)).toBe(false);
+  });
+
+  test("a refresh asked for at or after the last start makes it due, after the gap; one asked before it does not", () => {
+    const last = { key: "k", at: 100_000 };
+    expect(runDue(last, "k", 100_000 + MIN_RUN_GAP_MS, 60_000, 100_000 + 1)).toBe(true);
+    expect(runDue(last, "k", 100_000 + 1_000, 60_000, 100_000 + 500)).toBe(false);
+    expect(runDue(last, "k", 100_000 + MIN_RUN_GAP_MS, 60_000, 99_000)).toBe(false);
+  });
+
+  test("a start stamped ahead of now (the clock stepped back) counts as long ago, so a changed input does not wait for the clock", () => {
+    const ahead = { key: "k", at: 100_000 + 3_600_000 };
+    expect(runDue(ahead, "other", 100_000, 60_000)).toBe(true);
+    expect(runDue(ahead, "k", 100_000, 60_000)).toBe(true);
   });
 });
 
@@ -141,12 +174,14 @@ describe("decorOf and decorError", () => {
 });
 
 describe("sorts and groups", () => {
-  test("s cycles the built-in modes, then one per decorator that gave a sort; a sort no longer offered falls back", () => {
+  test("s cycles the built-in modes, then one per decorator that gave a sort; a sort whose decorator is removed falls back", () => {
     expect(nextSidebarSort("age", ["oli"])).toBe("decor:oli");
     expect(nextSidebarSort("decor:oli", ["oli"])).toBe("alpha");
     expect(nextSidebarSort("age", [])).toBe("alpha");
     expect(offeredSort("decor:gone", ["oli"])).toBe("alpha");
     expect(offeredSort("status", [])).toBe("status");
+    // configured but gave no sort this run (a fetch that failed quietly): the view stays
+    expect(offeredSort("decor:oli", ["oli"])).toBe("decor:oli");
     expect(sidebarSortLabel("decor:oli")).toBe("by oli");
     expect(sidebarSortLabel("age")).toBe("by age");
   });
@@ -163,6 +198,23 @@ describe("sorts and groups", () => {
     expect(nextGrouping("b", ["a", "b"])).toBeUndefined();
     expect(nextGrouping(undefined, [])).toBeUndefined();
     expect(groupOrder(["MINE", "REVIEWING", "SIDE"], ["SIDE", "zz", "aa", NO_GROUP, "MINE"])).toEqual(["MINE", "REVIEWING", "SIDE", "aa", "zz", NO_GROUP]);
+  });
+
+  test("the config's groups are cleaned and cut as a printed group is, and each heads once", () => {
+    const long = "G".repeat(40);
+    const order = groupOrder(["MINE", " MINE ", "A\nB", long, "", NO_GROUP], [long.slice(0, MAX_GROUP_COLS - 1)]);
+    expect(order.filter((g) => g === "MINE")).toEqual(["MINE"]);
+    expect(order).toContain("A B");
+    expect(order.every((g) => textWidth(g) <= MAX_GROUP_COLS)).toBe(true);
+    expect(order).not.toContain("");
+    expect(order.at(-1)).toBe(NO_GROUP);
+    expect(order.filter((g) => g === NO_GROUP)).toHaveLength(1);
+  });
+
+  test("a group view stays while its decorator is configured, and goes back to the lanes once it is removed", () => {
+    expect(offeredGrouping("oli", ["oli", "x"])).toBe("oli");
+    expect(offeredGrouping("oli", ["x"])).toBeUndefined();
+    expect(offeredGrouping(undefined, ["oli"])).toBeUndefined();
   });
 
   test("only decorators that gave a sort or group to some card are offered, in config order", () => {

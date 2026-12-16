@@ -18,7 +18,7 @@ import { historyStore, redactCommand } from "./history";
 import { runAssertions } from "./assertion-run";
 import { checkChanged, DEFAULT_TARGETS, StepKind, type StepResult } from "./check-changed";
 import { CheckResult, checkKey, clearLocalFacts, recordCheckOutcome } from "./progress-facts";
-import { agentDirOf, canResume, chooseLayout } from "./layout";
+import { agentDirOf, canResume, chooseLayout, tmuxInclude } from "./layout";
 import { isOrchestrationTab, orchestrationRemoveMessage, ROOT_TAB, type OrchestrationTab } from "./orchestration";
 import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
@@ -738,7 +738,8 @@ export function up(fresh: boolean, mux: Mux = defaultMux()) {
   const names = workspaceNames();
   names.forEach(scaffold);
   const session = sessionName();
-  const choice = chooseLayout(names, selfCommand(), session);
+  // a root config that does not load stops `up` here with its own error, as `reapForUp` would just after
+  const choice = chooseLayout(names, selfCommand(), session, tmuxInclude(loadRootLayers().tmuxConf));
   const file = layoutPath();
   writeFileSync(file, choice.text);
   writeFileSync(tmuxConfPath(), choice.conf);
@@ -1633,7 +1634,9 @@ function failOnBindingConflicts(file: string, bindings: Bindings | undefined) {
 
 /**
  * Check a repo's config with the root config's layers, or the root `config.yml` alone when that is the
- * target. Either file may be missing, but not both. A binding on a key its pane already uses fails the check.
+ * target. Either file may be missing, but not both. A binding on a key its pane already uses fails the root config's own
+ * check. A repo's check only warns about it: the pane ignores that binding, and a key a later release adds must not stop
+ * every repo's check (which the dev-loop skills run) until the user moves their binding.
  */
 export function configCheck(arg?: string) {
   const { file, repo } = configTarget(arg);
@@ -1651,7 +1654,10 @@ export function configCheck(arg?: string) {
   if (!present.length) fail(`${file} does not exist`);
   const config = loadConfigFile(file, repo);
 
-  if (existsSync(rootFile)) failOnBindingConflicts(rootFile, loadRootLayers(rootFile).bindings);
+  if (existsSync(rootFile)) {
+    bindingConflicts(loadRootLayers(rootFile).bindings).forEach((line) => log(`warning: ${rootFile}: ${line}; the pane ignores this binding`));
+  }
+
   checkClassNames(config.checkQueue, config.checkQueue.classes).forEach((line) => log(`warning: ${line}; it falls back to the default class`));
 
   if (existsSync(file) && setsRootOnlyTimeout(parseYaml(readFileSync(file, "utf8"), file))) {

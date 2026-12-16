@@ -66,9 +66,10 @@ const BOUND_PANE = new Map<string, BindingPane>([
 /**
  * The groups to list for the tab `tab`: an orchestration tab's own pane first (with its sub-views), then the sidebar's keys,
  * then the other panes; a workspace tab has no pane, so the sidebar's keys lead. The root config's `bindings` follow the
- * keys of their pane, and the sidebar's get a group of their own. `groupKey` lists the decorator group key.
+ * keys of their pane, and the sidebar's get a group of their own. `groupKey` lists the decorator group key. `fault` is why a
+ * `bindings` block would not load (`BindingSource.fault`): it heads the bindings group, so a key that does nothing says why.
  */
-export function helpGroups(tab?: string, bindings?: Bindings, { groupKey = false }: { groupKey?: boolean } = {}): HelpGroup[] {
+export function helpGroups(tab?: string, bindings?: Bindings, { groupKey = false, fault }: { groupKey?: boolean; fault?: string } = {}): HelpGroup[] {
   const pane = tab === undefined ? undefined : orchestrationTab(tab)?.pane;
   const known = new Set(ORCHESTRATION_TABS.flatMap((t) => (t.pane ? [t.pane] : [])));
 
@@ -82,7 +83,7 @@ export function helpGroups(tab?: string, bindings?: Bindings, { groupKey = false
   const mine = all.filter((p) => p.pane === pane);
   const rest = all.filter((p) => p.pane !== pane);
 
-  const sidebarBound = bindingEntries(paneBindings(bindings, "sidebar"));
+  const sidebarBound = [...(fault ? [entry("!", fault)] : []), ...bindingEntries(paneBindings(bindings, "sidebar"))];
   const sidebar = sidebarBound.length ? [...sidebarGroups(groupKey), { title: "Bindings", entries: sidebarBound }] : sidebarGroups(groupKey);
 
   return [...mine, ...sidebar, ...rest].map(({ title, entries }) => ({ title, entries }));

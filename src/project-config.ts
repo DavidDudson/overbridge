@@ -2543,6 +2543,37 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
   return rootLayersFrom(existsSync(file) ? parseYaml(readFileSync(file, "utf8"), file) : undefined, file);
 }
 
+/** How long `cachedRootLayers` trusts its last read, so a caller in a loop or a poll never re-parses the file. */
+export const ROOT_LAYERS_CACHE_MS = 30_000;
+
+let rootLayersCache: { at: number; layers: RootLayers | undefined } | undefined;
+
+/**
+ * The root layers for readers that run often (the limits, the working hours, the decorators): read at most every
+ * `ROOT_LAYERS_CACHE_MS`, and again after the clock steps back. Undefined while the file does not load: each caller then
+ * falls back to its own default, since a broken root config is reported by the commands that need it.
+ */
+export function cachedRootLayers(now: number = Date.now()): RootLayers | undefined {
+  if (rootLayersCache === undefined || now - rootLayersCache.at > ROOT_LAYERS_CACHE_MS || now < rootLayersCache.at) {
+    let layers: RootLayers | undefined;
+
+    try {
+      layers = loadRootLayers();
+    } catch {
+      layers = undefined;
+    }
+
+    rootLayersCache = { at: now, layers };
+  }
+
+  return rootLayersCache.layers;
+}
+
+/** Forget the cached root layers (tests, and a caller that has just written the file). */
+export function resetRootLayersCache(): void {
+  rootLayersCache = undefined;
+}
+
 /** One binding at `here`: `{ label, run | send, prompt?, to? }`. Undefined when it is not usable (a problem is recorded for it). */
 function parseBinding(p: Problems, spec: JsonObject, here: string): Binding | undefined {
   p.unknownKeys(spec, BINDING_FIELDS, here);

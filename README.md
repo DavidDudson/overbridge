@@ -44,8 +44,11 @@ Multi-repo workspaces for parallel Claude Code sessions, laid out in tmux.
   reach Claude, and pane titles left alone. Its bindings are Alt+1…9, Alt+`,`, Alt+`.` and Alt+w, which run
   `overbridge go` and `overbridge next`, plus the leader chord (Ctrl+Space by default, `[keys] leader`, `off` to disable; see Keys).
   Since tmux starts with that file, `~/.tmux.conf` is not read. `tmux-conf` in the root `config.yml` names a file of your own
-  that the generated config sources last, so its lines can add bindings or override overbridge's. It is read when `overbridge up`
-  starts the tmux server (run `tmux source-file <file>` to apply an edit at once), and a missing file is no error:
+  that the generated config sources last, so its lines can add bindings or change overbridge's settings, except `base-index`:
+  the layout addresses tabs by number from 0, so overbridge sets it back to 0 after your file. The file is read when
+  `overbridge up` starts the tmux server; a server already running on the default socket ignores `-f`, and with it the
+  include. Run `tmux source-file <file>` to apply an edit at once. A missing file is no error. It is root-only because a tmux
+  line can run commands (`run-shell`):
 
   ```tmux
   # ~/.config/overbridge/tmux.conf
@@ -1063,7 +1066,7 @@ owners:               # under the repo's overbridge.yml, for every repo a GitHub
       lint: pnpm lint
 mods-dir: ~/.claude/mods   # where overbridge mods installs Claude Code mods (see Mods)
 bundled-mods: true         # false stops workspace Claudes loading the mods that ship with overbridge
-tmux-conf: ~/.config/overbridge/tmux.conf   # your own tmux lines, sourced last by the generated server config (see tmux)
+tmux-conf: ~/.config/overbridge/tmux.conf   # your own tmux lines, sourced last by the generated server config (see tmux); base-index stays 0
 review-env:           # a workspace per review request, feedback held (see Review environments)
   enabled: true
   max-active: 3
@@ -1212,8 +1215,8 @@ it adds to each one. Root-only, like `hooks` and `buttons`, since it runs withou
 
 ```yaml
 decorators:
-  - id: oli                      # unique: letters, digits, . _ -; names its sort and group view
-    run: overbridge decorate     # sh -c, in the root
+  - id: notes                    # unique: letters, digits, . _ -; names its sort and group view
+    run: my-notes decorate       # your own command: sh -c, in the root
     timeout-seconds: 10          # optional, default 10, at most 120
     refresh-seconds: 60          # optional, default 60: rerun at most this often while the input is unchanged
     groups: [MINE, REVIEWING, SIDE]   # optional: the order of its groups
@@ -1232,20 +1235,34 @@ shows. Its stdout is one JSON object of workspace name to `{ badges, sort, group
   one is dropped. Text goes on one line, cut to 32 columns.
 - **`sort`**: a number. `s` then also orders the cards by it, lowest first, within each lane; a card without one goes last.
 - **`group`**: a name. `b` then heads the cards by group instead of by lane: `groups` in its config order, then the other
-  names, then `other` for cards it gave none.
+  names, then `other` for cards it gave none. Group names, from the config or printed, go on one line, cut to 24 columns.
+
+A sort or group view stays while its decorator is configured, even after a run that gave no sort or groups (a fetch that
+failed quietly), and goes back to the built-in order or the lanes once the decorator is removed.
 
 A row or field that is not valid is left out. A run that fails, times out or prints something that is not a JSON
-object keeps the last good output and shows `decorator <id>: <why>` in the sidebar footer.
+object keeps the last good output and shows `decorator <id>: <why>` in the sidebar footer, as does a decorator that
+could not start (`could not start: <why>`).
 
 A sidebar that polls starts a decorator when it is due: it never ran, its input changed (workspaces, items, titles or
-claims; agent states and lanes reach it on its next `refresh-seconds`, since they change every turn), or `refresh-seconds`
-have passed, and never twice within 5 s. One sidebar takes the decorator's lock (`<meta>/decorators/<id>.lock`), writes the
-input and starts `overbridge decorators run <id>` detached and bounded, so no pane waits; the run writes
-`<meta>/decorators/<id>.json`, which every sidebar reads. With no `decorators`, nothing is read or run.
+claims; agent states and lanes reach it on its next `refresh-seconds`, since they change every turn), `refresh-seconds`
+have passed since its last start, or a refresh was asked for since. The start is stamped when the run is claimed, so a
+decorator never starts twice within 5 s, even when its run exits at once. Of every sidebar, and a run started by hand, one
+holds the decorator's lock (`<meta>/decorators/<id>.lock`) at a time; a lock whose run has died is taken over. The
+sidebar that takes it writes the input and starts `overbridge decorators run <id>` detached, so no pane waits. The run
+starts the command in a process group of its own, so `timeout-seconds` stops everything the command started; a process
+it leaves running in the background is not waited for. The run writes `<meta>/decorators/<id>.json`, which every sidebar
+reads. With no `decorators`, nothing is read or run.
 
-`overbridge decorators refresh [id]` asks for a run on the next poll, so an extension that changes what its decorator
-prints (a note, a priority) calls it to show the change at once. `overbridge decorators` lists each decorator's last run,
-rows and error.
+A sidebar starts decorators rather than the server because a decorator's input is the cards the sidebar gathered; of
+what a card shows, the server's readers lack only the lane. Running them from the server, as a button's `status` runs,
+is a possible follow-up.
+
+`overbridge decorators refresh [id]` asks for a run on the next poll; one asked for while a run is going runs once that
+run ends. So your own `overbridge-<name>` command (see [Extending](#extending)) that changes what its decorator prints,
+such as a note or a priority, calls it to show the change at once. `overbridge decorators` lists each decorator's last
+run, rows and error, and whether a refresh is waiting. `overbridge decorators run <id>` runs one by hand, unless another
+run holds its lock.
 
 ### Key bindings
 
@@ -1264,30 +1281,44 @@ bindings:
     C: { label: copy link, run: 'printf %s "$OVERBRIDGE_PR_URL" | pbcopy' }
 ```
 
-- **The key** is one printable character other than a space. `overbridge config check` and `overbridge config set` refuse a
-  key the pane already uses (a digit, a key of the shared table that the pane's views take, or one of the pane's own keys
-  such as the sidebar's `p` or `@prs`'s `m`), naming what uses it. A pane also skips such a binding, so its own keys
-  always win.
-- **`label`** (required) names the key in the pane's legend and in the `?` help panel. `overbridge keys` lists every binding.
+- **The key** is one printable character other than a space. A pane skips a binding on a key it already uses (a digit, a
+  key of the shared table that the pane's views take, or one of the pane's own keys such as the sidebar's `p` or `@prs`'s
+  `m`), so its own keys always win. `overbridge config check` of the root `config.yml` refuses such a binding, naming what
+  uses the key, and so does an `overbridge config set` that adds one. A repo's `config check` only warns about it, so a key
+  a later release takes never stops every repo's check before you move your binding.
+- **`label`** (required) names the key in the Tickets and Pull Requests legends and in the sidebar's `?` help panel, which
+  lists every pane's bindings (the sidebar has no legend of its own). `overbridge keys` lists every binding, and nothing
+  about bindings when there is no block.
 - **`run`** is a `sh -c` command, run in the overbridge root as a child of the pane, so the pane keeps drawing, and stopped
   after 30 seconds. The footer then says `<label>: done` or shows the first line of its error, and the pane re-reads what it
-  shows.
+  shows. The limit follows the command itself: a process it leaves in the background (`cmd &`) keeps running, and the pane
+  stops waiting for it once the command has exited.
 - **`send`** types its text into an agent pane and submits it, as if you had typed it: into `to` (an orchestration tab such
   as `@root`), else into the workspace the row stands for. The text may not start with `!`, which would run a shell command
-  outside the guard. An iceboxed workspace, or one with no agent pane in the session, is reported in the footer.
-- **`prompt`** opens a one-line prompt first, in the pane's footer (Esc cancels). Its text reaches `run` as
-  `$OVERBRIDGE_INPUT` and is appended to `send` after a space.
+  outside the guard. An iceboxed workspace, one with no agent pane in the session, and an agent that is asking you
+  something (a permission or a question, which the Enter would answer unseen) are reported in the footer instead.
+- **`prompt`** opens a one-line prompt first, in the pane's footer (Esc cancels). Its text, trimmed, reaches `run` as
+  `$OVERBRIDGE_INPUT` and is appended to `send` after a space; an empty answer does nothing. The prompt keeps the row it
+  was opened on, so a list that moves while you type never sends the text to another row (one that left the list is not
+  acted on). A paste with newlines is one answer, its lines joined by spaces: only an Enter that ends what you typed
+  submits, and nothing of a paste is read as a pane key.
+
+A pane runs one binding at a time: while one runs, another binding key says so instead of starting a second. In the
+Pull Requests pane a binding runs beside a list refresh, and the focused list waits to refresh while a prompt is open.
 
 What `run` gets, beside `OVERBRIDGE_ROOT` and `OVERBRIDGE_SELF` (a variable is left out when there is nothing to put in it):
 
 | Pane | Variables |
 | --- | --- |
-| sidebar | `OVERBRIDGE_NAME` (the sidebar's own tab, the one `z` and `d` act on), `OVERBRIDGE_ITEM` |
+| sidebar | `OVERBRIDGE_NAME` (the sidebar's own tab, the one `z` and `d` act on), and `OVERBRIDGE_ITEM` when its card names a ticket |
 | tickets | `OVERBRIDGE_ITEM`, `OVERBRIDGE_ITEM_URL`, `OVERBRIDGE_REPO`, and `OVERBRIDGE_NAME` when a workspace holds the ticket |
-| prs | `OVERBRIDGE_PR`, `OVERBRIDGE_PR_URL`, `OVERBRIDGE_REPO` (`owner/name`), and `OVERBRIDGE_NAME` when a workspace holds the PR |
+| prs | `OVERBRIDGE_PR`, `OVERBRIDGE_PR_URL`, `OVERBRIDGE_REPO` (`owner/name`), and `OVERBRIDGE_NAME` when a workspace holds the PR (on a review request, its review environment) |
 
 A pane reads the block once when it starts, and again only when the file has changed since: on its refresh key, when the
-help panel opens, and on a key it does not bind. It never reads it on a draw or a poll.
+help panel opens, and on a key it does not bind. It never reads it on a draw or a poll. A block that does not load leaves
+the pane with no bindings and says why in one line, without the file's path: after a refresh, on a key the pane does not
+bind, and at the head of the help panel's bindings. A root config that does not load and has no `bindings` block says
+nothing here.
 
 ### Project MCP servers
 

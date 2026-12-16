@@ -96,7 +96,8 @@ const WHEEL_BINDINGS = (["Up", "Down"] as const).map((dir) => {
  * forwarded so Shift+Enter and Ctrl+Enter reach Claude, pane titles left to overbridge, and truecolour. The only
  * bindings are the root-table Alt keys that run the CLI's `go` and `next`, and the leader chord (Ctrl+Space by default),
  * which opens a key table whose keys run `overbridge top press`. `include` (the root `tmux-conf`, resolved) is sourced last,
- * quietly, so the user's own lines can add bindings or override these, and a missing file is no error.
+ * quietly, so the user's own lines can add bindings or override these, and a missing file is no error. `base-index 0` is
+ * set again after it: `layoutScript` addresses tabs by index from 0, so a personal `base-index 1` would scramble the layout.
  */
 export function tmuxConf(self: string[], leader: Leader | null = DEFAULT_LEADER, include?: string): string {
   const cmd = self.map(shellQuote).join(" ");
@@ -132,6 +133,6 @@ export function tmuxConf(self: string[], leader: Leader | null = DEFAULT_LEADER,
     `bind -n M-. ${go("next")}`,
     `bind -n M-w run-shell -b ${tmuxQuote(`${cmd} next`)}`,
     ...(leader ? tmuxLeaderLines(self, leader) : []),
-    ...(include ? [`source-file -q ${tmuxQuote(include)}`] : []),
+    ...(include ? [`source-file -q ${tmuxQuote(include)}`, "set -g base-index 0"] : []),
   ].join("\n")}\n`;
 }

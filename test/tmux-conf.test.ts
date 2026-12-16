@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { chooseLayout } from "../src/layout";
+import { chooseLayout, tmuxInclude } from "../src/layout";
 import { tmuxConf } from "../src/tmux-layout";
 
 let tmp: string;
@@ -19,47 +19,43 @@ afterEach(() => {
   rmSync(tmp, { recursive: true, force: true });
 });
 
-const lastLine = (conf: string) => conf.trimEnd().split("\n").at(-1);
-
 describe("tmuxConf include", () => {
-  test("is sourced quietly, quoted, after every line overbridge writes", () => {
-    const conf = tmuxConf(["ob"], undefined, "/home/u/my tmux.conf");
-
-    expect(lastLine(conf)).toBe('source-file -q "/home/u/my tmux.conf"');
-    expect(conf.indexOf("source-file")).toBeGreaterThan(conf.indexOf("switch-client -T overbridge"));
+  test("is sourced quietly, quoted, after every line overbridge writes, then base-index is set back to 0", () => {
+    expect(tmuxConf(["ob"], undefined, "/home/u/my tmux.conf")).toBe(`${tmuxConf(["ob"])}source-file -q "/home/u/my tmux.conf"\nset -g base-index 0\n`);
   });
 
-  test("without one, the config is exactly what it was", () => {
-    expect(tmuxConf(["ob"])).not.toContain("source-file");
-    expect(tmuxConf(["ob"], undefined, undefined)).toBe(tmuxConf(["ob"]));
+  test("without one, the config has no include and no second base-index", () => {
+    const conf = tmuxConf(["ob"]);
+
+    expect(conf).not.toContain("source-file");
+    expect(conf.match(/set -g base-index 0/g)).toHaveLength(1);
   });
 });
 
-describe("tmux-conf in the root config.yml", () => {
+describe("tmuxInclude", () => {
   test("a root-relative path resolves against the root", () => {
-    writeFileSync(join(tmp, "config.yml"), "version: 1\ntmux-conf: my.tmux.conf\n");
-
     // the root is read with its symlinks resolved (macOS's /var is /private/var)
-    expect(lastLine(chooseLayout(["w1"], ["ob"], "s").conf)).toBe(`source-file -q "${join(realpathSync(tmp), "my.tmux.conf")}"`);
+    expect(tmuxInclude("my.tmux.conf")).toBe(join(realpathSync(tmp), "my.tmux.conf"));
   });
 
-  test("a ~/ path resolves against the home folder", () => {
-    writeFileSync(join(tmp, "config.yml"), "version: 1\ntmux-conf: ~/.config/overbridge/tmux.conf\n");
-
-    expect(lastLine(chooseLayout(["w1"], ["ob"], "s").conf)).toBe(`source-file -q "${join(homedir(), ".config/overbridge/tmux.conf")}"`);
+  test("a ~/ path resolves against the home folder, and an absolute one stays", () => {
+    expect(tmuxInclude("~/.config/overbridge/tmux.conf")).toBe(join(homedir(), ".config/overbridge/tmux.conf"));
+    expect(tmuxInclude("/etc/ob.tmux.conf")).toBe("/etc/ob.tmux.conf");
   });
 
-  test("unset, nothing is sourced", () => {
-    writeFileSync(join(tmp, "config.yml"), "version: 1\n");
+  test("unset stays unset", () => {
+    expect(tmuxInclude(undefined)).toBeUndefined();
+  });
+});
 
+describe("chooseLayout", () => {
+  test("puts the include it is given at the end of the server config", () => {
+    const conf = chooseLayout(["w1"], ["ob"], "s", "/x/tmux.conf").conf;
+
+    expect(conf.trimEnd().split("\n").slice(-2)).toEqual(['source-file -q "/x/tmux.conf"', "set -g base-index 0"]);
+  });
+
+  test("without one, nothing is sourced", () => {
     expect(chooseLayout(["w1"], ["ob"], "s").conf).not.toContain("source-file");
-  });
-
-  test("a root config that does not load never stops the layout", () => {
-    writeFileSync(join(tmp, "config.yml"), "version: 1\ntmux-conf: ''\n");
-    const choice = chooseLayout(["w1"], ["ob"], "s");
-
-    expect(choice.conf).not.toContain("source-file");
-    expect(choice.conf).toContain("set -g prefix None");
   });
 });

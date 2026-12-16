@@ -1,8 +1,9 @@
+import { basename } from "node:path";
 import { BINDING_PANES, type Binding, type BindingPane, type Bindings } from "./binding-types";
 import { TIMED_OUT_CODE } from "./bounded";
 import { type Action, allBindings, Keyset, type LegendEntry } from "./keys";
 import { ACTION_KEY, WATCH_KEY } from "./pr-stage";
-import { ARTIFACTS_KEY, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, REVIEW_KEY, SORT_KEY } from "./sidebar-keys";
+import { ARTIFACTS_KEY, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, GROUP_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, REVIEW_KEY, SORT_KEY } from "./sidebar-keys";
 import { flatLine } from "./term";
 
 /**
@@ -10,6 +11,16 @@ import { flatLine } from "./term";
  * bind itself. Pure: the panes load the block, `src/bindings-run.ts` runs a binding, and this module decides which
  * bindings a pane takes, what they are told and what the footer says after.
  */
+
+/**
+ * A root config that would not load, as one footer line: the file by its base name, never its absolute path, and the
+ * error's lines joined, so a pane, the help panel and `overbridge keys` can show it in one row.
+ */
+export function bindingFault(message: string, file: string): string {
+  const named = message.split(file).join(basename(file));
+
+  return `bindings not loaded: ${flatLine(named.replace(/\s*\n\s*/g, "; "))}`;
+}
 
 /** One binding with its key, as a pane lists it. */
 export interface KeyBinding extends Binding {
@@ -19,7 +30,10 @@ export interface KeyBinding extends Binding {
 /** How a pane is named in a conflict message and the help panel. */
 export const PANE_TITLE: Record<BindingPane, string> = { sidebar: "sidebar", tickets: "Tickets pane", prs: "Pull Requests pane" };
 
-/** The sidebar's keys: its own constants (`src/sidebar-keys.ts`) and the moves `stepFor` and the help panel take. */
+/**
+ * The sidebar's keys: its own constants (`src/sidebar-keys.ts`) and the moves `stepFor` and the help panel take. A new
+ * constant goes here too; `test/bindings.test.ts` fails when one has no owner, so a binding never shadows it.
+ */
 const SIDEBAR_KEYS: ReadonlyMap<string, string> = new Map([
   ["j", "next tab"],
   ["k", "previous tab"],
@@ -36,6 +50,7 @@ const SIDEBAR_KEYS: ReadonlyMap<string, string> = new Map([
   [FREEZE_KEY, "freeze"],
   [KILL_KEY, "kill"],
   [SORT_KEY, "sort order"],
+  [GROUP_KEY, "group by decorator / lanes"],
   [NEW_KEY, "new workspace"],
   [EXPAND_KEY, "expand this card"],
 ]);
@@ -67,6 +82,13 @@ export function bindingConflicts(bindings: Bindings | undefined): string[] {
   );
 }
 
+/** The clashes in `after` that `before` did not have: what an edit of the root config adds. */
+export const newConflicts = (before: Bindings | undefined, after: Bindings | undefined): string[] => {
+  const had = new Set(bindingConflicts(before));
+
+  return bindingConflicts(after).filter((line) => !had.has(line));
+};
+
 /** The bindings `pane` takes: every one whose key it does not use itself, in config order. */
 export function paneBindings(bindings: Bindings | undefined, pane: BindingPane): KeyBinding[] {
   return Object.entries(bindings?.[pane] ?? {}).flatMap(([key, b]) => (keyOwner(pane, key) === undefined ? [{ ...b, key }] : []));
@@ -91,6 +113,27 @@ export interface BindingTarget {
   repo?: string;
   pr?: number;
   prUrl?: string;
+}
+
+/** What a sidebar binding acts on: the sidebar's own tab (the one `z` and `d` act on), and its ticket when the card names one. */
+export const sidebarTarget = (tab: string, item?: string): BindingTarget => (item ? { name: tab, item } : { name: tab });
+
+/** What a Tickets binding acts on: the ticket, its link and repo, and the workspace holding it when one does. */
+export function ticketTarget(row: { id: string; url: string; repo: string }, ws?: string): BindingTarget {
+  const target: BindingTarget = { item: row.id, itemUrl: row.url, repo: row.repo };
+
+  if (ws) target.name = ws;
+
+  return target;
+}
+
+/** What a Pull Requests binding acts on: the PR, its link and `owner/name`, and the workspace holding it when one does. */
+export function prTarget(row: { number: number; url: string; repo: string }, ws?: string): BindingTarget {
+  const target: BindingTarget = { pr: row.number, prUrl: row.url, repo: row.repo };
+
+  if (ws) target.name = ws;
+
+  return target;
 }
 
 /** The variables a `run` binding gets beyond `OVERBRIDGE_ROOT` and `OVERBRIDGE_SELF`. */
@@ -174,7 +217,7 @@ const actionText = (b: Binding): string => {
   return b.prompt === undefined ? what : `${what} (asks: ${b.prompt})`;
 };
 
-/** `overbridge keys`' lines for the `bindings` block: one per binding, a conflicting one marked as ignored. */
+/** `overbridge keys`' lines for the `bindings` block: one per binding, a conflicting one marked as ignored; none without a block. */
 export function bindingLines(bindings: Bindings | undefined): string[] {
   const rows = BINDING_PANES.flatMap((pane) =>
     Object.entries(bindings?.[pane] ?? {}).map(([key, b]) => {
@@ -185,5 +228,5 @@ export function bindingLines(bindings: Bindings | undefined): string[] {
     }),
   );
 
-  return rows.length ? ["bindings (root config.yml):", ...rows] : ["bindings: none (add a `bindings` block to the root config.yml)"];
+  return rows.length ? ["bindings (root config.yml):", ...rows] : [];
 }

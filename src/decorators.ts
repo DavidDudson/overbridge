@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { DecoratorSpec } from "./project-config";
 import { SORT_LABEL, SORT_MODES, type SortMode } from "./sort-mode";
+import { isDue } from "./stamp";
 import { isJsonNumber, isJsonObject, isJsonString, type JsonObject, type JsonValue, parseJson } from "./json";
 import { type Color, fit, isColor, stripControl, textWidth } from "./term";
 import { naturalSort } from "./util";
@@ -56,7 +57,7 @@ export interface DecorRow {
 export interface DecorRecord {
   /** The key (`inputKey`) of the input the run was given. */
   key: string;
-  /** When the last run started, in ms; 0 asks for a run on the next poll (`overbridge decorators refresh`). */
+  /** When the run that wrote it started, in ms. */
   at: number;
   /** By workspace name. After a failed run these are the last good run's rows. */
   rows: Record<string, DecorRow>;
@@ -73,10 +74,13 @@ export const MAX_BADGE_COLS = 32;
 /** Longest group name. */
 export const MAX_GROUP_COLS = 24;
 
+/** Longest error kept in a record, for the sidebar footer and `overbridge decorators ls`. */
+export const MAX_ERROR_COLS = 200;
+
 /** Most of a decorator's stdout that is read. */
 export const MAX_OUTPUT_BYTES = 256 * 1024;
 
-/** A decorator never starts twice within this long, even when its input keeps changing. */
+/** A decorator never starts twice within this long, even when its input keeps changing or a run exits at once. */
 export const MIN_RUN_GAP_MS = 5_000;
 
 /** The heading of the cards a group view's decorator gave no group. */
@@ -160,11 +164,28 @@ export function parseRecord(raw: JsonValue): DecorRecord | undefined {
   if (!isJsonObject(raw) || !isJsonString(raw.key) || !isJsonNumber(raw.at) || !isJsonObject(raw.rows)) return undefined;
 
   const record: DecorRecord = { key: raw.key, at: raw.at, rows: rowsOf(raw.rows) };
+  // the error is a command's stderr: no control sequence reaches the footer or `ls`
+  const error = isJsonString(raw.error) ? cleanText(raw.error, MAX_ERROR_COLS) : "";
 
-  if (isJsonString(raw.error) && raw.error) record.error = raw.error;
+  if (error) record.error = error;
 
   return record;
 }
+
+/**
+ * `<meta>/decorators/<id>.started.json`: when a decorator's last run was claimed, and on which input. The claim writes it,
+ * so a run that exits before it writes its record still counts as started, and is not started again on the next poll.
+ */
+export interface Started {
+  key: string;
+  at: number;
+}
+
+/** A start file of any shape: undefined unless it has a key and a time. */
+export const parseStarted = (raw: JsonValue): Started | undefined => (isJsonObject(raw) && isJsonString(raw.key) && isJsonNumber(raw.at) ? { key: raw.key, at: raw.at } : undefined);
+
+/** `<meta>/decorators/<id>.refresh.json`, which `overbridge decorators refresh` writes: when the refresh was asked for. */
+export const parseRefresh = (raw: JsonValue): number | undefined => (isJsonObject(raw) && isJsonNumber(raw.at) ? raw.at : undefined);
 
 /** The input file a sidebar writes for a run, `{ key, input }`. */
 export interface InputFile {
@@ -207,16 +228,19 @@ export function parseInputFile(raw: JsonValue): InputFile | undefined {
 }
 
 /**
- * Whether a decorator should run now: it never has, or was asked to (`at` 0), or its input changed, or its rows are
- * `refreshMs` old. Never within `MIN_RUN_GAP_MS` of its last start, so a decorator that keeps failing is not rerun on every poll.
+ * Whether a decorator should run now, from its last start (`Started`, else the record a run wrote): it never started, its
+ * input changed, that start is `refreshMs` old, or a refresh (`refreshAt`) was asked for at or after it. Never within
+ * `MIN_RUN_GAP_MS` of the last start, so a decorator that keeps failing or exiting early is not rerun on every poll. A start
+ * stamped ahead of `now` by more than an interval (the clock stepped back) counts as long ago (`src/stamp.ts`).
  */
-export function isDue(record: DecorRecord | undefined, key: string, now: number, refreshMs: number): boolean {
-  if (!record) return true;
-  const age = now - record.at;
+export function runDue(last: Started | undefined, key: string, now: number, refreshMs: number, refreshAt?: number): boolean {
+  if (!last) return true;
 
-  if (age < MIN_RUN_GAP_MS) return false;
+  if (!isDue(last.at, now, MIN_RUN_GAP_MS)) return false;
 
-  return record.key !== key || age >= refreshMs;
+  if (refreshAt !== undefined && refreshAt >= last.at) return true;
+
+  return last.key !== key || isDue(last.at, now, refreshMs);
 }
 
 /** What the decorators say about one card, merged in config order. */
@@ -275,14 +299,27 @@ export function nextSidebarSort(mode: SidebarSort, ids: readonly string[]): Side
   return order[(at + 1) % order.length] ?? SORT_MODES[0];
 }
 
-/** A sort that is no longer offered (its decorator stopped giving a sort) falls back to the first built-in mode. */
-export const offeredSort = (mode: SidebarSort, ids: readonly string[]): SidebarSort => (isDecorSort(mode) && !ids.includes(decorSortId(mode)) ? SORT_MODES[0] : mode);
+/**
+ * The sort to keep after a gather: a decorator's sort stays while that decorator is still configured, even after a run that
+ * gave no sort (a fetch that failed quietly); once it is gone from the config, the first built-in mode. `configured` is
+ * every configured decorator's id.
+ */
+export const offeredSort = (mode: SidebarSort, configured: readonly string[]): SidebarSort => (isDecorSort(mode) && !configured.includes(decorSortId(mode)) ? SORT_MODES[0] : mode);
+
+/** The group view to keep after a gather, as `offeredSort` keeps a sort: while its decorator is configured; else the lanes. */
+export const offeredGrouping = (current: string | undefined, configured: readonly string[]): string | undefined => (current !== undefined && configured.includes(current) ? current : undefined);
 
 /** What the sort is called in the Workspaces title. */
 export const sidebarSortLabel = (mode: SidebarSort): string => (isDecorSort(mode) ? `by ${decorSortId(mode)}` : SORT_LABEL[mode]);
 
+/** What `compareByDecor` orders: a card's name and decor. */
+export interface DecorSortable {
+  name: string;
+  decor?: Decor | undefined;
+}
+
 /** Orders cards by decorator `id`'s sort value, lower first; a card with none goes last; ties by name. */
-export function compareByDecor(id: string): (a: { name: string; decor?: Decor | undefined }, b: { name: string; decor?: Decor | undefined }) => number {
+export function compareByDecor(id: string): (a: DecorSortable, b: DecorSortable) => number {
   return (a, b) => {
     const x = a.decor?.sort[id] ?? Infinity;
     const y = b.decor?.sort[id] ?? Infinity;
@@ -299,11 +336,22 @@ export function nextGrouping(current: string | undefined, ids: readonly string[]
   return at + 1 < ids.length ? ids[at + 1] : undefined;
 }
 
-/** The headings of a group view, top to bottom: `listed` in order, then the others named, by name, then `NO_GROUP`. */
-export function groupOrder(listed: readonly string[], named: readonly string[]): string[] {
-  const rest = [...new Set(named)].filter((g) => !listed.includes(g) && g !== NO_GROUP).sort(naturalSort);
+/** A config group name as a heading: cleaned and cut as a printed group is; none when nothing is left or it is `NO_GROUP`. */
+const configGroup = (g: string): string[] => {
+  const name = cleanText(g, MAX_GROUP_COLS);
 
-  return [...listed.filter((g) => g !== NO_GROUP), ...rest, NO_GROUP];
+  return name && name !== NO_GROUP ? [name] : [];
+};
+
+/**
+ * The headings of a group view, top to bottom: `listed` in order, then the others named, by name, then `NO_GROUP`. The
+ * config's names are cleaned and cut as a printed group is (`MAX_GROUP_COLS`), and each heads once.
+ */
+export function groupOrder(listed: readonly string[], named: readonly string[]): string[] {
+  const config = [...new Set(listed.flatMap(configGroup))];
+  const rest = [...new Set(named)].filter((g) => !config.includes(g) && g !== NO_GROUP).sort(naturalSort);
+
+  return [...config, ...rest, NO_GROUP];
 }
 
 /** The ids of `specs` (in config order) whose field `field` is set on any of `decors`. */

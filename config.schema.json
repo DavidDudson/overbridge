@@ -69,7 +69,7 @@
       "minLength": 1
     },
     "tmux-conf": {
-      "description": "A tmux file of your own that the generated server config sources last (source-file -q), so it can add bindings or override overbridge's. Absolute, ~/-relative or relative to the root. Read when overbridge up starts the tmux server; a missing file is no error. Root-only.",
+      "description": "A tmux file of your own that the generated server config sources last (source-file -q), so it can add bindings or change overbridge's settings; base-index is set back to 0 after it, since the layout addresses tabs by number. Absolute, ~/-relative or relative to the root. Read when overbridge up starts the tmux server; a missing file is no error. Root-only, since a tmux line can run commands. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "string",
       "minLength": 1
     },
@@ -78,7 +78,7 @@
       "type": "boolean"
     },
     "decorators": {
-      "description": "Commands that add badges, a sort and groups to the sidebar's workspace cards. Each reads the workspaces as JSON on stdin and prints { \"<workspace>\": { \"badges\": [{ \"text\", \"color\" }], \"sort\": n, \"group\": \"name\" } }. A sidebar runs one when it is due, detached and bounded; s also orders the cards by a decorator's sort and b heads them by its groups. Root-only, since they run without a key press.",
+      "description": "Commands that add badges, a sort and groups to the sidebar's workspace cards. Each reads the workspaces as JSON on stdin and prints { \"<workspace>\": { \"badges\": [{ \"text\", \"color\" }], \"sort\": n, \"group\": \"name\" } }. A sidebar starts one when it is due, detached; the command runs in a process group of its own, bounded by timeout-seconds. s also orders the cards by a decorator's sort and b heads them by its groups. Root-only, since they run without a key press. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "array",
       "items": {
         "type": "object",
@@ -89,7 +89,7 @@
           "run": { "type": "string", "minLength": 1, "description": "Run with sh -c in the root, the workspaces as JSON on stdin." },
           "timeout-seconds": { "type": "integer", "minimum": 1, "maximum": 120, "description": "Kill a run after this long; it keeps its last output. Default: 10." },
           "refresh-seconds": { "type": "integer", "minimum": 1, "description": "Rerun at most this often while the workspaces it was given are unchanged. Default: 60." },
-          "groups": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The order of the groups it names; other names follow by name, then other." }
+          "groups": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The order of the groups it names, each cut to 24 columns; other names follow by name, then other." }
         }
       }
     },
@@ -319,7 +319,7 @@
       }
     },
     "bindings": {
-      "description": "Keys a pane does not bind itself, mapped to a command or to a text typed into an agent, per pane: sidebar (the tab sidebar), tickets (@work) and prs (@prs). A key is one printable character; `overbridge config check` and `config set` refuse one the pane already uses. Each binding shows in the pane's legend and the ? help panel. Root-only.",
+      "description": "Keys a pane does not bind itself, mapped to a command or to a text typed into an agent, per pane: sidebar (the tab sidebar), tickets (@work) and prs (@prs). A key is one printable character; a pane skips one it already uses, the root config.yml's `overbridge config check` and a `config set` that adds one refuse it, and a repo's `config check` warns. Each binding shows in the Tickets and Pull Requests legends and the sidebar's ? help panel. Root-only.",
       "type": "object",
       "additionalProperties": false,
       "properties": {

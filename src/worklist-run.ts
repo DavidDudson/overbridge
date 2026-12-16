@@ -19,13 +19,12 @@ import { mentionScanError, silencedSet, spawnMentionRefresh, toggleMessage } fro
 import { statusGlyph, workAnimated } from "./worklist-look";
 import { loadQueues, rowClassOf } from "./worklist-class";
 import { Action, Keyset, legendOf, moveSelection, resolve } from "./keys";
-import { bold, boxBottom, boxRow, boxTop, cell, colorize, decodeInput, dim, ENTER_SCREEN, fit, frame, inverse, LEAVE_SCREEN, stripControl } from "./term";
+import { bold, boxBottom, boxRow, boxTop, cell, colorize, decodeInput, dim, ENTER_SCREEN, fit, fitTail, frame, inverse, LEAVE_SCREEN, stripControl } from "./term";
 import { createFrozenController } from "./frozen-run";
 import { watchState } from "./state";
-import { isBindingKey } from "./binding-types";
-import { bindingFor, bindingLegend, type BindingTarget, keyOwner, paneBindings, workspaceForItem } from "./bindings";
+import { type BindingRow, type BindingStep, createBindingController } from "./binding-controller";
+import { ticketTarget, workspaceForItem } from "./bindings";
 import { bindingSource, claimedBranches, runBinding } from "./bindings-run";
-import { type Prompt, promptInput, promptLine, PromptStepKind } from "./prompt";
 import { markCell, type SortState, sortRows, sortTitle } from "./table-sort";
 import { epicCell, readyLabel, resortTickets, SORT_COLUMNS } from "./worklist-sort";
 
@@ -189,10 +188,8 @@ export async function worklistPane() {
   let detail: Ranked | undefined;
   /** Read once per refreshed list, since each read runs git in every repo the list names. */
   let classes: { at: number; classOf: ClassOf } | undefined;
-  /** The root config's `bindings` (read at start, then only when the file changed), and the prompt one of them opened. */
+  /** The root config's `bindings`: read at start, then only when the file changed. */
   const bindings = bindingSource();
-  const bound = () => paneBindings(bindings.bindings(), "tickets");
-  let prompting: Prompt | undefined;
   /** The column sort `s`, `<`/`>` and `S` choose; none keeps the ranked order. It lasts as long as the pane, as in Stats. */
   let sort: SortState | undefined;
 
@@ -207,6 +204,33 @@ export async function worklistPane() {
   const everything = () => rank(cache.rows, classOf());
   const ranked = () => sortRows(filterRanked(everything(), filter), SORT_COLUMNS, sort);
 
+  /** A ticket as a binding sees it: found again by its link once the list moved, its holder looked up only when it runs. */
+  const ticketRow = (r: Ranked): BindingRow => ({ id: r.url || r.key, target: () => ticketTarget(r, workspaceForItem(claimedBranches(), r.id, rowRepos(r))) });
+
+  const keys = createBindingController({
+    pane: "tickets",
+    source: bindings,
+    run: (b, target, input) => runBinding(b, target, input),
+    rowById: (id) => {
+      const r = everything().find((x) => (x.url || x.key) === id);
+
+      return r ? ticketRow(r) : undefined;
+    },
+    settled: (outcome) => {
+      message = outcome.ok ? outcome.message : `error: ${outcome.message}`;
+      // re-read the list so a change the binding made shows
+      cache = readWorklist();
+      draw();
+    },
+    noun: "ticket",
+  });
+
+  /** Show what a binding key or prompt input did; an open prompt draws itself. */
+  const showStep = (step: BindingStep) => {
+    if (step.kind === "note") message = step.error && step.message ? `error: ${step.message}` : step.message;
+    else if (step.kind === "started") message = `${step.label}…`;
+  };
+
   const draw = () => {
     const list = ranked();
     const height = process.stdout.rows ?? 24;
@@ -217,8 +241,10 @@ export async function worklistPane() {
 
     if (selected >= offset + body) offset = selected - body + 1;
     const width = process.stdout.columns ?? 80;
-    const shown = typing ? `/${filter}▏` : prompting ? promptLine(`${prompting.label ?? prompting.binding}: `, prompting) : "";
-    const rows = view === WorkView.Frozen ? frozen.lines(height, width) : detail ? renderDetail(detail, everything(), height, width, message) : renderWorklist(list, selected, offset, height, width, shown || (busy ? `${spinner(Date.now())} ${message}` : message), cache.notes, filter, Date.now(), silencedSet(list), bindingLegend(bound()), sort);
+    const typed = keys.promptText();
+    // a long prompt keeps its end, and so its cursor, on screen
+    const shown = typing ? `/${filter}▏` : typed ? fitTail(typed, width - 4) : "";
+    const rows = view === WorkView.Frozen ? frozen.lines(height, width) : detail ? renderDetail(detail, everything(), height, width, message) : renderWorklist(list, selected, offset, height, width, shown || (busy ? `${spinner(Date.now())} ${message}` : message), cache.notes, filter, Date.now(), silencedSet(list), keys.legend(), sort);
     process.stdout.write(frame(rows, height, width));
   };
 
@@ -236,6 +262,10 @@ export async function worklistPane() {
       message = result.ok ? mentionScanError() : `error: ${result.error}`;
       busy = false;
       message ||= spawnMentionRefresh();
+      // a bindings block that would not load says so after a refresh, as it does on an unbound key
+      const fault = bindings.fault();
+
+      if (!message && fault) message = `error: ${fault}`;
       draw();
     });
   };
@@ -257,46 +287,18 @@ export async function worklistPane() {
     message = footer.kind === FooterKind.Error ? `error: ${footer.message}` : `started ${item.key} in ${repo}`;
   };
 
-  /** Run the binding on `key` for ticket `row`, then re-read the list so a change it made shows. */
-  const runBound = async (key: string, row: Ranked, input?: string) => {
-    const b = bindingFor(bound(), key);
-
-    if (!b) {
-      message = `error: no binding on ${key} any more`;
-
-      return;
-    }
-
-    message = `${b.label}…`;
-    draw();
-    const target: BindingTarget = { item: row.id, itemUrl: row.url, repo: row.repo };
-    const name = workspaceForItem(claimedBranches(), row.id, rowRepos(row));
-
-    if (name) target.name = name;
-    const outcome = await runBinding(b, target, input);
-    message = outcome.ok ? outcome.message : `error: ${outcome.message}`;
-    cache = readWorklist();
-  };
-
   process.stdin.on("data", async (data: string) => {
-    for (const input of decodeInput(data)) {
+    const inputs = decodeInput(data);
+
+    for (const [i, input] of inputs.entries()) {
       if (input.kind !== "key") continue;
       const list = ranked();
       const chosen = list[selected];
 
-      // an open prompt takes every key, so q and digits are typed
-      if (prompting) {
-        const step = promptInput(prompting, input);
-
-        if (step.kind === PromptStepKind.Cancel) prompting = undefined;
-        else if (step.kind === PromptStepKind.Edit) prompting = step.prompt;
-        else {
-          prompting = undefined;
-
-          if (chosen && step.prompt.binding !== undefined) await runBound(step.prompt.binding, chosen, step.prompt.text);
-        }
-
-        continue;
+      // an open prompt takes the rest of the chunk, so q, digits and the tail of a paste are typed, never pane keys
+      if (keys.prompt()) {
+        showStep(keys.feed(inputs.slice(i)));
+        break;
       }
 
       if (view === WorkView.Frozen) {
@@ -367,7 +369,7 @@ export async function worklistPane() {
         message = "";
         frozen.reload();
       } else if (action === Action.Refresh) {
-        bindings.reload();
+        keys.reload();
         refresh(true);
       } else if (action === Action.Silence && chosen) message = toggleMessage(chosen, chosen.key);
       else if (action === Action.Open && chosen) {
@@ -389,14 +391,9 @@ export async function worklistPane() {
           picking = item;
           message = repoPrompt(item.key, repos);
         }
-      } else if (action === undefined && isBindingKey(input.key) && keyOwner("tickets", input.key) === undefined) {
-        // a key the pane does not bind may be a binding: look the config up again only then, never on a draw
-        bindings.reload();
-        const b = bindingFor(bound(), input.key);
-
-        if (b && !chosen) message = `${b.label}: no ticket selected`;
-        else if (b && chosen && b.prompt !== undefined) prompting = { text: "", binding: b.key, label: b.prompt };
-        else if (b && chosen) await runBound(b.key, chosen);
+      } else if (action === undefined) {
+        // a key the pane does not bind may be a binding: one runs at a time, and a prompt keeps the ticket it opened on
+        showStep(keys.press(input.key, chosen ? ticketRow(chosen) : undefined));
       }
     }
 
