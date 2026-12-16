@@ -112,6 +112,7 @@ mod tests {
     #[case(CLIENTS, &["prs", "refresh", "--force"], Route::Rust)]
     #[case(CLIENTS, &["reviews", "refresh"], Route::Rust)]
     #[case(CLIENTS, &["prs", "act", "1"], Route::TypeScript)]
+    #[case(WORK, &["prs", "act", "merge"], Route::Rust)]
     #[case(CLIENTS, &["prs", "triage"], Route::TypeScript)]
     #[case(CLIENTS, &["prs"], Route::TypeScript)]
     #[case(CLIENTS, &["reviews"], Route::TypeScript)]

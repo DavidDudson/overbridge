@@ -17,6 +17,7 @@ mod diff;
 mod gh;
 mod git;
 mod phase;
+mod pr_act;
 mod pr_checks;
 mod registry;
 mod repo_unlock;
@@ -48,6 +49,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["init"],
     &["repo"],
     &["scratch-tree"],
+    &["prs", "act"],
 ];
 
 /// How a command ended.
@@ -136,6 +138,14 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             Exit::Code(1)
         }
         ["scratch-tree", rest @ ..] => scratch_tree::run(env, rest, io),
+        ["prs", "act", rest @ ..] => {
+            let cwd = if env.cwd.exists() {
+                env.cwd.clone()
+            } else {
+                std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default())
+            };
+            pr_act::run(env, &pr_act::GhProc { cwd: &cwd }, rest, io)
+        }
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
         ["prereqs"] => {
@@ -176,6 +186,7 @@ mod tests {
                 "repo",
                 "scratch-tree",
                 "pr",
+                "prs",
             ]
             .contains(&result[0])
         }) {
