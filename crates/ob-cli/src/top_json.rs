@@ -16,8 +16,8 @@ pub enum Json {
     /// An integer, as written.
     Int(String),
     Str(String),
-    Arr(Vec<Json>),
-    Obj(Vec<(String, Json)>),
+    Arr(Vec<Self>),
+    Obj(Vec<(String, Self)>),
 }
 
 impl Json {
@@ -270,7 +270,7 @@ mod tests {
             "1234567890123456",
             "{\"1\":0}",
             "{\"a\":1,\"a\":2}",
-            &lone,
+            lone,
             "[1,]",
             "{} x",
         ] {
