@@ -89,12 +89,20 @@ fn edit_distance(left: &[u16], right: &[u16]) -> usize {
     let mut prev: Vec<usize> = (0..=right.len()).collect();
 
     for (index, ca) in left.iter().enumerate() {
-        let mut row = vec![index + 1];
+        let mut row = vec![index.saturating_add(1)];
 
         for (column, cb) in right.iter().enumerate() {
-            let up = prev.get(column + 1).copied().unwrap_or(0) + 1;
-            let left = row.get(column).copied().unwrap_or(0) + 1;
-            let diag = prev.get(column).copied().unwrap_or(0) + usize::from(ca != cb);
+            let up = prev
+                .get(column.saturating_add(1))
+                .copied()
+                .unwrap_or(0)
+                .saturating_add(1);
+            let left = row.get(column).copied().unwrap_or(0).saturating_add(1);
+            let diag = prev
+                .get(column)
+                .copied()
+                .unwrap_or(0)
+                .saturating_add(usize::from(ca != cb));
 
             row.push(up.min(left).min(diag));
         }
@@ -146,7 +154,9 @@ fn under_repos(abs: &str, repos: &[String], fs: &dyn PathFs) -> Option<String> {
     let parts: Vec<&str> = abs.split('/').filter(|part| !part.is_empty()).collect();
 
     for count in (2..=parts.len().min(MAX_TAIL_SEGMENTS)).rev() {
-        let tail = parts.get(parts.len() - count..).unwrap_or(&[]);
+        let tail = parts
+            .get(parts.len().saturating_sub(count)..)
+            .unwrap_or(&[]);
 
         for repo in repos {
             let mut pieces: Vec<&str> = vec![repo.as_str()];

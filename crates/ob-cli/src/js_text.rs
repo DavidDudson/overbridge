@@ -12,12 +12,12 @@ pub(crate) fn number(value: f64) -> String {
     let scientific = format!("{:e}", value.abs());
     let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
     let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
-    let point: i32 = exponent.parse::<i32>().unwrap_or(0) + 1;
+    let point: i32 = exponent.parse::<i32>().unwrap_or(0).saturating_add(1);
     let count = i32::try_from(digits.len()).unwrap_or(i32::MAX);
     let body = if count <= point && point <= 21 {
         format!(
             "{digits}{}",
-            "0".repeat(usize::try_from(point - count).unwrap_or(0))
+            "0".repeat(usize::try_from(point.saturating_sub(count)).unwrap_or(0))
         )
     } else if 0 < point && point <= 21 {
         let (whole, fraction) = digits.split_at(usize::try_from(point).unwrap_or(0));
@@ -26,10 +26,10 @@ pub(crate) fn number(value: f64) -> String {
     } else if -6 < point && point <= 0 {
         format!(
             "0.{}{digits}",
-            "0".repeat(usize::try_from(-point).unwrap_or(0))
+            "0".repeat(usize::try_from(point.saturating_neg()).unwrap_or(0))
         )
     } else {
-        let power = point - 1;
+        let power = point.saturating_sub(1);
         let sign_of_power = if power < 0 { "-" } else { "+" };
         let (first, rest) = digits.split_at(1);
         let lead = if rest.is_empty() {

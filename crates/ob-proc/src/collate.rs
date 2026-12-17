@@ -2,6 +2,13 @@
 
 use std::cmp::Ordering;
 
+/// The rank of `ch` counted from `first`, offset by `base`.
+fn rank_from(ch: char, first: char, base: u32) -> u32 {
+    u32::from(ch)
+        .saturating_sub(u32::from(first))
+        .saturating_add(base)
+}
+
 /// ICU puts `_ - : .` before digits and digits before letters, and compares letters without regard to case first.
 fn primary(ch: char) -> u32 {
     match ch {
@@ -9,10 +16,10 @@ fn primary(ch: char) -> u32 {
         '-' => 2,
         ':' => 3,
         '.' => 4,
-        '0'..='9' => 10 + u32::from(ch) - u32::from('0'),
-        'a'..='z' => 100 + u32::from(ch) - u32::from('a'),
-        'A'..='Z' => 100 + u32::from(ch) - u32::from('A'),
-        other => 1000 + u32::from(other),
+        '0'..='9' => rank_from(ch, '0', 10),
+        'a'..='z' => rank_from(ch, 'a', 100),
+        'A'..='Z' => rank_from(ch, 'A', 100),
+        other => u32::from(other).saturating_add(1000),
     }
 }
 

@@ -63,12 +63,12 @@ impl DeliveryRing {
     }
 
     fn prune(&mut self, now: i64) {
-        let cutoff = now - RING_TTL_MS;
+        let cutoff = now.saturating_sub(RING_TTL_MS);
         let mut size = self.seen.len();
         self.seen.retain(|(_, at)| {
             let drop = *at <= cutoff || size > RING_MAX;
             if drop {
-                size -= 1;
+                size = size.saturating_sub(1);
             }
             !drop
         });
@@ -358,9 +358,9 @@ impl WakeBatcher {
             return None;
         }
         self.pending = true;
-        let gap = self
-            .last
-            .map_or(i64::MIN, |line| line + self.min_gap_ms - now);
+        let gap = self.last.map_or(i64::MIN, |line| {
+            line.saturating_add(self.min_gap_ms).saturating_sub(now)
+        });
         Some(self.delay_ms.max(gap))
     }
 

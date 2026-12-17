@@ -12,7 +12,7 @@ use std::path::Path;
 use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::num::{js_number, round_js, to_fixed1};
+use crate::num::{js_number, last_index, round_js, to_fixed1};
 use crate::store::{self, Line};
 
 /// Slowest hook runs listed.
@@ -74,9 +74,10 @@ pub fn percentile(values: &[f64], point: f64) -> f64 {
         ((point / 100.0) * f64_from_usize(sorted.len()))
             .ceil()
             .max(1.0),
-    ) - 1;
+    )
+    .saturating_sub(1);
     sorted
-        .get(rank.min(sorted.len() - 1))
+        .get(rank.min(last_index(&sorted)))
         .copied()
         .unwrap_or(0.0)
 }
@@ -158,8 +159,8 @@ impl RunAcc {
         group.times.push(ms);
         group.boots.push(boot);
         match last.outcome.as_deref() {
-            Some("block") => group.blocked += 1,
-            Some("error") => group.errors += 1,
+            Some("block") => group.blocked = group.blocked.saturating_add(1),
+            Some("error") => group.errors = group.errors.saturating_add(1),
             _ => {}
         }
         if group.worst.as_ref().is_none_or(|(weight, _)| ms > *weight) {
@@ -382,8 +383,8 @@ pub fn report(meta: &Path, ws: Option<&str>, since: f64, json: bool) -> anyhow::
             part.push(last, since);
         });
         let part = part.finish();
-        missing.calls += part.calls;
-        missing.missing += part.missing;
+        missing.calls = missing.calls.saturating_add(part.calls);
+        missing.missing = missing.missing.saturating_add(part.missing);
     }
 
     let (rows, offenders) = acc.finish();

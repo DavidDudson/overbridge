@@ -35,8 +35,8 @@ pub(crate) fn stat_fields(stat: &str) -> Option<(&str, Vec<&str>)> {
     if close < open {
         return None;
     }
-    let comm = stat.get(open + 1..close)?;
-    let rest = stat.get(close + 2..).unwrap_or("");
+    let comm = stat.get(open.saturating_add(1)..close)?;
+    let rest = stat.get(close.saturating_add(2)..).unwrap_or("");
     Some((comm, rest.split(' ').collect()))
 }
 
@@ -167,14 +167,14 @@ pub fn env_value<'a>(text: &'a str, name: &str) -> Option<&'a str> {
                     .is_some_and(char::is_whitespace)
         })
         .last()
-        .map(|(index, _)| index + needle.len())?;
+        .map(|(index, _)| index.saturating_add(needle.len()))?;
     let tail = text.get(start..)?;
     let end = tail
         .char_indices()
         .find(|(index, ch)| {
             ch.is_whitespace()
                 && tail
-                    .get(index + ch.len_utf8()..)
+                    .get(index.saturating_add(ch.len_utf8())..)
                     .is_some_and(|rest| starts_assignment(rest, false))
         })
         .map_or(tail.len(), |(index, _)| index);
@@ -189,7 +189,7 @@ pub fn without_env(text: &str) -> String {
         .find(|(index, ch)| {
             ch.is_whitespace()
                 && text
-                    .get(index + ch.len_utf8()..)
+                    .get(index.saturating_add(ch.len_utf8())..)
                     .is_some_and(|rest| starts_assignment(rest, true))
         })
         .map(|(index, _)| index);
@@ -350,7 +350,7 @@ pub fn proc_info(pid: u32, files: &ProcFiles<'_>, names: &[&str]) -> Option<Proc
         comm: proc.comm,
         cpu_percent: 0.0,
         cpu_seconds,
-        rss_kb: rss_pages * files.page_kb,
+        rss_kb: rss_pages.saturating_mul(files.page_kb),
         elapsed_seconds: (files.uptime_seconds - start_ticks / CLOCK_TICKS).max(0.0),
         env,
         cwd: None,

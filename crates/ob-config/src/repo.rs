@@ -175,20 +175,16 @@ fn default_config() -> Value {
 }
 
 /// The text of every `{name}` in `template`, in order.
-#[expect(
-    clippy::string_slice,
-    reason = "the indices come from finding ASCII braces, so they sit on char boundaries"
-)]
 fn placeholders(template: &str) -> Vec<&str> {
     let mut used: Vec<&str> = Vec::new();
     let mut rest = template;
 
-    while let Some(open) = rest.find('{') {
-        let Some(close) = rest[open + 1..].find('}') else {
+    while let Some((_, after_open)) = rest.split_once('{') {
+        let Some((name, after_close)) = after_open.split_once('}') else {
             break;
         };
-        used.push(&rest[open + 1..open + 1 + close]);
-        rest = &rest[open + close + 2..];
+        used.push(name);
+        rest = after_close;
     }
 
     used

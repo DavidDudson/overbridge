@@ -142,7 +142,7 @@ pub fn message(verdict: Verdict, input: &Input, waited_seconds: u64) -> String {
 /// What Claude shows the user when the gate held a subagent back and then let it start.
 #[must_use]
 pub fn wait_notice(waited_ms: u64) -> String {
-    let seconds = (waited_ms + 500) / 1000;
+    let seconds = waited_ms.saturating_add(500) / 1000;
 
     format!(
         "overbridge agent gate: this subagent waited {seconds}s for a free slot (every workspace's subagents share one limit), then started."
@@ -154,7 +154,7 @@ pub fn wait_notice(waited_ms: u64) -> String {
 pub fn wait_arg(args: &[String]) -> Option<u64> {
     let at = args.iter().position(|arg| arg == "--wait-seconds")?;
 
-    args.get(at + 1)?
+    args.get(at.saturating_add(1))?
         .parse()
         .ok()
         .filter(|seconds| *seconds > 0)
@@ -379,7 +379,7 @@ pub fn wait_for_gate(
                 &settings,
             );
         let cpu_percent = if sampled { (ports.cpu)() } else { None };
-        let waited = ((ports.now)().saturating_sub(start) + 500) / 1000;
+        let waited = ((ports.now)().saturating_sub(start).saturating_add(500)) / 1000;
 
         if let Some(guard) = lock(meta, (ports.now)())? {
             let step = decide(
@@ -663,8 +663,12 @@ mod tests {
 
         let file = File::create(path).unwrap();
 
-        file.set_modified(SystemTime::now() - Duration::from_millis(age_ms))
-            .unwrap();
+        file.set_modified(
+            SystemTime::now()
+                .checked_sub(Duration::from_millis(age_ms))
+                .unwrap(),
+        )
+        .unwrap();
     }
 
     #[test]
@@ -712,8 +716,8 @@ mod tests {
         };
         let now = || clock.ms.get();
         let sleep = |ms: u64| {
-            clock.ms.set(clock.ms.get() + ms);
-            clock.slept.set(clock.slept.get() + ms);
+            clock.ms.set(clock.ms.get().saturating_add(ms));
+            clock.slept.set(clock.slept.get().saturating_add(ms));
         };
         let cpu_now = || cpu;
         let ports = Ports {

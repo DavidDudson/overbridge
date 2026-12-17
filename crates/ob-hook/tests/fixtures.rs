@@ -45,7 +45,7 @@ fn normalize(text: &str) -> String {
 
         if is_uuid(&rest) {
             out.push_str("<uuid>");
-            index += 36;
+            index = index.saturating_add(36);
         } else if chars[index].is_ascii_digit() {
             let run: usize = chars[index..]
                 .iter()
@@ -55,13 +55,13 @@ fn normalize(text: &str) -> String {
             if run >= 12 {
                 out.push_str("<ms>");
             } else {
-                out.extend(&chars[index..index + run]);
+                out.extend(&chars[index..index.saturating_add(run)]);
             }
 
-            index += run;
+            index = index.saturating_add(run);
         } else {
             out.push(chars[index]);
-            index += 1;
+            index = index.saturating_add(1);
         }
     }
 

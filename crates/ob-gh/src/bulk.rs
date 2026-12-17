@@ -321,6 +321,11 @@ impl<Transport: GraphQl> std::fmt::Debug for GhBulk<Transport> {
     }
 }
 
+/// Count one more event, stopping at the ceiling instead of wrapping.
+const fn bump(counter: &mut u64) {
+    *counter = counter.saturating_add(1);
+}
+
 fn message_of(gh_error: &GhError) -> String {
     gh_error.to_string()
 }
@@ -385,7 +390,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
     }
 
     fn put(&self, state: &mut State, repo: &str, number: u64, item: Option<GhItem>) {
-        state.seq += 1;
+        state.seq = state.seq.saturating_add(1);
         let seq = state.seq;
         state.held.insert(
             (repo.to_owned(), number),
@@ -413,7 +418,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
     pub fn seed(&self, item: GhItem) {
         let (repo, number) = (item.repo.clone(), item.number);
         let mut state = self.lock();
-        state.counters.seeded += 1;
+        state.counters.seeded = state.counters.seeded.saturating_add(1);
         self.put(&mut state, &repo, number, Some(item));
         drop(state);
     }
@@ -423,7 +428,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
     #[must_use]
     pub fn invalidate(&self, repo: &str, numbers: &[u64]) -> usize {
         let mut state = self.lock();
-        let mut touched = 0;
+        let mut touched = 0_usize;
         let keys: Vec<(String, u64)> = state
             .held
             .keys()
@@ -433,7 +438,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         for key in keys {
             if numbers.contains(&key.1) {
                 state.held.remove(&key);
-                touched += 1;
+                touched = touched.saturating_add(1);
             } else if numbers.is_empty()
                 && let Some(entry) = state.held.get_mut(&key)
                 && entry
@@ -443,7 +448,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
                     .is_some_and(|item| item.kind == ItemKind::Pr && !item.is_immutable())
             {
                 entry.held.dirty = true;
-                touched += 1;
+                touched = touched.saturating_add(1);
             }
         }
         drop(state);
@@ -518,20 +523,23 @@ impl<Transport: GraphQl> GhBulk<Transport> {
                 Disposition::Wait => sorted.wait.push(number),
                 Disposition::Fallback(read) => {
                     sorted.items.insert(number, read);
-                    state.counters.stale += 1;
+                    state.counters.stale = state.counters.stale.saturating_add(1);
                 }
                 Disposition::Hit(read) => {
                     sorted.items.insert(number, read);
-                    state.counters.hits += 1;
+                    state.counters.hits = state.counters.hits.saturating_add(1);
                 }
                 Disposition::Stale(read) => {
                     sorted.items.insert(number, read);
-                    state.counters.stale += 1;
+                    state.counters.stale = state.counters.stale.saturating_add(1);
                     sorted.background.push(number);
                 }
             }
         }
-        state.counters.misses += u64::try_from(sorted.wait.len()).unwrap_or(u64::MAX);
+        state.counters.misses = state
+            .counters
+            .misses
+            .saturating_add(u64::try_from(sorted.wait.len()).unwrap_or(u64::MAX));
         sorted
     }
 
@@ -647,7 +655,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
             && !fresh
             && (age <= self.shared.policy.search_ttl_ms || paused.is_some())
         {
-            self.lock().counters.hits += 1;
+            bump(&mut self.lock().counters.hits);
             return Ok(ListRead {
                 value: value.clone(),
                 age_ms: age,
@@ -661,7 +669,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
             Ok(value) => {
                 let mut state = self.lock();
                 let now = self.now();
-                state.seq += 1;
+                state.seq = state.seq.saturating_add(1);
                 let seq = state.seq;
                 // an existing key keeps its place in the eviction order
                 let seq = state.lists.get(key).map_or(seq, |(old, _, _)| *old);
@@ -753,7 +761,10 @@ impl<Transport: GraphQl> GhBulk<Transport> {
                 })
                 .await?;
             let mut state = self.lock();
-            state.counters.items += u64::try_from(page.len()).unwrap_or(u64::MAX);
+            state.counters.items = state
+                .counters
+                .items
+                .saturating_add(u64::try_from(page.len()).unwrap_or(u64::MAX));
             for (number, item) in parsed.value {
                 self.put(&mut state, repo, number, item);
             }
@@ -774,10 +785,12 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         parse: impl FnOnce(&Value) -> Result<Parsed<Payload>, String>,
     ) -> Result<Parsed<Payload>, String> {
         let reply = self.shared.transport.query(query, variables, forced).await;
-        self.lock().counters.calls += 1;
+        bump(&mut self.lock().counters.calls);
         let reply = reply.map_err(|err| message_of(&err))?;
         let parsed = parse(&reply)?;
-        self.lock().counters.points += parsed.cost.unwrap_or(0);
+        let points = parsed.cost.unwrap_or(0);
+        let counters = &mut self.lock().counters;
+        counters.points = counters.points.saturating_add(points);
         if let (Some(left), Some(reset)) = (
             parsed.remaining,
             parsed.reset_at.as_deref().and_then(parse_utc),

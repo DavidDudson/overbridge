@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
+use crate::call_git::runs_git;
 use crate::num::{js_str, num, round_js, to_fixed};
 use crate::record::{Claude, Record, Script};
 use crate::report::pad_start;
@@ -69,7 +70,7 @@ pub(crate) fn call_rows(ws: &str, records: &[Record]) -> Vec<CallRow> {
     for rec in records {
         let Record::Claude(rec) = rec else { continue };
         if rec.event == "UserPromptSubmit" {
-            turn += 1;
+            turn = turn.saturating_add(1);
         }
         if !is_call(rec) {
             continue;
@@ -365,10 +366,12 @@ impl RetryTally {
     /// What the next Bash call of the turn was after r failed.
     fn followed(&mut self, rec: &CallRow, next: Option<&CallRow>) {
         match next {
-            None => self.last += 1,
-            Some(size) if size.label == rec.label && size.pattern == rec.pattern => self.same += 1,
-            Some(size) if size.label == rec.label => self.tweaked += 1,
-            Some(_) => self.other += 1,
+            None => self.last = self.last.saturating_add(1),
+            Some(size) if size.label == rec.label && size.pattern == rec.pattern => {
+                self.same = self.same.saturating_add(1);
+            }
+            Some(size) if size.label == rec.label => self.tweaked = self.tweaked.saturating_add(1),
+            Some(_) => self.other = self.other.saturating_add(1),
         }
     }
 }
@@ -396,9 +399,9 @@ pub(crate) fn retry_tallies(rows: &[&CallRow]) -> Vec<RetryTally> {
             rec.label.clone(),
             || RetryTally::new(rec),
             |time| {
-                time.calls += 1;
+                time.calls = time.calls.saturating_add(1);
                 if rec.failed {
-                    time.failed += 1;
+                    time.failed = time.failed.saturating_add(1);
                     time.followed(rec, next);
                 }
             },
@@ -440,7 +443,8 @@ pub(crate) fn repl_tally(rows: &[&CallRow]) -> ReplTally {
         .collect();
     let mut per: HashMap<&str, usize> = HashMap::new();
     for id in inner.iter().filter_map(|rec| rec.repl.as_deref()) {
-        *per.entry(id).or_default() += 1;
+        let seen = per.entry(id).or_default();
+        *seen = seen.saturating_add(1);
     }
     ReplTally {
         repl_calls: repls.len(),
@@ -486,8 +490,8 @@ pub(crate) fn chain_tallies(rows: &[&CallRow], min_run: usize) -> Vec<ChainTally
                     ms: 0.0,
                 },
                 |time| {
-                    time.runs += 1;
-                    time.calls += run;
+                    time.runs = time.runs.saturating_add(1);
+                    time.calls = time.calls.saturating_add(run);
                     time.max = time.max.max(run);
                     time.ms += sum(chunk, |rec| rec.end - rec.start);
                 },
@@ -528,7 +532,7 @@ pub(crate) fn failure_tallies(rows: &[&CallRow]) -> Vec<FailureTally> {
                 fail,
                 count: 0,
             },
-            |time| time.count += 1,
+            |time| time.count = time.count.saturating_add(1),
         );
     }
     let mut out = slots.items;
@@ -549,54 +553,6 @@ pub(crate) struct GateTally {
 
 /// The label the hook gives a check call.
 const CHECK_LABEL: &str = "overbridge check";
-
-/// The index of the first character at or after from that keep rejects.
-fn skip_while(text: &[char], from: usize, keep: impl Fn(char) -> bool) -> usize {
-    from + text.iter().skip(from).take_while(|ch| keep(**ch)).count()
-}
-
-/// The regex (?:\s+-\S+(?:\s+\S+)?)*\s+WORD(?![\w-]) from the index from: the flags git may take before its subcommand.
-fn after_git(text: &[char], from: usize, word: &[char]) -> bool {
-    let first = skip_while(text, from, char::is_whitespace);
-    if first == from {
-        return false;
-    }
-    let rest = text.get(first..).unwrap_or_default();
-    if rest.starts_with(word) {
-        let next = rest.get(word.len()).copied();
-        if next.is_none_or(|ch| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')) {
-            return true;
-        }
-    }
-    if rest.first() != Some(&'-') {
-        return false;
-    }
-    let flag_end = skip_while(text, first + 1, |ch| !ch.is_whitespace());
-    if flag_end <= first + 1 {
-        return false;
-    }
-    if after_git(text, flag_end, word) {
-        return true;
-    }
-    let arg_start = skip_while(text, flag_end, char::is_whitespace);
-    let arg_end = skip_while(text, arg_start, |ch| !ch.is_whitespace());
-    arg_start > flag_end && arg_end > arg_start && after_git(text, arg_end, word)
-}
-
-/// The regex (?:^|[\s;&|(])git FLAGS \s+WORD(?![\w-]): a call a hook may run on, bare or inside a chain.
-fn runs_git(command: &str, word: &str) -> bool {
-    let text: Vec<char> = command.chars().collect();
-    let word: Vec<char> = word.chars().collect();
-    (0..text.len()).any(|idx| {
-        let before = idx.checked_sub(1).and_then(|path| text.get(path));
-        let boundary = before.is_none_or(|path| path.is_whitespace() || ";&|(".contains(*path));
-        boundary
-            && text
-                .get(idx..)
-                .is_some_and(|time| time.starts_with(&['g', 'i', 't']))
-            && after_git(&text, idx + 3, &word)
-    })
-}
 
 /// Bash calls that commit or push (alone or chained), with the time of those that came after a passing check in their turn.
 #[must_use]
@@ -675,7 +631,7 @@ fn top_imports(list: &[&CallRow]) -> Vec<(String, usize)> {
         .flat_map(|string| &string.imports)
     {
         if let Some(seen) = imports.iter_mut().find(|(size, _)| size == name) {
-            seen.1 += 1;
+            seen.1 = seen.1.saturating_add(1);
         } else {
             imports.push((name.clone(), 1));
         }

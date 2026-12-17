@@ -3,7 +3,7 @@
 use ob_fs::{f64_from_i64, i64_from_f64};
 use serde_json::{Map, Value};
 
-use crate::num::num;
+use crate::num::{last_index, num};
 use crate::ordered::Ordered;
 use crate::record::{Record, WsRecords};
 
@@ -165,7 +165,7 @@ pub fn compute(
             .position(|(head, _)| *head == hour)
             .unwrap_or_else(|| {
                 hours.push((hour, Tally::default()));
-                hours.len() - 1
+                last_index(&hours)
             });
         let Some((_, head)) = hours.get_mut(slot) else {
             continue;

@@ -34,10 +34,10 @@ pub fn utf16_len(text: &str) -> usize {
 /// `s.slice(0, units)`, cut back to a character boundary: a cut through a surrogate pair drops the whole character.
 #[must_use]
 pub fn utf16_prefix(text: &str, units: usize) -> &str {
-    let mut used = 0;
+    let mut used = 0_usize;
 
     for (at, ch) in text.char_indices() {
-        used += ch.len_utf16();
+        used = used.saturating_add(ch.len_utf16());
 
         if used > units {
             return text.get(..at).unwrap_or_default();
@@ -67,20 +67,20 @@ pub fn number_to_string(elem: f64) -> String {
     let exp: i32 = exp.parse().unwrap_or(0);
     let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
     let key = i32::try_from(digits.len()).unwrap_or(i32::MAX);
-    let name = exp + 1;
+    let name = exp.saturating_add(1);
     let zeros = |count: i32| "0".repeat(usize::try_from(count).unwrap_or(0));
 
     let body = if key <= name && name <= 21 {
-        format!("{digits}{}", zeros(name - key))
+        format!("{digits}{}", zeros(name.saturating_sub(key)))
     } else if 0 < name && name <= 21 {
         let (whole, fraction) = digits
             .split_at_checked(usize::try_from(name).unwrap_or(0))
             .unwrap_or((&digits, ""));
         format!("{whole}.{fraction}")
     } else if -6 < name && name <= 0 {
-        format!("0.{}{digits}", zeros(-name))
+        format!("0.{}{digits}", zeros(name.saturating_neg()))
     } else {
-        let err = name - 1;
+        let err = name.saturating_sub(1);
         let e_sign = if err < 0 { '-' } else { '+' };
         let (first, rest) = digits.split_at_checked(1).unwrap_or((&digits, ""));
         let point = if rest.is_empty() { "" } else { "." };

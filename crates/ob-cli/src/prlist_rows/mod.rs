@@ -92,7 +92,7 @@ pub fn search_query(orgs: &[String]) -> String {
 
 /// `mergedQuery`: what I merged since the day before `now`.
 fn merged_query(orgs: &[String], now: i64) -> Option<String> {
-    let since = iso(now - 24 * 3_600_000)?;
+    let since = iso(now.saturating_sub(24 * 3_600_000))?;
     let mut words = vec![
         "is:pr".to_owned(),
         "is:merged".into(),
@@ -174,7 +174,7 @@ pub fn review_search(login: &str, org: Option<&str>) -> String {
 /// `pageSizeFor`.
 #[must_use]
 pub fn page_size_for(count: usize) -> usize {
-    MAX_PAGE_SIZE.min(1.max(count + PAGE_HEADROOM))
+    MAX_PAGE_SIZE.min(1.max(count.saturating_add(PAGE_HEADROOM)))
 }
 
 /// `new Date(ms).toISOString()`; none for a year JavaScript writes with a sign.
@@ -182,15 +182,31 @@ pub fn page_size_for(count: usize) -> usize {
 pub fn iso(ms: i64) -> Option<String> {
     let days = ms.div_euclid(86_400_000);
     let rest = ms.rem_euclid(86_400_000);
-    let zero = days + 719_468;
+    let zero = days.saturating_add(719_468);
     let era = zero.div_euclid(146_097);
     let doe = zero.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
+    let yoe = doe
+        .saturating_sub(doe / 1460)
+        .saturating_add(doe / 36_524)
+        .saturating_sub(doe / 146_096)
+        / 365;
+    let doy = doe.saturating_sub(
+        yoe.saturating_mul(365)
+            .saturating_add(yoe / 4)
+            .saturating_sub(yoe / 100),
+    );
+    let mp = doy.saturating_mul(5).saturating_add(2) / 153;
+    let day = doy
+        .saturating_sub(mp.saturating_mul(153).saturating_add(2) / 5)
+        .saturating_add(1);
+    let month = if mp < 10 {
+        mp.saturating_add(3)
+    } else {
+        mp.saturating_sub(9)
+    };
+    let year = yoe
+        .saturating_add(era.saturating_mul(400))
+        .saturating_add(i64::from(month <= 2));
 
     (0..=9999).contains(&year).then(|| {
         format!(
@@ -813,14 +829,34 @@ fn seconds(row: &Value) -> Result<i64, Bad> {
     if day < 1 || day > last || hour > 23 || minute > 59 || sec > 59 {
         return Err(Bad::Unsupported);
     }
-    let year = if month <= 2 { year - 1 } else { year };
+    let year = if month <= 2 {
+        year.saturating_sub(1)
+    } else {
+        year
+    };
     let era = year.div_euclid(400);
     let yoe = year.rem_euclid(400);
-    let doy = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
+    let doy = ((month.saturating_add(9) % 12)
+        .saturating_mul(153)
+        .saturating_add(2)
+        / 5)
+    .saturating_add(day)
+    .saturating_sub(1);
+    let doe = yoe
+        .saturating_mul(365)
+        .saturating_add(yoe / 4)
+        .saturating_sub(yoe / 100)
+        .saturating_add(doy);
+    let days = era
+        .saturating_mul(146_097)
+        .saturating_add(doe)
+        .saturating_sub(719_468);
 
-    Ok(days * 86_400 + hour * 3600 + minute * 60 + sec)
+    Ok(days
+        .saturating_mul(86_400)
+        .saturating_add(hour.saturating_mul(3600))
+        .saturating_add(minute.saturating_mul(60))
+        .saturating_add(sec))
 }
 
 /// `mergeRows`: rows deduplicated by URL (the first place, the last row), newest update first.

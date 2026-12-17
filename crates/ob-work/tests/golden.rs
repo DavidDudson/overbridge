@@ -78,7 +78,7 @@ fn regex_free_zero_at(text: &str) -> String {
     let Some(at) = text.find("\"at\":") else {
         return text.to_owned();
     };
-    let (head, rest) = text.split_at(at + 5);
+    let (head, rest) = text.split_at(at.saturating_add(5));
     let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
 
     format!("{head}0{}", rest.get(digits..).unwrap_or_default())

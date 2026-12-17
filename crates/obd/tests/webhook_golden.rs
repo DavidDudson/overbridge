@@ -88,14 +88,14 @@ fn fire_due(
     {
         tasks[index].1 = false;
         right.fired(tasks[index].0);
-        fires.push(tasks[index].0 - t0);
+        fires.push(tasks[index].0.saturating_sub(t0));
     }
 }
 
 /// Poke the batcher, and schedule a task for the wait it asks for.
 fn poke(right: &mut WakeBatcher, now: i64, tasks: &mut Vec<(i64, bool)>, schedules: &mut Vec<i64>) {
     if let Some(wait) = right.poke(now) {
-        tasks.push((now + wait, true));
+        tasks.push((now.saturating_add(wait), true));
         schedules.push(wait);
     }
 }

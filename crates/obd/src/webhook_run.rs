@@ -263,14 +263,14 @@ impl SecretSource {
         let mut held = self.held.lock().await;
         let now = (self.now)();
         if let Some((val, at)) = &held.value
-            && now - at < SECRET_TTL_MS
+            && now.saturating_sub(*at) < SECRET_TTL_MS
         {
             return Some(val.clone());
         }
         if self.command.is_empty()
             || held
                 .failed_at
-                .is_some_and(|func| now - func < SECRET_RETRY_MS)
+                .is_some_and(|func| now.saturating_sub(func) < SECRET_RETRY_MS)
         {
             return None;
         }
@@ -389,13 +389,13 @@ impl Shared {
         let (parts, body) = req.into_parts();
         let method = parts.method.as_str();
         let path = parts.uri.path();
-        let max = self.cfg.max_body_kb * 1024;
+        let max = self.cfg.max_body_kb.saturating_mul(1024);
         if let Some(result) = precheck(method, path, 0, max) {
             return answer(&result);
         }
         let read = tokio::time::timeout(
             self.wiring.read_limit,
-            Limited::new(body, max + 1).collect(),
+            Limited::new(body, max.saturating_add(1)).collect(),
         )
         .await;
         let body = match read {
@@ -563,7 +563,7 @@ pub async fn start_for(cfg: &crate::daemon::Config) -> Option<Receiver> {
 async fn bind_with_retry(port: u16, attempts: u32) -> Option<TcpListener> {
     let mut left = attempts.max(1);
     loop {
-        left -= 1;
+        left = left.saturating_sub(1);
         match TcpListener::bind(("127.0.0.1", port)).await {
             Ok(label) => return Some(label),
             Err(err) if err.kind() == std::io::ErrorKind::AddrInUse && left > 0 => {

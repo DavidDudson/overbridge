@@ -1428,7 +1428,7 @@ fn parse_clock(text: &str) -> Option<i64> {
     }
 
     let (hours, minutes): (i64, i64) = (handle.parse().ok()?, msg.parse().ok()?);
-    let total = hours * 60 + minutes;
+    let total = hours.saturating_mul(60).saturating_add(minutes);
 
     (minutes < 60 && total <= 1440).then_some(total)
 }

@@ -59,7 +59,7 @@ pub fn seconds_to_ms(seconds: u64) -> i64 {
 
 #[must_use]
 pub fn is_stalled(sample: CpuSample, now_ms: i64, stall_seconds: u64) -> bool {
-    now_ms - sample.since_ms >= seconds_to_ms(stall_seconds)
+    now_ms.saturating_sub(sample.since_ms) >= seconds_to_ms(stall_seconds)
 }
 
 /// How often the holder samples CPU: often enough to see a stall within a quarter of `stall-seconds`.
@@ -104,14 +104,14 @@ pub fn advance(
     stall_seconds: u64,
     cpu_seconds: impl FnOnce() -> f64,
 ) -> Option<Verdict> {
-    if now_ms - watch.started_ms >= seconds_to_ms(timeout_seconds) {
+    if now_ms.saturating_sub(watch.started_ms) >= seconds_to_ms(timeout_seconds) {
         return Some(Verdict {
             reason: StopReason::TimedOut,
             message: timed_out_message(timeout_seconds),
         });
     }
 
-    if now_ms - watch.sampled_ms < sample_interval_ms(stall_seconds) {
+    if now_ms.saturating_sub(watch.sampled_ms) < sample_interval_ms(stall_seconds) {
         return None;
     }
 

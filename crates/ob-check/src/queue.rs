@@ -230,7 +230,9 @@ pub fn add_waits(left: &WaitsMs, second: &WaitsMs) -> WaitsMs {
     let mut sum = left.clone();
 
     for (cause, ms) in second {
-        *sum.entry(*cause).or_insert(0) += ms;
+        let slot = sum.entry(*cause).or_insert(0);
+
+        *slot = slot.saturating_add(*ms);
     }
 
     sum.retain(|_, ms| *ms > 0);
@@ -373,7 +375,7 @@ pub fn wait_for_start(
         let gate = decide(me, &live, cfg.settings, &machine, &overrides);
 
         if let Some(open) = last {
-            let gap = WaitsMs::from([(open.cause, now - open.at_ms)]);
+            let gap = WaitsMs::from([(open.cause, now.saturating_sub(open.at_ms))]);
             waits_ms = add_waits(&waits_ms, &gap);
             on_wait(&waits_ms, None);
         }
@@ -508,9 +510,12 @@ mod tests {
         }
 
         fn sleep_ms(&self, ms: u64) {
-            self.now
-                .set(self.now.get() + i64::try_from(ms).unwrap_or(0));
-            self.sleeps.set(self.sleeps.get() + 1);
+            self.now.set(
+                self.now
+                    .get()
+                    .saturating_add(i64::try_from(ms).unwrap_or(0)),
+            );
+            self.sleeps.set(self.sleeps.get().saturating_add(1));
             (self.after_sleep)(self.sleeps.get());
         }
     }
@@ -618,7 +623,9 @@ mod tests {
             dir: &query.dir,
             settings,
             wait_seconds,
-            deadline_ms: i64::try_from(wait_seconds).unwrap_or(0) * 1_000,
+            deadline_ms: i64::try_from(wait_seconds)
+                .unwrap_or(0)
+                .saturating_mul(1_000),
             redact: str::to_owned,
         };
         let env = Env {

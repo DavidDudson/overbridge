@@ -66,7 +66,7 @@ fn main() {
             dir: &queue,
             settings: &settings,
             wait_seconds: 60,
-            deadline_ms: clock.now_ms() + 60_000,
+            deadline_ms: clock.now_ms().saturating_add(60_000),
             redact: str::to_owned,
         };
 

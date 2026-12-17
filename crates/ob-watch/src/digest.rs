@@ -30,13 +30,13 @@ pub struct DigestSource<'a> {
 /// `ms` as the short age the digest names: seconds under 90 s, minutes under 90 min, else hours.
 #[must_use]
 pub fn age_text(ms: u64) -> String {
-    let secs = (ms + 500) / 1000;
+    let secs = ms.saturating_add(500) / 1000;
     if secs < 90 {
         format!("{secs}s")
     } else if secs < 5400 {
-        format!("{}m", (secs + 30) / 60)
+        format!("{}m", secs.saturating_add(30) / 60)
     } else {
-        format!("{}h", (secs + 1800) / 3600)
+        format!("{}h", secs.saturating_add(1800) / 3600)
     }
 }
 
@@ -53,7 +53,7 @@ fn clip(text: &str, max: usize) -> String {
     if text.chars().count() <= max {
         text.to_owned()
     } else {
-        let mut cut: String = text.chars().take(max - 1).collect();
+        let mut cut: String = text.chars().take(max.saturating_sub(1)).collect();
         cut.push('…');
         cut
     }
@@ -61,7 +61,7 @@ fn clip(text: &str, max: usize) -> String {
 
 fn more(shown: usize, total: usize) -> String {
     if total > shown {
-        format!(" (+{} more)", total - shown)
+        format!(" (+{} more)", total.saturating_sub(shown))
     } else {
         String::new()
     }
@@ -197,7 +197,7 @@ pub fn digest_of(src: DigestSource<'_>, wants: Wants) -> Option<String> {
         age_text(src.age_ms),
         src.file
     );
-    let room = MAX_DIGEST_CHARS.saturating_sub(tail.chars().count() + 1);
+    let room = MAX_DIGEST_CHARS.saturating_sub(tail.chars().count().saturating_add(1));
     let head = if body.chars().count() <= room {
         body
     } else {

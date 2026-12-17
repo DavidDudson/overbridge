@@ -164,7 +164,7 @@ impl HoldTracker {
         self.lost_readings = if hold == Hold::Held {
             0
         } else {
-            self.lost_readings + 1
+            self.lost_readings.saturating_add(1)
         };
         if self.lost_readings >= 2 {
             hold

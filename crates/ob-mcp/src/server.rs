@@ -144,7 +144,7 @@ fn cut(out: &str, save: impl FnOnce() -> Option<String>) -> String {
     format!(
         "{}\n[cut: {} more characters{whole}]",
         js::utf16_prefix(out, MAX_REPLY),
-        len - MAX_REPLY
+        len.saturating_sub(MAX_REPLY)
     )
 }
 

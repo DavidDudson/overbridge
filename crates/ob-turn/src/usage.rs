@@ -221,7 +221,7 @@ impl UsageFold {
             before: meta.and_then(|obj| num_field(obj, "preTokens")),
             after: None,
         });
-        self.waiting = Some(self.compactions.len() - 1);
+        self.waiting = Some(self.compactions.len().saturating_sub(1));
     }
 
     fn call(&mut self, raw: &Map<String, Value>) {
@@ -253,8 +253,8 @@ impl UsageFold {
     fn id_of(&mut self, message: &Map<String, Value>) -> String {
         str_field(message, "id").map_or_else(
             || {
-                self.anonymous += 1;
-                format!("#{}", self.anonymous - 1)
+                self.anonymous = self.anonymous.saturating_add(1);
+                format!("#{}", self.anonymous.saturating_sub(1))
             },
             str::to_owned,
         )
@@ -436,14 +436,14 @@ pub fn take_transcript(meta: &Path, ws: &str, transcript: &str) -> io::Result<Op
         chunk
             .iter()
             .position(|&right| right == b'\n')
-            .map_or(0, |idx| idx + 1)
+            .map_or(0, |idx| idx.saturating_add(1))
     } else {
         0
     };
     let whole = chunk
         .iter()
         .rposition(|&right| right == b'\n')
-        .map_or(0, |idx| idx + 1);
+        .map_or(0, |idx| idx.saturating_add(1));
 
     if whole == 0 && !skipped {
         return Ok(None);
@@ -454,7 +454,7 @@ pub fn take_transcript(meta: &Path, ws: &str, transcript: &str) -> io::Result<Op
     kept.insert("path".to_owned(), Value::from(transcript));
     kept.insert(
         "offset".to_owned(),
-        Value::from(from + u64::try_from(whole).unwrap_or(u64::MAX)),
+        Value::from(from.saturating_add(u64::try_from(whole).unwrap_or(u64::MAX))),
     );
 
     // a skipped transcript is earlier history: its end context says nothing about the turn after it

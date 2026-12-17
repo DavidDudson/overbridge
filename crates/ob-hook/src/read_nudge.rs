@@ -137,8 +137,9 @@ fn tokens(segment: &str) -> Vec<String> {
 }
 
 fn base_name(cmd: &str) -> &str {
-    cmd.rfind('/')
-        .map_or(cmd, |index| cmd.get(index + 1..).unwrap_or(""))
+    cmd.rfind('/').map_or(cmd, |index| {
+        cmd.get(index.saturating_add(1)..).unwrap_or("")
+    })
 }
 
 fn number(text: &str) -> Option<i64> {
@@ -167,8 +168,9 @@ fn print_script(script: &str) -> Option<(Option<i64>, Option<i64>)> {
         return Some((None, None));
     };
     let start = number(js::group(&found, first, 1).unwrap_or(""))?;
-    let lines = js::group(&found, first, 2)
-        .map_or(Some(1), |end| number(end).map(|err| err - start + 1))?;
+    let lines = js::group(&found, first, 2).map_or(Some(1), |end| {
+        number(end).map(|err| err.saturating_sub(start).saturating_add(1))
+    })?;
 
     // a reversed range prints one line
     Some((Some(start), Some(lines.max(1))))
@@ -490,7 +492,7 @@ fn quoted_step(chars: &[char], index: &mut usize, open: char, cur: &mut String) 
     cur.push(ch);
 
     if ch == '\\' && open == '"' {
-        *index += 1;
+        *index = index.saturating_add(1);
 
         if let Some(&next) = chars.get(*index) {
             cur.push(next);
@@ -518,19 +520,19 @@ pub(crate) fn segments(cmd: &str) -> Vec<String> {
             cur.push(ch);
         } else if ch == ';'
             || ch == '\n'
-            || (ch == '&' && chars.get(index + 1) == Some(&'&'))
-            || (ch == '|' && chars.get(index + 1) == Some(&'|'))
+            || (ch == '&' && chars.get(index.saturating_add(1)) == Some(&'&'))
+            || (ch == '|' && chars.get(index.saturating_add(1)) == Some(&'|'))
         {
             out.push(std::mem::take(&mut cur));
 
             if ch == '&' || ch == '|' {
-                index += 1;
+                index = index.saturating_add(1);
             }
         } else {
             cur.push(ch);
         }
 
-        index += 1;
+        index = index.saturating_add(1);
     }
 
     out.push(cur);

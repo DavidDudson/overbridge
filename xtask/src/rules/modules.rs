@@ -120,7 +120,7 @@ impl<'a> Tarjan<'a> {
     fn visit(&mut self, node: &'a str) {
         self.index.insert(node, self.next);
         self.low.insert(node, self.next);
-        self.next += 1;
+        self.next = self.next.saturating_add(1);
         self.stack.push(node);
         for target in self.edges.get(node).into_iter().flatten() {
             if !self.index.contains_key(target.as_str()) {

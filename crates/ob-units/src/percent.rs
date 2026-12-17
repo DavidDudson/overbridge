@@ -31,7 +31,10 @@ impl Percent {
         if whole == 0 || part > whole {
             return None;
         }
-        u8::try_from(part * 100 / whole).ok().map(Self)
+        part.saturating_mul(100)
+            .checked_div(whole)
+            .and_then(|pct| u8::try_from(pct).ok())
+            .map(Self)
     }
 }
 

@@ -60,7 +60,9 @@ fn claim_refresh(dir: &Path, now_ms: i64) -> std::io::Result<bool> {
 
     std::fs::create_dir_all(dir)?;
     let file = std::fs::File::create(&lock)?;
-    let at = SystemTime::UNIX_EPOCH + Duration::from_millis(u64::try_from(now_ms).unwrap_or(0));
+    let at = SystemTime::UNIX_EPOCH
+        .checked_add(Duration::from_millis(u64::try_from(now_ms).unwrap_or(0)))
+        .unwrap_or(SystemTime::UNIX_EPOCH);
     file.set_modified(at)?;
     Ok(true)
 }
@@ -90,7 +92,7 @@ pub fn read(dir: &Path, mux: &dyn Mux, now_ms: i64) -> View {
 
     if let Some(view) = cached
         .as_ref()
-        .filter(|snapshot| now_ms - snapshot.at_ms < VIEW_MAX_AGE_MS)
+        .filter(|snapshot| now_ms.saturating_sub(snapshot.at_ms) < VIEW_MAX_AGE_MS)
     {
         return view.clone();
     }
@@ -112,7 +114,7 @@ pub fn is_focused(tab: &str, view: &View) -> bool {
 /// hidden pane that holds a live event stream (`live`) does not poll at all.
 #[must_use]
 pub fn should_poll(tab: &str, view: &View, last_poll_at_ms: i64, now_ms: i64, live: bool) -> bool {
-    is_focused(tab, view) || (!live && now_ms - last_poll_at_ms >= HIDDEN_POLL_MS)
+    is_focused(tab, view) || (!live && now_ms.saturating_sub(last_poll_at_ms) >= HIDDEN_POLL_MS)
 }
 
 #[cfg(test)]
@@ -130,7 +132,7 @@ mod tests {
 
     impl Exec for Counting {
         fn run(&self, _cmd: &[String]) -> Outcome {
-            self.0.set(self.0.get() + 1);
+            self.0.set(self.0.get().saturating_add(1));
             Outcome::success("@1|||@root|||0\n@2|||a|||1\n")
         }
     }

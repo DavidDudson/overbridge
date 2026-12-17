@@ -177,7 +177,7 @@ pub fn recent(all: &[(String, Vec<Record>)], tool: Tool, now: f64) -> Vec<Call> 
         for row in records {
             let Record::Claude(row) = row else { continue };
             if row.event == "Stop" || row.event == "UserPromptSubmit" {
-                turn += u32::from(row.event == "UserPromptSubmit");
+                turn = turn.saturating_add(u32::from(row.event == "UserPromptSubmit"));
                 open.clear();
                 continue;
             }
@@ -244,7 +244,10 @@ fn retried_ids(calls: &[Call]) -> std::collections::HashSet<(&str, &str)> {
         for (idx, item) in list.iter().enumerate() {
             let own = kind_of(item);
             let end = item.end.unwrap_or(item.start);
-            let next = list.iter().skip(idx + 1).find(|count| count.start >= end);
+            let next = list
+                .iter()
+                .skip(idx.saturating_add(1))
+                .find(|count| count.start >= end);
             if own.is_some()
                 && let Some(next) = next
                 && kind_of(next) == own

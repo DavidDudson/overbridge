@@ -78,9 +78,9 @@ pub fn parse_numstat(text: &str) -> Numstat {
         let (Some(added), Some(deleted)) = (count(added), count(deleted)) else {
             continue;
         };
-        total.files += 1;
-        total.added += added;
-        total.deleted += deleted;
+        total.files = total.files.saturating_add(1);
+        total.added = total.added.saturating_add(added);
+        total.deleted = total.deleted.saturating_add(deleted);
     }
 
     total

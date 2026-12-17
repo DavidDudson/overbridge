@@ -80,7 +80,7 @@ fn fail(msg: &'static str) -> impl FnOnce() -> std::future::Ready<Result<i64, St
 fn counter() -> impl Fn() -> std::future::Ready<Result<i64, String>> + Clone + Send + 'static {
     let total = Arc::new(AtomicI64::new(0));
 
-    move || std::future::ready(Ok(total.fetch_add(1, Ordering::SeqCst) + 1))
+    move || std::future::ready(Ok(total.fetch_add(1, Ordering::SeqCst).saturating_add(1)))
 }
 
 #[tokio::test(flavor = "current_thread")]

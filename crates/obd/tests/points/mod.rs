@@ -43,12 +43,12 @@ pub(crate) fn script() -> Value {
 
 /// The end of the brace opened just before `from`.
 fn close_of(text: &str, from: usize) -> usize {
-    let mut depth = 1;
+    let mut depth = 1_usize;
     for (index, right) in text.bytes().enumerate().skip(from) {
         match right {
-            b'{' => depth += 1,
+            b'{' => depth = depth.saturating_add(1),
             b'}' => {
-                depth -= 1;
+                depth = depth.saturating_sub(1);
                 if depth == 0 {
                     return index;
                 }
@@ -62,7 +62,7 @@ fn close_of(text: &str, from: usize) -> usize {
 /// GitHub's documented node limit: a query costs the requests its connections need (each parent node asks one per connection),
 /// over 100, at least 1. `ids` is how many ids a `nodes(ids:)` read passes. The twin of `queryCost` in `tools/bench-prlist-points.ts`.
 pub(crate) fn query_cost(query: &str, ids: u64) -> u64 {
-    ((1 + requests_of(query, ids) + 50) / 100).max(1)
+    (requests_of(query, ids).saturating_add(51) / 100).max(1)
 }
 
 /// The requests of `query`'s connections, before GitHub's divide by 100.
@@ -71,17 +71,17 @@ pub(crate) fn requests_of(query: &str, ids: u64) -> u64 {
         LazyLock::new(|| Regex::new(r"fragment\s+(\w+)\s+on\s+\w+\s*\{").unwrap());
     let mut fragments = BTreeMap::new();
     let mut operation = String::new();
-    let mut last = 0;
+    let mut last = 0_usize;
     for item in FRAGMENT.captures_iter(query) {
         let whole = item.get(0).unwrap();
         let end = close_of(query, whole.end());
         fragments.insert(item[1].to_owned(), query[whole.end()..end].to_owned());
         operation.push_str(&query[last..whole.start()]);
-        last = end + 1;
+        last = end.saturating_add(1);
     }
     operation.push_str(query.get(last..).unwrap_or_default());
     let close = operation.find(')').unwrap_or(0);
-    let start = close + operation[close..].find('{').unwrap_or(0);
+    let start = close.saturating_add(operation[close..].find('{').unwrap_or(0));
     walk(&operation[start..], 1, ids, &fragments)
 }
 
@@ -99,32 +99,32 @@ fn walk(text: &str, mult: u64, ids: u64, fragments: &BTreeMap<String, String>) -
     let body = trimmed
         .strip_prefix('{')
         .map_or(trimmed, |time| time.strip_suffix('}').unwrap_or(time));
-    let mut total = 0;
-    let mut index = 0;
+    let mut total = 0_u64;
+    let mut index = 0_usize;
     while index < body.len() {
         let item = body.as_bytes()[index];
         if item.is_ascii_whitespace() || item == b'}' {
-            index += 1;
+            index = index.saturating_add(1);
             continue;
         }
         let Some(entry) = HEAD.captures(&body[index..]) else {
-            index += 1;
+            index = index.saturating_add(1);
             continue;
         };
-        index += entry.get(0).unwrap().end();
+        index = index.saturating_add(entry.get(0).unwrap().end());
         let (name, args) = (&entry[1], entry.get(2).map_or("", |left| left.as_str()));
         let mut inner = "";
         if entry.get(3).is_some() {
             let end = close_of(body, index);
             inner = &body[index..end];
-            index = (end + 1).min(body.len());
+            index = end.saturating_add(1).min(body.len());
         }
         if name.starts_with("...") && !ON.is_match(name) {
             if let Some(file) = SPREAD
                 .captures(name)
                 .and_then(|stream| fragments.get(&stream[1]))
             {
-                total += walk(file, mult, ids, fragments);
+                total = total.saturating_add(walk(file, mult, ids, fragments));
             }
             continue;
         }
@@ -132,9 +132,15 @@ fn walk(text: &str, mult: u64, ids: u64, fragments: &BTreeMap<String, String>) -
             .captures(args)
             .map(|item| item[1].parse::<u64>().unwrap());
         if count.is_some() || BY_IDS.is_match(args) {
-            total += mult + walk(inner, mult * count.unwrap_or(ids), ids, fragments);
+            let nested = walk(
+                inner,
+                mult.saturating_mul(count.unwrap_or(ids)),
+                ids,
+                fragments,
+            );
+            total = total.saturating_add(mult.saturating_add(nested));
         } else if !inner.is_empty() {
-            total += walk(inner, mult, ids, fragments);
+            total = total.saturating_add(walk(inner, mult, ids, fragments));
         }
     }
     total
@@ -198,17 +204,20 @@ impl World {
         let mut text = self.state.lock().unwrap();
         let events = self.script["events"].as_array().unwrap();
         while text.next < events.len()
-            && self.start() + events[text.next]["at"].as_u64().unwrap() <= now
+            && self
+                .start()
+                .saturating_add(events[text.next]["at"].as_u64().unwrap())
+                <= now
         {
             let err = &events[text.next];
-            text.next += 1;
+            text.next = text.next.saturating_add(1);
             self.apply(&mut text, err);
         }
         drop(text);
     }
 
     fn apply(&self, text: &mut State, err: &Value) {
-        let at = self.start() + err["at"].as_u64().unwrap();
+        let at = self.start().saturating_add(err["at"].as_u64().unwrap());
         let pr = err["pr"]
             .as_u64()
             .map(|item| usize::try_from(item).unwrap());
@@ -220,11 +229,11 @@ impl World {
             text.feed.push((
                 err["burstAt"].as_str().unwrap().to_owned(),
                 "x/y".into(),
-                100 + index,
+                100_u64.saturating_add(index),
             ));
         }
         if err["notify"].as_bool() == Some(true) || burst > 0 {
-            text.version += 1;
+            text.version = text.version.saturating_add(1);
         }
     }
 
@@ -262,11 +271,15 @@ impl World {
 
     fn charge(&self, text: &mut State, label: &str, points: u64) {
         let hours = u64::try_from(text.outcome.per_hour.len()).unwrap();
-        let hour = ((self.now.load(Ordering::SeqCst) - self.start()) / 3_600_000).min(hours - 1);
-        text.outcome.points += points;
-        text.outcome.per_hour[usize::try_from(hour).unwrap()] += points;
-        *text.outcome.calls.entry(label.to_owned()).or_default() += 1;
-        *text.outcome.cost.entry(label.to_owned()).or_default() += points;
+        let since = self.now.load(Ordering::SeqCst).saturating_sub(self.start());
+        let hour = (since / 3_600_000).min(hours.saturating_sub(1));
+        text.outcome.points = text.outcome.points.saturating_add(points);
+        let slot = &mut text.outcome.per_hour[usize::try_from(hour).unwrap()];
+        *slot = slot.saturating_add(points);
+        let calls = text.outcome.calls.entry(label.to_owned()).or_default();
+        *calls = calls.saturating_add(1);
+        let cost = text.outcome.cost.entry(label.to_owned()).or_default();
+        *cost = cost.saturating_add(points);
     }
 
     fn graphql(&self, query: &str, vars: &Value) -> Value {
@@ -428,13 +441,13 @@ pub(crate) async fn replay() -> Outcome {
         script["durationMs"].as_u64().unwrap(),
         script["tickMs"].as_u64().unwrap(),
     );
-    let mut time = 0;
+    let mut time = 0_u64;
     while time < duration {
-        world.advance(start + time);
+        world.advance(start.saturating_add(time));
         for kind in [PrListKind::Prs, PrListKind::Reviews] {
             let _served = service.refresh(kind, false).await;
         }
-        time += tick;
+        time = time.saturating_add(tick);
     }
     let outcome = world.state.lock().unwrap().outcome.clone();
     drop(root);

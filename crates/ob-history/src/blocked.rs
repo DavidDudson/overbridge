@@ -33,7 +33,7 @@ fn phrase_ends(string: &str, phrase: &str) -> Vec<usize> {
     string
         .match_indices(phrase)
         .filter_map(|(at, found)| {
-            let end = at + found.len();
+            let end = at.saturating_add(found.len());
             let before = string.get(..at).and_then(|hours| hours.chars().next_back());
             let after = string.get(end..).and_then(|item| item.chars().next());
             (!before.is_some_and(word_char) && !after.is_some_and(word_char)).then_some(end)

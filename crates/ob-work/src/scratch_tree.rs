@@ -215,7 +215,7 @@ fn create(env: &Env, ws: &str, repo: &str, rev: &str) -> Result<(PathBuf, String
 
     while dir.join(&name).exists() {
         name = format!("{stem}-{counter}");
-        counter += 1;
+        counter = counter.wrapping_add(1);
     }
     let path = dir.join(&name);
 

@@ -192,7 +192,7 @@ impl Tokenizer {
 
     /// Skip to the next character and add it to the word as is.
     fn push_escaped(&mut self) {
-        self.index += 1;
+        self.index = self.index.saturating_add(1);
         self.word.extend(self.chars.get(self.index));
     }
 
@@ -209,9 +209,9 @@ impl Tokenizer {
     fn operator(&mut self, ch: char) {
         self.flush();
 
-        if self.chars.get(self.index + 1) == Some(&ch) {
+        if self.chars.get(self.index.saturating_add(1)) == Some(&ch) {
             self.out.push(format!("{ch}{ch}"));
-            self.index += 1;
+            self.index = self.index.saturating_add(1);
         } else {
             self.out.push(if ch == '|' { "|" } else { ";" }.to_owned());
         }
@@ -261,7 +261,7 @@ pub fn tokenize(text: &str) -> Vec<String> {
 
     while let Some(&ch) = state.chars.get(state.index) {
         state.step(ch);
-        state.index += 1;
+        state.index = state.index.saturating_add(1);
     }
 
     state.flush();
@@ -346,7 +346,7 @@ pub fn collapse_word(word: &str) -> String {
 /// Collapse runs of the same placeholder: `P P P` is `P+`.
 fn squeeze(words: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    let mut count = 0;
+    let mut count = 0_usize;
 
     for word in words {
         let repeats = is_match(&PLACEHOLDER, word)
@@ -359,7 +359,7 @@ fn squeeze(words: &[String]) -> Vec<String> {
                 last.push('+');
             }
 
-            count += 1;
+            count = count.saturating_add(1);
         } else {
             out.push(word.clone());
             count = 0;
@@ -488,13 +488,13 @@ fn shell_pattern(program: &str, rest: &[String], depth: usize) -> Option<String>
     let body = rest
         .iter()
         .position(|word| is_match(&DASH_C, word))
-        .and_then(|ch| rest.get(ch + 1))
+        .and_then(|ch| rest.get(ch.saturating_add(1)))
         .filter(|body| is_match(&QUOTE_WRAPPED, body))?;
     let inner = sub(body, 1, body.len().saturating_sub(1));
 
     Some(format!(
         "{program} -c [{}]",
-        pattern_of(inner, depth + 1).pattern
+        pattern_of(inner, depth.saturating_add(1)).pattern
     ))
 }
 
@@ -515,7 +515,7 @@ fn runner_pattern(program: &str, rest: &[String], depth: usize) -> Option<String
     Some(format!(
         "{} {}",
         start.join(" "),
-        segment_pattern(rest.get(at..).unwrap_or_default(), depth + 1)
+        segment_pattern(rest.get(at..).unwrap_or_default(), depth.saturating_add(1))
     ))
 }
 
@@ -560,8 +560,8 @@ fn wrapped_pattern(
     parts.extend(collapsed(rest.get(..dash).unwrap_or_default()));
     parts.push("--".to_owned());
     parts.push(segment_pattern(
-        rest.get(dash + 1..).unwrap_or_default(),
-        depth + 1,
+        rest.get(dash.saturating_add(1)..).unwrap_or_default(),
+        depth.saturating_add(1),
     ));
 
     Some(parts.join(" "))
@@ -577,14 +577,14 @@ fn pattern_of(text: &str, depth: usize) -> PatternResult {
     let mut parts: Vec<String> = Vec::new();
     let mut segment: Vec<String> = Vec::new();
     let mut segs = 0;
-    let mut pipes = 0;
+    let mut pipes = 0_usize;
 
     let close = |segment: &mut Vec<String>, parts: &mut Vec<String>, segs: &mut usize| {
         if let Some(first) = segment.first() {
             parts.push(segment_pattern(segment, depth));
 
             if !KEYWORDS.contains(&first.as_str()) {
-                *segs += 1;
+                *segs = segs.saturating_add(1);
             }
         }
 
@@ -601,7 +601,7 @@ fn pattern_of(text: &str, depth: usize) -> PatternResult {
             }
 
             if token == "|" {
-                pipes += 1;
+                pipes = pipes.saturating_add(1);
             }
 
             parts.push(token);
@@ -690,7 +690,7 @@ pub fn running_segment(command: &str) -> String {
 
             if body.is_empty() {
                 active
-                    .get(slot + 1)
+                    .get(slot.saturating_add(1))
                     .map_or_else(|| first.to_owned(), |name| (*name).to_owned())
             } else {
                 body
@@ -795,24 +795,26 @@ fn line_count(text: &str) -> usize {
     if text.is_empty() {
         0
     } else {
-        text.split('\n').count() - usize::from(text.ends_with('\n'))
+        text.split('\n')
+            .count()
+            .saturating_sub(usize::from(text.ends_with('\n')))
     }
 }
 
 fn walk(node: &Value, depth: usize, total: &mut usize, nl: &mut usize) {
     match node {
         Value::String(text) => {
-            *total += utf16_len(text);
-            *nl += line_count(text);
+            *total = total.saturating_add(utf16_len(text));
+            *nl = nl.saturating_add(line_count(text));
         }
         Value::Array(items) if depth < 3 => {
             for child in items {
-                walk(child, depth + 1, total, nl);
+                walk(child, depth.saturating_add(1), total, nl);
             }
         }
         Value::Object(map) if depth < 3 => {
             for (_, child) in map.iter().filter(|(key, _)| key.as_str() != "type") {
-                walk(child, depth + 1, total, nl);
+                walk(child, depth.saturating_add(1), total, nl);
             }
         }
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::Array(_) | Value::Object(_) => {}

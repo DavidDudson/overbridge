@@ -465,7 +465,11 @@ mod tests {
             .open(dir.path().join("agent/w.sub/s1"))
             .expect("open");
         marker
-            .set_modified(UNIX_EPOCH + std::time::Duration::from_secs(1000))
+            .set_modified(
+                UNIX_EPOCH
+                    .checked_add(std::time::Duration::from_secs(1000))
+                    .expect("mtime"),
+            )
             .expect("mtime");
         let now = 1_000_000.0 + age_ms;
         // stale busy (at=1, now far past 10 minutes) survives only while a live marker exists

@@ -158,7 +158,10 @@ fn stack_cell(string: &Stack, head: &str) -> String {
         .layers
         .iter()
         .position(|line| line.branch == head)
-        .map_or_else(|| "-".to_owned(), |index| (index + 1).to_string());
+        .map_or_else(
+            || "-".to_owned(),
+            |index| index.saturating_add(1).to_string(),
+        );
     let prs: Vec<String> = string
         .layers
         .iter()

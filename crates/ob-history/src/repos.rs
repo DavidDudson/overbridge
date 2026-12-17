@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
-use crate::num::num;
+use crate::num::{last_index, num};
 use crate::record::{Check, Record};
 
 /// One group's check runs (`GroupTally`), in the key order `addCheck` writes.
@@ -112,8 +112,9 @@ pub fn summarize(records: &[&Record]) -> Value {
                 failed: 0.0,
                 groups: Vec::new(),
             });
-            index.insert(&rec.repo, repos.len() - 1);
-            repos.len() - 1
+            let last = last_index(&repos);
+            index.insert(&rec.repo, last);
+            last
         });
         let Some(item) = repos.get_mut(slot) else {
             continue;

@@ -99,7 +99,8 @@ async fn main() {
     }
     times.sort_by(f64::total_cmp);
     let pct = |item: f64| {
-        times[ob_fs::usize_from_f64(ob_fs::f64_from_usize(times.len()) * item).min(times.len() - 1)]
+        times[ob_fs::usize_from_f64(ob_fs::f64_from_usize(times.len()) * item)
+            .min(times.len().saturating_sub(1))]
     };
     println!(
         "rust obd receiver: {COUNT} deliveries, p50 {:.3} ms, p99 {:.3} ms, mean {:.3} ms; rss {} KiB idle-with-listener {} KiB after",

@@ -97,11 +97,11 @@ fn newest_lines(text: &str, bytes: usize) -> String {
         return text.to_owned();
     }
 
-    let mut size = 0;
+    let mut size = 0_usize;
     let mut kept: Vec<&str> = Vec::new();
 
     for line in text.split('\n').filter(|line| !line.is_empty()).rev() {
-        size += line.len() + 1;
+        size = size.saturating_add(line.len()).saturating_add(1);
 
         if size > bytes {
             break;
