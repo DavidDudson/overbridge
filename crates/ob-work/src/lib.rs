@@ -151,12 +151,14 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         }
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
-        ["prereqs"] => {
-            skill::Host::from_process().map_or(Exit::Fallback, |host| skill::prereqs(&host, io))
-        }
-        ["skill", rest @ ..] => skill::Host::from_process().map_or(Exit::Fallback, |host| {
-            skill::begin(env, &GitCli, &host, rest, io)
-        }),
+        ["prereqs"] => match skill::Host::from_process() {
+            Some(host) => skill::prereqs(&host, io),
+            None => skill::refuse(io, "HOME is not set"),
+        },
+        ["skill", rest @ ..] => match skill::Host::from_process() {
+            Some(host) => skill::begin(env, &GitCli, &host, rest, io),
+            None => skill::refuse(io, "HOME is not set"),
+        },
         _ => Exit::Fallback,
     }
 }
@@ -179,7 +181,7 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence, whoami, init, repo, scratch-tree and pr are served in Rust only, so they never fall back
+        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence, whoami, init, repo, scratch-tree, pr and skill are served in Rust only, so they never fall back
         for route in ROUTES.iter().filter(|result| {
             ![
                 "prereqs",
@@ -191,6 +193,7 @@ mod tests {
                 "scratch-tree",
                 "pr",
                 "prs",
+                "skill",
             ]
             .contains(&result[0])
         }) {

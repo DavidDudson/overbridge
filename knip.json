@@ -223,9 +223,6 @@
     "src/explore.ts": [
       "exports"
     ],
-    "src/ext.ts": [
-      "exports"
-    ],
     "src/external.ts": [
       "exports"
     ],
@@ -596,10 +593,6 @@
       "exports"
     ],
     "src/silence.ts": [
-      "exports",
-      "types"
-    ],
-    "src/skill-begin.ts": [
       "exports",
       "types"
     ],
