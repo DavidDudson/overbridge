@@ -45,8 +45,7 @@ fn is_agent_file(name: &str) -> bool {
 }
 
 fn same_bytes<T: DeserializeOwned + Serialize>(text: &str, pretty: bool, what: &str) -> Outcome {
-    let doc: Doc<T> =
-        Doc::parse(text).map_err(|err| io::Error::other(format!("{what}: {err}")))?;
+    let doc: Doc<T> = Doc::parse(text).map_err(|err| io::Error::other(format!("{what}: {err}")))?;
     let out = if pretty {
         doc.to_string_pretty()?
     } else {

@@ -73,7 +73,10 @@ fn only_a_known_event_is_recorded(
 #[case::tool(r#"{"hookEventName":"PostToolUse","toolCall":{"name":"read_file","args":{"AbsolutePath":"/x"}}}"#, true)]
 #[case::unknown_event(r#"{"hookEventName":"SomethingNew"}"#, false)]
 #[case::not_json("not json", false)]
-fn agy_always_gets_an_answer(#[case] stdin: &str, #[case] recorded: bool) -> Result<(), Box<dyn Error>> {
+fn agy_always_gets_an_answer(
+    #[case] stdin: &str,
+    #[case] recorded: bool,
+) -> Result<(), Box<dyn Error>> {
     let (stdout, state) = run(&["--agy"], stdin, &[])?;
 
     assert_eq!(stdout, "{}\n");
