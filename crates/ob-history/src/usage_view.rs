@@ -4,7 +4,7 @@
 
 use serde_json::Value;
 
-use crate::num::{js_str, round_js, to_fixed};
+use crate::num::{js_str, round_js, to_f64, to_fixed, to_usize};
 use crate::report::{ago, cut, duration, field, pad_end, pad_start, pct};
 use crate::series::left_secs;
 
@@ -115,11 +115,7 @@ fn downsample(values: &[Option<f64>], cells: usize) -> Vec<Option<f64>> {
                 .flatten()
                 .copied()
                 .collect();
-            #[expect(
-                clippy::cast_precision_loss,
-                reason = "a group holds at most a few hundred samples"
-            )]
-            let count = group.len() as f64;
+            let count = to_f64(group.len());
             if group.is_empty() {
                 None
             } else {
@@ -138,12 +134,7 @@ pub(crate) fn sparkline(values: &[Option<f64>], max: f64, cells: usize) -> Strin
         .map(|value| {
             value.map_or(' ', |value| {
                 let at = round_js(value / scale * (7.0)).clamp(0.0, 7.0);
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "clamped to 0..=7"
-                )]
-                let idx = at as usize;
+                let idx = to_usize(at);
                 BLOCKS.get(idx).copied().unwrap_or(' ')
             })
         })

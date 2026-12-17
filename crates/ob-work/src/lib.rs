@@ -4,6 +4,9 @@
 //! printed. Whatever TypeScript words (a failure, a usage error, an input this port does not read) is
 //! `Exit::Fallback`: a native answer is the output TypeScript prints, byte for byte.
 
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+
 use std::io::Write;
 
 use ob_cli::Env;

@@ -1,11 +1,4 @@
 //! The reclaim pass over fake ports: what is sent to which process, in which order, and what is stored first.
-#![allow(
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::panic,
-    reason = "a malformed fixture should panic with its message"
-)]
-
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -71,18 +64,28 @@ impl Effects for FakeFx {
     }
 }
 
-fn fixture() -> Value {
-    serde_json::from_str(include_str!("../../../proto/fixtures/reclaim/cases.json"))
-        .expect("parses")
+type Res<T> = Result<T, Box<dyn std::error::Error>>;
+
+fn fixture() -> Res<Value> {
+    Ok(serde_json::from_str(include_str!(
+        "../../../proto/fixtures/reclaim/cases.json"
+    ))?)
 }
 
-fn config(value: &Value) -> ReclaimConfig {
-    serde_json::from_value(value["reclaim"][0]["input"]["config"].clone()).expect("config")
+fn config(value: &Value) -> Res<ReclaimConfig> {
+    Ok(serde_json::from_value(
+        value
+            .pointer("/reclaim/0/input/config")
+            .cloned()
+            .ok_or("config")?,
+    )?)
 }
 
-fn snapshot(value: &Value) -> UsageSnapshot {
-    let groups = &value["reclaim"][0]["input"]["groups"];
-    serde_json::from_value(json!({"at": 0, "groups": groups, "cpuSeconds": {}})).expect("snapshot")
+fn snapshot(value: &Value) -> Res<UsageSnapshot> {
+    let groups = value.pointer("/reclaim/0/input/groups").ok_or("groups")?;
+    Ok(serde_json::from_value(
+        json!({"at": 0, "groups": groups, "cpuSeconds": {}}),
+    )?)
 }
 
 const MACHINE: Machine = Machine {
@@ -107,9 +110,9 @@ fn lines(log: &Log) -> Vec<String> {
 }
 
 #[test]
-fn reclaim_ends_the_heavy_tree_children_first_and_kills_what_survives_the_term() {
-    let value = fixture();
-    let (cfg, snap) = (config(&value), snapshot(&value));
+fn reclaim_ends_the_heavy_tree_children_first_and_kills_what_survives_the_term() -> Res<()> {
+    let value = fixture()?;
+    let (cfg, snap) = (config(&value)?, snapshot(&value)?);
     let (log, os, fx) = world(&[213]);
     let state = ReclaimState {
         at: 100_000.0,
@@ -143,15 +146,17 @@ fn reclaim_ends_the_heavy_tree_children_first_and_kills_what_survives_the_term()
             "SIGKILL 213",
             "tell mid",
             "record mid reclaim"
-        ]
+        ],
+        "the reclaim steps in order"
     );
-    assert_eq!(report.reclaimed.len(), 1);
+    assert_eq!(report.reclaimed.len(), 1, "one workspace reclaimed");
+    Ok(())
 }
 
 #[test]
-fn reclaim_never_signals_a_protected_pid() {
-    let value = fixture();
-    let (cfg, snap) = (config(&value), snapshot(&value));
+fn reclaim_never_signals_a_protected_pid() -> Res<()> {
+    let value = fixture()?;
+    let (cfg, snap) = (config(&value)?, snapshot(&value)?);
     let (log, os, fx) = world(&[]);
     let state = ReclaimState {
         at: 100_000.0,
@@ -169,13 +174,18 @@ fn reclaim_never_signals_a_protected_pid() {
 
     drop(reclaim_pass(&deps, &os, &fx, false, &|_| {}));
 
-    assert_eq!(lines(&log)[..3], ["SIGTERM 212", "SIGTERM 211", "sleep 5"]);
+    assert_eq!(
+        lines(&log)[..3],
+        ["SIGTERM 212", "SIGTERM 211", "sleep 5"],
+        "the protected pid is skipped"
+    );
+    Ok(())
 }
 
 #[test]
-fn a_reclaim_dry_run_touches_nothing_and_stores_nothing() {
-    let value = fixture();
-    let (cfg, snap) = (config(&value), snapshot(&value));
+fn a_reclaim_dry_run_touches_nothing_and_stores_nothing() -> Res<()> {
+    let value = fixture()?;
+    let (cfg, snap) = (config(&value)?, snapshot(&value)?);
     let (log, os, fx) = world(&[212]);
     let state = ReclaimState {
         at: 100_000.0,
@@ -195,8 +205,9 @@ fn a_reclaim_dry_run_touches_nothing_and_stores_nothing() {
         log.borrow_mut().push("store".to_owned());
     });
 
-    assert_eq!(lines(&log), Vec::<String>::new());
-    assert_eq!(report.plan.hogs.len(), 1);
+    assert_eq!(lines(&log), Vec::<String>::new(), "a dry run does nothing");
+    assert_eq!(report.plan.hogs.len(), 1, "the hog is still planned");
+    Ok(())
 }
 
 fn raw(avail_kb: f64, busy: f64) -> MachineRaw {
@@ -268,9 +279,9 @@ fn niced() -> Vec<String> {
 }
 
 #[test]
-fn a_hot_machine_stops_the_next_tree_after_storing_the_state() {
-    let value = fixture();
-    let (cfg, snap) = (config(&value), snapshot(&value));
+fn a_hot_machine_stops_the_next_tree_after_storing_the_state() -> Res<()> {
+    let value = fixture()?;
+    let (cfg, snap) = (config(&value)?, snapshot(&value)?);
     let (log, os, fx) = world(&[330]);
     let state = held(PressureState {
         deprioritised: niced(),
@@ -291,7 +302,11 @@ fn a_hot_machine_stops_the_next_tree_after_storing_the_state() {
     );
 
     let got = lines(&log);
-    assert_eq!(got[..3], ["store", "watchdog [330] 630", "SIGSTOP 330"]);
+    assert_eq!(
+        got[..3],
+        ["store", "watchdog [330] 630", "SIGSTOP 330"],
+        "store, arm the watchdog, then stop"
+    );
     assert!(
         got.iter().any(|line| line.starts_with("log stopped low")),
         "{got:?}"
@@ -306,14 +321,16 @@ fn a_hot_machine_stops_the_next_tree_after_storing_the_state() {
             .iter()
             .map(|text| text.ws.as_str())
             .collect::<Vec<_>>(),
-        ["low"]
+        ["low"],
+        "low is asleep"
     );
+    Ok(())
 }
 
 #[test]
-fn critical_memory_continues_then_terms_then_kills_the_survivor() {
-    let value = fixture();
-    let (cfg, snap) = (config(&value), snapshot(&value));
+fn critical_memory_continues_then_terms_then_kills_the_survivor() -> Res<()> {
+    let value = fixture()?;
+    let (cfg, snap) = (config(&value)?, snapshot(&value)?);
     let (log, os, fx) = world(&[330]);
     let state = held(PressureState {
         deprioritised: niced(),
@@ -341,14 +358,16 @@ fn critical_memory_continues_then_terms_then_kills_the_survivor() {
             "SIGTERM 330",
             "sleep 5",
             "SIGKILL 330"
-        ]
+        ],
+        "continue, term, then kill the survivor"
     );
+    Ok(())
 }
 
 #[test]
-fn a_pressure_dry_run_logs_the_step_and_signals_nothing() {
-    let value = fixture();
-    let (cfg, snap) = (config(&value), snapshot(&value));
+fn a_pressure_dry_run_logs_the_step_and_signals_nothing() -> Res<()> {
+    let value = fixture()?;
+    let (cfg, snap) = (config(&value)?, snapshot(&value)?);
     let (log, os, fx) = world(&[330]);
     let state = held(PressureState {
         deprioritised: niced(),
@@ -371,12 +390,13 @@ fn a_pressure_dry_run_logs_the_step_and_signals_nothing() {
     let got = lines(&log);
     assert_eq!(got.len(), 1, "{got:?}");
     assert!(got[0].starts_with("log dry run: would "), "{got:?}");
+    Ok(())
 }
 
 #[test]
-fn a_loop_turned_off_continues_what_it_held_stopped_and_forgets_it() {
-    let value = fixture();
-    let mut cfg = config(&value);
+fn a_loop_turned_off_continues_what_it_held_stopped_and_forgets_it() -> Res<()> {
+    let value = fixture()?;
+    let mut cfg = config(&value)?;
     cfg.enabled = false;
     let (log, os, fx) = world(&[330]);
     let sleeper = Sleeper {
@@ -404,14 +424,23 @@ fn a_loop_turned_off_continues_what_it_held_stopped_and_forgets_it() {
         false,
     );
 
-    assert_eq!(lines(&log), ["SIGCONT 331", "SIGCONT 330"]);
-    assert_eq!(out, PressureOutcome::Off(PressureState::default()));
+    assert_eq!(
+        lines(&log),
+        ["SIGCONT 331", "SIGCONT 330"],
+        "the held sleepers are continued"
+    );
+    assert_eq!(
+        out,
+        PressureOutcome::Off(PressureState::default()),
+        "the state is forgotten"
+    );
+    Ok(())
 }
 
 #[test]
-fn a_sleeper_past_its_cap_is_continued_when_the_process_list_is_unreadable() {
-    let value = fixture();
-    let cfg = config(&value);
+fn a_sleeper_past_its_cap_is_continued_when_the_process_list_is_unreadable() -> Res<()> {
+    let value = fixture()?;
+    let cfg = config(&value)?;
     let (log, os, fx) = world(&[330, 220]);
     let old = Sleeper {
         ws: "low".to_owned(),
@@ -443,7 +472,11 @@ fn a_sleeper_past_its_cap_is_continued_when_the_process_list_is_unreadable() {
         false,
     );
 
-    assert_eq!(lines(&log), ["SIGCONT 330"]);
+    assert_eq!(
+        lines(&log),
+        ["SIGCONT 330"],
+        "only the old sleeper is continued"
+    );
     let PressureOutcome::NoSnapshot(kept) = out else {
         panic!("{out:?}")
     };
@@ -452,14 +485,16 @@ fn a_sleeper_past_its_cap_is_continued_when_the_process_list_is_unreadable() {
             .iter()
             .map(|text| text.ws.as_str())
             .collect::<Vec<_>>(),
-        ["mid"]
+        ["mid"],
+        "mid keeps sleeping"
     );
+    Ok(())
 }
 
 #[test]
-fn a_calm_machine_continues_the_oldest_sleeper_and_records_the_resume() {
-    let value = fixture();
-    let (cfg, snap) = (config(&value), snapshot(&value));
+fn a_calm_machine_continues_the_oldest_sleeper_and_records_the_resume() -> Res<()> {
+    let value = fixture()?;
+    let (cfg, snap) = (config(&value)?, snapshot(&value)?);
     let (log, os, fx) = world(&[330, 220]);
     let old = Sleeper {
         ws: "low".to_owned(),
@@ -495,7 +530,11 @@ fn a_calm_machine_continues_the_oldest_sleeper_and_records_the_resume() {
     );
 
     let got = lines(&log);
-    assert_eq!(got[..3], ["store", "SIGCONT 330", "record low resume"]);
+    assert_eq!(
+        got[..3],
+        ["store", "SIGCONT 330", "record low resume"],
+        "store, continue, record"
+    );
     assert!(got[3].starts_with("log resumed low: tsc"), "{got:?}");
     let PressureOutcome::Ran(report) = out else {
         panic!("{out:?}")
@@ -507,14 +546,16 @@ fn a_calm_machine_continues_the_oldest_sleeper_and_records_the_resume() {
             .iter()
             .map(|text| text.ws.as_str())
             .collect::<Vec<_>>(),
-        ["mid"]
+        ["mid"],
+        "mid keeps sleeping"
     );
+    Ok(())
 }
 
 #[test]
-fn workspaces_paused_by_the_ts_loop_stay_recorded_and_do_not_hold_the_episode_open() {
-    let value = fixture();
-    let (cfg, snap) = (config(&value), snapshot(&value));
+fn workspaces_paused_by_the_ts_loop_stay_recorded_and_do_not_hold_the_episode_open() -> Res<()> {
+    let value = fixture()?;
+    let (cfg, snap) = (config(&value)?, snapshot(&value)?);
     let (log, os, fx) = world(&[]);
     let paused = obd::pressure_state::Paused {
         ws: "low".to_owned(),
@@ -546,6 +587,15 @@ fn workspaces_paused_by_the_ts_loop_stay_recorded_and_do_not_hold_the_episode_op
     let PressureOutcome::Ran(report) = out else {
         panic!("{out:?}")
     };
-    assert_eq!(report.keep.paused.len(), 1);
-    assert_eq!((report.keep.level, report.keep.deprioritised.len()), (0, 0));
+    assert_eq!(
+        report.keep.paused.len(),
+        1,
+        "the paused workspace stays recorded"
+    );
+    assert_eq!(
+        (report.keep.level, report.keep.deprioritised.len()),
+        (0, 0),
+        "the episode is closed"
+    );
+    Ok(())
 }

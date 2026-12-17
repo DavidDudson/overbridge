@@ -11,7 +11,8 @@ use std::path::Path;
 use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::num::{js_number, round_js, to_fixed1};
+use crate::error::HistoryError;
+use crate::num::{js_number, rank_of, round_js, to_fixed1};
 use crate::store::{self, Line};
 
 /// Slowest hook runs listed.
@@ -67,13 +68,7 @@ pub fn percentile(values: &[f64], point: f64) -> f64 {
     }
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss,
-        reason = "the rank is a small non-negative whole number"
-    )]
-    let rank = ((point / 100.0) * sorted.len() as f64).ceil().max(1.0) as usize - 1;
+    let rank = rank_of(point / 100.0, sorted.len());
     sorted
         .get(rank.min(sorted.len() - 1))
         .copied()
@@ -348,7 +343,12 @@ struct Json<'a> {
 }
 
 /// What `overbridge history --by hooks` prints. `since` is epoch ms (0 for no window).
-pub fn report(meta: &Path, ws: Option<&str>, since: f64, json: bool) -> anyhow::Result<String> {
+pub fn report(
+    meta: &Path,
+    ws: Option<&str>,
+    since: f64,
+    json: bool,
+) -> Result<String, HistoryError> {
     let history = meta.join("history");
     let timing = meta.join("hook-timing");
     let timing_names = ws.map_or_else(

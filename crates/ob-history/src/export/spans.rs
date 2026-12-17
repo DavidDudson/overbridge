@@ -1,8 +1,57 @@
-//! The OTLP/JSON span lines of the export: one `resourceSpans` request per workspace session.
+//! The spans of one workspace's turns, tool calls, waits, compactions and subagents.
 
-use super::*;
+use serde_json::{Map, Value, json};
 
-fn wait_kind(key_x: WaitKind) -> &'static str {
+use super::{At, hex, nano, text};
+use crate::num::{js_str, num, to_f64};
+use crate::ordered::Ordered;
+use crate::reclaims::locale_cmp;
+use crate::record::Usage;
+use crate::summary::{
+    CompactionRow, SubagentRow, ToolSpan, TurnRow, WaitKind, WaitSpan, context_of,
+};
+
+/// The model with the most calls, ties by name.
+pub(super) fn top_model(models: &Ordered<f64>) -> Option<&str> {
+    let mut best: Option<(&str, f64)> = None;
+    for (table, total) in models.iter() {
+        let better = best.is_none_or(|(bm, bn)| {
+            let data = bn - *total;
+            data > 0.0 || (data == 0.0 && locale_cmp(table, bm) == std::cmp::Ordering::Less)
+        });
+        if better {
+            best = Some((table, *total));
+        }
+    }
+    best.map(|second| second.0)
+}
+
+pub(super) fn model_counts(user: &Usage) -> Vec<String> {
+    user.models
+        .iter()
+        .map(|(table, total)| format!("{table}={}", js_str(*total)))
+        .collect()
+}
+
+/// A turn's tokens per model as one JSON string, since OTLP attributes cannot nest.
+pub(super) fn by_model_json(user: &Usage) -> Option<String> {
+    let by = user.by_model.as_ref()?;
+    let mut table = Map::new();
+    for (model, item) in by.iter() {
+        table.insert(
+            model.to_owned(),
+            json!({"input": num(item.input), "output": num(item.output), "cacheCreate": num(item.cache_create), "cacheCreate1h": num(item.cache_create_1h), "cacheRead": num(item.cache_read), "calls": num(item.calls)}),
+        );
+    }
+    serde_json::to_string(&Value::Object(table)).ok()
+}
+
+pub(super) fn cache_hit_rate(user: &Usage) -> Option<f64> {
+    let all = context_of(&user.tokens);
+    (all > 0.0).then(|| user.tokens.cache_read / all)
+}
+
+pub(super) fn wait_kind(key_x: WaitKind) -> &'static str {
     match key_x {
         WaitKind::Permission => "blocked_permission",
         WaitKind::Question => "blocked_question",
@@ -12,20 +61,20 @@ fn wait_kind(key_x: WaitKind) -> &'static str {
 }
 
 /// One span with its keys in the order the goldens fix.
-struct SpanOut {
-    trace: String,
-    id: String,
-    parent_in_literal: Option<String>,
-    name: &'static str,
-    start: f64,
-    end: f64,
-    attributes: At,
-    parent_after: Option<String>,
-    error: bool,
+pub(super) struct SpanOut {
+    pub(super) trace: String,
+    pub(super) id: String,
+    pub(super) parent_in_literal: Option<String>,
+    pub(super) name: &'static str,
+    pub(super) start: f64,
+    pub(super) end: f64,
+    pub(super) attributes: At,
+    pub(super) parent_after: Option<String>,
+    pub(super) error: bool,
 }
 
 impl SpanOut {
-    fn json(self) -> Value {
+    pub(super) fn json(self) -> Value {
         let mut table = Map::new();
         table.insert("traceId".to_owned(), Value::String(self.trace));
         table.insert("spanId".to_owned(), Value::String(self.id));
@@ -50,7 +99,7 @@ impl SpanOut {
     }
 }
 
-fn wait_span(
+pub(super) fn wait_span(
     trace: &str,
     ws: &str,
     session: &str,
@@ -79,23 +128,8 @@ fn wait_span(
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one attribute per line, in the order the format lists them"
-)]
-fn turn_spans(trace: &str, ws: &str, session: &str, item: &TurnRow) -> Vec<Value> {
-    let mut skills: Vec<&str> = Vec::new();
-    for ch in &item.calls {
-        if let Some(label) = ch.label.as_deref().filter(|_| ch.tool == "Skill")
-            && !skills.contains(&label)
-        {
-            skills.push(label);
-        }
-    }
-    let id = |what: &str, at: f64, total: usize| {
-        hex(&format!("{trace}|{what}|{}|{total}", js_str(at)), 16)
-    };
-    let turn_id = id("turn", item.start, 0);
+/// The attributes of a turn's `invoke_agent` span, one per line in the order the format lists them.
+pub(super) fn turn_attributes(ws: &str, session: &str, item: &TurnRow) -> At {
     let user = item.usage.as_ref();
     let tk = user.map(|user| &user.tokens);
 
@@ -182,6 +216,24 @@ fn turn_spans(trace: &str, ws: &str, session: &str, item: &TurnRow) -> Vec<Value
         "overbridge.turn.interrupted_before",
         item.interrupted_before,
     );
+    left
+}
+
+pub(super) fn turn_spans(trace: &str, ws: &str, session: &str, item: &TurnRow) -> Vec<Value> {
+    let mut skills: Vec<&str> = Vec::new();
+    for ch in &item.calls {
+        if let Some(label) = ch.label.as_deref().filter(|_| ch.tool == "Skill")
+            && !skills.contains(&label)
+        {
+            skills.push(label);
+        }
+    }
+    let id = |what: &str, at: f64, total: usize| {
+        hex(&format!("{trace}|{what}|{}|{total}", js_str(at)), 16)
+    };
+    let turn_id = id("turn", item.start, 0);
+    let user = item.usage.as_ref();
+    let left = turn_attributes(ws, session, item);
     let turn = SpanOut {
         trace: trace.to_owned(),
         id: turn_id.clone(),
@@ -194,20 +246,18 @@ fn turn_spans(trace: &str, ws: &str, session: &str, item: &TurnRow) -> Vec<Value
         error: false,
     };
 
+    let ctx = TurnCtx {
+        trace,
+        turn_id: &turn_id,
+        user,
+        cost: item.cost_usd,
+        skills: &skills,
+        id: &id,
+    };
     let mut given: Vec<&str> = Vec::new();
     let mut calls = Vec::new();
     for (total, ch) in item.calls.iter().enumerate() {
-        calls.push(call_span(
-            trace,
-            &turn_id,
-            ch,
-            total,
-            user,
-            item.cost_usd,
-            &skills,
-            &mut given,
-            &id,
-        ));
+        calls.push(call_span(&ctx, ch, total, &mut given));
     }
 
     let mut out = Vec::new();
@@ -222,21 +272,30 @@ fn turn_spans(trace: &str, ws: &str, session: &str, item: &TurnRow) -> Vec<Value
     out
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the pieces of one tool-call span the turn already holds"
-)]
-fn call_span<'a>(
-    trace: &str,
-    turn_id: &str,
+/// What every tool-call span of one turn shares.
+pub(super) struct TurnCtx<'a> {
+    pub(super) trace: &'a str,
+    pub(super) turn_id: &'a str,
+    pub(super) user: Option<&'a Usage>,
+    pub(super) cost: Option<f64>,
+    pub(super) skills: &'a [&'a str],
+    pub(super) id: &'a dyn Fn(&str, f64, usize) -> String,
+}
+
+pub(super) fn call_span<'a>(
+    ctx: &TurnCtx<'_>,
     ch: &'a ToolSpan,
     total: usize,
-    user: Option<&Usage>,
-    cost: Option<f64>,
-    skills: &[&str],
     given: &mut Vec<&'a str>,
-    id: &dyn Fn(&str, f64, usize) -> String,
 ) -> SpanOut {
+    let TurnCtx {
+        trace,
+        turn_id,
+        user,
+        cost,
+        skills,
+        id,
+    } = *ctx;
     let mut left = At::default();
     left.str("gen_ai.operation.name", Some("execute_tool"))
         .str("gen_ai.tool.name", Some(&ch.tool))
@@ -274,12 +333,11 @@ fn call_span<'a>(
     }
 }
 
-#[expect(clippy::cast_precision_loss, reason = "a count is far below 2^53")]
-pub(super) const fn count(total: usize) -> f64 {
-    total as f64
+pub(super) fn count(total: usize) -> f64 {
+    to_f64(total)
 }
 
-fn compaction_span(trace: &str, ws: &str, session: &str, ch: &CompactionRow) -> Value {
+pub(super) fn compaction_span(trace: &str, ws: &str, session: &str, ch: &CompactionRow) -> Value {
     let mut left = At::default();
     left.str("overbridge.compaction.trigger", ch.trigger.as_deref())
         .int("overbridge.compaction.context_before_tokens", ch.before)
@@ -304,7 +362,7 @@ fn compaction_span(trace: &str, ws: &str, session: &str, ch: &CompactionRow) -> 
     .json()
 }
 
-fn subagent_span(trace: &str, ws: &str, session: &str, string: &SubagentRow) -> Value {
+pub(super) fn subagent_span(trace: &str, ws: &str, session: &str, string: &SubagentRow) -> Value {
     let user = string.usage.as_ref();
     let mut left = At::default();
     left.str("overbridge.subagent.id", Some(&string.agent))
@@ -347,119 +405,6 @@ fn subagent_span(trace: &str, ws: &str, session: &str, string: &SubagentRow) -> 
     .json()
 }
 
-fn key_of(item: &TurnRow) -> String {
+pub(super) fn key_of(item: &TurnRow) -> String {
     item.session.clone().unwrap_or_else(|| "unknown".to_owned())
-}
-
-/// The OTLP request lines for one workspace: a trace per session.
-pub(super) fn trace_lines(
-    weight: &Workspace<'_>,
-    records: &[&Record],
-    prices: Option<&Prices>,
-) -> Vec<Value> {
-    let folded = fold_rows(records, prices);
-    let (turns, summary) = (&folded.turns, &folded.summary);
-
-    let mut sessions: Vec<(String, Vec<&TurnRow>)> = Vec::new();
-    for item in turns {
-        let key_x = key_of(item);
-        match sessions.iter_mut().find(|(string, _)| *string == key_x) {
-            Some((_, list)) => list.push(item),
-            None => sessions.push((key_x, vec![item])),
-        }
-    }
-    // a compaction or subagent belongs to the session of the turn that started before it
-    let session_at = |at: f64, own: Option<&str>| -> String {
-        let before = turns
-            .iter()
-            .rev()
-            .find(|item| item.start <= at)
-            .or_else(|| turns.first());
-        own.map_or_else(
-            || before.map_or_else(|| "unknown".to_owned(), key_of),
-            str::to_owned,
-        )
-    };
-    let mut extra: Vec<(String, Vec<&CompactionRow>, Vec<&SubagentRow>)> = Vec::new();
-    let mut bucket = |key_x: String| -> usize {
-        if let Some(idx) = extra.iter().position(|(string, _, _)| *string == key_x) {
-            idx
-        } else {
-            extra.push((key_x, Vec::new(), Vec::new()));
-            extra.len() - 1
-        }
-    };
-    let mut place_c: Vec<(usize, &CompactionRow)> = Vec::new();
-    for ch in &folded.compactions {
-        place_c.push((bucket(session_at(ch.at, ch.session.as_deref())), ch));
-    }
-    let mut place_s: Vec<(usize, &SubagentRow)> = Vec::new();
-    for string in &folded.subagents {
-        place_s.push((bucket(session_at(string.end, None)), string));
-    }
-    for (idx, ch) in place_c {
-        if let Some(err) = extra.get_mut(idx) {
-            err.1.push(ch);
-        }
-    }
-    for (idx, string) in place_s {
-        if let Some(err) = extra.get_mut(idx) {
-            err.2.push(string);
-        }
-    }
-    for (key_x, _, _) in &extra {
-        if !sessions.iter().any(|(string, _)| string == key_x) {
-            sessions.push((key_x.clone(), Vec::new()));
-        }
-    }
-
-    let rows: Vec<Value> = weight.links.map_or_else(Vec::new, |length| {
-        prs::pr_rows(weight.ws, records, length, prices)
-    });
-    let agent = weight
-        .links
-        .and_then(|length| field(length, "agent"))
-        .unwrap_or("claude");
-
-    sessions
-        .iter()
-        .map(|(session, list)| {
-            let trace = hex(&format!("{}|{session}", weight.ws), 32);
-            let ex = extra.iter().find(|(string, _, _)| string == session);
-            let costs: Vec<f64> = list.iter().filter_map(|item| item.cost_usd).collect();
-            let session_cost = (!costs.is_empty()).then(|| costs.iter().fold(0.0, |total, ch| total + ch));
-            let unpriced = count(list.iter().filter(|item| item.usage.is_some() && item.cost_usd.is_none()).count());
-
-            let mut row = At::default();
-            row.str("service.name", Some("overbridge"))
-                .str("overbridge.workspace", Some(weight.ws))
-                .str("overbridge.session.id", Some(session))
-                .str("overbridge.agent", Some(agent))
-                .dbl("overbridge.cost.usd", session_cost)
-                .int(
-                    "overbridge.cost.unpriced_turns",
-                    list.iter().any(|item| item.usage.is_some()).then_some(unpriced),
-                )
-                .dbl(
-                    "overbridge.workspace.cost_usd",
-                    (summary.cost.priced > 0.0).then_some(summary.cost.usd),
-                )
-                .int("overbridge.compaction.count", ex.map(|err| count(err.1.len())))
-                .int("overbridge.subagent.count", ex.map(|err| count(err.2.len())));
-            if let Some((days, candidate)) = weight.idle {
-                row.dbl("overbridge.idle.days", Some(days)).flag("overbridge.idle.candidate", candidate);
-            }
-            row.extend(link_attributes(weight.links, &rows));
-
-            let mut spans: Vec<Value> = list.iter().flat_map(|item| turn_spans(&trace, weight.ws, session, item)).collect();
-            if let Some((_, cs, ss)) = ex {
-                spans.extend(cs.iter().map(|ch| compaction_span(&trace, weight.ws, session, ch)));
-                spans.extend(ss.iter().map(|string| subagent_span(&trace, weight.ws, session, string)));
-            }
-            json!({"resourceSpans": [{
-                "resource": {"attributes": row.0},
-                "scopeSpans": [{"scope": {"name": SCOPE_NAME, "version": js_str(EXPORT_VERSION)}, "spans": spans}],
-            }]})
-        })
-        .collect()
 }

@@ -6,6 +6,9 @@
 //! asks a port for and runs the removals and state edits this crate returns as data. Every path skips an orchestration tab
 //! and an admin, iceboxed or review workspace.
 
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+
 mod common;
 mod reaper;
 mod review;
