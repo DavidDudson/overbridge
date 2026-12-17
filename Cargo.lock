@@ -2046,6 +2046,7 @@ dependencies = [
  "ob-git",
  "ob-meter",
  "ob-prlist",
+ "ob-stacks",
  "pretty_assertions",
  "regress",
  "rstest",
@@ -2342,6 +2343,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-stacks"
+version = "0.0.0"
+dependencies = [
+ "ob-proto",
+ "ob-spawn",
+ "pretty_assertions",
+ "regex",
+ "rstest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "ob-sweep"
 version = "0.0.0"
 dependencies = [
@@ -2461,6 +2477,7 @@ dependencies = [
  "ob-proto",
  "ob-pty",
  "ob-spawn",
+ "ob-stacks",
  "ob-sweep",
  "ob-watch",
  "pretty_assertions",
