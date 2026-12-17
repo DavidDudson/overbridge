@@ -368,7 +368,7 @@ fn run_ids(text: &str) -> Option<Vec<String>> {
             ids.push(match id {
                 Value::Number(count) => count.to_string(),
                 Value::String(text) => text.clone(),
-                other => other.to_string(),
+                Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => id.to_string(),
             });
         }
     }
