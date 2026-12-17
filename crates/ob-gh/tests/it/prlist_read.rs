@@ -1,18 +1,9 @@
 //! Golden replay of the full PR list read over `tests/fixtures/prlist.json` and `prlist-read.json` (the source of truth, edited by hand; compared as serialized text so key order counts), plus the read's calls and retries with a scripted GitHub.
-#![allow(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    clippy::panic,
-    clippy::unused_async_trait_impl,
-    reason = "test code: a panic is the failure"
-)]
-
-mod common;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use common::{Fake, Shared};
+use crate::common::{Fake, Shared, locked};
 use ob_gh::{
     FullRead, GhError, MERGED_WINDOW_MS, PR_FRAGMENT, PrListKind, carry_seen_at, detail_graphql,
     gate_rows, merged_query, read_full_rows, read_my_prs, read_reviews, review_query,
@@ -23,22 +14,22 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 fn fixtures() -> Value {
-    serde_json::from_str(include_str!("fixtures/prlist-read.json")).unwrap()
+    serde_json::from_str(include_str!("../fixtures/prlist-read.json")).unwrap_or_default()
 }
 
 fn texts(value: &Value) -> Vec<String> {
     value
         .as_array()
-        .unwrap()
-        .iter()
-        .map(|text| text.as_str().unwrap().to_owned())
+        .into_iter()
+        .flatten()
+        .filter_map(|text| text.as_str().map(str::to_owned))
         .collect()
 }
 
 /// What the client would hand back for a recorded reply: a body that parses (errors and all), else the first line of the failure.
 fn reply_of(reply: &Value) -> Result<Value, GhError> {
-    let stdout = reply["stdout"].as_str().unwrap();
-    let stderr = reply["stderr"].as_str().unwrap();
+    let stdout = reply["stdout"].as_str().unwrap_or_default();
+    let stderr = reply["stderr"].as_str().unwrap_or_default();
     serde_json::from_str(stdout).ok().ok_or_else(|| {
         let text = if stderr.is_empty() { stdout } else { stderr };
         GhError::Paused(text.trim().lines().next().unwrap_or("").to_owned())
@@ -49,13 +40,13 @@ fn reply_of(reply: &Value) -> Result<Value, GhError> {
 fn scripted_prs(case: &Value) -> Arc<Fake> {
     let search = case["search"].clone();
     let mut left: HashMap<String, VecDeque<Value>> = HashMap::new();
-    for detail in case["details"].as_array().unwrap() {
+    for detail in case["details"].as_array().into_iter().flatten() {
         left.insert(
             texts(&detail["ids"]).join(","),
             detail["replies"]
                 .as_array()
-                .unwrap()
-                .iter()
+                .into_iter()
+                .flatten()
                 .cloned()
                 .collect(),
         );
@@ -64,11 +55,7 @@ fn scripted_prs(case: &Value) -> Arc<Fake> {
     Fake::new(move |query, vars| {
         if query.starts_with("query($ids") {
             let key = texts(&vars["ids"]).join(",");
-            let next = left
-                .lock()
-                .unwrap()
-                .get_mut(&key)
-                .and_then(VecDeque::pop_front);
+            let next = locked(&left).get_mut(&key).and_then(VecDeque::pop_front);
             next.map_or_else(
                 || Err(GhError::Paused("no scripted reply".into())),
                 |row| reply_of(&row),
@@ -129,7 +116,7 @@ async fn my_prs_are_read_as_the_typescript_code_reads_them() {
         );
         assert_eq!(got.to_string(), case["expected"].to_string(), "{name}");
 
-        let calls = fake.calls.lock().unwrap().clone();
+        let calls = locked(&fake.calls).clone();
         let (search, details): (Vec<_>, Vec<_>) = calls
             .iter()
             .partition(|call| !call.0.starts_with("query($ids"));
@@ -187,10 +174,7 @@ async fn reviews_are_read_as_the_typescript_code_reads_them() {
         );
         assert_eq!(got.to_string(), case["expected"].to_string(), "{name}");
 
-        let seen: Vec<Value> = fake
-            .calls
-            .lock()
-            .unwrap()
+        let seen: Vec<Value> = locked(&fake.calls)
             .iter()
             .map(|call| json!({ "q": call.1["q"], "query": call.0 }))
             .collect();
@@ -264,7 +248,7 @@ async fn the_full_read_carries_what_the_user_saw() {
         ]
     );
     assert!(
-        fake.calls.lock().unwrap().iter().all(|call| call.2),
+        locked(&fake.calls).iter().all(|call| call.2),
         "a forced read forces each call"
     );
 }

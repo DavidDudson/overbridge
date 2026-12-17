@@ -1,10 +1,9 @@
 //! A scripted terminal: the test feeds output and ends the child; no process runs.
 
-#![allow(dead_code, reason = "each test crate uses part of the fake")]
-
+use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::mpsc::{Receiver, SendError, Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ob_pty::{Control, ExitInfo, PtyBackend, PtyError, Signal, Size, SpawnSpec, Spawned, Waiter};
 
@@ -17,31 +16,28 @@ pub(crate) struct Fake {
 }
 
 impl Fake {
-    pub(crate) fn emit(&self, bytes: &[u8]) {
-        if let Some(out) = &self.out {
-            out.send(bytes.to_vec()).expect("pump is reading");
+    pub(crate) fn emit(&self, bytes: &[u8]) -> Result<(), SendError<Vec<u8>>> {
+        match &self.out {
+            Some(out) => out.send(bytes.to_vec()),
+            None => Ok(()),
         }
     }
 
     /// The child exits but a descendant still holds the terminal: the output stream stays open.
-    pub(crate) fn exit_leaving_stream_open(&self, code: i32) {
-        self.exit
-            .send(ExitInfo {
-                code: Some(code),
-                signal: None,
-            })
-            .expect("waiter is waiting");
+    pub(crate) fn exit_leaving_stream_open(&self, code: i32) -> Result<(), SendError<ExitInfo>> {
+        self.exit.send(ExitInfo {
+            code: Some(code),
+            signal: None,
+        })
     }
 
     /// The child exits: the output stream ends, then the wait returns.
-    pub(crate) fn finish(&mut self, code: i32) {
+    pub(crate) fn finish(&mut self, code: i32) -> Result<(), SendError<ExitInfo>> {
         self.out = None;
-        self.exit
-            .send(ExitInfo {
-                code: Some(code),
-                signal: None,
-            })
-            .expect("waiter is waiting");
+        self.exit.send(ExitInfo {
+            code: Some(code),
+            signal: None,
+        })
     }
 }
 
@@ -56,15 +52,16 @@ impl Read for Pipe {
             }
         }
         let len = self.1.len().min(buf.len());
-        buf[..len].copy_from_slice(&self.1[..len]);
-        self.1.drain(..len);
+        for (slot, byte) in buf.iter_mut().zip(self.1.drain(..len)) {
+            *slot = byte;
+        }
 
         Ok(len)
     }
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().expect("lock")
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 struct Sink(Arc<Mutex<Vec<u8>>>);
@@ -116,7 +113,7 @@ pub(crate) struct FakePty {
 
 impl FakePty {
     pub(crate) fn take(&self) -> Fake {
-        self.made.lock().expect("lock").remove(0)
+        locked(&self.made).remove(0)
     }
 }
 
@@ -148,7 +145,7 @@ impl PtyBackend for FakePty {
 pub(crate) fn spec() -> SpawnSpec {
     SpawnSpec {
         argv: vec!["claude".into()],
-        env: Default::default(),
+        env: BTreeMap::new(),
         cwd: "/".into(),
     }
 }

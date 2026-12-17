@@ -327,15 +327,11 @@ pub fn with_remainder(waits_ms: &WaitsMs, queued_ms: i64, cause: WaitCause) -> W
 
 /// How a run ended, besides its exit code.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "built once per run and matched at once; boxing the variant adds an allocation for nothing"
-)]
 pub enum Ended {
     /// The command ran to an exit.
     Exited {
         /// Nx cache results, when the run was scanned.
-        nx: Option<NxStats>,
+        nx: Option<Box<NxStats>>,
         /// The time limit the run had, in seconds.
         limit_seconds: Option<u64>,
     },
@@ -375,7 +371,11 @@ pub fn check_record(run: &Run<'_>) -> CheckRecord {
         },
     );
     let (nx, limit_s, killed) = match &run.ended {
-        Ended::Exited { nx, limit_seconds } => (nx.clone(), limit_seconds.map(Number::from), None),
+        Ended::Exited { nx, limit_seconds } => (
+            nx.as_deref().cloned(),
+            limit_seconds.map(Number::from),
+            None,
+        ),
         Ended::Killed => (None, None, Some(true)),
     };
 
@@ -789,11 +789,13 @@ mod tests {
         assert_eq!(classify_command(command), cls);
     }
 
-    #[expect(
-        clippy::fn_params_excessive_bools,
-        reason = "a test builder: each flag is one independent fact"
-    )]
-    fn ticket(command: &str, heavy: bool, hold: bool) -> Ticket {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Kind {
+        Plain,
+        Heavy,
+        Held,
+    }
+    fn ticket(command: &str, kind: Kind) -> Ticket {
         Ticket {
             pid: 1,
             ws: "w s".to_owned(),
@@ -803,10 +805,10 @@ mod tests {
             priority: None,
             rank: None,
             icon: None,
-            heavy: heavy.then_some(true),
+            heavy: (kind == Kind::Heavy).then_some(true),
             run_pid: None,
             running_since_ms: None,
-            hold: hold.then(|| ob_checkq::ticket::TicketHold {
+            hold: (kind == Kind::Held).then(|| ob_checkq::ticket::TicketHold {
                 stamp: "s".to_owned(),
                 pass_dir: "p".to_owned(),
             }),
@@ -819,9 +821,9 @@ mod tests {
     fn appends_the_bytes_the_typescript_writer_wrote() {
         let dir = tempfile::tempdir().unwrap();
         let history = dir.path().join("history");
-        let ran = ticket(CMD, true, false);
-        let held = ticket(CMD, false, true);
-        let plain = ticket(CMD, false, false);
+        let ran = ticket(CMD, Kind::Heavy);
+        let held = ticket(CMD, Kind::Held);
+        let plain = ticket(CMD, Kind::Plain);
         let waits = WaitsMs::from([(WaitCause::Load, 1500), (WaitCause::Queue, 500)]);
         let cpu = WaitsMs::from([(WaitCause::Cpu, 7)]);
         let none = WaitsMs::new();
