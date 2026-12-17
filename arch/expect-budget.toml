@@ -1,7 +1,6 @@
 # How many `#[expect(...)]` attributes and `// arch-allow(rule): reason` comments each crate may hold,
 # counted over src, tests, examples and benches. The count may go down; raising a number is a reviewed diff.
 [budget]
-ob-check = 13         # queue.rs wait_for_start: one poll loop, split only by scattering its state
 ob-checkq = 1         # pass.rs: serde serialize_with fixes the by-reference signature
 ob-cli = 6
 ob-config = 7
