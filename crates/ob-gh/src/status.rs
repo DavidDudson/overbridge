@@ -229,10 +229,10 @@ pub struct PrStatus {
     pub watch: WatchState,
     /// Age of the bundle.
     pub age_seconds: u64,
-    /// The next step.
-    pub next: StatusNext,
     /// What GitHub's page size cut short.
     pub truncated: Vec<String>,
+    /// The next step.
+    pub next: StatusNext,
     /// Why the bundle may be older than it looks.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,

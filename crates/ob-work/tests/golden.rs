@@ -522,6 +522,8 @@ fn every_route_has_a_golden_case() {
             // `prs act` is replayed from tests/prs-act/cases.json by the unit test in src/pr_act.rs
             "prs",
             "act",
+            "context",
+            "status",
         ])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES

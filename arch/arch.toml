@@ -38,6 +38,7 @@ ob-proto = 0
 ob-shellview = 0
 ob-spawn = 0
 ob-smoke = 0
+ob-stacks = 1
 ob-sweep = 3
 ob-work = 3
 ob-testkit = 0
@@ -58,12 +59,12 @@ default = 3
 [fan-out.crates]
 ob = 8
 ob-check = 7
-ob-cli = 5
+ob-cli = 6
 ob-guard = 4
-ob-work = 7
+ob-work = 8
 obd-cmd = 4
 ob-hook = 9
-obd = 14
+obd = 15
 
 # Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
 # mut-self, dyn-in-core) and must carry the clippy.core.toml copy as their clippy.toml.
@@ -108,7 +109,7 @@ ob-meter = 9
 ob-cache = 27
 ob-check = 83
 ob-checkq = 153
-ob-cli = 116
+ob-cli = 113
 ob-config = 20
 ob-diff = 43
 ob-fs = 29
@@ -127,6 +128,7 @@ ob-proto = 117
 ob-pty = 69
 ob-shellview = 36
 ob-spawn = 1
+ob-stacks = 18
 ob-sweep = 51
 ob-testkit = 8
 ob-turn = 63
@@ -137,7 +139,7 @@ ob-work = 12
 ob = 14
 obd-client = 14
 obd-cmd = 2
-obd = 476
+obd = 461
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
@@ -205,7 +207,7 @@ ob-guard = 5
 ob-hook = 1
 ob-mcp = 7
 ob-testkit = 2
-obd = 16
+obd = 7
 
 # anyhow outside a binary's main.rs.
 [anyhow-in-lib]
