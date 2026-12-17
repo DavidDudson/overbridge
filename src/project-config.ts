@@ -10,7 +10,7 @@ import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
 import { type CodeRabbitConfig, DEFAULT_CODERABBIT, flagProblem, MAX_CODERABBIT_TIMEOUT_SECONDS } from "./coderabbit";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
 import { defaultLogConfig, isLogLevel, LOG_LEVELS, type LogConfig, parseAge, parseBytes, parseCount } from "./log";
-import { repoOf, root, worktreePath } from "./paths";
+import { repoOf, root } from "./paths";
 import { defaultPreCommit, type PreCommitConfig } from "./pre-commit";
 import { programVerdict } from "./request-policy";
 import type { ModelPrice, PriceTable } from "./prices";
@@ -23,13 +23,13 @@ import { IDES, type IdeConfig } from "./ide";
 import { type ClockSpan, parseClock, type Weekday, WEEKDAYS, type WorkingHours } from "./working-hours";
 import { errorMessage, fail, isBoolean, isNumber, isRecord, isString, type Json, type JsonObject } from "./util";
 
-export const NATIVE_MODES = ["off", "nudge", "ban"] as const;
+const NATIVE_MODES = ["off", "nudge", "ban"] as const;
 
-export type NativeMode = (typeof NATIVE_MODES)[number];
+type NativeMode = (typeof NATIVE_MODES)[number];
 
 /** Per-repo rules live in `overbridge.yml` at the repo (worktree) root. */
 export const CONFIG_FILE = "overbridge.yml";
-export const CONFIG_VERSION = 1;
+const CONFIG_VERSION = 1;
 
 export const PM_NAMES = ["github", "jira"] as const;
 
@@ -64,11 +64,11 @@ export interface ProjectManagement {
   worklistStatuses?: string[];
 }
 
-export const BRANCH_PLACEHOLDERS = ["id", "number", "slug", "type"] as const;
-export const WORKSPACE_PLACEHOLDERS = ["id", "number", "repo"] as const;
+const BRANCH_PLACEHOLDERS = ["id", "number", "slug", "type"] as const;
+const WORKSPACE_PLACEHOLDERS = ["id", "number", "repo"] as const;
 
 /** Problems with a name template: unknown placeholders, and a missing `{id}`/`{number}` when one is required. */
-export function templateProblems(template: string, allowed: readonly string[], needsId: boolean): string[] {
+function templateProblems(template: string, allowed: readonly string[], needsId: boolean): string[] {
   const used = [...template.matchAll(/\{([^}]*)\}/g)].map((m) => m[1]!);
   const problems = used.flatMap((p) => (allowed.includes(p) ? [] : [`unknown placeholder {${p}} (allowed: ${allowed.map((a) => `{${a}}`).join(", ")})`]));
 
@@ -77,12 +77,12 @@ export function templateProblems(template: string, allowed: readonly string[], n
   return problems;
 }
 
-export const APP_WHEN = ["always", "feature-branch"] as const;
+const APP_WHEN = ["always", "feature-branch"] as const;
 
-export type AppWhen = (typeof APP_WHEN)[number];
+type AppWhen = (typeof APP_WHEN)[number];
 
 /** How to tell an app is up. A tcp `port` of undefined means the port allocated at start. */
-export type Ready = { kind: "http"; url: string } | { kind: "tcp"; port?: number };
+type Ready = { kind: "http"; url: string } | { kind: "tcp"; port?: number };
 
 /** One launchable app. `{port}` in `start`, `stop`, `prepare` and the ready url is the allocated port. */
 export interface AppSpec {
@@ -104,21 +104,21 @@ export interface AppSpec {
 }
 
 /** Shell commands skills run to check a change. Each is optional; a missing one means the repo has none. */
-export const COMMAND_NAMES = ["lint", "typecheck", "test", "build", "format"] as const;
+const COMMAND_NAMES = ["lint", "typecheck", "test", "build", "format"] as const;
 
-export type CommandName = (typeof COMMAND_NAMES)[number];
+type CommandName = (typeof COMMAND_NAMES)[number];
 
-export type Commands = Partial<Record<CommandName, string>>;
+type Commands = Partial<Record<CommandName, string>>;
 
 /**
  * Shell commands overbridge runs at points in a worktree's life. Read only from the root `config.yml`: a hook
  * in a repo's own file would run whatever a checked-out branch says.
  */
-export const HOOK_NAMES = ["post-add", "post-checkout", "post-pr", "pre-remove"] as const;
+const HOOK_NAMES = ["post-add", "post-checkout", "post-pr", "pre-remove"] as const;
 
 export type HookName = (typeof HOOK_NAMES)[number];
 
-export type Hooks = Partial<Record<HookName, string[]>>;
+type Hooks = Partial<Record<HookName, string[]>>;
 
 /**
  * How to enter a repo's dev shell. `enter` is a command prefix (the command to run is appended). With `env`
@@ -184,7 +184,7 @@ export interface CheckChangedConfig {
   testArgs: string[];
 }
 
-export const defaultCheckChanged = (): CheckChangedConfig => ({ split: true, testArgs: ["--changed", "{base}"] });
+const defaultCheckChanged = (): CheckChangedConfig => ({ split: true, testArgs: ["--changed", "{base}"] });
 
 /** What `overbridge check` does with a command that runs more than the branch changed. */
 export const CheckScopeMode = { Enforce: "enforce", Warn: "warn", Off: "off" } as const;
@@ -210,9 +210,9 @@ export interface CheckAssertions {
 const CHECK_ASSERTIONS_MODES: readonly GateMode[] = Object.values(GateMode);
 
 /** Warn first: the scan is a text heuristic, so a repo opts into `fail` once its false-positive rate is known. */
-export const defaultCheckAssertions = (): CheckAssertions => ({ mode: GateMode.Warn, helpers: [] });
+const defaultCheckAssertions = (): CheckAssertions => ({ mode: GateMode.Warn, helpers: [] });
 
-export const defaultCheckScope = (): CheckScope => ({ mode: CheckScopeMode.Enforce, maxProjects: 5 });
+const defaultCheckScope = (): CheckScope => ({ mode: CheckScopeMode.Enforce, maxProjects: 5 });
 
 export const defaultCheckQueue = (): CheckQueue => ({
   maxLoadPercent: 300,
@@ -235,7 +235,7 @@ export const defaultCheckQueue = (): CheckQueue => ({
   classes: DEFAULT_CLASSES,
 });
 
-export const DEFAULT_PERSONA_DIR = ".overbridge/personas";
+const DEFAULT_PERSONA_DIR = ".overbridge/personas";
 
 /** Subagents the harness runs at once. */
 export const HARNESS_SUBAGENT_CAP = 20;
@@ -258,7 +258,7 @@ export interface ReviewConfig {
 }
 
 /** How `overbridge pr status` reads a PR's checks. */
-export interface CiConfig {
+interface CiConfig {
   /** Case-insensitive regexes of check names that wait for a person (a policy or approval bot): `pr status` reports them apart from the rest. */
   gates: string[];
 }
@@ -273,37 +273,37 @@ export interface DiffConfig {
   relaxedContext: number;
 }
 
-export const WORK_STATUSES = ["todo", "in-progress", "blocked", "done"] as const satisfies readonly WorkStatus[];
+const WORK_STATUSES = ["todo", "in-progress", "blocked", "done"] as const satisfies readonly WorkStatus[];
 
 /** What `overbridge icebox` may delete with `--prune` (repo-relative paths git ignores, such as `node_modules`), and when the sidebar suggests it. */
-export interface IceboxConfig {
+interface IceboxConfig {
   prune: string[];
   /** Suggest iceboxing a workspace whose PRs are all drafts and idle this many days; unset turns the suggestion off. */
   idleDays?: number;
 }
 
 /** `agent` in `overbridge.yml` (and the root `defaults`): how the agent behaves in the repo. */
-export interface AgentSettings {
+interface AgentSettings {
   /** `agent.zero-comments`: agents add no code comments and make no README or docs edits (`src/zero-comments.ts`). A workspace's own setting wins. */
   zeroComments: boolean;
 }
 
 /** `loop-item` settings. */
-export interface LoopConfig {
+interface LoopConfig {
   /** Whether `loop-item` opens the PR after self-review (default true); false stops with a committed branch, like `--no-pr`. */
   pr: boolean;
   /** `ask` (default): `loop-item` stops for the user to approve its plan and scope. `auto`: it treats them as approved and carries on; a scope `SPLIT` or `CLARIFY` still stops it. */
   approve: LoopApprove;
 }
 
-export type LoopApprove = "ask" | "auto";
+type LoopApprove = "ask" | "auto";
 
 const LOOP_APPROVE: readonly LoopApprove[] = ["ask", "auto"];
 
 const isLoopApprove = (v: string): v is LoopApprove => LOOP_APPROVE.some((a) => a === v);
 
 /** `branch` settings. */
-export interface BranchConfig {
+interface BranchConfig {
   /** When a proposed branch name gets a time stamp: `collision` (default; only when the name is taken by a branch that is not live), `always` or `never`. */
   unique: UniqueMode;
 }
@@ -420,7 +420,7 @@ export function suggest(key: string, allowed: readonly string[]): string | undef
 }
 
 /** `x-<name>` keys are left for extensions: overbridge keeps them as written and never reads them. */
-export const isExtensionKey = (key: string) => /^x-[A-Za-z0-9]/.test(key);
+const isExtensionKey = (key: string) => /^x-[A-Za-z0-9]/.test(key);
 
 class Problems {
   readonly list: string[] = [];
@@ -735,7 +735,7 @@ const BUTTON_KEYS = ["id", "label", "status", "run", "url", "side"];
 export const normalizePrunePath = (path: string): string => path.replace(/^(\.\/)+/, "").replace(/\/+$/, "");
 
 /** A path below the repo root: no `..`, no absolute path, no glob or pathspec magic, and never git's or the workspace's own files. */
-export function isPrunablePath(path: string): boolean {
+function isPrunablePath(path: string): boolean {
   const parts = normalizePrunePath(path).split("/");
 
   return !path.startsWith("/") && !parts.includes("") && !parts.includes("..") && !parts.includes(".") && ![".git", ".claude"].includes(parts[0]!) && !/[*?[\\:]/.test(path);
@@ -1654,7 +1654,7 @@ function parseLogs(p: Problems, raw: Json | undefined): LogConfig {
 const PERF_KEYS = ["idle-days", "live-export", "usage-interval-seconds"];
 
 /** The `@perf` tab's settings from the root `config.yml`. */
-export interface PerfConfig {
+interface PerfConfig {
   /** A claim with no turn in this many days is listed as an icebox candidate. */
   idleDays: number;
   /** Whether `overbridge serve` keeps the stats export current. */
@@ -1663,7 +1663,7 @@ export interface PerfConfig {
   usageIntervalSeconds: number;
 }
 
-export const DEFAULT_IDLE_DAYS = 7;
+const DEFAULT_IDLE_DAYS = 7;
 
 /** Seconds between usage samples. */
 export const DEFAULT_USAGE_INTERVAL_SECONDS = 60;
@@ -1671,13 +1671,13 @@ export const DEFAULT_USAGE_INTERVAL_SECONDS = 60;
 const WATCH_KEYS = ["enabled", "idle-minutes", "local-review", "local-review-idle-minutes", "bots", "nudge", "nudge-cooldown-minutes", "nudge-max", "nudge-thaw", "draft-hold-hours", "skip-main-red", "conditional-poll", "reconcile-minutes", "webhooks"];
 
 /** The GitHub webhook events the receiver acts on. */
-export const WEBHOOK_EVENTS = ["pull_request", "pull_request_review", "pull_request_review_comment", "issue_comment", "check_suite", "check_run", "push"] as const;
+const WEBHOOK_EVENTS = ["pull_request", "pull_request_review", "pull_request_review_comment", "issue_comment", "check_suite", "check_run", "push"] as const;
 
 const WEBHOOK_EVENT_SET = new Set<string>(WEBHOOK_EVENTS);
 
-export const DEFAULT_WEBHOOK_PORT = 47821;
-export const DEFAULT_WEBHOOK_SECRET_ENV = "OVERBRIDGE_WEBHOOK_SECRET";
-export const DEFAULT_WEBHOOK_MAX_BODY_KB = 256;
+const DEFAULT_WEBHOOK_PORT = 47821;
+const DEFAULT_WEBHOOK_SECRET_ENV = "OVERBRIDGE_WEBHOOK_SECRET";
+const DEFAULT_WEBHOOK_MAX_BODY_KB = 256;
 
 /** The opt-in webhook receiver (`watch.webhooks`, root-only). The secret is never in the config: an environment variable or a command that prints it. */
 export interface WebhookConfig {
@@ -1727,13 +1727,13 @@ export interface WatchConfig {
   webhooks: WebhookConfig;
 }
 
-export const DEFAULT_WATCH_IDLE_MINUTES = 10;
-export const DEFAULT_LOCAL_REVIEW_IDLE_MINUTES = 30;
-export const DEFAULT_DRAFT_HOLD_HOURS = 24;
-export const DEFAULT_NUDGE_COOLDOWN_MINUTES = 30;
-export const DEFAULT_NUDGE_MAX = 3;
-export const DEFAULT_RECONCILE_MINUTES = 5;
-export const DEFAULT_WATCH_BOTS: readonly string[] = ["^coderabbitai$", "^copilot-pull-request-reviewer$", "^claude$"];
+const DEFAULT_WATCH_IDLE_MINUTES = 10;
+const DEFAULT_LOCAL_REVIEW_IDLE_MINUTES = 30;
+const DEFAULT_DRAFT_HOLD_HOURS = 24;
+const DEFAULT_NUDGE_COOLDOWN_MINUTES = 30;
+const DEFAULT_NUDGE_MAX = 3;
+const DEFAULT_RECONCILE_MINUTES = 5;
+const DEFAULT_WATCH_BOTS: readonly string[] = ["^coderabbitai$", "^copilot-pull-request-reviewer$", "^claude$"];
 
 export const defaultWatchConfig = (): WatchConfig => ({
   enabled: true,
@@ -2168,7 +2168,7 @@ export interface ReviewEnvConfig {
   includeTeams: boolean;
 }
 
-export const DEFAULT_REVIEW_ENV_MAX_ACTIVE = 3;
+const DEFAULT_REVIEW_ENV_MAX_ACTIVE = 3;
 
 export const defaultReviewEnvConfig = (): ReviewEnvConfig => ({ enabled: false, maxActive: DEFAULT_REVIEW_ENV_MAX_ACTIVE, includeTeams: false });
 
@@ -2208,7 +2208,7 @@ export const DEFAULT_REQUIRE_CHECK_SCRIPTS: readonly string[] = ["build", "test"
  * Additions to the workspace guard, from the root `config.yml` only. They can only tighten it, apart
  * from `readPaths`, which lets a workspace read (never write) the given paths under the root.
  */
-export interface GuardConfig {
+interface GuardConfig {
   /** Paths, absolute or `~/`-relative, that a workspace may read even though they are under the root. */
   readPaths: string[];
   /** Whether a workspace agent may Read the root config.yml (never in a review environment), to write a proposal's diff against it. */
@@ -2302,11 +2302,11 @@ export type DecoratorList = (typeof DECORATOR_LISTS)[number];
 
 export const isDecoratorList = (v: string): v is DecoratorList => DECORATOR_LISTS.some((l) => l === v);
 
-export const DECORATOR_KEYS = ["id", "run", "timeout-seconds", "refresh-seconds", "groups", "lists"];
+const DECORATOR_KEYS = ["id", "run", "timeout-seconds", "refresh-seconds", "groups", "lists"];
 export const DECORATOR_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-export const DEFAULT_DECORATOR_TIMEOUT_SECONDS = 10;
-export const MAX_DECORATOR_TIMEOUT_SECONDS = 120;
-export const DEFAULT_DECORATOR_REFRESH_SECONDS = 60;
+const DEFAULT_DECORATOR_TIMEOUT_SECONDS = 10;
+const MAX_DECORATOR_TIMEOUT_SECONDS = 120;
+const DEFAULT_DECORATOR_REFRESH_SECONDS = 60;
 
 /** The root `decorators` list; ids must be unique. An entry with a problem is left out (and the problem reported). */
 function parseDecorators(p: Problems, raw: Json | undefined): DecoratorSpec[] {
@@ -2736,7 +2736,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 }
 
 /** How long `cachedRootLayers` trusts its last read, so a caller in a loop or a poll never re-parses the file. */
-export const ROOT_LAYERS_CACHE_MS = 30_000;
+const ROOT_LAYERS_CACHE_MS = 30_000;
 
 let rootLayersCache: { at: number; layers: RootLayers | undefined } | undefined;
 
@@ -3206,11 +3206,6 @@ export function loadConfigFile(file: string, repo: string | undefined): ProjectC
  */
 export function loadRepoConfig(repoDir: string, repo = repoOf(repoDir)): ProjectConfig {
   return loadConfigFile(configPath(repoDir), repo);
-}
-
-/** Config for every repo checked out in `workspace`, keyed by repo name. */
-export function loadWorkspaceConfigs(workspace: string, repos: string[]): Record<string, ProjectConfig> {
-  return Object.fromEntries(repos.map((repo) => [repo, loadRepoConfig(worktreePath(workspace, repo), repo)]));
 }
 
 const camel = (key: string) => key.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());

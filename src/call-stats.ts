@@ -403,7 +403,7 @@ export function scriptTallies(rows: readonly CallRow[]): ScriptTally[] {
   }).sort((a, b) => b.calls - a.calls);
 }
 
-export const CALL_VIEWS = ["patterns", "output", "retries", "repl", "chains", "failures", "scripts", "gates"] as const;
+const CALL_VIEWS = ["patterns", "output", "retries", "repl", "chains", "failures", "scripts", "gates"] as const;
 
 export type CallView = (typeof CALL_VIEWS)[number];
 

@@ -7,7 +7,7 @@ import { fail, OverbridgeError } from "./util";
  * What an audited command writes to the workspace's history, allowed or refused. Never throws: the log must not turn a done action into a
  * failure; a record that could not be written is said on stderr instead.
  */
-export const auditWith =
+const auditWith =
   (append: (ws: string, r: AuditRecord) => void) =>
   (ws: string, action: AuditAction, target: string, ok: boolean, detail?: string) => {
     try {
