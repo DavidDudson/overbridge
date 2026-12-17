@@ -151,7 +151,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         }
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
-        ["prereqs"] => match skill::Host::from_process() {
+        ["prereqs", ..] => match skill::Host::from_process() {
             Some(host) => skill::prereqs(&host, io),
             None => skill::refuse(io, "HOME is not set"),
         },
