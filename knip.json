@@ -426,10 +426,6 @@
       "exports",
       "types"
     ],
-    "src/pr-status.ts": [
-      "exports",
-      "types"
-    ],
     "src/pr-thread.ts": [
       "exports"
     ],

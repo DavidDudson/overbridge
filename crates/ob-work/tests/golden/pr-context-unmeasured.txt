@@ -1,0 +1,8 @@
+o/r#7 Add the thing
+https://github.com/o/r/pull/7
+state OPEN  merge CLEAN  checks FAILURE  head aaaaaaaa  read 1s ago
+conflicts not measured
+
+unresolved threads: 0
+
+failing checks: 0
