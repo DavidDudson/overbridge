@@ -107,7 +107,7 @@ fn walk(items: &[Item], out: &mut Surface) {
 /// The public surface of one file.
 pub fn surface(file: &SourceFile) -> Surface {
     let mut out = Surface::default();
-    walk(&file.ast.items, &mut out);
+    walk(&file.ast().items, &mut out);
     out
 }
 
