@@ -280,11 +280,17 @@ pub fn stacks_at(bare: &Path) -> Result<Vec<Stack>, StackError> {
 }
 
 /// `localStacks`: for claim checks, any unreadable catalog is an error so a claim never fails open.
+///
+/// # Errors
+/// A catalog or folder that cannot be read, or one whose shape is not the one gh-stack writes.
 pub fn local_stacks(root: &Path, repo: &str) -> Result<Vec<Stack>, StackError> {
     stacks_in(&bare_path(root, repo), read_catalog)
 }
 
 /// `displayStacks`: an unreadable worktree catalog is skipped and logged.
+///
+/// # Errors
+/// The shared catalog or the worktrees folder cannot be read, or the shared catalog is not shaped as gh-stack writes it.
 pub fn display_stacks(root: &Path, repo: &str) -> Result<Vec<Stack>, StackError> {
     stacks_in(&bare_path(root, repo), |pred| {
         Ok(read_worktree_catalog(pred))
@@ -430,6 +436,9 @@ pub fn holder_of(
 
 /// Effect `holder` end to end: `localStacks` (an error when a catalog is bad, as TS throws) then `holderOf` with each
 /// claimant's real worktree head.
+///
+/// # Errors
+/// A catalog that cannot be read.
 pub fn holder(
     root: &Path,
     state: &State,
@@ -688,5 +697,4 @@ mod tests {
         );
         assert!(holder(bad.path(), &state, "app", "b", None).is_err());
     }
-
 }

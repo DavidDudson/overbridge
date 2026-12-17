@@ -9,8 +9,8 @@ use regex::Regex;
 use serde::Serialize;
 
 pub use ob_stacks::{
-    Cover, Layer, Stack, StackError, bare_path, cover, current_branch, display_stacks, holder, holder_of, issue_of,
-    local_stacks, stack_branches, stack_of, worktree_path,
+    Cover, Layer, Stack, StackError, bare_path, cover, current_branch, display_stacks, holder,
+    holder_of, issue_of, local_stacks, stack_branches, stack_of, worktree_path,
 };
 
 /// One repo's entry of the facts `stacks` map.
@@ -52,7 +52,6 @@ pub fn stack_facts<'a>(
         })
         .collect()
 }
-
 
 static GITHUB_REMOTE: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$").ok());
@@ -130,7 +129,10 @@ mod tests {
     #[test]
     fn any_bad_catalog_drops_the_repo_from_the_facts() {
         let root = root_with(Some(CATALOG));
-        write(&bare_path(root.path(), "app").join("worktrees/w1/gh-stack"), "{");
+        write(
+            &bare_path(root.path(), "app").join("worktrees/w1/gh-stack"),
+            "{",
+        );
 
         assert_eq!(stack_facts(root.path(), ["app"]).len(), 0);
     }
