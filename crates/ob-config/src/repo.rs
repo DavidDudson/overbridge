@@ -175,20 +175,16 @@ fn default_config() -> Value {
 }
 
 /// The text of every `{name}` in `template`, in order.
-#[expect(
-    clippy::string_slice,
-    reason = "the indices come from finding ASCII braces, so they sit on char boundaries"
-)]
 fn placeholders(template: &str) -> Vec<&str> {
     let mut used: Vec<&str> = Vec::new();
     let mut rest = template;
 
-    while let Some(open) = rest.find('{') {
-        let Some(close) = rest[open + 1..].find('}') else {
+    while let Some((_, after_open)) = rest.split_once('{') {
+        let Some((name, after_close)) = after_open.split_once('}') else {
             break;
         };
-        used.push(&rest[open + 1..open + 1 + close]);
-        rest = &rest[open + close + 2..];
+        used.push(name);
+        rest = after_close;
     }
 
     used
@@ -589,16 +585,16 @@ fn hooks(pred: &mut Problems, raw: &Obj, config: &mut Value, root: bool) {
         let Some(value) = def(hooks, name) else {
             continue;
         };
-        let list = match value {
-            Value::String(sval) if sval.is_empty() => {
+        let list = if let Value::String(sval) = value {
+            if sval.is_empty() {
                 pred.add(&format!("hooks.{name}"), "expected a non-empty string");
-
                 None
+            } else {
+                Some(vec![sval.clone()])
             }
-            Value::String(sval) => Some(vec![sval.clone()]),
-            _ => pred.string_list(hooks, name, "hooks"),
+        } else {
+            pred.string_list(hooks, name, "hooks")
         };
-
         if let Some(list) = list.filter(|line| !line.is_empty()) {
             out.insert((*name).into(), json!(list));
         }
@@ -1143,7 +1139,7 @@ fn parse_ide(pred: &mut Problems, raw: Option<&Value>) -> Option<Obj> {
 
             Some(ide)
         }
-        _ => {
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::Array(_) => {
             pred.add(
                 "ide",
                 &format!(
@@ -1189,7 +1185,7 @@ fn shell(pred: &mut Problems, raw: &Obj, config: &mut Value) {
                 config["shell"] = spec;
             }
         }
-        _ => pred.add(
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::Array(_) => pred.add(
             "shell",
             "expected a command prefix or a mapping with enter, env, key",
         ),

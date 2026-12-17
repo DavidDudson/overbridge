@@ -12,8 +12,10 @@ pub const WATCH_STARTUP_MS: u64 = 10_000;
 #[must_use]
 pub fn is_due(at: Option<u64>, now: u64, interval_ms: u64) -> bool {
     at.is_none_or(|at| {
-        now.checked_sub(at)
-            .map_or_else(|| at - now > interval_ms, |age| age >= interval_ms)
+        now.checked_sub(at).map_or_else(
+            || at.saturating_sub(now) > interval_ms,
+            |age| age >= interval_ms,
+        )
     })
 }
 

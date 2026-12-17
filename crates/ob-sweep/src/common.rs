@@ -33,8 +33,7 @@ pub fn is_removing(workspace: &Workspace, now: u64, alive: impl FnOnce(u64) -> b
     if let Some(pid) = removing.pid {
         return alive(pid);
     }
-    parse_utc(&removing.since)
-        .is_some_and(|since| i128::from(now) - i128::from(since) < i128::from(REMOVING_GRACE_MS))
+    parse_utc(&removing.since).is_some_and(|since| now.saturating_sub(since) < REMOVING_GRACE_MS)
 }
 
 /// Whether a value read at `at` is stale at `now` for `max_age_ms`: older than that, or stamped further ahead than that.

@@ -95,7 +95,7 @@ fn tail_output(files: &[LogFile], component: Option<&str>, opts: &Opts<'_>) -> O
 /// `--lines n` (digits only), `--level l` and at most one component; every other shape is a usage error or odd.
 fn parse<'a>(rest: &[&'a str]) -> Option<Opts<'a>> {
     let mut lines = DEFAULT_TAIL_LINES;
-    let mut level = LEVELS.len() - 1;
+    let mut level = LEVELS.len().saturating_sub(1);
     let mut positional = Vec::new();
     let mut it = rest.iter();
 
@@ -229,7 +229,7 @@ fn ls_lines(files: &[LogFile], now_ms: f64) -> Option<Vec<String>> {
                 format!(
                     "{component:<12} {:>3} files {:>7} KB  last write {secs}s ago",
                     list.len(),
-                    (bytes + 512) / 1024
+                    bytes.saturating_add(512) / 1024
                 )
             })
             .collect(),
@@ -242,7 +242,7 @@ fn level_of(line: &str) -> Option<&str> {
     let mut from = 0;
 
     while let Some(idx) = line.get(from..)?.find(KEY) {
-        let start = from + idx + KEY.len();
+        let start = from.saturating_add(idx).saturating_add(KEY.len());
         let rest = line.get(start..)?;
         let word = rest
             .bytes()
@@ -252,7 +252,7 @@ fn level_of(line: &str) -> Option<&str> {
         if word > 0 && rest.as_bytes().get(word) == Some(&b'"') {
             return rest.get(..word);
         }
-        from += idx + 1;
+        from = from.saturating_add(idx).saturating_add(1);
     }
 
     None
@@ -268,7 +268,7 @@ fn keep(line: &str, level: usize) -> bool {
 /// The last `n` kept lines, oldest first; the files come newest first and are read until enough lines are found.
 fn tail_lines(files: &[&LogFile], num: usize, level: usize) -> Option<Vec<String>> {
     let mut chunks: Vec<Vec<String>> = Vec::new();
-    let mut count = 0;
+    let mut count = 0_usize;
 
     for file in files {
         let text = String::from_utf8(fs::read(&file.path).ok()?).ok()?;
@@ -282,7 +282,7 @@ fn tail_lines(files: &[&LogFile], num: usize, level: usize) -> Option<Vec<String
             .map(str::to_owned)
             .collect();
 
-        count += lines.len();
+        count = count.saturating_add(lines.len());
         chunks.push(lines);
 
         if count >= num {
@@ -312,7 +312,11 @@ mod tests {
         for (name, text, ago_ms) in files {
             let path = logs.join(name);
             fs::write(&path, text).unwrap();
-            let at = UNIX_EPOCH + Duration::from_millis(1_000_000_000 - ago_ms);
+            let at = UNIX_EPOCH
+                .checked_add(Duration::from_millis(
+                    1_000_000_000_u64.saturating_sub(*ago_ms),
+                ))
+                .unwrap();
             fs::File::options()
                 .write(true)
                 .open(&path)

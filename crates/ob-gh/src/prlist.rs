@@ -254,7 +254,7 @@ async fn notif_verdict<Deps: PrListDeps>(
         NotifVerdict::Answer(arg) => Some(arg),
         NotifVerdict::Unusable(why) => {
             deps.write_notif(&NotifState {
-                retry_at: now + NOTIF_RETRY_MS,
+                retry_at: now.saturating_add(NOTIF_RETRY_MS),
                 ..state.clone()
             });
             deps.report(
@@ -623,7 +623,7 @@ impl<Deps: PrListDeps> PrListService<Deps> {
             .flight
             .take()
             .map(|field| field.rx);
-        state.next_flight += 1;
+        state.next_flight = state.next_flight.saturating_add(1);
         let id = state.next_flight;
         let rx = tx.subscribe();
         let queued_forced = Arc::new(AtomicBool::new(force && prev.is_some()));
@@ -662,12 +662,12 @@ impl<Deps: PrListDeps> PrListService<Deps> {
                 err.error = None;
             }
             Err(why) => {
-                err.failures += 1;
+                err.failures = err.failures.saturating_add(1);
                 err.error = Some(why.clone());
                 let wait = BACKOFF_BASE_MS
-                    .saturating_mul(1 << (err.failures - 1).min(20))
+                    .saturating_mul(2_u64.saturating_pow(err.failures.saturating_sub(1).min(20)))
                     .min(BACKOFF_MAX_MS);
-                err.retry_at = now + wait;
+                err.retry_at = now.saturating_add(wait);
             }
         }
         if err.flight.as_ref().is_some_and(|field| field.id == id) {

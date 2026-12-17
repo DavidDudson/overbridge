@@ -120,5 +120,5 @@ fn dep_line(manifest: &str, dep: &str) -> usize {
                 .strip_prefix(dep)
                 .is_some_and(|rest| rest.starts_with([' ', '=', '.']))
         })
-        .map_or(1, |index| index + 1)
+        .map_or(1, |index| index.saturating_add(1))
 }

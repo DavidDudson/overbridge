@@ -86,7 +86,7 @@ pub(crate) fn normalize(value: Value) -> Value {
                 .map(|(name, val)| (name, normalize(val)))
                 .collect(),
         ),
-        other => other,
+        other @ (Value::Null | Value::Bool(_) | Value::String(_)) => other,
     }
 }
 
@@ -207,19 +207,22 @@ pub(crate) fn is_extension_key(key: &str) -> bool {
 }
 
 fn distance(left: &str, right: &str) -> usize {
-    let (left, right): (Vec<char>, Vec<char>) = (left.chars().collect(), right.chars().collect());
+    let right: Vec<char> = right.chars().collect();
     let mut row: Vec<usize> = (0..=right.len()).collect();
 
-    for idx in 1..=left.len() {
+    for (idx, left_ch) in left.chars().enumerate() {
         let mut prev = row[0];
-        row[0] = idx;
+        let mut before = idx.saturating_add(1);
+        row[0] = before;
 
-        for jdx in 1..=right.len() {
-            let tmp = row[jdx];
-            row[jdx] = (row[jdx] + 1)
-                .min(row[jdx - 1] + 1)
-                .min(prev + usize::from(left[idx - 1] != right[jdx - 1]));
-            prev = tmp;
+        for (right_ch, cell) in right.iter().zip(row.iter_mut().skip(1)) {
+            let above = *cell;
+            *cell = above
+                .saturating_add(1)
+                .min(before.saturating_add(1))
+                .min(prev.saturating_add(usize::from(left_ch != *right_ch)));
+            prev = above;
+            before = *cell;
         }
     }
 
@@ -315,7 +318,7 @@ pub(crate) fn number_with_unit(text: &str) -> Option<(f64, String)> {
             .unwrap_or(frac.len());
 
         if digits > 0 {
-            end = int_end + 1 + digits;
+            end = int_end.saturating_add(1).saturating_add(digits);
         }
     }
 

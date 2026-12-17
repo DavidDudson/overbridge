@@ -43,7 +43,7 @@ pub fn machete_comments(path: &str, text: &str) -> Vec<Violation> {
             if !raw.contains('#') && line.contains('"') {
                 out.push(Violation::new(
                     path,
-                    index + 1,
+                    index.saturating_add(1),
                     MACHETE,
                     "explain why this dependency is ignored with a trailing `# reason` comment",
                 ));
@@ -55,7 +55,7 @@ pub fn machete_comments(path: &str, text: &str) -> Vec<Violation> {
             if line.contains('"') && !raw.contains('#') {
                 out.push(Violation::new(
                     path,
-                    index + 1,
+                    index.saturating_add(1),
                     MACHETE,
                     "explain why this dependency is ignored with a trailing `# reason` comment",
                 ));

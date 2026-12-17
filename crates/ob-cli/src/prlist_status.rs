@@ -141,15 +141,15 @@ pub fn count_threads(threads: &[Thread]) -> Threads {
 
     for item in threads.iter().filter(|item| !item.resolved) {
         if has(&item.login, "copilot") {
-            out.copilot += 1;
+            out.copilot = out.copilot.saturating_add(1);
         } else if has(&item.login, "coderabbit") {
-            out.rabbit += 1;
+            out.rabbit = out.rabbit.saturating_add(1);
         }
 
         if is_bot(&item.login, item.kind.as_deref()) {
-            out.bot += 1;
+            out.bot = out.bot.saturating_add(1);
         } else if !item.login.is_empty() {
-            out.human += 1;
+            out.human = out.human.saturating_add(1);
         }
     }
 

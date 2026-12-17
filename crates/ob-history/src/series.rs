@@ -55,27 +55,35 @@ pub fn read(dir: &Path) -> Series {
         }
         let records = store::read_records(dir, &key, 0.0);
         if key == LIMITS_KEY {
-            series.limits = records
-                .into_iter()
-                .filter_map(|row| match row {
-                    Record::LimitSample(string) => Some(string),
-                    _ => None,
-                })
-                .collect();
+            series.limits = limits_of(records);
         } else {
-            let samples: Vec<UsageSample> = records
-                .into_iter()
-                .filter_map(|row| match row {
-                    Record::UsageSample(string) => Some(string),
-                    _ => None,
-                })
-                .collect();
+            let samples: Vec<UsageSample> = usage_of(records);
             if !samples.is_empty() {
                 series.workspaces.push((key, samples));
             }
         }
     }
     series
+}
+
+fn limits_of(records: Vec<Record>) -> Vec<LimitSample> {
+    let mut out = Vec::new();
+    for row in records {
+        if let Record::LimitSample(sample) = row {
+            out.push(sample);
+        }
+    }
+    out
+}
+
+fn usage_of(records: Vec<Record>) -> Vec<UsageSample> {
+    let mut out = Vec::new();
+    for row in records {
+        if let Record::UsageSample(sample) = row {
+            out.push(sample);
+        }
+    }
+    out
 }
 
 fn read_machine(dir: &Path, series: &mut Series) {
@@ -168,7 +176,9 @@ fn weigh<Item: Timed>(
         let Some(val) = value(row) else {
             continue;
         };
-        let next = rows.get(index + 1).map_or(to, |count| count.at());
+        let next = rows
+            .get(index.saturating_add(1))
+            .map_or(to, |count| count.at());
         out.push(Weighted {
             value: val,
             weight: (next - row.at()).min(max_gap_ms).max(0.0),
@@ -273,7 +283,8 @@ fn bucket_series<Item: Timed>(
         if row.at() < from || row.at() > to {
             continue;
         }
-        let slot = usize_from_f64(((row.at() - from) / size).floor()).min(buckets - 1);
+        let slot =
+            usize_from_f64(((row.at() - from) / size).floor()).min(buckets.saturating_sub(1));
         if let Some(string) = sums.get_mut(slot) {
             string.0 += val;
             string.1 += 1.0;

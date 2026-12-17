@@ -33,7 +33,7 @@ fn phrase_ends(string: &str, phrase: &str) -> Vec<usize> {
     string
         .match_indices(phrase)
         .filter_map(|(at, found)| {
-            let end = at + found.len();
+            let end = at.saturating_add(found.len());
             let before = string.get(..at).and_then(|hours| hours.chars().next_back());
             let after = string.get(end..).and_then(|item| item.chars().next());
             (!before.is_some_and(word_char) && !after.is_some_and(word_char)).then_some(end)
@@ -61,9 +61,12 @@ fn ci_wait(string: &str) -> bool {
 fn waits(records: &[Record]) -> Vec<(f64, f64)> {
     let mut claude: Vec<&Claude> = records
         .iter()
-        .filter_map(|row| match row {
-            Record::Claude(ch) => Some(ch),
-            _ => None,
+        .filter_map(|row| {
+            if let Record::Claude(ch) = row {
+                Some(ch)
+            } else {
+                None
+            }
         })
         .collect();
     claude.sort_by(|first, second| first.at.total_cmp(&second.at));

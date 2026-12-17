@@ -238,7 +238,7 @@ impl Scan {
 
     /// Reads the character at `idx`; the index of the next one to read.
     fn step(&mut self, chars: &[char], idx: usize, ch: char) -> Result<usize, Refused> {
-        let next = chars.get(idx + 1).copied();
+        let next = chars.get(idx.saturating_add(1)).copied();
 
         if self.quote == Some('\'') {
             if ch == '\'' {
@@ -247,7 +247,7 @@ impl Scan {
                 self.word.push(ch);
             }
 
-            return Ok(idx + 1);
+            return Ok(idx.saturating_add(1));
         }
 
         if ch == '`' || (ch == '$' && next == Some('(')) {
@@ -260,17 +260,17 @@ impl Scan {
             self.unquoted(chars, idx, ch)?
         };
 
-        Ok(last + 1)
+        Ok(last.saturating_add(1))
     }
 
     /// A character inside double quotes; the index of the last character it took.
     fn double_quoted(&mut self, chars: &[char], idx: usize, ch: char) -> usize {
         if ch == '"' {
             self.quote = None;
-        } else if ch == '\\' && chars.get(idx + 1).is_some() {
-            self.word.extend(chars.get(idx + 1));
+        } else if ch == '\\' && chars.get(idx.saturating_add(1)).is_some() {
+            self.word.extend(chars.get(idx.saturating_add(1)));
 
-            return idx + 1;
+            return idx.saturating_add(1);
         } else {
             self.word.push(ch);
         }
@@ -280,7 +280,7 @@ impl Scan {
 
     /// A character outside any quote; the index of the last character it took.
     fn unquoted(&mut self, chars: &[char], idx: usize, ch: char) -> Result<usize, Refused> {
-        let next = chars.get(idx + 1).copied();
+        let next = chars.get(idx.saturating_add(1)).copied();
 
         match ch {
             '\'' | '"' => {
@@ -291,7 +291,7 @@ impl Scan {
                 self.word.extend(next.as_ref());
                 self.in_word = true;
 
-                return Ok(idx + 1);
+                return Ok(idx.saturating_add(1));
             }
             '<' | '>' if next == Some('(') => return Err(Refused(blocked("process substitution"))),
             '<' if next == Some('>') => return Err(Refused(blocked("redirection"))),
@@ -301,7 +301,7 @@ impl Scan {
                 self.end_segment();
 
                 if (ch == '|' || ch == '&') && next == Some(ch) {
-                    return Ok(idx + 1);
+                    return Ok(idx.saturating_add(1));
                 }
             }
             _ if js_space(ch) => self.end_word(),
@@ -330,11 +330,11 @@ impl Scan {
 
         self.end_word();
 
-        Ok(idx
-            + rest
-                .get(..safe.end())
+        Ok(idx.saturating_add(
+            rest.get(..safe.end())
                 .map_or(1, |text| text.chars().count())
-                .saturating_sub(1))
+                .saturating_sub(1),
+        ))
     }
 }
 
@@ -410,9 +410,9 @@ fn git_reason(args: &[String]) -> Option<String> {
         .filter(|arg| arg.starts_with('-'))
     {
         if matches!(arg, "-C" | "--git-dir" | "--work-tree") {
-            at += 2;
+            at = at.saturating_add(2);
         } else if GIT_ALONE.find(arg).is_some() {
-            at += 1;
+            at = at.saturating_add(1);
         } else {
             return Some(blocked(&format!("`git {arg}`")));
         }
@@ -422,7 +422,7 @@ fn git_reason(args: &[String]) -> Option<String> {
 
     match verb {
         Some(value) if GIT_READ.contains(&value) => {
-            git_verb_reason(value, args.get(at + 1..).unwrap_or_default())
+            git_verb_reason(value, args.get(at.saturating_add(1)..).unwrap_or_default())
         }
         _ => Some(blocked(&format!("`git {}`", verb.unwrap_or("")))),
     }
@@ -444,7 +444,7 @@ fn gh_api_reason(args: &[String]) -> Option<String> {
                     .filter(|sub_arg| !sub_arg.is_empty())
             })
         },
-        |idx| args.get(idx + 1).cloned(),
+        |idx| args.get(idx.saturating_add(1)).cloned(),
     );
 
     if let Some(matched) = method.filter(|matched| !matched.eq_ignore_ascii_case("GET")) {
@@ -518,7 +518,7 @@ fn segment_reason(words: &[String]) -> Option<String> {
     // leading `VAR=value` words only set the environment of the command after them
     let at = words.iter().position(|word| ASSIGN.find(word).is_none())?;
     let program = words.get(at)?.rsplit('/').next().unwrap_or_default();
-    let args = words.get(at + 1..).unwrap_or_default();
+    let args = words.get(at.saturating_add(1)..).unwrap_or_default();
 
     match program {
         "git" => return git_reason(args),
@@ -655,6 +655,9 @@ fn js_string(value: &serde_json::Value) -> String {
     match value {
         serde_json::Value::String(sub_arg) => sub_arg.clone(),
         serde_json::Value::Null => "null".to_owned(),
-        other => other.to_string(),
+        other @ (serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::Array(_)
+        | serde_json::Value::Object(_)) => other.to_string(),
     }
 }

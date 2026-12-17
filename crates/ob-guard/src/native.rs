@@ -174,11 +174,15 @@ fn bind_positionals(state: &Spec, words: &[String]) -> Result<Map<String, Value>
         .saturating_sub(required)
         .min(words.len().saturating_sub(required));
     let mut used = 0;
-    let mut skip_optional = state.positionals.len() - required - optional;
+    let mut skip_optional = state
+        .positionals
+        .len()
+        .saturating_sub(required)
+        .saturating_sub(optional);
 
     for path in &state.positionals {
         if !path.required && skip_optional > 0 {
-            skip_optional -= 1;
+            skip_optional = skip_optional.saturating_sub(1);
             continue;
         }
 
@@ -204,7 +208,7 @@ fn bind_positionals(state: &Spec, words: &[String]) -> Result<Map<String, Value>
             used = words.len();
         } else if let Some(ws) = words.get(used) {
             args.insert(path.name.clone(), Value::String(ws.clone()));
-            used += 1;
+            used = used.saturating_add(1);
         } else if path.required {
             return Err(format!("missing {}", path.name));
         }
@@ -233,13 +237,13 @@ fn to_args(state: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> 
 
     while let Some(ws) = rest.get(idx) {
         if ws == "--" {
-            words.extend(rest.iter().skip(idx + 1).cloned());
+            words.extend(rest.iter().skip(idx.saturating_add(1)).cloned());
             break;
         }
 
         if !ws.starts_with('-') || ws == "-" {
             words.push(ws.clone());
-            idx += 1;
+            idx = idx.saturating_add(1);
             continue;
         }
 
@@ -254,7 +258,7 @@ fn to_args(state: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> 
         let found = flag_named(state, name);
 
         if name == "json" && state.json {
-            idx += 1;
+            idx = idx.saturating_add(1);
             continue;
         }
 
@@ -264,12 +268,12 @@ fn to_args(state: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> 
 
         if file.boolean {
             flagged.insert(file.name.clone(), Value::Bool(true));
-            idx += 1;
+            idx = idx.saturating_add(1);
             continue;
         }
 
         let value = inline.or_else(|| {
-            idx += 1;
+            idx = idx.saturating_add(1);
             rest.get(idx).map(String::as_str)
         });
 
@@ -278,7 +282,7 @@ fn to_args(state: &Spec, rest: &[String]) -> Result<Map<String, Value>, String> 
         };
 
         flagged.insert(file.name.clone(), Value::String(value.to_owned()));
-        idx += 1;
+        idx = idx.saturating_add(1);
     }
 
     let mut args = bind_positionals(state, &words)?;

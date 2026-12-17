@@ -129,7 +129,7 @@ fn same_history_lines(text: &str, what: &str) -> usize {
 
     for line in text.lines() {
         same_bytes::<HistoryRecord>(line, false, what);
-        seen += 1;
+        seen = usize::saturating_add(seen, 1);
     }
 
     seen
@@ -179,7 +179,7 @@ fn recorded_history_stores_write_back_unchanged(#[case] store: &str) {
                 continue;
             }
             same_bytes::<HistoryRecord>(line, false, &format!("{}: {line}", path.display()));
-            lines += 1;
+            lines = usize::saturating_add(lines, 1);
         }
     }
     assert!(lines >= 10, "{store} lines: {lines}");

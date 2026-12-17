@@ -100,7 +100,7 @@ pub(crate) fn newest_mtime(dir: &Path) -> u64 {
         .filter_map(|time| time.duration_since(UNIX_EPOCH).ok())
         .filter_map(|item| {
             let whole = u64::try_from(item.as_millis()).ok()?;
-            Some(whole + u64::from(item.subsec_nanos() % 1_000_000 != 0))
+            Some(whole.saturating_add(u64::from(item.subsec_nanos() % 1_000_000 != 0)))
         })
         .max()
         .unwrap_or(0)

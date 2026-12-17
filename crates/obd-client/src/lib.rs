@@ -325,7 +325,7 @@ mod tests {
     }
 
     fn at(secs: u64) -> SystemTime {
-        UNIX_EPOCH + Duration::from_secs(secs)
+        UNIX_EPOCH.checked_add(Duration::from_secs(secs)).unwrap()
     }
 
     #[test]

@@ -36,7 +36,11 @@ impl Exec for Subprocess {
                 code: obj
                     .status
                     .code()
-                    .or_else(|| obj.status.signal().map(|string| 128 + string))
+                    .or_else(|| {
+                        obj.status
+                            .signal()
+                            .map(|string| 128_i32.saturating_add(string))
+                    })
                     .unwrap_or(1),
                 stdout: String::from_utf8_lossy(&obj.stdout).into_owned(),
                 stderr: String::from_utf8_lossy(&obj.stderr).into_owned(),

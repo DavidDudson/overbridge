@@ -50,7 +50,7 @@ fn last_units(text: &str, num: usize) -> String {
     if units.len() <= num {
         return text.to_owned();
     }
-    String::from_utf16_lossy(units.get(units.len() - num..).unwrap_or(&[]))
+    String::from_utf16_lossy(units.get(units.len().saturating_sub(num)..).unwrap_or(&[]))
 }
 
 /// The last `TAIL_LINES` lines (at most `TAIL_CHARS`) of what a run printed, fed in byte chunks.
@@ -172,7 +172,7 @@ pub struct GroupMember {
 /// A Linux `/proc/<pid>/stat`: `Some` when it is a live (non-zombie) process of group `pgid`. The tick rate is 100 Hz on every Linux target.
 fn member_from_stat(stat: &str, pgid: i32) -> Option<GroupMember> {
     let close = stat.rfind(')')?;
-    let rest: Vec<&str> = stat.get(close + 2..)?.split(' ').collect();
+    let rest: Vec<&str> = stat.get(close.saturating_add(2)..)?.split(' ').collect();
     let number = |idx: usize| rest.get(idx)?.parse::<f64>().ok();
     let state = rest.first()?;
     (rest.get(2)?.parse::<i32>().ok()? == pgid && !state.starts_with('Z')).then(|| GroupMember {
@@ -280,15 +280,22 @@ pub fn signal_group(pgid: i64, signal: Signal) {
     }
 }
 
+/// `ms` from now; an unrepresentable instant falls back to now, which ends any wait at once.
+fn deadline_after(ms: u64) -> Instant {
+    let now = Instant::now();
+
+    now.checked_add(Duration::from_millis(ms)).unwrap_or(now)
+}
+
 /// TERM the group so it can clean up, then KILL whatever is left after `grace_ms`, and wait for it to die.
 pub fn kill_group(pgid: i64, grace_ms: u64) {
     signal_group(pgid, Signal::TERM);
-    let deadline = Instant::now() + Duration::from_millis(grace_ms);
+    let deadline = deadline_after(grace_ms);
     while group_alive(pgid) && Instant::now() < deadline {
         pause(POLL_MS);
     }
     signal_group(pgid, Signal::KILL);
-    let dead_by = Instant::now() + Duration::from_millis(KILL_WAIT_MS);
+    let dead_by = deadline_after(KILL_WAIT_MS);
     while group_alive(pgid) && Instant::now() < dead_by {
         pause(POLL_MS);
     }
@@ -338,7 +345,7 @@ type Kept = Arc<Mutex<Vec<u8>>>;
 fn exit_code_of(status: ExitStatus) -> i32 {
     status
         .code()
-        .or_else(|| status.signal().map(|string| 128 + string))
+        .or_else(|| status.signal().map(|string| 128_i32.saturating_add(string)))
         .unwrap_or(1)
 }
 
@@ -371,7 +378,7 @@ fn tee(
 
 fn settle(handle: Option<JoinHandle<()>>) {
     let Some(hash) = handle else { return };
-    let deadline = Instant::now() + Duration::from_millis(TEE_SETTLE_MS);
+    let deadline = deadline_after(TEE_SETTLE_MS);
     while !hash.is_finished() && Instant::now() < deadline {
         pause(POLL_MS);
     }
@@ -557,12 +564,12 @@ pub fn stop_checks_for(ws: &str, dir: &Path, kill_grace_ms: u64) -> Result<usize
         stop_ticket(item, dir);
     }
     let wait_until = |ms: u64, poll: u64, all: &dyn Fn() -> bool| {
-        let deadline = Instant::now() + Duration::from_millis(ms);
+        let deadline = deadline_after(ms);
         while !all() && Instant::now() < deadline {
             pause(poll);
         }
     };
-    wait_until(kill_grace_ms + 5_000, 200, &|| {
+    wait_until(kill_grace_ms.saturating_add(5_000), 200, &|| {
         mine.iter().all(|item| stopped(item, dir))
     });
 

@@ -52,7 +52,7 @@ impl From<FsError> for io::Error {
     fn from(error: FsError) -> Self {
         match error {
             FsError::Io { source, .. } => source,
-            other => Self::other(other),
+            other @ (FsError::Json { .. } | FsError::Lock(_)) => Self::other(other),
         }
     }
 }

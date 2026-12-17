@@ -152,7 +152,7 @@ impl Scan {
 
         if ch == '(' && prev == Some('$') {
             self.add(ch);
-            self.substitution += 1;
+            self.substitution = self.substitution.saturating_add(1);
             return true;
         }
 
@@ -160,8 +160,8 @@ impl Scan {
             self.add(ch);
 
             match ch {
-                '(' => self.substitution += 1,
-                ')' => self.substitution -= 1,
+                '(' => self.substitution = self.substitution.saturating_add(1),
+                ')' => self.substitution = self.substitution.saturating_sub(1),
                 _ => {}
             }
 
@@ -260,7 +260,7 @@ pub fn chained_commands(script: &str) -> Vec<String> {
 
     for (idx, ch) in chars.iter().enumerate() {
         let prev = idx.checked_sub(1).and_then(|pred| chars.get(pred)).copied();
-        scan.step(*ch, prev, chars.get(idx + 1).copied());
+        scan.step(*ch, prev, chars.get(idx.saturating_add(1)).copied());
     }
 
     scan.split();
@@ -328,7 +328,7 @@ fn relative(from: &str, to: &str) -> String {
         .zip(&item)
         .take_while(|(left, right)| left == right)
         .count();
-    let ups = file.len() - common;
+    let ups = file.len().saturating_sub(common);
 
     std::iter::repeat_n("..", ups)
         .chain(item.iter().skip(common).copied())

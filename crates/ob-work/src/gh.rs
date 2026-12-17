@@ -18,7 +18,7 @@ fn owner_repo(url: &str) -> Option<String> {
     let mut from = 0;
 
     while let Some(at) = url.get(from..).and_then(|text_s| text_s.find("github.com")) {
-        let start = from + at + "github.com".len();
+        let start = from.saturating_add(at).saturating_add("github.com".len());
         from = start;
         let Some(after) = url.get(start..) else {
             continue;

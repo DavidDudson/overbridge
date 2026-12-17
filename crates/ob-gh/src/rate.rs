@@ -48,7 +48,7 @@ pub fn is_rate_limited(text: &str) -> bool {
     let bytes = lower.as_bytes();
     lower.match_indices("rate_limited").any(|(at, word)| {
         let before = at.checked_sub(1).and_then(|index| bytes.get(index));
-        let after = bytes.get(at + word.len());
+        let after = bytes.get(at.saturating_add(word.len()));
         !before.is_some_and(|byte| is_word(*byte)) && !after.is_some_and(|byte| is_word(*byte))
     })
 }
@@ -204,8 +204,8 @@ impl RateGate {
             return Observed::Limited { first: None };
         }
         state.rest_open = graphql_only;
-        state.trips += 1;
-        state.until_ms = now + DEFAULT_PAUSE_MS;
+        state.trips = state.trips.saturating_add(1);
+        state.until_ms = now.saturating_add(DEFAULT_PAUSE_MS);
         tracing::warn!(until_ms = state.until_ms, "GitHub rate limit hit: pausing");
         Observed::Limited { first: Some(now) }
     }
@@ -213,7 +213,9 @@ impl RateGate {
     /// Move the pause begun at `began` to GitHub's real reset, kept between `MIN_PAUSE_MS` and `MAX_PAUSE_MS` from then.
     pub fn apply_reset(&self, began: u64, reset_ms: u64) {
         let mut state = self.lock();
-        state.until_ms = reset_ms.max(began + MIN_PAUSE_MS).min(began + MAX_PAUSE_MS);
+        state.until_ms = reset_ms
+            .max(began.saturating_add(MIN_PAUSE_MS))
+            .min(began.saturating_add(MAX_PAUSE_MS));
         tracing::info!(until_ms = state.until_ms, "GitHub rate limit reset read");
     }
 

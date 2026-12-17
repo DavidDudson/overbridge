@@ -16,7 +16,7 @@ fn whole(value: Value) -> Value {
                 .map(|(key, item)| (key, whole(item)))
                 .collect(),
         ),
-        other => other,
+        other @ (Value::Null | Value::Bool(_) | Value::String(_)) => other,
     }
 }
 

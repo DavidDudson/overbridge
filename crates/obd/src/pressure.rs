@@ -534,9 +534,9 @@ fn begin(index: &Input<'_>, left: &Assessment) -> PressureState {
         at: index.now,
         last: Some(*index.sample),
         reasons: left.reasons.clone(),
-        hot: if hot { prev.hot + 1 } else { 0 },
+        hot: if hot { prev.hot.saturating_add(1) } else { 0 },
         clear: if left.calm {
-            prev.clear + 1
+            prev.clear.saturating_add(1)
         } else if hot {
             0
         } else {
@@ -829,7 +829,10 @@ pub fn describe_action(left: &Action) -> String {
         Action::Remove { paused } => {
             format!("remove {} (idle and paused too long)", paused.ws)
         }
-        other => other.victim().map_or_else(String::new, |value| {
+        other @ (Action::Deprioritise { .. }
+        | Action::Pause { .. }
+        | Action::Sleep { .. }
+        | Action::Kill { .. }) => other.victim().map_or_else(String::new, |value| {
             format!("{} {}: {}", other.name(), value.ws, clip(&value.label, 80))
         }),
     }
@@ -898,6 +901,10 @@ pub fn message(action: &Action, left: &Note) -> Option<String> {
                 next
             }
         ),
-        _ => format!("overbridge killed {what} because {why}. {next}"),
+        Action::Deprioritise { .. }
+        | Action::Unpause { .. }
+        | Action::Remove { .. }
+        | Action::Kill { .. }
+        | Action::Resume { .. } => format!("overbridge killed {what} because {why}. {next}"),
     })
 }

@@ -57,7 +57,7 @@ pub(crate) fn request(sock: &Path, call: &Call<'_>, timeout: Duration) -> Option
     {
         return None;
     }
-    let deadline = Instant::now() + timeout + DEADLINE_SLACK;
+    let deadline = deadline_after(timeout.saturating_add(DEADLINE_SLACK));
     let mut stream = connect(sock, timeout)?;
 
     let mut head = format!("{method} {path} HTTP/1.1\r\nhost: overbridge\r\nconnection: close\r\n");
@@ -141,7 +141,7 @@ fn connect(sock: &Path, timeout: Duration) -> Option<UnixStream> {
     let fd = socket(AddressFamily::UNIX, SocketType::STREAM, None).ok()?;
     fcntl_setfd(&fd, FdFlags::CLOEXEC).ok()?;
     ioctl_fionbio(&fd, true).ok()?;
-    let end = Instant::now() + timeout;
+    let end = deadline_after(timeout);
     loop {
         match connect(&fd, &addr) {
             Ok(()) => break,
@@ -176,10 +176,16 @@ fn connect(sock: &Path, timeout: Duration) -> Option<UnixStream> {
     Some(stream)
 }
 
+/// `span` from now; an unrepresentable instant is now, so the wait is over at once.
+fn deadline_after(span: Duration) -> Instant {
+    let now = Instant::now();
+    now.checked_add(span).unwrap_or(now)
+}
+
 fn parse(raw: &[u8]) -> Option<Reply> {
     let split = raw.windows(4).position(|item| item == b"\r\n\r\n")?;
     let head = std::str::from_utf8(raw.get(..split)?).ok()?;
-    let rest = raw.get(split + 4..)?;
+    let rest = raw.get(split.saturating_add(4)..)?;
     let mut lines = head.split("\r\n");
     let status = lines.next()?.split(' ').nth(1)?.parse::<u16>().ok()?;
     let (chunked, length) = framing(lines);
@@ -218,7 +224,7 @@ fn skip_trailers(mut rest: &[u8]) -> Option<()> {
     loop {
         let eol = rest.windows(2).position(|item| item == b"\r\n")?;
         let line = rest.get(..eol)?;
-        rest = rest.get(eol + 2..)?;
+        rest = rest.get(eol.saturating_add(2)..)?;
         if line.is_empty() {
             return Some(());
         }
@@ -238,7 +244,7 @@ fn dechunk(mut rest: &[u8]) -> Option<Vec<u8>> {
             16,
         )
         .ok()?;
-        rest = rest.get(eol + 2..)?;
+        rest = rest.get(eol.saturating_add(2)..)?;
         if size == 0 {
             skip_trailers(rest)?;
             return Some(out);

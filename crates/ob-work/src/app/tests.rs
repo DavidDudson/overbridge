@@ -57,7 +57,7 @@ impl Shell for Fake {
 
     fn spawn(&self, cmd: &str, _cwd: &Path, _log: &Path) -> Option<u32> {
         self.ran.borrow_mut().push(cmd.to_owned());
-        let pid = self.next_pid.get() + 1;
+        let pid = self.next_pid.get().saturating_add(1);
 
         self.next_pid.set(pid);
 
@@ -71,7 +71,7 @@ impl Shell for Fake {
 
 impl Pace for Fake {
     fn sleep_ms(&self, ms: u64) {
-        self.slept.set(self.slept.get() + ms);
+        self.slept.set(self.slept.get().saturating_add(ms));
     }
 
     fn now_ms(&self) -> u64 {

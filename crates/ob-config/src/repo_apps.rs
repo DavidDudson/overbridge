@@ -141,7 +141,12 @@ fn parse_ports(pred: &mut Problems, entry: &Obj, path: &str) -> Vec<Value> {
 
             pred.add(&format!("{path}.ports"), "duplicate port");
         }
-        _ => pred.add(
+        Value::Null
+        | Value::Bool(_)
+        | Value::Number(_)
+        | Value::String(_)
+        | Value::Array(_)
+        | Value::Object(_) => pred.add(
             &format!("{path}.ports"),
             "expected a list of ports (1-65535)",
         ),

@@ -1,6 +1,7 @@
 //! The OTLP/JSON span lines of the export: one `resourceSpans` request per workspace session.
 
 use super::*;
+use crate::num::last_index;
 use ob_fs::f64_from_usize;
 
 const fn wait_kind(key_x: WaitKind) -> &'static str {
@@ -218,7 +219,7 @@ fn turn_spans(trace: &str, ws: &str, session: &str, item: &TurnRow) -> Vec<Value
     out.push(turn.json());
     out.extend(calls.into_iter().map(SpanOut::json));
     for (total, weight) in item.waits.iter().enumerate() {
-        out.push(wait_span(&owner, weight, total + 1, Some(&turn_id)).json());
+        out.push(wait_span(&owner, weight, total.saturating_add(1), Some(&turn_id)).json());
     }
     out
 }
@@ -404,7 +405,7 @@ fn extras_of<'a>(
             .position(|(string, _, _)| *string == key_x)
             .unwrap_or_else(|| {
                 extra.push((key_x, Vec::new(), Vec::new()));
-                extra.len() - 1
+                last_index(&extra)
             })
     };
     let place_c: Vec<(usize, &'a CompactionRow)> = compactions

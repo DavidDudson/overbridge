@@ -141,15 +141,30 @@ pub fn iso(ms: f64) -> String {
     let (secs, millis) = (total / 1_000, total % 1_000);
     let (days, rem) = (secs / 86_400, secs % 86_400);
     // civil date from days since 1970-01-01 (Howard Hinnant's algorithm)
-    let third = days + 719_468;
+    let third = days.saturating_add(719_468);
     let era = third / 146_097;
-    let doe = third - era * 146_097;
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + u64::from(month <= 2);
+    let doe = third % 146_097;
+    let yoe = doe
+        .saturating_sub(doe / 1_460)
+        .saturating_add(doe / 36_524)
+        .saturating_sub(doe / 146_096)
+        / 365;
+    let year_days = yoe
+        .saturating_mul(365)
+        .saturating_add(yoe / 4)
+        .saturating_sub(yoe / 100);
+    let doy = doe.saturating_sub(year_days);
+    let mp = doy.saturating_mul(5).saturating_add(2) / 153;
+    let month_days = mp.saturating_mul(153).saturating_add(2) / 5;
+    let day = doy.saturating_sub(month_days).saturating_add(1);
+    let month = if mp < 10 {
+        mp.saturating_add(3)
+    } else {
+        mp.saturating_sub(9)
+    };
+    let year = yoe
+        .saturating_add(era.saturating_mul(400))
+        .saturating_add(u64::from(month <= 2));
     format!(
         "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{millis:03}Z",
         rem / 3_600,

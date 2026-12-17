@@ -95,7 +95,7 @@ fn marker(pred: &Patterns, ch: &Change, kind: Noise) -> String {
             .collect::<Vec<_>>()
             .join(" ");
         let more = if net.len() > MAX_TARGETS {
-            format!(" +{} more", net.len() - MAX_TARGETS)
+            format!(" +{} more", net.len().saturating_sub(MAX_TARGETS))
         } else {
             String::new()
         };
@@ -120,7 +120,7 @@ fn context_edges(lines: &[String], index: usize, total: usize, context: usize) -
     } else {
         Vec::new()
     };
-    let tail: Vec<&String> = if index + 1 < total {
+    let tail: Vec<&String> = if index.saturating_add(1) < total {
         lines
             .iter()
             .skip(head.len().max(lines.len().saturating_sub(context)))
@@ -190,7 +190,10 @@ fn outline(pred: &Patterns, lines: &[String], lang: &Lang, max: usize) -> Vec<St
         .filter(|label| !trim(label).is_empty() && indent_of(label) > 0)
         .map(|label| indent_of(label))
         .min();
-    let level = |label: &str| unit.map_or(0, |user| indent_of(label) / user);
+    let level = |label: &str| {
+        unit.and_then(|user| indent_of(label).checked_div(user))
+            .unwrap_or(0)
+    };
     let is_comment = |ticket: &str| {
         lang.comment(pred).is_match(ticket) || (lang.block && is_star_line(pred, ticket))
     };
@@ -281,7 +284,7 @@ fn render_whole_file(
         };
         out.push(format!(
             "{DIM} \u{22ef} {} more lines{suffix}{RESET}",
-            lines.len() - outlined.len()
+            lines.len().saturating_sub(outlined.len())
         ));
     }
     out.push(String::new());
@@ -332,8 +335,8 @@ fn render_in(pred: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) ->
     let mut hidden: OrdMap<Noise, usize> = OrdMap::default();
     let mut body: Vec<String> = Vec::new();
     let mut collapsed: Vec<String> = Vec::new();
-    let mut shown_files = 0;
-    let mut shown_changes = 0;
+    let mut shown_files = 0_usize;
+    let mut shown_changes = 0_usize;
 
     for file in files {
         let cs: Vec<&Change> = changes(file).collect();
@@ -345,7 +348,7 @@ fn render_in(pred: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) ->
                 .same_as
                 .as_ref()
                 .map_or_else(String::new, |state| format!(" of {state}"));
-            let size = if added + removed > 0 {
+            let size = if added > 0 || removed > 0 {
                 format!(" +{added} \u{2212}{removed}")
             } else {
                 String::new()
@@ -371,8 +374,8 @@ fn render_in(pred: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) ->
             ));
             continue;
         }
-        shown_files += 1;
-        shown_changes += cs.iter().filter(|ch| is_signal(ch)).count();
+        shown_files = shown_files.saturating_add(1);
+        shown_changes = shown_changes.saturating_add(cs.iter().filter(|ch| is_signal(ch)).count());
 
         let (shown_added, shown_removed) =
             count_changed_lines(cs.iter().copied().filter(|ch| is_signal(ch)));
@@ -385,7 +388,9 @@ fn render_in(pred: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) ->
                     file.similarity
                         .map_or_else(String::new, |state| format!(", {state}%"))
                 ),
-                other => format!(" ({})", other.as_str()),
+                other @ (FileStatus::Added | FileStatus::Deleted) => {
+                    format!(" ({})", other.as_str())
+                }
             }
         } else {
             format!(
@@ -567,7 +572,7 @@ fn whole_file_rows(
     if lines.len() > shown.len() {
         rows.push(SideRow::Note(format!(
             "\u{22ef} {} more lines",
-            lines.len() - shown.len()
+            lines.len().saturating_sub(shown.len())
         )));
     }
 

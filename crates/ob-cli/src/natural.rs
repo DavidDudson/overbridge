@@ -7,7 +7,10 @@ const fn primary(byte: u8) -> u8 {
     match byte {
         b'-' => 0,
         b'0'..=b'9' => 1,
-        _ => 2 + byte.to_ascii_lowercase().wrapping_sub(b'a'),
+        _ => byte
+            .to_ascii_lowercase()
+            .wrapping_sub(b'a')
+            .saturating_add(2),
     }
 }
 
@@ -23,7 +26,10 @@ pub fn judgeable(name: &str) -> bool {
         && !bytes.windows(2).enumerate().any(|(index, work)| {
             work.first() == Some(&b'0')
                 && work.get(1).is_some_and(u8::is_ascii_digit)
-                && (index == 0 || !bytes.get(index - 1).is_some_and(u8::is_ascii_digit))
+                && (index == 0
+                    || !bytes
+                        .get(index.saturating_sub(1))
+                        .is_some_and(u8::is_ascii_digit))
         })
 }
 

@@ -433,7 +433,7 @@ pub fn refs_in(command: &str) -> Vec<String> {
         if !matches!(flag, RefFlag::NotAFlag) {
             let value = match flag {
                 RefFlag::Inline(val) => Some(val),
-                _ => words.get(idx + 1).copied(),
+                RefFlag::NotAFlag | RefFlag::Bare => words.get(idx.saturating_add(1)).copied(),
             }
             .map(strip_quotes);
 
@@ -526,7 +526,7 @@ pub fn inputs_stamp(globs: &[String], deps: &dyn InputsDeps, salt: &str) -> Opti
             continue;
         };
 
-        found += 1;
+        found = found.saturating_add(1);
         hash.update(b"\0");
         hash.update(path.as_bytes());
         hash.update(b"\0");
@@ -625,8 +625,12 @@ pub(crate) mod glob {
     }
 
     impl Parser<'_> {
+        const fn advance(&mut self, by: usize) {
+            self.at = self.at.saturating_add(by);
+        }
+
         fn peek(&self, offset: usize) -> Option<char> {
-            self.chars.get(self.at + offset).copied()
+            self.chars.get(self.at.saturating_add(offset)).copied()
         }
 
         fn segment_start(&self, depth: usize) -> bool {
@@ -656,18 +660,18 @@ pub(crate) mod glob {
             match ch {
                 '\\' => {
                     let next = self.peek(1);
-                    self.at += 1 + usize::from(next.is_some());
+                    self.advance(1_usize.saturating_add(usize::from(next.is_some())));
                     Some(literal(next.unwrap_or('\\')))
                 }
                 '*' => Some(self.stars(depth)),
                 '?' => {
-                    self.at += 1;
+                    self.advance(1);
                     Some("[^/]".to_owned())
                 }
                 '[' => self.class(),
                 '{' => self.braces(depth),
                 other => {
-                    self.at += 1;
+                    self.advance(1);
                     Some(literal(other))
                 }
             }
@@ -678,7 +682,7 @@ pub(crate) mod glob {
             let run = (0..self.chars.len())
                 .take_while(|idx| self.peek(*idx) == Some('*'))
                 .count();
-            self.at += run;
+            self.advance(run);
 
             if run < 2 || !start {
                 return "[^/]*".to_owned();
@@ -686,7 +690,7 @@ pub(crate) mod glob {
 
             match self.peek(0) {
                 Some('/') => {
-                    self.at += 1;
+                    self.advance(1);
                     "(?:.*/)?".to_owned()
                 }
                 None => ".*".to_owned(),
@@ -696,15 +700,15 @@ pub(crate) mod glob {
         }
 
         fn braces(&mut self, depth: usize) -> Option<String> {
-            self.at += 1;
+            self.advance(1);
             let mut alternatives = Vec::new();
 
             let mut more = true;
 
             while more {
-                alternatives.push(self.sequence(depth + 1)?);
+                alternatives.push(self.sequence(depth.saturating_add(1))?);
                 more = self.peek(0)? == ',';
-                self.at += 1;
+                self.advance(1);
             }
 
             Some(format!("(?:{})", alternatives.join("|")))
@@ -712,11 +716,11 @@ pub(crate) mod glob {
 
         fn class_char(&mut self) -> Option<char> {
             let mut ch = self.peek(0)?;
-            self.at += 1;
+            self.advance(1);
 
             if ch == '\\' {
                 ch = self.peek(0)?;
-                self.at += 1;
+                self.advance(1);
             }
 
             Some(ch)
@@ -727,7 +731,7 @@ pub(crate) mod glob {
             let lo = self.class_char()?;
 
             if self.peek(0) == Some('-') && self.peek(1).is_some_and(|num| num != ']') {
-                self.at += 1;
+                self.advance(1);
                 let hi = self.class_char()?;
 
                 (lo <= hi).then_some(())?;
@@ -742,9 +746,9 @@ pub(crate) mod glob {
         }
 
         fn class(&mut self) -> Option<String> {
-            self.at += 1;
+            self.advance(1);
             let negated = matches!(self.peek(0), Some('!' | '^'));
-            self.at += usize::from(negated);
+            self.advance(usize::from(negated));
             let mut body = String::new();
             let mut first = true;
 
@@ -753,7 +757,7 @@ pub(crate) mod glob {
                 self.class_item(&mut body)?;
             }
 
-            self.at += 1;
+            self.advance(1);
 
             Some(if negated {
                 format!("[^{body}\\u{{2f}}]")

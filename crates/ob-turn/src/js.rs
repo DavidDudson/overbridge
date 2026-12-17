@@ -52,11 +52,11 @@ pub(crate) fn len16(text: &str) -> usize {
 
 /// `s.slice(0, n)`. A surrogate pair the cut would split is dropped whole (a Rust string cannot hold half of one).
 pub(crate) fn head16(text: &str, name: usize) -> String {
-    let mut used = 0;
+    let mut used = 0_usize;
     let mut out = String::new();
 
     for ch in text.chars() {
-        used += ch.len_utf16();
+        used = used.saturating_add(ch.len_utf16());
 
         if used > name {
             break;
@@ -75,7 +75,7 @@ pub(crate) fn tail16(text: &str, name: usize) -> String {
         return text.to_owned();
     }
 
-    let mut skip = total - name;
+    let mut skip = total.saturating_sub(name);
     let mut out = String::new();
 
     for ch in text.chars() {

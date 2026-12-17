@@ -47,7 +47,7 @@ impl Stats {
 
 fn line_count<'a>(cs: impl IntoIterator<Item = &'a Change>) -> usize {
     cs.into_iter()
-        .map(|ch| ch.added.len() + ch.removed.len())
+        .map(|ch| ch.added.len().saturating_add(ch.removed.len()))
         .sum()
 }
 
@@ -58,17 +58,19 @@ fn layout_count<'a>(cs: impl IntoIterator<Item = &'a Change>) -> usize {
 /// How much of the diff is left to read.
 pub fn stats_of(files: &[AnalyzedFile]) -> Stats {
     let mut hidden: OrdMap<Noise, HiddenStats> = OrdMap::default();
-    let (mut review, mut lines, mut review_lines) = (0, 0, 0);
+    let (mut review, mut lines, mut review_lines) = (0_usize, 0_usize, 0_usize);
 
     for file in files {
         let cs: Vec<&Change> = changes(file).collect();
-        lines += line_count(cs.iter().copied()) + layout_count(cs.iter().copied());
+        lines = lines
+            .saturating_add(line_count(cs.iter().copied()))
+            .saturating_add(layout_count(cs.iter().copied()));
 
         if let Some(kind) = file.noise {
             let name = line_count(cs.iter().copied());
             hidden.update(kind, HiddenStats::default, |hunk| {
-                hunk.files += 1;
-                hunk.lines += name;
+                hunk.files = hunk.files.saturating_add(1);
+                hunk.lines = hunk.lines.saturating_add(name);
             });
             continue;
         }
@@ -76,21 +78,23 @@ pub fn stats_of(files: &[AnalyzedFile]) -> Stats {
 
         if layout > 0 {
             hidden.update(Noise::Format, HiddenStats::default, |hunk| {
-                hunk.lines += layout;
+                hunk.lines = hunk.lines.saturating_add(layout);
             });
         }
 
         for (ch, kind) in cs.iter().filter_map(|ch| ch.noise.map(|kind| (ch, kind))) {
             let name = line_count([*ch]);
             hidden.update(kind, HiddenStats::default, |hunk| {
-                hunk.blocks += 1;
-                hunk.lines += name;
+                hunk.blocks = hunk.blocks.saturating_add(1);
+                hunk.lines = hunk.lines.saturating_add(name);
             });
         }
 
         if show_file(file) {
-            review += 1;
-            review_lines += line_count(cs.iter().copied().filter(|ch| ch.noise.is_none()));
+            review = review.saturating_add(1);
+            review_lines = review_lines.saturating_add(line_count(
+                cs.iter().copied().filter(|ch| ch.noise.is_none()),
+            ));
         }
     }
 

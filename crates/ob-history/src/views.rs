@@ -173,9 +173,10 @@ fn pretty(val: &Value) -> String {
 }
 
 fn array(val: Value) -> Vec<Value> {
-    match val {
-        Value::Array(first) => first,
-        _ => Vec::new(),
+    if let Value::Array(first) = val {
+        first
+    } else {
+        Vec::new()
     }
 }
 
@@ -311,9 +312,12 @@ fn by_jobs(opts: &Options, env: &Env<'_>, since: f64) -> Printed {
         .collect();
     let runs: Vec<&crate::record::JobRun> = records
         .iter()
-        .filter_map(|rec| match rec {
-            Record::Job(job) => Some(job),
-            _ => None,
+        .filter_map(|rec| {
+            if let Record::Job(job) = rec {
+                Some(job)
+            } else {
+                None
+            }
         })
         .collect();
     let window = opts.hours.map(|head| head * 3_600_000.0);

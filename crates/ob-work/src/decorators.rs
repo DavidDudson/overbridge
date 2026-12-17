@@ -128,7 +128,7 @@ fn row_valid(row: &Value) -> Option<bool> {
         let text = match val {
             Value::String(item) => has_text(item),
             Value::Number(_) => Some(true),
-            _ => continue,
+            Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => continue,
         };
 
         note(has_text(name).zip(text).map(|(count, text)| count && text));
@@ -160,10 +160,10 @@ fn read_record(env: &Env, name: &str) -> Result<Option<Ran>, ()> {
     ) else {
         return Ok(None);
     };
-    let mut count = 0;
+    let mut count = 0_usize;
 
     for row in rows.values() {
-        count += usize::from(row_valid(row).ok_or(())?);
+        count = count.saturating_add(usize::from(row_valid(row).ok_or(())?));
     }
     let error = match raw.get("error").and_then(Value::as_str) {
         None => None,

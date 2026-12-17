@@ -37,7 +37,7 @@ fn render_output(
             .unwrap_or_default(),
         None => &kept,
     };
-    let dropped = kept.len() - cut.len();
+    let dropped = kept.len().saturating_sub(cut.len());
     let mut shown: Vec<String> = Vec::new();
 
     if dropped > 0 {

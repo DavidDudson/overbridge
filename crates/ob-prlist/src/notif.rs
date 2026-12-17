@@ -95,7 +95,7 @@ fn poll_ms(reply: &RestReply) -> u64 {
         .and_then(|value| value.trim().parse::<u64>().ok())
         .filter(|count| *count > 0)
         .unwrap_or(DEFAULT_POLL_SECONDS);
-    secs.min(MAX_POLL_SECONDS) * 1000
+    secs.min(MAX_POLL_SECONDS).saturating_mul(1000)
 }
 
 /// `slug#number` of a notification's subject, lower-cased.
@@ -140,7 +140,7 @@ pub fn judge_notifs(
 ) -> NotifVerdict {
     // `seen` keeps only PRs still watched, so it cannot grow for ever
     let mut next = NotifState {
-        next_at: now + poll_ms(reply),
+        next_at: now.saturating_add(poll_ms(reply)),
         seen: state
             .seen
             .iter()

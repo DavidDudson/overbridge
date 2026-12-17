@@ -361,7 +361,7 @@ impl ContextFold {
 
         self.msgs.push(Msg::default());
 
-        let at = self.msgs.len() - 1;
+        let at = self.msgs.len().saturating_sub(1);
 
         if let Some(idx) = id {
             self.by_id.insert(idx.to_owned(), at);
@@ -458,7 +458,7 @@ fn summarize(msgs: &[Msg], free: Vec<Load>, prev: Option<f64>) -> Option<Turn> {
         .collect();
 
     for (idx, found) in msgs.iter().enumerate() {
-        let next = msgs.get(idx + 1);
+        let next = msgs.get(idx.saturating_add(1));
         let grown = next.map(|num| num.ctx - found.ctx - found.out);
         let target = found
             .tools

@@ -88,7 +88,7 @@ fn too_long(what: &str, text: &str) -> String {
 fn flag_value<'a>(args: &'a [String], long: &str, short: &str) -> Option<&'a str> {
     args.iter().enumerate().find_map(|(idx, arg)| {
         if arg == long || arg == short {
-            Some(args.get(idx + 1).map(String::as_str))
+            Some(args.get(idx.saturating_add(1)).map(String::as_str))
         } else if let Some(value) = arg.strip_prefix(&format!("{long}=")) {
             Some(Some(value))
         } else if arg.len() > short.len() && !arg.starts_with("--") {

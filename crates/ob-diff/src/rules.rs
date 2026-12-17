@@ -183,7 +183,7 @@ fn base_of(path: &str) -> &str {
 
 fn ext_of(path: &str) -> String {
     path.rfind('.')
-        .map_or(path, |idx| path.get(idx + 1..).unwrap_or(""))
+        .map_or(path, |idx| path.get(idx.saturating_add(1)..).unwrap_or(""))
         .to_lowercase()
 }
 

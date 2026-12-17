@@ -6,6 +6,7 @@
 
 pub mod blocked;
 pub mod cache;
+mod call_git;
 mod call_views;
 pub mod calls;
 pub mod context_view;

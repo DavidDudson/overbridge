@@ -25,8 +25,12 @@ fn lock_path(world: &World) -> PathBuf {
 fn lock_aged(world: &World, seconds: u64) {
     let file = std::fs::File::create(lock_path(world)).unwrap();
 
-    file.set_modified(SystemTime::now() - Duration::from_secs(seconds))
-        .unwrap();
+    file.set_modified(
+        SystemTime::now()
+            .checked_sub(Duration::from_secs(seconds))
+            .unwrap_or(SystemTime::UNIX_EPOCH),
+    )
+    .unwrap();
 }
 
 /// What `repo <args>` prints (stderr then stdout, the root and ages normalised) after its exit code, as the golden files hold it.

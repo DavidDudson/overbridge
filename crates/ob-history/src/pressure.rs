@@ -3,7 +3,7 @@
 use ob_fs::{f64_from_i64, i64_from_f64};
 use serde_json::{Map, Value};
 
-use crate::num::num;
+use crate::num::{last_index, num};
 use crate::ordered::Ordered;
 use crate::record::{Record, WsRecords};
 
@@ -141,8 +141,8 @@ pub fn compute(
     let spans: Vec<Span<'_>> = within
         .iter()
         .flat_map(|weight| weight.records.iter())
-        .filter_map(|row| match row {
-            Record::Check(ch) => {
+        .filter_map(|row| {
+            if let Record::Check(ch) = row {
                 let run_start = ch.at - ch.run_ms;
                 Some(Span {
                     start: run_start - ch.queued_ms,
@@ -150,8 +150,9 @@ pub fn compute(
                     end: ch.at,
                     waits: ch.waits_ms.as_ref(),
                 })
+            } else {
+                None
             }
-            _ => None,
         })
         .collect();
 
@@ -164,7 +165,7 @@ pub fn compute(
             .position(|(head, _)| *head == hour)
             .unwrap_or_else(|| {
                 hours.push((hour, Tally::default()));
-                hours.len() - 1
+                last_index(&hours)
             });
         let Some((_, head)) = hours.get_mut(slot) else {
             continue;

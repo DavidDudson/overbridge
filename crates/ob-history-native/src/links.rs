@@ -100,7 +100,11 @@ fn top_cache(meta: &Path, ws: &str) -> Obj {
         .filter(cache_ok)
         .and_then(|value| match value {
             Value::Object(obj) => Some(obj),
-            _ => None,
+            Value::Null
+            | Value::Bool(_)
+            | Value::Number(_)
+            | Value::String(_)
+            | Value::Array(_) => None,
         })
         .unwrap_or_else(|| {
             Obj::from_iter([
@@ -117,7 +121,11 @@ fn greens(meta: &Path) -> Obj {
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .and_then(|value| match value {
             Value::Object(obj) => Some(obj),
-            _ => None,
+            Value::Null
+            | Value::Bool(_)
+            | Value::Number(_)
+            | Value::String(_)
+            | Value::Array(_) => None,
         })
         .map_or_else(Obj::new, |obj| {
             obj.into_iter()
@@ -783,9 +791,9 @@ pub(crate) fn owner_repo(url: &str) -> Option<String> {
     let mut from = 0;
 
     while let Some(at) = url.get(from..)?.find("github.com") {
-        let rest = url.get(from + at + "github.com".len()..)?;
+        let rest = url.get(from.saturating_add(at).saturating_add("github.com".len())..)?;
 
-        from += at + 1;
+        from = from.saturating_add(at).saturating_add(1);
 
         let Some(rest) = rest.strip_prefix([':', '/']) else {
             continue;

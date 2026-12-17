@@ -130,9 +130,9 @@ fn unquote(text_s: &str) -> &str {
     let mut chars = text_s.chars();
 
     match (chars.next(), chars.next_back()) {
-        (Some(arg @ ('"' | '\'')), Some(other)) if arg == other && text_s.len() >= 2 => {
-            text_s.get(1..text_s.len() - 1).unwrap_or(text_s)
-        }
+        (Some(arg @ ('"' | '\'')), Some(other)) if arg == other && text_s.len() >= 2 => text_s
+            .get(1..text_s.len().saturating_sub(1))
+            .unwrap_or(text_s),
         _ => text_s,
     }
 }
@@ -151,7 +151,7 @@ fn push_span(out: &mut Vec<u64>, from: Option<u64>, to: Option<u64>) {
     let mut count = from;
     while count <= to && out.len() < 200 {
         out.push(count);
-        count += 1;
+        count = count.saturating_add(1);
     }
 }
 
@@ -243,7 +243,7 @@ fn parse_read_args(args: &str, raw: &str, list: bool) -> ReadArgs {
     let mut parsed = ReadArgs::default();
 
     for (idx, ticket) in tokens.iter().enumerate() {
-        parsed.take(ticket, tokens.get(idx + 1).copied(), list);
+        parsed.take(ticket, tokens.get(idx.saturating_add(1)).copied(), list);
     }
 
     // a quoted search has spaces the word split above cut: read it from the command as typed
@@ -543,7 +543,7 @@ fn sequential_nudge(reads: &[GhRead], ws: &str, count: &Nudge) -> Option<String>
         let fresh = nudged
             .get(&read.kind)
             .and_then(Value::as_u64)
-            .is_none_or(|at| now > at && now - at > count.window_ms);
+            .is_none_or(|at| now > at && now.saturating_sub(at) > count.window_ms);
 
         if !same.is_empty() && fresh && message.is_none() {
             let mut all: Vec<GhRead> = same.into_iter().cloned().collect();
@@ -552,7 +552,7 @@ fn sequential_nudge(reads: &[GhRead], ws: &str, count: &Nudge) -> Option<String>
             message = Some(format!(
                 "a second gh {} within {}s: ask for them together. `{}` ({WHY}). Run the same gh call again if you need exactly that output; this is said once",
                 read.kind,
-                (count.window_ms + 500) / 1000,
+                count.window_ms.saturating_add(500).div_euclid(1000),
                 bulk_command(&all)
             ));
             nudged.insert(read.kind.clone(), json!(now));

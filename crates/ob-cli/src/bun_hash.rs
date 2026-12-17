@@ -12,7 +12,7 @@ const SECRET: [u64; 4] = [
 
 /// The 64x64 -> 128-bit product as (low, high).
 fn mum(left: u64, right: u64) -> (u64, u64) {
-    let product = u128::from(left) * u128::from(right);
+    let product = u128::from(left).saturating_mul(u128::from(right));
 
     (
         u64::try_from(product & u128::from(u64::MAX)).unwrap_or_default(),
@@ -51,14 +51,21 @@ fn absorb_blocks(input: &[u8], state: &mut [u64; 3]) -> usize {
     if length < 48 {
         return at;
     }
-    while at + 48 < length {
+    while at.saturating_add(48) < length {
         for (lane, slot) in state.iter_mut().enumerate() {
             *slot = mix(
-                word(input, at + 16 * lane) ^ SECRET.get(lane + 1).copied().unwrap_or_default(),
-                word(input, at + 16 * lane + 8) ^ *slot,
+                word(input, at.saturating_add(lane.saturating_mul(16)))
+                    ^ SECRET
+                        .get(lane.saturating_add(1))
+                        .copied()
+                        .unwrap_or_default(),
+                word(
+                    input,
+                    at.saturating_add(lane.saturating_mul(16)).saturating_add(8),
+                ) ^ *slot,
             );
         }
-        at += 48;
+        at = at.saturating_add(48);
     }
     state[0] ^= state[1] ^ state[2];
 
@@ -75,15 +82,15 @@ pub fn wyhash(input: &[u8]) -> u64 {
 
     if length <= 16 {
         if length >= 4 {
-            let end = length - 4;
+            let end = length.saturating_sub(4);
             let quarter = (length >> 3) << 2;
 
             left = (half(input, 0) << 32) | half(input, quarter);
-            right = (half(input, end) << 32) | half(input, end - quarter);
+            right = (half(input, end) << 32) | half(input, end.saturating_sub(quarter));
         } else if length > 0 {
             let byte = |at: usize| u64::from(input.get(at).copied().unwrap_or(0));
 
-            left = (byte(0) << 16) | (byte(length >> 1) << 8) | byte(length - 1);
+            left = (byte(0) << 16) | (byte(length >> 1) << 8) | byte(length.saturating_sub(1));
             right = 0;
         } else {
             left = 0;
@@ -92,12 +99,15 @@ pub fn wyhash(input: &[u8]) -> u64 {
     } else {
         let mut at = absorb_blocks(input, &mut state);
 
-        while at + 16 < length {
-            state[0] = mix(word(input, at) ^ SECRET[1], word(input, at + 8) ^ state[0]);
-            at += 16;
+        while at.saturating_add(16) < length {
+            state[0] = mix(
+                word(input, at) ^ SECRET[1],
+                word(input, at.saturating_add(8)) ^ state[0],
+            );
+            at = at.saturating_add(16);
         }
-        left = word(input, length - 16);
-        right = word(input, length - 8);
+        left = word(input, length.saturating_sub(16));
+        right = word(input, length.saturating_sub(8));
     }
 
     left ^= SECRET[1];

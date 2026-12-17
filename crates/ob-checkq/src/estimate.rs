@@ -56,7 +56,7 @@ pub fn with_run(mut store: Store, repo: &str, redacted_command: &str, run_ms: f6
     runs.push(run_ms);
 
     if runs.len() > KEPT_RUNS {
-        runs.drain(..runs.len() - KEPT_RUNS);
+        runs.drain(..runs.len().saturating_sub(KEPT_RUNS));
     }
 
     store
@@ -178,7 +178,8 @@ pub fn queue_etas(
         .copied()
         .map(|item| {
             let run_ms = run_of(item);
-            let elapsed = ob_fs::f64_from_i64(now_ms - item.running_since_ms.unwrap_or(now_ms));
+            let elapsed =
+                ob_fs::f64_from_i64(now_ms.saturating_sub(item.running_since_ms.unwrap_or(now_ms)));
             (
                 file_name(item),
                 Eta {

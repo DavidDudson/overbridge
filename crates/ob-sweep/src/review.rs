@@ -121,7 +121,9 @@ pub fn review_plan(
         .iter()
         .filter(|(_, review)| !is_done(&review.status))
         .count();
-    let mut room = i128::from(config.max_active) - i128::try_from(active).unwrap_or(i128::MAX);
+    let mut room = config
+        .max_active
+        .saturating_sub(u64::try_from(active).unwrap_or(u64::MAX));
 
     for row in &read.rows {
         let key = review_key(&row.repo, row.number);
@@ -151,7 +153,7 @@ pub fn review_plan(
             || dismissed.contains(&key)
             || state.workspaces.contains_key(&ws)
             || team_only
-            || room <= 0
+            || room == 0
         {
             continue;
         }
@@ -160,7 +162,7 @@ pub fn review_plan(
             repo,
             ws,
         });
-        room -= 1;
+        room = room.saturating_sub(1);
     }
 
     if read.complete {

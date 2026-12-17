@@ -501,7 +501,8 @@ pub fn handle_invalidate_with<Transport: GraphQl>(
     let touched: usize = repos
         .iter()
         .map(|repo_name| {
-            bulk.invalidate(repo_name, &scope.numbers) + also(repo_name, &scope.numbers)
+            bulk.invalidate(repo_name, &scope.numbers)
+                .saturating_add(also(repo_name, &scope.numbers))
         })
         .sum();
     json!({ "touched": touched })

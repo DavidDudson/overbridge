@@ -227,7 +227,7 @@ pub fn command_group(command: &str) -> String {
         .position(|writer| TASK_RUNNERS.contains(writer) || PACKAGE_MANAGERS.contains(writer));
 
     if let Some(at) = at {
-        let rest = runner_args(all.get(at + 1..).unwrap_or_default());
+        let rest = runner_args(all.get(at.saturating_add(1)..).unwrap_or_default());
         let runner = all.get(at).copied().unwrap_or("");
         let task = if PACKAGE_MANAGERS.contains(&runner)
             && rest
@@ -312,7 +312,11 @@ pub fn add_waits(lhs: &WaitsMs, right: &WaitsMs) -> WaitsMs {
     WaitCause::ALL
         .iter()
         .filter_map(|ch| {
-            let ms = lhs.get(ch).copied().unwrap_or(0) + right.get(ch).copied().unwrap_or(0);
+            let ms = lhs
+                .get(ch)
+                .copied()
+                .unwrap_or(0)
+                .saturating_add(right.get(ch).copied().unwrap_or(0));
 
             (ms > 0).then_some((*ch, ms))
         })
@@ -373,7 +377,7 @@ pub struct Run<'a> {
 pub fn build(run: &Run<'_>) -> CheckRecord {
     let me = run.ticket;
     let at = run.ended_ms.unwrap_or(run.started_ms);
-    let queued_ms = run.started_ms - me.queued_at_ms;
+    let queued_ms = run.started_ms.saturating_sub(me.queued_at_ms);
     let waits = with_remainder(
         run.waits_ms,
         queued_ms,
@@ -403,7 +407,10 @@ pub fn build(run: &Run<'_>) -> CheckRecord {
                 .collect()
         }),
         heavy: me.is_heavy().then_some(true),
-        run_ms: Number::from(run.ended_ms.map_or(0, |end| end - run.started_ms)),
+        run_ms: Number::from(
+            run.ended_ms
+                .map_or(0, |end| end.saturating_sub(run.started_ms)),
+        ),
         exit: run.exit,
         killed,
         limit_s,

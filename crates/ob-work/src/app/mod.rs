@@ -98,7 +98,7 @@ fn kill_group(host: &dyn Host, pid: u32) {
 
     while host.group_alive(pid) && waited < STOP_GRACE_MS {
         host.sleep_ms(STOP_POLL_MS);
-        waited += STOP_POLL_MS;
+        waited = waited.saturating_add(STOP_POLL_MS);
     }
 
     if host.group_alive(pid) {
@@ -107,7 +107,7 @@ fn kill_group(host: &dyn Host, pid: u32) {
 
         while host.group_alive(pid) && waited < KILL_GRACE_MS {
             host.sleep_ms(STOP_POLL_MS);
-            waited += STOP_POLL_MS;
+            waited = waited.saturating_add(STOP_POLL_MS);
         }
     }
 }
@@ -202,7 +202,7 @@ fn start(ch: &Ctx<'_>, func: &Found, io: &mut Io<'_>) -> Done {
             };
         }
         host.sleep_ms(POLL_MS);
-        waited += POLL_MS;
+        waited = waited.saturating_add(POLL_MS);
     }
     let url = match ready {
         Ready::Http(link) => Some(with_port(link, port)),

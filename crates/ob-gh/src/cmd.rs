@@ -175,7 +175,10 @@ pub fn render_items(
                         fields,
                     );
                     row.insert("source".into(), json!(read.source));
-                    row.insert("ageSec".into(), json!((read.age_ms + 500) / 1000));
+                    row.insert(
+                        "ageSec".into(),
+                        json!(read.age_ms.saturating_add(500) / 1000),
+                    );
                     Value::Object(row)
                 }
             })

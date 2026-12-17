@@ -149,7 +149,7 @@ pub fn run_passes<Data: TickDeps>(names: &[Name], deps: &mut Data) -> usize {
         .then(|| deps.list_procs())
         .flatten();
     let needs_list = wanted.iter().any(|item| item.uses_proc_list());
-    let mut failed = 0;
+    let mut failed = 0_usize;
 
     for pass in wanted {
         let started = deps.now_ms();
@@ -164,7 +164,7 @@ pub fn run_passes<Data: TickDeps>(names: &[Name], deps: &mut Data) -> usize {
         let failure = result.err();
 
         if failure.is_some() {
-            failed += 1;
+            failed = failed.saturating_add(1);
         }
         let ms = deps.now_ms().saturating_sub(started);
         let now = deps.meter();
@@ -288,7 +288,7 @@ mod tests {
             }
         }
         fn meter(&mut self) -> JobUse {
-            self.cpu += 3;
+            self.cpu = self.cpu.saturating_add(3);
             JobUse {
                 cpu_ms: self.cpu,
                 children: 0,
@@ -307,7 +307,7 @@ mod tests {
             ));
         }
         fn now_ms(&mut self) -> u64 {
-            self.clock += 5;
+            self.clock = self.clock.saturating_add(5);
             self.clock
         }
     }

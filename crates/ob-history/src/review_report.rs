@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
-use crate::num::{js_str, num, round_js, to_fixed};
+use crate::num::{js_str, last_index, num, round_js, to_fixed};
 use crate::report::{field, pad_end, pad_start};
 use crate::repos::locale_compare;
 
@@ -133,7 +133,7 @@ fn percentile(values: &[f64], path: f64) -> Option<f64> {
     sorted.sort_by(f64::total_cmp);
     let rank =
         usize_from_f64(((path / 100.0 * f64_from_usize(sorted.len())).ceil() - 1.0).max(0.0));
-    sorted.get(rank.min(sorted.len() - 1)).copied()
+    sorted.get(rank.min(last_index(&sorted))).copied()
 }
 
 struct Metrics {

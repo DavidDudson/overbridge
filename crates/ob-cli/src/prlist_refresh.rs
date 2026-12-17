@@ -136,7 +136,9 @@ impl Gh for CommandGh {
                 tx.send((false, buf)).unwrap_or_default();
             });
         }
-        let deadline = Instant::now() + limit;
+        let deadline = Instant::now()
+            .checked_add(limit)
+            .unwrap_or_else(Instant::now);
         let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
 
         for _ in 0..2 {
@@ -364,13 +366,13 @@ fn plain(val: &Value) -> bool {
         Value::Object(opts) => opts
             .iter()
             .all(|(key_k, val)| !is_index(key_k) && plain(val)),
-        _ => true,
+        Value::Null | Value::Bool(_) | Value::String(_) => true,
     }
 }
 
 /// `isYoung`: stamped, and neither an interval old nor an interval ahead of `now`.
 fn is_young(at: Option<i64>, now: i64, interval: i64) -> bool {
-    at.is_some_and(|at| now - at < interval && at - now <= interval)
+    at.is_some_and(|at| now.saturating_sub(at) < interval && at.saturating_sub(now) <= interval)
 }
 
 /// Whether a cached row's `seenAt` is unset or a string on a row that has a string `url`.
@@ -898,8 +900,8 @@ fn refresh(env: &Env, gh: &dyn Gh, now: i64, kind: Kind, force: bool) -> Result<
 
     if let Some((answer, kept)) = &notif {
         let quiet = matches!(answer, NotifAnswer::Unchanged(_))
-            && within(now - state.real_at, cfg.reconcile_ms)
-            && full_at.is_some_and(|file| now - file < FULL_MAX_AGE_MS);
+            && within(now.saturating_sub(state.real_at), cfg.reconcile_ms)
+            && full_at.is_some_and(|file| now.saturating_sub(file) < FULL_MAX_AGE_MS);
 
         if quiet {
             if !kept.write(&notif_path) {
@@ -1143,86 +1145,6 @@ pub fn run_with(
 pub fn run(env: &Env, kind: Kind, args: &[&str], log: &mut dyn FnMut(&str)) -> Exit {
     run_with(env, &CommandGh, kind, args, log)
 }
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use pretty_assertions::assert_eq;
-    use serde_json::json;
-
-    #[test]
-    fn a_cache_is_young_until_an_interval_old_or_an_interval_ahead() {
-        assert_eq!(
-            [
-                is_young(Some(1000), 1500, 600),
-                is_young(Some(1000), 1600, 600),
-                is_young(Some(2000), 1000, 600),
-                is_young(Some(1500), 1000, 600),
-                is_young(None, 1000, 600),
-            ],
-            [true, false, false, true, false]
-        );
-    }
-
-    #[test]
-    fn a_gated_row_is_pending_again_in_place_and_others_are_untouched() {
-        let gated = json!({"repo":"a","ci":"success","gated":true,"x":1});
-        let bare = json!({"repo":"a","gated":true});
-        let plain = json!({"repo":"a","ci":"success","gated":false});
-
-        assert_eq!(
-            serde_json::to_string(&ungate(gated)).unwrap(),
-            r#"{"repo":"a","ci":"pending","x":1}"#
-        );
-        assert_eq!(
-            serde_json::to_string(&ungate(bare)).unwrap(),
-            r#"{"repo":"a","ci":"pending"}"#
-        );
-        assert_eq!(ungate(plain.clone()), plain);
-    }
-
-    #[test]
-    fn a_row_keeps_its_first_sighting_and_a_new_one_gets_the_clock() {
-        let rows = carry_seen_at(
-            vec![json!({"url":"a"}), json!({"url":"b"})],
-            &[
-                json!({"url":"a","seenAt":"then"}),
-                json!({"url":"b","seenAt":""}),
-            ],
-            "now",
-        );
-
-        assert_eq!(
-            rows,
-            vec![
-                json!({"url":"a","seenAt":"then"}),
-                json!({"url":"b","seenAt":"now"})
-            ]
-        );
-    }
-
-    #[test]
-    fn watched_keys_name_each_github_pull_request_once_in_lower_case() {
-        let keys = watched_keys(&[
-            "https://github.com/Acme/App/pull/7",
-            "https://github.com/Acme/App/pull/7/files",
-            "https://example.com/x",
-        ])
-        .unwrap();
-
-        assert_eq!(keys, HashSet::from(["acme/app#7".to_owned()]));
-    }
-
-    #[test]
-    fn javascript_prints_floats_and_array_index_keys_differently() {
-        assert_eq!(
-            [
-                plain(&json!({"a": [1, "x", null]})),
-                plain(&json!({"a": 1.5})),
-                plain(&json!({"7": 1})),
-                plain(&json!({"a": 9_007_199_254_740_993_i64})),
-            ],
-            [true, false, false, false]
-        );
-    }
-}
+#[path = "prlist_refresh_tests.rs"]
+mod tests;

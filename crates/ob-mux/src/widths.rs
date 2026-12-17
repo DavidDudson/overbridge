@@ -48,7 +48,7 @@ pub fn active_is_stale(panes: &[PaneBox], client_width: i64) -> bool {
 /// The sidebar's columns in a window `window_width` wide.
 #[must_use]
 pub const fn sidebar_width(window_width: i64) -> i64 {
-    window_width * SIDEBAR_PERCENT / 100
+    window_width.saturating_mul(SIDEBAR_PERCENT) / 100
 }
 
 fn is_kind(pane: &PaneBox, kind: &str) -> bool {
@@ -115,14 +115,14 @@ pub fn plan(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeStep> {
         }
 
         // a border cell sits after the sidebar and another between the agent and the diff; the agent takes the smaller half
-        let content = total - side - 2;
+        let content = total.saturating_sub(side).saturating_sub(2);
         let want = content / 2;
 
         if want < 1 {
             continue;
         }
 
-        if sidebar_moves || claude.width != want || diff.width != content - want {
+        if sidebar_moves || claude.width != want || diff.width != content.saturating_sub(want) {
             steps.push(ResizeStep::Width {
                 id: claude.id.clone(),
                 width: want,
@@ -177,7 +177,10 @@ pub fn plan_heights(panes: &[PaneBox], client_width: Option<i64>) -> Vec<ResizeS
         else {
             continue;
         };
-        let room = rows - top_want - CLAUDE_MIN_ROWS - 2;
+        let room = rows
+            .saturating_sub(top_want)
+            .saturating_sub(CLAUDE_MIN_ROWS)
+            .saturating_sub(2);
         let turns_want = clamp(want, 1, 1.max(TURNS_MAX_ROWS.min(room)));
 
         if turns.height != Some(turns_want) {

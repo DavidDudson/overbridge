@@ -47,12 +47,12 @@ fn parse_in(pred: &Patterns, text: &str) -> Vec<FileDiff> {
     let mut idx = 0;
 
     while let Some(left) = lines.get(idx).copied() {
-        idx += 1;
+        idx = idx.saturating_add(1);
 
         if let Some(rest) = left.strip_prefix("diff --git ") {
             let at = rest.find(" b/");
             let old_path = at.map_or(rest, |arg| rest.get(2..arg).unwrap_or(""));
-            let path = at.map_or(rest, |arg| rest.get(arg + 3..).unwrap_or(""));
+            let path = at.map_or(rest, |arg| rest.get(arg.saturating_add(3)..).unwrap_or(""));
             files.push(FileDiff {
                 path: path.to_owned(),
                 old_path: old_path.to_owned(),
@@ -148,42 +148,42 @@ fn read_hunk(
 
         match kind {
             ' ' => {
-                old_left -= 1;
-                new_left -= 1;
+                old_left = old_left.saturating_sub(1);
+                new_left = new_left.saturating_sub(1);
                 hunk.lines.push(DiffLine {
                     kind: LineKind::Context,
                     text: body,
                     no: new_no,
                 });
-                old_no += 1;
-                new_no += 1;
+                old_no = old_no.saturating_add(1);
+                new_no = new_no.saturating_add(1);
             }
             '-' => {
-                old_left -= 1;
+                old_left = old_left.saturating_sub(1);
                 hunk.lines.push(DiffLine {
                     kind: LineKind::Removed,
                     text: body,
                     no: old_no,
                 });
-                old_no += 1;
+                old_no = old_no.saturating_add(1);
             }
             '+' => {
-                new_left -= 1;
+                new_left = new_left.saturating_sub(1);
                 hunk.lines.push(DiffLine {
                     kind: LineKind::Added,
                     text: body,
                     no: new_no,
                 });
-                new_no += 1;
+                new_no = new_no.saturating_add(1);
             }
             '\\' => {}
             _ => break,
         }
-        *idx += 1;
+        *idx = idx.saturating_add(1);
     }
 
     if lines.get(*idx).is_some_and(|num| num.starts_with('\\')) {
-        *idx += 1;
+        *idx = idx.saturating_add(1);
     }
 
     hunk
