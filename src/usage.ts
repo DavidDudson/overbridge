@@ -239,7 +239,7 @@ function readRange(path: string, from: number, to: number): string {
   }
 }
 
-/** Transcript lines read since the last call, and the context size the previous turn ended on (`rememberContext`), when known. */
+/** Transcript lines read since the last call, and the context size the previous turn ended on, when known. */
 interface TakenTranscript {
   text: string;
   carry?: number;

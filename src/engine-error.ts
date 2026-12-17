@@ -127,7 +127,6 @@ function recordFirst(deps: ReporterDeps, fp: string, o: Occurrence): Held {
   if (ctx.fatal) record.fatal = true;
 
   const entry: Held = { record, unreachable: isUnreachable(message) && ctx.fatal !== true, unwritten: 1, lastWrite: 0 };
-  writeHeld(deps, entry, at);
 
   return entry;
 }
@@ -154,7 +153,12 @@ export function createReporter(deps: ReporterDeps): Reporter {
         const prior = held.get(fp);
 
         if (prior) recordRepeat(deps, prior, occurrence);
-        else held.set(fp, recordFirst(deps, fp, occurrence));
+        else {
+          const entry = recordFirst(deps, fp, occurrence);
+
+          held.set(fp, entry);
+          writeHeld(deps, entry, occurrence.at);
+        }
       } catch {
         // reporting an error must never raise one
       } finally {

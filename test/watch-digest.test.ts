@@ -65,6 +65,7 @@ describe("digestOf", () => {
     const evil = thread("T1", { comments: [{ id: "c", author: "copilot", bot: true, body: "a\x07b\rc", createdAt: "", updatedAt: "" }] });
     const digest = digestOf(src(bundle({ threads: [evil] })), FEEDBACK);
 
+    expect(digest).toContain("a");
     expect([...(digest ?? "")].some((c) => c.charCodeAt(0) <= 0x1f)).toBe(false);
   });
 

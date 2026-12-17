@@ -72,7 +72,6 @@ export const STALE_MS: Record<AgentState, number> = {
 export const agentStatePath = (meta: string, ws: string) => join(meta, "agent", `${ws}.json`);
 export const agentStateFile = (ws: string) => agentStatePath(metaDir(), ws);
 
-
 /** A goal as read back from the state file: letters and spaces, bounded (`fixing CI` has capitals). */
 const GOAL_TEXT = /^[A-Za-z][A-Za-z ]{0,31}$/;
 

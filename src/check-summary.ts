@@ -144,7 +144,6 @@ function markFailed(rows: Map<string, Row>, failedTasks: ReadonlySet<string>): v
   }
 }
 
-// Nx emits no colour with static output, but a repo can force it on: strip it
 /**
  * The tasks of an Nx static-output run: each `> nx run project:target [cache note]` header, the lines under it, and the
  * "Failed tasks" list at the end. A task has `cache: hit` when its header says it came from the cache, `miss` when it

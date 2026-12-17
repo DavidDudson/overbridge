@@ -1065,7 +1065,6 @@ const fileName = (f: AnalyzedFile) => (f.status === "renamed" ? `${f.oldPath} \u
 
 const tally = (kinds: Map<Noise, number>) => [...kinds].map(([k, n]) => `${k} ${n}`).join(" · ");
 
-/** The mini diff: files with real changes first, then one line per file that was all noise. */
 /** What the file loop of `renderFocused` builds up. */
 interface Rendered {
   hidden: Map<Noise, number>;
