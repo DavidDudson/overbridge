@@ -97,7 +97,7 @@ fn walk(items: &[Item], out: &mut Surface) {
     {
         match item {
             Item::Mod(module) if !is_cfg_test(&module.attrs) => {
-                out.modules += usize::from(is_pub(&module.vis));
+                out.modules = out.modules.saturating_add(usize::from(is_pub(&module.vis)));
                 if let Some((_, inner)) = &module.content {
                     walk(inner, out);
                 }

@@ -7,14 +7,16 @@ use std::collections::HashMap;
 use serde_json::{Map, Value};
 
 use crate::human;
-use crate::num::num;
+use crate::num::{last_index, num};
 use crate::prices::{CostTotals, Prices, usage_cost};
 use crate::record::{Check, Claude, Record, Subagent, Tokens, Usage};
 
 mod keyed;
+mod spans;
 mod tallies;
 mod usage_fold;
 pub use keyed::Keyed;
+use spans::{truthy, union_ms};
 pub use tallies::{CheckTally, CommandTally, GroupTally, Tally, add_check, check_failed};
 
 #[cfg(test)]
@@ -521,27 +523,6 @@ struct Turn<'a> {
     skills: Vec<&'a str>,
 }
 
-/// A non-empty string, as a JavaScript truthiness test sees it.
-fn truthy(text: Option<&String>) -> Option<&str> {
-    text.map(String::as_str).filter(|text| !text.is_empty())
-}
-
-/// Total length covered by `spans`, counting overlapping time once.
-fn union_ms(spans: &[(f64, f64)]) -> f64 {
-    let mut sorted = spans.to_vec();
-    sorted.sort_by(|first, second| first.0.total_cmp(&second.0));
-    let mut total = 0.0;
-    let mut end = f64::NEG_INFINITY;
-    for (from, to) in sorted {
-        if to <= end {
-            continue;
-        }
-        total += to - from.max(end);
-        end = to;
-    }
-    total
-}
-
 #[derive(Default)]
 struct Folder<'a> {
     totals: Summary,
@@ -588,8 +569,9 @@ impl<'a> Folder<'a> {
             usage: None,
             cost_usd: None,
         });
-        self.sub_at.insert(agent, self.subs.len() - 1);
-        self.subs.len() - 1
+        let last = last_index(&self.subs);
+        self.sub_at.insert(agent, last);
+        last
     }
 
     fn subagent(&mut self, rec: &'a Subagent, prices: Option<&Prices>) {
@@ -859,7 +841,9 @@ impl<'a> Folder<'a> {
             let cur = std::mem::take(&mut self.cur);
             let session = rec.session.clone().or_else(|| self.session.clone());
             self.rows.push(TurnRow {
-                index: f64::from(u32::try_from(self.rows.len() + 1).unwrap_or(u32::MAX)),
+                index: f64::from(
+                    u32::try_from(self.rows.len().saturating_add(1)).unwrap_or(u32::MAX),
+                ),
                 session,
                 start,
                 end: rec.at,

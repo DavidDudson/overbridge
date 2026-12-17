@@ -56,7 +56,7 @@ impl Limiter {
 
             state.waiting.pop_front().map_or_else(
                 || {
-                    state.active -= 1;
+                    state.active = state.active.saturating_sub(1);
 
                     None
                 },
@@ -113,7 +113,7 @@ impl Future for Acquire {
         }
 
         if state.active < limiter.max {
-            state.active += 1;
+            state.active = state.active.saturating_add(1);
             drop(state);
             self.done = true;
 

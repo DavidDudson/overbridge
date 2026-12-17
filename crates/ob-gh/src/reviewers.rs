@@ -346,9 +346,9 @@ pub fn count_unresolved(threads: &[Thread]) -> Unresolved {
         |mut number, text| {
             let login = text.opener.login_text();
             if is_copilot(login) {
-                number.copilot += 1;
+                number.copilot = number.copilot.saturating_add(1);
             } else if is_coderabbit(login) {
-                number.coderabbit += 1;
+                number.coderabbit = number.coderabbit.saturating_add(1);
             }
             number
         },

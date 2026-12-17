@@ -82,7 +82,8 @@ impl StateLock {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir).map_err(io_err)?;
         }
-        let deadline = pace.now() + policy.wait;
+        let now = pace.now();
+        let deadline = now.checked_add(policy.wait).unwrap_or(now);
         loop {
             match OpenOptions::new().write(true).create_new(true).open(path) {
                 Ok(_file) => {
@@ -166,7 +167,7 @@ mod tests {
     impl Fake {
         fn at_start() -> Self {
             Self {
-                now: Cell::new(SystemTime::UNIX_EPOCH + START),
+                now: Cell::new(SystemTime::UNIX_EPOCH.checked_add(START).unwrap()),
                 pauses: Cell::new(0),
                 free_on: None,
             }
@@ -184,8 +185,8 @@ mod tests {
         }
 
         fn pause(&self, span: Duration) {
-            self.now.set(self.now.get() + span);
-            self.pauses.set(self.pauses.get() + 1);
+            self.now.set(self.now.get().checked_add(span).unwrap());
+            self.pauses.set(self.pauses.get().saturating_add(1));
             if let Some((pause_number, path)) = &self.free_on
                 && *pause_number == self.pauses.get()
             {
@@ -196,8 +197,14 @@ mod tests {
 
     fn held_since(path: &Path, age: Duration) {
         let file = File::create(path).unwrap();
-        file.set_modified(SystemTime::UNIX_EPOCH + START - age)
-            .unwrap();
+        file.set_modified(
+            SystemTime::UNIX_EPOCH
+                .checked_add(START)
+                .unwrap()
+                .checked_sub(age)
+                .unwrap(),
+        )
+        .unwrap();
     }
 
     #[test]

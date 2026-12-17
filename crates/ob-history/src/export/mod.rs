@@ -72,15 +72,7 @@ pub fn iso(ms: f64) -> String {
     let days = item.div_euclid(86_400_000);
     let rest = item.rem_euclid(86_400_000);
     // days to civil date (Howard Hinnant's algorithm)
-    let zz = days + 719_468;
-    let era = zz.div_euclid(146_097);
-    let doe = zz.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
+    let (year, month, day) = civil_from_days(days);
     format!(
         "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
         rest / 3_600_000,
@@ -107,10 +99,40 @@ fn js_round(elem: f64) -> f64 {
     if row == 0.0 { 0.0 } else { row }
 }
 
+/// The civil `(year, month, day)` of a day count since the epoch (Howard Hinnant's algorithm).
+fn civil_from_days(days: i64) -> (i64, i64, i64) {
+    let zz = days.saturating_add(719_468);
+    let era = zz.div_euclid(146_097);
+    let doe = zz.rem_euclid(146_097);
+    let yoe = doe
+        .saturating_sub(doe / 1460)
+        .saturating_add(doe / 36_524)
+        .saturating_sub(doe / 146_096)
+        / 365;
+    let doy = doe.saturating_sub(
+        yoe.saturating_mul(365)
+            .saturating_add(yoe / 4)
+            .saturating_sub(yoe / 100),
+    );
+    let mp = doy.saturating_mul(5).saturating_add(2) / 153;
+    let day = doy
+        .saturating_sub(mp.saturating_mul(153).saturating_add(2) / 5)
+        .saturating_add(1);
+    let month = if mp < 10 {
+        mp.saturating_add(3)
+    } else {
+        mp.saturating_sub(9)
+    };
+    let year = yoe
+        .saturating_add(era.saturating_mul(400))
+        .saturating_add(i64::from(month <= 2));
+    (year, month, day)
+}
+
 /// `nano(ms)`: ms as nanoseconds in a string.
 fn nano(ms: f64) -> String {
     let total = i128::from(i64_from_f64(js_round(ms)));
-    (total * 1_000_000).to_string()
+    total.saturating_mul(1_000_000).to_string()
 }
 
 fn text(string: &str) -> Value {

@@ -48,7 +48,11 @@ fn time(runs: usize, mut file: impl FnMut() -> Option<String>) -> (f64, f64, Opt
 
     ms.sort_by(f64::total_cmp);
 
-    (ms[runs / 2], ms[runs * 95 / 100], last)
+    (
+        ms[runs.div_euclid(2)],
+        ms[runs.saturating_mul(95).div_euclid(100)],
+        last,
+    )
 }
 
 fn main() -> Result<(), String> {

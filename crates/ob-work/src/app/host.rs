@@ -58,7 +58,7 @@ fn proc_state(pid: u32) -> Option<char> {
     if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
         let close = stat.rfind(')')?;
 
-        return stat.get(close + 2..)?.chars().next();
+        return stat.get(close.saturating_add(2)..)?.chars().next();
     }
 
     if Path::new("/proc/self").exists() {

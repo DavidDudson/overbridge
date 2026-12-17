@@ -21,11 +21,11 @@ fn pause() {
 /// The exit status of `child`, waiting at most `limit`. Past the limit, or when the child cannot be polled, it is killed and
 /// reaped and the answer is `None`.
 pub fn wait_within(child: &mut Child, limit: Duration) -> Option<ExitStatus> {
-    let deadline = Instant::now() + limit;
+    let start = Instant::now();
     loop {
         match child.try_wait() {
             Ok(Some(status)) => return Some(status),
-            Ok(None) if Instant::now() < deadline => pause(),
+            Ok(None) if start.elapsed() < limit => pause(),
             _ => {
                 drop(child.kill());
                 drop(child.wait());

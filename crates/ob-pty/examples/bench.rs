@@ -64,10 +64,10 @@ fn main() {
     let cpu1 = cpu_ticks();
     println!(
         "sessions={count} host_rss_kb_base={base} host_rss_kb={rss0} rss_kb_per_session={}",
-        rss0.saturating_sub(base) / count.max(1)
+        rss0.saturating_sub(base).checked_div(count).unwrap_or(0)
     );
     println!(
         "idle_cpu_ticks_per_10s={} (100 ticks = 1 cpu-second)",
-        cpu1 - cpu0
+        cpu1.saturating_sub(cpu0)
     );
 }

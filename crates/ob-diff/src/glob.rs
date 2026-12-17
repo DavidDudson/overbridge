@@ -18,15 +18,15 @@ fn expand(pattern: &str) -> Vec<String> {
     let Some(close) = pattern
         .get(open..)
         .and_then(|rest| rest.find('}'))
-        .map(|ch| open + ch)
+        .map(|ch| open.saturating_add(ch))
     else {
         return vec![pattern.to_owned()];
     };
     let (head, tail) = (
         pattern.get(..open).unwrap_or(""),
-        pattern.get(close + 1..).unwrap_or(""),
+        pattern.get(close.saturating_add(1)..).unwrap_or(""),
     );
-    let body = pattern.get(open + 1..close).unwrap_or("");
+    let body = pattern.get(open.saturating_add(1)..close).unwrap_or("");
 
     body.split(',')
         .flat_map(|alt| expand(&format!("{head}{alt}{tail}")))
@@ -44,7 +44,8 @@ fn match_here(path: &[char], text: &[char]) -> bool {
                 |after_slash| {
                     // `**/` matches any number of directories, none included
                     (0..=text.len()).any(|idx| {
-                        (idx == 0 || text.get(idx - 1) == Some(&'/'))
+                        (idx == 0
+                            || idx.checked_sub(1).and_then(|prev| text.get(prev)) == Some(&'/'))
                             && match_here(after_slash, text.get(idx..).unwrap_or(&[]))
                     })
                 },

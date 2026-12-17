@@ -271,7 +271,7 @@ fn notification_count(prompt: &str) -> usize {
         .match_indices(TAG)
         .filter(|(idx, _)| {
             prompt
-                .get(idx + TAG.len()..)
+                .get(idx.saturating_add(TAG.len())..)
                 .and_then(|rest| rest.chars().next())
                 .is_some_and(|ch| ch == '>' || is_js_space(ch))
         })
@@ -281,10 +281,10 @@ fn notification_count(prompt: &str) -> usize {
 /// `<tag>(...)</tag>`'s first match, whitespace squeezed.
 fn tag_text(block: &str, tag: &str) -> Option<String> {
     let open = format!("<{tag}>");
-    let from = block.find(&open)? + open.len();
+    let from = block.find(&open)?.saturating_add(open.len());
     let len = block.get(from..)?.find(&format!("</{tag}>"))?;
 
-    Some(squeeze(block.get(from..from + len)?))
+    Some(squeeze(block.get(from..from.saturating_add(len))?))
 }
 
 fn notification_title(prompt: &str) -> Option<String> {
@@ -314,7 +314,7 @@ fn notification_title(prompt: &str) -> Option<String> {
         }
     });
     let more = if count > 1 {
-        format!(" (+{} more)", count - 1)
+        format!(" (+{} more)", count.saturating_sub(1))
     } else {
         String::new()
     };

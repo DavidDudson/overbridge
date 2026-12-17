@@ -160,14 +160,14 @@ fn line_of(text: &str, index: Option<usize>) -> usize {
         let mut end = text.len().saturating_sub(1);
 
         while !text.is_char_boundary(end) {
-            end -= 1;
+            end = end.saturating_sub(1);
         }
 
         end
     });
 
     text.get(..cut)
-        .map_or(1, |head| head.matches('\n').count() + 1)
+        .map_or(1, |head| head.matches('\n').count().saturating_add(1))
 }
 
 /// The lines of text outside fenced code blocks, with their 1-based numbers.
@@ -179,7 +179,7 @@ fn prose_lines(text: &str) -> Vec<(usize, &str)> {
         if line.trim_start().starts_with("```") {
             fenced = !fenced;
         } else if !fenced {
-            out.push((idx + 1, line));
+            out.push((idx.saturating_add(1), line));
         }
     }
 
@@ -393,7 +393,7 @@ fn panel_rows(panel: &str) -> Vec<(String, usize)> {
         .filter_map(|(idx, line)| {
             row.captures(line)
                 .and_then(|ch| ch.get(1))
-                .map(|msg| (msg.as_str().to_owned(), idx + 1))
+                .map(|msg| (msg.as_str().to_owned(), idx.saturating_add(1)))
         })
         .collect()
 }
@@ -409,7 +409,7 @@ fn frontmatter(text: &str) -> Vec<(String, String)> {
         .iter()
         .skip(1)
         .position(|left| *left == "---")
-        .map_or(lines.len(), |idx| idx + 1);
+        .map_or(lines.len(), |idx| idx.saturating_add(1));
     let mut out: Vec<(String, String)> = Vec::new();
 
     for line in lines.get(1..end).unwrap_or_default() {
@@ -789,7 +789,7 @@ fn relative(cwd: &Path, to: &Path) -> String {
         .zip(&to)
         .take_while(|(arg, second)| arg == second)
         .count();
-    let mut parts = vec![".."; from.len() - shared];
+    let mut parts = vec![".."; from.len().saturating_sub(shared)];
 
     parts.extend(to.iter().skip(shared));
 

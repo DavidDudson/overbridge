@@ -72,7 +72,7 @@ pub(crate) fn record(meta: &Path, ws: &str, event: &Event<'_>, now: u64) -> std:
             return Ok(());
         }
         Change::Bump(key) => match fields.iter_mut().find(|(field, _)| *field == key) {
-            Some((_, name)) => *name += 1,
+            Some((_, name)) => *name = name.saturating_add(1),
             None => fields.push((key, 1)),
         },
         Change::Stamp(key) => match fields.iter_mut().find(|(field, _)| *field == key) {

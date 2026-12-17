@@ -139,7 +139,7 @@ fn the_export_matches_typescript(
             );
             panic!(
                 "{name} line {}: {}",
-                idx + 1,
+                idx.saturating_add(1),
                 diff.unwrap_or_else(|| "same value, different text".to_owned())
             );
         }

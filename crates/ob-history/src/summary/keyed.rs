@@ -2,6 +2,8 @@
 
 use serde_json::Value;
 
+use crate::num::last_index;
+
 /// An object keyed by name, in the order the keys were first inserted.
 #[derive(Debug, Clone)]
 pub struct Keyed<Kind>(pub(super) Vec<(String, Kind)>);
@@ -39,7 +41,7 @@ impl<Kind> Keyed<Kind> {
             .position(|(key_x, _)| key_x == key)
             .unwrap_or_else(|| {
                 self.0.push((key.to_owned(), make()));
-                self.0.len() - 1
+                last_index(&self.0)
             });
         &mut self.0[at].1
     }

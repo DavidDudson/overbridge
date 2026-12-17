@@ -177,7 +177,7 @@ fn ancestors_of(
     next.extend(found.iter().map(|index| index.key.clone()));
     let mut all = found.clone();
 
-    all.extend(ancestors_of(ctx, &found, &next, level + 1)?);
+    all.extend(ancestors_of(ctx, &found, &next, level.saturating_add(1))?);
 
     Ok(all)
 }
@@ -191,7 +191,7 @@ fn epic_of<'a>(issue: &Info, known: &'a HashMap<String, Info>, depth: usize) -> 
             if part.is_epic() {
                 Some(part)
             } else {
-                epic_of(part, known, depth + 1)
+                epic_of(part, known, depth.saturating_add(1))
             }
         }
         _ => None,

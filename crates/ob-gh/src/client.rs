@@ -262,7 +262,9 @@ impl GhClient {
         if let (Some(left), Some(reset)) =
             (find("x-ratelimit-remaining"), find("x-ratelimit-reset"))
         {
-            self.inner.gate.note_points(left, reset * 1000);
+            self.inner
+                .gate
+                .note_points(left, reset.saturating_mul(1000));
         }
     }
 
@@ -391,7 +393,7 @@ impl GhClient {
             .filter_map(|(_, result)| result.get("reset")?.as_u64())
             .filter(|&state| state > 0)
             .min()
-            .map(|state| state * 1000)
+            .map(|state| state.saturating_mul(1000))
     }
 }
 

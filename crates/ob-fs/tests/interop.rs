@@ -20,7 +20,7 @@ fn bump_hammer(state: &mut Value) {
     let hammer = root.entry("hammer").or_insert_with(|| json!({}));
     let seen = hammer.get("rs").and_then(Value::as_u64).unwrap_or(0);
     if let Some(counts) = hammer.as_object_mut() {
-        counts.insert("rs".to_owned(), json!(seen + 1));
+        counts.insert("rs".to_owned(), json!(seen.saturating_add(1)));
     }
 }
 

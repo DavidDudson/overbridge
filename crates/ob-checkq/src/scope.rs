@@ -116,7 +116,7 @@ pub fn flag_values(args: &[String], flag: &Regex) -> Option<Vec<String>> {
             continue;
         }
 
-        let tail = args.get(idx + 1..).unwrap_or_default();
+        let tail = args.get(idx.saturating_add(1)..).unwrap_or_default();
         let end = tail
             .iter()
             .position(|elem| elem.starts_with('-'))
@@ -160,7 +160,7 @@ fn include_values(args: &[String]) -> Vec<&str> {
                 return Some(value);
             }
 
-            let next = args.get(idx + 1)?;
+            let next = args.get(idx.saturating_add(1))?;
 
             (writer == "--include" && !next.starts_with('-')).then_some(next.as_str())
         })
@@ -197,7 +197,7 @@ fn test_scoped(args: &[String]) -> bool {
     args.iter().enumerate().any(|(idx, writer)| {
         let is_flag_value = idx > 0
             && args
-                .get(idx - 1)
+                .get(idx.saturating_sub(1))
                 .is_some_and(|path| TEST_VALUE_FLAGS.contains(&path.as_str()));
 
         is_match(&SCOPED_TEST_FLAG, writer)
@@ -221,7 +221,7 @@ fn without_projects(args: &[String]) -> Vec<String> {
         .filter(|(idx, writer)| {
             let owner = args
                 .iter()
-                .take(idx + 1)
+                .take(idx.saturating_add(1))
                 .rfind(|elem| elem.starts_with('-'))
                 .filter(|other| *other != *writer);
 
@@ -301,7 +301,7 @@ fn nx_refusal(args: &[String], max_projects: usize) -> Option<Refusal> {
     }
 
     let sub_index = sub.and_then(|text| args.iter().position(|left| left == text));
-    let project_at = first_positional(args, sub_index.map_or(0, |idx| idx + 1));
+    let project_at = first_positional(args, sub_index.map_or(0, |idx| idx.saturating_add(1)));
     let run_target = if sub == Some("run") {
         args.get(project_at)
     } else {

@@ -65,7 +65,7 @@ fn tmux_session(command: &str) -> Option<&str> {
 fn session_flag(after: &str) -> Option<&str> {
     for (index, ch) in after.char_indices() {
         if ch.is_whitespace() {
-            let rest = after.get(index + ch.len_utf8()..)?;
+            let rest = after.get(index.saturating_add(ch.len_utf8())..)?;
             if let Some(rest) = rest.strip_prefix('-')
                 && let Some(rest) = rest.strip_prefix(['t', 's'])
                 && rest.starts_with(char::is_whitespace)
@@ -173,7 +173,7 @@ fn pane_workspace(rest: &str) -> Option<&str> {
     for (index, ch) in after.char_indices() {
         if ch.is_whitespace()
             && let Some(tail) = after
-                .get(index + ch.len_utf8()..)
+                .get(index.saturating_add(ch.len_utf8())..)
                 .and_then(|text| text.strip_prefix("--ws"))
             && tail.starts_with(char::is_whitespace)
         {

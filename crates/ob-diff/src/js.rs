@@ -84,6 +84,6 @@ impl<Key: PartialEq, Val> OrdMap<Key, Val> {
 
 impl<Key: PartialEq> OrdMap<Key, usize> {
     pub(crate) fn bump(&mut self, key: Key) {
-        self.update(key, || 0, |name| *name += 1);
+        self.update(key, || 0, |name| *name = name.saturating_add(1));
     }
 }

@@ -43,7 +43,8 @@ pub struct Events {
 
 /// Send a heartbeat frame every `heartbeat` until the subscriber is gone or full.
 async fn beat_heartbeats(beat: mpsc::WeakSender<Bytes>, heartbeat: Duration) {
-    let mut tick = interval_at(tokio::time::Instant::now() + heartbeat, heartbeat);
+    let now = tokio::time::Instant::now();
+    let mut tick = interval_at(now.checked_add(heartbeat).unwrap_or(now), heartbeat);
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         tick.tick().await;

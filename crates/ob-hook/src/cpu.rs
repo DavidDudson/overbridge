@@ -43,7 +43,7 @@ pub(crate) fn parse_cpus(text: &str) -> Option<(Times, u32)> {
 
         times.idle += idle;
         times.total += user + nice + sys + irq + idle;
-        cores += 1;
+        cores = cores.saturating_add(1);
     }
 
     (cores > 0).then_some((times, cores))

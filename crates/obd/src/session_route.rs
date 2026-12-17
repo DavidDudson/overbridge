@@ -76,7 +76,7 @@ pub fn parse(method: &Method, path: &str) -> Option<Call> {
 #[must_use]
 pub fn frame(tag: u8, payload: &[u8]) -> Bytes {
     let len = u32::try_from(payload.len()).unwrap_or(u32::MAX);
-    let mut out = Vec::with_capacity(payload.len() + 5);
+    let mut out = Vec::with_capacity(payload.len().saturating_add(5));
     out.push(tag);
     out.extend_from_slice(&len.to_be_bytes());
     out.extend_from_slice(payload);

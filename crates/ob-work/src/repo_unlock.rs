@@ -62,9 +62,15 @@ fn named_paths(proc: &ProcInfo) -> Vec<String> {
             .find(|option| **option != "-C" && word.starts_with(&format!("{option}=")));
 
         if let Some(option) = joined {
-            named.push(word.chars().skip(option.chars().count() + 1).collect());
+            named.push(
+                word.chars()
+                    .skip(option.chars().count().saturating_add(1))
+                    .collect(),
+            );
         } else if GIT_PATH_OPTIONS.contains(word)
-            && let Some(next) = words.get(index + 1).filter(|next| !next.is_empty())
+            && let Some(next) = words
+                .get(index.saturating_add(1))
+                .filter(|next| !next.is_empty())
         {
             named.push((*next).to_owned());
         }
@@ -128,12 +134,12 @@ fn unlock_refusal(facts: &LockFacts<'_>) -> Option<String> {
     if !regular {
         return Some(format!("{place} is not a plain file; clear it by hand"));
     }
-    let age = facts.now_ms - mtime_ms;
+    let age = facts.now_ms.saturating_sub(mtime_ms);
 
     if age < LOCK_MIN_AGE_MS {
         return Some(format!(
             "{place} is only {}s old; a git may still be running. Wait until it is 60s old",
-            ((age + 500).div_euclid(1000)).max(0)
+            (age.saturating_add(500).div_euclid(1000)).max(0)
         ));
     }
     let Some(procs) = facts.procs else {
@@ -309,7 +315,9 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     let first_procs = list_procs();
     let now_ms = i128::from(io.now_ms);
     let mtime_ms = |meta: &std::fs::Metadata| {
-        i128::from(meta.mtime()) * 1000 + i128::from(meta.mtime_nsec()) / 1_000_000
+        i128::from(meta.mtime())
+            .saturating_mul(1000)
+            .saturating_add(i128::from(meta.mtime_nsec()).div_euclid(1_000_000))
     };
     let facts = LockFacts {
         gitdir: &gitdir,
@@ -325,7 +333,10 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
     if let Err(Failed(why)) = remove_if_unchanged(&lock, seen.as_ref(), &gitdir, &tree) {
         return refuse(io, &why);
     }
-    let age = (now_ms - seen.as_ref().map_or(now_ms, mtime_ms) + 500).div_euclid(1000);
+    let age = now_ms
+        .saturating_sub(seen.as_ref().map_or(now_ms, mtime_ms))
+        .saturating_add(500)
+        .div_euclid(1000);
 
     audit.record(
         &target,

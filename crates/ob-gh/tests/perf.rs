@@ -14,7 +14,7 @@ use common::{issue_node, pr_node, rig_with, world};
 use ob_gh::{GhBulkPolicy, GhRequest, Need, ReadOptions, handle_read, run_gh_request};
 
 const fn percentile(sorted: &[u128], percent: usize) -> u128 {
-    sorted[(sorted.len() - 1) * percent / 100]
+    sorted[sorted.len().saturating_sub(1).saturating_mul(percent) / 100]
 }
 
 #[tokio::test]

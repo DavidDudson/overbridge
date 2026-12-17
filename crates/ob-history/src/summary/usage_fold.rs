@@ -20,8 +20,8 @@ impl Folder<'_> {
                 .position(|ch| ch.before.is_none() && ch.after.is_none())
         });
         if let Some(pos) = found {
-            let idx = self.measured_from + pos;
-            self.measured_from = idx + 1;
+            let idx = self.measured_from.saturating_add(pos);
+            self.measured_from = idx.saturating_add(1);
             if let Some(row) = self.compactions.get_mut(idx) {
                 fill_row(row, note);
             }

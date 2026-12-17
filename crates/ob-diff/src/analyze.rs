@@ -102,9 +102,10 @@ fn analyze_files(pred: &Patterns, files: &[FileDiff], options: &FocusOptions) ->
                 } else {
                     &mut added_pool
                 };
-                *pool
+                let count = pool
                     .entry(lexer::line_key(pred, &line.text, lang))
-                    .or_insert(0) += 1;
+                    .or_insert(0_usize);
+                *count = count.saturating_add(1);
             }
 
             plain(
@@ -211,7 +212,7 @@ fn take_context(lines: &[DiffLine], idx: &mut usize) -> Vec<String> {
         .filter(|line| line.kind == LineKind::Context)
     {
         context.push(line.text.clone());
-        *idx += 1;
+        *idx = idx.saturating_add(1);
     }
 
     context
@@ -233,7 +234,7 @@ fn take_block<'a>(lines: &'a [DiffLine], idx: &mut usize) -> Block<'a> {
         } else {
             block.added.push(line);
         }
-        *idx += 1;
+        *idx = idx.saturating_add(1);
     }
 
     block
@@ -424,7 +425,10 @@ fn trim_layout(change: &mut Change, removed: &[&DiffLine], added: &[&DiffLine], 
         .filter(|line| facts.new_changed.contains(&line.no))
         .copied()
         .collect();
-    let dropped = removed.len() - keep_removed.len() + (added.len() - keep_added.len());
+    let dropped = removed
+        .len()
+        .saturating_sub(keep_removed.len())
+        .saturating_add(added.len().saturating_sub(keep_added.len()));
 
     if dropped == 0 || (keep_removed.is_empty() && keep_added.is_empty()) {
         return;
@@ -630,7 +634,8 @@ impl<'a> RenameIndex<'a> {
 
         for candidate in candidates {
             for tok in &candidate.ticket.removed {
-                *index.uses.entry(tok.text.as_str()).or_insert(0) += 1;
+                let count = index.uses.entry(tok.text.as_str()).or_insert(0_usize);
+                *count = count.saturating_add(1);
             }
 
             for (from, to) in &candidate.pairs {

@@ -101,13 +101,14 @@ fn main() {
         }
     }
     times.sort_by(f64::total_cmp);
-    let pick =
-        |item: f64| times[ob_fs::usize_from_f64(ob_fs::f64_from_usize(times.len()) * item) - 1];
+    let pick = |item: f64| {
+        times[ob_fs::usize_from_f64(ob_fs::f64_from_usize(times.len()) * item).saturating_sub(1)]
+    };
     println!(
         "reclaim pass decisions + state files: p50 {:.0} us, p95 {:.0} us, max {:.0} us over {COUNT}; rss {} KiB (+{} KiB)",
         pick(0.5),
         pick(0.95),
-        times[times.len() - 1],
+        times[times.len().saturating_sub(1)],
         rss_kib(),
         rss_kib().saturating_sub(before),
     );

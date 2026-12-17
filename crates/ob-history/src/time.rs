@@ -6,7 +6,7 @@ use ob_fs::f64_from_i64;
 pub fn parse_iso(text: &str) -> Option<f64> {
     let right = text.as_bytes();
     let digits = |from: usize, len: usize| -> Option<i64> {
-        let part = text.get(from..from + len)?;
+        let part = text.get(from..from.saturating_add(len))?;
         if part.bytes().all(|ch| ch.is_ascii_digit()) {
             part.parse().ok()
         } else {
@@ -27,28 +27,56 @@ pub fn parse_iso(text: &str) -> Option<f64> {
     let mut at = 19;
     let mut millis = 0;
     if right.get(at) == Some(&b'.') {
+        let frac_start = at.saturating_add(1);
         let end = right
             .iter()
-            .skip(at + 1)
+            .skip(frac_start)
             .position(|ch| !ch.is_ascii_digit())
-            .map_or(right.len(), |path| at + 1 + path);
-        let frac = text.get(at + 1..end)?;
+            .map_or(right.len(), |path| frac_start.saturating_add(path));
+        let frac = text.get(frac_start..end)?;
         millis = format!("{frac:0<3}").get(..3)?.parse::<i64>().ok()?;
         at = end;
     }
     if text.get(at..) != Some("Z") {
         return None;
     }
-    let other = if month <= 2 { year - 1 } else { year };
-    let era = other.div_euclid(400);
-    let yoe = other - era * 400;
-    let mp = (month + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
+    let days = days_from_civil(year, month, day);
+    let secs = days
+        .saturating_mul(24)
+        .saturating_add(hour)
+        .saturating_mul(60)
+        .saturating_add(minute)
+        .saturating_mul(60)
+        .saturating_add(second);
     Some(f64_from_i64(
-        (((days * 24 + hour) * 60 + minute) * 60 + second) * 1000 + millis,
+        secs.saturating_mul(1000).saturating_add(millis),
     ))
+}
+
+/// Days since the epoch of a civil date (Howard Hinnant's algorithm).
+const fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let other = if month <= 2 {
+        year.saturating_sub(1)
+    } else {
+        year
+    };
+    let era = other.div_euclid(400);
+    let yoe = other.saturating_sub(era.saturating_mul(400));
+    let mp = month.saturating_add(9) % 12;
+    let doy = mp
+        .saturating_mul(153)
+        .saturating_add(2)
+        .div_euclid(5)
+        .saturating_add(day)
+        .saturating_sub(1);
+    let doe = yoe
+        .saturating_mul(365)
+        .saturating_add(yoe / 4)
+        .saturating_sub(yoe / 100)
+        .saturating_add(doy);
+    era.saturating_mul(146_097)
+        .saturating_add(doe)
+        .saturating_sub(719_468)
 }
 
 #[cfg(test)]

@@ -236,12 +236,12 @@ fn shares_of(group: &usage::Group, index: &Input<'_>) -> (f64, f64) {
 fn streak_after(before: Streak, cpu: f64, mem: f64, config: &Config) -> Streak {
     Streak {
         cpu: if cpu > config.cpu_percent {
-            before.cpu + 1
+            before.cpu.saturating_add(1)
         } else {
             0
         },
         mem: if mem > config.memory_percent {
-            before.mem + 1
+            before.mem.saturating_add(1)
         } else {
             0
         },
@@ -352,10 +352,10 @@ pub fn message(headers: &Hog, samples: u32, pass_seconds: u32) -> String {
 /// The first `max` UTF-16 units of `text`, as `String.slice(0, max)` cuts (never inside a character).
 #[must_use]
 pub fn clip(text: &str, max: usize) -> String {
-    let mut units = 0;
+    let mut units = 0_usize;
     text.chars()
         .take_while(|item| {
-            units += item.len_utf16();
+            units = units.saturating_add(item.len_utf16());
             units <= max
         })
         .collect()

@@ -75,8 +75,8 @@ impl Json {
                 out.push_str("[\n");
                 for (index, item) in items.iter().enumerate() {
                     out.push_str(&",\n".repeat(usize::from(index > 0)));
-                    out.push_str(&pad(indent + 2));
-                    item.write(indent + 2, out);
+                    out.push_str(&pad(indent.saturating_add(2)));
+                    item.write(indent.saturating_add(2), out);
                 }
                 out.push('\n');
                 out.push_str(&pad(indent));
@@ -86,10 +86,10 @@ impl Json {
                 out.push_str("{\n");
                 for (index, (kind, val)) in fields.iter().enumerate() {
                     out.push_str(&",\n".repeat(usize::from(index > 0)));
-                    out.push_str(&pad(indent + 2));
+                    out.push_str(&pad(indent.saturating_add(2)));
                     out.push_str(&quoted(kind));
                     out.push_str(": ");
-                    val.write(indent + 2, out);
+                    val.write(indent.saturating_add(2), out);
                 }
                 out.push('\n');
                 out.push_str(&pad(indent));
@@ -124,9 +124,13 @@ struct Parser<'a> {
 }
 
 impl Parser<'_> {
+    const fn advance(&mut self, by: usize) {
+        self.at = self.at.saturating_add(by);
+    }
+
     fn skip(&mut self) {
         while matches!(self.bytes.get(self.at), Some(b' ' | b'\t' | b'\n' | b'\r')) {
-            self.at += 1;
+            self.advance(1);
         }
     }
 
@@ -134,7 +138,7 @@ impl Parser<'_> {
         self.skip();
         let hit = self.bytes.get(self.at) == Some(&byte);
         if hit {
-            self.at += 1;
+            self.advance(1);
         }
 
         hit
@@ -168,11 +172,11 @@ impl Parser<'_> {
     fn int(&mut self) -> Option<Json> {
         let start = self.at;
         if self.bytes.get(self.at) == Some(&b'-') {
-            self.at += 1;
+            self.advance(1);
         }
         let digits = self.at;
         while self.bytes.get(self.at).is_some_and(u8::is_ascii_digit) {
-            self.at += 1;
+            self.advance(1);
         }
         let run = self.text.get(digits..self.at)?;
         let plain = !run.is_empty() && run.len() <= DIGITS && (run == "0" || !run.starts_with('0'));
@@ -189,27 +193,27 @@ impl Parser<'_> {
 
     fn string(&mut self) -> Option<String> {
         let start = self.at;
-        self.at += 1;
+        self.advance(1);
         loop {
             match self.bytes.get(self.at)? {
                 b'"' => break,
-                b'\\' => self.at += 2,
-                _ => self.at += 1,
+                b'\\' => self.advance(2),
+                _ => self.advance(1),
             }
         }
-        self.at += 1;
+        self.advance(1);
 
         serde_json::from_str(self.text.get(start..self.at)?).ok()
     }
 
     fn array(&mut self, depth: usize) -> Option<Json> {
-        self.at += 1;
+        self.advance(1);
         let mut items = Vec::new();
         if self.eat(b']') {
             return Some(Json::Arr(items));
         }
         loop {
-            items.push(self.value(depth + 1)?);
+            items.push(self.value(depth.saturating_add(1))?);
             if self.eat(b']') {
                 return Some(Json::Arr(items));
             }
@@ -220,7 +224,7 @@ impl Parser<'_> {
     }
 
     fn object(&mut self, depth: usize) -> Option<Json> {
-        self.at += 1;
+        self.advance(1);
         let mut fields: Vec<(String, Json)> = Vec::new();
         if self.eat(b'}') {
             return Some(Json::Obj(fields));
@@ -234,7 +238,7 @@ impl Parser<'_> {
             if index_like(&key) || fields.iter().any(|(kind, _)| *kind == key) || !self.eat(b':') {
                 return None;
             }
-            fields.push((key, self.value(depth + 1)?));
+            fields.push((key, self.value(depth.saturating_add(1))?));
             if self.eat(b'}') {
                 return Some(Json::Obj(fields));
             }

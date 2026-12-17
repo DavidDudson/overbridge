@@ -206,7 +206,10 @@ pub fn changes(file: &AnalyzedFile) -> impl Iterator<Item = &Change> {
 /// Added and removed line totals of some blocks.
 pub fn count_changed_lines<'a>(cs: impl IntoIterator<Item = &'a Change>) -> (usize, usize) {
     cs.into_iter().fold((0, 0), |(arg, rule), ch| {
-        (arg + ch.added.len(), rule + ch.removed.len())
+        (
+            arg.saturating_add(ch.added.len()),
+            rule.saturating_add(ch.removed.len()),
+        )
     })
 }
 

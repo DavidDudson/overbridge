@@ -178,7 +178,7 @@ pub(crate) fn command_group(command: &str) -> String {
         .position(|word| TASK_RUNNERS.contains(word) || PACKAGE_MANAGERS.contains(word));
 
     if let Some(at) = at {
-        let rest = runner_args(words.get(at + 1..).unwrap_or_default());
+        let rest = runner_args(words.get(at.saturating_add(1)..).unwrap_or_default());
         let runner = words.get(at).copied().unwrap_or("");
         let task = if PACKAGE_MANAGERS.contains(&runner)
             && rest.first().is_some_and(|word| EXEC_WORDS.contains(word))

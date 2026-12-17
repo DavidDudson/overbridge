@@ -147,8 +147,8 @@ mod tests {
         }
 
         fn clean_check(&self) -> Result<Duration, BudgetError> {
-            self.checks.set(self.checks.get() + 1);
-            Ok(Duration::from_secs(self.checks.get() * 10))
+            self.checks.set(self.checks.get().saturating_add(1));
+            Ok(Duration::from_secs(self.checks.get().saturating_mul(10)))
         }
     }
 
