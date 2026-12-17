@@ -35,8 +35,6 @@ import { showTab, start, startStack, startTask } from "./start";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prPanel, refreshPrList, type PrListKind } from "./prlist-run";
-import { isPrAction, runPanelAction, actionSucceeded } from "./pr-panel-actions";
-import { PrAction } from "./pr-stage";
 import { loadClassOf, readWorklist, refreshWorklist, showWorklist, worklistPane } from "./worklist-run";
 import { currentWorkspace, metaDir } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
@@ -649,15 +647,6 @@ async function runCommand(argv: string[]): Promise<number> {
 
         // the cached rows are kept and the exit stays 0, but the job record must not say ok
         if (cache.error) markJobFailed();
-      } else if (kind === "prs" && rest[0] === "act") {
-        const [, action, ref, flag, sha] = rest;
-
-        if (action === undefined || ref === undefined || !isPrAction(action) || (flag !== undefined && flag !== "--head")) throw new OverbridgeError(`usage: overbridge prs act <${Object.values(PrAction).join("|")}> <owner/repo#n> [--head <sha>]`);
-        const message = runPanelAction(action, ref, sha);
-
-        // a failed action exits non-zero with its message, so the pane shows it as an error
-        if (!actionSucceeded(message)) throw new OverbridgeError(message);
-        log(message);
       } else if (kind === "prs" && rest[0] === "triage") {
         const { triageCommand } = await import("./pr-triage-run");
         await triageCommand(rest.slice(1));

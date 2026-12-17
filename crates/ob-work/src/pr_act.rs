@@ -1,0 +1,602 @@
+//! `overbridge prs act <action> <owner/repo#n> [--head <sha>]`: one PR action from the @prs pane, the twin of
+//! `src/pr-panel-actions.ts` and `src/pr-actions.ts`. The action's message goes to stderr: a success exits 0, a failure
+//! exits 1 as an error. A reply TypeScript would crash on (a workflow run id that is not a whole number, `gh` that cannot
+//! start) is a plain failure message here.
+
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+use ob_cli::Env;
+use ob_cli::worklist_board::js_trim;
+use ob_cli::worklist_values::Values;
+use serde_json::Value;
+
+use crate::{Exit, Io};
+
+/// `RUN_TIMEOUT_MS`: how long one `gh` call may run.
+const LIMIT: Duration = Duration::from_mins(15);
+const SETTINGS_TTL_MS: i64 = 60 * 60_000;
+const ACTIONS: [&str; 6] = ["merge", "ready", "update", "rerun", "auto", "no-auto"];
+const USAGE: &str = "usage: overbridge prs act <merge|ready|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]";
+
+/// What one `gh` call said: its exit code and both streams, trimmed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Reply {
+    pub code: i32,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+/// `gh`, behind a trait so tests replay recorded replies.
+pub(crate) trait Gh {
+    fn run(&self, args: &[String]) -> Reply;
+}
+
+/// The `gh` binary, time-limited.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct GhProc<'cwd> {
+    pub cwd: &'cwd std::path::Path,
+}
+
+impl Gh for GhProc<'_> {
+    fn run(&self, args: &[String]) -> Reply {
+        let failed = |code: i32, why: String| Reply {
+            code,
+            stdout: String::new(),
+            stderr: why,
+        };
+        let Ok(mut child) = Command::new("gh")
+            .args(args)
+            .current_dir(self.cwd)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+        else {
+            return failed(127, "gh could not start".to_owned());
+        };
+        let out = drain(child.stdout.take());
+        let err = drain(child.stderr.take());
+        let status = ob_spawn::wait_within(&mut child, LIMIT);
+        let (stdout, stderr) = (
+            out.join().unwrap_or_default(),
+            err.join().unwrap_or_default(),
+        );
+
+        match status {
+            Some(done) => Reply {
+                code: done.code().unwrap_or(1),
+                stdout,
+                stderr,
+            },
+            None => failed(124, format!("gh timed out after {}s", LIMIT.as_secs())),
+        }
+    }
+}
+
+/// A reader thread for one pipe: its text, trimmed.
+fn drain<Output: std::io::Read + Send + 'static>(
+    pipe: Option<Output>,
+) -> std::thread::JoinHandle<String> {
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+
+        if let Some(mut pipe) = pipe {
+            drop(pipe.read_to_end(&mut buf));
+        }
+        js_trim(&String::from_utf8_lossy(&buf)).to_owned()
+    })
+}
+
+fn ok(reply: &Reply) -> bool {
+    reply.code == 0
+}
+
+/// `failure`: the first error line, else the first output line, else the exit code.
+fn failure(reply: &Reply) -> String {
+    let first = |text: &str| text.split('\n').next().unwrap_or_default().to_owned();
+    let line = first(&reply.stderr);
+
+    if !line.is_empty() {
+        return line;
+    }
+    let line = first(&reply.stdout);
+
+    if line.is_empty() {
+        format!("exit {}", reply.code)
+    } else {
+        line
+    }
+}
+
+const fn is_js_space(ch: char) -> bool {
+    matches!(
+        ch,
+        '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+                | '\u{feff}'
+    )
+}
+
+/// `parseRef`: `owner/name#n` as its parts. A number past 15 digits is not read (JavaScript would round it).
+fn parse_ref(text: &str) -> Option<(&str, u64)> {
+    let (repo, digits) = text.split_once('#')?;
+    let (owner, name) = repo.split_once('/')?;
+    let plain =
+        |part: &str| !part.is_empty() && !part.contains('/') && !part.chars().any(is_js_space);
+
+    if !plain(owner)
+        || !plain(name)
+        || digits.is_empty()
+        || digits.len() > 15
+        || !digits.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return None;
+    }
+
+    digits.parse().ok().map(|number| (repo, number))
+}
+
+/// `METHOD_REFUSED`: the text says a merge method is not allowed or disabled.
+fn method_refused(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+
+    if lower.contains("not allowed") {
+        return true;
+    }
+
+    lower
+        .split(['\n', '\r', '\u{2028}', '\u{2029}'])
+        .any(|line| {
+            ["merge commit", "squash", "rebase"]
+                .iter()
+                .filter_map(|word| line.find(word).map(|at| at + word.len()))
+                .min()
+                .and_then(|end| line.get(end..))
+                .is_some_and(|rest| rest.contains("disabled"))
+        })
+}
+
+fn truthy(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(flag)) => *flag,
+        Some(Value::Number(count)) => count.as_f64().is_some_and(|num| num != 0.0),
+        Some(Value::String(text)) => !text.is_empty(),
+        Some(_) => true,
+    }
+}
+
+/// `flagFrom` over `mergeFlag`: the first method the repo allows.
+fn merge_flag(settings: Option<String>) -> Option<&'static str> {
+    let parsed: Value = serde_json::from_str(&settings?).ok()?;
+    let Value::Object(allowed) = parsed else {
+        return None;
+    };
+
+    [
+        ("squashMergeAllowed", "--squash"),
+        ("mergeCommitAllowed", "--merge"),
+        ("rebaseMergeAllowed", "--rebase"),
+    ]
+    .into_iter()
+    .find(|(key, _)| truthy(allowed.get(*key)))
+    .map(|(_, flag)| flag)
+}
+
+struct Target<'run> {
+    repo: &'run str,
+    number: u64,
+    head: Option<&'run str>,
+}
+
+struct Act<'run> {
+    gh: &'run dyn Gh,
+    values: Values,
+    now_ms: i64,
+}
+
+impl Act<'_> {
+    fn pr(&self, target: &Target<'_>, args: &[&str]) -> Reply {
+        let mut words: Vec<String> = vec!["pr".to_owned()];
+
+        words.extend(args.iter().map(|word| (*word).to_owned()));
+        words.extend(["-R".to_owned(), target.repo.to_owned()]);
+        self.gh.run(&words)
+    }
+
+    /// `mergeCall`: `gh pr merge` with the method the repo allows; the first error line, none on success.
+    fn merge_call(&self, target: &Target<'_>, extra: &[&str]) -> Option<String> {
+        let key = format!("gh:repo:{}:merge-settings", target.repo);
+        let read = || {
+            let info = self.gh.run(&[
+                "repo".to_owned(),
+                "view".to_owned(),
+                target.repo.to_owned(),
+                "--json".to_owned(),
+                "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed".to_owned(),
+            ]);
+
+            ok(&info).then_some(info.stdout)
+        };
+        let flag = merge_flag(self.values.cached(&key, SETTINGS_TTL_MS, self.now_ms, read));
+        let Some(flag) = flag else {
+            return Some("could not tell which merge method the repo allows".to_owned());
+        };
+        let number = target.number.to_string();
+        let merge = |method: &str| {
+            let mut args = vec!["merge", number.as_str(), method];
+
+            if let Some(head) = target.head {
+                args.extend(["--match-head-commit", head]);
+            }
+            args.extend(extra);
+            self.pr(target, &args)
+        };
+        let mut reply = merge(flag);
+
+        if !ok(&reply) && method_refused(&format!("{}{}", reply.stderr, reply.stdout)) {
+            let fresh = merge_flag(self.values.cached(&key, 0, self.now_ms, read));
+
+            if let Some(other) = fresh.filter(|other| *other != flag) {
+                reply = merge(other);
+            }
+        }
+
+        (!ok(&reply)).then(|| failure(&reply))
+    }
+
+    fn merge(&self, target: &Target<'_>) -> String {
+        match self.merge_call(target, &[]) {
+            None => format!("merged PR #{}", target.number),
+            Some(why) => format!("PR #{}: {why}", target.number),
+        }
+    }
+
+    fn auto(&self, target: &Target<'_>, on: bool) -> String {
+        let number = target.number;
+
+        if on {
+            return match self.merge_call(target, &["--auto"]) {
+                None => format!("PR #{number}: auto-merge on"),
+                Some(why) => format!("PR #{number}: {why}"),
+            };
+        }
+        let reply = self.pr(target, &["merge", &number.to_string(), "--disable-auto"]);
+
+        if ok(&reply) {
+            format!("PR #{number}: auto-merge off")
+        } else {
+            format!("PR #{number}: {}", failure(&reply))
+        }
+    }
+
+    fn ready(&self, target: &Target<'_>) -> String {
+        let number = target.number;
+        let reply = self.pr(target, &["ready", &number.to_string()]);
+
+        if ok(&reply) {
+            format!("PR #{number} ready for review")
+        } else {
+            format!("PR #{number}: {}", failure(&reply))
+        }
+    }
+
+    fn update(&self, target: &Target<'_>) -> String {
+        let number = target.number;
+        let reply = self.pr(target, &["update-branch", &number.to_string()]);
+
+        if ok(&reply) {
+            format!("PR #{number}: branch updated")
+        } else {
+            format!("PR #{number}: {}", failure(&reply))
+        }
+    }
+
+    fn rerun(&self, target: &Target<'_>, sha: &str) -> String {
+        let number = target.number;
+        let list = self.gh.run(&[
+            "run".to_owned(),
+            "list".to_owned(),
+            "-R".to_owned(),
+            target.repo.to_owned(),
+            "--commit".to_owned(),
+            sha.to_owned(),
+            "--json".to_owned(),
+            "databaseId,conclusion".to_owned(),
+            "--limit".to_owned(),
+            "30".to_owned(),
+        ]);
+
+        if !ok(&list) {
+            return format!("PR #{number}: {}", failure(&list));
+        }
+        let Some(ids) = run_ids(&list.stdout) else {
+            return format!("PR #{number}: could not read the workflow runs");
+        };
+
+        if ids.is_empty() {
+            return format!("PR #{number}: no failed workflow run to rerun");
+        }
+
+        for id in &ids {
+            let reply = self.gh.run(&[
+                "run".to_owned(),
+                "rerun".to_owned(),
+                id.clone(),
+                "--failed".to_owned(),
+                "-R".to_owned(),
+                target.repo.to_owned(),
+            ]);
+
+            if !ok(&reply) {
+                return format!("PR #{number}: {}", failure(&reply));
+            }
+        }
+
+        let count = ids.len();
+
+        format!(
+            "PR #{number}: rerunning {count} failed run{}",
+            if count == 1 { "" } else { "s" }
+        )
+    }
+}
+
+/// The ids of the failed workflow runs in `gh run list`'s reply; none when it is not a list of objects.
+fn run_ids(text: &str) -> Option<Vec<String>> {
+    let Value::Array(runs) = serde_json::from_str::<Value>(text).ok()? else {
+        return None;
+    };
+    let mut ids = Vec::new();
+
+    for item in &runs {
+        if item.is_null() {
+            return None;
+        }
+        let failed = matches!(
+            item.get("conclusion").and_then(Value::as_str),
+            Some("failure" | "timed_out" | "startup_failure")
+        );
+
+        if let (true, Some(id)) = (failed, item.get("databaseId")) {
+            ids.push(match id {
+                Value::Number(count) => count.to_string(),
+                Value::String(text) => text.clone(),
+                Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => id.to_string(),
+            });
+        }
+    }
+
+    Some(ids)
+}
+
+fn digits_then(text: &str) -> Option<&str> {
+    let end = text
+        .find(|ch: char| !ch.is_ascii_digit())
+        .unwrap_or(text.len());
+
+    (end > 0).then(|| text.get(end..)).flatten()
+}
+
+/// `actionSucceeded`: whether a message reports success.
+fn succeeded(message: &str) -> bool {
+    if message.starts_with("merged") {
+        return true;
+    }
+
+    if let Some(rest) = message.strip_prefix("PR #").and_then(digits_then) {
+        if let Some(tail) = rest.strip_prefix(' ') {
+            return tail.starts_with("ready for review") || tail.starts_with("back to draft");
+        }
+
+        if let Some(tail) = rest.strip_prefix(": ") {
+            return tail.starts_with("branch updated")
+                || tail.starts_with("auto-merge on")
+                || tail.starts_with("auto-merge off")
+                || tail
+                    .strip_prefix("rerunning ")
+                    .and_then(digits_then)
+                    .is_some();
+        }
+    }
+
+    digits_then(message).is_some_and(|rest| rest.starts_with(" PRs ready for review"))
+}
+
+/// `prs act`: `args` are the words after `act`.
+pub(crate) fn run(env: &Env, gh: &dyn Gh, args: &[&str], io: &mut Io<'_>) -> Exit {
+    let message = act(env, gh, args, io.now_ms);
+    let (code, line) = match message {
+        Ok(text) if succeeded(&text) => (0, text),
+        Ok(text) | Err(text) => (1, format!("overbridge: {text}")),
+    };
+
+    match writeln!(io.err, "{line}") {
+        Ok(()) | Err(_) => Exit::Code(code),
+    }
+}
+
+fn act(env: &Env, gh: &dyn Gh, args: &[&str], now_ms: u64) -> Result<String, String> {
+    let (Some(action), Some(reference)) = (args.first(), args.get(1)) else {
+        return Err(USAGE.to_owned());
+    };
+    let flag = args.get(2).copied();
+
+    if !ACTIONS.contains(action) || flag.is_some_and(|word| word != "--head") {
+        return Err(USAGE.to_owned());
+    }
+    let Some((repo, number)) = parse_ref(reference) else {
+        return Err(format!("not a PR reference: {reference}"));
+    };
+    let sha = args.get(3).copied().filter(|word| !word.is_empty());
+    let target = Target {
+        repo,
+        number,
+        head: sha,
+    };
+
+    if matches!(*action, "merge" | "auto") && sha.is_none() {
+        return Ok(format!("PR #{number}: no head commit known; refresh first"));
+    }
+    let run = Act {
+        gh,
+        values: Values::new(&env.meta()),
+        now_ms: i64::try_from(now_ms).unwrap_or(i64::MAX),
+    };
+
+    Ok(match *action {
+        "merge" => run.merge(&target),
+        "ready" => run.ready(&target),
+        "update" => run.update(&target),
+        "rerun" => match sha {
+            Some(head) => run.rerun(&target, head),
+            None => format!("PR #{number}: no head commit known; refresh first"),
+        },
+        "auto" => run.auto(&target, true),
+        _ => run.auto(&target, false),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    /// Replays the scripted replies in order and keeps the calls, like the fake `gh` the TypeScript run used.
+    struct Script {
+        replies: Vec<Reply>,
+        calls: RefCell<Vec<Vec<String>>>,
+    }
+
+    impl Gh for Script {
+        fn run(&self, args: &[String]) -> Reply {
+            let seen = self.calls.borrow().len();
+
+            self.calls.borrow_mut().push(args.to_vec());
+
+            self.replies.get(seen).cloned().unwrap_or_else(|| Reply {
+                code: 99,
+                stdout: String::new(),
+                stderr: "no reply scripted".to_owned(),
+            })
+        }
+    }
+
+    fn text(value: &Value, key: &str) -> String {
+        value.get(key).and_then(Value::as_str).unwrap().to_owned()
+    }
+
+    /// Every case in `tests/prs-act/cases.json`, whose expected part is what the TypeScript command did.
+    #[test]
+    fn says_and_calls_what_typescript_does() {
+        let file =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/prs-act/cases.json");
+        let cases: Vec<Value> =
+            serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        assert_eq!(cases.len(), 17);
+
+        for case in cases {
+            let name = text(&case, "name");
+            let args: Vec<String> = case["args"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|word| word.as_str().unwrap().to_owned())
+                .collect();
+            let words: Vec<&str> = args.iter().map(String::as_str).collect();
+            let replies = case["replies"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|reply| Reply {
+                    code: i32::try_from(reply["code"].as_i64().unwrap()).unwrap(),
+                    stdout: text(reply, "stdout"),
+                    stderr: text(reply, "stderr"),
+                })
+                .collect();
+            let script = Script {
+                replies,
+                calls: RefCell::new(Vec::new()),
+            };
+            let dir = tempfile::tempdir().unwrap();
+            let env = Env {
+                root: dir.path().to_path_buf(),
+                cwd: dir.path().to_path_buf(),
+                name: None,
+            };
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let exit = run(
+                &env,
+                &script,
+                &words,
+                &mut Io {
+                    now_ms: 1_700_000_000_000,
+                    out: &mut out,
+                    err: &mut err,
+                },
+            );
+            let want = &case["expected"];
+
+            assert_eq!(
+                exit,
+                Exit::Code(i32::try_from(want["exit"].as_i64().unwrap()).unwrap()),
+                "{name}"
+            );
+            assert_eq!(
+                String::from_utf8(err).unwrap(),
+                text(want, "stderr"),
+                "{name}"
+            );
+            assert_eq!(
+                String::from_utf8(out).unwrap(),
+                text(want, "stdout"),
+                "{name}"
+            );
+            let calls: Vec<Vec<String>> = want["calls"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|call| {
+                    call.as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|word| word.as_str().unwrap().to_owned())
+                        .collect()
+                })
+                .collect();
+
+            assert_eq!(script.calls.into_inner(), calls, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_refused_method_is_read_the_way_the_regex_does() {
+        for (text, want) in [
+            ("Merge commits are not allowed", true),
+            ("Squash merges are disabled for this repo", true),
+            ("rebase\nis disabled", false),
+            ("disabled squash", false),
+            ("checks are failing", false),
+        ] {
+            assert_eq!(method_refused(text), want, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_reference_is_owner_name_hash_number() {
+        assert_eq!(parse_ref("a/b#007"), Some(("a/b", 7)));
+        assert_eq!(parse_ref("a/b/c#1"), None);
+        assert_eq!(parse_ref("a b/c#1"), None);
+        assert_eq!(parse_ref("a/b#1x"), None);
+        assert_eq!(parse_ref("a/b#"), None);
+    }
+}
