@@ -261,7 +261,7 @@ fn help_and_native_tools_print_what_typescript_prints() {
 #[case::unknown_subcommand(&["native-tools", "nope"])]
 fn native_tools_usage_errors_fail_with_the_usage(#[case] args: &[&str]) {
     assert_eq!(
-        native(&env("root", None), args),
+        native(&env("root", None).unwrap(), args),
         Outcome::Failed(
             "usage: overbridge native-tools ls|md|json\n       overbridge native-tools coverage [--hours n]"
                 .to_owned()
