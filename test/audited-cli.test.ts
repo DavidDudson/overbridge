@@ -62,6 +62,7 @@ beforeAll(() => {
     if (rootBefore === undefined) delete process.env.OVERBRIDGE_ROOT;
     else process.env.OVERBRIDGE_ROOT = rootBefore;
   }
+
   expect(ob(["new", "u1", "-r", "app"]).code).toBe(0);
   expect(ob(["new", "u2", "-r", "app"]).code).toBe(0);
 });

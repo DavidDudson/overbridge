@@ -112,7 +112,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["diff", "focus", rest @ ..] => diff::run(env, rest),
         ["widths", rest @ ..] => widths::run(&|name| std::env::var(name).ok(), rest),
         ["app", rest @ ..] => app::run(env, &app::System, rest, io),
-        ["whoami"] => whoami::run(env, io),
+        ["whoami", ..] => whoami::run(env, io),
         ["silence", rest @ ..] => silence::run(env, server, rest, io),
         ["init", rest @ ..] => registry::init(env, rest, io),
         ["repo", "add", rest @ ..] => registry::repo_add(env, rest, io),
@@ -166,12 +166,13 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence, init, repo, scratch-tree and pr are served in Rust only, so they never fall back
+        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence, whoami, init, repo, scratch-tree and pr are served in Rust only, so they never fall back
         for route in ROUTES.iter().filter(|result| {
             ![
                 "prereqs",
                 "silence",
                 "widths",
+                "whoami",
                 "init",
                 "repo",
                 "scratch-tree",

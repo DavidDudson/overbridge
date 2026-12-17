@@ -40,7 +40,7 @@ import { PrAction } from "./pr-stage";
 import { loadClassOf, readWorklist, refreshWorklist, showWorklist, worklistPane } from "./worklist-run";
 import { currentWorkspace, metaDir } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
-import { errorMessage, exec, log, OverbridgeError } from "./util";
+import { errorMessage, exec, fail, log, OverbridgeError } from "./util";
 
 const RELAUNCH_USAGE = "usage: overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [-- agent args]";
 
@@ -859,9 +859,6 @@ async function runCommand(argv: string[]): Promise<number> {
       break;
     }
 
-    case "whoami":
-      cmd.whoami();
-      break;
     case "prereqs": {
       const problems = requiredSkillProblems();
 
@@ -1324,6 +1321,21 @@ async function runCommand(argv: string[]): Promise<number> {
       }
 
       return cmd.check(positionals[0], rest.slice(cut + 1), values.ws, timeoutSeconds, !!values.force, undefined, !!values.fresh, view);
+    }
+
+    case "whoami": {
+      const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
+
+      // ob serves it; the marker keeps ob's own fallback to this CLI (no resolvable root) from forwarding back
+      if (!bin || process.env.OVERBRIDGE_WHOAMI_FWD) {
+        console.log(currentWorkspace() ?? fail("not inside a workspace"));
+
+        return 0;
+      }
+
+      const child = Bun.spawn({ cmd: [bin, "whoami", ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout: 10_000, env: { ...process.env, OVERBRIDGE_WHOAMI_FWD: "1" } });
+
+      return await child.exited;
     }
 
     case "mcp": {
