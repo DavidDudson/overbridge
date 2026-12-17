@@ -28,7 +28,7 @@ impl Refusal {
     }
 }
 
-/// The `pr checks` command line: the repo, `--pr` and `--ws`.
+/// The command line of a `pr <sub>` command: the repo, `--pr`, `--ws` and the switches it takes.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Flags {
     pub(crate) repo: Option<String>,

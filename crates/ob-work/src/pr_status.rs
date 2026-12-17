@@ -1,5 +1,5 @@
 //! `overbridge pr status [<repo>] [--pr n] [--ws name] [--fresh]`: one compact JSON line, decided from the bundle `pr context` holds
-//! (port of `src/pr-status-cmd.ts`). It always exits 0: a failure is data, as in `skill begin`.
+//! It always exits 0: a failure is data, as in `skill begin`.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -325,7 +325,7 @@ mod tests {
     #[case("plain-stale-fresh")]
     #[case("unmeasured")]
     #[case("context-failure")]
-    fn a_status_prints_as_typescript_prints_it(#[case] name: &str) {
+    fn a_status_renders_to_its_golden_line(#[case] name: &str) {
         let input: Value = serde_json::from_str(&golden(&format!("pr-status-{name}.input.json")))
             .unwrap_or_default();
         let field = |key: &str| input.get(key).cloned().unwrap_or_default();
@@ -410,6 +410,20 @@ mod tests {
             found.map(|regex| (regex.is_match("LINT"), regex.is_match("unit test"), regex.is_match("build"))),
             Some((true, true, false))
         );
+    }
+
+    #[rstest]
+    #[case("['^lint$']", Some(true))]
+    #[case("['(']", None)]
+    fn gates_come_from_the_root_config(#[case] gates: &str, #[case] matched: Option<bool>) {
+        let dir = tempfile::tempdir().unwrap_or_else(|error| panic!("{error}"));
+        std::fs::write(dir.path().join("config.yml"), format!("defaults:\n  ci:\n    gates: {gates}\n")).unwrap_or_default();
+        let env = Env { root: dir.path().to_path_buf(), cwd: dir.path().to_path_buf(), name: None };
+        let target = Target { slug: "o/app".to_owned(), pr: 1, dir: dir.path().to_path_buf(), head: None };
+
+        let found = gates_of(&env, &target).ok().flatten();
+
+        assert_eq!(found.map(|regex| regex.is_match("LINT")), matched);
     }
 
     #[rstest]

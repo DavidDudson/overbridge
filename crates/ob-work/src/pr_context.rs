@@ -1,5 +1,4 @@
-//! `overbridge pr context [<repo>] [--pr <n>] [--ws <name>] [--fresh] [--full] [--json]`: the PR's context bundle, read-only (port of
-//! `src/pr-context-cmd.ts`, `viewOf` and `renderContext` of `src/pr-context.ts` and the client of `src/pr-context-run.ts`).
+//! `overbridge pr context [<repo>] [--pr <n>] [--ws <name>] [--fresh] [--full] [--json]`: the PR's context bundle, read-only.
 //!
 //! The server's bundle and rate-limit gate answer when it is up (`GET /pr-context`); otherwise this process reads GitHub through a
 //! throwaway item store. The files under `<meta>/pr-context` are shared, so what it builds the server serves next.
@@ -115,7 +114,7 @@ struct FailingView {
     log_error: Option<String>,
 }
 
-/// What `pr context --json` prints, keys in the order TypeScript wrote them.
+/// What `pr context --json` prints, keys in the order the recorded output has them.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct View {
@@ -642,7 +641,7 @@ mod tests {
         .unwrap_or_default()
     }
 
-    /// The bundle and options TypeScript rendered for the case.
+    /// The recorded bundle and options for the case.
     fn case(name: &str) -> (PrContext, RenderOptions) {
         let bundle = serde_json::from_str(&golden(&format!("pr-context-{name}.bundle.json")))
             .unwrap_or_else(|error| panic!("{name}: {error}"));
@@ -665,7 +664,7 @@ mod tests {
     #[case("rich-note")]
     #[case("plain")]
     #[case("unmeasured")]
-    fn a_bundle_prints_as_typescript_prints_it(#[case] name: &str) {
+    fn a_bundle_renders_to_its_golden_text_and_json(#[case] name: &str) {
         let (bundle, options) = case(name);
 
         assert_eq!(
