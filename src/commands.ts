@@ -1718,7 +1718,7 @@ export function table(header: string[], rows: string[][]) {
  * The file a `config` command targets (the arg, else the git root of the cwd) and the repo it belongs to,
  * which picks the root config's `repos.<name>` layer.
  */
-export function configTarget(arg?: string): { file: string; repo?: string } {
+function configTarget(arg?: string): { file: string; repo?: string } {
   const given = resolve(arg ?? (run(["git", "rev-parse", "--show-toplevel"]).stdout || process.cwd()));
   const isFile = existsSync(given) && statSync(given).isFile();
   const file = isFile ? given : configPath(given);
