@@ -13,7 +13,6 @@ ob-history-native = 2
 ob-hook = 6
 ob-mcp = 3
 ob-proto = 5
-ob-pty = 3
 ob-shellview = 1
 ob-turn = 7
 ob-units = 2          # Ratio::of: the one audited u64 to f64 cast
