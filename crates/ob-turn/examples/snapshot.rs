@@ -71,9 +71,18 @@ fn main() -> Result<(), String> {
     };
     let sample = |name| format!("no runs: {name}");
     let rows = [
-        ("git cli", time(runs, || cli(dir)).ok_or_else(|| sample("git cli"))?),
-        ("rust head", time(runs, || worktree_tree(dir, &head)).ok_or_else(|| sample("rust head"))?),
-        ("rust index", time(runs, || worktree_tree(dir, &index)).ok_or_else(|| sample("rust index"))?),
+        (
+            "git cli",
+            time(runs, || cli(dir)).ok_or_else(|| sample("git cli"))?,
+        ),
+        (
+            "rust head",
+            time(runs, || worktree_tree(dir, &head)).ok_or_else(|| sample("rust head"))?,
+        ),
+        (
+            "rust index",
+            time(runs, || worktree_tree(dir, &index)).ok_or_else(|| sample("rust index"))?,
+        ),
     ];
     let mut out = std::io::stdout().lock();
 
@@ -86,7 +95,11 @@ fn main() -> Result<(), String> {
         .map_err(|err| err.to_string())?;
     }
 
-    let [(_, (base, _, cli_tree)), (_, (head_ms, _, head_tree)), (_, (index_ms, _, index_tree))] = rows;
+    let [
+        (_, (base, _, cli_tree)),
+        (_, (head_ms, _, head_tree)),
+        (_, (index_ms, _, index_tree)),
+    ] = rows;
 
     writeln!(
         out,

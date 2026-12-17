@@ -37,9 +37,10 @@ fn want(file: &str) -> Fallible<Outcome> {
 fn want_rooted(file: &str, env: &Env) -> Fallible<Outcome> {
     let text = std::fs::read_to_string(golden().join(file))?;
 
-    Ok(Outcome::Done(
-        text.replace("@ROOT@", env.root.to_str().ok_or("a UTF-8 root")?),
-    ))
+    Ok(Outcome::Done(text.replace(
+        "@ROOT@",
+        env.root.to_str().ok_or("a UTF-8 root")?,
+    )))
 }
 
 /// The golden cases over the `root` fixture: the arguments and the file holding what TypeScript prints.
@@ -90,7 +91,11 @@ fn worklist_show_prints_what_typescript_prints() {
 #[test]
 fn root_commands_print_what_typescript_prints() {
     for (args, file) in ROOT_CASES {
-        assert_eq!(native(&env("root", None).unwrap(), args), want(file).unwrap(), "{args:?}");
+        assert_eq!(
+            native(&env("root", None).unwrap(), args),
+            want(file).unwrap(),
+            "{args:?}"
+        );
     }
 }
 
@@ -112,7 +117,11 @@ fn ext_prints_what_typescript_prints() {
     let env = env("ext-root", None).unwrap();
 
     for (args, file) in EXT_CASES {
-        assert_eq!(native(&env, args), want_rooted(file, &env).unwrap(), "{args:?}");
+        assert_eq!(
+            native(&env, args),
+            want_rooted(file, &env).unwrap(),
+            "{args:?}"
+        );
     }
 }
 
@@ -206,7 +215,11 @@ fn logs_print_what_typescript_prints() {
     for (root, args, file) in LOGS_CASES {
         let env = env(root, None).unwrap();
 
-        assert_eq!(native(&env, args), want_rooted(file, &env).unwrap(), "{args:?}");
+        assert_eq!(
+            native(&env, args),
+            want_rooted(file, &env).unwrap(),
+            "{args:?}"
+        );
     }
 }
 

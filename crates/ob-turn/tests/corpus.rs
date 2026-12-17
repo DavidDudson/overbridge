@@ -98,7 +98,11 @@ fn titles_match_typescript() {
 
 #[test]
 fn ring_files_match_typescript() {
-    for (idx, case) in section(&corpus().unwrap(), "ringFiles").unwrap().iter().enumerate() {
+    for (idx, case) in section(&corpus().unwrap(), "ringFiles")
+        .unwrap()
+        .iter()
+        .enumerate()
+    {
         let meta = tempfile::tempdir().unwrap();
         fs::create_dir_all(meta.path().join("turn")).unwrap();
         fs::write(

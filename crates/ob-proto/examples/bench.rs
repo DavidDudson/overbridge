@@ -20,8 +20,7 @@ const ROUNDS: u32 = 200;
 fn main() -> Result<(), Box<dyn Error>> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../proto/fixtures/state/full.json");
-    let full: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(root)?)?;
+    let full: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(root)?)?;
     let mut state = full;
     let workspaces = state
         .get_mut("workspaces")

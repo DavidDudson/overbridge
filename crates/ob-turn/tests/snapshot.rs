@@ -175,7 +175,11 @@ fn a_repo_with_no_commit_still_has_a_tree() {
     for seed in [Seed::Head, Seed::Index] {
         let tree = worktree_tree(dir.path(), &options(seed)).expect("a tree");
 
-        assert_eq!(names(dir.path(), &tree).unwrap(), ["a.txt"], "files for {seed:?}");
+        assert_eq!(
+            names(dir.path(), &tree).unwrap(),
+            ["a.txt"],
+            "files for {seed:?}"
+        );
     }
 }
 
@@ -239,7 +243,8 @@ fn a_turn_is_snapshotted_then_closed_with_its_files_and_diff() {
         &ws_dir.join("app"),
         "edit.txt",
         "one\ntwo\nthree\nfour\nfive\n",
-    ).unwrap();
+    )
+    .unwrap();
     put(&ws_dir.join("app"), "extra.txt", "a\nb\n").unwrap();
     close_turn(&meta, &ws_dir, "w", &opts).unwrap();
 
@@ -278,7 +283,9 @@ fn a_turn_is_snapshotted_then_closed_with_its_files_and_diff() {
                 target,
                 "--"
             ]
-        ).unwrap() + "\n",
+        )
+        .unwrap()
+            + "\n",
         "cached raw diff"
     );
 

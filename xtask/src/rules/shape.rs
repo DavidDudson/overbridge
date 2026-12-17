@@ -48,7 +48,7 @@ pub fn deref_newtype(files: &[SourceFile]) -> Vec<Violation> {
                 && !self.0.allowed(DEREF_NEWTYPE, line_of(i))
             {
                 self.2.push(Violation::new(
-                    &self.0.path,
+                    self.0.path(),
                     line_of(i),
                     DEREF_NEWTYPE,
                     format!("{name} is a newtype; replace {tr} with AsRef or a named accessor"),
@@ -58,12 +58,12 @@ pub fn deref_newtype(files: &[SourceFile]) -> Vec<Violation> {
     }
     let mut newtypes = Newtypes(BTreeSet::new());
     for file in files {
-        newtypes.visit_file(&file.ast);
+        newtypes.visit_file(file.ast());
     }
     let mut out = Vec::new();
     for file in files {
         let mut finder = Finder(file, &newtypes.0, Vec::new());
-        finder.visit_file(&file.ast);
+        finder.visit_file(file.ast());
         out.append(&mut finder.2);
     }
     out
@@ -91,7 +91,7 @@ pub fn mut_self(file: &SourceFile) -> Vec<Violation> {
                     || matches!(&*receiver.ty, Type::Reference(reference) if receiver.colon_token.is_some() && reference.mutability.is_some());
                 if by_mut_ref && !self.0.allowed(MUT_SELF, line_of(method)) {
                     self.1.push(Violation::new(
-                        &self.0.path,
+                        self.0.path(),
                         line_of(&method.sig.ident),
                         MUT_SELF,
                         format!(
@@ -104,7 +104,7 @@ pub fn mut_self(file: &SourceFile) -> Vec<Violation> {
         }
     }
     let mut finder = Finder(file, Vec::new());
-    finder.visit_file(&file.ast);
+    finder.visit_file(file.ast());
     finder.1
 }
 
@@ -120,7 +120,7 @@ pub fn dyn_in_core(file: &SourceFile) -> Vec<Violation> {
         fn visit_type_trait_object(&mut self, object: &'ast TypeTraitObject) {
             if object.dyn_token.is_some() && !self.0.allowed(DYN_IN_CORE, line_of(object)) {
                 self.1.push(Violation::new(
-                    &self.0.path,
+                    self.0.path(),
                     line_of(object),
                     DYN_IN_CORE,
                     "dyn in a core crate; use a generic parameter",
@@ -130,7 +130,7 @@ pub fn dyn_in_core(file: &SourceFile) -> Vec<Violation> {
         }
     }
     let mut finder = Finder(file, Vec::new());
-    finder.visit_file(&file.ast);
+    finder.visit_file(file.ast());
     finder.1
 }
 
@@ -159,7 +159,7 @@ pub fn trait_sizes(files: &[SourceFile], krate: &str) -> BTreeMap<String, usize>
     }
     let mut finder = Finder(krate, BTreeMap::new());
     for file in files {
-        finder.visit_file(&file.ast);
+        finder.visit_file(file.ast());
     }
     finder.1
 }
@@ -212,7 +212,7 @@ pub fn trait_size(
                 .unwrap_or(MAX_REQUIRED_METHODS);
             if required > max && !self.0.allowed(TRAIT_SIZE, line_of(item)) {
                 self.3.push(Violation::new(
-                    &self.0.path,
+                    self.0.path(),
                     line_of(&item.ident),
                     TRAIT_SIZE,
                     format!(
@@ -224,6 +224,6 @@ pub fn trait_size(
         }
     }
     let mut finder = Finder(file, krate, limits, Vec::new());
-    finder.visit_file(&file.ast);
+    finder.visit_file(file.ast());
     finder.3
 }
