@@ -6,6 +6,7 @@
 pub mod command;
 pub mod estimate;
 pub mod gate;
+mod num;
 pub mod pass;
 pub mod run;
 pub mod scope;
