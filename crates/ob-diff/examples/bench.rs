@@ -2,9 +2,7 @@
 //! `bun crates/ob-diff/examples/bench.ts diff.txt` writes the diff and times the TypeScript original, then
 //! `cargo run --release -p ob-diff --example bench -- diff.txt` times this crate on the same bytes.
 
-#![allow(clippy::print_stdout, reason = "a bench reports on stdout")]
-#![allow(clippy::indexing_slicing, reason = "sorted sample of a fixed size")]
-
+use std::io::Write as _;
 use std::time::Instant;
 
 use ob_diff::{FocusOptions, analyze, parse_diff};
@@ -28,12 +26,15 @@ fn main() -> Result<(), String> {
         .map_err(|entry: ob_diff::DiffError| entry.to_string())?;
 
     times.sort_by(f64::total_cmp);
-    let (p50, p95) = (times[RUNS / 2], times[RUNS * 95 / 100]);
+    let at = |idx: usize| times.get(idx).copied().ok_or("no timings");
+    let (p50, p95) = (at(RUNS / 2)?, at(RUNS * 95 / 100)?);
 
-    println!(
+    writeln!(
+        std::io::stdout(),
         "rust lines={} p50_ms={p50:.3} p95_ms={p95:.3} budget_ms={BUDGET_MS}",
         text.lines().count()
-    );
+    )
+    .map_err(|err| err.to_string())?;
     assert!(
         p50 < BUDGET_MS,
         "parse + analysis p50 {p50:.3} ms is over the {BUDGET_MS} ms budget"
