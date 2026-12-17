@@ -446,7 +446,7 @@ impl WatchRepos for Port<'_> {
     }
     fn holder(&self, repo: &str, branch: &str, pr: u64) -> Result<Option<String>, String> {
         let root = self.run.meta.parent().ok_or("the meta dir has no parent")?;
-        holder(root, &self.state(), repo, branch, Some(pr))
+        holder(root, &self.state(), repo, branch, Some(pr)).map_err(|error| error.to_string())
     }
 }
 
