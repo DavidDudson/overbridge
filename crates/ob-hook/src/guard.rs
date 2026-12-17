@@ -146,20 +146,27 @@ fn payload(raw: &str, agent: Agent) -> Option<Value> {
     }
 }
 
+/// What one guard run is asked: the payload from stdin, `--record`, and the build's version.
+#[derive(Debug, Clone, Copy)]
+pub struct GuardCall<'a> {
+    pub raw: &'a str,
+    pub record: bool,
+    pub version: &'a str,
+}
+
 /// Decide, record and answer one `PreToolUse` call. `raw` is the payload from stdin; `record` is `--record` (agy's guard always records: it takes one decision per hook entry).
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the process boundary, environment and clock are injected one by one"
-)]
 pub fn run_guard(
     env: &Env,
-    raw: &str,
-    record: bool,
+    call: &GuardCall<'_>,
     vars: &dyn Vars,
-    version: &str,
     ports: &Ports<'_>,
     timer: &mut Timer,
 ) -> Outcome {
+    let GuardCall {
+        raw,
+        record,
+        version,
+    } = *call;
     let agent = env.agent;
     let Some(mut value) = payload(raw, agent) else {
         return blocked(

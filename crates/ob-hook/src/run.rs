@@ -264,19 +264,16 @@ fn advice(env: &Env, meta: &Path, ws: &str, event: &str, input: &Value, now: u64
     reply
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the process boundary, environment and clock are injected one by one"
-)]
 fn bookkeeping(
     env: &Env,
-    meta: &Path,
     ws: &str,
     event: &str,
     input: &Value,
     ports: &Ports<'_>,
     timer: &mut Timer,
 ) {
+    let meta_dir = env.meta();
+    let meta = meta_dir.as_path();
     let tool = str_field(input, "tool_name");
     let tool_input = input.get("tool_input").unwrap_or(&Value::Null);
     let command = str_field(tool_input, "command");
@@ -429,14 +426,14 @@ fn state(
             ws,
             next,
             now,
-            (next == State::End)
-                .then(|| str_field(input, "reason"))
-                .flatten(),
-            tool.as_deref(),
             &Activity {
                 goal: goal.as_ref(),
                 action: action.as_ref(),
                 bg: &bg,
+                end_reason: (next == State::End)
+                    .then(|| str_field(input, "reason"))
+                    .flatten(),
+                tool: tool.as_deref(),
             },
         ));
     });
@@ -477,8 +474,6 @@ fn stop_block(
         ws,
         State::Busy,
         now,
-        None,
-        None,
         &Activity::default(),
     ));
 
@@ -510,7 +505,7 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
     }
 
     timer.run("history", || history(env, &meta, ws, event, input, now));
-    bookkeeping(env, &meta, ws, event, input, ports, timer);
+    bookkeeping(env, ws, event, input, ports, timer);
 
     let reply = advice(env, &meta, ws, event, input, now);
 
