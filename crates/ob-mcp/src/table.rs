@@ -1,5 +1,5 @@
-//! The tool table: every row of `src/native-tools.ts` with the failure hints and example values, frozen into `proto/mcp-tools.json`
-//! (hand-edited since; `src/native-tools.ts` no longer regenerates it) and embedded here, so the two servers list the same tools.
+//! The tool table: every row of the removed `src/native-tools.ts` with the failure hints and example values, frozen into `proto/mcp-tools.json`
+//! (hand-edited since) and embedded here, so the two servers list the same tools.
 
 use std::collections::HashMap;
 

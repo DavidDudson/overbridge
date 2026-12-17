@@ -4,14 +4,15 @@
 //! TypeScript derives more from than this reads (an odd file shape, a record it labels, a name whose sort order is
 //! not known here) is "cannot": the output of a native answer is the output TypeScript prints, byte for byte.
 
+pub mod bun_hash;
 pub mod config_get;
 pub mod env;
 pub mod ext;
 pub mod git;
 pub mod help;
-pub mod js_text;
+mod js_text;
 pub mod logs;
-mod native_tools;
+pub mod native_tools;
 pub mod natural;
 pub mod prlist_refresh;
 pub mod prlist_rows;
@@ -36,8 +37,6 @@ pub use git::{Git, GitCli};
 pub const PORTED: &[&[&str]] = &[
     &["status"],
     &["config", "get"],
-    &["repo", "ls"],
-    &["repo", "list"],
     &["ext"],
     &["worklist", "show"],
     &["logs"],
@@ -56,6 +55,8 @@ pub enum Outcome {
     Done(String),
     /// Not answered natively: run the TypeScript CLI with the same arguments.
     Fallback,
+    /// The command failed: print `overbridge: <message>` to stderr and exit 1.
+    Failed(String),
 }
 
 /// Run `args` (the words after the program name).
@@ -73,7 +74,9 @@ pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
         ["help" | "-h" | "--help"] | [] => {
             Some(help::text(&std::env::var("PATH").unwrap_or_default()))
         }
-        ["native-tools", rest @ ..] => native_tools::run(rest),
+        ["native-tools", rest @ ..] => {
+            return native_tools::run(rest).map_or_else(Outcome::Failed, Outcome::Done);
+        }
         _ => None,
     };
 

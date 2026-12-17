@@ -2,6 +2,7 @@
 //! tick that the daemon fires every `export::TICK`. Each export is an `ob stats export` child, the native command; this
 //! only schedules it, as `src/server.ts` does.
 
+use crate::pass::PassError;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -17,7 +18,7 @@ use crate::pass::{PassName, owns};
 use crate::ticker::BusyGuard;
 
 /// How long one export may run before it is killed; the TS server's worker limit.
-pub const CHILD_LIMIT: Duration = Duration::from_secs(120);
+pub(crate) const CHILD_LIMIT: Duration = Duration::from_secs(120);
 
 /// The environment variable naming the `ob` binary that runs the export.
 const OB_VAR: &str = "OVERBRIDGE_OB";
@@ -45,7 +46,7 @@ pub fn enabled(root: &Path) -> bool {
 
 /// The lines `stats export` reports on stderr (`wrote <n> lines to <path>`).
 #[must_use]
-pub fn lines_written(stderr: &str) -> Option<u64> {
+pub(crate) fn lines_written(stderr: &str) -> Option<u64> {
     stderr.lines().find_map(|line| {
         let (count, rest) = line.strip_prefix("wrote ")?.split_once(' ')?;
         rest.starts_with("lines to ").then(|| count.parse().ok())?
@@ -57,7 +58,7 @@ pub async fn run_command(
     program: &OsString,
     args: &[&str],
     limit: Duration,
-) -> Result<u64, String> {
+) -> Result<u64, PassError> {
     let child = tokio::process::Command::new(program)
         .args(args)
         .stdin(std::process::Stdio::null())
@@ -78,15 +79,14 @@ pub async fn run_command(
             .rev()
             .find(|line| !line.trim().is_empty())
             .map_or_else(|| format!("exited with {}", out.status), str::to_owned);
-        return Err(why);
+        return Err(why.into());
     }
-    lines_written(&stderr)
-        .ok_or_else(|| "stats export did not say how many lines it wrote".to_owned())
+    lines_written(&stderr).ok_or_else(|| "stats export did not say how many lines it wrote".into())
 }
 
 /// The newest mtime (epoch ms, rounded up) of the entries of `dir`; 0 when it is missing or empty.
 #[must_use]
-pub fn newest_mtime(dir: &Path) -> u64 {
+pub(crate) fn newest_mtime(dir: &Path) -> u64 {
     fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -131,7 +131,7 @@ impl Watch for SystemDeps {
 }
 
 impl Run for SystemDeps {
-    fn run(&mut self, mode: Mode) -> Result<u64, String> {
+    fn run(&mut self, mode: Mode) -> Result<u64, PassError> {
         let mut args = vec!["stats", "export"];
         args.extend_from_slice(mode.args());
         self.rt
@@ -239,7 +239,7 @@ mod tests {
     }
 
     /// Paused time makes the limit elapse the moment the runtime idles, which is what the timeout case wants and the others must not have.
-    fn sh(script: &str, limit: Duration, paused: bool) -> Result<u64, String> {
+    fn sh(script: &str, limit: Duration, paused: bool) -> Result<u64, PassError> {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .start_paused(paused)
@@ -250,12 +250,12 @@ mod tests {
 
     #[rstest]
     #[case::a_clean_export("echo 'wrote 9 lines to /x' >&2", Ok(9))]
-    #[case::the_last_stderr_line_is_the_reason("echo 'first' >&2; echo 'boom: no gh' >&2; exit 3", Err("boom: no gh".to_owned()))]
-    #[case::silent_failure("exit 4", Err("exited with exit status: 4".to_owned()))]
-    #[case::success_without_a_count("echo hello >&2", Err("stats export did not say how many lines it wrote".to_owned()))]
+    #[case::the_last_stderr_line_is_the_reason("echo 'first' >&2; echo 'boom: no gh' >&2; exit 3", Err("boom: no gh".into()))]
+    #[case::silent_failure("exit 4", Err("exited with exit status: 4".into()))]
+    #[case::success_without_a_count("echo hello >&2", Err("stats export did not say how many lines it wrote".into()))]
     fn a_child_is_judged_by_its_exit_and_stderr(
         #[case] script: &str,
-        #[case] want: Result<u64, String>,
+        #[case] want: Result<u64, PassError>,
     ) {
         assert_eq!(sh(script, CHILD_LIMIT, false), want);
     }
@@ -264,7 +264,7 @@ mod tests {
     fn a_child_over_the_limit_is_killed_and_reported() {
         assert_eq!(
             sh("sleep 600", CHILD_LIMIT, true),
-            Err("stats export timed out after 120 s".to_owned())
+            Err("stats export timed out after 120 s".into())
         );
     }
 
@@ -283,7 +283,8 @@ mod tests {
             .unwrap_err();
 
         assert!(
-            err.starts_with("could not start /nonexistent/overbridge: "),
+            err.to_string()
+                .starts_with("could not start /nonexistent/overbridge: "),
             "{err}"
         );
     }

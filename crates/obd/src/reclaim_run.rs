@@ -1,6 +1,7 @@
 //! The shell of the reclaim pass: real signals, renice, the detached SIGCONT watchdog, typing into the agent's pane,
 //! history and the state files. The decisions are in `reclaim`, `pressure` and `reclaim_pass`.
 
+use crate::pass::PassError;
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
@@ -158,7 +159,7 @@ pub fn iso(ms: f64) -> String {
 }
 
 /// The `reclaim` block of the root config.
-pub fn load_config(root: &Path) -> Result<ReclaimConfig, String> {
+pub fn load_config(root: &Path) -> Result<ReclaimConfig, PassError> {
     let layers =
         ob_config::load_root_layers(&root.join("config.yml")).map_err(|err| err.to_string())?;
     let block = layers
@@ -166,7 +167,7 @@ pub fn load_config(root: &Path) -> Result<ReclaimConfig, String> {
         .get("reclaim")
         .cloned()
         .ok_or_else(|| "config has no reclaim block".to_owned())?;
-    serde_json::from_value(block).map_err(|err| format!("reclaim config: {err}"))
+    serde_json::from_value(block).map_err(|err| PassError::from(format!("reclaim config: {err}")))
 }
 
 /// A workspace's priority class rank from the classes of the root config and its top cache.
@@ -278,14 +279,9 @@ pub struct Pass<'a> {
     pub dry_run: bool,
 }
 
-/// One reclaim pass, as the tick runs it.
-pub fn run(pass: &Pass<'_>) -> Result<(), String> {
-    run_reported(pass).map(|_report| ())
-}
-
 /// One reclaim pass: the per-workspace reclaimer, then the machine loop. `taken` is the tick's own usage sample; without
 /// it the shared process list is sampled here.
-pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, String> {
+pub fn run_reported(pass: &Pass<'_>) -> Result<RunReport, PassError> {
     let Pass {
         root,
         meta,

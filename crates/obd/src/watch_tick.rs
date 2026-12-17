@@ -6,6 +6,7 @@
 //! `State.watching` iterates by key here (`BTreeMap`), where TypeScript iterates in insertion order: when one workspace holds
 //! two entries with a trigger each, or more than `MAX_RESPAWNS_PER_TICK` entries need a workspace, which goes first can differ.
 
+use crate::pass::PassError;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gh::{PrContext, parse_utc};
@@ -155,11 +156,11 @@ pub trait WatchActs {
     /// Start removing `ws` as watched and idle; a refusal says why.
     fn remove(&mut self, ws: &str) -> Option<String>;
     /// Hand `prompt` to the entry's workspace: type it, reopen its agent, or recreate the workspace. Says what it did.
-    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, String>;
+    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, PassError>;
     /// Type `prompt` into the live agent of `ws`; never reopens a tab or recreates a workspace.
-    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), String>;
+    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), PassError>;
     /// Thaw an iceboxed workspace.
-    fn thaw(&mut self, ws: &str) -> Result<(), String>;
+    fn thaw(&mut self, ws: &str) -> Result<(), PassError>;
 }
 
 /// What one tick reads and does; tests fake every part.
@@ -812,7 +813,9 @@ impl<Param: WatchPort> Tick<'_, Param> {
                 outcome
             }
             Err(failure) => {
-                self.settle(key, &|elem| mark_failed(elem, &failure, &now_iso));
+                self.settle(key, &|elem| {
+                    mark_failed(elem, &failure.to_string(), &now_iso)
+                });
                 format!(
                     "failed: {failure}; retrying after {}m",
                     WATCH_RETRY_MS / 60_000

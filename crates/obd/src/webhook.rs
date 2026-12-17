@@ -11,8 +11,8 @@ use serde_json::{Number, Value};
 use sha2::Sha256;
 
 /// How long a delivery id is remembered, and how many are kept.
-pub const RING_TTL_MS: i64 = 60 * 60_000;
-pub const RING_MAX: usize = 1000;
+pub(crate) const RING_TTL_MS: i64 = 60 * 60_000;
+pub(crate) const RING_MAX: usize = 1000;
 
 /// A delivery that moved `repo`; no `numbers` means the event cannot say which PR (a push, a check suite on a fork).
 /// Serialized in the order `src/watch-hints.ts` writes it, since TS reads the same file.

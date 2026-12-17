@@ -23,11 +23,11 @@ use tokio::task::{JoinHandle, JoinSet};
 use crate::webhook::{Decide, DeliveryRing, Reply, WakeBatcher, WebhookHint, decide, precheck};
 
 /// How long a secret read by command is kept before the command runs again.
-pub const SECRET_TTL_MS: i64 = 5 * 60_000;
+pub(crate) const SECRET_TTL_MS: i64 = 5 * 60_000;
 /// The longest the secret command may run.
-pub const SECRET_COMMAND_MS: u64 = 10_000;
+pub(crate) const SECRET_COMMAND_MS: u64 = 10_000;
 /// How long a failed secret command is not run again, so unauthenticated requests cannot spawn it over and over.
-pub const SECRET_RETRY_MS: i64 = 30_000;
+pub(crate) const SECRET_RETRY_MS: i64 = 30_000;
 /// How long a peer may take to send its request line and headers, and then its body, before the connection is dropped.
 pub const READ_LIMIT: Duration = Duration::from_secs(10);
 /// Connections served at once; further ones wait in the kernel's backlog.

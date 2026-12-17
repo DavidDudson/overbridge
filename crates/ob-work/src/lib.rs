@@ -12,19 +12,23 @@ use std::io::Write;
 use ob_cli::Env;
 use ob_cli::GitCli;
 
-pub mod ahead;
+mod ahead;
 mod app;
+mod audited;
 mod decorators;
 mod diff;
-pub mod gh;
-pub mod git;
-pub mod phase;
+mod gh;
+mod git;
+mod phase;
+mod pr_checks;
 mod registry;
-pub mod silence;
+mod repo_unlock;
+mod scratch_tree;
+mod silence;
 pub mod skill;
 mod skills;
 mod stack_verify;
-pub mod whoami;
+mod whoami;
 mod widths;
 
 pub use skills::run as skills_lint;
@@ -36,6 +40,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["decorators"],
     &["diff", "focus"],
     &["widths"],
+    &["pr", "checks"],
     &["whoami"],
     &["phase"],
     &["ahead"],
@@ -44,7 +49,8 @@ pub const ROUTES: &[&[&str]] = &[
     &["stack", "verify"],
     &["silence"],
     &["init"],
-    &["repo", "add"],
+    &["repo"],
+    &["scratch-tree"],
 ];
 
 /// How a command ended.
@@ -75,6 +81,11 @@ impl std::fmt::Debug for Io<'_> {
 pub trait Server: Sync {
     /// `POST path` with a JSON body: the status and body of the answer, none when no server answers.
     fn post(&self, path: &str, body: &str) -> Option<(u16, String)>;
+
+    /// `GET path`: the status and body of the answer, none when no server answers.
+    fn get(&self, _path: &str) -> Option<(u16, String)> {
+        None
+    }
 }
 
 /// No server: every ask goes unanswered.
@@ -98,6 +109,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
 
     match words.as_slice() {
         ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
+        ["pr", "checks", rest @ ..] => pr_checks::run(env, &GitCli, server, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["decorators", rest @ ..] => decorators::run(env, rest, io),
         ["diff", "focus", rest @ ..] => diff::run(env, rest),
@@ -107,6 +119,26 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["silence", rest @ ..] => silence::run(env, server, rest, io),
         ["init", rest @ ..] => registry::init(env, rest, io),
         ["repo", "add", rest @ ..] => registry::repo_add(env, rest, io),
+        ["repo", "unlock", rest @ ..] => repo_unlock::run(env, rest, io),
+        ["repo", "ls" | "list"] => match ob_cli::run(env, &GitCli, args) {
+            ob_cli::Outcome::Done(text) => match write!(io.out, "{text}") {
+                Ok(()) => Exit::Code(0),
+                Err(_) => Exit::Code(1),
+            },
+            ob_cli::Outcome::Fallback => Exit::Code(1),
+            ob_cli::Outcome::Failed(message) => {
+                drop(writeln!(io.err, "overbridge: {message}"));
+                Exit::Code(1)
+            }
+        },
+        ["repo", ..] => {
+            drop(writeln!(
+                io.err,
+                "overbridge: usage: overbridge repo add|ls|unlock"
+            ));
+            Exit::Code(1)
+        }
+        ["scratch-tree", rest @ ..] => scratch_tree::run(env, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
         ["prereqs"] => {
@@ -137,9 +169,18 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence is served in Rust only, so it never falls back
+        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence, init, repo, scratch-tree and pr are served in Rust only, so they never fall back
         for route in ROUTES.iter().filter(|result| {
-            **result != ["prereqs"] && **result != ["silence"] && **result != ["widths"]
+            ![
+                "prereqs",
+                "silence",
+                "widths",
+                "init",
+                "repo",
+                "scratch-tree",
+                "pr",
+            ]
+            .contains(&result[0])
         }) {
             let args: Vec<String> = route.iter().map(|ws| (*ws).to_owned()).collect();
 

@@ -77,7 +77,7 @@ fn in_state(env: &Env, ws: &str) -> bool {
 }
 
 /// The record TypeScript writes: key order `phase`, `layer`, `at`, then a newline.
-pub fn record(phase: &str, layer: Option<(u64, u64)>, at: u64) -> String {
+pub(crate) fn record(phase: &str, layer: Option<(u64, u64)>, at: u64) -> String {
     let mut fields = Map::new();
     fields.insert("phase".to_owned(), json!(phase));
 
@@ -97,7 +97,7 @@ fn write(path: &Path, text: &str) -> std::io::Result<()> {
 }
 
 /// Record or clear this workspace's phase.
-pub fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(env: &Env, args: &[&str], io: &Io<'_>) -> Exit {
     let Some(ws) = env.name.as_deref().filter(|ws| in_state(env, ws)) else {
         return Exit::Fallback;
     };
@@ -153,7 +153,7 @@ mod tests {
         run(
             env,
             args,
-            &mut Io {
+            &Io {
                 now_ms: now,
                 out: &mut out,
                 err: &mut err,

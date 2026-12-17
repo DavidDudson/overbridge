@@ -11,13 +11,13 @@ use crate::num::{js_str, num, round_js, to_f64, to_fixed, to_usize};
 use crate::record::{Claude, Record, Script};
 
 /// The `--by` names of the call views, in the order the TypeScript command lists them.
-pub const CALL_VIEWS: [&str; 8] = [
+pub(crate) const CALL_VIEWS: [&str; 8] = [
     "patterns", "output", "retries", "repl", "chains", "failures", "scripts", "gates",
 ];
 
 /// Whether `by` names a call view.
 #[must_use]
-pub fn is_call_view(by: Option<&str>) -> bool {
+pub(crate) fn is_call_view(by: Option<&str>) -> bool {
     by.is_some_and(|second| CALL_VIEWS.contains(&second))
 }
 
@@ -39,7 +39,7 @@ struct Open<'a> {
 
 /// One finished call.
 #[derive(Debug, Clone)]
-pub struct CallRow {
+pub(crate) struct CallRow {
     pub ws: String,
     pub id: String,
     pub tool: String,
@@ -60,7 +60,7 @@ pub struct CallRow {
 
 /// The finished calls of one workspace's records, in start order, each tied to the REPL call that ran it.
 #[must_use]
-pub fn call_rows(ws: &str, records: &[Record]) -> Vec<CallRow> {
+pub(crate) fn call_rows(ws: &str, records: &[Record]) -> Vec<CallRow> {
     let mut open: Vec<Open<'_>> = Vec::new();
     let mut rows: Vec<CallRow> = Vec::new();
     let mut turn = 0_u32;
@@ -233,7 +233,7 @@ fn bash_of<'a>(rows: &[&'a CallRow]) -> Vec<&'a CallRow> {
 }
 
 #[derive(Debug, Clone)]
-pub struct PatternTally {
+pub(crate) struct PatternTally {
     pub pattern: String,
     pub count: usize,
     pub ms: f64,
@@ -261,7 +261,7 @@ impl PatternTally {
 
 /// Bash calls grouped by pattern, most-called first. Calls with no recorded pattern group under their label in parentheses.
 #[must_use]
-pub fn pattern_tallies(rows: &[&CallRow]) -> Vec<PatternTally> {
+pub(crate) fn pattern_tallies(rows: &[&CallRow]) -> Vec<PatternTally> {
     let mut out: Vec<PatternTally> = group(
         rows.iter()
             .copied()
@@ -293,7 +293,7 @@ pub fn pattern_tallies(rows: &[&CallRow]) -> Vec<PatternTally> {
 }
 
 #[derive(Debug, Clone)]
-pub struct OutputTally {
+pub(crate) struct OutputTally {
     pub key: String,
     pub count: usize,
     pub chars: f64,
@@ -303,7 +303,7 @@ pub struct OutputTally {
 
 /// What returned the most to context: every tool, Bash by pattern, ranked by total characters. Calls with no recorded size are left out.
 #[must_use]
-pub fn output_tallies(rows: &[&CallRow]) -> Vec<OutputTally> {
+pub(crate) fn output_tallies(rows: &[&CallRow]) -> Vec<OutputTally> {
     let sized = rows
         .iter()
         .copied()
@@ -337,7 +337,7 @@ pub fn output_tallies(rows: &[&CallRow]) -> Vec<OutputTally> {
 }
 
 #[derive(Debug, Clone)]
-pub struct RetryTally {
+pub(crate) struct RetryTally {
     pub label: String,
     pub calls: usize,
     pub failed: usize,
@@ -373,7 +373,7 @@ impl RetryTally {
 
 /// For each program, what followed its failures in the same turn.
 #[must_use]
-pub fn retry_tallies(rows: &[&CallRow]) -> Vec<RetryTally> {
+pub(crate) fn retry_tallies(rows: &[&CallRow]) -> Vec<RetryTally> {
     let bash = bash_of(rows);
     let mut by_turn: HashMap<(&str, u32), Vec<usize>> = HashMap::new();
     for (idx, rec) in bash.iter().enumerate() {
@@ -412,7 +412,7 @@ pub fn retry_tallies(rows: &[&CallRow]) -> Vec<RetryTally> {
 }
 
 #[derive(Debug, Clone)]
-pub struct ReplTally {
+pub(crate) struct ReplTally {
     pub repl_calls: usize,
     pub repl_ms: f64,
     pub bash_calls: usize,
@@ -424,7 +424,7 @@ pub struct ReplTally {
 
 /// How much of the Bash traffic is REPL scripts calling the shell, and what they run.
 #[must_use]
-pub fn repl_tally(rows: &[&CallRow]) -> ReplTally {
+pub(crate) fn repl_tally(rows: &[&CallRow]) -> ReplTally {
     let bash = bash_of(rows);
     let inner: Vec<&CallRow> = bash
         .iter()
@@ -452,7 +452,7 @@ pub fn repl_tally(rows: &[&CallRow]) -> ReplTally {
 }
 
 #[derive(Debug, Clone)]
-pub struct ChainTally {
+pub(crate) struct ChainTally {
     pub pattern: String,
     pub runs: usize,
     pub calls: usize,
@@ -462,7 +462,7 @@ pub struct ChainTally {
 
 /// Runs of `min_run` or more Bash calls in one turn with the same pattern, with no other call between them: candidates for one call.
 #[must_use]
-pub fn chain_tallies(rows: &[&CallRow], min_run: usize) -> Vec<ChainTally> {
+pub(crate) fn chain_tallies(rows: &[&CallRow], min_run: usize) -> Vec<ChainTally> {
     let bash = bash_of(rows);
     let mut slots: Slots<ChainTally> = Slots::new();
     let mut rest: &[&CallRow] = &bash;
@@ -499,7 +499,7 @@ pub fn chain_tallies(rows: &[&CallRow], min_run: usize) -> Vec<ChainTally> {
 }
 
 #[derive(Debug, Clone)]
-pub struct FailureTally {
+pub(crate) struct FailureTally {
     pub label: String,
     pub fail: String,
     pub count: usize,
@@ -507,7 +507,7 @@ pub struct FailureTally {
 
 /// Failed calls by program and failure class. Calls with no recorded class show as unclassified.
 #[must_use]
-pub fn failure_tallies(rows: &[&CallRow]) -> Vec<FailureTally> {
+pub(crate) fn failure_tallies(rows: &[&CallRow]) -> Vec<FailureTally> {
     let mut slots: Slots<FailureTally> = Slots::new();
     for rec in rows.iter().filter(|rec| rec.failed) {
         let label = if rec.tool == "Bash" {
@@ -535,7 +535,7 @@ pub fn failure_tallies(rows: &[&CallRow]) -> Vec<FailureTally> {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct GateTally {
+pub(crate) struct GateTally {
     pub gate: &'static str,
     pub calls: usize,
     pub ms: f64,
@@ -598,7 +598,7 @@ fn runs_git(command: &str, word: &str) -> bool {
 
 /// Bash calls that commit or push (alone or chained), with the time of those that came after a passing check in their turn.
 #[must_use]
-pub fn gate_tallies(rows: &[&CallRow]) -> Vec<GateTally> {
+pub(crate) fn gate_tallies(rows: &[&CallRow]) -> Vec<GateTally> {
     let bash = bash_of(rows);
     let follows_check = |rec: &CallRow| {
         bash.iter().any(|check| {
@@ -640,7 +640,7 @@ pub fn gate_tallies(rows: &[&CallRow]) -> Vec<GateTally> {
 }
 
 #[derive(Debug, Clone)]
-pub struct ScriptTally {
+pub(crate) struct ScriptTally {
     pub interp: String,
     pub calls: usize,
     pub workspaces: usize,
@@ -725,7 +725,7 @@ fn script_tally(interp: String, list: &[&CallRow]) -> ScriptTally {
 
 /// Interpreter calls grouped by interpreter: how many handle JSON, how many rewrite files, from the script profile the hook records.
 #[must_use]
-pub fn script_tallies(rows: &[&CallRow]) -> Vec<ScriptTally> {
+pub(crate) fn script_tallies(rows: &[&CallRow]) -> Vec<ScriptTally> {
     let interpreted = rows
         .iter()
         .copied()
@@ -780,7 +780,7 @@ fn script_json(time: &ScriptTally) -> Value {
 
 /// The data of one view, for --json.
 #[must_use]
-pub fn call_view_json(view: &str, rows: &[&CallRow]) -> Value {
+pub(crate) fn call_view_json(view: &str, rows: &[&CallRow]) -> Value {
     match view {
         "patterns" => list_json(&pattern_tallies(rows), PatternTally::to_json),
         "output" => list_json(&output_tallies(rows), |time| {

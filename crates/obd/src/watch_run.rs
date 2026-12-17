@@ -5,6 +5,7 @@
 //! opens a tab, types or removes) goes through the hidden `overbridge watch effect <kind>`, which prints JSON. One
 //! snapshot per tick, one process per effect, each with a time limit.
 
+use crate::pass::PassError;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -246,7 +247,7 @@ struct Port<'a> {
 }
 
 impl Port<'_> {
-    fn effect(&self, kind: &str, input: &Value, ms: u64) -> Result<Value, String> {
+    fn effect(&self, kind: &str, input: &Value, ms: u64) -> Result<Value, PassError> {
         let mut argv = self.run.shim.clone();
         argv.extend(["watch".into(), "effect".into(), kind.into()]);
         let out = exec(self.rt, &argv, &input.to_string(), ms)?;
@@ -259,7 +260,7 @@ impl Port<'_> {
                 .get("error")
                 .and_then(Value::as_str)
                 .unwrap_or("failed")
-                .to_owned())
+                .into())
         }
     }
 
@@ -464,15 +465,15 @@ impl WatchActs for Port<'_> {
         match self.effect("remove", &json!({ "ws": ws }), READ_MS) {
             Ok(Value::String(refusal)) => Some(refusal),
             Ok(_) => None,
-            Err(err) => Some(err),
+            Err(err) => Some(err.to_string()),
         }
     }
-    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, String> {
+    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, PassError> {
         // a live agent pane just takes the task; opening a tab or pane, or recreating the workspace, is still the TS effect
         if let Some(mux) = session_mux(&self.run.meta)
             && let Some(sent) = deliver_to_live_pane(&mux, &self.raw_state(), &entry.ws, prompt)
         {
-            return sent.map_err(|err| err.to_string());
+            return sent.map_err(|err| PassError::from(err.to_string()));
         }
         let entry = serde_json::to_value(entry).map_err(|err| err.to_string())?;
         self.effect(
@@ -482,12 +483,12 @@ impl WatchActs for Port<'_> {
         )
         .map(|value| value.as_str().unwrap_or("sent").to_owned())
     }
-    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), String> {
+    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), PassError> {
         let mux = session_mux(&self.run.meta)
             .ok_or_else(|| format!("{ws} has no running agent pane: no tmux session"))?;
-        type_into(&mux, ws, prompt).map_err(|err| err.to_string())
+        type_into(&mux, ws, prompt).map_err(|err| PassError::from(err.to_string()))
     }
-    fn thaw(&mut self, ws: &str) -> Result<(), String> {
+    fn thaw(&mut self, ws: &str) -> Result<(), PassError> {
         self.effect("thaw", &json!({ "ws": ws }), DELIVER_MS)
             .map(|_| ())
     }
@@ -657,7 +658,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
                 .filter_map(|writer| writer.as_str().map(str::to_owned))
                 .collect();
         }
-        Err(err) => tracing::warn!(error = err, "watch: the pre-tick extras failed"),
+        Err(err) => tracing::warn!(error = %err, "watch: the pre-tick extras failed"),
     }
     match read_facts(&run.meta)
         .and_then(|value| serde_json::from_value::<Facts>(value).map_err(|err| err.to_string()))
@@ -687,7 +688,7 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         report
     });
     if let Err(err) = extra(&port, "post") {
-        tracing::warn!(error = err, "watch: the post-tick extras failed");
+        tracing::warn!(error = %err, "watch: the post-tick extras failed");
     }
     report.map_or(Beat::Skipped, |row| Beat::Ran(Box::new(row)))
 }

@@ -100,7 +100,7 @@ pub fn to_fixed(elem: f64, digits: usize) -> String {
 
 /// `x.toFixed(1)` for a non-negative `x`.
 #[must_use]
-pub fn to_fixed1(elem: f64) -> String {
+pub(crate) fn to_fixed1(elem: f64) -> String {
     to_fixed(elem, 1)
 }
 

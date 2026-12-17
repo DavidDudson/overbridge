@@ -257,19 +257,34 @@ fn init_and_repo_add_write_what_typescript_writes() -> Res<()> {
         .replace(url, "<SRC>"),
         want("repos-after-add.toml")?
     );
-    // a taken or bad name, and a usage error, are TypeScript's to word
-    for args in [
-        ["repo", "add", "beta", url].as_slice(),
-        ["repo", "add", "bad name", url].as_slice(),
-        ["repo", "add", "only-name"].as_slice(),
-        ["init", "extra"].as_slice(),
+    for (args, said) in [
+        (
+            ["repo", "add", "beta", url].as_slice(),
+            "overbridge: repo 'beta' already registered\n",
+        ),
+        (
+            ["repo", "add", "bad name", url].as_slice(),
+            "overbridge: invalid repo name 'bad name' (letters, digits, - and _)\n",
+        ),
+        (
+            ["repo", "add", "only-name"].as_slice(),
+            "overbridge: usage: overbridge repo add <name> <url> [--branch b]\n",
+        ),
+        (
+            ["repo", "add", "x", url, "--branch"].as_slice(),
+            "overbridge: Option '--branch <value>' argument missing\n",
+        ),
     ] {
         assert_eq!(
             words(args)?,
-            (Exit::Fallback, String::new(), String::new()),
+            (Exit::Code(1), String::new(), said.to_owned()),
             "{args:?}"
         );
     }
+    assert_eq!(
+        words(&["init", "extra"])?,
+        (Exit::Code(0), want("init.txt")?, String::new())
+    );
 
     Ok(())
 }
@@ -490,8 +505,20 @@ fn every_route_has_a_golden_case() {
         .iter()
         .filter_map(|(args, _)| args.first().copied())
         .chain([
-            "phase", "gh", "stack", "verify", "silence", "init", "repo", "add", "diff", "focus",
+            "phase",
+            "gh",
+            "stack",
+            "verify",
+            "silence",
+            "init",
+            "repo",
+            "add",
+            "diff",
+            "focus",
             "widths",
+            "scratch-tree",
+            "pr",
+            "checks",
         ])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES

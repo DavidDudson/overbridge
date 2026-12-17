@@ -626,7 +626,7 @@ pub struct Folded {
 }
 
 mod folder;
-pub use folder::{fold, fold_rows};
+pub(crate) use folder::{fold, fold_rows};
 
 /// `mergeSummaries`: every workspace's summary added up. Tool time adds across workspaces, which run side by side.
 #[must_use]

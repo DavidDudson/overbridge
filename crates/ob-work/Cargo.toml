@@ -18,6 +18,7 @@ ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
 ob-mux = { path = "../ob-mux" }
+ob-proc = { path = "../ob-proc" }
 ob-spawn = { path = "../ob-spawn" }
 regex.workspace = true
 regress.workspace = true
@@ -27,6 +28,7 @@ toml.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+serde_json.workspace = true
 pretty_assertions.workspace = true
 rstest.workspace = true
 tempfile.workspace = true

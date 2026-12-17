@@ -211,7 +211,7 @@ fn shell_reason(
     match deny::first_match(&ctx.deny, cmd) {
         Ok(Some(reason)) => return block(reason.to_owned()),
         Ok(None) => {}
-        Err(err) => return block(format!("internal error, blocking to be safe: {err}")),
+        Err((rule, err)) => return block(unreadable_rule(rule, &err)),
     }
 
     if let Some(other) = OTHER_WS
@@ -341,5 +341,13 @@ fn unchecked_reason(exact: Option<&String>, unchecked: &str, repo: &str) -> Stri
 
     format!(
         "{unchecked} is a compile or test run, so it goes through the check queue, where it waits behind every workspace's checks instead of loading the machine beside them: {instead}. Package runners (bunx, npx, pnpm dlx, bun x) are not needed: a check runs package bins by name, and builds go through `--graph-build`, one project at a time in dependency order. A long-running server goes through `overbridge app`"
+    )
+}
+
+/// The block reason for a `guard.deny` pattern that does not compile.
+fn unreadable_rule(rule: &crate::config::Deny, err: &regress::Error) -> String {
+    format!(
+        "internal error, blocking to be safe: guard.deny pattern {}: {err}",
+        rule.regex
     )
 }

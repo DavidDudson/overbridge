@@ -330,7 +330,7 @@ or ~/.claude; install, update and rm refuse to run under Claude, so run them fro
 Hooks
   overbridge guard                              Claude PreToolUse hook (reads JSON on stdin)
   overbridge mcp                                run the tool server (the Rust ob mcp)
-  overbridge native-tools ls|md|json|coverage [--hours n]  the tools (md: the skill's table, json: the table for Rust), and how much of the Bash history of overbridge calls they cover
+  overbridge native-tools ls|md|json|coverage [--hours n]  the tools (md: the skill's table, json: the committed table), and how much of the Bash history of overbridge calls they cover
 
 Extending
   overbridge <name> [args]                      runs overbridge-<name> from PATH when <name> is not built in;
@@ -376,43 +376,6 @@ async function runCommand(argv: string[]): Promise<number> {
   if (logComponent) (await import("./log-run")).startLogging(logComponent);
 
   switch (sub) {
-    case "init":
-      cmd.init();
-      break;
-    case "repo": {
-      const [action, ...r] = rest;
-
-      if (action === "add") {
-        const { values, positionals } = opts(r, { branch: { type: "string" } });
-
-        if (positionals.length !== 2) throw new OverbridgeError("usage: overbridge repo add <name> <url> [--branch b]");
-        cmd.repoAdd(positionals[0]!, positionals[1]!, values.branch);
-      } else if (action === "ls" || action === "list") cmd.repoList();
-      else if (action === "unlock") {
-        const { positionals } = opts(r, {});
-
-        if (positionals.length > 1) throw new OverbridgeError("usage: overbridge repo unlock [repo]");
-        const { repoUnlock, repoToUnlock } = await import("./repo-unlock");
-        const { auditedWs } = await import("./audit");
-        const who = auditedWs(() => cmd.requireWs());
-        console.log(repoUnlock(who, repoToUnlock(who, positionals[0])));
-      } else throw new OverbridgeError("usage: overbridge repo add|ls|unlock");
-      break;
-    }
-
-    case "scratch-tree": {
-      const { positionals } = opts(rest, {});
-      const sc = await import("./scratch-tree");
-      const { auditedWs } = await import("./audit");
-      const who = auditedWs(() => cmd.requireWs());
-
-      if (positionals[0] === "ls" && positionals.length === 1) console.log(sc.scratchTrees(who).join("\n"));
-      else if (positionals[0] === "rm" && positionals.length === 2) console.log(sc.removeScratchTree(who, positionals[1]!));
-      else if (positionals.length === 2) console.log(sc.createScratchTree(who, positionals[0]!, positionals[1]!));
-      else throw new OverbridgeError("usage: overbridge scratch-tree <repo> <rev> | ls | rm <path>");
-      break;
-    }
-
     case "config": {
       const [action, target] = rest;
 
@@ -922,14 +885,6 @@ async function runCommand(argv: string[]): Promise<number> {
     }
 
     case "pr": {
-      if (rest[0] === "checks" && !(await import("./config")).loadRepos()["checks"]) {
-        const { values, positionals } = opts(rest.slice(1), { ...ws, pr: { type: "string" as const } });
-        const target = cmd.prChecksTarget(positionals[0], values.pr, values.ws);
-        const { prChecks, defaultPrChecksDeps } = await import("./pr-checks-run");
-
-        return prChecks(target, defaultPrChecksDeps());
-      }
-
       if (rest[0] === "context" && !(await import("./config")).loadRepos()["context"]) {
         const { values, positionals } = opts(rest.slice(1), { ...ws, pr: { type: "string" as const }, fresh: { type: "boolean" as const }, full: { type: "boolean" as const }, json: { type: "boolean" as const } });
         const target = cmd.prChecksTarget(positionals[0], values.pr, values.ws);
@@ -1369,20 +1324,6 @@ async function runCommand(argv: string[]): Promise<number> {
       }
 
       return cmd.check(positionals[0], rest.slice(cut + 1), values.ws, timeoutSeconds, !!values.force, undefined, !!values.fresh, view);
-    }
-
-    case "native-tools": {
-      const { nativeToolsCommand } = await import("./native-tools-cmd");
-
-      return nativeToolsCommand(rest, (hours) => {
-        const ob = process.env.OVERBRIDGE_OB || Bun.which("ob");
-
-        if (!ob) throw new OverbridgeError("native-tools coverage reads `ob history`: set OVERBRIDGE_OB or put ob on PATH");
-
-        const r = Bun.spawnSync({ cmd: [ob, "history", "--by", "commands", "--hours", String(hours), "--json"], stdout: "pipe", stderr: "inherit" });
-
-        return r.stdout.toString();
-      });
     }
 
     case "mcp": {

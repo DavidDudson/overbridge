@@ -27,10 +27,10 @@ use ob_history::{hooks, store};
 mod export_cmd;
 mod links;
 
-pub use export_cmd::{serve_export, serve_export_cli};
+pub use export_cmd::serve_export_cli;
 
 /// Runs `gh` with these arguments and returns its stdout, none when it failed or ran out of time.
-pub type Gh<'a> = &'a dyn Fn(&[&str]) -> Option<String>;
+pub(crate) type Gh<'a> = &'a dyn Fn(&[&str]) -> Option<String>;
 
 use links::{Claimed as LinkClaim, RepoClaim, Sources};
 
@@ -45,7 +45,7 @@ const GAP_INTERVALS: f64 = 2.5;
 
 /// The words of `history ...` as an `Options`, or none for anything this module does not take exactly.
 #[must_use]
-pub fn parse(argv: &[String]) -> Option<Options> {
+pub(crate) fn parse(argv: &[String]) -> Option<Options> {
     let mut words = argv
         .iter()
         .flat_map(|ws_name| match ws_name.split_once('=') {
@@ -258,13 +258,7 @@ fn utc_offset_minutes() -> Option<f64> {
     Some(sign * hours.mul_add(60.0, minutes))
 }
 
-/// What `history` prints on stdout for `argv`, or none when the TypeScript command must answer.
-#[must_use]
-pub fn serve(argv: &[String], meta: &Path) -> Option<String> {
-    serve_at(argv, meta, now_ms())
-}
-
-/// [`serve`] that always answers, with its exit code and stderr: what `ob history` prints.
+/// What `ob history` prints for `argv`: stdout, stderr and the exit code, always answered.
 #[must_use]
 pub fn serve_cli(argv: &[String], meta: &Path) -> Served {
     serve_ran(
@@ -278,32 +272,7 @@ pub fn serve_cli(argv: &[String], meta: &Path) -> Served {
     )
 }
 
-/// [`serve`] at a given time.
-#[must_use]
-pub fn serve_at(argv: &[String], meta: &Path, now: f64) -> Option<String> {
-    serve_with(argv, meta, now, &utc_offset_minutes)
-}
-
-/// [`serve_at`] with the local UTC offset (minutes) read through `offset`, which only a view that needs it calls.
-#[must_use]
-pub fn serve_with(
-    argv: &[String],
-    meta: &Path,
-    now: f64,
-    offset: &dyn Fn() -> Option<f64>,
-) -> Option<String> {
-    serve_probing(
-        argv,
-        meta,
-        now,
-        &Probe {
-            offset,
-            slug: &remote_slug,
-        },
-    )
-}
-
-/// What [`serve_with`] reads from the machine: the local UTC offset (minutes), and `owner/name` of the git remote of a worktree.
+/// What [`serve_probing`] reads from the machine: the local UTC offset (minutes), and `owner/name` of the git remote of a worktree.
 pub struct Probe<'a> {
     pub offset: &'a dyn Fn() -> Option<f64>,
     pub slug: &'a dyn Fn(&Path) -> Option<String>,
@@ -335,7 +304,7 @@ fn remote_slug(dir: &Path) -> Option<String> {
         .then(|| links::owner_repo(String::from_utf8_lossy(&out.stdout).trim()))?
 }
 
-/// [`serve_with`] with the machine reads given.
+/// What `history` prints on stdout for `argv` with the machine reads given, or none when the TypeScript command must answer.
 #[must_use]
 pub fn serve_probing(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_>) -> Option<String> {
     let served = serve_ran(argv, meta, now, probe);
@@ -364,7 +333,7 @@ impl Served {
 /// [`serve_probing`] that always answers: a bad flag, a usage error, an unknown workspace or an unreadable file is the
 /// `overbridge: <message>` line on stderr and exit 1, as `overbridge: <message>` and exit 1.
 #[must_use]
-pub fn serve_ran(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_>) -> Served {
+pub(crate) fn serve_ran(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_>) -> Served {
     let Some(opts) = parse(argv) else {
         return Served::failed(views::USAGE);
     };

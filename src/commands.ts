@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, 
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { chainRefusal, withLocalBin } from "./check-command";
 import { runnerRefusal } from "./runner-ban";
-import { appendRepo, getRepo, initReposFile, loadRepos, REPO_NAME_RE } from "./config";
+import { getRepo } from "./config";
 import { markLive, markText, parseItems, readHeadSha } from "./cleanup-mark";
 import * as git from "./git";
 import type { PrChecksTarget } from "./pr-checks";
@@ -29,7 +29,7 @@ import { failedOn, failureKind, failureMarker, readFailures, recordFailure, repl
 import { worktreeTree } from "./turn-snapshot";
 import { clearBatch, openProposals } from "./change-proposal-store";
 import { proposalsText } from "./change-proposal";
-import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, scratchEnv, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
+import { currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, scratchEnv, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
 import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
 import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
@@ -79,30 +79,6 @@ export function requireWs(explicit?: string): string {
   getWorkspace(readState(), ws);
 
   return ws;
-}
-
-export function init() {
-  for (const d of [root(), join(root(), ".bare"), metaDir()]) mkdirSync(d, { recursive: true });
-  initReposFile();
-  console.log(root());
-}
-
-export function repoAdd(name: string, url: string, branch?: string) {
-  if (!REPO_NAME_RE.test(name)) fail(`invalid repo name '${name}' (letters, digits, - and _)`);
-
-  if (loadRepos()[name]) fail(`repo '${name}' already registered`);
-  const spec = { name, url, defaultBranch: branch };
-  git.ensureBare(spec);
-  appendRepo(spec);
-  log(`registered ${name} (default branch ${git.defaultBranch(spec)})`);
-}
-
-export function repoList() {
-  const repos = Object.values(loadRepos());
-  table(
-    ["repo", "url", "default", "cloned"],
-    repos.map((r) => [r.name, r.url, r.defaultBranch ?? "(remote HEAD)", existsSync(barePath(r.name)) ? "yes" : "no"]),
-  );
 }
 
 export function newWorkspace(name: string | undefined, repos: string[], mux?: Mux, agent?: AgentKind) {

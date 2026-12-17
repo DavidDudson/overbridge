@@ -519,13 +519,13 @@ impl<'a> Folder<'a> {
 
 /// `summarize(records, undefined, prices)`: the records need not be sorted.
 #[must_use]
-pub fn fold(records: &[&Record], prices: Option<&Prices>) -> Summary {
+pub(crate) fn fold(records: &[&Record], prices: Option<&Prices>) -> Summary {
     fold_rows(records, prices).summary
 }
 
 /// `foldHistory(records, undefined, prices)`: the summary and the turn, compaction and subagent rows.
 #[must_use]
-pub fn fold_rows(records: &[&Record], prices: Option<&Prices>) -> Folded {
+pub(crate) fn fold_rows(records: &[&Record], prices: Option<&Prices>) -> Folded {
     let mut file = Folder::default();
     for rec in records {
         if let Record::Context(ch) = rec {

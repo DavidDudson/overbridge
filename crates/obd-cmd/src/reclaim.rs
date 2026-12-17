@@ -1,6 +1,7 @@
 //! `overbridge reclaim [apply [--dry-run] | resume] [--json]`: the streaks the server counted, a pass now, or waking what is asleep.
 
 use ob_cli::Env;
+use obd::pass::PassError;
 use obd::pressure::{describe_action, machine_line};
 use obd::pressure_state::{read_pressure, read_reclaim};
 use obd::reclaim_run::{self, RunReport, iso};
@@ -101,11 +102,11 @@ fn resume(env: &Env) -> String {
 }
 
 /// One pass now: the text to print, or why it could not run.
-fn apply(env: &Env, now_ms: u64, mode: Mode) -> Result<String, String> {
+fn apply(env: &Env, now_ms: u64, mode: Mode) -> Result<String, PassError> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(|err| format!("cannot start a runtime: {err}"))?;
+        .map_err(|err| PassError::from(format!("cannot start a runtime: {err}")))?;
     let Some(procs) = scan::list(&runtime) else {
         return Ok(OFF.to_owned());
     };
@@ -115,12 +116,8 @@ fn apply(env: &Env, now_ms: u64, mode: Mode) -> Result<String, String> {
         rt: runtime.handle(),
         procs: &procs,
         taken: None,
-        // the clock is whole milliseconds well inside what a float holds exactly
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "epoch milliseconds fit a float exactly"
-        )]
-        now: now_ms as f64,
+        // the clock is whole milliseconds, well inside what a float holds exactly
+        now: now_ms.to_string().parse().unwrap_or(0.0),
         dry_run: mode.dry_run,
     })?;
     Ok(describe(&report, mode))

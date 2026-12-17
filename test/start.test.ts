@@ -3,7 +3,8 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentKind } from "../src/agent-kind";
-import { checkout, createWorkspace, newWorkspace, removeWorkspace, repoAdd } from "../src/commands";
+import { checkout, createWorkspace, newWorkspace, removeWorkspace } from "../src/commands";
+import { registerRepo } from "./helpers/register-repo";
 import { scaffold } from "../src/scaffold";
 import { localStacks } from "../src/stack";
 import { agentFor, showTab, start, startStack, startTask } from "../src/start";
@@ -40,7 +41,7 @@ beforeAll(() => {
   sh(["git", "init", "-q", "-b", "main", src], tmp);
   sh(["git", "commit", "-q", "--allow-empty", "-m", "init"], src);
   sh(["git", "clone", "-q", "--bare", src, join(tmp, "remote.git")], tmp);
-  repoAdd("app", join(tmp, "remote.git"));
+  registerRepo("app", join(tmp, "remote.git"));
 });
 
 afterAll(() => {
