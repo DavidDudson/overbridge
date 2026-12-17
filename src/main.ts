@@ -3,14 +3,12 @@ import { parseArgs } from "node:util";
 import * as cmd from "./commands";
 import { jobOfCommand, markJobFailed } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
-import { REQUIRED_SKILLS, requiredSkillProblems } from "./plugins";
 import { appCommand } from "./app-command";
 import { legacyHook } from "./legacy-hook";
 import { isGuardSubcommand } from "./proposal";
 import { send } from "./send";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
 import { cleanup, Fetch, Format } from "./cleanup-gather";
-import { extCommand } from "./ext";
 import { agentRefusal, configSet } from "./config-set";
 import { block, blockCallerRefusal } from "./block";
 import { icebox, thaw } from "./icebox";
@@ -402,9 +400,6 @@ async function runCommand(argv: string[]): Promise<number> {
 
     case "item":
       return item(rest);
-    case "ext":
-      extCommand(rest);
-      break;
     case "app": {
       const { values, positionals } = opts(rest, { ...ws, repo: { type: "string" }, "no-wait": { type: "boolean" } });
       await appCommand(values.ws, values.repo, positionals[0], positionals[1], !!values["no-wait"]);
@@ -835,24 +830,6 @@ async function runCommand(argv: string[]): Promise<number> {
     case "phase": {
       const { values, positionals } = opts(rest, { stack: { type: "string" }, clear: { type: "boolean" } });
       cmd.phase(positionals, values.stack, !!values.clear);
-      break;
-    }
-
-    case "skill": {
-      const [action, ...more] = rest;
-      const { values, positionals } = opts(more, { phase: { type: "string", multiple: true }, config: { type: "string", multiple: true } });
-
-      if (action !== "begin" || positionals.length > 1) throw new OverbridgeError("usage: overbridge skill begin <skill> [--phase a,b] [--config key,...]");
-      const { skillBeginCommand } = await import("./skill-begin-cmd");
-      skillBeginCommand(positionals[0], values.phase ?? [], values.config ?? []);
-      break;
-    }
-
-    case "prereqs": {
-      const problems = requiredSkillProblems();
-
-      if (problems.length) throw new OverbridgeError(problems.join("\n"));
-      console.log(`ok: ${REQUIRED_SKILLS.join(", ")} installed`);
       break;
     }
 
