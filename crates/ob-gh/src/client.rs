@@ -226,7 +226,7 @@ impl GhClient {
         let gate = &self.inner.gate;
         let message = match budget {
             RateBudget::Core => gate.rest_message(),
-            _ => gate.message(),
+            RateBudget::GraphQl | RateBudget::Unknown => gate.message(),
         };
         match message {
             Some(msg) if !(forced && gate.allow_forced()) => Err(GhError::Paused(msg)),

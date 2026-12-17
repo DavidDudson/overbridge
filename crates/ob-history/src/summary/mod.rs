@@ -984,14 +984,14 @@ pub fn fold_rows(records: &[&Record], prices: Option<&Prices>) -> Folded {
     let mut sorted: Vec<&Record> = records.to_vec();
     sorted.sort_by(|first, second| first.at().total_cmp(&second.at()));
     for rec in sorted {
-        match rec {
-            Record::Check(ch) => file.check(ch),
-            Record::Subagent(rec) => {
-                file.subagent(rec, prices);
-            }
-            Record::Usage(user) => file.usage(user.at, &user.usage, prices),
-            Record::Claude(ch) => file.claude(ch),
-            _ => {}
+        if let Record::Check(ch) = rec {
+            file.check(ch);
+        } else if let Record::Subagent(sub) = rec {
+            file.subagent(sub, prices);
+        } else if let Record::Usage(user) = rec {
+            file.usage(user.at, &user.usage, prices);
+        } else if let Record::Claude(ch) = rec {
+            file.claude(ch);
         }
     }
     let mut text = file.totals;

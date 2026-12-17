@@ -124,7 +124,7 @@ fn numbers_read_as_javascript_reads_them() {
         ]));
         let tail = match got {
             Parse::Run(pred) => (pred.tail, pred.timeout_seconds),
-            other => panic!("{text}: {other:?}"),
+            other @ (Parse::Fallback | Parse::Refuse(_)) => panic!("{text}: {other:?}"),
         };
 
         assert_eq!(tail, (Some(want), Some(want)), "{text}");

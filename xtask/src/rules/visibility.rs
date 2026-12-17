@@ -41,7 +41,15 @@ fn attrs(item: &Item) -> &[syn::Attribute] {
         Item::Type(inner) => &inner.attrs,
         Item::Const(inner) => &inner.attrs,
         Item::Static(inner) => &inner.attrs,
-        _ => &[],
+        Item::ExternCrate(_)
+        | Item::ForeignMod(_)
+        | Item::Impl(_)
+        | Item::Macro(_)
+        | Item::Mod(_)
+        | Item::TraitAlias(_)
+        | Item::Use(_)
+        | Item::Verbatim(_)
+        | _ => &[],
     }
 }
 
@@ -56,7 +64,15 @@ fn pub_name(item: &Item) -> Option<String> {
         Item::Type(inner) => (&inner.vis, &inner.ident),
         Item::Const(inner) => (&inner.vis, &inner.ident),
         Item::Static(inner) => (&inner.vis, &inner.ident),
-        _ => return None,
+        Item::ExternCrate(_)
+        | Item::ForeignMod(_)
+        | Item::Impl(_)
+        | Item::Macro(_)
+        | Item::Mod(_)
+        | Item::TraitAlias(_)
+        | Item::Use(_)
+        | Item::Verbatim(_)
+        | _ => return None,
     };
 
     is_pub(vis).then(|| ident.to_string())
@@ -68,7 +84,7 @@ fn pub_member(member: &ImplItem) -> Option<String> {
         ImplItem::Fn(inner) => (&inner.vis, &inner.sig.ident),
         ImplItem::Const(inner) => (&inner.vis, &inner.ident),
         ImplItem::Type(inner) => (&inner.vis, &inner.ident),
-        _ => return None,
+        ImplItem::Macro(_) | ImplItem::Verbatim(_) | _ => return None,
     };
 
     is_pub(vis).then(|| ident.to_string())
@@ -92,7 +108,23 @@ fn walk(items: &[Item], out: &mut Surface) {
                 out.items
                     .extend(candidate.items.iter().filter_map(pub_member));
             }
-            _ => out.items.extend(pub_name(item)),
+            Item::Const(_)
+            | Item::Enum(_)
+            | Item::ExternCrate(_)
+            | Item::Fn(_)
+            | Item::ForeignMod(_)
+            | Item::Impl(_)
+            | Item::Macro(_)
+            | Item::Mod(_)
+            | Item::Static(_)
+            | Item::Struct(_)
+            | Item::Trait(_)
+            | Item::TraitAlias(_)
+            | Item::Type(_)
+            | Item::Union(_)
+            | Item::Use(_)
+            | Item::Verbatim(_)
+            | _ => out.items.extend(pub_name(item)),
         }
     }
 }

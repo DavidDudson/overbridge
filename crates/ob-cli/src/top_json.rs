@@ -30,7 +30,7 @@ impl Json {
                 .iter()
                 .find(|(kind, _)| kind == key)
                 .map(|(_, val)| val),
-            _ => None,
+            Self::Null | Self::Bool(_) | Self::Int(_) | Self::Str(_) | Self::Arr(_) => None,
         }
     }
 
@@ -39,7 +39,7 @@ impl Json {
     pub fn as_str(&self) -> Option<&str> {
         match self {
             Self::Str(src) => Some(src),
-            _ => None,
+            Self::Null | Self::Bool(_) | Self::Int(_) | Self::Arr(_) | Self::Obj(_) => None,
         }
     }
 
@@ -48,7 +48,7 @@ impl Json {
     pub fn fields(&self) -> Option<&[(String, Self)]> {
         match self {
             Self::Obj(fields) => Some(fields),
-            _ => None,
+            Self::Null | Self::Bool(_) | Self::Int(_) | Self::Str(_) | Self::Arr(_) => None,
         }
     }
 

@@ -55,27 +55,35 @@ pub fn read(dir: &Path) -> Series {
         }
         let records = store::read_records(dir, &key, 0.0);
         if key == LIMITS_KEY {
-            series.limits = records
-                .into_iter()
-                .filter_map(|row| match row {
-                    Record::LimitSample(string) => Some(string),
-                    _ => None,
-                })
-                .collect();
+            series.limits = limits_of(records);
         } else {
-            let samples: Vec<UsageSample> = records
-                .into_iter()
-                .filter_map(|row| match row {
-                    Record::UsageSample(string) => Some(string),
-                    _ => None,
-                })
-                .collect();
+            let samples: Vec<UsageSample> = usage_of(records);
             if !samples.is_empty() {
                 series.workspaces.push((key, samples));
             }
         }
     }
     series
+}
+
+fn limits_of(records: Vec<Record>) -> Vec<LimitSample> {
+    let mut out = Vec::new();
+    for row in records {
+        if let Record::LimitSample(sample) = row {
+            out.push(sample);
+        }
+    }
+    out
+}
+
+fn usage_of(records: Vec<Record>) -> Vec<UsageSample> {
+    let mut out = Vec::new();
+    for row in records {
+        if let Record::UsageSample(sample) = row {
+            out.push(sample);
+        }
+    }
+    out
 }
 
 fn read_machine(dir: &Path, series: &mut Series) {

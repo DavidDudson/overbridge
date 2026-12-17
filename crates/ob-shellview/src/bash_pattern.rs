@@ -815,7 +815,7 @@ fn walk(node: &Value, depth: usize, total: &mut usize, nl: &mut usize) {
                 walk(child, depth + 1, total, nl);
             }
         }
-        _ => {}
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::Array(_) | Value::Object(_) => {}
     }
 }
 
@@ -849,7 +849,7 @@ pub fn output_size(response: Option<&Value>) -> Option<OutputSize> {
                 lines: nl,
             })
         }
-        _ => None,
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::Array(_) => None,
     }
 }
 

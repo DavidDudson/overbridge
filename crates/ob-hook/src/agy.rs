@@ -125,7 +125,7 @@ fn tool_paths(args: &Value, scan: Scan, key: &str) -> Vec<String> {
             .iter()
             .flat_map(|(key, value)| tool_paths(value, scan, key))
             .collect(),
-        _ => Vec::new(),
+        Value::Null | Value::Bool(_) | Value::Number(_) => Vec::new(),
     }
 }
 
@@ -135,7 +135,7 @@ fn strings(value: &Value) -> Vec<&str> {
         Value::String(text) => vec![text.as_str()],
         Value::Array(items) => items.iter().flat_map(strings).collect(),
         Value::Object(fields) => fields.values().flat_map(strings).collect(),
-        _ => Vec::new(),
+        Value::Null | Value::Bool(_) | Value::Number(_) => Vec::new(),
     }
 }
 

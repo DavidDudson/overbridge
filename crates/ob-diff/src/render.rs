@@ -385,7 +385,9 @@ fn render_in(pred: &Patterns, files: &[AnalyzedFile], options: &FocusOptions) ->
                     file.similarity
                         .map_or_else(String::new, |state| format!(", {state}%"))
                 ),
-                other => format!(" ({})", other.as_str()),
+                other @ (FileStatus::Added | FileStatus::Deleted) => {
+                    format!(" ({})", other.as_str())
+                }
             }
         } else {
             format!(

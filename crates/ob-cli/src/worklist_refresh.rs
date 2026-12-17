@@ -292,7 +292,7 @@ fn has_float(value: &Value) -> bool {
         Value::Number(num) => !(num.is_i64() || num.is_u64()),
         Value::Array(arg) => arg.iter().any(has_float),
         Value::Object(opts) => opts.values().any(has_float),
-        _ => false,
+        Value::Null | Value::Bool(_) | Value::String(_) => false,
     }
 }
 

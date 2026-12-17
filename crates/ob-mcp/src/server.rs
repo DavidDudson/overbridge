@@ -162,7 +162,7 @@ fn property(table: &Table, path: Param<'_>) -> Json {
     let description = Json::text(describe_param(table, path));
     let word_choice = || match word_schema() {
         Json::Obj(pairs) => pairs,
-        _ => Vec::new(),
+        Json::Null | Json::Bool(_) | Json::Num(_) | Json::Str(_) | Json::Arr(_) => Vec::new(),
     };
 
     let mut pairs = match path.kind() {

@@ -433,7 +433,7 @@ pub fn refs_in(command: &str) -> Vec<String> {
         if !matches!(flag, RefFlag::NotAFlag) {
             let value = match flag {
                 RefFlag::Inline(val) => Some(val),
-                _ => words.get(idx + 1).copied(),
+                RefFlag::NotAFlag | RefFlag::Bare => words.get(idx + 1).copied(),
             }
             .map(strip_quotes);
 

@@ -47,7 +47,7 @@ fn use_targets(tree: &UseTree, out: &mut BTreeSet<String>) {
     match tree {
         UseTree::Path(path) if path.ident == "crate" => first(&path.tree, out),
         UseTree::Group(group) => group.items.iter().for_each(|sub| use_targets(sub, out)),
-        _ => {}
+        UseTree::Path(_) | UseTree::Name(_) | UseTree::Rename(_) | UseTree::Glob(_) => {}
     }
 }
 

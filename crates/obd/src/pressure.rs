@@ -829,7 +829,10 @@ pub fn describe_action(left: &Action) -> String {
         Action::Remove { paused } => {
             format!("remove {} (idle and paused too long)", paused.ws)
         }
-        other => other.victim().map_or_else(String::new, |value| {
+        other @ (Action::Deprioritise { .. }
+        | Action::Pause { .. }
+        | Action::Sleep { .. }
+        | Action::Kill { .. }) => other.victim().map_or_else(String::new, |value| {
             format!("{} {}: {}", other.name(), value.ws, clip(&value.label, 80))
         }),
     }
@@ -898,6 +901,10 @@ pub fn message(action: &Action, left: &Note) -> Option<String> {
                 next
             }
         ),
-        _ => format!("overbridge killed {what} because {why}. {next}"),
+        Action::Deprioritise { .. }
+        | Action::Unpause { .. }
+        | Action::Remove { .. }
+        | Action::Kill { .. }
+        | Action::Resume { .. } => format!("overbridge killed {what} because {why}. {next}"),
     })
 }

@@ -387,7 +387,9 @@ fn read_range(path: &Path, from: u64, to: u64) -> io::Result<Vec<u8>> {
 fn saved_offset(file: &Path) -> Option<Map<String, Value>> {
     match serde_json::from_slice(&fs::read(file).ok()?).ok()? {
         Value::Object(opts) => Some(opts),
-        _ => None,
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
+            None
+        }
     }
 }
 

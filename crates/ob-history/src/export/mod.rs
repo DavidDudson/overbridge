@@ -801,11 +801,14 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
 /// `lastTurnAt`: when the newest prompt or stop was recorded.
 fn last_turn_at(all: &[Record]) -> Option<f64> {
     all.iter()
-        .filter_map(|row| match row {
-            Record::Claude(ch) if ch.event == "Stop" || ch.event == "UserPromptSubmit" => {
+        .filter_map(|row| {
+            if let Record::Claude(ch) = row
+                && (ch.event == "Stop" || ch.event == "UserPromptSubmit")
+            {
                 Some(ch.at)
+            } else {
+                None
             }
-            _ => None,
         })
         .reduce(f64::max)
 }

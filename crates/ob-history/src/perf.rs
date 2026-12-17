@@ -42,11 +42,14 @@ fn idle(all: &[(String, Vec<Record>)], deps: &Deps, now: f64) -> Value {
 fn last_turn_at(records: &[Record]) -> Option<f64> {
     records
         .iter()
-        .filter_map(|rec| match rec {
-            Record::Claude(ch) if ch.event == "Stop" || ch.event == "UserPromptSubmit" => {
+        .filter_map(|rec| {
+            if let Record::Claude(ch) = rec
+                && (ch.event == "Stop" || ch.event == "UserPromptSubmit")
+            {
                 Some(ch.at)
+            } else {
+                None
             }
-            _ => None,
         })
         .fold(None, |model: Option<f64>, at| {
             Some(model.map_or(at, |model| model.max(at)))

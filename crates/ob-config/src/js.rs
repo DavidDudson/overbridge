@@ -86,7 +86,7 @@ pub(crate) fn normalize(value: Value) -> Value {
                 .map(|(name, val)| (name, normalize(val)))
                 .collect(),
         ),
-        other => other,
+        other @ (Value::Null | Value::Bool(_) | Value::String(_)) => other,
     }
 }
 

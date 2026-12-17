@@ -364,7 +364,7 @@ fn plain(val: &Value) -> bool {
         Value::Object(opts) => opts
             .iter()
             .all(|(key_k, val)| !is_index(key_k) && plain(val)),
-        _ => true,
+        Value::Null | Value::Bool(_) | Value::String(_) => true,
     }
 }
 

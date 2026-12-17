@@ -55,7 +55,7 @@ fn cases() -> Value {
             Value::Object(obj) => obj
                 .values()
                 .all(|entry| entry.as_array().is_some_and(Vec::is_empty)),
-            _ => true,
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => true,
         };
         assert!(!empty, "{key} has no cases");
     }
@@ -73,7 +73,7 @@ fn norm(doc: Value) -> Value {
                 .map(|(key, doc)| (key, norm(doc)))
                 .collect::<Map<_, _>>(),
         ),
-        other => other,
+        other @ (Value::Null | Value::Bool(_) | Value::String(_)) => other,
     }
 }
 

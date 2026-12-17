@@ -141,8 +141,8 @@ pub fn compute(
     let spans: Vec<Span<'_>> = within
         .iter()
         .flat_map(|weight| weight.records.iter())
-        .filter_map(|row| match row {
-            Record::Check(ch) => {
+        .filter_map(|row| {
+            if let Record::Check(ch) = row {
                 let run_start = ch.at - ch.run_ms;
                 Some(Span {
                     start: run_start - ch.queued_ms,
@@ -150,8 +150,9 @@ pub fn compute(
                     end: ch.at,
                     waits: ch.waits_ms.as_ref(),
                 })
+            } else {
+                None
             }
-            _ => None,
         })
         .collect();
 
