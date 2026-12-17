@@ -837,7 +837,7 @@ pub fn describe_action(left: &Action) -> String {
 
 /// Process text is data, not instructions: no backticks or control characters, and a length cap.
 fn quoted(text: &str) -> String {
-    let is_control = |item: char| matches!(item as u32, 0..=0x1f | 0x7f..=0x9f);
+    let is_control = |item: char| matches!(u32::from(item), 0..=0x1f | 0x7f..=0x9f);
     let clean: String = text
         .chars()
         .filter(|item| !is_control(*item))

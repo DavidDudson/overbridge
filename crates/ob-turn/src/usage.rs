@@ -401,17 +401,12 @@ fn saved_offset(file: &Path) -> Option<Map<String, Value>> {
 /// # Errors
 ///
 /// The I/O error when the transcript range cannot be read or the offset file cannot be written.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "a saved offset is a non-negative byte count"
-)]
 pub fn take_transcript(meta: &Path, ws: &str, transcript: &str) -> io::Result<Option<Taken>> {
     let file = offset_file(meta, ws);
     let saved =
         saved_offset(&file).filter(|str_val| str_field(str_val, "path") == Some(transcript));
     let mut offset = saved.as_ref().map_or(0, |str_val| {
-        num_field(str_val, "offset").unwrap_or(0.0).max(0.0) as u64
+        ob_fs::u64_from_f64(num_field(str_val, "offset").unwrap_or(0.0).max(0.0))
     });
     let mut carry = saved.as_ref().and_then(|str_val| num_field(str_val, "ctx"));
 
@@ -455,7 +450,10 @@ pub fn take_transcript(meta: &Path, ws: &str, transcript: &str) -> io::Result<Op
     fs::create_dir_all(meta.join("usage"))?;
     let mut kept = Map::new();
     kept.insert("path".to_owned(), Value::from(transcript));
-    kept.insert("offset".to_owned(), Value::from(from + whole as u64));
+    kept.insert(
+        "offset".to_owned(),
+        Value::from(from + u64::try_from(whole).unwrap_or(u64::MAX)),
+    );
 
     // a skipped transcript is earlier history: its end context says nothing about the turn after it
     if let (Some(ch), false) = (carry, skipped) {

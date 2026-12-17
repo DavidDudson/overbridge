@@ -49,13 +49,8 @@ pub struct Limit {
     pub source: Source,
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "the value is a non-negative whole number of seconds, rounded up first"
-)]
 fn ceil_seconds(headroom: f64, run_ms: f64) -> u64 {
-    (headroom * run_ms / 1_000.0).ceil().max(0.0) as u64
+    ob_fs::u64_from_f64((headroom * run_ms / 1_000.0).ceil().max(0.0))
 }
 
 /// The time limit of one run.

@@ -2058,6 +2058,7 @@ dependencies = [
 name = "ob-config"
 version = "0.0.0"
 dependencies = [
+ "ob-fs",
  "pretty_assertions",
  "regex",
  "serde-saphyr",
@@ -2082,6 +2083,7 @@ name = "ob-fs"
 version = "0.0.0"
 dependencies = [
  "pretty_assertions",
+ "rstest",
  "serde",
  "serde_json",
  "tempfile",
@@ -2112,6 +2114,7 @@ name = "ob-git"
 version = "0.0.0"
 dependencies = [
  "gix",
+ "ob-fs",
  "ob-spawn",
  "pretty_assertions",
  "rstest",
@@ -2216,6 +2219,7 @@ dependencies = [
  "assert_cmd",
  "getrandom 0.4.4",
  "ob-cli",
+ "ob-fs",
  "ob-history-native",
  "ob-testkit",
  "pretty_assertions",

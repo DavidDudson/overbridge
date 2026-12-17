@@ -207,11 +207,7 @@ pub fn record(
     write_atomic(&file, Value::Object(doc).to_string().as_bytes(), None)?;
 
     // a turn that was interrupted fired no Stop: it ended where this one begins
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "epoch milliseconds are far below 2^53"
-    )]
-    let at = now_ms as f64;
+    let at = ob_fs::f64_from_i64(now_ms);
     let ring = end_turn(&ring::read(meta, ws), &trees, &EndExtra::default());
 
     ring::write(
@@ -258,11 +254,7 @@ pub fn close_turn(meta: &Path, ws_dir: &Path, ws: &str, options: &Options) -> io
         turn_files(ws_dir, &last.start, &end, options.git_timeout)
     };
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "epoch milliseconds are far below 2^53"
-    )]
-    let ended_at = crate::now_ms() as f64;
+    let ended_at = ob_fs::f64_from_i64(crate::now_ms());
 
     ring::write(
         meta,

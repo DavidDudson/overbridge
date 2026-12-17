@@ -3,7 +3,6 @@
 #![allow(
     clippy::expect_used,
     clippy::indexing_slicing,
-    clippy::cast_possible_truncation,
     reason = "a malformed fixture should panic with its message"
 )]
 
@@ -67,7 +66,7 @@ fn parsers_match_ts() {
     };
     run("parseStat", &|args| {
         val(&parse::proc_stat(
-            args[0].as_u64().expect("pid") as u32,
+            u32::try_from(args[0].as_u64().expect("pid")).expect("pid fits u32"),
             str_arg(args, 1),
         ))
     });

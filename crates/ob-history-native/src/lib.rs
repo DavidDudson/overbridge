@@ -78,13 +78,11 @@ pub(crate) fn parse(argv: &[String]) -> Option<Options> {
 }
 
 fn now_ms() -> f64 {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "epoch milliseconds fit a double exactly until the year 287396"
-    )]
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |dir| dir.as_millis() as f64)
+        .map_or(0.0, |dir| {
+            ob_fs::f64_from_u64(u64::try_from(dir.as_millis()).unwrap_or(u64::MAX))
+        })
 }
 
 /// The root settings the views read (`rootPerf`): none of them when the file is missing or invalid.

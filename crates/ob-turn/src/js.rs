@@ -90,15 +90,10 @@ pub(crate) fn tail16(text: &str, name: usize) -> String {
 }
 
 /// A JSON number the way JavaScript would print the value: whole numbers without a fraction.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    reason = "a whole number below 2^53 survives the round trip, checked by bits"
-)]
 pub(crate) fn num(name: f64) -> Value {
-    let whole = name as i64;
+    let whole = ob_fs::i64_from_f64(name);
 
-    if (whole as f64).to_bits() == name.to_bits() {
+    if ob_fs::f64_from_i64(whole).to_bits() == name.to_bits() {
         Value::from(whole)
     } else {
         Number::from_f64(name).map_or(Value::Null, Value::Number)

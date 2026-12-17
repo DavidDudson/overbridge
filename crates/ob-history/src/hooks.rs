@@ -3,6 +3,7 @@
 //!
 //! Folded as a stream: a run keeps only its timings, and only the slowest few keep their stages.
 
+use ob_fs::{f64_from_usize, usize_from_f64};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -69,13 +70,11 @@ pub fn percentile(values: &[f64], point: f64) -> f64 {
     }
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss,
-        reason = "the rank is a small non-negative whole number"
-    )]
-    let rank = ((point / 100.0) * sorted.len() as f64).ceil().max(1.0) as usize - 1;
+    let rank = usize_from_f64(
+        ((point / 100.0) * f64_from_usize(sorted.len()))
+            .ceil()
+            .max(1.0),
+    ) - 1;
     sorted
         .get(rank.min(sorted.len() - 1))
         .copied()

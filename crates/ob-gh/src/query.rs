@@ -191,7 +191,9 @@ fn fill_pr(item: &mut GhItem, node: &Value) {
         nodes_of(node.get("reviewThreads"))
             .iter()
             .filter(|text| text.get("isResolved").and_then(Value::as_bool) != Some(true))
-            .count() as u64,
+            .count()
+            .try_into()
+            .unwrap_or(u64::MAX),
     );
     item.closes = Some(
         nodes_of(node.get("closingIssuesReferences"))

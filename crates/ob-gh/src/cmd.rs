@@ -264,7 +264,7 @@ fn list_lines(
         format!("no matches  ({age})")
     } else {
         let more = match total {
-            Some(text) if text > items.len() as u64 => {
+            Some(text) if text > u64::try_from(items.len()).unwrap_or(u64::MAX) => {
                 format!("; {text} match, showing {}", items.len())
             }
             _ => String::new(),

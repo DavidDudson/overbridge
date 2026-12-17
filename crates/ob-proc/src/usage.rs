@@ -14,7 +14,7 @@ use crate::tree::{
 };
 
 /// What a group of processes belongs to, in the order the view lists them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum GroupKind {
     Stray,
@@ -143,7 +143,7 @@ fn collapse_node_modules(word: &str) -> String {
 /// since a terminal would run them.
 #[must_use]
 pub fn short_label(command: &str) -> String {
-    let is_control = |ch: char| matches!(ch as u32, 0..=0x1f | 0x7f..=0x9f);
+    let is_control = |ch: char| matches!(u32::from(ch), 0..=0x1f | 0x7f..=0x9f);
     let clean: std::borrow::Cow<'_, str> = if command.chars().any(is_control) {
         command
             .chars()
@@ -367,8 +367,8 @@ pub fn snapshot(input: &Input<'_>) -> Snapshot {
         .collect();
 
     groups.sort_by(|left, right| {
-        (left.kind as u8)
-            .cmp(&(right.kind as u8))
+        left.kind
+            .cmp(&right.kind)
             .then_with(|| {
                 right
                     .cpu_percent

@@ -1,5 +1,6 @@
 //! Number output the way JavaScript prints it, so JSON and text match the TypeScript command.
 
+use ob_fs::i64_from_f64;
 use serde::Serializer;
 
 /// Serialises a whole number as an integer (`12`, not `12.0`), as `JSON.stringify` does.
@@ -11,12 +12,8 @@ pub fn js_number<Source: Serializer>(
     value: &f64,
     text: Source,
 ) -> Result<Source::Ok, Source::Error> {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "guarded: the value is whole and below 2^53, so the cast is exact"
-    )]
     if value.fract() == 0.0 && value.abs() < 9e15 {
-        text.serialize_i64(*value as i64)
+        text.serialize_i64(i64_from_f64(*value))
     } else {
         text.serialize_f64(*value)
     }
@@ -26,12 +23,8 @@ pub fn js_number<Source: Serializer>(
 /// NaN and infinities are `null`, as in JavaScript.
 #[must_use]
 pub fn num(elem: f64) -> serde_json::Value {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "guarded: the value is whole and below 2^53, so the cast is exact"
-    )]
     if elem.fract() == 0.0 && elem.abs() < 9e15 {
-        serde_json::Value::from(elem as i64)
+        serde_json::Value::from(i64_from_f64(elem))
     } else {
         serde_json::Number::from_f64(elem)
             .map_or(serde_json::Value::Null, serde_json::Value::Number)

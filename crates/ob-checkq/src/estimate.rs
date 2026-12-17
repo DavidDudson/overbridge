@@ -160,10 +160,6 @@ fn sort_lanes(mut lanes: Vec<Lane>) -> Vec<Lane> {
 /// Runs share `slots` lanes: a
 /// waiting check starts when the first lane frees up. A check with no `run_ms` has no `done_ms`, and while it holds
 /// a lane no later check gets a `start_ms`, since that lane could free at any time. `redact` is `redactCommand`.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "millisecond timestamps fit f64 exactly"
-)]
 pub fn queue_etas(
     live: &[Ticket],
     store: &Store,
@@ -182,7 +178,7 @@ pub fn queue_etas(
         .copied()
         .map(|item| {
             let run_ms = run_of(item);
-            let elapsed = (now_ms - item.running_since_ms.unwrap_or(now_ms)) as f64;
+            let elapsed = ob_fs::f64_from_i64(now_ms - item.running_since_ms.unwrap_or(now_ms));
             (
                 file_name(item),
                 Eta {
@@ -272,14 +268,9 @@ pub fn eta_summary(eta: Option<&Eta>) -> String {
 }
 
 /// A duration as `42s`, `3m05s` or `2h07m`.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "rounded and clamped to a non-negative whole number of seconds first"
-)]
 #[must_use]
 pub fn format_duration(ms: f64) -> String {
-    let secs = (ms / 1000.0).round().max(0.0) as u64;
+    let secs = ob_fs::u64_from_f64((ms / 1000.0).round().max(0.0));
 
     if secs < 60 {
         return format!("{secs}s");

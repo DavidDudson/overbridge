@@ -5,9 +5,6 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_possible_wrap,
     clippy::indexing_slicing,
     reason = "integration tests: a failed unwrap is the failure"
 )]
@@ -39,7 +36,7 @@ fn write_text(op: &Value) -> String {
     op["text"].as_str().map_or_else(
         || {
             format!("{}\n", op["line"].as_str().unwrap())
-                .repeat(op["times"].as_u64().unwrap() as usize)
+                .repeat(usize::try_from(op["times"].as_u64().unwrap()).unwrap())
         },
         str::to_owned,
     )
@@ -75,7 +72,7 @@ fn context_matches_typescript() {
     for case in section(&ch, "context") {
         let text = case.get("text").map_or_else(
             || {
-                usage[case["ref"].as_u64().unwrap() as usize]["text"]
+                usage[usize::try_from(case["ref"].as_u64().unwrap()).unwrap()]["text"]
                     .as_str()
                     .unwrap()
             },
@@ -247,7 +244,7 @@ fn transcript_offsets_match_typescript() {
 
                     got.push(json!({
                         "text": taken.as_ref().map(|tail| &tail.text),
-                        "carry": taken.as_ref().and_then(|tail| tail.carry).map(|ch| json!(ch as i64)),
+                        "carry": taken.as_ref().and_then(|tail| tail.carry).map(|ch| json!(ob_fs::i64_from_f64(ch))),
                         "saved": saved(&meta),
                     }));
                 }

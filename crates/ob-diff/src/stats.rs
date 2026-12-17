@@ -6,6 +6,11 @@ use crate::render::{show_file, tally};
 use crate::types::{AnalyzedFile, Change, FocusOptions, Noise, changes};
 use crate::{analyze, parse_diff};
 
+/// A line count as a float; counts are far below 2^32.
+fn count(lines: usize) -> f64 {
+    f64::from(u32::try_from(lines).unwrap_or(u32::MAX))
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct HiddenStats {
     /// Files hidden whole (generated, new tests, renames, mode changes).
@@ -98,10 +103,6 @@ pub fn stats_of(files: &[AnalyzedFile]) -> Stats {
     }
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "line counts are far below f64's exact integer range"
-)]
 fn pct(before: usize, after: usize) -> String {
     if before == 0 {
         return "-".to_owned();
@@ -109,7 +110,7 @@ fn pct(before: usize, after: usize) -> String {
 
     format!(
         "{}%",
-        round(100.0 * (after as f64 - before as f64) / before as f64)
+        round(100.0 * (count(after) - count(before)) / count(before))
     )
 }
 

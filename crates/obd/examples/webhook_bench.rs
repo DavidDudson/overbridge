@@ -5,9 +5,6 @@
     clippy::print_stdout,
     clippy::expect_used,
     clippy::indexing_slicing,
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
     reason = "a bench prints its numbers and may panic on a broken setup"
 )]
 
@@ -101,12 +98,14 @@ async fn main() {
         }
     }
     times.sort_by(f64::total_cmp);
-    let pct = |item: f64| times[((times.len() as f64 * item) as usize).min(times.len() - 1)];
+    let pct = |item: f64| {
+        times[ob_fs::usize_from_f64(ob_fs::f64_from_usize(times.len()) * item).min(times.len() - 1)]
+    };
     println!(
         "rust obd receiver: {COUNT} deliveries, p50 {:.3} ms, p99 {:.3} ms, mean {:.3} ms; rss {} KiB idle-with-listener {} KiB after",
         pct(0.5),
         pct(0.99),
-        times.iter().sum::<f64>() / times.len() as f64,
+        times.iter().sum::<f64>() / ob_fs::f64_from_usize(times.len()),
         before,
         rss_kib()
     );

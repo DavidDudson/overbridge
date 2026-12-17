@@ -43,6 +43,7 @@ fn main() {
         bytes = doc.to_string_pretty().unwrap().len();
         assert_eq!(bytes, text.len(), "write back keeps the size");
     }
-    let ms = start.elapsed().as_secs_f64() * 1000.0 / ROUNDS as f64;
+    let ms = start.elapsed().as_secs_f64() * 1000.0
+        / f64::from(u32::try_from(ROUNDS).unwrap_or(u32::MAX));
     println!("rust typed parse + write back: {ms:.2} ms for {bytes} bytes");
 }

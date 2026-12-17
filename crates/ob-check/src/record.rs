@@ -83,7 +83,9 @@ fn expand(to: &str, msg: &Match, text: &str) -> String {
         match (ch, chars.peek().and_then(|data| data.to_digit(10))) {
             ('$', Some(idx)) => {
                 chars.next();
-                out.push_str(group(msg, text, idx as usize).unwrap_or(""));
+                out.push_str(
+                    group(msg, text, usize::try_from(idx).unwrap_or(usize::MAX)).unwrap_or(""),
+                );
             }
             _ => out.push(ch),
         }

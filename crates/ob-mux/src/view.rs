@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use ob_fs::f64_from_i64;
 use serde::{Deserialize, Serialize};
 
 use crate::tmux::Mux;
@@ -35,17 +36,13 @@ fn lock_path(dir: &Path) -> PathBuf {
     dir.join("mux-view.lock")
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "a millisecond timestamp fits f64 exactly"
-)]
 fn age_ms(path: &Path, now_ms: i64) -> f64 {
     std::fs::metadata(path)
         .and_then(|meta| meta.modified())
         .ok()
         .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
         .map_or(f64::INFINITY, |since| {
-            since.as_secs_f64().mul_add(-1000.0, now_ms as f64)
+            since.as_secs_f64().mul_add(-1000.0, f64_from_i64(now_ms))
         })
 }
 
@@ -57,11 +54,7 @@ fn read_cached(dir: &Path) -> Option<View> {
 fn claim_refresh(dir: &Path, now_ms: i64) -> std::io::Result<bool> {
     let lock = lock_path(dir);
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "the age bound is a small whole number"
-    )]
-    if age_ms(&lock, now_ms) < VIEW_MAX_AGE_MS as f64 {
+    if age_ms(&lock, now_ms) < f64_from_i64(VIEW_MAX_AGE_MS) {
         return Ok(false);
     }
 
