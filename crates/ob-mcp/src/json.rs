@@ -5,6 +5,8 @@ use std::fmt;
 
 use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 
+use ob_units::Count;
+
 use crate::js;
 
 /// One JSON value. Numbers are doubles, as in JavaScript.
@@ -174,20 +176,13 @@ impl<'de> Visitor<'de> for JsonVisitor {
         Ok(Json::Bool(val))
     }
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "JavaScript reads every number as a double"
-    )]
     fn visit_i64<Failure>(self, val: i64) -> Result<Json, Failure> {
-        Ok(Json::Num(val as f64))
+        let magnitude = Count::from(val.unsigned_abs()).to_float();
+        Ok(Json::Num(if val < 0 { -magnitude } else { magnitude }))
     }
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "JavaScript reads every number as a double"
-    )]
     fn visit_u64<Failure>(self, val: u64) -> Result<Json, Failure> {
-        Ok(Json::Num(val as f64))
+        Ok(Json::Num(Count::from(val).to_float()))
     }
 
     fn visit_f64<Failure>(self, val: f64) -> Result<Json, Failure> {

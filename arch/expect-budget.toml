@@ -6,7 +6,6 @@ ob-cli = 6
 ob-config = 7
 ob-diff = 19
 ob-hook = 6
-ob-mcp = 3
 ob-proto = 5
 ob-shellview = 1
 ob-turn = 7

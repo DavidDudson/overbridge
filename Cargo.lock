@@ -2221,6 +2221,7 @@ dependencies = [
  "ob-cli",
  "ob-history-native",
  "ob-testkit",
+ "ob-units",
  "pretty_assertions",
  "regress",
  "rstest",
