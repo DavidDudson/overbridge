@@ -25,7 +25,6 @@ pub enum WatchState {
 }
 
 /// Local facts the status needs besides the bundle.
-#[expect(missing_debug_implementations, reason = "holds a closure")]
 pub struct StatusFacts<'a> {
     /// The repo name `overbridge` commands take.
     pub repo: &'a str,
@@ -43,6 +42,19 @@ pub struct StatusFacts<'a> {
     pub age_ms: u64,
     /// Why the bundle may be older than it looks.
     pub note: Option<&'a str>,
+}
+
+impl std::fmt::Debug for StatusFacts<'_> {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("StatusFacts")
+            .field("repo", &self.repo)
+            .field("watch", &self.watch)
+            .field("local_head", &self.local_head)
+            .field("fresh", &self.fresh)
+            .field("age_ms", &self.age_ms)
+            .field("note", &self.note)
+            .finish_non_exhaustive()
+    }
 }
 
 /// An unresolved thread, short.
@@ -311,21 +323,28 @@ fn done(action: NextAction, why: impl Into<String>, command: impl Into<String>) 
 
 /// The one step to take, from the first rule that matches. Order matters: what blocks the rest comes first.
 #[must_use]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one flat rule list, read top to bottom"
-)]
 pub fn next_of(
     pr_status: &PrStatus,
     pr_context: &PrContext,
     status_facts: &StatusFacts<'_>,
 ) -> StatusNext {
+    blocking_step(pr_status, pr_context, status_facts)
+        .or_else(|| feedback_step(pr_status, pr_context, status_facts))
+        .unwrap_or_else(|| settle_step(pr_status, pr_context, status_facts))
+}
+
+/// The PR itself: closed, conflicting, behind, unpushed or failing a check.
+fn blocking_step(
+    pr_status: &PrStatus,
+    pr_context: &PrContext,
+    status_facts: &StatusFacts<'_>,
+) -> Option<StatusNext> {
     if pr_status.state != "OPEN" {
-        return done(
+        return Some(done(
             NextAction::None,
             format!("the PR is {}", pr_status.state.to_lowercase()),
             "",
-        );
+        ));
     }
     // DIRTY is GitHub's own word for a conflict, so it counts when the server could not measure one
     if pr_status.base.conflicts == Some(true) || pr_status.merge_state_status == "DIRTY" {
@@ -334,7 +353,7 @@ pub fn next_of(
         } else {
             format!("the base conflicts in {}", pr_status.base.files.join(", "))
         };
-        return done(NextAction::MergeMain, why, "/merge-main");
+        return Some(done(NextAction::MergeMain, why, "/merge-main"));
     }
     // behind alone is not a step: only a repo that requires an up-to-date branch reports BEHIND
     if pr_status.merge_state_status == "BEHIND" {
@@ -343,21 +362,21 @@ pub fn next_of(
             .behind
             .filter(|number| *number > 0)
             .map_or_else(String::new, |number| format!(" by {number}"));
-        return done(
+        return Some(done(
             NextAction::MergeMain,
             format!(
                 "the branch is behind {}{by} and the repo requires it up to date",
                 pr_status.base.ref_
             ),
             "/merge-main",
-        );
+        ));
     }
     if pr_status.pushed == Some(false) {
-        return done(
+        return Some(done(
             NextAction::Push,
             "this worktree's HEAD is not the PR's head",
             "git push",
-        );
+        ));
     }
     if let Some(infra) = pr_status
         .checks
@@ -365,7 +384,7 @@ pub fn next_of(
         .iter()
         .find(|check| check.class == FailClass::Infra && check.reruns_left > 0)
     {
-        return done(
+        return Some(done(
             NextAction::Rerun,
             format!(
                 "{} failed on infrastructure; {} rerun(s) left",
@@ -377,7 +396,7 @@ pub fn next_of(
                 pr_context.pr,
                 shell_word(&infra.name)
             ),
-        );
+        ));
     }
     if let Some(failed) = pr_status.checks.failed.first() {
         let class = match failed.class {
@@ -385,7 +404,7 @@ pub fn next_of(
             FailClass::Fail => "fail",
             FailClass::Cancel => "cancel",
         };
-        return done(
+        return Some(done(
             NextAction::FixCi,
             format!(
                 "{} failed ({class}); {} failing",
@@ -396,24 +415,33 @@ pub fn next_of(
                 "overbridge ci logs {} --pr {} --failed",
                 status_facts.repo, pr_context.pr
             ),
-        );
+        ));
     }
+    None
+}
+
+/// Open review threads and requested changes.
+fn feedback_step(
+    pr_status: &PrStatus,
+    pr_context: &PrContext,
+    status_facts: &StatusFacts<'_>,
+) -> Option<StatusNext> {
     if !pr_status.threads.bot.is_empty() {
-        return done(
+        return Some(done(
             NextAction::ResolveFeedback,
             format!("{} unresolved bot thread(s)", pr_status.threads.bot.len()),
             "/resolve-feedback",
-        );
+        ));
     }
     if !pr_status.threads.human.is_empty() {
-        return done(
+        return Some(done(
             NextAction::AddressReview,
             format!(
                 "{} unresolved human thread(s): fix the code, leave the threads to the reviewer",
                 pr_status.threads.human.len()
             ),
             context_command(pr_context, status_facts),
-        );
+        ));
     }
     if let Some(changes) = pr_status
         .reviews
@@ -421,12 +449,21 @@ pub fn next_of(
         .iter()
         .find(|row| !row.bot && row.state == "CHANGES_REQUESTED")
     {
-        return done(
+        return Some(done(
             NextAction::AddressReview,
             format!("{} requested changes", changes.author),
             context_command(pr_context, status_facts),
-        );
+        ));
     }
+    None
+}
+
+/// Nothing blocks: wait on what is pending, refresh a stale read, or call the PR ready.
+fn settle_step(
+    pr_status: &PrStatus,
+    pr_context: &PrContext,
+    status_facts: &StatusFacts<'_>,
+) -> StatusNext {
     let gating: Vec<&str> = pr_status
         .checks
         .gates

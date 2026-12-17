@@ -1,34 +1,28 @@
 //! Shared test doubles: a scripted GitHub and a clock.
-#![allow(
-    dead_code,
-    unreachable_pub,
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    clippy::unused_async_trait_impl,
-    reason = "each test crate uses part of this module"
-)]
 
+use std::sync::PoisonError;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use ob_gh::{GhBulk, GhBulkPolicy, GhError, GraphQl, RateGate};
 use serde_json::{Value, json};
 
-pub type Script = dyn Fn(&str, &Value) -> Result<Value, GhError> + Send + Sync;
+/// The data behind a lock, even after a panic poisoned it: a test double must keep answering.
+pub(crate) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(crate) type Script = dyn Fn(&str, &Value) -> Result<Value, GhError> + Send + Sync;
 
 /// A GitHub answering from a closure; logs every query and its variables.
-#[expect(
-    clippy::partial_pub_fields,
-    reason = "the script is private; tests read the call log"
-)]
-pub struct Fake {
-    script: Box<Script>,
-    pub calls: Mutex<Vec<(String, Value, bool)>>,
+pub(crate) struct Fake {
+    pub(crate) script: Box<Script>,
+    pub(crate) calls: Mutex<Vec<(String, Value, bool)>>,
 }
 
 impl Fake {
-    pub fn new(
+    pub(crate) fn new(
         script: impl Fn(&str, &Value) -> Result<Value, GhError> + Send + Sync + 'static,
     ) -> Arc<Self> {
         Arc::new(Self {
@@ -37,47 +31,46 @@ impl Fake {
         })
     }
 
-    pub fn count(&self) -> usize {
-        self.calls.lock().unwrap().len()
+    pub(crate) fn count(&self) -> usize {
+        locked(&self.calls).len()
     }
 
-    pub fn query_at(&self, index: usize) -> String {
-        self.calls.lock().unwrap()[index].0.clone()
+    pub(crate) fn query_at(&self, index: usize) -> String {
+        locked(&self.calls)
+            .get(index)
+            .map_or_else(String::new, |call| call.0.clone())
     }
 }
 
 #[derive(Clone)]
-pub struct Shared(pub Arc<Fake>);
+pub(crate) struct Shared(pub(crate) Arc<Fake>);
 
 impl GraphQl for Shared {
-    #[expect(
-        clippy::unused_async_trait_impl,
-        reason = "the trait method is async; the fake answers at once"
-    )]
-    async fn query(&self, query: &str, variables: &Value, forced: bool) -> Result<Value, GhError> {
-        self.0
-            .calls
-            .lock()
-            .unwrap()
-            .push((query.to_owned(), variables.clone(), forced));
-        (self.0.script)(query, variables)
+    fn query(
+        &self,
+        query: &str,
+        variables: &Value,
+        forced: bool,
+    ) -> impl Future<Output = Result<Value, GhError>> + Send {
+        locked(&self.0.calls).push((query.to_owned(), variables.clone(), forced));
+        std::future::ready((self.0.script)(query, variables))
     }
 }
 
-pub struct Rig {
-    pub bulk: GhBulk<Shared>,
-    pub fake: Arc<Fake>,
-    pub gate: Arc<RateGate>,
-    pub now: Arc<AtomicU64>,
+pub(crate) struct Rig {
+    pub(crate) bulk: GhBulk<Shared>,
+    pub(crate) fake: Arc<Fake>,
+    pub(crate) gate: Arc<RateGate>,
+    pub(crate) now: Arc<AtomicU64>,
 }
 
 impl Rig {
-    pub fn advance(&self, ms: u64) {
+    pub(crate) fn advance(&self, ms: u64) {
         self.now.fetch_add(ms, Ordering::SeqCst);
     }
 }
 
-pub fn rig_with(
+pub(crate) fn rig_with(
     script: impl Fn(&str, &Value) -> Result<Value, GhError> + Send + Sync + 'static,
     policy: GhBulkPolicy,
 ) -> Rig {
@@ -104,7 +97,7 @@ pub fn rig_with(
 }
 
 /// Aliases `i<n>` named in an items query.
-pub fn aliases(query: &str) -> Vec<u64> {
+pub(crate) fn aliases(query: &str) -> Vec<u64> {
     query
         .split("issueOrPullRequest(number:")
         .skip(1)
@@ -112,7 +105,7 @@ pub fn aliases(query: &str) -> Vec<u64> {
         .collect()
 }
 
-pub fn issue_node(number: u64, state: &str) -> Value {
+pub(crate) fn issue_node(number: u64, state: &str) -> Value {
     json!({
         "__typename": "Issue", "number": number, "title": format!("issue {number}"), "state": state,
         "url": format!("https://x/{number}"), "labels": { "nodes": [{ "name": "bug" }] },
@@ -121,7 +114,7 @@ pub fn issue_node(number: u64, state: &str) -> Value {
     })
 }
 
-pub fn pr_node(number: u64, state: &str, checks: &str, sha: &str) -> Value {
+pub(crate) fn pr_node(number: u64, state: &str, checks: &str, sha: &str) -> Value {
     json!({
         "__typename": "PullRequest", "number": number, "title": format!("pr {number}"), "state": state,
         "url": format!("https://x/p{number}"), "isDraft": false, "headRefName": format!("b{number}"), "baseRefName": "main",
@@ -133,7 +126,7 @@ pub fn pr_node(number: u64, state: &str, checks: &str, sha: &str) -> Value {
 }
 
 /// A script serving `world` for items queries, costing 1 point with `remaining` left.
-pub fn world(
+pub(crate) fn world(
     nodes: Vec<Value>,
     remaining: u64,
 ) -> impl Fn(&str, &Value) -> Result<Value, GhError> + Send + Sync + 'static {

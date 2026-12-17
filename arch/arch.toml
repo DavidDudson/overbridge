@@ -171,7 +171,7 @@ xtask = 17
 max = 1000
 
 [file-lines.allow]
-"crates/ob-gh/tests/prlist.rs" = 1026
+"crates/ob-gh/tests/it/prlist.rs" = 1009
 "crates/ob-cli/src/prlist_refresh.rs" = 1238
 "crates/ob-check/src/args.rs" = 1803
 "crates/ob-check/src/flow.rs" = 1668
@@ -206,7 +206,7 @@ default = 0
 ob-check = 3
 ob-checkq = 1
 ob-cli = 1
-ob-gh = 47
+ob-gh = 46
 ob-guard = 5
 ob-history = 1
 ob-hook = 1

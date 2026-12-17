@@ -441,7 +441,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         if held
             .item
             .as_ref()
-            .is_some_and(|item| !item.answers(read_options.body, read_options.links))
+            .is_some_and(|item| !item.answers(read_options.body || read_options.links))
             || read_options.fresh
         {
             return Verdict::Miss;
@@ -508,7 +508,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
                 let serves = current.as_ref().is_some_and(|held| {
                     held.item
                         .as_ref()
-                        .is_none_or(|item| item.answers(read_options.body, read_options.links))
+                        .is_none_or(|item| item.answers(read_options.body || read_options.links))
                 });
                 match (verdict, &current) {
                     (Verdict::Miss, Some(current_held)) if hold.is_some() && serves => {

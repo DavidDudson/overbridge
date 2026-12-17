@@ -132,14 +132,10 @@ impl GhItem {
         self.state == "MERGED" || self.state == "CLOSED"
     }
 
-    /// Whether this item can answer a read that wants `body` or `links`: a seeded entry lacks both and the branch names.
+    /// Whether this item can answer a read; `beyond_seeded` is a read that wants the body or the links, which a seeded entry lacks along with the branch names.
     #[must_use]
-    #[expect(
-        clippy::fn_params_excessive_bools,
-        reason = "the two things a read can ask for beyond the seeded fields"
-    )]
-    pub const fn answers(&self, body: bool, links: bool) -> bool {
-        self.complete || (!body && !links)
+    pub const fn answers(&self, beyond_seeded: bool) -> bool {
+        self.complete || !beyond_seeded
     }
 
     /// The item as a JSON object, in field order.
