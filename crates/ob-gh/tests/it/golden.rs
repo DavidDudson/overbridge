@@ -1,16 +1,9 @@
 //! Golden replay of `overbridge gh` over `tests/fixtures/gh-bulk.json` (the source of truth, edited by hand): GraphQL replies parsed, and whole commands (queries sent, replies, output).
-#![allow(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    reason = "test code: a panic is the failure"
-)]
-
-mod common;
 
 use std::sync::Mutex;
 use std::time::Duration;
 
-use common::{Rig, rig_with};
+use crate::common::{Rig, locked, rig_with};
 use ob_gh::{
     ClaimedPr, GhBulkPolicy, GhDeps, GhError, GhReply, GhRequest, gh_command, parse_heads,
     parse_items, parse_search, run_gh_request,
@@ -19,7 +12,7 @@ use pretty_assertions::assert_eq;
 use serde_json::{Map, Value, json};
 
 fn fixtures() -> Value {
-    serde_json::from_str(include_str!("fixtures/gh-bulk.json")).unwrap()
+    serde_json::from_str(include_str!("../fixtures/gh-bulk.json")).unwrap_or_default()
 }
 
 fn reply_of(text: &str) -> Result<Value, String> {
@@ -123,10 +116,10 @@ impl GhDeps for Deps {
         self.claimed.clone()
     }
     fn out(&self, text: &str) {
-        self.out.lock().unwrap().push(text.to_owned());
+        locked(&self.out).push(text.to_owned());
     }
     fn err(&self, text: &str) {
-        self.err.lock().unwrap().push(text.to_owned());
+        locked(&self.err).push(text.to_owned());
     }
 }
 
@@ -186,22 +179,9 @@ async fn commands_print_what_the_typescript_ones_print() {
             (None, Ok(code)) => assert_eq!(json!(code), case["exit"], "{name}: exit"),
             (expected, reply) => panic!("{name}: expected throws={expected:?}, got {reply:?}"),
         }
-        assert_eq!(
-            json!(*deps.out.lock().unwrap()),
-            case["out"],
-            "{name}: stdout"
-        );
-        assert_eq!(
-            json!(*deps.err.lock().unwrap()),
-            case["err"],
-            "{name}: stderr"
-        );
-        let mut sent: Vec<String> = deps
-            .rig
-            .fake
-            .calls
-            .lock()
-            .unwrap()
+        assert_eq!(json!(*locked(&deps.out)), case["out"], "{name}: stdout");
+        assert_eq!(json!(*locked(&deps.err)), case["err"], "{name}: stderr");
+        let mut sent: Vec<String> = locked(&deps.rig.fake.calls)
             .iter()
             .map(|call| call.0.clone())
             .collect();

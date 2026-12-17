@@ -90,9 +90,12 @@ fn group_json(grp: &Group<'_>) -> Value {
 pub fn summarize(records: &[&Record]) -> Value {
     let mut checks: Vec<&Check> = records
         .iter()
-        .filter_map(|rec| match rec {
-            Record::Check(ch) => Some(ch),
-            _ => None,
+        .filter_map(|rec| {
+            if let Record::Check(ch) = rec {
+                Some(ch)
+            } else {
+                None
+            }
         })
         .collect();
     checks.sort_by(|first, second| first.at.total_cmp(&second.at));

@@ -171,17 +171,14 @@ xtask = 17
 max = 1000
 
 [file-lines.allow]
-"crates/ob-gh/tests/prlist.rs" = 1026
+"crates/ob-gh/tests/it/prlist.rs" = 1009
 "crates/ob-cli/src/prlist_refresh.rs" = 1238
-"crates/ob-check/src/args.rs" = 1803
-"crates/ob-check/src/flow.rs" = 1668
-"crates/ob-checkq/src/pass.rs" = 1669
+"crates/ob-check/src/args.rs" = 1799
+"crates/ob-check/src/flow/mod.rs" = 1420
+"crates/ob-checkq/src/pass.rs" = 1660
 "crates/ob-config/src/repo.rs" = 1633
 "crates/ob-config/src/root.rs" = 2112
-"crates/ob-history/src/call_views.rs" = 1119
-"crates/ob-history/src/summary/mod.rs" = 1149
-"crates/ob-mux/src/tmux.rs" = 1057
-"crates/obd/src/daemon.rs" = 1164
+"crates/ob-mux/src/tmux.rs" = 1052
 
 # Error-shape ceilings (rules panic-allow, stringly-error, anyhow-in-lib, assert-in-src; the -stale ids fire when a
 # ceiling sits above the real count). Each layer of the typed-error migration lowers the rows of the crates it
@@ -194,9 +191,7 @@ default = 0
 
 [panic-allow.crates]
 ob-config = 6
-ob-history = 1
 ob-shellview = 1
-obd = 1
 
 # Functions outside tests returning Result<_, String | &str | Box<dyn Error>>.
 [stringly-error]
@@ -206,9 +201,8 @@ default = 0
 ob-check = 3
 ob-checkq = 1
 ob-cli = 1
-ob-gh = 47
+ob-gh = 46
 ob-guard = 5
-ob-history = 1
 ob-hook = 1
 ob-mcp = 7
 ob-testkit = 2
@@ -219,7 +213,6 @@ obd = 16
 default = 0
 
 [anyhow-in-lib.crates]
-ob-history = 12
 obd = 2
 
 # assert!, assert_eq!, assert_ne! and debug_assert* outside tests; const { assert!(..) } is fine.

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { initRoot, registerRepo } from "./helpers/register-repo";
 
 /**
  * Drives the real CLI against a temp root and a local bare remote: an overbridge.yml with a fake
@@ -88,8 +89,8 @@ beforeAll(() => {
   const remote = join(tmp, "remote.git");
   sh(["git", "clone", "-q", "--bare", src, remote], tmp);
 
-  expect(overbridge(["init"]).code).toBe(0);
-  expect(overbridge(["repo", "add", "app", remote]).code).toBe(0);
+  initRoot(root);
+  registerRepo("app", remote, undefined, root);
 
   for (const name of ["ws1", "ws2", "ws3"]) {
     expect(overbridge(["new", name, "-r", "app"]).code).toBe(0);

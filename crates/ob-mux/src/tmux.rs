@@ -213,13 +213,8 @@ impl<Runner: Exec> TmuxMux<Runner> {
         Self {
             exec,
             opts,
-            pause: Box::new(|ms| {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "the agent's TUI needs real time to take a paste in before Enter; tests inject a no-op"
-                )]
-                std::thread::sleep(std::time::Duration::from_millis(ms));
-            }),
+            // the agent's TUI needs real time to take a paste in before Enter; tests inject a no-op
+            pause: Box::new(|ms| std::thread::park_timeout(std::time::Duration::from_millis(ms))),
         }
     }
 
@@ -380,7 +375,7 @@ impl<Runner: Exec> TmuxMux<Runner> {
 
 impl<Runner: Exec> TabLayout for TmuxMux<Runner> {
     fn open_tab(&self, spec: &TabSpec, focus: TabFocus) -> MuxResult {
-        let opened = self.tmux_owned(&tab_open(&self.opts.session, spec, false, true));
+        let opened = self.tmux_owned(&tab_open(&self.opts.session, spec));
 
         if !opened.ok {
             return MuxResult::of(&opened);

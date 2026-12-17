@@ -5,6 +5,7 @@ use std::path::Path;
 use serde_json::{Map, Value};
 
 use crate::deps::Deps;
+use crate::error::HistoryError;
 use crate::num::num;
 use crate::record::{Linked, Record, WsRecords};
 use crate::time::parse_iso;
@@ -42,11 +43,14 @@ fn idle(all: &[(String, Vec<Record>)], deps: &Deps, now: f64) -> Value {
 fn last_turn_at(records: &[Record]) -> Option<f64> {
     records
         .iter()
-        .filter_map(|rec| match rec {
-            Record::Claude(ch) if ch.event == "Stop" || ch.event == "UserPromptSubmit" => {
+        .filter_map(|rec| {
+            if let Record::Claude(ch) = rec
+                && (ch.event == "Stop" || ch.event == "UserPromptSubmit")
+            {
                 Some(ch.at)
+            } else {
+                None
             }
-            _ => None,
         })
         .fold(None, |model: Option<f64>, at| {
             Some(model.map_or(at, |model| model.max(at)))
@@ -196,34 +200,23 @@ fn window(
 }
 
 /// Every workspace's records, each file read on a thread of its own pool.
-#[expect(
-    clippy::needless_collect,
-    reason = "every thread must start before the first is joined"
-)]
-pub(crate) fn read_all(dir: &Path) -> anyhow::Result<Vec<(String, Vec<Record>)>> {
+pub(crate) fn read_all(dir: &Path) -> Result<Vec<(String, Vec<Record>)>, HistoryError> {
     let names = store::workspaces(dir);
     let width = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
     let chunk = names.len().div_ceil(width).max(1);
     std::thread::scope(|scope| {
-        let handles: Vec<_> = names
-            .chunks(chunk)
-            .map(|part| {
-                scope.spawn(move || {
-                    part.iter()
-                        .map(|ws| (ws.clone(), store::read_records(dir, ws, 0.0)))
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
+        let mut handles = Vec::new();
+        for part in names.chunks(chunk) {
+            handles.push(scope.spawn(move || {
+                part.iter()
+                    .map(|ws| (ws.clone(), store::read_records(dir, ws, 0.0)))
+                    .collect::<Vec<_>>()
+            }));
+        }
         handles
             .into_iter()
-            .map(|hours| {
-                hours
-                    .join()
-                    .ok()
-                    .ok_or_else(|| anyhow::anyhow!("a history reader thread panicked"))
-            })
-            .collect::<anyhow::Result<Vec<_>>>()
+            .map(|hours| hours.join().ok().ok_or(HistoryError::ReaderPanicked))
+            .collect::<Result<Vec<_>, HistoryError>>()
             .map(|parts| parts.into_iter().flatten().collect())
     })
 }
@@ -232,11 +225,7 @@ pub(crate) fn read_all(dir: &Path) -> anyhow::Result<Vec<(String, Vec<Record>)>>
 ///
 /// # Errors
 /// A reader or window thread panicked.
-#[expect(
-    clippy::needless_collect,
-    reason = "every thread must start before the first is joined"
-)]
-pub fn compute(meta: &Path, deps: &Deps, now: f64) -> anyhow::Result<Value> {
+pub fn compute(meta: &Path, deps: &Deps, now: f64) -> Result<Value, HistoryError> {
     let dir = meta.join("history");
     let all = read_all(&dir)?;
     let errors = store::read_records(&meta.join("engine-errors"), ENGINE_KEY, 0.0);
@@ -244,22 +233,17 @@ pub fn compute(meta: &Path, deps: &Deps, now: f64) -> anyhow::Result<Value> {
 
     let views: Vec<Value> = std::thread::scope(|scope| {
         let (all_ref, errors_ref, series_ref) = (&all, &errors, &series);
-        let handles: Vec<_> = WINDOWS
-            .iter()
-            .map(|(_, ms)| {
-                let since = ms.map_or(0.0, |ms| now - ms);
-                scope.spawn(move || window(all_ref, errors_ref, series_ref, deps, now, since))
-            })
-            .collect();
+        let mut handles = Vec::new();
+        for (_, ms) in WINDOWS {
+            let since = ms.map_or(0.0, |ms| now - ms);
+            handles.push(
+                scope.spawn(move || window(all_ref, errors_ref, series_ref, deps, now, since)),
+            );
+        }
         handles
             .into_iter()
-            .map(|hours| {
-                hours
-                    .join()
-                    .ok()
-                    .ok_or_else(|| anyhow::anyhow!("a window thread panicked"))
-            })
-            .collect::<anyhow::Result<Vec<_>>>()
+            .map(|hours| hours.join().ok().ok_or(HistoryError::WindowPanicked))
+            .collect::<Result<Vec<_>, HistoryError>>()
     })?;
     let mut windows = Map::new();
     for ((label, _), view) in WINDOWS.iter().zip(views) {

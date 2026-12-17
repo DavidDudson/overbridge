@@ -55,15 +55,10 @@ fn first_diff(path: &str, got: &Value, want: &Value) -> Option<String> {
     }
 }
 
-#[expect(
-    clippy::fn_params_excessive_bools,
-    reason = "mirrors the export flags one for one"
-)]
 fn export_text(
     ws: Option<&str>,
     hours: Option<f64>,
     full_commands: bool,
-    offline: bool,
 ) -> anyhow::Result<String> {
     let dir = perf_dir();
     let meta = dir.join("meta");
@@ -78,7 +73,7 @@ fn export_text(
     let series = series::read(&meta.join("usage-history"));
     let errors = store::read_records(&meta.join("engine-errors"), "@engine", 0.0);
     let since = hours.map(|head| head.mul_add(-3_600_000.0, NOW));
-    let linked = |num: &str| if offline { None } else { deps.links.get(num) };
+    let linked = |num: &str| deps.links.get(num);
     let workspaces: Vec<Workspace<'_>> = names
         .iter()
         .zip(&all)
@@ -124,7 +119,7 @@ fn the_export_matches_typescript(
     #[case] hours: Option<f64>,
     #[case] full: bool,
 ) -> anyhow::Result<()> {
-    let got = export_text(ws, hours, full, false)?;
+    let got = export_text(ws, hours, full)?;
     let want = fs::read_to_string(
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("tests")

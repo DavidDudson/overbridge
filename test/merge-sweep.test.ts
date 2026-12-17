@@ -9,6 +9,7 @@ import { entries, entryLines } from "../src/sidebar";
 import { readState, RemovalBlock, withState, type WorkspaceState } from "../src/state";
 import { claimSweep, MERGE_SWEEP_MS } from "../src/sweep-trigger";
 import { refreshTop } from "../src/top";
+import { initRoot, registerRepo } from "./helpers/register-repo";
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
 const ENV_KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_SELF", "OVERBRIDGE_NAME", "TMUX", "XDG_CACHE_HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_CONFIG_GLOBAL"] as const;
@@ -93,8 +94,8 @@ beforeAll(() => {
   sh(["git", "init", "-q", "-b", "main", src], tmp);
   sh(["git", "commit", "-q", "--allow-empty", "-m", "init"], src);
   sh(["git", "clone", "-q", "--bare", src, join(tmp, "remote.git")], tmp);
-  ob(["init"]);
-  ob(["repo", "add", "app", join(tmp, "remote.git")]);
+  initRoot(root);
+  registerRepo("app", join(tmp, "remote.git"), undefined, root);
 });
 
 afterAll(() => {

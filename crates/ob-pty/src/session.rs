@@ -37,12 +37,19 @@ struct Inner {
 }
 
 /// A running or ended terminal session.
-#[expect(missing_debug_implementations, reason = "holds boxed trait objects")]
 pub struct Session {
     pid: Option<u32>,
     inner: Mutex<Inner>,
     writer: Mutex<Box<dyn Write + Send>>,
     control: Mutex<Box<dyn Control>>,
+}
+
+impl std::fmt::Debug for Session {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Session")
+            .field("pid", &self.pid)
+            .finish_non_exhaustive()
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

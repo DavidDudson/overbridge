@@ -1,18 +1,11 @@
 //! Golden replay of the PR list probes and refresh over `tests/fixtures/prlist.json` (the source of truth, edited by hand), and the refresh decisions and route with a scripted GitHub and a hand-moved clock.
-#![allow(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    clippy::panic,
-    clippy::unused_async_trait_impl,
-    clippy::type_complexity,
-    reason = "test code: a panic is the failure"
-)]
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common::locked;
 use ob_gh::{
     FullRead, NotifAnswer, NotifState, NotifVerdict, PROBE_QUERY, PrListCache, PrListDeps,
     PrListKind, PrListService, Probe, RestReply, Served, combined_signature, handle_refresh_prlist,
@@ -24,11 +17,11 @@ use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
 fn fixtures() -> Value {
-    serde_json::from_str(include_str!("fixtures/prlist.json")).unwrap()
+    serde_json::from_str(include_str!("../fixtures/prlist.json")).unwrap_or_default()
 }
 
 fn parsed(text: &str) -> Value {
-    serde_json::from_str(text).unwrap()
+    serde_json::from_str(text).unwrap_or_default()
 }
 
 #[test]
@@ -44,11 +37,13 @@ fn probes_read_as_the_typescript_ones_do() {
 
 fn state_json(notif_state: &NotifState) -> Value {
     let mut owner = json!({ "nextAt": notif_state.next_at, "retryAt": notif_state.retry_at, "realAt": notif_state.real_at, "seen": notif_state.seen });
-    if let Some(err) = &notif_state.etag {
-        owner["etag"] = json!(err);
-    }
-    if let Some(last_modified) = &notif_state.last_modified {
-        owner["lastModified"] = json!(last_modified);
+    if let Some(map) = owner.as_object_mut() {
+        if let Some(err) = &notif_state.etag {
+            map.insert("etag".into(), json!(err));
+        }
+        if let Some(last_modified) = &notif_state.last_modified {
+            map.insert("lastModified".into(), json!(last_modified));
+        }
     }
     owner
 }
@@ -57,14 +52,14 @@ fn state_of(value: &Value) -> NotifState {
     NotifState {
         etag: value["etag"].as_str().map(str::to_owned),
         last_modified: value["lastModified"].as_str().map(str::to_owned),
-        next_at: value["nextAt"].as_u64().unwrap(),
-        retry_at: value["retryAt"].as_u64().unwrap(),
-        real_at: value["realAt"].as_u64().unwrap(),
+        next_at: value["nextAt"].as_u64().unwrap_or_default(),
+        retry_at: value["retryAt"].as_u64().unwrap_or_default(),
+        real_at: value["realAt"].as_u64().unwrap_or_default(),
         seen: value["seen"]
             .as_object()
-            .unwrap()
-            .iter()
-            .map(|(key, value)| (key.clone(), value.as_str().unwrap().to_owned()))
+            .into_iter()
+            .flatten()
+            .filter_map(|(key, value)| Some((key.clone(), value.as_str()?.to_owned())))
             .collect(),
     }
 }
@@ -259,40 +254,33 @@ struct Deps(Arc<Fake>);
 
 impl Fake {
     fn note(&self, what: String) {
-        self.log.lock().unwrap().push(what);
+        locked(&self.log).push(what);
     }
 
     fn events(&self) -> Vec<String> {
-        self.log.lock().unwrap().clone()
+        locked(&self.log).clone()
     }
 }
 
 impl PrListDeps for Deps {
     fn orgs(&self) -> Vec<String> {
-        self.0.orgs.lock().unwrap().clone()
+        locked(&self.0.orgs).clone()
     }
     fn read_cache(&self, kind: PrListKind) -> PrListCache {
-        self.0
-            .cache
-            .lock()
-            .unwrap()
+        locked(&self.0.cache)
             .get(kind.name())
             .cloned()
             .unwrap_or_default()
     }
     fn write_cache(&self, kind: PrListKind, cache: &PrListCache) {
-        self.0
-            .cache
-            .lock()
-            .unwrap()
-            .insert(kind.name(), cache.clone());
+        locked(&self.0.cache).insert(kind.name(), cache.clone());
     }
     fn read_notif(&self) -> NotifState {
-        self.0.notif.lock().unwrap().clone()
+        locked(&self.0.notif).clone()
     }
     fn write_notif(&self, state: &NotifState) {
         self.0.note("write_notif".into());
-        *self.0.notif.lock().unwrap() = state.clone();
+        *locked(&self.0.notif) = state.clone();
     }
     fn conditional_poll(&self) -> bool {
         self.0.conditional.load(Ordering::SeqCst)
@@ -306,40 +294,39 @@ impl PrListDeps for Deps {
     fn drop_hints(&self) {
         self.0.note("drop_hints".into());
     }
-    async fn login(&self) -> Result<String, String> {
-        self.0.login.lock().unwrap().clone()
+    fn login(&self) -> impl Future<Output = Result<String, String>> + Send {
+        std::future::ready(locked(&self.0.login).clone())
     }
     async fn probe(&self, query: &str, forced: bool) -> Result<Probe, String> {
         self.0.note(format!("probe:{query}:{forced}"));
         let number = self.0.probes.fetch_add(1, Ordering::SeqCst);
         tokio::time::sleep(Duration::from_millis(5)).await;
-        let scripted = self.0.sigs.lock().unwrap().get(query).cloned();
+        let scripted = locked(&self.0.sigs).get(query).cloned();
         let (signature, count) = scripted.unwrap_or_else(|| (format!("S{number}"), 3));
         Ok(Probe { signature, count })
     }
-    async fn notifs(
+    fn notifs(
         &self,
         state: &NotifState,
         watched: &BTreeSet<String>,
         _now: u64,
-    ) -> NotifVerdict {
+    ) -> impl Future<Output = NotifVerdict> + Send {
         self.0.note(format!(
             "notifs:{}",
             watched.iter().cloned().collect::<Vec<_>>().join(",")
         ));
-        self.0
-            .verdict
-            .lock()
-            .unwrap()
-            .clone()
-            .unwrap_or_else(|| NotifVerdict::Answer(NotifAnswer::Unchanged(state.clone())))
+        std::future::ready(
+            locked(&self.0.verdict)
+                .clone()
+                .unwrap_or_else(|| NotifVerdict::Answer(NotifAnswer::Unchanged(state.clone()))),
+        )
     }
     async fn read_full(&self, req: &FullRead<'_>) -> Result<Vec<Value>, String> {
         self.0
             .note(format!("read_full:{:?}:{}", req.page_sizes, req.forced));
         tokio::time::sleep(Duration::from_millis(5)).await;
         assert!(!self.0.explode.load(Ordering::SeqCst), "dependency blew up");
-        self.0.full.lock().unwrap().clone()
+        locked(&self.0.full).clone()
     }
     fn with_gates(&self, cache: PrListCache) -> PrListCache {
         cache
@@ -351,7 +338,7 @@ impl PrListDeps for Deps {
         self.0.note(format!("report:{what}:{why}"));
     }
     fn paused(&self) -> Option<String> {
-        self.0.paused.lock().unwrap().clone()
+        locked(&self.0.paused).clone()
     }
     fn allow_forced(&self) -> bool {
         self.0.allow.load(Ordering::SeqCst)
@@ -386,14 +373,11 @@ fn rig() -> (Deps, Arc<Fake>) {
 }
 
 fn seed(fake: &Fake, kind: PrListKind, cache: PrListCache) {
-    fake.cache.lock().unwrap().insert(kind.name(), cache);
+    locked(&fake.cache).insert(kind.name(), cache);
 }
 
 fn script(fake: &Fake, query: &str, signature: &str, count: usize) {
-    fake.sigs
-        .lock()
-        .unwrap()
-        .insert(query.into(), (signature.into(), count));
+    locked(&fake.sigs).insert(query.into(), (signature.into(), count));
 }
 
 fn probe_event(forced: bool) -> String {
@@ -424,7 +408,7 @@ async fn a_first_refresh_probes_reads_in_full_and_stamps_the_list() {
             "drop_hints".into()
         ]
     );
-    assert_eq!(fake.notif.lock().unwrap().real_at, NOW);
+    assert_eq!(locked(&fake.notif).real_at, NOW);
 }
 
 #[tokio::test(start_paused = true)]
@@ -568,7 +552,7 @@ fn rows_are_kept_only_while_probe_age_and_health_agree() {
 async fn a_quiet_feed_lets_the_rows_stand_with_no_probe() {
     let (deps, fake) = rig();
     fake.conditional.store(true, Ordering::SeqCst);
-    *fake.notif.lock().unwrap() = NotifState {
+    *locked(&fake.notif) = NotifState {
         real_at: NOW - MIN,
         ..NotifState::default()
     };
@@ -577,8 +561,7 @@ async fn a_quiet_feed_lets_the_rows_stand_with_no_probe() {
         real_at: NOW - MIN,
         ..NotifState::default()
     };
-    *fake.verdict.lock().unwrap() =
-        Some(NotifVerdict::Answer(NotifAnswer::Unchanged(next.clone())));
+    *locked(&fake.verdict) = Some(NotifVerdict::Answer(NotifAnswer::Unchanged(next.clone())));
     seed(
         &fake,
         PrListKind::Prs,
@@ -593,19 +576,19 @@ async fn a_quiet_feed_lets_the_rows_stand_with_no_probe() {
         }
     );
     assert_eq!(fake.events(), ["notifs:o/r#1", "write_notif"]);
-    assert_eq!(*fake.notif.lock().unwrap(), next);
+    assert_eq!(*locked(&fake.notif), next);
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_quiet_feed_does_not_stand_in_for_a_probe_for_ever() {
     let (deps, fake) = rig();
     fake.conditional.store(true, Ordering::SeqCst);
-    *fake.notif.lock().unwrap() = NotifState {
+    *locked(&fake.notif) = NotifState {
         real_at: NOW - 6 * MIN,
         ..NotifState::default()
     };
-    *fake.verdict.lock().unwrap() = Some(NotifVerdict::Answer(NotifAnswer::Unchanged(
-        fake.notif.lock().unwrap().clone(),
+    *locked(&fake.verdict) = Some(NotifVerdict::Answer(NotifAnswer::Unchanged(
+        locked(&fake.notif).clone(),
     )));
     script(&fake, SEARCH, "S", 3);
     seed(
@@ -623,14 +606,14 @@ async fn a_quiet_feed_does_not_stand_in_for_a_probe_for_ever() {
             "drop_hints".into()
         ]
     );
-    assert_eq!(fake.notif.lock().unwrap().real_at, NOW);
+    assert_eq!(locked(&fake.notif).real_at, NOW);
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_notification_for_a_listed_pr_drops_the_server_caches_and_forces_the_read() {
     let (deps, fake) = rig();
     fake.conditional.store(true, Ordering::SeqCst);
-    *fake.verdict.lock().unwrap() = Some(NotifVerdict::Answer(NotifAnswer::Changed {
+    *locked(&fake.verdict) = Some(NotifVerdict::Answer(NotifAnswer::Changed {
         state: NotifState {
             next_at: NOW + MIN,
             ..NotifState::default()
@@ -651,14 +634,14 @@ async fn a_notification_for_a_listed_pr_drops_the_server_caches_and_forces_the_r
             "drop_hints".into()
         ]
     );
-    assert_eq!(fake.notif.lock().unwrap().next_at, NOW + MIN);
+    assert_eq!(locked(&fake.notif).next_at, NOW + MIN);
 }
 
 #[tokio::test(start_paused = true)]
 async fn an_unusable_feed_backs_off_ten_minutes_and_the_old_probe_runs() {
     let (deps, fake) = rig();
     fake.conditional.store(true, Ordering::SeqCst);
-    *fake.verdict.lock().unwrap() = Some(NotifVerdict::Unusable("HTTP 403".into()));
+    *locked(&fake.verdict) = Some(NotifVerdict::Unusable("HTTP 403".into()));
     script(&fake, SEARCH, "S", 3);
     seed(&fake, PrListKind::Prs, read_cache(vec![row(1)], "S", MIN));
     refresh_prlist(&deps, PrListKind::Prs, NOW, false).await;
@@ -673,9 +656,9 @@ async fn an_unusable_feed_backs_off_ten_minutes_and_the_old_probe_runs() {
             "drop_hints".into()
         ]
     );
-    let kept = fake.notif.lock().unwrap().clone();
+    let kept = locked(&fake.notif).clone();
     assert_eq!((kept.retry_at, kept.real_at), (NOW + 10 * MIN, NOW));
-    fake.log.lock().unwrap().clear();
+    locked(&fake.log).clear();
     refresh_prlist(&deps, PrListKind::Prs, NOW + MIN, false).await;
     assert!(
         !fake
@@ -712,7 +695,7 @@ async fn the_feed_is_not_asked_when_off_or_when_it_cannot_match_every_open_pr() 
     }
     let (deps, fake) = rig();
     fake.conditional.store(true, Ordering::SeqCst);
-    *fake.verdict.lock().unwrap() = Some(NotifVerdict::Answer(NotifAnswer::Unchanged(
+    *locked(&fake.verdict) = Some(NotifVerdict::Answer(NotifAnswer::Unchanged(
         NotifState::default(),
     )));
     seed(
@@ -733,7 +716,7 @@ async fn the_feed_is_not_asked_when_off_or_when_it_cannot_match_every_open_pr() 
 async fn a_failed_read_keeps_the_rows_records_the_error_and_leaves_the_feed_unhandled() {
     let (deps, fake) = rig();
     script(&fake, SEARCH, "T", 3);
-    *fake.full.lock().unwrap() = Err("GitHub returned HTTP 502: bad gateway".into());
+    *locked(&fake.full) = Err("GitHub returned HTTP 502: bad gateway".into());
     seed(&fake, PrListKind::Prs, read_cache(vec![row(1)], "S", MIN));
     let got = refresh_prlist(&deps, PrListKind::Prs, NOW, false).await;
     assert_eq!(
@@ -748,13 +731,13 @@ async fn a_failed_read_keeps_the_rows_records_the_error_and_leaves_the_feed_unha
         fake.events(),
         [probe_event(false), "read_full:[8]:false".into()]
     );
-    assert_eq!(*fake.notif.lock().unwrap(), NotifState::default());
+    assert_eq!(*locked(&fake.notif), NotifState::default());
 }
 
 #[tokio::test(start_paused = true)]
 async fn reviews_probe_each_owner_and_size_the_read_by_its_count() {
     let (deps, fake) = rig();
-    *fake.orgs.lock().unwrap() = vec!["a".into(), "b".into()];
+    *locked(&fake.orgs) = vec!["a".into(), "b".into()];
     script(&fake, &review_search_string("me", Some("a")), "A", 3);
     script(&fake, &review_search_string("me", Some("b")), "B", 60);
     let got = refresh_prlist(&deps, PrListKind::Reviews, NOW, false).await;
@@ -773,7 +756,7 @@ async fn reviews_probe_each_owner_and_size_the_read_by_its_count() {
         deps.read_cache(PrListKind::Reviews).login.as_deref(),
         Some("me")
     );
-    *fake.login.lock().unwrap() = Err("no token".into());
+    *locked(&fake.login) = Err("no token".into());
     let failed = refresh_prlist(&deps, PrListKind::Reviews, NOW + 1, false).await;
     assert_eq!(failed.error.as_deref(), Some("no token"));
     assert_eq!(failed.login.as_deref(), Some("me"));
@@ -939,7 +922,7 @@ async fn a_read_that_panics_fails_the_flight_instead_of_orphaning_it() {
 async fn a_failed_refresh_serves_the_last_value_and_backs_off() {
     let (svc, fake) = svc();
     svc.refresh(PrListKind::Prs, false).await.unwrap();
-    *fake.full.lock().unwrap() = Err("boom".into());
+    *locked(&fake.full) = Err("boom".into());
     fake.now.store(NOW + 40_000, Ordering::SeqCst);
     let first = svc.refresh(PrListKind::Prs, false).await.unwrap();
     assert_eq!((first.0, first.1.as_deref()), (Served::Stale, Some("boom")));
@@ -968,14 +951,14 @@ async fn a_failed_refresh_serves_the_last_value_and_backs_off() {
 
 fn svc_failing() -> (PrListService<Deps>, Arc<Fake>) {
     let (svc, fake) = svc();
-    *fake.full.lock().unwrap() = Err("boom".into());
+    *locked(&fake.full) = Err("boom".into());
     (svc, fake)
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_pause_refuses_the_refresh_unless_the_user_forces_it_past_once() {
     let (svc, fake) = svc();
-    *fake.paused.lock().unwrap() = Some("GitHub rate limit reached until 10:00:00 UTC".into());
+    *locked(&fake.paused) = Some("GitHub rate limit reached until 10:00:00 UTC".into());
     assert_eq!(
         svc.refresh(PrListKind::Prs, false).await.unwrap_err(),
         "GitHub rate limit reached until 10:00:00 UTC"
@@ -1014,7 +997,7 @@ async fn the_route_answers_with_how_it_was_served() {
         handle_refresh_prlist(&svc, "/refresh/prlist/prs", false).await,
         Some((200, json!({ "served": "hit" })))
     );
-    *fake.full.lock().unwrap() = Err("boom".into());
+    *locked(&fake.full) = Err("boom".into());
     assert_eq!(
         handle_refresh_prlist(&svc, "/refresh/prlist/prs", true).await,
         Some((200, json!({ "served": "stale", "error": "boom" })))

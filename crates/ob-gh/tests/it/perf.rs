@@ -1,20 +1,16 @@
 //! Warm-read latency of the store, printed for the PR's before/after table. Run:
 //! `cargo test -p ob-gh --release --test perf -- --ignored --nocapture`. Ignored by default: it reads the wall clock.
-#![allow(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    reason = "test code: a panic is the failure"
-)]
-
-mod common;
 
 use std::time::Instant;
 
-use common::{issue_node, pr_node, rig_with, world};
+use crate::common::{issue_node, pr_node, rig_with, world};
 use ob_gh::{GhBulkPolicy, GhRequest, Need, ReadOptions, handle_read, run_gh_request};
 
 fn percentile(sorted: &[u128], percent: usize) -> u128 {
-    sorted[(sorted.len() - 1) * percent / 100]
+    sorted
+        .get(sorted.len().saturating_sub(1) * percent / 100)
+        .copied()
+        .unwrap_or_default()
 }
 
 #[tokio::test]
@@ -82,7 +78,7 @@ async fn warm_read_latency() {
 #[ignore = "reads the wall clock; run by hand for the numbers"]
 fn warm_pr_status_latency() {
     let fixtures: serde_json::Value =
-        serde_json::from_str(include_str!("fixtures/pr-context.json")).unwrap();
+        serde_json::from_str(include_str!("../fixtures/pr-context.json")).unwrap();
     let case = fixtures["cases"]
         .as_array()
         .unwrap()

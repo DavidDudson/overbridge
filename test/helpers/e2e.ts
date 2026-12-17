@@ -3,6 +3,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HELD_ENV } from "../../src/check-queue";
+import { initRoot, registerRepo } from "./register-repo";
 
 /** The CLI the end-to-end suites drive; each suite runs it against its own temp `OVERBRIDGE_ROOT` and a local bare "remote". */
 export const CLI = join(import.meta.dir, "..", "..", "src", "cli.ts");
@@ -80,8 +81,8 @@ export function useE2e({ init }: { init: boolean }) {
     sh(["git", "clone", "-q", "--bare", src, remote], tmp);
 
     if (init) {
-      sh([...cliCmd(), "init"], tmp);
-      sh([...cliCmd(), "repo", "add", "app", remote], tmp);
+      initRoot(root);
+      registerRepo("app", remote, undefined, root);
     }
   });
 

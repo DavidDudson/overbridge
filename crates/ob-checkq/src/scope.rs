@@ -448,15 +448,9 @@ mod tests {
     }
 
     #[test]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one table of argv cases per rule, kept together so the rules read side by side"
-    )]
-    fn rules_by_argv() {
+    fn nx_run_many_and_affected_rules() {
         let all = Some("run-many-all");
         let many = Some("run-many-too-many");
-        let unscoped = Some("unscoped-test");
-        let skip = Some("skip-cache");
         let table: Vec<(Vec<&str>, Option<&str>)> = vec![
             (vec!["nx", "run-many", "-t", "lint"], all),
             (vec!["nx", "run-many", "-t", "lint", "--all"], all),
@@ -518,6 +512,17 @@ mod tests {
                 Some("affected-all"),
             ),
             (vec!["nx", "affected:test", "--all"], Some("affected-all")),
+        ];
+
+        for (words, expected) in table {
+            assert_eq!(rule_of(&words), expected, "{words:?}");
+        }
+    }
+
+    #[test]
+    fn unscoped_test_runs_by_argv() {
+        let unscoped = Some("unscoped-test");
+        let table: Vec<(Vec<&str>, Option<&str>)> = vec![
             (vec!["nx", "test", "portal"], unscoped),
             (vec!["nx", "run", "portal:test:unit"], unscoped),
             (vec!["nx", "run-many", "-t", "test", "-p", "a,b"], unscoped),
@@ -601,6 +606,17 @@ mod tests {
                 vec!["nx", "test", "@scope/portal", "--", "src/a.spec.ts"],
                 None,
             ),
+        ];
+
+        for (words, expected) in table {
+            assert_eq!(rule_of(&words), expected, "{words:?}");
+        }
+    }
+
+    #[test]
+    fn skip_cache_rules() {
+        let skip = Some("skip-cache");
+        let table: Vec<(Vec<&str>, Option<&str>)> = vec![
             (vec!["pnpm", "lint"], None),
             (vec!["just", "test"], None),
             (vec!["bun", "test", "test/a.test.ts"], None),
@@ -638,6 +654,20 @@ mod tests {
                 vec!["nx", "run-many", "-t", "lint:ci", "--skip-nx-cache"],
                 skip,
             ),
+        ];
+
+        for (words, expected) in table {
+            assert_eq!(rule_of(&words), expected, "{words:?}");
+        }
+    }
+
+    #[test]
+    fn wrapped_commands_keep_their_rule() {
+        let all = Some("run-many-all");
+        let many = Some("run-many-too-many");
+        let unscoped = Some("unscoped-test");
+        let skip = Some("skip-cache");
+        let table: Vec<(Vec<&str>, Option<&str>)> = vec![
             (vec!["npx", "nx", "run-many", "-t", "lint"], all),
             (vec!["npx", "--yes", "nx", "run-many", "-t", "lint"], all),
             (vec!["pnpm", "nx", "run-many", "-t", "lint"], all),
