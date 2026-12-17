@@ -1,17 +1,10 @@
 //! Store behaviour: hits, stale serving, batching, holds, invalidation and eviction, with a scripted GitHub and a hand-moved clock.
-#![allow(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    reason = "test code: a panic is the failure"
-)]
-
-mod common;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use common::{aliases, issue_node, pr_node, rig_with, world};
+use crate::common::{Rig, aliases, issue_node, pr_node, rig_with, world};
 use ob_gh::{
     GhBulkPolicy, GhError, GhRequest, Held, Need, RateBudget, ReadOptions, Source,
     handle_invalidate, handle_read, parse_invalidation, run_gh_request, ttl_of,
@@ -346,7 +339,7 @@ async fn the_oldest_mutable_entry_is_evicted_first() {
     assert_eq!(held, vec![true, false, true, true]);
 }
 
-async fn read(rig: &common::Rig, body: &str) -> (u16, Value) {
+async fn read(rig: &Rig, body: &str) -> (u16, Value) {
     handle_read(&rig.bulk, body).await
 }
 

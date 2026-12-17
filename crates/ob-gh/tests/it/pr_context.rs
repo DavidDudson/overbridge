@@ -1,18 +1,11 @@
 //! Golden replay of PR context over `tests/fixtures/pr-context.json` (the source of truth, edited by hand), and the store's behaviour with a scripted GitHub and a hand-moved clock.
-#![allow(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    clippy::panic,
-    clippy::unused_async_trait_impl,
-    clippy::type_complexity,
-    reason = "test code: a panic is the failure"
-)]
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common::locked;
 use ob_gh::{
     ConflictFacts, ContextDeps, ContextProbe, ContextReply, Git, GitResult, LogTarget, Parsed,
     PrContext, PrContextStore, RawContext, StatusFacts, WatchState, conflict_of, context_dir,
@@ -23,7 +16,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 fn fixtures() -> Value {
-    serde_json::from_str(include_str!("fixtures/pr-context.json")).unwrap()
+    serde_json::from_str(include_str!("../fixtures/pr-context.json")).unwrap_or_default()
 }
 
 #[test]
@@ -100,11 +93,11 @@ fn pull_reply(head: &str, checks: &[(&str, &str, &str)]) -> Value {
 struct NoGit;
 
 impl Git for NoGit {
-    async fn run(&self, _args: &[&str]) -> GitResult {
-        GitResult {
+    fn run(&self, _args: &[&str]) -> impl Future<Output = GitResult> + Send {
+        std::future::ready(GitResult {
             ok: false,
             stdout: String::new(),
-        }
+        })
     }
 }
 
@@ -128,17 +121,17 @@ impl ContextDeps for Deps {
     async fn graphql(&self, slug: &str, pr: u64) -> Result<Parsed<RawContext>, String> {
         self.0.reads.fetch_add(1, Ordering::SeqCst);
         tokio::time::sleep(Duration::from_millis(5)).await;
-        let reply = self.0.reply.lock().unwrap().clone()?;
+        let reply = locked(&self.0.reply).clone()?;
         parse_context(&reply, slug, pr)
     }
 
     fn probe(&self, _: &str, _: u64) -> Option<ContextProbe> {
-        self.0.probe.lock().unwrap().clone()
+        locked(&self.0.probe).clone()
     }
 
-    async fn logs(&self, _: &str, _: &LogTarget) -> Result<String, String> {
+    fn logs(&self, _: &str, _: &LogTarget) -> impl Future<Output = Result<String, String>> + Send {
         self.0.log_reads.fetch_add(1, Ordering::SeqCst);
-        Ok("tail".into())
+        std::future::ready(Ok("tail".into()))
     }
 
     fn git(&self, _: &str) -> Option<NoGit> {
@@ -146,12 +139,7 @@ impl ContextDeps for Deps {
     }
 
     fn read(&self, slug: &str, pr: u64) -> Option<PrContext> {
-        self.0
-            .disk
-            .lock()
-            .unwrap()
-            .get(&(slug.to_owned(), pr))
-            .cloned()
+        locked(&self.0.disk).get(&(slug.to_owned(), pr)).cloned()
     }
 
     fn write(&self, pr_context: &PrContext) -> Result<(), String> {
@@ -167,10 +155,7 @@ impl ContextDeps for Deps {
     }
 
     fn list(&self, slug: &str) -> Vec<u64> {
-        self.0
-            .disk
-            .lock()
-            .unwrap()
+        locked(&self.0.disk)
             .keys()
             .filter(|key| key.0 == slug)
             .map(|key| key.1)
@@ -178,7 +163,7 @@ impl ContextDeps for Deps {
     }
 
     fn paused(&self) -> Option<String> {
-        self.0.paused.lock().unwrap().clone()
+        locked(&self.0.paused).clone()
     }
 
     fn now(&self) -> u64 {
@@ -200,10 +185,10 @@ fn rig(reply: Value) -> (PrContextStore<Deps>, Arc<Fake>) {
     (PrContextStore::new(Deps(Arc::clone(&fake))), fake)
 }
 
-fn ok(context_reply: &ContextReply) -> (&PrContext, u64, Option<bool>, Option<&str>) {
+fn ok(context_reply: &ContextReply) -> Option<(&PrContext, u64, Option<bool>, Option<&str>)> {
     match context_reply {
-        ContextReply::Ok(ok) => (&ok.bundle, ok.age_ms, ok.stale, ok.note.as_deref()),
-        ContextReply::Failed(failed) => panic!("no bundle: {}", failed.reason),
+        ContextReply::Ok(ok) => Some((&ok.bundle, ok.age_ms, ok.stale, ok.note.as_deref())),
+        ContextReply::Failed(_) => None,
     }
 }
 
@@ -216,12 +201,21 @@ async fn a_held_bundle_answers_until_it_ages_out() {
     fake.now.fetch_add(100_000, Ordering::SeqCst);
     let hit = store.get("o/r", 5, false).await;
     assert_eq!(
-        (ok(&hit).1, fake.reads.load(Ordering::SeqCst)),
+        (
+            ok(&hit).expect("a bundle").1,
+            fake.reads.load(Ordering::SeqCst)
+        ),
         (100_000, 1)
     );
     fake.now.fetch_add(21_000, Ordering::SeqCst);
     let again = store.get("o/r", 5, false).await;
-    assert_eq!((ok(&again).1, fake.reads.load(Ordering::SeqCst)), (0, 2));
+    assert_eq!(
+        (
+            ok(&again).expect("a bundle").1,
+            fake.reads.load(Ordering::SeqCst)
+        ),
+        (0, 2)
+    );
     let stats = store.stats();
     assert_eq!(
         (
@@ -248,10 +242,10 @@ async fn an_old_bundle_stays_while_the_item_store_sees_the_same_pr() {
         merge_state_status: Some("CLEAN".into()),
         immutable: false,
     };
-    *fake.probe.lock().unwrap() = Some(seen(HEAD));
+    *locked(&fake.probe) = Some(seen(HEAD));
     store.get("o/r", 5, false).await;
     assert_eq!(fake.reads.load(Ordering::SeqCst), 1);
-    *fake.probe.lock().unwrap() = Some(seen(&"c".repeat(40)));
+    *locked(&fake.probe) = Some(seen(&"c".repeat(40)));
     store.get("o/r", 5, false).await;
     assert_eq!(fake.reads.load(Ordering::SeqCst), 2);
 }
@@ -284,32 +278,39 @@ async fn callers_together_share_one_read_but_a_fresh_one_goes_after_it() {
 #[tokio::test(start_paused = true)]
 async fn a_pause_or_a_failed_read_serves_the_held_bundle_as_stale() {
     let (store, fake) = rig(pull_reply(HEAD, &[]));
-    *fake.paused.lock().unwrap() = Some("rate limit reached".into());
+    *locked(&fake.paused) = Some("rate limit reached".into());
     let none = store.get("o/r", 5, false).await;
     assert_eq!(
         serde_json::to_value(&none).unwrap(),
         json!({ "ok": false, "reason": "rate limit reached", "paused": true })
     );
-    *fake.paused.lock().unwrap() = None;
+    *locked(&fake.paused) = None;
     store.get("o/r", 5, false).await;
     fake.now.fetch_add(200_000, Ordering::SeqCst);
-    *fake.paused.lock().unwrap() = Some("rate limit reached".into());
+    *locked(&fake.paused) = Some("rate limit reached".into());
     let held = store.get("o/r", 5, false).await;
     assert_eq!(
-        (ok(&held).1, ok(&held).2, ok(&held).3),
+        (
+            ok(&held).expect("a bundle").1,
+            ok(&held).expect("a bundle").2,
+            ok(&held).expect("a bundle").3
+        ),
         (200_000, Some(true), Some("rate limit reached"))
     );
-    *fake.paused.lock().unwrap() = None;
-    *fake.reply.lock().unwrap() = Err("GitHub request failed: boom".into());
+    *locked(&fake.paused) = None;
+    *locked(&fake.reply) = Err("GitHub request failed: boom".into());
     let failed = store.get("o/r", 5, true).await;
     assert_eq!(
-        (ok(&failed).2, ok(&failed).3),
+        (
+            ok(&failed).expect("a bundle").2,
+            ok(&failed).expect("a bundle").3
+        ),
         (Some(true), Some("GitHub request failed: boom"))
     );
     let stats = store.stats();
     assert_eq!((stats.stale, stats.failed), (2, 1));
     let (store, fake) = rig(pull_reply(HEAD, &[]));
-    *fake.reply.lock().unwrap() = Err("boom".into());
+    *locked(&fake.reply) = Err("boom".into());
     assert_eq!(
         serde_json::to_value(store.get("o/r", 5, false).await).unwrap(),
         json!({ "ok": false, "reason": "boom" })
@@ -320,11 +321,16 @@ async fn a_pause_or_a_failed_read_serves_the_held_bundle_as_stale() {
 async fn a_failing_check_gets_its_log_once_and_keeps_it() {
     let (store, fake) = rig(pull_reply(HEAD, &[("test", "COMPLETED", "FAILURE")]));
     let first = store.get("o/r", 5, false).await;
-    assert_eq!(ok(&first).0.failing[0].log_tail.as_deref(), Some("tail"));
+    assert_eq!(
+        ok(&first).expect("a bundle").0.failing[0]
+            .log_tail
+            .as_deref(),
+        Some("tail")
+    );
     store.get("o/r", 5, true).await;
     assert_eq!(fake.log_reads.load(Ordering::SeqCst), 1);
     assert_eq!(
-        ok(&first).0.conflict.reason.as_deref(),
+        ok(&first).expect("a bundle").0.conflict.reason.as_deref(),
         Some("no clone of o/r is registered")
     );
 }
@@ -332,31 +338,32 @@ async fn a_failing_check_gets_its_log_once_and_keeps_it() {
 #[tokio::test(start_paused = true)]
 async fn an_unsaved_bundle_is_still_served_with_a_note() {
     let (store, fake) = rig(pull_reply(HEAD, &[]));
-    *fake.save_fails.lock().unwrap() = true;
+    *locked(&fake.save_fails) = true;
     let reply = store.get("o/r", 5, false).await;
-    assert_eq!(ok(&reply).3, Some("bundle built but not saved: disk full"));
+    assert_eq!(
+        ok(&reply).expect("a bundle").3,
+        Some("bundle built but not saved: disk full")
+    );
 }
 
-struct Scripted(Vec<(&'static str, bool, &'static str)>);
+type Steps = Vec<(&'static str, bool, &'static str)>;
+
+struct Scripted(Steps);
 
 impl Git for Scripted {
-    async fn run(&self, args: &[&str]) -> GitResult {
-        let (_, ok, out) = self
-            .0
-            .iter()
-            .find(|(call, _, _)| args.contains(call))
-            .unwrap();
-        GitResult {
-            ok: *ok,
-            stdout: (*out).into(),
-        }
+    fn run(&self, args: &[&str]) -> impl Future<Output = GitResult> + Send {
+        let scripted = self.0.iter().find(|(call, _, _)| args.contains(call));
+        std::future::ready(GitResult {
+            ok: scripted.is_some_and(|(_, ok, _)| *ok),
+            stdout: scripted.map_or_else(String::new, |(_, _, out)| (*out).into()),
+        })
     }
 }
 
 #[tokio::test]
 async fn conflicts_are_measured_by_commit_id() {
     let base = "b".repeat(40);
-    let cases: Vec<(Vec<(&str, bool, &str)>, &str, ConflictFacts)> = vec![
+    let cases: Vec<(Steps, &str, ConflictFacts)> = vec![
         (
             vec![("cat-file", false, "")],
             HEAD,
@@ -434,18 +441,18 @@ fn unknown(reason: &str) -> ConflictFacts {
     }
 }
 
-fn bundle(state: &str) -> PrContext {
+fn bundle(state: &str) -> Option<PrContext> {
     let reply = pull_reply(HEAD, &[]);
-    let raw = parse_context(&reply, "o/r", 5).unwrap().value;
+    let raw = serde_json::to_value(parse_context(&reply, "o/r", 5).ok()?.value).ok()?;
     let mut value = json!({ "v": 2, "builtAt": 1000, "key": "k", "failing": [], "conflict": { "known": false }, "rows": [] });
-    let object = value.as_object_mut().unwrap();
-    for (key, val) in serde_json::to_value(&raw).unwrap().as_object().unwrap() {
+    let object = value.as_object_mut()?;
+    for (key, val) in raw.as_object()? {
         if key != "rows" {
             object.insert(key.clone(), val.clone());
         }
     }
     object.insert("state".into(), json!(state));
-    serde_json::from_value(value).unwrap()
+    serde_json::from_value(value).ok()
 }
 
 #[test]
@@ -458,7 +465,7 @@ fn freshness_follows_age_probe_and_state() {
         merge_state_status: None,
         immutable,
     };
-    let open = bundle("OPEN");
+    let open = bundle("OPEN").expect("a bundle");
     let cases: Vec<(PrContext, Option<ContextProbe>, bool, u64, bool)> = vec![
         (open.clone(), None, false, 1000 + 120_000, true),
         (open.clone(), None, false, 1000 + 120_001, false),
@@ -484,22 +491,28 @@ fn freshness_follows_age_probe_and_state() {
             500_000,
             false,
         ),
-        (bundle("MERGED"), None, false, 9_000_000, true),
         (
-            bundle("MERGED"),
+            bundle("MERGED").expect("a bundle"),
+            None,
+            false,
+            9_000_000,
+            true,
+        ),
+        (
+            bundle("MERGED").expect("a bundle"),
             Some(probe(2000, HEAD, true)),
             false,
             9_000_000,
             true,
         ),
         (
-            bundle("MERGED"),
+            bundle("MERGED").expect("a bundle"),
             Some(probe(2000, &"c".repeat(40), false)),
             false,
             9_000_000,
             false,
         ),
-        (bundle("MERGED"), None, true, 1000, false),
+        (bundle("MERGED").expect("a bundle"), None, true, 1000, false),
         (open, None, false, 0, true),
     ];
     for (index, (byte, policy, dirty, now, want)) in cases.into_iter().enumerate() {
@@ -514,7 +527,7 @@ fn freshness_follows_age_probe_and_state() {
 #[test]
 fn bundles_round_trip_on_disk_and_other_files_read_as_none() {
     let dir = tempfile::tempdir().unwrap();
-    let context = bundle("OPEN");
+    let context = bundle("OPEN").expect("a bundle");
     write_stored(dir.path(), &context).unwrap();
     assert_eq!(read_stored(dir.path(), "o/r", 5), Some(context));
     assert_eq!(

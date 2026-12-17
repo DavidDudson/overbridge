@@ -37,10 +37,13 @@ use tokio::runtime::Builder;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::oneshot;
 
+mod session;
+
 use crate::args::shell::{ShellDeps, ShellInvocation, SystemShell, shell_invocation};
 use crate::args::{self, Located, Parse, Parsed, Stop, Target, js_relative};
 use crate::queue::{self, Clock, Open, SystemClock, SystemHost, WaitConfig, wait_for_start};
 use crate::record::{self, ClaimContext, Class, Ended, Run, redact_command, workspace_class};
+use session::queued;
 
 /// How a native check ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -940,292 +943,37 @@ fn run_nested(plan: &Plan) -> Result<Outcome, String> {
     })
 }
 
-/// The ticket of a check, queued now.
-fn ticket_for(plan: &Plan, queued_at_ms: i64) -> Ticket {
-    Ticket {
-        pid: i64::from(std::process::id()),
-        ws: plan.target.ws.clone(),
-        repo: plan.target.repo.clone(),
-        command: plan.command.clone(),
-        queued_at_ms,
-        priority: plan.class.as_ref().map(|ch| ch.name.clone()),
-        rank: plan.class.as_ref().map(|ch| ch.rank),
-        icon: plan.class.as_ref().map(|ch| ch.icon.clone()),
-        heavy: plan.heavy.then_some(true),
-        run_pid: None,
-        running_since_ms: None,
-        hold: None,
-    }
+/// `ms` as an `f64`, exact below 2^53, which no millisecond timestamp or span reaches.
+fn ms_f64(ms: i64) -> f64 {
+    let fallback = if ms < 0 { i32::MIN } else { i32::MAX };
+    let high = i32::try_from(ms >> 32).unwrap_or(fallback);
+    let low = u32::try_from(ms & 0xFFFF_FFFF).unwrap_or(0);
+
+    f64::from(high).mul_add(4_294_967_296.0, f64::from(low))
 }
 
-fn append_history(meta: &Path, run: &Run<'_>) {
-    // best effort, as `recordCheck`: the exit code never depends on the history
-    drop(record::record_run(&meta.join("history"), run));
-}
-
-/// Queue, wait for the turn and run the command, recording the run. Returns the exit code, or the signal's when one stopped it.
-fn queued(ctx: &Ctx<'_>, log: &mut dyn FnMut(&str)) -> Result<Outcome, Exit> {
-    let dir = ctx.meta.join("check-queue");
-    let grace = kill_grace_ms((ctx.vars)(KILL_GRACE_ENV).as_deref());
-    let watcher = Watcher::start(grace);
-    let result = queued_with(ctx, &dir, grace, &watcher, log);
-    let signo = watcher.signo();
-    watcher.finish();
-
-    match result {
-        Ok(outcome) if signo == 0 => Ok(outcome),
-        Ok(_) | Err(None) => Err(Exit::Code(128 + signo)),
-        Err(Some(exit)) => Err(exit),
-    }
-}
-
-/// `Err(None)` is a stop by signal: the ticket is already gone and the run recorded as killed.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one run, from ticket to record, read top to bottom as runCheck is"
-)]
-fn queued_with(
-    ctx: &Ctx<'_>,
-    dir: &Path,
-    grace: u64,
-    watcher: &Watcher,
-    log: &mut dyn FnMut(&str),
-) -> Result<Outcome, Option<Exit>> {
-    let plan = ctx.plan;
-    let meta = ctx.meta;
-    let repo = &plan.target.repo;
-    let shared = &watcher.shared;
-    std::fs::create_dir_all(dir).map_err(|err| Some(refused(log, &err.to_string())))?;
-    let queued_at = system_clock_ms();
-    let me = ticket_for(plan, queued_at);
-    let file = dir.join(ticket_name(&me));
-    queue::write_ticket(&file, &me).map_err(|err| Some(refused(log, &err.to_string())))?;
-
-    let waits: RefCell<queue::WaitsMs> = RefCell::default();
-    let open: Cell<Option<Open>> = Cell::new(None);
-    let killed = |started: Option<i64>, exit: i32, run_pid: i64| {
-        if run_pid > 0 {
-            kill_group(run_pid, grace);
-        }
-        let now = system_clock_ms();
-        let mut writer = waits.borrow().clone();
-        if let (None, Some(opt)) = (started, open.get()) {
-            writer = queue::add_waits(
-                &writer,
-                &queue::WaitsMs::from([(opt.cause, now - opt.at_ms)]),
-            );
-        }
-        let waits_ms = record_waits(&writer);
-        append_history(
-            meta,
-            &Run {
-                ticket: &me,
-                started_ms: started.unwrap_or(now),
-                ended_ms: started.map(|_| now),
-                exit: i64::from(exit),
-                waits_ms: &waits_ms,
-                ended: Ended::Killed,
-            },
-        );
-        queue::leave(dir, &me);
-    };
-
-    let cfg = &plan.gate;
-    let estimate = estimate_for(&read_estimates(meta), repo, &redact_command(&plan.command))
-        .map(|err| (err.run_ms, err.runs));
-    let quick = skips_queue(estimate, cfg) && !(plan.heavy && cfg.heavy_max_parallel > 0);
-
-    if !quick {
-        let wait_cfg = WaitConfig {
-            dir,
-            settings: cfg,
-            wait_seconds: plan.wait_seconds,
-            deadline_ms: queued_at
-                + i64::try_from(plan.wait_seconds.saturating_mul(1_000)).unwrap_or(i64::MAX),
-            redact: redact_command,
-        };
-        let clock = StopClock { stop: shared };
-        let q_env = queue::Env {
-            clock: &clock,
-            host: &SystemHost,
-        };
-        let outcome = wait_for_start(
-            &me,
-            &wait_cfg,
-            &q_env,
-            &mut |line| {
-                if shared.signo.load(Ordering::SeqCst) == 0 {
-                    log(line);
-                }
-            },
-            &mut |writer, opt| {
-                if shared.signo.load(Ordering::SeqCst) == 0 {
-                    *waits.borrow_mut() = writer.clone();
-                    open.set(opt);
-                }
-            },
-        );
-
-        if watcher.signo() != 0 {
-            killed(None, 128 + watcher.signo(), 0);
-
-            return Err(None);
-        }
-        if !outcome.started {
-            let now = system_clock_ms();
-            let waits_ms = record_waits(&outcome.waits_ms);
-            append_history(
-                meta,
-                &Run {
-                    ticket: &me,
-                    started_ms: now,
-                    ended_ms: None,
-                    exit: i64::from(GAVE_UP),
-                    waits_ms: &waits_ms,
-                    ended: Ended::Exited {
-                        nx: None,
-                        limit_seconds: None,
-                    },
-                },
-            );
-            queue::leave(dir, &me);
-
-            return Ok(Outcome {
-                code: GAVE_UP,
-                tail: String::new(),
-                output: String::new(),
-            });
-        }
-    }
-
-    let started = system_clock_ms();
-    let who = Who {
-        ws: &plan.target.ws,
-        repo,
-        review: is_review(meta, &plan.target.ws),
-        heavy: plan.heavy,
-    };
-    let mut env = check_env(&plan.caps, &who, meta, ctx.vars);
-    env.extend(plan.inv.env.iter().cloned());
-    env.push((HELD_ENV.to_owned(), "1".to_owned()));
-    let view = has_view(ctx.parsed);
-    let spec = RunSpec {
-        cmd: plan.inv.cmd.clone(),
-        cwd: Some(plan.inv.cwd.clone()),
-        env,
-        stdout_file: None,
-        capture: view || ctx.reuse,
-        silent: view,
-        keep_output: view,
-    };
-    let limits = Limits {
-        timeout_seconds: plan.timeout_seconds,
-        stall_seconds: plan.stall_seconds,
-        kill_grace_ms: grace,
-    };
-    let held = Ticket {
-        running_since_ms: Some(started),
-        ..me.clone()
-    };
-    let ran = run_held(
-        &spec,
-        limits,
-        |pid| {
-            let pid = i64::from(pid);
-            shared.run_pid.store(pid, Ordering::SeqCst);
-            let running = Ticket {
-                run_pid: Some(pid),
-                ..held
-            };
-            drop(queue::write_ticket(&file, &running));
-
-            if shared.signo.load(Ordering::SeqCst) != 0 {
-                kill_group(pid, grace);
-            }
-        },
-        &system_clock_ms,
-    );
-    let ended = system_clock_ms();
-    let run_pid = shared.run_pid.swap(0, Ordering::SeqCst);
-
-    if watcher.signo() != 0 {
-        killed(Some(started), 128 + watcher.signo(), run_pid);
-
-        return Err(None);
-    }
-    let RunResult {
-        code,
-        stop_message,
-        tail,
-        output,
-        ..
-    } = match ran {
-        Ok(res) => res,
-        Err(err) => {
-            queue::leave(dir, &me);
-
-            return Err(Some(refused(
-                log,
-                &format!("{}: {err}", plan.inv.cmd.first().map_or("", String::as_str)),
-            )));
-        }
-    };
-    if let Some(message) = stop_message {
-        log(&format!("overbridge check: {message}: {}", plan.command));
-    }
-    let waits_ms = record_waits(&waits.borrow());
-    append_history(
-        meta,
-        &Run {
-            ticket: &me,
-            started_ms: started,
-            ended_ms: Some(ended),
-            exit: i64::from(code),
-            waits_ms: &waits_ms,
-            ended: Ended::Exited {
-                nx: None,
-                limit_seconds: Some(plan.timeout_seconds),
-            },
-        },
-    );
-    // a run that fails fast (a config error, a missing dependency) says nothing about how long a real run takes
-    if code == 0 {
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "a run's length in ms fits f64 exactly"
-        )]
-        record_run_time(
-            meta,
-            repo,
-            &redact_command(&plan.command),
-            (ended - started) as f64,
-        );
-    }
-    queue::leave(dir, &me);
-
-    Ok(Outcome {
-        code,
-        tail,
-        output: output.unwrap_or_default(),
-    })
+/// What a check ran on: the tree or inputs stamp (none when it cannot be stamped), where it ran, and which of the two.
+#[derive(Debug, Clone, Copy)]
+struct Content<'a> {
+    stamp: Option<&'a str>,
+    pass_dir: &'a str,
+    scope: ReplayScope,
 }
 
 /// `replay` of `checkOnce`: the exit code of a check that already passed, or failed, on exactly this content.
-#[expect(clippy::cast_precision_loss, reason = "epoch ms fit f64 exactly")]
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the process boundary, environment and clock are injected one by one"
-)]
 fn replay(
     meta: &Path,
     plan: &Plan,
-    stamp: Option<&str>,
-    pass_dir: &str,
-    scope: ReplayScope,
+    content: &Content<'_>,
     failures_since_ms: f64,
     log: &mut dyn FnMut(&str),
 ) -> Option<i32> {
     let (repo, command) = (&plan.target.repo, &plan.command);
+    let Content {
+        stamp,
+        pass_dir,
+        scope,
+    } = *content;
     let stamp = stamp?;
 
     if passed_on(&read_passes(meta), repo, command, stamp, pass_dir) {
@@ -1236,7 +984,7 @@ fn replay(
 
         return Some(0);
     }
-    let now = system_clock_ms() as f64;
+    let now = ms_f64(system_clock_ms());
     let failures = read_failures(meta);
     let cached = failed_on(&failures, repo, command, stamp, pass_dir, now)?;
 
@@ -1262,7 +1010,6 @@ fn replay(
 }
 
 /// Record what a finished run says about its stamp: a pass, a failure to replay, or that an older failure no longer stands.
-#[expect(clippy::cast_precision_loss, reason = "epoch ms fit f64 exactly")]
 fn record_outcome(
     meta: &Path,
     plan: &Plan,
@@ -1273,7 +1020,7 @@ fn record_outcome(
 ) {
     let (repo, command) = (&plan.target.repo, &plan.command);
     let code = i64::from(out.code);
-    let now = system_clock_ms() as f64;
+    let now = ms_f64(system_clock_ms());
 
     if should_record(code, Some(stamp), after) {
         record_pass(meta, repo, command, stamp, now, pass_dir);
@@ -1302,7 +1049,7 @@ pub fn run(
     _out: &mut dyn Write,
 ) -> Exit {
     let parsed = match args::parse(args) {
-        Parse::Run(pred) => pred,
+        Parse::Run(pred) => *pred,
         Parse::Fallback => return Exit::Fallback,
         Parse::Refuse(message) => return refused(log, &message),
     };
@@ -1380,7 +1127,13 @@ fn finish(
     };
     let since = if parsed.fresh { f64::INFINITY } else { 0.0 };
 
-    if let Some(code) = replay(&meta, plan, stamp.as_deref(), &pass_dir, scope, since, log) {
+    let content = Content {
+        stamp: stamp.as_deref(),
+        pass_dir: &pass_dir,
+        scope,
+    };
+
+    if let Some(code) = replay(&meta, plan, &content, since, log) {
         return Ok(code);
     }
     let view = has_view(parsed);
@@ -1419,11 +1172,7 @@ fn finish(
             log(&shown);
         }
         if code == 0 && parsed.quiet {
-            #[expect(
-                clippy::cast_precision_loss,
-                reason = "a run's length in ms fits f64 exactly"
-            )]
-            let seconds = ((system_clock_ms() - started) as f64 / 1_000.0 + 0.5).floor();
+            let seconds = (system_clock_ms() - started + 500).div_euclid(1_000);
             log(&format!("overbridge check passed in {seconds}s: {command}"));
         }
     }
@@ -1562,22 +1311,16 @@ mod tests {
         heavy_memory_mb: 4096,
     };
 
-    #[expect(
-        clippy::fn_params_excessive_bools,
-        reason = "a test builder: each flag is one independent fact"
-    )]
-    fn who(heavy: bool, review: bool) -> Who<'static> {
-        Who {
-            ws: "w",
-            repo: "app",
-            review,
-            heavy,
-        }
-    }
+    const WHO: Who<'static> = Who {
+        ws: "w",
+        repo: "app",
+        review: false,
+        heavy: false,
+    };
 
     #[test]
     fn caps_every_tool_and_shares_one_nx_cache_per_repo() {
-        let env = check_env(&CAPS, &who(false, false), Path::new("/m"), &vars(&[]));
+        let env = check_env(&CAPS, &WHO, Path::new("/m"), &vars(&[]));
 
         assert_eq!(
             pairs(&env),
@@ -1597,7 +1340,11 @@ mod tests {
     fn a_review_workspace_gets_its_own_cache_and_a_heavy_run_its_own_width_and_memory() {
         let env = check_env(
             &CAPS,
-            &who(true, true),
+            &Who {
+                heavy: true,
+                review: true,
+                ..WHO
+            },
             Path::new("/m"),
             &vars(&[("NODE_OPTIONS", "--trace-warnings")]),
         );
@@ -1621,7 +1368,7 @@ mod tests {
     fn an_exported_cache_stays_and_zero_threads_adds_only_memory() {
         let kept = check_env(
             &CAPS,
-            &who(false, false),
+            &WHO,
             Path::new("/m"),
             &vars(&[("NX_CACHE_DIRECTORY", "/mine")]),
         );
@@ -1630,10 +1377,15 @@ mod tests {
             heavy_threads: 0,
             ..CAPS
         };
-        let heavy = check_env(&zero, &who(true, false), Path::new("/m"), &vars(&[]));
+        let heavy = check_env(
+            &zero,
+            &Who { heavy: true, ..WHO },
+            Path::new("/m"),
+            &vars(&[]),
+        );
         let own = check_env(
             &CAPS,
-            &who(true, false),
+            &Who { heavy: true, ..WHO },
             Path::new("/m"),
             &vars(&[("NODE_OPTIONS", "--max-old-space-size=100")]),
         );
