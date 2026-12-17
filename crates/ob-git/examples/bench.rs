@@ -28,10 +28,6 @@ fn time<T>(mut func: impl FnMut() -> T) -> u128 {
 }
 
 #[expect(clippy::print_stdout, reason = "the benchmark's report is its output")]
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "microsecond ratios print to two decimals"
-)]
 fn report(repo: &Path) {
     let cli = CliGit::default();
     let gix = GixGit;
@@ -45,7 +41,8 @@ fn report(repo: &Path) {
     let row = |op: &str, cli_ns: u128, gix_ns: Option<u128>| match gix_ns {
         Some(gix_ns) => println!(
             "| {op} | {cli_ns} | {gix_ns} | {:.2} |",
-            gix_ns as f64 / cli_ns.max(1) as f64
+            ob_fs::f64_from_u64(u64::try_from(gix_ns).unwrap_or(u64::MAX))
+                / ob_fs::f64_from_u64(u64::try_from(cli_ns.max(1)).unwrap_or(u64::MAX))
         ),
         None => println!("| {op} | {cli_ns} | n/a | n/a |"),
     };

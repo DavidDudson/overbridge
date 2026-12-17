@@ -190,20 +190,12 @@ impl<'de> Visitor<'de> for JsonVisitor {
         Ok(Json::Bool(val))
     }
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "JavaScript reads every number as a double"
-    )]
     fn visit_i64<Failure>(self, val: i64) -> Result<Json, Failure> {
-        Ok(Json::Num(val as f64))
+        Ok(Json::Num(ob_fs::f64_from_i64(val)))
     }
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "JavaScript reads every number as a double"
-    )]
     fn visit_u64<Failure>(self, val: u64) -> Result<Json, Failure> {
-        Ok(Json::Num(val as f64))
+        Ok(Json::Num(ob_fs::f64_from_u64(val)))
     }
 
     fn visit_f64<Failure>(self, val: f64) -> Result<Json, Failure> {

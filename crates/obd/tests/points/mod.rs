@@ -7,9 +7,6 @@
     clippy::indexing_slicing,
     clippy::panic,
     clippy::missing_panics_doc,
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss,
-    clippy::cast_sign_loss,
     clippy::unused_async_trait_impl,
     clippy::missing_const_for_fn,
     clippy::string_slice,
@@ -155,7 +152,7 @@ pub(crate) struct Outcome {
 
 impl Outcome {
     pub(crate) fn points_per_hour(&self) -> f64 {
-        self.points as f64 / self.per_hour.len() as f64
+        ob_fs::f64_from_u64(self.points) / ob_fs::f64_from_usize(self.per_hour.len())
     }
 
     pub(crate) fn json(&self) -> Value {
@@ -212,7 +209,9 @@ impl World {
 
     fn apply(&self, text: &mut State, err: &Value) {
         let at = self.start() + err["at"].as_u64().unwrap();
-        let pr = err["pr"].as_u64().map(|item| item as usize);
+        let pr = err["pr"]
+            .as_u64()
+            .map(|item| usize::try_from(item).unwrap());
         if let Some(item) = pr {
             self.apply_pr(text, err, item, at);
         }
@@ -262,10 +261,10 @@ impl World {
     }
 
     fn charge(&self, text: &mut State, label: &str, points: u64) {
-        let hours = text.outcome.per_hour.len() as u64;
+        let hours = u64::try_from(text.outcome.per_hour.len()).unwrap();
         let hour = ((self.now.load(Ordering::SeqCst) - self.start()) / 3_600_000).min(hours - 1);
         text.outcome.points += points;
-        text.outcome.per_hour[hour as usize] += points;
+        text.outcome.per_hour[usize::try_from(hour).unwrap()] += points;
         *text.outcome.calls.entry(label.to_owned()).or_default() += 1;
         *text.outcome.cost.entry(label.to_owned()).or_default() += points;
     }
@@ -295,7 +294,11 @@ impl World {
         }
         if query == detail_graphql() {
             let ids = vars["ids"].as_array().unwrap();
-            self.charge(&mut text, "details", query_cost(query, ids.len() as u64));
+            self.charge(
+                &mut text,
+                "details",
+                query_cost(query, u64::try_from(ids.len()).unwrap()),
+            );
             let nodes: Vec<Value> = ids
                 .iter()
                 .map(|id| {
@@ -384,7 +387,12 @@ pub(crate) async fn replay() -> Outcome {
     .unwrap();
     let meta = meta_dir(root.path());
     std::fs::create_dir_all(&meta).unwrap();
-    let hours = script["durationMs"].as_u64().unwrap().div_ceil(3_600_000) as usize;
+    let hours = script["durationMs"]
+        .as_u64()
+        .unwrap()
+        .div_ceil(3_600_000)
+        .try_into()
+        .unwrap();
     let now = Arc::new(AtomicU64::new(script["startMs"].as_u64().unwrap()));
     let world = World {
         script: Arc::new(script.clone()),

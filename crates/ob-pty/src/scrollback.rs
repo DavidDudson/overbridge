@@ -22,14 +22,14 @@ impl Scrollback {
 
     pub fn push(&mut self, data: &[u8]) {
         if self.cap == 0 {
-            self.dropped += data.len() as u64;
+            self.dropped += u64::try_from(data.len()).unwrap_or(u64::MAX);
             return;
         }
         let keep = data.len().min(self.cap);
         let skipped = data.len() - keep;
         let overflow = (self.bytes.len() + keep).saturating_sub(self.cap);
         self.bytes.drain(..overflow);
-        self.dropped += (skipped + overflow) as u64;
+        self.dropped += u64::try_from(skipped + overflow).unwrap_or(u64::MAX);
         self.bytes.extend(data.iter().skip(skipped));
     }
 

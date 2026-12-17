@@ -20,13 +20,7 @@ const ACCEPTANCE_MS: f64 = 5.0;
 fn quantile(sorted: &[f64], query: f64) -> f64 {
     let last = sorted.len().saturating_sub(1);
     // the index is a rounded fraction of a small length, so the casts cannot lose anything
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss,
-        reason = "index into 200 samples"
-    )]
-    let at = (last as f64 * query).round() as usize;
+    let at = ob_fs::usize_from_f64((ob_fs::f64_from_usize(last) * query).round());
 
     sorted.get(at).copied().unwrap_or_default()
 }

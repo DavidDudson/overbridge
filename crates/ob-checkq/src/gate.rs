@@ -63,17 +63,13 @@ pub fn cpu_allows(cpu_percent: Option<f64>, unsettled: f64, cores: f64, percent:
 
 /// The load that runs started in the last minute add but the 1-minute average does not show yet: one core for a run
 /// that just started, less as the average catches up.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "millisecond timestamps fit f64 exactly"
-)]
 #[must_use]
 pub fn unsettled_load(running: &[&Ticket], now_ms: i64) -> f64 {
     running
         .iter()
         .map(|item| {
             let since = item.running_since_ms.unwrap_or(now_ms);
-            (-((now_ms - since).max(0) as f64) / LOAD_SETTLE_MS).exp()
+            (-ob_fs::f64_from_i64((now_ms - since).max(0)) / LOAD_SETTLE_MS).exp()
         })
         .sum()
 }

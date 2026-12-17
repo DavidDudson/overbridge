@@ -1051,15 +1051,11 @@ fn queued_with(
     );
     // a run that fails fast (a config error, a missing dependency) says nothing about how long a real run takes
     if code == 0 {
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "a run's length in ms fits f64 exactly"
-        )]
         record_run_time(
             meta,
             repo,
             &redact_command(&plan.command),
-            (ended - started) as f64,
+            ob_fs::f64_from_i64(ended - started),
         );
     }
     queue::leave(dir, &me);
@@ -1080,7 +1076,6 @@ struct Stored<'a> {
 }
 
 /// `replay` of `checkOnce`: the exit code of a check that already passed, or failed, on exactly this content.
-#[expect(clippy::cast_precision_loss, reason = "epoch ms fit f64 exactly")]
 fn replay(
     stored: &Stored<'_>,
     stamp: Option<&str>,
@@ -1104,7 +1099,7 @@ fn replay(
 
         return Some(0);
     }
-    let now = system_clock_ms() as f64;
+    let now = ob_fs::f64_from_i64(system_clock_ms());
     let failures = read_failures(meta);
     let cached = failed_on(
         &failures,
@@ -1139,7 +1134,6 @@ fn replay(
 }
 
 /// Record what a finished run says about its stamp: a pass, a failure to replay, or that an older failure no longer stands.
-#[expect(clippy::cast_precision_loss, reason = "epoch ms fit f64 exactly")]
 fn record_outcome(stored: &Stored<'_>, stamp: &str, after: Option<&str>, out: &Outcome) {
     let Stored {
         meta,
@@ -1148,7 +1142,7 @@ fn record_outcome(stored: &Stored<'_>, stamp: &str, after: Option<&str>, out: &O
     } = *stored;
     let (repo, command) = (&plan.target.repo, &plan.command);
     let code = i64::from(out.code);
-    let now = system_clock_ms() as f64;
+    let now = ob_fs::f64_from_i64(system_clock_ms());
 
     if should_record(code, Some(stamp), after) {
         let pass = Pass {

@@ -104,7 +104,10 @@ pub fn wyhash(input: &[u8]) -> u64 {
     right ^= state[0];
     let (low, high) = mum(left, right);
 
-    mix(low ^ SECRET[0] ^ length as u64, high ^ SECRET[1])
+    mix(
+        low ^ SECRET[0] ^ u64::try_from(length).unwrap_or(u64::MAX),
+        high ^ SECRET[1],
+    )
 }
 
 /// `value.toString(36)`.
@@ -117,7 +120,12 @@ fn base36(mut value: u64) -> String {
     let mut out = Vec::new();
 
     while value > 0 {
-        out.push(DIGITS.get((value % 36) as usize).copied().unwrap_or(b'0'));
+        out.push(
+            DIGITS
+                .get(usize::try_from(value % 36).unwrap_or(usize::MAX))
+                .copied()
+                .unwrap_or(b'0'),
+        );
         value /= 36;
     }
     out.reverse();

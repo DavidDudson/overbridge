@@ -28,16 +28,15 @@ pub const TAIL_LINES: usize = 40;
 pub const TAIL_CHARS: usize = 4_000;
 
 #[expect(
-    clippy::cast_possible_truncation,
     clippy::trivially_copy_pass_by_ref,
-    reason = "guarded: only whole numbers below 2^53 become integers; serde's serialize_with takes a reference"
+    reason = "serde's serialize_with takes a reference"
 )]
 fn ser_number<Source: Serializer>(
     value: &f64,
     string: Source,
 ) -> Result<Source::Ok, Source::Error> {
     if value.fract() == 0.0 && value.abs() < 9.0e15 {
-        string.serialize_i64(*value as i64)
+        string.serialize_i64(ob_fs::i64_from_f64(*value))
     } else {
         string.serialize_f64(*value)
     }
@@ -147,13 +146,7 @@ fn whole_number(val: &Value) -> Option<i64> {
     val.as_i64().or_else(|| {
         val.as_f64()
             .filter(|func| func.fract() == 0.0 && func.abs() < 9.0e15)
-            .map(
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    reason = "guarded: whole and below 2^53"
-                )]
-                |func| func as i64,
-            )
+            .map(ob_fs::i64_from_f64)
     })
 }
 
@@ -310,13 +303,9 @@ impl ReplayScope {
     }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "a whole number of minutes, clamped at zero"
-)]
 #[must_use]
 pub fn replay_line(exit: i64, age_ms: f64, scope: ReplayScope, command: &str) -> String {
-    let minutes = (age_ms / 60_000.0 + 0.5).floor().max(0.0) as i64;
+    let minutes = ob_fs::i64_from_f64((age_ms / 60_000.0 + 0.5).floor().max(0.0));
 
     format!(
         "overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit {exit} {minutes} min ago on {}; ignored files and the environment are not compared: {command}",

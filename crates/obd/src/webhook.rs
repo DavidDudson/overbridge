@@ -99,12 +99,8 @@ impl DeliveryRing {
     }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "a time or a PR number is a whole number far inside i64"
-)]
-const fn whole(file: f64) -> i64 {
-    file as i64
+fn whole(file: f64) -> i64 {
+    ob_fs::i64_from_f64(file)
 }
 
 fn hex_value(right: u8) -> Option<u8> {

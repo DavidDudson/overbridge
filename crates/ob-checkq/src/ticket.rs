@@ -69,13 +69,9 @@ pub type QueueOverrides = BTreeMap<String, f64>;
 
 const CLASS_SPAN_MS: f64 = 1e14;
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "the TypeScript side computes the same key in f64"
-)]
 #[must_use]
 pub fn default_key(rank: u32, queued_at_ms: i64) -> f64 {
-    f64::from(rank).mul_add(CLASS_SPAN_MS, queued_at_ms as f64)
+    f64::from(rank).mul_add(CLASS_SPAN_MS, ob_fs::f64_from_i64(queued_at_ms))
 }
 
 /// No `.json` suffix, so reading tickets never reads it as one.

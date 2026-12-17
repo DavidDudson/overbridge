@@ -68,13 +68,8 @@ fn encode(text: &str) -> String {
         .collect()
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "minutes of config in, whole milliseconds out; a negative or huge value is clamped first"
-)]
 fn minutes_ms(minutes: f64) -> u64 {
-    (minutes.clamp(0.0, 1_440.0) * 60_000.0) as u64
+    ob_fs::u64_from_f64(minutes.clamp(0.0, 1_440.0) * 60_000.0)
 }
 
 /// The real dependencies of the PR list refresh over a transport `T` (`GhClient`, or a fake in tests).

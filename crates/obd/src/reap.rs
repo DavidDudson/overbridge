@@ -205,8 +205,7 @@ pub fn tmp_pid(name: &str) -> Option<u32> {
 /// The temp files whose writer is gone and that are at least `TMP_GRACE_MS` old.
 #[must_use]
 pub fn dead_tmp_files(files: &[TmpFile], alive: &dyn Fn(u32) -> bool, now_ms: f64) -> Vec<String> {
-    #[expect(clippy::cast_precision_loss, reason = "a minute fits an f64 exactly")]
-    let grace = TMP_GRACE_MS as f64;
+    let grace = ob_fs::f64_from_u64(TMP_GRACE_MS);
     files
         .iter()
         .filter(|file| {

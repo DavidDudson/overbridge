@@ -69,7 +69,9 @@ fn expand(to: &str, found: &Match, text: &str) -> String {
         match (ch, chars.peek().and_then(|duration| duration.to_digit(10))) {
             ('$', Some(group_index)) => {
                 chars.next();
-                out.push_str(group(found, text, group_index as usize).unwrap_or(""));
+                out.push_str(
+                    group(found, text, usize::try_from(group_index).unwrap_or(0)).unwrap_or(""),
+                );
             }
             _ => out.push(ch),
         }

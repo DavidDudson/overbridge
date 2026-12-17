@@ -531,7 +531,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
                 }
             }
         }
-        state.counters.misses += sorted.wait.len() as u64;
+        state.counters.misses += u64::try_from(sorted.wait.len()).unwrap_or(u64::MAX);
         sorted
     }
 
@@ -753,7 +753,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
                 })
                 .await?;
             let mut state = self.lock();
-            state.counters.items += page.len() as u64;
+            state.counters.items += u64::try_from(page.len()).unwrap_or(u64::MAX);
             for (number, item) in parsed.value {
                 self.put(&mut state, repo, number, item);
             }

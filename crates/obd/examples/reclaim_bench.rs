@@ -4,9 +4,6 @@
     clippy::print_stdout,
     clippy::expect_used,
     clippy::indexing_slicing,
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
     reason = "a bench prints its numbers and may panic on a broken setup"
 )]
 
@@ -68,7 +65,7 @@ fn main() {
     let mut times = Vec::with_capacity(COUNT);
     for index in 0..WARMUP + COUNT {
         let time = Instant::now();
-        let now = (index as f64).mul_add(20_000.0, 5_000_000.0);
+        let now = ob_fs::f64_from_usize(index).mul_add(20_000.0, 5_000_000.0);
         let plan = reclaim::plan(&reclaim::Input {
             groups: &groups,
             machine,
@@ -104,7 +101,8 @@ fn main() {
         }
     }
     times.sort_by(f64::total_cmp);
-    let pick = |item: f64| times[((times.len() as f64) * item) as usize - 1];
+    let pick =
+        |item: f64| times[ob_fs::usize_from_f64(ob_fs::f64_from_usize(times.len()) * item) - 1];
     println!(
         "reclaim pass decisions + state files: p50 {:.0} us, p95 {:.0} us, max {:.0} us over {COUNT}; rss {} KiB (+{} KiB)",
         pick(0.5),

@@ -2,6 +2,7 @@
 //!
 //! `call_rows` pairs a call's start and end per workspace; the tallies fold the rows into the views.
 
+use ob_fs::{f64_from_usize, usize_from_f64};
 use std::cmp::Reverse;
 use std::collections::HashMap;
 
@@ -139,13 +140,7 @@ pub(crate) fn call_rows(ws: &str, records: &[Record]) -> Vec<CallRow> {
 }
 
 fn quantile(sorted: &[f64], query: f64) -> f64 {
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss,
-        reason = "an index into a list: a small non-negative whole number"
-    )]
-    let at = (query * sorted.len() as f64).floor() as usize;
+    let at = usize_from_f64((query * f64_from_usize(sorted.len())).floor());
     sorted
         .get(at.min(sorted.len().saturating_sub(1)))
         .copied()
@@ -220,7 +215,7 @@ fn obj(pairs: Vec<(&str, Value)>) -> Value {
 }
 
 fn count(size: usize) -> Value {
-    Value::from(size as u64)
+    Value::from(u64::try_from(size).unwrap_or(u64::MAX))
 }
 
 /// The sum of the values; an empty list is +0, where `Iterator::sum` gives -0 and prints as `-0.0`.
@@ -968,8 +963,7 @@ fn retry_lines(rows: &[&CallRow], limit: usize) -> Vec<String> {
 fn repl_lines(rows: &[&CallRow]) -> Vec<String> {
     let time = repl_tally(rows);
     let share = if time.bash_calls > 0 {
-        #[expect(clippy::cast_precision_loss, reason = "call counts are far below 2^53")]
-        let pct = 100.0 * time.inner_bash as f64 / time.bash_calls as f64;
+        let pct = 100.0 * f64_from_usize(time.inner_bash) / f64_from_usize(time.bash_calls);
         js_str(round_js(pct))
     } else {
         "0".to_owned()

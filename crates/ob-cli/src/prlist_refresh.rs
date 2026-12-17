@@ -1033,12 +1033,8 @@ enum Finish {
 }
 
 /// Whether `elapsed` milliseconds is under `limit` (JavaScript compares the two as floats).
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "milliseconds since a time stamp are far below 2^52"
-)]
 fn within(elapsed: i64, limit: f64) -> bool {
-    (elapsed as f64) < limit
+    ob_fs::f64_from_i64(elapsed) < limit
 }
 
 /// What `store` writes: the cache, when it was read, and what follows it.

@@ -2,6 +2,7 @@
 //!
 //! The views are the JSON `series` builds (`usage_rows`, `machine_view`, `limits_view_at`); numbers print the way JavaScript prints them.
 
+use ob_fs::{f64_from_usize, usize_from_f64};
 use serde_json::Value;
 
 use crate::num::{js_str, round_js, to_fixed};
@@ -115,11 +116,7 @@ fn downsample(values: &[Option<f64>], cells: usize) -> Vec<Option<f64>> {
                 .flatten()
                 .copied()
                 .collect();
-            #[expect(
-                clippy::cast_precision_loss,
-                reason = "a group holds at most a few hundred samples"
-            )]
-            let count = group.len() as f64;
+            let count = f64_from_usize(group.len());
             if group.is_empty() {
                 None
             } else {
@@ -138,12 +135,7 @@ pub(crate) fn sparkline(values: &[Option<f64>], max: f64, cells: usize) -> Strin
         .map(|value| {
             value.map_or(' ', |value| {
                 let at = round_js(value / scale * (7.0)).clamp(0.0, 7.0);
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "clamped to 0..=7"
-                )]
-                let idx = at as usize;
+                let idx = usize_from_f64(at);
                 BLOCKS.get(idx).copied().unwrap_or(' ')
             })
         })

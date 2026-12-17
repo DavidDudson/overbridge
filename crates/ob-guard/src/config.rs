@@ -118,12 +118,9 @@ fn key_matches(key: &str, config: &Path, version: &str) -> bool {
         && close(ch, meta.ctime(), meta.ctime_nsec())
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "a timestamp in ms fits a double's 53 bits, as it does in JavaScript"
-)]
 fn close(cached_ms: f64, secs: i64, nanos: i64) -> bool {
-    (cached_ms - (secs as f64).mul_add(1000.0, nanos as f64 / 1e6)).abs() <= MS_SLACK
+    (cached_ms - ob_fs::f64_from_i64(secs).mul_add(1000.0, ob_fs::f64_from_i64(nanos) / 1e6)).abs()
+        <= MS_SLACK
 }
 
 fn strings(value: &Value) -> Option<Vec<String>> {
@@ -250,8 +247,9 @@ mod tests {
     fn key_of(config: &Path, version: &str) -> String {
         let found = std::fs::metadata(config).unwrap();
 
-        #[expect(clippy::cast_precision_loss, reason = "test timestamps fit a double")]
-        let ms = |text: i64, name: i64| (text as f64).mul_add(1000.0, name as f64 / 1e6);
+        let ms = |text: i64, name: i64| {
+            ob_fs::f64_from_i64(text).mul_add(1000.0, ob_fs::f64_from_i64(name) / 1e6)
+        };
 
         format!(
             "{version}|{}|{}|{}",

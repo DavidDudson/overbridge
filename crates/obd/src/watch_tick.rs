@@ -221,11 +221,7 @@ pub(crate) fn agent_of(item: &Workspace) -> AgentKind {
 }
 
 fn iso_ms(ms: u64) -> String {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "epoch milliseconds are far below 2^53"
-    )]
-    iso(ms as f64)
+    iso(ob_fs::f64_from_u64(ms))
 }
 
 /// A workspace the watch may act on: there, not being removed and not iceboxed (thaw brings that one back).

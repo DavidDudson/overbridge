@@ -135,10 +135,6 @@ impl Problems {
         self.whole_number(obj, key, path, 0.0..=MAX_SAFE)
     }
 
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "the value is a whole number inside min..=max, both below MAX_SAFE"
-    )]
     fn whole_number(
         &mut self,
         obj: &Obj,
@@ -153,7 +149,7 @@ impl Problems {
             .as_f64()
             .filter(|func| is_int(*func) && *func >= min && *func <= max)
         {
-            return Some(func as i64);
+            return Some(ob_fs::i64_from_f64(func));
         }
         let bound = if max >= MAX_SAFE {
             " up".to_owned()

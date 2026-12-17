@@ -72,15 +72,11 @@ pub(crate) fn parse_yaml(text: &str) -> Result<Json, YamlFault> {
 }
 
 /// JS has one number type: a float with no fraction is the integer.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "guarded by is_int and MAX_SAFE"
-)]
 pub(crate) fn normalize(value: Value) -> Value {
     match value {
         Value::Number(num) => match num.as_f64() {
             Some(file) if num.is_f64() && is_int(file) && file.abs() < MAX_SAFE => {
-                Value::from(file as i64)
+                Value::from(ob_fs::i64_from_f64(file))
             }
             _ => Value::Number(num),
         },
@@ -99,13 +95,9 @@ pub(crate) fn is_int(file: f64) -> bool {
 }
 
 /// A JSON number the way JS holds it.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "guarded by is_int and MAX_SAFE"
-)]
 pub(crate) fn num_json(file: f64) -> Value {
     if is_int(file) && file.abs() < MAX_SAFE {
-        Value::from(file as i64)
+        Value::from(ob_fs::i64_from_f64(file))
     } else {
         Number::from_f64(file).map_or(Value::Null, Value::Number)
     }

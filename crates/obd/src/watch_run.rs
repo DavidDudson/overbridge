@@ -530,12 +530,8 @@ fn exec_any(rt: &Handle, argv: &[String], ms: u64) -> String {
 
 /// `watch-status.json`, as `writeStatus` wrote it.
 fn write_status(meta: &Path, state: &State, report: &WatchReport, now: u64) {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "epoch milliseconds are far below 2^53"
-    )]
     let mut status = json!({
-        "at": iso(now as f64),
+        "at": iso(ob_fs::f64_from_u64(now)),
         "watched": state.watching.as_ref().map_or(0, BTreeMap::len),
         "notWatched": report.not_watched.iter().map(|(key, reason)| json!({ "key": key, "reason": reason })).collect::<Vec<_>>(),
     });

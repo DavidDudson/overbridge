@@ -200,13 +200,14 @@ allow_attributes = "deny"
 unused_trait_names = "deny"
 
 # Tier-2 lints not denied yet (hits counted at 2026-12-16). Ratchet: a count only goes down.
-# as_conversions 135 (ob-history 31, obd 31), wildcard_enum_match_arm 67 (ob-history 20),
+# wildcard_enum_match_arm 67 (ob-history 20),
 # arithmetic_side_effects 616 (denied in ob-ids and ob-proto only; ob-units is the audited arithmetic crate).
 # Skipped on purpose: integer_division (110) and impl_trait_in_params (69) are idiomatic here.
 # missing_docs waits on shrinking the pub surface.
 
 
 # Lints with no violations, denied so they cannot regress.
+as_conversions = "deny"
 module_name_repetitions = "deny"
 must_use_candidate = "deny"
 missing_const_for_fn = "deny"

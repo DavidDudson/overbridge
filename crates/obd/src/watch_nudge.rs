@@ -75,11 +75,7 @@ struct Unit {
 }
 
 fn iso_ms(ms: u64) -> String {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "epoch milliseconds are far below 2^53"
-    )]
-    iso(ms as f64)
+    iso(ob_fs::f64_from_u64(ms))
 }
 
 const fn same(left: &str, right: &str) -> bool {

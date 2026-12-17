@@ -1,6 +1,7 @@
 //! The OTLP/JSON span lines of the export: one `resourceSpans` request per workspace session.
 
 use super::*;
+use ob_fs::f64_from_usize;
 
 const fn wait_kind(key_x: WaitKind) -> &'static str {
     match key_x {
@@ -283,9 +284,8 @@ fn call_span<'a>(
     }
 }
 
-#[expect(clippy::cast_precision_loss, reason = "a count is far below 2^53")]
-pub(super) const fn count(total: usize) -> f64 {
-    total as f64
+pub(super) fn count(total: usize) -> f64 {
+    f64_from_usize(total)
 }
 
 fn compaction_span(trace: &str, ws: &str, session: &str, ch: &CompactionRow) -> Value {

@@ -2,7 +2,6 @@
 #![allow(
     clippy::expect_used,
     clippy::indexing_slicing,
-    clippy::cast_possible_truncation,
     reason = "a malformed fixture should panic with its message"
 )]
 
@@ -151,7 +150,7 @@ fn deliveries_match_ts() {
             .iter()
             .map(|err| text(err).to_owned())
             .collect();
-        let max = item["maxBytes"].as_u64().expect("max") as usize;
+        let max = usize::try_from(item["maxBytes"].as_u64().expect("max")).expect("fits");
         let secret = match text(&item["secret"]["kind"]) {
             "value" => Some(text(&item["secret"]["value"]).to_owned()),
             _ => None,

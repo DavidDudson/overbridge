@@ -4,6 +4,7 @@
 //! workspace session, a CTRF report per check run, and the `review`, `stage`, `denial`, `error`, `reviewer`, `usage`, `machine` and `limit`
 //! lines. The format is documented in `docs/stats-export.md`. Pure: the caller reads the history and hands it over.
 
+use ob_fs::i64_from_f64;
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 
@@ -67,11 +68,7 @@ pub struct Input<'a> {
 /// `new Date(ms).toISOString()`.
 #[must_use]
 pub fn iso(ms: f64) -> String {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "epoch ms is far below 2^63"
-    )]
-    let item = ms as i64;
+    let item = i64_from_f64(ms);
     let days = item.div_euclid(86_400_000);
     let rest = item.rem_euclid(86_400_000);
     // days to civil date (Howard Hinnant's algorithm)
@@ -112,11 +109,7 @@ fn js_round(elem: f64) -> f64 {
 
 /// `nano(ms)`: ms as nanoseconds in a string.
 fn nano(ms: f64) -> String {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "epoch ms is far below 2^63"
-    )]
-    let total = js_round(ms) as i128;
+    let total = i128::from(i64_from_f64(js_round(ms)));
     (total * 1_000_000).to_string()
 }
 

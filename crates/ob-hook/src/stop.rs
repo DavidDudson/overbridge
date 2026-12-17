@@ -11,6 +11,7 @@ use std::sync::{LazyLock, mpsc};
 use std::thread;
 use std::time::Duration;
 
+use ob_fs::f64_from_u64;
 use ob_proc::{Proc, ProcFs};
 use ob_shellview::js::{self, replace_with};
 use ob_turn::context;
@@ -48,11 +49,7 @@ pub(crate) fn take_compact_restart(meta: &Path, ws: &str, now: u64) -> bool {
         text.trim().parse::<f64>().ok()
     };
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "epoch milliseconds are far below 2^53"
-    )]
-    at.is_some_and(|at| (now as f64) - at < COMPACT_MARKER_MS as f64)
+    at.is_some_and(|at| f64_from_u64(now) - at < f64_from_u64(COMPACT_MARKER_MS))
 }
 
 static FENCE: LazyLock<Regex> = LazyLock::new(|| js::re(r"```[\s\S]*?(```|$)", ""));

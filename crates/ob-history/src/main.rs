@@ -2,6 +2,7 @@
 //!
 //! Exit 3 means "not ported": the caller runs the TypeScript command instead.
 
+use ob_fs::f64_from_u64;
 use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -77,13 +78,11 @@ fn meta_dir(arg: Option<PathBuf>) -> Option<PathBuf> {
 }
 
 fn now_ms() -> f64 {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "epoch milliseconds fit a double exactly until the year 287396"
-    )]
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |data| data.as_millis() as f64)
+        .map_or(0.0, |data| {
+            f64_from_u64(u64::try_from(data.as_millis()).unwrap_or(u64::MAX))
+        })
 }
 
 /// The value of `--by` in a raw argument list, read before clap so flags of an unported view cannot fail the parse.

@@ -1,5 +1,6 @@
 //! Check queue pressure (`src/check-pressure.ts`, the cause arithmetic of `src/wait-cause.ts`).
 
+use ob_fs::{f64_from_i64, i64_from_f64};
 use serde_json::{Map, Value};
 
 use crate::num::num;
@@ -125,12 +126,8 @@ struct Tally {
 }
 
 /// The local hour of day of `ms` in the zone `offset_minutes` east of UTC.
-const fn hour_of(ms: f64, offset_minutes: f64) -> i64 {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "epoch ms is far below 2^63"
-    )]
-    let local = offset_minutes.mul_add(60_000.0, ms).floor() as i64;
+fn hour_of(ms: f64, offset_minutes: f64) -> i64 {
+    let local = i64_from_f64(offset_minutes.mul_add(60_000.0, ms).floor());
     local.div_euclid(3_600_000).rem_euclid(24)
 }
 
@@ -220,8 +217,7 @@ pub fn compute(
                 .iter()
                 .map(|(hour, head)| {
                     let mut meta = Map::new();
-                    #[expect(clippy::cast_precision_loss, reason = "an hour of the day is 0-23")]
-                    meta.insert("hour".to_owned(), num(*hour as f64));
+                    meta.insert("hour".to_owned(), num(f64_from_i64(*hour)));
                     meta.insert("runs".to_owned(), num(head.runs));
                     meta.insert("waited".to_owned(), num(head.waited));
                     meta.insert("queuedMs".to_owned(), num(head.queued_ms));
