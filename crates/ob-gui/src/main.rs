@@ -6,11 +6,16 @@
 
 mod options;
 mod shell;
+mod sidebar;
 mod theme_file;
+mod workspace_list;
 
 use std::io::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
 use std::time::Instant;
+
+use ob_gui_api::{Card, Workspaces};
 
 use gpui::{App, AppContext as _, Bounds, TaskExt as _, WindowBounds, WindowOptions, px, size};
 
@@ -19,6 +24,25 @@ use shell::Shell;
 
 const WINDOW_WIDTH: f32 = 1100.0;
 const WINDOW_HEIGHT: f32 = 700.0;
+
+/// The cards of the sidebar file named by `OB_GUI_SIDEBAR`; none when it is unset or cannot be read.
+fn load_cards() -> Vec<Card> {
+    let Some(path) = std::env::var_os("OB_GUI_SIDEBAR").filter(|path| !path.is_empty()) else {
+        return Vec::new();
+    };
+    match sidebar::load(Path::new(&path)) {
+        Ok(model) => sidebar::cards(&model, None),
+        Err(error) => {
+            writeln!(
+                std::io::stderr(),
+                "ob-gui: sidebar {}: {error}",
+                Path::new(&path).display()
+            )
+            .unwrap_or_default();
+            Vec::new()
+        }
+    }
+}
 
 fn main() {
     let started = Instant::now();
@@ -37,6 +61,7 @@ fn main() {
         .unwrap_or_default();
         ob_gui_api::Theme::darcula()
     });
+    let workspaces = Workspaces::new(load_cards());
     if options.report_first_frame {
         writeln!(
             std::io::stderr(),
@@ -52,7 +77,9 @@ fn main() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 ..WindowOptions::default()
             },
-            move |_, cx| cx.new(|_| Shell::new(started, options, theme.clone())),
+            move |_, cx| {
+                cx.new(|_| Shell::new(started, options, theme.clone(), workspaces.clone()))
+            },
         );
         opened.detach_and_log_err(cx);
         cx.activate(true);

@@ -9,8 +9,10 @@ mod geometry;
 mod layout;
 mod pane;
 mod theme;
+mod workspaces;
 
 pub use geometry::{Axis, Direction, PaneId, Rect};
 pub use layout::{Layout, LayoutError};
 pub use pane::{Key, KeyOutcome, Modifiers, Pane, Size};
 pub use theme::{Rgb, Theme, ThemeError, Token};
+pub use workspaces::{Activity, Card, Ci, Claim, Step, Workspaces};

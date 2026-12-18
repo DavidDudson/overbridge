@@ -4792,6 +4792,8 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "ob-gui-api",
+ "ob-proto",
+ "pretty_assertions",
  "serde_json",
 ]
 

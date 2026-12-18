@@ -17,7 +17,11 @@ path = "src/main.rs"
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["wayland", "x11"] }
 ob-gui-api = { path = "../ob-gui-api" }
+ob-proto = { path = "../ob-proto" }
 serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
 
 [lints]
 workspace = true
