@@ -27,15 +27,42 @@ impl Default for CommandRunner {
     }
 }
 
+/// Whether a program that exited 0 still said no: `hyprctl` prints `ok` per command and an error otherwise, and
+/// `swaymsg` and `i3-msg` print a reply with `"success": false`.
+fn refused(program: &str, stdout: &str) -> bool {
+    let compact: String = stdout
+        .chars()
+        .filter(|part| !part.is_whitespace())
+        .collect();
+
+    if program == "hyprctl" {
+        stdout.lines().any(|line| {
+            let line = line.trim();
+
+            !line.is_empty() && line != "ok"
+        })
+    } else {
+        compact.contains("\"success\":false")
+    }
+}
+
 impl Runner for CommandRunner {
     fn run(&mut self, program: &str, args: &[String]) -> Result<(), CompositorError> {
         let got = ob_spawn::capture(Command::new(program).args(args), self.limit)
             .map_err(|error| CompositorError(format!("{program}: {error}")))?;
 
-        if got.success {
-            Ok(())
+        let reason = if got.stderr.is_empty() {
+            got.stdout.as_str()
         } else {
-            Err(CompositorError(format!("{program}: {}", got.stderr)))
+            got.stderr.as_str()
+        };
+
+        if !got.success {
+            Err(CompositorError(format!("{program}: {reason}")))
+        } else if refused(program, &got.stdout) {
+            Err(CompositorError(format!("{program}: {}", got.stdout)))
+        } else {
+            Ok(())
         }
     }
 }
@@ -61,6 +88,26 @@ mod tests {
         assert_eq!(
             run("sh", &["-c", "echo no window >&2; exit 1"], 5_000),
             Err(CompositorError("sh: no window".to_owned()))
+        );
+    }
+
+    #[test]
+    fn a_program_that_exits_0_but_says_no_is_an_error() {
+        assert_eq!(refused("hyprctl", "ok\nok"), false);
+        assert_eq!(refused("hyprctl", "Window not found"), true);
+        assert_eq!(refused("swaymsg", "[ { \"success\": true } ]"), false);
+        assert_eq!(
+            refused("i3-msg", "[{\"success\":false,\"error\":\"No window\"}]"),
+            true
+        );
+        assert_eq!(refused("xdotool", ""), false);
+    }
+
+    #[test]
+    fn an_error_with_no_stderr_falls_back_to_stdout() {
+        assert_eq!(
+            run("sh", &["-c", "echo bad window; exit 2"], 5_000),
+            Err(CompositorError("sh: bad window".to_owned()))
         );
     }
 

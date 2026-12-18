@@ -26,6 +26,8 @@ impl<R: Runner> Xdotool<R> {
     fn command(&mut self, class: &str, steps: &[String]) -> Result<(), CompositorError> {
         let mut args = vec![
             "search".to_owned(),
+            "--limit".to_owned(),
+            "1".to_owned(),
             "--class".to_owned(),
             Self::window(class)?,
         ];
@@ -48,6 +50,7 @@ impl<R: Runner> Compositor for Xdotool<R> {
                 rect.width.to_string(),
                 rect.height.to_string(),
                 "windowmove".to_owned(),
+                "--".to_owned(),
                 rect.left.to_string(),
                 rect.top.to_string(),
                 "windowraise".to_owned(),
@@ -56,7 +59,7 @@ impl<R: Runner> Compositor for Xdotool<R> {
     }
 
     fn hide(&mut self, class: &str) -> Result<(), CompositorError> {
-        self.command(class, &["windowminimize".to_owned()])
+        self.command(class, &["windowunmap".to_owned()])
     }
 }
 
@@ -107,6 +110,8 @@ mod tests {
                 "xdotool".to_owned(),
                 [
                     "search",
+                    "--limit",
+                    "1",
                     "--class",
                     "^overbridge-browser-a\\.b$",
                     "windowmap",
@@ -114,6 +119,7 @@ mod tests {
                     "500",
                     "600",
                     "windowmove",
+                    "--",
                     "-20",
                     "50",
                     "windowraise"
@@ -125,13 +131,13 @@ mod tests {
     }
 
     #[test]
-    fn hide_minimizes_and_a_bad_class_runs_nothing() {
+    fn hide_unmaps_and_a_bad_class_runs_nothing() {
         let (mut compositor, calls) = xdotool();
 
         compositor.hide("overbridge-browser-ws1").unwrap();
         assert_eq!(
             calls.borrow()[0].1.last().map(String::as_str),
-            Some("windowminimize")
+            Some("windowunmap")
         );
 
         assert_eq!(compositor.hide("a b").is_err(), true);

@@ -1,6 +1,6 @@
 //! Putting the browser window over the diff slot and taking it away again, through the compositor.
 //!
-//! [`Compositor`] is the port; [`Hyprland`] is the first adapter. It builds one `hyprctl --batch` line and hands it to a
+//! [`Compositor`] is the port; [`Hyprland`] is the first adapter (sway, i3 and X11 are beside it). It builds one `hyprctl --batch` line and hands it to a
 //! [`Runner`], so the commands are tested without a compositor. Windows are found by their class (see
 //! `launch::window_class`), never by title.
 
