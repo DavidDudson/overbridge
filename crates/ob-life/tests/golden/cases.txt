@@ -319,6 +319,14 @@ rmhookfail-force | - | rm w1 --force
 rmlocked-first-fails | - | rm w1
 rmpartial-second-fails | - | rm w5
 rmmulti-ok | - | rm w5
+rmfinish-usage | - | rm --background-finish
+rmfinish-orchestration | - | rm @root --background-finish
+rmfinish-unknown | - | rm ghost --background-finish
+rmfinishclean-removes | - | rm w1 --background-finish
+rmfinishkill-removes | - | rm w1 --background-finish
+rmfinishstale-restored | - | rm w1 --background-finish
+rmfinishreview-removes | - | rm w1 --background-finish
+rmfinishlocked-restored | - | rm w1 --background-finish
 # parseArgs strict-mode errors of commands that still have TypeScript
 thaw-unknown-option | w1 | thaw --bogus
 thaw-short-option | w1 | thaw -x

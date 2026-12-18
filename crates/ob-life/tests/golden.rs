@@ -22,9 +22,11 @@ fn redact(text: &str, root: &str, package: &str) -> Res<String> {
     let stamps =
         regex::Regex::new("[0-9]{8}-[0-9]{4}-icebox")?.replace_all(&shas, "<stamp>-icebox");
     let shorts = regex::Regex::new(r"\| [0-9a-f]{7} \|")?.replace_all(&stamps, "| <short> |");
+    let dated =
+        regex::Regex::new("20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z")?.replace_all(&shorts, "<at>");
 
-    Ok(regex::Regex::new("20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z")?
-        .replace_all(&shorts, "<at>")
+    Ok(regex::Regex::new("\"atMs\": [0-9]+")?
+        .replace_all(&dated, "\"atMs\": <at>")
         .into_owned())
 }
 

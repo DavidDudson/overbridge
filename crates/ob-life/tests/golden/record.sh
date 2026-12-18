@@ -71,5 +71,5 @@ grep -v '^#' "$here/cases.txt" | while IFS='|' read -r name bound args; do
         cat "$root/$file"
       done ;;
     esac
-  } | sed -e "s#$root#@ROOT@#g" -e "s#$repo#@PKG@#g" -E -e 's/[0-9a-f]{40}/<sha>/g' -e 's/[0-9]{8}-[0-9]{4}-icebox/<stamp>-icebox/g' -e 's/\| [0-9a-f]{7} \|/| <short> |/g' -e 's/20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z/<at>/g' > "$here/$name.txt"
+  } | sed -e "s#$root#@ROOT@#g" -e "s#$repo#@PKG@#g" -E -e 's/[0-9a-f]{40}/<sha>/g' -e 's/[0-9]{8}-[0-9]{4}-icebox/<stamp>-icebox/g' -e 's/\| [0-9a-f]{7} \|/| <short> |/g' -e 's/20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z/<at>/g' -e 's/"atMs": [0-9]+/"atMs": <at>/g' > "$here/$name.txt"
 done

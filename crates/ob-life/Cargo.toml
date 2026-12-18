@@ -20,6 +20,7 @@ ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
 ob-git = { path = "../ob-git" }
+ob-history-native = { path = "../ob-history-native" }
 ob-mux = { path = "../ob-mux" }
 ob-proc = { path = "../ob-proc" }
 ob-proto = { path = "../ob-proto" }

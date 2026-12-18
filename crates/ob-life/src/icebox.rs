@@ -434,7 +434,7 @@ fn reclaim(
 /// Leave the tab of `ws`: from inside it, first go to the tab that needs the user, else the neighbour; then close it.
 fn leave_tab(ctx: &Ctx<'_>, ws: &str) -> Result<(), Failure> {
     if ctx.mux.current_tab().as_deref() == Some(ws)
-        && let Some(target) = landing_tab(&attention_tabs(ctx)?, ws)
+        && let Some(target) = landing_tab(&attention_tabs(ctx)?, ws, None)
     {
         let pane = sidebar_pane(ctx, &target);
 

@@ -320,6 +320,26 @@ pub fn refresh_perf(meta: &Path) -> Result<(), Declined> {
         .map_err(|err| Declined(format!("cannot write perf.json: {err}")))
 }
 
+/// Read the links of workspace `ws` now and keep them as its snapshot (`snapshotLinks` of `src/stats-links.ts` with no `gh` lookups), so the
+/// stats keep a removed workspace's PRs and items.
+///
+/// # Errors
+/// The links of the claimed workspace cannot be built exactly as the TypeScript does, or the state cannot be read: no snapshot was written.
+pub fn snapshot_links(meta: &Path, ws: &str) -> Result<(), Declined> {
+    links_of(
+        meta,
+        Some(ws),
+        now_ms(),
+        Lookup {
+            slug: &remote_slug,
+            gh: None,
+        },
+        true,
+    )
+    .map(drop)
+    .ok_or_else(|| Declined(format!("the links of {ws} need TypeScript")))
+}
+
 /// What `ob history` prints for `argv`: stdout, stderr and the exit code, always answered.
 #[must_use]
 pub fn serve_cli(argv: &[String], meta: &Path) -> Served {

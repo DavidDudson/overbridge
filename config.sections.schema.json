@@ -251,7 +251,7 @@
           }
         },
         "remove": {
-          "description": "`overbridge rm`: how long it lets git run and how long a process it stops gets to exit.",
+          "description": "`overbridge rm`: how long it lets git run, how long a process it stops gets to exit and how long its worker waits for the tab to close.",
           "type": "object",
           "properties": {
             "git-timeout": {
@@ -271,12 +271,32 @@
                 "30s"
               ],
               "default": "3s"
+            },
+            "tab-gone-timeout": {
+              "description": "How long the background worker waits for the removed workspace's tab to close, so nothing in it still writes to the worktree.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "5s"
+            },
+            "tab-gone-poll": {
+              "description": "How often the worker looks at the tab list while it waits for the tab to close.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "100ms"
             }
           },
           "additionalProperties": false,
           "default": {
             "git-timeout": "15m",
-            "term-grace": "3s"
+            "term-grace": "3s",
+            "tab-gone-timeout": "5s",
+            "tab-gone-poll": "100ms"
           }
         },
         "start-many": {

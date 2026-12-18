@@ -1,21 +1,17 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { agentStateFile, EndReason, sessionEndedForGood } from "../src/agent-state";
-import { createReaper } from "../src/auto-remove";
-import { CleanupCause, CleanupOutcome } from "../src/cleanup-log";
-import { Stage } from "../src/progress";
-import { stageFile } from "../src/stage-track";
+import { join } from "node:path";
+import { agentStateFile, EndReason } from "../src/agent-state";
+import { CleanupCause } from "../src/cleanup-log";
 import { tmuxMux } from "../src/mux";
-import { beginRemoval, finishRemoval, FINISH_FLAG, Landing, type RemovalDeps } from "../src/remove";
-import { cleanable, gitClean, taskWithoutCommits } from "../src/top";
-import { entries, entryLines } from "../src/sidebar";
+import { beginRemoval, Landing, type RemovalDeps } from "../src/remove";
+import { cleanable, taskWithoutCommits } from "../src/top";
+import { entries } from "../src/sidebar";
 import { isRemoving, readState, REMOVING_GRACE_MS, watchState, withState, type WorkspaceState } from "../src/state";
 import type { RunResult } from "../src/util";
 import { checkout } from "../src/commands";
 import { initRoot, registerRepo } from "./helpers/register-repo";
-import { tsCli } from "./helpers/new-workspace";
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
 const ENV_KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_SELF", "OVERBRIDGE_NAME", "TMUX", "XDG_CACHE_HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_CONFIG_GLOBAL"] as const;
@@ -33,7 +29,13 @@ function sh(cmd: string[], cwd: string) {
   return p.stdout.toString().trim();
 }
 
-const ob = (args: string[]) => sh(tsCli(args), tmp);
+/** What `overbridge new <ws> -r app` leaves (the Rust CLI owns it now): a detached worktree of app and a state record claiming it. */
+function newWorkspace(ws: string) {
+  sh(["git", "-C", join(root, ".bare", "app.git"), "worktree", "add", "-q", "--detach", join(root, ws, "app"), "main"], tmp);
+  withState((s) => {
+    s.workspaces[ws] = { created: new Date().toISOString(), repos: { app: {} } };
+  });
+}
 
 const ok = (stdout = ""): RunResult => ({ ok: true, code: 0, stdout, stderr: "" });
 
@@ -163,8 +165,8 @@ describe("watchState", () => {
 
 describe("beginRemoval", () => {
   test("marks the workspace, starts the worker, lands on the neighbour and closes the tab by id", () => {
-    ob(["new", "b1", "-r", "app"]);
-    ob(["new", "b2", "-r", "app"]);
+    newWorkspace("b1");
+    newWorkspace("b2");
     const { deps, calls, spawned } = fakeDeps(windows(["@0", "@root"], ["@3", "b1"], ["@5", "b2"]));
 
     expect(beginRemoval("b1", { deps })).toBeUndefined();
@@ -178,14 +180,14 @@ describe("beginRemoval", () => {
   });
 
   test("lands on the tab the user came from when it is given", () => {
-    ob(["new", "c1", "-r", "app"]);
+    newWorkspace("c1");
     const { deps, calls } = fakeDeps(windows(["@0", "@root"], ["@5", "b2"], ["@6", "c1"]));
     beginRemoval("c1", { deps, previous: "b2" });
     expect(calls.find((c) => c[1] === "select-window")).toEqual(["tmux", "select-window", "-t", "@5"]);
   });
 
   test("records what started the removal, for the cleanup log", () => {
-    ob(["new", "m1", "-r", "app"]);
+    newWorkspace("m1");
     markEmpty("m1");
     const { deps } = fakeDeps("");
     expect(beginRemoval("m1", { deps, cause: CleanupCause.Merged })).toBeUndefined();
@@ -195,7 +197,6 @@ describe("beginRemoval", () => {
   test("refuses every orchestration tab, the work list included", async () => {
     const { deps, calls, spawned } = fakeDeps("");
     expect(beginRemoval("@work", { deps })).toContain("orchestration tab");
-    await expect(finishRemoval("@work")).rejects.toThrow("orchestration tab");
     expect(spawned).toEqual([]);
     expect(calls).toEqual([]);
     expect(readState().cleanups ?? []).toEqual([]);
@@ -209,7 +210,7 @@ describe("beginRemoval", () => {
   });
 
   test("refuses at once, without hiding anything, when a repo has uncommitted changes", () => {
-    ob(["new", "d1", "-r", "app"]);
+    newWorkspace("d1");
     writeFileSync(join(root, "d1", "app", "dirty.txt"), "x");
     const { deps, calls, spawned } = fakeDeps("");
     expect(beginRemoval("d1", { deps })).toContain("uncommitted changes or unpushed commits");
@@ -219,7 +220,7 @@ describe("beginRemoval", () => {
   });
 
   test("Landing.IfFocused closes another tab without pulling the user off theirs", () => {
-    ob(["new", "g1", "-r", "app"]);
+    newWorkspace("g1");
     const { deps, calls } = fakeDeps(windows(["@0", "@root"], ["@7", "g1"]), "@root");
     expect(beginRemoval("g1", { deps, landing: Landing.IfFocused })).toBeUndefined();
     expect(calls.some((c) => c[1] === "select-window")).toBe(false);
@@ -227,11 +228,57 @@ describe("beginRemoval", () => {
   });
 
   test("Landing.IfFocused still lands elsewhere when the removed tab has focus", () => {
-    ob(["new", "g2", "-r", "app"]);
+    newWorkspace("g2");
     const { deps, calls } = fakeDeps(windows(["@0", "@root"], ["@8", "g2"], ...entries().map((e, i): [string, string] => [`@${20 + i}`, e.tab])), "g2");
     expect(beginRemoval("g2", { deps, landing: Landing.IfFocused })).toBeUndefined();
     expect(calls.some((c) => c[1] === "select-window")).toBe(true);
     expect(calls.at(-1)).toEqual(["tmux", "kill-window", "-t", "@8"]);
+  });
+
+  test("starts the worker as \`ob rm <ws> --background-finish\` from the ob binary, logging to the remove folder", async () => {
+    const fake = join(tmp, "fake-ob.sh");
+    writeFileSync(fake, `#!/bin/sh\necho "$@" > "${join(tmp, "worker-args")}"\n`, { mode: 0o755 });
+    newWorkspace("s1");
+    const before = process.env.OVERBRIDGE_OB;
+    process.env.OVERBRIDGE_OB = fake;
+
+    try {
+      expect(beginRemoval("s1", { landing: Landing.IfFocused })).toBeUndefined();
+      expect(await until(() => existsSync(join(tmp, "worker-args")) && readFileSync(join(tmp, "worker-args"), "utf8") !== "")).toBe(true);
+    } finally {
+      if (before === undefined) delete process.env.OVERBRIDGE_OB;
+      else process.env.OVERBRIDGE_OB = before;
+    }
+
+    expect(readFileSync(join(tmp, "worker-args"), "utf8").trim()).toBe("rm s1 --background-finish");
+    expect(readState().workspaces.s1!.removing?.pid).toBeGreaterThan(0);
+    expect(existsSync(join(root, ".overbridge", "remove", "s1.log"))).toBe(true);
+  });
+
+  test("a spawn that fails leaves the workspace unmarked and says why", () => {
+    newWorkspace("s2");
+    const before = process.env.OVERBRIDGE_OB;
+    process.env.OVERBRIDGE_OB = join(tmp, "no-such-ob");
+
+    try {
+      expect(beginRemoval("s2")).toContain("could not start the removal worker for s2");
+    } finally {
+      if (before === undefined) delete process.env.OVERBRIDGE_OB;
+      else process.env.OVERBRIDGE_OB = before;
+    }
+
+    expect(readState().workspaces.s2!.removing).toBeUndefined();
+  });
+
+  test("a new Cleanup clears the old error", () => {
+    const { deps } = fakeDeps("");
+    withState((s) => {
+      s.workspaces.f1 = { created: new Date().toISOString(), repos: {}, removeError: "old", removeErrorAt: new Date().toISOString(), removeFailures: 2 };
+    });
+    expect(beginRemoval("f1", { deps })).toBeUndefined();
+    expect(readState().workspaces.f1!.removeError).toBeUndefined();
+    expect(readState().workspaces.f1!.removeErrorAt).toBeUndefined();
+    expect(readState().workspaces.f1!.removeFailures).toBe(2);
   });
 });
 
@@ -242,7 +289,7 @@ describe("a task workspace with a running session", () => {
   };
 
   test("is cleanable while it has no commits, no PR and a clean tree", () => {
-    ob(["new", "t1", "-r", "app"]);
+    newWorkspace("t1");
     busy("t1");
     expect(cleanable("t1")).toBe(false);
     checkout(["app", "task/t1"], "t1");
@@ -253,7 +300,7 @@ describe("a task workspace with a running session", () => {
   });
 
   test("a commit keeps it, even once pushed", () => {
-    ob(["new", "t2", "-r", "app"]);
+    newWorkspace("t2");
     checkout(["app", "task/t2"], "t2");
     busy("t2");
     const wt = join(root, "t2", "app");
@@ -264,7 +311,7 @@ describe("a task workspace with a running session", () => {
   });
 
   test("an item branch with no PR is not a task", () => {
-    ob(["new", "t3", "-r", "app"]);
+    newWorkspace("t3");
     checkout(["app", "feat/9-thing"], "t3");
     busy("t3");
     expect(taskWithoutCommits("t3")).toBe(false);
@@ -272,7 +319,7 @@ describe("a task workspace with a running session", () => {
   });
 
   test("a task branch that has a PR waits for the PR", () => {
-    ob(["new", "t4", "-r", "app"]);
+    newWorkspace("t4");
     checkout(["app", "task/t4"], "t4");
     busy("t4");
     withState((s) => {
@@ -300,20 +347,20 @@ describe("a session closed on purpose", () => {
   };
 
   test("makes a clean workspace cleanable, without a PR", () => {
-    ob(["new", "h1", "-r", "app"]);
+    newWorkspace("h1");
     expect(cleanable("h1")).toBe(false);
     endSession("h1", EndReason.PromptInputExit);
     expect(cleanable("h1")).toBe(true);
   });
 
   test("any other end leaves it alone", () => {
-    ob(["new", "h2", "-r", "app"]);
+    newWorkspace("h2");
     endSession("h2", EndReason.Other);
     expect(cleanable("h2")).toBe(false);
   });
 
   test("unsaved work keeps it, until the work is gone", () => {
-    ob(["new", "h3", "-r", "app"]);
+    newWorkspace("h3");
     endSession("h3", EndReason.PromptInputExit);
     const wt = join(root, "h3", "app");
     writeFileSync(join(wt, "dirty.txt"), "x");
@@ -328,112 +375,5 @@ describe("a session closed on purpose", () => {
   test("never makes an orchestration tab cleanable", () => {
     endSession("@root", EndReason.PromptInputExit);
     expect(cleanable("@root")).toBe(false);
-  });
-
-  test("the sidebar reaper removes it in the background and marks a dirty one", async () => {
-    ob(["new", "i1", "-r", "app"]);
-    ob(["new", "i2", "-r", "app"]);
-    endSession("i1", EndReason.PromptInputExit);
-    endSession("i2", EndReason.PromptInputExit);
-    writeFileSync(join(root, "i2", "app", "dirty.txt"), "x");
-
-    const realSpawn = (ws: string) => {
-      const proc = Bun.spawn({ cmd: [process.execPath, CLI, "rm", ws, `--${FINISH_FLAG}`], cwd: tmp, env: process.env, stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
-      proc.unref();
-
-      return proc.pid;
-    };
-
-    const deps: RemovalDeps = { mux: tmuxMux(() => ok(), { session: "s", env: {} }), spawnWorker: realSpawn };
-    const reap = createReaper({ endedForGood: sessionEndedForGood, gitClean, remove: (ws) => beginRemoval(ws, { landing: Landing.IfFocused, deps }), now: Date.now, openProposals: () => 0 });
-
-    const { unsaved, faults } = reap(entries().filter((e) => e.tab === "i1" || e.tab === "i2"));
-
-    expect([...unsaved]).toEqual(["i2"]);
-    expect(faults.size).toBe(0);
-    expect(entries().map((e) => e.tab)).not.toContain("i1");
-    expect(await until(() => !readState().workspaces.i1)).toBe(true);
-    expect(existsSync(join(root, "i1"))).toBe(false);
-    expect(readState().workspaces.i2!.removing).toBeUndefined();
-    expect(entryLines({ ...entries().find((e) => e.tab === "i2")!, unsaved: true }, 1, false, 80).at(-1)).toContain("ended · unsaved work");
-  });
-});
-
-describe("the background worker", () => {
-  /** The real worker: the CLI, detached, so it outlives this call like it outlives the closed tab. */
-  const realSpawn = (ws: string) => {
-    const proc = Bun.spawn({ cmd: [process.execPath, CLI, "rm", ws, `--${FINISH_FLAG}`], cwd: tmp, env: process.env, stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
-    proc.unref();
-
-    return proc.pid;
-  };
-
-  const noTmux = (): RemovalDeps => ({ mux: tmuxMux(() => ok(), { session: "s", env: {} }), spawnWorker: realSpawn });
-
-  test("finishes the removal after the caller returns", async () => {
-    ob(["new", "e1", "-r", "app"]);
-    markEmpty("e1");
-    mkdirSync(dirname(stageFile("e1")), { recursive: true });
-    writeFileSync(stageFile("e1"), JSON.stringify({ stage: Stage.Ci, at: Date.now() }));
-    expect(beginRemoval("e1", { deps: noTmux() })).toBeUndefined();
-    expect(existsSync(join(root, "e1"))).toBe(true);
-    expect(await until(() => !readState().workspaces.e1)).toBe(true);
-    expect(existsSync(join(root, "e1"))).toBe(false);
-    // the worker drops the workspace from state first and appends the cleanup record in a second write
-    expect(await until(() => readState().cleanups?.some((c) => c.ws === "e1") === true)).toBe(true);
-    expect(readState().cleanups?.filter((c) => c.ws === "e1").map((c) => [c.outcome, c.cause, c.stage])).toEqual([[CleanupOutcome.Removed, CleanupCause.Cleanup, Stage.Ci]]);
-  });
-
-  test("a failure brings the workspace back with the error on its card and nothing removed", async () => {
-    ob(["new", "f1", "-r", "app"]);
-    markEmpty("f1");
-    writeFileSync(join(root, "config.yml"), "defaults:\n  hooks:\n    pre-remove: 'exit 1'\n");
-
-    try {
-      expect(beginRemoval("f1", { deps: noTmux() })).toBeUndefined();
-      expect(await until(() => readState().workspaces.f1?.removeError !== undefined)).toBe(true);
-    } finally {
-      rmSync(join(root, "config.yml"));
-    }
-
-    const w = readState().workspaces.f1!;
-    expect(w.removing).toBeUndefined();
-    expect(w.removeError).toContain("pre-remove hook for f1/app failed");
-    expect(Number.isNaN(Date.parse(w.removeErrorAt!))).toBe(false);
-    expect(w.removeFailures).toBe(1);
-    expect(existsSync(join(root, "f1", "app", ".git"))).toBe(true);
-    const card = entries().find((e) => e.tab === "f1")!;
-    expect(card.error).toContain("pre-remove");
-    expect(entryLines(card, 1, false, 80).at(-1)).toContain("cleanup failed: a pre-remove hook");
-    expect(readState().cleanups?.filter((c) => c.ws === "f1").map((c) => c.outcome)).toEqual([CleanupOutcome.Failed]);
-  });
-
-  test("a kill removes a workspace with uncommitted changes, unpushed commits and no PR", async () => {
-    ob(["new", "k1", "-r", "app"]);
-    checkout(["app", "feat/77-kill"], "k1");
-    const wt = join(root, "k1", "app");
-    sh(["git", "commit", "-q", "--allow-empty", "-m", "unpushed"], wt);
-    writeFileSync(join(wt, "dirty.txt"), "x");
-    expect(beginRemoval("k1", { deps: noTmux() })).toContain("uncommitted changes or unpushed commits");
-    expect(beginRemoval("k1", { deps: noTmux(), cause: CleanupCause.Kill })).toBeUndefined();
-    expect(await until(() => readState().cleanups?.some((c) => c.ws === "k1") === true)).toBe(true);
-    expect(readState().workspaces.k1).toBeUndefined();
-    expect(existsSync(join(root, "k1"))).toBe(false);
-    expect(readState().cleanups?.filter((c) => c.ws === "k1").map((c) => [c.outcome, c.cause])).toEqual([[CleanupOutcome.Removed, CleanupCause.Kill]]);
-  });
-
-  test("a new Cleanup clears the old error", () => {
-    const { deps } = fakeDeps("");
-    withState((s) => {
-      s.workspaces.f1 = { ...s.workspaces.f1!, removeError: "old", removeErrorAt: new Date().toISOString(), removeFailures: 2 };
-    });
-    beginRemoval("f1", { deps });
-    expect(readState().workspaces.f1!.removeError).toBeUndefined();
-    expect(readState().workspaces.f1!.removeErrorAt).toBeUndefined();
-    expect(readState().workspaces.f1!.removeFailures).toBe(2);
-    withState((s) => {
-      const { removing: _, ...rest } = s.workspaces.f1!;
-      s.workspaces.f1 = rest;
-    });
   });
 });

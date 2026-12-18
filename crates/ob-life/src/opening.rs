@@ -27,7 +27,7 @@ pub(crate) fn log(ctx: &mut Ctx<'_>, text: &str) {
 }
 
 /// The command that opens `ws`'s tab later, from inside the session.
-fn tab_command(ws: &str, prompt: Option<&str>) -> String {
+pub(crate) fn tab_command(ws: &str, prompt: Option<&str>) -> String {
     let mut command = format!("overbridge tab {}", shell_quote(ws));
 
     if let Some(text) = prompt.filter(|text| !text.is_empty()) {
@@ -49,7 +49,7 @@ pub(crate) struct Opening<'open> {
 }
 
 /// Open `ws` as a new tab of the running session, its agent starting on `prompt`.
-fn open_tab(ctx: &mut Ctx<'_>, opening: &Opening<'_>) -> Result<MuxResult, Failure> {
+pub(crate) fn open_tab(ctx: &mut Ctx<'_>, opening: &Opening<'_>) -> Result<MuxResult, Failure> {
     let Opening {
         ws,
         record,
@@ -144,7 +144,12 @@ pub(crate) fn verify_agent(
 
 /// The sidebar pane of `ws`, which the switch focuses.
 pub(crate) fn sidebar_pane(ctx: &Ctx<'_>, ws: &str) -> Option<String> {
-    std::fs::read_to_string(ctx.env.meta().join("sidebars").join(ws))
+    sidebar_pane_in(&ctx.env.meta(), ws)
+}
+
+/// `sidebar_pane` for a caller with no `Ctx`: the pane recorded under the metadata folder `meta`.
+pub(crate) fn sidebar_pane_in(meta: &std::path::Path, ws: &str) -> Option<String> {
+    std::fs::read_to_string(meta.join("sidebars").join(ws))
         .ok()
         .map(|text| text.trim().to_owned())
         .filter(|id| !id.is_empty())

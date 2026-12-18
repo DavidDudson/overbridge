@@ -18,6 +18,7 @@ mod checkout;
 mod checkout_pr;
 mod cleanup;
 mod cleanup_gather;
+mod cleanup_log;
 mod cleanup_mark;
 mod cleanup_rounds;
 mod cleanup_scan;
@@ -41,8 +42,14 @@ mod progress_facts;
 mod relaunch;
 mod release;
 mod rm;
+mod rm_apps;
+mod rm_begin;
+mod rm_cache;
+mod rm_finish;
 mod rm_folder;
 mod rm_orphan;
+mod rm_recheck;
+mod rm_run;
 mod rm_stop;
 mod rm_types;
 mod rm_unsaved;
@@ -55,8 +62,11 @@ mod state;
 mod tab;
 mod thaw;
 
+pub use cleanup_log::{CleanupRecord, Outcome, record_cleanup};
 pub use host::tmux;
 pub use rm::{RemoveError, RemoveIo, remove_workspace};
+pub use rm_apps::stop_apps;
+pub use rm_begin::{Begin, BeginIo, Landing, SpawnError, begin_removal, leave_tab, worker_spawner};
 
 use failure::Failure;
 
@@ -136,7 +146,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["checkout", rest @ ..] => checkout::run(&mut ctx, rest),
         ["start", rest @ ..] => start::run(&mut ctx, rest),
         ["release", rest @ ..] => release::run(&mut ctx, rest),
-        ["rm", rest @ ..] => rm::run(&mut ctx, rest),
+        ["rm", rest @ ..] => rm_run::run(&mut ctx, rest),
         ["cleanup", "mark", rest @ ..] => cleanup_mark::mark(&mut ctx, rest),
         ["cleanup", "unmark", rest @ ..] => cleanup_mark::unmark(&mut ctx, rest),
         ["cleanup", rest @ ..] => cleanup::run(&mut ctx, rest),

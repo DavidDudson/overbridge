@@ -13,7 +13,6 @@ import { diff, openDiffOverlay, showDiffPanel, showDiffViewer } from "./panes";
 import { targetFromFlags } from "./diff-panel";
 import { orchestrationTab } from "./orchestration";
 import { sidebar } from "./sidebar";
-import { FINISH_FLAG, finishRemoval } from "./remove";
 import { sweepWithServer } from "./merge-sweep";
 import { showTab } from "./start";
 import { perfPane } from "./perf-run";
@@ -604,20 +603,6 @@ async function runAgentSpawnSpec({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runRm({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { force: { type: "boolean", short: "f" }, [FINISH_FLAG]: { type: "boolean" } });
-
-  if (positionals.length !== 1) throw new OverbridgeError("usage: overbridge rm <name> [--force]");
-
-  if (values[FINISH_FLAG]) {
-    await finishRemoval(positionals[0]!);
-  } else {
-    cmd.removeWorkspace(positionals[0]!, !!values.force);
-  }
-
-  return 0;
-}
-
 async function runLocalReviewPane(): Promise<number> {
   const { localReviewPane } = await import("./local-review-pane");
 
@@ -957,7 +942,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["top", runTop],
   ["server", runServer],
   ["serve", runServe],
-  ["rm", runRm],
   ["local-review-pane", runLocalReviewPane],
   ["status", runStatus],
   ["ahead", runAhead],

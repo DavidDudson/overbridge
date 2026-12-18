@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isJsonObject, type JsonObject, objectField, parseJson, stringField } from "./json";
 import { greenOf, readGreens } from "./pr-green";
@@ -329,14 +329,6 @@ export function readSnapshot(ws: string, dir = linksDir()): WorkspaceLinks | und
   }
 }
 
-function writeSnapshot(links: WorkspaceLinks, dir = linksDir()) {
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const file = linksFile(links.ws, dir);
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(links), { mode: 0o600 });
-  renameSync(tmp, file);
-}
-
 export const defaultLinkSources = (dir = linksDir()): LinkSources => ({
   state: readState,
   topCache: readTopCache,
@@ -346,10 +338,3 @@ export const defaultLinkSources = (dir = linksDir()): LinkSources => ({
   greens: () => readGreens(),
 });
 
-/** Read `ws`'s links and keep them. Best effort for callers that must not fail (a removal). */
-export function snapshotLinks(ws: string, src: LinkSources = defaultLinkSources(), dir = linksDir(), now = Date.now()): WorkspaceLinks {
-  const links = readLinks(ws, src, now);
-  writeSnapshot(links, dir);
-
-  return links;
-}

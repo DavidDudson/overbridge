@@ -38,6 +38,8 @@ Reload: hot. Set from: the root config.yml only.
 | `life.cleanup.pr-search-limit` | integer | `30` | PRs searched per work item. |
 | `life.remove.git-timeout` | string (such as 30s) | `"15m"` | How long one git call (a worktree list, remove or prune) may run before it is killed. |
 | `life.remove.term-grace` | string (such as 30s) | `"3s"` | How long a process of the workspace gets to exit on SIGTERM before it is killed. |
+| `life.remove.tab-gone-timeout` | string (such as 30s) | `"5s"` | How long the background worker waits for the removed workspace's tab to close, so nothing in it still writes to the worktree. |
+| `life.remove.tab-gone-poll` | string (such as 30s) | `"100ms"` | How often the worker looks at the tab list while it waits for the tab to close. |
 | `life.start-many.max-jobs` | integer | `4` | Most parallel starts when `--jobs` is not given: half the CPUs, at least 1 and at most this. |
 | `life.start-many.wait` | string (such as 30s) | `"2m"` | How long a batch waits for the machine-pressure loop to let starts go on before the rest are skipped. |
 | `life.start-many.stagger` | string (such as 30s) | `"10s"` | Least time between two launches, so a batch does not queue every new agent's first checks at once; `0s` launches back to back. |

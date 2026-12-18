@@ -50,12 +50,16 @@ life:
     max-rounds: 6
     # PRs searched per work item.
     pr-search-limit: 30
-  # `overbridge rm`: how long it lets git run and how long a process it stops gets to exit.
+  # `overbridge rm`: how long it lets git run, how long a process it stops gets to exit and how long its worker waits for the tab to close.
   remove:
     # How long one git call (a worktree list, remove or prune) may run before it is killed.
     git-timeout: "15m"
     # How long a process of the workspace gets to exit on SIGTERM before it is killed.
     term-grace: "3s"
+    # How long the background worker waits for the removed workspace's tab to close, so nothing in it still writes to the worktree.
+    tab-gone-timeout: "5s"
+    # How often the worker looks at the tab list while it waits for the tab to close.
+    tab-gone-poll: "100ms"
   # `overbridge start <repo> <id>... --many`: how many starts run at once and how a batch is paced.
   start-many:
     # Most parallel starts when `--jobs` is not given: half the CPUs, at least 1 and at most this.
