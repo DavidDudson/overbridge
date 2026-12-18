@@ -32,25 +32,25 @@ fn valid_name(name: &str) -> bool {
         && letters.all(|rest| rest.is_ascii_alphanumeric() || matches!(rest, '.' | '_' | '-'))
 }
 
-fn non_empty(ctx: &Ctx<'_>, name: &str) -> Option<String> {
-    (ctx.var)(name).filter(|text| !text.is_empty())
+fn non_empty(var: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
+    var(name).filter(|text| !text.is_empty())
 }
 
 /// Claude's global config: `.claude.json` in `CLAUDE_CONFIG_DIR`, else the home folder.
-pub(crate) fn claude_config(ctx: &Ctx<'_>) -> PathBuf {
-    let base = non_empty(ctx, "CLAUDE_CONFIG_DIR")
-        .or_else(|| non_empty(ctx, "HOME"))
+pub(crate) fn claude_config(var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
+    let base = non_empty(var, "CLAUDE_CONFIG_DIR")
+        .or_else(|| non_empty(var, "HOME"))
         .unwrap_or_default();
 
     Path::new(&base).join(".claude.json")
 }
 
 /// agy's user settings: `OVERBRIDGE_AGY_SETTINGS`, else the file under the home folder.
-pub(crate) fn agy_settings(ctx: &Ctx<'_>) -> PathBuf {
-    non_empty(ctx, "OVERBRIDGE_AGY_SETTINGS").map_or_else(
+pub(crate) fn agy_settings(var: &dyn Fn(&str) -> Option<String>) -> PathBuf {
+    non_empty(var, "OVERBRIDGE_AGY_SETTINGS").map_or_else(
         || {
             AGY_SETTINGS.iter().fold(
-                PathBuf::from(non_empty(ctx, "HOME").unwrap_or_default()),
+                PathBuf::from(non_empty(var, "HOME").unwrap_or_default()),
                 |path, part| path.join(part),
             )
         },
@@ -125,14 +125,14 @@ pub(crate) fn create_workspace(
     ));
     std::fs::create_dir_all(&folder).map_err(|fault| Failure::say(fault.to_string()))?;
     let root = ctx.env.root.clone();
-    let config = claude_config(ctx);
+    let config = claude_config(ctx.var);
 
     trusted(ctx, |warn| {
         ob_ws::claude_trust(&config, &root, &folder, warn)
     })?;
 
     if agent == "agy" {
-        let settings = agy_settings(ctx);
+        let settings = agy_settings(ctx.var);
 
         trusted(ctx, |warn| {
             ob_ws::agy_trust(&settings, &root, &folder, warn)

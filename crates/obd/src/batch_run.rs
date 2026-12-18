@@ -27,7 +27,7 @@ use crate::handler::Reply;
 pub(crate) const ROUTE: &str = "/pr-checks";
 
 /// Refreshes that start inside this window add their PRs before the one call reads the set.
-pub const BATCH_WINDOW_MS: u64 = 250;
+pub(crate) const BATCH_WINDOW_MS: u64 = 250;
 
 /// A reply older than this is not served even stale.
 const PR_STALE_MS: i64 = 10 * 60_000;
@@ -36,20 +36,20 @@ const PR_STALE_MS: i64 = 10 * 60_000;
 const IN_FLIGHT: usize = 2;
 
 /// One repo's PRs by number.
-pub type Prs = Arc<BTreeMap<u64, BatchPr>>;
+pub(crate) type Prs = Arc<BTreeMap<u64, BatchPr>>;
 
 /// The claimed PRs of a repo (`owner/name`).
-pub type Claimed = Arc<dyn Fn(&str) -> Vec<u64> + Send + Sync>;
+pub(crate) type Claimed = Arc<dyn Fn(&str) -> Vec<u64> + Send + Sync>;
 
 /// Why GitHub calls are paused, or none.
-pub type Paused = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+pub(crate) type Paused = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 
 /// Told of each repo's fresh reply, so facts such as the first green can be noted. It must not fail the read.
-pub type Views = Arc<dyn Fn(&str, &BTreeMap<u64, BatchPr>) + Send + Sync>;
+pub(crate) type Views = Arc<dyn Fn(&str, &BTreeMap<u64, BatchPr>) + Send + Sync>;
 
 /// What a read serves: the PRs, and the failure a stale reply was served after.
 #[derive(Debug, Clone)]
-pub struct Served {
+pub(crate) struct Served {
     /// The repo's PRs.
     pub prs: Prs,
     /// The last failure, or the pause, when `prs` is an older reply.
@@ -57,7 +57,7 @@ pub struct Served {
 }
 
 /// What a batcher needs besides its client.
-pub struct Wiring {
+pub(crate) struct Wiring {
     /// The claimed PRs of a repo.
     pub claimed: Claimed,
     /// Why calls are paused.
@@ -77,7 +77,7 @@ impl std::fmt::Debug for Wiring {
 }
 
 /// Coalesces PR reads over one GraphQL client.
-pub struct Batcher<Gql> {
+pub(crate) struct Batcher<Gql> {
     gql: Arc<Gql>,
     cache: Cache<Prs>,
     wanted: Mutex<HashMap<String, BTreeSet<u64>>>,
@@ -97,7 +97,7 @@ fn key_of(repo: &str) -> String {
 impl<Gql: GraphQl> Batcher<Gql> {
     /// A batcher over `gql`.
     #[must_use]
-    pub fn new(gql: Arc<Gql>, wiring: Wiring) -> Arc<Self> {
+    pub(crate) fn new(gql: Arc<Gql>, wiring: Wiring) -> Arc<Self> {
         let cache = Cache::new(Options {
             max_in_flight: IN_FLIGHT,
             on_error: Some(Arc::new(|key, message| {
@@ -121,7 +121,7 @@ impl<Gql: GraphQl> Batcher<Gql> {
     ///
     /// # Errors
     /// The call failed (or is paused) and no earlier reply exists; with one, it is served and the failure is in `error`.
-    pub async fn get(
+    pub(crate) async fn get(
         self: &Arc<Self>,
         repo: &str,
         numbers: &[u64],
@@ -213,7 +213,7 @@ impl<Gql: GraphQl> Batcher<Gql> {
 
 /// A batcher with its client erased, so `Core` holds one type.
 #[derive(Clone)]
-pub struct BatchHandle {
+pub(crate) struct BatchHandle {
     get: Arc<dyn Fn(String, u64, Option<String>) -> Answering + Send + Sync>,
 }
 
@@ -247,7 +247,7 @@ fn body_of(prs: &BTreeMap<u64, BatchPr>, number: u64, error: Option<String>) -> 
 impl BatchHandle {
     /// The route over `batcher`.
     #[must_use]
-    pub fn new<Gql: GraphQl>(batcher: Arc<Batcher<Gql>>) -> Self {
+    pub(crate) fn new<Gql: GraphQl>(batcher: Arc<Batcher<Gql>>) -> Self {
         Self {
             get: Arc::new(move |repo, number, head| {
                 let batcher = Arc::clone(&batcher);
@@ -268,7 +268,7 @@ impl BatchHandle {
 /// The batcher of the running daemon: claims from `state.json` and the stack catalogs under `root`, pauses from `gate`, and each
 /// fresh reply noted for the first-green record.
 #[must_use]
-pub fn live<Gql: GraphQl>(gql: Arc<Gql>, gate: Arc<RateGate>, root: &Path) -> BatchHandle {
+pub(crate) fn live<Gql: GraphQl>(gql: Arc<Gql>, gate: Arc<RateGate>, root: &Path) -> BatchHandle {
     let meta = meta_dir(root);
     let clock = system_clock();
     let claims = {

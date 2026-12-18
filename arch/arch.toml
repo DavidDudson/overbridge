@@ -137,14 +137,14 @@ default = 0
 
 [pub-budget.crates]
 ob-gui-api = 86
-ob-gui-views = 88
+ob-gui-views = 98
 ob-apps = 28    # main 25, +3 for `overbridge icebox`: `stoppable_of`, `kill_recorded`, `close_browsers`
 ob-browser = 116
 ob-job = 5
 ob-localreview = 3
-ob-findings = 3
+ob-findings = 6   # run + the two-phase ingest (ingest_request, ingest_record) with its Context, Env and Reply
 ob-lsp = 24
-ob-life = 45    # LifeSection and its Cleanup group, which `ob` registers (`ob::sections::all`); the commands `ob` routes to, the launch API of an agent, and the hosted client and orchestration launch it wires
+ob-life = 49    # LifeSection and its Cleanup group, which `ob` registers (`ob::sections::all`); the commands `ob` routes to, the launch API of an agent, and the hosted client and orchestration launch it wires
 ob-ws = 130    # main 125, +the launch API (scaffold_plugins, admin_prompt) and the orchestration scaffold and its prompt, for `overbridge claude`
 ob-meter = 9
 ob-cache = 27
@@ -159,9 +159,9 @@ ob-gui-diff-gpui = 16
 ob-fs = 36
 ob-request-policy = 9
 ob-request-cmd = 3
-ob-gh = 230
+ob-gh = 231
 ob-prlist = 35
-ob-git = 40    # main 36, +4 for `overbridge icebox --prune`: `Tracked` and `CliGit::{is_ignored, tracked, ignored_untracked}`
+ob-git = 43      # main 40, +3 for `rm`: drop_scratch_trees, registered_worktrees, trusted_scratch_root
 ob-guard = 48
 ob-guardprop = 7
 ob-mods = 7
@@ -170,12 +170,10 @@ ob-history = 127
 ob-hook = 56
 ob-request = 25
 ob-ids = 5
-ob-mcp = 83
+ob-mcp = 80
 ob-recommend = 2
 ob-mux = 45   # +`conf::conf`, the server config `up` writes
 ob-proc = 86
-ob-mux = 44
-ob-proc = 87
 ob-proto = 121
 ob-pty = 86
 ob-shellview = 36
@@ -195,7 +193,7 @@ ob-work = 12
 ob = 17
 obd-client = 14
 obd-cmd = 2
-obd = 535   # +`reap_run::format_report`, shared by `obd-cmd reap` and `ob up`
+obd = 408   # +`reap_run::format_report`, shared by `obd-cmd reap` and `ob up`
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
@@ -221,7 +219,7 @@ ob-turn = 5
 ob-view = 8
 ob-work = 1
 ob = 1
-obd = 49
+obd = 31
 xtask = 17
 
 # Longest a file may be (src, tests, examples and benches alike). Files already over it have their own ceiling, which only goes down; delete the entry

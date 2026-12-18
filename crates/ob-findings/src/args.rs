@@ -6,6 +6,14 @@ const STRINGS: [&str; 7] = ["items", "pr", "key", "days", "ws", "repo", "source"
 
 const SWITCHES: [&str; 4] = ["json", "fresh", "open", "full"];
 
+/// Whether `ingest` asks for a read of the PR that skips the cache.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Read {
+    #[default]
+    Cached,
+    Fresh,
+}
+
 /// The options these subcommands use and the positional words.
 #[derive(Debug, Default)]
 pub(crate) struct Words {
@@ -15,6 +23,8 @@ pub(crate) struct Words {
     pub(crate) ws: Option<String>,
     pub(crate) repo: Option<String>,
     pub(crate) source: Option<String>,
+    pub(crate) pr: Option<String>,
+    pub(crate) read: Read,
     pub(crate) json: bool,
     pub(crate) open: bool,
     pub(crate) full: bool,
@@ -38,6 +48,15 @@ fn ambiguous(name: &str) -> Failure {
 }
 
 pub(crate) fn parse(words: &[String]) -> Result<Words, Failure> {
+    parse_with(words, &STRINGS, &SWITCHES)
+}
+
+/// As [`parse`], taking only the named options: any other is unknown, as `parseArgs` has it when a command lists fewer.
+pub(crate) fn parse_with(
+    words: &[String],
+    strings: &[&str],
+    switches: &[&str],
+) -> Result<Words, Failure> {
     let mut found = Words::default();
     let mut rest = words.iter();
 
@@ -59,7 +78,7 @@ pub(crate) fn parse(words: &[String]) -> Result<Words, Failure> {
             .split_once('=')
             .map_or((body, None), |(key, value)| (key, Some(value)));
 
-        if SWITCHES.contains(&name) {
+        if switches.contains(&name) {
             if inline.is_some() {
                 return Err(Failure(format!(
                     "Option '--{name}' does not take an argument"
@@ -70,13 +89,14 @@ pub(crate) fn parse(words: &[String]) -> Result<Words, Failure> {
                 "json" => found.json = true,
                 "open" => found.open = true,
                 "full" => found.full = true,
+                "fresh" => found.read = Read::Fresh,
                 _ => {}
             }
 
             continue;
         }
 
-        if !STRINGS.contains(&name) {
+        if !strings.contains(&name) {
             return Err(unknown(word));
         }
         let value = if let Some(value) = inline {
@@ -100,6 +120,7 @@ pub(crate) fn parse(words: &[String]) -> Result<Words, Failure> {
             "ws" => found.ws = Some(value.to_owned()),
             "repo" => found.repo = Some(value.to_owned()),
             "source" => found.source = Some(value.to_owned()),
+            "pr" => found.pr = Some(value.to_owned()),
             _ => {}
         }
     }

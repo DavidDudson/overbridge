@@ -216,6 +216,33 @@ upguinotheme-empty-theme | - | up
 # read, so the cases that start one are pinned by e2e_admin.rs: the recording itself ran inside an agent)
 admin-refused-bound | w1 | admin start x
 admin-refused-before-usage | w1 | admin stop
+rm-usage-none | - | rm
+rm-usage-two | - | rm w1 w2
+rm-bad-flag | - | rm w1 --x
+rm-unknown | - | rm ghost
+rm-orchestration | - | rm @root
+rm-clean | - | rm w1
+rm-detached | - | rm w2
+rm-short-force | - | rm -f w1
+rm-bound-to-it | w1 | rm w1
+rm-agy | - | rm w6
+rmdirty-refuses | - | rm w1
+rmdirty-force | - | rm w1 --force
+rmunpushed-refuses | - | rm w1
+rmunpushed-force | - | rm -f w1
+rmmerged-skips-unpushed | - | rm w1
+rmorphan-ok | - | rm w9
+rmorphanbare-ok | - | rm w9
+rmorphandirty-refuses | - | rm w9
+rmorphandirty-force | - | rm w9 --force
+rmorphanstray-refuses | - | rm w9
+rmorphanstray-force | - | rm w9 -f
+rmhook-runs | - | rm w1
+rmhookfail-refuses | - | rm w1
+rmhookfail-force | - | rm w1 --force
+rmlocked-first-fails | - | rm w1
+rmpartial-second-fails | - | rm w5
+rmmulti-ok | - | rm w5
 # parseArgs strict-mode errors of commands that still have TypeScript
 thaw-unknown-option | w1 | thaw --bogus
 thaw-short-option | w1 | thaw -x

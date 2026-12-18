@@ -41,7 +41,7 @@ fn fragments() -> String {
 
 /// One query for `numbers` of one repo: `i<n>: issueOrPullRequest(number:<n>)`.
 #[must_use]
-pub(crate) fn build_items_query(numbers: &[u64]) -> String {
+pub fn build_items_query(numbers: &[u64]) -> String {
     let aliases = numbers
         .iter()
         .map(|number| format!("i{number}:issueOrPullRequest(number:{number}){{{ANY}}}"))

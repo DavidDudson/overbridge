@@ -198,6 +198,63 @@ fn stub_tmux(name: &str, root: &std::path::Path) -> (Client<StubTmux>, Heard) {
     (client, heard)
 }
 
+/// Every path under `dir` as `find` prints it from `root`, apart from the bare clones, the cache and lock files.
+fn listing(root: &Path, dir: &Path, found: &mut Vec<String>) -> Res<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        let name = path
+            .file_name()
+            .map(|base| base.to_string_lossy().into_owned());
+        let shown = format!("./{}", path.strip_prefix(root)?.display());
+
+        if matches!(name.as_deref(), Some(".bare" | "cache" | "state.lock")) && dir == root
+            || name.as_deref() == Some("state.lock")
+        {
+            continue;
+        }
+        found.push(shown);
+
+        if path.is_dir() && !path.is_symlink() {
+            listing(root, &path, found)?;
+        }
+    }
+
+    Ok(())
+}
+
+/// What the `rm` cases keep after the state, as `record.sh` lists it: the files left, the trust files and the worktrees the clones register.
+fn left_on_disk(root: &Path) -> Res<String> {
+    let mut found = vec![".".to_owned()];
+    listing(root, root, &mut found)?;
+    found.sort();
+    let mut parts = vec![
+        format!("--- files\n{}\n", found.join("\n")),
+        trust_files(root),
+    ];
+
+    for repo in ["app", "lib"] {
+        let bare = root.join(".bare").join(format!("{repo}.git"));
+
+        if !bare.is_dir() {
+            continue;
+        }
+        let listed = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&bare)
+            .args(["worktree", "list", "--porcelain"])
+            .output()?;
+        let mut trees: Vec<String> = String::from_utf8(listed.stdout)?
+            .lines()
+            .filter(|line| line.starts_with("worktree "))
+            .map(str::to_owned)
+            .collect();
+        trees.sort();
+        parts.push(format!("--- worktrees {repo}\n{}\n", trees.join("\n")));
+    }
+
+    Ok(parts.concat())
+}
+
 /// Every file below `folder`, as paths relative to `root`.
 fn walk(root: &Path, folder: &str, found: &mut Vec<String>) -> Res<()> {
     let Ok(entries) = std::fs::read_dir(root.join(folder)) else {
@@ -307,6 +364,8 @@ fn case_files(name: &str, root: &Path, heard: &[String]) -> Res<String> {
         })
     } else if name.starts_with("frz") {
         frozen_files(root)
+    } else if name.starts_with("rm") {
+        left_on_disk(root)
     } else {
         Ok(String::new())
     }
@@ -367,17 +426,19 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         };
         let package = package_dir().canonicalize()?;
         let package = package.to_str().ok_or("package is not UTF-8")?;
-        let is_new = name.starts_with("new");
-        let is_add = name.starts_with("add") || is_new || name.starts_with("thawdrop");
-        let is_checkout = name.starts_with("checkout");
-        let is_cleanup = name.starts_with("cleanup");
+        let wants_home = ["add", "new", "thawdrop", "checkout", "rm"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix));
+        let wants_path = ["checkout", "cleanup", "rm"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix));
         let home = format!("{root}/home");
         let cache = format!("{root}/cache");
         let agy_settings = format!("{root}/agy-settings.json");
         let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
         let mut extra: Vec<(&str, &str)> = Vec::new();
 
-        if is_add || is_checkout || is_up {
+        if wants_home || is_up {
             extra.extend([
                 ("HOME", home.as_str()),
                 ("XDG_CACHE_HOME", cache.as_str()),
@@ -391,7 +452,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
             extra.push(("CLAUDECODE", "1"));
         }
 
-        if is_checkout || is_cleanup || is_up || name.starts_with("frzblkgh") {
+        if wants_path || is_up || name.starts_with("frzblkgh") {
             extra.push(("PATH", path.as_str()));
         }
 
