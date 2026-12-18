@@ -15,7 +15,7 @@ use crate::prlist_refresh::Gh;
 use crate::prlist_status::{
     Author, Check, Comment, Request, Review, Thread, View, count_threads, reviewer_statuses,
 };
-use crate::top_json::Json;
+use crate::top_json::{Json, Unserved};
 
 /// `RUN_TIMEOUT_MS` in `src/util.ts`.
 const GH_LIMIT: Duration = Duration::from_mins(15);
@@ -638,7 +638,9 @@ fn read_claim(reader: &Reader<'_>, gathered: &mut Gathered, claim: &Claim) -> Op
     let mut seen = view.clone();
 
     if view.as_ref().and_then(url_of).is_some() {
-        seen = read_rows(reader, gathered, &at, view.as_ref(), &mut views)?.or(seen);
+        seen = read_rows(reader, gathered, &at, view.as_ref(), &mut views)
+            .ok()?
+            .or(seen);
     } else {
         gathered
             .problems
@@ -667,8 +669,8 @@ fn read_rows(
     at: &At<'_>,
     view: Option<&Value>,
     views: &mut Views<'_>,
-) -> Option<Option<Value>> {
-    let claimed = at.claim.pr?;
+) -> Result<Option<Value>, Unserved> {
+    let claimed = at.claim.pr.ok_or(Unserved)?;
     let mut left = None;
     let rows: Vec<u64> = if at.stack.is_empty() {
         vec![claimed]
@@ -684,7 +686,7 @@ fn read_rows(
         };
 
         if let Some(found) = row.filter(|candidate| url_of(candidate).is_some()) {
-            let (row, asked) = pr_link(reader, at, number, &found)?;
+            let (row, asked) = pr_link(reader, at, number, &found).ok_or(Unserved)?;
 
             gathered.links.push(row);
 
@@ -698,7 +700,7 @@ fn read_rows(
         }
     }
 
-    Some(left)
+    Ok(left)
 }
 
 /// `countStackPeers`: a stack is finished only when every other layer has a PR and it merged.

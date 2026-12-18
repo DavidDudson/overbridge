@@ -113,7 +113,7 @@ fn tail_output(
     }])
 }
 
-/// ECMAScript's WhiteSpace and `LineTerminator`: Rust's `is_whitespace` also takes U+0085, which `Number` does not trim.
+/// ECMAScript's `WhiteSpace` and `LineTerminator`: Rust's `is_whitespace` also takes U+0085, which `Number` does not trim.
 const fn is_js_space(ch: char) -> bool {
     matches!(
         ch,

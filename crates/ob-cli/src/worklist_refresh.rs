@@ -301,7 +301,7 @@ pub fn finish_reads(
         read.failed.extend(part.failed);
     }
     let meta = env.meta();
-    let previous = previous_rows(&meta.join("worklist.json"))?;
+    let previous = previous_rows(&meta.join("worklist.json"));
     let rows = keep_last_good(previous, read.rows, &read.failed);
     let count = rows.len();
     let mut notes = plan_notes.to_vec();
@@ -403,16 +403,16 @@ fn has_float(value: &Value) -> bool {
 }
 
 /// `readWorklist().rows`: the cached rows that are work rows; none for a missing or unusable file.
-fn previous_rows(path: &Path) -> Result<Vec<Value>, Fail> {
+fn previous_rows(path: &Path) -> Vec<Value> {
     let Ok(text) = std::fs::read_to_string(path) else {
-        return Ok(Vec::new());
+        return Vec::new();
     };
     let Ok(Value::Object(opts)) = serde_json::from_str::<Value>(&text) else {
-        return Ok(Vec::new());
+        return Vec::new();
     };
     let (Some(Value::Array(rows)), Some(Value::Array(_))) = (opts.get("rows"), opts.get("notes"))
     else {
-        return Ok(Vec::new());
+        return Vec::new();
     };
     let kept: Vec<Value> = rows
         .iter()
@@ -422,10 +422,10 @@ fn previous_rows(path: &Path) -> Result<Vec<Value>, Fail> {
 
     // a row this port cannot rewrite byte for byte is not carried over, so the refresh that replaces it can run
     if kept.iter().any(has_float) {
-        return Ok(Vec::new());
+        return Vec::new();
     }
 
-    Ok(kept)
+    kept
 }
 
 fn row_key(row: &Value) -> String {

@@ -123,7 +123,7 @@ struct Raw {
 
 /// Why a tool table did not load.
 #[derive(Debug, thiserror::Error)]
-pub enum TableError {
+pub enum LoadError {
     /// The text is not a valid table.
     #[error("tool table: {0}")]
     Json(#[source] serde_json::Error),
@@ -142,14 +142,14 @@ impl Table {
     ///
     /// # Errors
     ///
-    /// Returns a `TableError` when the text is not a valid table or a hint pattern does not compile.
-    pub fn parse(text: &str) -> Result<Self, TableError> {
-        let raw: Raw = serde_json::from_str(text).map_err(TableError::Json)?;
+    /// Returns a `LoadError` when the text is not a valid table or a hint pattern does not compile.
+    pub fn parse(text: &str) -> Result<Self, LoadError> {
+        let raw: Raw = serde_json::from_str(text).map_err(LoadError::Json)?;
         let mut hints = Vec::new();
 
         for head in raw.hints {
             let pattern = Regex::with_flags(&head.pattern.source, head.pattern.flags.as_str())
-                .map_err(|err| TableError::Pattern {
+                .map_err(|err| LoadError::Pattern {
                     source_text: head.pattern.source.clone(),
                     reason: err.to_string(),
                 })?;
@@ -172,7 +172,7 @@ impl Table {
     /// # Errors
     ///
     /// Returns the same errors as `parse` when the embedded table is invalid.
-    pub fn embedded() -> Result<Self, TableError> {
+    pub fn embedded() -> Result<Self, LoadError> {
         Self::parse(include_str!("../../../proto/mcp-tools.json"))
     }
 }

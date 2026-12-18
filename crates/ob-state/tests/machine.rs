@@ -61,8 +61,10 @@ fn want(headline: &str, chips: &[&str]) -> Shown {
     )
 }
 
-#[test]
-fn scenarios_read_as_designed() -> Result<(), Illegal> {
+type Scenario = (&'static str, Vec<Event>, Shown);
+
+/// What the agent's own work and the local checks show.
+fn agent_and_check_scenarios() -> Vec<Scenario> {
     let comment = Event::Mark(MarkEvent::Set {
         kind: PendingKind::CommentApproval,
         count: 1,
@@ -75,10 +77,7 @@ fn scenarios_read_as_designed() -> Result<(), Illegal> {
     let failed = Event::Check(CheckEvent::Failed {
         group: Some("lint".to_owned()),
     });
-    let exhausted = Event::Watch(WatchEvent::Exhausted {
-        what: "conflict".to_owned(),
-    });
-    let table: Vec<(&str, Vec<Event>, Shown)> = vec![
+    vec![
         (
             "plan approval pending",
             vec![
@@ -118,6 +117,15 @@ fn scenarios_read_as_designed() -> Result<(), Illegal> {
             vec![start(), working(None), queued, started, failed],
             want("working · check:fix", &["check failing · lint"]),
         ),
+    ]
+}
+
+/// What the pull request, CI, the reviewer and the watch show.
+fn pr_scenarios() -> Vec<Scenario> {
+    let exhausted = Event::Watch(WatchEvent::Exhausted {
+        what: "conflict".to_owned(),
+    });
+    vec![
         (
             "CI running while the agent is idle",
             vec![
@@ -195,7 +203,14 @@ fn scenarios_read_as_designed() -> Result<(), Illegal> {
             ],
             want("merged", &["watching", "agent idle", "2 layers open"]),
         ),
-    ];
+    ]
+}
+
+#[test]
+fn scenarios_read_as_designed() -> Result<(), Illegal> {
+    let table = agent_and_check_scenarios()
+        .into_iter()
+        .chain(pr_scenarios());
 
     for (name, events, expected) in table {
         assert_eq!(texts(&card_of(&events)?), expected, "{name}");

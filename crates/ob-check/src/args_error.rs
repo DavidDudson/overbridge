@@ -16,19 +16,19 @@ pub struct GrepError {
 #[error("shell.env `{command}` failed in {dir}:\n{reason}")]
 pub struct CaptureError {
     /// The command that failed.
-    pub command: String,
+    pub command: Box<str>,
     /// Where it ran.
-    pub dir: String,
+    pub dir: Box<str>,
     /// The spawn error, or what the command wrote to stderr.
-    pub reason: String,
+    pub reason: Box<str>,
 }
 
 impl CaptureError {
     pub(crate) fn new(command: &str, dir: &std::path::Path, reason: &str) -> Self {
         Self {
-            command: command.to_owned(),
-            dir: dir.display().to_string(),
-            reason: reason.to_owned(),
+            command: command.into(),
+            dir: dir.display().to_string().into(),
+            reason: reason.into(),
         }
     }
 }

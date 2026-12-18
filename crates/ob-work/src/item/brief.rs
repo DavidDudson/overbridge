@@ -69,15 +69,18 @@ pub(crate) struct Inputs {
     pub now_ms: u64,
 }
 
+/// A failed step, with what finished before it.
+pub(crate) struct Failed {
+    step: &'static str,
+    message: String,
+    next: String,
+    done: Vec<&'static str>,
+}
+
 /// Why a brief stopped.
 pub(crate) enum Stopped {
     /// A step failed: its JSON is printed and the exit is 1.
-    Step {
-        step: &'static str,
-        message: String,
-        next: String,
-        done: Vec<&'static str>,
-    },
+    Step(Box<Failed>),
     /// Something outside the steps failed: `overbridge: <message>`.
     Other(String),
 }
@@ -86,14 +89,13 @@ impl Stopped {
     /// The JSON of a failed step.
     pub(crate) fn json(&self) -> Option<Value> {
         match self {
-            Self::Step {
-                step,
-                message,
-                next,
-                done,
-            } => Some(
-                json!({"ok": false, "step": step, "error": message, "done": done, "next": next}),
-            ),
+            Self::Step(failed) => Some(json!({
+                "ok": false,
+                "step": failed.step,
+                "error": failed.message,
+                "done": failed.done,
+                "next": failed.next,
+            })),
             Self::Other(_) => None,
         }
     }
@@ -106,11 +108,13 @@ fn guarded<Found>(
     done: &[&'static str],
     result: Result<Found, Refusal>,
 ) -> Result<Found, Stopped> {
-    result.map_err(|why| Stopped::Step {
-        step,
-        message: why.0,
-        next: next.to_owned(),
-        done: done.to_vec(),
+    result.map_err(|why| {
+        Stopped::Step(Box::new(Failed {
+            step,
+            message: why.0,
+            next: next.to_owned(),
+            done: done.to_vec(),
+        }))
     })
 }
 

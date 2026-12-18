@@ -100,7 +100,7 @@ fn env_text(key: &str) -> Option<String> {
 pub enum ServeError {
     /// The embedded tool table does not load.
     #[error(transparent)]
-    Table(#[from] crate::table::TableError),
+    Table(#[from] crate::table::LoadError),
     /// The marker file could not be written.
     #[error("cannot write the tool-server marker: {0}")]
     Marker(#[source] io::Error),

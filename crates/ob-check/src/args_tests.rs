@@ -312,9 +312,9 @@ fn a_failing_env_command_carries_its_stderr() {
     assert_eq!(
         system.capture("echo boom >&2; exit 3", dir.path()),
         Err(CaptureError {
-            command: "echo boom >&2; exit 3".to_owned(),
-            dir: dir.path().display().to_string(),
-            reason: "boom".to_owned(),
+            command: "echo boom >&2; exit 3".into(),
+            dir: dir.path().display().to_string().into(),
+            reason: "boom".into(),
         })
     );
 }

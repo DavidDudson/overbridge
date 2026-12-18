@@ -42,7 +42,7 @@ mod util;
 mod zero_comments;
 
 pub use cpu::{system_cores, system_sample};
-pub use env::{Env, Nudge};
+pub use env::{BgScope, Env, Nudge};
 pub use refresh::spawn as spawn_refresh;
 pub use run::{Ports, Reply, run};
 pub use stop::background_shells_now as background_shells;

@@ -214,35 +214,46 @@ type Bad<'a> = &'a dyn Fn(&str, &str, Option<&Json>) -> ArgError;
 
 /// Why a tool call's arguments do not become a CLI call; each message ends with a working example.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum ArgError {
+#[error(transparent)]
+pub struct ArgError(Box<Fault>);
+
+impl From<Fault> for ArgError {
+    fn from(fault: Fault) -> Self {
+        Self(Box::new(fault))
+    }
+}
+
+/// The ways a tool call's arguments fail; boxed in [`ArgError`] so a `Result` stays small.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+enum Fault {
     /// An argument the tool does not take.
     #[error("unknown argument '{extra}': {takes}.{example}")]
     Unknown {
-        extra: String,
-        takes: String,
-        example: String,
+        extra: Box<str>,
+        takes: Box<str>,
+        example: Box<str>,
     },
     /// A value of the wrong shape.
     #[error("{name} must be {expected}, got {got}.{example}")]
     Shape {
-        name: String,
-        expected: String,
-        got: String,
-        example: String,
+        name: Box<str>,
+        expected: Box<str>,
+        got: Box<str>,
+        example: Box<str>,
     },
     /// A required positional that was not given.
     #[error("missing {name} ({description}).{example}")]
     Missing {
-        name: String,
-        description: String,
-        example: String,
+        name: Box<str>,
+        description: Box<str>,
+        example: Box<str>,
     },
     /// A positional that would read as a flag.
     #[error("{name} must not start with -, got {got}.{example}")]
     Dash {
-        name: String,
-        got: String,
-        example: String,
+        name: Box<str>,
+        got: Box<str>,
+        example: Box<str>,
     },
 }
 
@@ -325,10 +336,12 @@ fn push_positional(
     bad: Bad<'_>,
     eg: &str,
 ) -> Result<(), ArgError> {
-    let missing = || ArgError::Missing {
-        name: path.name.clone(),
-        description: path.description.clone(),
-        example: eg.to_owned(),
+    let missing = || {
+        ArgError::from(Fault::Missing {
+            name: path.name.as_str().into(),
+            description: path.description.as_str().into(),
+            example: eg.into(),
+        })
     };
 
     if is_empty_value(val) {
@@ -377,11 +390,11 @@ fn push_positional(
         tail.push(String::from("--"));
         tail.push(work);
     } else if js::trim_start(&work).starts_with('-') {
-        return Err(ArgError::Dash {
-            name: path.name.clone(),
-            got: Json::Str(work).stringify(),
-            example: eg.to_owned(),
-        });
+        return Err(ArgError::from(Fault::Dash {
+            name: path.name.as_str().into(),
+            got: Json::Str(work).stringify().into(),
+            example: eg.into(),
+        }));
     } else {
         tail.push(work);
     }
@@ -398,11 +411,13 @@ fn push_positional(
 pub fn to_argv(table: &Table, spec: &Spec, given: &Json) -> Result<Vec<String>, ArgError> {
     let known: Vec<&str> = spec.params().map(|path| path.name()).collect();
     let eg = format!(" Example: {}", example_text(table, spec));
-    let bad = |name: &str, expected: &str, val: Option<&Json>| ArgError::Shape {
-        name: name.to_owned(),
-        expected: expected.to_owned(),
-        got: show(val),
-        example: eg.clone(),
+    let bad = |name: &str, expected: &str, val: Option<&Json>| {
+        ArgError::from(Fault::Shape {
+            name: name.into(),
+            expected: expected.into(),
+            got: show(val).into(),
+            example: eg.as_str().into(),
+        })
     };
 
     if let Some(extra) = given
@@ -415,11 +430,11 @@ pub fn to_argv(table: &Table, spec: &Spec, given: &Json) -> Result<Vec<String>, 
             format!("{} takes {}", spec.tool, known.join(", "))
         };
 
-        return Err(ArgError::Unknown {
-            extra: (*extra).to_owned(),
-            takes,
-            example: eg,
-        });
+        return Err(ArgError::from(Fault::Unknown {
+            extra: (*extra).into(),
+            takes: takes.into(),
+            example: eg.into(),
+        }));
     }
 
     let mut cmd = spec.cli.clone();

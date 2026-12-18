@@ -96,7 +96,8 @@ fn sha1_hex(text: &str) -> String {
     Sha1::digest(text.as_bytes())
         .iter()
         .map(|byte| format!("{byte:02x}"))
-        .collect()
+        .collect::<Vec<_>>()
+        .concat()
 }
 
 /// `buttonRunKey`: what a repo's buttons see.
@@ -134,8 +135,8 @@ fn js_trim(text: &str) -> &str {
     })
 }
 
-/// `parseButtonStatus`; None for a reply this cannot read as JavaScript does.
-fn parse_status(out: &str) -> Option<Json> {
+/// `parseButtonStatus`.
+fn parse_status(out: &str) -> Json {
     let trimmed = js_trim(out);
 
     if trimmed.starts_with('{')
@@ -159,15 +160,15 @@ fn parse_status(out: &str) -> Option<Json> {
             state.push(("color".to_owned(), Json::Str(color.to_owned())));
         }
 
-        return Some(Json::Obj(state));
+        return Json::Obj(state);
     }
     let line = js_trim(trimmed.split('\n').next().unwrap_or_default());
 
-    Some(Json::Obj(if line.is_empty() {
+    Json::Obj(if line.is_empty() {
         Vec::new()
     } else {
         vec![("text".to_owned(), Json::Str(line.to_owned()))]
-    }))
+    })
 }
 
 /// `refreshButtons`: the `status` commands' output, run now or kept from the last cache.
@@ -207,8 +208,7 @@ pub(crate) fn refresh(ask: &Ask<'_>) -> Option<Refreshed> {
         .pr
         .map(|number| view_file(ask.meta, ask.ws, repo, number))
         .filter(|file| file.exists())
-        .map(|file| file.display().to_string())
-        .unwrap_or_default();
+        .map_or_default(|file| file.display().to_string());
     let env = [
         ("OVERBRIDGE_NAME", ask.ws.to_owned()),
         ("OVERBRIDGE_REPO", repo.clone()),
@@ -218,15 +218,12 @@ pub(crate) fn refresh(ask: &Ask<'_>) -> Option<Refreshed> {
         ),
         (
             "OVERBRIDGE_PR",
-            ask.claim
-                .pr
-                .map(|number| number.to_string())
-                .unwrap_or_default(),
+            ask.claim.pr.map_or_default(|number| number.to_string()),
         ),
         ("OVERBRIDGE_ITEM", ask.item.to_owned()),
         ("OVERBRIDGE_PR_JSON", pr_json),
     ];
-    let mut states = Vec::new();
+    let mut collected = Vec::new();
 
     for spec in ask.specs {
         let Some(status) = &spec.status else { continue };
@@ -241,7 +238,7 @@ pub(crate) fn refresh(ask: &Ask<'_>) -> Option<Refreshed> {
             .map(|done| done.stdout.trim().to_owned());
 
         if let Some(text) = out.filter(|text| !text.is_empty()) {
-            states.push((state_key(spec), parse_status(&text)?));
+            collected.push((state_key(spec), parse_status(&text)));
         }
     }
     let run = Json::Obj(vec![
@@ -250,7 +247,7 @@ pub(crate) fn refresh(ask: &Ask<'_>) -> Option<Refreshed> {
     ]);
 
     Some(Refreshed {
-        states,
+        states: collected,
         run: Some(run),
     })
 }

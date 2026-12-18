@@ -16,7 +16,7 @@ const USAGE: &str = "usage: overbridge ext <skill> <phase> | overbridge ext list
 
 /// Why `ext` printed nothing; its text is the message it fails with.
 #[derive(Debug, thiserror::Error)]
-pub enum ExtError {
+pub enum Failure {
     /// The root config cannot be read.
     #[error(transparent)]
     Config(#[from] ob_config::ConfigError),
@@ -54,22 +54,17 @@ pub enum ExtError {
 /// # Errors
 ///
 /// The root config cannot be read, or the arguments or extension files are invalid.
-pub fn run(
-    env: &Env,
-    git: &dyn Git,
-    home: Option<&str>,
-    args: &[&str],
-) -> Result<String, ExtError> {
+pub fn run(env: &Env, git: &dyn Git, home: Option<&str>, args: &[&str]) -> Result<String, Failure> {
     let layers = load_root_layers(&env.root.join("config.yml"))?;
     let configured: Vec<String> = layers
         .to_json()
         .get("skillExtensions")
         .and_then(serde_json::Value::as_array)
-        .ok_or(ExtError::NotList)?
+        .ok_or(Failure::NotList)?
         .iter()
         .map(|data| data.as_str().map(str::to_owned))
         .collect::<Option<_>>()
-        .ok_or(ExtError::NotText)?;
+        .ok_or(Failure::NotText)?;
     let mut dirs = Vec::new();
 
     for data in &configured {
@@ -77,7 +72,7 @@ pub fn run(
             &env.root,
             data,
             home.filter(|head| !head.is_empty())
-                .ok_or(ExtError::NoHome)?,
+                .ok_or(Failure::NoHome)?,
         ));
     }
     if let Some(top) = git.toplevel(&env.cwd) {
@@ -103,7 +98,7 @@ pub fn run(
 
             render(&files)
         }
-        _ => Err(ExtError::Usage),
+        _ => Err(Failure::Usage),
     }
 }
 
@@ -137,12 +132,12 @@ fn valid_name(string: &str) -> bool {
 }
 
 /// The files for `skill` at `phase`, in the order to read them; an invalid name is an error.
-fn extension_files(skill: &str, phase: &str, dirs: &[PathBuf]) -> Result<Vec<PathBuf>, ExtError> {
+fn extension_files(skill: &str, phase: &str, dirs: &[PathBuf]) -> Result<Vec<PathBuf>, Failure> {
     if !valid_name(skill) {
-        return Err(ExtError::InvalidSkill(skill.to_owned()));
+        return Err(Failure::InvalidSkill(skill.to_owned()));
     }
     if !valid_name(phase) {
-        return Err(ExtError::InvalidPhase(phase.to_owned()));
+        return Err(Failure::InvalidPhase(phase.to_owned()));
     }
     let names: &[&str] = if skill == "all" {
         &["all"]
@@ -210,11 +205,11 @@ fn sorted_names(dir: &Path) -> Option<Vec<String>> {
 }
 
 /// Each file's text under a comment naming it, joined by a blank line; a file that is not UTF-8 is an error.
-fn render(files: &[PathBuf]) -> Result<String, ExtError> {
+fn render(files: &[PathBuf]) -> Result<String, Failure> {
     let mut parts = Vec::new();
 
     for handle in files {
-        let text = std::fs::read_to_string(handle).map_err(|source| ExtError::Read {
+        let text = std::fs::read_to_string(handle).map_err(|source| Failure::Read {
             path: handle.display().to_string(),
             source,
         })?;

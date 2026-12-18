@@ -317,12 +317,11 @@ fn open_proposals(env: &Env, ws: &str) -> u64 {
         .as_ref()
         .and_then(|doc| doc.get("proposals"))
         .and_then(Value::as_array)
-        .map(|list| {
+        .map_or(0, |list| {
             list.iter()
                 .filter(|item| matches!(text(item, "status"), "pending" | "changed"))
                 .count()
-        })
-        .unwrap_or(0);
+        });
 
     u64::try_from(count).unwrap_or(0)
 }
@@ -361,14 +360,21 @@ fn pr_facts(
     }
 }
 
+/// What a claim's facts are read from.
+#[derive(Clone, Copy)]
+struct Sources<'a> {
+    env: &'a Env,
+    server: &'a dyn Server,
+    git: &'a dyn AheadGit,
+}
+
 fn claim_fact(
-    env: &Env,
-    server: &dyn Server,
-    git: &dyn AheadGit,
+    sources: Sources<'_>,
     ws: &str,
     (repo, branch, pr): (&str, &str, Option<u64>),
     (hold_hours, now_ms): (i64, u64),
 ) -> ClaimFact {
+    let Sources { env, server, git } = sources;
     let wt = env.root.join(ws).join(repo);
     let base = crate::ahead::default_branch(env, git, repo).map(|name| format!("origin/{name}"));
     let on_default = base
@@ -418,6 +424,7 @@ fn facts(
 ) -> Option<Vec<WsFact>> {
     let state: Value =
         serde_json::from_str(&std::fs::read_to_string(env.meta().join("state.json")).ok()?).ok()?;
+    let sources = Sources { env, server, git };
     let workspaces = state.get("workspaces")?.as_object()?;
     let mut names: Vec<&String> = workspaces.keys().collect();
 
@@ -430,14 +437,12 @@ fn facts(
             let claims = entry
                 .get("repos")
                 .and_then(Value::as_object)
-                .map(|repos| {
+                .map_or_default(|repos| {
                     repos
                         .iter()
                         .map(|(repo, claim)| {
                             claim_fact(
-                                env,
-                                server,
-                                git,
+                                sources,
                                 name,
                                 (
                                     repo,
@@ -448,8 +453,7 @@ fn facts(
                             )
                         })
                         .collect()
-                })
-                .unwrap_or_default();
+                });
 
             Some(WsFact {
                 name: name.clone(),
