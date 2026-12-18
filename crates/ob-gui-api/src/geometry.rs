@@ -56,7 +56,7 @@ const FULL_SHARE: u16 = 1000;
 
 fn part(total: u32, share: u16) -> u32 {
     let scaled = u64::from(total)
-        .saturating_mul(u64::from(share))
+        .saturating_mul(u64::from(share.min(FULL_SHARE)))
         .checked_div(u64::from(FULL_SHARE))
         .unwrap_or(0);
     u32::try_from(scaled).unwrap_or(total)
@@ -75,7 +75,8 @@ impl Rect {
         self.top.saturating_add(self.height)
     }
 
-    /// Splits into the first and second child areas; the two always tile the whole rect.
+    /// Splits into the first and second child areas; the two always tile the whole rect (a share over 1000 is
+    /// taken as 1000).
     #[must_use]
     pub fn divide(self, axis: Axis, first_share: u16) -> (Self, Self) {
         match axis {
