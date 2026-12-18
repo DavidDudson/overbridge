@@ -1,0 +1,28 @@
+exit 0
+--- out
+check 'c0' [fetched]
+== job 'c0', step 'S' (1 lines)
+bad 0
+
+rerun (only if the log looks like infrastructure, not your change): overbridge ci rerun --pr 7 --check "c0"
+check 'c1' [fetched]
+== job 'c1', step 'S' (1 lines)
+bad 1
+
+rerun (only if the log looks like infrastructure, not your change): overbridge ci rerun --pr 7 --check "c1"
+check 'c2' [fetched]
+== job 'c2', step 'S' (1 lines)
+bad 2
+
+rerun (only if the log looks like infrastructure, not your change): overbridge ci rerun --pr 7 --check "c2"
+check 'c3' [fetched]
+== job 'c3', step 'S' (1 lines)
+bad 3
+
+rerun (only if the log looks like infrastructure, not your change): overbridge ci rerun --pr 7 --check "c3"
+check 'c4' [fetched]
+== job 'c4', step 'S' (1 lines)
+bad 4
+
+rerun (only if the log looks like infrastructure, not your change): overbridge ci rerun --pr 7 --check "c4"
+(2 more failed checks not shown; pass --run <id> for one)

@@ -1,0 +1,3 @@
+exit 0
+--- out
+check 't': no failed step output (failure)

@@ -139,7 +139,7 @@ impl<Transport: GraphQl> ContextDeps for ContextReads<Transport> {
     ) -> impl Future<Output = Result<String, String>> + Send {
         let read = fetch_logs(&LogStore::new(&self.meta), slug, target)
             .map(|sections| render_sections(&sections, LOG_LINES))
-            .map_err(|err| err.0);
+            .map_err(|err| err.reason);
         if let (Err(text), Some(gate)) = (&read, &self.gate) {
             let _seen = gate.observe(text, RateBudget::Core);
         }

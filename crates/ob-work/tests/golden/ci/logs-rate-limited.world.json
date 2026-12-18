@@ -1,0 +1,21 @@
+{
+ "kind": "logs",
+ "tail": 40,
+ "rows": [
+  [
+   {
+    "name": "t",
+    "state": "FAILURE",
+    "bucket": "fail",
+    "link": "https://github.com/o/r/actions/runs/115/job/15"
+   }
+  ]
+ ],
+ "replies": {
+  "job:15": {
+   "ok": false,
+   "reason": "API rate limit exceeded",
+   "paused": true
+  }
+ }
+}

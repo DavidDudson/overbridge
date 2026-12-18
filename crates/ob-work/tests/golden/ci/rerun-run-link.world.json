@@ -1,0 +1,23 @@
+{
+ "kind": "rerun",
+ "check": "lint",
+ "rows": [
+  [
+   {
+    "name": "lint",
+    "state": "FAILURE",
+    "bucket": "fail",
+    "link": "https://github.com/o/r/actions/runs/11"
+   }
+  ],
+  [
+   {
+    "name": "lint",
+    "state": "PENDING",
+    "bucket": "pending",
+    "link": "https://github.com/o/r/actions/runs/11"
+   }
+  ]
+ ],
+ "rerunOk": true
+}

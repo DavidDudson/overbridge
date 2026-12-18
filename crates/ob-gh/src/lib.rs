@@ -47,7 +47,10 @@ pub use checks::{
     CheckBucket, CheckRow, Context, FailClass, RERUN_BUDGET, RunIds, bucket_of, classify,
     looks_infra, newest_per_name, row_of, run_ids,
 };
-pub use ci_logs::{LogError, LogStore, Section, fetch_logs, render_sections};
+pub use ci_logs::{
+    Fetched, GhOut, Hint, LogError, LogStore, Section, fetch_detail, fetch_logs, gh_run,
+    render_hinted, render_sections,
+};
 pub use client::{ClientConfig, ClientStats, GhClient, GhError, RestReply, Token};
 pub use cmd::{ClaimedPr, GH_USAGE, GhDeps, gh_command, group_refs, parse_ref, render_items};
 pub use context::{

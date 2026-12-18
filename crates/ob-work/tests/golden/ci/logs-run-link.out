@@ -1,0 +1,7 @@
+exit 0
+--- out
+check 'r' [fetched]
+== step 'S' (1 lines)
+bad
+
+rerun (only if the log looks like infrastructure, not your change): gh run rerun 77 --failed

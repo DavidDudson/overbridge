@@ -36,6 +36,10 @@ pub(crate) struct Flags {
     pub(crate) ws: Option<String>,
     /// The boolean switches that were given, as named (`--fresh`).
     pub(crate) switches: Vec<String>,
+    /// The other options that take a value, as given (`--check`, `name`), later ones last.
+    pub(crate) valued: Vec<(String, String)>,
+    /// Words after the first one (the repo): a command that takes one word refuses these.
+    pub(crate) surplus: usize,
 }
 
 impl Flags {
@@ -43,10 +47,28 @@ impl Flags {
     pub(crate) fn has(&self, name: &str) -> bool {
         self.switches.iter().any(|given| given == name)
     }
+
+    /// The value of the option `name` (`--check`): the last one given.
+    pub(crate) fn value(&self, name: &str) -> Option<&str> {
+        self.valued
+            .iter()
+            .rev()
+            .find(|(given, _)| given == name)
+            .map(|(_, value)| value.as_str())
+    }
 }
 
 /// The flags of `args`; `switches` are the boolean flags the command takes besides `--pr` and `--ws`.
 pub(crate) fn parse_flags(args: &[&str], switches: &[&str]) -> Result<Flags, Refusal> {
+    parse_with(args, switches, &[])
+}
+
+/// [`parse_flags`] for a command that also takes the options `valued` (`--check <name>`).
+pub(crate) fn parse_with(
+    args: &[&str],
+    switches: &[&str],
+    valued: &[&str],
+) -> Result<Flags, Refusal> {
     let mut flags = Flags::default();
     let mut rest = args.iter().copied();
 
@@ -70,15 +92,23 @@ pub(crate) fn parse_flags(args: &[&str], switches: &[&str]) -> Result<Flags, Ref
                     flags.ws = Some(value);
                 }
             }
+            _ if valued.contains(&name) => {
+                let value = inline
+                    .or_else(|| rest.next().map(str::to_owned))
+                    .ok_or_else(|| {
+                        Refusal::new(format!("Option '{name} <value>' argument missing"))
+                    })?;
+
+                flags.valued.push((name.to_owned(), value));
+            }
             _ if switches.contains(&name) && inline.is_none() => {
                 flags.switches.push(name.to_owned());
             }
             _ if name.starts_with('-') && name.len() > 1 => {
                 return Err(Refusal::new(format!("Unknown option '{name}'")));
             }
-            _ => {
-                flags.repo.get_or_insert_with(|| word.to_owned());
-            }
+            _ if flags.repo.is_none() => flags.repo = Some(word.to_owned()),
+            _ => flags.surplus = flags.surplus.saturating_add(1),
         }
     }
 

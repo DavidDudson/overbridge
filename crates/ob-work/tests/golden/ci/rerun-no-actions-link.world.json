@@ -1,0 +1,15 @@
+{
+ "kind": "rerun",
+ "check": "lint",
+ "rows": [
+  [
+   {
+    "name": "lint",
+    "state": "FAILURE",
+    "bucket": "fail",
+    "link": "https://policy/x"
+   }
+  ]
+ ],
+ "rerunOk": true
+}

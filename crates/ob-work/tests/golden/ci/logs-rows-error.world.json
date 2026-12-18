@@ -1,0 +1,8 @@
+{
+ "kind": "logs",
+ "tail": 40,
+ "rows": [
+  "rate limit hit"
+ ],
+ "replies": {}
+}

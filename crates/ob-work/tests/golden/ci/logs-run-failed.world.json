@@ -1,0 +1,12 @@
+{
+ "kind": "logs-run",
+ "run": "99",
+ "tail": 40,
+ "rows": [],
+ "replies": {
+  "run:99": {
+   "ok": false,
+   "reason": "run 99 not found"
+  }
+ }
+}

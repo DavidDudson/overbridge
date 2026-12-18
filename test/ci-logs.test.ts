@@ -2,9 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cleanLine, fetchLogs, fileStore, type GhResult, type LogsDeps, parseFailedLog, parseLogsRequest, renderSections, type Section } from "../src/ci-logs";
-import { ciLogs, type CiLogsDeps } from "../src/ci-logs-run";
-import type { CheckRow } from "../src/pr-checks";
+import { cleanLine, fetchLogs, fileStore, type GhResult, type LogsDeps, parseFailedLog, parseLogsRequest, renderSections } from "../src/ci-logs";
 
 const esc = String.fromCharCode(27);
 const stamp = (t: string) => "2024-05-01T10:00:00.1234567Z " + t;
@@ -157,62 +155,5 @@ describe("fetchLogs", () => {
     const { deps, limited } = make(() => ({ ok: false, stdout: "", stderr: "log not found" }));
     expect(await fetchLogs({ slug: "o/r", job: "5" }, deps)).toEqual({ ok: false, reason: "log not found" });
     expect(limited).toHaveLength(0);
-  });
-});
-
-describe("ci logs command", () => {
-  const row = (name: string, bucket: CheckRow["bucket"], link: string): CheckRow => ({ name, state: bucket, bucket, link });
-  const sections: Section[] = [{ job: "Build", step: "Test", lines: ["FAIL"], total: 1 }];
-
-  const run = async (rows: CheckRow[], extra: Partial<CiLogsDeps> = {}, args: Partial<Parameters<typeof ciLogs>[0]> = {}) => {
-    const requests: unknown[] = [];
-    let text = "";
-
-    const code = await ciLogs(
-      { target: { slug: "o/r", pr: 7, dir: "/x" }, slug: "o/r", tail: 10, ...args },
-      { rows: async () => ({ rows }), fetch: async (q) => (requests.push(q), { ok: true, sections, cached: false, live: false }), out: (t) => void (text += t), ...extra },
-    );
-
-    return { code, requests, text };
-  };
-
-  test("reads each failed Actions job once and skips the rest", async () => {
-    const link = "https://github.com/o/r/actions/runs/11/job/22";
-    const r = await run([row("Build", "fail", link), row("Build again", "fail", link), row("Lint", "pass", "https://github.com/o/r/actions/runs/11/job/23"), row("ext", "fail", "https://ci.example/1")]);
-    expect(r.requests).toEqual([{ slug: "o/r", job: "22" }]);
-    expect(r.text).toContain("check 'Build' [fetched]");
-    expect(r.text).toContain("overbridge ci rerun --pr 7 --check \"Build\"");
-    expect(r.text).toContain("check 'ext' has no GitHub Actions job");
-    expect(r.code).toBe(0);
-  });
-
-  test("a cancelled check counts as failed", async () => {
-    const r = await run([row("Build", "cancel", "https://github.com/o/r/actions/runs/11/job/22")]);
-    expect(r.requests).toEqual([{ slug: "o/r", job: "22" }]);
-  });
-
-  test("caps the jobs read and says how many more", async () => {
-    const rows = Array.from({ length: 7 }, (_, i) => row("c" + i, "fail", "https://github.com/o/r/actions/runs/11/job/" + (100 + i)));
-    const r = await run(rows);
-    expect(r.requests).toHaveLength(5);
-    expect(r.text).toContain("2 more failed checks not shown");
-  });
-
-  test("says so when nothing failed, and when checks are still running", async () => {
-    expect((await run([row("a", "pass", "")])).text).toBe("no failed checks\n");
-    expect((await run([row("a", "pending", "")])).text).toContain("still running");
-  });
-
-  test("a failed read exits 1 with the reason", async () => {
-    const r = await run([row("Build", "fail", "https://github.com/o/r/actions/runs/11/job/22")], { fetch: async () => ({ ok: false, reason: "limit", paused: true }) });
-    expect(r.code).toBe(1);
-    expect(r.text).toContain("rate limited, limit");
-    expect((await run([], { rows: async () => ({ error: "boom" }) })).code).toBe(1);
-  });
-
-  test("--run reads that run with the run rerun hint", async () => {
-    const r = await run([], {}, { run: "33", target: undefined });
-    expect(r.requests).toEqual([{ slug: "o/r", run: "33" }]);
-    expect(r.text).toContain("gh run rerun 33 --failed");
   });
 });

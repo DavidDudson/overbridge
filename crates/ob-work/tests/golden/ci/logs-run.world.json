@@ -1,0 +1,23 @@
+{
+ "kind": "logs-run",
+ "run": "99",
+ "tail": 40,
+ "rows": [],
+ "replies": {
+  "run:99": {
+   "ok": true,
+   "sections": [
+    {
+     "job": "build",
+     "step": "Run",
+     "lines": [
+      "boom"
+     ],
+     "total": 1
+    }
+   ],
+   "cached": false,
+   "live": false
+  }
+ }
+}

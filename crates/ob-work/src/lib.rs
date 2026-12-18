@@ -15,6 +15,7 @@ use ob_cli::GitCli;
 mod ahead;
 mod app;
 mod audited;
+mod ci;
 mod decor_text;
 mod decorators;
 mod decorators_run;
@@ -72,6 +73,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["item", "create"],
     &["item", "edit"],
     &["ship", "prepare"],
+    &["ci"],
     &["stack", "verify"],
     &["silence"],
     &["init"],
@@ -148,6 +150,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             ] => item::run(env, &GitCli, item::Seams::real(server), rest, io),
             _ => Exit::Fallback,
         },
+        ["ci", rest @ ..] => ci::run(env, &GitCli, server, rest, io),
         ["ship", "prepare", rest @ ..] => ship::run(env, &GitCli, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["decorators", rest @ ..] => {
@@ -244,6 +247,7 @@ mod tests {
                 "view",
                 "item",
                 "ship",
+                "ci",
             ]
             .contains(&result[0])
         }) {

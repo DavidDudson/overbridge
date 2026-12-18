@@ -1,0 +1,22 @@
+{
+ "kind": "logs",
+ "tail": 40,
+ "rows": [
+  [
+   {
+    "name": "t",
+    "state": "FAILURE",
+    "bucket": "fail",
+    "link": "https://github.com/o/r/actions/runs/114/job/14"
+   }
+  ]
+ ],
+ "replies": {
+  "job:14": {
+   "ok": true,
+   "sections": [],
+   "cached": true,
+   "live": false
+  }
+ }
+}
