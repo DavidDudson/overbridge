@@ -45,6 +45,35 @@ fn attrs(item: &Item) -> &[syn::Attribute] {
     }
 }
 
+/// The name of a `pub` item that is not a module or an impl, or `None` for anything else.
+fn pub_name(item: &Item) -> Option<String> {
+    let (vis, ident) = match item {
+        Item::Fn(inner) => (&inner.vis, &inner.sig.ident),
+        Item::Struct(inner) => (&inner.vis, &inner.ident),
+        Item::Enum(inner) => (&inner.vis, &inner.ident),
+        Item::Union(inner) => (&inner.vis, &inner.ident),
+        Item::Trait(inner) => (&inner.vis, &inner.ident),
+        Item::Type(inner) => (&inner.vis, &inner.ident),
+        Item::Const(inner) => (&inner.vis, &inner.ident),
+        Item::Static(inner) => (&inner.vis, &inner.ident),
+        _ => return None,
+    };
+
+    is_pub(vis).then(|| ident.to_string())
+}
+
+/// The name of a `pub` member of an inherent impl.
+fn pub_member(member: &ImplItem) -> Option<String> {
+    let (vis, ident) = match member {
+        ImplItem::Fn(inner) => (&inner.vis, &inner.sig.ident),
+        ImplItem::Const(inner) => (&inner.vis, &inner.ident),
+        ImplItem::Type(inner) => (&inner.vis, &inner.ident),
+        _ => return None,
+    };
+
+    is_pub(vis).then(|| ident.to_string())
+}
+
 fn walk(items: &[Item], out: &mut Surface) {
     for item in items
         .iter()
@@ -57,49 +86,13 @@ fn walk(items: &[Item], out: &mut Surface) {
                     walk(inner, out);
                 }
             }
-            Item::Fn(candidate) if is_pub(&candidate.vis) => {
-                out.items.push(candidate.sig.ident.to_string());
-            }
-            Item::Struct(candidate) if is_pub(&candidate.vis) => {
-                out.items.push(candidate.ident.to_string());
-            }
-            Item::Enum(candidate) if is_pub(&candidate.vis) => {
-                out.items.push(candidate.ident.to_string());
-            }
-            Item::Union(candidate) if is_pub(&candidate.vis) => {
-                out.items.push(candidate.ident.to_string());
-            }
-            Item::Trait(candidate) if is_pub(&candidate.vis) => {
-                out.items.push(candidate.ident.to_string());
-            }
-            Item::Type(candidate) if is_pub(&candidate.vis) => {
-                out.items.push(candidate.ident.to_string());
-            }
-            Item::Const(candidate) if is_pub(&candidate.vis) => {
-                out.items.push(candidate.ident.to_string());
-            }
-            Item::Static(candidate) if is_pub(&candidate.vis) => {
-                out.items.push(candidate.ident.to_string());
-            }
             Item::Impl(candidate)
                 if candidate.trait_.is_none() && !is_cfg_test(&candidate.attrs) =>
             {
-                for member in &candidate.items {
-                    match member {
-                        ImplItem::Fn(module) if is_pub(&module.vis) => {
-                            out.items.push(module.sig.ident.to_string());
-                        }
-                        ImplItem::Const(module) if is_pub(&module.vis) => {
-                            out.items.push(module.ident.to_string());
-                        }
-                        ImplItem::Type(module) if is_pub(&module.vis) => {
-                            out.items.push(module.ident.to_string());
-                        }
-                        _ => {}
-                    }
-                }
+                out.items
+                    .extend(candidate.items.iter().filter_map(pub_member));
             }
-            _ => {}
+            _ => out.items.extend(pub_name(item)),
         }
     }
 }

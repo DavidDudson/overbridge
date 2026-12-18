@@ -266,6 +266,77 @@ fn read_state(meta: &Path) -> Option<Value> {
     }
 }
 
+/// What every row of one workspace shares.
+struct Header<'a> {
+    ws: &'a str,
+    agent: &'a str,
+    iceboxed: bool,
+    reason: Option<String>,
+}
+
+/// Where a row's worktree stands.
+struct Place<'a> {
+    repo: &'a str,
+    branch: &'a str,
+    head: &'a str,
+}
+
+impl Header<'_> {
+    fn build(&self, place: &Place<'_>, dirty: bool, pr: Option<Value>) -> Map<String, Value> {
+        let mut job = Map::new();
+        job.insert("ws".to_owned(), self.ws.into());
+        job.insert("agent".to_owned(), self.agent.into());
+        job.insert("repo".to_owned(), place.repo.into());
+        job.insert("branch".to_owned(), place.branch.into());
+        if let Some(pr) = pr {
+            job.insert("pr".to_owned(), pr);
+        }
+        job.insert("head".to_owned(), place.head.into());
+        job.insert("dirty".to_owned(), dirty.into());
+        job.insert("iceboxed".to_owned(), self.iceboxed.into());
+        if let Some(row) = &self.reason {
+            job.insert("reason".to_owned(), row.as_str().into());
+        }
+
+        job
+    }
+}
+
+/// What a row of one repo claim reads from: the environment, the git reads and the shared header.
+struct Scope<'a> {
+    env: &'a Env,
+    reads: &'a Reads,
+    header: Header<'a>,
+}
+
+/// Whether the workspace is mid-removal, marked for cleanup or holds a proposal batch, which TypeScript words.
+fn left_to_typescript(env: &Env, ws: &str, work: &Map<String, Value>) -> bool {
+    let present = |key: &str| work.get(key).is_some_and(|value| !value.is_null());
+
+    present("removing")
+        || present("cleanup")
+        || env
+            .meta()
+            .join("propose")
+            .join(format!("{ws}.json"))
+            .exists()
+}
+
+/// A member of the wrong shape.
+struct Malformed;
+
+/// A member that may be absent or null, otherwise a value of the shape `read` accepts.
+fn member<'a, T>(
+    owner: &'a Map<String, Value>,
+    key: &str,
+    read: impl FnOnce(&'a Value) -> Option<T>,
+) -> Result<Option<T>, Malformed> {
+    match owner.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => read(value).map(Some).ok_or(Malformed),
+    }
+}
+
 /// The rows of one workspace: one per repo claim, or one bare row when it holds none.
 fn workspace_rows(
     env: &Env,
@@ -274,48 +345,30 @@ fn workspace_rows(
     work: &Map<String, Value>,
     stacks: &mut HashMap<String, Vec<Stack>>,
 ) -> Option<Vec<Row>> {
-    let present = |key: &str| work.get(key).is_some_and(|value| !value.is_null());
-
-    if present("removing")
-        || present("cleanup")
-        || env
-            .meta()
-            .join("propose")
-            .join(format!("{ws}.json"))
-            .exists()
-    {
+    if left_to_typescript(env, ws, work) {
         return None;
     }
-    let agent = match work.get("agent") {
-        None | Some(Value::Null) => "claude",
-        Some(arg) => arg.as_str()?,
-    };
+    let agent = member(work, "agent", Value::as_str)
+        .ok()?
+        .unwrap_or("claude");
     let (iceboxed, reason) = icebox(work.get("iceboxed"))?;
-    let build = |repo: &str, branch: &str, head: &str, dirty: bool, pr: Option<Value>| {
-        let mut job = Map::new();
-        job.insert("ws".to_owned(), ws.into());
-        job.insert("agent".to_owned(), agent.into());
-        job.insert("repo".to_owned(), repo.into());
-        job.insert("branch".to_owned(), branch.into());
-        if let Some(pr) = pr {
-            job.insert("pr".to_owned(), pr);
-        }
-        job.insert("head".to_owned(), head.into());
-        job.insert("dirty".to_owned(), dirty.into());
-        job.insert("iceboxed".to_owned(), iceboxed.into());
-        if let Some(row) = &reason {
-            job.insert("reason".to_owned(), row.as_str().into());
-        }
-
-        job
+    let header = Header {
+        ws,
+        agent,
+        iceboxed,
+        reason,
     };
-    let repos = match work.get("repos") {
-        None | Some(Value::Null) => Map::new(),
-        Some(row) => row.as_object()?.clone(),
-    };
+    let repos = member(work, "repos", |row| row.as_object().cloned())
+        .ok()?
+        .unwrap_or_default();
 
     if repos.is_empty() {
-        let mut job = build("", "", "", false, None);
+        let place = Place {
+            repo: "",
+            branch: "",
+            head: "",
+        };
+        let mut job = header.build(&place, false, None);
         tail(&mut job, None, None);
 
         return Some(vec![Row {
@@ -323,49 +376,57 @@ fn workspace_rows(
             stack: None,
         }]);
     }
+    let scope = Scope { env, reads, header };
     let mut rows = Vec::new();
 
     for (repo, claim) in &repos {
-        let claim = claim.as_object()?;
-        let branch = match claim.get("branch") {
-            None | Some(Value::Null) => "",
-            Some(byte) => byte.as_str()?,
-        };
-        let pr = match claim.get("pr") {
-            None | Some(Value::Null) => None,
-            Some(count) => Some(Value::from(count.as_u64()?)),
-        };
-        let rebound = match claim.get("reboundFrom") {
-            None | Some(Value::Null) => None,
-            Some(row) => Some(row.as_object().map(|_| row.clone())?),
-        };
-        if !stacks.contains_key(repo) {
-            stacks.insert(
-                repo.clone(),
-                read_stacks(&env.root.join(".bare").join(format!("{repo}.git")))?,
-            );
-        }
-        let known = stacks.get(repo)?;
-        let wt = env.root.join(ws).join(repo);
-        let (head, changed) = reads.get(&wt)?;
-        let found = stack_of(known, head)
-            .or_else(|| stack_of(known, branch))
-            .cloned();
-        let mut job = build(repo, branch, head, !changed.is_empty(), pr);
-        tail(&mut job, found.as_ref(), rebound);
-        if !changed.is_empty() {
-            job.insert(
-                "changed".to_owned(),
-                Value::Array(changed.iter().cloned().map(Value::from).collect()),
-            );
-        }
-        rows.push(Row {
-            json: job,
-            stack: found,
-        });
+        rows.push(claim_row(&scope, stacks, repo, claim)?);
     }
 
     Some(rows)
+}
+
+/// The row of one repo claim of the workspace.
+fn claim_row(
+    scope: &Scope<'_>,
+    stacks: &mut HashMap<String, Vec<Stack>>,
+    repo: &str,
+    claim: &Value,
+) -> Option<Row> {
+    let claim = claim.as_object()?;
+    let branch = member(claim, "branch", Value::as_str).ok()?.unwrap_or("");
+    let pr = member(claim, "pr", |count| count.as_u64().map(Value::from)).ok()?;
+    let rebound = member(claim, "reboundFrom", |row| {
+        row.as_object().map(|_| row.clone())
+    })
+    .ok()?;
+
+    if !stacks.contains_key(repo) {
+        stacks.insert(
+            repo.to_owned(),
+            read_stacks(&scope.env.root.join(".bare").join(format!("{repo}.git")))?,
+        );
+    }
+    let known = stacks.get(repo)?;
+    let wt = scope.env.root.join(scope.header.ws).join(repo);
+    let (head, changed) = scope.reads.get(&wt)?;
+    let found = stack_of(known, head)
+        .or_else(|| stack_of(known, branch))
+        .cloned();
+    let place = Place { repo, branch, head };
+    let mut job = scope.header.build(&place, !changed.is_empty(), pr);
+    tail(&mut job, found.as_ref(), rebound);
+    if !changed.is_empty() {
+        job.insert(
+            "changed".to_owned(),
+            Value::Array(changed.iter().cloned().map(Value::from).collect()),
+        );
+    }
+
+    Some(Row {
+        json: job,
+        stack: found,
+    })
 }
 
 /// Whether the workspace is iceboxed and why; None when the record is one TypeScript labels (a blocker) or cannot read.

@@ -15,7 +15,9 @@ mod js;
 mod layering;
 mod problems;
 mod repo;
+mod repo_buttons;
 mod root;
+mod root_classes;
 
 pub use error::ConfigError;
 pub use gates::{gate_lookup, registry};

@@ -336,17 +336,10 @@ impl From<String> for CmdError {
     }
 }
 
-impl From<&str> for CmdError {
-    fn from(text: &str) -> Self {
-        Self(text.to_owned())
-    }
-}
-
 struct Run<'a, Deps: GhDeps> {
     deps: &'a Deps,
     flags: Flags,
     repo: Option<String>,
-    limit: usize,
 }
 
 impl<Deps: GhDeps> Run<'_, Deps> {
@@ -408,246 +401,353 @@ impl<Deps: GhDeps> Run<'_, Deps> {
         Ok(failed)
     }
 
-    async fn issues(&self, positionals: &[String]) -> Result<i32, CmdError> {
-        let flags = &self.flags;
-        if positionals.is_empty() {
-            return Err(GH_USAGE.into());
-        }
-        self.items(
-            positionals,
-            Need::Meta,
-            &fields_of(flags.fields.as_deref(), &DEFAULT_FIELDS, flags.body)?,
-        )
-        .await
-    }
-
-    async fn pr_state(&self, positionals: &[String]) -> Result<i32, CmdError> {
-        let (deps, flags) = (self.deps, &self.flags);
-        let claim = if positionals.is_empty() {
-            deps.claimed()
-        } else {
-            None
-        };
-        if positionals.is_empty() && claim.is_none() {
-            return Err("no PR number given and this workspace has no single claimed PR: overbridge gh pr-state <n>...".into());
-        }
-        if let Some(ClaimedPr {
-            repo,
-            pr,
-            head: Some(head),
-        }) = &claim
-        {
-            let req = GhRequest::Items {
-                repo: repo.clone(),
-                numbers: vec![*pr],
-                need: Need::State,
-                fresh: flags.fresh,
-                body: false,
-                links: false,
-                heads: BTreeMap::from([(*pr, head.clone())]),
-            };
-            let reply = deps.ask(&req).await?;
-            let fields = fields_of(flags.fields.as_deref(), &STATE_FIELDS, false)?;
-            let empty = BTreeMap::new();
-            let lines = render_items(
-                &[*pr],
-                reply.items.as_ref().unwrap_or(&empty),
-                flags.json,
-                &fields,
-                Need::State,
-            );
-            deps.out(&format!("{}\n", lines.join("\n")));
-            if let Some(error) = &reply.error {
-                deps.err(&format!("overbridge gh: {error}"));
-            }
-            return Ok(i32::from(
-                reply
-                    .items
-                    .as_ref()
-                    .is_none_or(|items| !items.contains_key(pr)),
-            ));
-        }
-        let tokens = match (positionals, &claim) {
-            ([], Some(claim)) => vec![format!("{}#{}", claim.repo, claim.pr)],
-            _ => positionals.to_vec(),
-        };
-        self.items(
-            &tokens,
-            Need::State,
-            &fields_of(flags.fields.as_deref(), &STATE_FIELDS, false)?,
-        )
-        .await
-    }
-
-    async fn linked(&self, positionals: &[String]) -> Result<i32, CmdError> {
-        let (deps, flags) = (self.deps, &self.flags);
-        if positionals.is_empty() {
-            return Err(GH_USAGE.into());
-        }
-        let mut lines = Vec::new();
-        for (repo_name, numbers) in group_refs(positionals, self.repo.as_deref())? {
-            let req = GhRequest::Items {
-                repo: repo_name,
-                numbers: numbers.clone(),
-                need: Need::Meta,
-                fresh: flags.fresh,
-                body: false,
-                links: true,
-                heads: BTreeMap::new(),
-            };
-            let reply = deps.ask(&req).await?;
-            let reads: Vec<Option<&ItemRead>> = numbers
-                .iter()
-                .map(|number| reply.items.as_ref().and_then(|items| items.get(number)))
-                .collect();
-            if flags.json {
-                let rows: Vec<Value> = numbers
-                    .iter()
-                    .zip(&reads)
-                    .map(|(number, read)| {
-                        let item = read.and_then(|row| row.item.as_ref());
-                        let mut row = Map::new();
-                        row.insert("number".into(), json!(number));
-                        if let Some(index) = item {
-                            row.insert("kind".into(), json!(index.kind));
-                            if let Some(closes) = &index.closes {
-                                row.insert("closes".into(), json!(closes));
-                            }
-                            if let Some(closed_by) = &index.closed_by {
-                                row.insert("closedBy".into(), json!(closed_by));
-                            }
-                        }
-                        Value::Object(row)
-                    })
-                    .collect();
-                lines.push(Value::Array(rows).to_string());
-            } else {
-                let items: Vec<Option<&GhItem>> = reads
-                    .iter()
-                    .map(|read| read.and_then(|read| read.item.as_ref()))
-                    .collect();
-                lines.extend(linked_lines(&items, &numbers));
-            }
-            if let Some(error) = &reply.error {
-                deps.err(&format!("overbridge gh: {error}"));
-            }
-        }
-        deps.out(&format!("{}\n", lines.join("\n")));
-        Ok(0)
-    }
-
-    async fn prs(&self) -> Result<i32, CmdError> {
-        let (deps, flags) = (self.deps, &self.flags);
-        let limit = self.limit;
-        let state = flags.state.clone().unwrap_or_else(|| "open".into());
-        let defaults: Vec<&str> = DEFAULT_FIELDS
-            .iter()
-            .copied()
-            .chain(["head", "checks", "mergeable"])
-            .collect();
-        let fields = fields_of(flags.fields.as_deref(), &defaults, false)?;
-        if !flags.head.is_empty() {
-            let Some(repo) = &self.repo else {
-                return Err("no repo: pass --repo owner/name, or run inside a repo".into());
-            };
-            let req = GhRequest::Heads {
-                repo: repo.clone(),
-                heads: flags.head.clone(),
-                state,
-                limit,
-                fresh: flags.fresh,
-            };
-            let reply = deps.ask(&req).await?;
-            let lines = list_lines(
-                reply.list.as_deref().unwrap_or(&[]),
-                flags.json,
-                &fields,
-                &Self::age(&reply),
-                None,
-            );
-            deps.out(&format!("{}\n", lines.join("\n")));
-            if let Some(error) = &reply.error {
-                deps.err(&format!("overbridge gh: {error}"));
-            }
-            return Ok(0);
-        }
-        let Some(text) = &flags.search else {
-            return Err(GH_USAGE.into());
-        };
-        let query = search_text(
-            self.repo.as_deref(),
-            Some(ItemKind::Pr),
-            Some(&state),
-            Some(text),
-        );
-        let reply = deps
-            .ask(&GhRequest::Search {
-                query,
-                limit,
-                fresh: flags.fresh,
-            })
-            .await?;
-        let lines = list_lines(
-            reply.list.as_deref().unwrap_or(&[]),
-            flags.json,
-            &fields,
-            &Self::age(&reply),
-            reply.total,
-        );
-        deps.out(&format!("{}\n", lines.join("\n")));
-        if let Some(error) = &reply.error {
-            deps.err(&format!("overbridge gh: {error}"));
-        }
-        Ok(0)
-    }
-
-    async fn search(&self, positionals: &[String]) -> Result<i32, CmdError> {
-        let (deps, flags) = (self.deps, &self.flags);
-        let limit = self.limit;
-        if positionals.is_empty() {
-            return Err(GH_USAGE.into());
-        }
-        let kind = match flags.kind.as_deref() {
-            Some("prs") => Some(ItemKind::Pr),
-            Some("issues") => Some(ItemKind::Issue),
-            Some(_) => return Err("--type takes issues or prs".into()),
-            None => None,
-        };
-        // an explicit --repo only: a search is the one read that may span repos
-        let query = search_text(
-            flags.repo.as_deref(),
-            kind,
-            flags.state.as_deref(),
-            Some(&positionals.join(" ")),
-        );
-        let reply = deps
-            .ask(&GhRequest::Search {
-                query,
-                limit,
-                fresh: flags.fresh,
-            })
-            .await?;
-        let fields = fields_of(flags.fields.as_deref(), &DEFAULT_FIELDS, false)?;
-        let lines = list_lines(
-            reply.list.as_deref().unwrap_or(&[]),
-            flags.json,
-            &fields,
-            &Self::age(&reply),
-            reply.total,
-        );
-        deps.out(&format!("{}\n", lines.join("\n")));
-        if let Some(error) = &reply.error {
-            deps.err(&format!("overbridge gh: {error}"));
-        }
-        Ok(0)
-    }
-
     fn age(reply: &GhReply) -> String {
         match reply.age_ms {
             Some(ms) if ms > 0 => format!("cached {}", age_text(ms)),
             _ => "live".into(),
         }
     }
+}
+
+/// How one reply prints.
+enum Show {
+    /// `pr-state` for the workspace's claimed PR.
+    Claimed { pr: u64, fields: Vec<String> },
+    /// A list of items; `total` says whether the reply's match count is shown.
+    List { fields: Vec<String>, total: bool },
+}
+
+/// What a subcommand does once its flags are checked.
+enum Plan {
+    /// Grouped item reads, rendered by `Run::items`.
+    Items {
+        tokens: Vec<String>,
+        need: Need,
+        fields: Vec<String>,
+    },
+    /// One request and how its reply prints.
+    One { request: GhRequest, show: Show },
+    /// One request per repo; the numbers asked of each, in order.
+    Linked {
+        requests: Vec<GhRequest>,
+        groups: Vec<Vec<u64>>,
+    },
+}
+
+/// Why a `gh` subcommand could not be planned.
+enum PlanError {
+    Usage,
+    Limit,
+    Repo(String),
+    NoClaim,
+    NoRepo,
+    Type,
+    Other(String),
+}
+
+impl From<String> for PlanError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+
+impl From<PlanError> for String {
+    fn from(error: PlanError) -> Self {
+        match error {
+            PlanError::Usage => GH_USAGE.into(),
+            PlanError::Limit => "--limit takes a positive number".into(),
+            PlanError::Repo(read) => format!(
+                "--repo must be owner/name, got '{read}'; for example: overbridge gh issues 12 --repo acme/app"
+            ),
+            PlanError::NoClaim => "no PR number given and this workspace has no single claimed PR: overbridge gh pr-state <n>...".into(),
+            PlanError::NoRepo => "no repo: pass --repo owner/name, or run inside a repo".into(),
+            PlanError::Type => "--type takes issues or prs".into(),
+            PlanError::Other(message) => message,
+        }
+    }
+}
+
+fn limit_of(flags: &Flags) -> Result<usize, PlanError> {
+    match flags.limit.as_deref() {
+        None => Ok(30),
+        Some(line) => line
+            .parse::<usize>()
+            .ok()
+            .filter(|number| *number > 0)
+            .ok_or(PlanError::Limit),
+    }
+}
+
+fn check_repo_flag(flags: &Flags) -> Result<(), PlanError> {
+    match &flags.repo {
+        Some(read) if !is_slug(read) => Err(PlanError::Repo(read.clone())),
+        _ => Ok(()),
+    }
+}
+
+fn plan_issues(positionals: &[String], flags: &Flags) -> Result<Plan, PlanError> {
+    if positionals.is_empty() {
+        return Err(PlanError::Usage);
+    }
+    Ok(Plan::Items {
+        tokens: positionals.to_vec(),
+        need: Need::Meta,
+        fields: fields_of(flags.fields.as_deref(), &DEFAULT_FIELDS, flags.body)?,
+    })
+}
+
+fn plan_pr_state<Deps: GhDeps>(
+    positionals: &[String],
+    run: &Run<'_, Deps>,
+) -> Result<Plan, PlanError> {
+    let flags = &run.flags;
+    let claim = if positionals.is_empty() {
+        run.deps.claimed()
+    } else {
+        None
+    };
+    if positionals.is_empty() && claim.is_none() {
+        return Err(PlanError::NoClaim);
+    }
+    let fields = fields_of(flags.fields.as_deref(), &STATE_FIELDS, false)?;
+    if let Some(ClaimedPr {
+        repo,
+        pr,
+        head: Some(head),
+    }) = &claim
+    {
+        let request = GhRequest::Items {
+            repo: repo.clone(),
+            numbers: vec![*pr],
+            need: Need::State,
+            fresh: flags.fresh,
+            body: false,
+            links: false,
+            heads: BTreeMap::from([(*pr, head.clone())]),
+        };
+        let show = Show::Claimed { pr: *pr, fields };
+        return Ok(Plan::One { request, show });
+    }
+    let tokens = match (positionals, &claim) {
+        ([], Some(claim)) => vec![format!("{}#{}", claim.repo, claim.pr)],
+        _ => positionals.to_vec(),
+    };
+    Ok(Plan::Items {
+        tokens,
+        need: Need::State,
+        fields,
+    })
+}
+
+fn plan_linked<Deps: GhDeps>(
+    positionals: &[String],
+    run: &Run<'_, Deps>,
+) -> Result<Plan, PlanError> {
+    if positionals.is_empty() {
+        return Err(PlanError::Usage);
+    }
+    let grouped = group_refs(positionals, run.repo.as_deref())?;
+    let requests = grouped
+        .iter()
+        .map(|(repo_name, numbers)| GhRequest::Items {
+            repo: repo_name.clone(),
+            numbers: numbers.clone(),
+            need: Need::Meta,
+            fresh: run.flags.fresh,
+            body: false,
+            links: true,
+            heads: BTreeMap::new(),
+        })
+        .collect();
+    let groups = grouped.into_iter().map(|(_, numbers)| numbers).collect();
+    Ok(Plan::Linked { requests, groups })
+}
+
+fn plan_prs<Deps: GhDeps>(run: &Run<'_, Deps>, limit: usize) -> Result<Plan, PlanError> {
+    let flags = &run.flags;
+    let state = flags.state.clone().unwrap_or_else(|| "open".into());
+    let defaults: Vec<&str> = DEFAULT_FIELDS
+        .iter()
+        .copied()
+        .chain(["head", "checks", "mergeable"])
+        .collect();
+    let fields = fields_of(flags.fields.as_deref(), &defaults, false)?;
+    if !flags.head.is_empty() {
+        let Some(repo) = &run.repo else {
+            return Err(PlanError::NoRepo);
+        };
+        let request = GhRequest::Heads {
+            repo: repo.clone(),
+            heads: flags.head.clone(),
+            state,
+            limit,
+            fresh: flags.fresh,
+        };
+        let show = Show::List {
+            fields,
+            total: false,
+        };
+        return Ok(Plan::One { request, show });
+    }
+    let Some(text) = &flags.search else {
+        return Err(PlanError::Usage);
+    };
+    let query = search_text(
+        run.repo.as_deref(),
+        Some(ItemKind::Pr),
+        Some(&state),
+        Some(text),
+    );
+    let request = GhRequest::Search {
+        query,
+        limit,
+        fresh: flags.fresh,
+    };
+    let show = Show::List {
+        fields,
+        total: true,
+    };
+    Ok(Plan::One { request, show })
+}
+
+fn plan_search(positionals: &[String], flags: &Flags, limit: usize) -> Result<Plan, PlanError> {
+    if positionals.is_empty() {
+        return Err(PlanError::Usage);
+    }
+    let kind = match flags.kind.as_deref() {
+        Some("prs") => Some(ItemKind::Pr),
+        Some("issues") => Some(ItemKind::Issue),
+        Some(_) => return Err(PlanError::Type),
+        None => None,
+    };
+    // an explicit --repo only: a search is the one read that may span repos
+    let query = search_text(
+        flags.repo.as_deref(),
+        kind,
+        flags.state.as_deref(),
+        Some(&positionals.join(" ")),
+    );
+    let request = GhRequest::Search {
+        query,
+        limit,
+        fresh: flags.fresh,
+    };
+    let fields = fields_of(flags.fields.as_deref(), &DEFAULT_FIELDS, false)?;
+    let show = Show::List {
+        fields,
+        total: true,
+    };
+    Ok(Plan::One { request, show })
+}
+
+fn plan<Deps: GhDeps>(
+    sub: &str,
+    positionals: &[String],
+    run: &Run<'_, Deps>,
+    limit: usize,
+) -> Result<Plan, PlanError> {
+    match sub {
+        "issues" | "items" | "view" => plan_issues(positionals, &run.flags),
+        "pr-state" => plan_pr_state(positionals, run),
+        "linked" => plan_linked(positionals, run),
+        "prs" => plan_prs(run, limit),
+        "search" => plan_search(positionals, &run.flags, limit),
+        _ => Err(PlanError::Usage),
+    }
+}
+
+fn report_error<Deps: GhDeps>(deps: &Deps, reply: &GhReply) {
+    if let Some(error) = &reply.error {
+        deps.err(&format!("overbridge gh: {error}"));
+    }
+}
+
+fn print_one<Deps: GhDeps>(run: &Run<'_, Deps>, show: &Show, reply: &GhReply) -> i32 {
+    let deps = run.deps;
+    let json = run.flags.json;
+    match show {
+        Show::Claimed { pr, fields } => {
+            let empty = BTreeMap::new();
+            let lines = render_items(
+                &[*pr],
+                reply.items.as_ref().unwrap_or(&empty),
+                json,
+                fields,
+                Need::State,
+            );
+            deps.out(&format!("{}\n", lines.join("\n")));
+            report_error(deps, reply);
+            i32::from(
+                reply
+                    .items
+                    .as_ref()
+                    .is_none_or(|items| !items.contains_key(pr)),
+            )
+        }
+        Show::List { fields, total } => {
+            let lines = list_lines(
+                reply.list.as_deref().unwrap_or(&[]),
+                json,
+                fields,
+                &Run::<Deps>::age(reply),
+                if *total { reply.total } else { None },
+            );
+            deps.out(&format!("{}\n", lines.join("\n")));
+            report_error(deps, reply);
+            0
+        }
+    }
+}
+
+fn linked_json_row(number: u64, item: Option<&GhItem>) -> Value {
+    let mut row = Map::new();
+    row.insert("number".into(), json!(number));
+    if let Some(index) = item {
+        row.insert("kind".into(), json!(index.kind));
+        if let Some(closes) = &index.closes {
+            row.insert("closes".into(), json!(closes));
+        }
+        if let Some(closed_by) = &index.closed_by {
+            row.insert("closedBy".into(), json!(closed_by));
+        }
+    }
+    Value::Object(row)
+}
+
+fn linked_group_lines(numbers: &[u64], reply: &GhReply, as_json: bool) -> Vec<String> {
+    let items: Vec<Option<&GhItem>> = numbers
+        .iter()
+        .map(|number| {
+            reply
+                .items
+                .as_ref()
+                .and_then(|held| held.get(number))
+                .and_then(|read| read.item.as_ref())
+        })
+        .collect();
+    if !as_json {
+        return linked_lines(&items, numbers);
+    }
+    let rows: Vec<Value> = numbers
+        .iter()
+        .zip(&items)
+        .map(|(number, item)| linked_json_row(*number, *item))
+        .collect();
+    vec![Value::Array(rows).to_string()]
+}
+
+fn print_linked<Deps: GhDeps>(
+    run: &Run<'_, Deps>,
+    groups: &[Vec<u64>],
+    replies: &[GhReply],
+) -> i32 {
+    let mut lines = Vec::new();
+    for (numbers, reply) in groups.iter().zip(replies) {
+        lines.extend(linked_group_lines(numbers, reply, run.flags.json));
+        report_error(run.deps, reply);
+    }
+    run.deps.out(&format!("{}\n", lines.join("\n")));
+    0
 }
 
 /// Run `overbridge gh <args>`; the exit code, or the text of a usage error.
@@ -659,35 +759,29 @@ pub async fn gh_command<Deps: GhDeps>(args: &[String], deps: &Deps) -> Result<i3
         return Err(GH_USAGE.into());
     };
     let (flags, positionals) = parse_flags(rest)?;
-    let limit = match flags.limit.as_deref() {
-        None => 30,
-        Some(line) => line
-            .parse::<usize>()
-            .ok()
-            .filter(|number| *number > 0)
-            .ok_or("--limit takes a positive number")?,
-    };
+    let limit = limit_of(&flags)?;
     let repo = flags.repo.clone().or_else(|| deps.repo());
-    if let Some(read) = &flags.repo
-        && !is_slug(read)
-    {
-        return Err(format!(
-            "--repo must be owner/name, got '{read}'; for example: overbridge gh issues 12 --repo acme/app"
-        ));
+    check_repo_flag(&flags)?;
+    let run = Run { deps, flags, repo };
+    match plan(sub, &positionals, &run, limit)? {
+        Plan::Items {
+            tokens,
+            need,
+            fields,
+        } => run
+            .items(&tokens, need, &fields)
+            .await
+            .map_err(|CmdError(text)| text),
+        Plan::One { request, show } => {
+            let reply = deps.ask(&request).await?;
+            Ok(print_one(&run, &show, &reply))
+        }
+        Plan::Linked { requests, groups } => {
+            let mut replies = Vec::new();
+            for request in &requests {
+                replies.push(deps.ask(request).await?);
+            }
+            Ok(print_linked(&run, &groups, &replies))
+        }
     }
-    let run = Run {
-        deps,
-        flags,
-        repo,
-        limit,
-    };
-    match sub.as_str() {
-        "issues" | "items" | "view" => run.issues(&positionals).await,
-        "pr-state" => run.pr_state(&positionals).await,
-        "linked" => run.linked(&positionals).await,
-        "prs" => run.prs().await,
-        "search" => run.search(&positionals).await,
-        _ => return Err(GH_USAGE.into()),
-    }
-    .map_err(|err| err.0)
 }

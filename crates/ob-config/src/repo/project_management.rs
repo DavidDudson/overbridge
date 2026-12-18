@@ -41,6 +41,28 @@ fn branch_types(pred: &mut Problems, pm: &Obj) -> Option<Obj> {
     Some(out)
 }
 
+/// An explicitly empty JQL is kept; anything else is a plain optional string.
+fn parse_worklist_jql(pred: &mut Problems, pm: &Obj, path: &str) -> Option<String> {
+    if pm.get("worklist-jql").and_then(Value::as_str) == Some("") {
+        return Some(String::new());
+    }
+
+    pred.string(pm, "worklist-jql", path, false)
+}
+
+fn check_worklist_project(pred: &mut Problems, value: Option<&String>) {
+    let Some(project) = present(value) else {
+        return;
+    };
+
+    if !is_worklist_project(project) {
+        pred.add(
+            "project-management.worklist-project",
+            "expected <owner>/<number> or a project number, e.g. DavidDudson/2",
+        );
+    }
+}
+
 pub(super) fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Value) {
     let Some(pm) = def(raw, "project-management") else {
         return;
@@ -65,11 +87,7 @@ pub(super) fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Va
     let workspace = template_key(pred, pm, "workspace", WORKSPACE_PLACEHOLDERS);
 
     let issue_type = pred.string(pm, "issue-type", path, false);
-    let worklist_jql = if pm.get("worklist-jql").and_then(Value::as_str) == Some("") {
-        Some(String::new())
-    } else {
-        pred.string(pm, "worklist-jql", path, false)
-    };
+    let worklist_jql = parse_worklist_jql(pred, pm, path);
     let scope_text = pred.string(pm, "worklist-scope", path, false);
     let worklist_scope = pred.one_of(
         scope_text.as_deref(),
@@ -78,14 +96,7 @@ pub(super) fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Va
     );
     let worklist_project = pred.string(pm, "worklist-project", path, false);
 
-    if let Some(project) = present(worklist_project.as_ref())
-        && !is_worklist_project(project)
-    {
-        pred.add(
-            "project-management.worklist-project",
-            "expected <owner>/<number> or a project number, e.g. DavidDudson/2",
-        );
-    }
+    check_worklist_project(pred, worklist_project.as_ref());
 
     let worklist_statuses = pred.string_list(pm, "worklist-statuses", path);
     let branch_types = branch_types(pred, pm);
@@ -97,37 +108,28 @@ pub(super) fn project_management(pred: &mut Problems, raw: &Obj, config: &mut Va
     out.insert("name".into(), name.into());
     out.insert("project".into(), project.into());
 
-    for (key, value) in [
-        ("url", &url),
-        ("techDebt", &tech_debt),
-        ("branch", &branch),
-        ("workspace", &workspace),
-        ("issueType", &issue_type),
-    ] {
-        if let Some(val) = present(value.as_ref()) {
-            out.insert(key.into(), val.clone().into());
-        }
-    }
+    let text = |value: &Option<String>| present(value.as_ref()).map(|val| Value::from(val.clone()));
+    let optional = [
+        ("url", text(&url)),
+        ("techDebt", text(&tech_debt)),
+        ("branch", text(&branch)),
+        ("workspace", text(&workspace)),
+        ("issueType", text(&issue_type)),
+        ("branchTypes", branch_types.map(Value::Object)),
+        ("worklistJql", worklist_jql.map(Value::from)),
+        ("worklistScope", worklist_scope.map(Value::from)),
+        ("worklistProject", text(&worklist_project)),
+        (
+            "worklistStatuses",
+            worklist_statuses.map(|statuses| json!(statuses)),
+        ),
+    ];
 
-    if let Some(types) = branch_types {
-        out.insert("branchTypes".into(), Value::Object(types));
-    }
-
-    if let Some(jql) = worklist_jql {
-        out.insert("worklistJql".into(), jql.into());
-    }
-
-    if let Some(scope) = worklist_scope {
-        out.insert("worklistScope".into(), scope.into());
-    }
-
-    if let Some(project) = present(worklist_project.as_ref()) {
-        out.insert("worklistProject".into(), project.clone().into());
-    }
-
-    if let Some(statuses) = worklist_statuses {
-        out.insert("worklistStatuses".into(), json!(statuses));
-    }
+    out.extend(
+        optional
+            .into_iter()
+            .filter_map(|(key, value)| Some((key.to_owned(), value?))),
+    );
 
     put(config, "projectManagement", Value::Object(out));
 }

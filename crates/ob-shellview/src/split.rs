@@ -59,104 +59,145 @@ impl Parts {
     }
 }
 
-/// Split `cmd` into simple commands (on `;`, `&&`, `||`, `|`, `&` and newlines), each a list of words with quotes removed.
-///
-/// # Errors
-/// [`Refused`]: command or process substitution, an unterminated quote, and redirection that could write a file.
-pub fn split_command(cmd: &str) -> Result<Vec<Vec<String>>, Refused> {
-    let chars: Vec<char> = cmd.chars().collect();
-    let mut parts = Parts::default();
-    let mut quote: Option<char> = None;
-    let mut index = 0;
+/// Scanner state for [`split_command`].
+struct Splitter {
+    chars: Vec<char>,
+    index: usize,
+    parts: Parts,
+    quote: Option<char>,
+}
 
-    while let Some(&ch) = chars.get(index) {
-        let next = chars.get(index + 1).copied();
+impl Splitter {
+    /// Skip to the next character and add it to the word as is.
+    fn push_escaped(&mut self) {
+        self.index += 1;
+        self.parts.word.extend(self.chars.get(self.index));
+    }
 
-        if quote == Some('\'') {
+    fn double_quoted(&mut self, ch: char, next: Option<char>) {
+        if ch == '"' {
+            self.quote = None;
+        } else if ch == '\\' && next.is_some() {
+            self.push_escaped();
+        } else {
+            self.parts.word.push(ch);
+        }
+    }
+
+    fn redirect_in(&mut self, next: Option<char>) -> Result<(), Refused> {
+        if next == Some('>') {
+            return Err(Refused::Redirection);
+        }
+
+        self.parts.end_word();
+
+        Ok(())
+    }
+
+    fn redirect_out(&mut self) -> Result<(), Refused> {
+        let rest: String = self.chars.iter().skip(self.index).collect();
+        let safe = SAFE_REDIRECT
+            .find(&rest)
+            .and_then(|found| rest.get(found.range()))
+            .ok_or(Refused::FileRedirection)?;
+        let parts = &mut self.parts;
+
+        // the `2` of `2>&1` names a descriptor, not an argument
+        if parts.in_word
+            && parts.word.len() == 1
+            && parts.word.chars().all(|digit| digit.is_ascii_digit())
+        {
+            parts.word.clear();
+            parts.in_word = false;
+        }
+
+        parts.end_word();
+        self.index += safe.chars().count().saturating_sub(1);
+
+        Ok(())
+    }
+
+    fn unquoted(&mut self, ch: char, next: Option<char>) -> Result<(), Refused> {
+        match ch {
+            '\'' | '"' => {
+                self.quote = Some(ch);
+                self.parts.in_word = true;
+            }
+            '\\' if next.is_some() => {
+                self.push_escaped();
+                self.parts.in_word = true;
+            }
+            '<' | '>' if next == Some('(') => return Err(Refused::ProcessSubstitution),
+            '<' => return self.redirect_in(next),
+            '>' => return self.redirect_out(),
+            ';' | '|' | '&' | '\n' => {
+                self.parts.end_segment();
+
+                if (ch == '|' || ch == '&') && next == Some(ch) {
+                    self.index += 1;
+                }
+            }
+            _ if is_ws(ch) => self.parts.end_word(),
+            _ => {
+                self.parts.word.push(ch);
+                self.parts.in_word = true;
+            }
+        }
+
+        Ok(())
+    }
+
+    fn step(&mut self, ch: char) -> Result<(), Refused> {
+        let next = self.chars.get(self.index + 1).copied();
+
+        if self.quote == Some('\'') {
             if ch == '\'' {
-                quote = None;
+                self.quote = None;
             } else {
-                parts.word.push(ch);
+                self.parts.word.push(ch);
             }
 
-            index += 1;
-            continue;
+            return Ok(());
         }
 
         if ch == '`' || (ch == '$' && next == Some('(')) {
             return Err(Refused::CommandSubstitution);
         }
 
-        if quote == Some('"') {
-            if ch == '"' {
-                quote = None;
-            } else if ch == '\\' && next.is_some() {
-                index += 1;
-                parts.word.extend(chars.get(index));
-            } else {
-                parts.word.push(ch);
-            }
+        if self.quote == Some('"') {
+            self.double_quoted(ch, next);
 
-            index += 1;
-            continue;
+            return Ok(());
         }
 
-        if ch == '\'' || ch == '"' {
-            quote = Some(ch);
-            parts.in_word = true;
-        } else if ch == '\\' && next.is_some() {
-            index += 1;
-            parts.word.extend(chars.get(index));
-            parts.in_word = true;
-        } else if (ch == '<' || ch == '>') && next == Some('(') {
-            return Err(Refused::ProcessSubstitution);
-        } else if ch == '<' {
-            if next == Some('>') {
-                return Err(Refused::Redirection);
-            }
+        self.unquoted(ch, next)
+    }
+}
 
-            parts.end_word();
-        } else if ch == '>' {
-            let rest: String = chars.iter().skip(index).collect();
-            let safe = SAFE_REDIRECT
-                .find(&rest)
-                .and_then(|found| rest.get(found.range()))
-                .ok_or(Refused::FileRedirection)?;
+/// Split `cmd` into simple commands (on `;`, `&&`, `||`, `|`, `&` and newlines), each a list of words with quotes removed.
+///
+/// # Errors
+/// [`Refused`]: command or process substitution, an unterminated quote, and redirection that could write a file.
+pub fn split_command(cmd: &str) -> Result<Vec<Vec<String>>, Refused> {
+    let mut state = Splitter {
+        chars: cmd.chars().collect(),
+        index: 0,
+        parts: Parts::default(),
+        quote: None,
+    };
 
-            // the `2` of `2>&1` names a descriptor, not an argument
-            if parts.in_word
-                && parts.word.len() == 1
-                && parts.word.chars().all(|digit| digit.is_ascii_digit())
-            {
-                parts.word.clear();
-                parts.in_word = false;
-            }
-
-            parts.end_word();
-            index += safe.chars().count().saturating_sub(1);
-        } else if matches!(ch, ';' | '|' | '&' | '\n') {
-            parts.end_segment();
-
-            if (ch == '|' || ch == '&') && next == Some(ch) {
-                index += 1;
-            }
-        } else if is_ws(ch) {
-            parts.end_word();
-        } else {
-            parts.word.push(ch);
-            parts.in_word = true;
-        }
-
-        index += 1;
+    while let Some(&ch) = state.chars.get(state.index) {
+        state.step(ch)?;
+        state.index += 1;
     }
 
-    if quote.is_some() {
+    if state.quote.is_some() {
         return Err(Refused::UnterminatedQuote);
     }
 
-    parts.end_segment();
+    state.parts.end_segment();
 
-    Ok(parts.segments)
+    Ok(state.parts.segments)
 }
 
 #[cfg(test)]

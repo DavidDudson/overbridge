@@ -164,69 +164,27 @@ fn under_repos(abs: &str, repos: &[String], fs: &dyn PathFs) -> Option<String> {
     None
 }
 
-/// The cause and a hint for a missing `path`, or `None` when it exists.
-pub(crate) fn missing_path(path: &str, scope: &PathScope, fs: &dyn PathFs) -> Option<Missing> {
-    let absolute = path.starts_with('/');
-
-    if path.is_empty()
-        || fs.exists(&if absolute {
-            path.to_owned()
-        } else {
-            resolve(&scope.cwd, path)
-        })
-    {
-        return None;
-    }
-
-    let abs = resolve(&scope.cwd, path);
-
-    if !absolute {
-        for base in scope.repos.iter().chain(&scope.roots) {
-            let candidate = resolve(base, path);
-
-            if fs.exists(&candidate) {
-                return Some(Missing {
-                    cause: Cause::Relative,
-                    hint: format!(
-                        "Relative path `{path}` is read from {}; it exists at {candidate}. Pass absolute paths.",
-                        scope.cwd
-                    ),
-                });
-            }
-        }
-    }
-
-    let found = under_repos(&abs, &scope.repos, fs);
-    let outside = !scope.roots.iter().any(|root| inside(&abs, root));
-    // a relative or outside path keeps that cause even when a nearer match is found
-    let forced = if !absolute {
-        Some(Cause::Relative)
-    } else if outside {
-        Some(Cause::Outside)
-    } else {
-        None
-    };
-
-    if let Some(found) = found {
-        return Some(Missing {
-            cause: forced.unwrap_or(Cause::Near),
-            hint: format!("Not found; {found} exists."),
-        });
-    }
-
-    // the guard refuses reads here: do not list a folder the agent may not read
-    if outside {
-        return Some(Missing {
-            cause: forced.unwrap_or(Cause::Outside),
+/// A relative `path` that exists under a repo or root, with the hint to pass it absolute.
+fn relative_hit(path: &str, scope: &PathScope, fs: &dyn PathFs) -> Option<Missing> {
+    scope
+        .repos
+        .iter()
+        .chain(&scope.roots)
+        .map(|base| resolve(base, path))
+        .find(|candidate| fs.exists(candidate))
+        .map(|candidate| Missing {
+            cause: Cause::Relative,
             hint: format!(
-                "{abs} does not exist and is outside the workspace ({}); reads there are refused. Use a path inside the workspace.",
-                scope.roots.first().map_or("", String::as_str)
+                "Relative path `{path}` is read from {}; it exists at {candidate}. Pass absolute paths.",
+                scope.cwd
             ),
-        });
-    }
+        })
+}
 
+/// The hint for a path that is gone with no near match: the nearest folder that exists and what it holds.
+fn nearest_folder_missing(abs: &str, forced: Option<Cause>, fs: &dyn PathFs) -> Missing {
     // walk up to the folder that exists
-    let mut dir = dirname(&abs);
+    let mut dir = dirname(abs);
 
     while dir != dirname(&dir) && !fs.exists(&dir) {
         dir = dirname(&dir);
@@ -250,28 +208,76 @@ pub(crate) fn missing_path(path: &str, scope: &PathScope, fs: &dyn PathFs) -> Op
         shown.as_str()
     };
 
-    if dir != dirname(&abs) {
-        return Some(Missing {
+    if dir != dirname(abs) {
+        return Missing {
             cause: forced.unwrap_or(Cause::NoDir),
             hint: format!(
                 "Not found; nearest folder that does is {dir} (holds: {shown_or_nothing})."
             ),
-        });
+        };
     }
 
     let scanned: Vec<String> = entries.iter().take(MAX_SCANNED).cloned().collect();
 
-    if let Some(close) = nearest(&basename(&abs), &scanned) {
-        return Some(Missing {
+    if let Some(close) = nearest(&basename(abs), &scanned) {
+        return Missing {
             cause: forced.unwrap_or(Cause::Near),
             hint: format!("Not found; did you mean {}?", join(&[&dir, close])),
+        };
+    }
+
+    Missing {
+        cause: forced.unwrap_or(Cause::Gone),
+        hint: format!("Not found; {dir} holds: {shown_or_nothing}."),
+    }
+}
+
+/// The cause and a hint for a missing `path`, or `None` when it exists.
+pub(crate) fn missing_path(path: &str, scope: &PathScope, fs: &dyn PathFs) -> Option<Missing> {
+    let absolute = path.starts_with('/');
+    let typed = if absolute {
+        path.to_owned()
+    } else {
+        resolve(&scope.cwd, path)
+    };
+
+    if path.is_empty() || fs.exists(&typed) {
+        return None;
+    }
+
+    if !absolute && let Some(hit) = relative_hit(path, scope, fs) {
+        return Some(hit);
+    }
+
+    let abs = resolve(&scope.cwd, path);
+    let found = under_repos(&abs, &scope.repos, fs);
+    let outside = !scope.roots.iter().any(|root| inside(&abs, root));
+    // a relative or outside path keeps that cause even when a nearer match is found
+    let forced = match (absolute, outside) {
+        (false, _) => Some(Cause::Relative),
+        (true, true) => Some(Cause::Outside),
+        (true, false) => None,
+    };
+
+    if let Some(found) = found {
+        return Some(Missing {
+            cause: forced.unwrap_or(Cause::Near),
+            hint: format!("Not found; {found} exists."),
         });
     }
 
-    Some(Missing {
-        cause: forced.unwrap_or(Cause::Gone),
-        hint: format!("Not found; {dir} holds: {shown_or_nothing}."),
-    })
+    // the guard refuses reads here: do not list a folder the agent may not read
+    if outside {
+        return Some(Missing {
+            cause: forced.unwrap_or(Cause::Outside),
+            hint: format!(
+                "{abs} does not exist and is outside the workspace ({}); reads there are refused. Use a path inside the workspace.",
+                scope.roots.first().map_or("", String::as_str)
+            ),
+        });
+    }
+
+    Some(nearest_folder_missing(&abs, forced, fs))
 }
 
 /// The scope of workspace `ws` under `root`, with `cwd` as the call's working folder (the workspace folder when Claude sent none).

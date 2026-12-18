@@ -153,6 +153,27 @@ struct Metrics {
     verdict: Option<&'static str>,
 }
 
+/// `part / whole`, zero when there is no whole.
+fn ratio(part: f64, whole: f64) -> f64 {
+    if whole > 0.0 { part / whole } else { 0.0 }
+}
+
+/// A reviewer that has run enough but found nothing, or found only what was dropped as a duplicate.
+fn verdict_of(first: &Acc, found_total: f64) -> Option<&'static str> {
+    if first.runs < NEVER_MIN_RUNS {
+        return None;
+    }
+    if found_total == 0.0 {
+        return Some("never-finds");
+    }
+    let only_duplicates = !first.outcomes.is_empty()
+        && first
+            .outcomes
+            .iter()
+            .all(|opts| DROPPED.contains(&opts.as_str()));
+    only_duplicates.then_some("only-duplicates")
+}
+
 fn metrics(name: &str, first: &Acc) -> Metrics {
     let known = first.outcomes.len();
     let count = |keep: &dyn Fn(&str) -> bool| -> f64 {
@@ -173,66 +194,31 @@ fn metrics(name: &str, first: &Acc) -> Metrics {
     let total_ms = first.durations.iter().fold(0.0, |elem, other| elem + other);
     let found_total = total(first.found);
     let offered = first.runs + first.failed + first.skipped;
-    let mut meta = Metrics {
+    Metrics {
         name: name.to_owned(),
         runs: first.runs,
         failed: first.failed,
         skipped: first.skipped,
-        skipped_rate: if offered > 0.0 {
-            first.skipped / offered
-        } else {
-            0.0
-        },
+        skipped_rate: ratio(first.skipped, offered),
         total_ms,
         found: first.found,
         found_total,
-        per_run: if first.runs > 0.0 {
-            found_total / first.runs
-        } else {
-            0.0
-        },
-        hit_rate: if first.runs > 0.0 {
-            first.hits / first.runs
-        } else {
-            0.0
-        },
+        per_run: ratio(found_total, first.runs),
+        hit_rate: ratio(first.hits, first.runs),
         kept: first.kept,
         useful,
         median: percentile(&first.durations, 50.0),
         p95: percentile(&first.durations, 95.0),
-        fixed_rate: None,
-        duplicate_rate: None,
-        useful_per_min: None,
-        cost: None,
-        useful_per_usd: None,
-        verdict: None,
-    };
-    if known > 0 {
-        meta.fixed_rate = Some(fixed / known_f);
-        meta.duplicate_rate = Some(dropped_n / known_f);
+        fixed_rate: (known > 0).then(|| fixed / known_f),
+        duplicate_rate: (known > 0).then(|| dropped_n / known_f),
+        useful_per_min: (total_ms > 0.0).then(|| useful / (total_ms / 60_000.0)),
+        cost: first.cost,
+        useful_per_usd: first
+            .cost
+            .filter(|cost| *cost > 0.0)
+            .map(|cost| useful / cost),
+        verdict: verdict_of(first, found_total),
     }
-    if total_ms > 0.0 {
-        meta.useful_per_min = Some(useful / (total_ms / 60_000.0));
-    }
-    if let Some(cost) = first.cost {
-        meta.cost = Some(cost);
-        if cost > 0.0 {
-            meta.useful_per_usd = Some(useful / cost);
-        }
-    }
-    if first.runs >= NEVER_MIN_RUNS {
-        if found_total == 0.0 {
-            meta.verdict = Some("never-finds");
-        } else if known > 0
-            && first
-                .outcomes
-                .iter()
-                .all(|opts| DROPPED.contains(&opts.as_str()))
-        {
-            meta.verdict = Some("only-duplicates");
-        }
-    }
-    meta
 }
 
 /// One row per reviewer, most useful findings per minute first (those with no time last), then by name.

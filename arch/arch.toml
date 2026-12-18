@@ -91,7 +91,7 @@ default = 0
 
 [module-cycles.crates]
 ob-cache = 2
-ob-cli = 6
+ob-cli = 4
 ob-guard = 6
 ob-history = 5
 ob-mcp = 2
@@ -116,7 +116,7 @@ ob-fs = 29
 ob-gh = 265
 ob-prlist = 22
 ob-git = 24
-ob-guard = 47
+ob-guard = 46
 ob-history-native = 5
 ob-history = 200
 ob-hook = 47
@@ -176,10 +176,10 @@ max = 1000
 "crates/ob-gh/tests/it/prlist.rs" = 1009
 "crates/ob-cli/src/prlist_refresh.rs" = 1229
 "crates/ob-check/src/args.rs" = 1799
-"crates/ob-check/src/flow/mod.rs" = 1420
+"crates/ob-check/src/flow/mod.rs" = 1331
 "crates/ob-checkq/src/pass.rs" = 1660
-"crates/ob-config/src/repo/mod.rs" = 1547
-"crates/ob-config/src/root/mod.rs" = 2064
+"crates/ob-config/src/repo/mod.rs" = 1488
+"crates/ob-config/src/root/mod.rs" = 1980
 "crates/ob-mux/src/tmux.rs" = 1052
 
 # Error-shape ceilings (rules panic-allow, stringly-error, anyhow-in-lib, assert-in-src; the -stale ids fire when a
@@ -203,7 +203,7 @@ ob-check = 3
 ob-checkq = 1
 ob-cli = 1
 ob-gh = 46
-ob-guard = 5
+ob-guard = 4
 ob-hook = 1
 ob-mcp = 7
 ob-testkit = 2

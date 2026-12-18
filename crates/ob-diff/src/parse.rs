@@ -51,6 +51,11 @@ fn new_file(rest: &str) -> FileDiff {
 
 /// Applies an extended header line (mode, rename, binary, `---`, `+++`) to its file; `false` when the line is not one.
 fn file_header(file: &mut FileDiff, left: &str) -> bool {
+    meta_header(file, left) || path_header(file, left)
+}
+
+/// The mode, rename, similarity and binary lines of an extended header.
+fn meta_header(file: &mut FileDiff, left: &str) -> bool {
     if left.starts_with("new file mode") {
         file.status = FileStatus::Added;
     } else if left.starts_with("deleted file mode") {
@@ -66,7 +71,16 @@ fn file_header(file: &mut FileDiff, left: &str) -> bool {
         file.mode_change = true;
     } else if left.starts_with("Binary files ") || left.starts_with("GIT binary patch") {
         file.binary = true;
-    } else if left.starts_with("--- ") && file.hunks.is_empty() {
+    } else {
+        return false;
+    }
+
+    true
+}
+
+/// The `---` and `+++` lines, only before the first hunk.
+fn path_header(file: &mut FileDiff, left: &str) -> bool {
+    if left.starts_with("--- ") && file.hunks.is_empty() {
         if left != "--- /dev/null" {
             let skip = if left.starts_with("--- a/") { 6 } else { 4 };
             left.get(skip..)

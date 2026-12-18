@@ -654,49 +654,73 @@ impl<Param: WatchPort> Tick<'_, Param> {
     /// branch. Returns the workspaces messaged.
     fn fire(&mut self, read: Option<&WatchRows>, gates: &Gates) -> BTreeSet<String> {
         let state = self.port.state();
-        let mut respawns = 0;
-        let mut messaged = BTreeSet::new();
-        for (key, entry) in state.watching.iter().flatten() {
-            let item = state.workspaces.get(&entry.ws);
-            if item.is_some() && !self.holds_entry(&state, entry) {
-                self.drop_key(key);
-                continue;
-            }
-            let Some(read) = read else { continue };
-            let Some(row) = row_of(read, &entry.slug, entry.pr) else {
-                // a PR the list never showed (not yours, or another org) cannot be read from it, so only a PR it listed before counts as gone
-                if entry.seen == Some(true) && read.complete && read.covers(&entry.slug) {
-                    self.drop_key(key);
-                }
-                continue;
-            };
-            if entry.seen != Some(true) {
-                self.settle(key, &|elem| WatchEntry {
-                    seen: Some(true),
-                    ..elem.clone()
-                });
-            }
-            if is_paused(entry) {
-                continue;
-            }
-            let firing = Firing {
-                key,
-                entry,
-                row,
-                state: &state,
-                item,
-            };
-            let armed = self.rearm(&firing);
-            let triggers = triggers_for(&armed, row, &self.config.bots, &gates.of_row(row));
-            let now = self.port.now();
-            if self.held_back(&firing, &triggers, &messaged, now) {
-                continue;
-            }
-            if let Some(ws) = self.deliver(&firing, &triggers, now, &mut respawns) {
-                messaged.insert(ws);
-            }
+        let pass = Pass {
+            state: &state,
+            read,
+            gates,
+        };
+        let mut run = Run {
+            respawns: 0,
+            messaged: BTreeSet::new(),
+        };
+        for slot in state.watching.iter().flatten() {
+            self.fire_entry(&pass, &mut run, slot);
         }
-        messaged
+        run.messaged
+    }
+
+    /// One entry's whole decision: drop it, settle its bookkeeping, or deliver its triggers.
+    fn fire_entry(&mut self, pass: &Pass<'_>, run: &mut Run, slot: (&String, &WatchEntry)) {
+        let (key, entry) = slot;
+        let Some(row) = self.visit(pass, slot) else {
+            return;
+        };
+        let firing = Firing {
+            key,
+            entry,
+            row,
+            state: pass.state,
+            item: pass.state.workspaces.get(&entry.ws),
+        };
+        let armed = self.rearm(&firing);
+        let triggers = triggers_for(&armed, row, &self.config.bots, &pass.gates.of_row(row));
+        let now = self.port.now();
+        if self.held_back(&firing, &triggers, &run.messaged, now) {
+            return;
+        }
+        if let Some(ws) = self.deliver(&firing, &triggers, now, &mut run.respawns) {
+            run.messaged.insert(ws);
+        }
+    }
+
+    /// Drop the entry when its workspace left its branch or its PR is gone, mark it seen, and return its row unless it is
+    /// unread or paused.
+    fn visit<'rows>(
+        &mut self,
+        pass: &Pass<'rows>,
+        slot: (&String, &WatchEntry),
+    ) -> Option<&'rows PrFacts> {
+        let (key, entry) = slot;
+        let item = pass.state.workspaces.get(&entry.ws);
+        if item.is_some() && !self.holds_entry(pass.state, entry) {
+            self.drop_key(key);
+            return None;
+        }
+        let read = pass.read?;
+        let Some(row) = row_of(read, &entry.slug, entry.pr) else {
+            // a PR the list never showed (not yours, or another org) cannot be read from it, so only a PR it listed before counts as gone
+            if entry.seen == Some(true) && read.complete && read.covers(&entry.slug) {
+                self.drop_key(key);
+            }
+            return None;
+        };
+        if entry.seen != Some(true) {
+            self.settle(key, &|elem| WatchEntry {
+                seen: Some(true),
+                ..elem.clone()
+            });
+        }
+        (!is_paused(entry)).then_some(row)
     }
 
     /// The entry with its fired marks re-armed for the row's CI and bot threads, stored when they changed.
@@ -830,6 +854,19 @@ impl<Param: WatchPort> Tick<'_, Param> {
         });
         Some(entry.ws.clone())
     }
+}
+
+/// What one `fire` pass reads from.
+struct Pass<'a> {
+    state: &'a State,
+    read: Option<&'a WatchRows>,
+    gates: &'a Gates,
+}
+
+/// What one `fire` pass has done so far.
+struct Run {
+    respawns: usize,
+    messaged: BTreeSet<String>,
 }
 
 /// One watched entry against its row of the @prs list.

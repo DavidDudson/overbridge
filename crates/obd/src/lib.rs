@@ -5,6 +5,7 @@
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
 pub mod daemon;
+mod daemon_beats;
 pub mod events;
 pub mod export;
 pub mod export_run;

@@ -156,50 +156,61 @@ fn cache_prs(cache: &Obj, repo: &str) -> Option<Vec<Obj>> {
         if pr.get("repo").and_then(Value::as_str) != Some(repo) {
             continue;
         }
-        let state = match link.get("status") {
-            None | Some(Value::Null) => "unknown",
-            Some(Value::String(text)) if text.is_empty() => "unknown",
-            Some(Value::String(text)) => status_state(text)?,
-            Some(_) => return None,
-        };
-        let mut pair = Obj::new();
-
-        pair.insert(
-            "number".to_owned(),
-            pr.get("number")
-                .filter(|number| number.is_number())?
-                .clone(),
-        );
-        let draft = pr
-            .get("draft")
-            .is_some_and(|dir| dir.as_bool().unwrap_or_else(|| !dir.is_null()));
-        let state = if draft && state == "open" {
-            "draft"
-        } else {
-            state
-        };
-
-        pair.insert("state".to_owned(), Value::from(state));
-
-        if let Some(url) = link
-            .get("url")
-            .and_then(Value::as_str)
-            .filter(|url_val| !url_val.is_empty())
-        {
-            pair.insert("url".to_owned(), Value::from(url));
-        }
-
-        if let Some(layer) = pr.get("layer").filter(|value| !value.is_null()) {
-            pair.insert("layer".to_owned(), layer.clone());
-        }
-        let stack = pr.get("stack")?.as_array()?;
-
-        if !stack.is_empty() {
-            pair.insert("stack".to_owned(), Value::Array(stack.clone()));
-        }
-        out.push(pair);
+        out.push(cache_pr(link, pr)?);
     }
     Some(out)
+}
+
+/// The panel state a cache entry's `status` names; none when it is not a string.
+fn link_state(link: &Value) -> Option<&'static str> {
+    match link.get("status") {
+        None | Some(Value::Null) => Some("unknown"),
+        Some(Value::String(text)) if text.is_empty() => Some("unknown"),
+        Some(Value::String(text)) => status_state(text),
+        Some(_) => None,
+    }
+}
+
+/// One cache entry's PR as the link keeps it.
+fn cache_pr(link: &Value, pr: &Value) -> Option<Obj> {
+    let state = link_state(link)?;
+    let mut pair = Obj::new();
+
+    pair.insert(
+        "number".to_owned(),
+        pr.get("number")
+            .filter(|number| number.is_number())?
+            .clone(),
+    );
+    let draft = pr
+        .get("draft")
+        .is_some_and(|dir| dir.as_bool().unwrap_or_else(|| !dir.is_null()));
+    let state = if draft && state == "open" {
+        "draft"
+    } else {
+        state
+    };
+
+    pair.insert("state".to_owned(), Value::from(state));
+
+    if let Some(url) = link
+        .get("url")
+        .and_then(Value::as_str)
+        .filter(|url_val| !url_val.is_empty())
+    {
+        pair.insert("url".to_owned(), Value::from(url));
+    }
+
+    if let Some(layer) = pr.get("layer").filter(|value| !value.is_null()) {
+        pair.insert("layer".to_owned(), layer.clone());
+    }
+    let stack = pr.get("stack")?.as_array()?;
+
+    if !stack.is_empty() {
+        pair.insert("stack".to_owned(), Value::Array(stack.clone()));
+    }
+
+    Some(pair)
 }
 
 /// The key of a map keyed by PR number.
@@ -308,31 +319,7 @@ fn claim_link(
     }
 
     if let Some(number) = &claimed_pr {
-        merge_pr(
-            &mut prs,
-            Obj::from_iter([("number".to_owned(), number.clone())]),
-        )?;
-    }
-
-    // the claim's own PR is merged once the cache says every claimed branch merged
-    if let Some(number) = &claimed_pr
-        && cache
-            .get("merged")
-            .and_then(Value::as_object)
-            .is_some_and(|found| found.contains_key(repo))
-        && cache
-            .get("branches")
-            .and_then(Value::as_object)
-            .and_then(|right| right.get(repo))
-            == claim.branch.as_ref()
-    {
-        merge_pr(
-            &mut prs,
-            Obj::from_iter([
-                ("number".to_owned(), number.clone()),
-                ("state".to_owned(), Value::from("merged")),
-            ]),
-        )?;
+        merge_claimed_pr(&mut prs, repo, claim, cache, number)?;
     }
     let mut link = Obj::new();
 
@@ -342,6 +329,49 @@ fn claim_link(
         Value::Array(prs.into_iter().map(Value::Object).collect()),
     );
 
+    insert_claim_fields(&mut link, claim, slug, claimed_pr);
+    Some(link)
+}
+
+/// The claim's own PR, merged once the cache says every claimed branch merged.
+fn merge_claimed_pr(
+    prs: &mut Vec<Obj>,
+    repo: &str,
+    claim: &RepoClaim,
+    cache: &Obj,
+    number: &Value,
+) -> Option<()> {
+    merge_pr(prs, Obj::from_iter([("number".to_owned(), number.clone())]))?;
+
+    if cache
+        .get("merged")
+        .and_then(Value::as_object)
+        .is_some_and(|found| found.contains_key(repo))
+        && cache
+            .get("branches")
+            .and_then(Value::as_object)
+            .and_then(|right| right.get(repo))
+            == claim.branch.as_ref()
+    {
+        merge_pr(
+            prs,
+            Obj::from_iter([
+                ("number".to_owned(), number.clone()),
+                ("state".to_owned(), Value::from("merged")),
+            ]),
+        )?;
+    }
+
+    Some(())
+}
+
+/// The slug, branch, claimed PR and rebound-from of a link, for the ones that have them.
+fn insert_claim_fields(
+    link: &mut Obj,
+    claim: &RepoClaim,
+    slug: Option<String>,
+    claimed_pr: Option<Value>,
+) {
     if let Some(text) = slug.filter(|text| !text.is_empty()) {
         link.insert("slug".to_owned(), Value::from(text));
     }
@@ -361,7 +391,6 @@ fn claim_link(
     if let Some(rule) = claim.rebound_from.as_ref().filter(|rule| !rule.is_null()) {
         link.insert("reboundFrom".to_owned(), rule.clone());
     }
-    Some(link)
 }
 
 const PR_FIELDS: &str =

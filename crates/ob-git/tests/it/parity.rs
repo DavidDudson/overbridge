@@ -14,48 +14,60 @@ fn backends() -> [(&'static str, Git); 2] {
     ]
 }
 
+fn assert_head(name: &str, backend: &Git, fixture: &Fixture, sha: &str) {
+    assert_eq!(
+        backend.current_branch(fixture.wt()).as_deref(),
+        Some("main"),
+        "{name} branch"
+    );
+    assert_eq!(backend.head(fixture.wt()), "main", "{name} head");
+    assert_eq!(
+        backend.head_sha(fixture.wt()).as_deref(),
+        Some(sha),
+        "{name} sha"
+    );
+    assert_eq!(
+        backend.head_time_ms(fixture.wt()),
+        Some(1_704_164_645_000),
+        "{name} time"
+    );
+}
+
+fn assert_clean_tree(name: &str, backend: &Git, fixture: &Fixture) {
+    assert!(!backend.is_dirty(fixture.wt()), "{name} dirty");
+    assert_eq!(
+        backend.changed_files(fixture.wt(), CHANGED_MAX),
+        Vec::<String>::new(),
+        "{name} changed"
+    );
+    assert!(!backend.has_unpushed(fixture.wt()), "{name} unpushed");
+    assert!(!backend.has_stash(fixture.wt(), &[]), "{name} stash");
+}
+
+fn assert_in_sync(name: &str, backend: &Git, fixture: &Fixture, sha: &str) {
+    assert_eq!(
+        backend.commits_past(fixture.wt(), "origin/main"),
+        Some(0),
+        "{name} past"
+    );
+    assert_eq!(
+        backend
+            .merge_base(fixture.wt(), "HEAD", "origin/main")
+            .as_deref(),
+        Some(sha),
+        "{name} base"
+    );
+}
+
 #[test]
 fn clean_clone_on_main() -> io::Result<()> {
     let fixture = Fixture::new()?;
     let sha = fixture.sha()?;
 
     for (name, backend) in backends() {
-        assert_eq!(
-            backend.current_branch(fixture.wt()).as_deref(),
-            Some("main"),
-            "{name} branch"
-        );
-        assert_eq!(backend.head(fixture.wt()), "main", "{name} head");
-        assert_eq!(
-            backend.head_sha(fixture.wt()).as_deref(),
-            Some(sha.as_str()),
-            "{name} sha"
-        );
-        assert_eq!(
-            backend.head_time_ms(fixture.wt()),
-            Some(1_704_164_645_000),
-            "{name} time"
-        );
-        assert!(!backend.is_dirty(fixture.wt()), "{name} dirty");
-        assert_eq!(
-            backend.changed_files(fixture.wt(), CHANGED_MAX),
-            Vec::<String>::new(),
-            "{name} changed"
-        );
-        assert!(!backend.has_unpushed(fixture.wt()), "{name} unpushed");
-        assert!(!backend.has_stash(fixture.wt(), &[]), "{name} stash");
-        assert_eq!(
-            backend.commits_past(fixture.wt(), "origin/main"),
-            Some(0),
-            "{name} past"
-        );
-        assert_eq!(
-            backend
-                .merge_base(fixture.wt(), "HEAD", "origin/main")
-                .as_deref(),
-            Some(sha.as_str()),
-            "{name} base"
-        );
+        assert_head(name, &backend, &fixture, &sha);
+        assert_clean_tree(name, &backend, &fixture);
+        assert_in_sync(name, &backend, &fixture, &sha);
     }
 
     Ok(())

@@ -1,6 +1,7 @@
 //! Tests of the daemon shell, kept in their own file so `daemon.rs` stays under its line ceiling.
 
 use super::*;
+use bytes::Bytes;
 use http_body_util::Full;
 use std::os::unix::fs::MetadataExt as _;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};

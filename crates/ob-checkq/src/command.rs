@@ -98,15 +98,26 @@ impl Scan {
 
     /// Characters that never split: inside quotes, a substitution, `[[ ]]` or a comment. False when `ch` is not one of them.
     fn nested(&mut self, ch: char, prev: Option<char>, next: Option<char>) -> bool {
-        if self.mode == Mode::Comment {
-            if ch == '\n' {
-                self.split();
-                self.mode = Mode::Code;
-            }
+        self.nested_comment(ch)
+            || self.nested_quoted(ch)
+            || self.nested_substitution(ch, prev)
+            || self.nested_test(ch, prev, next)
+    }
 
-            return true;
+    fn nested_comment(&mut self, ch: char) -> bool {
+        if self.mode != Mode::Comment {
+            return false;
         }
 
+        if ch == '\n' {
+            self.split();
+            self.mode = Mode::Code;
+        }
+
+        true
+    }
+
+    fn nested_quoted(&mut self, ch: char) -> bool {
         if self.mode == Mode::Single {
             self.add(ch);
 
@@ -133,6 +144,10 @@ impl Scan {
             return true;
         }
 
+        false
+    }
+
+    fn nested_substitution(&mut self, ch: char, prev: Option<char>) -> bool {
         if ch == '`' {
             self.add(ch);
             self.in_backticks = !self.in_backticks;
@@ -162,6 +177,10 @@ impl Scan {
             return true;
         }
 
+        false
+    }
+
+    fn nested_test(&mut self, ch: char, prev: Option<char>, next: Option<char>) -> bool {
         if ch == '[' && next == Some('[') && starts_word(prev) {
             self.add(ch);
             self.in_test = true;

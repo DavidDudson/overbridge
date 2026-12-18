@@ -350,28 +350,10 @@ fn render_file(
     let mut quiet: OrdMap<Noise, usize> = OrdMap::default();
 
     for handle in &file.hunks {
-        if handle
-            .parts
-            .iter()
-            .any(|pred| matches!(pred, Part::Change(ch) if is_signal(ch)))
-        {
+        if has_signal(handle) {
             body.extend(render_hunk(pred, handle, context));
         } else {
-            for kind in handle
-                .parts
-                .iter()
-                .filter_map(|pred| {
-                    if let Part::Change(ch) = pred {
-                        Some(ch)
-                    } else {
-                        None
-                    }
-                })
-                .filter(|ch| !ch.silent)
-                .filter_map(|ch| ch.noise)
-            {
-                quiet.bump(kind);
-            }
+            note_quiet(&mut quiet, handle);
         }
     }
 
@@ -495,6 +477,50 @@ pub fn side_rows(
     Ok(side_rows_in(patterns()?, file, max_whole, context))
 }
 
+/// The rows of a file that shows nothing line by line, when it is one.
+fn hidden_file_rows(file: &AnalyzedFile, cs: &[&Change]) -> Option<Vec<SideRow>> {
+    if let Some(kind) = file.noise {
+        return Some(vec![SideRow::Note(format!(
+            "{kind}{} (hidden)",
+            file.same_as
+                .as_ref()
+                .map_or_else(String::new, |state| format!(" of {state}"))
+        ))]);
+    }
+
+    if !show_file(file) {
+        return Some(if cs.iter().all(|ch| ch.silent) {
+            Vec::new()
+        } else {
+            vec![SideRow::Note(format!(
+                "{} (hidden)",
+                tally(&count_kinds(cs.iter().copied()))
+            ))]
+        });
+    }
+
+    if file.binary {
+        return Some(vec![SideRow::Note("binary file differs".to_owned())]);
+    }
+
+    None
+}
+
+/// One line of a new or deleted file, down the right or the left side.
+fn whole_side_row(added: bool, text: &str) -> SideRow {
+    if added {
+        SideRow::Pair {
+            left: None,
+            right: Some(side(text, true)),
+        }
+    } else {
+        SideRow::Pair {
+            left: Some(side(text, true)),
+            right: None,
+        }
+    }
+}
+
 /// A new or deleted file as rows: its outline down one side, and how much of it was left out.
 fn whole_file_side_rows(
     pred: &Patterns,
@@ -516,19 +542,7 @@ fn whole_file_side_rows(
     let shown = outline(pred, &lines, lexer::lang_of(&file.path), max_whole);
     let mut rows: Vec<SideRow> = shown
         .iter()
-        .map(|ticket| {
-            if added {
-                SideRow::Pair {
-                    left: None,
-                    right: Some(side(ticket, true)),
-                }
-            } else {
-                SideRow::Pair {
-                    left: Some(side(ticket, true)),
-                    right: None,
-                }
-            }
-        })
+        .map(|ticket| whole_side_row(added, ticket))
         .collect();
 
     if lines.len() > shown.len() {
@@ -541,7 +555,35 @@ fn whole_file_side_rows(
     rows
 }
 
-/// The rows of one hunk with signal: its header, then each part.
+fn change_of(part: &Part) -> Option<&Change> {
+    if let Part::Change(ch) = part {
+        Some(ch)
+    } else {
+        None
+    }
+}
+
+/// The rows of one change block: a note for noise, else its lines side by side.
+fn change_rows(pred: &Patterns, ch: &Change) -> Vec<SideRow> {
+    if let Some(kind) = ch.noise {
+        return vec![SideRow::Note(marker(pred, ch, kind))];
+    }
+
+    let mut rows: Vec<SideRow> = (0..ch.removed.len().max(ch.added.len()))
+        .map(|key| SideRow::Pair {
+            left: ch.removed.get(key).map(|ticket| side(ticket, true)),
+            right: ch.added.get(key).map(|ticket| side(ticket, true)),
+        })
+        .collect();
+
+    if ch.layout > 0 {
+        rows.push(SideRow::Note(format!("\u{22ef} {}", reflowed(ch.layout))));
+    }
+
+    rows
+}
+
+/// The rows of a hunk that has signal: its header, then its parts.
 fn hunk_side_rows(pred: &Patterns, handle: &AnalyzedHunk, context: usize) -> Vec<SideRow> {
     let mut rows = vec![SideRow::Note(handle.header.clone())];
     let total = handle.parts.len();
@@ -559,27 +601,32 @@ fn hunk_side_rows(pred: &Patterns, handle: &AnalyzedHunk, context: usize) -> Vec
                 );
             }
             Part::Change(ch) if ch.silent => {}
-            Part::Change(ch) => {
-                if let Some(kind) = ch.noise {
-                    rows.push(SideRow::Note(marker(pred, ch, kind)));
-                    continue;
-                }
-
-                for key in 0..ch.removed.len().max(ch.added.len()) {
-                    rows.push(SideRow::Pair {
-                        left: ch.removed.get(key).map(|ticket| side(ticket, true)),
-                        right: ch.added.get(key).map(|ticket| side(ticket, true)),
-                    });
-                }
-
-                if ch.layout > 0 {
-                    rows.push(SideRow::Note(format!("\u{22ef} {}", reflowed(ch.layout))));
-                }
-            }
+            Part::Change(ch) => rows.extend(change_rows(pred, ch)),
         }
     }
 
     rows
+}
+
+/// Whether a hunk has a change worth reading.
+fn has_signal(handle: &AnalyzedHunk) -> bool {
+    handle
+        .parts
+        .iter()
+        .any(|part| matches!(part, Part::Change(ch) if is_signal(ch)))
+}
+
+/// Counts the kinds of noise in a hunk that has no signal.
+fn note_quiet(quiet: &mut OrdMap<Noise, usize>, handle: &AnalyzedHunk) {
+    for kind in handle
+        .parts
+        .iter()
+        .filter_map(change_of)
+        .filter(|ch| !ch.silent)
+        .filter_map(|ch| ch.noise)
+    {
+        quiet.bump(kind);
+    }
 }
 
 fn side_rows_in(
@@ -590,28 +637,8 @@ fn side_rows_in(
 ) -> Vec<SideRow> {
     let cs: Vec<&Change> = changes(file).collect();
 
-    if let Some(kind) = file.noise {
-        return vec![SideRow::Note(format!(
-            "{kind}{} (hidden)",
-            file.same_as
-                .as_ref()
-                .map_or_else(String::new, |state| format!(" of {state}"))
-        ))];
-    }
-
-    if !show_file(file) {
-        return if cs.iter().all(|ch| ch.silent) {
-            Vec::new()
-        } else {
-            vec![SideRow::Note(format!(
-                "{} (hidden)",
-                tally(&count_kinds(cs.iter().copied()))
-            ))]
-        };
-    }
-
-    if file.binary {
-        return vec![SideRow::Note("binary file differs".to_owned())];
+    if let Some(rows) = hidden_file_rows(file, &cs) {
+        return rows;
     }
 
     if matches!(file.status, FileStatus::Added | FileStatus::Deleted) {
@@ -621,29 +648,11 @@ fn side_rows_in(
     let mut quiet: OrdMap<Noise, usize> = OrdMap::default();
 
     for handle in &file.hunks {
-        if !handle
-            .parts
-            .iter()
-            .any(|pred| matches!(pred, Part::Change(ch) if is_signal(ch)))
-        {
-            for kind in handle
-                .parts
-                .iter()
-                .filter_map(|pred| {
-                    if let Part::Change(ch) = pred {
-                        Some(ch)
-                    } else {
-                        None
-                    }
-                })
-                .filter(|ch| !ch.silent)
-                .filter_map(|ch| ch.noise)
-            {
-                quiet.bump(kind);
-            }
-            continue;
+        if has_signal(handle) {
+            rows.extend(hunk_side_rows(pred, handle, context));
+        } else {
+            note_quiet(&mut quiet, handle);
         }
-        rows.extend(hunk_side_rows(pred, handle, context));
     }
 
     if quiet.len() > 0 {

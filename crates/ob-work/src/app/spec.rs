@@ -65,6 +65,25 @@ pub(crate) fn specs_of(config: &Json) -> Option<Vec<Spec>> {
     apps.iter().map(spec_of).collect()
 }
 
+/// A readiness probe, or None for a kind this port leaves to TypeScript.
+fn ready_of(rec: &Value) -> Option<Ready> {
+    Some(match rec.get("kind")?.as_str()? {
+        "http" => {
+            let url = rec.get("url")?.as_str()?;
+
+            if !url.starts_with("http://") {
+                return None;
+            }
+            Ready::Http(url.to_owned())
+        }
+        "tcp" => Ready::Tcp(match rec.get("port") {
+            None | Some(Value::Null) => None,
+            Some(part) => Some(u16::try_from(part.as_u64()?).ok()?),
+        }),
+        _ => return None,
+    })
+}
+
 pub(crate) fn spec_of(app: &Value) -> Option<Spec> {
     if app.get("when")?.as_str()? != "always" {
         return None;
@@ -78,21 +97,7 @@ pub(crate) fn spec_of(app: &Value) -> Option<Spec> {
         .collect::<Option<Vec<_>>>()?;
     let ready = match app.get("ready") {
         None | Some(Value::Null) => None,
-        Some(rec) => Some(match rec.get("kind")?.as_str()? {
-            "http" => {
-                let url = rec.get("url")?.as_str()?;
-
-                if !url.starts_with("http://") {
-                    return None;
-                }
-                Ready::Http(url.to_owned())
-            }
-            "tcp" => Ready::Tcp(match rec.get("port") {
-                None | Some(Value::Null) => None,
-                Some(part) => Some(u16::try_from(part.as_u64()?).ok()?),
-            }),
-            _ => return None,
-        }),
+        Some(rec) => Some(ready_of(rec)?),
     };
 
     Some(Spec {

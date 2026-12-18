@@ -513,10 +513,24 @@ pub fn show(env: &Env, git: &dyn Git) -> Option<String> {
     } else {
         load_queues(env, git, &names)?
     };
-    // by row, not by key: two rows can share one (the same item on two boards) and differ in label or kind
+    let classes = best_classes(&rows, &queues)?;
+    let ranked = rank(&rows, &|result| {
+        classes.get(&std::ptr::from_ref(result)).cloned().flatten()
+    });
+
+    Some(render_ranked(&ranked, &notes))
+}
+
+/// The best class of each row over its repos' queues, by row address.
+///
+/// By row, not by key: two rows can share one (the same item on two boards) and differ in label or kind.
+fn best_classes(
+    rows: &[Row],
+    queues: &HashMap<String, Value>,
+) -> Option<HashMap<*const Row, Option<Class>>> {
     let mut classes: HashMap<*const Row, Option<Class>> = HashMap::new();
 
-    for row in &rows {
+    for row in rows {
         let mut found: Vec<Class> = Vec::new();
 
         for repo in row.repos() {
@@ -528,17 +542,18 @@ pub fn show(env: &Env, git: &dyn Git) -> Option<String> {
         classes.insert(row, found.into_iter().min_by_key(|ch| ch.rank));
     }
 
-    let ranked = rank(&rows, &|result| {
-        classes.get(&std::ptr::from_ref(result)).cloned().flatten()
-    });
+    Some(classes)
+}
 
+/// The tab-separated lines of the ranked rows, then the cache's notes.
+fn render_ranked(ranked: &[Ranked], notes: &[String]) -> String {
     let mut out = String::new();
 
     if ranked.is_empty() {
         out.push_str("nothing assigned to you\n");
     }
 
-    for result in &ranked {
+    for result in ranked {
         let status = if result.ready {
             "ready"
         } else {
@@ -556,13 +571,13 @@ pub fn show(env: &Env, git: &dyn Git) -> Option<String> {
         out.push('\n');
     }
 
-    for count in &notes {
+    for count in notes {
         out.push_str("note: ");
         out.push_str(count);
         out.push('\n');
     }
 
-    Some(out)
+    out
 }
 
 #[cfg(test)]

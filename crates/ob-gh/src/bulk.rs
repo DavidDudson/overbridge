@@ -481,96 +481,110 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         self.shared.gate.hold(self.shared.policy.low_remaining)
     }
 
-    /// Read `numbers` of `repo`. A held answer is served as it is; the rest is read in one query.
-    pub async fn read(&self, repo: &str, numbers: &[u64], read_options: &ReadOptions) -> BulkReply {
-        let mut uniq: Vec<u64> = Vec::with_capacity(numbers.len());
-        for number in numbers {
-            if !uniq.contains(number) {
-                uniq.push(*number);
+    /// Sort each number into served now, to read, or to refresh behind the reply.
+    fn sort_numbers(&self, uniq: Vec<u64>, request: &ReadRequest<'_>) -> Sorted {
+        let mut sorted = Sorted::default();
+        let mut state = self.lock();
+        for number in uniq {
+            let current = state
+                .held
+                .get(&(request.repo.to_owned(), number))
+                .map(|entry| entry.held.clone());
+            match self.sort_one(current.as_ref(), request, number) {
+                Disposition::Skip => {}
+                Disposition::Wait => sorted.wait.push(number),
+                Disposition::Fallback(read) => {
+                    sorted.items.insert(number, read);
+                    state.counters.stale += 1;
+                }
+                Disposition::Hit(read) => {
+                    sorted.items.insert(number, read);
+                    state.counters.hits += 1;
+                }
+                Disposition::Stale(read) => {
+                    sorted.items.insert(number, read);
+                    state.counters.stale += 1;
+                    sorted.background.push(number);
+                }
             }
         }
+        state.counters.misses += sorted.wait.len() as u64;
+        sorted
+    }
+
+    fn sort_one(
+        &self,
+        current: Option<&Held>,
+        request: &ReadRequest<'_>,
+        number: u64,
+    ) -> Disposition {
+        let options = request.options;
+        let verdict = self.usable(current, options, number, request.hold.is_some());
+        let read_of = |held: &Held, source| ItemRead {
+            item: held.item.clone(),
+            age_ms: self.now().saturating_sub(held.at),
+            source,
+        };
+        match (verdict, current) {
+            (Verdict::Miss, Some(held))
+                if request.hold.is_some()
+                    && held
+                        .item
+                        .as_ref()
+                        .is_none_or(|item| item.answers(options.body || options.links)) =>
+            {
+                // held back: whatever is held beats an error
+                Disposition::Fallback(read_of(held, Source::Stale))
+            }
+            // paused: nothing is read, and the reply says why
+            (Verdict::Miss, _) if request.hold.is_some_and(|held| held.hard) => Disposition::Skip,
+            (Verdict::Miss, _) => Disposition::Wait,
+            (Verdict::Hit, Some(held)) => Disposition::Hit(read_of(held, Source::Cache)),
+            (_, Some(held)) => Disposition::Stale(read_of(held, Source::Stale)),
+            (_, None) => Disposition::Skip,
+        }
+    }
+
+    /// Add what a live read just stored for `wait`.
+    fn add_live(&self, repo: &str, wait: &[u64], items: &mut BTreeMap<u64, ItemRead>) {
+        let state = self.lock();
+        for number in wait {
+            if let Some(entry) = state.held.get(&(repo.to_owned(), *number)) {
+                items.insert(
+                    *number,
+                    ItemRead {
+                        item: entry.held.item.clone(),
+                        age_ms: self.now().saturating_sub(entry.held.at),
+                        source: Source::Live,
+                    },
+                );
+            }
+        }
+    }
+
+    /// Read `numbers` of `repo`. A held answer is served as it is; the rest is read in one query.
+    pub async fn read(&self, repo: &str, numbers: &[u64], read_options: &ReadOptions) -> BulkReply {
         let hold = if read_options.fresh {
             None
         } else {
             self.hold()
         };
-        let mut items = BTreeMap::new();
-        let mut wait = Vec::new();
-        let mut background = Vec::new();
-        {
-            let mut state = self.lock();
-            for number in uniq {
-                let current = state
-                    .held
-                    .get(&(repo.to_owned(), number))
-                    .map(|entry| entry.held.clone());
-                let verdict = self.usable(current.as_ref(), read_options, number, hold.is_some());
-                let serves = current.as_ref().is_some_and(|held| {
-                    held.item
-                        .as_ref()
-                        .is_none_or(|item| item.answers(read_options.body || read_options.links))
-                });
-                match (verdict, &current) {
-                    (Verdict::Miss, Some(current_held)) if hold.is_some() && serves => {
-                        // held back: whatever is held beats an error
-                        items.insert(
-                            number,
-                            ItemRead {
-                                item: current_held.item.clone(),
-                                age_ms: self.now().saturating_sub(current_held.at),
-                                source: Source::Stale,
-                            },
-                        );
-                        state.counters.stale += 1;
-                    }
-                    (Verdict::Miss, _) if hold.as_ref().is_some_and(|held| held.hard) => {
-                        // paused: nothing is read, and the reply says why
-                    }
-                    (Verdict::Miss, _) => wait.push(number),
-                    (value, Some(current_held)) => {
-                        let source = if value == Verdict::Hit {
-                            Source::Cache
-                        } else {
-                            Source::Stale
-                        };
-                        items.insert(
-                            number,
-                            ItemRead {
-                                item: current_held.item.clone(),
-                                age_ms: self.now().saturating_sub(current_held.at),
-                                source,
-                            },
-                        );
-                        if value == Verdict::Hit {
-                            state.counters.hits += 1;
-                        } else {
-                            state.counters.stale += 1;
-                            background.push(number);
-                        }
-                    }
-                    (_, None) => {}
-                }
-            }
-            state.counters.misses += wait.len() as u64;
-        }
+        let request = ReadRequest {
+            repo,
+            options: read_options,
+            hold: hold.as_ref(),
+        };
+        let Sorted {
+            mut items,
+            wait,
+            background,
+        } = self.sort_numbers(unique(numbers), &request);
         let mut error = hold.as_ref().map(|held| held.reason.clone());
         if !wait.is_empty() {
             if let Err(err) = self.fetch_items(repo, &wait, read_options.fresh).await {
                 error = Some(err);
             }
-            let state = self.lock();
-            for number in &wait {
-                if let Some(entry) = state.held.get(&(repo.to_owned(), *number)) {
-                    items.insert(
-                        *number,
-                        ItemRead {
-                            item: entry.held.item.clone(),
-                            age_ms: self.now().saturating_sub(entry.held.at),
-                            source: Source::Live,
-                        },
-                    );
-                }
-            }
+            self.add_live(repo, &wait, &mut items);
         }
         if !background.is_empty() && hold.is_none() {
             let (this, repo) = (self.clone(), repo.to_owned());
@@ -741,6 +755,40 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         }
         Ok(parsed)
     }
+}
+
+/// What one `read` asks: the repo, the options, and any rate-limit hold.
+struct ReadRequest<'a> {
+    repo: &'a str,
+    options: &'a ReadOptions,
+    hold: Option<&'a Hold>,
+}
+
+/// What `read` found for each number.
+#[derive(Default)]
+struct Sorted {
+    items: BTreeMap<u64, ItemRead>,
+    wait: Vec<u64>,
+    background: Vec<u64>,
+}
+
+/// What `read` does with one number.
+enum Disposition {
+    Skip,
+    Wait,
+    Fallback(ItemRead),
+    Hit(ItemRead),
+    Stale(ItemRead),
+}
+
+fn unique(numbers: &[u64]) -> Vec<u64> {
+    let mut uniq: Vec<u64> = Vec::with_capacity(numbers.len());
+    for number in numbers {
+        if !uniq.contains(number) {
+            uniq.push(*number);
+        }
+    }
+    uniq
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

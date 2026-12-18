@@ -45,6 +45,8 @@ use crate::queue::{self, Clock, Open, SystemClock, SystemHost, WaitConfig, wait_
 use crate::record::{self, ClaimContext, Class, Ended, Run, redact_command, workspace_class};
 use session::queued;
 
+use crate::flow_view::outcome_lines;
+
 /// How a native check ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Exit {
@@ -63,8 +65,6 @@ const CAPTURE_ENV: &str = "OVERBRIDGE_CHECK_CAPTURE";
 const HOLD_ENV: &str = "OVERBRIDGE_CHECK_HOLD";
 /// The exit code of a check that never got its turn.
 const GAVE_UP: i32 = 75;
-/// `DEFAULT_TAIL` of `src/check-output.ts`.
-const DEFAULT_TAIL: usize = 40;
 /// How long a `git` call that stamps a tree may run.
 const GIT_TIMEOUT_MS: u64 = 10_000;
 /// How long a `git` call that reads the repo may run (`DEFAULT_TIMEOUT_SECONDS.git`).
@@ -177,52 +177,6 @@ fn is_heavy(argv: &[String]) -> bool {
 
         HEAVY_PROGRAMS.contains(&inv.program.as_str()) && !is_light(&inv.program, &inv.args)
     })
-}
-
-fn is_js_space(ch: char) -> bool {
-    ch == '\u{feff}' || (ch.is_whitespace() && ch != '\u{85}')
-}
-
-/// `renderOutput` of `src/check-output.ts`: what to print of a finished run's output.
-fn render_output(
-    output: &str,
-    exit: i32,
-    quiet: bool,
-    tail: Option<usize>,
-    grep: Option<&regress::Regex>,
-) -> String {
-    if exit == 0 && quiet {
-        return String::new();
-    }
-
-    let text = output.replace("\r\n", "\n").replace('\r', "\n");
-    let lines: Vec<&str> = text.trim_end_matches(is_js_space).split('\n').collect();
-    let kept: Vec<&str> = match grep {
-        Some(re) => lines
-            .into_iter()
-            .filter(|lhs_line| re.find(lhs_line).is_some())
-            .collect(),
-        None => lines,
-    };
-    let count = tail.or_else(|| quiet.then_some(DEFAULT_TAIL));
-    let cut: &[&str] = match count {
-        Some(count) => kept
-            .get(kept.len().saturating_sub(count)..)
-            .unwrap_or_default(),
-        None => &kept,
-    };
-    let dropped = kept.len() - cut.len();
-    let mut shown: Vec<String> = Vec::new();
-
-    if dropped > 0 {
-        shown.push(format!(
-            "... {dropped} earlier lines not shown (--tail {})",
-            count.unwrap_or(0)
-        ));
-    }
-    shown.extend(cut.iter().map(|lhs_line| (*lhs_line).to_owned()));
-
-    shown.join("\n")
 }
 
 /// The variables of `checkEnv` in `src/check-queue.ts`: each tool capped at `threads` workers and one nx cache per repo.
@@ -1095,12 +1049,7 @@ fn finish(
         .and_then(|idx| idx.get(command.as_str()))
         .map(|guard| strings(Some(guard)));
     let reads_ref = reads_a_ref(command);
-    let ref_reuse = reads_ref
-        && inputs.is_none()
-        && config
-            .pointer("/checkQueue/reuseRefChecks")
-            .and_then(Value::as_bool)
-            .unwrap_or(true);
+    let ref_reuse = reads_ref && inputs.is_none() && ref_reuse_configured(config);
     let stamper = Stamper {
         worktree: &plan.target.dir,
         cwd: &plan.inv.cwd,
@@ -1108,23 +1057,9 @@ fn finish(
         inputs,
         ref_reuse,
     };
-    let stamp = if parsed.force || (reads_ref && !ref_reuse) {
-        None
-    } else {
-        stamper.current()
-    };
-
-    if stamper.inputs.is_some() && !parsed.force && stamp.is_none() && !reads_ref {
-        log(&format!(
-            "overbridge check: check-inputs for this command matched no readable file (or git ls-files failed), so it runs without reuse: {command}"
-        ));
-    }
+    let stamp = run_stamp(parsed, &stamper, reads_ref, log);
     let pass_dir = js_relative(&plan.target.dir, &plan.inv.cwd);
-    let scope = if stamper.inputs.is_some() {
-        ReplayScope::Inputs
-    } else {
-        ReplayScope::Tree
-    };
+    let scope = replay_scope(&stamper);
     let since = if parsed.fresh { f64::INFINITY } else { 0.0 };
 
     let content = Content {
@@ -1137,9 +1072,7 @@ fn finish(
         return Ok(code);
     }
     let view = has_view(parsed);
-    let piped = set(vars, CAPTURE_ENV)
-        || (!std::io::stdout().is_terminal() && !std::io::stderr().is_terminal());
-    let reuse = stamp.is_some() && piped;
+    let reuse = stamp.is_some() && output_is_piped(vars);
     let ctx = Ctx {
         meta: &meta,
         plan,
@@ -1161,19 +1094,10 @@ fn finish(
     }
 
     if view {
-        let grep = parsed
-            .grep
-            .as_deref()
-            .and_then(|guard| args::compile_grep(guard).ok());
-        let tail = parsed.tail.and_then(|tick| usize::try_from(tick).ok());
-        let shown = render_output(&outcome.output, code, parsed.quiet, tail, grep.as_ref());
+        let elapsed_ms = system_clock_ms() - started;
 
-        if !shown.is_empty() {
-            log(&shown);
-        }
-        if code == 0 && parsed.quiet {
-            let seconds = (system_clock_ms() - started + 500).div_euclid(1_000);
-            log(&format!("overbridge check passed in {seconds}s: {command}"));
+        for line in outcome_lines(parsed, &outcome.output, code, elapsed_ms, command) {
+            log(&line);
         }
     }
     if code != 0 {
@@ -1186,6 +1110,50 @@ fn finish(
     Ok(code)
 }
 
+/// Whether the config lets a check that reads refs reuse a pass (on unless configured off).
+fn ref_reuse_configured(config: &Value) -> bool {
+    config
+        .pointer("/checkQueue/reuseRefChecks")
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
+}
+
+/// The stamp to reuse a pass by, or `None` when this run may not reuse one.
+fn run_stamp(
+    parsed: &Parsed,
+    stamper: &Stamper<'_>,
+    reads_ref: bool,
+    log: &mut dyn FnMut(&str),
+) -> Option<String> {
+    let stamp = if parsed.force || (reads_ref && !stamper.ref_reuse) {
+        None
+    } else {
+        stamper.current()
+    };
+
+    if stamper.inputs.is_some() && !parsed.force && stamp.is_none() && !reads_ref {
+        log(&format!(
+            "overbridge check: check-inputs for this command matched no readable file (or git ls-files failed), so it runs without reuse: {}",
+            stamper.command
+        ));
+    }
+
+    stamp
+}
+
+fn replay_scope(stamper: &Stamper<'_>) -> ReplayScope {
+    if stamper.inputs.is_some() {
+        ReplayScope::Inputs
+    } else {
+        ReplayScope::Tree
+    }
+}
+
+/// Whether the output is captured by a caller or neither stream is a terminal.
+fn output_is_piped(vars: &dyn Fn(&str) -> Option<String>) -> bool {
+    set(vars, CAPTURE_ENV) || (!std::io::stdout().is_terminal() && !std::io::stderr().is_terminal())
+}
+
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
@@ -1195,63 +1163,6 @@ mod tests {
 
     fn words(text: &str) -> Vec<String> {
         text.split_whitespace().map(str::to_owned).collect()
-    }
-
-    #[rstest]
-    #[case("a\nb\n", 0, false, None, None, "a\nb")]
-    #[case("a\nb\n", 0, true, None, None, "")]
-    #[case("a\r\nb\rc\n\n", 1, false, None, None, "a\nb\nc")]
-    #[case(
-        "1\n2\n3\n4\n",
-        1,
-        false,
-        Some(2),
-        None,
-        "... 2 earlier lines not shown (--tail 2)\n3\n4"
-    )]
-    #[case(
-        "keep 1\ndrop\nkeep 2\n",
-        1,
-        false,
-        None,
-        Some("keep"),
-        "keep 1\nkeep 2"
-    )]
-    #[case(
-        "keep 1\ndrop\nkeep 2\n",
-        1,
-        false,
-        Some(1),
-        Some("keep"),
-        "... 1 earlier lines not shown (--tail 1)\nkeep 2"
-    )]
-    #[case("", 1, false, None, None, "")]
-    fn renders_output(
-        #[case] output: &str,
-        #[case] exit: i32,
-        #[case] quiet: bool,
-        #[case] tail: Option<usize>,
-        #[case] grep: Option<&str>,
-        #[case] want: &str,
-    ) {
-        let re = grep.map(|guard| args::compile_grep(guard).unwrap());
-
-        assert_eq!(render_output(output, exit, quiet, tail, re.as_ref()), want);
-    }
-
-    #[test]
-    fn a_failing_quiet_run_shows_the_last_forty_lines() {
-        let output = (1..=50)
-            .map(|idx| format!("line {idx}\n"))
-            .collect::<Vec<_>>()
-            .concat();
-        let shown = render_output(&output, 1, true, None, None);
-
-        assert_eq!(
-            shown.lines().next(),
-            Some("... 10 earlier lines not shown (--tail 40)")
-        );
-        assert_eq!(shown.lines().last(), Some("line 50"));
     }
 
     #[rstest]

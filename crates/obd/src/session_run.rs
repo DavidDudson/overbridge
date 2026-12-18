@@ -18,7 +18,7 @@ use ob_pty::supervise::{
     Launcher, RelaunchRequest, clear_launcher, now_ms, relaunch_extra, take_relaunch_request,
     write_launcher,
 };
-use ob_pty::{Event, ExitInfo, Host, NativePty, PtyError, Signal};
+use ob_pty::{Event, ExitInfo, Host, NativePty, PtyError, Session, Signal};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
@@ -152,9 +152,85 @@ fn request_pending(meta: &Path, ws: &str) -> bool {
     fresh
 }
 
+/// What a restart needs: the agent's extra arguments, the streak it carries and how long to wait first.
+struct Restart {
+    extra: Vec<String>,
+    streak: u32,
+    delay: Duration,
+}
+
+/// Where a restart ended: the streak it carries and when the agent last started.
+struct Restarted {
+    streak: u32,
+    started: Instant,
+}
+
+/// End the agent the way the TS supervisor's handler did: terminate, and kill what is left after a grace.
+fn answer_relaunch(session: &Session, asked: &mut Option<Instant>) {
+    match *asked {
+        None => {
+            drop(session.signal(Signal::Term));
+            *asked = Some(Instant::now());
+        }
+        Some(at) if at.elapsed() >= RELAUNCH_KILL => {
+            drop(session.signal(Signal::Kill));
+        }
+        Some(_) => {}
+    }
+}
+
+/// Wait until the agent exits, ending it when a relaunch is requested.
+async fn wait_for_exit(session: &Session, sup: &Supervise) {
+    let mut asked: Option<Instant> = None;
+    while session.running() {
+        tokio::time::sleep(POLL).await;
+        if request_pending(&sup.meta, &sup.ws) {
+            answer_relaunch(session, &mut asked);
+        }
+    }
+}
+
+/// Record the agent's pid so `overbridge stop` and `relaunch` can find it.
+fn record_launcher(sup: &Supervise, id: &str, child: u32) {
+    if let Err(err) = write_launcher(&sup.meta, &sup.ws, Launcher { pid: child, child }) {
+        tracing::warn!(session = %id, error = %err, "could not record the launcher; stop and relaunch cannot find the agent");
+    }
+}
+
+/// Start the agent again, retrying until a start succeeds. `None` when another session already holds the id.
+async fn respawn(
+    handle: &SessionHandle,
+    body: &SpawnBody,
+    sup: &Supervise,
+    mut restart: Restart,
+) -> Option<Restarted> {
+    let id = &body.id;
+    loop {
+        tokio::time::sleep(restart.delay).await;
+        let started = Instant::now();
+        let mut spec = body.spec();
+        spec.argv = sup.argv(&restart.extra);
+        match handle.host.spawn(id, &spec, body.size()) {
+            Ok(_) => {
+                return Some(Restarted {
+                    streak: restart.streak,
+                    started,
+                });
+            }
+            Err(PtyError::Exists(_)) => return None,
+            Err(err) => {
+                let failed = restart_after(started.elapsed(), restart.streak);
+                restart.streak = failed.streak;
+                restart.delay = failed.delay.max(SPAWN_RETRY);
+                restart.extra.clone_from(&sup.extra);
+                tracing::warn!(session = %id, error = %err, "the agent did not start; trying again");
+            }
+        }
+    }
+}
+
 async fn supervise(handle: SessionHandle, body: SpawnBody, sup: Supervise) {
     let id = body.id.clone();
-    let first = sup.extra.clone();
     let mut streak = 0_u32;
     let mut started = Instant::now();
 
@@ -163,26 +239,8 @@ async fn supervise(handle: SessionHandle, body: SpawnBody, sup: Supervise) {
             break;
         };
         let child = session.pid().unwrap_or(0);
-        if let Err(err) = write_launcher(&sup.meta, &sup.ws, Launcher { pid: child, child }) {
-            tracing::warn!(session = %id, error = %err, "could not record the launcher; stop and relaunch cannot find the agent");
-        }
-        let mut asked: Option<Instant> = None;
-        while session.running() {
-            tokio::time::sleep(POLL).await;
-            // a relaunch request ends the agent the way the TS supervisor's handler did: terminate, and kill what is left after a grace
-            if request_pending(&sup.meta, &sup.ws) {
-                match asked {
-                    None => {
-                        drop(session.signal(Signal::Term));
-                        asked = Some(Instant::now());
-                    }
-                    Some(at) if at.elapsed() >= RELAUNCH_KILL => {
-                        drop(session.signal(Signal::Kill));
-                    }
-                    Some(_) => {}
-                }
-            }
-        }
+        record_launcher(&sup, &id, child);
+        wait_for_exit(&session, &sup).await;
         clear_launcher(&sup.meta, &sup.ws, child);
 
         let facts = ExitFacts {
@@ -193,33 +251,25 @@ async fn supervise(handle: SessionHandle, body: SpawnBody, sup: Supervise) {
         };
         let request = take_relaunch_request(&sup.meta, &sup.ws, now_ms());
         let Next::Start {
-            mut extra,
+            extra,
             streak: next_streak,
-            mut delay,
-        } = next_step(request.as_ref(), &facts, &first, true)
+            delay,
+        } = next_step(request.as_ref(), &facts, &sup.extra, true)
         else {
             break;
         };
-        streak = next_streak;
         tracing::info!(session = %id, delay_ms = delay.as_millis(), "starting the agent again");
 
-        loop {
-            tokio::time::sleep(delay).await;
-            started = Instant::now();
-            let mut spec = body.spec();
-            spec.argv = sup.argv(&extra);
-            match handle.host.spawn(&id, &spec, body.size()) {
-                Ok(_) => break,
-                Err(PtyError::Exists(_)) => return finish(&handle, &id),
-                Err(err) => {
-                    let failed = restart_after(started.elapsed(), streak);
-                    streak = failed.streak;
-                    delay = failed.delay.max(SPAWN_RETRY);
-                    extra = first.clone();
-                    tracing::warn!(session = %id, error = %err, "the agent did not start; trying again");
-                }
-            }
-        }
+        let restart = Restart {
+            extra,
+            streak: next_streak,
+            delay,
+        };
+        let Some(again) = respawn(&handle, &body, &sup, restart).await else {
+            return finish(&handle, &id);
+        };
+        streak = again.streak;
+        started = again.started;
     }
     finish(&handle, &id);
 }
@@ -286,7 +336,7 @@ pub fn answer(handle: &SessionHandle, call: &Call, bytes: &[u8]) -> Reply {
 fn with_session(
     handle: &SessionHandle,
     id: &str,
-    file: impl FnOnce(&ob_pty::Session) -> Result<(), PtyError>,
+    file: impl FnOnce(&Session) -> Result<(), PtyError>,
 ) -> Reply {
     match handle.host.get(id).and_then(|text| file(&text)) {
         Ok(()) => Reply::json(200, &json!({ "ok": true })),

@@ -237,13 +237,47 @@ fn thread_lines(thread: &ContextThread, options: &RenderOptions) -> Vec<String> 
     lines
 }
 
+/// How long ago the read was, in seconds under 90 s and minutes after.
+fn age_of(age_ms: u64) -> String {
+    if age_ms < 90_000 {
+        format!("{}s", (age_ms + 500) / 1000)
+    } else {
+        format!("{}m", (age_ms + 30_000) / 60_000)
+    }
+}
+
+/// The header line on how the branch sits against its base.
+fn conflict_line(conflict: &ConflictFacts) -> String {
+    if !conflict.known {
+        return format!(
+            "conflicts not measured{}",
+            conflict
+                .reason
+                .as_deref()
+                .filter(|reason| !reason.is_empty())
+                .map_or_else(String::new, |reason| format!(": {reason}"))
+        );
+    }
+
+    let tail = if conflict.conflicts == Some(true) {
+        format!(
+            ", CONFLICTS in {}",
+            conflict.files.clone().unwrap_or_default().join(", ")
+        )
+    } else {
+        ", merges cleanly".to_owned()
+    };
+
+    format!(
+        "behind {}, ahead {}{tail}",
+        conflict.behind.unwrap_or_default(),
+        conflict.ahead.unwrap_or_default()
+    )
+}
+
 /// The text `pr context` prints: a header, then what needs doing.
 fn render_context(bundle: &PrContext, options: &RenderOptions) -> String {
-    let age = if options.age_ms < 90_000 {
-        format!("{}s", (options.age_ms + 500) / 1000)
-    } else {
-        format!("{}m", (options.age_ms + 30_000) / 60_000)
-    };
+    let age = age_of(options.age_ms);
     let note = options
         .note
         .as_deref()
@@ -260,33 +294,8 @@ fn render_context(bundle: &PrContext, options: &RenderOptions) -> String {
             bundle.head_sha.get(..8).unwrap_or(&bundle.head_sha),
         ),
     ];
-    let conflict = &bundle.conflict;
 
-    lines.push(if conflict.known {
-        let tail = if conflict.conflicts == Some(true) {
-            format!(
-                ", CONFLICTS in {}",
-                conflict.files.clone().unwrap_or_default().join(", ")
-            )
-        } else {
-            ", merges cleanly".to_owned()
-        };
-
-        format!(
-            "behind {}, ahead {}{tail}",
-            conflict.behind.unwrap_or_default(),
-            conflict.ahead.unwrap_or_default()
-        )
-    } else {
-        format!(
-            "conflicts not measured{}",
-            conflict
-                .reason
-                .as_deref()
-                .filter(|reason| !reason.is_empty())
-                .map_or_else(String::new, |reason| format!(": {reason}"))
-        )
-    });
+    lines.push(conflict_line(&bundle.conflict));
 
     lines.push(String::new());
     lines.push(format!("unresolved threads: {}", bundle.threads.len()));
