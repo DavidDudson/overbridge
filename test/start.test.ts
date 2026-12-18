@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import { checkout, createWorkspace, removeWorkspace } from "../src/commands";
 import { registerRepo } from "./helpers/register-repo";
 import { scaffold } from "../src/scaffold";
 import { localStacks } from "../src/stack";
-import { agentFor, showTab, start, startStack, startTask } from "../src/start";
+import { agentFor, showTab, startStack, startTask } from "../src/start";
 import { readState, withState } from "../src/state";
 import { tmuxMux } from "../src/mux";
 import { openTab, requireTab, TabFocus, tabRetry } from "../src/tab";
@@ -51,76 +51,6 @@ afterAll(() => {
 });
 
 const noProblems = () => ({ errors: [], warnings: [] });
-const provider = () => fakeProvider([{ id: "12", title: "Add dark mode", url: "" }]);
-
-describe("start", () => {
-  test("creates a workspace named for the item, on the item's branch", () => {
-    start("app", "12", undefined, { provider: provider(), plugins: noProblems });
-    const w = readState().workspaces["gh-app-12"]!;
-    expect(w.repos.app?.branch).toBe("feat/12-add-dark-mode");
-    expect(existsSync(join(tmp, "workspaces", "gh-app-12", "app", ".git"))).toBe(true);
-    expect(existsSync(join(tmp, "workspaces", "gh-app-12", ".claude", "settings.json"))).toBe(true);
-  });
-
-  test("an item that already has a workspace is not started twice", () => {
-    start("app", "12", undefined, { provider: provider(), plugins: noProblems });
-    expect(Object.keys(readState().workspaces)).toEqual(["gh-app-12"]);
-  });
-
-  test("a refused claim leaves no workspace behind", () => {
-    const p = fakeProvider([{ id: "13", title: "Other", url: "" }]);
-    createWorkspace("holder", ["app"]);
-    checkout(["app", "feat/13-other"], "holder");
-    // A workspace being removed still holds its claim but is not one to switch to, so the claim is refused.
-    withState((s) => {
-      s.workspaces.holder!.removing = { since: new Date().toISOString(), pid: process.pid };
-    });
-
-    try {
-      expect(() => start("app", "13", undefined, { provider: p, plugins: noProblems })).toThrow("claimed by workspace holder");
-    } finally {
-      withState((s) => {
-        delete s.workspaces.holder!.removing;
-      });
-    }
-
-    expect(readState().workspaces["gh-app-13"]).toBeUndefined();
-    expect(existsSync(join(tmp, "workspaces", "gh-app-13"))).toBe(false);
-  });
-
-  test("a missing plugin bundle stops the start before any workspace exists", () => {
-    const plugins = () => ({ errors: ["marketplace.json is missing"], warnings: [] });
-    expect(() => start("app", "12", undefined, { provider: provider(), plugins })).toThrow("marketplace.json is missing");
-    const thirteen = fakeProvider([{ id: "13", title: "Add light mode", url: "" }]);
-    expect(() => start("app", "13", undefined, { provider: thirteen, plugins })).toThrow("/loop-item would be unknown");
-    expect(readState().workspaces["gh-app-13"]).toBeUndefined();
-  });
-
-  test("a taken, stale branch name gets a stamped branch that starts from the default branch", () => {
-    const p = fakeProvider([{ id: "14", title: "Stale name", url: "" }]);
-    const facts = () => ({ exists: true, openPr: false, mergedPr: true, claimed: false, ahead: 7 });
-    start("app", "14", undefined, { provider: p, plugins: noProblems, facts, now: () => 1_800_000_000_000 });
-    expect(readState().workspaces["gh-app-14"]!.repos.app?.branch).toBe("feat/14-stale-name-0hv05c");
-  });
-
-  test("unique: never keeps a taken plain name", () => {
-    const p = fakeProvider([{ id: "16", title: "Plain", url: "" }]);
-    const facts = () => ({ exists: true, openPr: false, mergedPr: true, claimed: false, ahead: 7 });
-    start("app", "16", undefined, { provider: p, plugins: noProblems, facts, mode: "never" });
-    expect(readState().workspaces["gh-app-16"]!.repos.app?.branch).toBe("feat/16-plain");
-  });
-
-  test("--unique stamps a free name once", () => {
-    const p = fakeProvider([{ id: "15", title: "Forced", url: "" }]);
-    const facts = () => ({ exists: false, openPr: false, mergedPr: false, claimed: false, ahead: undefined });
-    start("app", "15", undefined, { provider: p, plugins: noProblems, facts, unique: true, now: () => 60_000 });
-    expect(readState().workspaces["gh-app-15"]!.repos.app?.branch).toBe("feat/15-forced-000001");
-  });
-
-  test("an unknown item is an error", () => {
-    expect(() => start("app", "99", undefined, { provider: provider(), plugins: noProblems })).toThrow("99: not found");
-  });
-});
 
 describe("start --stack", () => {
   const items = [
@@ -259,21 +189,6 @@ const fakeTmux = (current: string | undefined, opens = true, tabs: string[] = []
 };
 
 describe("start inside tmux", () => {
-  test("a new workspace's tab opens in the background", () => {
-    const z = fakeTmux("mine");
-    start("app", "20", undefined, { provider: fakeProvider([{ id: "20", title: "Background", url: "" }]), mux: z.mux, plugins: noProblems });
-    expect(z.actions()).toEqual(["new-window"]);
-    expect(z.newWindow()).toContain("gh-app-20");
-    expect(z.calls.find((c) => c[1] === "new-window")).toContain("-d");
-  });
-
-  test("an item that already has a workspace switches to its tab", () => {
-    const z = fakeTmux("mine", true, ["mine", "gh-app-20"]);
-    start("app", "20", undefined, { provider: fakeProvider([{ id: "20", title: "Background", url: "" }]), mux: z.mux, plugins: noProblems });
-    expect(z.actions()).toEqual(["list-windows", "list-windows", "select-window"]);
-    expect(z.calls.at(-1)).toEqual(["tmux", "select-window", "-t", "@2"]);
-  });
-
   test("a tab that never opens is tried three times and does not move focus", () => {
     const z = fakeTmux("mine", false);
     const r = openTab("ws-b", undefined, TabFocus.Background, z.mux);
@@ -330,13 +245,11 @@ describe("a tab that fails to open", () => {
     expect(z.newTabs()).toBe(1);
   });
 
-  test("start fails after the last retry, keeps the workspace and names the command that opens its tab", () => {
+  test("a start fails after the last retry, keeps the workspace and names the command that opens its tab", () => {
     const z = flaky(99);
-    expect(() => start("app", "20", "do it", { provider: fakeProvider([{ id: "20", title: "Background", url: "" }]), mux: z.mux, plugins: noProblems })).toThrow(
-      /gh-app-20 exists but its tab did not open.*overbridge tab gh-app-20 --prompt 'do it'/s,
-    );
+    expect(() => startTask("app", "bg-task", "do it", { mux: z.mux, plugins: noProblems })).toThrow(/bg-task exists but its tab did not open.*overbridge tab bg-task --prompt 'do it'/s);
     expect(z.newTabs()).toBe(3);
-    expect(readState().workspaces["gh-app-20"]).toBeDefined();
+    expect(readState().workspaces["bg-task"]).toBeDefined();
   });
 
   test("a thawed workspace's recovery command carries the handoff prompt, since the workspace is no longer iceboxed", () => {
@@ -376,6 +289,7 @@ describe("start --task", () => {
   });
 
   test("a refused claim leaves no workspace behind", () => {
+    createWorkspace("holder", ["app"]);
     checkout(["app", "task/taken"], "holder");
     expect(() => startTask("app", "taken", "x", { plugins: noProblems })).toThrow("claimed by workspace holder");
     expect(readState().workspaces["taken"]).toBeUndefined();
@@ -383,51 +297,6 @@ describe("start --task", () => {
 });
 
 describe("tabs", () => {
-  let errors: string[];
-  let spy: ReturnType<typeof spyOn>;
-
-  const captureLog = () => {
-    errors = [];
-    spy = spyOn(console, "error").mockImplementation((msg: string) => {
-      errors.push(msg);
-    });
-  };
-
-  afterEach(() => {
-    spy?.mockRestore();
-  });
-
-  test("start on a workspace with no tab opens one in front, running /loop-item", () => {
-    const z = fakeTmux("mine");
-    start("app", "12", undefined, { provider: provider(), mux: z.mux, plugins: noProblems });
-    expect(z.actions()).toEqual(["list-windows", "new-window", "select-window"]);
-    expect(z.calls[1]).toContain("gh-app-12");
-    expect(z.newWindow()).toContain("/loop-item 12");
-  });
-
-  test("start on a workspace with no tab opens one running the given prompt", () => {
-    const z = fakeTmux("mine");
-    start("app", "12", "fix the build", { provider: provider(), mux: z.mux, plugins: noProblems });
-    expect(z.actions()).toEqual(["list-windows", "new-window", "select-window"]);
-    expect(z.newWindow()).toContain("fix the build");
-  });
-
-  test("start on a workspace whose tab is open switches to it", () => {
-    captureLog();
-    const z = fakeTmux("mine", true, ["mine", "gh-app-12"]);
-    start("app", "12", undefined, { provider: provider(), mux: z.mux, plugins: noProblems });
-    expect(z.actions()).toEqual(["list-windows", "list-windows", "select-window"]);
-    expect(errors.some((e) => e.includes("prompt not sent"))).toBe(false);
-  });
-
-  test("start with --prompt on a workspace whose tab is open says the prompt was not sent", () => {
-    captureLog();
-    const z = fakeTmux("mine", true, ["mine", "gh-app-12"]);
-    start("app", "12", "fix the build", { provider: provider(), mux: z.mux, plugins: noProblems });
-    expect(z.actions()).not.toContain("new-window");
-    expect(errors).toContain("gh-app-12 already has a tab; prompt not sent");
-  });
-
   test("showTab refuses a workspace being removed and opens nothing", () => {
     const z = fakeTmux("mine", true, ["mine"]);
     withState((s) => {
@@ -445,176 +314,7 @@ describe("tabs", () => {
   });
 });
 
-/** The helpers of the task-workspace tests: a worktree's path, git in it, the claimable items, and running as the workspace's own Claude. */
-function taskWorkspace() {
-  const wt = (ws: string) => join(tmp, "workspaces", ws, "app");
-  const out = (cmd: string[], cwd: string) => Bun.spawnSync({ cmd, cwd, env: process.env, stdout: "pipe", stderr: "pipe" }).stdout.toString().trim();
-  const hasBranch = (ws: string, branch: string) => out(["git", "branch", "--list", branch], wt(ws)) !== "";
-
-  const commit = (ws: string, file: string) => {
-    writeFileSync(join(wt(ws), file), file);
-    sh(["git", "add", "."], wt(ws));
-    sh(["git", "commit", "-qm", file], wt(ws));
-  };
-
-  const items = () =>
-    fakeProvider([
-      { id: "70", title: "Carry", url: "" },
-      { id: "71", title: "Kept", url: "" },
-      { id: "72", title: "Other", url: "" },
-      { id: "73", title: "Fresh", url: "" },
-      { id: "74", title: "Dirty", url: "" },
-      { id: "75", title: "Lineage", url: "" },
-      { id: "76", title: "Chained", url: "" },
-    ]);
-
-  /** Run `fn` as the workspace's own Claude would: with `OVERBRIDGE_NAME` set. */
-  const inside = (ws: string, fn: () => void) => {
-    process.env.OVERBRIDGE_NAME = ws;
-
-    try {
-      fn();
-    } finally {
-      process.env.OVERBRIDGE_NAME = "";
-    }
-  };
-
-  return { wt, out, hasBranch, commit, items, inside };
-}
-
-/** The lines `console.error` gets while each test runs. */
-function captureErrors(): string[] {
-  const errors: string[] = [];
-  let spy: ReturnType<typeof spyOn>;
-
-  beforeEach(() => {
-    errors.length = 0;
-    spy = spyOn(console, "error").mockImplementation((msg: string) => {
-      errors.push(msg);
-    });
-  });
-
-  afterEach(() => {
-    spy.mockRestore();
-  });
-
-  return errors;
-}
-
-describe("start inside a task workspace", () => {
-  const { wt, out, hasBranch, commit, items, inside } = taskWorkspace();
-  const errors = captureErrors();
-
-  test("re-binds the task workspace to the item, carrying its commits and uncommitted work", () => {
-    startTask("app", "spike-a", "spike it", { plugins: noProblems });
-    commit("spike-a", "spike.txt");
-    writeFileSync(join(wt("spike-a"), "wip.txt"), "wip");
-    const before = Object.keys(readState().workspaces);
-
-    inside("spike-a", () => start("app", "70", undefined, { provider: items(), plugins: noProblems }));
-
-    expect(Object.keys(readState().workspaces)).toEqual(before);
-    expect(readState().workspaces["spike-a"]!.repos.app?.branch).toBe("feat/70-carry");
-    expect(out(["git", "branch", "--show-current"], wt("spike-a"))).toBe("feat/70-carry");
-    expect(out(["git", "log", "--oneline"], wt("spike-a"))).toContain("spike.txt");
-    expect(existsSync(join(wt("spike-a"), "wip.txt"))).toBe(true);
-    expect(hasBranch("spike-a", "task/spike-a")).toBe(false);
-    expect(errors.some((e) => e.includes("deleted task/spike-a"))).toBe(true);
-    expect(errors.some((e) => e.includes("spike-a/app now on 70"))).toBe(true);
-  });
-
-  test("records what a re-bind moved from; a plain checkout leaves no lineage", () => {
-    startTask("app", "spike-c", "spike it", { plugins: noProblems });
-    inside("spike-c", () => start("app", "75", undefined, { provider: items(), plugins: noProblems }));
-    expect(readState().workspaces["spike-c"]!.repos.app?.reboundFrom).toEqual({ branch: "task/spike-c" });
-
-    createWorkspace("plain", ["app"]);
-    checkout(["app", "feat/plain-work"], "plain");
-    expect(readState().workspaces["plain"]!.repos.app?.reboundFrom).toBeUndefined();
-  });
-
-  test("--here records the old branch and its PR as lineage", () => {
-    createWorkspace("lineage", ["app"]);
-    checkout(["app", "feat/old-work"], "lineage");
-    withState((s) => {
-      s.workspaces["lineage"]!.repos.app = { branch: "feat/old-work", pr: 9 };
-    });
-
-    inside("lineage", () => start("app", "76", undefined, { provider: items(), plugins: noProblems, here: true }));
-
-    expect(readState().workspaces["lineage"]!.repos.app?.reboundFrom).toEqual({ branch: "feat/old-work", pr: 9 });
-  });
-
-  test("keeps the task branch when the item branch already exists without its commits", () => {
-    startTask("app", "spike-b", "spike it", { plugins: noProblems });
-    sh(["git", "push", "-q", "origin", "HEAD:refs/heads/feat/71-kept"], wt("spike-b"));
-    commit("spike-b", "only-here.txt");
-
-    const live = () => ({ exists: true, openPr: true, mergedPr: false, claimed: false, ahead: 0 });
-    inside("spike-b", () => start("app", "71", undefined, { provider: items(), plugins: noProblems, facts: live }));
-
-    expect(readState().workspaces["spike-b"]!.repos.app?.branch).toBe("feat/71-kept");
-    expect(hasBranch("spike-b", "task/spike-b")).toBe(true);
-    expect(errors.some((e) => e.includes("kept task/spike-b"))).toBe(true);
-  });
-});
-
-describe("start inside a task workspace, re-binding and claims", () => {
-  const { wt, hasBranch, items, inside } = taskWorkspace();
-  const errors = captureErrors();
-
-  test("a claim that is not a task branch still starts the item's own workspace", () => {
-    createWorkspace("busy", ["app"]);
-    checkout(["app", "feat/other-work"], "busy");
-
-    inside("busy", () => start("app", "72", undefined, { provider: items(), plugins: noProblems }));
-
-    expect(readState().workspaces["gh-app-72"]?.repos.app?.branch).toBe("feat/72-other");
-    expect(readState().workspaces["busy"]!.repos.app?.branch).toBe("feat/other-work");
-  });
-
-  test("--here re-binds a clean workspace on a fresh branch and keeps the old one", () => {
-    createWorkspace("clean", ["app"]);
-    checkout(["app", "feat/clean-work"], "clean");
-
-    inside("clean", () => start("app", "73", undefined, { provider: items(), plugins: noProblems, here: true }));
-
-    expect(readState().workspaces["clean"]!.repos.app?.branch).toBe("feat/73-fresh");
-    expect(readState().workspaces["gh-app-73"]).toBeUndefined();
-    expect(hasBranch("clean", "feat/clean-work")).toBe(true);
-  });
-
-  test("--here refuses a workspace with uncommitted changes and changes nothing", () => {
-    createWorkspace("dirty", ["app"]);
-    checkout(["app", "feat/dirty-work"], "dirty");
-    writeFileSync(join(wt("dirty"), "wip.txt"), "wip");
-
-    expect(() => inside("dirty", () => start("app", "74", undefined, { provider: items(), plugins: noProblems, here: true }))).toThrow(
-      "uncommitted changes or unpushed commits",
-    );
-
-    expect(readState().workspaces["dirty"]!.repos.app?.branch).toBe("feat/dirty-work");
-    expect(readState().workspaces["gh-app-74"]).toBeUndefined();
-  });
-
-  test("an item some workspace already claims by branch gets that workspace's tab, not a new workspace", () => {
-    const z = fakeTmux("mine", true, ["mine", "spike-a"]);
-    start("app", "70", undefined, { provider: items(), mux: z.mux, plugins: noProblems });
-    expect(z.actions()).toEqual(["list-windows", "list-windows", "select-window"]);
-    expect(z.calls.at(-1)).toEqual(["tmux", "select-window", "-t", "@2"]);
-    expect(readState().workspaces["gh-app-70"]).toBeUndefined();
-    expect(errors.some((e) => e.includes("70 is in spike-a"))).toBe(true);
-  });
-});
-
 describe("start --agent", () => {
-  const agyItems = () =>
-    fakeProvider([
-      { id: "80", title: "Try agy", url: "" },
-      { id: "81", title: "Default agy", url: "" },
-      { id: "82", title: "Stay claude", url: "" },
-    ]);
-
   const rootConfig = () => join(tmp, "workspaces", "config.yml");
   const agyTrusted = (): string[] => JSON.parse(readFileSync(process.env.OVERBRIDGE_AGY_SETTINGS!, "utf8")).trustedWorkspaces;
 
@@ -624,14 +324,14 @@ describe("start --agent", () => {
     process.env.OVERBRIDGE_HOOK_BIN = "/bin/ob-hook";
 
     try {
-      start("app", "80", undefined, { provider: agyItems(), plugins: noProblems, agent: AgentKind.Agy });
+      startTask("app", "agy-a", "x", { plugins: noProblems, agent: AgentKind.Agy });
     } finally {
       delete process.env.OVERBRIDGE_HOOK_BIN;
     }
 
-    const dir = join(tmp, "workspaces", "gh-app-80");
+    const dir = join(tmp, "workspaces", "agy-a");
 
-    expect(readState().workspaces["gh-app-80"]?.agent).toBe(AgentKind.Agy);
+    expect(readState().workspaces["agy-a"]?.agent).toBe(AgentKind.Agy);
     const agents = readFileSync(join(dir, "AGENTS.md"), "utf8");
     expect(agents.startsWith(readFileSync(join(dir, "CLAUDE.md"), "utf8"))).toBe(true);
     expect(agents).toContain("## Working directory");
@@ -644,34 +344,34 @@ describe("start --agent", () => {
 
   test("the root config's agent is the default, and a Claude workspace records none", () => {
     writeFileSync(rootConfig(), "agent: agy\n");
-    start("app", "81", undefined, { provider: agyItems(), plugins: noProblems });
-    expect(readState().workspaces["gh-app-81"]?.agent).toBe(AgentKind.Agy);
+    startTask("app", "agy-d", "x", { plugins: noProblems });
+    expect(readState().workspaces["agy-d"]?.agent).toBe(AgentKind.Agy);
 
-    start("app", "82", undefined, { provider: agyItems(), plugins: noProblems, agent: AgentKind.Claude });
-    expect(readState().workspaces["gh-app-82"]?.agent).toBeUndefined();
-    expect(existsSync(join(tmp, "workspaces", "gh-app-82", "AGENTS.md"))).toBe(false);
+    startTask("app", "agy-c", "x", { plugins: noProblems, agent: AgentKind.Claude });
+    expect(readState().workspaces["agy-c"]?.agent).toBeUndefined();
+    expect(existsSync(join(tmp, "workspaces", "agy-c", "AGENTS.md"))).toBe(false);
   });
 
   test("an existing workspace keeps its agent whatever --agent or the root config says", () => {
-    expect(agentFor("gh-app-80", AgentKind.Claude)).toBe(AgentKind.Agy);
-    expect(agentFor("gh-app-82", AgentKind.Agy)).toBe(AgentKind.Claude);
+    expect(agentFor("agy-a", AgentKind.Claude)).toBe(AgentKind.Agy);
+    expect(agentFor("agy-c", AgentKind.Agy)).toBe(AgentKind.Claude);
     expect(agentFor("not-yet", AgentKind.Agy)).toBe(AgentKind.Agy);
   });
 
   test("removing an agy workspace drops its trust, and a Claude removal leaves agy's settings alone", () => {
-    const dir = realpathSync(join(tmp, "workspaces", "gh-app-80"));
-    removeWorkspace("gh-app-80", true);
+    const dir = realpathSync(join(tmp, "workspaces", "agy-a"));
+    removeWorkspace("agy-a", true);
     expect(agyTrusted()).not.toContain(dir);
 
     const before = readFileSync(process.env.OVERBRIDGE_AGY_SETTINGS!, "utf8");
-    removeWorkspace("gh-app-82", true);
+    removeWorkspace("agy-c", true);
     expect(readFileSync(process.env.OVERBRIDGE_AGY_SETTINGS!, "utf8")).toBe(before);
   });
 
   test("a broken agy settings file does not stop an agy workspace's removal", () => {
     writeFileSync(process.env.OVERBRIDGE_AGY_SETTINGS!, "{");
-    removeWorkspace("gh-app-81", true);
-    expect(readState().workspaces["gh-app-81"]).toBeUndefined();
+    removeWorkspace("agy-d", true);
+    expect(readState().workspaces["agy-d"]).toBeUndefined();
   });
 });
 
@@ -707,33 +407,11 @@ describe("agent-rules", () => {
 
   afterEach(() => rmSync(rootConfig(), { force: true }));
 
-  test("a matching rule picks the agent; a near miss falls back to the default", () => {
-    writeFileSync(rootConfig(), RULES);
-    start("app", "90", undefined, { provider: ruleItems(), plugins: noProblems });
-    expect(readState().workspaces["gh-app-90"]?.agent).toBe(AgentKind.Agy);
-
-    start("app", "91", undefined, { provider: ruleItems(), plugins: noProblems });
-    expect(readState().workspaces["gh-app-91"]?.agent).toBeUndefined();
-  });
-
-  test("a rule on a parent matches an item under it", () => {
-    writeFileSync(rootConfig(), RULES);
-    start("app", "92", undefined, { provider: ruleItems(), plugins: noProblems });
-    expect(readState().workspaces["gh-app-92"]?.agent).toBe(AgentKind.Agy);
-  });
-
-  test("--agent wins over a matching rule, and the item is not read", () => {
-    writeFileSync(rootConfig(), RULES);
-    const p = ruleItems();
-    start("app", "93", undefined, { provider: p, plugins: noProblems, agent: AgentKind.Claude });
-    expect(readState().workspaces["gh-app-93"]?.agent).toBeUndefined();
-    expect(p.factCalls).toBe(0);
-  });
-
   test("an existing workspace keeps its agent, and no rules means the item is never read", () => {
     writeFileSync(rootConfig(), RULES);
     const p = ruleItems();
-    expect(agentFor("gh-app-91", undefined, { provider: p, id: "90" })).toBe(AgentKind.Claude);
+    createWorkspace("rule-kept", ["app"]);
+    expect(agentFor("rule-kept", undefined, { provider: p, id: "90" })).toBe(AgentKind.Claude);
     rmSync(rootConfig());
     expect(agentFor("not-yet", undefined, { provider: p, id: "90" })).toBe(AgentKind.Claude);
     expect(p.factCalls).toBe(0);
@@ -742,20 +420,6 @@ describe("agent-rules", () => {
   test("an item it can't read runs the default agent", () => {
     writeFileSync(rootConfig(), `agent: claude\n${RULES}`);
     expect(agentFor("not-yet", undefined, { provider: ruleItems(), id: "404" })).toBe(AgentKind.Claude);
-  });
-
-  test("a rule can pick claude over an agy default", () => {
-    writeFileSync(rootConfig(), "agent: agy\nagent-rules:\n  - { agent: claude, labels: [spike] }\n");
-    start("app", "94", undefined, { provider: ruleItems(), plugins: noProblems });
-    expect(readState().workspaces["gh-app-94"]?.agent).toBeUndefined();
-    expect(existsSync(join(tmp, "workspaces", "gh-app-94", "AGENTS.md"))).toBe(false);
-  });
-
-  test("the plugin check is for the agent the rule picked", () => {
-    writeFileSync(rootConfig(), RULES);
-    const plugins = () => ({ errors: ["no skills"], warnings: [] });
-    expect(() => start("app", "95", undefined, { provider: ruleItems(), plugins })).toThrow("the new tab's agy would not have the overbridge skills");
-    expect(readState().workspaces["gh-app-95"]).toBeUndefined();
   });
 
   test("a stack picks its agent from the bottom item", () => {

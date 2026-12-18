@@ -23,7 +23,7 @@ import { orchestrationTab } from "./orchestration";
 import { sidebar } from "./sidebar";
 import { FINISH_FLAG, finishRemoval } from "./remove";
 import { sweepWithServer } from "./merge-sweep";
-import { showTab, start, startStack, startTask } from "./start";
+import { showTab, startStack, startTask } from "./start";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prPanel, type PrListKind } from "./prlist-run";
@@ -1005,13 +1005,8 @@ async function runStart({ rest }: Ctx): Promise<number> {
 
   if (values.task !== undefined) return startTaskCmd(values, positionals, agent, zeroComments);
 
-  if (positionals.length !== 2) throw new OverbridgeError(START_USAGE);
-
-  if (values.here && zeroComments !== undefined) throw new OverbridgeError("--zero-comments and --no-zero-comments apply to a new workspace, so they do not go with --here");
-
-  start(positionals[0]!, positionals[1]!, values.prompt, { here: values.here, agent, zeroComments, unique: values.unique });
-
-  return 0;
+  // a single item is served by the native `start`; only --many, --stack and --task reach TypeScript
+  throw new OverbridgeError(START_USAGE);
 }
 
 async function runClaude({ rest }: Ctx): Promise<number> {

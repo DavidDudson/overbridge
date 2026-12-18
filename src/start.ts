@@ -2,14 +2,12 @@ import { AgentKind } from "./agent-kind";
 import { matchingRule } from "./agent-rules";
 import { checkout, createWorkspace, holdings, removeWorkspace } from "./commands";
 import { getRepo, type RepoSpec } from "./config";
-import { type BranchFacts, branchStamp, needsStamp, type UniqueMode } from "./branch-unique";
 import * as git from "./git";
 import { thaw, thawDeps } from "./icebox";
-import { barePath, currentWorkspace, NAME_RE, worktreePath } from "./paths";
+import { barePath, NAME_RE, worktreePath } from "./paths";
 import { agyPluginProblems } from "./agy";
 import { type PluginProblems, pluginProblems, requiredSkillProblems } from "./plugins";
 import { providerFor } from "./pm";
-import { ownerRepo } from "./repo-slug";
 import type { Provider } from "./pm/provider";
 import { CONFIG_FILE, loadRootLayers, ROOT_CONFIG_FILE } from "./project-config";
 import { scaffold } from "./scaffold";
@@ -18,10 +16,9 @@ import { defaultMux, type Mux } from "./mux";
 import { requireAgent } from "./agent-verify";
 import { requireTab, TabFocus } from "./tab";
 import { cover, hasGhStack, localStacks } from "./stack";
-import { agentOf, type Claim, claimOwner, holderNote, isIceboxed, isRemoving, isTaskClaim, readState, type ReboundFrom, type State, TASK_BRANCH_PREFIX } from "./state";
+import { agentOf, claimOwner, holderNote, isIceboxed, isRemoving, readState, TASK_BRANCH_PREFIX } from "./state";
 import { fail, log, must, run } from "./util";
 import { committedConfig } from "./committed-config";
-import { clearLocalFacts } from "./progress-facts";
 
 
 function providerForRepo(spec: RepoSpec): Provider {
@@ -71,177 +68,6 @@ export function showTab(ws: string, prompts: TabPrompt = {}, mux: Mux = defaultM
 
   requireTab(ws, prompts.prompt ?? prompts.defaultPrompt, TabFocus.Foreground, mux);
   requireAgent(ws, mux, undefined, prompts.prompt ?? prompts.defaultPrompt);
-}
-
-/** What `start` may inject: the provider, the multiplexer, the plugin check, `--here` and `--agent`. */
-type StartDeps = {
-  provider?: Provider;
-  mux?: Mux;
-  plugins?: () => PluginProblems;
-  here?: boolean;
-  agent?: AgentKind;
-  zeroComments?: boolean;
-  /** `--unique`: stamp the branch name even when the plain one is free. */
-  unique?: boolean;
-  /** Epoch milliseconds for the stamp. */
-  now?: () => number;
-  /** What is known about a branch name; default reads the bare repo, `gh` and the claims. */
-  facts?: (branch: string) => BranchFacts;
-  /** `branch.unique`; default the repo's committed config. */
-  mode?: UniqueMode;
-};
-
-/**
- * `overbridge start <repo> <id>`: the work item gets its own workspace, named by its provider
- * (`ENG-123`, `gh-app-12`), holding `repo` on the item's branch, in a new tab opened in the background
- * whose agent runs `/loop-item`. An item that already has a workspace, by name or by claim, gets its tab
- * focused, or opened when it has none.
- *
- * Run inside a workspace that holds `repo` on a `task/` branch with no PR (a ticket writer, a spike), it re-binds
- * that workspace to the item instead: the item's branch is claimed in place, carrying the task branch's commits
- * and uncommitted work, and no tab opens. `here` (`--here`) does the same from any workspace whose worktree is
- * clean, on a fresh branch from the default branch.
- */
-export function start(repo: string, id: string, prompt?: string, deps: StartDeps = {}) {
-  const spec = getRepo(repo);
-  git.fetchOnce(spec);
-  const provider = deps.provider ?? providerForRepo(spec);
-  const title = provider.title(id) ?? fail(`${id}: not found in ${provider.name}`);
-  const name = provider.workspaceName(id, repo);
-
-  if (!NAME_RE.test(name)) fail(`invalid workspace name '${name}' for ${id}`);
-  const prompts: NewTab = { prompt, defaultPrompt: `/loop-item ${id}` };
-
-  const state = readState();
-  const branch = startBranch(spec, repo, { provider, id, title }, state, deps);
-  const ws = currentWorkspace();
-  const claim = ws ? state.workspaces[ws]?.repos[repo] : undefined;
-
-  if (ws && claim && claim.branch !== branch && (deps.here || isTaskClaim(claim))) {
-    rebind(ws, repo, id, branch, claim);
-
-    if (prompt) log(`${ws} already has its agent; prompt not sent`);
-
-    return console.log(ws);
-  }
-
-  const holder = workspaceOf(state, repo, branch, provider);
-
-  // a re-bind opens no tab, so the plugin check waits until the target is known
-  if (holder) {
-    requirePlugins(deps.plugins, agentFor(holder, deps.agent));
-    log(`${id} is in ${holder}`);
-    showTab(holder, prompts, deps.mux);
-
-    return console.log(holder);
-  }
-
-  openWorkspace({ name, repo, branch }, { ...prompts, agent: newAgent(name, deps.plugins, deps.agent, { provider, id }), zeroComments: deps.zeroComments }, deps.mux);
-}
-
-/** The item a branch is named for. */
-interface BranchItem {
-  provider: Provider;
-  id: string;
-  title: string;
-}
-
-/** A taken branch name that is not live gets a time stamp (`branch.unique`, `--unique`); a workspace already holding the item keeps its name. */
-function startBranch(spec: RepoSpec, repo: string, item: BranchItem, state: State, deps: StartDeps): string {
-  const { provider, id, title } = item;
-  const base = provider.branchName({ id, title });
-  const mode = deps.mode ?? committedConfig(spec).branch.unique;
-
-  if (mode === "never" && !deps.unique) return base;
-
-  if (!deps.unique && workspaceOf(state, repo, base, provider)) return base;
-  const facts = (deps.facts ?? ((b) => branchFacts(spec, repo, b, state)))(base);
-
-  return needsStamp(mode, facts, deps.unique) ? provider.branchName({ id, title, stamp: branchStamp((deps.now ?? Date.now)()) }) : base;
-}
-
-/** The facts about `branch` in `repo`: refs and commits ahead of the default branch in the bare repo, PRs from `gh`, claims from `state`. */
-function branchFacts(spec: RepoSpec, repo: string, branch: string, state: State): BranchFacts {
-  const bare = barePath(repo);
-  const remote = hasRef(repo, `refs/remotes/origin/${branch}`);
-  const exists = remote || hasRef(repo, `refs/heads/${branch}`);
-  const slug = ownerRepo(spec.url);
-
-  // an unreadable PR state counts as a PR, so a failed `gh` keeps the plain name instead of stamping a live branch
-  const hasPr = (prState: string) => {
-    const r = slug ? run(["gh", "pr", "list", "-R", slug, "--head", branch, "--state", prState, "--json", "number", "--limit", "1"]) : undefined;
-
-    return r === undefined ? false : !r.ok || (r.stdout.trim() !== "" && r.stdout.trim() !== "[]");
-  };
-
-  let ahead: number | undefined;
-
-  if (exists) {
-    const counted = run(["git", "-C", bare, "rev-list", "--count", `origin/${git.defaultBranch(spec)}..${remote ? "origin/" : ""}${branch}`]);
-    ahead = counted.ok && /^\d+$/.test(counted.stdout) ? Number(counted.stdout) : undefined;
-  }
-
-  const claimed = Object.values(state.workspaces).some((w) => w.repos[repo]?.branch === branch);
-
-  return { exists, openPr: exists && hasPr("open"), mergedPr: exists && hasPr("merged"), claimed, ahead };
-}
-
-/**
- * Move workspace `ws`'s claim on `repo` from `claim` to the item's `branch`, in place. A task branch is the
- * base, so its commits and uncommitted changes carry over, and it is deleted afterwards when the item branch
- * holds everything it had (`git branch -d` refuses otherwise, and the branch is kept). Any other claim must be
- * clean, since the item's branch then starts from the default branch and nothing carries over.
- */
-/** What `checkout` is told about a re-bind: the base to carry work from and where the claim came from. */
-interface CheckoutOptions {
-  base?: string;
-  reboundFrom?: ReboundFrom;
-}
-
-function rebind(ws: string, repo: string, id: string, branch: string, claim: Claim) {
-  const wt = worktreePath(ws, repo);
-  const old = claim.branch;
-  const task = isTaskClaim(claim);
-
-  if (!task && (git.isDirty(wt) || git.hasUnpushed(wt))) {
-    fail(`${ws}/${repo} has uncommitted changes or unpushed commits${old ? ` on ${old}` : ""}; commit and push them, or run without --here`);
-  }
-
-  let reboundFrom: ReboundFrom | undefined;
-
-  if (old) {
-    reboundFrom = { branch: old };
-
-    if (claim.pr !== undefined) reboundFrom.pr = claim.pr;
-  }
-
-  const checkoutOpts: CheckoutOptions = {};
-
-  if (task) checkoutOpts.base = "HEAD";
-
-  if (reboundFrom) checkoutOpts.reboundFrom = reboundFrom;
-
-  checkout([repo, branch], ws, checkoutOpts);
-  // the bar's checks and reviews were for the old branch
-  clearLocalFacts(ws);
-
-  if (task && old) {
-    if (run(["git", "-C", wt, "branch", "-d", old]).ok) log(`deleted ${old}`);
-    else log(`kept ${old}: it has commits not on ${branch}`);
-  }
-
-  log(`${ws}/${repo} now on ${id}`);
-}
-
-/** The workspace, if any, whose claim on `repo` is the item `branch` names; a workspace being removed does not count. */
-function workspaceOf(s: State, repo: string, branch: string, provider: Provider): string | undefined {
-  const id = provider.idFromBranch(branch);
-
-  for (const [ws, w] of Object.entries(s.workspaces)) {
-    const b = w.repos[repo]?.branch;
-
-    if (b && !isRemoving(w) && (b === branch || (id !== undefined && provider.idFromBranch(b) === id))) return ws;
-  }
 }
 
 /**
