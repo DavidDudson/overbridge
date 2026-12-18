@@ -167,6 +167,7 @@ redundant_lifetimes = "deny"
 unnameable_types = "deny"
 redundant_imports = "deny"
 missing_copy_implementations = "deny"
+let_underscore_drop = "deny"  # a dropped guard or handle is released at once, not held
 
 [workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"
