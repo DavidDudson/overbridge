@@ -13,7 +13,7 @@ export type Source = (typeof SOURCES)[number];
 
 export const FINDING_SEVERITIES = ["change-requested", "nit", "future", "unrated"] as const;
 
-export type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
+type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
 
 /**
  * Why a finding was not acted on. Pick the most specific; `ignored` is the last resort and must say why nothing else fits.
