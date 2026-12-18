@@ -4,11 +4,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::model::{EnvProc, GroupProc, PROC_ENV_NAMES, Proc, ProcInfo};
-use crate::parse::{
-    ProcFiles, environ_value, parse_env_proc_stat, parse_env_ps_line, parse_group_line,
-    parse_group_stat, parse_info_ps_line, parse_proc_info, parse_ps_line, parse_stat, stat_fields,
-};
-use crate::ps::{PsResult, PsRunner, SystemPs};
+use crate::parse::{self, ProcFiles, environ_value, stat_fields};
+use crate::ps;
 
 const PS_FIELDS: &str = "pid=,ppid=,stat=,comm=";
 
@@ -127,7 +124,7 @@ impl ProcFs {
 
     #[must_use]
     pub fn read_proc(&self, pid: u32) -> Option<Proc> {
-        parse_stat(pid, &self.stat(pid)?)
+        parse::proc_stat(pid, &self.stat(pid)?)
     }
 
     #[must_use]
@@ -147,7 +144,7 @@ impl ProcFs {
                 let env = std::fs::read(self.file(pid, "environ"))
                     .ok()
                     .and_then(|entry| environ_value(&entry, name));
-                parse_env_proc_stat(pid, &stat, env)
+                parse::env_proc_stat(pid, &stat, env)
             })
             .collect()
     }
@@ -174,7 +171,7 @@ impl ProcFs {
                     uptime_seconds: uptime,
                     page_kb: self.page_kb,
                 };
-                let mut info = parse_proc_info(pid, &files, names)?;
+                let mut info = parse::proc_info(pid, &files, names)?;
                 if with_cwd {
                     info.cwd = std::fs::read_link(self.file(pid, "cwd"))
                         .ok()
@@ -252,7 +249,7 @@ impl ProcFs {
                 uptime_seconds: uptime,
                 page_kb: self.page_kb,
             };
-            infos.extend(parse_proc_info(pid, &files, &names));
+            infos.extend(parse::proc_info(pid, &files, &names));
         }
         Some(infos)
     }
@@ -273,7 +270,7 @@ impl ProcFs {
                 .get(&pid)
                 .and_then(|text_s| text_s.environ.as_deref())
                 .and_then(|err| environ_value(err, name));
-            out.extend(parse_env_proc_stat(pid, &stat, env));
+            out.extend(parse::env_proc_stat(pid, &stat, env));
         }
         out
     }
@@ -295,7 +292,7 @@ impl ProcFs {
     pub fn group_members(&self, pgid: u32) -> Vec<GroupProc> {
         self.pids()
             .into_iter()
-            .filter_map(|pid| parse_group_stat(&self.stat(pid)?))
+            .filter_map(|pid| parse::group_stat(&self.stat(pid)?))
             .filter(|group| group.pgid == pgid && !group.state.starts_with('Z'))
             .collect()
     }
@@ -306,20 +303,20 @@ impl ProcFs {
 /// The `/proc` path reads files synchronously inside the
 /// async methods (a scan is about a millisecond); a caller on a small runtime can wrap the call in `spawn_blocking`.
 #[derive(Debug, Clone)]
-pub struct Procs<Runner: PsRunner = SystemPs> {
+pub struct Procs<Runner: ps::Runner = ps::System> {
     proc_fs: Option<ProcFs>,
     ps: Runner,
 }
 
-impl Procs<SystemPs> {
+impl Procs<ps::System> {
     /// The reader for this machine.
     #[must_use]
     pub fn system() -> Self {
-        Self::new(ProcFs::system(), SystemPs::default())
+        Self::new(ProcFs::system(), ps::System::default())
     }
 }
 
-impl<Runner: PsRunner> Procs<Runner> {
+impl<Runner: ps::Runner> Procs<Runner> {
     #[must_use]
     pub const fn new(proc_fs: Option<ProcFs>, ps: Runner) -> Self {
         Self { proc_fs, ps }
@@ -332,7 +329,7 @@ impl<Runner: PsRunner> Procs<Runner> {
         if output.status != Some(0) {
             return Vec::new();
         }
-        output.stdout.lines().filter_map(parse_ps_line).collect()
+        output.stdout.lines().filter_map(parse::ps_line).collect()
     }
 
     /// The process `pid`, or `None` when it is gone.
@@ -394,7 +391,13 @@ impl<Runner: PsRunner> Procs<Runner> {
         if output.status != Some(0) || output.stdout.is_empty() {
             return None;
         }
-        Some(output.stdout.lines().filter_map(parse_group_line).collect())
+        Some(
+            output
+                .stdout
+                .lines()
+                .filter_map(parse::group_line)
+                .collect(),
+        )
     }
 
     /// The live (non-zombie) processes of group `pgid`; `None` when `ps` fails.
@@ -444,7 +447,7 @@ impl<Runner: PsRunner> Procs<Runner> {
             output
                 .stdout
                 .lines()
-                .filter_map(|line| parse_env_ps_line(line, name))
+                .filter_map(|line| parse::env_ps_line(line, name))
                 .collect(),
         )
     }
@@ -473,7 +476,7 @@ impl<Runner: PsRunner> Procs<Runner> {
             output
                 .stdout
                 .lines()
-                .filter_map(|line| parse_info_ps_line(line, names))
+                .filter_map(|line| parse::info_ps_line(line, names))
                 .collect(),
         )
     }
@@ -509,14 +512,14 @@ impl<Runner: PsRunner> Procs<Runner> {
 /// Only exit 0 (some listed) and 1 (none listed)
 /// are an answer; a timeout, a crash or any other status leaves every pid alive, so a reap never kills on a failed `ps`.
 #[must_use]
-pub fn alive_from_ps(wanted: &[u32], output: &PsResult) -> HashSet<u32> {
+pub fn alive_from_ps(wanted: &[u32], output: &ps::Output) -> HashSet<u32> {
     if !matches!(output.status, Some(0 | 1)) {
         return wanted.iter().copied().collect();
     }
     output
         .stdout
         .lines()
-        .filter_map(parse_ps_line)
+        .filter_map(parse::ps_line)
         .filter(|path| wanted.contains(&path.pid) && !path.state.starts_with('Z'))
         .map(|path| path.pid)
         .collect()

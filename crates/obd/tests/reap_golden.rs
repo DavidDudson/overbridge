@@ -2,8 +2,8 @@
 use std::collections::{HashMap, HashSet};
 
 use ob_proc::model::ProcInfo;
-use obd::pass::PassError;
-use obd::reap::{ReapEffects, ReapInput, ReapRead, TmpFile, dead_tmp_files, reap};
+use obd::pass;
+use obd::reap::{self, TmpFile, dead_tmp_files, reap};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -43,7 +43,7 @@ struct Fake {
     set_pending: Option<Vec<String>>,
 }
 
-impl ReapRead for Fake {
+impl reap::Read for Fake {
     fn known(&self) -> Option<HashSet<String>> {
         self.known.clone()
     }
@@ -61,8 +61,8 @@ impl ReapRead for Fake {
     }
 }
 
-impl ReapEffects for Fake {
-    fn remove_folder(&mut self, ws: &str) -> Result<(), PassError> {
+impl reap::Effects for Fake {
+    fn remove_folder(&mut self, ws: &str) -> Result<(), pass::Failure> {
         if let Some(err) = self.move_fails.get(ws) {
             return Err(err.clone().into());
         }
@@ -109,7 +109,7 @@ fn passes_match_ts() -> Res<()> {
             ..Fake::default()
         };
         let report = reap(
-            &ReapInput {
+            &reap::Input {
                 procs: &procs,
                 root: index["root"].as_str().ok_or("root")?,
                 self_pid: u32::try_from(index["self"].as_u64().ok_or("self")?)?,

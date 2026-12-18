@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 use crate::env::Env;
 use crate::git::Git;
 use crate::natural;
-use crate::stack::{Stack, read_stacks, stack_of};
+use crate::stack::{Stack, containing, read_stacks};
 use crate::table;
 
 /// The flags `status` takes.
@@ -411,8 +411,8 @@ fn claim_row(
     let known = stacks.get(repo)?;
     let wt = scope.env.root.join(scope.header.ws).join(repo);
     let (head, changed) = scope.reads.get(&wt)?;
-    let found = stack_of(known, head)
-        .or_else(|| stack_of(known, branch))
+    let found = containing(known, head)
+        .or_else(|| containing(known, branch))
         .cloned();
     let place = Place { repo, branch, head };
     let mut job = scope.header.build(&place, !changed.is_empty(), pr);

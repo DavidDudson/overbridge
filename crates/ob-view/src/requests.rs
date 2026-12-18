@@ -12,12 +12,12 @@ use serde::Deserialize;
 /// The requests wait on the user (pending, or a command shown to be run by
 /// hand), oldest first. Choosing them is the reader's job (`waitingRows`); a field beyond the model's is read past.
 #[derive(Debug, Clone, Deserialize)]
-pub struct RequestsInput {
+pub struct Input {
     pub rows: Vec<RequestRow>,
 }
 
 /// The waiting requests as the inbox lists them.
 #[must_use]
-pub fn requests(input: RequestsInput) -> Requests {
+pub fn requests(input: Input) -> Requests {
     Requests { rows: input.rows }
 }

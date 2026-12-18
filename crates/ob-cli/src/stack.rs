@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-pub use ob_stacks::{Stack, stack_of};
+pub use ob_stacks::{Stack, containing};
 
 /// Every stack in the catalogs of bare repo `bare`, a stack listed twice once. None when TypeScript must judge:
 /// a catalog or folder that cannot be read, or one whose shape is not the one gh-stack writes.

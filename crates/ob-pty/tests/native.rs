@@ -3,10 +3,10 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use ob_pty::{Event, ExitInfo, NativePty, Session, Signal, Size, SpawnSpec};
+use ob_pty::{Event, ExitInfo, NativePty, Session, Signal, Size, Spawn};
 
-fn sh(script: &str, env: &[(&str, &str)], cwd: &std::path::Path) -> SpawnSpec {
-    SpawnSpec {
+fn sh(script: &str, env: &[(&str, &str)], cwd: &std::path::Path) -> Spawn {
+    Spawn {
         argv: vec!["sh".into(), "-c".into(), script.into()],
         env: env
             .iter()
@@ -88,7 +88,7 @@ fn keystrokes_reach_the_child_and_term_ends_its_whole_group() {
 
 #[test]
 fn a_program_that_does_not_exist_is_a_spawn_error() {
-    let spec = SpawnSpec {
+    let spec = Spawn {
         argv: vec!["/no/such/ob-pty-program".into()],
         env: BTreeMap::new(),
         cwd: "/".into(),

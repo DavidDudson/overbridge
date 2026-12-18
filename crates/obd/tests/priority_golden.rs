@@ -3,8 +3,7 @@ use std::collections::HashSet;
 
 use ob_proc::model::EnvProc;
 use obd::priority::{
-    BackgroundPolicy, PriorityClass, PriorityConfig, PriorityEffects, PriorityProcs,
-    PriorityReport, apply_priority, class_target, class_targets, protected_pids, workspace_of,
+    self, BackgroundPolicy, class_target, class_targets, protected_pids, workspace_of,
 };
 use pretty_assertions::assert_eq;
 use serde_json::{Map, Value, json};
@@ -43,7 +42,7 @@ fn pids(value: &Value) -> Res<Vec<u32>> {
 #[test]
 fn class_targets_match_ts() -> Res<()> {
     for item in cases()?["classes"].as_array().ok_or("list")? {
-        let classes = PriorityClass::from_config(&item["classes"]);
+        let classes = priority::Class::from_config(&item["classes"]);
         assert_eq!(
             serde_json::to_value(class_targets(&classes))?,
             item["targets"],
@@ -101,16 +100,16 @@ struct Fake {
     enabled: bool,
     procs: Option<Vec<EnvProc>>,
     classes: Vec<(String, String)>,
-    priority_classes: Vec<PriorityClass>,
+    priority_classes: Vec<priority::Class>,
     extra: Vec<u32>,
-    previous: PriorityReport,
+    previous: priority::Report,
     policy: BackgroundPolicy,
     now: u64,
     commands: Vec<Vec<String>>,
-    written: Vec<PriorityReport>,
+    written: Vec<priority::Report>,
 }
 
-impl PriorityConfig for Fake {
+impl priority::Config for Fake {
     fn enabled(&self) -> bool {
         self.enabled
     }
@@ -119,7 +118,7 @@ impl PriorityConfig for Fake {
         self.classes.clone()
     }
 
-    fn priority_classes(&self) -> Vec<PriorityClass> {
+    fn priority_classes(&self) -> Vec<priority::Class> {
         self.priority_classes.clone()
     }
 
@@ -132,7 +131,7 @@ impl PriorityConfig for Fake {
     }
 }
 
-impl PriorityProcs for Fake {
+impl priority::Procs for Fake {
     fn procs(&self) -> Option<Vec<EnvProc>> {
         self.procs.clone()
     }
@@ -141,12 +140,12 @@ impl PriorityProcs for Fake {
         self.extra.clone()
     }
 
-    fn previous(&self) -> PriorityReport {
+    fn previous(&self) -> priority::Report {
         self.previous.clone()
     }
 }
 
-impl PriorityEffects for Fake {
+impl priority::Effects for Fake {
     fn renice(&mut self, nice: i32, pids: &[u32]) {
         let mut cmd = vec!["renice".to_owned(), nice.to_string(), "-p".to_owned()];
         cmd.extend(pids.iter().map(u32::to_string));
@@ -164,7 +163,7 @@ impl PriorityEffects for Fake {
         );
     }
 
-    fn write(&mut self, report: &PriorityReport) {
+    fn write(&mut self, report: &priority::Report) {
         self.written.push(report.clone());
     }
 }
@@ -172,7 +171,7 @@ impl PriorityEffects for Fake {
 #[test]
 fn whole_passes_match_ts() -> Res<()> {
     let all = cases()?;
-    let defaults = PriorityClass::from_config(&all["classes"][0]["classes"]);
+    let defaults = priority::Class::from_config(&all["classes"][0]["classes"]);
     for item in all["apply"].as_array().ok_or("list")? {
         let index = &item["input"];
         let mut fake = Fake {
@@ -204,7 +203,7 @@ fn whole_passes_match_ts() -> Res<()> {
             commands: Vec::new(),
             written: Vec::new(),
         };
-        let result = apply_priority(&mut fake);
+        let result = priority::apply(&mut fake);
         let got = json!({"result": result, "commands": fake.commands, "written": fake.written});
         let want = json!({"result": item["result"], "commands": item["commands"], "written": item["written"]});
         assert_eq!(got, want, "{}", item["name"]);

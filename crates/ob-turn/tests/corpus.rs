@@ -4,13 +4,10 @@
 use std::fs;
 use std::path::Path;
 
-use ob_turn::context::parse_context;
+use ob_turn::context;
 use ob_turn::diffcache::{focused_diff_args, key_of};
-use ob_turn::ring::{
-    EndExtra, RingTurn, Trees, TurnFile, end_turn, parse_ring, prompt_title, read_ring, ring_json,
-    start_turn, turn_at,
-};
-use ob_turn::usage::{parse_usage, remember_context, take_transcript};
+use ob_turn::ring::{self, EndExtra, Trees, TurnFile, end_turn, prompt_title, start_turn, turn_at};
+use ob_turn::usage::{self, remember_context, take_transcript};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -73,7 +70,7 @@ fn usage_matches_typescript() {
 
     for case in cases {
         let got =
-            parse_usage(case["text"].as_str().unwrap()).map_or(Value::Null, |url| url.to_json());
+            usage::parse(case["text"].as_str().unwrap()).map_or(Value::Null, |url| url.to_json());
 
         assert_eq!(got, case["out"], "usage: {}", name_of(&case));
     }
@@ -93,7 +90,7 @@ fn context_matches_typescript() {
             },
             |tail| tail.as_str().unwrap(),
         );
-        let got = parse_context(text, case["prev"].as_f64(), case["home"].as_str())
+        let got = context::parse(text, case["prev"].as_f64(), case["home"].as_str())
             .map_or(Value::Null, |tail| tail.to_json());
 
         assert_eq!(got, case["out"], "context: {}", name_of(&case));
@@ -125,7 +122,7 @@ fn ring_files_match_typescript() {
         .unwrap();
 
         assert_eq!(
-            ring_json(&read_ring(meta.path(), "w")),
+            ring::json(&ring::read(meta.path(), "w")),
             case["out"],
             "ring file {idx}"
         );
@@ -161,9 +158,9 @@ fn file_rows(value: &Value) -> Fallible<Vec<TurnFile>> {
 fn ring_operations_match_typescript() {
     for case in section(&corpus().unwrap(), "ringOps").unwrap() {
         let call = case["call"].as_array().unwrap();
-        let ring = parse_ring(&call[1].to_string());
+        let ring = ring::parse(&call[1].to_string());
         let got = match call[0].as_str().unwrap() {
-            "start" => ring_json(&start_turn(
+            "start" => ring::json(&start_turn(
                 &ring,
                 call[2].as_f64().unwrap(),
                 trees(&call[3]).unwrap(),
@@ -175,9 +172,9 @@ fn ring_operations_match_typescript() {
                     files: call[3].get("files").map(file_rows).transpose().unwrap(),
                 };
 
-                ring_json(&end_turn(&ring, &trees(&call[2]).unwrap(), &extra))
+                ring::json(&end_turn(&ring, &trees(&call[2]).unwrap(), &extra))
             }
-            _ => turn_at(&ring, call[2].as_f64().unwrap()).map_or(Value::Null, RingTurn::to_json),
+            _ => turn_at(&ring, call[2].as_f64().unwrap()).map_or(Value::Null, ring::Turn::to_json),
         };
 
         assert_eq!(got, case["out"], "ring op: {}", name_of(&case));

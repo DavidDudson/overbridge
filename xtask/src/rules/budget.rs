@@ -6,14 +6,14 @@ use syn::visit::Visit;
 
 use crate::Violation;
 use crate::config::ExpectBudget;
-use crate::source::SourceFile;
+use crate::source;
 
 /// Rule id.
 pub const RULE: &str = "expect-budget";
 
 /// Escapes in one file: `#[expect(...)]` attributes plus `// arch-allow(...)` comments.
 #[must_use]
-pub fn count(file: &SourceFile) -> usize {
+pub fn count(file: &source::File) -> usize {
     struct Counter(usize);
     impl<'ast> Visit<'ast> for Counter {
         fn visit_attribute(&mut self, attribute: &'ast Attribute) {

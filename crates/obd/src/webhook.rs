@@ -19,7 +19,7 @@ pub(crate) const RING_MAX: usize = 1000;
 /// A delivery that moved `repo`; no `numbers` means the event cannot say which PR (a push, a check suite on a fork).
 /// Serialized in the order `src/watch-hints.ts` writes it, since TS reads the same file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct WebhookHint {
+pub struct Hint {
     pub repo: String,
     pub numbers: Vec<Number>,
     pub event: String,
@@ -27,7 +27,7 @@ pub struct WebhookHint {
     pub at: i64,
 }
 
-impl WebhookHint {
+impl Hint {
     /// The line `appendHint` writes, without its newline.
     #[must_use]
     pub fn line(&self) -> String {
@@ -178,7 +178,7 @@ fn as_numbers(value: Option<&Value>) -> Vec<Number> {
 
 /// The repo and PR numbers an event names, or none for an event that is not about a PR's state.
 #[must_use]
-pub fn hint_from(event: &str, payload: &Value, delivery: &str, at: i64) -> Option<WebhookHint> {
+pub fn hint_from(event: &str, payload: &Value, delivery: &str, at: i64) -> Option<Hint> {
     if !payload.is_object() {
         return None;
     }
@@ -193,7 +193,7 @@ pub fn hint_from(event: &str, payload: &Value, delivery: &str, at: i64) -> Optio
                 unique.push(normal(&count));
             }
         }
-        Some(WebhookHint {
+        Some(Hint {
             repo: repo.to_owned(),
             numbers: unique,
             event: event.to_owned(),
@@ -265,7 +265,7 @@ pub struct Decide<'a> {
     pub now: i64,
     pub events: &'a HashSet<String>,
     /// Hand over a hint; an error is a 500 and leaves the delivery unremembered, so GitHub's redelivery is taken.
-    pub on_hint: &'a mut dyn FnMut(&WebhookHint) -> Result<(), ()>,
+    pub on_hint: &'a mut dyn FnMut(&Hint) -> Result<(), ()>,
     /// Called after a verified, new delivery so the ring can be kept across restarts; its failure is ignored.
     pub persist: Option<&'a mut dyn FnMut(&mut DeliveryRing)>,
 }

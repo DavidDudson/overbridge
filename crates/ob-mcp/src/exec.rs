@@ -12,18 +12,18 @@ use crate::server::{Exec, Ran, Spill};
 
 /// The overbridge CLI as a child process: same environment and folder, no stdin, stderr kept.
 #[derive(Debug)]
-pub struct ChildExec {
+pub struct Subprocess {
     program: OsString,
 }
 
-impl ChildExec {
+impl Subprocess {
     #[must_use]
     pub const fn new(program: OsString) -> Self {
         Self { program }
     }
 }
 
-impl Exec for ChildExec {
+impl Exec for Subprocess {
     fn run(&self, argv: &[String]) -> Ran {
         let out = Command::new(&self.program)
             .args(argv)
@@ -134,7 +134,7 @@ mod tests {
 
     #[test]
     fn a_child_reports_its_exit_code_and_both_streams() {
-        let exec = ChildExec::new(OsString::from("sh"));
+        let exec = Subprocess::new(OsString::from("sh"));
         let ran = exec.run(&[
             String::from("-c"),
             String::from("echo out; echo err >&2; exit 3"),
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn a_child_that_cannot_start_is_a_failed_call_not_a_crash() {
-        let ran = ChildExec::new(OsString::from("/nonexistent/overbridge")).run(&[]);
+        let ran = Subprocess::new(OsString::from("/nonexistent/overbridge")).run(&[]);
         assert_eq!(ran.code, 127);
         assert!(
             ran.stderr.starts_with("cannot run /nonexistent/overbridge"),
@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn a_signalled_child_exits_128_plus_the_signal() {
-        let exec = ChildExec::new(OsString::from("sh"));
+        let exec = Subprocess::new(OsString::from("sh"));
         let ran = exec.run(&[String::from("-c"), String::from("kill -9 $$")]);
         assert_eq!(ran.code, 137);
     }

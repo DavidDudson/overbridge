@@ -8,7 +8,7 @@ use std::io::{self, Write as _};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use ob_pty::{Host, NativePty, Size, SpawnSpec};
+use ob_pty::{Host, NativePty, Size, Spawn};
 
 /// Wait out `span` on the wall clock: a benchmark idles on purpose.
 fn idle(span: Duration) {
@@ -52,7 +52,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .unwrap_or(10);
     let base = status_kb("VmRSS:");
     let host = Host::new(Box::new(NativePty), 256 * 1024);
-    let spec = SpawnSpec {
+    let spec = Spawn {
         argv: vec!["cat".into()],
         env: BTreeMap::new(),
         cwd: "/".into(),

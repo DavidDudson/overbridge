@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use ob_shellview::js::utf16_prefix;
-use ob_turn::usage::{MAX_READ_BYTES, parse_usage};
+use ob_turn::usage::{self, MAX_READ_BYTES};
 use serde_json::{Map, Value};
 
 use crate::stop::read_tail;
@@ -63,7 +63,7 @@ pub(crate) fn subagent_record(
     kind: Option<&str>,
     at: u64,
 ) -> Option<Value> {
-    let usage = parse_usage(&read_tail(Path::new(transcript), MAX_READ_BYTES).ok()?)?;
+    let usage = usage::parse(&read_tail(Path::new(transcript), MAX_READ_BYTES).ok()?)?;
     let mut record = Map::new();
 
     record.insert("kind".into(), "subagent".into());

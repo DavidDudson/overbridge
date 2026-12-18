@@ -8,11 +8,11 @@ use ob_proto::history::JobRecord;
 pub use ob_job::{JOB_HISTORY_MAX_BYTES, append, path};
 pub use ob_meter::{JobUse, count_child};
 
-use crate::pass::PassName;
+use crate::pass;
 
 /// The record of one finished run of `pass` that took `ms` and ended `ok` or `error`, at epoch ms `at`.
 #[must_use]
-pub fn record(pass: PassName, ms: u64, ok: bool, at: u64, used: JobUse) -> JobRecord {
+pub fn record(pass: pass::Name, ms: u64, ok: bool, at: u64, used: JobUse) -> JobRecord {
     ob_job::record(pass.name(), ms, ok, at, used)
 }
 
@@ -30,10 +30,10 @@ mod tests {
     };
 
     #[rstest]
-    #[case(PassName::Usage, 40, true, r#"{"at":99,"children":1,"cpuMs":12,"gh":0,"impl":"rust","job":"usage","kind":"job","ms":40,"outcome":"ok"}"#)]
-    #[case(PassName::Reclaim, 7, false, r#"{"at":99,"children":1,"cpuMs":12,"gh":0,"impl":"rust","job":"reclaim","kind":"job","ms":7,"outcome":"error"}"#)]
+    #[case(pass::Name::Usage, 40, true, r#"{"at":99,"children":1,"cpuMs":12,"gh":0,"impl":"rust","job":"usage","kind":"job","ms":40,"outcome":"ok"}"#)]
+    #[case(pass::Name::Reclaim, 7, false, r#"{"at":99,"children":1,"cpuMs":12,"gh":0,"impl":"rust","job":"reclaim","kind":"job","ms":7,"outcome":"error"}"#)]
     fn a_pass_is_one_rust_job_line(
-        #[case] pass: PassName,
+        #[case] pass: pass::Name,
         #[case] ms: u64,
         #[case] ok: bool,
         #[case] expected: &str,

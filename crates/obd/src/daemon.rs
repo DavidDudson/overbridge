@@ -21,12 +21,11 @@ use crate::daemon_beats::{
 };
 use crate::events::HEARTBEAT;
 use crate::files::{
-    Hold, HoldTracker, hold_of, inode_of, meta_dir, read_pid, release_files, socket_path,
-    take_pid_file,
+    self, Hold, HoldTracker, hold_of, inode_of, meta_dir, read_pid, socket_path, take_pid_file,
 };
 use crate::handler::{Core, IDLE_EXIT, Reply, Route, route};
 use crate::upstream::{Body, ProxyError, Upstream, forward, full};
-use crate::version::{BuildId, parse_build_time, resolve_version};
+use crate::version::{self, BuildId, parse_build_time};
 
 /// How often the daemon checks that its code and its files are still its own.
 pub const SWEEP_TICK: Duration = Duration::from_secs(5);
@@ -55,7 +54,7 @@ pub struct Config {
     /// The file whose removal (an upgrade) tells the daemon to go; none never does.
     pub worker_file: Option<PathBuf>,
     /// The passes this daemon runs itself (see `ticker`); empty leaves them all to the TS server.
-    pub passes: Vec<crate::pass::PassName>,
+    pub passes: Vec<crate::pass::Name>,
     /// The command that starts `overbridge`, when this daemon runs the watch tick itself; none leaves it to the sidebars.
     pub watch: Option<Vec<String>>,
 }
@@ -90,7 +89,7 @@ impl Config {
             root,
             stem: stem.to_owned(),
             id: BuildId {
-                version: resolve_version(env("OVERBRIDGE_VERSION").as_deref()),
+                version: version::resolve(env("OVERBRIDGE_VERSION").as_deref()),
                 build_time: parse_build_time(env("OVERBRIDGE_BUILD_TIME").as_deref()),
             },
             pid,
@@ -192,7 +191,7 @@ impl Daemon {
                 ))
             }),
             export: passes
-                .contains(&crate::pass::PassName::Export)
+                .contains(&crate::pass::Name::Export)
                 .then(|| crate::export_run::Live::new(meta_dir(&cfg.root), cfg.pid)),
             ticker: (!passes.is_empty()).then(|| {
                 Arc::new(crate::ticker::Ticker {
@@ -360,7 +359,7 @@ impl Daemon {
         if tokio::time::timeout(DRAIN_GRACE, finish).await.is_err() {
             tracing::warn!("connections still open after the grace period");
         }
-        release_files(&sock, &pid_file, bound_inode, core.pid());
+        files::release(&sock, &pid_file, bound_inode, core.pid());
     }
 }
 

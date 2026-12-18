@@ -3,13 +3,13 @@
 
 use ob_proto::gui::{Agent, Prs, Requests, Review, Sidebar, Top, Turns, Worklist};
 use ob_testkit::{fixture, read_json};
-use ob_view::prs::{PrsInput, prs};
-use ob_view::requests::{RequestsInput, requests};
-use ob_view::review::{ReviewInput, review};
-use ob_view::sidebar::{AgentInput, SidebarInput, agent, sidebar};
-use ob_view::top::{TopInput, top};
-use ob_view::turns::{TurnsInput, turns};
-use ob_view::worklist::{WorklistInput, worklist};
+use ob_view::prs::{self, prs};
+use ob_view::requests::{self, requests};
+use ob_view::review::{self, review};
+use ob_view::sidebar::{self, AgentInput, agent, sidebar};
+use ob_view::top::{self, top};
+use ob_view::turns::{self, turns};
+use ob_view::worklist::{self, worklist};
 use pretty_assertions::assert_eq;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
@@ -45,20 +45,22 @@ fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), Stri
         let input = read_json(&fixture("gui-input").join(&file))?;
         let want = read_json(&fixture("gui").join(&file))?;
         let got = match file.split('.').next().unwrap_or_default() {
-            "gui-sidebar" => build(&input, &file, |index: SidebarInput| -> Sidebar {
+            "gui-sidebar" => build(&input, &file, |index: sidebar::Input| -> Sidebar {
                 sidebar(&index)
             }),
             "gui-agent" => build(&input, &file, |index: AgentInput| -> Agent { agent(index) }),
-            "gui-top" => build(&input, &file, |index: TopInput| -> Top { top(index) }),
-            "gui-worklist" => build(&input, &file, |index: WorklistInput| -> Worklist {
+            "gui-top" => build(&input, &file, |index: top::Input| -> Top { top(index) }),
+            "gui-worklist" => build(&input, &file, |index: worklist::Input| -> Worklist {
                 worklist(index)
             }),
-            "gui-prs" => build(&input, &file, |index: PrsInput| -> Prs { prs(index) }),
-            "gui-turns" => build(&input, &file, |index: TurnsInput| -> Turns { turns(index) }),
-            "gui-requests" => build(&input, &file, |index: RequestsInput| -> Requests {
+            "gui-prs" => build(&input, &file, |index: prs::Input| -> Prs { prs(index) }),
+            "gui-turns" => build(&input, &file, |index: turns::Input| -> Turns {
+                turns(index)
+            }),
+            "gui-requests" => build(&input, &file, |index: requests::Input| -> Requests {
                 requests(index)
             }),
-            "gui-review" => build(&input, &file, |index: ReviewInput| -> Review {
+            "gui-review" => build(&input, &file, |index: review::Input| -> Review {
                 review(index)
             }),
             other => Err(format!("{file}: no builder for {other}")),
@@ -76,7 +78,7 @@ fn a_workspace_lists_in_file_order_not_sorted_order() -> Result<(), String> {
             "alpha": { "repos": {} }
         } }
     });
-    let got = build(&input, "order", |index: SidebarInput| sidebar(&index))?;
+    let got = build(&input, "order", |index: sidebar::Input| sidebar(&index))?;
     let order: Vec<&str> = got["workspaces"]
         .as_array()
         .into_iter()
@@ -118,7 +120,7 @@ fn a_state_a_newer_hook_writes_survives_the_sidebar() -> Result<(), String> {
         "state": { "version": 1, "workspaces": { "w": { "repos": {}, "iceboxed": { "since": "t", "blocked": { "on": { "ws": "x" } } } } } },
         "agents": { "w": { "state": "snoozing" } }
     });
-    let got = build(&input, "state", |index: SidebarInput| sidebar(&index))?;
+    let got = build(&input, "state", |index: sidebar::Input| sidebar(&index))?;
     assert_eq!(
         got,
         serde_json::json!({ "workspaces": [
@@ -134,7 +136,7 @@ fn a_turn_with_no_files_lists_none_and_the_trees_stay_out() -> Result<(), String
         "ws": "w",
         "ring": [{ "at": 3, "start": { "app": "abc" }, "end": { "app": "def" }, "prompt": "go" }]
     });
-    let got = build(&input, "turns", |index: TurnsInput| turns(index))?;
+    let got = build(&input, "turns", |index: turns::Input| turns(index))?;
     assert_eq!(
         got,
         serde_json::json!({ "ws": "w", "turns": [{ "at": 3, "prompt": "go", "files": [] }] })

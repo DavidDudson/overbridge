@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use ob_cli::Env;
-use ob_cli::stack::{read_stacks, stack_of};
+use ob_cli::stack::{containing, read_stacks};
 use serde_json::{Map, Value};
 
 use crate::git::{Out, run_out};
@@ -298,7 +298,7 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
                 return Exit::Fallback;
             };
 
-            stack_of(&stacks, &branch)
+            containing(&stacks, &branch)
                 .map_or_default(|text| text.layers.iter().map(|line| line.branch.clone()).collect())
         }
         None => Vec::new(),

@@ -6,7 +6,7 @@ use std::path::Path;
 use ob_guard::config::Deny;
 use ob_guard::gh_nudge::Nudge;
 use ob_guard::{Agent, Ctx, GhNudge, NativeMode, Setting, Verdict, check};
-use ob_proto::hook::HookInput;
+use ob_proto::hook;
 use ob_testkit::{fixture, read_json};
 use serde_json::Value;
 
@@ -158,7 +158,7 @@ fn replays_the_typescript_verdicts() {
     for entry in std::fs::read_dir(fixture("guard")).unwrap() {
         let case = read_json(&entry.unwrap().path()).unwrap();
         let name = case["name"].as_str().unwrap_or_default().to_owned();
-        let input: HookInput = serde_json::from_value(case["input"].clone()).unwrap();
+        let input: hook::Input = serde_json::from_value(case["input"].clone()).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("ws1.json");
         let seeded = case["ctx"]["ghNudge"].get("store").map(Value::to_string);

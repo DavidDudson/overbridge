@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::Violation;
-use crate::config::ArchConfig;
+use crate::config::Arch;
 use crate::rules::ratchet::{self, Counted};
 
 /// Rule id: a crate depends on one that is not in a lower layer.
@@ -35,7 +35,7 @@ pub struct CrateInfo {
 #[must_use]
 pub fn check(
     crates: &[CrateInfo],
-    config: &ArchConfig,
+    config: &Arch,
     manifest_text: &BTreeMap<String, String>,
 ) -> Vec<Violation> {
     let mut out = Vec::new();
@@ -92,7 +92,7 @@ pub fn check(
 
 /// Checks every crate's workspace dependency count against `[fan-out]`.
 #[must_use]
-pub fn fan_out(crates: &[CrateInfo], config: &ArchConfig) -> Vec<Violation> {
+pub fn fan_out(crates: &[CrateInfo], config: &Arch) -> Vec<Violation> {
     let counted: Vec<Counted<'_>> = crates
         .iter()
         .map(|member| Counted {

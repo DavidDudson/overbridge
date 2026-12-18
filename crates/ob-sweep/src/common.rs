@@ -1,7 +1,7 @@
 //! What every removal path shares: the orchestration-tab skip, the removing check and the port error.
 
 use ob_gh::parse_utc;
-use ob_proto::state::WorkspaceState;
+use ob_proto::state::Workspace;
 use thiserror::Error;
 
 /// How long a removal mark hides the workspace before its worker has written its pid.
@@ -26,7 +26,7 @@ pub fn is_orchestration_tab(name: &str) -> bool {
 
 /// Whether `w` is being removed in the background right now. A mark whose worker died (no live pid once the grace period is
 /// over) no longer counts, so a killed worker never hides a workspace for good.
-pub fn is_removing(workspace: &WorkspaceState, now: u64, alive: impl FnOnce(u64) -> bool) -> bool {
+pub fn is_removing(workspace: &Workspace, now: u64, alive: impl FnOnce(u64) -> bool) -> bool {
     let Some(removing) = &workspace.removing else {
         return false;
     };
@@ -63,7 +63,7 @@ mod tests {
     use rstest::rstest;
     use std::collections::BTreeMap;
 
-    fn removing(pid: Option<u64>, since: &str) -> WorkspaceState {
+    fn removing(pid: Option<u64>, since: &str) -> Workspace {
         let mut workspace = crate::sweep::tests_support::workspace(BTreeMap::new());
         workspace.removing = Some(Removing {
             since: since.into(),

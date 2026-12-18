@@ -10,8 +10,8 @@ use regex::Regex;
 use serde::Serialize;
 
 pub use ob_stacks::{
-    Cover, Layer, Stack, StackError, bare_path, cover, current_branch, display_stacks, holder,
-    holder_of, issue_of, local_stacks, stack_branches, stack_of, worktree_path,
+    Cover, Layer, Stack, StackError, bare_path, containing, cover, current_branch, display_stacks,
+    holder, holder_of, issue_of, local_stacks, stack_branches, worktree_path,
 };
 
 /// One repo's entry of the facts `stacks` map.

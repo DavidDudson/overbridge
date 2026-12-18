@@ -8,10 +8,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::num::{ms_f64, whole_u64};
-use crate::ticket::{Ticket, ticket_name};
+use crate::ticket::{Ticket, file_name};
 
-/// Recent run times (ms, oldest first) per key from [`estimate_key`].
-pub type EstimateStore = BTreeMap<String, Vec<f64>>;
+/// Recent run times (ms, oldest first) per key from [`store_key`].
+pub type Store = BTreeMap<String, Vec<f64>>;
 
 /// Run times kept per key: enough for a stable median, few enough to follow a repo that got faster.
 pub const KEPT_RUNS: usize = 20;
@@ -33,7 +33,7 @@ pub fn estimates_file(dir: &Path) -> PathBuf {
 
 /// The store key of a repo's exact (redacted) command.
 #[must_use]
-pub fn estimate_key(repo: &str, redacted_command: &str) -> String {
+pub fn store_key(repo: &str, redacted_command: &str) -> String {
     format!("cmd {repo} {redacted_command}")
 }
 
@@ -52,15 +52,8 @@ fn median(values: &[f64]) -> f64 {
 
 /// `store` with `run_ms` appended under the run's key.
 #[must_use]
-pub fn with_run(
-    mut store: EstimateStore,
-    repo: &str,
-    redacted_command: &str,
-    run_ms: f64,
-) -> EstimateStore {
-    let runs = store
-        .entry(estimate_key(repo, redacted_command))
-        .or_default();
+pub fn with_run(mut store: Store, repo: &str, redacted_command: &str, run_ms: f64) -> Store {
+    let runs = store.entry(store_key(repo, redacted_command)).or_default();
     runs.push(run_ms);
 
     if runs.len() > KEPT_RUNS {
@@ -73,12 +66,12 @@ pub fn with_run(
 /// The usual run time of exactly this command in `repo`; none before its first run, and for a command too long for its
 /// key to tell it from another that starts the same way.
 #[must_use]
-pub fn estimate_for(store: &EstimateStore, repo: &str, redacted_command: &str) -> Option<Estimate> {
+pub fn recorded_for(store: &Store, repo: &str, redacted_command: &str) -> Option<Estimate> {
     if redacted_command.chars().count() >= REDACTED_MAX_CHARS {
         return None;
     }
 
-    let runs = store.get(&estimate_key(repo, redacted_command))?;
+    let runs = store.get(&store_key(repo, redacted_command))?;
 
     (!runs.is_empty()).then(|| Estimate {
         run_ms: median(runs),
@@ -89,13 +82,13 @@ pub fn estimate_for(store: &EstimateStore, repo: &str, redacted_command: &str) -
 /// The store in `dir`; empty when it is missing or unreadable, since estimates are only a hint. Keys with a value that
 /// is not a list of non-negative numbers are dropped.
 #[must_use]
-pub fn read_estimates(dir: &Path) -> EstimateStore {
+pub fn read_estimates(dir: &Path) -> Store {
     let parsed = std::fs::read_to_string(estimates_file(dir))
         .ok()
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
 
     let Some(serde_json::Value::Object(map)) = parsed else {
-        return EstimateStore::new();
+        return Store::new();
     };
 
     map.into_iter()
@@ -110,7 +103,7 @@ pub fn read_estimates(dir: &Path) -> EstimateStore {
         .collect()
 }
 
-fn write_store(dir: &Path, store: &EstimateStore) -> std::io::Result<()> {
+fn write_store(dir: &Path, store: &Store) -> std::io::Result<()> {
     let file = estimates_file(dir);
     let text = serde_json::to_string(store).map_err(std::io::Error::other)?;
 
@@ -133,11 +126,9 @@ pub fn seed_estimates(dir: &Path, runs: &[(String, String, f64)]) {
         return;
     }
 
-    let store = runs
-        .iter()
-        .fold(EstimateStore::new(), |acc, (repo, command, ms)| {
-            with_run(acc, repo, command, *ms)
-        });
+    let store = runs.iter().fold(Store::new(), |acc, (repo, command, ms)| {
+        with_run(acc, repo, command, *ms)
+    });
     // estimates are best effort: a failed write only loses the seed
     write_store(dir, &store).unwrap_or(());
 }
@@ -165,14 +156,14 @@ fn sort_lanes(mut lanes: Vec<Lane>) -> Vec<Lane> {
     lanes
 }
 
-/// The ETA of every live ticket (keyed by [`ticket_name`]) from a queue in queue order.
+/// The ETA of every live ticket (keyed by [`file_name`]) from a queue in queue order.
 ///
 /// Runs share `slots` lanes: a
 /// waiting check starts when the first lane frees up. A check with no `run_ms` has no `done_ms`, and while it holds
 /// a lane no later check gets a `start_ms`, since that lane could free at any time. `redact` is `redactCommand`.
 pub fn queue_etas(
     live: &[Ticket],
-    store: &EstimateStore,
+    store: &Store,
     slots: usize,
     now_ms: i64,
     redact: &dyn Fn(&str) -> String,
@@ -180,7 +171,7 @@ pub fn queue_etas(
     let (running, waiting): (Vec<&Ticket>, Vec<&Ticket>) =
         live.iter().partition(|item| item.is_running());
     let run_of = |item: &Ticket| {
-        estimate_for(store, &item.repo, &redact(&item.command)).map(|err| err.run_ms)
+        recorded_for(store, &item.repo, &redact(&item.command)).map(|err| err.run_ms)
     };
 
     let running_etas: Vec<(String, Eta)> = running
@@ -190,7 +181,7 @@ pub fn queue_etas(
             let run_ms = run_of(item);
             let elapsed = ms_f64(now_ms - item.running_since_ms.unwrap_or(now_ms));
             (
-                ticket_name(item),
+                file_name(item),
                 Eta {
                     start_ms: Some(0.0),
                     done_ms: run_ms.map(|res| (res - elapsed).max(0.0)),
@@ -225,7 +216,7 @@ pub fn queue_etas(
         let done_ms = plus(start_ms, run_ms);
 
         etas.push((
-            ticket_name(item),
+            file_name(item),
             Eta {
                 start_ms,
                 done_ms,
@@ -301,8 +292,8 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    fn store(runs: &[f64]) -> EstimateStore {
-        EstimateStore::from([("cmd r build".to_owned(), runs.to_vec())])
+    fn store(runs: &[f64]) -> Store {
+        Store::from([("cmd r build".to_owned(), runs.to_vec())])
     }
 
     fn ticket(pid: i64, command: &str, running_since: Option<i64>) -> Ticket {
@@ -325,7 +316,7 @@ mod tests {
     fn etas(
         running: &[Ticket],
         waiting: &[Ticket],
-        store: &EstimateStore,
+        store: &Store,
         slots: usize,
         now: i64,
     ) -> Vec<(i64, Eta)> {
@@ -337,7 +328,7 @@ mod tests {
             .map(|item| {
                 (
                     item.pid,
-                    by_name.get(&ticket_name(item)).copied().unwrap_or_default(),
+                    by_name.get(&file_name(item)).copied().unwrap_or_default(),
                 )
             })
             .collect()
@@ -349,7 +340,7 @@ mod tests {
     #[case::one(&[7.0], 7.0)]
     fn median_of_runs(#[case] runs: &[f64], #[case] expected: f64) {
         assert_eq!(
-            estimate_for(&store(runs), "r", "build"),
+            recorded_for(&store(runs), "r", "build"),
             Some(Estimate {
                 run_ms: expected,
                 runs: runs.len()
@@ -359,16 +350,16 @@ mod tests {
 
     #[test]
     fn no_estimate_before_a_run_or_for_a_long_command() {
-        assert_eq!(estimate_for(&store(&[]), "r", "build"), None);
-        assert_eq!(estimate_for(&store(&[1.0]), "r", "other"), None);
+        assert_eq!(recorded_for(&store(&[]), "r", "build"), None);
+        assert_eq!(recorded_for(&store(&[1.0]), "r", "other"), None);
         let long = "x".repeat(REDACTED_MAX_CHARS);
-        let string = EstimateStore::from([(estimate_key("r", &long), vec![1.0])]);
-        assert_eq!(estimate_for(&string, "r", &long), None);
+        let string = Store::from([(store_key("r", &long), vec![1.0])]);
+        assert_eq!(recorded_for(&string, "r", &long), None);
     }
 
     #[test]
     fn keeps_the_last_twenty_runs() {
-        let string = (1..=25).fold(EstimateStore::new(), |acc, idx| {
+        let string = (1..=25).fold(Store::new(), |acc, idx| {
             with_run(acc, "r", "build", f64::from(idx))
         });
         let runs = string.get("cmd r build").cloned().unwrap_or_default();
@@ -395,7 +386,7 @@ mod tests {
     #[test]
     fn a_missing_or_torn_store_is_empty_and_seeding_never_overwrites() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(read_estimates(dir.path()), EstimateStore::new());
+        assert_eq!(read_estimates(dir.path()), Store::new());
 
         seed_estimates(
             dir.path(),

@@ -4,14 +4,14 @@ mod support;
 
 use std::sync::Arc;
 
-use ob_pty::{Event, ExitInfo, Host, PtyError, Session, Signal, Size};
+use ob_pty::{Event, ExitInfo, Host, Session, Signal, Size, error};
 use pretty_assertions::assert_eq;
 
 use support::{FakePty, spec};
 
 const CAP: usize = 1024;
 
-fn start(fake: &FakePty) -> Result<Arc<Session>, PtyError> {
+fn start(fake: &FakePty) -> Result<Arc<Session>, error::Failure> {
     Session::start(fake, &spec(), Size::default(), CAP)
 }
 
@@ -86,7 +86,7 @@ fn exit_reaches_attached_and_late_clients() {
         "late client sees the exit"
     );
     assert!(
-        matches!(session.write(b"x"), Err(PtyError::Ended)),
+        matches!(session.write(b"x"), Err(error::Failure::Ended)),
         "no input after exit"
     );
 }
@@ -158,7 +158,7 @@ fn host_refuses_a_running_name_and_replaces_an_ended_one() {
     assert!(
         matches!(
             host.spawn("ws1", &spec(), Size::default()),
-            Err(PtyError::Exists(_))
+            Err(error::Failure::Exists(_))
         ),
         "running name refused"
     );
@@ -171,7 +171,7 @@ fn host_refuses_a_running_name_and_replaces_an_ended_one() {
         .expect("replaced");
     assert_eq!(host.list().len(), 1, "one entry per name");
     assert!(
-        matches!(host.get("nope"), Err(PtyError::Unknown(_))),
+        matches!(host.get("nope"), Err(error::Failure::Unknown(_))),
         "unknown name"
     );
 }

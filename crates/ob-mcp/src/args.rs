@@ -113,7 +113,7 @@ pub fn example_of(table: &Table, path: Param<'_>) -> Option<Json> {
 
 /// The arguments of a working call: every required one and every one with an example of its own.
 #[must_use]
-pub fn example_args(table: &Table, spec: &Spec) -> Json {
+pub fn working_call(table: &Table, spec: &Spec) -> Json {
     let mut out = Vec::new();
 
     for path in spec.params() {
@@ -135,7 +135,7 @@ pub fn example_text(table: &Table, spec: &Spec) -> String {
     format!(
         "{MCP_PREFIX}{} {}",
         spec.tool,
-        example_args(table, spec).stringify()
+        working_call(table, spec).stringify()
     )
 }
 

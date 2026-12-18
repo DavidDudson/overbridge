@@ -305,7 +305,7 @@ pub fn bare_path(root: &Path, repo: &str) -> PathBuf {
 
 /// `stackOf`: the stack with `branch` as a layer (the trunk is not one).
 #[must_use]
-pub fn stack_of<'a>(stacks: &'a [Stack], branch: &str) -> Option<&'a Stack> {
+pub fn containing<'a>(stacks: &'a [Stack], branch: &str) -> Option<&'a Stack> {
     if branch.is_empty() {
         return None;
     }
@@ -322,7 +322,7 @@ pub fn stack_branches(root: &Path, repo: &str, branch: &str) -> Vec<String> {
     let Ok(stacks) = display_stacks(root, repo) else {
         return Vec::new();
     };
-    let layers = stack_of(&stacks, branch).map_or(&[][..], |text_s| &text_s.layers[..]);
+    let layers = containing(&stacks, branch).map_or(&[][..], |text_s| &text_s.layers[..]);
 
     if layers.len() > 1 {
         layers.iter().map(|left| left.branch.clone()).collect()
@@ -585,7 +585,7 @@ mod tests {
         #[case] want: &str,
     ) {
         let text_s = stack(layers);
-        let got = stack_of(std::slice::from_ref(&text_s), "a").unwrap();
+        let got = containing(std::slice::from_ref(&text_s), "a").unwrap();
 
         assert_eq!(
             if got.layers.len() > 1 {
@@ -599,7 +599,7 @@ mod tests {
             },
             want
         );
-        assert!(stack_of(std::slice::from_ref(&text_s), "").is_none());
+        assert!(containing(std::slice::from_ref(&text_s), "").is_none());
     }
 
     #[rstest]

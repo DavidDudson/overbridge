@@ -6,7 +6,7 @@ use serde::Deserialize;
 /// The inputs of `GET /view/prs/<kind>`: the list's kind (`prs` or `reviews`), when it was read, and its rows. A row
 /// field beyond the model's is read past, which is the projection `prsModel` does by hand.
 #[derive(Debug, Clone, Deserialize)]
-pub struct PrsInput {
+pub struct Input {
     pub kind: String,
     pub at: u64,
     pub rows: Vec<PrRow>,
@@ -14,7 +14,7 @@ pub struct PrsInput {
 
 /// A PR list as the GUI reads it.
 #[must_use]
-pub fn prs(input: PrsInput) -> Prs {
+pub fn prs(input: Input) -> Prs {
     Prs {
         kind: input.kind,
         at: input.at,

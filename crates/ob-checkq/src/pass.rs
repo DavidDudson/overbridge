@@ -67,7 +67,7 @@ pub struct Failure {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Store<Elem>(Vec<(String, Elem)>);
 
-pub type PassStore = Store<Pass>;
+pub type Passes = Store<Pass>;
 pub type FailureStore = Store<Failure>;
 
 impl<Elem> Default for Store<Elem> {
@@ -187,7 +187,7 @@ fn read_store<Elem>(file: &Path, parse: fn(&Value) -> Option<Elem>) -> Store<Ele
 }
 
 /// The store in `meta`; empty when missing or unreadable, since a lost pass only costs a rerun.
-pub fn read_passes(meta: &Path) -> PassStore {
+pub fn read_passes(meta: &Path) -> Passes {
     read_store(&passes_file(meta), parse_pass)
 }
 
@@ -208,7 +208,7 @@ fn write_atomic(file: &Path, text: &str, private: bool) -> std::io::Result<()> {
 
 /// The store key: repo, execution directory and a digest of the complete command (never the raw command, and never truncated).
 #[must_use]
-pub fn pass_key(repo: &str, dir: &str, command: &str) -> String {
+pub fn entry_key(repo: &str, dir: &str, command: &str) -> String {
     format!(
         "{:x}",
         Sha256::digest(json(&[repo, dir, command]).as_bytes())
@@ -223,21 +223,21 @@ pub fn should_record(code: i64, before: Option<&str>, after: Option<&str>) -> bo
 
 /// Whether exactly `command` in `repo`, run from repo-relative `dir`, last passed on `tree`.
 #[must_use]
-pub fn passed_on(store: &PassStore, repo: &str, command: &str, tree: &str, dir: &str) -> bool {
+pub fn passed_on(store: &Passes, repo: &str, command: &str, tree: &str, dir: &str) -> bool {
     store
-        .get(&pass_key(repo, dir, command))
+        .get(&entry_key(repo, dir, command))
         .is_some_and(|pred| pred.tree == tree)
 }
 
 /// `store` with `command`'s pass on `tree` recorded, the oldest dropped past [`KEPT_PASSES`].
 #[must_use]
-pub fn with_pass(store: PassStore, repo: &str, command: &str, pass: Pass, dir: &str) -> PassStore {
-    store.replaced(&pass_key(repo, dir, command), Some(pass))
+pub fn with_success(store: Passes, repo: &str, command: &str, pass: Pass, dir: &str) -> Passes {
+    store.replaced(&entry_key(repo, dir, command), Some(pass))
 }
 
 /// Record a pass. Two checks ending together can drop one entry, which only costs a rerun. Best effort, never panics.
-pub fn record_pass(meta: &Path, repo: &str, command: &str, pass: Pass, dir: &str) {
-    let store = with_pass(read_passes(meta), repo, command, pass, dir);
+pub fn record_success(meta: &Path, repo: &str, command: &str, pass: Pass, dir: &str) {
+    let store = with_success(read_passes(meta), repo, command, pass, dir);
     // best effort: a failed write only costs a rerun
     write_atomic(&passes_file(meta), &format!("{}\n", json(&store)), false).unwrap_or(());
 }
@@ -253,7 +253,7 @@ pub fn failed_on<'a>(
     stamp: &Pass,
     dir: &str,
 ) -> Option<&'a Failure> {
-    let failure = store.get(&pass_key(repo, dir, command))?;
+    let failure = store.get(&entry_key(repo, dir, command))?;
     let limit = if check_kind(command) == "test" {
         TEST_FAILURE_MAX_AGE_MS
     } else {
@@ -324,14 +324,14 @@ pub fn with_failure(
     failure: Option<Failure>,
     dir: &str,
 ) -> FailureStore {
-    store.replaced(&pass_key(repo, dir, command), failure)
+    store.replaced(&entry_key(repo, dir, command), failure)
 }
 
 /// Record a failure (`failure`) or clear the command's entry (a pass), in a `0600` file. Best effort, never panics.
 pub fn record_failure(meta: &Path, repo: &str, command: &str, failure: Option<Failure>, dir: &str) {
     let store = read_failures(meta);
 
-    if failure.is_none() && !store.contains_key(&pass_key(repo, dir, command)) {
+    if failure.is_none() && !store.contains_key(&entry_key(repo, dir, command)) {
         return;
     }
 

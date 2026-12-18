@@ -1,11 +1,11 @@
 //! One queued run: the ticket, the wait for the turn, the command under it and its record.
 
 use super::{
-    Cell, Ctx, Ended, Exit, GAVE_UP, HELD_ENV, KILL_GRACE_ENV, Limits, Open, Ordering, Outcome,
-    Path, PathBuf, Plan, RefCell, Run, RunResult, RunSpec, StopClock, SystemHost, Ticket,
-    WaitConfig, Watcher, Who, check_env, estimate_for, has_view, is_review, kill_grace_ms,
-    kill_group, ms_f64, queue, read_estimates, record, record_run_time, record_waits,
-    redact_command, refused, run_held, skips_queue, system_clock_ms, ticket_name, wait_for_start,
+    Cell, Ctx, Ended, Exit, Finished, GAVE_UP, HELD_ENV, KILL_GRACE_ENV, Launch, Limits, Open,
+    Ordering, Outcome, Path, PathBuf, Plan, RefCell, Run, StopClock, SystemHost, Ticket,
+    WaitConfig, Watcher, Who, check_env, file_name, has_view, is_review, kill_grace_ms, kill_group,
+    ms_f64, queue, read_estimates, record, record_run_time, record_waits, recorded_for,
+    redact_command, refused, skips_queue, supervise, system_clock_ms, wait_for_start,
 };
 
 /// The ticket of a check, queued now.
@@ -28,7 +28,7 @@ fn ticket_for(plan: &Plan, queued_at_ms: i64) -> Ticket {
 
 fn append_history(meta: &Path, run: &Run<'_>) {
     // best effort, as `recordCheck`: the exit code never depends on the history
-    drop(record::record_run(&meta.join("history"), run));
+    drop(record::append(&meta.join("history"), run));
 }
 
 /// Queue, wait for the turn and run the command, recording the run. Returns the exit code, or the signal's when one stopped it.
@@ -70,7 +70,7 @@ fn queued_with(
     std::fs::create_dir_all(dir).map_err(|err| Some(refused(log, &err.to_string())))?;
     let queued_at = system_clock_ms();
     let me = ticket_for(ctx.plan, queued_at);
-    let file = dir.join(ticket_name(&me));
+    let file = dir.join(file_name(&me));
     queue::write_ticket(&file, &me).map_err(|err| Some(refused(log, &err.to_string())))?;
     let session = Session {
         ctx,
@@ -128,7 +128,7 @@ impl Session<'_, '_> {
         let (plan, meta) = (self.ctx.plan, self.ctx.meta);
         let shared = &self.watcher.shared;
         let cfg = &plan.gate;
-        let estimate = estimate_for(
+        let estimate = recorded_for(
             &read_estimates(meta),
             &plan.target.repo,
             &redact_command(&plan.command),
@@ -201,7 +201,7 @@ impl Session<'_, '_> {
     }
 
     /// The command to run, with the environment a check gives it, and the limits on it.
-    fn spec(&self) -> (RunSpec, Limits) {
+    fn spec(&self) -> (Launch, Limits) {
         let (plan, meta) = (self.ctx.plan, self.ctx.meta);
         let who = Who {
             ws: &plan.target.ws,
@@ -213,7 +213,7 @@ impl Session<'_, '_> {
         env.extend(plan.inv.env.iter().cloned());
         env.push((HELD_ENV.to_owned(), "1".to_owned()));
         let view = has_view(self.ctx.parsed);
-        let spec = RunSpec {
+        let spec = Launch {
             cmd: plan.inv.cmd.clone(),
             cwd: Some(plan.inv.cwd.clone()),
             env,
@@ -241,7 +241,7 @@ impl Session<'_, '_> {
             running_since_ms: Some(started),
             ..self.me.clone()
         };
-        let ran = run_held(
+        let ran = supervise(
             &spec,
             limits,
             |pid| {
@@ -267,7 +267,7 @@ impl Session<'_, '_> {
 
             return Err(None);
         }
-        let RunResult {
+        let Finished {
             code,
             stop_message,
             tail,

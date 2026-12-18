@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use ob_proto::hook::HookInput;
+use ob_proto::hook;
 use ob_shellview::js::{group, is_match, re, replace_with};
 use ob_shellview::{backticked_data, cd_target, command_invocations, path_view, shell_view};
 use regress::Regex;
@@ -34,7 +34,7 @@ static GH_READ: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// The Bash call's verdict.
-pub(crate) fn check(input: &HookInput, scope: &Scope<'_>) -> Verdict {
+pub(crate) fn check(input: &hook::Input, scope: &Scope<'_>) -> Verdict {
     let ctx = scope.ctx;
     let cwd = scope.cwd();
 
@@ -187,7 +187,7 @@ fn shell_reason(
             },
         )
     } else {
-        crate::native::NativeVerdict::default()
+        crate::native::Verdict::default()
     };
 
     if let Some(reason) = native.block {

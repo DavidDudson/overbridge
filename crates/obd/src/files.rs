@@ -175,7 +175,7 @@ impl HoldTracker {
 }
 
 /// On exit, remove the socket and pid file only while they are still this daemon's, so one that lost them leaves the new daemon's alone.
-pub fn release_files(sock: &Path, pid_file: &Path, bound_inode: Option<u64>, pid: u32) {
+pub fn release(sock: &Path, pid_file: &Path, bound_inode: Option<u64>, pid: u32) {
     if bound_inode.is_some() && inode_of(sock) == bound_inode {
         let _removed = fs::remove_file(sock).is_ok();
     }
@@ -311,10 +311,10 @@ mod tests {
         fs::write(&beside, "").unwrap();
         ob_fs::move_path(&beside, &sock).unwrap();
         fs::write(&pid, "8").unwrap();
-        release_files(&sock, &pid, bound, 7);
+        release(&sock, &pid, bound, 7);
         assert_eq!((sock.exists(), pid.exists()), (true, true));
 
-        release_files(&sock, &pid, inode_of(&sock), 8);
+        release(&sock, &pid, inode_of(&sock), 8);
         assert_eq!((sock.exists(), pid.exists()), (false, false));
     }
 

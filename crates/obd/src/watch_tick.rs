@@ -8,13 +8,13 @@
 //! `State.watching` iterates by key here (`BTreeMap`), where TypeScript iterates in insertion order: when one workspace holds
 //! two entries with a trigger each, or more than `MAX_RESPAWNS_PER_TICK` entries need a workspace, which goes first can differ.
 
-use crate::pass::PassError;
+use crate::pass;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gh::{PrContext, parse_utc};
 use ob_proto::Extra;
 use ob_proto::agent::AgentState;
-use ob_proto::state::{AgentKind, State, WatchEntry, WatchFired, WorkspaceState};
+use ob_proto::state::{AgentKind, State, WatchEntry, WatchFired, Workspace};
 use ob_sweep::is_orchestration_tab;
 use ob_watch::{
     DigestSource, EnrollFacts, Fresh, MainBreak, PrFacts, TaskLayer, Trigger, TriggerGate,
@@ -157,7 +157,7 @@ pub trait WatchRepos {
 /// What the watch does to a workspace.
 pub trait WatchActs {
     /// Whether `w` is being removed right now.
-    fn is_removing(&self, item: &WorkspaceState) -> bool;
+    fn is_removing(&self, item: &Workspace) -> bool;
     /// Start removing `ws` as watched and idle; a refusal says why.
     fn remove(&mut self, ws: &str) -> Option<String>;
     /// Hand `prompt` to the entry's workspace: type it, reopen its agent, or recreate the workspace. Says what it did.
@@ -165,19 +165,19 @@ pub trait WatchActs {
     /// # Errors
     ///
     /// Returns `Err` when the prompt cannot be delivered.
-    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, PassError>;
+    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, pass::Failure>;
     /// Type `prompt` into the live agent of `ws`; never reopens a tab or recreates a workspace.
     ///
     /// # Errors
     ///
     /// Returns `Err` when the prompt cannot be typed into the agent.
-    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), PassError>;
+    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), pass::Failure>;
     /// Thaw an iceboxed workspace.
     ///
     /// # Errors
     ///
     /// Returns `Err` when the workspace cannot be thawed.
-    fn thaw(&mut self, ws: &str) -> Result<(), PassError>;
+    fn thaw(&mut self, ws: &str) -> Result<(), pass::Failure>;
 }
 
 /// What one tick reads and does; tests fake every part.
@@ -216,7 +216,7 @@ pub struct WatchReport {
 }
 
 /// The agent of a workspace; Claude for a record with none.
-pub(crate) fn agent_of(item: &WorkspaceState) -> AgentKind {
+pub(crate) fn agent_of(item: &Workspace) -> AgentKind {
     item.agent.clone().unwrap_or(AgentKind::Claude)
 }
 
@@ -225,7 +225,7 @@ fn iso_ms(ms: u64) -> String {
 }
 
 /// A workspace the watch may act on: there, not being removed and not iceboxed (thaw brings that one back).
-fn actionable(port: &impl WatchPort, item: Option<&WorkspaceState>) -> bool {
+fn actionable(port: &impl WatchPort, item: Option<&Workspace>) -> bool {
     item.is_some_and(|item| {
         item.review.is_none() && !port.is_removing(item) && item.iceboxed.is_none()
     })
@@ -316,7 +316,7 @@ fn layer_of(state: &State, entry: &WatchEntry) -> Option<TaskLayer> {
 #[derive(Clone, Copy)]
 struct Enrolling<'a> {
     ws: &'a str,
-    item: &'a WorkspaceState,
+    item: &'a Workspace,
     claim: &'a WatchedClaim,
 }
 
@@ -461,7 +461,7 @@ impl<Param: WatchPort> Tick<'_, Param> {
         slug: &str,
         pr: u64,
         branch: Option<&str>,
-    ) -> Option<(String, WorkspaceState, String, String)> {
+    ) -> Option<(String, Workspace, String, String)> {
         // a workspace being removed still holds the branch until it is gone: fire waits for it, so no second one is made
         state
             .workspaces
@@ -476,7 +476,7 @@ impl<Param: WatchPort> Tick<'_, Param> {
     /// The repo and branch of the claim in `item` that holds `slug#pr`.
     fn held_by(
         &self,
-        item: &WorkspaceState,
+        item: &Workspace,
         slug: &str,
         pr: u64,
         branch: Option<&str>,
@@ -558,8 +558,8 @@ impl<Param: WatchPort> Tick<'_, Param> {
         row: &PrFacts,
         now_iso: &str,
     ) -> Result<WatchEntry, NotEnrolled> {
-        let base = |repo: String, branch: String, ws: String, holder: Option<&WorkspaceState>| {
-            WatchEntry {
+        let base =
+            |repo: String, branch: String, ws: String, holder: Option<&Workspace>| WatchEntry {
                 repo,
                 slug: row.repo.clone(),
                 branch,
@@ -581,8 +581,7 @@ impl<Param: WatchPort> Tick<'_, Param> {
                 listed: Some(true),
                 paused: None,
                 extra: Extra::new(),
-            }
-        };
+            };
         if let Some((ws, item, repo, claimed)) =
             self.claim_of(state, &row.repo, row.number, row.branch.as_deref())
         {
@@ -921,7 +920,7 @@ struct Firing<'a> {
     entry: &'a WatchEntry,
     row: &'a PrFacts,
     state: &'a State,
-    item: Option<&'a WorkspaceState>,
+    item: Option<&'a Workspace>,
 }
 
 /// Why a listed PR cannot be watched yet.

@@ -2,7 +2,7 @@
 use std::collections::HashSet;
 
 use obd::webhook::{
-    Decide, DeliveryRing, WakeBatcher, WebhookHint, decide, hint_from, precheck, verify_signature,
+    self, Decide, DeliveryRing, WakeBatcher, decide, hint_from, precheck, verify_signature,
 };
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
@@ -49,7 +49,7 @@ fn hints_match_ts_to_the_byte() -> Res {
         );
         let line = got
             .as_ref()
-            .map_or_else(|| "null".to_owned(), WebhookHint::line);
+            .map_or_else(|| "null".to_owned(), webhook::Hint::line);
         assert_eq!(line, text(&item["line"]), "{item}");
     }
     Ok(())
@@ -63,7 +63,7 @@ fn fill_ring(ring: &mut DeliveryRing, op: &Value, now: i64) {
 }
 
 /// A hint callback that records the hint's line, or fails when `fails`.
-fn record_hint(hints: &mut Vec<String>, fails: bool, hint: &WebhookHint) -> Result<(), ()> {
+fn record_hint(hints: &mut Vec<String>, fails: bool, hint: &webhook::Hint) -> Result<(), ()> {
     if fails {
         return Err(());
     }
@@ -179,7 +179,7 @@ fn deliveries_match_ts() -> Res {
             .unwrap_or_else(|| {
                 let header = |count: &str| headers.get(count).map(|value| text(value).to_owned());
                 let mut on_hint =
-                    |headers: &WebhookHint| record_hint(&mut hints, hint_fails, headers);
+                    |headers: &webhook::Hint| record_hint(&mut hints, hint_fails, headers);
                 let mut persist = |_: &mut DeliveryRing| persisted += 1;
                 let mut entry = Decide {
                     ring: &mut ring,

@@ -19,7 +19,7 @@ fn is_tool_name(text: &str) -> bool {
 /// The running subagents in marker dir `dir`, oldest first, ignoring leaked markers. A marker removed while
 /// listing, or an unreadable directory, is skipped.
 #[must_use]
-pub fn list_subagents(dir: &Path, now_ms: f64) -> Vec<SubagentNode> {
+pub fn list(dir: &Path, now_ms: f64) -> Vec<SubagentNode> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };

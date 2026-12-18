@@ -16,8 +16,8 @@ use syn::{
 };
 
 use crate::Violation;
-use crate::config::{ArchConfig, Ceilings};
-use crate::source::{SourceFile, is_cfg_test, line_of};
+use crate::config::{Arch, Ceilings};
+use crate::source::{self, is_cfg_test, line_of};
 
 /// Rule id: an `allow` or `expect` of a panic-family lint outside tests.
 const PANIC_ALLOW: &str = "panic-allow";
@@ -40,9 +40,9 @@ pub struct Family {
     /// The `arch/arch.toml` table that holds the ceilings.
     pub table: &'static str,
     /// Finds the sites in one parsed file.
-    pub check: fn(&SourceFile) -> Vec<Violation>,
+    pub check: fn(&source::File) -> Vec<Violation>,
     /// The family's ceilings in the parsed config.
-    pub ceilings: fn(&ArchConfig) -> &Ceilings,
+    pub ceilings: fn(&Arch) -> &Ceilings,
 }
 
 /// Every family of this module, in the order they are reported.
@@ -125,7 +125,7 @@ const ASSERT_MACROS: [&str; 6] = [
 /// Module stems declared as `#[cfg(test)] mod name;`, as `dir/name` paths. The file `dir/name.rs`, `dir/name/mod.rs`
 /// and everything under `dir/name/` is test code.
 #[must_use]
-pub fn test_only_modules(files: &[SourceFile]) -> BTreeSet<String> {
+pub fn test_only_modules(files: &[source::File]) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for file in files {
         let (dir, stem) = file
@@ -225,8 +225,8 @@ fn is_binary_entry(path: &str) -> bool {
 }
 
 /// `#[allow]` or `#[expect]` of a panic-family lint in non-test code.
-fn panic_allow(file: &SourceFile) -> Vec<Violation> {
-    struct Finder<'a>(&'a SourceFile, Vec<Violation>);
+fn panic_allow(file: &source::File) -> Vec<Violation> {
+    struct Finder<'a>(&'a source::File, Vec<Violation>);
     impl<'ast> Visit<'ast> for Finder<'_> {
         fn visit_item_mod(&mut self, msg: &'ast ItemMod) {
             if !is_cfg_test(&msg.attrs) {
@@ -329,8 +329,8 @@ fn stringly_in(sig: &Signature) -> Option<&'static str> {
 }
 
 /// A function in non-test code whose error type is a string or a boxed `dyn Error`.
-fn stringly_error(file: &SourceFile) -> Vec<Violation> {
-    struct Finder<'a>(&'a SourceFile, Vec<Violation>);
+fn stringly_error(file: &source::File) -> Vec<Violation> {
+    struct Finder<'a>(&'a source::File, Vec<Violation>);
     impl Finder<'_> {
         fn check(&mut self, sig: &Signature) {
             if let Some(kind) = stringly_in(sig) {
@@ -396,8 +396,8 @@ fn use_root_is_anyhow(tree: &UseTree) -> bool {
 }
 
 /// `anyhow` in a file that is not a binary entry point.
-fn anyhow_in_lib(file: &SourceFile) -> Vec<Violation> {
-    struct Finder<'a>(&'a SourceFile, Vec<Violation>);
+fn anyhow_in_lib(file: &source::File) -> Vec<Violation> {
+    struct Finder<'a>(&'a source::File, Vec<Violation>);
     impl Finder<'_> {
         fn hit(&mut self, line: usize) {
             self.1.push(Violation::new(
@@ -439,8 +439,8 @@ fn anyhow_in_lib(file: &SourceFile) -> Vec<Violation> {
 }
 
 /// `assert!`, `assert_eq!`, `debug_assert!` and friends outside tests; a `const { assert!(..) }` block is a compile-time check and passes.
-fn assert_in_src(file: &SourceFile) -> Vec<Violation> {
-    struct Finder<'a>(&'a SourceFile, Vec<Violation>);
+fn assert_in_src(file: &source::File) -> Vec<Violation> {
+    struct Finder<'a>(&'a source::File, Vec<Violation>);
     impl<'ast> Visit<'ast> for Finder<'_> {
         fn visit_item_mod(&mut self, msg: &'ast ItemMod) {
             if !is_cfg_test(&msg.attrs) {

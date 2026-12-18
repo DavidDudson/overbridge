@@ -6,10 +6,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use xtask::Violation;
-use xtask::config::{ArchConfig, Ceilings, FileLines};
+use xtask::config::{Arch, Ceilings, FileLines};
 use xtask::rules::ratchet::Counted;
 use xtask::rules::{files, layers, modules, shape, visibility};
-use xtask::source::SourceFile;
+use xtask::source;
 use xtask::workspace::parse_metadata;
 
 fn fixture(rel: &str) -> PathBuf {
@@ -22,8 +22,8 @@ fn text(rel: &str) -> Result<String, String> {
     fs::read_to_string(fixture(rel)).map_err(|err| format!("{rel}: {err}"))
 }
 
-fn source(rel: &str) -> Result<SourceFile, String> {
-    SourceFile::parse(rel, &text(rel)?).map_err(|violation| violation.to_string())
+fn source(rel: &str) -> Result<source::File, String> {
+    source::File::parse(rel, &text(rel)?).map_err(|violation| violation.to_string())
 }
 
 fn show(found: impl IntoIterator<Item = Violation>) -> Vec<String> {
@@ -43,7 +43,7 @@ fn limits(default: usize, crates: &[(&str, usize)]) -> Ceilings {
     }
 }
 
-fn crate_sources(dir: &str) -> Result<Vec<SourceFile>, String> {
+fn crate_sources(dir: &str) -> Result<Vec<source::File>, String> {
     ["lib", "a", "b", "c"]
         .iter()
         .map(|name| source(&format!("{dir}/modules/src/{name}.rs")))
@@ -165,7 +165,7 @@ fn pub_budget() -> Result<(), String> {
 }
 
 fn fan_out_findings(dir: &str) -> Result<Vec<String>, String> {
-    let config = ArchConfig::parse("arch.toml", &text(&format!("{dir}/fan-out.toml"))?)
+    let config = Arch::parse("arch.toml", &text(&format!("{dir}/fan-out.toml"))?)
         .map_err(|err| err.to_string())?;
     let crates = parse_metadata(&text("ok/layers/metadata.json")?, Path::new("/r"))
         .map_err(|err| err.to_string())?;

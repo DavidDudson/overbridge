@@ -31,7 +31,7 @@ pub struct CpuSample {
 
 /// What the watchdog of a running command has seen.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct RunWatch {
+pub struct Watchdog {
     pub sample: Option<CpuSample>,
     pub sampled_ms: i64,
     /// When the command started, in epoch milliseconds.
@@ -88,7 +88,7 @@ pub fn timed_out_message(limit_seconds: u64) -> String {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WatchVerdict {
+pub struct Verdict {
     pub reason: StopReason,
     pub message: String,
 }
@@ -97,15 +97,15 @@ pub struct WatchVerdict {
 ///
 /// Timeout wins over a stall; the
 /// CPU is read (`cpu_seconds`) only when a sample is due, and `watch` keeps the last sample between ticks.
-pub fn watch_step(
-    watch: &mut RunWatch,
+pub fn advance(
+    watch: &mut Watchdog,
     now_ms: i64,
     timeout_seconds: u64,
     stall_seconds: u64,
     cpu_seconds: impl FnOnce() -> f64,
-) -> Option<WatchVerdict> {
+) -> Option<Verdict> {
     if now_ms - watch.started_ms >= seconds_to_ms(timeout_seconds) {
-        return Some(WatchVerdict {
+        return Some(Verdict {
             reason: StopReason::TimedOut,
             message: timed_out_message(timeout_seconds),
         });
@@ -119,7 +119,7 @@ pub fn watch_step(
     let sample = next_sample(watch.sample, cpu_seconds(), now_ms);
     watch.sample = Some(sample);
 
-    is_stalled(sample, now_ms, stall_seconds).then(|| WatchVerdict {
+    is_stalled(sample, now_ms, stall_seconds).then(|| Verdict {
         reason: StopReason::Stalled,
         message: format!("killed: it used no CPU for {stall_seconds}s (stall-seconds)"),
     })
@@ -192,14 +192,14 @@ mod tests {
 
     #[test]
     fn a_stall_needs_the_cpu_to_stand_still_for_the_whole_window() {
-        let mut writer = RunWatch {
+        let mut writer = Watchdog {
             sample: None,
             sampled_ms: 0,
             started_ms: 0,
         };
         let stall = 40; // samples every 10 s
         let mut tick = |now: i64, cpu: f64| {
-            watch_step(&mut writer, now, 3_600, stall, || cpu).map(|value| value.reason)
+            advance(&mut writer, now, 3_600, stall, || cpu).map(|value| value.reason)
         };
 
         assert_eq!(tick(10_000, 1.0), None);
@@ -211,7 +211,7 @@ mod tests {
 
     #[test]
     fn a_timeout_wins_over_a_stall_and_skips_the_cpu_read() {
-        let mut writer = RunWatch {
+        let mut writer = Watchdog {
             sample: Some(CpuSample {
                 cpu_seconds: 1.0,
                 since_ms: 0,
@@ -220,14 +220,14 @@ mod tests {
             started_ms: 0,
         };
         let mut cpu_reads = 0;
-        let value = watch_step(&mut writer, 100_000, 100, 10, || {
+        let value = advance(&mut writer, 100_000, 100, 10, || {
             cpu_reads += 1;
             1.0
         });
         assert_eq!(cpu_reads, 0, "no CPU read at the limit");
         assert_eq!(
             value,
-            Some(WatchVerdict {
+            Some(Verdict {
                 reason: StopReason::TimedOut,
                 message: timed_out_message(100)
             })
@@ -236,7 +236,7 @@ mod tests {
 
     #[test]
     fn stall_message_names_the_setting() {
-        let mut writer = RunWatch {
+        let mut writer = Watchdog {
             sample: Some(CpuSample {
                 cpu_seconds: 1.0,
                 since_ms: 0,
@@ -244,7 +244,7 @@ mod tests {
             sampled_ms: 0,
             started_ms: 0,
         };
-        let value = watch_step(&mut writer, 50_000, 3_600, 40, || 1.0);
+        let value = advance(&mut writer, 50_000, 3_600, 40, || 1.0);
         assert_eq!(
             value.map(|value| value.message),
             Some("killed: it used no CPU for 40s (stall-seconds)".to_owned())

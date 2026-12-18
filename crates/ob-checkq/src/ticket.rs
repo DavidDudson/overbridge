@@ -11,7 +11,7 @@ use crate::num::ms_f64;
 /// Where a held check keeps its pass.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TicketHold {
+pub struct Hold {
     pub stamp: String,
     pub pass_dir: String,
 }
@@ -45,7 +45,7 @@ pub struct Ticket {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub running_since_ms: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hold: Option<TicketHold>,
+    pub hold: Option<Hold>,
 }
 
 impl Ticket {
@@ -62,7 +62,7 @@ impl Ticket {
 
 /// Zero-padded so the file names sort in queue order.
 #[must_use]
-pub fn ticket_name(item: &Ticket) -> String {
+pub fn file_name(item: &Ticket) -> String {
     format!("{:015}-{}.json", item.queued_at_ms, item.pid)
 }
 
@@ -110,9 +110,9 @@ pub fn by_queue_order(left: &Ticket, right: &Ticket) -> Ordering {
 
 /// A ticket's place in the queue: the view's override, else its class rank and when it was queued.
 #[must_use]
-pub fn ticket_key(item: &Ticket, overrides: &QueueOverrides) -> f64 {
+pub fn sort_key(item: &Ticket, overrides: &QueueOverrides) -> f64 {
     overrides
-        .get(&ticket_name(item))
+        .get(&file_name(item))
         .copied()
         .unwrap_or_else(|| default_key(item.rank.unwrap_or(0), item.queued_at_ms))
 }
@@ -133,7 +133,7 @@ impl Comparator<'_> {
             Self::ByQueueOrder => by_queue_order(left, right),
             Self::Queue(overrides) => {
                 // a difference, not a comparison, as the TypeScript side does: both lose the same precision
-                let diff = ticket_key(left, overrides) - ticket_key(right, overrides);
+                let diff = sort_key(left, overrides) - sort_key(right, overrides);
 
                 if diff < 0.0 {
                     Ordering::Less
@@ -241,7 +241,7 @@ mod tests {
     #[test]
     fn names_pad_to_fifteen_digits() {
         assert_eq!(
-            ticket_name(&ticket(42, 1_700_000_000_123, Some(0))),
+            file_name(&ticket(42, 1_700_000_000_123, Some(0))),
             "001700000000123-42.json"
         );
     }
@@ -265,7 +265,7 @@ mod tests {
     #[test]
     fn override_moves_a_ticket() {
         let tickets = [ticket(1, 100, Some(0)), ticket(2, 200, Some(0))];
-        let overrides = QueueOverrides::from([(ticket_name(&tickets[1]), 1.0)]);
+        let overrides = QueueOverrides::from([(file_name(&tickets[1]), 1.0)]);
         assert_eq!(order(&tickets, &overrides), vec![2, 1]);
     }
 

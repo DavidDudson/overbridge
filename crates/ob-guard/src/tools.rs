@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ob_proto::hook::HookInput;
+use ob_proto::hook;
 use serde_json::{Map, Value};
 
 use crate::config::Deny;
@@ -137,7 +137,7 @@ pub(crate) struct Scope<'a> {
 }
 
 impl<'a> Scope<'a> {
-    pub(crate) fn new(input: &HookInput, ctx: &'a Ctx) -> Self {
+    pub(crate) fn new(input: &hook::Input, ctx: &'a Ctx) -> Self {
         let root_path = real_path(&ctx.root);
         let ws_path = real_path(&join(&ctx.root, &[&ctx.ws]));
         let tmp_expected = join(&root_path, &[".overbridge", "tmp", &ctx.ws]);
@@ -199,7 +199,7 @@ impl<'a> Scope<'a> {
 
 /// Why the call is blocked, or [`Verdict::Allow`]. A payload with no `cwd` runs in the workspace folder.
 #[must_use]
-pub fn check(input: &HookInput, ctx: &Ctx) -> Verdict {
+pub fn check(input: &hook::Input, ctx: &Ctx) -> Verdict {
     let scope = Scope::new(input, ctx);
     let tool = input.tool_name.as_deref().unwrap_or("");
     let empty = Map::new();
@@ -341,7 +341,7 @@ mod tests {
         }
     }
 
-    fn call(tool: &str, input: &Value) -> HookInput {
+    fn call(tool: &str, input: &Value) -> hook::Input {
         serde_json::from_value(json!({ "hook_event_name": "PreToolUse", "cwd": "/w/ws1/app", "tool_name": tool, "tool_input": input })).unwrap()
     }
 

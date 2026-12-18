@@ -133,9 +133,9 @@ fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
     // the guard decides on a worker so the deadline can answer without it: when main returns, the worker ends with the process
     std::thread::spawn(move || {
         let outcome = with_ports(&worker_env, &worker_home, |ports| {
-            ob_hook::guard::run_guard(
+            ob_hook::guard::execute(
                 &worker_env,
-                &ob_hook::guard::GuardCall { raw: &text, record },
+                &ob_hook::guard::Call { raw: &text, record },
                 &var,
                 ports,
                 &mut timer,

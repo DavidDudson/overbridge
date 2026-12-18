@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::agent::{AgentFile, TurnSummary};
+use crate::agent::{self, TurnSummary};
 
 open_enum! {
     /// A PR's classified state (`classifyPr` in `src/top.ts`).
@@ -102,7 +102,7 @@ pub struct RepoClaim {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SidebarRow {
     pub ws: String,
-    pub agent: AgentFile,
+    pub agent: agent::File,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<TurnSummary>,
     pub repos: Vec<RepoClaim>,
@@ -120,7 +120,7 @@ pub struct Sidebar {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Agent {
     pub ws: String,
-    pub agent: AgentFile,
+    pub agent: agent::File,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<TurnSummary>,
 }

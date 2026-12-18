@@ -3,10 +3,10 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use ob_proc::usage::UsageSnapshot;
+use ob_proc::usage;
 use ob_proto::history::ReclaimRecord;
 use obd::pressure_state::{PressureState, Sleeper};
-use obd::reclaim::{Machine, ReclaimConfig, ReclaimState, Streak};
+use obd::reclaim::{self, Machine, Streak};
 use obd::reclaim_pass::{
     Effects, Os, PressureDeps, PressureOutcome, ReclaimDeps, Sig, pressure_pass, reclaim_pass,
 };
@@ -72,7 +72,7 @@ fn fixture() -> Res<Value> {
     ))?)
 }
 
-fn config(value: &Value) -> Res<ReclaimConfig> {
+fn config(value: &Value) -> Res<reclaim::Config> {
     Ok(serde_json::from_value(
         value
             .pointer("/reclaim/0/input/config")
@@ -81,7 +81,7 @@ fn config(value: &Value) -> Res<ReclaimConfig> {
     )?)
 }
 
-fn snapshot(value: &Value) -> Res<UsageSnapshot> {
+fn snapshot(value: &Value) -> Res<usage::Snapshot> {
     let groups = value.pointer("/reclaim/0/input/groups").ok_or("groups")?;
     Ok(serde_json::from_value(
         json!({"at": 0, "groups": groups, "cpuSeconds": {}}),
@@ -114,7 +114,7 @@ fn reclaim_ends_the_heavy_tree_children_first_and_kills_what_survives_the_term()
     let value = fixture()?;
     let (cfg, snap) = (config(&value)?, snapshot(&value)?);
     let (log, os, fx) = world(&[213]);
-    let state = ReclaimState {
+    let state = reclaim::State {
         at: 100_000.0,
         streaks: [("mid".to_owned(), Streak { cpu: 2, mem: 0 })].into(),
     };
@@ -158,7 +158,7 @@ fn reclaim_never_signals_a_protected_pid() -> Res<()> {
     let value = fixture()?;
     let (cfg, snap) = (config(&value)?, snapshot(&value)?);
     let (log, os, fx) = world(&[]);
-    let state = ReclaimState {
+    let state = reclaim::State {
         at: 100_000.0,
         streaks: [("mid".to_owned(), Streak { cpu: 2, mem: 0 })].into(),
     };
@@ -187,7 +187,7 @@ fn a_reclaim_dry_run_touches_nothing_and_stores_nothing() -> Res<()> {
     let value = fixture()?;
     let (cfg, snap) = (config(&value)?, snapshot(&value)?);
     let (log, os, fx) = world(&[212]);
-    let state = ReclaimState {
+    let state = reclaim::State {
         at: 100_000.0,
         streaks: [("mid".to_owned(), Streak { cpu: 2, mem: 0 })].into(),
     };
@@ -258,8 +258,8 @@ struct Start {
 
 fn run(
     item: &World,
-    cfg: &ReclaimConfig,
-    snap: Option<&UsageSnapshot>,
+    cfg: &reclaim::Config,
+    snap: Option<&usage::Snapshot>,
     start: Start,
 ) -> PressureOutcome {
     let Start {

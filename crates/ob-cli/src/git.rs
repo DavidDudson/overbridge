@@ -36,9 +36,9 @@ pub trait Git: Sync {
 
 /// `ob-git` for HEAD (in-process), the `git` binary for the rest, every spawn time-limited.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct GitCli;
+pub struct Cli;
 
-impl Git for GitCli {
+impl Git for Cli {
     fn head(&self, wt: &Path) -> String {
         ob_git::Git::default().head(wt)
     }

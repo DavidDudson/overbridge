@@ -308,7 +308,7 @@ pub struct Policy<'a> {
 
 /// What to do about a command's `overbridge` calls.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct NativeVerdict {
+pub struct Verdict {
     /// Refuse the call, with this.
     pub block: Option<String>,
     /// Let it run and tell the agent this.
@@ -366,15 +366,15 @@ pub fn orchestrator_may(name: &str) -> bool {
 
 /// `nativeVerdict`: what to do about the `overbridge` invocations of a command under `policy`.
 #[must_use]
-pub fn verdict(invocations: &[Vec<String>], policy: &Policy<'_>) -> NativeVerdict {
+pub fn verdict(invocations: &[Vec<String>], policy: &Policy<'_>) -> Verdict {
     if policy.mode == NativeMode::Off {
-        return NativeVerdict::default();
+        return Verdict::default();
     }
 
     let calls = replacements(invocations, policy);
 
     if calls.is_empty() {
-        return NativeVerdict::default();
+        return Verdict::default();
     }
 
     let how = format!(
@@ -383,19 +383,19 @@ pub fn verdict(invocations: &[Vec<String>], policy: &Policy<'_>) -> NativeVerdic
     );
 
     match (policy.mode, policy.loaded) {
-        (NativeMode::Ban, true) => NativeVerdict {
+        (NativeMode::Ban, true) => Verdict {
             block: Some(format!(
                 "{how} (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
             )),
             advice: None,
         },
-        (NativeMode::Ban, false) => NativeVerdict {
+        (NativeMode::Ban, false) => Verdict {
             block: None,
             advice: Some(format!(
                 "{how} This session did not load the tools (it started before they existed): relaunch it with overbridge relaunch to get them."
             )),
         },
-        _ => NativeVerdict {
+        _ => Verdict {
             block: None,
             advice: Some(how),
         },
@@ -457,7 +457,7 @@ mod tests {
 
         assert_eq!(
             verdict(&calls, &policy(NativeMode::Ban, true, &[])),
-            NativeVerdict {
+            Verdict {
                 block: Some(format!(
                     "{how} (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
                 )),
@@ -466,7 +466,7 @@ mod tests {
         );
         assert_eq!(
             verdict(&calls, &policy(NativeMode::Ban, false, &[])),
-            NativeVerdict {
+            Verdict {
                 block: None,
                 advice: Some(format!(
                     "{how} This session did not load the tools (it started before they existed): relaunch it with overbridge relaunch to get them."
@@ -495,7 +495,7 @@ mod tests {
 
         assert_eq!(
             verdict(&calls, &policy(mode, true, &[])),
-            NativeVerdict::default()
+            Verdict::default()
         );
     }
 
@@ -516,7 +516,7 @@ mod tests {
 
         assert_eq!(
             verdict(&calls, &policy(NativeMode::Nudge, true, &by_tool)),
-            NativeVerdict::default()
+            Verdict::default()
         );
     }
 

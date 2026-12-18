@@ -36,7 +36,7 @@ pub struct TurnFile {
 
 /// One turn's trees: where each repo stood when the prompt began, and when the turn stopped (unset while it runs).
 #[derive(Debug, Clone, PartialEq)]
-pub struct RingTurn {
+pub struct Turn {
     pub at: f64,
     pub start: Trees,
     pub end: Option<Trees>,
@@ -53,7 +53,7 @@ pub struct EndExtra {
 }
 
 #[must_use]
-pub fn ring_path(meta: &Path, ws: &str) -> PathBuf {
+pub fn path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("turn").join(format!("{ws}.ring.json"))
 }
 
@@ -91,7 +91,7 @@ fn file_of(item: &Value) -> Option<TurnFile> {
 
 /// The recorded turns in `text`, oldest first; empty when it is not a ring.
 #[must_use]
-pub fn parse_ring(text: &str) -> Vec<RingTurn> {
+pub fn parse(text: &str) -> Vec<Turn> {
     let Ok(Value::Array(items)) = serde_json::from_str::<Value>(text) else {
         return Vec::new();
     };
@@ -103,7 +103,7 @@ pub fn parse_ring(text: &str) -> Vec<RingTurn> {
             let at = num_field(opts, "at")?;
             let start = tree_map(opts.get("start"))?;
 
-            Some(RingTurn {
+            Some(Turn {
                 at,
                 start,
                 end: tree_map(opts.get("end")),
@@ -122,10 +122,10 @@ pub fn parse_ring(text: &str) -> Vec<RingTurn> {
 
 /// The recorded turns, oldest first; empty when none, or when the file cannot be read.
 #[must_use]
-pub fn read_ring(meta: &Path, ws: &str) -> Vec<RingTurn> {
-    fs::read(ring_path(meta, ws)).map_or_else(
+pub fn read(meta: &Path, ws: &str) -> Vec<Turn> {
+    fs::read(path(meta, ws)).map_or_else(
         |_| Vec::new(),
-        |right| parse_ring(&String::from_utf8_lossy(&right)),
+        |right| parse(&String::from_utf8_lossy(&right)),
     )
 }
 
@@ -138,7 +138,7 @@ fn trees_json(trees: &Trees) -> Value {
     )
 }
 
-impl RingTurn {
+impl Turn {
     #[must_use]
     pub fn to_json(&self) -> Value {
         let mut opts = Map::new();
@@ -176,24 +176,19 @@ impl RingTurn {
     }
 }
 
-pub fn ring_json(ring: &[RingTurn]) -> Value {
-    Value::Array(ring.iter().map(RingTurn::to_json).collect())
+pub fn json(ring: &[Turn]) -> Value {
+    Value::Array(ring.iter().map(Turn::to_json).collect())
 }
 
 /// The ring after a turn began at `at`; a turn that started at the same time replaces the one before (a repeat of the same prompt), and the oldest fall off.
 #[must_use]
-pub fn start_turn(
-    ring: &[RingTurn],
-    at: f64,
-    start: Trees,
-    prompt: Option<String>,
-) -> Vec<RingTurn> {
-    let mut out: Vec<RingTurn> = ring
+pub fn start_turn(ring: &[Turn], at: f64, start: Trees, prompt: Option<String>) -> Vec<Turn> {
+    let mut out: Vec<Turn> = ring
         .iter()
         .filter(|text| text.at.to_bits() != at.to_bits())
         .cloned()
         .collect();
-    out.push(RingTurn {
+    out.push(Turn {
         at,
         start,
         end: None,
@@ -209,14 +204,14 @@ pub fn start_turn(
 
 /// The ring with the newest turn closed at `end`; a turn already closed stays as it is.
 #[must_use]
-pub fn end_turn(ring: &[RingTurn], end: &Trees, extra: &EndExtra) -> Vec<RingTurn> {
+pub fn end_turn(ring: &[Turn], end: &Trees, extra: &EndExtra) -> Vec<Turn> {
     let last = ring.len().saturating_sub(1);
 
     ring.iter()
         .enumerate()
         .map(|(idx, text)| {
             if idx == last && text.end.is_none() {
-                RingTurn {
+                Turn {
                     end: Some(end.clone()),
                     ended_at: extra.ended_at.or(text.ended_at),
                     files: extra.files.clone().or_else(|| text.files.clone()),
@@ -231,7 +226,7 @@ pub fn end_turn(ring: &[RingTurn], end: &Trees, extra: &EndExtra) -> Vec<RingTur
 
 /// The turn running when `ms` happened: the newest that began at or before it (within the clock skew); `None` when none did.
 #[must_use]
-pub fn turn_at(ring: &[RingTurn], ms: f64) -> Option<&RingTurn> {
+pub fn turn_at(ring: &[Turn], ms: f64) -> Option<&Turn> {
     ring.iter()
         .rev()
         .find(|text| text.at <= ms + TURN_CLOCK_SKEW_MS)
@@ -242,12 +237,12 @@ pub fn turn_at(ring: &[RingTurn], ms: f64) -> Option<&RingTurn> {
 /// # Errors
 ///
 /// The I/O error when the folder cannot be created or the file cannot be written.
-pub fn write_ring(meta: &Path, ws: &str, ring: &[RingTurn]) -> std::io::Result<()> {
+pub fn write(meta: &Path, ws: &str, ring: &[Turn]) -> std::io::Result<()> {
     fs::create_dir_all(meta.join("turn"))?;
 
     write_atomic(
-        &ring_path(meta, ws),
-        ring_json(ring).to_string().as_bytes(),
+        &path(meta, ws),
+        json(ring).to_string().as_bytes(),
         Some(0o600),
     )
 }

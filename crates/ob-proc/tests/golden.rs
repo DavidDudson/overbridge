@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use ob_proc::model::{PROC_ENV_NAMES, ProcInfo};
 use ob_proc::parse;
 use ob_proc::tree::{self, LiveHostInput, OrphanInput, WorkspacePidsInput};
-use ob_proc::usage::{self, SubagentNode, UsageInput, UsageSnapshot};
+use ob_proc::usage::{self, SubagentNode};
 use pretty_assertions::assert_eq;
 use serde::Serialize;
 use serde_json::{Number, Value};
@@ -63,31 +63,25 @@ fn parsers_match_ts() {
         }
     };
     run("parseStat", &|args| {
-        val(&parse::parse_stat(
+        val(&parse::proc_stat(
             u32::try_from(args[0].as_u64().expect("pid")).expect("pid fits u32"),
             str_arg(args, 1),
         ))
     });
     run("parsePsLine", &|args| {
-        val(&parse::parse_ps_line(str_arg(args, 0)))
+        val(&parse::ps_line(str_arg(args, 0)))
     });
     run("parseCpuTime", &|args| {
-        val(&parse::parse_cpu_time(str_arg(args, 0)))
+        val(&parse::cpu_time(str_arg(args, 0)))
     });
     run("parseGroupLine", &|args| {
-        val(&parse::parse_group_line(str_arg(args, 0)))
+        val(&parse::group_line(str_arg(args, 0)))
     });
     run("parseEnvPsLine", &|args| {
-        val(&parse::parse_env_ps_line(
-            str_arg(args, 0),
-            str_arg(args, 1),
-        ))
+        val(&parse::env_ps_line(str_arg(args, 0), str_arg(args, 1)))
     });
     run("parseInfoPsLine", &|args| {
-        val(&parse::parse_info_ps_line(
-            str_arg(args, 0),
-            &PROC_ENV_NAMES,
-        ))
+        val(&parse::info_ps_line(str_arg(args, 0), &PROC_ENV_NAMES))
     });
     run("withoutEnv", &|args| {
         val(&parse::without_env(str_arg(args, 0)))
@@ -129,10 +123,10 @@ fn usage_snapshots_match_ts() {
         let known = strings(&input["known"]);
         let table: HashMap<String, Vec<SubagentNode>> =
             serde_json::from_value(input["subagents"].clone()).expect("subagents");
-        let previous: Option<UsageSnapshot> =
+        let previous: Option<usage::Snapshot> =
             serde_json::from_value(input["previous"].clone()).expect("previous");
         let subagents = |ws: &str| table.get(ws).cloned().unwrap_or_default();
-        let snapshot = usage::usage_snapshot(&UsageInput {
+        let snapshot = usage::snapshot(&usage::Input {
             procs: &procs,
             root: input["root"].as_str().expect("root"),
             server_pid: opt_pid(&input["serverPid"]),

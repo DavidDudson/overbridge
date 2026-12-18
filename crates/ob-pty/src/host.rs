@@ -3,10 +3,10 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use crate::backend::{ExitInfo, PtyBackend, Signal};
-use crate::error::PtyError;
+use crate::backend::{Backend, ExitInfo, Signal};
+use crate::error::Failure;
 use crate::session::Session;
-use crate::spec::{Size, SpawnSpec};
+use crate::spec::{Size, Spawn};
 
 /// One row of `Host::list`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,7 +17,7 @@ pub struct SessionInfo {
 }
 
 pub struct Host {
-    backend: Box<dyn PtyBackend>,
+    backend: Box<dyn Backend>,
     scrollback_cap: usize,
     sessions: Mutex<BTreeMap<String, Arc<Session>>>,
 }
@@ -32,7 +32,7 @@ impl std::fmt::Debug for Host {
 
 impl Host {
     #[must_use]
-    pub fn new(backend: Box<dyn PtyBackend>, scrollback_cap: usize) -> Self {
+    pub fn new(backend: Box<dyn Backend>, scrollback_cap: usize) -> Self {
         Self {
             backend,
             scrollback_cap,
@@ -50,11 +50,11 @@ impl Host {
     ///
     /// # Errors
     ///
-    /// [`PtyError::Exists`] when a session of that name is running; otherwise the errors of [`Session::start`].
-    pub fn spawn(&self, id: &str, spec: &SpawnSpec, size: Size) -> Result<Arc<Session>, PtyError> {
+    /// [`Failure::Exists`] when a session of that name is running; otherwise the errors of [`Session::start`].
+    pub fn spawn(&self, id: &str, spec: &Spawn, size: Size) -> Result<Arc<Session>, Failure> {
         let mut map = self.map();
         if map.get(id).is_some_and(|live| live.running()) {
-            return Err(PtyError::Exists(id.to_owned()));
+            return Err(Failure::Exists(id.to_owned()));
         }
         let session = Session::start(self.backend.as_ref(), spec, size, self.scrollback_cap)?;
         map.insert(id.to_owned(), Arc::clone(&session));
@@ -67,24 +67,24 @@ impl Host {
     ///
     /// # Errors
     ///
-    /// [`PtyError::Unknown`] when there is no such session.
-    pub fn get(&self, id: &str) -> Result<Arc<Session>, PtyError> {
+    /// [`Failure::Unknown`] when there is no such session.
+    pub fn get(&self, id: &str) -> Result<Arc<Session>, Failure> {
         self.map()
             .get(id)
             .cloned()
-            .ok_or_else(|| PtyError::Unknown(id.to_owned()))
+            .ok_or_else(|| Failure::Unknown(id.to_owned()))
     }
 
     /// Forget an ended session.
     ///
     /// # Errors
     ///
-    /// [`PtyError::Unknown`] when there is no such session; [`PtyError::Exists`] when it is still running.
-    pub fn reap(&self, id: &str) -> Result<(), PtyError> {
+    /// [`Failure::Unknown`] when there is no such session; [`Failure::Exists`] when it is still running.
+    pub fn reap(&self, id: &str) -> Result<(), Failure> {
         let mut map = self.map();
         match map.get(id) {
-            None => Err(PtyError::Unknown(id.to_owned())),
-            Some(session) if session.running() => Err(PtyError::Exists(id.to_owned())),
+            None => Err(Failure::Unknown(id.to_owned())),
+            Some(session) if session.running() => Err(Failure::Exists(id.to_owned())),
             Some(_) => {
                 map.remove(id);
                 drop(map);

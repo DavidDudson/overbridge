@@ -184,7 +184,7 @@ async fn a_stop_signal_ends_the_run_and_releases_the_files() {
 async fn an_owning_daemon_samples_usage_and_withdraws_its_marker_on_exit() {
     let dir = short_tmp();
     let mut item = cfg(dir.path(), std::process::id(), "v1", None);
-    item.passes = vec![crate::pass::PassName::Usage];
+    item.passes = vec![crate::pass::Name::Usage];
     let meta = meta_dir(dir.path());
     let entry = start(&item, true).unwrap();
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
@@ -206,7 +206,7 @@ async fn an_owning_daemon_samples_usage_and_withdraws_its_marker_on_exit() {
     let marker: crate::pass::Marker = serde_json::from_str(&marker).unwrap();
     assert_eq!(
         (marker.pid, marker.passes, marker.at > 0),
-        (std::process::id(), vec![crate::pass::PassName::Usage], true)
+        (std::process::id(), vec![crate::pass::Name::Usage], true)
     );
     assert!(!crate::pass::marker_path(&meta).exists());
 }

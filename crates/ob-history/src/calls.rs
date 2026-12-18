@@ -168,7 +168,7 @@ fn closed(
 
 /// Every call of `tool` in `all` (records already limited to the window), newest first. A call still open shows only when young.
 #[must_use]
-pub fn recent_calls(all: &[(String, Vec<Record>)], tool: Tool, now: f64) -> Vec<Call> {
+pub fn recent(all: &[(String, Vec<Record>)], tool: Tool, now: f64) -> Vec<Call> {
     let mut calls: Vec<Call> = Vec::new();
     for (ws, records) in all {
         let ctx = contexts(records);
@@ -206,7 +206,7 @@ fn kind_of(ch: &Call) -> Option<String> {
 
 /// The calls `criteria` keeps, in their order. A call with no end yet is never slow; one with no recorded output size is never large.
 #[must_use]
-pub fn filter_calls(calls: &[Call], criteria: &Criteria) -> Vec<Call> {
+pub fn filtered(calls: &[Call], criteria: &Criteria) -> Vec<Call> {
     if criteria.is_empty() {
         return calls.to_vec();
     }

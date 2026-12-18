@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use ob_proto::agent::{AgentFile, AgentState, TurnSummary};
+use ob_proto::agent::{self, AgentState, TurnSummary};
 use ob_proto::extra::Extra;
 use ob_proto::gui::{Agent, RepoClaim, Sidebar, SidebarRow};
 use serde::Deserialize;
@@ -43,7 +43,7 @@ pub struct StateIn {
 }
 
 /// What the GUI keeps of an agent file (`agentFile` in `src/gui-model.ts`). Read without
-/// `AgentFile`'s catch-all for unknown fields: serde buffers a whole object to fill one, and this is read per workspace.
+/// `agent::File`'s catch-all for unknown fields: serde buffers a whole object to fill one, and this is read per workspace.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentIn {
@@ -64,7 +64,7 @@ pub struct AgentIn {
 
 /// The inputs of `GET /view/sidebar`: the state and, per workspace, its agent file and last turn receipt.
 #[derive(Debug, Clone, Deserialize)]
-pub struct SidebarInput {
+pub struct Input {
     pub state: StateIn,
     #[serde(default)]
     pub agents: BTreeMap<String, AgentIn>,
@@ -83,12 +83,12 @@ pub struct AgentInput {
 }
 
 /// The agent file as the GUI sees it; none reads as `empty`.
-fn agent_file(agent: Option<&AgentIn>) -> AgentFile {
+fn agent_file(agent: Option<&AgentIn>) -> agent::File {
     let (state, rest) = agent.map_or((AgentState::Empty, None), |arg| {
         (arg.state.clone(), Some(arg))
     });
 
-    AgentFile {
+    agent::File {
         state,
         at: None,
         since: rest.and_then(|arg| arg.since),
@@ -104,7 +104,7 @@ fn agent_file(agent: Option<&AgentIn>) -> AgentFile {
 
 /// One card per workspace, in the order `state.json` lists them.
 #[must_use]
-pub fn sidebar(input: &SidebarInput) -> Sidebar {
+pub fn sidebar(input: &Input) -> Sidebar {
     Sidebar {
         workspaces: input
             .state

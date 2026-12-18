@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use ob_gh::GhItem;
-use ob_proto::state::{BlockSeen, Blocked, PrBlocker, State, WorkspaceState};
+use ob_proto::state::{BlockSeen, Blocked, PrBlocker, State, Workspace};
 use serde::Serialize;
 
 /// What the watch does with a workspace blocked on a PR.
@@ -152,7 +152,7 @@ pub fn parse_pr_blocker(text: &str) -> Option<PrBlocker> {
 pub fn pr_block_refusal(
     state: &State,
     ws: &str,
-    removing: impl Fn(&WorkspaceState) -> bool,
+    removing: impl Fn(&Workspace) -> bool,
 ) -> Option<String> {
     let Some(workspace) = state.workspaces.get(ws) else {
         return Some(format!("no workspace '{ws}'"));
@@ -226,7 +226,7 @@ pub struct BlockAction {
 /// Each workspace blocked on a PR, with its block; one being removed or whose blocker already went is left out.
 pub fn pr_blocked(
     state: &State,
-    removing: impl Fn(&WorkspaceState) -> bool,
+    removing: impl Fn(&Workspace) -> bool,
 ) -> Vec<(&str, &Blocked, &PrBlocker)> {
     state
         .workspaces
@@ -250,7 +250,7 @@ pub type BlockReads = BTreeMap<String, BTreeMap<u64, Option<GhItem>>>;
 /// The shell reads each repo once, runs the effects and logs; one workspace's failure never stops the rest.
 pub fn block_actions(
     state: &State,
-    removing: impl Fn(&WorkspaceState) -> bool,
+    removing: impl Fn(&Workspace) -> bool,
     reads: &BlockReads,
 ) -> Vec<BlockAction> {
     pr_blocked(state, removing)
@@ -428,7 +428,7 @@ mod tests {
     }
 
     fn state_with(blocked: &[(&str, Option<Blocked>)]) -> State {
-        let workspace = |blocked: Option<Blocked>| WorkspaceState {
+        let workspace = |blocked: Option<Blocked>| Workspace {
             created: None,
             local_review: None,
             cleanup: None,
@@ -578,7 +578,7 @@ mod tests {
         state
             .workspaces
             .insert("@prs".into(), state.workspaces["free"].clone());
-        let none = |_: &WorkspaceState| false;
+        let none = |_: &Workspace| false;
         let want = |ws: &str, removing: bool| pr_block_refusal(&state, ws, |_| removing);
         assert_eq!(want("nope", false).as_deref(), Some("no workspace 'nope'"));
         assert_eq!(

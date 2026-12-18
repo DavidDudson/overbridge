@@ -1,6 +1,6 @@
 //! The shell of the reap pass: real signals, the folder moves, `reap-pending.json` and `reap.log`. The decisions are in `reap`.
 
-use crate::pass::PassError;
+use crate::pass;
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write as _};
@@ -15,8 +15,7 @@ use tokio::runtime::Handle;
 use crate::files::pid_alive;
 use crate::priority_run::pid_file;
 use crate::reap::{
-    REAPED_KEEP_MS, ReapEffects, ReapInput, ReapRead, TERM_GRACE_MS, TmpFile, dead_tmp_files,
-    log_lines, reap, tmp_pid,
+    self, REAPED_KEEP_MS, TERM_GRACE_MS, TmpFile, dead_tmp_files, log_lines, reap, tmp_pid,
 };
 use crate::reclaim_run::iso;
 use crate::usage_pass::server_pid;
@@ -125,7 +124,7 @@ impl SystemReap {
     }
 }
 
-impl ReapRead for SystemReap {
+impl reap::Read for SystemReap {
     fn known(&self) -> Option<HashSet<String>> {
         read_known(&self.meta)
     }
@@ -151,15 +150,15 @@ impl ReapRead for SystemReap {
     }
 }
 
-impl ReapEffects for SystemReap {
+impl reap::Effects for SystemReap {
     /// Move a husk into `<meta>/reaped`, so a wrong call can be undone for `REAPED_KEEP_MS`.
-    fn remove_folder(&mut self, ws: &str) -> Result<(), PassError> {
+    fn remove_folder(&mut self, ws: &str) -> Result<(), pass::Failure> {
         fs::create_dir_all(self.reaped()).map_err(|err| err.to_string())?;
         ob_fs::move_path(
             &self.root.join(ws),
             &self.reaped().join(format!("{ws}-{}", now_ms())),
         )
-        .map_err(|err| PassError::from(err.to_string()))
+        .map_err(|err| pass::Failure::from(err.to_string()))
     }
 
     /// Delete the folders moved aside more than `REAPED_KEEP_MS` ago; one that cannot be deleted waits for the next pass.
@@ -236,7 +235,7 @@ pub fn sweep_dead_tmp(dir: &Path, alive: &dyn Fn(u32) -> bool, now: f64) -> Vec<
 }
 
 /// Whether the root config still has `reap` on (`reap: false` turns the pass off).
-fn enabled(root: &Path) -> Result<bool, PassError> {
+fn enabled(root: &Path) -> Result<bool, pass::Failure> {
     let layers =
         ob_config::load_root_layers(&root.join("config.yml")).map_err(|err| err.to_string())?;
     Ok(layers
@@ -277,7 +276,7 @@ fn without_servers(procs: &[ProcInfo], meta: &Path) -> Vec<ProcInfo> {
 /// # Errors
 ///
 /// Returns `Err` when the root config cannot be read.
-pub fn run(root: &Path, meta: &Path, rt: &Handle, procs: &[ProcInfo]) -> Result<(), PassError> {
+pub fn run(root: &Path, meta: &Path, rt: &Handle, procs: &[ProcInfo]) -> Result<(), pass::Failure> {
     if !enabled(root)? {
         return Ok(());
     }
@@ -288,7 +287,7 @@ pub fn run(root: &Path, meta: &Path, rt: &Handle, procs: &[ProcInfo]) -> Result<
     };
     let procs = without_servers(procs, meta);
     let report = reap(
-        &ReapInput {
+        &reap::Input {
             procs: &procs,
             root: &root.to_string_lossy(),
             self_pid: std::process::id(),
@@ -306,6 +305,7 @@ pub fn run(root: &Path, meta: &Path, rt: &Handle, procs: &[ProcInfo]) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::reap::{Effects as _, Read as _};
     use pretty_assertions::assert_eq;
 
     fn rt() -> tokio::runtime::Runtime {

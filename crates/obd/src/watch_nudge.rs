@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ob_gh::parse_utc;
-use ob_proto::state::{NudgeRecord, State, WorkspaceState};
+use ob_proto::state::{NudgeRecord, State, Workspace};
 use ob_sweep::is_orchestration_tab;
 use ob_watch::{
     Holder, MainBreak, MainCandidate, MainRole, Need, NudgeDecision, NudgeLayer, NudgeSettings,
@@ -68,7 +68,7 @@ pub struct NudgeReport {
 /// A workspace's PRs in one repo (a stack, bottom to top, or its one PR).
 struct Unit {
     ws: String,
-    item: WorkspaceState,
+    item: Workspace,
     slug: String,
     prs: Vec<u64>,
     key: String,

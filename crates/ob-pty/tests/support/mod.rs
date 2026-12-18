@@ -5,7 +5,7 @@ use std::io::{self, Read, Write};
 use std::sync::mpsc::{Receiver, SendError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use ob_pty::{Control, ExitInfo, PtyBackend, PtyError, Signal, Size, SpawnSpec, Spawned, Waiter};
+use ob_pty::{Backend, Control, ExitInfo, Signal, Size, Spawn, Spawned, Waiter, error};
 
 pub(crate) struct Fake {
     pub(crate) out: Option<Sender<Vec<u8>>>,
@@ -82,12 +82,12 @@ struct Ctl {
 }
 
 impl Control for Ctl {
-    fn resize(&self, size: Size) -> Result<(), PtyError> {
+    fn resize(&self, size: Size) -> Result<(), error::Failure> {
         locked(&self.sizes).push(size);
         Ok(())
     }
 
-    fn signal(&self, signal: Signal) -> Result<(), PtyError> {
+    fn signal(&self, signal: Signal) -> Result<(), error::Failure> {
         locked(&self.signals).push(signal);
         Ok(())
     }
@@ -116,8 +116,8 @@ impl FakePty {
     }
 }
 
-impl PtyBackend for FakePty {
-    fn spawn(&self, _spec: &SpawnSpec, _size: Size) -> Result<Spawned, PtyError> {
+impl Backend for FakePty {
+    fn spawn(&self, _spec: &Spawn, _size: Size) -> Result<Spawned, error::Failure> {
         let (out, rx) = channel();
         let (exit, exit_rx) = channel();
         let written = Arc::new(Mutex::new(Vec::new()));
@@ -141,8 +141,8 @@ impl PtyBackend for FakePty {
     }
 }
 
-pub(crate) fn spec() -> SpawnSpec {
-    SpawnSpec {
+pub(crate) fn spec() -> Spawn {
+    Spawn {
         argv: vec!["claude".into()],
         env: BTreeMap::new(),
         cwd: "/".into(),

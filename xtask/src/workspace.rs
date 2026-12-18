@@ -7,14 +7,14 @@ use std::process::Command;
 
 use serde::Deserialize;
 
-use crate::config::{ArchConfig, ExpectBudget};
+use crate::config::{Arch, ExpectBudget};
 use crate::rules::layers::CrateInfo;
 use crate::rules::ratchet::{self, Counted};
 use crate::rules::{
     budget, constructors, errors, files, layers, manifest, modules, primitives, shape, visibility,
 };
-use crate::source::SourceFile;
-use crate::{Violation, XtaskError};
+use crate::source;
+use crate::{Failure, Violation};
 
 #[derive(Deserialize)]
 struct Metadata {
@@ -39,7 +39,7 @@ struct Dependency {
 ///
 /// # Errors
 /// Returns an error when `json` is not valid `cargo metadata` output.
-pub fn parse_metadata(json: &str, root: &Path) -> Result<Vec<CrateInfo>, XtaskError> {
+pub fn parse_metadata(json: &str, root: &Path) -> Result<Vec<CrateInfo>, Failure> {
     let metadata: Metadata = serde_json::from_str(json)?;
     let names: Vec<&str> = metadata
         .packages
@@ -79,8 +79,8 @@ fn relative(root: &Path, path: &Path) -> String {
         .to_string()
 }
 
-fn read(path: &Path) -> Result<String, XtaskError> {
-    fs::read_to_string(path).map_err(|source| XtaskError::Io {
+fn read(path: &Path) -> Result<String, Failure> {
+    fs::read_to_string(path).map_err(|source| Failure::Io {
         path: path.display().to_string(),
         source,
     })
@@ -108,12 +108,12 @@ fn parse_all(
     root: &Path,
     dir: &Path,
     found: &mut Vec<Violation>,
-) -> Result<Vec<SourceFile>, XtaskError> {
+) -> Result<Vec<source::File>, Failure> {
     let mut paths = Vec::new();
     rust_files(dir, &mut paths);
     let mut files = Vec::new();
     for path in paths {
-        match SourceFile::parse(&relative(root, &path), &read(&path)?) {
+        match source::File::parse(&relative(root, &path), &read(&path)?) {
             Ok(file) => files.push(file),
             Err(violation) => found.push(violation),
         }
@@ -121,37 +121,37 @@ fn parse_all(
     Ok(files)
 }
 
-fn metadata_json(root: &Path) -> Result<String, XtaskError> {
+fn metadata_json(root: &Path) -> Result<String, Failure> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let output = Command::new(cargo)
         .args(["metadata", "--no-deps", "--format-version", "1", "--locked"])
         .current_dir(root)
         .output()
-        .map_err(|err| XtaskError::Metadata(err.to_string()))?;
+        .map_err(|err| Failure::Metadata(err.to_string()))?;
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     } else {
-        Err(XtaskError::Metadata(
+        Err(Failure::Metadata(
             String::from_utf8_lossy(&output.stderr).trim().to_owned(),
         ))
     }
 }
 
 struct Scanned {
-    config: ArchConfig,
+    config: Arch,
     budgets: ExpectBudget,
     template: String,
     crates: Vec<CrateInfo>,
     manifests: BTreeMap<String, String>,
     dirs: BTreeMap<String, PathBuf>,
-    src: BTreeMap<String, Vec<SourceFile>>,
+    src: BTreeMap<String, Vec<source::File>>,
     lines: Vec<(String, usize)>,
     escapes: BTreeMap<String, usize>,
     found: Vec<Violation>,
 }
 
-fn scan(root: &Path) -> Result<Scanned, XtaskError> {
-    let config = ArchConfig::parse("arch/arch.toml", &read(&root.join("arch/arch.toml"))?)?;
+fn scan(root: &Path) -> Result<Scanned, Failure> {
+    let config = Arch::parse("arch/arch.toml", &read(&root.join("arch/arch.toml"))?)?;
     let budgets = ExpectBudget::parse(
         "arch/expect-budget.toml",
         &read(&root.join("arch/expect-budget.toml"))?,
@@ -219,7 +219,7 @@ fn cycle_groups(root: &Path, scanned: &Scanned, krate: &str) -> Vec<Vec<String>>
 }
 
 /// The sites of every error-shape family in one crate's non-test files, in `errors::FAMILIES` order.
-fn error_sites_of(src: &[SourceFile]) -> Vec<Vec<Violation>> {
+fn error_sites_of(src: &[source::File]) -> Vec<Vec<Violation>> {
     let test_only = errors::test_only_modules(src);
     errors::FAMILIES
         .iter()
@@ -233,10 +233,7 @@ fn error_sites_of(src: &[SourceFile]) -> Vec<Vec<Violation>> {
 }
 
 /// Each error-shape family's per-crate site counts against its ceilings in `arch/arch.toml`.
-fn error_ceilings(
-    sites: &[Vec<(&CrateInfo, Vec<Violation>)>],
-    config: &ArchConfig,
-) -> Vec<Violation> {
+fn error_ceilings(sites: &[Vec<(&CrateInfo, Vec<Violation>)>], config: &Arch) -> Vec<Violation> {
     let mut found = Vec::new();
     for (family, per_crate) in errors::FAMILIES.iter().zip(sites) {
         let counts: Vec<Counted<'_>> = per_crate
@@ -263,7 +260,7 @@ fn error_ceilings(
 ///
 /// # Errors
 /// Returns an error when the workspace cannot be scanned: `cargo metadata`, the config or a source file cannot be read or parsed.
-pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
+pub fn run_arch(root: &Path) -> Result<Vec<Violation>, Failure> {
     let mut scanned = scan(root)?;
     let mut found = std::mem::take(&mut scanned.found);
     let mut cycle_counts = Vec::new();
@@ -370,7 +367,7 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
 ///
 /// # Errors
 /// Returns an error when the workspace cannot be scanned: `cargo metadata`, the config or a source file cannot be read or parsed.
-pub fn report(root: &Path) -> Result<Vec<String>, XtaskError> {
+pub fn report(root: &Path) -> Result<Vec<String>, Failure> {
     let scanned = scan(root)?;
     let mut idents: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
     for (name, files) in &scanned.src {

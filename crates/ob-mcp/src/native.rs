@@ -28,14 +28,14 @@ pub fn enabled(var: Option<&str>) -> Vec<String> {
 
 /// Serves the ported commands from this process and hands the rest to the fallback.
 #[derive(Debug)]
-pub struct NativeExec {
+pub struct InProcess {
     meta: Option<PathBuf>,
     commands: Vec<String>,
     fallback: Box<dyn Exec>,
     env: Option<Env>,
 }
 
-impl NativeExec {
+impl InProcess {
     #[must_use]
     pub fn new(meta: Option<PathBuf>, commands: Vec<String>, fallback: Box<dyn Exec>) -> Self {
         Self {
@@ -96,7 +96,7 @@ impl NativeExec {
     }
 }
 
-impl Exec for NativeExec {
+impl Exec for InProcess {
     fn run(&self, argv: &[String]) -> Ran {
         let served = match argv.first().map(String::as_str) {
             Some("history") if self.on("history") => {
@@ -143,13 +143,13 @@ mod tests {
         .unwrap()
     }
 
-    fn native(commands: &str) -> NativeExec {
+    fn native(commands: &str) -> InProcess {
         let meta = PathBuf::from(format!(
             "{}/../ob-history/tests/golden/meta",
             env!("CARGO_MANIFEST_DIR")
         ));
 
-        NativeExec::new(Some(meta), enabled(Some(commands)), Box::new(Child))
+        InProcess::new(Some(meta), enabled(Some(commands)), Box::new(Child))
     }
 
     #[rstest]
@@ -284,7 +284,7 @@ mod tests {
             "{}/../ob-history/tests/golden/meta",
             env!("CARGO_MANIFEST_DIR")
         ));
-        let exec = NativeExec::new(
+        let exec = InProcess::new(
             Some(meta),
             enabled(Some("history")),
             Box::new(Counting(std::sync::Arc::clone(&calls))),

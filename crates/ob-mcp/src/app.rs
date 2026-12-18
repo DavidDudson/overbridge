@@ -5,9 +5,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::exec::{ChildExec, FileSpill};
+use crate::exec::{FileSpill, Subprocess};
 use crate::json::Json;
-use crate::native::{NATIVE_VAR, NativeExec, enabled};
+use crate::native::{InProcess, NATIVE_VAR, enabled};
 use crate::serve::serve;
 use crate::server::{Server, Who};
 use crate::table::Table;
@@ -135,10 +135,10 @@ pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), String> {
 ///
 /// Returns the same errors as `run_stdio`.
 pub fn run_child() -> Result<(), String> {
-    let child = Box::new(ChildExec::new(ts_program()));
+    let child = Box::new(Subprocess::new(ts_program()));
     let commands = enabled(std::env::var(NATIVE_VAR).ok().as_deref());
 
-    run_stdio(Box::new(NativeExec::new(meta_dir(), commands, child)))
+    run_stdio(Box::new(InProcess::new(meta_dir(), commands, child)))
 }
 
 #[cfg(test)]

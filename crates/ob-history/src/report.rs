@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-use crate::human::HumanStats;
+use crate::human;
 use crate::num::{js_str, round_js, to_fixed};
 use crate::prices::CostTotals;
 use crate::summary::{GroupTally, Summary};
@@ -313,7 +313,7 @@ fn top_groups(string: &Summary) -> Vec<(&str, &GroupTally)> {
 }
 
 /// The involvement lines of a summary, or none when there was none.
-fn human_lines(hours: &HumanStats) -> Vec<String> {
+fn human_lines(hours: &human::Stats) -> Vec<String> {
     if hours.prompts == 0.0 && hours.questions_asked == 0.0 && hours.permissions_asked == 0.0 {
         return Vec::new();
     }

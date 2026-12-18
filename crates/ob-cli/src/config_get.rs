@@ -83,7 +83,7 @@ fn is_index(kind: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::GitCli;
+    use crate::git::Cli;
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
@@ -108,11 +108,11 @@ mod tests {
         let cwd = env.cwd.to_string_lossy().into_owned();
 
         assert_eq!(
-            get(&env, &GitCli, &["commands.test", &cwd]),
+            get(&env, &Cli, &["commands.test", &cwd]),
             Some("just test\n".to_owned())
         );
         assert_eq!(
-            get(&env, &GitCli, &["commands", &cwd]),
+            get(&env, &Cli, &["commands", &cwd]),
             Some("{\"lint\":\"just lint\",\"test\":\"just test\"}\n".to_owned())
         );
     }
@@ -122,7 +122,7 @@ mod tests {
         let (_d, env) = project("version: 1\n");
         let cwd = env.cwd.to_string_lossy().into_owned();
 
-        assert_eq!(get(&env, &GitCli, &["commands.nope", &cwd]), None);
+        assert_eq!(get(&env, &Cli, &["commands.nope", &cwd]), None);
     }
 
     #[test]
@@ -135,7 +135,7 @@ mod tests {
         .unwrap();
         let cwd = env.cwd.to_string_lossy().into_owned();
 
-        assert_eq!(get(&env, &GitCli, &["commands.test", &cwd]), None);
+        assert_eq!(get(&env, &Cli, &["commands.test", &cwd]), None);
     }
 
     #[test]

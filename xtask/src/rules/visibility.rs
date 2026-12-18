@@ -10,7 +10,7 @@ use syn::{ImplItem, Item};
 use crate::Violation;
 use crate::config::Ceilings;
 use crate::rules::ratchet::{self, Counted};
-use crate::source::{SourceFile, is_cfg_test, is_pub};
+use crate::source::{self, is_cfg_test, is_pub};
 
 /// Rule id: more `pub` items than the ceiling.
 pub const PUB: &str = "pub-budget";
@@ -99,7 +99,7 @@ fn walk(items: &[Item], out: &mut Surface) {
 
 /// The public surface of one file.
 #[must_use]
-pub fn surface(file: &SourceFile) -> Surface {
+pub fn surface(file: &source::File) -> Surface {
     let mut out = Surface::default();
     walk(&file.ast().items, &mut out);
     out
@@ -125,7 +125,7 @@ pub fn check_mods(counted: &[Counted<'_>], limits: &Ceilings) -> Vec<Violation> 
 
 /// Every identifier in a file's tokens, for the "named by another crate" count in `--report`.
 #[must_use]
-pub fn idents(file: &SourceFile) -> BTreeSet<String> {
+pub fn idents(file: &source::File) -> BTreeSet<String> {
     fn collect(stream: proc_macro2::TokenStream, out: &mut BTreeSet<String>) {
         for tree in stream {
             match tree {

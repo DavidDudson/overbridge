@@ -6,9 +6,10 @@ use std::io;
 use std::path::Path;
 
 use ob_proc::model::ProcInfo;
+use ob_proc::ps;
 use ob_proc::read::alive_from_ps;
-use ob_proc::subagents::list_subagents;
-use ob_proc::{ProcCache, ProcFs, Procs, PsResult, PsRunner};
+use ob_proc::subagents;
+use ob_proc::{ProcCache, ProcFs, Procs};
 use pretty_assertions::assert_eq;
 use tempfile::TempDir;
 
@@ -216,13 +217,13 @@ fn procfs_lists_procs_nice_groups_and_threads() {
 }
 
 struct CannedPs {
-    result: PsResult,
+    result: ps::Output,
 }
 
 impl CannedPs {
     fn new(status: Option<i32>, stdout: &str) -> Self {
         Self {
-            result: PsResult {
+            result: ps::Output {
                 status,
                 stdout: stdout.to_owned(),
             },
@@ -230,8 +231,8 @@ impl CannedPs {
     }
 }
 
-impl PsRunner for CannedPs {
-    fn run(&self, _args: &[&str]) -> impl Future<Output = PsResult> + Send {
+impl ps::Runner for CannedPs {
+    fn run(&self, _args: &[&str]) -> impl Future<Output = ps::Output> + Send {
         std::future::ready(self.result.clone())
     }
 }
@@ -259,18 +260,18 @@ async fn ps_fallback_lists_and_filters() {
 #[test]
 fn alive_from_ps_keeps_everything_when_ps_did_not_finish() {
     let wanted = [1, 20, 30];
-    let listed = PsResult {
+    let listed = ps::Output {
         status: Some(0),
         stdout: "1 0 Ss launchd\n20 1 Z sleep\n".into(),
     };
     assert_eq!(alive_from_ps(&wanted, &listed), HashSet::from([1]));
-    let none_listed = PsResult {
+    let none_listed = ps::Output {
         status: Some(1),
         stdout: String::new(),
     };
     assert_eq!(alive_from_ps(&wanted, &none_listed), HashSet::new());
     assert_eq!(
-        alive_from_ps(&wanted, &PsResult::failed()),
+        alive_from_ps(&wanted, &ps::Output::failed()),
         HashSet::from([1, 20, 30])
     );
 }
@@ -313,7 +314,7 @@ fn subagents_list_oldest_first_and_drop_leaks() {
             .expect("set mtime");
     }
     let now = 2_000_000.0;
-    let listed = list_subagents(dir.path(), now);
+    let listed = subagents::list(dir.path(), now);
     let mut got: Vec<(String, String)> = listed.into_iter().map(|sub| (sub.id, sub.kind)).collect();
     got.sort();
     assert_eq!(
@@ -324,11 +325,11 @@ fn subagents_list_oldest_first_and_drop_leaks() {
         ]
     );
     assert_eq!(
-        list_subagents(dir.path(), 1_000_000.0 + LEAK_MS - 1.0).len(),
+        subagents::list(dir.path(), 1_000_000.0 + LEAK_MS - 1.0).len(),
         2
     );
-    assert_eq!(list_subagents(dir.path(), 1_000_000.0 + LEAK_MS), []);
-    assert_eq!(list_subagents(&dir.path().join("missing"), now), []);
+    assert_eq!(subagents::list(dir.path(), 1_000_000.0 + LEAK_MS), []);
+    assert_eq!(subagents::list(&dir.path().join("missing"), now), []);
 }
 
 #[test]

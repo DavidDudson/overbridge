@@ -13,8 +13,8 @@ use std::time::Duration;
 
 use ob_proc::{Proc, ProcFs};
 use ob_shellview::js::{self, replace_with};
-use ob_turn::context::parse_context;
-use ob_turn::usage::{parse_usage, remember_context, take_transcript};
+use ob_turn::context;
+use ob_turn::usage::{self, remember_context, take_transcript};
 use regress::Regex;
 use serde_json::{Map, Value};
 
@@ -359,11 +359,11 @@ pub(crate) fn transcript_records(
     };
     let mut out = Vec::new();
 
-    if let Some(usage) = parse_usage(&taken.text) {
+    if let Some(usage) = usage::parse(&taken.text) {
         out.push(record("usage", at, usage.to_json()));
     }
 
-    if let Some(context) = parse_context(&taken.text, taken.carry, home) {
+    if let Some(context) = context::parse(&taken.text, taken.carry, home) {
         out.push(record("context", at, context.to_json()));
         drop(remember_context(meta, ws, transcript, context.end));
     }

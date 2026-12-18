@@ -9,7 +9,7 @@
 use std::collections::HashSet;
 
 use ob_proc::collate::locale_cmp;
-use ob_proc::usage::{GroupKind, ProcNode, UsageGroup};
+use ob_proc::usage::{self, GroupKind, ProcNode};
 use serde::{Deserialize, Serialize};
 
 use crate::pressure_state::{Paused, PressureState, Sleeper};
@@ -84,7 +84,7 @@ pub struct Victim {
 
 /// An idle agent's workspace as a pause candidate; it has no process tree of its own to stop or kill.
 #[must_use]
-pub fn idle_victim(group: &UsageGroup, machine: Machine) -> Victim {
+pub fn idle_victim(group: &usage::Group, machine: Machine) -> Victim {
     Victim {
         ws: group.name.clone(),
         pid: 0,
@@ -328,7 +328,7 @@ fn victims_below(
 /// The topmost heavy tool or benchmark of each tree, plus any other
 /// tree big enough to matter. A check's wrapper (`overbridge check`) is walked through, and goes in `stop_pids`.
 #[must_use]
-pub fn victims_of(group: &UsageGroup, machine: Machine, min_share: f64) -> Vec<Victim> {
+pub fn victims_of(group: &usage::Group, machine: Machine, min_share: f64) -> Vec<Victim> {
     group
         .roots
         .iter()
@@ -339,7 +339,7 @@ pub fn victims_of(group: &UsageGroup, machine: Machine, min_share: f64) -> Vec<V
 /// What the planner needs to pick victims.
 #[derive(Clone, Copy)]
 pub struct Candidates<'a> {
-    pub groups: &'a [UsageGroup],
+    pub groups: &'a [usage::Group],
     pub machine: Machine,
     /// A workspace's priority class rank: 0 is the highest. Unknown classes are the default's.
     pub class_rank: &'a dyn Fn(&str) -> usize,
@@ -454,7 +454,7 @@ impl Why {
 
 /// One step of the ladder, as data.
 #[derive(Debug, Clone, PartialEq)]
-pub enum PressureAction {
+pub enum Action {
     Deprioritise { victim: Victim },
     Pause { victim: Victim },
     Unpause { paused: Paused, why: Why },
@@ -464,7 +464,7 @@ pub enum PressureAction {
     Resume { sleeper: Sleeper, why: Why },
 }
 
-impl PressureAction {
+impl Action {
     /// The victim of an action that has one.
     #[must_use]
     pub const fn victim(&self) -> Option<&Victim> {
@@ -492,9 +492,9 @@ impl PressureAction {
     }
 }
 
-/// Input to `plan_pressure`.
+/// Input to `plan`.
 #[derive(Clone, Copy)]
-pub struct PressureInput<'a> {
+pub struct Input<'a> {
     pub candidates: Candidates<'a>,
     /// Whether `ws` may be paused. Unset: nothing is paused.
     pub pausable: Option<&'a dyn Fn(&str) -> bool>,
@@ -505,9 +505,9 @@ pub struct PressureInput<'a> {
     pub now: f64,
 }
 
-impl std::fmt::Debug for PressureInput<'_> {
+impl std::fmt::Debug for Input<'_> {
     fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        file.debug_struct("PressureInput")
+        file.debug_struct("Input")
             .field("candidates", &self.candidates)
             .field("now", &self.now)
             .finish_non_exhaustive()
@@ -516,9 +516,9 @@ impl std::fmt::Debug for PressureInput<'_> {
 
 /// The state to keep, what to do and how the machine reads.
 #[derive(Debug, Clone, PartialEq)]
-pub struct PressurePlan {
+pub struct Plan {
     pub state: PressureState,
-    pub actions: Vec<PressureAction>,
+    pub actions: Vec<Action>,
     pub assessment: Assessment,
 }
 
@@ -531,7 +531,7 @@ fn oldest_by<Item>(items: &[Item], since: impl Fn(&Item) -> f64) -> Option<usize
 }
 
 /// The state at the start of a pass: the counters moved by what the machine reads like now.
-fn begin(index: &PressureInput<'_>, left: &Assessment) -> PressureState {
+fn begin(index: &Input<'_>, left: &Assessment) -> PressureState {
     let prev = index.state;
     let hot = left.cpu_hot || left.memory.hot;
     PressureState {
@@ -552,7 +552,7 @@ fn begin(index: &PressureInput<'_>, left: &Assessment) -> PressureState {
 
 /// Nothing sleeps past its cap, hot or not; an idle workspace that stayed paused this long is removed, and a busy one's
 /// pause is capped like a stop.
-fn expire(index: &PressureInput<'_>, state: &mut PressureState, actions: &mut Vec<PressureAction>) {
+fn expire(index: &Input<'_>, state: &mut PressureState, actions: &mut Vec<Action>) {
     let item = index.candidates.config;
     let sleep_cap = u64_ms(item.sleep_max_seconds);
     let die = u64_ms(item.pause_die_seconds);
@@ -562,7 +562,7 @@ fn expire(index: &PressureInput<'_>, state: &mut PressureState, actions: &mut Ve
         .iter()
         .cloned()
         .partition(|text| index.now - text.since >= sleep_cap);
-    actions.extend(expired.into_iter().map(|sleeper| PressureAction::Resume {
+    actions.extend(expired.into_iter().map(|sleeper| Action::Resume {
         sleeper,
         why: Why::Expired,
     }));
@@ -571,12 +571,12 @@ fn expire(index: &PressureInput<'_>, state: &mut PressureState, actions: &mut Ve
     for entry in &index.state.paused {
         if entry.idle == Some(true) && item.pause_die_seconds > 0 && index.now - entry.since >= die
         {
-            actions.push(PressureAction::Remove {
+            actions.push(Action::Remove {
                 paused: entry.clone(),
             });
             state.paused.retain(|first| first != entry);
         } else if entry.idle != Some(true) && index.now - entry.since >= sleep_cap {
-            actions.push(PressureAction::Unpause {
+            actions.push(Action::Unpause {
                 paused: entry.clone(),
                 why: Why::Expired,
             });
@@ -586,17 +586,17 @@ fn expire(index: &PressureInput<'_>, state: &mut PressureState, actions: &mut Ve
 }
 
 /// Calm for long enough gives back one sleeper, then one paused workspace, and waits again, so the load comes back in steps.
-fn give_back(state: &mut PressureState, actions: &mut Vec<PressureAction>) {
+fn give_back(state: &mut PressureState, actions: &mut Vec<Action>) {
     if let Some(at) = oldest_by(&state.asleep, |text| text.since) {
         let sleeper = state.asleep.remove(at);
-        actions.push(PressureAction::Resume {
+        actions.push(Action::Resume {
             sleeper,
             why: Why::Calm,
         });
         state.clear = 0;
     } else if let Some(at) = oldest_by(&state.paused, |item| item.since) {
         let paused = state.paused.remove(at);
-        actions.push(PressureAction::Unpause {
+        actions.push(Action::Unpause {
             paused,
             why: Why::Calm,
         });
@@ -611,8 +611,8 @@ fn give_back(state: &mut PressureState, actions: &mut Vec<PressureAction>) {
 /// What a step up the ladder leaves behind.
 fn stepped(
     state: &mut PressureState,
-    actions: &mut Vec<PressureAction>,
-    action: PressureAction,
+    actions: &mut Vec<Action>,
+    action: Action,
     now: f64,
     level: u32,
 ) {
@@ -623,7 +623,7 @@ fn stepped(
 
 /// Idle agents first (they cost a session's memory and lose no work), the lowest class and biggest first.
 fn idle_pausees(
-    index: &PressureInput<'_>,
+    index: &Input<'_>,
     state: &PressureState,
     can_pause: &dyn Fn(&str) -> bool,
 ) -> Vec<Victim> {
@@ -634,7 +634,7 @@ fn idle_pausees(
     else {
         return Vec::new();
     };
-    let mut groups: Vec<&UsageGroup> = cand
+    let mut groups: Vec<&usage::Group> = cand
         .groups
         .iter()
         .filter(|guard| {
@@ -677,10 +677,10 @@ fn awake_victims(victims: &[Victim], asleep_pids: &HashSet<u32>) -> Vec<Victim> 
 
 /// One step up the ladder, cheapest first: renice, pause, stop, kill.
 fn climb(
-    index: &PressureInput<'_>,
+    index: &Input<'_>,
     left: &Assessment,
     state: &mut PressureState,
-    actions: &mut Vec<PressureAction>,
+    actions: &mut Vec<Action>,
 ) {
     let item = index.candidates.config;
     let cand = &index.candidates;
@@ -701,7 +701,7 @@ fn climb(
         actions.extend(
             targets
                 .into_iter()
-                .map(|victim| PressureAction::Deprioritise { victim }),
+                .map(|victim| Action::Deprioritise { victim }),
         );
         state.acted_at = index.now;
         state.level = state.level.max(1);
@@ -733,13 +733,7 @@ fn climb(
             since: index.now,
             idle: (victim.kind == VictimKind::Idle).then_some(true),
         });
-        stepped(
-            state,
-            actions,
-            PressureAction::Pause { victim },
-            index.now,
-            2,
-        );
+        stepped(state, actions, Action::Pause { victim }, index.now, 2);
         return;
     }
 
@@ -755,7 +749,7 @@ fn climb(
         stepped(
             state,
             actions,
-            PressureAction::Sleep { victim: sleeper },
+            Action::Sleep { victim: sleeper },
             index.now,
             2,
         );
@@ -780,7 +774,7 @@ fn climb(
         stepped(
             state,
             actions,
-            PressureAction::Kill { victim, was_asleep },
+            Action::Kill { victim, was_asleep },
             index.now,
             3,
         );
@@ -789,12 +783,12 @@ fn climb(
 
 /// One pass. The returned state already counts every action as done.
 #[must_use]
-pub fn plan_pressure(index: &PressureInput<'_>) -> PressurePlan {
+pub fn plan(index: &Input<'_>) -> Plan {
     let item = index.candidates.config;
     let left = assess(index.sample, item);
     let hot = left.cpu_hot || left.memory.hot;
     let mut state = begin(index, &left);
-    let mut actions: Vec<PressureAction> = Vec::new();
+    let mut actions: Vec<Action> = Vec::new();
 
     expire(index, &mut state, &mut actions);
     if !hot && state.clear >= item.clear_samples {
@@ -806,7 +800,7 @@ pub fn plan_pressure(index: &PressureInput<'_>) -> PressurePlan {
     if ready {
         climb(index, &left, &mut state, &mut actions);
     }
-    PressurePlan {
+    Plan {
         state,
         actions,
         assessment: left,
@@ -819,7 +813,7 @@ fn u64_ms(seconds: u64) -> f64 {
 
 /// What the agent is told about the machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PressureNote {
+pub struct Note {
     pub machine: String,
     pub reasons: Vec<String>,
     pub sleep_max_seconds: u64,
@@ -827,9 +821,9 @@ pub struct PressureNote {
 
 /// One action as a line, for the log and the CLI.
 #[must_use]
-pub fn describe_action(left: &PressureAction) -> String {
+pub fn describe_action(left: &Action) -> String {
     match left {
-        PressureAction::Resume { sleeper, why } => {
+        Action::Resume { sleeper, why } => {
             format!(
                 "resume {}: {} ({})",
                 sleeper.ws,
@@ -837,16 +831,16 @@ pub fn describe_action(left: &PressureAction) -> String {
                 why.name()
             )
         }
-        PressureAction::Unpause { paused, why } => {
+        Action::Unpause { paused, why } => {
             format!("unpause {} ({})", paused.ws, why.name())
         }
-        PressureAction::Remove { paused } => {
+        Action::Remove { paused } => {
             format!("remove {} (idle and paused too long)", paused.ws)
         }
-        other @ (PressureAction::Deprioritise { .. }
-        | PressureAction::Pause { .. }
-        | PressureAction::Sleep { .. }
-        | PressureAction::Kill { .. }) => other.victim().map_or_else(String::new, |value| {
+        other @ (Action::Deprioritise { .. }
+        | Action::Pause { .. }
+        | Action::Sleep { .. }
+        | Action::Kill { .. }) => other.victim().map_or_else(String::new, |value| {
             format!("{} {}: {}", other.name(), value.ws, clip(&value.label, 80))
         }),
     }
@@ -865,7 +859,7 @@ fn quoted(text: &str) -> String {
 
 /// What the owning workspace's agent is told after a step: what happened, why, and what to do next.
 #[must_use]
-pub fn pressure_message(action: &PressureAction, left: &PressureNote) -> Option<String> {
+pub fn message(action: &Action, left: &Note) -> Option<String> {
     let value = action.victim()?;
     let reasons = if left.reasons.is_empty() {
         "over a limit".to_owned()
@@ -900,13 +894,13 @@ pub fn pressure_message(action: &PressureAction, left: &PressureNote) -> Option<
     let cap = left.sleep_max_seconds;
 
     Some(match action {
-        PressureAction::Pause { .. } if value.kind == VictimKind::Idle => format!(
+        Action::Pause { .. } if value.kind == VictimKind::Idle => format!(
             "overbridge paused this idle workspace because {why}. Its checks and apps were stopped and its agent closed, with nothing unsaved. It thaws by itself when the machine is calm; if it stays paused too long it is removed (its branch is pushed, and the watch recreates it if a PR needs it): read this handoff, then carry on."
         ),
-        PressureAction::Pause { .. } => format!(
+        Action::Pause { .. } => format!(
             "overbridge paused this workspace because {why}; {what} was the heaviest of it. Its checks and apps were stopped and its agent closed, with nothing unsaved. It thaws by itself when the machine is calm, and at the latest after {cap}s: read this handoff, then do not start heavy work locally at once (push and use overbridge pr checks)."
         ),
-        PressureAction::Sleep { .. } => format!(
+        Action::Sleep { .. } => format!(
             "overbridge paused {what} because {why}. It is stopped (SIGSTOP), not killed: it resumes by itself when the machine is calm, and at the latest after {cap}s. Do not start more heavy work locally meanwhile. {}",
             if local {
                 "If it is a check you can wait, or push and use CI (overbridge pr checks)."
@@ -915,11 +909,11 @@ pub fn pressure_message(action: &PressureAction, left: &PressureNote) -> Option<
                 next
             }
         ),
-        PressureAction::Deprioritise { .. }
-        | PressureAction::Unpause { .. }
-        | PressureAction::Remove { .. }
-        | PressureAction::Kill { .. }
-        | PressureAction::Resume { .. } => {
+        Action::Deprioritise { .. }
+        | Action::Unpause { .. }
+        | Action::Remove { .. }
+        | Action::Kill { .. }
+        | Action::Resume { .. } => {
             format!("overbridge killed {what} because {why}. {next}")
         }
     })

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use ob_proc::ProcFs;
 use ob_proc::model::{PROC_ENV_NAMES, ProcInfo};
 use ob_proc::tree::workspace_owners;
-use ob_proc::usage::{UsageInput, usage_snapshot};
+use ob_proc::usage;
 
 const RUNS: usize = 200;
 
@@ -102,7 +102,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     )?;
     let known: HashSet<String> = (0..24).map(|idx| format!("w{idx}")).collect();
     let none = |_: &str| Vec::new();
-    let input = UsageInput {
+    let input = usage::Input {
         procs: &procs,
         root: "/r",
         server_pid: Some(1001),
@@ -122,7 +122,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         out,
         "usage_snapshot, {} procs: {:.3} ms",
         procs.len(),
-        ms(time(|| usage_snapshot(&input)))
+        ms(time(|| usage::snapshot(&input)))
     )?;
 
     Ok(())

@@ -211,6 +211,7 @@ unused_trait_names = "deny"
 
 
 # Lints with no violations, denied so they cannot regress.
+module_name_repetitions = "deny"
 must_use_candidate = "deny"
 missing_const_for_fn = "deny"
 option_if_let_else = "deny"
@@ -257,8 +258,7 @@ empty_enum_variants_with_brackets = "warn"
 needless_pass_by_ref_mut = "warn"
 
 # Pedantic/nursery noise we choose not to follow.
-module_name_repetitions = "allow"
-redundant_pub_crate = "allow"     # clashes with rustc unreachable_pub
+redundant_pub_crate = "allow" # clashes with rustc unreachable_pub
 
 # clippy and test in CI: no debug info, smaller target dir, faster link.
 [profile.ci]

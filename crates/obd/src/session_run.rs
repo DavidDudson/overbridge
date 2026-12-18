@@ -20,7 +20,7 @@ use ob_pty::supervise::{
     Launcher, RelaunchRequest, clear_launcher, now_ms, relaunch_extra, take_relaunch_request,
     write_launcher,
 };
-use ob_pty::{Event, ExitInfo, Host, NativePty, PtyError, Session, Signal};
+use ob_pty::{Event, ExitInfo, Host, NativePty, Session, Signal, error};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
@@ -219,7 +219,7 @@ async fn respawn(
                     started,
                 });
             }
-            Err(PtyError::Exists(_)) => return None,
+            Err(error::Failure::Exists(_)) => return None,
             Err(err) => {
                 let failed = restart_after(started.elapsed(), restart.streak);
                 restart.streak = failed.streak;
@@ -286,7 +286,7 @@ fn error(status: u16, message: &str) -> Reply {
     Reply::json(status, &json!({ "error": message }))
 }
 
-fn pty_error(err: &PtyError) -> Reply {
+fn pty_error(err: &error::Failure) -> Reply {
     error(status_of(err), &err.to_string())
 }
 
@@ -339,7 +339,7 @@ pub fn answer(handle: &SessionHandle, call: &Call, bytes: &[u8]) -> Reply {
 fn with_session(
     handle: &SessionHandle,
     id: &str,
-    file: impl FnOnce(&Session) -> Result<(), PtyError>,
+    file: impl FnOnce(&Session) -> Result<(), error::Failure>,
 ) -> Reply {
     match handle.host.get(id).and_then(|text| file(&text)) {
         Ok(()) => Reply::json(200, &json!({ "ok": true })),
