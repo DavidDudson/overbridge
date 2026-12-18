@@ -205,7 +205,7 @@ fn words(line: &str) -> Vec<String> {
 
 /// What a case keeps besides the state: the scaffold of the add and new cases, the frozen files of the frz cases.
 fn case_files(name: &str, root: &Path) -> Res<String> {
-    let is_new = name.starts_with("new");
+    let is_new = name.starts_with("new") || name.starts_with("start");
 
     if name.starts_with("add") || is_new || name.starts_with("thawdrop") {
         let scaffold = scaffold_files(root)?;

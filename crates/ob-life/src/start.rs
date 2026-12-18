@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use crate::Ctx;
 use crate::add::{get_repo, scaffold};
-use crate::args::{Parsed, parse_strict};
+use crate::args::{Parsed, parse};
 use crate::checkout::{Options, ReboundFrom, checkout};
 use crate::failure::Failure;
 use crate::layout::tab_spec;
@@ -434,7 +434,7 @@ fn refuse_or_defer(parsed: &Parsed) -> Result<(), Failure> {
 
 /// `overbridge start`.
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let parsed = parse_strict(
+    let parsed = parse(
         words,
         &[
             "prompt",
