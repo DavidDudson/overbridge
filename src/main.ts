@@ -924,12 +924,6 @@ async function runCommentRecommend({ rest }: Ctx): Promise<number> {
   return recommendCommand(rest, { on: () => workspaceZeroComments(currentWorkspace() ?? ""), cwd: process.cwd() });
 }
 
-async function runSyncMain({ rest }: Ctx): Promise<number> {
-  const { syncMainCommand } = await import("./ship-cmd");
-
-  return syncMainCommand(rest);
-}
-
 async function runRequest({ rest }: Ctx): Promise<number> {
   const { requestCommand } = await import("./request-cmd");
 
@@ -1420,7 +1414,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["propose", runPropose],
   ["propose-ui", runProposeUi],
   ["comment-recommend", runCommentRecommend],
-  ["sync-main", runSyncMain],
   ["request", runRequest],
   ["findings", runFindings],
   ["review", runReview],
