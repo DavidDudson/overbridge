@@ -18,6 +18,9 @@ mod audited;
 mod ci_logs;
 mod decorators;
 mod diff;
+mod diff_open;
+mod diff_panel;
+mod diff_toggle;
 mod gh;
 mod git;
 mod phase;
@@ -44,6 +47,9 @@ pub const ROUTES: &[&[&str]] = &[
     &["app"],
     &["decorators"],
     &["diff", "focus"],
+    &["diff", "open"],
+    &["diff", "panel"],
+    &["diff", "--toggle"],
     &["widths"],
     &["pr", "checks"],
     &["pr", "context"],
@@ -123,6 +129,9 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["decorators", rest @ ..] => decorators::run(env, rest, io),
         ["diff", "focus", rest @ ..] => diff::run(env, rest),
+        ["diff", "--toggle", rest @ ..] => diff_toggle::run(env, rest),
+        ["diff", "open", rest @ ..] => diff_open::run(env, &diff_open::Desktop, rest, io),
+        ["diff", "panel", rest @ ..] => diff_panel::run(env, &diff_panel::Tmux, rest, io),
         ["widths", rest @ ..] => widths::run(&|name| std::env::var(name).ok(), rest),
         ["app", rest @ ..] => app::run(env, &app::System, rest, io),
         ["whoami", ..] => whoami::run(env, io),
@@ -202,6 +211,7 @@ mod tests {
                 "pr",
                 "prs",
                 "skill",
+                "stack",
             ]
             .contains(&result[0])
         }) {

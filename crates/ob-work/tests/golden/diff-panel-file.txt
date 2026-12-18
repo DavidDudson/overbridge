@@ -1,0 +1,4 @@
+{"open":true,"target":{"kind":"edit","id":"toolu_1","path":"/ws/a b.ts","turnAt":900},"seq":1,"lastInputAt":1700}
+{"open":true,"target":{"kind":"turn","at":1000},"seq":2,"lastInputAt":1800}
+{"open":false,"seq":3}
+{"open":true,"target":{"kind":"edit","id":"t\"2","path":"/ü.ts"},"seq":4,"lastInputAt":1900}

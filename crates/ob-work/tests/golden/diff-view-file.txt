@@ -1,0 +1,4 @@
+{"scope":"turn","mode":"focused","relaxed":false}
+{"scope":"turn","mode":"focused","relaxed":true}
+{"scope":"turn","mode":"full","relaxed":true}
+{"scope":"branch","mode":"full","relaxed":true}
