@@ -91,7 +91,7 @@ pub use probe::{
     parse_probe, read_probe, review_search_string, search_query,
 };
 pub use query::{
-    Parsed, SearchResult, map_item, parse_heads, parse_items, parse_search, search_text,
+    Parsed, SearchResult, build_items_query, map_item, parse_heads, parse_items, parse_search, search_text,
 };
 pub(crate) use rate::is_rate_limited;
 pub use rate::{Clock, Hold, Observed, RateBudget, RateGate, RateStats, system_clock};
