@@ -4870,6 +4870,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-gui-diff-gpui"
+version = "2.0.0"
+dependencies = [
+ "gpui",
+ "ob-diff",
+ "ob-diffview",
+ "ob-gui-api",
+ "ob-gui-diff",
+ "pretty_assertions",
+]
+
+[[package]]
 name = "ob-gui-views"
 version = "2.0.0"
 dependencies = [
