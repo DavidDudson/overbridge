@@ -308,7 +308,7 @@ pub fn finish_reads(
 
     notes.extend(read.notes);
     if !write_cache(&meta, &json!({ "at": now, "rows": rows, "notes": notes })) {
-        return Err(Fail::Unsupported);
+        return Err(Fail::Failed("cannot write the cache".to_owned()));
     }
 
     Ok(count)
@@ -420,8 +420,9 @@ fn previous_rows(path: &Path) -> Result<Vec<Value>, Fail> {
         .cloned()
         .collect();
 
+    // a row this port cannot rewrite byte for byte is not carried over, so the refresh that replaces it can run
     if kept.iter().any(has_float) {
-        return Err(Fail::Unsupported);
+        return Ok(Vec::new());
     }
 
     Ok(kept)
@@ -618,7 +619,7 @@ fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<Stri
         .iter()
         .any(|pred| needs(pred) && !ctx.runner.available(pred))
     {
-        return Err(Fail::Unsupported);
+        return Err(Fail::Failed("gh or jira is not installed".to_owned()));
     }
 
     for state in &sources {
