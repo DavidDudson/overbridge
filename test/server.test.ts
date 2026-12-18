@@ -5,10 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type BatchedPrView, createHandler, type HandlerDeps, sweepTick, type SweepTickDeps, workerFileGone } from "../src/server";
-import { staleCandidates } from "../src/merge-sweep";
-import { serverRefresh, serverRefreshAll } from "../src/server-client";
+import { serverRefresh } from "../src/server-client";
 import type { ServerStatus } from "../src/server-cmd";
-import { withState } from "../src/state";
 import { createEvents } from "../src/server-events";
 import type { ViewReaders, ViewReply } from "../src/gui-views";
 import { GUI_SAMPLES as S } from "./helpers/gui-samples";
@@ -515,7 +513,6 @@ describe("server stopped: callers fall back", () => {
     expect(await call("GET", "/status", { timeoutMs: 500 })).toBeUndefined();
     expect(await serverRefresh("w1", { start: false })).toBeUndefined();
     expect(await notifyRefresh("w1", { start: false })).toBe(false);
-    expect(await serverRefreshAll(["w1", "w2"], { start: false })).toEqual(["w1", "w2"]);
     expect(Date.now() - began).toBeLessThan(2_000);
   });
 
@@ -598,35 +595,6 @@ describe("client replies", () => {
     }
   });
 
-  test("serverRefreshAll names the workspaces the server could not take", async () => {
-    body = JSON.stringify({ ws: "x", served: "fresh" });
-    expect(await serverRefreshAll(["w1", "w2"], { start: false })).toEqual([]);
-    status = 409;
-    expect(await serverRefreshAll(["w1", "w2"], { start: false })).toEqual(["w1", "w2"]);
-  });
-});
-
-describe("sweep candidates", () => {
-  test("stale ones are the workspaces whose claims all have PRs and whose cache is a sweep interval old", () => {
-    const claim = { branch: "b", pr: 1 };
-    withState((s) => {
-      s.workspaces = {
-        fresh: { created: "", repos: { app: claim } },
-        edge: { created: "", repos: { app: claim } },
-        old: { created: "", repos: { app: claim } },
-        nocache: { created: "", repos: { app: claim } },
-        nopr: { created: "", repos: { app: { branch: "b" } } },
-      };
-    });
-    const now = 10_000_000;
-    mkdirSync(join(meta, "top"), { recursive: true });
-
-    for (const [ws, at] of [["fresh", now - 1_000], ["edge", now - 60_000], ["old", now - 600_000]] as const) {
-      writeFileSync(join(meta, "top", `${ws}.json`), JSON.stringify({ links: [], at }));
-    }
-
-    expect(staleCandidates(now).sort()).toEqual(["edge", "nocache", "old"]);
-  });
 });
 
 describe("real server", () => {

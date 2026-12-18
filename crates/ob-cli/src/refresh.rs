@@ -18,6 +18,7 @@ pub enum Exit {
 pub const CLIENT_COMMANDS: &[&[&str]] = &[
     &["worklist", "refresh"],
     &["top", "refresh"],
+    &["top", "sweep"],
     &["prs", "refresh"],
     &["reviews", "refresh"],
 ];
@@ -43,6 +44,7 @@ pub fn job_of(args: &[String]) -> Option<&'static str> {
     match (sub.as_str(), positional) {
         ("worklist", Some("refresh")) => Some("worklist-refresh"),
         ("top", Some("refresh")) => Some("top-refresh"),
+        ("top", Some("sweep")) => Some("sweep"),
         _ => None,
     }
 }
@@ -82,7 +84,7 @@ mod tests {
     #[case(&["top", "refresh"], Some("top-refresh"))]
     #[case(&["top", "--ws", "demo", "refresh", "--force"], Some("top-refresh"))]
     #[case(&["top", "--force", "refresh"], Some("top-refresh"))]
-    #[case(&["top", "sweep"], None)]
+    #[case(&["top", "sweep"], Some("sweep"))]
     #[case(&["top", "--ws", "refresh"], None)]
     #[case(&["worklist"], None)]
     #[case(&["check", "--", "true"], None)]

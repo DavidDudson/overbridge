@@ -120,9 +120,21 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
             .map(|arg| arg.to_str().map(str::to_owned))
             .collect::<Option<_>>()?;
 
-        let mut serve = || match ob_cli::refresh::run(&env, &GitCli, &all, &mut log) {
-            ob_cli::refresh::Exit::Code(code) => Some(code),
-            ob_cli::refresh::Exit::Fallback => None,
+        let mut serve = || {
+            let exit = match all
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .as_slice()
+            {
+                ["top", "sweep", rest @ ..] => ob_sweep_cmd::run(&env, &GitCli, rest, &mut log),
+                _ => ob_cli::refresh::run(&env, &GitCli, &all, &mut log),
+            };
+
+            match exit {
+                ob_cli::refresh::Exit::Code(code) => Some(code),
+                ob_cli::refresh::Exit::Fallback => None,
+            }
         };
         let Some(job) = ob_cli::refresh::job_of(&all) else {
             return serve();

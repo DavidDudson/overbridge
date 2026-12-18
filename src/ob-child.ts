@@ -54,3 +54,14 @@ export function refreshTopSync(ws: string, force = false): boolean {
     return false;
   }
 }
+
+/** How long one sweep may run before it is killed. */
+const SWEEP_LIMIT_MS = 600_000;
+
+/** `ob top sweep`, off the caller's thread. Rejects when `ob` is missing or the sweep failed, with its last stderr line. */
+export async function sweepChild(): Promise<void> {
+  const child = Bun.spawn({ cmd: [obBinary("overbridge top sweep"), "top", "sweep"], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "pipe", timeout: SWEEP_LIMIT_MS, killSignal: "SIGKILL" });
+  const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited]);
+
+  if (code !== 0) throw new Error(stderr.trim().split("\n").pop() || `top sweep exited ${code}`);
+}

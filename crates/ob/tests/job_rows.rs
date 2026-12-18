@@ -94,14 +94,25 @@ fn a_served_refresh_records_its_job_row(#[case] args: &[&str], #[case] job: &str
 }
 
 #[test]
-fn a_refresh_left_to_typescript_writes_no_row_here() -> Res {
+fn a_refresh_that_cannot_run_records_a_failed_row() -> Res {
     let (dir, cli) = root()?;
     let root = dir.path().canonicalize()?.join("root");
 
-    // no `--ws` and no bound workspace: the Rust refresh declines, the fake TypeScript CLI answers with exit 3
-    ob(&root, &cli)?.args(["top", "refresh"]).assert().code(3);
+    // no `--ws` and no bound workspace: nothing to refresh, and no TypeScript run to answer instead
+    ob(&root, &cli)?.args(["top", "refresh"]).assert().code(1);
 
-    assert!(!root.join(".overbridge/job-history/server.jsonl").exists());
+    let written = rows(&root)?;
+    let row = written.first().ok_or("no job row written")?;
+
+    assert_eq!(written.len(), 1);
+    assert_eq!(
+        (
+            row["job"].as_str(),
+            row["outcome"].as_str(),
+            row["exit"].as_u64()
+        ),
+        (Some("top-refresh"), Some("error"), Some(1))
+    );
 
     Ok(())
 }

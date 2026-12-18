@@ -25,6 +25,7 @@ ob-life = { path = "../ob-life" }
 ob-mcp = { path = "../ob-mcp" }
 ob-request = { path = "../ob-request" }
 ob-request-cmd = { path = "../ob-request-cmd" }
+ob-sweep-cmd = { path = "../ob-sweep-cmd" }
 ob-work = { path = "../ob-work" }
 obd-client = { path = "../obd-client" }
 obd-cmd = { path = "../obd-cmd" }

@@ -3,17 +3,15 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cachedExec, PR_FACT_TTL_MS } from "../src/cleanup-gather";
-import { Verdict } from "../src/merge-sweep";
 import { createHandler } from "../src/server";
 import { createSweeper, type SweeperDeps } from "../src/server-sweep";
-import { createSweepTrigger, SERVER_CHECK_MS } from "../src/sweep-trigger";
+import { readState, withState } from "../src/state";
+import { claimSweep, createSweepTrigger, MERGE_SWEEP_MS, SERVER_CHECK_MS } from "../src/sweep-trigger";
 import type { RunResult } from "../src/util";
 
 const deps = (o: Partial<SweeperDeps> = {}): SweeperDeps => ({
   claim: () => true,
-  stale: () => [],
-  refresh: async () => undefined,
-  sweep: () => ({}),
+  sweep: async () => undefined,
   now: () => 1000,
   log: () => undefined,
   ...o,
@@ -22,7 +20,7 @@ const deps = (o: Partial<SweeperDeps> = {}): SweeperDeps => ({
 describe("createSweeper", () => {
   test("does nothing while the interval is not due", async () => {
     let swept = 0;
-    const s = createSweeper(deps({ claim: () => false, sweep: () => (swept++, {}) }));
+    const s = createSweeper(deps({ claim: () => false, sweep: async () => void swept++ }));
     expect(await s.tick()).toBe(false);
     expect(swept).toBe(0);
     expect(s.stats().runs).toBe(0);
@@ -35,46 +33,11 @@ describe("createSweeper", () => {
     const tickWith = (o: Partial<SweeperDeps>) => createSweeper(deps({ now: () => (now += 50), job, ...o })).tick();
 
     await tickWith({});
-    await tickWith({ sweep: () => { throw new Error("boom"); } });
+    await tickWith({ sweep: async () => { throw new Error("boom"); } });
     await tickWith({ claim: () => false });
 
     expect(seen).toEqual([[50, true], [50, false]]);
   });
-
-  test("refreshes the stale workspaces, then sweeps once", async () => {
-    const order: string[] = [];
-
-    const s = createSweeper(
-      deps({
-        stale: () => ["a", "b"],
-        refresh: async (ws) => void order.push(`refresh ${ws}`),
-        sweep: () => (order.push("sweep"), { a: Verdict.Keep, b: Verdict.Remove }),
-      }),
-    );
-
-    expect(await s.tick()).toBe(true);
-    expect(order).toEqual(["refresh a", "refresh b", "sweep"]);
-    expect(s.stats()).toMatchObject({ runs: 1, running: false, lastChecked: 2 });
-  });
-
-  test("a refresh that throws reaches the sweep as a failure, and the sweep still runs", async () => {
-    let seen: ReadonlyMap<string, Error> = new Map();
-
-    const s = createSweeper(
-      deps({
-        stale: () => ["a", "b"],
-        refresh: async (ws) => {
-          if (ws === "a") throw new Error("gh down");
-        },
-        sweep: (failed) => ((seen = failed), {}),
-      }),
-    );
-
-    await s.tick();
-    expect([...seen.keys()]).toEqual(["a"]);
-    expect(seen.get("a")?.message).toBe("gh down");
-  });
-
 });
 
 describe("createSweeper under overlap and failure", () => {
@@ -85,8 +48,7 @@ describe("createSweeper under overlap and failure", () => {
     const s = createSweeper(
       deps({
         claim: () => (claims++, true),
-        stale: () => ["a"],
-        refresh: () => new Promise<void>((r) => (release = r)),
+        sweep: () => new Promise<void>((r) => (release = r)),
       }),
     );
 
@@ -106,13 +68,11 @@ describe("createSweeper under overlap and failure", () => {
     expect(s.busy).toBe(false);
   });
 
-  test("a sweep that throws is recorded and the next one runs", async () => {
+  test("a sweep that fails is recorded and the next one runs", async () => {
     const logged: string[] = [];
     let boom = true;
 
-    const s = createSweeper(deps({ log: (m) => logged.push(m), sweep: () => { if (boom) throw new Error("state unreadable");
-
- return {}; } }));
+    const s = createSweeper(deps({ log: (m) => logged.push(m), sweep: async () => { if (boom) throw new Error("state unreadable"); } }));
 
     await s.tick();
     expect(s.stats().lastError).toBe("state unreadable");
@@ -121,6 +81,26 @@ describe("createSweeper under overlap and failure", () => {
     await s.tick();
     expect(s.stats().lastError).toBeUndefined();
     expect(s.stats().runs).toBe(2);
+  });
+});
+
+describe("claimSweep", () => {
+  test("one sidebar takes each interval; the others skip until it passes", () => {
+    const start = 4_000_000_000_000;
+    expect(claimSweep(start)).toBe(true);
+    expect(claimSweep(start + 1)).toBe(false);
+    expect(claimSweep(start + MERGE_SWEEP_MS - 1)).toBe(false);
+    expect(claimSweep(start + MERGE_SWEEP_MS)).toBe(true);
+  });
+
+  test("a stamp from a clock that ran ahead expires, so the sweep still runs", () => {
+    const now = 1_800_000_000_000;
+    withState((s) => {
+      s.mergeSweepAt = now + 9 * 3_600_000;
+    });
+    expect(claimSweep(now)).toBe(true);
+    expect(readState().mergeSweepAt).toBe(now);
+    expect(claimSweep(now + 1)).toBe(false);
   });
 });
 

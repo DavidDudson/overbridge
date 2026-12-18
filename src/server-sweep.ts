@@ -1,20 +1,12 @@
 import { reportError } from "./engine-error";
 import { type JobUse, startMeter } from "./job-meter";
-import type { Verdict } from "./merge-sweep";
 
 /** What the server's sweep timer does, apart from the server, so tests fake every read. */
 export interface SweeperDeps {
   /** Take this interval's sweep (`claimSweep`): sets `mergeSweepAt`, so the sidebar countdown and any fallback sweeper agree. */
   claim: (now: number) => boolean;
-  /** Workspaces whose top cache is old enough to refresh. */
-  stale: (now: number) => string[];
-  /** Refresh one workspace's top cache through the server's own cache and batcher. */
-  refresh: (ws: string) => Promise<void>;
-  /**
-   * The sweep itself (`sweepMerged`): decides from the caches, reads git directly and removes through `beginRemoval`.
-   * `failed` holds the workspaces whose refresh threw, which the sweep must keep rather than judge from an old cache.
-   */
-  sweep: (failed: ReadonlyMap<string, Error>) => Record<string, Verdict>;
+  /** The sweep itself: `ob top sweep` refreshes the stale caches, decides from them and starts the removals. Rejects when it fails. */
+  sweep: () => Promise<void>;
   now: () => number;
   log: (msg: string) => void;
   /** Record one sweep that took the claim (`history --by jobs`). Optional: a test that does not count them passes none. */
@@ -28,7 +20,6 @@ export interface SweepStats {
   /** When the last sweep started (ms since epoch), 0 before the first. */
   lastAt: number;
   lastMs: number;
-  lastChecked: number;
   lastError?: string;
 }
 
@@ -38,7 +29,7 @@ export interface SweepStats {
  */
 export function createSweeper(deps: SweeperDeps) {
   let running = false;
-  const stats: SweepStats = { runs: 0, running: false, lastAt: 0, lastMs: 0, lastChecked: 0 };
+  const stats: SweepStats = { runs: 0, running: false, lastAt: 0, lastMs: 0 };
 
   async function tick(): Promise<boolean> {
     if (running) return false;
@@ -61,20 +52,7 @@ export function createSweeper(deps: SweeperDeps) {
     let ok = true;
 
     try {
-      const failed = new Map<string, Error>();
-      await Promise.all(
-        deps.stale(started).map(async (ws) => {
-          try {
-            await deps.refresh(ws);
-          } catch (e) {
-            const err = e instanceof Error ? e : new Error(String(e));
-            failed.set(ws, err);
-            reportError("sweep", e, { what: "refresh", ws });
-            deps.log(`sweep: refresh of ${ws} failed, keeping it: ${err.message}`);
-          }
-        }),
-      );
-      stats.lastChecked = Object.keys(deps.sweep(failed)).length;
+      await deps.sweep();
       delete stats.lastError;
     } catch (e) {
       stats.lastError = e instanceof Error ? e.message : String(e);

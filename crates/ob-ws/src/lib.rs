@@ -19,7 +19,7 @@ pub use agent_settings::{
     HookSettings, OrchestrationSettings, PLANS_DIR, WorkspaceSettings, agent_state_hooks,
     mcp_config, orchestration_settings, plugins_settings_file, workspace_settings,
 };
-pub use agent_state::{agent_state, agent_state_path, at_rest};
+pub use agent_state::{agent_record, agent_state, agent_state_path, at_rest};
 pub use agy::{
     AgyScaffold, AgySkill, REQUIRED_SKILLS, TrustError, agy_args, agy_hooks, agy_skills, agy_trust,
     agy_untrust, copy_agy_skills, scaffold_agy,

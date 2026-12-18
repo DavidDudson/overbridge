@@ -4,12 +4,14 @@
 //! Ports of `src/merge-sweep.ts`, `src/auto-remove.ts` and `src/review-env.ts`. Every function is a pure function of its
 //! arguments: git, GitHub, the multiplexer, the clock and the state file stay with the caller, which reads the facts a rule
 //! asks a port for and runs the removals and state edits this crate returns as data. Every path skips an orchestration tab
-//! and an admin, iceboxed or review workspace.
+//! and an admin, iceboxed or review workspace. `reads` is the one module that touches files: the per-workspace reads the
+//! sweep and the watch share.
 
 // Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
 mod common;
+pub mod reads;
 mod reaper;
 mod review;
 mod sweep;

@@ -11,7 +11,6 @@ import type { SpawnSpec } from "./spawn-spec";
 import { realAgentSpawn } from "./spawn-spec-run";
 import { CONNECTED_FRAME, createEvents, HEARTBEAT_FRAME, HEARTBEAT_MS } from "./server-events";
 import { BUILD_HEADER, call, holdTracker, inodeOf, obdBinary, pidFile, readServerPid, releaseServerFiles, ServerHold, serverHold, serveStem, spawnObd, stoppingFile, socketPath, takePidFile, UPSTREAM_STEM, VERSION_HEADER } from "./server-net";
-import { defaultSweepDeps, staleCandidates, sweepMerged } from "./merge-sweep";
 import { ghResetLookup, isRateLimited, RateBudget, RateGate } from "./rate-limit";
 import { startWatchdog } from "./server-watchdog";
 import { createSweeper } from "./server-sweep";
@@ -33,7 +32,7 @@ import { recordRun, skippedPass, timedPass } from "./job-record";
 import { resumeAll } from "./pressure-state";
 import { USAGE_PASS_MS } from "./usage-file";
 import { type PrView, readTopCache, type TopCache } from "./top";
-import { refreshTopChild } from "./ob-child";
+import { refreshTopChild, sweepChild } from "./ob-child";
 import { PrBatcher } from "./pr-batch";
 import { recordGreens } from "./pr-green";
 import { createWorklistRefresher } from "./server-worklist";
@@ -49,7 +48,7 @@ import { serverLogsDeps } from "./ci-logs-run";
 import { type ContextReply, PrContextStore } from "./pr-context-store";
 import { contextDeps } from "./pr-context-run";
 import { deadline } from "./bounded";
-import { type ErrorContext, markReported, reportError } from "./engine-error";
+import { type ErrorContext, reportError } from "./engine-error";
 import type { Thrown } from "./log";
 import { startLogging } from "./log-run";
 import { log as consoleLog } from "./util";
@@ -900,21 +899,10 @@ function buildWorklist(gate: RateGate) {
   return { worklist, forced };
 }
 
-function buildSweeper(log: Logger, refresh: (ws: string) => Promise<void>) {
+function buildSweeper(log: Logger) {
   return createSweeper({
     claim: claimSweep,
-    stale: staleCandidates,
-    refresh,
-    sweep: (failed) =>
-      sweepMerged({
-        ...defaultSweepDeps(),
-        // a workspace whose refresh failed keeps; the sweep never judges it from an old cache
-        refresh: (ws) => {
-          const e = failed.get(ws);
-
-          if (e) throw e;
-        },
-      }),
+    sweep: sweepChild,
     now: Date.now,
     log,
     job: (ms, ok, use) => recordRun("sweep", ms, ok, undefined, use),
@@ -1257,17 +1245,9 @@ async function runServer(id: ServeIdentity): Promise<void> {
   const exporter = startExporter(gate, log);
   const gh = buildGh(gate, log);
   const wl = buildWorklist(gate);
-  const sweepRefresh = { run: (_ws: string): Promise<void> => Promise.resolve() };
-  const sweeper = buildSweeper(log, (ws) => sweepRefresh.run(ws));
+  const sweeper = buildSweeper(log);
 
   const handler = buildServerHandler({ gate, gh, wl, sweeper, exporter, liveExport, life, behindObd, log });
-  sweepRefresh.run = async (ws) => {
-    const got = await handler.refresh(ws);
-
-    // a stale value served over a failed refresh is a failure here: the sweep must not judge that workspace from it
-    if (got.error) throw markReported(new Error(got.error));
-  };
-
   const server = listen(sock, handler);
 
   if (!behindObd) {

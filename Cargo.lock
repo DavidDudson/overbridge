@@ -1986,6 +1986,7 @@ dependencies = [
  "ob-mcp",
  "ob-request",
  "ob-request-cmd",
+ "ob-sweep-cmd",
  "ob-testkit",
  "ob-work",
  "obd-client",
@@ -2583,6 +2584,23 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ob-sweep-cmd"
+version = "2.0.0"
+dependencies = [
+ "ob-cli",
+ "ob-fs",
+ "ob-git",
+ "ob-proto",
+ "ob-sweep",
+ "ob-ws",
+ "pretty_assertions",
+ "rstest",
+ "rustix",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

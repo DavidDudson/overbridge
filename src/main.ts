@@ -22,8 +22,8 @@ import { diff, openDiffOverlay, showDiffPanel, showDiffViewer } from "./panes";
 import { targetFromFlags } from "./diff-panel";
 import { orchestrationTab } from "./orchestration";
 import { sidebar } from "./sidebar";
-import { FINISH_FLAG, finishRemoval } from "./remove";
-import { sweepWithServer } from "./merge-sweep";
+import { beginRemoval, FINISH_FLAG, finishRemoval, Landing } from "./remove";
+import { CleanupCause } from "./cleanup-log";
 import { showTab, start, startStack, startTask } from "./start";
 import { perfPane } from "./perf-run";
 import { topPanel } from "./top-run";
@@ -622,8 +622,8 @@ async function runMods({ rest }: Ctx): Promise<number> {
 async function runTop({ rest, ws }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const } });
 
-  if (positionals[0] === "press" || positionals[0] === "refresh") return await viaOb("top", rest);
-  else if (positionals[0] === "sweep") await sweepWithServer();
+  if (positionals[0] === "press" || positionals[0] === "refresh" || positionals[0] === "sweep") return await viaOb("top", rest);
+  else if (positionals[0] === "resolve-blocked") (await import("./block")).resolveBlocked();
   else if (positionals.length) throw new OverbridgeError("usage: overbridge top [refresh|sweep] [--ws name] [--force]");
   else await topPanel(values.ws);
 
@@ -652,11 +652,15 @@ async function runNew({ rest }: Ctx): Promise<number> {
 }
 
 async function runRm({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { force: { type: "boolean", short: "f" }, [FINISH_FLAG]: { type: "boolean" } });
+  const { values, positionals } = opts(rest, { force: { type: "boolean", short: "f" }, [FINISH_FLAG]: { type: "boolean" }, begin: { type: "boolean" }, cause: { type: "string" }, landing: { type: "string" } });
 
   if (positionals.length !== 1) throw new OverbridgeError("usage: overbridge rm <name> [--force]");
 
-  if (values[FINISH_FLAG]) {
+  if (values.begin) {
+    const refusal = beginRemoval(positionals[0]!, { landing: values.landing === Landing.Always ? Landing.Always : Landing.IfFocused, cause: Object.values(CleanupCause).find((c) => c === values.cause) });
+
+    if (refusal) throw new OverbridgeError(refusal);
+  } else if (values[FINISH_FLAG]) {
     await finishRemoval(positionals[0]!);
   } else {
     cmd.removeWorkspace(positionals[0]!, !!values.force);
