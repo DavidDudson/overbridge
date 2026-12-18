@@ -72,7 +72,7 @@ fn go(server: &Server, world: &common::World, words: &[&str]) -> Res<Ran> {
     let mut all = vec!["go"];
     all.extend_from_slice(words);
 
-    drive(world, None, &args(&all), &server.client("ob"))
+    drive(world, None, &args(&all), &server.client("ob"), &[])
 }
 
 #[test]

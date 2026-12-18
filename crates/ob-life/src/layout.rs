@@ -34,6 +34,8 @@ struct Options {
     resume: bool,
     focus: bool,
     agent_dir: Option<String>,
+    /// The agent's first message.
+    prompt: Option<String>,
 }
 
 fn text(path: &Path) -> String {
@@ -58,20 +60,28 @@ fn then(own: &[String], words: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// The agent's own `--continue` (and nothing else) after the `--` `overbridge claude` drops.
-const fn agent_extra(resume: bool) -> &'static [&'static str] {
-    if resume { &["--", "--continue"] } else { &[] }
+/// The agent's own words after the `--` `overbridge claude` drops: `--continue`, then the first message after its own `--`.
+fn agent_extra(resume: bool, prompt: Option<&str>) -> Vec<String> {
+    let mut words = Vec::new();
+
+    if resume {
+        words.push("--continue".to_owned());
+    }
+    if let Some(text) = prompt.filter(|text| !text.is_empty()) {
+        words.extend(["--".to_owned(), text.to_owned()]);
+    }
+    if !words.is_empty() {
+        words.insert(0, "--".to_owned());
+    }
+
+    words
 }
 
 fn workspace_tab(ctx: &Ctx<'_>, name: &str, width: u32, opts: &Options) -> TabSpec {
     let own = own_command(ctx);
     let dir = text(&ctx.env.root.join(name));
     let mut claude = then(&own, &["claude", name]);
-    claude.extend(
-        agent_extra(opts.resume)
-            .iter()
-            .map(|word| (*word).to_owned()),
-    );
+    claude.extend(agent_extra(opts.resume, opts.prompt.as_deref()));
 
     let mut sidebar = pane(
         "sidebar".to_owned(),
@@ -161,7 +171,7 @@ fn orchestration_tab(
 }
 
 /// The program that runs overbridge in the panes: `OVERBRIDGE_SELF` split on spaces, else this executable.
-fn own_command(ctx: &Ctx<'_>) -> Vec<String> {
+pub(crate) fn own_command(ctx: &Ctx<'_>) -> Vec<String> {
     (ctx.var)("OVERBRIDGE_SELF")
         .or_else(|| (ctx.var)("WS_SELF"))
         .filter(|own| !own.is_empty())
@@ -222,6 +232,26 @@ fn agent_dir(ctx: &Ctx<'_>, name: &str, repos: &[String], agent: &str) -> String
         }
         Some(_) | None => home,
     }
+}
+
+/// The tab `overbridge tab` opens for workspace `name`: its agent starts on `prompt`, and in the folder it keeps its conversation in.
+pub(crate) fn tab_spec(
+    ctx: &Ctx<'_>,
+    name: &str,
+    record: &serde_json::Map<String, Value>,
+    prompt: Option<&str>,
+) -> Result<TabSpec, Failure> {
+    let width = sidebar_width(&repos_table(ctx)?)?;
+    let agent = agent_of(record)?;
+    let repos = repo_names(record)?;
+    let opts = Options {
+        resume: false,
+        focus: true,
+        agent_dir: Some(agent_dir(ctx, name, &repos, &agent)),
+        prompt: prompt.map(str::to_owned),
+    };
+
+    Ok(workspace_tab(ctx, name, width, &opts))
 }
 
 fn sidebar_width(table: &toml::Table) -> Result<u32, Failure> {
@@ -338,6 +368,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
             resume,
             focus: index == 0,
             agent_dir: None,
+            prompt: None,
         };
         specs.push(orchestration_tab(ctx, tab, *own_pane, width, &opts));
     }
@@ -347,6 +378,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
             resume,
             focus: false,
             agent_dir: Some(start.clone()),
+            prompt: None,
         };
         specs.push(workspace_tab(ctx, name, width, &opts));
     }
