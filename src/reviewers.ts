@@ -42,7 +42,7 @@ const FAILURE_MARKER = "failure by coderabbit.ai";
 const PAUSED_WORDS = ["review paused", "reviews paused"];
 
 /** How long a started CodeRabbit check stays pending before it reads as absent: it is advisory, so nothing waits past this. */
-export const DEFAULT_RABBIT_PENDING_MS = 300_000;
+const DEFAULT_RABBIT_PENDING_MS = 300_000;
 
 /** `56 minutes` to `56m`, `1 hour 2 minutes` to `1h 2m`. */
 export const shortDuration = (text: string): string =>
