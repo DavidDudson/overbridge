@@ -552,13 +552,13 @@ A miss costs more in Rust: it allocates the boxed fetch, the flight and its stat
 
 ## What TypeScript is left (as of 2026-12-19)
 
-`src/` holds 375 files. Every one is reachable from `src/cli.ts`, and `strict knip` (entry `src/cli.ts` plus tests) reports no unused file or export. `OVERBRIDGE_TS` stays: `ob` still hands every command in `COMMANDS` of `src/main.ts` that its routes do not answer in full to the TS CLI (`item`, `sidebar`, `diff pane|viewer`, `turns`, `inbox`, `perf`, `explore`, `worklist`, `prs`, `top`, `server`, `serve`, `watch`, `propose`, `review`, `artifacts`, `up`, `claude`, `admin`, and the fallbacks of the ported ones). No command is total in Rust: each route returns `Fallback` for an unknown option or a missing root, so a handler goes only when its route words every failure itself.
+`src/` holds 369 files. Every one is reachable from `src/cli.ts`, and `strict knip` (entry `src/cli.ts` plus tests) reports no unused file or export. `OVERBRIDGE_TS` stays: `ob` still hands every command in `COMMANDS` of `src/main.ts` that its routes do not answer in full to the TS CLI (`item`, `sidebar`, `diff pane|viewer`, `turns`, `inbox`, `perf`, `explore`, `worklist`, `prs`, `top`, `server`, `serve`, `watch`, `propose`, `review`, `artifacts`, `up`, `claude`, `admin`, and the fallbacks of the ported ones). No command is total in Rust: each route returns `Fallback` for an unknown option or a missing root, so a handler goes only when its route words every failure itself.
 
 | Area | Files | Owner (in-flight workspace) |
 | --- | --- | --- |
 | Bun pane renderers (sidebar, top, @prs/@work/@perf/@explore/@inbox panes, diff pane and viewer, turns, painter and frame helpers) | 77 | port-panes-ts-delete |
 | review, artifacts and findings commands | 32 | port-review-artifacts-skills |
-| propose, change-proposal and comment-recommend | 12 | port-propose-tools |
+| propose, change-proposal and comment-recommend | 6 | port-propose-tools |
 | GUI server views | 7 | gui-top-pane-draw (GUI) / unowned (TS server views) |
 | check, history and usage stats TS | 45 | unowned |
 | everything else (agent supervisor, watch, pr and ci helpers, config and project loading, tmux, server client, shared helpers) | 202 | unowned: no port in flight |
