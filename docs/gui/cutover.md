@@ -2,7 +2,7 @@
 
 tmux stays supported and tested. `[gui] default = true` in repos.toml makes a bare `overbridge up` open the window instead of tmux (it also needs `[gui] enabled = true` and `ob-gui` on PATH; otherwise `up` says why and starts tmux). `up --fresh` and `up <name>` inside tmux always use tmux.
 
-The built-in default, `BUILTIN_GUI_DEFAULT` in `src/config.ts`, flips to true only when `just gui-parity` passes: every row below that blocks the default is done. A test fails if it is true while one is open.
+The built-in default, `BUILTIN_GUI_DEFAULT` in `crates/ob-life/src/up.rs`, flips to true only when `just gui-parity` passes: every row below that blocks the default is done. A test fails if it is true while one is open.
 
 ## Parity with tmux
 

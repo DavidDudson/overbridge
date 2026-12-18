@@ -91,7 +91,8 @@ pub fn terminate(rt: &Handle, pids: &[u32], grace: Duration) {
     }
     let start = std::time::Instant::now();
     while start.elapsed() < grace && pids.iter().any(|item| pid_alive(*item)) {
-        rt.block_on(tokio::time::sleep(Duration::from_millis(100)));
+        // the sleep is made inside the runtime: building it outside panics with no reactor
+        rt.block_on(async { tokio::time::sleep(Duration::from_millis(100)).await });
     }
     for pid in pids.iter().filter(|item| pid_alive(**item)) {
         signal(*pid, Signal::KILL);

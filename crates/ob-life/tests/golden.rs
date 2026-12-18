@@ -2,6 +2,8 @@
 
 mod common;
 
+use std::fmt::Write as _;
+
 use common::{Res, drive, golden_dir, world};
 use ob_mux::exec::{Exec, Outcome};
 use ob_mux::tmux::{Client, Options};
@@ -15,7 +17,8 @@ fn package_dir() -> std::path::PathBuf {
 /// `@ROOT@`, `@PKG@`, `<sha>` and `<at>` for what varies between runs, as `record.sh` writes them.
 fn redact(text: &str, root: &str, package: &str) -> Res<String> {
     let rooted = text.replace(root, "@ROOT@").replace(package, "@PKG@");
-    let launched = regex::Regex::new("pid=[0-9]+ ppid=[0-9]+")?.replace_all(&rooted, "pid=<pid> ppid=<ppid>");
+    let launched =
+        regex::Regex::new("pid=[0-9]+ ppid=[0-9]+")?.replace_all(&rooted, "pid=<pid> ppid=<ppid>");
     let shas = regex::Regex::new("[0-9a-f]{40}")?.replace_all(&launched, "<sha>");
 
     Ok(regex::Regex::new("20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z")?
@@ -42,14 +45,19 @@ impl Exec for GoneTmux {
 }
 
 /// The tmux the `up` recordings ran against: a stub that logs its words and has a session only while `tmux.alive` exists.
+/// What the stub tmux was asked, shared with the case that reads it back.
+type Heard = std::rc::Rc<std::cell::RefCell<Vec<String>>>;
+
 struct StubTmux {
     alive: bool,
-    heard: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+    heard: Heard,
 }
 
 impl Exec for StubTmux {
     fn run(&self, cmd: &[String]) -> Outcome {
-        self.heard.borrow_mut().push(cmd.get(1..).unwrap_or_default().join(" "));
+        self.heard
+            .borrow_mut()
+            .push(cmd.get(1..).unwrap_or_default().join(" "));
 
         if cmd.get(1).map(String::as_str) == Some("has-session") && !self.alive {
             return Outcome::failure("");
@@ -137,7 +145,7 @@ fn up_files(name: &str, root: &std::path::Path, heard: &[String]) -> Res<String>
     let mut text = String::from("--- scaffolded\n");
 
     for scaffolded in scaffold_names(root)? {
-        text.push_str(&format!("{scaffolded}\n"));
+        writeln!(text, "{scaffolded}")?;
     }
     let mut files: Vec<&str> = Vec::new();
 
@@ -158,11 +166,30 @@ fn up_files(name: &str, root: &std::path::Path, heard: &[String]) -> Res<String>
 
     for file in files {
         if let Ok(body) = std::fs::read_to_string(root.join(file)) {
-            text.push_str(&format!("--- file {file}\n{body}"));
+            write!(text, "--- file {file}\n{body}")?;
         }
     }
 
     Ok(text)
+}
+
+/// The tmux client of an `up` case, and the argv the stub tmux heard: the session is alive when the case wrote `tmux.alive`.
+fn stub_tmux(name: &str, root: &std::path::Path) -> (Client<StubTmux>, Heard) {
+    let heard = Heard::default();
+    let client = Client::new(
+        StubTmux {
+            alive: root.join("tmux.alive").exists(),
+            heard: std::rc::Rc::clone(&heard),
+        },
+        Options {
+            session: "ob-golden-none".to_owned(),
+            in_session: name.starts_with("upinside"),
+            conf: Some(format!("{}/.overbridge/tmux.conf", root.display())),
+            ..Options::default()
+        },
+    );
+
+    (client, heard)
 }
 
 /// Words as a shell reads them for these cases: plain words and single-quoted ones.
@@ -192,6 +219,33 @@ fn words(line: &str) -> Vec<String> {
     }
 
     found
+}
+
+/// The files a case keeps after its state: the scaffold of `add` and `new` (with the trust files of `new`), the tmux files of `up`.
+fn case_files(name: &str, root: &std::path::Path, heard: &[String]) -> Res<String> {
+    if name.starts_with("up") {
+        return up_files(name, root, heard);
+    }
+
+    if !(name.starts_with("add") || name.starts_with("new")) {
+        return Ok(String::new());
+    }
+    let scaffold = scaffold_files(root)?;
+
+    Ok(if name.starts_with("new") {
+        format!("{scaffold}{}", trust_files(root))
+    } else {
+        scaffold
+    })
+}
+
+/// The `--- out` section of a command that printed on stdout; none when it printed nothing.
+fn out_section(out: &str) -> String {
+    if out.is_empty() {
+        String::new()
+    } else {
+        format!("--- out\n{out}\n")
+    }
 }
 
 #[test]
@@ -224,19 +278,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         let none = Client::new(NoTmux, Options::default());
         let root = world.root.to_str().ok_or("root is not UTF-8")?;
         let is_up = name.starts_with("up");
-        let heard = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-        let stub = Client::new(
-            StubTmux {
-                alive: world.root.join("tmux.alive").exists(),
-                heard: std::rc::Rc::clone(&heard),
-            },
-            Options {
-                session: "ob-golden-none".to_owned(),
-                in_session: name.starts_with("upinside"),
-                conf: Some(format!("{root}/.overbridge/tmux.conf")),
-                ..Options::default()
-            },
-        );
+        let (stub, heard) = stub_tmux(name, &world.root);
         let mux: &dyn ob_life::Session = if is_up {
             &stub
         } else if is_tab {
@@ -277,29 +319,13 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
             &extra,
         )?;
         let state = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
-        let files = if is_add {
-            let scaffold = scaffold_files(&world.root)?;
-
-            if is_new {
-                format!("{scaffold}{}", trust_files(&world.root))
-            } else {
-                scaffold
-            }
-        } else if is_up {
-            up_files(name, &world.root, &heard.borrow())?
-        } else {
-            String::new()
-        };
+        let files = case_files(name, &world.root, &heard.borrow())?;
         let text = redact(
             &format!(
                 "exit {}\n{}\n{}--- state\n{state}{files}",
                 got.code,
                 got.err,
-                if got.out.is_empty() {
-                    String::new()
-                } else {
-                    format!("--- out\n{}\n", got.out)
-                }
+                out_section(&got.out)
             ),
             root,
             package,

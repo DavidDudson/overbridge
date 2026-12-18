@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { chainRefusal, withLocalBin } from "./check-command";
 import { runnerRefusal } from "./runner-ban";
@@ -15,7 +15,7 @@ import { historyStore, redactCommand } from "./history";
 import { runAssertions } from "./assertion-run";
 import { checkChanged, DEFAULT_TARGETS, StepKind, type StepResult } from "./check-changed";
 import { CheckResult, checkKey, clearLocalFacts, recordCheckOutcome } from "./progress-facts";
-import { agentDirOf, canResume, chooseLayout, tmuxInclude } from "./layout";
+import { agentDirOf, canResume } from "./layout";
 import { isOrchestrationTab, orchestrationRemoveMessage } from "./orchestration";
 import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { clearSubagents } from "./agent-state";
@@ -26,10 +26,10 @@ import { failedOn, failureKind, failureMarker, readFailures, recordFailure, repl
 import { worktreeTree } from "./turn-snapshot";
 import { clearBatch, openProposals } from "./change-proposal-store";
 import { proposalsText } from "./change-proposal";
-import { currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, repoOf, root, scratchEnv, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
+import { currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, repoOf, root, scratchEnv, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
 import { mcpConfig, scaffold, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
-import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
+import { defaultMux } from "./mux";
 import { adminPrompt, isAdmin } from "./admin";
 import { agentWaitSeconds, CheckExit, runCheck, timeoutRefusal } from "./check-queue";
 import { AGENT_JOIN_SECONDS, awaitHolder, detachedMessage, HOLD_ENV, parseHold } from "./check-hold";
@@ -53,7 +53,7 @@ import { errorMessage, exec, fail, isRecord, isString, log, must, naturalSort, r
 import { type AgentLaunch, codeModeDefault, layerLaunch } from "./agent-launch";
 import { ancestry, stopLauncherProcs } from "./agent-supervisor";
 import { listEnvProcs, pidAlive, readProc } from "./proc";
-import { reapForUp, stopWorkspaceProcs } from "./reap";
+import { stopWorkspaceProcs } from "./reap";
 import { dropScratchTrees } from "./scratch-tree";
 import { agentGitEnv, preCommitReplacement } from "./git-hook";
 import { type PreCommitConfig, withBase } from "./pre-commit";
@@ -517,53 +517,6 @@ export function status(all: boolean, json: boolean) {
       [r.agent === AgentKind.Claude ? "" : r.agent, r.removing ? "removing" : "", r.reason ?? "", r.cleanup ? `ready for cleanup: ${r.cleanup}` : "", r.proposals ? `${proposalsText(r.proposals)} waiting` : "", r.dirty ? "dirty" : "", r.reboundFrom ? `from ${r.reboundFrom.branch}${r.reboundFrom.pr ? ` #${r.reboundFrom.pr}` : ""}` : ""].filter(Boolean).join(" "),
     ]),
   );
-}
-
-/** The workspaces that get a tab: every one but the iceboxed (`thaw` reopens those). */
-function workspaceNames(): string[] {
-  const all = readState().workspaces;
-  const names = Object.keys(all).sort(naturalSort);
-
-  if (!names.length) fail("no workspaces yet; create one with `overbridge new`");
-
-  return names.filter((ws) => !isIceboxed(all[ws]));
-}
-
-/** Print the layout `up` would use: the generated tmux script. */
-export function up(fresh: boolean, mux: Mux = defaultMux()) {
-  if (mux.inSession()) fail(`already inside tmux; detach first, or open one workspace's tab with \`overbridge up <name>\``);
-  const names = workspaceNames();
-  names.forEach(scaffold);
-  const session = sessionName();
-  // a root config that does not load stops `up` here with its own error, as `reapForUp` would just after
-  const choice = chooseLayout(names, selfCommand(), session, tmuxInclude(loadRootLayers().tmuxConf));
-  const file = layoutPath();
-  writeFileSync(file, choice.text);
-  writeFileSync(tmuxConfPath(), choice.conf);
-  // processes of workspaces that are gone keep running unseen
-  reapForUp();
-  let exists = mux.sessionExists(session);
-
-  if (exists && fresh) {
-    mux.killSession(session);
-    exists = false;
-  }
-
-  if (exists) log(`attaching to ${session} (use \`overbridge up --fresh\` to rebuild the layout)`);
-  recordLaunch(session, exists ? "attach" : fresh ? "fresh" : "create");
-  process.exit(exec(exists ? mux.attachCommand(session) : mux.createCommand(session, file)));
-}
-
-/**
- * One line per launch in `launch.log`, so a session that vanished and came back shows when it was relaunched and by
- * what. A failed write must never stop the launch.
- */
-function recordLaunch(session: string, action: "attach" | "create" | "fresh") {
-  try {
-    appendFileSync(join(metaDir(), "launch.log"), `${new Date().toISOString()} tmux ${session} ${action} pid=${process.pid} ppid=${process.ppid}\n`);
-  } catch {
-    // diagnostics only
-  }
 }
 
 /** A workspace Claude's argv: `--name <ws>` names the session after its workspace so `ListAgents` and `SendMessage` reach it by that name. */

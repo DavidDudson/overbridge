@@ -49,7 +49,10 @@ fn leader_key(leader: &Leader) -> String {
 
 /// The lines that bind the leader chord: it enters the `overbridge` key table, and each of `press_keys` in it runs `top press`.
 fn leader_lines(command: &str, leader: &Leader, press_keys: &str) -> Vec<String> {
-    let mut lines = vec![format!("bind -n {} switch-client -T {TABLE}", leader_key(leader))];
+    let mut lines = vec![format!(
+        "bind -n {} switch-client -T {TABLE}",
+        leader_key(leader)
+    )];
 
     lines.extend(press_keys.chars().map(|key| {
         let run = quote_escaping(
@@ -62,8 +65,9 @@ fn leader_lines(command: &str, leader: &Leader, press_keys: &str) -> Vec<String>
     lines
 }
 
-/// The server config: no prefix and no status bar (so no key is taken from the apps), the mouse on, extended keys forwarded
-/// so Shift+Enter and Ctrl+Enter reach Claude, pane titles left to overbridge, and truecolour. The only bindings are the
+/// The server config: no prefix and no status bar, the mouse on, extended keys forwarded, truecolour.
+///
+/// No key is taken from the apps, so Shift+Enter and Ctrl+Enter reach Claude, and pane titles are left to overbridge. The only bindings are the
 /// root-table Alt keys that run the CLI's `go` and `next`, and the leader chord, if any. `own` is the program that runs
 /// overbridge. `include` (the root `tmux-conf`, resolved) is sourced last, quietly, so the user's own lines can add
 /// bindings or override these, and a missing file is no error. `base-index 0` is set again after it: the layout script
@@ -101,13 +105,19 @@ pub fn conf(
     .map(|line| (*line).to_owned())
     .collect();
 
-    lines.push(format!("set -g pane-border-format {}", quote(BORDER_FORMAT)));
+    lines.push(format!(
+        "set -g pane-border-format {}",
+        quote(BORDER_FORMAT)
+    ));
     lines.push("set -g escape-time 10".to_owned());
     lines.push("unbind -n MouseDrag1Border".to_owned());
     lines.extend(FIT_HOOKS.iter().map(|hook| {
         format!(
             "set-hook -g {hook} {}",
-            quote(&format!("run-shell -b {}", quote(&format!("{command} widths"))))
+            quote(&format!(
+                "run-shell -b {}",
+                quote(&format!("{command} widths"))
+            ))
         )
     }));
     lines.push(wheel_binding(
@@ -115,7 +125,9 @@ pub fn conf(
         "copy-mode -e ; send-keys -X -N 3 scroll-up",
     ));
     lines.push(wheel_binding("Down", "send-keys -M"));
-    lines.extend((1..=DIGIT_TABS).map(|digit| format!("bind -n M-{digit} {}", go(&digit.to_string()))));
+    lines.extend(
+        (1..=DIGIT_TABS).map(|digit| format!("bind -n M-{digit} {}", go(&digit.to_string()))),
+    );
     lines.push(format!("bind -n M-, {}", go("prev")));
     lines.push(format!("bind -n M-. {}", go("next")));
     lines.push(format!(

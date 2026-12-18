@@ -5,8 +5,8 @@
 //! gets a tab, writes the layout script and the server config, stops the processes of gone workspaces, and runs the tmux
 //! command that attaches to the session (creating it from the script, or rebuilding it with `--fresh`).
 
-use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
+use std::io::Write as _;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
@@ -26,6 +26,10 @@ use crate::tab;
 
 const USAGE: &str = "usage: overbridge up [--fresh] | overbridge up <name>";
 
+/// Whether a bare `up` opens the GUI when `[gui] default` is not set. Stays false until `just gui-parity` passes (docs/gui/cutover.md),
+/// which `test/gui-parity.test.ts` checks against this line.
+const BUILTIN_GUI_DEFAULT: bool = false;
+
 const GUI_DISABLED: &str =
     "the GUI is off: set [gui] enabled = true in repos.toml (tmux stays the default)";
 const GUI_MISSING: &str = "ob-gui is not installed: put it on PATH or set OVERBRIDGE_GUI_BIN";
@@ -41,22 +45,47 @@ enum Choice {
     Fallback(&'static str),
 }
 
+/// Whether the window can run.
+#[derive(Debug, PartialEq, Eq)]
+enum Launch {
+    /// `[gui] enabled` is off.
+    Disabled,
+    /// `ob-gui` is not installed.
+    Missing,
+    /// Run this program.
+    Run(String),
+}
+
+/// What `overbridge gui` would do: nothing while `[gui] enabled` is off, else run `OVERBRIDGE_GUI_BIN` or `ob-gui` from `PATH`.
+fn launch(enabled: bool, bin: Option<String>) -> Launch {
+    if !enabled {
+        return Launch::Disabled;
+    }
+
+    bin.map_or(Launch::Missing, Launch::Run)
+}
+
 /// The GUI only when it is the default and can run; else tmux, with a reason when the GUI was wanted.
-fn choose(default_on: bool, enabled: bool, bin: Option<String>) -> Choice {
+fn choose(default_on: bool, launch: Launch) -> Choice {
     if !default_on {
         return Choice::Tmux;
     }
-    if !enabled {
-        return Choice::Fallback(GUI_DISABLED);
-    }
 
-    bin.map_or(Choice::Fallback(GUI_MISSING), Choice::Gui)
+    match launch {
+        Launch::Disabled => Choice::Fallback(GUI_DISABLED),
+        Launch::Missing => Choice::Fallback(GUI_MISSING),
+        Launch::Run(program) => Choice::Gui(program),
+    }
 }
 
-/// `[gui] <key>` in repos.toml as a boolean; false when unset.
-fn gui_flag(table: &toml::Table, key: &str) -> Result<bool, Failure> {
-    match table.get("gui").and_then(toml::Value::as_table).and_then(|gui| gui.get(key)) {
-        None => Ok(false),
+/// `[gui] <key>` in repos.toml as a boolean; `unset` when it is not there.
+fn gui_flag(table: &toml::Table, key: &str, unset: bool) -> Result<bool, Failure> {
+    match table
+        .get("gui")
+        .and_then(toml::Value::as_table)
+        .and_then(|gui| gui.get(key))
+    {
+        None => Ok(unset),
         Some(toml::Value::Boolean(flag)) => Ok(*flag),
         Some(_other) => Err(Failure::say(format!(
             "repos.toml: gui.{key} must be true or false"
@@ -66,7 +95,11 @@ fn gui_flag(table: &toml::Table, key: &str) -> Result<bool, Failure> {
 
 /// `[gui] theme`: a JSON file of token colours; none when unset.
 fn gui_theme(table: &toml::Table) -> Result<Option<String>, Failure> {
-    match table.get("gui").and_then(toml::Value::as_table).and_then(|gui| gui.get("theme")) {
+    match table
+        .get("gui")
+        .and_then(toml::Value::as_table)
+        .and_then(|gui| gui.get("theme"))
+    {
         None => Ok(None),
         Some(toml::Value::String(path)) if !path.is_empty() => Ok(Some(path.clone())),
         Some(_other) => Err(Failure::say(
@@ -91,12 +124,15 @@ fn which(path: &str, name: &str) -> Option<String> {
 /// Open the GUI window when `[gui] default` asks for it: its exit code, or none to start tmux.
 fn gui(ctx: &mut Ctx<'_>) -> Result<Option<i32>, Failure> {
     let table = repos_table(ctx)?;
-    let enabled = gui_flag(&table, "enabled")?;
+    let enabled = gui_flag(&table, "enabled", false)?;
     let bin = (ctx.var)("OVERBRIDGE_GUI_BIN")
         .filter(|path| !path.is_empty())
         .or_else(|| (ctx.var)("PATH").and_then(|path| which(&path, "ob-gui")));
 
-    match choose(gui_flag(&table, "default")?, enabled, bin) {
+    match choose(
+        gui_flag(&table, "default", BUILTIN_GUI_DEFAULT)?,
+        launch(enabled, bin),
+    ) {
         Choice::Tmux => Ok(None),
         Choice::Fallback(why) => {
             drop(writeln!(ctx.err, "{why}; starting tmux instead"));
@@ -143,7 +179,12 @@ fn expand_root_dir(configured: &str, root: &Path, home: Option<&str>) -> String 
     if configured == "~" || configured.starts_with("~/") {
         return home.map_or_else(
             || configured.to_owned(),
-            |base| folded(Path::new(base).join(configured.trim_start_matches('~').trim_start_matches('/'))),
+            |base| {
+                folded(
+                    Path::new(base)
+                        .join(configured.trim_start_matches('~').trim_start_matches('/')),
+                )
+            },
         );
     }
 
@@ -156,7 +197,9 @@ fn reap(ctx: &mut Ctx<'_>) {
     if !obd::reap_run::enabled(&ctx.env.root).unwrap_or(false) {
         return;
     }
-    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+    // worker threads drive the timer that the stop's grace wait sleeps on
+    let Ok(runtime) = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
         .enable_all()
         .build()
     else {
@@ -271,7 +314,7 @@ fn start(ctx: &mut Ctx<'_>, fresh: bool) -> Result<i32, Failure> {
             .create_command(&session, &layout_file.to_string_lossy())
     };
 
-    Ok(ctx.mux.attach(&command))
+    Ok(ctx.tabs.attach(&command))
 }
 
 /// `overbridge up`: the exit code. TypeScript has no `up` to fall back to, so what this port cannot read is a message.
@@ -291,10 +334,11 @@ fn up(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<i32, Failure> {
     match parsed.positionals.as_slice() {
         [] => {
             // a window is not tmux, so it needs no session; inside one `up` cannot attach and says so
-            if !fresh && !ctx.mux.in_session() {
-                if let Some(code) = gui(ctx)? {
-                    return Ok(code);
-                }
+            if !fresh
+                && !ctx.mux.in_session()
+                && let Some(code) = gui(ctx)?
+            {
+                return Ok(code);
             }
 
             start(ctx, fresh)
@@ -321,7 +365,7 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::{Choice, GUI_DISABLED, GUI_MISSING, choose, expand_root_dir, which};
+    use super::{Choice, GUI_DISABLED, GUI_MISSING, choose, expand_root_dir, launch, which};
 
     #[rstest]
     #[case::tmux_by_default(false, true, Some("/bin/ob-gui"), Choice::Tmux)]
@@ -335,7 +379,10 @@ mod tests {
         #[case] bin: Option<&str>,
         #[case] want: Choice,
     ) {
-        assert_eq!(choose(default_on, enabled, bin.map(str::to_owned)), want);
+        assert_eq!(
+            choose(default_on, launch(enabled, bin.map(str::to_owned))),
+            want
+        );
     }
 
     #[rstest]
@@ -359,14 +406,14 @@ mod tests {
 
         std::fs::write(&plain, "x").expect("write");
         std::fs::write(&tool, "x").expect("write");
-        std::fs::set_permissions(
-            &tool,
-            std::os::unix::fs::PermissionsExt::from_mode(0o755),
-        )
-        .expect("chmod");
+        std::fs::set_permissions(&tool, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .expect("chmod");
         let path = format!("/nonexistent:{}", dir.path().display());
 
-        assert_eq!(which(&path, "ob-gui"), Some(tool.to_string_lossy().into_owned()));
+        assert_eq!(
+            which(&path, "ob-gui"),
+            Some(tool.to_string_lossy().into_owned())
+        );
         assert_eq!(which(&path, "plain"), None);
     }
 }

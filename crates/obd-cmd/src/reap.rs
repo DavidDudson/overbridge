@@ -72,7 +72,9 @@ pub(crate) fn run_with(
 
 /// Run `args` (the words after `reap`).
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+    // worker threads drive the timer that the stop's grace wait sleeps on
+    let Ok(runtime) = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
         .enable_all()
         .build()
     else {

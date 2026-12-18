@@ -11,7 +11,10 @@ pub(crate) fn session_name(var: &dyn Fn(&str) -> Option<String>) -> String {
 
 /// The tmux client for the process whose variables `var` reads; `conf` is the server config a new session starts with.
 #[must_use]
-pub fn tmux(var: &dyn Fn(&str) -> Option<String>, conf: Option<&std::path::Path>) -> Client<System> {
+pub fn tmux(
+    var: &dyn Fn(&str) -> Option<String>,
+    conf: Option<&std::path::Path>,
+) -> Client<System> {
     let session = session_name(var);
 
     Client::new(
