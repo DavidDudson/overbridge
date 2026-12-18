@@ -22,6 +22,11 @@ export default defineConfig({
   ],
   rules: {
     "oxc/no-accumulating-spread": "error",
+    complexity: ["error", { max: 15 }],
+    "max-depth": ["error", { max: 4 }],
+    "max-params": ["error", { max: 5 }],
+    "max-lines-per-function": ["error", { max: 100 }],
+    "max-statements": ["error", { max: 30 }],
     "anti-slop/no-array-filter-map": "error",
     "anti-slop/no-reduce-accumulator-copy": "error",
     "anti-slop/no-chained-type-assertions": "error",

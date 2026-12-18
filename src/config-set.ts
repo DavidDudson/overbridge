@@ -257,6 +257,12 @@ function blockEnd(lines: readonly string[], start: number, indent: number, end: 
   return last < 0 ? start : start + 1 + last;
 }
 
+/** A half-open range of line indexes. */
+interface LineSpan {
+  start: number;
+  end: number;
+}
+
 const EMPTY_VALUES = new Set(["", "~", "null", "{}"]);
 
 const indentStepOf = (lines: readonly string[]) => {
@@ -299,7 +305,7 @@ export function setYamlValue(text: string, path: readonly string[], value: Json)
   const indentStep = indentStepOf(lines);
   const valueText = inlineYaml(value);
 
-  const edit = (lines: readonly string[], start: number, end: number, parentIndent: number, depth: number, parentPath: string): string[] => {
+  const edit = (lines: readonly string[], { start, end }: LineSpan, parentIndent: number, depth: number, parentPath: string): string[] => {
     const segment = path[depth]!;
     const keyPath = parentPath ? `${parentPath}.${segment}` : segment;
     const contentIndexes = lines.flatMap((line, i) => (i >= start && i < end && isContent(line) && !/^(---|\.\.\.|%)/.test(line) ? [i] : []));
@@ -351,10 +357,10 @@ export function setYamlValue(text: string, path: readonly string[], value: Json)
 
     const rewritten = line.value === "" ? lines : lines.with(found.i, `${pad}${line.keyText}:${line.comment}`);
 
-    return edit(rewritten, found.i + 1, last + 1, childIndent + indentStep, depth + 1, keyPath);
+    return edit(rewritten, { start: found.i + 1, end: last + 1 }, childIndent + indentStep, depth + 1, keyPath);
   };
 
-  const result = `${edit(lines, docMarkers.length ? docMarkers[0]! + 1 : 0, lines.length, 0, 0, "").join("\n")}\n`;
+  const result = `${edit(lines, { start: docMarkers.length ? docMarkers[0]! + 1 : 0, end: lines.length }, 0, 0, "").join("\n")}\n`;
   const before = text.trim() === "" ? undefined : yamlJson(text);
 
   if (!parsesTo(result, setIn(before ?? {}, path, value))) {

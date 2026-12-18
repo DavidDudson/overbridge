@@ -13,11 +13,7 @@ export function modsCommand(args: string[]): number {
     throw new OverbridgeError(USAGE);
   }
 
-  const refusal = sub === "ls" ? undefined : agentModsRefusal(process.env, ancestorNames());
-
-  if (refusal) {
-    throw new OverbridgeError(refusal);
-  }
+  refuseAgent(sub);
 
   if (sub === "install" && arg !== undefined) {
     installMod(arg, values.name);
@@ -30,9 +26,7 @@ export function modsCommand(args: string[]): number {
   }
 
   if (sub === "ls" && arg === undefined) {
-    const dir = configuredModsDir();
-    const hint = listMods(dir).length ? [] : [`no mods installed in ${dir}`];
-    console.log([...hint, ...listModLines()].join("\n"));
+    printMods();
 
     return 0;
   }
@@ -44,4 +38,18 @@ export function modsCommand(args: string[]): number {
   }
 
   throw new OverbridgeError(USAGE);
+}
+
+function printMods() {
+  const dir = configuredModsDir();
+  const hint = listMods(dir).length ? [] : [`no mods installed in ${dir}`];
+  console.log([...hint, ...listModLines()].join("\n"));
+}
+
+function refuseAgent(sub: string) {
+  const refusal = sub === "ls" ? undefined : agentModsRefusal(process.env, ancestorNames());
+
+  if (refusal) {
+    throw new OverbridgeError(refusal);
+  }
 }

@@ -21,7 +21,7 @@ export const Action = {
 
 export type Action = (typeof Action)[keyof typeof Action];
 
-export interface LayerResult {
+interface LayerResult {
   branch: string;
   action: Action;
   /** Whether `--fix` applied the action. */
@@ -40,7 +40,7 @@ export interface StackVerify {
 export type Git = (args: string[]) => RunResult;
 
 /** How a local branch stands against `origin/<branch>`. */
-export function actionFor(git: Git, branch: string): Action {
+function actionFor(git: Git, branch: string): Action {
   // fully qualified: a tag named like the branch would win a short name
   const local = `refs/heads/${branch}`;
   const remote = `refs/remotes/origin/${branch}`;
@@ -60,10 +60,57 @@ export function actionFor(git: Git, branch: string): Action {
 }
 
 /** Origin commits of `branch` with no equal patch locally; compares patches, so a rewritten branch still passes. */
-export function dropCount(git: Git, branch: string): number | undefined {
+function dropCount(git: Git, branch: string): number | undefined {
   const r = git(["cherry", `refs/heads/${branch}`, `refs/remotes/origin/${branch}`]);
 
   return r.ok ? r.stdout.split("\n").filter((l) => l.startsWith("+")).length : undefined;
+}
+
+/** Apply a create or fast-forward under `--fix`, or say to run with it; sets `result.stop` when the layer cannot be moved. */
+function repairLayer(git: Git, branch: string, fix: boolean, result: LayerResult): boolean {
+  const create = result.action === Action.Create;
+
+  if (!fix) {
+    result.stop = `${branch} is ${create ? "missing locally" : "behind origin"}: run with --fix`;
+
+    return false;
+  }
+
+  const moved = create ? git(["branch", branch, `refs/remotes/origin/${branch}`]) : git(["branch", "-f", branch, `refs/remotes/origin/${branch}`]);
+
+  // a branch another workspace holds cannot be moved: that is the right outcome, so say so
+  if (moved.ok) return true;
+
+  result.stop = `${branch} could not be moved to origin/${branch}: ${moved.stderr || "another workspace may hold it"}`;
+
+  return false;
+}
+
+/** Check that pushing `branch` drops nothing from origin. */
+function checkDrops(git: Git, branch: string, result: LayerResult): void {
+  const drops = dropCount(git, branch);
+
+  if (drops === undefined) result.stop = `could not compare ${branch} with origin/${branch}: git cherry failed`;
+  else result.drops = drops;
+
+  if (result.drops > 0) result.stop = `pushing ${branch} would drop ${result.drops} commits from origin/${branch}`;
+}
+
+function judgeLayer(git: Git, branch: string, fix: boolean): LayerResult {
+  const action = actionFor(git, branch);
+  const result: LayerResult = { branch, action, applied: false, drops: 0 };
+
+  if (action === Action.Diverged) {
+    // the count tells a rewrite that kept every patch (drops 0) from one that lost work
+    result.drops = dropCount(git, branch) ?? 0;
+    result.stop = `${branch} and origin/${branch} have diverged (${result.drops} origin commits have no equal patch locally): ask which side is right`;
+  } else if (action === Action.Create || action === Action.FastForward) {
+    result.applied = repairLayer(git, branch, fix, result);
+  }
+
+  if (!result.stop && action !== Action.NotPushed) checkDrops(git, branch, result);
+
+  return result;
 }
 
 /** Verify `below` (every branch under the head, bottom first). With `fix`, create and fast-forward moves are applied. */
@@ -71,34 +118,7 @@ export function verifyStack(git: Git, below: readonly string[], fix: boolean): S
   const layers: LayerResult[] = [];
 
   for (const branch of below) {
-    const action = actionFor(git, branch);
-    let applied = false;
-    const result: LayerResult = { branch, action, applied, drops: 0 };
-
-    if (action === Action.Diverged) {
-      // the count tells a rewrite that kept every patch (drops 0) from one that lost work
-      result.drops = dropCount(git, branch) ?? 0;
-      result.stop = `${branch} and origin/${branch} have diverged (${result.drops} origin commits have no equal patch locally): ask which side is right`;
-    } else if (action === Action.Create || action === Action.FastForward) {
-      if (fix) {
-        const moved = action === Action.Create ? git(["branch", branch, `refs/remotes/origin/${branch}`]) : git(["branch", "-f", branch, `refs/remotes/origin/${branch}`]);
-
-        // a branch another workspace holds cannot be moved: that is the right outcome, so say so
-        if (moved.ok) applied = true;
-        else result.stop = `${branch} could not be moved to origin/${branch}: ${moved.stderr || "another workspace may hold it"}`;
-      } else result.stop = `${branch} is ${action === Action.Create ? "missing locally" : "behind origin"}: run with --fix`;
-    }
-
-    result.applied = applied;
-
-    if (!result.stop && action !== Action.NotPushed) {
-      const drops = dropCount(git, branch);
-
-      if (drops === undefined) result.stop = `could not compare ${branch} with origin/${branch}: git cherry failed`;
-      else result.drops = drops;
-
-      if (result.drops > 0) result.stop = `pushing ${branch} would drop ${result.drops} commits from origin/${branch}`;
-    }
+    const result = judgeLayer(git, branch, fix);
 
     layers.push(result);
 

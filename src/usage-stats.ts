@@ -25,9 +25,9 @@ import {
  */
 
 /** Each series file is cut to its newest half past this size. The machine file is the largest, about 330 KB a day at one sample a minute, so this keeps 24 to 48 days of it. */
-export const USAGE_MAX_BYTES = 16 * 1024 * 1024;
+const USAGE_MAX_BYTES = 16 * 1024 * 1024;
 
-export const usageHistoryDir = () => join(metaDir(), "usage-history");
+const usageHistoryDir = () => join(metaDir(), "usage-history");
 
 /** The usage series store: workspace names and `@machine` as keys, in a folder of their own so they never crowd out the workspace history. */
 export const usageStore = (dir = usageHistoryDir()): HistoryStore => fileStore(dir, USAGE_MAX_BYTES);
@@ -139,7 +139,7 @@ export interface LimitsView {
 /** The limits over [from, to]; an all-time window (`from` 0) starts its series at the first sample. */
 export function limitsView(series: Series, from: number, to: number, gapMs: number, workingHours?: WorkingHours): LimitsView {
   const start = from > 0 ? from : (series.limits[0]?.at ?? to);
-  const stat = (w: LimitWindow) => foldLimit(series.limits, w, from, to, gapMs, workingHours);
+  const stat = (w: LimitWindow) => foldLimit(series.limits, w, from, to, { maxGapMs: gapMs, workingHours });
   const cells = (w: LimitWindow) => bucketSeries(series.limits, (r) => r[w]?.pct, start, to, SERIES_BUCKETS).map((v) => v ?? null);
   const fiveHour = stat("fiveHour");
   const weekly = stat("weekly");

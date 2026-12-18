@@ -72,11 +72,11 @@ describe("cacheKey", () => {
 
 describe("shellInvocation", () => {
   test("no shell runs the command as it is", () => {
-    expect(shellInvocation("app", "/r", undefined, ["ls", "-l"], "/r/sub")).toEqual({ cmd: ["ls", "-l"], cwd: "/r/sub", env: {} });
+    expect(shellInvocation("app", "/r", undefined, ["ls", "-l"], { cwd: "/r/sub" })).toEqual({ cmd: ["ls", "-l"], cwd: "/r/sub", env: {} });
   });
 
   test("a prefix runs where the config lives, then moves to the wanted cwd", () => {
-    const inv = shellInvocation("app", "/r", spec({ enter: "nix develop --command" }), ["just", "test"], "/ws", fake().deps);
+    const inv = shellInvocation("app", "/r", spec({ enter: "nix develop --command" }), ["just", "test"], { cwd: "/ws", deps: fake().deps });
     expect(inv.cwd).toBe("/r");
     expect(inv.env).toEqual({});
     expect(inv.cmd.slice(0, 2)).toEqual(["sh", "-c"]);
@@ -86,7 +86,7 @@ describe("shellInvocation", () => {
 
   test("a prefix passes arguments through untouched", () => {
     const p = Bun.spawnSync({
-      cmd: [...shellInvocation("app", "/tmp", spec({ enter: "env FOO=1" }), ["sh", "-c", 'echo "$FOO $1 $PWD"', "x", "a b"], "/").cmd],
+      cmd: [...shellInvocation("app", "/tmp", spec({ enter: "env FOO=1" }), ["sh", "-c", 'echo "$FOO $1 $PWD"', "x", "a b"], { cwd: "/" }).cmd],
       cwd: "/tmp",
       stdout: "pipe",
     });
@@ -96,27 +96,27 @@ describe("shellInvocation", () => {
 
   test("with env, the command runs directly with the cached env", () => {
     const f = fake();
-    const inv = shellInvocation("app", "/r", spec({ env: "e" }), ["just", "test"], "/ws", f.deps);
+    const inv = shellInvocation("app", "/r", spec({ env: "e" }), ["just", "test"], { cwd: "/ws", deps: f.deps });
     expect(inv).toEqual({ cmd: ["just", "test"], cwd: "/ws", env: { FOO: "bar", PATH: "/x" } });
   });
 
   test("a prefix whose program is not on PATH runs the command as it is, with a warning", () => {
     const f = fake({}, undefined, (c) => c !== "nix");
-    const inv = shellInvocation("app", "/r", spec({ enter: "nix develop --command" }), ["just", "test"], "/ws", f.deps);
+    const inv = shellInvocation("app", "/r", spec({ enter: "nix develop --command" }), ["just", "test"], { cwd: "/ws", deps: f.deps });
     expect(inv).toEqual({ cmd: ["just", "test"], cwd: "/ws", env: {} });
     expect(f.state.warnings).toEqual(["nix not on PATH; running without app's dev shell"]);
   });
 
   test("an env command whose program is not on PATH is not captured", () => {
     const f = fake({}, undefined, (c) => c !== "nix");
-    const inv = shellInvocation("app", "/r", spec({ enter: "nix develop --command", env: "nix develop --command env -0" }), ["just"], "/ws", f.deps);
+    const inv = shellInvocation("app", "/r", spec({ enter: "nix develop --command", env: "nix develop --command env -0" }), ["just"], { cwd: "/ws", deps: f.deps });
     expect(inv).toEqual({ cmd: ["just"], cwd: "/ws", env: {} });
     expect(f.state.captures).toBe(0);
   });
 
   test("checks the env command's program when there is one, not enter's", () => {
     const f = fake({}, undefined, (c) => c !== "nix");
-    const inv = shellInvocation("app", "/r", spec({ enter: "nix develop --command", env: "direnv exec . env -0" }), ["just"], "/ws", f.deps);
+    const inv = shellInvocation("app", "/r", spec({ enter: "nix develop --command", env: "direnv exec . env -0" }), ["just"], { cwd: "/ws", deps: f.deps });
     expect(inv.env).toEqual({ FOO: "bar", PATH: "/x" });
     expect(f.state.warnings).toEqual([]);
   });

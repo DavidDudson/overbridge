@@ -107,10 +107,10 @@ export function prBlockRefusal(state: State, ws: string): string | undefined {
 export const prBlockedNext = (b: PrBlocker): string =>
   `You are blocked on ${describeBlocker(b)}; overbridge's watch thaws you when it merges, or when its CI fails or it conflicts. If you were thawed by hand, check its state, then carry on`;
 
-export const prMergedPrompt = (b: PrBlocker): string =>
+const prMergedPrompt = (b: PrBlocker): string =>
   `The PR you were blocked on, ${describeBlocker(b)}, has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do.`;
 
-export const prChangedPrompt = (b: PrBlocker, changes: readonly string[]): string =>
+const prChangedPrompt = (b: PrBlocker, changes: readonly string[]): string =>
   `You were blocked on ${describeBlocker(b)}, and ${changes.join(" and ")}. It is not yours to fix. Decide whether your work still waits on it: if it does, block on it again (the \`block\` tool with \`on-pr\` ${describeBlocker(b)}) and stop; if not, carry on.`;
 
 /** Each workspace blocked on a PR, with its block. */

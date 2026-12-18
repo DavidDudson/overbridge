@@ -12,7 +12,7 @@ import { type Parsed } from "./gh-bulk";
 export const MAX_LOGS = 6;
 
 /** Log lines kept per failing check in the file; the render cuts it further unless `--full`. */
-export const LOG_LINES = 120;
+const LOG_LINES = 120;
 
 export interface ContextDeps {
   graphql: (slug: string, pr: number) => Promise<Parsed<RawContext>>;

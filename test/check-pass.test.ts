@@ -44,7 +44,7 @@ describe("check inputs", () => {
     const globs = ["src/**"];
     const s1 = inputsStamp(globs, files({ "src/a.ts": "a" })) ?? "";
     const s2 = inputsStamp(globs, files({ "src/a.ts": "b" })) ?? "";
-    const store = withPass({}, "app", "just import", s1, 1);
+    const store = withPass({}, { repo: "app", command: "just import" }, s1, 1);
     expect(passedOn(store, "app", "just import", s1)).toBe(true);
     expect(passedOn(store, "app", "just import", s2)).toBe(false);
     expect(shouldRecord(1, s1, s1)).toBe(false);
@@ -54,7 +54,7 @@ describe("check inputs", () => {
 
 describe("check passes", () => {
   test("a pass matches only the same repo, command and tree", () => {
-    const store = withPass({}, "app", "just test", "t1", 1);
+    const store = withPass({}, { repo: "app", command: "just test" }, "t1", 1);
     expect(passedOn(store, "app", "just test", "t1")).toBe(true);
     expect(passedOn(store, "app", "just test", "t2")).toBe(false);
     expect(passedOn(store, "app", "just lint", "t1")).toBe(false);
@@ -62,13 +62,13 @@ describe("check passes", () => {
   });
 
   test("a later pass replaces the earlier tree", () => {
-    const store = withPass(withPass({}, "app", "c", "t1", 1), "app", "c", "t2", 2);
+    const store = withPass(withPass({}, { repo: "app", command: "c" }, "t1", 1), { repo: "app", command: "c" }, "t2", 2);
     expect(passedOn(store, "app", "c", "t1")).toBe(false);
     expect(passedOn(store, "app", "c", "t2")).toBe(true);
   });
 
   test("keeps only the newest passes", () => {
-    const store = Array.from({ length: KEPT_PASSES + 5 }, (_, i) => i).reduce((s, i) => withPass(s, "app", `c${i}`, "t", i), {});
+    const store = Array.from({ length: KEPT_PASSES + 5 }, (_, i) => i).reduce((s, i) => withPass(s, { repo: "app", command: `c${i}` }, "t", i), {});
     expect(Object.keys(store)).toHaveLength(KEPT_PASSES);
     expect(passedOn(store, "app", "c0", "t")).toBe(false);
     expect(passedOn(store, "app", `c${KEPT_PASSES + 4}`, "t")).toBe(true);
@@ -77,7 +77,7 @@ describe("check passes", () => {
   test("round-trips through the file, and a missing or broken file reads as empty", () => {
     const meta = mkdtempSync(join(tmpdir(), "pass-"));
     expect(readPasses(meta)).toEqual({});
-    recordPass(meta, "app", "just test", "t1", 5);
+    recordPass(meta, { repo: "app", command: "just test" }, "t1", 5);
     expect(passedOn(readPasses(meta), "app", "just test", "t1")).toBe(true);
     writeFileSync(passesFile(meta), "{not json");
     expect(readPasses(meta)).toEqual({});
@@ -88,14 +88,14 @@ describe("check passes", () => {
   test("long commands that differ only at the end have separate keys", () => {
     const base = `vitest run ${"a/very/long/spec/path.test.ts ".repeat(30)}`;
     expect(base.length).toBeGreaterThan(600);
-    const store = withPass({}, "app", `${base}one.test.ts`, "t1", 1);
+    const store = withPass({}, { repo: "app", command: `${base}one.test.ts` }, "t1", 1);
     expect(passedOn(store, "app", `${base}one.test.ts`, "t1")).toBe(true);
     expect(passedOn(store, "app", `${base}two.test.ts`, "t1")).toBe(false);
     expect(Object.keys(store).every((k) => /^[0-9a-f]{64}$/.test(k))).toBe(true);
   });
 
   test("the same command in another directory is another check", () => {
-    const store = withPass({}, "app", "vitest run ./unit.test.ts", "t1", 1, "packages/a");
+    const store = withPass({}, { repo: "app", command: "vitest run ./unit.test.ts", dir: "packages/a" }, "t1", 1);
     expect(passedOn(store, "app", "vitest run ./unit.test.ts", "t1", "packages/a")).toBe(true);
     expect(passedOn(store, "app", "vitest run ./unit.test.ts", "t1", "packages/b")).toBe(false);
     expect(passedOn(store, "app", "vitest run ./unit.test.ts", "t1")).toBe(false);
@@ -119,31 +119,31 @@ describe("failure cache", () => {
     const m = meta();
     recordFailure(m, "app", "vitest run a.ts", failure("t1", 2));
     const store = readFailures(m);
-    expect(failedOn(store, "app", "vitest run a.ts", "t1")).toEqual(failure("t1", 2));
-    expect(failedOn(store, "app", "vitest run a.ts", "t2")).toBeUndefined();
-    expect(failedOn(store, "app", "vitest run b.ts", "t1")).toBeUndefined();
-    expect(failedOn(store, "app", "vitest run a.ts", "t1", "sub")).toBeUndefined();
+    expect(failedOn(store, { repo: "app", command: "vitest run a.ts" }, "t1")).toEqual(failure("t1", 2));
+    expect(failedOn(store, { repo: "app", command: "vitest run a.ts" }, "t2")).toBeUndefined();
+    expect(failedOn(store, { repo: "app", command: "vitest run b.ts" }, "t1")).toBeUndefined();
+    expect(failedOn(store, { repo: "app", command: "vitest run a.ts", dir: "sub" }, "t1")).toBeUndefined();
   });
 
   test("a failure older than FAILURE_MAX_AGE_MS is not replayed", () => {
     const store = withFailure({}, "app", "x", { ...failure("t1"), atMs: 1_000 });
-    expect(failedOn(store, "app", "x", "t1", "", 1_000 + FAILURE_MAX_AGE_MS - 1)).toBeDefined();
-    expect(failedOn(store, "app", "x", "t1", "", 1_000 + FAILURE_MAX_AGE_MS)).toBeUndefined();
+    expect(failedOn(store, { repo: "app", command: "x" }, "t1", 1_000 + FAILURE_MAX_AGE_MS - 1)).toBeDefined();
+    expect(failedOn(store, { repo: "app", command: "x" }, "t1", 1_000 + FAILURE_MAX_AGE_MS)).toBeUndefined();
   });
 
   test("a test command is replayed for a shorter time than other checks", () => {
     const at = (c: string) => withFailure({}, "app", c, { ...failure("t1"), atMs: 1_000 });
-    expect(failedOn(at("vitest run a.ts"), "app", "vitest run a.ts", "t1", "", 1_000 + TEST_FAILURE_MAX_AGE_MS - 1)).toBeDefined();
-    expect(failedOn(at("vitest run a.ts"), "app", "vitest run a.ts", "t1", "", 1_000 + TEST_FAILURE_MAX_AGE_MS)).toBeUndefined();
-    expect(failedOn(at("tsc --noEmit"), "app", "tsc --noEmit", "t1", "", 1_000 + TEST_FAILURE_MAX_AGE_MS)).toBeDefined();
+    expect(failedOn(at("vitest run a.ts"), { repo: "app", command: "vitest run a.ts" }, "t1", 1_000 + TEST_FAILURE_MAX_AGE_MS - 1)).toBeDefined();
+    expect(failedOn(at("vitest run a.ts"), { repo: "app", command: "vitest run a.ts" }, "t1", 1_000 + TEST_FAILURE_MAX_AGE_MS)).toBeUndefined();
+    expect(failedOn(at("tsc --noEmit"), { repo: "app", command: "tsc --noEmit" }, "t1", 1_000 + TEST_FAILURE_MAX_AGE_MS)).toBeDefined();
   });
 
   test("a pass (no failure) clears the entry, and a new failure replaces it", () => {
     const m = meta();
     recordFailure(m, "app", "x", failure("t1"));
     recordFailure(m, "app", "x", failure("t2", 2));
-    expect(failedOn(readFailures(m), "app", "x", "t2")?.exit).toBe(2);
-    expect(failedOn(readFailures(m), "app", "x", "t1")).toBeUndefined();
+    expect(failedOn(readFailures(m), { repo: "app", command: "x" }, "t2")?.exit).toBe(2);
+    expect(failedOn(readFailures(m), { repo: "app", command: "x" }, "t1")).toBeUndefined();
     recordFailure(m, "app", "x", undefined);
     expect(readFailures(m)).toEqual({});
   });
@@ -164,8 +164,8 @@ describe("failure cache", () => {
 
     for (let i = 0; i < KEPT_PASSES + 3; i++) store = withFailure(store, "app", `c${i}`, failure("t"));
     expect(Object.keys(store)).toHaveLength(KEPT_PASSES);
-    expect(failedOn(store, "app", "c0", "t")).toBeUndefined();
-    expect(failedOn(store, "app", `c${KEPT_PASSES + 2}`, "t")).toBeDefined();
+    expect(failedOn(store, { repo: "app", command: "c0" }, "t")).toBeUndefined();
+    expect(failedOn(store, { repo: "app", command: `c${KEPT_PASSES + 2}` }, "t")).toBeDefined();
   });
 
   test.each<[number, boolean]>([[0, false], [1, true], [2, true], [3, false], [75, false], [124, false], [126, false], [127, false], [137, false], [143, false]])("exit %d cacheable: %p", (code, ok) => expect(cacheableExit(code)).toBe(ok));
@@ -175,14 +175,16 @@ describe("failure cache", () => {
     expect(networkFailure("ERR_SOCKET_TIMEOUT while fetching")).toBe(true);
     expect(networkFailure("src/a.ts(3,1): error TS2304: Cannot find name 'x'.")).toBe(false);
     const store = withFailure({}, "app", "x", { ...failure("t1"), tail: "npm ERR! code ECONNRESET" });
-    expect(failedOn(store, "app", "x", "t1")).toBeUndefined();
+    expect(failedOn(store, { repo: "app", command: "x" }, "t1")).toBeUndefined();
   });
 
   test("a stored failure with an exit other than 1 or 2 is not replayed", () => {
-    expect(failedOn(withFailure({}, "app", "x", failure("t1", 3)), "app", "x", "t1")).toBeUndefined();
-    expect(failedOn(withFailure({}, "app", "x", failure("t1", 124)), "app", "x", "t1")).toBeUndefined();
+    expect(failedOn(withFailure({}, "app", "x", failure("t1", 3)), { repo: "app", command: "x" }, "t1")).toBeUndefined();
+    expect(failedOn(withFailure({}, "app", "x", failure("t1", 124)), { repo: "app", command: "x" }, "t1")).toBeUndefined();
   });
+});
 
+describe("failure replay text", () => {
   test("the replay's first line says it is a replay and that --force reruns it", () => {
     const line = replayLine(2, 3 * 60_000, ReplayScope.Inputs, "tsc --noEmit");
     expect(line).toStartWith("overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit 2 3 min ago on these exact inputs");
@@ -270,7 +272,7 @@ describe("ref stamps", () => {
     const cmd = "nx affected -t lint --base=origin/main";
     const s1 = refStamp("t1", cmd, at({ "origin/main": "c1" })) ?? "";
     const s2 = refStamp("t1", cmd, at({ "origin/main": "c2" })) ?? "";
-    const store = withPass({}, "app", cmd, s1, 1);
+    const store = withPass({}, { repo: "app", command: cmd }, s1, 1);
     expect(passedOn(store, "app", cmd, s1)).toBe(true);
     expect(passedOn(store, "app", cmd, s2)).toBe(false);
   });

@@ -1,0 +1,1 @@
+overbridge: the 'gh-stack' skill is not installed, and the overbridge skills depend on it. Install it (a skill folder with gh-stack/SKILL.md under <ROOT>/none/skills).

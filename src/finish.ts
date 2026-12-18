@@ -37,7 +37,7 @@ export interface FinisherDeps {
 }
 
 /** Whether any claimed branch of `ws` has commits past its repo's default branch; a branch git cannot read counts as ahead. */
-export function claimsAhead(ws: string): boolean {
+function claimsAhead(ws: string): boolean {
   return Object.entries(getWorkspace(readState(), ws).repos).some(([repo, claim]) => {
     const wt = worktreePath(ws, repo);
 

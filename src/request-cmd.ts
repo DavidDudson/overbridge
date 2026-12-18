@@ -69,6 +69,23 @@ export interface Submit {
 }
 
 const DEFAULT_WAIT_SECONDS = 100;
+
+/** Each run of control characters (C0 and DEL) becomes one space. */
+function controlsToSpace(text: string): string {
+  let out = "";
+  let inRun = false;
+
+  for (const ch of text) {
+    const code = ch.charCodeAt(0);
+    const control = code < 0x20 || code === 0x7f;
+
+    if (!control || !inRun) out += control ? " " : ch;
+    inRun = control;
+  }
+
+  return out;
+}
+
 const FLAGS = ["--why", "--cwd", "--timeout", "--wait", "--no-wait"];
 
 /**
@@ -90,7 +107,7 @@ export function parseSubmit(args: readonly string[]): Submit {
   });
 
   if (positionals.length) throw new OverbridgeError(`unexpected ${positionals[0]} before --: put the command after --\n${USAGE}`);
-  const why = (values.why ?? "").replace(/[\x00-\x1f\x7f]+/g, " ").trim();
+  const why = controlsToSpace(values.why ?? "").trim();
 
   if (!why) throw new OverbridgeError(`--why is required: say what the command is for and why the agent cannot do it itself\n${USAGE}`);
 
@@ -114,6 +131,19 @@ export function parseSubmit(args: readonly string[]): Submit {
   return parsed;
 }
 
+/** The bracketed tail of a finished request: its exit, time and why its output may be cut. */
+const finishNote = (r: RequestRecord["result"]): string => {
+  const cut = r?.timedOut ? "timed out and was killed" : r?.truncated ? "output cut at the limit" : "";
+
+  return `exit ${r?.exit ?? "none"}${r ? `, ${Math.round(r.ms)} ms` : ""}${cut ? `, ${cut}` : ""}`;
+};
+
+const finishedReply = (rec: RequestRecord, status: Status, id: string): Reply => {
+  const r = rec.result;
+
+  return reply(r?.timedOut ? 124 : (r?.exit ?? 1), ...(r?.output ? [r.output.replace(/\n$/, "")] : []), `[request ${id}: ${status}, ${finishNote(r)}]`);
+};
+
 /** What an agent sees for a request in `rec`'s state: its output and the command's own exit code when it ran. */
 export function outcomeReply(rec: RequestRecord, now: number): Reply {
   const status = effectiveStatus(rec, now);
@@ -121,12 +151,8 @@ export function outcomeReply(rec: RequestRecord, now: number): Reply {
 
   switch (status) {
     case Status.Done:
-    case Status.Failed: {
-      const r = rec.result;
-      const tail = r?.timedOut ? "timed out and was killed" : r?.truncated ? "output cut at the limit" : "";
-
-      return reply(r?.timedOut ? 124 : (r?.exit ?? 1), ...(r?.output ? [r.output.replace(/\n$/, "")] : []), `[request ${id}: ${status}, exit ${r?.exit ?? "none"}${r ? `, ${Math.round(r.ms)} ms` : ""}${tail ? `, ${tail}` : ""}]`);
-    }
+    case Status.Failed:
+      return finishedReply(rec, status, id);
 
     case Status.Denied:
       return reply(EXIT_REFUSED, `[request ${id}: the user denied it; do not ask again, and do not look for another way to run it]`);
@@ -156,20 +182,41 @@ const waitFor = async (d: CmdDeps, id: string, seconds: number): Promise<Request
   }
 };
 
-/** An agent asks: judge the argv, store it, run it at once only if the user already allowed exactly it, else wait for the user. */
-export async function submit(s: Submit, d: CmdDeps): Promise<Reply> {
+interface Where {
+  ws: string;
+  cwd: string;
+}
+
+/** The workspace and folder a request is for, or the refusal when there is none or the folder is outside it. */
+function locate(s: Submit, d: CmdDeps): Where | Reply {
   const ws = d.ws;
 
   if (!ws) return reply(EXIT_REFUSED, "overbridge request: run this from a workspace");
   const wsDir = d.real(resolve(d.root, ws));
   const cwd = d.real(resolve(d.cwd, s.cwd ?? "."));
 
-  if (!within(cwd, wsDir)) return reply(EXIT_REFUSED, `overbridge request: ${cwd} is not inside workspace ${ws}`);
-  const limits = limitsOf(d.config);
+  return within(cwd, wsDir) ? { ws, cwd } : reply(EXIT_REFUSED, `overbridge request: ${cwd} is not inside workspace ${ws}`);
+}
+
+/** A pre-approved argv runs here, in the agent's process, only on a turn with no outside text, and only after the same checks. */
+async function runIfApproved(rec: RequestRecord, where: Where, d: CmdDeps): Promise<Reply | undefined> {
+  const allowed = d.config.allow.some((a) => argvKeyOf(a) === rec.argvKey);
+
+  if (rec.tainted || !(allowed || findGrant(d.meta, where.ws, rec.argvKey, where.cwd, d.now()))) return undefined;
+  const ran = await runNow(rec, allowed ? Decision.Allowed : Decision.Workspace, runDeps(d));
+
+  return ran.ok ? outcomeReply(ran.record, d.now()) : reply(EXIT_REFUSED, `overbridge request: ${ran.reason}`);
+}
+
+/** An agent asks: judge the argv, store it, run it at once only if the user already allowed exactly it, else wait for the user. */
+export async function submit(s: Submit, d: CmdDeps): Promise<Reply> {
+  const where = locate(s, d);
+
+  if (!("ws" in where)) return where;
+  const { ws, cwd } = where;
   const timeoutMs = Math.min(s.timeoutSeconds ?? d.config.timeoutSeconds, d.config.timeoutSeconds) * 1000;
   const program = resolveProgram(s.argv[0] ?? "", safePath(d.env.PATH, d.root), d.real);
-  const base = { ws, cwd } as const;
-  const verdict = program ? classify(s.argv, policyCtx(base, runDeps(d), program)) : refuse(`${s.argv[0]} is not an executable on a safe PATH`);
+  const verdict = program ? classify(s.argv, policyCtx({ ws, cwd }, runDeps(d), program)) : refuse(`${s.argv[0]} is not an executable on a safe PATH`);
 
   if (verdict.kind === "deny") {
     audit(d.meta, "rejected", { id: "-", ws, argvKey: argvKeyOf(s.argv), argv: s.argv.slice(0, 1) }, d.now(), { reason: verdict.reason });
@@ -180,26 +227,17 @@ export async function submit(s: Submit, d: CmdDeps): Promise<Reply> {
   const origin = readOrigin(d.meta, ws);
   const taint = origin ? origin.taint : ["no hook record of this turn, so it is treated as tainted"];
 
-  const made = createRequest(d.meta, { argv: s.argv, cwd, ws, session: origin?.session, turn: origin?.turn, why: s.why, tainted: taint.length > 0, taint, timeoutMs, manual: verdict.kind === "manual" }, limits, d.now());
+  const made = createRequest(d.meta, { argv: s.argv, cwd, ws, session: origin?.session, turn: origin?.turn, why: s.why, tainted: taint.length > 0, taint, timeoutMs, manual: verdict.kind === "manual" }, limitsOf(d.config), d.now());
 
   if (!made.ok) return reply(EXIT_REFUSED, `overbridge request: ${made.reason}`);
-  let rec = made.record;
 
-  if (verdict.kind === "manual") return outcomeReply(rec, d.now());
-  const key = rec.argvKey;
-  const allowed = d.config.allow.some((a) => argvKeyOf(a) === key);
+  if (verdict.kind === "manual") return outcomeReply(made.record, d.now());
+  const ran = await runIfApproved(made.record, where, d);
 
-  // a pre-approved argv runs here, in the agent's process, only on a turn with no outside text, and only after the same checks
-  if (!rec.tainted && (allowed || findGrant(d.meta, ws, key, cwd, d.now()))) {
-    const ran = await runNow(rec, allowed ? Decision.Allowed : Decision.Workspace, runDeps(d));
+  if (ran) return ran;
+  const waited = await waitFor(d, made.record.id, s.waitSeconds ?? DEFAULT_WAIT_SECONDS);
 
-    return ran.ok ? outcomeReply(ran.record, d.now()) : reply(EXIT_REFUSED, `overbridge request: ${ran.reason}`);
-  }
-
-  const waited = await waitFor(d, rec.id, s.waitSeconds ?? DEFAULT_WAIT_SECONDS);
-  rec = waited ?? rec;
-
-  return outcomeReply(rec, d.now());
+  return outcomeReply(waited ?? made.record, d.now());
 }
 
 /** `status` and `wait`: an agent reads its own workspace's request by id; anyone else's looks missing. */
@@ -223,32 +261,24 @@ export function findByPrefix(d: Pick<CmdDeps, "meta">, idOrPrefix: string): Requ
 
 const row = (r: RequestRecord, now: number): string => `${shortId(r.id)}  ${effectiveStatus(r, now).padEnd(8)}  ${r.ws.padEnd(24)}  ${ageText(now - r.createdAt).padStart(4)}  ${r.tainted ? "TAINTED " : "        "}${r.argv.slice(0, 4).join(" ").slice(0, 60)}`;
 
-/** The user's side. Refused under an agent, and approval needs a person at a terminal who confirms after reading the whole request. */
-export async function userCommand(sub: string, args: readonly string[], d: CmdDeps): Promise<Reply> {
-  if (d.underAgent || d.admin) return reply(EXIT_REFUSED, "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace");
-  const now = d.now();
+const listCommand = (args: readonly string[], d: CmdDeps, now: number): Reply => {
+  const all = args.includes("--all");
+  const rows = listRequests(d.meta).filter((r) => all || [Status.Pending, Status.Manual].includes(effectiveStatus(r, now)));
 
-  if (sub === "ls") {
-    const all = args.includes("--all");
-    const rows = listRequests(d.meta).filter((r) => all || [Status.Pending, Status.Manual].includes(effectiveStatus(r, now)));
+  return reply(0, ...(rows.length ? rows.map((r) => row(r, now)) : ["no requests"]));
+};
 
-    return reply(0, ...(rows.length ? rows.map((r) => row(r, now)) : ["no requests"]));
-  }
+const grantsCommand = (d: CmdDeps, now: number): Reply => {
+  const grants = listGrants(d.meta, now);
 
-  if (sub === "grants") {
-    const grants = listGrants(d.meta, now);
+  return reply(0, ...(grants.length ? grants.map((g) => `${g.ws}  ${g.cwd}  ${g.argvKey.slice(0, 8)}  ends in ${ageText(g.expiresAt - now)}`) : ["no workspace grants"]));
+};
 
-    return reply(0, ...(grants.length ? grants.map((g) => `${g.ws}  ${g.cwd}  ${g.argvKey.slice(0, 8)}  ends in ${ageText(g.expiresAt - now)}`) : ["no workspace grants"]));
-  }
+/** The question the user confirms before `sub` acts on a request. */
+const confirmQuestion = (sub: string, scope: Decision): string => (sub === "approve" ? `Run this exactly as shown${scope === Decision.Workspace ? ", and again for this workspace while no outside text is in play" : ""}? [y/N] ` : "Deny this request? [y/N] ");
 
-  if (sub === "revoke") {
-    const [ws] = args;
-
-    if (!ws) return reply(1, USER_USAGE);
-
-    return reply(0, `revoked ${revokeGrants(d.meta, ws, undefined, now)} grant(s) of ${ws}`);
-  }
-
+/** `show`, `approve` and `deny`: the request named by a prefix of its id; approval needs a person at a terminal who confirms after reading the whole request. */
+async function decideCommand(sub: string, args: readonly string[], d: CmdDeps, now: number): Promise<Reply> {
   const [id, ...flags] = args;
 
   if (!id || !["show", "approve", "deny"].includes(sub) || flags.some((f) => f !== "--workspace")) return reply(1, USER_USAGE);
@@ -262,7 +292,7 @@ export async function userCommand(sub: string, args: readonly string[], d: CmdDe
   if (!d.interactive) return reply(1, "overbridge request: approving and denying need a terminal: run it in a terminal");
   const scope = flags.includes("--workspace") ? Decision.Workspace : Decision.Once;
 
-  if (!d.confirm([...text, "", sub === "approve" ? `Run this exactly as shown${scope === Decision.Workspace ? ", and again for this workspace while no outside text is in play" : ""}? [y/N] `: "Deny this request? [y/N] "].join("\n"))) return reply(1, "not confirmed: nothing changed");
+  if (!d.confirm([...text, "", confirmQuestion(sub, scope)].join("\n"))) return reply(1, "not confirmed: nothing changed");
 
   if (sub === "deny") {
     const out = deny(found.id, found.digest, d);
@@ -273,6 +303,21 @@ export async function userCommand(sub: string, args: readonly string[], d: CmdDe
   const out = await approve(found.id, scope, found.digest, runDeps(d));
 
   return out.ok ? outcomeReply(out.record, d.now()) : reply(1, `overbridge request: ${out.reason}`);
+}
+
+/** The user's side. Refused under an agent, and approval needs a person at a terminal who confirms after reading the whole request. */
+export async function userCommand(sub: string, args: readonly string[], d: CmdDeps): Promise<Reply> {
+  if (d.underAgent || d.admin) return reply(EXIT_REFUSED, "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace");
+  const now = d.now();
+
+  if (sub === "ls") return listCommand(args, d, now);
+
+  if (sub === "grants") return grantsCommand(d, now);
+
+  if (sub !== "revoke") return decideCommand(sub, args, d, now);
+  const [ws] = args;
+
+  return ws ? reply(0, `revoked ${revokeGrants(d.meta, ws, undefined, now)} grant(s) of ${ws}`) : reply(1, USER_USAGE);
 }
 
 /** Whether `ws` is an admin workspace; a state file that cannot be read counts as one, so a doubt refuses. */
@@ -315,24 +360,37 @@ export function defaultDeps(): CmdDeps {
   };
 }
 
+const USER_SUBS = ["ls", "show", "approve", "deny", "revoke", "grants"];
+
+/** `status` and `wait` from the command line: one id and an optional `--wait`. */
+async function followUpCommand(sub: "status" | "wait", rest: readonly string[], d: CmdDeps): Promise<Reply> {
+  const { values, positionals } = parseArgs({ args: rest, options: { wait: { type: "string" } }, allowPositionals: true, strict: true });
+  const seconds = values.wait === undefined ? DEFAULT_WAIT_SECONDS : Number(values.wait);
+
+  if (positionals.length !== 1 || !Number.isInteger(seconds) || seconds < 0) throw new OverbridgeError(USAGE);
+
+  return followUp(sub, positionals[0]!, seconds, d);
+}
+
+/** The reply to `overbridge request ${args}`. */
+async function route(args: readonly string[], d: CmdDeps): Promise<Reply> {
+  const [first, ...rest] = args;
+  const help = first === undefined || first === "help" || first === "--help";
+
+  if (!d.config.enabled && !help) return reply(EXIT_REFUSED, "overbridge request: requests are turned off (request.enabled is false in the root config.yml)");
+
+  if (first === "status" || first === "wait") return followUpCommand(first, rest, d);
+
+  if (first !== undefined && USER_SUBS.includes(first)) return userCommand(first, rest, d);
+
+  if (help) return reply(first === undefined ? 1 : 0, USAGE, USER_USAGE);
+
+  return submit(parseSubmit(args), d);
+}
+
 /** `overbridge request`. Resolves the exit code. */
 export async function requestCommand(args: readonly string[], d: CmdDeps = defaultDeps()): Promise<number> {
-  const [first, ...rest] = args;
-  let out: Reply;
-
-  if (!d.config.enabled && first !== undefined && first !== "help" && first !== "--help") {
-    out = reply(EXIT_REFUSED, "overbridge request: requests are turned off (request.enabled is false in the root config.yml)");
-  } else if (first === "status" || first === "wait") {
-    const { values, positionals } = parseArgs({ args: rest, options: { wait: { type: "string" } }, allowPositionals: true, strict: true });
-    const seconds = values.wait === undefined ? DEFAULT_WAIT_SECONDS : Number(values.wait);
-
-    if (positionals.length !== 1 || !Number.isInteger(seconds) || seconds < 0) throw new OverbridgeError(USAGE);
-    out = await followUp(first, positionals[0]!, seconds, d);
-  } else if (first !== undefined && ["ls", "show", "approve", "deny", "revoke", "grants"].includes(first)) {
-    out = await userCommand(first, rest, d);
-  } else if (first === undefined || first === "help" || first === "--help") {
-    out = reply(first === undefined ? 1 : 0, USAGE, USER_USAGE);
-  } else out = await submit(parseSubmit(args), d);
+  const out = await route(args, d);
 
   if (out.text) (out.code === 0 ? console.log : console.error)(out.text);
 

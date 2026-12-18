@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { activeIsStale, type PaneBox, planHeights, planWidths, sidebarWidth } from "../src/pane-widths";
 
-const box = (id: string, title: string, left: number, width: number, windowWidth = 200, window = "@1"): PaneBox => ({ id, window, windowWidth, title, left, width });
+const box = (id: string, title: string, left: number, width: number, windowWidth = 200): PaneBox => ({ id, window: "@1", windowWidth, title, left, width });
 
 describe("planWidths", () => {
   test("a quarter for the sidebar, the rest split evenly between Claude and the diff", () => {
@@ -25,7 +25,7 @@ describe("planWidths", () => {
   });
 
   test("each window is planned by its own width, and one with no sidebar is left alone", () => {
-    const steps = planWidths([box("%1", "sidebar", 0, 10, 100, "@1"), box("%2", "sidebar", 0, 10, 300, "@2"), box("%3", "x", 0, 300, 300, "@3")]);
+    const steps = planWidths([box("%1", "sidebar", 0, 10, 100), { ...box("%2", "sidebar", 0, 10, 300), window: "@2" }, { ...box("%3", "x", 0, 300, 300), window: "@3" }]);
     expect(steps).toEqual([
       { id: "%1", width: 25 },
       { id: "%2", width: 75 },

@@ -1,31 +1,10 @@
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { DEFAULT_LEADER, DEFAULT_LEADER_TEXT, type Leader, LEADER_OFF, parseLeader } from "./leader";
 import { reposFile } from "./paths";
 import { ownerRepo } from "./repo-slug";
 import { fail, isNumber, isRecord, isString, type Json } from "./util";
 
 export type RepoSpec = { name: string; url: string; defaultBranch?: string };
-
-export const REPO_NAME_RE = /^[A-Za-z0-9_-]+$/;
-
-const HEADER = `# overbridge repo registry. Add with \`overbridge repo add <name> <url>\`.
-#
-# [repos.example]
-# url = "git@github.com:you/example.git"
-# default_branch = "main"   # optional, defaults to the remote HEAD
-#
-# [sidebar]
-# width = 60                # columns of the tab sidebar, 12 to 200
-# motion = "while-active"   # "while-active" animates the busy glyph, "off" keeps it still
-# layout = "auto"           # auto (compact when narrow), compact or wide
-#
-# [keys]
-# leader = "ctrl-space"     # chord that presses a top panel button while Claude has focus: ctrl- or alt-, then space or a letter; "off" binds none
-`;
-
-export function initReposFile() {
-  if (!existsSync(reposFile())) writeFileSync(reposFile(), HEADER);
-}
 
 export function loadRepos(): Record<string, RepoSpec> {
   if (!existsSync(reposFile())) return {};
@@ -43,7 +22,7 @@ export function loadRepos(): Record<string, RepoSpec> {
 }
 
 export const SIDEBAR_WIDTH = 60;
-export const SIDEBAR_WIDTH_RANGE = { min: 12, max: 200 } as const;
+const SIDEBAR_WIDTH_RANGE = { min: 12, max: 200 } as const;
 
 /** Columns of the tab sidebar: `[sidebar] width` in repos.toml, else the default. */
 export function sidebarWidth(): number {
@@ -61,15 +40,6 @@ export function sidebarWidth(): number {
 
 export function getRepo(name: string): RepoSpec {
   return loadRepos()[name] ?? fail(`unknown repo '${name}'; register it with \`overbridge repo add ${name} <url>\``);
-}
-
-export function appendRepo(spec: RepoSpec) {
-  initReposFile();
-  // JSON string literals are valid TOML basic strings.
-  let block = `\n[repos.${spec.name}]\nurl = ${JSON.stringify(spec.url)}\n`;
-
-  if (spec.defaultBranch) block += `default_branch = ${JSON.stringify(spec.defaultBranch)}\n`;
-  appendFileSync(reposFile(), block);
 }
 
 /** `[keys] leader` in repos.toml: the chord that presses a top panel button from any pane (`ctrl-space` by default); null for `off`. */

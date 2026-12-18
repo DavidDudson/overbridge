@@ -106,43 +106,64 @@ interface GroupContext {
   input: UsageInput;
 }
 
-function groupOf(p: ProcInfo, chain: readonly ProcInfo[], ctx: GroupContext): { name: string; kind: GroupKind } | undefined {
+type Group = { name: string; kind: GroupKind };
+
+/** Where a process sits under its multiplexer server, and whether it is ours. */
+interface Placement {
+  host: ReturnType<typeof muxHostOf>;
+  belowHost: readonly ProcInfo[];
+  ours: boolean;
+}
+
+function placementOf(p: ProcInfo, chain: readonly ProcInfo[], ctx: GroupContext): Placement {
   const hostAt = chain.findIndex((a) => muxHostOf(a) !== undefined);
   const host = hostAt < 0 ? undefined : muxHostOf(chain[hostAt]!);
   const belowHost = chain.slice(0, hostAt < 0 ? chain.length : hostAt);
   // a pane of this root, or a server running one; another program in the same tmux server is not ours
   const ours = (hostAt === 0 && ctx.rootHosts.has(p.pid)) || belowHost.some((a) => inRoot(a, ctx.input.root));
 
+  return { host, belowHost, ours };
+}
+
+function strayGroup({ host, ours }: Placement, ctx: GroupContext): Group | undefined {
   if (host && ctx.input.liveHost !== undefined && host.pid !== ctx.input.liveHost && ours) {
     return { name: `stray tmux ${host.session ?? "?"} (${host.pid})`, kind: GroupKind.Stray };
   }
 
+  return undefined;
+}
+
+function ownedGroup(p: ProcInfo, ours: boolean, ctx: GroupContext): Group | undefined {
   const ws = ctx.owners.get(p.pid);
 
-  if (ws !== undefined && ours) {
-    if (ws.startsWith("@")) {
-      return { name: ws, kind: GroupKind.Orchestration };
-    }
+  if (ws === undefined || !ours) return undefined;
 
-    return { name: ws, kind: ctx.input.known.has(ws) ? GroupKind.Workspace : GroupKind.Gone };
+  if (ws.startsWith("@")) {
+    return { name: ws, kind: GroupKind.Orchestration };
   }
 
+  return { name: ws, kind: ctx.input.known.has(ws) ? GroupKind.Workspace : GroupKind.Gone };
+}
+
+function tabGroup({ belowHost, ours }: Placement): Group | undefined {
   // an orchestration agent blanks OVERBRIDGE_NAME, so its tab comes from the variable it starts with
   const tab = belowHost.map((a) => a.env[ORCHESTRATION_ENV]).find((t) => t?.startsWith("@"));
 
-  if (tab !== undefined && ours) {
-    return { name: tab, kind: GroupKind.Orchestration };
-  }
+  return tab !== undefined && ours ? { name: tab, kind: GroupKind.Orchestration } : undefined;
+}
+
+function groupOf(p: ProcInfo, chain: readonly ProcInfo[], ctx: GroupContext): Group | undefined {
+  const place = placementOf(p, chain, ctx);
+
+  const owned = strayGroup(place, ctx) ?? ownedGroup(p, place.ours, ctx) ?? tabGroup(place);
+
+  if (owned) return owned;
 
   if (ctx.input.serverPid !== undefined && chain.some((a) => a.pid === ctx.input.serverPid)) {
     return { name: "server", kind: GroupKind.Server };
   }
 
-  if (ours && host && host.pid === ctx.input.liveHost) {
-    return { name: "session tmux", kind: GroupKind.Session };
-  }
-
-  return undefined;
+  return place.ours && place.host && place.host.pid === ctx.input.liveHost ? { name: "session tmux", kind: GroupKind.Session } : undefined;
 }
 
 const KIND_ORDER: readonly GroupKind[] = [GroupKind.Stray, GroupKind.Gone, GroupKind.Workspace, GroupKind.Orchestration, GroupKind.Session, GroupKind.Server];
@@ -211,7 +232,7 @@ export function usageOf(snapshot: UsageSnapshot | undefined, ws: string): Worksp
 }
 
 /** The server's totals, or undefined when the snapshot found no server. */
-export function serverUsage(snapshot: UsageSnapshot | undefined): { cpuPercent: number; rssKb: number } | undefined {
+function serverUsage(snapshot: UsageSnapshot | undefined): { cpuPercent: number; rssKb: number } | undefined {
   const g = snapshot?.groups.find((x) => x.kind === GroupKind.Server);
 
   return g && { cpuPercent: g.cpuPercent, rssKb: g.rssKb };

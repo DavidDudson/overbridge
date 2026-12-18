@@ -85,7 +85,7 @@ describe("stats default sorts", () => {
 
     expect(rows.map((r) => r.label)).toEqual(["slow", "mid", "quick"]);
 
-    const screen = renderCommands(rows, 0, 0, 20, 110, "7d", "all", COMMAND_DEFAULT).map(strip);
+    const screen = renderCommands(rows, { selected: 0, offset: 0 }, { height: 20, width: 110, windowLabel: "7d", sort: COMMAND_DEFAULT }, "all").map(strip);
 
     expect(screen[0]).toContain("by worst ▼");
     expect(screen[1]).toContain("▼worst");
@@ -97,6 +97,6 @@ describe("stats default sorts", () => {
 
     expect(sorted.map((w) => w.ws)).toEqual(["b", "c", "a"]);
     expect(sortTitle(WORKSPACE_DEFAULT, WORKSPACE_COLUMNS)).toBe("by in turns ▼");
-    expect(renderPerf(sorted, 0, 0, 20, 120, "7d", "", WORKSPACE_DEFAULT).map(strip)[0]).toContain("by in turns ▼");
+    expect(renderPerf(sorted, 0, { offset: 0, height: 20, width: 120, windowLabel: "7d" }, "", WORKSPACE_DEFAULT).map(strip)[0]).toContain("by in turns ▼");
   });
 });

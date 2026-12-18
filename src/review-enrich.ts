@@ -10,13 +10,13 @@ import type { WsReview } from "./review-metrics";
  */
 
 /** A reviewer's result file and its subagent's stop are within this long of each other. */
-export const MATCH_WINDOW_MS = 20_000;
+const MATCH_WINDOW_MS = 20_000;
 
 /** A panel's subagents all stopped this long before its aggregate at the most: how far back a record with no start time looks. */
 export const PANEL_LOOKBACK_MS = 45 * 60_000;
 
 /** The Skill call that started a panel is within this long before its aggregate. */
-export const TRIGGER_LOOKBACK_MS = 3 * 3_600_000;
+const TRIGGER_LOOKBACK_MS = 3 * 3_600_000;
 
 const TRIGGER_SKILLS = new Map<string, ReviewTrigger>([["ship-pr", "ship-pr"], ["review-pr", "review-pr"], ["mob-review", "manual"]]);
 
@@ -83,6 +83,24 @@ export function enrichReview(record: ReviewRecord, all: readonly HistoryRecord[]
     }
   }
 
+  if (matchReviewers(out, panel)) changed = true;
+
+  // only the reviewers matched to a subagent count: other subagents that stopped in the window are not this panel's
+  const costs = out.reviewers.flatMap((t) => (t.costUsd === undefined ? [] : [t.costUsd]));
+
+  if (out.costUsd === undefined && costs.length > 0) {
+    out.costUsd = costs.reduce((x, y) => x + y, 0);
+    changed = true;
+  }
+
+  if (changed) out.derived = true;
+
+  return out;
+}
+
+/** Matches each reviewer with an end time to the nearest unclaimed panel subagent and enriches it in place; true when any changed. */
+function matchReviewers(out: ReviewRecord, panel: readonly SubagentRow[]): boolean {
+  let changed = false;
   const free = new Set(panel);
   const byEnd = out.reviewers.map((t, i) => ({ t, i })).filter((x) => x.t.endedAt !== undefined).toSorted((a, b) => a.t.endedAt! - b.t.endedAt!);
 
@@ -106,17 +124,7 @@ export function enrichReview(record: ReviewRecord, all: readonly HistoryRecord[]
     }
   }
 
-  // only the reviewers matched to a subagent count: other subagents that stopped in the window are not this panel's
-  const costs = out.reviewers.flatMap((t) => (t.costUsd === undefined ? [] : [t.costUsd]));
-
-  if (out.costUsd === undefined && costs.length > 0) {
-    out.costUsd = costs.reduce((x, y) => x + y, 0);
-    changed = true;
-  }
-
-  if (changed) out.derived = true;
-
-  return out;
+  return changed;
 }
 
 /** The record with its findings' outcomes replaced by the newest `review-outcome` for each id. */

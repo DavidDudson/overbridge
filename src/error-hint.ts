@@ -7,10 +7,10 @@ import { metaDir } from "./paths";
 
 // The hint that new internal errors appeared: the sidebar's footer and the Stats footer show it until the errors view has been looked at.
 
-export const errorsSeenFile = () => join(metaDir(), "engine-errors.seen");
+const errorsSeenFile = () => join(metaDir(), "engine-errors.seen");
 
 /** Errors older than this never raise the hint, seen or not. */
-export const HINT_MAX_AGE_MS = 24 * 3_600_000;
+const HINT_MAX_AGE_MS = 24 * 3_600_000;
 
 /** The hint text for `count` unseen errors; undefined for none. */
 export const hintText = (count: number): string | undefined => (count > 0 ? `${count} new internal error${count === 1 ? "" : "s"}: overbridge history --by errors, or the Stats errors view` : undefined);

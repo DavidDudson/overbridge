@@ -47,7 +47,7 @@ export async function localReviewTick(deps: LocalReviewDeps): Promise<string[]> 
   return frozen;
 }
 
-export const defaultLocalReviewDeps = (mux: Mux = defaultMux()): LocalReviewDeps => ({
+const defaultLocalReviewDeps = (mux: Mux = defaultMux()): LocalReviewDeps => ({
   state: readState,
   live: awaitsLocalReview,
   agent: (ws) => ({ state: readAgentDetail(ws)?.state, atMs: readAgentAt(ws) }),

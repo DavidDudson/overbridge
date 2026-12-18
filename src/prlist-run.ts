@@ -236,8 +236,18 @@ const VIEWS = { prs: prsView, reviews: reviewsView } as const;
 export const KINDS: readonly PrListKind[] = ["prs", "reviews"];
 
 /** The panel as screen rows for one list. Pure, so it is snapshot-tested. */
-export function renderPrList(kind: PrListKind, rows: readonly PrRow[], selected: number, offset: number, height: number, width: number, message = "", now = Date.now()): string[] {
-  return VIEWS[kind].render(rows, { selected, offset, height, width, message, now });
+export function renderPrList(kind: PrListKind, rows: readonly PrRow[], frame: PrListFrame): string[] {
+  return VIEWS[kind].render(rows, { message: "", now: Date.now(), ...frame });
+}
+
+/** Where a table is drawn: the cursor, the scroll and the size, with an optional footer message and clock. */
+interface PrListFrame {
+  selected: number;
+  offset: number;
+  height: number;
+  width: number;
+  message?: string;
+  now?: number;
 }
 
 /** The fewest lines a table keeps: its frame and one row. */
@@ -255,7 +265,10 @@ export function heightNeeded(kind: PrListKind, rows: readonly PrRow[]): number {
  * Otherwise a table that needs less than half keeps what it needs and the other takes what is left; else they split it.
  * A pane too short for both frames shows only the `focus` table.
  */
-export function splitHeight(total: number, prsNeed: number, reviewsNeed: number, prsMin: number, reviewsMin: number, focus: PrListKind): [number, number] {
+export function splitHeight(total: number, need: Record<PrListKind, number>, min: Record<PrListKind, number>, focus: PrListKind): [number, number] {
+  const { prs: prsNeed, reviews: reviewsNeed } = need;
+  const { prs: prsMin, reviews: reviewsMin } = min;
+
   if (total < prsMin + reviewsMin) {
     return focus === "prs" ? [total, 0] : [0, total];
   }
@@ -301,149 +314,201 @@ interface ListState {
   forceNext: boolean;
 }
 
-/** `overbridge prs`: the Pull Requests tab, my PRs above the reviews asked of me. `first` is the table the cursor starts in. */
-export async function prPanel(first: PrListKind = "prs") {
-  guardPane("prs");
+type Inputs = ReturnType<typeof decodeInput>;
 
-  const listOf = (kind: PrListKind): ListState => {
-    const cache = readPrList(kind);
+type KeyInput = Extract<Inputs[number], { kind: "key" }>;
 
-    return { cache, selected: 0, offset: 0, message: cache.error ? `error: ${cache.error}` : "", note: "", busy: false, startedAt: 0, forceNext: false };
-  };
+/** The keys that move the cursor, fold a stack or switch table. */
+const NAV_ACTIONS: readonly Action[] = [Action.Down, Action.Up, Action.Top, Action.Bottom, Action.NextTable, Action.Expand];
 
-  const lists: Record<PrListKind, ListState> = { prs: listOf("prs"), reviews: listOf("reviews") };
+/** The keys of a review request that open the diff, the checklist, an approval or a dismissal. */
+const REVIEW_ACTIONS: readonly Action[] = [Action.View, Action.Post, Action.Approve, Action.Dismiss];
 
-  let focus: PrListKind = first;
-  let sort: SortMode = DEFAULT_REVIEWS_SORT;
+/** Silence or un-silence every PR a row stands for together, so a folded stack's layers follow its bottom PR. */
+function silenceAll(prs: readonly PrRow[]): string {
+  const [bottom, ...layers] = prs;
+
+  if (!bottom) {
+    return "";
+  }
+
+  const label = `${bottom.repo}#${bottom.number}${layers.length ? ` and the ${layers.length} PR(s) stacked on it` : ""}`;
+  const message = toggleMessage(bottom, label);
+  const silenced = silencedSet([bottom]).has(bottom.url);
+  const failed = layers.filter((l) => silencedSet([l]).has(l.url) !== silenced).map((l) => toggleMessage(l, `${l.repo}#${l.number}`)).find((m) => m.startsWith("error: "));
+
+  return failed ?? message;
+}
+
+const quit = (): never => {
+  process.stdout.write(LEAVE_SCREEN);
+  process.stdin.setRawMode?.(false);
+  process.exit(0);
+};
+
+const listOf = (kind: PrListKind): ListState => {
+  const cache = readPrList(kind);
+
+  return { cache, selected: 0, offset: 0, message: cache.error ? `error: ${cache.error}` : "", note: "", busy: false, startedAt: 0, forceNext: false };
+};
+
+/** The state and behaviour of the Pull Requests tab. */
+class PrPanel {
+  private readonly lists: Record<PrListKind, ListState> = { prs: listOf("prs"), reviews: listOf("reviews") };
+  private focus: PrListKind;
+  private sort: SortMode = DEFAULT_REVIEWS_SORT;
   /** Stacks shown layer by layer, by their bottom PR's URL; every other stack is one summary row. */
-  let expanded: ReadonlySet<string> = new Set();
+  private expanded: ReadonlySet<string> = new Set();
+  /** The post checklist that has the keys while it is open. */
+  private overlay: Checklist | undefined;
+  /** A pending dismiss, awaiting its confirmation. */
+  private confirmDismiss: string | undefined;
+  // with the watch off, its old entries are not shown, so W cannot act on them
+  private readonly watchOn = loadRootLayers().watch.enabled;
+  /** The watch entries and last tick, re-read on the slow tick and after a watch key; a state it cannot read shows nothing watched. */
+  private watchFacts: Pick<State, "watching" | "watchAt"> = {};
+  private wsFacts: ReadonlyMap<string, WsCell> = new Map();
+  /** The root config's `bindings`: read at start, then only when the file changed. */
+  private readonly bindings = bindingSource();
+  /** The decorators of the Pull Requests tab, over both tables' rows as cached: none naming `prs` means nothing gathered or run. */
+  private readonly decorate = listDecorateReader("prs");
+  private prDecor: ListDecorated | undefined;
+  /** An action waiting for y/enter: a merge cannot be undone, so it asks first. */
+  private confirming: Pending;
+  /** The list the running binding's footer belongs to. */
+  private boundKind: PrListKind;
+  private readonly keys: ReturnType<typeof createBindingController>;
+
+  constructor(first: PrListKind) {
+    this.focus = first;
+    this.boundKind = first;
+    this.readWatchFacts();
+
+    this.keys = createBindingController({
+      pane: "prs",
+      source: this.bindings,
+      run: (b, target, input) => runBinding(b, target, input),
+      rowById: (id) => {
+        const kind: PrListKind = id.startsWith("reviews ") ? "reviews" : "prs";
+        const url = id.slice(kind.length + 1);
+        const row = this.rowsOf(kind).map(ownRow).find((r) => r.url === url);
+
+        return row ? this.prRow(kind, row) : undefined;
+      },
+      settled: (outcome) => {
+        const list = this.lists[this.boundKind];
+        list.note = outcome.ok ? outcome.message : `error: ${outcome.message}`;
+        list.message = list.note;
+        // re-read what the pane shows, so a change the binding made appears
+        this.installCache(this.boundKind, readPrList(this.boundKind));
+        this.readWatchFacts();
+        this.draw();
+      },
+      noun: "PR",
+    });
+  }
 
   // only the reviews table sorts; the PRs list keeps the order its source gave
-  const rowsOf = (kind: PrListKind) => {
-    const rows = kind === "reviews" ? sortPrRows(decorated(lists.reviews.cache.rows), sort) : lists.prs.cache.rows;
+  private rowsOf(kind: PrListKind): readonly PrRow[] {
+    const rows = kind === "reviews" ? sortPrRows(decorated(this.lists.reviews.cache.rows), this.sort) : this.lists.prs.cache.rows;
 
-    return VIEWS[kind].order(foldStacks(rows, expanded));
-  };
+    return VIEWS[kind].order(foldStacks(rows, this.expanded));
+  }
 
-  // the post checklist (or a pending dismiss) that has the keys while it is open
-  let overlay: Checklist | undefined;
-  let confirmDismiss: string | undefined;
-  // with the watch off, its old entries are not shown, so W cannot act on them
-  const watchOn = loadRootLayers().watch.enabled;
-  /** The watch entries and last tick, re-read on the slow tick and after a watch key; a state it cannot read shows nothing watched. */
-  let watchFacts: Pick<State, "watching" | "watchAt"> = {};
-  let wsFacts: ReadonlyMap<string, WsCell> = new Map();
-  /** The root config's `bindings`: read at start, then only when the file changed. */
-  const bindings = bindingSource();
-
-  const readWatchFacts = () => {
+  private readWatchFacts(): void {
     const { state } = tryReadState();
-    watchFacts = watchOn ? { watching: state.watching, watchAt: state.watchAt } : {};
+    this.watchFacts = this.watchOn ? { watching: state.watching, watchAt: state.watchAt } : {};
 
     try {
-      wsFacts = workspacesOf(state, lists.prs.cache.rows);
+      this.wsFacts = workspacesOf(state, this.lists.prs.cache.rows);
     } catch (e) {
       // a workspace column that cannot be read is left empty, never a dead pane
       reportError("panes", e, { what: "workspace column" });
-      wsFacts = new Map();
+      this.wsFacts = new Map();
     }
-  };
-
-  readWatchFacts();
-
-  /** The decorators of the Pull Requests tab, over both tables' rows as cached: none naming `prs` means nothing gathered or run. */
-  const decorate = listDecorateReader("prs");
-  let prDecor: ListDecorated | undefined;
+  }
 
   /** One decorate turn; whether what the rows show changed, so a redraw is worth it. */
-  const decorTurn = (): boolean => {
-    const before = decorSignature(prDecor);
-    prDecor = decorate(() => {
+  private decorTurn(): boolean {
+    const before = decorSignature(this.prDecor);
+
+    this.prDecor = this.decorate(() => {
       // the login from the cache only: a pane never waits on `gh`
-      const input = prsInput(lists.prs.cache.rows, lists.reviews.cache.rows, lists.reviews.cache.login);
+      const input = prsInput(this.lists.prs.cache.rows, this.lists.reviews.cache.rows, this.lists.reviews.cache.login);
 
       return { input, key: prsKey(input) };
     });
 
-    return decorSignature(prDecor) !== before;
-  };
+    return decorSignature(this.prDecor) !== before;
+  }
 
-  const draw = () => {
+  /** What one table's view draws from: its cursor and scroll settled for the rows it has, and the footer it shows. */
+  private tableUi(kind: PrListKind, rows: readonly PrRow[], tableHeight: number, width: number, now: number): ViewState {
+    const view = VIEWS[kind];
+    const list = this.lists[kind];
+
+    list.selected = Math.min(list.selected, Math.max(0, rows.length - 1));
+    const body = Math.max(1, tableHeight - (view.chrome ?? CHROME));
+    const focused = kind === this.focus;
+
+    // a view that draws more lines than rows (section headers) scrolls by line; only the focused table follows the cursor
+    list.offset = focused && view.scroll ? view.scroll(rows, list.selected, list.offset, body) : Math.min(list.offset, Math.max(0, view.lineCount(rows) - body));
+
+    const prompt = focused ? this.keys.promptText() : undefined;
+    // a long prompt keeps its end, and so its cursor, on screen
+    const typed = prompt ? fitTail(prompt, width - 4) : "";
+    // a decorator that failed says so where the legend is, unless the list has something of its own to say
+    const said = list.message || (this.prDecor?.error ? `error: ${this.prDecor.error}` : "");
+    const message = typed || (list.busy ? `${spinner(now)} ${said}` : said);
+    const ui: ViewState = { selected: focused ? list.selected : -1, offset: list.offset, height: tableHeight, width, message, now, sort: this.sort, silenced: silencedSet(rows), bound: this.keys.legend(), decor: this.prDecor?.decor };
+
+    if (kind === "prs") {
+      if (this.watchOn) ui.watch = watchViewOf(this.watchFacts, rows);
+      ui.workspaces = this.wsFacts;
+    }
+
+    return ui;
+  }
+
+  private draw(): void {
     const height = process.stdout.rows ?? 24;
     const width = process.stdout.columns ?? 80;
 
-    if (overlay) {
-      process.stdout.write(frame(renderChecklist(overlay, width, height), height, width));
+    if (this.overlay) {
+      process.stdout.write(frame(renderChecklist(this.overlay, width, height), height, width));
 
       return;
     }
 
-    const rows = { prs: rowsOf("prs"), reviews: rowsOf("reviews") };
-    const heights = splitHeight(height, heightNeeded("prs", rows.prs), heightNeeded("reviews", rows.reviews), minHeight("prs"), minHeight("reviews"), focus);
+    const rows = { prs: this.rowsOf("prs"), reviews: this.rowsOf("reviews") };
+    const need = { prs: heightNeeded("prs", rows.prs), reviews: heightNeeded("reviews", rows.reviews) };
+    const heights = splitHeight(height, need, { prs: minHeight("prs"), reviews: minHeight("reviews") }, this.focus);
     const now = Date.now();
-
-    const drawn = KINDS.flatMap((kind, i) => {
-      const view = VIEWS[kind];
-      const list = lists[kind];
-      const tableHeight = heights[i]!;
-
-      if (tableHeight === 0) {
-        return [];
-      }
-
-      list.selected = Math.min(list.selected, Math.max(0, rows[kind].length - 1));
-      const body = Math.max(1, tableHeight - (view.chrome ?? CHROME));
-      const focused = kind === focus;
-
-      // a view that draws more lines than rows (section headers) scrolls by line; only the focused table follows the cursor
-      if (focused && view.scroll) {
-        list.offset = view.scroll(rows[kind], list.selected, list.offset, body);
-      } else {
-        list.offset = Math.min(list.offset, Math.max(0, view.lineCount(rows[kind]) - body));
-      }
-
-      const prompt = focused ? keys.promptText() : undefined;
-      // a long prompt keeps its end, and so its cursor, on screen
-      const typed = prompt ? fitTail(prompt, width - 4) : "";
-      // a decorator that failed says so where the legend is, unless the list has something of its own to say
-      const said = list.message || (prDecor?.error ? `error: ${prDecor.error}` : "");
-      const message = typed || (list.busy ? `${spinner(now)} ${said}` : said);
-      const ui: ViewState = { selected: focused ? list.selected : -1, offset: list.offset, height: tableHeight, width, message, now, sort, silenced: silencedSet(rows[kind]), bound: keys.legend(), decor: prDecor?.decor };
-
-      if (kind === "prs") {
-        if (watchOn) ui.watch = watchViewOf(watchFacts, rows.prs);
-        ui.workspaces = wsFacts;
-      }
-
-      return view.render(rows[kind], ui);
-    });
+    const drawn = KINDS.flatMap((kind, i) => (heights[i] === 0 ? [] : VIEWS[kind].render(rows[kind], this.tableUi(kind, rows[kind], heights[i]!, width, now))));
 
     process.stdout.write(frame(drawn, height, width));
-  };
+  }
 
   /** Replace a list's rows; the cursor stays on the same PR when the new order moves it. */
-  const installCache = (kind: PrListKind, next: PrListCache) => {
-    const list = lists[kind];
-    const url = rowsOf(kind)[list.selected]?.url;
+  private installCache(kind: PrListKind, next: PrListCache): void {
+    const list = this.lists[kind];
+    const url = this.rowsOf(kind)[list.selected]?.url;
     list.cache = next;
-    const moved = rowsOf(kind).findIndex((r) => r.url === url);
+    const moved = this.rowsOf(kind).findIndex((r) => r.url === url);
 
     if (moved >= 0) list.selected = moved;
 
-    if (kind === "prs") readWatchFacts();
-  };
-
-  /** An action waiting for y/enter: a merge cannot be undone, so it asks first. */
-  let confirming: Pending;
+    if (kind === "prs") this.readWatchFacts();
+  }
 
   /** Run `run` in a child while the PRs footer shows `progress`, then show its message and run `after`. */
-  const runChild = (progress: string, row: PrRow, run: () => Promise<{ ok: boolean; message: string }>, after: () => void) => {
-    const list = lists.prs;
+  private runChild(progress: string, row: PrRow, run: () => Promise<{ ok: boolean; message: string }>, after: () => void): void {
+    const list = this.lists.prs;
 
     if (list.busy) return;
     list.busy = true;
     list.message = `${progress} ${row.repo}#${row.number}…`;
-    draw();
+    this.draw();
     void run()
       .catch((e: Error) => {
         reportError("panes", e, { what: "pr action" });
@@ -454,81 +519,60 @@ export async function prPanel(first: PrListKind = "prs") {
         list.busy = false;
         list.note = result.ok ? result.message : `error: ${result.message}`;
         list.message = list.note;
-        draw();
+        this.draw();
         after();
       });
-  };
+  }
 
   /** The workspace a review request's binding acts on: its review environment, else a workspace of the user's on the PR. */
-  const reviewWorkspace = (row: PrRow): string | undefined => {
+  private reviewWorkspace(row: PrRow): string | undefined {
     const { state } = tryReadState();
 
     return reviewWsFor(state, row) ?? workspacesOf(state, [row]).get(row.url)?.ws;
-  };
+  }
 
   /** A PR row as a binding sees it, in list `kind`: found again by its link once the list moved, its workspace looked up when it runs. */
-  const prRow = (kind: PrListKind, row: PrRow): BindingRow => ({
-    id: `${kind} ${row.url}`,
-    target: () => prTarget(row, kind === "reviews" ? reviewWorkspace(row) : wsFacts.get(row.url)?.ws),
-  });
-
-  /** The list the running binding's footer belongs to. */
-  let boundKind: PrListKind = focus;
-
-  const keys = createBindingController({
-    pane: "prs",
-    source: bindings,
-    run: (b, target, input) => runBinding(b, target, input),
-    rowById: (id) => {
-      const kind: PrListKind = id.startsWith("reviews ") ? "reviews" : "prs";
-      const url = id.slice(kind.length + 1);
-      const row = rowsOf(kind).map(ownRow).find((r) => r.url === url);
-
-      return row ? prRow(kind, row) : undefined;
-    },
-    settled: (outcome) => {
-      const list = lists[boundKind];
-      list.note = outcome.ok ? outcome.message : `error: ${outcome.message}`;
-      list.message = list.note;
-      // re-read what the pane shows, so a change the binding made appears
-      installCache(boundKind, readPrList(boundKind));
-      readWatchFacts();
-      draw();
-    },
-    noun: "PR",
-  });
+  private prRow(kind: PrListKind, row: PrRow): BindingRow {
+    return {
+      id: `${kind} ${row.url}`,
+      target: () => prTarget(row, kind === "reviews" ? this.reviewWorkspace(row) : this.wsFacts.get(row.url)?.ws),
+    };
+  }
 
   /** Show what a binding key or prompt input did in list `kind`'s footer; an open prompt draws itself. */
-  const showStep = (kind: PrListKind, step: BindingStep) => {
-    const list = lists[kind];
+  private showStep(kind: PrListKind, step: BindingStep): void {
+    const list = this.lists[kind];
 
     if (step.kind === "note") {
       list.note = step.error && step.message ? `error: ${step.message}` : step.message;
       list.message = list.note;
     } else if (step.kind === "started") {
-      boundKind = kind;
+      this.boundKind = kind;
       list.message = `${step.label}…`;
     }
-  };
+  }
 
   // the change shows up in the list only after a full read
-  const act = (action: PrAction, row: PrRow) => runChild(ACTION_KEY[action].word, row, () => actInChild(action, row), () => refresh("prs", true));
+  private act(action: PrAction, row: PrRow): void {
+    this.runChild(ACTION_KEY[action].word, row, () => actInChild(action, row), () => this.refresh("prs", true));
+  }
 
   // a wake can recreate the workspace, so it runs in a child too
-  const watchAct = (args: string[], progress: string, row: PrRow) =>
-    runChild(progress, row, () => selfInChild(args), () => {
-      readWatchFacts();
-      draw();
+  private watchAct(args: string[], progress: string, row: PrRow): void {
+    this.runChild(progress, row, () => selfInChild(args), () => {
+      this.readWatchFacts();
+      this.draw();
     });
+  }
 
-  const refresh = (kind: PrListKind, force = false) => {
-    const list = lists[kind];
+  private refresh(kind: PrListKind, force = false): void {
+    const list = this.lists[kind];
 
     // a refresh redraws the footer, which would wipe the merge prompt the next key answers
-    if (kind === "prs" && confirming) return;
+    if (kind === "prs" && this.confirming) return;
 
     // nor move the rows under a binding's prompt; it runs once the prompt has closed
-    if (kind === focus && keys.prompt()) return;
+    if (kind === this.focus && this.keys.prompt()) return;
 
     if (list.busy) {
       // the read running may keep the old rows; the user's `r` must still get a full read once it ends
@@ -540,61 +584,75 @@ export async function prPanel(first: PrListKind = "prs") {
     list.busy = true;
     list.startedAt = Date.now();
     list.message = "refreshing…";
-    draw();
-    void refreshPrListAny(kind, { force }).then((result) => {
-      installCache(kind, readPrList(kind));
-      list.message = list.note || (result.ok ? (list.cache.error ? `error: ${list.cache.error}` : mentionScanError()) : `error: ${result.error}`);
-      list.busy = false;
-      list.message ||= spawnMentionRefresh();
-      // a bindings block that would not load says so after a refresh, as it does on an unbound key
-      const fault = bindings.fault();
+    this.draw();
+    void refreshPrListAny(kind, { force }).then((result) => this.refreshed(kind, result));
+  }
 
-      if (!list.message && fault) list.message = `error: ${fault}`;
-      draw();
+  /** A refresh ended: show its rows and what it said, and run the full read a key asked for meanwhile. */
+  private refreshed(kind: PrListKind, result: { ok: boolean; error: string }): void {
+    const list = this.lists[kind];
+    this.installCache(kind, readPrList(kind));
+    list.message = list.note || (result.ok ? (list.cache.error ? `error: ${list.cache.error}` : mentionScanError()) : `error: ${result.error}`);
+    list.busy = false;
+    list.message ||= spawnMentionRefresh();
+    // a bindings block that would not load says so after a refresh, as it does on an unbound key
+    const fault = this.bindings.fault();
 
-      if (list.forceNext) {
-        list.forceNext = false;
-        refresh(kind, true);
-      }
-    });
-  };
+    if (!list.message && fault) list.message = `error: ${fault}`;
+    this.draw();
 
-  /** Run what the checklist asked for. A send posts after one draw, so the pane shows "posting…" first. */
-  const runEffect = (effect: Effect | undefined) => {
-    const list = lists.reviews;
-
-    if (!effect) return;
-
-    if (effect.kind === "save" && overlay) {
-      // the agent may have held new findings (the PR moved) while this was open: never write the old ones over them
-      const now = readHeld(overlay.ws);
-
-      if (now?.head !== effect.held.head || now?.at !== overlay.held.at) {
-        overlay = undefined;
-        list.message = "the feedback was refreshed while this was open; open it again";
-      } else writeHeld(overlay.ws, effect.held);
+    if (list.forceNext) {
+      list.forceNext = false;
+      this.refresh(kind, true);
     }
-    else if (effect.kind === "close") overlay = undefined;
-    else if (effect.kind === "send" && overlay) {
-      const { ws, held: confirmed } = overlay;
-      overlay = undefined;
-      list.message = "posting…";
-      draw();
+  }
 
-      try {
-        list.message = postHeld(ws, { event: effect.event, withComments: effect.withComments, dryRun: false, force: false, confirmed }, realGh).message;
-      } catch (e) {
-        reportError("panes", e, { what: "post held review" });
-        list.message = `error: ${errorMessage(e)}`;
-      }
+  /** Save the edited feedback unless the agent held new findings (the PR moved) while the checklist was open. */
+  private saveHeld(effect: Extract<Effect, { kind: "save" }>, overlay: Checklist): void {
+    const now = readHeld(overlay.ws);
 
-      forgetDecorations();
+    if (now?.head !== effect.held.head || now?.at !== overlay.held.at) {
+      this.overlay = undefined;
+      this.lists.reviews.message = "the feedback was refreshed while this was open; open it again";
+    } else writeHeld(overlay.ws, effect.held);
+  }
+
+  /** Post the checklist's feedback, after one draw so the pane shows "posting…" first. */
+  private sendHeld(effect: Extract<Effect, { kind: "send" }>, overlay: Checklist): void {
+    const list = this.lists.reviews;
+    const { ws, held: confirmed } = overlay;
+    this.overlay = undefined;
+    list.message = "posting…";
+    this.draw();
+
+    try {
+      list.message = postHeld(ws, { event: effect.event, withComments: effect.withComments, dryRun: false, force: false, confirmed }, realGh).message;
+    } catch (e) {
+      reportError("panes", e, { what: "post held review" });
+      list.message = `error: ${errorMessage(e)}`;
     }
-  };
+
+    forgetDecorations();
+  }
+
+  /** Run what the checklist asked for. */
+  private runEffect(effect: Effect | undefined): void {
+    const overlay = this.overlay;
+
+    if (!effect || !overlay) {
+      if (effect?.kind === "close") this.overlay = undefined;
+
+      return;
+    }
+
+    if (effect.kind === "save") this.saveHeld(effect, overlay);
+    else if (effect.kind === "close") this.overlay = undefined;
+    else if (effect.kind === "send") this.sendHeld(effect, overlay);
+  }
 
   /** A key on a review request: the diff, the post checklist, an approval or a dismissal. Nothing is sent from here. */
-  const onReviewKey = (row: PrRow, action: Action) => {
-    const list = lists.reviews;
+  private onReviewKey(row: PrRow, action: Action): void {
+    const list = this.lists.reviews;
     const { state, fault } = tryReadState();
 
     if (fault) {
@@ -618,7 +676,7 @@ export async function prPanel(first: PrListKind = "prs") {
     }
 
     if (action === Action.Dismiss) {
-      confirmDismiss = ws;
+      this.confirmDismiss = ws;
       list.message = `dismiss ${ws} and stop reviewing this PR? y / any key cancels`;
 
       return;
@@ -632,29 +690,13 @@ export async function prPanel(first: PrListKind = "prs") {
       return;
     }
 
-    overlay = openChecklist(ws, held, action === Action.Approve);
-  };
-
-  /** Silence or un-silence every PR a row stands for together, so a folded stack's layers follow its bottom PR. */
-  const silenceAll = (prs: readonly PrRow[]): string => {
-    const [bottom, ...layers] = prs;
-
-    if (!bottom) {
-      return "";
-    }
-
-    const label = `${bottom.repo}#${bottom.number}${layers.length ? ` and the ${layers.length} PR(s) stacked on it` : ""}`;
-    const message = toggleMessage(bottom, label);
-    const silenced = silencedSet([bottom]).has(bottom.url);
-    const failed = layers.filter((l) => silencedSet([l]).has(l.url) !== silenced).map((l) => toggleMessage(l, `${l.repo}#${l.number}`)).find((m) => m.startsWith("error: "));
-
-    return failed ?? message;
-  };
+    this.overlay = openChecklist(ws, held, action === Action.Approve);
+  }
 
   /** Expand or fold the stack of the selected row; folding from a layer puts the cursor on the summary. */
-  const toggleSelectedStack = (row: PrRow) => {
+  private toggleSelectedStack(row: PrRow): void {
     const key = stackKeyOf(row);
-    const list = lists[focus];
+    const list = this.lists[this.focus];
 
     if (!key) {
       list.message = "not part of a stack";
@@ -662,129 +704,188 @@ export async function prPanel(first: PrListKind = "prs") {
       return;
     }
 
-    expanded = toggleStack(expanded, key);
-    list.selected = Math.max(0, rowsOf(focus).findIndex((r) => r.stack?.key === key));
-  };
+    this.expanded = toggleStack(this.expanded, key);
+    list.selected = Math.max(0, this.rowsOf(this.focus).findIndex((r) => r.stack?.key === key));
+  }
 
-  const quit = () => {
-    process.stdout.write(LEAVE_SCREEN);
-    process.stdin.setRawMode?.(false);
-    process.exit(0);
-  };
+  /** A cursor, fold or table key. */
+  private navigate(action: Action, shown: PrRow | undefined): void {
+    const list = this.lists[this.focus];
 
-  process.stdout.write(ENTER_SCREEN);
-  process.stdin.setRawMode?.(true);
-  process.stdin.setEncoding("utf8");
-  process.stdin.on("data", (data: string) => {
+    if (action === Action.NextTable) {
+      this.focus = this.focus === "prs" ? "reviews" : "prs";
+    } else if (action === Action.Expand) {
+      if (shown) this.toggleSelectedStack(shown);
+    } else {
+      const next = moveAcross(action, this.focus, list.selected, { prs: this.rowsOf("prs").length, reviews: this.rowsOf("reviews").length });
+      this.focus = next.focus;
+      this.lists[this.focus].selected = next.selected;
+    }
+  }
+
+  /** A key that changes the focused list: quit, sort, silence or reload. */
+  private listAction(action: Action, shown: PrRow | undefined): void {
+    const list = this.lists[this.focus];
+
+    if (action === Action.Quit) quit();
+    else if (action === Action.Sort) {
+      // the cursor stays on the same PR when the order changes under it
+      const url = this.rowsOf("reviews")[this.lists.reviews.selected]?.url;
+      this.sort = nextSort(this.sort);
+      this.lists.reviews.selected = Math.max(0, this.rowsOf("reviews").findIndex((r) => r.url === url));
+    } else if (action === Action.Silence && shown) {
+      list.message = silenceAll(ownRows(shown));
+    } else if (action === Action.Refresh) {
+      this.keys.reload();
+      this.refresh(this.focus, true);
+    }
+  }
+
+  /** What a key does once the checklist, the dismissal and the prompt have passed it by. */
+  private paneAction(action: Action | undefined, key: string, rows: { shown: PrRow | undefined; chosen: PrRow | undefined }): void {
+    const { shown, chosen } = rows;
+
+    if (action === undefined) {
+      // a key the pane does not bind may be a binding: one runs at a time, beside a refresh, and a prompt keeps its PR
+      this.showStep(this.focus, this.keys.press(key, chosen ? this.prRow(this.focus, chosen) : undefined));
+    } else if (NAV_ACTIONS.includes(action)) {
+      this.navigate(action, shown);
+    } else if (REVIEW_ACTIONS.includes(action)) {
+      if (this.focus === "reviews" && chosen) this.onReviewKey(chosen, action);
+    } else if (action === Action.Open || action === Action.Enter) {
+      if (chosen) Bun.spawn({ cmd: ["gh", "pr", "view", "--web", chosen.url], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+    } else {
+      this.listAction(action, shown);
+    }
+  }
+
+  /** The key's merge confirmation or panel action, when it is one. */
+  private confirmKey(key: string, chosen: PrRow | undefined): KeyStep | undefined {
+    if (this.focus !== "prs" && !this.confirming) return undefined;
+
+    return keyStep(this.confirming, key, this.focus === "prs" ? chosen : undefined, this.lists.prs.busy, (url) => this.rowsOf("prs").map(ownRow).find((r) => r.url === url));
+  }
+
+  /** A watch key on the chosen PR; whether it was one. */
+  private watchKey(key: string, chosen: PrRow | undefined, step: KeyStep | undefined): boolean {
+    if (!this.watchOn || this.focus !== "prs" || step?.pending) return false;
+    const watchStep = watchKeyStep(key, chosen, chosen ? watchViewOf(this.watchFacts, [chosen]).marks.get(chosen.url) : undefined);
+
+    if (!watchStep || !chosen) return false;
+
+    if ("message" in watchStep) this.lists[this.focus].message = watchStep.message;
+    else this.watchAct(watchStep.args, watchStep.progress, chosen);
+
+    return true;
+  }
+
+  /** One key (or paste chunk). True when the rest of the chunk was taken by a prompt. */
+  private handleKey(input: KeyInput, inputs: Inputs, i: number): boolean {
+    const list = this.lists[this.focus];
+    list.note = "";
+    const shown = this.rowsOf(this.focus)[list.selected];
+    // a folded stack's keys act on its bottom PR, never on the summary drawn for it
+    const chosen = shown ? ownRow(shown) : undefined;
+
+    if (this.overlay) {
+      const next = stepChecklist(this.overlay, input.key);
+      this.overlay = next.state;
+      this.runEffect(next.effect);
+
+      return false;
+    }
+
+    if (this.confirmDismiss) {
+      this.lists.reviews.message = input.key === "y" ? reviewDismiss(this.confirmDismiss) : "";
+      this.confirmDismiss = undefined;
+      forgetDecorations();
+
+      return false;
+    }
+
+    // an open prompt takes the rest of the chunk, so q, y and the tail of a paste are typed, never pane keys
+    if (this.keys.prompt()) {
+      this.showStep(this.focus, this.keys.feed(inputs.slice(i)));
+
+      return true;
+    }
+
+    const step = this.confirmKey(input.key, chosen);
+
+    if (step?.handled) {
+      this.confirming = step.pending;
+
+      if (step.message) this.lists.prs.message = step.message;
+
+      if (step.run) this.act(step.run.action, step.run.row);
+
+      return false;
+    }
+
+    if (this.watchKey(input.key, chosen, step)) return false;
+
+    this.paneAction(resolve(this.focus === "reviews" ? Keyset.reviews : Keyset.prs, input.key), input.key, { shown, chosen });
+
+    return false;
+  }
+
+  private onData(data: string): void {
     const inputs = decodeInput(data);
 
     for (const [i, input] of inputs.entries()) {
       if (input.kind !== "key") continue;
-      const list = lists[focus];
-      list.note = "";
-      const shown = rowsOf(focus)[list.selected];
-      // a folded stack's keys act on its bottom PR, never on the summary drawn for it
-      const chosen = shown ? ownRow(shown) : undefined;
 
-      if (overlay) {
-        const next = stepChecklist(overlay, input.key);
-        overlay = next.state;
-        runEffect(next.effect);
-        continue;
-      }
-
-      if (confirmDismiss) {
-        lists.reviews.message = input.key === "y" ? reviewDismiss(confirmDismiss) : "";
-        confirmDismiss = undefined;
-        forgetDecorations();
-        continue;
-      }
-
-      // an open prompt takes the rest of the chunk, so q, y and the tail of a paste are typed, never pane keys
-      if (keys.prompt()) {
-        showStep(focus, keys.feed(inputs.slice(i)));
-        break;
-      }
-
-      const step = focus === "prs" || confirming ? keyStep(confirming, input.key, focus === "prs" ? chosen : undefined, lists.prs.busy, (url) => rowsOf("prs").map(ownRow).find((r) => r.url === url)) : undefined;
-
-      if (step?.handled) {
-        confirming = step.pending;
-
-        if (step.message) lists.prs.message = step.message;
-
-        if (step.run) act(step.run.action, step.run.row);
-        continue;
-      }
-
-      const watchStep = watchOn && focus === "prs" && !step?.pending ? watchKeyStep(input.key, chosen, chosen ? watchViewOf(watchFacts, [chosen]).marks.get(chosen.url) : undefined) : undefined;
-
-      if (watchStep && chosen) {
-        if ("message" in watchStep) list.message = watchStep.message;
-        else watchAct(watchStep.args, watchStep.progress, chosen);
-        continue;
-      }
-
-      const action = resolve(focus === "reviews" ? Keyset.reviews : Keyset.prs, input.key);
-
-      if (action === Action.Quit) quit();
-      else if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom) {
-        const next = moveAcross(action, focus, list.selected, { prs: rowsOf("prs").length, reviews: rowsOf("reviews").length });
-        focus = next.focus;
-        lists[focus].selected = next.selected;
-      } else if (action === Action.NextTable) {
-        focus = focus === "prs" ? "reviews" : "prs";
-      } else if (action === Action.Expand && shown) {
-        toggleSelectedStack(shown);
-      } else if (action === Action.Sort) {
-        // the cursor stays on the same PR when the order changes under it
-        const url = rowsOf("reviews")[lists.reviews.selected]?.url;
-        sort = nextSort(sort);
-        lists.reviews.selected = Math.max(0, rowsOf("reviews").findIndex((r) => r.url === url));
-      } else if (action === Action.Silence && shown) {
-        list.message = silenceAll(ownRows(shown));
-      } else if (action === Action.Refresh) {
-        keys.reload();
-        refresh(focus, true);
-      } else if (focus === "reviews" && chosen && (action === Action.View || action === Action.Post || action === Action.Approve || action === Action.Dismiss)) onReviewKey(chosen, action);
-      else if ((action === Action.Open || action === Action.Enter) && chosen) {
-        Bun.spawn({ cmd: ["gh", "pr", "view", "--web", chosen.url], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore" });
-      } else if (action === undefined) {
-        // a key the pane does not bind may be a binding: one runs at a time, beside a refresh, and a prompt keeps its PR
-        showStep(focus, keys.press(input.key, chosen ? prRow(focus, chosen) : undefined));
-      }
+      if (this.handleKey(input, inputs, i)) break;
     }
 
-    draw();
-  });
-  onResize(process.stdout, draw);
-  setInterval(() => {
-    for (const kind of KINDS) {
-      if (isDue(Math.max(lists[kind].cache.at, lists[kind].startedAt), Date.now(), PRLIST_REFRESH_MS)) refresh(kind);
-    }
-
-    // a decorator's run lands on a later turn: redraw once its rows do
-    if (decorTurn()) draw();
-  }, 1000);
-  setInterval(() => {
-    for (const kind of KINDS) {
-      const latest = readPrList(kind);
-
-      if (latest.at > lists[kind].cache.at) installCache(kind, latest);
-    }
-
-    readWatchFacts();
-    draw();
-  }, 5000);
-  setInterval(() => {
-    if (KINDS.some((kind) => lists[kind].busy || VIEWS[kind].animated(rowsOf(kind)))) draw();
-  }, 250);
-  decorTurn();
-  draw();
-
-  for (const kind of KINDS) {
-    if (lists[kind].cache.at === 0) refresh(kind);
+    this.draw();
   }
+
+  /** Take over the screen and keep it fresh until the process ends. */
+  start(): void {
+    process.stdout.write(ENTER_SCREEN);
+    process.stdin.setRawMode?.(true);
+    process.stdin.setEncoding("utf8");
+    process.stdin.on("data", (data: string) => this.onData(data));
+    onResize(process.stdout, () => this.draw());
+
+    setInterval(() => {
+      for (const kind of KINDS) {
+        if (isDue(Math.max(this.lists[kind].cache.at, this.lists[kind].startedAt), Date.now(), PRLIST_REFRESH_MS)) this.refresh(kind);
+      }
+
+      // a decorator's run lands on a later turn: redraw once its rows do
+      if (this.decorTurn()) this.draw();
+    }, 1000);
+
+    setInterval(() => {
+      for (const kind of KINDS) {
+        const latest = readPrList(kind);
+
+        if (latest.at > this.lists[kind].cache.at) this.installCache(kind, latest);
+      }
+
+      this.readWatchFacts();
+      this.draw();
+    }, 5000);
+
+    setInterval(() => {
+      if (KINDS.some((kind) => this.lists[kind].busy || VIEWS[kind].animated(this.rowsOf(kind)))) this.draw();
+    }, 250);
+
+    this.decorTurn();
+    this.draw();
+
+    for (const kind of KINDS) {
+      if (this.lists[kind].cache.at === 0) this.refresh(kind);
+    }
+  }
+}
+
+/** `overbridge prs`: the Pull Requests tab, my PRs above the reviews asked of me. `first` is the table the cursor starts in. */
+export async function prPanel(first: PrListKind = "prs") {
+  guardPane("prs");
+  new PrPanel(first).start();
 
   await new Promise(() => {});
 }

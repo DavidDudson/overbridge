@@ -106,16 +106,16 @@ describe("repo summaries", () => {
     expect(summaryLines({ ws: "w", summary: summarize(records) }).join("\n")).toContain("check    check 3× 1m35s (90.5%)");
   });
   test("renders rows, the groups, the full command, and says so when empty", () => {
-    const rows = renderRepos(rankedRepos(summarizeRepos(records)), 0, 0, 20, 120, "7d").map(strip);
+    const rows = renderRepos(rankedRepos(summarizeRepos(records)), 0, { offset: 0, height: 20, width: 120, windowLabel: "7d" }).map(strip);
     expect(rows[0]).toContain("Stats by repo · 7d");
     expect(rows.some((r) => r.includes("app") && r.includes("1m40s"))).toBe(true);
     expect(rows.some((r) => r.includes("check 2× 1m30s 90.0%"))).toBe(true);
     expect(rows.some((r) => r.includes("command check: nix develop --command just check") && r.includes("lint: just lint"))).toBe(true);
     expect(rows.length).toBe(20);
-    expect(renderRepos([], 0, 0, 12, 80, "1h").map(strip).join("\n")).toContain("no check runs yet");
+    expect(renderRepos([], 0, { offset: 0, height: 12, width: 80, windowLabel: "1h" }).map(strip).join("\n")).toContain("no check runs yet");
   });
   test("the workspace view shows percentages with a decimal", () => {
-    const rows = renderPerf([{ ws: "w", summary: summarize(records) }], 0, 0, 20, 120, "24h").map(strip);
+    const rows = renderPerf([{ ws: "w", summary: summarize(records) }], 0, { offset: 0, height: 20, width: 120, windowLabel: "24h" }).map(strip);
     expect(rows.some((r) => /\d+\.\d%/.test(r))).toBe(true);
   });
 });
@@ -196,7 +196,9 @@ describe("windows and the cache", () => {
     writeFileSync(file, "{nope");
     expect(readPerfCache(file)).toBeUndefined();
   });
+});
 
+describe("the perf refresh handler", () => {
   test("the server rebuilds the views once inside the window, on demand", async () => {
     let built = 0;
     let t = 0;

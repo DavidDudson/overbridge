@@ -102,7 +102,7 @@ export interface Mux {
 }
 
 /** `run`, but a missing binary reads as a failed call, the same as running outside a session. */
-export const safeExec: MuxExec = (cmd) => {
+const safeExec: MuxExec = (cmd) => {
   try {
     return run(cmd);
   } catch {
@@ -139,10 +139,32 @@ export interface TmuxOptions {
   conf?: () => string;
 }
 
+interface TmuxCtx {
+  tmux: (...args: string[]) => ReturnType<MuxExec>;
+  session: string;
+  windowRows: () => { id: string; name: string; active: boolean }[] | undefined;
+  windows: () => { id: string; name: string; active: boolean }[];
+  windowId: (name: string) => string | undefined;
+}
+
 /** The tmux backend: `-F` formats for every value, window ids for every target. */
 export function tmuxMux(exec: MuxExec = safeExec, opts: TmuxOptions = {}): Mux {
   const env = opts.env ?? process.env;
   const session = opts.session ?? configuredSession();
+  const ctx = tmuxContext(exec, session);
+
+  return {
+    inSession: () => !!env.TMUX,
+    sessionName: () => session,
+    ownPaneId: () => env.TMUX_PANE,
+    ...tabOps(ctx),
+    ...paneOps(ctx),
+    ...sessionOps(ctx.tmux, opts),
+  };
+}
+
+/** The tmux calls every backend part shares, and the list of windows. */
+function tmuxContext(exec: MuxExec, session: string): TmuxCtx {
   const tmux = (...args: string[]) => exec(["tmux", ...args]);
 
   const windowRows = () => {
@@ -153,42 +175,16 @@ export function tmuxMux(exec: MuxExec = safeExec, opts: TmuxOptions = {}): Mux {
 
   const windows = () => windowRows() ?? [];
 
-  /** The attached client's width and every pane of the session, or undefined with no client yet (its attach runs the fit again; a detached window's 80 columns would drift) or no list. */
-  const readBoxes = (): { clientWidth: number; boxes: PaneBox[] } | undefined => {
-    const c = tmux("list-clients", "-t", `=${session}`, "-F", "#{client_width}");
-    const clientWidth = c.ok ? Math.max(0, ...lines(c.stdout).map(Number).filter(Number.isFinite)) : 0;
-
-    if (!clientWidth) return undefined;
-    const r = tmux("list-panes", "-s", "-t", `=${session}`, "-F", ["#{pane_id}", "#{window_id}", "#{window_width}", "#{pane_title}", "#{pane_left}", "#{pane_width}", "#{window_active}", "#{window_height}", "#{pane_height}", "#{@rows}"].join(SEP));
-
-    if (!r.ok) return undefined;
-
-    const boxes: PaneBox[] = lines(r.stdout).map((l) => {
-      const [id = "", window = "", windowWidth = "0", title = "", left = "0", width = "0", active = "0", windowHeight = "0", height = "0", rows = ""] = l.split(SEP);
-      const box: PaneBox = { id, window, windowWidth: Number(windowWidth), title, left: Number(left), width: Number(width), active: active === "1", windowHeight: Number(windowHeight), height: Number(height) };
-
-      if (rows) box.wantRows = Number(rows);
-
-      return box;
-    });
-
-    return { clientWidth, boxes };
-  };
-
-  /** One call for the steps; one that fails (a pane that just closed) ends the chain, so the rest run one by one. */
-  const applySteps = (steps: (WidthStep | HeightStep)[]) => {
-    const resizes = steps.map((step) => ("width" in step ? ["resize-pane", "-t", step.id, "-x", String(step.width)] : ["resize-pane", "-t", step.id, "-y", String(step.height)]));
-
-    if (resizes.length && !tmux(...chain(resizes)).ok) for (const r of resizes) tmux(...r);
-  };
-
   // windows are addressed by id: a name starting with `@` (an orchestration tab) reads as a window id even after `=`
   const windowId = (name: string) => windows().find((w) => w.name === name)?.id;
 
+  return { tmux, session, windowRows, windows, windowId };
+}
+
+type TabOps = Pick<Mux, "tabs" | "view" | "currentTab" | "goToTab" | "openTab" | "closeTab" | "moveTab">;
+
+function tabOps({ tmux, session, windowRows, windows, windowId }: TmuxCtx): TabOps {
   return {
-    inSession: () => !!env.TMUX,
-    sessionName: () => session,
-    ownPaneId: () => env.TMUX_PANE,
     tabs: () => windows().map((w) => w.name),
     view() {
       const all = windowRows();
@@ -252,6 +248,42 @@ export function tmuxMux(exec: MuxExec = safeExec, opts: TmuxOptions = {}): Mux {
         [live[at - 1], live[at]] = [live[at]!, live[at - 1]!];
       }
     },
+  };
+}
+
+type PaneOps = Pick<Mux, "listPanes" | "focusPane" | "closePane" | "respawnPane" | "setPaneRows" | "fitWidths" | "fitHeights" | "sendText" | "newPane">;
+
+function paneOps({ tmux, session }: TmuxCtx): PaneOps {
+  /** The attached client's width and every pane of the session, or undefined with no client yet (its attach runs the fit again; a detached window's 80 columns would drift) or no list. */
+  const readBoxes = (): { clientWidth: number; boxes: PaneBox[] } | undefined => {
+    const c = tmux("list-clients", "-t", `=${session}`, "-F", "#{client_width}");
+    const clientWidth = c.ok ? Math.max(0, ...lines(c.stdout).map(Number).filter(Number.isFinite)) : 0;
+
+    if (!clientWidth) return undefined;
+    const r = tmux("list-panes", "-s", "-t", `=${session}`, "-F", ["#{pane_id}", "#{window_id}", "#{window_width}", "#{pane_title}", "#{pane_left}", "#{pane_width}", "#{window_active}", "#{window_height}", "#{pane_height}", "#{@rows}"].join(SEP));
+
+    if (!r.ok) return undefined;
+
+    const boxes: PaneBox[] = lines(r.stdout).map((l) => {
+      const [id = "", window = "", windowWidth = "0", title = "", left = "0", width = "0", active = "0", windowHeight = "0", height = "0", rows = ""] = l.split(SEP);
+      const box: PaneBox = { id, window, windowWidth: Number(windowWidth), title, left: Number(left), width: Number(width), active: active === "1", windowHeight: Number(windowHeight), height: Number(height) };
+
+      if (rows) box.wantRows = Number(rows);
+
+      return box;
+    });
+
+    return { clientWidth, boxes };
+  };
+
+  /** One call for the steps; one that fails (a pane that just closed) ends the chain, so the rest run one by one. */
+  const applySteps = (steps: (WidthStep | HeightStep)[]) => {
+    const resizes = steps.map((step) => ("width" in step ? ["resize-pane", "-t", step.id, "-x", String(step.width)] : ["resize-pane", "-t", step.id, "-y", String(step.height)]));
+
+    if (resizes.length && !tmux(...chain(resizes)).ok) for (const r of resizes) tmux(...r);
+  };
+
+  return {
     listPanes() {
       const r = tmux("list-panes", "-s", "-t", `=${session}`, "-F", ["#{pane_id}", "#{window_name}", "#{pane_title}", "#{pane_dead}"].join(SEP));
 
@@ -311,6 +343,13 @@ export function tmuxMux(exec: MuxExec = safeExec, opts: TmuxOptions = {}): Mux {
 
       return true;
     },
+  };
+}
+
+type SessionOps = Pick<Mux, "sessionExists" | "sessionRunning" | "killSession" | "attachCommand" | "createCommand">;
+
+function sessionOps(tmux: TmuxCtx["tmux"], opts: TmuxOptions): SessionOps {
+  return {
     sessionExists: (name) => tmux("has-session", "-t", `=${name}`).ok,
     // has-session also fails with no server running, which means the session is not running either
     sessionRunning: (name) => tmux("has-session", "-t", `=${name}`).ok,

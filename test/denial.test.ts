@@ -166,7 +166,7 @@ describe("views", () => {
 
   test("renderDenials draws a row per case, the selected one's detail and a sort legend", () => {
     const rows = denialRows([{ ws: "w1", records }]);
-    const screen = renderDenials(rows, 0, 0, 20, 140, "7d", DENIAL_DEFAULT, "", 400 * S).map(strip).join("\n");
+    const screen = renderDenials(rows, { selected: 0, offset: 0 }, { height: 20, width: 140, windowLabel: "7d", sort: DENIAL_DEFAULT }, 400 * S).map(strip).join("\n");
     expect(screen).toContain("Tool denials · 7d · by count ▼");
     expect(screen).toContain("▼count");
     expect(screen).toContain("guard:branch-changes-go-through-overbridge-checkout");
@@ -177,7 +177,7 @@ describe("views", () => {
   });
 
   test("renderDenials says what is empty, and the dashboard lists the top cases", () => {
-    expect(renderDenials([], 0, 0, 20, 100, "24h", undefined).map(strip).join("\n")).toContain("no denials");
+    expect(renderDenials([], { selected: 0, offset: 0 }, { height: 20, width: 100, windowLabel: "24h" }).map(strip).join("\n")).toContain("no denials");
     const lines = dashboardLines(summarize([]), 1, [], { denials: denialRows([{ ws: "w1", records }]) }).map(strip);
     expect(lines.some((l) => l.includes("Tool denials"))).toBe(true);
   });

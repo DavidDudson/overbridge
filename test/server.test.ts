@@ -164,6 +164,9 @@ describe("routes", () => {
     expect(s).toMatchObject({ version: "v1", hits: 1, misses: 1, fetches: 1, inFlight: 0, draining: false });
   });
 
+});
+
+describe("routes version handshake", () => {
   test("a client of a newer build gets a 409 and the server is told to go", async () => {
     const { deps, mismatches } = handlerDeps({ buildTime: 1_000 });
     const h = createHandler(deps);
@@ -207,6 +210,9 @@ describe("routes", () => {
     expect(mismatches()).toBe(0);
   });
 
+});
+
+describe("routes drain and refresh", () => {
   test("a server whose code an upgrade removed answers 503 and goes, whoever calls", async () => {
     const { deps, refreshed, mismatches } = handlerDeps({ workerFileGone: () => true });
     const h = createHandler(deps);
@@ -733,6 +739,9 @@ describe("PR list and PR checks routes", () => {
     expect((await post("/gh/invalidate?repo=nope")).status).toBe(400);
   });
 
+});
+
+describe("watch and pr-checks routes", () => {
   test("watch/wake calls the wake dep once and is a 404 without it; watch/expire answers ok", async () => {
     let woke = 0;
     const { deps } = handlerDeps({ watchWake: () => void woke++ });

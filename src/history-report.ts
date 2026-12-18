@@ -58,13 +58,6 @@ export function rankedRepos(list: readonly RepoSummary[]): RepoSummary[] {
   return [...list].sort((a, b) => b.ms - a.ms || a.repo.localeCompare(b.repo));
 }
 
-/** Check runs per repo over the last `windowMs` (default: all time), from `only` (default: every workspace), busiest first. */
-export function repoSummaries(store: HistoryStore = historyStore(), windowMs?: number, only?: string, now = Date.now()): RepoSummary[] {
-  const since = windowMs === undefined ? 0 : now - windowMs;
-
-  return rankedRepos(summarizeRepos((only ? [only] : store.workspaces()).flatMap((ws) => store.read(ws, since))));
-}
-
 /** Time the user could be watching: Claude's own, plus time blocked on the user and idle between turns. */
 export const activeMs = (s: Summary) => s.modelMs + s.toolMs + s.blockedMs + s.idleMs;
 
@@ -251,12 +244,11 @@ export function tokenLines(s: Summary): string[] {
   ];
 }
 
-/** Plain-text lines for one workspace: the Claude split, then the check runs by class. */
-export function summaryLines({ ws, summary: s, stages, denials }: WorkspaceSummary): string[] {
+/** The workspace's heading, its Claude time split and its turn counts. */
+function headLines(ws: string, s: Summary): string[] {
   const active = activeMs(s);
-  const checkMs = checkTotals(s).ms;
 
-  const lines = [
+  return [
     `${ws}: ${s.turns} turn${s.turns === 1 ? "" : "s"}, ${duration(s.turnMs)} in turns`,
     `  claude   model ${duration(s.modelMs)} (${pct(s.modelMs, active)})  tools ${duration(s.toolMs)} (${pct(s.toolMs, active)})  ` +
       `blocked ${duration(s.blockedMs)} (${pct(s.blockedMs, active)}: permission ${duration(s.permissionMs)} ${s.permissions}×, questions ${duration(s.questionMs)} ${s.questions}×)  ` +
@@ -264,6 +256,12 @@ export function summaryLines({ ws, summary: s, stages, denials }: WorkspaceSumma
       (s.awayMs > 0 ? `  away ${duration(s.awayMs)}` : ""),
     `  turns    ${s.toolCalls} tool call${s.toolCalls === 1 ? "" : "s"}, ${s.turns ? (s.toolCalls / s.turns).toFixed(1) : "0"} per turn, most ${s.maxCallsPerTurn}${s.toolFailures ? `, ${s.toolFailures} failed` : ""}${s.interrupted ? `, ${s.interrupted} interrupted turn${s.interrupted === 1 ? "" : "s"}` : ""}`,
   ];
+}
+
+/** Plain-text lines for one workspace: the Claude split, then the check runs by class. */
+export function summaryLines({ ws, summary: s, stages, denials }: WorkspaceSummary): string[] {
+  const checkMs = checkTotals(s).ms;
+  const lines = headLines(ws, s);
 
   for (const l of humanLines(s.human)) lines.push(`  ${l}`);
 
@@ -287,11 +285,6 @@ export function summaryLines({ ws, summary: s, stages, denials }: WorkspaceSumma
   }
 
   return lines;
-}
-
-/** One plain-text line for a command row. */
-export function commandLine(c: CommandRow): string {
-  return `${c.label.padEnd(28)} ${c.source.padEnd(5)} ${c.cls.padEnd(9)} ${String(c.count).padStart(5)}× total ${duration(c.ms)} mean ${duration(c.count ? c.ms / c.count : 0)} worst ${duration(c.maxMs)}${c.failed ? ` ${c.failed} failed` : ""}${c.fulls[0] ? `  ${c.fulls[0]}` : ""}`;
 }
 
 /** Plain-text cost, compaction and subagent lines for a summary; empty when there is nothing to say. */
@@ -350,7 +343,7 @@ const WAIT_CAUSE_LABEL: Record<WaitCause, string> = {
 };
 
 /** The recorded wait by cause, largest first, then the unattributed rest; empty when nothing waited. */
-export function waitCauseText(waitsMs: WaitsMs, unattributedMs: number, untrackedMs = 0): string {
+function waitCauseText(waitsMs: WaitsMs, unattributedMs: number, untrackedMs = 0): string {
   const causes = WAIT_CAUSES.flatMap((c): [string, number][] => ((waitsMs[c] ?? 0) > 0 ? [[WAIT_CAUSE_LABEL[c], waitsMs[c] ?? 0]] : [])).toSorted((a, b) => b[1] - a[1]);
   const rest: [string, number][] = [["unattributed", unattributedMs], ["recorded before causes", untrackedMs]];
   const parts: [string, number][] = [...causes, ...rest.filter(([, ms]) => ms > 0)];
