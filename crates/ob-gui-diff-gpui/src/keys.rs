@@ -1,0 +1,225 @@
+//! Keys of the diff pane and what each does to the state. Pure: the pane maps a GPUI key to `ob_gui_api::Key`.
+
+use ob_gui_api::{Key, Modifiers};
+use ob_gui_diff::{DiffState, Move, PatchAction};
+use ob_diffview::Mode;
+
+/// What a key asks of the diff.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Command {
+    /// Cursor one row down.
+    Down,
+    /// Cursor one row up.
+    Up,
+    /// Cursor one page down.
+    PageDown,
+    /// Cursor one page up.
+    PageUp,
+    /// Cursor to the first row.
+    Top,
+    /// Cursor to the last row.
+    Bottom,
+    /// Next hunk header.
+    NextHunk,
+    /// Previous hunk header.
+    PrevHunk,
+    /// Next file header.
+    NextFile,
+    /// Previous file header.
+    PrevFile,
+    /// Fold or unfold the hunk under the cursor.
+    ToggleFold,
+    /// Fold every hunk.
+    FoldAll,
+    /// Unfold every hunk.
+    ExpandAll,
+    /// Switch between split and inline.
+    ToggleMode,
+    /// Start or end a selection.
+    Select,
+    /// Copy the selection.
+    Copy,
+    /// Stage, unstage or revert the hunk under the cursor.
+    Patch(PatchAction),
+}
+
+/// What the shell has to do after a command: the pane runs nothing itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Effect {
+    /// Only the view changed.
+    None,
+    /// Put this text on the clipboard.
+    Copy(String),
+    /// Pipe `patch` to the `git apply` of `action`, then reload the diff.
+    Patch {
+        /// What to do with the hunk.
+        action: PatchAction,
+        /// The one-hunk patch.
+        patch: String,
+    },
+}
+
+/// The command of a key, if it is one of the pane's. Revert needs shift, since it loses work.
+#[must_use]
+pub fn command(key: &Key) -> Option<Command> {
+    let shift = key.modifiers.contains(Modifiers::SHIFT);
+    let ctrl = key.modifiers.contains(Modifiers::CTRL);
+    if key.modifiers.contains(Modifiers::ALT) || key.modifiers.contains(Modifiers::SUPER) {
+        return None;
+    }
+    Some(match (key.name.as_str(), ctrl, shift) {
+        ("j" | "down", false, false) => Command::Down,
+        ("k" | "up", false, false) => Command::Up,
+        ("d", true, false) | ("pagedown", false, false) => Command::PageDown,
+        ("u", true, false) | ("pageup", false, false) => Command::PageUp,
+        ("g" | "home", false, false) => Command::Top,
+        ("g", false, true) | ("end", false, false) => Command::Bottom,
+        ("n", false, false) => Command::NextHunk,
+        ("n", false, true) => Command::PrevHunk,
+        ("]", false, false) => Command::NextFile,
+        ("[", false, false) => Command::PrevFile,
+        ("z", false, false) => Command::ToggleFold,
+        ("z", false, true) => Command::FoldAll,
+        ("e", false, false) => Command::ExpandAll,
+        ("m", false, false) => Command::ToggleMode,
+        ("v", false, false) => Command::Select,
+        ("y", false, false) => Command::Copy,
+        ("s", false, false) => Command::Patch(PatchAction::Stage),
+        ("u", false, false) => Command::Patch(PatchAction::Unstage),
+        ("r", false, true) => Command::Patch(PatchAction::Revert),
+        _ => return None,
+    })
+}
+
+/// Runs a command on the state for a window of `height` rows.
+pub fn apply(state: &mut DiffState, command: Command, height: usize) -> Effect {
+    match command {
+        Command::Down => state.move_cursor(Move::Down(1), height),
+        Command::Up => state.move_cursor(Move::Up(1), height),
+        Command::PageDown => state.page(Move::Down(1), height),
+        Command::PageUp => state.page(Move::Up(1), height),
+        Command::Top => state.move_cursor(Move::Up(usize::MAX), height),
+        Command::Bottom => state.move_cursor(Move::Down(usize::MAX), height),
+        Command::NextHunk => {
+            state.next_hunk(height);
+        }
+        Command::PrevHunk => {
+            state.prev_hunk(height);
+        }
+        Command::NextFile => {
+            state.next_file(height);
+        }
+        Command::PrevFile => {
+            state.prev_file(height);
+        }
+        Command::ToggleFold => state.toggle_fold(height),
+        Command::FoldAll => state.fold_all(height),
+        Command::ExpandAll => state.expand_all(height),
+        Command::ToggleMode => {
+            let other = match state.mode() {
+                Mode::Split => Mode::Inline,
+                Mode::Inline => Mode::Split,
+            };
+            state.set_mode(other, height);
+        }
+        Command::Select => state.toggle_selection(),
+        Command::Copy => return Effect::Copy(state.selected_text()),
+        Command::Patch(action) => {
+            return state
+                .cursor_hunk_patch()
+                .map_or(Effect::None, |patch| Effect::Patch { action, patch });
+        }
+    }
+    Effect::None
+}
+
+#[cfg(test)]
+mod tests {
+    use ob_diff::parse_diff;
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    const DIFF: &str = "diff --git a/a.rs b/a.rs
+--- a/a.rs
++++ b/a.rs
+@@ -1,4 +1,4 @@
+ one
+-let two = 2;
++let three = 2;
+ four
+@@ -20,2 +20,2 @@
+-x
++y
+ z
+";
+
+    fn press(name: &str, modifiers: Modifiers) -> Option<Command> {
+        command(&Key {
+            name: name.to_owned(),
+            modifiers,
+        })
+    }
+
+    fn state() -> DiffState {
+        DiffState::new(parse_diff(DIFF).unwrap_or_default(), Mode::Split)
+    }
+
+    #[test]
+    fn keys_map_to_commands_and_revert_needs_shift() {
+        let none = Modifiers::NONE;
+        let cases = [
+            (press("j", none), Some(Command::Down)),
+            (press("down", none), Some(Command::Down)),
+            (press("d", Modifiers::CTRL), Some(Command::PageDown)),
+            (press("u", none), Some(Command::Patch(PatchAction::Unstage))),
+            (press("u", Modifiers::CTRL), Some(Command::PageUp)),
+            (press("r", none), None),
+            (press("r", Modifiers::SHIFT), Some(Command::Patch(PatchAction::Revert))),
+            (press("n", Modifiers::SHIFT), Some(Command::PrevHunk)),
+            (press("j", Modifiers::ALT), None),
+            (press("q", none), None),
+        ];
+        for (got, want) in cases {
+            assert_eq!(got, want);
+        }
+    }
+
+    #[test]
+    fn commands_move_fold_switch_mode_and_copy() {
+        let mut diff = state();
+        assert_eq!(apply(&mut diff, Command::NextHunk, 20), Effect::None);
+        let hunk_row = diff.cursor();
+        apply(&mut diff, Command::ToggleMode, 20);
+        let inline = diff.mode();
+        apply(&mut diff, Command::Bottom, 20);
+        let bottom = diff.cursor();
+        apply(&mut diff, Command::Top, 20);
+        assert_eq!(
+            (hunk_row, inline, bottom > hunk_row, diff.cursor()),
+            (1, Mode::Inline, true, 0)
+        );
+        apply(&mut diff, Command::Down, 20);
+        assert_eq!(
+            apply(&mut diff, Command::Copy, 20),
+            Effect::Copy("@@ -1,4 +1,4 @@\n".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_patch_command_hands_the_hunk_to_the_shell_and_does_nothing_on_a_file_header() {
+        let mut diff = state();
+        assert_eq!(
+            apply(&mut diff, Command::Patch(PatchAction::Stage), 20),
+            Effect::None
+        );
+        apply(&mut diff, Command::NextHunk, 20);
+        let Effect::Patch { action, patch } =
+            apply(&mut diff, Command::Patch(PatchAction::Stage), 20)
+        else {
+            panic!("no patch on a hunk header");
+        };
+        assert_eq!(action, PatchAction::Stage);
+        assert!(patch.contains("@@ -1,4 +1,4 @@") && patch.contains("+let three = 2;"));
+    }
+}
