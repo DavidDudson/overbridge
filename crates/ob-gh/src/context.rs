@@ -385,7 +385,7 @@ fn reviewer_of(number: &Value) -> Option<ContextReviewer> {
     })
 }
 
-/// One reply of [`context_query`]. A PR GitHub does not have is an error, so it is never cached as empty.
+/// One reply of `context_query`. A PR GitHub does not have is an error, so it is never cached as empty.
 ///
 /// # Errors
 /// GitHub's own message, or that it has no such PR.
@@ -612,7 +612,7 @@ const fn older(at: u64, now: u64, max: u64) -> bool {
 /// Whether `bundle` still answers (`dirty`: a write the server knows of since it was read).
 ///
 /// A write drops it and a finished PR never
-/// expires. Otherwise it is served for [`UNPROBED_TTL_MS`], and past that only while the store, having looked at the PR since the
+/// expires. Otherwise it is served for `UNPROBED_TTL_MS`, and past that only while the store, having looked at the PR since the
 /// bundle was read, still sees the same head, update time and check state.
 #[must_use]
 pub fn is_fresh(bundle: &PrContext, probe: Option<&ContextProbe>, dirty: bool, now: u64) -> bool {
