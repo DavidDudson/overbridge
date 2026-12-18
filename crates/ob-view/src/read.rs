@@ -13,7 +13,7 @@ use ob_request::{Kind, Status, Store};
 use serde_json::{Map, Value, json};
 
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn};
-use crate::{requests, turns};
+use crate::{caches, prs, requests, top, turns, worklist};
 
 /// A running-subagent marker older than this is a leak (`SUBAGENT_MAX_MS`).
 const SUBAGENT_MAX_MS: f64 = 6.0 * 3_600_000.0;
@@ -314,7 +314,7 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
     model(&requests::requests(requests::Input { rows }))
 }
 
-/// The model of `path` (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`) over the files under `meta`, as `GET /view/<path>` serves it.
+/// The model of `path` (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`, `top/<ws>`, `worklist`, `prs/<kind>`) over the files under `meta`, as `GET /view/<path>` serves it.
 ///
 /// # Errors
 ///
@@ -383,6 +383,13 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
             model(&turns::turns(turns::Input { ws, ring }))
         }
         ("requests", None) => requests_view(meta, probe.now_ms),
+        ("top", _) => {
+            let ws = for_ws()?;
+
+            model(&top::top(caches::top(meta, &ws)))
+        }
+        ("worklist", None) => model(&worklist::worklist(caches::worklist(meta))),
+        ("prs", Some(kind @ ("prs" | "reviews"))) => model(&prs::prs(caches::prs(meta, kind))),
         _ => Err(no_view()),
     }
 }
