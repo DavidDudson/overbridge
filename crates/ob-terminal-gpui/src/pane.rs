@@ -1,7 +1,7 @@
 //! A terminal pane: a `ptyd` session read on its own thread, shown by a [`TerminalView`].
 
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::thread;
@@ -21,6 +21,10 @@ use ob_terminal::{
 use crate::palette::Palette;
 use crate::route::{Action, Command, route};
 use crate::view::{TerminalConfig, TerminalEvent, TerminalView};
+
+/// FNV-1a: a hash that does not change between runs or toolchains, so a session id stays the same.
+const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 
 /// Which program a pane hosts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,6 +53,20 @@ pub fn session_id(workspace: &str, kind: PaneKind) -> String {
     format!("gui-{workspace}-{}", kind.label())
 }
 
+/// The `ptyd` session id of an editor on `file`: one session per file, so opening another file starts another editor
+/// and opening the same file again returns to the one still running.
+#[must_use]
+pub fn editor_session_id(workspace: &str, file: &Path) -> String {
+    let hash = file
+        .as_os_str()
+        .as_encoded_bytes()
+        .iter()
+        .fold(FNV_OFFSET, |hash, byte| {
+            (hash ^ u64::from(*byte)).wrapping_mul(FNV_PRIME)
+        });
+    format!("gui-{workspace}-editor-{hash:016x}")
+}
+
 /// The request that starts the user's shell in `cwd`.
 #[must_use]
 pub fn shell_request(shell: &str, cwd: PathBuf, columns: u16, rows: u16) -> SpawnRequest {
@@ -73,6 +91,8 @@ pub struct PaneConfig {
     /// How long the reader thread waits for output before it looks for commands: the longest a scroll or a
     /// selection waits to be applied. Keys are written by their own thread and never wait for it.
     pub poll_interval: Duration,
+    /// The most bytes of a program's clipboard write (OSC 52) that reach the system clipboard; a longer one is dropped.
+    pub clipboard_limit: usize,
 }
 
 impl Default for PaneConfig {
@@ -82,6 +102,7 @@ impl Default for PaneConfig {
             screen: ScreenConfig::default(),
             client: ClientConfig::default(),
             poll_interval: Duration::from_millis(16),
+            clipboard_limit: 1 << 20,
         }
     }
 }
@@ -144,6 +165,7 @@ fn round(
     jobs: &mpsc::Receiver<Job>,
     updates: &Sender<Update>,
     interval: Duration,
+    dirty: &mut bool,
 ) -> bool {
     let pumped = match session.pump(interval) {
         Ok(pumped) => pumped,
@@ -178,7 +200,20 @@ fn round(
             }
         }
     }
-    !changed || deliver(updates, frame(session.screen()))
+    *dirty |= changed;
+    if !*dirty {
+        return true;
+    }
+    // A frame the UI has not taken yet is not waited for: the reader keeps draining the socket, or the daemon
+    // drops a client that reads too slowly. The next round sends the newer screen.
+    match updates.try_send(frame(session.screen())) {
+        Ok(()) => {
+            *dirty = false;
+            true
+        }
+        Err(async_channel::TrySendError::Full(_)) => true,
+        Err(async_channel::TrySendError::Closed(_)) => false,
+    }
 }
 
 /// The reader thread: it owns the session and its screen, and ends with the session or when the pane is dropped.
@@ -188,7 +223,8 @@ fn read_loop(
     updates: &Sender<Update>,
     interval: Duration,
 ) {
-    while round(&mut session, jobs, updates, interval) {}
+    let mut dirty = false;
+    while round(&mut session, jobs, updates, interval, &mut dirty) {}
 }
 
 /// The writer thread: keys never wait for the reader, and the UI never waits for the socket. A write the daemon
@@ -202,36 +238,33 @@ fn write_loop(client: &PtydClient, id: &str, bytes: &mpsc::Receiver<Vec<u8>>) {
 /// Shared state the pane and its receive loop both touch, on the UI thread.
 #[derive(Clone)]
 struct Shared {
+    default_title: Rc<str>,
     title: Rc<RefCell<String>>,
     modes: Rc<Cell<InputModes>>,
     status: Rc<RefCell<Option<String>>>,
     exited: Rc<Cell<bool>>,
 }
 
-fn handle_notice(
-    notice: Notice,
-    shared: &Shared,
-    palette: &Palette,
-    writer: &mpsc::Sender<Vec<u8>>,
-    cx: &AsyncApp,
-) {
+fn handle_notice(notice: Notice, ui: &Ui, cx: &AsyncApp) {
     match notice {
-        Notice::Title(title) => *shared.title.borrow_mut() = title,
-        Notice::Clipboard { text, .. } => {
+        Notice::Title(title) => *ui.shared.title.borrow_mut() = title,
+        Notice::ResetTitle => *ui.shared.title.borrow_mut() = ui.shared.default_title.to_string(),
+        Notice::Clipboard { text, .. } if text.len() <= ui.clipboard_limit => {
             cx.update(|app| app.write_to_clipboard(ClipboardItem::new_string(text)));
         }
         Notice::ColorRequest(query) => {
-            let [_, red, green, blue] = palette.resolve_index(query.index()).to_be_bytes();
-            writer
+            let [_, red, green, blue] = ui.palette.resolve_index(query.index()).to_be_bytes();
+            ui.writer
                 .send(query.reply(red, green, blue))
                 .unwrap_or_default();
         }
-        Notice::ResetTitle | Notice::Bell | Notice::Reply(_) => {}
+        Notice::Clipboard { .. } | Notice::Bell | Notice::Reply(_) => {}
     }
 }
 
 /// What the receive loop on the UI thread works with.
 struct Ui {
+    clipboard_limit: usize,
     view: WeakEntity<TerminalView>,
     shared: Shared,
     palette: Palette,
@@ -248,7 +281,7 @@ fn on_update(update: Update, ui: &Ui, cx: &mut AsyncApp) -> bool {
                 .is_ok()
         }
         Update::Notice(notice) => {
-            handle_notice(notice, &ui.shared, &ui.palette, &ui.writer, cx);
+            handle_notice(notice, ui, cx);
             true
         }
         Update::Exited(exit) => {
@@ -300,23 +333,25 @@ impl std::fmt::Debug for TerminalPane {
 }
 
 impl TerminalPane {
-    /// Attaches to the session of `workspace`'s pane, starting it from `request` when it is not running.
+    /// Attaches to session `id` (see [`session_id`] and [`editor_session_id`]), starting it from `request` when it
+    /// is not running.
     ///
     /// # Errors
     /// [`SessionError`] when the daemon cannot be reached or refuses.
     pub fn open(
         client: PtydClient,
-        (workspace, kind): (&str, PaneKind),
+        (id, kind): (&str, PaneKind),
         request: &SpawnRequest,
         config: PaneConfig,
         cx: &mut App,
     ) -> Result<Self, SessionError> {
-        let id = session_id(workspace, kind);
-        let session = Session::open(client.clone(), &id, request, config.screen)?;
+        let session = Session::open(client.clone(), id, request, config.screen)?;
+        let id = id.to_owned();
         let (update_sender, update_receiver) = async_channel::bounded(4);
         let (job_sender, job_receiver) = mpsc::channel();
         let (writer, write_receiver) = mpsc::channel();
         let shared = Shared {
+            default_title: Rc::from(kind.label()),
             title: Rc::new(RefCell::new(kind.label().to_owned())),
             modes: Rc::new(Cell::new(InputModes::DEFAULT)),
             status: Rc::new(RefCell::new(None)),
@@ -335,6 +370,7 @@ impl TerminalPane {
         thread::spawn(move || read_loop(session, &job_receiver, &update_sender, interval));
         thread::spawn(move || write_loop(&client, &id, &write_receiver));
         let ui = Ui {
+            clipboard_limit: config.clipboard_limit,
             view: view.downgrade(),
             shared: shared.clone(),
             palette,
@@ -426,7 +462,18 @@ mod tests {
     fn a_pane_has_a_stable_session_id_per_workspace_and_kind() {
         assert_eq!(session_id("gui-x", PaneKind::Claude), "gui-gui-x-claude");
         assert_eq!(session_id("w1", PaneKind::Shell), "gui-w1-shell");
-        assert_eq!(session_id("w1", PaneKind::Editor), "gui-w1-editor");
+        assert_eq!(
+            editor_session_id("w1", Path::new("src/main.rs")),
+            editor_session_id("w1", Path::new("src/main.rs"))
+        );
+        assert_eq!(
+            editor_session_id("w1", Path::new("a")),
+            "gui-w1-editor-af63dc4c8601ec8c"
+        );
+        assert_ne!(
+            editor_session_id("w1", Path::new("a")),
+            editor_session_id("w1", Path::new("b"))
+        );
     }
 
     #[test]

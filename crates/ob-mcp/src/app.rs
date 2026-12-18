@@ -12,11 +12,11 @@ use crate::serve::serve;
 use crate::server::{Server, Who};
 use crate::table::Table;
 
-/// The environment variable naming the TypeScript CLI to run for each call.
-pub const TS_CLI_VAR: &str = "OVERBRIDGE_TS";
+/// The environment variable naming the `ob` binary that runs each call.
+const OB_VAR: &str = "OVERBRIDGE_OB";
 
-/// The TypeScript CLI when `OVERBRIDGE_TS` is unset: `overbridge` on `PATH`.
-pub const DEFAULT_TS_CLI: &str = "overbridge";
+/// The `ob` binary when `OVERBRIDGE_OB` is unset: `ob` on `PATH`.
+const DEFAULT_OB: &str = "ob";
 
 /// Which kind of caller this process serves, from the environment Claude gave it: a tab with no workspace is the orchestrator.
 #[must_use]
@@ -83,12 +83,12 @@ pub fn meta_dir() -> Option<PathBuf> {
     Some(root.join(".overbridge"))
 }
 
-/// The TypeScript CLI to run: `OVERBRIDGE_TS` (an empty value counts as unset), else `overbridge`.
-#[must_use]
-pub fn ts_program() -> OsString {
-    std::env::var_os(TS_CLI_VAR)
+/// The program that runs a call: `OVERBRIDGE_OB` (an empty value counts as unset), else `ob`, which answers a ported command itself and runs the
+/// TypeScript CLI for the rest.
+fn ob_program() -> OsString {
+    std::env::var_os(OB_VAR)
         .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| OsString::from(DEFAULT_TS_CLI))
+        .unwrap_or_else(|| OsString::from(DEFAULT_OB))
 }
 
 fn env_text(key: &str) -> Option<String> {
@@ -134,7 +134,7 @@ pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), String> {
 ///
 /// Returns the same errors as `run_stdio`.
 pub fn run_child() -> Result<(), String> {
-    let child = Box::new(Subprocess::new(ts_program()));
+    let child = Box::new(Subprocess::new(ob_program()));
     let commands = enabled(std::env::var(NATIVE_VAR).ok().as_deref());
 
     run_stdio(Box::new(InProcess::new(meta_dir(), commands, child)))

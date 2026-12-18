@@ -51,6 +51,31 @@ pub fn env_name_fault(name: &str) -> Option<String> {
         .then(|| format!("{RESERVED_ENV_PREFIX}* variables are set by overbridge"))
 }
 
+/// Why a stored `launch` is not an env mapping and a list of arguments, or none when it is (`launchFault`).
+#[must_use]
+pub fn launch_fault(launch: &serde_json::Value) -> Option<String> {
+    let Some(fields) = launch.as_object() else {
+        return Some("expected a mapping with env and args".to_owned());
+    };
+    let env_fits = fields
+        .get("env")
+        .and_then(serde_json::Value::as_object)
+        .is_some_and(|env| {
+            env.iter()
+                .all(|(name, value)| env_name_fault(name).is_none() && value.is_string())
+        });
+
+    if !env_fits {
+        return Some("env must map names to strings".to_owned());
+    }
+    let args_fit = fields
+        .get("args")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|args| args.iter().all(serde_json::Value::is_string));
+
+    (!args_fit).then(|| "args must be a list of strings".to_owned())
+}
+
 /// Later layers win for env; args append in layer order.
 #[must_use]
 pub fn merge_launch(layers: &[Option<&AgentLaunch>]) -> AgentLaunch {
@@ -433,5 +458,18 @@ mod tests {
         );
         assert_eq!(env_name_fault("a_b9"), None);
         assert!(is_empty_launch(&launch(&[], &[])));
+    }
+
+    #[rstest]
+    #[case::not_a_mapping(serde_json::json!("x"), Some("expected a mapping with env and args"))]
+    #[case::env_value(serde_json::json!({"env": {"A": 1}, "args": []}), Some("env must map names to strings"))]
+    #[case::reserved_name(serde_json::json!({"env": {"OVERBRIDGE_X": "1"}, "args": []}), Some("env must map names to strings"))]
+    #[case::args_item(serde_json::json!({"env": {}, "args": [1]}), Some("args must be a list of strings"))]
+    #[case::fine(serde_json::json!({"env": {"A": "1"}, "args": ["--q"]}), None)]
+    fn a_stored_launch_is_checked_for_its_shape(
+        #[case] stored: serde_json::Value,
+        #[case] want: Option<&str>,
+    ) {
+        assert_eq!(launch_fault(&stored).as_deref(), want);
     }
 }

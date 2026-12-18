@@ -4,14 +4,7 @@ import * as cmd from "./commands";
 import { jobOfCommand } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
 import { appCommand } from "./app-command";
-import { isGuardSubcommand } from "./proposal";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
-import { block, blockCallerRefusal } from "./block";
-import { icebox, thaw } from "./icebox";
-import { DEFAULT_MODEL, launchFromFlags, launchModel } from "./agent-launch";
-import { SessionMode } from "./agent-supervisor";
-import { currentCaller, relaunch, switchModel } from "./relaunch";
-import { getWorkspace, readState } from "./state";
 import { item } from "./item";
 import { defaultMux } from "./mux";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
@@ -32,9 +25,7 @@ import { currentWorkspace, metaDir } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
 import { errorMessage, exec, fail, OverbridgeError } from "./util";
 
-const RELAUNCH_USAGE = "usage: overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [-- agent args]";
 
-const MODEL_USAGE = "usage: overbridge model <name> [<model>|default] [--fresh] [--force]";
 
 const START_USAGE =
   "usage: overbridge start <repo> <id> [--prompt text] [--here] [--unique] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude|agy] [--zero-comments]\n  --zero-comments / --no-zero-comments: the new workspace's agent writes no comments or docs edits (or may, over the repo's agent.zero-comments)";
@@ -109,7 +100,7 @@ Setup
   overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (A in the sidebar)
   overbridge local-review-pane                  Local review pane (the @local-review tab): workspaces awaiting review (enter reviews chunk by chunk, z thaws, d drops)
   overbridge perf                               Stats pane (the @perf tab): dashboard, sessions, usage, machine, commands, tool denials, internal errors, procs, check queue, check runs, bash/repl/tool calls (v switches; K/J T/B move a check, d kills)
-  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|jobs|calls|context] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
+  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|lsp|jobs|calls|context] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
                                                 the last eight read the calls themselves: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, interpreter scripts (JSON use, rewrites), commit/push calls and how many followed a passing check;
                                                 'calls' lists the calls (--tool), and --slower-than/--larger-than/--failed/--retried keep the problem ones ('commands' takes --slower-than and --failed)
   ob stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items (served by ob, not the TS CLI)
@@ -587,38 +578,6 @@ async function runPassTick({ rest }: Ctx): Promise<number> {
   return passTickCommand(rest);
 }
 
-async function runUpgrade({ rest }: Ctx): Promise<number> {
-  const [{ upgrade, UPGRADE_USAGE }, mods, { packageRoot, root }, { rootConfigPath }, { realpathSync }] = await Promise.all([
-    import("./upgrade"),
-    import("./mods"),
-    import("./paths"),
-    import("./project-config"),
-    import("node:fs"),
-  ]);
-
-  if (rest.length > 1) {
-    throw new OverbridgeError(UPGRADE_USAGE);
-  }
-
-  return upgrade(rest[0], {
-    run: mods.safeRun,
-    out: (line) => console.log(line),
-    modsDir: mods.configuredModsDir(),
-    root: root(),
-    rootConfig: rootConfigPath(),
-    bun: process.execPath,
-    bundledEnabled: mods.bundledModsEnabled(),
-    modsRefusal: mods.agentModsRefusal(process.env, mods.ancestorNames()),
-    running: realpathSync(packageRoot()),
-  });
-}
-
-async function runMods({ rest }: Ctx): Promise<number> {
-  const { modsCommand } = await import("./mods-cmd");
-
-  return modsCommand(rest);
-}
-
 async function runTop({ rest, ws }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const } });
 
@@ -804,122 +763,8 @@ async function runUp({ rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runTab({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { prompt: { type: "string" } });
-
-  if (positionals.length !== 1) throw new OverbridgeError("usage: overbridge tab <name> [--prompt text]");
-  showTab(cmd.requireWs(positionals[0]!), { prompt: values.prompt });
-
-  return 0;
-}
-
-async function runIcebox({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { prune: { type: "boolean" }, "drop-worktree": { type: "boolean" } });
-
-  if (positionals.length !== 1) throw new OverbridgeError("usage: overbridge icebox <name> [--prune] [--drop-worktree]");
-  const handoff = await icebox(cmd.requireWs(positionals[0]!), { prune: values.prune, dropWorktree: values["drop-worktree"] });
-  console.log(`iceboxed ${positionals[0]}; handoff at ${handoff}`);
-
-  return 0;
-}
-
 async function runWatch({ rest }: Ctx): Promise<number> {
   await (await import("./watch-cmd")).watchCommand(rest);
-
-  return 0;
-}
-
-async function runRelaunch({ rest }: Ctx): Promise<number> {
-  // everything after the `--` terminator goes to the agent; parseArgs finds it, so a `--` given as an option's value never splits the command
-  const parsed = parseArgs({
-    args: rest,
-    options: {
-      "no-code-mode": { type: "boolean" },
-      chrome: { type: "boolean" },
-      env: { type: "string", multiple: true },
-      prompt: { type: "string" },
-      fresh: { type: "boolean" },
-      force: { type: "boolean" },
-    },
-    allowPositionals: true,
-    strict: true,
-    tokens: true,
-  });
-
-  const terminator = parsed.tokens.find((t) => t.kind === "option-terminator");
-  const agentArgs = terminator ? rest.slice(terminator.index + 1) : [];
-  const names = parsed.positionals.slice(0, parsed.positionals.length - agentArgs.length);
-  const { values } = parsed;
-
-  if (names.length !== 1) throw new OverbridgeError(RELAUNCH_USAGE);
-  const launch = launchFromFlags({ noCodeMode: values["no-code-mode"], chrome: values.chrome, env: values.env, args: agentArgs });
-
-  const handoff = relaunch(cmd.requireWs(names[0]!), {
-    launch,
-    prompt: values.prompt,
-    session: values.fresh ? SessionMode.Fresh : SessionMode.Continue,
-    force: values.force,
-  });
-
-  console.log(`relaunching ${names[0]}; handoff at ${handoff}`);
-
-  return 0;
-}
-
-async function runModel({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { fresh: { type: "boolean" }, force: { type: "boolean" } });
-
-  if (positionals.length < 1 || positionals.length > 2) {
-    throw new OverbridgeError(MODEL_USAGE);
-  }
-
-  const ws = cmd.requireWs(positionals[0]!);
-  const model = positionals[1];
-
-  if (model === undefined) {
-    console.log(launchModel(cmd.agentLaunchOf(getWorkspace(readState(), ws))) ?? DEFAULT_MODEL);
-
-    return 0;
-  }
-
-  const handoff = switchModel(ws, model, { session: values.fresh ? SessionMode.Fresh : SessionMode.Continue, force: values.force });
-  console.log(`relaunching ${ws} on ${model}; handoff at ${handoff}`);
-
-  return 0;
-}
-
-async function runBlock({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { on: { type: "string" }, "on-pr": { type: "string" } });
-  const ws = positionals[0];
-  const onPr = values["on-pr"];
-
-  if (positionals.length !== 1 || (values.on === undefined) === (onPr === undefined)) throw new OverbridgeError("usage: overbridge block <name> --on <workspace> | --on-pr <owner/name#n|PR url>");
-  cmd.requireWs(ws!);
-  const caller = currentCaller();
-
-  const refusal = blockCallerRefusal(caller, ws!);
-
-  if (refusal) throw new OverbridgeError(refusal);
-
-  if (onPr !== undefined) {
-    const { blockOnPr } = await import("./block-pr-run");
-    const handoff = await blockOnPr(ws!, onPr);
-    console.log(`blocked ${ws} on ${onPr}; handoff at ${handoff}; the watch thaws it when that PR merges, or its CI fails or it conflicts`);
-
-    return 0;
-  }
-
-  const handoff = await block(ws!, cmd.requireWs(values.on!));
-  console.log(`blocked ${ws} on ${values.on}; handoff at ${handoff}; it thaws when ${values.on} merges`);
-
-  return 0;
-}
-
-async function runThaw({ rest }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, { prompt: { type: "string" } });
-
-  if (positionals.length !== 1) throw new OverbridgeError("usage: overbridge thaw <name> [--prompt text]");
-  thaw(cmd.requireWs(positionals[0]!), { prompt: values.prompt });
 
   return 0;
 }
@@ -1171,19 +1016,6 @@ async function runAdmin({ rest }: Ctx): Promise<number> {
   return adminCommand(rest);
 }
 
-async function runGuard({ rest }: Ctx): Promise<number> {
-  if (isGuardSubcommand(rest[0])) {
-    const { guardSubcommand } = await import("./proposal-cmd");
-
-    return guardSubcommand(rest);
-  }
-
-  console.error("overbridge guard: expected propose, draft, apply or reject");
-
-  return 1;
-}
-
-
 interface Ctx {
   sub: string | undefined;
   rest: string[];
@@ -1211,8 +1043,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["worklist", runWorklist],
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
   ["pass-tick", runPassTick],
-  ["upgrade", runUpgrade],
-  ["mods", runMods],
   ["top", runTop],
   ["server", runServer],
   ["serve", runServe],
@@ -1232,19 +1062,12 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["artifacts", runArtifacts],
   ["gh", runGh],
   ["up", runUp],
-  ["tab", runTab],
-  ["icebox", runIcebox],
   ["watch", runWatch],
-  ["relaunch", runRelaunch],
-  ["model", runModel],
-  ["block", runBlock],
-  ["thaw", runThaw],
   ["start", runStart],
   ["claude", runClaude],
   ["shell", runShell],
   ["check", runCheck],
   ["admin", runAdmin],
-  ["guard", runGuard],
 ]);
 
 async function runCommand(argv: string[]): Promise<number> {

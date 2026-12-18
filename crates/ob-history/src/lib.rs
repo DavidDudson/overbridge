@@ -22,6 +22,7 @@ pub mod filter;
 pub mod hooks;
 pub mod human;
 pub mod jobs;
+pub mod lsp;
 pub mod num;
 pub mod ordered;
 pub mod perf;

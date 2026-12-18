@@ -1,12 +1,13 @@
 //! `ob`: runs a ported command in Rust and hands every other command to the TypeScript CLI.
 
-use std::io::Write as _;
+use std::io::{BufRead as _, IsTerminal as _, Write as _};
 use std::os::unix::process::CommandExt as _;
 use std::process::Command;
 
 use anyhow::{Context as _, Result};
 use ob::{
-    CLIENTS, DAEMON, GUARD, LIFE, PORTED, REQUEST, Route, TS_CLI_VAR, WORK, is_mcp, route, ts_cli,
+    CLIENTS, DAEMON, GUARD, LIFE, MODS, PORTED, REQUEST, Route, TS_CLI_VAR, WORK, is_mcp, route,
+    ts_cli,
 };
 use ob_cli::{Env, GitCli, Outcome};
 
@@ -15,12 +16,13 @@ type Handled = Option<i32>;
 
 /// Run the command in Rust when a handler owns it: its exit code.
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 9] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 10] = [
         check,
         work,
         life,
         request,
         guard,
+        mods,
         daemon_command,
         history,
         // stats export is always native too: the TypeScript command is gone
@@ -220,7 +222,17 @@ fn request(args: &[std::ffi::OsString]) -> Option<i32> {
     code
 }
 
-/// Run `guard ls` or `guard show` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
+/// Print `question` and read the user's answer from stdin: only a `y` is a yes.
+fn ask(question: &str) -> bool {
+    // a closed stdout cannot be reported anywhere, and no answer is a no
+    write!(std::io::stdout(), "{question}").unwrap_or_default();
+    std::io::stdout().flush().unwrap_or_default();
+    let mut line = String::new();
+
+    std::io::stdin().lock().read_line(&mut line).is_ok() && line.trim().eq_ignore_ascii_case("y")
+}
+
+/// Run `guard` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).
 fn guard(args: &[std::ffi::OsString]) -> Option<i32> {
     let env = Env::from_process()?;
 
@@ -238,15 +250,26 @@ fn guard(args: &[std::ffi::OsString]) -> Option<i32> {
         .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())?;
     let meta = env.meta();
     let config_file = env.root.join("config.yml");
+    let tab = std::env::var("OVERBRIDGE_TAB").ok();
+    let who = ob_guardprop::caller(
+        &env.root,
+        &meta,
+        &env.cwd,
+        env.name.as_deref(),
+        tab.as_deref(),
+    );
+    let terminal = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
     let reply = ob_guardprop::run(
         &words,
         &ob_guardprop::Env {
             meta: &meta,
             config_file: &config_file,
             now_ms,
-            ws: None,
-            admin: false,
-            under_agent: false,
+            ws: who.ws.as_deref(),
+            admin: who.admin,
+            under_agent: ob_proc::under_agent(),
+            interactive: terminal,
+            confirm: ask,
             new_id: ob_guardprop::random_id,
         },
     )?;
@@ -257,6 +280,77 @@ fn guard(args: &[std::ffi::OsString]) -> Option<i32> {
     std::io::stdout().flush().unwrap_or_default();
 
     Some(reply.code)
+}
+
+/// The overbridge package: `OVERBRIDGE_PACKAGE`, else the folder above this binary or the `overbridge` command that holds a plugin marketplace.
+fn package_dir() -> Option<std::path::PathBuf> {
+    if let Some(dir) = std::env::var_os("OVERBRIDGE_PACKAGE").filter(|dir| !dir.is_empty()) {
+        return Some(dir.into());
+    }
+    let on_path = || {
+        std::env::split_paths(&std::env::var_os("PATH")?)
+            .map(|dir| dir.join("overbridge"))
+            .find(|file| file.is_file())
+    };
+    let program = std::env::current_exe().ok().into_iter().chain(on_path());
+
+    program
+        .filter_map(|file| std::fs::canonicalize(file).ok())
+        .find_map(|real| {
+            real.ancestors()
+                .find(|dir| dir.join(".claude-plugin/marketplace.json").is_file())
+                .map(std::path::Path::to_path_buf)
+        })
+}
+
+/// Run `mods` or `upgrade` in Rust: the exit code, or None when the words are not `mods` or `upgrade`. The TypeScript CLI no longer has
+/// either command, so every failure past the route is worded here.
+fn mods(args: &[std::ffi::OsString]) -> Option<i32> {
+    if route(MODS, args) != Route::Rust {
+        return None;
+    }
+    // a closed stream cannot be reported anywhere, and the exit code is what the caller reads
+    let out = |line: &str| writeln!(std::io::stdout(), "{line}").unwrap_or_default();
+    let err = |line: &str| writeln!(std::io::stderr(), "{line}").unwrap_or_default();
+    let refuse = |message: &str| {
+        err(&format!("overbridge: {message}"));
+        Some(1)
+    };
+    let Some(env) = Env::from_process() else {
+        return refuse("cannot find the workspaces root");
+    };
+    let Some(words) = args
+        .iter()
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect::<Option<Vec<String>>>()
+    else {
+        return refuse("an argument is not valid text");
+    };
+    let Some(home) = std::env::var_os("HOME") else {
+        return refuse("HOME is not set");
+    };
+    let Some(exe) = std::env::current_exe().ok() else {
+        return refuse("cannot find the running program");
+    };
+    let ctx = ob_mods::Ctx {
+        root: env.root,
+        home: home.into(),
+        claude_config: std::env::var("CLAUDE_CONFIG_DIR").ok(),
+        package: package_dir(),
+        under_claude: ob_proc::under_agent(),
+        cli: vec![exe.to_string_lossy().into_owned()],
+        now_ms: epoch_ms(),
+    };
+
+    Some(ob_mods::run(
+        &ctx,
+        &ob_mods::System,
+        &ob_mods::Io {
+            out: &out,
+            err: &err,
+        },
+        &words,
+    ))
 }
 
 /// Run a work-item command in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed).

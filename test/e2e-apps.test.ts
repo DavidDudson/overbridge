@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initRoot, registerRepo } from "./helpers/register-repo";
+import { tsCli } from "./helpers/new-workspace";
 
 /**
  * Drives the real CLI against a temp root and a local bare remote: an overbridge.yml with a fake
@@ -10,7 +11,6 @@ import { initRoot, registerRepo } from "./helpers/register-repo";
  * Providers are not involved here; `gh` and `jira` are covered by the provider unit tests.
  */
 
-const CLI = join(import.meta.dir, "..", "src", "cli.ts");
 let tmp: string;
 let root: string;
 let ports: [number, number];
@@ -28,7 +28,7 @@ const env = () => ({
 });
 
 function overbridge(args: string[]) {
-  const p = Bun.spawnSync({ cmd: [process.execPath, CLI, ...args], cwd: tmp, env: env(), stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawnSync({ cmd: tsCli(args), cwd: tmp, env: env(), stdout: "pipe", stderr: "pipe" });
   const out = p.stdout.toString();
   const err = p.stderr.toString();
 

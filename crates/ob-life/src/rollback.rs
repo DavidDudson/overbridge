@@ -10,6 +10,7 @@ use ob_stacks::worktree_path;
 use serde_json::Value;
 
 use crate::Ctx;
+use crate::add::get_repo;
 use crate::failure::Failure;
 use crate::new::{agy_settings, claude_config, trusted};
 use crate::opening::log;
@@ -51,7 +52,9 @@ pub(crate) fn remove_new_workspace(ctx: &mut Ctx<'_>, ws: &str) -> Result<(), Fa
     for repo in &repos {
         let tree = worktree_path(&root, ws, repo);
 
-        remove_worktree(&root, repo, &tree, true, GIT_LIMIT).map_err(|fault| {
+        let spec = get_repo(ctx, repo)?;
+
+        remove_worktree(&root, &spec, &tree, true, GIT_LIMIT).map_err(|fault| {
             Failure::say(format!(
                 "{ws}: removing the {repo} worktree failed: {fault}"
             ))
