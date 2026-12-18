@@ -44,7 +44,7 @@ fn release_detaches_the_worktree_and_frees_its_branch() -> Res<()> {
     std::fs::write(tree.join("kept.txt"), "work")?;
 
     assert_eq!(git(&tree, &["branch", "--show-current"])?, "feat/x");
-    let ran = drive(&world, Some("w1"), &args(&["release", "app"]), &mux())?;
+    let ran = drive(&world, Some("w1"), &args(&["release", "app"]), &mux(), &[])?;
     assert_eq!(
         (ran.code, ran.out.as_str(), ran.err.as_str()),
         (0, "", "released w1/app")
@@ -67,6 +67,7 @@ fn a_mark_goes_stale_when_head_moves() -> Res<()> {
         Some("w1"),
         &args(&["cleanup", "mark", "--reason", "spike"]),
         &mux(),
+        &[],
     )?;
     let state: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(
         world.root.join(".overbridge/state.json"),

@@ -73,7 +73,13 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         let variant = name.split('-').next().ok_or("case prefix")?;
         let world = world(variant)?;
         let mux = Client::new(NoTmux, Options::default());
-        let got = drive(&world, (bound != "-").then_some(bound), &words(args), &mux)?;
+        let got = drive(
+            &world,
+            (bound != "-").then_some(bound),
+            &words(args),
+            &mux,
+            &[],
+        )?;
         let state = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
         let root = world.root.to_str().ok_or("root is not UTF-8")?;
         let text = redact(

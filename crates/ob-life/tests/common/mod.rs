@@ -7,7 +7,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ob_cli::Env;
 use ob_life::Io;
-use ob_mux::Mux;
 
 pub(crate) type Res<Out> = Result<Out, Box<dyn Error>>;
 
@@ -46,18 +45,20 @@ pub(crate) fn world(variant: &str) -> Res<World> {
 }
 
 /// Run `words` as workspace `bound` (none: unbound) from the root, typing into `mux`.
+/// `extra` are environment variables set over the fixed ones.
 pub(crate) fn drive(
     world: &World,
     bound: Option<&str>,
     words: &[String],
-    mux: &dyn Mux,
+    mux: &dyn ob_life::Session,
+    extra: &[(&str, &str)],
 ) -> Res<Ran> {
     let env = Env {
         root: world.root.clone(),
         cwd: world.root.clone(),
         name: bound.map(str::to_owned),
     };
-    let vars = std::collections::HashMap::from([
+    let mut vars = std::collections::HashMap::from([
         ("OVERBRIDGE_SELF".to_owned(), "ob".to_owned()),
         ("OVERBRIDGE_SESSION".to_owned(), "ob-golden-none".to_owned()),
         (
@@ -69,6 +70,11 @@ pub(crate) fn drive(
                 .into_owned(),
         ),
     ]);
+    vars.extend(
+        extra
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned())),
+    );
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let now_ms = u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis())?;
     let code = ob_life::run(

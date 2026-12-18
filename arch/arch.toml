@@ -63,7 +63,7 @@ ob = 9
 ob-check = 7
 ob-cli = 6
 ob-guard = 4
-ob-life = 8
+ob-life = 11
 ob-work = 8
 ob-ws = 5
 obd-cmd = 4
@@ -109,7 +109,7 @@ default = 0
 
 [pub-budget.crates]
 ob-job = 5
-ob-life = 4
+ob-life = 5
 ob-ws = 100
 ob-meter = 9
 ob-cache = 27

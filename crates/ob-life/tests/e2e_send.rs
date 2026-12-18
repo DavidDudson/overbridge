@@ -56,7 +56,7 @@ fn open_agent_pane(server: &Server, tab: &str, out: &Path) -> Res<()> {
 fn send(server: &Server, words: &[&str]) -> Res<Ran> {
     let world = world("send")?;
 
-    drive(&world, None, &args(words), &server.client("ob"))
+    drive(&world, None, &args(words), &server.client("ob"), &[])
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn a_record_of_an_odd_shape_is_a_message_not_a_fallback() -> Res<()> {
     std::fs::write(&state, odd)?;
     let mux = Client::new(System::default(), Options::default());
     let words = ["send".to_owned(), "w3".to_owned(), "hi".to_owned()];
-    let got = drive(&world, None, &words, &mux)?;
+    let got = drive(&world, None, &words, &mux, &[])?;
 
     assert_eq!(got.code, 1);
     assert!(got.err.contains("does not read"), "{}", got.err);

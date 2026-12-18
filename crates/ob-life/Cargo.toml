@@ -18,9 +18,12 @@ ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
 ob-mux = { path = "../ob-mux" }
 ob-proto = { path = "../ob-proto" }
+ob-pty = { path = "../ob-pty" }
+ob-shellview = { path = "../ob-shellview" }
 ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
 ob-watch = { path = "../ob-watch" }
+ob-ws = { path = "../ob-ws" }
 serde_json.workspace = true
 thiserror.workspace = true
 toml.workspace = true

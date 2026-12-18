@@ -8,7 +8,7 @@
 use std::io::Write;
 
 use ob_cli::Env;
-use ob_mux::Mux;
+use ob_mux::{Mux, TabLayout};
 
 mod args;
 mod cleanup_mark;
@@ -21,6 +21,7 @@ mod order;
 mod release;
 mod send;
 mod state;
+mod tab;
 
 pub use host::tmux;
 
@@ -34,14 +35,20 @@ pub const ROUTES: &[&[&str]] = &[
     &["send"],
     &["layout"],
     &["go"],
+    &["tab"],
 ];
+
+/// A multiplexer that lists and drives tabs and opens a workspace's tab.
+pub trait Session: Mux + TabLayout {}
+
+impl<Client: Mux + TabLayout> Session for Client {}
 
 /// What a command runs against: the clock, the two streams and the multiplexer.
 pub struct Io<'io> {
     pub now_ms: u64,
     pub out: &'io mut dyn Write,
     pub err: &'io mut dyn Write,
-    pub mux: &'io dyn Mux,
+    pub mux: &'io dyn Session,
     /// Reads an environment variable.
     pub var: &'io dyn Fn(&str) -> Option<String>,
 }
@@ -61,6 +68,7 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) out: &'ctx mut dyn Write,
     pub(crate) err: &'ctx mut dyn Write,
     pub(crate) mux: &'ctx dyn Mux,
+    pub(crate) tabs: &'ctx dyn TabLayout,
     pub(crate) var: &'ctx dyn Fn(&str) -> Option<String>,
 }
 
@@ -73,6 +81,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         out: &mut *io.out,
         err: &mut *io.err,
         mux: io.mux,
+        tabs: io.mux,
         var: io.var,
     };
     let done = match words.as_slice() {
@@ -82,6 +91,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["send", rest @ ..] => send::run(&mut ctx, rest),
         ["layout", ..] => layout::run(&mut ctx),
         ["go", rest @ ..] => go::run(&mut ctx, rest),
+        ["tab", rest @ ..] => tab::run(&mut ctx, rest),
         _ => Err(Failure::Fallback),
     };
 

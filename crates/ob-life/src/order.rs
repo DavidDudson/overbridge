@@ -47,7 +47,7 @@ pub(crate) const fn pinned() -> usize {
 }
 
 /// Whether `pid` is a live, non-zombie process: `/proc` where there is one, else one `ps`.
-fn pid_alive(pid: u64) -> bool {
+pub(crate) fn pid_alive(pid: u64) -> bool {
     let stat = Path::new("/proc").join(pid.to_string()).join("stat");
 
     if let Ok(text) = std::fs::read_to_string(&stat) {

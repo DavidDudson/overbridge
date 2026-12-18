@@ -47,6 +47,7 @@ impl Server {
             },
             Options {
                 session: session.to_owned(),
+                in_session: true,
                 ..Options::default()
             },
         )
