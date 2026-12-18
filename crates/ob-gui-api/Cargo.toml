@@ -1,0 +1,16 @@
+[package]
+name = "ob-gui-api"
+description = "Toolkit-free contract of the GUI shell: the Pane trait, the tiling layout tree and its focus model"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+
+[lints]
+workspace = true
