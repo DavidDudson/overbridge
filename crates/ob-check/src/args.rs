@@ -11,13 +11,9 @@ use ob_config::{ConfigError, Json, load_config_file, load_root_layers};
 
 /// What the arguments after `check` ask for.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "built once per run and matched at once; boxing the variant adds an allocation for nothing"
-)]
 pub enum Parse {
     /// A plain `check [repo] -- <cmd>`.
-    Run(Parsed),
+    Run(Box<Parsed>),
     /// A flag or shape TypeScript owns: run the TypeScript CLI.
     Fallback,
     /// TypeScript fails with this text (exit 1).
@@ -251,7 +247,7 @@ pub fn parse(args: &[String]) -> Parse {
         }
     };
 
-    Parse::Run(Parsed {
+    Parse::Run(Box::new(Parsed {
         repo: flags.positionals.into_iter().next(),
         ws: flags.ws,
         dir: flags.dir,
@@ -262,7 +258,7 @@ pub fn parse(args: &[String]) -> Parse {
         tail,
         grep: flags.grep,
         command: command.to_vec(),
-    })
+    }))
 }
 
 /// Why a command stops before it runs.
@@ -1002,7 +998,7 @@ mod tests {
 
         assert_eq!(
             got,
-            Parse::Run(Parsed {
+            Parse::Run(Box::new(Parsed {
                 repo: Some("app".to_owned()),
                 ws: Some("w1".to_owned()),
                 dir: Some("libs/ui".to_owned()),
@@ -1013,7 +1009,7 @@ mod tests {
                 tail: Some(20),
                 grep: Some("err(or)?".to_owned()),
                 command: argv(&["nx", "test", "--", "-x"]),
-            })
+            }))
         );
     }
 
@@ -1023,7 +1019,7 @@ mod tests {
 
         assert_eq!(
             got,
-            Parse::Run(Parsed {
+            Parse::Run(Box::new(Parsed {
                 repo: None,
                 ws: None,
                 dir: None,
@@ -1034,7 +1030,7 @@ mod tests {
                 tail: None,
                 grep: None,
                 command: argv(&["just", "lint"]),
-            })
+            }))
         );
     }
 
@@ -1219,7 +1215,7 @@ mod tests {
 
         assert_eq!(
             lone,
-            Parse::Run(Parsed {
+            Parse::Run(Box::new(Parsed {
                 repo: Some("-".to_owned()),
                 ws: None,
                 dir: None,
@@ -1230,11 +1226,11 @@ mod tests {
                 tail: None,
                 grep: None,
                 command: argv(&["x"])
-            })
+            }))
         );
         assert_eq!(
             inline,
-            Parse::Run(Parsed {
+            Parse::Run(Box::new(Parsed {
                 repo: None,
                 ws: Some("-x".to_owned()),
                 dir: None,
@@ -1245,7 +1241,7 @@ mod tests {
                 tail: None,
                 grep: None,
                 command: argv(&["y"])
-            })
+            }))
         );
     }
 

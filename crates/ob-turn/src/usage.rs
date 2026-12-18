@@ -392,18 +392,15 @@ fn saved_offset(file: &Path) -> Option<Map<String, Value>> {
 /// (another session) or shorter than the offset (rewritten) is read from the start only when it is small (a fresh session);
 /// a large one is earlier history, so the offset jumps to its end and nothing is returned. One read is at most
 /// `MAX_READ_BYTES`, the newest part. Only whole lines are read. `Ok(None)` when there is nothing, or the transcript is unreadable.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "a saved offset is a non-negative byte count"
-)]
 pub fn take_transcript(meta: &Path, ws: &str, transcript: &str) -> io::Result<Option<Taken>> {
     let file = offset_file(meta, ws);
     let saved =
         saved_offset(&file).filter(|str_val| str_field(str_val, "path") == Some(transcript));
-    let mut offset = saved.as_ref().map_or(0, |str_val| {
-        num_field(str_val, "offset").unwrap_or(0.0).max(0.0) as u64
-    });
+    let mut offset = saved
+        .as_ref()
+        .and_then(|str_val| str_val.get("offset"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
     let mut carry = saved.as_ref().and_then(|str_val| num_field(str_val, "ctx"));
 
     let Ok(size) = fs::metadata(transcript).map(|found| found.len()) else {

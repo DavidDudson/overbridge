@@ -148,12 +148,8 @@ pub(crate) struct Turn<'a> {
 
 /// One subagent run (`SubagentRow`).
 #[derive(Debug)]
-#[expect(
-    clippy::partial_pub_fields,
-    reason = "`agent` is only read through this module"
-)]
 pub(crate) struct Sub<'a> {
-    agent: &'a str,
+    pub agent: &'a str,
     pub start: Option<f64>,
     pub end: f64,
     pub usage: Option<&'a Usage>,
@@ -356,19 +352,18 @@ pub(crate) fn fold<'a>(
         cur: Cur::default(),
     };
     for rec in sorted {
-        match rec {
-            Record::Claude(ch) => file.claude(ch),
-            Record::Usage(user) => file.usage(user.at, &user.usage),
-            Record::Subagent(text) => {
-                let cost = usage_cost(&text.usage, prices);
-                if let Some(row) = file.sub_row(&text.agent, text.at) {
-                    row.usage = Some(&text.usage);
-                    if cost.is_some() {
-                        row.cost_usd = cost;
-                    }
+        if let Record::Claude(ch) = rec {
+            file.claude(ch);
+        } else if let Record::Usage(user) = rec {
+            file.usage(user.at, &user.usage);
+        } else if let Record::Subagent(text) = rec {
+            let cost = usage_cost(&text.usage, prices);
+            if let Some(row) = file.sub_row(&text.agent, text.at) {
+                row.usage = Some(&text.usage);
+                if cost.is_some() {
+                    row.cost_usd = cost;
                 }
             }
-            _ => {}
         }
     }
     (file.turns, file.subs)
@@ -392,9 +387,10 @@ fn stage_spans<'a>(sorted: &[&'a Record], now: f64) -> Vec<Span<'a>> {
     let mut previous: Option<&str> = None;
     let mut first_at: Option<f64> = None;
     for rec in sorted {
-        let start = match rec {
-            Record::Check(ch) => ch.at - ch.run_ms,
-            other => other.at(),
+        let start = if let Record::Check(ch) = rec {
+            ch.at - ch.run_ms
+        } else {
+            rec.at()
         };
         first_at = Some(first_at.map_or(start, |meta| meta.min(start)));
         if let Record::Stage(text) = rec {
@@ -548,9 +544,12 @@ fn span_stats<'a>(
     let (turns, subs) = fold(sorted, prices);
     let checks: Vec<&Check> = sorted
         .iter()
-        .filter_map(|rec| match rec {
-            Record::Check(ch) => Some(ch),
-            _ => None,
+        .filter_map(|rec| {
+            if let Record::Check(ch) = rec {
+                Some(ch)
+            } else {
+                None
+            }
         })
         .collect();
     let mut out = Vec::new();

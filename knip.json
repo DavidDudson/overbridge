@@ -341,10 +341,6 @@
     "src/mux.ts": [
       "exports"
     ],
-    "src/native-tools.ts": [
-      "exports",
-      "types"
-    ],
     "src/notif-probe.ts": [
       "exports"
     ],
@@ -427,10 +423,6 @@
       "exports"
     ],
     "src/pr-stats.ts": [
-      "exports",
-      "types"
-    ],
-    "src/pr-status.ts": [
       "exports",
       "types"
     ],

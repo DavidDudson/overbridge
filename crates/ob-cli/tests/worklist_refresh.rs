@@ -7,9 +7,8 @@ mod parity {
     use std::process::Command;
 
     use ob_cli::refresh::Exit;
-    use ob_cli::worklist_board::{Ctx, Out, Runner};
+    use ob_cli::worklist_board::{Out, Runner};
     use ob_cli::worklist_refresh::run_with;
-    use ob_cli::worklist_values::Values;
     use ob_cli::{Env, Git};
     use pretty_assertions::assert_eq;
 
@@ -110,21 +109,19 @@ mod parity {
             .iter()
             .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
             .collect();
-        let mut log = Vec::new();
-        let values = Values::new(&env.meta());
-        let ctx = Ctx {
-            runner: &Scripts,
-            values: &values,
-            vars: &|key| {
+        let (exit, line) = run_with(
+            env,
+            &Committed,
+            &Scripts,
+            &|key| {
                 vars.iter()
                     .find(|(count, _)| count == key)
                     .map(|(_, value)| value.clone())
             },
-            now: &|| 1_800_000_000_000,
-        };
-        let exit = run_with(env, &Committed, &ctx, &mut |line| log.push(line.to_owned()));
+            &|| 1_800_000_000_000,
+        );
 
-        (exit, log)
+        (exit, line.into_iter().collect())
     }
 
     fn expected(name: &str) -> String {

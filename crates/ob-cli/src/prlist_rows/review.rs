@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::{
     Author, Bad, Check, Comment, Obj, Request, Review, Thread, View, check_of, ci_from_rollup,
-    count_threads, cut_short, exact, object, owned, pending_checks, reviewer_statuses, text,
+    count_threads, cut_short, exact, object, owned, pending_checks, reviewer_statuses, shape, text,
 };
 
 /// A string member of a review-search node: absent and null are the same to TypeScript, any other type is left to it.
@@ -14,7 +14,7 @@ fn review_strings(obj: &Obj, keys: &[&str]) -> Result<(), Bad> {
             .get(*key_k)
             .is_some_and(|val| !val.is_string() && !val.is_null())
         {
-            return Err(Bad::Unsupported);
+            return Err(shape());
         }
     }
 
@@ -28,9 +28,9 @@ fn login_of(author: Option<&Value>) -> Result<Option<String>, Bad> {
         Some(Value::Object(arg)) => match arg.get("login") {
             None | Some(Value::Null) => Ok(None),
             Some(Value::String(string)) => Ok(Some(string.clone())),
-            Some(_) => Err(Bad::Unsupported),
+            Some(_) => Err(shape()),
         },
-        Some(_) => Err(Bad::Unsupported),
+        Some(_) => Err(shape()),
     }
 }
 
@@ -41,14 +41,14 @@ fn raw_nodes(connection: Option<&Value>) -> Result<Vec<&Value>, Bad> {
         Some(Value::Object(ch)) => match ch.get("nodes") {
             None | Some(Value::Null) => Ok(Vec::new()),
             Some(Value::Array(arg)) => Ok(arg.iter().collect()),
-            Some(_) => Err(Bad::Unsupported),
+            Some(_) => Err(shape()),
         },
-        Some(_) => Err(Bad::Unsupported),
+        Some(_) => Err(shape()),
     }
 }
 
 fn raw_object(val: &Value) -> Result<&Obj, Bad> {
-    val.as_object().ok_or(Bad::Unsupported)
+    val.as_object().ok_or_else(shape)
 }
 
 /// `requestedOf`: whether `me` is named directly, and the teams that are.
@@ -78,7 +78,7 @@ fn requested_of(node: &Obj, me: &str) -> Result<(bool, Vec<String>), Bad> {
                     review_strings(obj, &["login"])?;
                     owned(obj, "login").unwrap_or_default()
                 }
-                Some(_) => return Err(Bad::Unsupported),
+                Some(_) => return Err(shape()),
             };
             let team = format!("{org}/{slug}");
 
@@ -128,9 +128,9 @@ fn raw_rollup(node: &Obj) -> Result<Option<&Obj>, Bad> {
         Some(Value::Object(ch)) => match ch.get("statusCheckRollup") {
             None | Some(Value::Null) => Ok(None),
             Some(Value::Object(result)) => Ok(Some(result)),
-            Some(_) => Err(Bad::Unsupported),
+            Some(_) => Err(shape()),
         },
-        Some(_) => Err(Bad::Unsupported),
+        Some(_) => Err(shape()),
     }
 }
 
@@ -199,12 +199,12 @@ fn raw_threads(node: &Obj) -> Result<Vec<Thread>, Bad> {
     for item in raw_nodes(node.get("reviewThreads"))? {
         let item = raw_object(item)?;
         let Some(Value::Bool(resolved)) = item.get("isResolved") else {
-            return Err(Bad::Unsupported);
+            return Err(shape());
         };
         let login = match raw_nodes(item.get("comments"))?.into_iter().next() {
             Some(Value::Object(ch)) => login_of(ch.get("author"))?,
             None | Some(Value::Null) => None,
-            Some(_) => return Err(Bad::Unsupported),
+            Some(_) => return Err(shape()),
         };
 
         threads.push(Thread {
@@ -242,9 +242,9 @@ fn reviews_of(node: &Obj) -> Result<Vec<Value>, Bad> {
             Some(Value::Object(ch)) => match ch.get("oid") {
                 None | Some(Value::Null) => None,
                 Some(Value::String(string)) => Some(string.as_str()),
-                Some(_) => return Err(Bad::Unsupported),
+                Some(_) => return Err(shape()),
             },
-            Some(_) => return Err(Bad::Unsupported),
+            Some(_) => return Err(shape()),
         };
 
         if let Some(oid) = oid.filter(|obj| !obj.is_empty()) {
@@ -277,17 +277,17 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     let state = rollup.and_then(|result| owned(result, "state"));
     let checks = rollup.map_or(Ok(Vec::new()), raw_checks)?;
     let view = raw_view(node, checks, &raw_threads(node)?)?;
-    let url = text(node, "url").ok_or(Bad::Unsupported)?;
+    let url = text(node, "url").ok_or_else(shape)?;
     let repo = object(node.get("repository"))
         .and_then(|result| owned(result, "nameWithOwner"))
-        .ok_or(Bad::Unsupported)?;
+        .ok_or_else(shape)?;
     let number = exact(
         node.get("number")
             .and_then(Value::as_number)
-            .ok_or(Bad::Unsupported)?,
+            .ok_or_else(shape)?,
     )?;
     let Some(Value::Bool(draft)) = node.get("isDraft") else {
-        return Err(Bad::Unsupported);
+        return Err(shape());
     };
     let is_direct = direct || teams.is_empty();
     let mut row = Obj::new();
@@ -296,7 +296,7 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     row.insert("number".into(), json!(number));
     row.insert(
         "title".into(),
-        json!(text(node, "title").ok_or(Bad::Unsupported)?),
+        json!(text(node, "title").ok_or_else(shape)?),
     );
     row.insert("url".into(), json!(url));
     row.insert(
@@ -306,7 +306,7 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
     row.insert("draft".into(), json!(draft));
     row.insert(
         "updatedAt".into(),
-        json!(text(node, "updatedAt").ok_or(Bad::Unsupported)?),
+        json!(text(node, "updatedAt").ok_or_else(shape)?),
     );
     row.insert("ci".into(), json!(ci_from_rollup(state.as_deref())));
     row.insert("bots".into(), Value::Array(reviewer_statuses(&view, url)?));
@@ -342,7 +342,7 @@ fn review_row(node: &Obj, me: &str) -> Result<Value, Bad> {
         Some(Value::Bool(true)) => {
             row.insert("crossRepo".into(), json!(true));
         }
-        Some(_) => return Err(Bad::Unsupported),
+        Some(_) => return Err(shape()),
     }
 
     if let Some(val) = text(node, "reviewDecision").filter(|val| !val.is_empty()) {
@@ -373,7 +373,7 @@ pub fn rows_from_reviews(out: &str, me: &str) -> Result<Vec<Value>, Bad> {
     {
         None | Some(Value::Null) => Vec::new(),
         Some(Value::Array(arg)) => arg.iter().collect(),
-        Some(_) => return Err(Bad::Unsupported),
+        Some(_) => return Err(shape()),
     };
     let mut rows = Vec::new();
 

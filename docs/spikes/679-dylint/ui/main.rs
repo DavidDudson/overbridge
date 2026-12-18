@@ -1,5 +1,5 @@
 //! Cases for the prototype lints.
-#![allow(dead_code)]
+
 use std::convert::TryFrom;
 use std::str::FromStr;
 
@@ -37,4 +37,4 @@ pub fn through_ref(s: &str) {}                          // str behind a referenc
 pub fn clean(p: Percent) -> Percent { p }               // no finding
 fn private(x: u32) {}                                   // not exported: no finding
 
-fn main() {}
+fn main() { let _ = (Percent::new(1).get(), Name::from_raw(String::new()), through_alias(1), clean(Percent(1))); through_generic(vec![]); through_bound(1u8); through_ref(""); private(0); }

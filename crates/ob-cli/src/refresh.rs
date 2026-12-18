@@ -61,6 +61,16 @@ pub fn run(env: &Env, git: &dyn Git, args: &[String], log: &mut dyn FnMut(&str))
     }
 }
 
+/// An integer as a double, rounded once: two exact 32-bit halves of its magnitude.
+pub(crate) fn float(value: i64) -> f64 {
+    let magnitude = value.unsigned_abs();
+    let high = u32::try_from(magnitude >> 32).unwrap_or(u32::MAX);
+    let low = u32::try_from(magnitude & u64::from(u32::MAX)).unwrap_or(u32::MAX);
+    let whole = f64::from(high).mul_add(4_294_967_296.0, f64::from(low));
+
+    if value < 0 { -whole } else { whole }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

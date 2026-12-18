@@ -203,11 +203,7 @@ pub(crate) fn agent_of(item: &WorkspaceState) -> AgentKind {
 }
 
 fn iso_ms(ms: u64) -> String {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "epoch milliseconds are far below 2^53"
-    )]
-    iso(ms as f64)
+    iso(ob_history::num::to_f64(ms))
 }
 
 /// A workspace the watch may act on: there, not being removed and not iceboxed (thaw brings that one back).
@@ -227,16 +223,12 @@ pub(crate) fn row_of<'a>(read: &'a WatchRows, slug: &str, pr: u64) -> Option<&'a
 /// A tick's gates: the default branches' red checks for its failing PRs (read once, shared with the nudges) and what holds a
 /// trigger back.
 #[derive(Debug)]
-#[expect(
-    clippy::partial_pub_fields,
-    reason = "private fields hold state the other fields must not outrun"
-)]
 pub struct Gates {
     now: u64,
     hold_hours: i64,
     skip_main_red: bool,
     /// The red checks of each repo's default branch.
-    pub red: BTreeMap<String, MainBreak>,
+    red: BTreeMap<String, MainBreak>,
 }
 
 impl Gates {
@@ -684,47 +676,22 @@ impl<Param: WatchPort> Tick<'_, Param> {
         let Some(row) = self.visit(pass, slot) else {
             return;
         };
-        let armed = self.rearm(key, entry, row);
+        let firing = Firing {
+            key,
+            entry,
+            row,
+            state: pass.state,
+            item: pass.state.workspaces.get(&entry.ws),
+        };
+        let armed = self.rearm(&firing);
         let triggers = triggers_for(&armed, row, &self.config.bots, &pass.gates.of_row(row));
         let now = self.port.now();
-        let cand = Candidate {
-            entry,
-            item: pass.state.workspaces.get(&entry.ws),
-            triggers,
-            now,
-        };
-        if self.held_back(run, &cand) {
+        if self.held_back(&firing, &triggers, &run.messaged, now) {
             return;
         }
-        match self.owner_of(key, &cand) {
-            Owner::Unknown => return,
-            // checkout refuses a PR another workspace holds, so recreating this one would fail on every retry
-            Owner::Other(owner) => {
-                let moved = pass.state.workspaces.get(&owner).map(agent_of);
-                self.settle(key, &|elem| WatchEntry {
-                    failure: None,
-                    failed_at: None,
-                    ws: owner.clone(),
-                    agent: moved.clone(),
-                    ..elem.clone()
-                });
-                return;
-            }
-            Owner::Free => {}
+        if let Some(ws) = self.deliver(&firing, &triggers, now, &mut run.respawns) {
+            run.messaged.insert(ws);
         }
-        // creating a workspace is costly: the rest wait for the next tick
-        if !run.spend_respawn(cand.item.is_none()) {
-            return;
-        }
-        let prompt = self.task_for(&cand.triggers, row, layer_of(pass.state, entry).as_ref());
-        let outcome = self.deliver_task(key, &cand, &prompt);
-        self.port.log(&format!("{key}: {outcome}"));
-        self.report.fired.push(Fired {
-            key: key.clone(),
-            prompt,
-            outcome,
-        });
-        run.messaged.insert(entry.ws.clone());
     }
 
     /// Drop the entry when its workspace left its branch or its PR is gone, mark it seen, and return its row unless it is
@@ -757,8 +724,11 @@ impl<Param: WatchPort> Tick<'_, Param> {
         (!is_paused(entry)).then_some(row)
     }
 
-    /// The entry with its fired marks re-armed against `row`, persisting the change.
-    fn rearm(&mut self, key: &str, entry: &WatchEntry, row: &PrFacts) -> WatchEntry {
+    /// The entry with its fired marks re-armed for the row's CI and bot threads, stored when they changed.
+    fn rearm(&mut self, firing: &Firing<'_>) -> WatchEntry {
+        let Firing {
+            key, entry, row, ..
+        } = *firing;
         let rearmed = rearm_fired(entry.fired.as_ref(), row.ci.as_deref(), row.bot_threads);
         if rearmed.is_some() {
             let (ci, threads) = (row.ci.clone(), row.bot_threads);
@@ -783,54 +753,88 @@ impl<Param: WatchPort> Tick<'_, Param> {
         }
     }
 
-    /// Whether this tick leaves the candidate for a later one.
-    fn held_back(&self, run: &Run, cand: &Candidate<'_>) -> bool {
-        let entry = cand.entry;
+    /// Whether this entry waits for a later tick: nothing armed, its workspace already messaged, a retry not due, or an agent
+    /// that is not resting.
+    fn held_back(
+        &self,
+        firing: &Firing<'_>,
+        triggers: &[Trigger],
+        messaged: &BTreeSet<String>,
+        now: u64,
+    ) -> bool {
+        let Firing { entry, item, .. } = *firing;
         // a pane the last fire opened may not be titled yet, so it counts as open until AGENT_START_GRACE_MS has passed
         let just_fired = entry
             .fired_at
             .as_deref()
             .and_then(parse_utc)
-            .is_some_and(|at| {
-                i128::from(cand.now) - i128::from(at) < i128::from(AGENT_START_GRACE_MS)
-            });
+            .is_some_and(|at| i128::from(now) - i128::from(at) < i128::from(AGENT_START_GRACE_MS));
         let pane_open = just_fired || self.port.has_agent_pane(&entry.ws);
         // a removed workspace comes back, an iceboxed or departing one waits, and a running or asking agent finishes first; one
         // with no agent pane has nothing to finish. One task per workspace per tick: a second PR's triggers stay armed for the
         // next tick, once the agent rests again
-        cand.triggers.is_empty()
-            || run.messaged.contains(&entry.ws)
-            || retry_held(entry, cand.now)
-            || cand.item.is_some_and(|item| {
+        triggers.is_empty()
+            || messaged.contains(&entry.ws)
+            || retry_held(entry, now)
+            || item.is_some_and(|item| {
                 !actionable(&*self.port, Some(item))
                     || (pane_open && !is_resting(self.port.agent(&entry.ws).state.as_ref()))
             })
     }
 
-    /// Who holds the candidate's PR when its workspace is gone.
-    fn owner_of(&self, key: &str, cand: &Candidate<'_>) -> Owner {
-        if cand.item.is_some() {
-            return Owner::Free;
-        }
-        let entry = cand.entry;
-        match self.port.holder(&entry.repo, &entry.branch, entry.pr) {
-            Ok(Some(owner)) => Owner::Other(owner),
-            Ok(None) => Owner::Free,
-            Err(err) => {
-                self.port.log(&format!(
-                    "{key}: could not tell which workspace holds it: {err}"
-                ));
-                Owner::Unknown
+    /// Send the task for the armed triggers and record the outcome; the workspace messaged, or none when the entry moved to
+    /// the workspace that holds its PR or the tick's respawns are spent.
+    fn deliver(
+        &mut self,
+        firing: &Firing<'_>,
+        triggers: &[Trigger],
+        now: u64,
+        respawns: &mut usize,
+    ) -> Option<String> {
+        let Firing {
+            key,
+            entry,
+            row,
+            state,
+            item,
+        } = *firing;
+        let owner = if item.is_some() {
+            None
+        } else {
+            match self.port.holder(&entry.repo, &entry.branch, entry.pr) {
+                Ok(owner) => owner,
+                Err(err) => {
+                    self.port.log(&format!(
+                        "{key}: could not tell which workspace holds it: {err}"
+                    ));
+                    return None;
+                }
             }
+        };
+        // checkout refuses a PR another workspace holds, so recreating this one would fail on every retry
+        if let Some(owner) = owner {
+            let moved = state.workspaces.get(&owner).map(agent_of);
+            self.settle(key, &|elem| WatchEntry {
+                failure: None,
+                failed_at: None,
+                ws: owner.clone(),
+                agent: moved.clone(),
+                ..elem.clone()
+            });
+            return None;
         }
-    }
-
-    /// Deliver `prompt`, record the outcome on the entry, and return the log line for it.
-    fn deliver_task(&mut self, key: &str, cand: &Candidate<'_>, prompt: &str) -> String {
-        let now_iso = iso_ms(cand.now);
-        match self.port.deliver(cand.entry, prompt) {
+        // creating a workspace is costly: the rest wait for the next tick
+        if item.is_none() {
+            if *respawns >= MAX_RESPAWNS_PER_TICK {
+                return None;
+            }
+            *respawns += 1;
+        }
+        let prompt = self.task_for(triggers, row, layer_of(state, entry).as_ref());
+        let now_iso = iso_ms(now);
+        let outcome = match self.port.deliver(entry, &prompt) {
             Ok(outcome) => {
-                self.settle(key, &|elem| mark_fired(elem, &cand.triggers, &now_iso));
+                self.settle(key, &|elem| mark_fired(elem, triggers, &now_iso));
                 outcome
             }
             Err(failure) => {
@@ -842,7 +846,14 @@ impl<Param: WatchPort> Tick<'_, Param> {
                     WATCH_RETRY_MS / 60_000
                 )
             }
-        }
+        };
+        self.port.log(&format!("{key}: {outcome}"));
+        self.report.fired.push(Fired {
+            key: key.to_owned(),
+            prompt,
+            outcome,
+        });
+        Some(entry.ws.clone())
     }
 }
 
@@ -859,33 +870,14 @@ struct Run {
     messaged: BTreeSet<String>,
 }
 
-impl Run {
-    /// Take one of the tick's respawns when `needed`; false once they are spent.
-    fn spend_respawn(&mut self, needed: bool) -> bool {
-        if !needed {
-            return true;
-        }
-        if self.respawns >= MAX_RESPAWNS_PER_TICK {
-            return false;
-        }
-        self.respawns += 1;
-        true
-    }
-}
-
-/// An entry with triggers armed, ready to deliver.
-struct Candidate<'a> {
+/// One watched entry against its row of the @prs list.
+#[derive(Clone, Copy)]
+struct Firing<'a> {
+    key: &'a str,
     entry: &'a WatchEntry,
+    row: &'a PrFacts,
+    state: &'a State,
     item: Option<&'a WorkspaceState>,
-    triggers: Vec<Trigger>,
-    now: u64,
-}
-
-/// Who holds a PR whose watched workspace is gone.
-enum Owner {
-    Free,
-    Other(String),
-    Unknown,
 }
 
 /// One watch tick: enroll finished workspaces, remove idle ones, then fire triggers from the @prs list.
