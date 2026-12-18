@@ -290,17 +290,32 @@ fn class_name_problems(config: &Json) -> Vec<String> {
 const AGENT_REFUSAL: &str =
     "config set changes the root config.yml, which is for the user: ask them to run it";
 
+/// `--repo name` anywhere before a `--`, and the words left once it is taken out.
+fn split_repo<'a>(args: &[&'a str]) -> (Option<&'a str>, Vec<&'a str>) {
+    let cut = args
+        .iter()
+        .position(|word| *word == "--")
+        .unwrap_or(args.len());
+    let (head, tail) = args.split_at(cut);
+    let at = head.iter().position(|word| *word == "--repo");
+    let (before, from) = head.split_at(at.unwrap_or(head.len()));
+
+    match from {
+        [_, name, after @ ..] => (
+            Some(*name),
+            before.iter().chain(after).chain(tail).copied().collect(),
+        ),
+        _ => (None, args.to_vec()),
+    }
+}
+
 fn nonempty_var(name: &str) -> bool {
     std::env::var(name).is_ok_and(|value| !value.is_empty())
 }
 
 fn set(env: &Env, args: &[&str]) -> Result<Outcome, Refusal> {
-    let (repo, rest) = match args {
-        ["--repo", name, rest @ ..] => (Some(*name), rest),
-        [rest @ .., "--repo", name] => (Some(*name), rest),
-        _ => (None, args),
-    };
-    let rest = match rest {
+    let (repo, rest) = split_repo(args);
+    let rest = match rest.as_slice() {
         [key, "--", value] | [key, value] if *key != "--" => [*key, *value],
         _ => return Err(SET_USAGE.into()),
     };
@@ -693,6 +708,21 @@ mod tests {
         );
 
         Ok(())
+    }
+
+    #[rstest]
+    #[case::first(&["--repo", "app", "ide", "zed"][..], Some("app"), &["ide", "zed"][..])]
+    #[case::last(&["ide", "zed", "--repo", "app"][..], Some("app"), &["ide", "zed"][..])]
+    #[case::middle(&["ide", "--repo", "app", "zed"][..], Some("app"), &["ide", "zed"][..])]
+    #[case::absent(&["ide", "zed"][..], None, &["ide", "zed"][..])]
+    #[case::after_the_cut(&["ide", "--", "--repo"][..], None, &["ide", "--", "--repo"][..])]
+    #[case::no_name(&["ide", "zed", "--repo"][..], None, &["ide", "zed", "--repo"][..])]
+    fn repo_is_taken_from_anywhere_before_the_cut(
+        #[case] words: &[&str],
+        #[case] repo: Option<&str>,
+        #[case] rest: &[&str],
+    ) {
+        assert_eq!(split_repo(words), (repo, rest.to_vec()));
     }
 
     #[rstest]
