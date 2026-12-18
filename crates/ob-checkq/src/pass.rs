@@ -13,21 +13,9 @@ use serde::Serialize;
 use serde::ser::{SerializeMap as _, Serializer};
 use serde_json::Value;
 
+use crate::config::Cache;
 use crate::num::whole_i64;
 use sha2::{Digest as _, Sha256};
-
-/// Commands remembered: enough for every repo's usual set, few enough to stay one small file.
-pub const KEPT_PASSES: usize = 500;
-
-/// How long a failure is replayed: what it depended on besides the tree (an install, a service) may have changed since.
-pub const FAILURE_MAX_AGE_MS: f64 = 600_000.0;
-
-/// The same for a test command, the one kind that flakes on an unchanged tree.
-pub const TEST_FAILURE_MAX_AGE_MS: f64 = 120_000.0;
-
-/// The lines and characters of output kept per failure.
-pub const TAIL_LINES: usize = 40;
-pub const TAIL_CHARS: usize = 4_000;
 
 #[expect(
     clippy::trivially_copy_pass_by_ref,
@@ -104,12 +92,12 @@ impl<Elem> Store<Elem> {
         self.0.iter().map(|(name, _)| name.as_str())
     }
 
-    /// `key` set to `value` (or dropped, for none) at the end, the oldest entries dropped past [`KEPT_PASSES`].
-    fn replaced(self, key: &str, value: Option<Elem>) -> Self {
+    /// `key` set to `value` (or dropped, for none) at the end, the oldest entries dropped past `kept`.
+    fn replaced(self, key: &str, value: Option<Elem>, kept: usize) -> Self {
         let mut entries: Vec<(String, Elem)> =
             self.0.into_iter().filter(|(name, _)| name != key).collect();
         entries.extend(value.map(|val| (key.to_owned(), val)));
-        entries.drain(..entries.len().saturating_sub(KEPT_PASSES));
+        entries.drain(..entries.len().saturating_sub(kept));
         Self(entries)
     }
 }
@@ -221,6 +209,20 @@ pub fn should_record(code: i64, before: Option<&str>, after: Option<&str>) -> bo
     code == 0 && before.is_some() && after == before
 }
 
+/// What a pass or failure record is about: the repo, the exact command and the repo-relative folder it ran from.
+#[derive(Debug, Clone, Copy)]
+pub struct Entry<'a> {
+    pub repo: &'a str,
+    pub command: &'a str,
+    pub dir: &'a str,
+}
+
+impl Entry<'_> {
+    fn key(&self) -> String {
+        entry_key(self.repo, self.dir, self.command)
+    }
+}
+
 /// Whether exactly `command` in `repo`, run from repo-relative `dir`, last passed on `tree`.
 #[must_use]
 pub fn passed_on(store: &Passes, repo: &str, command: &str, tree: &str, dir: &str) -> bool {
@@ -229,15 +231,15 @@ pub fn passed_on(store: &Passes, repo: &str, command: &str, tree: &str, dir: &st
         .is_some_and(|pred| pred.tree == tree)
 }
 
-/// `store` with `command`'s pass on `tree` recorded, the oldest dropped past [`KEPT_PASSES`].
+/// `store` with `command`'s pass on `tree` recorded, the oldest dropped past the cache limit.
 #[must_use]
-pub fn with_success(store: Passes, repo: &str, command: &str, pass: Pass, dir: &str) -> Passes {
-    store.replaced(&entry_key(repo, dir, command), Some(pass))
+pub fn with_success(store: Passes, entry: Entry<'_>, pass: Pass, cache: &Cache) -> Passes {
+    store.replaced(&entry.key(), Some(pass), cache.kept())
 }
 
 /// Record a pass. Two checks ending together can drop one entry, which only costs a rerun. Best effort, never panics.
-pub fn record_success(meta: &Path, repo: &str, command: &str, pass: Pass, dir: &str) {
-    let store = with_success(read_passes(meta), repo, command, pass, dir);
+pub fn record_success(meta: &Path, entry: Entry<'_>, pass: Pass, cache: &Cache) {
+    let store = with_success(read_passes(meta), entry, pass, cache);
     // best effort: a failed write only costs a rerun
     write_atomic(&passes_file(meta), &format!("{}\n", json(&store)), false).unwrap_or(());
 }
@@ -248,21 +250,16 @@ pub fn record_success(meta: &Path, repo: &str, command: &str, pass: Pass, dir: &
 #[must_use]
 pub fn failed_on<'a>(
     store: &'a FailureStore,
-    repo: &str,
-    command: &str,
+    entry: Entry<'_>,
     stamp: &Pass,
-    dir: &str,
+    cache: &Cache,
 ) -> Option<&'a Failure> {
-    let failure = store.get(&entry_key(repo, dir, command))?;
-    let limit = if check_kind(command) == "test" {
-        TEST_FAILURE_MAX_AGE_MS
-    } else {
-        FAILURE_MAX_AGE_MS
-    };
+    let failure = store.get(&entry.key())?;
+    let limit = cache.failure_max_age_ms(check_kind(entry.command) == "test");
 
     (failure.tree == stamp.tree
         && stamp.at_ms - failure.at_ms < limit
-        && replayable_failure(failure.exit, &failure.tail))
+        && replayable_failure(failure.exit, &failure.tail, cache))
     .then_some(failure)
 }
 
@@ -272,20 +269,18 @@ pub const fn cacheable_exit(code: i64) -> bool {
     code == 1 || code == 2
 }
 
-/// Matched ASCII-case-insensitively, as a JS `/i` regex without `u` does.
-const NETWORK_FAILURE: &str = "ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ERR_SOCKET_TIMEOUT|socket hang up|FetchError|getaddrinfo|could not resolve host|network is unreachable|connection (?:refused|reset|timed out)|TLS handshake timeout";
-
+/// Whether `tail` matches one of the cache's network-failure patterns, ASCII-case-insensitively as a JS `/i` regex without `u` does.
 #[must_use]
-pub fn network_failure(tail: &str) -> bool {
+pub fn network_failure(tail: &str, cache: &Cache) -> bool {
     js::is_match(
-        &js::re(&NETWORK_FAILURE.to_ascii_lowercase(), ""),
+        &js::re(&cache.network_failure_regex().to_ascii_lowercase(), ""),
         &tail.to_ascii_lowercase(),
     )
 }
 
 #[must_use]
-pub fn replayable_failure(code: i64, tail: &str) -> bool {
-    cacheable_exit(code) && !network_failure(tail)
+pub fn replayable_failure(code: i64, tail: &str, cache: &Cache) -> bool {
+    cacheable_exit(code) && !network_failure(tail, cache)
 }
 
 /// What a replayed failure was stamped on.
@@ -319,25 +314,24 @@ pub fn replay_line(exit: i64, age_ms: f64, scope: ReplayScope, command: &str) ->
 #[must_use]
 pub fn with_failure(
     store: FailureStore,
-    repo: &str,
-    command: &str,
+    entry: Entry<'_>,
     failure: Option<Failure>,
-    dir: &str,
+    cache: &Cache,
 ) -> FailureStore {
-    store.replaced(&entry_key(repo, dir, command), failure)
+    store.replaced(&entry.key(), failure, cache.kept())
 }
 
 /// Record a failure (`failure`) or clear the command's entry (a pass), in a `0600` file. Best effort, never panics.
-pub fn record_failure(meta: &Path, repo: &str, command: &str, failure: Option<Failure>, dir: &str) {
+pub fn record_failure(meta: &Path, entry: Entry<'_>, failure: Option<Failure>, cache: &Cache) {
     let store = read_failures(meta);
 
-    if failure.is_none() && !store.contains_key(&entry_key(repo, dir, command)) {
+    if failure.is_none() && !store.contains_key(&entry.key()) {
         return;
     }
 
     let text = format!(
         "{}\n",
-        json(&with_failure(store, repo, command, failure, dir))
+        json(&with_failure(store, entry, failure, cache))
     );
     // best effort: a failed write only costs a rerun
     write_atomic(&failures_file(meta), &text, true).unwrap_or(());

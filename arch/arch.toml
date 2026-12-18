@@ -70,7 +70,7 @@ xtask = 0
 default = 3
 
 [fan-out.crates]
-ob = 11
+ob = 12
 ob-mcp = 6
 ob-check = 7
 ob-cli = 6
@@ -80,6 +80,7 @@ ob-request-cmd = 6
 ob-work = 12
 ob-ws = 5
 obd-cmd = 5
+ob-checkq = 5
 ob-hook = 10
 obd = 20
 
@@ -132,7 +133,7 @@ ob-ws = 105
 ob-meter = 9
 ob-cache = 27
 ob-check = 86
-ob-checkq = 153
+ob-checkq = 160
 ob-cli = 126
 ob-config = 46
 ob-diff = 43
@@ -178,7 +179,7 @@ default = 0
 
 [pub-mod.crates]
 ob-check = 5
-ob-checkq = 10
+ob-checkq = 11
 ob-cli = 24
 ob-guard = 11
 ob-history = 31

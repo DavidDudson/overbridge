@@ -1,2 +1,33 @@
 # Generated from the section structs by `OB_CONFIG_BLESS=1 cargo test -p ob`; do not edit.
 # Every key is shown at its default. An empty config is valid: leave out what you do not change.
+
+# Check queue tunables beyond the `check-queue:` block.
+checkq:
+  # What a check remembers between runs: passes and replayed failures.
+  cache:
+    # Passes kept per store; the oldest are dropped past this.
+    kept-passes: 500
+    # How long a failure is replayed instead of rerun.
+    failure-max-age: "10m"
+    # How long a failed test run is replayed (shorter: tests are more often flaky).
+    test-failure-max-age: "2m"
+    # Output fragments (matched without regard to case) that mark a failure as environmental, so it is never replayed.
+    network-failure-patterns: ["ECONNREFUSED","ECONNRESET","ETIMEDOUT","ENOTFOUND","EAI_AGAIN","ENETUNREACH","EHOSTUNREACH","ERR_SOCKET_TIMEOUT","socket hang up","FetchError","getaddrinfo","could not resolve host","network is unreachable","connection (?:refused|reset|timed out)","TLS handshake timeout"]
+  # How much of a run's output is kept.
+  output:
+    # Lines of a failed run's tail shown and stored.
+    tail-lines: 40
+    # Characters of that tail, at most.
+    tail-chars: 4000
+    # Bytes of a captured run kept for `--capture`.
+    keep-size: "4000000B"
+  # Run-time history used to estimate how long a check takes.
+  history:
+    # Run times kept per repo and exact command.
+    kept-runs: 20
+  # When a quick check skips the queue and how the load gate settles.
+  queue:
+    # How long the 1-minute load average takes to show a new run.
+    load-settle: "1m"
+    # Passing runs of the exact command a queue skip needs.
+    skip-min-runs: 3

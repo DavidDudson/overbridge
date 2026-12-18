@@ -26,6 +26,10 @@ pub struct Settings {
     pub max_parallel: Option<usize>,
     pub heavy_max_parallel: usize,
     pub skip_queue_seconds: f64,
+    /// How long the 1-minute load average takes to show most of a new run (`checkq.queue.load-settle`).
+    pub load_settle_ms: f64,
+    /// Passing runs of the exact command a skip needs, so one lucky run cannot send a slow check past the queue (`checkq.queue.skip-min-runs`).
+    pub skip_min_runs: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -37,12 +41,6 @@ pub struct Machine {
     /// When the machine was read, in epoch milliseconds.
     pub now_ms: i64,
 }
-
-/// How long the 1-minute load average takes to show most of a new run.
-const LOAD_SETTLE_MS: f64 = 60_000.0;
-
-/// Passing runs of the exact command a skip needs, so one lucky run cannot send a slow check past the queue.
-pub const SKIP_MIN_RUNS: usize = 3;
 
 /// Whether the 1-minute load leaves room to start: under `percent` of `cores`.
 #[must_use]
@@ -65,12 +63,12 @@ pub fn cpu_allows(cpu_percent: Option<f64>, unsettled: f64, cores: f64, percent:
 /// The load that runs started in the last minute add but the 1-minute average does not show yet: one core for a run
 /// that just started, less as the average catches up.
 #[must_use]
-pub fn unsettled_load(running: &[&Ticket], now_ms: i64) -> f64 {
+pub fn unsettled_load(running: &[&Ticket], now_ms: i64, settle_ms: f64) -> f64 {
     running
         .iter()
         .map(|item| {
             let since = item.running_since_ms.unwrap_or(now_ms);
-            (-ms_f64(now_ms.saturating_sub(since).max(0)) / LOAD_SETTLE_MS).exp()
+            (-ms_f64(now_ms.saturating_sub(since).max(0)) / settle_ms).exp()
         })
         .sum()
 }
@@ -90,7 +88,7 @@ pub fn heavy_slot_full(live: &[Ticket], settings: &Settings) -> bool {
 #[must_use]
 pub fn skips_queue(estimate: Option<(f64, usize)>, settings: &Settings) -> bool {
     estimate.is_some_and(|(run_ms, runs)| {
-        runs >= SKIP_MIN_RUNS && run_ms < settings.skip_queue_seconds * 1_000.0
+        runs >= settings.skip_min_runs && run_ms < settings.skip_queue_seconds * 1_000.0
     })
 }
 
@@ -143,7 +141,7 @@ fn cap_gate(me: &Ticket, running: &[&Ticket], settings: &Settings, machine: &Mac
     }
 
     // the load average counts threads waiting on more than the CPU, so it only backs up the measured CPU use
-    let unsettled = unsettled_load(running, machine.now_ms);
+    let unsettled = unsettled_load(running, machine.now_ms, settings.load_settle_ms);
 
     if !load_allows(
         machine.load1 + unsettled,
@@ -177,6 +175,8 @@ mod tests {
             max_parallel: None,
             heavy_max_parallel: 0,
             skip_queue_seconds: 5.0,
+            load_settle_ms: 60_000.0,
+            skip_min_runs: 3,
         }
     }
 
@@ -344,12 +344,12 @@ mod tests {
             running_since_ms: Some(1_000),
             ..item(1, 1, Kind::Running)
         };
-        let load = unsettled_load(&[&fresh], 1_000);
+        let load = unsettled_load(&[&fresh], 1_000, 60_000.0);
         assert!(
             (load - 1.0).abs() < 1e-9,
             "a run that just started counts one core, got {load}"
         );
-        let later = unsettled_load(&[&fresh], 61_000);
+        let later = unsettled_load(&[&fresh], 61_000, 60_000.0);
         assert!(
             (later - (-1.0_f64).exp()).abs() < 1e-9,
             "one settle period later it counts 1/e, got {later}"

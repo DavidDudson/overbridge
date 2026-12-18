@@ -1,0 +1,10 @@
+checkq.cache.kept-passes: 500  # default
+checkq.cache.failure-max-age: 10m  # default
+checkq.cache.test-failure-max-age: 2m  # default
+checkq.cache.network-failure-patterns: ["ECONNREFUSED","ECONNRESET","ETIMEDOUT","ENOTFOUND","EAI_AGAIN","ENETUNREACH","EHOSTUNREACH","ERR_SOCKET_TIMEOUT","socket hang up","FetchError","getaddrinfo","could not resolve host","network is unreachable","connection (?:refused|reset|timed out)","TLS handshake timeout"]  # default
+checkq.output.tail-lines: 40  # default
+checkq.output.tail-chars: 4000  # default
+checkq.output.keep-size: 4000000B  # default
+checkq.history.kept-runs: 20  # default
+checkq.queue.load-settle: 1m  # default
+checkq.queue.skip-min-runs: 3  # default

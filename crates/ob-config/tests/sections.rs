@@ -1,7 +1,7 @@
 //! The section registry over a sample section: layering with provenance, validation with did-you-mean,
 //! environment overrides, and the generated schema. Expected texts are literals.
 
-use ob_config::{Layer, Registry, Source, layers_for, load_section};
+use ob_config::{Layer, Registry, Source, layers_for, load_section, parse_yaml, resolve_config, root_layers_from};
 use ob_section::{Reload, Scope, Section, SectionInfo};
 use ob_units::{ByteSize, Bytes, Duration, Millis};
 use pretty_assertions::assert_eq;
@@ -187,4 +187,17 @@ fn the_schema_fragment_names_each_section_with_reload_and_scope() {
         schema["properties"]["sample"]["properties"]["keep"]["description"],
         "How much output to keep."
     );
+}
+
+#[test]
+fn a_resolved_config_carries_the_linked_sections_through() {
+    let root = parse_yaml("checkq:\n  history:\n    kept-runs: 7\n", "config.yml").unwrap_or_default();
+    let layers = root_layers_from(Some(&root), "config.yml").expect("root layers");
+    let repo = parse_yaml("checkq:\n  cache:\n    kept-passes: 5\n", "overbridge.yml").unwrap_or_default();
+
+    let with = resolve_config(Some(&repo), None, "overbridge.yml", &layers, None).expect("resolves");
+    let without = resolve_config(None, None, "overbridge.yml", &layers, None).expect("resolves");
+
+    assert_eq!(with.get("checkq"), Some(&json!({ "cache": { "kept-passes": 5 } })));
+    assert_eq!(without.get("checkq"), None);
 }
