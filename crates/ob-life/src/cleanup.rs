@@ -185,11 +185,12 @@ fn targets(
 ///
 /// A folder that is not there lists nothing. One that is there but cannot be read, or an entry of it that cannot, is an error, as
 /// `readdirSync` throws in TypeScript: an unread folder must never read as one with no stray files.
-pub(crate) fn stray_files(dir: &Path, worktrees: &[String]) -> Result<Vec<String>, String> {
+pub(crate) fn stray_files(dir: &Path, worktrees: &[String]) -> Result<Vec<String>, ReadError> {
     if !dir.is_dir() {
         return Ok(Vec::new());
     }
-    let unread = |fault: std::io::Error| format!("cannot read {}: {fault}", dir.display());
+    let unread =
+        |fault: std::io::Error| ReadError::new(format!("cannot read {}: {fault}", dir.display()));
     let mut found: Vec<String> = Vec::new();
 
     for entry in std::fs::read_dir(dir).map_err(unread)? {
@@ -277,7 +278,7 @@ impl LocalDeps for Reads<'_> {
     }
 
     fn stray_files(&self, ws: &str, repos: &[String]) -> Result<Vec<String>, ReadError> {
-        stray_files(&self.env.root.join(ws), repos).map_err(ReadError::new)
+        stray_files(&self.env.root.join(ws), repos)
     }
 
     fn open_proposals(&self, ws: &str) -> usize {
@@ -549,6 +550,6 @@ mod tests {
         if root {
             return;
         }
-        assert!(got.expect_err("unreadable").starts_with("cannot read "));
+        assert!(got.expect_err("unreadable").why.starts_with("cannot read "));
     }
 }

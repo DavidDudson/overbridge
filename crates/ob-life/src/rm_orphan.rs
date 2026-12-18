@@ -83,7 +83,8 @@ fn refuse_unsaved(
         .filter_map(|(_repo, path)| path.file_name())
         .map(|base| base.to_string_lossy().into_owned())
         .collect();
-    let stray = stray_files(&plan.env.root.join(name), &kept).map_err(failed)?;
+    let stray =
+        stray_files(&plan.env.root.join(name), &kept).map_err(|fault| failed(fault.to_string()))?;
 
     if stray.is_empty() {
         Ok(())
