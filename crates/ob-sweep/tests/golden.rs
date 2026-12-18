@@ -5,8 +5,8 @@ use std::error::Error;
 
 use ob_proto::state::{State, Workspace};
 use ob_sweep::{
-    PortError, REMOVING_GRACE_MS, ReapCandidate, ReapPort, Reaper, ReviewEnvConfig, ReviewOpen,
-    ReviewPort, ReviewRow, ReviewRows, ReviewTick, VerdictInput, every_claim_has_pr,
+    AgentFacts, PortError, REMOVING_GRACE_MS, ReapCandidate, ReapPort, Reaper, ReviewEnvConfig,
+    ReviewOpen, ReviewPort, ReviewRow, ReviewRows, ReviewTick, VerdictInput, every_claim_has_pr,
     is_orchestration_tab, refresh_prompt, review_plan, review_prompt, review_tick, single_claim,
     verdict_for,
 };
@@ -94,6 +94,10 @@ fn verdicts() -> Res<()> {
             merged: bool_of(&raw["merged"], "merged")?,
             now: u64_of(&raw["now"], "now")?,
             open_proposals: u64_of(&raw["openProposals"], "openProposals")?,
+            agent: match raw.get("agent") {
+                Some(agent) => de(agent)?,
+                None => AgentFacts::default(),
+            },
         };
         let clean = bool_of(&raw["clean"], "clean")?;
         let got = verdict_for(&input, |_| false, || Ok(clean))?;

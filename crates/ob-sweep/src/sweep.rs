@@ -17,6 +17,16 @@ pub const MERGE_SWEEP_MS: u64 = 60_000;
 pub const REMOVE_RETRY_MS: u64 = 30 * 60_000;
 pub const REMOVE_RETRY_MAX_MS: u64 = 24 * 60 * 60_000;
 
+/// What the sweep knows of a workspace's agent session.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentFacts {
+    /// The agent is mid-turn (or waiting on the user, or has tasks running) and has edited files this turn: it is building something,
+    /// such as the next layer of a stack. An agent that is watching, or tidying up after the merge, has edited nothing.
+    #[serde(default)]
+    pub working: bool,
+}
+
 /// What the merged-PR sweep does with one workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -73,13 +83,15 @@ pub struct VerdictInput<'a> {
     pub merged: bool,
     pub now: u64,
     pub open_proposals: u64,
+    /// The agent session; a workspace whose agent is active is kept.
+    pub agent: AgentFacts,
 }
 
 /// Decide one workspace.
 ///
 /// Orchestration tabs, multi-claim workspaces, iceboxed ones, ones being removed and ones whose last removal
-/// failed within its backoff are kept. A busy agent does not hold a merged workspace back: removal closes its tab and stops it,
-/// once git holds nothing unsaved. `clean` is asked only once every PR has merged.
+/// failed within its backoff are kept, and so is one whose agent is building something (mid-turn with edits this turn): a stack's next
+/// layer may be under way. An agent that is only watching or tidying up after the merge does not hold it back. `clean` is asked only once every PR has merged.
 ///
 /// # Errors
 ///
@@ -96,7 +108,8 @@ pub fn verdict_for(
         || error_holds(workspace, input.now)
         || !single_claim(workspace)
         || !input.merged
-        || input.open_proposals > 0;
+        || input.open_proposals > 0
+        || input.agent.working;
     if kept {
         return Ok(Verdict::Keep);
     }
@@ -162,7 +175,7 @@ pub fn stale_candidates(
 }
 
 /// What the sweep reads of the world, one workspace at a time. A failed read keeps that workspace.
-pub trait SweepFacts {
+pub trait SweepFacts: AgentSource {
     /// When the workspace's top cache was written.
     ///
     /// # Errors
@@ -193,6 +206,16 @@ pub trait SweepFacts {
     ///
     /// Returns [`PortError`] when the proposals cannot be counted.
     fn open_proposals(&self, ws: &str) -> Result<u64, PortError>;
+}
+
+/// Where the sweep reads a workspace's agent session.
+pub trait AgentSource {
+    /// The workspace's agent session.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PortError`] when the agent record cannot be read.
+    fn agent(&self, ws: &str) -> Result<AgentFacts, PortError>;
 }
 
 /// Refreshes a workspace's top cache (GraphQL, or REST when it is limited).
@@ -259,6 +282,7 @@ fn check_one<F: SweepFacts, R: Refresh>(
         merged: facts.merged(ws)?,
         now,
         open_proposals: facts.open_proposals(ws)?,
+        agent: facts.agent(ws)?,
     };
     verdict_for(&input, alive, || facts.clean(ws))
 }
@@ -441,6 +465,7 @@ mod tests {
             merged,
             now: NOW,
             open_proposals: proposals,
+            agent: AgentFacts::default(),
         };
         run_verdict(&input, true)
     }
@@ -453,6 +478,7 @@ mod tests {
             merged: true,
             now: NOW,
             open_proposals: 0,
+            agent: AgentFacts::default(),
         };
         run_verdict(&input, false)
     }
@@ -498,6 +524,7 @@ mod tests {
             merged: true,
             now: NOW,
             open_proposals: 0,
+            agent: AgentFacts::default(),
         };
         assert_eq!(
             verdict_for(&input, |_| true, || Ok(true)).expect("a verdict"),
@@ -529,6 +556,29 @@ mod tests {
         );
     }
 
+    #[rstest]
+    #[case::building(AgentFacts { working: true }, true)]
+    #[case::watching_or_tidying(AgentFacts { working: false }, false)]
+    fn only_an_agent_building_something_keeps_a_merged_clean_workspace(
+        #[case] agent: AgentFacts,
+        #[case] kept: bool,
+    ) {
+        let workspace = ws(json!({}));
+        let input = VerdictInput {
+            ws: "w1",
+            workspace: &workspace,
+            merged: true,
+            now: NOW,
+            open_proposals: 0,
+            agent,
+        };
+        let want = if kept { Verdict::Keep } else { Verdict::Remove };
+        assert_eq!(
+            verdict_for(&input, |_| false, || Ok(true)).expect("a verdict"),
+            want
+        );
+    }
+
     #[test]
     fn a_failed_clean_check_is_an_error_not_a_removal() {
         let workspace = ws(json!({}));
@@ -538,6 +588,7 @@ mod tests {
             merged: true,
             now: NOW,
             open_proposals: 0,
+            agent: AgentFacts::default(),
         };
         assert_eq!(
             verdict_for(&input, |_| false, || Err(PortError::new("git failed"))),
@@ -615,6 +666,12 @@ mod tests {
         rm_ok: bool,
     }
 
+    impl AgentSource for Fixed {
+        fn agent(&self, _: &str) -> Result<AgentFacts, PortError> {
+            Ok(AgentFacts::default())
+        }
+    }
+
     impl SweepFacts for Fixed {
         fn cache_at(&self, _: &str) -> Result<Option<u64>, PortError> {
             Ok(Some(NOW))
@@ -634,6 +691,12 @@ mod tests {
     }
 
     struct Failing;
+
+    impl AgentSource for Failing {
+        fn agent(&self, _: &str) -> Result<AgentFacts, PortError> {
+            Ok(AgentFacts::default())
+        }
+    }
 
     impl SweepFacts for Failing {
         fn cache_at(&self, _: &str) -> Result<Option<u64>, PortError> {
@@ -730,6 +793,12 @@ mod tests {
     }
 
     struct Old;
+    impl AgentSource for Old {
+        fn agent(&self, _: &str) -> Result<AgentFacts, PortError> {
+            Ok(AgentFacts::default())
+        }
+    }
+
     impl SweepFacts for Old {
         fn cache_at(&self, ws: &str) -> Result<Option<u64>, PortError> {
             Ok(Some(if ws == "plain" {

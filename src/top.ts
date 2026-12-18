@@ -21,7 +21,7 @@ import { boxBottom, boxRow, boxTop, type Color, colorize, fit, inverse, isColor,
 import type { Decision } from "./pr-look";
 import { parseThreads, REVIEWER_LOOK, type ReviewerStatus, type ReviewerView, reviewerLabel, reviewerStatuses, threadsCommand } from "./reviewers";
 import { displayStacks, stackOf } from "./stack";
-import { restMergedHeads } from "./merge-rest";
+import { restMergedHeads, type StackPeers } from "./merge-rest";
 import { describeValue, errorMessage, run } from "./util";
 import { usageTitle } from "./proc-usage";
 import { freshUsage, readUsageCached } from "./usage-file";
@@ -667,6 +667,8 @@ interface Gathered {
   draftPrs: number;
   prActiveAt: number | undefined;
   mergedHeads: Record<string, string>;
+  /** Other stack layers of a claim that have no PR yet, or whose PR is not merged (or could not be read). */
+  stackUnmerged: number;
   unreadRepos: Set<string>;
   headline: string | undefined;
   itemTitle: string | undefined;
@@ -685,6 +687,7 @@ const newGathered = (): Gathered => ({
   draftPrs: 0,
   prActiveAt: undefined,
   mergedHeads: {},
+  stackUnmerged: 0,
   unreadRepos: new Set(),
   headline: undefined,
   itemTitle: undefined,
@@ -814,6 +817,13 @@ function readPrRows(run: RefreshRun, g: Gathered, at: ClaimAt, view: PrView | un
   }
 }
 
+/** The claim's other gh-stack layers: their PRs, and whether any has no PR yet (planned, or pushed without one). */
+function stackPeers(repo: string, claim: Claim): StackPeers {
+  const layers = (stackOf(safeStacks(repo), claim.branch)?.layers ?? []).filter((l) => l.branch !== claim.branch && (l.pr === undefined || l.pr !== claim.pr));
+
+  return { prs: layers.flatMap((l) => (l.pr === undefined ? [] : [l.pr])), unpushed: layers.some((l) => l.pr === undefined) };
+}
+
 /** Counts the claimed PR as open, draft or merged, and notes when it was last active. */
 function countPr(g: Gathered, repo: string, claim: Claim, view: PrView | undefined): void {
   if (view?.state === "OPEN") {
@@ -827,6 +837,17 @@ function countPr(g: Gathered, repo: string, claim: Claim, view: PrView | undefin
 
   if (claim.branch && view?.state === "MERGED" && view.headRefOid) {
     g.mergedHeads[repo] = view.headRefOid;
+  }
+}
+
+/** A stack is finished only when every layer merged: a layer with no PR, or a PR not merged (or unreadable), keeps `merged` unset. */
+function countStackPeers(g: Gathered, repo: string, claim: Claim, viewOf: (n: number) => PrView | undefined): void {
+  const peers = stackPeers(repo, claim);
+
+  if (peers.unpushed) g.stackUnmerged++;
+
+  for (const n of peers.prs) {
+    if (viewOf(n)?.state !== "MERGED") g.stackUnmerged++;
   }
 }
 
@@ -857,6 +878,7 @@ function readPrs(run: RefreshRun, g: Gathered, at: ClaimAt): PrView | undefined 
   if (batched && "prs" in batched && batched.error) g.problems.push(`${repo}: ${batched.error}`);
   readPrRows(run, g, at, view, viewOf);
   countPr(g, repo, claim, view);
+  countStackPeers(g, repo, claim, viewOf);
 
   if (claim.branch && !view) keepMissedRows(run, g, at, batched);
 
@@ -929,7 +951,7 @@ function liveFacts(g: Gathered, claimed: number): Partial<TopCache> {
   if (g.prActiveAt !== undefined) facts.prActiveAt = g.prActiveAt;
 
   // a claim with no PR, a closed PR or an unreadable one leaves this unset, so the workspace stays
-  if (claimed > 0 && Object.keys(g.mergedHeads).length === claimed) facts.merged = g.mergedHeads;
+  if (claimed > 0 && Object.keys(g.mergedHeads).length === claimed && g.stackUnmerged === 0) facts.merged = g.mergedHeads;
 
   return facts;
 }
@@ -946,7 +968,7 @@ function checkRestMerge(run: RefreshRun, cache: TopCache, unread: boolean): void
     return;
   }
 
-  const viaRest = restMergedHeads(getWorkspace(readState(), ws).repos, (repo) => worktreePath(ws, repo), run.exec);
+  const viaRest = restMergedHeads(getWorkspace(readState(), ws).repos, (repo) => worktreePath(ws, repo), run.exec, stackPeers);
 
   if (viaRest) {
     cache.merged = viaRest;
