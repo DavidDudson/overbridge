@@ -3,9 +3,9 @@
 use std::path::{Path, PathBuf};
 
 use ob_config::{
-    ConfigError, Json, Layer, Registry, RootLayers, binding_conflicts, get_config_value, load_config_file,
-    load_root_layers, new_conflicts, parse_config_value, parse_yaml, render_value,
-    root_layers_from, set_yaml_value, unknown_key_problem, layers_for,
+    ConfigError, Json, Layer, Registry, RootLayers, binding_conflicts, get_config_value,
+    layers_for, load_config_file, load_root_layers, new_conflicts, parse_config_value, parse_yaml,
+    render_value, root_layers_from, set_yaml_value, unknown_key_problem,
 };
 
 use crate::Outcome;
@@ -149,10 +149,21 @@ fn section_layers(env: &Env, sections: &Registry, found: &Target) -> Vec<Layer> 
     };
     let root = root_file(env);
     let top = read(&root);
-    let own = if found.file == root { None } else { read(&found.file) };
-    let mut layers = layers_for(top.as_ref(), found.owner.as_deref(), found.repo.as_deref(), own.as_ref());
+    let own = if found.file == root {
+        None
+    } else {
+        read(&found.file)
+    };
+    let mut layers = layers_for(
+        top.as_ref(),
+        found.owner.as_deref(),
+        found.repo.as_deref(),
+        own.as_ref(),
+    );
 
-    layers.extend(sections.env_layers(&|name| std::env::var(name).ok().filter(|text| !text.is_empty())));
+    layers.extend(
+        sections.env_layers(&|name| std::env::var(name).ok().filter(|text| !text.is_empty())),
+    );
 
     layers
 }

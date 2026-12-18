@@ -154,9 +154,12 @@ impl InProcess {
         })
     }
 
-    /// `guard ls|show`: answered here, never by the child, which has no such word. Other words are none.
+    /// `guard ls|show|propose|draft`: answered here, never by the child, which has no such word. Other words are none.
     fn guard(&self, argv: &[String]) -> Option<Ran> {
-        if !matches!(argv.get(1).map(String::as_str), Some("ls" | "show")) {
+        if !matches!(
+            argv.get(1).map(String::as_str),
+            Some("ls" | "show" | "propose" | "draft")
+        ) {
             return None;
         }
         let Some(env) = self.env.as_ref() else {
@@ -171,12 +174,25 @@ impl InProcess {
             .map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(0));
         let meta = env.meta();
         let config_file = env.root.join("config.yml");
+        let tab = std::env::var("OVERBRIDGE_TAB").ok();
+        let who = ob_guardprop::caller(
+            &env.root,
+            &meta,
+            &env.cwd,
+            env.name.as_deref(),
+            tab.as_deref(),
+        );
         let reply = ob_guardprop::run(
             argv.get(1..).unwrap_or_default(),
             &ob_guardprop::Env {
                 meta: &meta,
                 config_file: &config_file,
                 now_ms,
+                ws: who.ws.as_deref(),
+                admin: who.admin,
+                // a tool call is an agent's, whatever process tree the server runs in
+                under_agent: true,
+                new_id: ob_guardprop::random_id,
             },
         )?;
 
@@ -371,7 +387,7 @@ mod tests {
     }
 
     #[test]
-    fn guard_ls_is_answered_here_and_propose_is_the_childs() {
+    fn guard_ls_is_answered_here_and_a_word_it_does_not_serve_is_the_childs() {
         let (dir, env) = root_with("");
 
         std::fs::create_dir_all(dir.path().join(".overbridge/proposals")).unwrap();
@@ -385,7 +401,7 @@ mod tests {
                 stderr: String::new()
             }
         );
-        assert_eq!(native.run(&words("guard propose --why x")).code, 9);
+        assert_eq!(native.run(&words("guard apply abc")).code, 9);
     }
 
     #[test]

@@ -1,7 +1,9 @@
 //! The section registry over a sample section: layering with provenance, validation with did-you-mean,
 //! environment overrides, and the generated schema. Expected texts are literals.
 
-use ob_config::{Layer, Registry, Source, layers_for, load_section, parse_yaml, resolve_config, root_layers_from};
+use ob_config::{
+    Layer, Registry, Source, layers_for, load_section, parse_yaml, resolve_config, root_layers_from,
+};
 use ob_section::{Reload, Scope, Section, SectionInfo};
 use ob_units::{ByteSize, Bytes, Duration, Millis};
 use pretty_assertions::assert_eq;
@@ -107,11 +109,23 @@ fn layers_override_by_key_and_record_the_winner() {
     let layers = layers_for(Some(&root), Some("acme"), Some("web"), Some(&file));
     let got = registry().effective(&layers);
 
-    assert_eq!(got.source_of("sample.retries"), Some(&Source::Owner("acme".into())));
-    assert_eq!(got.source_of("sample.cache.max-entries"), Some(&Source::Root));
-    assert_eq!(got.source_of("sample.skip"), Some(&Source::Repo("web".into())));
+    assert_eq!(
+        got.source_of("sample.retries"),
+        Some(&Source::Owner("acme".into()))
+    );
+    assert_eq!(
+        got.source_of("sample.cache.max-entries"),
+        Some(&Source::Root)
+    );
+    assert_eq!(
+        got.source_of("sample.skip"),
+        Some(&Source::Repo("web".into()))
+    );
     assert_eq!(got.source_of("sample.keep"), Some(&Source::RepoFile));
-    assert_eq!(got.source_of("sample.failure-max-age"), Some(&Source::Default));
+    assert_eq!(
+        got.source_of("sample.failure-max-age"),
+        Some(&Source::Default)
+    );
     assert_eq!(got.value()["sample"]["skip"], json!(["x", "y"]));
 
     let loaded: Sample = load_section(&layers).unwrap();
@@ -152,7 +166,10 @@ fn a_bad_value_is_reported_with_its_path(#[case] root: Value, #[case] want: &str
 fn a_clean_config_has_no_problems() {
     let root = json!({ "sample": { "failure-max-age": "2m", "skip": [], "cache": {} }, "locked": { "on": true } });
 
-    assert_eq!(registry().problems(&[layer(Source::Root, root)]), Vec::<String>::new());
+    assert_eq!(
+        registry().problems(&[layer(Source::Root, root)]),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
@@ -191,13 +208,19 @@ fn the_schema_fragment_names_each_section_with_reload_and_scope() {
 
 #[test]
 fn a_resolved_config_carries_the_linked_sections_through() {
-    let root = parse_yaml("checkq:\n  history:\n    kept-runs: 7\n", "config.yml").unwrap_or_default();
+    let root =
+        parse_yaml("checkq:\n  history:\n    kept-runs: 7\n", "config.yml").unwrap_or_default();
     let layers = root_layers_from(Some(&root), "config.yml").expect("root layers");
-    let repo = parse_yaml("checkq:\n  cache:\n    kept-passes: 5\n", "overbridge.yml").unwrap_or_default();
+    let repo =
+        parse_yaml("checkq:\n  cache:\n    kept-passes: 5\n", "overbridge.yml").unwrap_or_default();
 
-    let with = resolve_config(Some(&repo), None, "overbridge.yml", &layers, None).expect("resolves");
+    let with =
+        resolve_config(Some(&repo), None, "overbridge.yml", &layers, None).expect("resolves");
     let without = resolve_config(None, None, "overbridge.yml", &layers, None).expect("resolves");
 
-    assert_eq!(with.get("checkq"), Some(&json!({ "cache": { "kept-passes": 5 } })));
+    assert_eq!(
+        with.get("checkq"),
+        Some(&json!({ "cache": { "kept-passes": 5 } }))
+    );
     assert_eq!(without.get("checkq"), None);
 }

@@ -1500,9 +1500,9 @@ The guard and the other root-only blocks of `config.yml` stay the user's. An age
 instead of working around it:
 
 ```
-overbridge guard propose --why <reason> [--diff <text> | --patch <file>]   # any workspace or the orchestrator; the reason is shown to you as the agent's words
-overbridge guard draft <id> (--diff <text> | --patch <file>)               # attach a unified diff of config.yml (an admin workspace, or the proposal's own workspace)
-overbridge guard ls | show <id>
+guard_propose  why [diff | patch]   # tool: any workspace or the orchestrator; the reason is shown to you as the agent's words
+guard_draft    id (diff | patch)    # tool: attach a unified diff of config.yml (an admin workspace, or the proposal's own workspace)
+overbridge guard ls | show <id>     # also a tool: guard_ls, guard_show
 overbridge guard apply <id> | reject <id>                   # user only: from a terminal outside Claude, in no admin workspace
 ```
 

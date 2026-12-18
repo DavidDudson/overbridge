@@ -25,15 +25,11 @@ The root `config.yml` (guard rules, `defaults`, every root-only block) is the us
 or the orchestrator, when the same guard denial or root-config rule blocks you more than once, or when the user asks for a
 config change. Do not retry, work around the rule, or tell the user to edit the file by hand:
 
-```sh
-overbridge guard propose --why "<which setting, what it changes, why it is safe>" --diff "<unified diff of config.yml>"
-```
-
-- The tool is `guard_propose` (`why`, `diff`); `--patch <file>` takes the diff from a file instead.
+Call the `guard_propose` tool with `why` (which setting, what it changes, why it is safe) and `diff` (a unified diff of config.yml); `patch` takes the diff from a file instead. There is no terminal form.
 - Read the root `config.yml` first with the Read tool (Bash may not name it), so the diff's context lines match.
 - The diff uses `--- a/config.yml` and `+++ b/config.yml`. It is checked against the current file and parsed as a root config.
 - A diff that fails still saves the reason, and the error says why. Re-read `config.yml` and attach a fixed diff to that proposal with
-  `overbridge guard draft <id> --diff "<diff>"` (tool `guard_draft`). Do not propose again.
+  the `guard_draft` tool (`proposal`, `diff`). Do not propose again.
 - The reason is shown to the user as yours. `overbridge guard ls` and `guard show <id>` read proposals back.
 - You may draft only your own workspace's proposals. You cannot apply or reject one: `overbridge guard apply|reject` are the user's, and show them the diff first.
 - Proposals change `config.yml` only. A command you need run is a request (above), which the user decides in the `@requests` tab.

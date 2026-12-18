@@ -13,7 +13,13 @@ fn with_success(store: Passes, repo: &str, command: &str, one: Pass, dir: &str) 
     pass::with_success(store, entry(repo, command, dir), one, &Cache::default())
 }
 
-fn with_failure(store: FailureStore, repo: &str, command: &str, one: Option<Failure>, dir: &str) -> FailureStore {
+fn with_failure(
+    store: FailureStore,
+    repo: &str,
+    command: &str,
+    one: Option<Failure>,
+    dir: &str,
+) -> FailureStore {
     pass::with_failure(store, entry(repo, command, dir), one, &Cache::default())
 }
 
@@ -25,7 +31,13 @@ fn record_failure(meta: &Path, repo: &str, command: &str, one: Option<Failure>, 
     pass::record_failure(meta, entry(repo, command, dir), one, &Cache::default());
 }
 
-fn failed_on<'a>(store: &'a FailureStore, repo: &str, command: &str, stamp: &Pass, dir: &str) -> Option<&'a Failure> {
+fn failed_on<'a>(
+    store: &'a FailureStore,
+    repo: &str,
+    command: &str,
+    stamp: &Pass,
+    dir: &str,
+) -> Option<&'a Failure> {
     pass::failed_on(store, entry(repo, command, dir), stamp, &Cache::default())
 }
 
@@ -986,7 +998,10 @@ fn a_configured_kept_passes_drops_the_oldest_entries() {
 
     assert_eq!(store.len(), 2);
     assert_eq!(
-        (passed_on(&store, "r", "a", "t", ""), passed_on(&store, "r", "c", "t", "")),
+        (
+            passed_on(&store, "r", "a", "t", ""),
+            passed_on(&store, "r", "c", "t", "")
+        ),
         (false, true)
     );
 }

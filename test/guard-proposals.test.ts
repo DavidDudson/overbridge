@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { adminName, ADMIN_ASK, adminPrompt, isAdmin } from "../src/admin";
 import { startAdmin } from "../src/admin-cmd";
-import { adminOf, guardCommand, type GuardDeps, proposerOf, realPatchDeps } from "../src/proposal-cmd";
-import { createProposal, isGuardSubcommand, listProposals, OPEN_LIMIT, patchProblem, plainText, ProposalStatus, readProposal, writeProposal } from "../src/proposal";
+import { guardCommand, type GuardDeps, realPatchDeps } from "../src/proposal-cmd";
+import { isGuardSubcommand, patchProblem, plainText, ProposalStatus, readProposal, writeProposal } from "../src/proposal";
 import { createReaper } from "../src/auto-remove";
 import { targets } from "../src/cleanup-gather";
 import { watchedClaims } from "../src/watch";
@@ -50,15 +50,6 @@ beforeEach(() => {
 
 afterEach(() => rmSync(base, { recursive: true, force: true }));
 
-const patchFile = (text: string) => {
-  const f = join(base, "change.patch");
-  writeFileSync(f, text);
-
-  return f;
-};
-
-const idOf = () => listProposals(meta)[0]!.id;
-
 describe("patchProblem", () => {
   test("a plain change to config.yml is fine", () => {
     expect(patchProblem(PATCH)).toBeUndefined();
@@ -92,100 +83,12 @@ describe("plainText", () => {
   });
 });
 
-describe("proposals", () => {
-  test("any workspace proposes, with a reason", async () => {
-    expect((await guardCommand(["propose", "--why", ""], deps())).code).toBe(1);
-    const out = await guardCommand(["propose", "--why", "allow nh os test for the nix-home workspace"], deps());
-
-    expect(out.code).toBe(0);
-    expect(listProposals(meta)).toMatchObject([{ ws: "ws1", status: ProposalStatus.Proposed }]);
-  });
-
-  test("it needs a workspace", async () => {
-    expect((await guardCommand(["propose", "--why", "x"], deps({ ws: undefined }))).code).toBe(1);
-  });
-
-  test("the open count is capped", () => {
-    for (let i = 0; i < OPEN_LIMIT; i++) expect(createProposal(meta, { ws: "w", why: "x" }, clock).ok).toBe(true);
-    expect(createProposal(meta, { ws: "w", why: "x" }, clock).ok).toBe(false);
-  });
-
-  test("a patch is drafted only when it applies and the result is a valid root config", async () => {
-    await guardCommand(["propose", "--why", "raise the pending cap"], deps());
-    const id = idOf();
-
-    expect((await guardCommand(["draft", id, "--patch", patchFile(PATCH)], deps({ ws: "admin-home", admin: true }))).code).toBe(0);
-    expect(readProposal(meta, id)).toMatchObject({ status: ProposalStatus.Drafted, draftedBy: "admin-home" });
-
-    const bad = "--- a/config.yml\n+++ b/config.yml\n@@ -1 +1,2 @@\n version: 1\n+request: nonsense\n";
-    expect((await guardCommand(["draft", id, "--patch", patchFile(bad)], deps())).text).toContain("not a valid root config");
-
-    const stale = "--- a/config.yml\n+++ b/config.yml\n@@ -1 +1 @@\n-version: 9\n+version: 1\n";
-    expect((await guardCommand(["draft", id, "--patch", patchFile(stale)], deps())).text).toContain("does not apply");
-  });
-
-  test("propose with a patch saves both, a bad patch still saves the proposal", async () => {
-    expect((await guardCommand(["propose", "--why", "x", "--patch", patchFile(PATCH)], deps())).code).toBe(0);
-    expect(listProposals(meta)[0]!.status).toBe(ProposalStatus.Drafted);
-    expect((await guardCommand(["propose", "--why", "y", "--patch", patchFile("junk")], deps())).code).toBe(1);
-    expect(listProposals(meta)).toHaveLength(2);
-  });
-
-  test("propose takes the diff inline, with line counts git can recount", async () => {
-    const miscounted = "--- a/config.yml\n+++ b/config.yml\n@@ -1 +1,9 @@\n version: 1\n+request:\n+  max-pending: 5\n";
-
-    expect((await guardCommand(["propose", "--why", "x", "--diff", miscounted], deps())).code).toBe(0);
-    expect(listProposals(meta)[0]!.status).toBe(ProposalStatus.Drafted);
-    expect(listProposals(meta)[0]!.patch).toBe(miscounted);
-  });
-
-  test("propose refuses a patch given twice, before saving anything", async () => {
-    const out = await guardCommand(["propose", "--why", "x", "--diff", PATCH, "--patch", patchFile(PATCH)], deps());
-
-    expect(out.code).toBe(1);
-    expect(out.text).toContain("not both");
-    expect(listProposals(meta)).toHaveLength(0);
-  });
-
-  test("a bad inline diff keeps the reason and says how to attach a fixed one", async () => {
-    const out = await guardCommand(["propose", "--why", "y", "--diff", "junk"], deps());
-
-    expect(out.code).toBe(1);
-    expect(out.text).toContain("guard draft");
-    expect(listProposals(meta)).toHaveLength(1);
-  });
-
-  test("an agent drafts a fixed diff onto its own proposal, never another workspace's", async () => {
-    await guardCommand(["propose", "--why", "raise the cap", "--diff", "junk"], deps());
-    const id = idOf().slice(0, 8);
-
-    expect((await guardCommand(["draft", id, "--diff", PATCH], deps({ ws: "ws2", underAgent: true }))).code).toBe(77);
-    expect((await guardCommand(["draft", id, "--diff", PATCH], deps({ underAgent: true }))).code).toBe(0);
-    expect(readProposal(meta, idOf())!.patch).toBe(PATCH);
-  });
-
-  test("draft refuses a patch given twice and saves nothing", async () => {
-    await guardCommand(["propose", "--why", "raise the cap"], deps());
-    const out = await guardCommand(["draft", idOf().slice(0, 8), "--diff", PATCH, "--patch", patchFile(PATCH)], deps({ admin: true, underAgent: true }));
-
-    expect(out.code).toBe(1);
-    expect(out.text).toContain("not both");
-    expect(readProposal(meta, idOf())!.patch).toBeUndefined();
-  });
-
-  test("an admin workspace drafts from an inline diff", async () => {
-    await guardCommand(["propose", "--why", "raise the cap"], deps());
-    const out = await guardCommand(["draft", idOf().slice(0, 8), "--diff", PATCH], deps({ admin: true, underAgent: true }));
-
-    expect(out.code).toBe(0);
-    expect(readProposal(meta, idOf())!.patch).toBe(PATCH);
-  });
-});
-
 const drafted = async () => {
-  await guardCommand(["propose", "--why", "raise the cap", "--patch", patchFile(PATCH)], deps());
+  const id = "0123456789abcdef0123456789abcdef";
 
-  return idOf();
+  writeProposal(meta, { v: 1, id, ws: "ws1", why: "raise the cap", status: ProposalStatus.Drafted, createdAt: clock, patch: PATCH, draftedBy: "admin-home" });
+
+  return id;
 };
 
 describe("apply", () => {
@@ -290,6 +193,7 @@ describe("apply refusals", () => {
 describe("subcommands", () => {
   test("the guard hook still owns every other word", () => {
     expect(isGuardSubcommand("apply")).toBe(true);
+    expect(isGuardSubcommand("propose")).toBe(false);
     expect(isGuardSubcommand("--agy")).toBe(false);
     expect(isGuardSubcommand(undefined)).toBe(false);
   });
@@ -356,35 +260,5 @@ describe("admin workspace", () => {
     reap([{ tab: "adm", admin: true }, { tab: "plain" }]);
 
     expect(removed).toEqual(["plain"]);
-  });
-});
-
-describe("proposerOf", () => {
-  const none = () => undefined;
-
-  test("the bound workspace wins", () => {
-    expect(proposerOf("/r/ws1", "/r", { OVERBRIDGE_TAB: "@root" }, () => "ws1")).toBe("ws1");
-  });
-
-  test("the orchestrator tab proposes under its own name, from the root folder", () => {
-    expect(proposerOf("/r", "/r", { OVERBRIDGE_TAB: "@root" }, none)).toBe("@root");
-  });
-
-  test("OVERBRIDGE_TAB set outside the root names no one, so a workspace agent cannot pose as the orchestrator", () => {
-    expect(proposerOf("/tmp", "/r", { OVERBRIDGE_TAB: "@root" }, none)).toBeUndefined();
-  });
-
-  test("a workspace name or an unknown tab does not make an orchestrator", () => {
-    expect(proposerOf("/r", "/r", { OVERBRIDGE_TAB: "@root", OVERBRIDGE_NAME: "ws9" }, none)).toBeUndefined();
-    expect(proposerOf("/r", "/r", { OVERBRIDGE_TAB: "@nope" }, none)).toBeUndefined();
-    expect(proposerOf("/r", "/r", {}, none)).toBeUndefined();
-  });
-});
-
-describe("adminOf", () => {
-  test("an orchestration tab is never admin, even when the admin check doubts", () => {
-    expect(adminOf("@root", () => true)).toBe(false);
-    expect(adminOf("ws1", () => true)).toBe(true);
-    expect(adminOf(undefined, () => true)).toBe(false);
   });
 });

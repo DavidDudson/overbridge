@@ -141,7 +141,12 @@ impl Cache {
     /// How long a failure is replayed, in milliseconds; `test` picks the shorter limit.
     #[must_use]
     pub fn failure_max_age_ms(&self, test: bool) -> f64 {
-        Millis::from(if test { self.test_failure_max_age } else { self.failure_max_age }).to_float()
+        Millis::from(if test {
+            self.test_failure_max_age
+        } else {
+            self.failure_max_age
+        })
+        .to_float()
     }
 
     /// The output fragments that mark a failure environmental, joined into one alternation.
@@ -228,11 +233,29 @@ mod tests {
         let got = CheckqSection::default();
 
         assert_eq!(
-            (got.cache.kept(), got.cache.failure_max_age_ms(false), got.cache.failure_max_age_ms(true)),
+            (
+                got.cache.kept(),
+                got.cache.failure_max_age_ms(false),
+                got.cache.failure_max_age_ms(true)
+            ),
             (500, 600_000.0, 120_000.0)
         );
-        assert_eq!((got.output.lines(), got.output.chars(), got.output.keep_bytes()), (40, 4_000, 4_000_000));
-        assert_eq!((got.history.kept(), got.queue.load_settle_ms(), got.queue.skip_min_runs()), (20, 60_000.0, 3));
+        assert_eq!(
+            (
+                got.output.lines(),
+                got.output.chars(),
+                got.output.keep_bytes()
+            ),
+            (40, 4_000, 4_000_000)
+        );
+        assert_eq!(
+            (
+                got.history.kept(),
+                got.queue.load_settle_ms(),
+                got.queue.skip_min_runs()
+            ),
+            (20, 60_000.0, 3)
+        );
     }
 
     #[test]
@@ -244,13 +267,20 @@ mod tests {
 
     #[test]
     fn an_empty_section_loads_the_defaults() {
-        assert_eq!(CheckqSection::from_config(&json!({ "checkq": {} })).ok(), Some(CheckqSection::default()));
-        assert_eq!(CheckqSection::from_config(&json!({})).ok(), Some(CheckqSection::default()));
+        assert_eq!(
+            CheckqSection::from_config(&json!({ "checkq": {} })).ok(),
+            Some(CheckqSection::default())
+        );
+        assert_eq!(
+            CheckqSection::from_config(&json!({})).ok(),
+            Some(CheckqSection::default())
+        );
     }
 
     #[test]
     fn a_typo_is_refused() {
-        let err = CheckqSection::from_config(&json!({ "checkq": { "cache": { "kept-pases": 3 } } }));
+        let err =
+            CheckqSection::from_config(&json!({ "checkq": { "cache": { "kept-pases": 3 } } }));
 
         assert_eq!(err.map(|_| ()).is_err(), true);
     }

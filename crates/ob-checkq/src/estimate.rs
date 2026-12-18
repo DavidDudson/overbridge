@@ -49,7 +49,13 @@ fn median(values: &[f64]) -> f64 {
 
 /// `store` with `run_ms` appended under the run's key.
 #[must_use]
-pub fn with_run(mut store: Store, repo: &str, redacted_command: &str, run_ms: f64, kept: usize) -> Store {
+pub fn with_run(
+    mut store: Store,
+    repo: &str,
+    redacted_command: &str,
+    run_ms: f64,
+    kept: usize,
+) -> Store {
     let runs = store.entry(store_key(repo, redacted_command)).or_default();
     runs.push(run_ms);
 

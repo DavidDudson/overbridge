@@ -244,6 +244,10 @@ fn guard(args: &[std::ffi::OsString]) -> Option<i32> {
             meta: &meta,
             config_file: &config_file,
             now_ms,
+            ws: None,
+            admin: false,
+            under_agent: false,
+            new_id: ob_guardprop::random_id,
         },
     )?;
 

@@ -72,7 +72,12 @@ pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
 }
 
 /// As [`run`], with the config sections this build links: `config show`, `check` and `schema` cover them.
-pub fn run_with_sections(env: &Env, git: &dyn Git, args: &[String], sections: &Registry) -> Outcome {
+pub fn run_with_sections(
+    env: &Env,
+    git: &dyn Git,
+    args: &[String],
+    sections: &Registry,
+) -> Outcome {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let text = match words.as_slice() {
         ["status", rest @ ..] => {

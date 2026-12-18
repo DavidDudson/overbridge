@@ -10,9 +10,10 @@ use pretty_assertions::assert_eq;
 use serde::Deserialize;
 use serde_json::Value;
 
-const SERVED: [&str; 2] = ["ls", "show"];
+const SERVED: [&str; 4] = ["ls", "show", "propose", "draft"];
+const FIXED_ID: &str = "0123456789abcdef0123456789abcdef";
 const PLACEHOLDER: &str = concat!("{", "dir", "}");
-const SERVED_CASES: usize = 12;
+const SERVED_CASES: usize = 44;
 
 type Res<Item> = Result<Item, Box<dyn Error>>;
 
@@ -28,6 +29,10 @@ struct Golden {
 struct Case {
     name: String,
     argv: Vec<String>,
+    ws: Option<String>,
+    admin: bool,
+    #[serde(rename = "underAgent")]
+    under_agent: bool,
     config: Option<String>,
     proposals: Option<BTreeMap<String, Value>>,
     extra: BTreeMap<String, String>,
@@ -35,6 +40,37 @@ struct Case {
     code: i32,
     text: String,
     changed: BTreeMap<String, Option<String>>,
+}
+
+fn fixed_id() -> String {
+    FIXED_ID.to_owned()
+}
+
+/// Every stored proposal and the config, by path under the case folder.
+fn snapshot(dir: &Path) -> Res<BTreeMap<String, String>> {
+    let mut files = BTreeMap::new();
+    let proposals = dir.join("meta").join("proposals");
+
+    if proposals.is_dir() {
+        for entry in fs::read_dir(&proposals)? {
+            let path = entry?.path();
+
+            files.insert(
+                format!(
+                    "meta/proposals/{}",
+                    path.file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or_default()
+                ),
+                fs::read_to_string(&path)?,
+            );
+        }
+    }
+    if let Ok(text) = fs::read_to_string(dir.join("config.yml")) {
+        files.insert("config.yml".to_owned(), text);
+    }
+
+    Ok(files)
 }
 
 fn write_world(dir: &Path, case: &Case, default_world: &BTreeMap<String, Value>) -> Res<()> {
@@ -83,10 +119,15 @@ fn the_served_words_print_what_typescript_printed() -> Res<()> {
         write_world(dir.path(), case, &golden.default_world)?;
         let meta = dir.path().join("meta");
         let config = dir.path().join("config.yml");
+        let before = snapshot(dir.path())?;
         let env = Env {
             meta: &meta,
             config_file: &config,
             now_ms: golden.now,
+            ws: case.ws.as_deref(),
+            admin: case.admin,
+            under_agent: case.under_agent,
+            new_id: fixed_id,
         };
         let reply =
             run(&argv, &env).ok_or_else(|| format!("{}: a served word replies", case.name))?;
@@ -108,11 +149,19 @@ fn the_served_words_print_what_typescript_printed() -> Res<()> {
             "{}: text",
             case.name
         );
-        assert!(
-            case.changed.is_empty(),
-            "{}: a read-only word changes nothing",
-            case.name
-        );
+        let after = snapshot(dir.path())?;
+        let changed: BTreeMap<String, String> = after
+            .iter()
+            .filter(|(path, text)| before.get(*path) != Some(*text))
+            .map(|(path, text)| (path.clone(), text.clone()))
+            .collect();
+        let want_changed: BTreeMap<String, String> = case
+            .changed
+            .iter()
+            .filter_map(|(path, text)| Some((path.clone(), text.clone()?)))
+            .collect();
+
+        assert_eq!(changed, want_changed, "{}: files changed", case.name);
         served += 1;
     }
     assert_eq!(
