@@ -125,6 +125,25 @@ describe("parseConfig, review and icebox", () => {
     expect(err("icebox: { idle-days: soon }")).toContain("icebox.idle-days");
   });
 
+  test("browser defaults to manual, workspace profile and a 10 minute idle close", () => {
+    expect(parseConfig("version: 1").browser).toEqual({ mode: "manual", idleCloseMinutes: 10, profile: "workspace" });
+    expect(parseConfig("browser: { mode: auto, idle-close-minutes: 0, profile: repo }").browser).toEqual({ mode: "auto", idleCloseMinutes: 0, profile: "repo" });
+  });
+
+  test("a bare false mode is off, as YAML 1.1 reads an unquoted off", () => {
+    expect(parseConfig("browser: { mode: false }").browser.mode).toBe("off");
+  });
+
+  test.each([
+    ["browser: { mode: sometimes }", "browser.mode"],
+    ["browser: { profile: shared }", "browser.profile"],
+    ["browser: { idle-close-minutes: -1 }", "browser.idle-close-minutes"],
+    ["browser: { idle-close-minutes: 1.5 }", "browser.idle-close-minutes"],
+    ["browser: { zap: 1 }", "browser.zap"],
+  ])("%s is refused naming %s", (text, key) => {
+    expect(err(text)).toContain(key);
+  });
+
   test("icebox.prune refuses paths that leave the repo or glob", () => {
     for (const bad of ["/etc", "../x", "a/../../x", ".", "*.o", "a[b]", ".git", "./.git/", ".claude", ":(exclude)x", "a//b"]) {
       expect(err(`icebox: { prune: ["${bad}"] }`)).toContain("icebox.prune");

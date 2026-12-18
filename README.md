@@ -981,6 +981,9 @@ out, so move it up if it has to run.
 | `loop.approve` | `ask` | `ask`: `loop-item` stops for you to approve its plan and scope. `auto`: it treats its own plan and scope as approved and carries on, for overnight runs; a scope `SPLIT` or `CLARIFY` still stops it. Settable in the root `config.yml` under `defaults` (or per repo under `repos.<name>`) as well as `overbridge.yml` |
 | `loop.pr` | `true` | With `true` it then implements, self-reviews and opens the PR; with `false` it stops after self-review with the work committed on the branch and no PR (the same as `/loop-item <id> --no-pr`; `--pr` overrides it for one run) |
 | `apps` | `[]` | launchable apps, see [Apps](#apps) |
+| `browser.mode` | `manual` | `auto` opens the browser panel when an app is ready, `manual` only on `overbridge browser open`, `off` never |
+| `browser.idle-close-minutes` | `10` | minutes a hidden browser stays alive before it closes; `0` keeps it |
+| `browser.profile` | `workspace` | `workspace` keeps one browser profile per workspace, `repo` one per repo |
 | `commands.lint`, `typecheck`, `test`, `build`, `format` | none | shell commands the skills run to check a change; a missing one means the repo has none |
 | `check-queue.max-load-percent` | `300` | beside a running check, start another only while the 1-minute load average is under this share of the cores (with none running, the first in line always starts); over 100 allows more load than cores. See [Check queue](#check-queue) |
 | `check-queue.max-cpu-percent` | `75` | beside a running check, start another only while the CPU, measured over the last second, is less busy than this; over 100 turns the gate off |

@@ -41,6 +41,7 @@ const TOP_KEYS: &[&str] = &[
     "check-assertions",
     "check-changed",
     "icebox",
+    "browser",
     "pre-commit",
     "loop",
     "branch",
@@ -90,6 +91,9 @@ const REVIEW_KEYS: &[&str] = &[
 const CODERABBIT_KEYS: &[&str] = &["enabled", "flags", "timeout-seconds", "pending-seconds"];
 const CI_KEYS: &[&str] = &["gates"];
 const ICEBOX_KEYS: &[&str] = &["prune", "idle-days"];
+const BROWSER_KEYS: &[&str] = &["mode", "idle-close-minutes", "profile"];
+const BROWSER_MODES: &[&str] = &["auto", "manual", "off"];
+const BROWSER_PROFILES: &[&str] = &["workspace", "repo"];
 const PRE_COMMIT_KEYS: &[&str] = &["skip", "run"];
 const SHELL_KEYS: &[&str] = &["enter", "env", "key"];
 const IDES: &[&str] = &["vscode", "zed", "webstorm", "none"];
@@ -165,6 +169,7 @@ fn default_config() -> Value {
         "checkScope": { "mode": "enforce", "maxProjects": 5 },
         "checkAssertions": { "mode": "warn", "helpers": [] },
         "icebox": { "prune": [] },
+        "browser": { "mode": "manual", "idleCloseMinutes": 10, "profile": "workspace" },
         "preCommit": { "skip": true },
         "loop": { "pr": true, "approve": "ask" },
         "branch": { "unique": "collision" },
@@ -348,6 +353,7 @@ pub fn validate_config(
     loop_config(&mut pred, raw, &mut config);
     branch(&mut pred, raw, &mut config);
     icebox(&mut pred, raw, &mut config);
+    browser(&mut pred, raw, &mut config);
     pre_commit(&mut pred, raw, &mut config);
 
     if let Some(ide) = parse_ide(&mut pred, raw.get("ide")) {
@@ -973,6 +979,38 @@ fn icebox(pred: &mut Problems, raw: &Obj, config: &mut Value) {
 
     if let Some(days) = pred.positive_int(icebox, "idle-days", "icebox", None) {
         put_in(config, &["icebox", "idleDays"], days.into());
+    }
+}
+
+fn browser(pred: &mut Problems, raw: &Obj, config: &mut Value) {
+    let Some(val) = def(raw, "browser") else {
+        return;
+    };
+    let Value::Object(block) = val else {
+        pred.add(
+            "browser",
+            "expected a mapping with mode, idle-close-minutes, profile",
+        );
+
+        return;
+    };
+
+    pred.unknown_keys(block, BROWSER_KEYS, "browser");
+    let mode = mode_of(pred, block, "browser", BROWSER_MODES);
+    let text = pred.string(block, "profile", "browser", false);
+    let profile = pred.one_of(text.as_deref(), BROWSER_PROFILES, "browser.profile");
+    let idle = pred.whole_int(block, "idle-close-minutes", "browser");
+
+    if let Some(mode) = mode {
+        put_in(config, &["browser", "mode"], mode.into());
+    }
+
+    if let Some(profile) = profile {
+        put_in(config, &["browser", "profile"], profile.into());
+    }
+
+    if let Some(idle) = idle {
+        put_in(config, &["browser", "idleCloseMinutes"], idle.into());
     }
 }
 

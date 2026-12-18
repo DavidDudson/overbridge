@@ -97,15 +97,12 @@ impl<P: Process, S: Surface> Driver<P, S> {
         Ok(())
     }
 
-    /// Time passed: a process that died unasked is a crash, anything else is a plain tick.
-    ///
-    /// # Errors
-    ///
-    /// Never, today; kept so a tick can grow a fallible effect without a signature change.
-    pub fn tick(&mut self, now_ms: u64) -> Result<(), ProcessError> {
+    /// Time passed: a process that died unasked is a crash, anything else is a plain tick. Neither launches, so neither can fail.
+    pub fn tick(&mut self, now_ms: u64) {
         let gone = self.pid.is_some_and(|pid| !self.process.alive(pid));
 
         self.handle(if gone { Event::Crashed } else { Event::Tick }, now_ms)
+            .unwrap_or_default();
     }
 }
 
@@ -183,7 +180,7 @@ mod tests {
         driver.handle(Event::Open, 0).unwrap();
         driver.handle(Event::Ready, 400).unwrap();
         driver.handle(Event::Hide, 1_000).unwrap();
-        driver.tick(1_000 + 600_000).unwrap();
+        driver.tick(1_000 + 600_000);
 
         assert_eq!(
             *log.borrow(),
@@ -213,7 +210,7 @@ mod tests {
         driver.handle(Event::Open, 0).unwrap();
         driver.handle(Event::Ready, 10).unwrap();
         *alive.borrow_mut() = false;
-        driver.tick(20).unwrap();
+        driver.tick(20);
 
         assert_eq!(*log.borrow(), ["launch", "reveal", "terminate 42"]);
         assert_eq!((driver.phase(), driver.pid()), (Phase::Closed, None));
