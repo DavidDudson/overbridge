@@ -53,39 +53,6 @@ export interface Panel {
   coderabbit: boolean;
 }
 
-/**
- * Built-in personas that were merged into another, by old name: a `review.personas` or `review.exclude` list written for
- * the old panel keeps working. `undefined` means the persona was retired with no successor (`review plan`'s `size` took over).
- */
-const RENAMED_PERSONAS = {
-  comments: "readability",
-  naming: "readability",
-  typing: "readability",
-  "code-quality": "structure",
-  architecture: "structure",
-  "error-handling": "failure-paths",
-  "async-state": "failure-paths",
-  resilience: "failure-paths",
-  "test-design": "tests",
-  a11y: "ui",
-  "pr-size": undefined,
-} as const satisfies Readonly<Record<string, string | undefined>>;
-
-const successor = (name: string): string | undefined => Object.entries(RENAMED_PERSONAS).find(([old]) => old === name)?.[1];
-
-/** `exclude` with retired names resolved: a merged persona is left out only when every name merged into it is. */
-function currentExcludes(exclude: readonly string[], known: ReadonlyMap<string, unknown>): string[] {
-  const merged = [...new Set(Object.values(RENAMED_PERSONAS).flatMap((s): string[] => (s === undefined ? [] : [s])))];
-  const whole = merged.filter((s) => Object.entries(RENAMED_PERSONAS).every(([old, next]) => next !== s || exclude.includes(old)));
-
-  return [...new Set([...exclude.filter((n) => known.has(n) || !(n in RENAMED_PERSONAS)), ...whole])];
-}
-
-/** `names` with each retired built-in name swapped for its successor, deduplicated; a name `known` still answers to stays. */
-function currentNames(names: readonly string[], known: ReadonlyMap<string, unknown>): string[] {
-  return [...new Set(names.flatMap((n) => (known.has(n) || !(n in RENAMED_PERSONAS) ? [n] : [successor(n)].filter((r): r is string => r !== undefined))))];
-}
-
 interface ParsedPersona {
   file: PersonaFile;
   guard: PersonaGuard;
@@ -97,10 +64,8 @@ interface ParsedPersona {
 const parsePersonas = (files: readonly PersonaFile[]): ParsedPersona[] =>
   files.map((p) => {
     const { guard, errors } = parseGuard(p.front);
-    // an addendum written for a persona that was merged into another adds to the one it went into
-    const base = guard.extends === undefined || successor(guard.extends) === undefined ? guard.extends : successor(guard.extends);
 
-    return { file: p, guard: base === undefined ? guard : { ...guard, extends: base }, addendum: p.front.has("extends"), errors };
+    return { file: p, guard, addendum: p.front.has("extends"), errors };
   });
 
 /** Why each addendum that cannot apply is left out, then the excluded names that are addenda. */
@@ -149,9 +114,9 @@ export function selectPanel(config: PanelConfig, builtIn: readonly PersonaFile[]
   const parsed = parsePersonas([...builtIn, ...local]);
   // a local persona with a built-in's name replaces it
   const known = new Map<string, ParsedPersona>(parsed.flatMap((p): [string, ParsedPersona][] => (p.addendum ? [] : [[p.file.name, p]])));
-  const exclude = currentExcludes(config.exclude, known);
+  const exclude = config.exclude;
   const addenda = parsed.filter((p) => p.addendum && !exclude.includes(p.file.name));
-  const names = config.personas ? currentNames(config.personas, known) : [...known.keys()].toSorted();
+  const names = config.personas ?? [...known.keys()].toSorted();
   const unknown = names.filter((n) => !known.has(n) && n !== "code-review" && n !== CODERABBIT);
 
   if (unknown.length > 0) {
