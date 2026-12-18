@@ -41,12 +41,14 @@ export interface StateProgress {
   bar: { glyph: string; color: string }[];
 }
 
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion -- validating a JSON payload field by field; the casts are guarded by the includes check */
 const isProgress = (value: unknown): value is StateProgress =>
   isJsonObject(value) &&
   Array.isArray(value.cells) && value.cells.length === STAGES.length && value.cells.every((cell) => typeof cell === "string") &&
   typeof value.current === "string" && STAGES.includes(value.current as Stage) &&
   typeof value.mergeable === "boolean" && typeof value.closed === "boolean" && typeof value.text === "string" &&
   Array.isArray(value.bar) && value.bar.every((cell) => isJsonObject(cell) && typeof cell.glyph === "string" && typeof cell.color === "string");
+/* oxlint-enable anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion */
 
 /** The progress a card carries, as the sidebar's `Progress`; none when the server sent none. */
 export function progressOfCard(card: Pick<StateCard, "progress">): Progress | undefined {
@@ -57,6 +59,7 @@ export function progressOfCard(card: Pick<StateCard, "progress">): Progress | un
   const cells = Object.fromEntries(STAGES.map((stage, index) => [stage, sent.cells[index]])) as Record<Stage, Cell>;
   const bar: BarCell[] = sent.bar.map((cell) => ({ glyph: cell.glyph, color: colorOf(cell) }));
 
+  // SAFETY: `isProgress` checked `current` is one of `STAGES`
   return { cells, current: sent.current as Stage, mergeable: sent.mergeable, closed: sent.closed, text: sent.text, bar };
 }
 
