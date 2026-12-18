@@ -13,7 +13,7 @@ use crate::gh::{gh_writes, invalidate_path};
 use crate::history::{
     MAX_FILE_BYTES, append_trim, claude_record, enrich, is_not_found_error, store_file,
 };
-use crate::lsp_diagnostics::{NoHost, diagnostics_advice, judge_check};
+use crate::lsp_diagnostics::{DaemonHost, diagnostics_advice, is_code_edit, judge_check};
 use crate::lsp_nudge::lsp_advice;
 use crate::lsp_rules::{Tuning, opted_in};
 use crate::missing_path::{RealFs, missing_read, scope_for};
@@ -60,6 +60,8 @@ pub struct Ports<'a> {
     pub spawn_refresh: &'a dyn Fn(&str),
     /// The pids of the session's background shells.
     pub background: &'a dyn Fn() -> Vec<u32>,
+    /// `POST /lsp/diagnostics` to the server with this body and a limit of this many milliseconds past it; the answer's text on a 200.
+    pub diagnostics: &'a dyn Fn(&str, u64) -> Option<String>,
 }
 
 impl std::fmt::Debug for Ports<'_> {
@@ -242,7 +244,7 @@ fn unfinished_check(input: &Value) -> bool {
 
 /// The language-server rules' advice for a finished call: the nudges and the post-edit diagnostics. A finished `overbridge check`
 /// also judges the diagnostics shown before it.
-fn lsp_replies(call: &Hook<'_>) -> Option<String> {
+fn lsp_replies(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) -> Option<String> {
     let Hook {
         env,
         meta,
@@ -277,7 +279,13 @@ fn lsp_replies(call: &Hook<'_>) -> Option<String> {
             now,
             Tuning::default(),
         ),
-        diagnostics_advice(input, meta, ws, now, &NoHost),
+        is_code_edit(input)
+            .then(|| {
+                timer.run("lsp-diagnostics", || {
+                    diagnostics_advice(input, meta, ws, now, &DaemonHost(ports.diagnostics))
+                })
+            })
+            .flatten(),
     ]
     .into_iter()
     .flatten()
@@ -287,7 +295,7 @@ fn lsp_replies(call: &Hook<'_>) -> Option<String> {
 }
 
 /// Every piece of advice a call earns, in the order TypeScript gives it.
-fn advice(call: &Hook<'_>) -> Option<Reply> {
+fn advice(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) -> Option<Reply> {
     let Hook {
         env,
         meta,
@@ -336,7 +344,7 @@ fn advice(call: &Hook<'_>) -> Option<Reply> {
         });
     }
 
-    if let Some(text) = lsp_replies(call) {
+    if let Some(text) = lsp_replies(call, (timer, ports)) {
         reply = Some(Reply::append(reply, &text));
     }
 
@@ -646,7 +654,7 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Op
     timer.run("history", || history(&call));
     bookkeeping(&call, ports, timer);
 
-    let reply = advice(&call);
+    let reply = advice(&call, (timer, ports));
 
     state(&call, (timer, ports));
 

@@ -158,6 +158,7 @@ fn record(input: &Value) -> Result<(BTreeMap<String, String>, Value), Box<dyn Er
             notify_refresh: &notify,
             spawn_refresh: &spawn,
             background: &Vec::new,
+            diagnostics: &|_, _| None,
         },
         &mut Timer::start(),
     );
