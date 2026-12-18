@@ -694,6 +694,8 @@ fn every_route_has_a_golden_case() {
             "approve",
             // `prs triage` is replayed from tests/golden/prs-triage by tests/prs_triage.rs
             "triage",
+            // `lsp` has no TypeScript command: its queries are pinned by the unit tests in src/lsp.rs
+            "lsp",
             // `whip plan` has no TypeScript command: its verdicts are pinned by the unit tests in src/whip_plan.rs
             "whip",
             "plan",

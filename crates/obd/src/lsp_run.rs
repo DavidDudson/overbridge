@@ -309,7 +309,12 @@ impl LspHandle {
         if let Some(reason) = refusal(&found.ws, state) {
             return refuse(403, reason);
         }
-        let Some(entry) = self.section.server(&body.lang) else {
+        let entry = match (&body.lang, &body.file) {
+            (Some(lang), _) => self.section.server(lang),
+            (None, Some(file)) => self.section.server_for(file),
+            (None, None) => None,
+        };
+        let Some(entry) = entry else {
             return refuse(404, "no server is configured for that language");
         };
         let root = match (&body.root, &body.file) {
@@ -334,7 +339,7 @@ impl LspHandle {
 
         Ok(Key {
             root,
-            lang: body.lang.clone(),
+            lang: entry.lang.clone(),
         })
     }
 }
@@ -439,7 +444,7 @@ fn query(handle: &LspHandle, bytes: &[u8]) -> Reply {
             return Reply::json(status_code, &json!({"state": "refused", "error": words}));
         }
     };
-    let doc = match body.file.as_deref().map(|file| read_doc(file, &body.lang)) {
+    let doc = match body.file.as_deref().map(|file| read_doc(file, &key.lang)) {
         Some(Ok(doc)) => Some(doc),
         Some(Err(error)) => return Reply::json(404, &json!({"error": error.to_string()})),
         None => None,

@@ -28,6 +28,7 @@ mod explore_sync;
 mod gh;
 mod git;
 mod item;
+mod lsp;
 mod phase;
 mod pr_act;
 mod pr_checks;
@@ -103,6 +104,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["sync-main"],
     &["view"],
     &["whip", "plan"],
+    &["lsp"],
 ];
 
 /// How a command ended.
@@ -225,6 +227,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["sync-main", rest @ ..] => sync_main::run(env, rest, io),
         ["view", rest @ ..] => view::run(env, rest, io),
         ["whip", "plan", rest @ ..] => whip_plan::run(env, server, rest, io),
+        ["lsp", rest @ ..] => lsp::run(env, server, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
         ["prereqs", ..] => match skill::Host::from_process() {
@@ -276,6 +279,7 @@ mod tests {
                 "view",
                 "whip",
                 "item",
+                "lsp",
                 "ship",
                 "ci",
                 "review",
