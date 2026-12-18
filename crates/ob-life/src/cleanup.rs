@@ -44,7 +44,7 @@ fn is_orchestration(name: &str) -> bool {
 }
 
 /// A workspace name: a letter or digit, then letters, digits, \`.\`, \`_\` and \`-\` (`NAME_RE`).
-fn is_name(name: &str) -> bool {
+pub(crate) fn is_name(name: &str) -> bool {
     let mut letters = name.chars();
 
     letters
@@ -61,32 +61,8 @@ fn real(path: PathBuf) -> PathBuf {
     std::fs::canonicalize(&path).unwrap_or(path)
 }
 
-/// Paths of the worktrees registered in `repo`'s bare clone, from `git worktree list --porcelain`.
-fn registered_worktrees(root: &Path, repo: &str, limit: Duration) -> Vec<PathBuf> {
-    let bare = ob_git::bare_path(root, repo);
-
-    if !bare.exists() {
-        return Vec::new();
-    }
-    let mut command = std::process::Command::new("git");
-    command
-        .arg("-C")
-        .arg(&bare)
-        .args(["worktree", "list", "--porcelain"]);
-    let Ok(listed) = ob_spawn::capture(&mut command, limit) else {
-        return Vec::new();
-    };
-
-    listed
-        .stdout
-        .lines()
-        .filter_map(|line| line.strip_prefix("worktree "))
-        .map(PathBuf::from)
-        .collect()
-}
-
 /// The registered worktrees of every repo that sit inside `name`'s folder.
-fn worktrees_in(
+pub(crate) fn worktrees_in(
     root: &Path,
     specs: &[RepoSpec],
     name: &str,
@@ -97,7 +73,7 @@ fn worktrees_in(
     specs
         .iter()
         .flat_map(|spec| {
-            registered_worktrees(root, &spec.name, limit)
+            ob_git::registered_worktrees(root, &spec.name, limit)
                 .into_iter()
                 .map(real)
                 .filter(|path| path.starts_with(&dir) && *path != dir)
@@ -109,7 +85,7 @@ fn worktrees_in(
 
 /// Whether `name` is a folder under the root that state does not list and that was a workspace: it holds a registered
 /// worktree or a generated `.claude` or `.agents` folder. Any other folder under the root is not overbridge's.
-fn is_orphan(
+pub(crate) fn is_orphan(
     root: &Path,
     specs: &[RepoSpec],
     name: &str,
@@ -206,7 +182,7 @@ fn targets(
 }
 
 /// Entries of a workspace folder that are neither one of `worktrees` (folder names) nor generated.
-fn stray_files(dir: &Path, worktrees: &[String]) -> Vec<String> {
+pub(crate) fn stray_files(dir: &Path, worktrees: &[String]) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };

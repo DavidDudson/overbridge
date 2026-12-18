@@ -50,3 +50,9 @@ life:
     max-rounds: 6
     # PRs searched per work item.
     pr-search-limit: 30
+  # `overbridge rm`: how long it lets git run and how long a process it stops gets to exit.
+  remove:
+    # How long one git call (a worktree list, remove or prune) may run before it is killed.
+    git-timeout: "15m"
+    # How long a process of the workspace gets to exit on SIGTERM before it is killed.
+    term-grace: "3s"

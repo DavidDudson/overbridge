@@ -106,6 +106,76 @@ fn scaffold_files(root: &std::path::Path) -> Res<String> {
         .collect()
 }
 
+/// Every path under `dir` as `find` prints it from `root`, apart from the bare clones, the cache and lock files.
+fn listing(root: &std::path::Path, dir: &std::path::Path, found: &mut Vec<String>) -> Res<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        let name = path
+            .file_name()
+            .map(|base| base.to_string_lossy().into_owned());
+        let shown = format!("./{}", path.strip_prefix(root)?.display());
+
+        if matches!(name.as_deref(), Some(".bare" | "cache" | "state.lock")) && dir == root
+            || name.as_deref() == Some("state.lock")
+        {
+            continue;
+        }
+        found.push(shown);
+
+        if path.is_dir() && !path.is_symlink() {
+            listing(root, &path, found)?;
+        }
+    }
+
+    Ok(())
+}
+
+/// What the `rm` cases keep after the state, as `record.sh` lists it: the files left, the trust files and the worktrees the clones register.
+fn left_on_disk(root: &std::path::Path) -> Res<String> {
+    let mut found = vec![".".to_owned()];
+    listing(root, root, &mut found)?;
+    found.sort();
+    let mut parts = vec![
+        format!("--- files\n{}\n", found.join("\n")),
+        trust_files(root),
+    ];
+
+    for repo in ["app", "lib"] {
+        let bare = root.join(".bare").join(format!("{repo}.git"));
+
+        if !bare.is_dir() {
+            continue;
+        }
+        let listed = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&bare)
+            .args(["worktree", "list", "--porcelain"])
+            .output()?;
+        let mut trees: Vec<String> = String::from_utf8(listed.stdout)?
+            .lines()
+            .filter(|line| line.starts_with("worktree "))
+            .map(str::to_owned)
+            .collect();
+        trees.sort();
+        parts.push(format!("--- worktrees {repo}\n{}\n", trees.join("\n")));
+    }
+
+    Ok(parts.concat())
+}
+
+/// What a case keeps besides the state: the scaffold of the `add` and `new` cases, what the `rm` cases leave.
+fn kept_files(name: &str, root: &std::path::Path) -> Res<String> {
+    if name.starts_with("rm") {
+        left_on_disk(root)
+    } else if name.starts_with("new") {
+        Ok(format!("{}{}", scaffold_files(root)?, trust_files(root)))
+    } else if name.starts_with("add") {
+        scaffold_files(root)
+    } else {
+        Ok(String::new())
+    }
+}
+
 /// Words as a shell reads them for these cases: plain words and single-quoted ones.
 fn words(line: &str) -> Vec<String> {
     let (mut found, mut current, mut quoted, mut any) = (Vec::new(), String::new(), false, false);
@@ -167,17 +237,19 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         let root = world.root.to_str().ok_or("root is not UTF-8")?;
         let package = package_dir().canonicalize()?;
         let package = package.to_str().ok_or("package is not UTF-8")?;
-        let is_new = name.starts_with("new");
-        let is_add = name.starts_with("add") || is_new;
-        let is_checkout = name.starts_with("checkout");
-        let is_cleanup = name.starts_with("cleanup");
+        let wants_home = ["add", "new", "checkout", "rm"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix));
+        let wants_path = ["checkout", "cleanup", "rm"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix));
         let home = format!("{root}/home");
         let cache = format!("{root}/cache");
         let agy_settings = format!("{root}/agy-settings.json");
         let path = format!("{root}/bin:{}", std::env::var("PATH").unwrap_or_default());
         let mut extra: Vec<(&str, &str)> = Vec::new();
 
-        if is_add || is_checkout {
+        if wants_home {
             extra.extend([
                 ("HOME", home.as_str()),
                 ("XDG_CACHE_HOME", cache.as_str()),
@@ -187,7 +259,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
             ]);
         }
 
-        if is_checkout || is_cleanup {
+        if wants_path {
             extra.push(("PATH", path.as_str()));
         }
         let got = drive(
@@ -198,17 +270,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
             &extra,
         )?;
         let state = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
-        let files = if is_add {
-            let scaffold = scaffold_files(&world.root)?;
-
-            if is_new {
-                format!("{scaffold}{}", trust_files(&world.root))
-            } else {
-                scaffold
-            }
-        } else {
-            String::new()
-        };
+        let files = kept_files(name, &world.root)?;
         let text = redact(
             &format!(
                 "exit {}\n{}\n{}--- state\n{state}{files}",

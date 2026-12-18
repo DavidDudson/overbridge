@@ -39,6 +39,20 @@ grep -v '^#' "$here/cases.txt" | while IFS='|' read -r name bound args; do
         cat "$root/$file"
       done ;;
     esac
+    # the rm cases keep what is left on disk, the trust files and the worktrees the bare clones still register
+    case "$name" in rm*)
+      echo "--- files"
+      (cd "$root" && find . -path ./.bare -prune -o -path ./cache -prune -o -name state.lock -prune -o -print | LC_ALL=C sort)
+      for file in claude-config/.claude.json agy-settings.json; do
+        if [ -f "$root/$file" ]; then echo "--- file $file"; cat "$root/$file"; fi
+      done
+      for repo in app lib; do
+        if [ -d "$root/.bare/$repo.git" ]; then
+          echo "--- worktrees $repo"
+          git -C "$root/.bare/$repo.git" worktree list --porcelain | { grep '^worktree ' || true; } | LC_ALL=C sort
+        fi
+      done ;;
+    esac
     # the new cases also keep the trust files, after the scaffold
     case "$name" in new*)
       for file in claude-config/.claude.json agy-settings.json; do
