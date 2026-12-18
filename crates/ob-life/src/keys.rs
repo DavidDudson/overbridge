@@ -1,8 +1,7 @@
 //! `keys`: the shared list-key table, the leader chord and the root config's `bindings`.
 //!
-//! The table and the panes' own keys are data copied from `src/keys.ts`, `src/sidebar-keys.ts` and `src/pr-stage.ts` (the panes stay
-//! in Bun); `tests/fixtures/key-owners.json` is generated from those modules and `test/key-owners.test.ts` and the tests
-//! below pin both sides to it, so a key one side adds without the other fails a test.
+//! The key tables are copied from `src/keys.ts`, `src/sidebar-keys.ts` and `src/pr-stage.ts`; `tests/fixtures/key-owners.json` pins
+//! them to the TypeScript side (`test/key-owners.test.ts`).
 
 use std::path::Path;
 
@@ -365,6 +364,7 @@ mod tests {
         assert_eq!(pad_end("ab", 4), "ab  ");
         assert_eq!(pad_end("note", 2), "note");
         assert_eq!(pad_end("é", 3), "é  ");
+        assert_eq!(pad_end("😀", 4), "😀  ");
     }
 
     #[test]

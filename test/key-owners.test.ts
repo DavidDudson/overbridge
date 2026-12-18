@@ -3,12 +3,8 @@ import { readFileSync } from "node:fs";
 import { keyOwner } from "../src/bindings";
 import { allBindings, PRESS_KEYS } from "../src/keys";
 
-/**
- * `overbridge keys` runs in Rust (`crates/ob-life/src/keys.rs`), which holds its own copy of the shared key table and of what
- * each pane already uses. The fixture is what these modules gave when it was written and the Rust tests pin their copy to it,
- * so a key added here without the fixture (and the Rust tables) fails this test; regenerate it from the modules, then update
- * `keys.rs` until `cargo test -p ob-life` passes.
- */
+// Pinned to the Rust copy in crates/ob-life/src/keys.rs through key-owners.json: regenerate the fixture when a key changes.
+
 interface Fixture {
   table: Array<[string, string[]]>;
   press: string[];
@@ -33,6 +29,6 @@ test("each pane's own keys are the ones the Rust command marks as taken", () => 
       if (owner !== undefined) owned[key] = owner;
     }
 
-    expect(owned).toEqual(FIXTURE.owners[pane] ?? {});
+    expect(JSON.stringify(owned)).toBe(JSON.stringify(FIXTURE.owners[pane]));
   }
 });
