@@ -106,11 +106,11 @@ fn the_panel_is_killed_before_a_build_tree_is_stopped() {
     let build = node(
         20,
         "overbridge check x -- cargo build",
-        300.0,
-        4_000_000,
-        vec![],
+        0.0,
+        0,
+        vec![node(21, "cargo build", 300.0, 4_000_000, vec![])],
     );
-    let groups = [group(vec![node(10, PANEL, 1.0, 50_000, vec![]), build])];
+    let groups = [group(vec![node(10, PANEL, 1.0, 2_000_000, vec![]), build])];
     // the first rung is renice; a state that already reniced ws1 leaves stopping or killing
     let reniced = PressureState {
         deprioritised: vec!["ws1".to_owned()],
@@ -122,6 +122,50 @@ fn the_panel_is_killed_before_a_build_tree_is_stopped() {
         .filter_map(|action| action.victim().map(|victim| (action.name(), victim.pid)))
         .collect();
     assert_eq!(picked, [("kill", 10)]);
+}
+
+#[test]
+fn a_tiny_panel_does_not_take_the_rung_from_a_build_tree() {
+    let build = node(
+        20,
+        "overbridge check x -- cargo build",
+        0.0,
+        0,
+        vec![node(21, "cargo build", 300.0, 4_000_000, vec![])],
+    );
+    let groups = [group(vec![node(10, PANEL, 1.0, 50_000, vec![]), build])];
+    let reniced = PressureState {
+        deprioritised: vec!["ws1".to_owned()],
+        ..PressureState::default()
+    };
+    let picked: Vec<(&str, u32)> = first_action(&groups, &reniced)
+        .iter()
+        .filter_map(|action| action.victim().map(|victim| (action.name(), victim.pid)))
+        .collect();
+    assert_eq!(picked, [("sleep", 21)]);
+}
+
+#[test]
+fn a_command_that_only_quotes_the_flag_is_not_a_panel() {
+    let quoting = node(
+        30,
+        "sh -c rg -- --class=overbridge-browser-ws1",
+        1.0,
+        50_000,
+        vec![],
+    );
+    let victims = pressure::victims_of(
+        &group(vec![quoting]),
+        Machine {
+            cores: 4,
+            mem_kb: 16_000_000.0,
+        },
+        0.0,
+    );
+    assert_eq!(
+        victims.iter().any(|item| item.kind == VictimKind::Browser),
+        false
+    );
 }
 
 #[test]

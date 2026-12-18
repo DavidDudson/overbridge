@@ -224,8 +224,13 @@ fn is_bench(label: &str) -> bool {
 /// The window class every browser panel is started with (`overbridge-browser-<workspace>` of `ob_browser::launch::window_class`).
 const BROWSER_CLASS_FLAG: &str = "--class=overbridge-browser-";
 
+/// The flag as an argument of its own, on a program that is not a shell or an agent that merely quotes it.
 fn is_browser_panel(label: &str) -> bool {
-    label.contains(BROWSER_CLASS_FLAG)
+    let mut words = label.split(' ');
+    let program = words.next().unwrap_or("");
+    !is_generic(program)
+        && !SHELLS.contains(&program)
+        && words.any(|word| word.starts_with(BROWSER_CLASS_FLAG))
 }
 
 fn is_generic(label: &str) -> bool {
@@ -716,7 +721,7 @@ fn awake_victims(victims: &[Victim], asleep_pids: &HashSet<u32>) -> Vec<Victim> 
         .collect()
 }
 
-/// A browser is restartable: it is killed before any workspace is paused or any tree stopped, and is never stopped.
+/// A browser of a meaningful size is restartable: it is killed before any workspace is paused or any tree stopped, and is never stopped.
 fn kill_browser(
     index: &Input<'_>,
     running: &[Victim],
@@ -724,9 +729,13 @@ fn kill_browser(
     state: &mut PressureState,
     actions: &mut Vec<Action>,
 ) -> bool {
+    let min_share = index.candidates.config.min_share;
+    // a panel too small to matter is not worth a rung: it frees nothing and comes back
     let Some(victim) = rank_victims(running, &index.candidates, memory)
         .into_iter()
-        .find(|value| value.kind == VictimKind::Browser)
+        .find(|value| {
+            value.kind == VictimKind::Browser && value.cpu_share.max(value.mem_share) >= min_share
+        })
     else {
         return false;
     };
