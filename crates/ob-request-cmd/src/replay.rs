@@ -10,6 +10,8 @@ use serde_json::Value;
 
 use crate::cmd::route;
 use crate::reply::Facts;
+use crate::run::{ExecInput, RequestEnv, RunCtx};
+use crate::store::Finished;
 
 fn copy_tree(from: &Path, to: &Path) {
     fs::create_dir_all(to).expect("create the copy");
@@ -120,6 +122,22 @@ fn every_recorded_command_prints_what_typescript_printed() {
             .trim()
             .to_lowercase();
         let said_yes = |_: &str| answer == "y";
+        let no_env = |_: &str| None;
+        let no_real = |path: &str| path.to_owned();
+        let no_exec = |_: &ExecInput| -> Finished { panic!("a recorded command ran a program") };
+        let no_keys = |_: &str, _: &str, _: &RequestEnv| -> Vec<String> { Vec::new() };
+        let runner = RunCtx {
+            root: "/unused",
+            meta: dir.path(),
+            home: "/unused",
+            env: &no_env,
+            real: &no_real,
+            pass_env: &[],
+            output_bytes: 65_536,
+            grant_ms: 0,
+            exec: &no_exec,
+            config_keys: &no_keys,
+        };
         let confirm: &dyn Fn(&str) -> bool = &said_yes;
         let flag = |key: &str, otherwise: bool| case[key].as_bool().unwrap_or(otherwise);
         let facts = Facts {
@@ -131,6 +149,7 @@ fn every_recorded_command_prints_what_typescript_printed() {
             under_agent: flag("underAgent", false),
             admin: flag("admin", false),
             confirm: flag("interactive", false).then_some(confirm),
+            runner: &runner,
         };
         let reply = route(&words(&case["args"]), &facts)
             .unwrap_or_else(|| panic!("{name}: left to TypeScript"))

@@ -90,6 +90,27 @@ pub(crate) struct Finished {
     pub(crate) truncated: bool,
     pub(crate) output: String,
     pub(crate) ms: i64,
+    /// The signal that ended the command, when one did.
+    pub(crate) signal: Option<String>,
+}
+
+impl Finished {
+    /// The result as the request file keeps it.
+    pub(crate) fn to_json(&self) -> Value {
+        let mut out = json!({
+            "exit": self.exit,
+            "timedOut": self.timed_out,
+            "truncated": self.truncated,
+            "output": self.output,
+            "ms": self.ms,
+        });
+
+        if let (Some(signal), Some(map)) = (&self.signal, out.as_object_mut()) {
+            map.insert("signal".to_owned(), json!(signal));
+        }
+
+        out
+    }
 }
 
 /// A stored request whose every field checked out.
@@ -164,7 +185,7 @@ pub(crate) fn argv_key_of(argv: &[String]) -> String {
 }
 
 /// Covers what an approval authorises: the id, the argv, where it runs, for whom and for how long.
-fn digest_of(record: &Record) -> String {
+pub(crate) fn digest_of(record: &Record) -> String {
     let mut parts = vec![
         json!(record.id),
         json!(record.argv),
@@ -210,6 +231,7 @@ fn parse_finished(raw: &Map<String, Value>) -> Option<Finished> {
         truncated: raw.get("truncated")?.as_bool()?,
         output: text_field(raw, "output")?,
         ms: number_field(raw, "ms")?,
+        signal: text_field(raw, "signal"),
     })
 }
 
@@ -459,6 +481,31 @@ pub(crate) fn locked<Out>(
     Ok(out)
 }
 
+/// Grant `ws` the same argv in the same folder for `grant_ms`, replacing an earlier grant for it.
+pub(crate) fn add_grant(
+    meta: &Path,
+    (ws, argv_key, cwd): (&str, &str, &str),
+    grant_ms: i64,
+    now: i64,
+) -> Result<(), StoreError> {
+    locked(meta, &SystemPace, || {
+        let mut grants: Vec<Grant> = list_grants(meta, now)
+            .into_iter()
+            .filter(|grant| !(grant.ws == ws && grant.argv_key == argv_key && grant.cwd == cwd))
+            .collect();
+
+        grants.push(Grant {
+            ws: ws.to_owned(),
+            argv_key: argv_key.to_owned(),
+            cwd: cwd.to_owned(),
+            at: now,
+            expires_at: now.saturating_add(grant_ms),
+        });
+
+        write_grants(meta, &grants)
+    })?
+}
+
 /// Drop every grant of `ws` (or only `argv_key`'s); returns how many went.
 pub(crate) fn revoke_grants(
     meta: &Path,
@@ -493,8 +540,8 @@ fn save_raw(meta: &Path, id: &str, raw: Map<String, Value>) -> Result<(), StoreE
 }
 
 /// Append one line to `audit.jsonl`. Best effort: the request's own file is the record.
-pub(crate) fn audit(meta: &Path, event: &str, record: &Record, now: i64) {
-    let line = json!({
+pub(crate) fn audit(meta: &Path, event: &str, record: &Record, now: i64, extra: &[(&str, Value)]) {
+    let mut line = json!({
         "at": now,
         "event": event,
         "id": record.id,
@@ -503,6 +550,12 @@ pub(crate) fn audit(meta: &Path, event: &str, record: &Record, now: i64) {
         "argvKey": argv_key_of(&record.argv),
         "tainted": record.tainted,
     });
+
+    if let Some(map) = line.as_object_mut() {
+        for (key, value) in extra {
+            map.insert((*key).to_owned(), value.clone());
+        }
+    }
 
     drop(ob_fs::append(
         &requests_dir(meta).join("audit.jsonl"),
@@ -534,7 +587,7 @@ pub(crate) fn transition(
         if current.status == Status::Pending && current.status_at(now) == Status::Expired {
             raw.insert("status".to_owned(), json!(Status::Expired.name()));
             save_raw(meta, id, raw)?;
-            audit(meta, "expired", &current, now);
+            audit(meta, "expired", &current, now, &[]);
 
             return Ok(None);
         }
