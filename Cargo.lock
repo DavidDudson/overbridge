@@ -2476,6 +2476,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-ws"
+version = "0.0.0"
+dependencies = [
+ "ob-config",
+ "ob-gh",
+ "ob-mux",
+ "ob-proto",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "obd"
 version = "0.0.0"
 dependencies = [

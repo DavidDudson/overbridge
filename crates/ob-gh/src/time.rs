@@ -51,7 +51,8 @@ pub(crate) fn date_text(ms: u64) -> String {
 }
 
 /// What JavaScript's `toISOString` prints for a time in milliseconds since the epoch.
-pub(crate) fn iso_text(ms: u64) -> String {
+#[must_use]
+pub fn iso_text(ms: u64) -> String {
     let day_ms = ms % 86_400_000;
     format!(
         "{}T{:02}:{:02}:{:02}.{:03}Z",
