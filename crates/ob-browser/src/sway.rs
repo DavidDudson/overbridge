@@ -10,22 +10,25 @@ enum Criterion {
     Class,
 }
 
+const SWAY_KEYS: &[Criterion] = &[Criterion::AppId, Criterion::Class];
+const I3_KEYS: &[Criterion] = &[Criterion::Class];
+
 /// sway or i3, through its `*-msg` program.
 #[derive(Debug)]
 pub struct Swaymsg<R> {
     runner: R,
     program: &'static str,
-    criterion: Criterion,
+    criteria: &'static [Criterion],
 }
 
 impl<R: Runner> Swaymsg<R> {
-    /// sway: `swaymsg`, windows matched by `app_id`.
+    /// sway: `swaymsg`, windows matched by `app_id`, then by `class` for a browser running under `XWayland`.
     #[must_use]
     pub const fn sway(runner: R) -> Self {
         Self {
             runner,
             program: "swaymsg",
-            criterion: Criterion::AppId,
+            criteria: SWAY_KEYS,
         }
     }
 
@@ -35,21 +38,40 @@ impl<R: Runner> Swaymsg<R> {
         Self {
             runner,
             program: "i3-msg",
-            criterion: Criterion::Class,
+            criteria: I3_KEYS,
         }
     }
 
     /// `[app_id="name"]`: the name is a regular expression in quotes, so a dot is escaped.
-    fn criteria(&self, class: &str) -> Result<String, CompositorError> {
+    fn criteria(class: &str, criterion: Criterion) -> Result<String, CompositorError> {
         if !plain(class) {
             return Err(CompositorError(format!("not a window class: {class}")));
         }
-        let key = match self.criterion {
+        let key = match criterion {
             Criterion::AppId => "app_id",
             Criterion::Class => "class",
         };
 
         Ok(format!("[{key}=\"^{}$\"]", class.replace('.', "\\.")))
+    }
+
+    /// Runs `line` with each criterion in turn and stops at the first the compositor accepts; no match is a refusal.
+    fn command(&mut self, class: &str, line: &str) -> Result<(), CompositorError> {
+        let mut last = CompositorError(format!("not a window class: {class}"));
+
+        for criterion in self.criteria {
+            let criteria = Self::criteria(class, *criterion)?;
+
+            match self
+                .runner
+                .run(self.program, &[format!("{criteria} {line}")])
+            {
+                Ok(()) => return Ok(()),
+                Err(error) => last = error,
+            }
+        }
+
+        Err(last)
     }
 
     /// A workspace name in quotes, so "2: code" works; a quote, backslash, `;`, `,` or control character could end the command.
@@ -62,29 +84,24 @@ impl<R: Runner> Swaymsg<R> {
             Ok(format!("\"{name}\""))
         }
     }
-
-    fn command(&mut self, line: String) -> Result<(), CompositorError> {
-        self.runner.run(self.program, &[line])
-    }
 }
 
 impl<R: Runner> Compositor for Swaymsg<R> {
     fn show(&mut self, class: &str, workspace: &str, rect: Rect) -> Result<(), CompositorError> {
-        let criteria = self.criteria(class)?;
-
         has_area(rect)?;
         let workspace = Self::workspace(workspace)?;
 
-        self.command(format!(
-            "{criteria} move to workspace {workspace}, floating enable, resize set {} px {} px, move absolute position {} px {} px",
-            rect.width, rect.height, rect.left, rect.top
-        ))
+        self.command(
+            class,
+            &format!(
+                "move to workspace {workspace}, floating enable, resize set {} px {} px, move absolute position {} px {} px",
+                rect.width, rect.height, rect.left, rect.top
+            ),
+        )
     }
 
     fn hide(&mut self, class: &str) -> Result<(), CompositorError> {
-        let criteria = self.criteria(class)?;
-
-        self.command(format!("{criteria} move scratchpad"))
+        self.command(class, "move scratchpad")
     }
 }
 
@@ -157,6 +174,44 @@ mod tests {
         assert_eq!(
             calls.borrow()[0].1,
             ["[app_id=\"^overbridge-browser-ws1$\"] move scratchpad"]
+        );
+    }
+
+    #[test]
+    fn sway_falls_back_to_class_for_an_xwayland_window() {
+        struct RefuseFirst(Calls);
+
+        impl Runner for RefuseFirst {
+            fn run(&mut self, program: &str, args: &[String]) -> Result<(), CompositorError> {
+                self.0
+                    .borrow_mut()
+                    .push((program.to_owned(), args.to_vec()));
+
+                let first = self.0.borrow().len() == 1;
+
+                first
+                    .then(|| CompositorError("No matching node".to_owned()))
+                    .map_or(Ok(()), Err)
+            }
+        }
+
+        let calls = Calls::default();
+        let mut compositor = Swaymsg::sway(RefuseFirst(Rc::clone(&calls)));
+
+        compositor.hide("ok").unwrap();
+
+        let seen: Vec<String> = calls
+            .borrow()
+            .iter()
+            .map(|call| call.1[0].clone())
+            .collect();
+
+        assert_eq!(
+            seen,
+            [
+                "[app_id=\"^ok$\"] move scratchpad",
+                "[class=\"^ok$\"] move scratchpad"
+            ]
         );
     }
 
