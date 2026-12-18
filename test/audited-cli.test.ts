@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HELD_ENV } from "../src/check-queue";
 import { registerRepo } from "./helpers/register-repo";
 
-/** The audited commands (`scratch-tree`, `pr reply|resolve`) through the real CLI, against a temp root and a local "remote". */
+/** The audited commands (`scratch-tree`) through the real CLI, against a temp root and a local "remote". */
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
 let tmp: string;
@@ -40,9 +40,7 @@ function sh(cmd: string[], cwd: string) {
   return p.stdout.toString().trim();
 }
 
-const tree = (ws: string) => join(root, ws, "app");
 const bare = () => join(root, ".bare", "app.git");
-const audits = (ws: string) => readFileSync(join(root, ".overbridge", "history", `${ws}.jsonl`), "utf8").split("\n").filter((l) => l.includes('"kind":"audit"')).map((l) => JSON.parse(l));
 
 beforeAll(() => {
   tmp = realpathSync(mkdtempSync(join(tmpdir(), "ws-audit-")));
@@ -92,30 +90,5 @@ describe("scratch-tree", () => {
     expect(existsSync(join(root, ".overbridge", "tmp", "u2"))).toBe(false);
     expect(sh(["git", "worktree", "list", "--porcelain"], bare())).not.toContain("/u2/");
     expect(sh(["git", "worktree", "list", "--porcelain"], bare())).toContain(keep);
-  });
-});
-
-describe("pr reply and resolve", () => {
-  test("refuse without a thread id, with a stray body on resolve, and from a review-less shell without a workspace", () => {
-    expect(ob(["pr", "reply"], "u1", tree("u1")).err).toContain("usage");
-    expect(ob(["pr", "resolve", "PRRT_abc12345", "--body", "x"], "u1", tree("u1")).err).toContain("usage");
-    expect(ob(["pr", "reply", "PRRT_abc12345", "--body", "x", "--body-file", "-"], "u1", tree("u1")).err).toContain("usage");
-    expect(ob(["pr", "resolve", "PRRT_abc12345"], "", tmp).code).toBe(1);
-  });
-
-  test("--body-file outside the workspace is refused and logged without reading it", () => {
-    const secret = join(tmp, "secret.txt");
-    writeFileSync(secret, "token");
-    const r = ob(["pr", "reply", "PRRT_abc12345", "--body-file", secret], "u1", tree("u1"));
-
-    expect(r.code).toBe(1);
-    expect(r.err).toContain("must be inside");
-  });
-
-  test("a malformed id is refused and logged without calling GitHub", () => {
-    const r = ob(["pr", "resolve", "not an id"], "u1", tree("u1"));
-
-    expect(r.err).toContain("thread id");
-    expect(audits("u1").at(-1)).toMatchObject({ action: "pr-resolve", ok: false });
   });
 });

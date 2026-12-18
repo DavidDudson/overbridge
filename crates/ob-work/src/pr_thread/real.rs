@@ -1,0 +1,93 @@
+//! The real process boundary of `pr reply|resolve`: `gh`, the workspace's claims and the PR's bundle.
+
+use std::collections::BTreeSet;
+
+use ob_cli::stack::{cover, read_stacks};
+use ob_cli::{Env, Git};
+use serde_json::Value;
+
+use super::Host;
+use super::facts::Held;
+use crate::Server;
+use crate::ci_logs::{GhOut, gh_run};
+use crate::gh::{claims, owner_repo};
+use crate::pr_context::{Answer, answer_for};
+use crate::pr_target::Refusal;
+
+pub(super) struct Real<'real> {
+    pub env: &'real Env,
+    pub git: &'real dyn Git,
+    pub server: &'real dyn Server,
+}
+
+fn repos_table(env: &Env) -> Option<toml::Table> {
+    let text = std::fs::read_to_string(env.root.join("repos.toml")).ok()?;
+
+    toml::from_str::<toml::Table>(&text)
+        .ok()?
+        .remove("repos")?
+        .try_into()
+        .ok()
+}
+
+/// GitHub `owner/name` of a registered repo, none when it is not registered or not on GitHub.
+fn registered_slug(env: &Env, name: &str) -> Option<String> {
+    let repos = repos_table(env)?;
+
+    owner_repo(repos.get(name)?.as_table()?.get("url")?.as_str()?)
+}
+
+/// Whether a registered repo is named `name`, so `pr <name>` is not the built-in subcommand.
+pub(crate) fn shadowed(env: &Env, name: &str) -> bool {
+    repos_table(env).is_some_and(|repos| repos.contains_key(name))
+}
+
+impl Host for Real<'_> {
+    fn gh(&self, args: &[&str]) -> GhOut {
+        gh_run(None, args)
+    }
+
+    fn held(&self, ws: &str) -> Result<Vec<Held>, Refusal> {
+        let mut held = Vec::new();
+
+        for (repo, branch, pr) in claims(self.env, ws).unwrap_or_default() {
+            let Some(slug) = registered_slug(self.env, &repo) else {
+                continue;
+            };
+            let bare = self.env.root.join(".bare").join(format!("{repo}.git"));
+            let stacks = read_stacks(&bare)
+                .ok_or_else(|| Refusal::new(format!("could not read the stacks of {repo}")))?;
+            let current = self.git.head(&self.env.root.join(ws).join(&repo));
+            let covered = cover(&stacks, &[branch.as_deref(), Some(current.as_str())], &[pr]);
+
+            held.push(Held {
+                slug,
+                prs: covered.prs,
+                branches: covered.branches.into_iter().collect::<BTreeSet<_>>(),
+            });
+        }
+
+        Ok(held)
+    }
+
+    fn is_review(&self, ws: &str) -> bool {
+        std::fs::read_to_string(self.env.meta().join("state.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .and_then(|state| state.get("workspaces")?.get(ws)?.get("review").cloned())
+            .is_some_and(|review| !review.is_null())
+    }
+
+    fn refresh(&self, slug: &str, pr: u64) -> String {
+        let said = |note: &str| format!("context of {slug}#{pr} {note}");
+
+        match answer_for(self.env, self.server, slug, pr, true) {
+            Answer::Bundle { stale, .. } if stale != Some(true) => said("refreshed"),
+            Answer::Bundle { note, .. } => said(&format!(
+                "not refreshed: {}",
+                note.unwrap_or_else(|| "stale".to_owned())
+            )),
+            Answer::Missing { reason } => said(&format!("not refreshed: {reason}")),
+        }
+    }
+}

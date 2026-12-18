@@ -1,0 +1,4 @@
+error: GitHub refused: HTTP 403: nope
+call ["api","graphql","-f","query=query($id:ID!){ viewer{ login } node(id:$id){ __typename ... on PullRequestReviewThread{ id isResolved\n  pullRequest{ number headRefName isCrossRepository repository{ nameWithOwner } }\n  comments(first:100){ totalCount nodes{ body author{ login __typename } } } } } }","-f","id=PRRT_abc12345"]
+call ["api","graphql","-f","query=mutation($id:ID!){ resolveReviewThread(input:{threadId:$id}){ thread{ isResolved } } }","-f","id=PRRT_abc12345"]
+record o/app#7 PRRT_abc12345 ok=false detail=GitHub refused: HTTP 403: nope

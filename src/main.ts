@@ -756,57 +756,7 @@ async function runCheckout({ rest, ws }: Ctx): Promise<number> {
   return 0;
 }
 
-const PR_THREAD_USAGE = "usage: overbridge pr reply <thread-id> (--body <text> | --body-file <file|->)\n       overbridge pr resolve <thread-id>";
-
-function threadUsageOk(positionals: string[], values: { body?: string; "body-file"?: string }, reply: boolean): boolean {
-  if (positionals.length !== 1) return false;
-
-  if (!reply && (values.body !== undefined || values["body-file"] !== undefined)) return false;
-
-  return values.body === undefined || values["body-file"] === undefined;
-}
-
-async function prThreadText(body: string | undefined, path: string | undefined): Promise<string | undefined> {
-  if (body !== undefined) return body;
-
-  if (path === undefined) return undefined;
-
-  return path === "-" ? await Bun.stdin.text() : await Bun.file(path).text();
-}
-
-async function prThreadSub(rest: string[]): Promise<number> {
-  const { values, positionals } = opts(rest.slice(1), { body: { type: "string" }, "body-file": { type: "string" } });
-  const reply = rest[0] === "reply";
-
-  if (!threadUsageOk(positionals, values, reply)) throw new OverbridgeError(PR_THREAD_USAGE);
-
-  const { ThreadOp, threadAction, bodyFileRefusal, defaultThreadDeps } = await import("./pr-thread");
-  const { auditedWs } = await import("./audit");
-  const who = auditedWs(() => cmd.requireWs());
-  const path = values["body-file"];
-  const refused = path === undefined || path === "-" ? undefined : bodyFileRefusal(who, path);
-
-  if (refused) throw new OverbridgeError(refused);
-  const text = await prThreadText(values.body, path);
-  const { refreshAfterThread } = await import("./pr-context-cmd");
-  let touched: { slug: string; pr: number } | undefined;
-  const done = threadAction(who, reply ? ThreadOp.Reply : ThreadOp.Resolve, positionals[0]!, text, { ...defaultThreadDeps(), touched: (slug, pr) => (touched = { slug, pr }) });
-  console.log(done);
-
-  // the thread changed: read the PR's bundle again now, so the next `pr context` answers with no GitHub call
-  if (touched) console.log(await refreshAfterThread(touched.slug, touched.pr));
-
-  return 0;
-}
-
-/** True when no registered repo is named `name`, so `pr <name>` is the built-in subcommand. */
-async function prUnshadowed(name: string): Promise<boolean> {
-  return !(await import("./config")).loadRepos()[name];
-}
-
 async function runPr({ rest, ws }: Ctx): Promise<number> {
-  if ((rest[0] === "reply" || rest[0] === "resolve") && (await prUnshadowed(rest[0]))) return prThreadSub(rest);
-
   const { values, positionals } = opts(rest, ws);
   cmd.recordPr(positionals[0], values.ws);
 
