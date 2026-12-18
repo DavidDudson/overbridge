@@ -348,35 +348,47 @@ const SNAPSHOT = /\.(?:toMatchSnapshot|toThrowErrorMatchingSnapshot)\(|\binsta::
 const INLINE_SNAPSHOT = /\.toMatchInlineSnapshot\(|\bassert_(?:\w+_)?inline_snapshot!/;
 const MOCK = /\b(?:vi|jest)\.(?:mock|doMock|fn|spyOn)\b|\.mock(?:Implementation|ReturnValue|ResolvedValue|RejectedValue)(?:Once)?\(|#\[automock\]|\bmock!\s*\{/;
 
-/** Added lines of a file, counted. */
 const addedCount = (f: FileDiff) => addedLines(f).length;
+
+/** Added lines with strings and comments blanked, so a snapshot or mock named in a comment or a string is not counted. */
+function codeAdded(f: FileDiff): { no: number; text: string }[] {
+  const added = addedLines(f);
+  const masked = mask(added.map((l) => l.text).join("\n")).split("\n");
+
+  return added.map((l, i) => ({ no: l.no, text: masked[i] ?? "" }));
+}
+
+const ASSERT_RUST = /\b(?:debug_)?assert(?:_\w+)?!|\bmatches!/g;
+
+const assertCount = (lines: readonly { text: string }[], helpers: readonly string[]) => lines.reduce((n, l) => n + countAssertions(l.text, helpers) + [...l.text.matchAll(ASSERT_RUST)].length, 0);
 
 /** Tests that compare against a stored blob: they pass by construction and break on any change, so they pin the implementation. */
 function snapshots(file: FileDiff): Finding[] {
-  const added = addedLines(file);
-  const hard = added.find((l) => SNAPSHOT.test(l.text));
+  const added = codeAdded(file);
+  const stored = added.find((l) => SNAPSHOT.test(l.text));
   const inline = added.find((l) => INLINE_SNAPSHOT.test(l.text));
   const out: Finding[] = [];
 
   if (file.status === "added" && file.path.endsWith(".snap")) out.push({ rule: AssertionRule.Snapshot, severity: Severity.Fail, file: file.path, message: "new snapshot file: assert the observable values with literals instead" });
 
-  if (hard) out.push({ rule: AssertionRule.Snapshot, severity: Severity.Fail, file: file.path, line: hard.no, message: "a snapshot assertion was added: assert the observable values with literals instead" });
+  if (stored) out.push({ rule: AssertionRule.Snapshot, severity: Severity.Fail, file: file.path, line: stored.no, message: "a snapshot assertion was added: assert the observable values with literals instead" });
 
   if (inline) out.push({ rule: AssertionRule.Snapshot, severity: Severity.Warn, file: file.path, line: inline.no, message: "an inline snapshot was added: keep it small (under 10 lines) or assert literals" });
 
   return out;
 }
 
-/** More than this many added mock lines in a file, and more of them than assertions, means the test checks the mocks, not the code. */
+/** A file that adds this many mock lines or more, and more mocks than assertions, checks the mocks, not the code. */
 const MOCK_FLOOR = 8;
 
-function mockHeavy(file: FileDiff): Finding[] {
-  const added = addedLines(file);
+function mockHeavy(file: FileDiff, helpers: readonly string[]): Finding[] {
+  const added = codeAdded(file);
   const mocks = added.filter((l) => MOCK.test(l.text));
+  const asserts = assertCount(added, helpers);
 
-  if (mocks.length < MOCK_FLOOR || mocks.length <= count(added, ANY_ASSERT)) return [];
+  if (mocks.length < MOCK_FLOOR || mocks.length <= asserts) return [];
 
-  return [{ rule: AssertionRule.MockHeavy, severity: Severity.Warn, file: file.path, line: mocks[0]!.no, message: `${mocks.length} mock lines against ${count(added, ANY_ASSERT)} assertions added: inject a fake, or test one layer up` }];
+  return [{ rule: AssertionRule.MockHeavy, severity: Severity.Warn, file: file.path, line: mocks[0]!.no, message: `${mocks.length} mock lines against ${asserts} assertions added: inject a fake, or test one layer up` }];
 }
 
 /** A branch's added test lines above this, and above twice its added source lines, is a test-heavy diff. */
@@ -414,7 +426,7 @@ export function findAssertionProblems(files: readonly FileDiff[], opts: GateOpti
 
     if (f.status !== "deleted" && isTestFile(f.path)) out.push(...noAssertions(f, opts), ...weakened(f));
 
-    if (f.status !== "deleted" && (isTestFile(f.path) || isTestCode(f.path) || f.path.endsWith(".snap"))) out.push(...snapshots(f), ...mockHeavy(f));
+    if (f.status !== "deleted" && (isTestFile(f.path) || isTestCode(f.path) || f.path.endsWith(".snap"))) out.push(...snapshots(f), ...mockHeavy(f, opts.helpers ?? []));
   }
 
   out.push(...testHeavy(files));

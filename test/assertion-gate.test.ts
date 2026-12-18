@@ -167,6 +167,18 @@ describe("test budget", () => {
     expect(f.map((x) => x.severity)).toEqual([severity]);
   });
 
+  test("a new .snap file fails", () => {
+    const f = findAssertionProblems([addedFile("test/__snapshots__/a.test.ts.snap", "exports[`x`] = `1`;\n")], { read: () => "" }).filter((x) => x.rule === AssertionRule.Snapshot);
+
+    expect(f.map((x) => x.severity)).toEqual([Severity.Fail]);
+  });
+
+  test("a snapshot named in a comment or string is not one", () => {
+    const added = ["  // was toMatchSnapshot() before", '  const note = "x.toMatchSnapshot(";'];
+
+    expect(gate(files(["test/a.test.ts", added])).filter((x) => x.rule === AssertionRule.Snapshot)).toEqual([]);
+  });
+
   test("a snapshot call in source code is not a test finding", () => {
     expect(gate(files(["src/a.ts", ["  return toMatchSnapshot(x);"]])).filter((x) => x.rule === AssertionRule.Snapshot)).toEqual([]);
   });
@@ -197,6 +209,17 @@ describe("test budget", () => {
     const added = [...lines(mocks, "  vi.fn();"), ...lines(asserts, "  expect(1).toBe(1);")];
 
     expect(gate(files(["test/a.test.ts", added])).filter((x) => x.rule === AssertionRule.MockHeavy)).toHaveLength(warns);
+  });
+});
+
+describe("test budget, rust", () => {
+  test("rust assert macros count against mock lines", () => {
+    const mocks = Array.from({ length: 8 }, () => "    let m = MockThing::new(); #[automock]");
+    const asserts = Array.from({ length: 8 }, () => "    assert_eq!(a, b);");
+    const run = (added: string[]) => findAssertionProblems(parseDiff(diffOf("crates/x/tests/a.rs", added)), { read: () => "" }).filter((x) => x.rule === AssertionRule.MockHeavy);
+
+    expect(run(mocks)).toHaveLength(1);
+    expect(run([...mocks, ...asserts])).toEqual([]);
   });
 });
 
