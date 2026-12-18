@@ -87,26 +87,104 @@ fn selector(class: &str) -> Result<String, CompositorError> {
     }
 }
 
+/// How a Hyprland takes dispatches: Lua expressions from 0.55 on, the older text commands before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Syntax {
+    Lua,
+    Legacy,
+}
+
+/// One thing done to the browser's window; `window` is its `class:^(..)$` selector.
+enum Step {
+    Workspace(String),
+    Float,
+    Resize { width: u32, height: u32 },
+    Place { left: i32, top: i32 },
+    Raise,
+}
+
+impl Step {
+    fn render(&self, syntax: Syntax, window: &str) -> String {
+        match (syntax, self) {
+            (Syntax::Lua, Self::Workspace(target)) => format!(
+                "hl.dsp.window.move({{workspace='{target}',follow=false,window='{window}'}})"
+            ),
+            (Syntax::Lua, Self::Float) => {
+                format!("hl.dsp.window.float({{action='enable',window='{window}'}})")
+            }
+            (Syntax::Lua, Self::Resize { width, height }) => format!(
+                "hl.dsp.window.resize({{x={width},y={height},relative=false,window='{window}'}})"
+            ),
+            (Syntax::Lua, Self::Place { left, top }) => {
+                format!("hl.dsp.window.move({{x={left},y={top},relative=false,window='{window}'}})")
+            }
+            (Syntax::Lua, Self::Raise) => {
+                format!("hl.dsp.window.alter_zorder({{mode='top',window='{window}'}})")
+            }
+            (Syntax::Legacy, Self::Workspace(target)) => {
+                format!("movetoworkspacesilent {target},{window}")
+            }
+            (Syntax::Legacy, Self::Float) => format!("setfloating {window}"),
+            (Syntax::Legacy, Self::Resize { width, height }) => {
+                format!("resizewindowpixel exact {width} {height},{window}")
+            }
+            (Syntax::Legacy, Self::Place { left, top }) => {
+                format!("movewindowpixel exact {left} {top},{window}")
+            }
+            (Syntax::Legacy, Self::Raise) => format!("alterzorder top,{window}"),
+        }
+    }
+}
+
 /// Hyprland, driven with `hyprctl --batch`.
+///
+/// Hyprland 0.55 and later read each dispatch as a Lua expression and refuse the older text form, so a batch is tried as
+/// Lua first and as text when that fails; the one that worked is kept for the next call. Hyprland answers `ok` for a
+/// window that does not exist, so a refusal means the syntax, not a missing window.
 #[derive(Debug)]
 pub struct Hyprland<R> {
     runner: R,
+    syntax: Option<Syntax>,
 }
 
 impl<R: Runner> Hyprland<R> {
     #[must_use]
     pub const fn new(runner: R) -> Self {
-        Self { runner }
+        Self {
+            runner,
+            syntax: None,
+        }
     }
 
-    fn batch(&mut self, commands: &[String]) -> Result<(), CompositorError> {
-        let line = commands
-            .iter()
-            .map(|command| format!("dispatch {command}"))
-            .collect::<Vec<_>>()
-            .join(" ; ");
+    fn batch(&mut self, window: &str, steps: &[Step]) -> Result<(), CompositorError> {
+        let order = self
+            .syntax
+            .map_or_else(|| vec![Syntax::Lua, Syntax::Legacy], |known| vec![known]);
+        let mut refusals: Vec<String> = Vec::new();
 
-        self.runner.run("hyprctl", &["--batch".to_owned(), line])
+        for syntax in order {
+            let line = steps
+                .iter()
+                .map(|step| format!("dispatch {}", step.render(syntax, window)))
+                .collect::<Vec<_>>()
+                .join(" ; ");
+
+            match self.runner.run("hyprctl", &["--batch".to_owned(), line]) {
+                Ok(()) => {
+                    self.syntax = Some(syntax);
+
+                    return Ok(());
+                }
+                Err(CompositorError(message)) if !refusals.contains(&message) => {
+                    refusals.push(message);
+                }
+                Err(_) => {}
+            }
+        }
+
+        self.syntax = None;
+
+        Err(CompositorError(refusals.join("; ")))
     }
 }
 
@@ -122,22 +200,28 @@ impl<R: Runner> Compositor for Hyprland<R> {
             format!("name:{workspace}")
         };
 
-        self.batch(&[
-            format!("movetoworkspacesilent {target},{window}"),
-            format!("setfloating {window}"),
-            format!(
-                "resizewindowpixel exact {} {},{window}",
-                rect.width, rect.height
-            ),
-            format!("movewindowpixel exact {} {},{window}", rect.left, rect.top),
-            format!("alterzorder top,{window}"),
-        ])
+        self.batch(
+            &window,
+            &[
+                Step::Workspace(target),
+                Step::Float,
+                Step::Resize {
+                    width: rect.width,
+                    height: rect.height,
+                },
+                Step::Place {
+                    left: rect.left,
+                    top: rect.top,
+                },
+                Step::Raise,
+            ],
+        )
     }
 
     fn hide(&mut self, class: &str) -> Result<(), CompositorError> {
         let window = selector(class)?;
 
-        self.batch(&[format!("movetoworkspacesilent {HIDDEN_WORKSPACE},{window}")])
+        self.batch(&window, &[Step::Workspace(HIDDEN_WORKSPACE.to_owned())])
     }
 }
 
@@ -238,29 +322,91 @@ mod tests {
         height: 600,
     };
 
+    const LUA_SHOW: &str = "dispatch hl.dsp.window.move({workspace='3',follow=false,window='class:^(overbridge-browser-ws1)$'}) ; \
+         dispatch hl.dsp.window.float({action='enable',window='class:^(overbridge-browser-ws1)$'}) ; \
+         dispatch hl.dsp.window.resize({x=500,y=600,relative=false,window='class:^(overbridge-browser-ws1)$'}) ; \
+         dispatch hl.dsp.window.move({x=600,y=50,relative=false,window='class:^(overbridge-browser-ws1)$'}) ; \
+         dispatch hl.dsp.window.alter_zorder({mode='top',window='class:^(overbridge-browser-ws1)$'})";
+    const LEGACY_SHOW: &str = "dispatch movetoworkspacesilent 3,class:^(overbridge-browser-ws1)$ ; \
+         dispatch setfloating class:^(overbridge-browser-ws1)$ ; \
+         dispatch resizewindowpixel exact 500 600,class:^(overbridge-browser-ws1)$ ; \
+         dispatch movewindowpixel exact 600 50,class:^(overbridge-browser-ws1)$ ; \
+         dispatch alterzorder top,class:^(overbridge-browser-ws1)$";
+
+    /// A runner that refuses a batch holding `refuse`, as a Hyprland of the other syntax does.
+    struct Picky {
+        calls: Calls,
+        refuse: &'static str,
+    }
+
+    impl Runner for Picky {
+        fn run(&mut self, program: &str, args: &[String]) -> Result<(), CompositorError> {
+            self.calls
+                .borrow_mut()
+                .push((program.to_owned(), args.to_vec()));
+
+            if args[1].contains(self.refuse) {
+                Err(CompositorError("')' expected near 'class'".to_owned()))
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    fn lines(calls: &Calls) -> Vec<String> {
+        calls
+            .borrow()
+            .iter()
+            .map(|call| call.1[1].clone())
+            .collect()
+    }
+
     #[test]
-    fn show_floats_sizes_moves_and_raises_the_window_in_one_batch() {
+    fn show_floats_sizes_moves_and_raises_the_window_in_one_lua_batch() {
         let (mut compositor, calls) = hyprland(false);
 
         compositor
             .show("overbridge-browser-ws1", "3", RECT)
             .unwrap();
 
+        assert_eq!(lines(&calls), [LUA_SHOW]);
+    }
+
+    #[test]
+    fn an_older_hyprland_gets_the_text_commands_and_the_choice_is_kept() {
+        let calls = Calls::default();
+        let mut compositor = Hyprland::new(Picky {
+            calls: Rc::clone(&calls),
+            refuse: "hl.dsp",
+        });
+
+        compositor
+            .show("overbridge-browser-ws1", "3", RECT)
+            .unwrap();
+        compositor
+            .show("overbridge-browser-ws1", "3", RECT)
+            .unwrap();
+
+        assert_eq!(lines(&calls), [LUA_SHOW, LEGACY_SHOW, LEGACY_SHOW]);
+    }
+
+    #[test]
+    fn a_refusal_of_both_forms_is_reported_once() {
+        let calls = Calls::default();
+        let mut compositor = Hyprland::new(Picky {
+            calls: Rc::clone(&calls),
+            refuse: "dispatch",
+        });
+
+        let error = compositor
+            .show("overbridge-browser-ws1", "3", RECT)
+            .unwrap_err();
+
         assert_eq!(
-            calls.borrow().as_slice(),
-            [(
-                "hyprctl".to_owned(),
-                vec![
-                    "--batch".to_owned(),
-                    "dispatch movetoworkspacesilent 3,class:^(overbridge-browser-ws1)$ ; \
-                     dispatch setfloating class:^(overbridge-browser-ws1)$ ; \
-                     dispatch resizewindowpixel exact 500 600,class:^(overbridge-browser-ws1)$ ; \
-                     dispatch movewindowpixel exact 600 50,class:^(overbridge-browser-ws1)$ ; \
-                     dispatch alterzorder top,class:^(overbridge-browser-ws1)$"
-                        .to_owned()
-                ]
-            )]
+            error,
+            CompositorError("')' expected near 'class'".to_owned())
         );
+        assert_eq!(calls.borrow().len(), 2);
     }
 
     #[test]
@@ -270,9 +416,20 @@ mod tests {
         compositor.hide("overbridge-browser-a.b").unwrap();
 
         assert_eq!(
-            calls.borrow()[0].1[1],
-            "dispatch movetoworkspacesilent special:overbridge-browser,class:^(overbridge-browser-a\\.b)$"
+            lines(&calls),
+            [
+                "dispatch hl.dsp.window.move({workspace='special:overbridge-browser',follow=false,window='class:^(overbridge-browser-a\\.b)$'})"
+            ]
         );
+    }
+
+    #[test]
+    fn a_named_workspace_is_addressed_by_name() {
+        let (mut compositor, calls) = hyprland(false);
+
+        compositor.show("ok", "web", RECT).unwrap();
+
+        assert_eq!(lines(&calls)[0].contains("workspace='name:web'"), true);
     }
 
     #[rstest]
@@ -307,7 +464,7 @@ mod tests {
 
         assert_eq!(surface.failure(), None);
         assert_eq!(calls.borrow().len(), 2);
-        assert_eq!(calls.borrow()[0].1[1].contains("exact 500 600"), true);
+        assert_eq!(calls.borrow()[0].1[1].contains("x=500,y=600"), true);
 
         let (compositor, _calls) = hyprland(true);
         let mut failing = CompositorSurface::new(
