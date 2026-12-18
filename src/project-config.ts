@@ -1598,7 +1598,7 @@ export function parseConfig(text: string, file = CONFIG_FILE): ProjectConfig {
 const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
-export const ROOT_CONFIG_FILE = "config.yml";
+const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
 const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "tmux-conf", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours", "check-wake", "decorators", "bindings", "pty", "checkq", "life"];
 

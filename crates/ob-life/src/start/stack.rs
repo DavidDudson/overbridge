@@ -43,7 +43,7 @@ pub(super) struct Layers<'layers> {
 }
 
 /// The first of `words` that an earlier one repeats.
-fn repeated<Word: PartialEq>(words: &[Word]) -> Option<&Word> {
+pub(super) fn repeated<Word: PartialEq>(words: &[Word]) -> Option<&Word> {
     words
         .iter()
         .enumerate()

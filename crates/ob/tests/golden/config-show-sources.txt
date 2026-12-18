@@ -15,3 +15,10 @@ life.cleanup.immutable-max-age: 30d  # default
 life.cleanup.concurrency: 24  # default
 life.cleanup.max-rounds: 6  # default
 life.cleanup.pr-search-limit: 30  # default
+life.start-many.max-jobs: 4  # default
+life.start-many.wait: 2m  # default
+life.start-many.stagger: 10s  # default
+life.start-many.max-queue-waiting: 6  # default
+life.start-many.child-timeout: 10m  # default
+life.start-many.poll: 1s  # default
+life.start-many.remove-timeout: 15m  # default

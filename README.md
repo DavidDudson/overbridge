@@ -69,7 +69,7 @@ overbridge up                           # tmux session over the existing workspa
 overbridge start app 12                 # workspace gh-app-12 on the issue's branch, in a new tab running /loop-item (plan approval, then the work)
 overbridge start app ENG-123            # a Jira item: workspace ENG-123
 overbridge start app --task file-x --prompt 'file a ticket for X'   # no item yet: workspace file-x on branch task/file-x
-overbridge start app --many 12 13 14   # one workspace per item in parallel (--jobs n), capped by machine pressure, launches `--stagger-seconds` (10) apart and holds a launch while more than 6 checks wait in the check queue (at most `--wait-seconds`); one outcome table
+overbridge start app --many 12 13 14   # one workspace per item in parallel (--jobs n), capped by machine pressure, launches `--stagger-seconds` (10) apart and holds a launch while more than 6 checks wait in the check queue (at most `--wait-seconds`, 120); one outcome table. The defaults are the root `config.yml`'s `life: {start-many: {...}}` section (reference: `docs/config-sections-reference.md`): `max-jobs` (4), `wait` (2m), `stagger` (10s), `max-queue-waiting` (6), `child-timeout` (10m, one `start` child), `poll` (1s) and `remove-timeout` (15m)
 overbridge start app --stack 12 13 14   # items in dependency order, bottom first: workspace gh-app-12-stack (or --name <slug>)
                                         # holding a gh stack with one layer per item, claim and HEAD on layer 1
 overbridge start app 12                 # inside file-x once it filed #12: re-binds file-x to the item, no new workspace

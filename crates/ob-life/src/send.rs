@@ -75,6 +75,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
             "send: state.json holds a workspace record of a shape this command does not read",
         ),
         Failure::Message(text) => Failure::Message(text),
+        Failure::Reported => Failure::Reported,
     })
 }
 
