@@ -139,7 +139,11 @@ fn install_lsp(core: &std::sync::Arc<obd::handler::Core>, cfg: &Config) {
             return;
         }
     };
-    let handle = obd::lsp_run::LspHandle::new(section, obd::files::meta_dir(&cfg.root));
+    let handle = obd::lsp_run::LspHandle::new(
+        section,
+        cfg.root.clone(),
+        obd::files::meta_dir(&cfg.root),
+    );
     core.set_lsp(handle.clone());
     tokio::spawn(sweep_forever(handle));
 }

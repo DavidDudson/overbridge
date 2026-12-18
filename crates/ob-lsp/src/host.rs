@@ -376,6 +376,36 @@ impl<Sp: Spawner> Host<Sp> {
         rows
     }
 
+    /// The servers that run now.
+    #[must_use]
+    pub fn keys(&self) -> Vec<Key> {
+        self.running.keys().cloned().collect()
+    }
+
+    /// Tell a running server that files changed on disk behind its back (a branch switch, a shell edit). Documents it holds
+    /// open among them are closed so it reads them again. False when no server runs for `key`.
+    pub fn changed(&mut self, key: &Key, uris: &[String]) -> bool {
+        let Some(slot) = self.running.get_mut(key) else {
+            return false;
+        };
+        for uri in uris {
+            if slot.docs.remove(uri).is_some() {
+                drop(slot.server.tell(
+                    "textDocument/didClose",
+                    &json!({"textDocument": {"uri": uri}}),
+                ));
+            }
+        }
+        let changes: Vec<Value> = uris
+            .iter()
+            .map(|uri| json!({"uri": uri, "type": 2}))
+            .collect();
+
+        slot.server
+            .tell("workspace/didChangeWatchedFiles", &json!({"changes": changes}))
+            .is_ok()
+    }
+
     /// Whether any server runs, which keeps the daemon from exiting for being idle.
     #[must_use]
     pub fn busy(&self) -> bool {
@@ -775,6 +805,39 @@ mod tests {
         world.may_start.store(false, Ordering::SeqCst);
 
         assert!(matches!(ask(&mut pool, "/a", 2), Answer::Value { .. }));
+    }
+
+    #[test]
+    fn changed_files_close_their_open_documents_and_notify_the_server() {
+        let (mut pool, world) = host(3);
+        let found = Doc {
+            uri: "file:///a/lib.rs".into(),
+            language_id: "rust".into(),
+            text: "one".into(),
+        };
+        let request = Request {
+            key: &key("/a"),
+            doc: Some(&found),
+            method: "q",
+            params: &json!({}),
+        };
+        pool.query(&request, secs(1));
+
+        assert!(pool.changed(&key("/a"), &["file:///a/lib.rs".to_owned()]));
+        assert!(!pool.changed(&key("/nope"), &[]));
+        pool.query(&request, secs(2));
+
+        assert_eq!(
+            log(&world),
+            [
+                "textDocument/didOpen",
+                "q",
+                "textDocument/didClose",
+                "workspace/didChangeWatchedFiles",
+                "textDocument/didOpen",
+                "q"
+            ]
+        );
     }
 
     #[test]

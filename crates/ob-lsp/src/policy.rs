@@ -117,6 +117,38 @@ pub fn is_idle(last_used: Duration, now: Duration, timeout: Duration) -> bool {
     now.saturating_sub(last_used) >= timeout
 }
 
+/// One workspace's build folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Folder {
+    /// The workspace the folder belongs to.
+    pub ws: String,
+    /// What it holds.
+    pub bytes: u64,
+    /// How long since anything in it changed.
+    pub age: Duration,
+    /// Whether a server is using it now; such a folder is never chosen.
+    pub in_use: bool,
+}
+
+/// The folders to delete, quietest first, until the rest fit `budget`.
+#[must_use]
+pub fn over_budget(folders: &[Folder], budget: u64) -> Vec<String> {
+    let mut total: u64 = folders.iter().map(|folder| folder.bytes).sum();
+    let mut candidates: Vec<&Folder> = folders.iter().filter(|folder| !folder.in_use).collect();
+    candidates.sort_by_key(|folder| std::cmp::Reverse(folder.age));
+    let mut chosen = Vec::new();
+
+    for folder in candidates {
+        if total <= budget {
+            break;
+        }
+        total = total.saturating_sub(folder.bytes);
+        chosen.push(folder.ws.clone());
+    }
+
+    chosen
+}
+
 #[cfg(test)]
 mod tests {
     use ob_units::Millis;
@@ -187,6 +219,31 @@ mod tests {
             .collect();
 
         assert_eq!(admit(&running, max), want);
+    }
+
+    fn folder(ws: &str, bytes: u64, age: u64, in_use: bool) -> Folder {
+        Folder {
+            ws: ws.into(),
+            bytes,
+            age: secs(age),
+            in_use,
+        }
+    }
+
+    #[rstest]
+    #[case::fits(vec![folder("a", 5, 1, false)], 10, vec![])]
+    #[case::oldest_first(
+        vec![folder("a", 6, 1, false), folder("b", 6, 9, false), folder("c", 6, 5, false)], 12, vec!["b"])]
+    #[case::skips_in_use(
+        vec![folder("a", 6, 9, true), folder("b", 6, 1, false)], 6, vec!["b"])]
+    #[case::keeps_going_until_it_fits(
+        vec![folder("a", 6, 3, false), folder("b", 6, 9, false), folder("c", 6, 5, false)], 6, vec!["b", "c"])]
+    fn the_disk_budget_deletes_the_quietest_first(
+        #[case] folders: Vec<Folder>,
+        #[case] budget: u64,
+        #[case] want: Vec<&str>,
+    ) {
+        assert_eq!(over_budget(&folders, budget), want);
     }
 
     #[test]

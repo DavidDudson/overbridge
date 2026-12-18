@@ -9,7 +9,6 @@ use std::time::Duration;
 
 use hyper::Method;
 use ob_lsp::host::Answer;
-use ob_lsp::policy::Key;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -34,35 +33,35 @@ pub enum Call {
 pub struct QueryBody {
     /// The language name from the config's server list.
     pub lang: String,
-    /// The project root, an absolute path.
-    pub root: PathBuf,
+    /// The project root, an absolute path. Left out, it is found by walking up from `file` to a root marker.
+    pub root: Option<PathBuf>,
     /// The protocol method, for example `workspace/symbol`.
     pub method: String,
     /// The method's parameters.
     #[serde(default)]
     pub params: Value,
-    /// The file the call is about, an absolute path the daemon reads and shows the server first.
+    /// The file the call is about, an absolute path the daemon reads and shows the server first. Needed when `root` is left out.
     pub file: Option<PathBuf>,
 }
 
 impl QueryBody {
-    /// The server this query goes to.
-    #[must_use]
-    pub fn key(&self) -> Key {
-        Key {
-            root: self.root.clone(),
-            lang: self.lang.clone(),
-        }
-    }
-
-    /// Why the body cannot be served, if it cannot: a path that is not absolute, or a method that is not plain.
+    /// Why the body cannot be served, if it cannot: a path that is not absolute, no place to start from, or a method that is
+    /// not plain.
     #[must_use]
     pub fn problem(&self) -> Option<&'static str> {
-        if !self.root.is_absolute() {
+        if self.root.as_ref().is_some_and(|root| !root.is_absolute()) {
             return Some("root must be an absolute path");
         }
         if self.file.as_ref().is_some_and(|file| !file.is_absolute()) {
             return Some("file must be an absolute path");
+        }
+        if self.root.is_none() && self.file.is_none() {
+            return Some("name a root or a file");
+        }
+        if let (Some(root), Some(file)) = (&self.root, &self.file)
+            && !file.starts_with(root)
+        {
+            return Some("file must be inside root");
         }
         if self.method.is_empty() || self.method.len() > 128 {
             return Some("method must be 1 to 128 characters");
@@ -164,6 +163,12 @@ mod tests {
     #[case::relative_file(
         r#"{"lang":"rust","root":"/a","method":"m","file":"x.rs"}"#,
         Some("file must be an absolute path")
+    )]
+    #[case::nothing_to_go_on(r#"{"lang":"rust","method":"m"}"#, Some("name a root or a file"))]
+    #[case::file_only(r#"{"lang":"rust","method":"m","file":"/a/x.rs"}"#, None)]
+    #[case::file_outside_root(
+        r#"{"lang":"rust","root":"/a","method":"m","file":"/b/x.rs"}"#,
+        Some("file must be inside root")
     )]
     #[case::empty_method(
         r#"{"lang":"rust","root":"/a","method":""}"#,

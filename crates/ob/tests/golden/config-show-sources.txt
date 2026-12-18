@@ -29,6 +29,7 @@ life.start-many.remove-timeout: 15m  # default
 lsp.enabled: false  # default
 lsp.max-servers: 3  # default
 lsp.idle-timeout: 10m  # default
+lsp.max-target-size: 12GiB  # default
 lsp.max-rss: 3GiB  # default
 lsp.start-wait: 5s  # default
 lsp.query-timeout: 30s  # default
@@ -37,5 +38,5 @@ lsp.restart.backoff-max: 1m  # default
 lsp.restart.give-up-after: 5  # default
 lsp.restart.window: 10m  # default
 lsp.polite: true  # default
-lsp.servers: [{"lang":"rust","command":"rust-analyzer","args":[],"root-markers":["Cargo.toml"],"extensions":["rs"]}]  # default
+lsp.servers: [{"lang":"rust","command":"rust-analyzer","args":[],"root-markers":["Cargo.toml"],"extensions":["rs"],"outermost-root":true}]  # default
 state.rows: []  # default
