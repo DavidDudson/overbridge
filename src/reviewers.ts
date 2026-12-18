@@ -91,12 +91,16 @@ function codeRabbit(view: ReviewerView, pr: string, now: number): ReviewerStatus
 
   if (PAUSED_WORDS.some((words) => noticeWith(words))) return { name: "CodeRabbit", state: "skipped", detail: "paused", url: checkUrl(check, pr) };
 
+  return rabbitCheck(check, pr, now);
+}
+
+/** CodeRabbit's state from its check alone; a check still running past the window is treated as absent, not waited for. */
+function rabbitCheck(check: ReviewerCheck | undefined, pr: string, now: number): ReviewerStatus {
   if (!check) return { name: "CodeRabbit", state: "none", url: pr };
 
   const state = checkState(check.conclusion || check.state || check.status || "");
   const started = Date.parse(check.startedAt ?? "");
 
-  // a check still running past the window is treated as absent, not waited for
   if (state === "reviewing" && Number.isFinite(started) && now - started > DEFAULT_RABBIT_PENDING_MS) return { name: "CodeRabbit", state: "none", url: pr };
 
   return { name: "CodeRabbit", state, url: checkUrl(check, pr) };
