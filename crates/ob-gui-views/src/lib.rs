@@ -12,6 +12,7 @@ mod prs;
 mod requests;
 mod slot;
 mod stats;
+mod stats_pane;
 mod top;
 mod turns;
 mod turns_pane;
@@ -26,6 +27,7 @@ pub use requests::{
 };
 pub use slot::{Slot, compat_notice};
 pub use stats::{Column, StatLine, Which, idle, meter, percent, reasons, table};
+pub use stats_pane::StatsPane;
 pub use top::{
     Action, ButtonLine, Line, Request, Subject, Tone, buttons, lines, refresh_request, tone_of,
 };
