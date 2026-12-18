@@ -638,6 +638,8 @@ fn every_route_has_a_golden_case() {
             "act",
             "context",
             "status",
+            // `sync-main` runs over real git clones in the unit tests of src/sync_main.rs
+            "sync-main",
         ])
         .collect();
     let missing: Vec<&&[&str]> = ROUTES
