@@ -2314,6 +2314,34 @@
             }
           },
           {
+            "name": "lsp_diagnostics",
+            "description": "The errors a language server reports in a file, with 1-based lines, their total and ageMs, how long ago the server published them. A server view that can be wrong on code that compiles: overbridge check decides. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "File to ask about: absolute, or relative to this worktree [string, e.g. \"crates/ob-lsp/src/host.rs\"]"
+                },
+                "wait": {
+                  "type": "string",
+                  "description": "Milliseconds to wait for the server to publish after it is shown the file's current text; default 0, capped at lsp.query-timeout [string, e.g. \"300\"]"
+                },
+                "json": {
+                  "type": "boolean",
+                  "description": "Accepted and ignored: this tool always answers in JSON"
+                }
+              },
+              "required": [
+                "file"
+              ],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
             "name": "lsp_rename_preview",
             "description": "The edit a rename of the symbol at file:line:col would make, per file. It is a preview: nothing is changed. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
             "inputSchema": {

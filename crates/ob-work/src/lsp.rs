@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::{Exit, Io, Server};
 
-const USAGE: &str = "usage: overbridge lsp status | definition|references|hover <file> <line> <col> | symbols <file> [--query <text>] | rename-preview <file> <line> <col> <new-name>  (positions are 1-based; --lang <name> overrides the language the file's extension picks)";
+const USAGE: &str = "usage: overbridge lsp status | definition|references|hover <file> <line> <col> | symbols <file> [--query <text>] | diagnostics <file> [--wait <ms>] | rename-preview <file> <line> <col> <new-name>  (positions are 1-based; --lang <name> overrides the language the file's extension picks)";
 
 /// What a sub-command asks the server.
 #[derive(Debug, PartialEq)]
@@ -45,6 +45,10 @@ pub(crate) fn run(env: &Env, server: &dyn Server, args: &[&str], io: &mut Io<'_>
     };
     let reply = match words.as_slice() {
         ["status"] => server.get("/lsp/status"),
+        ["diagnostics", rest @ ..] => match diagnostics_body(env, rest) {
+            Ok(body) => server.post("/lsp/diagnostics", &body),
+            Err(bad) => return fail(io, &bad.message()),
+        },
         [sub, rest @ ..] => match query_of(env, sub, rest) {
             Ok(query) => server.post("/lsp/query", &body_of(lang.as_deref(), &query)),
             Err(bad) => return fail(io, &bad.message()),
@@ -99,6 +103,17 @@ fn body_of(lang: Option<&str>, query: &Query) -> String {
     }
 
     body.to_string()
+}
+
+/// The body of `POST /lsp/diagnostics`: the file and how many milliseconds to wait for the server.
+fn diagnostics_body(env: &Env, rest: &[&str]) -> Result<String, Bad> {
+    let (file, wait) = match rest {
+        [file] => (file, 0),
+        [file, "--wait", ms] => (file, ms.parse::<u32>().map_err(|_| Bad::Usage)?),
+        _ => return Err(Bad::Usage),
+    };
+
+    Ok(json!({"file": absolute(env, file), "waitMs": wait}).to_string())
 }
 
 fn query_of(env: &Env, sub: &str, rest: &[&str]) -> Result<Query, Bad> {
@@ -282,6 +297,30 @@ mod tests {
         assert_eq!(exit, Exit::Code(1));
         assert_eq!(out, "");
         assert!(err.starts_with("overbridge: "), "{err}");
+        assert!(fake.seen.lock().unwrap().is_empty());
+    }
+
+    #[rstest]
+    #[case::now(&["diagnostics", "a.rs"], json!({"file": "/r/ws/repo/a.rs", "waitMs": 0}))]
+    #[case::waiting(&["diagnostics", "a.rs", "--wait", "300"], json!({"file": "/r/ws/repo/a.rs", "waitMs": 300}))]
+    fn diagnostics_post_the_file_and_the_wait(#[case] words: &[&str], #[case] want: Value) {
+        let fake = ok("{\"state\":\"ready\"}");
+
+        let (exit, _out, _err) = ask(words, &fake);
+
+        let seen = fake.seen.lock().unwrap();
+        assert_eq!(exit, Exit::Code(0));
+        assert_eq!(seen[0].0, "/lsp/diagnostics");
+        assert_eq!(serde_json::from_str::<Value>(&seen[0].1).unwrap(), want);
+    }
+
+    #[test]
+    fn a_bad_wait_asks_nothing() {
+        let fake = ok("{}");
+
+        let (exit, _out, _err) = ask(&["diagnostics", "a.rs", "--wait", "soon"], &fake);
+
+        assert_eq!(exit, Exit::Code(1));
         assert!(fake.seen.lock().unwrap().is_empty());
     }
 
