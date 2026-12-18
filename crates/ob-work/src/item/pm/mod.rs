@@ -15,6 +15,9 @@ use ob_spawn::wait_within;
 use super::Refusal;
 use serde_json::{Value, json};
 
+mod write;
+pub(super) use write::NewItem;
+
 /// How long one `gh` or `jira` call may run before it is killed and read as failed.
 const LIMIT: Duration = Duration::from_secs(60);
 

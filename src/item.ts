@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { closeItem, CloseMode, type CloseRequest } from "./item-close";
 import { providerFor } from "./pm";
-import { createTechDebtItem, type NewItem, type Provider } from "./pm/provider";
-import { loadRepoConfig, type ProjectManagement } from "./project-config";
+import type { Provider } from "./pm/provider";
+import { loadRepoConfig } from "./project-config";
 import { fail, run } from "./util";
 
 const ITEM_USAGE = `usage: overbridge item <action>
@@ -18,15 +18,6 @@ const ITEM_USAGE = `usage: overbridge item <action>
 class ItemCloseFailed extends Error {}
 
 const readText = (file: string): string => readFileSync(file === "-" ? 0 : file, "utf8");
-
-const body = (values: { body?: string; "body-file"?: string }): string => {
-  if (values.body !== undefined) return values.body;
-  const file = values["body-file"];
-
-  if (file === undefined) fail("pass --body or --body-file (use - for stdin)");
-
-  return readText(file);
-};
 
 const json = <T>(v: T) => JSON.stringify(v);
 
@@ -50,15 +41,6 @@ const parseItemArgs = (rest: string[]) =>
   });
 
 type ItemValues = ReturnType<typeof parseItemArgs>["values"];
-
-function itemCreate(provider: Provider, pm: ProjectManagement, values: ItemValues): string {
-  if (!values.title) fail("overbridge item create: --title is required");
-  const item: NewItem = { title: values.title, body: body(values), labels: values.label ?? [] };
-
-  if (values.parent) item.parent = values.parent;
-
-  return json(values["tech-debt"] ? createTechDebtItem(provider, pm.techDebt, item) : provider.createItem(item));
-}
 
 function closeRequest(id: string, values: ItemValues): CloseRequest {
   if (!values.done === !values.partial) fail("overbridge item close: pass exactly one of --done or --partial");
@@ -90,19 +72,13 @@ function itemClose(provider: Provider, id: string, values: ItemValues): string {
 /**
  * Run one `item` action against `provider` and return what to print (undefined for none).
  */
-export function runItem(provider: Provider, pm: ProjectManagement, argv: string[]): string | undefined {
+export function runItem(provider: Provider, argv: string[]): string | undefined {
   const [action, ...rest] = argv;
   const { values, positionals } = parseItemArgs(rest);
   const id = positionals[0];
   const needId = (): string => id ?? fail(`overbridge item ${action}: an item id is required`);
 
   switch (action) {
-    case "create":
-      return itemCreate(provider, pm, values);
-    case "edit":
-      provider.updateItemBody(needId(), body(values));
-
-      return;
     case "close":
       return itemClose(provider, needId(), values);
     default:
@@ -118,7 +94,7 @@ export async function item(argv: string[]): Promise<number> {
   if (!pm) fail(`${dir}: no project-management in overbridge.yml (see 'overbridge config show')`);
 
   try {
-    const out = runItem(providerFor(pm, dir), pm, argv);
+    const out = runItem(providerFor(pm, dir), argv);
 
     if (out !== undefined) console.log(out);
 
