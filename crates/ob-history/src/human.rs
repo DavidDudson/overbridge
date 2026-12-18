@@ -9,7 +9,7 @@ const BUCKET_LIMITS: [f64; 4] = [20.0, 100.0, 500.0, 2000.0];
 
 /// `Stats`: counts and lengths only, never the text.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct Stats {
+pub(crate) struct Stats {
     /// Prompts a person sent, apart from the ones the watch typed.
     pub prompts: f64,
     /// Prompts typed by automation.
@@ -46,7 +46,7 @@ fn bucket_of(chars: f64) -> usize {
 
 impl Stats {
     /// `addPrompt`: count one prompt. `chars` is none for a record from before lengths were kept.
-    pub fn add_prompt(&mut self, chars: Option<f64>, auto: bool) {
+    pub(crate) fn add_prompt(&mut self, chars: Option<f64>, auto: bool) {
         if auto {
             self.auto += 1.0;
             return;
@@ -64,7 +64,7 @@ impl Stats {
     }
 
     /// `addHuman`: add `from` into this.
-    pub fn add(&mut self, from: &Self) {
+    pub(crate) fn add(&mut self, from: &Self) {
         self.prompts += from.prompts;
         self.auto += from.auto;
         self.measured += from.measured;
@@ -83,7 +83,7 @@ impl Stats {
 
     /// As `JSON.stringify` writes it.
     #[must_use]
-    pub fn to_json(&self) -> Value {
+    pub(crate) fn to_json(self) -> Value {
         let mut meta = serde_json::Map::new();
         for (key, value) in [
             ("prompts", self.prompts),

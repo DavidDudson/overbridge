@@ -1,5 +1,8 @@
 //! JavaScript string semantics the TypeScript original relied on.
 
+use indexmap::IndexMap;
+use std::hash::Hash;
+
 /// `String.prototype.trim` whitespace: `WhiteSpace` and `LineTerminator`, which includes the BOM.
 pub(crate) const fn is_space(ch: char) -> bool {
     matches!(
@@ -38,47 +41,10 @@ pub(crate) fn inner(text: &str) -> String {
 }
 
 /// An ordered map: iteration follows first insertion, as a JavaScript `Map` does.
-#[derive(Debug, Clone)]
-pub(crate) struct OrdMap<Key, Val> {
-    entries: Vec<(Key, Val)>,
-}
+pub(crate) type OrdMap<Key, Val> = IndexMap<Key, Val>;
 
-impl<Key, Val> Default for OrdMap<Key, Val> {
-    fn default() -> Self {
-        Self {
-            entries: Vec::new(),
-        }
-    }
-}
-
-impl<Key: PartialEq, Val> OrdMap<Key, Val> {
-    /// Apply `f` to the value at `key`, inserting `init()` first when there is none.
-    pub(crate) fn update(
-        &mut self,
-        key: Key,
-        init: impl FnOnce() -> Val,
-        file: impl FnOnce(&mut Val),
-    ) {
-        if let Some((_, value)) = self.entries.iter_mut().find(|(kind, _)| *kind == key) {
-            file(value);
-        } else {
-            let mut value = init();
-            file(&mut value);
-            self.entries.push((key, value));
-        }
-    }
-
-    pub(crate) fn iter(&self) -> impl Iterator<Item = (&Key, &Val)> {
-        self.entries.iter().map(|(key, value)| (key, value))
-    }
-
-    pub(crate) const fn len(&self) -> usize {
-        self.entries.len()
-    }
-}
-
-impl<Key: PartialEq> OrdMap<Key, usize> {
-    pub(crate) fn bump(&mut self, key: Key) {
-        self.update(key, || 0, |name| *name = name.saturating_add(1));
-    }
+/// Add one to the count at `key`, inserting 1 first when there is none.
+pub(crate) fn bump<Key: Hash + Eq>(map: &mut OrdMap<Key, usize>, key: Key) {
+    let count = map.entry(key).or_insert(0);
+    *count = count.saturating_add(1);
 }

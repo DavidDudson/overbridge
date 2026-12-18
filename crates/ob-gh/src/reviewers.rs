@@ -183,7 +183,7 @@ const RATE_LIMITED: &str = "rate limited by coderabbit.ai";
 
 /// `56 minutes` to `56m`, `1 hour 2 minutes` to `1h 2m`.
 #[must_use]
-pub fn short_duration(text: &str) -> String {
+pub(crate) fn short_duration(text: &str) -> String {
     static UNITS: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
         [
             (r"(?i)([0-9]+)\s*days?", "${1}d"),
@@ -293,7 +293,7 @@ impl RabbitClock {
 
 /// The `CodeRabbit` state of a PR, with the link a row should show for it.
 #[must_use]
-pub fn rabbit_state(
+pub(crate) fn rabbit_state(
     view: &ReviewerView,
     pr: &str,
     clock: RabbitClock,
@@ -384,13 +384,17 @@ fn flag(mut map: Map<String, Value>, unresolved: usize) -> Value {
 
 /// Both reviewers' statuses for a PR at `pr` (its URL). `CodeRabbit` is left out when the repo never uses it.
 #[must_use]
-pub fn reviewer_statuses(view: &ReviewerView, pr: &str) -> Vec<Value> {
+pub(crate) fn reviewer_statuses(view: &ReviewerView, pr: &str) -> Vec<Value> {
     reviewer_statuses_at(view, pr, RabbitClock::system())
 }
 
 /// [`reviewer_statuses`] judged against `clock`.
 #[must_use]
-pub fn reviewer_statuses_at(view: &ReviewerView, pr: &str, clock: RabbitClock) -> Vec<Value> {
+pub(crate) fn reviewer_statuses_at(
+    view: &ReviewerView,
+    pr: &str,
+    clock: RabbitClock,
+) -> Vec<Value> {
     let rabbit = code_rabbit(view, pr, clock);
     let rabbit_none = rabbit.get("state").and_then(Value::as_str) == Some("none");
     let mut out = vec![flag(copilot(view, pr), view.unresolved.copilot)];
@@ -402,7 +406,7 @@ pub fn reviewer_statuses_at(view: &ReviewerView, pr: &str, clock: RabbitClock) -
 
 /// Unresolved review threads per reviewer: a thread belongs to whoever opened it.
 #[must_use]
-pub fn count_unresolved(threads: &[Thread]) -> Unresolved {
+pub(crate) fn count_unresolved(threads: &[Thread]) -> Unresolved {
     threads.iter().filter(|thread| !thread.resolved).fold(
         Unresolved::default(),
         |mut number, text| {
@@ -432,7 +436,7 @@ fn is_bot_author(author: &Author) -> bool {
 
 /// Unresolved review threads opened by a person.
 #[must_use]
-pub fn count_human_unresolved(threads: &[Thread]) -> usize {
+pub(crate) fn count_human_unresolved(threads: &[Thread]) -> usize {
     threads
         .iter()
         .filter(|thread| {
@@ -445,7 +449,7 @@ pub fn count_human_unresolved(threads: &[Thread]) -> usize {
 
 /// Unresolved review threads opened by an automated reviewer (Copilot, `CodeRabbit` or any other bot).
 #[must_use]
-pub fn count_bot_unresolved(threads: &[Thread]) -> usize {
+pub(crate) fn count_bot_unresolved(threads: &[Thread]) -> usize {
     threads
         .iter()
         .filter(|thread| !thread.resolved && is_bot_author(&thread.opener))

@@ -50,26 +50,23 @@ pub fn stats_of(files: &[AnalyzedFile]) -> Stats {
 
         if let Some(kind) = file.noise {
             let name = line_count(cs.iter().copied());
-            hidden.update(kind, HiddenStats::default, |hunk| {
-                hunk.files = hunk.files.saturating_add(1);
-                hunk.lines = hunk.lines.saturating_add(name);
-            });
+            let hunk = hidden.entry(kind).or_default();
+            hunk.files = hunk.files.saturating_add(1);
+            hunk.lines = hunk.lines.saturating_add(name);
             continue;
         }
         let layout = layout_count(cs.iter().copied());
 
         if layout > 0 {
-            hidden.update(Noise::Format, HiddenStats::default, |hunk| {
-                hunk.lines = hunk.lines.saturating_add(layout);
-            });
+            let hunk = hidden.entry(Noise::Format).or_default();
+            hunk.lines = hunk.lines.saturating_add(layout);
         }
 
         for (ch, kind) in cs.iter().filter_map(|ch| ch.noise.map(|kind| (ch, kind))) {
             let name = line_count([*ch]);
-            hidden.update(kind, HiddenStats::default, |hunk| {
-                hunk.blocks = hunk.blocks.saturating_add(1);
-                hunk.lines = hunk.lines.saturating_add(name);
-            });
+            let hunk = hidden.entry(kind).or_default();
+            hunk.blocks = hunk.blocks.saturating_add(1);
+            hunk.lines = hunk.lines.saturating_add(name);
         }
 
         if show_file(file) {

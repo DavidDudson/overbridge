@@ -9,14 +9,11 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::Serialize;
 
-pub use ob_stacks::{
-    Cover, Layer, Stack, StackError, bare_path, containing, cover, current_branch, display_stacks,
-    holder, holder_of, issue_of, local_stacks, stack_branches, worktree_path,
-};
+pub(crate) use ob_stacks::{Layer, display_stacks, holder, local_stacks};
 
 /// One repo's entry of the facts `stacks` map.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct StackFacts {
+pub(crate) struct StackFacts {
     pub display: Vec<Vec<String>>,
     pub local: Vec<Vec<Layer>>,
 }
@@ -24,7 +21,7 @@ pub struct StackFacts {
 /// `stacks` of `watchFacts`: for each repo, the display and local stacks. A repo whose catalogs cannot be read has no
 /// entry (TS catches the throw), whichever of the two reads fails.
 #[must_use]
-pub fn stack_facts<'a>(
+pub(crate) fn stack_facts<'a>(
     root: &Path,
     repos: impl IntoIterator<Item = &'a str>,
 ) -> BTreeMap<String, StackFacts> {
@@ -59,7 +56,7 @@ static GITHUB_REMOTE: LazyLock<Option<Regex>> =
 
 /// `ownerRepo` of `src/repo-slug.ts`: `owner/name` of a GitHub remote URL, none for any other host.
 #[must_use]
-pub fn owner_repo(url: &str) -> Option<String> {
+pub(crate) fn owner_repo(url: &str) -> Option<String> {
     let caps = GITHUB_REMOTE.as_ref()?.captures(url)?;
 
     Some(format!(
@@ -77,7 +74,7 @@ pub fn owner_repo(url: &str) -> Option<String> {
 /// # Errors
 ///
 /// Returns `Err` when `repos.toml` cannot be read or parsed, or a repo has no url.
-pub fn repo_slugs(root: &Path) -> Result<BTreeMap<String, Option<String>>, String> {
+pub(crate) fn repo_slugs(root: &Path) -> Result<BTreeMap<String, Option<String>>, String> {
     let path = root.join("repos.toml");
     let text = match std::fs::read_to_string(&path) {
         Ok(ticket) => ticket,
@@ -112,6 +109,7 @@ fn slugs_of(text: &str) -> Result<BTreeMap<String, Option<String>>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ob_stacks::bare_path;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 

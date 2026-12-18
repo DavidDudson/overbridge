@@ -16,17 +16,6 @@ const FAILED_CONCLUSIONS: [&str; 4] =
     ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"];
 const FAILED_STATES: [&str; 2] = ["FAILURE", "ERROR"];
 
-/// GitHub's rollup `state` (`SUCCESS`, `FAILURE`, `ERROR`, `PENDING`, `EXPECTED`) as the row's `ci`.
-#[must_use]
-pub fn ci_from_rollup(state: Option<&str>) -> &'static str {
-    match state {
-        Some("SUCCESS") => "success",
-        Some("FAILURE" | "ERROR") => "failure",
-        Some("PENDING" | "EXPECTED") => "pending",
-        _ => "none",
-    }
-}
-
 /// The sorted names of the failed checks: a completed check run that failed, or a commit status in error. At most [`MAX_FAILING`].
 #[must_use]
 pub fn failing_checks(checks: &[Check]) -> Vec<String> {
@@ -85,7 +74,7 @@ pub(crate) fn is_running(ch: &Check) -> bool {
 
 /// The sorted names of the checks still running.
 #[must_use]
-pub fn pending_checks(checks: &[Check]) -> Vec<String> {
+pub(crate) fn pending_checks(checks: &[Check]) -> Vec<String> {
     checks
         .iter()
         .filter(|ch| is_running(ch) && !is_rabbit(ch))
@@ -93,17 +82,6 @@ pub fn pending_checks(checks: &[Check]) -> Vec<String> {
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect()
-}
-
-/// A row with its CI gates applied.
-///
-/// A pending row whose pending checks are all gates reads as passing, with `gated` set.
-/// A row gated before is first put back to pending, so a gate that no longer applies lets it go.
-#[must_use]
-pub fn gate_row(row: &Value, gate: Option<&Regex>) -> Value {
-    let test = |name: &str| gate.is_some_and(|group| group.is_match(name));
-    let matches: &dyn Fn(&str) -> bool = &test;
-    ob_prlist::gate_row(row, gate.map(|_| matches))
 }
 
 /// `rows` with each repo's gates applied; `gate_of` gives the pattern of a repo slug (`owner/name`).
