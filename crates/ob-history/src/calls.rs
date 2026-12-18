@@ -14,11 +14,11 @@ use crate::views::Tool;
 const OPEN_MAX_MS: f64 = 600_000.0;
 
 /// Newest calls the text lists; `--json` lists every one that matched.
-pub const TEXT_LIMIT: usize = 200;
+pub(crate) const TEXT_LIMIT: usize = 200;
 
 /// One tool call: what it was (never its text), how it ended and how long it took.
 #[derive(Debug, Clone)]
-pub struct Call {
+pub(crate) struct Call {
     pub ws: String,
     pub tool: String,
     pub start: f64,
@@ -38,7 +38,7 @@ pub struct Call {
 impl Call {
     /// The call as `JSON.stringify` prints it: keys in the order the TypeScript object got them.
     #[must_use]
-    pub fn to_json(&self) -> Value {
+    pub(crate) fn to_json(&self) -> Value {
         let mut meta = Map::new();
         let mut put = |key: &str, value: Value| {
             meta.insert(key.to_owned(), value);
@@ -168,7 +168,7 @@ fn closed(
 
 /// Every call of `tool` in `all` (records already limited to the window), newest first. A call still open shows only when young.
 #[must_use]
-pub fn recent(all: &[(String, Vec<Record>)], tool: Tool, now: f64) -> Vec<Call> {
+pub(crate) fn recent(all: &[(String, Vec<Record>)], tool: Tool, now: f64) -> Vec<Call> {
     let mut calls: Vec<Call> = Vec::new();
     for (ws, records) in all {
         let ctx = contexts(records);
@@ -206,7 +206,7 @@ fn kind_of(ch: &Call) -> Option<String> {
 
 /// The calls `criteria` keeps, in their order. A call with no end yet is never slow; one with no recorded output size is never large.
 #[must_use]
-pub fn filtered(calls: &[Call], criteria: &Criteria) -> Vec<Call> {
+pub(crate) fn filtered(calls: &[Call], criteria: &Criteria) -> Vec<Call> {
     if criteria.is_empty() {
         return calls.to_vec();
     }
@@ -296,7 +296,7 @@ fn call_line(ch: &Call, now: f64) -> String {
 
 /// The text of `--by calls`: a header and the newest [`TEXT_LIMIT`] calls that matched.
 #[must_use]
-pub fn call_lines(
+pub(crate) fn call_lines(
     read: usize,
     kept: &[Call],
     tool: Tool,

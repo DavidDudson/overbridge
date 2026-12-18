@@ -42,7 +42,7 @@ fn cause_text(path: &Value) -> String {
 
 /// Plain-text check queue pressure by hour; empty when there were no runs.
 #[must_use]
-pub fn lines(path: &Value) -> Vec<String> {
+pub(crate) fn lines(path: &Value) -> Vec<String> {
     if field(path, "runs") <= 0.0 {
         return Vec::new();
     }
