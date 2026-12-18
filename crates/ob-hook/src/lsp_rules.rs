@@ -55,7 +55,10 @@ pub(crate) enum Seen {
     /// A call of the `LSP` tool or one of ours.
     Lsp,
     /// A call a rule matches; `stray` says its output named files a language server does not index.
-    Hit { hit: Hit, stray: bool },
+    Hit {
+        hit: Hit,
+        stray: bool,
+    },
     Other,
 }
 
@@ -173,7 +176,10 @@ fn advise(store: &mut Store, hit: &Hit, now: u64, tuning: Tuning) -> (Event, boo
         .is_some_and(|last| now.saturating_sub(*last) < tuning.window_ms);
 
     if silenced {
-        return ((hit.rule.to_owned(), "suppressed", hit.lang.to_owned()), false);
+        return (
+            (hit.rule.to_owned(), "suppressed", hit.lang.to_owned()),
+            false,
+        );
     }
 
     store
@@ -261,7 +267,13 @@ pub(crate) fn diagnostics_shown(state_file: &Path, log_file: &Path, lang: &str, 
 
 /// An `overbridge check` finished. When it passed after diagnostics were shown, the errors were false: a `false-positive`.
 /// When it failed, they were `confirmed`. A check from long after the diagnostics says nothing about them.
-pub(crate) fn check_finished(state_file: &Path, log_file: &Path, passed: bool, now: u64, tuning: Tuning) {
+pub(crate) fn check_finished(
+    state_file: &Path,
+    log_file: &Path,
+    passed: bool,
+    now: u64,
+    tuning: Tuning,
+) {
     let Some(mut store) = Store::load(state_file) else {
         return;
     };
@@ -271,7 +283,11 @@ pub(crate) fn check_finished(state_file: &Path, log_file: &Path, passed: bool, n
 
     store.save(state_file);
     if now.saturating_sub(shown.at) < tuning.window_ms {
-        let event = if passed { "false-positive" } else { "confirmed" };
+        let event = if passed {
+            "false-positive"
+        } else {
+            "confirmed"
+        };
 
         log_event(log_file, now, &(shown.rule, event, shown.lang));
     }
@@ -335,7 +351,11 @@ mod tests {
             .lines()
             .map(|line| {
                 let record: Value = serde_json::from_str(line).unwrap();
-                format!("{} {}", record["rule"].as_str().unwrap(), record["event"].as_str().unwrap())
+                format!(
+                    "{} {}",
+                    record["rule"].as_str().unwrap(),
+                    record["event"].as_str().unwrap()
+                )
             })
             .collect()
     }
@@ -388,7 +408,13 @@ mod tests {
 
         step(&state, &log, &hit(SYMBOL_GREP, "frame_len"), 1, tuning);
         step(&state, &log, &Seen::Lsp, 2, tuning);
-        step(&state, &log, &hit(SYMBOL_GREP, "frame_len"), 3 + tuning.window_ms, tuning);
+        step(
+            &state,
+            &log,
+            &hit(SYMBOL_GREP, "frame_len"),
+            3 + tuning.window_ms,
+            tuning,
+        );
         step(&state, &log, &stray, 4 + tuning.window_ms, tuning);
         step(&state, &log, &Seen::Other, 5 + tuning.window_ms, tuning);
         step(&state, &log, &Seen::Lsp, 6 + tuning.window_ms, tuning);
@@ -422,7 +448,13 @@ mod tests {
         // the passed read finishes and is seen as a repeat, not advised again
         assert!(step(&state, &log, &hit(WHOLE_FILE_READ, "a.rs"), 3, tuning).is_none());
         // a refusal older than the window no longer counts as the first
-        assert!(refuse_once(&state, &log, &found, 4 + tuning.window_ms, tuning));
+        assert!(refuse_once(
+            &state,
+            &log,
+            &found,
+            4 + tuning.window_ms,
+            tuning
+        ));
         assert_eq!(
             events(&log),
             vec![

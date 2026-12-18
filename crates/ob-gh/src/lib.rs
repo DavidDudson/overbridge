@@ -37,7 +37,6 @@ mod time;
 #[cfg(test)]
 mod testkit;
 
-pub use reply_error::ReplyError;
 pub use api::{
     GhReply, GhRequest, Invalidation, handle_invalidate, handle_invalidate_with, handle_read,
     parse_invalidation, parse_reply, parse_request, read_locally, request_problem, run_gh_request,
@@ -98,6 +97,7 @@ pub use query::{
 };
 pub(crate) use rate::is_rate_limited;
 pub use rate::{Clock, Hold, Observed, RateBudget, RateGate, RateStats, system_clock};
+pub use reply_error::ReplyError;
 pub use review_rows::{read_reviews, review_query};
 pub use reviewers::{
     Author, Check, Comment, RabbitClock, Request, Review, ReviewerView, Thread, Unresolved,

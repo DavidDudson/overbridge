@@ -63,7 +63,10 @@ mod tests {
 
     #[test]
     fn no_section_is_the_compiled_in_registry() {
-        assert_eq!(StateSection::registry(&json!({})).ok(), Some(Registry::default()));
+        assert_eq!(
+            StateSection::registry(&json!({})).ok(),
+            Some(Registry::default())
+        );
     }
 
     #[test]
@@ -72,7 +75,11 @@ mod tests {
 
         assert_eq!(
             look(&root, "pending.permission"),
-            Some(("needs a yes".to_owned(), "Hand".to_owned(), "red".to_owned()))
+            Some((
+                "needs a yes".to_owned(),
+                "Hand".to_owned(),
+                "red".to_owned()
+            ))
         );
     }
 
@@ -83,7 +90,9 @@ mod tests {
 
         assert_eq!(
             [
-                StateSection::registry(&no_row).err().map(|err| err.to_string().contains("pending.nope")),
+                StateSection::registry(&no_row)
+                    .err()
+                    .map(|err| err.to_string().contains("pending.nope")),
                 StateSection::registry(&bad_field).err().map(|_| true),
             ],
             [Some(true), Some(true)]

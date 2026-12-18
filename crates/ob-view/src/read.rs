@@ -293,7 +293,12 @@ struct Draw<'a> {
     now: u64,
 }
 
-fn card_of(draw: &Draw<'_>, ws: &str, agent: Option<&AgentIn>, seen: &ob_state::Facts) -> ob_proto::gui::StateCard {
+fn card_of(
+    draw: &Draw<'_>,
+    ws: &str,
+    agent: Option<&AgentIn>,
+    seen: &ob_state::Facts,
+) -> ob_proto::gui::StateCard {
     let busy = agent.is_some_and(|file| file.state == ob_proto::agent::AgentState::Busy);
     let mut drawn = card::card(seen, draw.now, draw.look);
 
@@ -375,11 +380,20 @@ pub fn look(root: &Value) -> Registry {
 ///
 /// # Errors
 /// As [`view`].
-pub fn view_with(meta: &Path, path: &str, probe: Probe<'_>, look: &Registry) -> Result<Value, ViewError> {
+pub fn view_with(
+    meta: &Path,
+    path: &str,
+    probe: Probe<'_>,
+    look: &Registry,
+) -> Result<Value, ViewError> {
     let mut parts = path.split('/');
     let (name, arg, extra) = (parts.next().unwrap_or_default(), parts.next(), parts.next());
     let no_view = || ViewError::NoView(path.to_owned());
-    let draw = Draw { look, meta, now: probe.now_ms };
+    let draw = Draw {
+        look,
+        meta,
+        now: probe.now_ms,
+    };
 
     if extra.is_some() {
         return Err(no_view());

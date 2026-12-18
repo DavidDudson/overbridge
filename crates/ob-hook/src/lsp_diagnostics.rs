@@ -53,7 +53,10 @@ impl Host for NoHost {
 
 /// The file an Edit, Write or `MultiEdit` call changed, with its language, when it is Rust or TypeScript.
 fn edited(input: &Value) -> Option<(&str, &'static str)> {
-    if !matches!(str_field(input, "tool_name"), Some("Edit" | "Write" | "MultiEdit")) {
+    if !matches!(
+        str_field(input, "tool_name"),
+        Some("Edit" | "Write" | "MultiEdit")
+    ) {
         return None;
     }
 
@@ -145,7 +148,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
 
         fs::create_dir_all(dir.path().join("lsp")).unwrap();
-        fs::write(dir.path().join("lsp/ws.json"), json!({"ready": ready}).to_string()).unwrap();
+        fs::write(
+            dir.path().join("lsp/ws.json"),
+            json!({"ready": ready}).to_string(),
+        )
+        .unwrap();
 
         dir
     }
@@ -169,9 +176,18 @@ mod tests {
     #[test]
     fn lists_the_errors_as_the_servers_view_and_caps_them() {
         let dir = meta(&["rust"]);
-        let text = diagnostics_advice(&edit("/w/a.rs"), dir.path(), "ws", 1, &Answers(Some(errors(7)))).unwrap();
+        let text = diagnostics_advice(
+            &edit("/w/a.rs"),
+            dir.path(),
+            "ws",
+            1,
+            &Answers(Some(errors(7))),
+        )
+        .unwrap();
 
-        assert!(text.starts_with("The language server's view, 50 ms after your edit: 7 errors in `/w/a.rs`"));
+        assert!(text.starts_with(
+            "The language server's view, 50 ms after your edit: 7 errors in `/w/a.rs`"
+        ));
         assert!(text.contains("line 5: mismatched types 5") && !text.contains("line 6:"));
         assert!(text.ends_with("and 2 more"));
     }
@@ -181,30 +197,69 @@ mod tests {
         let ready = meta(&["rust"]);
         let cases = [
             ("not ready", meta(&[]), edit("/w/a.rs"), Some(errors(1))),
-            ("other language ready", meta(&["typescript"]), edit("/w/a.rs"), Some(errors(1))),
+            (
+                "other language ready",
+                meta(&["typescript"]),
+                edit("/w/a.rs"),
+                Some(errors(1)),
+            ),
             ("no answer", meta(&["rust"]), edit("/w/a.rs"), None),
-            ("no errors", meta(&["rust"]), edit("/w/a.rs"), Some(errors(0))),
-            ("not code", meta(&["rust"]), edit("/w/a.md"), Some(errors(1))),
-            ("not an edit", meta(&["rust"]), json!({"tool_name": "Read", "tool_input": {"file_path": "/w/a.rs"}}), Some(errors(1))),
+            (
+                "no errors",
+                meta(&["rust"]),
+                edit("/w/a.rs"),
+                Some(errors(0)),
+            ),
+            (
+                "not code",
+                meta(&["rust"]),
+                edit("/w/a.md"),
+                Some(errors(1)),
+            ),
+            (
+                "not an edit",
+                meta(&["rust"]),
+                json!({"tool_name": "Read", "tool_input": {"file_path": "/w/a.rs"}}),
+                Some(errors(1)),
+            ),
         ];
 
         for (name, dir, input, answer) in cases {
-            assert_eq!(diagnostics_advice(&input, dir.path(), "ws", 1, &Answers(answer)), None, "{name}");
+            assert_eq!(
+                diagnostics_advice(&input, dir.path(), "ws", 1, &Answers(answer)),
+                None,
+                "{name}"
+            );
         }
-        assert_eq!(diagnostics_advice(&edit("/w/a.rs"), ready.path(), "ws", 1, &NoHost), None);
+        assert_eq!(
+            diagnostics_advice(&edit("/w/a.rs"), ready.path(), "ws", 1, &NoHost),
+            None
+        );
     }
 
     #[test]
     fn a_passing_check_after_shown_errors_counts_a_false_positive() {
         let dir = meta(&["rust"]);
 
-        diagnostics_advice(&edit("/w/a.rs"), dir.path(), "ws", 10, &Answers(Some(errors(1)))).unwrap();
+        diagnostics_advice(
+            &edit("/w/a.rs"),
+            dir.path(),
+            "ws",
+            10,
+            &Answers(Some(errors(1))),
+        )
+        .unwrap();
         judge_check(dir.path(), "ws", true, 20);
 
         let log = fs::read_to_string(dir.path().join("lsp-rules/ws.jsonl")).unwrap();
 
         assert_eq!(
-            log.lines().map(|line| serde_json::from_str::<Value>(line).unwrap()["event"].as_str().unwrap().to_owned()).collect::<Vec<_>>(),
+            log.lines()
+                .map(|line| serde_json::from_str::<Value>(line).unwrap()["event"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned())
+                .collect::<Vec<_>>(),
             vec!["fire", "false-positive"]
         );
     }

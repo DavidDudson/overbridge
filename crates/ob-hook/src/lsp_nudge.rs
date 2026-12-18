@@ -7,7 +7,6 @@
 //! (`lsp_rules.rs`) of when each rule last fired, so the hook stays at its fast-path cost: no socket, no process. It points at
 //! Claude Code's built-in `LSP` tool; the obd-owned service in the design would change only the sentence the advice says.
 
-
 use std::path::Path;
 
 use ob_shellview::split_command;
@@ -181,7 +180,9 @@ fn symbol_searched(command: &str) -> Option<(String, &'static str)> {
 
     let segments = split_command(command).ok()?;
 
-    segments.iter().find_map(|argv| symbol_in(&search_of(argv)?))
+    segments
+        .iter()
+        .find_map(|argv| symbol_in(&search_of(argv)?))
 }
 
 /// The symbol a search is for, when it is aimed at Rust or TypeScript only.
@@ -202,7 +203,14 @@ fn symbol_in(search: &Search) -> Option<(String, &'static str)> {
         .filter(|lang| !lang.is_empty());
     let first = langs.next().unwrap_or("");
 
-    Some((symbol, if langs.all(|lang| lang == first) { first } else { "mixed" }))
+    Some((
+        symbol,
+        if langs.all(|lang| lang == first) {
+            first
+        } else {
+            "mixed"
+        },
+    ))
 }
 
 /// The language a path, glob or file type names: `rust`, `typescript`, or empty when it names neither.
@@ -227,9 +235,9 @@ fn names_other_files(stdout: &str) -> bool {
         let name = path.rsplit('/').next().unwrap_or(path);
 
         !path.contains(char::is_whitespace)
-            && name
-                .rsplit_once('.')
-                .is_some_and(|(stem, extension)| !stem.is_empty() && !CODE_KINDS.contains(&extension))
+            && name.rsplit_once('.').is_some_and(|(stem, extension)| {
+                !stem.is_empty() && !CODE_KINDS.contains(&extension)
+            })
     })
 }
 
@@ -283,7 +291,8 @@ fn whole_read(path: &str, lang: &'static str) -> Seen {
 }
 
 fn bash_seen(input: &Value, tuning: Tuning) -> Seen {
-    let command = str_field(input.get("tool_input").unwrap_or(&Value::Null), "command").unwrap_or("");
+    let command =
+        str_field(input.get("tool_input").unwrap_or(&Value::Null), "command").unwrap_or("");
     let stdout = input
         .get("tool_response")
         .and_then(|response| str_field(response, "stdout"))
@@ -452,7 +461,8 @@ mod tests {
     fn advises_once_per_window_and_logs_what_it_silenced() {
         let dir = tempfile::tempdir().unwrap();
         let (state, log) = (dir.path().join("ws.json"), dir.path().join("ws.jsonl"));
-        let call = json!({"tool_name": "Bash", "tool_input": {"command": "rg -n read_advice_for crates"}});
+        let call =
+            json!({"tool_name": "Bash", "tool_input": {"command": "rg -n read_advice_for crates"}});
         let tuning = Tuning::default();
 
         let first = lsp_advice(&call, &state, &log, 1_000, tuning);
@@ -474,6 +484,8 @@ mod tests {
 
         let advice = lsp_advice(&call, &state, &log, 1, Tuning::default());
 
-        assert!(advice.is_some_and(|text| text.contains("documentSymbol") && text.contains("big.rs")));
+        assert!(
+            advice.is_some_and(|text| text.contains("documentSymbol") && text.contains("big.rs"))
+        );
     }
 }

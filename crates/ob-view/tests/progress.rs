@@ -21,7 +21,8 @@ fn put(meta: &Path, rel: &str, body: &Value) -> Res {
 }
 
 fn link(number: u64, status: &str, pr: &Value) -> Value {
-    let mut fields = json!({"repo": "r", "number": number, "title": "t", "draft": false, "stack": []});
+    let mut fields =
+        json!({"repo": "r", "number": number, "title": "t", "draft": false, "stack": []});
 
     if let (Some(base), Some(more)) = (fields.as_object_mut(), pr.as_object()) {
         base.extend(more.clone());
@@ -36,25 +37,48 @@ fn top_cache(links: &[Value], merged: &Value) -> Value {
 
 /// The card's progress for workspace `ws1` in the sidebar and, as it must agree, in the agent and top views.
 fn progress_of(meta: &Path, agent_state: Option<&str>) -> Result<Value, String> {
-    put(meta, "state.json", &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}))?;
+    put(
+        meta,
+        "state.json",
+        &json!({"version": 1, "workspaces": {"ws1": {"repos": {}}}}),
+    )?;
 
     if let Some(state) = agent_state {
         put(meta, "agent/ws1.json", &json!({"state": state, "at": NOW}))?;
     }
 
-    let probe = || Probe { now_ms: NOW, alive: &|_| false };
+    let probe = || Probe {
+        now_ms: NOW,
+        alive: &|_| false,
+    };
     let sidebar = view(meta, "sidebar", probe()).map_err(|err| err.to_string())?;
     let agent = view(meta, "agent/ws1", probe()).map_err(|err| err.to_string())?;
     let top = view(meta, "top/ws1", probe()).map_err(|err| err.to_string())?;
-    let from_sidebar = sidebar.pointer("/workspaces/0/state/progress").cloned().ok_or("no progress")?;
+    let from_sidebar = sidebar
+        .pointer("/workspaces/0/state/progress")
+        .cloned()
+        .ok_or("no progress")?;
 
-    assert_eq!(agent.pointer("/state/progress"), Some(&from_sidebar), "agent view");
-    assert_eq!(top.pointer("/state/progress"), Some(&from_sidebar), "top view");
+    assert_eq!(
+        agent.pointer("/state/progress"),
+        Some(&from_sidebar),
+        "agent view"
+    );
+    assert_eq!(
+        top.pointer("/state/progress"),
+        Some(&from_sidebar),
+        "top view"
+    );
     Ok(from_sidebar)
 }
 
 fn word_cells(progress: &Value) -> Vec<&str> {
-    progress["cells"].as_array().into_iter().flatten().filter_map(Value::as_str).collect()
+    progress["cells"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect()
 }
 
 struct Case {
@@ -71,13 +95,30 @@ struct Case {
 
 #[test]
 fn the_card_carries_the_bar_the_files_compute() -> Res {
-    let failing_ci = top_cache(&[link(1, "failing", &json!({"head": "b", "ciFailedHead": "b", "hasChecks": true}))], &json!({}));
+    let failing_ci = top_cache(
+        &[link(
+            1,
+            "failing",
+            &json!({"head": "b", "ciFailedHead": "b", "hasChecks": true}),
+        )],
+        &json!({}),
+    );
     let two = top_cache(
-        &[link(1, "mergeable", &json!({"decision": "APPROVED"})), link(2, "pending", &json!({"checksPending": true}))],
+        &[
+            link(1, "mergeable", &json!({"decision": "APPROVED"})),
+            link(2, "pending", &json!({"checksPending": true})),
+        ],
         &json!({}),
     );
     let unclaimed = top_cache(
-        &[link(1, "mergeable", &json!({"decision": "APPROVED"})), link(2, "pending", &json!({"checksPending": true, "claimed": false}))],
+        &[
+            link(1, "mergeable", &json!({"decision": "APPROVED"})),
+            link(
+                2,
+                "pending",
+                &json!({"checksPending": true, "claimed": false}),
+            ),
+        ],
         &json!({}),
     );
     let cases = [
@@ -95,7 +136,9 @@ fn the_card_carries_the_bar_the_files_compute() -> Res {
             name: "failing CI after a local review",
             cache: Some(failing_ci),
             phase: Some(json!({"phase": "mob-review", "at": 5})),
-            local: Some(json!({"v": 2, "checks": {"r\tjust check": {"okAt": 9}}, "review": {"at": 8, "findings": 0}})),
+            local: Some(
+                json!({"v": 2, "checks": {"r\tjust check": {"okAt": 9}}, "review": {"at": 8, "findings": 0}}),
+            ),
             agent: None,
             current: "ci-fix",
             text: "CI fixes · failing",
@@ -103,7 +146,10 @@ fn the_card_carries_the_bar_the_files_compute() -> Res {
         },
         Case {
             name: "a merged cache is done",
-            cache: Some(top_cache(&[link(1, "merged", &json!({}))], &json!({"r#1": "x"}))),
+            cache: Some(top_cache(
+                &[link(1, "merged", &json!({}))],
+                &json!({"r#1": "x"}),
+            )),
             phase: None,
             local: None,
             agent: None,
@@ -147,7 +193,11 @@ fn the_card_carries_the_bar_the_files_compute() -> Res {
         let dir = temp_dir()?;
         let meta = dir.path();
 
-        for (rel, body) in [("top/ws1.json", &case.cache), ("phase/ws1.json", &case.phase), ("progress/ws1.json", &case.local)] {
+        for (rel, body) in [
+            ("top/ws1.json", &case.cache),
+            ("phase/ws1.json", &case.phase),
+            ("progress/ws1.json", &case.local),
+        ] {
             if let Some(body) = body {
                 put(meta, rel, body)?;
             }
@@ -156,7 +206,11 @@ fn the_card_carries_the_bar_the_files_compute() -> Res {
         let got = progress_of(meta, case.agent)?;
 
         assert_eq!(
-            (got["current"].as_str(), got["text"].as_str(), word_cells(&got).get(case.cell.0).copied()),
+            (
+                got["current"].as_str(),
+                got["text"].as_str(),
+                word_cells(&got).get(case.cell.0).copied()
+            ),
             (Some(case.current), Some(case.text), Some(case.cell.1)),
             "{}",
             case.name
@@ -170,19 +224,37 @@ fn the_progress_is_the_json_shape_the_panes_read() -> Res {
     let dir = temp_dir()?;
     let meta = dir.path();
 
-    put(meta, "top/ws1.json", &top_cache(&[link(1, "merged", &json!({}))], &json!({"r#1": "x"})))?;
+    put(
+        meta,
+        "top/ws1.json",
+        &top_cache(&[link(1, "merged", &json!({}))], &json!({"r#1": "x"})),
+    )?;
 
     let got = progress_of(meta, None)?;
-    let typed: StateProgress = serde_json::from_value(got.clone()).map_err(|err| err.to_string())?;
+    let typed: StateProgress =
+        serde_json::from_value(got.clone()).map_err(|err| err.to_string())?;
 
     assert_eq!(
         word_cells(&got),
-        ["done", "done", "done", "done", "done", "done", "done", "done", "clean", "done", "clean", "done", "clean", "done", "done", "done"]
+        [
+            "done", "done", "done", "done", "done", "done", "done", "done", "clean", "done",
+            "clean", "done", "clean", "done", "done", "done"
+        ]
     );
     assert_eq!(typed.bar.len(), 19);
     assert_eq!(
-        (got.pointer("/bar/0").cloned(), got.pointer("/bar/6").cloned(), got.get("mergeable").cloned(), got.get("closed").cloned()),
-        (Some(json!({"glyph": "■", "color": "purple"})), Some(json!({"glyph": "│", "color": "grey"})), Some(json!(false)), Some(json!(false))),
+        (
+            got.pointer("/bar/0").cloned(),
+            got.pointer("/bar/6").cloned(),
+            got.get("mergeable").cloned(),
+            got.get("closed").cloned()
+        ),
+        (
+            Some(json!({"glyph": "■", "color": "purple"})),
+            Some(json!({"glyph": "│", "color": "grey"})),
+            Some(json!(false)),
+            Some(json!(false))
+        ),
     );
     Ok(())
 }
@@ -192,12 +264,20 @@ fn a_local_facts_file_of_another_version_drops_its_checks() -> Res {
     let dir = temp_dir()?;
     let meta = dir.path();
 
-    put(meta, "progress/ws1.json", &json!({"v": 1, "checks": {"just check": {"okAt": 1}}, "review": {"at": 3, "findings": 2}}))?;
+    put(
+        meta,
+        "progress/ws1.json",
+        &json!({"v": 1, "checks": {"just check": {"okAt": 1}}, "review": {"at": 3, "findings": 2}}),
+    )?;
 
     let got = progress_of(meta, None)?;
 
     assert_eq!(
-        (word_cells(&got).get(2).copied(), word_cells(&got).get(4).copied(), word_cells(&got).get(5).copied()),
+        (
+            word_cells(&got).get(2).copied(),
+            word_cells(&got).get(4).copied(),
+            word_cells(&got).get(5).copied()
+        ),
         (Some("skipped"), Some("done"), Some("failed"))
     );
     Ok(())

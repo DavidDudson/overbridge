@@ -119,7 +119,10 @@ pub fn stacks(list: &Prs) -> Vec<Vec<Layer<'_>>> {
             .collect()
     };
     let parent_of = |pr: &PrRow| -> Option<&PrRow> {
-        let base = pr.base.as_deref().filter(|base| pr.branch.as_deref() != Some(*base))?;
+        let base = pr
+            .base
+            .as_deref()
+            .filter(|base| pr.branch.as_deref() != Some(*base))?;
         match heads_of(&pr.repo, base).as_slice() {
             [only] => Some(*only),
             _other => None,
@@ -140,11 +143,19 @@ pub fn stacks(list: &Prs) -> Vec<Vec<Layer<'_>>> {
         let mut layers = Vec::new();
         let mut todo = vec![(bottom, 0_usize)];
         while let Some((row, depth)) = todo.pop() {
-            if layers.iter().any(|seen: &Layer<'_>| std::ptr::eq(seen.row, row)) {
+            if layers
+                .iter()
+                .any(|seen: &Layer<'_>| std::ptr::eq(seen.row, row))
+            {
                 continue;
             }
             layers.push(Layer { row, depth });
-            todo.extend(children_of(row).into_iter().rev().map(|child| (child, depth.saturating_add(1))));
+            todo.extend(
+                children_of(row)
+                    .into_iter()
+                    .rev()
+                    .map(|child| (child, depth.saturating_add(1))),
+            );
         }
         if layers.len() > 1 {
             out.push(layers);
@@ -282,7 +293,10 @@ mod tests {
     }
 
     fn numbers(stack: &[Layer<'_>]) -> Vec<(u64, usize)> {
-        stack.iter().map(|layer| (layer.row.number, layer.depth)).collect()
+        stack
+            .iter()
+            .map(|layer| (layer.row.number, layer.depth))
+            .collect()
     }
 
     #[test]
@@ -309,7 +323,8 @@ mod tests {
             ],
         };
 
-        let got: Vec<Vec<(u64, usize)>> = stacks(&list).iter().map(|stack| numbers(stack)).collect();
+        let got: Vec<Vec<(u64, usize)>> =
+            stacks(&list).iter().map(|stack| numbers(stack)).collect();
 
         assert_eq!(got, [vec![(1, 0), (2, 1), (3, 2), (4, 2)]]);
     }
@@ -329,7 +344,11 @@ mod tests {
     fn starting_a_workspace_picks_the_pr_up_by_number() {
         assert_eq!(
             start_workspace(&pr(42)),
-            Command(vec!["checkout".to_owned(), "app".to_owned(), "#42".to_owned()])
+            Command(vec![
+                "checkout".to_owned(),
+                "app".to_owned(),
+                "#42".to_owned()
+            ])
         );
     }
 

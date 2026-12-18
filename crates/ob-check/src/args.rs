@@ -50,7 +50,6 @@ pub fn compile_grep(source: &str) -> Result<regress::Regex, GrepError> {
     })
 }
 
-
 const BOOLEANS: [&str; 3] = ["force", "fresh", "quiet"];
 
 const STRINGS: [&str; 5] = ["ws", "dir", "timeout-seconds", "tail", "grep"];

@@ -15,8 +15,8 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::str::FromStr as _;
 
-pub(crate) use model::BudgetError;
 use model::Budget;
+pub(crate) use model::BudgetError;
 
 const BUDGET_FILE: &str = "arch/budget.toml";
 

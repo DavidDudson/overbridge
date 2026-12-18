@@ -527,7 +527,6 @@ mod tests {
 
             self.ready(self.now)
         }
-
     }
 
     impl Machine for Fake {

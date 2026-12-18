@@ -42,7 +42,9 @@ fn promoted(meta: &Path, now: u64) -> bool {
         .get("at")
         .and_then(Value::as_f64)
         .is_some_and(|at| seconds(now) - at / 1000.0 <= seconds(MARKER_MAX_AGE_MS));
-    let rule = marker.get("rules").and_then(|rules| rules.get(WHOLE_FILE_READ));
+    let rule = marker
+        .get("rules")
+        .and_then(|rules| rules.get(WHOLE_FILE_READ));
     let step = rule.and_then(|item| str_field(item, "step"));
     let demoted = rule
         .and_then(|item| item.get("demoted"))
@@ -175,7 +177,9 @@ mod tests {
         let first = refusal(env.dir.path(), "ws", &input, NOW, Tuning::default());
         let second = refusal(env.dir.path(), "ws", &input, NOW + 1, Tuning::default());
 
-        assert!(first.is_some_and(|text| text.contains("documentSymbol") && text.contains("Repeat this exact Read")));
+        assert!(first.is_some_and(
+            |text| text.contains("documentSymbol") && text.contains("Repeat this exact Read")
+        ));
         assert_eq!(second, None);
     }
 
@@ -183,13 +187,49 @@ mod tests {
     fn every_gate_that_fails_lets_the_read_through() {
         let ready = json!({"ready": ["rust"]});
         let cases = [
-            ("not promoted", setup(400, &json!({"at": 2_000_000_000_000.0_f64, "rules": {"whole-file-read": {"step": "nudge", "demoted": false}}}), &ready), json!({})),
-            ("demoted", setup(400, &json!({"at": 2_000_000_000_000.0_f64, "rules": {"whole-file-read": {"step": "refuse-once", "demoted": true}}}), &ready), json!({})),
-            ("stale marker", setup(400, &json!({"at": 1.0, "rules": {"whole-file-read": {"step": "refuse-once", "demoted": false}}}), &ready), json!({})),
-            ("server not ready", setup(400, &active(), &json!({"ready": []})), json!({})),
+            (
+                "not promoted",
+                setup(
+                    400,
+                    &json!({"at": 2_000_000_000_000.0_f64, "rules": {"whole-file-read": {"step": "nudge", "demoted": false}}}),
+                    &ready,
+                ),
+                json!({}),
+            ),
+            (
+                "demoted",
+                setup(
+                    400,
+                    &json!({"at": 2_000_000_000_000.0_f64, "rules": {"whole-file-read": {"step": "refuse-once", "demoted": true}}}),
+                    &ready,
+                ),
+                json!({}),
+            ),
+            (
+                "stale marker",
+                setup(
+                    400,
+                    &json!({"at": 1.0, "rules": {"whole-file-read": {"step": "refuse-once", "demoted": false}}}),
+                    &ready,
+                ),
+                json!({}),
+            ),
+            (
+                "server not ready",
+                setup(400, &active(), &json!({"ready": []})),
+                json!({}),
+            ),
             ("short file", setup(50, &active(), &ready), json!({})),
-            ("ranged read", setup(400, &active(), &ready), json!({"tool_input": {"file_path": "x", "limit": 50}})),
-            ("subagent", setup(400, &active(), &ready), json!({"agent_id": "sub-1"})),
+            (
+                "ranged read",
+                setup(400, &active(), &ready),
+                json!({"tool_input": {"file_path": "x", "limit": 50}}),
+            ),
+            (
+                "subagent",
+                setup(400, &active(), &ready),
+                json!({"agent_id": "sub-1"}),
+            ),
         ];
 
         for (name, env, extra) in cases {
@@ -199,7 +239,11 @@ mod tests {
                 input["tool_input"]["file_path"] = json!(env.file);
             }
 
-            assert_eq!(refusal(env.dir.path(), "ws", &input, NOW, Tuning::default()), None, "{name}");
+            assert_eq!(
+                refusal(env.dir.path(), "ws", &input, NOW, Tuning::default()),
+                None,
+                "{name}"
+            );
         }
     }
 
@@ -211,7 +255,13 @@ mod tests {
         fs::write(&text, "line\n".repeat(400)).unwrap();
 
         assert_eq!(
-            refusal(env.dir.path(), "ws", &read(&text.to_string_lossy(), &json!({})), NOW, Tuning::default()),
+            refusal(
+                env.dir.path(),
+                "ws",
+                &read(&text.to_string_lossy(), &json!({})),
+                NOW,
+                Tuning::default()
+            ),
             None
         );
     }
