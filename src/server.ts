@@ -1281,6 +1281,12 @@ async function runServer(id: ServeIdentity): Promise<void> {
 
   const server = listen(sock, handler);
 
+  if (!behindObd) {
+    const watchCfg = loadRootLayers().watch;
+
+    if (watchCfg.enabled && watchCfg.webhooks.enabled) log("watch.webhooks is enabled but the webhook receiver lives in obd: install obd, or the server gets no deliveries");
+  }
+
   const boundInode = inodeOf(sock);
   const hold = holdTracker(() => serverHold({ pidInFile: readServerPid(stem), pid: process.pid, socketInode: inodeOf(sock), boundInode }));
   log(`serving on ${sock}`);

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendHint, dropHints, HINT_MAX_AGE_MS, hintsPending, takeHints, type WebhookHint } from "../src/watch-hints";
@@ -41,7 +41,7 @@ describe("hint file", () => {
 
   test("a corrupt line is skipped", () => {
     appendHint(hint(10));
-    require("node:fs").appendFileSync(join(tmp, ".overbridge", "watch-hints.jsonl"), "garbage\n{\"repo\":1}\n");
+    appendFileSync(join(tmp, ".overbridge", "watch-hints.jsonl"), "garbage\n{\"repo\":1}\n");
     expect(takeHints(20)).toHaveLength(1);
   });
 });
