@@ -527,6 +527,13 @@ impl<Deps: PrListDeps> PrListService<Deps> {
         }
     }
 
+    /// Count `kind` as old, so the next refresh reads it again while a failure still serves the last value (a webhook said it changed).
+    pub fn expire(&self, kind: PrListKind) {
+        if let Some(entry) = self.lock().entries.get_mut(kind.name()) {
+            entry.at_ms = None;
+        }
+    }
+
     /// The dependencies the service reads through, for a route that shares them (the mention scan).
     #[must_use]
     pub fn deps(&self) -> &Deps {
