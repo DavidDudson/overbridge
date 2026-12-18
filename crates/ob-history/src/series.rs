@@ -54,10 +54,16 @@ pub fn read(dir: &Path) -> Series {
         }
         let records = store::read_records(dir, &key, 0.0);
         if key == LIMITS_KEY {
-            series.limits = records.into_iter().filter_map(|row| limit_sample(&row)).collect();
+            series.limits = records
+                .into_iter()
+                .filter_map(|row| limit_sample(&row))
+                .collect();
             continue;
         }
-        let samples: Vec<UsageSample> = records.into_iter().filter_map(|row| usage_sample(&row)).collect();
+        let samples: Vec<UsageSample> = records
+            .into_iter()
+            .filter_map(|row| usage_sample(&row))
+            .collect();
         if !samples.is_empty() {
             series.workspaces.push((key, samples));
         }

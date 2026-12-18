@@ -21,7 +21,7 @@ const FAILED_CONCLUSIONS = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "
 const FAILED_STATES = new Set(["FAILURE", "ERROR"]);
 
 /** Most failing checks a message or row names. */
-export const MAX_FAILING = 10;
+const MAX_FAILING = 10;
 
 /** The sorted names of the failed checks in `contexts`: a completed check run that failed, or a commit status in error. */
 export function failingChecks(contexts: readonly CheckContext[]): string[] {
@@ -35,9 +35,9 @@ export function failingChecks(contexts: readonly CheckContext[]): string[] {
   return [...new Set(names)].toSorted().slice(0, MAX_FAILING);
 }
 
-export const NeedKind = { Conflict: "conflict", Ci: "ci", Threads: "threads", Behind: "behind", Blocked: "blocked" } as const;
+const NeedKind = { Conflict: "conflict", Ci: "ci", Threads: "threads", Behind: "behind", Blocked: "blocked" } as const;
 
-export type NeedKind = (typeof NeedKind)[keyof typeof NeedKind];
+type NeedKind = (typeof NeedKind)[keyof typeof NeedKind];
 
 export interface Need {
   kind: NeedKind;
@@ -66,20 +66,7 @@ export function needsOf(row: NeedRow, main?: MainBreak, draft: DraftHold = Draft
     needs.push({ kind: NeedKind.Conflict, key: "conflict", text: "merge conflict with the base branch: run /merge-main" });
   }
 
-  if (row.ci === "failure" && !held) {
-    const failing = row.failing ?? [];
-    const red = new Set(main?.failing ?? []);
-    const shared = failing.filter((f) => red.has(f));
-    const own = failing.filter((f) => !red.has(f));
-
-    const parts = [
-      own.length ? `failing checks: ${own.join(", ")}` : undefined,
-      shared.length ? `failing checks also red on ${main?.branch ?? "the default branch"}: ${shared.join(", ")}` : undefined,
-      !failing.length ? "CI is failing" : undefined,
-    ].filter((p) => p !== undefined);
-
-    needs.push({ kind: NeedKind.Ci, key: `ci:${failing.join(",")}`, text: parts.join("; ") });
-  }
+  if (row.ci === "failure" && !held) needs.push(ciNeed(row, main));
 
   const threads = row.botThreads ?? 0;
 
@@ -91,14 +78,39 @@ export function needsOf(row: NeedRow, main?: MainBreak, draft: DraftHold = Draft
     needs.push({ kind: NeedKind.Behind, key: "behind", text: "behind the base branch: run /merge-main" });
   }
 
+  const blocked = blockedNeed(row);
+
+  if (blocked && !conflicting) needs.push(blocked);
+
+  return needs;
+}
+
+/** The failing-CI need: checks red only here, checks also red on the default branch, or a bare failure. */
+function ciNeed(row: NeedRow, main: MainBreak | undefined): Need {
+  const failing = row.failing ?? [];
+  const red = new Set(main?.failing ?? []);
+  const shared = failing.filter((f) => red.has(f));
+  const own = failing.filter((f) => !red.has(f));
+
+  const parts = [
+    own.length ? `failing checks: ${own.join(", ")}` : undefined,
+    shared.length ? `failing checks also red on ${main?.branch ?? "the default branch"}: ${shared.join(", ")}` : undefined,
+    !failing.length ? "CI is failing" : undefined,
+  ].filter((p) => p !== undefined);
+
+  return { kind: NeedKind.Ci, key: `ci:${failing.join(",")}`, text: parts.join("; ") };
+}
+
+/** The need for a PR waiting on a reviewer's decision or on people's threads, none when neither holds. */
+function blockedNeed(row: NeedRow): Need | undefined {
   const blocked = [
     row.decision === "CHANGES_REQUESTED" ? "a reviewer requested changes" : undefined,
     (row.humanThreads ?? 0) > 0 ? `${row.humanThreads} unresolved review thread${row.humanThreads === 1 ? "" : "s"} from people (answer or fix them, leave them open for the reviewer)` : undefined,
   ].filter((b) => b !== undefined);
 
-  if (blocked.length && !conflicting) needs.push({ kind: NeedKind.Blocked, key: `blocked:${blocked.length}:${row.humanThreads ?? 0}:${row.decision ?? ""}`, text: `blocked: ${blocked.join("; ")}` });
+  if (!blocked.length) return undefined;
 
-  return needs;
+  return { kind: NeedKind.Blocked, key: `blocked:${blocked.length}:${row.humanThreads ?? 0}:${row.decision ?? ""}`, text: `blocked: ${blocked.join("; ")}` };
 }
 
 /** Drop the ci need whose failing checks are all red on the default branch: nothing in the PR can fix them, so it is not a need to act on. */
@@ -224,7 +236,7 @@ export interface Holder {
   watched: boolean;
 }
 
-export function holderOrder(a: Holder, b: Holder): number {
+function holderOrder(a: Holder, b: Holder): number {
   return Number(b.watched) - Number(a.watched) || b.prs.size - a.prs.size || Number(a.idle) - Number(b.idle) || a.ws.localeCompare(b.ws);
 }
 

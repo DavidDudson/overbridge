@@ -293,12 +293,12 @@ describe("renderDiff", () => {
   });
 
   test("a clean tree renders nothing", () => {
-    expect(renderDiff("w1", 80, "git")).toBe("");
+    expect(renderDiff("w1", 80, { tool: "git" })).toBe("");
   });
 
   test("a changed file shows, with a header per repo when there are several", () => {
     writeFileSync(join(tmp, "w1", "r", "a.txt"), "two\n");
-    const out = renderDiff("w1", 80, "git");
+    const out = renderDiff("w1", 80, { tool: "git" });
     expect(out).toContain("── r ──");
     expect(out).toContain("two");
     expect(out).not.toContain("── q ──");
@@ -307,6 +307,6 @@ describe("renderDiff", () => {
   test("difftastic missing falls back to the plain diff instead of reading as no changes", () => {
     writeFileSync(join(tmp, "w1", "r", "a.txt"), "two\n");
     // git runs, but `difft` is not found, so diff.external fails
-    expect(renderDiff("w1", 80, "difft")).toContain("two");
+    expect(renderDiff("w1", 80, { tool: "difft" })).toContain("two");
   });
 });

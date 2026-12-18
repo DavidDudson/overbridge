@@ -44,12 +44,27 @@ const mem = (kb: number) => formatKb(kb).padStart(6);
 const cpuCell = (p: number) => formatCpu(p).padStart(5);
 
 /** One table row: the workspace, then memory now / avg / p95 / max, CPU now / avg / max, and processes now. */
-export function usageLine(r: UsageRow): string {
+function usageLine(r: UsageRow): string {
   return `${r.ws.slice(0, 26).padEnd(26)} ${mem(r.lastMemKb)} ${mem(r.memKb.avg)} ${mem(r.memKb.p95)} ${mem(r.memKb.max)}  ${cpuCell(r.lastCpu)} ${cpuCell(r.cpu.avg)} ${cpuCell(r.cpu.max)}  ${String(r.lastProcs).padStart(5)}`;
 }
 
+/** Where the usage view sits on screen and what it shows besides the rows. */
+interface UsageFrame {
+  selected: number;
+  offset: number;
+  height: number;
+  width: number;
+  windowLabel: string;
+  windowMs: number | undefined;
+  sort: SortState | undefined;
+  message?: string;
+  now?: number;
+  limits?: LimitsView;
+}
+
 /** The usage view as screen rows; the selected row's coverage and p95 show below. */
-export function renderUsage(list: readonly UsageRow[], selected: number, offset: number, height: number, width: number, windowLabel: string, windowMs: number | undefined, sort: SortState | undefined, message = "", now = Date.now(), limits?: LimitsView): string[] {
+export function renderUsage(list: readonly UsageRow[], frame: UsageFrame): string[] {
+  const { selected, offset, height, width, windowLabel, windowMs, sort, message = "", now = Date.now(), limits } = frame;
   const inner = width - 4;
   const body = Math.max(1, height - CHROME);
   const mark = (label: string, padded: string, id: string, right = false) => markCell(padded, label, sort, id, right);
@@ -100,10 +115,10 @@ const load = (n: number) => n.toFixed(1);
 const scaleOf = (values: readonly (number | null)[]) => Math.max(1, ...values.map((v) => v ?? 0));
 
 /** What the machine views say with no sample. */
-export const NO_MACHINE_SAMPLES = "no machine samples yet: the server records every perf.usage-interval-seconds";
+const NO_MACHINE_SAMPLES = "no machine samples yet: the server records every perf.usage-interval-seconds";
 
 /** The machine summary as plain lines: one per measure with its numbers and a sparkline `cells` wide, then the time under pressure and coverage. */
-export function machineLines(view: MachineView, cells: number, now = Date.now(), limits?: LimitsView): string[] {
+function machineLines(view: MachineView, cells: number, now = Date.now(), limits?: LimitsView): string[] {
   const s = view.stats;
   const line = (name: string, text: string, series: readonly (number | null)[], max: number) => `${name.padEnd(7)} ${text}  ${sparkline(series, max, cells)}`;
 
@@ -165,8 +180,19 @@ export function limitSummary(view: LimitsView | undefined): string {
   return `limits  ${LIMIT_WINDOWS.map(part).join("; ")}`;
 }
 
+/** Where the machine view sits on screen and what it shows besides the summary. */
+interface MachineFrame {
+  height: number;
+  width: number;
+  windowLabel: string;
+  message?: string;
+  now?: number;
+  limits?: LimitsView;
+}
+
 /** The machine view as screen rows. */
-export function renderMachine(view: MachineView | undefined, height: number, width: number, windowLabel: string, message = "", now = Date.now(), limits?: LimitsView): string[] {
+export function renderMachine(view: MachineView | undefined, frame: MachineFrame): string[] {
+  const { height, width, windowLabel, message = "", now = Date.now(), limits } = frame;
   const inner = width - 4;
   const body = Math.max(1, height - 4);
   const cells = Math.max(10, Math.min(60, inner - 46));

@@ -16,7 +16,7 @@ const ROW_START = /(?=\x1b\[\d+;1H)/;
 const ROW_HEAD = /^\x1b\[(\d+);1H/;
 
 /** A frame goes out in full at least this often, so a row another writer scribbled over (a child process, a stray escape) heals within it. */
-export const HEAL_MS = 30_000;
+const HEAL_MS = 30_000;
 
 /** What a painter has done, for the render stats and the benchmark. */
 export interface PaintStats {
@@ -64,6 +64,15 @@ function rowsOf(text: string): Map<number, string> | undefined {
   return rows.size === parts.length ? rows : undefined;
 }
 
+/** The rows of `rows` that differ from `before`, or undefined when the two do not cover the same row numbers. */
+function changedRows(rows: Map<number, string>, before: Map<number, string> | undefined): string[] | undefined {
+  if (!before || rows.size !== before.size || ![...rows.keys()].every((y) => before.has(y))) return undefined;
+
+  return [...rows].flatMap(([y, row]) => (before.get(y) === row ? [] : [row]));
+}
+
+const wrapSync = (on: boolean, text: string): string => (on ? `${SYNC_BEGIN}${text}${SYNC_END}` : text);
+
 /** A writer that sends only what changed since the last frame. `invalidate` makes the next frame go out in full. */
 export function createPainter(write: (text: string) => void, opts: PainterOptions = {}) {
   const sync = opts.sync ?? true;
@@ -75,6 +84,8 @@ export function createPainter(write: (text: string) => void, opts: PainterOption
   let lastRows: Map<number, string> | undefined;
 
   const stats: PaintStats = { frames: 0, skipped: 0, writes: 0, bytes: 0, rows: 0, errors: 0 };
+
+  const healDue = () => healMs > 0 && now() - lastFullAt >= healMs;
 
   const send = (out: string, rows: number, totalRows: number) => {
     stats.writes++;
@@ -115,27 +126,28 @@ export function createPainter(write: (text: string) => void, opts: PainterOption
       }
 
       const rows = rowDiff ? rowsOf(text) : undefined;
-      const before = healMs > 0 && now() - lastFullAt >= healMs ? undefined : lastRows;
+      const before = healDue() ? undefined : lastRows;
+      const total = rows?.size ?? 1;
       lastText = text;
       lastRows = rows;
 
       // the same rows as before: send those that differ
-      if (rows && before && rows.size === before.size && [...rows.keys()].every((y) => before.has(y))) {
-        const changed = [...rows].flatMap(([y, row]) => (before.get(y) === row ? [] : [row]));
+      const changed = rows ? changedRows(rows, before) : undefined;
 
+      if (rows && changed) {
         if (!changed.length) {
           stats.skipped++;
 
           return;
         }
 
-        send(sync && changed.length > 1 ? `${SYNC_BEGIN}${changed.join("")}${SYNC_END}` : changed.join(""), changed.length, rows.size);
+        send(wrapSync(sync && changed.length > 1, changed.join("")), changed.length, rows.size);
 
         return;
       }
 
       lastFullAt = now();
-      send(sync && rows ? `${SYNC_BEGIN}${text}${SYNC_END}` : text, rows?.size ?? 1, rows?.size ?? 1);
+      send(wrapSync(sync && rows !== undefined, text), total, total);
     },
     invalidate() {
       lastText = undefined;

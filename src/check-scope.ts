@@ -64,8 +64,8 @@ const SKIP_CACHE = /^--skip-?nx-?cache(?:=(?!false$).*)?$/i;
 const SKIP_CACHE_ENV = /^NX_SKIP_NX_CACHE=(?!false$|0$|$)/i;
 const SPEC_FILE = /\.(?:spec|test)\.[cm]?[jt]sx?$/;
 const SCOPED_TEST_FLAG = /^--(?:changed|related|onlyChanged|findRelatedTests|testFile|testPathPattern)(?:=|$)|^-o$/;
-export const PROJECTS_FLAG = /^(?:-p|--projects)(?:=(.*))?$/;
-export const TARGETS_FLAG = /^(?:-t|--targets?)(?:=(.*))?$/;
+const PROJECTS_FLAG = /^(?:-p|--projects)(?:=(.*))?$/;
+const TARGETS_FLAG = /^(?:-t|--targets?)(?:=(.*))?$/;
 
 const basename = (word: string) => word.split("/").pop() ?? word;
 const isAssignment = (word: string) => /^[A-Za-z_]\w*=/.test(word);
@@ -188,6 +188,21 @@ export const commandInvocations = (cmd: string): Invocation[] => segmentsOf(cmd)
 /** The package runner (`npx`, `pnpm dlx`, `bun x`, `npm exec` ...) a shell command line runs in command position, unwrapped like `invocations`; undefined when it runs none. Quoted text never matches. */
 export const runnerIn = (cmd: string): string | undefined => segmentsOf(cmd).map((words) => runnerOf(words)).find((r) => r !== undefined);
 
+/** The package runner a package manager's own words start (`dlx`, `bun x`, `npm exec`), or undefined. */
+function managerRunner(program: string, rest: readonly string[]): string | undefined {
+  const sub = rest[firstPositional(rest, 1, PM_VALUE_FLAGS)];
+
+  return (sub === "dlx" && program !== "bun") || (program === "bun" && sub === "x") || (program === "npm" && sub === "exec") ? `${program} ${sub}` : undefined;
+}
+
+/** The runner inside a `sh -c` script, or undefined. */
+function shellScriptRunner(rest: readonly string[], depth: number): string | undefined {
+  const flag = rest.findIndex((w, i) => i > 0 && /^-[a-z]*c[a-z]*$/.test(w));
+  const script = flag < 0 ? undefined : rest[flag + 1];
+
+  return script === undefined ? undefined : segmentsOf(script).map((w) => runnerOf(w, depth + 1)).find((r) => r !== undefined);
+}
+
 function runnerOf(argv: readonly string[], depth = 0): string | undefined {
   const { rest } = stripEnv(argv);
   const program = basename(rest[0] ?? "");
@@ -196,12 +211,7 @@ function runnerOf(argv: readonly string[], depth = 0): string | undefined {
     return undefined;
   }
 
-  if (SHELLS.has(program)) {
-    const flag = rest.findIndex((w, i) => i > 0 && /^-[a-z]*c[a-z]*$/.test(w));
-    const script = flag < 0 ? undefined : rest[flag + 1];
-
-    return script === undefined ? undefined : segmentsOf(script).map((w) => runnerOf(w, depth + 1)).find((r) => r !== undefined);
-  }
+  if (SHELLS.has(program)) return shellScriptRunner(rest, depth);
 
   const inner = wrappedCommand(program, rest);
 
@@ -217,13 +227,7 @@ function runnerOf(argv: readonly string[], depth = 0): string | undefined {
     return program;
   }
 
-  if (PACKAGE_MANAGERS.has(program)) {
-    const sub = rest[firstPositional(rest, 1, PM_VALUE_FLAGS)];
-
-    return (sub === "dlx" && program !== "bun") || (program === "bun" && sub === "x") || (program === "npm" && sub === "exec") ? `${program} ${sub}` : undefined;
-  }
-
-  return undefined;
+  return PACKAGE_MANAGERS.has(program) ? managerRunner(program, rest) : undefined;
 }
 
 /** Every command `argv` runs, unwrapped from shells, env prefixes, runners, package managers and prefixes such as `timeout`. */
@@ -314,7 +318,7 @@ function packageCall(env: string[], name: string, args: string[], manager?: stri
 }
 
 /** The values of a list flag (`-p a,b`, `-p a b`, `--projects=a,b`), split on commas; undefined when the flag is absent. */
-export function flagValues(args: readonly string[], flag: RegExp): string[] | undefined {
+function flagValues(args: readonly string[], flag: RegExp): string[] | undefined {
   const lists = args.flatMap((w, i) => {
     const m = flag.exec(w);
 

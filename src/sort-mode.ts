@@ -19,7 +19,7 @@ export interface Sortable {
 }
 
 /** The comparison for `mode`. */
-export function compareFor(mode: SortMode): (a: Sortable, b: Sortable) => number {
+function compareFor(mode: SortMode): (a: Sortable, b: Sortable) => number {
   const byName = (a: Sortable, b: Sortable) => naturalSort(a.name, b.name);
   const bySince = (a: Sortable, b: Sortable) => (a.since === b.since ? 0 : (a.since ?? Infinity) - (b.since ?? Infinity));
 

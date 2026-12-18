@@ -19,7 +19,7 @@ const gitOut = (dir: string, ...args: string[]): string | undefined => {
 };
 
 /** The web link for `abs`, or undefined when it is not in a GitHub checkout. */
-export function webLinkOf(abs: string): string | undefined {
+function webLinkOf(abs: string): string | undefined {
   const dir = dirname(abs);
   const root = gitOut(dir, "rev-parse", "--show-toplevel");
   const sha = gitOut(dir, "rev-parse", "HEAD");

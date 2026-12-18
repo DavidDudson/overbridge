@@ -53,12 +53,12 @@ export interface Summary {
 const QUEUED_EXIT = 75;
 
 /** Lines of a file's failure the summary keeps. */
-export const FAILURE_LINES = 3;
+const FAILURE_LINES = 3;
 
 /** Files whose failures are listed before "and n more". */
 export const FAILURE_FILES = 15;
 
-export const formatMs = (ms: number | undefined): string => {
+const formatMs = (ms: number | undefined): string => {
   if (ms === undefined) return "-";
 
   if (ms < 1000) return `${Math.round(ms)}ms`;
@@ -130,9 +130,19 @@ export interface NxRun {
 const HEADER = /^> nx run ([^\s:]+):([^\s:]+)(?::\S+)?(?:\s+\[(.*)\])?\s*$/;
 const FAILED_TASK = /^\s*-\s+([^\s:]+):([^\s:]+)\s*$/;
 
-// Nx emits no colour with static output, but a repo can force it on: strip it
-// eslint-disable-next-line no-control-regex
-const ANSI = /\x1b\[[0-9;]*m/g;
+const cacheOf = (note: string | undefined): Cache => (note !== undefined && /cache/i.test(note) ? Cache.Hit : Cache.Miss);
+
+function markFailed(rows: Map<string, Row>, failedTasks: ReadonlySet<string>): void {
+  for (const key of failedTasks) {
+    const row = rows.get(key);
+
+    if (row) row.outcome = Outcome.Fail;
+    else {
+      const [project = "", target = ""] = key.split(":");
+      rows.set(key, { project, target, outcome: Outcome.Fail });
+    }
+  }
+}
 
 /**
  * The tasks of an Nx static-output run: each `> nx run project:target [cache note]` header, the lines under it, and the
@@ -140,7 +150,7 @@ const ANSI = /\x1b\[[0-9;]*m/g;
  * ran. `durationMs` is not in this output, so it stays unset.
  */
 export function parseNxRun(output: string): NxRun {
-  const lines = output.replace(ANSI, "").split("\n");
+  const lines = Bun.stripANSI(output).split("\n");
   const blocks = new Map<string, string[]>();
   const rows = new Map<string, Row>();
   const failedTasks = new Set<string>();
@@ -155,7 +165,7 @@ export function parseNxRun(output: string): NxRun {
       current = `${project}:${target}`;
       inFailed = false;
       blocks.set(current, []);
-      rows.set(current, { project, target, outcome: Outcome.Pass, cache: note !== undefined && /cache/i.test(note) ? Cache.Hit : Cache.Miss });
+      rows.set(current, { project, target, outcome: Outcome.Pass, cache: cacheOf(note) });
       continue;
     }
 
@@ -175,21 +185,35 @@ export function parseNxRun(output: string): NxRun {
     if (current) blocks.get(current)?.push(line);
   }
 
-  for (const key of failedTasks) {
-    const row = rows.get(key);
-
-    if (row) row.outcome = Outcome.Fail;
-    else {
-      const [project = "", target = ""] = key.split(":");
-      rows.set(key, { project, target, outcome: Outcome.Fail });
-    }
-  }
+  markFailed(rows, failedTasks);
 
   return { rows: [...rows.values()], blocks };
 }
 
 const FILE_REF = /([\w@./-]+\.(?:tsx?|jsx?|mjs|cjs|html|scss|css|json|rs|go|py|vue|svelte)):(\d+)/;
 const FILE_HEAD = /^\s*(?:FAIL\s+)?(?:\/|\.\/)?([\w@./-]+\.(?:tsx?|jsx?|mjs|cjs|html|scss|css|json|rs|go|py|vue|svelte))\s*$/;
+
+/** Sort one task's lines into `groups`; the last file the lines named, if any. */
+function groupLines(key: string, lines: readonly string[], groups: Map<string, string[]>, add: (file: string, line: string) => void): string | undefined {
+  let file: string | undefined;
+
+  for (const line of lines) {
+    const ref = FILE_REF.exec(line);
+    const head = FILE_HEAD.exec(line);
+
+    if (ref) {
+      file = ref[1];
+      add(file ?? key, line);
+    } else if (head) {
+      file = head[1];
+      groups.set(file ?? key, groups.get(file ?? key) ?? []);
+    } else if (file && line.trim()) {
+      add(file, line);
+    }
+  }
+
+  return file;
+}
 
 /**
  * Failed tasks' output grouped by file: a `path:line` reference starts or extends that file's group, a bare path line
@@ -209,25 +233,11 @@ export function failuresByFile(run: NxRun): Failure[] {
     if (row.outcome === Outcome.Pass) continue;
 
     const key = `${row.project}:${row.target}`;
-    let file: string | undefined;
-
-    for (const line of run.blocks.get(key) ?? []) {
-      const ref = FILE_REF.exec(line);
-      const head = FILE_HEAD.exec(line);
-
-      if (ref) {
-        file = ref[1];
-        add(file ?? key, line);
-      } else if (head) {
-        file = head[1];
-        groups.set(file ?? key, groups.get(file ?? key) ?? []);
-      } else if (file && line.trim()) {
-        add(file, line);
-      }
-    }
+    const lines = run.blocks.get(key) ?? [];
+    const file = groupLines(key, lines, groups, add);
 
     if (!file) {
-      for (const line of (run.blocks.get(key) ?? []).filter((l) => l.trim()).slice(-FAILURE_LINES)) add(key, line);
+      for (const line of lines.filter((l) => l.trim()).slice(-FAILURE_LINES)) add(key, line);
     }
   }
 

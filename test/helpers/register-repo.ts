@@ -1,8 +1,22 @@
-import { mkdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { appendRepo, initReposFile } from "../../src/config";
-import { barePath } from "../../src/paths";
+import { barePath, reposFile } from "../../src/paths";
 import { must } from "../../src/util";
+
+const HEADER = "# overbridge repo registry. Add with `overbridge repo add <name> <url>`.\n";
+
+/** Write the registry file when it is missing, as `overbridge init` does. */
+function initReposFile() {
+  if (!existsSync(reposFile())) writeFileSync(reposFile(), HEADER);
+}
+
+/** Append the `[repos.<name>]` block `overbridge repo add` writes; JSON string literals are valid TOML basic strings. */
+function appendRepo(spec: { name: string; url: string; defaultBranch?: string }) {
+  initReposFile();
+  const branch = spec.defaultBranch ? `default_branch = ${JSON.stringify(spec.defaultBranch)}\n` : "";
+
+  appendFileSync(reposFile(), `\n[repos.${spec.name}]\nurl = ${JSON.stringify(spec.url)}\n${branch}`);
+}
 
 /** Run `fn` with `OVERBRIDGE_ROOT` set to `root` (the library functions read the root from the environment). */
 function inRoot<T>(root: string | undefined, fn: () => T): T {

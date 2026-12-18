@@ -27,7 +27,12 @@ fn object_of<Key: ToString, Item: serde::Serialize>(
     Value::Object(
         entries
             .into_iter()
-            .map(|(key, item)| (key.to_string(), serde_json::to_value(item).unwrap_or_default()))
+            .map(|(key, item)| {
+                (
+                    key.to_string(),
+                    serde_json::to_value(item).unwrap_or_default(),
+                )
+            })
             .collect(),
     )
 }

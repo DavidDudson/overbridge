@@ -139,7 +139,9 @@ describe("loadRootLayers", () => {
     writeRoot(yaml);
     expect(thrown(() => loadRootLayers())).toContain(message);
   });
+});
 
+describe("loadRootLayers, agents and classes", () => {
   test("agent sets the default agent, and an unknown one is rejected", () => {
     writeRoot("agent: agy\n");
     expect(loadRootLayers().agent).toBe("agy");
@@ -226,7 +228,9 @@ describe("loadRootLayers", () => {
     writeRoot("request:\n  bogus: 1\n");
     expect(thrown(() => loadRootLayers())).toContain("request.bogus: unknown key");
   });
+});
 
+describe("loadRootLayers, reclaim and tools", () => {
   test("reclaim defaults, overrides and bad values", () => {
     expect(loadRootLayers().reclaim).toEqual({ enabled: true, cpuPercent: 80, memoryPercent: 80, samples: 3, graceSeconds: 5, machine: defaultMachineConfig() });
     writeRoot("reclaim:\n  cpu-percent: 60\n  memory-percent: 90\n  samples: 5\n  grace-seconds: 2\n");
@@ -285,7 +289,9 @@ describe("loadRootLayers", () => {
     writeRoot("rust:\n  cli: off\n");
     expect(thrown(() => loadRootLayers())).toContain("rust: unknown key");
   });
+});
 
+describe("loadRootLayers, limits and shapes", () => {
   test("agent-gate takes false or its limits, and guard.require-check replaces the default list", () => {
     writeRoot("agent-gate: false\n");
     expect(loadRootLayers().agentGate.enabled).toBe(false);

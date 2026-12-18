@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync, openSync, readSync, closeSync } from "node:fs";
-import { join } from "node:path";
-import { isJsonObject, isJsonString, numberField, objectField, parseJson, type JsonObject } from "./json";
+import { dirname, join } from "node:path";
+import { isJsonObject, isJsonString, type JsonObject, type JsonValue, numberField, objectField, parseJson } from "./json";
 
 /**
  * Token usage from Claude's transcripts. The agent hook reads the lines a turn appended and history keeps one
@@ -63,7 +63,7 @@ export interface TurnUsage extends TokenTotals {
 }
 
 /** A compaction the transcript records: what triggered it and the context size either side of it. */
-export interface CompactionNote {
+interface CompactionNote {
   /** `auto` or `manual`, as Claude records it. */
   trigger?: string;
   /** Context tokens before the compaction (Claude's `preTokens`). */
@@ -82,12 +82,69 @@ interface Call {
 
 const count = (o: JsonObject, key: string) => numberField(o, key) ?? 0;
 
-/**
- * Fold transcript text (JSONL) into usage. A streamed message is written several times with the same id, so the last
- * line per id counts once. Synthetic messages and lines that are not assistant messages are skipped. Undefined when
- * nothing in `text` carries usage.
- */
-export function parseUsage(text: string): TurnUsage | undefined {
+const countIn = (o: JsonObject | undefined, key: string) => (o ? count(o, key) : 0);
+
+/** One call's usage object as token totals. */
+function callTokens(usage: JsonObject): TokenTotals {
+  const server = objectField(usage, "server_tool_use");
+
+  return {
+    input: count(usage, "input_tokens"),
+    output: count(usage, "output_tokens"),
+    cacheCreate: count(usage, "cache_creation_input_tokens"),
+    cacheCreate1h: countIn(objectField(usage, "cache_creation"), "ephemeral_1h_input_tokens"),
+    cacheRead: count(usage, "cache_read_input_tokens"),
+    thinking: countIn(objectField(usage, "output_tokens_details"), "thinking_tokens"),
+    calls: 1,
+    webSearch: countIn(server, "web_search_requests"),
+    webFetch: countIn(server, "web_fetch_requests"),
+  };
+}
+
+function tryParse(line: string): JsonValue | undefined {
+  try {
+    return parseJson(line);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The compaction a `compact_boundary` line records, or undefined for any other line. */
+function boundaryNote(raw: JsonValue): CompactionNote | undefined {
+  if (!isJsonObject(raw) || raw.subtype !== "compact_boundary") return undefined;
+  const meta = objectField(raw, "compactMetadata");
+  const note: CompactionNote = {};
+  const before = meta ? numberField(meta, "preTokens") : undefined;
+
+  if (meta && isJsonString(meta.trigger)) note.trigger = meta.trigger;
+
+  if (before !== undefined) note.before = before;
+
+  return note;
+}
+
+/** The API call an assistant line records, under its message id (`anonymous` names one without an id); undefined for any other line. */
+function assistantCall(raw: JsonValue, anonymous: () => string): { id: string; call: Call } | undefined {
+  if (!isJsonObject(raw) || raw.type !== "assistant") return undefined;
+  const message = objectField(raw, "message");
+  const usage = message && objectField(message, "usage");
+
+  if (!message || !usage || !isJsonString(message.model) || message.model === "<synthetic>") return undefined;
+  const id = isJsonString(message.id) ? message.id : anonymous();
+  const call: Call = { usage, model: message.model, side: raw.isSidechain === true };
+
+  if (isJsonString(raw.sessionId)) call.session = raw.sessionId;
+
+  return { id, call };
+}
+
+/** The calls in transcript text, the last line per message id, and the compactions with the context size after each. */
+interface ReadCalls {
+  byId: Map<string, Call>;
+  compactions: CompactionNote[];
+}
+
+function readCalls(text: string): ReadCalls {
   const byId = new Map<string, Call>();
   const compactions: CompactionNote[] = [];
   let waiting: CompactionNote | undefined;
@@ -97,43 +154,39 @@ export function parseUsage(text: string): TurnUsage | undefined {
     const boundary = line.includes("compact_boundary");
 
     if (!boundary && !line.includes('"usage"')) continue;
-    let raw;
+    const raw = tryParse(line);
 
-    try {
-      raw = parseJson(line);
-    } catch {
-      continue;
-    }
+    if (raw === undefined) continue;
+    const note = boundary ? boundaryNote(raw) : undefined;
 
-    if (boundary && isJsonObject(raw) && raw.subtype === "compact_boundary") {
-      const meta = objectField(raw, "compactMetadata");
-      const note: CompactionNote = {};
-
-      if (meta && isJsonString(meta.trigger)) note.trigger = meta.trigger;
-
-      if (meta && numberField(meta, "preTokens") !== undefined) note.before = numberField(meta, "preTokens")!;
+    if (note) {
       compactions.push(note);
       waiting = note;
       continue;
     }
 
-    if (!isJsonObject(raw) || raw.type !== "assistant") continue;
-    const message = objectField(raw, "message");
-    const usage = message && objectField(message, "usage");
+    const found = assistantCall(raw, () => `#${n++}`);
 
-    if (!message || !usage || !isJsonString(message.model) || message.model === "<synthetic>") continue;
-    const id = isJsonString(message.id) ? message.id : `#${n++}`;
-    const entry: Call = { usage, model: message.model, side: raw.isSidechain === true };
-
-    if (isJsonString(raw.sessionId)) entry.session = raw.sessionId;
-    byId.set(id, entry);
+    if (!found) continue;
+    byId.set(found.id, found.call);
 
     // the first main-thread call after a compaction shows how small it made the context
-    if (waiting && !entry.side) {
-      waiting.after = count(usage, "input_tokens") + count(usage, "cache_creation_input_tokens") + count(usage, "cache_read_input_tokens");
+    if (waiting && !found.call.side) {
+      waiting.after = contextOf(callTokens(found.call.usage));
       waiting = undefined;
     }
   }
+
+  return { byId, compactions };
+}
+
+/**
+ * Fold transcript text (JSONL) into usage. A streamed message is written several times with the same id, so the last
+ * line per id counts once. Synthetic messages and lines that are not assistant messages are skipped. Undefined when
+ * nothing in `text` carries usage.
+ */
+export function parseUsage(text: string): TurnUsage | undefined {
+  const { byId, compactions } = readCalls(text);
 
   if (!byId.size && !compactions.length) return undefined;
   const total: TurnUsage = { ...emptyTokens(), models: {}, lastContext: 0, peakContext: 0, sidechainCalls: 0 };
@@ -142,25 +195,7 @@ export function parseUsage(text: string): TurnUsage | undefined {
   if (compactions.length) total.compactions = compactions;
 
   for (const { usage, model, side, session } of byId.values()) {
-    const input = count(usage, "input_tokens");
-    const output = count(usage, "output_tokens");
-    const create = count(usage, "cache_creation_input_tokens");
-    const read = count(usage, "cache_read_input_tokens");
-    const details = objectField(usage, "output_tokens_details");
-    const creation = objectField(usage, "cache_creation");
-    const server = objectField(usage, "server_tool_use");
-
-    const calls = {
-      input,
-      output,
-      cacheCreate: create,
-      cacheCreate1h: creation ? (numberField(creation, "ephemeral_1h_input_tokens") ?? 0) : 0,
-      cacheRead: read,
-      thinking: details ? (numberField(details, "thinking_tokens") ?? 0) : 0,
-      calls: 1,
-      webSearch: server ? (numberField(server, "web_search_requests") ?? 0) : 0,
-      webFetch: server ? (numberField(server, "web_fetch_requests") ?? 0) : 0,
-    };
+    const calls = callTokens(usage);
 
     addTokens(total, calls);
     addTokens((byModel[model] ??= emptyTokens()), calls);
@@ -173,22 +208,13 @@ export function parseUsage(text: string): TurnUsage | undefined {
       continue;
     }
 
-    total.lastContext = input + create + read;
+    total.lastContext = contextOf(calls);
     total.peakContext = Math.max(total.peakContext, total.lastContext);
   }
 
   if (byId.size) total.byModel = byModel;
 
   return total;
-}
-
-/** The newest `MAX_READ_BYTES` of a transcript file as whole lines. */
-export function readTranscriptTail(path: string): string {
-  const size = statSync(path).size;
-  const from = Math.max(0, size - MAX_READ_BYTES);
-  const chunk = readRange(path, from, size);
-
-  return from > 0 ? chunk.slice(chunk.indexOf("\n") + 1) : chunk;
 }
 
 /** Where the hook remembers how far into a transcript it has read. */
@@ -213,10 +239,48 @@ function readRange(path: string, from: number, to: number): string {
   }
 }
 
-/** Transcript lines read since the last call, and the context size the previous turn ended on (`rememberContext`), when known. */
-export interface TakenTranscript {
+/** Transcript lines read since the last call, and the context size the previous turn ended on, when known. */
+interface TakenTranscript {
   text: string;
   carry?: number;
+}
+
+/** Where the last call stopped in `transcript`: its offset, and the context size that turn ended on. */
+interface SavedOffset {
+  offset: number;
+  carry?: number;
+}
+
+function readSaved(file: string, transcript: string): SavedOffset {
+  try {
+    const saved = parseJson(readFileSync(file, "utf8"));
+
+    if (isJsonObject(saved) && saved.path === transcript) return { offset: numberField(saved, "offset") ?? 0, carry: numberField(saved, "ctx") };
+  } catch {
+    // none yet
+  }
+
+  return { offset: 0 };
+}
+
+/** Where this read starts: a rewritten transcript starts over, and one new to `ws` is read whole only when small. */
+function resumeAt(saved: SavedOffset, size: number): SavedOffset & { skipped: boolean } {
+  const rewritten = size < saved.offset;
+  const fresh = rewritten || saved.offset === 0;
+  const skipped = fresh && size > FRESH_TRANSCRIPT_BYTES;
+
+  // a skipped transcript is earlier history: its end context says nothing about the turn after it
+  return { offset: fresh ? (skipped ? size : 0) : saved.offset, carry: rewritten || skipped ? undefined : saved.carry, skipped };
+}
+
+function saveOffset(file: string, transcript: string, offset: number, carry: number | undefined): void {
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  const kept: JsonObject = { path: transcript, offset };
+
+  if (carry !== undefined) kept.ctx = carry;
+  writeFileSync(tmp, JSON.stringify(kept));
+  renameSync(tmp, file);
 }
 
 /**
@@ -225,34 +289,10 @@ export interface TakenTranscript {
  * a large one is earlier history, so the offset jumps to its end and nothing is returned. One read is at most
  * `MAX_READ_BYTES`, the newest part. Only whole lines are read.
  */
-export function takeTranscript(metaDir: string, ws: string, transcript: string): TakenTranscript | undefined {
+function takeTranscript(metaDir: string, ws: string, transcript: string): TakenTranscript | undefined {
   const file = offsetFile(metaDir, ws);
-  let offset = 0;
-  let carry: number | undefined;
-
-  try {
-    const saved = parseJson(readFileSync(file, "utf8"));
-
-    if (isJsonObject(saved) && saved.path === transcript) {
-      offset = numberField(saved, "offset") ?? 0;
-      carry = numberField(saved, "ctx");
-    }
-  } catch {
-    // none yet
-  }
-
   const size = statSync(transcript).size;
-  let seen = true;
-
-  if (size < offset) {
-    offset = 0;
-    seen = false;
-    carry = undefined;
-  }
-
-  const skipped = (!seen || offset === 0) && size > FRESH_TRANSCRIPT_BYTES;
-
-  if (!seen || offset === 0) offset = skipped ? size : 0;
+  const { offset, carry, skipped } = resumeAt(readSaved(file, transcript), size);
   const from = Math.max(offset, size - MAX_READ_BYTES);
   const chunk = readRange(transcript, from, size);
   // a read that starts inside a line drops that partial line
@@ -260,19 +300,12 @@ export function takeTranscript(metaDir: string, ws: string, transcript: string):
   const whole = chunk.lastIndexOf("\n") + 1;
 
   if (whole === 0 && !skipped) return undefined;
-  mkdirSync(join(metaDir, "usage"), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  const kept: JsonObject = { path: transcript, offset: from + Buffer.byteLength(chunk.slice(0, whole)) };
-
-  // a skipped transcript is earlier history: its end context says nothing about the turn after it
-  if (carry !== undefined && !skipped) kept.ctx = carry;
-  writeFileSync(tmp, JSON.stringify(kept));
-  renameSync(tmp, file);
+  saveOffset(file, transcript, from + Buffer.byteLength(chunk.slice(0, whole)), carry);
 
   if (whole <= start) return undefined;
   const taken: TakenTranscript = { text: chunk.slice(start, whole) };
 
-  if (carry !== undefined && !skipped) taken.carry = carry;
+  if (carry !== undefined) taken.carry = carry;
 
   return taken;
 }
@@ -284,19 +317,3 @@ export function takeUsage(metaDir: string, ws: string, transcript: string): Turn
   return taken ? parseUsage(taken.text) : undefined;
 }
 
-/** Remember the context size a turn ended on, which the next `takeTranscript` returns as `carry`. A no-op before the first read of a transcript. */
-export function rememberContext(metaDir: string, ws: string, transcript: string, end: number): void {
-  const file = offsetFile(metaDir, ws);
-  let saved;
-
-  try {
-    saved = parseJson(readFileSync(file, "utf8"));
-  } catch {
-    return;
-  }
-
-  if (!isJsonObject(saved) || saved.path !== transcript) return;
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify({ ...saved, ctx: end }));
-  renameSync(tmp, file);
-}

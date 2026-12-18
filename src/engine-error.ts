@@ -10,7 +10,7 @@ import { join } from "node:path";
 /** The key the engine's errors are kept under in their store. */
 export const ENGINE_KEY = "@engine";
 
-export const engineErrorDir = () => join(metaDir(), "engine-errors");
+const engineErrorDir = () => join(metaDir(), "engine-errors");
 
 /** The engine's errors, in a folder of their own so they do not show as a workspace's history. */
 export const engineErrorStore = (dir = engineErrorDir()): HistoryStore => fileStore(dir, 2 * 1024 * 1024);
@@ -67,18 +67,73 @@ export function markReported<T>(err: T): T {
   return err;
 }
 
+interface Occurrence {
+  component: string;
+  message: string;
+  described: ReturnType<typeof describeError>;
+  ctx: ErrorContext;
+  at: number;
+}
+
+function writeHeld(deps: ReporterDeps, h: Held, at: number): void {
+  if (!h.unreachable) {
+    deps.store.append(ENGINE_KEY, { ...h.record, at, count: h.unwritten });
+  }
+
+  h.unwritten = 0;
+  h.lastWrite = at;
+}
+
+function recordRepeat(deps: ReporterDeps, prior: Held, o: Occurrence): void {
+  const { component, message, described, ctx, at } = o;
+  prior.unwritten += 1;
+  prior.record.at = at;
+
+  if (ctx.ws) prior.record.ws = ctx.ws;
+
+  if (ctx.fatal) {
+    prior.unreachable = false;
+  }
+
+  // a loop logs and records once a window, with the count since the last line
+  if (at - prior.lastWrite >= ERROR_WINDOW_MS || ctx.fatal) {
+    deps.log(component, `${message} (x${prior.unwritten} since the last line)`, described, ctx);
+    writeHeld(deps, prior, at);
+  } else if (deps.later && !prior.timer) {
+    prior.timer = true;
+    deps.later(() => {
+      prior.timer = false;
+
+      if (prior.unwritten > 0) writeHeld(deps, prior, prior.record.at);
+    }, ERROR_WINDOW_MS);
+  }
+}
+
+function recordFirst(deps: ReporterDeps, fp: string, o: Occurrence): Held {
+  const { component, message, described, ctx, at } = o;
+  deps.log(component, message, described, ctx);
+  const frame = topFrame(described.stack);
+
+  const record: EngineErrorRecord = { kind: "engine-error", at, fp, component, message: message.slice(0, 300), count: 1, build: deps.build() };
+
+  if (frame) record.frame = frame;
+
+  if (described.stack) record.stack = described.stack;
+
+  if (ctx.ws) record.ws = ctx.ws;
+
+  if (ctx.op) record.op = ctx.op;
+
+  if (ctx.fatal) record.fatal = true;
+
+  const entry: Held = { record, unreachable: isUnreachable(message) && ctx.fatal !== true, unwritten: 1, lastWrite: 0 };
+
+  return entry;
+}
+
 export function createReporter(deps: ReporterDeps): Reporter {
   const held = new Map<string, Held>();
   let busy = false;
-
-  const write = (h: Held, at: number) => {
-    if (!h.unreachable) {
-      deps.store.append(ENGINE_KEY, { ...h.record, at, count: h.unwritten });
-    }
-
-    h.unwritten = 0;
-    h.lastWrite = at;
-  };
 
   return {
     report(component, err, ctx = {}) {
@@ -94,55 +149,16 @@ export function createReporter(deps: ReporterDeps): Reporter {
         const described = describeError(err);
         const message = ctx.what ? `${ctx.what}: ${described.message}` : described.message;
         const fp = fingerprint(component, described);
-        const at = deps.now();
-
+        const occurrence: Occurrence = { component, message, described, ctx, at: deps.now() };
         const prior = held.get(fp);
 
-        if (prior) {
-          prior.unwritten += 1;
-          prior.record.at = at;
+        if (prior) recordRepeat(deps, prior, occurrence);
+        else {
+          const entry = recordFirst(deps, fp, occurrence);
 
-          if (ctx.ws) prior.record.ws = ctx.ws;
-
-          if (ctx.fatal) {
-            prior.unreachable = false;
-          }
-
-          // a loop logs and records once a window, with the count since the last line
-          if (at - prior.lastWrite >= ERROR_WINDOW_MS || ctx.fatal) {
-            deps.log(component, `${message} (x${prior.unwritten} since the last line)`, described, ctx);
-            write(prior, at);
-          } else if (deps.later && !prior.timer) {
-            prior.timer = true;
-            deps.later(() => {
-              prior.timer = false;
-
-              if (prior.unwritten > 0) write(prior, prior.record.at);
-            }, ERROR_WINDOW_MS);
-          }
-
-          return;
+          held.set(fp, entry);
+          writeHeld(deps, entry, occurrence.at);
         }
-
-        deps.log(component, message, described, ctx);
-        const frame = topFrame(described.stack);
-
-        const record: EngineErrorRecord = { kind: "engine-error", at, fp, component, message: message.slice(0, 300), count: 1, build: deps.build() };
-
-        if (frame) record.frame = frame;
-
-        if (described.stack) record.stack = described.stack;
-
-        if (ctx.ws) record.ws = ctx.ws;
-
-        if (ctx.op) record.op = ctx.op;
-
-        if (ctx.fatal) record.fatal = true;
-
-        const entry: Held = { record, unreachable: isUnreachable(message) && ctx.fatal !== true, unwritten: 1, lastWrite: 0 };
-
-        held.set(fp, entry);
-        write(entry, at);
       } catch {
         // reporting an error must never raise one
       } finally {
@@ -151,7 +167,7 @@ export function createReporter(deps: ReporterDeps): Reporter {
     },
     flush() {
       try {
-        for (const h of held.values()) if (h.unwritten > 0) write(h, h.record.at);
+        for (const h of held.values()) if (h.unwritten > 0) writeHeld(deps, h, h.record.at);
       } catch {
         // best effort
       }

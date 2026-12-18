@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { insertComments, pick, problemWith, type Proposal, renderTable, rowsOf } from "./comment-recommend";
+import { insertComments, pick, problemWith, type Proposal, renderTable, type Row, rowsOf } from "./comment-recommend";
 import { isJsonNumber, isJsonObject, isJsonString, parseJson } from "./json";
 import { OverbridgeError } from "./util";
 
@@ -35,6 +35,20 @@ export function readProposals(path: string): Proposal[] {
   });
 }
 
+/** The rows `apply` writes: all of them, or those named by `--pick`. */
+function chosenRows(rows: Row[], values: { all?: boolean; pick?: string }): Row[] {
+  const all = values.all === true;
+  const picked = values.pick !== undefined;
+
+  if (all === picked) throw new OverbridgeError(`apply takes --all or --pick, not both or neither\n${USAGE}`);
+
+  const ids = values.pick?.split(",").filter((s) => s.trim() !== "").map((s) => Number(s.trim()));
+
+  if (ids?.some((n) => !Number.isInteger(n))) throw new OverbridgeError("--pick takes row numbers, such as 1,3");
+
+  return ids ? pick(rows, ids) : rows;
+}
+
 /** `overbridge comment-recommend table|apply`: JSON out. Exit 1 when the step does not apply (mode off) or a proposal is unusable. */
 export function recommendCommand(args: string[], deps: RecommendDeps): number {
   const { values, positionals } = parseArgs({ args, options: { all: { type: "boolean" }, pick: { type: "string" } }, allowPositionals: true, strict: true });
@@ -63,16 +77,7 @@ export function recommendCommand(args: string[], deps: RecommendDeps): number {
     return 0;
   }
 
-  const all = values.all === true;
-  const picked = values.pick !== undefined;
-
-  if (all === picked) throw new OverbridgeError(`apply takes --all or --pick, not both or neither\n${USAGE}`);
-
-  const ids = values.pick?.split(",").filter((s) => s.trim() !== "").map((s) => Number(s.trim()));
-
-  if (ids?.some((n) => !Number.isInteger(n))) throw new OverbridgeError("--pick takes row numbers, such as 1,3");
-
-  const chosen = ids ? pick(rows, ids) : rows;
+  const chosen = chosenRows(rows, values);
   const files = [...new Set(chosen.map((r) => r.file))];
 
   // read and compute every file before writing any, so a bad line leaves the tree untouched

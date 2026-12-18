@@ -195,25 +195,25 @@ describe("icebox and thaw", () => {
   });
 });
 
+/** A workspace with a committed `keep/tracked.txt`, an ignored `node_modules` and an `overbridge.yml` listing both. */
+function seeded(ws: string, branch: string): string {
+  ob(["new", ws, "-r", "app"]);
+  ob(["checkout", "app", branch, "--ws", ws]);
+  const wt = join(root, ws, "app");
+  mkdirSync(join(wt, "keep"), { recursive: true });
+  writeFileSync(join(wt, "keep", "tracked.txt"), "t");
+  writeFileSync(join(wt, ".gitignore"), "node_modules/\n*.env\n");
+  writeFileSync(join(wt, "overbridge.yml"), "version: 1\nicebox:\n  prune: [node_modules, keep, missing]\n");
+  sh(["git", "add", "-A"], wt);
+  sh(["git", "commit", "-q", "-m", "seed"], wt);
+  sh(["git", "push", "-q", "origin", branch], wt);
+  mkdirSync(join(wt, "node_modules", "dep"), { recursive: true });
+  writeFileSync(join(wt, "node_modules", "dep", "i.js"), "x");
+
+  return wt;
+}
+
 describe("opt-in reclaim", () => {
-  /** A workspace with a committed `keep/tracked.txt`, an ignored `node_modules` and an `overbridge.yml` listing both. */
-  function seeded(ws: string, branch: string): string {
-    ob(["new", ws, "-r", "app"]);
-    ob(["checkout", "app", branch, "--ws", ws]);
-    const wt = join(root, ws, "app");
-    mkdirSync(join(wt, "keep"), { recursive: true });
-    writeFileSync(join(wt, "keep", "tracked.txt"), "t");
-    writeFileSync(join(wt, ".gitignore"), "node_modules/\n*.env\n");
-    writeFileSync(join(wt, "overbridge.yml"), "version: 1\nicebox:\n  prune: [node_modules, keep, missing]\n");
-    sh(["git", "add", "-A"], wt);
-    sh(["git", "commit", "-q", "-m", "seed"], wt);
-    sh(["git", "push", "-q", "origin", branch], wt);
-    mkdirSync(join(wt, "node_modules", "dep"), { recursive: true });
-    writeFileSync(join(wt, "node_modules", "dep", "i.js"), "x");
-
-    return wt;
-  }
-
   test("prune is off unless the flag is passed", async () => {
     const wt = seeded("lazy", "feat/lazy");
     await icebox("lazy", {}, fakeDeps("").deps);
@@ -286,6 +286,9 @@ describe("opt-in reclaim", () => {
     expect(readState().workspaces.switcher?.localReview).toBeUndefined();
   });
 
+});
+
+describe("opt-in reclaim: marks and config", () => {
   test("a workspace with a PR cannot be marked for local review", () => {
     const wt = seeded("withpr", "feat/withpr");
     sh(["git", "commit", "-q", "--allow-empty", "-m", "work"], wt);
@@ -340,6 +343,9 @@ describe("opt-in reclaim", () => {
     expect(readState().workspaces.both!.iceboxed?.dropped).toEqual([{ repo: "app", branch: "feat/both" }]);
   });
 
+});
+
+describe("opt-in reclaim: thaw and CLI", () => {
   test("a bad icebox config refuses before anything is stopped or deleted", async () => {
     ob(["new", "badcfg", "-r", "app"]);
     ob(["checkout", "app", "feat/badcfg", "--ws", "badcfg"]);
