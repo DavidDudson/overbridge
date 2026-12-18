@@ -368,17 +368,36 @@ fn every_ported_command_has_a_golden_case() {
 #[case::unknown_flag(&["status", "--verbose"])]
 #[case::repo_add(&["repo", "add", "x", "y"])]
 #[case::worklist_refresh(&["worklist", "refresh"])]
-#[case::logs_usage(&["logs"])]
-#[case::logs_ls_component(&["logs", "ls", "server"])]
-#[case::logs_zero_lines(&["logs", "tail", "--lines", "0"])]
-#[case::logs_lines_not_digits(&["logs", "tail", "--lines", "1e1"])]
-#[case::logs_bad_level(&["logs", "tail", "--level", "loud"])]
-#[case::logs_unknown_flag(&["logs", "tail", "--other"])]
-#[case::logs_two_components(&["logs", "tail", "a", "b"])]
-#[case::logs_unknown_subcommand(&["logs", "nope"])]
 #[case::help_word(&["help", "me"])]
 fn what_it_cannot_answer_is_left_to_typescript(#[case] args: &[&str]) {
     assert_eq!(native(&env("root", None).unwrap(), args), Outcome::Fallback);
+}
+
+#[rstest]
+#[case::no_subcommand(&["logs"])]
+#[case::ls_component(&["logs", "ls", "server"])]
+#[case::zero_lines(&["logs", "tail", "--lines", "0"])]
+#[case::lines_not_a_number(&["logs", "tail", "--lines", "abc"])]
+#[case::bad_level(&["logs", "tail", "--level", "loud"])]
+#[case::unknown_flag(&["logs", "tail", "--other"])]
+#[case::two_components(&["logs", "tail", "a", "b"])]
+#[case::unknown_subcommand(&["logs", "nope"])]
+fn logs_usage_errors_fail_with_the_usage_line(#[case] args: &[&str]) {
+    assert_eq!(
+        native(&env("root", None).unwrap(), args),
+        Outcome::Failed("usage: overbridge logs ls | tail [component] [--lines n] [--level error|warn|info|debug] | path [component]".to_owned())
+    );
+}
+
+#[test]
+fn a_line_count_in_exponent_form_is_a_number() {
+    assert_eq!(
+        native(
+            &env("root", None).unwrap(),
+            &["logs", "tail", "--lines", "1e1"]
+        ),
+        Outcome::Done("no logs yet\n".to_owned())
+    );
 }
 
 #[test]

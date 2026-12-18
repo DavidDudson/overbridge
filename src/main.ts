@@ -526,14 +526,6 @@ async function runInbox({ sub, rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runLogs({ rest }: Ctx): Promise<number> {
-  const { logsCommand } = await import("./logs-cmd");
-
-  for (const line of logsCommand(rest)) console.log(line);
-
-  return 0;
-}
-
 async function runPerf(): Promise<number> {
   await perfPane();
 
@@ -745,6 +737,19 @@ async function runWhoami({ rest }: Ctx): Promise<number> {
   }
 
   const child = Bun.spawn({ cmd: [bin, "whoami", ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout: 10_000, env: { ...process.env, OVERBRIDGE_WHOAMI_FWD: "1" } });
+
+  return await child.exited;
+}
+
+/** `logs` is served by `ob` alone: this forwards to it. */
+async function runLogs({ rest }: Ctx): Promise<number> {
+  const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
+
+  if (!bin) {
+    fail("logs needs the ob binary: put ob on PATH or set OVERBRIDGE_OB");
+  }
+
+  const child = Bun.spawn({ cmd: [bin, "logs", ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout: 10_000 });
 
   return await child.exited;
 }
@@ -1223,7 +1228,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["turns", runTurns],
   ["diff pane", runDiffPane],
   ["diff viewer", runDiffViewer],
-  ["logs", runLogs],
   ["inbox", runInbox],
   ["perf", runPerf],
   ["requests", runRequests],
@@ -1244,6 +1248,7 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["ahead", runAhead],
   ["phase", runPhase],
   ["whoami", runWhoami],
+  ["logs", runLogs],
   ["checkout", runCheckout],
   ["propose", runPropose],
   ["propose-ui", runProposeUi],
