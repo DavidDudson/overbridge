@@ -74,7 +74,7 @@ An illegal transition returns `Err`, is logged, and leaves the state unchanged. 
 Priority, first match wins:
 
 1. **Pending items.** Specific reason and count. Order: permission, question, plan-approval, request, comment-approval, review-to-read, stuck-failure. An item that freezes the agent outranks one that does not.
-2. **Failures with no actor:** conflict, failed CI, changes requested, unsaved work, while the agent is not working. While the agent works they demote to a running chip (`fixing.*`). A failed local check nobody is fixing becomes a `stuck-failure` pending item.
+2. **Failures with no actor:** conflict, failed CI, changes requested, unsaved work, while the agent is not working (idle, in the background, ended or absent). While the agent works they demote to a running chip (`fixing.*`), so a conflict with a working agent headlines as working. A failed local check nobody is fixing becomes a `stuck-failure` pending item.
 3. **Running activity:** agent working, local check running, CI running, mob-review running.
 4. **Passive waits:** awaiting reviewer, check queued, mergeable.
 5. **Rest:** watching, idle, ended.
@@ -87,7 +87,7 @@ A registry maps each state and pending kind to a label, glyph and colour. Defaul
 
 ### D5. Where it lives
 
-A new crate `ob-state`: pure, depending on `ob-proto` only, one workspace member and no external crate, so the 270-crate budget is untouched. It keeps `ob-proto` (ceiling 117) and `ob-view` (ceiling 31) from growing. `ob-view`, `obd` and `ob-watch` depend on it; panes read the JSON.
+A new crate `ob-state`: pure, depending on `serde` and `serde_json` only (no workspace crate), one workspace member, so the 270-crate budget is untouched. It keeps the pub surface of `ob-proto` and `ob-view` from growing beyond what the view-model fields need; the ceilings are in `arch/arch.toml`. `ob-view`, `obd` and `ob-watch` depend on it; panes read the JSON.
 
 The view-model gains an optional `state` object (`headline`, `chips[]`, `pending[]`, `regions`) on `/view/sidebar`, `/view/top` and `/view/prs`. `schemaVersion` gets a minor bump; existing fields stay for all of 2.x and a reader ignores unknown fields, so the GUI stacks (`gui-stack-*`) keep working.
 

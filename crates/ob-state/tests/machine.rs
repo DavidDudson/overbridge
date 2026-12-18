@@ -1,8 +1,10 @@
 //! Transition and card tests: real scenarios, literal expectations.
 
+#![cfg(test)]
+
 use ob_state::{
-    Agent, Blocker, Card, CheckEvent, CiEvent, Event, GhEvent, Hook, MarkEvent, Override, PendingKind, PhaseEvent,
-    PhaseSet, Registry, State, UserEvent, WatchEvent, card, step,
+    Agent, Blocker, Card, CheckEvent, Ci, CiEvent, Event, GhEvent, Hook, MarkEvent, Merge, Override, PendingKind,
+    Phase, PhaseEvent, PhaseSet, Registry, ReviewRun, State, UserEvent, Watch, WatchEvent, card, step,
 };
 use pretty_assertions::assert_eq;
 
@@ -46,9 +48,7 @@ const fn watched() -> Event {
     Event::Watch(WatchEvent::Enrolled)
 }
 
-fn group(name: &str) -> Option<String> {
-    Some(name.to_owned())
-}
+type Scenario<'name> = (&'name str, Vec<Event>, (String, Vec<String>));
 
 fn want(headline: &str, chips: &[&str]) -> (String, Vec<String>) {
     (headline.to_owned(), chips.iter().map(|chip| (*chip).to_owned()).collect())
@@ -58,10 +58,10 @@ fn want(headline: &str, chips: &[&str]) -> (String, Vec<String>) {
 fn scenarios_read_as_designed() {
     let comment = Event::Mark(MarkEvent::Set { kind: PendingKind::CommentApproval, count: 1, detail: None });
     let queued = Event::Check(CheckEvent::Queued { ahead: 1 });
-    let started = Event::Check(CheckEvent::Started { group: group("lint") });
-    let failed = Event::Check(CheckEvent::Failed { group: group("lint") });
+    let started = Event::Check(CheckEvent::Started { group: Some("lint".to_owned()) });
+    let failed = Event::Check(CheckEvent::Failed { group: Some("lint".to_owned()) });
     let exhausted = Event::Watch(WatchEvent::Exhausted { what: "conflict".to_owned() });
-    let table: Vec<(&str, Vec<Event>, (String, Vec<String>))> = vec![
+    let table: Vec<Scenario<'_>> = vec![
         (
             "plan approval pending",
             vec![start(), working(None), Event::Hook(Hook::Blocked { on: Blocker::Plan })],
@@ -99,7 +99,7 @@ fn scenarios_read_as_designed() {
                 start(),
                 opened(),
                 ci(CiEvent::Green),
-                gh(GhEvent::ReviewRequested { who: group("alice") }),
+                gh(GhEvent::ReviewRequested { who: Some("alice".to_owned()) }),
                 watched(),
             ],
             want("awaiting reviewer · alice", &["watching", "agent idle", "CI green"]),
@@ -136,7 +136,7 @@ fn scenarios_read_as_designed() {
                 watched(),
                 gh(GhEvent::Layers { open: 2 }),
             ],
-            want("merged", &["watching", "agent idle", "CI green", "approved", "2 layers open"]),
+            want("merged", &["watching", "agent idle", "2 layers open"]),
         ),
     ];
 
@@ -174,8 +174,8 @@ fn a_hook_stop_after_a_failed_check_makes_it_stuck_and_a_new_run_clears_it() {
         start(),
         working(None),
         Event::Check(CheckEvent::Queued { ahead: 0 }),
-        Event::Check(CheckEvent::Started { group: group("lint") }),
-        Event::Check(CheckEvent::Failed { group: group("lint") }),
+        Event::Check(CheckEvent::Started { group: Some("lint".to_owned()) }),
+        Event::Check(CheckEvent::Failed { group: Some("lint".to_owned()) }),
     ];
     let working_state = run(&failed);
 
@@ -191,6 +191,52 @@ fn a_hook_stop_after_a_failed_check_makes_it_stuck_and_a_new_run_clears_it() {
 }
 
 #[test]
+fn a_passing_check_returns_to_the_phase_it_interrupted_and_blocks_phase_changes_meanwhile() {
+    let reviewing = run(&[start(), Event::Phase(PhaseEvent::Set(PhaseSet::MobReview))]);
+    let queued = step(&reviewing, &Event::Check(CheckEvent::Queued { ahead: 0 }), 1).expect("queues");
+    let refused = step(&queued, &Event::Phase(PhaseEvent::Set(PhaseSet::Implementing)), 2).expect_err("in flight");
+    let running = step(&queued, &Event::Check(CheckEvent::Started { group: None }), 2).expect("starts");
+    let passed = step(&running, &Event::Check(CheckEvent::Passed), 3).expect("passes");
+
+    assert_eq!(refused.reason, "a check is in flight");
+    assert_eq!(passed.phase, Phase::MobReview { run: ReviewRun::Running });
+}
+
+#[test]
+fn a_merged_pr_forgets_its_ci_failure_and_a_pause_forgets_a_stuck_watch() {
+    let merged = run(&[start(), opened(), ci(CiEvent::Failed { failing: vec!["lint".to_owned()] }), gh(GhEvent::Merged)]);
+    let paused = run(&[
+        start(),
+        watched(),
+        Event::Watch(WatchEvent::Exhausted { what: "conflict".to_owned() }),
+        Event::Watch(WatchEvent::Paused),
+    ]);
+
+    assert_eq!((merged.ci, merged.merge), (Ci::None, Merge::Merged));
+    assert_eq!((paused.pending.len(), paused.watch), (0, Watch::Paused));
+}
+
+#[test]
+fn a_watch_failure_that_says_check_failed_is_still_the_watchs_to_clear() {
+    let stuck = run(&[
+        start(),
+        watched(),
+        Event::Watch(WatchEvent::Exhausted { what: "check failed on CI".to_owned() }),
+    ]);
+    let resolved = step(&stuck, &Event::User(UserEvent::Resolved { kind: PendingKind::StuckFailure }), 5);
+
+    resolved.expect("the watch's own failure resolves");
+}
+
+#[test]
+fn a_repeated_permission_prompt_keeps_its_age() {
+    let first = run(&[start(), Event::Hook(Hook::Blocked { on: Blocker::Permission })]);
+    let again = step(&first, &Event::Hook(Hook::Blocked { on: Blocker::Permission }), 9_999).expect("legal");
+
+    assert_eq!(again.pending.get(&PendingKind::Permission).map(|item| item.since), first.pending.get(&PendingKind::Permission).map(|item| item.since));
+}
+
+#[test]
 fn the_hook_matrix_allows_exactly_these_events() {
     let events = [
         Hook::SessionStart,
@@ -203,10 +249,10 @@ fn the_hook_matrix_allows_exactly_these_events() {
     ];
     let rows = [
         (Agent::NoSession, "YYnnnnY"),
-        (Agent::Idle, "nYYYnYY"),
-        (Agent::Working { action: None }, "nYYYnYY"),
-        (Agent::Background, "nYYYnYY"),
-        (Agent::Blocked { on: Blocker::Plan }, "nnYYYnY"),
+        (Agent::Idle, "YYYYnYY"),
+        (Agent::Working { action: None }, "YYYYnYY"),
+        (Agent::Background, "YYYYnYY"),
+        (Agent::Blocked { on: Blocker::Plan }, "YnYYYnY"),
         (Agent::Ended { unsaved: false }, "Ynnnnnn"),
     ];
 

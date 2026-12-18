@@ -103,6 +103,14 @@ pub enum Phase {
     Shipping,
 }
 
+impl Phase {
+    /// No phase is recorded.
+    #[must_use]
+    pub const fn is_none(&self) -> bool {
+        matches!(self, Self::None)
+    }
+}
+
 /// The CI region of the claimed PR.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -215,6 +223,9 @@ pub struct Pending {
     pub since: u64,
     /// A short specific reason.
     pub detail: Option<String>,
+    /// A stuck failure the machine raised from a failed local check, which clears when the check is fixed.
+    #[serde(default)]
+    pub from_check: bool,
 }
 
 /// The state of one workspace.
@@ -237,4 +248,7 @@ pub struct State {
     pub pending: BTreeMap<PendingKind, Pending>,
     /// Open layers of the stack above or below.
     pub layers_open: u32,
+    /// The phase a passing check returns to; set while a check is queued, running or failed.
+    #[serde(skip_serializing_if = "Phase::is_none")]
+    pub resume: Phase,
 }
