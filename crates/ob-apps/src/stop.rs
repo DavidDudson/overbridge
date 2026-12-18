@@ -17,9 +17,9 @@ pub enum StopError {
     /// The app's own `stop` command failed; `said` is what it printed.
     #[error("{id}: stop command failed (exit {code}): {said}")]
     Command {
-        id: String,
-        code: String,
-        said: String,
+        id: Box<str>,
+        code: Box<str>,
+        said: Box<str>,
     },
 }
 
@@ -96,9 +96,9 @@ pub fn stop_app(host: &dyn Host, root: &Path, ws: &str, found: &Found) -> Result
                 );
 
                 return Err(StopError::Command {
-                    id: spec.id.clone(),
-                    code,
-                    said,
+                    id: spec.id.as_str().into(),
+                    code: code.into(),
+                    said: said.into(),
                 });
             }
         }
