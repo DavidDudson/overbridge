@@ -115,6 +115,9 @@ fn masked(text: &str, root: &str, ws: &str) -> String {
 
 /// Every `"at": <ms>` of a store as `0`, as `storesOf` in the TypeScript test does.
 fn mask_clock(text: &str) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
     text.lines()
         .map(|line| match line.split_once("\"at\": ") {
             Some((before, _)) => format!("{before}\"at\": 0"),
@@ -143,6 +146,16 @@ fn mask_clock(text: &str) -> String {
 #[case("cached")]
 fn claimed_prs_write_what_typescript_writes(#[case] ws: &str) {
     check("top-pr-root", "top-refresh-prs", ws);
+}
+
+#[rstest]
+#[case("rbranch")]
+#[case("ritem")]
+#[case("rtype")]
+#[case("rlabel")]
+#[case("rnone")]
+fn priority_rules_write_what_typescript_writes(#[case] ws: &str) {
+    check("top-rule-root", "top-refresh-rules", ws);
 }
 
 #[rstest]
@@ -183,7 +196,9 @@ fn check(fixture: &str, out: &str, ws: &str) {
 
     let stores = ["titles.json", "lineage.json"]
         .map(|name| {
-            mask_clock(&std::fs::read_to_string(root.join(".overbridge").join(name)).unwrap())
+            mask_clock(
+                &std::fs::read_to_string(root.join(".overbridge").join(name)).unwrap_or_default(),
+            )
         })
         .join("---\n");
     let golden_file =

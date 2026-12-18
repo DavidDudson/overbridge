@@ -1,0 +1,22 @@
+{
+  "links": [
+    {
+      "label": "13",
+      "url": "https://github.com/o/app/issues/13",
+      "item": {
+        "id": "13",
+        "title": "Other thing",
+        "status": ""
+      }
+    }
+  ],
+  "branches": {
+    "app": "feat/13-x"
+  },
+  "at": 0,
+  "headline": "13 Other thing",
+  "title": "Other thing",
+  "priority": "high",
+  "priorityIcon": "󰜷",
+  "prsOpen": false
+}

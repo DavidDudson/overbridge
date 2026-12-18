@@ -51,7 +51,7 @@ fn refresh(env: &Env, gh: &dyn Gh, args: &[&str]) -> Option<Option<String>> {
     let class = if claims.is_empty() {
         None
     } else {
-        Some(workspace_class(&configs)?)
+        Some(workspace_class(env, &claims, &configs)?)
     };
     let item = read_item(
         env,
@@ -454,11 +454,13 @@ fn read_item<'a>(
 
 /// The highest class of a workspace's claims, as `workspaceClass` finds it; None when a repo's config needs more than this
 /// reads, or there is no claim.
-fn workspace_class(configs: &[Value]) -> Option<Class> {
+fn workspace_class(env: &Env, claims: &[Claim], configs: &[Value]) -> Option<Class> {
     let mut best: Option<Class> = None;
+    let mut rows = None;
 
-    for config in configs {
-        let class = claim_class(config)?;
+    for (claim, config) in claims.iter().zip(configs) {
+        let facts = facts_of(env, claim, config, &mut rows)?;
+        let class = claim_class(config, &facts)?;
 
         if best.as_ref().is_none_or(|second| class.rank < second.rank) {
             best = Some(class);
@@ -468,13 +470,86 @@ fn workspace_class(configs: &[Value]) -> Option<Class> {
     best
 }
 
-/// One claim's class from its resolved config: the repo's `priority`, else the default class.
-fn claim_class(config: &Value) -> Option<Class> {
-    let queue = config.get("checkQueue")?;
+/// What a claim's class rules see of it: its branch and item, and the item's type and labels from the work list cache.
+struct Facts {
+    branch: Option<String>,
+    item: Option<String>,
+    kind: Option<String>,
+    labels: Vec<String>,
+}
 
-    if !queue.get("priorityRules")?.as_array()?.is_empty() {
-        return None;
+/// `claimClass`'s facts. The work list is read once, and only when a `type` or `label` rule needs it.
+fn facts_of(
+    env: &Env,
+    claim: &Claim,
+    config: &Value,
+    rows: &mut Option<Vec<crate::worklist::Row>>,
+) -> Option<Facts> {
+    let branch = claim.branch.clone().filter(|name| !name.is_empty());
+    let item = match (Pm::of(config).ok()?, branch.as_deref()) {
+        (Some(pm), Some(name)) => Some(pm.item_id(name)).filter(|id| !id.is_empty()),
+        _ => None,
+    };
+    let mut facts = Facts {
+        branch,
+        item,
+        kind: None,
+        labels: Vec::new(),
+    };
+    let needs = config
+        .pointer("/checkQueue/priorityRules")?
+        .as_array()?
+        .iter()
+        .any(|rule| rule.get("type").is_some() || rule.get("label").is_some());
+
+    if let (true, Some(id)) = (needs, facts.item.as_deref()) {
+        if rows.is_none() {
+            *rows = Some(crate::worklist::read_cache(&env.meta().join("worklist.json"))?.0);
+        }
+        let found = rows.iter().flatten().find(|row| {
+            row.id == id
+                && row.repos.as_ref().map_or_else(
+                    || row.repo == claim.repo,
+                    |repos| repos.contains(&claim.repo),
+                )
+        });
+
+        if let Some(row) = found {
+            facts.kind.clone_from(&row.kind);
+            facts.labels.clone_from(&row.labels);
+        }
     }
+
+    Some(facts)
+}
+
+/// The class name the first matching `priorityRules` entry gives; Ok(None) when none matches, None when a pattern is not one
+/// this can judge.
+fn rule_priority<'a>(queue: &'a Value, facts: &Facts) -> Option<Option<&'a str>> {
+    let branch: Vec<&str> = facts.branch.as_deref().into_iter().collect();
+    let item: Vec<&str> = facts.item.as_deref().into_iter().collect();
+    let kind: Vec<&str> = facts.kind.as_deref().into_iter().collect();
+    let labels: Vec<&str> = facts.labels.iter().map(String::as_str).collect();
+
+    for rule in queue.get("priorityRules")?.as_array()? {
+        let pat = |key: &str| rule.get(key).and_then(Value::as_str);
+        let hit = crate::worklist::matches(pat("branch"), &branch)?
+            && crate::worklist::matches(pat("item"), &item)?
+            && crate::worklist::matches(pat("type"), &kind)?
+            && crate::worklist::matches(pat("label"), &labels)?;
+
+        if hit && let Some(name) = pat("priority") {
+            return Some(Some(name));
+        }
+    }
+
+    Some(None)
+}
+
+/// One claim's class from its resolved config: the first matching rule, else the repo's `priority`, else the default class.
+fn claim_class(config: &Value, facts: &Facts) -> Option<Class> {
+    let queue = config.get("checkQueue")?;
+    let ruled = rule_priority(queue, facts)?;
     let classes = queue.get("classes")?.as_array()?;
     let names: Vec<&str> = classes
         .iter()
@@ -487,6 +562,7 @@ fn claim_class(config: &Value) -> Option<Class> {
         .and_then(|idx| names.get(idx).copied())
         .unwrap_or_default();
     let want = match queue.get("priority") {
+        _ if ruled.is_some() => ruled.unwrap_or_default(),
         None | Some(Value::Null) => default,
         Some(pred) => pred.as_str()?,
     };
@@ -611,18 +687,16 @@ mod tests {
     }
 
     #[test]
-    fn a_button_or_priority_rule_in_the_repo_config_is_left_to_typescript() {
+    fn a_rule_pattern_it_cannot_compile_is_left_to_typescript() {
         let (_d, env) = fixture(STATE, None);
         let repo = env.root.join("ws/app");
         std::fs::create_dir_all(&repo).unwrap();
+        std::fs::write(
+            repo.join("overbridge.yml"),
+            "version: 1\ncheck-queue:\n  priority-rules:\n    - branch: '(?<'\n      priority: high\n",
+        )
+        .unwrap();
 
-        for config in [
-            "version: 1\nbuttons:\n  - id: b\n    label: B\n    run: true\n",
-            "version: 1\ncheck-queue:\n  priority-rules:\n    - branch: x\n      priority: high\n",
-        ] {
-            std::fs::write(repo.join("overbridge.yml"), config).unwrap();
-
-            assert_eq!(refreshed(&env, &[]), (Exit::Fallback, None), "{config}");
-        }
+        assert_eq!(refreshed(&env, &[]), (Exit::Fallback, None));
     }
 }

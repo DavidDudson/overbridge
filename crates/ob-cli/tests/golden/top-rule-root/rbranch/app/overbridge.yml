@@ -1,0 +1,14 @@
+project-management:
+  name: github
+  project: o/app
+check-queue:
+  priority: low
+  priority-rules:
+    - branch: '^hot/'
+      priority: high
+    - item: '^12$'
+      priority: high
+    - type: '^bug$'
+      priority: high
+    - label: '^urgent$'
+      priority: normal

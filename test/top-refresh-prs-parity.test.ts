@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -15,6 +15,7 @@ const suites = [
     out: "top-refresh-prs",
     names: ["single", "failing", "stack", "merged", "two", "restmerged", "restopen", "restrecent", "nourl", "ghitem", "ghnolineage", "jiraitem", "noid", "ghpr", "cached"],
   },
+  { root: "top-rule-root", out: "top-refresh-rules", names: ["rbranch", "ritem", "rtype", "rlabel", "rnone"] },
   { root: "top-btn-root", out: "top-refresh-buttons", names: ["bpr", "bnopr", "breuse", "bstale"] },
 ];
 
@@ -29,7 +30,7 @@ export const masked = (text: string, root: string, ws: string) => {
 
 /** `titles.json` and `lineage.json` with their clocks masked. */
 const storesOf = (meta: string) =>
-  ["titles.json", "lineage.json"].map((name) => readFileSync(join(meta, name), "utf8").replace(/"at": \d+/g, '"at": 0')).join("---\n");
+  ["titles.json", "lineage.json"].map((name) => (existsSync(join(meta, name)) ? readFileSync(join(meta, name), "utf8").replace(/"at": \d+/g, '"at": 0') : "")).join("---\n");
 
 test.each(cases)("%s %s", (_out, ws, suite) => {
   const dir = mkdtempSync(join(tmpdir(), "top-refresh-prs-"));

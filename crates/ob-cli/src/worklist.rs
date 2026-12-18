@@ -147,7 +147,7 @@ fn only_javascript_reads(text: &str) -> bool {
 
 /// The cache: its valid rows and its notes; empty for a missing or unusable file. None when a row is not one this
 /// reads the same way as TypeScript.
-fn read_cache(path: &Path) -> Option<(Vec<Row>, Vec<String>)> {
+pub(crate) fn read_cache(path: &Path) -> Option<(Vec<Row>, Vec<String>)> {
     let Ok(text) = std::fs::read_to_string(path) else {
         return Some((Vec::new(), Vec::new()));
     };
@@ -224,7 +224,7 @@ fn class_info(config: &Value, name: &str) -> Class {
 }
 
 /// Whether a rule pattern matches; None when the pattern does not compile here (TypeScript judges it).
-fn matches(pattern: Option<&str>, values: &[&str]) -> Option<bool> {
+pub(crate) fn matches(pattern: Option<&str>, values: &[&str]) -> Option<bool> {
     let Some(pred) = pattern else {
         return Some(true);
     };
