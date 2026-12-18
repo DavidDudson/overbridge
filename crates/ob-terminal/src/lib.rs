@@ -2,12 +2,24 @@
 //!
 //! [`FrameDecoder`] turns the bytes of an `ob-pty` attach stream into [`Frame`]s. [`Screen`] feeds output bytes to
 //! `alacritty_terminal` and hands back a [`Snapshot`]: rows of styled [`Run`]s a renderer draws without knowing
-//! the emulator. Colours stay symbolic ([`Paint`]) so the theme is the renderer's choice.
+//! the emulator. Colours stay symbolic ([`Paint`]) so the theme is the renderer's choice. [`encode_key`],
+//! [`encode_mouse`], [`encode_paste`] and [`encode_focus`] turn input into the bytes a program reads, given the
+//! [`InputModes`] the screen reports.
 
 mod frame;
+mod key;
+mod modes;
+mod mouse;
+mod paste;
 mod screen;
 mod snapshot;
 
 pub use frame::{DEFAULT_MAX_PAYLOAD, Frame, FrameDecoder, FrameError, TAG_EXIT, TAG_OUTPUT};
-pub use screen::{Notice, Screen, ScreenConfig};
+pub use key::{Key, KeyEvent, KeyKind, Modifiers, encode_key};
+pub use modes::{InputModes, KittyFlags, MouseEncoding, MouseTracking, Wheel};
+pub use mouse::{
+    MouseButton, MouseEvent, MouseKind, WheelDirection, encode_mouse, encode_wheel_arrows,
+};
+pub use paste::{encode_focus, encode_paste};
+pub use screen::{ClipboardTarget, ColorQuery, Notice, Screen, ScreenConfig};
 pub use snapshot::{Cursor, CursorShape, Intensity, Paint, Run, Snapshot, Style};
