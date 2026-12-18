@@ -5,14 +5,14 @@
 
 use ob_proto::history::JobRecord;
 
-pub use ob_job::{JOB_HISTORY_MAX_BYTES, append, path};
-pub use ob_meter::{JobUse, count_child};
+pub(crate) use ob_job::{JOB_HISTORY_MAX_BYTES, append};
+pub(crate) use ob_meter::{JobUse, count_child};
 
 use crate::pass;
 
 /// The record of one finished run of `pass` that took `ms` and ended `ok` or `error`, at epoch ms `at`.
 #[must_use]
-pub fn record(pass: pass::Name, ms: u64, ok: bool, at: u64, used: JobUse) -> JobRecord {
+pub(crate) fn record(pass: pass::Name, ms: u64, ok: bool, at: u64, used: JobUse) -> JobRecord {
     ob_job::record(pass.name(), ms, ok, at, used)
 }
 

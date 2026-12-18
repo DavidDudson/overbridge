@@ -31,7 +31,7 @@ fn extra(built: Result<Value, view_extra::Unreadable>) -> Result<Value, ViewErro
 
 /// The view reader.
 #[derive(Clone, Debug)]
-pub struct ViewHandle {
+pub(crate) struct ViewHandle {
     meta: Arc<Path>,
     root: PathBuf,
     program: OsString,
@@ -40,7 +40,7 @@ pub struct ViewHandle {
 impl ViewHandle {
     /// A reader of the views over the workspaces under `root`.
     #[must_use]
-    pub fn new(root: &Path) -> Self {
+    pub(crate) fn new(root: &Path) -> Self {
         Self {
             meta: Arc::from(meta_dir(root)),
             root: root.to_path_buf(),

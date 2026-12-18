@@ -31,7 +31,7 @@ struct Inner {
 
 /// The perf refresher.
 #[derive(Clone)]
-pub struct PerfHandle {
+pub(crate) struct PerfHandle {
     inner: Arc<Inner>,
 }
 
@@ -44,7 +44,7 @@ impl std::fmt::Debug for PerfHandle {
 impl PerfHandle {
     /// A refresher of the perf views under `root`.
     #[must_use]
-    pub fn new(root: &std::path::Path) -> Self {
+    pub(crate) fn new(root: &std::path::Path) -> Self {
         Self {
             inner: Arc::new(Inner {
                 meta: meta_dir(root),

@@ -26,14 +26,14 @@ const WATCH_TICK_MS: u64 = 60_000;
 
 /// The watch wake route.
 #[derive(Clone, Debug)]
-pub struct WakeHandle {
+pub(crate) struct WakeHandle {
     meta: Arc<Path>,
 }
 
 impl WakeHandle {
     /// A waker of the watch of the workspaces under `root`.
     #[must_use]
-    pub fn new(root: &Path) -> Self {
+    pub(crate) fn new(root: &Path) -> Self {
         Self {
             meta: Arc::from(meta_dir(root)),
         }
