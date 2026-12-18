@@ -5262,7 +5262,9 @@ dependencies = [
 name = "ob-terminal-gpui"
 version = "2.0.0"
 dependencies = [
+ "async-channel",
  "gpui",
+ "ob-gui-api",
  "ob-terminal",
  "pretty_assertions",
 ]

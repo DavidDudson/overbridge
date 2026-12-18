@@ -191,6 +191,12 @@ impl TerminalView {
         }
     }
 
+    /// The handle that decides whether keys reach this view.
+    #[must_use]
+    pub const fn focus_handle(&self) -> &FocusHandle {
+        &self.focus
+    }
+
     /// Shows a new snapshot.
     pub fn set_snapshot(&mut self, snapshot: Snapshot, cx: &mut Context<'_, Self>) {
         self.snapshot = snapshot;
