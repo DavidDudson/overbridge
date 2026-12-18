@@ -4,6 +4,7 @@ import { childError } from "./child";
 import type { ViewReaders, ViewReply } from "./gui-views";
 import { isJsonObject, parseJson } from "./json";
 import { localReviewRows } from "./local-review";
+import { obBinary } from "./ob-child";
 import { loadPerf } from "./perf-cache";
 import { findingsView } from "./perf-findings";
 import { readState } from "./state";
@@ -20,7 +21,7 @@ export const realViewReaders = (now: () => number = Date.now): ViewReaders => ({
   review: (state) => localReviewRows(state),
 });
 
-const WORD = /^[\w.-]+$/;
+const WORD = /^\w[\w.-]*$/;
 
 /** `ob view <path>`: the model of a view Rust builds. A view or workspace it does not know is a 404; any other failure throws. */
 export async function obView(path: string): Promise<ViewReply> {
@@ -28,11 +29,7 @@ export async function obView(path: string): Promise<ViewReply> {
 
   if (words.length > 2 || words.some((word) => !WORD.test(word))) return { status: 404, body: { error: `no view ${path}` } };
 
-  const ob = process.env.OVERBRIDGE_OB || Bun.which("ob");
-
-  if (!ob) throw new Error("the ob binary is not installed (set OVERBRIDGE_OB or put ob on PATH)");
-
-  const proc = Bun.spawn({ cmd: [ob, "view", ...words], cwd: spawnCwd(), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  const proc = Bun.spawn({ cmd: [obBinary("ob view"), "view", ...words], cwd: spawnCwd(), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
   const [code, out, err] = await Promise.all([bounded(proc, timeoutMs("query")), new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
 
   if (code === 0) {

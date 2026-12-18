@@ -132,6 +132,13 @@ fn sync(env: &Env, repo: &str, io: &mut Io<'_>) -> Result<Option<String>, Failed
             LIMIT,
         );
 
+        if !status.ok {
+            return Err(Failed(format!(
+                "{repo}: could not read the checkout's status: {}",
+                out_text(&status)
+            )));
+        }
+
         Facts {
             exists,
             dirty: !status.stdout.is_empty(),
