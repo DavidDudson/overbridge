@@ -251,8 +251,6 @@ Workspaces
                                         then kill); resume continues everything it stopped
   overbridge permission-gate            PermissionRequest hook: with request.prompts, routes a permission prompt to @requests and
                                         declines it after request.prompt-timeout-seconds
-  overbridge agent-gate                 PreToolUse hook on Claude's Agent tool: waits while agent-gate.max-running
-                                        subagents run or the CPU is busy, refuses after agent-gate.wait-seconds
   overbridge usage [--json]             CPU, memory and processes per workspace, orchestration tab, session
                                         pane, server, stray session and gone workspace (the @perf procs view)
   overbridge reap [--dry-run]           end stray sessions (this root's panes in a session the live one does
@@ -666,12 +664,6 @@ async function runPermissionGate(): Promise<number> {
   const { permissionGateMain } = await import("./permission-prompt");
 
   return permissionGateMain();
-}
-
-async function runAgentGate({ rest }: Ctx): Promise<number> {
-  const { agentGateMain } = await import("./agent-gate");
-
-  return agentGateMain(rest);
 }
 
 async function runPassTick({ rest }: Ctx): Promise<number> {
@@ -1446,7 +1438,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["worklist", runWorklist],
   ...["prs", "reviews"].map((k) => [k, runPrs] as const),
   ["permission-gate", runPermissionGate],
-  ["agent-gate", runAgentGate],
   ["pass-tick", runPassTick],
   ["usage", runUsage],
   ["reap", runReap],

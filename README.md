@@ -1726,7 +1726,7 @@ tabs closed since are skipped, and a failed switch leaves it as it was. Switches
 (tmux keys, `overbridge next`, `overbridge go`) are not recorded.
 `p` jumps to the `@perf` tab (also `overbridge go perf`, or its number).
 
-**Agent gate.** Claude's `Agent` tool runs a hook, `overbridge agent-gate`, that paces subagents across every workspace.
+**Agent gate.** Claude's `Agent` tool runs a hook, `ob-hook agent-gate`, that paces subagents across every workspace.
 A mob review in each of several workspaces would otherwise start a dozen subagents at once. A new subagent waits while
 `max-running` subagents run on the machine (default 6) or every core is over `max-cpu-percent` busy (default 85). After
 `wait-seconds` (default 600) it is refused, and Claude starts it again later. One subagent always starts on an idle

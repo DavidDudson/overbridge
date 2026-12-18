@@ -1,5 +1,4 @@
-//! The TypeScript gate (`bun src/cli.ts agent-gate`) and this binary share one gate folder: a start either one allowed is a reservation the other counts.
-//! `OB_HOOK_INTEROP=skip` skips it where `bun` is not installed.
+//! Two `ob-hook agent-gate` processes share one gate folder: a start either one allowed is a reservation the other counts.
 
 use std::error::Error;
 use std::fs;
@@ -9,39 +8,10 @@ use std::process::{Command, Stdio};
 
 use pretty_assertions::assert_eq;
 
-#[derive(Clone, Copy)]
-enum Side {
-    Rust,
-    TypeScript,
-}
-
-fn repo() -> io::Result<PathBuf> {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .map(Path::to_path_buf)
-        .ok_or_else(|| io::Error::other("the crate sits two folders below the repo root"))
-}
-
-/// Run the gate on `side` in `root` with a wait of one second; gives its exit code and stderr.
-fn gate(side: Side, root: &Path, stdin: &str) -> Result<(Option<i32>, String), Box<dyn Error>> {
-    let mut command = match side {
-        Side::Rust => {
-            let mut command = Command::new(env!("CARGO_BIN_EXE_ob-hook"));
-
-            command.arg("agent-gate");
-            command
-        }
-        Side::TypeScript => {
-            let mut command = Command::new("bun");
-
-            command
-                .args(["src/cli.ts", "agent-gate"])
-                .current_dir(repo()?);
-            command
-        }
-    };
-    let mut child = command
+/// Run the gate in `root` with a wait of one second; gives its exit code and stderr.
+fn gate(root: &Path, stdin: &str) -> Result<(Option<i32>, String), Box<dyn Error>> {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ob-hook"))
+        .arg("agent-gate")
         .args(["--wait-seconds", "1"])
         .env("OVERBRIDGE_ROOT", root)
         .env("OVERBRIDGE_NAME", "ws1")
@@ -50,11 +20,7 @@ fn gate(side: Side, root: &Path, stdin: &str) -> Result<(Option<i32>, String), B
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|err| {
-            io::Error::other(format!(
-                "bun is required for this test (set OB_HOOK_INTEROP=skip to skip): {err}"
-            ))
-        })?;
+        .map_err(|err| io::Error::other(format!("ob-hook did not start: {err}")))?;
 
     child
         .stdin
@@ -84,49 +50,34 @@ fn reservations(root: &Path) -> io::Result<usize> {
 }
 
 #[test]
-fn a_start_one_gate_allowed_holds_the_other_at_the_cap() -> Result<(), Box<dyn Error>> {
-    if std::env::var("OB_HOOK_INTEROP").is_ok_and(|value| value == "skip") {
-        return Ok(());
-    }
-
+fn a_start_the_gate_allowed_holds_the_next_at_the_cap() -> Result<(), Box<dyn Error>> {
     let input = r#"{"hook_event_name":"PreToolUse","tool_name":"Agent","tool_input":{}}"#;
 
-    for (first, second) in [
-        (Side::Rust, Side::TypeScript),
-        (Side::TypeScript, Side::Rust),
-    ] {
-        let (_dir, root) = fresh()?;
+    let (_dir, root) = fresh()?;
 
-        assert_eq!(gate(first, &root, input)?, (Some(0), String::new()));
-        assert_eq!(reservations(&root)?, 1);
+    assert_eq!(gate(&root, input)?, (Some(0), String::new()));
+    assert_eq!(reservations(&root)?, 1);
 
-        let (code, stderr) = gate(second, &root, input)?;
+    let (code, stderr) = gate(&root, input)?;
 
-        assert_eq!(code, Some(2));
-        assert!(
-            stderr.contains("1 subagents already run across the workspaces (max 1)"),
-            "stderr was {stderr:?}"
-        );
-        assert_eq!(reservations(&root)?, 1, "a refused start reserves nothing");
-    }
+    assert_eq!(code, Some(2));
+    assert!(
+        stderr.contains("1 subagents already run across the workspaces (max 1)"),
+        "stderr was {stderr:?}"
+    );
+    assert_eq!(reservations(&root)?, 1, "a refused start reserves nothing");
 
     Ok(())
 }
 
 #[test]
-fn a_subagents_own_call_is_not_gated_by_either() -> Result<(), Box<dyn Error>> {
-    if std::env::var("OB_HOOK_INTEROP").is_ok_and(|value| value == "skip") {
-        return Ok(());
-    }
-
+fn a_subagents_own_call_is_not_gated() -> Result<(), Box<dyn Error>> {
     let own = r#"{"hook_event_name":"PreToolUse","tool_name":"Agent","agent_id":"a1"}"#;
 
-    for side in [Side::Rust, Side::TypeScript] {
-        let (_dir, root) = fresh()?;
+    let (_dir, root) = fresh()?;
 
-        assert_eq!(gate(side, &root, own)?, (Some(0), String::new()));
-        assert!(!root.join(".overbridge/agent-gate").exists() || reservations(&root)? == 0);
-    }
+    assert_eq!(gate(&root, own)?, (Some(0), String::new()));
+    assert!(!root.join(".overbridge/agent-gate").exists() || reservations(&root)? == 0);
 
     Ok(())
 }
