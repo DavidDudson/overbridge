@@ -133,7 +133,7 @@ fn hour_of(ms: f64, offset_minutes: f64) -> i64 {
 
 /// `checkPressure(runSpans of every workspace, { maxParallel, hourOf })`; `hour_offset_minutes` shifts UTC to the local hour.
 #[must_use]
-pub fn compute(
+pub(crate) fn compute(
     within: &[WsRecords<'_>],
     max_parallel: Option<f64>,
     hour_offset_minutes: f64,

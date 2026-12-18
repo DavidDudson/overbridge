@@ -19,11 +19,12 @@ ob-check = { path = "../ob-check" }
 ob-checkq = { path = "../ob-checkq" }
 ob-cli = { path = "../ob-cli" }
 ob-guardprop = { path = "../ob-guardprop" }
+ob-mods = { path = "../ob-mods" }
+ob-proc = { path = "../ob-proc" }
 ob-history-native = { path = "../ob-history-native" }
 ob-job = { path = "../ob-job" }
 ob-life = { path = "../ob-life" }
 ob-mcp = { path = "../ob-mcp" }
-ob-request = { path = "../ob-request" }
 ob-request-cmd = { path = "../ob-request-cmd" }
 ob-work = { path = "../ob-work" }
 obd-client = { path = "../obd-client" }

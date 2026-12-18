@@ -24,13 +24,13 @@ use crate::probe::{
 
 /// A list whose probe has not changed is still read in full this often, for what the probe cannot see (a check inside a pending
 /// rollup, a bot's comment count).
-pub const FULL_MAX_AGE_MS: u64 = 10 * 60_000;
+pub(crate) const FULL_MAX_AGE_MS: u64 = 10 * 60_000;
 
 /// After a failed notifications call, how long the old probe runs alone.
-pub const NOTIF_RETRY_MS: u64 = 10 * 60_000;
+pub(crate) const NOTIF_RETRY_MS: u64 = 10 * 60_000;
 
 /// A list read this recently is served as it is.
-pub const PRLIST_TTL_MS: u64 = 30_000;
+pub(crate) const PRLIST_TTL_MS: u64 = 30_000;
 
 const BACKOFF_BASE_MS: u64 = 15_000;
 const BACKOFF_MAX_MS: u64 = 5 * 60_000;
@@ -91,7 +91,7 @@ pub struct PrListCache {
 
 /// The file of a list.
 #[must_use]
-pub fn prlist_path(meta: &Path, kind: PrListKind) -> PathBuf {
+pub(crate) fn prlist_path(meta: &Path, kind: PrListKind) -> PathBuf {
     meta.join(format!("prlist-{}.json", kind.name()))
 }
 

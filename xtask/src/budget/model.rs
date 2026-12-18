@@ -23,7 +23,7 @@ pub(crate) enum BudgetError {
     },
     /// `arch/budget.toml` did not parse.
     #[error("arch/budget.toml: {0}")]
-    Budget(#[from] toml::de::Error),
+    Budget(Box<toml::de::Error>),
     /// A cargo child failed.
     #[error("{command}: {detail}")]
     Cargo {
@@ -48,8 +48,12 @@ pub(crate) enum Mode {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub(crate) struct Budget {
-    /// Report-only or blocking.
+    /// Whether a breach of the crate counts or the proc-macro list fails the job.
     pub(crate) mode: Mode,
+    /// Whether a slow clean check fails the job. Wall time is noisy on shared runners, so it stays
+    /// report-only until the CI numbers set the cap.
+    #[serde(default = "report")]
+    pub(crate) time_mode: Mode,
     /// Most unique `name version` crates in `cargo tree`, workspace members left out.
     pub(crate) max_unique_crates: usize,
     /// Most seconds a clean `cargo check` may take, before the tolerance.
@@ -81,11 +85,15 @@ pub(crate) struct GuiBudget {
     pub(crate) proc_macro_allow: BTreeSet<String>,
 }
 
+const fn report() -> Mode {
+    Mode::Report
+}
+
 impl FromStr for Budget {
     type Err = BudgetError;
 
     fn from_str(text: &str) -> Result<Self, BudgetError> {
-        Ok(toml::from_str(text)?)
+        toml::from_str(text).map_err(|source| BudgetError::Budget(Box::new(source)))
     }
 }
 

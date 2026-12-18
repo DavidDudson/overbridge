@@ -1,0 +1,74 @@
+exit 0
+
+--- out
+iceboxed w3; handoff at @ROOT@/w3/.overbridge/handoffs/<stamp>-icebox.md
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    },
+    "w3": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "agent": "agy",
+      "iceboxed": {
+        "since": "<at>",
+        "handoff": "@ROOT@/w3/.overbridge/handoffs/<stamp>-icebox.md",
+        "reason": "frozen",
+        "dropped": [
+          {
+            "repo": "app"
+          }
+        ]
+      }
+    },
+    "w4": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "agent": "agy",
+      "iceboxed": {
+        "since": "<at>",
+        "reason": "frozen"
+      }
+    }
+  }
+}
+--- files
+w3/.overbridge/handoffs/<stamp>-icebox.md
+--- file w3/.overbridge/handoffs/<stamp>-icebox.md
+# Handoff: w3 paused
+
+Next: `overbridge thaw w3` was run and recreated the worktrees; check each PR and branch, then carry on
+Reason: icebox
+Workspace: w3
+
+## State
+
+| Repo | Branch | HEAD | Uncommitted |
+| --- | --- | --- | --- |
+| app | - | - | none |

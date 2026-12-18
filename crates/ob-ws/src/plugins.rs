@@ -94,8 +94,8 @@ impl PluginSettings {
 #[derive(Debug, thiserror::Error)]
 #[error("{file} is not valid JSON ({reason}); {fix}")]
 pub(crate) struct MarketplaceFault {
-    file: String,
-    reason: String,
+    file: Box<str>,
+    reason: Box<str>,
     fix: &'static str,
 }
 
@@ -116,8 +116,8 @@ pub(crate) fn marketplace_entries(
         return Ok(Vec::new());
     };
     let parsed: Json = serde_json::from_str(&text).map_err(|fault| MarketplaceFault {
-        file: file.display().to_string(),
-        reason: fault.to_string(),
+        file: file.display().to_string().into(),
+        reason: fault.to_string().into(),
         fix,
     })?;
 

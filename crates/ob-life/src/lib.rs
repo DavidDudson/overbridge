@@ -40,7 +40,12 @@ mod press;
 mod progress_facts;
 mod relaunch;
 mod release;
-mod rollback;
+mod rm;
+mod rm_folder;
+mod rm_orphan;
+mod rm_stop;
+mod rm_types;
+mod rm_unsaved;
 mod send;
 mod start;
 mod start_agent;
@@ -50,6 +55,7 @@ mod tab;
 mod thaw;
 
 pub use host::tmux;
+pub use rm::{RemoveError, RemoveIo, remove_workspace};
 
 use failure::Failure;
 
@@ -60,6 +66,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["checkout"],
     &["start"],
     &["release"],
+    &["rm"],
     &["cleanup"],
     &["send"],
     &["layout"],
@@ -128,6 +135,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["checkout", rest @ ..] => checkout::run(&mut ctx, rest),
         ["start", rest @ ..] => start::run(&mut ctx, rest),
         ["release", rest @ ..] => release::run(&mut ctx, rest),
+        ["rm", rest @ ..] => rm::run(&mut ctx, rest),
         ["cleanup", "mark", rest @ ..] => cleanup_mark::mark(&mut ctx, rest),
         ["cleanup", "unmark", rest @ ..] => cleanup_mark::unmark(&mut ctx, rest),
         ["cleanup", rest @ ..] => cleanup::run(&mut ctx, rest),

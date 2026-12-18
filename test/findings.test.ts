@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { appendFileSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clusters, type Disposition, findingsStats, noiseRate, REASONS, renderFindingsStats, type Resolved, resolve, sameIssue, severityOfBot, sourceOfLogin, type StoredFinding, summaryOf, threadFindings } from "../src/findings";
+import { clusters, type Disposition, findingsStats, noiseRate, REASONS, renderFindingsStats, type Resolved, resolve, sameIssue, type StoredFinding } from "../src/findings";
 import { fileFindingsStore } from "../src/findings-store";
 import { panelRecords } from "../src/findings-panel";
 import { aggregate } from "../src/review-aggregate";
@@ -23,41 +23,6 @@ describe("the Rust writers' taxonomy", () => {
   });
 });
 
-
-describe("bots", () => {
-  test("the source comes from the login", () => {
-    expect(sourceOfLogin("coderabbitai[bot]")).toBe("coderabbit");
-    expect(sourceOfLogin("copilot-pull-request-reviewer[bot]")).toBe("copilot");
-    expect(sourceOfLogin("dependabot[bot]")).toBe("other-bot");
-  });
-
-  test("CodeRabbit's badge gives the severity and the summary skips it", () => {
-    const body = "_⚠️ Potential issue_ | _🟠 Major_\n\n**Guard the null path.**\n\nDetails.";
-    expect(severityOfBot("coderabbit", body)).toBe("change-requested");
-    expect(severityOfBot("coderabbit", "_🧹 Nitpick_ | _🔵 Trivial_\n\n**Rename x**")).toBe("nit");
-    expect(severityOfBot("copilot", body)).toBe("unrated");
-    expect(summaryOf(body)).toBe("Guard the null path.");
-    expect(summaryOf("<!-- hidden -->\nPlain first line\nsecond")).toBe("Plain first line");
-  });
-
-  test("a bot thread is one finding with its full first comment; a human thread is none", () => {
-    const long = "Do this.\n" + "detail ".repeat(200);
-
-    const out = threadFindings(
-      [
-        { id: "PRRT_1", path: "a.ts", line: 4, bot: true, comments: [{ author: "copilot-pull-request-reviewer[bot]", bot: true, body: long }, { author: "me", bot: false, body: "ok" }] },
-        { id: "PRRT_2", path: "b.ts", bot: false, comments: [{ author: "alice", bot: false, body: "please change" }] },
-      ],
-      { ws: "w", repo: "r", pr: 7 },
-      9,
-    );
-
-    expect(out).toHaveLength(1);
-    expect(out[0]).toMatchObject({ source: "copilot", thread: "PRRT_1", file: "a.ts", line: 4, pr: 7, repo: "r", recommendation: long.trim() });
-    // re-reading the same PR gives the same id
-    expect(threadFindings([{ id: "PRRT_1", path: "a.ts", line: 4, bot: true, comments: [{ author: "copilot-pull-request-reviewer[bot]", bot: true, body: long }] }], { ws: "w" }, 99)[0]!.id).toBe(out[0]!.id);
-  });
-});
 
 describe("resolve", () => {
   test("the newest finding per id wins and a disposition made after it applies, by id or thread", () => {

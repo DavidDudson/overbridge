@@ -502,7 +502,7 @@ struct Candidate<'a> {
 /// These are `latestPanels` over `panelsOf(ws, all records, prices)`
 /// of each workspace in `within` (index-aligned with `all`), kept when at or after `since`, newest first, at most `REVIEW_CACHE_PANELS`.
 #[must_use]
-pub fn latest(
+pub(crate) fn latest(
     within: &[WsRecords<'_>],
     all: &[(String, Vec<Record>)],
     prices: Option<&Prices>,
@@ -568,7 +568,7 @@ pub fn latest(
 /// Each workspace's records from 45 minutes before `since` give the
 /// enrichment its context, and each review record in the window is enriched; every status is kept (the report counts reused marks).
 #[must_use]
-pub fn panels_since(
+pub(crate) fn panels_since(
     all: &[(String, Vec<Record>)],
     prices: Option<&Prices>,
     since: f64,

@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use ob_spawn::wait_within;
 
+use crate::prune::Tracked;
 use crate::{GitRead, GitWrite, Numstat, parse_numstat};
 
 /// How long the output may stay unread once `git` has exited or been killed.
@@ -58,6 +59,47 @@ impl CliGit {
 
     fn run_ok(&self, wt: &Path, args: &[&str]) -> bool {
         self.run_in(wt, args).is_some_and(|output| output.ok)
+    }
+    /// Whether `path` (repo-relative, no pathspec magic) is ignored by git. `check-ignore` takes no pathspec magic, so the caller refused the characters that would trigger it.
+    #[must_use]
+    pub fn is_ignored(&self, wt: &Path, path: &str) -> bool {
+        self.run_in(wt, &["check-ignore", "-q", "--", path])
+            .is_some_and(|run| run.ok)
+    }
+
+    /// Whether git tracks `path`, read as a literal path.
+    #[must_use]
+    pub fn tracked(&self, wt: &Path, path: &str) -> Tracked {
+        match self.run_in(wt, &["--literal-pathspecs", "ls-files", "--", path]) {
+            Some(run) if run.ok && run.text().is_empty() => Tracked::No,
+            Some(run) if run.ok => Tracked::Yes,
+            _unreadable => Tracked::Unknown,
+        }
+    }
+
+    /// The ignored, untracked top-level entries of `wt` as git lists them (a folder ends in `/`); `None` when git cannot list them.
+    #[must_use]
+    pub fn ignored_untracked(&self, wt: &Path) -> Option<Vec<String>> {
+        let run = self
+            .run_in(
+                wt,
+                &[
+                    "ls-files",
+                    "--others",
+                    "--ignored",
+                    "--exclude-standard",
+                    "--directory",
+                ],
+            )
+            .filter(|run| run.ok)?;
+
+        Some(
+            run.text()
+                .split('\n')
+                .filter(|line| !line.is_empty())
+                .map(str::to_owned)
+                .collect(),
+        )
     }
 }
 

@@ -59,7 +59,7 @@ pub(crate) fn locale_cmp(left: &str, second: &str) -> Ordering {
 
 /// `reclaimRows(within)` as a JSON array.
 #[must_use]
-pub fn reclaims(within: &[WsRecords<'_>]) -> Value {
+pub(crate) fn reclaims(within: &[WsRecords<'_>]) -> Value {
     let mut rows: Vec<(f64, Value)> = Vec::new();
     for weight in within {
         let list: Vec<&Reclaim> = weight
@@ -142,7 +142,7 @@ struct Case {
 
 /// `denialRows(within)` as a JSON array.
 #[must_use]
-pub fn denials(within: &[WsRecords<'_>]) -> Value {
+pub(crate) fn denials(within: &[WsRecords<'_>]) -> Value {
     let mut index: HashMap<(&str, &str), usize> = HashMap::new();
     let mut cases: Vec<Case> = Vec::new();
     for weight in within {
@@ -252,7 +252,7 @@ fn truthy(value: &Value) -> bool {
 
 /// `errorRows(engineErrors, since)` as a JSON array.
 #[must_use]
-pub fn errors(records: &[Record], since: f64) -> Value {
+pub(crate) fn errors(records: &[Record], since: f64) -> Value {
     let mut ordered: Vec<&EngineError> = records
         .iter()
         .filter_map(|rec| {

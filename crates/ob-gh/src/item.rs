@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// Newest comments an issue read keeps; the cache holds them, so a hit must stay cheap.
-pub const COMMENTS_KEPT: usize = 10;
+pub(crate) const COMMENTS_KEPT: usize = 10;
 
 /// Issue or PR.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -149,7 +149,7 @@ impl GhItem {
 }
 
 /// Fields a caller may pick with `--fields`; every item has the first group, PRs the second.
-pub const ITEM_FIELDS: [&str; 12] = [
+pub(crate) const ITEM_FIELDS: [&str; 12] = [
     "number",
     "kind",
     "repo",
@@ -164,7 +164,7 @@ pub const ITEM_FIELDS: [&str; 12] = [
     "body",
 ];
 /// PR-only fields.
-pub const PR_ONLY_FIELDS: [&str; 10] = [
+pub(crate) const PR_ONLY_FIELDS: [&str; 10] = [
     "isDraft",
     "head",
     "base",
@@ -177,7 +177,7 @@ pub const PR_ONLY_FIELDS: [&str; 10] = [
     "closes",
 ];
 /// Fields `pr-state` shows by default.
-pub const STATE_FIELDS: [&str; 13] = [
+pub(crate) const STATE_FIELDS: [&str; 13] = [
     "number",
     "kind",
     "title",
@@ -193,13 +193,13 @@ pub const STATE_FIELDS: [&str; 13] = [
     "unresolved",
 ];
 /// Fields shown by default.
-pub const DEFAULT_FIELDS: [&str; 7] = [
+pub(crate) const DEFAULT_FIELDS: [&str; 7] = [
     "number", "kind", "title", "state", "url", "labels", "closedAt",
 ];
 
 /// The named fields of `item`, skipping those it lacks, in the order asked.
 #[must_use]
-pub fn pick(item: &GhItem, fields: &[String]) -> Map<String, Value> {
+pub(crate) fn pick(item: &GhItem, fields: &[String]) -> Map<String, Value> {
     let all = item.to_object();
     let mut out = Map::new();
     for field in fields {
@@ -229,7 +229,7 @@ pub fn age_text(ms: u64) -> String {
 
 /// One line per item: `#12 issue CLOSED 2026-01-02 "title" [a,b] url`, a PR with its live state.
 #[must_use]
-pub fn item_line(item: &GhItem, live_state: bool) -> String {
+pub(crate) fn item_line(item: &GhItem, live_state: bool) -> String {
     use std::fmt::Write as _;
     let mut line = format!("#{} {} {}", item.number, item.kind.word(), item.state);
     if item.is_draft == Some(true) {
@@ -263,7 +263,7 @@ pub fn item_line(item: &GhItem, live_state: bool) -> String {
 
 /// `linked` lines: what closes what.
 #[must_use]
-pub fn linked_lines(items: &[Option<&GhItem>], asked: &[u64]) -> Vec<String> {
+pub(crate) fn linked_lines(items: &[Option<&GhItem>], asked: &[u64]) -> Vec<String> {
     items
         .iter()
         .zip(asked)

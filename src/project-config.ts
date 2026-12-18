@@ -749,7 +749,7 @@ export interface ButtonSpec {
 const BUTTON_KEYS = ["id", "label", "status", "run", "url", "side"];
 
 /** `path` without a leading `./` or trailing `/`, so a configured prune path compares equal to what git lists. */
-export const normalizePrunePath = (path: string): string => path.replace(/^(\.\/)+/, "").replace(/\/+$/, "");
+const normalizePrunePath = (path: string): string => path.replace(/^(\.\/)+/, "").replace(/\/+$/, "");
 
 /** A path below the repo root: no `..`, no absolute path, no glob or pathspec magic, and never git's or the workspace's own files. */
 function isPrunablePath(path: string): boolean {
