@@ -5174,6 +5174,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-state"
+version = "2.0.0"
+dependencies = [
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-sweep"
 version = "2.0.0"
 dependencies = [
