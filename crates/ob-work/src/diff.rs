@@ -12,7 +12,7 @@ use crate::Exit;
 const RECENT_MAX: usize = 30;
 
 /// The absolute path TypeScript's `resolve` gives `path`, when that is the path joined to the folder as written.
-fn absolute(env: &Env, path: &str) -> Option<String> {
+pub(crate) fn absolute(env: &Env, path: &str) -> Option<String> {
     let joined = if path.starts_with('/') {
         path.to_owned()
     } else {

@@ -133,6 +133,11 @@ mod tests {
     #[case(&["repo", "unlock"], Route::Rust)]
     #[case(&["repo"], Route::Rust)]
     #[case(&["init"], Route::Rust)]
+    #[case(&["diff", "open", "a.rs", "--web"], Route::Rust)]
+    #[case(&["diff", "panel", "close"], Route::Rust)]
+    #[case(&["diff", "--toggle", "mode"], Route::Rust)]
+    #[case(&["diff", "pane"], Route::TypeScript)]
+    #[case(&["diff", "--stats"], Route::TypeScript)]
     fn the_repo_commands_are_served_by_ob_work(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(WORK, &args(words)), want);
     }

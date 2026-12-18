@@ -72,6 +72,23 @@ fn want(file: &str) -> Res<String> {
     Ok(std::fs::read_to_string(golden().join(file))?)
 }
 
+#[test]
+fn diff_toggle_writes_what_typescript_writes() -> Res<()> {
+    let fixture = world()?;
+    let file = fixture.root.join(".overbridge/diff-view/w.json");
+    let mut seen = String::new();
+
+    for switch in ["scope", "context", "mode", "scope"] {
+        assert_eq!(printed(&fixture, &["diff", "--toggle", switch])?, "");
+        seen.push_str(&std::fs::read_to_string(&file)?);
+        seen.push('\n');
+    }
+
+    assert_eq!(seen, want("diff-view-file.txt")?);
+
+    Ok(())
+}
+
 /// What a command printed, with the fixture root named `<ROOT>` and the time zeroed.
 fn shown(world: &World, text: &str) -> Res<String> {
     let at = regex_free_zero_at(text);
@@ -629,6 +646,11 @@ fn every_route_has_a_golden_case() {
             "add",
             "diff",
             "focus",
+            // `diff open` opens a desktop link, so its links are literals in src/diff_open.rs, checked against `open-file.ts`; `diff panel` is
+            // replayed from tests/golden/diff-panel-file.txt by the unit test in src/diff_panel.rs
+            "open",
+            "panel",
+            "--toggle",
             "widths",
             "scratch-tree",
             "pr",
