@@ -4,7 +4,7 @@
 # ONLY records just the cases whose name starts with it (a command whose TypeScript is gone keeps its recorded goldens).
 # Each case runs over a fresh world.sh root; the golden is the exit code, stderr and state.json, with the root, commit ids and
 # ISO times replaced by @ROOT@, <sha> and <at>. What a case prints on stdout follows an "--- out" line, when it prints any.
-# The world variant is the case name up to its first "-"; tmux is pointed at a session that does not exist.
+# The world variant is the case name up to its first "-"; tmux is pointed at a session that does not exist, and the run is outside tmux.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$PWD"
@@ -22,8 +22,11 @@ grep -v '^#' "$here/cases.txt" | while IFS='|' read -r name bound args; do
   [ "$bound" = "-" ] && bound=""
   # the newtab cases run inside a tmux whose session is gone, so the tab fails to open; the others run outside tmux
   case "$name" in newtab*) tmux=/tmp/ob-golden,1,0 ;; *) tmux= ;; esac
+  # the claudecode cases run as an agent's shell does, and the refusals made to an agent do not depend on whether stdin is a terminal;
+  # the others run as a user's, whatever shell records them
+  case "$name" in *-claudecode-*|*-for-the-user) agent=1 ;; *) agent= ;; esac
   set +e
-  err="$(cd "$root" && OVERBRIDGE_ROOT="$root" OVERBRIDGE_NAME="$bound" OVERBRIDGE_SESSION=ob-golden-none OVERBRIDGE_SELF=ob TMUX="$tmux" PATH="$root/bin:$PATH" CLAUDE_CONFIG_DIR="$root/claude-config" OVERBRIDGE_AGY_SETTINGS="$root/agy-settings.json" HOME="$root/home" XDG_CACHE_HOME="$root/cache" OVERBRIDGE_HOOK_BIN=/opt/ob-hook "${cli[@]}" "$@" 2>&1 >"$work/out")"
+  err="$(cd "$root" && OVERBRIDGE_ROOT="$root" OVERBRIDGE_NAME="$bound" OVERBRIDGE_SESSION=ob-golden-none OVERBRIDGE_SELF=ob TMUX="$tmux" CLAUDECODE="$agent" OVERBRIDGE_NO_SERVER=1 PATH="$root/bin:$PATH" CLAUDE_CONFIG_DIR="$root/claude-config" OVERBRIDGE_AGY_SETTINGS="$root/agy-settings.json" HOME="$root/home" XDG_CACHE_HOME="$root/cache" OVERBRIDGE_HOOK_BIN=/opt/ob-hook "${cli[@]}" "$@" 2>&1 >"$work/out")"
   code=$?
   set -e
   {
@@ -32,8 +35,8 @@ grep -v '^#' "$here/cases.txt" | while IFS='|' read -r name bound args; do
     [ -s "$work/out" ] && { echo "--- out"; cat "$work/out"; }
     echo "--- state"
     cat "$root/.overbridge/state.json"
-    # the add cases also keep the files the scaffold writes, in this order
-    case "$name" in add*|new*)
+    # the add, new and thawdrop cases also keep the files the scaffold writes, in this order
+    case "$name" in add*|new*|thawdrop*)
       for file in $(cd "$root" && LC_ALL=C ls -d */CLAUDE.md */AGENTS.md */.claude/settings.json */.agents/hooks.json .overbridge/workspaces/*.settings.json .overbridge/agent/*.zero-comments 2>/dev/null); do
         echo "--- file $file"
         cat "$root/$file"
@@ -59,5 +62,14 @@ grep -v '^#' "$here/cases.txt" | while IFS='|' read -r name bound args; do
         if [ -f "$root/$file" ]; then echo "--- file $file"; cat "$root/$file"; fi
       done ;;
     esac
-  } | sed -e "s#$root#@ROOT@#g" -e "s#$repo#@PKG@#g" -E -e 's/[0-9a-f]{40}/<sha>/g' -e 's/20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z/<at>/g' > "$here/$name.txt"
+    # the frz cases keep what the freeze left in each workspace folder: the file names, the handoffs and the stop log
+    case "$name" in frz*)
+      echo "--- files"
+      (cd "$root" && LC_ALL=C find . -path './w*/.overbridge/*' -type f | sed 's#^\./##' | sort)
+      for file in $(cd "$root" && LC_ALL=C ls w*/.overbridge/handoffs/*.md stop.log 2>/dev/null); do
+        echo "--- file $file"
+        cat "$root/$file"
+      done ;;
+    esac
+  } | sed -e "s#$root#@ROOT@#g" -e "s#$repo#@PKG@#g" -E -e 's/[0-9a-f]{40}/<sha>/g' -e 's/[0-9]{8}-[0-9]{4}-icebox/<stamp>-icebox/g' -e 's/\| [0-9a-f]{7} \|/| <short> |/g' -e 's/20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z/<at>/g' > "$here/$name.txt"
 done

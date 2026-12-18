@@ -1,0 +1,76 @@
+exit 0
+
+--- out
+blocked w2 on https://github.com/acme/app/pull/4; handoff at @ROOT@/w2/.overbridge/handoffs/<stamp>-icebox.md; the watch thaws it when that PR merges, or its CI fails or it conflicts
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude",
+      "iceboxed": {
+        "since": "<at>",
+        "handoff": "@ROOT@/w2/.overbridge/handoffs/<stamp>-icebox.md",
+        "reason": "blocked",
+        "blocked": {
+          "onPr": {
+            "slug": "acme/app",
+            "pr": 4
+          },
+          "seen": {}
+        }
+      }
+    },
+    "w3": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "agent": "agy"
+    },
+    "w4": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "agent": "agy",
+      "iceboxed": {
+        "since": "<at>",
+        "reason": "frozen"
+      }
+    }
+  }
+}
+--- files
+w2/.overbridge/handoffs/<stamp>-icebox.md
+--- file w2/.overbridge/handoffs/<stamp>-icebox.md
+# Handoff: w2 paused
+
+Next: You are blocked on acme/app#4; overbridge's watch thaws you when it merges, or when its CI fails or it conflicts. If you were thawed by hand, check its state, then carry on
+Reason: icebox
+Workspace: w2
+
+## State
+
+| Repo | Branch | HEAD | Uncommitted |
+| --- | --- | --- | --- |
+| app | - | <short> | none |

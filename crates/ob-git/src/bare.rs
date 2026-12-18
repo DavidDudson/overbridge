@@ -212,21 +212,18 @@ pub fn add_worktree(
     Ok(())
 }
 
-/// Remove the worktree at `path` from `repo`'s bare clone and prune what git still lists (`removeWorktree` of `src/git.ts`).
-///
-/// Nothing happens when the repo has no clone here; the `worktree remove` is skipped when `path` is already gone. `force` also
-/// removes a worktree with changes in it.
+/// Remove the worktree at `path` (`removeWorktree` of `src/git.ts`): git forgets it, and so does the folder. A repo with no bare clone has nothing to remove.
 ///
 /// # Errors
-/// The first git command that failed, as TypeScript's `must` words it.
+/// The first git command that failed.
 pub fn remove_worktree(
     root: &Path,
-    repo: &str,
+    spec: &RepoSpec,
     path: &Path,
     force: bool,
     limit: Duration,
 ) -> Result<(), GitFailure> {
-    let bare = bare_path(root, repo);
+    let bare = bare_path(root, &spec.name);
 
     if !bare.exists() {
         return Ok(());
@@ -240,7 +237,7 @@ pub fn remove_worktree(
         if force {
             args.push("--force");
         }
-        args.push(&path_text);
+        args.push(path_text.as_str());
         must(None, &args, limit)?;
     }
     must(None, &["-C", &bare_text, "worktree", "prune"], limit)?;

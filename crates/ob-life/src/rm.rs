@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 
 use crate::Ctx;
 use crate::add::{hooks_report, lookup_repo, read_repos};
-use crate::args::parse_strict;
+use crate::args::parse;
 use crate::cleanup::is_orphan;
 use crate::config::{LifeSection, Remove};
 use crate::failure::Failure;
@@ -182,10 +182,10 @@ fn remove_worktrees(plan: &Plan<'_>, claims: &[Claim], stopped: &str) -> Result<
     for claim in claims {
         let done = lookup_repo(&plan.env.root, &claim.repo)
             .map_err(|fault| fault.to_string())
-            .and_then(|_spec| {
+            .and_then(|spec| {
                 ob_git::remove_worktree(
                     &plan.env.root,
-                    &claim.repo,
+                    &spec,
                     &tree(&plan.env.root, plan.ws, &claim.repo),
                     plan.force,
                     plan.git_limit,
@@ -359,7 +359,7 @@ fn long_force(words: &[&str]) -> Vec<String> {
 pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     let long = long_force(words);
     let refs: Vec<&str> = long.iter().map(String::as_str).collect();
-    let parsed = parse_strict(&refs, &[], &["force", "background-finish"])?;
+    let parsed = parse(&refs, &[], &["force", "background-finish"])?;
 
     let [name] = parsed.positionals.as_slice() else {
         return Err(Failure::say(USAGE));
@@ -410,7 +410,7 @@ mod tests {
     #[case(json!({"repos": {"app": {"pr": 0}}}), Some(("app", None, None)))]
     #[case(json!({"repos": {"app": {"branch": null}}}), None)]
     #[case(json!({"repos": {"app": {"pr": "7"}}}), None)]
-    #[case(json!({"repos": {"7": {}}}), None)]
+    #[case(json!({"repos": {"7": {}}}), Some(("7", None, None)))]
     #[case(json!({"repos": []}), None)]
     fn a_claim_is_read_or_left_to_typescript(
         #[case] record: Value,

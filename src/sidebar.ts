@@ -570,6 +570,8 @@ const LANE_OF_CARD: Record<CardLane, Lane> = {
   [CardLane.Stopped]: Lane.Stopped,
 };
 
+const hasTrouble = (e: LaneFacts): boolean => Boolean(e.fault || e.error || e.blocked || e.unsaved);
+
 /** The group `e` sits in; undefined for an orchestration tab. Needs-you wins, then its checks, then watching, working, stopped. */
 export function laneOf(e: LaneFacts): Lane | undefined {
   if (e.section === Section.Orchestration) return undefined;
@@ -577,7 +579,7 @@ export function laneOf(e: LaneFacts): Lane | undefined {
   // a review environment is no workspace of the user's: it keeps its own group
   if (e.section === Section.Reviews) return Lane.Reviews;
 
-  if (e.fault || e.error || e.blocked || e.unsaved) return Lane.NeedsYou;
+  if (hasTrouble(e)) return Lane.NeedsYou;
 
   if (restsInLocalReview(e)) {
     return Lane.LocalReview;
@@ -1455,9 +1457,6 @@ export function gather(readers: SidebarReaders, last: Model): Model {
 
   if (!stateUnreadable) {
     attempt("agent pane", () => readers.keepAgent?.(state), undefined);
-  }
-
-  if (!stateUnreadable) {
     attempt("merge sweep", readers.sweep, undefined);
     attempt("watch", () => readers.watch?.(state), undefined);
   }
@@ -1468,8 +1467,8 @@ export function gather(readers: SidebarReaders, last: Model): Model {
 
   const stopped = listed.filter((e) => e.section !== Section.Orchestration && e.state === "done" && !e.fault).map((e) => e.tab);
   const finished = attempt("finish", () => readers.finish?.(stopped) ?? new Map<string, Finish>(), new Map<string, Finish>());
-
   const cards = attempt("state cards", () => readers.cards?.() ?? new Map<string, StateCard>(), new Map<string, StateCard>());
+
   const list = listed.map((raw) => {
     const withCard = cards.get(raw.tab);
     const e = withFinish(withCard ? { ...raw, card: withCard } : raw, finished.get(raw.tab));

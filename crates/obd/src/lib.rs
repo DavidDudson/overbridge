@@ -43,6 +43,7 @@ pub mod upstream;
 pub mod usage_pass;
 pub mod usage_record;
 pub mod version;
+mod view_extra;
 pub mod view_run;
 pub mod watch_facts;
 pub mod watch_host;

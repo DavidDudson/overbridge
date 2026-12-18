@@ -28,7 +28,10 @@ pub(crate) fn remove_orphan(
     report_leftover(err, name, &stop_leftover(root, name, plan.grace));
 
     for (repo, path) in &worktrees {
-        ob_git::remove_worktree(root, repo, path, plan.force, plan.git_limit)
+        let Some(spec) = specs.iter().find(|spec| spec.name == *repo) else {
+            continue;
+        };
+        ob_git::remove_worktree(root, spec, path, plan.force, plan.git_limit)
             .map_err(|fault| failed(fault.to_string()))?;
         untrust_claude(plan.env, plan.var, err, path)?;
     }

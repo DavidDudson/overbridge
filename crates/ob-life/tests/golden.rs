@@ -2,14 +2,16 @@
 
 mod common;
 
+use std::path::{Path, PathBuf};
+
 use common::{Res, drive, golden_dir, world};
 use ob_mux::exec::{Exec, Outcome};
 use ob_mux::tmux::{Client, Options};
 use pretty_assertions::assert_eq;
 
 /// The package folder the recordings ran from: the repository root.
-fn package_dir() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+fn package_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 /// `@ROOT@`, `@PKG@`, `<sha>` and `<at>` for what varies between runs, as `record.sh` writes them.
@@ -17,8 +19,12 @@ fn redact(text: &str, root: &str, package: &str) -> Res<String> {
     let rooted = text.replace(root, "@ROOT@").replace(package, "@PKG@");
     let shas = regex::Regex::new("[0-9a-f]{40}")?.replace_all(&rooted, "<sha>");
 
+    let stamps =
+        regex::Regex::new("[0-9]{8}-[0-9]{4}-icebox")?.replace_all(&shas, "<stamp>-icebox");
+    let shorts = regex::Regex::new(r"\| [0-9a-f]{7} \|")?.replace_all(&stamps, "| <short> |");
+
     Ok(regex::Regex::new("20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z")?
-        .replace_all(&shas, "<at>")
+        .replace_all(&shorts, "<at>")
         .into_owned())
 }
 
@@ -41,7 +47,7 @@ impl Exec for GoneTmux {
 }
 
 /// What the `new` cases keep after the scaffold: the trust files, as `record.sh` lists them.
-fn trust_files(root: &std::path::Path) -> String {
+fn trust_files(root: &Path) -> String {
     ["claude-config/.claude.json", "agy-settings.json"]
         .iter()
         .filter_map(|file| {
@@ -53,7 +59,7 @@ fn trust_files(root: &std::path::Path) -> String {
 }
 
 /// The names in `folder` of `root` that end in `suffix`, as `folder/name`.
-fn named(root: &std::path::Path, folder: &str, suffix: &str) -> Res<Vec<String>> {
+fn named(root: &Path, folder: &str, suffix: &str) -> Res<Vec<String>> {
     let Ok(entries) = std::fs::read_dir(root.join(folder)) else {
         return Ok(Vec::new());
     };
@@ -71,7 +77,7 @@ fn named(root: &std::path::Path, folder: &str, suffix: &str) -> Res<Vec<String>>
 }
 
 /// What the `add` cases keep besides the state: the files a scaffold writes, in the order `record.sh` lists them.
-fn scaffold_files(root: &std::path::Path) -> Res<String> {
+fn scaffold_files(root: &Path) -> Res<String> {
     let mut found: Vec<String> = Vec::new();
 
     for name in named(root, "", "")? {
@@ -107,7 +113,7 @@ fn scaffold_files(root: &std::path::Path) -> Res<String> {
 }
 
 /// Every path under `dir` as `find` prints it from `root`, apart from the bare clones, the cache and lock files.
-fn listing(root: &std::path::Path, dir: &std::path::Path, found: &mut Vec<String>) -> Res<()> {
+fn listing(root: &Path, dir: &Path, found: &mut Vec<String>) -> Res<()> {
     for entry in std::fs::read_dir(dir)? {
         let path = entry?.path();
         let name = path
@@ -131,7 +137,7 @@ fn listing(root: &std::path::Path, dir: &std::path::Path, found: &mut Vec<String
 }
 
 /// What the `rm` cases keep after the state, as `record.sh` lists it: the files left, the trust files and the worktrees the clones register.
-fn left_on_disk(root: &std::path::Path) -> Res<String> {
+fn left_on_disk(root: &Path) -> Res<String> {
     let mut found = vec![".".to_owned()];
     listing(root, root, &mut found)?;
     found.sort();
@@ -163,17 +169,66 @@ fn left_on_disk(root: &std::path::Path) -> Res<String> {
     Ok(parts.concat())
 }
 
-/// What a case keeps besides the state: the scaffold of the `add` and `new` cases, what the `rm` cases leave.
-fn kept_files(name: &str, root: &std::path::Path) -> Res<String> {
-    if name.starts_with("rm") {
-        left_on_disk(root)
-    } else if name.starts_with("new") {
-        Ok(format!("{}{}", scaffold_files(root)?, trust_files(root)))
-    } else if name.starts_with("add") {
-        scaffold_files(root)
-    } else {
-        Ok(String::new())
+/// Every file below `folder`, as paths relative to `root`.
+fn walk(root: &Path, folder: &str, found: &mut Vec<String>) -> Res<()> {
+    let Ok(entries) = std::fs::read_dir(root.join(folder)) else {
+        return Ok(());
+    };
+
+    for entry in entries {
+        let entry = entry?;
+        let path = format!("{folder}/{}", entry.file_name().to_string_lossy());
+
+        if entry.file_type()?.is_dir() {
+            walk(root, &path, found)?;
+        } else {
+            found.push(path);
+        }
     }
+
+    Ok(())
+}
+
+/// What the `frz` cases keep besides the state, in the order `record.sh` lists it: the files under each workspace's `.overbridge`, then
+/// the handoffs and the stop log.
+fn frozen_files(root: &Path) -> Res<String> {
+    let mut found: Vec<String> = Vec::new();
+
+    for name in named(root, "", "")? {
+        let name = name.trim_start_matches('/').to_owned();
+
+        if name.starts_with('w') {
+            walk(root, &format!("{name}/.overbridge"), &mut found)?;
+        }
+    }
+    found.sort();
+    let mut shown: Vec<String> = Vec::new();
+    let mut text = format!("--- files\n{}\n", found.join("\n"));
+
+    shown.extend(
+        std::iter::once("stop.log".to_owned()).chain(
+            found
+                .iter()
+                .filter(|file| {
+                    file.contains("/.overbridge/handoffs/")
+                        && Path::new(file)
+                            .extension()
+                            .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+                })
+                .cloned(),
+        ),
+    );
+    shown.retain(|file| root.join(file).is_file());
+    shown.sort();
+
+    for file in shown {
+        text.push_str("--- file ");
+        text.push_str(&file);
+        text.push('\n');
+        text.push_str(&std::fs::read_to_string(root.join(&file))?);
+    }
+
+    Ok(text)
 }
 
 /// Words as a shell reads them for these cases: plain words and single-quoted ones.
@@ -205,6 +260,38 @@ fn words(line: &str) -> Vec<String> {
     found
 }
 
+/// What a case keeps besides the state: the scaffold of the add and new cases, the frozen files of the frz cases.
+fn case_files(name: &str, root: &Path) -> Res<String> {
+    let is_new = name.starts_with("new");
+
+    if name.starts_with("add") || is_new || name.starts_with("thawdrop") {
+        let scaffold = scaffold_files(root)?;
+
+        Ok(if is_new {
+            format!("{scaffold}{}", trust_files(root))
+        } else {
+            scaffold
+        })
+    } else if name.starts_with("frz") {
+        frozen_files(root)
+    } else if name.starts_with("rm") {
+        left_on_disk(root)
+    } else {
+        Ok(String::new())
+    }
+}
+
+/// The name, bound workspace and arguments of a `cases.txt` line.
+fn split_case(line: &str) -> Res<(&str, &str, &str)> {
+    let mut parts = line.splitn(3, '|').map(str::trim);
+
+    Ok((
+        parts.next().ok_or("case name")?,
+        parts.next().ok_or("bound workspace")?,
+        parts.next().ok_or("arguments")?,
+    ))
+}
+
 #[test]
 fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
     let cases = std::fs::read_to_string(golden_dir().join("cases.txt"))?;
@@ -214,12 +301,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         .lines()
         .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
     {
-        let mut parts = line.splitn(3, '|').map(str::trim);
-        let (name, bound, args) = (
-            parts.next().ok_or("case name")?,
-            parts.next().ok_or("bound workspace")?,
-            parts.next().ok_or("arguments")?,
-        );
+        let (name, bound, args) = split_case(line)?;
         let variant = name.split('-').next().ok_or("case prefix")?;
         let world = world(variant)?;
         let is_tab = name.starts_with("newtab");
@@ -237,7 +319,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         let root = world.root.to_str().ok_or("root is not UTF-8")?;
         let package = package_dir().canonicalize()?;
         let package = package.to_str().ok_or("package is not UTF-8")?;
-        let wants_home = ["add", "new", "checkout", "rm"]
+        let wants_home = ["add", "new", "thawdrop", "checkout", "rm"]
             .iter()
             .any(|prefix| name.starts_with(prefix));
         let wants_path = ["checkout", "cleanup", "rm"]
@@ -259,9 +341,21 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
             ]);
         }
 
-        if wants_path {
+        if name.ends_with("-for-the-user") {
+            extra.push(("CLAUDECODE", "1"));
+        }
+
+        if wants_path || name.starts_with("frzblkgh") {
             extra.push(("PATH", path.as_str()));
         }
+
+        // the claudecode cases run as an agent's shell does
+        extra.extend(
+            name.contains("-claudecode-")
+                .then_some([("CLAUDECODE", "1"), ("OVERBRIDGE_NAME", bound)])
+                .into_iter()
+                .flatten(),
+        );
         let got = drive(
             &world,
             (bound != "-").then_some(bound),
@@ -270,7 +364,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
             &extra,
         )?;
         let state = std::fs::read_to_string(world.root.join(".overbridge/state.json"))?;
-        let files = kept_files(name, &world.root)?;
+        let files = case_files(name, &world.root)?;
         let text = redact(
             &format!(
                 "exit {}\n{}\n{}--- state\n{state}{files}",

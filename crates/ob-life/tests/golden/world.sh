@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the fixture root the lifecycle goldens run over: a bare clone of `app` and workspaces w1 (on feat/x) and w2
 # (detached, already marked for cleanup), each with a real linked worktree. Usage: world.sh <root> [variant]
-# The variants `send`, `go` and `layout*` add the agy workspaces w3 and w4 (iceboxed), which hold no worktree.
+# The variants `send`, `go`, `layout*` and `frz*` add the agy workspaces w3 and w4 (iceboxed), which hold no worktree.
 set -euo pipefail
 root="$1"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
@@ -43,7 +43,7 @@ cat > "$root/.overbridge/state.json" <<JSON
   }
 }
 JSON
-case "${2:-}" in send | layout* | go | next*) extra=yes ;; *) extra= ;; esac
+case "${2:-}" in send | layout* | go | next* | rlagents* | frz*) extra=yes ;; *) extra= ;; esac
 if [ -n "$extra" ]; then
   jq '.workspaces.w3 = {created: "2026-01-04T00:00:00.000Z", repos: {app: {}}, agent: "agy"}
     | .workspaces.w4 = {created: "2026-01-05T00:00:00.000Z", repos: {app: {}}, agent: "agy", iceboxed: {since: "2026-01-06T00:00:00.000Z", reason: "frozen"}}' \
@@ -64,9 +64,15 @@ case "${2:-}" in
     mkdir -p "$root/.overbridge/propose"
     printf '%s\n' '{"v":1,"nextId":2,"proposals":[{"id":1,"dir":"/x","file":"CLAUDE.md","kind":"rules","why":"w","diff":"d","applied":false,"status":"pending","rev":1}]}' > "$root/.overbridge/propose/w2.json"
     printf '%s\n' '{"v":1,"nextId":2,"proposals":[{"id":1,"dir":"/x","file":"CLAUDE.md","kind":"rules","why":"w","diff":"d","applied":false,"status":"approved","rev":1}]}' > "$root/.overbridge/propose/w1.json" ;;
+  nextnamespunct) for odd in a.b a-b; do agent "$odd" "{\"state\":\"waiting\",\"at\":$future}"; done ;;
+  nextnamesties) for odd in 05 5 w01; do agent "$odd" "{\"state\":\"waiting\",\"at\":$future}"; done ;;
   nextice) agent w4 "{\"state\":\"waiting\",\"at\":$future}" ;;
   nextbad) agent w1 'not json'; agent w2 '{"state":"nonsense","at":1}' ;;
   nextroot) agent @root "{\"state\":\"waiting\",\"at\":$future}" ;;
+  rlbusy | mdlbusy) agent w1 "{\"state\":\"busy\",\"at\":$future}" ;;
+  mdlcfg) printf 'agent-launch:\n  claude:\n    args: ["--model", "opus"]\n' > "$root/config.yml" ;;
+  mdlbadcfg) printf 'agent-launch: 5\n' > "$root/config.yml" ;;
+  mdlws) jq '.workspaces.w1.launch = {env: {}, args: ["--model", "haiku"]}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"; mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
 esac
 
 # layout variants: the sidebar width, the leader, and a transcript for resume
@@ -82,6 +88,16 @@ case "${2:-}" in
       mkdir -p "$folder" && : > "$folder/a.jsonl"
     done ;;
   layoutempty) printf '{"version": 1, "workspaces": {}}\n' > "$root/.overbridge/state.json" ;;
+  layoutscalar) { printf 'sidebar = 5\nkeys = 1\n'; cat "$root/repos.toml"; } > "$root/repos.tmp"; mv "$root/repos.tmp" "$root/repos.toml" ;;
+  layoutfloat) printf '[sidebar]\nwidth = 80.0\n' >> "$root/repos.toml" ;;
+  layoutfraction) printf '[sidebar]\nwidth = 80.5\n' >> "$root/repos.toml" ;;
+  layoutstring) printf '[sidebar]\nwidth = "wide"\n' >> "$root/repos.toml" ;;
+  layoutrecord) jq '.workspaces.w1 = 5' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"; mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  layoutrepos) jq '.workspaces.w1.repos = "ab" | del(.workspaces.w2.repos) | .workspaces.w3.repos = [7]' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"; mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  layoutnames | nextnames*)
+    jq '.workspaces.a_b = .workspaces.w1 | .workspaces["a.b"] = .workspaces.w2 | .workspaces["a-b"] = .workspaces.w2 | .workspaces.w01 = .workspaces.w2 | .workspaces["05"] = .workspaces.w2 | .workspaces["5"] = .workspaces.w2 | .workspaces.W10 = .workspaces.w2 | .workspaces.w2x = .workspaces.w2' \
+      "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
 esac
 
 # keys variants: the leader in repos.toml and the bindings block of the root config
@@ -304,5 +320,139 @@ case "${2:-}" in
     case "${2:-}" in
       rmorphandirty*) echo hi > "$root/w9/app/dirty.txt" ;;
       rmorphanstray*) echo hi > "$root/w9/notes.txt" ;;
+    esac ;;
+esac
+
+# thawdrop variants: w3 is iceboxed with its worktree dropped (so thaw restores it from the bare clone, which tracks origin as `add` expects)
+case "${2:-}" in
+  thawdrop*)
+    git -C "$root/.bare/app.git" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+    git -C "$root/.bare/app.git" fetch -q origin --prune
+    mkdir -p "$root/home"
+    case "${2:-}" in
+      thawdropclaim) dropped='[{"repo": "app"}]'; claim='{"branch": "feat/y"}' ;;
+      thawdropbare) dropped='[{"repo": "app"}]'; claim='{}' ;;
+      thawdropempty) dropped='[]'; claim='{}' ;;
+      thawdropbad) dropped='[{"repo": "app", "branch": "bad..name"}]'; claim='{}' ;;
+      thawdropghost) dropped='[{"repo": "app", "branch": "feat/y"}, {"repo": "nope"}]'; claim='{}' ;;
+      *) dropped='[{"repo": "app", "branch": "feat/y"}]'; claim='{"branch": "feat/y", "pr": 9}' ;;
+    esac
+    jq --argjson dropped "$dropped" --argjson claim "$claim" \
+      '.workspaces.w3 = {created: "2026-01-04T00:00:00.000Z", repos: {app: $claim}, iceboxed: {since: "2026-01-06T00:00:00.000Z", reason: "frozen", dropped: $dropped}}' \
+      "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json"
+    ;;
+esac
+case "${2:-}" in
+  thawdropexists) mkdir -p "$root/w3/app" ;;
+  thawdrophook) printf 'defaults:\n  hooks:\n    post-add:\n      - '"'"'echo "added $OVERBRIDGE_NAME $OVERBRIDGE_REPO" >&2'"'"'\n    post-checkout:\n      - '"'"'echo "checked $OVERBRIDGE_NAME $OVERBRIDGE_REPO $OVERBRIDGE_BRANCH pr=$OVERBRIDGE_PR" >&2'"'"'\n' > "$root/config.yml" ;;
+esac
+
+# frz variants (icebox; the frzblk ones are block's): w1 and w2 count as pushed (a remote-tracking ref holds their commit) unless the variant is frzunpushed
+case "${2:-}" in
+  frz*)
+    mkdir -p "$root/home"
+    [ "${2:-}" = frzunpushed ] || {
+      git -C "$root/w1/app" update-ref refs/remotes/origin/feat/x HEAD
+      git -C "$root/w2/app" update-ref refs/remotes/origin/main HEAD
+    }
+    ;;
+esac
+# frzcommit <path>...: commit those paths of w1/app and mark the commit pushed
+frzcommit() {
+  git -C "$root/w1/app" add -f "$@"
+  git -C "$root/w1/app" commit -q -m two
+  git -C "$root/w1/app" update-ref refs/remotes/origin/feat/x HEAD
+}
+case "${2:-}" in
+  frzremoving) jq '.workspaces.w1.removing = {since: "2100-01-01T00:00:00.000Z"}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"; mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  frzpr) jq '.workspaces.w1.repos.app.pr = 7' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"; mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+  frzdirty) echo loose > "$root/w1/app/loose.txt" ;;
+  frzlocked) git -C "$root/.bare/app.git" worktree lock "$root/w1/app" ;;
+  frzprune*)
+    mkdir -p "$root/.bare/app.git/info" "$root.out" "$root/w1/app/node_modules/pkg"
+    printf 'node_modules\ntracked.txt\n' >> "$root/.bare/app.git/info/exclude"
+    echo o > "$root.out/out.txt"
+    echo x > "$root/w1/app/node_modules/pkg/a.js"
+    echo t > "$root/w1/app/tracked.txt"
+    echo r > "$root/w1/app/kept.md"
+    ln -s "$root.out" "$root/w1/app/ex"
+    case "${2:-}" in
+      frzprunebad) printf 'icebox:\n  prune:\n    - ../x\n' > "$root/w1/app/overbridge.yml" ;;
+      *) printf 'icebox:\n  prune:\n    - node_modules\n    - missing\n    - tracked.txt\n    - kept.md\n    - ex/out.txt\n    - ./target/\n' > "$root/w1/app/overbridge.yml" ;;
+    esac
+    frzcommit tracked.txt kept.md ex overbridge.yml
+    ;;
+  frzbadcfg)
+    printf 'nope: 1\n' > "$root/w1/app/overbridge.yml"
+    frzcommit overbridge.yml
+    ;;
+  frzapp)
+    # web is running (port 4100) and has a stop command, job runs on a feature branch only, idle never started, and a browser panel runs too
+    mkdir -p "$root/w1/.overbridge/apps/app"
+    printf 'apps:\n  - id: web\n    start: sleep 60\n    ports: [4100]\n    stop: echo "stop {port}" >> %s/stop.log\n  - id: job\n    start: sleep 61\n    when: feature-branch\n    stop: echo "stop job" >> %s/stop.log\n  - id: idle\n    start: sleep 62\n    stop: echo "stop idle" >> %s/stop.log\n' "$root" "$root" "$root" > "$root/w1/app/overbridge.yml"
+    frzcommit overbridge.yml
+    for id in web job @browser; do
+      setsid sleep 60 > /dev/null 2>&1 &
+      printf '{"pid": %s, "port": 4100, "startedAtMs": 1}\n' "$!" > "$root/w1/.overbridge/apps/app/$id.json"
+    done
+    ;;
+esac
+
+# frzblk variants (block): the frz world with one thing changed. blkjq <jq program> edits state.json.
+blkjq() {
+  jq "$1" "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+  mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json"
+}
+case "${2:-}" in
+  frzblkpr) blkjq '.workspaces.w1.repos.app.pr = 7' ;;
+  frzblktwo) blkjq '.workspaces.w1.repos.docs = {branch: "feat/d"}' ;;
+  frzblkbare) blkjq '.workspaces.w1.repos.app = {}' ;;
+  frzblkoddvalues) blkjq '.workspaces.w1.repos.app = {branch: 5, pr: "7"}' ;;
+  frzblknoclaim) blkjq '.workspaces.w1.repos.app = "x"' ;;
+  frzblkcycle) blkjq '.workspaces.w1.iceboxed = {since: "2026-01-06T00:00:00.000Z", reason: "blocked", blocked: {on: {ws: "w2"}}}' ;;
+  frzblkchain) blkjq '.workspaces.w1.iceboxed = {since: "2026-01-06T00:00:00.000Z", reason: "blocked", blocked: {on: {ws: "w3"}}} | .workspaces.w3.iceboxed = {since: "2026-01-06T00:00:00.000Z", reason: "blocked", blocked: {on: {ws: "w2"}}}' ;;
+  frzblkprwait) blkjq '.workspaces.w1.iceboxed = {since: "2026-01-06T00:00:00.000Z", reason: "blocked", blocked: {onPr: {slug: "o/r", pr: 3}}}' ;;
+  frzblkremoving) blkjq '.workspaces.w1.removing = {since: "2100-01-01T00:00:00.000Z"}' ;;
+  frzblkroot) blkjq '.workspaces["@root"] = {created: "2026-01-07T00:00:00.000Z", repos: {}}' ;;
+  frzblknullice) blkjq '.workspaces.w2.iceboxed = null' ;;
+  frzblkblocked) blkjq '.workspaces.w2.iceboxed = {since: "2026-01-06T00:00:00.000Z", reason: "blocked", blocked: {on: {ws: "w1"}}}' ;;
+  frzblkdirty) echo loose > "$root/w2/app/loose.txt" ;;
+esac
+
+# frzblkgh variants (block --on-pr): a fake gh that answers the one items read with bin/reply.json; the suffix picks the PR 4 it describes
+blkreply() { # state mergeable checks head
+  cat > "$root/bin/reply.json" <<REPLY
+{"data":{"repository":{"i4":{"__typename":"PullRequest","number":4,"title":"t","state":"$1","url":"https://github.com/acme/app/pull/4","closedAt":null,"mergedAt":null,"updatedAt":"2026-01-01T00:00:00Z","body":"","isDraft":false,"headRefName":"feat/o","baseRefName":"main","headRefOid":"$4","mergeable":"$2","mergeStateStatus":"CLEAN","reviewDecision":null,"author":{"login":"a"},"repository":{"nameWithOwner":"acme/app"},"labels":{"nodes":[]},"closingIssuesReferences":{"nodes":[]},"reviewThreads":{"nodes":[]},"commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"$3"}}}]}}}}}
+REPLY
+}
+case "${2:-}" in
+  frzblkgh*)
+    mkdir -p "$root/bin"
+    cat > "$root/bin/gh" <<'GH'
+#!/usr/bin/env bash
+here="$(cd "$(dirname "$0")" && pwd)"
+[ -e "$here/gh-down" ] && { echo "gh: down" >&2; exit 1; }
+case "$1 $2" in
+  "api graphql") cat "$here/reply.json" ;;
+  *) echo "fake gh: $*" >&2; exit 2 ;;
+esac
+GH
+    chmod +x "$root/bin/gh"
+    case "${2:-}" in
+      frzblkghfail) blkreply OPEN MERGEABLE FAILURE abc123 ;;
+      frzblkghconf) blkreply OPEN CONFLICTING SUCCESS def456 ;;
+      frzblkghboth) blkreply OPEN CONFLICTING ERROR 789aaa ;;
+      frzblkghmerged) blkreply MERGED UNKNOWN SUCCESS abc123 ;;
+      frzblkghclosed) blkreply CLOSED UNKNOWN NONE abc123 ;;
+      frzblkghmissing) printf '%s\n' '{"data":{"repository":{"i4":null}},"errors":[{"type":"NOT_FOUND","path":["repository","i4"],"message":"Could not resolve"}]}' > "$root/bin/reply.json" ;;
+      frzblkghdown) : > "$root/bin/gh-down" ;;
+      frzblkghbad) echo 'not json' > "$root/bin/reply.json" ;;
+      *) blkreply OPEN MERGEABLE SUCCESS abc123 ;;
+    esac
+    case "${2:-}" in
+      frzblkghnowatch) printf 'watch:\n  enabled: false\n' > "$root/config.yml" ;;
+      frzblkghbadcfg) printf 'watch: 5\n' > "$root/config.yml" ;;
+      frzblkghremoving) blkjq '.workspaces.w2.removing = {since: "2100-01-01T00:00:00.000Z"}' ;;
     esac ;;
 esac

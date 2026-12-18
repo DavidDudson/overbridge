@@ -14,7 +14,7 @@ export interface StateLine {
 }
 
 /** One kind of thing waiting on the user. */
-export interface StatePending {
+interface StatePending {
   kind: string;
   count: number;
   since: number;
@@ -29,17 +29,20 @@ export interface StateCard {
 }
 
 const isLine = (value: unknown): value is StateLine =>
+  // oxlint-disable-next-line anti-slop/no-runtime-typeof -- validating a JSON payload field by field
   isJsonObject(value) && ["key", "class", "glyph", "color", "text"].every((field) => typeof value[field] === "string");
 
 const isCard = (value: unknown): value is StateCard =>
   isJsonObject(value) && isLine(value.headline) && Array.isArray(value.chips) && value.chips.every(isLine) && Array.isArray(value.pending);
 
 /** The cards of a `sidebar` view body, by workspace; a row with no card, or a malformed one, has none. */
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- the body is the raw view JSON, validated row by row below
 export function cardsFrom(body: unknown): Map<string, StateCard> {
   const cards = new Map<string, StateCard>();
   const rows = isJsonObject(body) && Array.isArray(body.workspaces) ? body.workspaces : [];
 
   for (const row of rows) {
+    // oxlint-disable-next-line anti-slop/no-runtime-typeof -- row comes from raw JSON
     if (isJsonObject(row) && typeof row.ws === "string" && isCard(row.state)) cards.set(row.ws, row.state);
   }
 
@@ -47,13 +50,15 @@ export function cardsFrom(body: unknown): Map<string, StateCard> {
 }
 
 /** The glyph a card line names; a name the icon table lacks draws as the unknown glyph. */
+// SAFETY: the icon table is a string-valued record; the lookup falls back when the name is absent.
 export const glyphOf = (line: Pick<StateLine, "glyph">): string => (ICON as Record<string, string>)[line.glyph] ?? ICON.Unknown;
 
 /** The colour a card line names; a name the palette lacks draws grey. */
+// SAFETY: `in COLORS` has just established that the name is a palette key.
 export const colorOf = (line: Pick<StateLine, "color">): Color => (line.color in COLORS ? (line.color as Color) : "grey");
 
 /** The class of a card's headline. */
-export const CardClass = { Pending: "pending", Failure: "failure", Running: "running", Waiting: "waiting", Rest: "rest" } as const;
+const CardClass = { Pending: "pending", Failure: "failure", Running: "running", Waiting: "waiting", Rest: "rest" } as const;
 
 /** What the sidebar groups a card under. */
 export const CardLane = { NeedsYou: "needs-you", Checking: "checking", Waiting: "waiting", Watching: "watching", Working: "working", Stopped: "stopped" } as const;
