@@ -1,15 +1,15 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Write as _;
 use std::time::Instant;
 
 use gpui::{App, Context, FocusHandle, IntoElement, KeyDownEvent, Render, Window, div, px, rgb};
 use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
 use ob_gui_api::{Key, Modifiers, Palette, Theme, Token};
-use ob_terminal_gpui::PaneKind;
+use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::controller::{Controller, Outcome};
 use crate::options::Options;
-use crate::terminals::{Terminals, root_from};
+use crate::terminals::{Terminals, root_from, split_target};
 use crate::workspace_list;
 
 const PALETTE_WIDTH: f32 = 520.0;
@@ -29,6 +29,8 @@ pub(crate) struct Shell {
     terminals: Terminals,
     /// Workspaces whose tab shows the shell instead of the agent.
     shells: HashSet<String>,
+    /// The editor session each workspace's tab shows over its pane, until the editor exits.
+    editors: HashMap<String, String>,
 }
 
 impl Shell {
@@ -47,6 +49,7 @@ impl Shell {
             focus,
             reported: false,
             shells: HashSet::new(),
+            editors: HashMap::new(),
             terminals: Terminals::new(root_from(|name| std::env::var(name).ok())),
         }
     }
@@ -70,14 +73,56 @@ impl Shell {
         }
     }
 
+    /// Open the file named by `OB_GUI_EDIT` (`path[:line]`) in an editor over the focused tab. The diff view's
+    /// "open in editor" will call the same path with the file and line of its cursor.
+    fn open_editor(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return;
+        };
+        let Some(target) = std::env::var("OB_GUI_EDIT")
+            .ok()
+            .filter(|text| !text.is_empty())
+        else {
+            return;
+        };
+        let (file, line) = split_target(&target);
+        let id = self.terminals.open_editor(&workspace, (&file, line), cx);
+        self.editors.insert(workspace, id);
+        self.focus_tab(window, cx);
+    }
+
+    /// Close the editor of the focused tab once its program has exited, back to the pane under it.
+    fn close_finished_editor(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return;
+        };
+        let Some(id) = self.editors.get(&workspace).cloned() else {
+            return;
+        };
+        if self.terminals.is_over(&id) {
+            self.terminals.close(&id);
+            self.editors.remove(&workspace);
+            self.focus_tab(window, cx);
+        }
+    }
+
+    /// The session the focused tab shows: its editor when one is open, else the agent or the shell.
+    fn session_of(&mut self, workspace: &str, cx: &mut App) -> String {
+        if let Some(id) = self.editors.get(workspace) {
+            return id.clone();
+        }
+        let kind = self.kind_of(workspace);
+        self.terminals.ensure(workspace, kind, cx);
+        session_id(workspace, kind)
+    }
+
     /// Give the keyboard to the pane of the focused tab, starting its session on first use.
     fn focus_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
             return;
         };
-        let kind = self.kind_of(&workspace);
-        self.terminals.ensure(&workspace, kind, cx);
-        if let Some(handle) = self.terminals.focus_handle(&workspace, kind, cx) {
+        let id = self.session_of(&workspace, cx);
+        if let Some(handle) = self.terminals.focus_handle(&id, cx) {
             window.focus(&handle, cx);
         }
     }
@@ -85,8 +130,12 @@ impl Shell {
     /// The pane of the focused tab, or a line saying why there is none.
     fn pane_area(&mut self) -> Option<gpui::AnyElement> {
         let workspace = self.controller.workspaces().focused()?.to_owned();
-        let kind = self.kind_of(&workspace);
-        Some(match self.terminals.view(&workspace, kind) {
+        let id = self
+            .editors
+            .get(&workspace)
+            .cloned()
+            .unwrap_or_else(|| session_id(&workspace, self.kind_of(&workspace)));
+        Some(match self.terminals.view(&id) {
             Ok(view) => view,
             Err(message) => div()
                 .p(px(PALETTE_PAD))
@@ -174,6 +223,11 @@ fn is_toggle_shell(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "s"
 }
 
+/// Alt-E opens the editor on the file named by `OB_GUI_EDIT`.
+fn is_open_editor(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "e"
+}
+
 /// Alt-] and Alt-[ move to the next and the previous tab.
 fn tab_step(event: &KeyDownEvent) -> Option<bool> {
     let keystroke = &event.keystroke;
@@ -207,6 +261,7 @@ impl Render for Shell {
             window.on_next_frame(move |_, cx| on_first_frame(options, started, cx));
             window.focus(&self.focus, cx);
         }
+        self.close_finished_editor(window, cx);
         let pane = self.pane_area();
         let palette = self
             .controller
@@ -222,6 +277,8 @@ impl Render for Shell {
                 } else if is_toggle_shell(event) {
                     this.toggle_shell();
                     this.focus_tab(window, cx);
+                } else if is_open_editor(event) {
+                    this.open_editor(window, cx);
                 } else if let Some(forward) = tab_step(event) {
                     this.controller.cycle_tab(forward);
                     this.focus_tab(window, cx);

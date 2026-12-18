@@ -5,8 +5,10 @@ use std::path::{Path, PathBuf};
 
 use gpui::{AnyElement, App, FocusHandle};
 use ob_gui_api::Pane as _;
-use ob_terminal::{ClientConfig, PtydClient, SpawnRequest};
-use ob_terminal_gpui::{PaneConfig, PaneKind, TerminalPane, session_id};
+use ob_terminal::{
+    ClientConfig, EditorSetup, PtydClient, SpawnRequest, editor_argv, editor_request,
+};
+use ob_terminal_gpui::{PaneConfig, PaneKind, TerminalPane, editor_session_id, session_id};
 
 const COLUMNS: u16 = 80;
 const ROWS: u16 = 24;
@@ -40,6 +42,21 @@ fn argv(kind: PaneKind) -> Vec<String> {
     }
 }
 
+/// Splits `path[:line]` into the file and the line; a suffix that is not a number belongs to the file name.
+pub(crate) fn split_target(text: &str) -> (PathBuf, Option<u32>) {
+    text.rsplit_once(':')
+        .and_then(|(file, line)| Some((file, line.parse().ok()?)))
+        .map_or_else(
+            || (PathBuf::from(text), None),
+            |(file, line)| (PathBuf::from(file), Some(line)),
+        )
+}
+
+/// Whether a program called `name` sits in a folder of `path`.
+fn on_path(name: &str, path: &str) -> bool {
+    std::env::split_paths(path).any(|folder| folder.join(name).is_file())
+}
+
 /// The request that starts a pane of `kind` in the workspace folder `cwd`.
 fn request(kind: PaneKind, cwd: PathBuf) -> SpawnRequest {
     SpawnRequest {
@@ -70,14 +87,49 @@ impl Terminals {
     /// pane's message, so the window says why instead of staying blank.
     pub(crate) fn ensure(&mut self, workspace: &str, kind: PaneKind, cx: &mut App) {
         let id = session_id(workspace, kind);
+        let cwd = self.root.join(workspace);
+        self.start(id, kind, &request(kind, cwd), cx);
+    }
+
+    /// Open `file` at `line` in an editor pane of `workspace` and return its session id. One editor runs per
+    /// file: asking again for the same file returns the editor still running.
+    pub(crate) fn open_editor(
+        &mut self,
+        workspace: &str,
+        (file, line): (&Path, Option<u32>),
+        cx: &mut App,
+    ) -> String {
+        let id = editor_session_id(workspace, file);
+        if self.slots.contains_key(&id) {
+            return id;
+        }
+        let path = std::env::var("PATH").unwrap_or_default();
+        let setup = EditorSetup::helix(
+            on_path("hx", &path),
+            std::env::var("VISUAL").ok(),
+            std::env::var("EDITOR").ok(),
+        );
+        match editor_argv(&setup, file, line) {
+            Ok(argv) => {
+                let request = editor_request(argv, self.root.join(workspace), COLUMNS, ROWS);
+                self.start(id.clone(), PaneKind::Editor, &request, cx);
+            }
+            Err(error) => {
+                self.slots
+                    .insert(id.clone(), Slot::Failed(error.to_string()));
+            }
+        }
+        id
+    }
+
+    fn start(&mut self, id: String, kind: PaneKind, request: &SpawnRequest, cx: &mut App) {
         if self.slots.contains_key(&id) {
             return;
         }
-        let cwd = self.root.join(workspace);
         let slot = match TerminalPane::open(
             self.client.clone(),
             (&id, kind),
-            &request(kind, cwd),
+            request,
             PaneConfig::default(),
             cx,
         ) {
@@ -87,22 +139,30 @@ impl Terminals {
         self.slots.insert(id, slot);
     }
 
+    /// Whether the session `id` has ended or never started: an editor pane closes then.
+    pub(crate) fn is_over(&self, id: &str) -> bool {
+        match self.slots.get(id) {
+            Some(Slot::Live(pane)) => pane.has_exited(),
+            Some(Slot::Failed(_)) | None => false,
+        }
+    }
+
+    /// Forget the session `id`, so asking for it again starts it anew.
+    pub(crate) fn close(&mut self, id: &str) {
+        self.slots.remove(id);
+    }
+
     /// The focus handle of the pane, when it is live.
-    pub(crate) fn focus_handle(
-        &self,
-        workspace: &str,
-        kind: PaneKind,
-        cx: &App,
-    ) -> Option<FocusHandle> {
-        match self.slots.get(&session_id(workspace, kind))? {
+    pub(crate) fn focus_handle(&self, id: &str, cx: &App) -> Option<FocusHandle> {
+        match self.slots.get(id)? {
             Slot::Live(pane) => Some(pane.focus_handle(cx)),
             Slot::Failed(_) => None,
         }
     }
 
     /// The pane's view, or the reason it has none.
-    pub(crate) fn view(&mut self, workspace: &str, kind: PaneKind) -> Result<AnyElement, String> {
-        match self.slots.get_mut(&session_id(workspace, kind)) {
+    pub(crate) fn view(&mut self, id: &str) -> Result<AnyElement, String> {
+        match self.slots.get_mut(id) {
             Some(Slot::Live(pane)) => Ok(pane.view()),
             Some(Slot::Failed(message)) => Err(message.clone()),
             None => Err("not started".to_owned()),
@@ -142,6 +202,24 @@ mod tests {
             socket(Path::new("/r")),
             PathBuf::from("/r/.overbridge/ptyd.sock")
         );
+    }
+
+    #[test]
+    fn a_target_splits_into_file_and_line() {
+        let cases = [
+            ("src/a.rs:42", ("src/a.rs", Some(42))),
+            ("src/a.rs", ("src/a.rs", None)),
+            ("a:b", ("a:b", None)),
+        ];
+        for (text, (file, line)) in cases {
+            assert_eq!(split_target(text), (PathBuf::from(file), line), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_program_is_found_in_a_folder_of_the_path() {
+        assert!(on_path("sh", "/nonexistent:/bin:/usr/bin"));
+        assert!(!on_path("no-such-program-ob", "/bin:/usr/bin"));
     }
 
     #[test]
