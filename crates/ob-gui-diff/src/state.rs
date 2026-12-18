@@ -1,7 +1,10 @@
 //! Viewport and cursor over an `ob-diffview` layout.
 
 use ob_diff::FileDiff;
-use ob_diffview::{Folds, Layout, Mode, Row};
+use ob_diffview::{Folds, HunkId, Layout, Mode, Row};
+
+use crate::anchor::{self, Anchor, anchor_of, hunk_of};
+use crate::copy::rows_text;
 
 /// A step of a number of rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,21 +18,27 @@ pub enum Move {
 pub struct DiffState {
     files: Vec<FileDiff>,
     mode: Mode,
+    folds: Folds,
     layout: Layout,
     top: usize,
     cursor: usize,
+    /// The row a selection started on; the selection runs from it to the cursor.
+    mark: Option<usize>,
 }
 
 impl DiffState {
     #[must_use]
     pub fn new(files: Vec<FileDiff>, mode: Mode) -> Self {
-        let layout = Layout::build(&files, mode, &Folds::new());
+        let folds = Folds::new();
+        let layout = Layout::build(&files, mode, &folds);
         Self {
             files,
             mode,
+            folds,
             layout,
             top: 0,
             cursor: 0,
+            mark: None,
         }
     }
 
@@ -143,6 +152,88 @@ impl DiffState {
             Some(file)
         };
         target.is_some_and(|prev| self.goto_file(prev, height))
+    }
+
+    /// Lays the diff out in another mode, keeping the cursor on the same line.
+    pub fn set_mode(&mut self, mode: Mode, height: usize) {
+        if mode != self.mode {
+            self.mode = mode;
+            self.relayout(height);
+        }
+    }
+
+    /// Folds the hunk the cursor is in, or opens it when it is folded. The cursor lands on its header.
+    pub fn toggle_fold(&mut self, height: usize) {
+        let Some(id) = self.layout.row(self.cursor).and_then(hunk_of) else {
+            return;
+        };
+        if !self.folds.remove(&id) {
+            self.folds.insert(id);
+        }
+        self.cursor_to_header(id);
+        self.relayout(height);
+    }
+
+    /// Folds every hunk.
+    pub fn fold_all(&mut self, height: usize) {
+        for (file, diff) in self.files.iter().enumerate() {
+            for hunk in 0..diff.hunks.len() {
+                self.folds.insert(HunkId { file, hunk });
+            }
+        }
+        self.relayout(height);
+    }
+
+    /// Opens every hunk.
+    pub fn expand_all(&mut self, height: usize) {
+        self.folds.clear();
+        self.relayout(height);
+    }
+
+    /// Starts a selection on the cursor row, or ends it when one is on.
+    pub const fn toggle_selection(&mut self) {
+        self.mark = match self.mark {
+            Some(_) => None,
+            None => Some(self.cursor),
+        };
+    }
+
+    /// The rows selected, first to last, when a selection is on.
+    #[must_use]
+    pub fn selection(&self) -> Option<(usize, usize)> {
+        let mark = self.mark?;
+        Some((mark.min(self.cursor), mark.max(self.cursor)))
+    }
+
+    /// What copying the selection puts on the clipboard; the cursor row alone when none is on.
+    #[must_use]
+    pub fn selected_text(&self) -> String {
+        let (first, last) = self.selection().unwrap_or((self.cursor, self.cursor));
+        let count = last.saturating_sub(first).saturating_add(1);
+        rows_text(&self.files, self.layout.window(first, count))
+    }
+
+    fn cursor_to_header(&mut self, id: HunkId) {
+        let header = self
+            .layout
+            .window(0, self.layout.len())
+            .iter()
+            .position(|row| matches!(row, Row::Hunk { id: have, .. } if *have == id));
+        if let Some(row) = header {
+            self.cursor = row;
+        }
+    }
+
+    fn relayout(&mut self, height: usize) {
+        let anchor = self.layout.row(self.cursor).map(anchor_of);
+        self.layout = Layout::build(&self.files, self.mode, &self.folds);
+        self.mark = None;
+        let found = anchor.and_then(|wanted: Anchor| {
+            anchor::find(self.layout.window(0, self.layout.len()), wanted)
+        });
+        self.cursor = found.unwrap_or(0).min(self.last_row());
+        self.top = self.top.min(self.max_top(height.max(1)));
+        self.reveal(height);
     }
 
     fn jump(&mut self, row: Option<usize>, height: usize) -> bool {
@@ -289,6 +380,43 @@ diff --git a/b.rs b/b.rs
         assert_eq!(diff.cursor(), 0);
         assert!(!diff.prev_file(5));
         assert!(!diff.goto_file(7, 5));
+    }
+
+    #[test]
+    fn mode_change_keeps_the_cursor_line() {
+        let mut diff = state();
+        diff.move_cursor(Move::Down(5), 5); // the pair of "extra"
+        diff.set_mode(Mode::Inline, 5);
+        // inline: 0 file, 1 hunk, 2 ctx, 3 -two, 4 -three, 5 +TWO, 6 +THREE, 7 +extra
+        assert_eq!(diff.cursor(), 7);
+        diff.set_mode(Mode::Split, 5);
+        assert_eq!(diff.cursor(), 5);
+    }
+
+    #[test]
+    fn fold_hides_hunk_rows_and_cursor_lands_on_header() {
+        let mut diff = state();
+        diff.move_cursor(Move::Down(4), 20);
+        diff.toggle_fold(20);
+        assert_eq!((diff.layout().len(), diff.cursor()), (9, 1));
+        diff.toggle_fold(20);
+        assert_eq!((diff.layout().len(), diff.cursor()), (14, 1));
+        diff.fold_all(20);
+        assert_eq!(diff.layout().len(), 5);
+        diff.expand_all(20);
+        assert_eq!(diff.layout().len(), 14);
+    }
+
+    #[test]
+    fn selection_copies_unified_lines() {
+        let mut diff = state();
+        diff.move_cursor(Move::Down(2), 20);
+        diff.toggle_selection();
+        diff.move_cursor(Move::Down(2), 20);
+        assert_eq!(diff.selection(), Some((2, 4)));
+        assert_eq!(diff.selected_text(), " one\n-two\n+TWO\n-three\n+THREE\n");
+        diff.toggle_selection();
+        assert_eq!(diff.selected_text(), "-three\n+THREE\n");
     }
 
     #[test]

@@ -1,0 +1,79 @@
+//! A place in the diff that survives a rebuild of the layout: a fold or a mode change moves rows, not lines.
+
+use ob_diffview::{HunkId, Row};
+
+/// What the cursor stands on, in terms the next layout can find again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Anchor {
+    File(usize),
+    Hunk(HunkId),
+    Line(HunkId, usize),
+}
+
+/// The hunk a row belongs to; a file header has none.
+#[must_use]
+pub(crate) const fn hunk_of(row: &Row) -> Option<HunkId> {
+    match row {
+        Row::File { .. } => None,
+        Row::Hunk { id, .. }
+        | Row::Context { id, .. }
+        | Row::Removed { id, .. }
+        | Row::Added { id, .. }
+        | Row::Pair { id, .. } => Some(*id),
+    }
+}
+
+/// The anchor of a row. A split pair stands on its added line, or on its removed line when it has none.
+#[must_use]
+pub(crate) const fn anchor_of(row: &Row) -> Anchor {
+    match row {
+        Row::File { file } => Anchor::File(*file),
+        Row::Hunk { id, .. } => Anchor::Hunk(*id),
+        Row::Context { id, line, .. } | Row::Removed { id, line } | Row::Added { id, line } => {
+            Anchor::Line(*id, *line)
+        }
+        Row::Pair { id, removed, added } => match (added, removed) {
+            (Some(line), _) | (None, Some(line)) => Anchor::Line(*id, *line),
+            (None, None) => Anchor::Hunk(*id),
+        },
+    }
+}
+
+fn holds(row: &Row, anchor: Anchor) -> bool {
+    match (anchor, row) {
+        (Anchor::File(file), Row::File { file: have }) => file == *have,
+        (Anchor::Hunk(id), Row::Hunk { id: have, .. }) => id == *have,
+        (
+            Anchor::Line(id, line),
+            Row::Context {
+                id: have, line: at, ..
+            }
+            | Row::Removed { id: have, line: at }
+            | Row::Added { id: have, line: at },
+        ) => id == *have && line == *at,
+        (
+            Anchor::Line(id, line),
+            Row::Pair {
+                id: have,
+                removed,
+                added,
+            },
+        ) => id == *have && (*removed == Some(line) || *added == Some(line)),
+        _ => false,
+    }
+}
+
+/// The row of an anchor, or of the hunk header, or of the file header it fell back to when a fold hid its line.
+#[must_use]
+pub(crate) fn find(rows: &[Row], anchor: Anchor) -> Option<usize> {
+    let position = |wanted: Anchor| rows.iter().position(|row| holds(row, wanted));
+    position(anchor)
+        .or_else(|| match anchor {
+            Anchor::Line(id, _) => position(Anchor::Hunk(id)),
+            Anchor::File(_) | Anchor::Hunk(_) => None,
+        })
+        .or_else(|| match anchor {
+            Anchor::Line(id, _) | Anchor::Hunk(id) => position(Anchor::File(id.file)),
+            Anchor::File(_) => None,
+        })
+}
