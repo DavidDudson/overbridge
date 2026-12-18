@@ -3,10 +3,12 @@
 use std::fmt;
 
 use crate::event::{
-    CheckEvent, CiEvent, Event, GhEvent, Hook, MarkEvent, PhaseEvent, PhaseSet, UserEvent, WatchEvent,
+    CheckEvent, CiEvent, Event, GhEvent, Hook, MarkEvent, PhaseEvent, PhaseSet, UserEvent,
+    WatchEvent,
 };
 use crate::model::{
-    Agent, Blocker, CheckRun, Ci, Merge, Pending, PendingKind, Phase, Review, ReviewRun, State, Watch,
+    Agent, Blocker, CheckRun, Ci, Merge, Pending, PendingKind, Phase, Review, ReviewRun, State,
+    Watch,
 };
 
 /// The region an illegal event was aimed at.
@@ -55,7 +57,12 @@ impl Region {
 
 impl fmt::Display for Illegal {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(out, "illegal transition in {}: {}", self.region.name(), self.reason)
+        write!(
+            out,
+            "illegal transition in {}: {}",
+            self.region.name(),
+            self.reason
+        )
     }
 }
 
@@ -105,17 +112,38 @@ const fn blocker_kind(on: Blocker) -> PendingKind {
     }
 }
 
-fn insert_pending(next: &mut State, kind: PendingKind, count: u32, at: u64, detail: Option<String>) {
+fn insert_pending(
+    next: &mut State,
+    kind: PendingKind,
+    count: u32,
+    at: u64,
+    detail: Option<String>,
+) {
     let since = next.pending.get(&kind).map_or(at, |old| old.since);
-    next.pending.insert(kind, Pending { count, since, detail, from_check: false });
+    next.pending.insert(
+        kind,
+        Pending {
+            count,
+            since,
+            detail,
+            from_check: false,
+        },
+    );
 }
 
 fn from_check(state: &State) -> Option<bool> {
-    state.pending.get(&PendingKind::StuckFailure).map(|item| item.from_check)
+    state
+        .pending
+        .get(&PendingKind::StuckFailure)
+        .map(|item| item.from_check)
 }
 
 fn clear_blockers(next: &mut State) {
-    for kind in [PendingKind::Permission, PendingKind::Question, PendingKind::PlanApproval] {
+    for kind in [
+        PendingKind::Permission,
+        PendingKind::Question,
+        PendingKind::PlanApproval,
+    ] {
         next.pending.remove(&kind);
     }
 }
@@ -139,7 +167,9 @@ fn hook(next: &mut State, event: &Hook, at: u64) -> Done {
                 Region::Agent,
                 "a blocked or ended agent starts no call",
             )?;
-            next.agent = Agent::Working { action: action.clone() };
+            next.agent = Agent::Working {
+                action: action.clone(),
+            };
         }
         Hook::Stopped => {
             require(live(&next.agent), Region::Agent, "no live session to stop")?;
@@ -150,7 +180,11 @@ fn hook(next: &mut State, event: &Hook, at: u64) -> Done {
             require(live(&next.agent), Region::Agent, "no live session to block")?;
             let kept = blocker_kind(*on);
 
-            for kind in [PendingKind::Permission, PendingKind::Question, PendingKind::PlanApproval] {
+            for kind in [
+                PendingKind::Permission,
+                PendingKind::Question,
+                PendingKind::PlanApproval,
+            ] {
                 if kind != kept {
                     next.pending.remove(&kind);
                 }
@@ -159,20 +193,31 @@ fn hook(next: &mut State, event: &Hook, at: u64) -> Done {
             next.agent = Agent::Blocked { on: *on };
         }
         Hook::Resumed => {
-            require(matches!(next.agent, Agent::Blocked { .. }), Region::Agent, "the agent is not blocked")?;
+            require(
+                matches!(next.agent, Agent::Blocked { .. }),
+                Region::Agent,
+                "the agent is not blocked",
+            )?;
             clear_blockers(next);
             next.agent = Agent::Working { action: None };
         }
         Hook::Background => {
             require(
-                matches!(next.agent, Agent::Idle | Agent::Working { .. } | Agent::Background),
+                matches!(
+                    next.agent,
+                    Agent::Idle | Agent::Working { .. } | Agent::Background
+                ),
                 Region::Agent,
                 "background work needs a turn that just ran",
             )?;
             next.agent = Agent::Background;
         }
         Hook::SessionEnd { unsaved } => {
-            require(!matches!(next.agent, Agent::Ended { .. }), Region::Agent, "the session already ended")?;
+            require(
+                !matches!(next.agent, Agent::Ended { .. }),
+                Region::Agent,
+                "the session already ended",
+            )?;
             clear_blockers(next);
             next.agent = Agent::Ended { unsaved: *unsaved };
         }
@@ -182,20 +227,30 @@ fn hook(next: &mut State, event: &Hook, at: u64) -> Done {
 }
 
 const fn in_flight(phase: &Phase) -> bool {
-    matches!(phase, Phase::Check { run: CheckRun::Queued { .. } | CheckRun::Running { .. } })
+    matches!(
+        phase,
+        Phase::Check {
+            run: CheckRun::Queued { .. } | CheckRun::Running { .. }
+        }
+    )
 }
 
 fn phase(next: &mut State, event: PhaseEvent) -> Done {
     match event {
         PhaseEvent::Set(_) | PhaseEvent::Clear if in_flight(&next.phase) => {
-            return Err(Illegal { region: Region::Phase, reason: "a check is in flight" });
+            return Err(Illegal {
+                region: Region::Phase,
+                reason: "a check is in flight",
+            });
         }
         PhaseEvent::Set(set) => {
             next.resume = Phase::None;
             next.phase = match set {
                 PhaseSet::Planning => Phase::Planning,
                 PhaseSet::Implementing => Phase::Implementing,
-                PhaseSet::MobReview => Phase::MobReview { run: ReviewRun::Running },
+                PhaseSet::MobReview => Phase::MobReview {
+                    run: ReviewRun::Running,
+                },
                 PhaseSet::Shipping => Phase::Shipping,
             };
         }
@@ -204,12 +259,22 @@ fn phase(next: &mut State, event: PhaseEvent) -> Done {
             next.phase = Phase::None;
         }
         PhaseEvent::ReviewFindings { count } => {
-            require(matches!(next.phase, Phase::MobReview { .. }), Region::Phase, "no review panel is running")?;
+            require(
+                matches!(next.phase, Phase::MobReview { .. }),
+                Region::Phase,
+                "no review panel is running",
+            )?;
             require(count > 0, Region::Phase, "findings need a count")?;
-            next.phase = Phase::MobReview { run: ReviewRun::Findings { count } };
+            next.phase = Phase::MobReview {
+                run: ReviewRun::Findings { count },
+            };
         }
         PhaseEvent::ReviewClean => {
-            require(matches!(next.phase, Phase::MobReview { .. }), Region::Phase, "no review panel is running")?;
+            require(
+                matches!(next.phase, Phase::MobReview { .. }),
+                Region::Phase,
+                "no review panel is running",
+            )?;
             next.phase = Phase::Shipping;
         }
     }
@@ -218,8 +283,18 @@ fn phase(next: &mut State, event: PhaseEvent) -> Done {
 }
 
 fn check(next: &mut State, event: &CheckEvent) -> Done {
-    let running = matches!(next.phase, Phase::Check { run: CheckRun::Running { .. } });
-    let queued = matches!(next.phase, Phase::Check { run: CheckRun::Queued { .. } });
+    let running = matches!(
+        next.phase,
+        Phase::Check {
+            run: CheckRun::Running { .. }
+        }
+    );
+    let queued = matches!(
+        next.phase,
+        Phase::Check {
+            run: CheckRun::Queued { .. }
+        }
+    );
 
     match event {
         CheckEvent::Queued { ahead } => {
@@ -227,21 +302,35 @@ fn check(next: &mut State, event: &CheckEvent) -> Done {
             if !matches!(next.phase, Phase::Check { .. }) {
                 next.resume = std::mem::take(&mut next.phase);
             }
-            next.phase = Phase::Check { run: CheckRun::Queued { ahead: *ahead } };
+            next.phase = Phase::Check {
+                run: CheckRun::Queued { ahead: *ahead },
+            };
         }
         CheckEvent::Started { group } => {
             require(queued, Region::Phase, "no check is queued")?;
-            next.phase = Phase::Check { run: CheckRun::Running { group: group.clone() } };
+            next.phase = Phase::Check {
+                run: CheckRun::Running {
+                    group: group.clone(),
+                },
+            };
         }
         CheckEvent::Passed => {
             require(running, Region::Phase, "no check is running")?;
             let held = std::mem::take(&mut next.resume);
 
-            next.phase = if held.is_none() { Phase::Implementing } else { held };
+            next.phase = if held.is_none() {
+                Phase::Implementing
+            } else {
+                held
+            };
         }
         CheckEvent::Failed { group } => {
             require(running, Region::Phase, "no check is running")?;
-            next.phase = Phase::Check { run: CheckRun::Failed { group: group.clone() } };
+            next.phase = Phase::Check {
+                run: CheckRun::Failed {
+                    group: group.clone(),
+                },
+            };
         }
     }
 
@@ -251,7 +340,12 @@ fn check(next: &mut State, event: &CheckEvent) -> Done {
 const fn open_pr(merge: Merge) -> bool {
     matches!(
         merge,
-        Merge::Draft | Merge::Open | Merge::Conflicted | Merge::Behind | Merge::Mergeable | Merge::Queued
+        Merge::Draft
+            | Merge::Open
+            | Merge::Conflicted
+            | Merge::Behind
+            | Merge::Mergeable
+            | Merge::Queued
     )
 }
 
@@ -283,8 +377,13 @@ fn gh(next: &mut State, event: &GhEvent) -> Done {
 fn ci_state(event: &CiEvent) -> Ci {
     match event {
         CiEvent::Queued => Ci::Queued,
-        CiEvent::Running { done, total } => Ci::Running { done: *done, total: *total },
-        CiEvent::Failed { failing } => Ci::Failed { failing: failing.clone() },
+        CiEvent::Running { done, total } => Ci::Running {
+            done: *done,
+            total: *total,
+        },
+        CiEvent::Failed { failing } => Ci::Failed {
+            failing: failing.clone(),
+        },
         CiEvent::Green => Ci::Green,
     }
 }
@@ -331,7 +430,11 @@ fn gh_merge(next: &mut State, event: &GhEvent) -> Done {
             next.merge = Merge::Mergeable;
         }
         GhEvent::MergeQueued => {
-            require(next.merge == Merge::Mergeable, Region::Merge, "the PR is not mergeable")?;
+            require(
+                next.merge == Merge::Mergeable,
+                Region::Merge,
+                "the PR is not mergeable",
+            )?;
             next.merge = Merge::Queued;
         }
         GhEvent::Merged => {
@@ -359,7 +462,11 @@ fn gh_review(next: &mut State, event: &GhEvent) -> Done {
 
     match event {
         GhEvent::ReviewRequested { who } => {
-            require(next.merge != Merge::Draft, Region::Review, "a draft has no reviewers")?;
+            require(
+                next.merge != Merge::Draft,
+                Region::Review,
+                "a draft has no reviewers",
+            )?;
             next.review = Review::Awaiting { who: who.clone() };
         }
         GhEvent::ChangesRequested => next.review = Review::ChangesRequested,
@@ -392,7 +499,11 @@ fn watch(next: &mut State, event: &WatchEvent, at: u64) -> Done {
             next.watch = Watch::Watching;
         }
         WatchEvent::Paused => {
-            require(matches!(next.watch, Watch::Watching | Watch::Stuck), Region::Watch, "not watching")?;
+            require(
+                matches!(next.watch, Watch::Watching | Watch::Stuck),
+                Region::Watch,
+                "not watching",
+            )?;
             if next.watch == Watch::Stuck {
                 drop_watch_stuck(next);
             }
@@ -402,7 +513,9 @@ fn watch(next: &mut State, event: &WatchEvent, at: u64) -> Done {
             require(next.watch == Watch::Paused, Region::Watch, "not paused")?;
             next.watch = Watch::Watching;
         }
-        WatchEvent::Nudged => require(next.watch == Watch::Watching, Region::Watch, "not watching")?,
+        WatchEvent::Nudged => {
+            require(next.watch == Watch::Watching, Region::Watch, "not watching")?
+        }
         WatchEvent::Exhausted { what } => {
             require(next.watch == Watch::Watching, Region::Watch, "not watching")?;
             next.watch = Watch::Stuck;
@@ -431,9 +544,17 @@ const fn marked_by_user(kind: PendingKind) -> bool {
 }
 
 fn mark(next: &mut State, event: &MarkEvent, at: u64) -> Done {
-    let MarkEvent::Set { kind, count, detail } = event;
+    let MarkEvent::Set {
+        kind,
+        count,
+        detail,
+    } = event;
 
-    require(marked_by_user(*kind), Region::Pending, "this kind is not set by a mark")?;
+    require(
+        marked_by_user(*kind),
+        Region::Pending,
+        "this kind is not set by a mark",
+    )?;
 
     if *count == 0 {
         next.pending.remove(kind);
@@ -453,14 +574,24 @@ fn user(next: &mut State, event: UserEvent) -> Done {
         Region::Pending,
         "the hook resolves this kind",
     )?;
-    require(!by_check, Region::Pending, "a failed check clears when it is fixed")?;
-    require(next.pending.remove(&kind).is_some(), Region::Pending, "nothing of this kind is pending")
+    require(
+        !by_check,
+        Region::Pending,
+        "a failed check clears when it is fixed",
+    )?;
+    require(
+        next.pending.remove(&kind).is_some(),
+        Region::Pending,
+        "nothing of this kind is pending",
+    )
 }
 
 /// A failed local check nobody is fixing is a stuck failure; one the agent is working on is not.
 fn sync_check_stuck(next: &mut State, at: u64) {
     let group = match &next.phase {
-        Phase::Check { run: CheckRun::Failed { group } } => Some(group.clone()),
+        Phase::Check {
+            run: CheckRun::Failed { group },
+        } => Some(group.clone()),
         Phase::None
         | Phase::Planning
         | Phase::Implementing
@@ -476,7 +607,10 @@ fn sync_check_stuck(next: &mut State, at: u64) {
 
     match (group, nobody, existing_is_check) {
         (Some(failed), true, None | Some(true)) => {
-            let text = failed.map_or_else(|| CHECK_STUCK.to_owned(), |name| format!("{CHECK_STUCK} · {name}"));
+            let text = failed.map_or_else(
+                || CHECK_STUCK.to_owned(),
+                |name| format!("{CHECK_STUCK} · {name}"),
+            );
             insert_pending(next, PendingKind::StuckFailure, 1, at, Some(text));
             if let Some(item) = next.pending.get_mut(&PendingKind::StuckFailure) {
                 item.from_check = true;

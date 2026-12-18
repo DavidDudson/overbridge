@@ -48,13 +48,17 @@ rust-e2e-check:
 test-unit n:
     #!/usr/bin/env bash
     set -euo pipefail
+    cargo build --release --locked -p ob
+    export OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" OVERBRIDGE_TS="$PWD/test/helpers/ts-cli.sh"
     files=$(ls test/*.test.ts | grep -v '/e2e-' | grep -vxF -f <(printf '%s\n' {{config_tests}}) | awk -v n={{n}} 'NR % 2 == n % 2')
     bun test/run.ts $files
 
 test-unit-all: (test-unit "1") (test-unit "2")
 
+# Drives the Rust `ob` binary, which runs `new` itself and execs the TypeScript CLI for the rest.
 test-e2e-check:
-    bun test/run.ts test/e2e-check-queue.test.ts test/e2e-check-hold.test.ts test/e2e-check-wake.test.ts test/e2e-check-failures.test.ts test/e2e-check-pre-commit.test.ts
+    cargo build --release --locked -p ob
+    OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts test/e2e-check-queue.test.ts test/e2e-check-hold.test.ts test/e2e-check-wake.test.ts test/e2e-check-failures.test.ts test/e2e-check-pre-commit.test.ts
 
 # Drives the Rust `ob` binary: it runs the lifecycle commands it ported and execs the TypeScript CLI for the rest.
 test-e2e-workspace:
@@ -62,10 +66,13 @@ test-e2e-workspace:
     OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts test/e2e-workspace.test.ts test/e2e-relaunch.test.ts test/e2e-shell.test.ts
 
 test-e2e-misc:
-    bun test/run.ts test/e2e-apps.test.ts test/e2e-git-hook.test.ts
+    cargo build --release --locked -p ob
+    OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" OVERBRIDGE_TS="$PWD/test/helpers/ts-cli.sh" bun test/run.ts test/e2e-apps.test.ts test/e2e-git-hook.test.ts
 
+# The e2e files in the list drive the Rust `ob` binary, which runs `new` itself.
 test-macos:
-    bun test/run.ts {{macos_tests}}
+    cargo build --release --locked -p ob
+    OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts {{macos_tests}}
 
 # Rust workspace (Cargo.toml, crates/*). The toolchain is pinned in rust-toolchain.toml.
 # Lint, format and dependency policy: Cargo.toml [workspace.lints], clippy.toml (+ clippy.core.toml for core crates), rustfmt.toml, taplo.toml, deny.toml.

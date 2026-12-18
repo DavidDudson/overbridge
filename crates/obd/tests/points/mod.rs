@@ -1,6 +1,6 @@
 //! One simulated day of PR list refreshes against a scripted GitHub, priced in GraphQL points: the Rust path of the points bench
-//! (`examples/prlist_points.rs` prints it, `tests/prlist_points.rs` pins it). The TypeScript twin is `tools/bench-prlist-points.ts`;
-//! both replay `crates/ob-gh/tests/fixtures/prlist-day.json` over the four PRs recorded in `prlist-read.json`, with the same cost model.
+//! (`examples/prlist_points.rs` prints it, `tests/prlist_points.rs` pins it).
+//! It replays `crates/ob-gh/tests/fixtures/prlist-day.json` over the four PRs recorded in `prlist-read.json`.
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -87,7 +87,7 @@ fn close_of(text: &str, from: usize) -> usize {
 }
 
 /// GitHub's documented node limit: a query costs the requests its connections need (each parent node asks one per connection),
-/// over 100, at least 1. `ids` is how many ids a `nodes(ids:)` read passes. The twin of `queryCost` in `tools/bench-prlist-points.ts`.
+/// over 100, at least 1. `ids` is how many ids a `nodes(ids:)` read passes.
 pub(crate) fn query_cost(query: &str, ids: u64) -> Result<u64, Failure> {
     Ok(requests_of(query, ids)?
         .saturating_add(51)

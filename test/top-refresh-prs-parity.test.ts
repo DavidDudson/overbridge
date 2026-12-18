@@ -38,6 +38,7 @@ test.each(cases)("%s %s", (_out, ws, suite) => {
   const bin = join(dir, "bin");
   cpSync(join(golden, suite.root), root, { recursive: true });
   mkdirSync(bin);
+
   for (const tool of ["gh", "jira"]) writeFileSync(join(bin, tool), readFileSync(join(golden, "top-pr-gh", tool)), { mode: 0o755 });
   const env = { ...process.env, OVERBRIDGE_ROOT: root, OVERBRIDGE_NAME: "", GH_FIXTURE: join(golden, "top-pr-gh"), PATH: `${bin}:${process.env.PATH}` };
   const run = Bun.spawnSync({ cmd: ["bun", cli, "top", "refresh", "--ws", ws], env, stdout: "pipe", stderr: "pipe" });

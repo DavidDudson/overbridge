@@ -29,7 +29,7 @@ export interface GetOptions {
   expired?: boolean;
 }
 
-export type Served = "hit" | "stale" | "fresh" | "shared";
+type Served = "hit" | "stale" | "fresh" | "shared";
 
 export interface Got<T> {
   value: T;

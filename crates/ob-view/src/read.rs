@@ -290,7 +290,10 @@ fn waiting_requests(meta: &Path, now: u64) -> BTreeMap<String, u32> {
     let mut counts = BTreeMap::new();
 
     for record in Store::new(meta).list() {
-        if matches!(record.effective_status(now), Status::Pending | Status::Manual) {
+        if matches!(
+            record.effective_status(now),
+            Status::Pending | Status::Manual
+        ) {
             let count: &mut u32 = counts.entry(record.ws).or_default();
 
             *count = count.saturating_add(1);
@@ -403,7 +406,10 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
 
             let agent = agent_detail(meta, &ws, probe);
             let read = state_in(meta)?;
-            let asked = waiting_requests(meta, probe.now_ms).get(&ws).copied().unwrap_or(0);
+            let asked = waiting_requests(meta, probe.now_ms)
+                .get(&ws)
+                .copied()
+                .unwrap_or(0);
             let seen = facts::gather(meta, &ws, agent.as_ref(), &read, asked);
 
             model(&sidebar::agent(AgentInput {
@@ -426,7 +432,10 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
 
             let agent = agent_detail(meta, &ws, probe);
             let read = state_in(meta)?;
-            let asked = waiting_requests(meta, probe.now_ms).get(&ws).copied().unwrap_or(0);
+            let asked = waiting_requests(meta, probe.now_ms)
+                .get(&ws)
+                .copied()
+                .unwrap_or(0);
             let seen = facts::gather(meta, &ws, agent.as_ref(), &read, asked);
             let mut input = caches::top(meta, &ws);
 

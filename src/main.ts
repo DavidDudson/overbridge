@@ -649,10 +649,13 @@ async function runServer({ rest }: Ctx): Promise<number> {
 
 async function runServe({ rest }: Ctx): Promise<number> {
   opts(rest, {});
-  const { serve } = await import("./server");
-  await serve();
+  const { obdBinary, obdCommand } = await import("./server-net");
+  const bin = obdBinary();
 
-  return 0;
+  if (!bin) throw new OverbridgeError("obd is not installed: set OVERBRIDGE_OBD_BIN or put obd on the PATH");
+  const { cmd, env } = obdCommand(bin);
+
+  return Bun.spawn({ cmd, env: { ...process.env, ...env }, stdin: "inherit", stdout: "inherit", stderr: "inherit" }).exited;
 }
 
 async function runRm({ rest }: Ctx): Promise<number> {

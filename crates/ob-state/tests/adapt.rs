@@ -17,11 +17,17 @@ fn lines_until(last_at: u64) -> Vec<Value> {
 type Shown = (String, Vec<String>);
 
 fn texts(shown: &Card) -> Shown {
-    (shown.headline.text.clone(), shown.chips.iter().map(|chip| chip.text.clone()).collect())
+    (
+        shown.headline.text.clone(),
+        shown.chips.iter().map(|chip| chip.text.clone()).collect(),
+    )
 }
 
 fn want(headline: &str, chips: &[&str]) -> Shown {
-    (headline.to_owned(), chips.iter().map(|chip| (*chip).to_owned()).collect())
+    (
+        headline.to_owned(),
+        chips.iter().map(|chip| (*chip).to_owned()).collect(),
+    )
 }
 
 #[test]
@@ -30,9 +36,15 @@ fn a_recorded_session_replays_to_these_cards() {
         (4_000, want("plan to approve", &[])),
         (4_500, want("plan to approve", &[])),
         (10_000, want("working · implement:Edit", &[])),
-        (20_000, want("working · check:fix:Edit", &["check failing · lint"])),
+        (
+            20_000,
+            want("working · check:fix:Edit", &["check failing · lint"]),
+        ),
         (21_000, want("stuck · check failed · lint", &["agent idle"])),
-        (22_000, want("working · check:fix", &["check failing · lint"])),
+        (
+            22_000,
+            want("working · check:fix", &["check failing · lint"]),
+        ),
         (30_000, want("working · implement", &[])),
         (31_000, want("agent idle", &[])),
     ];
@@ -40,7 +52,11 @@ fn a_recorded_session_replays_to_these_cards() {
     for (until, expected) in table {
         let replayed = replay(&lines_until(until));
 
-        assert_eq!(texts(&card(&replayed.state, &Registry::default())), expected, "at {until}");
+        assert_eq!(
+            texts(&card(&replayed.state, &Registry::default())),
+            expected,
+            "at {until}"
+        );
         assert_eq!(replayed.illegal, vec![], "at {until}: nothing refused");
     }
 }
@@ -65,7 +81,10 @@ fn facts(value: &Value) -> Result<Facts, serde_json::Error> {
 }
 
 fn shown(value: &Value) -> Result<Shown, serde_json::Error> {
-    Ok(texts(&card(&derive(&facts(value)?, 1_000).state, &Registry::default())))
+    Ok(texts(&card(
+        &derive(&facts(value)?, 1_000).state,
+        &Registry::default(),
+    )))
 }
 
 #[test]
@@ -89,7 +108,10 @@ fn live_facts_read_as_designed() -> Result<(), serde_json::Error> {
         (
             "waiting on the reviewer",
             json!({"agent": {"state": "done"}, "pr": {"state": "OPEN", "ci": "success", "decision": "REVIEW_REQUIRED", "reviewer": "alice"}, "watch": {"mark": "watching"}}),
-            want("awaiting reviewer · alice", &["watching", "agent idle", "CI green"]),
+            want(
+                "awaiting reviewer · alice",
+                &["watching", "agent idle", "CI green"],
+            ),
         ),
         (
             "merged and watching",
@@ -117,7 +139,8 @@ fn live_facts_read_as_designed() -> Result<(), serde_json::Error> {
 }
 
 #[test]
-fn deriving_twice_gives_the_same_state_and_refusals_are_reported() -> Result<(), serde_json::Error> {
+fn deriving_twice_gives_the_same_state_and_refusals_are_reported() -> Result<(), serde_json::Error>
+{
     let value = json!({"agent": {"state": "idle"}, "pr": {"state": "OPEN", "draft": true, "decision": "REVIEW_REQUIRED"}});
     let first = derive(&facts(&value)?, 5);
 

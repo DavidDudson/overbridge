@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, statSync, utimesSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,14 +15,14 @@ import { overbridgeBuildTime, overbridgeVersion } from "./version";
 const SOCKET_PATH_MAX = 104;
 
 /** A client starts the server at most this often. */
-export const START_LOCK_MS = 30_000;
-export const VERSION_HEADER = "x-overbridge-version";
+const START_LOCK_MS = 30_000;
+const VERSION_HEADER = "x-overbridge-version";
 
 /** When the calling process started (ms since epoch). Servers of older builds used it to decide who may replace them; kept so they still can. */
 const CLIENT_START_HEADER = "x-overbridge-client-start";
 
 /** The caller's build time (seconds since epoch), sent only when it has one: only a client of a newer build may replace the server. */
-export const BUILD_HEADER = "x-overbridge-build";
+const BUILD_HEADER = "x-overbridge-build";
 
 /** The identity headers every client sends. */
 export function clientHeaders(o: { version?: string; startedAtMs?: number; buildTime?: number } = {}) {
@@ -45,14 +45,8 @@ export const pidFile = (stem = SERVER_STEM) => join(metaOf(), `${stem}.pid`);
 /** Names the server's files (`<stem>.sock`, `<stem>.pid`); the one clients connect to. */
 export const SERVER_STEM = "server";
 
-/** The files of the TS server when the Rust obd daemon fronts it: obd owns `server.sock` and `server.pid`. */
-export const UPSTREAM_STEM = "server-ts";
-
 /** The obd binary: `$OVERBRIDGE_OBD_BIN`, else `obd` on the PATH; undefined when there is none. */
 export const obdBinary = (): string | undefined => process.env.OVERBRIDGE_OBD_BIN || Bun.which("obd") || undefined;
-
-/** The files a server started now serves under: behind obd when it is installed, else `server`. */
-export const serveStem = (): string => (obdBinary() ? UPSTREAM_STEM : SERVER_STEM);
 
 /** The pid the server's pid file holds, or undefined when it is missing or not a pid. */
 export function readServerPid(stem = SERVER_STEM): number | undefined {
@@ -138,7 +132,7 @@ export function call(method: string, path: string, o: CallOptions): Promise<Repl
 }
 
 /** Whether a start was attempted within `START_LOCK_MS`; if not, records one now. */
-export function claimStart(now = Date.now()): boolean {
+function claimStart(now = Date.now()): boolean {
   const file = join(metaOf(), "server.start");
 
   try {
@@ -158,12 +152,14 @@ export function claimStart(now = Date.now()): boolean {
   return true;
 }
 
-/** Start `overbridge serve` detached, at most once per `START_LOCK_MS` across every client. */
-export function startServer(spawn: (cmd: string[]) => void = defaultSpawn, now = Date.now()): boolean {
-  if (serverDisabled() || !claimStart(now)) return false;
+/** Start obd detached, at most once per `START_LOCK_MS` across every client. False with no obd installed. */
+export function startServer(spawn: (cmd: string[], env?: Record<string, string>) => void = defaultSpawn, now = Date.now()): boolean {
+  const bin = obdBinary();
+
+  if (serverDisabled() || !bin || !claimStart(now)) return false;
 
   try {
-    spawn([...selfCommand(), "serve"]);
+    spawnObd(bin, selfCommand(), spawn);
 
     return true;
   } catch {
@@ -171,17 +167,26 @@ export function startServer(spawn: (cmd: string[]) => void = defaultSpawn, now =
   }
 }
 
-/** Start `overbridge serve` detached now, past the start throttle: `overbridge server restart` is the user asking. */
-export function spawnServer(): void {
-  defaultSpawn([...selfCommand(), "serve"]);
+/** Start obd detached now, past the start throttle: `overbridge server restart` is the user asking. False with no obd installed. */
+export function spawnServer(): boolean {
+  const bin = obdBinary();
+
+  if (!bin) return false;
+  spawnObd(bin);
+
+  return true;
 }
 
 /** The passes obd runs in-process, so the server starts no `pass-tick` child for them (`PASS_ORDER` in `src/pass-schedule.ts`). */
 const OBD_PASSES = ["usage", "reap", "reclaim", "priority"];
 
-/** Start obd detached, fronting the TS server that `overbridge serve` runs under `UPSTREAM_STEM`. A second obd exits at once. */
-export function spawnObd(bin: string, self: string[] = selfCommand(), spawn: (cmd: string[], env?: Record<string, string>) => void = defaultSpawn): void {
-  const upstream = [...self, "serve"].flatMap((a) => ["--upstream-arg", a]);
+/** The command and environment that run obd in the foreground: obd is the server, and a second one exits at once. */
+export interface ObdCommand {
+  cmd: string[];
+  env: Record<string, string>;
+}
+
+export function obdCommand(bin: string, self: string[] = selfCommand()): ObdCommand {
   // obd runs the watch tick, so no sidebar starts one (`obdOwnsWatch`)
   const watch = self.flatMap((a) => ["--watch-arg", a]);
   const build = overbridgeBuildTime();
@@ -189,112 +194,19 @@ export function spawnObd(bin: string, self: string[] = selfCommand(), spawn: (cm
   const version = { OVERBRIDGE_VERSION: overbridgeVersion() };
   const identity = build === undefined ? version : { ...version, OVERBRIDGE_BUILD_TIME: String(build) };
   const owned = OBD_PASSES.flatMap((p) => ["--own-pass", p]);
-  spawn([bin, "--stem", SERVER_STEM, "--upstream-stem", UPSTREAM_STEM, ...owned, ...upstream, ...watch, "serve"], identity);
+
+  return { cmd: [bin, "--stem", SERVER_STEM, ...owned, ...watch, "serve"], env: identity };
+}
+
+/** Start obd detached. */
+function spawnObd(bin: string, self: string[] = selfCommand(), spawn: (cmd: string[], env?: Record<string, string>) => void = defaultSpawn): void {
+  const { cmd, env } = obdCommand(bin, self);
+
+  spawn(cmd, env);
 }
 
 function defaultSpawn(cmd: string[], extraEnv: Record<string, string> = {}) {
   // blank the workspace a hook's Claude passes down, so the CPU priority pass never counts the server as that workspace's
   const env = { ...process.env, OVERBRIDGE_NAME: "", ...extraEnv };
   Bun.spawn({ cmd, cwd: process.env.HOME ?? "/", env, stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true }).unref();
-}
-
-/**
- * Ask the server to refresh `ws`'s top cache; it answers at once and refreshes behind the reply. False when no server
- * took the request (none answered, and one is being started; or it refused), so the hook refreshes on its own.
- */
-export async function notifyRefresh(ws: string, o: { sock?: string; timeoutMs?: number; start?: boolean } = {}): Promise<boolean> {
-  const callOpts: CallOptions = { timeoutMs: o.timeoutMs ?? 500 };
-
-  if (o.sock) callOpts.sock = o.sock;
-  const r = await call("POST", `/refresh/top/${encodeURIComponent(ws)}?async=1`, callOpts);
-
-  if (!r && o.start !== false) startServer();
-
-  return r?.status === 202;
-}
-
-const PID_WRITE_GRACE_MS = 2_000;
-
-/** The inode at `path`, or undefined when nothing is there. */
-export function inodeOf(path: string): number | undefined {
-  try {
-    return statSync(path).ino;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Whether a running server still holds what makes it reachable. */
-export const ServerHold = { Held: "held", PidTaken: "pid-taken", SocketReplaced: "socket-replaced" } as const;
-
-export type ServerHold = (typeof ServerHold)[keyof typeof ServerHold];
-
-/**
- * What a server holds: the pid file naming it and the socket it bound. A start that raced it, or a stop that cleared
- * the files, leaves it running with no client able to reach it, so it has to notice and go.
- */
-export function serverHold(o: { pidInFile: number | undefined; pid: number; socketInode: number | undefined; boundInode: number | undefined }): ServerHold {
-  if (o.pidInFile !== o.pid) {
-    return ServerHold.PidTaken;
-  }
-
-  return o.boundInode !== undefined && o.socketInode !== o.boundInode ? ServerHold.SocketReplaced : ServerHold.Held;
-}
-
-/** The pid a pid file holds: 0 for an empty file, one with no number, or one already gone. */
-function readHolder(file: string): number {
-  try {
-    return Number(readFileSync(file, "utf8")) || 0;
-  } catch {
-    return 0;
-  }
-}
-
-/** A hold check that reports a loss only on the second reading in a row: one failed read of the pid file proves nothing. */
-export function holdTracker(read: () => ServerHold): () => ServerHold {
-  let lostReadings = 0;
-
-  return () => {
-    const hold = read();
-    lostReadings = hold === ServerHold.Held ? 0 : lostReadings + 1;
-
-    return lostReadings >= 2 ? hold : ServerHold.Held;
-  };
-}
-
-/** On exit, remove the socket and pid file only while they are still this server's, so a server that lost them leaves the new server's alone. */
-export function releaseServerFiles(o: { sock: string; pidFile: string; boundInode: number | undefined; pid: number }) {
-  if (o.boundInode !== undefined && inodeOf(o.sock) === o.boundInode) {
-    rmSync(o.sock, { force: true });
-  }
-
-  if (readHolder(o.pidFile) === o.pid) {
-    rmSync(o.pidFile, { force: true });
-  }
-}
-
-/** Write `pid` into `file` if no live process holds it. Returns false when one does. */
-export function takePidFile(file: string, alive: (pid: number) => boolean, pid = process.pid): boolean {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      writeFileSync(file, String(pid), { flag: "wx" });
-
-      return true;
-    } catch (e) {
-      if (!(e instanceof Error && "code" in e && e.code === "EEXIST")) throw e;
-      const holder = readHolder(file);
-
-      // an empty file is a server that created it a moment ago and has not written its pid yet
-      if (!holder && Date.now() - statSync(file).mtimeMs < PID_WRITE_GRACE_MS) return false;
-
-      if (holder && holder !== pid && alive(holder)) return false;
-
-      // stale: its process is gone. Another start may have replaced it since the read, so remove only the file still naming the dead holder
-      if (readHolder(file) === holder) {
-        rmSync(file, { force: true });
-      }
-    }
-  }
-
-  return false;
 }
