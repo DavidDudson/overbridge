@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { guiEnabled } from "../src/config";
+import { guiEnabled, guiTheme } from "../src/config";
 import { resolveGui } from "../src/gui-cmd";
 import { reposFile } from "../src/paths";
 
@@ -31,6 +31,14 @@ test("the GUI is off unless repos.toml turns it on", () => {
 test("a non-boolean gui.enabled is refused", () => {
   writeFileSync(reposFile(), '[gui]\nenabled = "yes"\n');
   expect(() => guiEnabled()).toThrow();
+});
+
+test("gui.theme is the path of a theme file, or unset for Darcula", () => {
+  expect(guiTheme()).toBeUndefined();
+  writeFileSync(reposFile(), '[gui]\ntheme = "/x/theme.json"\n');
+  expect(guiTheme()).toBe("/x/theme.json");
+  writeFileSync(reposFile(), "[gui]\ntheme = 3\n");
+  expect(() => guiTheme()).toThrow();
 });
 
 test.each([

@@ -3,24 +3,24 @@ use std::time::Instant;
 
 use gpui::{App, Context, IntoElement, Render, Window, div, rgb};
 use gpui::{ParentElement as _, Styled as _};
+use ob_gui_api::{Theme, Token};
 
 use crate::options::Options;
-
-const BACKGROUND: u32 = 0x002b_2b2b;
-const FOREGROUND: u32 = 0x00a9_b7c6;
 
 /// The root view of the window.
 pub(crate) struct Shell {
     started: Instant,
     options: Options,
+    theme: Theme,
     reported: bool,
 }
 
 impl Shell {
-    pub(crate) const fn new(started: Instant, options: Options) -> Self {
+    pub(crate) const fn new(started: Instant, options: Options, theme: Theme) -> Self {
         Self {
             started,
             options,
+            theme,
             reported: false,
         }
     }
@@ -50,8 +50,8 @@ impl Render for Shell {
         }
         div()
             .size_full()
-            .bg(rgb(BACKGROUND))
-            .text_color(rgb(FOREGROUND))
+            .bg(rgb(self.theme.color(Token::Background).hex()))
+            .text_color(rgb(self.theme.color(Token::Foreground).hex()))
             .child("overbridge")
     }
 }

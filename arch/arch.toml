@@ -128,7 +128,7 @@ obd = 25
 default = 0
 
 [pub-budget.crates]
-ob-gui-api = 36
+ob-gui-api = 50
 ob-gui-views = 68
 ob-apps = 25
 ob-browser = 54
