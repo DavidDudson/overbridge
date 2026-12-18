@@ -49,7 +49,12 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         .open(dir.join(&tab))
         .map_err(|error| Failure::say(error.to_string()))?;
 
-    writeln!(queue, "{} {key}", ctx.now_ms).map_err(|error| Failure::say(error.to_string()))
+    // one write, so concurrent presses and the panel's drain never see half a line
+    let line = format!("{} {key}\n", ctx.now_ms);
+
+    queue
+        .write_all(line.as_bytes())
+        .map_err(|error| Failure::say(error.to_string()))
 }
 
 #[cfg(test)]
