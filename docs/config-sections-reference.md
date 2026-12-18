@@ -48,6 +48,27 @@ Reload: hot. Set from: the root config.yml only.
 | `life.start-many.poll` | string (such as 30s) | `"1s"` | How long the scheduler sleeps between looks at the machine, the stagger gap and the queue. |
 | `life.start-many.remove-timeout` | string (such as 30s) | `"15m"` | How long `overbridge rm` may run when it removes a workspace a failed start left half made. |
 
+## lsp
+
+The language server host.
+
+Reload: restart. Set from: the root config.yml only.
+
+| key | type | default | description |
+|---|---|---|---|
+| `lsp.enabled` | boolean | `false` | Whether obd hosts language servers at all. Off by default. |
+| `lsp.max-servers` | integer | `3` | The most servers alive at once, across every worktree. The least recently used idle one makes room for a new one. |
+| `lsp.idle-timeout` | string (such as 30s) | `"10m"` | How long a server may go without a query before obd stops it. |
+| `lsp.max-rss` | string (such as 64MiB) | `"3GiB"` | A server whose resident memory passes this is restarted, so a leak never grows without bound. |
+| `lsp.start-wait` | string (such as 30s) | `"5s"` | How long a call that has to start a server waits for it to be ready before it answers "not ready". |
+| `lsp.query-timeout` | string (such as 30s) | `"30s"` | How long one query to a ready server may take. |
+| `lsp.restart.backoff` | string (such as 30s) | `"2s"` | The wait before the first restart; it doubles after each crash. |
+| `lsp.restart.backoff-max` | string (such as 30s) | `"1m"` | The longest wait between restarts. |
+| `lsp.restart.give-up-after` | integer | `5` | Crashes inside `window` after which the server stays failed and calls answer "unavailable". |
+| `lsp.restart.window` | string (such as 30s) | `"10m"` | How far back a crash counts toward `give-up-after`. |
+| `lsp.polite` | boolean | `true` | Index with a lowered priority and refuse a cold start while `check` jobs saturate the machine. |
+| `lsp.servers` | array | `[{"lang":"rust","command":"rust-analyzer","args":[],"root-markers":["Cargo.toml"],"extensions":["rs"]}]` | The servers, one entry per language. A list in the user's file replaces this one. |
+
 ## state
 
 Overrides of the card rows, by key.

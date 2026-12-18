@@ -6,6 +6,7 @@
 //! I/O. The design is in `docs/lsp-system.md`.
 
 mod client;
+pub mod config;
 mod frame;
 mod ready;
 
