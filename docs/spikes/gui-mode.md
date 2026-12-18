@@ -69,6 +69,12 @@ still on the path for views until M8, and that is fine for a first slice. Still 
   `redundant_imports`). None comes from GPUI idioms (`div()` chains, `Render`, `uniform_list`, closures with two-letter names); `min_ident_chars` never fired. GPUI macros
   (`actions!`, derives) were not exercised, so `allow_attributes` is untested against them. `cargo xtask arch` needs a layer entry (`layer-unmapped`); fan-out was 2 of the default 3. This answers
   [#674 spike(rust): strict lint trial on the GPUI prototype](https://github.com/DavidDudson/overbridge/issues/674).
+  Re-run on main (2026-12-19) over `ob-gui`, `ob-terminal-gpui` and `ob-gui-diff-gpui`, which inherit `[workspace.lints]` unchanged:
+  - `just gui-clippy` (`-D warnings`, the full workspace set) passes with **0** `#[expect]` and **0** `#[allow]` in the three crates. `IntoElement`, `actions!` and the `Render` impls fire no lint, so `allow_attributes` holds against GPUI macros.
+  - `just gui-deny` passes (the 4 ignored advisories name the zbus and ttf-parser stacks). `allow-git` is moot: `gpui 0.3.0` is on crates.io, so `allow-git = []` and `unknown-git = "deny"` hold.
+  - Rust version: `gpui 0.3.0` is edition 2024 and declares no `rust-version`; there is no Zed pin to track. The toolchain stays 1.100.0 in `rust-toolchain.toml`.
+  - Clippy wall time: a cold `gui-clippy` including all GPUI dependencies finished in 22 s on a shared, loaded machine. A with/without-lints comparison was not measured: the check queue shares the CPU, so the numbers would be noise, and the GUI crates carry no lint-specific cost beyond the dependency graph (`rust-budget` tracks that).
+  - Decision: **go** on `ob-gui` as a thin shell under the full lint set and the core/shell `clippy.toml` split. The core crates carry `clippy.core.toml`; the GUI crates use the root `clippy.toml`.
 
 ## The cheaper paths
 

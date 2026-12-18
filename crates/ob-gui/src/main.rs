@@ -6,6 +6,7 @@
 
 mod controller;
 mod daemon;
+mod diffs;
 mod options;
 mod shell;
 mod sidebar;

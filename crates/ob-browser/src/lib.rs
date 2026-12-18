@@ -17,6 +17,7 @@ mod geometry;
 mod host;
 mod input;
 mod launch;
+mod macos;
 mod pane;
 mod runner;
 mod screencast;
@@ -42,6 +43,7 @@ pub use input::{
     copy_request, key_request, mouse_request, normalize_url, paste_request,
 };
 pub use launch::{BROWSER_TMPDIR, Cdp, Launch, NameError, args, profile_dir, window_class};
+pub use macos::Osascript;
 pub use pane::{BrowserPane, BrowserView, Frame};
 pub use runner::{CommandRunner, DEFAULT_RUNNER_LIMIT_MS};
 pub use screencast::{CastCommand, CastEvent, Screencast, ScreencastConfig};

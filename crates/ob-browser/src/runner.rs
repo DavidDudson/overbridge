@@ -8,7 +8,7 @@ use crate::compositor::{CompositorError, Runner};
 /// How long a control program may take before it is killed.
 pub const DEFAULT_RUNNER_LIMIT_MS: u64 = 2_000;
 
-/// Runs `hyprctl`, `swaymsg`, `i3-msg` or `xdotool`; a program that fails or runs past its limit is an error.
+/// Runs `hyprctl`, `swaymsg`, `i3-msg`, `xdotool` or `osascript`; a program that fails or runs past its limit is an error.
 #[derive(Clone, Copy, Debug)]
 pub struct CommandRunner {
     limit: Duration,

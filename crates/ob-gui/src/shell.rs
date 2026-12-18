@@ -3,15 +3,17 @@ use std::io::Write as _;
 use std::time::Instant;
 
 use gpui::{
-    App, Context, FocusHandle, IntoElement, KeyDownEvent, Render, ScrollHandle, Task, Window, div,
-    px, rgb,
+    App, ClipboardItem, Context, FocusHandle, IntoElement, KeyDownEvent, Render, ScrollHandle,
+    Task, Window, div, px, rgb,
 };
 use gpui::{InteractiveElement as _, ParentElement as _, Styled as _};
-use ob_gui_api::{Key, KeyOutcome, Modifiers, Palette, Theme, Token};
+use ob_gui_api::{Key, KeyOutcome, Modifiers, Palette, Pane as _, Size, Theme, Token};
+use ob_gui_diff_gpui::Effect;
 use ob_gui_views::TopView;
 use ob_terminal_gpui::{PaneKind, session_id};
 
 use crate::controller::{Controller, Outcome};
+use crate::diffs::Diffs;
 use crate::options::Options;
 use crate::terminals::{Terminals, root_from, split_target};
 use crate::top_host::TopHost;
@@ -88,12 +90,21 @@ pub(crate) struct Shell {
     shells: HashSet<String>,
     /// The editor session each workspace's tab shows over its pane, until the editor exits.
     editors: HashMap<String, Vec<String>>,
+    diffs: Diffs,
+    /// Workspaces whose tab shows the diff pane.
+    diff_open: HashSet<String>,
+    /// Why the diff of the focused tab could not be loaded.
+    diff_error: Option<String>,
 }
 
 impl Shell {
     pub(crate) fn new(launch: Launch, controller: Controller, focus: FocusHandle) -> Self {
+        let root = root_from(|name| std::env::var(name).ok());
         Self {
             started: launch.started,
+            diffs: Diffs::new(root.clone(), launch.theme.clone()),
+            diff_open: HashSet::new(),
+            diff_error: None,
             options: launch.options,
             theme: launch.theme,
             controller,
@@ -104,7 +115,7 @@ impl Shell {
             top_focused: false,
             shells: HashSet::new(),
             editors: HashMap::new(),
-            terminals: Terminals::new(root_from(|name| std::env::var(name).ok())),
+            terminals: Terminals::new(root),
         }
     }
 
@@ -202,6 +213,55 @@ impl Shell {
         }
     }
 
+    /// Alt-D: show or hide the diff of the focused tab.
+    fn toggle_diff(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.flip_diff();
+        if self.diff_workspace().is_some() {
+            window.focus(&self.focus, cx);
+        } else {
+            self.focus_tab(window, cx);
+        }
+    }
+
+    /// Show or hide the diff of the focused tab; a failed load stays as the pane's message.
+    fn flip_diff(&mut self) {
+        let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return;
+        };
+        self.diff_error = None;
+        if self.diff_open.remove(&workspace) {
+            return;
+        }
+        match self.diffs.open(&workspace) {
+            Ok(_) => {
+                self.diff_open.insert(workspace);
+            }
+            Err(message) => self.diff_error = Some(message),
+        }
+    }
+
+    /// The workspace of the focused tab when its diff is showing.
+    fn diff_workspace(&self) -> Option<String> {
+        let workspace = self.controller.workspaces().focused()?;
+        self.diff_open
+            .contains(workspace)
+            .then(|| workspace.to_owned())
+    }
+
+    /// Hand a key to the diff pane of the workspace; true when the pane used it.
+    fn diff_key(&mut self, workspace: &str, key: &Key, cx: &Context<'_, Self>) -> bool {
+        let Some(pane) = self.diffs.get(workspace) else {
+            return false;
+        };
+        let used = pane.key(key) == KeyOutcome::Consumed;
+        for effect in pane.take_effects() {
+            if let Effect::Copy(text) = effect {
+                cx.write_to_clipboard(ClipboardItem::new_string(text));
+            }
+        }
+        used
+    }
+
     /// Give the keyboard to the pane of the focused tab, starting its session on first use.
     fn focus_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
@@ -284,6 +344,20 @@ impl Shell {
     /// The pane of the focused tab, or a line saying why there is none.
     fn pane_area(&mut self) -> Option<gpui::AnyElement> {
         let workspace = self.controller.workspaces().focused()?.to_owned();
+        if let Some(message) = &self.diff_error {
+            return Some(
+                div()
+                    .p(px(PALETTE_PAD))
+                    .text_color(rgb(self.theme.color(Token::Danger).hex()))
+                    .child(format!("{workspace}: {message}"))
+                    .into_any_element(),
+            );
+        }
+        if self.diff_open.contains(&workspace)
+            && let Some(pane) = self.diffs.get(&workspace)
+        {
+            return Some(pane.view());
+        }
         let id = self
             .editors
             .get(&workspace)
@@ -321,13 +395,22 @@ impl Shell {
             cx.notify();
             return;
         }
+        if let Some(workspace) = self.diff_workspace()
+            && self.diff_key(&workspace, &key, cx)
+        {
+            cx.notify();
+            return;
+        }
         match self.controller.press(&key, keystroke.key_char.as_deref()) {
             Outcome::Idle => {}
             Outcome::Quit => cx.quit(),
             Outcome::Press(button) => self.press_button(&button),
         }
         self.sync_top(cx);
-        if self.controller.workspaces().focused().is_some() && !self.top_focused {
+        if self.controller.workspaces().focused().is_some()
+            && !self.top_focused
+            && self.diff_workspace().is_none()
+        {
             self.focus_tab(window, cx);
         }
         cx.notify();
@@ -381,6 +464,11 @@ fn is_toggle_top(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "t"
 }
 
+/// Alt-D shows or hides the diff of the tab.
+fn is_toggle_diff(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "d"
+}
+
 /// Alt-S switches the tab between the agent and the shell.
 fn is_toggle_shell(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "s"
@@ -430,6 +518,14 @@ impl Render for Shell {
             window.focus(&self.focus, cx);
         }
         self.close_finished_editor(window, cx);
+        if let Some(workspace) = self.diff_workspace()
+            && let Some(pane) = self.diffs.get(&workspace)
+        {
+            pane.resized(Size {
+                width: u32::from(window.viewport_size().width),
+                height: u32::from(window.viewport_size().height),
+            });
+        }
         let pane = self.pane_area();
         let prepared = self.top.as_mut().map(TopState::prepare);
         let top = prepared
@@ -454,6 +550,8 @@ impl Render for Shell {
                     window.focus(&this.focus, cx);
                 } else if is_toggle_top(event) {
                     this.toggle_top(window, cx);
+                } else if is_toggle_diff(event) {
+                    this.toggle_diff(window, cx);
                 } else if is_toggle_shell(event) {
                     this.toggle_shell();
                     this.focus_tab(window, cx);
