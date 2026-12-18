@@ -332,7 +332,7 @@ impl DiffState {
     }
 }
 
-fn shifted(from: usize, step: Move, max: usize) -> usize {
+pub(crate) fn shifted(from: usize, step: Move, max: usize) -> usize {
     match step {
         Move::Down(rows) => from.saturating_add(rows).min(max),
         Move::Up(rows) => from.saturating_sub(rows).min(max),
