@@ -35,6 +35,7 @@ pub mod session_route;
 pub mod session_run;
 pub mod silence_run;
 pub mod ticker;
+pub mod top_run;
 pub mod upstream;
 pub mod usage_pass;
 pub mod usage_record;

@@ -19,6 +19,7 @@ use crate::prlist_run::{PrListHandle, is_route};
 use crate::session_route::{self, Call};
 use crate::session_run::SessionHandle;
 use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
+use crate::top_run::{ROUTE_PREFIX as TOP_PREFIX, TopHandle};
 use crate::upstream::Upstream;
 use crate::version::{BuildId, parse_build_time, should_replace};
 use crate::worklist_run::{ROUTE as WORKLIST, WorklistHandle};
@@ -52,6 +53,8 @@ pub struct Core {
     ci: OnceLock<CiHandle>,
     /// `POST /refresh/worklist`, once obd holds the rate gate it reads behind.
     worklist: OnceLock<WorklistHandle>,
+    /// `POST /refresh/top/<ws>`, once obd holds the rate gate it reads behind.
+    top: OnceLock<TopHandle>,
     /// The agent session host, once obd runs it.
     sessions: OnceLock<SessionHandle>,
     /// The daemon's own executable: an upgrade that deletes it leaves a daemon no client can trust to start work.
@@ -95,6 +98,7 @@ impl Core {
             batch: OnceLock::new(),
             ci: OnceLock::new(),
             worklist: OnceLock::new(),
+            top: OnceLock::new(),
             sessions: OnceLock::new(),
             worker_file: None,
             started,
@@ -137,6 +141,17 @@ impl Core {
     /// Let obd refresh the work list from now on. The first handle set stays.
     pub fn set_worklist(&self, handle: WorklistHandle) {
         let _first = self.worklist.set(handle).is_ok();
+    }
+
+    /// Let obd refresh the top caches from now on. The first handle set stays.
+    pub fn set_top(&self, handle: TopHandle) {
+        let _first = self.top.set(handle).is_ok();
+    }
+
+    /// The top refresher, when obd answers the route.
+    #[must_use]
+    pub fn top(&self) -> Option<&TopHandle> {
+        self.top.get()
     }
 
     /// The work list refresher, when obd answers the route.
@@ -298,6 +313,8 @@ pub enum Route {
     CiLogs,
     /// `POST /refresh/worklist`, the work list refresh in obd; only once the refresher is installed.
     Worklist,
+    /// `POST /refresh/top/<ws>`, a top refresh in obd; only once the refresher is installed.
+    Top,
     /// `/session/*`, the agent session host; only once obd runs it.
     Session(Call),
     /// Everything else goes to the TS server.
@@ -359,6 +376,9 @@ fn read_route(core: &Core, method: &Method, path: &str) -> Option<Route> {
         (&Method::GET, PR_CHECKS) if core.batch().is_some() => Some(Route::PrChecks),
         (&Method::POST, CI_LOGS) if core.ci().is_some() => Some(Route::CiLogs),
         (&Method::POST, WORKLIST) if core.worklist().is_some() => Some(Route::Worklist),
+        (&Method::POST, item) if core.top().is_some() && item.starts_with(TOP_PREFIX) => {
+            Some(Route::Top)
+        }
         _ => None,
     }
 }
