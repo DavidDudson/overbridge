@@ -139,6 +139,10 @@ gui-bench *args:
 gui-parity:
     bun tools/gui-parity.ts
 
+# Start the browser panel's Chromium over a tiny page and report ready time, processes, PSS and idle CPU (JSON, then the budget table).
+# Options: --headless --idle-seconds 10 --table --check
+browser-bench *args:
+    bun tools/bench-browser.ts {{args}}
 # Idle resident memory of the Rust MCP server (build it first with `cargo build --release -p ob-mcp`).
 mcp-rss:
     bun tools/mcp-rss.ts "target/release/ob-mcp"
