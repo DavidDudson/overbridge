@@ -83,16 +83,21 @@ impl Spawner for NativeSpawner {
         };
         argv.extend(entry.args.iter().map(String::as_str));
 
+        let Some(workspace) = locate(&self.root, &key.root) else {
+            return Err(ClientError::Spawn {
+                program: key.lang.clone(),
+                source: std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "root is not inside a workspace",
+                ),
+            });
+        };
         let mut client = Client::spawn(program, &argv, &key.root)?;
-        let workspace = locate(&self.root, &key.root).ok_or_else(|| ClientError::Spawn {
-            program: key.lang.clone(),
-            source: std::io::Error::new(
-                std::io::ErrorKind::NotFound,
-                "root is not inside a workspace",
-            ),
-        })?;
         let options = init_options(&key.lang, &target_dir(&self.meta, &workspace.ws));
-        client.initialize(&key.root, &options, INITIALIZE_DEADLINE)?;
+        if let Err(error) = client.initialize(&key.root, &options, INITIALIZE_DEADLINE) {
+            client.kill();
+            return Err(error);
+        }
         if entry.ready_after_handshake {
             client.assume_ready();
         }
@@ -133,7 +138,7 @@ pub struct LspHandle {
     root: PathBuf,
     meta: PathBuf,
     section: LspSection,
-    heads: Arc<Mutex<HashMap<PathBuf, String>>>,
+    heads: Arc<Mutex<HashMap<Key, String>>>,
     sweeps: Arc<AtomicU32>,
 }
 
@@ -284,7 +289,7 @@ impl LspHandle {
                 .heads
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .insert(found.worktree.clone(), now.clone());
+                .insert(key.clone(), now.clone());
             let Some(before) = before.filter(|old| *old != now) else {
                 continue;
             };
@@ -433,12 +438,27 @@ fn status(handle: &LspHandle) -> Reply {
 }
 
 fn query(handle: &LspHandle, bytes: &[u8]) -> Reply {
-    let body = match serde_json::from_slice::<QueryBody>(bytes) {
+    let mut body = match serde_json::from_slice::<QueryBody>(bytes) {
         Ok(body) => body,
         Err(error) => return Reply::json(400, &json!({"error": error.to_string()})),
     };
     if let Some(problem) = body.problem() {
         return Reply::json(400, &json!({"error": problem}));
+    }
+    if let Some(file) = body.file.as_deref()
+        && let Some(document) = body
+            .params
+            .get_mut("textDocument")
+            .and_then(Value::as_object_mut)
+    {
+        document.insert("uri".into(), json!(file_uri(file)));
+    }
+    if let Some(file) = body.file.as_deref()
+        && let Ok(real) = std::fs::canonicalize(file)
+        && locate(&handle.root, &real).is_none()
+    {
+        let words = "the file resolves outside every workspace worktree";
+        return Reply::json(403, &json!({"state": "refused", "error": words}));
     }
     let state = read_state(&handle.meta);
     let key = match handle.resolve(&body, state.as_ref()) {
@@ -453,7 +473,11 @@ fn query(handle: &LspHandle, bytes: &[u8]) -> Reply {
             .server(&key.lang)
             .map_or_else(|| key.lang.clone(), |entry| entry.language_id(file))
     };
-    let doc = match body.file.as_deref().map(|file| read_doc(file, &language(file))) {
+    let doc = match body
+        .file
+        .as_deref()
+        .map(|file| read_doc(file, &language(file)))
+    {
         Some(Ok(doc)) => Some(doc),
         Some(Err(error)) => return Reply::json(404, &json!({"error": error.to_string()})),
         None => None,

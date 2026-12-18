@@ -258,6 +258,7 @@ impl<Sp: Spawner> Host<Sp> {
         if !slot.server.running() {
             return self.crashed(key, now);
         }
+        slot.last_used = now;
         match slot.server.ready_within(start_wait) {
             Ok(_) => {
                 slot.ready_after
@@ -276,7 +277,6 @@ impl<Sp: Spawner> Host<Sp> {
             }
             Err(_) => return self.crashed(key, now),
         }
-        slot.last_used = now;
         if let Some(found) = doc
             && let Err(error) = sync_doc(slot, found)
         {
@@ -438,6 +438,11 @@ impl<Sp: Spawner> Host<Sp> {
                 key.lang
             )));
         }
+        if self.section.polite && !self.spawner.may_start() {
+            return Err(Answer::Unavailable(
+                "the machine is busy; a cold start waits".into(),
+            ));
+        }
         let candidates: Vec<Candidate> = self
             .running
             .iter()
@@ -454,11 +459,6 @@ impl<Sp: Spawner> Host<Sp> {
             Admission::Full => {
                 return Err(Answer::Unavailable("every server slot is busy".into()));
             }
-        }
-        if self.section.polite && !self.spawner.may_start() {
-            return Err(Answer::Unavailable(
-                "the machine is busy; a cold start waits".into(),
-            ));
         }
         match self.spawner.spawn(key, &self.section) {
             Ok(server) => {
