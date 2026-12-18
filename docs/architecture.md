@@ -459,6 +459,10 @@ Verdict: gix for `current_branch`, `head`, `head_sha`, `head_time_ms`, `merge_ba
 - `Layout` is a binary tree of splits over `PaneId`s with one focused pane. `rects(area)` tiles the area exactly (integer units, share in per mille, clamped to 100..=900 so no pane vanishes). `split`, `close` (the sibling takes the space; closing the focused pane focuses the previous one), `set_share`, `focus`, `focus_next`/`focus_previous` (wrapping) and `focus_toward(Direction, area)` (the nearest pane that shares rows or columns). A refused change leaves the layout as it was; it never holds fewer than one pane.
 - No dependencies. Later layers add the theme tokens, the workspace and tab model and the key table here.
 
+### `crates/ob-gui-diff`
+
+- State of the GUI diff and local review panes (#1077, #605, #610), the one crate the gui-diff stack owns. Toolkit-free: the renderer behind the `Pane` trait reads it and sends it moves, so a toolkit change touches only that renderer, and the tests need no window. Layer 2, over `ob-diffview`.
+- `DiffState` owns the parsed files, the `ob-diffview` layout, the first row of the window (`top`) and the cursor row. `move_cursor` moves the window only when the cursor leaves it, `scroll` moves the window and keeps the cursor inside, `page` overlaps one row, `next_hunk`/`prev_hunk`/`next_file`/`prev_file`/`goto_file` put the cursor on a header and the header at the top of the window (clamped so the last page stays full). A move is `Move::Down(n)` or `Move::Up(n)`, clamped to the rows; an empty diff never moves.
 ### `crates/ob-cache`
 
 - Port of `src/server-cache.ts`: single flight per key, TTL, stale-while-revalidate, cached errors with doubling backoff, `force` (a fetch that starts after the call, shared by forced callers), `expired`, a global fetch limit and oldest-idle eviction. `Cache<T: Clone>` is cheap to clone and shares state.

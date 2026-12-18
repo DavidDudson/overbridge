@@ -2199,6 +2199,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-gui-diff"
+version = "2.0.0"
+dependencies = [
+ "ob-diff",
+ "ob-diffview",
+ "pretty_assertions",
+]
+
+[[package]]
 name = "ob-history"
 version = "2.0.0"
 dependencies = [
