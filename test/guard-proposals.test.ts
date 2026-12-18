@@ -180,15 +180,6 @@ describe("proposals", () => {
     expect(out.code).toBe(0);
     expect(readProposal(meta, idOf())!.patch).toBe(PATCH);
   });
-
-  test("show escapes the agent's words and draws the diff", async () => {
-    await guardCommand(["propose", "--why", "real\n\x1b[2Jfake line", "--patch", patchFile(PATCH)], deps());
-    const out = await guardCommand(["show", idOf().slice(0, 8)], deps());
-
-    expect(out.text).toContain("written by the agent");
-    expect(out.text).toContain("+  max-pending: 5");
-    expect(out.text).not.toContain("\x1b");
-  });
 });
 
 const drafted = async () => {

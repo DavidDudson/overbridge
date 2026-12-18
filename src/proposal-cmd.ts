@@ -1,4 +1,4 @@
-// `overbridge guard propose|draft|ls|show|apply|reject`: rule changes as proposals. Any workspace may propose; an admin workspace (or the user)
+// `overbridge guard propose|draft|apply|reject` (`ls` and `show` are the `guard_ls`/`guard_show` tools of `crates/ob-guardprop`): rule changes as proposals. Any workspace may propose; an admin workspace (or the user)
 // drafts the patch; only the user applies or rejects, from a terminal outside an agent, after reading the diff. Over injectable deps.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -40,8 +40,6 @@ export interface Reply {
 }
 
 const reply = (code: number, ...lines: string[]): Reply => ({ code, text: lines.join("\n") });
-
-const line = (p: Proposal, now: number): string => `${p.id.slice(0, 8)}  ${p.status.padEnd(8)}  ${p.ws}  ${ageText(now - p.createdAt)}  ${plainText(p.why).split("\n")[0]!.slice(0, 80)}`;
 
 type Found = { proposal: Proposal } | { problem: string };
 
@@ -139,22 +137,6 @@ function draftCommand(rest: readonly string[], d: GuardDeps): Reply {
   return problem ? reply(1, `overbridge guard draft: ${problem}`) : reply(0, `patch saved on ${found.id.slice(0, 8)}: the user reviews it with \`overbridge guard show\` and applies it`);
 }
 
-/** `guard ls`: the proposals still open. */
-function lsCommand(d: GuardDeps, now: number): Reply {
-  const open = listProposals(d.meta).filter((p) => p.status === ProposalStatus.Proposed || p.status === ProposalStatus.Drafted);
-
-  return reply(0, ...(open.length ? open.map((p) => line(p, now)) : ["no open proposals"]));
-}
-
-/** `guard show`: one proposal as the user reads it. */
-function showCommand(rest: readonly string[], d: GuardDeps, now: number): Reply {
-  const hit = find(d, rest[0]);
-
-  if ("problem" in hit) return reply(1, hit.problem);
-
-  return reply(0, ...describe(hit.proposal, shownDiff(d, hit.proposal), now));
-}
-
 export async function guardCommand(args: readonly string[], d: GuardDeps): Promise<Reply> {
   const [sub, ...rest] = args;
   const now = d.now();
@@ -162,10 +144,6 @@ export async function guardCommand(args: readonly string[], d: GuardDeps): Promi
   if (sub === "propose") return proposeCommand(rest, d, now);
 
   if (sub === "draft") return draftCommand(rest, d);
-
-  if (sub === "ls") return lsCommand(d, now);
-
-  if (sub === "show") return showCommand(rest, d, now);
 
   if (sub === "apply" || sub === "reject") return decide(sub, rest, d, now);
 

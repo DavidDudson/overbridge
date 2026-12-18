@@ -64,6 +64,9 @@ pub const LIFE: &[Ported] = ob_life::ROUTES;
 /// The commands `ob-request-cmd` runs with the process's stdout, stderr and exit code: `request`.
 pub const REQUEST: &[Ported] = ob_request_cmd::ROUTES;
 
+/// The commands `ob-guardprop` runs with the process's stdout, stderr and exit code: `guard ls` and `guard show`.
+pub const GUARD: &[Ported] = ob_guardprop::ROUTES;
+
 /// The commands `obd-cmd` runs with the process's stdout, stderr and exit code: the ones the daemon owns, `priority`.
 pub const DAEMON: &[Ported] = obd_cmd::ROUTES;
 
@@ -183,6 +186,15 @@ mod tests {
     #[case(&["requests"], Route::TypeScript)]
     fn request_is_served_by_ob_request_cmd(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(REQUEST, &args(words)), want);
+    }
+
+    #[rstest]
+    #[case(&["guard", "ls"], Route::Rust)]
+    #[case(&["guard", "show", "abc"], Route::Rust)]
+    #[case(&["guard", "apply", "abc"], Route::TypeScript)]
+    #[case(&["guard"], Route::TypeScript)]
+    fn guard_ls_and_show_are_served_by_ob_guardprop(#[case] words: &[&str], #[case] want: Route) {
+        assert_eq!(route(GUARD, &args(words)), want);
     }
 
     #[rstest]
