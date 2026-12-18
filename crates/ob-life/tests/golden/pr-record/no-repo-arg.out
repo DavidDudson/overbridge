@@ -1,0 +1,24 @@
+exit 0
+--- err
+w1/app feat/x: PR #7
+w1/lib feat/y: PR #9
+--- out
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "repos": {
+        "app": {
+          "branch": "feat/x",
+          "pr": 7
+        },
+        "lib": {
+          "branch": "feat/y",
+          "pr": 9
+        },
+        "bare": {}
+      }
+    }
+  }
+}

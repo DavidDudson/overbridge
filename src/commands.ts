@@ -448,42 +448,6 @@ export function prChecksTarget(repo: string | undefined, prOpt: string | undefin
   return target;
 }
 
-export function recordPr(repo: string | undefined, wsOpt?: string) {
-  const ws = requireWs(wsOpt);
-  // hooks run after the lock is released, so a hook may call overbridge itself
-  const found: { repo: string; branch: string; pr: number }[] = [];
-  withState((s) => {
-    const w = getWorkspace(s, ws);
-
-    for (const r of repo ? [repo] : Object.keys(w.repos)) {
-      const c = w.repos[r] ?? fail(`${r} is not in ${ws}`);
-      // gh stack up/down/init/add move HEAD between layers; the claim follows it within a stack.
-      const stacks = localStacks(r);
-      const head = git.currentBranch(worktreePath(ws, r));
-      const stack = stackOf(stacks, head);
-
-      if (head && stack && head !== c.branch && (!c.branch || stackOf([stack], c.branch))) {
-        const owner = claimOwner(s, r, cover(stacks, [head]), holdings(r, stacks), ws);
-
-        if (owner) fail(`${r} stack ${chain(stack)} overlaps a claim by workspace ${owner}`);
-        c.branch = head;
-      }
-
-      if (!c.branch) continue;
-      c.pr = git.prForBranch(worktreePath(ws, r), c.branch);
-      log(`${ws}/${r} ${c.branch}: ${c.pr ? `PR #${c.pr}` : "no PR"}`);
-
-      if (c.pr) {
-        found.push({ repo: r, branch: c.branch, pr: c.pr });
-        delete w.cleanup;
-        delete w.localReview;
-      }
-    }
-  });
-
-  for (const f of found) runHooks("post-pr", { ws, ...f });
-}
-
 type StatusRow = {
   ws: string;
   agent: AgentKind;

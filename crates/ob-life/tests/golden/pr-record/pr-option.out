@@ -1,0 +1,17 @@
+exit 1
+--- err
+overbridge: Unknown option '--pr'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- "--pr"
+--- out
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    }
+  }
+}

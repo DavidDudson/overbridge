@@ -756,13 +756,6 @@ async function runCheckout({ rest, ws }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runPr({ rest, ws }: Ctx): Promise<number> {
-  const { values, positionals } = opts(rest, ws);
-  cmd.recordPr(positionals[0], values.ws);
-
-  return 0;
-}
-
 async function runPropose({ rest }: Ctx): Promise<number> {
   const { proposeCommand } = await import("./change-proposal-cmd");
   const { proposeKey, realDeps } = await import("./change-proposal-run");
@@ -1252,7 +1245,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["phase", runPhase],
   ["whoami", runWhoami],
   ["checkout", runCheckout],
-  ["pr", runPr],
   ["propose", runPropose],
   ["propose-ui", runProposeUi],
   ["request", runRequest],

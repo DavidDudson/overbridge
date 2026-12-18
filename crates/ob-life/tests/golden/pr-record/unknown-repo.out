@@ -1,0 +1,17 @@
+exit 1
+--- err
+overbridge: nope is not in w1
+--- out
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    }
+  }
+}
