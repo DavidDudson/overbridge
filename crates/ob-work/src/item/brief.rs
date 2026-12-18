@@ -1,4 +1,4 @@
-//! `overbridge item brief <id>` (`src/item-brief.ts`): one read of an item, its PRs, claim and branch.
+//! `overbridge item brief <id>`: one read of an item, its PRs, claim and branch.
 //!
 //! Pure over [`Facts`], what the process reads (GitHub through the server or a store of its own, local branches, claims,
 //! commits ahead). A failed step ends with `{ok:false, step, error, done, next}` and exit 1.
@@ -382,7 +382,7 @@ fn propose_branch(ctx: &Ctx<'_>, title: &str, base: &str, prs: &PrRead) -> Resul
 }
 
 /// Local branches that name the item, and the claims on a branch the brief knows of.
-fn claimed_by(ctx: &Ctx<'_>, proposed: &str, prs: &PrRead) -> (Vec<String>, Vec<Claim>) {
+fn branches_and_claims(ctx: &Ctx<'_>, proposed: &str, prs: &PrRead) -> (Vec<String>, Vec<Claim>) {
     let mut named: Vec<String> = Vec::new();
 
     for branch in ctx.facts.branches() {
@@ -414,7 +414,7 @@ fn claimed_by(ctx: &Ctx<'_>, proposed: &str, prs: &PrRead) -> (Vec<String>, Vec<
     (named, held)
 }
 
-/// The JSON of a brief, keys in the order the TypeScript prints them.
+/// The JSON of a brief; the key order is the contract the `brief-*` goldens pin.
 fn document(ctx: &Ctx<'_>, issue: Option<&GhItem>, parts: &Parts<'_>) -> Value {
     let mut out = serde_json::Map::new();
     let heads: Vec<&str> = parts
@@ -472,18 +472,32 @@ fn document(ctx: &Ctx<'_>, issue: Option<&GhItem>, parts: &Parts<'_>) -> Value {
         }
 
         if let Some(text) = &item.body {
-            out.insert(
-                "body".to_owned(),
-                json!(text.chars().take(BODY_MAX_CHARS).collect::<String>()),
-            );
+            let (kept, cut) = cut_utf16(text, BODY_MAX_CHARS);
 
-            if text.chars().count() > BODY_MAX_CHARS {
+            out.insert("body".to_owned(), json!(kept));
+
+            if cut {
                 out.insert("bodyTruncated".to_owned(), json!(true));
             }
         }
     }
 
     Value::Object(out)
+}
+
+/// The longest start of `text` within `max` UTF-16 units (what the item's `body.slice` keeps), and whether it cut any.
+fn cut_utf16(text: &str, max: usize) -> (&str, bool) {
+    let mut units = 0_usize;
+
+    for (at, point) in text.char_indices() {
+        units = units.saturating_add(point.len_utf16());
+
+        if units > max {
+            return (text.get(..at).unwrap_or_default(), true);
+        }
+    }
+
+    (text, false)
 }
 
 /// What the steps found, for [`document`].
@@ -557,7 +571,7 @@ pub(crate) fn build(
         &done,
         propose_branch(&ctx, &title, &base, &prs),
     )?;
-    let (named, held) = claimed_by(&ctx, &proposed, &prs);
+    let (named, held) = branches_and_claims(&ctx, &proposed, &prs);
 
     done.push("claim");
     let lineage = guarded(

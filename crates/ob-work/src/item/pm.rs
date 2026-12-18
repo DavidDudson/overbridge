@@ -586,6 +586,7 @@ impl<'run> Provider<'run> {
         let mut above = raw
             .pointer("/fields/parent/key")
             .and_then(Value::as_str)
+            .filter(|parent| !parent.is_empty())
             .map_or_default(|parent| {
                 let mut path = seen.to_vec();
 

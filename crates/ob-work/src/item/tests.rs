@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use super::Refusal;
 use super::brief::{Claim, Facts};
+use super::brief_run::World as RealWorld;
 use super::pm::{Ran, branch_type, render, slug, template_fits, trailing_number};
 use super::{Cli, FLAG_OPTIONS, Proc, Seams, VALUE_OPTIONS, parse, run};
 use crate::{Exit, Io, NoServer};
@@ -583,4 +584,78 @@ fn every_brief_prints_what_typescript_printed() {
             "{name}: exit"
         );
     }
+}
+
+#[test]
+fn claims_are_read_from_the_state_of_every_workspace() {
+    let scratch = tempfile::tempdir().unwrap();
+    let env = Env {
+        cwd: scratch.path().to_path_buf(),
+        root: scratch.path().join("root"),
+        name: None,
+    };
+
+    std::fs::create_dir_all(env.meta()).unwrap();
+    std::fs::write(
+        env.meta().join("state.json"),
+        r#"{"workspaces":{"ws-a":{"repos":{"app":{"branch":"feat/1-x"},"lib":{"branch":""},"doc":{}}},"ws-b":{"repos":{}}}}"#,
+    )
+    .unwrap();
+    let real = RealWorld {
+        dir: scratch.path(),
+        env: &env,
+        server: &NoServer,
+    };
+
+    assert_eq!(
+        real.claims(),
+        [Claim {
+            ws: "ws-a".to_owned(),
+            repo: "app".to_owned(),
+            branch: "feat/1-x".to_owned(),
+        }]
+    );
+}
+
+#[test]
+fn commits_ahead_count_from_the_default_branch_and_none_when_git_cannot_tell() {
+    let scratch = tempfile::tempdir().unwrap();
+    let dir = scratch.path().canonicalize().unwrap();
+    let env = Env {
+        cwd: dir.clone(),
+        root: dir.join("root"),
+        name: None,
+    };
+    let commit = |message: &str| {
+        git(
+            &dir,
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                message,
+            ],
+        );
+    };
+
+    git(&dir, &["init", "-q", "-b", "main"]);
+    commit("base");
+    git(&dir, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(&dir, &["checkout", "-q", "-b", "feat"]);
+    commit("one");
+    commit("two");
+    let real = RealWorld {
+        dir: &dir,
+        env: &env,
+        server: &NoServer,
+    };
+
+    assert_eq!(real.ahead("feat"), Some(2));
+    assert_eq!(real.ahead("main"), Some(0));
+    assert_eq!(real.ahead("missing"), None);
 }
