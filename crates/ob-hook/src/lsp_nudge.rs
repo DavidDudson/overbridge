@@ -206,7 +206,7 @@ fn symbol_in(search: &Search) -> Option<(String, &'static str)> {
 }
 
 /// The language a path, glob or file type names: `rust`, `typescript`, or empty when it names neither.
-fn lang_of(value: &str) -> &'static str {
+pub(crate) fn lang_of(value: &str) -> &'static str {
     let name = value.rsplit('/').next().unwrap_or(value);
     let trimmed = name.trim_matches(|letter: char| matches!(letter, '*' | '!' | '\'' | '"'));
     let kind = trimmed.rsplit('.').next().unwrap_or(trimmed);

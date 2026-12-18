@@ -21,10 +21,18 @@ pub enum Nudge {
     Chain,
     /// Where a missing file probably is.
     MissingHint,
+    /// The refusal of a first whole read of a long Rust or TypeScript file.
+    LspRefuse,
 }
 
 impl Nudge {
-    const ALL: [Self; 4] = [Self::Read, Self::Cd, Self::Chain, Self::MissingHint];
+    const ALL: [Self; 5] = [
+        Self::Read,
+        Self::Cd,
+        Self::Chain,
+        Self::MissingHint,
+        Self::LspRefuse,
+    ];
 
     const fn switch(self) -> &'static str {
         match self {
@@ -32,6 +40,7 @@ impl Nudge {
             Self::Cd => "OVERBRIDGE_NO_CD_NUDGE",
             Self::Chain => "OVERBRIDGE_NO_REPL_CHAIN_NUDGE",
             Self::MissingHint => "OVERBRIDGE_NO_MISSING_HINT",
+            Self::LspRefuse => "OVERBRIDGE_NO_LSP_REFUSE",
         }
     }
 }

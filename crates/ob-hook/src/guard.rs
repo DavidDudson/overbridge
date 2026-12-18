@@ -16,8 +16,10 @@ use serde_json::{Map, Value, json};
 
 use crate::agy::{from_agy, tool_decision};
 use crate::classify::bash_class;
-use crate::env::Env;
+use crate::env::{Env, Nudge};
 use crate::history::{append_trim, store_file};
+use crate::lsp_refuse::refusal;
+use crate::lsp_rules::Tuning;
 use crate::run::{Ports, run};
 use crate::timing::{self, Timer};
 use crate::util::str_field;
@@ -155,6 +157,15 @@ pub struct Call<'a> {
     pub record: bool,
 }
 
+/// The refusal of a first whole read of a long Rust or TypeScript file, when the rule runs at refuse-once and nothing else blocked the call.
+fn lsp_refusal(env: &Env, value: &Value, undecided: bool, ws: Option<&str>, now: u64) -> Option<String> {
+    if !undecided || !env.lsp_nudge || env.is_off(Nudge::LspRefuse) || env.agent != Agent::Claude {
+        return None;
+    }
+
+    refusal(&env.meta(), ws.filter(|name| !name.is_empty())?, value, now, Tuning::default())
+}
+
 /// Decide, record and answer one `PreToolUse` call. `raw` is the payload from stdin; `record` is `--record` (agy's guard always records: it takes one decision per hook entry).
 pub fn execute(
     env: &Env,
@@ -231,7 +242,19 @@ pub fn execute(
         .allow_rm
         .as_ref()
         .filter(|_| agent == Agent::Claude);
-    let outcome = match (&reason, allow_rm) {
+    let refusal = lsp_refusal(env, &value, reason.is_none(), ws.as_deref(), now);
+
+    if let (Some(text), Some(ws)) = (&refusal, ws.as_deref()) {
+        timer.run("denial", || {
+            drop(append_trim(
+                &store_file(&meta, "history", ws),
+                &guard_denial(&value, text, now),
+                MAX_FILE_BYTES,
+            ));
+        });
+    }
+
+    let outcome = match (refusal.as_ref().or(reason.as_ref()), allow_rm) {
         (Some(reason), _) => blocked(agent, &format!("overbridge guard: {reason}")),
         (None, Some(rm)) => Outcome { code: 0, stdout: Some(ob_guard::rm_allow::allow_output(rm, context.as_deref())), stderr: None },
         (None, None) => Outcome {
