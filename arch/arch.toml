@@ -73,7 +73,7 @@ ob-cli = 6
 ob-guard = 4
 ob-life = 14
 ob-request-cmd = 6
-ob-work = 12
+ob-work = 13
 ob-ws = 5
 obd-cmd = 5
 ob-hook = 10
@@ -195,7 +195,7 @@ xtask = 17
 max = 1000
 
 [file-lines.allow]
-"crates/ob-cli/src/prlist_refresh.rs" = 1149
+"crates/ob-cli/src/prlist_refresh.rs" = 1170
 "crates/ob-check/src/flow/mod.rs" = 1010
 "crates/ob-config/src/repo/mod.rs" = 1269
 "crates/ob-config/src/root/mod.rs" = 1874

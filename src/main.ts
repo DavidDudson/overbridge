@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import * as cmd from "./commands";
-import { jobOfCommand, markJobFailed } from "./job-meter";
+import { jobOfCommand } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
 import { appCommand } from "./app-command";
 import { isGuardSubcommand } from "./proposal";
@@ -27,7 +27,7 @@ import { sweepWithServer } from "./merge-sweep";
 import { showTab, start, startStack, startTask } from "./start";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
-import { prPanel, refreshPrList, type PrListKind } from "./prlist-run";
+import { prPanel, type PrListKind } from "./prlist-run";
 import { worklistPane } from "./worklist-run";
 import { currentWorkspace, metaDir } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
@@ -567,35 +567,21 @@ async function runExplore({ rest }: Ctx): Promise<number> {
 async function runWorklist({ rest }: Ctx): Promise<number> {
   const sub = rest[0];
 
-  if (sub !== undefined) {
-    throw new OverbridgeError("usage: overbridge worklist [refresh|show]");
-  } else {
-    await worklistPane();
-  }
+  // refresh and show are served by ob alone
+  if (sub !== undefined) return await viaOb("worklist", rest);
+
+  await worklistPane();
 
   return 0;
-}
-
-async function prsRefresh(kind: PrListKind, rest: string[]): Promise<void> {
-  const cache = await refreshPrList(kind, Date.now(), undefined, { force: rest[1] === "--force" });
-  log(`${kind}: ${cache.rows.filter((r) => !r.merged).length} open PR(s)${cache.error ? `; ${cache.error}` : ""}`);
-
-  // the cached rows are kept and the exit stays 0, but the job record must not say ok
-  if (cache.error) markJobFailed();
 }
 
 async function runPrs({ rest, sub }: Ctx): Promise<number> {
   const kind: PrListKind = sub === "reviews" ? "reviews" : "prs";
 
-  if (rest[0] === "refresh" && (rest.length === 1 || (rest.length === 2 && rest[1] === "--force"))) await prsRefresh(kind, rest);
-  else if (kind === "prs" && rest[0] === "triage") {
-    const { triageCommand } = await import("./pr-triage-run");
-    await triageCommand(rest.slice(1));
-  } else if (rest[0] !== undefined) {
-    throw new OverbridgeError(`usage: overbridge ${kind} [refresh [--force]${kind === "prs" ? "|triage [--json] [--cached]" : ""}]`);
-  } else {
-    await prPanel(kind);
-  }
+  // refresh and triage are served by ob alone
+  if (rest[0] !== undefined) return await viaOb(kind, rest);
+
+  await prPanel(kind);
 
   return 0;
 }
@@ -641,7 +627,8 @@ async function runMods({ rest }: Ctx): Promise<number> {
 async function runTop({ rest, ws }: Ctx): Promise<number> {
   const { values, positionals } = opts(rest, { ...ws, force: { type: "boolean" as const } });
 
-  if (positionals[0] === "refresh") topRefresh(values.ws, values.force === true);
+  if (positionals[0] === "press") return await viaOb("top", rest);
+  else if (positionals[0] === "refresh") topRefresh(values.ws, values.force === true);
   else if (positionals[0] === "sweep") await sweepWithServer();
   else if (positionals.length) throw new OverbridgeError("usage: overbridge top [refresh|sweep] [--ws name] [--force]");
   else await topPanel(values.ws);
@@ -732,6 +719,19 @@ async function runPhase({ rest }: Ctx): Promise<number> {
   cmd.phase(positionals, values.stack, !!values.clear);
 
   return 0;
+}
+
+/** A command `ob` serves alone: this forwards to it, with its stdin, stdout, stderr and exit code. */
+async function viaOb(command: string, rest: readonly string[]): Promise<number> {
+  const bin = process.env.OVERBRIDGE_OB || Bun.which("ob");
+
+  if (!bin) {
+    fail(`${command} needs the ob binary: put ob on PATH or set OVERBRIDGE_OB`);
+  }
+
+  const child = Bun.spawn({ cmd: [bin, command, ...rest], stdin: "inherit", stdout: "inherit", stderr: "inherit", timeout: 60_000 });
+
+  return await child.exited;
 }
 
 async function runWhoami({ rest }: Ctx): Promise<number> {

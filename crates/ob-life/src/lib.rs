@@ -120,7 +120,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["model", rest @ ..] => model::run(&mut ctx, rest),
         ["keys", ..] => keys::run(&mut ctx),
         ["pr", rest @ ..] => pr_record::run(&mut ctx, rest),
-        ["top", "press", rest @ ..] => press::run(&mut ctx, rest),
+        ["top", "press", rest @ ..] => press::run(&ctx, rest),
         _ => Err(Failure::Fallback),
     };
 

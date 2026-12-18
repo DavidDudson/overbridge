@@ -7,7 +7,6 @@ import { mainRedQuery, parseMainRed, readMainRed } from "../src/main-red";
 import { defaultWatchConfig, type WatchConfig } from "../src/project-config";
 import type { PrRow } from "../src/pr-rows";
 import type { State, WorkspaceState } from "../src/state";
-import { duplicateHolders, duplicateLines, type TriageClaim } from "../src/pr-triage";
 import { watchMarks, WatchMark } from "../src/watch";
 
 const T0 = Date.parse("2026-12-01T00:00:00.000Z");
@@ -402,23 +401,8 @@ describe("nudgeTick routing", () => {
   });
 });
 
-describe("duplicate holders", () => {
-  const claim = (ws: string, prs: number[], over: Partial<TriageClaim> = {}): TriageClaim => ({ ws, slug: SLUG, prs: new Set(prs), iceboxed: false, idle: true, ...over });
-
-  test("single-PR workspaces repeat the stack that covers them", () => {
-    const d = duplicateHolders([claim("pr-2795", [2795]), claim("pr-2796", [2796]), claim("pr-2799", [2795, 2796, 2799], { idle: false })]);
-    expect(d.map((x) => [x.ws, x.of])).toEqual([["pr-2795", "pr-2799"], ["pr-2796", "pr-2799"]]);
-    expect(duplicateLines(d)[0]).toContain("idle");
-  });
-
-  test("the workspace the watch holds keeps the PR", () => {
-    const d = duplicateHolders([claim("pr-2781", [2781]), claim("watch-pioneer-2781", [2781], { watched: true })]);
-    expect(d).toMatchObject([{ ws: "pr-2781", of: "watch-pioneer-2781" }]);
-  });
-
-  test("an active agent keeps a PR over an idle twin; other repos and partial overlaps are not duplicates", () => {
+describe("duplicatesOf", () => {
+  test("an active agent keeps a PR over an idle twin", () => {
     expect(duplicatesOf([{ ws: "a", prs: new Set([1]), idle: true, watched: false }, { ws: "b", prs: new Set([1]), idle: false, watched: false }]).get("a")).toBe("b");
-    expect(duplicateHolders([claim("a", [1, 2]), claim("b", [2, 3])])).toEqual([]);
-    expect(duplicateHolders([claim("a", [1]), claim("b", [1], { slug: "acme/other" })])).toEqual([]);
   });
 });

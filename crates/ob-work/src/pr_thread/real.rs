@@ -30,8 +30,18 @@ fn repos_table(env: &Env) -> Option<toml::Table> {
         .ok()
 }
 
+/// The registered repo whose remote is GitHub `slug` (case-insensitive), if any: `repoBySlug`.
+pub(crate) fn repo_by_slug(env: &Env, slug: &str) -> Option<String> {
+    let want = slug.to_lowercase();
+
+    repos_table(env)?
+        .keys()
+        .find(|name| registered_slug(env, name).is_some_and(|found| found.to_lowercase() == want))
+        .cloned()
+}
+
 /// GitHub `owner/name` of a registered repo, none when it is not registered or not on GitHub.
-fn registered_slug(env: &Env, name: &str) -> Option<String> {
+pub(crate) fn registered_slug(env: &Env, name: &str) -> Option<String> {
     let repos = repos_table(env)?;
 
     owner_repo(repos.get(name)?.as_table()?.get("url")?.as_str()?)
