@@ -59,7 +59,8 @@ review:
   # coderabbit:                         # the CodeRabbit CLI as a panel reviewer (coderabbit-cli)
   #   enabled: auto                     # auto: run when installed and signed in, else a skip with the reason; true: fail instead; false: off
   #   flags: [--deep]                   # extra `coderabbit review` flags; scope, --agent and --api-key are not allowed
-  #   timeout-seconds: 1200             # then it is killed and reported as timed out; default 1200
+  #   timeout-seconds: 300              # then it is killed and reported as timed out; default 300
+  #   pending-seconds: 300              # a running CodeRabbit check on a PR counts as absent after this long; default 300
 
 # The repo's dev shell: agents, skills and terminals run commands in it (`overbridge shell <repo> -- <cmd>`).
 # A plain string is a command prefix; the command to run is appended.
