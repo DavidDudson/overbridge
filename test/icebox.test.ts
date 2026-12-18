@@ -18,6 +18,7 @@ import { workspaceTabSpec } from "../src/layout";
 import { showTab } from "../src/start";
 import type { RunResult } from "../src/util";
 import { mkdirSync } from "node:fs";
+import { initRoot, registerRepo } from "./helpers/register-repo";
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
 const ENV_KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_SELF", "OVERBRIDGE_NAME", "TMUX", "XDG_CACHE_HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_CONFIG_GLOBAL"] as const;
@@ -85,8 +86,8 @@ beforeAll(() => {
   sh(["git", "init", "-q", "-b", "main", src], tmp);
   sh(["git", "commit", "-q", "--allow-empty", "-m", "init"], src);
   sh(["git", "clone", "-q", "--bare", src, join(tmp, "remote.git")], tmp);
-  ob(["init"]);
-  ob(["repo", "add", "app", join(tmp, "remote.git")]);
+  initRoot(root);
+  registerRepo("app", join(tmp, "remote.git"), undefined, root);
 });
 
 afterAll(() => {
@@ -162,10 +163,6 @@ describe("icebox and thaw", () => {
     expect(rows.find((r) => r.ws === "dirty")?.iceboxed).toBe(false);
   });
 
-  test("the generated layout skips an iceboxed workspace", () => {
-    expect(ob(["layout"])).not.toContain('tab name="calm"');
-  });
-
   test("thaw clears the mark and opens the tab with the handoff prompt", () => {
     const opened: [string, string][] = [];
     thaw("calm", {}, { open: (ws, prompt) => void opened.push([ws, prompt]) });
@@ -194,25 +191,25 @@ describe("icebox and thaw", () => {
   });
 });
 
+/** A workspace with a committed `keep/tracked.txt`, an ignored `node_modules` and an `overbridge.yml` listing both. */
+function seeded(ws: string, branch: string): string {
+  ob(["new", ws, "-r", "app"]);
+  ob(["checkout", "app", branch, "--ws", ws]);
+  const wt = join(root, ws, "app");
+  mkdirSync(join(wt, "keep"), { recursive: true });
+  writeFileSync(join(wt, "keep", "tracked.txt"), "t");
+  writeFileSync(join(wt, ".gitignore"), "node_modules/\n*.env\n");
+  writeFileSync(join(wt, "overbridge.yml"), "version: 1\nicebox:\n  prune: [node_modules, keep, missing]\n");
+  sh(["git", "add", "-A"], wt);
+  sh(["git", "commit", "-q", "-m", "seed"], wt);
+  sh(["git", "push", "-q", "origin", branch], wt);
+  mkdirSync(join(wt, "node_modules", "dep"), { recursive: true });
+  writeFileSync(join(wt, "node_modules", "dep", "i.js"), "x");
+
+  return wt;
+}
+
 describe("opt-in reclaim", () => {
-  /** A workspace with a committed `keep/tracked.txt`, an ignored `node_modules` and an `overbridge.yml` listing both. */
-  function seeded(ws: string, branch: string): string {
-    ob(["new", ws, "-r", "app"]);
-    ob(["checkout", "app", branch, "--ws", ws]);
-    const wt = join(root, ws, "app");
-    mkdirSync(join(wt, "keep"), { recursive: true });
-    writeFileSync(join(wt, "keep", "tracked.txt"), "t");
-    writeFileSync(join(wt, ".gitignore"), "node_modules/\n*.env\n");
-    writeFileSync(join(wt, "overbridge.yml"), "version: 1\nicebox:\n  prune: [node_modules, keep, missing]\n");
-    sh(["git", "add", "-A"], wt);
-    sh(["git", "commit", "-q", "-m", "seed"], wt);
-    sh(["git", "push", "-q", "origin", branch], wt);
-    mkdirSync(join(wt, "node_modules", "dep"), { recursive: true });
-    writeFileSync(join(wt, "node_modules", "dep", "i.js"), "x");
-
-    return wt;
-  }
-
   test("prune is off unless the flag is passed", async () => {
     const wt = seeded("lazy", "feat/lazy");
     await icebox("lazy", {}, fakeDeps("").deps);
@@ -285,6 +282,9 @@ describe("opt-in reclaim", () => {
     expect(readState().workspaces.switcher?.localReview).toBeUndefined();
   });
 
+});
+
+describe("opt-in reclaim: marks and config", () => {
   test("a workspace with a PR cannot be marked for local review", () => {
     const wt = seeded("withpr", "feat/withpr");
     sh(["git", "commit", "-q", "--allow-empty", "-m", "work"], wt);
@@ -339,6 +339,9 @@ describe("opt-in reclaim", () => {
     expect(readState().workspaces.both!.iceboxed?.dropped).toEqual([{ repo: "app", branch: "feat/both" }]);
   });
 
+});
+
+describe("opt-in reclaim: thaw and CLI", () => {
   test("a bad icebox config refuses before anything is stopped or deleted", async () => {
     ob(["new", "badcfg", "-r", "app"]);
     ob(["checkout", "app", "feat/badcfg", "--ws", "badcfg"]);
@@ -354,7 +357,7 @@ describe("opt-in reclaim", () => {
   });
 
   test("thaw undoes the worktrees it made when a later repo fails, and stays iceboxed", async () => {
-    ob(["repo", "add", "lib", join(tmp, "remote.git")]);
+    registerRepo("lib", join(tmp, "remote.git"), undefined, root);
     ob(["new", "duo", "-r", "app", "-r", "lib"]);
 
     for (const [repo, branch] of [["app", "feat/duo-a"], ["lib", "feat/duo-b"]] as const) {

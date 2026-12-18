@@ -25,7 +25,7 @@ export type CloseResult =
   | { ok: true; id: string; url: string; closed: boolean; commented: boolean; gap?: { id: string; url: string; existed: boolean } }
   | { ok: false; step: CloseStep; done: CloseStep[]; error: string; next: string };
 
-export type CloseStep = "gap" | "comment" | "close";
+type CloseStep = "gap" | "comment" | "close";
 
 const shellQuote = (s: string): string => `'${s.replace(/'/g, "'\\''")}'`;
 

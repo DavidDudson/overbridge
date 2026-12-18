@@ -1,0 +1,15 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/*-worker.ts",
+    "src/*-run.ts",
+    "src/*-cmd.ts",
+    "test/**/*.test.ts",
+    "tools/*.ts",
+    "mods/**/*.ts"
+  ],
+  "project": [
+    "src/**/*.ts",
+    "tools/**/*.ts"
+  ]
+}

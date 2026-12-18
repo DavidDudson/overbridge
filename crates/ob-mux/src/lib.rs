@@ -6,11 +6,11 @@
 
 pub mod exec;
 pub mod layout;
+pub mod script;
 pub mod tmux;
 pub mod view;
 pub mod widths;
 
-pub use exec::{Exec, ExecResult, SystemExec};
+pub use exec::Exec;
 pub use layout::{PaneSpec, TabFocus, TabSpec};
-pub use tmux::{Direction, Mux, MuxPane, MuxResult, NewPane, TabLayout, TmuxMux, TmuxOptions};
-pub use view::{MuxView, read_view};
+pub use tmux::{Direction, Mux, MuxPane, MuxResult, NewPane, TabLayout};

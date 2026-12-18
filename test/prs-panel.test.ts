@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { prBadgeFromCache } from "../src/my-badges";
-import { actionSucceeded, parseRef, runPanelAction } from "../src/pr-panel-actions";
+import { parseRef } from "../src/pr-panel-actions";
 import { actionForKey, keyStep, watchKeyStep } from "../src/prlist-run";
 import { WatchMark } from "../src/watch";
 import type { PrRow } from "../src/pr-rows";
@@ -168,12 +168,6 @@ describe("panel actions", () => {
     expect(parseRef("o/r")).toBeUndefined();
     expect(parseRef("12")).toBeUndefined();
   });
-
-  test("success is told from failure by the message", () => {
-    for (const ok of ["merged PR #7", "PR #7 ready for review", "PR #7: branch updated", "PR #7: auto-merge on", "PR #7: auto-merge off", "PR #7: rerunning 2 failed runs"]) expect(actionSucceeded(ok)).toBe(true);
-
-    for (const bad of ["PR #7: not mergeable", "PR #7: no failed workflow run to rerun", "stack merge failed: x"]) expect(actionSucceeded(bad)).toBe(false);
-  });
 });
 
 describe("keyStep", () => {
@@ -219,34 +213,6 @@ describe("keyStep", () => {
     expect(keyStep(undefined, "u", behind, true, find([behind]))).toMatchObject({ message: "busy, try again", handled: true });
     expect(keyStep(undefined, "m", ready, true, find([ready])).pending).toBeUndefined();
     expect(keyStep(undefined, "j", ready, false, find([ready])).handled).toBe(false);
-  });
-});
-
-describe("runPanelAction", () => {
-  const calls: string[] = [];
-  const exec = (cmd: string[]) => (calls.push(cmd.join(" ")), { ok: true, code: 0, stdout: cmd[1] === "repo" ? '{"squashMergeAllowed":true}' : cmd[2] === "list" ? '[{"databaseId":5,"conclusion":"timed_out"}]' : "", stderr: "" });
-
-  test("each action runs its gh command on the named repo, pinned to the head it was given", () => {
-    calls.length = 0;
-    expect(runPanelAction("merge", "o/panel-a#7", "abc", exec, "/d")).toBe("merged PR #7");
-    expect(calls.at(-1)).toBe("gh pr merge 7 --squash --match-head-commit abc -R o/panel-a");
-    expect(runPanelAction("auto", "o/panel-a#7", "abc", exec, "/d")).toBe("PR #7: auto-merge on");
-    expect(calls.at(-1)).toBe("gh pr merge 7 --squash --match-head-commit abc --auto -R o/panel-a");
-    expect(runPanelAction("no-auto", "o/panel-a#7", undefined, exec, "/d")).toBe("PR #7: auto-merge off");
-    expect(runPanelAction("ready", "o/panel-a#7", undefined, exec, "/d")).toBe("PR #7 ready for review");
-    expect(calls.at(-1)).toBe("gh pr ready 7 -R o/panel-a");
-    expect(runPanelAction("update", "o/panel-a#7", undefined, exec, "/d")).toBe("PR #7: branch updated");
-    expect(calls.at(-1)).toBe("gh pr update-branch 7 -R o/panel-a");
-    expect(runPanelAction("rerun", "o/panel-a#7", "abc", exec, "/d")).toBe("PR #7: rerunning 1 failed run");
-    expect(calls.at(-1)).toBe("gh run rerun 5 --failed -R o/panel-a");
-  });
-
-  test("a merge or rerun with no head commit is refused, and a bad reference too", () => {
-    calls.length = 0;
-    expect(runPanelAction("merge", "o/r#7", undefined, exec, "/d")).toContain("no head commit known");
-    expect(runPanelAction("rerun", "o/r#7", undefined, exec, "/d")).toContain("no head commit known");
-    expect(runPanelAction("merge", "nope", "abc", exec, "/d")).toBe("not a PR reference: nope");
-    expect(calls).toEqual([]);
   });
 });
 

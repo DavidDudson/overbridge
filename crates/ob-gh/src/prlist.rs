@@ -8,7 +8,6 @@
 //! flight per list, a TTL, and a back-off after a failure.
 
 use std::collections::{BTreeSet, HashMap};
-use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -101,7 +100,7 @@ pub fn prlist_path(meta: &Path, kind: PrListKind) -> PathBuf {
 pub fn read_prlist(meta: &Path, kind: PrListKind) -> PrListCache {
     std::fs::read_to_string(prlist_path(meta, kind))
         .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default()
 }
 
@@ -110,8 +109,9 @@ pub fn read_prlist(meta: &Path, kind: PrListKind) -> PrListCache {
 /// # Errors
 /// The text of the I/O failure.
 pub fn write_prlist(meta: &Path, kind: PrListKind, cache: &PrListCache) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(cache).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string_pretty(cache).map_err(|err| err.to_string())?;
     crate::files::write_atomic(&prlist_path(meta, kind), &format!("{text}\n"), 0o644)
+        .map_err(|err| err.to_string())
 }
 
 /// Whether a refresh may keep the cached rows: the probe matches what they were read after, and they are young and whole.
@@ -166,7 +166,11 @@ pub trait PrListDeps: Send + Sync + 'static {
     /// Your GitHub login.
     fn login(&self) -> impl Future<Output = Result<String, String>> + Send;
     /// One probe of search string `q`.
-    fn probe(&self, q: &str, forced: bool) -> impl Future<Output = Result<Probe, String>> + Send;
+    fn probe(
+        &self,
+        query: &str,
+        forced: bool,
+    ) -> impl Future<Output = Result<Probe, String>> + Send;
     /// The notification feed's verdict.
     fn notifs(
         &self,
@@ -199,12 +203,12 @@ fn review_orgs(orgs: &[String]) -> Vec<Option<&str>> {
     if orgs.is_empty() {
         vec![None]
     } else {
-        orgs.iter().map(|o| Some(o.as_str())).collect()
+        orgs.iter().map(|org| Some(org.as_str())).collect()
     }
 }
 
-async fn probe_list<D: PrListDeps>(
-    deps: &D,
+async fn probe_list<Deps: PrListDeps>(
+    deps: &Deps,
     kind: PrListKind,
     orgs: &[String],
     login: Option<&str>,
@@ -214,12 +218,12 @@ async fn probe_list<D: PrListDeps>(
         PrListKind::Prs => vec![search_query(orgs)],
         PrListKind::Reviews => review_orgs(orgs)
             .into_iter()
-            .map(|o| review_search_string(login.unwrap_or(""), o))
+            .map(|owner| review_search_string(login.unwrap_or(""), owner))
             .collect(),
     };
     let mut probes = Vec::with_capacity(queries.len());
-    for q in &queries {
-        probes.push(deps.probe(q, forced).await?);
+    for query in &queries {
+        probes.push(deps.probe(query, forced).await?);
     }
     Ok(probes)
 }
@@ -230,27 +234,27 @@ fn url_of(row: &Value) -> &str {
 
 /// The notification feed's verdict on the open PRs in `rows`. None when it cannot say (off, backing off, a failed call, or PRs it
 /// cannot match, as on a GitHub Enterprise host): the caller then runs the old probe.
-async fn notif_verdict<D: PrListDeps>(
-    deps: &D,
+async fn notif_verdict<Deps: PrListDeps>(
+    deps: &Deps,
     rows: &[Value],
     state: &NotifState,
     now: u64,
 ) -> Option<NotifAnswer> {
     let open: Vec<&Value> = rows
         .iter()
-        .filter(|r| !r.get("merged").and_then(Value::as_bool).unwrap_or(false))
+        .filter(|node| !node.get("merged").and_then(Value::as_bool).unwrap_or(false))
         .collect();
-    let watched = watched_keys(open.iter().map(|r| url_of(r)));
+    let watched = watched_keys(open.iter().map(|row| url_of(row)));
     let off = !deps.conditional_poll();
     let unmatched = watched.len() < open.len();
     if off || open.is_empty() || unmatched || now < state.retry_at {
         return None;
     }
     match deps.notifs(state, &watched, now).await {
-        NotifVerdict::Answer(a) => Some(a),
+        NotifVerdict::Answer(arg) => Some(arg),
         NotifVerdict::Unusable(why) => {
             deps.write_notif(&NotifState {
-                retry_at: now + NOTIF_RETRY_MS,
+                retry_at: now.saturating_add(NOTIF_RETRY_MS),
                 ..state.clone()
             });
             deps.report(
@@ -278,9 +282,53 @@ struct Attempt<'a> {
     force: bool,
 }
 
-async fn attempt<D: PrListDeps>(
-    deps: &D,
-    a: &Attempt<'_>,
+/// Whether this read may ask the notifications feed whether anything changed.
+fn asks_notifications(attempt: &Attempt<'_>, hinted: bool) -> bool {
+    attempt.kind == PrListKind::Prs
+        && !attempt.force
+        && !hinted
+        && attempt.old.error.is_none()
+        && attempt.old.full_at.is_some()
+}
+
+/// The quiet outcome, when the feed says nothing changed and the last full read is recent enough.
+fn quiet_outcome<Deps: PrListDeps>(
+    deps: &Deps,
+    attempt: &Attempt<'_>,
+    notif: Option<&NotifAnswer>,
+) -> Option<Outcome> {
+    let number = notif?;
+    let Attempt {
+        old, state, now, ..
+    } = *attempt;
+    let recent = old
+        .full_at
+        .is_some_and(|at| now < at.saturating_add(FULL_MAX_AGE_MS));
+    if !is_quiet(number, state, now, deps.reconcile_ms()) || !recent {
+        return None;
+    }
+    deps.write_notif(number.state());
+    Some(Outcome::Quiet(PrListCache {
+        at: now,
+        ..old.clone()
+    }))
+}
+
+fn page_sizes_of(kind: PrListKind, probes: &[Probe]) -> Vec<usize> {
+    let cap = if kind == PrListKind::Reviews {
+        REVIEW_PAGE_SIZE
+    } else {
+        MAX_PAGE_SIZE
+    };
+    probes
+        .iter()
+        .map(|part| cap.min(page_size_for(part.count)))
+        .collect()
+}
+
+async fn attempt<Deps: PrListDeps>(
+    deps: &Deps,
+    attempt: &Attempt<'_>,
     notif: &mut Option<NotifAnswer>,
 ) -> Result<Outcome, String> {
     let Attempt {
@@ -290,7 +338,7 @@ async fn attempt<D: PrListDeps>(
         state,
         now,
         force,
-    } = *a;
+    } = *attempt;
     let login = if kind == PrListKind::Reviews {
         Some(deps.login().await?)
     } else {
@@ -298,21 +346,11 @@ async fn attempt<D: PrListDeps>(
     };
     // webhook deliveries the server received since the last read: each is a change, whatever the feed says
     let hinted = kind == PrListKind::Prs && deps.hinted(now);
-    if kind == PrListKind::Prs && !force && !hinted && old.error.is_none() && old.full_at.is_some()
-    {
+    if asks_notifications(attempt, hinted) {
         *notif = notif_verdict(deps, &old.rows, state, now).await;
     }
-    if let Some(n) = notif.as_ref()
-        && is_quiet(n, state, now, deps.reconcile_ms())
-        && old
-            .full_at
-            .is_some_and(|at| now < at.saturating_add(FULL_MAX_AGE_MS))
-    {
-        deps.write_notif(n.state());
-        return Ok(Outcome::Quiet(PrListCache {
-            at: now,
-            ..old.clone()
-        }));
+    if let Some(outcome) = quiet_outcome(deps, attempt, notif.as_ref()) {
+        return Ok(outcome);
     }
     if let Some(NotifAnswer::Changed { prs, .. }) = notif.as_ref() {
         deps.invalidate_named(&old.rows, prs).await;
@@ -327,15 +365,7 @@ async fn attempt<D: PrListDeps>(
             ..old.clone()
         }));
     }
-    let cap = if kind == PrListKind::Reviews {
-        REVIEW_PAGE_SIZE
-    } else {
-        MAX_PAGE_SIZE
-    };
-    let page_sizes: Vec<usize> = probes
-        .iter()
-        .map(|p| cap.min(page_size_for(p.count)))
-        .collect();
+    let page_sizes = page_sizes_of(kind, &probes);
     let rows = deps
         .read_full(&FullRead {
             kind,
@@ -359,8 +389,8 @@ async fn attempt<D: PrListDeps>(
 
 /// Refresh one list: probe it and read it in full only when needed. A failed read keeps the old rows and records the error, so
 /// the next refresh reads in full.
-pub async fn refresh_prlist<D: PrListDeps>(
-    deps: &D,
+pub async fn refresh_prlist<Deps: PrListDeps>(
+    deps: &Deps,
     kind: PrListKind,
     now: u64,
     force: bool,
@@ -378,15 +408,15 @@ pub async fn refresh_prlist<D: PrListDeps>(
         force,
     };
     let mut cache = match attempt(deps, &run, &mut notif).await {
-        Ok(Outcome::Quiet(c)) => {
-            let c = deps.with_gates(c);
-            deps.write_cache(kind, &c);
-            return c;
+        Ok(Outcome::Quiet(check)) => {
+            let check = deps.with_gates(check);
+            deps.write_cache(kind, &check);
+            return check;
         }
-        Ok(Outcome::Done(c)) => c,
-        Err(e) => PrListCache {
+        Ok(Outcome::Done(check)) => check,
+        Err(err) => PrListCache {
             at: now,
-            error: Some(e),
+            error: Some(err),
             ..old.clone()
         },
     };
@@ -394,7 +424,7 @@ pub async fn refresh_prlist<D: PrListDeps>(
     deps.write_cache(kind, &cache);
     // after the read, so a failed or killed one leaves the notification unhandled and the next refresh sees it again
     if kind == PrListKind::Prs && cache.error.is_none() {
-        let base = notif.map_or_else(|| deps.read_notif(), |n| n.state().clone());
+        let base = notif.map_or_else(|| deps.read_notif(), |number| number.state().clone());
         deps.write_notif(&NotifState {
             real_at: now,
             ..base
@@ -432,6 +462,13 @@ impl Served {
 
 type Flighted = Option<Result<u64, String>>;
 
+/// How one refresh starts: the list, whether the user forced it, and when it began.
+struct Launch {
+    kind: PrListKind,
+    force: bool,
+    now: u64,
+}
+
 struct Flight {
     id: u64,
     rx: watch::Receiver<Flighted>,
@@ -455,17 +492,17 @@ struct State {
     next_flight: u64,
 }
 
-struct Inner<D> {
-    deps: D,
+struct Inner<Deps> {
+    deps: Deps,
     state: Mutex<State>,
 }
 
 /// The `/refresh/prlist/*` route: single flight per list, a TTL, and a back-off after a failure.
-pub struct PrListService<D> {
-    inner: Arc<Inner<D>>,
+pub struct PrListService<Deps> {
+    inner: Arc<Inner<Deps>>,
 }
 
-impl<D> Clone for PrListService<D> {
+impl<Deps> Clone for PrListService<Deps> {
     fn clone(&self) -> Self {
         Self {
             inner: Arc::clone(&self.inner),
@@ -473,15 +510,15 @@ impl<D> Clone for PrListService<D> {
     }
 }
 
-impl<D> std::fmt::Debug for PrListService<D> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PrListService").finish_non_exhaustive()
+impl<Deps> std::fmt::Debug for PrListService<Deps> {
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fmt.debug_struct("PrListService").finish_non_exhaustive()
     }
 }
 
-impl<D: PrListDeps> PrListService<D> {
+impl<Deps: PrListDeps> PrListService<Deps> {
     /// A service over `deps`.
-    pub fn new(deps: D) -> Self {
+    pub fn new(deps: Deps) -> Self {
         Self {
             inner: Arc::new(Inner {
                 deps,
@@ -492,7 +529,7 @@ impl<D: PrListDeps> PrListService<D> {
 
     /// The dependencies the service reads through, for a route that shares them (the mention scan).
     #[must_use]
-    pub fn deps(&self) -> &D {
+    pub fn deps(&self) -> &Deps {
         &self.inner.deps
     }
 
@@ -514,9 +551,9 @@ impl<D: PrListDeps> PrListService<D> {
             return Err(why);
         }
         let read = refresh_prlist(deps, kind, deps.now(), forced).await;
-        if let Some(e) = read.error {
-            deps.observe(&e);
-            return Err(e);
+        if let Some(err) = read.error {
+            deps.observe(&err);
+            return Err(err);
         }
         Ok(read.at)
     }
@@ -534,96 +571,114 @@ impl<D: PrListDeps> PrListService<D> {
         let name = kind.name();
         let now = self.inner.deps.now();
         let (mut rx, served) = {
-            let mut s = self.lock();
-            let e = s.entries.entry(name).or_default();
-            let cached = e.value.is_some();
-            let age = e.at_ms.map_or(u64::MAX, |t| now.saturating_sub(t));
-            let join = e
+            let mut state = self.lock();
+            let err = state.entries.entry(name).or_default();
+            let cached = err.value.is_some();
+            let age = err.at_ms.map_or(u64::MAX, |text| now.saturating_sub(text));
+            let join = err
                 .flight
                 .as_ref()
-                .filter(|f| !force || f.queued_forced.load(Ordering::SeqCst))
-                .map(|f| f.rx.clone());
-            if let Some(rx) = join {
+                .filter(|field| !force || field.queued_forced.load(Ordering::SeqCst))
+                .map(|field| field.rx.clone());
+            let started = if let Some(rx) = join {
                 (rx, Served::Shared)
             } else if !force && cached && age < PRLIST_TTL_MS {
                 return Ok((Served::Hit, None));
-            } else if !force && now < e.retry_at {
-                let why = e.error.clone().unwrap_or_else(|| "backing off".into());
-                return stale_or_err(e, why);
+            } else if !force && now < err.retry_at {
+                let why = err.error.clone().unwrap_or_else(|| "backing off".into());
+                return stale_or_err(err, why);
             } else {
-                let prev = e.flight.take().map(|f| f.rx);
-                s.next_flight += 1;
-                let id = s.next_flight;
                 let (tx, rx) = watch::channel(None);
-                let queued_forced = Arc::new(AtomicBool::new(force && prev.is_some()));
-                if let Some(entry) = s.entries.get_mut(name) {
-                    entry.flight = Some(Flight {
-                        id,
-                        rx: rx.clone(),
-                        queued_forced: Arc::clone(&queued_forced),
-                    });
-                }
-                let (this, started) = (self.clone(), now);
-                tokio::spawn(async move {
-                    // a forced read starts after the one already out, never joined to it
-                    if let Some(mut p) = prev {
-                        drop(p.wait_for(Option::is_some).await);
-                    }
-                    queued_forced.store(false, Ordering::SeqCst);
-                    // its own task, so a panic in a dependency ends this read as a failure instead of orphaning the flight
-                    let runner = this.clone();
-                    let result = tokio::spawn(async move { runner.run(kind, force).await })
-                        .await
-                        .unwrap_or_else(|_| Err("read aborted".into()));
-                    this.finish(name, id, started, &result);
-                    tx.send_replace(Some(result));
-                });
+                self.launch(&mut state, Launch { kind, force, now }, tx);
                 (rx, Served::Fresh)
-            }
+            };
+            drop(state);
+
+            started
         };
-        let got = match rx.wait_for(Option::is_some).await {
-            Ok(v) => v.clone().unwrap_or_else(|| Err("read dropped".into())),
-            Err(_) => Err("read dropped".into()),
-        };
+        let got = rx
+            .wait_for(Option::is_some)
+            .await
+            .ok()
+            .and_then(|value| value.clone())
+            .unwrap_or_else(|| Err("read dropped".into()));
         match got {
             Ok(_) => Ok((served, None)),
-            Err(why) => {
-                let mut s = self.lock();
-                let e = s.entries.entry(name).or_default();
-                stale_or_err(e, why)
-            }
+            Err(why) => stale_or_err(self.lock().entries.entry(name).or_default(), why),
         }
+    }
+
+    /// Start a read of `kind` as the flight of its entry, after any flight already out; the receiver for its result.
+    fn launch(
+        &self,
+        state: &mut State,
+        Launch { kind, force, now }: Launch,
+        tx: watch::Sender<Option<Result<u64, String>>>,
+    ) {
+        let name = kind.name();
+        let prev = state
+            .entries
+            .entry(name)
+            .or_default()
+            .flight
+            .take()
+            .map(|field| field.rx);
+        state.next_flight = state.next_flight.saturating_add(1);
+        let id = state.next_flight;
+        let rx = tx.subscribe();
+        let queued_forced = Arc::new(AtomicBool::new(force && prev.is_some()));
+        state.entries.entry(name).or_default().flight = Some(Flight {
+            id,
+            rx,
+            queued_forced: Arc::clone(&queued_forced),
+        });
+        let this = self.clone();
+        tokio::spawn(async move {
+            // a forced read starts after the one already out, never joined to it
+            if let Some(mut part) = prev {
+                drop(part.wait_for(Option::is_some).await);
+            }
+            queued_forced.store(false, Ordering::SeqCst);
+            // its own task, so a panic in a dependency ends this read as a failure instead of orphaning the flight
+            let runner = this.clone();
+            let result = tokio::spawn(async move { runner.run(kind, force).await })
+                .await
+                .unwrap_or_else(|_| Err("read aborted".into()));
+            this.finish(name, id, now, &result);
+            tx.send_replace(Some(result));
+        });
     }
 
     fn finish(&self, name: &'static str, id: u64, started: u64, result: &Result<u64, String>) {
         let now = self.inner.deps.now();
-        let mut s = self.lock();
-        let e = s.entries.entry(name).or_default();
+        let mut state = self.lock();
+        let err = state.entries.entry(name).or_default();
         match result {
             Ok(at) => {
-                e.value = Some(*at);
-                e.at_ms = Some(started);
-                e.failures = 0;
-                e.retry_at = 0;
-                e.error = None;
+                err.value = Some(*at);
+                err.at_ms = Some(started);
+                err.failures = 0;
+                err.retry_at = 0;
+                err.error = None;
             }
             Err(why) => {
-                e.failures += 1;
-                e.error = Some(why.clone());
+                err.failures = err.failures.saturating_add(1);
+                err.error = Some(why.clone());
                 let wait = BACKOFF_BASE_MS
-                    .saturating_mul(1 << (e.failures - 1).min(20))
+                    .saturating_mul(2_u64.saturating_pow(err.failures.saturating_sub(1).min(20)))
                     .min(BACKOFF_MAX_MS);
-                e.retry_at = now + wait;
+                err.retry_at = now.saturating_add(wait);
             }
         }
-        if e.flight.as_ref().is_some_and(|f| f.id == id) {
-            e.flight = None;
+        if err.flight.as_ref().is_some_and(|field| field.id == id) {
+            err.flight = None;
         }
+        drop(state);
     }
 }
 
-fn stale_or_err(e: &Entry, why: String) -> Result<(Served, Option<String>), String> {
-    if e.value.is_some() {
+const fn stale_or_err(entry: &Entry, why: String) -> Result<(Served, Option<String>), String> {
+    if entry.value.is_some() {
         Ok((Served::Stale, Some(why)))
     } else {
         Err(why)
@@ -631,8 +686,8 @@ fn stale_or_err(e: &Entry, why: String) -> Result<(Served, Option<String>), Stri
 }
 
 /// The route `POST /refresh/prlist/<kind>[?force=1]`: the status and body. None when the path is not this route.
-pub async fn handle_refresh_prlist<D: PrListDeps>(
-    service: &PrListService<D>,
+pub async fn handle_refresh_prlist<Deps: PrListDeps>(
+    service: &PrListService<Deps>,
     path: &str,
     force: bool,
 ) -> Option<(u16, Value)> {

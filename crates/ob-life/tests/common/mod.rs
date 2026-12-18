@@ -1,0 +1,98 @@
+//! The fixture root of the goldens (built by `golden/world.sh`, the script the goldens were recorded over) and a driver.
+
+use std::error::Error;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use ob_cli::Env;
+use ob_life::Io;
+
+pub(crate) type Res<Out> = Result<Out, Box<dyn Error>>;
+
+/// A world on disk: its folder is removed when this drops.
+pub(crate) struct World {
+    _dir: tempfile::TempDir,
+    pub(crate) root: PathBuf,
+}
+
+/// What one run printed.
+pub(crate) struct Ran {
+    pub(crate) code: i32,
+    pub(crate) out: String,
+    pub(crate) err: String,
+}
+
+pub(crate) fn golden_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden")
+}
+
+/// The fixture root; `variant` names the extra workspaces `world.sh` adds (empty: none).
+pub(crate) fn world(variant: &str) -> Res<World> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().canonicalize()?.join("root");
+    let made = Command::new("bash")
+        .arg(golden_dir().join("world.sh"))
+        .arg(&root)
+        .arg(variant)
+        .output()?;
+
+    if !made.status.success() {
+        return Err(String::from_utf8_lossy(&made.stderr).into_owned().into());
+    }
+
+    Ok(World { _dir: dir, root })
+}
+
+/// Run `words` as workspace `bound` (none: unbound) from the root, typing into `mux`.
+/// `extra` are environment variables set over the fixed ones.
+pub(crate) fn drive(
+    world: &World,
+    bound: Option<&str>,
+    words: &[String],
+    mux: &dyn ob_life::Session,
+    extra: &[(&str, &str)],
+) -> Res<Ran> {
+    let env = Env {
+        root: world.root.clone(),
+        cwd: world.root.clone(),
+        name: bound.map(str::to_owned),
+    };
+    let mut vars = std::collections::HashMap::from([
+        ("OVERBRIDGE_SELF".to_owned(), "ob".to_owned()),
+        ("OVERBRIDGE_SESSION".to_owned(), "ob-golden-none".to_owned()),
+        (
+            "CLAUDE_CONFIG_DIR".to_owned(),
+            world
+                .root
+                .join("claude-config")
+                .to_string_lossy()
+                .into_owned(),
+        ),
+    ]);
+    vars.extend(
+        extra
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned())),
+    );
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let now_ms = u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis())?;
+    let code = ob_life::run(
+        &env,
+        words,
+        &mut Io {
+            now_ms,
+            out: &mut out,
+            err: &mut err,
+            mux,
+            var: &|key| vars.get(key).cloned(),
+        },
+    )
+    .unwrap_or(-1);
+
+    Ok(Ran {
+        code,
+        out: String::from_utf8(out)?.trim().to_owned(),
+        err: String::from_utf8(err)?.trim().to_owned(),
+    })
+}

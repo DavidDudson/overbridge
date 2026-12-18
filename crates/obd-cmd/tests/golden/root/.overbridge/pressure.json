@@ -1,0 +1,1 @@
+{"at":2000,"hot":1,"clear":0,"level":0,"actedAt":0,"deprioritised":[],"asleep":[{"ws":"alpha","pids":[],"label":"bun test","since":1700000000000}],"paused":[],"pauseFailed":[],"last":{"at":2000,"cpuPercent":41.5,"memUsedPercent":63,"memAvailKb":1000,"memTotalKb":2000,"swapUsedPercent":0},"reasons":[]}

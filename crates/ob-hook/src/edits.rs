@@ -1,9 +1,9 @@
 //! What each edit changed, for the diff buttons: `recordEdit` of `src/edit-patches.ts`, into `<meta>/diff-panel/<ws>.edits.jsonl`.
 
 use std::fs::{self, OpenOptions};
-use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-use std::path::{Path, PathBuf};
+use std::io::Write as _;
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+use std::path::Path;
 
 use serde_json::{Map, Value};
 
@@ -14,8 +14,8 @@ const MAX_BYTES: u64 = 1_000_000;
 
 const TOOLS: &[&str] = &["Edit", "Write", "MultiEdit"];
 
-fn number(v: &Value, key: &str) -> Option<i64> {
-    v.get(key)?.as_i64()
+fn number(value: &Value, key: &str) -> Option<i64> {
+    value.get(key)?.as_i64()
 }
 
 /// `patchText`: the hunks of a `structuredPatch` as unified diff text, or `None` when there is nothing to show.
@@ -41,13 +41,13 @@ fn patch_text(rel: &str, created: bool, hunks: &[Value], content: Option<&str>) 
 
     if body.is_empty()
         && created
-        && let Some(content) = content.filter(|c| !c.is_empty())
+        && let Some(content) = content.filter(|ch| !ch.is_empty())
     {
         let text = content.strip_suffix('\n').unwrap_or(content);
         let lines: Vec<&str> = text.split('\n').collect();
 
         body.push(format!("@@ -0,0 +1,{} @@", lines.len()));
-        body.extend(lines.iter().map(|l| format!("+{l}")));
+        body.extend(lines.iter().map(|line| format!("+{line}")));
     }
 
     if body.is_empty() {
@@ -72,22 +72,24 @@ fn patch_text(rel: &str, created: bool, hunks: &[Value], content: Option<&str>) 
 
 /// `path` relative to `base` the way `path.relative` gives it when `path` is inside; else `path` without its leading slashes.
 fn relative_or_stripped(base: &Path, path: &Path) -> String {
-    match path.strip_prefix(base) {
-        Ok(rel) => rel.to_string_lossy().into_owned(),
-        Err(_) => path.to_string_lossy().trim_start_matches('/').to_owned(),
-    }
+    path.strip_prefix(base).map_or_else(
+        |_| path.to_string_lossy().trim_start_matches('/').to_owned(),
+        |rel| rel.to_string_lossy().into_owned(),
+    )
 }
 
 /// The record for one finished edit call: id, absolute path and its unified diff.
 pub(crate) fn edit_record(root: &Path, ws: &str, input: &Value) -> Option<Value> {
-    let tool = str_field(input, "tool_name").filter(|t| TOOLS.contains(t))?;
-    let id = str_field(input, "tool_use_id").filter(|i| !i.is_empty())?;
-    let response = input.get("tool_response").filter(|r| r.is_object())?;
+    str_field(input, "tool_name").filter(|tool| TOOLS.contains(tool))?;
+    let id = str_field(input, "tool_use_id").filter(|index| !index.is_empty())?;
+    let response = input
+        .get("tool_response")
+        .filter(|response| response.is_object())?;
     let tool_input = input.get("tool_input").unwrap_or(&Value::Null);
     let path = str_field(response, "filePath")
-        .filter(|p| !p.is_empty())
-        .or_else(|| str_field(tool_input, "file_path").filter(|p| !p.is_empty()))
-        .filter(|p| p.starts_with('/'))?;
+        .filter(|path| !path.is_empty())
+        .or_else(|| str_field(tool_input, "file_path").filter(|path| !path.is_empty()))
+        .filter(|path| path.starts_with('/'))?;
     let rel = relative_or_stripped(&root.join(ws), Path::new(path));
     let hunks: &[Value] = response
         .get("structuredPatch")
@@ -104,25 +106,15 @@ pub(crate) fn edit_record(root: &Path, ws: &str, input: &Value) -> Option<Value>
     record.insert("id".into(), id.into());
     record.insert("path".into(), path.into());
     record.insert("patch".into(), diff.into());
-    let _ = tool;
 
     Some(Value::Object(record))
 }
 
 fn cut_to_newest_half(file: &Path) -> std::io::Result<()> {
     let text = fs::read_to_string(file)?;
-    let lines: Vec<&str> = text.split('\n').filter(|l| !l.is_empty()).collect();
+    let lines: Vec<&str> = text.split('\n').filter(|line| !line.is_empty()).collect();
     let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
-    let tmp = PathBuf::from(format!("{}.{}.tmp", file.display(), std::process::id()));
-    let mut out = OpenOptions::new()
-        .create(true)
-        .truncate(true)
-        .write(true)
-        .mode(0o600)
-        .open(&tmp)?;
-
-    out.write_all(format!("{kept}\n").as_bytes())?;
-    fs::rename(&tmp, file).inspect_err(|_| drop(fs::remove_file(&tmp)))
+    ob_fs::write_atomic_mode(file, format!("{kept}\n").as_bytes(), 0o600).map_err(Into::into)
 }
 
 /// Record the edit a finished `Edit`, `Write` or `MultiEdit` call made; nothing for any other call.
@@ -144,7 +136,7 @@ pub(crate) fn record(root: &Path, meta: &Path, ws: &str, input: &Value) -> std::
         .open(&file)?
         .write_all(format!("{record}\n").as_bytes())?;
 
-    if fs::metadata(&file).is_ok_and(|m| m.len() > MAX_BYTES) {
+    if fs::metadata(&file).is_ok_and(|modified_meta| modified_meta.len() > MAX_BYTES) {
         drop(cut_to_newest_half(&file));
     }
 

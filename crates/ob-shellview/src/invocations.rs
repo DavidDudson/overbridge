@@ -139,9 +139,9 @@ fn split_on(re: &Regex, text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut last = 0;
 
-    for m in re.find_iter(text) {
-        out.push(text.get(last..m.start()).unwrap_or_default().to_owned());
-        last = m.end();
+    for found in re.find_iter(text) {
+        out.push(text.get(last..found.start()).unwrap_or_default().to_owned());
+        last = found.end();
     }
 
     out.push(text.get(last..).unwrap_or_default().to_owned());
@@ -167,9 +167,9 @@ fn segments_of(cmd: &str) -> Vec<Vec<String>> {
         .map(|part| {
             trim(part)
                 .split(is_ws)
-                .filter(|w| !w.is_empty())
-                .map(|w| replace_with(&EDGE_QUOTE, w, true, |_| String::new()))
-                .filter(|w| !w.is_empty())
+                .filter(|word| !word.is_empty())
+                .map(|word| replace_with(&EDGE_QUOTE, word, true, |_| String::new()))
+                .filter(|word| !word.is_empty())
                 .collect::<Vec<_>>()
         })
         .filter(|words| !words.is_empty())
@@ -178,9 +178,9 @@ fn segments_of(cmd: &str) -> Vec<Vec<String>> {
 
 /// `words` without its leading `VAR=value` assignments and `env` wrapper: (the assignments, the rest).
 fn strip_env(words: &[String]) -> (Vec<String>, Vec<String>) {
-    let start = words.iter().position(|w| !is_assignment(w));
-    let lead = start.map_or_else(|| words.to_vec(), |s| span(words, 0, s));
-    let rest = start.map_or_else(Vec::new, |s| tail(words, s));
+    let start = words.iter().position(|word| !is_assignment(word));
+    let lead = start.map_or_else(|| words.to_vec(), |at| span(words, 0, at));
+    let rest = start.map_or_else(Vec::new, |at| tail(words, at));
 
     if basename(rest.first().map_or("", String::as_str)) != "env" {
         return (lead, rest);
@@ -198,12 +198,16 @@ fn first_positional(words: &[String], from: usize, value_flags: &[&str]) -> usiz
         .iter()
         .enumerate()
         .skip(from)
-        .find(|(i, w)| {
-            let previous = if *i > from { words.get(i - 1) } else { None };
+        .find(|(index, word)| {
+            let previous = if *index > from {
+                words.get(index.saturating_sub(1))
+            } else {
+                None
+            };
 
-            !w.starts_with('-') && !previous.is_some_and(|p| has(value_flags, p))
+            !word.starts_with('-') && !previous.is_some_and(|prog| has(value_flags, prog))
         })
-        .map_or(words.len(), |(i, _)| i)
+        .map_or(words.len(), |(index, _)| index)
 }
 
 /// The words a wrapper runs as its command, or `None` when `program` is no such wrapper: `direnv exec <dir> cmd`, `overbridge shell [repo] -- cmd`
@@ -224,31 +228,34 @@ fn wrapped_command(program: &str, rest: &[String]) -> Option<Vec<String>> {
             return None;
         }
 
-        let exec = rest.iter().position(|w| w == "exec").unwrap_or(0);
+        let exec = rest.iter().position(|word| word == "exec").unwrap_or(0);
 
-        return Some(tail(rest, first_positional(rest, exec + 1, &[]) + 1));
+        return Some(tail(
+            rest,
+            first_positional(rest, exec.saturating_add(1), &[]).saturating_add(1),
+        ));
     }
 
     let flag = rest
         .iter()
         .enumerate()
-        .find(|(i, w)| *i > 0 && has(&COMMAND_FLAGS, w))
-        .map(|(i, _)| i);
+        .find(|(index, word)| *index > 0 && has(&COMMAND_FLAGS, word))
+        .map(|(index, _)| index);
 
     if let Some(flag) = flag {
         // the value is a command line (`--run "nx build"`) or, for nix develop, the program's own words
-        return Some(match rest.get(flag + 1) {
+        return Some(match rest.get(flag.saturating_add(1)) {
             None => Vec::new(),
             Some(value) if program == "nix-shell" || value.chars().any(is_ws) => {
                 vec!["sh".to_owned(), "-c".to_owned(), value.clone()]
             }
-            Some(_) => tail(rest, flag + 1),
+            Some(_) => tail(rest, flag.saturating_add(1)),
         });
     }
 
     rest.iter()
-        .position(|w| w == "--")
-        .map(|dash| tail(rest, dash + 1))
+        .position(|word| word == "--")
+        .map(|dash| tail(rest, dash.saturating_add(1)))
 }
 
 /// `node ./node_modules/.bin/ng build`: the script's name (no directory, no `.js`) and the words after it.
@@ -271,7 +278,7 @@ fn interpreted_script(program: &str, rest: &[String]) -> Option<(String, Vec<Str
 
     Some((
         replace_with(&SCRIPT_EXT, basename(script), true, |_| String::new()),
-        tail(rest, at + 1),
+        tail(rest, at.saturating_add(1)),
     ))
 }
 
@@ -280,10 +287,10 @@ fn shell_script(rest: &[String]) -> Option<&str> {
     let flag = rest
         .iter()
         .enumerate()
-        .find(|(i, w)| *i > 0 && is_match(&SHELL_C_FLAG, w))
-        .map(|(i, _)| i)?;
+        .find(|(index, word)| *index > 0 && is_match(&SHELL_C_FLAG, word))
+        .map(|(index, _)| index)?;
 
-    rest.get(flag + 1).map(String::as_str)
+    rest.get(flag.saturating_add(1)).map(String::as_str)
 }
 
 /// Every command a shell command line runs, quote-aware and unwrapped as [`invocations`] does.
@@ -315,17 +322,20 @@ fn runner_of(argv: &[String], depth: usize) -> Option<String> {
     if has(&SHELLS, program) {
         return segments_of(shell_script(&rest)?)
             .iter()
-            .find_map(|words| runner_of(words, depth + 1));
+            .find_map(|words| runner_of(words, depth.saturating_add(1)));
     }
 
     if let Some(inner) = wrapped_command(program, &rest) {
-        return runner_of(&inner, depth + 1);
+        return runner_of(&inner, depth.saturating_add(1));
     }
 
     if let Some((flags, positionals)) = prefix(program) {
         return runner_of(
-            &tail(&rest, first_positional(&rest, 1, flags) + positionals),
-            depth + 1,
+            &tail(
+                &rest,
+                first_positional(&rest, 1, flags).saturating_add(positionals),
+            ),
+            depth.saturating_add(1),
         );
     }
 
@@ -342,8 +352,8 @@ fn runner_of(argv: &[String], depth: usize) -> Option<String> {
         .map(String::as_str);
 
     match (program, sub) {
-        ("bun", Some("x")) | ("npm", Some("exec")) => sub.map(|s| format!("{program} {s}")),
-        (p, Some("dlx")) if p != "bun" => Some(format!("{p} dlx")),
+        ("bun", Some("x")) | ("npm", Some("exec")) => sub.map(|at| format!("{program} {at}")),
+        (prog, Some("dlx")) if prog != "bun" => Some(format!("{prog} dlx")),
         _ => None,
     }
 }
@@ -353,7 +363,7 @@ fn runner_of(argv: &[String], depth: usize) -> Option<String> {
 pub fn invocations(argv: &[String], depth: usize) -> Vec<Invocation> {
     let (env, rest) = strip_env(argv);
     let program = basename(rest.first().map_or("", String::as_str));
-    let unwrap = |words: &[String]| invocations(&joined(&env, words), depth + 1);
+    let unwrap = |words: &[String]| invocations(&joined(&env, words), depth.saturating_add(1));
 
     if program.is_empty() || depth > MAX_UNWRAP_DEPTH {
         return Vec::new();
@@ -361,7 +371,10 @@ pub fn invocations(argv: &[String], depth: usize) -> Vec<Invocation> {
 
     if has(&SHELLS, program) {
         return shell_script(&rest).map_or_else(Vec::new, |script| {
-            segments_of(script).iter().flat_map(|w| unwrap(w)).collect()
+            segments_of(script)
+                .iter()
+                .flat_map(|word| unwrap(word))
+                .collect()
         });
     }
 
@@ -372,7 +385,7 @@ pub fn invocations(argv: &[String], depth: usize) -> Vec<Invocation> {
     if let Some((flags, positionals)) = prefix(program) {
         return unwrap(&tail(
             &rest,
-            first_positional(&rest, 1, flags) + positionals,
+            first_positional(&rest, 1, flags).saturating_add(positionals),
         ));
     }
 
@@ -416,24 +429,33 @@ fn package_manager_calls(
     };
 
     if has(&EXEC_SUBCOMMANDS, sub) {
-        return unwrap(&tail(rest, first_positional(rest, at + 1, &PM_VALUE_FLAGS)));
+        return unwrap(&tail(
+            rest,
+            first_positional(rest, at.saturating_add(1), &PM_VALUE_FLAGS),
+        ));
     }
 
     // `yarn workspace <name> <script>` runs the script in one package
     if program == "yarn" && sub == "workspace" {
-        return unwrap(&joined(&[program.to_owned()], &tail(rest, at + 2)));
+        return unwrap(&joined(
+            &[program.to_owned()],
+            &tail(rest, at.saturating_add(2)),
+        ));
     }
 
     if sub == "run" || sub == "run-script" {
-        let name_at = first_positional(rest, at + 1, &PM_VALUE_FLAGS);
+        let name_at = first_positional(rest, at.saturating_add(1), &PM_VALUE_FLAGS);
 
         return rest.get(name_at).map_or_else(Vec::new, |name| {
             vec![package_call(
                 env,
                 name,
-                tail(rest, name_at + 1),
+                tail(rest, name_at.saturating_add(1)),
                 program,
-                joined(&span(rest, 1, at), &span(rest, at + 1, name_at)),
+                joined(
+                    &span(rest, 1, at),
+                    &span(rest, at.saturating_add(1), name_at),
+                ),
             )]
         });
     }
@@ -443,7 +465,7 @@ fn package_manager_calls(
         return vec![Invocation {
             env: env.to_vec(),
             program: "bun test".to_owned(),
-            args: tail(rest, at + 1),
+            args: tail(rest, at.saturating_add(1)),
             ..Invocation::default()
         }];
     }
@@ -451,7 +473,7 @@ fn package_manager_calls(
     vec![package_call(
         env,
         sub,
-        tail(rest, at + 1),
+        tail(rest, at.saturating_add(1)),
         program,
         span(rest, 1, at),
     )]
@@ -490,14 +512,14 @@ mod tests {
     fn runs(cmd: &str) -> Vec<(String, Vec<String>)> {
         command_invocations(cmd)
             .into_iter()
-            .map(|i| (i.program, i.args))
+            .map(|index| (index.program, index.args))
             .collect()
     }
 
     fn call(program: &str, args: &[&str]) -> (String, Vec<String>) {
         (
             program.to_owned(),
-            args.iter().map(|a| (*a).to_owned()).collect(),
+            args.iter().map(|arg| (*arg).to_owned()).collect(),
         )
     }
 
@@ -518,7 +540,7 @@ mod tests {
     #[case::bun_test("bun test a.ts", &[("bun test", &["a.ts"][..])])]
     #[case::substitution("echo $(nx test)", &[("echo", &[][..]), ("nx", &["test"][..])])]
     fn unwraps(#[case] cmd: &str, #[case] want: &[(&str, &[&str])]) {
-        let want: Vec<_> = want.iter().map(|(p, a)| call(p, a)).collect();
+        let want: Vec<_> = want.iter().map(|(prog, arg)| call(prog, arg)).collect();
 
         assert_eq!(runs(cmd), want);
     }

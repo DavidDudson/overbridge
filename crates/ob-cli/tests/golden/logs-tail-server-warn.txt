@@ -1,0 +1,6 @@
+{"ts":"2026-01-01T00:00:02.000Z","level":"warn","component":"server","pid":1,"session":"s","build":"t","msg":"slow pass"}
+{"ts":"2026-01-01T00:00:03.000Z","level":"error","component":"server","pid":1,"session":"s","build":"t","msg":"pass failed"}
+plain line with no level
+{"ts":"2026-01-02T00:00:01.000Z","level":"trace","component":"server","pid":1,"session":"s","build":"t","msg":"unknown level"}
+{"level":"","msg":"first","x":{"level":"error"}}
+{"ts":"2026-01-02T00:00:02.000Z","level":"error","component":"server","pid":1,"session":"s","build":"t","msg":"crash"}

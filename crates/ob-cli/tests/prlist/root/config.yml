@@ -1,0 +1,4 @@
+version: 1
+github-orgs: [Acme]
+watch:
+  conditional-poll: false

@@ -1,43 +1,38 @@
 //! Queue wait overhead for a start on an empty queue: write the ticket, pass the gate, start. 200 runs, p50 and p95 in
 //! milliseconds; the acceptance is under 5 ms. `cargo run --release -p ob-check --example queue_bench`.
-#![allow(
-    clippy::print_stdout,
-    clippy::expect_used,
-    reason = "a benchmark prints its numbers and panics on a bad fixture"
-)]
 
+use std::error::Error;
+use std::io::Write as _;
 use std::time::Instant;
 
 use ob_check::queue::{
-    Clock, Env, SystemClock, SystemHost, WaitConfig, leave, wait_for_start, write_ticket,
+    Clock as _, Env, SystemClock, SystemHost, WaitConfig, leave, wait_for_start, write_ticket,
 };
-use ob_checkq::gate::GateSettings;
-use ob_checkq::ticket::{Ticket, ticket_name};
+use ob_checkq::gate;
+use ob_checkq::ticket::{Ticket, file_name};
 
 const RUNS: usize = 200;
 const ACCEPTANCE_MS: f64 = 5.0;
 
-fn quantile(sorted: &[f64], q: f64) -> f64 {
+/// The sample at fraction `num`/`den` of the sorted run, as a nearest-rank pick.
+fn quantile(sorted: &[f64], num: usize, den: usize) -> f64 {
     let last = sorted.len().saturating_sub(1);
-    // the index is a rounded fraction of a small length, so the casts cannot lose anything
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss,
-        reason = "index into 200 samples"
-    )]
-    let at = (last as f64 * q).round() as usize;
+    let at = last
+        .saturating_mul(num)
+        .saturating_add(den.div_euclid(2))
+        .checked_div(den)
+        .unwrap_or(0);
 
     sorted.get(at).copied().unwrap_or_default()
 }
 
-fn main() {
-    let dir = tempfile::tempdir().expect("tempdir");
+fn main() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
     let queue = dir.path().join("check-queue");
-    std::fs::create_dir_all(&queue).expect("queue dir");
+    std::fs::create_dir_all(&queue)?;
 
     // limits no machine reaches, so the gate measures its own cost and not this host's load
-    let settings = GateSettings {
+    let settings = gate::Settings {
         max_load_percent: 1.0e9,
         max_cpu_percent: 100.0,
         max_parallel: None,
@@ -72,11 +67,11 @@ fn main() {
             dir: &queue,
             settings: &settings,
             wait_seconds: 60,
-            deadline_ms: clock.now_ms() + 60_000,
+            deadline_ms: clock.now_ms().saturating_add(60_000),
             redact: str::to_owned,
         };
 
-        write_ticket(&queue.join(ticket_name(&ticket)), &ticket).expect("write ticket");
+        write_ticket(&queue.join(file_name(&ticket)), &ticket)?;
         let outcome = wait_for_start(&ticket, &cfg, &env, &mut |_| {}, &mut |_, _| {});
         samples.push(started.elapsed().as_secs_f64() * 1000.0);
         leave(&queue, &ticket);
@@ -84,15 +79,17 @@ fn main() {
     }
 
     samples.sort_by(f64::total_cmp);
-    let (p50, p95) = (quantile(&samples, 0.5), quantile(&samples, 0.95));
+    let (p50, p95) = (quantile(&samples, 1, 2), quantile(&samples, 19, 20));
     let verdict = if p95 < ACCEPTANCE_MS { "ok" } else { "over" };
 
-    println!(
+    writeln!(
+        std::io::stdout().lock(),
         "empty-queue start, {RUNS} runs: p50 {p50:.3} ms, p95 {p95:.3} ms ({verdict}, limit {ACCEPTANCE_MS} ms)"
-    );
+    )?;
 
-    assert!(
-        verdict == "ok",
-        "queue wait p95 {p95:.3} ms is over {ACCEPTANCE_MS} ms"
-    );
+    if verdict == "ok" {
+        Ok(())
+    } else {
+        Err(format!("queue wait p95 {p95:.3} ms is over {ACCEPTANCE_MS} ms").into())
+    }
 }

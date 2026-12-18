@@ -41,7 +41,7 @@ pub fn search_query(orgs: &[String]) -> String {
         "is:open".to_owned(),
         "author:@me".to_owned(),
     ];
-    parts.extend(orgs.iter().map(|o| format!("user:{o}")));
+    parts.extend(orgs.iter().map(|org| format!("user:{org}")));
     parts.push("sort:updated-desc".to_owned());
     parts.join(" ")
 }
@@ -49,7 +49,7 @@ pub fn search_query(orgs: &[String]) -> String {
 /// The search string of the reviews list for one owner (none: every owner).
 #[must_use]
 pub fn review_search_string(login: &str, org: Option<&str>) -> String {
-    let org = org.map_or_else(String::new, |o| format!(" org:{o}"));
+    let org = org.map_or_else(String::new, |owner| format!(" org:{owner}"));
     format!("is:pr is:open archived:false review-requested:{login}{org} sort:updated-desc")
 }
 
@@ -72,11 +72,11 @@ pub fn parse_probe(reply: &Value) -> Result<Probe, String> {
     };
     let mut lines: Vec<String> = nodes
         .iter()
-        .filter(|n| n.is_object())
-        .filter_map(|n| {
-            let url = n.get("url").and_then(Value::as_str)?;
-            let updated = n.get("updatedAt").and_then(Value::as_str).unwrap_or("");
-            let rollup = n
+        .filter(|node| node.is_object())
+        .filter_map(|node| {
+            let url = node.get("url").and_then(Value::as_str)?;
+            let updated = node.get("updatedAt").and_then(Value::as_str).unwrap_or("");
+            let rollup = node
                 .pointer("/commits/nodes/0/commit/statusCheckRollup/state")
                 .and_then(Value::as_str)
                 .unwrap_or("");
@@ -95,7 +95,7 @@ pub fn parse_probe(reply: &Value) -> Result<Probe, String> {
 pub fn combined_signature(probes: &[Probe]) -> String {
     probes
         .iter()
-        .map(|p| p.signature.as_str())
+        .map(|parsed| parsed.signature.as_str())
         .collect::<Vec<_>>()
         .join("\n--\n")
 }
@@ -104,10 +104,14 @@ pub fn combined_signature(probes: &[Probe]) -> String {
 ///
 /// # Errors
 /// The text of the failure: GitHub's, or the gate's pause.
-pub async fn read_probe<G: GraphQl>(gql: &G, q: &str, forced: bool) -> Result<Probe, String> {
+pub async fn read_probe<Gql: GraphQl>(
+    gql: &Gql,
+    query: &str,
+    forced: bool,
+) -> Result<Probe, String> {
     let reply = gql
-        .query(PROBE_QUERY, &json!({ "q": q }), forced)
+        .query(PROBE_QUERY, &json!({ "q": query }), forced)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|err| err.to_string())?;
     parse_probe(&reply)
 }

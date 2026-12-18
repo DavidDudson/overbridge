@@ -7,8 +7,8 @@ import { type BoardSource, mergeReads, type SourceRead, sourceKey, WORKLIST_REFR
  * plan and the write are the pane's own code, so `worklist.json` is what a child process would have written.
  */
 
-export const BOARD_TTL_MS = WORKLIST_REFRESH_MS;
-export const BOARD_STALE_MS = 10 * 60_000;
+const BOARD_TTL_MS = WORKLIST_REFRESH_MS;
+const BOARD_STALE_MS = 10 * 60_000;
 
 export interface WorklistDeps {
   plan: () => Promise<{ sources: BoardSource[]; notes: string[] }>;

@@ -426,6 +426,52 @@
         "openProposals": 0
       },
       "verdict": "remove"
+    },
+    {
+      "name": "an agent building something keeps a merged clean workspace",
+      "input": {
+        "ws": "w1",
+        "workspace": {
+          "created": "now",
+          "repos": {
+            "app": {
+              "branch": "feat/1",
+              "pr": 1
+            }
+          }
+        },
+        "merged": true,
+        "clean": true,
+        "now": 1797330615000,
+        "openProposals": 0,
+        "agent": {
+          "working": true
+        }
+      },
+      "verdict": "keep"
+    },
+    {
+      "name": "an agent only watching or tidying up does not",
+      "input": {
+        "ws": "w1",
+        "workspace": {
+          "created": "now",
+          "repos": {
+            "app": {
+              "branch": "feat/1",
+              "pr": 1
+            }
+          }
+        },
+        "merged": true,
+        "clean": true,
+        "now": 1797330615000,
+        "openProposals": 0,
+        "agent": {
+          "working": false
+        }
+      },
+      "verdict": "remove"
     }
   ],
   "claims": [

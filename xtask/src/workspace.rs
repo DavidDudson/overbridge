@@ -7,14 +7,14 @@ use std::process::Command;
 
 use serde::Deserialize;
 
-use crate::config::{ArchConfig, ExpectBudget};
+use crate::config::{Arch, ExpectBudget};
 use crate::rules::layers::CrateInfo;
-use crate::rules::ratchet::Counted;
+use crate::rules::ratchet::{self, Counted};
 use crate::rules::{
-    budget, constructors, files, layers, manifest, modules, primitives, shape, visibility,
+    budget, constructors, errors, files, layers, manifest, modules, primitives, shape, visibility,
 };
-use crate::source::SourceFile;
-use crate::{Violation, XtaskError};
+use crate::source;
+use crate::{Failure, Violation};
 
 #[derive(Deserialize)]
 struct Metadata {
@@ -36,28 +36,35 @@ struct Dependency {
 }
 
 /// Reads the workspace crates and their workspace-internal dependencies from `cargo metadata --no-deps`.
-pub fn parse_metadata(json: &str, root: &Path) -> Result<Vec<CrateInfo>, XtaskError> {
+///
+/// # Errors
+/// Returns an error when `json` is not valid `cargo metadata` output.
+pub fn parse_metadata(json: &str, root: &Path) -> Result<Vec<CrateInfo>, Failure> {
     let metadata: Metadata = serde_json::from_str(json)?;
-    let names: Vec<&str> = metadata.packages.iter().map(|p| p.name.as_str()).collect();
+    let names: Vec<&str> = metadata
+        .packages
+        .iter()
+        .map(|package| package.name.as_str())
+        .collect();
     let mut crates: Vec<CrateInfo> = metadata
         .packages
         .iter()
-        .map(|p| CrateInfo {
-            name: p.name.clone(),
-            manifest: relative(root, Path::new(&p.manifest_path)),
-            deps: p
+        .map(|package| CrateInfo {
+            name: package.name.clone(),
+            manifest: relative(root, Path::new(&package.manifest_path)),
+            deps: package
                 .dependencies
                 .iter()
-                .filter(|d| {
-                    d.path.is_some()
-                        && d.kind.as_deref() != Some("dev")
-                        && names.contains(&d.name.as_str())
+                .filter(|dep| {
+                    dep.path.is_some()
+                        && dep.kind.as_deref() != Some("dev")
+                        && names.contains(&dep.name.as_str())
                 })
-                .map(|d| d.name.clone())
+                .map(|dep| dep.name.clone())
                 .collect(),
         })
         .collect();
-    crates.sort_by(|a, b| a.name.cmp(&b.name));
+    crates.sort_by(|left, right| left.name.cmp(&right.name));
     for krate in &mut crates {
         krate.deps.sort();
         krate.deps.dedup();
@@ -72,8 +79,8 @@ fn relative(root: &Path, path: &Path) -> String {
         .to_string()
 }
 
-fn read(path: &Path) -> Result<String, XtaskError> {
-    fs::read_to_string(path).map_err(|source| XtaskError::Io {
+fn read(path: &Path) -> Result<String, Failure> {
+    fs::read_to_string(path).map_err(|source| Failure::Io {
         path: path.display().to_string(),
         source,
     })
@@ -83,15 +90,15 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
-    let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    let mut paths: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
     paths.sort();
     for path in paths {
         if path.is_dir() {
-            if path.file_name().is_some_and(|n| n == "fixtures") {
+            if path.file_name().is_some_and(|name| name == "fixtures") {
                 continue;
             }
             rust_files(&path, out);
-        } else if path.extension().is_some_and(|x| x == "rs") {
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
             out.push(path);
         }
     }
@@ -101,12 +108,12 @@ fn parse_all(
     root: &Path,
     dir: &Path,
     found: &mut Vec<Violation>,
-) -> Result<Vec<SourceFile>, XtaskError> {
+) -> Result<Vec<source::File>, Failure> {
     let mut paths = Vec::new();
     rust_files(dir, &mut paths);
     let mut files = Vec::new();
     for path in paths {
-        match SourceFile::parse(&relative(root, &path), &read(&path)?) {
+        match source::File::parse(&relative(root, &path), &read(&path)?) {
             Ok(file) => files.push(file),
             Err(violation) => found.push(violation),
         }
@@ -114,37 +121,37 @@ fn parse_all(
     Ok(files)
 }
 
-fn metadata_json(root: &Path) -> Result<String, XtaskError> {
+fn metadata_json(root: &Path) -> Result<String, Failure> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let output = Command::new(cargo)
         .args(["metadata", "--no-deps", "--format-version", "1", "--locked"])
         .current_dir(root)
         .output()
-        .map_err(|e| XtaskError::Metadata(e.to_string()))?;
+        .map_err(|err| Failure::Metadata(err.to_string()))?;
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     } else {
-        Err(XtaskError::Metadata(
+        Err(Failure::Metadata(
             String::from_utf8_lossy(&output.stderr).trim().to_owned(),
         ))
     }
 }
 
 struct Scanned {
-    config: ArchConfig,
+    config: Arch,
     budgets: ExpectBudget,
     template: String,
     crates: Vec<CrateInfo>,
     manifests: BTreeMap<String, String>,
     dirs: BTreeMap<String, PathBuf>,
-    src: BTreeMap<String, Vec<SourceFile>>,
+    src: BTreeMap<String, Vec<source::File>>,
     lines: Vec<(String, usize)>,
     escapes: BTreeMap<String, usize>,
     found: Vec<Violation>,
 }
 
-fn scan(root: &Path) -> Result<Scanned, XtaskError> {
-    let config = ArchConfig::parse("arch/arch.toml", &read(&root.join("arch/arch.toml"))?)?;
+fn scan(root: &Path) -> Result<Scanned, Failure> {
+    let config = Arch::parse("arch/arch.toml", &read(&root.join("arch/arch.toml"))?)?;
     let budgets = ExpectBudget::parse(
         "arch/expect-budget.toml",
         &read(&root.join("arch/expect-budget.toml"))?,
@@ -179,15 +186,20 @@ fn scan(root: &Path) -> Result<Scanned, XtaskError> {
 
         let src = parse_all(root, &dir.join("src"), &mut scanned.found)?;
         let mut escapes: usize = src.iter().map(budget::count).sum();
-        scanned
-            .lines
-            .extend(src.iter().map(|f| (f.path.clone(), f.line_count())));
+        scanned.lines.extend(
+            src.iter()
+                .map(|file| (file.path().to_owned(), file.line_count())),
+        );
         for extra in ["tests", "examples", "benches"] {
             let more = parse_all(root, &dir.join(extra), &mut scanned.found)?;
-            escapes += more.iter().map(budget::count).sum::<usize>();
-            scanned
-                .lines
-                .extend(more.iter().map(|f| (f.path.clone(), f.line_count())));
+            escapes = more
+                .iter()
+                .map(budget::count)
+                .fold(escapes, usize::saturating_add);
+            scanned.lines.extend(
+                more.iter()
+                    .map(|file| (file.path().to_owned(), file.line_count())),
+            );
         }
         scanned.escapes.insert(krate.name.clone(), escapes);
         scanned.src.insert(krate.name.clone(), src);
@@ -201,7 +213,7 @@ fn src_dir(root: &Path, scanned: &Scanned, krate: &str) -> String {
     scanned
         .dirs
         .get(krate)
-        .map_or_else(String::new, |d| relative(root, &d.join("src")))
+        .map_or_else(String::new, |dir| relative(root, &dir.join("src")))
 }
 
 fn cycle_groups(root: &Path, scanned: &Scanned, krate: &str) -> Vec<Vec<String>> {
@@ -209,17 +221,60 @@ fn cycle_groups(root: &Path, scanned: &Scanned, krate: &str) -> Vec<Vec<String>>
     modules::cycles(&modules::graph(&src_dir(root, scanned, krate), files))
 }
 
+/// The sites of every error-shape family in one crate's non-test files, in `errors::FAMILIES` order.
+fn error_sites_of(src: &[source::File]) -> Vec<Vec<Violation>> {
+    let test_only = errors::test_only_modules(src);
+    errors::FAMILIES
+        .iter()
+        .map(|family| {
+            src.iter()
+                .filter(|func| !errors::is_test_file(func.path(), &test_only))
+                .flat_map(family.check)
+                .collect()
+        })
+        .collect()
+}
+
+/// Each error-shape family's per-crate site counts against its ceilings in `arch/arch.toml`.
+fn error_ceilings(sites: &[Vec<(&CrateInfo, Vec<Violation>)>], config: &Arch) -> Vec<Violation> {
+    let mut found = Vec::new();
+    for (family, per_crate) in errors::FAMILIES.iter().zip(sites) {
+        let counts: Vec<Counted<'_>> = per_crate
+            .iter()
+            .map(|(krate, found_here)| Counted {
+                krate: &krate.name,
+                manifest: &krate.manifest,
+                actual: found_here.len(),
+                detail: errors::detail(found_here),
+            })
+            .collect();
+        found.extend(ratchet::check(
+            (family.rule, family.stale),
+            family.what,
+            family.table,
+            &counts,
+            (family.ceilings)(config),
+        ));
+    }
+    found
+}
+
 /// Runs every rule over the workspace at `root`; the result is sorted by path and line.
-pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
+///
+/// # Errors
+/// Returns an error when the workspace cannot be scanned: `cargo metadata`, the config or a source file cannot be read or parsed.
+pub fn run_arch(root: &Path) -> Result<Vec<Violation>, Failure> {
     let mut scanned = scan(root)?;
     let mut found = std::mem::take(&mut scanned.found);
     let mut cycle_counts = Vec::new();
     let mut surfaces = Vec::new();
     let mut sizes = BTreeMap::new();
+    let mut error_sites: Vec<Vec<(&CrateInfo, Vec<Violation>)>> =
+        errors::FAMILIES.iter().map(|_| Vec::new()).collect();
     let groups: Vec<Vec<Vec<String>>> = scanned
         .crates
         .iter()
-        .map(|k| cycle_groups(root, &scanned, &k.name))
+        .map(|other| cycle_groups(root, &scanned, &other.name))
         .collect();
     for (krate, groups) in scanned.crates.iter().zip(&groups) {
         let empty = Vec::new();
@@ -230,6 +285,9 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
             scanned.escapes.get(&krate.name).copied().unwrap_or(0),
             &scanned.budgets,
         ));
+        for (slot, sites) in error_sites.iter_mut().zip(error_sites_of(src)) {
+            slot.push((krate, sites));
+        }
         found.extend(shape::deref_newtype(src));
         for file in src {
             found.extend(shape::trait_size(
@@ -243,14 +301,14 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
         let surface: Vec<_> = src.iter().map(visibility::surface).collect();
         surfaces.push((
             krate,
-            surface.iter().map(|s| s.items.len()).sum::<usize>(),
-            surface.iter().map(|s| s.modules).sum::<usize>(),
+            surface.iter().map(|entry| entry.items.len()).sum::<usize>(),
+            surface.iter().map(|entry| entry.modules).sum::<usize>(),
         ));
         if scanned.config.core.crates.contains(&krate.name) {
-            let clippy = scanned
-                .dirs
-                .get(&krate.name)
-                .map_or_else(|| PathBuf::from("clippy.toml"), |d| d.join("clippy.toml"));
+            let clippy = scanned.dirs.get(&krate.name).map_or_else(
+                || PathBuf::from("clippy.toml"),
+                |dir| dir.join("clippy.toml"),
+            );
             let actual = fs::read_to_string(&clippy).ok();
             found.extend(manifest::core_clippy(
                 &relative(root, &clippy),
@@ -258,10 +316,14 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
                 actual.as_deref(),
             ));
             found.extend(constructors::check(src));
+            let raw_ok = scanned.config.core.raw_ok.contains(&krate.name);
             for file in src {
-                if !scanned.config.core.raw_ok.contains(&krate.name) {
-                    found.extend(primitives::check(file));
-                }
+                found.extend(
+                    (!raw_ok)
+                        .then(|| primitives::check(file))
+                        .into_iter()
+                        .flatten(),
+                );
                 found.extend(shape::mut_self(file));
                 found.extend(shape::dyn_in_core(file));
             }
@@ -272,23 +334,24 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
         &scanned.config.trait_size,
     ));
     found.extend(modules::check(&cycle_counts, &scanned.config.module_cycles));
+    found.extend(error_ceilings(&error_sites, &scanned.config));
     let counted = |pick: fn(&(&CrateInfo, usize, usize)) -> usize| -> Vec<Counted<'_>> {
         surfaces
             .iter()
-            .map(|s| Counted {
-                krate: &s.0.name,
-                manifest: &s.0.manifest,
-                actual: pick(s),
+            .map(|entry| Counted {
+                krate: &entry.0.name,
+                manifest: &entry.0.manifest,
+                actual: pick(entry),
                 detail: String::new(),
             })
             .collect()
     };
     found.extend(visibility::check_items(
-        &counted(|s| s.1),
+        &counted(|entry| entry.1),
         &scanned.config.pub_budget,
     ));
     found.extend(visibility::check_mods(
-        &counted(|s| s.2),
+        &counted(|entry| entry.2),
         &scanned.config.pub_mod,
     ));
     found.extend(files::check(&scanned.lines, &scanned.config.file_lines));
@@ -304,7 +367,10 @@ pub fn run_arch(root: &Path) -> Result<Vec<Violation>, XtaskError> {
 
 /// The numbers behind the ceilings, for `cargo xtask arch --report`: every cycle group, the `pub` items no
 /// other crate names, and the files over 600 lines. Informational; nothing here fails the build.
-pub fn report(root: &Path) -> Result<Vec<String>, XtaskError> {
+///
+/// # Errors
+/// Returns an error when the workspace cannot be scanned: `cargo metadata`, the config or a source file cannot be read or parsed.
+pub fn report(root: &Path) -> Result<Vec<String>, Failure> {
     let scanned = scan(root)?;
     let mut idents: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
     for (name, files) in &scanned.src {
@@ -322,13 +388,13 @@ pub fn report(root: &Path) -> Result<Vec<String>, XtaskError> {
     for krate in &scanned.crates {
         let names: Vec<String> = scanned.src.get(&krate.name).map_or_else(Vec::new, |fs| {
             fs.iter()
-                .flat_map(|f| visibility::surface(f).items)
+                .flat_map(|source| visibility::surface(source).items)
                 .collect()
         });
         let elsewhere: BTreeSet<String> = idents
             .iter()
-            .filter(|(n, _)| **n != krate.name)
-            .flat_map(|(_, s)| s.iter().cloned())
+            .filter(|(crate_name, _)| **crate_name != krate.name)
+            .flat_map(|(_, rows)| rows.iter().cloned())
             .collect();
         out.push(format!(
             "pub {}: {} items, {} not named by another crate",

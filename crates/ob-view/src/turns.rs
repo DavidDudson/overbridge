@@ -18,24 +18,24 @@ pub struct RingTurnIn {
 
 /// The inputs of `GET /view/turns/<ws>`: the workspace's turn ring, oldest first.
 #[derive(Debug, Clone, Deserialize)]
-pub struct TurnsInput {
+pub struct Input {
     pub ws: String,
     pub ring: Vec<RingTurnIn>,
 }
 
 /// The turns of `ws`; a turn with no recorded files lists none.
 #[must_use]
-pub fn turns(input: TurnsInput) -> Turns {
+pub fn turns(input: Input) -> Turns {
     Turns {
         ws: input.ws,
         turns: input
             .ring
             .into_iter()
-            .map(|t| Turn {
-                at: t.at,
-                ended_at: t.ended_at,
-                prompt: t.prompt,
-                files: t.files.unwrap_or_default(),
+            .map(|item| Turn {
+                at: item.at,
+                ended_at: item.ended_at,
+                prompt: item.prompt,
+                files: item.files.unwrap_or_default(),
             })
             .collect(),
     }

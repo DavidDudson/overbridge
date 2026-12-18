@@ -1,10 +1,12 @@
-//! The orchestration tab's guard: port of `src/guard-orchestrator.ts`. The orchestrator coordinates (reads, status, starting workspaces), so
+//! The orchestration tab's guard: port of `src/guard-orchestrator.ts`.
+//!
+//! The orchestrator coordinates (reads, status, starting workspaces), so
 //! everything outside an allow list is blocked and the guard fails closed: an unknown tool, command or shell construct is refused.
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use ob_proto::hook::HookInput;
+use ob_proto::hook;
 use ob_shellview::command_invocations;
 use ob_shellview::js::re;
 use regress::Regex;
@@ -145,10 +147,11 @@ fn gh_read(group: &str) -> Option<&'static [&'static str]> {
 /// `overbridge` subcommands the orchestrator may run, with the actions allowed (empty: all).
 fn overbridge_allowed(sub: &str) -> Option<&'static [&'static str]> {
     let actions: &'static [&'static str] = match sub {
-        "status" | "ahead" | "whoami" | "gh" | "pr-checks" | "next" | "start" | "rm" | "icebox"
-        | "block" | "thaw" | "relaunch" | "model" | "send" | "tab" | "go" | "cleanup"
-        | "release" | "up" | "layout" | "sync" | "diff" | "history" | "help" | "--help" | "-h"
-        | "version" | "--version" | "ext" => &[],
+        "status" | "ahead" | "whoami" | "gh" | "next" | "start" | "rm" | "icebox" | "block"
+        | "thaw" | "relaunch" | "model" | "send" | "tab" | "go" | "cleanup" | "release" | "up"
+        | "layout" | "diff" | "history" | "help" | "--help" | "-h" | "version" | "--version"
+        | "ext" => &[],
+        "pr" => &["checks"],
         "logs" => &["ls", "tail", "path"],
         "repo" => &["ls", "add"],
         "item" => &["view", "from-branch", "branch", "assigned"],
@@ -163,9 +166,9 @@ fn overbridge_allowed(sub: &str) -> Option<&'static [&'static str]> {
 }
 
 /// JavaScript's `\s`: the characters `/\s/.test` accepts.
-fn js_space(c: char) -> bool {
+fn js_space(ch: char) -> bool {
     matches!(
-        c,
+        ch,
         '\t' | '\n'
             | '\u{b}'
             | '\u{c}'
@@ -179,7 +182,7 @@ fn js_space(c: char) -> bool {
             | '\u{205f}'
             | '\u{3000}'
             | '\u{feff}'
-    ) || ('\u{2000}'..='\u{200a}').contains(&c)
+    ) || ('\u{2000}'..='\u{200a}').contains(&ch)
 }
 
 fn end_word(words: &mut Vec<String>, word: &mut String, in_word: &mut bool) {
@@ -206,227 +209,249 @@ fn end_segment(
     words.clear();
 }
 
-/// `splitCommand`: simple commands as word lists, or the reason the command cannot be shown safely.
-pub fn split_command(cmd: &str) -> Result<Vec<Vec<String>>, String> {
-    let chars: Vec<char> = cmd.chars().collect();
-    let mut segments: Vec<Vec<String>> = Vec::new();
-    let mut words: Vec<String> = Vec::new();
-    let mut word = String::new();
-    let mut in_word = false;
-    let mut quote: Option<char> = None;
-    let mut i = 0;
+/// Why a scan stopped: the guard message for a construct it cannot show safely.
+pub(crate) struct Refused(String);
 
-    while i < chars.len() {
-        let Some(&c) = chars.get(i) else { break };
-        let next = chars.get(i + 1).copied();
+/// The state of a `split_command` scan: the finished segments, the word being read and any open quote.
+#[derive(Default)]
+struct Scan {
+    segments: Vec<Vec<String>>,
+    words: Vec<String>,
+    word: String,
+    in_word: bool,
+    quote: Option<char>,
+}
 
-        if quote == Some('\'') {
-            if c == '\'' {
-                quote = None;
+impl Scan {
+    fn end_word(&mut self) {
+        end_word(&mut self.words, &mut self.word, &mut self.in_word);
+    }
+
+    fn end_segment(&mut self) {
+        end_segment(
+            &mut self.segments,
+            &mut self.words,
+            &mut self.word,
+            &mut self.in_word,
+        );
+    }
+
+    /// Reads the character at `idx`; the index of the next one to read.
+    fn step(&mut self, chars: &[char], idx: usize, ch: char) -> Result<usize, Refused> {
+        let next = chars.get(idx.saturating_add(1)).copied();
+
+        if self.quote == Some('\'') {
+            if ch == '\'' {
+                self.quote = None;
             } else {
-                word.push(c);
+                self.word.push(ch);
             }
 
-            i += 1;
-
-            continue;
+            return Ok(idx.saturating_add(1));
         }
 
-        if c == '`' || (c == '$' && next == Some('(')) {
-            return Err(blocked("command substitution"));
+        if ch == '`' || (ch == '$' && next == Some('(')) {
+            return Err(Refused(blocked("command substitution")));
         }
 
-        if quote == Some('"') {
-            if c == '"' {
-                quote = None;
-            } else if c == '\\' && next.is_some() {
-                i += 1;
-                word.extend(chars.get(i));
-            } else {
-                word.push(c);
-            }
-
-            i += 1;
-
-            continue;
-        }
-
-        if c == '\'' || c == '"' {
-            quote = Some(c);
-            in_word = true;
-        } else if c == '\\' && next.is_some() {
-            i += 1;
-            word.extend(chars.get(i));
-            in_word = true;
-        } else if (c == '<' || c == '>') && next == Some('(') {
-            return Err(blocked("process substitution"));
-        } else if c == '<' {
-            if next == Some('>') {
-                return Err(blocked("redirection"));
-            }
-
-            end_word(&mut words, &mut word, &mut in_word);
-        } else if c == '>' {
-            let rest: String = chars.get(i..).unwrap_or_default().iter().collect();
-            let Some(safe) = SAFE_REDIRECT.find(&rest) else {
-                return Err(blocked("redirection to a file"));
-            };
-
-            // the `2` of `2>&1` names a descriptor, not an argument
-            if in_word && word.len() == 1 && word.chars().all(|d| d.is_ascii_digit()) {
-                word.clear();
-                in_word = false;
-            }
-
-            end_word(&mut words, &mut word, &mut in_word);
-            i += rest
-                .get(..safe.end())
-                .map_or(1, |t| t.chars().count())
-                .saturating_sub(1);
-        } else if matches!(c, ';' | '|' | '&' | '\n') {
-            end_segment(&mut segments, &mut words, &mut word, &mut in_word);
-
-            if (c == '|' || c == '&') && next == Some(c) {
-                i += 1;
-            }
-        } else if js_space(c) {
-            end_word(&mut words, &mut word, &mut in_word);
+        let last = if self.quote == Some('"') {
+            self.double_quoted(chars, idx, ch)
         } else {
-            word.push(c);
-            in_word = true;
+            self.unquoted(chars, idx, ch)?
+        };
+
+        Ok(last.saturating_add(1))
+    }
+
+    /// A character inside double quotes; the index of the last character it took.
+    fn double_quoted(&mut self, chars: &[char], idx: usize, ch: char) -> usize {
+        if ch == '"' {
+            self.quote = None;
+        } else if ch == '\\' && chars.get(idx.saturating_add(1)).is_some() {
+            self.word.extend(chars.get(idx.saturating_add(1)));
+
+            return idx.saturating_add(1);
+        } else {
+            self.word.push(ch);
         }
 
-        i += 1;
+        idx
     }
 
-    if quote.is_some() {
-        return Err(blocked("an unterminated quote"));
+    /// A character outside any quote; the index of the last character it took.
+    fn unquoted(&mut self, chars: &[char], idx: usize, ch: char) -> Result<usize, Refused> {
+        let next = chars.get(idx.saturating_add(1)).copied();
+
+        match ch {
+            '\'' | '"' => {
+                self.quote = Some(ch);
+                self.in_word = true;
+            }
+            '\\' if next.is_some() => {
+                self.word.extend(next.as_ref());
+                self.in_word = true;
+
+                return Ok(idx.saturating_add(1));
+            }
+            '<' | '>' if next == Some('(') => return Err(Refused(blocked("process substitution"))),
+            '<' if next == Some('>') => return Err(Refused(blocked("redirection"))),
+            '<' => self.end_word(),
+            '>' => return self.output_redirect(chars, idx),
+            ';' | '|' | '&' | '\n' => {
+                self.end_segment();
+
+                if (ch == '|' || ch == '&') && next == Some(ch) {
+                    return Ok(idx.saturating_add(1));
+                }
+            }
+            _ if js_space(ch) => self.end_word(),
+            _ => {
+                self.word.push(ch);
+                self.in_word = true;
+            }
+        }
+
+        Ok(idx)
     }
 
-    end_segment(&mut segments, &mut words, &mut word, &mut in_word);
+    /// A `>` at `idx`: only the safe redirects pass; the index of the last character of the one it read.
+    fn output_redirect(&mut self, chars: &[char], idx: usize) -> Result<usize, Refused> {
+        let rest: String = chars.get(idx..).unwrap_or_default().iter().collect();
+        let Some(safe) = SAFE_REDIRECT.find(&rest) else {
+            return Err(Refused(blocked("redirection to a file")));
+        };
 
-    Ok(segments)
+        // the `2` of `2>&1` names a descriptor, not an argument
+        if self.in_word && self.word.len() == 1 && self.word.chars().all(|dir| dir.is_ascii_digit())
+        {
+            self.word.clear();
+            self.in_word = false;
+        }
+
+        self.end_word();
+
+        Ok(idx.saturating_add(
+            rest.get(..safe.end())
+                .map_or(1, |text| text.chars().count())
+                .saturating_sub(1),
+        ))
+    }
+}
+
+/// `splitCommand`: simple commands as word lists, or the reason the command cannot be shown safely.
+pub(crate) fn split_command(cmd: &str) -> Result<Vec<Vec<String>>, Refused> {
+    let chars: Vec<char> = cmd.chars().collect();
+    let mut scan = Scan::default();
+    let mut idx = 0;
+
+    while let Some(&ch) = chars.get(idx) {
+        idx = scan.step(&chars, idx, ch)?;
+    }
+
+    if scan.quote.is_some() {
+        return Err(Refused(blocked("an unterminated quote")));
+    }
+
+    scan.end_segment();
+
+    Ok(scan.segments)
 }
 
 fn has_positional(args: &[String]) -> bool {
-    args.iter().any(|a| !a.starts_with('-'))
+    args.iter().any(|arg| !arg.starts_with('-'))
+}
+
+/// `git branch` and `git tag` read only when they list and write nothing.
+fn branch_read_only(rest: &[String]) -> bool {
+    let listing = rest.iter().any(|arg| arg == "--list" || arg == "-l");
+    let writes = rest.iter().any(|arg| GIT_BRANCH_WRITE.find(arg).is_some());
+
+    !writes && (listing || !has_positional(rest))
+}
+
+/// Whether the read-only verb `verb` runs with these arguments.
+fn git_verb_allowed(verb: &str, rest: &[String]) -> bool {
+    let sub = rest.first().map(String::as_str);
+
+    match verb {
+        "branch" | "tag" => branch_read_only(rest),
+        "remote" => matches!(sub, None | Some("-v" | "show" | "get-url")),
+        "stash" => matches!(sub, Some("list" | "show")),
+        "worktree" => sub == Some("list"),
+        "config" => rest.iter().any(|arg| {
+            ["--get", "--get-all", "--get-regexp", "--list", "-l"].contains(&arg.as_str())
+        }),
+        "reflog" => sub.is_none_or(|sub_arg| sub_arg == "show" || sub_arg.starts_with('-')),
+        "fetch" => !rest.iter().any(|arg| arg.contains(':')),
+        _ => true,
+    }
 }
 
 fn git_verb_reason(verb: &str, rest: &[String]) -> Option<String> {
-    let sub = rest.first().map(String::as_str);
-    let refused = || {
-        Some(blocked(&format!(
-            "`git {}`",
-            std::iter::once(verb)
-                .chain(rest.iter().map(String::as_str))
-                .collect::<Vec<_>>()
-                .join(" ")
-        )))
-    };
-
-    match verb {
-        "branch" | "tag" => {
-            let listing = rest.iter().any(|a| a == "--list" || a == "-l");
-            let writes = rest.iter().any(|a| GIT_BRANCH_WRITE.find(a).is_some());
-
-            if writes || (!listing && has_positional(rest)) {
-                refused()
-            } else {
-                None
-            }
-        }
-        "remote" => {
-            if matches!(sub, None | Some("-v" | "show" | "get-url")) {
-                None
-            } else {
-                refused()
-            }
-        }
-        "stash" => {
-            if matches!(sub, Some("list" | "show")) {
-                None
-            } else {
-                refused()
-            }
-        }
-        "worktree" => {
-            if sub == Some("list") {
-                None
-            } else {
-                refused()
-            }
-        }
-        "config" => {
-            if rest.iter().any(|a| {
-                ["--get", "--get-all", "--get-regexp", "--list", "-l"].contains(&a.as_str())
-            }) {
-                None
-            } else {
-                refused()
-            }
-        }
-        "reflog" => {
-            if sub.is_none_or(|s| s == "show" || s.starts_with('-')) {
-                None
-            } else {
-                refused()
-            }
-        }
-        "fetch" => {
-            if rest.iter().any(|a| a.contains(':')) {
-                refused()
-            } else {
-                None
-            }
-        }
-        _ => None,
+    if git_verb_allowed(verb, rest) {
+        return None;
     }
+
+    Some(blocked(&format!(
+        "`git {}`",
+        std::iter::once(verb)
+            .chain(rest.iter().map(String::as_str))
+            .collect::<Vec<_>>()
+            .join(" ")
+    )))
 }
 
 fn git_reason(args: &[String]) -> Option<String> {
     let mut at = 0;
 
-    while let Some(a) = args
+    while let Some(arg) = args
         .get(at)
         .map(String::as_str)
-        .filter(|a| a.starts_with('-'))
+        .filter(|arg| arg.starts_with('-'))
     {
-        if matches!(a, "-C" | "--git-dir" | "--work-tree") {
-            at += 2;
-        } else if GIT_ALONE.find(a).is_some() {
-            at += 1;
+        if matches!(arg, "-C" | "--git-dir" | "--work-tree") {
+            at = at.saturating_add(2);
+        } else if GIT_ALONE.find(arg).is_some() {
+            at = at.saturating_add(1);
         } else {
-            return Some(blocked(&format!("`git {a}`")));
+            return Some(blocked(&format!("`git {arg}`")));
         }
     }
 
     let verb = args.get(at).map(String::as_str);
 
     match verb {
-        Some(v) if GIT_READ.contains(&v) => {
-            git_verb_reason(v, args.get(at + 1..).unwrap_or_default())
+        Some(value) if GIT_READ.contains(&value) => {
+            git_verb_reason(value, args.get(at.saturating_add(1)..).unwrap_or_default())
         }
         _ => Some(blocked(&format!("`git {}`", verb.unwrap_or("")))),
     }
 }
 
 fn gh_api_reason(args: &[String]) -> Option<String> {
-    let method_at = args.iter().position(|a| a == "-X" || a == "--method");
-    let method = match method_at {
-        Some(i) => args.get(i + 1).cloned(),
-        None => args.iter().find_map(|a| {
-            METHOD_EQ
-                .find(a)
-                .and_then(|m| m.group(1).and_then(|r| a.get(r)).map(str::to_owned))
-                .filter(|s| !s.is_empty())
-        }),
-    };
+    let method_at = args.iter().position(|arg| arg == "-X" || arg == "--method");
+    let method = method_at.map_or_else(
+        || {
+            args.iter().find_map(|arg| {
+                METHOD_EQ
+                    .find(arg)
+                    .and_then(|matched| {
+                        matched
+                            .group(1)
+                            .and_then(|rest| arg.get(rest))
+                            .map(str::to_owned)
+                    })
+                    .filter(|sub_arg| !sub_arg.is_empty())
+            })
+        },
+        |idx| args.get(idx.saturating_add(1)).cloned(),
+    );
 
-    if let Some(m) = method.filter(|m| !m.eq_ignore_ascii_case("GET")) {
-        return Some(blocked(&format!("`gh api --method {m}`")));
+    if let Some(matched) = method.filter(|matched| !matched.eq_ignore_ascii_case("GET")) {
+        return Some(blocked(&format!("`gh api --method {matched}`")));
     }
 
-    if args.iter().any(|a| API_BODY.find(a).is_some()) {
+    if args.iter().any(|arg| API_BODY.find(arg).is_some()) {
         return Some(blocked("`gh api` with a request body"));
     }
 
@@ -466,7 +491,7 @@ fn overbridge_reason(args: &[String]) -> Option<String> {
     if sub == Some("relaunch")
         && args
             .iter()
-            .any(|a| a == "--" || a == "--env" || a.starts_with("--env="))
+            .any(|arg| arg == "--" || arg == "--env" || arg.starts_with("--env="))
     {
         return Some("an agent can relaunch only with --no-code-mode and --chrome; --env and agent arguments are for the user".to_owned());
     }
@@ -491,9 +516,9 @@ fn overbridge_reason(args: &[String]) -> Option<String> {
 
 fn segment_reason(words: &[String]) -> Option<String> {
     // leading `VAR=value` words only set the environment of the command after them
-    let at = words.iter().position(|w| ASSIGN.find(w).is_none())?;
+    let at = words.iter().position(|word| ASSIGN.find(word).is_none())?;
     let program = words.get(at)?.rsplit('/').next().unwrap_or_default();
-    let args = words.get(at + 1..).unwrap_or_default();
+    let args = words.get(at.saturating_add(1)..).unwrap_or_default();
 
     match program {
         "git" => return git_reason(args),
@@ -514,10 +539,13 @@ fn segment_reason(words: &[String]) -> Option<String> {
     };
 
     args.iter()
-        .find(|a| {
-            flags
-                .iter()
-                .any(|f| a.as_str() == *f || a.strip_prefix(f).is_some_and(|r| r.starts_with('=')))
+        .find(|arg| {
+            flags.iter().any(|file| {
+                arg.as_str() == *file
+                    || arg
+                        .strip_prefix(file)
+                        .is_some_and(|rest| rest.starts_with('='))
+            })
         })
         .map(|bad| blocked(&format!("`{program} {bad}`")))
 }
@@ -527,7 +555,7 @@ fn is_root_config(ctx: &OrchCtx, cwd: &Path, path: &str) -> bool {
 }
 
 fn writes_plan(ctx: &OrchCtx, cwd: &Path, target: Option<&str>) -> bool {
-    let Some(target) = target.filter(|t| !t.is_empty()) else {
+    let Some(target) = target.filter(|text| !text.is_empty()) else {
         return false;
     };
 
@@ -544,32 +572,32 @@ fn own_tool(tool: &str) -> bool {
 
 /// `checkOrchestrator`: [`Verdict::Block`] with the reason, [`Verdict::Advice`] for an allowed call with a native-tools nudge, else [`Verdict::Allow`].
 #[must_use]
-pub fn check_orchestrator(input: &HookInput, ctx: &OrchCtx) -> Verdict {
+pub fn check(input: &hook::Input, ctx: &OrchCtx) -> Verdict {
     let tool = input.tool_name.as_deref().unwrap_or_default();
     let cwd = PathBuf::from(input.cwd.as_deref().unwrap_or("/"));
     let target = input
         .tool_input
         .as_ref()
-        .and_then(|t| t.get("file_path"))
+        .and_then(|text| text.get("file_path"))
         .and_then(serde_json::Value::as_str);
 
     if tool == "Bash" {
         let command = input
             .tool_input
             .as_ref()
-            .and_then(|t| t.get("command"))
+            .and_then(|text| text.get("command"))
             .map_or_else(String::new, js_string);
         let segments = match split_command(&command) {
-            Ok(s) => s,
-            Err(reason) => return Verdict::Block(reason),
+            Ok(sub_arg) => sub_arg,
+            Err(Refused(reason)) => return Verdict::Block(reason),
         };
-        let refused = segments.iter().find_map(|s| segment_reason(s));
+        let refused = segments.iter().find_map(|sub_arg| segment_reason(sub_arg));
 
         if let Some(refused) = &refused {
             if segments
                 .iter()
                 .flatten()
-                .any(|w| w.ends_with("config.yml") && is_root_config(ctx, &cwd, w))
+                .any(|word| word.ends_with("config.yml") && is_root_config(ctx, &cwd, word))
             {
                 return Verdict::Block(format!("{refused} {PROPOSE_HINT}"));
             }
@@ -579,10 +607,10 @@ pub fn check_orchestrator(input: &HookInput, ctx: &OrchCtx) -> Verdict {
 
         let invocations: Vec<Vec<String>> = command_invocations(&command)
             .into_iter()
-            .filter(|c| matches!(c.program.as_str(), "overbridge" | "ws"))
-            .map(|c| c.args)
+            .filter(|ch| matches!(ch.program.as_str(), "overbridge" | "ws"))
+            .map(|ch| ch.args)
             .collect();
-        let v = native::verdict(
+        let value = native::verdict(
             &invocations,
             &Policy {
                 mode: ctx.native,
@@ -592,9 +620,9 @@ pub fn check_orchestrator(input: &HookInput, ctx: &OrchCtx) -> Verdict {
             },
         );
 
-        return match (v.block, v.advice) {
-            (Some(b), _) => Verdict::Block(b),
-            (None, Some(a)) => Verdict::Advice(a),
+        return match (value.block, value.advice) {
+            (Some(right), _) => Verdict::Block(right),
+            (None, Some(arg)) => Verdict::Advice(arg),
             (None, None) => Verdict::Allow,
         };
     }
@@ -605,7 +633,7 @@ pub fn check_orchestrator(input: &HookInput, ctx: &OrchCtx) -> Verdict {
         return Verdict::Allow;
     }
 
-    if writes && target.is_some_and(|t| is_root_config(ctx, &cwd, t)) {
+    if writes && target.is_some_and(|text| is_root_config(ctx, &cwd, text)) {
         return Verdict::Block(format!(
             "{} {PROPOSE_HINT}",
             blocked(&format!("the {tool} tool"))
@@ -623,10 +651,13 @@ pub fn check_orchestrator(input: &HookInput, ctx: &OrchCtx) -> Verdict {
 }
 
 /// JavaScript's `String(value)` for a JSON value.
-fn js_string(v: &serde_json::Value) -> String {
-    match v {
-        serde_json::Value::String(s) => s.clone(),
+fn js_string(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::String(sub_arg) => sub_arg.clone(),
         serde_json::Value::Null => "null".to_owned(),
-        other => other.to_string(),
+        other @ (serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::Array(_)
+        | serde_json::Value::Object(_)) => other.to_string(),
     }
 }

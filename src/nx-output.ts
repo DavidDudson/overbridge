@@ -16,9 +16,6 @@ export interface NxCache {
 /** Whether a check command runs Nx: `nx` as a command word (bare, by path, or after `exec`/`x`/`run`), not as an argument. */
 export const isNxCommand = (command: string): boolean => /(?:^|[;&|(]\s*|\/|\b(?:exec|x|run)\s+)nx(?:\s|$)/.test(command);
 
-// eslint-disable-next-line no-control-regex
-const ANSI = /\x1b\[[0-9;]*m/g;
-
 const HEADER = /^\s*>\s*nx run \S+(?:\s+\[([^\]]*)\])?\s*$/;
 
 export interface NxScan {
@@ -38,7 +35,7 @@ export function createNxScan(startedMs: number, daemon: boolean | undefined, now
   let dropped = false;
 
   const line = (text: string) => {
-    const m = HEADER.exec(text.replace(ANSI, ""));
+    const m = HEADER.exec(Bun.stripANSI(text));
 
     if (!m) return;
 

@@ -1,0 +1,4 @@
+alpha: over CPU limit 2, over memory limit 0 passes in a row
+beta: over CPU limit 0, over memory limit 1 passes in a row
+alpha: asleep since 2023-11-14T22:13:20.000Z: bun test
+machine: CPU 42%, memory 63% used

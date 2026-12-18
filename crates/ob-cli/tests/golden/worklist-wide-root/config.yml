@@ -1,0 +1,7 @@
+version: 1
+owners:
+  acme:
+    check-queue:
+      priority-rules:
+        - priority: low
+          label: ^slow$

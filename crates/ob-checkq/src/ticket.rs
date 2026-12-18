@@ -6,10 +6,12 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::num::ms_f64;
+
 /// Where a held check keeps its pass.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TicketHold {
+pub struct Hold {
     pub stamp: String,
     pub pass_dir: String,
 }
@@ -43,22 +45,25 @@ pub struct Ticket {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub running_since_ms: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hold: Option<TicketHold>,
+    pub hold: Option<Hold>,
 }
 
 impl Ticket {
+    #[must_use]
     pub const fn is_running(&self) -> bool {
         self.run_pid.is_some()
     }
 
+    #[must_use]
     pub fn is_heavy(&self) -> bool {
         self.heavy == Some(true)
     }
 }
 
 /// Zero-padded so the file names sort in queue order.
-pub fn ticket_name(t: &Ticket) -> String {
-    format!("{:015}-{}.json", t.queued_at_ms, t.pid)
+#[must_use]
+pub fn file_name(item: &Ticket) -> String {
+    format!("{:015}-{}.json", item.queued_at_ms, item.pid)
 }
 
 /// Sort keys the check queue view set, by ticket file name.
@@ -66,18 +71,16 @@ pub type QueueOverrides = BTreeMap<String, f64>;
 
 const CLASS_SPAN_MS: f64 = 1e14;
 
-#[allow(
-    clippy::cast_precision_loss,
-    reason = "the TypeScript side computes the same key in f64"
-)]
+#[must_use]
 pub fn default_key(rank: u32, queued_at_ms: i64) -> f64 {
-    f64::from(rank).mul_add(CLASS_SPAN_MS, queued_at_ms as f64)
+    f64::from(rank).mul_add(CLASS_SPAN_MS, ms_f64(queued_at_ms))
 }
 
 /// No `.json` suffix, so reading tickets never reads it as one.
 pub const OVERRIDES_FILE: &str = "order.state";
 
 /// The overrides for sorting; none when the file is missing or unreadable, so a bad file only loses manual moves.
+#[must_use]
 pub fn read_overrides(dir: &Path) -> QueueOverrides {
     let parsed = std::fs::read_to_string(dir.join(OVERRIDES_FILE))
         .ok()
@@ -86,23 +89,32 @@ pub fn read_overrides(dir: &Path) -> QueueOverrides {
     match parsed {
         Some(serde_json::Value::Object(map)) => map
             .into_iter()
-            .filter_map(|(k, v)| v.as_f64().filter(|n| n.is_finite()).map(|n| (k, n)))
+            .filter_map(|(key, value)| {
+                value
+                    .as_f64()
+                    .filter(|count| count.is_finite())
+                    .map(|count| (key, count))
+            })
             .collect(),
         _ => QueueOverrides::new(),
     }
 }
 
 /// Queue order by time alone, as an older overbridge sorts.
-pub fn by_queue_order(a: &Ticket, b: &Ticket) -> Ordering {
-    a.queued_at_ms.cmp(&b.queued_at_ms).then(a.pid.cmp(&b.pid))
+#[must_use]
+pub fn by_queue_order(left: &Ticket, right: &Ticket) -> Ordering {
+    left.queued_at_ms
+        .cmp(&right.queued_at_ms)
+        .then(left.pid.cmp(&right.pid))
 }
 
 /// A ticket's place in the queue: the view's override, else its class rank and when it was queued.
-pub fn ticket_key(t: &Ticket, overrides: &QueueOverrides) -> f64 {
+#[must_use]
+pub fn sort_key(item: &Ticket, overrides: &QueueOverrides) -> f64 {
     overrides
-        .get(&ticket_name(t))
+        .get(&file_name(item))
         .copied()
-        .unwrap_or_else(|| default_key(t.rank.unwrap_or(0), t.queued_at_ms))
+        .unwrap_or_else(|| default_key(item.rank.unwrap_or(0), item.queued_at_ms))
 }
 
 /// The order every process agrees on.
@@ -115,19 +127,20 @@ pub enum Comparator<'a> {
 }
 
 impl Comparator<'_> {
-    pub fn compare(self, a: &Ticket, b: &Ticket) -> Ordering {
+    #[must_use]
+    pub fn compare(self, left: &Ticket, right: &Ticket) -> Ordering {
         match self {
-            Self::ByQueueOrder => by_queue_order(a, b),
+            Self::ByQueueOrder => by_queue_order(left, right),
             Self::Queue(overrides) => {
                 // a difference, not a comparison, as the TypeScript side does: both lose the same precision
-                let diff = ticket_key(a, overrides) - ticket_key(b, overrides);
+                let diff = sort_key(left, overrides) - sort_key(right, overrides);
 
                 if diff < 0.0 {
                     Ordering::Less
                 } else if diff > 0.0 {
                     Ordering::Greater
                 } else {
-                    by_queue_order(a, b)
+                    by_queue_order(left, right)
                 }
             }
         }
@@ -136,8 +149,9 @@ impl Comparator<'_> {
 
 /// While a ticket with no `rank` (an older overbridge) is queued, every process sorts by time; two orders at once
 /// would leave each waiting on the other.
+#[must_use]
 pub fn comparator_for<'a>(tickets: &[Ticket], overrides: &'a QueueOverrides) -> Comparator<'a> {
-    if tickets.iter().any(|t| t.rank.is_none()) {
+    if tickets.iter().any(|item| item.rank.is_none()) {
         Comparator::ByQueueOrder
     } else {
         Comparator::Queue(overrides)
@@ -145,14 +159,16 @@ pub fn comparator_for<'a>(tickets: &[Ticket], overrides: &'a QueueOverrides) -> 
 }
 
 /// The live tickets that sort ahead of `me`.
+#[must_use]
 pub fn ahead_of<'a>(me: &Ticket, live: &'a [Ticket], cmp: Comparator<'_>) -> Vec<&'a Ticket> {
     live.iter()
-        .filter(|t| cmp.compare(t, me) == Ordering::Less)
+        .filter(|item| cmp.compare(item, me) == Ordering::Less)
         .collect()
 }
 
 /// The tickets ahead that `me` waits for: a light ticket skips heavy ones that wait on a full heavy slot, never one
 /// that could start, so lights cannot starve it.
+#[must_use]
 pub fn blockers_of<'a>(
     me: &Ticket,
     live: &'a [Ticket],
@@ -161,11 +177,12 @@ pub fn blockers_of<'a>(
 ) -> Vec<&'a Ticket> {
     ahead_of(me, live, cmp)
         .into_iter()
-        .filter(|t| me.is_heavy() || !t.is_heavy() || t.is_running() || !slot_full)
+        .filter(|item| me.is_heavy() || !item.is_heavy() || item.is_running() || !slot_full)
         .collect()
 }
 
 /// Every readable ticket in `dir`, in queue order. A torn or foreign file is skipped.
+#[must_use]
 pub fn read_tickets(dir: &Path, overrides: &QueueOverrides) -> Vec<Ticket> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
@@ -173,22 +190,23 @@ pub fn read_tickets(dir: &Path, overrides: &QueueOverrides) -> Vec<Ticket> {
 
     let mut tickets: Vec<Ticket> = entries
         .filter_map(Result::ok)
-        .filter(|e| e.file_name().to_string_lossy().ends_with(".json"))
-        .filter_map(|e| std::fs::read_to_string(e.path()).ok())
+        .filter(|err| err.file_name().to_string_lossy().ends_with(".json"))
+        .filter_map(|err| std::fs::read_to_string(err.path()).ok())
         .filter_map(|text| serde_json::from_str(&text).ok())
         .collect();
 
     let cmp = comparator_for(&tickets, overrides);
-    tickets.sort_by(|a, b| cmp.compare(a, b));
+    tickets.sort_by(|left, right| cmp.compare(left, right));
     tickets
 }
 
 /// Tickets whose owner is alive, in queue order, and the ones left by dead owners.
+#[must_use]
 pub fn split_queue(
     tickets: Vec<Ticket>,
     alive: impl Fn(i64) -> bool,
 ) -> (Vec<Ticket>, Vec<Ticket>) {
-    tickets.into_iter().partition(|t| alive(t.pid))
+    tickets.into_iter().partition(|item| alive(item.pid))
 }
 
 #[cfg(test)]
@@ -216,14 +234,14 @@ mod tests {
     fn order(tickets: &[Ticket], overrides: &QueueOverrides) -> Vec<i64> {
         let cmp = comparator_for(tickets, overrides);
         let mut sorted = tickets.to_vec();
-        sorted.sort_by(|a, b| cmp.compare(a, b));
-        sorted.iter().map(|t| t.pid).collect()
+        sorted.sort_by(|left, right| cmp.compare(left, right));
+        sorted.iter().map(|item| item.pid).collect()
     }
 
     #[test]
     fn names_pad_to_fifteen_digits() {
         assert_eq!(
-            ticket_name(&ticket(42, 1_700_000_000_123, Some(0))),
+            file_name(&ticket(42, 1_700_000_000_123, Some(0))),
             "001700000000123-42.json"
         );
     }
@@ -247,7 +265,7 @@ mod tests {
     #[test]
     fn override_moves_a_ticket() {
         let tickets = [ticket(1, 100, Some(0)), ticket(2, 200, Some(0))];
-        let overrides = QueueOverrides::from([(ticket_name(&tickets[1]), 1.0)]);
+        let overrides = QueueOverrides::from([(file_name(&tickets[1]), 1.0)]);
         assert_eq!(order(&tickets, &overrides), vec![2, 1]);
     }
 
@@ -277,28 +295,28 @@ mod tests {
     #[test]
     fn reads_tickets_skipping_torn_and_foreign_files() {
         let dir = tempfile::tempdir().unwrap();
-        let p = dir.path();
+        let pred = dir.path();
         std::fs::write(
-            p.join("a.json"),
+            pred.join("a.json"),
             r#"{"pid":2,"ws":"w","repo":"r","command":"c","queuedAtMs":200,"rank":0}"#,
         )
         .unwrap();
-        std::fs::write(p.join("b.json"), r#"{"pid":1,"ws":"w","repo":"r","command":"c","queuedAtMs":100,"rank":0,"runPid":9,"future":true}"#).unwrap();
-        std::fs::write(p.join("torn.json"), r#"{"pid":3,"queuedAt"#).unwrap();
+        std::fs::write(pred.join("b.json"), r#"{"pid":1,"ws":"w","repo":"r","command":"c","queuedAtMs":100,"rank":0,"runPid":9,"future":true}"#).unwrap();
+        std::fs::write(pred.join("torn.json"), r#"{"pid":3,"queuedAt"#).unwrap();
         std::fs::write(
-            p.join("neg-rank.json"),
+            pred.join("neg-rank.json"),
             r#"{"pid":4,"queuedAtMs":1,"rank":-1}"#,
         )
         .unwrap();
-        std::fs::write(p.join("order.state"), "{}").unwrap();
+        std::fs::write(pred.join("order.state"), "{}").unwrap();
 
-        let tickets = read_tickets(p, &read_overrides(p));
+        let tickets = read_tickets(pred, &read_overrides(pred));
 
         assert_eq!(
-            tickets.iter().map(|t| t.pid).collect::<Vec<_>>(),
+            tickets.iter().map(|item| item.pid).collect::<Vec<_>>(),
             vec![1, 2]
         );
-        assert_eq!(tickets.first().and_then(|t| t.run_pid), Some(9));
+        assert_eq!(tickets.first().and_then(|item| item.run_pid), Some(9));
     }
 
     #[test]

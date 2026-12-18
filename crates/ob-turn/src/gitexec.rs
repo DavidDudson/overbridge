@@ -1,6 +1,6 @@
 //! One bounded `git` call: the CLI under a time limit, killed past it.
 
-use std::io::Read;
+use std::io::Read as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
@@ -58,5 +58,5 @@ pub(crate) fn run_trim(
     index: Option<&Path>,
     timeout: Duration,
 ) -> Option<String> {
-    run(dir, args, index, timeout).map(|s| crate::js::js_trim(&s).to_owned())
+    run(dir, args, index, timeout).map(|text| crate::js::js_trim(&text).to_owned())
 }

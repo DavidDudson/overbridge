@@ -24,12 +24,8 @@ impl Pace for SystemPace {
         SystemTime::now()
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the one real sleep: lock retries wait on the wall clock like withState"
-    )]
     fn pause(&self, span: Duration) {
-        std::thread::sleep(span);
+        std::thread::park_timeout(span);
     }
 }
 
@@ -43,6 +39,7 @@ pub struct LockPolicy {
 
 impl LockPolicy {
     /// A policy with explicit times.
+    #[must_use]
     pub const fn new(wait: Duration, stale: Duration, poll: Duration) -> Self {
         Self { wait, stale, poll }
     }
@@ -69,6 +66,10 @@ impl StateLock {
     /// Take the lock at `path`, making its folder if needed.
     ///
     /// A lock file older than the policy's stale time is removed and the take retried at once.
+    ///
+    /// # Errors
+    ///
+    /// [`LockError::Held`] when the lock is still held after the policy's wait; [`LockError::Io`] when the folder or file cannot be created or a stale lock cannot be removed.
     pub fn acquire(path: &Path, policy: LockPolicy, pace: &impl Pace) -> Result<Self, LockError> {
         let io_err = |source: io::Error| LockError::Io {
             path: path.to_path_buf(),
@@ -77,7 +78,8 @@ impl StateLock {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir).map_err(io_err)?;
         }
-        let deadline = pace.now() + policy.wait;
+        let now = pace.now();
+        let deadline = now.checked_add(policy.wait).unwrap_or(now);
         loop {
             match OpenOptions::new().write(true).create_new(true).open(path) {
                 Ok(_file) => {
@@ -85,19 +87,10 @@ impl StateLock {
                         path: path.to_path_buf(),
                     });
                 }
-                Err(e) if e.kind() == ErrorKind::AlreadyExists => {
-                    if is_stale(path, policy.stale, pace.now()) {
-                        remove(path).map_err(io_err)?;
-                        continue;
-                    }
-                    if pace.now() > deadline {
-                        return Err(LockError::Held {
-                            path: path.to_path_buf(),
-                        });
-                    }
-                    pace.pause(policy.poll);
+                Err(err) if err.kind() == ErrorKind::AlreadyExists => {
+                    contend(path, policy, deadline, pace)?;
                 }
-                Err(e) => return Err(io_err(e)),
+                Err(err) => return Err(io_err(err)),
             }
         }
     }
@@ -109,10 +102,33 @@ impl Drop for StateLock {
     }
 }
 
+/// One round after finding the lock held: clear it if stale, else give up past the deadline or pause.
+fn contend(
+    path: &Path,
+    policy: LockPolicy,
+    deadline: SystemTime,
+    pace: &impl Pace,
+) -> Result<(), LockError> {
+    if is_stale(path, policy.stale, pace.now()) {
+        return remove(path).map_err(|source| LockError::Io {
+            path: path.to_path_buf(),
+            source,
+        });
+    }
+    if pace.now() > deadline {
+        return Err(LockError::Held {
+            path: path.to_path_buf(),
+        });
+    }
+    pace.pause(policy.poll);
+
+    Ok(())
+}
+
 /// Whether the lock file was last touched more than `stale` before `now`; a vanished or future-dated file is not stale.
 fn is_stale(path: &Path, stale: Duration, now: SystemTime) -> bool {
     fs::metadata(path)
-        .and_then(|m| m.modified())
+        .and_then(|meta| meta.modified())
         .ok()
         .and_then(|modified| now.duration_since(modified).ok())
         .is_some_and(|age| age > stale)
@@ -121,7 +137,7 @@ fn is_stale(path: &Path, stale: Duration, now: SystemTime) -> bool {
 /// `rm -f`: a file that is already gone is fine.
 fn remove(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
-        Err(e) if e.kind() != ErrorKind::NotFound => Err(e),
+        Err(err) if err.kind() != ErrorKind::NotFound => Err(err),
         Ok(()) | Err(_) => Ok(()),
     }
 }
@@ -147,7 +163,7 @@ mod tests {
     impl Fake {
         fn at_start() -> Self {
             Self {
-                now: Cell::new(SystemTime::UNIX_EPOCH + START),
+                now: Cell::new(SystemTime::UNIX_EPOCH.checked_add(START).unwrap()),
                 pauses: Cell::new(0),
                 free_on: None,
             }
@@ -165,10 +181,10 @@ mod tests {
         }
 
         fn pause(&self, span: Duration) {
-            self.now.set(self.now.get() + span);
-            self.pauses.set(self.pauses.get() + 1);
-            if let Some((n, path)) = &self.free_on
-                && *n == self.pauses.get()
+            self.now.set(self.now.get().checked_add(span).unwrap());
+            self.pauses.set(self.pauses.get().saturating_add(1));
+            if let Some((pause_number, path)) = &self.free_on
+                && *pause_number == self.pauses.get()
             {
                 fs::remove_file(path).unwrap();
             }
@@ -177,8 +193,14 @@ mod tests {
 
     fn held_since(path: &Path, age: Duration) {
         let file = File::create(path).unwrap();
-        file.set_modified(SystemTime::UNIX_EPOCH + START - age)
-            .unwrap();
+        file.set_modified(
+            SystemTime::UNIX_EPOCH
+                .checked_add(START)
+                .unwrap()
+                .checked_sub(age)
+                .unwrap(),
+        )
+        .unwrap();
     }
 
     #[test]

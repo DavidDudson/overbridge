@@ -1,39 +1,28 @@
 //! The real backend, against `sh` (never an agent): environment, cwd, exit code, input, process group.
 
-#![allow(
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::default_trait_access,
-    clippy::unwrap_used,
-    reason = "test helpers outside #[test] fns"
-)]
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use ob_pty::{Event, ExitInfo, NativePty, Session, Signal, Size, SpawnSpec};
+use ob_pty::{Event, ExitInfo, NativePty, Session, Signal, Size, Spawn};
 
-fn sh(script: &str, env: &[(&str, &str)], cwd: &std::path::Path) -> SpawnSpec {
-    SpawnSpec {
+fn sh(script: &str, env: &[(&str, &str)], cwd: &std::path::Path) -> Spawn {
+    Spawn {
         argv: vec!["sh".into(), "-c".into(), script.into()],
         env: env
             .iter()
-            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
             .collect::<BTreeMap<_, _>>(),
         cwd: cwd.to_path_buf(),
     }
 }
 
-fn run_to_end(s: &Session) -> (String, ExitInfo) {
-    let a = s.attach();
-    let mut text = String::from_utf8_lossy(&a.replay).into_owned();
+fn run_to_end(session: &Session) -> Option<(String, ExitInfo)> {
+    let attached = session.attach();
+    let mut text = String::from_utf8_lossy(&attached.replay).into_owned();
     loop {
-        match a
-            .events
-            .recv_timeout(Duration::from_secs(20))
-            .expect("event before the deadline")
-        {
-            Event::Output(b) => text.push_str(&String::from_utf8_lossy(&b)),
-            Event::Exit(info) => return (text, info),
+        match attached.events.recv_timeout(Duration::from_secs(20)).ok()? {
+            Event::Output(bytes) => text.push_str(&String::from_utf8_lossy(&bytes)),
+            Event::Exit(info) => return Some((text, info)),
         }
     }
 }
@@ -46,8 +35,8 @@ fn runs_in_a_terminal_with_the_spec_env_cwd_and_reports_the_exit_code() {
         &[("OB_PTY_T", "hello")],
         dir.path(),
     );
-    let s = Session::start(&NativePty, &spec, Size::default(), 4096).expect("starts");
-    let (text, info) = run_to_end(&s);
+    let session = Session::start(&NativePty, &spec, Size::default(), 4096).expect("starts");
+    let (text, info) = run_to_end(&session).expect("exits before the deadline");
 
     assert_eq!(
         info,
@@ -75,21 +64,21 @@ fn keystrokes_reach_the_child_and_term_ends_its_whole_group() {
         &[],
         dir.path(),
     );
-    let s = Session::start(&NativePty, &spec, Size::default(), 4096).expect("starts");
-    s.write(b"ping\n").expect("write");
-    let a = s.attach();
-    let mut seen = String::from_utf8_lossy(&a.replay).into_owned();
+    let session = Session::start(&NativePty, &spec, Size::default(), 4096).expect("starts");
+    session.write(b"ping\n").expect("write");
+    let attached = session.attach();
+    let mut seen = String::from_utf8_lossy(&attached.replay).into_owned();
     while !seen.contains("got:ping") {
-        if let Event::Output(b) = a
+        if let Event::Output(bytes) = attached
             .events
             .recv_timeout(Duration::from_secs(20))
             .expect("output")
         {
-            seen.push_str(&String::from_utf8_lossy(&b));
+            seen.push_str(&String::from_utf8_lossy(&bytes));
         }
     }
-    s.signal(Signal::Term).expect("term");
-    let (_, info) = run_to_end(&s);
+    session.signal(Signal::Term).expect("term");
+    let (_, info) = run_to_end(&session).expect("exits before the deadline");
 
     assert!(
         info.code != Some(0) || info.signal.is_some(),
@@ -99,14 +88,12 @@ fn keystrokes_reach_the_child_and_term_ends_its_whole_group() {
 
 #[test]
 fn a_program_that_does_not_exist_is_a_spawn_error() {
-    let spec = SpawnSpec {
+    let spec = Spawn {
         argv: vec!["/no/such/ob-pty-program".into()],
         env: BTreeMap::new(),
         cwd: "/".into(),
     };
-    let err = Session::start(&NativePty, &spec, Size::default(), 16)
-        .err()
-        .expect("fails");
+    let err = Session::start(&NativePty, &spec, Size::default(), 16).expect_err("fails");
 
     assert!(err.to_string().contains("/no/such/ob-pty-program"), "{err}");
 }

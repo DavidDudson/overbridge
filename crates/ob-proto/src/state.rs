@@ -295,7 +295,8 @@ pub struct AgentLaunch {
 /// One workspace's record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct WorkspaceState {
+#[schemars(rename = "WorkspaceState")]
+pub struct Workspace {
     /// ISO time it was created; unset on a record written by an older build.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created: Option<String>,
@@ -427,7 +428,7 @@ pub struct NudgeRecord {
 #[serde(rename_all = "camelCase")]
 pub struct State {
     pub version: u64,
-    pub workspaces: BTreeMap<String, WorkspaceState>,
+    pub workspaces: BTreeMap<String, Workspace>,
     /// Watched PRs by `owner/name#number`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watching: Option<BTreeMap<String, WatchEntry>>,
@@ -452,4 +453,25 @@ pub struct State {
     pub main_fix: Option<BTreeMap<String, String>>,
     #[serde(flatten)]
     pub extra: Extra,
+}
+
+/// The state of a machine with no `state.json`: version 1, no workspaces.
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            workspaces: BTreeMap::new(),
+            watching: None,
+            watch_at: None,
+            watch_pid: None,
+            unwatched: None,
+            watch_since: None,
+            merge_sweep_at: None,
+            review_dismissed: None,
+            cleanups: None,
+            nudges: None,
+            main_fix: None,
+            extra: Extra::new(),
+        }
+    }
 }

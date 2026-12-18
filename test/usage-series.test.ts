@@ -253,7 +253,7 @@ describe("foldLimit", () => {
   const rows = [lim(0, 10, reset), lim(HOUR, 20, reset), lim(2.5 * HOUR, 50, reset)];
 
   test("time-weighted average, peak and the burn over the elapsed window", () => {
-    const s = foldLimit(rows, "fiveHour", 0, 2.5 * HOUR, 2 * HOUR)!;
+    const s = foldLimit(rows, "fiveHour", 0, 2.5 * HOUR, { maxGapMs: 2 * HOUR })!;
 
     expect(s.samples).toBe(3);
     expect(s.pct.max).toBe(50);
@@ -267,7 +267,7 @@ describe("foldLimit", () => {
   });
 
   test("a burn that reaches the limit before the reset is flagged", () => {
-    const s = foldLimit([lim(0, 10, reset), lim(2 * HOUR, 70, reset)], "fiveHour", 0, 2 * HOUR, 3 * HOUR)!;
+    const s = foldLimit([lim(0, 10, reset), lim(2 * HOUR, 70, reset)], "fiveHour", 0, 2 * HOUR, { maxGapMs: 3 * HOUR })!;
 
     expect(s.burnPerHour).toBe(35);
     expect(s.hoursToLimit).toBe(0.86);
@@ -276,13 +276,13 @@ describe("foldLimit", () => {
   });
 
   test("no burn in the first tenth of a window, none at 100 percent is still the limit", () => {
-    const early = foldLimit([lim(0, 5, reset)], "fiveHour", 0, MIN, GAP)!;
+    const early = foldLimit([lim(0, 5, reset)], "fiveHour", 0, MIN, { maxGapMs: GAP })!;
 
     expect(early.burnPerHour).toBeUndefined();
     expect(early.hoursToLimit).toBeUndefined();
     expect(early.hitsLimit).toBe(false);
 
-    const full = foldLimit([lim(0, 100, reset)], "fiveHour", 0, MIN, GAP)!;
+    const full = foldLimit([lim(0, 100, reset)], "fiveHour", 0, MIN, { maxGapMs: GAP })!;
 
     expect(full.hoursToLimit).toBe(0);
     expect(full.hitsLimit).toBe(true);
@@ -291,9 +291,9 @@ describe("foldLimit", () => {
   test("counts the windows seen and ignores a window the sample lacks", () => {
     const two = [lim(0, 90, 3600), lim(2 * HOUR, 5, 3600 * 7)];
 
-    expect(foldLimit(two, "fiveHour", 0, 3 * HOUR, 5 * HOUR)!.windows).toBe(2);
-    expect(foldLimit(two, "weekly", 0, 3 * HOUR, 5 * HOUR)).toBeUndefined();
-    expect(foldLimit(rows, "fiveHour", 4 * HOUR, 5 * HOUR, HOUR)).toBeUndefined();
+    expect(foldLimit(two, "fiveHour", 0, 3 * HOUR, { maxGapMs: 5 * HOUR })!.windows).toBe(2);
+    expect(foldLimit(two, "weekly", 0, 3 * HOUR, { maxGapMs: 5 * HOUR })).toBeUndefined();
+    expect(foldLimit(rows, "fiveHour", 4 * HOUR, 5 * HOUR, { maxGapMs: HOUR })).toBeUndefined();
   });
 });
 
@@ -302,7 +302,7 @@ describe("foldLimit weekly and closed windows", () => {
 
   test("the weekly window burns against its own length", () => {
     // 3.5 days in, 35% used: 10% a day, 100% a week out
-    const s = foldLimit([{ kind: "limit-sample", at: 3.5 * 24 * HOUR, weekly: { pct: 35, resetsAt: week } }], "weekly", 0, 3.5 * 24 * HOUR, HOUR)!;
+    const s = foldLimit([{ kind: "limit-sample", at: 3.5 * 24 * HOUR, weekly: { pct: 35, resetsAt: week } }], "weekly", 0, 3.5 * 24 * HOUR, { maxGapMs: HOUR })!;
 
     expect(s.burnPerHour).toBe(0.42);
     expect(s.projectedPct).toBe(70);
@@ -310,7 +310,7 @@ describe("foldLimit weekly and closed windows", () => {
   });
 
   test("a window that closed before the end of the range has no burn or projection", () => {
-    const s = foldLimit([lim(0, 85, 4 * 3600), lim(3 * HOUR, 85, 4 * 3600)], "fiveHour", 0, 2 * 86_400_000, 4 * HOUR)!;
+    const s = foldLimit([lim(0, 85, 4 * 3600), lim(3 * HOUR, 85, 4 * 3600)], "fiveHour", 0, 2 * 86_400_000, { maxGapMs: 4 * HOUR })!;
 
     expect(s.burnPerHour).toBeUndefined();
     expect(s.hoursToLimit).toBeUndefined();

@@ -11,26 +11,26 @@ import { join } from "node:path";
  */
 
 /** Job records are small and old ones matter little. */
-export const JOB_HISTORY_MAX_BYTES = 1024 * 1024;
+const JOB_HISTORY_MAX_BYTES = 1024 * 1024;
 
 /** The one history file the server's jobs share. */
-export const JOB_WS = "server";
+const JOB_WS = "server";
 
-export const jobHistoryStore = (): HistoryStore => fileStore(join(metaDir(), "job-history"), JOB_HISTORY_MAX_BYTES);
+const jobHistoryStore = (): HistoryStore => fileStore(join(metaDir(), "job-history"), JOB_HISTORY_MAX_BYTES);
 
 /** Record one finished run of `job` that took `ms` and ended `ok` or `error`, from a process that timed it itself. */
 export function recordRun(job: string, ms: number, ok: boolean, deps: JobDeps = realJobDeps(), use?: JobUse): void {
   put(deps, { kind: "job", at: deps.now(), job, ms, outcome: ok ? "ok" : "error", ...use });
 }
 
-export const outcomeOf = (code: number): JobOutcome => (code === 0 ? "ok" : code === TIMED_OUT_CODE ? "timeout" : "error");
+const outcomeOf = (code: number): JobOutcome => (code === 0 ? "ok" : code === TIMED_OUT_CODE ? "timeout" : "error");
 
 export interface JobDeps {
   now: () => number;
   append: (record: JobRecord) => void;
 }
 
-export const realJobDeps = (): JobDeps => ({
+const realJobDeps = (): JobDeps => ({
   now: Date.now,
   append: (record) => jobHistoryStore().append(JOB_WS, record),
 });

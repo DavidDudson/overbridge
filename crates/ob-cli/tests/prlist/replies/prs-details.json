@@ -1,0 +1,266 @@
+{
+  "data": {
+    "nodes": [
+      {
+        "number": 1,
+        "url": "https://github.com/Acme/app/pull/1",
+        "title": "Add the thing",
+        "isDraft": false,
+        "updatedAt": "2026-01-01T00:00:00Z",
+        "state": "OPEN",
+        "reviewDecision": "REVIEW_REQUIRED",
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "BLOCKED",
+        "headRefOid": "abc123",
+        "headRefName": "feat/thing",
+        "baseRefName": "main",
+        "isCrossRepository": false,
+        "isInMergeQueue": false,
+        "autoMergeRequest": {
+          "enabledAt": "2026-01-01T00:00:00Z"
+        },
+        "author": {
+          "login": "tester"
+        },
+        "repository": {
+          "nameWithOwner": "Acme/app"
+        },
+        "labels": {
+          "nodes": [
+            {
+              "name": "bug"
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": false
+          }
+        },
+        "reviewRequests": {
+          "pageInfo": {
+            "hasNextPage": false
+          },
+          "nodes": [
+            {
+              "requestedReviewer": {
+                "__typename": "User",
+                "login": "alice"
+              }
+            }
+          ]
+        },
+        "latestReviews": {
+          "pageInfo": {
+            "hasNextPage": false
+          },
+          "nodes": [
+            {
+              "author": {
+                "__typename": "Bot",
+                "login": "coderabbitai"
+              },
+              "state": "COMMENTED",
+              "submittedAt": "2026-01-01T00:02:00Z",
+              "url": "https://github.com/Acme/app/pull/1#r1"
+            },
+            {
+              "author": {
+                "__typename": "Bot",
+                "login": "copilot-pull-request-reviewer"
+              },
+              "state": "COMMENTED",
+              "submittedAt": "2026-01-01T00:03:00Z",
+              "url": "https://github.com/Acme/app/pull/1#r2"
+            }
+          ]
+        },
+        "comments": {
+          "pageInfo": {
+            "hasPreviousPage": false
+          },
+          "nodes": [
+            {
+              "author": {
+                "__typename": "User",
+                "login": "alice"
+              },
+              "body": "looks ok",
+              "createdAt": "2026-01-01T00:04:00Z",
+              "url": "c1"
+            }
+          ]
+        },
+        "reviewThreads": {
+          "pageInfo": {
+            "hasNextPage": false
+          },
+          "nodes": [
+            {
+              "isResolved": false,
+              "comments": {
+                "nodes": [
+                  {
+                    "author": {
+                      "__typename": "User",
+                      "login": "alice"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": false,
+              "comments": {
+                "nodes": [
+                  {
+                    "author": {
+                      "__typename": "Bot",
+                      "login": "coderabbitai"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "isResolved": true,
+              "comments": {
+                "nodes": [
+                  {
+                    "author": {
+                      "__typename": "User",
+                      "login": "bob"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "commits": {
+          "nodes": [
+            {
+              "commit": {
+                "committedDate": "2026-01-01T00:00:30Z",
+                "statusCheckRollup": {
+                  "state": "PENDING",
+                  "contexts": {
+                    "pageInfo": {
+                      "hasNextPage": false
+                    },
+                    "nodes": [
+                      {
+                        "__typename": "CheckRun",
+                        "name": "build",
+                        "status": "IN_PROGRESS",
+                        "conclusion": null,
+                        "detailsUrl": "https://ci/1",
+                        "startedAt": "2026-01-01T00:01:00Z",
+                        "completedAt": null
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "lint",
+                        "status": "COMPLETED",
+                        "conclusion": "FAILURE",
+                        "detailsUrl": "https://ci/2",
+                        "startedAt": "2026-01-01T00:01:10Z",
+                        "completedAt": "2026-01-01T00:01:50Z"
+                      },
+                      {
+                        "__typename": "StatusContext",
+                        "context": "coderabbit",
+                        "state": "SUCCESS",
+                        "targetUrl": "https://cr/1"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      null,
+      {
+        "number": 2,
+        "url": "https://github.com/Acme/app/pull/2",
+        "title": "Fix \"quotes\" and café",
+        "isDraft": true,
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "state": "OPEN",
+        "reviewDecision": null,
+        "mergeable": "CONFLICTING",
+        "mergeStateStatus": "DIRTY",
+        "headRefOid": "def456",
+        "headRefName": "fix/q",
+        "baseRefName": "main",
+        "isCrossRepository": true,
+        "isInMergeQueue": true,
+        "autoMergeRequest": null,
+        "author": {
+          "login": "tester"
+        },
+        "repository": {
+          "nameWithOwner": "Acme/lib"
+        },
+        "labels": {
+          "nodes": [],
+          "pageInfo": {
+            "hasNextPage": false
+          }
+        },
+        "reviewRequests": {
+          "pageInfo": {
+            "hasNextPage": false
+          },
+          "nodes": []
+        },
+        "latestReviews": {
+          "pageInfo": {
+            "hasNextPage": false
+          },
+          "nodes": []
+        },
+        "comments": {
+          "pageInfo": {
+            "hasPreviousPage": false
+          },
+          "nodes": [
+            {
+              "author": {
+                "__typename": "Bot",
+                "login": "coderabbitai"
+              },
+              "body": "Rate limited by coderabbit.ai. Please wait. rate limited by coderabbit.ai. Available in 1 hour 2 minutes 3 seconds **x**",
+              "createdAt": "2026-01-02T00:01:00Z",
+              "url": "c2"
+            }
+          ]
+        },
+        "reviewThreads": {
+          "pageInfo": {
+            "hasNextPage": false
+          },
+          "nodes": []
+        },
+        "commits": {
+          "nodes": [
+            {
+              "commit": {
+                "committedDate": "2026-01-02T00:00:00Z",
+                "statusCheckRollup": {
+                  "state": "SUCCESS",
+                  "contexts": {
+                    "pageInfo": {
+                      "hasNextPage": true
+                    },
+                    "nodes": []
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

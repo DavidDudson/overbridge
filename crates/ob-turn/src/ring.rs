@@ -36,7 +36,7 @@ pub struct TurnFile {
 
 /// One turn's trees: where each repo stood when the prompt began, and when the turn stopped (unset while it runs).
 #[derive(Debug, Clone, PartialEq)]
-pub struct RingTurn {
+pub struct Turn {
     pub at: f64,
     pub start: Trees,
     pub end: Option<Trees>,
@@ -52,14 +52,16 @@ pub struct EndExtra {
     pub files: Option<Vec<TurnFile>>,
 }
 
-pub fn ring_path(meta: &Path, ws: &str) -> PathBuf {
+#[must_use]
+pub fn path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("turn").join(format!("{ws}.ring.json"))
 }
 
-fn is_tree(s: &str) -> bool {
-    (40..=64).contains(&s.len())
-        && s.bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+fn is_tree(text: &str) -> bool {
+    (40..=64).contains(&text.len())
+        && text
+            .bytes()
+            .all(|right| right.is_ascii_digit() || (b'a'..=b'f').contains(&right))
 }
 
 fn tree_map(raw: Option<&Value>) -> Option<Trees> {
@@ -69,26 +71,27 @@ fn tree_map(raw: Option<&Value>) -> Option<Trees> {
         map.iter()
             .filter_map(|(repo, tree)| {
                 tree.as_str()
-                    .filter(|t| is_tree(t))
-                    .map(|t| (repo.clone(), t.to_owned()))
+                    .filter(|text| is_tree(text))
+                    .map(|text| (repo.clone(), text.to_owned()))
             })
             .collect(),
     )
 }
 
 fn file_of(item: &Value) -> Option<TurnFile> {
-    let f = item.as_object()?;
+    let file = item.as_object()?;
 
     Some(TurnFile {
-        repo: str_field(f, "repo")?.to_owned(),
-        path: str_field(f, "path")?.to_owned(),
-        added: num_field(f, "added")?,
-        deleted: num_field(f, "deleted")?,
+        repo: str_field(file, "repo")?.to_owned(),
+        path: str_field(file, "path")?.to_owned(),
+        added: num_field(file, "added")?,
+        deleted: num_field(file, "deleted")?,
     })
 }
 
 /// The recorded turns in `text`, oldest first; empty when it is not a ring.
-pub fn parse_ring(text: &str) -> Vec<RingTurn> {
+#[must_use]
+pub fn parse(text: &str) -> Vec<Turn> {
     let Ok(Value::Array(items)) = serde_json::from_str::<Value>(text) else {
         return Vec::new();
     };
@@ -96,19 +99,19 @@ pub fn parse_ring(text: &str) -> Vec<RingTurn> {
     items
         .iter()
         .filter_map(|item| {
-            let o = item.as_object()?;
-            let at = num_field(o, "at")?;
-            let start = tree_map(o.get("start"))?;
+            let opts = item.as_object()?;
+            let at = num_field(opts, "at")?;
+            let start = tree_map(opts.get("start"))?;
 
-            Some(RingTurn {
+            Some(Turn {
                 at,
                 start,
-                end: tree_map(o.get("end")),
-                prompt: str_field(o, "prompt")
-                    .filter(|p| !p.is_empty())
+                end: tree_map(opts.get("end")),
+                prompt: str_field(opts, "prompt")
+                    .filter(|path| !path.is_empty())
                     .map(str::to_owned),
-                ended_at: num_field(o, "endedAt"),
-                files: o
+                ended_at: num_field(opts, "endedAt"),
+                files: opts
                     .get("files")
                     .and_then(Value::as_array)
                     .map(|fs| fs.iter().filter_map(file_of).collect()),
@@ -118,78 +121,78 @@ pub fn parse_ring(text: &str) -> Vec<RingTurn> {
 }
 
 /// The recorded turns, oldest first; empty when none, or when the file cannot be read.
-pub fn read_ring(meta: &Path, ws: &str) -> Vec<RingTurn> {
-    fs::read(ring_path(meta, ws))
-        .map_or_else(|_| Vec::new(), |b| parse_ring(&String::from_utf8_lossy(&b)))
+#[must_use]
+pub fn read(meta: &Path, ws: &str) -> Vec<Turn> {
+    fs::read(path(meta, ws)).map_or_else(
+        |_| Vec::new(),
+        |right| parse(&String::from_utf8_lossy(&right)),
+    )
 }
 
 fn trees_json(trees: &Trees) -> Value {
     Value::Object(
         trees
             .iter()
-            .map(|(r, t)| (r.clone(), Value::from(t.as_str())))
+            .map(|(rule, text)| (rule.clone(), Value::from(text.as_str())))
             .collect::<Map<_, _>>(),
     )
 }
 
-impl RingTurn {
+impl Turn {
+    #[must_use]
     pub fn to_json(&self) -> Value {
-        let mut o = Map::new();
-        o.insert("at".to_owned(), num(self.at));
-        o.insert("start".to_owned(), trees_json(&self.start));
+        let mut opts = Map::new();
+        opts.insert("at".to_owned(), num(self.at));
+        opts.insert("start".to_owned(), trees_json(&self.start));
 
-        if let Some(p) = &self.prompt {
-            o.insert("prompt".to_owned(), Value::from(p.as_str()));
+        if let Some(part) = &self.prompt {
+            opts.insert("prompt".to_owned(), Value::from(part.as_str()));
         }
 
         if let Some(end) = &self.end {
-            o.insert("end".to_owned(), trees_json(end));
+            opts.insert("end".to_owned(), trees_json(end));
         }
 
         if let Some(at) = self.ended_at {
-            o.insert("endedAt".to_owned(), num(at));
+            opts.insert("endedAt".to_owned(), num(at));
         }
 
         if let Some(files) = &self.files {
             let rows = files
                 .iter()
-                .map(|f| {
+                .map(|file| {
                     let mut row = Map::new();
-                    row.insert("repo".to_owned(), Value::from(f.repo.as_str()));
-                    row.insert("path".to_owned(), Value::from(f.path.as_str()));
-                    row.insert("added".to_owned(), num(f.added));
-                    row.insert("deleted".to_owned(), num(f.deleted));
+                    row.insert("repo".to_owned(), Value::from(file.repo.as_str()));
+                    row.insert("path".to_owned(), Value::from(file.path.as_str()));
+                    row.insert("added".to_owned(), num(file.added));
+                    row.insert("deleted".to_owned(), num(file.deleted));
                     Value::Object(row)
                 })
                 .collect();
-            o.insert("files".to_owned(), Value::Array(rows));
+            opts.insert("files".to_owned(), Value::Array(rows));
         }
 
-        Value::Object(o)
+        Value::Object(opts)
     }
 }
 
-pub fn ring_json(ring: &[RingTurn]) -> Value {
-    Value::Array(ring.iter().map(RingTurn::to_json).collect())
+pub fn json(ring: &[Turn]) -> Value {
+    Value::Array(ring.iter().map(Turn::to_json).collect())
 }
 
 /// The ring after a turn began at `at`; a turn that started at the same time replaces the one before (a repeat of the same prompt), and the oldest fall off.
-pub fn start_turn(
-    ring: &[RingTurn],
-    at: f64,
-    start: Trees,
-    prompt: Option<String>,
-) -> Vec<RingTurn> {
-    let mut out: Vec<RingTurn> = ring
+#[must_use]
+pub fn start_turn(ring: &[Turn], at: f64, start: Trees, prompt: Option<String>) -> Vec<Turn> {
+    let mut out: Vec<Turn> = ring
         .iter()
-        .filter(|t| t.at.to_bits() != at.to_bits())
+        .filter(|text| text.at.to_bits() != at.to_bits())
         .cloned()
         .collect();
-    out.push(RingTurn {
+    out.push(Turn {
         at,
         start,
         end: None,
-        prompt: prompt.filter(|p| !p.is_empty()),
+        prompt: prompt.filter(|path| !path.is_empty()),
         ended_at: None,
         files: None,
     });
@@ -200,50 +203,62 @@ pub fn start_turn(
 }
 
 /// The ring with the newest turn closed at `end`; a turn already closed stays as it is.
-pub fn end_turn(ring: &[RingTurn], end: &Trees, extra: &EndExtra) -> Vec<RingTurn> {
+#[must_use]
+pub fn end_turn(ring: &[Turn], end: &Trees, extra: &EndExtra) -> Vec<Turn> {
     let last = ring.len().saturating_sub(1);
 
     ring.iter()
         .enumerate()
-        .map(|(i, t)| {
-            if i == last && t.end.is_none() {
-                RingTurn {
+        .map(|(idx, text)| {
+            if idx == last && text.end.is_none() {
+                Turn {
                     end: Some(end.clone()),
-                    ended_at: extra.ended_at.or(t.ended_at),
-                    files: extra.files.clone().or_else(|| t.files.clone()),
-                    ..t.clone()
+                    ended_at: extra.ended_at.or(text.ended_at),
+                    files: extra.files.clone().or_else(|| text.files.clone()),
+                    ..text.clone()
                 }
             } else {
-                t.clone()
+                text.clone()
             }
         })
         .collect()
 }
 
 /// The turn running when `ms` happened: the newest that began at or before it (within the clock skew); `None` when none did.
-pub fn turn_at(ring: &[RingTurn], ms: f64) -> Option<&RingTurn> {
-    ring.iter().rev().find(|t| t.at <= ms + TURN_CLOCK_SKEW_MS)
+#[must_use]
+pub fn turn_at(ring: &[Turn], ms: f64) -> Option<&Turn> {
+    ring.iter()
+        .rev()
+        .find(|text| text.at <= ms + TURN_CLOCK_SKEW_MS)
 }
 
-pub fn write_ring(meta: &Path, ws: &str, ring: &[RingTurn]) -> std::io::Result<()> {
+/// Write the turn `ring` for workspace `ws`.
+///
+/// # Errors
+///
+/// The I/O error when the folder cannot be created or the file cannot be written.
+pub fn write(meta: &Path, ws: &str, ring: &[Turn]) -> std::io::Result<()> {
     fs::create_dir_all(meta.join("turn"))?;
 
     write_atomic(
-        &ring_path(meta, ws),
-        ring_json(ring).to_string().as_bytes(),
+        &path(meta, ws),
+        json(ring).to_string().as_bytes(),
         Some(0o600),
     )
 }
 
 /// How the first line of a prompt is named in the turns panel: `<task-notification>` prompts by their summary, others by their first non-blank line.
 pub fn prompt_title(prompt: Option<&str>) -> Option<String> {
-    let prompt = prompt.filter(|p| !p.is_empty());
+    let prompt = prompt.filter(|path| !path.is_empty());
 
     if let Some(named) = prompt.and_then(notification_title) {
         return Some(named);
     }
 
-    let line = prompt?.split('\n').map(squeeze).find(|l| !l.is_empty())?;
+    let line = prompt?
+        .split('\n')
+        .map(squeeze)
+        .find(|list| !list.is_empty())?;
 
     Some(head16(&line, PROMPT_TITLE_CHARS))
 }
@@ -254,11 +269,11 @@ fn notification_count(prompt: &str) -> usize {
 
     prompt
         .match_indices(TAG)
-        .filter(|(i, _)| {
+        .filter(|(idx, _)| {
             prompt
-                .get(i + TAG.len()..)
+                .get(idx.saturating_add(TAG.len())..)
                 .and_then(|rest| rest.chars().next())
-                .is_some_and(|c| c == '>' || is_js_space(c))
+                .is_some_and(|ch| ch == '>' || is_js_space(ch))
         })
         .count()
 }
@@ -266,10 +281,10 @@ fn notification_count(prompt: &str) -> usize {
 /// `<tag>(...)</tag>`'s first match, whitespace squeezed.
 fn tag_text(block: &str, tag: &str) -> Option<String> {
     let open = format!("<{tag}>");
-    let from = block.find(&open)? + open.len();
+    let from = block.find(&open)?.saturating_add(open.len());
     let len = block.get(from..)?.find(&format!("</{tag}>"))?;
 
-    Some(squeeze(block.get(from..from + len)?))
+    Some(squeeze(block.get(from..from.saturating_add(len))?))
 }
 
 fn notification_title(prompt: &str) -> Option<String> {
@@ -283,10 +298,10 @@ fn notification_title(prompt: &str) -> Option<String> {
         return None;
     }
 
-    let id = tag_text(prompt, "task-id").filter(|s| !s.is_empty());
-    let status = tag_text(prompt, "status").filter(|s| !s.is_empty());
+    let id = tag_text(prompt, "task-id").filter(|text| !text.is_empty());
+    let status = tag_text(prompt, "status").filter(|text| !text.is_empty());
     let named = tag_text(prompt, "summary").unwrap_or_else(|| {
-        let joined = [status, id.map(|i| format!("#{i}"))]
+        let joined = [status, id.map(|idx| format!("#{idx}"))]
             .into_iter()
             .flatten()
             .collect::<Vec<_>>()
@@ -299,7 +314,7 @@ fn notification_title(prompt: &str) -> Option<String> {
         }
     });
     let more = if count > 1 {
-        format!(" (+{} more)", count - 1)
+        format!(" (+{} more)", count.saturating_sub(1))
     } else {
         String::new()
     };

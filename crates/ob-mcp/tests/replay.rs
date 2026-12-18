@@ -1,11 +1,7 @@
 //! The recorded transcripts in `proto/fixtures/mcp` (made by the TypeScript server with a fake CLI) replayed through this one:
 //! every reply must match in value and in key order, which is what the wire carries.
 
-#![allow(
-    clippy::unwrap_used,
-    clippy::panic,
-    reason = "test code: a panic is the failure"
-)]
+use std::io;
 
 use ob_mcp::exec::FileSpill;
 use ob_mcp::json::Json;
@@ -25,7 +21,7 @@ impl Exec for Fake {
             code: 0,
             stdout: Json::object([(
                 "argv",
-                Json::Arr(argv.iter().map(|a| Json::from(a.as_str())).collect()),
+                Json::Arr(argv.iter().map(|arg| Json::from(arg.as_str())).collect()),
             )])
             .stringify(),
             stderr: String::new(),
@@ -33,75 +29,82 @@ impl Exec for Fake {
     }
 }
 
-fn text(v: &Json, key: &str) -> String {
-    v.get(key)
+fn text(value: &Json, key: &str) -> String {
+    value
+        .get(key)
         .and_then(Json::as_str)
         .map_or_else(String::new, String::from)
 }
 
 fn fake_of(case: &Json) -> Option<Ran> {
-    let e = case.get("exec")?;
-    let code = match e.get("code") {
-        Some(Json::Num(n)) => format!("{n}").parse().unwrap_or(0),
+    let err = case.get("exec")?;
+    let code = match err.get("code") {
+        Some(Json::Num(num)) => format!("{num}").parse().unwrap_or(0),
         _ => 0,
     };
 
     Some(Ran {
         code,
-        stdout: text(e, "stdout"),
-        stderr: text(e, "stderr"),
+        stdout: text(err, "stdout"),
+        stderr: text(err, "stderr"),
     })
 }
 
 /// Reply text with the spill folder and generated ids normalised, as the recorder did.
-fn normalised(reply: &Json, tmp: &str) -> String {
-    let uuid = Regex::new("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}").unwrap();
+fn normalised(reply: &Json, tmp: &str) -> io::Result<String> {
+    let uuid = Regex::new("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+        .map_err(io::Error::other)?;
     let json = reply.stringify();
     let mut out = String::new();
     let mut last = 0;
 
-    for m in uuid.find_iter(&json) {
-        out.push_str(json.get(last..m.start()).unwrap_or_default());
+    for module in uuid.find_iter(&json) {
+        out.push_str(json.get(last..module.start()).unwrap_or_default());
         out.push_str("<uuid>");
-        last = m.end();
+        last = module.end();
     }
 
     out.push_str(json.get(last..).unwrap_or_default());
     // the fixture's path separators are JSON-escaped like any other text
-    out.replace(
+    Ok(out.replace(
         &Json::from(tmp).stringify().trim_matches('"').to_owned(),
         "<tmp>",
-    )
+    ))
 }
 
-fn replay(case: &Json) -> (Vec<String>, Vec<String>, String) {
+fn replay(case: &Json) -> io::Result<(Vec<String>, Vec<String>, String)> {
     let name = text(case, "name");
     let who = if text(case, "who") == "orchestrator" {
         Who::Orchestrator
     } else {
         Who::Workspace
     };
-    let tmp = temp_dir().unwrap();
+    let tmp = temp_dir().map_err(io::Error::other)?;
     let tmp_text = tmp.path().to_string_lossy().into_owned();
     let server = Server::new(
-        Table::embedded().unwrap(),
+        Table::embedded().map_err(io::Error::other)?,
         Box::new(Fake(fake_of(case))),
         Box::new(FileSpill::new(tmp.path().to_path_buf())),
     );
     let Some(Json::Arr(requests)) = case.get("requests") else {
-        panic!("{name}: requests")
+        return Err(io::Error::other(format!("{name}: requests")));
     };
     let Some(Json::Arr(expect)) = case.get("expect") else {
-        panic!("{name}: expect")
+        return Err(io::Error::other(format!("{name}: expect")));
     };
 
-    let got: Vec<String> = requests
-        .iter()
-        .filter_map(|r| server.handle(who, &Request::from_json(r).unwrap()))
-        .map(|r| normalised(&r, &tmp_text))
-        .collect();
+    let mut got = Vec::new();
 
-    (got, expect.iter().map(Json::stringify).collect(), name)
+    for row in requests {
+        let request = Request::from_json(row)
+            .ok_or_else(|| io::Error::other(format!("{name}: request {row:?}")))?;
+
+        if let Some(reply) = server.handle(who, &request) {
+            got.push(normalised(&reply, &tmp_text)?);
+        }
+    }
+
+    Ok((got, expect.iter().map(Json::stringify).collect(), name))
 }
 
 /// Both texts from the first character where they part, cut short: whole replies can be 30 000 characters.
@@ -109,10 +112,10 @@ fn first_difference(got: &str, want: &str) -> String {
     let at = got
         .chars()
         .zip(want.chars())
-        .take_while(|(a, b)| a == b)
+        .take_while(|(arg, byte)| arg == byte)
         .count();
     let from = at.saturating_sub(40);
-    let show = |s: &str| s.chars().skip(from).take(160).collect::<String>();
+    let show = |string: &str| string.chars().skip(from).take(160).collect::<String>();
 
     format!(
         "  at char {at}\n  got:  {}\n  want: {}",
@@ -122,25 +125,30 @@ fn first_difference(got: &str, want: &str) -> String {
 }
 
 #[test]
-fn every_recorded_transcript_replays_identically() {
+fn every_recorded_transcript_replays_identically() -> io::Result<()> {
     let dir = fixture("mcp");
-    let mut names: Vec<_> = std::fs::read_dir(&dir)
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .collect();
+    let mut names = Vec::new();
+
+    for entry in std::fs::read_dir(&dir)? {
+        names.push(entry?.path());
+    }
+
     names.sort();
     assert!(names.len() >= 25, "mcp fixtures: {}", names.len());
 
     let mut failures: Vec<String> = Vec::new();
 
     for path in names {
-        let case = Json::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        let (got, want, name) = replay(&case);
+        let case = Json::parse(&std::fs::read_to_string(&path)?).map_err(io::Error::other)?;
+        let (got, want, name) = replay(&case)?;
         assert_eq!(got.len(), want.len(), "{name}: reply count");
 
-        for (i, (g, w)) in got.iter().zip(&want).enumerate() {
-            if g != w {
-                failures.push(format!("{name} reply {i}:\n{}", first_difference(g, w)));
+        for (index, (group, work)) in got.iter().zip(&want).enumerate() {
+            if group != work {
+                failures.push(format!(
+                    "{name} reply {index}:\n{}",
+                    first_difference(group, work)
+                ));
             }
         }
     }
@@ -151,4 +159,5 @@ fn every_recorded_transcript_replays_identically() {
         failures.len(),
         failures.join("\n\n")
     );
+    Ok(())
 }

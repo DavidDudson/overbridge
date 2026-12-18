@@ -1,5 +1,5 @@
-//! The committed corpus (`proto/fixtures/shellview/corpus.jsonl`, recorded from the TypeScript implementation by
-//! `tools/shellview-corpus.ts`) replays to the same records.
+//! The committed corpus (`proto/fixtures/shellview/corpus.jsonl`, frozen from the TypeScript implementation and edited by
+//! hand since) replays to the same records.
 
 use ob_shellview::corpus::replay;
 use serde_json::Value;
@@ -15,7 +15,7 @@ fn replays_the_typescript_corpus() {
     let mut differing = 0;
     let mut mismatches = Vec::new();
 
-    for line in text.lines().filter(|l| !l.is_empty()) {
+    for line in text.lines().filter(|line| !line.is_empty()) {
         let expected: Value = serde_json::from_str(line).expect("each line is JSON");
         let got = replay(&expected);
 

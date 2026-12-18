@@ -1,13 +1,12 @@
 //! `ob-hook`: the agent hook, the guard and the subagent gate for Claude and agy.
 
-use std::io::{Read, Write};
+use std::io::{Read as _, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ob_fs::{Pace, SystemPace};
+use ob_fs::{Pace as _, SystemPace};
 use ob_guard::Agent;
 use ob_hook::agy::from_agy;
 use ob_hook::dispatch::{Route, route};
@@ -23,14 +22,8 @@ fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
-        .and_then(|d| u64::try_from(d.as_millis()).ok())
+        .and_then(|data| u64::try_from(data.as_millis()).ok())
         .unwrap_or(0)
-}
-
-/// Whether the kill switch is set: the hook then records nothing and the subagent gate lets every start through. The guard still decides, so a
-/// call is never unchecked.
-fn killed() -> bool {
-    var(ob_hook::KILL_SWITCH).is_some_and(|v| !v.is_empty())
 }
 
 /// `ob-hook agent-gate [--wait-seconds <n>]`: the subagent gate.
@@ -39,10 +32,6 @@ fn agent_gate(env: &Env, args: &[String]) -> ExitCode {
     let mut raw = Vec::new();
 
     timer.run("stdin", || drop(std::io::stdin().read_to_end(&mut raw)));
-
-    if killed() {
-        return ExitCode::SUCCESS;
-    }
 
     let outcome = ob_hook::agent_gate::run_hook(
         env,
@@ -69,8 +58,36 @@ fn agent_gate(env: &Env, args: &[String]) -> ExitCode {
     ExitCode::from(outcome.code)
 }
 
+/// `ob-hook permission-gate`: the `PermissionRequest` hook that routes a prompt to the @requests inbox.
+fn permission_gate(env: &Env) -> ExitCode {
+    let Ok(layers) = ob_config::load_root_layers(&env.root.join("config.yml")) else {
+        return ExitCode::SUCCESS;
+    };
+    let settings = ob_hook::permission_gate::Settings::from_json(&layers.to_json()["request"]);
+    let mut raw = Vec::new();
+
+    drop(std::io::stdin().read_to_end(&mut raw));
+
+    let ports = ob_hook::permission_gate::Ports {
+        now: &now_ms,
+        sleep: &|ms| SystemPace.pause(Duration::from_millis(ms)),
+    };
+
+    if let Some(text) =
+        ob_hook::permission_gate::run_hook(env, &settings, &String::from_utf8_lossy(&raw), &ports)
+    {
+        drop(writeln!(std::io::stdout(), "{text}"));
+    }
+
+    ExitCode::SUCCESS
+}
+
 /// Run `f` with the real ports: the clock, the server client and the refresh spawner.
-fn with_ports<R>(env: &Env, home: &std::path::Path, f: impl FnOnce(&Ports<'_>) -> R) -> R {
+fn with_ports<Output>(
+    env: &Env,
+    home: &std::path::Path,
+    file: impl FnOnce(&Ports<'_>) -> Output,
+) -> Output {
     let serve: Vec<String> = env
         .self_cmd
         .iter()
@@ -100,7 +117,7 @@ fn with_ports<R>(env: &Env, home: &std::path::Path, f: impl FnOnce(&Ports<'_>) -
     let spawn = |ws: &str| ob_hook::spawn_refresh(&env.self_cmd, ws, home);
     let background = || ob_hook::background_shells(std::process::id(), env.bg_parent);
 
-    f(&Ports {
+    file(&Ports {
         now: &now_ms,
         post: &post,
         notify_refresh: &notify,
@@ -123,42 +140,47 @@ fn guard(env: &Env, home: &std::path::Path, args: &[String]) -> ExitCode {
     let agent = env.agent;
     let tool = serde_json::from_str::<Value>(&text)
         .ok()
-        .and_then(|v| match agent {
-            Agent::Claude => v
+        .and_then(|value| match agent {
+            Agent::Claude => value
                 .get("tool_name")
                 .and_then(Value::as_str)
                 .map(str::to_owned),
-            Agent::Agy => from_agy(&v)
+            Agent::Agy => from_agy(&value)
                 .get("tool_name")
                 .and_then(Value::as_str)
                 .map(str::to_owned),
         });
-    let answered = Arc::new(AtomicBool::new(false));
-    let watchdog = Arc::clone(&answered);
+    let record = args.iter().any(|arg| arg == "--record");
+    let (sender, receiver) = mpsc::channel();
+    let (worker_env, worker_home) = (env.clone(), home.to_path_buf());
 
+    // the guard decides on a worker so the deadline can answer without it: when main returns, the worker ends with the process
     std::thread::spawn(move || {
-        SystemPace.pause(GUARD_DEADLINE);
+        let outcome = with_ports(&worker_env, &worker_home, |ports| {
+            ob_hook::guard::execute(
+                &worker_env,
+                &ob_hook::guard::Call { raw: &text, record },
+                &var,
+                ports,
+                &mut timer,
+            )
+        });
 
-        if !watchdog.swap(true, Ordering::SeqCst) {
-            let outcome = ob_hook::guard::timed_out(tool.as_deref(), agent);
-
-            emit(&outcome);
-            #[allow(
-                clippy::exit,
-                reason = "the deadline answered; the guard thread is still deciding and must not answer twice"
-            )]
-            std::process::exit(i32::from(outcome.code));
-        }
+        drop(sender.send(outcome));
     });
 
-    let record = args.iter().any(|a| a == "--record");
-    let outcome = with_ports(env, home, |ports| {
-        ob_hook::guard::run_guard(env, &text, record, &var, "", ports, &mut timer)
-    });
-
-    if answered.swap(true, Ordering::SeqCst) {
-        return ExitCode::from(2);
-    }
+    let outcome = match receiver.recv_timeout(GUARD_DEADLINE) {
+        Ok(outcome) => outcome,
+        Err(RecvTimeoutError::Timeout) => ob_hook::guard::timed_out(tool.as_deref(), agent),
+        Err(RecvTimeoutError::Disconnected) => ob_hook::guard::Outcome {
+            code: 2,
+            stdout: None,
+            stderr: Some(
+                "overbridge guard: internal error, blocking to be safe: the guard stopped without an answer"
+                    .to_owned(),
+            ),
+        },
+    };
 
     emit(&outcome);
 
@@ -192,7 +214,7 @@ fn hook(env: &Env, home: &std::path::Path) -> ExitCode {
     drop(std::io::stdin().read_to_end(&mut raw));
 
     let reply = hook_input(&raw, env.agent)
-        .filter(|input| !killed() && route(input) == Route::Handle)
+        .filter(|input| route(input) == Route::Handle)
         .and_then(|input| {
             with_ports(env, home, |ports| {
                 run(env, &input, ports, &mut Timer::start())
@@ -211,15 +233,16 @@ fn hook(env: &Env, home: &std::path::Path) -> ExitCode {
 fn main() -> ExitCode {
     let home = var("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from);
     let argv: Vec<String> = std::env::args().skip(1).collect();
-    let agent = if argv.iter().any(|a| a == "--agy") {
+    let agent = if argv.iter().any(|arg| arg == "--agy") {
         Agent::Agy
     } else {
         Agent::Claude
     };
     let env = Env::from_vars(&var, &home).for_agent(agent);
 
-    match argv.split_first().map(|(a, rest)| (a.as_str(), rest)) {
+    match argv.split_first().map(|(arg, rest)| (arg.as_str(), rest)) {
         Some(("agent-gate", rest)) => agent_gate(&env, rest),
+        Some(("permission-gate", _)) => permission_gate(&env),
         Some(("guard", rest)) => guard(&env, &home, rest),
         _ => hook(&env, &home),
     }

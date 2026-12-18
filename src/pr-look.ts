@@ -8,8 +8,6 @@ export interface Look {
   label: string;
 }
 
-export type MergeState = "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
-
 export type CiState = "success" | "failure" | "pending" | "none";
 
 /** GitHub's `reviewDecision`; `None` when the repo requires no review. */

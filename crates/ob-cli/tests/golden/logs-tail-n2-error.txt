@@ -1,0 +1,2 @@
+{"level":"","msg":"first","x":{"level":"error"}}
+{"ts":"2026-01-02T00:00:02.000Z","level":"error","component":"server","pid":1,"session":"s","build":"t","msg":"crash"}

@@ -47,11 +47,11 @@ pub(crate) struct Verdict {
 }
 
 /// The time limit: the cap plus its tolerance.
-pub(crate) fn time_limit(budget: &Budget) -> Duration {
+pub(crate) const fn time_limit(budget: &Budget) -> Duration {
     let millis = budget
         .max_check_seconds
         .saturating_mul(1000)
-        .saturating_mul(100 + budget.tolerance_percent)
+        .saturating_mul(100_u64.saturating_add(budget.tolerance_percent))
         / 100;
     Duration::from_millis(millis)
 }
@@ -90,7 +90,9 @@ pub(crate) fn evaluate(budget: &Budget, measured: &Measured) -> Verdict {
                 .violations
                 .push(Violation::CheckTooSlow { median, limit });
         }
-        if times.0.len() > 1 && times.spread() * 2 > Duration::from_secs(budget.max_check_seconds) {
+        if times.0.len() > 1
+            && times.spread().saturating_mul(2) > Duration::from_secs(budget.max_check_seconds)
+        {
             verdict.notes.push(format!(
                 "runs differ by {:.1}s: the time reading is noisy, trust the crate counts",
                 times.spread().as_secs_f64()
@@ -180,8 +182,13 @@ mod tests {
         Measured {
             unique_crates: crates,
             proc_macros: set(macros),
-            check: secs
-                .map(|runs| CheckTimes(runs.iter().map(|s| Duration::from_secs(*s)).collect())),
+            check: secs.map(|runs| {
+                CheckTimes(
+                    runs.iter()
+                        .map(|seconds| Duration::from_secs(*seconds))
+                        .collect(),
+                )
+            }),
         }
     }
 

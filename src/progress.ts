@@ -200,23 +200,50 @@ const MERGED_LOCAL = {
   [Stage.ReviewFix]: Cell.Done,
 } as const;
 
+const stageCell = (done: boolean, running: boolean): Cell => (done ? Cell.Done : running ? Cell.Running : Cell.Pending);
+
+/** Whether the mob-review result stands for the current work: one from before the phase began (a stale pass) does not. */
+function reviewIsCurrent(f: ProgressFacts, phase: Phase | undefined): boolean {
+  const { review } = f.local;
+
+  return review !== undefined && (phase !== "mob-review" || f.phase === undefined || review.at >= f.phase.at);
+}
+
+function checkFixCell(local: LocalFacts, checked: boolean, hadFail: boolean): Cell {
+  if (!checked) return Cell.Pending;
+
+  if (failingGroups(local).length) return Cell.Failed;
+
+  return hadFail ? Cell.Done : Cell.Clean;
+}
+
+function reviewFixCell(local: LocalFacts, reviewCurrent: boolean): Cell {
+  const { review, markedAt } = local;
+
+  if (!reviewCurrent || !review) return Cell.Pending;
+
+  if (review.findings === 0) return Cell.Clean;
+
+  return markedAt !== undefined && markedAt >= review.at ? Cell.Done : Cell.Failed;
+}
+
 function localCells(f: ProgressFacts, prExists: boolean): Pick<Record<Stage, Cell>, "plan" | "implement" | "check" | "check-fix" | "mob-review" | "review-fix"> {
   const phase: Phase | undefined = f.phase?.phase;
   const checks = Object.values(f.local.checks ?? {});
   const checked = checks.length > 0;
   const hadFail = checks.some((c) => c.failAt !== undefined);
-  const { review, markedAt } = f.local;
-  const reviewCurrent = review !== undefined && (phase !== "mob-review" || f.phase === undefined || review.at >= f.phase.at);
-  const pastPlan = phase === "implement" || phase === "mob-review" || checked || review !== undefined || prExists;
-  const pastImplement = phase === "mob-review" || review !== undefined || prExists || (checked && phase !== "implement");
+  const reviewed = f.local.review !== undefined;
+  const reviewCurrent = reviewIsCurrent(f, phase);
+  const pastPlan = phase === "implement" || phase === "mob-review" || checked || reviewed || prExists;
+  const pastImplement = phase === "mob-review" || reviewed || prExists || (checked && phase !== "implement");
 
   return {
-    plan: pastPlan ? Cell.Done : phase === "plan" ? Cell.Running : Cell.Pending,
-    implement: pastImplement ? Cell.Done : phase === "implement" ? Cell.Running : Cell.Pending,
+    plan: stageCell(pastPlan, phase === "plan"),
+    implement: stageCell(pastImplement, phase === "implement"),
     check: checked ? Cell.Done : Cell.Pending,
-    "check-fix": !checked ? Cell.Pending : failingGroups(f.local).length ? Cell.Failed : hadFail ? Cell.Done : Cell.Clean,
-    "mob-review": reviewCurrent ? Cell.Done : phase === "mob-review" && !prExists ? Cell.Running : Cell.Pending,
-    "review-fix": !reviewCurrent || !review ? Cell.Pending : review.findings === 0 ? Cell.Clean : markedAt !== undefined && markedAt >= review.at ? Cell.Done : Cell.Failed,
+    "check-fix": checkFixCell(f.local, checked, hadFail),
+    "mob-review": stageCell(reviewCurrent, phase === "mob-review" && !prExists),
+    "review-fix": reviewFixCell(f.local, reviewCurrent),
   };
 }
 
@@ -328,7 +355,7 @@ function withSkips(cells: Record<Stage, Cell>): Record<Stage, Cell> {
 }
 
 /** The first running or failed cell, else the first pending one, else merged. */
-export function currentOf(cells: Record<Stage, Cell>): Stage {
+function currentOf(cells: Record<Stage, Cell>): Stage {
   return STAGES.find((s) => cells[s] === Cell.Running || cells[s] === Cell.Failed) ?? STAGES.find((s) => !SETTLED.has(cells[s])) ?? Stage.Merged;
 }
 
@@ -341,35 +368,31 @@ function humanFixDetail(pr: PrFacts | undefined): string {
   return parts.join(", ");
 }
 
-function detailOf(stage: Stage, cells: Record<Stage, Cell>, f: ProgressFacts): string {
-  switch (stage) {
-    case Stage.Implement:
-      return f.phase?.layer ? `${f.phase.layer.n}/${f.phase.layer.of}` : "";
-    case Stage.CheckFix:
-      // a key is the repo and the command, split by a tab (`checkKey`)
-      return [...new Set(failingGroups(f.local).map((k) => commandGroup(k.slice(k.indexOf("\t") + 1))))].join(", ");
-    case Stage.ReviewFix:
-      return f.local.review ? `${f.local.review.findings} finding${f.local.review.findings === 1 ? "" : "s"}` : "";
-    case Stage.Pr:
-      return cells[stage] === Cell.Running ? "draft" : "";
-    case Stage.Ci:
-      return cells[stage] === Cell.Running ? "running" : "";
-    case Stage.AiReview:
-      return (f.pr?.reviewers ?? []).filter((r) => r.state === "reviewing").map((r) => r.name).join(", ");
-    case Stage.AiFix:
-      return (f.pr?.reviewers ?? []).filter((r) => r.state === "comments" || r.state === "changes").map((r) => r.name).join(", ");
-    case Stage.CiFix:
-      return cells[stage] === Cell.Failed ? "failing" : "";
-    case Stage.HumanReview:
-      return cells[stage] === Cell.Running ? "waiting" : "";
-    case Stage.HumanFix:
-      return humanFixDetail(f.pr);
-    case Stage.SyncMain:
-      return f.pr?.status === "conflict" ? "conflicts" : f.pr?.behind ? "behind main" : "";
-    default:
-      return "";
-  }
-}
+const when = (cell: Cell, want: Cell, text: string): string => (cell === want ? text : "");
+
+const reviewerNames = (f: ProgressFacts, states: readonly string[]): string =>
+  (f.pr?.reviewers ?? [])
+    .filter((r) => states.includes(r.state))
+    .map((r) => r.name)
+    .join(", ");
+
+/** Each stage's one detail; a stage not listed has none. */
+const DETAIL: Partial<Record<Stage, (cell: Cell, f: ProgressFacts) => string>> = {
+  [Stage.Implement]: (_, f) => (f.phase?.layer ? `${f.phase.layer.n}/${f.phase.layer.of}` : ""),
+  // a key is the repo and the command, split by a tab (`checkKey`)
+  [Stage.CheckFix]: (_, f) => [...new Set(failingGroups(f.local).map((k) => commandGroup(k.slice(k.indexOf("\t") + 1))))].join(", "),
+  [Stage.ReviewFix]: (_, f) => (f.local.review ? `${f.local.review.findings} finding${f.local.review.findings === 1 ? "" : "s"}` : ""),
+  [Stage.Pr]: (cell) => when(cell, Cell.Running, "draft"),
+  [Stage.Ci]: (cell) => when(cell, Cell.Running, "running"),
+  [Stage.AiReview]: (_, f) => reviewerNames(f, ["reviewing"]),
+  [Stage.AiFix]: (_, f) => reviewerNames(f, ["comments", "changes"]),
+  [Stage.CiFix]: (cell) => when(cell, Cell.Failed, "failing"),
+  [Stage.HumanReview]: (cell) => when(cell, Cell.Running, "waiting"),
+  [Stage.HumanFix]: (_, f) => humanFixDetail(f.pr),
+  [Stage.SyncMain]: (_, f) => (f.pr?.status === "conflict" ? "conflicts" : f.pr?.behind ? "behind main" : ""),
+};
+
+const detailOf = (stage: Stage, cells: Record<Stage, Cell>, f: ProgressFacts): string => DETAIL[stage]?.(cells[stage], f) ?? "";
 
 /** The progress of one PR's work (or the work before a PR). */
 export function progressOf(f: ProgressFacts): Progress {
@@ -397,7 +420,7 @@ const rankOf = (p: Progress): number => STAGES.indexOf(p.mergeable ? Stage.Merge
 type PrLink = Pick<TopLink, "status"> & { pr: Pick<PrInfo, "draft" | "reviewers" | "layer" | "decision" | "humanThreads" | "behind" | "head" | "ciFailedHead" | "checksPending" | "hasChecks" | "ciAt"> };
 
 /** One PR link as the bar reads it. */
-export const prFactsOfLink = (l: PrLink): PrFacts => ({
+const prFactsOfLink = (l: PrLink): PrFacts => ({
   status: l.status ?? "unknown",
   draft: l.pr.draft,
   reviewers: l.pr.reviewers ?? [],
@@ -413,7 +436,7 @@ export const prFactsOfLink = (l: PrLink): PrFacts => ({
 });
 
 /** The claimed PRs of a top cache, as the bar reads them. */
-export function prFactsOf(cache: Pick<TopCache, "links">): PrFacts[] {
+function prFactsOf(cache: Pick<TopCache, "links">): PrFacts[] {
   return cache.links.flatMap((l) => (l.pr && l.pr.claimed !== false ? [prFactsOfLink({ ...l, pr: l.pr })] : []));
 }
 

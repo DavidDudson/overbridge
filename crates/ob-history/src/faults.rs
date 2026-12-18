@@ -40,34 +40,36 @@ fn error_line(row: &Value, now: f64) -> String {
 /// The error rows as text lines.
 #[must_use]
 pub fn error_lines(rows: &[Value], now: f64) -> Vec<String> {
-    rows.iter().map(|r| error_line(r, now)).collect()
+    rows.iter().map(|rec| error_line(rec, now)).collect()
 }
 
 /// The skills of a summary by tokens, biggest first, then by name.
 #[must_use]
-pub fn top_skills(s: &Summary) -> Vec<(&str, &SkillCost)> {
-    let mut list: Vec<(&str, &SkillCost)> = s.skill_tokens.iter().collect();
-    list.sort_by(|a, b| {
-        b.1.tokens
-            .total_cmp(&a.1.tokens)
-            .then_with(|| locale_compare(a.0, b.0))
+pub fn top_skills(string: &Summary) -> Vec<(&str, &SkillCost)> {
+    let mut list: Vec<(&str, &SkillCost)> = string.skill_tokens.iter().collect();
+    list.sort_by(|first, second| {
+        second
+            .1
+            .tokens
+            .total_cmp(&first.1.tokens)
+            .then_with(|| locale_compare(first.0, second.0))
     });
     list
 }
 
 /// One line of `--by skills`.
 #[must_use]
-pub fn skill_line(name: &str, k: &SkillCost) -> String {
-    let cost = if k.priced > 0.0 {
-        format_usd(Some(k.usd))
+pub fn skill_line(name: &str, key: &SkillCost) -> String {
+    let cost = if key.priced > 0.0 {
+        format_usd(Some(key.usd))
     } else {
         "n/a".to_owned()
     };
     format!(
         "{} {} turns {} tokens, output {}, cost {cost}",
         pad_end(name, 30),
-        pad_start(&js_str(k.turns), 4),
-        pad_start(&format_tokens(k.tokens), 8),
-        format_tokens(k.output)
+        pad_start(&js_str(key.turns), 4),
+        pad_start(&format_tokens(key.tokens), 8),
+        format_tokens(key.output)
     )
 }

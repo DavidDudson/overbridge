@@ -2,13 +2,13 @@
 //!
 //! HEAD is read in-process through `ob-git` (gix); the changed files spawn `git status`, which ob-git has no gix read for.
 
-use std::io::Read;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use ob_git::GitRead;
+use ob_git::GitRead as _;
 
 /// Most paths `changed` lists: a worktree with thousands of changes names the first of them.
 pub const CHANGED_MAX: usize = 50;
@@ -36,9 +36,9 @@ pub trait Git: Sync {
 
 /// `ob-git` for HEAD (in-process), the `git` binary for the rest, every spawn time-limited.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct GitCli;
+pub struct Cli;
 
-impl Git for GitCli {
+impl Git for Cli {
     fn head(&self, wt: &Path) -> String {
         ob_git::Git::default().head(wt)
     }
@@ -54,12 +54,12 @@ impl Git for GitCli {
 
     fn toplevel(&self, cwd: &Path) -> Option<PathBuf> {
         run(cwd, &["rev-parse", "--show-toplevel"])
-            .filter(|t| !t.is_empty())
+            .filter(|item| !item.is_empty())
             .map(PathBuf::from)
     }
 
     fn symbolic_head(&self, bare: &Path) -> Option<String> {
-        run(bare, &["symbolic-ref", "--short", "HEAD"]).filter(|b| !b.is_empty())
+        run(bare, &["symbolic-ref", "--short", "HEAD"]).filter(|byte| !byte.is_empty())
     }
 
     fn show(&self, repo: &Path, spec: &str) -> Option<String> {
@@ -68,6 +68,7 @@ impl Git for GitCli {
 }
 
 /// The records of `git status --porcelain --branch -z` after the branch header, a rename or copy's source folded into it.
+#[must_use]
 pub fn changed_lines(out: &str) -> Vec<String> {
     let mut records = out.split('\0').skip(1);
     let mut changed = Vec::new();
@@ -149,7 +150,7 @@ mod tests {
     #[test]
     fn the_list_stops_at_the_cap() {
         let body: String = (0..60)
-            .map(|i| ["?? f", &i.to_string(), "\0"].concat())
+            .map(|index| ["?? f", &index.to_string(), "\0"].concat())
             .collect();
         let lines = changed_lines(&format!("## x\0{body}"));
 

@@ -1,0 +1,194 @@
+//! Golden replay of `overbridge gh` over `tests/fixtures/gh-bulk.json` (the source of truth, edited by hand): GraphQL replies parsed, and whole commands (queries sent, replies, output).
+
+use std::sync::Mutex;
+use std::time::Duration;
+
+use crate::common::{Rig, locked, rig_with};
+use ob_gh::{
+    ClaimedPr, GhBulkPolicy, GhDeps, GhError, GhReply, GhRequest, gh_command, parse_heads,
+    parse_items, parse_search, run_gh_request,
+};
+use pretty_assertions::assert_eq;
+use serde_json::{Map, Value, json};
+
+fn fixtures() -> Value {
+    serde_json::from_str(include_str!("../fixtures/gh-bulk.json")).unwrap_or_default()
+}
+
+fn reply_of(text: &str) -> Result<Value, String> {
+    serde_json::from_str(text)
+        .ok()
+        .ok_or_else(|| "GitHub reply was not JSON".to_owned())
+}
+
+fn object_of<Key: ToString, Item: serde::Serialize>(
+    entries: impl IntoIterator<Item = (Key, Item)>,
+) -> Value {
+    Value::Object(
+        entries
+            .into_iter()
+            .map(|(key, item)| {
+                (
+                    key.to_string(),
+                    serde_json::to_value(item).unwrap_or_default(),
+                )
+            })
+            .collect(),
+    )
+}
+
+fn parsed<Payload>(
+    result: Result<ob_gh::Parsed<Payload>, String>,
+    value: impl Fn(Payload) -> Value,
+) -> Value {
+    match result {
+        Err(error) => json!({ "error": error }),
+        Ok(parsed) => {
+            let mut object = Map::new();
+            object.insert("value".into(), value(parsed.value));
+            if let Some(check) = parsed.cost {
+                object.insert("cost".into(), json!(check));
+            }
+            if let Some(row) = parsed.remaining {
+                object.insert("remaining".into(), json!(row));
+            }
+            if let Some(row) = parsed.reset_at {
+                object.insert("resetAt".into(), json!(row));
+            }
+            json!({ "ok": Value::Object(object) })
+        }
+    }
+}
+
+#[test]
+fn parsers_match_the_typescript_ones() {
+    let fixture_set = fixtures();
+    for case in fixture_set["parse"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let repo = case["repo"].as_str().unwrap();
+        let reply = reply_of(case["reply"].as_str().unwrap());
+        let got = match (case["fn"].as_str().unwrap(), reply) {
+            (_, Err(err)) => json!({ "error": err }),
+            ("items", Ok(reply)) => {
+                let numbers: Vec<u64> = case["numbers"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|number| number.as_u64().unwrap())
+                    .collect();
+                parsed(parse_items(&reply, repo, &numbers), object_of)
+            }
+            ("heads", Ok(reply)) => {
+                let heads: Vec<String> = case["heads"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|head| head.as_str().unwrap().to_owned())
+                    .collect();
+                parsed(parse_heads(&reply, repo, &heads), object_of)
+            }
+            ("search", Ok(reply)) => parsed(
+                parse_search(&reply, repo),
+                |search| json!({ "total": search.total, "items": search.items }),
+            ),
+            (other, _) => panic!("unknown fn {other}"),
+        };
+        assert_eq!(got, case["expected"], "{name}");
+    }
+}
+
+struct Deps {
+    rig: Rig,
+    repo: Option<String>,
+    claimed: Option<ClaimedPr>,
+    out: Mutex<Vec<String>>,
+    err: Mutex<Vec<String>>,
+}
+
+impl GhDeps for Deps {
+    async fn ask(&self, req: &GhRequest) -> Result<GhReply, String> {
+        run_gh_request(&self.rig.bulk, req).await
+    }
+    fn repo(&self) -> Option<String> {
+        self.repo.clone()
+    }
+    fn claimed(&self) -> Option<ClaimedPr> {
+        self.claimed.clone()
+    }
+    fn out(&self, text: &str) {
+        locked(&self.out).push(text.to_owned());
+    }
+    fn err(&self, text: &str) {
+        locked(&self.err).push(text.to_owned());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn commands_print_what_the_typescript_ones_print() {
+    let fixture_set = fixtures();
+    for case in fixture_set["cmds"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let recorded: Vec<(String, Value, String)> = case["calls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|case| {
+                (
+                    case["query"].as_str().unwrap().to_owned(),
+                    case["variables"].clone(),
+                    case["reply"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect();
+        let answers = recorded.clone();
+        let rig = rig_with(
+            move |query, vars| {
+                answers
+                    .iter()
+                    .find(|(call_query, call_vars, _)| call_query == query && call_vars == vars)
+                    .map(|(_, _, reply)| serde_json::from_str(reply).unwrap())
+                    .ok_or_else(|| GhError::Transport(format!("unexpected query {query} {vars}")))
+            },
+            GhBulkPolicy::default(),
+        );
+        let deps = Deps {
+            rig,
+            repo: case["repo"].as_str().map(str::to_owned),
+            claimed: case
+                .get("claimed")
+                .filter(|node| node.is_object())
+                .map(|node| ClaimedPr {
+                    repo: node["repo"].as_str().unwrap().to_owned(),
+                    pr: node["pr"].as_u64().unwrap(),
+                    head: node.get("head").and_then(Value::as_str).map(str::to_owned),
+                }),
+            out: Mutex::default(),
+            err: Mutex::default(),
+        };
+        let args: Vec<String> = case["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|author| author.as_str().unwrap().to_owned())
+            .collect();
+        let result = gh_command(&args, &deps).await;
+        match (case.get("throws"), result) {
+            (Some(expected), Err(err)) => {
+                assert_eq!(Value::String(err), *expected, "{name}: message");
+            }
+            (None, Ok(code)) => assert_eq!(json!(code), case["exit"], "{name}: exit"),
+            (expected, reply) => panic!("{name}: expected throws={expected:?}, got {reply:?}"),
+        }
+        assert_eq!(json!(*locked(&deps.out)), case["out"], "{name}: stdout");
+        assert_eq!(json!(*locked(&deps.err)), case["err"], "{name}: stderr");
+        let mut sent: Vec<String> = locked(&deps.rig.fake.calls)
+            .iter()
+            .map(|call| call.0.clone())
+            .collect();
+        let mut want: Vec<String> = recorded.iter().map(|call| call.0.clone()).collect();
+        sent.sort();
+        want.sort();
+        assert_eq!(sent, want, "{name}: queries sent");
+    }
+    tokio::time::sleep(Duration::from_millis(1)).await;
+}

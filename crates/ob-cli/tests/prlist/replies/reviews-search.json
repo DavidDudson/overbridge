@@ -1,0 +1,214 @@
+{
+  "data": {
+    "search": {
+      "nodes": [
+        {
+          "number": 11,
+          "title": "Review 11",
+          "url": "https://github.com/Acme/app/pull/11",
+          "isDraft": false,
+          "updatedAt": "2026-01-03T00:00:00Z",
+          "mergeable": "MERGEABLE",
+          "reviewDecision": null,
+          "headRefOid": "h11",
+          "headRefName": "b11",
+          "baseRefName": "main",
+          "isCrossRepository": false,
+          "author": {
+            "login": "alice"
+          },
+          "repository": {
+            "nameWithOwner": "Acme/app"
+          },
+          "reviewRequests": {
+            "nodes": [
+              {
+                "requestedReviewer": {
+                  "__typename": "Team",
+                  "slug": "core",
+                  "organization": {
+                    "login": "Acme"
+                  }
+                }
+              }
+            ]
+          },
+          "latestReviews": {
+            "nodes": [
+              {
+                "author": {
+                  "login": "alice"
+                },
+                "state": "APPROVED",
+                "submittedAt": "2026-01-03T00:01:00Z",
+                "url": "https://github.com/Acme/app/pull/11#r1",
+                "commit": {
+                  "oid": "h11"
+                }
+              },
+              {
+                "author": null,
+                "state": "COMMENTED",
+                "submittedAt": null,
+                "url": "u",
+                "commit": null
+              }
+            ]
+          },
+          "comments": {
+            "nodes": []
+          },
+          "reviewThreads": {
+            "nodes": []
+          },
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "state": "PENDING",
+                    "contexts": {
+                      "pageInfo": {
+                        "hasNextPage": false
+                      },
+                      "nodes": [
+                        {
+                          "__typename": "CheckRun",
+                          "name": "build",
+                          "status": "QUEUED",
+                          "conclusion": null
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "number": 12,
+          "title": "Review 12",
+          "url": "https://github.com/Acme/app/pull/12",
+          "isDraft": false,
+          "updatedAt": "2026-01-04T00:00:00Z",
+          "mergeable": "MERGEABLE",
+          "reviewDecision": null,
+          "headRefOid": "h12",
+          "headRefName": "b12",
+          "baseRefName": "main",
+          "isCrossRepository": false,
+          "author": {
+            "login": "alice"
+          },
+          "repository": {
+            "nameWithOwner": "Acme/app"
+          },
+          "reviewRequests": {
+            "nodes": [
+              {
+                "requestedReviewer": {
+                  "__typename": "User",
+                  "login": "Tester"
+                }
+              }
+            ]
+          },
+          "latestReviews": {
+            "nodes": [
+              {
+                "author": {
+                  "login": "bob"
+                },
+                "state": "CHANGES_REQUESTED",
+                "submittedAt": "2026-01-04T00:01:00Z",
+                "url": "https://github.com/Acme/app/pull/12#r1",
+                "commit": {
+                  "oid": ""
+                }
+              }
+            ]
+          },
+          "comments": {
+            "nodes": []
+          },
+          "reviewThreads": {
+            "nodes": []
+          },
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "state": "SUCCESS",
+                    "contexts": {
+                      "pageInfo": {
+                        "hasNextPage": false
+                      },
+                      "nodes": []
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "number": 13,
+          "title": "Review 13",
+          "url": "https://github.com/Acme/app/pull/13",
+          "isDraft": false,
+          "updatedAt": "2026-01-02T00:00:00Z",
+          "mergeable": "MERGEABLE",
+          "reviewDecision": null,
+          "headRefOid": "h13",
+          "headRefName": "b13",
+          "baseRefName": "main",
+          "isCrossRepository": false,
+          "author": {
+            "login": "alice"
+          },
+          "repository": {
+            "nameWithOwner": "Acme/app"
+          },
+          "reviewRequests": {
+            "nodes": []
+          },
+          "latestReviews": {
+            "nodes": []
+          },
+          "comments": {
+            "nodes": []
+          },
+          "reviewThreads": {
+            "nodes": []
+          },
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "state": "FAILURE",
+                    "contexts": {
+                      "pageInfo": {
+                        "hasNextPage": false
+                      },
+                      "nodes": [
+                        {
+                          "__typename": "CheckRun",
+                          "name": "x",
+                          "status": "COMPLETED",
+                          "conclusion": "FAILURE"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

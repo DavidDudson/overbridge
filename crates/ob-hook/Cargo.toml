@@ -20,6 +20,7 @@ ob-fs = { path = "../ob-fs" }
 ob-guard = { path = "../ob-guard" }
 ob-proto = { path = "../ob-proto" }
 ob-proc = { path = "../ob-proc" }
+ob-request = { path = "../ob-request" }
 ob-shellview = { path = "../ob-shellview" }
 ob-turn = { path = "../ob-turn" }
 obd-client = { path = "../obd-client" }

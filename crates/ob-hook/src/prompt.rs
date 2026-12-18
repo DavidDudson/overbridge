@@ -2,8 +2,8 @@
 //! (`goalOf` in `src/status-goal.ts`), the cleared zero-comments memory and the prompt text kept for the Stats tab (`src/human-input.ts`).
 
 use std::fs;
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+use std::io::Write as _;
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -27,7 +27,7 @@ static COMMAND_TAG: LazyLock<Regex> =
 
 /// Whether the watch typed `prompt`.
 pub(crate) fn is_watch_prompt(prompt: Option<&str>) -> bool {
-    prompt.is_some_and(|p| p.contains(WATCH_MARKER))
+    prompt.is_some_and(|text| text.contains(WATCH_MARKER))
 }
 
 /// The goal a prompt states: a slash command first, else a watch task that is none of them (failed CI).
@@ -36,8 +36,8 @@ pub(crate) fn goal_of(prompt: Option<&str>) -> Option<&'static str> {
     let command = SLASH
         .find(prompt)
         .or_else(|| COMMAND_TAG.find(prompt))
-        .and_then(|m| group(&m, prompt, 1));
-    let by_command = command.and_then(|c| match c {
+        .and_then(|found| group(&found, prompt, 1));
+    let by_command = command.and_then(|text| match text {
         "resolve-feedback" => Some("resolving feedback"),
         "merge-main" => Some("resolving conflicts"),
         "ship-pr" => Some("shipping"),
@@ -81,9 +81,9 @@ pub(crate) fn clear_seen(meta: &Path, ws: &str) {
 
 fn file_stem(ws: &str) -> String {
     ws.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '@' | '-') {
-                c
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '@' | '-') {
+                ch
             } else {
                 '_'
             }
@@ -97,11 +97,11 @@ fn newest_lines(text: &str, bytes: usize) -> String {
         return text.to_owned();
     }
 
-    let mut size = 0;
+    let mut size = 0_usize;
     let mut kept: Vec<&str> = Vec::new();
 
-    for line in text.split('\n').filter(|l| !l.is_empty()).rev() {
-        size += line.len() + 1;
+    for line in text.split('\n').filter(|line| !line.is_empty()).rev() {
+        size = size.saturating_add(line.len()).saturating_add(1);
 
         if size > bytes {
             break;
@@ -119,16 +119,26 @@ fn newest_lines(text: &str, bytes: usize) -> String {
     }
 }
 
+/// A prompt as the Stats tab keeps it: the text, the session, when, and whether the person allows keeping it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Typed<'a> {
+    pub prompt: Option<&'a str>,
+    pub session: Option<&'a str>,
+    pub at: u64,
+    pub keep: bool,
+}
+
 /// Keep what the person typed (not a watch prompt, nothing when `keep` is false), secrets blanked, at most 8000 characters.
-pub(crate) fn record_human_input(
-    meta: &Path,
-    ws: &str,
-    prompt: Option<&str>,
-    session: Option<&str>,
-    at: u64,
-    keep: bool,
-) -> std::io::Result<()> {
-    let Some(prompt) = prompt.filter(|p| !p.is_empty() && keep && !is_watch_prompt(Some(p))) else {
+pub(crate) fn record_human_input(meta: &Path, ws: &str, typed: &Typed<'_>) -> std::io::Result<()> {
+    let Typed {
+        prompt,
+        session,
+        at,
+        keep,
+    } = *typed;
+    let Some(prompt) =
+        prompt.filter(|text| !text.is_empty() && keep && !is_watch_prompt(Some(text)))
+    else {
         return Ok(());
     };
     let dir = meta.join("human-input");
@@ -144,7 +154,7 @@ pub(crate) fn record_human_input(
     row.insert("chars".into(), js::utf16_len(prompt).into());
     row.insert("text".into(), text.into());
 
-    if let Some(session) = session.filter(|s| !s.is_empty()) {
+    if let Some(session) = session.filter(|text| !text.is_empty()) {
         row.insert("session".into(), cut(session, 80).into());
     }
 
@@ -160,17 +170,7 @@ pub(crate) fn record_human_input(
 
     if fs::metadata(&file)?.len() > MAX_BYTES {
         let kept = newest_lines(&fs::read_to_string(&file)?, KEEP_BYTES);
-        let tmp = file.with_extension(format!("jsonl.{}.tmp", std::process::id()));
-
-        let mut trimmed = fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&tmp)?;
-
-        trimmed.write_all(kept.as_bytes())?;
-        fs::rename(tmp, file)?;
+        ob_fs::write_atomic_mode(&file, kept.as_bytes(), 0o600)?;
     }
 
     Ok(())
@@ -211,17 +211,26 @@ mod tests {
         let meta = tempfile::tempdir().unwrap();
         let file = meta.path().join("human-input/w.jsonl");
 
+        let typed = |prompt, session, at, keep| Typed {
+            prompt: Some(prompt),
+            session,
+            at,
+            keep,
+        };
+
         record_human_input(
             meta.path(),
             "w",
-            Some("use token=abc12 now"),
-            Some("s1"),
-            7,
-            true,
+            &typed("use token=abc12 now", Some("s1"), 7, true),
         )
         .unwrap();
-        record_human_input(meta.path(), "w", Some("overbridge watch: x"), None, 8, true).unwrap();
-        record_human_input(meta.path(), "w", Some("hidden"), None, 9, false).unwrap();
+        record_human_input(
+            meta.path(),
+            "w",
+            &typed("overbridge watch: x", None, 8, true),
+        )
+        .unwrap();
+        record_human_input(meta.path(), "w", &typed("hidden", None, 9, false)).unwrap();
         assert_eq!(
             fs::read_to_string(file).unwrap(),
             "{\"at\":7,\"ws\":\"w\",\"chars\":19,\"text\":\"use token=*** now\",\"session\":\"s1\"}\n"

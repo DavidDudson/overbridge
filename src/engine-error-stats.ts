@@ -24,7 +24,7 @@ export interface ErrorRow {
   op?: EngineErrorRecord["op"];
 }
 
-export const isEngineError = (r: HistoryRecord): r is EngineErrorRecord => r.kind === "engine-error";
+const isEngineError = (r: HistoryRecord): r is EngineErrorRecord => r.kind === "engine-error";
 
 /** One row per fingerprint over the records at or after `since`, most occurrences first, then newest. */
 export function errorRows(records: readonly HistoryRecord[], since = 0): ErrorRow[] {
@@ -67,5 +67,3 @@ const agoText = (ms: number): string => {
 
 /** A table row for `history --by errors` and the view: component, count, last seen, message. */
 export const errorLine = (r: ErrorRow, now = Date.now()): string => `${r.component.slice(0, 16).padEnd(16)} ${`${r.count}x`.padStart(7)} ${`${r.workspaces.length} ws`.padStart(6)}  last ${agoText(now - r.lastAt).padStart(3)}  ${r.message.slice(0, 80)}`;
-
-export const errorTableLines = (rows: readonly ErrorRow[], now = Date.now()): string[] => rows.map((r) => errorLine(r, now));

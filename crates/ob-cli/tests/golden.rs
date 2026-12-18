@@ -1,10 +1,5 @@
 //! `ob-cli` against the TypeScript CLI's output: the files in `tests/golden` are what `overbridge` prints over the
-//! fixture roots there (`test/ob-cli-golden.test.ts` fails when they go stale).
-
-#![allow(
-    clippy::unwrap_used,
-    reason = "test helpers outside a #[test] fn: a failure should abort the test with the error"
-)]
+//! fixture roots there (frozen; edit them by hand).
 
 use std::path::{Path, PathBuf};
 
@@ -16,31 +11,36 @@ fn golden() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden")
 }
 
-fn env(root: &str, name: Option<&str>) -> Env {
-    let root = golden().join(root).canonicalize().unwrap();
+type Fallible<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-    Env {
+fn env(root: &str, name: Option<&str>) -> Fallible<Env> {
+    let root = golden().join(root).canonicalize()?;
+
+    Ok(Env {
         cwd: golden(),
         root,
         name: name.map(str::to_owned),
-    }
+    })
 }
 
 fn native(env: &Env, args: &[&str]) -> Outcome {
-    let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+    let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
 
     run(env, &GitCli, &args)
 }
 
-fn want(file: &str) -> Outcome {
-    Outcome::Done(std::fs::read_to_string(golden().join(file)).unwrap())
+fn want(file: &str) -> Fallible<Outcome> {
+    Ok(Outcome::Done(std::fs::read_to_string(golden().join(file))?))
 }
 
 /// A golden with the fixture root's path written as `@ROOT@`, so the file holds on any machine.
-fn want_rooted(file: &str, env: &Env) -> Outcome {
-    let text = std::fs::read_to_string(golden().join(file)).unwrap();
+fn want_rooted(file: &str, env: &Env) -> Fallible<Outcome> {
+    let text = std::fs::read_to_string(golden().join(file))?;
 
-    Outcome::Done(text.replace("@ROOT@", env.root.to_str().unwrap()))
+    Ok(Outcome::Done(text.replace(
+        "@ROOT@",
+        env.root.to_str().ok_or("a UTF-8 root")?,
+    )))
 }
 
 /// The golden cases over the `root` fixture: the arguments and the file holding what TypeScript prints.
@@ -61,12 +61,28 @@ const CONFIG_CASES: &[(&str, &str)] = &[
 /// The golden case over the `worklist-root` fixture.
 const WORKLIST_CASES: &[(&[&str], &str)] = &[(&["worklist", "show"], "worklist-show.txt")];
 
+/// The wide fixture: float priorities, keys that sort differently by UTF-16 than by byte, a non-ASCII remote under a root
+/// `owners` layer, and flags after `show` that TypeScript ignores.
+#[test]
+fn worklist_show_wide_shapes_print_what_typescript_prints() {
+    for args in [
+        &["worklist", "show"][..],
+        &["worklist", "show", "--extra", "--flags"][..],
+    ] {
+        assert_eq!(
+            native(&env("worklist-wide-root", None).unwrap(), args),
+            want("worklist-show-wide.txt").unwrap(),
+            "{args:?}"
+        );
+    }
+}
+
 #[test]
 fn worklist_show_prints_what_typescript_prints() {
     for (args, file) in WORKLIST_CASES {
         assert_eq!(
-            native(&env("worklist-root", None), args),
-            want(file),
+            native(&env("worklist-root", None).unwrap(), args),
+            want(file).unwrap(),
             "{args:?}"
         );
     }
@@ -75,7 +91,11 @@ fn worklist_show_prints_what_typescript_prints() {
 #[test]
 fn root_commands_print_what_typescript_prints() {
     for (args, file) in ROOT_CASES {
-        assert_eq!(native(&env("root", None), args), want(file), "{args:?}");
+        assert_eq!(
+            native(&env("root", None).unwrap(), args),
+            want(file).unwrap(),
+            "{args:?}"
+        );
     }
 }
 
@@ -94,25 +114,232 @@ const EXT_CASES: &[(&[&str], &str)] = &[
 
 #[test]
 fn ext_prints_what_typescript_prints() {
-    let env = env("ext-root", None);
+    let env = env("ext-root", None).unwrap();
 
     for (args, file) in EXT_CASES {
-        assert_eq!(native(&env, args), want_rooted(file, &env), "{args:?}");
+        assert_eq!(
+            native(&env, args),
+            want_rooted(file, &env).unwrap(),
+            "{args:?}"
+        );
     }
 }
 
 #[test]
 fn config_get_prints_what_typescript_prints() {
-    let env = env("config-root", None);
+    let env = env("config-root", None).unwrap();
     let app = env.root.join("ws/app");
 
     for (key, file) in CONFIG_CASES {
         assert_eq!(
             native(&env, &["config", "get", key, app.to_str().unwrap()]),
-            want(file),
+            want(file).unwrap(),
             "{key}"
         );
     }
+}
+
+/// `config show` and `check` print what TypeScript prints: the document on stdout, the "from" note on stderr.
+#[test]
+fn config_show_and_check_print_what_typescript_prints() -> Fallible<()> {
+    let env = env("config-root", None)?;
+    let app = env.root.join("ws/app");
+    let app = app.to_str().ok_or("a UTF-8 path")?;
+    let root = env.root.to_str().ok_or("a UTF-8 root")?;
+    let rooted = |file: &str| -> Fallible<String> { Ok(want_text(file)?.replace("@ROOT@", root)) };
+
+    assert_eq!(
+        native(&env, &["config", "show", app]),
+        Outcome::Logged {
+            stdout: want_text("config-show.txt")?,
+            stderr: rooted("config-show-note.txt")?,
+        }
+    );
+    assert_eq!(
+        native(&env, &["config", "check", app]),
+        Outcome::Logged {
+            stdout: String::new(),
+            stderr: rooted("config-check-note.txt")?,
+        }
+    );
+
+    Ok(())
+}
+
+/// An unset key and a bad subcommand fail with the message TypeScript prints.
+#[rstest]
+#[case::unset_key(&["config", "get", "guard.nope"], "guard.nope is not set")]
+#[case::unknown_subcommand(&["config", "nope"], "usage: overbridge config check|show|get|set [path]")]
+#[case::get_without_key(&["config", "get"], "usage: overbridge config get <key> [path]")]
+fn config_failures_are_the_message(#[case] args: &[&str], #[case] message: &str) {
+    assert_eq!(
+        native(&env("config-root", None).unwrap(), args),
+        Outcome::Failed(message.to_owned())
+    );
+}
+
+fn want_text(file: &str) -> Fallible<String> {
+    Ok(std::fs::read_to_string(golden().join(file))?)
+}
+
+/// The golden cases of `logs`: the fixture root, the arguments and the file. The `logs-root` files carry the write times
+/// set by `stamp_logs` (far ahead of now, so `ls` prints `0s ago`).
+const LOGS_CASES: &[(&str, &[&str], &str)] = &[
+    ("logs-root", &["logs", "ls"], "logs-ls.txt"),
+    ("logs-root", &["logs", "tail"], "logs-tail.txt"),
+    (
+        "logs-root",
+        &["logs", "tail", "server", "--lines", "3"],
+        "logs-tail-server-3.txt",
+    ),
+    (
+        "logs-root",
+        &["logs", "tail", "server", "--level", "warn"],
+        "logs-tail-server-warn.txt",
+    ),
+    (
+        "logs-root",
+        &["logs", "tail", "-n", "2", "--level", "error"],
+        "logs-tail-n2-error.txt",
+    ),
+    (
+        "logs-root",
+        &["logs", "tail", "nosuch"],
+        "logs-tail-none.txt",
+    ),
+    (
+        "logs-root",
+        &["logs", "path", "server"],
+        "logs-path-server.txt",
+    ),
+    ("logs-root", &["logs", "path"], "logs-path.txt"),
+    (
+        "logs-root",
+        &["logs", "path", "nosuch"],
+        "logs-path-none.txt",
+    ),
+    ("root", &["logs", "ls"], "logs-ls-empty.txt"),
+    ("root", &["logs", "tail"], "logs-tail-empty.txt"),
+    (
+        "root",
+        &["logs", "tail", "server"],
+        "logs-tail-empty-component.txt",
+    ),
+    ("root", &["logs", "path"], "logs-path-empty.txt"),
+];
+
+/// Seconds after 2100-01-01 that each `logs-root` file was last written.
+const LOG_STAMPS: &[(&str, u64)] = &[
+    ("server.s1.1.log", 0),
+    ("server.s1.2.log", 60),
+    ("sidebar-pane.s2.1.log", 30),
+    ("cli.s3.1.log", 10),
+];
+
+fn stamp_logs() -> Fallible {
+    let logs = golden().join("logs-root/.overbridge/logs");
+
+    for (name, secs) in LOG_STAMPS {
+        let at = std::time::UNIX_EPOCH
+            .checked_add(std::time::Duration::from_secs(
+                4_102_444_800_u64.saturating_add(*secs),
+            ))
+            .ok_or("a log stamp past the end of time")?;
+
+        std::fs::File::options()
+            .write(true)
+            .open(logs.join(name))?
+            .set_modified(at)?;
+    }
+
+    Ok(())
+}
+
+#[test]
+fn logs_print_what_typescript_prints() {
+    stamp_logs().unwrap();
+
+    for (root, args, file) in LOGS_CASES {
+        let env = env(root, None).unwrap();
+
+        assert_eq!(
+            native(&env, args),
+            want_rooted(file, &env).unwrap(),
+            "{args:?}"
+        );
+    }
+}
+
+/// The golden cases of `help` (no external subcommands on `PATH` when the TypeScript output was recorded) and `native-tools`.
+const HELP_CASES: &[(&[&str], &str)] = &[
+    (&["help"], "help.txt"),
+    (&["-h"], "help.txt"),
+    (&["--help"], "help.txt"),
+    (&[], "help.txt"),
+    (&["native-tools", "ls"], "native-tools-ls.txt"),
+    (&["native-tools", "md"], "native-tools-md.txt"),
+];
+
+#[test]
+fn help_and_native_tools_print_what_typescript_prints() {
+    for (args, file) in HELP_CASES {
+        let Outcome::Done(text) = want(file).unwrap() else {
+            panic!("{file} is not a finished outcome")
+        };
+
+        if args.starts_with(&["native-tools"]) {
+            assert_eq!(
+                native(&env("root", None).unwrap(), args),
+                Outcome::Done(text),
+                "{args:?}"
+            );
+        } else {
+            // the process's PATH may hold an `overbridge-<name>` that adds a section TypeScript printed without
+            let Outcome::Done(got) = native(&env("root", None).unwrap(), args) else {
+                panic!("{args:?} fell back")
+            };
+
+            assert!(got.starts_with(&text), "{args:?}");
+            assert_eq!(ob_cli::help::text(""), text, "{args:?}");
+        }
+    }
+
+    let json =
+        std::fs::read_to_string(golden().join("../../../../proto/native-tools.json")).unwrap();
+
+    assert_eq!(
+        native(&env("root", None).unwrap(), &["native-tools", "json"]),
+        Outcome::Done(json)
+    );
+}
+
+/// The usage error of `native-tools`, as the TypeScript command worded it: `overbridge: <message>` on stderr, exit 1.
+#[rstest]
+#[case::coverage_hours(&["native-tools", "coverage", "--hours", "0"])]
+#[case::no_subcommand(&["native-tools"])]
+#[case::extra_word(&["native-tools", "ls", "x"])]
+#[case::unknown_subcommand(&["native-tools", "nope"])]
+fn native_tools_usage_errors_fail_with_the_usage(#[case] args: &[&str]) {
+    assert_eq!(
+        native(&env("root", None).unwrap(), args),
+        Outcome::Failed(
+            "usage: overbridge native-tools ls|md|json\n       overbridge native-tools coverage [--hours n]"
+                .to_owned()
+        )
+    );
+}
+
+/// The usage and name errors of `ext`, as the TypeScript command worded them: `overbridge: <message>` on stderr, exit 1.
+#[rstest]
+#[case::usage(&["ext"], "usage: overbridge ext <skill> <phase> | overbridge ext list")]
+#[case::phase_missing(&["ext", "loop-item"], "usage: overbridge ext <skill> <phase> | overbridge ext list")]
+#[case::bad_skill(&["ext", "Bad", "plan"], "invalid skill name 'Bad'")]
+#[case::bad_phase(&["ext", "x", "Bad Phase"], "invalid phase name 'Bad Phase'")]
+fn ext_errors_fail_with_the_message(#[case] args: &[&str], #[case] message: &str) {
+    assert_eq!(
+        native(&env("ext-root", None).unwrap(), args),
+        Outcome::Failed(message.to_owned())
+    );
 }
 
 /// A command added to `PORTED` without a golden case would route to Rust unchecked against TypeScript.
@@ -123,11 +350,15 @@ fn every_ported_command_has_a_golden_case() {
         .map(|(args, _)| args.to_vec())
         .chain(WORKLIST_CASES.iter().map(|(args, _)| args.to_vec()))
         .chain(CONFIG_CASES.iter().map(|_| vec!["config", "get"]))
+        .chain(std::iter::once(vec!["config", "show"]))
         .chain(EXT_CASES.iter().map(|(args, _)| args.to_vec()))
+        .chain(LOGS_CASES.iter().map(|(_, args, _)| args.to_vec()))
+        .chain(HELP_CASES.iter().map(|(args, _)| args.to_vec()))
+        .chain(std::iter::once(vec!["native-tools", "json"]))
         .collect();
     let missing: Vec<&&[&str]> = PORTED
         .iter()
-        .filter(|words| !cased.iter().any(|a| a.starts_with(words)))
+        .filter(|words| !cased.iter().any(|arg| arg.starts_with(words)))
         .collect();
 
     assert_eq!(missing, Vec::<&&[&str]>::new());
@@ -135,18 +366,19 @@ fn every_ported_command_has_a_golden_case() {
 
 #[rstest]
 #[case::unknown_flag(&["status", "--verbose"])]
-#[case::config_set(&["config", "set", "a", "b"])]
-#[case::unset_key(&["config", "get", "guard.nope"])]
 #[case::repo_add(&["repo", "add", "x", "y"])]
-#[case::ext_usage(&["ext"])]
-#[case::ext_phase_missing(&["ext", "loop-item"])]
-#[case::ext_bad_skill(&["ext", "Bad", "plan"])]
-#[case::ext_bad_phase(&["ext", "loop-item", "--x"])]
-#[case::worklist_flag(&["worklist", "show", "--json"])]
 #[case::worklist_refresh(&["worklist", "refresh"])]
-#[case::nothing(&[])]
+#[case::logs_usage(&["logs"])]
+#[case::logs_ls_component(&["logs", "ls", "server"])]
+#[case::logs_zero_lines(&["logs", "tail", "--lines", "0"])]
+#[case::logs_lines_not_digits(&["logs", "tail", "--lines", "1e1"])]
+#[case::logs_bad_level(&["logs", "tail", "--level", "loud"])]
+#[case::logs_unknown_flag(&["logs", "tail", "--other"])]
+#[case::logs_two_components(&["logs", "tail", "a", "b"])]
+#[case::logs_unknown_subcommand(&["logs", "nope"])]
+#[case::help_word(&["help", "me"])]
 fn what_it_cannot_answer_is_left_to_typescript(#[case] args: &[&str]) {
-    assert_eq!(native(&env("root", None), args), Outcome::Fallback);
+    assert_eq!(native(&env("root", None).unwrap(), args), Outcome::Fallback);
 }
 
 #[test]
@@ -170,13 +402,13 @@ fn a_workspace_being_removed_is_left_to_typescript() {
 
 #[test]
 fn a_bound_workspace_lists_only_itself_and_is_starred() {
-    let out = native(&env("root", Some("ws10")), &["status"]);
+    let out = native(&env("root", Some("ws10")).unwrap(), &["status"]);
     let Outcome::Done(text) = out else {
         panic!("status was not answered natively");
     };
 
     assert_eq!(
-        text.lines().nth(1).map(|l| l.starts_with("ws10*")),
+        text.lines().nth(1).map(|line| line.starts_with("ws10*")),
         Some(true)
     );
     assert_eq!(text.lines().count(), 2);

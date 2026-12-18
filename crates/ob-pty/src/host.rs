@@ -3,10 +3,10 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use crate::backend::{ExitInfo, PtyBackend, Signal};
-use crate::error::PtyError;
+use crate::backend::{Backend, ExitInfo, Signal};
+use crate::error::Failure;
 use crate::session::Session;
-use crate::spec::{Size, SpawnSpec};
+use crate::spec::{Size, Spawn};
 
 /// One row of `Host::list`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,16 +16,23 @@ pub struct SessionInfo {
     pub exit: Option<ExitInfo>,
 }
 
-#[allow(missing_debug_implementations, reason = "holds a boxed backend")]
 pub struct Host {
-    backend: Box<dyn PtyBackend>,
+    backend: Box<dyn Backend>,
     scrollback_cap: usize,
     sessions: Mutex<BTreeMap<String, Arc<Session>>>,
 }
 
+impl std::fmt::Debug for Host {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Host")
+            .field("scrollback_cap", &self.scrollback_cap)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Host {
     #[must_use]
-    pub fn new(backend: Box<dyn PtyBackend>, scrollback_cap: usize) -> Self {
+    pub fn new(backend: Box<dyn Backend>, scrollback_cap: usize) -> Self {
         Self {
             backend,
             scrollback_cap,
@@ -40,32 +47,47 @@ impl Host {
     }
 
     /// Start `id`. A running session of that name refuses; an ended one is replaced.
-    pub fn spawn(&self, id: &str, spec: &SpawnSpec, size: Size) -> Result<Arc<Session>, PtyError> {
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Exists`] when a session of that name is running; otherwise the errors of [`Session::start`].
+    pub fn spawn(&self, id: &str, spec: &Spawn, size: Size) -> Result<Arc<Session>, Failure> {
         let mut map = self.map();
-        if map.get(id).is_some_and(|s| s.running()) {
-            return Err(PtyError::Exists(id.to_owned()));
+        if map.get(id).is_some_and(|live| live.running()) {
+            return Err(Failure::Exists(id.to_owned()));
         }
         let session = Session::start(self.backend.as_ref(), spec, size, self.scrollback_cap)?;
         map.insert(id.to_owned(), Arc::clone(&session));
+        drop(map);
 
         Ok(session)
     }
 
-    pub fn get(&self, id: &str) -> Result<Arc<Session>, PtyError> {
+    /// The session named `id`.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Unknown`] when there is no such session.
+    pub fn get(&self, id: &str) -> Result<Arc<Session>, Failure> {
         self.map()
             .get(id)
             .cloned()
-            .ok_or_else(|| PtyError::Unknown(id.to_owned()))
+            .ok_or_else(|| Failure::Unknown(id.to_owned()))
     }
 
     /// Forget an ended session.
-    pub fn reap(&self, id: &str) -> Result<(), PtyError> {
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Unknown`] when there is no such session; [`Failure::Exists`] when it is still running.
+    pub fn reap(&self, id: &str) -> Result<(), Failure> {
         let mut map = self.map();
         match map.get(id) {
-            None => Err(PtyError::Unknown(id.to_owned())),
-            Some(s) if s.running() => Err(PtyError::Exists(id.to_owned())),
+            None => Err(Failure::Unknown(id.to_owned())),
+            Some(session) if session.running() => Err(Failure::Exists(id.to_owned())),
             Some(_) => {
                 map.remove(id);
+                drop(map);
                 Ok(())
             }
         }
@@ -75,10 +97,10 @@ impl Host {
     pub fn list(&self) -> Vec<SessionInfo> {
         self.map()
             .iter()
-            .map(|(id, s)| SessionInfo {
+            .map(|(id, session)| SessionInfo {
                 id: id.clone(),
-                pid: s.pid(),
-                exit: s.exit(),
+                pid: session.pid(),
+                exit: session.exit(),
             })
             .collect()
     }
@@ -86,13 +108,13 @@ impl Host {
     /// Whether any session still runs: the daemon must not idle-exit while one does.
     #[must_use]
     pub fn busy(&self) -> bool {
-        self.map().values().any(|s| s.running())
+        self.map().values().any(|session| session.running())
     }
 
     /// Ask every running session to stop.
     pub fn stop_all(&self, signal: Signal) {
-        for s in self.map().values() {
-            drop(s.signal(signal));
+        for session in self.map().values() {
+            drop(session.signal(signal));
         }
     }
 }

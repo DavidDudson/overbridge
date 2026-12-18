@@ -47,7 +47,7 @@ export function contextByCheck(ws: string, records: readonly HistoryRecord[]): M
   return out;
 }
 
-export interface ToolContextTally {
+interface ToolContextTally {
   key: string;
   calls: number;
   /** Total and largest tokens added. */
@@ -55,14 +55,14 @@ export interface ToolContextTally {
   max: number;
 }
 
-export interface LoadTally {
+interface LoadTally {
   kind: string;
   src: string;
   loads: number;
   tokens: number;
 }
 
-export interface TurnContextTally {
+interface TurnContextTally {
   turns: number;
   /** Turns whose start was known, their total growth and their largest. */
   measured: number;

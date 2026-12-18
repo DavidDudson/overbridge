@@ -14,16 +14,19 @@ export default defineConfig({
     ".roo/**",
     ".windsurf/**",
     "tools/oxlint/anti-slop/**",
-    "tools/oxlint/overbridge/**",
     // Claude Code mods are their own codebase against the `claude-code` plugin API; `claude plugin validate` checks them
     "mods/**",
   ],
   jsPlugins: [
     { name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
-    { name: "overbridge", specifier: "./tools/oxlint/overbridge/index.ts" },
   ],
   rules: {
     "oxc/no-accumulating-spread": "error",
+    complexity: ["error", { max: 15 }],
+    "max-depth": ["error", { max: 4 }],
+    "max-params": ["error", { max: 5 }],
+    "max-lines-per-function": ["error", { max: 100 }],
+    "max-statements": ["error", { max: 30 }],
     "anti-slop/no-array-filter-map": "error",
     "anti-slop/no-reduce-accumulator-copy": "error",
     "anti-slop/no-chained-type-assertions": "error",
@@ -43,15 +46,4 @@ export default defineConfig({
     "anti-slop/require-readable-spacing": "error",
     "anti-slop/require-safety-comment-for-type-assertion": "error",
   },
-  // the native-tool table's conventions: numbers and lists accepted, an example on each, a working call in every refusal
-  overrides: [
-    {
-      files: ["src/native-tools.ts"],
-      rules: {
-        "overbridge/native-tool-arg-kind": "error",
-        "overbridge/native-tool-error-call": "error",
-        "overbridge/native-tool-example": "error",
-      },
-    },
-  ],
 });

@@ -10,6 +10,7 @@ pub const LINES: &str = "file-lines";
 pub const STALE: &str = "file-lines-stale";
 
 /// Checks `(path, line count)` pairs against `limits`.
+#[must_use]
 pub fn check(files: &[(String, usize)], limits: &FileLines) -> Vec<Violation> {
     let mut out = Vec::new();
     for (path, lines) in files {
@@ -42,7 +43,7 @@ pub fn check(files: &[(String, usize)], limits: &FileLines) -> Vec<Violation> {
         }
     }
     for path in limits.allow.keys() {
-        if !files.iter().any(|(p, _)| p == path) {
+        if !files.iter().any(|(name, _)| name == path) {
             out.push(Violation::new(
                 "arch/arch.toml",
                 1,
@@ -55,8 +56,13 @@ pub fn check(files: &[(String, usize)], limits: &FileLines) -> Vec<Violation> {
 }
 
 /// The files longer than `over` lines, longest first: what `--report` prints.
+#[must_use]
 pub fn longest(files: &[(String, usize)], over: usize) -> Vec<(String, usize)> {
-    let mut long: Vec<(String, usize)> = files.iter().filter(|(_, n)| *n > over).cloned().collect();
-    long.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let mut long: Vec<(String, usize)> = files
+        .iter()
+        .filter(|(_, lines)| *lines > over)
+        .cloned()
+        .collect();
+    long.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
     long
 }

@@ -4,16 +4,16 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::thread;
 
 use ob_checkq::estimate::{eta_slots, eta_summary, queue_etas, read_estimates};
 use ob_checkq::gate::{
-    Gate, GateSettings, Machine, effective_cpu_percent, gate_for, heavy_slot_full, unsettled_load,
+    self, Gate, Machine, decide, effective_cpu_percent, heavy_slot_full, unsettled_load,
 };
 use ob_checkq::run::{reap, system_clock_ms};
 use ob_checkq::ticket::{
-    Ticket, blockers_of, comparator_for, read_overrides, read_tickets, split_queue, ticket_name,
+    Ticket, blockers_of, comparator_for, file_name, read_overrides, read_tickets, split_queue,
 };
 
 /// How long the wait sleeps between two looks at the queue.
@@ -70,7 +70,7 @@ impl Host for SystemHost {
     fn cores(&self) -> f64 {
         thread::available_parallelism()
             .ok()
-            .and_then(|n| u32::try_from(n.get()).ok())
+            .and_then(|num| u32::try_from(num.get()).ok())
             .map_or(1.0, f64::from)
     }
 
@@ -97,6 +97,7 @@ impl Host for SystemHost {
 }
 
 /// The first field of `/proc/loadavg`.
+#[must_use]
 pub fn parse_loadavg(text: &str) -> Option<f64> {
     text.split_whitespace().next()?.parse().ok()
 }
@@ -105,14 +106,14 @@ pub fn parse_loadavg(text: &str) -> Option<f64> {
 pub fn parse_cpu_times(text: &str) -> CpuTimes {
     let fields: Vec<f64> = text
         .lines()
-        .find(|l| l.split_whitespace().next() == Some("cpu"))
-        .map_or_else(Vec::new, |l| {
-            l.split_whitespace()
+        .find(|line| line.split_whitespace().next() == Some("cpu"))
+        .map_or_else(Vec::new, |line| {
+            line.split_whitespace()
                 .skip(1)
-                .map(|v| v.parse().unwrap_or(0.0))
+                .map(|value| value.parse().unwrap_or(0.0))
                 .collect()
         });
-    let at = |i: usize| fields.get(i).copied().unwrap_or(0.0);
+    let at = |idx: usize| fields.get(idx).copied().unwrap_or(0.0);
     let idle = at(3);
     let total = at(0) + at(1) + at(2) + at(5) + idle;
 
@@ -123,6 +124,7 @@ pub fn parse_cpu_times(text: &str) -> CpuTimes {
 }
 
 /// How busy every core was, in percent, between two samples; none when they span under `min_window_ms` per core.
+#[must_use]
 pub fn cpu_busy_percent(
     prev: CpuTimes,
     next: CpuTimes,
@@ -162,6 +164,7 @@ fn stat_is_zombie(stat: &str) -> bool {
 }
 
 /// The pids whose `<proc_root>/<pid>/stat` shows a live process. Without a procfs every positive pid counts as alive, so a reap never kills a run on a guess.
+#[must_use]
 pub fn pids_alive_in(proc_root: &Path, pids: &[i64]) -> HashSet<i64> {
     let has_proc = proc_root.join("self").exists();
 
@@ -178,7 +181,7 @@ pub fn pids_alive_in(proc_root: &Path, pids: &[i64]) -> HashSet<i64> {
 
 /// Tickets whose owner is alive, in queue order, and the ones left by dead owners, with every owner looked up in one batch.
 pub fn split_live(tickets: Vec<Ticket>, host: &dyn Host) -> (Vec<Ticket>, Vec<Ticket>) {
-    let pids: Vec<i64> = tickets.iter().map(|t| t.pid).collect();
+    let pids: Vec<i64> = tickets.iter().map(|task| task.pid).collect();
     let alive = host.pids_alive(&pids);
 
     split_queue(tickets, |pid| alive.contains(&pid))
@@ -203,6 +206,7 @@ pub enum WaitCause {
 
 impl WaitCause {
     /// The key the history record uses.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Queue => "queue",
@@ -221,11 +225,14 @@ impl WaitCause {
 pub type WaitsMs = BTreeMap<WaitCause, i64>;
 
 /// `a` plus `b`, cause by cause, dropping causes that sum to nothing.
-pub fn add_waits(a: &WaitsMs, b: &WaitsMs) -> WaitsMs {
-    let mut sum = a.clone();
+#[must_use]
+pub fn add_waits(left: &WaitsMs, second: &WaitsMs) -> WaitsMs {
+    let mut sum = left.clone();
 
-    for (cause, ms) in b {
-        *sum.entry(*cause).or_insert(0) += ms;
+    for (cause, ms) in second {
+        let slot = sum.entry(*cause).or_insert(0);
+
+        *slot = slot.saturating_add(*ms);
     }
 
     sum.retain(|_, ms| *ms > 0);
@@ -233,16 +240,22 @@ pub fn add_waits(a: &WaitsMs, b: &WaitsMs) -> WaitsMs {
 }
 
 /// Every ms in `waits`.
+#[must_use]
 pub fn total_wait_ms(waits: &WaitsMs) -> i64 {
     waits.values().sum()
 }
 
 /// What held a ticket back at one poll: the gate, with queue order behind a heavy ticket the full heavy slot holds told apart as head-of-line. None for `Gate::Start`.
+#[must_use]
 pub fn wait_cause_of(gate: Gate, ahead: &[&Ticket], slot_full: bool) -> Option<WaitCause> {
     match gate {
         Gate::Start => None,
         Gate::Queue => Some(
-            if slot_full && ahead.iter().any(|t| t.is_heavy() && !t.is_running()) {
+            if slot_full
+                && ahead
+                    .iter()
+                    .any(|task| task.is_heavy() && !task.is_running())
+            {
                 WaitCause::HeadOfLine
             } else {
                 WaitCause::Queue
@@ -274,7 +287,7 @@ pub struct WaitOutcome {
 #[derive(Debug, Clone, Copy)]
 pub struct WaitConfig<'a> {
     pub dir: &'a Path,
-    pub settings: &'a GateSettings,
+    pub settings: &'a gate::Settings,
     /// `wait-seconds`, for the messages.
     pub wait_seconds: u64,
     pub deadline_ms: i64,
@@ -290,43 +303,87 @@ pub struct Env<'a> {
 }
 
 impl fmt::Debug for Env<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Env").finish_non_exhaustive()
+    fn fmt(&self, func: &mut fmt::Formatter<'_>) -> fmt::Result {
+        func.debug_struct("Env").finish_non_exhaustive()
     }
 }
 
 /// A number as `Number.prototype.toFixed` prints it: a tie rounds up.
-fn js_fixed(x: f64, digits: usize) -> String {
-    let scale = 10f64.powi(i32::try_from(digits).unwrap_or(0));
-    let scaled = x * scale;
+fn js_fixed(item: f64, digits: usize) -> String {
+    let scale = 10_f64.powi(i32::try_from(digits).unwrap_or(0));
+    let scaled = item * scale;
 
-    if x >= 0.0 && (scaled.fract() - 0.5).abs() < f64::EPSILON {
+    if item >= 0.0 && (scaled.fract() - 0.5).abs() < f64::EPSILON {
         format!("{:.digits$}", (scaled.floor() + 1.0) / scale)
     } else {
-        format!("{x:.digits$}")
+        format!("{item:.digits$}")
     }
 }
 
-fn label(t: &Ticket) -> String {
-    format!("{}/{}: {}", t.ws, t.repo, t.command)
+fn label(task: &Ticket) -> String {
+    format!("{}/{}: {}", task.ws, task.repo, task.command)
 }
 
 /// `; estimated start in ~2m, run ~3m10s` from past runs of the exact same commands, so the agent knows how long it waits.
 fn eta_line(me: &Ticket, live: &[Ticket], cfg: &WaitConfig<'_>, now_ms: i64) -> String {
     let store = read_estimates(cfg.dir.parent().unwrap_or(cfg.dir));
-    let running: Vec<Ticket> = live.iter().filter(|t| t.is_running()).cloned().collect();
-    let waiting: Vec<Ticket> = live.iter().filter(|t| !t.is_running()).cloned().collect();
-    let slots = eta_slots(running.len(), cfg.settings.max_parallel);
-    let etas = queue_etas(&running, &waiting, &store, slots, now_ms, &cfg.redact);
+    let running_count = live.iter().filter(|task| task.is_running()).count();
+    let slots = eta_slots(running_count, cfg.settings.max_parallel);
+    let etas = queue_etas(live, &store, slots, now_ms, &cfg.redact);
 
-    eta_summary(etas.get(&ticket_name(me)))
+    eta_summary(etas.get(&file_name(me)))
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one poll loop: the gate, the wait split and the announcements read best together"
-)]
-/// Wait until `me` may start (see `gate_for`). `on_wait` gets the split so far after each poll, with the interval now running, so a run stopped while queued can record it. Everything announced goes to `log`.
+/// The machine's side of a wait, as the log words it.
+struct Reason {
+    running_now: String,
+    over_machine: String,
+}
+
+/// What is running, and which machine limit holds the start back (the CPU's when that is the gate, else the load's).
+fn reason_for(gate: Gate, live: &[Ticket], machine: &Machine, cfg: &WaitConfig<'_>) -> Reason {
+    let Machine {
+        load1,
+        cores,
+        cpu_percent,
+        now_ms: now,
+    } = *machine;
+    let limit = cores * cfg.settings.max_load_percent / 100.0;
+    let running: Vec<&Ticket> = live.iter().filter(|task| task.is_running()).collect();
+    let running_now = if running.is_empty() {
+        "nothing running yet".to_owned()
+    } else {
+        let labels: Vec<String> = running.iter().map(|task| label(task)).collect();
+        format!("running: {}", labels.join("; "))
+    };
+    let unsettled = unsettled_load(&running, now);
+    let over_load = format!(
+        "load {} is over {} ({}% of {} cores)",
+        js_fixed(load1 + unsettled, 2),
+        js_fixed(limit, 1),
+        cfg.settings.max_load_percent,
+        cores,
+    );
+    let busy = cpu_percent.map_or_else(
+        || "CPU not sampled yet".to_owned(),
+        |ch| {
+            let effective = effective_cpu_percent(ch, unsettled, cores);
+            format!("CPU {}% busy", (effective + 0.5).floor())
+        },
+    );
+    let over_cpu = format!("{busy}, max-cpu-percent {}", cfg.settings.max_cpu_percent);
+
+    Reason {
+        running_now,
+        over_machine: if gate == Gate::Cpu {
+            over_cpu
+        } else {
+            over_load
+        },
+    }
+}
+
+/// Wait until `me` may start (see `decide`). `on_wait` gets the split so far after each poll, with the interval now running, so a run stopped while queued can record it. Everything announced goes to `log`.
 pub fn wait_for_start(
     me: &Ticket,
     cfg: &WaitConfig<'_>,
@@ -335,7 +392,6 @@ pub fn wait_for_start(
     on_wait: &mut dyn FnMut(&WaitsMs, Option<Open>),
 ) -> WaitOutcome {
     let cores = env.host.cores();
-    let limit = cores * cfg.settings.max_load_percent / 100.0;
     let mut read_cpu = cpu_meter(cores, || env.host.cpu_times(), MIN_CPU_WINDOW_MS);
     let mut announced: Option<(Gate, Vec<String>)> = None;
     let mut waits_ms = WaitsMs::new();
@@ -345,8 +401,8 @@ pub fn wait_for_start(
         let overrides = read_overrides(cfg.dir);
         let (live, dead) = split_live(read_tickets(cfg.dir, &overrides), env.host);
 
-        for t in &dead {
-            reap(t, cfg.dir, &mut *log);
+        for task in &dead {
+            reap(task, cfg.dir, &mut *log);
         }
 
         let now = env.clock.now_ms();
@@ -358,11 +414,12 @@ pub fn wait_for_start(
             load1,
             cores,
             cpu_percent,
+            now_ms: now,
         };
-        let gate = gate_for(me, &live, cfg.settings, &machine, now, &overrides);
+        let gate = decide(me, &live, cfg.settings, &machine, &overrides);
 
         if let Some(open) = last {
-            let gap = WaitsMs::from([(open.cause, now - open.at_ms)]);
+            let gap = WaitsMs::from([(open.cause, now.saturating_sub(open.at_ms))]);
             waits_ms = add_waits(&waits_ms, &gap);
             on_wait(&waits_ms, None);
         }
@@ -378,34 +435,10 @@ pub fn wait_for_start(
         last = Some(open);
         on_wait(&waits_ms, Some(open));
 
-        let running: Vec<&Ticket> = live.iter().filter(|t| t.is_running()).collect();
-        let running_now = if running.is_empty() {
-            "nothing running yet".to_owned()
-        } else {
-            let labels: Vec<String> = running.iter().map(|t| label(t)).collect();
-            format!("running: {}", labels.join("; "))
-        };
-        let unsettled = unsettled_load(&running, now);
-        let over_load = format!(
-            "load {} is over {} ({}% of {} cores)",
-            js_fixed(load1 + unsettled, 2),
-            js_fixed(limit, 1),
-            cfg.settings.max_load_percent,
-            cores,
-        );
-        let busy = cpu_percent.map_or_else(
-            || "CPU not sampled yet".to_owned(),
-            |c| {
-                let effective = effective_cpu_percent(c, unsettled, cores);
-                format!("CPU {}% busy", (effective + 0.5).floor())
-            },
-        );
-        let over_cpu = format!("{busy}, max-cpu-percent {}", cfg.settings.max_cpu_percent);
-        let over_machine = if gate == Gate::Cpu {
-            over_cpu
-        } else {
-            over_load
-        };
+        let Reason {
+            running_now,
+            over_machine,
+        } = reason_for(gate, &live, &machine, cfg);
         let machine_gate = matches!(gate, Gate::Load | Gate::Cpu);
 
         if now >= cfg.deadline_ms {
@@ -426,7 +459,7 @@ pub fn wait_for_start(
             };
         }
 
-        let names: Vec<String> = ahead.iter().map(|t| ticket_name(t)).collect();
+        let names: Vec<String> = ahead.iter().map(|task| file_name(task)).collect();
         let key = (gate, names);
 
         if announced.as_ref() != Some(&key) {
@@ -457,19 +490,19 @@ pub fn wait_for_start(
 }
 
 /// Write `ticket` to `file` through a `.tmp` file and a rename, so a reader never sees half of it. The bytes are what `JSON.stringify` plus a newline wrote.
+///
+/// # Errors
+///
+/// Returns an I/O error when the ticket cannot be serialised or the temp file cannot be written and renamed.
 pub fn write_ticket(file: &Path, ticket: &Ticket) -> io::Result<()> {
-    let mut tmp = file.as_os_str().to_owned();
-    tmp.push(format!(".{}.tmp", std::process::id()));
-    let tmp = PathBuf::from(tmp);
     let json = serde_json::to_string(ticket).map_err(io::Error::other)?;
 
-    fs::write(&tmp, format!("{json}\n"))?;
-    fs::rename(&tmp, file)
+    ob_fs::write_atomic(file, format!("{json}\n").as_bytes()).map_err(Into::into)
 }
 
 /// Drop the ticket's file; a missing file is fine.
 pub fn leave(dir: &Path, ticket: &Ticket) {
-    drop(fs::remove_file(dir.join(ticket_name(ticket))));
+    drop(fs::remove_file(dir.join(file_name(ticket))));
 }
 
 #[cfg(test)]
@@ -479,7 +512,8 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
     use std::cell::{Cell, RefCell};
-    use std::os::unix::process::{CommandExt, ExitStatusExt};
+    use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
+    use std::path::PathBuf;
     use std::process::Command;
 
     type AfterSleep<'a> = Box<dyn Fn(u32) + 'a>;
@@ -496,9 +530,12 @@ mod tests {
         }
 
         fn sleep_ms(&self, ms: u64) {
-            self.now
-                .set(self.now.get() + i64::try_from(ms).unwrap_or(0));
-            self.sleeps.set(self.sleeps.get() + 1);
+            self.now.set(
+                self.now
+                    .get()
+                    .saturating_add(i64::try_from(ms).unwrap_or(0)),
+            );
+            self.sleeps.set(self.sleeps.get().saturating_add(1));
             (self.after_sleep)(self.sleeps.get());
         }
     }
@@ -527,15 +564,15 @@ mod tests {
         fn pids_alive(&self, pids: &[i64]) -> HashSet<i64> {
             pids.iter()
                 .copied()
-                .filter(|p| !self.dead.contains(p))
+                .filter(|pred| !self.dead.contains(pred))
                 .collect()
         }
     }
 
     const ME_PID: i64 = 100;
 
-    fn settings(max_parallel: Option<usize>) -> GateSettings {
-        GateSettings {
+    fn settings(max_parallel: Option<usize>) -> gate::Settings {
+        gate::Settings {
             max_load_percent: 80.0,
             max_cpu_percent: 101.0,
             max_parallel,
@@ -570,8 +607,8 @@ mod tests {
         let root = tempfile::tempdir().expect("tempdir");
         let dir = root.path().join("check-queue");
         fs::create_dir_all(&dir).expect("queue dir");
-        for t in tickets {
-            write_ticket(&dir.join(ticket_name(t)), t).expect("write ticket");
+        for task in tickets {
+            write_ticket(&dir.join(file_name(task)), task).expect("write ticket");
         }
         Queue { root, dir }
     }
@@ -582,11 +619,17 @@ mod tests {
         now: i64,
     }
 
+    fn host(load1: f64, dead: &[i64]) -> FakeHost {
+        FakeHost {
+            load1,
+            dead: dead.to_vec(),
+        }
+    }
+
     fn run(
-        q: &Queue,
-        settings: &GateSettings,
-        load1: f64,
-        dead: &[i64],
+        query: &Queue,
+        settings: &gate::Settings,
+        host: &FakeHost,
         wait_seconds: u64,
         after_sleep: AfterSleep<'_>,
     ) -> Run {
@@ -596,27 +639,25 @@ mod tests {
             sleeps: Cell::new(0),
             after_sleep,
         };
-        let host = FakeHost {
-            load1,
-            dead: dead.to_vec(),
-        };
         let cfg = WaitConfig {
-            dir: &q.dir,
+            dir: &query.dir,
             settings,
             wait_seconds,
-            deadline_ms: i64::try_from(wait_seconds).unwrap_or(0) * 1_000,
+            deadline_ms: i64::try_from(wait_seconds)
+                .unwrap_or(0)
+                .saturating_mul(1_000),
             redact: str::to_owned,
         };
         let env = Env {
             clock: &clock,
-            host: &host,
+            host,
         };
         let logs = RefCell::new(Vec::new());
         let outcome = wait_for_start(
             &me,
             &cfg,
             &env,
-            &mut |m| logs.borrow_mut().push(m.to_owned()),
+            &mut |msg| logs.borrow_mut().push(msg.to_owned()),
             &mut |_, _| (),
         );
         Run {
@@ -626,9 +667,9 @@ mod tests {
         }
     }
 
-    fn me_in(q: &Queue) {
+    fn me_in(query: &Queue) {
         let me = ticket(ME_PID, 1_000, None);
-        write_ticket(&q.dir.join(ticket_name(&me)), &me).expect("write me");
+        write_ticket(&query.dir.join(file_name(&me)), &me).expect("write me");
     }
 
     fn waits(pairs: &[(WaitCause, i64)]) -> WaitsMs {
@@ -637,11 +678,17 @@ mod tests {
 
     #[test]
     fn starts_at_once_when_the_queue_is_empty() {
-        let q = queue(&[]);
-        me_in(&q);
-        let r = run(&q, &settings(None), 0.0, &[], 60, Box::new(|_| ()));
+        let query = queue(&[]);
+        me_in(&query);
+        let result = run(
+            &query,
+            &settings(None),
+            &host(0.0, &[]),
+            60,
+            Box::new(|_| ()),
+        );
         assert_eq!(
-            (r.outcome, r.logs, r.now),
+            (result.outcome, result.logs, result.now),
             (
                 WaitOutcome {
                     started: true,
@@ -656,23 +703,22 @@ mod tests {
     #[test]
     fn waits_behind_an_earlier_ticket_until_it_leaves() {
         let earlier = ticket(50, 500, None);
-        let q = queue(&[&earlier]);
-        me_in(&q);
-        let gone = q.dir.join(ticket_name(&earlier));
-        let r = run(
-            &q,
+        let query = queue(&[&earlier]);
+        me_in(&query);
+        let gone = query.dir.join(file_name(&earlier));
+        let result = run(
+            &query,
             &settings(None),
-            0.0,
-            &[],
+            &host(0.0, &[]),
             60,
-            Box::new(move |n| {
-                if n == 2 {
+            Box::new(move |num| {
+                if num == 2 {
                     drop(fs::remove_file(&gone));
                 }
             }),
         );
         assert_eq!(
-            (r.outcome, r.logs, r.now),
+            (result.outcome, result.logs, result.now),
             (
                 WaitOutcome {
                     started: true,
@@ -690,11 +736,17 @@ mod tests {
     #[test]
     fn gives_up_after_wait_seconds_naming_what_runs() {
         let holder = ticket(50, 500, Some(500));
-        let q = queue(&[&holder]);
-        me_in(&q);
-        let r = run(&q, &settings(Some(1)), 0.0, &[], 3, Box::new(|_| ()));
+        let query = queue(&[&holder]);
+        me_in(&query);
+        let result = run(
+            &query,
+            &settings(Some(1)),
+            &host(0.0, &[]),
+            3,
+            Box::new(|_| ()),
+        );
         assert_eq!(
-            (r.outcome, r.logs, r.now),
+            (result.outcome, result.logs, result.now),
             (
                 WaitOutcome {
                     started: false,
@@ -712,11 +764,17 @@ mod tests {
     #[test]
     fn a_busy_machine_is_announced_then_given_up_on() {
         let holder = ticket(50, 500, Some(0));
-        let q = queue(&[&holder]);
-        me_in(&q);
-        let r = run(&q, &settings(None), 8.0, &[], 1, Box::new(|_| ()));
+        let query = queue(&[&holder]);
+        me_in(&query);
+        let result = run(
+            &query,
+            &settings(None),
+            &host(8.0, &[]),
+            1,
+            Box::new(|_| ()),
+        );
         assert_eq!(
-            (r.outcome.started, r.logs),
+            (result.outcome.started, result.logs),
             (
                 false,
                 vec![
@@ -730,15 +788,21 @@ mod tests {
     #[test]
     fn the_announcement_carries_the_estimate() {
         let holder = ticket(50, 500, Some(0));
-        let q = queue(&[&holder]);
-        me_in(&q);
+        let query = queue(&[&holder]);
+        me_in(&query);
         seed_estimates(
-            q.root.path(),
+            query.root.path(),
             &[("app".to_owned(), "build".to_owned(), 10_000.0)],
         );
-        let r = run(&q, &settings(Some(1)), 0.0, &[], 1, Box::new(|_| ()));
+        let result = run(
+            &query,
+            &settings(Some(1)),
+            &host(0.0, &[]),
+            1,
+            Box::new(|_| ()),
+        );
         assert_eq!(
-            r.logs.first().map(String::as_str),
+            result.logs.first().map(String::as_str),
             Some(
                 "overbridge check: waiting behind 1 in the queue (max-parallel 1); running: other/app: build; estimated start in ~10s, run ~10s"
             )
@@ -756,12 +820,18 @@ mod tests {
         dead.run_pid = Some(i64::from(orphan.id()));
         dead.ws = "ghost".to_owned();
         dead.command = "sleep 30".to_owned();
-        let q = queue(&[&dead]);
-        me_in(&q);
-        let r = run(&q, &settings(None), 0.0, &[50], 60, Box::new(|_| ()));
+        let query = queue(&[&dead]);
+        me_in(&query);
+        let result = run(
+            &query,
+            &settings(None),
+            &host(0.0, &[50]),
+            60,
+            Box::new(|_| ()),
+        );
         assert_eq!(orphan.wait().expect("wait").signal(), Some(9));
         assert_eq!(
-            (r.outcome.started, r.logs, q.dir.join(ticket_name(&dead)).exists()),
+            (result.outcome.started, result.logs, query.dir.join(file_name(&dead)).exists()),
             (
                 true,
                 vec!["overbridge check: the holder from ghost died; killing what it left running: sleep 30".to_owned()],
@@ -852,17 +922,17 @@ mod tests {
     #[case(6.4, 1, "6.4")]
     #[case(9.0, 2, "9.00")]
     #[case(0.125, 2, "0.13")]
-    fn to_fixed_rounds_ties_up(#[case] x: f64, #[case] digits: usize, #[case] expected: &str) {
-        assert_eq!(js_fixed(x, digits), expected);
+    fn to_fixed_rounds_ties_up(#[case] item: f64, #[case] digits: usize, #[case] expected: &str) {
+        assert_eq!(js_fixed(item, digits), expected);
     }
 
     #[test]
     fn liveness_reads_procfs_and_skips_zombies() {
         let root = tempfile::tempdir().expect("tempdir");
-        fs::create_dir(root.path().join("self")).expect("self");
+        fs::create_dir_all(root.path().join("self")).expect("self");
         for (pid, stat) in [(10, "10 (a b) S 1 2"), (11, "11 (x) Z 1 2")] {
             let dir = root.path().join(pid.to_string());
-            fs::create_dir(&dir).expect("pid dir");
+            fs::create_dir_all(&dir).expect("pid dir");
             fs::write(dir.join("stat"), stat).expect("stat");
         }
         assert_eq!(
@@ -877,18 +947,18 @@ mod tests {
 
     #[test]
     fn a_ticket_is_written_whole_and_left_cleanly() {
-        let q = queue(&[]);
-        let mut t = ticket(7, 1_700_000_000_123, Some(1_700_000_000_456));
-        t.priority = Some("high".to_owned());
-        let file = q.dir.join(ticket_name(&t));
-        write_ticket(&file, &t).expect("write");
+        let query = queue(&[]);
+        let mut task = ticket(7, 1_700_000_000_123, Some(1_700_000_000_456));
+        task.priority = Some("high".to_owned());
+        let file = query.dir.join(file_name(&task));
+        write_ticket(&file, &task).expect("write");
         assert_eq!(
             fs::read_to_string(&file).expect("read"),
             "{\"pid\":7,\"ws\":\"other\",\"repo\":\"app\",\"command\":\"build\",\"queuedAtMs\":1700000000123,\"priority\":\"high\",\"rank\":0,\"runPid\":7,\"runningSinceMs\":1700000000456}\n"
         );
-        assert_eq!(fs::read_dir(&q.dir).expect("dir").count(), 1);
-        leave(&q.dir, &t);
-        leave(&q.dir, &t);
-        assert_eq!(fs::read_dir(&q.dir).expect("dir").count(), 0);
+        assert_eq!(fs::read_dir(&query.dir).expect("dir").count(), 1);
+        leave(&query.dir, &task);
+        leave(&query.dir, &task);
+        assert_eq!(fs::read_dir(&query.dir).expect("dir").count(), 0);
     }
 }

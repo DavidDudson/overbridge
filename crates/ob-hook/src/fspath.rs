@@ -47,7 +47,11 @@ pub(crate) fn normalize(path: &str) -> String {
 
 /// `path.posix.join(...parts)`: the non-empty parts joined with `/` and normalised; `.` when none.
 pub(crate) fn join(parts: &[&str]) -> String {
-    let joined: Vec<&str> = parts.iter().copied().filter(|p| !p.is_empty()).collect();
+    let joined: Vec<&str> = parts
+        .iter()
+        .copied()
+        .filter(|part| !part.is_empty())
+        .collect();
 
     if joined.is_empty() {
         ".".to_owned()
@@ -82,8 +86,8 @@ pub(crate) fn dirname(path: &str) -> String {
     match trimmed.rfind('/') {
         None => ".".to_owned(),
         Some(0) => "/".to_owned(),
-        Some(i) => trimmed
-            .get(..i)
+        Some(index) => trimmed
+            .get(..index)
             .unwrap_or("/")
             .trim_end_matches('/')
             .to_owned(),
@@ -96,7 +100,9 @@ pub(crate) fn basename(path: &str) -> String {
 
     trimmed
         .rfind('/')
-        .map_or(trimmed, |i| trimmed.get(i + 1..).unwrap_or(""))
+        .map_or(trimmed, |index| {
+            trimmed.get(index.saturating_add(1)..).unwrap_or("")
+        })
         .to_owned()
 }
 

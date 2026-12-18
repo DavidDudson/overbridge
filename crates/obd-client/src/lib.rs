@@ -2,6 +2,9 @@
 //! `notifyRefresh`, `startServer`): blocking, no async runtime, std and `percent-encoding` only, since the hook runs on every tool call.
 //! Every failure to reach the server is `None`/`false`, so the caller falls back to its own local path.
 
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+
 mod http;
 
 pub use http::encode_component;
@@ -19,7 +22,7 @@ pub use obd::handler::{BUILD_HEADER, Reply, VERSION_HEADER};
 pub use obd::upstream::START_LOCK;
 
 /// When the calling process started (ms since epoch); servers of older builds used it to decide who may replace them.
-pub const CLIENT_START_HEADER: &str = "x-overbridge-client-start";
+pub(crate) const CLIENT_START_HEADER: &str = "x-overbridge-client-start";
 /// The default timeout of a call.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_millis(500);
 
@@ -57,25 +60,23 @@ impl Client {
         serve_cmd: Vec<String>,
         now: SystemTime,
     ) -> Self {
-        let root = env("OVERBRIDGE_ROOT")
-            .or_else(|| env("WS_ROOT"))
-            .map_or_else(
-                || PathBuf::from(env("HOME").unwrap_or_default()).join("workspaces"),
-                PathBuf::from,
-            );
+        let root = env("OVERBRIDGE_ROOT").map_or_else(
+            || PathBuf::from(env("HOME").unwrap_or_default()).join("workspaces"),
+            PathBuf::from,
+        );
         let root = fs::canonicalize(&root).unwrap_or(root);
         Self {
             root,
             uid,
             runtime_dir: env("XDG_RUNTIME_DIR")
-                .filter(|d| !d.is_empty())
+                .filter(|item| !item.is_empty())
                 .map_or_else(|| tmp.to_path_buf(), PathBuf::from),
             id: BuildId {
-                version: obd::version::resolve_version(env("OVERBRIDGE_VERSION").as_deref()),
+                version: obd::version::resolve(env("OVERBRIDGE_VERSION").as_deref()),
                 build_time: obd::version::parse_build_time(env("OVERBRIDGE_BUILD_TIME").as_deref()),
             },
             started_ms: ms_since_epoch(now),
-            disabled: env("OVERBRIDGE_NO_SERVER").is_some_and(|v| !v.is_empty()),
+            disabled: env("OVERBRIDGE_NO_SERVER").is_some_and(|value| !value.is_empty()),
             serve_cmd,
         }
     }
@@ -88,14 +89,14 @@ impl Client {
     /// The identity headers every call sends.
     #[must_use]
     pub fn headers(&self) -> Vec<(&'static str, String)> {
-        let mut h = vec![
+        let mut handle = vec![
             (VERSION_HEADER, self.id.version.clone()),
             (CLIENT_START_HEADER, self.started_ms.to_string()),
         ];
         if let Some(build) = self.id.build_time {
-            h.push((BUILD_HEADER, build.to_string()));
+            handle.push((BUILD_HEADER, build.to_string()));
         }
-        h
+        handle
     }
 
     /// One HTTP call over the server's socket. `None` when nothing answers (no socket, refused, timed out, disabled).
@@ -118,10 +119,12 @@ impl Client {
         }
         http::request(
             sock,
-            method,
-            path,
-            &self.headers(),
-            opts.body.as_deref(),
+            &http::Call {
+                method,
+                path,
+                headers: &self.headers(),
+                body: opts.body.as_deref(),
+            },
             opts.timeout.unwrap_or(DEFAULT_TIMEOUT),
         )
     }
@@ -130,7 +133,7 @@ impl Client {
     #[must_use]
     pub fn claim_start(&self, now: SystemTime) -> bool {
         let file = meta_dir(&self.root).join("server.start");
-        if let Ok(modified) = fs::metadata(&file).and_then(|m| m.modified())
+        if let Ok(modified) = fs::metadata(&file).and_then(|entry| entry.modified())
             && now
                 .duration_since(modified)
                 .is_ok_and(|age| age < START_LOCK)
@@ -174,19 +177,19 @@ impl Client {
         opts: &NotifyOptions,
         spawn: impl FnOnce(&[String]) -> io::Result<()>,
     ) -> bool {
-        let path = format!("/refresh/top/{}?async=1", http::encode_component(ws));
+        let path = format!("/refresh/top/{}?async=1", encode_component(ws));
         let call = CallOptions {
             timeout: Some(opts.timeout.unwrap_or(DEFAULT_TIMEOUT)),
             body: None,
         };
-        let reply = match &opts.sock {
-            Some(sock) => self.call_on(sock, "POST", &path, &call),
-            None => self.call("POST", &path, &call),
-        };
+        let reply = opts.sock.as_ref().map_or_else(
+            || self.call("POST", &path, &call),
+            |sock| self.call_on(sock, "POST", &path, &call),
+        );
         if reply.is_none() && opts.start {
             let _started = self.start_server(spawn, SystemTime::now());
         }
-        reply.is_some_and(|r| r.status == 202)
+        reply.is_some_and(|result| result.status == 202)
     }
 }
 
@@ -209,30 +212,31 @@ impl Default for NotifyOptions {
     }
 }
 
-fn ms_since_epoch(t: SystemTime) -> u64 {
-    t.duration_since(UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+fn ms_since_epoch(time: SystemTime) -> u64 {
+    time.duration_since(UNIX_EPOCH).map_or(0, |item| {
+        u64::try_from(item.as_millis()).unwrap_or(u64::MAX)
+    })
 }
 
 /// Run `cmd` detached: own process group, no stdio, no workspace name (so the CPU priority pass never counts the
 /// server as that workspace's), from the home directory.
-pub fn spawn_detached(cmd: &[String]) -> io::Result<()> {
-    use std::os::unix::process::CommandExt;
+pub(crate) fn spawn_detached(cmd: &[String]) -> io::Result<()> {
+    use std::os::unix::process::CommandExt as _;
 
     let (program, args) = cmd
         .split_first()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "empty command"))?;
-    let mut c = Command::new(program);
-    c.args(args)
+    let mut item = Command::new(program);
+    item.args(args)
         .env("OVERBRIDGE_NAME", "")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .process_group(0);
     if let Some(home) = std::env::var_os("HOME") {
-        c.current_dir(home);
+        item.current_dir(home);
     }
-    let mut child = c.spawn()?;
+    let mut child = item.spawn()?;
     // reaped when it exits, so a long-lived caller never collects zombies; a hook ends before it matters
     std::thread::spawn(move || {
         let _status = child.wait().is_ok();
@@ -242,7 +246,7 @@ pub fn spawn_detached(cmd: &[String]) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Read, Write};
+    use std::io::{Read as _, Write as _};
     use std::os::unix::net::UnixListener;
     use std::sync::{Arc, Mutex};
     use std::thread::JoinHandle;
@@ -273,6 +277,27 @@ mod tests {
         }
     }
 
+    /// True once `got` holds a whole request: the head, and as many body bytes as its content-length says.
+    fn request_complete(got: &[u8]) -> bool {
+        let text = String::from_utf8_lossy(got);
+        let Some((head, body)) = text.split_once("\r\n\r\n") else {
+            return false;
+        };
+        let want = head
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length: "))
+            .and_then(|digits| digits.parse::<usize>().ok())
+            .unwrap_or(0);
+        body.len() >= want
+    }
+
+    /// Append one read from `text` to `got`; false at end of stream.
+    fn read_more(text: &mut impl io::Read, buf: &mut [u8], got: &mut Vec<u8>) -> bool {
+        let count = text.read(buf).unwrap();
+        got.extend_from_slice(&buf[..count]);
+        count > 0
+    }
+
     /// Serve one connection with `reply`, recording the request text it read; a `None` reply reads and never answers.
     fn fake_server(
         sock: &Path,
@@ -282,42 +307,44 @@ mod tests {
         let listener = UnixListener::bind(sock).unwrap();
         let seen = Arc::new(Mutex::new(String::new()));
         let log = Arc::clone(&seen);
-        let t = std::thread::spawn(move || {
-            let (mut s, _) = listener.accept().unwrap();
+        let time = std::thread::spawn(move || {
+            let (mut text, _) = listener.accept().unwrap();
             let mut buf = [0_u8; 4096];
-            let n = s.read(&mut buf).unwrap();
-            *log.lock().unwrap() = String::from_utf8_lossy(&buf[..n]).into_owned();
+            // the client writes the head and the body apart: read until both are in, or a reply would race the body
+            let mut got = Vec::new();
+            while !request_complete(&got) && read_more(&mut text, &mut buf, &mut got) {}
+            *log.lock().unwrap() = String::from_utf8_lossy(&got).into_owned();
             match reply {
-                Some(r) => s.write_all(r.as_bytes()).unwrap(),
+                Some(result) => text.write_all(result.as_bytes()).unwrap(),
                 None => {
                     // hold the connection open until the client gives up
-                    let _gone = s.read(&mut buf).is_ok();
+                    let _gone = text.read(&mut buf).is_ok();
                 }
             }
         });
-        (t, seen)
+        (time, seen)
     }
 
     fn at(secs: u64) -> SystemTime {
-        UNIX_EPOCH + Duration::from_secs(secs)
+        UNIX_EPOCH.checked_add(Duration::from_secs(secs)).unwrap()
     }
 
     #[test]
     fn a_call_sends_the_identity_headers_and_returns_the_reply() {
         let tmp = short_tmp();
-        let c = client(tmp.path(), false);
-        let (t, seen) = fake_server(
-            &c.sock(),
+        let item = client(tmp.path(), false);
+        let (time, seen) = fake_server(
+            &item.sock(),
             Some("HTTP/1.1 202 Accepted\r\ncontent-length: 2\r\n\r\nok"),
         );
         assert_eq!(
-            c.call("POST", "/refresh/top/w1?async=1", &CallOptions::default()),
+            item.call("POST", "/refresh/top/w1?async=1", &CallOptions::default()),
             Some(Reply {
                 status: 202,
                 body: "ok".to_owned()
             })
         );
-        t.join().unwrap();
+        time.join().unwrap();
         assert_eq!(
             *seen.lock().unwrap(),
             "POST /refresh/top/w1?async=1 HTTP/1.1\r\nhost: overbridge\r\nconnection: close\r\nx-overbridge-version: v1.54.0\r\nx-overbridge-client-start: 1700000000000\r\nx-overbridge-build: 1000\r\n\r\n"
@@ -327,10 +354,10 @@ mod tests {
     #[test]
     fn a_build_without_a_build_time_sends_no_build_header() {
         let tmp = short_tmp();
-        let mut c = client(tmp.path(), false);
-        c.id.build_time = None;
+        let mut item = client(tmp.path(), false);
+        item.id.build_time = None;
         assert_eq!(
-            c.headers(),
+            item.headers(),
             vec![
                 (VERSION_HEADER, "v1.54.0".to_owned()),
                 (CLIENT_START_HEADER, "1700000000000".to_owned())
@@ -341,14 +368,14 @@ mod tests {
     #[test]
     fn a_body_goes_with_its_length() {
         let tmp = short_tmp();
-        let c = client(tmp.path(), false);
-        let (t, seen) = fake_server(&c.sock(), Some("HTTP/1.1 200 OK\r\n\r\n"));
-        let o = CallOptions {
+        let item = client(tmp.path(), false);
+        let (time, seen) = fake_server(&item.sock(), Some("HTTP/1.1 200 OK\r\n\r\n"));
+        let entry = CallOptions {
             timeout: None,
             body: Some("{\"key\":\"a\"}".to_owned()),
         };
-        assert!(c.call("POST", "/events/publish", &o).is_some());
-        t.join().unwrap();
+        assert!(item.call("POST", "/events/publish", &entry).is_some());
+        time.join().unwrap();
         assert!(seen.lock().unwrap().ends_with(
             "content-type: application/json\r\ncontent-length: 11\r\n\r\n{\"key\":\"a\"}"
         ));
@@ -357,32 +384,32 @@ mod tests {
     #[test]
     fn a_server_that_never_answers_is_none_within_the_deadline() {
         let tmp = short_tmp();
-        let c = client(tmp.path(), false);
-        let (t, _seen) = fake_server(&c.sock(), None);
-        let o = CallOptions {
+        let item = client(tmp.path(), false);
+        let (tick, _seen) = fake_server(&item.sock(), None);
+        let entry = CallOptions {
             timeout: Some(Duration::from_millis(50)),
             body: None,
         };
         let began = std::time::Instant::now();
-        assert_eq!(c.call("GET", "/status", &o), None);
+        assert_eq!(item.call("GET", "/status", &entry), None);
         // the bound is generous (a loaded machine), the point is that it is a bound and not the server's
         assert!(began.elapsed() < Duration::from_secs(2));
-        t.join().unwrap();
+        tick.join().unwrap();
     }
 
     #[test]
     fn a_disabled_client_never_connects() {
         let tmp = short_tmp();
-        let c = client(tmp.path(), true);
+        let item = client(tmp.path(), true);
         let listener = {
-            fs::create_dir_all(c.sock().parent().unwrap()).unwrap();
-            UnixListener::bind(c.sock()).unwrap()
+            fs::create_dir_all(item.sock().parent().unwrap()).unwrap();
+            UnixListener::bind(item.sock()).unwrap()
         };
         listener.set_nonblocking(true).unwrap();
-        assert_eq!(c.call("GET", "/status", &CallOptions::default()), None);
+        assert_eq!(item.call("GET", "/status", &CallOptions::default()), None);
         assert!(listener.accept().is_err(), "no connection was made");
-        assert!(!c.notify_refresh("w1", &NotifyOptions::default()));
-        assert!(!c.start_server(|_| Ok(()), at(1000)));
+        assert!(!item.notify_refresh("w1", &NotifyOptions::default()));
+        assert!(!item.start_server(|_| Ok(()), at(1000)));
     }
 
     // (reply, expected)
@@ -393,10 +420,10 @@ mod tests {
     #[case("HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\n\r\n", false)]
     fn notify_refresh_is_true_only_for_a_202(#[case] reply: &'static str, #[case] want: bool) {
         let tmp = short_tmp();
-        let c = client(tmp.path(), false);
-        let (t, seen) = fake_server(&c.sock(), Some(reply));
+        let item = client(tmp.path(), false);
+        let (time, seen) = fake_server(&item.sock(), Some(reply));
         assert_eq!(
-            c.notify_refresh(
+            item.notify_refresh(
                 "my ws",
                 &NotifyOptions {
                     start: false,
@@ -405,7 +432,7 @@ mod tests {
             ),
             want
         );
-        t.join().unwrap();
+        time.join().unwrap();
         assert!(
             seen.lock()
                 .unwrap()
@@ -416,8 +443,8 @@ mod tests {
     #[test]
     fn with_the_server_down_notify_is_false_and_a_start_is_not_attempted_when_told_not_to() {
         let tmp = short_tmp();
-        let c = client(tmp.path(), false);
-        assert!(!c.notify_refresh(
+        let item = client(tmp.path(), false);
+        assert!(!item.notify_refresh(
             "w1",
             &NotifyOptions {
                 start: false,
@@ -430,16 +457,16 @@ mod tests {
     #[test]
     fn starts_are_throttled_to_one_per_thirty_seconds_across_clients() {
         let tmp = short_tmp();
-        let a = client(tmp.path(), false);
-        let b = client(tmp.path(), false);
+        let left = client(tmp.path(), false);
+        let right = client(tmp.path(), false);
         let started = Mutex::new(Vec::<Vec<String>>::new());
         let spawn = |cmd: &[String]| {
             started.lock().unwrap().push(cmd.to_vec());
             Ok(())
         };
-        assert!(a.start_server(spawn, at(1_000)));
-        assert!(!b.start_server(spawn, at(1_029)));
-        assert!(b.start_server(spawn, at(1_030)));
+        assert!(left.start_server(spawn, at(1_000)));
+        assert!(!right.start_server(spawn, at(1_029)));
+        assert!(right.start_server(spawn, at(1_030)));
         assert_eq!(
             *started.lock().unwrap(),
             vec![vec!["overbridge".to_owned(), "serve".to_owned()]; 2]
@@ -449,9 +476,9 @@ mod tests {
     #[test]
     fn a_failed_spawn_is_false_but_still_spends_the_throttle() {
         let tmp = short_tmp();
-        let c = client(tmp.path(), false);
-        assert!(!c.start_server(|_| Err(io::Error::other("no such program")), at(1_000)));
-        assert!(!c.claim_start(at(1_001)));
+        let item = client(tmp.path(), false);
+        assert!(!item.start_server(|_| Err(io::Error::other("no such program")), at(1_000)));
+        assert!(!item.claim_start(at(1_001)));
     }
 
     // (reply, wants a start)
@@ -468,15 +495,15 @@ mod tests {
         #[case] starts: bool,
     ) {
         let tmp = short_tmp();
-        let c = client(tmp.path(), false);
-        let server = reply.map(|r| fake_server(&c.sock(), Some(r)));
+        let item = client(tmp.path(), false);
+        let server = reply.map(|result| fake_server(&item.sock(), Some(result)));
         let started = Mutex::new(Vec::<Vec<String>>::new());
-        c.notify_refresh_with("w1", &NotifyOptions::default(), |cmd| {
+        item.notify_refresh_with("w1", &NotifyOptions::default(), |cmd| {
             started.lock().unwrap().push(cmd.to_vec());
             Ok(())
         });
-        if let Some((t, _seen)) = server {
-            t.join().unwrap();
+        if let Some((time, _seen)) = server {
+            time.join().unwrap();
         }
         let want = if starts {
             vec![vec!["overbridge".to_owned(), "serve".to_owned()]]
@@ -494,73 +521,68 @@ mod tests {
         fs::create_dir_all(sock.parent().unwrap()).unwrap();
         let listener = UnixListener::bind(sock).unwrap();
         std::thread::spawn(move || {
-            let (mut s, _) = listener.accept().unwrap();
+            let (mut text, _) = listener.accept().unwrap();
             let mut buf = [0_u8; 4096];
-            let _n = s.read(&mut buf).unwrap();
-            body(&mut s);
+            let _n = text.read(&mut buf).unwrap();
+            body(&mut text);
         })
     }
 
     #[test]
-    #[allow(
+    #[expect(
         clippy::disallowed_methods,
         reason = "the real clock is under test: a server that drips a byte inside every read timeout"
     )]
     fn a_server_that_drips_bytes_is_cut_off_by_the_total_deadline() {
         let tmp = short_tmp();
-        let c = client(tmp.path(), false);
-        let t = scripted_server(&c.sock(), |s| {
+        let item = client(tmp.path(), false);
+        let time = scripted_server(&item.sock(), |text| {
             // each byte arrives well inside the read timeout, so only the total deadline can end the call
-            let _written = s
+            let _written = text
                 .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 1000\r\n\r\n")
                 .is_ok();
-            for _ in 0..40 {
-                if s.write_all(b"x").is_err() {
-                    break;
-                }
+            for _ in (0..40).take_while(|_| text.write_all(b"x").is_ok()) {
                 std::thread::sleep(Duration::from_millis(30));
             }
         });
-        let o = CallOptions {
+        let entry = CallOptions {
             timeout: Some(Duration::from_millis(100)),
             body: None,
         };
-        assert_eq!(c.call("GET", "/status", &o), None);
-        t.join().unwrap();
+        assert_eq!(item.call("GET", "/status", &entry), None);
+        time.join().unwrap();
     }
 
     #[test]
     fn a_reply_past_the_size_cap_is_none() {
         let tmp = short_tmp();
-        let c = client(tmp.path(), false);
-        let t = scripted_server(&c.sock(), |s| {
-            let _written = s.write_all(b"HTTP/1.1 200 OK\r\n\r\n").is_ok();
+        let item = client(tmp.path(), false);
+        let time = scripted_server(&item.sock(), |text| {
+            let _written = text.write_all(b"HTTP/1.1 200 OK\r\n\r\n").is_ok();
             let chunk = vec![b'x'; 65536];
-            for _ in 0..100 {
-                if s.write_all(&chunk).is_err() {
-                    break;
-                }
-            }
+            let _sent = (0..100)
+                .take_while(|_| text.write_all(&chunk).is_ok())
+                .count();
         });
-        let o = CallOptions {
+        let entry = CallOptions {
             timeout: Some(Duration::from_secs(5)),
             body: None,
         };
-        assert_eq!(c.call("GET", "/big", &o), None);
-        t.join().unwrap();
+        assert_eq!(item.call("GET", "/big", &entry), None);
+        time.join().unwrap();
     }
 
     #[test]
     fn a_line_break_in_the_path_is_refused_before_anything_is_sent() {
         let tmp = short_tmp();
-        let c = client(tmp.path(), false);
+        let item = client(tmp.path(), false);
         let listener = {
-            fs::create_dir_all(c.sock().parent().unwrap()).unwrap();
-            UnixListener::bind(c.sock()).unwrap()
+            fs::create_dir_all(item.sock().parent().unwrap()).unwrap();
+            UnixListener::bind(item.sock()).unwrap()
         };
         listener.set_nonblocking(true).unwrap();
         assert_eq!(
-            c.call("GET", "/x\r\nx-evil: 1", &CallOptions::default()),
+            item.call("GET", "/x\r\nx-evil: 1", &CallOptions::default()),
             None
         );
         assert!(listener.accept().is_err(), "no connection was made");
@@ -570,25 +592,25 @@ mod tests {
     fn config_reads_the_ts_clients_environment() {
         let tmp = short_tmp();
         let root = tmp.path().to_string_lossy().into_owned();
-        let env = |k: &str| match k {
+        let env = |key: &str| match key {
             "OVERBRIDGE_ROOT" => Some(root.clone()),
             "OVERBRIDGE_VERSION" => Some("v9.9.9".to_owned()),
             "OVERBRIDGE_BUILD_TIME" => Some("1234.5".to_owned()),
             "OVERBRIDGE_NO_SERVER" => Some("1".to_owned()),
             _ => None,
         };
-        let c = Client::from_env(env, 1000, Path::new("/tmp"), vec!["x".to_owned()], at(5));
+        let item = Client::from_env(env, 1000, Path::new("/tmp"), vec!["x".to_owned()], at(5));
         assert_eq!(
-            c.id,
+            item.id,
             BuildId {
                 version: "v9.9.9".to_owned(),
                 build_time: Some(1234.5)
             }
         );
         assert_eq!(
-            (c.disabled, c.started_ms, c.runtime_dir),
+            (item.disabled, item.started_ms, item.runtime_dir),
             (true, 5_000, PathBuf::from("/tmp"))
         );
-        assert_eq!(c.root, fs::canonicalize(tmp.path()).unwrap());
+        assert_eq!(item.root, fs::canonicalize(tmp.path()).unwrap());
     }
 }

@@ -133,7 +133,7 @@ describe("triggers", () => {
     const ci = { kind: TriggerKind.Ci, key: "h", why: "CI failed" };
     expect(promptFor([fb, ci], url)).toStartWith(`/resolve-feedback ${url} (overbridge watch: a bot commented, CI failed`);
     expect(promptFor([conflict, ci], url)).toStartWith("/merge-main (overbridge watch: merge conflict, CI failed");
-    expect(promptFor([ci], url)).toContain("overbridge pr-checks");
+    expect(promptFor([ci], url)).toContain("overbridge pr checks");
   });
 
   test("every task ends at the push, after the digest", () => {
@@ -334,6 +334,11 @@ describe("watchTick", () => {
     expect(w.state().watching?.[watchKey("acme/lib", 8)]?.listed).toBeUndefined();
     expect(w.delivered).toEqual([{ ws: "ws1", prompt: expect.stringContaining("acme/lib/pull/8") }]);
   });
+});
+
+describe("watchTick, stacks and removal", () => {
+  const entry = entryFor();
+  const key = watchKey(entry.slug, entry.pr);
 
   test("two failing PRs of one workspace send one task per tick; the other fires on the next", () => {
     const app = entryFor();
@@ -388,6 +393,11 @@ describe("watchTick", () => {
     expect(watchTick(world({ state, agents: idle, proposals: { ws1: 3 } }).deps).removed).toEqual([]);
     expect(watchTick(world({ state, agents: { ws1: { state: "done", atMs: T0_MS + 55 * 60_000 } } }).deps).removed).toEqual([]);
   });
+});
+
+describe("watchTick, delivery and retries", () => {
+  const entry = entryFor();
+  const key = watchKey(entry.slug, entry.pr);
 
   test("a trigger on a removed workspace's PR is delivered, then marked fired", () => {
     const state: State = { version: 1, workspaces: {}, watching: { [key]: entry } };
@@ -521,6 +531,12 @@ describe("watching from @prs", () => {
     expect(openPrRow(rows, "ACME/app", 7)?.mergeable).toBe("CONFLICTING");
     expect(openPrRow([rowFor(entry, { merged: true })], "acme/app", 7)).toBeUndefined();
   });
+});
+
+describe("watching from @prs, wake and tasks", () => {
+  const entry = entryFor();
+  const key = watchKey(entry.slug, entry.pr);
+  const paused = { ...entry, paused: T0 };
 
   test("wake delivers now, even while paused, and marks the triggers fired so the tick does not repeat them", () => {
     const state: State = { version: 1, workspaces: {}, watching: { [key]: paused } };
@@ -718,6 +734,12 @@ describe("watching every PR on the list", () => {
     watchTick(w.deps);
     expect(w.state().watching?.[watchKey(e.slug, e.pr)]?.fired?.threads).toBeUndefined();
   });
+});
+
+describe("watching every PR on the list, holders and respawns", () => {
+  const entry = entryFor();
+  const key = watchKey(entry.slug, entry.pr);
+  const empty: State = { version: 1, workspaces: {} };
 
   test("a PR another workspace holds through its worktree head or stack is watched under that workspace, not a new one", () => {
     const holder: State = { version: 1, workspaces: { "ENG-2": { created: T0, repos: { app: { branch: "chore/2-older-claim" } } } } };
@@ -747,9 +769,9 @@ describe("watching every PR on the list", () => {
     const stacks = [{ trunk: "main", layers: [{ branch: "feat/0-base", pr: 6 }, { branch: "feat/1-x", pr: 7 }] }];
     const head = (heads: Record<string, string>) => (ws: string, c: { branch?: string; pr?: number }) => cover(stacks, [c.branch, heads[ws]], [c.pr]);
 
-    expect(holderOf(state, "app", "feat/1-x", 7, stacks, head({ "ENG-2": "feat/1-x" }))).toBe("ENG-2");
-    expect(holderOf(state, "app", "feat/1-x", 7, stacks, head({ "ENG-2": "feat/0-base" }))).toBe("ENG-2");
-    expect(holderOf(state, "app", "feat/1-x", 7, stacks, head({}))).toBeUndefined();
+    expect(holderOf(state, "app", "feat/1-x", 7, { stacks, coverOf: head({ "ENG-2": "feat/1-x" }) })).toBe("ENG-2");
+    expect(holderOf(state, "app", "feat/1-x", 7, { stacks, coverOf: head({ "ENG-2": "feat/0-base" }) })).toBe("ENG-2");
+    expect(holderOf(state, "app", "feat/1-x", 7, { stacks, coverOf: head({}) })).toBeUndefined();
   });
 
   test("a tick recreates at most two workspaces", () => {

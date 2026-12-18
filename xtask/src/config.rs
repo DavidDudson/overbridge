@@ -4,15 +4,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
-use crate::XtaskError;
+use crate::Failure;
 
 /// `arch/arch.toml`: the layer map and which crates are core.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct ArchConfig {
+pub struct Arch {
     /// Layer number per workspace crate; a crate may depend only on strictly lower layers.
     pub layers: BTreeMap<String, u8>,
     /// The functional-core crates, which get the strict rules.
-    pub core: CoreConfig,
+    pub core: Core,
     /// Per-trait ceilings (`crate::Trait = n`) for traits that already have more than five required
     /// methods. A ceiling may shrink; a trait without an entry may have five.
     #[serde(default, rename = "trait-size")]
@@ -35,6 +35,18 @@ pub struct ArchConfig {
     /// Line ceilings per file.
     #[serde(default, rename = "file-lines")]
     pub file_lines: FileLines,
+    /// `#[allow]` or `#[expect]` of a panic-family lint outside tests, per crate.
+    #[serde(default, rename = "panic-allow")]
+    pub panic_allow: Ceilings,
+    /// Functions returning `Result<_, String>`, `Result<_, &str>` or `Result<_, Box<dyn Error>>`, per crate.
+    #[serde(default, rename = "stringly-error")]
+    pub stringly_error: Ceilings,
+    /// `anyhow` uses outside a binary's `main.rs`, per crate.
+    #[serde(default, rename = "anyhow-in-lib")]
+    pub anyhow_in_lib: Ceilings,
+    /// Runtime `assert!`-family macros outside tests, per crate.
+    #[serde(default, rename = "assert-in-src")]
+    pub assert_in_src: Ceilings,
 }
 
 /// A per-crate ceiling table: a crate may hold up to `default` unless `crates` names it. A ceiling may
@@ -75,7 +87,7 @@ const fn default_max_lines() -> usize {
 
 /// The `[core]` table.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct CoreConfig {
+pub struct Core {
     /// Crate names.
     pub crates: BTreeSet<String>,
     /// Core crates at the edge (wire types) where raw primitives in public signatures are allowed.
@@ -90,23 +102,29 @@ pub struct ExpectBudget {
     pub budget: BTreeMap<String, usize>,
 }
 
-fn parse<T: for<'de> Deserialize<'de>>(path: &str, text: &str) -> Result<T, XtaskError> {
-    toml::from_str(text).map_err(|source| XtaskError::Toml {
+fn parse<T: for<'de> Deserialize<'de>>(path: &str, text: &str) -> Result<T, Failure> {
+    toml::from_str(text).map_err(|source| Failure::Toml {
         path: path.to_owned(),
         source,
     })
 }
 
-impl ArchConfig {
+impl Arch {
     /// Parses `arch/arch.toml`.
-    pub fn parse(path: &str, text: &str) -> Result<Self, XtaskError> {
+    ///
+    /// # Errors
+    /// [`Failure::Toml`] when `text` is not valid TOML for the arch config.
+    pub fn parse(path: &str, text: &str) -> Result<Self, Failure> {
         parse(path, text)
     }
 }
 
 impl ExpectBudget {
     /// Parses `arch/expect-budget.toml`.
-    pub fn parse(path: &str, text: &str) -> Result<Self, XtaskError> {
+    ///
+    /// # Errors
+    /// [`Failure::Toml`] when `text` is not valid TOML for the expect budget.
+    pub fn parse(path: &str, text: &str) -> Result<Self, Failure> {
         parse(path, text)
     }
 }

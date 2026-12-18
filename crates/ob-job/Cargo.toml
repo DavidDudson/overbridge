@@ -10,6 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+ob-fs = { path = "../ob-fs" }
 ob-meter = { path = "../ob-meter" }
 ob-proto = { path = "../ob-proto" }
 serde_json.workspace = true

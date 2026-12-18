@@ -6,10 +6,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use xtask::Violation;
-use xtask::config::{ArchConfig, Ceilings, FileLines};
+use xtask::config::{Arch, Ceilings, FileLines};
 use xtask::rules::ratchet::Counted;
 use xtask::rules::{files, layers, modules, shape, visibility};
-use xtask::source::SourceFile;
+use xtask::source;
 use xtask::workspace::parse_metadata;
 
 fn fixture(rel: &str) -> PathBuf {
@@ -19,25 +19,31 @@ fn fixture(rel: &str) -> PathBuf {
 }
 
 fn text(rel: &str) -> Result<String, String> {
-    fs::read_to_string(fixture(rel)).map_err(|e| format!("{rel}: {e}"))
+    fs::read_to_string(fixture(rel)).map_err(|err| format!("{rel}: {err}"))
 }
 
-fn source(rel: &str) -> Result<SourceFile, String> {
-    SourceFile::parse(rel, &text(rel)?).map_err(|v| v.to_string())
+fn source(rel: &str) -> Result<source::File, String> {
+    source::File::parse(rel, &text(rel)?).map_err(|violation| violation.to_string())
 }
 
 fn show(found: impl IntoIterator<Item = Violation>) -> Vec<String> {
-    found.into_iter().map(|v| v.to_string()).collect()
+    found
+        .into_iter()
+        .map(|violation| violation.to_string())
+        .collect()
 }
 
 fn limits(default: usize, crates: &[(&str, usize)]) -> Ceilings {
     Ceilings {
         default,
-        crates: crates.iter().map(|(k, v)| ((*k).to_owned(), *v)).collect(),
+        crates: crates
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), *value))
+            .collect(),
     }
 }
 
-fn crate_sources(dir: &str) -> Result<Vec<SourceFile>, String> {
+fn crate_sources(dir: &str) -> Result<Vec<source::File>, String> {
     ["lib", "a", "b", "c"]
         .iter()
         .map(|name| source(&format!("{dir}/modules/src/{name}.rs")))
@@ -159,10 +165,10 @@ fn pub_budget() -> Result<(), String> {
 }
 
 fn fan_out_findings(dir: &str) -> Result<Vec<String>, String> {
-    let config = ArchConfig::parse("arch.toml", &text(&format!("{dir}/fan-out.toml"))?)
-        .map_err(|e| e.to_string())?;
+    let config = Arch::parse("arch.toml", &text(&format!("{dir}/fan-out.toml"))?)
+        .map_err(|err| err.to_string())?;
     let crates = parse_metadata(&text("ok/layers/metadata.json")?, Path::new("/r"))
-        .map_err(|e| e.to_string())?;
+        .map_err(|err| err.to_string())?;
     Ok(show(layers::fan_out(&crates, &config)))
 }
 
@@ -189,7 +195,10 @@ fn fan_out_ceilings() -> Result<(), String> {
 fn trait_ceilings_only_go_down() -> Result<(), String> {
     let sizes = shape::trait_sizes(&[source("bad/shape.rs")?], "demo");
     let at = |entries: &[(&str, usize)]| -> BTreeMap<String, usize> {
-        entries.iter().map(|(k, v)| ((*k).to_owned(), *v)).collect()
+        entries
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), *value))
+            .collect()
     };
     assert_eq!(
         show(shape::trait_ceilings_stale(
@@ -214,7 +223,10 @@ fn trait_ceilings_only_go_down() -> Result<(), String> {
 }
 
 fn lines(entries: &[(&str, usize)]) -> Vec<(String, usize)> {
-    entries.iter().map(|(p, n)| ((*p).to_owned(), *n)).collect()
+    entries
+        .iter()
+        .map(|(path, count)| ((*path).to_owned(), *count))
+        .collect()
 }
 
 #[test]

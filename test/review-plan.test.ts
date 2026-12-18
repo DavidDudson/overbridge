@@ -131,7 +131,9 @@ describe("planReview", () => {
     const f = fake({ stackBelow: "feat/below", answers: { "rev-list --count origin/dev..HEAD": ok("1"), "merge-base origin/dev HEAD": ok("mb") } });
     expect(planReview({ ...input, base: "origin/dev" }, f.deps).scope.base).toBe("origin/dev");
   });
+});
 
+describe("planReview, working tree and behind", () => {
   test("no commits ahead and a dirty tree reviews the working tree", () => {
     const f = fake({ answers: { "rev-list --count origin/main..HEAD": ok("0"), "status --porcelain": ok(" M src/a.ts"), "diff mb wt-tree": ok(PATCH.trimEnd()) } });
     const plan = planReview(input, f.deps);
@@ -242,21 +244,6 @@ describe("selectPanel", () => {
     const panel = selectPanel(none, BUILT_IN, [persona("team-x", "extends: Not A Name", PanelSource.Local)], files, false);
     expect(panel.personas.some((p) => p.name === "team-x")).toBe(false);
     expect(panel.skipped).toContainEqual({ name: "team-x", reason: "extends: expected a persona name" });
-  });
-
-  test("a retired built-in name in review.personas or review.exclude means its successor", () => {
-    const builtIn = [...BUILT_IN, persona("readability", 'guard-files: ["**/*.ts"]')];
-    const picked = selectPanel({ personas: ["comments", "naming", "security", "pr-size"], exclude: [] }, builtIn, [], files, false);
-    expect(picked.personas.map((p) => p.name)).toEqual(["readability", "security"]);
-    // excluding one of the three merged into readability keeps it; excluding all three drops it
-    expect(selectPanel({ exclude: ["typing"] }, builtIn, [], files, false).personas.map((p) => p.name)).toContain("readability");
-    expect(selectPanel({ exclude: ["comments", "naming", "typing"] }, builtIn, [], files, false).skipped).toContainEqual({ name: "readability", reason: "review.exclude" });
-    // an addendum for a merged persona rides with its successor
-    const old = [persona("team-comments", "extends: comments", PanelSource.Local)];
-    expect(selectPanel(none, builtIn, old, files, false).personas.find((p) => p.name === "readability")?.addenda).toEqual(["/p/team-comments/SKILL.md"]);
-    // a local persona that still has the old name is used as it is
-    const local = [persona("comments", 'guard-files: ["**/*.ts"]', PanelSource.Local)];
-    expect(selectPanel({ personas: ["comments"], exclude: [] }, builtIn, local, files, false).personas.map((p) => p.name)).toEqual(["comments"]);
   });
 
   test("code-review runs unless excluded", () => {

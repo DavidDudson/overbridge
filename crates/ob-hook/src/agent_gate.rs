@@ -1,4 +1,6 @@
-//! `overbridge agent-gate` in Rust (`src/agent-gate.ts`): the `PreToolUse` hook on Claude's `Agent` tool. It holds each new subagent until fewer than
+//! `overbridge agent-gate` in Rust (`src/agent-gate.ts`): the `PreToolUse` hook on Claude's `Agent` tool.
+//!
+//! It holds each new subagent until fewer than
 //! `max-running` run across the machine and the CPU has room, and refuses after `wait-seconds`. The files are TypeScript's: running subagents are the
 //! markers under `<meta>/agent/<ws>.sub/`, a start the gate allowed is a file in `<meta>/agent-gate/`, and an mkdir of `.lock` there serialises the decisions.
 
@@ -21,7 +23,7 @@ const LOCK_STALE_MS: u64 = 10_000;
 const POLL_MS: u64 = 2_000;
 
 /// A wait this long gets a message when it ends.
-pub const WAIT_NOTICE_MS: u64 = 3_000;
+const WAIT_NOTICE_MS: u64 = 3_000;
 
 /// Whether a new subagent starts now, and if not, what holds it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,11 +91,15 @@ pub fn verdict(input: &Input) -> Verdict {
     }
 
     // each reserved start counts a core: it is too new to show in the sample
-    let busy = input.cpu_percent.map(|c| {
-        effective_cpu_percent(c, f64::from(input.reserved), f64::from(input.cores.max(1)))
+    let busy = input.cpu_percent.map(|cpu| {
+        effective_cpu_percent(
+            cpu,
+            f64::from(input.reserved),
+            f64::from(input.cores.max(1)),
+        )
     });
 
-    if busy.is_some_and(|b| b >= input.settings.max_cpu_percent) {
+    if busy.is_some_and(|busy_percent| busy_percent >= input.settings.max_cpu_percent) {
         Verdict::Cpu
     } else {
         Verdict::Start
@@ -102,7 +108,7 @@ pub fn verdict(input: &Input) -> Verdict {
 
 /// Whether the verdict can depend on the CPU: with the gate off or nothing running it always starts, and with every slot taken it never does.
 #[must_use]
-pub fn needs_cpu(running: u32, reserved: u32, settings: &Settings) -> bool {
+pub const fn needs_cpu(running: u32, reserved: u32, settings: &Settings) -> bool {
     let active = running.saturating_add(reserved);
 
     settings.enabled && active > 0 && active < settings.max_running
@@ -120,7 +126,7 @@ pub fn message(verdict: Verdict, input: &Input, waited_seconds: u64) -> String {
     } else {
         let cpu = input
             .cpu_percent
-            .map_or_else(|| "unknown".to_owned(), |c| format!("{}%", c.round()));
+            .map_or_else(|| "unknown".to_owned(), |cpu| format!("{}%", cpu.round()));
 
         format!(
             "the CPU is {cpu} busy (max {}%)",
@@ -136,7 +142,7 @@ pub fn message(verdict: Verdict, input: &Input, waited_seconds: u64) -> String {
 /// What Claude shows the user when the gate held a subagent back and then let it start.
 #[must_use]
 pub fn wait_notice(waited_ms: u64) -> String {
-    let seconds = (waited_ms + 500) / 1000;
+    let seconds = waited_ms.saturating_add(500) / 1000;
 
     format!(
         "overbridge agent gate: this subagent waited {seconds}s for a free slot (every workspace's subagents share one limit), then started."
@@ -146,19 +152,25 @@ pub fn wait_notice(waited_ms: u64) -> String {
 /// `--wait-seconds <n>`: the wait the session's hook timeout allows; none when absent or not a positive number.
 #[must_use]
 pub fn wait_arg(args: &[String]) -> Option<u64> {
-    let at = args.iter().position(|a| a == "--wait-seconds")?;
+    let at = args.iter().position(|arg| arg == "--wait-seconds")?;
 
-    args.get(at + 1)?.parse().ok().filter(|n| *n > 0)
+    args.get(at.saturating_add(1))?
+        .parse()
+        .ok()
+        .filter(|seconds| *seconds > 0)
 }
 
-/// Whether the hook input comes from inside a subagent (it names the agent). Such a call never waits: its parent holds a
+/// Whether the hook input comes from inside a subagent (it names the agent).
+///
+/// Such a call never waits: its parent holds a
 /// slot already, and a parent waiting on a child the gate holds back would deadlock once every slot is a parent.
 #[must_use]
 pub fn from_subagent(raw: &str) -> bool {
     serde_json::from_str::<Value>(raw)
         .ok()
-        .and_then(|v| {
-            v.get("agent_id")
+        .and_then(|value| {
+            value
+                .get("agent_id")
                 .and_then(Value::as_str)
                 .map(|id| !id.is_empty())
         })
@@ -177,8 +189,8 @@ pub struct Ports<'a> {
 }
 
 impl std::fmt::Debug for Ports<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Ports").finish_non_exhaustive()
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fmt.debug_struct("Ports").finish_non_exhaustive()
     }
 }
 
@@ -205,13 +217,13 @@ fn file_ages(dir: &Path, now: u64) -> Vec<u64> {
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
-        .filter_map(|e| age_ms(&e.path(), now))
+        .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
+        .filter_map(|entry| age_ms(&entry.path(), now))
         .collect()
 }
 
 fn count(ages: impl Iterator<Item = u64>, younger_than: u64) -> u32 {
-    u32::try_from(ages.filter(|a| *a < younger_than).count()).unwrap_or(u32::MAX)
+    u32::try_from(ages.filter(|age| *age < younger_than).count()).unwrap_or(u32::MAX)
 }
 
 /// Reservations still live: files in the gate folder younger than `RESERVE_MS`.
@@ -226,8 +238,8 @@ pub fn running_agents(meta: &Path, now: u64) -> u32 {
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|e| e.file_name().to_string_lossy().ends_with(".sub"))
-        .flat_map(|e| file_ages(&e.path(), now));
+        .filter(|entry| entry.file_name().to_string_lossy().ends_with(".sub"))
+        .flat_map(|entry| file_ages(&entry.path(), now));
 
     count(ages, RUNNING_MAX_MS)
 }
@@ -236,7 +248,7 @@ pub fn running_agents(meta: &Path, now: u64) -> u32 {
 fn prune_reservations(meta: &Path, now: u64) {
     for entry in fs::read_dir(gate_dir(meta)).into_iter().flatten().flatten() {
         let old = !entry.file_name().to_string_lossy().starts_with('.')
-            && age_ms(&entry.path(), now).is_some_and(|a| a >= RESERVE_MS);
+            && age_ms(&entry.path(), now).is_some_and(|age| age >= RESERVE_MS);
 
         if old {
             drop(fs::remove_file(entry.path()));
@@ -254,6 +266,10 @@ impl Drop for Lock {
 }
 
 /// Take the gate's lock (an atomic mkdir), breaking one a crashed hook left. None while another hook holds it.
+#[expect(
+    clippy::create_dir,
+    reason = "mkdir failing with AlreadyExists is the lock; create_dir_all would succeed"
+)]
 fn lock(meta: &Path, now: u64) -> io::Result<Option<Lock>> {
     let path = gate_dir(meta).join(".lock");
 
@@ -261,14 +277,14 @@ fn lock(meta: &Path, now: u64) -> io::Result<Option<Lock>> {
 
     match fs::create_dir(&path) {
         Ok(()) => Ok(Some(Lock(path))),
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-            if age_ms(&path, now).is_some_and(|a| a > LOCK_STALE_MS) {
+        Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
+            if age_ms(&path, now).is_some_and(|age| age > LOCK_STALE_MS) {
                 drop(fs::remove_dir_all(&path));
             }
 
             Ok(None)
         }
-        Err(e) => Err(e),
+        Err(err) => Err(err),
     }
 }
 
@@ -279,15 +295,26 @@ enum Step {
     Sample,
 }
 
+/// What the loop knows before it decides: whether it sampled, the sample, and how long it has waited.
+#[derive(Clone, Copy)]
+struct Reading {
+    sampled: bool,
+    cpu_percent: Option<f64>,
+    waited: u64,
+}
+
 /// One decision under the lock.
 fn decide(
     meta: &Path,
     ports: &Ports<'_>,
     settings: Settings,
-    sampled: bool,
-    cpu_percent: Option<f64>,
-    waited: u64,
+    reading: Reading,
 ) -> io::Result<Step> {
+    let Reading {
+        sampled,
+        cpu_percent,
+        waited,
+    } = reading;
     let now = (ports.now)();
 
     prune_reservations(meta, now);
@@ -352,10 +379,19 @@ pub fn wait_for_gate(
                 &settings,
             );
         let cpu_percent = if sampled { (ports.cpu)() } else { None };
-        let waited = ((ports.now)().saturating_sub(start) + 500) / 1000;
+        let waited = ((ports.now)().saturating_sub(start).saturating_add(500)) / 1000;
 
         if let Some(guard) = lock(meta, (ports.now)())? {
-            let step = decide(meta, ports, settings, sampled, cpu_percent, waited);
+            let step = decide(
+                meta,
+                ports,
+                settings,
+                Reading {
+                    sampled,
+                    cpu_percent,
+                    waited,
+                },
+            );
 
             drop(guard);
 
@@ -390,7 +426,7 @@ pub struct Outcome {
 
 fn load_settings(env: &Env) -> Result<Settings, String> {
     let layers =
-        ob_config::load_root_layers(&env.root.join("config.yml")).map_err(|e| e.to_string())?;
+        ob_config::load_root_layers(&env.root.join("config.yml")).map_err(|err| err.to_string())?;
 
     Ok(Settings::from_json(&layers.to_json()["agentGate"]))
 }
@@ -450,7 +486,7 @@ fn gate_call(
         )
     };
     let settings = match timer.run("config", || load_settings(env)) {
-        Ok(s) => s,
+        Ok(text) => text,
         Err(why) => return skipped(&why),
     };
     let allowed = wait_arg(args).unwrap_or(settings.wait_seconds);
@@ -589,7 +625,7 @@ mod tests {
 
     #[test]
     fn the_wait_argument_and_the_subagent_check_read_the_input() {
-        let args = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let args = |list: &[&str]| list.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
 
         assert_eq!(
             [
@@ -627,8 +663,12 @@ mod tests {
 
         let file = File::create(path).unwrap();
 
-        file.set_modified(SystemTime::now() - Duration::from_millis(age_ms))
-            .unwrap();
+        file.set_modified(
+            SystemTime::now()
+                .checked_sub(Duration::from_millis(age_ms))
+                .unwrap(),
+        )
+        .unwrap();
     }
 
     #[test]
@@ -676,8 +716,8 @@ mod tests {
         };
         let now = || clock.ms.get();
         let sleep = |ms: u64| {
-            clock.ms.set(clock.ms.get() + ms);
-            clock.slept.set(clock.slept.get() + ms);
+            clock.ms.set(clock.ms.get().saturating_add(ms));
+            clock.slept.set(clock.slept.get().saturating_add(ms));
         };
         let cpu_now = || cpu;
         let ports = Ports {
@@ -726,7 +766,7 @@ mod tests {
     #[test]
     fn a_busy_cpu_holds_a_start_only_while_others_run() {
         let meta = tempfile::tempdir().unwrap();
-        let s = Settings {
+        let settings = Settings {
             wait_seconds: 2,
             ..settings(4, 80.0)
         };
@@ -734,18 +774,18 @@ mod tests {
         touch(&meta.path().join("agent/a.sub/s1"), 0);
 
         assert_eq!(
-            gate(meta.path(), s, Some(95.0)).0.as_deref(),
+            gate(meta.path(), settings, Some(95.0)).0.as_deref(),
             Some(
                 "overbridge agent gate: waited 2s and the CPU is 95% busy (max 80%). Start fewer subagents at once, or retry this one after the others finish."
             )
         );
-        assert_eq!(gate(meta.path(), s, Some(20.0)).0, None);
+        assert_eq!(gate(meta.path(), settings, Some(20.0)).0, None);
     }
 
     #[test]
     fn a_held_lock_refuses_after_the_wait_and_a_stale_one_is_broken() {
         let meta = tempfile::tempdir().unwrap();
-        let s = Settings {
+        let settings = Settings {
             wait_seconds: 2,
             ..settings(4, 80.0)
         };
@@ -753,7 +793,7 @@ mod tests {
 
         fs::create_dir_all(&lock_path).unwrap();
 
-        let (refusal, _) = gate(meta.path(), s, None);
+        let (refusal, _) = gate(meta.path(), settings, None);
 
         assert_eq!(
             refusal,
@@ -769,7 +809,7 @@ mod tests {
             .set_modified(SystemTime::now() - Duration::from_secs(20))
             .unwrap();
 
-        assert_eq!(gate(meta.path(), s, None).0, None);
+        assert_eq!(gate(meta.path(), settings, None).0, None);
     }
 
     #[test]

@@ -99,49 +99,52 @@ struct ToolCall {
 }
 
 /// `file://` URI as the path the guard checks.
-fn as_path(v: &str) -> String {
-    v.strip_prefix("file://").unwrap_or(v).to_owned()
+fn as_path(value: &str) -> String {
+    value.strip_prefix("file://").unwrap_or(value).to_owned()
 }
 
 /// Every path an agy tool call names, through arrays and nested objects: values under a path-like key, and with `KeysAndValues` any one-line value outside free text that reads as a path.
 fn tool_paths(args: &Value, scan: Scan, key: &str) -> Vec<String> {
     match args {
-        Value::String(s) => {
-            let by_value =
-                scan == Scan::KeysAndValues && !test(&FREE_TEXT_ARG, key) && test(&PATH_VALUE, s);
+        Value::String(text) => {
+            let by_value = scan == Scan::KeysAndValues
+                && !test(&FREE_TEXT_ARG, key)
+                && test(&PATH_VALUE, text);
 
-            if !s.is_empty() && (test(&PATH_ARG, key) || by_value) {
-                vec![as_path(s)]
+            if !text.is_empty() && (test(&PATH_ARG, key) || by_value) {
+                vec![as_path(text)]
             } else {
                 Vec::new()
             }
         }
         Value::Array(items) => items
             .iter()
-            .flat_map(|v| tool_paths(v, scan, key))
+            .flat_map(|value| tool_paths(value, scan, key))
             .collect(),
         Value::Object(fields) => fields
             .iter()
-            .flat_map(|(k, v)| tool_paths(v, scan, k))
+            .flat_map(|(key, value)| tool_paths(value, scan, key))
             .collect(),
-        _ => Vec::new(),
+        Value::Null | Value::Bool(_) | Value::Number(_) => Vec::new(),
     }
 }
 
 /// Every string in an agy argument tree, keys excluded.
-fn strings(v: &Value) -> Vec<&str> {
-    match v {
-        Value::String(s) => vec![s.as_str()],
+fn strings(value: &Value) -> Vec<&str> {
+    match value {
+        Value::String(text) => vec![text.as_str()],
         Value::Array(items) => items.iter().flat_map(strings).collect(),
         Value::Object(fields) => fields.values().flat_map(strings).collect(),
-        _ => Vec::new(),
+        Value::Null | Value::Bool(_) | Value::Number(_) => Vec::new(),
     }
 }
 
 /// `dir` as an absolute path, a relative one taken from the hook's `cwd`.
 fn under_cwd(base: Option<&str>, dir: &str) -> String {
-    match base.filter(|b| !b.is_empty()) {
-        Some(b) if !(dir.starts_with('/') || dir.starts_with('~')) => format!("{b}/{dir}"),
+    match base.filter(|base_dir| !base_dir.is_empty()) {
+        Some(base_dir) if !(dir.starts_with('/') || dir.starts_with('~')) => {
+            format!("{base_dir}/{dir}")
+        }
         _ => dir.to_owned(),
     }
 }
@@ -172,13 +175,15 @@ fn bash_call(
     ToolCall {
         name: "Bash".to_owned(),
         input: Value::Object(input),
-        cwd: given.filter(|g| !g.is_empty()).map(|g| under_cwd(base, g)),
+        cwd: given
+            .filter(|given| !given.is_empty())
+            .map(|given| under_cwd(base, given)),
     }
 }
 
 /// `run_workflow` as a shell command over every string in the call, each path a script names on a line of its own, and each string literal as a command of its own.
 fn script_call(name: &str, args: &Value, base: Option<&str>) -> ToolCall {
-    let named = |k| str_field(args, k).is_some_and(|s| !s.is_empty());
+    let named = |key| str_field(args, key).is_some_and(|text| !text.is_empty());
 
     if !named("Script") && !named("ScriptPath") {
         return unreadable(
@@ -189,31 +194,32 @@ fn script_call(name: &str, args: &Value, base: Option<&str>) -> ToolCall {
         );
     }
 
-    let scanned: Value = args.as_object().map_or(Value::Null, |o| {
+    let scanned: Value = args.as_object().map_or(Value::Null, |object| {
         Value::Object(
-            o.iter()
-                .filter(|(k, _)| k.as_str() != "Cwd")
-                .map(|(k, v)| (k.clone(), v.clone()))
+            object
+                .iter()
+                .filter(|(key, _)| key.as_str() != "Cwd")
+                .map(|(key, value)| (key.clone(), value.clone()))
                 .collect(),
         )
     });
     let text = strings(&scanned);
 
-    if text.iter().any(|s| test(&AGENTS_DIR, s)) {
+    if text.iter().any(|entry| test(&AGENTS_DIR, entry)) {
         return unreadable(name, AGENTS_MANAGED);
     }
 
-    let found = text.iter().flat_map(|s| {
+    let found = text.iter().flat_map(|entry| {
         SCRIPT_PATH
-            .find_iter(s)
-            .filter_map(|m| s.get(m.range()).map(str::to_owned))
+            .find_iter(entry)
+            .filter_map(|found| entry.get(found.range()).map(str::to_owned))
     });
     let literals: Vec<String> = text
         .iter()
-        .flat_map(|s| {
-            SCRIPT_LITERAL.find_iter(s).map(|m| {
+        .flat_map(|entry| {
+            SCRIPT_LITERAL.find_iter(entry).map(|found| {
                 (1..=3)
-                    .find_map(|i| group(&m, s, i))
+                    .find_map(|group_index| group(&found, entry, group_index))
                     .unwrap_or_default()
                     .to_owned()
             })
@@ -221,7 +227,7 @@ fn script_call(name: &str, args: &Value, base: Option<&str>) -> ToolCall {
         .collect();
     let command = text
         .iter()
-        .map(|s| (*s).to_owned())
+        .map(|text| (*text).to_owned())
         .chain(found)
         .collect::<Vec<_>>()
         .join("\n");
@@ -237,13 +243,19 @@ fn script_call(name: &str, args: &Value, base: Option<&str>) -> ToolCall {
 /// agy's tool call as the Claude tool the guard knows. A shell or file tool whose command or path is not where overbridge expects it is unreadable (denied).
 fn claude_tool(name: &str, args: &Value, base: Option<&str>) -> ToolCall {
     if name == SHELL_TOOL {
-        return match str_field(args, "CommandLine").filter(|c| !c.is_empty()) {
-            Some(command) => bash_call(command, str_field(args, "Cwd"), base, None),
-            None => unreadable(
-                name,
-                &format!("agy's {name} call has no CommandLine, so overbridge cannot check it"),
-            ),
-        };
+        return str_field(args, "CommandLine")
+            .filter(|dir| !dir.is_empty())
+            .map_or_else(
+                || {
+                    unreadable(
+                        name,
+                        &format!(
+                            "agy's {name} call has no CommandLine, so overbridge cannot check it"
+                        ),
+                    )
+                },
+                |command| bash_call(command, str_field(args, "Cwd"), base, None),
+            );
     }
 
     if name == SCRIPT_TOOL {
@@ -306,7 +318,7 @@ fn claude_event(event: &str, raw: &Value) -> Option<&'static str> {
         "PostToolUse" => Some(
             if raw
                 .get("error")
-                .is_some_and(|e| !e.is_null() && e.as_str() != Some(""))
+                .is_some_and(|value| !value.is_null() && value.as_str() != Some(""))
             {
                 "PostToolUseFailure"
             } else {
@@ -317,7 +329,7 @@ fn claude_event(event: &str, raw: &Value) -> Option<&'static str> {
         "PreInvocation" => raw
             .get("invocationNum")
             .and_then(Value::as_f64)
-            .filter(|n| *n <= 1.0)
+            .filter(|ratio| *ratio <= 1.0)
             .map(|_| "UserPromptSubmit"),
         _ => None,
     }
@@ -332,7 +344,7 @@ pub fn from_agy(raw: &Value) -> Value {
         return Value::Object(out);
     }
 
-    let non_empty = |k: &str| str_field(raw, k).filter(|s| !s.is_empty());
+    let non_empty = |key: &str| str_field(raw, key).filter(|text| !text.is_empty());
     let cwd = non_empty("cwd");
 
     if let Some(event) = claude_event(str_field(raw, "hookEventName").unwrap_or(""), raw) {
@@ -343,8 +355,8 @@ pub fn from_agy(raw: &Value) -> Value {
         out.insert("session_id".into(), session.into());
     }
 
-    if let Some(c) = cwd {
-        out.insert("cwd".into(), c.into());
+    if let Some(dir) = cwd {
+        out.insert("cwd".into(), dir.into());
     }
 
     if raw.get("continuationActive") == Some(&Value::Bool(true))
@@ -353,16 +365,16 @@ pub fn from_agy(raw: &Value) -> Value {
         out.insert("stop_hook_active".into(), true.into());
     }
 
-    let call = raw.get("toolCall").filter(|c| c.is_object());
+    let call = raw.get("toolCall").filter(|call| call.is_object());
 
-    if let Some((call, name)) = call.and_then(|c| {
-        str_field(c, "name")
-            .filter(|n| !n.is_empty())
-            .map(|n| (c, n))
+    if let Some((call, name)) = call.and_then(|call| {
+        str_field(call, "name")
+            .filter(|name| !name.is_empty())
+            .map(|name| (call, name))
     }) {
         let args = call
             .get("args")
-            .filter(|a| a.is_object())
+            .filter(|arguments| arguments.is_object())
             .cloned()
             .unwrap_or_else(|| json!({}));
         let tool = claude_tool(name, &args, cwd);
@@ -374,11 +386,11 @@ pub fn from_agy(raw: &Value) -> Value {
             out.insert("cwd".into(), own.into());
         }
 
-        if let Some(c) = cwd.filter(|c| out.get("cwd").and_then(Value::as_str) != Some(c)) {
-            out.insert("agent_cwd".into(), c.into());
+        if let Some(dir) = cwd.filter(|dir| out.get("cwd").and_then(Value::as_str) != Some(dir)) {
+            out.insert("agent_cwd".into(), dir.into());
         }
 
-        if let Some(id) = str_field(call, "id").filter(|i| !i.is_empty()) {
+        if let Some(id) = str_field(call, "id").filter(|index| !index.is_empty()) {
             out.insert("tool_use_id".into(), id.into());
         }
     }
@@ -390,9 +402,9 @@ pub fn from_agy(raw: &Value) -> Value {
 #[must_use]
 pub fn tool_decision(reason: Option<&str>) -> String {
     reason
-        .filter(|r| !r.is_empty())
-        .map_or_else(String::new, |r| {
-            json!({ "decision": "deny", "reason": r }).to_string()
+        .filter(|reason| !reason.is_empty())
+        .map_or_else(String::new, |reason| {
+            json!({ "decision": "deny", "reason": reason }).to_string()
         })
 }
 

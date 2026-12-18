@@ -9,7 +9,7 @@ import { isRecord, run, type RunResult } from "./util";
 
 export type Runner = (cmd: string[], opts?: { cwd?: string }) => RunResult;
 
-/** The fields `gh pr checks` prints, matching `overbridge pr-checks`. */
+/** The fields `gh pr checks` prints, matching `overbridge pr checks`. */
 const GH_FIELDS = "name,state,bucket,link";
 
 /** Where reruns are counted: one small file, keys `<slug>#<pr>@<head>|<check>`. */
@@ -98,6 +98,12 @@ export interface Settle {
 
 const SETTLE: Settle = { tries: 12, ms: 5000 };
 
+/** What `ciRerunMain` runs `gh` with, and how long it waits for the rerun to show. */
+interface RerunDeps {
+  gh: Runner;
+  settle: Settle;
+}
+
 async function settleRerun(target: PrChecksTarget, check: string, oldLink: string, gh: Runner, settle: Settle): Promise<void> {
   for (let i = 0; i < settle.tries; i++) {
     const read = await readCheckRows(target, gh);
@@ -111,7 +117,8 @@ async function settleRerun(target: PrChecksTarget, check: string, oldLink: strin
 }
 
 /** `ci rerun`: rerun `check`'s failed job once, within `RERUN_BUDGET` per check and commit. Resolves the exit code. */
-export async function ciRerunMain(target: PrChecksTarget, check: string, meta: string, out: (t: string) => void, gh: Runner = run, settle: Settle = SETTLE): Promise<number> {
+export async function ciRerunMain(target: PrChecksTarget, check: string, meta: string, out: (t: string) => void, deps: RerunDeps = { gh: run, settle: SETTLE }): Promise<number> {
+  const { gh, settle } = deps;
   const read = await readCheckRows(target, gh);
 
   if ("error" in read) {

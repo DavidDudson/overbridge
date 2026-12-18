@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use ob_shellview::js::utf16_prefix;
-use ob_turn::usage::{MAX_READ_BYTES, parse_usage};
+use ob_turn::usage::{self, MAX_READ_BYTES};
 use serde_json::{Map, Value};
 
 use crate::stop::read_tail;
@@ -17,7 +17,7 @@ const CONTINUING_END_REASONS: [&str; 2] = ["clear", "resume"];
 
 /// Whether a session ending for `reason` is followed at once by another.
 pub(crate) fn continuing_end(reason: Option<&str>) -> bool {
-    reason.is_some_and(|r| CONTINUING_END_REASONS.contains(&r))
+    reason.is_some_and(|reason| CONTINUING_END_REASONS.contains(&reason))
 }
 
 /// Note that `ws` just auto-compacted.
@@ -63,7 +63,7 @@ pub(crate) fn subagent_record(
     kind: Option<&str>,
     at: u64,
 ) -> Option<Value> {
-    let usage = parse_usage(&read_tail(Path::new(transcript), MAX_READ_BYTES).ok()?)?;
+    let usage = usage::parse(&read_tail(Path::new(transcript), MAX_READ_BYTES).ok()?)?;
     let mut record = Map::new();
 
     record.insert("kind".into(), "subagent".into());
@@ -71,7 +71,7 @@ pub(crate) fn subagent_record(
     record.insert("agent".into(), utf16_prefix(id, 80).into());
     record.insert("usage".into(), usage.to_json());
 
-    if let Some(kind) = kind.filter(|k| !k.is_empty()) {
+    if let Some(kind) = kind.filter(|key| !key.is_empty()) {
         record.insert("atype".into(), utf16_prefix(kind, 80).into());
     }
 
@@ -100,7 +100,7 @@ mod tests {
     #[test]
     fn only_clear_and_resume_continue_a_session() {
         assert_eq!(
-            ["clear", "resume", "logout", "other"].map(|r| continuing_end(Some(r))),
+            ["clear", "resume", "logout", "other"].map(|reason| continuing_end(Some(reason))),
             [true, true, false, false]
         );
         assert_eq!(continuing_end(None), false);

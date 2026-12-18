@@ -4,6 +4,7 @@ use crate::js::{
     MAX_SAFE, Obj, def, fmt_num, is_extension_key, is_int, js_keys, stringify, suggest,
 };
 use serde_json::Value;
+use std::ops::RangeInclusive;
 
 pub(crate) struct Problems {
     pub(crate) list: Vec<String>,
@@ -62,7 +63,7 @@ impl Problems {
 
             let hint = suggest(key, allowed).map_or_else(
                 || format!(" (allowed: {})", allowed.join(", ")),
-                |h| format!(", did you mean '{h}'?"),
+                |handle| format!(", did you mean '{handle}'?"),
             );
             self.add(&at(path, key), &format!("unknown key{hint}"));
         }
@@ -85,8 +86,10 @@ impl Problems {
 
                 None
             }
-            Some(Value::Number(n)) => Some(n.as_f64().map_or_else(|| n.to_string(), fmt_num)),
-            Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
+            Some(Value::Number(count)) => {
+                Some(count.as_f64().map_or_else(|| count.to_string(), fmt_num))
+            }
+            Some(Value::String(text)) if !text.is_empty() => Some(text.clone()),
             Some(_) => {
                 self.add(&here, "expected a non-empty string");
 
@@ -106,10 +109,17 @@ impl Problems {
         };
         let mut out: Vec<String> = Vec::new();
 
-        for (i, item) in items.iter().enumerate() {
+        for (idx, item) in items.iter().enumerate() {
             match item {
-                Value::String(s) if !s.is_empty() => out.push(s.clone()),
-                _ => self.add(&format!("{here}[{i}]"), "expected a non-empty string"),
+                Value::String(text) if !text.is_empty() => out.push(text.clone()),
+                Value::Null
+                | Value::Bool(_)
+                | Value::Number(_)
+                | Value::Array(_)
+                | Value::Object(_)
+                | Value::String(_) => {
+                    self.add(&format!("{here}[{idx}]"), "expected a non-empty string");
+                }
             }
         }
 
@@ -124,30 +134,29 @@ impl Problems {
         path: &str,
         max: Option<f64>,
     ) -> Option<i64> {
-        self.whole_number(obj, key, path, 1.0, max.unwrap_or(MAX_SAFE))
+        self.whole_number(obj, key, path, 1.0..=max.unwrap_or(MAX_SAFE))
     }
 
     /// A whole number from 0 up, or `None` when the key is absent.
     pub(crate) fn whole_int(&mut self, obj: &Obj, key: &str, path: &str) -> Option<i64> {
-        self.whole_number(obj, key, path, 0.0, MAX_SAFE)
+        self.whole_number(obj, key, path, 0.0..=MAX_SAFE)
     }
 
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "the value is a whole number inside min..=max, both below MAX_SAFE"
-    )]
     fn whole_number(
         &mut self,
         obj: &Obj,
         key: &str,
         path: &str,
-        min: f64,
-        max: f64,
+        range: RangeInclusive<f64>,
     ) -> Option<i64> {
-        let v = def(obj, key)?;
+        let (min, max) = (*range.start(), *range.end());
+        let val = def(obj, key)?;
 
-        if let Some(f) = v.as_f64().filter(|f| is_int(*f) && *f >= min && *f <= max) {
-            return Some(f as i64);
+        if let Some(func) = val
+            .as_f64()
+            .filter(|func| is_int(*func) && *func >= min && *func <= max)
+        {
+            return format!("{func:.0}").parse().ok();
         }
         let bound = if max >= MAX_SAFE {
             " up".to_owned()
@@ -159,7 +168,7 @@ impl Problems {
             &format!(
                 "expected a whole number from {}{bound} (got {})",
                 fmt_num(min),
-                stringify(v)
+                stringify(val)
             ),
         );
 
@@ -168,12 +177,12 @@ impl Problems {
 
     /// A boolean, or `None` when the key is absent.
     pub(crate) fn bool(&mut self, obj: &Obj, key: &str, path: &str) -> Option<bool> {
-        let v = def(obj, key)?;
+        let val = def(obj, key)?;
 
-        v.as_bool().or_else(|| {
+        val.as_bool().or_else(|| {
             self.add(
                 &at(path, key),
-                &format!("expected true or false (got {})", stringify(v)),
+                &format!("expected true or false (got {})", stringify(val)),
             );
 
             None
@@ -188,7 +197,7 @@ impl Problems {
     ) -> Option<&'a str> {
         let value = value?;
 
-        if let Some(choice) = choices.iter().find(|c| **c == value) {
+        if let Some(choice) = choices.iter().find(|ch| **ch == value) {
             return Some(choice);
         }
 
@@ -213,7 +222,7 @@ impl Problems {
         let lines = self
             .list
             .iter()
-            .map(|l| format!("  {l}"))
+            .map(|line| format!("  {line}"))
             .collect::<Vec<_>>()
             .join("\n");
 

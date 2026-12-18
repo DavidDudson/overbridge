@@ -4,11 +4,10 @@
 //! starts within one window goes out as one query. Pure over the injected [`GraphQl`] transport, clock and gate.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
@@ -36,7 +35,7 @@ impl GraphQl for GhClient {
 }
 
 /// How long things are held.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GhBulkPolicy {
     /// How long an open item's meta (title, state, labels) is served without a read.
     pub meta_ttl_ms: u64,
@@ -96,32 +95,32 @@ pub struct Held {
 
 /// How long `h` serves `need`: forever (`u64::MAX`) for an immutable item, else per the policy.
 #[must_use]
-pub fn ttl_of(h: &Held, need: Need, p: &GhBulkPolicy) -> u64 {
-    let Some(i) = &h.item else {
-        return p.missing_ttl_ms;
+pub fn ttl_of(held: &Held, need: Need, gh_bulk_policy: &GhBulkPolicy) -> u64 {
+    let Some(index) = &held.item else {
+        return gh_bulk_policy.missing_ttl_ms;
     };
-    if i.is_immutable() {
-        return if p.immutable_ttl_ms == 0 {
+    if index.is_immutable() {
+        return if gh_bulk_policy.immutable_ttl_ms == 0 {
             u64::MAX
         } else {
-            p.immutable_ttl_ms
+            gh_bulk_policy.immutable_ttl_ms
         };
     }
     if need == Need::Meta {
-        return p.meta_ttl_ms;
+        return gh_bulk_policy.meta_ttl_ms;
     }
-    if h.dirty {
+    if held.dirty {
         return 0;
     }
-    let moving = i.kind == ItemKind::Pr
-        && (matches!(i.checks.as_deref(), Some("PENDING" | "EXPECTED") | None)
-            || i.mergeable.as_deref() == Some("UNKNOWN"));
-    if i.kind == ItemKind::Issue {
-        p.meta_ttl_ms
+    let moving = index.kind == ItemKind::Pr
+        && (matches!(index.checks.as_deref(), Some("PENDING" | "EXPECTED") | None)
+            || index.mergeable.as_deref() == Some("UNKNOWN"));
+    if index.kind == ItemKind::Issue {
+        gh_bulk_policy.meta_ttl_ms
     } else if moving {
-        p.state_ttl_ms
+        gh_bulk_policy.state_ttl_ms
     } else {
-        p.state_settled_ttl_ms
+        gh_bulk_policy.state_settled_ttl_ms
     }
 }
 
@@ -155,7 +154,7 @@ impl ReadOptions {
 }
 
 /// Where an answer came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Source {
     /// Read just now.
@@ -167,7 +166,7 @@ pub enum Source {
 }
 
 /// One item's answer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemRead {
     /// The item, or `None` (JSON `null`) when GitHub has none.
@@ -188,7 +187,7 @@ pub struct BulkReply {
 }
 
 /// The store's counters.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GhBulkStats {
     /// GraphQL calls made.
@@ -227,8 +226,8 @@ pub enum ListValue {
 impl ListValue {
     fn items(&self) -> Vec<&GhItem> {
         match self {
-            Self::Heads(h) => h.iter().flat_map(|(_, v)| v).collect(),
-            Self::Search(s) => s.items.iter().collect(),
+            Self::Heads(head) => head.iter().flat_map(|(_, value)| value).collect(),
+            Self::Search(search) => search.items.iter().collect(),
         }
     }
 }
@@ -263,8 +262,37 @@ struct State {
     counters: GhBulkStats,
 }
 
-struct Shared<T> {
-    transport: T,
+/// The oldest-inserted held entry, only among mutable ones when `only_mutable`.
+fn oldest_key(held: &HashMap<(String, u64), Entry>, only_mutable: bool) -> Option<(String, u64)> {
+    held.iter()
+        .filter(|(_, entry)| {
+            !only_mutable
+                || entry
+                    .held
+                    .item
+                    .as_ref()
+                    .is_none_or(|item| !item.is_immutable())
+        })
+        .min_by_key(|(_, entry)| entry.seq)
+        .map(|(key, _)| key.clone())
+}
+
+/// Drop the oldest-inserted lists until at most 200 remain.
+fn trim_lists(lists: &mut HashMap<String, (u64, u64, ListValue)>) {
+    while lists.len() > 200 {
+        let Some(oldest) = lists
+            .iter()
+            .min_by_key(|(_, (seq, _, _))| *seq)
+            .map(|(key, _)| key.clone())
+        else {
+            break;
+        };
+        lists.remove(&oldest);
+    }
+}
+
+struct Shared<Transport> {
+    transport: Transport,
     gate: Arc<RateGate>,
     clock: Clock,
     policy: GhBulkPolicy,
@@ -273,11 +301,11 @@ struct Shared<T> {
 }
 
 /// The item store. Cheap to clone; clones share the store.
-pub struct GhBulk<T: GraphQl> {
-    shared: Arc<Shared<T>>,
+pub struct GhBulk<Transport: GraphQl> {
+    shared: Arc<Shared<Transport>>,
 }
 
-impl<T: GraphQl> Clone for GhBulk<T> {
+impl<Transport: GraphQl> Clone for GhBulk<Transport> {
     fn clone(&self) -> Self {
         Self {
             shared: Arc::clone(&self.shared),
@@ -285,23 +313,28 @@ impl<T: GraphQl> Clone for GhBulk<T> {
     }
 }
 
-impl<T: GraphQl> std::fmt::Debug for GhBulk<T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("GhBulk")
+impl<Transport: GraphQl> std::fmt::Debug for GhBulk<Transport> {
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fmt.debug_struct("GhBulk")
             .field("policy", &self.shared.policy)
             .finish_non_exhaustive()
     }
 }
 
-fn message_of(e: &GhError) -> String {
-    e.to_string()
+/// Count one more event, stopping at the ceiling instead of wrapping.
+const fn bump(counter: &mut u64) {
+    *counter = counter.saturating_add(1);
 }
 
-impl<T: GraphQl> GhBulk<T> {
+fn message_of(gh_error: &GhError) -> String {
+    gh_error.to_string()
+}
+
+impl<Transport: GraphQl> GhBulk<Transport> {
     /// A store over `transport`. Misses of one repo that start within `window` share a query.
     #[must_use]
     pub fn new(
-        transport: T,
+        transport: Transport,
         gate: Arc<RateGate>,
         clock: Clock,
         policy: GhBulkPolicy,
@@ -333,9 +366,13 @@ impl<T: GraphQl> GhBulk<T> {
     /// The counters.
     #[must_use]
     pub fn stats(&self) -> GhBulkStats {
-        let s = self.lock();
-        let mut out = s.counters.clone();
-        out.entries = s.held.len();
+        let mut out = {
+            let state = self.lock();
+            GhBulkStats {
+                entries: state.held.len(),
+                ..state.counters
+            }
+        };
         if let Some((left, reset)) = self.shared.gate.points() {
             out.remaining = Some(left);
             out.reset_at_ms = Some(reset);
@@ -345,18 +382,18 @@ impl<T: GraphQl> GhBulk<T> {
 
     /// The held entry for an item, if any.
     #[must_use]
-    pub fn peek(&self, repo: &str, n: u64) -> Option<Held> {
+    pub fn peek(&self, repo: &str, number: u64) -> Option<Held> {
         self.lock()
             .held
-            .get(&(repo.to_owned(), n))
-            .map(|e| e.held.clone())
+            .get(&(repo.to_owned(), number))
+            .map(|entry| entry.held.clone())
     }
 
-    fn put(&self, s: &mut State, repo: &str, n: u64, item: Option<GhItem>) {
-        s.seq += 1;
-        let seq = s.seq;
-        s.held.insert(
-            (repo.to_owned(), n),
+    fn put(&self, state: &mut State, repo: &str, number: u64, item: Option<GhItem>) {
+        state.seq = state.seq.saturating_add(1);
+        let seq = state.seq;
+        state.held.insert(
+            (repo.to_owned(), number),
             Entry {
                 held: Held {
                     item,
@@ -367,71 +404,86 @@ impl<T: GraphQl> GhBulk<T> {
             },
         );
         // the oldest-inserted entry goes first, but never an immutable one while a mutable one remains
-        while s.held.len() > self.shared.policy.max_entries {
-            let oldest = |only_mutable: bool| {
-                s.held
-                    .iter()
-                    .filter(|(_, e)| {
-                        !only_mutable || e.held.item.as_ref().is_none_or(|i| !i.is_immutable())
-                    })
-                    .min_by_key(|(_, e)| e.seq)
-                    .map(|(k, _)| k.clone())
-            };
-            let Some(victim) = oldest(true).or_else(|| oldest(false)) else {
+        while state.held.len() > self.shared.policy.max_entries {
+            let Some(victim) =
+                oldest_key(&state.held, true).or_else(|| oldest_key(&state.held, false))
+            else {
                 break;
             };
-            s.held.remove(&victim);
+            state.held.remove(&victim);
         }
     }
 
     /// Note an item another read already fetched (the claimed-PR batch), so a read of it costs no call.
     pub fn seed(&self, item: GhItem) {
-        let mut s = self.lock();
-        s.counters.seeded += 1;
-        let (repo, n) = (item.repo.clone(), item.number);
-        self.put(&mut s, &repo, n, Some(item));
+        let (repo, number) = (item.repo.clone(), item.number);
+        let mut state = self.lock();
+        state.counters.seeded = state.counters.seeded.saturating_add(1);
+        self.put(&mut state, &repo, number, Some(item));
+        drop(state);
     }
 
     /// Drop what a write may have changed: `numbers` are forgotten, and with none every open PR's live state is marked
     /// stale. Returns how many entries it touched.
+    #[must_use]
     pub fn invalidate(&self, repo: &str, numbers: &[u64]) -> usize {
-        let mut s = self.lock();
-        let mut touched = 0;
-        let keys: Vec<(String, u64)> = s.held.keys().filter(|(r, _)| r == repo).cloned().collect();
+        let mut state = self.lock();
+        let mut touched = 0_usize;
+        let keys: Vec<(String, u64)> = state
+            .held
+            .keys()
+            .filter(|(repo_name, _)| repo_name == repo)
+            .cloned()
+            .collect();
         for key in keys {
-            if !numbers.is_empty() {
-                if numbers.contains(&key.1) {
-                    s.held.remove(&key);
-                    touched += 1;
-                }
-            } else if let Some(e) = s.held.get_mut(&key)
-                && e.held
+            if numbers.contains(&key.1) {
+                state.held.remove(&key);
+                touched = touched.saturating_add(1);
+            } else if numbers.is_empty()
+                && let Some(entry) = state.held.get_mut(&key)
+                && entry
+                    .held
                     .item
                     .as_ref()
-                    .is_some_and(|i| i.kind == ItemKind::Pr && !i.is_immutable())
+                    .is_some_and(|item| item.kind == ItemKind::Pr && !item.is_immutable())
             {
-                e.held.dirty = true;
-                touched += 1;
+                entry.held.dirty = true;
+                touched = touched.saturating_add(1);
             }
         }
+        drop(state);
+
         touched
     }
 
-    fn usable(&self, h: Option<&Held>, r: &ReadOptions, n: u64, soft: bool) -> Verdict {
-        let Some(h) = h else { return Verdict::Miss };
-        if h.item.as_ref().is_some_and(|i| !i.answers(r.body, r.links)) || r.fresh {
+    fn usable(
+        &self,
+        held: Option<&Held>,
+        read_options: &ReadOptions,
+        number: u64,
+        soft: bool,
+    ) -> Verdict {
+        let Some(held) = held else {
+            return Verdict::Miss;
+        };
+        if held
+            .item
+            .as_ref()
+            .is_some_and(|item| !item.answers(read_options.body || read_options.links))
+            || read_options.fresh
+        {
             return Verdict::Miss;
         }
-        let item_open = h.item.as_ref().is_some_and(|i| !i.is_immutable());
+        let item_open = held.item.as_ref().is_some_and(|item| !item.is_immutable());
         // a write the server knows of since: live state is read again, whatever its age
-        if h.dirty && r.need == Need::State && item_open {
+        if held.dirty && read_options.need == Need::State && item_open {
             return if soft { Verdict::Stale } else { Verdict::Miss };
         }
-        let age = self.now().saturating_sub(h.at);
-        let ttl = ttl_of(h, r.need, &self.shared.policy);
+        let age = self.now().saturating_sub(held.at);
+        let ttl = ttl_of(held, read_options.need, &self.shared.policy);
         let wrong_head = match (
-            r.heads.get(&n),
-            h.item.as_ref().and_then(|i| i.head_sha.as_ref()),
+            read_options.heads.get(&number),
+            held.item.as_ref().and_then(|item| item.head_sha.as_ref()),
         ) {
             (Some(want), Some(have)) => want != have,
             _ => false,
@@ -443,8 +495,8 @@ impl<T: GraphQl> GhBulk<T> {
         if soft {
             return Verdict::Stale;
         }
-        if r.need == Need::Meta
-            && h.item.is_some()
+        if read_options.need == Need::Meta
+            && held.item.is_some()
             && age <= ttl.saturating_add(self.shared.policy.meta_stale_ms)
             && !wrong_head
         {
@@ -457,87 +509,113 @@ impl<T: GraphQl> GhBulk<T> {
         self.shared.gate.hold(self.shared.policy.low_remaining)
     }
 
+    /// Sort each number into served now, to read, or to refresh behind the reply.
+    fn sort_numbers(&self, uniq: Vec<u64>, request: &ReadRequest<'_>) -> Sorted {
+        let mut sorted = Sorted::default();
+        let mut state = self.lock();
+        for number in uniq {
+            let current = state
+                .held
+                .get(&(request.repo.to_owned(), number))
+                .map(|entry| entry.held.clone());
+            match self.sort_one(current.as_ref(), request, number) {
+                Disposition::Skip => {}
+                Disposition::Wait => sorted.wait.push(number),
+                Disposition::Fallback(read) => {
+                    sorted.items.insert(number, read);
+                    state.counters.stale = state.counters.stale.saturating_add(1);
+                }
+                Disposition::Hit(read) => {
+                    sorted.items.insert(number, read);
+                    state.counters.hits = state.counters.hits.saturating_add(1);
+                }
+                Disposition::Stale(read) => {
+                    sorted.items.insert(number, read);
+                    state.counters.stale = state.counters.stale.saturating_add(1);
+                    sorted.background.push(number);
+                }
+            }
+        }
+        state.counters.misses = state
+            .counters
+            .misses
+            .saturating_add(u64::try_from(sorted.wait.len()).unwrap_or(u64::MAX));
+        sorted
+    }
+
+    fn sort_one(
+        &self,
+        current: Option<&Held>,
+        request: &ReadRequest<'_>,
+        number: u64,
+    ) -> Disposition {
+        let options = request.options;
+        let verdict = self.usable(current, options, number, request.hold.is_some());
+        let read_of = |held: &Held, source| ItemRead {
+            item: held.item.clone(),
+            age_ms: self.now().saturating_sub(held.at),
+            source,
+        };
+        match (verdict, current) {
+            (Verdict::Miss, Some(held))
+                if request.hold.is_some()
+                    && held
+                        .item
+                        .as_ref()
+                        .is_none_or(|item| item.answers(options.body || options.links)) =>
+            {
+                // held back: whatever is held beats an error
+                Disposition::Fallback(read_of(held, Source::Stale))
+            }
+            // paused: nothing is read, and the reply says why
+            (Verdict::Miss, _) if request.hold.is_some_and(|held| held.hard) => Disposition::Skip,
+            (Verdict::Miss, _) => Disposition::Wait,
+            (Verdict::Hit, Some(held)) => Disposition::Hit(read_of(held, Source::Cache)),
+            (_, Some(held)) => Disposition::Stale(read_of(held, Source::Stale)),
+            (_, None) => Disposition::Skip,
+        }
+    }
+
+    /// Add what a live read just stored for `wait`.
+    fn add_live(&self, repo: &str, wait: &[u64], items: &mut BTreeMap<u64, ItemRead>) {
+        let state = self.lock();
+        for number in wait {
+            if let Some(entry) = state.held.get(&(repo.to_owned(), *number)) {
+                items.insert(
+                    *number,
+                    ItemRead {
+                        item: entry.held.item.clone(),
+                        age_ms: self.now().saturating_sub(entry.held.at),
+                        source: Source::Live,
+                    },
+                );
+            }
+        }
+    }
+
     /// Read `numbers` of `repo`. A held answer is served as it is; the rest is read in one query.
-    pub async fn read(&self, repo: &str, numbers: &[u64], r: &ReadOptions) -> BulkReply {
-        let mut uniq: Vec<u64> = Vec::with_capacity(numbers.len());
-        for n in numbers {
-            if !uniq.contains(n) {
-                uniq.push(*n);
-            }
-        }
-        let hold = if r.fresh { None } else { self.hold() };
-        let mut items = BTreeMap::new();
-        let mut wait = Vec::new();
-        let mut background = Vec::new();
-        {
-            let mut s = self.lock();
-            for n in uniq {
-                let h = s.held.get(&(repo.to_owned(), n)).map(|e| e.held.clone());
-                let verdict = self.usable(h.as_ref(), r, n, hold.is_some());
-                let serves = h
-                    .as_ref()
-                    .is_some_and(|h| h.item.as_ref().is_none_or(|i| i.answers(r.body, r.links)));
-                match (verdict, &h) {
-                    (Verdict::Miss, Some(h)) if hold.is_some() && serves => {
-                        // held back: whatever is held beats an error
-                        items.insert(
-                            n,
-                            ItemRead {
-                                item: h.item.clone(),
-                                age_ms: self.now().saturating_sub(h.at),
-                                source: Source::Stale,
-                            },
-                        );
-                        s.counters.stale += 1;
-                    }
-                    (Verdict::Miss, _) if hold.as_ref().is_some_and(|h| h.hard) => {
-                        // paused: nothing is read, and the reply says why
-                    }
-                    (Verdict::Miss, _) => wait.push(n),
-                    (v, Some(h)) => {
-                        let source = if v == Verdict::Hit {
-                            Source::Cache
-                        } else {
-                            Source::Stale
-                        };
-                        items.insert(
-                            n,
-                            ItemRead {
-                                item: h.item.clone(),
-                                age_ms: self.now().saturating_sub(h.at),
-                                source,
-                            },
-                        );
-                        if v == Verdict::Hit {
-                            s.counters.hits += 1;
-                        } else {
-                            s.counters.stale += 1;
-                            background.push(n);
-                        }
-                    }
-                    (_, None) => {}
-                }
-            }
-            s.counters.misses += wait.len() as u64;
-        }
-        let mut error = hold.as_ref().map(|h| h.reason.clone());
+    pub async fn read(&self, repo: &str, numbers: &[u64], read_options: &ReadOptions) -> BulkReply {
+        let hold = if read_options.fresh {
+            None
+        } else {
+            self.hold()
+        };
+        let request = ReadRequest {
+            repo,
+            options: read_options,
+            hold: hold.as_ref(),
+        };
+        let Sorted {
+            mut items,
+            wait,
+            background,
+        } = self.sort_numbers(unique(numbers), &request);
+        let mut error = hold.as_ref().map(|held| held.reason.clone());
         if !wait.is_empty() {
-            if let Err(e) = self.fetch_items(repo, &wait, r.fresh).await {
-                error = Some(e);
+            if let Err(err) = self.fetch_items(repo, &wait, read_options.fresh).await {
+                error = Some(err);
             }
-            let s = self.lock();
-            for n in &wait {
-                if let Some(e) = s.held.get(&(repo.to_owned(), *n)) {
-                    items.insert(
-                        *n,
-                        ItemRead {
-                            item: e.held.item.clone(),
-                            age_ms: self.now().saturating_sub(e.held.at),
-                            source: Source::Live,
-                        },
-                    );
-                }
-            }
+            self.add_live(repo, &wait, &mut items);
         }
         if !background.is_empty() && hold.is_none() {
             let (this, repo) = (self.clone(), repo.to_owned());
@@ -554,16 +632,21 @@ impl<T: GraphQl> GhBulk<T> {
     ///
     /// # Errors
     /// The load's error, or the pause's reason, when nothing is held to serve instead.
-    pub async fn list<F, Fut>(&self, key: &str, fresh: bool, load: F) -> Result<ListRead, String>
+    pub async fn list<Load, Fut>(
+        &self,
+        key: &str,
+        fresh: bool,
+        load: Load,
+    ) -> Result<ListRead, String>
     where
-        F: FnOnce() -> Fut,
+        Load: FnOnce() -> Fut,
         Fut: Future<Output = Result<ListValue, String>>,
     {
         let held = self
             .lock()
             .lists
             .get(key)
-            .map(|(_, at, v)| (*at, v.clone()));
+            .map(|(_, at, value)| (*at, value.clone()));
         let age = held
             .as_ref()
             .map_or(u64::MAX, |(at, _)| self.now().saturating_sub(*at));
@@ -572,40 +655,34 @@ impl<T: GraphQl> GhBulk<T> {
             && !fresh
             && (age <= self.shared.policy.search_ttl_ms || paused.is_some())
         {
-            self.lock().counters.hits += 1;
+            bump(&mut self.lock().counters.hits);
             return Ok(ListRead {
                 value: value.clone(),
                 age_ms: age,
-                error: paused.map(|h| h.reason),
+                error: paused.map(|hold| hold.reason),
             });
         }
-        if let Some(h) = paused.filter(|h| h.hard) {
-            return Err(h.reason);
+        if let Some(hold) = paused.filter(|hold| hold.hard) {
+            return Err(hold.reason);
         }
         match load().await {
             Ok(value) => {
-                let mut s = self.lock();
+                let mut state = self.lock();
                 let now = self.now();
-                s.seq += 1;
-                let seq = s.seq;
+                state.seq = state.seq.saturating_add(1);
+                let seq = state.seq;
                 // an existing key keeps its place in the eviction order
-                let seq = s.lists.get(key).map_or(seq, |(old, _, _)| *old);
-                s.lists.insert(key.to_owned(), (seq, now, value.clone()));
+                let seq = state.lists.get(key).map_or(seq, |(old, _, _)| *old);
+                state
+                    .lists
+                    .insert(key.to_owned(), (seq, now, value.clone()));
                 // what a list returns is a full item: later single reads of them are hits
-                for i in value.items() {
-                    self.put(&mut s, &i.repo, i.number, Some(i.clone()));
+                for index in value.items() {
+                    self.put(&mut state, &index.repo, index.number, Some(index.clone()));
                 }
-                while s.lists.len() > 200 {
-                    let Some(oldest) = s
-                        .lists
-                        .iter()
-                        .min_by_key(|(_, (seq, _, _))| *seq)
-                        .map(|(k, _)| k.clone())
-                    else {
-                        break;
-                    };
-                    s.lists.remove(&oldest);
-                }
+                trim_lists(&mut state.lists);
+                drop(state);
+
                 Ok(ListRead {
                     value,
                     age_ms: 0,
@@ -623,40 +700,55 @@ impl<T: GraphQl> GhBulk<T> {
         }
     }
 
+    /// After the join window, one read for every number pending on `repo`; the result goes to `tx`.
+    fn spawn_window(
+        &self,
+        repo: String,
+        forced: bool,
+        tx: watch::Sender<Option<Result<(), String>>>,
+    ) {
+        let this = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(this.shared.window).await;
+            let all: Vec<u64> = this
+                .lock()
+                .pending
+                .remove(&repo)
+                .map_or_default(|pulls| pulls.numbers.into_iter().collect());
+            let result = this.run_items(&repo, &all, forced).await;
+            tx.send(Some(result)).unwrap_or_default();
+        });
+    }
+
     /// One GraphQL call for `numbers`, joined with every other miss of the repo that starts within the window.
     async fn fetch_items(&self, repo: &str, numbers: &[u64], forced: bool) -> Result<(), String> {
-        let mut done = {
-            let mut s = self.lock();
-            if let Some(cur) = s.pending.get_mut(repo) {
+        let (mut done, window) = {
+            let mut state = self.lock();
+            let joined = if let Some(cur) = state.pending.get_mut(repo) {
                 cur.numbers.extend(numbers.iter().copied());
-                cur.done.clone()
+                (cur.done.clone(), None)
             } else {
                 let (tx, rx) = watch::channel(None);
-                s.pending.insert(
+                state.pending.insert(
                     repo.to_owned(),
                     Pending {
                         numbers: numbers.iter().copied().collect(),
                         done: rx.clone(),
                     },
                 );
-                let (this, repo) = (self.clone(), repo.to_owned());
-                tokio::spawn(async move {
-                    tokio::time::sleep(this.shared.window).await;
-                    let all: Vec<u64> = this
-                        .lock()
-                        .pending
-                        .remove(&repo)
-                        .map_or_default(|p| p.numbers.into_iter().collect());
-                    let result = this.run_items(&repo, &all, forced).await;
-                    tx.send(Some(result)).unwrap_or_default();
-                });
-                rx
-            }
+                (rx, Some(tx))
+            };
+            drop(state);
+
+            joined
         };
-        match done.wait_for(Option::is_some).await {
-            Ok(v) => v.clone().unwrap_or(Ok(())),
-            Err(_) => Err("GitHub read was dropped".into()),
+        if let Some(tx) = window {
+            self.spawn_window(repo.to_owned(), forced, tx);
         }
+        done.wait_for(Option::is_some).await.map_or_else(
+            |_| Err("GitHub read was dropped".into()),
+            |value| value.clone().unwrap_or(Ok(())),
+        )
     }
 
     async fn run_items(&self, repo: &str, all: &[u64], forced: bool) -> Result<(), String> {
@@ -664,15 +756,19 @@ impl<T: GraphQl> GhBulk<T> {
         for page in all.chunks(ITEMS_PER_QUERY) {
             let vars = json!({ "owner": owner, "name": name });
             let parsed = self
-                .query(&build_items_query(page), &vars, forced, |v| {
-                    parse_items(v, repo, page)
+                .query(&build_items_query(page), &vars, forced, |value| {
+                    parse_items(value, repo, page)
                 })
                 .await?;
-            let mut s = self.lock();
-            s.counters.items += page.len() as u64;
-            for (n, item) in parsed.value {
-                self.put(&mut s, repo, n, item);
+            let mut state = self.lock();
+            state.counters.items = state
+                .counters
+                .items
+                .saturating_add(u64::try_from(page.len()).unwrap_or(u64::MAX));
+            for (number, item) in parsed.value {
+                self.put(&mut state, repo, number, item);
             }
+            drop(state);
         }
         Ok(())
     }
@@ -681,18 +777,20 @@ impl<T: GraphQl> GhBulk<T> {
     ///
     /// # Errors
     /// The failure's text.
-    pub async fn query<P>(
+    pub async fn query<Payload>(
         &self,
         query: &str,
         variables: &Value,
         forced: bool,
-        parse: impl FnOnce(&Value) -> Result<Parsed<P>, String>,
-    ) -> Result<Parsed<P>, String> {
+        parse: impl FnOnce(&Value) -> Result<Parsed<Payload>, String>,
+    ) -> Result<Parsed<Payload>, String> {
         let reply = self.shared.transport.query(query, variables, forced).await;
-        self.lock().counters.calls += 1;
-        let reply = reply.map_err(|e| message_of(&e))?;
+        bump(&mut self.lock().counters.calls);
+        let reply = reply.map_err(|err| message_of(&err))?;
         let parsed = parse(&reply)?;
-        self.lock().counters.points += parsed.cost.unwrap_or(0);
+        let points = parsed.cost.unwrap_or(0);
+        let counters = &mut self.lock().counters;
+        counters.points = counters.points.saturating_add(points);
         if let (Some(left), Some(reset)) = (
             parsed.remaining,
             parsed.reset_at.as_deref().and_then(parse_utc),
@@ -701,6 +799,40 @@ impl<T: GraphQl> GhBulk<T> {
         }
         Ok(parsed)
     }
+}
+
+/// What one `read` asks: the repo, the options, and any rate-limit hold.
+struct ReadRequest<'a> {
+    repo: &'a str,
+    options: &'a ReadOptions,
+    hold: Option<&'a Hold>,
+}
+
+/// What `read` found for each number.
+#[derive(Default)]
+struct Sorted {
+    items: BTreeMap<u64, ItemRead>,
+    wait: Vec<u64>,
+    background: Vec<u64>,
+}
+
+/// What `read` does with one number.
+enum Disposition {
+    Skip,
+    Wait,
+    Fallback(ItemRead),
+    Hit(ItemRead),
+    Stale(ItemRead),
+}
+
+fn unique(numbers: &[u64]) -> Vec<u64> {
+    let mut uniq: Vec<u64> = Vec::with_capacity(numbers.len());
+    for number in numbers {
+        if !uniq.contains(number) {
+            uniq.push(*number);
+        }
+    }
+    uniq
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

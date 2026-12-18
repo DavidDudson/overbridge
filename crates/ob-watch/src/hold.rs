@@ -26,7 +26,7 @@ pub fn draft_hold_of(
 ) -> DraftHold {
     let held = draft
         .then_some(())
-        .and_then(|()| u64::try_from(hold_hours).ok().filter(|h| *h > 0))
+        .and_then(|()| u64::try_from(hold_hours).ok().filter(|hours| *hours > 0))
         .and_then(|hours| hours.checked_mul(HOUR_MS))
         .zip(head_pushed_at.and_then(parse_utc))
         .is_some_and(|(hold_ms, pushed)| {
@@ -40,15 +40,17 @@ pub fn draft_hold_of(
 }
 
 /// Whether every failing check is also red on the default branch, so no push to the PR fixes them; never for a cut-short check list.
+#[must_use]
 pub fn fails_only_with_main(failing: &[String], checks_cut: bool, main_failing: &[String]) -> bool {
-    !checks_cut && !failing.is_empty() && failing.iter().all(|f| main_failing.contains(f))
+    !checks_cut && !failing.is_empty() && failing.iter().all(|check| main_failing.contains(check))
 }
 
 /// The entry of `red` for `slug`, matched without case.
-pub fn main_break_of<'a, T>(red: &'a BTreeMap<String, T>, slug: &str) -> Option<&'a T> {
+#[must_use]
+pub fn main_break_of<'a, Item>(red: &'a BTreeMap<String, Item>, slug: &str) -> Option<&'a Item> {
     red.iter()
-        .find(|(s, _)| s.eq_ignore_ascii_case(slug))
-        .map(|(_, v)| v)
+        .find(|(key, _)| key.eq_ignore_ascii_case(slug))
+        .map(|(_, value)| value)
 }
 
 #[cfg(test)]
@@ -78,7 +80,7 @@ mod tests {
     }
 
     fn names(list: &[&str]) -> Vec<String> {
-        list.iter().map(|s| (*s).to_owned()).collect()
+        list.iter().map(|text| (*text).to_owned()).collect()
     }
 
     #[rstest]

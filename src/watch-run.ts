@@ -133,7 +133,16 @@ export interface WatchReport extends NudgeReport {
  * The task for `triggers` on `slug#pr`, with a digest of the held context bundle when it is of the head the trigger fired on
  * and was read since the PR last changed (an older one would describe threads and failures that no longer apply). No bundle, or a failed read, sends the plain task.
  */
-function taskFor(deps: Pick<WatchDeps, "context" | "now">, triggers: readonly Trigger[], slug: string, pr: number, row: Partial<WatchRow> & Pick<WatchRow, "url">, layer?: TaskLayer): string {
+interface TaskInput {
+  triggers: readonly Trigger[];
+  slug: string;
+  pr: number;
+  row: Partial<WatchRow> & Pick<WatchRow, "url">;
+  layer?: TaskLayer;
+}
+
+function taskFor(deps: Pick<WatchDeps, "context" | "now">, task: TaskInput): string {
+  const { triggers, slug, pr, row, layer } = task;
   let digest: string | undefined;
 
   try {
@@ -173,16 +182,42 @@ const iso = (ms: number) => new Date(ms).toISOString();
  * @prs list is taken: that list holds only your own PRs, so a PR someone else opened is never watched.
  */
 function enroll(deps: WatchDeps, state: State, read: WatchRows, report: WatchReport) {
+  const ctx: EnrollCtx = { deps, state, read, report };
+
   Object.entries(state.workspaces).forEach(([ws, w]) => {
     if (w.review || isAdmin(w) || isOrchestrationTab(ws) || isRemoving(w) || isIceboxed(w)) {
       return;
     }
 
-    watchedClaims(w).forEach((claim) => enrollClaim(deps, state, read, report, ws, w, claim));
+    watchedClaims(w).forEach((claim) => enrollClaim(ctx, ws, w, claim));
   });
 }
 
-function enrollClaim(deps: WatchDeps, state: State, read: WatchRows, report: WatchReport, ws: string, w: WorkspaceState, claim: { repo: string; branch: string; pr: number }) {
+interface EnrollCtx {
+  deps: WatchDeps;
+  state: State;
+  read: WatchRows;
+  report: WatchReport;
+}
+
+/** Whether `old` already watches from this turn, so no git read is needed. */
+const watchedFromTurn = (old: WatchEntry | undefined, ws: string, readFrom: string): boolean => !!old && old.ws === ws && (old.noticedAt >= readFrom || (old.turnStartedAt ?? "") >= readFrom);
+
+function freshEntryOf(claim: { repo: string; branch: string; pr: number }, slug: string, ws: string, w: WorkspaceState, title: string | undefined): Omit<WatchEntry, "since" | "noticedAt"> {
+  const fresh: Omit<WatchEntry, "since" | "noticedAt"> = { ...claim, slug, ws };
+
+  if (title) fresh.title = title;
+
+  // the resolved kind, so a later change to the root default never respawns this conversation in another agent
+  fresh.agent = agentOf(w);
+
+  if (w.launch) fresh.launch = w.launch;
+
+  return fresh;
+}
+
+function enrollClaim(ctx: EnrollCtx, ws: string, w: WorkspaceState, claim: { repo: string; branch: string; pr: number }) {
+  const { deps, state, read, report } = ctx;
   const now = deps.now();
   const agent = deps.agent(ws);
   const slug = deps.slug(claim.repo);
@@ -193,21 +228,15 @@ function enrollClaim(deps: WatchDeps, state: State, read: WatchRows, report: Wat
 
   // an entry stored under another spelling of the owner is the same PR: read and write it under that key
   const key = findWatchKey(state.watching, slug, claim.pr) ?? watchKey(slug, claim.pr);
-
-  if (matchWatchKey(state.unwatched ?? [], slug, claim.pr)) {
-    return;
-  }
-
   const old = state.watching?.[key];
 
-  if (old && isPaused(old)) {
+  if (matchWatchKey(state.unwatched ?? [], slug, claim.pr) || (old && isPaused(old))) {
     return;
   }
 
   const readFrom = iso(agent.turnStartMs ?? agent.atMs ?? now);
 
-  // already watched from this turn: no git read needed
-  if (old && old.ws === ws && (old.noticedAt >= readFrom || (old.turnStartedAt ?? "") >= readFrom)) {
+  if (watchedFromTurn(old, ws, readFrom)) {
     return;
   }
 
@@ -217,14 +246,7 @@ function enrollClaim(deps: WatchDeps, state: State, read: WatchRows, report: Wat
     return;
   }
 
-  const fresh: Omit<WatchEntry, "since" | "noticedAt"> = { ...claim, slug, ws };
-
-  if (cache.title) fresh.title = cache.title;
-
-  // the resolved kind, so a later change to the root default never respawns this conversation in another agent
-  fresh.agent = agentOf(w);
-
-  if (w.launch) fresh.launch = w.launch;
+  const fresh = freshEntryOf(claim, slug, ws, w, cache.title);
   deps.update((s) => {
     s.watching = { ...s.watching, [key]: enrollEntry(s.watching?.[key], fresh, iso(now), readFrom) };
   });
@@ -250,6 +272,33 @@ function claimOf(deps: WatchDeps, state: State, slug: string, pr: number, branch
 const holdsEntry = (deps: WatchDeps, state: State, entry: WatchEntry): boolean =>
   holdsWatchedBranch(state, entry, deps.layers) || deps.holder?.(entry.repo, entry.branch, entry.pr) === entry.ws;
 
+type ListedBase = Pick<WatchEntry, "slug" | "pr" | "title" | "since" | "noticedAt" | "seen" | "listed">;
+
+/** A stack layer's PR keeps its own branch, so its entry follows that layer while the claim moves between layers. */
+function claimedListedEntry(base: ListedBase, row: PrRow, claim: NonNullable<ReturnType<typeof claimOf>>): WatchEntry {
+  const entry: WatchEntry = { ...base, repo: claim.repo, branch: row.branch ?? claim.branch, ws: claim.ws, agent: agentOf(claim.w) };
+
+  if (claim.w.launch) entry.launch = claim.w.launch;
+
+  return entry;
+}
+
+/** The entry for a listed PR no workspace claims, or why it cannot be held. */
+function unclaimedListedEntry(deps: WatchDeps, state: State, base: ListedBase, row: PrRow): { entry: WatchEntry } | { why: string } {
+  const repo = deps.repoOf(row.repo);
+
+  if (!repo) return { why: `${row.repo} is not registered (overbridge repo add), so no workspace can be made for it` };
+
+  if (!row.branch) return { why: "its head branch is not on the list yet; the next refresh reads it" };
+  const owner = deps.holder?.(repo, row.branch, row.number);
+  const held = owner === undefined ? undefined : state.workspaces[owner];
+  const entry: WatchEntry = held && owner ? { ...base, repo, branch: row.branch, ws: owner, agent: agentOf(held) } : { ...base, repo, branch: row.branch, ws: watchWorkspaceName(repo, row.number) };
+
+  if (held?.launch) entry.launch = held.launch;
+
+  return { entry };
+}
+
 /** Watch every open PR on the @prs list that no entry holds, whatever its workspace does or its silence; a PR it cannot hold goes in the report with why. */
 function enrollListed(deps: WatchDeps, state: State, read: WatchRows, report: WatchReport) {
   const nowIso = iso(deps.now());
@@ -266,28 +315,11 @@ function enrollListed(deps: WatchDeps, state: State, read: WatchRows, report: Wa
       if (matchWatchKey(state.unwatched ?? [], row.repo, row.number)) return skip("stopped with watch rm (watch toggle resumes it)");
 
       const claim = claimOf(deps, state, row.repo, row.number, row.branch);
-
       const base = { slug: row.repo, pr: row.number, title: row.title, since: nowIso, noticedAt: nowIso, seen: true, listed: true } as const;
-      let entry: WatchEntry;
+      const made = claim ? { entry: claimedListedEntry(base, row, claim) } : unclaimedListedEntry(deps, state, base, row);
 
-      if (claim) {
-        // a stack layer's PR keeps its own branch, so its entry follows that layer while the claim moves between layers
-        entry = { ...base, repo: claim.repo, branch: row.branch ?? claim.branch, ws: claim.ws, agent: agentOf(claim.w) };
-
-        if (claim.w.launch) entry.launch = claim.w.launch;
-      } else {
-        const repo = deps.repoOf(row.repo);
-
-        if (!repo) return skip(`${row.repo} is not registered (overbridge repo add), so no workspace can be made for it`);
-
-        if (!row.branch) return skip("its head branch is not on the list yet; the next refresh reads it");
-        const owner = deps.holder?.(repo, row.branch, row.number);
-        const held = owner === undefined ? undefined : state.workspaces[owner];
-
-        entry = held && owner ? { ...base, repo, branch: row.branch, ws: owner, agent: agentOf(held) } : { ...base, repo, branch: row.branch, ws: watchWorkspaceName(repo, row.number) };
-
-        if (held?.launch) entry.launch = held.launch;
-      }
+      if ("why" in made) return skip(made.why);
+      const { entry } = made;
 
       deps.update((s) => {
         s.watching = { ...s.watching, [key]: entry };
@@ -333,11 +365,22 @@ function tickGates(deps: WatchDeps, read: WatchRows | undefined, config: WatchCo
   return { mainRed, gateOf: (row) => ({ draft: draftHoldOf(row, now, config.draftHoldHours), mainFailing: mainFailingOf(row.repo) }) };
 }
 
+/** What one tick's reap and fire passes share. */
+interface TickCtx {
+  deps: WatchDeps;
+  state: State;
+  config: WatchConfig;
+  report: WatchReport;
+  read: WatchRows | undefined;
+  gateOf: GateOf;
+}
+
 /**
  * Remove each watched workspace that has idled past `watch.idle-minutes` with nothing unsaved, unless it is in view or any of
  * its PRs (a stack's layers, several claims) is paused, listed or has a trigger waiting. Each workspace is removed once.
  */
-function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchReport, read: WatchRows | undefined, gateOf: GateOf) {
+function reap(ctx: TickCtx) {
+  const { deps, state, config, report, read, gateOf } = ctx;
   const held = Object.values(state.watching ?? {}).filter((e) => holdsEntry(deps, state, e));
   const byWorkspace = Map.groupBy(held, (e) => e.ws);
 
@@ -362,116 +405,133 @@ function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
   });
 }
 
-/** Fire each entry's triggers, and drop entries whose PR left the list (closed or merged) or whose workspace moved to another branch. */
-function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchReport, read: WatchRows | undefined, gateOf: GateOf): Set<string> {
-  let respawns = 0;
-  const messaged = new Set<string>();
+/** What one fire pass has done so far. */
+interface FireRun {
+  respawns: number;
+  messaged: Set<string>;
+}
 
-  Object.entries(state.watching ?? {}).forEach(([key, entry]) => {
-    const w = state.workspaces[entry.ws];
+const settleEntry = (deps: WatchDeps, key: string, next: (current: WatchEntry) => WatchEntry) =>
+  deps.update((s) => {
+    const current = s.watching?.[key];
 
-    if (w && !holdsEntry(deps, state, entry)) {
-      return drop(deps, key, report);
-    }
-
-    if (!read) {
-      return;
-    }
-
-    const row = rowOf(read, entry);
-
-    // a PR the list never showed (not yours, or another org) cannot be read from it, so only a PR it listed before counts as gone
-    if (!row) {
-      return entry.seen && read.complete && read.covers(entry.slug) ? drop(deps, key, report) : undefined;
-    }
-
-    if (!entry.seen) {
-      deps.update((s) => {
-        const current = s.watching?.[key];
-
-        if (current) s.watching = { ...s.watching, [key]: { ...current, seen: true } };
-      });
-    }
-
-    if (isPaused(entry)) {
-      return;
-    }
-
-    const rearmed = rearmFired(entry.fired, row);
-
-    if (rearmed !== entry.fired) {
-      deps.update((s) => {
-        const current = s.watching?.[key];
-
-        if (current) {
-          s.watching = { ...s.watching, [key]: { ...current, fired: rearmFired(current.fired, row) ?? {} } };
-        }
-      });
-    }
-
-    const triggers = triggersFor({ ...entry, fired: rearmed }, row, config.bots, gateOf(row));
-    const now = deps.now();
-    // a pane the last fire opened may not be titled yet, so it counts as open until AGENT_START_GRACE_MS has passed
-    const justFired = entry.firedAt !== undefined && now - Date.parse(entry.firedAt) < AGENT_START_GRACE_MS;
-    const paneOpen = justFired || (deps.hasAgentPane?.(entry.ws) ?? true);
-
-    // a removed workspace comes back, an iceboxed or departing one waits, and a running or asking agent finishes first; one with no agent pane has nothing to finish
-    // one task per workspace per tick: a second PR's triggers stay armed for the next tick, once the agent rests again
-    if (!triggers.length || messaged.has(entry.ws) || retryHeld(entry, now) || (w && (!actionable(w) || (paneOpen && !isResting(deps.agent(entry.ws).state))))) {
-      return;
-    }
-
-    const owner = w ? undefined : deps.holder?.(entry.repo, entry.branch, entry.pr);
-
-    // checkout refuses a PR another workspace holds, so recreating this one would fail on every retry
-    if (owner) {
-      const moved = state.workspaces[owner];
-
-      return deps.update((s) => {
-        const current = s.watching?.[key];
-
-        if (current) {
-          const { failure: _failure, failedAt: _failedAt, ...rest } = current;
-          s.watching = { ...s.watching, [key]: { ...rest, ws: owner, agent: agentOf(moved) } };
-        }
-      });
-    }
-
-    // creating a workspace is costly: the rest wait for the next tick
-    if (!w && respawns >= MAX_RESPAWNS_PER_TICK) {
-      return;
-    }
-
-    if (!w) respawns++;
-
-    const prompt = taskFor(deps, triggers, entry.slug, entry.pr, row, layerOf(state, entry));
-    const nowIso = iso(now);
-
-    const settle = (next: (current: WatchEntry) => WatchEntry) =>
-      deps.update((s) => {
-        const current = s.watching?.[key];
-
-        if (current) s.watching = { ...s.watching, [key]: next(current) };
-      });
-
-    let outcome: string;
-
-    try {
-      outcome = deps.deliver(entry, prompt);
-      settle((current) => markFired(current, triggers, nowIso));
-    } catch (e) {
-      const failure = errorMessage(e);
-      reportError("watch", e, { what: "deliver task", ws: entry.ws });
-      settle((current) => markFailed(current, failure, nowIso));
-      outcome = `failed: ${failure}; retrying after ${WATCH_RETRY_MS / 60_000}m`;
-    }
-
-    deps.log(`${key}: ${outcome}`);
-    report.fired.push({ key, prompt, outcome });
-    messaged.add(entry.ws);
+    if (current) s.watching = { ...s.watching, [key]: next(current) };
   });
 
-  return messaged;
+/** The open row of an entry that may fire, after dropping a gone one and noting it seen and rearmed; undefined when the entry has nothing to do this tick. */
+function firableRow(ctx: TickCtx, key: string, entry: WatchEntry, w: WorkspaceState | undefined): PrRow | undefined {
+  const { deps, state, report, read } = ctx;
+
+  if (w && !holdsEntry(deps, state, entry)) {
+    drop(deps, key, report);
+
+    return undefined;
+  }
+
+  if (!read) {
+    return undefined;
+  }
+
+  const row = rowOf(read, entry);
+
+  // a PR the list never showed (not yours, or another org) cannot be read from it, so only a PR it listed before counts as gone
+  if (!row) {
+    if (entry.seen && read.complete && read.covers(entry.slug)) drop(deps, key, report);
+
+    return undefined;
+  }
+
+  if (!entry.seen) settleEntry(deps, key, (current) => ({ ...current, seen: true }));
+
+  if (isPaused(entry)) {
+    return undefined;
+  }
+
+  if (rearmFired(entry.fired, row) !== entry.fired) settleEntry(deps, key, (current) => ({ ...current, fired: rearmFired(current.fired, row) ?? {} }));
+
+  return row;
+}
+
+/** Whether a workspace's agent is still working, so the task waits: an iceboxed or departing workspace waits, and a running or asking agent finishes first; one with no agent pane has nothing to finish. */
+function agentBusy(deps: WatchDeps, entry: WatchEntry, w: WorkspaceState | undefined, now: number): boolean {
+  if (!w) return false;
+
+  if (!actionable(w)) return true;
+
+  // a pane the last fire opened may not be titled yet, so it counts as open until AGENT_START_GRACE_MS has passed
+  const justFired = entry.firedAt !== undefined && now - Date.parse(entry.firedAt) < AGENT_START_GRACE_MS;
+  const paneOpen = justFired || (deps.hasAgentPane?.(entry.ws) ?? true);
+
+  return paneOpen && !isResting(deps.agent(entry.ws).state);
+}
+
+/** Send `entry`'s task, recording the fire or the failure; returns the outcome line. */
+function deliverTask(deps: WatchDeps, key: string, entry: WatchEntry, sent: { triggers: readonly Trigger[]; prompt: string; nowIso: string }): string {
+  const { triggers, prompt, nowIso } = sent;
+
+  try {
+    const outcome = deps.deliver(entry, prompt);
+    settleEntry(deps, key, (current) => markFired(current, triggers, nowIso));
+
+    return outcome;
+  } catch (e) {
+    const failure = errorMessage(e);
+    reportError("watch", e, { what: "deliver task", ws: entry.ws });
+    settleEntry(deps, key, (current) => markFailed(current, failure, nowIso));
+
+    return `failed: ${failure}; retrying after ${WATCH_RETRY_MS / 60_000}m`;
+  }
+}
+
+function fireEntry(ctx: TickCtx, key: string, entry: WatchEntry, run: FireRun) {
+  const { deps, state, config, report, gateOf } = ctx;
+  const w = state.workspaces[entry.ws];
+  const row = firableRow(ctx, key, entry, w);
+
+  if (!row) {
+    return;
+  }
+
+  const triggers = triggersFor({ ...entry, fired: rearmFired(entry.fired, row) }, row, config.bots, gateOf(row));
+  const now = deps.now();
+
+  // one task per workspace per tick: a second PR's triggers stay armed for the next tick, once the agent rests again
+  if (!triggers.length || run.messaged.has(entry.ws) || retryHeld(entry, now) || agentBusy(deps, entry, w, now)) {
+    return;
+  }
+
+  const owner = w ? undefined : deps.holder?.(entry.repo, entry.branch, entry.pr);
+
+  // checkout refuses a PR another workspace holds, so recreating this one would fail on every retry
+  if (owner) {
+    const moved = state.workspaces[owner];
+    settleEntry(deps, key, ({ failure: _failure, failedAt: _failedAt, ...rest }) => ({ ...rest, ws: owner, agent: agentOf(moved) }));
+
+    return;
+  }
+
+  // creating a workspace is costly: the rest wait for the next tick
+  if (!w && run.respawns >= MAX_RESPAWNS_PER_TICK) {
+    return;
+  }
+
+  if (!w) run.respawns++;
+
+  const prompt = taskFor(deps, { triggers, slug: entry.slug, pr: entry.pr, row, layer: layerOf(state, entry) });
+  const outcome = deliverTask(deps, key, entry, { triggers, prompt, nowIso: iso(now) });
+
+  deps.log(`${key}: ${outcome}`);
+  report.fired.push({ key, prompt, outcome });
+  run.messaged.add(entry.ws);
+}
+
+/** Fire each entry's triggers, and drop entries whose PR left the list (closed or merged) or whose workspace moved to another branch. */
+function fire(ctx: TickCtx): Set<string> {
+  const run: FireRun = { respawns: 0, messaged: new Set<string>() };
+
+  Object.entries(ctx.state.watching ?? {}).forEach(([key, entry]) => fireEntry(ctx, key, entry, run));
+
+  return run.messaged;
 }
 
 function drop(deps: WatchDeps, key: string, report: WatchReport) {
@@ -507,11 +567,11 @@ export function watchTick(deps: WatchDeps): WatchReport {
   }
 
   const { gateOf, mainRed } = tickGates(deps, read, config);
-  reap(deps, deps.state(), config, report, read, gateOf);
-  const messaged = fire(deps, deps.state(), config, report, read, gateOf);
+  reap({ deps, state: deps.state(), config, report, read, gateOf });
+  const messaged = fire({ deps, state: deps.state(), config, report, read, gateOf });
 
   if (read) {
-    nudgeTick({ ...deps, nudge: deps.nudge, thaw: deps.thaw }, read, config, report, messaged, mainRed);
+    nudgeTick({ ...deps, nudge: deps.nudge, thaw: deps.thaw }, read, config, report, { sent: messaged, red: mainRed });
   }
 
   return report;
@@ -534,7 +594,7 @@ export function wakeWatched(deps: Pick<WatchDeps, "state" | "agent" | "deliver" 
   }
 
   const triggers = manualTriggers(row);
-  const outcome = deps.deliver(entry, taskFor(deps, triggers, slug, pr, row, layerOf(state, entry)));
+  const outcome = deps.deliver(entry, taskFor(deps, { triggers, slug, pr, row, layer: layerOf(state, entry) }));
   const nowIso = iso(deps.now());
   deps.update((s) => {
     const current = s.watching?.[key];
@@ -674,8 +734,8 @@ export const slugOf = (repo: string): string | undefined => {
   }
 };
 
-export const holderOf = (state: State, repo: string, branch: string, pr: number, stacks: Stack[], coverOf: (ws: string, c: Claim) => Cover): string | undefined =>
-  claimOwner(state, repo, cover(stacks, [branch], [pr]), coverOf, "");
+export const holderOf = (state: State, repo: string, branch: string, pr: number, held: { stacks: Stack[]; coverOf: (ws: string, c: Claim) => Cover }): string | undefined =>
+  claimOwner(state, repo, cover(held.stacks, [branch], [pr]), held.coverOf, "");
 
 export const defaultWatchDeps = (mux: Mux = defaultMux()): WatchDeps => ({
   config: () => loadRootLayers().watch,
@@ -700,7 +760,7 @@ export const defaultWatchDeps = (mux: Mux = defaultMux()): WatchDeps => ({
   holder: (repo, branch, pr) => {
     const stacks = localStacks(repo);
 
-    return holderOf(readState(), repo, branch, pr, stacks, holdings(repo, stacks));
+    return holderOf(readState(), repo, branch, pr, { stacks, coverOf: holdings(repo, stacks) });
   },
   stackLayers: (repo, branch) => {
     const s = stackOf(localStacks(repo), branch);

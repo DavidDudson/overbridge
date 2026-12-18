@@ -1,0 +1,707 @@
+//! `overbridge config check|show|get|set`: read the resolved config, or write one value to the root `config.yml`.
+
+use std::path::{Path, PathBuf};
+
+use ob_config::{
+    ConfigError, Json, RootLayers, binding_conflicts, get_config_value, load_config_file,
+    load_root_layers, new_conflicts, parse_config_value, parse_yaml, render_value,
+    root_layers_from, set_yaml_value, unknown_key_problem,
+};
+
+use crate::Outcome;
+use crate::env::{Env, absolute, repo_of};
+use crate::git::Git;
+
+/// Why a command was refused, worded as the CLI prints it after `overbridge: `.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Refusal(String);
+
+impl Refusal {
+    fn of(message: impl std::fmt::Display) -> Self {
+        Self(message.to_string())
+    }
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(&self.0)
+    }
+}
+
+impl From<String> for Refusal {
+    fn from(message: String) -> Self {
+        Self(message)
+    }
+}
+
+impl From<&str> for Refusal {
+    fn from(message: &str) -> Self {
+        Self(message.to_owned())
+    }
+}
+
+const USAGE: &str = "usage: overbridge config check|show|get|set [path]";
+const GET_USAGE: &str = "usage: overbridge config get <key> [path]";
+const SET_USAGE: &str = "usage: overbridge config set [--repo name] <key> [--] <value>";
+
+/// Run `config <args>`: `args` are the words after `config`.
+pub(crate) fn run(env: &Env, git: &dyn Git, args: &[&str]) -> Outcome {
+    let result = match args {
+        ["check", rest @ ..] => check(env, git, rest.first().copied()),
+        ["show", rest @ ..] => show(env, git, rest.first().copied()),
+        ["get"] => Err(GET_USAGE.into()),
+        ["get", key, rest @ ..] => get(env, git, key, rest.first().copied()),
+        ["set", rest @ ..] => set(env, rest),
+        _ => Err(USAGE.into()),
+    };
+
+    match result {
+        Ok(done) => done,
+        Err(Refusal(message)) => Outcome::Failed(message),
+    }
+}
+
+/// The config file a path names, and the repo and owner it is in.
+struct Target {
+    file: PathBuf,
+    repo: Option<String>,
+    owner: Option<String>,
+}
+
+fn target(
+    env: &Env,
+    git: &dyn Git,
+    layers: &RootLayers,
+    arg: Option<&str>,
+) -> Result<Target, Refusal> {
+    let given = arg.map_or_else(
+        || git.toplevel(&env.cwd).unwrap_or_else(|| env.cwd.clone()),
+        |part| absolute(&env.cwd, Path::new(part)),
+    );
+    let (file, folder) = if given.is_file() {
+        let folder = given
+            .parent()
+            .map_or_else(|| given.clone(), Path::to_path_buf);
+
+        (given, folder)
+    } else {
+        (given.join(ob_config::CONFIG_FILE), given)
+    };
+    let repo = repo_of(&env.root, &folder);
+    let owner = match repo.as_deref() {
+        Some(name) => crate::repos::owner_of(env, layers, name)
+            .ok_or_else(|| Refusal::of("cannot read repos.toml"))?,
+        None => None,
+    };
+
+    Ok(Target { file, repo, owner })
+}
+
+fn root_file(env: &Env) -> PathBuf {
+    env.root.join(ob_config::ROOT_CONFIG_FILE)
+}
+
+fn failure(error: &ConfigError) -> Refusal {
+    match error {
+        ConfigError::Defer(why) => Refusal::of(format!("cannot judge this config: {why}")),
+        ConfigError::Rejected(text) | ConfigError::Yaml(text) | ConfigError::Io(text) => {
+            Refusal::of(text)
+        }
+    }
+}
+
+fn root_layers(env: &Env) -> Result<RootLayers, Refusal> {
+    load_root_layers(&root_file(env)).map_err(|error| failure(&error))
+}
+
+fn resolved(layers: &RootLayers, found: &Target) -> Result<Json, Refusal> {
+    load_config_file(
+        &found.file,
+        found.repo.as_deref(),
+        layers,
+        found.owner.as_deref(),
+    )
+    .map_err(|error| failure(&error))
+}
+
+fn get(env: &Env, git: &dyn Git, key: &str, arg: Option<&str>) -> Result<Outcome, Refusal> {
+    let layers = root_layers(env)?;
+    let found = target(env, git, &layers, arg)?;
+    let config = resolved(&layers, &found)?;
+
+    get_config_value(&config, key)
+        .map(|value| Outcome::Done(format!("{}\n", render_value(&value))))
+        .ok_or_else(|| Refusal::of(format!("{key} is not set")))
+}
+
+fn show(env: &Env, git: &dyn Git, arg: Option<&str>) -> Result<Outcome, Refusal> {
+    let layers = root_layers(env)?;
+    let found = target(env, git, &layers, arg)?;
+    let config = resolved(&layers, &found)?;
+    let present: Vec<String> = [found.file.clone(), root_file(env)]
+        .iter()
+        .filter(|file| file.exists())
+        .map(|file| file.display().to_string())
+        .collect();
+    let note = if present.is_empty() {
+        format!("{} not found; showing defaults", found.file.display())
+    } else {
+        format!("from {}", present.join(" + "))
+    };
+    let text = serde_json::to_string_pretty(&config).map_err(Refusal::of)?;
+
+    Ok(Outcome::Logged {
+        stdout: format!("{text}\n"),
+        stderr: format!("{note}\n"),
+    })
+}
+
+fn conflict_lines(file: &Path, lines: &[String]) -> String {
+    let body: Vec<String> = lines.iter().map(|line| format!("  {line}")).collect();
+
+    format!("{}:\n{}", file.display(), body.join("\n"))
+}
+
+fn check(env: &Env, git: &dyn Git, arg: Option<&str>) -> Result<Outcome, Refusal> {
+    let root = root_file(env);
+    let layers = root_layers(env)?;
+    let found = target(env, git, &layers, arg)?;
+
+    if found.file == root {
+        if !root.exists() {
+            return Err(format!("{} does not exist", root.display()).into());
+        }
+
+        let conflicts = binding_conflicts(layers.to_json().get("bindings"));
+
+        if !conflicts.is_empty() {
+            return Err(conflict_lines(&root, &conflicts).into());
+        }
+
+        return Ok(logged(&format!("{}: ok", root.display())));
+    }
+
+    let present: Vec<String> = [found.file.clone(), root.clone()]
+        .iter()
+        .filter(|file| file.exists())
+        .map(|file| file.display().to_string())
+        .collect();
+
+    if present.is_empty() {
+        return Err(format!("{} does not exist", found.file.display()).into());
+    }
+
+    let config = resolved(&layers, &found)?;
+    let mut notes: Vec<String> = Vec::new();
+
+    if root.exists() {
+        for line in binding_conflicts(layers.to_json().get("bindings")) {
+            notes.push(format!(
+                "warning: {}: {line}; the pane ignores this binding",
+                root.display()
+            ));
+        }
+    }
+
+    for line in class_name_problems(&config) {
+        notes.push(format!(
+            "warning: {line}; it falls back to the default class"
+        ));
+    }
+
+    if sets_root_only_timeout(&found.file) {
+        notes.push(format!(
+            "warning: {}: check-queue.timeout-seconds is ignored; only the root config.yml sets the check time limit",
+            found.file.display()
+        ));
+    }
+
+    notes.push(format!("{}: ok", present.join(" + ")));
+
+    Ok(logged(&notes.join("\n")))
+}
+
+fn logged(stderr: &str) -> Outcome {
+    Outcome::Logged {
+        stdout: String::new(),
+        stderr: format!("{stderr}\n"),
+    }
+}
+
+/// Whether a repo file sets `check-queue.timeout-seconds`, which only the root config may set; loading ignores it.
+fn sets_root_only_timeout(file: &Path) -> bool {
+    std::fs::read_to_string(file)
+        .ok()
+        .and_then(|text| parse_yaml(&text, &file.display().to_string()).ok())
+        .is_some_and(|raw| {
+            raw.get("check-queue")
+                .and_then(|queue| queue.get("timeout-seconds"))
+                .is_some()
+        })
+}
+
+/// `check-queue.priority` and each `priority-rules` entry that name a class the root config does not list.
+fn class_name_problems(config: &Json) -> Vec<String> {
+    let queue = config.get("checkQueue");
+    let classes: Vec<&str> = queue
+        .and_then(|found| found.get("classes"))
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|class| class.get("name").and_then(Json::as_str))
+        .collect();
+    let known = format!(
+        "priority-classes in the root config.yml lists {}",
+        classes.join(", ")
+    );
+    let mut out = Vec::new();
+
+    if let Some(name) = queue
+        .and_then(|found| found.get("priority"))
+        .and_then(Json::as_str)
+        .filter(|name| !classes.contains(name))
+    {
+        out.push(format!(
+            "check-queue.priority: unknown class \"{name}\" ({known})"
+        ));
+    }
+
+    let rules = queue
+        .and_then(|found| found.get("priorityRules"))
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten();
+
+    for (at, rule) in rules.enumerate() {
+        if let Some(name) = rule
+            .get("priority")
+            .and_then(Json::as_str)
+            .filter(|name| !classes.contains(name))
+        {
+            out.push(format!(
+                "check-queue.priority-rules[{at}].priority: unknown class \"{name}\" ({known})"
+            ));
+        }
+    }
+
+    out
+}
+
+const AGENT_REFUSAL: &str =
+    "config set changes the root config.yml, which is for the user: ask them to run it";
+
+fn nonempty_var(name: &str) -> bool {
+    std::env::var(name).is_ok_and(|value| !value.is_empty())
+}
+
+fn set(env: &Env, args: &[&str]) -> Result<Outcome, Refusal> {
+    let (repo, rest) = match args {
+        ["--repo", name, rest @ ..] => (Some(*name), rest),
+        _ => (None, args),
+    };
+    let rest = match rest {
+        [key, "--", value] | [key, value] if *key != "--" => [*key, *value],
+        _ => return Err(SET_USAGE.into()),
+    };
+
+    let in_overbridge =
+        env.name.as_deref().is_some_and(|name| !name.is_empty()) || nonempty_var("OVERBRIDGE_TAB");
+
+    if nonempty_var("CLAUDECODE") && in_overbridge {
+        return Err(AGENT_REFUSAL.into());
+    }
+
+    write_value(env, rest[0], rest[1], repo)
+}
+
+fn write_value(
+    env: &Env,
+    key: &str,
+    value_text: &str,
+    repo: Option<&str>,
+) -> Result<Outcome, Refusal> {
+    let mut path: Vec<&str> = repo.map_or_else(Vec::new, |name| vec!["repos", name]);
+
+    path.extend(key.split('.'));
+
+    let shown = path.join(".");
+
+    if let Some(problem) = unknown_key_problem(&path) {
+        return Err(format!(
+            "{shown}: {problem}. See config.schema.json for the keys config.yml takes."
+        )
+        .into());
+    }
+
+    let mut notes: Vec<String> = Vec::new();
+
+    if let Some(name) = repo {
+        notes.extend(unregistered_warning(env, name));
+    }
+
+    let configured = root_file(env);
+    let folder = configured.parent().unwrap_or(&env.root);
+
+    if !folder.exists() {
+        return Err(format!(
+            "{} does not exist; run overbridge init first",
+            folder.display()
+        )
+        .into());
+    }
+
+    let file = std::fs::canonicalize(&configured).unwrap_or(configured);
+    let before = std::fs::read_to_string(&file).unwrap_or_default();
+    let value = parse_config_value(value_text);
+    let after = set_yaml_value(&before, &path, &value)
+        .map_err(|why| Refusal::of(format!("{}: {why}", file.display())))?;
+    let name = file.display().to_string();
+    let had = bindings_of(&before, &name);
+    let parsed = parse_yaml(&after, &name)
+        .map_err(|error| Refusal::of(format!("not written: {}", failure(&error))))?;
+    let layers = root_layers_from(Some(&parsed), &name)
+        .map_err(|error| Refusal::of(format!("not written: {}", failure(&error))))?;
+    let clashes = new_conflicts(had.as_ref(), layers.to_json().get("bindings"));
+
+    if !clashes.is_empty() {
+        return Err(format!("not written: {}", conflict_lines(&file, &clashes)).into());
+    }
+
+    let mode = std::fs::metadata(&file).ok().map(|meta| {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        meta.permissions().mode() & 0o777
+    });
+    let written = mode.map_or_else(
+        || ob_fs::write_atomic(&file, after.as_bytes()),
+        |bits| ob_fs::write_atomic_mode(&file, after.as_bytes(), bits),
+    );
+
+    written.map_err(Refusal::of)?;
+    notes.push(format!("{}: {shown} = {value}", file.display()));
+
+    Ok(logged(&notes.join("\n")))
+}
+
+/// The `bindings` of the root config as it stands, or none when it is empty or does not load.
+fn bindings_of(text: &str, file: &str) -> Option<Json> {
+    if text.is_empty() {
+        return None;
+    }
+
+    let parsed = parse_yaml(text, file).ok()?;
+    let layers = root_layers_from(Some(&parsed), file).ok()?;
+
+    layers.to_json().get("bindings").cloned()
+}
+
+/// A warning when `repo` is not in `repos.toml`, or when that file cannot be read.
+fn unregistered_warning(env: &Env, repo: &str) -> Option<String> {
+    let text = match std::fs::read_to_string(env.root.join("repos.toml")) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => {
+            return Some(format!(
+                "warning: could not read repos.toml to check '{repo}': {error}"
+            ));
+        }
+    };
+    let Ok(data) = toml::from_str::<toml::Table>(&text) else {
+        return Some(format!(
+            "warning: could not read repos.toml to check '{repo}': invalid TOML"
+        ));
+    };
+    let known = data
+        .get("repos")
+        .and_then(toml::Value::as_table)
+        .is_some_and(|repos| repos.contains_key(repo));
+
+    (!known).then(|| {
+        format!("warning: '{repo}' is not in repos.toml, so repos.{repo} applies to nothing yet")
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::git::Cli;
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    type Fallible = Result<(), Box<dyn std::error::Error>>;
+
+    struct Root {
+        dir: tempfile::TempDir,
+        env: Env,
+    }
+
+    impl Root {
+        fn new(config: Option<&str>) -> Result<Self, std::io::Error> {
+            let dir = tempfile::tempdir()?;
+            let root = std::fs::canonicalize(dir.path())?;
+
+            if let Some(text) = config {
+                std::fs::write(root.join("config.yml"), text)?;
+            }
+
+            let env = Env {
+                root: root.clone(),
+                cwd: root,
+                name: None,
+            };
+
+            Ok(Self { dir, env })
+        }
+
+        fn worktree(&self, repo: &str, config: Option<&str>) -> Result<String, std::io::Error> {
+            let path = self.env.root.join("ws1").join(repo);
+
+            std::fs::create_dir_all(&path)?;
+
+            if let Some(text) = config {
+                std::fs::write(path.join("overbridge.yml"), text)?;
+            }
+
+            Ok(path.display().to_string())
+        }
+
+        fn root_text(&self) -> String {
+            std::fs::read_to_string(self.dir.path().join("config.yml")).unwrap_or_default()
+        }
+    }
+
+    fn run_words(root: &Root, words: &[&str]) -> Outcome {
+        run(&root.env, &Cli, words)
+    }
+
+    fn stderr_of(outcome: Outcome) -> String {
+        match outcome {
+            Outcome::Logged { stderr, .. } => stderr,
+            Outcome::Failed(message) => format!("failed: {message}"),
+            Outcome::Done(text) => format!("done: {text}"),
+            Outcome::Fallback => "fallback".to_owned(),
+        }
+    }
+
+    #[rstest]
+    #[case("commands.test", "root-test\n")]
+    #[case("x-acme.squad", "B\n")]
+    fn get_reads_through_the_root_layers(#[case] key: &str, #[case] want: &str) -> Fallible {
+        let root = Root::new(Some(
+            "repos:\n  app:\n    commands: { test: root-test }\n    x-acme: { squad: B }\n",
+        ))?;
+        let dir = root.worktree("app", None)?;
+
+        assert_eq!(
+            run_words(&root, &["get", key, &dir]),
+            Outcome::Done(want.to_owned())
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn check_covers_the_repo_file_and_the_root_config() -> Fallible {
+        let root = Root::new(Some("defaults:\n  ide: zed\n"))?;
+        let dir = root.worktree("app", Some("commands: { test: t }\n"))?;
+        let bare = root.worktree("bare", None)?;
+        let file = root.env.root.join("config.yml").display().to_string();
+
+        assert_eq!(
+            [
+                stderr_of(run_words(&root, &["check", &dir])),
+                stderr_of(run_words(&root, &["check", &file])),
+                stderr_of(run_words(&root, &["check", &bare])),
+            ],
+            [
+                format!("{dir}/overbridge.yml + {file}: ok\n"),
+                format!("{file}: ok\n"),
+                format!("{file}: ok\n"),
+            ]
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_taken_binding_key_fails_the_root_check_and_only_warns_in_a_repo() -> Fallible {
+        let root = Root::new(Some(
+            "bindings:\n  sidebar:\n    b: { label: mine, run: x }\n    N: { label: note, run: x }\n",
+        ))?;
+        let dir = root.worktree("app", Some("commands: { test: t }\n"))?;
+        let file = root.env.root.join("config.yml").display().to_string();
+        let clash = "bindings.sidebar.b: 'b' is taken by group by decorator / lanes in the sidebar";
+
+        assert_eq!(
+            run_words(&root, &["check", &file]),
+            Outcome::Failed(format!("{file}:\n  {clash}"))
+        );
+        assert_eq!(
+            stderr_of(run_words(&root, &["check", &dir])),
+            format!(
+                "warning: {file}: {clash}; the pane ignores this binding\n{dir}/overbridge.yml + {file}: ok\n"
+            )
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn free_bindings_say_nothing() -> Fallible {
+        let root = Root::new(Some(
+            "bindings:\n  prs:\n    C: { label: copy link, run: x }\n",
+        ))?;
+        let dir = root.worktree("app", Some("commands: { test: t }\n"))?;
+        let file = root.env.root.join("config.yml").display().to_string();
+
+        assert_eq!(
+            stderr_of(run_words(&root, &["check", &file])),
+            format!("{file}: ok\n")
+        );
+        assert!(!stderr_of(run_words(&root, &["check", &dir])).contains("warning"));
+
+        Ok(())
+    }
+
+    #[test]
+    fn check_fails_when_neither_file_exists() -> Fallible {
+        let root = Root::new(None)?;
+        let dir = root.worktree("app", None)?;
+        let file = root.env.root.join("config.yml").display().to_string();
+
+        assert_eq!(
+            [
+                run_words(&root, &["check", &dir]),
+                run_words(&root, &["check", &file])
+            ],
+            [
+                Outcome::Failed(format!("{dir}/overbridge.yml does not exist")),
+                Outcome::Failed(format!("{file}/overbridge.yml does not exist")),
+            ]
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_repo_file_that_sets_the_root_only_timeout_is_warned_about() -> Fallible {
+        let root = Root::new(Some("defaults:\n  ide: zed\n"))?;
+        let dir = root.worktree("app", Some("check-queue:\n  timeout-seconds: 5\n"))?;
+        let file = root.env.root.join("config.yml").display().to_string();
+
+        assert_eq!(
+            stderr_of(run_words(&root, &["check", &dir])),
+            format!(
+                "warning: {dir}/overbridge.yml: check-queue.timeout-seconds is ignored; only the root config.yml sets the check time limit\n{dir}/overbridge.yml + {file}: ok\n"
+            )
+        );
+
+        Ok(())
+    }
+
+    #[rstest]
+    #[case("defaults.ide", "zed", "\"zed\"", "defaults:\n  ide: zed\n")]
+    #[case(
+        "defaults.commands.test",
+        "bun test",
+        "\"bun test\"",
+        "defaults:\n  ide: vscode\n  commands:\n    test: bun test\n"
+    )]
+    fn set_writes_one_key_and_keeps_the_rest(
+        #[case] key: &str,
+        #[case] value: &str,
+        #[case] shown: &str,
+        #[case] want: &str,
+    ) -> Fallible {
+        let root = Root::new(Some("defaults:\n  ide: vscode\n"))?;
+        let note = match write_value(&root.env, key, value, None) {
+            Ok(Outcome::Logged { stderr, .. }) => stderr,
+            other => format!("{other:?}"),
+        };
+
+        assert!(note.ends_with(&format!("{key} = {shown}\n")), "{note}");
+
+        assert_eq!(root.root_text(), want);
+
+        Ok(())
+    }
+
+    #[rstest]
+    #[case(
+        "defualts.ide",
+        "defualts.ide: unknown key 'defualts' (did you mean 'defaults'?). See config.schema.json for the keys config.yml takes."
+    )]
+    #[case(
+        "defaults.idee",
+        "defaults.idee: unknown key 'idee' under defaults (did you mean 'ide'?). See config.schema.json for the keys config.yml takes."
+    )]
+    fn set_refuses_an_unknown_key_and_writes_nothing(
+        #[case] key: &str,
+        #[case] message: &str,
+    ) -> Fallible {
+        let root = Root::new(Some("defaults:\n  ide: vscode\n"))?;
+
+        assert_eq!(
+            write_value(&root.env, key, "x", None)
+                .err()
+                .map(|refusal| refusal.to_string())
+                .as_deref(),
+            Some(message)
+        );
+        assert_eq!(root.root_text(), "defaults:\n  ide: vscode\n");
+
+        Ok(())
+    }
+
+    #[test]
+    fn set_refuses_a_binding_that_takes_a_used_key() -> Fallible {
+        let root = Root::new(Some("defaults:\n  ide: vscode\n"))?;
+        let result = write_value(&root.env, "bindings.sidebar.b", "{label: x, run: y}", None);
+
+        assert!(
+            result
+                .err()
+                .map(|refusal| refusal.to_string())
+                .is_some_and(|message| {
+                    message.starts_with("not written: ")
+                        && message.contains("bindings.sidebar.b: 'b' is taken by")
+                }),
+        );
+        assert_eq!(root.root_text(), "defaults:\n  ide: vscode\n");
+
+        Ok(())
+    }
+
+    #[test]
+    fn set_under_repo_warns_about_an_unregistered_repo() -> Fallible {
+        let root = Root::new(Some("defaults:\n  ide: vscode\n"))?;
+        let note = match write_value(&root.env, "ide", "zed", Some("web")) {
+            Ok(Outcome::Logged { stderr, .. }) => stderr,
+            other => format!("{other:?}"),
+        };
+
+        assert!(
+            note.starts_with(
+                "warning: 'web' is not in repos.toml, so repos.web applies to nothing yet\n"
+            ),
+            "{note}"
+        );
+        assert_eq!(
+            root.root_text(),
+            "defaults:\n  ide: vscode\nrepos:\n  web:\n    ide: zed\n"
+        );
+
+        Ok(())
+    }
+
+    #[rstest]
+    #[case(&[][..], "usage: overbridge config check|show|get|set [path]")]
+    #[case(&["set", "only"][..], "usage: overbridge config set [--repo name] <key> [--] <value>")]
+    fn a_bad_call_is_the_usage(#[case] words: &[&str], #[case] message: &str) -> Fallible {
+        let root = Root::new(None)?;
+
+        assert_eq!(run_words(&root, words), Outcome::Failed(message.to_owned()));
+
+        Ok(())
+    }
+}

@@ -26,17 +26,21 @@ pub enum RatioError {
 impl Ratio {
     /// `part / whole`; `None` when `whole` is zero or `part` exceeds it.
     #[must_use]
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "the one audited integer to float step: counts above 2^53 lose low bits, fine for a display fraction"
-    )]
     pub fn of(part: Count, whole: Count) -> Option<Self> {
         let (part, whole) = (u64::from(part), u64::from(whole));
         if whole == 0 || part > whole {
             return None;
         }
-        Some(Self(part as f64 / whole as f64))
+        Some(Self(float_of(part) / float_of(whole)))
     }
+}
+
+/// The one audited integer to float step: two exact 32-bit halves, rounded once on the sum, so
+/// counts above 2^53 lose low bits, which is fine for a display fraction.
+pub(crate) fn float_of(count: u64) -> f64 {
+    let high = u32::try_from(count >> 32).unwrap_or(u32::MAX);
+    let low = u32::try_from(count & u64::from(u32::MAX)).unwrap_or(u32::MAX);
+    f64::from(high).mul_add(4_294_967_296.0, f64::from(low))
 }
 
 impl TryFrom<f64> for Ratio {
@@ -100,7 +104,7 @@ mod tests {
     fn of_divides_counts() {
         let half = Ratio::of(Count::from(1), Count::from(2)).map(f64::from);
         assert_eq!(
-            half.map(|v| v.to_string()).as_deref(),
+            half.map(|value| value.to_string()).as_deref(),
             Some("0.5"),
             "1 of 2"
         );

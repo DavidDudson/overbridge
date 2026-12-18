@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createWorkspace, repoAdd } from "../src/commands";
+import { createWorkspace } from "../src/commands";
+import { registerRepo } from "./helpers/register-repo";
 import { rootConfigPath } from "../src/project-config";
 import { scaffold, workspaceSettingsPath } from "../src/scaffold";
 
@@ -33,8 +34,8 @@ beforeAll(() => {
   sh(["git", "init", "-q", "-b", "main", src], tmp);
   sh(["git", "commit", "-q", "--allow-empty", "-m", "init"], src);
   sh(["git", "clone", "-q", "--bare", src, join(tmp, "remote.git")], tmp);
-  repoAdd("app", join(tmp, "remote.git"));
-  repoAdd("lib", join(tmp, "remote.git"));
+  registerRepo("app", join(tmp, "remote.git"));
+  registerRepo("lib", join(tmp, "remote.git"));
   createWorkspace("ws1", ["app", "lib"]);
   createWorkspace("ws2", []);
 });

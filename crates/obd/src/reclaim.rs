@@ -1,11 +1,13 @@
-//! The reclaimer's decision, pure: a workspace that alone holds most of the machine's CPU or memory for several passes
+//! The reclaimer's decision, pure.
+//!
+//! A workspace that alone holds most of the machine's CPU or memory for several passes
 //! in a row loses its heavy process trees (builds, test runs, bundlers), never the agent, the multiplexer, overbridge or
 //! an orchestration tab. Ports `src/reclaim.ts`.
 
 use std::collections::BTreeMap;
 
 use ob_proc::parse::basename;
-use ob_proc::usage::{GroupKind, ProcNode, UsageGroup};
+use ob_proc::usage::{self, GroupKind, ProcNode};
 use serde::{Deserialize, Serialize};
 
 use crate::pressure::MachineConfig;
@@ -47,12 +49,12 @@ const PROTECTED: [&str; 6] = ["claude", "agy", "overbridge", "ws", "tmux", "zell
 /// Why a workspace was reclaimed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum ReclaimReason {
+pub enum Reason {
     Cpu,
     Memory,
 }
 
-impl ReclaimReason {
+impl Reason {
     /// The word history records and messages use.
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -66,7 +68,7 @@ impl ReclaimReason {
 /// The `reclaim` block of the root config.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ReclaimConfig {
+pub struct Config {
     pub enabled: bool,
     pub cpu_percent: f64,
     pub memory_percent: f64,
@@ -84,7 +86,7 @@ pub struct Streak {
 
 /// `<meta>/reclaim.json`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct ReclaimState {
+pub struct State {
     pub at: f64,
     pub streaks: BTreeMap<String, Streak>,
 }
@@ -105,7 +107,7 @@ pub struct HeavyRoot {
 #[serde(rename_all = "camelCase")]
 pub struct Hog {
     pub ws: String,
-    pub reason: ReclaimReason,
+    pub reason: Reason,
     /// The workspace's share of the machine's CPU (all cores = 100) and memory.
     pub cpu_percent: f64,
     pub mem_percent: f64,
@@ -120,8 +122,8 @@ pub struct Machine {
 }
 
 /// A kilobyte count as a float; a count past what 32 bits hold (4 TB) saturates, which no machine reaches.
-pub(crate) fn kb(n: u64) -> f64 {
-    u32::try_from(n).map_or_else(|_| f64::from(u32::MAX), f64::from)
+pub(crate) fn kb(count: u64) -> f64 {
+    u32::try_from(count).map_or_else(|_| f64::from(u32::MAX), f64::from)
 }
 
 /// `stem`: the file name without a script extension (`.js`, `.cjs`, `.mts` ...).
@@ -142,7 +144,7 @@ pub fn program_of(label: &str) -> Option<String> {
     if !INTERPRETERS.contains(&first) {
         return Some(first.to_owned());
     }
-    let script = words.find(|a| !a.starts_with('-'))?;
+    let script = words.find(|left| !left.starts_with('-'))?;
     if first == "bun" && script == "test" {
         return Some("bun test".to_owned());
     }
@@ -192,124 +194,157 @@ fn roots_below(node: &ProcNode) -> Vec<HeavyRoot> {
 
 /// The topmost heavy process of each tree in the group.
 #[must_use]
-pub fn heavy_roots(group: &UsageGroup) -> Vec<HeavyRoot> {
+pub fn heavy_roots(group: &usage::Group) -> Vec<HeavyRoot> {
     group.roots.iter().flat_map(roots_below).collect()
 }
 
-/// Input to `plan_reclaim`.
+/// Input to `plan`.
 #[derive(Debug, Clone, Copy)]
-pub struct ReclaimInput<'a> {
-    pub groups: &'a [UsageGroup],
+pub struct Input<'a> {
+    pub groups: &'a [usage::Group],
     pub machine: Machine,
     /// False when the sample had no earlier one to measure CPU against: only memory counts then.
     pub cpu_measured: bool,
-    pub config: &'a ReclaimConfig,
-    pub state: &'a ReclaimState,
+    pub config: &'a Config,
+    pub state: &'a State,
     pub now: f64,
 }
 
 /// The state to keep and the workspaces to act on.
 #[derive(Debug, Clone, PartialEq)]
-pub struct ReclaimPlan {
-    pub state: ReclaimState,
+pub struct Plan {
+    pub state: State,
     pub hogs: Vec<Hog>,
+}
+
+/// A workspace's CPU share of the machine (per core) and its memory share, in percent.
+fn shares_of(group: &usage::Group, index: &Input<'_>) -> (f64, f64) {
+    let cpu = if index.cpu_measured {
+        group.cpu_percent / f64::from(index.machine.cores.max(1))
+    } else {
+        0.0
+    };
+    let mem = if index.machine.mem_kb > 0.0 {
+        kb(group.rss_kb) / index.machine.mem_kb * 100.0
+    } else {
+        0.0
+    };
+    (cpu, mem)
+}
+
+/// The streak after one more sample: a share over its limit extends it, anything else ends it.
+fn streak_after(before: Streak, cpu: f64, mem: f64, config: &Config) -> Streak {
+    Streak {
+        cpu: if cpu > config.cpu_percent {
+            before.cpu.saturating_add(1)
+        } else {
+            0
+        },
+        mem: if mem > config.memory_percent {
+            before.mem.saturating_add(1)
+        } else {
+            0
+        },
+    }
+}
+
+const fn reason_of(streak: Streak, config: &Config) -> Option<Reason> {
+    if streak.cpu >= config.samples {
+        Some(Reason::Cpu)
+    } else if streak.mem >= config.samples {
+        Some(Reason::Memory)
+    } else {
+        None
+    }
+}
+
+/// The workspace to act on, when its streak reached the limit and a heavy tree is running in it.
+fn hog_of(
+    group: &usage::Group,
+    streak: Streak,
+    shares: (f64, f64),
+    config: &Config,
+) -> Option<Hog> {
+    let reason = reason_of(streak, config)?;
+    let roots = heavy_roots(group);
+    (!roots.is_empty()).then(|| Hog {
+        ws: group.name.clone(),
+        reason,
+        cpu_percent: shares.0,
+        mem_percent: shares.1,
+        roots,
+    })
+}
+
+/// The streaks carried over from the last pass: none when it was too long ago to say anything about now.
+fn carried_streaks(index: &Input<'_>, gap: f64) -> BTreeMap<String, Streak> {
+    // a streak from before the server stopped, or from a long gap, says nothing about now
+    if index.state.at > 0.0 && gap > MAX_GAP_MS {
+        return BTreeMap::new();
+    }
+    index.state.streaks.clone()
 }
 
 /// One pass: each workspace's streaks, and the ones whose streak reached `samples` while a heavy tree is running.
 #[must_use]
-pub fn plan_reclaim(i: &ReclaimInput<'_>) -> ReclaimPlan {
-    let gap = i.now - i.state.at;
+pub fn plan(index: &Input<'_>) -> Plan {
+    let gap = index.now - index.state.at;
     // a call made right after another (a manual `apply`) is not another timed observation
-    if i.state.at > 0.0 && gap < MIN_GAP_MS {
-        return ReclaimPlan {
-            state: i.state.clone(),
+    if index.state.at > 0.0 && gap < MIN_GAP_MS {
+        return Plan {
+            state: index.state.clone(),
             hogs: Vec::new(),
         };
     }
-    // a streak from before the server stopped, or from a long gap, says nothing about now
-    let lapsed = i.state.at > 0.0 && gap > MAX_GAP_MS;
-    let previous = if lapsed {
-        BTreeMap::new()
-    } else {
-        i.state.streaks.clone()
-    };
-    let c = i.config;
+    let previous = carried_streaks(index, gap);
     let mut streaks = BTreeMap::new();
     let mut hogs = Vec::new();
 
     // an orchestration tab, the session, the server and strays are not workspaces: nothing of theirs is ever ended here
-    for group in i.groups.iter().filter(|g| g.kind == GroupKind::Workspace) {
-        let cpu = if i.cpu_measured {
-            group.cpu_percent / f64::from(i.machine.cores.max(1))
-        } else {
-            0.0
-        };
-        let mem = if i.machine.mem_kb > 0.0 {
-            kb(group.rss_kb) / i.machine.mem_kb * 100.0
-        } else {
-            0.0
-        };
+    for group in index
+        .groups
+        .iter()
+        .filter(|guard| guard.kind == GroupKind::Workspace)
+    {
+        let shares = shares_of(group, index);
         let before = previous.get(&group.name).copied().unwrap_or_default();
-        let streak = Streak {
-            cpu: if cpu > c.cpu_percent {
-                before.cpu + 1
-            } else {
-                0
-            },
-            mem: if mem > c.memory_percent {
-                before.mem + 1
-            } else {
-                0
-            },
-        };
-        let reason = if streak.cpu >= c.samples {
-            Some(ReclaimReason::Cpu)
-        } else if streak.mem >= c.samples {
-            Some(ReclaimReason::Memory)
-        } else {
-            None
-        };
-        let roots = reason.map_or_else(Vec::new, |_| heavy_roots(group));
-
-        if let (Some(reason), false) = (reason, roots.is_empty()) {
+        let streak = streak_after(before, shares.0, shares.1, index.config);
+        if let Some(hog) = hog_of(group, streak, shares, index.config) {
             // the next pass starts counting again
-            hogs.push(Hog {
-                ws: group.name.clone(),
-                reason,
-                cpu_percent: cpu,
-                mem_percent: mem,
-                roots,
-            });
-            continue;
-        }
-        if streak.cpu > 0 || streak.mem > 0 {
+            hogs.push(hog);
+        } else if streak.cpu > 0 || streak.mem > 0 {
             streaks.insert(group.name.clone(), streak);
         }
     }
 
-    ReclaimPlan {
-        state: ReclaimState { at: i.now, streaks },
+    Plan {
+        state: State {
+            at: index.now,
+            streaks,
+        },
         hogs,
     }
 }
 
 /// What the agent is told, as one line: what happened and what to do instead.
 #[must_use]
-pub fn reclaim_message(h: &Hog, samples: u32, pass_seconds: u32) -> String {
-    let what = match h.reason {
-        ReclaimReason::Cpu => format!("{}% of the machine's CPU", h.cpu_percent.round()),
-        ReclaimReason::Memory => format!("{}% of the machine's memory", h.mem_percent.round()),
+pub fn message(headers: &Hog, samples: u32, pass_seconds: u32) -> String {
+    let what = match headers.reason {
+        Reason::Cpu => format!("{}% of the machine's CPU", headers.cpu_percent.round()),
+        Reason::Memory => {
+            format!("{}% of the machine's memory", headers.mem_percent.round())
+        }
     };
-    let killed = h
+    let killed = headers
         .roots
         .iter()
         .take(3)
-        .map(|r| clip(&r.label, 80))
+        .map(|reply| clip(&reply.label, 80))
         .collect::<Vec<_>>()
         .join("; ");
-    let procs: usize = h.roots.iter().map(|r| r.procs).sum();
+    let procs: usize = headers.roots.iter().map(|reply| reply.procs).sum();
     format!(
-        "overbridge reclaimed this machine: this workspace alone held {what} for {}s, so overbridge force-stopped its build/test processes ({procs} processes: {killed}). Do not rerun it locally. Push and use CI for the result (overbridge pr-checks), or ask the user with AskUserQuestion for permission to rerun it.",
+        "overbridge reclaimed this machine: this workspace alone held {what} for {}s, so overbridge force-stopped its build/test processes ({procs} processes: {killed}). Do not rerun it locally. Push and use CI for the result (overbridge pr checks), or ask the user with AskUserQuestion for permission to rerun it.",
         samples.saturating_mul(pass_seconds)
     )
 }
@@ -317,10 +352,10 @@ pub fn reclaim_message(h: &Hog, samples: u32, pass_seconds: u32) -> String {
 /// The first `max` UTF-16 units of `text`, as `String.slice(0, max)` cuts (never inside a character).
 #[must_use]
 pub fn clip(text: &str, max: usize) -> String {
-    let mut units = 0;
+    let mut units = 0_usize;
     text.chars()
-        .take_while(|c| {
-            units += c.len_utf16();
+        .take_while(|item| {
+            units = units.saturating_add(item.len_utf16());
             units <= max
         })
         .collect()

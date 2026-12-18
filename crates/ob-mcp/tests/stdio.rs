@@ -1,7 +1,7 @@
 //! The `ob-mcp` binary over real pipes with a fake CLI: replies, the session marker, and the child's environment.
 
 use std::error::Error;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use assert_cmd::Command;

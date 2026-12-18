@@ -24,7 +24,6 @@ substitution and file redirects: one command per step, never try to work around 
 ## 1. Inventory
 
 ```sh
-overbridge sync               # fetch every bare repo so origin/<default> is current
 overbridge ahead --json       # live workspaces whose HEAD holds commits origin/<default> lacks
 overbridge status --all --json # each workspace's agent: "agy" ones have no ListAgents session
 ```

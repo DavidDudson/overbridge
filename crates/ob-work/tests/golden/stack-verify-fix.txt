@@ -1,0 +1,1 @@
+{"ok":true,"layers":[{"branch":"l1","action":"keep","applied":false,"drops":0},{"branch":"l2","action":"fast-forward","applied":true,"drops":0}]}

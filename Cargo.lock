@@ -1971,28 +1971,41 @@ dependencies = [
 
 [[package]]
 name = "ob"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
  "ob-check",
  "ob-cli",
- "ob-config",
  "ob-history-native",
  "ob-job",
+ "ob-life",
  "ob-mcp",
  "ob-testkit",
  "ob-work",
+ "obd-client",
+ "obd-cmd",
  "predicates",
  "pretty_assertions",
  "rstest",
+ "rustix",
  "serde_json",
  "tempfile",
 ]
 
 [[package]]
+name = "ob-apps"
+version = "2.0.0"
+dependencies = [
+ "ob-fs",
+ "rustix",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ob-cache"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "pretty_assertions",
  "tokio",
@@ -2000,7 +2013,7 @@ dependencies = [
 
 [[package]]
 name = "ob-check"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "ob-checkq",
  "ob-cli",
@@ -2008,6 +2021,7 @@ dependencies = [
  "ob-fs",
  "ob-proto",
  "ob-shellview",
+ "ob-spawn",
  "pretty_assertions",
  "regress",
  "rstest",
@@ -2019,9 +2033,11 @@ dependencies = [
 
 [[package]]
 name = "ob-checkq"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
+ "ob-fs",
  "ob-shellview",
+ "ob-spawn",
  "pretty_assertions",
  "regress",
  "rstest",
@@ -2034,11 +2050,14 @@ dependencies = [
 
 [[package]]
 name = "ob-cli"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "ob-config",
+ "ob-fs",
  "ob-git",
  "ob-meter",
+ "ob-prlist",
+ "ob-stacks",
  "pretty_assertions",
  "regress",
  "rstest",
@@ -2049,29 +2068,34 @@ dependencies = [
 
 [[package]]
 name = "ob-config"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "pretty_assertions",
  "regex",
+ "rstest",
  "serde-saphyr",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
+name = "ob-diff"
+version = "2.0.0"
+dependencies = [
+ "pretty_assertions",
+ "regex",
  "serde_json",
  "thiserror 2.0.21",
 ]
 
 [[package]]
-name = "ob-diff"
-version = "0.0.0"
-dependencies = [
- "pretty_assertions",
- "regex",
- "serde_json",
-]
-
-[[package]]
 name = "ob-fs"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "pretty_assertions",
+ "rstest",
  "serde",
  "serde_json",
  "tempfile",
@@ -2080,9 +2104,11 @@ dependencies = [
 
 [[package]]
 name = "ob-gh"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "jiff",
+ "ob-fs",
+ "ob-prlist",
  "pretty_assertions",
  "regex",
  "reqwest",
@@ -2097,9 +2123,10 @@ dependencies = [
 
 [[package]]
 name = "ob-git"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "gix",
+ "ob-spawn",
  "pretty_assertions",
  "rstest",
  "tempfile",
@@ -2107,9 +2134,10 @@ dependencies = [
 
 [[package]]
 name = "ob-guard"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "ob-config",
+ "ob-fs",
  "ob-proto",
  "ob-shellview",
  "ob-testkit",
@@ -2122,11 +2150,14 @@ dependencies = [
 
 [[package]]
 name = "ob-history"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
  "clap",
+ "indexmap",
+ "num-traits",
+ "ob-fs",
  "predicates",
  "pretty_assertions",
  "rstest",
@@ -2134,13 +2165,15 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "ob-history-native"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "ob-config",
+ "ob-fs",
  "ob-history",
  "pretty_assertions",
  "rstest",
@@ -2151,7 +2184,7 @@ dependencies = [
 
 [[package]]
 name = "ob-hook"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "assert_cmd",
  "ob-checkq",
@@ -2160,6 +2193,7 @@ dependencies = [
  "ob-guard",
  "ob-proc",
  "ob-proto",
+ "ob-request",
  "ob-shellview",
  "ob-turn",
  "obd-client",
@@ -2174,7 +2208,7 @@ dependencies = [
 
 [[package]]
 name = "ob-ids"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "ob-testkit",
  "thiserror 2.0.21",
@@ -2182,8 +2216,9 @@ dependencies = [
 
 [[package]]
 name = "ob-job"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
+ "ob-fs",
  "ob-meter",
  "ob-proto",
  "pretty_assertions",
@@ -2193,14 +2228,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-life"
+version = "2.0.0"
+dependencies = [
+ "ob-apps",
+ "ob-checkq",
+ "ob-cli",
+ "ob-fs",
+ "ob-gh",
+ "ob-git",
+ "ob-mux",
+ "ob-proto",
+ "ob-pty",
+ "ob-shellview",
+ "ob-spawn",
+ "ob-stacks",
+ "ob-watch",
+ "ob-ws",
+ "pretty_assertions",
+ "regex",
+ "rstest",
+ "rustix",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
 name = "ob-mcp"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "assert_cmd",
  "getrandom 0.4.4",
  "ob-cli",
  "ob-history-native",
  "ob-testkit",
+ "ob-units",
  "pretty_assertions",
  "regress",
  "rstest",
@@ -2211,7 +2275,7 @@ dependencies = [
 
 [[package]]
 name = "ob-meter"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "pretty_assertions",
  "rstest",
@@ -2220,8 +2284,11 @@ dependencies = [
 
 [[package]]
 name = "ob-mux"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
+ "ob-fs",
+ "ob-shellview",
+ "ob-spawn",
  "pretty_assertions",
  "rstest",
  "serde",
@@ -2230,8 +2297,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-prlist"
+version = "2.0.0"
+dependencies = [
+ "pretty_assertions",
+ "regex",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "ob-proc"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "pretty_assertions",
  "serde",
@@ -2242,7 +2319,7 @@ dependencies = [
 
 [[package]]
 name = "ob-proto"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "ob-testkit",
  "pretty_assertions",
@@ -2254,8 +2331,9 @@ dependencies = [
 
 [[package]]
 name = "ob-pty"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
+ "ob-fs",
  "portable-pty",
  "pretty_assertions",
  "rstest",
@@ -2267,8 +2345,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-request"
+version = "2.0.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "ob-fs",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ob-shellview"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "pretty_assertions",
  "regress",
@@ -2280,7 +2372,7 @@ dependencies = [
 
 [[package]]
 name = "ob-smoke"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -2299,8 +2391,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-spawn"
+version = "2.0.0"
+dependencies = [
+ "pretty_assertions",
+ "rstest",
+]
+
+[[package]]
+name = "ob-stacks"
+version = "2.0.0"
+dependencies = [
+ "ob-proto",
+ "ob-spawn",
+ "pretty_assertions",
+ "regex",
+ "rstest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "ob-sweep"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "ob-gh",
  "ob-proto",
@@ -2314,7 +2429,7 @@ dependencies = [
 
 [[package]]
 name = "ob-testkit"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "pretty_assertions",
  "serde_json",
@@ -2324,8 +2439,10 @@ dependencies = [
 
 [[package]]
 name = "ob-turn"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
+ "ob-fs",
+ "ob-units",
  "pretty_assertions",
  "serde_json",
  "sha1",
@@ -2334,7 +2451,7 @@ dependencies = [
 
 [[package]]
 name = "ob-units"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "ob-testkit",
  "rstest",
@@ -2343,7 +2460,7 @@ dependencies = [
 
 [[package]]
 name = "ob-view"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "ob-proto",
  "ob-testkit",
@@ -2354,7 +2471,7 @@ dependencies = [
 
 [[package]]
 name = "ob-watch"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "ob-gh",
  "ob-proto",
@@ -2369,20 +2486,47 @@ dependencies = [
 
 [[package]]
 name = "ob-work"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
+ "ob-apps",
  "ob-cli",
  "ob-config",
+ "ob-fs",
+ "ob-gh",
+ "ob-mux",
+ "ob-proc",
+ "ob-spawn",
+ "ob-watch",
  "pretty_assertions",
+ "regex",
+ "regress",
  "rstest",
+ "serde",
  "serde_json",
  "tempfile",
+ "tokio",
  "toml",
 ]
 
 [[package]]
+name = "ob-ws"
+version = "2.0.0"
+dependencies = [
+ "ob-config",
+ "ob-gh",
+ "ob-mux",
+ "ob-proto",
+ "ob-shellview",
+ "pretty_assertions",
+ "rstest",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "obd"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -2392,6 +2536,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "num-traits",
  "ob-config",
  "ob-fs",
  "ob-gh",
@@ -2399,11 +2544,15 @@ dependencies = [
  "ob-job",
  "ob-meter",
  "ob-mux",
+ "ob-prlist",
  "ob-proc",
  "ob-proto",
  "ob-pty",
+ "ob-spawn",
+ "ob-stacks",
  "ob-sweep",
  "ob-watch",
+ "ob-ws",
  "pretty_assertions",
  "regex",
  "rstest",
@@ -2422,7 +2571,7 @@ dependencies = [
 
 [[package]]
 name = "obd-client"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "obd",
  "percent-encoding",
@@ -2430,6 +2579,20 @@ dependencies = [
  "rstest",
  "rustix",
  "tempfile",
+]
+
+[[package]]
+name = "obd-cmd"
+version = "2.0.0"
+dependencies = [
+ "ob-cli",
+ "ob-proc",
+ "ob-work",
+ "obd",
+ "pretty_assertions",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -3866,7 +4029,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "0.0.0"
+version = "2.0.0"
 dependencies = [
  "pretty_assertions",
  "proc-macro2",

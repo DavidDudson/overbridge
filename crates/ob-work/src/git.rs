@@ -12,7 +12,7 @@ use ob_cli::Git as _;
 const LIMIT: Duration = Duration::from_secs(10);
 
 /// What `ahead` reads from a worktree.
-pub trait AheadGit {
+pub(crate) trait AheadGit {
     /// The branch HEAD is on, else `detached@<short sha>`.
     fn head(&self, wt: &Path) -> String;
     /// Whether `git status --porcelain` lists anything.
@@ -23,7 +23,7 @@ pub trait AheadGit {
 
 /// The `git` binary, time-limited; HEAD through `ob-cli`'s in-process read.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct GitProc;
+pub(crate) struct GitProc;
 
 impl AheadGit for GitProc {
     fn head(&self, wt: &Path) -> String {
@@ -40,7 +40,7 @@ impl AheadGit for GitProc {
 }
 
 /// `git -C <dir> <args>`: trimmed stdout when it exits 0 inside the limit, else None.
-fn run(dir: &Path, args: &[&str]) -> Option<String> {
+pub(crate) fn run(dir: &Path, args: &[&str]) -> Option<String> {
     let mut child = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -72,4 +72,64 @@ fn run(dir: &Path, args: &[&str]) -> Option<String> {
     let status = child.wait().ok()?;
 
     (status.success() && read).then(|| String::from_utf8_lossy(&buf).trim().to_owned())
+}
+
+/// What one `git` call said: its exit, and its stdout and stderr, each trimmed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Out {
+    pub ok: bool,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+/// How long a call that may reach the network (`fetch`) runs before it is killed and read as failed.
+const WIDE_LIMIT: Duration = Duration::from_secs(120);
+
+/// A reader thread for one pipe: its text, trimmed.
+fn drain<Output: Read + Send + 'static>(pipe: Option<Output>) -> std::thread::JoinHandle<String> {
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+
+        if let Some(mut pred) = pipe {
+            drop(pred.read_to_end(&mut buf));
+        }
+
+        String::from_utf8_lossy(&buf).trim().to_owned()
+    })
+}
+
+/// `git -C <dir> <args>` with both streams kept; a call past the limit, or that cannot start, is a failure.
+pub(crate) fn run_out(dir: &Path, args: &[&str]) -> Out {
+    let failed = |stderr: String| Out {
+        ok: false,
+        stdout: String::new(),
+        stderr,
+    };
+    let Ok(mut child) = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    else {
+        return failed("git could not start".to_owned());
+    };
+    let stdout = drain(child.stdout.take());
+    let stderr = drain(child.stderr.take());
+    let status = ob_spawn::wait_within(&mut child, WIDE_LIMIT);
+    let (stdout, stderr) = (
+        stdout.join().unwrap_or_default(),
+        stderr.join().unwrap_or_default(),
+    );
+
+    status.map_or_else(
+        || failed(format!("git timed out after {}s", WIDE_LIMIT.as_secs())),
+        |text| Out {
+            ok: text.success(),
+            stdout,
+            stderr,
+        },
+    )
 }

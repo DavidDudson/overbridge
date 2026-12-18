@@ -1,4 +1,6 @@
-//! The CPU priority pass: renice each workspace's processes to its class and, on macOS, move them in or out of Darwin
+//! The CPU priority pass: renice each workspace's processes to its class.
+//!
+//! On macOS it also moves them in or out of Darwin
 //! background. Ports `src/cpu-priority.ts` (`planPriority`, `protectedPids`, `workspaceOf`), the class targets of
 //! `src/check-priority.ts` and `applyPriority` of `src/cpu-priority-run.ts`; the real effects are in `priority_run`.
 
@@ -25,28 +27,28 @@ const NICE_STEP: i32 = 4;
 
 /// A check queue class from the root `priority-classes`, highest first.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PriorityClass {
+pub struct Class {
     pub name: String,
     pub default: bool,
     pub nice: Option<i32>,
     pub background: bool,
 }
 
-impl PriorityClass {
+impl Class {
     /// The classes of the root config's `checkClasses` array; an entry with no name is left out.
     #[must_use]
     pub fn from_config(classes: &Value) -> Vec<Self> {
-        classes.as_array().map_or_else(Vec::new, |a| {
-            a.iter()
-                .filter_map(|c| {
+        classes.as_array().map_or_else(Vec::new, |left| {
+            left.iter()
+                .filter_map(|item| {
                     Some(Self {
-                        name: c.get("name")?.as_str()?.to_owned(),
-                        default: c.get("default").and_then(Value::as_bool) == Some(true),
-                        nice: c
+                        name: item.get("name")?.as_str()?.to_owned(),
+                        default: item.get("default").and_then(Value::as_bool) == Some(true),
+                        nice: item
                             .get("nice")
                             .and_then(Value::as_i64)
-                            .and_then(|n| i32::try_from(n).ok()),
-                        background: c.get("background").and_then(Value::as_bool) == Some(true),
+                            .and_then(|count| i32::try_from(count).ok()),
+                        background: item.get("background").and_then(Value::as_bool) == Some(true),
                     })
                 })
                 .collect()
@@ -71,35 +73,38 @@ pub fn default_nice(rank: usize) -> i32 {
 
 /// Every class's target, highest first.
 #[must_use]
-pub fn class_targets(classes: &[PriorityClass]) -> Vec<ClassTarget> {
+pub fn class_targets(classes: &[Class]) -> Vec<ClassTarget> {
     classes
         .iter()
         .enumerate()
-        .map(|(rank, c)| ClassTarget {
-            name: c.name.clone(),
-            nice: c.nice.unwrap_or_else(|| default_nice(rank)),
-            background: c.background,
+        .map(|(rank, item)| ClassTarget {
+            name: item.name.clone(),
+            nice: item.nice.unwrap_or_else(|| default_nice(rank)),
+            background: item.background,
         })
         .collect()
 }
 
-fn default_class_name(classes: &[PriorityClass]) -> &str {
+fn default_class_name(classes: &[Class]) -> &str {
     classes
         .iter()
-        .find(|c| c.default)
+        .find(|item| item.default)
         .or_else(|| classes.first())
-        .map_or("", |c| c.name.as_str())
+        .map_or("", |item| item.name.as_str())
 }
 
 /// The target of class `name`; an unknown name gets the default class's.
 #[must_use]
-pub fn class_target(classes: &[PriorityClass], name: &str) -> ClassTarget {
+pub fn class_target(classes: &[Class], name: &str) -> ClassTarget {
     let rank = classes
         .iter()
-        .position(|c| c.name == name)
+        .position(|item| item.name == name)
         .unwrap_or_else(|| {
             let default = default_class_name(classes);
-            classes.iter().position(|c| c.name == default).unwrap_or(0)
+            classes
+                .iter()
+                .position(|item| item.name == default)
+                .unwrap_or(0)
         });
     class_targets(classes)
         .into_iter()
@@ -114,7 +119,7 @@ pub fn class_target(classes: &[PriorityClass], name: &str) -> ClassTarget {
 /// What one pass found and set for a workspace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct WorkspacePriority {
+pub struct Workspace {
     #[serde(rename = "class")]
     pub class_name: String,
     pub nice: i32,
@@ -129,21 +134,21 @@ pub struct WorkspacePriority {
 
 /// `<meta>/cpu-priority.json`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PriorityReport {
+pub struct Report {
     pub at: u64,
-    pub workspaces: BTreeMap<String, WorkspacePriority>,
+    pub workspaces: BTreeMap<String, Workspace>,
 }
 
 /// What to renice and move in or out of Darwin background, and the report to keep.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PriorityPlan {
+pub struct Plan {
     pub renice: Vec<(i32, Vec<u32>)>,
     pub to_background: Vec<u32>,
     pub to_foreground: Vec<u32>,
-    pub report: PriorityReport,
+    pub report: Report,
 }
 
-/// What `plan_priority` reads.
+/// What `plan` reads.
 #[derive(Debug, Clone, Copy)]
 pub struct PlanInput<'a> {
     pub procs: &'a [EnvProc],
@@ -153,13 +158,13 @@ pub struct PlanInput<'a> {
     pub targets: &'a [(String, ClassTarget)],
     /// Every class's nice, to tell a nice this code set from one the user chose.
     pub class_nices: &'a [i32],
-    pub previous: &'a BTreeMap<String, WorkspacePriority>,
+    pub previous: &'a BTreeMap<String, Workspace>,
     pub policy: BackgroundPolicy,
     pub now: u64,
 }
 
 fn by_pid_of(procs: &[EnvProc]) -> HashMap<u32, &EnvProc> {
-    procs.iter().map(|p| (p.pid, p)).collect()
+    procs.iter().map(|item| (item.pid, item)).collect()
 }
 
 /// The multiplexers, everything above them, and `extra_protected` with its ancestors.
@@ -168,48 +173,51 @@ pub fn protected_pids(procs: &[EnvProc], extra_protected: &[u32]) -> HashSet<u32
     let by_pid = by_pid_of(procs);
     let starts = procs
         .iter()
-        .filter(|p| p.comm == "tmux")
-        .map(|p| p.pid)
+        .filter(|item| item.comm == "tmux")
+        .map(|item| item.pid)
         .chain(extra_protected.iter().copied());
     let mut out = HashSet::new();
     for pid in starts {
         let mut cur = by_pid.get(&pid).copied();
         out.insert(pid);
-        while let Some(p) = cur {
-            if out.contains(&p.ppid) || !by_pid.contains_key(&p.ppid) {
+        while let Some(item) = cur {
+            if out.contains(&item.ppid) || !by_pid.contains_key(&item.ppid) {
                 break;
             }
-            out.insert(p.ppid);
-            cur = by_pid.get(&p.ppid).copied();
+            out.insert(item.ppid);
+            cur = by_pid.get(&item.ppid).copied();
         }
     }
     out
 }
 
 /// What `owner` walks over.
-struct Walker<'a, S> {
+struct Walker<'a, State> {
     by_pid: HashMap<u32, &'a EnvProc>,
-    protected: &'a HashSet<u32, S>,
+    protected: &'a HashSet<u32, State>,
     memo: HashMap<u32, Option<String>>,
 }
 
-impl<S: std::hash::BuildHasher> Walker<'_, S> {
+impl<State: std::hash::BuildHasher> Walker<'_, State> {
     fn owner(&mut self, pid: u32, seen: &mut Vec<u32>) -> Option<String> {
         if let Some(found) = self.memo.get(&pid) {
             return found.clone();
         }
-        let p = *self.by_pid.get(&pid)?;
+        let item = *self.by_pid.get(&pid)?;
         if self.protected.contains(&pid) || seen.contains(&pid) {
             return None;
         }
-        let parent_env = self.by_pid.get(&p.ppid).and_then(|q| q.env.as_ref());
-        let sets_own_env = p.env.is_some() && p.env.as_ref() != parent_env;
+        let parent_env = self
+            .by_pid
+            .get(&item.ppid)
+            .and_then(|entry| entry.env.as_ref());
+        let sets_own_env = item.env.is_some() && item.env.as_ref() != parent_env;
         // an empty value (an orchestration tab) is set on purpose and means no workspace
         let found = if sets_own_env {
-            p.env.clone().filter(|e| !e.is_empty())
+            item.env.clone().filter(|err| !err.is_empty())
         } else {
             seen.push(pid);
-            let up = self.owner(p.ppid, seen);
+            let up = self.owner(item.ppid, seen);
             seen.pop();
             up
         };
@@ -221,9 +229,9 @@ impl<S: std::hash::BuildHasher> Walker<'_, S> {
 /// Each process's workspace: the nearest ancestor-or-self that set `OVERBRIDGE_NAME` (a value that differs from its
 /// parent's, not one it inherited), stopping at a protected process.
 #[must_use]
-pub fn workspace_of<S: std::hash::BuildHasher>(
+pub fn workspace_of<State: std::hash::BuildHasher>(
     procs: &[EnvProc],
-    protected: &HashSet<u32, S>,
+    protected: &HashSet<u32, State>,
 ) -> HashMap<u32, String> {
     let mut walker = Walker {
         by_pid: by_pid_of(procs),
@@ -232,7 +240,11 @@ pub fn workspace_of<S: std::hash::BuildHasher>(
     };
     procs
         .iter()
-        .filter_map(|p| walker.owner(p.pid, &mut Vec::new()).map(|ws| (p.pid, ws)))
+        .filter_map(|item| {
+            walker
+                .owner(item.pid, &mut Vec::new())
+                .map(|ws| (item.pid, ws))
+        })
         .collect()
 }
 
@@ -243,7 +255,7 @@ struct Walk<'a> {
     to_renice: Vec<u32>,
     to_background: Vec<u32>,
     to_foreground: Vec<u32>,
-    entry: WorkspacePriority,
+    entry: Workspace,
 }
 
 fn walk<'a>(
@@ -256,27 +268,27 @@ fn walk<'a>(
     let procs: Vec<&EnvProc> = input
         .procs
         .iter()
-        .filter(|p| owners.get(&p.pid).is_some_and(|o| o == ws))
+        .filter(|item| owners.get(&item.pid).is_some_and(|other| other == ws))
         .collect();
-    let pids: HashSet<u32> = procs.iter().map(|p| p.pid).collect();
+    let pids: HashSet<u32> = procs.iter().map(|item| item.pid).collect();
     let to_renice = procs
         .iter()
-        .filter(|p| p.nice < target.nice)
-        .map(|p| p.pid)
+        .filter(|item| item.nice < target.nice)
+        .map(|item| item.pid)
         .collect();
     let stuck = procs
         .iter()
-        .filter(|p| p.nice > target.nice && input.class_nices.contains(&p.nice))
+        .filter(|item| item.nice > target.nice && input.class_nices.contains(&item.nice))
         .count();
     let before: &[u32] = input
         .previous
         .get(ws)
-        .map_or(&[], |w| w.background_pids.as_slice());
+        .map_or(&[], |elem| elem.background_pids.as_slice());
     let background = darwin && target.background;
     let to_background = if background {
         procs
             .iter()
-            .map(|p| p.pid)
+            .map(|item| item.pid)
             .filter(|pid| !before.contains(pid))
             .collect()
     } else {
@@ -286,13 +298,13 @@ fn walk<'a>(
         before
             .iter()
             .copied()
-            .filter(|p| pids.contains(p))
+            .filter(|item| pids.contains(item))
             .collect()
     } else {
         Vec::new()
     };
     let background_pids: Vec<u32> = if background {
-        procs.iter().map(|p| p.pid).collect()
+        procs.iter().map(|item| item.pid).collect()
     } else {
         Vec::new()
     };
@@ -302,7 +314,7 @@ fn walk<'a>(
         to_renice,
         to_background,
         to_foreground,
-        entry: WorkspacePriority {
+        entry: Workspace {
             class_name: target.name.clone(),
             nice: target.nice,
             background,
@@ -315,7 +327,7 @@ fn walk<'a>(
 
 /// What to renice and move in or out of Darwin background, and the report to keep.
 #[must_use]
-pub fn plan_priority(input: &PlanInput<'_>) -> PriorityPlan {
+pub fn plan(input: &PlanInput<'_>) -> Plan {
     let owners = workspace_of(
         input.procs,
         &protected_pids(input.procs, input.extra_protected),
@@ -332,12 +344,12 @@ pub fn plan_priority(input: &PlanInput<'_>) -> PriorityPlan {
         input
             .previous
             .iter()
-            .filter(|(ws, _)| !input.targets.iter().any(|(t, _)| t == *ws))
-            .flat_map(|(ws, w)| {
-                w.background_pids
+            .filter(|(ws, _)| !input.targets.iter().any(|(time, _)| time == *ws))
+            .flat_map(|(ws, item)| {
+                item.background_pids
                     .iter()
                     .copied()
-                    .filter(|pid| owners.get(pid).is_some_and(|o| o == ws))
+                    .filter(|pid| owners.get(pid).is_some_and(|other| other == ws))
                     .collect::<Vec<_>>()
             })
             .collect()
@@ -347,95 +359,95 @@ pub fn plan_priority(input: &PlanInput<'_>) -> PriorityPlan {
 
     let mut nices: Vec<i32> = per_ws
         .iter()
-        .filter(|w| !w.to_renice.is_empty())
-        .map(|w| w.nice)
+        .filter(|item| !item.to_renice.is_empty())
+        .map(|item| item.nice)
         .collect();
     nices.sort_unstable();
     nices.dedup();
 
-    PriorityPlan {
+    Plan {
         renice: nices
             .into_iter()
             .map(|nice| {
                 let pids = per_ws
                     .iter()
-                    .filter(|w| w.nice == nice)
-                    .flat_map(|w| w.to_renice.iter().copied())
+                    .filter(|item| item.nice == nice)
+                    .flat_map(|item| item.to_renice.iter().copied())
                     .collect();
                 (nice, pids)
             })
             .collect(),
         to_background: per_ws
             .iter()
-            .flat_map(|w| w.to_background.iter().copied())
+            .flat_map(|item| item.to_background.iter().copied())
             .collect(),
         to_foreground: per_ws
             .iter()
-            .flat_map(|w| w.to_foreground.iter().copied())
+            .flat_map(|item| item.to_foreground.iter().copied())
             .chain(orphaned)
             .collect(),
-        report: PriorityReport {
+        report: Report {
             at: input.now,
             workspaces: per_ws
                 .into_iter()
-                .map(|w| (w.ws.to_owned(), w.entry))
+                .map(|item| (item.ws.to_owned(), item.entry))
                 .collect(),
         },
     }
 }
 
 /// What a pass reads from the config and the clock.
-pub trait PriorityConfig {
+pub trait Config {
     /// The root `config.yml`'s `cpu-priority`: false stops every pass.
     fn enabled(&self) -> bool;
     /// Each live workspace's class name, as its top cache last recorded it; a workspace with none yet is left out.
     fn classes(&self) -> Vec<(String, String)>;
-    fn priority_classes(&self) -> Vec<PriorityClass>;
+    fn priority_classes(&self) -> Vec<Class>;
     fn policy(&self) -> BackgroundPolicy;
     fn now(&self) -> u64;
 }
 
 /// What a pass reads about the processes and the last report.
-pub trait PriorityProcs {
+pub trait Procs {
     /// `None` when the process list cannot be read: the pass then changes nothing.
     fn procs(&self) -> Option<Vec<EnvProc>>;
     /// Processes to leave alone besides the multiplexers: the server.
     fn extra_protected(&self) -> Vec<u32>;
-    fn previous(&self) -> PriorityReport;
+    fn previous(&self) -> Report;
 }
 
 /// What a pass changes.
-pub trait PriorityEffects {
+pub trait Effects {
     /// Renice every thread of `pids` to `nice`.
     fn renice(&mut self, nice: i32, pids: &[u32]);
     /// `taskpolicy -b -p pid` (`true`) or `taskpolicy -B -p pid` (`false`).
     fn background(&mut self, pid: u32, on: bool);
-    fn write(&mut self, report: &PriorityReport);
+    fn write(&mut self, report: &Report);
 }
 
 /// The effects of a pass, so a test can fake them: anything that has the three parts.
-pub trait ApplyDeps: PriorityConfig + PriorityProcs + PriorityEffects {}
+pub trait ApplyDeps: Config + Procs + Effects {}
 
-impl<T: PriorityConfig + PriorityProcs + PriorityEffects> ApplyDeps for T {}
+impl<Item: Config + Procs + Effects> ApplyDeps for Item {}
 
 /// Take every process an earlier pass put in Darwin background back out, and forget them. Only a recorded pid that is
 /// still a workspace's process is touched, since a stale report can name a pid the OS has given to something else.
-fn release(deps: &mut dyn ApplyDeps) -> Option<PriorityReport> {
+fn release(deps: &mut dyn ApplyDeps) -> Option<Report> {
     let procs = deps.procs()?;
     if deps.policy() == BackgroundPolicy::Darwin {
         let owners = workspace_of(&procs, &protected_pids(&procs, &deps.extra_protected()));
         let previous = deps.previous();
-        for (ws, w) in &previous.workspaces {
-            for pid in w
+        for (ws, item) in &previous.workspaces {
+            for pid in item
                 .background_pids
                 .iter()
-                .filter(|pid| owners.get(pid).is_some_and(|o| o == ws))
+                .filter(|pid| owners.get(pid).is_some_and(|entry| entry == ws))
             {
                 deps.background(*pid, false);
             }
         }
     }
-    let report = PriorityReport {
+    let report = Report {
         at: deps.now(),
         workspaces: BTreeMap::new(),
     };
@@ -445,7 +457,7 @@ fn release(deps: &mut dyn ApplyDeps) -> Option<PriorityReport> {
 
 /// One pass: renice and move each workspace's processes to its class, and record what was done. `None` when the
 /// process list could not be read, so the last report (and its background pids) stays.
-pub fn apply_priority(deps: &mut dyn ApplyDeps) -> Option<PriorityReport> {
+pub fn apply(deps: &mut dyn ApplyDeps) -> Option<Report> {
     if !deps.enabled() {
         return release(deps);
     }
@@ -456,10 +468,13 @@ pub fn apply_priority(deps: &mut dyn ApplyDeps) -> Option<PriorityReport> {
         .into_iter()
         .map(|(ws, name)| (ws, class_target(&classes, &name)))
         .collect();
-    let class_nices: Vec<i32> = class_targets(&classes).iter().map(|t| t.nice).collect();
+    let class_nices: Vec<i32> = class_targets(&classes)
+        .iter()
+        .map(|time| time.nice)
+        .collect();
     let extra = deps.extra_protected();
     let previous = deps.previous();
-    let plan = plan_priority(&PlanInput {
+    let plan = plan(&PlanInput {
         procs: &procs,
         extra_protected: &extra,
         targets: &targets,

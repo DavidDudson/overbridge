@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use ob_mux::{Mux, MuxResult, SystemExec, TabFocus, TabLayout, TabSpec, TmuxMux, TmuxOptions};
+use ob_mux::{Mux, MuxResult, TabFocus, TabLayout, TabSpec, exec, tmux};
 
 use crate::usage_pass::live_session;
 
@@ -13,20 +13,22 @@ pub const TAB_RETRY_MS: [u64; 2] = [250, 500];
 /// The tmux backend for the live session under `meta`; none when no session is recorded. The daemon runs outside
 /// the session's panes, so `in_session` is true: it reaches the session by name.
 #[must_use]
-pub fn session_mux(meta: &Path) -> Option<TmuxMux<SystemExec>> {
+pub fn session_mux(meta: &Path) -> Option<tmux::Client<exec::System>> {
     let session = live_session(meta)?;
 
-    Some(TmuxMux::new(
-        SystemExec::default(),
-        TmuxOptions {
+    Some(tmux::Client::new(
+        exec::System::default(),
+        tmux::Options {
             session,
             in_session: true,
-            ..TmuxOptions::default()
+            ..tmux::Options::default()
         },
     ))
 }
 
-/// Open `spec` as a tab of the session. A failed open is retried after each pause; a tab that appeared despite the
+/// Open `spec` as a tab of the session.
+///
+/// A failed open is retried after each pause; a tab that appeared despite the
 /// failure counts as opened, so a retry never doubles it. Outside a session there is nothing to add to.
 pub fn open_tab_with_retry(
     mux: &(impl Mux + TabLayout),
@@ -60,40 +62,40 @@ pub fn open_tab_with_retry(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ob_mux::{Exec, ExecResult, PaneSpec};
+    use ob_mux::{Exec, PaneSpec};
     use pretty_assertions::assert_eq;
     use std::cell::RefCell;
     use std::collections::VecDeque;
 
     struct Scripted {
         calls: RefCell<Vec<String>>,
-        answers: RefCell<VecDeque<ExecResult>>,
+        answers: RefCell<VecDeque<exec::Outcome>>,
     }
 
     impl Exec for &Scripted {
-        fn run(&self, cmd: &[String]) -> ExecResult {
+        fn run(&self, cmd: &[String]) -> exec::Outcome {
             self.calls.borrow_mut().push(cmd.join(" "));
             self.answers
                 .borrow_mut()
                 .pop_front()
-                .unwrap_or_else(|| ExecResult::success(""))
+                .unwrap_or_else(|| exec::Outcome::success(""))
         }
     }
 
-    fn scripted(answers: Vec<ExecResult>) -> Scripted {
+    fn scripted(answers: Vec<exec::Outcome>) -> Scripted {
         Scripted {
             calls: RefCell::default(),
             answers: RefCell::new(answers.into()),
         }
     }
 
-    fn mux(exec: &Scripted, in_session: bool) -> TmuxMux<&Scripted> {
-        TmuxMux::new(
+    fn mux(exec: &Scripted, in_session: bool) -> tmux::Client<&Scripted> {
+        tmux::Client::new(
             exec,
-            TmuxOptions {
+            tmux::Options {
                 session: "ob".to_owned(),
                 in_session,
-                ..TmuxOptions::default()
+                ..tmux::Options::default()
             },
         )
     }
@@ -131,8 +133,8 @@ mod tests {
     #[test]
     fn a_tab_that_appeared_despite_the_failure_is_not_opened_twice() {
         let exec = scripted(vec![
-            ExecResult::failure("busy"),
-            ExecResult::success("@1|||w|||1\n"),
+            exec::Outcome::failure("busy"),
+            exec::Outcome::success("@1|||w|||1\n"),
         ]);
         let log = RefCell::new(Vec::new());
         let result = open_tab_with_retry(&mux(&exec, true), &spec(), TabFocus::Background, &|ms| {
@@ -147,11 +149,11 @@ mod tests {
     #[test]
     fn a_failed_open_is_retried_then_reported() {
         let exec = scripted(vec![
-            ExecResult::failure("busy"),
-            ExecResult::success(""),
-            ExecResult::failure("busy"),
-            ExecResult::success(""),
-            ExecResult::failure("still busy"),
+            exec::Outcome::failure("busy"),
+            exec::Outcome::success(""),
+            exec::Outcome::failure("busy"),
+            exec::Outcome::success(""),
+            exec::Outcome::failure("still busy"),
         ]);
         let log = RefCell::new(Vec::new());
         let result = open_tab_with_retry(&mux(&exec, true), &spec(), TabFocus::Background, &|ms| {

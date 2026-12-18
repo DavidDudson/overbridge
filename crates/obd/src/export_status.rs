@@ -1,10 +1,11 @@
-//! `<meta>/export/status.json`: when the live stats export was last written and how, byte-compatible with the TS writer
+//! `<meta>/export/status.json`: when the live stats export was last written and how.
+//!
+//! Byte-compatible with the TS writer
 //! (`src/export-status.ts`), so either side reads what the other wrote. The literals in the tests are what `JSON.stringify` of
 //! that module's `statusAfterSuccess` and `statusAfterFailure` printed.
 
 use std::fs;
-use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -16,7 +17,8 @@ use crate::export::Mode;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    pub v: u8,
+    #[serde(rename = "v")]
+    pub value: u8,
     /// The export file this status describes.
     pub path: String,
     pub mode: Mode,
@@ -74,18 +76,18 @@ pub fn export_path(meta: &Path) -> PathBuf {
 
 /// The status after an export of `lines` lines that started at `started_at`.
 #[must_use]
-pub fn after_success(previous: Option<&Status>, o: &Success<'_>) -> Status {
+pub fn after_success(previous: Option<&Status>, item: &Success<'_>) -> Status {
     Status {
-        v: 1,
-        path: o.path.to_owned(),
-        exported_at: o.started_at,
-        mode: o.mode,
-        lines: o.lines,
-        duration_ms: o.duration_ms,
-        online_at: if o.mode == Mode::Online {
-            o.started_at
+        value: 1,
+        path: item.path.to_owned(),
+        exported_at: item.started_at,
+        mode: item.mode,
+        lines: item.lines,
+        duration_ms: item.duration_ms,
+        online_at: if item.mode == Mode::Online {
+            item.started_at
         } else {
-            previous.map_or(0, |p| p.online_at)
+            previous.map_or(0, |entry| entry.online_at)
         },
         error: None,
         failed_at: None,
@@ -94,12 +96,12 @@ pub fn after_success(previous: Option<&Status>, o: &Success<'_>) -> Status {
 
 /// The status after a failed attempt: what is on disk is unchanged, so the last success stays.
 #[must_use]
-pub fn after_failure(previous: Option<&Status>, o: &Failure<'_>) -> Status {
+pub fn after_failure(previous: Option<&Status>, item: &Failure<'_>) -> Status {
     let base = previous.cloned().unwrap_or_else(|| Status {
-        v: 1,
-        path: o.path.to_owned(),
+        value: 1,
+        path: item.path.to_owned(),
         exported_at: 0,
-        mode: o.mode,
+        mode: item.mode,
         lines: 0,
         duration_ms: 0,
         online_at: 0,
@@ -107,8 +109,8 @@ pub fn after_failure(previous: Option<&Status>, o: &Failure<'_>) -> Status {
         failed_at: None,
     });
     Status {
-        error: Some(o.error.to_owned()),
-        failed_at: Some(o.at),
+        error: Some(item.error.to_owned()),
+        failed_at: Some(item.at),
         ..base
     }
 }
@@ -128,7 +130,7 @@ pub fn read_status(file: &Path) -> Option<Status> {
     };
     let number = |key: &str| obj.get(key).and_then(Value::as_u64).unwrap_or(0);
     Some(Status {
-        v: 1,
+        value: 1,
         path: obj.get("path")?.as_str()?.to_owned(),
         exported_at: number("exportedAt"),
         mode,
@@ -141,6 +143,10 @@ pub fn read_status(file: &Path) -> Option<Status> {
 }
 
 /// Write by rename, so a reader never sees half a file; 0600 like the export.
+///
+/// # Errors
+///
+/// Returns `Err` when the directory cannot be created, the status cannot be serialised or the file cannot be written.
 pub fn write_status(file: &Path, status: &Status) -> std::io::Result<()> {
     if let Some(dir) = file.parent() {
         fs::DirBuilder::new()
@@ -148,16 +154,8 @@ pub fn write_status(file: &Path, status: &Status) -> std::io::Result<()> {
             .mode(0o700)
             .create(dir)?;
     }
-    let tmp = file.with_extension(format!("json.{}.tmp", std::process::id()));
-    let mut out = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&tmp)?;
-    out.write_all(serde_json::to_string(status)?.as_bytes())?;
-    drop(out);
-    fs::rename(&tmp, file)
+    ob_fs::write_atomic_mode(file, serde_json::to_string(status)?.as_bytes(), 0o600)
+        .map_err(Into::into)
 }
 
 #[cfg(test)]
@@ -171,7 +169,7 @@ mod tests {
 
     fn ok() -> Status {
         Status {
-            v: 1,
+            value: 1,
             path: "/m/export/overbridge-stats.jsonl".to_owned(),
             exported_at: 1_760_000_000_000,
             mode: Mode::Online,
@@ -204,7 +202,7 @@ mod tests {
     #[case::failed(FAILED, Some(Status { error: Some("boom".to_owned()), failed_at: Some(1_760_000_060_000), ..ok() }))]
     #[case::missing_numbers(
         r#"{"v":1,"path":"/p","mode":"offline"}"#,
-        Some(Status { v: 1, path: "/p".to_owned(), exported_at: 0, mode: Mode::Offline, lines: 0, duration_ms: 0, online_at: 0, error: None, failed_at: None })
+        Some(Status { value: 1, path: "/p".to_owned(), exported_at: 0, mode: Mode::Offline, lines: 0, duration_ms: 0, online_at: 0, error: None, failed_at: None })
     )]
     #[case::other_version(r#"{"v":2,"path":"/p","mode":"offline"}"#, None)]
     #[case::bad_mode(r#"{"v":1,"path":"/p","mode":"fast"}"#, None)]
@@ -264,7 +262,7 @@ mod tests {
 
     #[test]
     fn write_then_read_round_trips_with_private_modes() {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::PermissionsExt as _;
         let dir = tempfile::tempdir().unwrap();
         let file = status_file(dir.path());
 

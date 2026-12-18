@@ -7,7 +7,7 @@ import { clipAnsi, type ViewerInput } from "./diff-viewer";
 import { bold, COLORS, colorize, dim } from "./term";
 import { paintSegs, wordSegments } from "./word-diff";
 
-export type UiMode = "review" | "note";
+type UiMode = "review" | "note";
 
 export interface UiState {
   /** The proposal on screen: the id, or undefined when none is pending. */
@@ -25,7 +25,7 @@ export interface UiStep {
   action: UiAction;
 }
 
-export const FOOTER = "y approve  n deny  c change  e edit  j/k scroll  q close";
+const FOOTER = "y approve  n deny  c change  e edit  j/k scroll  q close";
 
 export const initialUi = (): UiState => ({ top: 0, mode: "review", input: "" });
 
@@ -70,6 +70,51 @@ export function stepNote(text: string, key: string): NoteResult {
   return { text: printable(key) ? text + key : text, step: NoteStep.Typing };
 }
 
+interface KeyActionTable {
+  readonly [key: string]: UiAction;
+}
+
+const KEY_ACTIONS: KeyActionTable = {
+  y: { kind: "approve" },
+  n: { kind: "deny" },
+  e: { kind: "edit" },
+  q: { kind: "quit" },
+  "ctrl-c": { kind: "quit" },
+  escape: { kind: "quit" },
+};
+
+interface ScrollKeyTable {
+  readonly [key: string]: (top: number, ctx: { body: number; height: number }) => number;
+}
+
+const SCROLL_KEYS: ScrollKeyTable = {
+  j: (top) => top + 1,
+  down: (top) => top + 1,
+  k: (top) => top - 1,
+  up: (top) => top - 1,
+  pgdn: (top, ctx) => top + ctx.height - 1,
+  pgup: (top, ctx) => top - ctx.height + 1,
+  halfdown: (top, ctx) => top + Math.floor(ctx.height / 2),
+  halfup: (top, ctx) => top - Math.floor(ctx.height / 2),
+  home: () => 0,
+  end: (_top, ctx) => ctx.body,
+};
+
+/** One key typed while the change note is open. */
+function stepNoteMode(state: UiState, key: string): UiStep {
+  const note = stepNote(state.input, key);
+
+  if (note.step === NoteStep.Cancel) {
+    return { state: { ...state, mode: "review", input: "" }, action: NONE };
+  }
+
+  if (note.step === NoteStep.Submit) {
+    return state.input.trim() ? { state: { ...state, mode: "review", input: "" }, action: { kind: "change", note: state.input.trim() } } : { state, action: NONE };
+  }
+
+  return { state: note.text === state.input ? state : { ...state, input: note.text }, action: NONE };
+}
+
 /** One input applied to the state: the new state and what to do about it. `body` is the diff's line count, `height` the rows it has. */
 export function stepUi(state: UiState, input: ViewerInput, ctx: { body: number; height: number }): UiStep {
   const scroll = (to: number): UiState => ({ ...state, top: Math.max(0, Math.min(to, ctx.body - ctx.height)) });
@@ -80,54 +125,17 @@ export function stepUi(state: UiState, input: ViewerInput, ctx: { body: number; 
 
   const key = input.key;
 
-  if (state.mode === "note") {
-    const note = stepNote(state.input, key);
+  if (state.mode === "note") return stepNoteMode(state, key);
 
-    if (note.step === NoteStep.Cancel) {
-      return { state: { ...state, mode: "review", input: "" }, action: NONE };
-    }
+  if (key === "c") return { state: { ...state, mode: "note", input: "" }, action: NONE };
 
-    if (note.step === NoteStep.Submit) {
-      return state.input.trim() ? { state: { ...state, mode: "review", input: "" }, action: { kind: "change", note: state.input.trim() } } : { state, action: NONE };
-    }
+  const action = Object.hasOwn(KEY_ACTIONS, key) ? KEY_ACTIONS[key] : undefined;
 
-    return { state: note.text === state.input ? state : { ...state, input: note.text }, action: NONE };
-  }
+  if (action) return { state, action };
 
-  switch (key) {
-    case "y":
-      return { state, action: { kind: "approve" } };
-    case "n":
-      return { state, action: { kind: "deny" } };
-    case "e":
-      return { state, action: { kind: "edit" } };
-    case "c":
-      return { state: { ...state, mode: "note", input: "" }, action: NONE };
-    case "q":
-    case "ctrl-c":
-    case "escape":
-      return { state, action: { kind: "quit" } };
-    case "j":
-    case "down":
-      return { state: scroll(state.top + 1), action: NONE };
-    case "k":
-    case "up":
-      return { state: scroll(state.top - 1), action: NONE };
-    case "pgdn":
-      return { state: scroll(state.top + ctx.height - 1), action: NONE };
-    case "pgup":
-      return { state: scroll(state.top - ctx.height + 1), action: NONE };
-    case "halfdown":
-      return { state: scroll(state.top + Math.floor(ctx.height / 2)), action: NONE };
-    case "halfup":
-      return { state: scroll(state.top - Math.floor(ctx.height / 2)), action: NONE };
-    case "home":
-      return { state: scroll(0), action: NONE };
-    case "end":
-      return { state: scroll(ctx.body), action: NONE };
-    default:
-      return { state, action: NONE };
-  }
+  const to = Object.hasOwn(SCROLL_KEYS, key) ? SCROLL_KEYS[key] : undefined;
+
+  return to ? { state: scroll(to(state.top, ctx)), action: NONE } : { state, action: NONE };
 }
 
 /** `text` with every control character but tab shown as a dot: text from the agent must not move the cursor, hide itself or recolour the screen. */
@@ -184,12 +192,12 @@ export function colorDiffLines(lines: readonly string[]): string[] {
 }
 
 /** The diff as the pane draws it: headers dim, hunk heads cyan, additions green, removals red, an edited line's changed words bold. */
-export function diffLines(p: ChangeProposal): string[] {
+function diffLines(p: ChangeProposal): string[] {
   return colorDiffLines(p.diff.replace(/\r?\n$/, "").split("\n").map(safe));
 }
 
 /** The header rows: the place, the kind and file, and the agent's reason. */
-export function headerRows(batch: Batch, p: ChangeProposal): string[] {
+function headerRows(batch: Batch, p: ChangeProposal): string[] {
   const { n, m } = progressOf(batch, p);
   const done = batch.proposals.filter((q) => q.status !== Status.Pending && q.status !== Status.Changed).length;
   const rows = [`${bold(`propose ${n} of ${m}`)}${dim(` · ${done} decided · ${p.kind} · ${safe(p.file)}${p.rev ? ` · revision ${p.rev}` : ""}${p.applied ? " · already in the tree" : ""}`)}`, dim(`why: ${safe(p.why)}`)];
@@ -200,7 +208,7 @@ export function headerRows(batch: Batch, p: ChangeProposal): string[] {
 }
 
 /** What the user sees when nothing is pending: a proposal waiting for the agent's revision, or the summary. */
-export function restLines(batch: Batch): string[] {
+function restLines(batch: Batch): string[] {
   const r = resultOf(batch);
 
   if (isDone(batch)) {

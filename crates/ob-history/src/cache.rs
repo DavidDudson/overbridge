@@ -37,17 +37,17 @@ impl Tally<'_> {
         daemon.insert("on".to_owned(), num(self.on));
         daemon.insert("off".to_owned(), num(self.off));
         daemon.insert("unknown".to_owned(), num(self.unknown));
-        let mut m = Map::new();
-        m.insert("command".to_owned(), Value::String(self.command.to_owned()));
-        m.insert("runs".to_owned(), num(self.runs));
-        m.insert("hit".to_owned(), num(self.hit));
-        m.insert("miss".to_owned(), num(self.miss));
-        m.insert("replay".to_owned(), num(self.replay));
-        m.insert("startupMs".to_owned(), num(self.startup_ms()));
-        m.insert("runMs".to_owned(), num(self.run_ms));
-        m.insert("startupTotalMs".to_owned(), num(self.startup_total_ms));
-        m.insert("daemon".to_owned(), Value::Object(daemon));
-        Value::Object(m)
+        let mut meta = Map::new();
+        meta.insert("command".to_owned(), Value::String(self.command.to_owned()));
+        meta.insert("runs".to_owned(), num(self.runs));
+        meta.insert("hit".to_owned(), num(self.hit));
+        meta.insert("miss".to_owned(), num(self.miss));
+        meta.insert("replay".to_owned(), num(self.replay));
+        meta.insert("startupMs".to_owned(), num(self.startup_ms()));
+        meta.insert("runMs".to_owned(), num(self.run_ms));
+        meta.insert("startupTotalMs".to_owned(), num(self.startup_total_ms));
+        meta.insert("daemon".to_owned(), Value::Object(daemon));
+        Value::Object(meta)
     }
 }
 
@@ -55,43 +55,46 @@ impl Tally<'_> {
 fn tallies<'a>(records: &[&'a Record]) -> Vec<Tally<'a>> {
     let mut out: Vec<Tally<'a>> = Vec::new();
     for record in records {
-        let Record::Check(c) = *record else { continue };
-        let Some(nx) = &c.nx else { continue };
-        let at = if let Some(i) = out.iter().position(|t| t.command == c.command) {
-            i
-        } else {
-            out.push(Tally {
-                command: &c.command,
-                runs: 0.0,
-                hit: 0.0,
-                miss: 0.0,
-                replay: 0.0,
-                run_ms: 0.0,
-                startup_total_ms: 0.0,
-                startups: 0.0,
-                on: 0.0,
-                off: 0.0,
-                unknown: 0.0,
+        let Record::Check(ch) = *record else { continue };
+        let Some(nx) = &ch.nx else { continue };
+        let at = out
+            .iter()
+            .position(|item| item.command == ch.command)
+            .unwrap_or_else(|| {
+                out.push(Tally {
+                    command: &ch.command,
+                    runs: 0.0,
+                    hit: 0.0,
+                    miss: 0.0,
+                    replay: 0.0,
+                    run_ms: 0.0,
+                    startup_total_ms: 0.0,
+                    startups: 0.0,
+                    on: 0.0,
+                    off: 0.0,
+                    unknown: 0.0,
+                });
+                out.len().saturating_sub(1)
             });
-            out.len().saturating_sub(1)
+        let Some(item) = out.get_mut(at) else {
+            continue;
         };
-        let Some(t) = out.get_mut(at) else { continue };
-        t.runs += 1.0;
-        t.hit += nx.hit;
-        t.miss += nx.miss;
-        t.replay += nx.replay;
-        t.run_ms += c.run_ms;
+        item.runs += 1.0;
+        item.hit += nx.hit;
+        item.miss += nx.miss;
+        item.replay += nx.replay;
+        item.run_ms += ch.run_ms;
         if let Some(startup) = nx.startup_ms {
-            t.startup_total_ms += startup;
-            t.startups += 1.0;
+            item.startup_total_ms += startup;
+            item.startups += 1.0;
         }
         match nx.daemon {
-            None => t.unknown += 1.0,
-            Some(true) => t.on += 1.0,
-            Some(false) => t.off += 1.0,
+            None => item.unknown += 1.0,
+            Some(true) => item.on += 1.0,
+            Some(false) => item.off += 1.0,
         }
     }
-    out.sort_by(|a, b| b.runs.total_cmp(&a.runs));
+    out.sort_by(|first, second| second.runs.total_cmp(&first.runs));
     out
 }
 
@@ -113,30 +116,35 @@ pub fn lines(records: &[&Record], limit: usize) -> Vec<String> {
         out.push("  no Nx runs recorded yet (only check runs through `overbridge check` while output is not a terminal)".to_owned());
         return out;
     }
-    for t in all.iter().take(limit) {
-        let tasks = t.hit + t.replay + t.miss;
+    for item in all.iter().take(limit) {
+        let tasks = item.hit + item.replay + item.miss;
         let rate = if tasks > 0.0 {
-            round_js((t.hit + t.replay) / tasks * 100.0)
+            round_js((item.hit + item.replay) / tasks * 100.0)
         } else {
             0.0
         };
-        let share = if t.run_ms > 0.0 {
-            round_js(t.startup_total_ms / t.run_ms * 100.0)
+        let share = if item.run_ms > 0.0 {
+            round_js(item.startup_total_ms / item.run_ms * 100.0)
         } else {
             0.0
         };
-        let daemon = format!("{}/{}/{}", js_str(t.on), js_str(t.off), js_str(t.unknown));
+        let daemon = format!(
+            "{}/{}/{}",
+            js_str(item.on),
+            js_str(item.off),
+            js_str(item.unknown)
+        );
         out.push(format!(
             "  {} {} {} {} {}% {} {}%  {}  {}",
-            pad_start(&js_str(t.runs), 4),
-            pad_start(&js_str(t.hit), 5),
-            pad_start(&js_str(t.replay), 6),
-            pad_start(&js_str(t.miss), 5),
+            pad_start(&js_str(item.runs), 4),
+            pad_start(&js_str(item.hit), 5),
+            pad_start(&js_str(item.replay), 6),
+            pad_start(&js_str(item.miss), 5),
             pad_start(&js_str(rate), 4),
-            pad_start(&secs(t.startup_ms()), 8),
+            pad_start(&secs(item.startup_ms()), 8),
             pad_start(&js_str(share), 5),
             pad_end(&daemon, 10),
-            t.command
+            item.command
         ));
     }
     out

@@ -24,14 +24,14 @@ fn outcome(case: &Value) -> Result<Value, ConfigError> {
             },
         ),
         "root" => root_layers_from(Some(&parse_yaml(text("yaml"), "config.yml")?), "config.yml")
-            .map(|l| l.to_json().clone()),
+            .map(|line| line.to_json().clone()),
         "resolve" => {
             let layers =
                 root_layers_from(Some(&parse_yaml(text("root"), "config.yml")?), "config.yml")?;
             let repo = case
                 .get("repo")
                 .and_then(Value::as_str)
-                .map(|t| parse_yaml(t, "overbridge.yml"))
+                .map(|item| parse_yaml(item, "overbridge.yml"))
                 .transpose()?;
 
             resolve_config(
@@ -56,7 +56,7 @@ fn outcome(case: &Value) -> Result<Value, ConfigError> {
         }
         "invalid-yaml" => match parse_yaml(text("yaml"), "f.yml") {
             Ok(_) => Ok(json!("parsed")),
-            Err(e) => Err(e),
+            Err(err) => Err(err),
         },
         other => Err(ConfigError::Rejected(format!(
             "unknown corpus kind {other}"

@@ -24,25 +24,30 @@ impl ParseQuantityError {
 /// Declares a `u64` quantity: private field, saturating `+` and `-`, checked variants, `Sum`,
 /// `From<u64>`, `From<Self> for u64`, `Display` and `FromStr`. No `Deref`.
 macro_rules! quantity {
-    ($(#[$meta:meta])* $name:ident) => {
+    ($(#[$meta:meta])* $vis:vis $name:ident) => {
         $(#[$meta])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-        pub struct $name(u64);
+        $vis struct $name(u64);
 
         impl $name {
             /// The zero quantity.
-            pub const ZERO: Self = Self(0);
+            $vis const ZERO: Self = Self(0);
 
             /// `self + rhs`, or `None` on overflow.
             #[must_use]
-            pub const fn checked_add(self, rhs: Self) -> Option<Self> {
-                match self.0.checked_add(rhs.0) { Some(v) => Some(Self(v)), None => None }
+            $vis const fn checked_add(self, rhs: Self) -> Option<Self> {
+                match self.0.checked_add(rhs.0) { Some(value) => Some(Self(value)), None => None }
             }
+
+            /// The quantity as a double, rounded once: above 2^53 the low bits are lost, as JavaScript
+            /// loses them.
+            #[must_use]
+            $vis fn to_float(self) -> f64 { $crate::ratio::float_of(self.0) }
 
             /// `self - rhs`, or `None` when `rhs` is larger.
             #[must_use]
-            pub const fn checked_sub(self, rhs: Self) -> Option<Self> {
-                match self.0.checked_sub(rhs.0) { Some(v) => Some(Self(v)), None => None }
+            $vis const fn checked_sub(self, rhs: Self) -> Option<Self> {
+                match self.0.checked_sub(rhs.0) { Some(value) => Some(Self(value)), None => None }
             }
         }
 
@@ -61,7 +66,7 @@ macro_rules! quantity {
             fn sub(self, rhs: Self) -> Self { Self(self.0.saturating_sub(rhs.0)) }
         }
         impl core::iter::Sum for $name {
-            fn sum<I: Iterator<Item = Self>>(iter: I) -> Self { iter.fold(Self::ZERO, |a, b| a + b) }
+            fn sum<I: Iterator<Item = Self>>(iter: I) -> Self { iter.fold(Self::ZERO, |left, right| Self(left.0.saturating_add(right.0))) }
         }
         impl core::fmt::Display for $name {
             fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -71,7 +76,7 @@ macro_rules! quantity {
         impl core::str::FromStr for $name {
             type Err = ParseQuantityError;
             fn from_str(s: &str) -> Result<Self, Self::Err> {
-                s.parse::<u64>().map(Self).map_err(|e| ParseQuantityError::new(stringify!($name), e))
+                s.parse::<u64>().map(Self).map_err(|err| ParseQuantityError::new(stringify!($name), err))
             }
         }
     };
@@ -79,19 +84,19 @@ macro_rules! quantity {
 
 quantity! {
     /// A size in bytes.
-    Bytes
+    pub Bytes
 }
 quantity! {
     /// A model token count.
-    Tokens
+    pub Tokens
 }
 quantity! {
     /// A number of items.
-    Count
+    pub Count
 }
 quantity! {
     /// A duration in milliseconds.
-    Millis
+    pub Millis
 }
 
 #[cfg(test)]
@@ -102,7 +107,13 @@ mod tests {
 
     quantity! {
         /// Declared here to test the expansion on a fresh type.
-        Widgets
+        pub(crate) Widgets
+    }
+
+    #[test]
+    fn expansion_converts_to_a_double() {
+        let gap = (Widgets::from(3).to_float() - 3.0).abs();
+        assert!(gap < f64::EPSILON, "3 widgets are 3.0, off by {gap}");
     }
 
     #[test]
@@ -140,7 +151,7 @@ mod tests {
 
     #[test]
     fn parse_error_names_the_quantity() {
-        let err = "x".parse::<Bytes>().err().map(|e| e.to_string());
+        let err = "x".parse::<Bytes>().err().map(|error| error.to_string());
         assert_eq!(
             err.as_deref(),
             Some("not a valid Bytes: invalid digit found in string"),

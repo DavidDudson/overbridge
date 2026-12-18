@@ -2,8 +2,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { agentDirOf } from "./layout";
 import { excludeInRepo } from "./git";
-import { MCP_SERVER } from "./native-tools";
-import { ghReposCache, metaDir, ORCHESTRATION_ENV, orchestrationPlansDir, PLANS_DIR, root, scratchEnv, selfCommand, worktreePath, wsDir } from "./paths";
+import { ghReposCache, metaDir, ORCHESTRATION_ENV, orchestrationPlansDir, PLANS_DIR, root, scratchEnv, worktreePath, wsDir } from "./paths";
 import { pluginSettings, workspacePluginSettings } from "./plugins";
 import { defaultIde, fileLinkSection } from "./file-links";
 import { type IdeConfig, ideFromEnv } from "./ide";
@@ -16,11 +15,14 @@ import { AgentKind } from "./agent-kind";
 import { scaffoldAgy } from "./agy";
 import { errorMessage, log, shellQuote } from "./util";
 
+/** The MCP server's name, so Claude's tool names are `mcp__overbridge__<tool>`; `proto/native-tools.json` names the same server. */
+const MCP_SERVER = "overbridge";
+
 /**
  * Commands the overbridge skills run that auto mode's classifier otherwise blocks as unrequested writes to a
  * connected app. Merging a PR (`gh pr merge`, `gh stack merge`) stays gated: the user merges.
  */
-export const ALLOWED_COMMANDS = [
+const ALLOWED_COMMANDS = [
   "Bash(overbridge:*)",
   `mcp__${MCP_SERVER}`,
   "Bash(gh pr create:*)",
@@ -30,25 +32,19 @@ export const ALLOWED_COMMANDS = [
 ];
 
 /**
- * The Rust `ob` binary that serves the tool server, when `rust.mcp` is `on`: `OVERBRIDGE_OB`, else `ob` on `PATH`. Undefined when the mode is not `on`, the root config cannot be read or no binary is installed:
- * there is no TypeScript tool server any more, so the agent then has no overbridge tools (rolling back is a revert or an older release). The kill switch does not matter here: `ob mcp` is always served by the binary.
+ * The Rust `ob` binary that serves the tool server: `OVERBRIDGE_OB`, else `ob` on `PATH`. Undefined when no binary is installed:
+ * there is no TypeScript tool server, so the agent then has no overbridge tools.
  */
-export function rustMcpBin(env: Record<string, string | undefined> = process.env, mode: () => string = () => loadRootLayers().rust.mcp): string | undefined {
-  try {
-    if (mode() !== "on") return undefined;
-  } catch {
-    return undefined;
-  }
-
+export function rustMcpBin(env: Record<string, string | undefined> = process.env): string | undefined {
   return env.OVERBRIDGE_OB || Bun.which("ob", { PATH: env.PATH }) || undefined;
 }
 
-/** The `--mcp-config` JSON that starts overbridge's tool server (`ob mcp`, tools named `mcp__overbridge__*`); no server, and a warning, when `rust.mcp` is not `on` or `ob` is not installed. */
+/** The `--mcp-config` JSON that starts overbridge's tool server (`ob mcp`, tools named `mcp__overbridge__*`); no server, and a warning, when `ob` is not installed. */
 export function mcpConfig(): string {
   const bin = rustMcpBin();
 
   if (!bin) {
-    log("WARNING: no overbridge tool server: rust.mcp is off or ob is not installed (set OVERBRIDGE_OB or put ob on PATH). This agent has no mcp__overbridge__* tools.");
+    log("WARNING: no overbridge tool server: ob is not installed (set OVERBRIDGE_OB or put ob on PATH). This agent has no mcp__overbridge__* tools.");
 
     return JSON.stringify({ mcpServers: {} });
   }
@@ -57,7 +53,7 @@ export function mcpConfig(): string {
 }
 
 /** Intent rules for the classifier: actions a command pattern cannot express. */
-export const AUTO_MODE_ALLOW = [
+const AUTO_MODE_ALLOW = [
   "Requesting a Copilot review on the user's own PR (POST requested_reviewers) is allowed.",
   "Replying to and resolving review threads left by automated reviewers (Copilot and other bots) on the user's own PR is allowed. Never resolve a human's thread.",
   "Force-pushing with --force-with-lease to a feature branch of the user's own open PR, including through gh stack push, is allowed. Never force-push the default branch or another person's branch, and never use bare --force.",
@@ -101,7 +97,7 @@ export function scaffold(ws: string) {
 }
 
 /** The marker the agent hook reads for the mode: present while it is on, gone while it is off. */
-export function writeZeroCommentsMarker(ws: string, on: boolean) {
+function writeZeroCommentsMarker(ws: string, on: boolean) {
   const file = zeroCommentsMarker(metaDir(), ws);
 
   if (on) {
@@ -213,31 +209,23 @@ const permissionPromptSeconds = (): number | undefined => {
 };
 
 /** The hook that routes a permission prompt to @requests: only when `request.prompts` is on, with a timeout past the wait. */
-function permissionGateHook(seconds: number) {
-  return { type: "command", command: [...selfCommand(), "permission-gate"].map(shellQuote).join(" "), timeout: seconds + 30 };
+function permissionGateHook(bin: string, seconds: number) {
+  return { type: "command", command: hookCommand(bin, "permission-gate", []), timeout: seconds + 30 };
 }
 
 /** Claude kills a hook at its timeout and carries on without it, so each gets one: a stuck hook must not stall a tool call for Claude's long default. */
-export const GUARD_TIMEOUT_SECONDS = 30;
+const GUARD_TIMEOUT_SECONDS = 30;
 
 /** The recorder after a tool call, which never blocks it. */
-export const HOOK_TIMEOUT_SECONDS = 15;
+const HOOK_TIMEOUT_SECONDS = 15;
 
 /** The state hooks (turn start and end, session start and end) snapshot or close a turn in git, which can take a while on a big worktree. */
-export const STATE_HOOK_TIMEOUT_SECONDS = 60;
+const STATE_HOOK_TIMEOUT_SECONDS = 60;
 
 /**
- * The hook binary: `OVERBRIDGE_HOOK_BIN`, else `ob-hook` on `PATH`. Undefined when `rust.hook` is `off`, the root config cannot be read or no binary is installed: then the workspace gets no hooks (see `agentStateHooks`).
- * The kill switch (`OVERBRIDGE_NO_RUST`) is the binary's to honour when it runs: the guard keeps deciding and recording stops, so it does not remove the hooks here.
+ * The hook binary: `OVERBRIDGE_HOOK_BIN`, else `ob-hook` on `PATH`. Undefined when no binary is installed: then the workspace gets no hooks (see `agentStateHooks`).
  */
-export function rustHookBin(env: Record<string, string | undefined> = process.env, mode: () => string = () => loadRootLayers().rust.hook): string | undefined {
-  try {
-    // the hook has no shadow stage any more: every mode but `off` runs the binary
-    if (mode() === "off") return undefined;
-  } catch {
-    return undefined;
-  }
-
+export function rustHookBin(env: Record<string, string | undefined> = process.env): string | undefined {
   return env.OVERBRIDGE_HOOK_BIN || Bun.which("ob-hook", { PATH: env.PATH }) || undefined;
 }
 
@@ -248,17 +236,17 @@ function hookCommand(bin: string, sub: string, args: readonly string[]): string 
 
 /**
  * The hooks every Claude gets, all run by `ob-hook`: the guard (one process that decides the call and then records it, `--record`), the agent gate, and the
- * recorder of what the agent is doing (the sidebar glyphs, and the history of where its time goes). With `rust.hook: off` or no `ob-hook` installed there are
- * no hooks at all, and a loud warning says so; only the permission-prompt gate, which is not a hook of `ob-hook`, stays.
+ * recorder of what the agent is doing (the sidebar glyphs, and the history of where its time goes). With no `ob-hook` installed there are
+ * no hooks at all, and a loud warning says so. The permission-prompt gate (`request.prompts`) is `ob-hook permission-gate`.
  */
 function agentStateHooks() {
   const bin = rustHookBin();
   const promptSeconds = permissionPromptSeconds();
 
   if (!bin) {
-    log("WARNING: no hooks written: rust.hook is off or ob-hook is not installed (set OVERBRIDGE_HOOK_BIN or put ob-hook on PATH). This agent has no guard, no sidebar state and no history.");
+    log("WARNING: no hooks written: ob-hook is not installed (set OVERBRIDGE_HOOK_BIN or put ob-hook on PATH). This agent has no guard, no sidebar state and no history.");
 
-    return promptSeconds === undefined ? {} : { PermissionRequest: [{ hooks: [permissionGateHook(promptSeconds)] }] };
+    return {};
   }
 
   const hook = (sub: string, timeout = HOOK_TIMEOUT_SECONDS) => ({ type: "command", command: hookCommand(bin, sub, sub === "guard" ? ["--record"] : []), timeout });
@@ -267,7 +255,7 @@ function agentStateHooks() {
   return {
     PreToolUse: [{ matcher: "*", hooks: [hook("guard", GUARD_TIMEOUT_SECONDS)] }, { matcher: "Agent|Task", hooks: [agentGateHook(bin)] }],
     ...Object.fromEntries(["SessionStart", "UserPromptSubmit", "Notification", "SubagentStart", "SubagentStop", "PreCompact", "Stop", "SessionEnd"].map((event) => [event, state])),
-    PermissionRequest: promptSeconds === undefined ? state : [{ hooks: [hook("hook"), permissionGateHook(promptSeconds)] }],
+    PermissionRequest: promptSeconds === undefined ? state : [{ hooks: [hook("hook"), permissionGateHook(bin, promptSeconds)] }],
     PostToolUse: [{ matcher: "*", hooks: [hook("hook")] }],
     // a tool that fails never reaches PostToolUse, and its time would count as the model's
     PostToolUseFailure: [{ matcher: "*", hooks: [hook("hook")] }],
@@ -275,7 +263,7 @@ function agentStateHooks() {
 }
 
 /** An orchestration tab's Claude settings, kept in the meta dir so no Claude starting in a folder picks them up. */
-export const orchestrationSettingsPath = (tab: string) => join(metaDir(), "orchestration", `${tab}.settings.json`);
+const orchestrationSettingsPath = (tab: string) => join(metaDir(), "orchestration", `${tab}.settings.json`);
 
 /**
  * (Re)write the settings an orchestration tab's Claude loads with `--settings`: the agent-state hooks and the
@@ -299,7 +287,7 @@ export function scaffoldOrchestration(tab: string): string {
 }
 
 /** The plugin settings a workspace Claude loads with `--settings`, kept in the meta dir like the orchestration ones. */
-export const pluginSettingsPath = () => join(metaDir(), "plugins.settings.json");
+const pluginSettingsPath = () => join(metaDir(), "plugins.settings.json");
 
 /**
  * (Re)write the plugin settings and return their path. A workspace Claude gets them through `--settings` as well

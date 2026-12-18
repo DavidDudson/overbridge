@@ -10,6 +10,6 @@ pub mod source;
 pub mod violation;
 pub mod workspace;
 
-pub use error::XtaskError;
+pub use error::Failure;
 pub use violation::Violation;
 pub use workspace::{report, run_arch};

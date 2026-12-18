@@ -1,17 +1,19 @@
-//! The native backend: `portable-pty` opens the terminal and starts the child in its own session (`setsid`), so the
+//! The native backend over `portable-pty`.
+//!
+//! `portable-pty` opens the terminal and starts the child in its own session (`setsid`), so the
 //! child's pid is also its process group and one signal reaches a dev-shell wrapper and the agent under it.
 
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use rustix::process::{Pid, Signal as Sig, kill_process_group};
 
-use crate::backend::{Control, ExitInfo, PtyBackend, Signal, Spawned, Waiter};
-use crate::error::PtyError;
-use crate::spec::{Size, SpawnSpec};
+use crate::backend::{Backend, Control, ExitInfo, Signal, Spawned, Waiter};
+use crate::error::Failure;
+use crate::spec::{Size, Spawn};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NativePty;
 
-fn pty_size(size: Size) -> PtySize {
+const fn pty_size(size: Size) -> PtySize {
     PtySize {
         rows: size.rows,
         cols: size.cols,
@@ -26,15 +28,15 @@ struct Native {
 }
 
 impl Control for Native {
-    fn resize(&self, size: Size) -> Result<(), PtyError> {
+    fn resize(&self, size: Size) -> Result<(), Failure> {
         self.master
             .resize(pty_size(size))
-            .map_err(|e| PtyError::Io(std::io::Error::other(e.to_string())))
+            .map_err(|err| Failure::Io(std::io::Error::other(err.to_string())))
     }
 
-    fn signal(&self, signal: Signal) -> Result<(), PtyError> {
+    fn signal(&self, signal: Signal) -> Result<(), Failure> {
         let Some(group) = self.group else {
-            return Err(PtyError::Ended);
+            return Err(Failure::Ended);
         };
         let sig = match signal {
             Signal::Term => Sig::TERM,
@@ -43,7 +45,7 @@ impl Control for Native {
         // a group that is already gone is the outcome the caller wanted
         match kill_process_group(group, sig) {
             Ok(()) | Err(rustix::io::Errno::SRCH) => Ok(()),
-            Err(e) => Err(PtyError::Io(e.into())),
+            Err(err) => Err(Failure::Io(err.into())),
         }
     }
 }
@@ -70,45 +72,45 @@ struct Reap(Box<dyn Child + Send + Sync>);
 
 impl Waiter for Reap {
     fn wait(mut self: Box<Self>) -> ExitInfo {
-        match self.0.wait() {
-            Ok(status) => ExitInfo {
-                code: i32::try_from(status.exit_code()).ok(),
-                signal: status.signal().map(signal_name),
-            },
-            Err(_) => ExitInfo {
+        self.0.wait().map_or(
+            ExitInfo {
                 code: None,
                 signal: None,
             },
-        }
+            |status| ExitInfo {
+                code: i32::try_from(status.exit_code()).ok(),
+                signal: status.signal().map(signal_name),
+            },
+        )
     }
 }
 
-impl PtyBackend for NativePty {
-    fn spawn(&self, spec: &SpawnSpec, size: Size) -> Result<Spawned, PtyError> {
+impl Backend for NativePty {
+    fn spawn(&self, spec: &Spawn, size: Size) -> Result<Spawned, Failure> {
         let program = spec.program()?;
-        let fail = |e: &dyn std::fmt::Display| PtyError::Spawn {
+        let fail = |err: &dyn std::fmt::Display| Failure::Spawn {
             program: program.to_owned(),
-            reason: e.to_string(),
+            reason: err.to_string(),
         };
         let pair = native_pty_system()
             .openpty(pty_size(size))
-            .map_err(|e| fail(&e))?;
+            .map_err(|err| fail(&err))?;
         let mut cmd = CommandBuilder::new(program);
         for arg in spec.argv.iter().skip(1) {
             cmd.arg(arg);
         }
         cmd.cwd(&spec.cwd);
-        for (k, v) in &spec.env {
-            cmd.env(k, v);
+        for (key, value) in &spec.env {
+            cmd.env(key, value);
         }
-        let child = pair.slave.spawn_command(cmd).map_err(|e| fail(&e))?;
+        let child = pair.slave.spawn_command(cmd).map_err(|err| fail(&err))?;
         // the child holds the only slave end the host needs: with ours closed, the master reads EOF when it exits
         drop(pair.slave);
-        let reader = pair.master.try_clone_reader().map_err(|e| fail(&e))?;
-        let writer = pair.master.take_writer().map_err(|e| fail(&e))?;
+        let reader = pair.master.try_clone_reader().map_err(|err| fail(&err))?;
+        let writer = pair.master.take_writer().map_err(|err| fail(&err))?;
         let pid = child.process_id();
         let group = pid
-            .and_then(|p| i32::try_from(p).ok())
+            .and_then(|raw_pid| i32::try_from(raw_pid).ok())
             .and_then(Pid::from_raw);
 
         Ok(Spawned {

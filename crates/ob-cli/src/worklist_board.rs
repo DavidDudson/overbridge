@@ -1,10 +1,10 @@
 //! The GitHub board readers of `overbridge worklist refresh`: the twin of `src/pm/board-github.ts`.
 //!
-//! Every reply shape TypeScript would trip over (a missing field, a value of the wrong type) is [`Fail::Unsupported`]:
-//! the error text is the JavaScript engine's, so the refresh is left to TypeScript.
+//! Every reply shape TypeScript would trip over (a missing field, a value of the wrong type) is [`Fail::Unsupported`]: the
+//! refresh fails that source with its own note, since TypeScript's text there is the JavaScript engine's.
 
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::Read as _;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -44,7 +44,7 @@ pub struct CommandRunner;
 impl Runner for CommandRunner {
     fn available(&self, program: &str) -> bool {
         std::env::var_os("PATH")
-            .is_some_and(|path| std::env::split_paths(&path).any(|d| d.join(program).is_file()))
+            .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(program).is_file()))
     }
 
     fn run(&self, cmd: &[String]) -> Out {
@@ -89,9 +89,7 @@ impl Runner for CommandRunner {
         for _ in 0..2 {
             let Ok((is_stdout, buf)) = rx.recv_timeout(RUN_LIMIT) else {
                 child.kill().unwrap_or_default();
-                match child.wait() {
-                    Ok(_) | Err(_) => {}
-                }
+                drop(child.wait());
 
                 return failed(format!(
                     "{program} timed out after {}s",
@@ -105,7 +103,7 @@ impl Runner for CommandRunner {
                 stderr = buf;
             }
         }
-        let code = child.wait().ok().and_then(|s| s.code());
+        let code = child.wait().ok().and_then(|string| string.code());
 
         Out {
             ok: code == Some(0),
@@ -120,7 +118,7 @@ impl Runner for CommandRunner {
 pub enum Fail {
     /// TypeScript throws this message: the source adds a note and no rows.
     Failed(String),
-    /// TypeScript must judge this reply.
+    /// A reply shape (or other input) TypeScript would trip over with an engine error text.
     Unsupported,
 }
 
@@ -135,8 +133,8 @@ pub struct Ctx<'a> {
 }
 
 impl std::fmt::Debug for Ctx<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Ctx").finish_non_exhaustive()
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Ctx").finish_non_exhaustive()
     }
 }
 
@@ -144,10 +142,11 @@ impl std::fmt::Debug for Ctx<'_> {
 pub type Columns = HashMap<String, String>;
 
 /// `String.prototype.trim`: its whitespace is not Rust's (`U+0085` stays, `U+FEFF` goes).
-pub fn js_trim(s: &str) -> &str {
-    s.trim_matches(|c: char| {
+#[must_use]
+pub fn js_trim(string: &str) -> &str {
+    string.trim_matches(|ch: char| {
         matches!(
-            c,
+            ch,
             '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
                 ..='\u{200a}'
                     | '\u{2028}'
@@ -161,8 +160,9 @@ pub fn js_trim(s: &str) -> &str {
 }
 
 /// `statusFromColumn`.
+#[must_use]
 pub fn status_from_column(column: Option<&str>, columns: &Columns) -> &'static str {
-    let Some(column) = column.filter(|c| !c.is_empty()) else {
+    let Some(column) = column.filter(|ch| !ch.is_empty()) else {
         return "todo";
     };
     let key = js_trim(column).to_lowercase();
@@ -183,7 +183,7 @@ pub fn status_from_column(column: Option<&str>, columns: &Columns) -> &'static s
         "done"
     } else if ["progress", "doing", "review", "started"]
         .iter()
-        .any(|w| key.contains(w))
+        .any(|work| key.contains(work))
     {
         "in-progress"
     } else if key.contains("blocked") {
@@ -200,13 +200,14 @@ fn is_jira_key(id: &str) -> bool {
     };
     let mut chars = head.chars();
 
-    chars.next().is_some_and(|c| c.is_ascii_uppercase())
-        && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+    chars.next().is_some_and(|ch| ch.is_ascii_uppercase())
+        && chars.all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_')
         && !tail.is_empty()
-        && tail.bytes().all(|b| b.is_ascii_digit())
+        && tail.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 /// `keyOf`.
+#[must_use]
 pub fn key_of(repo: &str, id: &str) -> String {
     if is_jira_key(id) {
         id.to_owned()
@@ -216,50 +217,73 @@ pub fn key_of(repo: &str, id: &str) -> String {
 }
 
 /// `String(n)` of a JSON integer JavaScript holds exactly.
-pub fn id_of(v: Option<&Value>) -> Result<String, Fail> {
-    v.and_then(Value::as_i64)
-        .filter(|n| n.unsigned_abs() <= (1 << 53))
-        .map(|n| n.to_string())
+///
+/// # Errors
+///
+/// Returns [`Fail::Unsupported`] when the value is absent, not an integer or beyond 2^53.
+pub fn id_of(value: Option<&Value>) -> Result<String, Fail> {
+    value
+        .and_then(Value::as_i64)
+        .filter(|count| count.unsigned_abs() <= (1 << 53))
+        .map(|count| count.to_string())
         .ok_or(Fail::Unsupported)
 }
 
 /// An optional string: absent and null are none, another type is not judged here.
-pub fn opt_str(v: Option<&Value>) -> Result<Option<String>, Fail> {
-    match v {
+///
+/// # Errors
+///
+/// Returns [`Fail::Unsupported`] when the value is neither absent, null nor a string.
+pub fn opt_str(value: Option<&Value>) -> Result<Option<String>, Fail> {
+    match value {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::String(s)) => Ok(Some(s.clone())),
+        Some(Value::String(string)) => Ok(Some(string.clone())),
         Some(_) => Err(Fail::Unsupported),
     }
 }
 
 /// An optional list of strings; absent and null are empty.
-pub fn str_list(v: Option<&Value>) -> Result<Vec<String>, Fail> {
-    match v {
+///
+/// # Errors
+///
+/// Returns [`Fail::Unsupported`] when the value is not an array or an item is not a string.
+pub fn str_list(value: Option<&Value>) -> Result<Vec<String>, Fail> {
+    match value {
         None | Some(Value::Null) => Ok(Vec::new()),
-        Some(Value::Array(a)) => a
+        Some(Value::Array(arg)) => arg
             .iter()
-            .map(|s| s.as_str().map(str::to_owned).ok_or(Fail::Unsupported))
+            .map(|string| string.as_str().map(str::to_owned).ok_or(Fail::Unsupported))
             .collect(),
         Some(_) => Err(Fail::Unsupported),
     }
 }
 
 /// An object member that must be an object (or absent or null).
-pub fn opt_obj(v: Option<&Value>) -> Result<Option<&Map<String, Value>>, Fail> {
-    match v {
+///
+/// # Errors
+///
+/// Returns [`Fail::Unsupported`] when the value is another type.
+pub const fn opt_obj(value: Option<&Value>) -> Result<Option<&Map<String, Value>>, Fail> {
+    match value {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::Object(o)) => Ok(Some(o)),
+        Some(Value::Object(obj)) => Ok(Some(obj)),
         Some(_) => Err(Fail::Unsupported),
     }
 }
 
 /// A work row's JSON, its fields in the order TypeScript builds them.
+#[must_use]
 pub fn row_json(fields: Vec<(&str, Value)>) -> Value {
-    Value::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+    Value::Object(
+        fields
+            .into_iter()
+            .map(|(kind, value)| (kind.to_owned(), value))
+            .collect(),
+    )
 }
 
 fn parse(text: &str) -> Result<Value, Fail> {
-    serde_json::from_str(text).map_err(|_| Fail::Unsupported)
+    serde_json::from_str(text).ok().ok_or(Fail::Unsupported)
 }
 
 /// `worklist-scope`: whose issues the list shows.
@@ -271,8 +295,9 @@ pub enum Scope {
 }
 
 impl Scope {
-    pub fn parse(s: &str) -> Option<Self> {
-        match s {
+    #[must_use]
+    pub fn parse(string: &str) -> Option<Self> {
+        match string {
             "assigned" => Some(Self::Assigned),
             "unassigned" => Some(Self::Unassigned),
             "all" => Some(Self::All),
@@ -299,10 +324,10 @@ fn board_query(scope: Scope) -> String {
 }
 
 /// The member `key` of an object, or none when `v` is absent, null or has no such member.
-fn member<'a>(v: Option<&'a Value>, key: &str) -> Result<Option<&'a Value>, Fail> {
-    match v {
+fn member<'a>(value: Option<&'a Value>, key: &str) -> Result<Option<&'a Value>, Fail> {
+    match value {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::Object(o)) => Ok(o.get(key).filter(|v| !v.is_null())),
+        Some(Value::Object(obj)) => Ok(obj.get(key).filter(|value| !value.is_null())),
         Some(_) => Err(Fail::Unsupported),
     }
 }
@@ -323,35 +348,35 @@ fn next_cursor(reply: &Value) -> Result<Option<String>, Fail> {
     let cursor = member(info, "endCursor")?;
 
     match (more, cursor) {
-        (Some(Value::Bool(true)), Some(Value::String(c))) if !c.is_empty() => Ok(Some(c.clone())),
+        (Some(Value::Bool(true)), Some(Value::String(ch))) if !ch.is_empty() => {
+            Ok(Some(ch.clone()))
+        }
         (Some(Value::Bool(true)), Some(_)) => Err(Fail::Unsupported),
         (Some(Value::Bool(_)) | None, _) => Ok(None),
         (Some(_), _) => Err(Fail::Unsupported),
     }
 }
 
-fn truthy_name(v: Option<&Value>) -> Result<Option<String>, Fail> {
-    match v {
+fn truthy_name(value: Option<&Value>) -> Result<Option<String>, Fail> {
+    match value {
         None | Some(Value::Null | Value::Bool(false)) => Ok(None),
-        Some(Value::String(s)) if s.is_empty() => Ok(None),
-        Some(Value::String(s)) => Ok(Some(s.clone())),
+        Some(Value::String(string)) if string.is_empty() => Ok(None),
+        Some(Value::String(string)) => Ok(Some(string.clone())),
         Some(_) => Err(Fail::Unsupported),
     }
 }
 
 /// `inScope`.
-fn in_scope(n: &Value, scope: Scope) -> Result<bool, Fail> {
+fn in_scope(count: &Value, scope: Scope) -> Result<bool, Fail> {
     if scope != Scope::Unassigned {
         return Ok(true);
     }
-    let unheld = match member(member(Some(n), "assignees")?, "totalCount")? {
-        None => true,
-        Some(v) => v.as_f64() == Some(0.0),
-    };
-    let on_board = match member(Some(n), "projectItems")? {
+    let unheld = member(member(Some(count), "assignees")?, "totalCount")?
+        .is_none_or(|value| value.as_f64() == Some(0.0));
+    let on_board = match member(Some(count), "projectItems")? {
         None => false,
         Some(items) => match items.get("nodes") {
-            Some(Value::Array(a)) => a.iter().any(|i| !i.is_null()),
+            Some(Value::Array(arg)) => arg.iter().any(|index| !index.is_null()),
             _ => return Err(Fail::Unsupported),
         },
     };
@@ -360,8 +385,8 @@ fn in_scope(n: &Value, scope: Scope) -> Result<bool, Fail> {
 }
 
 /// `boardColumn`: the `Status` of the first project item that has one.
-fn board_column(n: &Value) -> Result<Option<String>, Fail> {
-    let Some(items) = member(Some(n), "projectItems")? else {
+fn board_column(count: &Value) -> Result<Option<String>, Fail> {
+    let Some(items) = member(Some(count), "projectItems")? else {
         return Ok(None);
     };
     let Some(Value::Array(nodes)) = items.get("nodes") else {
@@ -384,7 +409,7 @@ fn status_from_labels(labels: &[String]) -> &'static str {
     let none = Columns::new();
     let found: Vec<&str> = labels
         .iter()
-        .map(|l| status_from_column(Some(l), &none))
+        .map(|line| status_from_column(Some(line), &none))
         .collect();
 
     if found.contains(&"blocked") {
@@ -396,8 +421,9 @@ fn status_from_labels(labels: &[String]) -> &'static str {
     }
 }
 
-fn required_str(v: Option<&Value>) -> Result<String, Fail> {
-    v.and_then(Value::as_str)
+fn required_str(value: Option<&Value>) -> Result<String, Fail> {
+    value
+        .and_then(Value::as_str)
         .map(str::to_owned)
         .ok_or(Fail::Unsupported)
 }
@@ -411,51 +437,51 @@ fn rows_from_graphql(
 ) -> Result<Vec<Value>, Fail> {
     let nodes = match member(nodes_of(reply)?, "nodes")? {
         None => return Ok(Vec::new()),
-        Some(Value::Array(a)) => a,
+        Some(Value::Array(arg)) => arg,
         Some(_) => return Err(Fail::Unsupported),
     };
     let mut rows = Vec::new();
 
-    for n in nodes {
-        if !in_scope(n, scope)? {
+    for count in nodes {
+        if !in_scope(count, scope)? {
             continue;
         }
-        let Some(Value::Array(label_nodes)) = n.pointer("/labels/nodes") else {
+        let Some(Value::Array(label_nodes)) = count.pointer("/labels/nodes") else {
             return Err(Fail::Unsupported);
         };
         let labels = label_nodes
             .iter()
-            .map(|l| required_str(l.get("name")))
+            .map(|line| required_str(line.get("name")))
             .collect::<Result<Vec<_>, _>>()?;
-        let column = board_column(n)?;
+        let column = board_column(count)?;
         let from_column = status_from_column(column.as_deref(), columns);
         let status = if from_column == "todo" {
             status_from_labels(&labels)
         } else {
             from_column
         };
-        let Some(Value::Array(blockers)) = n.pointer("/blockedBy/nodes") else {
+        let Some(Value::Array(blockers)) = count.pointer("/blockedBy/nodes") else {
             return Err(Fail::Unsupported);
         };
         let mut blocked_by = Vec::new();
 
-        for b in blockers {
-            if b.get("state").and_then(Value::as_str) == Some("OPEN") {
-                blocked_by.push(json!(key_of(repo, &id_of(b.get("number"))?)));
+        for byte in blockers {
+            if byte.get("state").and_then(Value::as_str) == Some("OPEN") {
+                blocked_by.push(json!(key_of(repo, &id_of(byte.get("number"))?)));
             }
         }
         let mut fields = vec![
             ("repo", json!(repo)),
-            ("id", json!(id_of(n.get("number"))?)),
-            ("title", json!(required_str(n.get("title"))?)),
-            ("url", json!(required_str(n.get("url"))?)),
+            ("id", json!(id_of(count.get("number"))?)),
+            ("title", json!(required_str(count.get("title"))?)),
+            ("url", json!(required_str(count.get("url"))?)),
             ("status", json!(status)),
             ("labels", json!(labels)),
             ("blockedBy", Value::Array(blocked_by)),
-            ("updatedAt", json!(required_str(n.get("updatedAt"))?)),
+            ("updatedAt", json!(required_str(count.get("updatedAt"))?)),
         ];
 
-        if let Some(parent) = member(Some(n), "parent")? {
+        if let Some(parent) = member(Some(count), "parent")? {
             fields.push(("parent", json!(key_of(repo, &id_of(parent.get("number"))?))));
         }
 
@@ -466,13 +492,13 @@ fn rows_from_graphql(
 }
 
 /// The first line of what a failed command printed.
-fn first_line(s: &str) -> &str {
-    s.lines().next().unwrap_or("")
+fn first_line(string: &str) -> &str {
+    string.lines().next().unwrap_or("")
 }
 
 /// `githubLogin`: who `gh` is signed in as, kept per account for an hour in `values.json`.
 fn github_login(ctx: &Ctx<'_>) -> Result<String, Fail> {
-    let stamp = ctx.values.account_stamp(ctx.vars)?;
+    let stamp = ctx.values.account_stamp(ctx.vars);
     let mut failure = String::new();
     let cmd: Vec<String> = ["gh", "api", "user", "--jq", ".login"]
         .map(str::to_owned)
@@ -488,23 +514,28 @@ fn github_login(ctx: &Ctx<'_>) -> Result<String, Fail> {
             })
             .clone_into(&mut failure);
 
-            who.ok.then_some(who.stdout).filter(|s| !s.is_empty())
-        })?;
+            who.ok
+                .then_some(who.stdout)
+                .filter(|string| !string.is_empty())
+        });
 
-    match found.filter(|s| !s.is_empty()) {
-        Some(me) => Ok(me),
-        None => Err(Fail::Failed(format!(
+    found.filter(|string| !string.is_empty()).ok_or_else(|| {
+        Fail::Failed(format!(
             "github: cannot tell who is signed in: gh api user failed: {}",
             if failure.is_empty() {
                 "gh printed nothing"
             } else {
                 &failure
             }
-        ))),
-    }
+        ))
+    })
 }
 
 /// `githubRows`: open issues of `slug` as work rows of `repo`.
+///
+/// # Errors
+///
+/// Returns [`Fail::Failed`] with the `gh` failure text when a query fails, and [`Fail::Unsupported`] when a reply is not shaped as TypeScript expects.
 pub fn github_rows(ctx: &Ctx<'_>, slug: &str, repo: &str, columns: &Columns, scope: Scope) -> Rows {
     let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
     let name = name.split('/').next().unwrap_or("");
@@ -536,19 +567,19 @@ pub fn github_rows(ctx: &Ctx<'_>, slug: &str, repo: &str, columns: &Columns, sco
         if let Some(after) = &after {
             cmd.extend(["-F".to_owned(), format!("after={after}")]);
         }
-        let r = ctx.runner.run(&cmd);
+        let row = ctx.runner.run(&cmd);
 
-        if !r.ok {
+        if !row.ok {
             return Err(Fail::Failed(format!(
                 "github: reading {slug} failed: {}",
-                if r.stderr.is_empty() {
-                    &r.stdout
+                if row.stderr.is_empty() {
+                    &row.stdout
                 } else {
-                    &r.stderr
+                    &row.stderr
                 }
             )));
         }
-        let reply = parse(&r.stdout)?;
+        let reply = parse(&row.stdout)?;
 
         rows.extend(rows_from_graphql(&reply, repo, columns, scope)?);
         after = next_cursor(&reply)?;
@@ -584,14 +615,14 @@ pub fn parse_project(
         None => (None, spec),
     };
 
-    if owner.is_some_and(|o| o.is_empty() || !o.chars().all(is_word_char)) {
+    if owner.is_some_and(|obj| obj.is_empty() || !obj.chars().all(is_word_char)) {
         return None;
     }
 
-    if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+    if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
-    let owner = owner.or(default_owner).filter(|o| !o.is_empty())?;
+    let owner = owner.or(default_owner).filter(|obj| !obj.is_empty())?;
 
     Some(Project {
         owner: owner.to_owned(),
@@ -601,11 +632,16 @@ pub fn parse_project(
 }
 
 /// `[\w.-]`.
-pub fn is_word_char(c: char) -> bool {
-    c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-')
+#[must_use]
+pub const fn is_word_char(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '-')
 }
 
 /// `projectRows`: items of a Projects v2 board that belong to `slug`.
+///
+/// # Errors
+///
+/// Returns [`Fail::Failed`] with the `gh` failure text when the item list cannot be read, and [`Fail::Unsupported`] when the reply is not shaped as TypeScript expects.
 pub fn project_rows(
     ctx: &Ctx<'_>,
     board: &Project,
@@ -627,13 +663,13 @@ pub fn project_rows(
     ]
     .map(str::to_owned)
     .to_vec();
-    let r = ctx.runner.run(&cmd);
+    let row = ctx.runner.run(&cmd);
 
-    if !r.ok {
-        let why = if r.stderr.is_empty() {
-            &r.stdout
+    if !row.ok {
+        let why = if row.stderr.is_empty() {
+            &row.stdout
         } else {
-            &r.stderr
+            &row.stderr
         };
 
         return Err(Fail::Failed(format!(
@@ -645,7 +681,7 @@ pub fn project_rows(
     }
 
     rows_from_project(
-        &parse(&r.stdout)?,
+        &parse(&row.stdout)?,
         slug,
         repo,
         board.statuses.as_deref(),
@@ -663,18 +699,22 @@ fn rows_from_project(
 ) -> Rows {
     let items = match member(Some(reply), "items")? {
         None => return Ok(Vec::new()),
-        Some(Value::Array(a)) => a,
+        Some(Value::Array(arg)) => arg,
         Some(_) => return Err(Fail::Unsupported),
     };
-    let want: Option<Vec<String>> =
-        statuses.map(|s| s.iter().map(|s| js_trim(s).to_lowercase()).collect());
+    let want: Option<Vec<String>> = statuses.map(|string| {
+        string
+            .iter()
+            .map(|string| js_trim(string).to_lowercase())
+            .collect()
+    });
     let mut rows = Vec::new();
 
-    for i in items {
-        let Value::Object(item) = i else {
+    for index in items {
+        let Value::Object(item) = index else {
             return Err(Fail::Unsupported);
         };
-        let Some(Value::Object(c)) = item.get("content") else {
+        let Some(Value::Object(ch)) = item.get("content") else {
             if item.get("content").is_none_or(Value::is_null) {
                 continue;
             }
@@ -682,20 +722,18 @@ fn rows_from_project(
             return Err(Fail::Unsupported);
         };
 
-        if c.get("type").and_then(Value::as_str) != Some("Issue")
-            || !c.contains_key("number")
-            || c.get("repository").and_then(Value::as_str) != Some(slug)
+        if ch.get("type").and_then(Value::as_str) != Some("Issue")
+            || !ch.contains_key("number")
+            || ch.get("repository").and_then(Value::as_str) != Some(slug)
         {
             continue;
         }
         let item_status = opt_str(item.get("status"))?;
         let status = status_from_column(item_status.as_deref(), columns);
-        let skip = match &want {
-            Some(want) => {
-                !want.contains(&js_trim(item_status.as_deref().unwrap_or("")).to_lowercase())
-            }
-            None => status == "done",
-        };
+        let skip = want.as_ref().map_or_else(
+            || status == "done",
+            |want| !want.contains(&js_trim(item_status.as_deref().unwrap_or("")).to_lowercase()),
+        );
 
         if skip {
             continue;
@@ -705,16 +743,16 @@ fn rows_from_project(
         if let Some(priority) = truthy_name(item.get("priority"))? {
             labels.push(priority);
         }
-        let title = match opt_str(c.get("title"))? {
-            Some(t) => t,
+        let title = match opt_str(ch.get("title"))? {
+            Some(tag) => tag,
             None => opt_str(item.get("title"))?.unwrap_or_default(),
         };
 
         rows.push(row_json(vec![
             ("repo", json!(repo)),
-            ("id", json!(id_of(c.get("number"))?)),
+            ("id", json!(id_of(ch.get("number"))?)),
             ("title", json!(title)),
-            ("url", json!(opt_str(c.get("url"))?.unwrap_or_default())),
+            ("url", json!(opt_str(ch.get("url"))?.unwrap_or_default())),
             ("status", json!(status)),
             ("labels", json!(labels)),
             ("blockedBy", json!([])),
@@ -733,7 +771,7 @@ mod tests {
     fn columns(pairs: &[(&str, &str)]) -> Columns {
         pairs
             .iter()
-            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .map(|(kind, value)| ((*kind).to_owned(), (*value).to_owned()))
             .collect()
     }
 
@@ -796,18 +834,18 @@ mod tests {
              "labels":{"nodes":[{"name":"In Progress"}]},"parent":null,"blockedBy":{"nodes":[]}}
         ]}}}});
         let rows = rows_from_graphql(&reply, "app", &Columns::new(), Scope::Assigned).unwrap();
-        let status = |i: usize| rows.get(i).and_then(|r| r.get("status")).cloned();
+        let status = |index: usize| rows.get(index).and_then(|row| row.get("status")).cloned();
 
         assert_eq!(
             (status(0), status(1)),
             (Some(json!("done")), Some(json!("in-progress")))
         );
         assert_eq!(
-            rows.first().and_then(|r| r.get("blockedBy")).cloned(),
+            rows.first().and_then(|row| row.get("blockedBy")).cloned(),
             Some(json!(["app#4"]))
         );
         assert_eq!(
-            rows.first().and_then(|r| r.get("parent")).cloned(),
+            rows.first().and_then(|row| row.get("parent")).cloned(),
             Some(json!("app#9"))
         );
     }

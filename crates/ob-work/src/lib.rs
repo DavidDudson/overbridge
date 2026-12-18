@@ -4,24 +4,63 @@
 //! printed. Whatever TypeScript words (a failure, a usage error, an input this port does not read) is
 //! `Exit::Fallback`: a native answer is the output TypeScript prints, byte for byte.
 
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+
 use std::io::Write;
 
 use ob_cli::Env;
 use ob_cli::GitCli;
 
-pub mod ahead;
-pub mod git;
-pub mod phase;
+mod ahead;
+mod app;
+mod audited;
+mod ci_logs;
+mod decorators;
+mod diff;
+mod gh;
+mod git;
+mod phase;
+mod pr_act;
+mod pr_checks;
+mod pr_context;
+mod pr_status;
+mod pr_target;
+mod registry;
+mod repo_unlock;
+mod scratch_tree;
+mod silence;
 pub mod skill;
-pub mod whoami;
+mod skills;
+mod stack_verify;
+mod sync_main;
+mod whoami;
+mod widths;
+
+pub use skills::run as skills_lint;
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const ROUTES: &[&[&str]] = &[
+    &["gh"],
+    &["app"],
+    &["decorators"],
+    &["diff", "focus"],
+    &["widths"],
+    &["pr", "checks"],
+    &["pr", "context"],
+    &["pr", "status"],
     &["whoami"],
     &["phase"],
     &["ahead"],
     &["prereqs"],
     &["skill"],
+    &["stack", "verify"],
+    &["silence"],
+    &["init"],
+    &["repo"],
+    &["scratch-tree"],
+    &["prs", "act"],
+    &["sync-main"],
 ];
 
 /// How a command ended.
@@ -40,20 +79,97 @@ pub struct Io<'a> {
     pub err: &'a mut dyn Write,
 }
 
-/// Run `args` (the words from the command name on).
+impl std::fmt::Debug for Io<'_> {
+    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file.debug_struct("Io")
+            .field("now_ms", &self.now_ms)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The overbridge server, as far as a command asks it something. `ob` supplies the real one (`obd-client`, a layer above).
+pub trait Server: Sync {
+    /// `POST path` with a JSON body: the status and body of the answer, none when no server answers.
+    fn post(&self, path: &str, body: &str) -> Option<(u16, String)>;
+
+    /// `GET path`: the status and body of the answer, none when no server answers.
+    fn get(&self, _path: &str) -> Option<(u16, String)> {
+        None
+    }
+}
+
+/// No server: every ask goes unanswered.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoServer;
+
+impl Server for NoServer {
+    fn post(&self, _path: &str, _body: &str) -> Option<(u16, String)> {
+        None
+    }
+}
+
+/// Run `args` (the words from the command name on) with no server to ask.
 pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Exit {
+    run_with(env, args, &NoServer, io)
+}
+
+/// Run `args` (the words from the command name on), asking `server` what a command reads from it.
+pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>) -> Exit {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
 
     match words.as_slice() {
-        ["whoami"] => whoami::run(env, io),
+        ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
+        ["pr", "checks", rest @ ..] => pr_checks::run(env, &GitCli, server, rest, io),
+        ["pr", "context", rest @ ..] => pr_context::run(env, &GitCli, server, rest, io),
+        ["pr", "status", rest @ ..] => pr_status::run(env, &GitCli, server, rest, io),
+        ["stack", rest @ ..] => stack_verify::run(env, rest, io),
+        ["decorators", rest @ ..] => decorators::run(env, rest, io),
+        ["diff", "focus", rest @ ..] => diff::run(env, rest),
+        ["widths", rest @ ..] => widths::run(&|name| std::env::var(name).ok(), rest),
+        ["app", rest @ ..] => app::run(env, &app::System, rest, io),
+        ["whoami", ..] => whoami::run(env, io),
+        ["silence", rest @ ..] => silence::run(env, server, rest, io),
+        ["init", rest @ ..] => registry::init(env, rest, io),
+        ["repo", "add", rest @ ..] => registry::repo_add(env, rest, io),
+        ["repo", "unlock", rest @ ..] => repo_unlock::run(env, rest, io),
+        ["repo", "ls" | "list"] => match ob_cli::run(env, &GitCli, args) {
+            ob_cli::Outcome::Done(text) => match write!(io.out, "{text}") {
+                Ok(()) => Exit::Code(0),
+                Err(_) => Exit::Code(1),
+            },
+            ob_cli::Outcome::Fallback | ob_cli::Outcome::Logged { .. } => Exit::Code(1),
+            ob_cli::Outcome::Failed(message) => {
+                drop(writeln!(io.err, "overbridge: {message}"));
+                Exit::Code(1)
+            }
+        },
+        ["repo", ..] => {
+            drop(writeln!(
+                io.err,
+                "overbridge: usage: overbridge repo add|ls|unlock"
+            ));
+            Exit::Code(1)
+        }
+        ["scratch-tree", rest @ ..] => scratch_tree::run(env, rest, io),
+        ["prs", "act", rest @ ..] => {
+            let cwd = if env.cwd.exists() {
+                env.cwd.clone()
+            } else {
+                std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default())
+            };
+            pr_act::run(env, &pr_act::GhProc { cwd: &cwd }, rest, io)
+        }
+        ["sync-main", rest @ ..] => sync_main::run(env, rest, io),
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
-        ["prereqs"] => {
-            skill::Host::from_process().map_or(Exit::Fallback, |host| skill::prereqs(&host, io))
-        }
-        ["skill", rest @ ..] => skill::Host::from_process().map_or(Exit::Fallback, |host| {
-            skill::begin(env, &GitCli, &host, rest, io)
-        }),
+        ["prereqs", ..] => match skill::Host::from_process() {
+            Some(host) => skill::prereqs(&host, io),
+            None => skill::refuse(io, "HOME is not set"),
+        },
+        ["skill", rest @ ..] => match skill::Host::from_process() {
+            Some(host) => skill::begin(env, &GitCli, &host, rest, io),
+            None => skill::refuse(io, "HOME is not set"),
+        },
         _ => Exit::Fallback,
     }
 }
@@ -76,9 +192,26 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, so its answer is not fixed
-        for route in ROUTES.iter().filter(|r| **r != ["prereqs"]) {
-            let args: Vec<String> = route.iter().map(|w| (*w).to_owned()).collect();
+        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence, whoami, init, repo, scratch-tree, stack, pr and skill are served in Rust only, so they never fall back
+        for route in ROUTES.iter().filter(|result| {
+            ![
+                "prereqs",
+                "silence",
+                "widths",
+                "whoami",
+                "init",
+                "repo",
+                "scratch-tree",
+                "stack",
+                "pr",
+                "prs",
+                "skill",
+                "stack",
+                "sync-main",
+            ]
+            .contains(&result[0])
+        }) {
+            let args: Vec<String> = route.iter().map(|ws| (*ws).to_owned()).collect();
 
             assert_eq!(run(&env, &args, &mut io), Exit::Fallback, "{route:?}");
         }

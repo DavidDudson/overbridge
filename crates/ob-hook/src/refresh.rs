@@ -1,7 +1,7 @@
 //! The top panel's cache: when it is stale and who refreshes it (`cacheStale`, `claimRefresh`, `startRefresh` of `src/agent-hook.ts`).
 
 use std::fs;
-use std::os::unix::process::CommandExt;
+use std::os::unix::process::CommandExt as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::SystemTime;
@@ -17,11 +17,11 @@ const REFRESH_LOCK_MS: u64 = 30_000;
 /// Milliseconds since `path` changed, `u64::MAX` when it is not there.
 fn age_ms(path: &Path, now: u64) -> u64 {
     fs::metadata(path)
-        .and_then(|m| m.modified())
+        .and_then(|modified_meta| modified_meta.modified())
         .ok()
-        .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
-        .and_then(|d| u64::try_from(d.as_millis()).ok())
-        .map_or(u64::MAX, |m| now.saturating_sub(m))
+        .and_then(|modified_at| modified_at.duration_since(SystemTime::UNIX_EPOCH).ok())
+        .and_then(|duration| u64::try_from(duration.as_millis()).ok())
+        .map_or(u64::MAX, |modified_meta| now.saturating_sub(modified_meta))
 }
 
 /// Whether the top-panel cache of `ws` is old enough to refresh.

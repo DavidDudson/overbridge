@@ -2,14 +2,12 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, 
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { chainRefusal, withLocalBin } from "./check-command";
 import { runnerRefusal } from "./runner-ban";
-import { appendRepo, getRepo, initReposFile, loadRepos, REPO_NAME_RE } from "./config";
-import { markLive, markText, parseItems, readHeadSha } from "./cleanup-mark";
+import { getRepo } from "./config";
+import { markLive, markText, readHeadSha } from "./cleanup-mark";
 import * as git from "./git";
 import type { PrChecksTarget } from "./pr-checks";
 import { slugOfDir } from "./repo-slug";
-import { CheckScopeMode, checkClassNames, configPath, getConfigValue, loadConfigFile, loadRepoConfig, loadRootLayers, parseYaml, type ProjectConfig, rootConfigPath, setsRootOnlyTimeout } from "./project-config";
-import type { Bindings } from "./binding-types";
-import { bindingConflicts } from "./bindings";
+import { CheckScopeMode, loadRepoConfig, loadRootLayers, type ProjectConfig } from "./project-config";
 import { aheadRows } from "./ahead";
 import { noUnsavedWork, refreshTop } from "./top";
 import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
@@ -29,7 +27,7 @@ import { failedOn, failureKind, failureMarker, readFailures, recordFailure, repl
 import { worktreeTree } from "./turn-snapshot";
 import { clearBatch, openProposals } from "./change-proposal-store";
 import { proposalsText } from "./change-proposal";
-import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, scratchEnv, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
+import { currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, scratchEnv, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
 import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
 import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
@@ -79,37 +77,6 @@ export function requireWs(explicit?: string): string {
   getWorkspace(readState(), ws);
 
   return ws;
-}
-
-export function init() {
-  for (const d of [root(), join(root(), ".bare"), metaDir()]) mkdirSync(d, { recursive: true });
-  initReposFile();
-  console.log(root());
-}
-
-export function repoAdd(name: string, url: string, branch?: string) {
-  if (!REPO_NAME_RE.test(name)) fail(`invalid repo name '${name}' (letters, digits, - and _)`);
-
-  if (loadRepos()[name]) fail(`repo '${name}' already registered`);
-  const spec = { name, url, defaultBranch: branch };
-  git.ensureBare(spec);
-  appendRepo(spec);
-  log(`registered ${name} (default branch ${git.defaultBranch(spec)})`);
-}
-
-export function repoList() {
-  const repos = Object.values(loadRepos());
-  table(
-    ["repo", "url", "default", "cloned"],
-    repos.map((r) => [r.name, r.url, r.defaultBranch ?? "(remote HEAD)", existsSync(barePath(r.name)) ? "yes" : "no"]),
-  );
-}
-
-export function sync() {
-  for (const spec of Object.values(loadRepos())) {
-    log(`fetching ${spec.name}`);
-    git.fetch(spec);
-  }
 }
 
 export function newWorkspace(name: string | undefined, repos: string[], mux?: Mux, agent?: AgentKind) {
@@ -179,6 +146,33 @@ function warnShellLeak(ws: string, added: string) {
   );
 }
 
+/** Fails when removing `ws` would lose uncommitted, unpushed or unmerged work. */
+function refuseUnsavedWork(ws: string, w: WorkspaceState) {
+  const dirty = Object.keys(w.repos).filter((r) => git.isDirty(worktreePath(ws, r)));
+
+  if (dirty.length) fail(`${ws} has uncommitted changes in: ${dirty.join(", ")} (use --force to discard)`);
+
+  // squash-merged PRs leave no remote branch, so noUnsavedWork compares with the PR head instead of `--remotes`;
+  // a stale top cache hides that merge, so read it again before refusing, as finishRemoval does
+  if (!noUnsavedWork(ws)) refreshTop(ws);
+
+  if (!noUnsavedWork(ws)) fail(`${ws} has unpushed or unmerged commits (use --force to discard)`);
+}
+
+/** Runs each repo's pre-remove hooks; a failure stops the removal unless `force`. */
+function runPreRemoveHooks(ws: string, w: WorkspaceState, force: boolean) {
+  for (const [repo, claim] of Object.entries(w.repos)) {
+    const hookCtx: HookContext = { ws, repo };
+
+    if (claim.branch) hookCtx.branch = claim.branch;
+
+    if (claim.pr) hookCtx.pr = claim.pr;
+    const { ok, detail } = runHooksReport("pre-remove", hookCtx);
+
+    if (!ok && !force) fail(`a pre-remove hook for ${ws}/${repo} failed; nothing was removed (use --force to remove anyway): ${detail}`);
+  }
+}
+
 export function removeWorkspace(ws: string, force: boolean) {
   if (isOrchestrationTab(ws)) {
     fail(orchestrationRemoveMessage(ws));
@@ -192,28 +186,8 @@ export function removeWorkspace(ws: string, force: boolean) {
 
   const w = getWorkspace(state, ws);
 
-  if (!force) {
-    const dirty = Object.keys(w.repos).filter((r) => git.isDirty(worktreePath(ws, r)));
-
-    if (dirty.length) fail(`${ws} has uncommitted changes in: ${dirty.join(", ")} (use --force to discard)`);
-
-    // squash-merged PRs leave no remote branch, so noUnsavedWork compares with the PR head instead of `--remotes`;
-    // a stale top cache hides that merge, so read it again before refusing, as finishRemoval does
-    if (!noUnsavedWork(ws)) refreshTop(ws);
-
-    if (!noUnsavedWork(ws)) fail(`${ws} has unpushed or unmerged commits (use --force to discard)`);
-  }
-
-  for (const [repo, claim] of Object.entries(w.repos)) {
-    const hookCtx: HookContext = { ws, repo };
-
-    if (claim.branch) hookCtx.branch = claim.branch;
-
-    if (claim.pr) hookCtx.pr = claim.pr;
-    const { ok, detail } = runHooksReport("pre-remove", hookCtx);
-
-    if (!ok && !force) fail(`a pre-remove hook for ${ws}/${repo} failed; nothing was removed (use --force to remove anyway): ${detail}`);
-  }
+  if (!force) refuseUnsavedWork(ws, w);
+  runPreRemoveHooks(ws, w, force);
 
   stopWorkspaceAgent(ws);
   const stopped = stopLeftoverProcs(ws) ? "its tab, agent and processes" : "its tab and agent";
@@ -313,7 +287,7 @@ function removeFolder(ws: string) {
  * their bare repos and pruned, then the folder goes. Without `force` it refuses when a worktree holds uncommitted
  * changes or commits on no remote branch, or the folder holds files that are neither a worktree nor generated.
  */
-export function removeOrphan(name: string, force: boolean) {
+function removeOrphan(name: string, force: boolean) {
   const worktrees = worktreesIn(name);
 
   if (!force) {
@@ -345,6 +319,75 @@ export function removeOrphan(name: string, force: boolean) {
  * branch); `start` passes `HEAD` to carry a task branch's work onto the item's branch, and `reboundFrom` to record
  * what the claim moved from (a plain checkout leaves no lineage).
  */
+interface CheckoutTarget {
+  branch: string;
+  pr: number | undefined;
+  prUrl: string | undefined;
+  base: string;
+  remote: Stack | undefined;
+}
+
+/** The branch, PR and base `ref` names in `wt`: a PR selector is looked up on GitHub, anything else must be a valid branch name. */
+function resolveTarget(ref: string, wt: string, defaultBase: string): CheckoutTarget {
+  const target: CheckoutTarget = { branch: ref, pr: undefined, prUrl: undefined, base: defaultBase, remote: undefined };
+  const selector = git.parsePrRef(ref);
+
+  if (!selector) {
+    git.validateBranch(ref);
+
+    return target;
+  }
+
+  const info = git.prInfo(wt, selector);
+  const pr = info.number;
+  target.pr = pr;
+  target.prUrl = info.url;
+  target.branch = info.headRefName;
+
+  if (info.isCrossRepository) {
+    // Fork PR: track the PR head under a local pr-N branch.
+    target.branch = `pr-${pr}`;
+    target.base = `refs/remotes/origin/pr/${pr}`;
+    must(["git", "-C", wt, "fetch", "--quiet", "origin", `+pull/${pr}/head:${target.base}`]);
+
+    return target;
+  }
+
+  target.remote = remoteStack(wt, pr);
+
+  if (target.remote && !hasGhStack()) {
+    log(`PR #${pr} is part of stack #${target.remote.number}; install gh-stack to pull every layer`);
+    target.remote = undefined;
+  }
+
+  return target;
+}
+
+/** Claims the target for `ws` and switches the worktree to it, in one state change so a rival claim is seen. */
+function claimTarget(ws: string, repo: string, target: CheckoutTarget, reboundFrom: ReboundFrom | undefined) {
+  const { branch, pr, prUrl, base, remote } = target;
+  const wt = worktreePath(ws, repo);
+
+  withState((s) => {
+    // read under the lock, so a stack another checkout records inside its lock is seen here
+    const stacks = localStacks(repo);
+    const want = cover(stacks, [branch, ...(remote?.layers.map((l) => l.branch) ?? [])], [pr]);
+    const owner = claimOwner(s, repo, want, holdings(repo, stacks), ws);
+
+    if (owner) fail(`${repo} ${pr ? `PR #${pr} (${branch})` : branch} (or its stack or issue) is claimed by workspace ${owner}${holderNote(s, owner)}`);
+
+    // A URL, because gh stack reads a bare number as a stack number first.
+    if (remote) must(["gh", "stack", "checkout", prUrl!], { cwd: wt });
+    else git.switchTo(wt, branch, base);
+    const claimed: Claim = { branch, pr: pr ?? git.prForBranch(wt, branch) };
+
+    if (reboundFrom) claimed.reboundFrom = reboundFrom;
+    getWorkspace(s, ws).repos[repo] = claimed;
+    delete getWorkspace(s, ws).cleanup;
+    delete getWorkspace(s, ws).localReview;
+  });
+}
+
 export function checkout(args: string[], wsOpt?: string, opts: { base?: string; reboundFrom?: ReboundFrom } = {}) {
   const ws = requireWs(wsOpt);
   let [repo, ref] = args;
@@ -363,54 +406,9 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
   const wt = worktreePath(ws, repo);
   git.fetchOnce(spec);
 
-  let branch = ref;
-  let pr: number | undefined;
-  let prUrl: string | undefined;
-  let base = opts.base ?? `origin/${git.defaultBranch(spec)}`;
-  let remote: Stack | undefined;
-  const selector = git.parsePrRef(ref);
-
-  if (selector) {
-    const info = git.prInfo(wt, selector);
-    pr = info.number;
-    prUrl = info.url;
-    branch = info.headRefName;
-
-    if (info.isCrossRepository) {
-      // Fork PR: track the PR head under a local pr-N branch.
-      branch = `pr-${pr}`;
-      base = `refs/remotes/origin/pr/${pr}`;
-      must(["git", "-C", wt, "fetch", "--quiet", "origin", `+pull/${pr}/head:${base}`]);
-    } else {
-      remote = remoteStack(wt, pr);
-
-      if (remote && !hasGhStack()) {
-        log(`PR #${pr} is part of stack #${remote.number}; install gh-stack to pull every layer`);
-        remote = undefined;
-      }
-    }
-  } else {
-    git.validateBranch(branch);
-  }
-
-  withState((s) => {
-    // read under the lock, so a stack another checkout records inside its lock is seen here
-    const stacks = localStacks(repo);
-    const want = cover(stacks, [branch, ...(remote?.layers.map((l) => l.branch) ?? [])], [pr]);
-    const owner = claimOwner(s, repo, want, holdings(repo, stacks), ws);
-
-    if (owner) fail(`${repo} ${pr ? `PR #${pr} (${branch})` : branch} (or its stack or issue) is claimed by workspace ${owner}${holderNote(s, owner)}`);
-
-    // A URL, because gh stack reads a bare number as a stack number first.
-    if (remote) must(["gh", "stack", "checkout", prUrl!], { cwd: wt });
-    else git.switchTo(wt, branch, base);
-    const claimed: Claim = { branch, pr: pr ?? git.prForBranch(wt, branch) };
-
-    if (opts.reboundFrom) claimed.reboundFrom = opts.reboundFrom;
-    getWorkspace(s, ws).repos[repo] = claimed;
-    delete getWorkspace(s, ws).cleanup;
-    delete getWorkspace(s, ws).localReview;
-  });
+  const target = resolveTarget(ref, wt, opts.base ?? `origin/${git.defaultBranch(spec)}`);
+  claimTarget(ws, repo, target, opts.reboundFrom);
+  const { branch, pr } = target;
   const stack = stackOf(displayStacks(repo), branch);
   log(`${ws}/${repo} → ${branch}${pr ? ` (PR #${pr})` : ""}${stack ? `\nstack: ${chain(stack)}` : ""}`);
   const claim = getWorkspace(readState(), ws).repos[repo];
@@ -418,13 +416,6 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
 
   if (claim?.pr) hookCtx.pr = claim.pr;
   runHooks("post-checkout", hookCtx);
-}
-
-/** What `release --cleanup` and `cleanup mark` record: why the workspace can go and the follow-up items it filed. */
-export interface CleanupRequest {
-  reason?: string | undefined;
-  /** Comma-separated item ids. */
-  items?: string | undefined;
 }
 
 function headsOf(w: WorkspaceState, ws: string): CleanupMark["heads"] {
@@ -439,26 +430,6 @@ function headsOf(w: WorkspaceState, ws: string): CleanupMark["heads"] {
   if (!Object.keys(heads).length) fail(`${ws} has no readable worktree to mark`);
 
   return heads;
-}
-
-/** Record the agent's cleanup mark on `w`: each repo's HEAD now, so a later commit, push or PR makes it stale. */
-function setMark(w: WorkspaceState, ws: string, request: CleanupRequest) {
-  const reason = request.reason?.trim();
-
-  if (!reason) fail("a cleanup mark needs --reason \"<why this workspace can go>\"");
-
-  const heads = headsOf(w, ws);
-  const items = parseItems(request.items);
-  w.cleanup = { reason, at: new Date().toISOString(), heads };
-
-  if (items.length) w.cleanup.items = items;
-}
-
-/** `overbridge cleanup mark --reason <why> [--items a,b]`: this workspace's agent says it is done with nothing to ship. */
-export function cleanupMark(request: CleanupRequest, wsOpt?: string) {
-  const ws = requireWs(wsOpt);
-  withState((s) => setMark(getWorkspace(s, ws), ws, request));
-  log(`${ws} marked ready for cleanup; it goes once it holds nothing unsaved (a commit, push or PR clears the mark)`);
 }
 
 export function localReviewReady(summary: string | undefined, wsOpt?: string) {
@@ -520,41 +491,8 @@ export function localReviewClear(wsOpt?: string) {
   log(`${ws} is no longer awaiting local review`);
 }
 
-/** `overbridge cleanup unmark`: take the mark back. */
-export function cleanupUnmark(wsOpt?: string) {
-  const ws = requireWs(wsOpt);
-  withState((s) => {
-    delete getWorkspace(s, ws).cleanup;
-  });
-  log(`${ws} is no longer marked for cleanup`);
-}
-
-export function release(repo: string | undefined, wsOpt?: string, cleanup?: CleanupRequest) {
-  const ws = requireWs(wsOpt);
-
-  if (cleanup && !cleanup.reason?.trim()) fail("release --cleanup needs --reason \"<why this workspace can go>\"");
-
-  withState((s) => {
-    const w = getWorkspace(s, ws);
-    const repos = repo ? [repo] : Object.keys(w.repos);
-
-    for (const r of repos) {
-      if (!w.repos[r]) fail(`${r} is not in ${ws}`);
-      // Detach in place: keeps files untouched, frees the branch for other worktrees.
-      run(["git", "-C", worktreePath(ws, r), "switch", "--quiet", "--detach"]);
-      w.repos[r] = {};
-      log(`released ${ws}/${r}`);
-    }
-
-    if (cleanup) {
-      setMark(w, ws, cleanup);
-      log(`${ws} marked ready for cleanup`);
-    }
-  });
-}
-
 /**
- * What `overbridge pr-checks` reads: `repo`'s claimed PR in the workspace (the only claimed repo when none is named), or
+ * What `overbridge pr checks` reads: `repo`'s claimed PR in the workspace (the only claimed repo when none is named), or
  * `prOpt`. The local HEAD is compared only when the PR is the claim's own.
  */
 export function prChecksTarget(repo: string | undefined, prOpt: string | undefined, wsOpt?: string): PrChecksTarget {
@@ -564,7 +502,7 @@ export function prChecksTarget(repo: string | undefined, prOpt: string | undefin
   const named = repo === undefined ? candidates : claims.filter(([r]) => r === repo);
 
   if (named.length !== 1) {
-    fail(repo === undefined ? `${ws} has ${named.length} candidate repos; name one: overbridge pr-checks <repo>` : `${repo} is not in ${ws}`);
+    fail(repo === undefined ? `${ws} has ${named.length} candidate repos; name one: overbridge pr checks <repo>` : `${repo} is not in ${ws}`);
   }
 
   const [name, claim] = named[0]!;
@@ -727,11 +665,6 @@ function workspaceNames(): string[] {
 }
 
 /** Print the layout `up` would use: the generated tmux script. */
-export function layout() {
-  log("layout: generated tmux script");
-  process.stdout.write(chooseLayout(workspaceNames(), selfCommand()).text);
-}
-
 export function up(fresh: boolean, mux: Mux = defaultMux()) {
   if (mux.inSession()) fail(`already inside tmux; detach first, or open one workspace's tab with \`overbridge up <name>\``);
   const names = workspaceNames();
@@ -848,7 +781,7 @@ export async function claude(ws: string, extra: string[]): Promise<never> {
 const SPAWN_RETRY_MS = 2_000;
 
 /** Set to run the agent the old way, as a plain child with no supervisor; `relaunch` then reopens the tab instead. */
-export const NO_SUPERVISOR_ENV = "OVERBRIDGE_NO_SUPERVISOR";
+const NO_SUPERVISOR_ENV = "OVERBRIDGE_NO_SUPERVISOR";
 
 /** Root config's `agent-launch` for the workspace's agent kind, then the workspace's own (set by `relaunch`). */
 export const agentLaunchOf = (w: WorkspaceState, layers = loadRootLayers()): AgentLaunch => layerLaunch(layers.agentLaunch[agentOf(w)], w.launch);
@@ -954,7 +887,7 @@ function agentInvocation(ws: string, extra: string[]) {
   const spec = repos.length === 1 && only ? loadRepoConfig(worktreePath(ws, only), only).shell : undefined;
   const args = [...launch.args, ...extra, ...(isAdmin(w) && !isAgy ? ["--append-system-prompt", adminPrompt()] : [])];
   const argv = isAgy ? agyArgs(args) : workspaceClaudeArgs(ws, cwd === wsDir(ws) ? scaffoldPlugins() : workspaceSettingsPath(ws), args);
-  const inv = shellInvocation(only ?? "", only ? worktreePath(ws, only) : wsDir(ws), spec, argv, cwd);
+  const inv = shellInvocation(only ?? "", only ? worktreePath(ws, only) : wsDir(ws), spec, argv, { cwd });
   // Code Mode is a Claude Code setting; the launch layers and the shell's env override this default
   const agentEnv: Record<string, string> = isAgy ? {} : codeModeDefault();
   mkdirSync(dirname(agentShellFile(ws)), { recursive: true });
@@ -1040,7 +973,7 @@ function inRepoShell(ws: string, repo: string, cmd: string[], argvFor = (_config
   const config = loadRepoConfig(dir, repo);
   const cwd = isInside(here, dir) ? here : dir;
 
-  return { config, inv: shellInvocation(repo, dir, config.shell, argvFor(config, cwd, dir), cwd) };
+  return { config, inv: shellInvocation(repo, dir, config.shell, argvFor(config, cwd, dir), { cwd }) };
 }
 
 export function shell(repo: string, cmd: string[], wsOpt?: string) {
@@ -1087,28 +1020,40 @@ function checkRepo(ws: string, repoArg: string | undefined): string {
   );
 }
 
-export interface WakeRun {
+interface WakeRun {
   batch?: string | undefined;
   detachNow?: boolean | undefined;
   onQueued?: (() => void) | undefined;
   onTail?: ((tail: string) => void) | undefined;
 }
 
+/** Everything `check` takes: the command, and the options its flags set. */
+export interface CheckRequest {
+  repoArg: string | undefined;
+  cmd: string[];
+  wsOpt?: string | undefined;
+  timeoutSeconds?: number | undefined;
+  force?: boolean | undefined;
+  stdoutFile?: string | undefined;
+  fresh?: boolean | undefined;
+  view?: OutputView | undefined;
+  wake?: WakeRun | undefined;
+}
+
 /**
  * `overbridge check [repo] -- <cmd>`: run `cmd` in the repo's dev shell through the shared check queue. The repo
  * defaults to the one the cwd is in, then to the workspace's only repo.
  */
-
-export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false, stdoutFile?: string, fresh = false, view: OutputView = {}, wake: WakeRun = {}): Promise<number> {
+export async function check(req: CheckRequest): Promise<number> {
   const hold = parseHold(process.env[HOLD_ENV]);
 
   if (!hold) {
-    return checkOnce(repoArg, cmd, wsOpt, timeoutSeconds, force, stdoutFile, fresh, view, wake);
+    return checkOnce(req);
   }
 
-  const ws = requireWs(wsOpt);
-  const repo = checkRepo(ws, repoArg);
-  const command = cmd.map(shellQuote).join(" ");
+  const ws = requireWs(req.wsOpt);
+  const repo = checkRepo(ws, req.repoArg);
+  const command = req.cmd.map(shellQuote).join(" ");
   const held = { repo, command, stamp: hold.stamp, passDir: hold.passDir };
 
   const settle = (exit: number, tail: string) => recordWakeResult(ws, held, { exit, outcome: wakeOutcomeOf(exit), tail, endedAtMs: Date.now() });
@@ -1116,8 +1061,8 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   const output = { tail: "" };
 
   try {
-    const code = await checkOnce(repoArg, cmd, wsOpt, timeoutSeconds, force, stdoutFile, fresh, view, { ...wake, onTail: (tail) => (output.tail = tail) });
-    const failure = code === 0 || output.tail ? undefined : failedOn(readFailures(metaDir()), repo, command, hold.stamp, hold.passDir);
+    const code = await checkOnce({ ...req, wake: { ...req.wake, onTail: (tail) => (output.tail = tail) } });
+    const failure = code === 0 || output.tail ? undefined : failedOn(readFailures(metaDir()), { repo, command, dir: hold.passDir }, hold.stamp);
     settle(code, code === 0 ? "" : (output.tail || failure?.tail || "").split("\n").slice(-WAKE_TAIL_LINES).join("\n"));
 
     return code;
@@ -1127,10 +1072,29 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   }
 }
 
-async function checkOnce(repoArg: string | undefined, cmd: string[], wsOpt: string | undefined, timeoutSeconds: number | undefined, force: boolean, stdoutFile: string | undefined, fresh: boolean, view: OutputView, wake: WakeRun): Promise<number> {
-  const ws = requireWs(wsOpt);
-  const repo = checkRepo(ws, repoArg);
+type RepoShell = ReturnType<typeof inRepoShell>;
 
+type CheckWho = Parameters<typeof runCheck>[1];
+
+type CheckSettings = RepoShell["config"]["checkQueue"] & { timeoutSeconds: number };
+
+type WakeSettings = ReturnType<typeof loadRootLayers>["checkWake"];
+
+/** What one check run is, settled before it looks at the cache or the queue. */
+interface CheckPlan {
+  req: CheckRequest;
+  ws: string;
+  repo: string;
+  command: string;
+  config: RepoShell["config"];
+  inv: RepoShell["inv"];
+  who: CheckWho;
+  settings: CheckSettings;
+  hold: ReturnType<typeof parseHold>;
+}
+
+/** Fails for a command the queue never runs: a package runner, or chained commands. */
+function refuseUnrunnable(cmd: string[], repo: string) {
   const runner = runnerRefusal(cmd.join(" "));
 
   if (runner) {
@@ -1142,12 +1106,10 @@ async function checkOnce(repoArg: string | undefined, cmd: string[], wsOpt: stri
   if (chained) {
     fail(chained);
   }
+}
 
-  const { config, inv } = inRepoShell(ws, repo, cmd, (repoConfig, cwd, dir) => withLocalBin(cmd, cwd, dir, repoConfig.checkQueue.binDirs));
-
-  if (stdoutFile) inv.stdout = stdoutFile;
-
-  const command = cmd.map(shellQuote).join(" ");
+/** Fails on an unscoped command under `check-scope.mode: enforce`, and warns under `warn`. */
+function enforceScope(config: RepoShell["config"], cmd: string[], command: string) {
   const scope = config.checkScope;
   const refusal = scope.mode === CheckScopeMode.Off ? undefined : scopeRefusal(cmd, scope.maxProjects, process.env);
 
@@ -1158,25 +1120,14 @@ async function checkOnce(repoArg: string | undefined, cmd: string[], wsOpt: stri
   if (refusal) {
     log(refusalMessage(`overbridge check: unscoped, running it anyway (check-scope.mode: warn): ${command}`, refusal));
   }
+}
 
-  const heavyRun = isHeavy(cmd);
-  const limit = timeoutFor(config.checkQueue, command, heavyRun, estimateFor(readEstimates(metaDir()), repo, command));
-  const tooLong = timeoutRefusal(timeoutSeconds, limit.seconds);
-
-  if (tooLong) {
-    fail(tooLong);
-  }
-
-  const settings = { ...config.checkQueue, timeoutSeconds: timeoutSeconds ?? limit.seconds };
-
-  if (timeoutSeconds === undefined && limit.source !== TimeoutSource.Default) {
-    log(`overbridge check: time limit ${limit.seconds}s (${limit.source}): ${command}`);
-  }
-
+/** The queue ticket's owner and priority for this run. */
+function whoFor(ws: string, repo: string, command: string, heavy: boolean, config: RepoShell["config"]): CheckWho {
   const cls = workspaceClass(claimContexts(ws, repo, config), worklistFacts);
-  const who: Parameters<typeof runCheck>[1] = { ws, repo, command };
+  const who: CheckWho = { ws, repo, command };
 
-  if (heavyRun) who.heavy = true;
+  if (heavy) who.heavy = true;
 
   if (cls) {
     who.priority = cls.name;
@@ -1184,6 +1135,51 @@ async function checkOnce(repoArg: string | undefined, cmd: string[], wsOpt: stri
     who.icon = cls.icon;
   }
 
+  return who;
+}
+
+function planCheck(req: CheckRequest): CheckPlan {
+  const ws = requireWs(req.wsOpt);
+  const repo = checkRepo(ws, req.repoArg);
+
+  refuseUnrunnable(req.cmd, repo);
+
+  const { config, inv } = inRepoShell(ws, repo, req.cmd, (repoConfig, cwd, dir) => withLocalBin(req.cmd, cwd, dir, repoConfig.checkQueue.binDirs));
+
+  if (req.stdoutFile) inv.stdout = req.stdoutFile;
+
+  const command = req.cmd.map(shellQuote).join(" ");
+
+  enforceScope(config, req.cmd, command);
+
+  const heavyRun = isHeavy(req.cmd);
+  const limit = timeoutFor(config.checkQueue, command, heavyRun, estimateFor(readEstimates(metaDir()), repo, command));
+  const tooLong = timeoutRefusal(req.timeoutSeconds, limit.seconds);
+
+  if (tooLong) {
+    fail(tooLong);
+  }
+
+  const settings = { ...config.checkQueue, timeoutSeconds: req.timeoutSeconds ?? limit.seconds };
+
+  if (req.timeoutSeconds === undefined && limit.source !== TimeoutSource.Default) {
+    log(`overbridge check: time limit ${limit.seconds}s (${limit.source}): ${command}`);
+  }
+
+  return { req, ws, repo, command, config, inv, who: whoFor(ws, repo, command, heavyRun, config), settings, hold: parseHold(process.env[HOLD_ENV]) };
+}
+
+/** The content stamp a pass or failure of this run is filed under. */
+interface Stamping {
+  meta: string;
+  inputs: RepoShell["config"]["checkInputs"][string] | undefined;
+  passDir: string;
+  stamp: string | undefined;
+  currentStamp: () => string | undefined;
+}
+
+function stampingFor(plan: CheckPlan): Stamping {
+  const { ws, repo, command, config, inv, req } = plan;
   // a check that passed on exactly this content has nothing new to say; --force runs it anyway
   const meta = metaDir();
   // a command that reads another ref (`--changed origin/main`) can change its answer with the tree unchanged
@@ -1203,145 +1199,222 @@ async function checkOnce(repoArg: string | undefined, cmd: string[], wsOpt: stri
     return refReuse && tree !== undefined ? refStamp(tree, command, (ref) => resolveRef(inv.cwd, ref)) : tree;
   };
 
-  const hold = parseHold(process.env[HOLD_ENV]);
-  const stamp = force || (readsRef && !refReuse) ? undefined : currentStamp();
+  const stamp = req.force || (readsRef && !refReuse) ? undefined : currentStamp();
 
-  if (inputs && !force && stamp === undefined && !readsRef) {
+  if (inputs && !req.force && stamp === undefined && !readsRef) {
     log(`overbridge check: check-inputs for this command matched no readable file (or git ls-files failed), so it runs without reuse: ${command}`);
   }
 
   // the same command in another directory of the repo is another check
-  const passDir = relative(worktree, inv.cwd);
+  return { meta, inputs, passDir: relative(worktree, inv.cwd), stamp, currentStamp };
+}
 
-  const replay = (failuresSinceMs: number): number | undefined => {
-    if (stamp !== undefined && passedOn(readPasses(meta), repo, command, stamp, passDir)) {
-      log(`overbridge check: already passed on ${inputs ? "these exact inputs" : "this exact tree"}, not running it again (--force runs it anyway): ${command}`);
-      recordCheckOutcome(ws, checkKey(repo, redactCommand(command)), CheckResult.Passed);
+/** The exit code of an earlier pass or failure on this exact content (failures since `failuresSinceMs` only), or undefined when the check must run. */
+function replayOf(plan: CheckPlan, st: Stamping, failuresSinceMs: number): number | undefined {
+  const { ws, repo, command } = plan;
+  const { meta, inputs, passDir, stamp } = st;
 
-      return 0;
-    }
+  if (stamp !== undefined && passedOn(readPasses(meta), repo, command, stamp, passDir)) {
+    log(`overbridge check: already passed on ${inputs ? "these exact inputs" : "this exact tree"}, not running it again (--force runs it anyway): ${command}`);
+    recordCheckOutcome(ws, checkKey(repo, redactCommand(command)), CheckResult.Passed);
 
-    // a check that failed on exactly this content fails again: replay it, unless --fresh or --force
-    const cached = stamp !== undefined ? failedOn(readFailures(meta), repo, command, stamp, passDir) : undefined;
+    return 0;
+  }
 
-    if (!cached || cached.atMs < failuresSinceMs) {
-      return undefined;
-    }
+  // a check that failed on exactly this content fails again: replay it, unless --fresh or --force
+  const cached = stamp !== undefined ? failedOn(readFailures(meta), { repo, command, dir: passDir }, stamp) : undefined;
 
-    log(replayLine(cached.exit, Date.now() - cached.atMs, inputs ? ReplayScope.Inputs : ReplayScope.Tree, command));
+  if (!cached || cached.atMs < failuresSinceMs) {
+    return undefined;
+  }
 
-    if (cached.tail) log(`--- last output of that run ---\n${cached.tail}\n---`);
+  log(replayLine(cached.exit, Date.now() - cached.atMs, inputs ? ReplayScope.Inputs : ReplayScope.Tree, command));
 
-    log(failureMarker(failureKind(cached.exit, command), true));
-    recordCheckOutcome(ws, checkKey(repo, redactCommand(command)), CheckResult.Failed);
+  if (cached.tail) log(`--- last output of that run ---\n${cached.tail}\n---`);
 
-    return cached.exit;
-  };
+  log(failureMarker(failureKind(cached.exit, command), true));
+  recordCheckOutcome(ws, checkKey(repo, redactCommand(command)), CheckResult.Failed);
 
-  const before = replay(fresh ? Number.POSITIVE_INFINITY : 0);
+  return cached.exit;
+}
+
+/** Whether an agent's run may end its turn and be woken when it finishes, and under which batch. */
+interface WakePlan {
+  agent: boolean;
+  wakeConfig: WakeSettings | undefined;
+  batch: string;
+  holdStamp: string | undefined;
+}
+
+function wakePlanOf(plan: CheckPlan, st: Stamping): WakePlan {
+  const { hold, inv, req } = plan;
+  const agent = !!process.env.CLAUDECODE;
+  const wakes = agent && !hold ? loadRootLayers().checkWake : undefined;
+  const wakeConfig = wakes?.enabled && (!inv.stdout || req.wake?.batch !== undefined) ? wakes : undefined;
+
+  return { agent, wakeConfig, batch: req.wake?.batch ?? newBatchId(), holdStamp: st.stamp ?? (wakeConfig ? st.currentStamp() : undefined) };
+}
+
+/** Records the wake for `wakeStamp`; false when it could not be recorded (its lock is held), so the agent is not told to end its turn. */
+function awaitWake(plan: CheckPlan, st: Stamping, wp: WakePlan, wakeStamp: string): boolean {
+  if (!registerWake(plan.ws, wp.batch, { repo: plan.repo, command: plan.command, stamp: wakeStamp, passDir: st.passDir })) {
+    return false;
+  }
+
+  plan.req.wake?.onQueued?.();
+  log(wakeMessage(plan.command));
+
+  return true;
+}
+
+/** Waits for another process's detached run of this check; its exit code when there is one to give, else undefined to run it here. */
+async function joinHolder(plan: CheckPlan, st: Stamping, wp: WakePlan, holder: NonNullable<ReturnType<typeof liveHolder>>): Promise<number | undefined> {
+  const { command, settings } = plan;
+  const joinedAtMs = Date.now();
+  const mins = Math.max(0, Math.round((joinedAtMs - holder.queuedAtMs) / 60_000));
+  log(`overbridge check: joining the detached run of this check queued ${mins} min ago on this exact tree, rather than queueing it twice: ${command}`);
+  const joinSeconds = wp.agent ? AGENT_JOIN_SECONDS : settings.waitSeconds + settings.timeoutSeconds;
+  const ended = await awaitHolder(holder, joinedAtMs + joinSeconds * 1_000, pidAlive);
+
+  if (!ended) {
+    log(detachedMessage(command));
+
+    return CheckExit.GaveUp;
+  }
+
+  const joined = replayOf(plan, st, joinedAtMs);
+
+  if (joined !== undefined) {
+    return joined;
+  }
+
+  if (wp.agent) {
+    log(`overbridge check: the detached run ended with no result (it timed out, was stopped, or files changed before its turn); run the command again to queue it anew: ${command}`);
+
+    return CheckExit.GaveUp;
+  }
+
+  return undefined;
+}
+
+/** Queues the check, waiting less than usual for an agent that will be woken. */
+function runQueued(plan: CheckPlan, st: Stamping, wp: WakePlan, tail: Parameters<typeof runCheck>[3]): Promise<number> {
+  const { hold, settings, req } = plan;
+  // an agent's Bash call ends at a fixed limit: give up in time to say why, rather than die mid-wait
+  const runOptions = hold ? { queuedAtMs: hold.queuedAtMs, hold: { stamp: hold.stamp, passDir: hold.passDir }, stillCurrent: () => st.currentStamp() === hold.stamp } : {};
+  const agentWait = !wp.wakeConfig || wp.holdStamp === undefined ? agentWaitSeconds(settings) : req.wake?.detachNow ? 0 : Math.min(agentWaitSeconds(settings), wp.wakeConfig.agentWaitSeconds);
+
+  return runCheck(plan.inv, plan.who, wp.agent && !hold ? { ...settings, waitSeconds: agentWait } : settings, tail, runOptions);
+}
+
+/** An agent's run that gave up waiting is left to a detached holder; true when it was (the caller returns `code`). */
+function detachedToHolder(plan: CheckPlan, st: Stamping, wp: WakePlan, code: number, startedMs: number): boolean {
+  const { holdStamp } = wp;
+
+  if (code !== CheckExit.GaveUp || !wp.agent || plan.hold || holdStamp === undefined) return false;
+
+  const woken = !!wp.wakeConfig && awaitWake(plan, st, wp, holdStamp);
+
+  if (plan.inv.stdout && !woken) return false;
+  const { repo, ws, req } = plan;
+
+  if (!liveHolder(plan.who, { stamp: holdStamp, passDir: st.passDir })) {
+    spawnHolder({ repo, ws, cmd: req.cmd, cwd: process.cwd(), timeoutSeconds: req.timeoutSeconds, fresh: !!req.fresh, force: !!req.force, hold: { queuedAtMs: startedMs, stamp: holdStamp, passDir: st.passDir } });
+  }
+
+  if (!woken) {
+    log(detachedMessage(plan.command));
+  }
+
+  return true;
+}
+
+/** Files a pass or a replayable failure under the content stamp, but only when the content did not change during the run. */
+function recordResult(plan: CheckPlan, st: Stamping, code: number, tailText: string) {
+  const { stamp, meta, passDir } = st;
+  const { repo, command } = plan;
+
+  // the stamp is read again after the run: a check that edits files (a formatter), or an edit made while it queued or ran, records nothing (no pass, no failure)
+  if (stamp === undefined) return;
+  const after = st.currentStamp();
+
+  if (shouldRecord(code, stamp, after)) {
+    recordPass(meta, { repo, command, dir: passDir }, stamp);
+    recordFailure(meta, repo, command, undefined, passDir);
+  } else if (after === stamp && replayableFailure(code, tailText)) {
+    recordFailure(meta, repo, command, { tree: stamp, atMs: Date.now(), exit: code, tail: tailText }, passDir);
+  } else if (after === stamp && code > 0 && code < 75) {
+    // the command ran to an end that cannot be replayed (another exit, or a network failure): an older failure on this tree no longer stands
+    recordFailure(meta, repo, command, undefined, passDir);
+  }
+}
+
+/** An exit code when a wake or another process's detached run settles this check before it is queued; undefined to queue it. */
+async function beforeQueueing(plan: CheckPlan, st: Stamping, wp: WakePlan): Promise<number | undefined> {
+  const holder = wp.holdStamp === undefined || plan.hold ? undefined : liveHolder(plan.who, { stamp: wp.holdStamp, passDir: st.passDir });
+
+  if (holder && wp.wakeConfig && wp.holdStamp !== undefined && awaitWake(plan, st, wp, wp.holdStamp)) {
+    return CheckExit.GaveUp;
+  }
+
+  return holder ? joinHolder(plan, st, wp, holder) : undefined;
+}
+
+/**
+ * The buffer the output goes through: one that holds everything under --quiet/--tail/--grep (printed filtered at the end whatever the terminal),
+ * else one that keeps the tail a failure replays, but only when neither stream is a terminal (a tee would take its colours) and stdout is not a file.
+ */
+interface OutputBuffers {
+  captured: CaptureBuffer | undefined;
+  tail: CaptureBuffer | TailBuffer | undefined;
+}
+
+function outputBuffers(plan: CheckPlan, st: Stamping): OutputBuffers {
+  const captured = hasView(plan.req.view ?? {}) && !plan.inv.stdout ? new CaptureBuffer() : undefined;
+  const keepsTail = (st.stamp !== undefined || plan.hold) && !plan.inv.stdout && !process.stdout.isTTY && !process.stderr.isTTY;
+
+  return { captured, tail: captured ?? (keepsTail ? new TailBuffer() : undefined) };
+}
+
+/** Prints what `--quiet`, `--tail` or `--grep` kept of the run's output, and the one-line pass under `--quiet`. */
+function printCaptured(plan: CheckPlan, captured: CaptureBuffer, code: number, startedMs: number) {
+  const view = plan.req.view ?? {};
+  const shown = renderOutput(captured.output(), code, view);
+
+  if (shown) log(shown);
+
+  if (code === 0 && view.quiet) log(`overbridge check passed in ${Math.round((Date.now() - startedMs) / 1000)}s: ${plan.command}`);
+}
+
+async function checkOnce(req: CheckRequest): Promise<number> {
+  const plan = planCheck(req);
+  const st = stampingFor(plan);
+  const before = replayOf(plan, st, req.fresh ? Number.POSITIVE_INFINITY : 0);
 
   if (before !== undefined) {
     return before;
   }
 
-  const agent = !!process.env.CLAUDECODE;
-  const wakes = agent && !hold ? loadRootLayers().checkWake : undefined;
-  const wakeConfig = wakes?.enabled && (!inv.stdout || wake.batch !== undefined) ? wakes : undefined;
-  const batch = wake.batch ?? newBatchId();
-  const holdStamp = stamp ?? (wakeConfig ? currentStamp() : undefined);
-  const holder = holdStamp === undefined || hold ? undefined : liveHolder(who, { stamp: holdStamp, passDir });
+  const wp = wakePlanOf(plan, st);
+  const early = await beforeQueueing(plan, st, wp);
 
-  // false when the wake could not be recorded (its lock is held): the agent is then not told to end its turn
-  const awaitWake = (wakeStamp: string): boolean => {
-    if (!registerWake(ws, batch, { repo, command, stamp: wakeStamp, passDir })) {
-      return false;
-    }
-
-    wake.onQueued?.();
-    log(wakeMessage(command));
-
-    return true;
-  };
-
-  if (holder && wakeConfig && holdStamp !== undefined && awaitWake(holdStamp)) {
-    return CheckExit.GaveUp;
+  if (early !== undefined) {
+    return early;
   }
 
-  if (holder) {
-    const joinedAtMs = Date.now();
-    const mins = Math.max(0, Math.round((joinedAtMs - holder.queuedAtMs) / 60_000));
-    log(`overbridge check: joining the detached run of this check queued ${mins} min ago on this exact tree, rather than queueing it twice: ${command}`);
-    const joinSeconds = agent ? AGENT_JOIN_SECONDS : settings.waitSeconds + settings.timeoutSeconds;
-    const ended = await awaitHolder(holder, joinedAtMs + joinSeconds * 1_000, pidAlive);
-
-    if (!ended) {
-      log(detachedMessage(command));
-
-      return CheckExit.GaveUp;
-    }
-
-    const joined = replay(joinedAtMs);
-
-    if (joined !== undefined) {
-      return joined;
-    }
-
-    if (agent) {
-      log(`overbridge check: the detached run ended with no result (it timed out, was stopped, or files changed before its turn); run the command again to queue it anew: ${command}`);
-
-      return CheckExit.GaveUp;
-    }
-  }
-
-  // the output is read for the tail a failure replays, but only when neither stream is a terminal (a tee would take its colours) and stdout is not a file
-  // under --quiet/--tail/--grep the output is captured whatever the terminal and printed filtered at the end
-  const captured = hasView(view) && !inv.stdout ? new CaptureBuffer() : undefined;
-  const tail = captured ?? ((stamp !== undefined || hold) && !inv.stdout && !process.stdout.isTTY && !process.stderr.isTTY ? new TailBuffer() : undefined);
+  const { captured, tail } = outputBuffers(plan, st);
   const startedMs = Date.now();
+  const code = await runQueued(plan, st, wp, tail);
 
-  // an agent's Bash call ends at a fixed limit: give up in time to say why, rather than die mid-wait
-  const runOptions = hold ? { queuedAtMs: hold.queuedAtMs, hold: { stamp: hold.stamp, passDir: hold.passDir }, stillCurrent: () => currentStamp() === hold.stamp } : {};
-  const agentWait = !wakeConfig || holdStamp === undefined ? agentWaitSeconds(settings) : wake.detachNow ? 0 : Math.min(agentWaitSeconds(settings), wakeConfig.agentWaitSeconds);
-  const code = await runCheck(inv, who, agent && !hold ? { ...settings, waitSeconds: agentWait } : settings, tail, runOptions);
+  if (detachedToHolder(plan, st, wp, code, startedMs)) return code;
+  const tailText = tail?.tail() ?? "";
 
-  const woken = code === CheckExit.GaveUp && agent && !hold && holdStamp !== undefined && !!wakeConfig && awaitWake(holdStamp);
+  recordResult(plan, st, code, tailText);
+  req.wake?.onTail?.(tailText);
 
-  if (code === CheckExit.GaveUp && agent && !hold && holdStamp !== undefined && (!inv.stdout || woken)) {
-    if (!liveHolder(who, { stamp: holdStamp, passDir })) {
-      spawnHolder({ repo, ws, cmd, cwd: process.cwd(), timeoutSeconds, fresh, force, hold: { queuedAtMs: startedMs, stamp: holdStamp, passDir } });
-    }
+  if (captured) printCaptured(plan, captured, code, startedMs);
 
-    if (!woken) {
-      log(detachedMessage(command));
-    }
-
-    return code;
-  }
-
-  // the stamp is read again after the run: a check that edits files (a formatter), or an edit made while it queued or ran, records nothing (no pass, no failure)
-  const after = stamp === undefined ? undefined : currentStamp();
-
-  if (stamp !== undefined && shouldRecord(code, stamp, after)) {
-    recordPass(meta, repo, command, stamp, Date.now(), passDir);
-    recordFailure(meta, repo, command, undefined, passDir);
-  } else if (stamp !== undefined && after === stamp && replayableFailure(code, tail?.tail() ?? "")) {
-    recordFailure(meta, repo, command, { tree: stamp, atMs: Date.now(), exit: code, tail: tail?.tail() ?? "" }, passDir);
-  } else if (stamp !== undefined && after === stamp && code > 0 && code < 75) {
-    // the command ran to an end that cannot be replayed (another exit, or a network failure): an older failure on this tree no longer stands
-    recordFailure(meta, repo, command, undefined, passDir);
-  }
-
-  wake.onTail?.(tail?.tail() ?? "");
-
-  if (captured) {
-    const shown = renderOutput(captured.output(), code, view);
-
-    if (shown) log(shown);
-
-    if (code === 0 && view.quiet) log(`overbridge check passed in ${Math.round((Date.now() - startedMs) / 1000)}s: ${command}`);
-  }
-
-  if (code !== 0) log(failureMarker(failureKind(code, command), false));
+  if (code !== 0) log(failureMarker(failureKind(code, plan.command), false));
 
   return code;
 }
@@ -1420,7 +1493,7 @@ export async function checkPreCommitCmd(repoArg: string | undefined, o: { base?:
     return 0;
   }
 
-  const code = await check(repo, words, wsOpt, timeoutSeconds, force);
+  const code = await check({ repoArg: repo, cmd: words, wsOpt, timeoutSeconds, force });
 
   if (code !== 0) {
     return code;
@@ -1462,7 +1535,7 @@ export async function checkChangedCmd(repoArg: string | undefined, o: { base?: s
     const wake = wakes && kind === StepKind.Target ? { batch, detachNow: detached, onQueued: () => (marks.queued = true) } : {};
 
     // a refusal (scope, chain, time limit) throws; it is this step's failure, not the end of the run
-    const code = await check(repoArg ?? repo, cmd, wsOpt, timeoutSeconds, true, file, false, {}, wake).catch((e: Error) => {
+    const code = await check({ repoArg: repoArg ?? repo, cmd, wsOpt, timeoutSeconds, force: true, stdoutFile: file, wake }).catch((e: Error) => {
       refusal = errorMessage(e);
 
       return 1;
@@ -1514,7 +1587,7 @@ export async function checkGraphBuild(repoArg: string | undefined, args: GraphBu
   return graphBuild(
     { target: args.target, projects: args.projects, only: args.only, affected: args.affected, base: args.base, graphFile, affectedFile: `${graphFile}.affected` },
     // a step that prints to a file is always run: a pass on this tree would leave the file empty
-    { step: (cmd, stdout) => check(repoArg, cmd, wsOpt, timeoutSeconds, force || stdout !== undefined, stdout), read: readGraphFile, remove: removeGraphFile, log },
+    { step: (cmd, stdout) => check({ repoArg, cmd, wsOpt, timeoutSeconds, force: force || stdout !== undefined, stdoutFile: stdout }), read: readGraphFile, remove: removeGraphFile, log },
   );
 }
 
@@ -1567,10 +1640,6 @@ export function phase(args: string[], stack: string | undefined, clear: boolean)
   writePhase(ws, known, layer);
 }
 
-export function whoami() {
-  console.log(currentWorkspace() ?? fail("not inside a workspace"));
-}
-
 export function table(header: string[], rows: string[][]) {
   const all = [header, ...rows];
   const widths = header.map((_, i) => Math.max(...all.map((r) => (r[i] ?? "").length)));
@@ -1578,74 +1647,3 @@ export function table(header: string[], rows: string[][]) {
   for (const r of all) console.log(r.map((c, i) => (c ?? "").padEnd(widths[i]!)).join("  ").trimEnd());
 }
 
-/**
- * The file a `config` command targets (the arg, else the git root of the cwd) and the repo it belongs to,
- * which picks the root config's `repos.<name>` layer.
- */
-export function configTarget(arg?: string): { file: string; repo?: string } {
-  const given = resolve(arg ?? (run(["git", "rev-parse", "--show-toplevel"]).stdout || process.cwd()));
-  const isFile = existsSync(given) && statSync(given).isFile();
-  const file = isFile ? given : configPath(given);
-  const repo = repoOf(isFile ? dirname(given) : given);
-
-  return repo === undefined ? { file } : { file, repo };
-}
-
-/** Refuse a root config whose `bindings` take a key their pane already uses (`bindingConflicts`). */
-function failOnBindingConflicts(file: string, bindings: Bindings | undefined) {
-  const conflicts = bindingConflicts(bindings);
-
-  if (conflicts.length) fail(`${file}:\n${conflicts.map((line) => `  ${line}`).join("\n")}`);
-}
-
-/**
- * Check a repo's config with the root config's layers, or the root `config.yml` alone when that is the
- * target. Either file may be missing, but not both. A binding on a key its pane already uses fails the root config's own
- * check. A repo's check only warns about it: the pane ignores that binding, and a key a later release adds must not stop
- * every repo's check (which the dev-loop skills run) until the user moves their binding.
- */
-export function configCheck(arg?: string) {
-  const { file, repo } = configTarget(arg);
-  const rootFile = rootConfigPath();
-
-  if (file === rootFile) {
-    if (!existsSync(file)) fail(`${file} does not exist`);
-    failOnBindingConflicts(file, loadRootLayers(file).bindings);
-
-    return log(`${file}: ok`);
-  }
-
-  const present = [file, rootFile].filter((f) => existsSync(f));
-
-  if (!present.length) fail(`${file} does not exist`);
-  const config = loadConfigFile(file, repo);
-
-  if (existsSync(rootFile)) {
-    bindingConflicts(loadRootLayers(rootFile).bindings).forEach((line) => log(`warning: ${rootFile}: ${line}; the pane ignores this binding`));
-  }
-
-  checkClassNames(config.checkQueue, config.checkQueue.classes).forEach((line) => log(`warning: ${line}; it falls back to the default class`));
-
-  if (existsSync(file) && setsRootOnlyTimeout(parseYaml(readFileSync(file, "utf8"), file))) {
-    log(`warning: ${file}: check-queue.timeout-seconds is ignored; only the root config.yml sets the check time limit`);
-  }
-
-  log(`${present.join(" + ")}: ok`);
-}
-
-/** The resolved config as JSON. Which files went into it goes to stderr. */
-export function configShow(arg?: string) {
-  const { file, repo } = configTarget(arg);
-  const present = [file, rootConfigPath()].filter((f) => existsSync(f));
-  log(present.length ? `from ${present.join(" + ")}` : `${file} not found; showing defaults`);
-  console.log(JSON.stringify(loadConfigFile(file, repo), null, 2));
-}
-
-/** Print one resolved value: strings bare, everything else as JSON. Exits non-zero when the key is unset. */
-export function configGet(key: string, arg?: string) {
-  const { file, repo } = configTarget(arg);
-  const value = getConfigValue(loadConfigFile(file, repo), key);
-
-  if (value === undefined) fail(`${key} is not set`);
-  console.log(Array.isArray(value) || isRecord(value) ? JSON.stringify(value) : String(value));
-}

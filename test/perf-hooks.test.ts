@@ -42,12 +42,12 @@ describe("hookView", () => {
 describe("renderHooks", () => {
   test("draws one row per hook event inside the box, and says why when empty", () => {
     const view = { rows: [row({ impl: "rust" })], offenders: [], missing: { calls: 4, missing: 1 } };
-    const lines = renderHooks(view, view.rows, 0, 0, 20, 100, "24h", HOOK_DEFAULT, HOOKS_CHROME).map(strip);
+    const lines = renderHooks(view, view.rows, { selected: 0, offset: 0, height: 20, width: 100, windowLabel: "24h", sort: HOOK_DEFAULT, chrome: HOOKS_CHROME }).map(strip);
 
     expect(lines.some((l) => l.includes("impl") && l.includes("event"))).toBe(true);
     expect(lines.some((l) => l.includes("PreToolUse") && l.includes("rust"))).toBe(true);
     expect(lines.some((l) => l.includes("PreToolUse") && l.includes("80ms"))).toBe(true);
     expect(lines.some((l) => l.includes("1 of 4 tool calls"))).toBe(true);
-    expect(renderHooks({ rows: [], offenders: [], missing: { calls: 0, missing: 0 } }, [], 0, 0, 12, 100, "1h", undefined, HOOKS_CHROME).map(strip).some((l) => l.includes("no hook runs yet"))).toBe(true);
+    expect(renderHooks({ rows: [], offenders: [], missing: { calls: 0, missing: 0 } }, [], { selected: 0, offset: 0, height: 12, width: 100, windowLabel: "1h", sort: undefined, chrome: HOOKS_CHROME }).map(strip).some((l) => l.includes("no hook runs yet"))).toBe(true);
   });
 });

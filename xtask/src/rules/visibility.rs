@@ -10,7 +10,7 @@ use syn::{ImplItem, Item};
 use crate::Violation;
 use crate::config::Ceilings;
 use crate::rules::ratchet::{self, Counted};
-use crate::source::{SourceFile, is_cfg_test, is_pub};
+use crate::source::{self, is_cfg_test, is_pub};
 
 /// Rule id: more `pub` items than the ceiling.
 pub const PUB: &str = "pub-budget";
@@ -33,65 +33,118 @@ pub struct Surface {
 
 fn attrs(item: &Item) -> &[syn::Attribute] {
     match item {
-        Item::Fn(i) => &i.attrs,
-        Item::Struct(i) => &i.attrs,
-        Item::Enum(i) => &i.attrs,
-        Item::Union(i) => &i.attrs,
-        Item::Trait(i) => &i.attrs,
-        Item::Type(i) => &i.attrs,
-        Item::Const(i) => &i.attrs,
-        Item::Static(i) => &i.attrs,
-        _ => &[],
+        Item::Fn(inner) => &inner.attrs,
+        Item::Struct(inner) => &inner.attrs,
+        Item::Enum(inner) => &inner.attrs,
+        Item::Union(inner) => &inner.attrs,
+        Item::Trait(inner) => &inner.attrs,
+        Item::Type(inner) => &inner.attrs,
+        Item::Const(inner) => &inner.attrs,
+        Item::Static(inner) => &inner.attrs,
+        Item::ExternCrate(_)
+        | Item::ForeignMod(_)
+        | Item::Impl(_)
+        | Item::Macro(_)
+        | Item::Mod(_)
+        | Item::TraitAlias(_)
+        | Item::Use(_)
+        | Item::Verbatim(_)
+        | _ => &[],
     }
 }
 
+/// The name of a `pub` item that is not a module or an impl, or `None` for anything else.
+fn pub_name(item: &Item) -> Option<String> {
+    let (vis, ident) = match item {
+        Item::Fn(inner) => (&inner.vis, &inner.sig.ident),
+        Item::Struct(inner) => (&inner.vis, &inner.ident),
+        Item::Enum(inner) => (&inner.vis, &inner.ident),
+        Item::Union(inner) => (&inner.vis, &inner.ident),
+        Item::Trait(inner) => (&inner.vis, &inner.ident),
+        Item::Type(inner) => (&inner.vis, &inner.ident),
+        Item::Const(inner) => (&inner.vis, &inner.ident),
+        Item::Static(inner) => (&inner.vis, &inner.ident),
+        Item::ExternCrate(_)
+        | Item::ForeignMod(_)
+        | Item::Impl(_)
+        | Item::Macro(_)
+        | Item::Mod(_)
+        | Item::TraitAlias(_)
+        | Item::Use(_)
+        | Item::Verbatim(_)
+        | _ => return None,
+    };
+
+    is_pub(vis).then(|| ident.to_string())
+}
+
+/// The name of a `pub` member of an inherent impl.
+fn pub_member(member: &ImplItem) -> Option<String> {
+    let (vis, ident) = match member {
+        ImplItem::Fn(inner) => (&inner.vis, &inner.sig.ident),
+        ImplItem::Const(inner) => (&inner.vis, &inner.ident),
+        ImplItem::Type(inner) => (&inner.vis, &inner.ident),
+        ImplItem::Macro(_) | ImplItem::Verbatim(_) | _ => return None,
+    };
+
+    is_pub(vis).then(|| ident.to_string())
+}
+
 fn walk(items: &[Item], out: &mut Surface) {
-    for item in items.iter().filter(|i| !is_cfg_test(attrs(i))) {
+    for item in items
+        .iter()
+        .filter(|candidate| !is_cfg_test(attrs(candidate)))
+    {
         match item {
-            Item::Mod(m) if !is_cfg_test(&m.attrs) => {
-                out.modules += usize::from(is_pub(&m.vis));
-                if let Some((_, inner)) = &m.content {
+            Item::Mod(module) if !is_cfg_test(&module.attrs) => {
+                out.modules = out.modules.saturating_add(usize::from(is_pub(&module.vis)));
+                if let Some((_, inner)) = &module.content {
                     walk(inner, out);
                 }
             }
-            Item::Fn(i) if is_pub(&i.vis) => out.items.push(i.sig.ident.to_string()),
-            Item::Struct(i) if is_pub(&i.vis) => out.items.push(i.ident.to_string()),
-            Item::Enum(i) if is_pub(&i.vis) => out.items.push(i.ident.to_string()),
-            Item::Union(i) if is_pub(&i.vis) => out.items.push(i.ident.to_string()),
-            Item::Trait(i) if is_pub(&i.vis) => out.items.push(i.ident.to_string()),
-            Item::Type(i) if is_pub(&i.vis) => out.items.push(i.ident.to_string()),
-            Item::Const(i) if is_pub(&i.vis) => out.items.push(i.ident.to_string()),
-            Item::Static(i) if is_pub(&i.vis) => out.items.push(i.ident.to_string()),
-            Item::Impl(i) if i.trait_.is_none() && !is_cfg_test(&i.attrs) => {
-                for member in &i.items {
-                    match member {
-                        ImplItem::Fn(m) if is_pub(&m.vis) => {
-                            out.items.push(m.sig.ident.to_string());
-                        }
-                        ImplItem::Const(m) if is_pub(&m.vis) => out.items.push(m.ident.to_string()),
-                        ImplItem::Type(m) if is_pub(&m.vis) => out.items.push(m.ident.to_string()),
-                        _ => {}
-                    }
-                }
+            Item::Impl(candidate)
+                if candidate.trait_.is_none() && !is_cfg_test(&candidate.attrs) =>
+            {
+                out.items
+                    .extend(candidate.items.iter().filter_map(pub_member));
             }
-            _ => {}
+            Item::Const(_)
+            | Item::Enum(_)
+            | Item::ExternCrate(_)
+            | Item::Fn(_)
+            | Item::ForeignMod(_)
+            | Item::Impl(_)
+            | Item::Macro(_)
+            | Item::Mod(_)
+            | Item::Static(_)
+            | Item::Struct(_)
+            | Item::Trait(_)
+            | Item::TraitAlias(_)
+            | Item::Type(_)
+            | Item::Union(_)
+            | Item::Use(_)
+            | Item::Verbatim(_)
+            | _ => out.items.extend(pub_name(item)),
         }
     }
 }
 
 /// The public surface of one file.
-pub fn surface(file: &SourceFile) -> Surface {
+#[must_use]
+pub fn surface(file: &source::File) -> Surface {
     let mut out = Surface::default();
-    walk(&file.ast.items, &mut out);
+    walk(&file.ast().items, &mut out);
     out
 }
 
 /// Compares every crate's `pub` item count with `[pub-budget]`.
+#[must_use]
 pub fn check_items(counted: &[Counted<'_>], limits: &Ceilings) -> Vec<Violation> {
     ratchet::check((PUB, PUB_STALE), "pub items", "pub-budget", counted, limits)
 }
 
 /// Compares every crate's `pub mod` count with `[pub-mod]`.
+#[must_use]
 pub fn check_mods(counted: &[Counted<'_>], limits: &Ceilings) -> Vec<Violation> {
     ratchet::check(
         (MOD, MOD_STALE),
@@ -103,14 +156,15 @@ pub fn check_mods(counted: &[Counted<'_>], limits: &Ceilings) -> Vec<Violation> 
 }
 
 /// Every identifier in a file's tokens, for the "named by another crate" count in `--report`.
-pub fn idents(file: &SourceFile) -> BTreeSet<String> {
+#[must_use]
+pub fn idents(file: &source::File) -> BTreeSet<String> {
     fn collect(stream: proc_macro2::TokenStream, out: &mut BTreeSet<String>) {
         for tree in stream {
             match tree {
-                proc_macro2::TokenTree::Ident(i) => {
-                    out.insert(i.to_string());
+                proc_macro2::TokenTree::Ident(ident) => {
+                    out.insert(ident.to_string());
                 }
-                proc_macro2::TokenTree::Group(g) => collect(g.stream(), out),
+                proc_macro2::TokenTree::Group(group) => collect(group.stream(), out),
                 proc_macro2::TokenTree::Punct(_) | proc_macro2::TokenTree::Literal(_) => {}
             }
         }
@@ -124,6 +178,10 @@ pub fn idents(file: &SourceFile) -> BTreeSet<String> {
 
 /// How many of `names` appear in none of `elsewhere`, the identifiers other crates use. An upper bound
 /// on what could go private: a name that merely matches an unrelated identifier counts as used.
+#[must_use]
 pub fn unused_outside(names: &[String], elsewhere: &BTreeSet<String>) -> usize {
-    names.iter().filter(|n| !elsewhere.contains(*n)).count()
+    names
+        .iter()
+        .filter(|name| !elsewhere.contains(*name))
+        .count()
 }

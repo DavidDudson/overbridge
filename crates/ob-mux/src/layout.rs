@@ -42,42 +42,31 @@ pub struct TabSpec {
     pub turns: Option<PaneSpec>,
 }
 
-fn word(p: &PaneSpec) -> String {
-    quote_all(&p.command)
+fn word(pane: &PaneSpec) -> String {
+    quote_all(&pane.command)
 }
 
-/// The command that opens `t`'s window. `first` makes it the session's first window (`new-session`);
-/// `print_id` asks tmux to print the new window's id.
-pub fn tab_open(session: &str, t: &TabSpec, first: bool, print_id: bool) -> TmuxCommand {
-    let id: &[&str] = if print_id {
-        &["-P", "-F", "#{window_id}"]
-    } else {
-        &[]
-    };
-    let mut cmd = if first {
-        strings(&["new-session", "-d"])
-    } else {
-        strings(&["new-window", "-d"])
-    };
-
-    cmd.extend(strings(id));
-
-    if first {
-        cmd.extend(strings(&["-s", session]));
-    } else {
-        cmd.extend(strings(&["-t", &format!("{session}:")]));
-    }
-
-    cmd.extend(strings(&["-n", &t.name, "-c", &t.main.cwd, &word(&t.main)]));
+/// The command that opens `tab`'s window as a further window of a running session; tmux prints the new window's id.
+#[must_use]
+pub fn tab_open(session: &str, tab: &TabSpec) -> TmuxCommand {
+    let mut cmd = strings(&["new-window", "-d", "-P", "-F", "#{window_id}", "-t"]);
+    cmd.push(format!("{session}:"));
+    cmd.extend(strings(&[
+        "-n",
+        &tab.name,
+        "-c",
+        &tab.main.cwd,
+        &word(&tab.main),
+    ]));
     cmd
 }
 
-fn title(win: &str, p: &PaneSpec) -> TmuxCommand {
-    strings(&["select-pane", "-t", win, "-T", &p.name])
+fn title(win: &str, pane: &PaneSpec) -> TmuxCommand {
+    strings(&["select-pane", "-t", win, "-T", &pane.name])
 }
 
-fn titled(win: &str, p: &PaneSpec) -> Vec<TmuxCommand> {
-    if p.frame {
+fn titled(win: &str, pane: &PaneSpec) -> Vec<TmuxCommand> {
+    if pane.frame {
         vec![strings(&[
             "set-option",
             "-p",
@@ -92,11 +81,12 @@ fn titled(win: &str, p: &PaneSpec) -> Vec<TmuxCommand> {
 }
 
 /// The commands that fill the window `win` (an id or index, never a name) after `tab_open`.
-pub fn tab_fill(win: &str, t: &TabSpec) -> Vec<TmuxCommand> {
-    let mut out = vec![title(win, &t.main)];
-    out.extend(titled(win, &t.main));
+#[must_use]
+pub fn tab_fill(win: &str, tab: &TabSpec) -> Vec<TmuxCommand> {
+    let mut out = vec![title(win, &tab.main)];
+    out.extend(titled(win, &tab.main));
 
-    if let Some(side) = &t.side {
+    if let Some(side) = &tab.side {
         out.push(strings(&[
             "split-window",
             "-h",
@@ -113,10 +103,10 @@ pub fn tab_fill(win: &str, t: &TabSpec) -> Vec<TmuxCommand> {
         out.push(strings(&["select-pane", "-t", win, "-L"]));
     }
 
-    if let Some(turns) = &t.turns {
+    if let Some(turns) = &tab.turns {
         let size = turns.size.map_or_else(
             || format!("{}%", turns.percent.unwrap_or(35)),
-            |s| s.to_string(),
+            |part| part.to_string(),
         );
 
         out.push(strings(&[
@@ -136,10 +126,10 @@ pub fn tab_fill(win: &str, t: &TabSpec) -> Vec<TmuxCommand> {
         out.push(strings(&["select-pane", "-t", win, "-D"]));
     }
 
-    if let Some(top) = &t.top {
+    if let Some(top) = &tab.top {
         let mut split = strings(&["split-window"]);
 
-        if t.side.is_some() {
+        if tab.side.is_some() {
             split.push("-f".to_owned());
         }
 
@@ -168,10 +158,10 @@ pub fn tab_fill(win: &str, t: &TabSpec) -> Vec<TmuxCommand> {
         "-t",
         win,
         "-c",
-        &t.sidebar.cwd,
-        &word(&t.sidebar),
+        &tab.sidebar.cwd,
+        &word(&tab.sidebar),
     ]));
-    out.push(title(win, &t.sidebar));
+    out.push(title(win, &tab.sidebar));
     out
 }
 
@@ -204,18 +194,14 @@ mod tests {
     }
 
     fn joined(cmds: &[TmuxCommand]) -> Vec<String> {
-        cmds.iter().map(|c| c.join(" ")).collect()
+        cmds.iter().map(|cmd| cmd.join(" ")).collect()
     }
 
     #[test]
     fn open_commands() {
         assert_eq!(
-            tab_open("ob", &spec(), false, true).join(" "),
+            tab_open("ob", &spec()).join(" "),
             "new-window -d -P -F #{window_id} -t ob: -n w -c /w claude"
-        );
-        assert_eq!(
-            tab_open("ob", &spec(), true, false).join(" "),
-            "new-session -d -s ob -n w -c /w claude"
         );
     }
 
@@ -233,15 +219,15 @@ mod tests {
 
     #[test]
     fn fill_of_a_full_tab() {
-        let mut t = spec();
+        let mut tab = spec();
         let mut side = pane("d", "/d", "diff");
         side.frame = true;
-        t.side = Some(side);
-        t.turns = Some(pane("t", "/t", "turns"));
-        t.top = Some(pane("top", "/top", "top"));
+        tab.side = Some(side);
+        tab.turns = Some(pane("t", "/t", "turns"));
+        tab.top = Some(pane("top", "/top", "top"));
 
         assert_eq!(
-            joined(&tab_fill("@1", &t)),
+            joined(&tab_fill("@1", &tab)),
             vec![
                 "select-pane -t @1 -T w · claude",
                 "split-window -h -l 50% -t @1 -c /d diff",

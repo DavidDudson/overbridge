@@ -4,7 +4,7 @@ resolver = "3"
 members = ["crates/*", "xtask"]
 
 [workspace.package]
-version = "0.0.0"
+version = "2.0.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -81,6 +81,10 @@ clap = { version = "4.6", default-features = false, features = [
   "usage",
   "error-context",
 ] }
+# Insertion-ordered map with a total `entry` API (already in the graph through serde_json).
+indexmap = { version = "2", default-features = false, features = ["std"] }
+# Checked numeric conversions (`ToPrimitive`), so a cast is a typed `Option`, not an `as`.
+num-traits = { version = "0.2", default-features = false, features = ["std"] }
 # Typed errors in library crates.
 thiserror = { version = "2.0", default-features = false, features = ["std"] }
 # Context-carrying errors at binary edges.
@@ -151,6 +155,17 @@ meta_variable_misuse = "warn"
 macro_use_extern_crate = "warn"
 non_ascii_idents = "warn"
 
+# Lints fixed to zero violations, then denied.
+unit_bindings = "deny"
+unused_macro_rules = "deny"
+explicit_outlives_requirements = "deny"
+deprecated_in_future = "deny"
+keyword_idents_2024 = "deny"
+redundant_lifetimes = "deny"
+unnameable_types = "deny"
+redundant_imports = "deny"
+missing_copy_implementations = "deny"
+
 [workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"
 private_intra_doc_links = "deny"
@@ -175,12 +190,63 @@ print_stderr = "deny"
 indexing_slicing = "deny"
 string_slice = "deny"
 get_unwrap = "deny"
+manual_assert = "deny"
+err_expect = "deny"
+result_unit_err = "deny"
+result_large_err = "deny"
 exit = "deny"
 mem_forget = "deny"
 undocumented_unsafe_blocks = "deny"
 allow_attributes_without_reason = "deny"
 let_underscore_must_use = "deny"
 missing_assert_message = "deny"
+allow_attributes = "deny"
+unused_trait_names = "deny"
+
+# Tier-2 lints not denied yet (hits counted at 2026-12-16). Ratchet: a count only goes down.
+# Skipped on purpose: integer_division (110) and impl_trait_in_params (69) are idiomatic here.
+# missing_docs waits on shrinking the pub surface.
+
+
+# Lints with no violations, denied so they cannot regress.
+as_conversions = "deny"
+wildcard_enum_match_arm = "deny"
+arithmetic_side_effects = "deny"
+module_name_repetitions = "deny"
+must_use_candidate = "deny"
+missing_const_for_fn = "deny"
+option_if_let_else = "deny"
+significant_drop_tightening = "deny"
+missing_errors_doc = "deny"
+missing_panics_doc = "deny"
+too_long_first_doc_paragraph = "deny"
+excessive_nesting = "deny"            # clippy.toml threshold 4; complexity group but not on by default in our set
+cognitive_complexity = "deny"         # clippy.toml threshold 10; restriction group since clippy 1.8x, so not implied by nursery
+too_many_lines = "deny"               # clippy default threshold 100
+large_types_passed_by_value = "deny"
+type_complexity = "deny"
+same_name_method = "deny"
+if_then_some_else_none = "deny"
+pub_without_shorthand = "deny"
+ref_patterns = "deny"
+unneeded_field_pattern = "deny"
+self_named_module_files = "deny"
+format_push_string = "deny"
+fn_to_numeric_cast_any = "deny"
+empty_structs_with_brackets = "deny"
+verbose_file_reads = "deny"
+as_underscore = "deny"
+error_impl_error = "deny"
+use_debug = "deny"
+multiple_inherent_impl = "deny"
+shadow_same = "deny"
+let_underscore_untyped = "deny"
+unseparated_literal_suffix = "deny"
+create_dir = "deny"
+unwrap_in_result = "deny"
+partial_pub_fields = "deny"
+map_err_ignore = "deny"
+min_ident_chars = "deny"              # threshold 1 and an empty allow-list in every clippy.toml: no single-character names
 
 clone_on_ref_ptr = "warn"
 str_to_string = "warn"
@@ -193,15 +259,7 @@ empty_enum_variants_with_brackets = "warn"
 needless_pass_by_ref_mut = "warn"
 
 # Pedantic/nursery noise we choose not to follow.
-module_name_repetitions = "allow"
-missing_errors_doc = "allow"
-missing_panics_doc = "allow"           # panics are denied outright, so a `# Panics` section has nothing to say
-must_use_candidate = "allow"
-missing_const_for_fn = "allow"
-option_if_let_else = "allow"
-significant_drop_tightening = "allow"
-redundant_pub_crate = "allow"          # clashes with rustc unreachable_pub
-too_long_first_doc_paragraph = "allow"
+redundant_pub_crate = "allow" # clashes with rustc unreachable_pub
 
 # clippy and test in CI: no debug info, smaller target dir, faster link.
 [profile.ci]

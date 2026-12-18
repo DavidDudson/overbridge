@@ -1,4 +1,6 @@
-//! The ship-ask rule of `check` in `src/guard.ts`: an `AskUserQuestion` that asks whether to ship, push or open the PR is refused, in a
+//! The ship-ask rule of `check` in `src/guard.ts`.
+//!
+//! An `AskUserQuestion` that asks whether to ship, push or open the PR is refused, in a
 //! workspace that has no PR and is not already waiting for the user's local review. Port of `src/ship-ask.ts` and the `shipAskFor`
 //! state read (`hasPr`, `awaitsLocalReview`, `liveMark`, `readHeadSha` of `src/cleanup-mark.ts`).
 
@@ -23,17 +25,20 @@ pub fn asks_to_ship(ti: &Map<String, Value>) -> bool {
     ti.get("questions")
         .and_then(Value::as_array)
         .is_some_and(|questions| {
-            questions.iter().filter_map(Value::as_object).any(|q| {
+            questions.iter().filter_map(Value::as_object).any(|query| {
                 ["question", "header"]
                     .iter()
-                    .filter_map(|k| q.get(*k).and_then(Value::as_str))
-                    .any(|t| is_match(&SHIP_WORDS, t))
+                    .filter_map(|key| query.get(*key).and_then(Value::as_str))
+                    .any(|text| is_match(&SHIP_WORDS, text))
             })
         })
 }
 
-fn is_sha(s: &str) -> bool {
-    (40..=64).contains(&s.len()) && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+fn is_sha(text: &str) -> bool {
+    (40..=64).contains(&text.len())
+        && text
+            .bytes()
+            .all(|right| matches!(right, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// HEAD of the worktree at `wt` from its git files, with no process (`readHeadSha`); `None` when anything is unreadable.
@@ -49,24 +54,22 @@ fn read_head_sha(wt: &Path) -> Option<String> {
 
     let git_ref = head
         .strip_prefix("ref: ")
-        .filter(|r| !r.is_empty() && !r.contains('\n'))?;
-    let common = match std::fs::read_to_string(gitdir.join("commondir")) {
-        Ok(text) => gitdir.join(text.trim()),
-        Err(_) => gitdir.clone(),
-    };
+        .filter(|rule| !rule.is_empty() && !rule.contains('\n'))?;
+    let common = std::fs::read_to_string(gitdir.join("commondir"))
+        .map_or_else(|_| gitdir.clone(), |text| gitdir.join(text.trim()));
     let loose = common.join(git_ref);
 
     if loose.exists() {
         let sha = std::fs::read_to_string(loose).ok()?;
 
-        return Some(sha.trim().to_owned()).filter(|s| is_sha(s));
+        return Some(sha.trim().to_owned()).filter(|str_val| is_sha(str_val));
     }
 
     let packed = std::fs::read_to_string(common.join("packed-refs")).ok()?;
     let suffix = format!(" {git_ref}");
-    let line = packed.split('\n').find(|l| l.ends_with(&suffix))?;
+    let line = packed.split('\n').find(|list| list.ends_with(&suffix))?;
 
-    Some(line.split(' ').next()?.to_owned()).filter(|s| is_sha(s))
+    Some(line.split(' ').next()?.to_owned()).filter(|str_val| is_sha(str_val))
 }
 
 /// Whether a mark's heads still describe the workspace: every repo it names is at that commit and has no PR (`markLive`).
@@ -78,8 +81,8 @@ pub(crate) fn mark_live(
 ) -> bool {
     !heads.is_empty()
         && heads.iter().all(|(repo, sha)| {
-            repos.get(repo).is_some_and(|c| {
-                c.get("pr").is_none()
+            repos.get(repo).is_some_and(|ch| {
+                ch.get("pr").is_none()
                     && sha.as_str().is_some_and(|sha| {
                         let wt: PathBuf = root.join(ws).join(repo);
 
@@ -92,35 +95,35 @@ pub(crate) fn mark_live(
 /// `shipAskFor`: the workspace exists, is not a review or admin one, has no PR and is not awaiting local review. A state that cannot be
 /// read gives `false`.
 #[must_use]
-pub fn ship_ask_for(root: &Path, meta: &Path, ws: &str) -> bool {
+pub fn applies(root: &Path, meta: &Path, ws: &str) -> bool {
     let Ok(text) = std::fs::read_to_string(meta.join("state.json")) else {
         return false;
     };
     let Ok(state) = serde_json::from_str::<Value>(&text) else {
         return false;
     };
-    let Some(w) = state
+    let Some(word) = state
         .get("workspaces")
         .and_then(|all| all.get(ws))
         .and_then(Value::as_object)
     else {
         return false;
     };
-    let Some(repos) = w.get("repos").and_then(Value::as_object) else {
+    let Some(repos) = word.get("repos").and_then(Value::as_object) else {
         return false;
     };
 
-    if w.contains_key("review") || w.contains_key("admin") {
+    if word.contains_key("review") || word.contains_key("admin") {
         return false;
     }
 
-    if repos.values().any(|c| c.get("pr").is_some()) {
+    if repos.values().any(|ch| ch.get("pr").is_some()) {
         return false;
     }
 
-    let waiting = w
+    let waiting = word
         .get("localReview")
-        .and_then(|m| m.get("heads"))
+        .and_then(|found| found.get("heads"))
         .and_then(Value::as_object)
         .is_some_and(|heads| mark_live(heads, repos, root, ws));
 
@@ -134,8 +137,8 @@ mod tests {
     use rstest::rstest;
     use serde_json::json;
 
-    fn asks(q: &Value) -> bool {
-        let input = json!({ "questions": [q] });
+    fn asks(query: &Value) -> bool {
+        let input = json!({ "questions": [query] });
 
         input.as_object().is_some_and(asks_to_ship)
     }
@@ -161,30 +164,31 @@ mod tests {
     const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
 
     /// A workspace `ws1` with one repo `app` whose worktree HEAD is `SHA`, and a state with `ws1` as `w`.
-    fn world(w: &Value) -> (tempfile::TempDir, PathBuf, PathBuf) {
-        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+    fn world(word: &Value) -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
         let root = dir.path().to_path_buf();
         let meta = root.join(".overbridge");
         let wt = root.join("ws1").join("app");
 
-        std::fs::create_dir_all(&meta).unwrap_or_else(|e| panic!("{e}"));
-        std::fs::create_dir_all(&wt).unwrap_or_else(|e| panic!("{e}"));
-        std::fs::write(wt.join(".git"), "gitdir: .gitdata\n").unwrap_or_else(|e| panic!("{e}"));
-        std::fs::create_dir_all(wt.join(".gitdata")).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::create_dir_all(&meta).unwrap_or_else(|err| panic!("{err}"));
+        std::fs::create_dir_all(&wt).unwrap_or_else(|err| panic!("{err}"));
+        std::fs::write(wt.join(".git"), "gitdir: .gitdata\n").unwrap_or_else(|err| panic!("{err}"));
+        std::fs::create_dir_all(wt.join(".gitdata")).unwrap_or_else(|err| panic!("{err}"));
         std::fs::write(wt.join(".gitdata").join("HEAD"), format!("{SHA}\n"))
-            .unwrap_or_else(|e| panic!("{e}"));
+            .unwrap_or_else(|err| panic!("{err}"));
 
         let lib = root.join("ws1").join("lib");
 
-        std::fs::create_dir_all(lib.join(".gitdata")).unwrap_or_else(|e| panic!("{e}"));
-        std::fs::write(lib.join(".git"), "gitdir: .gitdata\n").unwrap_or_else(|e| panic!("{e}"));
+        std::fs::create_dir_all(lib.join(".gitdata")).unwrap_or_else(|err| panic!("{err}"));
+        std::fs::write(lib.join(".git"), "gitdir: .gitdata\n")
+            .unwrap_or_else(|err| panic!("{err}"));
         std::fs::write(lib.join(".gitdata").join("HEAD"), format!("{SHA}\n"))
-            .unwrap_or_else(|e| panic!("{e}"));
+            .unwrap_or_else(|err| panic!("{err}"));
         std::fs::write(
             meta.join("state.json"),
-            json!({ "workspaces": { "ws1": w } }).to_string(),
+            json!({ "workspaces": { "ws1": word } }).to_string(),
         )
-        .unwrap_or_else(|e| panic!("{e}"));
+        .unwrap_or_else(|err| panic!("{err}"));
 
         (dir, root, meta)
     }
@@ -201,18 +205,18 @@ mod tests {
     #[case::no_repos(json!({}), false)]
     #[case::one_of_two_repos_moved(json!({ "repos": { "app": {}, "lib": {} }, "localReview": { "heads": { "app": SHA, "lib": "f".repeat(40) } } }), true)]
     #[case::both_repos_still_there(json!({ "repos": { "app": {}, "lib": {} }, "localReview": { "heads": { "app": SHA, "lib": SHA } } }), false)]
-    fn the_state_decides(#[case] w: Value, #[case] ask: bool) {
-        let (_dir, root, meta) = world(&w);
+    fn the_state_decides(#[case] word: Value, #[case] ask: bool) {
+        let (_dir, root, meta) = world(&word);
 
-        assert_eq!(ship_ask_for(&root, &meta, "ws1"), ask);
+        assert_eq!(applies(&root, &meta, "ws1"), ask);
     }
 
     #[test]
     fn no_state_or_no_workspace_asks_nothing() {
         let (_dir, root, meta) = world(&json!({ "repos": {} }));
 
-        assert!(!ship_ask_for(&root, &meta, "ws2"));
-        assert!(!ship_ask_for(&root, &root.join("nowhere"), "ws1"));
+        assert!(!applies(&root, &meta, "ws2"));
+        assert!(!applies(&root, &root.join("nowhere"), "ws1"));
     }
 
     #[test]
@@ -222,21 +226,21 @@ mod tests {
         let git = wt.join(".gitdata");
 
         std::fs::write(git.join("HEAD"), "ref: refs/heads/main\n")
-            .unwrap_or_else(|e| panic!("{e}"));
+            .unwrap_or_else(|err| panic!("{err}"));
         assert_eq!(read_head_sha(&wt), None);
 
         std::fs::write(
             git.join("packed-refs"),
             format!("# pack\n{SHA} refs/heads/main\n"),
         )
-        .unwrap_or_else(|e| panic!("{e}"));
+        .unwrap_or_else(|err| panic!("{err}"));
         assert_eq!(read_head_sha(&wt).as_deref(), Some(SHA));
 
         let loose = "abcdef0123456789abcdef0123456789abcdef01";
 
-        std::fs::create_dir_all(git.join("refs/heads")).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::create_dir_all(git.join("refs/heads")).unwrap_or_else(|err| panic!("{err}"));
         std::fs::write(git.join("refs/heads/main"), format!("{loose}\n"))
-            .unwrap_or_else(|e| panic!("{e}"));
+            .unwrap_or_else(|err| panic!("{err}"));
         assert_eq!(read_head_sha(&wt).as_deref(), Some(loose));
     }
 }

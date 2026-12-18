@@ -40,9 +40,9 @@ static NOT_FOUND: LazyLock<Regex> =
 /// `ws` as a file name: anything outside `[A-Za-z0-9_@.-]` becomes `_`.
 pub(crate) fn safe_name(ws: &str) -> String {
     ws.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '_' | '@' | '.' | '-') {
-                c
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '_' | '@' | '.' | '-') {
+                ch
             } else {
                 '_'
             }
@@ -68,9 +68,9 @@ pub(crate) fn append_trim(path: &Path, record: &Value, max: u64) -> std::io::Res
 
     append(path, std::slice::from_ref(record)).map_err(std::io::Error::other)?;
 
-    if fs::metadata(path).is_ok_and(|m| m.len() > max) {
+    if fs::metadata(path).is_ok_and(|modified_meta| modified_meta.len() > max) {
         let text = fs::read_to_string(path)?;
-        let lines: Vec<&str> = text.split('\n').filter(|l| !l.is_empty()).collect();
+        let lines: Vec<&str> = text.split('\n').filter(|line| !line.is_empty()).collect();
         let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
 
         fs::write(path, format!("{kept}\n"))?;
@@ -83,42 +83,71 @@ fn tool_of(event: &str, input: &Value) -> Option<String> {
     matches!(event, "PreToolUse" | "PostToolUse" | "PostToolUseFailure")
         .then(|| {
             str_field(input, "tool_name")
-                .filter(|t| !t.is_empty())
+                .filter(|text| !text.is_empty())
                 .map(str::to_owned)
         })
         .flatten()
 }
 
-/// The record for a hook payload, or `None` for an event that is not recorded.
-pub(crate) fn claude_record(input: &Value, at: u64) -> Option<Map<String, Value>> {
-    let event = str_field(input, "hook_event_name").filter(|e| RECORDED.contains(e))?;
-    let tool = tool_of(event, input);
-    let tool_input = input.get("tool_input").unwrap_or(&Value::Null);
-    let command = tool
-        .as_deref()
-        .filter(|t| *t == "Bash")
-        .and_then(|_| str_field(tool_input, "command"));
-    let skill = tool
-        .as_deref()
-        .filter(|t| *t == "Skill")
-        .and_then(|_| str_field(tool_input, "skill"))
-        .map(|s| cut(s, 80));
-    let label = match command {
-        Some(command) => Some(bash_label(command)).filter(|l| !l.is_empty()),
-        None => skill,
-    };
-    let mut record = Map::new();
+/// The non-empty string field `key` of the payload.
+fn non_empty<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
+    str_field(input, key).filter(|text| !text.is_empty())
+}
 
-    record.insert("kind".into(), "claude".into());
-    record.insert("at".into(), at.into());
-    record.insert("event".into(), event.into());
+/// Records the payload's non-empty `field` as `key`.
+fn put_text(record: &mut Map<String, Value>, input: &Value, field: &str, key: &str) {
+    if let Some(text) = non_empty(input, field) {
+        record.insert(key.into(), text.into());
+    }
+}
 
-    if let Some(tool) = &tool {
-        record.insert("tool".into(), tool.as_str().into());
+/// Records the payload's non-empty `field` as `key`, cut to `limit`.
+fn put_cut(record: &mut Map<String, Value>, input: &Value, field: &str, key: &str, limit: usize) {
+    if let Some(text) = non_empty(input, field) {
+        record.insert(key.into(), cut(text, limit).into());
+    }
+}
 
-        if let Some(id) = str_field(input, "tool_use_id").filter(|i| !i.is_empty()) {
-            record.insert("id".into(), id.into());
+/// The fields only some events carry: session, prompt size, notification type, source, compaction trigger, subagent.
+fn add_event_fields(record: &mut Map<String, Value>, event: &str, input: &Value) {
+    match event {
+        "SessionStart" => {
+            put_text(record, input, "session_id", "session");
+            put_cut(record, input, "source", "source", 20);
         }
+        "UserPromptSubmit" => {
+            put_text(record, input, "session_id", "session");
+
+            if let Some(prompt) = non_empty(input, "prompt") {
+                record.insert("chars".into(), js::utf16_len(prompt).into());
+
+                if is_watch_prompt(Some(prompt)) {
+                    record.insert("auto".into(), true.into());
+                }
+            }
+        }
+        "Stop" => put_text(record, input, "session_id", "session"),
+        "Notification" => put_text(record, input, "notification_type", "ntype"),
+        "PreCompact" | "PostCompact" => put_cut(record, input, "trigger", "trigger", 20),
+        "SubagentStart" | "SubagentStop" if non_empty(input, "agent_id").is_some() => {
+            put_cut(record, input, "agent_id", "agent", 80);
+            put_cut(record, input, "agent_type", "atype", 80);
+        }
+        _ => {}
+    }
+}
+
+/// The tool, its call id, the Bash class and the label of a tool event.
+fn add_call_fields(
+    record: &mut Map<String, Value>,
+    input: &Value,
+    tool: Option<&str>,
+    command: Option<&str>,
+    label: Option<String>,
+) {
+    if let Some(tool) = tool {
+        record.insert("tool".into(), tool.into());
+        put_text(record, input, "tool_use_id", "id");
     }
 
     if let Some(command) = command {
@@ -128,52 +157,102 @@ pub(crate) fn claude_record(input: &Value, at: u64) -> Option<Map<String, Value>
     if let Some(label) = label {
         record.insert("label".into(), label.into());
     }
+}
 
-    if matches!(event, "SessionStart" | "UserPromptSubmit" | "Stop")
-        && let Some(session) = str_field(input, "session_id").filter(|s| !s.is_empty())
-    {
-        record.insert("session".into(), session.into());
-    }
+/// The record for a hook payload, or `None` for an event that is not recorded.
+pub(crate) fn claude_record(input: &Value, at: u64) -> Option<Map<String, Value>> {
+    let event = str_field(input, "hook_event_name").filter(|name| RECORDED.contains(name))?;
+    let tool = tool_of(event, input);
+    let tool_input = input.get("tool_input").unwrap_or(&Value::Null);
+    let command = tool
+        .as_deref()
+        .filter(|tool| *tool == "Bash")
+        .and_then(|_| str_field(tool_input, "command"));
+    let skill = tool
+        .as_deref()
+        .filter(|tool| *tool == "Skill")
+        .and_then(|_| str_field(tool_input, "skill"))
+        .map(|text| cut(text, 80));
+    let label = command.map_or(skill, |command| {
+        Some(bash_label(command)).filter(|line| !line.is_empty())
+    });
+    let mut record = Map::new();
 
-    if event == "UserPromptSubmit"
-        && let Some(prompt) = str_field(input, "prompt").filter(|p| !p.is_empty())
-    {
-        record.insert("chars".into(), js::utf16_len(prompt).into());
-
-        if is_watch_prompt(Some(prompt)) {
-            record.insert("auto".into(), true.into());
-        }
-    }
-
-    if event == "Notification"
-        && let Some(kind) = str_field(input, "notification_type").filter(|s| !s.is_empty())
-    {
-        record.insert("ntype".into(), kind.into());
-    }
-
-    if event == "SessionStart"
-        && let Some(source) = str_field(input, "source").filter(|s| !s.is_empty())
-    {
-        record.insert("source".into(), cut(source, 20).into());
-    }
-
-    if matches!(event, "PreCompact" | "PostCompact")
-        && let Some(trigger) = str_field(input, "trigger").filter(|s| !s.is_empty())
-    {
-        record.insert("trigger".into(), cut(trigger, 20).into());
-    }
-
-    if matches!(event, "SubagentStart" | "SubagentStop")
-        && let Some(agent) = str_field(input, "agent_id").filter(|s| !s.is_empty())
-    {
-        record.insert("agent".into(), cut(agent, 80).into());
-
-        if let Some(kind) = str_field(input, "agent_type").filter(|s| !s.is_empty()) {
-            record.insert("atype".into(), cut(kind, 80).into());
-        }
-    }
+    record.insert("kind".into(), "claude".into());
+    record.insert("at".into(), at.into());
+    record.insert("event".into(), event.into());
+    add_call_fields(&mut record, input, tool.as_deref(), command, label);
+    add_event_fields(&mut record, event, input);
 
     Some(record)
+}
+
+/// What a Bash call's start says: its pattern, segment and pipe counts, and script profile.
+fn enrich_start(record: &mut Map<String, Value>, command: &str) {
+    let pattern = bash_pattern(command);
+
+    if !pattern.pattern.is_empty() {
+        record.insert("pattern".into(), pattern.pattern.into());
+    }
+
+    if pattern.segs > 1 {
+        record.insert("segs".into(), pattern.segs.into());
+    }
+
+    if pattern.pipes > 0 {
+        record.insert("pipes".into(), pattern.pipes.into());
+    }
+
+    if let Some(script) =
+        script_profile(command).and_then(|profile| serde_json::to_value(profile).ok())
+    {
+        record.insert("script".into(), script);
+    }
+}
+
+/// What a finished call's response says: its size.
+fn enrich_finished(record: &mut Map<String, Value>, input: &Value) {
+    let Some(size) = output_size(input.get("tool_response")) else {
+        return;
+    };
+
+    record.insert("out".into(), size.out.into());
+
+    if size.err > 0 {
+        record.insert("err".into(), size.err.into());
+    }
+
+    if size.lines > 0 {
+        record.insert("lines".into(), size.lines.into());
+    }
+}
+
+/// What a failed call says: the error size and its class.
+fn enrich_failure(record: &mut Map<String, Value>, input: &Value, scope: &dyn Fn() -> PathScope) {
+    let error = str_field(input, "error");
+
+    if let Some(size) = output_size(error.map(|error| Value::String(error.to_owned())).as_ref())
+        .filter(|size| size.out > 0)
+    {
+        record.insert("out".into(), size.out.into());
+    }
+
+    let interrupted = input.get("is_interrupt").and_then(Value::as_bool) == Some(true);
+
+    let mut fail = failure_class(error.unwrap_or(""), interrupted);
+    let path = str_field(input.get("tool_input").unwrap_or(&Value::Null), "file_path");
+
+    // a Read of a missing file: say why, as a fixed class, so `history --by failures` shows which cause dominates
+    if record.get("tool").and_then(Value::as_str) == Some("Read")
+        && is_not_found_error(error)
+        && let Some(missing) = missing_read(Some("Read"), path, scope, &RealFs)
+    {
+        fail.push_str(" (");
+        fail.push_str(missing.cause.as_str());
+        fail.push(')');
+    }
+
+    record.insert("fail".into(), fail.into());
 }
 
 /// Add what the payload says about the call: pattern and script on the start, size and failure class on the end.
@@ -190,68 +269,11 @@ pub(crate) fn enrich(
     let is_bash = record.get("tool").and_then(Value::as_str) == Some("Bash");
     let command = str_field(input.get("tool_input").unwrap_or(&Value::Null), "command");
 
-    if is_bash
-        && event == "PreToolUse"
-        && let Some(command) = command
-    {
-        let pattern = bash_pattern(command);
-
-        if !pattern.pattern.is_empty() {
-            record.insert("pattern".into(), pattern.pattern.into());
-        }
-
-        if pattern.segs > 1 {
-            record.insert("segs".into(), pattern.segs.into());
-        }
-
-        if pattern.pipes > 0 {
-            record.insert("pipes".into(), pattern.pipes.into());
-        }
-
-        if let Some(script) = script_profile(command).and_then(|s| serde_json::to_value(s).ok()) {
-            record.insert("script".into(), script);
-        }
-    }
-
-    if event == "PostToolUse"
-        && let Some(size) = output_size(input.get("tool_response"))
-    {
-        record.insert("out".into(), size.out.into());
-
-        if size.err > 0 {
-            record.insert("err".into(), size.err.into());
-        }
-
-        if size.lines > 0 {
-            record.insert("lines".into(), size.lines.into());
-        }
-    }
-
-    if event == "PostToolUseFailure" {
-        let error = str_field(input, "error");
-
-        if let Some(size) =
-            output_size(error.map(|e| Value::String(e.to_owned())).as_ref()).filter(|s| s.out > 0)
-        {
-            record.insert("out".into(), size.out.into());
-        }
-
-        let interrupted = input.get("is_interrupt").and_then(Value::as_bool) == Some(true);
-
-        let mut fail = failure_class(error.unwrap_or(""), interrupted);
-        let path = str_field(input.get("tool_input").unwrap_or(&Value::Null), "file_path");
-
-        // a Read of a missing file: say why, as a fixed class, so `history --by failures` shows which cause dominates
-        if record.get("tool").and_then(Value::as_str) == Some("Read")
-            && is_not_found_error(error)
-            && let Some(missing) = missing_read(Some("Read"), path, scope, &RealFs)
-        {
-            fail.push_str(" (");
-            fail.push_str(missing.cause.as_str());
-            fail.push(')');
-        }
-
-        record.insert("fail".into(), fail.into());
+    match (event.as_str(), command) {
+        ("PreToolUse", Some(command)) if is_bash => enrich_start(record, command),
+        ("PostToolUse", _) => enrich_finished(record, input),
+        ("PostToolUseFailure", _) => enrich_failure(record, input, scope),
+        _ => {}
     }
 }
 
@@ -334,8 +356,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("h/w.jsonl");
 
-        for n in 0..6 {
-            append_trim(&path, &json!({"n": n}), 40).unwrap();
+        for step in 0..6 {
+            append_trim(&path, &json!({"n": step}), 40).unwrap();
         }
 
         let text = fs::read_to_string(&path).unwrap();

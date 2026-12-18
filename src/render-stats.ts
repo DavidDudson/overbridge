@@ -9,7 +9,7 @@ import { appendFileSync } from "node:fs";
 export const STATS_ENV = "OVERBRIDGE_RENDER_STATS";
 
 /** The component a line belongs to: the CLI command the process runs (`sidebar`, `top`, `prs`), else `other`. */
-export const whoAmI = (argv: string[] = process.argv): string => argv[2] ?? "other";
+const whoAmI = (argv: string[] = process.argv): string => argv[2] ?? "other";
 
 export type RenderRecord = { kind: "tmux"; sub: string; ms: number; ok: boolean } | { kind: "frame"; bytes: number; rows: number; totalRows: number; ok: boolean };
 

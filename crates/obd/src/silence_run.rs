@@ -1,10 +1,11 @@
-//! `POST /refresh/silence` answered in obd: the mention scan of `overbridge silence refresh` (port of `scanMentions` in
+//! `POST /refresh/silence` answered in obd.
+//!
+//! The mention scan of `overbridge silence refresh` (port of `scanMentions` in
 //! `src/mention-scan.ts`, whose pure parts live in `ob_gh::mention`). The body names the URLs to scan, `{"urls": [...], "force": bool}`;
 //! the reply is `{"mentions": {url: time}}`, or a 502 `{"error", "scanned": false}` the caller records as a failed scan (a 502 without `scanned` is the proxy's: the upstream is down). Deciding which URLs are
 //! watched and writing `mentions.json` stay with the caller. The scan shares the client and rate gate of the PR list refresh, and
 //! the route exists only once [`crate::prlist_run::install`] has built them: otherwise the TS server answers 404 and the caller scans itself.
 
-use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
@@ -27,14 +28,15 @@ type Scanning = Pin<Box<dyn Future<Output = Reply> + Send>>;
 pub struct SilenceHandle(Arc<dyn Fn(Vec<String>, bool) -> Scanning + Send + Sync>);
 
 impl std::fmt::Debug for SilenceHandle {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SilenceHandle").finish_non_exhaustive()
+    fn fmt(&self, file: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        file.debug_struct("SilenceHandle").finish_non_exhaustive()
     }
 }
 
 impl SilenceHandle {
     /// The scan over the dependencies a PR list service already holds.
-    pub fn new<T: GraphQl + NotifSource>(service: PrListService<LiveDeps<T>>) -> Self {
+    #[must_use]
+    pub fn new<Item: GraphQl + NotifSource>(service: PrListService<LiveDeps<Item>>) -> Self {
         Self(Arc::new(move |urls, force| {
             let service = service.clone();
             Box::pin(async move {
@@ -55,7 +57,7 @@ pub fn parse_body(bytes: &[u8]) -> Option<(Vec<String>, bool)> {
         .get("urls")?
         .as_array()?
         .iter()
-        .map(|u| u.as_str().map(str::to_owned))
+        .map(|unit| unit.as_str().map(str::to_owned))
         .collect::<Option<Vec<_>>>()?;
     let force = body.get("force").and_then(Value::as_bool).unwrap_or(false);
     Some((urls, force))
@@ -81,7 +83,12 @@ mod tests {
     #[case(r#"{"url":"a"}"#, None)]
     #[case("nope", None)]
     fn the_body_is_a_list_of_urls(#[case] body: &str, #[case] want: Option<(Vec<&str>, bool)>) {
-        let want = want.map(|(u, f)| (u.into_iter().map(str::to_owned).collect::<Vec<_>>(), f));
+        let want = want.map(|(unit, file)| {
+            (
+                unit.into_iter().map(str::to_owned).collect::<Vec<_>>(),
+                file,
+            )
+        });
         assert_eq!(parse_body(body.as_bytes()), want);
     }
 }

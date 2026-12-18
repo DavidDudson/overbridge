@@ -20,30 +20,30 @@ fn span(row: &Value, key: &str) -> String {
 #[must_use]
 pub fn pr_lines(rows: &[Value]) -> Vec<String> {
     rows.iter()
-        .map(|p| {
-            let cost = p
+        .map(|path| {
+            let cost = path
                 .get("costUsd")
                 .and_then(Value::as_f64)
-                .map_or_else(|| "n/a".to_owned(), |c| format!("${}", to_fixed(c, 2)));
-            let unpriced = field(p, "unpricedTurns");
-            let after_open = p
+                .map_or_else(|| "n/a".to_owned(), |ch| format!("${}", to_fixed(ch, 2)));
+            let unpriced = field(path, "unpricedTurns");
+            let after_open = path
                 .get("commitsAfterOpen")
                 .and_then(Value::as_f64)
                 .map_or_else(|| "n/a".to_owned(), js_str);
             format!(
                 "{}#{} {} {}: {} turns, cost {cost}{}, reruns {}, commits after open {after_open}; open→green {}, green→merge {}, open→merge {}; review wait {}, resolve {}",
-                text(p, "repo"),
-                js_str(field(p, "number")),
-                pad_end(text(p, "state"), 6),
-                text(p, "ws"),
-                js_str(field(p, "turns")),
+                text(path, "repo"),
+                js_str(field(path, "number")),
+                pad_end(text(path, "state"), 6),
+                text(path, "ws"),
+                js_str(field(path, "turns")),
                 if unpriced > 0.0 { format!(" (+{} unpriced)", js_str(unpriced)) } else { String::new() },
-                js_str(field(p, "checkReruns")),
-                span(p, "openToGreenMs"),
-                span(p, "greenToMergeMs"),
-                span(p, "openToMergeMs"),
-                span(p, "reviewWaitMs"),
-                span(p, "reviewResolveMs"),
+                js_str(field(path, "checkReruns")),
+                span(path, "openToGreenMs"),
+                span(path, "greenToMergeMs"),
+                span(path, "openToMergeMs"),
+                span(path, "reviewWaitMs"),
+                span(path, "reviewResolveMs"),
             )
         })
         .collect()
@@ -53,23 +53,25 @@ pub fn pr_lines(rows: &[Value]) -> Vec<String> {
 #[must_use]
 pub fn cycle_lines(rows: &[Value]) -> Vec<String> {
     rows.iter()
-        .map(|c| {
-            let items: Vec<&str> = c
+        .map(|ch| {
+            let items: Vec<&str> = ch
                 .get("items")
                 .and_then(Value::as_array)
-                .map_or_else(Vec::new, |a| a.iter().filter_map(Value::as_str).collect());
+                .map_or_else(Vec::new, |first| {
+                    first.iter().filter_map(Value::as_str).collect()
+                });
             format!(
                 "{}{}: created→first commit {}, →PR {}, →merge {}, total {}",
-                text(c, "ws"),
+                text(ch, "ws"),
                 if items.is_empty() {
                     String::new()
                 } else {
                     format!(" ({})", items.join(", "))
                 },
-                span(c, "toFirstCommitMs"),
-                span(c, "toPrMs"),
-                span(c, "toMergeMs"),
-                span(c, "totalMs"),
+                span(ch, "toFirstCommitMs"),
+                span(ch, "toPrMs"),
+                span(ch, "toMergeMs"),
+                span(ch, "totalMs"),
             )
         })
         .collect()

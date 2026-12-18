@@ -38,10 +38,10 @@ export interface Held {
 /** The key a review request goes by in `State.reviewDismissed` and when matching a request to its environment. */
 export const reviewKey = (slug: string, pr: number): string => `${slug.toLowerCase()}#${pr}`;
 
-export const heldPath = (ws: string) => join(metaDir(), "review-held", `${ws}.json`);
+const heldPath = (ws: string) => join(metaDir(), "review-held", `${ws}.json`);
 
 /** Whether a finding is sent by default: what must change and nits, never ideas for later. */
-export const keptByDefault = (s: Severity): boolean => s !== Severity.Future;
+const keptByDefault = (s: Severity): boolean => s !== Severity.Future;
 
 export function holdFindings(findings: readonly RankedFinding[], ctx: { slug: string; pr: number; head: string; at: string; summary: string }): Held {
   return {

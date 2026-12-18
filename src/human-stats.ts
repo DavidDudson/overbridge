@@ -5,7 +5,7 @@
  */
 
 /** Upper bounds, in characters, of the length buckets; one more bucket holds everything longer. */
-export const HUMAN_BUCKET_LIMITS: readonly number[] = [20, 100, 500, 2000];
+const HUMAN_BUCKET_LIMITS: readonly number[] = [20, 100, 500, 2000];
 
 /** Labels of the length buckets, in order. */
 export const HUMAN_BUCKET_LABELS: readonly string[] = ["≤20", "≤100", "≤500", "≤2000", ">2000"];

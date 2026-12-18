@@ -32,6 +32,7 @@ serde_json.workspace = true
 ob-config = { path = "../ob-config" }
 ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
+ob-prlist = { path = "../ob-prlist" }
 ob-history = { path = "../ob-history" }
 ob-job = { path = "../ob-job" }
 ob-meter = { path = "../ob-meter" }
@@ -39,10 +40,14 @@ ob-mux = { path = "../ob-mux" }
 ob-pty = { path = "../ob-pty" }
 ob-proto = { path = "../ob-proto" }
 ob-proc = { path = "../ob-proc" }
+ob-spawn = { path = "../ob-spawn" }
+ob-stacks = { path = "../ob-stacks" }
 ob-sweep = { path = "../ob-sweep" }
 ob-watch = { path = "../ob-watch" }
+ob-ws = { path = "../ob-ws" }
 sha1.workspace = true
 sha2.workspace = true
+num-traits.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 toml.workspace = true

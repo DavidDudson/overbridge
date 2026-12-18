@@ -37,7 +37,6 @@ import { type Gauge, gaugeText, readGauge, readReceipt, type Receipt, receiptTex
 import { type Limits, limitRows, readLimits } from "./limits";
 import { configuredWorkingHours } from "./working-hours-config";
 import type { WorkingHours } from "./working-hours";
-import { next } from "./next";
 import { ORCHESTRATION_TABS, type OrchestrationTab, orchestrationTab } from "./orchestration";
 import { ensureOrchestrationTabs } from "./orchestration-keep";
 import { moveWithHistory, readHistory, Travel, travel, visit } from "./sidebar-history";
@@ -77,7 +76,7 @@ import { pendingProposals } from "./change-proposal-store";
 import { proposalsText } from "./change-proposal";
 
 // the keys keep their old public path
-export { ARTIFACTS_KEY, DIGIT_MS, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, GROUP_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, REVIEW_KEY, SORT_KEY } from "./sidebar-keys";
+export { GROUP_KEY, KILL_KEY, PERF_KEY, PERF_TAB } from "./sidebar-keys";
 
 /**
  * The vertical tab sidebar. Every tab runs its own copy, which marks its own tab as current.
@@ -178,9 +177,25 @@ export interface Entry {
   group?: string;
 }
 
-export { cardLabel, sidebarLabel, stripConventional } from "./top";
+export { sidebarLabel, stripConventional } from "./top";
 
-export { currentTab, tabOrder };
+/** The agent-detail fields a card copies: set only when the detail has them. */
+const detailFields = (detail: ReturnType<typeof readAgentDetail>): Partial<Entry> => {
+  if (!detail) return {};
+  const out: Partial<Entry> = {};
+
+  if (detail.since !== undefined) out.since = detail.since;
+
+  if (detail.agents) out.agents = detail.agents;
+
+  if (detail.goal) out.goal = detail.goal;
+
+  if (detail.action) out.action = detail.action;
+
+  if (detail.actionSince !== undefined) out.actionSince = detail.actionSince;
+
+  return out;
+};
 
 const entryFor = (tab: string, section: Section, label: string, badge?: TabBadge): Entry => {
   const detail = readAgentDetail(tab);
@@ -191,21 +206,11 @@ const entryFor = (tab: string, section: Section, label: string, badge?: TabBadge
 
   if (badge) entry.badge = badge;
 
-  if (detail?.since !== undefined) entry.since = detail.since;
-
   if (proposals > 0) entry.proposals = proposals;
 
   if (detail?.tool && proposals === 0) entry.tool = detail.tool;
 
-  if (detail?.agents) entry.agents = detail.agents;
-
-  if (detail?.goal) entry.goal = detail.goal;
-
-  if (detail?.action) entry.action = detail.action;
-
-  if (detail?.actionSince !== undefined) entry.actionSince = detail.actionSince;
-
-  return entry;
+  return { ...entry, ...detailFields(detail) };
 };
 
 /** Records each workspace's moves between stages in its history, for the perf tab and the stats export. */
@@ -281,6 +286,54 @@ const localReviewText = (ws: string, w: WorkspaceState): string | undefined => (
 
 const restsInLocalReview = (e: Pick<Entry, "section" | "state">): boolean => e.section === Section.LocalReview && isResting(e.state);
 
+/** `{ [key]: value }` when `value` is set, else nothing: one optional card field, for spreading into a card. */
+const when = <K extends keyof Entry>(key: K, value: Entry[K] | false | "" | undefined): Partial<Entry> => (value ? { [key]: value } : {});
+
+type CheckedCache = ReturnType<typeof readTopCacheChecked>["cache"];
+
+/** The card fields that come from the top cache: its fault, age, links and hints. */
+function cacheFields(ws: string, cache: CheckedCache, fault: string | undefined): Partial<Entry> {
+  const stacks = stacksOf(cache);
+  const prs = prsOf(cache);
+
+  return {
+    ...when("itemId", cardId(cache)),
+    ...when("stale", !fault && cacheIsStale(cache.at, Date.now())),
+    ...when("stacks", stacks.length > 0 && stacks),
+    ...when("prs", prs.length > 0 && prs),
+    ...when("fault", fault),
+    ...when("idleHint", fault ? undefined : iceboxHint(ws, cache)),
+    ...when("priorityIcon", !fault && cache.priorityIcon),
+  };
+}
+
+/** The card fields of a workspace record: a failed removal, a cleanup mark, a local review, the priority and sleep flags. */
+function recordFields(ws: string, w: WorkspaceState): Partial<Entry> {
+  return {
+    ...when("error", w.removeError),
+    ...when("blocked", w.removalBlocked),
+    ...when("cleanup", cleanupText(ws, w)),
+    ...when("localReview", localReviewText(ws, w)),
+    ...when("priorityStuck", Boolean(readPriorityReportCached().workspaces[ws]?.stuck)),
+    ...when("asleep", readAsleepCached().has(ws)),
+  };
+}
+
+/** The card fields only a working card has, read only while it works. */
+function busyFields(ws: string, entry: Entry): Partial<Entry> {
+  const busy = entry.state === "busy";
+
+  return { ...when("gauge", busy ? readGauge(ws) : undefined), ...when("tooling", busy && readTooling(ws)) };
+}
+
+/** The task line: a review environment says where its feedback is, in place of the lifecycle text of a PR that is not its own. */
+function taskText(ws: string, w: WorkspaceState, progress: ReturnType<typeof workspaceProgress> | undefined, local: ReturnType<typeof readLocalFacts> | undefined): string | undefined {
+  if (w.review) return reviewLine(w.review, readHeld(ws));
+  const note = reviewNote(local?.review, Date.now());
+
+  return progress?.text && note ? `${progress.text} · ${note}` : progress?.text;
+}
+
 function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Section.Workspaces): Entry {
   const recordFault = workspaceFault(w);
 
@@ -288,77 +341,23 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
     return faultEntry(ws, section, recordFault);
   }
 
-  const { removeError: error, removalBlocked: blocked } = w;
   const { cache, fault } = readTopCacheChecked(ws);
   const entry = entryFor(ws, section, cardLabel(ws, cache));
-  const stacks = stacksOf(cache);
-  const prs = prsOf(cache);
-  const idleHint = fault ? undefined : iceboxHint(ws, cache);
   const local = fault ? undefined : readLocalFacts(ws);
   const progress = fault ? undefined : workspaceProgress(cache, readPhase(ws), local ?? {}, entry.state === "busy");
-  const note = reviewNote(local?.review, Date.now());
-  const task = progress?.text && note ? `${progress.text} · ${note}` : progress?.text;
-  const gauge = entry.state === "busy" ? readGauge(ws) : undefined;
 
-  const card: Entry = { ...entry };
-  const itemId = cardId(cache);
+  if (progress) stageTracker.note(ws, progress);
 
-  if (itemId) {
-    card.itemId = itemId;
-  }
-
-  if (gauge) card.gauge = gauge;
-
-  if (isAdmin(w)) {
-    card.admin = true;
-    card.label = `${ADMIN_MARK} ${card.label}`;
-  }
-
-  if (!fault && cacheIsStale(cache.at, Date.now())) card.stale = true;
-
-  if (task) {
-    card.task = task;
-  }
-
-  // a review environment says where its feedback is, in place of the lifecycle text of a PR that is not its own
-  if (w.review) card.task = reviewLine(w.review, readHeld(ws));
-
-  if (progress) {
-    card.progress = progress;
-    stageTracker.note(ws, progress);
-  }
-
-  if (stacks.length) card.stacks = stacks;
-
-  if (prs.length) card.prs = prs;
-
-  if (fault) card.fault = fault;
-
-  if (error) card.error = error;
-
-  if (blocked) card.blocked = blocked;
-
-  const cleanup = cleanupText(ws, w);
-
-  if (cleanup) card.cleanup = cleanup;
-
-  const localReview = localReviewText(ws, w);
-
-  if (localReview) {
-    card.localReview = localReview;
-  }
-
-  if (idleHint) card.idleHint = idleHint;
-
-  if (!fault && cache.priorityIcon) card.priorityIcon = cache.priorityIcon;
-
-  if (readPriorityReportCached().workspaces[ws]?.stuck) card.priorityStuck = true;
-
-  if (readAsleepCached().has(ws)) card.asleep = true;
-
-  if (entry.state === "busy" && readTooling(ws)) card.tooling = true;
-
-  return card;
+  return {
+    ...entry,
+    ...when("admin", isAdmin(w)),
+    ...when("label", isAdmin(w) && `${ADMIN_MARK} ${entry.label}`),
+    ...busyFields(ws, entry),
+    ...cacheFields(ws, cache, fault),
+    ...when("task", taskText(ws, w, progress, local)),
+    ...when("progress", progress),
+    ...recordFields(ws, w),
+  };
 }
 
 /** `list` with the last-turn receipt on `self`'s card, the one this pane shows selected; a busy or unreadable card has none. */
@@ -480,7 +479,7 @@ export function entries(order: string[] = tabOrder(), state: State = readState()
 }
 
 /** The workspaces with a card, in the order the sidebar lists them (and numbers them): the main list, review environments, then watched ones. */
-export function workspaceOrder(order: string[], state: State): { ws: string; section: Section }[] {
+function workspaceOrder(order: string[], state: State): { ws: string; section: Section }[] {
   const workspaces = state.workspaces;
   const names = Object.keys(workspaces).filter((ws) => !hiddenByRemoval(workspaces, ws) && !isIced(workspaces, ws)).sort(naturalSort);
 
@@ -687,8 +686,8 @@ export function clampScroll(offset: number, heights: number[], rows: number): nu
 }
 
 /** Rows above the workspace list (top border) and below it (divider, two limit rows, bottom border). */
-export const CHROME_TOP = 1;
-export const CHROME_BOTTOM = 4;
+const CHROME_TOP = 1;
+const CHROME_BOTTOM = 4;
 
 /** Longest a title may wrap to. */
 const MAX_TITLE_ROWS = 3;
@@ -745,8 +744,12 @@ const ASLEEP_TEXT: StatusLine = { text: "asleep · machine busy", color: "yellow
 const PRIORITY_STUCK_TEXT: StatusLine = { text: "priority raised · restart to apply", color: "yellow" };
 const FAULT_COLOR: Color = "red";
 
-/** An entry's status line, by priority: unreadable, cleanup failed, kept by the sweep, unsaved work, an icebox suggestion (unless the agent wants you), a raised class waiting on a restart (unless the agent is working or wants you), then `claude status - task status`. */
-function statusFor(e: Entry): StatusLine | undefined {
+const isAttention = (e: Entry): boolean => e.state !== undefined && ATTENTION.includes(e.state);
+
+const isBusyOrAttention = (e: Entry): boolean => e.state === "busy" || isAttention(e);
+
+/** The status line of an entry that is flagged: unreadable, cleanup failed, kept by the sweep, unsaved work, a local review, a cleanup or icebox suggestion, a raised class waiting on a restart. */
+function flaggedStatus(e: Entry): StatusLine | undefined {
   if (e.fault) return { text: `error: ${e.fault}`, color: FAULT_COLOR };
 
   if (e.error) return { text: `cleanup failed: ${e.error}`, color: FAULT_COLOR };
@@ -759,11 +762,20 @@ function statusFor(e: Entry): StatusLine | undefined {
     return { text: `review: ${stripControl(e.localReview)}`, color: "purple" };
   }
 
-  if (e.cleanup && !(e.state && (e.state === "busy" || ATTENTION.includes(e.state)))) return { text: `ready for cleanup: ${e.cleanup}`, color: "cyan" };
+  if (e.cleanup && !isBusyOrAttention(e)) return { text: `ready for cleanup: ${e.cleanup}`, color: "cyan" };
 
-  if (e.idleHint && !(e.state && ATTENTION.includes(e.state))) return { text: e.idleHint, color: "cyan" };
+  if (e.idleHint && !isAttention(e)) return { text: e.idleHint, color: "cyan" };
 
-  if (e.priorityStuck && !(e.state && (e.state === "busy" || ATTENTION.includes(e.state)))) return PRIORITY_STUCK_TEXT;
+  if (e.priorityStuck && !isBusyOrAttention(e)) return PRIORITY_STUCK_TEXT;
+
+  return undefined;
+}
+
+/** An entry's status line, by priority: unreadable, cleanup failed, kept by the sweep, unsaved work, an icebox suggestion (unless the agent wants you), a raised class waiting on a restart (unless the agent is working or wants you), then `claude status - task status`. */
+function statusFor(e: Entry): StatusLine | undefined {
+  const flagged = flaggedStatus(e);
+
+  if (flagged) return flagged;
 
   if (e.asleep) return withTask(ASLEEP_TEXT, e);
 
@@ -827,22 +839,40 @@ const TIMED: ReadonlySet<AgentState> = new Set<AgentState>(["busy", "waiting", "
 
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
+/** The state's own words: a finished card's background tasks, a working card's activity, else the state's text. */
+function stateHead(e: Entry, state: AgentState, baseText: string): string {
+  if (state === "bg" && e.agents) return `finished · ${plural(e.agents, "task")} running`;
+
+  return state === "busy" ? busyText(e) : baseText;
+}
+
+/** What follows the head: a waiting card's proposals or tool, a working card's sub-agents. */
+function stateSuffix(e: Entry, state: AgentState): string {
+  if (state === "busy") return e.agents ? ` · ${plural(e.agents, "agent")}` : "";
+
+  if (state !== "waiting") return "";
+
+  if (e.proposals) return ` · ${proposalsText(e.proposals)} · ${REVIEW_KEY} to review`;
+
+  return e.tool ? ` · ${e.tool}` : "";
+}
+
+/** The elapsed time shown: from the first second while working, only from a minute on for a wait or a finish. */
+const stateTime = (state: AgentState, ms: number | undefined): string =>
+  ms !== undefined && TIMED.has(state) && (state === "busy" || ms >= 60_000) ? durationText(ms, { seconds: state === "busy" }) : "";
+
 /** The state's status line with its detail. Time shows from the first second while working, but only from a minute on for a wait or a finish. */
 export function stateText(e: Entry, now = Date.now()): StatusLine {
   const { state } = e;
 
   if (!state) return { text: "", color: "grey" };
   const base = STATE_TEXT[state];
-  const head = state === "bg" && e.agents ? `finished · ${plural(e.agents, "task")} running` : state === "busy" ? busyText(e) : base.text;
   // a working card times the call that is running, else the turn
   const from = state === "busy" && e.actionSince !== undefined ? e.actionSince : e.since;
   const ms = from === undefined ? undefined : now - from;
-  const time = ms !== undefined && TIMED.has(state) && (state === "busy" || ms >= 60_000) ? durationText(ms, { seconds: state === "busy" }) : "";
-  const tool = state === "waiting" && e.proposals ? ` · ${proposalsText(e.proposals)} · ${REVIEW_KEY} to review` : state === "waiting" && e.tool ? ` · ${e.tool}` : "";
-  const agents = state === "busy" && e.agents ? ` · ${plural(e.agents, "agent")}` : "";
-
+  const time = stateTime(state, ms);
   const tint = ms === undefined ? undefined : timeTint(state, ms);
-  const line: StatusLine = { text: `${head}${tool}${agents}`, color: base.color };
+  const line: StatusLine = { text: `${stateHead(e, state, base.text)}${stateSuffix(e, state)}`, color: base.color };
 
   if (time) line.time = time;
 
@@ -952,15 +982,15 @@ const groupHeader = (glyph: string, name: string, inner: number): string => {
   return dim(fit(head + "─".repeat(Math.max(0, inner - textWidth(head))), inner));
 };
 
-export const laneHeader = (lane: Lane, inner: number): string => groupHeader(LANE_GLYPH[lane], lane, inner);
+const laneHeader = (lane: Lane, inner: number): string => groupHeader(LANE_GLYPH[lane], lane, inner);
 
 /** The glyph of a decorator group's header. */
 const DECOR_GROUP_GLYPH = "▸";
 
 /** The header row above the first card of `e`'s heading: its decorator group, else its lane. */
-export const headerFor = (e: Entry, inner: number): string => (e.group !== undefined ? groupHeader(DECOR_GROUP_GLYPH, e.group, inner) : laneHeader(laneOf(e)!, inner));
+const headerFor = (e: Entry, inner: number): string => (e.group !== undefined ? groupHeader(DECOR_GROUP_GLYPH, e.group, inner) : laneHeader(laneOf(e)!, inner));
 
-export const FINISHED_TITLE = "recently finished";
+const FINISHED_TITLE = "recently finished";
 
 const FINISHED_GLYPH = "✓";
 
@@ -1015,7 +1045,7 @@ function expandedLines(e: Entry, workspaceIndex: number, selected: boolean, inne
 }
 
 /** What leads a status row: the priority icon under the agent glyph, else blanks as wide as the title's lead. */
-export function statusIndent(e: Pick<Entry, "glyph" | "priorityIcon">): string {
+function statusIndent(e: Pick<Entry, "glyph" | "priorityIcon">): string {
   const width = 3 + textWidth(e.glyph) + 1;
 
   if (!e.priorityIcon) {
@@ -1204,7 +1234,7 @@ interface Segment {
 }
 
 /** The first line of a fault, cut to `FAULT_SHORT_COLS`. */
-export const shortFault = (fault: string): string => fit(`✗ ${fault.split("\n")[0]!.trim()}`, FAULT_SHORT_COLS).trimEnd();
+const shortFault = (fault: string): string => fit(`✗ ${fault.split("\n")[0]!.trim()}`, FAULT_SHORT_COLS).trimEnd();
 
 /** The counters of the Orchestrator's card: `2 watching · 1 need you`; undefined when both are zero. */
 const countsText = (c: NonNullable<Entry["counts"]>): string | undefined => {
@@ -1217,7 +1247,7 @@ const countsText = (c: NonNullable<Entry["counts"]>): string | undefined => {
  * An orchestration card's inline status, highest priority first: the fault, the agent's state with its elapsed time,
  * the tab's badge, the counters, the last turn. A fault replaces the rest, which a broken card cannot vouch for.
  */
-export function inlineSegments(e: Entry): Segment[] {
+function inlineSegments(e: Entry): Segment[] {
   if (e.fault) return [{ text: shortFault(e.fault), color: FAULT_COLOR }];
 
   const status = e.state ? stateText(e) : undefined;
@@ -1234,7 +1264,7 @@ export function inlineSegments(e: Entry): Segment[] {
 }
 
 /** The segments that fit `room` columns, in priority order; one that does not fit is skipped. Only the first is ever cut to fit, and only when at least `MIN_CUT_COLS` remain. */
-export function fitSegments(segments: Segment[], room: number): Segment[] {
+function fitSegments(segments: Segment[], room: number): Segment[] {
   const kept: Segment[] = [];
   let used = 0;
 
@@ -1436,6 +1466,24 @@ export function gather(readers: SidebarReaders, last: Model): Model {
   return model;
 }
 
+/** What `renderSidebar` draws beyond the list and the current card: the viewport, and the pieces set into the frame. */
+interface SidebarFrame {
+  /** How far the workspaces are scrolled: an index into them. */
+  offset: number;
+  height: number;
+  width: number;
+  limits: Limits | undefined;
+  now?: number;
+  version?: string;
+  footer?: Footer;
+  /** Compact cards and the one expanded card. */
+  view?: CardView;
+  /** The open help panel's rows, which sit above the bottom border. */
+  help?: string[];
+  workingHours?: WorkingHours | undefined;
+  finished?: readonly CleanupRecord[];
+}
+
 /**
  * The whole sidebar as `height` rows of `width` columns. A rounded frame titled "Orchestration" holds a card per
  * orchestration tab; below it a frame titled "Workspaces" holds a card per workspace (title wraps), scrolled by
@@ -1443,7 +1491,8 @@ export function gather(readers: SidebarReaders, last: Model): Model {
  * with the `? keys` hint and `version` set into the bottom border. `current` indexes the whole list. `help` is the open help panel's rows, which sit above it. `view` picks compact cards and the one
  * expanded card.
  */
-export function renderSidebar(list: Entry[], current: number, offset: number, height: number, width: number, limits: Limits | undefined, now = Date.now(), version = "", footer: Footer = IDLE_FOOTER, view: CardView = {}, help: string[] = [], workingHours?: WorkingHours, finished: readonly CleanupRecord[] = []): string[] {
+export function renderSidebar(list: Entry[], current: number, frameOptions: SidebarFrame): string[] {
+  const { offset, height, width, limits, now = Date.now(), version = "", footer = IDLE_FOOTER, view = {}, help = [], workingHours, finished = [] } = frameOptions;
   const inner = Math.max(0, width - 4);
   const footerLines = footerRows(footer, inner);
   const pinned = pinnedCount(list);
@@ -1514,7 +1563,7 @@ export function footerToDraw(footer: Footer, inputFault: string | undefined, pol
 
 export const EMPTY_PROMPT: PromptFooter = { kind: FooterKind.Prompt, prompt: { text: "" } };
 
-export const promptLabel = (p: Prompt) => (p.binding !== undefined ? `${p.label ?? p.binding}: ` : p.id === undefined ? "new ws: " : `repo for ${p.id}: `);
+const promptLabel = (p: Prompt) => (p.binding !== undefined ? `${p.label ?? p.binding}: ` : p.id === undefined ? "new ws: " : `repo for ${p.id}: `);
 
 /** The footer's rows: none when idle, else its one row. */
 export const footerRows = (footer: Footer, inner: number): string[] => (footer.kind === FooterKind.Idle ? [] : [footerRow(footer, inner)]);
@@ -1572,7 +1621,7 @@ export function parseStart(p: Prompt, holds: readonly string[]): StartPlan {
 }
 
 /** The last non-empty stderr line without the CLI's `overbridge: ` prefix, else a line naming the command. */
-export function startError(repo: string, id: string, result: Finished): string {
+function startError(repo: string, id: string, result: Finished): string {
   return childError(`overbridge start ${repo} ${id}`, result);
 }
 
@@ -1607,6 +1656,15 @@ export function killStep(ws: string, armedAtMs: number | undefined, nowMs: numbe
   }
 
   return { kind: KillStepKind.Arm, armedAtMs: nowMs, message: `press ${KILL_KEY} again within ${CLEANUP_ARM_MS / 1000}s to kill ${ws}; unsaved work is lost` };
+}
+
+/** The `a` key: `overbridge next` as a child, which picks the next tab needing the user and switches to it. */
+function goNext(): void {
+  spawnAsync([...selfCommand(), "next"])
+    .then((done) => {
+      if (done.code !== 0) reportError("sidebar", new Error(done.stderr), { what: "next failed" });
+    })
+    .catch((e) => reportError("sidebar", e, { what: "next failed" }));
 }
 
 /** Runs `overbridge icebox <ws>` as a child; resolves to idle, or the error when icebox refuses. */
@@ -1646,20 +1704,27 @@ function clickTarget(row: number, offset: number, heights: number[], rows: numbe
   return hit === undefined ? undefined : pinned + hit;
 }
 
+/** The list as the input sees it: the scroll offset, each entry's row height, the rows of the workspaces frame, and how many entries are pinned (the Orchestration frame's). */
+interface ListLayout {
+  offset: number;
+  heights: number[];
+  rows: number;
+  pinned?: number;
+}
+
 /**
  * Which tab an input asks for, as an index into the whole list; undefined for none or for the current one.
  * Up/`k` and down/`j` step across both frames (no wrap), a click picks a row. The first `pinned`
  * entries are the Orchestration frame's; `offset` scrolls the rest. Digits go through `stepFor`.
  */
-export function targetFor(input: Input, current: number, offset: number, heights: number[], rows: number, pinned = 0): number | undefined {
-  const count = heights.length;
+export function targetFor(input: Input, current: number, layout: ListLayout): number | undefined {
   let target: number | undefined;
 
-  if (input.kind === "click") target = clickTarget(input.row, offset, heights, rows, pinned);
+  if (input.kind === "click") target = clickTarget(input.row, layout.offset, layout.heights, layout.rows, layout.pinned ?? 0);
   else if (input.key === "up" || input.key === "k") target = current - 1;
   else if (input.key === "down" || input.key === "j") target = current + 1;
 
-  return inRange(target, count, current);
+  return inRange(target, layout.heights.length, current);
 }
 
 const inRange = (target: number | undefined, count: number, current: number) =>
@@ -1675,49 +1740,54 @@ export interface Step {
   clicked?: number;
 }
 
+const TRAVEL_KEYS: ReadonlyMap<string, Travel> = new Map([["left", Travel.Back], ["h", Travel.Back], ["right", Travel.Forward], ["l", Travel.Forward]]);
+
+/** A digit key: held for a second digit when a two-digit number could start with it, else it picks that workspace. */
+function digitStep(digit: string, current: number, layout: ListLayout, pending: string): Step {
+  const count = layout.heights.length;
+  const pinned = layout.pinned ?? 0;
+  const numbered = count - pinned;
+
+  if (pending) {
+    const number = Number(pending + digit);
+
+    return { target: inRange(pinned + (number <= numbered ? number : Number(pending)) - 1, count, current), pending: "" };
+  }
+
+  const held = Number(digit);
+
+  if (held === 0) {
+    return { pending: "" };
+  }
+
+  return numbered >= held * 10 ? { pending: digit } : { target: held <= numbered ? inRange(pinned + held - 1, count, current) : undefined, pending: "" };
+}
+
 /**
  * Like `targetFor`, plus ←/`h` and →/`l` for the history and one- or two-digit workspace numbers. Numbers count the
  * workspaces only: the first `pinned` (orchestration) entries have none. A digit is held in `pending` only when a
  * two-digit number could start with it; a second digit then picks that workspace, falling back to the held digit's own
  * when the number is past the end. Any other input drops a held digit.
  */
-export function stepFor(input: Input, current: number, offset: number, heights: number[], rows: number, pinned = 0, pending = ""): Step {
-  const count = heights.length;
-  const numbered = count - pinned;
-
+export function stepFor(input: Input, current: number, layout: ListLayout, pending = ""): Step {
   if (input.kind === "key" && /^[0-9]$/.test(input.key)) {
-    if (pending) {
-      const number = Number(pending + input.key);
-
-      return { target: inRange(pinned + (number <= numbered ? number : Number(pending)) - 1, count, current), pending: "" };
-    }
-
-    const held = Number(input.key);
-
-    if (held === 0) {
-      return { pending: "" };
-    }
-
-    return numbered >= held * 10 ? { pending: input.key } : { target: held <= numbered ? inRange(pinned + held - 1, count, current) : undefined, pending: "" };
+    return digitStep(input.key, current, layout, pending);
   }
 
-  if (input.kind === "key" && (input.key === "left" || input.key === "h")) {
-    return { travel: Travel.Back, pending: "" };
-  }
+  const way = input.kind === "key" ? TRAVEL_KEYS.get(input.key) : undefined;
 
-  if (input.kind === "key" && (input.key === "right" || input.key === "l")) {
-    return { travel: Travel.Forward, pending: "" };
+  if (way !== undefined) {
+    return { travel: way, pending: "" };
   }
 
   if (input.kind === "click") {
-    const clicked = clickTarget(input.row, offset, heights, rows, pinned);
-
-    const target = inRange(clicked, count, current);
+    const clicked = clickTarget(input.row, layout.offset, layout.heights, layout.rows, layout.pinned ?? 0);
+    const target = inRange(clicked, layout.heights.length, current);
 
     return clicked === undefined ? { target, pending: "" } : { clicked, target, pending: "" };
   }
 
-  return { target: targetFor(input, current, offset, heights, rows, pinned), pending: "" };
+  return { target: targetFor(input, current, layout), pending: "" };
 }
 
 /** A click on `tab`'s card: go there and focus its Claude pane. On the tab already in view it does nothing, so the sidebar keeps focus. False when the switch failed. */
@@ -1790,55 +1860,36 @@ export function travelTab(self: string, way: Travel, list: Entry[], mux?: Mux): 
   return moveWithHistory(before, moved.history, () => switchTab(target, mux));
 }
 
-/** `overbridge sidebar [--ws]`. `q` or Ctrl-C quits. */
-export async function sidebar(wsOpt?: string) {
-  guardPane("sidebar");
+/** Starts the CPU priority pass beside the sweep; a pass that fails to start is tried again on the next sweep, and a pane has nowhere to log it. */
+function startSweepPass(): void {
+  startSweep();
+  startPriorityPass().catch((e) => reportError("sidebar", e, { what: "priority pass failed to start" }));
+}
 
-  const self = (wsOpt === undefined ? undefined : orchestrationTab(wsOpt)?.tab) ?? requireWs(wsOpt);
-
-  if (!process.stdin.isTTY) throw new Error("overbridge sidebar needs a terminal");
-  registerPane(self);
-
-  // Read once at start, so a pane left running across an upgrade shows the version it runs.
-  const version = overbridgeVersion();
+/** What the pane polls for `self`. The two flags live here: only these readers use them. */
+function createReaders(self: string): SidebarReaders {
   // an orchestration tab has no diff column
   let diffSeeded = orchestrationTab(self) !== undefined;
   let watchStarted = false;
-  // a bad `[sidebar] layout` must not close the pane before it can say so: fall back and show the message in the footer
-  let layoutSetting: SidebarLayout = "auto";
-  let startFault: string | undefined;
 
-  try {
-    layoutSetting = sidebarLayout();
-  } catch (e) {
-    startFault = errorMessage(e);
-  }
+  const keepAgent = (state: State) => {
+    const w = state.workspaces[self];
+    const focused = isFocused(self, readView());
 
-  const readers: SidebarReaders = {
+    if (shouldKeepAgent(w, sessionEndedForGood(self), focused)) ensureAgentPane(self);
+
+    if (!diffSeeded && focused) {
+      diffSeeded = seedDiffPane(self) === DiffSeed.Done;
+    }
+  };
+
+  return {
     tabOrder: () => readView().order,
     keepOrchestration: (order) => ensureOrchestrationTabs(order),
     // only on the tab being looked at: opening a pane focuses it, and whoever closed Claude's pane is there
-    keepAgent: orchestrationTab(self)
-      ? undefined
-      : (state) => {
-          const w = state.workspaces[self];
-
-          const focused = isFocused(self, readView());
-
-          if (shouldKeepAgent(w, sessionEndedForGood(self), focused)) ensureAgentPane(self);
-
-          if (!diffSeeded && focused) {
-            diffSeeded = seedDiffPane(self) === DiffSeed.Done;
-          }
-        },
+    keepAgent: orchestrationTab(self) ? undefined : keepAgent,
     // with the server down, the sidebar that takes the sweep also runs the CPU priority pass the server would
-    sweep: createSweepTrigger({ serverOwns: () => serverOwnsSweep(), claim: claimSweep, start: () => {
-        startSweep();
-        // a pass that fails to start is tried again on the next sweep; a pane has nowhere to log it
-        startPriorityPass().catch((e) => reportError("sidebar", e, { what: "priority pass failed to start" }));
-      },
-      now: Date.now,
-    }),
+    sweep: createSweepTrigger({ serverOwns: () => serverOwnsSweep(), claim: claimSweep, start: startSweepPass, now: Date.now }),
     readState: tryReadState,
     queue: () => readQueue(),
     entries: (order, state, queue) => withReceipt(entries(order, state, queue), self),
@@ -1855,437 +1906,117 @@ export async function sidebar(wsOpt?: string) {
     // only the decorators that name the workspaces (the default) run for the cards
     decorate: decorateReader(() => specsFor("workspaces", configuredDecorators())),
   };
+}
 
-  let last: Model = EMPTY_MODEL;
-  let offset = 0;
-  let footer: Footer = IDLE_FOOTER;
-  let footerRowCount = 0;
+interface PaneSize {
+  height: number;
+  width: number;
+}
+
+/** A bad `[sidebar] layout` must not close the pane before it can say so: fall back and show the message in the footer. */
+interface LayoutSetting {
+  setting: SidebarLayout;
+  fault?: string;
+}
+
+function readLayoutSetting(): LayoutSetting {
+  try {
+    return { setting: sidebarLayout() };
+  } catch (e) {
+    return { setting: "auto", fault: errorMessage(e) };
+  }
+}
+
+/** What feeding one input of a chunk leads to: carry on, drop the rest of the chunk, or leave. */
+type ChunkStep = "next" | "stop" | "quit";
+
+/** The running `overbridge sidebar` pane of `self`: what it shows, the keys it takes, and the timers that keep it drawn. */
+class SidebarPane {
+  private readonly self: string;
+  /** Read once at start, so a pane left running across an upgrade shows the version it runs. */
+  private readonly version = overbridgeVersion();
+  private readonly readers: SidebarReaders;
   /** The root config's `bindings`: read at start, then again only when the file changed (`bindingSource`), never on a poll. */
-  const bindings = bindingSource();
+  private readonly bindings = bindingSource();
+  private readonly keys: ReturnType<typeof createBindingController>;
+  private readonly painter = createPanePainter();
+  private readonly motion: ReturnType<typeof sidebarMotion>;
+  private readonly layoutSetting: SidebarLayout;
+  private readonly startFault: string | undefined;
+  private readonly keyActions: ReadonlyMap<string, () => void>;
+  private last: Model = EMPTY_MODEL;
+  private offset = 0;
+  private footer: Footer = IDLE_FOOTER;
+  private footerRowCount = 0;
   /** The hotkey help panel (`HELP_KEY`): open or not, how far it is scrolled, and the rows and lines the last draw gave it. */
-  let helpOpen = false;
-  let helpOffset = 0;
-  let helpRowCount = 0;
-  let helpLineCount = 0;
-  let pending = "";
+  private helpOpen = false;
+  private helpOffset = 0;
+  private helpRowCount = 0;
+  private helpLineCount = 0;
+  private pending = "";
   /** Space shows this pane's own card in full. Nothing extra is read until it is on. */
-  let expanded = false;
-  let view: CardView = {};
-  let sortMode: SidebarSort = "alpha";
+  private expanded = false;
+  private view: CardView = {};
+  private sortMode: SidebarSort = "alpha";
   /** The decorator whose groups head the list (`GROUP_KEY`); unset groups by lane. */
-  let grouping: string | undefined;
+  private grouping: string | undefined;
   /** The decorators that gave any card of the last gather a sort, or a group: what `SORT_KEY` and `GROUP_KEY` cycle through. */
-  let sortIds: string[] = [];
-  let groupIds: string[] = [];
+  private sortIds: string[] = [];
+  private groupIds: string[] = [];
   /** The focused view (`FOCUS_KEY`): working and watched workspaces are left out of the list. */
-  let focused = false;
+  private focused = false;
   /** The gathered list before the focused view trims it, so toggling needs no new read. */
-  let full: Entry[] = [];
-
-  let killArmedAtMs: number | undefined;
-  let digitTimer: ReturnType<typeof setTimeout> | undefined;
-
-  /** The group view `grouping` names, with its config's group order; undefined groups by lane. */
-  const groupingOf = (): Grouping | undefined => (grouping === undefined ? undefined : { id: grouping, listed: configuredDecorators().find((d) => d.id === grouping)?.groups ?? [] });
-
-  const arrange = () => arrangeEntries(full, sortMode, focused, self, groupingOf());
-
-  /**
-   * After a gather: which decorators gave a sort or a group (what the keys cycle through). A sort or group view stays while
-   * its decorator is configured, even when a run gave nothing (a fetch that failed quietly), and goes when it is removed.
-   */
-  const noteOffered = () => {
-    const specs = specsFor("workspaces", configuredDecorators());
-    const configured = specs.map((d) => d.id);
-    const decors = full.map((e) => e.decor);
-    sortIds = decoratorsGiving(specs, decors, "sort");
-    groupIds = decoratorsGiving(specs, decors, "group");
-    sortMode = offeredSort(sortMode, configured);
-    grouping = offeredGrouping(grouping, configured);
-  };
-
-  const hold = (digit: string) => {
-    clearTimeout(digitTimer);
-    pending = digit;
-    digitTimer = digit ? setTimeout(commit, DIGIT_MS) : undefined;
-  };
-
+  private full: Entry[] = [];
+  private killArmedAtMs: number | undefined;
+  private digitTimer: ReturnType<typeof setTimeout> | undefined;
   /** What the last key press threw, shown in the footer until the next key press; a poll does not clear it. */
-  let inputFault: string | undefined;
+  private inputFault: string | undefined;
+  private lastGatherAtMs = 0;
+  private timer: ReturnType<typeof setInterval> | undefined;
+  private events: ReturnType<typeof subscribeEvents> | undefined;
+  private stopWatch: ReturnType<typeof watchState> | undefined;
+  private resolveRun: (() => void) | undefined;
 
-  /** Run `fn`; when it throws, the error goes to the footer instead of ending the pane. */
-  const guarded = (what: string, fn: () => void) => {
-    try {
-      fn();
-    } catch (e) {
-      inputFault = `${what}: ${errorMessage(e)}`;
-    }
-  };
-
-  const commit = () => {
-    guarded("go to tab", () => {
-      const list = last.list;
-      const target = commitDigit(pending, list, self, currentTab());
-      hold("");
-
-      if (target !== undefined) {
-        visitTab(self, list[target]!.tab);
-      }
+  constructor(self: string) {
+    this.self = self;
+    this.readers = createReaders(self);
+    const layout = readLayoutSetting();
+    this.layoutSetting = layout.setting;
+    this.startFault = layout.fault;
+    this.motion = this.readMotion();
+    this.keys = createBindingController({
+      pane: "sidebar",
+      source: this.bindings,
+      run: (b, target, input) => runBinding(b, target, input),
+      rowById: (id) => (id === self ? this.ownRow() : undefined),
+      settled: (o) => this.show(o.ok ? { kind: FooterKind.Note, message: o.message } : { kind: FooterKind.Error, message: o.message }),
+      noun: "tab",
     });
-    draw();
-  };
+    this.keyActions = this.keyActionTable();
+  }
 
-  const size = () => ({ height: process.stdout.rows ?? 24, width: process.stdout.columns ?? 28 });
-  const painter = createPanePainter();
+  /** Draws the pane and takes input until it quits. */
+  run(): Promise<void> {
+    return new Promise<void>((resolve) => {
+      this.resolveRun = resolve;
+      this.begin();
+    });
+  }
 
-  // a bad `[sidebar] motion` must not end the pane: run still and say why in the footer until the next key press
-  const motion = (() => {
-    try {
-      return sidebarMotion();
-    } catch (e) {
-      inputFault = errorMessage(e);
-
-      return Motion.Off;
-    }
-  })();
-
-  let lastGatherAtMs = 0;
-
-  /** Gather, then paint; neither may end the pane, so a failure is named in the footer and the next poll tries again. */
-  const draw = () => {
-    const { height, width } = size();
-    const inner = Math.max(0, width - 4);
-    lastGatherAtMs = Date.now();
-
-    try {
-      // a half-typed two-digit number must keep meaning the same workspace, so the list holds still until it ends
-      if (!pending) {
-        last = gather(readers, { ...last, list: full });
-        full = last.list;
-        noteOffered();
-        last = { ...last, list: arrange().list };
-
-        // the focused sidebar's numbering is the one the user's keys follow; the @prs panel reads it. Unknown focus keeps the last mapping.
-        if (readView().focused === self) publishDigits(last.list);
-      }
-    } catch (e) {
-      last = { ...last, fault: `sidebar: ${errorMessage(e)}` };
-    }
-
-    try {
-      const list = animate(last.list, Date.now(), motion);
-      const current = Math.max(0, list.findIndex((e) => e.tab === self));
-      view = { ...viewFor(layoutOf(readLayoutChoice(), layoutSetting), width, expanded ? self : undefined, recentToolCalls), sort: sortMode, grouping, hidden: focused ? arrange().hidden : undefined };
-      const heights = entryHeights(list, width, view);
-      const pinned = pinnedCount(list);
-      const workspaceHeights = heights.slice(pinned);
-      const picked = list[current];
-      const drawn = footerToDraw(footer, inputFault, last.fault ?? startFault ?? last.decorError ?? last.errorHint, picked?.section === Section.Orchestration ? picked.fault : undefined);
-      footerRowCount = footerRows(drawn, inner).length;
-      const helpText = helpOpen ? helpLines(helpGroups(self, bindings.bindings(), { groupKey: groupIds.length > 0, fault: bindings.fault() }), inner) : [];
-      helpLineCount = helpText.length;
-      helpRowCount = panelRows(helpOpen, height, helpText.length);
-      helpOffset = scrollHelp(helpOffset, 0, helpText.length, helpRowCount);
-      const rows = bodyRowsFor(height, pinnedRowsFor(heights, pinned), footerRowCount, helpRowCount);
-      const scrolled = current >= pinned ? scrollFor(current - pinned, offset, workspaceHeights, rows) : offset;
-      offset = clampScroll(scrolled, workspaceHeights, rows);
-      painter.paint(frame(renderSidebar(list, current, offset, height, width, last.limits, Date.now(), version, drawn, view, renderHelp(helpText, helpOffset, helpRowCount, width), last.workingHours, last.finished), height, width));
-    } catch (e) {
-      painter.paint(frame([colorize(fit(`sidebar: ${errorMessage(e)}`, width), FAULT_COLOR)], height, width));
-    }
-  };
-
-  const show = (next: Footer) => {
-    footer = next;
-    draw();
-  };
-
-  /** This sidebar's own tab, the one row its bindings act on, with its ticket when the card names one. */
-  const ownRow = (): BindingRow => ({ id: self, target: () => sidebarTarget(self, last.list.find((e) => e.tab === self)?.itemId) });
-
-  const keys = createBindingController({
-    pane: "sidebar",
-    source: bindings,
-    run: (b, target, input) => runBinding(b, target, input),
-    rowById: (id) => (id === self ? ownRow() : undefined),
-    settled: (o) => show(o.ok ? { kind: FooterKind.Note, message: o.message } : { kind: FooterKind.Error, message: o.message }),
-    noun: "tab",
-  });
-
-  /** Show what a binding key or prompt input did: its prompt, a running note, or the line it left. */
-  const showStep = (step: BindingStep) => {
-    if (step.kind === "prompt") {
-      const prompt = keys.prompt();
-
-      if (prompt) show({ kind: FooterKind.Prompt, prompt });
-    } else if (step.kind === "started") show({ kind: FooterKind.Busy, id: step.label, verb: BusyVerb.Running });
-    else if (step.kind === "note") show(step.message ? { kind: step.error ? FooterKind.Error : FooterKind.Note, message: step.message } : IDLE_FOOTER);
-  };
-
-  const submit = (prompt: Prompt) => {
-    const plan = parseStart(prompt, Object.keys(last.state.workspaces[self]?.repos ?? {}));
-
-    switch (plan.kind) {
-      case StartPlanKind.AskRepo:
-        return show({ kind: FooterKind.Prompt, prompt: { text: "", id: plan.id } });
-      case StartPlanKind.Invalid:
-        return show({ kind: FooterKind.Error, message: plan.message });
-      case StartPlanKind.Run:
-        show({ kind: FooterKind.Busy, id: plan.id });
-
-        return void runStart(plan.repo, plan.id).then(show);
-    }
-  };
-
-  /** The rest of an input chunk while a prompt is open: a binding's goes to its controller, the new-workspace one is edited here. */
-  const promptTakes = (rest: readonly Input[]) => {
-    if (footer.kind !== FooterKind.Prompt) return;
-
-    if (footer.prompt.binding !== undefined) return showStep(keys.feed(rest));
-    const step = promptChunk(footer.prompt, rest);
-
-    if (step.kind === PromptStepKind.Cancel) show(IDLE_FOOTER);
-    else if (step.kind === PromptStepKind.Submit) submit(step.prompt);
-    else show({ kind: FooterKind.Prompt, prompt: step.prompt });
-  };
-
-  /** Feed one input to the footer; true when the footer took it and the sidebar keys skip it. */
-  const footerTakes = (input: Input): boolean => {
-    if (footer.kind === FooterKind.Error || footer.kind === FooterKind.Note) {
-      show(IDLE_FOOTER);
-    }
-
-    if (input.kind === "key" && input.key === NEW_KEY) {
-      if (footer.kind !== FooterKind.Busy) {
-        show(EMPTY_PROMPT);
-      }
-
-      return true;
-    }
-
-    return false;
-  };
-
-  await new Promise<void>((resolve) => {
-    const quit = () => {
-      clearInterval(timer);
-      events.stop();
-      hold("");
-      stopWatch();
-      process.stdout.write(LEAVE_SCREEN);
-      process.stdin.setRawMode(false);
-      rmSync(paneFile(self), { force: true });
-      resolve();
-    };
-
+  private begin(): void {
     process.stdout.write(ENTER_SCREEN);
-    painter.invalidate();
+    this.painter.invalidate();
     process.stdin.setRawMode(true);
     process.stdin.resume();
-    process.stdin.on("data", (buf) => {
-      // one draw per chunk, so a fault from any key in it stays on screen
-      inputFault = undefined;
+    process.stdin.on("data", (buf) => this.onData(buf));
+    onResize(process.stdout, () => this.draw(), () => this.painter.invalidate());
 
-      const inputs = decodeInput(buf.toString());
-
-      for (const [i, input] of inputs.entries()) {
-        // an open prompt takes the rest of the chunk, so q, digits and the tail of a paste are typed, never sidebar keys
-        if (footer.kind === FooterKind.Prompt) {
-          guarded("key", () => promptTakes(inputs.slice(i)));
-          hold("");
-          break;
-        }
-
-        let taken = false;
-        guarded("key", () => {
-          taken = footerTakes(input);
-        });
-
-        if (taken) {
-          hold("");
-          continue;
-        }
-
-        // an open prompt takes q and ctrl-c as text and cancel, so quit only once the footer has passed on the key
-        if (input.kind === "key" && (input.key === "q" || input.key === "ctrl-c")) return quit();
-
-        // a kill is confirmed only by two presses in a row, so any other input disarms it
-        if (input.kind !== "key" || input.key !== KILL_KEY) {
-          killArmedAtMs = undefined;
-        }
-
-        guarded("key", () => {
-          const help = helpKeyStep(helpOpen, input, size().height);
-
-          if (help.kind !== "pass") {
-            hold("");
-
-            if (help.kind === "scroll") helpOffset = scrollHelp(helpOffset, help.delta, helpLineCount, helpRowCount);
-            else {
-              helpOpen = help.kind === "toggle" ? !helpOpen : false;
-              helpOffset = 0;
-
-              // the panel lists the bindings, so it shows a config changed since the pane started
-              if (helpOpen) bindings.reload();
-            }
-
-            return;
-          }
-
-          if (input.kind === "key" && input.key === NEXT_KEY) {
-            hold("");
-            next(self);
-
-            return;
-          }
-
-          if (input.kind === "key" && input.key === PERF_KEY) {
-            hold("");
-            const perf = last.list.find((e) => e.tab === PERF_TAB);
-
-            if (perf && perf.tab !== self) visitTab(self, perf.tab);
-
-            return;
-          }
-
-          if (input.kind === "key" && input.key === ARTIFACTS_KEY) {
-            hold("");
-            const err = openArtifactsOverlay(self);
-
-            if (err) show({ kind: FooterKind.Error, message: err });
-
-            return;
-          }
-
-          if (input.kind === "key" && input.key === REVIEW_KEY) {
-            hold("");
-
-            if (pendingProposals(metaDir(), self) === 0) {
-              return show({ kind: FooterKind.Error, message: `${self} has no proposals waiting` });
-            }
-
-            return void import("./change-proposal-run").then(({ showReview }) => {
-              const err = showReview(self);
-
-              if (err) show({ kind: FooterKind.Error, message: err });
-            }).catch((e) => show({ kind: FooterKind.Error, message: errorMessage(e) }));
-          }
-
-          if (input.kind === "key" && input.key === FREEZE_KEY) {
-            hold("");
-
-            if (footer.kind === FooterKind.Busy) {
-              return;
-            }
-
-            if (orchestrationTab(self)) {
-              return show({ kind: FooterKind.Error, message: `${self} is an orchestration tab; only a workspace can be frozen` });
-            }
-
-            show({ kind: FooterKind.Busy, id: self, verb: BusyVerb.Freezing });
-
-            return void runFreeze(self).then(show);
-          }
-
-          if (input.kind === "key" && input.key === KILL_KEY) {
-            hold("");
-
-            if (footer.kind === FooterKind.Busy) {
-              return;
-            }
-
-            const step = killStep(self, killArmedAtMs, Date.now());
-            killArmedAtMs = step.kind === KillStepKind.Arm ? step.armedAtMs : undefined;
-
-            if (step.kind !== KillStepKind.Kill) {
-              return show({ kind: FooterKind.Error, message: step.message });
-            }
-
-            const refusal = beginRemoval(self, { cause: CleanupCause.Kill });
-
-            return refusal === undefined ? undefined : show({ kind: FooterKind.Error, message: refusal });
-          }
-
-          if (input.kind === "key" && input.key === SORT_KEY) {
-            hold("");
-            sortMode = nextSidebarSort(sortMode, sortIds);
-            last = { ...last, list: arrange().list };
-
-            return;
-          }
-
-          if (input.kind === "key" && input.key === GROUP_KEY) {
-            hold("");
-
-            // only a decorator that gives groups has a group view; with none the key does nothing
-            if (groupIds.length) {
-              grouping = nextGrouping(grouping, groupIds);
-              last = { ...last, list: arrange().list };
-            }
-
-            return;
-          }
-
-          if (input.kind === "key" && input.key === FOCUS_KEY) {
-            hold("");
-            focused = !focused;
-            last = { ...last, list: arrange().list };
-
-            return;
-          }
-
-          if (input.kind === "key" && input.key === LAYOUT_KEY) {
-            hold("");
-            toggleLayoutChoice(layoutSetting, size().width);
-
-            return;
-          }
-
-          if (input.kind === "key" && input.key === " ") {
-            hold("");
-
-            if (footer.kind === FooterKind.Idle) expanded = !expanded;
-
-            return;
-          }
-
-          // a key the sidebar does not bind may be a binding; a start or freeze in progress keeps the footer, a binding's own run answers that it is busy
-          if (input.kind === "key" && (footer.kind !== FooterKind.Busy || keys.busy())) {
-            const step = keys.press(input.key, ownRow());
-
-            if (step.kind !== "pass") {
-              hold("");
-
-              return showStep(step);
-            }
-          }
-
-          // the list on screen, so a click lands on the card the user saw
-          const list = last.list;
-          const current = list.findIndex((e) => e.tab === self);
-          const { height, width } = size();
-          const heights = entryHeights(list, width, view);
-          const pinned = pinnedCount(list);
-          const step = stepFor(input, current, offset, heights, bodyRowsFor(height, pinnedRowsFor(heights, pinned), footerRowCount, helpRowCount), pinned, pending);
-          hold(step.pending);
-
-          if (step.clicked !== undefined) {
-            clickTab(self, list[step.clicked]!.tab);
-          } else if (step.travel !== undefined) {
-            travelTab(self, step.travel, list);
-          } else if (step.target !== undefined) {
-            visitTab(self, list[step.target]!.tab);
-          }
-        });
-      }
-
-      draw();
-    });
-    onResize(process.stdout, draw, () => painter.invalidate());
+    // a burst of changes (every top cache refreshing at once) is one gather and paint per frame budget, not one each
+    const paced = coalesce(() => this.tick());
 
     // a hidden tab's sidebar gathers only every HIDDEN_POLL_MS, and catches up on the first tick after its tab is focused
     // the server's event stream redraws as soon as a top cache changes. It does not let a hidden sidebar stop polling (unlike the top and perf panes): the gather also runs the reaper, reopens orchestration tabs and starts the sweep fallback, and no event wakes those
-    const events = subscribeEvents({
+    this.events = subscribeEvents({
       onChange: (key) => {
         if (key.startsWith("top:") || key === "worklist") paced.request();
       },
@@ -2293,17 +2024,444 @@ export async function sidebar(wsOpt?: string) {
         if (live) paced.request();
       },
     });
+    this.timer = setInterval(() => this.tick(), POLL_MS);
+    this.stopWatch = watchState(() => paced.request());
+    this.draw();
+  }
 
-    const tick = () => {
-      if (shouldPoll(self, readView(), lastGatherAtMs, Date.now())) {
-        draw();
+  private tick(): void {
+    if (shouldPoll(this.self, readView(), this.lastGatherAtMs, Date.now())) {
+      this.draw();
+    }
+  }
+
+  private quit(): void {
+    clearInterval(this.timer);
+    this.events?.stop();
+    this.hold("");
+    this.stopWatch?.();
+    process.stdout.write(LEAVE_SCREEN);
+    process.stdin.setRawMode(false);
+    rmSync(paneFile(this.self), { force: true });
+    this.resolveRun?.();
+  }
+
+  /** A bad `[sidebar] motion` must not end the pane: run still and say why in the footer until the next key press. */
+  private readMotion(): ReturnType<typeof sidebarMotion> {
+    try {
+      return sidebarMotion();
+    } catch (e) {
+      this.inputFault = errorMessage(e);
+
+      return Motion.Off;
+    }
+  }
+
+  private size(): PaneSize {
+    return { height: process.stdout.rows ?? 24, width: process.stdout.columns ?? 28 };
+  }
+
+  /** The group view `grouping` names, with its config's group order; undefined groups by lane. */
+  private groupingOf(): Grouping | undefined {
+    const id = this.grouping;
+
+    return id === undefined ? undefined : { id, listed: configuredDecorators().find((d) => d.id === id)?.groups ?? [] };
+  }
+
+  private arrange() {
+    return arrangeEntries(this.full, this.sortMode, this.focused, this.self, this.groupingOf());
+  }
+
+  /**
+   * After a gather: which decorators gave a sort or a group (what the keys cycle through). A sort or group view stays while
+   * its decorator is configured, even when a run gave nothing (a fetch that failed quietly), and goes when it is removed.
+   */
+  private noteOffered(): void {
+    const specs = specsFor("workspaces", configuredDecorators());
+    const configured = specs.map((d) => d.id);
+    const decors = this.full.map((e) => e.decor);
+    this.sortIds = decoratorsGiving(specs, decors, "sort");
+    this.groupIds = decoratorsGiving(specs, decors, "group");
+    this.sortMode = offeredSort(this.sortMode, configured);
+    this.grouping = offeredGrouping(this.grouping, configured);
+  }
+
+  private hold(digit: string): void {
+    clearTimeout(this.digitTimer);
+    this.pending = digit;
+    this.digitTimer = digit ? setTimeout(() => this.commit(), DIGIT_MS) : undefined;
+  }
+
+  /** Run `fn`; when it throws, the error goes to the footer instead of ending the pane. */
+  private guarded(what: string, fn: () => void): void {
+    try {
+      fn();
+    } catch (e) {
+      this.inputFault = `${what}: ${errorMessage(e)}`;
+    }
+  }
+
+  private commit(): void {
+    this.guarded("go to tab", () => {
+      const list = this.last.list;
+      const target = commitDigit(this.pending, list, this.self, currentTab());
+      this.hold("");
+
+      if (target !== undefined) {
+        visitTab(this.self, list[target]!.tab);
       }
-    };
+    });
+    this.draw();
+  }
 
-    // a burst of changes (every top cache refreshing at once) is one gather and paint per frame budget, not one each
-    const paced = coalesce(tick);
-    const timer = setInterval(tick, POLL_MS);
-    const stopWatch = watchState(() => paced.request());
-    draw();
-  });
+  /** Gather, then paint; neither may end the pane, so a failure is named in the footer and the next poll tries again. */
+  private draw(): void {
+    const { height, width } = this.size();
+    this.lastGatherAtMs = Date.now();
+    this.refresh();
+
+    try {
+      this.paintFrame(height, width);
+    } catch (e) {
+      this.painter.paint(frame([colorize(fit(`sidebar: ${errorMessage(e)}`, width), FAULT_COLOR)], height, width));
+    }
+  }
+
+  private refresh(): void {
+    try {
+      // a half-typed two-digit number must keep meaning the same workspace, so the list holds still until it ends
+      if (!this.pending) {
+        this.last = gather(this.readers, { ...this.last, list: this.full });
+        this.full = this.last.list;
+        this.noteOffered();
+        this.last = { ...this.last, list: this.arrange().list };
+
+        // the focused sidebar's numbering is the one the user's keys follow; the @prs panel reads it. Unknown focus keeps the last mapping.
+        if (readView().focused === this.self) publishDigits(this.last.list);
+      }
+    } catch (e) {
+      this.last = { ...this.last, fault: `sidebar: ${errorMessage(e)}` };
+    }
+  }
+
+  /** The help panel's lines for this draw; its row count and scroll follow them. */
+  private helpPanel(inner: number, height: number): string[] {
+    const text = this.helpOpen ? helpLines(helpGroups(this.self, this.bindings.bindings(), { groupKey: this.groupIds.length > 0, fault: this.bindings.fault() }), inner) : [];
+    this.helpLineCount = text.length;
+    this.helpRowCount = panelRows(this.helpOpen, height, text.length);
+    this.helpOffset = scrollHelp(this.helpOffset, 0, text.length, this.helpRowCount);
+
+    return text;
+  }
+
+  private paintFrame(height: number, width: number): void {
+    const inner = Math.max(0, width - 4);
+    const list = animate(this.last.list, Date.now(), this.motion);
+    const current = Math.max(0, list.findIndex((e) => e.tab === this.self));
+    const layout = layoutOf(readLayoutChoice(), this.layoutSetting);
+    this.view = { ...viewFor(layout, width, this.expanded ? this.self : undefined, recentToolCalls), sort: this.sortMode, grouping: this.grouping, hidden: this.focused ? this.arrange().hidden : undefined };
+    const heights = entryHeights(list, width, this.view);
+    const pinned = pinnedCount(list);
+    const workspaceHeights = heights.slice(pinned);
+    const picked = list[current];
+    const drawn = footerToDraw(this.footer, this.inputFault, this.last.fault ?? this.startFault ?? this.last.decorError ?? this.last.errorHint, picked?.section === Section.Orchestration ? picked.fault : undefined);
+    this.footerRowCount = footerRows(drawn, inner).length;
+    const helpText = this.helpPanel(inner, height);
+    const rows = bodyRowsFor(height, pinnedRowsFor(heights, pinned), this.footerRowCount, this.helpRowCount);
+    const scrolled = current >= pinned ? scrollFor(current - pinned, this.offset, workspaceHeights, rows) : this.offset;
+    this.offset = clampScroll(scrolled, workspaceHeights, rows);
+    const help = renderHelp(helpText, this.helpOffset, this.helpRowCount, width);
+    const body = renderSidebar(list, current, { offset: this.offset, height, width, limits: this.last.limits, now: Date.now(), version: this.version, footer: drawn, view: this.view, help, workingHours: this.last.workingHours, finished: this.last.finished });
+    this.painter.paint(frame(body, height, width));
+  }
+
+  private show(next: Footer): void {
+    this.footer = next;
+    this.draw();
+  }
+
+  /** This sidebar's own tab, the one row its bindings act on, with its ticket when the card names one. */
+  private ownRow(): BindingRow {
+    return { id: this.self, target: () => sidebarTarget(this.self, this.last.list.find((e) => e.tab === this.self)?.itemId) };
+  }
+
+  /** Show what a binding key or prompt input did: its prompt, a running note, or the line it left. */
+  private showStep(step: BindingStep): void {
+    if (step.kind === "prompt") {
+      const prompt = this.keys.prompt();
+
+      if (prompt) this.show({ kind: FooterKind.Prompt, prompt });
+    } else if (step.kind === "started") this.show({ kind: FooterKind.Busy, id: step.label, verb: BusyVerb.Running });
+    else if (step.kind === "note") this.show(step.message ? { kind: step.error ? FooterKind.Error : FooterKind.Note, message: step.message } : IDLE_FOOTER);
+  }
+
+  private submit(prompt: Prompt): void {
+    const plan = parseStart(prompt, Object.keys(this.last.state.workspaces[this.self]?.repos ?? {}));
+
+    switch (plan.kind) {
+      case StartPlanKind.AskRepo:
+        return this.show({ kind: FooterKind.Prompt, prompt: { text: "", id: plan.id } });
+      case StartPlanKind.Invalid:
+        return this.show({ kind: FooterKind.Error, message: plan.message });
+      case StartPlanKind.Run:
+        this.show({ kind: FooterKind.Busy, id: plan.id });
+
+        return void runStart(plan.repo, plan.id).then((done) => this.show(done));
+    }
+  }
+
+  /** The rest of an input chunk while a prompt is open: a binding's goes to its controller, the new-workspace one is edited here. */
+  private promptTakes(rest: readonly Input[]): void {
+    const footer = this.footer;
+
+    if (footer.kind !== FooterKind.Prompt) return;
+
+    if (footer.prompt.binding !== undefined) return this.showStep(this.keys.feed(rest));
+    const step = promptChunk(footer.prompt, rest);
+
+    if (step.kind === PromptStepKind.Cancel) this.show(IDLE_FOOTER);
+    else if (step.kind === PromptStepKind.Submit) this.submit(step.prompt);
+    else this.show({ kind: FooterKind.Prompt, prompt: step.prompt });
+  }
+
+  /** Feed one input to the footer; true when the footer took it and the sidebar keys skip it. */
+  private footerTakes(input: Input): boolean {
+    if (this.footer.kind === FooterKind.Error || this.footer.kind === FooterKind.Note) {
+      this.show(IDLE_FOOTER);
+    }
+
+    if (input.kind === "key" && input.key === NEW_KEY) {
+      if (this.footer.kind !== FooterKind.Busy) {
+        this.show(EMPTY_PROMPT);
+      }
+
+      return true;
+    }
+
+    return false;
+  }
+
+  private onData(buf: Buffer | string): void {
+    // one draw per chunk, so a fault from any key in it stays on screen
+    this.inputFault = undefined;
+    const inputs = decodeInput(buf.toString());
+
+    for (let i = 0; i < inputs.length; i++) {
+      const step = this.feed(inputs, i);
+
+      if (step === "stop") break;
+
+      if (step === "quit") return this.quit();
+    }
+
+    this.draw();
+  }
+
+  /** One input of a chunk: the open prompt or footer takes it, else it is a quit or a sidebar key. */
+  private feed(inputs: readonly Input[], i: number): ChunkStep {
+    const input = inputs[i]!;
+
+    // an open prompt takes the rest of the chunk, so q, digits and the tail of a paste are typed, never sidebar keys
+    if (this.footer.kind === FooterKind.Prompt) {
+      this.guarded("key", () => this.promptTakes(inputs.slice(i)));
+      this.hold("");
+
+      return "stop";
+    }
+
+    let taken = false;
+    this.guarded("key", () => {
+      taken = this.footerTakes(input);
+    });
+
+    if (taken) {
+      this.hold("");
+
+      return "next";
+    }
+
+    // an open prompt takes q and ctrl-c as text and cancel, so quit only once the footer has passed on the key
+    if (input.kind === "key" && (input.key === "q" || input.key === "ctrl-c")) return "quit";
+
+    // a kill is confirmed only by two presses in a row, so any other input disarms it
+    if (input.kind !== "key" || input.key !== KILL_KEY) {
+      this.killArmedAtMs = undefined;
+    }
+
+    this.guarded("key", () => this.pressKey(input));
+
+    return "next";
+  }
+
+  /** The help panel's own keys (open, close, scroll); true when it took the input. */
+  private helpStep(input: Input): boolean {
+    const help = helpKeyStep(this.helpOpen, input, this.size().height);
+
+    if (help.kind === "pass") return false;
+    this.hold("");
+
+    if (help.kind === "scroll") this.helpOffset = scrollHelp(this.helpOffset, help.delta, this.helpLineCount, this.helpRowCount);
+    else {
+      this.helpOpen = help.kind === "toggle" ? !this.helpOpen : false;
+      this.helpOffset = 0;
+
+      // the panel lists the bindings, so it shows a config changed since the pane started
+      if (this.helpOpen) this.bindings.reload();
+    }
+
+    return true;
+  }
+
+  /** A key the sidebar does not bind may be a binding; a start or freeze in progress keeps the footer, a binding's own run answers that it is busy. True when a binding took it. */
+  private pressBinding(key: string): boolean {
+    if (this.footer.kind === FooterKind.Busy && !this.keys.busy()) return false;
+    const step = this.keys.press(key, this.ownRow());
+
+    if (step.kind === "pass") return false;
+    this.hold("");
+    this.showStep(step);
+
+    return true;
+  }
+
+  private pressKey(input: Input): void {
+    if (this.helpStep(input)) return;
+    const action = input.kind === "key" ? this.keyActions.get(input.key) : undefined;
+
+    if (action) {
+      this.hold("");
+
+      return action();
+    }
+
+    if (input.kind === "key" && this.pressBinding(input.key)) return;
+    this.followInput(input);
+  }
+
+  /** Moves by a click, an arrow, a digit or a history key. */
+  private followInput(input: Input): void {
+    // the list on screen, so a click lands on the card the user saw
+    const list = this.last.list;
+    const current = list.findIndex((e) => e.tab === this.self);
+    const { height, width } = this.size();
+    const heights = entryHeights(list, width, this.view);
+    const pinned = pinnedCount(list);
+    const rows = bodyRowsFor(height, pinnedRowsFor(heights, pinned), this.footerRowCount, this.helpRowCount);
+    const step = stepFor(input, current, { offset: this.offset, heights, rows, pinned }, this.pending);
+    this.hold(step.pending);
+
+    if (step.clicked !== undefined) {
+      clickTab(this.self, list[step.clicked]!.tab);
+    } else if (step.travel !== undefined) {
+      travelTab(this.self, step.travel, list);
+    } else if (step.target !== undefined) {
+      visitTab(this.self, list[step.target]!.tab);
+    }
+  }
+
+  /** The sidebar's own keys, each run after the digit held is dropped. */
+  private keyActionTable(): ReadonlyMap<string, () => void> {
+    return new Map<string, () => void>([
+      [NEXT_KEY, () => goNext()],
+      [PERF_KEY, () => this.goPerf()],
+      [ARTIFACTS_KEY, () => this.openArtifacts()],
+      [REVIEW_KEY, () => this.review()],
+      [FREEZE_KEY, () => this.freeze()],
+      [KILL_KEY, () => this.kill()],
+      [SORT_KEY, () => this.cycleSort()],
+      [GROUP_KEY, () => this.cycleGroup()],
+      [FOCUS_KEY, () => this.toggleFocus()],
+      [LAYOUT_KEY, () => toggleLayoutChoice(this.layoutSetting, this.size().width)],
+      [" ", () => this.toggleExpanded()],
+    ]);
+  }
+
+  private goPerf(): void {
+    const perf = this.last.list.find((e) => e.tab === PERF_TAB);
+
+    if (perf && perf.tab !== this.self) visitTab(this.self, perf.tab);
+  }
+
+  private openArtifacts(): void {
+    const err = openArtifactsOverlay(this.self);
+
+    if (err) this.show({ kind: FooterKind.Error, message: err });
+  }
+
+  private review(): void {
+    if (pendingProposals(metaDir(), this.self) === 0) {
+      return this.show({ kind: FooterKind.Error, message: `${this.self} has no proposals waiting` });
+    }
+
+    return void import("./change-proposal-run").then(({ showReview }) => {
+      const err = showReview(this.self);
+
+      if (err) this.show({ kind: FooterKind.Error, message: err });
+    }).catch((e) => this.show({ kind: FooterKind.Error, message: errorMessage(e) }));
+  }
+
+  private freeze(): void {
+    if (this.footer.kind === FooterKind.Busy) {
+      return;
+    }
+
+    if (orchestrationTab(this.self)) {
+      return this.show({ kind: FooterKind.Error, message: `${this.self} is an orchestration tab; only a workspace can be frozen` });
+    }
+
+    this.show({ kind: FooterKind.Busy, id: this.self, verb: BusyVerb.Freezing });
+
+    return void runFreeze(this.self).then((done) => this.show(done));
+  }
+
+  private kill(): void {
+    if (this.footer.kind === FooterKind.Busy) {
+      return;
+    }
+
+    const step = killStep(this.self, this.killArmedAtMs, Date.now());
+    this.killArmedAtMs = step.kind === KillStepKind.Arm ? step.armedAtMs : undefined;
+
+    if (step.kind !== KillStepKind.Kill) {
+      return this.show({ kind: FooterKind.Error, message: step.message });
+    }
+
+    const refusal = beginRemoval(this.self, { cause: CleanupCause.Kill });
+
+    if (refusal !== undefined) this.show({ kind: FooterKind.Error, message: refusal });
+  }
+
+  private cycleSort(): void {
+    this.sortMode = nextSidebarSort(this.sortMode, this.sortIds);
+    this.last = { ...this.last, list: this.arrange().list };
+  }
+
+  private cycleGroup(): void {
+    // only a decorator that gives groups has a group view; with none the key does nothing
+    if (this.groupIds.length) {
+      this.grouping = nextGrouping(this.grouping, this.groupIds);
+      this.last = { ...this.last, list: this.arrange().list };
+    }
+  }
+
+  private toggleFocus(): void {
+    this.focused = !this.focused;
+    this.last = { ...this.last, list: this.arrange().list };
+  }
+
+  private toggleExpanded(): void {
+    if (this.footer.kind === FooterKind.Idle) this.expanded = !this.expanded;
+  }
 }
+
+/** `overbridge sidebar [--ws]`. `q` or Ctrl-C quits. */
+export async function sidebar(wsOpt?: string) {
+  guardPane("sidebar");
+
+  const self = (wsOpt === undefined ? undefined : orchestrationTab(wsOpt)?.tab) ?? requireWs(wsOpt);
+
+  if (!process.stdin.isTTY) throw new Error("overbridge sidebar needs a terminal");
+  registerPane(self);
+  await new SidebarPane(self).run();
+}
+

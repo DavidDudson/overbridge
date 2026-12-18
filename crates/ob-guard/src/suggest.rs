@@ -3,8 +3,8 @@
 
 use std::sync::LazyLock;
 
-use ob_shellview::Invocation;
 use ob_shellview::js::{group, is_match, re, replace_with, trim};
+use ob_shellview::{Invocation, shell_quote};
 use regress::Regex;
 
 static BUILD_TARGET: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:build|compile)(?:[:-].*)?$", ""));
@@ -18,7 +18,6 @@ static PROJECTS_FLAG: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:-p|--projects)
 static TARGETS_FLAG: LazyLock<Regex> = LazyLock::new(|| re(r"^(?:-t|--targets?)(?:=(.*))?$", ""));
 static TARGET_FLAG: LazyLock<Regex> = LazyLock::new(|| re(r"^--target(?:=(.*))?$", ""));
 static BASE_FLAG: LazyLock<Regex> = LazyLock::new(|| re(r"^--base(?:=(.*))?$", ""));
-static PLAIN_WORD: LazyLock<Regex> = LazyLock::new(|| re(r"^[\w@%+=:,./-]+$", ""));
 static ASSIGNMENT: LazyLock<Regex> = LazyLock::new(|| re(r"^([A-Za-z_]\w*)=(.*)$", "s"));
 
 /// The first of `programs` that the command runs directly, else a package script named in `scripts` (by its name before any `:`), as written.
@@ -29,28 +28,19 @@ pub(crate) fn unchecked_tool(
 ) -> Option<String> {
     programs
         .iter()
-        .find(|p| calls.iter().any(|c| &c.program == *p))
+        .find(|path| calls.iter().any(|ch| &ch.program == *path))
         .cloned()
         .or_else(|| {
             calls
                 .iter()
-                .find(|c| {
-                    c.is_package_script
+                .find(|ch| {
+                    ch.is_package_script
                         && scripts
                             .iter()
-                            .any(|s| Some(s.as_str()) == c.program.split(':').next())
+                            .any(|text| Some(text.as_str()) == ch.program.split(':').next())
                 })
-                .map(|c| c.program.clone())
+                .map(|ch| ch.program.clone())
         })
-}
-
-/// `arg` for a shell word: as is when it is plain, else single-quoted.
-pub(crate) fn shell_quote(arg: &str) -> String {
-    if is_match(&PLAIN_WORD, arg) {
-        arg.to_owned()
-    } else {
-        format!("'{}'", arg.replace('\'', "'\\''"))
-    }
 }
 
 /// The values of a list flag (`-p a,b`, `-p a b`, `--projects=a,b`), split on commas; `None` when the flag is absent.
@@ -58,20 +48,21 @@ fn flag_values(args: &[String], flag: &Regex) -> Option<Vec<String>> {
     let lists: Vec<Vec<String>> = args
         .iter()
         .enumerate()
-        .filter_map(|(i, w)| {
-            let m = flag.find(w)?;
+        .filter_map(|(idx, word)| {
+            let found = flag.find(word)?;
 
-            Some(if let Some(value) = group(&m, w, 1) {
-                vec![value.to_owned()]
-            } else {
-                let rest = args.get(i + 1..).unwrap_or_default();
-                let end = rest
-                    .iter()
-                    .position(|x| x.starts_with('-'))
-                    .unwrap_or(rest.len());
+            Some(group(&found, word, 1).map_or_else(
+                || {
+                    let rest = args.get(idx.saturating_add(1)..).unwrap_or_default();
+                    let end = rest
+                        .iter()
+                        .position(|elem| elem.starts_with('-'))
+                        .unwrap_or(rest.len());
 
-                rest.iter().take(end).cloned().collect()
-            })
+                    rest.iter().take(end).cloned().collect()
+                },
+                |value| vec![value.to_owned()],
+            ))
         })
         .collect();
 
@@ -79,9 +70,9 @@ fn flag_values(args: &[String], flag: &Regex) -> Option<Vec<String>> {
         lists
             .iter()
             .flatten()
-            .flat_map(|v| v.split(','))
-            .map(|v| trim(v).to_owned())
-            .filter(|v| !v.is_empty())
+            .flat_map(|val| val.split(','))
+            .map(|val| trim(val).to_owned())
+            .filter(|val| !val.is_empty())
             .collect()
     })
 }
@@ -101,20 +92,20 @@ fn is_build(target: &str) -> bool {
 
 /// How an nx call names what it builds, or `None` when it is no build: `run-many -t build -p a,b`, `run a:build`, `affected -t build`, `build a`.
 fn nx_build_of(args: &[String]) -> Option<NxBuild> {
-    let positionals: Vec<&String> = args.iter().filter(|a| !a.starts_with('-')).collect();
+    let positionals: Vec<&String> = args.iter().filter(|arg| !arg.starts_with('-')).collect();
     let sub = positionals.first()?.as_str();
-    let first_rest = positionals.get(1).map(|s| s.as_str());
+    let first_rest = positionals.get(1).map(|text| text.as_str());
 
     if args
         .iter()
-        .any(|a| a.starts_with('-') && !is_match(&GRAPH_FLAG, a))
+        .any(|arg| arg.starts_with('-') && !is_match(&GRAPH_FLAG, arg))
     {
         return None;
     }
 
     let base = flag_values(args, &BASE_FLAG)
-        .and_then(|v| v.into_iter().next())
-        .filter(|b| !b.is_empty());
+        .and_then(|value| value.into_iter().next())
+        .filter(|right| !right.is_empty());
     let only = |target: &str, projects: Option<Vec<String>>, affected: bool| NxBuild {
         target: target.to_owned(),
         projects,
@@ -138,11 +129,11 @@ fn nx_build_of(args: &[String]) -> Option<NxBuild> {
             let target = flag_values(args, &TARGETS_FLAG)
                 .unwrap_or_default()
                 .into_iter()
-                .find(|t| is_build(t))
+                .find(|tail| is_build(tail))
                 .or_else(|| {
                     flag_values(args, &TARGET_FLAG)?
                         .into_iter()
-                        .find(|t| is_build(t))
+                        .find(|tail| is_build(tail))
                 })?;
 
             Some(only(
@@ -153,8 +144,8 @@ fn nx_build_of(args: &[String]) -> Option<NxBuild> {
         }
         // `nx build app` is `nx run app:build`
         _ if is_build(sub) => first_rest
-            .filter(|p| !p.is_empty())
-            .map(|p| only(sub, Some(vec![p.to_owned()]), false)),
+            .filter(|path| !path.is_empty())
+            .map(|path| only(sub, Some(vec![path.to_owned()]), false)),
         _ => None,
     }
 }
@@ -179,12 +170,12 @@ fn words_of(inv: &Invocation) -> Vec<String> {
 /// `NAME=value` words for the front of the command: they set the check's own environment, so they cannot follow `--`.
 fn env_prefix(env: &[String]) -> String {
     env.iter()
-        .map(|w| {
-            replace_with(&ASSIGNMENT, w, false, |m| {
+        .map(|word| {
+            replace_with(&ASSIGNMENT, word, false, |found| {
                 format!(
                     "{}={}",
-                    group(m, w, 1).unwrap_or_default(),
-                    shell_quote(group(m, w, 2).unwrap_or_default())
+                    group(found, word, 1).unwrap_or_default(),
+                    shell_quote(group(found, word, 2).unwrap_or_default())
                 )
             })
         })
@@ -195,7 +186,7 @@ fn env_prefix(env: &[String]) -> String {
 /// The check command for the refused command: `overbridge check <repo> -- <words>`, or `--graph-build <target> ...` when it builds
 /// several projects at once. `unchecked` names the program the guard matched.
 pub(crate) fn suggest_check(calls: &[Invocation], unchecked: &str, repo: &str) -> Option<String> {
-    let inv = calls.iter().find(|i| i.program == unchecked)?;
+    let inv = calls.iter().find(|idx| idx.program == unchecked)?;
     let build = if inv.program == "nx" {
         nx_build_of(&inv.args)
     } else {
@@ -209,17 +200,18 @@ pub(crate) fn suggest_check(calls: &[Invocation], unchecked: &str, repo: &str) -
     let base = format!("{lead}overbridge check {repo}");
 
     Some(match build {
-        Some(b) => {
-            let mut parts = vec![format!("--graph-build {}", shell_quote(&b.target))];
+        Some(right) => {
+            let mut parts = vec![format!("--graph-build {}", shell_quote(&right.target))];
 
-            if let Some(projects) = b.projects.as_ref().filter(|p| !p.is_empty()) {
+            if let Some(projects) = right.projects.as_ref().filter(|path| !path.is_empty()) {
                 parts.push(format!("-p {}", shell_quote(&projects.join(","))));
             }
 
-            if b.affected {
+            if right.affected {
                 parts.push(format!(
                     "--affected{}",
-                    b.base
+                    right
+                        .base
                         .as_deref()
                         .map_or_default(|base| format!(" --base {}", shell_quote(base)))
                 ));
@@ -231,7 +223,7 @@ pub(crate) fn suggest_check(calls: &[Invocation], unchecked: &str, repo: &str) -
             "{base} -- {}",
             words_of(inv)
                 .iter()
-                .map(|w| shell_quote(w))
+                .map(|word| shell_quote(word))
                 .collect::<Vec<_>>()
                 .join(" ")
         ),
@@ -247,7 +239,7 @@ mod tests {
     use super::*;
 
     fn strings(words: &[&str]) -> Vec<String> {
-        words.iter().map(|w| (*w).to_owned()).collect()
+        words.iter().map(|word| (*word).to_owned()).collect()
     }
 
     #[rstest]

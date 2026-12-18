@@ -1,7 +1,7 @@
 //! `ob` serving a refresh client appends the job row TypeScript's `timedPass` would, and `ob history --by jobs` lists it.
 
 use std::error::Error;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
 use assert_cmd::Command;
@@ -27,14 +27,14 @@ fn copy(from: &Path, to: &Path) -> Res {
     Ok(())
 }
 
-/// A root holding the fixture `top-root` (workspace `ws`) with `rust.cli` on, and a fake TypeScript CLI that exits 3.
+/// A root holding the fixture `top-root` (workspace `ws`) and a fake TypeScript CLI that exits 3.
 fn root() -> Result<(tempfile::TempDir, std::path::PathBuf), Box<dyn Error>> {
     let dir = temp_dir()?;
     let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ob-cli/tests/golden/top-root");
     let root = dir.path().canonicalize()?.join("root");
 
     copy(&top, &root)?;
-    std::fs::write(root.join("config.yml"), "version: 1\nrust:\n  cli: on\n")?;
+    std::fs::write(root.join("config.yml"), "version: 1\n")?;
     let cli = dir.path().join("fake-overbridge");
     std::fs::write(&cli, "#!/bin/sh\nexit 3\n")?;
     std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755))?;
@@ -45,10 +45,8 @@ fn root() -> Result<(tempfile::TempDir, std::path::PathBuf), Box<dyn Error>> {
 fn ob(root: &Path, cli: &Path) -> Result<Command, Box<dyn Error>> {
     let mut cmd = Command::cargo_bin("ob")?;
     cmd.env(ob::TS_CLI_VAR, cli)
-        .env(ob::CLI_MODE_VAR, "on")
         .env("OVERBRIDGE_ROOT", root)
-        .env_remove("OVERBRIDGE_NAME")
-        .env_remove(ob::KILL_SWITCH);
+        .env_remove("OVERBRIDGE_NAME");
 
     Ok(cmd)
 }

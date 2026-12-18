@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::fs;
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 /// What identifies one version of a file: modification time (ns), inode and size.
@@ -17,12 +17,13 @@ pub struct Stamp {
 
 impl Stamp {
     /// The stamp of `path`, or `None` when it cannot be read.
+    #[must_use]
     pub fn of(path: &Path) -> Option<Self> {
-        fs::metadata(path).ok().map(|m| Self {
-            mtime_sec: m.mtime(),
-            mtime_nsec: m.mtime_nsec(),
-            inode: m.ino(),
-            size: m.size(),
+        fs::metadata(path).ok().map(|meta| Self {
+            mtime_sec: meta.mtime(),
+            mtime_nsec: meta.mtime_nsec(),
+            inode: meta.ino(),
+            size: meta.size(),
         })
     }
 }
@@ -53,7 +54,10 @@ impl<T, P: Fn(&str) -> Option<T>> ReadCache<T, P> {
             self.entries.remove(path);
             return None;
         };
-        let fresh = self.entries.get(path).is_some_and(|e| e.stamp == stamp);
+        let fresh = self
+            .entries
+            .get(path)
+            .is_some_and(|entry| entry.stamp == stamp);
         if !fresh {
             let value = fs::read_to_string(path)
                 .ok()
@@ -61,7 +65,9 @@ impl<T, P: Fn(&str) -> Option<T>> ReadCache<T, P> {
             self.entries
                 .insert(path.to_path_buf(), Entry { stamp, value });
         }
-        self.entries.get(path).and_then(|e| e.value.as_ref())
+        self.entries
+            .get(path)
+            .and_then(|entry| entry.value.as_ref())
     }
 }
 
@@ -87,13 +93,13 @@ mod tests {
 
     #[test]
     fn an_unchanged_file_is_parsed_once() {
-        let d = tempfile::tempdir().unwrap();
-        let path = d.path().join("f");
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("f");
         fs::write(&path, "7").unwrap();
         let parses = Cell::new(0_u32);
-        let mut cache = ReadCache::new(|t: &str| {
+        let mut cache = ReadCache::new(|text: &str| {
             parses.set(parses.get() + 1);
-            number(t)
+            number(text)
         });
         assert_eq!(cache.read(&path), Some(&7));
         assert_eq!(cache.read(&path), Some(&7));
@@ -102,8 +108,8 @@ mod tests {
 
     #[test]
     fn a_changed_file_is_parsed_again() {
-        let d = tempfile::tempdir().unwrap();
-        let path = d.path().join("f");
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("f");
         fs::write(&path, "7").unwrap();
         let mut cache = ReadCache::new(number);
         assert_eq!(cache.read(&path), Some(&7));
@@ -113,12 +119,12 @@ mod tests {
 
     #[test]
     fn a_missing_file_is_none_and_a_bad_one_is_none_without_reparsing() {
-        let d = tempfile::tempdir().unwrap();
-        let path = d.path().join("f");
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("f");
         let parses = Cell::new(0_u32);
-        let mut cache = ReadCache::new(|t: &str| {
+        let mut cache = ReadCache::new(|text: &str| {
             parses.set(parses.get() + 1);
-            number(t)
+            number(text)
         });
         assert_eq!(cache.read(&path), None);
         fs::write(&path, "nope").unwrap();

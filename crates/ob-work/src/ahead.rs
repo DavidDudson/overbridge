@@ -33,7 +33,7 @@ impl Row {
             self.json
                 .get(key)
                 .and_then(Value::as_u64)
-                .map_or_else(String::new, |n| n.to_string())
+                .map_or_else(String::new, |count| count.to_string())
         };
         let last: String = self.text("lastCommit").chars().take(10).collect();
         let dirty = self.json.get("dirty").and_then(Value::as_bool) == Some(true);
@@ -47,7 +47,7 @@ impl Row {
             self.json
                 .get("pr")
                 .and_then(Value::as_u64)
-                .map_or_else(String::new, |n| format!("#{n}")),
+                .map_or_else(String::new, |count| format!("#{count}")),
             last,
             if dirty { "dirty" } else { "" }.to_owned(),
         ]
@@ -60,47 +60,55 @@ fn default_branch(env: &Env, git: &dyn AheadGit, repo: &str) -> Option<String> {
     let data: toml::Table = toml::from_str(&text).ok()?;
     let spec = data.get("repos")?.as_table()?.get(repo)?.as_table()?;
 
-    if let Some(toml::Value::String(b)) = spec.get("default_branch") {
-        return Some(b.clone()).filter(|b| !b.is_empty());
+    if let Some(toml::Value::String(branch)) = spec.get("default_branch") {
+        return Some(branch.clone()).filter(|branch| !branch.is_empty());
     }
     let bare = env.root.join(".bare").join(format!("{repo}.git"));
 
     git.out(&bare, &["symbolic-ref", "--short", "HEAD"])
-        .filter(|b| !b.is_empty())
+        .filter(|branch| !branch.is_empty())
 }
 
 fn count(git: &dyn AheadGit, wt: &Path, range: &str) -> Option<u64> {
-    let n = git.out(wt, &["rev-list", "--count", range])?;
+    let count = git.out(wt, &["rev-list", "--count", range])?;
 
-    n.bytes()
-        .all(|b| b.is_ascii_digit())
-        .then(|| n.parse().ok())?
+    count
+        .bytes()
+        .all(|branch| branch.is_ascii_digit())
+        .then(|| count.parse().ok())?
 }
 
-/// One worktree's row: Some(None) when it is not ahead or cannot be read, None when TypeScript must judge.
+/// A case TypeScript must judge.
+#[derive(Debug, Clone, Copy)]
+struct LeftToTypeScript;
+
+/// One worktree's row: Ok(None) when it is not ahead or cannot be read, Err when TypeScript must judge.
 fn row(
     env: &Env,
     git: &dyn AheadGit,
     ws: &str,
     repo: &str,
     pr: Option<u64>,
-) -> Option<Option<Row>> {
+) -> Result<Option<Row>, LeftToTypeScript> {
     let wt = env.root.join(ws).join(repo);
 
     if !wt.exists() {
-        return Some(None);
+        return Ok(None);
     }
     let branch = git.head(&wt);
-    let base = format!("origin/{}", default_branch(env, git, repo)?);
+    let base = format!(
+        "origin/{}",
+        default_branch(env, git, repo).ok_or(LeftToTypeScript)?
+    );
 
     if branch == "HEAD" || format!("origin/{branch}") == base {
-        return Some(None);
+        return Ok(None);
     }
     let ahead = count(git, &wt, &format!("{base}..HEAD"));
     let behind = count(git, &wt, &format!("HEAD..{base}"));
 
     let (Some(ahead @ 1..), Some(behind)) = (ahead, behind) else {
-        return Some(None);
+        return Ok(None);
     };
     let subjects: Vec<String> = git
         .out(
@@ -114,15 +122,15 @@ fn row(
         )
         .unwrap_or_default()
         .split('\n')
-        .filter(|s| !s.is_empty())
+        .filter(|text| !text.is_empty())
         .map(str::to_owned)
         .collect();
     let last = git
         .out(&wt, &["log", "-1", "--format=%aI"])
         .unwrap_or_default();
-    let mut m = Map::new();
+    let mut fields = Map::new();
 
-    for (k, v) in [
+    for (key, value) in [
         ("ws", json!(ws)),
         ("repo", json!(repo)),
         ("branch", json!(branch)),
@@ -134,14 +142,14 @@ fn row(
         ("lastCommit", json!(last)),
         ("dirty", json!(git.dirty(&wt))),
     ] {
-        m.insert(k.to_owned(), v);
+        fields.insert(key.to_owned(), value);
     }
 
     if let Some(pr) = pr {
-        m.insert("pr".to_owned(), json!(pr));
+        fields.insert("pr".to_owned(), json!(pr));
     }
 
-    Some(Some(Row { json: m }))
+    Ok(Some(Row { json: fields }))
 }
 
 fn rows(env: &Env, git: &dyn AheadGit) -> Option<Vec<Row>> {
@@ -150,27 +158,27 @@ fn rows(env: &Env, git: &dyn AheadGit) -> Option<Vec<Row>> {
     let workspaces = state.get("workspaces")?.as_object()?;
     let mut names: Vec<&String> = workspaces.keys().collect();
 
-    if !names.iter().all(|n| natural::judgeable(n)) {
+    if !names.iter().all(|count| natural::judgeable(count)) {
         return None;
     }
-    names.sort_by(|a, b| natural::compare(a, b));
+    names.sort_by(|left, right| natural::compare(left, right));
     let mut out = Vec::new();
 
     for ws in names {
-        let w = workspaces.get(ws)?.as_object()?;
+        let entry = workspaces.get(ws)?.as_object()?;
 
-        if w.get("iceboxed").is_some_and(|v| !v.is_null()) {
+        if entry.get("iceboxed").is_some_and(|value| !value.is_null()) {
             continue;
         }
-        let Some(repos) = w.get("repos").and_then(Value::as_object) else {
+        let Some(repos) = entry.get("repos").and_then(Value::as_object) else {
             continue;
         };
 
         for (repo, claim) in repos {
             let pr = claim.get("pr").and_then(Value::as_u64);
 
-            if let Some(r) = row(env, git, ws, repo, pr)? {
-                out.push(r);
+            if let Some(row) = row(env, git, ws, repo, pr).ok()? {
+                out.push(row);
             }
         }
     }
@@ -179,11 +187,14 @@ fn rows(env: &Env, git: &dyn AheadGit) -> Option<Vec<Row>> {
 }
 
 /// `ahead`'s text, or None to leave it to TypeScript.
-pub fn render(env: &Env, git: &dyn AheadGit, json: bool) -> Option<String> {
+pub(crate) fn render(env: &Env, git: &dyn AheadGit, json: bool) -> Option<String> {
     let rows = rows(env, git)?;
 
     if json {
-        let rows: Vec<Value> = rows.into_iter().map(|r| Value::Object(r.json)).collect();
+        let rows: Vec<Value> = rows
+            .into_iter()
+            .map(|row| Value::Object(row.json))
+            .collect();
 
         return Some(format!(
             "{}\n",
@@ -212,7 +223,7 @@ pub fn render(env: &Env, git: &dyn AheadGit, json: bool) -> Option<String> {
 }
 
 /// Run `ahead` with its arguments after the command word.
-pub fn run(env: &Env, git: &dyn AheadGit, args: &[&str], io: &mut Io<'_>) -> Exit {
+pub(crate) fn run(env: &Env, git: &dyn AheadGit, args: &[&str], io: &mut Io<'_>) -> Exit {
     let json = match args {
         [] => false,
         ["--json"] => true,
@@ -253,7 +264,7 @@ mod tests {
         fn out(&self, _: &Path, args: &[&str]) -> Option<String> {
             self.answers
                 .get(args.join(" ").as_str())
-                .map(|s| (*s).to_owned())
+                .map(|text| (*text).to_owned())
         }
     }
 

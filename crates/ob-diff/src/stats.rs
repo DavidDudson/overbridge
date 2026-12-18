@@ -1,6 +1,7 @@
 //! How much of the diff is left to read: files and changed lines before and after, and what hid the rest.
 
-use crate::js::{OrdMap, round};
+use crate::error::DiffError;
+use crate::js::OrdMap;
 use crate::render::{show_file, tally};
 use crate::types::{AnalyzedFile, Change, FocusOptions, Noise, changes};
 use crate::{analyze, parse_diff};
@@ -21,62 +22,61 @@ pub struct Stats {
     pub lines: usize,
     /// Changed lines in the files with something left to read, less the noise blocks inside them.
     pub review_lines: usize,
-    hidden: OrdMap<Noise, HiddenStats>,
-}
-
-impl Stats {
     /// What hid the rest, per kind, in the order the kinds first appeared.
-    pub fn hidden(&self) -> Vec<(Noise, HiddenStats)> {
-        self.hidden.iter().map(|(k, h)| (*k, *h)).collect()
-    }
+    pub hidden: Vec<(Noise, HiddenStats)>,
 }
 
 fn line_count<'a>(cs: impl IntoIterator<Item = &'a Change>) -> usize {
     cs.into_iter()
-        .map(|c| c.added.len() + c.removed.len())
+        .map(|ch| ch.added.len().saturating_add(ch.removed.len()))
         .sum()
 }
 
 fn layout_count<'a>(cs: impl IntoIterator<Item = &'a Change>) -> usize {
-    cs.into_iter().map(|c| c.layout).sum()
+    cs.into_iter().map(|ch| ch.layout).sum()
 }
 
 /// How much of the diff is left to read.
+#[must_use]
 pub fn stats_of(files: &[AnalyzedFile]) -> Stats {
     let mut hidden: OrdMap<Noise, HiddenStats> = OrdMap::default();
-    let (mut review, mut lines, mut review_lines) = (0, 0, 0);
+    let (mut review, mut lines, mut review_lines) = (0_usize, 0_usize, 0_usize);
 
-    for f in files {
-        let cs: Vec<&Change> = changes(f).collect();
-        lines += line_count(cs.iter().copied()) + layout_count(cs.iter().copied());
+    for file in files {
+        let cs: Vec<&Change> = changes(file).collect();
+        lines = lines
+            .saturating_add(line_count(cs.iter().copied()))
+            .saturating_add(layout_count(cs.iter().copied()));
 
-        if let Some(kind) = f.noise {
-            let n = line_count(cs.iter().copied());
-            hidden.update(kind, HiddenStats::default, |h| {
-                h.files += 1;
-                h.lines += n;
+        if let Some(kind) = file.noise {
+            let name = line_count(cs.iter().copied());
+            hidden.update(kind, HiddenStats::default, |hunk| {
+                hunk.files = hunk.files.saturating_add(1);
+                hunk.lines = hunk.lines.saturating_add(name);
             });
             continue;
         }
         let layout = layout_count(cs.iter().copied());
 
         if layout > 0 {
-            hidden.update(Noise::Format, HiddenStats::default, |h| h.lines += layout);
+            hidden.update(Noise::Format, HiddenStats::default, |hunk| {
+                hunk.lines = hunk.lines.saturating_add(layout);
+            });
         }
 
-        for c in &cs {
-            if let Some(kind) = c.noise {
-                let n = line_count([*c]);
-                hidden.update(kind, HiddenStats::default, |h| {
-                    h.blocks += 1;
-                    h.lines += n;
-                });
-            }
+        for (ch, kind) in cs.iter().filter_map(|ch| ch.noise.map(|kind| (ch, kind))) {
+            let name = line_count([*ch]);
+            hidden.update(kind, HiddenStats::default, |hunk| {
+                hunk.blocks = hunk.blocks.saturating_add(1);
+                hunk.lines = hunk.lines.saturating_add(name);
+            });
         }
 
-        if show_file(f) {
-            review += 1;
-            review_lines += line_count(cs.iter().copied().filter(|c| c.noise.is_none()));
+        if show_file(file) {
+            review = review.saturating_add(1);
+            review_lines = review_lines.saturating_add(line_count(
+                cs.iter().copied().filter(|ch| ch.noise.is_none()),
+            ));
         }
     }
 
@@ -85,61 +85,68 @@ pub fn stats_of(files: &[AnalyzedFile]) -> Stats {
         review,
         lines,
         review_lines,
-        hidden,
+        hidden: hidden.iter().map(|(key, hunk)| (*key, *hunk)).collect(),
     }
 }
 
-#[allow(
-    clippy::cast_precision_loss,
-    reason = "line counts are far below f64's exact integer range"
-)]
+/// `Math.round(100 * (after - before) / before)`: halves round toward positive infinity.
 fn pct(before: usize, after: usize) -> String {
     if before == 0 {
         return "-".to_owned();
     }
 
+    let (before, after) = (wide(before), wide(after));
+
     format!(
         "{}%",
-        round(100.0 * (after as f64 - before as f64) / before as f64)
+        200_i128
+            .saturating_mul(after.saturating_sub(before))
+            .saturating_add(before)
+            .div_euclid(before.saturating_mul(2))
     )
 }
 
-fn plural(n: usize) -> &'static str {
-    if n == 1 { "" } else { "s" }
+fn wide(count: usize) -> i128 {
+    i128::try_from(count).unwrap_or(i128::MAX / 400)
+}
+
+const fn plural(name: usize) -> &'static str {
+    if name == 1 { "" } else { "s" }
 }
 
 /// `overbridge diff --focused --stats`: the numbers behind the mini diff.
-pub fn render_stats(s: &Stats) -> String {
+#[must_use]
+pub fn render_stats(text: &Stats) -> String {
     let mut rows = vec![
         format!(
             "files  {} \u{2192} {}  ({})",
-            s.files,
-            s.review,
-            pct(s.files, s.review)
+            text.files,
+            text.review,
+            pct(text.files, text.review)
         ),
         format!(
             "lines  {} \u{2192} {}  ({})",
-            s.lines,
-            s.review_lines,
-            pct(s.lines, s.review_lines)
+            text.lines,
+            text.review_lines,
+            pct(text.lines, text.review_lines)
         ),
     ];
 
-    for (kind, h) in s.hidden.iter() {
-        let files = if h.files > 0 {
-            format!("{} file{}, ", h.files, plural(h.files))
+    for (kind, hunk) in &text.hidden {
+        let files = if hunk.files > 0 {
+            format!("{} file{}, ", hunk.files, plural(hunk.files))
         } else {
             String::new()
         };
-        let blocks = if h.blocks > 0 {
-            format!("{} block{}, ", h.blocks, plural(h.blocks))
+        let blocks = if hunk.blocks > 0 {
+            format!("{} block{}, ", hunk.blocks, plural(hunk.blocks))
         } else {
             String::new()
         };
         rows.push(format!(
             "  {:<10} {files}{blocks}{} lines",
             kind.as_str(),
-            h.lines
+            hunk.lines
         ));
     }
 
@@ -147,14 +154,17 @@ pub fn render_stats(s: &Stats) -> String {
 }
 
 /// The stats of a unified diff.
-pub fn focused_stats(diff_text: &str, options: &FocusOptions) -> String {
-    render_stats(&stats_of(&analyze(&parse_diff(diff_text), options)))
+///
+/// # Errors
+///
+/// Returns [`DiffError::Pattern`] when a built-in pattern fails to compile.
+pub fn focused_stats(diff_text: &str, options: &FocusOptions) -> Result<String, DiffError> {
+    Ok(render_stats(&stats_of(&analyze(
+        &parse_diff(diff_text)?,
+        options,
+    )?)))
 }
 
-#[allow(
-    dead_code,
-    reason = "tally is shared with render; keeps the import used when stats grows a per-kind line"
-)]
-fn _tally_is_shared(k: &OrdMap<Noise, usize>) -> String {
-    tally(k)
+fn _tally_is_shared(key: &OrdMap<Noise, usize>) -> String {
+    tally(key)
 }

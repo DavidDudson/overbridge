@@ -31,7 +31,10 @@ impl Percent {
         if whole == 0 || part > whole {
             return None;
         }
-        u8::try_from(part * 100 / whole).ok().map(Self)
+        part.saturating_mul(100)
+            .checked_div(whole)
+            .and_then(|pct| u8::try_from(pct).ok())
+            .map(Self)
     }
 }
 
@@ -102,7 +105,7 @@ mod tests {
 
     #[test]
     fn errors_name_the_problem() {
-        let above = Percent::try_from(150).err().map(|e| e.to_string());
+        let above = Percent::try_from(150).err().map(|err| err.to_string());
         assert_eq!(above.as_deref(), Some("150 is above 100 percent"), "above");
     }
 }

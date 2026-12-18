@@ -7,6 +7,10 @@
 //! as the TypeScript command does (an unknown flag, a bad value, an unported view, any error) is `None`, so the caller
 //! runs the TypeScript command and its text stays the CLI's own.
 
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -23,10 +27,10 @@ use ob_history::{hooks, store};
 mod export_cmd;
 mod links;
 
-pub use export_cmd::{serve_export, serve_export_cli};
+pub use export_cmd::serve_export_cli;
 
 /// Runs `gh` with these arguments and returns its stdout, none when it failed or ran out of time.
-pub type Gh<'a> = &'a dyn Fn(&[&str]) -> Option<String>;
+pub(crate) type Gh<'a> = &'a dyn Fn(&[&str]) -> Option<String>;
 
 use links::{Claimed as LinkClaim, RepoClaim, Sources};
 
@@ -41,48 +45,46 @@ const GAP_INTERVALS: f64 = 2.5;
 
 /// The words of `history ...` as an `Options`, or none for anything this module does not take exactly.
 #[must_use]
-pub fn parse(argv: &[String]) -> Option<Options> {
-    let mut words = argv.iter().flat_map(|w| match w.split_once('=') {
-        Some((flag, value)) if flag.starts_with("--") => vec![flag, value],
-        _ => vec![w.as_str()],
-    });
-    let mut o = Options::default();
+pub(crate) fn parse(argv: &[String]) -> Option<Options> {
+    let mut words = argv
+        .iter()
+        .flat_map(|ws_name| match ws_name.split_once('=') {
+            Some((flag, value)) if flag.starts_with("--") => vec![flag, value],
+            _ => vec![ws_name.as_str()],
+        });
+    let mut opts = Options::default();
 
     if words.next() != Some("history") {
         return None;
     }
     while let Some(word) = words.next() {
         match word {
-            "--by" => o.by = Some(words.next()?.to_owned()),
-            "--ws" => o.ws = Some(words.next()?.to_owned()),
-            "--tool" => o.tool = Some(words.next()?.to_owned()),
-            "--slower-than" => o.slower_than = Some(words.next()?.to_owned()),
-            "--larger-than" => o.larger_than = Some(words.next()?.to_owned()),
+            "--by" => opts.by = Some(words.next()?.to_owned()),
+            "--ws" => opts.ws = Some(words.next()?.to_owned()),
+            "--tool" => opts.tool = Some(words.next()?.to_owned()),
+            "--slower-than" => opts.slower_than = Some(words.next()?.to_owned()),
+            "--larger-than" => opts.larger_than = Some(words.next()?.to_owned()),
             "--hours" => {
                 let hours = words.next()?.trim().parse::<f64>().ok()?;
                 if !(hours > 0.0 && hours.is_finite()) {
                     return None;
                 }
-                o.hours = Some(hours);
+                opts.hours = Some(hours);
             }
-            "--json" => o.json = true,
-            "--idle" => o.idle = true,
-            "--failed" => o.flags.failed = true,
-            "--retried" => o.flags.retried = true,
+            "--json" => opts.json = true,
+            "--idle" => opts.idle = true,
+            "--failed" => opts.flags.failed = true,
+            "--retried" => opts.flags.retried = true,
             _ => return None,
         }
     }
-    Some(o)
+    Some(opts)
 }
 
 fn now_ms() -> f64 {
-    #[allow(
-        clippy::cast_precision_loss,
-        reason = "epoch milliseconds fit a double exactly until the year 287396"
-    )]
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |d| d.as_millis() as f64)
+        .map_or(0.0, |dir| ob_history::num::to_f64(dir.as_millis()))
 }
 
 /// The root settings the views read (`rootPerf`): none of them when the file is missing or invalid.
@@ -97,18 +99,18 @@ fn settings(root: &Path) -> Settings {
     let layers = ob_config::load_root_layers(&root.join(ob_config::ROOT_CONFIG_FILE)).ok();
     let json = layers.as_ref().map(ob_config::RootLayers::to_json);
     let prices = json
-        .and_then(|j| j.get("prices"))
-        .filter(|t| t.as_object().is_some_and(|m| !m.is_empty()))
-        .and_then(|t| serde_json::from_value(t.clone()).ok());
+        .and_then(|job| job.get("prices"))
+        .filter(|text| text.as_object().is_some_and(|found| !found.is_empty()))
+        .and_then(|text| serde_json::from_value(text.clone()).ok());
 
     Settings {
         prices,
         usage_interval_seconds: json
-            .and_then(|j| j.get("perf")?.get("usageIntervalSeconds")?.as_f64())
+            .and_then(|job| job.get("perf")?.get("usageIntervalSeconds")?.as_f64())
             .unwrap_or(DEFAULT_USAGE_INTERVAL_SECONDS),
-        working_hours: json.and_then(|j| j.get("workingHours")).cloned(),
+        working_hours: json.and_then(|job| job.get("workingHours")).cloned(),
         idle_days: json
-            .and_then(|j| j.get("perf")?.get("idleDays")?.as_f64())
+            .and_then(|job| job.get("perf")?.get("idleDays")?.as_f64())
             .unwrap_or(DEFAULT_IDLE_DAYS),
     }
 }
@@ -129,6 +131,13 @@ struct Claimed {
     removing: Option<Value>,
 }
 
+/// How links reach outside the files: `slug` reads `owner/name` of a worktree's remote, and `gh`, when given, runs `gh` for the PR lookups.
+#[derive(Clone, Copy)]
+pub(crate) struct Lookup<'a> {
+    pub(crate) slug: &'a dyn Fn(&Path) -> Option<String>,
+    pub(crate) gh: Option<Gh<'a>>,
+}
+
 /// The links of each workspace `--by prs` reads (`ws`, or every workspace with history): a workspace claimed in
 /// `state.json` has its links built from the claims, the top cache and the repo's git remote, any other the saved
 /// snapshot. None when a claimed workspace's links cannot be built exactly as the TypeScript does.
@@ -136,19 +145,19 @@ fn links_of(
     meta: &Path,
     ws: Option<&str>,
     now: f64,
-    slug: &dyn Fn(&Path) -> Option<String>,
-    gh: Option<Gh<'_>>,
+    lookup: Lookup<'_>,
     keep: bool,
 ) -> Option<Vec<(String, Value)>> {
+    let Lookup { slug, gh } = lookup;
     let state: Option<State> = match std::fs::read_to_string(meta.join("state.json")) {
         Ok(text) => Some(serde_json::from_str(&text).ok()?),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
         Err(_) => return None,
     };
-    let names = match ws {
-        Some(ws) => vec![ws.to_owned()],
-        None => store::workspaces(&meta.join("history")),
-    };
+    let names = ws.map_or_else(
+        || store::workspaces(&meta.join("history")),
+        |ws| vec![ws.to_owned()],
+    );
     let src = Sources {
         meta,
         root: meta.parent()?,
@@ -158,13 +167,15 @@ fn links_of(
     let mut out = Vec::new();
 
     for name in names {
-        let claimed = state.as_ref().and_then(|s| s.workspaces.get(&name));
+        let claimed = state
+            .as_ref()
+            .and_then(|state_ref| state_ref.workspaces.get(&name));
 
-        if let Some(c) = claimed {
+        if let Some(ch) = claimed {
             let claim = LinkClaim {
-                repos: c.repos.iter().collect(),
-                created: c.created.as_deref(),
-                agent: c.agent.as_deref(),
+                repos: ch.repos.iter().collect(),
+                created: ch.created.as_deref(),
+                agent: ch.agent.as_deref(),
             };
 
             let links = links::read_links(&name, &claim, &src, now)?;
@@ -185,17 +196,18 @@ fn links_of(
 fn claims(meta: &Path) -> Option<Vec<Claim>> {
     let state: State =
         serde_json::from_str(&std::fs::read_to_string(meta.join("state.json")).ok()?).ok()?;
-    let truthy = |v: &Option<Value>| !matches!(v, None | Some(Value::Null | Value::Bool(false)));
+    let truthy =
+        |value: &Option<Value>| !matches!(value, None | Some(Value::Null | Value::Bool(false)));
 
     Some(
         state
             .workspaces
             .iter()
-            .filter(|(_, w)| w.repos.iter().next().is_some())
-            .map(|(ws, w)| Claim {
+            .filter(|(_, word)| word.repos.iter().next().is_some())
+            .map(|(ws, word)| Claim {
                 ws: ws.to_owned(),
-                created: w.created.clone(),
-                paused: truthy(&w.iceboxed) || truthy(&w.removing),
+                created: word.created.clone(),
+                paused: truthy(&word.iceboxed) || truthy(&word.removing),
             })
             .collect(),
     )
@@ -253,13 +265,7 @@ fn utc_offset_minutes() -> Option<f64> {
     Some(sign * hours.mul_add(60.0, minutes))
 }
 
-/// What `history` prints on stdout for `argv`, or none when the TypeScript command must answer.
-#[must_use]
-pub fn serve(argv: &[String], meta: &Path) -> Option<String> {
-    serve_at(argv, meta, now_ms())
-}
-
-/// [`serve`] that always answers, with its exit code and stderr: what `ob history` prints.
+/// What `ob history` prints for `argv`: stdout, stderr and the exit code, always answered.
 #[must_use]
 pub fn serve_cli(argv: &[String], meta: &Path) -> Served {
     serve_ran(
@@ -273,36 +279,16 @@ pub fn serve_cli(argv: &[String], meta: &Path) -> Served {
     )
 }
 
-/// [`serve`] at a given time.
-#[must_use]
-pub fn serve_at(argv: &[String], meta: &Path, now: f64) -> Option<String> {
-    serve_with(argv, meta, now, &utc_offset_minutes)
-}
-
-/// [`serve_at`] with the local UTC offset (minutes) read through `offset`, which only a view that needs it calls.
-#[must_use]
-pub fn serve_with(
-    argv: &[String],
-    meta: &Path,
-    now: f64,
-    offset: &dyn Fn() -> Option<f64>,
-) -> Option<String> {
-    serve_probing(
-        argv,
-        meta,
-        now,
-        &Probe {
-            offset,
-            slug: &remote_slug,
-        },
-    )
-}
-
-/// What [`serve_with`] reads from the machine: the local UTC offset (minutes), and `owner/name` of the git remote of a worktree.
-#[allow(missing_debug_implementations, reason = "two borrowed closures")]
+/// What [`serve_probing`] reads from the machine: the local UTC offset (minutes), and `owner/name` of the git remote of a worktree.
 pub struct Probe<'a> {
     pub offset: &'a dyn Fn() -> Option<f64>,
     pub slug: &'a dyn Fn(&Path) -> Option<String>,
+}
+
+impl fmt::Debug for Probe<'_> {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.debug_struct("Probe").finish_non_exhaustive()
+    }
 }
 
 /// `slugOfDir`: the `origin` remote of the repo checked out in `dir`, a local read.
@@ -325,7 +311,7 @@ fn remote_slug(dir: &Path) -> Option<String> {
         .then(|| links::owner_repo(String::from_utf8_lossy(&out.stdout).trim()))?
 }
 
-/// [`serve_with`] with the machine reads given.
+/// What `history` prints on stdout for `argv` with the machine reads given, or none when the TypeScript command must answer.
 #[must_use]
 pub fn serve_probing(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_>) -> Option<String> {
     let served = serve_ran(argv, meta, now, probe);
@@ -354,32 +340,65 @@ impl Served {
 /// [`serve_probing`] that always answers: a bad flag, a usage error, an unknown workspace or an unreadable file is the
 /// `overbridge: <message>` line on stderr and exit 1, as `overbridge: <message>` and exit 1.
 #[must_use]
-pub fn serve_ran(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_>) -> Served {
-    let Some(o) = parse(argv) else {
+pub(crate) fn serve_ran(argv: &[String], meta: &Path, now: f64, probe: &Probe<'_>) -> Served {
+    let Some(opts) = parse(argv) else {
         return Served::failed(views::USAGE);
     };
-    let plan = match views::plan(&o) {
+    let plan = match views::plan(&opts) {
         Ok(plan) => plan,
-        Err(message) => return Served::failed(&message),
+        Err(error) => return Served::failed(&error.to_string()),
     };
 
-    if let Some(ws) = o.ws.as_deref()
+    if let Some(ws) = opts.ws.as_deref()
         && !store::workspaces(&meta.join("history"))
             .iter()
-            .any(|w| w == ws)
+            .any(|word| word == ws)
     {
         return Served::failed(&format!("no history for {ws}"));
     }
 
-    match answer(&o, &plan, meta, now, probe) {
+    match answer(&opts, &plan, meta, now, probe) {
         Some((out, err)) => Served { code: 0, out, err },
         None => Served::failed("cannot read the history files"),
     }
 }
 
+/// The `hooks` view's stdout and stderr.
+fn hooks_answer(opts: &Options, meta: &Path, now: f64) -> Option<(String, String)> {
+    let since = opts
+        .hours
+        .map_or(0.0, |hunk| (-hunk).mul_add(3_600_000.0, now));
+    let text = hooks::report(meta, opts.ws.as_deref(), since, opts.json).ok()?;
+
+    Some((format!("{text}\n"), String::new()))
+}
+
+/// The workspaces' PR links, read only for the `prs` view.
+fn pr_links(
+    opts: &Options,
+    meta: &Path,
+    now: f64,
+    probe: &Probe<'_>,
+) -> Option<Vec<(String, Value)>> {
+    if opts.by.as_deref() == Some("prs") && !opts.idle {
+        links_of(
+            meta,
+            opts.ws.as_deref(),
+            now,
+            Lookup {
+                slug: probe.slug,
+                gh: None,
+            },
+            false,
+        )
+    } else {
+        Some(Vec::new())
+    }
+}
+
 /// The stdout and stderr of a view, none when a file it needs cannot be read.
 fn answer(
-    o: &Options,
+    opts: &Options,
     plan: &views::Plan,
     meta: &Path,
     now: f64,
@@ -387,23 +406,16 @@ fn answer(
 ) -> Option<(String, String)> {
     let root = meta.parent()?;
 
-    if o.by.as_deref() == Some("hooks") && !o.idle {
-        let since = o.hours.map_or(0.0, |h| (-h).mul_add(3_600_000.0, now));
-        let text = hooks::report(meta, o.ws.as_deref(), since, o.json).ok()?;
-
-        return Some((format!("{text}\n"), String::new()));
+    if opts.by.as_deref() == Some("hooks") && !opts.idle {
+        return hooks_answer(opts, meta, now);
     }
     let settings = settings(root);
-    let queue = o.by.as_deref() == Some("queue");
+    let queue = opts.by.as_deref() == Some("queue");
     let zoned = queue
         || (settings.working_hours.is_some()
-            && matches!(o.by.as_deref(), Some("usage" | "machine")));
-    let claims = if o.idle { claims(meta)? } else { Vec::new() };
-    let links = if o.by.as_deref() == Some("prs") && !o.idle {
-        links_of(meta, o.ws.as_deref(), now, probe.slug, None, false)?
-    } else {
-        Vec::new()
-    };
+            && matches!(opts.by.as_deref(), Some("usage" | "machine")));
+    let claims = if opts.idle { claims(meta)? } else { Vec::new() };
+    let links = pr_links(opts, meta, now, probe)?;
     let max_parallel = if queue {
         max_parallel(root, meta)
     } else {
@@ -431,8 +443,8 @@ fn answer(
         deps: Some(&deps),
     };
 
-    match views::run(o, plan, &env).ok()? {
-        Ran::Printed(p) => Some((p.out, p.err)),
+    match views::run(opts, plan, &env).ok()? {
+        Ran::Printed(printed) => Some((printed.out, printed.err)),
         Ran::NotPorted => None,
     }
 }
@@ -466,20 +478,20 @@ mod tests {
 
     #[test]
     fn flags_land_in_the_options() {
-        let o = parse(&words(
+        let opts = parse(&words(
             "history --by calls --ws a --hours 2.5 --json --idle --retried",
         ))
         .unwrap();
 
         assert_eq!(
             (
-                o.by.as_deref(),
-                o.ws.as_deref(),
-                o.hours,
-                o.json,
-                o.idle,
-                o.flags.retried,
-                o.flags.failed
+                opts.by.as_deref(),
+                opts.ws.as_deref(),
+                opts.hours,
+                opts.json,
+                opts.idle,
+                opts.flags.retried,
+                opts.flags.failed
             ),
             (Some("calls"), Some("a"), Some(2.5), true, true, true, false)
         );

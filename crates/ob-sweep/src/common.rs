@@ -1,7 +1,7 @@
 //! What every removal path shares: the orchestration-tab skip, the removing check and the port error.
 
 use ob_gh::parse_utc;
-use ob_proto::state::WorkspaceState;
+use ob_proto::state::Workspace;
 use thiserror::Error;
 
 /// How long a removal mark hides the workspace before its worker has written its pid.
@@ -19,25 +19,26 @@ const ORCHESTRATION_TABS: [&str; 7] = [
 ];
 
 /// Whether `name` is an orchestration tab, which no removal path may touch.
+#[must_use]
 pub fn is_orchestration_tab(name: &str) -> bool {
     ORCHESTRATION_TABS.contains(&name)
 }
 
 /// Whether `w` is being removed in the background right now. A mark whose worker died (no live pid once the grace period is
 /// over) no longer counts, so a killed worker never hides a workspace for good.
-pub fn is_removing(w: &WorkspaceState, now: u64, alive: impl FnOnce(u64) -> bool) -> bool {
-    let Some(removing) = &w.removing else {
+pub fn is_removing(workspace: &Workspace, now: u64, alive: impl FnOnce(u64) -> bool) -> bool {
+    let Some(removing) = &workspace.removing else {
         return false;
     };
     if let Some(pid) = removing.pid {
         return alive(pid);
     }
-    parse_utc(&removing.since)
-        .is_some_and(|since| i128::from(now) - i128::from(since) < i128::from(REMOVING_GRACE_MS))
+    parse_utc(&removing.since).is_some_and(|since| now.saturating_sub(since) < REMOVING_GRACE_MS)
 }
 
 /// Whether a value read at `at` is stale at `now` for `max_age_ms`: older than that, or stamped further ahead than that.
-pub fn is_older(at: u64, now: u64, max_age_ms: u64) -> bool {
+#[must_use]
+pub const fn is_older(at: u64, now: u64, max_age_ms: u64) -> bool {
     now.saturating_sub(at) > max_age_ms || at.saturating_sub(now) > max_age_ms
 }
 
@@ -61,15 +62,15 @@ mod tests {
     use rstest::rstest;
     use std::collections::BTreeMap;
 
-    fn removing(pid: Option<u64>, since: &str) -> WorkspaceState {
-        let mut w = crate::sweep::tests_support::workspace(BTreeMap::new());
-        w.removing = Some(Removing {
+    fn removing(pid: Option<u64>, since: &str) -> Workspace {
+        let mut workspace = crate::sweep::tests_support::workspace(BTreeMap::new());
+        workspace.removing = Some(Removing {
             since: since.into(),
             cause: None,
             pid,
             extra: ob_proto::Extra::new(),
         });
-        w
+        workspace
     }
 
     #[rstest]
@@ -99,8 +100,8 @@ mod tests {
 
     #[test]
     fn no_mark_is_not_removing() {
-        let w = crate::sweep::tests_support::workspace(BTreeMap::new());
-        assert!(!is_removing(&w, 0, |_| true));
+        let workspace = crate::sweep::tests_support::workspace(BTreeMap::new());
+        assert!(!is_removing(&workspace, 0, |_| true));
     }
 
     #[rstest]

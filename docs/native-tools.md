@@ -2,7 +2,7 @@
 
 Agents used to reach overbridge by running the CLI through the Bash tool (or `$` in a Code Mode REPL, which is the same Bash tool
 to the guard). Each call costs a model round trip, text to parse, and quoting traps. The `overbridge` MCP server
-(`overbridge mcp`) gives the same commands as tools with structured arguments and compact results.
+(`ob mcp`) gives the same commands as tools with structured arguments and compact results.
 
 ## What the history showed
 
@@ -38,7 +38,7 @@ Patterns the skills produce:
 
 ## What replaces it
 
-`src/native-tools.ts` is one table: each row is a tool name, the CLI words it replaces, its arguments and its scope (any agent, or the orchestrator only). The MCP server lists the table, the call builds an argv from structured arguments (no shell, so nothing to quote), and the guard reads the same table to say which tool to call. Tools run the CLI as a child with the agent's own environment, so they have the same authority as the Bash call had and no more: only forms the guard already allows have a tool, and the user-only commands (`new`, `up`, `review post`, `watch wake`, `config set`, `mods`) have none.
+`proto/native-tools.json` (hand-edited; `proto/mcp-tools.json` adds the hints and examples for `ob mcp`) is one table: each row is a tool name, the CLI words it replaces, its arguments and its scope (any agent, or the orchestrator only). The MCP server lists the table, the call builds an argv from structured arguments (no shell, so nothing to quote), and the guard reads the same table to say which tool to call. Tools run the CLI as a child with the agent's own environment, so they have the same authority as the Bash call had and no more: only forms the guard already allows have a tool, and the user-only commands (`new`, `up`, `review post`, `watch wake`, `config set`, `mods`) have none.
 
 ## What stays shell
 

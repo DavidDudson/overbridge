@@ -14,6 +14,7 @@ pub enum StopReason {
     Stalled,
 }
 
+#[must_use]
 pub const fn exit_for(reason: StopReason) -> i32 {
     match reason {
         StopReason::TimedOut => exit::TIMED_OUT,
@@ -30,15 +31,18 @@ pub struct CpuSample {
 
 /// What the watchdog of a running command has seen.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct RunWatch {
+pub struct Watchdog {
     pub sample: Option<CpuSample>,
     pub sampled_ms: i64,
+    /// When the command started, in epoch milliseconds.
+    pub started_ms: i64,
 }
 
 /// Keep the previous sample while the CPU time stands still, so `since_ms` marks when it stopped moving.
+#[must_use]
 pub fn next_sample(prev: Option<CpuSample>, cpu_seconds: f64, now_ms: i64) -> CpuSample {
     match prev {
-        Some(p) if (p.cpu_seconds - cpu_seconds).abs() < f64::EPSILON => p,
+        Some(path) if (path.cpu_seconds - cpu_seconds).abs() < f64::EPSILON => path,
         _ => CpuSample {
             cpu_seconds,
             since_ms: now_ms,
@@ -46,34 +50,37 @@ pub fn next_sample(prev: Option<CpuSample>, cpu_seconds: f64, now_ms: i64) -> Cp
     }
 }
 
-#[allow(
-    clippy::cast_possible_wrap,
-    reason = "a configured number of seconds is far below i64::MAX"
-)]
-pub const fn seconds_to_ms(seconds: u64) -> i64 {
-    (seconds as i64).saturating_mul(1_000)
+#[must_use]
+pub fn seconds_to_ms(seconds: u64) -> i64 {
+    i64::try_from(seconds)
+        .unwrap_or(i64::MAX)
+        .saturating_mul(1_000)
 }
 
+#[must_use]
 pub fn is_stalled(sample: CpuSample, now_ms: i64, stall_seconds: u64) -> bool {
-    now_ms - sample.since_ms >= seconds_to_ms(stall_seconds)
+    now_ms.saturating_sub(sample.since_ms) >= seconds_to_ms(stall_seconds)
 }
 
 /// How often the holder samples CPU: often enough to see a stall within a quarter of `stall-seconds`.
+#[must_use]
 pub fn sample_interval_ms(stall_seconds: u64) -> i64 {
     const MAX_SAMPLE_MS: i64 = 15_000;
     MAX_SAMPLE_MS.min(seconds_to_ms(stall_seconds) / 4)
 }
 
 /// Why `--timeout-seconds` was refused: it may only lower the root config's limit, never raise it.
+#[must_use]
 pub fn timeout_refusal(requested_seconds: Option<u64>, limit_seconds: u64) -> Option<String> {
-    requested_seconds.filter(|r| *r > limit_seconds).map(|r| {
+    requested_seconds.filter(|res| *res > limit_seconds).map(|res| {
         format!(
-            "--timeout-seconds {r} is over the {limit_seconds}s limit (check-queue.timeout-seconds in the root config.yml); it can only lower it. Split the command into smaller checks instead"
+            "--timeout-seconds {res} is over the {limit_seconds}s limit (check-queue.timeout-seconds in the root config.yml); it can only lower it. Split the command into smaller checks instead"
         )
     })
 }
 
 /// Why a run was stopped at its time limit, and what the agent does next: the limit is fixed, so the work has to shrink.
+#[must_use]
 pub fn timed_out_message(limit_seconds: u64) -> String {
     format!(
         "stopped after {limit_seconds}s (the time limit; exit 124, NOT a pass and NOT a failure of the code: nothing was verified). This task is too big for one check: split it into smaller ones (one spec file, one project, or an affected-only mode such as `--changed origin/<base>`) and run each as its own check. Don't rerun it unchanged. If the command is necessary and slow, the user can give it a longer limit with a check-queue.timeout-rules entry (or heavy-timeout-seconds) in the root config.yml"
@@ -81,29 +88,30 @@ pub fn timed_out_message(limit_seconds: u64) -> String {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WatchVerdict {
+pub struct Verdict {
     pub reason: StopReason,
     pub message: String,
 }
 
-/// One watchdog tick over a running command at `now_ms`: the reason to stop it, if any. Timeout wins over a stall; the
+/// One watchdog tick over a running command at `now_ms`: the reason to stop it, if any.
+///
+/// Timeout wins over a stall; the
 /// CPU is read (`cpu_seconds`) only when a sample is due, and `watch` keeps the last sample between ticks.
-pub fn watch_step(
-    watch: &mut RunWatch,
-    started_ms: i64,
+pub fn advance(
+    watch: &mut Watchdog,
     now_ms: i64,
     timeout_seconds: u64,
     stall_seconds: u64,
     cpu_seconds: impl FnOnce() -> f64,
-) -> Option<WatchVerdict> {
-    if now_ms - started_ms >= seconds_to_ms(timeout_seconds) {
-        return Some(WatchVerdict {
+) -> Option<Verdict> {
+    if now_ms.saturating_sub(watch.started_ms) >= seconds_to_ms(timeout_seconds) {
+        return Some(Verdict {
             reason: StopReason::TimedOut,
             message: timed_out_message(timeout_seconds),
         });
     }
 
-    if now_ms - watch.sampled_ms < sample_interval_ms(stall_seconds) {
+    if now_ms.saturating_sub(watch.sampled_ms) < sample_interval_ms(stall_seconds) {
         return None;
     }
 
@@ -111,14 +119,16 @@ pub fn watch_step(
     let sample = next_sample(watch.sample, cpu_seconds(), now_ms);
     watch.sample = Some(sample);
 
-    is_stalled(sample, now_ms, stall_seconds).then(|| WatchVerdict {
+    is_stalled(sample, now_ms, stall_seconds).then(|| Verdict {
         reason: StopReason::Stalled,
         message: format!("killed: it used no CPU for {stall_seconds}s (stall-seconds)"),
     })
 }
 
-/// The wait an agent's check may take: `wait-seconds`, cut so that the wait, the run and the margin fit in one Bash
-/// call (600 s). A check that gives up in time exits 75 with its reason; one past the call dies with no answer.
+/// The wait an agent's check may take.
+///
+/// It is `wait-seconds`, cut so that the wait, the run and the margin fit in one Bash call (600 s). A check that gives up in time exits 75 with its reason; one past the call dies with no answer.
+#[must_use]
 pub fn agent_wait_seconds(wait_seconds: u64, timeout_seconds: u64) -> u64 {
     const BASH_TOOL_TIMEOUT_SECONDS: u64 = 600;
     const GIVE_UP_MARGIN_SECONDS: u64 = 30;
@@ -136,10 +146,15 @@ pub fn agent_wait_seconds(wait_seconds: u64, timeout_seconds: u64) -> u64 {
 pub const KILL_GRACE_ENV: &str = "OVERBRIDGE_CHECK_KILL_GRACE_MS";
 
 /// How long to wait after TERM before KILL: the env's positive integer, else the 10 s default.
+#[must_use]
 pub fn kill_grace_ms(env_value: Option<&str>) -> u64 {
     env_value
-        .filter(|v| !v.starts_with('0') && !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
-        .and_then(|v| v.parse().ok())
+        .filter(|value| {
+            !value.starts_with('0')
+                && !value.is_empty()
+                && value.bytes().all(|right| right.is_ascii_digit())
+        })
+        .and_then(|value| value.parse().ok())
         .unwrap_or(10_000)
 }
 
@@ -154,6 +169,7 @@ pub enum Outcome {
     Killed,
 }
 
+#[must_use]
 pub const fn outcome_of(exit_code: i32, killed: bool) -> Outcome {
     if killed {
         Outcome::Killed
@@ -176,13 +192,15 @@ mod tests {
 
     #[test]
     fn a_stall_needs_the_cpu_to_stand_still_for_the_whole_window() {
-        let mut w = RunWatch {
+        let mut writer = Watchdog {
             sample: None,
             sampled_ms: 0,
+            started_ms: 0,
         };
         let stall = 40; // samples every 10 s
-        let mut tick =
-            |now: i64, cpu: f64| watch_step(&mut w, 0, now, 3_600, stall, || cpu).map(|v| v.reason);
+        let mut tick = |now: i64, cpu: f64| {
+            advance(&mut writer, now, 3_600, stall, || cpu).map(|value| value.reason)
+        };
 
         assert_eq!(tick(10_000, 1.0), None);
         assert_eq!(tick(20_000, 1.0), None);
@@ -193,22 +211,23 @@ mod tests {
 
     #[test]
     fn a_timeout_wins_over_a_stall_and_skips_the_cpu_read() {
-        let mut w = RunWatch {
+        let mut writer = Watchdog {
             sample: Some(CpuSample {
                 cpu_seconds: 1.0,
                 since_ms: 0,
             }),
             sampled_ms: 0,
+            started_ms: 0,
         };
         let mut cpu_reads = 0;
-        let v = watch_step(&mut w, 0, 100_000, 100, 10, || {
+        let value = advance(&mut writer, 100_000, 100, 10, || {
             cpu_reads += 1;
             1.0
         });
         assert_eq!(cpu_reads, 0, "no CPU read at the limit");
         assert_eq!(
-            v,
-            Some(WatchVerdict {
+            value,
+            Some(Verdict {
                 reason: StopReason::TimedOut,
                 message: timed_out_message(100)
             })
@@ -217,16 +236,17 @@ mod tests {
 
     #[test]
     fn stall_message_names_the_setting() {
-        let mut w = RunWatch {
+        let mut writer = Watchdog {
             sample: Some(CpuSample {
                 cpu_seconds: 1.0,
                 since_ms: 0,
             }),
             sampled_ms: 0,
+            started_ms: 0,
         };
-        let v = watch_step(&mut w, 0, 50_000, 3_600, 40, || 1.0);
+        let value = advance(&mut writer, 50_000, 3_600, 40, || 1.0);
         assert_eq!(
-            v.map(|v| v.message),
+            value.map(|value| value.message),
             Some("killed: it used no CPU for 40s (stall-seconds)".to_owned())
         );
     }

@@ -173,25 +173,25 @@ describe("one bad workspace in the list", () => {
   });
 });
 
+const good: State = { version: 1, workspaces: { w1: workspace(), w2: workspace() } };
+const list = (state: State): Entry[] => Object.keys(state.workspaces).map((tab) => ({ tab, section: Section.Workspaces, glyph: "○", label: tab }));
+
+const okReaders = (): SidebarReaders => ({
+  tabOrder: () => ["w1", "w2"],
+  keepOrchestration: () => {},
+  sweep: () => {},
+  readState: () => ({ state: good }),
+  queue: () => ({ running: [], waiting: [] }),
+  entries: (_order, state) => list(state),
+  reap: () => ({ unsaved: new Set(), faults: new Map() }),
+  limits: () => undefined,
+});
+
+const throwing = (what: string) => () => {
+  throw new Error(`${what} broke`);
+};
+
 describe("one poll of the sidebar", () => {
-  const good: State = { version: 1, workspaces: { w1: workspace(), w2: workspace() } };
-  const list = (state: State): Entry[] => Object.keys(state.workspaces).map((tab) => ({ tab, section: Section.Workspaces, glyph: "○", label: tab }));
-
-  const okReaders = (): SidebarReaders => ({
-    tabOrder: () => ["w1", "w2"],
-    keepOrchestration: () => {},
-    sweep: () => {},
-    readState: () => ({ state: good }),
-    queue: () => ({ running: [], waiting: [] }),
-    entries: (_order, state) => list(state),
-    reap: () => ({ unsaved: new Set(), faults: new Map() }),
-    limits: () => undefined,
-  });
-
-  const throwing = (what: string) => () => {
-    throw new Error(`${what} broke`);
-  };
-
   test("a good poll has no fault", () => {
     const model = gather(okReaders(), EMPTY_MODEL);
     expect(model.fault).toBeUndefined();
@@ -266,7 +266,9 @@ describe("one poll of the sidebar", () => {
       check(model);
     }
   });
+});
 
+describe("one poll of the sidebar, faults", () => {
   test("a bad state file is reported as itself, and the sweep waits for it", () => {
     const sweeps: string[] = [];
     const readers = okReaders();
@@ -310,7 +312,7 @@ describe("one poll of the sidebar", () => {
   });
 
   test("a fault footer renders inside the frame", () => {
-    const rows = renderSidebar(list(good), 0, 0, 12, 30, undefined, 0, "", { kind: "error", message: "state.json: bad" });
+    const rows = renderSidebar(list(good), 0, { offset: 0, height: 12, width: 30, limits: undefined, now: 0, version: "", footer: { kind: "error", message: "state.json: bad" } });
     expect(rows).toHaveLength(12);
     expect(plain(rows).at(-2)).toContain("state.json: bad");
   });

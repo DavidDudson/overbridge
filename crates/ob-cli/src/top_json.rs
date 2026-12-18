@@ -1,5 +1,6 @@
-//! JSON that keeps key order and prints as `JSON.stringify(v, null, 2)` does, for files TypeScript wrote and Rust must rewrite
-//! byte for byte. Anything JavaScript would print differently (a float, a big or negative-zero integer, a duplicate or
+//! JSON that keeps key order and prints as `JSON.stringify(v, null, 2)` does.
+//!
+//! It serves files TypeScript wrote and Rust must rewrite byte for byte. Anything JavaScript would print differently (a float, a big or negative-zero integer, a duplicate or
 //! index-like key, a lone surrogate) does not parse, so the caller leaves the command to TypeScript.
 
 /// How deep a value may nest before it is left to TypeScript.
@@ -16,36 +17,43 @@ pub enum Json {
     /// An integer, as written.
     Int(String),
     Str(String),
-    Arr(Vec<Json>),
-    Obj(Vec<(String, Json)>),
+    Arr(Vec<Self>),
+    Obj(Vec<(String, Self)>),
 }
 
 impl Json {
     /// The value of `key` when this is an object.
+    #[must_use]
     pub fn get(&self, key: &str) -> Option<&Self> {
         match self {
-            Self::Obj(fields) => fields.iter().find(|(k, _)| k == key).map(|(_, v)| v),
-            _ => None,
+            Self::Obj(fields) => fields
+                .iter()
+                .find(|(kind, _)| kind == key)
+                .map(|(_, val)| val),
+            Self::Null | Self::Bool(_) | Self::Int(_) | Self::Str(_) | Self::Arr(_) => None,
         }
     }
 
     /// The text when this is a string.
+    #[must_use]
     pub fn as_str(&self) -> Option<&str> {
         match self {
-            Self::Str(s) => Some(s),
-            _ => None,
+            Self::Str(src) => Some(src),
+            Self::Null | Self::Bool(_) | Self::Int(_) | Self::Arr(_) | Self::Obj(_) => None,
         }
     }
 
     /// The fields when this is an object.
+    #[must_use]
     pub fn fields(&self) -> Option<&[(String, Self)]> {
         match self {
             Self::Obj(fields) => Some(fields),
-            _ => None,
+            Self::Null | Self::Bool(_) | Self::Int(_) | Self::Str(_) | Self::Arr(_) => None,
         }
     }
 
     /// `JSON.stringify(self, null, 2)`.
+    #[must_use]
     pub fn pretty(&self) -> String {
         let mut out = String::new();
         self.write(0, &mut out);
@@ -54,23 +62,21 @@ impl Json {
     }
 
     fn write(&self, indent: usize, out: &mut String) {
-        let pad = |n: usize| " ".repeat(n);
+        let pad = |name: usize| " ".repeat(name);
 
         match self {
             Self::Null => out.push_str("null"),
-            Self::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-            Self::Int(n) => out.push_str(n),
-            Self::Str(s) => out.push_str(&quoted(s)),
+            Self::Bool(byte) => out.push_str(if *byte { "true" } else { "false" }),
+            Self::Int(name) => out.push_str(name),
+            Self::Str(src) => out.push_str(&quoted(src)),
             Self::Arr(items) if items.is_empty() => out.push_str("[]"),
             Self::Obj(fields) if fields.is_empty() => out.push_str("{}"),
             Self::Arr(items) => {
                 out.push_str("[\n");
-                for (i, item) in items.iter().enumerate() {
-                    if i > 0 {
-                        out.push_str(",\n");
-                    }
-                    out.push_str(&pad(indent + 2));
-                    item.write(indent + 2, out);
+                for (index, item) in items.iter().enumerate() {
+                    out.push_str(&",\n".repeat(usize::from(index > 0)));
+                    out.push_str(&pad(indent.saturating_add(2)));
+                    item.write(indent.saturating_add(2), out);
                 }
                 out.push('\n');
                 out.push_str(&pad(indent));
@@ -78,14 +84,12 @@ impl Json {
             }
             Self::Obj(fields) => {
                 out.push_str("{\n");
-                for (i, (k, v)) in fields.iter().enumerate() {
-                    if i > 0 {
-                        out.push_str(",\n");
-                    }
-                    out.push_str(&pad(indent + 2));
-                    out.push_str(&quoted(k));
+                for (index, (kind, val)) in fields.iter().enumerate() {
+                    out.push_str(&",\n".repeat(usize::from(index > 0)));
+                    out.push_str(&pad(indent.saturating_add(2)));
+                    out.push_str(&quoted(kind));
                     out.push_str(": ");
-                    v.write(indent + 2, out);
+                    val.write(indent.saturating_add(2), out);
                 }
                 out.push('\n');
                 out.push_str(&pad(indent));
@@ -95,21 +99,22 @@ impl Json {
     }
 }
 
-fn quoted(s: &str) -> String {
-    serde_json::to_string(s).unwrap_or_default()
+fn quoted(src: &str) -> String {
+    serde_json::to_string(src).unwrap_or_default()
 }
 
 /// Parse `text`; None for malformed JSON or a value this cannot print back as JavaScript does.
+#[must_use]
 pub fn parse(text: &str) -> Option<Json> {
-    let mut p = Parser {
+    let mut path = Parser {
         bytes: text.as_bytes(),
         text,
         at: 0,
     };
-    let v = p.value(0)?;
-    p.skip();
+    let val = path.value(0)?;
+    path.skip();
 
-    (p.at == p.bytes.len()).then_some(v)
+    (path.at == path.bytes.len()).then_some(val)
 }
 
 struct Parser<'a> {
@@ -119,28 +124,32 @@ struct Parser<'a> {
 }
 
 impl Parser<'_> {
+    const fn advance(&mut self, by: usize) {
+        self.at = self.at.saturating_add(by);
+    }
+
     fn skip(&mut self) {
         while matches!(self.bytes.get(self.at), Some(b' ' | b'\t' | b'\n' | b'\r')) {
-            self.at += 1;
+            self.advance(1);
         }
     }
 
-    fn eat(&mut self, b: u8) -> bool {
+    fn eat(&mut self, byte: u8) -> bool {
         self.skip();
-        let hit = self.bytes.get(self.at) == Some(&b);
+        let hit = self.bytes.get(self.at) == Some(&byte);
         if hit {
-            self.at += 1;
+            self.advance(1);
         }
 
         hit
     }
 
-    fn word(&mut self, w: &str, v: Json) -> Option<Json> {
-        let end = self.at.checked_add(w.len())?;
-        let hit = self.bytes.get(self.at..end)? == w.as_bytes();
+    fn word(&mut self, work: &str, val: Json) -> Option<Json> {
+        let end = self.at.checked_add(work.len())?;
+        let hit = self.bytes.get(self.at..end)? == work.as_bytes();
         self.at = end;
 
-        hit.then_some(v)
+        hit.then_some(val)
     }
 
     fn value(&mut self, depth: usize) -> Option<Json> {
@@ -163,11 +172,11 @@ impl Parser<'_> {
     fn int(&mut self) -> Option<Json> {
         let start = self.at;
         if self.bytes.get(self.at) == Some(&b'-') {
-            self.at += 1;
+            self.advance(1);
         }
         let digits = self.at;
         while self.bytes.get(self.at).is_some_and(u8::is_ascii_digit) {
-            self.at += 1;
+            self.advance(1);
         }
         let run = self.text.get(digits..self.at)?;
         let plain = !run.is_empty() && run.len() <= DIGITS && (run == "0" || !run.starts_with('0'));
@@ -179,32 +188,32 @@ impl Parser<'_> {
 
         self.text
             .get(start..self.at)
-            .map(|n| Json::Int(n.to_owned()))
+            .map(|name| Json::Int(name.to_owned()))
     }
 
     fn string(&mut self) -> Option<String> {
         let start = self.at;
-        self.at += 1;
+        self.advance(1);
         loop {
             match self.bytes.get(self.at)? {
                 b'"' => break,
-                b'\\' => self.at += 2,
-                _ => self.at += 1,
+                b'\\' => self.advance(2),
+                _ => self.advance(1),
             }
         }
-        self.at += 1;
+        self.advance(1);
 
         serde_json::from_str(self.text.get(start..self.at)?).ok()
     }
 
     fn array(&mut self, depth: usize) -> Option<Json> {
-        self.at += 1;
+        self.advance(1);
         let mut items = Vec::new();
         if self.eat(b']') {
             return Some(Json::Arr(items));
         }
         loop {
-            items.push(self.value(depth + 1)?);
+            items.push(self.value(depth.saturating_add(1))?);
             if self.eat(b']') {
                 return Some(Json::Arr(items));
             }
@@ -215,7 +224,7 @@ impl Parser<'_> {
     }
 
     fn object(&mut self, depth: usize) -> Option<Json> {
-        self.at += 1;
+        self.advance(1);
         let mut fields: Vec<(String, Json)> = Vec::new();
         if self.eat(b'}') {
             return Some(Json::Obj(fields));
@@ -226,10 +235,10 @@ impl Parser<'_> {
                 return None;
             }
             let key = self.string()?;
-            if index_like(&key) || fields.iter().any(|(k, _)| *k == key) || !self.eat(b':') {
+            if index_like(&key) || fields.iter().any(|(kind, _)| *kind == key) || !self.eat(b':') {
                 return None;
             }
-            fields.push((key, self.value(depth + 1)?));
+            fields.push((key, self.value(depth.saturating_add(1))?));
             if self.eat(b'}') {
                 return Some(Json::Obj(fields));
             }
@@ -241,8 +250,10 @@ impl Parser<'_> {
 }
 
 /// A key JavaScript treats as an array index, so it moves ahead of the others in an object.
-fn index_like(k: &str) -> bool {
-    !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()) && (k == "0" || !k.starts_with('0'))
+fn index_like(kind: &str) -> bool {
+    !kind.is_empty()
+        && kind.bytes().all(|byte| byte.is_ascii_digit())
+        && (kind == "0" || !kind.starts_with('0'))
 }
 
 #[cfg(test)]
@@ -255,7 +266,7 @@ mod tests {
         let text = "{\n  \"z\": [],\n  \"a\": {\n    \"k\": [\n      1,\n      \"x\\ty\",\n      null\n    ],\n    \"e\": {}\n  },\n  \"b\": true\n}";
         let loose = " {\"z\":[],\"a\":{\"k\":[1,\"x\\ty\",null],\"e\":{}},\"b\":true} ";
 
-        assert_eq!(parse(loose).map(|v| v.pretty()), Some(text.to_owned()));
+        assert_eq!(parse(loose).map(|val| val.pretty()), Some(text.to_owned()));
     }
 
     #[test]
@@ -270,7 +281,7 @@ mod tests {
             "1234567890123456",
             "{\"1\":0}",
             "{\"a\":1,\"a\":2}",
-            &lone,
+            lone,
             "[1,]",
             "{} x",
         ] {

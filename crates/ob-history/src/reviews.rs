@@ -21,8 +21,8 @@ fn put(map: &mut Map<String, Value>, key: &str, value: Value) {
     map.insert(key.to_owned(), value);
 }
 
-fn text(s: &str) -> Value {
-    Value::String(s.to_owned())
+fn text(string: &str) -> Value {
+    Value::String(string.to_owned())
 }
 
 /// One subagent run of `foldHistory`: when it stopped (and started), what it used and cost.
@@ -38,60 +38,55 @@ fn fold_agents(records: &[&Record], prices: Option<&Prices>) -> Vec<Agent> {
     let mut relevant: Vec<&Record> = records
         .iter()
         .copied()
-        .filter(|r| match r {
-            Record::Subagent(_) => true,
-            Record::Claude(c) => c.event == "SubagentStart" || c.event == "SubagentStop",
-            _ => false,
+        .filter(|rec| {
+            matches!(rec, Record::Subagent(_))
+                || matches!(rec, Record::Claude(ch) if ch.event == "SubagentStart" || ch.event == "SubagentStop")
         })
         .collect();
-    relevant.sort_by(|a, b| a.at().total_cmp(&b.at()));
+    relevant.sort_by(|left, second| left.at().total_cmp(&second.at()));
     let mut rows: Vec<Agent> = Vec::new();
     let mut index: HashMap<&str, usize> = HashMap::new();
     let mut started: HashMap<&str, f64> = HashMap::new();
-    for r in relevant {
-        match r {
-            Record::Subagent(s) => {
-                let slot = *index.entry(s.agent.as_str()).or_insert_with(|| {
-                    rows.push(Agent {
-                        start: None,
-                        end: s.at,
-                        tokens: None,
-                        cost: None,
-                    });
-                    rows.len() - 1
+    for rec in relevant {
+        if let Record::Subagent(string) = rec {
+            let slot = *index.entry(string.agent.as_str()).or_insert_with(|| {
+                rows.push(Agent {
+                    start: None,
+                    end: string.at,
+                    tokens: None,
+                    cost: None,
                 });
-                let Some(row) = rows.get_mut(slot) else {
-                    continue;
-                };
-                let t = &s.usage.tokens;
-                row.tokens = Some(t.input + t.cache_create + t.cache_read + t.output);
-                if let Some(cost) = usage_cost(&s.usage, prices) {
-                    row.cost = Some(cost);
-                }
+                crate::num::last_index(&rows)
+            });
+            let Some(row) = rows.get_mut(slot) else {
+                continue;
+            };
+            let time = &string.usage.tokens;
+            row.tokens = Some(time.input + time.cache_create + time.cache_read + time.output);
+            if let Some(cost) = usage_cost(&string.usage, prices) {
+                row.cost = Some(cost);
             }
-            Record::Claude(c) => {
-                let Some(agent) = c.agent.as_deref().filter(|a| !a.is_empty()) else {
-                    continue;
-                };
-                if c.event == "SubagentStart" {
-                    started.insert(agent, c.at);
-                    continue;
-                }
-                let begun = started.remove(agent);
-                let slot = *index.entry(agent).or_insert_with(|| {
-                    rows.push(Agent {
-                        start: None,
-                        end: c.at,
-                        tokens: None,
-                        cost: None,
-                    });
-                    rows.len() - 1
+        } else if let Record::Claude(ch) = rec {
+            let Some(agent) = ch.agent.as_deref().filter(|left| !left.is_empty()) else {
+                continue;
+            };
+            if ch.event == "SubagentStart" {
+                started.insert(agent, ch.at);
+                continue;
+            }
+            let begun = started.remove(agent);
+            let slot = *index.entry(agent).or_insert_with(|| {
+                rows.push(Agent {
+                    start: None,
+                    end: ch.at,
+                    tokens: None,
+                    cost: None,
                 });
-                if let (Some(begun), Some(row)) = (begun, rows.get_mut(slot)) {
-                    row.start = Some(begun);
-                }
+                crate::num::last_index(&rows)
+            });
+            if let (Some(begun), Some(row)) = (begun, rows.get_mut(slot)) {
+                row.start = Some(begun);
             }
-            _ => {}
         }
     }
     rows
@@ -111,27 +106,31 @@ impl<'a> Context<'a> {
         let mut outcomes: Vec<&ReviewOutcome> = records
             .iter()
             .copied()
-            .filter_map(|r| match r {
-                Record::ReviewOutcome(o) => Some(o),
-                _ => None,
+            .filter_map(|rec| {
+                if let Record::ReviewOutcome(opts) = rec {
+                    Some(opts)
+                } else {
+                    None
+                }
             })
             .collect();
-        outcomes.sort_by(|a, b| a.at.total_cmp(&b.at));
+        outcomes.sort_by(|left, second| left.at.total_cmp(&second.at));
         Self {
             agents: fold_agents(records, prices),
             skills: records
                 .iter()
                 .copied()
-                .filter_map(|r| match r {
-                    Record::Claude(c)
-                        if c.event == "PreToolUse" && c.tool.as_deref() == Some("Skill") =>
-                    {
-                        c.label
-                            .as_deref()
-                            .filter(|l| !l.is_empty())
-                            .map(|l| (c.at, l))
+                .filter_map(|rec| {
+                    let Record::Claude(ch) = rec else {
+                        return None;
+                    };
+                    if ch.event != "PreToolUse" || ch.tool.as_deref() != Some("Skill") {
+                        return None;
                     }
-                    _ => None,
+                    ch.label
+                        .as_deref()
+                        .filter(|last| !last.is_empty())
+                        .map(|last| (ch.at, last))
                 })
                 .collect(),
             outcomes,
@@ -143,17 +142,17 @@ impl<'a> Context<'a> {
         let mut named: Vec<(f64, &str)> = self
             .skills
             .iter()
-            .filter(|(t, _)| *t <= at && *t >= at - TRIGGER_LOOKBACK_MS)
-            .map(|(t, label)| {
+            .filter(|(time, _)| *time <= at && *time >= at - TRIGGER_LOOKBACK_MS)
+            .map(|(time, label)| {
                 let name = match label.find(':') {
-                    Some(i) if i > 0 => label.get(i + 1..).unwrap_or(label),
+                    Some(idx) if idx > 0 => label.get(idx.saturating_add(1)..).unwrap_or(label),
                     _ => label,
                 };
-                (*t, name)
+                (*time, name)
             })
             .filter(|(_, name)| matches!(*name, "ship-pr" | "review-pr" | "mob-review"))
             .collect();
-        named.sort_by(|a, b| b.0.total_cmp(&a.0));
+        named.sort_by(|left, second| second.0.total_cmp(&left.0));
         let outer = named
             .iter()
             .find(|(_, name)| *name != "mob-review")
@@ -184,100 +183,133 @@ struct Enriched<'a> {
     reviewers: Vec<Tally<'a>>,
 }
 
-fn enrich<'a>(r: &'a Review, ctx: &Context<'_>) -> Enriched<'a> {
-    let from = r
+/// The agents that ended while the panel was running.
+fn panel_of<'c>(rw: &Review, ctx: &'c Context<'_>) -> Vec<&'c Agent> {
+    let from = rw
         .started_at
-        .map_or(r.at - PANEL_LOOKBACK_MS, |s| s - 5000.0);
-    let panel: Vec<&Agent> = ctx
-        .agents
+        .map_or(rw.at - PANEL_LOOKBACK_MS, |at| at - 5000.0);
+    ctx.agents
         .iter()
-        .filter(|a| a.end >= from && a.end <= r.at + 5000.0)
+        .filter(|lt| lt.end >= from && lt.end <= rw.at + 5000.0)
+        .collect()
+}
+
+/// The earliest agent start, when at least two agents started.
+fn panel_start(panel: &[&Agent]) -> Option<f64> {
+    let starts: Vec<f64> = panel.iter().filter_map(|lt| lt.start).collect();
+    (starts.len() >= 2).then(|| starts.iter().copied().fold(f64::INFINITY, f64::min))
+}
+
+/// The unused agent whose end is nearest `ended`, within the match window.
+fn nearest_free(panel: &[&Agent], free: &[bool], ended: f64) -> Option<usize> {
+    let mut best: Option<(usize, f64)> = None;
+    for (kind, agent) in panel.iter().enumerate() {
+        if !free.get(kind).copied().unwrap_or(false) {
+            continue;
+        }
+        let gap = (agent.end - ended).abs();
+        if gap <= MATCH_WINDOW_MS && best.is_none_or(|(_, group)| gap < group) {
+            best = Some((kind, gap));
+        }
+    }
+    best.map(|(kind, _)| kind)
+}
+
+/// Pair each reviewer that ended with the agent that ended nearest it, earliest ender first: (reviewer, agent) indexes.
+fn pair_reviewers(rw: &Review, panel: &[&Agent]) -> Vec<(usize, usize)> {
+    let mut free = vec![true; panel.len()];
+    let end_of = |idx: usize| rw.reviewers.get(idx).and_then(|rv| rv.ended_at);
+    let mut by_end: Vec<usize> = (0..rw.reviewers.len())
+        .filter(|idx| end_of(*idx).is_some())
         .collect();
+    by_end.sort_by(|lt, rt| {
+        end_of(*lt)
+            .unwrap_or(0.0)
+            .total_cmp(&end_of(*rt).unwrap_or(0.0))
+    });
+    let mut pairs = Vec::new();
+    for idx in by_end {
+        let Some(kind) = end_of(idx).and_then(|ended| nearest_free(panel, &free, ended)) else {
+            continue;
+        };
+        if let Some(slot) = free.get_mut(kind) {
+            *slot = false;
+        }
+        pairs.push((idx, kind));
+    }
+    pairs
+}
+
+/// Fill what a reviewer lacks from the agent that ran it.
+fn fill_from_agent(rv: &mut Tally<'_>, agent: &Agent, started_at: Option<f64>) {
+    if rv.tokens.is_none() {
+        rv.tokens = agent.tokens;
+    }
+    if rv.cost.is_none() {
+        rv.cost = agent.cost;
+    }
+    if rv.queue.is_none()
+        && let (Some(start), Some(plan)) = (agent.start, started_at)
+        && start >= plan
+    {
+        rv.queue = Some(start - plan);
+    }
+}
+
+/// Fill the reviewers from their matched agents; whether any matched.
+fn fill_matches(out: &mut Enriched<'_>, rw: &Review, panel: &[&Agent]) -> bool {
+    let mut changed = false;
+    for (idx, kind) in pair_reviewers(rw, panel) {
+        let (Some(agent), Some(rv)) = (panel.get(kind), out.reviewers.get_mut(idx)) else {
+            continue;
+        };
+        fill_from_agent(rv, agent, out.started_at);
+        // the reviewer is a fresh copy, so a match counts as a change even when nothing was filled in
+        changed = true;
+    }
+    changed
+}
+
+fn enrich<'a>(rw: &'a Review, ctx: &Context<'_>) -> Enriched<'a> {
+    let panel = panel_of(rw, ctx);
     let mut out = Enriched {
-        trigger: r.trigger.as_deref(),
-        started_at: r.started_at,
-        wall_ms: r.wall_ms,
-        cost: r.cost_usd,
+        trigger: rw.trigger.as_deref(),
+        started_at: rw.started_at,
+        wall_ms: rw.wall_ms,
+        cost: rw.cost_usd,
         derived: false,
-        reviewers: r
+        reviewers: rw
             .reviewers
             .iter()
-            .map(|t| Tally {
-                src: t,
-                tokens: t.tokens,
-                cost: t.cost_usd,
-                queue: t.queue_ms,
+            .map(|rv| Tally {
+                src: rv,
+                tokens: rv.tokens,
+                cost: rv.cost_usd,
+                queue: rv.queue_ms,
             })
             .collect(),
     };
     let mut changed = false;
     let mut found_trigger: Option<&'static str> = None;
 
-    if r.trigger.is_none() {
-        found_trigger = ctx.trigger(r.at);
+    if rw.trigger.is_none() {
+        found_trigger = ctx.trigger(rw.at);
         changed |= found_trigger.is_some();
     }
 
-    if r.started_at.is_none() {
-        let starts: Vec<f64> = panel.iter().filter_map(|a| a.start).collect();
-        if starts.len() >= 2 {
-            let first = starts.iter().copied().fold(f64::INFINITY, f64::min);
-            out.started_at = Some(first);
-            out.wall_ms = Some((r.at - first).max(0.0));
-            changed = true;
-        }
-    }
-
-    let mut free = vec![true; panel.len()];
-    let mut by_end: Vec<usize> = (0..r.reviewers.len())
-        .filter(|i| r.reviewers.get(*i).is_some_and(|t| t.ended_at.is_some()))
-        .collect();
-    by_end.sort_by(|a, b| {
-        let at = |i: &usize| r.reviewers.get(*i).and_then(|t| t.ended_at).unwrap_or(0.0);
-        at(a).total_cmp(&at(b))
-    });
-    for i in by_end {
-        let Some(ended) = r.reviewers.get(i).and_then(|t| t.ended_at) else {
-            continue;
-        };
-        let mut best: Option<(usize, f64)> = None;
-        for (k, agent) in panel.iter().enumerate() {
-            if !free.get(k).copied().unwrap_or(false) {
-                continue;
-            }
-            let gap = (agent.end - ended).abs();
-            if gap <= MATCH_WINDOW_MS && best.is_none_or(|(_, g)| gap < g) {
-                best = Some((k, gap));
-            }
-        }
-        let Some((k, _)) = best else {
-            continue;
-        };
-        if let Some(slot) = free.get_mut(k) {
-            *slot = false;
-        }
-        let (Some(agent), Some(t)) = (panel.get(k), out.reviewers.get_mut(i)) else {
-            continue;
-        };
-        if t.tokens.is_none() {
-            t.tokens = agent.tokens;
-        }
-        if t.cost.is_none() {
-            t.cost = agent.cost;
-        }
-        if t.queue.is_none()
-            && let (Some(start), Some(plan)) = (agent.start, out.started_at)
-            && start >= plan
-        {
-            t.queue = Some(start - plan);
-        }
-        // the reviewer is a fresh copy, so a match counts as a change even when nothing was filled in
+    if rw.started_at.is_none()
+        && let Some(first) = panel_start(&panel)
+    {
+        out.started_at = Some(first);
+        out.wall_ms = Some((rw.at - first).max(0.0));
         changed = true;
     }
 
-    let costs: Vec<f64> = out.reviewers.iter().filter_map(|t| t.cost).collect();
-    if r.cost_usd.is_none() && !costs.is_empty() {
-        out.cost = Some(costs.iter().fold(0.0, |x, y| x + y));
+    changed |= fill_matches(&mut out, rw, &panel);
+
+    let costs: Vec<f64> = out.reviewers.iter().filter_map(|rv| rv.cost).collect();
+    if rw.cost_usd.is_none() && !costs.is_empty() {
+        out.cost = Some(costs.iter().fold(0.0, |elem, other| elem + other));
         changed = true;
     }
     out.trigger = out.trigger.or(found_trigger);
@@ -285,162 +317,178 @@ fn enrich<'a>(r: &'a Review, ctx: &Context<'_>) -> Enriched<'a> {
     out
 }
 
-fn severity(s: &Severity) -> Value {
-    let mut m = Map::new();
-    put(&mut m, "changeRequested", num(s.change_requested));
-    put(&mut m, "nit", num(s.nit));
-    put(&mut m, "future", num(s.future));
-    Value::Object(m)
+fn severity(string: &Severity) -> Value {
+    let mut meta = Map::new();
+    put(&mut meta, "changeRequested", num(string.change_requested));
+    put(&mut meta, "nit", num(string.nit));
+    put(&mut meta, "future", num(string.future));
+    Value::Object(meta)
 }
 
-fn finding(f: &Finding, latest: &HashMap<&str, &str>) -> Value {
-    let mut m = Map::new();
-    put(&mut m, "id", text(&f.id));
-    put(&mut m, "severity", text(&f.severity));
-    put(&mut m, "category", text(&f.category));
-    put(&mut m, "file", text(&f.file));
-    put(&mut m, "line", num(f.line));
-    put(&mut m, "summary", text(&f.summary));
+fn finding(func: &Finding, latest: &HashMap<&str, &str>) -> Value {
+    let mut meta = Map::new();
+    put(&mut meta, "id", text(&func.id));
+    put(&mut meta, "severity", text(&func.severity));
+    put(&mut meta, "category", text(&func.category));
+    put(&mut meta, "file", text(&func.file));
+    put(&mut meta, "line", num(func.line));
+    put(&mut meta, "summary", text(&func.summary));
     put(
-        &mut m,
+        &mut meta,
         "outcome",
-        text(latest.get(f.id.as_str()).copied().unwrap_or(&f.outcome)),
+        text(
+            latest
+                .get(func.id.as_str())
+                .copied()
+                .unwrap_or(&func.outcome),
+        ),
     );
-    Value::Object(m)
+    Value::Object(meta)
 }
 
-fn reviewer(t: &Tally<'_>, latest: &HashMap<&str, &str>) -> Value {
-    let s = t.src;
-    let mut m = Map::new();
-    put(&mut m, "name", text(&s.name));
-    put(&mut m, "inScope", Value::Bool(s.in_scope));
-    put(&mut m, "found", severity(&s.found));
-    put(&mut m, "kept", severity(&s.kept));
-    if let Some(v) = &s.status {
-        put(&mut m, "status", text(v));
+/// Put a number under `key` when there is one.
+fn put_number(meta: &mut Map<String, Value>, key: &str, val: Option<f64>) {
+    if let Some(val) = val {
+        put(meta, key, num(val));
     }
-    for (key, v) in [
-        ("startedAt", s.started_at),
-        ("endedAt", s.ended_at),
-        ("ms", s.ms),
+}
+
+/// Put some text under `key` when there is any.
+fn put_text(meta: &mut Map<String, Value>, key: &str, val: Option<&str>) {
+    if let Some(val) = val {
+        put(meta, key, text(val));
+    }
+}
+
+/// Put the enriched number under `key` when the record had its own (`had`) or lacked one (not `had`).
+fn put_enriched(
+    meta: &mut Map<String, Value>,
+    key: &str,
+    recorded: Option<f64>,
+    enriched: Option<f64>,
+    had: bool,
+) {
+    if recorded.is_some() == had {
+        put_number(meta, key, enriched);
+    }
+}
+
+fn reviewer(time: &Tally<'_>, latest: &HashMap<&str, &str>) -> Value {
+    let string = time.src;
+    let mut meta = Map::new();
+    put(&mut meta, "name", text(&string.name));
+    put(&mut meta, "inScope", Value::Bool(string.in_scope));
+    put(&mut meta, "found", severity(&string.found));
+    put(&mut meta, "kept", severity(&string.kept));
+    put_text(&mut meta, "status", string.status.as_deref());
+    for (key, val) in [
+        ("startedAt", string.started_at),
+        ("endedAt", string.ended_at),
+        ("ms", string.ms),
     ] {
-        if let Some(v) = v {
-            put(&mut m, key, num(v));
-        }
+        put_number(&mut meta, key, val);
     }
-    if let (Some(_), Some(v)) = (s.queue_ms, t.queue) {
-        put(&mut m, "queueMs", num(v));
-    }
-    if let Some(v) = &s.effort {
-        put(&mut m, "effort", text(v));
-    }
-    if let Some(v) = &s.model {
-        put(&mut m, "model", text(v));
-    }
-    if let (Some(_), Some(v)) = (s.tokens, t.tokens) {
-        put(&mut m, "tokens", num(v));
-    }
-    if let (Some(_), Some(v)) = (s.cost_usd, t.cost) {
-        put(&mut m, "costUsd", num(v));
-    }
-    if let Some(list) = &s.findings {
+    put_enriched(&mut meta, "queueMs", string.queue_ms, time.queue, true);
+    put_text(&mut meta, "effort", string.effort.as_deref());
+    put_text(&mut meta, "model", string.model.as_deref());
+    put_enriched(&mut meta, "tokens", string.tokens, time.tokens, true);
+    put_enriched(&mut meta, "costUsd", string.cost_usd, time.cost, true);
+    if let Some(list) = &string.findings {
         put(
-            &mut m,
+            &mut meta,
             "findings",
-            Value::Array(list.iter().map(|f| finding(f, latest)).collect()),
+            Value::Array(list.iter().map(|func| finding(func, latest)).collect()),
         );
     }
     // keys the record lacked and enrichment filled in come after the ones it had
-    if s.tokens.is_none()
-        && let Some(v) = t.tokens
-    {
-        put(&mut m, "tokens", num(v));
-    }
-    if s.cost_usd.is_none()
-        && let Some(v) = t.cost
-    {
-        put(&mut m, "costUsd", num(v));
-    }
-    if s.queue_ms.is_none()
-        && let Some(v) = t.queue
-    {
-        put(&mut m, "queueMs", num(v));
-    }
-    Value::Object(m)
+    put_enriched(&mut meta, "tokens", string.tokens, time.tokens, false);
+    put_enriched(&mut meta, "costUsd", string.cost_usd, time.cost, false);
+    put_enriched(&mut meta, "queueMs", string.queue_ms, time.queue, false);
+    Value::Object(meta)
 }
 
 /// One top-level key of the record as `enrichReview` leaves it; none for a key the typed record does not hold.
-fn field(key: &str, r: &Review, e: &Enriched<'_>, reviewers: &[Value]) -> Option<Value> {
-    let str_of = |v: &Option<String>| v.as_deref().map(text);
-    let flag = |v: Option<bool>| v.map(Value::Bool);
+fn field(key: &str, rec: &Review, err: &Enriched<'_>, reviewers: &[Value]) -> Option<Value> {
+    let str_of = |val: &Option<String>| val.as_deref().map(text);
+    let flag = |val: Option<bool>| val.map(Value::Bool);
     match key {
         "kind" => Some(text("review")),
-        "at" => Some(num(r.at)),
-        "repo" => str_of(&r.repo),
-        "branch" => str_of(&r.branch),
-        "head" => str_of(&r.head),
-        "tree" => str_of(&r.tree),
-        "pr" => r.pr.map(num),
-        "lines" => r.lines.map(num),
-        "own" => Some(Value::Bool(r.own)),
+        "at" => Some(num(rec.at)),
+        "repo" => str_of(&rec.repo),
+        "branch" => str_of(&rec.branch),
+        "head" => str_of(&rec.head),
+        "tree" => str_of(&rec.tree),
+        "pr" => rec.pr.map(num),
+        "lines" => rec.lines.map(num),
+        "own" => Some(Value::Bool(rec.own)),
         "reviewers" => Some(Value::Array(reviewers.to_vec())),
-        "skipped" => Some(Value::Array(r.skipped.iter().map(|s| text(s)).collect())),
-        "run" => str_of(&r.run),
-        "base" => str_of(&r.base),
-        "trigger" => e.trigger.map(text),
-        "startedAt" => e.started_at.map(num),
-        "wallMs" => e.wall_ms.map(num),
-        "status" => str_of(&r.status),
-        "skippedWhy" => r.skipped_why.as_ref().map(|list| {
+        "skipped" => Some(Value::Array(
+            rec.skipped.iter().map(|string| text(string)).collect(),
+        )),
+        "run" => str_of(&rec.run),
+        "base" => str_of(&rec.base),
+        "trigger" => err.trigger.map(text),
+        "startedAt" => err.started_at.map(num),
+        "wallMs" => err.wall_ms.map(num),
+        "status" => str_of(&rec.status),
+        "skippedWhy" => rec.skipped_why.as_ref().map(|list| {
             Value::Array(
                 list.iter()
-                    .map(|w| {
-                        let mut m = Map::new();
-                        put(&mut m, "name", text(&w.name));
-                        put(&mut m, "reason", text(&w.reason));
-                        Value::Object(m)
+                    .map(|weight| {
+                        let mut meta = Map::new();
+                        put(&mut meta, "name", text(&weight.name));
+                        put(&mut meta, "reason", text(&weight.reason));
+                        Value::Object(meta)
                     })
                     .collect(),
             )
         }),
-        "codeReview" => flag(r.code_review),
-        "panel" => str_of(&r.panel),
-        "costUsd" => e.cost.map(num),
-        "derived" => flag(if e.derived { Some(true) } else { r.derived }),
+        "codeReview" => flag(rec.code_review),
+        "panel" => str_of(&rec.panel),
+        "costUsd" => err.cost.map(num),
+        "derived" => flag(if err.derived { Some(true) } else { rec.derived }),
         _ => None,
     }
 }
 
 /// `enrichReview(r, all)`, and with `apply` `applyOutcomes(.., all)` too, as the JSON of the record.
-fn record_json(r: &Review, ctx: &Context<'_>, apply: bool) -> Value {
-    let e = enrich(r, ctx);
+fn record_json(rec: &Review, ctx: &Context<'_>, apply: bool) -> Value {
+    let err = enrich(rec, ctx);
     let mut latest: HashMap<&str, &str> = HashMap::new();
-    if let Some(run) = r.run.as_deref().filter(|_| apply) {
-        for o in ctx.outcomes.iter().filter(|o| o.run == run && o.at >= r.at) {
-            for item in &o.outcomes {
+    if let Some(run) = rec.run.as_deref().filter(|_| apply) {
+        for opts in ctx
+            .outcomes
+            .iter()
+            .filter(|opts| opts.run == run && opts.at >= rec.at)
+        {
+            for item in &opts.outcomes {
                 latest.insert(item.id.as_str(), item.outcome.as_str());
             }
         }
     }
-    let reviewers: Vec<Value> = e.reviewers.iter().map(|t| reviewer(t, &latest)).collect();
-    let mut m = Map::new();
+    let reviewers: Vec<Value> = err
+        .reviewers
+        .iter()
+        .map(|time| reviewer(time, &latest))
+        .collect();
+    let mut meta = Map::new();
     // the enum's tag is consumed before the line reaches `Review`, so `kind` has no recorded place: it follows `at` when that opens the line, else leads
-    let kind_at = usize::from(r.keys.first().is_some_and(|k| k == "at"));
-    let mut keys: Vec<&str> = r.keys.iter().map(String::as_str).collect();
+    let kind_at = usize::from(rec.keys.first().is_some_and(|kind| kind == "at"));
+    let mut keys: Vec<&str> = rec.keys.iter().map(String::as_str).collect();
     keys.insert(kind_at.min(keys.len()), "kind");
     for key in keys {
-        if let Some(v) = field(key, r, &e, &reviewers) {
-            put(&mut m, key, v);
+        if let Some(val) = field(key, rec, &err, &reviewers) {
+            put(&mut meta, key, val);
         }
     }
     for key in ["trigger", "startedAt", "wallMs", "costUsd", "derived"] {
-        if !m.contains_key(key)
-            && let Some(v) = field(key, r, &e, &reviewers)
+        if !meta.contains_key(key)
+            && let Some(val) = field(key, rec, &err, &reviewers)
         {
-            put(&mut m, key, v);
+            put(&mut meta, key, val);
         }
     }
-    Value::Object(m)
+    Value::Object(meta)
 }
 
 /// A panel that ran and is in the window, before enrichment.
@@ -449,7 +497,9 @@ struct Candidate<'a> {
     review: &'a Review,
 }
 
-/// The newest panels of the window, as the JSON array of `WindowView.reviews`: `latestPanels` over `panelsOf(ws, all records, prices)`
+/// The newest panels of the window, as the JSON array of `WindowView.reviews`.
+///
+/// These are `latestPanels` over `panelsOf(ws, all records, prices)`
 /// of each workspace in `within` (index-aligned with `all`), kept when at or after `since`, newest first, at most `REVIEW_CACHE_PANELS`.
 #[must_use]
 pub fn latest(
@@ -460,55 +510,62 @@ pub fn latest(
 ) -> Value {
     // enrichment never changes the fields the selection reads, so select first and enrich only the survivors
     let mut kept: Vec<Candidate<'_>> = Vec::new();
-    for (i, (_, records)) in all.iter().enumerate().take(within.len()) {
-        for r in records {
-            if let Record::Review(review) = r
+    for (idx, (_, records)) in all.iter().enumerate().take(within.len()) {
+        for rec in records {
+            if let Record::Review(review) = rec
                 && review.at >= since
                 && !matches!(review.status.as_deref(), Some("mark-reused" | "skipped"))
             {
-                kept.push(Candidate { ws: i, review });
+                kept.push(Candidate { ws: idx, review });
             }
         }
     }
-    kept.sort_by(|a, b| a.review.at.total_cmp(&b.review.at));
+    kept.sort_by(|left, second| left.review.at.total_cmp(&second.review.at));
     let mut position: HashMap<String, usize> = HashMap::new();
     let mut slots: Vec<Candidate<'_>> = Vec::new();
-    for (i, c) in kept.into_iter().enumerate() {
-        let key = match c.review.tree.as_deref().filter(|t| !t.is_empty()) {
-            Some(tree) => format!("{}:{tree}", c.review.repo.as_deref().unwrap_or("")),
-            None => format!("#{i}"),
-        };
-        if let Some(p) = position.get(&key) {
-            if let Some(slot) = slots.get_mut(*p) {
-                *slot = c;
+    for (idx, ch) in kept.into_iter().enumerate() {
+        let key = ch
+            .review
+            .tree
+            .as_deref()
+            .filter(|time| !time.is_empty())
+            .map_or_else(
+                || format!("#{idx}"),
+                |tree| format!("{}:{tree}", ch.review.repo.as_deref().unwrap_or("")),
+            );
+        if let Some(path) = position.get(&key) {
+            if let Some(slot) = slots.get_mut(*path) {
+                *slot = ch;
             }
         } else {
             position.insert(key, slots.len());
-            slots.push(c);
+            slots.push(ch);
         }
     }
-    slots.sort_by(|a, b| b.review.at.total_cmp(&a.review.at));
+    slots.sort_by(|left, second| second.review.at.total_cmp(&left.review.at));
     slots.truncate(REVIEW_CACHE_PANELS);
 
     let mut contexts: HashMap<usize, Context<'_>> = HashMap::new();
     let mut out = Vec::with_capacity(slots.len());
-    for c in &slots {
-        let Some((ws, records)) = all.get(c.ws) else {
+    for ch in &slots {
+        let Some((ws, records)) = all.get(ch.ws) else {
             continue;
         };
-        let ctx = contexts.entry(c.ws).or_insert_with(|| {
+        let ctx = contexts.entry(ch.ws).or_insert_with(|| {
             let refs: Vec<&Record> = records.iter().collect();
             Context::new(&refs, prices)
         });
-        let mut m = Map::new();
-        put(&mut m, "ws", text(ws));
-        put(&mut m, "record", record_json(c.review, ctx, true));
-        out.push(Value::Object(m));
+        let mut meta = Map::new();
+        put(&mut meta, "ws", text(ws));
+        put(&mut meta, "record", record_json(ch.review, ctx, true));
+        out.push(Value::Object(meta));
     }
     Value::Array(out)
 }
 
-/// Every panel at or after `since` as `reviewRecords` reads them: each workspace's records from 45 minutes before `since` give the
+/// Every panel at or after `since` as `reviewRecords` reads them.
+///
+/// Each workspace's records from 45 minutes before `since` give the
 /// enrichment its context, and each review record in the window is enriched; every status is kept (the report counts reused marks).
 #[must_use]
 pub fn panels_since(
@@ -520,13 +577,13 @@ pub fn panels_since(
     for (ws, records) in all {
         let read: Vec<Record> = records
             .iter()
-            .filter(|r| r.at() >= since - PANEL_LOOKBACK_MS)
+            .filter(|rec| rec.at() >= since - PANEL_LOOKBACK_MS)
             .cloned()
             .collect();
         let refs: Vec<&Record> = read.iter().collect();
         let ctx = Context::new(&refs, prices);
-        for r in &read {
-            if let Record::Review(review) = r
+        for rec in &read {
+            if let Record::Review(review) = rec
                 && review.at >= since
             {
                 out.push((ws.clone(), record_json(review, &ctx, true)));
@@ -541,9 +598,12 @@ pub(crate) fn enriched(records: &[&Record], prices: Option<&Prices>) -> Vec<Valu
     let ctx = Context::new(records, prices);
     records
         .iter()
-        .filter_map(|r| match r {
-            Record::Review(review) => Some(record_json(review, &ctx, false)),
-            _ => None,
+        .filter_map(|rec| {
+            if let Record::Review(review) = rec {
+                Some(record_json(review, &ctx, false))
+            } else {
+                None
+            }
         })
         .collect()
 }
@@ -557,9 +617,12 @@ pub(crate) fn panels_of(
     let ctx = Context::new(records, prices);
     records
         .iter()
-        .filter_map(|r| match r {
-            Record::Review(review) => Some((ws.to_owned(), record_json(review, &ctx, true))),
-            _ => None,
+        .filter_map(|rec| {
+            if let Record::Review(review) = rec {
+                Some((ws.to_owned(), record_json(review, &ctx, true)))
+            } else {
+                None
+            }
         })
         .collect()
 }
@@ -573,7 +636,7 @@ mod tests {
     fn records(lines: &[&str]) -> Vec<Record> {
         lines
             .iter()
-            .map(|l| serde_json::from_str(l).unwrap())
+            .map(|last| serde_json::from_str(last).unwrap())
             .collect()
     }
 
@@ -616,13 +679,13 @@ mod tests {
                 r#"{{"kind":"review","at":{at},"repo":"r","tree":"t","status":"{status}","own":true,"reviewers":[],"skipped":[]}}"#
             )
         };
-        let (a, b, c) = (panel(1, "ok"), panel(2, "ok"), panel(3, "mark-reused"));
-        let got = run(&[&a, &b, &c], 0.0);
+        let (left, second, ch) = (panel(1, "ok"), panel(2, "ok"), panel(3, "mark-reused"));
+        let got = run(&[&left, &second, &ch], 0.0);
         let ats: Vec<&Value> = got
             .as_array()
             .unwrap()
             .iter()
-            .map(|v| &v["record"]["at"])
+            .map(|val| &val["record"]["at"])
             .collect();
         assert_eq!(ats, [&json!(2)]);
     }

@@ -2,16 +2,16 @@
 //! Usage: `cargo run --release -p ob-fs --example bench -- [updates] [appends] [reads]`
 
 use std::error::Error;
-use std::io::Write;
+use std::io::Write as _;
 use std::time::Instant;
 
 use ob_fs::{LockPolicy, MetaDir, ReadCache, SystemPace, append, update_json};
 use serde_json::{Value, json};
 
-fn arg(n: usize, default: u32) -> u32 {
+fn arg(index: usize, default: u32) -> u32 {
     std::env::args()
-        .nth(n)
-        .and_then(|a| a.parse().ok())
+        .nth(index)
+        .and_then(|value| value.parse().ok())
         .unwrap_or(default)
 }
 
@@ -28,8 +28,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     for _ in 0..updates {
         update_json(
             &meta.state_file(),
-            &meta.state_lock(),
-            LockPolicy::default(),
+            (&meta.state_lock(), LockPolicy::default()),
             &SystemPace,
             || json!({"version": 1, "workspaces": {}}),
             |_state: &mut Value| Ok::<(), std::convert::Infallible>(()),
@@ -39,8 +38,8 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let log = dir.path().join("bench.jsonl");
     let start = Instant::now();
-    for i in 0..appends {
-        append(&log, &[json!({"w": "rs", "i": i})])?;
+    for seq in 0..appends {
+        append(&log, &[json!({"w": "rs", "i": seq})])?;
     }
     let appends_ms = millis(start);
 

@@ -13,7 +13,7 @@ import { fit, textWidth } from "./term";
  */
 
 /** One ticket of the Tickets list, as a decorator sees it. Its row key is `key`, the item column's text. */
-export interface DecorTicket {
+interface DecorTicket {
   key: string;
   id: string;
   title: string;
@@ -33,10 +33,10 @@ export interface TicketsInput {
 }
 
 /** One review of a PR: who, what they said, when, and the commit they reviewed (`PrReview`). */
-export type DecorReview = PrReview;
+type DecorReview = PrReview;
 
 /** One PR of the Pull Requests tab, as a decorator sees it. Its row key is `url`. */
-export interface DecorPr {
+interface DecorPr {
   /** The table it is in: `mine` (my open PRs) or `reviews` (the reviews asked of me). */
   table: "mine" | "reviews";
   repo: string;

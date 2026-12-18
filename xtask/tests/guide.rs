@@ -48,14 +48,14 @@ fn newest_rlib(dirs: &[PathBuf], stem: &str) -> Result<PathBuf> {
         .filter_map(|dir| fs::read_dir(dir).ok())
         .flatten()
         .filter_map(core::result::Result::ok)
-        .filter(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
+        .filter(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
             name.starts_with(&prefix)
                 && Path::new(&name)
                     .extension()
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("rlib"))
         })
-        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
         .collect();
     found.sort();
     found
