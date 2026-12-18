@@ -1,6 +1,5 @@
-//! Per-delivery latency of the receiver over loopback, and the process's resident memory with it listening. The TypeScript twin is
-//! `tools/bench-webhook.ts`; both send the same signed requests, one connection each, and write a hint and the replay ring per
-//! delivery. Run: `cargo run --release -p obd --example webhook_bench`.
+//! Per-delivery latency of the receiver over loopback, and the process's resident memory with it listening. Each delivery is a signed
+//! request on its own connection, with a hint and the replay ring written. Run: `cargo run --release -p obd --example webhook_bench`.
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::sync::Arc;
