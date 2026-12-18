@@ -24,7 +24,9 @@ use ob_gh::GhOut;
 
 /// GitHub's limit on a comment body.
 const MAX_BODY: usize = 65_536;
-/// The largest ` + "`--body-file`" + ` read: four times a comment.
+/// The largest: four times a comment.
+/// What sits between the reply text and the audit marker in the posted body.
+const SEPARATOR: &str = "\n\n";
 const BODY_FILE_MAX: u64 = 262_144;
 const USAGE: &str = "usage: overbridge pr reply <thread-id> (--body <text> | --body-file <file|->)\n       overbridge pr resolve <thread-id>";
 
@@ -115,11 +117,8 @@ fn js_length(text: &str) -> usize {
 
 /// The trimmed reply text; the reason when a reply has none or too much.
 fn reply_text(op: Op, body: Option<&str>) -> Result<Option<String>, Refusal> {
-    let text = if op == Op::Reply {
-        body.map(|raw| js_trim(raw).to_owned())
-    } else {
-        None
-    };
+    let text =
+        (op == Op::Reply).then(|| body.map_or_else(String::new, |raw| js_trim(raw).to_owned()));
 
     match text {
         Some(text) if text.is_empty() => {
@@ -129,7 +128,7 @@ fn reply_text(op: Op, body: Option<&str>) -> Result<Option<String>, Refusal> {
             if js_length(&text)
                 > MAX_BODY
                     .saturating_sub(REPLY_MARKER.len())
-                    .saturating_sub(1) =>
+                    .saturating_sub(SEPARATOR.len()) =>
         {
             Err(Refusal(format!(
                 "the reply is longer than GitHub's {MAX_BODY} characters"
@@ -181,7 +180,7 @@ pub(crate) fn act(host: &dyn Host, req: &Request<'_>, record: Record<'_>) -> Res
                 "-f",
                 &format!("id={id}"),
                 "-f",
-                &format!("body={text}\n\n{REPLY_MARKER}"),
+                &format!("body={text}{SEPARATOR}{REPLY_MARKER}"),
             ])
         },
     );

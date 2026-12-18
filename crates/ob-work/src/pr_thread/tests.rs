@@ -11,7 +11,7 @@ use rstest::rstest;
 use serde_json::Value;
 
 use super::facts::{Held, Op};
-use super::{Host, Request, act, body_file_refusal, run};
+use super::{Host, Request, act, body_file_refusal, reply_text, run};
 use crate::pr_target::Refusal;
 use crate::{Exit, Io, NoServer};
 use ob_gh::GhOut;
@@ -153,6 +153,27 @@ fn every_case_does_what_typescript_did() {
 
         assert_eq!(replay(&world), want, "{name}");
     }
+}
+
+#[rstest]
+#[case(Op::Reply, None, Some("a reply needs text: --body or --body-file"))]
+#[case(
+    Op::Reply,
+    Some("  \n"),
+    Some("a reply needs text: --body or --body-file")
+)]
+#[case(Op::Resolve, None, None)]
+fn a_reply_without_text_is_refused_before_github_is_called(
+    #[case] op: Op,
+    #[case] body: Option<&str>,
+    #[case] refused: Option<&str>,
+) {
+    let outcome = reply_text(op, body);
+
+    assert_eq!(
+        outcome.err().map(|Refusal(why)| why),
+        refused.map(str::to_owned)
+    );
 }
 
 fn env_in(root: &std::path::Path, name: Option<&str>, cwd: &str) -> Env {
