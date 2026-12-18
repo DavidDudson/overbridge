@@ -154,7 +154,7 @@ impl Settings {
     }
 }
 
-/// `name` as a word of ASCII letters, digits, `_`, `.` and `-`.
+/// Whether `text` is a non-empty run of ASCII digits.
 fn is_digits(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
 }
@@ -464,6 +464,7 @@ impl<'run> Provider<'run> {
 
     /// A branch name for an item: the `project-management.branch` template, or the tracker's own.
     pub(crate) fn branch_name(&self, id: &str, title: &str) -> Result<String, Refusal> {
+        // built from parts: whole literals trip clippy's formatting-argument lint, and these are templates, not format strings
         let default = match self.settings.kind {
             Kind::Github => ["{number", "}-{slug}"].concat(),
             Kind::Jira => ["feat/{id", "}-{slug}"].concat(),

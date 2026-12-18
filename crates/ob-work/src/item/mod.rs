@@ -2,13 +2,11 @@
 //!
 //! The tracker is the repo's `project-management` block; `gh` or `jira` is asked through [`pm::Cli`]. Every failure is worded
 //! here as `overbridge: <message>` with exit 1. Flags follow Node's strict `parseArgs` over the options `item` declares, so
-//! a flag another `item` action takes is accepted and ignored here, as it is there.
+//! a flag that another `item` action takes (such as `--done`) is accepted and ignored.
 
 mod pm;
 #[cfg(test)]
 mod tests;
-
-use std::path::PathBuf;
 
 use ob_cli::{Env, Git};
 use serde_json::Value;
@@ -137,11 +135,12 @@ fn act(
     current_branch: &dyn Fn() -> String,
 ) -> Result<String, Refusal> {
     let id = parsed.positionals.first().map(String::as_str);
-    let need = || id.ok_or_else(|| format!("overbridge item {action}: an item id is required"));
+    let require_id =
+        || id.ok_or_else(|| format!("overbridge item {action}: an item id is required"));
 
     match action {
         "view" => {
-            let id = need()?;
+            let id = require_id()?;
             let title = provider
                 .title(id)?
                 .ok_or_else(|| format!("{id}: not found"))?;
@@ -163,7 +162,7 @@ fn act(
             })
         }
         "branch" => {
-            let id = need()?;
+            let id = require_id()?;
             let title = match &parsed.title {
                 Some(given) => given.clone(),
                 None => provider
@@ -196,22 +195,15 @@ pub(crate) fn run(
     let Some((action, rest)) = args.split_first() else {
         return refuse(io, "usage: overbridge item <action>");
     };
-    let dir = crate::git::run(&env.cwd, &["rev-parse", "--show-toplevel"])
-        .filter(|top| !top.is_empty())
-        .map_or_else(|| env.cwd.clone(), PathBuf::from);
+    let dir = git.toplevel(&env.cwd).unwrap_or_else(|| env.cwd.clone());
     let dir_text = dir.to_string_lossy().into_owned();
     let Some(config) = ob_cli::config_get::resolve(env, git, Some(&dir_text)) else {
         return refuse(io, &format!("cannot read the config of {dir_text}"));
     };
-    let Some(block) = config.get("projectManagement") else {
-        return refuse(
-            io,
-            &format!(
-                "{dir_text}: no project-management in overbridge.yml (see 'overbridge config show')"
-            ),
-        );
-    };
-    let Some(settings) = Settings::from_json(block) else {
+    let block = config.get("projectManagement");
+    let Some((block, settings)) =
+        block.and_then(|found| Some((found, Settings::from_json(found)?)))
+    else {
         return refuse(
             io,
             &format!(
