@@ -91,12 +91,14 @@ fn is_docs_path(path: &str) -> bool {
 fn ext_of(path: &str) -> String {
     let name = path
         .rfind('/')
-        .map_or(path, |index| path.get(index + 1..).unwrap_or(""))
+        .map_or(path, |index| {
+            path.get(index.saturating_add(1)..).unwrap_or("")
+        })
         .to_lowercase();
 
     name.rfind('.').map_or_else(
         || name.clone(),
-        |index| name.get(index + 1..).unwrap_or("").to_owned(),
+        |index| name.get(index.saturating_add(1)..).unwrap_or("").to_owned(),
     )
 }
 
@@ -130,7 +132,7 @@ fn comment_start(line: &str, family: Family) -> Option<usize> {
         while let Some(at) = line
             .get(from..)
             .and_then(|rest| rest.find(token))
-            .map(|index| index + from)
+            .map(|index| index.saturating_add(from))
         {
             let before = line.get(..at).unwrap_or("");
             let spaced = before.chars().next_back().is_some_and(js::is_ws);
@@ -139,10 +141,10 @@ fn comment_start(line: &str, family: Family) -> Option<usize> {
                 return Some(at);
             }
 
-            from = at + 1;
+            from = at.saturating_add(1);
 
             while !line.is_char_boundary(from) {
-                from += 1;
+                from = from.saturating_add(1);
             }
         }
     }
@@ -303,10 +305,10 @@ pub(crate) fn added_comments(path: &str, diff: &str) -> Added {
         } else if !is_skipped_diff_line(raw) {
             if let Some(text) = raw.strip_prefix('+') {
                 collect.add_line(text, line, family, &mut in_block);
-                line += 1;
+                line = line.saturating_add(1);
             } else {
                 collect.end_run();
-                line += u64::from(raw.starts_with(' '));
+                line = line.saturating_add(u64::from(raw.starts_with(' ')));
             }
         }
     }

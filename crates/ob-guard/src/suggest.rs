@@ -53,7 +53,7 @@ fn flag_values(args: &[String], flag: &Regex) -> Option<Vec<String>> {
 
             Some(group(&found, word, 1).map_or_else(
                 || {
-                    let rest = args.get(idx + 1..).unwrap_or_default();
+                    let rest = args.get(idx.saturating_add(1)..).unwrap_or_default();
                     let end = rest
                         .iter()
                         .position(|elem| elem.starts_with('-'))

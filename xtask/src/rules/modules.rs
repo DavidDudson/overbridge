@@ -47,7 +47,7 @@ fn use_targets(tree: &UseTree, out: &mut BTreeSet<String>) {
     match tree {
         UseTree::Path(path) if path.ident == "crate" => first(&path.tree, out),
         UseTree::Group(group) => group.items.iter().for_each(|sub| use_targets(sub, out)),
-        _ => {}
+        UseTree::Path(_) | UseTree::Name(_) | UseTree::Rename(_) | UseTree::Glob(_) => {}
     }
 }
 
@@ -120,7 +120,7 @@ impl<'a> Tarjan<'a> {
     fn visit(&mut self, node: &'a str) {
         self.index.insert(node, self.next);
         self.low.insert(node, self.next);
-        self.next += 1;
+        self.next = self.next.saturating_add(1);
         self.stack.push(node);
         for target in self.edges.get(node).into_iter().flatten() {
             if !self.index.contains_key(target.as_str()) {

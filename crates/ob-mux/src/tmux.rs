@@ -508,9 +508,9 @@ impl<Runner: Exec> Mux for Client<Runner> {
             return;
         };
 
-        let swaps: Vec<Vec<String>> = (index + 1..=start)
+        let swaps: Vec<Vec<String>> = (index.saturating_add(1)..=start)
             .rev()
-            .filter_map(|at| order.get(at - 1))
+            .filter_map(|at| order.get(at.saturating_sub(1)))
             .map(|before| strings(&["swap-window", "-d", "-s", &id, "-t", before]))
             .collect();
 
@@ -525,12 +525,12 @@ impl<Runner: Exec> Mux for Client<Runner> {
         };
 
         while at > index {
-            let Some(before) = live.get(at - 1).cloned() else {
+            let Some(before) = live.get(at.saturating_sub(1)).cloned() else {
                 return;
             };
             self.swap(&id, &before);
-            live.swap(at - 1, at);
-            at -= 1;
+            live.swap(at.saturating_sub(1), at);
+            at = at.saturating_sub(1);
         }
     }
 

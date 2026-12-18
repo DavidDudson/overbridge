@@ -85,17 +85,30 @@ fn bare(ty: &Type, found: &mut Vec<String>) {
                 bare_args(&seg.arguments, found);
             }
         }
-        Type::Reference(reference) => match &*reference.elem {
-            Type::Path(path) if path.path.is_ident("str") => found.push("&str".to_owned()),
-            Type::Path(path) if path.path.is_ident("Path") => found.push("&Path".to_owned()),
-            other => bare(other, found),
-        },
+        Type::Reference(reference) => {
+            let elem = &*reference.elem;
+            if matches!(elem, Type::Path(path) if path.path.is_ident("str")) {
+                found.push("&str".to_owned());
+            } else if matches!(elem, Type::Path(path) if path.path.is_ident("Path")) {
+                found.push("&Path".to_owned());
+            } else {
+                bare(elem, found);
+            }
+        }
         Type::Slice(slice) => bare(&slice.elem, found),
         Type::Array(array) => bare(&array.elem, found),
         Type::Paren(path) => bare(&path.elem, found),
         Type::Group(group) => bare(&group.elem, found),
         Type::Tuple(tuple) => tuple.elems.iter().for_each(|elem| bare(elem, found)),
-        _ => {}
+        Type::BareFn(_)
+        | Type::ImplTrait(_)
+        | Type::Infer(_)
+        | Type::Macro(_)
+        | Type::Never(_)
+        | Type::Ptr(_)
+        | Type::TraitObject(_)
+        | Type::Verbatim(_)
+        | _ => {}
     }
 }
 

@@ -699,7 +699,7 @@ const MAX_FAILED_BEATS: u32 = 3;
 
 /// Count one more failed beat, and say so when the run of them reaches the limit.
 fn note_failed_beat(failed: &AtomicU32) {
-    if failed.fetch_add(1, Ordering::AcqRel) + 1 == MAX_FAILED_BEATS {
+    if failed.fetch_add(1, Ordering::AcqRel).saturating_add(1) == MAX_FAILED_BEATS {
         tracing::warn!(
             "watch: {MAX_FAILED_BEATS} failed beats in a row; handing the watch back to the sidebars"
         );
@@ -817,7 +817,7 @@ mod tests {
         std::fs::write(dir.path().join("state.json"), state.to_string()).unwrap();
         let run = WatchRunner {
             meta: dir.path().to_path_buf(),
-            pid: std::process::id() + 1,
+            pid: std::process::id().saturating_add(1),
             shim: recording_shim(dir.path()),
         };
         (dir, run)

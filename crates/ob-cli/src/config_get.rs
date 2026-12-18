@@ -69,7 +69,7 @@ fn js_safe(value: &Value) -> bool {
         Value::Object(obj) => obj
             .iter()
             .all(|(kind, value)| !is_index(kind) && js_safe(value)),
-        _ => true,
+        Value::Null | Value::Bool(_) | Value::String(_) => true,
     }
 }
 

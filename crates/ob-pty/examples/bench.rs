@@ -12,7 +12,9 @@ use ob_pty::{Host, NativePty, Size, Spawn};
 
 /// Wait out `span` on the wall clock: a benchmark idles on purpose.
 fn idle(span: Duration) {
-    let end = Instant::now() + span;
+    let Some(end) = Instant::now().checked_add(span) else {
+        return;
+    };
     while let Some(left) = end.checked_duration_since(Instant::now()) {
         thread::park_timeout(left);
     }
@@ -68,12 +70,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     writeln!(
         out,
         "sessions={count} host_rss_kb_base={base} host_rss_kb={rss0} rss_kb_per_session={}",
-        rss0.saturating_sub(base) / count.max(1)
+        rss0.saturating_sub(base).checked_div(count).unwrap_or(0)
     )?;
     writeln!(
         out,
         "idle_cpu_ticks_per_10s={} (100 ticks = 1 cpu-second)",
-        cpu1 - cpu0
+        cpu1.saturating_sub(cpu0)
     )?;
 
     Ok(())

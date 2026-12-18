@@ -123,12 +123,12 @@ fn only_javascript_reads(text: &str) -> bool {
     let bytes = lower.as_bytes();
     let surrogate = lower.match_indices("\\ud").any(|(at, _)| {
         bytes
-            .get(at + 3)
+            .get(at.saturating_add(3))
             .is_some_and(|digit| matches!(digit, b'8'..=b'9' | b'a'..=b'f'))
     });
     let exponent = bytes.iter().enumerate().any(|(at, byte)| {
         let digits = bytes
-            .get(at + 1..)
+            .get(at.saturating_add(1)..)
             .unwrap_or_default()
             .iter()
             .skip_while(|sign| matches!(sign, b'+' | b'-'))
@@ -424,7 +424,8 @@ fn rank(rows: &[Row], class_of: &dyn Fn(&Row) -> Option<Class>) -> Vec<Ranked> {
 
     for result in &open {
         for second in &result.blocked_by {
-            *fan_out.entry(second.as_str()).or_default() += 1;
+            let slot = fan_out.entry(second.as_str()).or_default();
+            *slot = slot.saturating_add(1);
         }
     }
 
@@ -506,7 +507,7 @@ fn rank(rows: &[Row], class_of: &dyn Fn(&Row) -> Option<Class>) -> Vec<Ranked> {
         .into_iter()
         .enumerate()
         .map(|(idx, state)| Ranked {
-            rank: idx + 1,
+            rank: idx.saturating_add(1),
             ready: state.ready,
             row: state.row,
             key: state.key,

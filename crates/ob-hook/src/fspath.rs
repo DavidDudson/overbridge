@@ -100,7 +100,9 @@ pub(crate) fn basename(path: &str) -> String {
 
     trimmed
         .rfind('/')
-        .map_or(trimmed, |index| trimmed.get(index + 1..).unwrap_or(""))
+        .map_or(trimmed, |index| {
+            trimmed.get(index.saturating_add(1)..).unwrap_or("")
+        })
         .to_owned()
 }
 

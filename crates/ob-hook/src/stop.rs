@@ -205,7 +205,9 @@ pub(crate) fn read_tail(path: &Path, limit: u64) -> std::io::Result<String> {
 
     Ok(if from > 0 {
         text.find('\n').map_or(String::new(), |index| {
-            text.get(index + 1..).unwrap_or_default().to_owned()
+            text.get(index.saturating_add(1)..)
+                .unwrap_or_default()
+                .to_owned()
         })
     } else {
         text

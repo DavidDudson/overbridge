@@ -92,13 +92,15 @@ pub fn mentions_user(body: &str, login: &str) -> bool {
             .checked_sub(1)
             .and_then(|part| chars.get(part))
             .is_none_or(|byte| !(is_word(*byte) || matches!(byte, '/' | '.' | '@' | '-')));
-        let end = index + 1 + name.len();
-        let same = chars.get(index + 1..end).is_some_and(|window| {
-            window
-                .iter()
-                .zip(&name)
-                .all(|(first, second)| canon(*first) == canon(*second))
-        });
+        let end = index.saturating_add(1).saturating_add(name.len());
+        let same = chars
+            .get(index.saturating_add(1)..end)
+            .is_some_and(|window| {
+                window
+                    .iter()
+                    .zip(&name)
+                    .all(|(first, second)| canon(*first) == canon(*second))
+            });
         before_ok
             && same
             && chars

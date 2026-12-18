@@ -240,7 +240,7 @@ impl Exporter {
         let status = self.run_once(deps, mode, now);
 
         self.attempted.end = deps.now();
-        self.counters.runs += 1;
+        self.counters.runs = self.counters.runs.saturating_add(1);
         self.counters.last_at = now;
         self.counters.last_ms = self.attempted.end.saturating_sub(now);
         self.counters.last_mode = Some(mode);
@@ -341,7 +341,7 @@ mod tests {
     impl Run for Fake {
         fn run(&mut self, mode: Mode) -> Result<u64, pass::Failure> {
             self.ran.push((self.clock, mode));
-            self.clock += self.run_takes;
+            self.clock = self.clock.saturating_add(self.run_takes);
             if let Some(text) = self.during_run.take() {
                 self.status = Some(text);
             }

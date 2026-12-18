@@ -229,7 +229,9 @@ pub fn parse(args: &[String]) -> Parse {
     {
         return Parse::Refuse(text);
     }
-    let command = cut.and_then(|ch| args.get(ch + 1..)).unwrap_or_default();
+    let command = cut
+        .and_then(|ch| args.get(ch.saturating_add(1)..))
+        .unwrap_or_default();
 
     if flags.positionals.len() > 1 || cut.is_none() || command.is_empty() {
         return Parse::Refuse(USAGE.to_owned());
@@ -284,7 +286,9 @@ fn resolve(base: &Path, pred: &Path) -> PathBuf {
                 out.pop();
             }
             Component::CurDir => {}
-            other => out.push(other),
+            other @ (Component::Prefix(_) | Component::RootDir | Component::Normal(_)) => {
+                out.push(other);
+            }
         }
     }
 

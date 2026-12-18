@@ -172,7 +172,10 @@ pub fn render_items(
                         fields,
                     );
                     row.insert("source".into(), json!(read.source));
-                    row.insert("ageSec".into(), json!((read.age_ms + 500) / 1000));
+                    row.insert(
+                        "ageSec".into(),
+                        json!(read.age_ms.saturating_add(500) / 1000),
+                    );
                     Value::Object(row)
                 }
             })
@@ -261,7 +264,7 @@ fn list_lines(
         format!("no matches  ({age})")
     } else {
         let more = match total {
-            Some(text) if text > items.len() as u64 => {
+            Some(text) if text > u64::try_from(items.len()).unwrap_or(u64::MAX) => {
                 format!("; {text} match, showing {}", items.len())
             }
             _ => String::new(),

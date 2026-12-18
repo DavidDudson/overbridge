@@ -30,7 +30,12 @@ fn time<T>(mut func: impl FnMut() -> T) -> u128 {
 
 /// gix time over cli time, to two decimals, in integer math.
 fn ratio(gix_us: u128, cli_us: u128) -> String {
-    let hundredths = (gix_us * 200 + cli_us.max(1)) / (cli_us.max(1) * 2);
+    let base = cli_us.max(1);
+    let hundredths = gix_us
+        .saturating_mul(200)
+        .saturating_add(base)
+        .checked_div(base.saturating_mul(2))
+        .unwrap_or(0);
 
     format!("{}.{:02}", hundredths / 100, hundredths % 100)
 }

@@ -66,7 +66,7 @@ macro_rules! quantity {
             fn sub(self, rhs: Self) -> Self { Self(self.0.saturating_sub(rhs.0)) }
         }
         impl core::iter::Sum for $name {
-            fn sum<I: Iterator<Item = Self>>(iter: I) -> Self { iter.fold(Self::ZERO, |left, right| left + right) }
+            fn sum<I: Iterator<Item = Self>>(iter: I) -> Self { iter.fold(Self::ZERO, |left, right| Self(left.0.saturating_add(right.0))) }
         }
         impl core::fmt::Display for $name {
             fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {

@@ -56,7 +56,7 @@ impl Json {
                 .iter()
                 .find(|(kind, _)| kind == key)
                 .map(|(_, val)| val),
-            _ => None,
+            Self::Null | Self::Bool(_) | Self::Num(_) | Self::Str(_) | Self::Arr(_) => None,
         }
     }
 
@@ -65,7 +65,7 @@ impl Json {
     pub fn as_str(&self) -> Option<&str> {
         match self {
             Self::Str(string) => Some(string),
-            _ => None,
+            Self::Null | Self::Bool(_) | Self::Num(_) | Self::Arr(_) | Self::Obj(_) => None,
         }
     }
 
@@ -79,7 +79,7 @@ impl Json {
     pub fn keys(&self) -> impl Iterator<Item = &str> {
         let pairs: &[(String, Self)] = match self {
             Self::Obj(pairs) => pairs,
-            _ => &[],
+            Self::Null | Self::Bool(_) | Self::Num(_) | Self::Str(_) | Self::Arr(_) => &[],
         };
         pairs.iter().map(|(kind, _)| kind.as_str())
     }

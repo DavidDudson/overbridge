@@ -45,7 +45,7 @@ fn norm(value: Value) -> Res<Value> {
                 .map(|(key, value)| -> Res<(String, Value)> { Ok((key, norm(value)?)) })
                 .collect::<Res<Map<_, _>>>()?,
         ),
-        other => other,
+        other @ (Value::Null | Value::Bool(_) | Value::String(_)) => other,
     })
 }
 

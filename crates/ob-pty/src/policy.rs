@@ -33,7 +33,7 @@ pub fn restart_after(elapsed: Duration, streak: u32) -> RestartPlan {
             delay: Duration::ZERO,
         };
     }
-    let exp = (next - QUICK_EXITS_BEFORE_BACKOFF).min(16);
+    let exp = next.saturating_sub(QUICK_EXITS_BEFORE_BACKOFF).min(16);
     let delay = Duration::from_secs(1_u64 << exp).min(MAX_BACKOFF);
 
     RestartPlan {

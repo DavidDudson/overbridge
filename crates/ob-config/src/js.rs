@@ -101,7 +101,7 @@ pub(crate) fn normalize(value: Value) -> Value {
                 .map(|(name, val)| (name, normalize(val)))
                 .collect(),
         ),
-        other => other,
+        other @ (Value::Null | Value::Bool(_) | Value::String(_)) => other,
     }
 }
 
@@ -234,12 +234,20 @@ fn distance(left: &str, right: &str) -> usize {
     let mut row: Vec<usize> = (0..=right.len()).collect();
 
     for (idx, lch) in left.chars().enumerate() {
-        let mut next = vec![idx + 1];
+        let mut next = vec![idx.saturating_add(1)];
 
         for (jdx, rch) in right.iter().enumerate() {
-            let above = row.get(jdx + 1).copied().unwrap_or_default() + 1;
-            let before = next.last().copied().unwrap_or_default() + 1;
-            let diagonal = row.get(jdx).copied().unwrap_or_default() + usize::from(lch != *rch);
+            let above = row
+                .get(jdx.saturating_add(1))
+                .copied()
+                .unwrap_or_default()
+                .saturating_add(1);
+            let before = next.last().copied().unwrap_or_default().saturating_add(1);
+            let diagonal = row
+                .get(jdx)
+                .copied()
+                .unwrap_or_default()
+                .saturating_add(usize::from(lch != *rch));
 
             next.push(above.min(before).min(diagonal));
         }

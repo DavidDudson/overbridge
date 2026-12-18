@@ -152,7 +152,7 @@ static UNKNOWN: Lang = Lang {
 pub(crate) fn lang_of(path: &str) -> &'static Lang {
     let ext = path
         .rfind('.')
-        .map_or(path, |idx| path.get(idx + 1..).unwrap_or(""))
+        .map_or(path, |idx| path.get(idx.saturating_add(1)..).unwrap_or(""))
         .to_lowercase();
 
     match ext.as_str() {
@@ -299,7 +299,7 @@ pub(crate) fn tokens<State: AsRef<str>>(
                 return true;
             }
 
-            next_real(idx + 1).is_some_and(|next| !is_closer(next))
+            next_real(idx.saturating_add(1)).is_some_and(|next| !is_closer(next))
         })
         .map(|(_, ticket)| ticket.clone())
         .collect()
@@ -393,13 +393,13 @@ fn inside_import_braces(pred: &Patterns, before: &[String], lang: &Lang) -> bool
 
 /// The byte offset at which each line starts in the lines joined with newlines.
 fn line_starts(lines: &[String]) -> Vec<usize> {
-    let mut at = 0;
+    let mut at = 0_usize;
 
     lines
         .iter()
         .map(|left| {
             let start = at;
-            at += left.len() + 1;
+            at = at.saturating_add(left.len()).saturating_add(1);
 
             start
         })
@@ -418,14 +418,14 @@ pub(crate) fn import_lines(
         return found;
     };
     let starts = line_starts(lines);
-    let mut row = 0;
+    let mut row = 0_usize;
 
     for msg in imports.find_iter(&lines.join("\n")) {
         while starts
-            .get(row + 1)
+            .get(row.saturating_add(1))
             .is_some_and(|state| *state <= msg.start())
         {
-            row += 1;
+            row = row.saturating_add(1);
         }
         // the pattern may match a blank prefix; start at the first non-blank row of the match
         let rows: Vec<&str> = msg.as_str().split('\n').collect();
@@ -437,7 +437,7 @@ pub(crate) fn import_lines(
                     .enumerate()
                     .skip(first)
                     .filter(|(_, result)| !trim(result).is_empty())
-                    .map(|(num, _)| row + num),
+                    .map(|(num, _)| row.saturating_add(num)),
             );
         }
     }
@@ -462,16 +462,16 @@ pub(crate) fn import_rows(pred: &Patterns, lines: &[String], lang: &Lang) -> BTr
         return imported;
     };
     let starts = line_starts(lines);
-    let mut row = 0;
+    let mut row = 0_usize;
 
     for msg in imports.find_iter(&lines.join("\n")) {
         while starts
-            .get(row + 1)
+            .get(row.saturating_add(1))
             .is_some_and(|state| *state <= msg.start())
         {
-            row += 1;
+            row = row.saturating_add(1);
         }
-        imported.extend(row..row + msg.as_str().split('\n').count());
+        imported.extend(row..row.saturating_add(msg.as_str().split('\n').count()));
     }
 
     imported

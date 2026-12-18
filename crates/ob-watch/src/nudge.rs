@@ -74,7 +74,7 @@ pub fn record_sent(rec: Option<&NudgeRecord>, hash: &str, now_iso: &str) -> Nudg
         at: now_iso.to_owned(),
         count: rec
             .filter(|rec| rec.hash == hash)
-            .map_or(1, |rec| rec.count + 1),
+            .map_or(1, |rec| rec.count.saturating_add(1)),
         flagged: None,
         failed_at: None,
         prs: None,
@@ -162,11 +162,11 @@ pub fn nudge_message(layers: &[NudgeLayer], main: Option<&MainRole>) -> String {
                 .needs
                 .iter()
                 .enumerate()
-                .map(|(position, need)| format!("({}) {}", position + 1, need.text))
+                .map(|(position, need)| format!("({}) {}", position.saturating_add(1), need.text))
                 .collect::<Vec<_>>()
                 .join("; ");
             if stack {
-                format!("[{}] {}: {parts}", index + 1, layer.url)
+                format!("[{}] {}: {parts}", index.saturating_add(1), layer.url)
             } else {
                 parts
             }

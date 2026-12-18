@@ -47,17 +47,20 @@ fn cut(text: &str, keep: usize) -> String {
         return text.to_owned();
     }
     let mut kept = String::new();
-    let mut units = 0;
+    let mut units = 0_usize;
 
     for part in text.chars() {
-        units += part.len_utf16();
+        units = units.saturating_add(part.len_utf16());
         if units > keep {
             break;
         }
         kept.push(part);
     }
 
-    format!("{kept}… ({} more characters; --full)", total - keep)
+    format!(
+        "{kept}… ({} more characters; --full)",
+        total.saturating_sub(keep)
+    )
 }
 
 /// The last `count` lines of `text`.
@@ -148,7 +151,7 @@ fn view_of(bundle: &PrContext, options: &RenderOptions) -> View {
         base: bundle.base_ref.clone(),
         merge_state_status: bundle.merge_state_status.clone(),
         checks: bundle.checks.clone(),
-        age_seconds: (options.age_ms + 500) / 1000,
+        age_seconds: options.age_ms.saturating_add(500).div_euclid(1000),
         threads: bundle
             .threads
             .iter()
@@ -240,9 +243,9 @@ fn thread_lines(thread: &ContextThread, options: &RenderOptions) -> Vec<String> 
 /// How long ago the read was, in seconds under 90 s and minutes after.
 fn age_of(age_ms: u64) -> String {
     if age_ms < 90_000 {
-        format!("{}s", (age_ms + 500) / 1000)
+        format!("{}s", age_ms.saturating_add(500).div_euclid(1000))
     } else {
-        format!("{}m", (age_ms + 30_000) / 60_000)
+        format!("{}m", age_ms.saturating_add(30_000).div_euclid(60_000))
     }
 }
 

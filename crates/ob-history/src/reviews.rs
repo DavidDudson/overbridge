@@ -56,7 +56,7 @@ fn fold_agents(records: &[&Record], prices: Option<&Prices>) -> Vec<Agent> {
                     tokens: None,
                     cost: None,
                 });
-                rows.len() - 1
+                crate::num::last_index(&rows)
             });
             let Some(row) = rows.get_mut(slot) else {
                 continue;
@@ -82,7 +82,7 @@ fn fold_agents(records: &[&Record], prices: Option<&Prices>) -> Vec<Agent> {
                     tokens: None,
                     cost: None,
                 });
-                rows.len() - 1
+                crate::num::last_index(&rows)
             });
             if let (Some(begun), Some(row)) = (begun, rows.get_mut(slot)) {
                 row.start = Some(begun);
@@ -145,7 +145,7 @@ impl<'a> Context<'a> {
             .filter(|(time, _)| *time <= at && *time >= at - TRIGGER_LOOKBACK_MS)
             .map(|(time, label)| {
                 let name = match label.find(':') {
-                    Some(idx) if idx > 0 => label.get(idx + 1..).unwrap_or(label),
+                    Some(idx) if idx > 0 => label.get(idx.saturating_add(1)..).unwrap_or(label),
                     _ => label,
                 };
                 (*time, name)

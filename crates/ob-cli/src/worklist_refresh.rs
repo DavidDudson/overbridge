@@ -71,7 +71,7 @@ impl Source {
 /// `slugFromUrl`: `/github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/`.
 fn slug_from_url(url: &str) -> Option<String> {
     url.match_indices("github.com").find_map(|(at, host)| {
-        let rest = url.get(at + host.len()..)?;
+        let rest = url.get(at.saturating_add(host.len())..)?;
         let rest = rest.strip_prefix(':').or_else(|| rest.strip_prefix('/'))?;
         let (owner, name) = rest.split_once('/')?;
         let name = name.strip_suffix('/').unwrap_or(name);
@@ -292,7 +292,7 @@ fn has_float(value: &Value) -> bool {
         Value::Number(num) => !(num.is_i64() || num.is_u64()),
         Value::Array(arg) => arg.iter().any(has_float),
         Value::Object(opts) => opts.values().any(has_float),
-        _ => false,
+        Value::Null | Value::Bool(_) | Value::String(_) => false,
     }
 }
 

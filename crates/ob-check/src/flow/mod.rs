@@ -31,7 +31,7 @@ use ob_checkq::ticket::{Ticket, file_name};
 use ob_checkq::timeout::{self, limit_for};
 use ob_checkq::watch::{KILL_GRACE_ENV, kill_grace_ms, timeout_refusal};
 use ob_cli::Env;
-use ob_shellview::{invocations, runner_in, shell_quote};
+use ob_shellview::{runner_in, shell_quote};
 use serde_json::Value;
 use tokio::runtime::Builder;
 use tokio::signal::unix::{SignalKind, signal};
@@ -46,6 +46,7 @@ use crate::record::{self, ClaimContext, Class, Ended, Run, redact_command, works
 use session::queued;
 
 use crate::flow_git::{GitWorktree, resolve_ref, worktree_tree};
+use crate::flow_heavy::is_heavy;
 use crate::flow_view::outcome_lines;
 
 /// How a native check ended.
@@ -68,62 +69,6 @@ const HOLD_ENV: &str = "OVERBRIDGE_CHECK_HOLD";
 const GAVE_UP: i32 = 75;
 /// How often the wait looks for a stop signal while it sleeps.
 const SLICE_MS: u64 = 20;
-/// `DEFAULT_REQUIRE_CHECK_SCRIPTS`: package scripts that are heavy.
-const HEAVY_SCRIPTS: [&str; 10] = [
-    "build",
-    "test",
-    "lint",
-    "typecheck",
-    "e2e",
-    "compile",
-    "check",
-    "verify",
-    "ci",
-    "tsc",
-];
-/// `HEAVY_PROGRAMS` of `src/heavy.ts`.
-const HEAVY_PROGRAMS: &[&str] = &[
-    "ng",
-    "ngc",
-    "ng-packagr",
-    "nx",
-    "tsc",
-    "vue-tsc",
-    "karma",
-    "cypress",
-    "playwright",
-    "webpack",
-    "vite",
-    "esbuild",
-    "rollup",
-    "rspack",
-    "turbo",
-    "storybook",
-    "vitest",
-    "jest",
-    "bun test",
-];
-/// `nx` subcommands that only read the project graph or configuration.
-const LIGHT_NX: &[&str] = &[
-    "graph",
-    "show",
-    "list",
-    "report",
-    "reset",
-    "daemon",
-    "format:check",
-    "format:write",
-    "format",
-    "connect",
-    "login",
-    "logout",
-    "init",
-    "--version",
-    "-v",
-    "--help",
-    "-h",
-];
-
 fn set(vars: &dyn Fn(&str) -> Option<String>, key: &str) -> bool {
     vars(key).is_some_and(|val| !val.is_empty())
 }
@@ -145,32 +90,6 @@ fn stopped(log: &mut dyn FnMut(&str), stop: Stop) -> Exit {
 fn runner_refusal(command: &str) -> Option<String> {
     runner_in(command).map(|runner| {
         format!("`{runner}` downloads and runs unpinned code: use a tool that is already installed (a package bin by name, or the repo's dev shell). If none fits, stop and ask the user.")
-    })
-}
-
-/// `isLight` of `src/heavy.ts`.
-fn is_light(program: &str, args: &[String]) -> bool {
-    let first = args
-        .iter()
-        .find(|lhs| !lhs.starts_with('-') || *lhs == "--version" || *lhs == "--help");
-
-    if program == "nx" {
-        return first.is_some_and(|fmt| LIGHT_NX.contains(&fmt.as_str()));
-    }
-
-    args.iter().any(|lhs| lhs == "--version" || lhs == "--help")
-}
-
-/// `isHeavy` of `src/heavy.ts`: whether the command compiles or runs a whole toolchain.
-fn is_heavy(argv: &[String]) -> bool {
-    invocations(argv, 0).iter().any(|inv| {
-        if inv.is_package_script {
-            let script = inv.program.split(':').next().unwrap_or_default();
-
-            return HEAVY_SCRIPTS.contains(&script) && inv.program != "check";
-        }
-
-        HEAVY_PROGRAMS.contains(&inv.program.as_str()) && !is_light(&inv.program, &inv.args)
     })
 }
 
@@ -638,7 +557,7 @@ impl Clock for StopClock<'_> {
         while left > 0 && self.stop.signo.load(Ordering::SeqCst) == 0 {
             let slice = left.min(SLICE_MS);
             SystemClock.sleep_ms(slice);
-            left -= slice;
+            left = left.saturating_sub(slice);
         }
     }
 }
@@ -755,7 +674,7 @@ fn record_waits(waits: &queue::WaitsMs) -> record::WaitsMs {
 fn exit_code_of(status: ExitStatus) -> i32 {
     status
         .code()
-        .or_else(|| status.signal().map(|string| 128 + string))
+        .or_else(|| status.signal().map(|string| 128_i32.saturating_add(string)))
         .unwrap_or(1)
 }
 
@@ -1027,7 +946,7 @@ fn finish(
     }
 
     if view {
-        let elapsed_ms = system_clock_ms() - started;
+        let elapsed_ms = system_clock_ms().saturating_sub(started);
 
         for line in outcome_lines(parsed, &outcome.output, code, elapsed_ms, command) {
             log(&line);

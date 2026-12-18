@@ -732,7 +732,6 @@ fn env_pairs(pred: &mut Problems, env: &Obj, at: &str) -> Obj {
     for name in js_keys(env) {
         if let Some(fault) = env_name_fault(name) {
             pred.add(&format!("{at}.env.{name}"), &fault);
-
             continue;
         }
 
@@ -740,13 +739,12 @@ fn env_pairs(pred: &mut Problems, env: &Obj, at: &str) -> Obj {
             val @ (Value::String(_) | Value::Number(_) | Value::Bool(_)) => {
                 pairs.insert(name.clone(), to_js_string(val).into());
             }
-            _ => pred.add(
+            Value::Null | Value::Array(_) | Value::Object(_) => pred.add(
                 &format!("{at}.env.{name}"),
                 "expected a string, number or boolean",
             ),
         }
     }
-
     pairs
 }
 
@@ -1488,7 +1486,7 @@ fn parse_clock(text: &str) -> Option<i64> {
     }
 
     let (hours, minutes): (i64, i64) = (handle.parse().ok()?, msg.parse().ok()?);
-    let total = hours * 60 + minutes;
+    let total = hours.saturating_mul(60).saturating_add(minutes);
 
     (minutes < 60 && total <= 1440).then_some(total)
 }
@@ -1757,7 +1755,9 @@ fn layer_map(pred: &mut Problems, raw: &Obj, key: &str, expected: &str, lower: b
                 );
             }
             Value::Null => {}
-            _ => pred.add(&format!("{key}.{name}"), LAYER_NOT_A_MAPPING),
+            Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
+                pred.add(&format!("{key}.{name}"), LAYER_NOT_A_MAPPING);
+            }
         }
     }
 

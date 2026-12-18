@@ -103,9 +103,10 @@ fn analyze_files(pred: &Patterns, files: &[FileDiff], options: &FocusOptions) ->
                 } else {
                     &mut added_pool
                 };
-                *pool
+                let slot = pool
                     .entry(lexer::line_key(pred, &line.text, lang))
-                    .or_insert(0) += 1;
+                    .or_insert(0);
+                *slot = usize::saturating_add(*slot, 1);
             }
 
             plain(
@@ -213,7 +214,7 @@ impl<'a> Block<'a> {
             } else {
                 added_lines.push(line);
             }
-            idx += 1;
+            idx = idx.saturating_add(1);
         }
         let block = Self {
             removed: texts(&removed_lines),
@@ -245,7 +246,7 @@ fn analyze_hunk(scope: &Scope<'_>, hunk: &Hunk) -> AnalyzedHunk {
 
             while let Some(line) = lines.get(idx).filter(|line| line.kind == LineKind::Context) {
                 ctx.push(line.text.clone());
-                idx += 1;
+                idx = idx.saturating_add(1);
             }
             seen.extend(ctx.iter().cloned());
             parts.push(Part::Context(ctx));
@@ -415,7 +416,10 @@ fn trim_layout(change: &mut Change, removed: &[&DiffLine], added: &[&DiffLine], 
         .filter(|line| facts.new_changed.contains(&line.no))
         .copied()
         .collect();
-    let dropped = removed.len() - keep_removed.len() + (added.len() - keep_added.len());
+    let dropped = removed
+        .len()
+        .saturating_sub(keep_removed.len())
+        .saturating_add(added.len().saturating_sub(keep_added.len()));
 
     if dropped == 0 || (keep_removed.is_empty() && keep_added.is_empty()) {
         return;
@@ -615,7 +619,8 @@ impl<'a> RenameIndex<'a> {
 
         for candidate in candidates {
             for tok in &candidate.ticket.removed {
-                *index.uses.entry(tok.text.as_str()).or_insert(0) += 1;
+                let uses = index.uses.entry(tok.text.as_str()).or_insert(0);
+                *uses = usize::saturating_add(*uses, 1);
             }
 
             for (from, to) in &candidate.pairs {

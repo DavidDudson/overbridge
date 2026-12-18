@@ -89,8 +89,8 @@ pub fn terminate(rt: &Handle, pids: &[u32], grace: Duration) {
     for pid in pids {
         signal(*pid, Signal::TERM);
     }
-    let end = std::time::Instant::now() + grace;
-    while std::time::Instant::now() < end && pids.iter().any(|item| pid_alive(*item)) {
+    let start = std::time::Instant::now();
+    while start.elapsed() < grace && pids.iter().any(|item| pid_alive(*item)) {
         rt.block_on(tokio::time::sleep(Duration::from_millis(100)));
     }
     for pid in pids.iter().filter(|item| pid_alive(**item)) {

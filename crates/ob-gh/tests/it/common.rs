@@ -110,7 +110,7 @@ pub(crate) fn issue_node(number: u64, state: &str) -> Value {
         "__typename": "Issue", "number": number, "title": format!("issue {number}"), "state": state,
         "url": format!("https://x/{number}"), "labels": { "nodes": [{ "name": "bug" }] },
         "closedAt": if state == "CLOSED" { json!("2026-01-02T03:04:05Z") } else { Value::Null },
-        "closedByPullRequestsReferences": { "nodes": [{ "number": 900 + number, "state": "MERGED" }] }
+        "closedByPullRequestsReferences": { "nodes": [{ "number": 900_u64.saturating_add(number), "state": "MERGED" }] }
     })
 }
 

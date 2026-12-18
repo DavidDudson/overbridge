@@ -20,7 +20,7 @@ fn bump_hammer(state: &mut Value) {
     let hammer = root.entry("hammer").or_insert_with(|| json!({}));
     let seen = hammer.get("rs").and_then(Value::as_u64).unwrap_or(0);
     if let Some(counts) = hammer.as_object_mut() {
-        counts.insert("rs".to_owned(), json!(seen + 1));
+        counts.insert("rs".to_owned(), json!(seen.saturating_add(1)));
     }
 }
 
@@ -83,7 +83,11 @@ fn ten_thousand_writes_each_from_typescript_and_rust_lose_and_tear_nothing() -> 
 
     let log = meta.as_ref().join("hammer.jsonl");
     let raw = std::fs::read_to_string(&log)?;
-    assert_eq!(raw.lines().count(), 2 * WRITES as usize, "lines in the log");
+    assert_eq!(
+        raw.lines().count(),
+        2 * usize::try_from(WRITES)?,
+        "lines in the log"
+    );
     let mut seen: Vec<(String, u64)> = read::<Value>(&log)?
         .map(|value| {
             (
@@ -92,7 +96,7 @@ fn ten_thousand_writes_each_from_typescript_and_rust_lose_and_tear_nothing() -> 
             )
         })
         .collect();
-    assert_eq!(seen.len(), 2 * WRITES as usize, "lines that parse");
+    assert_eq!(seen.len(), 2 * usize::try_from(WRITES)?, "lines that parse");
     seen.sort_unstable();
     let want: Vec<(String, u64)> = ["rs", "ts"]
         .iter()

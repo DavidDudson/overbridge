@@ -214,7 +214,7 @@ fn escaped_lints(arg: &Attribute) -> Vec<String> {
             Meta::List(left) if left.path.is_ident("allow") || left.path.is_ident("expect") => {
                 lint_names(left)
             }
-            _ => None,
+            Meta::Path(_) | Meta::List(_) | Meta::NameValue(_) => None,
         })
         .flatten()
         .collect()
@@ -290,7 +290,20 @@ fn untyped_error(ty: &Type) -> Option<&'static str> {
         Type::Reference(result) => {
             matches!(&*result.elem, Type::Path(pred) if pred.path.is_ident("str")).then_some("&str")
         }
-        _ => None,
+        Type::Array(_)
+        | Type::BareFn(_)
+        | Type::Group(_)
+        | Type::ImplTrait(_)
+        | Type::Infer(_)
+        | Type::Macro(_)
+        | Type::Never(_)
+        | Type::Paren(_)
+        | Type::Ptr(_)
+        | Type::Slice(_)
+        | Type::TraitObject(_)
+        | Type::Tuple(_)
+        | Type::Verbatim(_)
+        | _ => None,
     }
 }
 
@@ -313,7 +326,12 @@ fn stringly_in(sig: &Signature) -> Option<&'static str> {
         };
         let mut types = args.args.iter().filter_map(|group| match group {
             GenericArgument::Type(ticket) => Some(ticket),
-            _ => None,
+            GenericArgument::Lifetime(_)
+            | GenericArgument::Const(_)
+            | GenericArgument::AssocType(_)
+            | GenericArgument::AssocConst(_)
+            | GenericArgument::Constraint(_)
+            | _ => None,
         });
         let (Some(_), Some(err)) = (types.next(), types.next()) else {
             return None;
@@ -363,7 +381,12 @@ fn stringly_error(file: &source::File) -> Vec<Violation> {
             }
             let methods = idx.items.iter().filter_map(|item| match item {
                 ImplItem::Fn(msg) if !is_test_item(&msg.attrs) => Some(msg),
-                _ => None,
+                ImplItem::Const(_)
+                | ImplItem::Fn(_)
+                | ImplItem::Type(_)
+                | ImplItem::Macro(_)
+                | ImplItem::Verbatim(_)
+                | _ => None,
             });
             for msg in methods {
                 self.check(&msg.sig);
@@ -372,7 +395,11 @@ fn stringly_error(file: &source::File) -> Vec<Violation> {
         fn visit_item_trait(&mut self, ticket: &'ast ItemTrait) {
             let methods = ticket.items.iter().filter_map(|item| match item {
                 TraitItem::Fn(msg) => Some(msg),
-                _ => None,
+                TraitItem::Const(_)
+                | TraitItem::Type(_)
+                | TraitItem::Macro(_)
+                | TraitItem::Verbatim(_)
+                | _ => None,
             });
             for msg in methods {
                 self.check(&msg.sig);

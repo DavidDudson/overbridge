@@ -70,7 +70,7 @@ struct Splitter {
 impl Splitter {
     /// Skip to the next character and add it to the word as is.
     fn push_escaped(&mut self) {
-        self.index += 1;
+        self.index = self.index.saturating_add(1);
         self.parts.word.extend(self.chars.get(self.index));
     }
 
@@ -112,7 +112,9 @@ impl Splitter {
         }
 
         parts.end_word();
-        self.index += safe.chars().count().saturating_sub(1);
+        self.index = self
+            .index
+            .saturating_add(safe.chars().count().saturating_sub(1));
 
         Ok(())
     }
@@ -134,7 +136,7 @@ impl Splitter {
                 self.parts.end_segment();
 
                 if (ch == '|' || ch == '&') && next == Some(ch) {
-                    self.index += 1;
+                    self.index = self.index.saturating_add(1);
                 }
             }
             _ if is_ws(ch) => self.parts.end_word(),
@@ -148,7 +150,7 @@ impl Splitter {
     }
 
     fn step(&mut self, ch: char) -> Result<(), Refused> {
-        let next = self.chars.get(self.index + 1).copied();
+        let next = self.chars.get(self.index.saturating_add(1)).copied();
 
         if self.quote == Some('\'') {
             if ch == '\'' {
@@ -188,7 +190,7 @@ pub fn split_command(cmd: &str) -> Result<Vec<Vec<String>>, Refused> {
 
     while let Some(&ch) = state.chars.get(state.index) {
         state.step(ch)?;
-        state.index += 1;
+        state.index = state.index.saturating_add(1);
     }
 
     if state.quote.is_some() {

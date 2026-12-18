@@ -18,13 +18,13 @@ pub fn count(file: &source::File) -> usize {
     impl<'ast> Visit<'ast> for Counter {
         fn visit_attribute(&mut self, attribute: &'ast Attribute) {
             if attribute.path().is_ident("expect") {
-                self.0 += 1;
+                self.0 = self.0.saturating_add(1);
             }
         }
     }
     let mut counter = Counter(0);
     counter.visit_file(file.ast());
-    counter.0 + file.allow_count()
+    counter.0.saturating_add(file.allow_count())
 }
 
 /// Compares a crate's total against its budget; `manifest` is where the finding is reported.

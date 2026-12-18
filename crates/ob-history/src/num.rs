@@ -91,16 +91,25 @@ pub fn to_fixed(elem: f64, digits: usize) -> String {
     match (tie, whole.parse::<u128>(), kept.parse::<u128>()) {
         (true, Ok(int), Ok(tail)) => {
             let scale = 10_u128.pow(u32::try_from(digits).unwrap_or(0));
-            let scaled = int * scale + tail + 1;
+            let scaled = int
+                .saturating_mul(scale)
+                .saturating_add(tail)
+                .saturating_add(1);
             format!(
                 "{}.{:0>width$}",
-                scaled / scale,
-                scaled % scale,
+                scaled.checked_div(scale).unwrap_or_default(),
+                scaled.checked_rem(scale).unwrap_or_default(),
                 width = digits
             )
         }
         _ => format!("{elem:.digits$}"),
     }
+}
+
+/// The index of the last item of `items`, or 0 when there is none.
+#[must_use]
+pub(crate) const fn last_index<Item>(items: &[Item]) -> usize {
+    items.len().saturating_sub(1)
 }
 
 /// `x.toFixed(1)` for a non-negative `x`.

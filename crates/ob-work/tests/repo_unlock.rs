@@ -20,7 +20,11 @@ fn lock_path(world: &World) -> PathBuf {
 fn lock_aged(world: &World, seconds: u64) -> Res<()> {
     let file = std::fs::File::create(lock_path(world))?;
 
-    file.set_modified(SystemTime::now() - Duration::from_secs(seconds))?;
+    file.set_modified(
+        SystemTime::now()
+            .checked_sub(Duration::from_secs(seconds))
+            .ok_or("a time before the epoch")?,
+    )?;
 
     Ok(())
 }

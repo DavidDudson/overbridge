@@ -155,7 +155,7 @@ fn method_refused(text: &str) -> bool {
         .any(|line| {
             ["merge commit", "squash", "rebase"]
                 .iter()
-                .filter_map(|word| line.find(word).map(|at| at + word.len()))
+                .filter_map(|word| line.find(word).map(|at| at.saturating_add(word.len())))
                 .min()
                 .and_then(|end| line.get(end..))
                 .is_some_and(|rest| rest.contains("disabled"))

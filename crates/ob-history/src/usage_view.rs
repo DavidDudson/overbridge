@@ -104,10 +104,12 @@ fn downsample(values: &[Option<f64>], cells: usize) -> Vec<Option<f64>> {
     }
     (0..cells)
         .map(|index| {
-            let (lo, hi) = (
-                index * values.len() / cells,
-                (index + 1) * values.len() / cells,
-            );
+            let edge = |at: usize| {
+                at.saturating_mul(values.len())
+                    .checked_div(cells)
+                    .unwrap_or(0)
+            };
+            let (lo, hi) = (edge(index), edge(index.saturating_add(1)));
             let group: Vec<f64> = values
                 .get(lo..hi)
                 .unwrap_or_default()

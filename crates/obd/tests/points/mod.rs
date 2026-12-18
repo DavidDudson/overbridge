@@ -70,12 +70,12 @@ fn text_of(value: &Value) -> Result<&str, Failure> {
 
 /// The end of the brace opened just before `from`.
 fn close_of(text: &str, from: usize) -> usize {
-    let mut depth = 1;
+    let mut depth = 1_usize;
     for (index, right) in text.bytes().enumerate().skip(from) {
         match right {
-            b'{' => depth += 1,
+            b'{' => depth = depth.saturating_add(1),
             b'}' => {
-                depth -= 1;
+                depth = depth.saturating_sub(1);
                 if depth == 0 {
                     return index;
                 }
@@ -89,7 +89,10 @@ fn close_of(text: &str, from: usize) -> usize {
 /// GitHub's documented node limit: a query costs the requests its connections need (each parent node asks one per connection),
 /// over 100, at least 1. `ids` is how many ids a `nodes(ids:)` read passes. The twin of `queryCost` in `tools/bench-prlist-points.ts`.
 pub(crate) fn query_cost(query: &str, ids: u64) -> Result<u64, Failure> {
-    Ok(((1 + requests_of(query, ids)? + 50) / 100).max(1))
+    Ok(requests_of(query, ids)?
+        .saturating_add(51)
+        .div_euclid(100)
+        .max(1))
 }
 
 /// The patterns the query walk reads with.
@@ -136,15 +139,16 @@ pub(crate) fn requests_of(query: &str, ids: u64) -> Result<u64, Failure> {
                 .get(last..whole.start())
                 .ok_or("a fragment starts off a character boundary")?,
         );
-        last = end + 1;
+        last = end.saturating_add(1);
     }
     operation.push_str(query.get(last..).unwrap_or_default());
     let close = operation.find(')').unwrap_or(0);
-    let start = close
-        + operation
+    let start = close.saturating_add(
+        operation
             .get(close..)
             .and_then(|rest| rest.find('{'))
-            .unwrap_or(0);
+            .unwrap_or(0),
+    );
     let walker = Walker {
         patterns: &patterns,
         ids,
@@ -183,7 +187,7 @@ impl Walker<'_> {
         let body = trimmed
             .strip_prefix('{')
             .map_or(trimmed, |time| time.strip_suffix('}').unwrap_or(time));
-        let mut total = 0;
+        let mut total = 0_u64;
         let mut index = 0;
         while index < body.len() {
             let rest = body
@@ -193,14 +197,14 @@ impl Walker<'_> {
                 break;
             };
             if item.is_ascii_whitespace() || item == b'}' {
-                index += 1;
+                index = index.saturating_add(1);
                 continue;
             }
             let Some(entry) = patterns.head.captures(rest) else {
-                index += 1;
+                index = index.saturating_add(1);
                 continue;
             };
-            index += entry.get(0).ok_or("a head match has no text")?.end();
+            index = index.saturating_add(entry.get(0).ok_or("a head match has no text")?.end());
             let name = entry.get(1).ok_or("a head has no name")?.as_str();
             let args = entry.get(2).map_or("", |left| left.as_str());
             let mut inner = "";
@@ -209,10 +213,10 @@ impl Walker<'_> {
                 inner = body
                     .get(index..end)
                     .ok_or("a block is off a character boundary")?;
-                index = (end + 1).min(body.len());
+                index = end.saturating_add(1).min(body.len());
             }
             if name.starts_with("...") && !patterns.on.is_match(name) {
-                total += self.spread(name, mult)?;
+                total = total.saturating_add(self.spread(name, mult)?);
                 continue;
             }
             let count = match patterns.count.captures(args) {
@@ -226,9 +230,10 @@ impl Walker<'_> {
                 None => None,
             };
             if count.is_some() || patterns.by_ids.is_match(args) {
-                total += mult + self.walk(inner, mult * count.unwrap_or(self.ids))?;
+                let inner_mult = mult.saturating_mul(count.unwrap_or(self.ids));
+                total = total.saturating_add(mult.saturating_add(self.walk(inner, inner_mult)?));
             } else if !inner.is_empty() {
-                total += self.walk(inner, mult)?;
+                total = total.saturating_add(self.walk(inner, mult)?);
             }
         }
         Ok(total)
@@ -289,10 +294,10 @@ impl World {
         let mut text = self.lock()?;
         let events = list(at(&self.script, "/events"))?;
         while let Some(event) = events.get(text.next) {
-            if self.start()? + num(at(event, "/at"))? > now {
+            if self.start()?.saturating_add(num(at(event, "/at"))?) > now {
                 break;
             }
-            text.next += 1;
+            text.next = text.next.saturating_add(1);
             self.apply(&mut text, event)?;
         }
         drop(text);
@@ -300,7 +305,7 @@ impl World {
     }
 
     fn apply(&self, text: &mut State, event: &Value) -> Result<(), Failure> {
-        let when = self.start()? + num(at(event, "/at"))?;
+        let when = self.start()?.saturating_add(num(at(event, "/at"))?);
         if let Some(raw) = at(event, "/pr").as_u64() {
             let item = usize::try_from(raw)?;
             self.apply_pr(text, event, item, when)?;
@@ -310,11 +315,11 @@ impl World {
             text.feed.push((
                 text_of(at(event, "/burstAt"))?.to_owned(),
                 "x/y".into(),
-                100 + index,
+                100_u64.saturating_add(index),
             ));
         }
         if at(event, "/notify").as_bool() == Some(true) || burst > 0 {
-            text.version += 1;
+            text.version = text.version.saturating_add(1);
         }
         Ok(())
     }
@@ -361,16 +366,22 @@ impl World {
 
     fn charge(&self, text: &mut State, label: &str, points: u64) -> Result<(), Failure> {
         let hours = u64::try_from(text.outcome.per_hour.len())?;
-        let elapsed = self.now.load(Ordering::SeqCst) - self.start()?;
-        let hour = usize::try_from((elapsed / 3_600_000).min(hours - 1))?;
-        text.outcome.points += points;
-        *text
+        let elapsed = self
+            .now
+            .load(Ordering::SeqCst)
+            .saturating_sub(self.start()?);
+        let hour = usize::try_from((elapsed / 3_600_000).min(hours.saturating_sub(1)))?;
+        text.outcome.points = text.outcome.points.saturating_add(points);
+        let slot = text
             .outcome
             .per_hour
             .get_mut(hour)
-            .ok_or("an hour is out of the day")? += points;
-        *text.outcome.calls.entry(label.to_owned()).or_default() += 1;
-        *text.outcome.cost.entry(label.to_owned()).or_default() += points;
+            .ok_or("an hour is out of the day")?;
+        *slot = slot.saturating_add(points);
+        let calls = text.outcome.calls.entry(label.to_owned()).or_default();
+        *calls = calls.saturating_add(1);
+        let cost = text.outcome.cost.entry(label.to_owned()).or_default();
+        *cost = cost.saturating_add(points);
         Ok(())
     }
 
@@ -540,13 +551,13 @@ pub(crate) async fn replay() -> Result<Outcome, Failure> {
         num(at(&script, "/durationMs"))?,
         num(at(&script, "/tickMs"))?,
     );
-    let mut time = 0;
+    let mut time = 0_u64;
     while time < duration {
-        world.advance(start + time)?;
+        world.advance(start.saturating_add(time))?;
         for kind in [PrListKind::Prs, PrListKind::Reviews] {
             let _served = service.refresh(kind, false).await;
         }
-        time += tick;
+        time = time.saturating_add(tick);
     }
     let outcome = world.lock()?.outcome.clone();
     drop(root);

@@ -172,7 +172,7 @@ fn word_of(val: Option<&Json>, keep: bool) -> Option<String> {
             String::from(js::trim(string))
         }),
         Json::Num(count) if count.is_finite() => Some(js::number_to_string(*count)),
-        _ => None,
+        Json::Num(_) | Json::Null | Json::Bool(_) | Json::Arr(_) | Json::Obj(_) => None,
     }
 }
 
@@ -181,7 +181,7 @@ fn words_of(val: &Json) -> Option<Vec<String>> {
     let single = std::slice::from_ref(val);
     let items = match val {
         Json::Arr(items) => items.as_slice(),
-        _ => single,
+        Json::Null | Json::Bool(_) | Json::Num(_) | Json::Str(_) | Json::Obj(_) => single,
     };
     let mut out = Vec::new();
 

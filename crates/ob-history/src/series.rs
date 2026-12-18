@@ -177,7 +177,9 @@ fn weigh<Item: Timed>(
         let Some(val) = value(row) else {
             continue;
         };
-        let next = rows.get(index + 1).map_or(to, |count| count.at());
+        let next = rows
+            .get(index.saturating_add(1))
+            .map_or(to, |count| count.at());
         out.push(Weighted {
             value: val,
             weight: (next - row.at()).min(max_gap_ms).max(0.0),
@@ -283,7 +285,7 @@ fn bucket_series<Item: Timed>(
         if row.at() < from || row.at() > to {
             continue;
         }
-        let slot = to_usize(((row.at() - from) / size).floor()).min(buckets - 1);
+        let slot = to_usize(((row.at() - from) / size).floor()).min(buckets.saturating_sub(1));
         if let Some(string) = sums.get_mut(slot) {
             string.0 += val;
             string.1 += 1.0;

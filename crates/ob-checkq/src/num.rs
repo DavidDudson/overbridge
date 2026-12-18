@@ -26,19 +26,21 @@ pub(crate) fn whole_u64(value: f64) -> u64 {
     let mantissa = (bits & ((1 << MANTISSA_BITS) - 1)) | (1 << MANTISSA_BITS);
 
     if power >= MANTISSA_BITS {
+        let shift = power.saturating_sub(MANTISSA_BITS);
+
         mantissa
-            .checked_shl(power - MANTISSA_BITS)
-            .filter(|shifted| shifted >> (power - MANTISSA_BITS) == mantissa)
+            .checked_shl(shift)
+            .filter(|shifted| shifted >> shift == mantissa)
             .unwrap_or(u64::MAX)
     } else {
-        mantissa >> (MANTISSA_BITS - power)
+        mantissa >> MANTISSA_BITS.saturating_sub(power)
     }
 }
 
 /// `value` truncated toward zero, saturating at the ends of `i64`.
 pub(crate) fn whole_i64(value: f64) -> i64 {
     if value < 0.0 {
-        i64::try_from(whole_u64(-value)).map_or(i64::MIN, |magnitude| -magnitude)
+        i64::try_from(whole_u64(-value)).map_or(i64::MIN, i64::saturating_neg)
     } else {
         i64::try_from(whole_u64(value)).unwrap_or(i64::MAX)
     }

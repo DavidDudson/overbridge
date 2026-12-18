@@ -149,7 +149,9 @@ pub fn workspace_repos(ws_dir: &Path) -> Vec<String> {
 
 /// Each repo's worktree tree as it is now, for the repos named; repos where git fails are left out.
 fn trees_now(ws_dir: &Path, repos: &[String], options: &Options) -> Trees {
-    let deadline = Instant::now() + options.budget;
+    let deadline = Instant::now()
+        .checked_add(options.budget)
+        .unwrap_or_else(Instant::now);
     let mut found = Trees::new();
 
     for repo in repos {

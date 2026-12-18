@@ -213,17 +213,17 @@ pub fn pick(item: &GhItem, fields: &[String]) -> Map<String, Value> {
 /// `2m`, `3h`, `4d`: an age for a line.
 #[must_use]
 pub fn age_text(ms: u64) -> String {
-    let secs = (ms + 500) / 1000;
+    let secs = ms.saturating_add(500) / 1000;
     if secs < 90 {
         return format!("{secs}s");
     }
     if secs < 5400 {
-        return format!("{}m", (secs + 30) / 60);
+        return format!("{}m", secs.saturating_add(30) / 60);
     }
     if secs < 172_800 {
-        format!("{}h", (secs + 1800) / 3600)
+        format!("{}h", secs.saturating_add(1800) / 3600)
     } else {
-        format!("{}d", (secs + 43_200) / 86_400)
+        format!("{}d", secs.saturating_add(43_200) / 86_400)
     }
 }
 

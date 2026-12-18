@@ -160,10 +160,10 @@ fn read_record(env: &Env, name: &str) -> Result<Option<Ran>, ()> {
     ) else {
         return Ok(None);
     };
-    let mut count = 0;
+    let mut count = 0_usize;
 
     for row in rows.values() {
-        count += usize::from(row_valid(row).ok_or(())?);
+        count = count.saturating_add(usize::from(row_valid(row).ok_or(())?));
     }
     let error = match raw.get("error").and_then(Value::as_str) {
         None => None,

@@ -388,9 +388,9 @@ fn signature(urls: &[String], rows: &[Row]) -> String {
 /// Whether a scan at `at` is within `MAX_AGE_MS` of `now`; a stamp further ahead than that is not trusted.
 const fn is_young(at: u64, now: u64) -> bool {
     if at <= now {
-        now - at < MAX_AGE_MS
+        now.saturating_sub(at) < MAX_AGE_MS
     } else {
-        at - now <= MAX_AGE_MS
+        at.saturating_sub(now) <= MAX_AGE_MS
     }
 }
 

@@ -55,7 +55,7 @@ impl State {
         match self {
             Self::Busy => Some(10 * 60_000),
             Self::End => None,
-            _ => Some(24 * 3_600_000),
+            Self::Empty | Self::Idle | Self::Done | Self::Waiting => Some(24 * 3_600_000),
         }
     }
 }

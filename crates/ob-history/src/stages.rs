@@ -297,7 +297,7 @@ impl<'a> Folder<'a> {
         let Some((began, tool)) = self.open.remove(id) else {
             return;
         };
-        self.cur.calls += 1;
+        self.cur.calls = self.cur.calls.saturating_add(1);
         if QUESTION_TOOLS.contains(&tool) {
             self.cur.question_ms += (ch.at - began).max(0.0);
             self.notified_at = None;
@@ -421,7 +421,7 @@ fn stage_spans<'a>(sorted: &[&'a Record], now: f64) -> Vec<Span<'a>> {
             previous = Some(text.stage.as_str());
         }
     }
-    let mut spans = Vec::with_capacity(marks.len() + 1);
+    let mut spans = Vec::with_capacity(marks.len().saturating_add(1));
     if let Some(first) = first_at
         && marks.first().is_none_or(|meta| first < meta.1)
     {
@@ -437,12 +437,12 @@ fn stage_spans<'a>(sorted: &[&'a Record], now: f64) -> Vec<Span<'a>> {
     let mut entries: HashMap<&str, usize> = HashMap::new();
     for (idx, &(stage, at, from, cell)) in marks.iter().enumerate() {
         let entry = entries.entry(stage).or_insert(0);
-        *entry += 1;
+        *entry = entry.saturating_add(1);
         let end = if stage == MERGED {
             at
         } else {
             marks
-                .get(idx + 1)
+                .get(idx.saturating_add(1))
                 .map_or_else(|| now.max(at), |meta| meta.1)
         };
         spans.push(Span {
@@ -648,12 +648,12 @@ fn stage_tally(stage: &str, per_span: &[SpanStats<'_>]) -> StageTally {
         reentries: 0.0,
         stats: Stats::default(),
     };
-    let mut entries = 0;
-    let mut reentries = 0;
+    let mut entries = 0_usize;
+    let mut reentries = 0_usize;
     for text in per_span.iter().filter(|text| text.stage == stage) {
         if text.entered {
-            entries += 1;
-            reentries += usize::from(text.entry > 1);
+            entries = entries.saturating_add(1);
+            reentries = reentries.saturating_add(usize::from(text.entry > 1));
         }
         tally.stats.add(&text.stats);
     }

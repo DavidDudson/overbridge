@@ -82,7 +82,7 @@ static HAS_WS: LazyLock<Regex> = LazyLock::new(|| re(r"\s", ""));
 
 fn basename(word: &str) -> &str {
     word.rfind('/')
-        .map_or(word, |index| js::from(word, index + 1))
+        .map_or(word, |index| js::from(word, index.saturating_add(1)))
 }
 
 /// `w.replace(/^['"]|['"]$/g, "")`: one leading and one trailing quote.
@@ -126,7 +126,7 @@ fn inside_quote(prefix: &str) -> bool {
         .into_iter()
         .flatten()
         .max();
-    let tail = sub_at.map_or(prefix, |index| js::from(prefix, index + 1));
+    let tail = sub_at.map_or(prefix, |index| js::from(prefix, index.saturating_add(1)));
     let bare = replace_with(&ESCAPE_DOT, tail, true, |_| String::new());
 
     bare.matches('\'').count() % 2 == 1 || bare.matches('"').count() % 2 == 1
@@ -161,12 +161,12 @@ pub fn strip_heredocs(cmd: &str) -> String {
     while let Some(&line) = lines.get(index) {
         out.push(line);
 
-        let mut next = index + 1;
+        let mut next = index.saturating_add(1);
         let mut stop = false;
 
         for op in HEREDOC_OP.find_iter(line) {
             let before = sub(line, 0, op.start());
-            let earlier = out.get(..out.len() - 1).unwrap_or_default();
+            let earlier = out.get(..out.len().saturating_sub(1)).unwrap_or_default();
             let prefix = if earlier.is_empty() {
                 before.to_owned()
             } else {
@@ -194,11 +194,11 @@ pub fn strip_heredocs(cmd: &str) -> String {
             }
 
             out.extend(lines.get(end).copied());
-            next = end + 1;
+            next = end.saturating_add(1);
         }
 
         if stop {
-            out.extend_from_slice(lines.get(index + 1..).unwrap_or_default());
+            out.extend_from_slice(lines.get(index.saturating_add(1)..).unwrap_or_default());
 
             break;
         }

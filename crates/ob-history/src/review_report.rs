@@ -131,7 +131,9 @@ fn percentile(values: &[f64], path: f64) -> Option<f64> {
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
     let rank = rank_of(path / 100.0, sorted.len());
-    sorted.get(rank.min(sorted.len() - 1)).copied()
+    sorted
+        .get(rank.min(crate::num::last_index(&sorted)))
+        .copied()
 }
 
 struct Metrics {

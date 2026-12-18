@@ -789,9 +789,9 @@ pub(crate) fn owner_repo(url: &str) -> Option<String> {
     let mut from = 0;
 
     while let Some(at) = url.get(from..)?.find("github.com") {
-        let rest = url.get(from + at + "github.com".len()..)?;
+        let rest = url.get(from.saturating_add(at).saturating_add("github.com".len())..)?;
 
-        from += at + 1;
+        from = from.saturating_add(at).saturating_add(1);
 
         let Some(rest) = rest.strip_prefix([':', '/']) else {
             continue;

@@ -197,7 +197,11 @@ fn stamp_logs() -> Fallible {
     let logs = golden().join("logs-root/.overbridge/logs");
 
     for (name, secs) in LOG_STAMPS {
-        let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(4_102_444_800 + secs);
+        let at = std::time::UNIX_EPOCH
+            .checked_add(std::time::Duration::from_secs(
+                4_102_444_800_u64.saturating_add(*secs),
+            ))
+            .ok_or("a log stamp past the end of time")?;
 
         std::fs::File::options()
             .write(true)

@@ -192,7 +192,10 @@ fn scan(root: &Path) -> Result<Scanned, Failure> {
         );
         for extra in ["tests", "examples", "benches"] {
             let more = parse_all(root, &dir.join(extra), &mut scanned.found)?;
-            escapes += more.iter().map(budget::count).sum::<usize>();
+            escapes = more
+                .iter()
+                .map(budget::count)
+                .fold(escapes, usize::saturating_add);
             scanned.lines.extend(
                 more.iter()
                     .map(|file| (file.path().to_owned(), file.line_count())),

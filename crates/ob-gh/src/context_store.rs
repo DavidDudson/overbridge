@@ -157,6 +157,11 @@ impl<Deps> std::fmt::Debug for PrContextStore<Deps> {
     }
 }
 
+/// Count one more event, stopping at the ceiling instead of wrapping.
+const fn bump(counter: &mut u64) {
+    *counter = counter.saturating_add(1);
+}
+
 fn key_of(slug: &str, pr: u64) -> String {
     format!("{slug}#{pr}")
 }
@@ -210,7 +215,7 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
         };
         let mut state = self.lock();
         for number in &targets {
-            state.seq += 1;
+            state.seq = state.seq.saturating_add(1);
             let seq = state.seq;
             state.dirty.insert(key_of(slug, *number), seq);
         }
@@ -236,7 +241,7 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
         let flight = match state.flights.get(&key) {
             Some(field) if !fresh => field.rx.clone(),
             _ => {
-                state.next_flight += 1;
+                state.next_flight = state.next_flight.saturating_add(1);
                 let id = state.next_flight;
                 let (tx, rx) = watch::channel(None);
                 // a forced read starts after the call already out, never joined to it
@@ -273,7 +278,7 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
         if state.dirty.get(key).copied().unwrap_or(0) <= seen {
             state.dirty.remove(key);
         }
-        state.builds += 1;
+        state.builds = state.builds.saturating_add(1);
     }
 
     async fn resolve(&self, slug: &str, pr: u64, fresh: bool) -> ContextReply {
@@ -287,7 +292,10 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
             && !fresh
             && is_fresh(byte, probe.as_ref(), dirty, now)
         {
-            self.lock().hits += 1;
+            {
+                let mut guard = self.lock();
+                guard.hits = guard.hits.saturating_add(1);
+            }
             return ContextReply::Ok(Box::new(ContextOk {
                 ok: true,
                 bundle: byte.clone(),
@@ -316,7 +324,7 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
                 }))
             }
             Err(err) => {
-                self.lock().failed += 1;
+                bump(&mut self.lock().failed);
                 self.stale(held, err, false)
             }
         }
@@ -326,7 +334,10 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
         let Some(byte) = held else {
             return failed(why, paused);
         };
-        self.lock().stale += 1;
+        {
+            let mut guard = self.lock();
+            guard.stale = guard.stale.saturating_add(1);
+        }
         ContextReply::Ok(Box::new(ContextOk {
             ok: true,
             age_ms: self.inner.deps.now().saturating_sub(byte.built_at),

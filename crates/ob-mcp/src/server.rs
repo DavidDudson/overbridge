@@ -144,7 +144,7 @@ fn cut(out: &str, save: impl FnOnce() -> Option<String>) -> String {
     format!(
         "{}\n[cut: {} more characters{whole}]",
         js::utf16_prefix(out, MAX_REPLY),
-        len - MAX_REPLY
+        len.saturating_sub(MAX_REPLY)
     )
 }
 
@@ -162,7 +162,7 @@ fn property(table: &Table, path: Param<'_>) -> Json {
     let description = Json::text(describe_param(table, path));
     let word_choice = || match word_schema() {
         Json::Obj(pairs) => pairs,
-        _ => Vec::new(),
+        Json::Null | Json::Bool(_) | Json::Num(_) | Json::Str(_) | Json::Arr(_) => Vec::new(),
     };
 
     let mut pairs = match path.kind() {

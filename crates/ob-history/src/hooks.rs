@@ -72,7 +72,7 @@ pub fn percentile(values: &[f64], point: f64) -> f64 {
     sorted.sort_by(f64::total_cmp);
     let rank = rank_of(point / 100.0, sorted.len());
     sorted
-        .get(rank.min(sorted.len() - 1))
+        .get(rank.min(crate::num::last_index(&sorted)))
         .copied()
         .unwrap_or(0.0)
 }
@@ -154,8 +154,8 @@ impl RunAcc {
         group.times.push(ms);
         group.boots.push(boot);
         match last.outcome.as_deref() {
-            Some("block") => group.blocked += 1,
-            Some("error") => group.errors += 1,
+            Some("block") => group.blocked = group.blocked.saturating_add(1),
+            Some("error") => group.errors = group.errors.saturating_add(1),
             _ => {}
         }
         if group.worst.as_ref().is_none_or(|(weight, _)| ms > *weight) {
@@ -383,8 +383,8 @@ pub fn report(
             part.push(last, since);
         });
         let part = part.finish();
-        missing.calls += part.calls;
-        missing.missing += part.missing;
+        missing.calls = missing.calls.saturating_add(part.calls);
+        missing.missing = missing.missing.saturating_add(part.missing);
     }
 
     let (rows, offenders) = acc.finish();

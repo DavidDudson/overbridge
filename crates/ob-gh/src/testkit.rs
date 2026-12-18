@@ -123,7 +123,8 @@ async fn read_request(stream: &mut TcpStream, buf: &mut Vec<u8>) -> Option<Reque
         .get("content-length")
         .and_then(|value| value.parse().ok())
         .unwrap_or(0);
-    let total = head_end + 4 + len;
+    let body_start = head_end.saturating_add(4);
+    let total = body_start.saturating_add(len);
     while buf.len() < total {
         let mut chunk = [0_u8; 4096];
         let bytes_read = stream.read(&mut chunk).await.ok()?;
@@ -132,7 +133,7 @@ async fn read_request(stream: &mut TcpStream, buf: &mut Vec<u8>) -> Option<Reque
         }
         buf.extend_from_slice(&chunk[..bytes_read]);
     }
-    let body = String::from_utf8_lossy(&buf[head_end + 4..total]).into_owned();
+    let body = String::from_utf8_lossy(&buf[body_start..total]).into_owned();
     buf.drain(..total);
     Some(Request {
         path,

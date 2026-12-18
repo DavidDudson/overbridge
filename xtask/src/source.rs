@@ -121,6 +121,20 @@ pub fn type_name(ty: &Type) -> Option<String> {
             .segments
             .last()
             .map(|segment| segment.ident.to_string()),
-        _ => None,
+        Type::Array(_)
+        | Type::BareFn(_)
+        | Type::Group(_)
+        | Type::ImplTrait(_)
+        | Type::Infer(_)
+        | Type::Macro(_)
+        | Type::Never(_)
+        | Type::Paren(_)
+        | Type::Ptr(_)
+        | Type::Reference(_)
+        | Type::Slice(_)
+        | Type::TraitObject(_)
+        | Type::Tuple(_)
+        | Type::Verbatim(_)
+        | _ => None,
     }
 }

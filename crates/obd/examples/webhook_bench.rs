@@ -95,7 +95,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let count = times.len();
     let count_f = f64::from(u32::try_from(count)?);
     let pct = |item: f64| {
-        let at = (count_f * item).to_usize().unwrap_or(0).min(count - 1);
+        let at = (count_f * item)
+            .to_usize()
+            .unwrap_or(0)
+            .min(count.saturating_sub(1));
         times.get(at).copied().unwrap_or(f64::NAN)
     };
     writeln!(

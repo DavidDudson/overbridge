@@ -2083,6 +2083,7 @@ name = "ob-fs"
 version = "0.0.0"
 dependencies = [
  "pretty_assertions",
+ "rstest",
  "serde",
  "serde_json",
  "tempfile",
@@ -2113,6 +2114,7 @@ name = "ob-git"
 version = "0.0.0"
 dependencies = [
  "gix",
+ "ob-fs",
  "ob-spawn",
  "pretty_assertions",
  "rstest",

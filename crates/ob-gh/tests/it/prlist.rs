@@ -178,7 +178,7 @@ fn read_cache(rows: Vec<Value>, signature: &str, full_ago: u64) -> PrListCache {
         rows,
         error: None,
         signature: Some(signature.into()),
-        full_at: Some(NOW - full_ago),
+        full_at: Some(NOW.saturating_sub(full_ago)),
         login: None,
     }
 }
@@ -719,8 +719,14 @@ async fn probes_in_an_hour(conditional: bool) -> (usize, usize) {
     let (deps, fake) = rig();
     fake.conditional.store(conditional, Ordering::SeqCst);
     script(&fake, SEARCH, "S", 3);
-    for tick in 0..120 {
-        refresh_prlist(&deps, PrListKind::Prs, NOW + tick * 30_000, false).await;
+    for tick in 0_u64..120 {
+        refresh_prlist(
+            &deps,
+            PrListKind::Prs,
+            NOW.saturating_add(tick.saturating_mul(30_000)),
+            false,
+        )
+        .await;
     }
     let events = fake.events();
     let count = |prefix: &str| {

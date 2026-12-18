@@ -670,7 +670,7 @@ fn nudge_unit<Param: WatchPort>(
     if ctx.sent.contains(&unit.ws)
         || !is_resting(port.agent(&unit.ws).state.as_ref())
         || ctx.now.saturating_sub(last_fired_ms(state, unit))
-            < ctx.config.nudge.cooldown_minutes * 60_000
+            < ctx.config.nudge.cooldown_minutes.saturating_mul(60_000)
     {
         return;
     }

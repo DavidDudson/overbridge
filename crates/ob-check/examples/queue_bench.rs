@@ -17,7 +17,11 @@ const ACCEPTANCE_MS: f64 = 5.0;
 /// The sample at fraction `num`/`den` of the sorted run, as a nearest-rank pick.
 fn quantile(sorted: &[f64], num: usize, den: usize) -> f64 {
     let last = sorted.len().saturating_sub(1);
-    let at = (last * num + den / 2) / den;
+    let at = last
+        .saturating_mul(num)
+        .saturating_add(den.div_euclid(2))
+        .checked_div(den)
+        .unwrap_or(0);
 
     sorted.get(at).copied().unwrap_or_default()
 }
@@ -63,7 +67,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             dir: &queue,
             settings: &settings,
             wait_seconds: 60,
-            deadline_ms: clock.now_ms() + 60_000,
+            deadline_ms: clock.now_ms().saturating_add(60_000),
             redact: str::to_owned,
         };
 

@@ -71,7 +71,7 @@ impl reap::Effects for Fake {
     }
 
     fn prune(&mut self) {
-        self.pruned += 1;
+        self.pruned = self.pruned.saturating_add(1);
     }
 
     fn set_pending(&mut self, ws: &[String]) {

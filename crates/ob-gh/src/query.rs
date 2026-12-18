@@ -158,10 +158,10 @@ pub(crate) fn nodes_of(value: Option<&Value>) -> Vec<&Value> {
 
 /// The first `limit` UTF-16 units of `text` (JavaScript's `slice`), never splitting a character.
 fn truncate_utf16(text: &str, limit: usize) -> String {
-    let mut units = 0;
+    let mut units = 0_usize;
     let mut out = String::new();
     for ch in text.chars() {
-        units += ch.len_utf16();
+        units = units.saturating_add(ch.len_utf16());
         if units > limit {
             break;
         }
@@ -191,7 +191,9 @@ fn fill_pr(item: &mut GhItem, node: &Value) {
         nodes_of(node.get("reviewThreads"))
             .iter()
             .filter(|text| text.get("isResolved").and_then(Value::as_bool) != Some(true))
-            .count() as u64,
+            .count()
+            .try_into()
+            .unwrap_or(u64::MAX),
     );
     item.closes = Some(
         nodes_of(node.get("closingIssuesReferences"))

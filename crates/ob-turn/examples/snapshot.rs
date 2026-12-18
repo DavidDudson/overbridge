@@ -50,7 +50,11 @@ fn time(
 
     ms.sort_by(f64::total_cmp);
 
-    Some((*ms.get(runs / 2)?, *ms.get(runs * 95 / 100)?, last))
+    Some((
+        *ms.get(runs.div_euclid(2))?,
+        *ms.get(runs.saturating_mul(95).div_euclid(100))?,
+        last,
+    ))
 }
 
 fn main() -> Result<(), String> {

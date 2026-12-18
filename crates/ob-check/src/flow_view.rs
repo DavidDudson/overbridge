@@ -37,7 +37,7 @@ fn render_output(
             .unwrap_or_default(),
         None => &kept,
     };
-    let dropped = kept.len() - cut.len();
+    let dropped = kept.len().saturating_sub(cut.len());
     let mut shown: Vec<String> = Vec::new();
 
     if dropped > 0 {
@@ -71,7 +71,7 @@ pub(crate) fn outcome_lines(
         lines.push(shown);
     }
     if code == 0 && parsed.quiet {
-        let seconds = (elapsed_ms + 500).div_euclid(1_000);
+        let seconds = elapsed_ms.saturating_add(500).div_euclid(1_000);
         lines.push(format!("overbridge check passed in {seconds}s: {command}"));
     }
 

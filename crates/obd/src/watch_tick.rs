@@ -811,7 +811,9 @@ impl<Param: WatchPort> Tick<'_, Param> {
             .fired_at
             .as_deref()
             .and_then(parse_utc)
-            .is_some_and(|at| i128::from(now) - i128::from(at) < i128::from(AGENT_START_GRACE_MS));
+            .is_some_and(|at| {
+                i128::from(now).saturating_sub(i128::from(at)) < i128::from(AGENT_START_GRACE_MS)
+            });
         let pane_open = just_fired || self.port.has_agent_pane(&entry.ws);
         // a removed workspace comes back, an iceboxed or departing one waits, and a running or asking agent finishes first; one
         // with no agent pane has nothing to finish. One task per workspace per tick: a second PR's triggers stay armed for the
@@ -871,7 +873,7 @@ impl<Param: WatchPort> Tick<'_, Param> {
             if *respawns >= MAX_RESPAWNS_PER_TICK {
                 return None;
             }
-            *respawns += 1;
+            *respawns = respawns.saturating_add(1);
         }
         let prompt = self.task_for(triggers, row, layer_of(state, entry).as_ref());
         let now_iso = iso_ms(now);

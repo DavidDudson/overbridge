@@ -246,10 +246,10 @@ fn first_line(text: &str) -> String {
     if line.encode_utf16().count() <= FIRST_LINE_CUT {
         return line.to_owned();
     }
-    let mut units = 0;
+    let mut units = 0_usize;
     let mut out = String::new();
     for ch in line.chars() {
-        units += ch.len_utf16();
+        units = units.saturating_add(ch.len_utf16());
         if units > FIRST_LINE_CUT {
             break;
         }
@@ -638,7 +638,7 @@ pub fn status_of(pr_context: &PrContext, status_facts: &StatusFacts<'_>) -> PrSt
             latest: latest_reviews(pr_context),
         },
         watch: status_facts.watch,
-        age_seconds: (status_facts.age_ms + 500) / 1000,
+        age_seconds: status_facts.age_ms.saturating_add(500) / 1000,
         next: done(NextAction::None, "", ""),
         truncated: pr_context.truncated.clone(),
         note: status_facts

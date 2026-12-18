@@ -46,18 +46,18 @@ fn ansi_len(rest: &[u8]) -> Option<usize> {
         .get(at)
         .is_some_and(|byte| byte.is_ascii_digit() || matches!(byte, b';' | b'?'))
     {
-        at += 1;
+        at = at.saturating_add(1);
     }
     while rest
         .get(at)
         .is_some_and(|byte| (0x20..=0x2f).contains(byte))
     {
-        at += 1;
+        at = at.saturating_add(1);
     }
 
     rest.get(at)
         .filter(|byte| (0x40..=0x7e).contains(*byte))
-        .map(|_| at + 1)
+        .map(|_| at.saturating_add(1))
 }
 
 fn strip_ansi(text: &str) -> String {
@@ -69,11 +69,11 @@ fn strip_ansi(text: &str) -> String {
         if byte == 0x1b
             && let Some(len) = bytes.get(at..).and_then(ansi_len)
         {
-            at += len;
+            at = at.saturating_add(len);
             continue;
         }
         kept.push(byte);
-        at += 1;
+        at = at.saturating_add(1);
     }
 
     String::from_utf8_lossy(&kept).into_owned()
@@ -83,7 +83,7 @@ fn strip_ansi(text: &str) -> String {
 fn stamp_len(text: &str) -> usize {
     let bytes = text.as_bytes();
     let digits = |from: usize, count: usize| {
-        (from..from + count).all(|at| bytes.get(at).is_some_and(u8::is_ascii_digit))
+        (from..from.saturating_add(count)).all(|at| bytes.get(at).is_some_and(u8::is_ascii_digit))
     };
     let shape = digits(0, 4)
         && bytes.get(4) == Some(&b'-')
@@ -101,15 +101,15 @@ fn stamp_len(text: &str) -> usize {
         .get(at)
         .is_some_and(|byte| byte.is_ascii_digit() || matches!(byte, b':' | b'.'))
     {
-        at += 1;
+        at = at.saturating_add(1);
     }
     if at == 11 || bytes.get(at) != Some(&b'Z') {
         return 0;
     }
-    at += 1;
+    at = at.saturating_add(1);
 
     if bytes.get(at) == Some(&b' ') {
-        at += 1;
+        at = at.saturating_add(1);
     }
 
     at
@@ -162,7 +162,7 @@ fn tidy(lines: &[String], keep: usize) -> (Vec<String>, usize) {
             continue;
         }
         if !line.is_empty() && prev == Some(line) {
-            repeats += 1;
+            repeats = usize::saturating_add(repeats, 1);
             continue;
         }
         mark(&mut out, repeats);
@@ -263,7 +263,7 @@ pub(crate) fn render_sections(sections: &[Section], tail: usize) -> String {
     if sections.len() > MAX_SECTIONS {
         blocks.push(format!(
             "({} more failing steps not shown)",
-            sections.len() - MAX_SECTIONS
+            sections.len().saturating_sub(MAX_SECTIONS)
         ));
     }
 

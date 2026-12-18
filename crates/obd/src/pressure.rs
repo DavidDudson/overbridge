@@ -538,9 +538,9 @@ fn begin(index: &Input<'_>, left: &Assessment) -> PressureState {
         at: index.now,
         last: Some(*index.sample),
         reasons: left.reasons.clone(),
-        hot: if hot { prev.hot + 1 } else { 0 },
+        hot: if hot { prev.hot.saturating_add(1) } else { 0 },
         clear: if left.calm {
-            prev.clear + 1
+            prev.clear.saturating_add(1)
         } else if hot {
             0
         } else {

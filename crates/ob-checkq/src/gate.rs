@@ -70,7 +70,7 @@ pub fn unsettled_load(running: &[&Ticket], now_ms: i64) -> f64 {
         .iter()
         .map(|item| {
             let since = item.running_since_ms.unwrap_or(now_ms);
-            (-ms_f64((now_ms - since).max(0)) / LOAD_SETTLE_MS).exp()
+            (-ms_f64(now_ms.saturating_sub(since).max(0)) / LOAD_SETTLE_MS).exp()
         })
         .sum()
 }
@@ -209,7 +209,7 @@ mod tests {
             rank: Some(0),
             icon: None,
             heavy: heavy.then_some(true),
-            run_pid: running.then_some(pid + 1000),
+            run_pid: running.then_some(pid.saturating_add(1000)),
             running_since_ms: running.then_some(0),
             hold: None,
         }

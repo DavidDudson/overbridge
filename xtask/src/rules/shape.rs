@@ -106,7 +106,11 @@ pub fn mut_self(file: &source::File) -> Vec<Violation> {
             }
             let methods = i.items.iter().filter_map(|item| match item {
                 ImplItem::Fn(method) => Some(method),
-                _ => None,
+                ImplItem::Const(_)
+                | ImplItem::Type(_)
+                | ImplItem::Macro(_)
+                | ImplItem::Verbatim(_)
+                | _ => None,
             });
             for method in methods {
                 self.check(method);

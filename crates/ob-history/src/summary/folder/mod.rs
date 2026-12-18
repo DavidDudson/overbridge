@@ -108,8 +108,9 @@ impl<'a> Folder<'a> {
             usage: None,
             cost_usd: None,
         });
-        self.sub_at.insert(agent, self.subs.len() - 1);
-        self.subs.len() - 1
+        let last = crate::num::last_index(&self.subs);
+        self.sub_at.insert(agent, last);
+        last
     }
 
     fn subagent(&mut self, rec: &'a Subagent, prices: Option<&Prices>) {
@@ -377,7 +378,9 @@ impl<'a> Folder<'a> {
             let cur = std::mem::take(&mut self.cur);
             let session = rec.session.clone().or_else(|| self.session.clone());
             self.rows.push(TurnRow {
-                index: f64::from(u32::try_from(self.rows.len() + 1).unwrap_or(u32::MAX)),
+                index: f64::from(
+                    u32::try_from(self.rows.len().saturating_add(1)).unwrap_or(u32::MAX),
+                ),
                 session,
                 start,
                 end: rec.at,

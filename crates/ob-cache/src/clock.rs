@@ -35,7 +35,7 @@ impl ManualClock {
 
     /// Moves time forward and returns the new reading.
     pub fn tick(&self, ms: i64) -> i64 {
-        self.0.fetch_add(ms, Ordering::SeqCst) + ms
+        self.0.fetch_add(ms, Ordering::SeqCst).saturating_add(ms)
     }
 }
 

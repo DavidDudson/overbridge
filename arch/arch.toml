@@ -112,7 +112,7 @@ ob-checkq = 153
 ob-cli = 113
 ob-config = 20
 ob-diff = 43
-ob-fs = 29
+ob-fs = 36
 ob-gh = 265
 ob-prlist = 22
 ob-git = 24
@@ -173,8 +173,8 @@ xtask = 17
 max = 1000
 
 [file-lines.allow]
-"crates/ob-cli/src/prlist_refresh.rs" = 1227
-"crates/ob-check/src/flow/mod.rs" = 1091
+"crates/ob-cli/src/prlist_refresh.rs" = 1149
+"crates/ob-check/src/flow/mod.rs" = 1010
 "crates/ob-config/src/repo/mod.rs" = 1269
 "crates/ob-config/src/root/mod.rs" = 1879
 "crates/ob-mux/src/tmux.rs" = 1049

@@ -269,7 +269,7 @@ pub(super) fn turn_spans(trace: &str, ws: &str, session: &str, item: &TurnRow) -
     out.push(turn.json());
     out.extend(calls.into_iter().map(SpanOut::json));
     for (total, weight) in item.waits.iter().enumerate() {
-        out.push(wait_span(&owner, weight, total + 1, Some(&turn_id)).json());
+        out.push(wait_span(&owner, weight, total.saturating_add(1), Some(&turn_id)).json());
     }
     out
 }

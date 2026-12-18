@@ -39,7 +39,7 @@ pub fn error_holds(workspace: &Workspace, now: u64) -> bool {
     let hold = REMOVE_RETRY_MS
         .saturating_mul(2_u64.saturating_pow(u32::try_from(doublings).unwrap_or(u32::MAX)))
         .min(REMOVE_RETRY_MAX_MS);
-    parse_utc(at).is_some_and(|at| i128::from(now) - i128::from(at) < i128::from(hold))
+    parse_utc(at).is_some_and(|at| now.saturating_sub(at) < hold)
 }
 
 fn claims(workspace: &Workspace) -> impl Iterator<Item = &ob_proto::state::Claim> {
@@ -402,20 +402,30 @@ mod tests {
         let secs = at_ms / 1000;
         let (days, rem) = (secs / 86_400, secs % 86_400);
         let (hour, minute, second, millis) = (rem / 3600, rem % 3600 / 60, rem % 60, at_ms % 1000);
-        let shifted = i64::try_from(days).expect("days") + 719_468;
+        let shifted = i64::try_from(days).expect("days").saturating_add(719_468);
         let era = shifted.div_euclid(146_097);
         let day_of_era = shifted.rem_euclid(146_097);
-        let year_of_era =
-            (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-        let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-        let month_index = (5 * day_of_year + 2) / 153;
-        let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+        let year_of_era = day_of_era
+            .saturating_sub(day_of_era / 1460)
+            .saturating_add(day_of_era / 36_524)
+            .saturating_sub(day_of_era / 146_096)
+            / 365;
+        let year_days = year_of_era
+            .saturating_mul(365)
+            .saturating_add(year_of_era / 4)
+            .saturating_sub(year_of_era / 100);
+        let day_of_year = day_of_era.saturating_sub(year_days);
+        let month_index = day_of_year.saturating_mul(5).saturating_add(2) / 153;
+        let month_days = month_index.saturating_mul(153).saturating_add(2) / 5;
+        let day = day_of_year.saturating_sub(month_days).saturating_add(1);
         let month = if month_index < 10 {
-            month_index + 3
+            month_index.saturating_add(3)
         } else {
-            month_index - 9
+            month_index.saturating_sub(9)
         };
-        let year = year_of_era + era * 400 + i64::from(month <= 2);
+        let year = year_of_era
+            .saturating_add(era.saturating_mul(400))
+            .saturating_add(i64::from(month <= 2));
         format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z")
     }
 
@@ -506,7 +516,7 @@ mod tests {
     #[case::huge_count_does_not_overflow(REMOVE_RETRY_MAX_MS - 1, Some(u64::MAX), Verdict::Keep)]
     fn removal_backoff(#[case] ago: u64, #[case] failures: Option<u64>, #[case] want: Verdict) {
         let workspace = ws(
-            json!({ "removeError": "boom", "removeErrorAt": iso(NOW - ago), "removeFailures": failures }),
+            json!({ "removeError": "boom", "removeErrorAt": iso(NOW.saturating_sub(ago)), "removeFailures": failures }),
         );
         assert_eq!(verdict(&workspace, "w1", true, 0), want);
     }

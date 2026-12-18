@@ -42,7 +42,7 @@ pub(super) fn queued(ctx: &Ctx<'_>, log: &mut dyn FnMut(&str)) -> Result<Outcome
 
     match result {
         Ok(outcome) if signo == 0 => Ok(outcome),
-        Ok(_) | Err(None) => Err(Exit::Code(128 + signo)),
+        Ok(_) | Err(None) => Err(Exit::Code(128_i32.saturating_add(signo))),
         Err(Some(exit)) => Err(exit),
     }
 }
@@ -101,7 +101,7 @@ impl Session<'_, '_> {
         if let (None, Some(opt)) = (started, self.open.get()) {
             writer = queue::add_waits(
                 &writer,
-                &queue::WaitsMs::from([(opt.cause, now - opt.at_ms)]),
+                &queue::WaitsMs::from([(opt.cause, now.saturating_sub(opt.at_ms))]),
             );
         }
         let waits_ms = record_waits(&writer);
@@ -142,8 +142,9 @@ impl Session<'_, '_> {
             dir: self.dir,
             settings: cfg,
             wait_seconds: plan.wait_seconds,
-            deadline_ms: queued_at
-                + i64::try_from(plan.wait_seconds.saturating_mul(1_000)).unwrap_or(i64::MAX),
+            deadline_ms: queued_at.saturating_add(
+                i64::try_from(plan.wait_seconds.saturating_mul(1_000)).unwrap_or(i64::MAX),
+            ),
             redact: redact_command,
         };
         let clock = StopClock { stop: shared };
@@ -169,7 +170,7 @@ impl Session<'_, '_> {
         );
 
         if self.watcher.signo() != 0 {
-            self.killed(None, 128 + self.watcher.signo(), 0);
+            self.killed(None, 128_i32.saturating_add(self.watcher.signo()), 0);
 
             return Err(None);
         }
@@ -263,7 +264,11 @@ impl Session<'_, '_> {
         let run_pid = shared.run_pid.swap(0, Ordering::SeqCst);
 
         if self.watcher.signo() != 0 {
-            self.killed(Some(started), 128 + self.watcher.signo(), run_pid);
+            self.killed(
+                Some(started),
+                128_i32.saturating_add(self.watcher.signo()),
+                run_pid,
+            );
 
             return Err(None);
         }
@@ -320,7 +325,7 @@ impl Session<'_, '_> {
                 meta,
                 &plan.target.repo,
                 &redact_command(&plan.command),
-                ms_f64(ended - started),
+                ms_f64(ended.saturating_sub(started)),
             );
         }
         queue::leave(self.dir, &self.me);

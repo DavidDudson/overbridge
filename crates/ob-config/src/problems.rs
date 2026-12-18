@@ -112,7 +112,14 @@ impl Problems {
         for (idx, item) in items.iter().enumerate() {
             match item {
                 Value::String(text) if !text.is_empty() => out.push(text.clone()),
-                _ => self.add(&format!("{here}[{idx}]"), "expected a non-empty string"),
+                Value::Null
+                | Value::Bool(_)
+                | Value::Number(_)
+                | Value::Array(_)
+                | Value::Object(_)
+                | Value::String(_) => {
+                    self.add(&format!("{here}[{idx}]"), "expected a non-empty string");
+                }
             }
         }
 

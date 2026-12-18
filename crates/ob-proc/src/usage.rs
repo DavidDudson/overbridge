@@ -14,7 +14,7 @@ use crate::tree::{
 };
 
 /// What a group of processes belongs to, in the order the view lists them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum GroupKind {
     Stray,
@@ -112,25 +112,29 @@ fn collapse_node_modules(word: &str) -> String {
             .rev()
             .filter(|at| tail.get(*at..).is_some_and(|text| text.starts_with(NM)))
             .find_map(|at| {
-                let rest = tail.get(at + NM.len()..)?;
+                let rest = tail.get(at.saturating_add(NM.len())..)?;
                 let end = rest
                     .char_indices()
                     .rev()
                     .find(|(end, ch)| {
                         *ch == '/'
                             && rest
-                                .get(end + 1..)
+                                .get(end.saturating_add(1)..)
                                 .is_some_and(|name| !name.is_empty() && !name.starts_with('/'))
                     })
                     .map(|(end, _)| end)?;
-                let seg_start = end + 1;
+                let seg_start = end.saturating_add(1);
                 let seg = rest.get(seg_start..)?;
                 let seg_len = seg.find('/').unwrap_or(seg.len());
-                Some((at + NM.len() + seg_start + seg_len, seg.get(..seg_len)?))
+                let seg_end = at
+                    .saturating_add(NM.len())
+                    .saturating_add(seg_start)
+                    .saturating_add(seg_len);
+                Some((seg_end, seg.get(..seg_len)?))
             });
         if let Some((end, capture)) = found {
             out.push_str(capture);
-            pos += end;
+            pos = pos.saturating_add(end);
         } else {
             out.push_str(tail);
             break;
@@ -143,7 +147,7 @@ fn collapse_node_modules(word: &str) -> String {
 /// since a terminal would run them.
 #[must_use]
 pub fn short_label(command: &str) -> String {
-    let is_control = |ch: char| matches!(ch as u32, 0..=0x1f | 0x7f..=0x9f);
+    let is_control = |ch: char| matches!(u32::from(ch), 0..=0x1f | 0x7f..=0x9f);
     let clean: std::borrow::Cow<'_, str> = if command.chars().any(is_control) {
         command
             .chars()
@@ -168,9 +172,9 @@ pub fn short_label(command: &str) -> String {
         return text;
     }
     let mut kept = String::new();
-    let mut units = 0;
+    let mut units = 0_usize;
     for ch in text.chars() {
-        units += ch.len_utf16();
+        units = units.saturating_add(ch.len_utf16());
         if units > LABEL_MAX - 1 {
             break;
         }
@@ -367,8 +371,8 @@ pub fn snapshot(input: &Input<'_>) -> Snapshot {
         .collect();
 
     groups.sort_by(|left, right| {
-        (left.kind as u8)
-            .cmp(&(right.kind as u8))
+        left.kind
+            .cmp(&right.kind)
             .then_with(|| {
                 right
                     .cpu_percent

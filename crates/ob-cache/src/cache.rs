@@ -373,7 +373,7 @@ impl<T: Clone + Send + 'static> Cache<T> {
             return self.forced(&cell, key, fetch);
         }
         let mut err = lock(&cell);
-        let age = err.at_ms.map(|at| now - at);
+        let age = err.at_ms.map(|at| now.saturating_sub(at));
         let usable = err.value.is_some() && age.is_some_and(|elapsed| elapsed < opts.stale_ms);
         let cached = if usable { err.value.clone() } else { None };
 
@@ -396,7 +396,7 @@ impl<T: Clone + Send + 'static> Cache<T> {
         if err.value.is_some() && age.is_some_and(|elapsed| elapsed < opts.ttl_ms) && !opts.expired
         {
             self.inner.hits.fetch_add(1, Ordering::SeqCst);
-            err.hits += 1;
+            err.hits = err.hits.saturating_add(1);
 
             return ready(
                 err.value
@@ -413,7 +413,7 @@ impl<T: Clone + Send + 'static> Cache<T> {
 
         if now < err.retry_at_ms {
             self.inner.hits.fetch_add(1, Ordering::SeqCst);
-            err.hits += 1;
+            err.hits = err.hits.saturating_add(1);
             let cause = err
                 .error
                 .clone()
@@ -422,7 +422,7 @@ impl<T: Clone + Send + 'static> Cache<T> {
             return ready(stale_or_throw(&err, cause));
         }
         self.inner.misses.fetch_add(1, Ordering::SeqCst);
-        err.misses += 1;
+        err.misses = err.misses.saturating_add(1);
         drop(err);
         let flight = self.start(key, &cell, fetch);
 
@@ -471,7 +471,7 @@ impl<T: Clone + Send + 'static> Cache<T> {
         } else {
             let running = entry.flight.clone();
             self.inner.misses.fetch_add(1, Ordering::SeqCst);
-            entry.misses += 1;
+            entry.misses = entry.misses.saturating_add(1);
 
             let Some(running) = running else {
                 drop(entry);
@@ -539,14 +539,14 @@ impl<T: Clone + Send + 'static> Cache<T> {
     fn record_failure(&self, cell: &SharedEntry<T>, key: &str, message: &str) {
         let now = self.now();
         let mut entry = lock(cell);
-        entry.failures += 1;
+        entry.failures = entry.failures.saturating_add(1);
         entry.error = Some(message.to_owned());
         entry.last_error = Some(message.to_owned());
         entry.last_error_at_ms = Some(now);
         let opts = &self.inner.opts;
         let backoff = opts
             .backoff_base_ms
-            .saturating_mul(1_i64 << (entry.failures - 1).min(32))
+            .saturating_mul(1_i64 << entry.failures.saturating_sub(1).min(32))
             .min(opts.backoff_max_ms);
         entry.retry_at_ms = now.saturating_add(backoff);
         entry.flight = None;

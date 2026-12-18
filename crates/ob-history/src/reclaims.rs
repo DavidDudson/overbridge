@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
-use crate::num::num;
+use crate::num::{last_index, num};
 use crate::record::{EngineError, Reclaim, Record, WsRecords};
 
 fn put(map: &mut Map<String, Value>, key: &str, value: Value) {
@@ -164,7 +164,7 @@ pub fn denials(within: &[WsRecords<'_>]) -> Value {
                         first_at: data.at,
                         last_at: data.at,
                     });
-                    cases.len() - 1
+                    last_index(&cases)
                 });
             let Some(ch) = cases.get_mut(slot) else {
                 continue;
@@ -281,7 +281,7 @@ pub fn errors(records: &[Record], since: f64) -> Value {
                 fatal: false,
                 extras: Vec::new(),
             });
-            rows.len() - 1
+            last_index(&rows)
         });
         let Some(row) = rows.get_mut(slot) else {
             continue;

@@ -8,7 +8,14 @@ use ob_gh::{GhBulkPolicy, GhRequest, Need, ReadOptions, handle_read, run_gh_requ
 
 fn percentile(sorted: &[u128], percent: usize) -> u128 {
     sorted
-        .get(sorted.len().saturating_sub(1) * percent / 100)
+        .get(
+            sorted
+                .len()
+                .saturating_sub(1)
+                .saturating_mul(percent)
+                .checked_div(100)
+                .unwrap_or_default(),
+        )
         .copied()
         .unwrap_or_default()
 }
