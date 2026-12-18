@@ -37,7 +37,7 @@ pub trait Runner {
 /// The workspace that holds a hidden browser window; nothing shows it.
 const HIDDEN_WORKSPACE: &str = "special:overbridge-browser";
 
-fn plain(name: &str) -> bool {
+pub(crate) fn plain(name: &str) -> bool {
     !name.is_empty()
         && name
             .chars()
