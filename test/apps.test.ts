@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   allocatePort,
   AppStatus,
+  closeBrowsers,
   appStatus,
   groupAlive,
   killApp,
@@ -168,6 +169,26 @@ describe("killApp", () => {
     expect(recordIds("ws1", "app")).toEqual([]);
     expect(allocatePort(s, "app")).toBe(a);
     expect(killApp("ws1", "app", "srv")).toBe(false);
+  });
+});
+
+describe("closeBrowsers", () => {
+  test("ends the browser group of every repo of the workspace and leaves apps alone", () => {
+    const dir = join(tmp, "ws1", ".overbridge", "apps");
+    const browser = Bun.spawn({ cmd: ["sleep", "300"], stdio: ["ignore", "ignore", "ignore"], detached: true });
+    browser.unref();
+    mkdirSync(join(dir, "app"), { recursive: true });
+    mkdirSync(join(dir, "docs"), { recursive: true });
+    Bun.write(join(dir, "app", "@browser.json"), JSON.stringify({ pid: browser.pid, startedAtMs: 1 }));
+    const s = spec("start: exec sleep 300");
+    const { pid } = start("ws1", s);
+
+    expect(closeBrowsers("ws1")).toEqual(["app"]);
+    expect(alive(browser.pid)).toBe(false);
+    expect(alive(pid)).toBe(true);
+    expect(recordIds("ws1", "app")).toEqual(["srv"]);
+    expect(closeBrowsers("ws1")).toEqual([]);
+    expect(closeBrowsers("nowhere")).toEqual([]);
   });
 });
 
