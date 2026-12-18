@@ -1,0 +1,200 @@
+//! `overbridge review status|show|toggle`: the panel's reviewer outputs and the feedback held for the user (`src/review-cmd.ts`, `src/review-run.ts`).
+//!
+//! Anything that is not a plain, valid use of these three (an unknown flag, a missing review environment, an id that is not a plain number,
+//! a held file this port reads differently) is `Exit::Fallback`: the TypeScript CLI words the error.
+
+mod held;
+mod status;
+#[cfg(test)]
+mod tests;
+
+use ob_cli::Env;
+use serde_json::Value;
+
+use self::held::{Held, Read, Which, kept, read_held, toggled, write_held};
+use crate::{Exit, Io};
+
+/// What the command line of `show` and `toggle` says.
+struct Args<'a> {
+    ws: Option<&'a str>,
+    keep: Option<bool>,
+    words: Vec<&'a str>,
+}
+
+/// The `--ws`, `--keep` and `--drop` flags and the words. None for any other flag, a `--ws` with no value, or both `--keep` and `--drop`.
+fn parse<'a>(args: &[&'a str]) -> Option<Args<'a>> {
+    let mut found = Args {
+        ws: None,
+        keep: None,
+        words: Vec::new(),
+    };
+    let (mut keep, mut drop) = (false, false);
+    let mut rest = args.iter().copied();
+
+    while let Some(arg) = rest.next() {
+        match arg {
+            "--ws" => found.ws = Some(rest.next().filter(|value| !value.starts_with('-'))?),
+            "--keep" => keep = true,
+            "--drop" => drop = true,
+            inline if inline.starts_with("--ws=") => found.ws = inline.strip_prefix("--ws="),
+            flag if flag.starts_with('-') => return None,
+            word => found.words.push(word),
+        }
+    }
+
+    if keep && drop {
+        return None;
+    }
+    found.keep = if keep {
+        Some(true)
+    } else {
+        drop.then_some(false)
+    };
+
+    Some(found)
+}
+
+/// Whether `ws` is a review environment in `state.json`.
+fn is_review_environment(env: &Env, ws: &str) -> bool {
+    let Ok(raw) = std::fs::read_to_string(env.meta().join("state.json")) else {
+        return false;
+    };
+    let Ok(state) = serde_json::from_str::<Value>(&raw) else {
+        return false;
+    };
+    let review = state
+        .get("workspaces")
+        .and_then(|all| all.get(ws))
+        .and_then(|found| found.get("review"));
+
+    match review {
+        None | Some(Value::Null | Value::Bool(false)) => false,
+        Some(Value::String(text)) => !text.is_empty(),
+        Some(Value::Number(number)) => number.as_f64().is_some_and(|found| found != 0.0),
+        Some(Value::Bool(true) | Value::Array(_) | Value::Object(_)) => true,
+    }
+}
+
+/// The review environment a command acts on: `--ws`, else the workspace it runs in.
+fn target(env: &Env, asked: Option<&str>) -> Option<String> {
+    let name = asked.map(str::to_owned).or_else(|| env.name.clone())?;
+
+    (!name.is_empty() && is_review_environment(env, &name)).then_some(name)
+}
+
+/// The held findings, one line each, marked `x` when the review sends them.
+fn show_text(held: &Held) -> String {
+    let rows = held.findings.iter().map(|found| {
+        format!(
+            "[{}] {} {} {}:{} {}",
+            if found.keep { "x" } else { " " },
+            found.id,
+            found.severity.name(),
+            found.file,
+            found.line,
+            found.summary
+        )
+    });
+    let heading = format!(
+        "{}#{} ({}/{} will be sent)",
+        held.slug,
+        held.pr,
+        kept(held),
+        held.findings.len()
+    );
+
+    std::iter::once(heading)
+        .chain(std::iter::once(held.summary.clone()))
+        .chain(rows)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn print(io: &mut Io<'_>, text: &str) -> Exit {
+    match writeln!(io.out, "{text}") {
+        Ok(()) => Exit::Code(0),
+        Err(_) => Exit::Code(1),
+    }
+}
+
+fn show(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+    let Some(asked) = parse(args).filter(|asked| asked.words.is_empty() && asked.keep.is_none())
+    else {
+        return Exit::Fallback;
+    };
+    let Some(ws) = target(env, asked.ws) else {
+        return Exit::Fallback;
+    };
+
+    match read_held(&env.meta(), &ws) {
+        Read::Held(found) => print(io, &show_text(&found)),
+        Read::NotHeld => print(io, &format!("nothing is held for {ws}")),
+        Read::Declined => Exit::Fallback,
+    }
+}
+
+/// The ids a toggle names: `all` alone, or whole numbers in plain digits (JavaScript's `Number` also reads padding, exponents and hex).
+fn ids_of(words: &[&str]) -> Option<Which> {
+    if words == ["all"] {
+        return Some(Which::All);
+    }
+    let mut ids = Vec::new();
+
+    for word in words {
+        if word.is_empty() || !word.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        ids.push(word.parse().ok()?);
+    }
+
+    (!ids.is_empty()).then_some(Which::Ids(ids))
+}
+
+fn toggle(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+    let Some(asked) = parse(args) else {
+        return Exit::Fallback;
+    };
+    let Some(which) = ids_of(&asked.words) else {
+        return Exit::Fallback;
+    };
+    let Some(ws) = target(env, asked.ws) else {
+        return Exit::Fallback;
+    };
+    let meta = env.meta();
+    let Read::Held(current) = read_held(&meta, &ws) else {
+        return Exit::Fallback;
+    };
+
+    if let Which::Ids(ids) = &which
+        && ids
+            .iter()
+            .any(|id| !current.findings.iter().any(|found| found.id == *id))
+    {
+        return Exit::Fallback;
+    }
+    let next = toggled(&current, &which, asked.keep);
+
+    if !write_held(&meta, &ws, &next) {
+        return Exit::Fallback;
+    }
+
+    print(io, &show_text(&next))
+}
+
+/// Run `review <words>` (the words after `review`).
+pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
+    run_as(env, args, io, &crate::audited::is_agent)
+}
+
+/// `run` with the agent check injected. Changing held feedback is the user's: under an agent a `toggle` is left to TypeScript,
+/// which refuses it (an agent can clear `CLAUDECODE`, but not the `claude` process it runs under).
+fn run_as(env: &Env, args: &[&str], io: &mut Io<'_>, under_agent: &dyn Fn() -> bool) -> Exit {
+    match args {
+        ["status", rest @ ..] => status::run(rest, io),
+        ["show", rest @ ..] => show(env, rest, io),
+        ["toggle", ..] if under_agent() => Exit::Fallback,
+        ["toggle", rest @ ..] => toggle(env, rest, io),
+        _ => Exit::Fallback,
+    }
+}

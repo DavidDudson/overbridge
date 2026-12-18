@@ -35,6 +35,7 @@ mod pr_target;
 mod pr_thread;
 mod registry;
 mod repo_unlock;
+mod review;
 mod scratch_tree;
 mod ship;
 mod silence;
@@ -77,6 +78,9 @@ pub const ROUTES: &[&[&str]] = &[
     &["item", "edit"],
     &["ship", "prepare"],
     &["ci"],
+    &["review", "status"],
+    &["review", "show"],
+    &["review", "toggle"],
     &["stack", "verify"],
     &["silence"],
     &["init"],
@@ -157,6 +161,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             _ => Exit::Fallback,
         },
         ["ci", rest @ ..] => ci::run(env, &GitCli, server, rest, io),
+        ["review", rest @ ..] => review::run(env, rest, io),
         ["ship", "prepare", rest @ ..] => ship::run(env, &GitCli, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["decorators", rest @ ..] => {
@@ -254,6 +259,7 @@ mod tests {
                 "item",
                 "ship",
                 "ci",
+                "review",
             ]
             .contains(&result[0])
         }) {
