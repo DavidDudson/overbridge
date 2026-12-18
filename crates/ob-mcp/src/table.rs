@@ -196,9 +196,11 @@ mod tests {
     fn a_bad_table_is_an_error_not_a_panic() {
         Table::parse("{}").unwrap_err();
         let bad = r#"{"tools":[],"hints":[{"tool":"x","match":{"source":"(","flags":""},"hint":"h"}],"examples":{}}"#;
-        assert!(Table::parse(bad)
+        assert!(
+            Table::parse(bad)
                 .unwrap_err()
                 .to_string()
-                .contains("hint pattern"));
+                .contains("hint pattern")
+        );
     }
 }

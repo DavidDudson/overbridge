@@ -23,7 +23,9 @@ pub struct Decision {
     pub allow_rm: Option<String>,
 }
 
-fn orchestrator_native(cfg: &Result<config::Config, config::LoadError>) -> (NativeMode, Vec<String>) {
+fn orchestrator_native(
+    cfg: &Result<config::Config, config::LoadError>,
+) -> (NativeMode, Vec<String>) {
     cfg.as_ref().map_or((NativeMode::Off, Vec::new()), |ch| {
         (ch.native, ch.native_allow.clone())
     })

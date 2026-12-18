@@ -179,7 +179,10 @@ fn below(value: Option<f64>, limit: f64) -> bool {
 pub fn fold(step: Step, stats: &RuleStats, evidence: Evidence, limits: Thresholds) -> Verdict {
     let mut reasons = Vec::new();
     let enough = stats.fires >= limits.min_demote_fires;
-    let false_positives = enough && stats.false_positive_rate().is_some_and(|rate| rate > limits.demote_false_positive);
+    let false_positives = enough
+        && stats
+            .false_positive_rate()
+            .is_some_and(|rate| rate > limits.demote_false_positive);
     let slow = evidence
         .delay_p95_ms
         .is_some_and(|delay| delay > limits.demote_delay_ms);
@@ -209,8 +212,14 @@ pub fn fold(step: Step, stats: &RuleStats, evidence: Evidence, limits: Threshold
     let eligible_for = match step {
         Step::Nudge => {
             let checks = [
-                unmet(stats.fires >= limits.min_fires, "fewer fires than the sample needs"),
-                unmet(below(stats.adoption(), limits.adoption_below), "adoption not under the limit"),
+                unmet(
+                    stats.fires >= limits.min_fires,
+                    "fewer fires than the sample needs",
+                ),
+                unmet(
+                    below(stats.adoption(), limits.adoption_below),
+                    "adoption not under the limit",
+                ),
                 unmet(
                     below(stats.false_positive_rate(), limits.false_positive_below),
                     "false-positive rate not under the limit",
@@ -220,7 +229,9 @@ pub fn fold(step: Step, stats: &RuleStats, evidence: Evidence, limits: Threshold
                     "median tool latency unknown or over the limit",
                 ),
                 unmet(
-                    evidence.ready_share.is_some_and(|ready| ready > limits.ready_above),
+                    evidence
+                        .ready_share
+                        .is_some_and(|ready| ready > limits.ready_above),
                     "server ready share unknown or under the limit",
                 ),
             ];
@@ -228,8 +239,14 @@ pub fn fold(step: Step, stats: &RuleStats, evidence: Evidence, limits: Threshold
         }
         Step::RefuseOnce => {
             let checks = [
-                unmet(stats.fires >= limits.min_fires, "fewer fires than the sample needs"),
-                unmet(below(stats.repeat_rate(), limits.repeat_below), "repeat rate not under the limit"),
+                unmet(
+                    stats.fires >= limits.min_fires,
+                    "fewer fires than the sample needs",
+                ),
+                unmet(
+                    below(stats.repeat_rate(), limits.repeat_below),
+                    "repeat rate not under the limit",
+                ),
                 unmet(evidence.signed_off, "no sign-off for deny"),
             ];
             checks.iter().all(|held| *held).then_some(Step::Deny)
@@ -321,8 +338,7 @@ fn is_text_search(call: &CallLine) -> bool {
         Some("Bash") => call.label.as_deref().is_some_and(|label| {
             let mut words = label.split(' ');
 
-            matches!(words.next(), Some("rg" | "grep" | "egrep"))
-                || (label.starts_with("git grep"))
+            matches!(words.next(), Some("rg" | "grep" | "egrep")) || (label.starts_with("git grep"))
         }),
         _ => false,
     }
@@ -351,7 +367,9 @@ fn weekly(meta: &Path, names: &[String], now: f64) -> (Week, Week) {
             if is_text_search(&call) {
                 week.text_searches = week.text_searches.saturating_add(1);
             }
-            if call.tool.as_deref() == Some("Read") && call.out.is_some_and(|chars| chars >= LONG_READ_CHARS) {
+            if call.tool.as_deref() == Some("Read")
+                && call.out.is_some_and(|chars| chars >= LONG_READ_CHARS)
+            {
                 week.long_read_chars += call.out.unwrap_or(0.0);
             }
         });
@@ -377,7 +395,11 @@ fn configured(meta: &Path) -> (BTreeMap<String, Step>, Vec<String>) {
     let signed = stored
         .get("signedOff")
         .and_then(Value::as_array)
-        .map_or_default(|list| list.iter().filter_map(|rule| rule.as_str().map(str::to_owned)).collect());
+        .map_or_default(|list| {
+            list.iter()
+                .filter_map(|rule| rule.as_str().map(str::to_owned))
+                .collect()
+        });
 
     (steps, signed)
 }
@@ -399,15 +421,19 @@ fn percent(value: Option<f64>) -> String {
 }
 
 fn text(rows: &[Row], before: Week, after: Week) -> String {
-    let mut out = vec!["rule             step         fires  quiet  follow  repeat  wrong  adopt  verdict".to_owned()];
+    let mut out = vec![
+        "rule             step         fires  quiet  follow  repeat  wrong  adopt  verdict"
+            .to_owned(),
+    ];
 
     for row in rows {
         let verdict = if row.verdict.demoted {
             "demoted".to_owned()
         } else {
-            row.verdict
-                .eligible_for
-                .map_or_else(|| "hold".to_owned(), |step| format!("eligible for {step:?}"))
+            row.verdict.eligible_for.map_or_else(
+                || "hold".to_owned(),
+                |step| format!("eligible for {step:?}"),
+            )
         };
 
         out.push(format!(
@@ -427,7 +453,9 @@ fn text(rows: &[Row], before: Week, after: Week) -> String {
         }
     }
     if rows.is_empty() {
-        out.push("no rule events yet (the nudge is off unless OVERBRIDGE_LSP_NUDGE is set)".to_owned());
+        out.push(
+            "no rule events yet (the nudge is off unless OVERBRIDGE_LSP_NUDGE is set)".to_owned(),
+        );
     }
 
     out.push(String::new());
@@ -457,8 +485,14 @@ pub fn report(
     now: f64,
     json: bool,
 ) -> Result<String, HistoryError> {
-    let rule_names = ws.map_or_else(|| store::workspaces(&meta.join("lsp-rules")), |one| vec![one.to_owned()]);
-    let call_names = ws.map_or_else(|| store::workspaces(&meta.join("history")), |one| vec![one.to_owned()]);
+    let rule_names = ws.map_or_else(
+        || store::workspaces(&meta.join("lsp-rules")),
+        |one| vec![one.to_owned()],
+    );
+    let call_names = ws.map_or_else(
+        || store::workspaces(&meta.join("history")),
+        |one| vec![one.to_owned()],
+    );
     let folded = fold_events(meta, &rule_names, since, now);
     let (steps, signed) = configured(meta);
     let limits = Thresholds::default();
@@ -546,7 +580,12 @@ mod tests {
 
     #[test]
     fn a_nudge_that_is_ignored_and_accurate_may_become_refuse_once() {
-        let verdict = fold(Step::Nudge, &stats(250, 40, 20, 5), ready(), Thresholds::default());
+        let verdict = fold(
+            Step::Nudge,
+            &stats(250, 40, 20, 5),
+            ready(),
+            Thresholds::default(),
+        );
 
         assert_eq!(verdict.eligible_for, Some(Step::RefuseOnce));
         assert_eq!(verdict.reasons, Vec::<String>::new());
@@ -559,15 +598,32 @@ mod tests {
             (stats(199, 0, 0, 0), ready(), "fewer fires"),
             (stats(250, 100, 0, 0), ready(), "adoption"),
             (stats(250, 10, 0, 20), ready(), "false-positive"),
-            (stats(250, 10, 0, 0), Evidence { median_latency_ms: None, ..ready() }, "latency"),
-            (stats(250, 10, 0, 0), Evidence { ready_share: Some(0.90), ..ready() }, "ready"),
+            (
+                stats(250, 10, 0, 0),
+                Evidence {
+                    median_latency_ms: None,
+                    ..ready()
+                },
+                "latency",
+            ),
+            (
+                stats(250, 10, 0, 0),
+                Evidence {
+                    ready_share: Some(0.90),
+                    ..ready()
+                },
+                "ready",
+            ),
         ];
 
         for (counts, evidence, word) in cases {
             let verdict = fold(Step::Nudge, &counts, evidence, limits);
 
             assert_eq!(verdict.eligible_for, None, "{word}");
-            assert!(verdict.reasons.iter().any(|reason| reason.contains(word)), "{word}");
+            assert!(
+                verdict.reasons.iter().any(|reason| reason.contains(word)),
+                "{word}"
+            );
         }
     }
 
@@ -576,13 +632,34 @@ mod tests {
         let limits = Thresholds::default();
         let compliant = stats(300, 0, 10, 0);
 
-        assert_eq!(fold(Step::RefuseOnce, &compliant, ready(), limits).eligible_for, None);
         assert_eq!(
-            fold(Step::RefuseOnce, &compliant, Evidence { signed_off: true, ..ready() }, limits).eligible_for,
+            fold(Step::RefuseOnce, &compliant, ready(), limits).eligible_for,
+            None
+        );
+        assert_eq!(
+            fold(
+                Step::RefuseOnce,
+                &compliant,
+                Evidence {
+                    signed_off: true,
+                    ..ready()
+                },
+                limits
+            )
+            .eligible_for,
             Some(Step::Deny)
         );
         assert_eq!(
-            fold(Step::RefuseOnce, &stats(300, 0, 60, 0), Evidence { signed_off: true, ..ready() }, limits).eligible_for,
+            fold(
+                Step::RefuseOnce,
+                &stats(300, 0, 60, 0),
+                Evidence {
+                    signed_off: true,
+                    ..ready()
+                },
+                limits
+            )
+            .eligible_for,
             None
         );
     }
@@ -591,7 +668,15 @@ mod tests {
     fn false_positives_or_delay_demote_one_step() {
         let limits = Thresholds::default();
         let noisy = fold(Step::Deny, &stats(100, 0, 0, 15), ready(), limits);
-        let slow = fold(Step::RefuseOnce, &stats(100, 0, 0, 0), Evidence { delay_p95_ms: Some(1_500.0) , ..ready() }, limits);
+        let slow = fold(
+            Step::RefuseOnce,
+            &stats(100, 0, 0, 0),
+            Evidence {
+                delay_p95_ms: Some(1_500.0),
+                ..ready()
+            },
+            limits,
+        );
         let few = fold(Step::RefuseOnce, &stats(10, 0, 0, 5), ready(), limits);
         let floor = fold(Step::Nudge, &stats(100, 0, 0, 50), ready(), limits);
 
@@ -617,7 +702,10 @@ mod tests {
         ];
         let lines: Vec<String> = events
             .iter()
-            .map(|(at, rule, event)| json!({"kind": "lsp-rule", "at": at, "rule": rule, "event": event, "lang": "rust"}).to_string())
+            .map(|(at, rule, event)| {
+                json!({"kind": "lsp-rule", "at": at, "rule": rule, "event": event, "lang": "rust"})
+                    .to_string()
+            })
             .collect();
         fs::write(dir.join("ws.jsonl"), lines.join("\n")).unwrap();
 
@@ -627,13 +715,20 @@ mod tests {
 
         assert_eq!(symbol["rule"], "symbol-grep");
         assert_eq!(
-            (symbol["fires"].clone(), symbol["followUps"].clone(), symbol["repeats"].clone(), symbol["falsePositives"].clone(), symbol["suppressed"].clone()),
+            (
+                symbol["fires"].clone(),
+                symbol["followUps"].clone(),
+                symbol["repeats"].clone(),
+                symbol["falsePositives"].clone(),
+                symbol["suppressed"].clone()
+            ),
             (json!(2), json!(1), json!(1), json!(1), json!(1))
         );
         assert_eq!(symbol["adoption"], json!(0.5));
         assert_eq!(parsed["rules"][1]["rule"], "whole-file-read");
 
-        let marker: Value = serde_json::from_str(&fs::read_to_string(meta.path().join(MARKER)).unwrap()).unwrap();
+        let marker: Value =
+            serde_json::from_str(&fs::read_to_string(meta.path().join(MARKER)).unwrap()).unwrap();
 
         assert_eq!(marker["rules"]["symbol-grep"]["step"], "nudge");
         assert_eq!(marker["rules"]["symbol-grep"]["eligibleFor"], Value::Null);
@@ -663,7 +758,19 @@ mod tests {
 
         let (before, after) = weekly(meta.path(), &["ws".to_owned()], now);
 
-        assert_eq!(before, Week { text_searches: 1, long_read_chars: 50_000.0 });
-        assert_eq!(after, Week { text_searches: 3, long_read_chars: 13_000.0 });
+        assert_eq!(
+            before,
+            Week {
+                text_searches: 1,
+                long_read_chars: 50_000.0
+            }
+        );
+        assert_eq!(
+            after,
+            Week {
+                text_searches: 3,
+                long_read_chars: 13_000.0
+            }
+        );
     }
 }

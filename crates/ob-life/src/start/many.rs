@@ -28,7 +28,8 @@ use crate::new::valid_name;
 use crate::opening::log;
 use crate::order::pid_alive;
 use crate::start_many::{
-    Launcher, Machine, Options, Pressure, Roster, StartResult, Status, WorkspaceFault, render, run_batch,
+    Launcher, Machine, Options, Pressure, Roster, StartResult, Status, WorkspaceFault, render,
+    run_batch,
 };
 use crate::state::read_state_value;
 
@@ -248,7 +249,6 @@ impl Launcher for Children<'_, '_> {
 
         done
     }
-
 }
 
 impl Machine for Children<'_, '_> {
@@ -301,7 +301,6 @@ impl Roster for Children<'_, '_> {
             Err(WorkspaceFault(crate::start_many::failure_detail(&done)))
         }
     }
-
 }
 
 /// The names of the workspaces in `state.json`.

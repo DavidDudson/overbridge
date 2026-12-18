@@ -88,7 +88,12 @@ impl Stage {
     #[must_use]
     pub const fn group(self) -> StageGroup {
         match self {
-            Self::Plan | Self::Implement | Self::Check | Self::CheckFix | Self::Review | Self::ReviewFix => StageGroup::Local,
+            Self::Plan
+            | Self::Implement
+            | Self::Check
+            | Self::CheckFix
+            | Self::Review
+            | Self::ReviewFix => StageGroup::Local,
             Self::Pr | Self::Ci | Self::CiFix => StageGroup::Remote,
             Self::AiReview | Self::AiFix | Self::HumanReview | Self::HumanFix => StageGroup::People,
             Self::SyncMain | Self::Mergeable | Self::Merged => StageGroup::Land,
@@ -158,11 +163,17 @@ pub enum Cell {
 
 impl Cell {
     const fn is_settled(self) -> bool {
-        matches!(self, Self::Done | Self::Clean | Self::Skipped | Self::NotApplicable)
+        matches!(
+            self,
+            Self::Done | Self::Clean | Self::Skipped | Self::NotApplicable
+        )
     }
 
     const fn is_reached(self) -> bool {
-        matches!(self, Self::Done | Self::Clean | Self::Running | Self::Failed)
+        matches!(
+            self,
+            Self::Done | Self::Clean | Self::Running | Self::Failed
+        )
     }
 }
 
@@ -345,7 +356,10 @@ impl Progress {
     /// The cell of one stage.
     #[must_use]
     pub fn cell(&self, stage: Stage) -> Cell {
-        self.cells.get(stage.index()).copied().unwrap_or(Cell::Pending)
+        self.cells
+            .get(stage.index())
+            .copied()
+            .unwrap_or(Cell::Pending)
     }
 }
 
@@ -380,13 +394,21 @@ fn failing_groups(local: &LocalFacts) -> Vec<&str> {
     local
         .checks
         .iter()
-        .filter(|(_, outcome)| outcome.fail_at.is_some_and(|fail| outcome.ok_at.is_none_or(|ok| fail > ok)))
+        .filter(|(_, outcome)| {
+            outcome
+                .fail_at
+                .is_some_and(|fail| outcome.ok_at.is_none_or(|ok| fail > ok))
+        })
         .map(|(key, _)| key.as_str())
         .collect()
 }
 
 const fn active(running: bool) -> Cell {
-    if running { Cell::Running } else { Cell::Pending }
+    if running {
+        Cell::Running
+    } else {
+        Cell::Pending
+    }
 }
 
 const fn stage_cell(done: bool, otherwise: Cell) -> Cell {
@@ -397,12 +419,16 @@ const fn stage_cell(done: bool, otherwise: Cell) -> Cell {
 fn review_is_current(facts: &ProgressFacts) -> bool {
     let phase = facts.phase.map(|record| record.phase);
     facts.local.review.is_some_and(|review| {
-        phase != Some(LocalPhase::MobReview) || facts.phase.is_none_or(|record| review.at >= record.at)
+        phase != Some(LocalPhase::MobReview)
+            || facts.phase.is_none_or(|record| review.at >= record.at)
     })
 }
 
 fn check_fix_cell(local: &LocalFacts) -> Cell {
-    let had_fail = local.checks.values().any(|outcome| outcome.fail_at.is_some());
+    let had_fail = local
+        .checks
+        .values()
+        .any(|outcome| outcome.fail_at.is_some());
     if local.checks.is_empty() {
         Cell::Pending
     } else if !failing_groups(local).is_empty() {
@@ -433,15 +459,32 @@ fn local_cells(facts: &ProgressFacts, pr_exists: bool, grid: &mut Grid) {
     let reviewed = facts.local.review.is_some();
     let review_current = review_is_current(facts);
     let in_review = phase == Some(LocalPhase::MobReview);
-    let past_plan = phase == Some(LocalPhase::Implement) || in_review || checked || reviewed || pr_exists;
-    let past_implement = in_review || reviewed || pr_exists || (checked && phase != Some(LocalPhase::Implement));
+    let past_plan =
+        phase == Some(LocalPhase::Implement) || in_review || checked || reviewed || pr_exists;
+    let past_implement =
+        in_review || reviewed || pr_exists || (checked && phase != Some(LocalPhase::Implement));
 
-    grid.set(Stage::Plan, stage_cell(past_plan, active(phase == Some(LocalPhase::Plan))));
-    grid.set(Stage::Implement, stage_cell(past_implement, active(phase == Some(LocalPhase::Implement))));
-    grid.set(Stage::Check, if checked { Cell::Done } else { Cell::Pending });
+    grid.set(
+        Stage::Plan,
+        stage_cell(past_plan, active(phase == Some(LocalPhase::Plan))),
+    );
+    grid.set(
+        Stage::Implement,
+        stage_cell(past_implement, active(phase == Some(LocalPhase::Implement))),
+    );
+    grid.set(
+        Stage::Check,
+        if checked { Cell::Done } else { Cell::Pending },
+    );
     grid.set(Stage::CheckFix, check_fix_cell(&facts.local));
-    grid.set(Stage::Review, stage_cell(review_current, active(in_review && !pr_exists)));
-    grid.set(Stage::ReviewFix, review_fix_cell(&facts.local, review_current));
+    grid.set(
+        Stage::Review,
+        stage_cell(review_current, active(in_review && !pr_exists)),
+    );
+    grid.set(
+        Stage::ReviewFix,
+        review_fix_cell(&facts.local, review_current),
+    );
 }
 
 /// Failed while CI fails; once a later head is green, done; green with no failure seen, clean.
@@ -511,14 +554,26 @@ fn remote_cells(pr: Option<&ProgressPr>, merged: bool, grid: &mut Grid) {
                 Cell::Pending
             }
         });
-        let running = if pr.checks_pending.unwrap_or(pr.status == PrStatus::Pending) { Cell::Running } else { Cell::Done };
+        let running = if pr.checks_pending.unwrap_or(pr.status == PrStatus::Pending) {
+            Cell::Running
+        } else {
+            Cell::Done
+        };
         let ci = if matches!(pr.status, PrStatus::Unknown | PrStatus::Conflict) {
             Cell::Pending
         } else {
             no_checks.unwrap_or(running)
         };
-        let ci_fix = if ci == Cell::NotApplicable { Cell::NotApplicable } else { ci_fix_cell(pr, ci) };
-        (if pr.draft { Cell::Running } else { Cell::Done }, ci, ci_fix)
+        let ci_fix = if ci == Cell::NotApplicable {
+            Cell::NotApplicable
+        } else {
+            ci_fix_cell(pr, ci)
+        };
+        (
+            if pr.draft { Cell::Running } else { Cell::Done },
+            ci,
+            ci_fix,
+        )
     } else {
         (Cell::Pending, Cell::Pending, Cell::Pending)
     };
@@ -529,23 +584,40 @@ fn remote_cells(pr: Option<&ProgressPr>, merged: bool, grid: &mut Grid) {
 }
 
 const fn is_silent(state: ReviewerState) -> bool {
-    matches!(state, ReviewerState::None | ReviewerState::Skipped | ReviewerState::Limited | ReviewerState::Failed)
+    matches!(
+        state,
+        ReviewerState::None
+            | ReviewerState::Skipped
+            | ReviewerState::Limited
+            | ReviewerState::Failed
+    )
 }
 
 fn people_cells(pr: Option<&ProgressPr>, merged: bool, grid: &mut Grid) {
     let (ai_review, ai_fix, human_review, human_fix) = if merged {
         (Cell::Done, Cell::Clean, Cell::Done, Cell::Clean)
     } else if let Some(pr) = pr {
-        let active: Vec<&Reviewer> = pr.reviewers.iter().filter(|reviewer| !is_silent(reviewer.state)).collect();
+        let active: Vec<&Reviewer> = pr
+            .reviewers
+            .iter()
+            .filter(|reviewer| !is_silent(reviewer.state))
+            .collect();
         // CodeRabbit is advisory: its running review is never a stage the PR waits in
         let ai_review = if active.is_empty() {
             Cell::NotApplicable
-        } else if active.iter().any(|reviewer| reviewer.state == ReviewerState::Reviewing && reviewer.name != ReviewerName::CodeRabbit) {
+        } else if active.iter().any(|reviewer| {
+            reviewer.state == ReviewerState::Reviewing && reviewer.name != ReviewerName::CodeRabbit
+        }) {
             Cell::Running
         } else {
             Cell::Done
         };
-        let feedback = active.iter().any(|reviewer| matches!(reviewer.state, ReviewerState::Comments | ReviewerState::Changes));
+        let feedback = active.iter().any(|reviewer| {
+            matches!(
+                reviewer.state,
+                ReviewerState::Comments | ReviewerState::Changes
+            )
+        });
         let ai_fix = if feedback {
             Cell::Failed
         } else if ai_review == Cell::Done {
@@ -574,7 +646,11 @@ fn land_cells(pr: Option<&ProgressPr>, merged: bool, grid: &mut Grid) {
             Some(pr) if pr.status != PrStatus::Unknown => Cell::Done,
             Some(_) | None => Cell::Pending,
         };
-        let mergeable = if pr.is_some_and(|pr| pr.status == PrStatus::Mergeable) { Cell::Done } else { Cell::Pending };
+        let mergeable = if pr.is_some_and(|pr| pr.status == PrStatus::Mergeable) {
+            Cell::Done
+        } else {
+            Cell::Pending
+        };
         (sync, mergeable, Cell::Pending)
     };
 
@@ -584,13 +660,23 @@ fn land_cells(pr: Option<&ProgressPr>, merged: bool, grid: &mut Grid) {
 }
 
 fn raw_grid(facts: &ProgressFacts) -> Grid {
-    let closed = facts.pr.as_ref().is_some_and(|pr| pr.status == PrStatus::Closed);
+    let closed = facts
+        .pr
+        .as_ref()
+        .is_some_and(|pr| pr.status == PrStatus::Closed);
     let pr = facts.pr.as_ref().filter(|_| !closed);
     let mut grid = Grid::new(Cell::Pending);
 
     // once merged, local findings left open no longer hold the work back
     if facts.merged {
-        for stage in [Stage::Plan, Stage::Implement, Stage::Check, Stage::CheckFix, Stage::Review, Stage::ReviewFix] {
+        for stage in [
+            Stage::Plan,
+            Stage::Implement,
+            Stage::Check,
+            Stage::CheckFix,
+            Stage::Review,
+            Stage::ReviewFix,
+        ] {
             grid.set(stage, Cell::Done);
         }
     } else {
@@ -606,7 +692,15 @@ fn raw_grid(facts: &ProgressFacts) -> Grid {
         && grid.get(Stage::Ci) == Cell::Done
         && pr.status != PrStatus::Failing
         && pr.ci_at.is_some_and(|ci_at| {
-            failing_groups(&facts.local).into_iter().all(|key| facts.local.checks.get(key).and_then(|outcome| outcome.fail_at).unwrap_or(0) < ci_at)
+            failing_groups(&facts.local).into_iter().all(|key| {
+                facts
+                    .local
+                    .checks
+                    .get(key)
+                    .and_then(|outcome| outcome.fail_at)
+                    .unwrap_or(0)
+                    < ci_at
+            })
         })
     {
         grid.set(Stage::CheckFix, Cell::Done);
@@ -638,7 +732,11 @@ fn current_of(cells: &Grid) -> Stage {
     Stage::ALL
         .into_iter()
         .find(|stage| matches!(cells.get(*stage), Cell::Running | Cell::Failed))
-        .or_else(|| Stage::ALL.into_iter().find(|stage| !cells.get(*stage).is_settled()))
+        .or_else(|| {
+            Stage::ALL
+                .into_iter()
+                .find(|stage| !cells.get(*stage).is_settled())
+        })
         .unwrap_or(Stage::Merged)
 }
 
@@ -673,7 +771,11 @@ fn plural_findings(count: u32) -> String {
 }
 
 fn when(cell: Cell, want: Cell, text: &str) -> String {
-    if cell == want { text.to_owned() } else { String::new() }
+    if cell == want {
+        text.to_owned()
+    } else {
+        String::new()
+    }
 }
 
 fn check_fix_detail(local: &LocalFacts) -> String {
@@ -692,9 +794,15 @@ fn check_fix_detail(local: &LocalFacts) -> String {
 /// A stage's one detail; a stage with none gives an empty string.
 fn detail_of(stage: Stage, cell: Cell, facts: &ProgressFacts) -> String {
     match stage {
-        Stage::Implement => facts.phase.and_then(|record| record.layer).map_or_else(String::new, |layer| format!("{}/{}", layer.index, layer.of)),
+        Stage::Implement => facts
+            .phase
+            .and_then(|record| record.layer)
+            .map_or_else(String::new, |layer| format!("{}/{}", layer.index, layer.of)),
         Stage::CheckFix => check_fix_detail(&facts.local),
-        Stage::ReviewFix => facts.local.review.map_or_else(String::new, |review| plural_findings(review.findings)),
+        Stage::ReviewFix => facts
+            .local
+            .review
+            .map_or_else(String::new, |review| plural_findings(review.findings)),
         Stage::Pr => when(cell, Cell::Running, "draft"),
         Stage::Ci => when(cell, Cell::Running, "running"),
         Stage::AiReview => reviewer_names(facts, &[ReviewerState::Reviewing]),
@@ -707,7 +815,9 @@ fn detail_of(stage: Stage, cell: Cell, facts: &ProgressFacts) -> String {
             Some(pr) if pr.behind == Some(true) => "behind main".to_owned(),
             Some(_) | None => String::new(),
         },
-        Stage::Plan | Stage::Check | Stage::Review | Stage::Mergeable | Stage::Merged => String::new(),
+        Stage::Plan | Stage::Check | Stage::Review | Stage::Mergeable | Stage::Merged => {
+            String::new()
+        }
     }
 }
 
@@ -723,23 +833,58 @@ pub fn progress_of(facts: &ProgressFacts) -> Progress {
     }
     let mergeable = cells.get(Stage::Mergeable) == Cell::Done
         && cells.get(Stage::Merged) != Cell::Done
-        && Stage::ALL.into_iter().take(Stage::Mergeable.index()).all(|stage| raw.get(stage).is_settled());
-    let closed = facts.pr.as_ref().is_some_and(|pr| pr.status == PrStatus::Closed);
-    let label = if mergeable { Stage::Mergeable.label() } else { current.label() };
-    let detail = if mergeable { String::new() } else { detail_of(current, raw.get(current), facts) };
+        && Stage::ALL
+            .into_iter()
+            .take(Stage::Mergeable.index())
+            .all(|stage| raw.get(stage).is_settled());
+    let closed = facts
+        .pr
+        .as_ref()
+        .is_some_and(|pr| pr.status == PrStatus::Closed);
+    let label = if mergeable {
+        Stage::Mergeable.label()
+    } else {
+        current.label()
+    };
+    let detail = if mergeable {
+        String::new()
+    } else {
+        detail_of(current, raw.get(current), facts)
+    };
     let text = if closed {
         "closed PR".to_owned()
     } else {
-        let detail = if detail.is_empty() { String::new() } else { format!(" · {detail}") };
-        let layer = facts.pr.as_ref().and_then(|pr| pr.layer).map_or_else(String::new, |layer| format!(" (stack {}/{})", layer.index, layer.of));
+        let detail = if detail.is_empty() {
+            String::new()
+        } else {
+            format!(" · {detail}")
+        };
+        let layer = facts
+            .pr
+            .as_ref()
+            .and_then(|pr| pr.layer)
+            .map_or_else(String::new, |layer| {
+                format!(" (stack {}/{})", layer.index, layer.of)
+            });
         format!("{label}{detail}{layer}")
     };
 
-    Progress { cells: cells.0.to_vec(), current, mergeable, closed, text }
+    Progress {
+        cells: cells.0.to_vec(),
+        current,
+        mergeable,
+        closed,
+        text,
+    }
 }
 
 const fn rank_of(progress: &Progress) -> usize {
-    (if progress.mergeable { Stage::Mergeable } else { progress.current }).index()
+    (if progress.mergeable {
+        Stage::Mergeable
+    } else {
+        progress.current
+    })
+    .index()
 }
 
 /// The least advanced of several PRs' progress, so the card shows what is furthest behind.
@@ -747,7 +892,8 @@ const fn rank_of(progress: &Progress) -> usize {
 /// A closed PR sorts last: open work matters more. A mergeable PR ranks at mergeable, before a merged one. Ties keep the first.
 #[must_use]
 pub fn least_advanced(list: &[Progress]) -> Option<&Progress> {
-    list.iter().min_by_key(|progress| (progress.closed, rank_of(progress)))
+    list.iter()
+        .min_by_key(|progress| (progress.closed, rank_of(progress)))
 }
 
 const fn look_of(cell: Cell) -> (&'static str, &'static str) {
@@ -762,7 +908,10 @@ const fn look_of(cell: Cell) -> (&'static str, &'static str) {
 }
 
 fn bar_cell(glyph: &str, color: &str) -> BarCell {
-    BarCell { glyph: glyph.to_owned(), color: color.to_owned() }
+    BarCell {
+        glyph: glyph.to_owned(),
+        color: color.to_owned(),
+    }
 }
 
 /// The bar as cells, with a separator between groups. A mergeable bar is cyan and a merged one purple, like a merged PR; a
@@ -801,7 +950,9 @@ pub fn bar_text(cells: &[BarCell]) -> String {
 }
 
 fn is_env_assignment(word: &str) -> bool {
-    word.split_once('=').is_some_and(|(name, _)| !name.is_empty() && name.chars().all(|ch| ch.is_alphanumeric() || ch == '_'))
+    word.split_once('=').is_some_and(|(name, _)| {
+        !name.is_empty() && name.chars().all(|ch| ch.is_alphanumeric() || ch == '_')
+    })
 }
 
 /// A command's leading words up to the first flag, assignment or quote, at most four.
@@ -819,8 +970,22 @@ const TASK_RUNNERS: [&str; 6] = ["just", "make", "task", "nx", "turbo", "mise"];
 const PACKAGE_MANAGERS: [&str; 4] = ["bun", "npm", "pnpm", "yarn"];
 const EXEC_WORDS: [&str; 4] = ["run", "x", "exec", "dlx"];
 const VALUE_FLAGS: [&str; 16] = [
-    "-C", "-f", "-d", "-w", "--justfile", "--working-directory", "--directory", "-j", "-E", "-l", "--file", "--filter", "--cwd", "--prefix",
-    "--workspace", "--set",
+    "-C",
+    "-f",
+    "-d",
+    "-w",
+    "--justfile",
+    "--working-directory",
+    "--directory",
+    "-j",
+    "-E",
+    "-l",
+    "--file",
+    "--filter",
+    "--cwd",
+    "--prefix",
+    "--workspace",
+    "--set",
 ];
 
 /// The words after a runner that are not flags (nor flag values).
@@ -842,15 +1007,25 @@ fn runner_args<'word>(words: &[&'word str]) -> Vec<&'word str> {
 /// The group a check command belongs to, for display: the task it runs, so `nix develop --command just check` and `just check` are
 /// both `check`. Other commands group under their label.
 fn command_group(command: &str) -> String {
-    let words: Vec<&str> = command.split_whitespace().filter(|word| !is_env_assignment(word)).collect();
-    if let Some(at) = words.iter().position(|word| TASK_RUNNERS.contains(word) || PACKAGE_MANAGERS.contains(word)) {
+    let words: Vec<&str> = command
+        .split_whitespace()
+        .filter(|word| !is_env_assignment(word))
+        .collect();
+    if let Some(at) = words
+        .iter()
+        .position(|word| TASK_RUNNERS.contains(word) || PACKAGE_MANAGERS.contains(word))
+    {
         let rest = runner_args(words.get(at.saturating_add(1)..).unwrap_or_default());
-        let is_manager = words.get(at).is_some_and(|word| PACKAGE_MANAGERS.contains(word));
+        let is_manager = words
+            .get(at)
+            .is_some_and(|word| PACKAGE_MANAGERS.contains(word));
         let task = match rest.first() {
             Some(first) if is_manager && EXEC_WORDS.contains(first) => rest.get(1),
             first => first,
         };
-        if let Some(task) = task.filter(|task| !task.is_empty() && !task.contains(['=', '\'', '"', '$'])) {
+        if let Some(task) =
+            task.filter(|task| !task.is_empty() && !task.contains(['=', '\'', '"', '$']))
+        {
             return (*task).to_owned();
         }
     }

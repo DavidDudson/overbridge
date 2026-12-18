@@ -95,7 +95,12 @@ pub(crate) async fn answer(handle: &ViewHandle, rest: String) -> Option<Reply> {
         match rest.as_str() {
             "stats" => extra(view_extra::stats(&meta, probe.now_ms)),
             "review" => extra(view_extra::review(&meta, SystemTime::now())),
-            _ => view_with(&meta, &rest, probe, &ob_view::read::look(&root_config(&root))),
+            _ => view_with(
+                &meta,
+                &rest,
+                probe,
+                &ob_view::read::look(&root_config(&root)),
+            ),
         }
     })
     .await

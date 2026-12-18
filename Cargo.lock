@@ -4609,6 +4609,7 @@ dependencies = [
  "ob-mods",
  "ob-proc",
  "ob-request-cmd",
+ "ob-state",
  "ob-testkit",
  "ob-work",
  "obd-client",
@@ -5272,7 +5273,9 @@ dependencies = [
 name = "ob-state"
 version = "2.0.0"
 dependencies = [
+ "ob-section",
  "pretty_assertions",
+ "schemars",
  "serde",
  "serde_json",
 ]

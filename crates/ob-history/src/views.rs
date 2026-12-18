@@ -29,14 +29,14 @@ pub use crate::error::USAGE;
 /// Every `--by` the TypeScript command accepts.
 const VIEWS: [&str; 27] = [
     "repo", "commands", "total", "prs", "skills", "queue", "usage", "machine", "denials", "errors",
-    "reviews", "calls", "cache", "blocked", "hooks", "lsp", "jobs", "context", "patterns", "output",
-    "retries", "repl", "chains", "failures", "scripts", "gates", "",
+    "reviews", "calls", "cache", "blocked", "hooks", "lsp", "jobs", "context", "patterns",
+    "output", "retries", "repl", "chains", "failures", "scripts", "gates", "",
 ];
 
 /// The views folded here (`hooks` and `lsp` have their own modules).
 const PORTED: [&str; 18] = [
-    "repo", "commands", "total", "hooks", "lsp", "calls", "cache", "blocked", "context", "jobs", "queue",
-    "denials", "errors", "skills", "prs", "reviews", "usage", "machine",
+    "repo", "commands", "total", "hooks", "lsp", "calls", "cache", "blocked", "context", "jobs",
+    "queue", "denials", "errors", "skills", "prs", "reviews", "usage", "machine",
 ];
 
 /// `gapMsFor(60)`: the usage gap when no deps file says otherwise.

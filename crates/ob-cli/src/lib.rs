@@ -89,8 +89,10 @@ pub fn run_with_sections(
         ["config", rest @ ..] => return config_cmd::run(env, git, rest, sections),
         ["repo", "ls" | "list"] => repos::list(env),
         ["ext", rest @ ..] => {
-            return ext::run(env, git, std::env::var("HOME").ok().as_deref(), rest)
-                .map_or_else(|failure| Outcome::Failed(failure.to_string()), Outcome::Done);
+            return ext::run(env, git, std::env::var("HOME").ok().as_deref(), rest).map_or_else(
+                |failure| Outcome::Failed(failure.to_string()),
+                Outcome::Done,
+            );
         }
         ["worklist", "show", ..] => {
             return worklist::show(env, git)
@@ -104,8 +106,10 @@ pub fn run_with_sections(
             Some(help::text(&std::env::var("PATH").unwrap_or_default()))
         }
         ["native-tools", rest @ ..] => {
-            return native_tools::run(rest)
-                .map_or_else(|failure| Outcome::Failed(failure.to_string()), Outcome::Done);
+            return native_tools::run(rest).map_or_else(
+                |failure| Outcome::Failed(failure.to_string()),
+                Outcome::Done,
+            );
         }
         _ => None,
     };

@@ -3,8 +3,9 @@
 #![cfg(test)]
 
 use ob_state::{
-    Cell, CheckOutcome, Decision, Layer, LocalFacts, LocalPhase, PhaseRecord, PrStatus, Progress, ProgressFacts, ProgressPr, Reviewer,
-    ReviewerName, ReviewerState, ReviewFacts, Stage, StageGroup, bar, bar_text, least_advanced, progress_of, raw_cells,
+    Cell, CheckOutcome, Decision, Layer, LocalFacts, LocalPhase, PhaseRecord, PrStatus, Progress,
+    ProgressFacts, ProgressPr, ReviewFacts, Reviewer, ReviewerName, ReviewerState, Stage,
+    StageGroup, bar, bar_text, least_advanced, progress_of, raw_cells,
 };
 use pretty_assertions::assert_eq;
 
@@ -49,11 +50,21 @@ fn outcome(ok_at: Option<u64>, fail_at: Option<u64>) -> CheckOutcome {
 }
 
 fn checks(entries: &[(&str, Option<u64>, Option<u64>)]) -> LocalFacts {
-    LocalFacts { checks: entries.iter().map(|(key, ok_at, fail_at)| ((*key).to_owned(), outcome(*ok_at, *fail_at))).collect(), ..LocalFacts::default() }
+    LocalFacts {
+        checks: entries
+            .iter()
+            .map(|(key, ok_at, fail_at)| ((*key).to_owned(), outcome(*ok_at, *fail_at)))
+            .collect(),
+        ..LocalFacts::default()
+    }
 }
 
 fn review(at: u64, findings: u32) -> ReviewFacts {
-    ReviewFacts { at, findings, fixed: None }
+    ReviewFacts {
+        at,
+        findings,
+        fixed: None,
+    }
 }
 
 fn phase(phase: LocalPhase, at: u64, layer: Option<Layer>) -> PhaseRecord {
@@ -62,11 +73,18 @@ fn phase(phase: LocalPhase, at: u64, layer: Option<Layer>) -> PhaseRecord {
 
 /// Local facts after one passing check and a clean mob-review: the usual state when a PR opens.
 fn shipped() -> LocalFacts {
-    LocalFacts { review: Some(review(T0, 0)), ..checks(&[("test", Some(T0), None)]) }
+    LocalFacts {
+        review: Some(review(T0, 0)),
+        ..checks(&[("test", Some(T0), None)])
+    }
 }
 
 fn with_pr(local: LocalFacts, pr: ProgressPr) -> ProgressFacts {
-    ProgressFacts { local, pr: Some(pr), ..facts() }
+    ProgressFacts {
+        local,
+        pr: Some(pr),
+        ..facts()
+    }
 }
 
 fn with_local(local: LocalFacts) -> ProgressFacts {
@@ -78,7 +96,11 @@ fn cell_of(facts: &ProgressFacts, stage: Stage) -> Cell {
 }
 
 fn glyphs(progress: &Progress) -> Vec<String> {
-    bar(progress).iter().filter(|cell| cell.glyph != "│").map(|cell| format!("{}{}", cell.glyph, cell.color)).collect()
+    bar(progress)
+        .iter()
+        .filter(|cell| cell.glyph != "│")
+        .map(|cell| format!("{}{}", cell.glyph, cell.color))
+        .collect()
 }
 
 #[test]
@@ -91,7 +113,14 @@ fn nothing_recorded_plan_is_current_and_all_pending() {
 
 #[test]
 fn implement_shows_its_stack_layer() {
-    let progress = progress_of(&ProgressFacts { phase: Some(phase(LocalPhase::Implement, T0, Some(Layer { index: 2, of: 3 }))), ..facts() });
+    let progress = progress_of(&ProgressFacts {
+        phase: Some(phase(
+            LocalPhase::Implement,
+            T0,
+            Some(Layer { index: 2, of: 3 }),
+        )),
+        ..facts()
+    });
     assert_eq!(progress.cell(Stage::Plan), Cell::Done);
     assert_eq!(progress.current, Stage::Implement);
     assert_eq!(progress.text, "implement · 2/3");
@@ -99,7 +128,11 @@ fn implement_shows_its_stack_layer() {
 
 #[test]
 fn check_during_implement_leaves_implement_current() {
-    let progress = progress_of(&ProgressFacts { phase: Some(phase(LocalPhase::Implement, T0, None)), local: checks(&[("lint", None, Some(T0))]), ..facts() });
+    let progress = progress_of(&ProgressFacts {
+        phase: Some(phase(LocalPhase::Implement, T0, None)),
+        local: checks(&[("lint", None, Some(T0))]),
+        ..facts()
+    });
     assert_eq!(progress.current, Stage::Implement);
     assert_eq!(progress.cell(Stage::CheckFix), Cell::Failed);
 }
@@ -120,19 +153,39 @@ fn failed_check_after_implement_is_the_red_current_fix_cell() {
 #[test]
 fn check_fix_cell_by_outcome() {
     let table = [
-        ("passed then failed again", Some(T0), Some(T0_PLUS_1), Cell::Failed),
-        ("failed then fixed by a later pass", Some(T0_PLUS_1), Some(T0), Cell::Done),
+        (
+            "passed then failed again",
+            Some(T0),
+            Some(T0_PLUS_1),
+            Cell::Failed,
+        ),
+        (
+            "failed then fixed by a later pass",
+            Some(T0_PLUS_1),
+            Some(T0),
+            Cell::Done,
+        ),
         ("never failed", Some(T0), None, Cell::Clean),
         ("failed, never passed", None, Some(T0), Cell::Failed),
     ];
     for (name, ok_at, fail_at, expected) in table {
-        assert_eq!(cell_of(&with_local(checks(&[("lint", ok_at, fail_at)])), Stage::CheckFix), expected, "{name}");
+        assert_eq!(
+            cell_of(
+                &with_local(checks(&[("lint", ok_at, fail_at)])),
+                Stage::CheckFix
+            ),
+            expected,
+            "{name}"
+        );
     }
 }
 
 #[test]
 fn busy_agent_on_a_failed_current_cell_is_fixing_it() {
-    let busy = ProgressFacts { busy: true, ..with_local(checks(&[("lint", None, Some(T0))])) };
+    let busy = ProgressFacts {
+        busy: true,
+        ..with_local(checks(&[("lint", None, Some(T0))]))
+    };
     assert_eq!(cell_of(&busy, Stage::CheckFix), Cell::Running);
     let idle = with_local(checks(&[("lint", None, Some(T0))]));
     assert_eq!(cell_of(&idle, Stage::CheckFix), Cell::Failed);
@@ -140,40 +193,96 @@ fn busy_agent_on_a_failed_current_cell_is_fixing_it() {
 
 #[test]
 fn mob_review_running_then_findings_until_marked() {
-    let running = ProgressFacts { phase: Some(phase(LocalPhase::MobReview, T0, None)), ..facts() };
+    let running = ProgressFacts {
+        phase: Some(phase(LocalPhase::MobReview, T0, None)),
+        ..facts()
+    };
     assert_eq!(cell_of(&running, Stage::Review), Cell::Running);
 
-    let found = with_local(LocalFacts { review: Some(review(T0, 3)), ..LocalFacts::default() });
+    let found = with_local(LocalFacts {
+        review: Some(review(T0, 3)),
+        ..LocalFacts::default()
+    });
     assert_eq!(cell_of(&found, Stage::ReviewFix), Cell::Failed);
     assert_eq!(progress_of(&found).text, "review fixes · 3 findings");
 
     let table = [
-        ("marked after the review", LocalFacts { review: Some(review(T0, 3)), marked_at: Some(T0_PLUS_1), ..LocalFacts::default() }, Cell::Done),
-        ("no findings", LocalFacts { review: Some(review(T0, 0)), ..LocalFacts::default() }, Cell::Clean),
-        ("marked before the review", LocalFacts { review: Some(review(T0_PLUS_2, 1)), marked_at: Some(T0_PLUS_1), ..LocalFacts::default() }, Cell::Failed),
+        (
+            "marked after the review",
+            LocalFacts {
+                review: Some(review(T0, 3)),
+                marked_at: Some(T0_PLUS_1),
+                ..LocalFacts::default()
+            },
+            Cell::Done,
+        ),
+        (
+            "no findings",
+            LocalFacts {
+                review: Some(review(T0, 0)),
+                ..LocalFacts::default()
+            },
+            Cell::Clean,
+        ),
+        (
+            "marked before the review",
+            LocalFacts {
+                review: Some(review(T0_PLUS_2, 1)),
+                marked_at: Some(T0_PLUS_1),
+                ..LocalFacts::default()
+            },
+            Cell::Failed,
+        ),
     ];
     for (name, local, expected) in table {
-        assert_eq!(cell_of(&with_local(local), Stage::ReviewFix), expected, "{name}");
+        assert_eq!(
+            cell_of(&with_local(local), Stage::ReviewFix),
+            expected,
+            "{name}"
+        );
     }
-    assert_eq!(progress_of(&with_local(LocalFacts { review: Some(review(T0, 1)), ..LocalFacts::default() })).text, "review fixes · 1 finding");
+    assert_eq!(
+        progress_of(&with_local(LocalFacts {
+            review: Some(review(T0, 1)),
+            ..LocalFacts::default()
+        }))
+        .text,
+        "review fixes · 1 finding"
+    );
 }
 
 #[test]
 fn review_from_before_the_current_phase_does_not_count() {
-    let stale = ProgressFacts { phase: Some(phase(LocalPhase::MobReview, T0_PLUS_5, None)), local: LocalFacts { review: Some(review(T0, 0)), ..LocalFacts::default() }, ..facts() };
+    let stale = ProgressFacts {
+        phase: Some(phase(LocalPhase::MobReview, T0_PLUS_5, None)),
+        local: LocalFacts {
+            review: Some(review(T0, 0)),
+            ..LocalFacts::default()
+        },
+        ..facts()
+    };
     assert_eq!(cell_of(&stale, Stage::Review), Cell::Running);
 }
 
 #[test]
 fn draft_pr_is_the_current_cell() {
-    let progress = progress_of(&with_pr(shipped(), ProgressPr { draft: true, ..pr(PrStatus::Blocked) }));
+    let progress = progress_of(&with_pr(
+        shipped(),
+        ProgressPr {
+            draft: true,
+            ..pr(PrStatus::Blocked)
+        },
+    ));
     assert_eq!(progress.current, Stage::Pr);
     assert_eq!(progress.text, "PR · draft");
 }
 
 #[test]
 fn ci_running_then_failing() {
-    assert_eq!(progress_of(&with_pr(shipped(), pr(PrStatus::Pending))).text, "CI · running");
+    assert_eq!(
+        progress_of(&with_pr(shipped(), pr(PrStatus::Pending))).text,
+        "CI · running"
+    );
     let failing = progress_of(&with_pr(shipped(), pr(PrStatus::Failing)));
     assert_eq!(failing.cell(Stage::Ci), Cell::Done);
     assert_eq!(failing.current, Stage::CiFix);
@@ -182,11 +291,20 @@ fn ci_running_then_failing() {
 
 #[test]
 fn ai_review_running_then_feedback() {
-    let running = ProgressPr { reviewers: vec![copilot(ReviewerState::Reviewing)], ..pr(PrStatus::Blocked) };
-    assert_eq!(progress_of(&with_pr(shipped(), running)).text, "AI review · Copilot");
+    let running = ProgressPr {
+        reviewers: vec![copilot(ReviewerState::Reviewing)],
+        ..pr(PrStatus::Blocked)
+    };
+    assert_eq!(
+        progress_of(&with_pr(shipped(), running)).text,
+        "AI review · Copilot"
+    );
 
     let feedback = ProgressPr {
-        reviewers: vec![reviewer(ReviewerState::Comments, ReviewerName::CodeRabbit), copilot(ReviewerState::Reviewed)],
+        reviewers: vec![
+            reviewer(ReviewerState::Comments, ReviewerName::CodeRabbit),
+            copilot(ReviewerState::Reviewed),
+        ],
         ..pr(PrStatus::Blocked)
     };
     let progress = progress_of(&with_pr(shipped(), feedback));
@@ -196,13 +314,22 @@ fn ai_review_running_then_feedback() {
 
 #[test]
 fn running_coderabbit_review_is_never_waited_in() {
-    let advisory = ProgressPr { reviewers: vec![reviewer(ReviewerState::Reviewing, ReviewerName::CodeRabbit)], ..pr(PrStatus::Blocked) };
-    assert_eq!(cell_of(&with_pr(shipped(), advisory), Stage::AiReview), Cell::Done);
+    let advisory = ProgressPr {
+        reviewers: vec![reviewer(ReviewerState::Reviewing, ReviewerName::CodeRabbit)],
+        ..pr(PrStatus::Blocked)
+    };
+    assert_eq!(
+        cell_of(&with_pr(shipped(), advisory), Stage::AiReview),
+        Cell::Done
+    );
 }
 
 #[test]
 fn no_ai_reviewer_makes_both_ai_cells_not_apply() {
-    let silent = ProgressPr { reviewers: vec![copilot(ReviewerState::None)], ..pr(PrStatus::Mergeable) };
+    let silent = ProgressPr {
+        reviewers: vec![copilot(ReviewerState::None)],
+        ..pr(PrStatus::Mergeable)
+    };
     let progress = progress_of(&with_pr(shipped(), silent));
     assert_eq!(progress.cell(Stage::AiReview), Cell::NotApplicable);
     assert_eq!(progress.cell(Stage::AiFix), Cell::NotApplicable);
@@ -218,7 +345,11 @@ fn conflict_fails_sync_main_and_leaves_ci_unknown() {
 
 #[test]
 fn mergeable_has_every_cell_up_to_it_settled_and_a_cyan_bar() {
-    let ready = ProgressPr { reviewers: vec![copilot(ReviewerState::Reviewed)], layer: Some(Layer { index: 1, of: 2 }), ..pr(PrStatus::Mergeable) };
+    let ready = ProgressPr {
+        reviewers: vec![copilot(ReviewerState::Reviewed)],
+        layer: Some(Layer { index: 1, of: 2 }),
+        ..pr(PrStatus::Mergeable)
+    };
     let progress = progress_of(&with_pr(shipped(), ready));
     assert!(progress.mergeable);
     assert_eq!(progress.text, "mergeable (stack 1/2)");
@@ -245,69 +376,174 @@ fn mergeable_has_every_cell_up_to_it_settled_and_a_cyan_bar() {
     );
     assert_eq!(
         glyphs(&progress),
-        ["■cyan", "■cyan", "■cyan", "▪cyan", "■cyan", "▪cyan", "■cyan", "■cyan", "▪cyan", "■cyan", "▪cyan", "■cyan", "▪cyan", "■cyan", "■cyan", "□grey"]
+        [
+            "■cyan", "■cyan", "■cyan", "▪cyan", "■cyan", "▪cyan", "■cyan", "■cyan", "▪cyan",
+            "■cyan", "▪cyan", "■cyan", "▪cyan", "■cyan", "■cyan", "□grey"
+        ]
     );
 }
 
 #[test]
 fn pr_opened_without_local_checks_skips_them() {
-    let progress = progress_of(&ProgressFacts { pr: Some(pr(PrStatus::Pending)), ..facts() });
+    let progress = progress_of(&ProgressFacts {
+        pr: Some(pr(PrStatus::Pending)),
+        ..facts()
+    });
     assert_eq!(progress.cell(Stage::Check), Cell::Skipped);
     assert_eq!(progress.current, Stage::Ci);
 }
 
 #[test]
 fn merged_settles_every_cell_and_turns_the_bar_purple() {
-    let local = LocalFacts { review: Some(review(T0, 2)), ..checks(&[("lint", None, Some(T0))]) };
-    let progress = progress_of(&ProgressFacts { merged: true, local, ..facts() });
+    let local = LocalFacts {
+        review: Some(review(T0, 2)),
+        ..checks(&[("lint", None, Some(T0))])
+    };
+    let progress = progress_of(&ProgressFacts {
+        merged: true,
+        local,
+        ..facts()
+    });
     assert_eq!(progress.current, Stage::Merged);
     assert_eq!(progress.text, "merged");
-    assert_eq!(progress.cells.iter().filter(|cell| **cell == Cell::Done).count(), 13);
-    assert_eq!(progress.cells.iter().filter(|cell| **cell == Cell::Clean).count(), 3);
-    assert_eq!(glyphs(&progress).iter().filter(|look| look.ends_with("purple")).count(), 16);
+    assert_eq!(
+        progress
+            .cells
+            .iter()
+            .filter(|cell| **cell == Cell::Done)
+            .count(),
+        13
+    );
+    assert_eq!(
+        progress
+            .cells
+            .iter()
+            .filter(|cell| **cell == Cell::Clean)
+            .count(),
+        3
+    );
+    assert_eq!(
+        glyphs(&progress)
+            .iter()
+            .filter(|look| look.ends_with("purple"))
+            .count(),
+        16
+    );
 }
 
 #[test]
 fn closed_pr_says_so() {
-    assert_eq!(progress_of(&ProgressFacts { pr: Some(pr(PrStatus::Closed)), ..facts() }).text, "closed PR");
+    assert_eq!(
+        progress_of(&ProgressFacts {
+            pr: Some(pr(PrStatus::Closed)),
+            ..facts()
+        })
+        .text,
+        "closed PR"
+    );
 }
 
 #[test]
 fn ci_fix_cell_follows_the_failed_head() {
     let table = [
-        ("failed on an earlier head, new head building", ProgressPr { head: Some("b".into()), ci_failed_head: Some("a".into()), ..pr(PrStatus::Pending) }, Cell::Running),
-        ("failed on an earlier head, green now", ProgressPr { head: Some("b".into()), ci_failed_head: Some("a".into()), ..pr(PrStatus::Blocked) }, Cell::Done),
+        (
+            "failed on an earlier head, new head building",
+            ProgressPr {
+                head: Some("b".into()),
+                ci_failed_head: Some("a".into()),
+                ..pr(PrStatus::Pending)
+            },
+            Cell::Running,
+        ),
+        (
+            "failed on an earlier head, green now",
+            ProgressPr {
+                head: Some("b".into()),
+                ci_failed_head: Some("a".into()),
+                ..pr(PrStatus::Blocked)
+            },
+            Cell::Done,
+        ),
         ("never failed", pr(PrStatus::Blocked), Cell::Clean),
     ];
     for (name, pull, expected) in table {
-        assert_eq!(cell_of(&with_pr(shipped(), pull), Stage::CiFix), expected, "{name}");
+        assert_eq!(
+            cell_of(&with_pr(shipped(), pull), Stage::CiFix),
+            expected,
+            "{name}"
+        );
     }
-    let same = ProgressPr { head: Some("a".into()), ci_failed_head: Some("a".into()), ..pr(PrStatus::Pending) };
-    assert_eq!(raw_cells(&with_pr(shipped(), same)).get(8), Some(&Cell::Pending));
+    let same = ProgressPr {
+        head: Some("a".into()),
+        ci_failed_head: Some("a".into()),
+        ..pr(PrStatus::Pending)
+    };
+    assert_eq!(
+        raw_cells(&with_pr(shipped(), same)).get(8),
+        Some(&Cell::Pending)
+    );
 }
 
 #[test]
 fn green_checks_on_a_pr_waiting_for_review_finish_ci() {
-    let waiting = ProgressPr { checks_pending: Some(false), decision: Some(Decision::ReviewRequired), ..pr(PrStatus::Pending) };
+    let waiting = ProgressPr {
+        checks_pending: Some(false),
+        decision: Some(Decision::ReviewRequired),
+        ..pr(PrStatus::Pending)
+    };
     let progress = progress_of(&with_pr(shipped(), waiting));
     assert_eq!(progress.cell(Stage::Ci), Cell::Done);
     assert_eq!(progress.current, Stage::HumanReview);
-    let running = ProgressPr { checks_pending: Some(true), ..pr(PrStatus::Pending) };
+    let running = ProgressPr {
+        checks_pending: Some(true),
+        ..pr(PrStatus::Pending)
+    };
     assert_eq!(progress_of(&with_pr(shipped(), running)).current, Stage::Ci);
 }
 
 #[test]
 fn green_ci_after_a_local_failure_clears_it_earlier_green_does_not() {
-    let local = LocalFacts { review: Some(review(T0, 0)), ..checks(&[("lint", None, Some(T0)), ("test", Some(T0), None)]) };
-    assert_eq!(cell_of(&with_local(local.clone()), Stage::CheckFix), Cell::Failed);
+    let local = LocalFacts {
+        review: Some(review(T0, 0)),
+        ..checks(&[("lint", None, Some(T0)), ("test", Some(T0), None)])
+    };
+    assert_eq!(
+        cell_of(&with_local(local.clone()), Stage::CheckFix),
+        Cell::Failed
+    );
     let table = [
-        ("ci after the failure", ProgressPr { ci_at: Some(T0_PLUS_1), ..pr(PrStatus::Blocked) }, Cell::Done),
-        ("ci before the failure", ProgressPr { ci_at: Some(T0_MINUS_1), ..pr(PrStatus::Blocked) }, Cell::Failed),
+        (
+            "ci after the failure",
+            ProgressPr {
+                ci_at: Some(T0_PLUS_1),
+                ..pr(PrStatus::Blocked)
+            },
+            Cell::Done,
+        ),
+        (
+            "ci before the failure",
+            ProgressPr {
+                ci_at: Some(T0_MINUS_1),
+                ..pr(PrStatus::Blocked)
+            },
+            Cell::Failed,
+        ),
         ("ci time unknown", pr(PrStatus::Blocked), Cell::Failed),
-        ("ci failing", ProgressPr { ci_at: Some(T0_PLUS_1), ..pr(PrStatus::Failing) }, Cell::Failed),
+        (
+            "ci failing",
+            ProgressPr {
+                ci_at: Some(T0_PLUS_1),
+                ..pr(PrStatus::Failing)
+            },
+            Cell::Failed,
+        ),
     ];
     for (name, pull, expected) in table {
-        assert_eq!(cell_of(&with_pr(local.clone(), pull), Stage::CheckFix), expected, "{name}");
+        assert_eq!(
+            cell_of(&with_pr(local.clone(), pull), Stage::CheckFix),
+            expected,
+            "{name}"
+        );
     }
 }
 
@@ -321,19 +557,38 @@ fn no_checks_after_a_ci_failure_wait_for_the_new_head() {
         ..pr(PrStatus::Blocked)
     };
     let cells = raw_cells(&with_pr(shipped(), pull));
-    assert_eq!((cells.get(7), cells.get(8)), (Some(&Cell::Pending), Some(&Cell::Running)));
+    assert_eq!(
+        (cells.get(7), cells.get(8)),
+        (Some(&Cell::Pending), Some(&Cell::Running))
+    );
 }
 
 #[test]
 fn required_review_with_human_threads_puts_the_fixes_first() {
-    let pull = ProgressPr { decision: Some(Decision::ReviewRequired), human_threads: Some(1), ..pr(PrStatus::Blocked) };
-    assert_eq!(progress_of(&with_pr(shipped(), pull)).current, Stage::HumanFix);
+    let pull = ProgressPr {
+        decision: Some(Decision::ReviewRequired),
+        human_threads: Some(1),
+        ..pr(PrStatus::Blocked)
+    };
+    assert_eq!(
+        progress_of(&with_pr(shipped(), pull)).current,
+        Stage::HumanFix
+    );
 }
 
 #[test]
 fn mergeable_is_less_advanced_than_merged() {
-    let merged = progress_of(&ProgressFacts { merged: true, ..facts() });
-    let ready = progress_of(&with_pr(shipped(), ProgressPr { decision: Some(Decision::Approved), ..pr(PrStatus::Mergeable) }));
+    let merged = progress_of(&ProgressFacts {
+        merged: true,
+        ..facts()
+    });
+    let ready = progress_of(&with_pr(
+        shipped(),
+        ProgressPr {
+            decision: Some(Decision::Approved),
+            ..pr(PrStatus::Mergeable)
+        },
+    ));
     assert!(ready.mergeable);
     let list = [merged, ready.clone()];
     assert_eq!(least_advanced(&list), Some(&ready));
@@ -341,9 +596,18 @@ fn mergeable_is_less_advanced_than_merged() {
 
 #[test]
 fn least_advanced_sorts_closed_last_and_keeps_the_first_tie() {
-    let closed = progress_of(&ProgressFacts { pr: Some(pr(PrStatus::Closed)), ..facts() });
+    let closed = progress_of(&ProgressFacts {
+        pr: Some(pr(PrStatus::Closed)),
+        ..facts()
+    });
     let failing = progress_of(&with_pr(shipped(), pr(PrStatus::Failing)));
-    let twin = progress_of(&with_pr(shipped(), ProgressPr { layer: Some(Layer { index: 2, of: 2 }), ..pr(PrStatus::Failing) }));
+    let twin = progress_of(&with_pr(
+        shipped(),
+        ProgressPr {
+            layer: Some(Layer { index: 2, of: 2 }),
+            ..pr(PrStatus::Failing)
+        },
+    ));
     let list = [closed, failing.clone(), twin];
     assert_eq!(least_advanced(&list), Some(&failing));
     assert_eq!(least_advanced(&[]), None);
@@ -351,28 +615,69 @@ fn least_advanced_sorts_closed_last_and_keeps_the_first_tie() {
 
 #[test]
 fn mergeable_pr_with_open_review_findings_is_not_mergeable_and_stays_red() {
-    let local = LocalFacts { review: Some(review(T0, 2)), ..shipped() };
-    let progress = progress_of(&with_pr(local, ProgressPr { decision: Some(Decision::Approved), ..pr(PrStatus::Mergeable) }));
+    let local = LocalFacts {
+        review: Some(review(T0, 2)),
+        ..shipped()
+    };
+    let progress = progress_of(&with_pr(
+        local,
+        ProgressPr {
+            decision: Some(Decision::Approved),
+            ..pr(PrStatus::Mergeable)
+        },
+    ));
     assert!(!progress.mergeable);
     assert_eq!(progress.current, Stage::ReviewFix);
-    assert_eq!(bar(&progress).iter().filter(|cell| cell.color == "red").count(), 1);
+    assert_eq!(
+        bar(&progress)
+            .iter()
+            .filter(|cell| cell.color == "red")
+            .count(),
+        1
+    );
 }
 
 #[test]
 fn pr_with_no_checks_has_no_ci_cells_and_leaves_a_local_failure_failing() {
-    let local = LocalFacts { review: Some(review(T0, 0)), ..checks(&[("repo\teslint .", None, Some(T0))]) };
-    let pull = ProgressPr { checks_pending: Some(false), has_checks: Some(false), ..pr(PrStatus::Blocked) };
+    let local = LocalFacts {
+        review: Some(review(T0, 0)),
+        ..checks(&[("repo\teslint .", None, Some(T0))])
+    };
+    let pull = ProgressPr {
+        checks_pending: Some(false),
+        has_checks: Some(false),
+        ..pr(PrStatus::Blocked)
+    };
     let progress = progress_of(&with_pr(local, pull));
-    assert_eq!([progress.cell(Stage::Ci), progress.cell(Stage::CiFix)], [Cell::NotApplicable, Cell::NotApplicable]);
+    assert_eq!(
+        [progress.cell(Stage::Ci), progress.cell(Stage::CiFix)],
+        [Cell::NotApplicable, Cell::NotApplicable]
+    );
     assert_eq!(progress.cell(Stage::CheckFix), Cell::Failed);
 }
 
 #[test]
 fn failing_commands_are_named_by_their_tool_once_each() {
     let table = [
-        (checks(&[("just test a", None, Some(T0)), ("just test b", None, Some(T0)), ("just test c", Some(T0), None)]), "check fixes · test"),
-        (checks(&[("app\tbun run lint", None, Some(T0)), ("app\tcargo clippy --all", None, Some(T0))]), "check fixes · lint, cargo clippy"),
-        (checks(&[("API_TOKEN=x nx --cwd web test", None, Some(T0))]), "check fixes · test"),
+        (
+            checks(&[
+                ("just test a", None, Some(T0)),
+                ("just test b", None, Some(T0)),
+                ("just test c", Some(T0), None),
+            ]),
+            "check fixes · test",
+        ),
+        (
+            checks(&[
+                ("app\tbun run lint", None, Some(T0)),
+                ("app\tcargo clippy --all", None, Some(T0)),
+            ]),
+            "check fixes · lint, cargo clippy",
+        ),
+        (
+            checks(&[("API_TOKEN=x nx --cwd web test", None, Some(T0))]),
+            "check fixes · test",
+        ),
     ];
     for (local, expected) in table {
         assert_eq!(progress_of(&with_local(local)).text, expected);
@@ -382,59 +687,160 @@ fn failing_commands_are_named_by_their_tool_once_each() {
 #[test]
 fn human_cells_by_decision() {
     let table = [
-        ("no decision read, open threads", None, Some(1), PrStatus::Blocked, Cell::Skipped, Cell::Failed),
-        ("no decision read, mergeable", None, None, PrStatus::Mergeable, Cell::Done, Cell::Clean),
-        ("review required", Some(Decision::ReviewRequired), None, PrStatus::Blocked, Cell::Running, Cell::Skipped),
-        ("changes requested with threads", Some(Decision::ChangesRequested), Some(2), PrStatus::Blocked, Cell::Done, Cell::Failed),
-        ("no review required", Some(Decision::None), None, PrStatus::Mergeable, Cell::NotApplicable, Cell::NotApplicable),
-        ("approved", Some(Decision::Approved), None, PrStatus::Mergeable, Cell::Done, Cell::Clean),
+        (
+            "no decision read, open threads",
+            None,
+            Some(1),
+            PrStatus::Blocked,
+            Cell::Skipped,
+            Cell::Failed,
+        ),
+        (
+            "no decision read, mergeable",
+            None,
+            None,
+            PrStatus::Mergeable,
+            Cell::Done,
+            Cell::Clean,
+        ),
+        (
+            "review required",
+            Some(Decision::ReviewRequired),
+            None,
+            PrStatus::Blocked,
+            Cell::Running,
+            Cell::Skipped,
+        ),
+        (
+            "changes requested with threads",
+            Some(Decision::ChangesRequested),
+            Some(2),
+            PrStatus::Blocked,
+            Cell::Done,
+            Cell::Failed,
+        ),
+        (
+            "no review required",
+            Some(Decision::None),
+            None,
+            PrStatus::Mergeable,
+            Cell::NotApplicable,
+            Cell::NotApplicable,
+        ),
+        (
+            "approved",
+            Some(Decision::Approved),
+            None,
+            PrStatus::Mergeable,
+            Cell::Done,
+            Cell::Clean,
+        ),
     ];
     for (name, decision, threads, status, review_cell, fix_cell) in table {
-        let progress = progress_of(&with_pr(shipped(), ProgressPr { decision, human_threads: threads, ..pr(status) }));
-        assert_eq!([progress.cell(Stage::HumanReview), progress.cell(Stage::HumanFix)], [review_cell, fix_cell], "{name}");
+        let progress = progress_of(&with_pr(
+            shipped(),
+            ProgressPr {
+                decision,
+                human_threads: threads,
+                ..pr(status)
+            },
+        ));
+        assert_eq!(
+            [
+                progress.cell(Stage::HumanReview),
+                progress.cell(Stage::HumanFix)
+            ],
+            [review_cell, fix_cell],
+            "{name}"
+        );
     }
 }
 
 #[test]
 fn human_texts() {
-    let waiting = progress_of(&with_pr(shipped(), ProgressPr { decision: Some(Decision::ReviewRequired), ..pr(PrStatus::Blocked) }));
+    let waiting = progress_of(&with_pr(
+        shipped(),
+        ProgressPr {
+            decision: Some(Decision::ReviewRequired),
+            ..pr(PrStatus::Blocked)
+        },
+    ));
     assert_eq!(waiting.current, Stage::HumanReview);
     assert_eq!(waiting.text, "human review · waiting");
-    let changes = progress_of(&with_pr(shipped(), ProgressPr { decision: Some(Decision::ChangesRequested), human_threads: Some(2), ..pr(PrStatus::Blocked) }));
+    let changes = progress_of(&with_pr(
+        shipped(),
+        ProgressPr {
+            decision: Some(Decision::ChangesRequested),
+            human_threads: Some(2),
+            ..pr(PrStatus::Blocked)
+        },
+    ));
     assert_eq!(changes.current, Stage::HumanFix);
-    assert_eq!(changes.text, "human fixes · changes requested, 2 unresolved");
+    assert_eq!(
+        changes.text,
+        "human fixes · changes requested, 2 unresolved"
+    );
 }
 
 #[test]
 fn behind_its_base_fails_sync_main() {
-    let progress = progress_of(&with_pr(shipped(), ProgressPr { decision: Some(Decision::Approved), behind: Some(true), ..pr(PrStatus::Blocked) }));
+    let progress = progress_of(&with_pr(
+        shipped(),
+        ProgressPr {
+            decision: Some(Decision::Approved),
+            behind: Some(true),
+            ..pr(PrStatus::Blocked)
+        },
+    ));
     assert_eq!(progress.current, Stage::SyncMain);
     assert_eq!(progress.text, "sync main · behind main");
 }
 
 #[test]
 fn bar_has_sixteen_cells_in_four_groups() {
-    assert_eq!(bar_text(&bar(&progress_of(&facts()))), "□□□□□□│□□□│□□□□│□□□");
+    assert_eq!(
+        bar_text(&bar(&progress_of(&facts()))),
+        "□□□□□□│□□□│□□□□│□□□"
+    );
 }
 
 #[test]
 fn each_cell_state_has_its_glyph_and_colour() {
-    let local = LocalFacts { review: Some(review(T0, 2)), ..checks(&[("lint", Some(T0), None)]) };
+    let local = LocalFacts {
+        review: Some(review(T0, 2)),
+        ..checks(&[("lint", Some(T0), None)])
+    };
     let looks = glyphs(&progress_of(&with_local(local)));
-    assert_eq!(looks.get(..6), Some(&["■green", "■green", "■green", "▪green", "■green", "■red"].map(String::from)[..]));
+    assert_eq!(
+        looks.get(..6),
+        Some(&["■green", "■green", "■green", "▪green", "■green", "■red"].map(String::from)[..])
+    );
 }
 
 #[test]
 fn stages_know_their_group_label_and_section() {
     let table = [
         (Stage::Plan, StageGroup::Local, "plan", ("plan", "design")),
-        (Stage::Review, StageGroup::Local, "mob review", ("review", "panel")),
+        (
+            Stage::Review,
+            StageGroup::Local,
+            "mob review",
+            ("review", "panel"),
+        ),
         (Stage::CiFix, StageGroup::Remote, "CI fixes", ("ci", "fix")),
         (Stage::AiFix, StageGroup::People, "AI fixes", ("ai", "fix")),
-        (Stage::Mergeable, StageGroup::Land, "mergeable", ("land", "ready")),
+        (
+            Stage::Mergeable,
+            StageGroup::Land,
+            "mergeable",
+            ("land", "ready"),
+        ),
     ];
     for (stage, group, label, section) in table {
-        assert_eq!((stage.group(), stage.label(), stage.section_step()), (group, label, section));
+        assert_eq!(
+            (stage.group(), stage.label(), stage.section_step()),
+            (group, label, section)
+        );
     }
     assert_eq!(Stage::ALL.len(), 16);
 }
@@ -449,5 +855,8 @@ fn progress_travels_as_json() {
     let back: Progress = serde_json::from_value(json).expect("deserialises");
     assert_eq!(back, progress);
     let parsed: ProgressFacts = serde_json::from_str(r#"{"local":{"checks":{"lint":{"failAt":5}}},"pr":{"status":"blocked","draft":false,"decision":"REVIEW_REQUIRED"},"busy":true}"#).expect("parses");
-    assert_eq!(parsed.pr.and_then(|pull| pull.decision), Some(Decision::ReviewRequired));
+    assert_eq!(
+        parsed.pr.and_then(|pull| pull.decision),
+        Some(Decision::ReviewRequired)
+    );
 }

@@ -10,8 +10,8 @@ use serde_json::{Map, Value};
 
 use crate::gates::{is_rabbit, is_running};
 use crate::prlist_read::PR_FRAGMENT;
-use crate::reply_error::ReplyError;
 use crate::query::{nodes_of, obj_of, str_of};
+use crate::reply_error::ReplyError;
 use crate::reviewers::reviewer_statuses;
 use crate::rows::{checks_cut, map_pr};
 
@@ -475,10 +475,16 @@ mod tests {
 
         let timeout = serde_json::json!({ "data": { "repository": { "p1": null } },
             "errors": [{ "type": "RESOURCE_LIMITS", "path": ["repository", "p1"], "message": "too big" }] });
-        assert_eq!(parse_batch(&timeout, &[1]), Err(ReplyError::GitHub("too big".to_owned())));
+        assert_eq!(
+            parse_batch(&timeout, &[1]),
+            Err(ReplyError::GitHub("too big".to_owned()))
+        );
 
         let none = serde_json::json!({ "errors": [{ "message": "Bad credentials" }] });
-        assert_eq!(parse_batch(&none, &[1]), Err(ReplyError::GitHub("Bad credentials".to_owned())));
+        assert_eq!(
+            parse_batch(&none, &[1]),
+            Err(ReplyError::GitHub("Bad credentials".to_owned()))
+        );
         assert_eq!(
             parse_batch(&serde_json::json!({}), &[1]),
             Err(ReplyError::NoRepository)

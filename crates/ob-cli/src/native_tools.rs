@@ -40,9 +40,8 @@ pub enum NativeToolsError {
 /// # Errors
 /// A `NativeToolsError` when the table is unreadable or the arguments are not a known form.
 pub fn run(args: &[&str]) -> Result<String, NativeToolsError> {
-    let table = || {
-        serde_json::from_str::<Value>(TABLE).map_err(|_unreadable| NativeToolsError::Unreadable)
-    };
+    let table =
+        || serde_json::from_str::<Value>(TABLE).map_err(|_unreadable| NativeToolsError::Unreadable);
 
     match args {
         ["coverage", rest @ ..] => {
@@ -182,11 +181,7 @@ of the same name (`mcp__overbridge__status {\"all\":true}`). A workspace's agent
 const BAN_DEFAULT_PERCENT: f64 = 90.0;
 
 /// `native-tools coverage [--hours n]`: the share of the Bash history the table covers, read from `<exe> history --by commands`.
-fn coverage(
-    args: &[&str],
-    runner: &dyn Runner,
-    exe: &str,
-) -> Result<String, NativeToolsError> {
+fn coverage(args: &[&str], runner: &dyn Runner, exe: &str) -> Result<String, NativeToolsError> {
     let hours = match args {
         [] => "720",
         ["--hours", num]
@@ -213,8 +208,8 @@ fn coverage(
         return Err(NativeToolsError::HistoryFailed);
     }
 
-    let rows: Value = serde_json::from_str(&out.stdout)
-        .map_err(|_invalid| NativeToolsError::HistoryNotJson)?;
+    let rows: Value =
+        serde_json::from_str(&out.stdout).map_err(|_invalid| NativeToolsError::HistoryNotJson)?;
     let counts = label_counts(&rows).ok_or(NativeToolsError::CountTooLarge)?;
     let table: Value =
         serde_json::from_str(TABLE).map_err(|_unreadable| NativeToolsError::Unreadable)?;

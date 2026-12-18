@@ -209,12 +209,11 @@ fn render_extensions(skill: &str, phase: &str, dirs: &[PathBuf]) -> Result<Strin
             let file = dir.join(name).join(format!("{phase}.md"));
 
             if file.is_file() {
-                let text = std::fs::read_to_string(&file).map_err(|source| {
-                    SkillError::ReadExtension {
+                let text =
+                    std::fs::read_to_string(&file).map_err(|source| SkillError::ReadExtension {
                         path: file.display().to_string(),
                         source,
-                    }
-                })?;
+                    })?;
 
                 parts.push(format!(
                     "<!-- overbridge ext: {} -->\n{}\n",
@@ -307,7 +306,9 @@ enum SkillError {
     Usage,
     #[error("Option '{0} <value>' argument missing")]
     MissingValue(String),
-    #[error("Unknown option '{0}'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"{0}\"")]
+    #[error(
+        "Unknown option '{0}'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"{0}\""
+    )]
     UnknownOption(String),
 }
 

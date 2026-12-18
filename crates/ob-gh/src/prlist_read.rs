@@ -12,8 +12,8 @@ use crate::bulk::GraphQl;
 use crate::gates::carry_seen_at;
 use crate::prlist::{FullRead, PrListKind};
 use crate::probe::{MAX_PAGE_SIZE, search_query};
-use crate::reply_error::ReplyError;
 use crate::query::str_of;
+use crate::reply_error::ReplyError;
 use crate::review_rows::read_reviews;
 use crate::rows::{merged_row_of, open_row_of};
 use crate::time::{date_text, iso_text};
@@ -238,7 +238,10 @@ mod tests {
         let github = || ReplyError::GitHub("Bad credentials".to_owned());
 
         assert_eq!(search_from_reply(&bad).map(|_| ()), Err(github()));
-        assert_eq!(search_from_reply(&empty).map(|_| ()), Err(ReplyError::NoSearch));
+        assert_eq!(
+            search_from_reply(&empty).map(|_| ()),
+            Err(ReplyError::NoSearch)
+        );
         assert_eq!(rows_from_details(&bad), Err(github()));
         assert_eq!(rows_from_details(&empty), Err(ReplyError::NoPullRequests));
     }

@@ -169,7 +169,11 @@ pub(crate) fn render(budget: &Budget, measured: &Measured, verdict: &Verdict) ->
         Mode::Report => "report-only",
         Mode::Block => "blocking",
     };
-    let mode = format!("counts {}, time {}", word(budget.mode), word(budget.time_mode));
+    let mode = format!(
+        "counts {}, time {}",
+        word(budget.mode),
+        word(budget.time_mode)
+    );
     let check = match measured
         .check
         .as_ref()
@@ -327,13 +331,20 @@ mod tests {
         #[case] seen: Measured,
         #[case] fails: bool,
     ) {
-        let split = Budget { mode, time_mode, ..budget() };
+        let split = Budget {
+            mode,
+            time_mode,
+            ..budget()
+        };
         assert_eq!(evaluate(&split, &seen).fails(&split, false), fails);
     }
 
     #[test]
     fn enforce_blocks_a_report_only_time_breach() {
-        let split = Budget { time_mode: Mode::Report, ..budget() };
+        let split = Budget {
+            time_mode: Mode::Report,
+            ..budget()
+        };
         assert!(evaluate(&split, &measured(90, &[], Some(&[200]))).fails(&split, true));
     }
 

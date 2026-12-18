@@ -27,8 +27,9 @@ pub use model::{
     Watch,
 };
 pub use progress::{
-    BarCell, CheckOutcome, Decision, Layer, LocalFacts, LocalPhase, PhaseRecord, PrStatus, Progress, ProgressFacts, ProgressPr, Reviewer,
-    ReviewerName, ReviewerState, ReviewFacts, Stage, StageGroup, Cell, bar, bar_text, least_advanced, progress_of, raw_cells,
+    BarCell, Cell, CheckOutcome, Decision, Layer, LocalFacts, LocalPhase, PhaseRecord, PrStatus,
+    Progress, ProgressFacts, ProgressPr, ReviewFacts, Reviewer, ReviewerName, ReviewerState, Stage,
+    StageGroup, bar, bar_text, least_advanced, progress_of, raw_cells,
 };
 pub use registry::{Class, Override, Registry, Row};
 pub use step::{Illegal, Region, step};

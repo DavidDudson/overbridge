@@ -158,12 +158,24 @@ pub struct Call<'a> {
 }
 
 /// The refusal of a first whole read of a long Rust or TypeScript file, when the rule runs at refuse-once and nothing else blocked the call.
-fn lsp_refusal(env: &Env, value: &Value, undecided: bool, ws: Option<&str>, now: u64) -> Option<String> {
+fn lsp_refusal(
+    env: &Env,
+    value: &Value,
+    undecided: bool,
+    ws: Option<&str>,
+    now: u64,
+) -> Option<String> {
     if !undecided || !env.lsp_nudge || env.is_off(Nudge::LspRefuse) || env.agent != Agent::Claude {
         return None;
     }
 
-    refusal(&env.meta(), ws.filter(|name| !name.is_empty())?, value, now, Tuning::default())
+    refusal(
+        &env.meta(),
+        ws.filter(|name| !name.is_empty())?,
+        value,
+        now,
+        Tuning::default(),
+    )
 }
 
 /// Decide, record and answer one `PreToolUse` call. `raw` is the payload from stdin; `record` is `--record` (agy's guard always records: it takes one decision per hook entry).
