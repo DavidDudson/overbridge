@@ -45,7 +45,7 @@ pub use crate::args_error::{CaptureError, GrepError, USAGE};
 /// # Errors
 /// The text TypeScript fails with, usage included.
 pub fn compile_grep(source: &str) -> Result<regress::Regex, GrepError> {
-    regress::Regex::new(source).map_err(|_| GrepError {
+    regress::Regex::new(source).map_err(|_invalid| GrepError {
         text: source.to_owned(),
     })
 }

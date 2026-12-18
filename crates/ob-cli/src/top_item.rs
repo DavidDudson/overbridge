@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::prlist_refresh::Gh;
-use crate::top_json::{Json, parse};
+use crate::top_json::{Json, Unserved, parse};
 
 /// A refetch waits until the stored title or lineage is this old (ms).
 const TTL_MS: i64 = 10 * 60_000;
@@ -348,8 +348,7 @@ impl Provider<'_> {
             status: issue
                 .get("state")
                 .and_then(Json::as_str)
-                .map(str::to_lowercase)
-                .unwrap_or_default(),
+                .map_or_default(str::to_lowercase),
             url,
         }])
     }
@@ -442,9 +441,9 @@ fn title_of(
     key: &str,
     id: &str,
     now: i64,
-) -> Option<Option<String>> {
+) -> Result<Option<String>, Unserved> {
     let file = meta.join("titles.json");
-    let mut stored = read_store(&file)?;
+    let mut stored = read_store(&file).ok_or(Unserved)?;
     let found = find(&stored, key);
     let text_of = |entry: &Json| entry.get("title").and_then(Json::as_str).map(str::to_owned);
 
@@ -452,7 +451,7 @@ fn title_of(
         .as_ref()
         .filter(|entry| clock(entry).is_some_and(|at| now.saturating_sub(at) < TTL_MS))
     {
-        return Some(text_of(entry));
+        return Ok(text_of(entry));
     }
 
     match provider.title(id) {
@@ -462,11 +461,11 @@ fn title_of(
                 key,
                 stamped("title", Json::Str(text.clone()), now),
             );
-            write_store(&file, stored)?;
+            write_store(&file, stored).ok_or(Unserved)?;
 
-            Some(Some(text))
+            Ok(Some(text))
         }
-        None => Some(found.as_ref().and_then(text_of)),
+        None => Ok(found.as_ref().and_then(text_of)),
     }
 }
 
@@ -526,9 +525,9 @@ fn row(url: &str, node: &Node) -> Json {
 
 /// `readItem`: the item `branch` names, as the headline, the title and the hierarchy rows. The outer None is a read this
 /// port cannot serve (an unreadable store, a project lookup that failed); the inner one is a branch that names no item.
-pub(crate) fn read(pm: &Pm, rd: &Read<'_>, branch: &str) -> Option<Option<Item>> {
+pub(crate) fn read(pm: &Pm, rd: &Read<'_>, branch: &str) -> Result<Option<Item>, Unserved> {
     let Some(id) = pm.id_from_branch(branch) else {
-        return Some(None);
+        return Ok(None);
     };
     let mut provider = Provider {
         pm,
@@ -539,8 +538,9 @@ pub(crate) fn read(pm: &Pm, rd: &Read<'_>, branch: &str) -> Option<Option<Item>>
     let now = rd.gh.now();
     let key = format!("{}:{}:{id}", pm.name(), pm.project);
     let title = title_of(&mut provider, rd.meta, &key, &id, now)?;
-    let link = provider.link(&id)?;
-    let nodes = lineage_of(&mut provider, rd, &format!("{key}:{link}"), &id, now)?;
+    let link = provider.link(&id).ok_or(Unserved)?;
+    let nodes =
+        lineage_of(&mut provider, rd, &format!("{key}:{link}"), &id, now).ok_or(Unserved)?;
     let links = if nodes.is_empty() {
         let only = Node {
             id: id.clone(),
@@ -562,11 +562,12 @@ pub(crate) fn read(pm: &Pm, rd: &Read<'_>, branch: &str) -> Option<Option<Item>>
 
                 Some(row(&url, node))
             })
-            .collect::<Option<Vec<_>>>()?
+            .collect::<Option<Vec<_>>>()
+            .ok_or(Unserved)?
     };
     let title = title.filter(|text| !text.is_empty());
 
-    Some(Some(Item {
+    Ok(Some(Item {
         headline: Some(
             title
                 .as_ref()

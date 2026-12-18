@@ -64,7 +64,10 @@ impl Violation {
     const fn blocks(&self, budget: &Budget, enforce: bool) -> bool {
         let mode = match self {
             Self::CheckTooSlow { .. } => budget.time_mode,
-            _ => budget.mode,
+            Self::TooManyCrates { .. }
+            | Self::ProcMacro { .. }
+            | Self::GuiTooManyCrates { .. }
+            | Self::GuiProcMacro { .. } => budget.mode,
         };
         enforce || matches!(mode, Mode::Block)
     }

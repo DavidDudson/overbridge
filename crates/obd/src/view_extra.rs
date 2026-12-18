@@ -64,7 +64,7 @@ pub(crate) fn stats(meta: &Path, now_ms: u64) -> Result<Value, Unreadable> {
             .as_ref()
             .and_then(|read| read.idle_days)
             .unwrap_or(DEFAULT_IDLE_DAYS),
-        idle: perf.map(|read| read.idle).unwrap_or_default(),
+        idle: perf.map_or_default(|read| read.idle),
         findings,
     };
 
@@ -209,14 +209,11 @@ fn review_rows(
 
             Some(ReviewRow {
                 ws: ws.clone(),
-                summary: mark
-                    .as_ref()
-                    .map(|read| read.summary.clone())
-                    .unwrap_or_default(),
+                summary: mark.as_ref().map_or_default(|read| read.summary.clone()),
                 since: since.unwrap_or_default(),
                 claims,
                 iceboxed,
-                risks: mark.map(|read| read.risks).unwrap_or_default(),
+                risks: mark.map_or_default(|read| read.risks),
             })
         })
         .collect();
@@ -331,8 +328,7 @@ mod tests {
         let risks: Vec<_> = found
             .iter()
             .find(|read| read.ws == "ws-10")
-            .map(|read| read.risks.clone())
-            .unwrap_or_default();
+            .map_or_default(|read| read.risks.clone());
 
         assert_eq!(
             risks,

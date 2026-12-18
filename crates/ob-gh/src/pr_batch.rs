@@ -336,7 +336,7 @@ pub fn parse_batch(reply: &Value, numbers: &[u64]) -> Result<BatchReply, ReplyEr
         .find(|error| str_of(error, "type") != Some("NOT_FOUND") && error_alias(error).is_some())
     {
         return Err(str_of(failed, "message").map_or_else(
-            || ReplyError::Alias(error_alias(failed).unwrap_or_default().to_owned()),
+            || ReplyError::Alias(error_alias(failed).unwrap_or_default()),
             |message| ReplyError::GitHub(message.to_owned()),
         ));
     }

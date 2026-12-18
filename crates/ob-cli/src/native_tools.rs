@@ -14,7 +14,7 @@ const UNREADABLE: &str = "the native-tools table is unreadable";
 
 /// Why `native-tools` printed nothing; its text is the message to print.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum NativeToolsError {
+pub enum Failure {
     /// The arguments are not a known form.
     #[error("{USAGE}")]
     Usage,
@@ -38,24 +38,23 @@ pub enum NativeToolsError {
 /// What the command prints.
 ///
 /// # Errors
-/// A `NativeToolsError` when the table is unreadable or the arguments are not a known form.
-pub fn run(args: &[&str]) -> Result<String, NativeToolsError> {
-    let table =
-        || serde_json::from_str::<Value>(TABLE).map_err(|_unreadable| NativeToolsError::Unreadable);
+/// A `Failure` when the table is unreadable or the arguments are not a known form.
+pub fn run(args: &[&str]) -> Result<String, Failure> {
+    let table = || serde_json::from_str::<Value>(TABLE).map_err(|_unreadable| Failure::Unreadable);
 
     match args {
         ["coverage", rest @ ..] => {
             let exe = std::env::current_exe()
                 .ok()
                 .and_then(|path| path.to_str().map(str::to_owned))
-                .ok_or(NativeToolsError::NoExe)?;
+                .ok_or(Failure::NoExe)?;
 
             coverage(rest, &CommandRunner, &exe)
         }
-        ["ls"] => lines(&table()?).ok_or(NativeToolsError::Unreadable),
-        ["md"] => markdown(&table()?).ok_or(NativeToolsError::Unreadable),
+        ["ls"] => lines(&table()?).ok_or(Failure::Unreadable),
+        ["md"] => markdown(&table()?).ok_or(Failure::Unreadable),
         ["json"] => Ok(TABLE.to_owned()),
-        _ => Err(NativeToolsError::Usage),
+        _ => Err(Failure::Usage),
     }
 }
 
@@ -181,7 +180,7 @@ of the same name (`mcp__overbridge__status {\"all\":true}`). A workspace's agent
 const BAN_DEFAULT_PERCENT: f64 = 90.0;
 
 /// `native-tools coverage [--hours n]`: the share of the Bash history the table covers, read from `<exe> history --by commands`.
-fn coverage(args: &[&str], runner: &dyn Runner, exe: &str) -> Result<String, NativeToolsError> {
+fn coverage(args: &[&str], runner: &dyn Runner, exe: &str) -> Result<String, Failure> {
     let hours = match args {
         [] => "720",
         ["--hours", num]
@@ -192,7 +191,7 @@ fn coverage(args: &[&str], runner: &dyn Runner, exe: &str) -> Result<String, Nat
         {
             num.trim_start_matches('0')
         }
-        _ => return Err(NativeToolsError::Usage),
+        _ => return Err(Failure::Usage),
     };
     let out = runner.run(&[
         exe.to_owned(),
@@ -205,16 +204,15 @@ fn coverage(args: &[&str], runner: &dyn Runner, exe: &str) -> Result<String, Nat
     ]);
 
     if !out.ok {
-        return Err(NativeToolsError::HistoryFailed);
+        return Err(Failure::HistoryFailed);
     }
 
     let rows: Value =
-        serde_json::from_str(&out.stdout).map_err(|_invalid| NativeToolsError::HistoryNotJson)?;
-    let counts = label_counts(&rows).ok_or(NativeToolsError::CountTooLarge)?;
-    let table: Value =
-        serde_json::from_str(TABLE).map_err(|_unreadable| NativeToolsError::Unreadable)?;
+        serde_json::from_str(&out.stdout).map_err(|_invalid| Failure::HistoryNotJson)?;
+    let counts = label_counts(&rows).ok_or(Failure::CountTooLarge)?;
+    let table: Value = serde_json::from_str(TABLE).map_err(|_unreadable| Failure::Unreadable)?;
 
-    report(&table, &counts).ok_or(NativeToolsError::CountTooLarge)
+    report(&table, &counts).ok_or(Failure::CountTooLarge)
 }
 
 /// Calls per subcommand from the rows of `history --by commands --json`: Bash rows labelled `overbridge <sub>` or `ws <sub>`, in first-seen order.
@@ -450,11 +448,7 @@ mod tests {
             &["--hours", "1e1"],
             &["x"],
         ] {
-            assert_eq!(
-                coverage(args, &fake, "ob"),
-                Err(NativeToolsError::Usage),
-                "{args:?}"
-            );
+            assert_eq!(coverage(args, &fake, "ob"), Err(Failure::Usage), "{args:?}");
         }
     }
 }

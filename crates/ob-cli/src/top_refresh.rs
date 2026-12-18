@@ -18,7 +18,7 @@ use crate::prlist_refresh::{CommandGh, Gh};
 use crate::refresh::Exit;
 use crate::top_buttons;
 use crate::top_item::{self, Item, Pm};
-use crate::top_json::{Json, parse};
+use crate::top_json::{Json, Unserved, parse};
 use crate::top_prs::{Claim, Gathered, Previous, REST_CHECK_MS, Reader, gather, rest_merged};
 
 pub fn run(env: &Env, _git: &dyn Git, args: &[&str], log: &mut dyn FnMut(&str)) -> Exit {
@@ -28,7 +28,9 @@ pub fn run(env: &Env, _git: &dyn Git, args: &[&str], log: &mut dyn FnMut(&str)) 
 /// `run` over an injected `gh`.
 pub fn run_with(env: &Env, args: &[&str], gh: &dyn Gh, log: &mut dyn FnMut(&str)) -> Exit {
     refresh(env, gh, args).map_or(Exit::Fallback, |message| {
-        message.iter().for_each(|line| log(line));
+        for line in &message {
+            log(line);
+        }
 
         Exit::Code(0)
     })
@@ -41,8 +43,8 @@ struct Class {
     icon: String,
 }
 
-/// The refresh's message row (what the refresh also prints), or none when it could not run here.
-fn refresh(env: &Env, gh: &dyn Gh, args: &[&str]) -> Option<Option<String>> {
+/// The refresh's message rows (what the refresh also prints: none or one), or none when it could not run here.
+fn refresh(env: &Env, gh: &dyn Gh, args: &[&str]) -> Option<Vec<String>> {
     let ws = workspace(env, args)?;
     let claims = claims_of(env, &ws)?;
     let file = env.meta().join("top").join(format!("{ws}.json"));
@@ -131,7 +133,7 @@ fn refresh(env: &Env, gh: &dyn Gh, args: &[&str]) -> Option<Option<String>> {
 
     write_atomic(&file, &format!("{}\n", Json::Obj(cache).pretty()))?;
 
-    Some(message)
+    Some(message.into_iter().collect())
 }
 
 /// What every repo's button refresh shares.
@@ -184,8 +186,7 @@ fn refresh_buttons(
         let item = Pm::of(config)
             .ok()?
             .zip(branch)
-            .map(|(pm, name)| pm.item_id(name))
-            .unwrap_or_default();
+            .map_or_default(|(pm, name)| pm.item_id(name));
         let dir = ctx.env.root.join(ctx.ws).join(&claim.repo);
         let view = gathered
             .views
@@ -444,7 +445,7 @@ fn read_item<'a>(
             force,
         };
 
-        if let Some(found) = top_item::read(&pm, &read, branch)? {
+        if let Some(found) = top_item::read(&pm, &read, branch).ok()? {
             return Some(found);
         }
     }
@@ -525,31 +526,38 @@ fn facts_of(
 
 /// The class name the first matching `priorityRules` entry gives; Ok(None) when none matches, None when a pattern is not one
 /// this can judge.
-fn rule_priority<'a>(queue: &'a Value, facts: &Facts) -> Option<Option<&'a str>> {
+fn rule_priority<'a>(queue: &'a Value, facts: &Facts) -> Result<Option<&'a str>, Unserved> {
     let branch: Vec<&str> = facts.branch.as_deref().into_iter().collect();
     let item: Vec<&str> = facts.item.as_deref().into_iter().collect();
     let kind: Vec<&str> = facts.kind.as_deref().into_iter().collect();
     let labels: Vec<&str> = facts.labels.iter().map(String::as_str).collect();
 
-    for rule in queue.get("priorityRules")?.as_array()? {
+    let rules = queue
+        .get("priorityRules")
+        .and_then(Value::as_array)
+        .ok_or(Unserved)?;
+
+    for rule in rules {
         let pat = |key: &str| rule.get(key).and_then(Value::as_str);
-        let hit = crate::worklist::matches(pat("branch"), &branch)?
-            && crate::worklist::matches(pat("item"), &item)?
-            && crate::worklist::matches(pat("type"), &kind)?
-            && crate::worklist::matches(pat("label"), &labels)?;
+        let judge =
+            |key: &str, values: &[&str]| crate::worklist::matches(pat(key), values).ok_or(Unserved);
+        let hit = judge("branch", &branch)?
+            && judge("item", &item)?
+            && judge("type", &kind)?
+            && judge("label", &labels)?;
 
         if hit && let Some(name) = pat("priority") {
-            return Some(Some(name));
+            return Ok(Some(name));
         }
     }
 
-    Some(None)
+    Ok(None)
 }
 
 /// One claim's class from its resolved config: the first matching rule, else the repo's `priority`, else the default class.
 fn claim_class(config: &Value, facts: &Facts) -> Option<Class> {
     let queue = config.get("checkQueue")?;
-    let ruled = rule_priority(queue, facts)?;
+    let ruled = rule_priority(queue, facts).ok()?;
     let classes = queue.get("classes")?.as_array()?;
     let names: Vec<&str> = classes
         .iter()

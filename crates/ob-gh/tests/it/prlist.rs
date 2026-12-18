@@ -165,7 +165,7 @@ fn mentions_are_found_as_the_typescript_code_finds_them() {
             Ok(mentions) => {
                 json!({ "ok": mentions.into_iter().map(|(url, at)| json!([url, at])).collect::<Vec<_>>() })
             }
-            Err(err) => json!({ "error": err.to_string() }),
+            Err(err) => json!({ "error": err }),
         };
         assert_eq!(got, case["expected"], "{}", case["name"]);
     }

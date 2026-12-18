@@ -39,6 +39,15 @@ impl Nudge {
     }
 }
 
+/// Which processes count as the session's background shells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BgScope {
+    /// The shells under the `claude` process the hook walks up to.
+    Session,
+    /// Only the shells of the hook's parent (`OVERBRIDGE_BG_SESSION=parent`).
+    Parent,
+}
+
 /// What the hook knows of its process: root, workspace, and the commands it may start.
 #[derive(Debug, Clone)]
 pub struct Env {
@@ -55,7 +64,7 @@ pub struct Env {
     /// The user's home folder.
     pub home: PathBuf,
     /// `OVERBRIDGE_BG_SESSION=parent`: count only the shells of the hook's parent.
-    pub bg_parent: bool,
+    pub bg_scope: BgScope,
     /// `OVERBRIDGE_NO_HUMAN_TEXT` unset: prompt wording is kept for the Stats tab.
     pub human_text: bool,
     /// `CLAUDE_PROJECT_DIR`: the folder the session started in.
@@ -95,7 +104,11 @@ impl Env {
                 .filter(|number| flag(get, number.switch()))
                 .collect(),
             home: home.to_path_buf(),
-            bg_parent: get("OVERBRIDGE_BG_SESSION").as_deref() == Some("parent"),
+            bg_scope: if get("OVERBRIDGE_BG_SESSION").as_deref() == Some("parent") {
+                BgScope::Parent
+            } else {
+                BgScope::Session
+            },
             human_text: !flag(get, "OVERBRIDGE_NO_HUMAN_TEXT"),
             project_dir: get("CLAUDE_PROJECT_DIR"),
             self_cmd,
