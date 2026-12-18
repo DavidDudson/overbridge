@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use crate::num::{ms_f64, whole_u64};
 use crate::ticket::{Ticket, file_name};
 
 /// Recent run times (ms, oldest first) per key from [`store_key`].
@@ -178,8 +179,7 @@ pub fn queue_etas(
         .copied()
         .map(|item| {
             let run_ms = run_of(item);
-            let elapsed =
-                ob_fs::f64_from_i64(now_ms.saturating_sub(item.running_since_ms.unwrap_or(now_ms)));
+            let elapsed = ms_f64(now_ms.saturating_sub(item.running_since_ms.unwrap_or(now_ms)));
             (
                 file_name(item),
                 Eta {
@@ -271,7 +271,7 @@ pub fn eta_summary(eta: Option<&Eta>) -> String {
 /// A duration as `42s`, `3m05s` or `2h07m`.
 #[must_use]
 pub fn format_duration(ms: f64) -> String {
-    let secs = ob_fs::u64_from_f64((ms / 1000.0).round().max(0.0));
+    let secs = whole_u64((ms / 1000.0).round());
 
     if secs < 60 {
         return format!("{secs}s");

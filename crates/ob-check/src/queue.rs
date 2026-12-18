@@ -334,10 +334,55 @@ fn eta_line(me: &Ticket, live: &[Ticket], cfg: &WaitConfig<'_>, now_ms: i64) -> 
     eta_summary(etas.get(&file_name(me)))
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one poll loop: the gate, the wait split and the announcements read best together"
-)]
+/// The machine's side of a wait, as the log words it.
+struct Reason {
+    running_now: String,
+    over_machine: String,
+}
+
+/// What is running, and which machine limit holds the start back (the CPU's when that is the gate, else the load's).
+fn reason_for(gate: Gate, live: &[Ticket], machine: &Machine, cfg: &WaitConfig<'_>) -> Reason {
+    let Machine {
+        load1,
+        cores,
+        cpu_percent,
+        now_ms: now,
+    } = *machine;
+    let limit = cores * cfg.settings.max_load_percent / 100.0;
+    let running: Vec<&Ticket> = live.iter().filter(|task| task.is_running()).collect();
+    let running_now = if running.is_empty() {
+        "nothing running yet".to_owned()
+    } else {
+        let labels: Vec<String> = running.iter().map(|task| label(task)).collect();
+        format!("running: {}", labels.join("; "))
+    };
+    let unsettled = unsettled_load(&running, now);
+    let over_load = format!(
+        "load {} is over {} ({}% of {} cores)",
+        js_fixed(load1 + unsettled, 2),
+        js_fixed(limit, 1),
+        cfg.settings.max_load_percent,
+        cores,
+    );
+    let busy = cpu_percent.map_or_else(
+        || "CPU not sampled yet".to_owned(),
+        |ch| {
+            let effective = effective_cpu_percent(ch, unsettled, cores);
+            format!("CPU {}% busy", (effective + 0.5).floor())
+        },
+    );
+    let over_cpu = format!("{busy}, max-cpu-percent {}", cfg.settings.max_cpu_percent);
+
+    Reason {
+        running_now,
+        over_machine: if gate == Gate::Cpu {
+            over_cpu
+        } else {
+            over_load
+        },
+    }
+}
+
 /// Wait until `me` may start (see `decide`). `on_wait` gets the split so far after each poll, with the interval now running, so a run stopped while queued can record it. Everything announced goes to `log`.
 pub fn wait_for_start(
     me: &Ticket,
@@ -347,7 +392,6 @@ pub fn wait_for_start(
     on_wait: &mut dyn FnMut(&WaitsMs, Option<Open>),
 ) -> WaitOutcome {
     let cores = env.host.cores();
-    let limit = cores * cfg.settings.max_load_percent / 100.0;
     let mut read_cpu = cpu_meter(cores, || env.host.cpu_times(), MIN_CPU_WINDOW_MS);
     let mut announced: Option<(Gate, Vec<String>)> = None;
     let mut waits_ms = WaitsMs::new();
@@ -391,34 +435,10 @@ pub fn wait_for_start(
         last = Some(open);
         on_wait(&waits_ms, Some(open));
 
-        let running: Vec<&Ticket> = live.iter().filter(|task| task.is_running()).collect();
-        let running_now = if running.is_empty() {
-            "nothing running yet".to_owned()
-        } else {
-            let labels: Vec<String> = running.iter().map(|task| label(task)).collect();
-            format!("running: {}", labels.join("; "))
-        };
-        let unsettled = unsettled_load(&running, now);
-        let over_load = format!(
-            "load {} is over {} ({}% of {} cores)",
-            js_fixed(load1 + unsettled, 2),
-            js_fixed(limit, 1),
-            cfg.settings.max_load_percent,
-            cores,
-        );
-        let busy = cpu_percent.map_or_else(
-            || "CPU not sampled yet".to_owned(),
-            |ch| {
-                let effective = effective_cpu_percent(ch, unsettled, cores);
-                format!("CPU {}% busy", (effective + 0.5).floor())
-            },
-        );
-        let over_cpu = format!("{busy}, max-cpu-percent {}", cfg.settings.max_cpu_percent);
-        let over_machine = if gate == Gate::Cpu {
-            over_cpu
-        } else {
-            over_load
-        };
+        let Reason {
+            running_now,
+            over_machine,
+        } = reason_for(gate, &live, &machine, cfg);
         let machine_gate = matches!(gate, Gate::Load | Gate::Cpu);
 
         if now >= cfg.deadline_ms {

@@ -1,0 +1,10 @@
+== job 'build', step 'Test' (last 2 of 5 lines)
+error: Process completed with exit code 1.
+continuation without tabs
+
+== job 'build', step 'Lint' (1 lines)
+warning: style nit	here with tab
+
+== job 'deploy' (2 lines)
+boom
+untabbed first

@@ -33,7 +33,7 @@ pub struct ClaimedPr {
 }
 
 /// What the command needs from outside.
-pub trait GhDeps {
+pub trait GhDeps: Sync {
     /// Answer a request: the server's reply, or a local one-shot store's when no server answers.
     fn ask(&self, req: &GhRequest) -> impl Future<Output = Result<GhReply, String>> + Send;
     /// The default repo: this directory's, else the workspace's only one.
@@ -148,19 +148,16 @@ fn seen(item_read: &ItemRead) -> String {
     }
 }
 
-/// Render `asked` numbers' reads: a line per item (or one JSON document) with its age.
+/// Render `asked` numbers' reads: a line per item (or one JSON document) with its age. A `Need::State` read shows each item's state.
 #[must_use]
-#[expect(
-    clippy::fn_params_excessive_bools,
-    reason = "mirrors the --json and --state flags of the command"
-)]
 pub fn render_items(
     asked: &[u64],
     items: &BTreeMap<u64, ItemRead>,
     json: bool,
     fields: &[String],
-    state: bool,
+    need: Need,
 ) -> Vec<String> {
+    let state = need == Need::State;
     if json {
         let rows: Vec<Value> = asked
             .iter()
@@ -341,6 +338,15 @@ fn parse_flags(args: &[String]) -> Result<(Flags, Vec<String>), String> {
     Ok((flags, positionals))
 }
 
+/// Why a subcommand stopped: the text `gh_command` hands back.
+struct CmdError(String);
+
+impl From<String> for CmdError {
+    fn from(text: String) -> Self {
+        Self(text)
+    }
+}
+
 struct Run<'a, Deps: GhDeps> {
     deps: &'a Deps,
     flags: Flags,
@@ -348,17 +354,12 @@ struct Run<'a, Deps: GhDeps> {
 }
 
 impl<Deps: GhDeps> Run<'_, Deps> {
-    #[expect(
-        clippy::future_not_send,
-        reason = "deps are the caller's and run on its thread"
-    )]
     async fn items(
         &self,
         tokens: &[String],
         need: Need,
         fields: &[String],
-        state: bool,
-    ) -> Result<i32, String> {
+    ) -> Result<i32, CmdError> {
         let groups = group_refs(tokens, self.repo.as_deref())?;
         let mut replies = Vec::new();
         for (repo, numbers) in groups {
@@ -382,7 +383,7 @@ impl<Deps: GhDeps> Run<'_, Deps> {
                 reply.items.as_ref().unwrap_or(&empty),
                 self.flags.json,
                 fields,
-                state,
+                need,
             ));
             if let Some(error) = &reply.error {
                 self.deps.err(&format!("overbridge gh: {error}"));
@@ -434,7 +435,6 @@ enum Plan {
         tokens: Vec<String>,
         need: Need,
         fields: Vec<String>,
-        state: bool,
     },
     /// One request and how its reply prints.
     One { request: GhRequest, show: Show },
@@ -502,7 +502,6 @@ fn plan_issues(positionals: &[String], flags: &Flags) -> Result<Plan, PlanError>
         tokens: positionals.to_vec(),
         need: Need::Meta,
         fields: fields_of(flags.fields.as_deref(), &DEFAULT_FIELDS, flags.body)?,
-        state: false,
     })
 }
 
@@ -546,7 +545,6 @@ fn plan_pr_state<Deps: GhDeps>(
         tokens,
         need: Need::State,
         fields,
-        state: true,
     })
 }
 
@@ -684,7 +682,7 @@ fn print_one<Deps: GhDeps>(run: &Run<'_, Deps>, show: &Show, reply: &GhReply) ->
                 reply.items.as_ref().unwrap_or(&empty),
                 json,
                 fields,
-                true,
+                Need::State,
             );
             deps.out(&format!("{}\n", lines.join("\n")));
             report_error(deps, reply);
@@ -765,10 +763,6 @@ fn print_linked<Deps: GhDeps>(
 ///
 /// # Errors
 /// A usage error (bad flag, bad number, no repo), or a failed read.
-#[expect(
-    clippy::future_not_send,
-    reason = "deps are the caller's and run on its thread"
-)]
 pub async fn gh_command<Deps: GhDeps>(args: &[String], deps: &Deps) -> Result<i32, String> {
     let Some((sub, rest)) = args.split_first() else {
         return Err(GH_USAGE.into());
@@ -783,8 +777,10 @@ pub async fn gh_command<Deps: GhDeps>(args: &[String], deps: &Deps) -> Result<i3
             tokens,
             need,
             fields,
-            state,
-        } => run.items(&tokens, need, &fields, state).await,
+        } => run
+            .items(&tokens, need, &fields)
+            .await
+            .map_err(|CmdError(text)| text),
         Plan::One { request, show } => {
             let reply = deps.ask(&request).await?;
             Ok(print_one(&run, &show, &reply))

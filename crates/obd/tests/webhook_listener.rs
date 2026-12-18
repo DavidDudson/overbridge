@@ -1,13 +1,8 @@
 //! The receiver over a real loopback socket: what a delivery does to the files and to the TS server's caches, and the secret
 //! source's timing. Secrets are test values; signatures below are literals computed outside this crate.
-#![allow(
-    clippy::expect_used,
-    reason = "a failed setup should panic with its message"
-)]
-
 use std::path::Path;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use obd::webhook_run::{CommandRunner, Effects, Receiver, SecretSource, WebhookConfig, Wiring};
@@ -21,28 +16,32 @@ const SIG: &str = "sha256=7eea54e2b4ca072dd13a09c55f5f4cfa4dd27623a129128c623d55
 const OTHER_BODY: &str = r#"{"repository":{"full_name":"x/y"},"pull_request":{"number":1}}"#;
 const OTHER_SIG: &str = "sha256=86cbe594383f5782ce2ef2fd80f191a7c0905ac621aee3ff88b5369514d0fbdd";
 
+type Res<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+/// A lock whose holder panicked still holds a usable value in a test.
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 #[derive(Default)]
 struct Recorded(Mutex<Vec<String>>, tokio::sync::Notify);
 
 impl Recorded {
     fn lines(&self) -> Vec<String> {
-        self.0.lock().expect("lock").clone()
+        locked(&self.0).clone()
     }
 }
 
 impl Effects for Recorded {
     fn invalidate(&self, repo: &str, numbers: &[Number]) {
         let count: Vec<String> = numbers.iter().map(ToString::to_string).collect();
-        self.0
-            .lock()
-            .expect("lock")
-            .push(format!("invalidate {repo} {}", count.join(",")));
+        locked(&self.0).push(format!("invalidate {repo} {}", count.join(",")));
     }
     fn expire_list(&self) {
-        self.0.lock().expect("lock").push("expire".into());
+        locked(&self.0).push("expire".into());
     }
     fn wake(&self) {
-        self.0.lock().expect("lock").push("wake".into());
+        locked(&self.0).push("wake".into());
         self.1.notify_one();
     }
 }
@@ -67,14 +66,13 @@ fn wiring(meta: &Path, effects: Arc<Recorded>, secret: Option<&'static str>) -> 
     item
 }
 
-fn meta_with_listed(repo: &str) -> tempfile::TempDir {
-    let dir = tempfile::tempdir().expect("tempdir");
+fn meta_with_listed(repo: &str) -> Res<tempfile::TempDir> {
+    let dir = tempfile::tempdir()?;
     std::fs::write(
         dir.path().join("prlist-prs.json"),
         format!(r#"{{"at":1,"rows":[{{"repo":"{repo}"}}]}}"#),
-    )
-    .expect("write list");
-    dir
+    )?;
+    Ok(dir)
 }
 
 /// One request on its own connection; the status and body.
@@ -84,31 +82,29 @@ async fn post(
     signature: &str,
     event: &str,
     body: &str,
-) -> (u16, String) {
-    let mut text = TcpStream::connect(("127.0.0.1", port))
-        .await
-        .expect("connect");
+) -> Res<(u16, String)> {
+    let mut text = TcpStream::connect(("127.0.0.1", port)).await?;
     let req = format!(
         "POST /webhook HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\ncontent-length: {}\r\nx-hub-signature-256: {signature}\r\nx-github-delivery: {delivery}\r\nx-github-event: {event}\r\n\r\n{body}",
         body.len()
     );
-    text.write_all(req.as_bytes()).await.expect("send");
+    text.write_all(req.as_bytes()).await?;
     let mut raw = String::new();
-    text.read_to_string(&mut raw).await.expect("read");
+    text.read_to_string(&mut raw).await?;
     let status = raw
         .split(' ')
         .nth(1)
         .and_then(|item| item.parse().ok())
-        .expect("a status line");
-    (
+        .ok_or("a status line")?;
+    Ok((
         status,
         raw.split("\r\n\r\n").nth(1).unwrap_or_default().to_owned(),
-    )
+    ))
 }
 
 #[tokio::test]
-async fn a_listed_delivery_writes_a_hint_and_tells_the_ts_server_once_per_burst() {
-    let meta = meta_with_listed("O/R");
+async fn a_listed_delivery_writes_a_hint_and_tells_the_ts_server_once_per_burst() -> Res {
+    let meta = meta_with_listed("O/R")?;
     let fx = Arc::new(Recorded::default());
     let rx = Receiver::start(
         config(),
@@ -117,8 +113,8 @@ async fn a_listed_delivery_writes_a_hint_and_tells_the_ts_server_once_per_burst(
     .await
     .expect("bound");
 
-    let first = post(rx.port(), "11111111-aaaa", SIG, "pull_request", BODY).await;
-    let second = post(rx.port(), "22222222-bbbb", SIG, "pull_request", BODY).await;
+    let first = post(rx.port(), "11111111-aaaa", SIG, "pull_request", BODY).await?;
+    let second = post(rx.port(), "22222222-bbbb", SIG, "pull_request", BODY).await?;
     assert_eq!(
         (first, second),
         ((202, "accepted".to_owned()), (202, "accepted".to_owned()))
@@ -149,11 +145,12 @@ async fn a_listed_delivery_writes_a_hint_and_tells_the_ts_server_once_per_burst(
         "one wake for the burst"
     );
     rx.stop();
+    Ok(())
 }
 
 #[tokio::test]
-async fn refusals_leave_no_trace() {
-    let meta = meta_with_listed("o/r");
+async fn refusals_leave_no_trace() -> Res {
+    let meta = meta_with_listed("o/r")?;
     let fx = Arc::new(Recorded::default());
     let rx = Receiver::start(
         config(),
@@ -164,7 +161,7 @@ async fn refusals_leave_no_trace() {
 
     assert_eq!(
         post(rx.port(), "11111111-aaaa", OTHER_SIG, "pull_request", BODY)
-            .await
+            .await?
             .0,
         401
     );
@@ -176,7 +173,7 @@ async fn refusals_leave_no_trace() {
             "pull_request",
             &"x".repeat(1025)
         )
-        .await
+        .await?
         .0,
         413
     );
@@ -189,18 +186,19 @@ async fn refusals_leave_no_trace() {
             "pull_request",
             OTHER_BODY
         )
-        .await,
+        .await?,
         (202, "accepted".to_owned())
     );
 
     assert!(!meta.path().join("watch-hints.jsonl").exists());
     assert_eq!(fx.lines(), Vec::<String>::new());
     rx.stop();
+    Ok(())
 }
 
 #[tokio::test]
-async fn with_no_secret_every_delivery_is_a_503() {
-    let meta = meta_with_listed("o/r");
+async fn with_no_secret_every_delivery_is_a_503() -> Res {
+    let meta = meta_with_listed("o/r")?;
     let rx = Receiver::start(
         config(),
         wiring(meta.path(), Arc::new(Recorded::default()), None),
@@ -208,15 +206,16 @@ async fn with_no_secret_every_delivery_is_a_503() {
     .await
     .expect("bound");
     assert_eq!(
-        post(rx.port(), "11111111-aaaa", SIG, "pull_request", BODY).await,
+        post(rx.port(), "11111111-aaaa", SIG, "pull_request", BODY).await?,
         (503, "no secret configured".to_owned())
     );
     rx.stop();
+    Ok(())
 }
 
 #[tokio::test]
-async fn a_delivery_seen_before_a_restart_is_a_duplicate() {
-    let meta = meta_with_listed("o/r");
+async fn a_delivery_seen_before_a_restart_is_a_duplicate() -> Res {
+    let meta = meta_with_listed("o/r")?;
     let rx = Receiver::start(
         config(),
         wiring(meta.path(), Arc::new(Recorded::default()), Some("s3cret")),
@@ -225,7 +224,7 @@ async fn a_delivery_seen_before_a_restart_is_a_duplicate() {
     .expect("bound");
     assert_eq!(
         post(rx.port(), "11111111-aaaa", SIG, "pull_request", BODY)
-            .await
+            .await?
             .0,
         202
     );
@@ -242,14 +241,15 @@ async fn a_delivery_seen_before_a_restart_is_a_duplicate() {
     .await
     .expect("bound");
     assert_eq!(
-        post(again.port(), "11111111-aaaa", SIG, "pull_request", BODY).await,
+        post(again.port(), "11111111-aaaa", SIG, "pull_request", BODY).await?,
         (200, "duplicate".to_owned())
     );
     again.stop();
+    Ok(())
 }
 
 #[tokio::test]
-async fn a_port_in_use_leaves_the_receiver_off() {
+async fn a_port_in_use_leaves_the_receiver_off() -> Res {
     let taken = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind");
     let mut item = wiring(
         Path::new("/nonexistent"),
@@ -258,10 +258,11 @@ async fn a_port_in_use_leaves_the_receiver_off() {
     );
     item.port = Some(taken.local_addr().expect("addr").port());
     assert!(Receiver::start(config(), item).await.is_none());
+    Ok(())
 }
 
 #[tokio::test]
-async fn a_port_held_for_a_moment_is_bound_once_it_is_free() {
+async fn a_port_held_for_a_moment_is_bound_once_it_is_free() -> Res {
     let taken = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind");
     let mut item = wiring(
         Path::new("/nonexistent"),
@@ -279,11 +280,12 @@ async fn a_port_held_for_a_moment_is_bound_once_it_is_free() {
         .expect("bound after the old holder left");
     assert_eq!(rx.port(), port);
     rx.stop();
+    Ok(())
 }
 
 #[tokio::test]
-async fn a_peer_that_stops_sending_the_body_is_cut_off() {
-    let meta = meta_with_listed("o/r");
+async fn a_peer_that_stops_sending_the_body_is_cut_off() -> Res {
+    let meta = meta_with_listed("o/r")?;
     let rx = Receiver::start(
         config(),
         wiring(meta.path(), Arc::new(Recorded::default()), Some("s3cret")),
@@ -300,6 +302,7 @@ async fn a_peer_that_stops_sending_the_body_is_cut_off() {
     text.read_to_string(&mut raw).await.expect("read");
     assert!(raw.starts_with("HTTP/1.1 408"), "{raw}");
     rx.stop();
+    Ok(())
 }
 
 fn source(
@@ -312,7 +315,7 @@ fn source(
     let answers = Arc::new(Mutex::new(answers.into_iter()));
     let runner: CommandRunner = Arc::new(move |_argv| {
         calls.fetch_add(1, Ordering::SeqCst);
-        let next = answers.lock().expect("lock").next().flatten();
+        let next = locked(&answers).next().flatten();
         Box::pin(async move {
             // a slow command, so concurrent callers overlap it
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -330,7 +333,7 @@ fn source(
 }
 
 #[tokio::test]
-async fn the_secret_command_is_kept_for_five_minutes_and_shared_by_concurrent_callers() {
+async fn the_secret_command_is_kept_for_five_minutes_and_shared_by_concurrent_callers() -> Res {
     let clock = Arc::new(AtomicI64::new(1_000_000));
     let calls = Arc::new(AtomicUsize::new(0));
     let text = source(
@@ -355,10 +358,11 @@ async fn the_secret_command_is_kept_for_five_minutes_and_shared_by_concurrent_ca
     clock.fetch_add(1, Ordering::SeqCst);
     assert_eq!(text.get().await.as_deref(), Some("two"));
     assert_eq!(calls.load(Ordering::SeqCst), 2);
+    Ok(())
 }
 
 #[tokio::test]
-async fn a_failed_secret_command_is_not_run_again_for_thirty_seconds() {
+async fn a_failed_secret_command_is_not_run_again_for_thirty_seconds() -> Res {
     let clock = Arc::new(AtomicI64::new(1_000_000));
     let calls = Arc::new(AtomicUsize::new(0));
     let text = source(&["op", "read"], &clock, &calls, vec![None, Some("late")]);
@@ -369,10 +373,11 @@ async fn a_failed_secret_command_is_not_run_again_for_thirty_seconds() {
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     clock.fetch_add(1, Ordering::SeqCst);
     assert_eq!(text.get().await.as_deref(), Some("late"));
+    Ok(())
 }
 
 #[tokio::test]
-async fn the_env_var_wins_over_the_command() {
+async fn the_env_var_wins_over_the_command() -> Res {
     let text = SecretSource::new(
         "SECRET".into(),
         vec!["op".into()],
@@ -381,4 +386,5 @@ async fn the_env_var_wins_over_the_command() {
         Arc::new(|_| Box::pin(async { Some("from-command".to_owned()) })),
     );
     assert_eq!(text.get().await.as_deref(), Some("from-env"));
+    Ok(())
 }

@@ -381,25 +381,38 @@ mod tests {
         assert_eq!(route_main_fix(&[], None), None);
     }
 
-    #[expect(
-        clippy::fn_params_excessive_bools,
-        reason = "a test builder: each flag is one independent fact"
-    )]
-    fn holder(ws: &str, prs: &[u64], idle: bool, watched: bool) -> Holder {
+    /// A holder whose agent is busy and whose PRs are not watched.
+    fn holder(ws: &str, prs: &[u64]) -> Holder {
         Holder {
             ws: ws.into(),
             prs: prs.iter().copied().collect(),
-            idle,
-            watched,
+            idle: false,
+            watched: false,
+        }
+    }
+
+    /// A holder whose agent is idle.
+    fn idle_holder(ws: &str, prs: &[u64]) -> Holder {
+        Holder {
+            idle: true,
+            ..holder(ws, prs)
+        }
+    }
+
+    /// A holder whose agent is idle and whose PRs are watched.
+    fn watched_holder(ws: &str, prs: &[u64]) -> Holder {
+        Holder {
+            watched: true,
+            ..idle_holder(ws, prs)
         }
     }
 
     #[test]
     fn a_stack_keeps_the_prs_a_single_layer_also_holds() {
         let holders = [
-            holder("single", &[2], false, false),
-            holder("stack", &[1, 2, 3], true, false),
-            holder("other", &[9], true, false),
+            holder("single", &[2]),
+            idle_holder("stack", &[1, 2, 3]),
+            idle_holder("other", &[9]),
         ];
         assert_eq!(
             duplicates_of(&holders),
@@ -409,10 +422,7 @@ mod tests {
 
     #[test]
     fn the_watched_workspace_beats_an_active_one() {
-        let holders = [
-            holder("active", &[4], false, false),
-            holder("watched", &[4], true, true),
-        ];
+        let holders = [holder("active", &[4]), watched_holder("watched", &[4])];
         assert_eq!(
             duplicates_of(&holders),
             BTreeMap::from([("active".to_owned(), "watched".to_owned())])

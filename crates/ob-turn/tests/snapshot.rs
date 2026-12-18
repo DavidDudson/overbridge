@@ -1,13 +1,5 @@
 //! The snapshot and the turn close against real repositories built with the `git` CLI.
 
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    reason = "integration tests: a failed unwrap is the failure"
-)]
-
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -20,7 +12,9 @@ use ob_turn::snapshot::{
 };
 use pretty_assertions::assert_eq;
 
-fn git(dir: &Path, args: &[&str]) -> String {
+type Fallible<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+fn git(dir: &Path, args: &[&str]) -> Fallible<String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -37,54 +31,60 @@ fn git(dir: &Path, args: &[&str]) -> String {
         .args(args)
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_SYSTEM", "/dev/null")
-        .output()
-        .expect("git runs");
+        .output()?;
 
-    assert!(
-        out.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+    if !out.status.success() {
+        return Err(format!("git {args:?}: {}", String::from_utf8_lossy(&out.stderr)).into());
+    }
 
-    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
-fn repo(dir: &Path) {
-    fs::create_dir_all(dir).unwrap();
-    git(dir, &["init", "-q", "-b", "main"]);
+fn repo(dir: &Path) -> Fallible {
+    fs::create_dir_all(dir)?;
+    git(dir, &["init", "-q", "-b", "main"])?;
+
+    Ok(())
 }
 
-fn put(dir: &Path, name: &str, text: &str) {
+fn put(dir: &Path, name: &str, text: &str) -> Fallible {
     let path = dir.join(name);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, text).unwrap();
+
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(path, text)?;
+
+    Ok(())
 }
 
 /// A repo with a commit, then every kind of change: edit, delete, untracked, ignored, and a staged new file.
-fn busy(dir: &Path) {
-    repo(dir);
-    put(dir, ".gitignore", "ignored.log\nbuild/\n");
-    put(dir, "keep.txt", "keep\n");
-    put(dir, "edit.txt", "one\ntwo\n");
-    put(dir, "gone.txt", "bye\n");
-    put(dir, "sub/deep.txt", "deep\n");
-    git(dir, &["add", "-A"]);
-    git(dir, &["commit", "-q", "-m", "init"]);
-    put(dir, "edit.txt", "one\ntwo\nthree\n");
-    fs::remove_file(dir.join("gone.txt")).unwrap();
-    put(dir, "new.txt", "untracked\n");
-    put(dir, "ignored.log", "noise\n");
-    put(dir, "build/out.bin", "noise\n");
-    put(dir, "staged.txt", "staged\n");
-    git(dir, &["add", "staged.txt"]);
-    put(dir, "staged.txt", "staged then edited\n");
+fn busy(dir: &Path) -> Fallible {
+    repo(dir)?;
+    put(dir, ".gitignore", "ignored.log\nbuild/\n")?;
+    put(dir, "keep.txt", "keep\n")?;
+    put(dir, "edit.txt", "one\ntwo\n")?;
+    put(dir, "gone.txt", "bye\n")?;
+    put(dir, "sub/deep.txt", "deep\n")?;
+    git(dir, &["add", "-A"])?;
+    git(dir, &["commit", "-q", "-m", "init"])?;
+    put(dir, "edit.txt", "one\ntwo\nthree\n")?;
+    fs::remove_file(dir.join("gone.txt"))?;
+    put(dir, "new.txt", "untracked\n")?;
+    put(dir, "ignored.log", "noise\n")?;
+    put(dir, "build/out.bin", "noise\n")?;
+    put(dir, "staged.txt", "staged\n")?;
+    git(dir, &["add", "staged.txt"])?;
+    put(dir, "staged.txt", "staged then edited\n")?;
+
+    Ok(())
 }
 
-fn names(dir: &Path, tree: &str) -> Vec<String> {
-    git(dir, &["ls-tree", "-r", "--name-only", tree])
+fn names(dir: &Path, tree: &str) -> Fallible<Vec<String>> {
+    Ok(git(dir, &["ls-tree", "-r", "--name-only", tree])?
         .lines()
         .map(str::to_owned)
-        .collect()
+        .collect())
 }
 
 fn options(seed: Seed) -> Options {
@@ -97,14 +97,14 @@ fn options(seed: Seed) -> Options {
 #[test]
 fn tree_holds_the_worktree_as_it_is_now() {
     let dir = tempfile::tempdir().unwrap();
-    busy(dir.path());
-    let status = git(dir.path(), &["status", "--porcelain"]);
+    busy(dir.path()).unwrap();
+    let status = git(dir.path(), &["status", "--porcelain"]).unwrap();
 
     for seed in [Seed::Head, Seed::Index] {
         let tree = worktree_tree(dir.path(), &options(seed)).expect("a tree");
 
         assert_eq!(
-            names(dir.path(), &tree),
+            names(dir.path(), &tree).unwrap(),
             [
                 ".gitignore",
                 "edit.txt",
@@ -116,19 +116,19 @@ fn tree_holds_the_worktree_as_it_is_now() {
             "files in the tree for {seed:?}"
         );
         assert_eq!(
-            git(dir.path(), &["show", &format!("{tree}:edit.txt")]),
+            git(dir.path(), &["show", &format!("{tree}:edit.txt")]).unwrap(),
             "one\ntwo\nthree",
             "edited content for {seed:?}"
         );
         assert_eq!(
-            git(dir.path(), &["show", &format!("{tree}:staged.txt")]),
+            git(dir.path(), &["show", &format!("{tree}:staged.txt")]).unwrap(),
             "staged then edited",
             "worktree wins over the staged copy for {seed:?}"
         );
     }
 
     assert_eq!(
-        git(dir.path(), &["status", "--porcelain"]),
+        git(dir.path(), &["status", "--porcelain"]).unwrap(),
         status,
         "the repo's own index is untouched"
     );
@@ -137,7 +137,7 @@ fn tree_holds_the_worktree_as_it_is_now() {
 #[test]
 fn both_seeds_give_the_same_tree_id() {
     let dir = tempfile::tempdir().unwrap();
-    busy(dir.path());
+    busy(dir.path()).unwrap();
 
     assert_eq!(
         worktree_tree(dir.path(), &options(Seed::Index)).expect("an index tree"),
@@ -153,10 +153,10 @@ fn flagged_index_entries_still_show_their_edits() {
         ["update-index", "--skip-worktree", "edit.txt"],
     ] {
         let dir = tempfile::tempdir().unwrap();
-        busy(dir.path());
-        git(dir.path(), &flag);
+        busy(dir.path()).unwrap();
+        git(dir.path(), &flag).unwrap();
         // a later edit to a flagged file: its stat data in the index is stale
-        put(dir.path(), "edit.txt", "one\ntwo\nthree\nfour\n");
+        put(dir.path(), "edit.txt", "one\ntwo\nthree\nfour\n").unwrap();
 
         assert_eq!(
             worktree_tree(dir.path(), &options(Seed::Index)).expect("an index tree"),
@@ -169,13 +169,17 @@ fn flagged_index_entries_still_show_their_edits() {
 #[test]
 fn a_repo_with_no_commit_still_has_a_tree() {
     let dir = tempfile::tempdir().unwrap();
-    repo(dir.path());
-    put(dir.path(), "a.txt", "a\n");
+    repo(dir.path()).unwrap();
+    put(dir.path(), "a.txt", "a\n").unwrap();
 
     for seed in [Seed::Head, Seed::Index] {
         let tree = worktree_tree(dir.path(), &options(seed)).expect("a tree");
 
-        assert_eq!(names(dir.path(), &tree), ["a.txt"], "files for {seed:?}");
+        assert_eq!(
+            names(dir.path(), &tree).unwrap(),
+            ["a.txt"],
+            "files for {seed:?}"
+        );
     }
 }
 
@@ -194,12 +198,12 @@ fn a_folder_that_is_not_a_repo_has_no_tree() {
 fn repos_of_a_workspace_are_its_git_subfolders() {
     let ws = tempfile::tempdir().unwrap();
 
-    repo(&ws.path().join("zeta"));
-    repo(&ws.path().join("alpha"));
-    repo(&ws.path().join(".hidden"));
+    repo(&ws.path().join("zeta")).unwrap();
+    repo(&ws.path().join("alpha")).unwrap();
+    repo(&ws.path().join(".hidden")).unwrap();
     fs::create_dir_all(ws.path().join("plain")).unwrap();
-    put(ws.path(), "file.txt", "x");
-    put(ws.path(), "linked/.git", "gitdir: elsewhere\n");
+    put(ws.path(), "file.txt", "x").unwrap();
+    put(ws.path(), "linked/.git", "gitdir: elsewhere\n").unwrap();
 
     assert_eq!(
         workspace_repos(ws.path()),
@@ -212,7 +216,7 @@ fn repos_of_a_workspace_are_its_git_subfolders() {
 fn a_turn_is_snapshotted_then_closed_with_its_files_and_diff() {
     let root = tempfile::tempdir().unwrap();
     let (meta, ws_dir) = (root.path().join("meta"), root.path().join("ws"));
-    busy(&ws_dir.join("app"));
+    busy(&ws_dir.join("app")).unwrap();
     let opts = Options::default();
 
     record(
@@ -238,8 +242,9 @@ fn a_turn_is_snapshotted_then_closed_with_its_files_and_diff() {
         &ws_dir.join("app"),
         "edit.txt",
         "one\ntwo\nthree\nfour\nfive\n",
-    );
-    put(&ws_dir.join("app"), "extra.txt", "a\nb\n");
+    )
+    .unwrap();
+    put(&ws_dir.join("app"), "extra.txt", "a\nb\n").unwrap();
     close_turn(&meta, &ws_dir, "w", &opts).unwrap();
 
     let ring = ring::read(&meta, "w");
@@ -277,7 +282,9 @@ fn a_turn_is_snapshotted_then_closed_with_its_files_and_diff() {
                 target,
                 "--"
             ]
-        ) + "\n",
+        )
+        .unwrap()
+            + "\n",
         "cached raw diff"
     );
 
@@ -294,11 +301,11 @@ fn a_turn_is_snapshotted_then_closed_with_its_files_and_diff() {
 fn an_interrupted_turn_ends_where_the_next_begins() {
     let root = tempfile::tempdir().unwrap();
     let (meta, ws_dir) = (root.path().join("meta"), root.path().join("ws"));
-    busy(&ws_dir.join("app"));
+    busy(&ws_dir.join("app")).unwrap();
     let opts = Options::default();
 
     record(&meta, &ws_dir, "w", (1, None), &opts).unwrap();
-    put(&ws_dir.join("app"), "later.txt", "x\n");
+    put(&ws_dir.join("app"), "later.txt", "x\n").unwrap();
     record(&meta, &ws_dir, "w", (2, Some("again")), &opts).unwrap();
 
     let ring = ring::read(&meta, "w");
@@ -319,7 +326,7 @@ fn an_interrupted_turn_ends_where_the_next_begins() {
 fn a_disabled_snapshot_drops_the_last_start_and_closes_nothing() {
     let root = tempfile::tempdir().unwrap();
     let (meta, ws_dir) = (root.path().join("meta"), root.path().join("ws"));
-    busy(&ws_dir.join("app"));
+    busy(&ws_dir.join("app")).unwrap();
 
     record(&meta, &ws_dir, "w", (1, None), &Options::default()).unwrap();
 

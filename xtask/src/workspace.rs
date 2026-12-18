@@ -188,7 +188,7 @@ fn scan(root: &Path) -> Result<Scanned, Failure> {
         let mut escapes: usize = src.iter().map(budget::count).sum();
         scanned.lines.extend(
             src.iter()
-                .map(|file| (file.path.clone(), file.line_count())),
+                .map(|file| (file.path().to_owned(), file.line_count())),
         );
         for extra in ["tests", "examples", "benches"] {
             let more = parse_all(root, &dir.join(extra), &mut scanned.found)?;
@@ -198,7 +198,7 @@ fn scan(root: &Path) -> Result<Scanned, Failure> {
                 .fold(escapes, usize::saturating_add);
             scanned.lines.extend(
                 more.iter()
-                    .map(|file| (file.path.clone(), file.line_count())),
+                    .map(|file| (file.path().to_owned(), file.line_count())),
             );
         }
         scanned.escapes.insert(krate.name.clone(), escapes);
@@ -228,7 +228,7 @@ fn error_sites_of(src: &[source::File]) -> Vec<Vec<Violation>> {
         .iter()
         .map(|family| {
             src.iter()
-                .filter(|func| !errors::is_test_file(&func.path, &test_only))
+                .filter(|func| !errors::is_test_file(func.path(), &test_only))
                 .flat_map(family.check)
                 .collect()
         })

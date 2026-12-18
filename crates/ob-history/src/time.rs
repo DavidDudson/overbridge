@@ -1,5 +1,4 @@
 //! `Date.parse` for the ISO times the views read.
-use ob_fs::f64_from_i64;
 
 /// Epoch ms of an ISO 8601 UTC time such as `2025-10-09T08:53:20.000Z` (the form `Date.prototype.toISOString` writes); none for anything else.
 #[must_use]
@@ -48,7 +47,7 @@ pub fn parse_iso(text: &str) -> Option<f64> {
         .saturating_add(minute)
         .saturating_mul(60)
         .saturating_add(second);
-    Some(f64_from_i64(
+    Some(crate::num::to_f64(
         secs.saturating_mul(1000).saturating_add(millis),
     ))
 }

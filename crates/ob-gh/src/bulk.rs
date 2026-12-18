@@ -469,7 +469,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
         if held
             .item
             .as_ref()
-            .is_some_and(|item| !item.answers(read_options.body, read_options.links))
+            .is_some_and(|item| !item.answers(read_options.body || read_options.links))
             || read_options.fresh
         {
             return Verdict::Miss;
@@ -562,7 +562,7 @@ impl<Transport: GraphQl> GhBulk<Transport> {
                     && held
                         .item
                         .as_ref()
-                        .is_none_or(|item| item.answers(options.body, options.links)) =>
+                        .is_none_or(|item| item.answers(options.body || options.links)) =>
             {
                 // held back: whatever is held beats an error
                 Disposition::Fallback(read_of(held, Source::Stale))

@@ -5,7 +5,7 @@ import { barePath } from "./paths";
 import { fail, log, must, run } from "./util";
 
 /** Clone `spec` as a bare repo with a normal remote-tracking refspec. No-op if present. */
-export function ensureBare(spec: RepoSpec): string {
+function ensureBare(spec: RepoSpec): string {
   const bare = barePath(spec.name);
 
   if (existsSync(bare)) return bare;

@@ -4,6 +4,9 @@
 //! printed. Whatever TypeScript words (a failure, a usage error, an input this port does not read) is
 //! `Exit::Fallback`: a native answer is the output TypeScript prints, byte for byte.
 
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+
 use std::io::Write;
 
 use ob_cli::Env;
@@ -12,12 +15,17 @@ use ob_cli::GitCli;
 mod ahead;
 mod app;
 mod audited;
+mod ci_logs;
 mod decorators;
 mod diff;
 mod gh;
 mod git;
 mod phase;
+mod pr_act;
 mod pr_checks;
+mod pr_context;
+mod pr_status;
+mod pr_target;
 mod registry;
 mod repo_unlock;
 mod scratch_tree;
@@ -38,6 +46,8 @@ pub const ROUTES: &[&[&str]] = &[
     &["diff", "focus"],
     &["widths"],
     &["pr", "checks"],
+    &["pr", "context"],
+    &["pr", "status"],
     &["whoami"],
     &["phase"],
     &["ahead"],
@@ -48,6 +58,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["init"],
     &["repo"],
     &["scratch-tree"],
+    &["prs", "act"],
 ];
 
 /// How a command ended.
@@ -107,12 +118,14 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
     match words.as_slice() {
         ["gh", rest @ ..] => gh::run(env, &GitCli, server, rest, io),
         ["pr", "checks", rest @ ..] => pr_checks::run(env, &GitCli, server, rest, io),
+        ["pr", "context", rest @ ..] => pr_context::run(env, &GitCli, server, rest, io),
+        ["pr", "status", rest @ ..] => pr_status::run(env, &GitCli, server, rest, io),
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["decorators", rest @ ..] => decorators::run(env, rest, io),
         ["diff", "focus", rest @ ..] => diff::run(env, rest),
         ["widths", rest @ ..] => widths::run(&|name| std::env::var(name).ok(), rest),
         ["app", rest @ ..] => app::run(env, &app::System, rest, io),
-        ["whoami"] => whoami::run(env, io),
+        ["whoami", ..] => whoami::run(env, io),
         ["silence", rest @ ..] => silence::run(env, server, rest, io),
         ["init", rest @ ..] => registry::init(env, rest, io),
         ["repo", "add", rest @ ..] => registry::repo_add(env, rest, io),
@@ -123,6 +136,10 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
                 Err(_) => Exit::Code(1),
             },
             ob_cli::Outcome::Fallback => Exit::Code(1),
+            ob_cli::Outcome::Failed(message) => {
+                drop(writeln!(io.err, "overbridge: {message}"));
+                Exit::Code(1)
+            }
         },
         ["repo", ..] => {
             drop(writeln!(
@@ -132,6 +149,14 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
             Exit::Code(1)
         }
         ["scratch-tree", rest @ ..] => scratch_tree::run(env, rest, io),
+        ["prs", "act", rest @ ..] => {
+            let cwd = if env.cwd.exists() {
+                env.cwd.clone()
+            } else {
+                std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default())
+            };
+            pr_act::run(env, &pr_act::GhProc { cwd: &cwd }, rest, io)
+        }
         ["phase", rest @ ..] => phase::run(env, rest, io),
         ["ahead", rest @ ..] => ahead::run(env, &git::GitProc, rest, io),
         ["prereqs"] => {
@@ -162,16 +187,18 @@ mod tests {
             err: &mut err,
         };
 
-        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence, init, repo, scratch-tree and pr are served in Rust only, so they never fall back
+        // prereqs reads the machine's skills folders, and widths asks its tmux, so their answers are not fixed; silence, whoami, init, repo, scratch-tree and pr are served in Rust only, so they never fall back
         for route in ROUTES.iter().filter(|result| {
             ![
                 "prereqs",
                 "silence",
                 "widths",
+                "whoami",
                 "init",
                 "repo",
                 "scratch-tree",
                 "pr",
+                "prs",
             ]
             .contains(&result[0])
         }) {

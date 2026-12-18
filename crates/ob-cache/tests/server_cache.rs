@@ -1,19 +1,16 @@
 //! Every case of `test/server-cache.test.ts`, on a manual clock and fetches the test settles by hand.
 
-#![allow(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    reason = "test helpers: a poisoned lock or a bad index is a test bug"
-)]
-
+use std::error::Error;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ob_cache::{Cache, GetOptions, ManualClock, Options, Served};
 use pretty_assertions::assert_eq;
 use tokio::sync::oneshot;
 
 const OPTS: GetOptions = GetOptions::new(1_000, 10_000);
+
+type Res = Result<(), Box<dyn Error>>;
 
 type Settle = oneshot::Sender<Result<i64, String>>;
 
@@ -26,6 +23,11 @@ fn setup(tweak: impl FnOnce(&mut Options)) -> (Cache<i64>, Arc<ManualClock>) {
     tweak(&mut opts);
 
     (Cache::new(opts), clock)
+}
+
+/// A lock held by a panicked test is still good for reading what it recorded.
+fn held<Held>(lock: &Mutex<Held>) -> MutexGuard<'_, Held> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// A fetcher the test settles by hand, counting its calls.
@@ -42,22 +44,25 @@ impl Gate {
 
         move || {
             let (tx, rx) = oneshot::channel();
-            waiting.lock().unwrap().push(Some(tx));
+            held(&waiting).push(Some(tx));
 
             Box::pin(async move { rx.await.ok().ok_or_else(|| "dropped".to_owned())? })
         }
     }
 
     fn calls(&self) -> usize {
-        self.0.lock().unwrap().len()
+        held(&self.0).len()
     }
 
-    fn settle(&self, index: usize, value: i64) {
-        self.0.lock().unwrap()[index]
-            .take()
-            .unwrap()
+    fn settle(&self, index: usize, value: i64) -> Res {
+        held(&self.0)
+            .get_mut(index)
+            .and_then(Option::take)
+            .ok_or("no such fetch to settle")?
             .send(Ok(value))
-            .unwrap();
+            .map_err(|unsent| format!("the fetch was dropped before {unsent:?}"))?;
+
+        Ok(())
     }
 }
 
@@ -84,7 +89,7 @@ fn counter() -> impl Fn() -> std::future::Ready<Result<i64, String>> + Clone + S
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn callers_of_one_key_share_one_fetch() {
+async fn callers_of_one_key_share_one_fetch() -> Res {
     let (cache, _) = setup(|_| {});
     let gate = Gate::default();
     let all: Vec<_> = (0..3)
@@ -92,7 +97,7 @@ async fn callers_of_one_key_share_one_fetch() {
         .collect();
     flush().await;
     assert_eq!(gate.calls(), 1);
-    gate.settle(0, 7);
+    gate.settle(0, 7)?;
     let mut got = Vec::new();
 
     for handle in all {
@@ -109,6 +114,8 @@ async fn callers_of_one_key_share_one_fetch() {
     );
     let stats = cache.stats();
     assert_eq!((stats.fetches, stats.shared, stats.misses), (1, 2, 1));
+
+    Ok(())
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -146,12 +153,12 @@ async fn age_counts_from_the_start_of_the_fetch() {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn swr_serves_the_stale_value_at_once_and_refetches_behind_it() {
+async fn swr_serves_the_stale_value_at_once_and_refetches_behind_it() -> Res {
     let (cache, clock) = setup(|_| {});
     let gate = Gate::default();
     let first = tokio::spawn(cache.get("k", gate.fetch(), OPTS));
     flush().await;
-    gate.settle(0, 1);
+    gate.settle(0, 1)?;
     first.await.unwrap().unwrap();
     clock.tick(5_000);
 
@@ -160,11 +167,13 @@ async fn swr_serves_the_stale_value_at_once_and_refetches_behind_it() {
     tokio::spawn(stale.refresh.take().unwrap());
     flush().await;
     assert_eq!(gate.calls(), 2);
-    gate.settle(1, 2);
+    gate.settle(1, 2)?;
     flush().await;
     let hit = cache.get("k", gate.fetch(), OPTS).await.unwrap();
 
     assert_eq!((hit.value, hit.served), (2, Served::Hit));
+
+    Ok(())
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -284,25 +293,27 @@ async fn force_skips_the_ttl_and_always_fetches() {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn force_never_hands_back_a_fetch_that_began_before_the_call() {
+async fn force_never_hands_back_a_fetch_that_began_before_the_call() -> Res {
     let (cache, _) = setup(|_| {});
     let gate = Gate::default();
     let early = tokio::spawn(cache.get("k", gate.fetch(), OPTS));
     let forced = tokio::spawn(cache.get("k", gate.fetch(), OPTS.force()));
     flush().await;
     assert_eq!(gate.calls(), 1);
-    gate.settle(0, 1);
+    gate.settle(0, 1)?;
     flush().await;
     assert_eq!(gate.calls(), 2);
-    gate.settle(1, 2);
+    gate.settle(1, 2)?;
 
     assert_eq!(early.await.unwrap().unwrap().value, 1);
     let got = forced.await.unwrap().unwrap();
     assert_eq!((got.value, got.served), (2, Served::Fresh));
+
+    Ok(())
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn a_forced_call_with_nothing_running_registers_its_fetch_at_call_time() {
+async fn a_forced_call_with_nothing_running_registers_its_fetch_at_call_time() -> Res {
     let (cache, _) = setup(|_| {});
     let gate = Gate::default();
     let first = cache.get("k", gate.fetch(), OPTS.force());
@@ -310,26 +321,28 @@ async fn a_forced_call_with_nothing_running_registers_its_fetch_at_call_time() {
     let first = tokio::spawn(first);
     let second = tokio::spawn(cache.get("k", gate.fetch(), OPTS.force()));
     flush().await;
-    gate.settle(0, 7);
+    gate.settle(0, 7)?;
     flush().await;
-    gate.settle(1, 8);
+    gate.settle(1, 8)?;
 
     assert_eq!(first.await.unwrap().unwrap().value, 7);
     assert_eq!(second.await.unwrap().unwrap().value, 8);
     assert_eq!(gate.calls(), 2);
+
+    Ok(())
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn forced_callers_meanwhile_share_the_one_follow_up_fetch() {
+async fn forced_callers_meanwhile_share_the_one_follow_up_fetch() -> Res {
     let (cache, _) = setup(|_| {});
     let gate = Gate::default();
     tokio::spawn(cache.get("k", gate.fetch(), OPTS));
     let first = tokio::spawn(cache.get("k", gate.fetch(), OPTS.force()));
     let second = tokio::spawn(cache.get("k", gate.fetch(), OPTS.force()));
     flush().await;
-    gate.settle(0, 1);
+    gate.settle(0, 1)?;
     flush().await;
-    gate.settle(1, 2);
+    gate.settle(1, 2)?;
 
     assert_eq!(
         [
@@ -340,21 +353,23 @@ async fn forced_callers_meanwhile_share_the_one_follow_up_fetch() {
     );
     assert_eq!(gate.calls(), 2);
     assert_eq!(cache.stats().shared, 1);
+
+    Ok(())
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn expired_refetches_a_young_value_but_still_shares_a_running_fetch() {
+async fn expired_refetches_a_young_value_but_still_shares_a_running_fetch() -> Res {
     let (cache, _) = setup(|_| {});
     let gate = Gate::default();
     let first = tokio::spawn(cache.get("k", gate.fetch(), OPTS));
     flush().await;
-    gate.settle(0, 1);
+    gate.settle(0, 1)?;
     first.await.unwrap().unwrap();
     let left = tokio::spawn(cache.get("k", gate.fetch(), OPTS.expired()));
     let right = tokio::spawn(cache.get("k", gate.fetch(), OPTS.expired()));
     flush().await;
     assert_eq!(gate.calls(), 2);
-    gate.settle(1, 2);
+    gate.settle(1, 2)?;
 
     assert_eq!(
         [
@@ -363,6 +378,8 @@ async fn expired_refetches_a_young_value_but_still_shares_a_running_fetch() {
         ],
         [2, 2]
     );
+
+    Ok(())
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -382,7 +399,7 @@ async fn on_error_hears_every_failed_fetch_even_one_whose_caller_gets_a_stale_va
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn no_more_fetches_run_at_once_than_the_limit_and_a_finished_one_frees_its_slot() {
+async fn no_more_fetches_run_at_once_than_the_limit_and_a_finished_one_frees_its_slot() -> Res {
     let (cache, _) = setup(|opts| opts.max_in_flight = 2);
     let gate = Gate::default();
     let all: Vec<_> = ["a", "b", "c", "d"]
@@ -393,13 +410,13 @@ async fn no_more_fetches_run_at_once_than_the_limit_and_a_finished_one_frees_its
     assert_eq!(gate.calls(), 2);
     let stats = cache.stats();
     assert_eq!((stats.in_flight, stats.queued), (2, 2));
-    gate.settle(0, 1);
+    gate.settle(0, 1)?;
     flush().await;
     assert_eq!(gate.calls(), 3);
-    gate.settle(1, 1);
-    gate.settle(2, 1);
+    gate.settle(1, 1)?;
+    gate.settle(2, 1)?;
     flush().await;
-    gate.settle(3, 1);
+    gate.settle(3, 1)?;
 
     for handle in all {
         handle.await.unwrap().unwrap();
@@ -407,6 +424,8 @@ async fn no_more_fetches_run_at_once_than_the_limit_and_a_finished_one_frees_its
     let stats = cache.stats();
     assert_eq!((stats.in_flight, stats.queued), (0, 0));
     assert!(!cache.busy());
+
+    Ok(())
 }
 
 #[tokio::test(flavor = "current_thread")]

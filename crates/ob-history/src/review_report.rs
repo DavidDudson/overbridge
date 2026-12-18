@@ -3,12 +3,11 @@
 //! This is `statsReport` of `src/review-metrics.ts`
 //! and `reviewStats` of `src/review-stats.ts`), over the panels `reviews::panels_since` enriches.
 
-use ob_fs::{f64_from_usize, usize_from_f64};
 use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
-use crate::num::{js_str, last_index, num, round_js, to_fixed};
+use crate::num::{js_str, num, rank_of, round_js, to_f64, to_fixed};
 use crate::report::{field, pad_end, pad_start};
 use crate::repos::locale_compare;
 
@@ -131,9 +130,10 @@ fn percentile(values: &[f64], path: f64) -> Option<f64> {
     }
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
-    let rank =
-        usize_from_f64(((path / 100.0 * f64_from_usize(sorted.len())).ceil() - 1.0).max(0.0));
-    sorted.get(rank.min(last_index(&sorted))).copied()
+    let rank = rank_of(path / 100.0, sorted.len());
+    sorted
+        .get(rank.min(crate::num::last_index(&sorted)))
+        .copied()
 }
 
 struct Metrics {
@@ -196,7 +196,7 @@ fn metrics(name: &str, first: &Acc) -> Metrics {
     } else {
         first.kept
     };
-    let known_f = f64_from_usize(known);
+    let known_f = to_f64(known);
     let total_ms = first.durations.iter().fold(0.0, |elem, other| elem + other);
     let found_total = total(first.found);
     let offered = first.runs + first.failed + first.skipped;
@@ -456,14 +456,14 @@ pub fn report(panels: &[(String, Value)], days: f64, json: bool) -> String {
         .filter(|path| text(&path.1, "status") == Some("mark-reused"))
         .fold(0.0, |size, _| size + 1.0);
     let rows = reviewer_metrics(&latest);
-    let count = f64_from_usize(latest.len());
+    let count = to_f64(latest.len());
     let failed = latest
         .iter()
         .filter(|row| matches!(text(row, "status"), Some("failed" | "timed-out")))
         .fold(0.0, |size, _| size + 1.0);
     let sizes: Vec<f64> = latest
         .iter()
-        .map(|row| f64_from_usize(items(row, "reviewers").len()))
+        .map(|row| to_f64(items(row, "reviewers").len()))
         .collect();
     let mean = if sizes.is_empty() {
         0.0

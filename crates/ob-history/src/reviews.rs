@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
-use crate::num::{last_index, num};
+use crate::num::num;
 use crate::prices::{Prices, usage_cost};
 use crate::record::{Finding, Record, Review, ReviewOutcome, Reviewer, Severity, WsRecords};
 
@@ -38,7 +38,10 @@ fn fold_agents(records: &[&Record], prices: Option<&Prices>) -> Vec<Agent> {
     let mut relevant: Vec<&Record> = records
         .iter()
         .copied()
-        .filter(|rec| matches!(rec, Record::Subagent(_)) || matches!(rec, Record::Claude(ch) if ch.event == "SubagentStart" || ch.event == "SubagentStop"))
+        .filter(|rec| {
+            matches!(rec, Record::Subagent(_))
+                || matches!(rec, Record::Claude(ch) if ch.event == "SubagentStart" || ch.event == "SubagentStop")
+        })
         .collect();
     relevant.sort_by(|left, second| left.at().total_cmp(&second.at()));
     let mut rows: Vec<Agent> = Vec::new();
@@ -53,7 +56,7 @@ fn fold_agents(records: &[&Record], prices: Option<&Prices>) -> Vec<Agent> {
                     tokens: None,
                     cost: None,
                 });
-                last_index(&rows)
+                crate::num::last_index(&rows)
             });
             let Some(row) = rows.get_mut(slot) else {
                 continue;
@@ -79,7 +82,7 @@ fn fold_agents(records: &[&Record], prices: Option<&Prices>) -> Vec<Agent> {
                     tokens: None,
                     cost: None,
                 });
-                last_index(&rows)
+                crate::num::last_index(&rows)
             });
             if let (Some(begun), Some(row)) = (begun, rows.get_mut(slot)) {
                 row.start = Some(begun);
@@ -118,17 +121,16 @@ impl<'a> Context<'a> {
                 .iter()
                 .copied()
                 .filter_map(|rec| {
-                    if let Record::Claude(ch) = rec
-                        && ch.event == "PreToolUse"
-                        && ch.tool.as_deref() == Some("Skill")
-                    {
-                        ch.label
-                            .as_deref()
-                            .filter(|last| !last.is_empty())
-                            .map(|last| (ch.at, last))
-                    } else {
-                        None
+                    let Record::Claude(ch) = rec else {
+                        return None;
+                    };
+                    if ch.event != "PreToolUse" || ch.tool.as_deref() != Some("Skill") {
+                        return None;
                     }
+                    ch.label
+                        .as_deref()
+                        .filter(|last| !last.is_empty())
+                        .map(|last| (ch.at, last))
                 })
                 .collect(),
             outcomes,

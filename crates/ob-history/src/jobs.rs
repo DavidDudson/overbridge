@@ -1,9 +1,8 @@
 //! Per-job time of the server's periodic passes, folded from the job records (`src/job-stats.ts`).
 
-use ob_fs::{f64_from_usize, usize_from_f64};
 use serde_json::{Map, Value};
 
-use crate::num::{js_str, num, round_js, to_fixed};
+use crate::num::{js_str, num, rank_of, round_js, to_fixed};
 use crate::record::JobRun;
 use crate::report::{pad_end, pad_start};
 use crate::repos::locale_compare;
@@ -16,11 +15,7 @@ pub(crate) fn percentile(values: &[f64], path: f64) -> Option<f64> {
     }
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
-    let at = {
-        let last = sorted.len().saturating_sub(1);
-        let product = (path / 100.0) * f64_from_usize(sorted.len());
-        usize_from_f64((product.ceil() - 1.0).max(0.0)).min(last)
-    };
+    let at = rank_of(path / 100.0, sorted.len()).min(sorted.len().saturating_sub(1));
     sorted.get(at).copied()
 }
 

@@ -161,11 +161,8 @@ impl Shell for System {
 
 impl Pace for System {
     fn sleep_ms(&self, ms: u64) {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the real clock of a command that waits on an app it started: the callers bound every wait"
-        )]
-        std::thread::sleep(Duration::from_millis(ms));
+        // the real clock of a command that waits on an app it started: the callers bound every wait
+        ob_fs::Pace::pause(&ob_fs::SystemPace, Duration::from_millis(ms));
     }
 
     fn now_ms(&self) -> u64 {

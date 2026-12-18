@@ -156,7 +156,7 @@ impl Problems {
             .as_f64()
             .filter(|func| is_int(*func) && *func >= min && *func <= max)
         {
-            return Some(ob_fs::i64_from_f64(func));
+            return format!("{func:.0}").parse().ok();
         }
         let bound = if max >= MAX_SAFE {
             " up".to_owned()

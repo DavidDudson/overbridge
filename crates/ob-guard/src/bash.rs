@@ -18,7 +18,7 @@ use crate::refusals::{
 };
 use crate::rules::{AGENTS_MANAGED, AGY_BASH_RULES, BASH_RULES, GH_WRITES, REVIEW_BLOCK};
 use crate::suggest::{suggest_check, unchecked_tool};
-use crate::tools::{Agent, GhNudge, Scope, Verdict, propose_hint, root_config};
+use crate::tools::{Agent, GhNudge, Scope, Setting, Verdict, propose_hint, root_config};
 
 /// Absolute, home-relative or parent-relative path tokens in a shell command.
 static PATH_TOKEN: LazyLock<Regex> =
@@ -196,7 +196,7 @@ fn shell_reason(
 
     advice.extend(native.advice);
 
-    if ctx.review && GH_WRITES.iter().any(|pattern| is_match(pattern, cmd)) {
+    if ctx.setting == Setting::Review && GH_WRITES.iter().any(|pattern| is_match(pattern, cmd)) {
         return block(REVIEW_BLOCK.to_owned());
     }
 

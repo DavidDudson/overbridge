@@ -46,33 +46,11 @@ fn word(pane: &PaneSpec) -> String {
     quote_all(&pane.command)
 }
 
-/// The command that opens `t`'s window. `first` makes it the session's first window (`new-session`);
-/// `print_id` asks tmux to print the new window's id.
-#[expect(
-    clippy::fn_params_excessive_bools,
-    reason = "the two flags are independent tmux options"
-)]
+/// The command that opens `tab`'s window as a further window of a running session; tmux prints the new window's id.
 #[must_use]
-pub fn tab_open(session: &str, tab: &TabSpec, first: bool, print_id: bool) -> TmuxCommand {
-    let id: &[&str] = if print_id {
-        &["-P", "-F", "#{window_id}"]
-    } else {
-        &[]
-    };
-    let mut cmd = if first {
-        strings(&["new-session", "-d"])
-    } else {
-        strings(&["new-window", "-d"])
-    };
-
-    cmd.extend(strings(id));
-
-    if first {
-        cmd.extend(strings(&["-s", session]));
-    } else {
-        cmd.extend(strings(&["-t", &format!("{session}:")]));
-    }
-
+pub fn tab_open(session: &str, tab: &TabSpec) -> TmuxCommand {
+    let mut cmd = strings(&["new-window", "-d", "-P", "-F", "#{window_id}", "-t"]);
+    cmd.push(format!("{session}:"));
     cmd.extend(strings(&[
         "-n",
         &tab.name,
@@ -222,12 +200,8 @@ mod tests {
     #[test]
     fn open_commands() {
         assert_eq!(
-            tab_open("ob", &spec(), false, true).join(" "),
+            tab_open("ob", &spec()).join(" "),
             "new-window -d -P -F #{window_id} -t ob: -n w -c /w claude"
-        );
-        assert_eq!(
-            tab_open("ob", &spec(), true, false).join(" "),
-            "new-session -d -s ob -n w -c /w claude"
         );
     }
 

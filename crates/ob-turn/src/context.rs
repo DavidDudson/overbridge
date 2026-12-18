@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
-use crate::js::{head16, len16, num, num_field, obj_field, str_field, tail16};
+use crate::js::{head16, len_float, len16, num, num_field, obj_field, str_field, tail16};
 
 /// The most calls and loads one record keeps.
 pub const MAX_CALLS: usize = 400;
@@ -136,7 +136,7 @@ fn put_opt(opts: &mut Map<String, Value>, key: &str, value: Option<f64>) {
 /// Characters as an approximate token count (about 3.5 characters a token, rounded up).
 #[must_use]
 pub fn estimate_tokens(chars: usize) -> f64 {
-    let chars = ob_fs::f64_from_usize(chars);
+    let chars = len_float(chars);
 
     (chars / 3.5).ceil()
 }
@@ -497,12 +497,12 @@ fn summarize(msgs: &[Msg], free: Vec<Load>, prev: Option<f64>) -> Option<Turn> {
         let weights: Vec<f64> = found
             .tools
             .iter()
-            .map(|(id, _)| ob_fs::f64_from_usize(found.results.get(id).copied().unwrap_or(0)))
+            .map(|(id, _)| len_float(found.results.get(id).copied().unwrap_or(0)))
             .collect();
         let total: f64 = weights.iter().sum();
         let result = grown.map(|guard| (guard - loaded).max(0.0));
 
-        let n_tools = ob_fs::f64_from_usize(found.tools.len());
+        let n_tools = len_float(found.tools.len());
 
         for ((id, name), word) in found.tools.iter().zip(&weights) {
             calls.push(Call {
