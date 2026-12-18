@@ -63,6 +63,8 @@ pub struct MouseEvent {
     pub left: u32,
     pub top: u32,
     pub button: Button,
+    /// The button held down while this event happens, so a move with it down is a drag.
+    pub held: Button,
     pub clicks: u8,
     pub modifiers: Modifiers,
 }
@@ -77,7 +79,7 @@ pub struct Viewport {
 }
 
 impl Viewport {
-    /// A pane pixel as a page pixel, clamped to the page.
+    /// A pane pixel as a page pixel, clamped to the page's last pixel.
     fn page_point(self, left: u32, top: u32) -> (u32, u32) {
         let scale = |value: u32, pane: u32, page: u32| {
             u64::from(value.min(pane))
@@ -87,8 +89,8 @@ impl Viewport {
         };
 
         (
-            scale(left, self.pane_width, self.page_width),
-            scale(top, self.pane_height, self.page_height),
+            scale(left, self.pane_width, self.page_width).min(self.page_width.saturating_sub(1)),
+            scale(top, self.pane_height, self.page_height).min(self.page_height.saturating_sub(1)),
         )
     }
 }
@@ -110,6 +112,13 @@ pub fn mouse_request(viewport: Viewport, event: MouseEvent) -> Request {
         Button::Right => "right",
     };
 
+    let buttons = match event.held {
+        Button::None => 0,
+        Button::Left => 1,
+        Button::Right => 2,
+        Button::Middle => 4,
+    };
+
     Request {
         method: "Input.dispatchMouseEvent",
         params: json!({
@@ -117,6 +126,7 @@ pub fn mouse_request(viewport: Viewport, event: MouseEvent) -> Request {
             "x": left,
             "y": top,
             "button": button,
+            "buttons": buttons,
             "clickCount": event.clicks,
             "modifiers": event.modifiers.0,
             "deltaX": delta_x,
@@ -143,6 +153,14 @@ pub struct KeyEvent<'a> {
 
 /// The Windows virtual key code Chromium wants for the keys that edit or move, which `key` alone does not drive.
 fn virtual_key(key: &str) -> Option<u32> {
+    let mut chars = key.chars();
+
+    if let (Some(only), None) = (chars.next(), chars.next())
+        && only.is_ascii_alphanumeric()
+    {
+        return Some(u32::from(only.to_ascii_uppercase()));
+    }
+
     Some(match key {
         "Backspace" => 8,
         "Tab" => 9,
@@ -161,11 +179,24 @@ fn virtual_key(key: &str) -> Option<u32> {
     })
 }
 
-/// `Input.dispatchKeyEvent` for `event`. A printable key with no ctrl, alt or meta types its text; a shortcut does not.
+/// The editing command Chromium runs for a shortcut key; without it a raw key down does nothing in a page.
+fn editing_command(key: &str, shift: bool) -> Option<&'static str> {
+    match (key.to_ascii_lowercase().as_str(), shift) {
+        ("a", _) => Some("selectAll"),
+        ("c", _) => Some("copy"),
+        ("x", _) => Some("cut"),
+        ("v", _) => Some("paste"),
+        ("z", false) => Some("undo"),
+        ("z", true) | ("y", _) => Some("redo"),
+        _ => None,
+    }
+}
+
+/// `Input.dispatchKeyEvent` for `event`. A printable key types its text unless ctrl (without alt, which `AltGr` sends) or
+/// meta is held; those are shortcuts, and the editing ones carry their command.
 #[must_use]
 pub fn key_request(event: KeyEvent<'_>) -> Request {
-    let shortcut = event.modifiers.has(Modifiers::CTRL)
-        || event.modifiers.has(Modifiers::ALT)
+    let shortcut = (event.modifiers.has(Modifiers::CTRL) && !event.modifiers.has(Modifiers::ALT))
         || event.modifiers.has(Modifiers::META);
     let text = event
         .text
@@ -189,6 +220,13 @@ pub fn key_request(event: KeyEvent<'_>) -> Request {
 
     if let Some(code) = virtual_key(event.key) {
         params.insert("windowsVirtualKeyCode".to_owned(), json!(code));
+    }
+
+    if shortcut
+        && event.kind == KeyKind::Down
+        && let Some(command) = editing_command(event.key, event.modifiers.has(Modifiers::SHIFT))
+    {
+        params.insert("commands".to_owned(), json!([command]));
     }
 
     Request {
@@ -253,6 +291,41 @@ fn host_chars(host: &str) -> bool {
             .all(|part| part.is_ascii_alphanumeric() || matches!(part, '.' | '-'))
 }
 
+/// A host the address bar accepts, and whether it is a bracketed IPv6 literal.
+struct Authority {
+    host: String,
+    ipv6: bool,
+}
+
+/// The host of `authority` (`host`, `host:port` or `[v6]:port`), or `None` when it is empty or holds anything else.
+fn authority(authority: &str) -> Option<Authority> {
+    let port_ok = |port: &str| !port.is_empty() && port.chars().all(|part| part.is_ascii_digit());
+
+    if let Some(inner) = authority.strip_prefix('[') {
+        let (literal, after) = inner.split_once(']')?;
+        let ported = after.strip_prefix(':').is_none_or(port_ok);
+
+        return (literal.contains(':')
+            && literal
+                .chars()
+                .all(|part| part.is_ascii_hexdigit() || matches!(part, ':' | '.'))
+            && (after.is_empty() || ported))
+            .then(|| Authority {
+                host: literal.to_ascii_lowercase(),
+                ipv6: true,
+            });
+    }
+
+    let (host, port) = authority
+        .split_once(':')
+        .map_or((authority, None), |(host, port)| (host, Some(port)));
+
+    (host_chars(host) && port.is_none_or(port_ok)).then(|| Authority {
+        host: host.to_ascii_lowercase(),
+        ipv6: false,
+    })
+}
+
 /// What the address bar's text means as a page to load, or `None` if it is not safe or not an address.
 ///
 /// `http://` and `https://` pass as typed and `about:blank` stands. `localhost`, `*.localhost` and an IPv4 address get
@@ -267,29 +340,20 @@ pub fn normalize_url(text: &str) -> Option<String> {
 
     let lower = text.to_ascii_lowercase();
 
-    if lower.starts_with("http://") || lower.starts_with("https://") {
-        return Some(text.to_owned());
+    if let Some(rest) = lower
+        .strip_prefix("http://")
+        .or_else(|| lower.strip_prefix("https://"))
+    {
+        return authority(rest.split(['/', '?', '#']).next()?).map(|_| text.to_owned());
     }
 
     if lower == "about:blank" {
         return Some(lower);
     }
 
-    let authority = text.split(['/', '?', '#']).next()?;
-    let (host, port) = authority
-        .split_once(':')
-        .map_or((authority, None), |(host, port)| (host, Some(port)));
-
-    if !host_chars(host)
-        || port.is_some_and(|digits| {
-            digits.is_empty() || !digits.chars().all(|part| part.is_ascii_digit())
-        })
-    {
-        return None;
-    }
-
-    let host = host.to_ascii_lowercase();
-    let local = host == "localhost"
+    let Authority { host, ipv6 } = authority(text.split(['/', '?', '#']).next()?)?;
+    let local = ipv6
+        || host == "localhost"
         || host.ends_with(".localhost")
         || (host.contains('.')
             && host
@@ -328,6 +392,7 @@ mod tests {
                 left: 250,
                 top: 150,
                 button: Button::Left,
+                held: Button::Left,
                 clicks: 1,
                 modifiers: Modifiers::CTRL.with(Modifiers::SHIFT),
             },
@@ -336,7 +401,7 @@ mod tests {
         assert_eq!(request.method, "Input.dispatchMouseEvent");
         assert_eq!(
             request.params,
-            json!({"type": "mousePressed", "x": 500, "y": 300, "button": "left", "clickCount": 1, "modifiers": 10, "deltaX": 0, "deltaY": 0})
+            json!({"type": "mousePressed", "x": 500, "y": 300, "button": "left", "buttons": 1, "clickCount": 1, "modifiers": 10, "deltaX": 0, "deltaY": 0})
         );
     }
 
@@ -352,6 +417,7 @@ mod tests {
                 left: 9_999,
                 top: 9_999,
                 button: Button::None,
+                held: Button::None,
                 clicks: 0,
                 modifiers: NONE,
             },
@@ -359,7 +425,7 @@ mod tests {
 
         assert_eq!(
             request.params,
-            json!({"type": "mouseWheel", "x": 1000, "y": 600, "button": "none", "clickCount": 0, "modifiers": 0, "deltaX": 0, "deltaY": -120})
+            json!({"type": "mouseWheel", "x": 999, "y": 599, "button": "none", "buttons": 0, "clickCount": 0, "modifiers": 0, "deltaX": 0, "deltaY": -120})
         );
     }
 
@@ -376,6 +442,7 @@ mod tests {
                 left: 10,
                 top: 10,
                 button: Button::None,
+                held: Button::None,
                 clicks: 0,
                 modifiers: NONE,
             },
@@ -385,10 +452,13 @@ mod tests {
     }
 
     #[rstest]
-    #[case::letter(KeyKind::Down, "a", "KeyA", (Some("a"), NONE), json!({"type": "keyDown", "key": "a", "code": "KeyA", "modifiers": 0, "text": "a"}))]
-    #[case::release(KeyKind::Up, "a", "KeyA", (Some("a"), NONE), json!({"type": "keyUp", "key": "a", "code": "KeyA", "modifiers": 0}))]
-    #[case::ctrl_c_is_a_shortcut_not_text(KeyKind::Down, "c", "KeyC", (Some("c"), Modifiers::CTRL), json!({"type": "rawKeyDown", "key": "c", "code": "KeyC", "modifiers": 2}))]
+    #[case::letter(KeyKind::Down, "a", "KeyA", (Some("a"), NONE), json!({"type": "keyDown", "key": "a", "code": "KeyA", "modifiers": 0, "text": "a", "windowsVirtualKeyCode": 65}))]
+    #[case::release(KeyKind::Up, "a", "KeyA", (Some("a"), NONE), json!({"type": "keyUp", "key": "a", "code": "KeyA", "modifiers": 0, "windowsVirtualKeyCode": 65}))]
+    #[case::ctrl_c_is_a_shortcut_not_text(KeyKind::Down, "c", "KeyC", (Some("c"), Modifiers::CTRL), json!({"type": "rawKeyDown", "key": "c", "code": "KeyC", "modifiers": 2, "windowsVirtualKeyCode": 67, "commands": ["copy"]}))]
     #[case::enter_types_a_return(KeyKind::Down, "Enter", "Enter", (None, NONE), json!({"type": "keyDown", "key": "Enter", "code": "Enter", "modifiers": 0, "text": "\r", "windowsVirtualKeyCode": 13}))]
+    #[case::ctrl_a_selects_all(KeyKind::Down, "a", "KeyA", (Some("a"), Modifiers::CTRL), json!({"type": "rawKeyDown", "key": "a", "code": "KeyA", "modifiers": 2, "windowsVirtualKeyCode": 65, "commands": ["selectAll"]}))]
+    #[case::ctrl_shift_z_redoes(KeyKind::Down, "Z", "KeyZ", (Some("Z"), Modifiers::CTRL.with(Modifiers::SHIFT)), json!({"type": "rawKeyDown", "key": "Z", "code": "KeyZ", "modifiers": 10, "windowsVirtualKeyCode": 90, "commands": ["redo"]}))]
+    #[case::altgr_still_types(KeyKind::Down, "@", "KeyQ", (Some("@"), Modifiers::CTRL.with(Modifiers::ALT)), json!({"type": "keyDown", "key": "@", "code": "KeyQ", "modifiers": 3, "text": "@"}))]
     #[case::arrow(KeyKind::Down, "ArrowLeft", "ArrowLeft", (None, NONE), json!({"type": "rawKeyDown", "key": "ArrowLeft", "code": "ArrowLeft", "modifiers": 0, "windowsVirtualKeyCode": 37}))]
     fn keys_become_key_events(
         #[case] kind: KeyKind,
@@ -444,6 +514,9 @@ mod tests {
     #[case::localhost_port("localhost:3000/app", Some("http://localhost:3000/app"))]
     #[case::dev_subdomain("app.localhost:8080", Some("http://app.localhost:8080"))]
     #[case::ip("127.0.0.1:5173", Some("http://127.0.0.1:5173"))]
+    #[case::ipv6("[::1]:8080/x", Some("http://[::1]:8080/x"))]
+    #[case::bare_scheme("https://", None)]
+    #[case::scheme_with_junk_host("http://exa mple", None)]
     #[case::domain("example.com/docs", Some("https://example.com/docs"))]
     #[case::trimmed("  example.org  ", Some("https://example.org"))]
     #[case::javascript("javascript:alert(1)", None)]
