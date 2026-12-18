@@ -17,6 +17,7 @@ use crate::util::private_dir;
 
 pub(crate) const SYMBOL_GREP: &str = "symbol-grep";
 pub(crate) const WHOLE_FILE_READ: &str = "whole-file-read";
+pub(crate) const POST_EDIT_DIAGNOSTICS: &str = "post-edit-diagnostics";
 
 /// The event log is cut to its newest half past this size.
 const LOG_MAX_BYTES: u64 = 1024 * 1024;
@@ -66,12 +67,31 @@ struct Pending {
     at: u64,
 }
 
+impl Pending {
+    fn parse(item: &Value) -> Option<Self> {
+        let text = |key: &str| item.get(key).and_then(Value::as_str).map(str::to_owned);
+
+        Some(Self {
+            rule: text("rule")?,
+            key: text("key")?,
+            lang: text("lang")?,
+            at: item.get("at")?.as_u64()?,
+        })
+    }
+
+    fn json(&self) -> Value {
+        json!({"rule": self.rule, "key": self.key, "lang": self.lang, "at": self.at})
+    }
+}
+
 #[derive(Debug, Default)]
 struct Store {
     last: BTreeMap<String, u64>,
     pending: Option<Pending>,
     /// Files whose whole read was refused once, and when: the identical repeat passes.
     refused: BTreeMap<String, u64>,
+    /// Diagnostics shown after an edit that no check has judged yet.
+    shown: Option<Pending>,
 }
 
 impl Store {
@@ -89,35 +109,30 @@ impl Store {
         };
         let last = times("last");
         let refused = times("refused");
-        let pending = stored.get("pending").and_then(|item| {
-            let text = |key: &str| item.get(key).and_then(Value::as_str).map(str::to_owned);
-
-            Some(Pending {
-                rule: text("rule")?,
-                key: text("key")?,
-                lang: text("lang")?,
-                at: item.get("at")?.as_u64()?,
-            })
-        });
+        let pending = stored.get("pending").and_then(Pending::parse);
+        let shown = stored.get("shown").and_then(Pending::parse);
 
         Some(Self {
             last,
             pending,
             refused,
+            shown,
         })
     }
 
     fn save(&self, file: &Path) {
-        let pending = self.pending.as_ref().map(|item| {
-            json!({"rule": item.rule, "key": item.key, "lang": item.lang, "at": item.at})
-        });
-
         if let Some(parent) = file.parent() {
             drop(private_dir(parent));
         }
         drop(fs::write(
             file,
-            json!({"last": self.last, "pending": pending, "refused": self.refused}).to_string(),
+            json!({
+                "last": self.last,
+                "pending": self.pending.as_ref().map(Pending::json),
+                "refused": self.refused,
+                "shown": self.shown.as_ref().map(Pending::json),
+            })
+            .to_string(),
         ));
     }
 }
@@ -211,15 +226,55 @@ pub(crate) fn step(
     if changed {
         store.save(state_file);
     }
-    for (rule, event, lang) in events {
-        drop(append_trim(
-            log_file,
-            &json!({"kind": "lsp-rule", "at": now, "rule": rule, "event": event, "lang": lang}),
-            LOG_MAX_BYTES,
-        ));
+    for event in &events {
+        log_event(log_file, now, event);
     }
 
     advised
+}
+
+fn log_event(log_file: &Path, now: u64, event: &Event) {
+    drop(append_trim(
+        log_file,
+        &json!({"kind": "lsp-rule", "at": now, "rule": event.0, "event": event.1, "lang": event.2}),
+        LOG_MAX_BYTES,
+    ));
+}
+
+/// Diagnostics were shown after an edit in `lang`: a fire, to be judged by the next check.
+pub(crate) fn diagnostics_shown(state_file: &Path, log_file: &Path, lang: &str, now: u64) {
+    let mut store = Store::load(state_file).unwrap_or_default();
+
+    store.shown = Some(Pending {
+        rule: POST_EDIT_DIAGNOSTICS.to_owned(),
+        key: String::new(),
+        lang: lang.to_owned(),
+        at: now,
+    });
+    store.save(state_file);
+    log_event(
+        log_file,
+        now,
+        &(POST_EDIT_DIAGNOSTICS.to_owned(), "fire", lang.to_owned()),
+    );
+}
+
+/// An `overbridge check` finished. When it passed after diagnostics were shown, the errors were false: a `false-positive`.
+/// When it failed, they were `confirmed`. A check from long after the diagnostics says nothing about them.
+pub(crate) fn check_finished(state_file: &Path, log_file: &Path, passed: bool, now: u64, tuning: Tuning) {
+    let Some(mut store) = Store::load(state_file) else {
+        return;
+    };
+    let Some(shown) = store.shown.take() else {
+        return;
+    };
+
+    store.save(state_file);
+    if now.saturating_sub(shown.at) < tuning.window_ms {
+        let event = if passed { "false-positive" } else { "confirmed" };
+
+        log_event(log_file, now, &(shown.rule, event, shown.lang));
+    }
 }
 
 /// Whether the first whole read of a file is refused now. The identical repeat passes (and clears the refusal); a read the window
@@ -252,11 +307,7 @@ pub(crate) fn refuse_once(
     if fired {
         store.refused.insert(hit.key.clone(), now);
         store.save(state_file);
-        drop(append_trim(
-            log_file,
-            &json!({"kind": "lsp-rule", "at": now, "rule": event.0, "event": event.1, "lang": event.2}),
-            LOG_MAX_BYTES,
-        ));
+        log_event(log_file, now, &event);
     }
 
     fired
@@ -379,6 +430,33 @@ mod tests {
                 "whole-file-read repeat",
                 "whole-file-read suppressed",
                 "whole-file-read fire",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_check_judges_the_diagnostics_shown_before_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (state, log) = (dir.path().join("ws.json"), dir.path().join("ws.jsonl"));
+        let tuning = Tuning::default();
+
+        check_finished(&state, &log, true, 1, tuning);
+        diagnostics_shown(&state, &log, "rust", 10);
+        check_finished(&state, &log, true, 20, tuning);
+        check_finished(&state, &log, true, 30, tuning);
+        diagnostics_shown(&state, &log, "rust", 40);
+        check_finished(&state, &log, false, 50, tuning);
+        diagnostics_shown(&state, &log, "rust", 60);
+        check_finished(&state, &log, true, 61 + tuning.window_ms, tuning);
+
+        assert_eq!(
+            events(&log),
+            vec![
+                "post-edit-diagnostics fire",
+                "post-edit-diagnostics false-positive",
+                "post-edit-diagnostics fire",
+                "post-edit-diagnostics confirmed",
+                "post-edit-diagnostics fire",
             ]
         );
     }
