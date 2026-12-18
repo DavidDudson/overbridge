@@ -77,6 +77,35 @@ life:
     # How long `overbridge rm` may run when it removes a workspace a failed start left half made.
     remove-timeout: "15m"
 
+# The language server host.
+lsp:
+  # Whether obd hosts language servers at all. Off by default.
+  enabled: false
+  # The most servers alive at once, across every worktree. The least recently used idle one makes room for a new one.
+  max-servers: 3
+  # How long a server may go without a query before obd stops it.
+  idle-timeout: "10m"
+  # A server whose resident memory passes this is restarted, so a leak never grows without bound.
+  max-rss: "3GiB"
+  # How long a call that has to start a server waits for it to be ready before it answers "not ready".
+  start-wait: "5s"
+  # How long one query to a ready server may take.
+  query-timeout: "30s"
+  # When a crashed server is started again and when obd stops trying.
+  restart:
+    # The wait before the first restart; it doubles after each crash.
+    backoff: "2s"
+    # The longest wait between restarts.
+    backoff-max: "1m"
+    # Crashes inside `window` after which the server stays failed and calls answer "unavailable".
+    give-up-after: 5
+    # How far back a crash counts toward `give-up-after`.
+    window: "10m"
+  # Index with a lowered priority and refuse a cold start while `check` jobs saturate the machine.
+  polite: true
+  # The servers, one entry per language. A list in the user's file replaces this one.
+  servers: [{"lang":"rust","command":"rust-analyzer","args":[],"root-markers":["Cargo.toml"],"extensions":["rs"]}]
+
 # Overrides of the card rows, by key.
 state:
   # One entry per card row to change; a field left out keeps the compiled-in label, glyph or colour. A key that names no row is refused.

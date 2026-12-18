@@ -378,6 +378,176 @@
       "x-reload": "hot",
       "x-scope": "root"
     },
+    "lsp": {
+      "additionalProperties": false,
+      "title": "LspSection",
+      "description": "The language server host.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "description": "Whether obd hosts language servers at all. Off by default.",
+          "type": "boolean",
+          "default": false
+        },
+        "max-servers": {
+          "description": "The most servers alive at once, across every worktree. The least recently used idle one makes room for a new one.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "default": 3
+        },
+        "idle-timeout": {
+          "description": "How long a server may go without a query before obd stops it.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "10m"
+        },
+        "max-rss": {
+          "description": "A server whose resident memory passes this is restarted, so a leak never grows without bound.",
+          "type": "string",
+          "pattern": "^[0-9]+(?:B|KiB|MiB|GiB)$",
+          "examples": [
+            "64MiB"
+          ],
+          "default": "3GiB"
+        },
+        "start-wait": {
+          "description": "How long a call that has to start a server waits for it to be ready before it answers \"not ready\".",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "5s"
+        },
+        "query-timeout": {
+          "description": "How long one query to a ready server may take.",
+          "type": "string",
+          "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+          "examples": [
+            "30s"
+          ],
+          "default": "30s"
+        },
+        "restart": {
+          "description": "When a crashed server is started again and when obd stops trying.",
+          "type": "object",
+          "properties": {
+            "backoff": {
+              "description": "The wait before the first restart; it doubles after each crash.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "2s"
+            },
+            "backoff-max": {
+              "description": "The longest wait between restarts.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "1m"
+            },
+            "give-up-after": {
+              "description": "Crashes inside `window` after which the server stays failed and calls answer \"unavailable\".",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 1,
+              "default": 5
+            },
+            "window": {
+              "description": "How far back a crash counts toward `give-up-after`.",
+              "type": "string",
+              "pattern": "^(?:[0-9]+(?:ms|s|m|h|d))+$",
+              "examples": [
+                "30s"
+              ],
+              "default": "10m"
+            }
+          },
+          "additionalProperties": false,
+          "default": {
+            "backoff": "2s",
+            "backoff-max": "1m",
+            "give-up-after": 5,
+            "window": "10m"
+          }
+        },
+        "polite": {
+          "description": "Index with a lowered priority and refuse a cold start while `check` jobs saturate the machine.",
+          "type": "boolean",
+          "default": true
+        },
+        "servers": {
+          "description": "The servers, one entry per language. A list in the user's file replaces this one.",
+          "type": "array",
+          "items": {
+            "description": "One language server.",
+            "type": "object",
+            "properties": {
+              "lang": {
+                "description": "The language name a query names.",
+                "type": "string"
+              },
+              "command": {
+                "description": "The program to run, found on `PATH`.",
+                "type": "string"
+              },
+              "args": {
+                "description": "Its arguments.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "root-markers": {
+                "description": "File names whose nearest ancestor folder is the server's project root.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "extensions": {
+                "description": "The file extensions this server answers for, without the dot.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "lang",
+              "command"
+            ]
+          },
+          "default": [
+            {
+              "lang": "rust",
+              "command": "rust-analyzer",
+              "args": [],
+              "root-markers": [
+                "Cargo.toml"
+              ],
+              "extensions": [
+                "rs"
+              ]
+            }
+          ]
+        }
+      },
+      "x-reload": "restart",
+      "x-scope": "root"
+    },
     "state": {
       "additionalProperties": false,
       "title": "StateSection",
