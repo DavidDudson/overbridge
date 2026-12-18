@@ -130,6 +130,11 @@ bench-hooks *args:
 bench-status *args:
     bun tools/bench-status.ts {{args}}
 
+# GUI startup, idle CPU and memory of the head build against a base build, run in alternation (tools/gui-bench.ts); needs a display.
+# Options: --head <ob-gui> --base <ob-gui of the base> --runs 10 --idle-seconds 60. With --base a regression exits 1.
+gui-bench *args:
+    bun tools/gui-bench.ts {{args}}
+
 # Idle resident memory of the Rust MCP server (build it first with `cargo build --release -p ob-mcp`).
 mcp-rss:
     bun tools/mcp-rss.ts "target/release/ob-mcp"
