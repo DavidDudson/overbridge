@@ -6,6 +6,7 @@
 
 pub mod daemon;
 mod daemon_beats;
+mod error;
 pub mod events;
 pub mod export;
 pub mod export_run;
@@ -42,3 +43,5 @@ pub mod watch_stacks;
 pub mod watch_tick;
 pub mod webhook;
 pub mod webhook_run;
+
+pub use error::{ExecError, FactsError, StartError};

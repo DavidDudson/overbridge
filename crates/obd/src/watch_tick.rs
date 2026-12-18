@@ -8,6 +8,7 @@
 //! `State.watching` iterates by key here (`BTreeMap`), where TypeScript iterates in insertion order: when one workspace holds
 //! two entries with a trigger each, or more than `MAX_RESPAWNS_PER_TICK` entries need a workspace, which goes first can differ.
 
+use crate::error::FactsError;
 use crate::pass;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -151,7 +152,7 @@ pub trait WatchRepos {
     /// # Errors
     ///
     /// Returns `Err` when the holder cannot be worked out, for example an unreadable stack catalog.
-    fn holder(&self, repo: &str, branch: &str, pr: u64) -> Result<Option<String>, String>;
+    fn holder(&self, repo: &str, branch: &str, pr: u64) -> Result<Option<String>, FactsError>;
 }
 
 /// What the watch does to a workspace.
@@ -602,7 +603,7 @@ impl<Param: WatchPort> Tick<'_, Param> {
         let owner = self
             .port
             .holder(&repo, &branch, row.number)
-            .map_err(NotEnrolled::HolderUnknown)?;
+            .map_err(|err| NotEnrolled::HolderUnknown(err.to_string()))?;
         let held = owner.as_ref().and_then(|other| state.workspaces.get(other));
         Ok(match (owner, held) {
             (Some(owner), Some(held)) => base(repo, branch, owner, Some(held)),

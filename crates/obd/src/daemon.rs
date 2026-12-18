@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
-use anyhow::Context as _;
 use http_body_util::{BodyExt, Limited};
 use hyper::body::Incoming;
 use hyper::server::conn::http1;
@@ -19,6 +18,7 @@ use tokio::task::JoinSet;
 use crate::daemon_beats::{
     Beat, Beats, PassState, delayed, owned_passes, stop_upstream, sweep_exit, upstream_status,
 };
+use crate::error::StartError;
 use crate::events::HEARTBEAT;
 use crate::files::{
     self, Hold, HoldTracker, hold_of, inode_of, meta_dir, read_pid, socket_path, take_pid_file,
@@ -139,24 +139,25 @@ impl Daemon {
         cfg: &Config,
         alive: impl Fn(u32) -> bool,
         now: SystemTime,
-    ) -> anyhow::Result<Option<Self>> {
-        fs::create_dir_all(meta_dir(&cfg.root)).context("create the meta dir")?;
+    ) -> Result<Option<Self>, StartError> {
+        fs::create_dir_all(meta_dir(&cfg.root)).map_err(StartError::MetaDir)?;
         let pid_file = cfg.pid_file();
 
-        if !take_pid_file(&pid_file, alive, cfg.pid, now).context("take the pid file")? {
+        if !take_pid_file(&pid_file, alive, cfg.pid, now).map_err(StartError::PidFile)? {
             return Ok(None);
         }
 
         // the pid file is ours, so a socket still there is a crashed daemon's
         let sock = cfg.sock();
         if sock.exists() {
-            fs::remove_file(&sock).context("remove the stale socket")?;
+            fs::remove_file(&sock).map_err(StartError::StaleSocket)?;
         }
         // umask is process-wide, so it is not touched here; connecting needs write permission, which the default mode already withholds from other users
-        let listener =
-            UnixListener::bind(&sock).with_context(|| format!("bind {}", sock.display()))?;
-        fs::set_permissions(&sock, fs::Permissions::from_mode(0o600))
-            .context("chmod the socket")?;
+        let listener = UnixListener::bind(&sock).map_err(|source| StartError::Bind {
+            path: sock.clone(),
+            source,
+        })?;
+        fs::set_permissions(&sock, fs::Permissions::from_mode(0o600)).map_err(StartError::Chmod)?;
 
         let bound_inode = inode_of(&sock);
         let upstream = cfg.upstream.as_ref().map(|unit| {

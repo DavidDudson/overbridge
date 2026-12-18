@@ -100,8 +100,14 @@ impl WatchRepos for Fake {
     fn stack_layers(&self, _repo: &str, _branch: &str) -> Option<Vec<StackLayer>> {
         None
     }
-    fn holder(&self, _repo: &str, _branch: &str, _pr: u64) -> Result<Option<String>, String> {
-        self.holder.clone()
+    fn holder(
+        &self,
+        _repo: &str,
+        _branch: &str,
+        _pr: u64,
+    ) -> Result<Option<String>, obd::FactsError> {
+        // any failure will do: the tick only logs it
+        self.holder.clone().map_err(obd::FactsError::NoWorkspace)
     }
 }
 

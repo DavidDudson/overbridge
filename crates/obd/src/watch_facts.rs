@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 
 use ob_ws::agent_state_path;
 
+use crate::error::FactsError;
+
 use ob_history::num::js_number;
 use ob_proto::state::State;
 use serde::{Serialize, Serializer};
@@ -167,7 +169,7 @@ fn is_top_cache(opts: &Map<String, Value>) -> bool {
 ///
 /// # Errors
 /// `no workspace '<ws>'`.
-pub fn claimed_cache(meta: &Path, state: &State, ws: &str) -> Result<CacheFacts, String> {
+pub fn claimed_cache(meta: &Path, state: &State, ws: &str) -> Result<CacheFacts, FactsError> {
     let raw = read_json(&top_cache_path(meta, ws));
     let Some(obj) = raw
         .as_ref()
@@ -194,7 +196,7 @@ pub fn claimed_cache(meta: &Path, state: &State, ws: &str) -> Result<CacheFacts,
     let claims = &state
         .workspaces
         .get(ws)
-        .ok_or_else(|| format!("no workspace '{ws}'"))?
+        .ok_or_else(|| FactsError::NoWorkspace(ws.to_owned()))?
         .repos;
     let moved = claims.iter().any(|(repo, ch)| {
         ch.branch
@@ -493,8 +495,8 @@ mod tests {
     fn claimed_cache_missing_file_is_empty_even_for_unknown_workspace() {
         let dir = tempfile::tempdir().expect("tmp");
         assert_eq!(
-            claimed_cache(dir.path(), &state(&[]), "ghost"),
-            Ok(cache(None, None, None))
+            claimed_cache(dir.path(), &state(&[]), "ghost").ok(),
+            Some(cache(None, None, None))
         );
     }
 
@@ -503,7 +505,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tmp");
         put(dir.path(), "top/ghost.json", CACHE_OPEN);
         assert_eq!(
-            claimed_cache(dir.path(), &state(&[]), "ghost"),
+            claimed_cache(dir.path(), &state(&[]), "ghost").map_err(|err| err.to_string()),
             Err("no workspace 'ghost'".to_owned())
         );
     }

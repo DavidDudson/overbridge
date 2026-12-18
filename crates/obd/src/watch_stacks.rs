@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::LazyLock;
 
+use crate::error::FactsError;
+
 use regex::Regex;
 use serde::Serialize;
 
@@ -77,19 +79,19 @@ pub fn owner_repo(url: &str) -> Option<String> {
 /// # Errors
 ///
 /// Returns `Err` when `repos.toml` cannot be read or parsed, or a repo has no url.
-pub fn repo_slugs(root: &Path) -> Result<BTreeMap<String, Option<String>>, String> {
+pub fn repo_slugs(root: &Path) -> Result<BTreeMap<String, Option<String>>, FactsError> {
     let path = root.join("repos.toml");
     let text = match std::fs::read_to_string(&path) {
         Ok(ticket) => ticket,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
-        Err(err) => return Err(format!("{}: {err}", path.display())),
+        Err(source) => return Err(FactsError::ReposRead { path, source }),
     };
 
     slugs_of(&text)
 }
 
-fn slugs_of(text: &str) -> Result<BTreeMap<String, Option<String>>, String> {
-    let data: toml::Table = toml::from_str(text).map_err(|err| format!("repos.toml: {err}"))?;
+fn slugs_of(text: &str) -> Result<BTreeMap<String, Option<String>>, FactsError> {
+    let data: toml::Table = toml::from_str(text)?;
     let Some(toml::Value::Table(repos)) = data.get("repos") else {
         return Ok(BTreeMap::new());
     };
@@ -102,7 +104,7 @@ fn slugs_of(text: &str) -> Result<BTreeMap<String, Option<String>>, String> {
                 .and_then(|ticket| ticket.get("url"))
                 .and_then(toml::Value::as_str)
                 .filter(|unit| !unit.is_empty())
-                .ok_or_else(|| format!("repos.toml: repos.{name} has no url"))?;
+                .ok_or_else(|| FactsError::NoUrl(name.clone()))?;
 
             Ok((name.clone(), owner_repo(url)))
         })

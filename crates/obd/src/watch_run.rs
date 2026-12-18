@@ -5,6 +5,7 @@
 //! opens a tab, types or removes) goes through the hidden `overbridge watch effect <kind>`, which prints JSON. One
 //! snapshot per tick, one process per effect, each with a time limit.
 
+use crate::error::{ExecError, FactsError};
 use crate::pass;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -92,8 +93,8 @@ fn epoch_ms() -> u64 {
 }
 
 /// Run `argv` for at most `ms`, with `input` on stdin; what it printed when it exited 0.
-fn exec(rt: &Handle, argv: &[String], input: &str, ms: u64) -> Result<String, String> {
-    let (program, rest) = argv.split_first().ok_or("no command")?;
+fn exec(rt: &Handle, argv: &[String], input: &str, ms: u64) -> Result<String, ExecError> {
+    let (program, rest) = argv.split_first().ok_or(ExecError::NoCommand)?;
     rt.block_on(async {
         let mut child = tokio::process::Command::new(program)
             .args(rest)
@@ -102,7 +103,10 @@ fn exec(rt: &Handle, argv: &[String], input: &str, ms: u64) -> Result<String, St
             .stderr(Stdio::null())
             .kill_on_drop(true)
             .spawn()
-            .map_err(|err| format!("could not start {program}: {err}"))?;
+            .map_err(|source| ExecError::Spawn {
+                program: program.clone(),
+                source,
+            })?;
         let stdin = child.stdin.take();
         let run = async {
             if let Some(mut stdin) = stdin {
@@ -115,12 +119,18 @@ fn exec(rt: &Handle, argv: &[String], input: &str, ms: u64) -> Result<String, St
         let out = tokio::time::timeout(Duration::from_millis(ms), run)
             .await
             .ok()
-            .ok_or_else(|| format!("{program} took longer than {}s", ms / 1000))?
-            .map_err(|err| err.to_string())?;
+            .ok_or_else(|| ExecError::TimedOut {
+                program: program.clone(),
+                secs: ms / 1000,
+            })?
+            .map_err(ExecError::Wait)?;
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())
         } else {
-            Err(format!("{program} exited with {}", out.status))
+            Err(ExecError::Exited {
+                program: program.clone(),
+                status: out.status,
+            })
         }
     })
 }
@@ -180,11 +190,13 @@ pub struct Facts {
 
 /// `watchFacts` of `src/watch-effect.ts`: the one snapshot a tick reads, as the JSON `Facts` deserializes. An error where TS throws
 /// (an unreadable root config or repo list, a cache that needs a workspace state lacks), so the beat fails as before.
-fn read_facts(meta: &Path) -> Result<Value, String> {
-    let root = meta.parent().ok_or("the meta dir has no parent")?;
+fn read_facts(meta: &Path) -> Result<Value, FactsError> {
+    let root = meta.parent().ok_or(FactsError::NoParent)?;
     let file = root.join(ob_config::ROOT_CONFIG_FILE);
-    let layers =
-        ob_config::load_root_layers(&file).map_err(|err| format!("{}: {err}", file.display()))?;
+    let layers = ob_config::load_root_layers(&file).map_err(|source| FactsError::Config {
+        file: file.clone(),
+        source,
+    })?;
     let cfg = layers.to_json();
     let state: State = read_json(&meta.join("state.json"))
         .ok()
@@ -250,7 +262,8 @@ impl Port<'_> {
     fn effect(&self, kind: &str, input: &Value, ms: u64) -> Result<Value, pass::Failure> {
         let mut argv = self.run.shim.clone();
         argv.extend(["watch".into(), "effect".into(), kind.into()]);
-        let out = exec(self.rt, &argv, &input.to_string(), ms)?;
+        let out = exec(self.rt, &argv, &input.to_string(), ms)
+            .map_err(|err| pass::Failure::from(err.to_string()))?;
         let reply: Value = serde_json::from_str(out.trim())
             .map_err(|err| format!("watch effect {kind}: {err}"))?;
         if reply.get("ok").and_then(Value::as_bool) == Some(true) {
@@ -443,9 +456,9 @@ impl WatchRepos for Port<'_> {
                     .collect()
             })
     }
-    fn holder(&self, repo: &str, branch: &str, pr: u64) -> Result<Option<String>, String> {
-        let root = self.run.meta.parent().ok_or("the meta dir has no parent")?;
-        holder(root, &self.state(), repo, branch, Some(pr)).map_err(|error| error.to_string())
+    fn holder(&self, repo: &str, branch: &str, pr: u64) -> Result<Option<String>, FactsError> {
+        let root = self.run.meta.parent().ok_or(FactsError::NoParent)?;
+        Ok(holder(root, &self.state(), repo, branch, Some(pr))?)
     }
 }
 
@@ -660,12 +673,12 @@ fn tick(run: &WatchRunner, rt: &Handle) -> Beat {
         Err(err) => tracing::warn!(error = %err, "watch: the pre-tick extras failed"),
     }
     match read_facts(&run.meta)
-        .and_then(|value| serde_json::from_value::<Facts>(value).map_err(|err| err.to_string()))
+        .and_then(|value| serde_json::from_value::<Facts>(value).map_err(FactsError::Shape))
     {
         Ok(facts) => port.facts = facts,
         Err(err) => {
             tracing::warn!(
-                error = err,
+                error = %err,
                 "watch: could not read the snapshot; no tick this beat"
             );
             return Beat::Failed;

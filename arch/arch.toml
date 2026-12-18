@@ -149,7 +149,7 @@ ob-work = 12
 ob = 12
 obd-client = 14
 obd-cmd = 2
-obd = 460
+obd = 463
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
@@ -206,14 +206,12 @@ ob-shellview = 1
 default = 0
 
 [stringly-error.crates]
-obd = 6
 
 # anyhow outside a binary's main.rs.
 [anyhow-in-lib]
 default = 0
 
 [anyhow-in-lib.crates]
-obd = 2
 
 # assert!, assert_eq!, assert_ne! and debug_assert* outside tests; const { assert!(..) } is fine.
 [assert-in-src]
