@@ -249,6 +249,44 @@ jobs:
       - run: just gui-test
       - run: just gui-deny
 
+  # Startup, idle CPU and memory of the window, the PR's build against its base's, alternating runs with a noise floor (tools/gui-bench.ts).
+  # Software rendering on a virtual display, so the numbers mean something only against the base measured in the same job.
+  gui-bench:
+    name: rust / gui-bench
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          just: "true"
+      - run: rustup toolchain install
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config cmake clang libwayland-dev libxkbcommon-x11-dev libxkbcommon-dev libvulkan-dev libfontconfig-dev libfreetype-dev libxcb1-dev libx11-dev xvfb mesa-vulkan-drivers
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo build --release --locked -p ob-gui && cp target/release/ob-gui "$RUNNER_TEMP/head-ob-gui"
+      - name: Build the base
+        run: |
+          git fetch --depth=1 origin "${{ github.event.pull_request.base.sha }}"
+          git worktree add "$RUNNER_TEMP/base" "${{ github.event.pull_request.base.sha }}"
+          if [ -d "$RUNNER_TEMP/base/crates/ob-gui" ]; then
+            (cd "$RUNNER_TEMP/base" && cargo build --release --locked -p ob-gui && cp "$CARGO_TARGET_DIR/release/ob-gui" "$RUNNER_TEMP/base-ob-gui")
+          fi
+      - name: Compare
+        run: |
+          if [ -f "$RUNNER_TEMP/base-ob-gui" ]; then
+            xvfb-run -a just gui-bench --head "$RUNNER_TEMP/head-ob-gui" --base "$RUNNER_TEMP/base-ob-gui" --idle-seconds 30
+          else
+            xvfb-run -a just gui-bench --head "$RUNNER_TEMP/head-ob-gui" --idle-seconds 30
+          fi
+
   rs-fmt:
     name: rust / fmt
     needs: changes
@@ -410,7 +448,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [changes, lint-oxlint, lint-skills, lint-config, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, typecheck, build, test-unit-1, test-unit-2, test-e2e-check, test-e2e-workspace, test-e2e-misc, test-macos, rust-build, rs-test, rust-e2e-check, rust-budget, nix-linux]
+    needs: [changes, lint-oxlint, lint-skills, lint-config, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, gui, gui-bench, typecheck, build, test-unit-1, test-unit-2, test-e2e-check, test-e2e-workspace, test-e2e-misc, test-macos, rust-build, rs-test, rust-e2e-check, rust-budget, nix-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
