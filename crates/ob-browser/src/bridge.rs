@@ -65,13 +65,13 @@ impl Bridge {
     ///
     /// # Errors
     ///
-    /// The browser closed its pipe.
+    /// The browser exited or closed its pipe.
     pub fn pump(&mut self, now_ms: u64, wait_ms: u64) -> Result<Pumped, SessionError> {
         let mut pumped = Pumped::default();
 
         self.pane.tick(now_ms);
 
-        let first = self.session.next(wait_ms);
+        let first = self.session.next(wait_ms)?;
 
         for message in first.into_iter().chain(self.session.drain()).flatten() {
             self.take(message, &mut pumped);
@@ -244,7 +244,12 @@ mod tests {
         let script = "head -c1 <&3 >/dev/null; printf '{\"id\":1}\\0{\"method\":\"Target.attachedToTarget\",\"params\":{\"sessionId\":\"S\",\"targetInfo\":{\"type\":\"page\"}}}\\0{\"method\":\"Page.screencastFrame\",\"params\":{\"data\":\"/9j/\",\"sessionId\":9,\"metadata\":{\"deviceWidth\":800,\"deviceHeight\":600}}}\\0' >&4; sleep 30";
         let mut bridge = Bridge::start(
             "sh".to_owned(),
-            vec!["-c".to_owned(), script.to_owned()],
+            vec![
+                "-c".to_owned(),
+                script.to_owned(),
+                "stub".to_owned(),
+                "--remote-debugging-pipe".to_owned(),
+            ],
             Vec::new(),
             ScreencastConfig::default(),
         )
@@ -253,10 +258,16 @@ mod tests {
         bridge.pane().shown(true);
         bridge.pane().focus_changed(true);
 
-        // answer to setAutoAttach, the attach event, then the frame
-        let frames: usize = (0..3)
-            .map(|_| bridge.pump(0, 5_000).unwrap().frames)
-            .sum();
+        // the answer to setAutoAttach, the attach event and the frame arrive in order; give up after five messages
+        let mut frames = 0;
+
+        for _ in 0..5 {
+            frames = bridge.pump(0, 5_000).unwrap().frames.saturating_add(frames);
+
+            if frames > 0 {
+                break;
+            }
+        }
 
         assert_eq!(frames, 1);
         assert_eq!(

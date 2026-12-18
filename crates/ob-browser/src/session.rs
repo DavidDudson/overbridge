@@ -5,7 +5,7 @@
 
 use std::io::{Read as _, Write as _};
 use std::process::{ChildStdin, ChildStdout};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread::{self, JoinHandle};
 
 use serde_json::Value;
@@ -23,6 +23,8 @@ pub enum SessionError {
     Start(#[from] ProcessError),
     #[error("browser pipe closed: {0}")]
     Write(#[from] std::io::Error),
+    #[error("the browser exited")]
+    Closed,
 }
 
 /// A running browser and the CDP conversation with it. Dropping it ends the browser's process group.
@@ -102,12 +104,17 @@ impl CdpSession {
         self.events.try_iter().collect()
     }
 
-    #[must_use]
-    /// Waits up to `limit_ms` for the next message; `None` when none came or the browser is gone.
-    pub fn next(&self, limit_ms: u64) -> Option<Result<Message, DecodeError>> {
-        self.events
-            .recv_timeout(std::time::Duration::from_millis(limit_ms))
-            .ok()
+    /// Waits up to `limit_ms` for the next message; `None` when none came in time.
+    ///
+    /// # Errors
+    ///
+    /// The browser has exited and everything it sent has been read.
+    pub fn next(&self, limit_ms: u64) -> Result<Option<Result<Message, DecodeError>>, SessionError> {
+        match self.events.recv_timeout(std::time::Duration::from_millis(limit_ms)) {
+            Ok(message) => Ok(Some(message)),
+            Err(RecvTimeoutError::Timeout) => Ok(None),
+            Err(RecvTimeoutError::Disconnected) => Err(SessionError::Closed),
+        }
     }
 }
 
@@ -174,12 +181,29 @@ mod tests {
 
         assert_eq!(id, 1);
         assert_eq!(
-            session.next(5_000),
+            session.next(5_000).unwrap(),
             Some(Ok(Message::Response {
                 id: 1,
                 outcome: Ok(Value::Null)
             }))
         );
+    }
+
+    #[test]
+    fn a_browser_that_exits_is_reported_once_its_messages_are_read() {
+        let session = CdpSession::start(
+            "sh".to_owned(),
+            vec![
+                "-c".to_owned(),
+                "exit 0".to_owned(),
+                "stub".to_owned(),
+                "--remote-debugging-pipe".to_owned(),
+            ],
+            Vec::new(),
+        )
+        .unwrap();
+
+        assert!(matches!(session.next(5_000), Err(SessionError::Closed)));
     }
 
     #[test]
