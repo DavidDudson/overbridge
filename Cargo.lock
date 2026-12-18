@@ -4889,6 +4889,7 @@ dependencies = [
 name = "ob-gui-views"
 version = "2.0.0"
 dependencies = [
+ "ob-gui-api",
  "ob-proto",
  "pretty_assertions",
  "rstest",
