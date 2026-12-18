@@ -1134,12 +1134,6 @@ async function runCheck({ rest, ws }: Ctx): Promise<number> {
   return (await checkMode(modes, values, positionals[0], timeoutSeconds)) ?? cmd.check({ repoArg: positionals[0], cmd: rest.slice(cut + 1), wsOpt: values.ws, timeoutSeconds, force: !!values.force, fresh: !!values.fresh, view });
 }
 
-async function runAdmin({ rest }: Ctx): Promise<number> {
-  const { adminCommand } = await import("./admin-cmd");
-
-  return adminCommand(rest);
-}
-
 async function runGuard({ rest }: Ctx): Promise<number> {
   if (isGuardSubcommand(rest[0])) {
     const { guardSubcommand } = await import("./proposal-cmd");
@@ -1210,7 +1204,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["start", runStart],
   ["shell", runShell],
   ["check", runCheck],
-  ["admin", runAdmin],
   ["guard", runGuard],
 ]);
 

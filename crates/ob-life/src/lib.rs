@@ -11,6 +11,7 @@ use ob_cli::Env;
 use ob_mux::{Mux, TabLayout};
 
 mod add;
+mod admin;
 mod agent_invocation;
 mod args;
 mod block;
@@ -82,6 +83,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["relaunch"],
     &["claude"],
     &["up"],
+    &["admin"],
     &["model"],
     &["keys"],
     &["pr"],
@@ -163,6 +165,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
     let done = match words.as_slice() {
         ["add", rest @ ..] => add::run(&mut ctx, rest),
         ["new", rest @ ..] => new::run(&mut ctx, rest),
+        ["admin", rest @ ..] => admin::run(&mut ctx, rest),
         ["checkout", rest @ ..] => checkout::run(&mut ctx, rest),
         ["release", rest @ ..] => release::run(&mut ctx, rest),
         ["cleanup", "mark", rest @ ..] => cleanup_mark::mark(&mut ctx, rest),
