@@ -120,12 +120,12 @@ fn mcp_json(ctx: &mut Ctx<'_>) -> String {
 /// Record the workspace folder, and the folder the agent starts in when it is another, as trusted.
 fn trust(ctx: &mut Ctx<'_>, folder: &Path, start: &Path, agy: bool) -> Result<(), Failure> {
     let root = ctx.env.root.clone();
-    let config = claude_config(ctx);
+    let config = claude_config(ctx.var);
 
     trusted(ctx, |warn| claude_trust(&config, &root, folder, warn))?;
 
     if agy {
-        let settings = agy_settings(ctx);
+        let settings = agy_settings(ctx.var);
 
         trusted(ctx, |warn| agy_trust(&settings, &root, folder, warn))?;
     }

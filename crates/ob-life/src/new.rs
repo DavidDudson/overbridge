@@ -72,7 +72,7 @@ fn default_agent(ctx: &Ctx<'_>) -> Result<String, Failure> {
 }
 
 /// Print what a trust change warned about, then fail with what it refused.
-fn trusted<Fault: std::fmt::Display>(
+pub(crate) fn trusted<Fault: std::fmt::Display>(
     ctx: &mut Ctx<'_>,
     change: impl FnOnce(&dyn Fn(&str)) -> Result<(), Fault>,
 ) -> Result<(), Failure> {
