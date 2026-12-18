@@ -1,0 +1,146 @@
+{
+  "marker": "__overbridge_extra_marker__",
+  "frames": [
+    {
+      "name": "empty",
+      "input": "",
+      "frames": [],
+      "rest": ""
+    },
+    {
+      "name": "one output",
+      "input": "00000000026869",
+      "frames": [
+        {
+          "tag": 0,
+          "payload": "6869"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "name": "output then exit",
+      "input": "0000000002616201000000187b22636f6465223a332c227369676e616c223a6e756c6c7d",
+      "frames": [
+        {
+          "tag": 0,
+          "payload": "6162"
+        },
+        {
+          "tag": 1,
+          "payload": "7b22636f6465223a332c227369676e616c223a6e756c6c7d"
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "name": "empty payload",
+      "input": "0000000000",
+      "frames": [
+        {
+          "tag": 0,
+          "payload": ""
+        }
+      ],
+      "rest": ""
+    },
+    {
+      "name": "short head",
+      "input": "000000",
+      "frames": [],
+      "rest": "000000"
+    },
+    {
+      "name": "cut payload",
+      "input": "000000000568656c",
+      "frames": [],
+      "rest": "000000000568656c"
+    },
+    {
+      "name": "whole then cut",
+      "input": "00000000017800000000067365",
+      "frames": [
+        {
+          "tag": 0,
+          "payload": "78"
+        }
+      ],
+      "rest": "00000000067365"
+    },
+    {
+      "name": "unknown tag",
+      "input": "07000000017a",
+      "frames": [
+        {
+          "tag": 7,
+          "payload": "7a"
+        }
+      ],
+      "rest": ""
+    }
+  ],
+  "splits": [
+    {
+      "name": "marker in the middle",
+      "argv": [
+        "claude",
+        "--settings",
+        "s",
+        "__overbridge_extra_marker__",
+        "--name",
+        "w"
+      ],
+      "split": {
+        "head": [
+          "claude",
+          "--settings",
+          "s"
+        ],
+        "tail": [
+          "--name",
+          "w"
+        ]
+      }
+    },
+    {
+      "name": "marker first",
+      "argv": [
+        "__overbridge_extra_marker__",
+        "claude"
+      ],
+      "split": {
+        "head": [],
+        "tail": [
+          "claude"
+        ]
+      }
+    },
+    {
+      "name": "marker last",
+      "argv": [
+        "claude",
+        "__overbridge_extra_marker__"
+      ],
+      "split": {
+        "head": [
+          "claude"
+        ],
+        "tail": []
+      }
+    },
+    {
+      "name": "no marker",
+      "argv": [
+        "bash",
+        "-c",
+        "claude"
+      ],
+      "split": null
+    },
+    {
+      "name": "empty",
+      "argv": [],
+      "split": null
+    }
+  ]
+}
