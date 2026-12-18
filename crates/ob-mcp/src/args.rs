@@ -2,6 +2,7 @@
 //!
 //! Mirrors `toArgv`, `describeParam`, `exampleText`, `failureText` and `softFailure` of the removed `src/native-tools.ts`.
 
+use crate::error::ArgsError;
 use crate::js;
 use crate::json::{Json, insert_pair};
 use crate::table::{Flag, FlagType, Positional, Scope, Spec, Table};
@@ -210,7 +211,7 @@ const fn is_empty_value(val: Option<&Json>) -> bool {
 }
 
 /// Builds the message for an argument of the wrong shape: its name, what it must be and what was received.
-type Bad<'a> = &'a dyn Fn(&str, &str, Option<&Json>) -> String;
+type Bad<'a> = &'a dyn Fn(&str, &str, Option<&Json>) -> ArgsError;
 
 /// Add one flag to §argv§: nothing for an absent or false one, an error for one of the wrong shape.
 fn push_flag(
@@ -218,7 +219,7 @@ fn push_flag(
     val: Option<&Json>,
     argv: &mut Vec<String>,
     bad: Bad<'_>,
-) -> Result<(), String> {
+) -> Result<(), ArgsError> {
     if matches!(val, None | Some(Json::Null | Json::Bool(false)))
         || val.and_then(Json::as_str) == Some("")
     {
@@ -290,8 +291,12 @@ fn push_positional(
     tail: &mut Vec<String>,
     bad: Bad<'_>,
     eg: &str,
-) -> Result<(), String> {
-    let missing = || format!("missing {} ({}).{eg}", path.name, path.description);
+) -> Result<(), ArgsError> {
+    let missing = || ArgsError::Missing {
+        name: path.name.clone(),
+        description: path.description.clone(),
+        eg: eg.to_owned(),
+    };
 
     if is_empty_value(val) {
         return if path.required {
@@ -339,11 +344,11 @@ fn push_positional(
         tail.push(String::from("--"));
         tail.push(work);
     } else if js::trim_start(&work).starts_with('-') {
-        return Err(format!(
-            "{} must not start with -, got {}.{eg}",
-            path.name,
-            Json::Str(work).stringify()
-        ));
+        return Err(ArgsError::LeadingDash {
+            name: path.name.clone(),
+            got: Json::Str(work).stringify(),
+            eg: eg.to_owned(),
+        });
     } else {
         tail.push(work);
     }
@@ -357,11 +362,14 @@ fn push_positional(
 ///
 /// Returns a message naming the bad value, the expected shape and a working call when `given` holds an unknown argument,
 /// a value of the wrong type or a missing required argument.
-pub fn to_argv(table: &Table, spec: &Spec, given: &Json) -> Result<Vec<String>, String> {
+pub fn to_argv(table: &Table, spec: &Spec, given: &Json) -> Result<Vec<String>, ArgsError> {
     let known: Vec<&str> = spec.params().map(|path| path.name()).collect();
     let eg = format!(" Example: {}", example_text(table, spec));
-    let bad = |name: &str, expected: &str, val: Option<&Json>| {
-        format!("{name} must be {expected}, got {}.{eg}", show(val))
+    let bad = |name: &str, expected: &str, val: Option<&Json>| ArgsError::Shape {
+        name: name.to_owned(),
+        expected: expected.to_owned(),
+        got: show(val),
+        eg: eg.clone(),
     };
 
     if let Some(extra) = given
@@ -374,7 +382,11 @@ pub fn to_argv(table: &Table, spec: &Spec, given: &Json) -> Result<Vec<String>, 
             format!("{} takes {}", spec.tool, known.join(", "))
         };
 
-        return Err(format!("unknown argument '{extra}': {takes}.{eg}"));
+        return Err(ArgsError::Unknown {
+            name: (*extra).to_owned(),
+            takes,
+            eg,
+        });
     }
 
     let mut cmd = spec.cli.clone();

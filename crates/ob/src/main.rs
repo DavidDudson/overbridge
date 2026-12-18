@@ -19,7 +19,7 @@ fn main() -> Result<()> {
 
     // `ob mcp` is the tool server: there is no TypeScript one to fall back to.
     if is_mcp(&args) {
-        return ob_mcp::run_child().map_err(anyhow::Error::msg);
+        return ob_mcp::run_child().map_err(anyhow::Error::from);
     }
 
     if let Some(code) = check(&args) {

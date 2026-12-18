@@ -131,7 +131,7 @@ ob-history = 200
 ob-hook = 56
 ob-request = 25
 ob-ids = 5
-ob-mcp = 83
+ob-mcp = 86
 ob-mux = 44
 ob-proc = 85
 ob-proto = 117
@@ -208,7 +208,6 @@ default = 0
 [stringly-error.crates]
 ob-cli = 6
 ob-gh = 46
-ob-mcp = 7
 obd = 7
 ob = 1
 

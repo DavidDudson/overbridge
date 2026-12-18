@@ -6,6 +6,7 @@
 
 pub mod app;
 pub mod args;
+mod error;
 pub mod exec;
 pub mod js;
 pub mod json;
@@ -15,4 +16,5 @@ pub mod server;
 pub mod table;
 
 pub use app::{run_child, run_stdio};
+pub use error::{ArgsError, ServeError, TableError};
 pub use server::{Exec, Ran, Server, Spill, Who};
