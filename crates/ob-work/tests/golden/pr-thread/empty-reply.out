@@ -1,0 +1,2 @@
+error: a reply needs text: --body or --body-file
+record PRRT_abc12345 ok=false detail=a reply needs text: --body or --body-file

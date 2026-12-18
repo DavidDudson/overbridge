@@ -32,6 +32,7 @@ mod pr_checks;
 mod pr_context;
 mod pr_status;
 mod pr_target;
+mod pr_thread;
 mod registry;
 mod repo_unlock;
 mod scratch_tree;
@@ -60,6 +61,8 @@ pub const ROUTES: &[&[&str]] = &[
     &["pr", "checks"],
     &["pr", "context"],
     &["pr", "status"],
+    &["pr", "reply"],
+    &["pr", "resolve"],
     &["whoami"],
     &["phase"],
     &["ahead"],
@@ -143,6 +146,9 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["pr", "checks", rest @ ..] => pr_checks::run(env, &GitCli, server, rest, io),
         ["pr", "context", rest @ ..] => pr_context::run(env, &GitCli, server, rest, io),
         ["pr", "status", rest @ ..] => pr_status::run(env, &GitCli, server, rest, io),
+        ["pr", sub @ ("reply" | "resolve"), rest @ ..] if !pr_thread::shadowed(env, sub) => {
+            pr_thread::run(env, &GitCli, server, (sub, rest), io)
+        }
         ["item", rest @ ..] => match rest {
             [
                 "view" | "from-branch" | "branch" | "assigned" | "brief" | "create" | "edit",

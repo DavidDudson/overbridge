@@ -536,14 +536,14 @@ export interface DenialRecord {
 }
 
 /** The audited privileged commands an agent may run (`overbridge repo unlock`, `pr reply|resolve`, `scratch-tree`). */
-export const AuditAction = { RepoUnlock: "repo-unlock", PrReply: "pr-reply", PrResolve: "pr-resolve", ScratchTree: "scratch-tree", ScratchRemove: "scratch-remove" } as const;
+const AuditAction = { RepoUnlock: "repo-unlock", PrReply: "pr-reply", PrResolve: "pr-resolve", ScratchTree: "scratch-tree", ScratchRemove: "scratch-remove" } as const;
 
-export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction];
+type AuditAction = (typeof AuditAction)[keyof typeof AuditAction];
 
 /**
  * One run of an audited command, allowed or refused. Never holds a reply's text, only what it acted on.
  */
-export interface AuditRecord {
+interface AuditRecord {
   kind: "audit";
   at: number;
   action: AuditAction;
