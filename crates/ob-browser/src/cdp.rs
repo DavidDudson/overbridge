@@ -34,7 +34,19 @@ pub enum DecodeError {
 /// One request, ready to write to the browser's input pipe.
 #[must_use]
 pub fn encode(id: u64, method: &str, params: &Value) -> Vec<u8> {
-    let mut bytes = json!({"id": id, "method": method, "params": params})
+    encode_in(id, method, params, None)
+}
+
+/// One request for a page session, or for the browser itself when there is none.
+///
+/// `session` is a flat session id from `Target.attachedToTarget`; Page, Input and Runtime commands only work inside one.
+#[must_use]
+pub fn encode_in(id: u64, method: &str, params: &Value, session: Option<&str>) -> Vec<u8> {
+    let mut bytes = session
+        .map_or_else(
+            || json!({"id": id, "method": method, "params": params}),
+            |session| json!({"id": id, "method": method, "params": params, "sessionId": session}),
+        )
         .to_string()
         .into_bytes();
     bytes.push(0);
