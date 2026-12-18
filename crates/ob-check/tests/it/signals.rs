@@ -29,9 +29,7 @@ fn spawn(file: &Fixture, grace_ms: &str, args: &[&str]) -> Child {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    for (key, value) in &file.vars {
-        cmd.env(key, value);
-    }
+    cmd.envs(&file.vars);
 
     cmd.spawn().unwrap()
 }
