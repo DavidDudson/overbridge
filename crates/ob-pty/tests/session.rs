@@ -1,12 +1,5 @@
 //! Session behaviour over a scripted terminal: attach, detach, reattach, exit, slow clients, the host registry.
 
-#![allow(
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::default_trait_access,
-    clippy::unwrap_used,
-    reason = "test helpers outside #[test] fns"
-)]
 mod support;
 
 use std::sync::Arc;
@@ -18,28 +11,30 @@ use support::{FakePty, spec};
 
 const CAP: usize = 1024;
 
-fn start(fake: &FakePty) -> Arc<Session> {
-    Session::start(fake, &spec(), Size::default(), CAP).expect("starts")
+fn start(fake: &FakePty) -> Result<Arc<Session>, error::Failure> {
+    Session::start(fake, &spec(), Size::default(), CAP)
 }
 
 /// Wait until the pump has taken everything emitted so far: a probe client sees the last chunk after it is in the scrollback.
-fn settle(session: &Session, fake: &support::Fake) {
+fn settle(session: &Session, fake: &support::Fake) -> Option<()> {
     let probe = session.attach();
-    fake.emit(b"\0");
-    while probe.events.recv().expect("event") != Event::Output(b"\0".to_vec()) {}
+    fake.emit(b"\0").ok()?;
+    while probe.events.recv().ok()? != Event::Output(b"\0".to_vec()) {}
+
+    Some(())
 }
 
 #[test]
 fn reattach_replays_the_screen_then_streams() {
     let pty = FakePty::default();
-    let session = start(&pty);
+    let session = start(&pty).expect("starts");
     let fake = pty.take();
-    fake.emit(b"abc");
-    settle(&session, &fake);
+    fake.emit(b"abc").expect("the pump is running");
+    settle(&session, &fake).expect("the pump settles");
 
     let attached = session.attach();
     assert_eq!(attached.replay, b"abc\0".to_vec(), "screen so far");
-    fake.emit(b"def");
+    fake.emit(b"def").expect("the pump is running");
     assert_eq!(
         attached.events.recv().expect("event"),
         Event::Output(b"def".to_vec()),
@@ -50,11 +45,12 @@ fn reattach_replays_the_screen_then_streams() {
 #[test]
 fn session_survives_every_client_leaving() {
     let pty = FakePty::default();
-    let session = start(&pty);
+    let session = start(&pty).expect("starts");
     let fake = pty.take();
     drop(session.attach());
-    fake.emit(b"while nobody watched");
-    settle(&session, &fake);
+    fake.emit(b"while nobody watched")
+        .expect("the pump is running");
+    settle(&session, &fake).expect("the pump settles");
 
     assert!(session.running(), "still running with no client");
     assert_eq!(
@@ -67,11 +63,11 @@ fn session_survives_every_client_leaving() {
 #[test]
 fn exit_reaches_attached_and_late_clients() {
     let pty = FakePty::default();
-    let session = start(&pty);
+    let session = start(&pty).expect("starts");
     let mut fake = pty.take();
-    fake.emit(b"bye");
+    fake.emit(b"bye").expect("the pump is running");
     let live = session.attach();
-    fake.finish(3);
+    fake.finish(3).expect("the pump is running");
 
     let done = ExitInfo {
         code: Some(3),
@@ -98,7 +94,7 @@ fn exit_reaches_attached_and_late_clients() {
 #[test]
 fn input_resize_and_signals_reach_the_child() {
     let pty = FakePty::default();
-    let session = start(&pty);
+    let session = start(&pty).expect("starts");
     let fake = pty.take();
     session.write(b"ls\r").expect("write");
     session
@@ -132,11 +128,11 @@ fn input_resize_and_signals_reach_the_child() {
 #[test]
 fn a_client_that_stops_reading_is_dropped_not_waited_for() {
     let pty = FakePty::default();
-    let session = start(&pty);
+    let session = start(&pty).expect("starts");
     let fake = pty.take();
     let slow = session.attach();
     for _ in 0..300 {
-        fake.emit(b"x");
+        fake.emit(b"x").expect("the pump is running");
     }
     // The pump runs on its own thread: wait until it has taken all 300 chunks. A probe client like `settle` uses would
     // itself overflow its 256-chunk queue if it attached while most of them were still pending.
@@ -168,7 +164,7 @@ fn host_refuses_a_running_name_and_replaces_an_ended_one() {
     );
     assert!(host.busy(), "a running session keeps the daemon up");
 
-    fake.finish(0);
+    fake.finish(0).expect("the pump is running");
     first.attach().events.recv().expect("exit");
     assert!(!host.busy(), "nothing runs");
     host.spawn("ws1", &spec(), Size::default())
@@ -183,10 +179,11 @@ fn host_refuses_a_running_name_and_replaces_an_ended_one() {
 #[test]
 fn a_descendant_holding_the_terminal_does_not_keep_the_session_running() {
     let pty = FakePty::default();
-    let session = start(&pty);
+    let session = start(&pty).expect("starts");
     let fake = pty.take();
     let live = session.attach();
-    fake.exit_leaving_stream_open(7);
+    fake.exit_leaving_stream_open(7)
+        .expect("the pump is running");
 
     let done = ExitInfo {
         code: Some(7),

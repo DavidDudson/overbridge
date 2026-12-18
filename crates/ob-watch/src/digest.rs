@@ -8,7 +8,7 @@ use ob_gh::PrContext;
 use crate::trigger::Wants;
 
 /// The whole digest, in characters; longer is cut and says so. The full bundle stays on disk.
-pub const MAX_DIGEST_CHARS: usize = 1800;
+pub(crate) const MAX_DIGEST_CHARS: usize = 1800;
 
 const MAX_THREADS: usize = 8;
 const MAX_FAILING: usize = 4;

@@ -419,17 +419,12 @@ mod tests {
         format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z")
     }
 
-    #[expect(
-        clippy::fn_params_excessive_bools,
-        reason = "a test builder: each flag is one independent fact"
-    )]
-    fn verdict(
-        workspace: &Workspace,
-        name: &str,
-        merged: bool,
-        clean: bool,
-        proposals: u64,
-    ) -> Verdict {
+    fn run_verdict(input: &VerdictInput<'_>, clean: bool) -> Verdict {
+        verdict_for(input, |_| false, || Ok(clean)).expect("a verdict")
+    }
+
+    /// The verdict for a workspace whose tree is clean.
+    fn verdict(workspace: &Workspace, name: &str, merged: bool, proposals: u64) -> Verdict {
         let input = VerdictInput {
             ws: name,
             workspace,
@@ -437,23 +432,29 @@ mod tests {
             now: NOW,
             open_proposals: proposals,
         };
-        verdict_for(&input, |_| false, || Ok(clean)).expect("a verdict")
+        run_verdict(&input, true)
+    }
+
+    /// The verdict for a merged workspace whose tree holds unsaved work.
+    fn dirty_verdict(workspace: &Workspace, name: &str) -> Verdict {
+        let input = VerdictInput {
+            ws: name,
+            workspace,
+            merged: true,
+            now: NOW,
+            open_proposals: 0,
+        };
+        run_verdict(&input, false)
     }
 
     #[test]
     fn a_merged_clean_workspace_goes() {
-        assert_eq!(
-            verdict(&ws(json!({})), "w1", true, true, 0),
-            Verdict::Remove
-        );
+        assert_eq!(verdict(&ws(json!({})), "w1", true, 0), Verdict::Remove);
     }
 
     #[test]
     fn unsaved_work_is_marked_not_removed() {
-        assert_eq!(
-            verdict(&ws(json!({})), "w1", true, false, 0),
-            Verdict::MergedUnsaved
-        );
+        assert_eq!(dirty_verdict(&ws(json!({})), "w1"), Verdict::MergedUnsaved);
     }
 
     #[rstest]
@@ -462,7 +463,7 @@ mod tests {
     #[case::orchestration_tab("@root", true, 0)]
     fn kept(#[case] name: &str, #[case] merged: bool, #[case] proposals: u64) {
         assert_eq!(
-            verdict(&ws(json!({})), name, merged, true, proposals),
+            verdict(&ws(json!({})), name, merged, proposals),
             Verdict::Keep
         );
     }
@@ -473,10 +474,7 @@ mod tests {
     #[case::no_claim(json!({}), Verdict::Keep)]
     #[case::two_claims(json!({ "app": { "branch": "feat/1", "pr": 1 }, "lib": { "branch": "feat/2", "pr": 2 } }), Verdict::Keep)]
     fn claims_counted(#[case] repos: Value, #[case] want: Verdict) {
-        assert_eq!(
-            verdict(&ws(json!({ "repos": repos })), "w1", true, true, 0),
-            want
-        );
+        assert_eq!(verdict(&ws(json!({ "repos": repos })), "w1", true, 0), want);
     }
 
     #[rstest]
@@ -510,13 +508,13 @@ mod tests {
         let workspace = ws(
             json!({ "removeError": "boom", "removeErrorAt": iso(NOW - ago), "removeFailures": failures }),
         );
-        assert_eq!(verdict(&workspace, "w1", true, true, 0), want);
+        assert_eq!(verdict(&workspace, "w1", true, 0), want);
     }
 
     #[test]
     fn an_error_with_no_time_never_holds() {
         assert_eq!(
-            verdict(&ws(json!({ "removeError": "boom" })), "w1", true, true, 0),
+            verdict(&ws(json!({ "removeError": "boom" })), "w1", true, 0),
             Verdict::Remove
         );
     }

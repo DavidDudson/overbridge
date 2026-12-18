@@ -1,12 +1,5 @@
 //! The supervisor files: bytes the TypeScript side reads and writes, expiry, and the process-tree lookups.
 
-#![allow(
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::default_trait_access,
-    clippy::unwrap_used,
-    reason = "test helpers outside #[test] fns"
-)]
 use std::fs;
 
 use ob_pty::supervise::{

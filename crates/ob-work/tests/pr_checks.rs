@@ -1,14 +1,9 @@
 //! `overbridge pr checks` end to end: a workspace that claims PR 7 on a real worktree, the server a fake that replays what the
 //! TypeScript server answered, and the printed rows the ones TypeScript printed (`tests/golden/pr-checks-*.txt` replays them in the unit tests).
 
-#![allow(
-    clippy::unwrap_used,
-    reason = "test helpers outside a #[test] fn: a failure should abort the test with the error"
-)]
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
 use ob_cli::Env;
 use ob_work::{Exit, Io, Server, run_with};
@@ -26,52 +21,57 @@ impl Server for Canned {
     }
 
     fn get(&self, path: &str) -> Option<(u16, String)> {
-        self.asked.lock().unwrap().push(path.to_owned());
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(path.to_owned());
 
         self.reply.clone()
     }
 }
 
-fn git(dir: &Path, args: &[&str]) -> String {
+type Res<T> = Result<T, Box<dyn std::error::Error>>;
+
+fn git(dir: &Path, args: &[&str]) -> Res<String> {
     let out = Command::new("git")
         .args(["-c", "user.name=t", "-c", "user.email=t@t"])
         .args(args)
         .current_dir(dir)
-        .output()
-        .unwrap();
+        .output()?;
 
-    assert!(out.status.success(), "{args:?}");
+    if !out.status.success() {
+        return Err(format!("{args:?}").into());
+    }
 
-    String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    Ok(String::from_utf8(out.stdout)?.trim().to_owned())
 }
 
 /// A root whose workspace `w` claims PR 7 on branch `b1` of `app` (origin on GitHub); the repo's HEAD.
-fn world(claim: &str) -> (tempfile::TempDir, Env, String) {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().canonicalize().unwrap();
+fn world(claim: &str) -> Res<(tempfile::TempDir, Env, String)> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().canonicalize()?;
     let app: PathBuf = root.join("w/app");
 
-    std::fs::create_dir_all(&app).unwrap();
-    std::fs::create_dir_all(root.join(".overbridge")).unwrap();
-    git(&app, &["init", "-q", "-b", "b1"]);
-    git(&app, &["remote", "add", "origin", "git@github.com:o/r.git"]);
-    git(&app, &["commit", "-q", "--allow-empty", "-m", "one"]);
+    std::fs::create_dir_all(&app)?;
+    std::fs::create_dir_all(root.join(".overbridge"))?;
+    git(&app, &["init", "-q", "-b", "b1"])?;
+    git(&app, &["remote", "add", "origin", "git@github.com:o/r.git"])?;
+    git(&app, &["commit", "-q", "--allow-empty", "-m", "one"])?;
     std::fs::write(
         root.join(".overbridge/state.json"),
         format!(r#"{{"version":1,"workspaces":{{"w":{{"repos":{{"app":{claim}}}}}}}}}"#),
-    )
-    .unwrap();
-    let head = git(&app, &["rev-parse", "HEAD"]);
+    )?;
+    let head = git(&app, &["rev-parse", "HEAD"])?;
     let env = Env {
         cwd: app,
         root,
         name: Some("w".to_owned()),
     };
 
-    (dir, env, head)
+    Ok((dir, env, head))
 }
 
-fn printed(env: &Env, server: &Canned, args: &[&str]) -> (Exit, String, String) {
+fn printed(env: &Env, server: &Canned, args: &[&str]) -> Res<(Exit, String, String)> {
     let words: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let exit = run_with(
@@ -85,16 +85,12 @@ fn printed(env: &Env, server: &Canned, args: &[&str]) -> (Exit, String, String) 
         },
     );
 
-    (
-        exit,
-        String::from_utf8(out).unwrap(),
-        String::from_utf8(err).unwrap(),
-    )
+    Ok((exit, String::from_utf8(out)?, String::from_utf8(err)?))
 }
 
 #[test]
-fn the_claimed_pr_prints_the_rows_and_asks_the_server_for_its_head() {
-    let (_dir, env, head) = world(r#"{"branch":"b1","pr":7}"#);
+fn the_claimed_pr_prints_the_rows_and_asks_the_server_for_its_head() -> Res<()> {
+    let (_dir, env, head) = world(r#"{"branch":"b1","pr":7}"#)?;
     let reply = serde_json::json!({ "view": {
         "url": "https://github.com/o/r/pull/7", "headRefOid": head,
         "statusCheckRollup": [{ "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS", "detailsUrl": "https://ci/build" }],
@@ -105,7 +101,7 @@ fn the_claimed_pr_prints_the_rows_and_asks_the_server_for_its_head() {
     };
 
     assert_eq!(
-        printed(&env, &server, &["pr", "checks"]),
+        printed(&env, &server, &["pr", "checks"])?,
         (
             Exit::Code(0),
             "[{\"name\":\"build\",\"state\":\"SUCCESS\",\"bucket\":\"pass\",\"link\":\"https://ci/build\"}]\n".to_owned(),
@@ -113,14 +109,20 @@ fn the_claimed_pr_prints_the_rows_and_asks_the_server_for_its_head() {
         )
     );
     assert_eq!(
-        server.asked.lock().unwrap().as_slice(),
+        server
+            .asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_slice(),
         [format!("/pr-checks?repo=o%2Fr&pr=7&head={head}")]
     );
+
+    Ok(())
 }
 
 #[test]
-fn a_stale_head_waits_and_says_why() {
-    let (_dir, env, head) = world(r#"{"branch":"b1","pr":7}"#);
+fn a_stale_head_waits_and_says_why() -> Res<()> {
+    let (_dir, env, head) = world(r#"{"branch":"b1","pr":7}"#)?;
     let body = serde_json::json!({ "view": {
         "url": "https://github.com/o/r/pull/7", "headRefOid": "b".repeat(40), "statusCheckRollup": [],
     } });
@@ -128,25 +130,30 @@ fn a_stale_head_waits_and_says_why() {
         reply: Some((200, body.to_string())),
         asked: Mutex::default(),
     };
-    let (exit, out, err) = printed(&env, &server, &["pr", "checks", "app"]);
+    let (exit, out, err) = printed(&env, &server, &["pr", "checks", "app"])?;
 
     assert_eq!(exit, Exit::Code(0));
     assert!(
-        err.contains(&format!("is not local HEAD {}", head.get(..7).unwrap())),
+        err.contains(&format!(
+            "is not local HEAD {}",
+            head.get(..7).ok_or("short head")?
+        )),
         "{err}"
     );
     assert_eq!(
         out,
         format!(
             "[{{\"name\":\"GitHub's head bbbbbbb is not local HEAD {short}: push it, or wait for the next read\",\"state\":\"PENDING\",\"bucket\":\"pending\",\"link\":\"https://github.com/o/r/pull/7\"}}]\n",
-            short = head.get(..7).unwrap()
+            short = head.get(..7).ok_or("short head")?
         )
     );
+
+    Ok(())
 }
 
 #[test]
-fn a_claim_problem_is_worded_like_typescript() {
-    let (_dir, env, _head) = world(r#"{"branch":"b1"}"#);
+fn a_claim_problem_is_worded_like_typescript() -> Res<()> {
+    let (_dir, env, _head) = world(r#"{"branch":"b1"}"#)?;
     let server = Canned {
         reply: None,
         asked: Mutex::default(),
@@ -171,10 +178,18 @@ fn a_claim_problem_is_worded_like_typescript() {
         ),
     ] {
         assert_eq!(
-            printed(&env, &server, &args),
+            printed(&env, &server, &args)?,
             (Exit::Code(1), String::new(), want.to_owned()),
             "{args:?}"
         );
     }
-    assert!(server.asked.lock().unwrap().is_empty());
+    assert!(
+        server
+            .asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_empty()
+    );
+
+    Ok(())
 }

@@ -1,14 +1,7 @@
 //! What the binary does with a payload it does not record (an event it does not know, text that is not JSON): it drops it
 //! quietly. agy reads a JSON answer from every hook, so it always gets `{}`.
 
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    reason = "integration tests: a failed unwrap is the failure"
-)]
-
+use std::error::Error;
 use std::fs;
 
 use assert_cmd::Command;
@@ -16,15 +9,19 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 
 /// Run the binary with `args` on `stdin`; returns its stdout and whether the agent state file exists.
-fn run(args: &[&str], stdin: &str, extra_env: &[(&str, &str)]) -> (String, bool) {
-    let dir = tempfile::tempdir().unwrap();
+fn run(
+    args: &[&str],
+    stdin: &str,
+    extra_env: &[(&str, &str)],
+) -> Result<(String, bool), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
     let root = dir.path().join("root");
 
     // a fresh top cache, so the hook starts no refresh of its own
-    fs::create_dir_all(root.join(".overbridge/top")).unwrap();
-    fs::write(root.join(".overbridge/top/ws1.json"), "{}").unwrap();
+    fs::create_dir_all(root.join(".overbridge/top"))?;
+    fs::write(root.join(".overbridge/top/ws1.json"), "{}")?;
 
-    let mut cmd = Command::cargo_bin("ob-hook").unwrap();
+    let mut cmd = Command::cargo_bin("ob-hook")?;
 
     cmd.env_clear()
         .env("PATH", std::env::var("PATH").unwrap_or_default())
@@ -42,10 +39,10 @@ fn run(args: &[&str], stdin: &str, extra_env: &[(&str, &str)]) -> (String, bool)
 
     let out = cmd.assert().success().get_output().stdout.clone();
 
-    (
-        String::from_utf8(out).unwrap(),
+    Ok((
+        String::from_utf8(out)?,
         root.join(".overbridge/agent/ws1.json").exists(),
-    )
+    ))
 }
 
 #[rstest]
@@ -59,14 +56,16 @@ fn only_a_known_event_is_recorded(
     #[case] stdin: &str,
     #[case] env: &[(&str, &str)],
     #[case] recorded: bool,
-) {
-    let (stdout, state) = run(&[], stdin, env);
+) -> Result<(), Box<dyn Error>> {
+    let (stdout, state) = run(&[], stdin, env)?;
 
     assert_eq!(state, recorded, "the agent state was written");
 
     if !recorded {
         assert_eq!(stdout, "", "nothing is printed for a dropped event");
     }
+
+    Ok(())
 }
 
 #[rstest]
@@ -74,9 +73,14 @@ fn only_a_known_event_is_recorded(
 #[case::tool(r#"{"hookEventName":"PostToolUse","toolCall":{"name":"read_file","args":{"AbsolutePath":"/x"}}}"#, true)]
 #[case::unknown_event(r#"{"hookEventName":"SomethingNew"}"#, false)]
 #[case::not_json("not json", false)]
-fn agy_always_gets_an_answer(#[case] stdin: &str, #[case] recorded: bool) {
-    let (stdout, state) = run(&["--agy"], stdin, &[]);
+fn agy_always_gets_an_answer(
+    #[case] stdin: &str,
+    #[case] recorded: bool,
+) -> Result<(), Box<dyn Error>> {
+    let (stdout, state) = run(&["--agy"], stdin, &[])?;
 
     assert_eq!(stdout, "{}\n");
     assert_eq!(state, recorded, "the agent state was written");
+
+    Ok(())
 }

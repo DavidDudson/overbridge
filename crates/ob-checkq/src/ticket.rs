@@ -6,6 +6,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::num::ms_f64;
+
 /// Where a held check keeps its pass.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -69,13 +71,9 @@ pub type QueueOverrides = BTreeMap<String, f64>;
 
 const CLASS_SPAN_MS: f64 = 1e14;
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "the TypeScript side computes the same key in f64"
-)]
 #[must_use]
 pub fn default_key(rank: u32, queued_at_ms: i64) -> f64 {
-    f64::from(rank).mul_add(CLASS_SPAN_MS, queued_at_ms as f64)
+    f64::from(rank).mul_add(CLASS_SPAN_MS, ms_f64(queued_at_ms))
 }
 
 /// No `.json` suffix, so reading tickets never reads it as one.
@@ -184,6 +182,7 @@ pub fn blockers_of<'a>(
 }
 
 /// Every readable ticket in `dir`, in queue order. A torn or foreign file is skipped.
+#[must_use]
 pub fn read_tickets(dir: &Path, overrides: &QueueOverrides) -> Vec<Ticket> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
@@ -202,6 +201,7 @@ pub fn read_tickets(dir: &Path, overrides: &QueueOverrides) -> Vec<Ticket> {
 }
 
 /// Tickets whose owner is alive, in queue order, and the ones left by dead owners.
+#[must_use]
 pub fn split_queue(
     tickets: Vec<Ticket>,
     alive: impl Fn(i64) -> bool,

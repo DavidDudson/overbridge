@@ -50,10 +50,18 @@ fn main() -> Result<()> {
         std::process::exit(code);
     }
 
-    if let Some(text) = native(&args) {
-        return std::io::stdout()
-            .write_all(text.as_bytes())
-            .context("cannot write to stdout");
+    match native(&args) {
+        Some(Ok(text)) => {
+            return std::io::stdout()
+                .write_all(text.as_bytes())
+                .context("cannot write to stdout");
+        }
+        Some(Err(message)) => {
+            // a closed stderr cannot be reported anywhere
+            writeln!(std::io::stderr(), "overbridge: {message}").unwrap_or_default();
+            std::process::exit(1);
+        }
+        None => {}
     }
 
     let program = ts_cli(std::env::var_os(TS_CLI_VAR));
@@ -276,7 +284,13 @@ impl ob_work::Server for Daemon {
                 "GET",
                 path,
                 &obd_client::CallOptions {
-                    timeout: Some(std::time::Duration::from_secs(60)),
+                    timeout: Some(std::time::Duration::from_secs(
+                        if path.starts_with("/pr-context") {
+                            120
+                        } else {
+                            60
+                        },
+                    )),
                     body: None,
                 },
             )
@@ -284,21 +298,29 @@ impl ob_work::Server for Daemon {
     }
 }
 
-/// What a ported command prints, when Rust can answer it; None runs the TypeScript CLI.
-fn native(args: &[std::ffi::OsString]) -> Option<String> {
-    let env = Env::from_process()?;
-
+/// What a ported command prints, or the message it fails with, when Rust can answer it; None runs the TypeScript CLI.
+fn native(args: &[std::ffi::OsString]) -> Option<Result<String, String>> {
     let words: Vec<String> = args
         .iter()
         .map(|arg| arg.to_str().map(str::to_owned))
         .collect::<Option<_>>()?;
+
+    if let [first, rest @ ..] = words.as_slice()
+        && first == "native-tools"
+    {
+        let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
+        return Some(ob_cli::native_tools::run(&rest));
+    }
+
+    let env = Env::from_process()?;
 
     if route(PORTED, args) != Route::Rust {
         return None;
     }
 
     match ob_cli::run(&env, &GitCli, &words) {
-        Outcome::Done(text) => Some(text),
+        Outcome::Done(text) => Some(Ok(text)),
+        Outcome::Failed(message) => Some(Err(message)),
         Outcome::Fallback => None,
     }
 }

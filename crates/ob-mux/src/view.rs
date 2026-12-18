@@ -35,18 +35,14 @@ fn lock_path(dir: &Path) -> PathBuf {
     dir.join("mux-view.lock")
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "a millisecond timestamp fits f64 exactly"
-)]
-fn age_ms(path: &Path, now_ms: i64) -> f64 {
+/// How old the file at `path` is at `now_ms`; None when it is missing or unreadable.
+fn age_ms(path: &Path, now_ms: i64) -> Option<i64> {
     std::fs::metadata(path)
         .and_then(|meta| meta.modified())
         .ok()
         .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
-        .map_or(f64::INFINITY, |since| {
-            since.as_secs_f64().mul_add(-1000.0, now_ms as f64)
-        })
+        .and_then(|since| i64::try_from(since.as_millis()).ok())
+        .map(|modified_ms| now_ms.saturating_sub(modified_ms))
 }
 
 fn read_cached(dir: &Path) -> Option<View> {
@@ -57,11 +53,7 @@ fn read_cached(dir: &Path) -> Option<View> {
 fn claim_refresh(dir: &Path, now_ms: i64) -> std::io::Result<bool> {
     let lock = lock_path(dir);
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "the age bound is a small whole number"
-    )]
-    if age_ms(&lock, now_ms) < VIEW_MAX_AGE_MS as f64 {
+    if age_ms(&lock, now_ms).is_some_and(|age| age < VIEW_MAX_AGE_MS) {
         return Ok(false);
     }
 

@@ -36,6 +36,7 @@ function seedBare(root: string) {
 }
 
 // the second variant: a token names the account (`token-<Bun.hash>` in the values key) and an argument after `refresh` is ignored
+// SAFETY: `[] as string[]` only types the empty argument list; no value is cast.
 const variants = [
   { name: "a signed-in gh account", expected: "expected", token: undefined, args: [] as string[] },
   { name: "a GH_TOKEN and a stray argument", expected: "expected-token", token: "t", args: ["--force"] },

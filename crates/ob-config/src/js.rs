@@ -1,11 +1,27 @@
 //! JavaScript semantics the TypeScript validator relies on: number formatting, key order, string coercion.
 
-#![allow(
-    clippy::indexing_slicing,
-    reason = "these values are objects this module built or just matched, so a key it indexes exists"
-)]
-
 use serde_json::{Map, Number, Value};
+
+/// `target[key] = value` for a value this module built as an object; a target that is not one is left as it is.
+pub(crate) fn put(target: &mut Value, key: &str, value: Value) {
+    if let Value::Object(map) = target {
+        map.insert(key.to_owned(), value);
+    }
+}
+
+/// `target[path[0]][path[1]]... = value` for objects this module built; a path that leaves them is left as it is.
+pub(crate) fn put_in(target: &mut Value, path: &[&str], value: Value) {
+    match path.split_first() {
+        None => *target = value,
+        Some((key, rest)) => {
+            if let Some(next) = target.get_mut(*key) {
+                put_in(next, rest, value);
+            } else if rest.is_empty() {
+                put(target, key, value);
+            }
+        }
+    }
+}
 
 /// A parsed config value: what `Json` is in `src/util.ts`.
 pub type Json = Value;
@@ -72,18 +88,13 @@ pub(crate) fn parse_yaml(text: &str) -> Result<Json, YamlFault> {
 }
 
 /// JS has one number type: a float with no fraction is the integer.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "guarded by is_int and MAX_SAFE"
-)]
 pub(crate) fn normalize(value: Value) -> Value {
     match value {
-        Value::Number(num) => match num.as_f64() {
-            Some(file) if num.is_f64() && is_int(file) && file.abs() < MAX_SAFE => {
-                Value::from(file as i64)
-            }
-            _ => Value::Number(num),
-        },
+        Value::Number(num) => num
+            .as_f64()
+            .filter(|_| num.is_f64())
+            .and_then(exact_i64)
+            .map_or_else(|| Value::Number(num), Value::from),
         Value::Array(items) => Value::Array(items.into_iter().map(normalize).collect()),
         Value::Object(map) => Value::Object(
             map.into_iter()
@@ -99,15 +110,19 @@ pub(crate) fn is_int(file: f64) -> bool {
 }
 
 /// A JSON number the way JS holds it.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "guarded by is_int and MAX_SAFE"
-)]
 pub(crate) fn num_json(file: f64) -> Value {
+    exact_i64(file).map_or_else(
+        || Number::from_f64(file).map_or(Value::Null, Value::Number),
+        Value::from,
+    )
+}
+
+/// The integer a whole float below `MAX_SAFE` stands for: a double prints its whole part in full, so it reads back exactly.
+pub(crate) fn exact_i64(file: f64) -> Option<i64> {
     if is_int(file) && file.abs() < MAX_SAFE {
-        Value::from(file as i64)
+        format!("{file:.0}").parse().ok()
     } else {
-        Number::from_f64(file).map_or(Value::Null, Value::Number)
+        None
     }
 }
 
@@ -215,23 +230,24 @@ pub(crate) fn is_extension_key(key: &str) -> bool {
 }
 
 fn distance(left: &str, right: &str) -> usize {
-    let (left, right): (Vec<char>, Vec<char>) = (left.chars().collect(), right.chars().collect());
+    let right: Vec<char> = right.chars().collect();
     let mut row: Vec<usize> = (0..=right.len()).collect();
 
-    for idx in 1..=left.len() {
-        let mut prev = row[0];
-        row[0] = idx;
+    for (idx, lch) in left.chars().enumerate() {
+        let mut next = vec![idx + 1];
 
-        for jdx in 1..=right.len() {
-            let tmp = row[jdx];
-            row[jdx] = (row[jdx] + 1)
-                .min(row[jdx - 1] + 1)
-                .min(prev + usize::from(left[idx - 1] != right[jdx - 1]));
-            prev = tmp;
+        for (jdx, rch) in right.iter().enumerate() {
+            let above = row.get(jdx + 1).copied().unwrap_or_default() + 1;
+            let before = next.last().copied().unwrap_or_default() + 1;
+            let diagonal = row.get(jdx).copied().unwrap_or_default() + usize::from(lch != *rch);
+
+            next.push(above.min(before).min(diagonal));
         }
+
+        row = next;
     }
 
-    row[right.len()]
+    row.last().copied().unwrap_or_default()
 }
 
 /// The allowed key closest to `key`, if it is plausibly a typo of it.
@@ -300,34 +316,29 @@ pub(crate) fn regex_source(source: &str) -> String {
 }
 
 /// `/^(\d+(?:\.\d+)?)\s*(unit)?$/i` over a trimmed string: the number and the lower-cased unit.
-#[expect(
-    clippy::string_slice,
-    reason = "the indices come from ASCII-digit scans, so they sit on char boundaries"
-)]
 pub(crate) fn number_with_unit(text: &str) -> Option<(f64, String)> {
     let text = text.trim();
     let int_end = text
         .find(|ch: char| !ch.is_ascii_digit())
         .unwrap_or(text.len());
+    let (int, rest) = text.split_at_checked(int_end)?;
 
-    if int_end == 0 {
+    if int.is_empty() {
         return None;
     }
 
-    let mut end = int_end;
-    let rest = &text[int_end..];
-
-    if let Some(frac) = rest.strip_prefix('.') {
+    let fraction = rest.strip_prefix('.').and_then(|frac| {
         let digits = frac
             .find(|ch: char| !ch.is_ascii_digit())
             .unwrap_or(frac.len());
 
-        if digits > 0 {
-            end = int_end + 1 + digits;
-        }
-    }
+        frac.split_at_checked(digits)
+            .filter(|(whole, _)| !whole.is_empty())
+    });
+    let (number, unit) = match fraction {
+        Some((digits, after)) => (format!("{int}.{digits}"), after),
+        None => (int.to_owned(), rest),
+    };
 
-    let number: f64 = text[..end].parse().ok()?;
-
-    Some((number, text[end..].trim_start().to_lowercase()))
+    Some((number.parse().ok()?, unit.trim_start().to_lowercase()))
 }

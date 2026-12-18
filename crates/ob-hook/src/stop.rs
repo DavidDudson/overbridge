@@ -48,11 +48,15 @@ pub(crate) fn take_compact_restart(meta: &Path, ws: &str, now: u64) -> bool {
         text.trim().parse::<f64>().ok()
     };
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "epoch milliseconds are far below 2^53"
-    )]
-    at.is_some_and(|at| (now as f64) - at < COMPACT_MARKER_MS as f64)
+    at.is_some_and(|at| float(now) - at < float(COMPACT_MARKER_MS))
+}
+
+/// Epoch milliseconds as a double, as JavaScript reads them: two exact 32-bit halves, rounded once.
+fn float(millis: u64) -> f64 {
+    let high = u32::try_from(millis >> 32).unwrap_or(u32::MAX);
+    let low = u32::try_from(millis & u64::from(u32::MAX)).unwrap_or(u32::MAX);
+
+    f64::from(high).mul_add(4_294_967_296.0, f64::from(low))
 }
 
 static FENCE: LazyLock<Regex> = LazyLock::new(|| js::re(r"```[\s\S]*?(```|$)", ""));

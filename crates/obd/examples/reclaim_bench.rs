@@ -1,16 +1,9 @@
 //! Cost of one reclaim pass's decisions and state files: `reclaim::plan` and `pressure::plan` over the recorded five-group snapshot, then
 //! `reclaim.json` and `pressure.json` written, with the process's resident memory. Run: `cargo run --release -p obd --example reclaim_bench`.
-#![allow(
-    clippy::print_stdout,
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "a bench prints its numbers and may panic on a broken setup"
-)]
-
+use std::io::Write as _;
 use std::time::Instant;
+
+use num_traits::ToPrimitive as _;
 
 use ob_proc::usage;
 use obd::pressure::{self, Candidates, MachineConfig};
@@ -41,23 +34,31 @@ fn rank(ws: &str) -> usize {
     }
 }
 
-fn main() {
+fn pick(times: &[f64], share: f64) -> Result<f64, Box<dyn std::error::Error>> {
+    let len = f64::from(u32::try_from(times.len())?);
+    let at = (len * share).to_usize().ok_or("index")?.saturating_sub(1);
+    Ok(*times.get(at).ok_or("no sample")?)
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let fixture: serde_json::Value =
-        serde_json::from_str(include_str!("../../../proto/fixtures/reclaim/cases.json"))
-            .expect("fixture");
-    let input = &fixture["reclaim"][0]["input"];
-    let groups: Vec<usage::Group> =
-        serde_json::from_value(input["groups"].clone()).expect("groups");
-    let config: reclaim::Config = serde_json::from_value(input["config"].clone()).expect("config");
+        serde_json::from_str(include_str!("../../../proto/fixtures/reclaim/cases.json"))?;
+    let input = fixture.pointer("/reclaim/0/input").ok_or("input")?;
+    let groups: Vec<usage::Group> = serde_json::from_value(input["groups"].clone())?;
+    let config: reclaim::Config = serde_json::from_value(input["config"].clone())?;
     let machine_config: &MachineConfig = &config.machine;
-    let sample: MachineSample =
-        serde_json::from_value(fixture["pressure"][2]["input"]["sample"].clone()).expect("sample");
+    let sample: MachineSample = serde_json::from_value(
+        fixture
+            .pointer("/pressure/2/input/sample")
+            .cloned()
+            .ok_or("sample")?,
+    )?;
     let machine = Machine {
         cores: 4,
         mem_kb: 16_000_000.0,
     };
     let meta = std::env::temp_dir().join(format!("reclaim-bench-{}", std::process::id()));
-    std::fs::create_dir_all(&meta).expect("meta dir");
+    std::fs::create_dir_all(&meta)?;
     let before = rss_kib();
 
     let mut reclaim_state = reclaim::State::default();
@@ -68,7 +69,7 @@ fn main() {
     let mut times = Vec::with_capacity(COUNT);
     for index in 0..WARMUP + COUNT {
         let time = Instant::now();
-        let now = (index as f64).mul_add(20_000.0, 5_000_000.0);
+        let now = f64::from(u32::try_from(index)?).mul_add(20_000.0, 5_000_000.0);
         let plan = reclaim::plan(&reclaim::Input {
             groups: &groups,
             machine,
@@ -91,8 +92,8 @@ fn main() {
             state: &pressure_state,
             now,
         });
-        write_reclaim(&meta, &plan.state).expect("write reclaim");
-        write_pressure(&meta, &ladder.state).expect("write pressure");
+        write_reclaim(&meta, &plan.state)?;
+        write_pressure(&meta, &ladder.state)?;
         reclaim_state = plan.state;
         // a pass never ends in a kill here: keep the ladder at the same rung so every pass does the same work
         pressure_state = PressureState {
@@ -104,14 +105,15 @@ fn main() {
         }
     }
     times.sort_by(f64::total_cmp);
-    let pick = |item: f64| times[((times.len() as f64) * item) as usize - 1];
-    println!(
-        "reclaim pass decisions + state files: p50 {:.0} us, p95 {:.0} us, max {:.0} us over {COUNT}; rss {} KiB (+{} KiB)",
-        pick(0.5),
-        pick(0.95),
-        times[times.len() - 1],
+    let max = *times.last().ok_or("no samples")?;
+    writeln!(
+        std::io::stdout().lock(),
+        "reclaim pass decisions + state files: p50 {:.0} us, p95 {:.0} us, max {max:.0} us over {COUNT}; rss {} KiB (+{} KiB)",
+        pick(&times, 0.5)?,
+        pick(&times, 0.95)?,
         rss_kib(),
         rss_kib().saturating_sub(before),
-    );
+    )?;
     let _removed = std::fs::remove_dir_all(&meta).is_ok();
+    Ok(())
 }

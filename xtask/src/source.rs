@@ -7,27 +7,31 @@ use syn::{Attribute, Type, Visibility};
 use crate::Violation;
 
 /// A file read from disk (or a fixture), parsed once.
-#[expect(
-    clippy::partial_pub_fields,
-    reason = "`text` is private so the tree and the text cannot drift apart"
-)]
 pub struct File {
-    /// Path as shown in violations.
-    pub path: String,
+    path: String,
     text: String,
-    /// The syntax tree.
-    pub ast: syn::File,
+    ast: syn::File,
 }
 
 impl std::fmt::Debug for File {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SourceFile")
+        f.debug_struct("File")
             .field("path", &self.path)
             .finish_non_exhaustive()
     }
 }
 
 impl File {
+    /// Path as shown in violations.
+    pub(crate) fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// The syntax tree.
+    pub(crate) const fn ast(&self) -> &syn::File {
+        &self.ast
+    }
+
     /// Parses `text`; a syntax error comes back as a `parse-error` violation.
     ///
     /// # Errors

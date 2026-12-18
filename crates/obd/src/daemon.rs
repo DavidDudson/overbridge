@@ -233,7 +233,7 @@ impl Daemon {
     fn sweep_over(&self, tracker: &mut HoldTracker) -> bool {
         let current = tracker.observe(hold_of(
             read_pid(&self.pid_file),
-            self.core.pid,
+            self.core.pid(),
             inode_of(&self.sock),
             self.bound_inode,
         ));
@@ -246,10 +246,10 @@ impl Daemon {
 
     /// Ask the upstream for its status while streams are open, so it counts them as activity.
     fn keep_upstream_alive(&self) {
-        if self.core.events.count() > 0 {
+        if self.core.events().count() > 0 {
             let core = Arc::clone(&self.core);
             tokio::spawn(async move {
-                let _answer = upstream_status(core.upstream.as_ref()).await;
+                let _answer = upstream_status(core.upstream()).await;
             });
         }
     }
@@ -345,17 +345,21 @@ impl Daemon {
         }
         core.drain();
         drop(listener);
-        core.events.close_all();
+        core.events().close_all();
         // a daemon that lost its files has a successor fronting the same upstream: leave it running
-        let ours =
-            hold_of(read_pid(&pid_file), core.pid, inode_of(&sock), bound_inode) == Hold::Held;
-        stop_upstream(core.upstream.as_ref(), ours);
+        let ours = hold_of(
+            read_pid(&pid_file),
+            core.pid(),
+            inode_of(&sock),
+            bound_inode,
+        ) == Hold::Held;
+        stop_upstream(core.upstream(), ours);
         // the reply that told a client to go is still being written
         let finish = async { while conns.join_next().await.is_some() {} };
         if tokio::time::timeout(DRAIN_GRACE, finish).await.is_err() {
             tracing::warn!("connections still open after the grace period");
         }
-        files::release(&sock, &pid_file, bound_inode, core.pid);
+        files::release(&sock, &pid_file, bound_inode, core.pid());
     }
 }
 
@@ -404,14 +408,14 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         Route::Reply(result) => reply(&result),
         Route::Status => reply(&Reply::json(
             200,
-            &core.status(now, upstream_status(core.upstream.as_ref()).await),
+            &core.status(now, upstream_status(core.upstream()).await),
         )),
         Route::Events => Response::builder()
             .header("content-type", "text/event-stream")
             .header("cache-control", "no-cache")
             .header("connection", "keep-alive")
             .body(
-                core.events
+                core.events()
                     .subscribe(HEARTBEAT)
                     .map_err(|never| match never {})
                     .boxed_unsync(),
@@ -434,7 +438,7 @@ async fn prlist(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
     let core = Arc::clone(core);
     let answered = tokio::spawn(async move {
         let handle = core.prlist()?;
-        crate::prlist_run::answer(handle, &core.events, &path, force).await
+        crate::prlist_run::answer(handle, core.events(), &path, force).await
     })
     .await
     .ok()
@@ -536,20 +540,20 @@ async fn publish(core: &Core, req: Request<Incoming>) -> Response<Body> {
                 ))
             },
             |key| {
-                core.events.publish(&key);
+                core.events().publish(&key);
                 reply(&Reply::json(200, &serde_json::json!({ "ok": true })))
             },
         )
 }
 
 async fn proxy(core: &Core, req: Request<Incoming>, now: Instant) -> Response<Body> {
-    let Some(up) = &core.upstream else {
+    let Some(up) = core.upstream() else {
         return reply(&Reply::json(
             404,
             &serde_json::json!({ "error": "not found" }),
         ));
     };
-    match forward(&up.sock, req).await {
+    match forward(up.sock(), req).await {
         Ok(resp) => resp.map(BodyExt::boxed_unsync),
         Err(err) => {
             if matches!(err, ProxyError::Unavailable(_)) {
@@ -563,7 +567,6 @@ async fn proxy(core: &Core, req: Request<Incoming>, now: Instant) -> Response<Bo
         }
     }
 }
-
 #[cfg(test)]
 #[path = "daemon_tests.rs"]
 mod tests;
