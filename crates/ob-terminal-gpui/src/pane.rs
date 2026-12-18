@@ -110,6 +110,7 @@ fn apply(session: &mut Session, job: Job) -> Result<bool, SessionError> {
                 }
                 Command::Extend { cell, side } => session.screen_mut().update_selection(cell, side),
                 Command::Scroll(by) => session.screen_mut().scroll(by),
+                Command::Deselect => session.screen_mut().clear_selection(),
             }
             Ok(true)
         }
@@ -160,7 +161,12 @@ fn round(
         }
         return false;
     }
-    while let Ok(job) = jobs.try_recv() {
+    loop {
+        let job = match jobs.try_recv() {
+            Ok(job) => job,
+            Err(mpsc::TryRecvError::Empty) => break,
+            Err(mpsc::TryRecvError::Disconnected) => return false,
+        };
         match apply(session, job) {
             Ok(touched) => changed |= touched,
             Err(err) => {
@@ -182,20 +188,11 @@ fn read_loop(
     while round(&mut session, jobs, updates, interval) {}
 }
 
-/// The writer thread: keys never wait for the reader, and the UI never waits for the socket.
-fn write_loop(
-    client: &PtydClient,
-    id: &str,
-    bytes: &mpsc::Receiver<Vec<u8>>,
-    updates: &Sender<Update>,
-) {
+/// The writer thread: keys never wait for the reader, and the UI never waits for the socket. A write the daemon
+/// refuses (the program exited, a slow socket) loses that input and nothing else; the reader reports the exit.
+fn write_loop(client: &PtydClient, id: &str, bytes: &mpsc::Receiver<Vec<u8>>) {
     for chunk in bytes {
-        if let Err(err) = client.input(id, &chunk) {
-            updates
-                .send_blocking(Update::Failed(err.to_string()))
-                .unwrap_or_default();
-            return;
-        }
+        client.input(id, &chunk).unwrap_or_default();
     }
 }
 
@@ -329,9 +326,8 @@ impl TerminalPane {
             })
         });
         let interval = config.poll_interval;
-        let reader_updates = update_sender.clone();
-        thread::spawn(move || read_loop(session, &job_receiver, &reader_updates, interval));
-        thread::spawn(move || write_loop(&client, &id, &write_receiver, &update_sender));
+        thread::spawn(move || read_loop(session, &job_receiver, &update_sender, interval));
+        thread::spawn(move || write_loop(&client, &id, &write_receiver));
         let ui = Ui {
             view: view.downgrade(),
             shared: shared.clone(),

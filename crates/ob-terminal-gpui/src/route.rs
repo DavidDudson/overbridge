@@ -35,6 +35,8 @@ pub(crate) enum Command {
     },
     /// Move the viewport in the history.
     Scroll(ScrollBy),
+    /// Drop the selection.
+    Deselect,
 }
 
 /// What to do for one event.
@@ -120,19 +122,24 @@ fn scroll(lines: i32, cell: CellPoint, modifiers: Modifiers, modes: InputModes) 
     }
 }
 
+/// Typing writes to the program, shows the live screen again and drops a selection; nothing to write does none of it.
+fn typed(bytes: Vec<u8>) -> Vec<Action> {
+    if bytes.is_empty() {
+        return Vec::new();
+    }
+    vec![
+        Action::Write(bytes),
+        Action::Command(Command::Scroll(ScrollBy::Bottom)),
+        Action::Command(Command::Deselect),
+    ]
+}
+
 /// The actions for one event of the view, given what the program asked for.
 #[must_use]
 pub(crate) fn route(event: &TerminalEvent, modes: InputModes) -> Vec<Action> {
     match event {
-        TerminalEvent::Key(key) => {
-            let bytes = encode_key(key, modes);
-            if bytes.is_empty() {
-                Vec::new()
-            } else {
-                vec![Action::Write(bytes)]
-            }
-        }
-        TerminalEvent::Text(text) => vec![Action::Write(text.as_bytes().to_vec())],
+        TerminalEvent::Key(key) => typed(encode_key(key, modes)),
+        TerminalEvent::Text(text) => typed(text.as_bytes().to_vec()),
         TerminalEvent::Resize { columns, rows } => vec![Action::Command(Command::Resize {
             columns: *columns,
             rows: *rows,
@@ -195,6 +202,14 @@ mod tests {
         }
     }
 
+    fn typed_out(bytes: &[u8]) -> Vec<Action> {
+        vec![
+            Action::Write(bytes.to_vec()),
+            Action::Command(Command::Scroll(ScrollBy::Bottom)),
+            Action::Command(Command::Deselect),
+        ]
+    }
+
     fn written(bytes: &[u8]) -> Vec<Action> {
         vec![Action::Write(bytes.to_vec())]
     }
@@ -204,15 +219,15 @@ mod tests {
         let modes = InputModes::DEFAULT;
         assert_eq!(
             route(&TerminalEvent::Key(KeyEvent::typed('a', "a")), modes),
-            written(b"a")
+            typed_out(b"a")
         );
         assert_eq!(
             route(&TerminalEvent::Key(KeyEvent::press(Key::Up)), modes),
-            written(b"\x1b[A")
+            typed_out(b"\x1b[A")
         );
         assert_eq!(
             route(&TerminalEvent::Text("é".to_owned()), modes),
-            written("é".as_bytes())
+            typed_out("é".as_bytes())
         );
         assert_eq!(
             route(
