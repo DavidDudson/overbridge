@@ -17,14 +17,18 @@ use serde::{Deserialize, Serialize};
 pub struct LspSection {
     /// Whether obd hosts language servers at all. Off by default.
     pub enabled: bool,
-    /// The most servers alive at once, across every worktree. The least recently used idle one makes room for a new one.
+    /// The most servers alive at once, across every workspace on the machine. A server only ever starts for a workspace that
+    /// opted in (`overbridge lsp enable`); this caps how many of those run together.
     #[schemars(range(min = 1))]
     pub max_servers: u32,
-    /// How long a server may go without a query before obd stops it.
+    /// What a call that needs a new server does when `max-servers` are already running.
+    pub on_full: OnFull,
+    /// How long a server may go without a query before obd stops it and frees its memory.
     pub idle_timeout: Duration,
     /// All servers' build folders together may take this much disk; the quietest workspace's folder goes first.
     pub max_target_size: ByteSize,
-    /// A server whose resident memory passes this is restarted, so a leak never grows without bound.
+    /// A server whose resident memory passes this is stopped (the next query starts it again), so a leak never grows without
+    /// bound. A server entry's own `max-rss` replaces it for that language.
     pub max_rss: ByteSize,
     /// How long a call that has to start a server waits for it to be ready before it answers "not ready".
     pub start_wait: Duration,
@@ -36,6 +40,16 @@ pub struct LspSection {
     pub polite: bool,
     /// The servers, one entry per language. A list in the user's file replaces this one.
     pub servers: Vec<ServerEntry>,
+}
+
+/// What happens to a call that needs a new server when the machine-wide cap is reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum OnFull {
+    /// Refuse the call with a message naming the cap; no running server is touched.
+    Refuse,
+    /// Stop the least recently used idle server to make room; refuse only when every server is busy.
+    EvictIdle,
 }
 
 /// The restart policy of a crashed server.
@@ -59,6 +73,9 @@ pub struct Restart {
 pub struct ServerEntry {
     /// The language name a query names.
     pub lang: String,
+    /// Stop this language's server above this much resident memory; left out, the section's `max-rss` applies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_rss: Option<ByteSize>,
     /// The program to run, found on `PATH`.
     pub command: String,
     /// Its arguments.
@@ -77,6 +94,10 @@ pub struct ServerEntry {
     /// arrives early waits inside the server until its project has loaded.
     #[serde(default)]
     pub ready_after_handshake: bool,
+    /// The `initializationOptions` the server starts with. A string equal to `{target-dir}` becomes the workspace's own build
+    /// folder under the daemon's metadata folder, so a server never builds into the worktree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub init_options: Option<serde_json::Value>,
     /// The language id a document is opened with, by file extension; an extension not listed here opens as `lang`.
     #[serde(default)]
     pub language_ids: BTreeMap<String, String>,
@@ -109,8 +130,9 @@ impl Default for LspSection {
     fn default() -> Self {
         Self {
             enabled: false,
-            max_servers: 3,
-            idle_timeout: Duration::from(Millis::from(600_000)),
+            max_servers: 2,
+            on_full: OnFull::Refuse,
+            idle_timeout: Duration::from(Millis::from(180_000)),
             max_target_size: ByteSize::from(Bytes::from(12 * 1024 * 1024 * 1024)),
             max_rss: ByteSize::from(Bytes::from(3 * 1024 * 1024 * 1024)),
             start_wait: Duration::from(Millis::from(5_000)),
@@ -120,6 +142,12 @@ impl Default for LspSection {
             servers: vec![
                 ServerEntry {
                     lang: "rust".into(),
+                    max_rss: None,
+                    init_options: Some(serde_json::json!({
+                        "checkOnSave": false,
+                        "cargo": {"targetDir": "{target-dir}"},
+                        "files": {"watcher": "server"},
+                    })),
                     command: "rust-analyzer".into(),
                     args: Vec::new(),
                     root_markers: vec!["Cargo.toml".into()],
@@ -130,6 +158,11 @@ impl Default for LspSection {
                 },
                 ServerEntry {
                     lang: "typescript".into(),
+                    max_rss: None,
+                    // the syntax-only first phase answers references with the definition alone; the full server waits for the project
+                    init_options: Some(
+                        serde_json::json!({"tsserver": {"useSyntaxServer": "never"}}),
+                    ),
                     command: "typescript-language-server".into(),
                     args: vec!["--stdio".into()],
                     root_markers: vec![
@@ -265,13 +298,16 @@ mod tests {
         assert_eq!(
             serde_json::to_value(LspSection::default()).unwrap_or_default(),
             json!({
-                "enabled": false, "max-servers": 3, "idle-timeout": "10m", "max-rss": "3GiB", "max-target-size": "12GiB",
+                "enabled": false, "max-servers": 2, "on-full": "refuse", "idle-timeout": "3m", "max-rss": "3GiB", "max-target-size": "12GiB",
                 "start-wait": "5s", "query-timeout": "30s", "polite": true,
                 "restart": {"backoff": "2s", "backoff-max": "1m", "give-up-after": 5, "window": "10m"},
-                "servers": [{"lang": "rust", "command": "rust-analyzer", "args": [],
+                "servers": [{"lang": "rust", "init-options": {"checkOnSave": false,
+                    "cargo": {"targetDir": "{target-dir}"}, "files": {"watcher": "server"}},
+                    "command": "rust-analyzer", "args": [],
                     "root-markers": ["Cargo.toml"], "extensions": ["rs"], "outermost-root": true,
                     "ready-after-handshake": false, "language-ids": {}},
-                    {"lang": "typescript", "command": "typescript-language-server", "args": ["--stdio"],
+                    {"lang": "typescript", "init-options": {"tsserver": {"useSyntaxServer": "never"}},
+                    "command": "typescript-language-server", "args": ["--stdio"],
                     "root-markers": ["tsconfig.json", "jsconfig.json", "package.json"],
                     "extensions": ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"], "outermost-root": false,
                     "ready-after-handshake": true,
@@ -279,6 +315,21 @@ mod tests {
                         "mjs": "javascript", "tsx": "typescriptreact"}}],
             })
         );
+    }
+
+    #[test]
+    fn a_server_entry_may_carry_its_own_memory_cap() {
+        let got = LspSection::from_config(&json!({"lsp": {"servers": [
+            {"lang": "go", "command": "gopls", "max-rss": "1GiB"}]}}))
+        .expect("loads");
+
+        assert_eq!(
+            got.server("go")
+                .and_then(|entry| entry.max_rss)
+                .map(|size| u64::from(size.bytes())),
+            Some(1024 * 1024 * 1024)
+        );
+        assert_eq!(got.server("rust"), None);
     }
 
     #[test]
@@ -295,6 +346,7 @@ mod tests {
     #[case::unknown_key(json!({"enabld": true}))]
     #[case::bare_number(json!({"idle-timeout": 600}))]
     #[case::zero_servers(json!({"max-servers": 0}))]
+    #[case::unknown_full_policy(json!({"on-full": "spawn-more"}))]
     #[case::zero_give_up(json!({"restart": {"give-up-after": 0}}))]
     #[case::duplicate_language(json!({"servers": [
         {"lang": "rust", "command": "a"}, {"lang": "rust", "command": "b"}]}))]

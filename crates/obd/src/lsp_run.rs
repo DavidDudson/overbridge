@@ -93,7 +93,7 @@ impl Spawner for NativeSpawner {
             });
         };
         let mut client = Client::spawn(program, &argv, &key.root)?;
-        let options = init_options(&key.lang, &target_dir(&self.meta, &workspace.ws));
+        let options = init_options(entry, &target_dir(&self.meta, &workspace.ws));
         if let Err(error) = client.initialize(&key.root, &options, INITIALIZE_DEADLINE) {
             client.kill();
             return Err(error);

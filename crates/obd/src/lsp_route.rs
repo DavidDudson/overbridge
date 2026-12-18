@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use hyper::Method;
+use ob_lsp::config::ServerEntry;
 use ob_lsp::host::Answer;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -89,21 +90,26 @@ pub fn parse(method: &Method, path: &str) -> Option<Call> {
     }
 }
 
-/// The initialization options a server of `lang` is started with.
-///
-/// rust-analyzer never runs `cargo check` on save (the `overbridge check` queue owns builds) and builds into its own target
-/// folder so it never contends with them.
+/// The initialization options a server entry is started with: its configured value, with every string equal to
+/// `{target-dir}` replaced by the workspace's build folder. No entry options means an empty object.
 #[must_use]
-pub fn init_options(lang: &str, target_dir: &std::path::Path) -> Value {
-    match lang {
-        "rust" => json!({
-            "checkOnSave": false,
-            "cargo": {"targetDir": target_dir.display().to_string()},
-            "files": {"watcher": "server"},
-        }),
-        // the syntax-only first phase answers references with the definition alone; the full server waits for the project
-        "typescript" => json!({"tsserver": {"useSyntaxServer": "never"}}),
-        _ => json!({}),
+pub fn init_options(entry: &ServerEntry, target_dir: &std::path::Path) -> Value {
+    let mut options = entry.init_options.clone().unwrap_or_else(|| json!({}));
+    fill_target_dir(&mut options, &target_dir.display().to_string());
+
+    options
+}
+
+fn fill_target_dir(value: &mut Value, target_dir: &str) {
+    match value {
+        Value::String(text) if text == "{target-dir}" => target_dir.clone_into(text),
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|item| fill_target_dir(item, target_dir)),
+        Value::Object(map) => map
+            .values_mut()
+            .for_each(|item| fill_target_dir(item, target_dir)),
+        _ => {}
     }
 }
 
@@ -154,6 +160,7 @@ fn millis(span: Duration) -> u64 {
 #[cfg(test)]
 mod tests {
     use ob_lsp::Readiness;
+    use ob_lsp::config::LspSection;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -266,18 +273,43 @@ mod tests {
         );
     }
 
+    fn entry(lang: &str) -> ServerEntry {
+        LspSection::default()
+            .server(lang)
+            .cloned()
+            .unwrap_or_else(|| ServerEntry {
+                lang: lang.into(),
+                max_rss: None,
+                init_options: None,
+                command: "x".into(),
+                args: Vec::new(),
+                root_markers: Vec::new(),
+                extensions: Vec::new(),
+                outermost_root: false,
+                ready_after_handshake: false,
+                language_ids: std::collections::BTreeMap::new(),
+            })
+    }
+
     #[test]
     fn rust_analyzer_gets_its_own_target_and_no_check_on_save() {
-        let options = init_options("rust", std::path::Path::new("/t"));
+        let options = init_options(&entry("rust"), std::path::Path::new("/t"));
 
         assert_eq!(options["checkOnSave"], json!(false));
         assert_eq!(options["cargo"]["targetDir"], json!("/t"));
-        assert_eq!(init_options("other", std::path::Path::new("/t")), json!({}));
+    }
+
+    #[test]
+    fn a_server_without_options_gets_an_empty_object() {
+        assert_eq!(
+            init_options(&entry("other"), std::path::Path::new("/t")),
+            json!({})
+        );
     }
 
     #[test]
     fn the_typescript_server_never_starts_in_syntax_only_mode() {
-        let options = init_options("typescript", std::path::Path::new("/t"));
+        let options = init_options(&entry("typescript"), std::path::Path::new("/t"));
 
         assert_eq!(options, json!({"tsserver": {"useSyntaxServer": "never"}}));
     }
