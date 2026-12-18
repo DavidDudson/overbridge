@@ -7,9 +7,8 @@ import { startAdmin } from "../src/admin-cmd";
 import { guardCommand, type GuardDeps, realPatchDeps } from "../src/proposal-cmd";
 import { isGuardSubcommand, patchProblem, plainText, ProposalStatus, readProposal, writeProposal } from "../src/proposal";
 import { createReaper } from "../src/auto-remove";
-import { targets } from "../src/cleanup-gather";
 import { watchedClaims } from "../src/watch";
-import type { State, WorkspaceState } from "../src/state";
+import type { WorkspaceState } from "../src/state";
 
 let base: string;
 let meta: string;
@@ -247,13 +246,10 @@ describe("admin workspace", () => {
 
   const ws = (over: Partial<WorkspaceState> = {}): WorkspaceState => ({ created: "x", repos: { app: { branch: "b", pr: 3 } }, ...over });
 
-  test("it is not watched, reaped or listed for cleanup", () => {
+  test("it is not watched or reaped", () => {
     expect(isAdmin(ws({ admin: { since: "x" } }))).toBe(true);
     expect(watchedClaims(ws())).not.toEqual([]);
     expect(watchedClaims(ws({ admin: { since: "x" } }))).toEqual([]);
-
-    const state: State = { version: 1, workspaces: { a: ws({ admin: { since: "x" } }), b: ws() } };
-    expect(targets(state).map((t) => t.ws)).toEqual(["b"]);
 
     const removed: string[] = [];
     const reap = createReaper({ now: () => 0, endedForGood: () => true, gitClean: () => true, remove: (t) => void removed.push(t), openProposals: () => 0 });

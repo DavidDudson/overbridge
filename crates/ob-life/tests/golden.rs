@@ -170,6 +170,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
         let is_new = name.starts_with("new");
         let is_add = name.starts_with("add") || is_new;
         let is_checkout = name.starts_with("checkout");
+        let is_cleanup = name.starts_with("cleanup");
         let home = format!("{root}/home");
         let cache = format!("{root}/cache");
         let agy_settings = format!("{root}/agy-settings.json");
@@ -186,7 +187,7 @@ fn every_case_prints_and_writes_what_typescript_did() -> Res<()> {
             ]);
         }
 
-        if is_checkout {
+        if is_checkout || is_cleanup {
             extra.push(("PATH", path.as_str()));
         }
         let got = drive(

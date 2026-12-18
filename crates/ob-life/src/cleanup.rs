@@ -1,0 +1,537 @@
+//! `overbridge cleanup [--json] [--no-fetch]`: report what each workspace and orphan folder is fit for (`cleanup` of `src/cleanup-gather.ts`).
+//!
+//! It reports only; `overbridge rm` does the removing. The pure verdicts are in `cleanup_scan`, the reads in `cleanup_gather`.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use ob_cli::Env;
+use ob_git::RepoSpec;
+use serde_json::Value;
+
+use crate::Ctx;
+use crate::add::read_repos;
+use crate::args::parse_strict;
+use crate::cleanup_gather::{Claim, LocalDeps, RemoteDeps, Target, TargetRepo, gather_facts};
+use crate::cleanup_rounds::{
+    Exec, Facts, Limits, Processes, ReadError, load_facts, save_facts, scan_in_rounds,
+};
+use crate::cleanup_scan::{Finding, classify};
+use crate::cleanup_tracker::Tracker;
+use crate::config::LifeSection;
+use crate::failure::Failure;
+use crate::layout::ORCHESTRATION;
+use crate::next::count_proposals;
+use crate::order::{is_removing, pid_alive};
+
+const USAGE: &str = "usage: overbridge cleanup [--json] [--no-fetch]";
+
+/// What overbridge and the OS put in a workspace folder beside the worktrees.
+const GENERATED: [&str; 7] = [
+    ".claude",
+    "CLAUDE.md",
+    ".agents",
+    "AGENTS.md",
+    ".overbridge-plans",
+    "plans",
+    ".DS_Store",
+];
+
+fn is_orchestration(name: &str) -> bool {
+    ORCHESTRATION.iter().any(|(tab, _pane)| *tab == name)
+}
+
+/// A workspace name: a letter or digit, then letters, digits, \`.\`, \`_\` and \`-\` (`NAME_RE`).
+fn is_name(name: &str) -> bool {
+    let mut letters = name.chars();
+
+    letters
+        .next()
+        .is_some_and(|first| first.is_ascii_alphanumeric())
+        && letters.all(|letter| letter.is_ascii_alphanumeric() || matches!(letter, '.' | '_' | '-'))
+}
+
+fn natural(left: &str, right: &str) -> std::cmp::Ordering {
+    ob_cli::natural::compare(left, right)
+}
+
+fn real(path: PathBuf) -> PathBuf {
+    std::fs::canonicalize(&path).unwrap_or(path)
+}
+
+/// Paths of the worktrees registered in `repo`'s bare clone, from `git worktree list --porcelain`.
+fn registered_worktrees(root: &Path, repo: &str, limit: Duration) -> Vec<PathBuf> {
+    let bare = ob_git::bare_path(root, repo);
+
+    if !bare.exists() {
+        return Vec::new();
+    }
+    let mut command = std::process::Command::new("git");
+    command
+        .arg("-C")
+        .arg(&bare)
+        .args(["worktree", "list", "--porcelain"]);
+    let Ok(listed) = ob_spawn::capture(&mut command, limit) else {
+        return Vec::new();
+    };
+
+    listed
+        .stdout
+        .lines()
+        .filter_map(|line| line.strip_prefix("worktree "))
+        .map(PathBuf::from)
+        .collect()
+}
+
+/// The registered worktrees of every repo that sit inside `name`'s folder.
+fn worktrees_in(
+    root: &Path,
+    specs: &[RepoSpec],
+    name: &str,
+    limit: Duration,
+) -> Vec<(String, PathBuf)> {
+    let dir = root.join(name);
+
+    specs
+        .iter()
+        .flat_map(|spec| {
+            registered_worktrees(root, &spec.name, limit)
+                .into_iter()
+                .map(real)
+                .filter(|path| path.starts_with(&dir) && *path != dir)
+                .map(|path| (spec.name.clone(), path))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// Whether `name` is a folder under the root that state does not list and that was a workspace: it holds a registered
+/// worktree or a generated `.claude` or `.agents` folder. Any other folder under the root is not overbridge's.
+fn is_orphan(
+    root: &Path,
+    specs: &[RepoSpec],
+    name: &str,
+    listed: &serde_json::Map<String, Value>,
+    limit: Duration,
+) -> bool {
+    let dir = root.join(name);
+
+    if !is_name(name) || is_orchestration(name) || listed.contains_key(name) || !dir.is_dir() {
+        return false;
+    }
+
+    dir.join(".claude").is_dir()
+        || dir.join(".agents").is_dir()
+        || !worktrees_in(root, specs, name, limit).is_empty()
+}
+
+/// Every workspace in state that is not an orchestration tab, being removed or an admin workspace, then every orphan folder.
+fn targets(
+    root: &Path,
+    specs: &[RepoSpec],
+    state: &Value,
+    now_ms: u64,
+    limit: Duration,
+) -> Vec<Target> {
+    let empty = serde_json::Map::new();
+    let listed = state
+        .get("workspaces")
+        .and_then(Value::as_object)
+        .unwrap_or(&empty);
+    let mut names: Vec<&String> = listed.keys().collect();
+    names.sort_by(|left, right| natural(left, right));
+    let mut found: Vec<Target> = names
+        .into_iter()
+        .filter_map(|ws| {
+            let record = listed.get(ws)?.as_object()?;
+
+            if is_orchestration(ws) || is_removing(record, now_ms) || record.contains_key("admin") {
+                return None;
+            }
+            let repos = record
+                .get("repos")
+                .and_then(Value::as_object)
+                .map_or_default(|claims| {
+                    claims
+                        .iter()
+                        .map(|(repo, claim)| TargetRepo {
+                            repo: repo.clone(),
+                            wt: root.join(ws).join(repo),
+                            claim: Claim {
+                                branch: claim
+                                    .get("branch")
+                                    .and_then(Value::as_str)
+                                    .map(str::to_owned),
+                                pr: claim.get("pr").and_then(Value::as_u64),
+                            },
+                        })
+                        .collect()
+                });
+
+            Some(Target {
+                ws: ws.clone(),
+                orphan: false,
+                repos,
+                mark: record.get("cleanup").cloned(),
+            })
+        })
+        .collect();
+    let mut orphans: Vec<String> = std::fs::read_dir(root).map_or_default(|entries| {
+        entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| !name.starts_with('.') && is_orphan(root, specs, name, listed, limit))
+            .collect()
+    });
+    orphans.sort_by(|left, right| natural(left, right));
+    found.extend(orphans.into_iter().map(|ws| {
+        Target {
+            repos: worktrees_in(root, specs, &ws, limit)
+                .into_iter()
+                .map(|(repo, wt)| TargetRepo {
+                    repo,
+                    wt,
+                    claim: Claim::default(),
+                })
+                .collect(),
+            ws,
+            orphan: true,
+            mark: None,
+        }
+    }));
+
+    found
+}
+
+/// Entries of a workspace folder that are neither one of `worktrees` (folder names) nor generated.
+fn stray_files(dir: &Path, worktrees: &[String]) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut found: Vec<String> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| !worktrees.contains(name) && !GENERATED.contains(&name.as_str()))
+        .collect();
+    found.sort_by(|left, right| natural(left, right));
+
+    found
+}
+
+/// Milliseconds as the float the agent-state reader takes; an unrepresentable one reads as far in the future.
+fn millis(ms: u64) -> f64 {
+    ms.to_string().parse().unwrap_or(f64::MAX)
+}
+
+/// The reads of a real scan, through the pass's `exec`.
+struct Reads<'run> {
+    env: &'run Env,
+    exec: &'run dyn Exec,
+    specs: &'run [RepoSpec],
+    now_ms: u64,
+    refs: RefCell<HashMap<String, Result<String, ReadError>>>,
+    limits: Limits,
+}
+
+impl RemoteDeps for Reads<'_> {
+    fn exec(&self) -> &dyn Exec {
+        self.exec
+    }
+
+    fn tracker(&self, _repo: &str, wt: &Path) -> Option<Tracker> {
+        let config =
+            ob_cli::config_get::resolve(self.env, &ob_cli::GitCli, Some(&wt.to_string_lossy()))?;
+
+        Tracker::from_config(&config, wt)
+    }
+
+    fn default_ref(&self, repo: &str) -> Result<String, ReadError> {
+        self.refs
+            .borrow_mut()
+            .entry(repo.to_owned())
+            .or_insert_with(|| {
+                let spec = self
+                    .specs
+                    .iter()
+                    .find(|spec| spec.name == repo)
+                    .ok_or_else(|| {
+                        ReadError::new(format!(
+                            "unknown repo '{repo}'; register it with `overbridge repo add {repo} <url>`"
+                        ))
+                    })?;
+
+                ob_git::default_branch(&self.env.root, spec, self.limits.git)
+                    .map(|branch| format!("origin/{branch}"))
+                    .map_err(|fault| ReadError::new(fault.to_string()))
+            })
+            .clone()
+    }
+
+    fn pr_search_limit(&self) -> usize {
+        self.limits.pr_search_limit
+    }
+
+    fn stacked(&self, repo: &str, branch: Option<&str>) -> bool {
+        ob_stacks::local_stacks(&self.env.root, repo).is_ok_and(|stacks| {
+            ob_stacks::containing(&stacks, branch.unwrap_or_default())
+                .is_some_and(|stack| stack.layers.len() > 1)
+        })
+    }
+}
+
+impl LocalDeps for Reads<'_> {
+    fn agent(&self, ws: &str) -> Option<String> {
+        ob_ws::agent_state(&self.env.meta(), ws, millis(self.now_ms), &|pid| {
+            pid_alive(u64::from(pid))
+        })
+    }
+
+    fn stray_files(&self, ws: &str, repos: &[String]) -> Vec<String> {
+        stray_files(&self.env.root.join(ws), repos)
+    }
+
+    fn open_proposals(&self, ws: &str) -> usize {
+        count_proposals(&self.env.meta(), ws, &["pending", "changed"])
+    }
+}
+
+/// One finding per workspace and orphan. Each is read on its own, so one bad workspace never hides the rest.
+fn scan(reads: &Reads<'_>, found: &[Target]) -> Vec<Finding> {
+    found
+        .iter()
+        .map(|target| match gather_facts(target, reads) {
+            Ok(facts) => classify(&facts),
+            Err(why) => Finding::unreadable(&target.ws, target.orphan, &why.why),
+        })
+        .collect()
+}
+
+/// The words one table row is cut into, each padded to its column and the row's end trimmed (`table` of `src/commands.ts`).
+fn table(header: &[&str], rows: &[Vec<String>]) -> String {
+    let width = |column: usize| {
+        std::iter::once(header.get(column).copied().unwrap_or_default())
+            .chain(
+                rows.iter()
+                    .map(|row| row.get(column).map_or("", String::as_str)),
+            )
+            .map(|cell| cell.chars().map(char::len_utf16).sum::<usize>())
+            .max()
+            .unwrap_or(0)
+    };
+    let widths: Vec<usize> = (0..header.len()).map(width).collect();
+    let line = |cells: Vec<&str>| {
+        let padded: Vec<String> = cells
+            .iter()
+            .zip(&widths)
+            .map(|(cell, wide)| {
+                let used: usize = cell.chars().map(char::len_utf16).sum();
+
+                format!("{cell}{}", " ".repeat(wide.saturating_sub(used)))
+            })
+            .collect();
+
+        format!("{}\n", padded.join("  ").trim_end())
+    };
+    let mut out = line(header.to_vec());
+
+    for row in rows {
+        out.push_str(&line(row.iter().map(String::as_str).collect()));
+    }
+
+    out
+}
+
+fn report(findings: &[Finding]) -> String {
+    let rows: Vec<Vec<String>> = findings
+        .iter()
+        .map(|found| {
+            let mut kinds: Vec<&str> = Vec::new();
+
+            for blocker in &found.blockers {
+                if !kinds.contains(&blocker.kind.word()) {
+                    kinds.push(blocker.kind.word());
+                }
+            }
+
+            vec![
+                if found.facts.orphan {
+                    format!("{} (orphan)", found.facts.ws)
+                } else {
+                    found.facts.ws.clone()
+                },
+                found.verdict.word().to_owned(),
+                found.reason.word().to_owned(),
+                kinds.join(","),
+                found.summary.clone(),
+            ]
+        })
+        .collect();
+
+    table(&["ws", "verdict", "reason", "blockers", ""], &rows)
+}
+
+fn log(ctx: &mut Ctx<'_>, text: &str) {
+    drop(writeln!(ctx.err, "{text}"));
+}
+
+/// Fetch every registered repo that is cloned; a failed fetch is logged and the refs on disk are used.
+fn fetch_all(ctx: &mut Ctx<'_>, specs: &[RepoSpec], limit: Duration) {
+    for spec in specs {
+        if !ob_git::bare_path(&ctx.env.root, &spec.name).exists() {
+            continue;
+        }
+
+        if let Err(fault) = ob_git::fetch(&ctx.env.root, spec, limit, &mut |_line| {}) {
+            log(
+                ctx,
+                &format!(
+                    "{}: fetch failed, using the refs on disk: {fault}",
+                    spec.name
+                ),
+            );
+        }
+    }
+}
+
+/// The scan's limits: the root `config.yml`'s `cleanup` block over the defaults; a root config that does not load gives the defaults.
+fn root_limits(root: &Path) -> Limits {
+    let top = std::fs::read_to_string(root.join("config.yml"))
+        .ok()
+        .and_then(|text| ob_cli::parse_yaml(&text, "config.yml").ok());
+
+    top.and_then(|found| LifeSection::from_config(&found).ok())
+        .map_or_else(Limits::default, |section| {
+            Limits::from_section(&section.cleanup)
+        })
+}
+
+/// `overbridge cleanup`.
+pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
+    let parsed = parse_strict(words, &[], &["json", "no-fetch", "dry-run"])?;
+
+    if !parsed.positionals.is_empty() {
+        return Err(Failure::say(USAGE));
+    }
+    let specs = read_repos(&ctx.env.root)?;
+    let limits = root_limits(&ctx.env.root);
+
+    if !parsed.flag("no-fetch") {
+        fetch_all(ctx, &specs, limits.git);
+    }
+    let state: Value = ob_fs::read_json(&ctx.env.meta().join("state.json"))
+        .map_err(|fault| Failure::say(fault.to_string()))?
+        .unwrap_or_else(|| serde_json::json!({"workspaces": {}}));
+    let found = targets(&ctx.env.root, &specs, &state, ctx.now_ms, limits.git);
+    let file = ctx.env.meta().join("cleanup-facts.json");
+    let store = RefCell::new(load_facts(&file));
+    let path = (ctx.var)("PATH");
+    let runner = Processes { path, limits };
+    let facts = Facts {
+        store: &store,
+        now: ctx.now_ms,
+        ttl: limits.fact_ttl_ms,
+        limits,
+    };
+    let rounds = scan_in_rounds(&runner, &facts, |exec| {
+        let reads = Reads {
+            env: ctx.env,
+            exec,
+            specs: &specs,
+            now_ms: ctx.now_ms,
+            refs: RefCell::new(HashMap::new()),
+            limits,
+        };
+
+        scan(&reads, &found)
+    });
+
+    if let Err(why) = save_facts(&store.borrow(), ctx.now_ms, &file, &limits) {
+        log(ctx, &format!("could not save {}: {why}", file.display()));
+    }
+    let findings = rounds.result;
+    log(
+        ctx,
+        &format!(
+            "cleanup: {} findings, {} reads over {} passes",
+            findings.len(),
+            rounds.fetched,
+            rounds.passes
+        ),
+    );
+
+    if rounds.unanswered > 0 {
+        log(
+            ctx,
+            &format!(
+                "cleanup: stopped after {} passes with {} reads unanswered; their workspaces are kept",
+                rounds.passes, rounds.unanswered
+            ),
+        );
+    }
+
+    if parsed.flag("json") {
+        let all = Value::Array(findings.iter().map(Finding::to_json).collect());
+        let text =
+            serde_json::to_string_pretty(&all).map_err(|fault| Failure::say(fault.to_string()))?;
+        drop(writeln!(ctx.out, "{text}"));
+
+        return Ok(());
+    }
+    drop(write!(ctx.out, "{}", report(&findings)));
+
+    for found in &findings {
+        for problem in &found.facts.problems {
+            log(ctx, &format!("{}: {problem}", found.facts.ws));
+        }
+    }
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn a_table_pads_every_column_but_trims_the_row() {
+        let rows = vec![vec!["w1".to_owned(), "keep".to_owned(), "x".to_owned()]];
+
+        assert_eq!(
+            table(&["ws", "verdict", ""], &rows),
+            "ws  verdict\nw1  keep     x\n"
+        );
+    }
+
+    #[test]
+    fn a_name_starts_with_a_letter_or_digit() {
+        assert_eq!(
+            ["w1", "a.b_c-d", "-x", ".git", "", "a b"].map(is_name),
+            [true, true, false, false, false, false]
+        );
+    }
+
+    #[test]
+    fn stray_files_skip_worktrees_and_what_overbridge_writes() {
+        let dir = tempfile::tempdir().expect("tmp");
+
+        for name in [
+            "app",
+            ".claude",
+            "CLAUDE.md",
+            "notes.txt",
+            "b.txt",
+            ".DS_Store",
+        ] {
+            std::fs::write(dir.path().join(name), "").expect("file");
+        }
+
+        assert_eq!(
+            stray_files(dir.path(), &["app".to_owned()]),
+            vec!["b.txt".to_owned(), "notes.txt".to_owned()]
+        );
+    }
+}

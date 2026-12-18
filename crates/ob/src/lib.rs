@@ -177,7 +177,8 @@ mod tests {
     #[case(&["layouts"], Route::TypeScript)]
     #[case(&["release"], Route::Rust)]
     #[case(&["cleanup", "mark"], Route::Rust)]
-    #[case(&["cleanup"], Route::TypeScript)]
+    #[case(&["cleanup"], Route::Rust)]
+    #[case(&["cleanup", "--json", "--no-fetch"], Route::Rust)]
     #[case(&["sender"], Route::TypeScript)]
     fn the_lifecycle_commands_are_served_by_ob_life(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(LIFE, &args(words)), want);

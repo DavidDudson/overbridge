@@ -118,21 +118,33 @@ fn agent_state(meta: &Path, tab: &str, now: i128) -> Attention {
 
 /// Whether the tab has a pending change proposal in `propose/<tab>.json` (`pendingProposals`): only a well-formed one counts.
 fn has_pending_proposal(meta: &Path, tab: &str) -> bool {
+    count_proposals(meta, tab, &["pending"]) > 0
+}
+
+/// How many well-formed proposals of the tab's batch have one of `statuses` (`openProposals` counts `pending` and `changed`).
+pub(crate) fn count_proposals(meta: &Path, tab: &str, statuses: &[&str]) -> usize {
     let Some(batch) = std::fs::read_to_string(meta.join("propose").join(format!("{tab}.json")))
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
     else {
-        return false;
+        return 0;
     };
 
-    batch.get("v").and_then(Value::as_u64) == Some(1)
-        && batch
-            .get("proposals")
-            .and_then(Value::as_array)
-            .is_some_and(|all| all.iter().any(is_pending))
+    if batch.get("v").and_then(Value::as_u64) != Some(1) {
+        return 0;
+    }
+
+    batch
+        .get("proposals")
+        .and_then(Value::as_array)
+        .map_or(0, |all| {
+            all.iter()
+                .filter(|proposal| has_status(proposal, statuses))
+                .count()
+        })
 }
 
-fn is_pending(proposal: &Value) -> bool {
+fn has_status(proposal: &Value, statuses: &[&str]) -> bool {
     let text = |key: &str| proposal.get(key).is_some_and(Value::is_string);
     let number = |key: &str| proposal.get(key).is_some_and(Value::is_number);
 
@@ -145,7 +157,10 @@ fn is_pending(proposal: &Value) -> bool {
             .is_some_and(|kind| {
                 ["rules", "docs", "markdown", "comments", "code", "other"].contains(&kind)
             })
-        && proposal.get("status").and_then(Value::as_str) == Some("pending")
+        && proposal
+            .get("status")
+            .and_then(Value::as_str)
+            .is_some_and(|status| statuses.contains(&status))
 }
 
 /// The tab to go to: the first after `current` (wrapping) in the most urgent state any tab is in.

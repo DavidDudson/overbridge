@@ -1,0 +1,34 @@
+exit 0
+cleanup: 2 findings, 1 reads over 2 passes
+--- out
+ws  verdict  reason             blockers
+w1  review   merged             session-active  every claimed PR has merged
+w2  remove   agent-recommended                  agent recommends cleanup: old
+--- state
+{
+  "version": 1,
+  "workspaces": {
+    "w1": {
+      "created": "<at>",
+      "repos": {
+        "app": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    "w2": {
+      "created": "<at>",
+      "repos": {
+        "app": {}
+      },
+      "cleanup": {
+        "reason": "old",
+        "at": "<at>",
+        "heads": {
+          "app": "<sha>"
+        }
+      },
+      "agent": "claude"
+    }
+  }
+}

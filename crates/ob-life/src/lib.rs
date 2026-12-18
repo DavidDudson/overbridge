@@ -16,7 +16,13 @@ mod block;
 mod caller;
 mod checkout;
 mod checkout_pr;
+mod cleanup;
+mod cleanup_gather;
 mod cleanup_mark;
+mod cleanup_rounds;
+mod cleanup_scan;
+mod cleanup_tracker;
+pub mod config;
 mod failure;
 mod go;
 mod heads;
@@ -48,8 +54,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["new"],
     &["checkout"],
     &["release"],
-    &["cleanup", "mark"],
-    &["cleanup", "unmark"],
+    &["cleanup"],
     &["send"],
     &["layout"],
     &["go"],
@@ -118,6 +123,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["release", rest @ ..] => release::run(&mut ctx, rest),
         ["cleanup", "mark", rest @ ..] => cleanup_mark::mark(&mut ctx, rest),
         ["cleanup", "unmark", rest @ ..] => cleanup_mark::unmark(&mut ctx, rest),
+        ["cleanup", rest @ ..] => cleanup::run(&mut ctx, rest),
         ["send", rest @ ..] => send::run(&mut ctx, rest),
         ["layout", ..] => layout::run(&mut ctx),
         ["go", rest @ ..] => go::run(&mut ctx, rest),

@@ -22,12 +22,16 @@ ob-git = { path = "../ob-git" }
 ob-mux = { path = "../ob-mux" }
 ob-proto = { path = "../ob-proto" }
 ob-pty = { path = "../ob-pty" }
+ob-section = { path = "../ob-section" }
 ob-shellview = { path = "../ob-shellview" }
 ob-spawn = { path = "../ob-spawn" }
 ob-stacks = { path = "../ob-stacks" }
+ob-units = { path = "../ob-units" }
 ob-watch = { path = "../ob-watch" }
 ob-ws = { path = "../ob-ws" }
 rustix.workspace = true
+schemars.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 toml.workspace = true
