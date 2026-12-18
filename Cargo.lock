@@ -5546,11 +5546,13 @@ dependencies = [
 name = "obd-client"
 version = "2.0.0"
 dependencies = [
+ "ob-fs",
  "obd",
  "percent-encoding",
  "pretty_assertions",
  "rstest",
  "rustix",
+ "serde_json",
  "tempfile",
 ]
 

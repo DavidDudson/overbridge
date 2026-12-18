@@ -6,8 +6,8 @@ use std::process::Command;
 
 use anyhow::{Context as _, Result};
 use ob::{
-    CLIENTS, DAEMON, GUARD, LIFE, MODS, PORTED, PROPOSE, PROPOSE_UI, REQUEST, Route, TS_CLI_VAR,
-    WORK, is_mcp, route, ts_cli,
+    CLIENTS, DAEMON, GUARD, LIFE, MODS, PORTED, PROPOSE, PROPOSE_UI, REQUEST, Route, SERVER,
+    TS_CLI_VAR, WORK, is_mcp, route, ts_cli,
 };
 use ob_cli::{Env, GitCli, Outcome};
 
@@ -16,7 +16,7 @@ type Handled = Option<i32>;
 
 /// Run the command in Rust when a handler owns it: its exit code.
 fn rust_command(args: &[std::ffi::OsString]) -> Handled {
-    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 12] = [
+    let handlers: [fn(&[std::ffi::OsString]) -> Handled; 13] = [
         check,
         work,
         life,
@@ -26,6 +26,7 @@ fn rust_command(args: &[std::ffi::OsString]) -> Handled {
         propose_ui,
         mods,
         daemon_command,
+        server_command,
         history,
         // stats export is always native too: the TypeScript command is gone
         stats,
@@ -626,6 +627,36 @@ fn daemon_command(args: &[std::ffi::OsString]) -> Option<i32> {
     match exit {
         obd_cmd::Exit::Code(code) => Some(code),
         obd_cmd::Exit::Fallback => refuse("this command is served by ob only and could not run"),
+    }
+}
+
+/// `server` and `serve`: the exit code, or None for a word this binary does not serve.
+fn server_command(args: &[std::ffi::OsString]) -> Option<i32> {
+    if route(SERVER, args) != Route::Rust {
+        return None;
+    }
+    // the TypeScript CLI no longer has these commands, so a failure here is reported, never handed over
+    let refuse = |why: &str| {
+        // a closed stderr cannot be reported anywhere
+        writeln!(std::io::stderr(), "overbridge: {why}").unwrap_or_default();
+
+        Some(1)
+    };
+    let words: Option<Vec<&str>> = args.iter().map(|word| word.to_str()).collect();
+    let Some(words) = words else {
+        return refuse("an argument is not valid UTF-8");
+    };
+    let (command, rest) = words.split_first()?;
+    let done = if *command == "serve" {
+        obd_client::serve(rest)
+    } else {
+        obd_client::server(rest, &mut std::io::stdout())
+    };
+    std::io::stdout().flush().unwrap_or_default();
+
+    match done {
+        Ok(code) => Some(code),
+        Err(why) => refuse(&why.to_string()),
     }
 }
 
