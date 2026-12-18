@@ -2164,6 +2164,7 @@ dependencies = [
  "pretty_assertions",
  "rstest",
  "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2644,6 +2645,7 @@ version = "2.0.0"
 dependencies = [
  "ob-config",
  "ob-gh",
+ "ob-git",
  "ob-mux",
  "ob-proto",
  "ob-shellview",

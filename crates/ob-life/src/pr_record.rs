@@ -312,7 +312,7 @@ fn record(
 }
 
 /// The command that runs overbridge, as `OVERBRIDGE_SELF`.
-fn own_command(var: &dyn Fn(&str) -> Option<String>) -> String {
+pub(crate) fn own_command(var: &dyn Fn(&str) -> Option<String>) -> String {
     var("OVERBRIDGE_SELF")
         .filter(|text| !text.is_empty())
         .or_else(|| {

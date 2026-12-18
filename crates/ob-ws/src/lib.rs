@@ -12,6 +12,7 @@ mod item;
 mod keep;
 mod launch;
 mod plugins;
+mod scaffold;
 mod verify;
 
 pub use agent_settings::{
@@ -45,6 +46,7 @@ pub use plugins::{
     BUNDLED_MODS_MARKETPLACE, MODS_MARKETPLACE, PluginSettings, PluginSources,
     bundled_mods_settings, mods_dir, mods_settings, plugin_settings, workspace_plugin_settings,
 };
+pub use scaffold::{ScaffoldError, ScaffoldSite, ScaffoldWorkspace, scaffold};
 pub use verify::{
     AGENT_STABLE_MS, AGENT_UP_MS, NotStarted, Recovery, Watch, agent_came_up, require_agent,
 };
