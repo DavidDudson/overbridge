@@ -19,7 +19,6 @@ import { defaultExportPath, type ExportMode, exportArgs, exportStatusFile, newes
 import { historyDir } from "./history";
 import { linksDir } from "./stats-links";
 import { readState, withState } from "./state";
-import { isRelevant, startWebhooks } from "./webhook-run";
 import { WATCH_TICK_MS } from "./watch-trigger";
 import { claimSweep } from "./sweep-trigger";
 import { PRIORITY_PASS_MS } from "./cpu-priority-run";
@@ -36,7 +35,7 @@ import { PrBatcher } from "./pr-batch";
 import { recordGreens } from "./pr-green";
 import { createWorklistRefresher } from "./server-worklist";
 import { finishWorklist } from "./worklist-data";
-import { type PrListCache, type PrListKind, readPrList } from "./prlist-data";
+import type { PrListCache, PrListKind } from "./prlist-data";
 import { cachedClaimedPrs, prefetchFor, slugsOfWorkspace } from "./server-prs";
 import { GhBulk, type GhBulkPolicy } from "./gh-bulk";
 import { type GhReply, type GhRequest, requestProblem, runGhRequest } from "./gh-bulk-api";
@@ -1210,26 +1209,9 @@ function serverLog(): Logger {
   };
 }
 
-/** Webhooks follow the watch: with it off there is nothing to wake; behind obd, obd binds the port instead. */
-function startServerWebhooks(handler: ReturnType<typeof createHandler>, gh: GhParts, behindObd: boolean, log: Logger) {
-  const watchCfg = loadRootLayers().watch;
-
-  return startWebhooks(watchCfg.enabled && !behindObd ? watchCfg.webhooks : { ...watchCfg.webhooks, enabled: false }, {
-    invalidate: (repo, numbers) => {
-      gh.ghBulk.invalidate(repo, numbers.length ? numbers : undefined);
-      gh.contextStore.invalidate(repo, numbers.length ? numbers : undefined);
-    },
-    expireList: () => handler.expireList("prs"),
-    relevant: (repo) => isRelevant(repo, new Set(readPrList("prs").rows.map((r) => r.repo.toLowerCase())), watchCfg.enabled ? loadRootLayers().githubOrgs : []),
-    wake: wakeWatch,
-    log,
-  });
-}
-
 interface ShutdownParts {
   handler: ReturnType<typeof createHandler>;
   exporter: ReturnType<typeof createExporter>;
-  webhooks: ReturnType<typeof startWebhooks>;
   server: ReturnType<typeof listen>;
   stopWatchdog: () => void;
   stopGuiWatch: () => void;
@@ -1255,7 +1237,6 @@ function makeShutdown(life: ServeLife, p: ShutdownParts): () => Promise<void> {
     }
 
     p.handler.closeStreams();
-    await p.webhooks?.stop();
     await p.server.stop();
 
     releaseServerFiles(p.files);
@@ -1299,7 +1280,12 @@ async function runServer(id: ServeIdentity): Promise<void> {
   };
 
   const server = listen(sock, handler);
-  const webhooks = startServerWebhooks(handler, gh, behindObd, log);
+
+  if (!behindObd) {
+    const watchCfg = loadRootLayers().watch;
+
+    if (watchCfg.enabled && watchCfg.webhooks.enabled) log("watch.webhooks is enabled but the webhook receiver lives in obd: install obd, or the server gets no deliveries");
+  }
 
   const boundInode = inodeOf(sock);
   const hold = holdTracker(() => serverHold({ pidInFile: readServerPid(stem), pid: process.pid, socketInode: inodeOf(sock), boundInode }));
@@ -1309,7 +1295,7 @@ async function runServer(id: ServeIdentity): Promise<void> {
 
   const stops = startGuards(handler, log);
 
-  life.shutdown = makeShutdown(life, { handler, exporter, webhooks, server, stopWatchdog: stops.watchdog, stopGuiWatch: stops.guiWatch, files: { sock, pidFile: pid, boundInode, pid: process.pid } });
+  life.shutdown = makeShutdown(life, { handler, exporter, server, stopWatchdog: stops.watchdog, stopGuiWatch: stops.guiWatch, files: { sock, pidFile: pid, boundInode, pid: process.pid } });
 
   process.on("SIGTERM", () => void life.shutdown());
   process.on("SIGINT", () => void life.shutdown());

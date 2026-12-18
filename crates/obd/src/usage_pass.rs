@@ -64,6 +64,19 @@ pub fn server_pid(meta: &Path) -> Option<u32> {
 #[must_use]
 pub fn sample(root: &Path, meta: &Path, procs: &[ProcInfo], now_ms: f64) -> usage::Snapshot {
     let previous = read_usage(meta).filter(|item| now_ms - item.at < COMPARABLE_MS);
+
+    sample_against(root, meta, procs, now_ms, previous.as_ref())
+}
+
+/// Sample `procs` now, measured against `previous` (CPU shares need an earlier sample to average over).
+#[must_use]
+pub fn sample_against(
+    root: &Path,
+    meta: &Path,
+    procs: &[ProcInfo],
+    now_ms: f64,
+    previous: Option<&usage::Snapshot>,
+) -> usage::Snapshot {
     let root_text = root.to_string_lossy();
     let live_host = live_session(meta).and_then(|session| {
         live_host_of(&LiveHostInput {
@@ -84,7 +97,7 @@ pub fn sample(root: &Path, meta: &Path, procs: &[ProcInfo], now_ms: f64) -> usag
         live_host,
         known: &known,
         subagents: &subagents,
-        previous: previous.as_ref(),
+        previous,
         now: now_ms,
     })
 }

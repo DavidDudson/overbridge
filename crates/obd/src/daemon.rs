@@ -423,6 +423,8 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         Route::Publish => publish(core, req).await,
         Route::PrList => prlist(core, &req).await,
         Route::Silence => silence(core, req).await,
+        Route::GhRead => gh_read(core, req).await,
+        Route::GhInvalidate => gh_invalidate(core, &req).await,
         Route::Session(call) => session(core, call, req).await,
         Route::Proxy => proxy(core, req, now).await,
     }
@@ -515,6 +517,48 @@ async fn silence(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         &answered
             .unwrap_or_else(|| Reply::json(500, &serde_json::json!({ "error": "scan aborted" }))),
     )
+}
+
+/// `POST /gh/read`: a request for items, lists or searches through the item store. Its own task, like the other reads.
+async fn gh_read(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
+    let Ok(bytes) = Limited::new(req.into_body(), crate::gh_run::BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+    else {
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "body must be a JSON request" }),
+        ));
+    };
+    let core = Arc::clone(core);
+    let answered = tokio::spawn(async move {
+        let handle = core.gh()?;
+        Some(crate::gh_run::answer_read(handle, &bytes).await)
+    })
+    .await
+    .ok()
+    .flatten();
+    reply(
+        &answered
+            .unwrap_or_else(|| Reply::json(500, &serde_json::json!({ "error": "read aborted" }))),
+    )
+}
+
+/// `POST /gh/invalidate?repo=&ws=&numbers=`: drop what a write may have changed.
+async fn gh_invalidate(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
+    let query = req.uri().query().map(str::to_owned);
+    let core = Arc::clone(core);
+    let answered = tokio::spawn(async move {
+        let handle = core.gh()?;
+        Some(crate::gh_run::answer_invalidate(handle, query.as_deref()).await)
+    })
+    .await
+    .ok()
+    .flatten();
+    reply(&answered.unwrap_or_else(|| {
+        Reply::json(500, &serde_json::json!({ "error": "invalidation aborted" }))
+    }))
 }
 
 async fn publish(core: &Core, req: Request<Incoming>) -> Response<Body> {

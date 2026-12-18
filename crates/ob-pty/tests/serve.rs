@@ -1,0 +1,228 @@
+//! The daemon's wire over a scripted terminal: a client that goes away loses nothing, the config's cap holds, errors are replies.
+
+mod support;
+
+use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
+use std::os::unix::net::UnixStream;
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+use ob_pty::serve::{TAG_EXIT, TAG_OUTPUT, connection};
+use ob_pty::{Host, Signal, Size};
+use pretty_assertions::assert_eq;
+use serde_json::{Value, json};
+
+use support::{FakePty, spec};
+
+type Client = BufReader<UnixStream>;
+
+/// Send one request line the way a client does and hand back what the server writes.
+fn connect(host: &Arc<Host>, request: &str) -> io::Result<Client> {
+    let (client, remote) = UnixStream::pair()?;
+    let shared = Arc::clone(host);
+    thread::spawn(move || connection(&shared, remote));
+    let mut writer = client.try_clone()?;
+    writer.write_all(request.as_bytes())?;
+    writer.write_all(b"\n")?;
+
+    Ok(BufReader::new(client))
+}
+
+fn reply(client: &mut Client) -> io::Result<Value> {
+    let mut line = String::new();
+    client.read_line(&mut line)?;
+
+    Ok(serde_json::from_str(&line)?)
+}
+
+fn call(host: &Arc<Host>, request: &Value) -> io::Result<Value> {
+    reply(&mut connect(host, &request.to_string())?)
+}
+
+fn frame(client: &mut Client) -> io::Result<(u8, Vec<u8>)> {
+    let mut head = [0_u8; 5];
+    client.read_exact(&mut head)?;
+    let [tag, first, second, third, fourth] = head;
+    let len = usize::try_from(u32::from_be_bytes([first, second, third, fourth]))
+        .map_err(io::Error::other)?;
+    let mut payload = vec![0_u8; len];
+    client.read_exact(&mut payload)?;
+
+    Ok((tag, payload))
+}
+
+fn attach(host: &Arc<Host>) -> io::Result<Client> {
+    let mut client = connect(host, &json!({ "op": "attach", "id": "agent" }).to_string())?;
+    assert_eq!(
+        reply(&mut client)?,
+        json!({ "ok": true }),
+        "attach accepted"
+    );
+
+    Ok(client)
+}
+
+/// A copy of what the scripted terminal recorded.
+fn snapshot<Item: Clone>(cell: &Mutex<Item>) -> io::Result<Item> {
+    cell.lock()
+        .map(|guard| guard.clone())
+        .map_err(|err| io::Error::other(err.to_string()))
+}
+
+fn spawn_request() -> Value {
+    let spec = spec();
+
+    json!({ "op": "spawn", "id": "agent", "argv": spec.argv, "cwd": spec.cwd })
+}
+
+fn host_with(cap: usize) -> io::Result<(Arc<Host>, FakePty)> {
+    let pty = FakePty::default();
+    let host = Arc::new(Host::new(Box::new(pty.clone()), cap));
+    let spawned = call(&host, &spawn_request())?;
+    assert_eq!(spawned.get("ok"), Some(&json!(true)), "spawned: {spawned}");
+
+    Ok((host, pty))
+}
+
+#[test]
+fn a_gui_that_dies_leaves_the_session_and_its_screen_for_the_next_one() -> io::Result<()> {
+    let (host, pty) = host_with(1024)?;
+    let mut fake = pty.take();
+    let mut first = attach(&host)?;
+    fake.emit(b"screen").map_err(io::Error::other)?;
+    assert_eq!(
+        frame(&mut first)?,
+        (TAG_OUTPUT, b"screen".to_vec()),
+        "live to the first GUI"
+    );
+    drop(first);
+
+    fake.emit(b"+more").map_err(io::Error::other)?;
+    let mut second = attach(&host)?;
+    let mut seen = Vec::new();
+    while seen.len() < b"screen+more".len() {
+        let (tag, bytes) = frame(&mut second)?;
+        assert_eq!(tag, TAG_OUTPUT, "output until the exit");
+        seen.extend(bytes);
+    }
+    assert_eq!(seen, b"screen+more".to_vec(), "the whole screen, once");
+
+    fake.finish(0).map_err(io::Error::other)?;
+    let (tag, payload) = frame(&mut second)?;
+    assert_eq!(tag, TAG_EXIT, "exit frame");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&payload)?,
+        json!({ "code": 0, "signal": null }),
+        "exit info"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn the_cap_from_config_bounds_what_a_late_client_replays() -> io::Result<()> {
+    let (host, pty) = host_with(8)?;
+    let fake = pty.take();
+    let mut probe = attach(&host)?;
+    fake.emit(b"0123456789ABCDEF").map_err(io::Error::other)?;
+    assert_eq!(frame(&mut probe)?.0, TAG_OUTPUT, "the pump took it in");
+
+    let mut late = attach(&host)?;
+    assert_eq!(
+        frame(&mut late)?,
+        (TAG_OUTPUT, b"89ABCDEF".to_vec()),
+        "the newest 8 bytes"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn input_resize_and_signal_reach_the_child_and_list_reports_it() -> io::Result<()> {
+    let (host, pty) = host_with(1024)?;
+    let fake = pty.take();
+    let ok = json!({ "ok": true });
+
+    assert_eq!(
+        call(
+            &host,
+            &json!({ "op": "input", "id": "agent", "text": "ls\r" })
+        )?,
+        ok,
+        "input"
+    );
+    assert_eq!(
+        call(
+            &host,
+            &json!({ "op": "resize", "id": "agent", "rows": 50, "cols": 120 })
+        )?,
+        ok,
+        "resize"
+    );
+    assert_eq!(
+        call(
+            &host,
+            &json!({ "op": "signal", "id": "agent", "signal": "term" })
+        )?,
+        ok,
+        "signal"
+    );
+    assert_eq!(snapshot(&fake.written)?, b"ls\r".to_vec(), "keystrokes");
+    assert_eq!(
+        snapshot(&fake.sizes)?,
+        vec![Size {
+            rows: 50,
+            cols: 120
+        }],
+        "size"
+    );
+    assert_eq!(snapshot(&fake.signals)?, vec![Signal::Term], "signals");
+    assert_eq!(
+        call(&host, &json!({ "op": "list" }))?,
+        json!({ "ok": true, "sessions": [{ "id": "agent", "pid": 4242, "running": true, "exit": null }] }),
+        "list"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_bad_request_or_an_unknown_session_is_an_error_reply() -> io::Result<()> {
+    let (host, _pty) = host_with(1024)?;
+
+    let unknown = call(&host, &json!({ "op": "input", "id": "nope", "text": "x" }))?;
+    assert!(unknown.get("error").is_some(), "unknown session: {unknown}");
+    let garbage = reply(&mut connect(&host, "not json")?)?;
+    assert!(
+        garbage
+            .get("error")
+            .and_then(Value::as_str)
+            .is_some_and(|text| text.starts_with("bad request")),
+        "garbage: {garbage}"
+    );
+    let twice = call(&host, &spawn_request())?;
+    assert!(
+        twice.get("error").is_some(),
+        "a running id is refused: {twice}"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn an_exit_reaches_the_gui_even_while_a_descendant_holds_the_terminal() -> io::Result<()> {
+    let (host, pty) = host_with(1024)?;
+    let fake = pty.take();
+    let mut gui = attach(&host)?;
+    fake.exit_leaving_stream_open(7).map_err(io::Error::other)?;
+
+    let (tag, payload) = frame(&mut gui)?;
+    assert_eq!(tag, TAG_EXIT, "exit frame");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&payload)?,
+        json!({ "code": 7, "signal": null }),
+        "exit info"
+    );
+
+    Ok(())
+}
