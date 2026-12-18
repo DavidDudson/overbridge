@@ -3,24 +3,32 @@ use std::time::Instant;
 
 use gpui::{App, Context, IntoElement, Render, Window, div, rgb};
 use gpui::{ParentElement as _, Styled as _};
-use ob_gui_api::{Theme, Token};
+use ob_gui_api::{Theme, Token, Workspaces};
 
 use crate::options::Options;
+use crate::workspace_list;
 
 /// The root view of the window.
 pub(crate) struct Shell {
     started: Instant,
     options: Options,
     theme: Theme,
+    workspaces: Workspaces,
     reported: bool,
 }
 
 impl Shell {
-    pub(crate) const fn new(started: Instant, options: Options, theme: Theme) -> Self {
+    pub(crate) const fn new(
+        started: Instant,
+        options: Options,
+        theme: Theme,
+        workspaces: Workspaces,
+    ) -> Self {
         Self {
             started,
             options,
             theme,
+            workspaces,
             reported: false,
         }
     }
@@ -52,6 +60,6 @@ impl Render for Shell {
             .size_full()
             .bg(rgb(self.theme.color(Token::Background).hex()))
             .text_color(rgb(self.theme.color(Token::Foreground).hex()))
-            .child("overbridge")
+            .child(workspace_list::list(&self.workspaces, &self.theme))
     }
 }
