@@ -16,6 +16,7 @@ mod geometry;
 mod host;
 mod launch;
 mod runner;
+mod screencast;
 mod sway;
 mod xdotool;
 
@@ -32,5 +33,6 @@ pub use geometry::{CellSize, PaneCells, Rect, pane_rect};
 pub use host::{Effect, Event, Host, LAUNCH_TIMEOUT_MS, Phase};
 pub use launch::{BROWSER_TMPDIR, Cdp, Launch, NameError, args, profile_dir, window_class};
 pub use runner::{CommandRunner, DEFAULT_RUNNER_LIMIT_MS};
+pub use screencast::{CastCommand, CastEvent, Screencast, ScreencastConfig};
 pub use sway::Swaymsg;
 pub use xdotool::Xdotool;
