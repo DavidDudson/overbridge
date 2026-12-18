@@ -22,6 +22,8 @@ pub const POLL: Duration = Duration::from_millis(250);
 
 /// Stands where the supervisor changes the argv, to find it again in an invocation built around it.
 const MARKER: &str = "__overbridge_extra_marker__";
+/// What the host's 409 on a spawn says when the session is already up (`session_route.rs`).
+const ALREADY_RUNNING: &str = "already running";
 const TAG_OUTPUT: u8 = 0;
 const TAG_EXIT: u8 = 1;
 const FRAME_HEAD: usize = 5;
@@ -34,7 +36,7 @@ pub struct Reply {
     pub body: String,
 }
 
-/// The calls of the host. `None` is any failure to reach it, as in `send` of the TypeScript.
+/// The calls of the host. `None` is any failure to reach it.
 pub trait SessionApi {
     /// One request with its whole answer.
     fn call(&self, method: &str, path: &str, body: Option<&[u8]>) -> Option<Reply>;
@@ -162,6 +164,7 @@ enum Listing {
     Absent,
 }
 
+/// Look the workspace's session up in the host's list.
 fn listed(api: &dyn SessionApi, ws: &str) -> Listing {
     let Some(reply) = api.call("GET", "/session", None) else {
         return Listing::Down;
@@ -187,6 +190,7 @@ fn listed(api: &dyn SessionApi, ws: &str) -> Listing {
     })
 }
 
+/// Ask the host to start the agent: true when it runs (started or already running), false when it is not hosted.
 fn spawn_hosted(
     api: &dyn SessionApi,
     hosted: &Hosted<'_>,
@@ -217,7 +221,7 @@ fn spawn_hosted(
     let started = api.call("POST", "/session/spawn", Some(body.to_string().as_bytes()));
 
     Ok(started.is_some_and(|reply| {
-        reply.status == 200 || (reply.status == 409 && reply.body.contains("already running"))
+        reply.status == 200 || (reply.status == 409 && reply.body.contains(ALREADY_RUNNING))
     }))
 }
 
@@ -251,7 +255,11 @@ fn attach_loop(api: &dyn SessionApi, ws: &str, term: &mut dyn Terminal, wait: &d
         let Some(code) = pump(stream, term) else {
             // the stream dropped without an exit: reattach while the session still runs
             match listed(api, ws) {
-                Listing::Row { running: true, .. } => continue,
+                Listing::Row { running: true, .. } => {
+                    wait();
+
+                    continue;
+                }
                 Listing::Down | Listing::Row { .. } | Listing::Absent => return last,
             }
         };
@@ -452,7 +460,7 @@ mod tests {
         }
     }
 
-    fn on(name: &str) -> Option<String> {
+    fn host_enabled_env(name: &str) -> Option<String> {
         (name == SESSION_HOST_ENV).then(|| "1".to_owned())
     }
 
@@ -492,7 +500,7 @@ mod tests {
             env: &env,
         };
         let mut screen = Screen::default();
-        let code = run_hosted(&on, fake, &hosted, &mut screen, &|| {}).unwrap();
+        let code = run_hosted(&host_enabled_env, fake, &hosted, &mut screen, &|| {}).unwrap();
 
         (code, String::from_utf8(screen.out).unwrap())
     }
