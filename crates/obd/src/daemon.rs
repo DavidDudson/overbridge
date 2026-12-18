@@ -422,9 +422,11 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         Route::Publish => publish(core, req).await,
         Route::PrList => prlist(core, &req).await,
         Route::Silence => silence(core, req).await,
-        item @ (Route::GhRead | Route::GhInvalidate | Route::PrContext | Route::PrChecks) => {
-            item_route(core, &item, req).await
-        }
+        item @ (Route::GhRead
+        | Route::GhInvalidate
+        | Route::PrContext
+        | Route::PrChecks
+        | Route::CiLogs) => item_route(core, &item, req).await,
         Route::Session(call) => session(core, call, req).await,
         Route::Proxy => proxy(core, req, now).await,
     }
@@ -525,6 +527,7 @@ async fn item_route(core: &Arc<Core>, route: &Route, req: Request<Incoming>) -> 
         Route::GhInvalidate => gh_invalidate(core, &req).await,
         Route::PrContext => pr_context(core, &req).await,
         Route::PrChecks => pr_checks(core, &req).await,
+        Route::CiLogs => ci_logs(core, req).await,
         Route::GhRead => gh_read(core, req).await,
         Route::Reply(_)
         | Route::Status
@@ -580,6 +583,33 @@ async fn pr_context(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body>
     reply(&answered.unwrap_or_else(|| {
         Reply::json(500, &serde_json::json!({ "error": "context read aborted" }))
     }))
+}
+
+/// `POST /ci/logs`: a failed job's or run's trimmed log. Its own task, like the other reads.
+async fn ci_logs(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
+    let Ok(bytes) = Limited::new(req.into_body(), crate::gh_run::BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+    else {
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "body must be a JSON request" }),
+        ));
+    };
+    let core = Arc::clone(core);
+    let answered = tokio::spawn(async move {
+        let handle = core.ci()?;
+        Some(crate::ci_run::answer(handle, &bytes).await)
+    })
+    .await
+    .ok()
+    .flatten();
+    reply(
+        &answered.unwrap_or_else(|| {
+            Reply::json(500, &serde_json::json!({ "error": "log read aborted" }))
+        }),
+    )
 }
 
 /// `GET /pr-checks?repo=&pr=[&head=]`: a PR's view from the batch. Its own task, so a client that goes away does not stop a call others wait on.

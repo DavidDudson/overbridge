@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 
 use crate::batch_run::{BatchHandle, ROUTE as PR_CHECKS};
+use crate::ci_run::{CiHandle, ROUTE as CI_LOGS};
 use crate::context_run::{ContextHandle, ROUTE as PR_CONTEXT};
 use crate::events::Events;
 use crate::gh_run::{GhHandle, INVALIDATE as GH_INVALIDATE, READ as GH_READ};
@@ -46,6 +47,8 @@ pub struct Core {
     context: OnceLock<ContextHandle>,
     /// `GET /pr-checks`, once obd holds the PR batcher.
     batch: OnceLock<BatchHandle>,
+    /// `POST /ci/logs`, once obd holds the rate gate it reads behind.
+    ci: OnceLock<CiHandle>,
     /// The agent session host, once obd runs it.
     sessions: OnceLock<SessionHandle>,
     /// The daemon's own executable: an upgrade that deletes it leaves a daemon no client can trust to start work.
@@ -87,6 +90,7 @@ impl Core {
             gh: OnceLock::new(),
             context: OnceLock::new(),
             batch: OnceLock::new(),
+            ci: OnceLock::new(),
             sessions: OnceLock::new(),
             worker_file: None,
             started,
@@ -119,6 +123,17 @@ impl Core {
     /// Let obd answer `GET /pr-checks` from now on. The first handle set stays.
     pub fn set_batch(&self, handle: BatchHandle) {
         let _first = self.batch.set(handle).is_ok();
+    }
+
+    /// Let obd answer `POST /ci/logs` from now on. The first handle set stays.
+    pub fn set_ci(&self, handle: CiHandle) {
+        let _first = self.ci.set(handle).is_ok();
+    }
+
+    /// The CI logs route, when obd answers it.
+    #[must_use]
+    pub fn ci(&self) -> Option<&CiHandle> {
+        self.ci.get()
     }
 
     /// The PR checks route, when obd answers it.
@@ -264,6 +279,8 @@ pub enum Route {
     PrContext,
     /// `GET /pr-checks`, the PR batch read in obd; only once the batcher is installed.
     PrChecks,
+    /// `POST /ci/logs`, a CI log read in obd; only once the gate is installed.
+    CiLogs,
     /// `/session/*`, the agent session host; only once obd runs it.
     Session(Call),
     /// Everything else goes to the TS server.
@@ -342,6 +359,7 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
         (&Method::POST, SILENCE_ROUTE) if core.silence().is_some() => Route::Silence,
         (&Method::GET, PR_CONTEXT) if core.context().is_some() => Route::PrContext,
         (&Method::GET, PR_CHECKS) if core.batch().is_some() => Route::PrChecks,
+        (&Method::POST, CI_LOGS) if core.ci().is_some() => Route::CiLogs,
         (_, item) if core.sessions().is_some() && session_route::is_route(item) => {
             session_route::parse(method, item).map_or_else(
                 || Route::Reply(Reply::json(404, &json!({ "error": "not found" }))),

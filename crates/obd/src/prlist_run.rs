@@ -23,6 +23,7 @@ use serde_json::Value;
 use tokio::task::JoinSet;
 
 use crate::batch_run::live;
+use crate::ci_run::CiHandle;
 use crate::context_run::{ContextHandle, bare_of};
 use crate::daemon::Config;
 use crate::events::Events;
@@ -405,6 +406,7 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
     );
     let context = ContextHandle::new(PrContextStore::new(reads));
     core.set_context(context.clone());
+    core.set_ci(CiHandle::new(meta_dir(&cfg.root), Arc::clone(&gate)));
     core.set_batch(live(Arc::new(gh.clone()), Arc::clone(&gate), &cfg.root));
     core.set_gh(GhHandle::new(
         bulk(gh.clone()),
