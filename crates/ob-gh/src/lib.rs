@@ -27,6 +27,7 @@ mod prlist_read;
 mod probe;
 mod query;
 mod rate;
+mod reply_error;
 mod review_rows;
 mod reviewers;
 mod rows;
@@ -36,6 +37,7 @@ mod time;
 #[cfg(test)]
 mod testkit;
 
+pub use reply_error::ReplyError;
 pub use api::{
     GhReply, GhRequest, Invalidation, handle_invalidate, handle_invalidate_with, handle_read,
     parse_invalidation, parse_reply, parse_request, read_locally, request_problem, run_gh_request,

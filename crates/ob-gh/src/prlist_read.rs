@@ -12,6 +12,7 @@ use crate::bulk::GraphQl;
 use crate::gates::carry_seen_at;
 use crate::prlist::{FullRead, PrListKind};
 use crate::probe::{MAX_PAGE_SIZE, search_query};
+use crate::reply_error::ReplyError;
 use crate::query::str_of;
 use crate::review_rows::read_reviews;
 use crate::rows::{merged_row_of, open_row_of};
@@ -80,22 +81,16 @@ pub struct Search {
     pub merged: Vec<Value>,
 }
 
-fn first_error(reply: &Value) -> Option<&str> {
-    reply.pointer("/errors/0/message").and_then(Value::as_str)
-}
-
 /// The open PRs' ids and the recent merges' rows from the search reply. A reply with no `data.search.nodes` is a failure of the whole call.
 ///
 /// # Errors
 /// GitHub's first error message, else that the reply had no search results.
-pub(crate) fn search_from_reply(reply: &Value) -> Result<Search, String> {
+pub(crate) fn search_from_reply(reply: &Value) -> Result<Search, ReplyError> {
     let Some(nodes) = reply
         .pointer("/data/search/nodes")
         .and_then(Value::as_array)
     else {
-        return Err(first_error(reply)
-            .unwrap_or("GitHub reply had no search results")
-            .to_owned());
+        return Err(ReplyError::first_or(reply, ReplyError::NoSearch));
     };
     let ids = nodes
         .iter()
@@ -119,11 +114,9 @@ pub(crate) fn search_from_reply(reply: &Value) -> Result<Search, String> {
 ///
 /// # Errors
 /// GitHub's first error message, else that the reply had no pull requests.
-pub(crate) fn rows_from_details(reply: &Value) -> Result<Vec<Value>, String> {
+pub(crate) fn rows_from_details(reply: &Value) -> Result<Vec<Value>, ReplyError> {
     let Some(nodes) = reply.pointer("/data/nodes").and_then(Value::as_array) else {
-        return Err(first_error(reply)
-            .unwrap_or("GitHub reply had no pull requests")
-            .to_owned());
+        return Err(ReplyError::first_or(reply, ReplyError::NoPullRequests));
     };
     Ok(nodes
         .iter()
@@ -144,7 +137,7 @@ async fn detail_rows<Gql: GraphQl>(
             .query(&query, &json!({ "ids": ids }), forced)
             .await
             .map_err(|err| format!("gh api graphql failed: {err} (details)"))?;
-        rows_from_details(&reply)
+        rows_from_details(&reply).map_err(|err| err.to_string())
     };
     match once().await {
         Ok(rows) => Ok(rows),
@@ -193,7 +186,7 @@ pub async fn read_my_prs<Gql: GraphQl>(
         .query(&search_graphql(page_size), &vars, forced)
         .await
         .map_err(|err| format!("gh api graphql failed: {err} (search)"))?;
-    let Search { ids, merged } = search_from_reply(&reply)?;
+    let Search { ids, merged } = search_from_reply(&reply).map_err(|err| err.to_string())?;
     let calls: Vec<&[String]> = ids.chunks(PRS_PER_CALL).collect();
     let mut rows = Vec::new();
     for wave in calls.chunks(PARALLEL_CALLS) {
@@ -231,4 +224,22 @@ pub async fn read_full_rows<Gql: GraphQl>(
         }
     };
     Ok(carry_seen_at(&rows, req.old_rows, &iso_text(req.now)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+
+    #[test]
+    fn a_reply_with_no_data_fails_with_githubs_message_or_what_was_missing() {
+        let bad = json!({ "errors": [{ "message": "Bad credentials" }] });
+        let empty = json!({});
+        let github = || ReplyError::GitHub("Bad credentials".to_owned());
+
+        assert_eq!(search_from_reply(&bad).map(|_| ()), Err(github()));
+        assert_eq!(search_from_reply(&empty).map(|_| ()), Err(ReplyError::NoSearch));
+        assert_eq!(rows_from_details(&bad), Err(github()));
+        assert_eq!(rows_from_details(&empty), Err(ReplyError::NoPullRequests));
+    }
 }

@@ -160,7 +160,7 @@ ob-gui-diff-gpui = 16
 ob-fs = 36
 ob-request-policy = 9
 ob-request-cmd = 3
-ob-gh = 231   # +1: `build_items_query`, which `block --on-pr` in ob-life sends
+ob-gh = 232   # +1: `build_items_query`, which `block --on-pr` in ob-life sends; +1: `ReplyError`
 ob-prlist = 35
 ob-git = 43      # main 40, +3 for `rm`: drop_scratch_trees, registered_worktrees, trusted_scratch_root
 ob-guard = 48
@@ -252,7 +252,7 @@ default = 0
 
 [stringly-error.crates]
 ob-cli = 1
-ob-gh = 47
+ob-gh = 43
 ob-testkit = 2
 obd = 18
 
