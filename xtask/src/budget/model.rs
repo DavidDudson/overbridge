@@ -48,8 +48,12 @@ pub(crate) enum Mode {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub(crate) struct Budget {
-    /// Report-only or blocking.
+    /// Whether a breach of the crate counts or the proc-macro list fails the job.
     pub(crate) mode: Mode,
+    /// Whether a slow clean check fails the job. Wall time is noisy on shared runners, so it stays
+    /// report-only until the CI numbers set the cap.
+    #[serde(default = "report")]
+    pub(crate) time_mode: Mode,
     /// Most unique `name version` crates in `cargo tree`, workspace members left out.
     pub(crate) max_unique_crates: usize,
     /// Most seconds a clean `cargo check` may take, before the tolerance.
@@ -79,6 +83,10 @@ pub(crate) struct GuiBudget {
     /// The only proc-macro crates allowed in their graph.
     #[serde(default)]
     pub(crate) proc_macro_allow: BTreeSet<String>,
+}
+
+const fn report() -> Mode {
+    Mode::Report
 }
 
 impl FromStr for Budget {

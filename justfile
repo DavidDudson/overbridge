@@ -100,7 +100,7 @@ rs-deny:
 gui-deny:
     cargo deny --locked --manifest-path crates/ob-gui/Cargo.toml --config deny.gui.toml check
 
-# Compile-time and dependency budget (arch/budget.toml): clean-check time, unique crates, proc-macro crates. Report-only until its mode says block.
+# Compile-time and dependency budget (arch/budget.toml): clean-check time, unique crates, proc-macro crates. Crate count and proc-macros block; the time cap follows `time-mode`.
 # Options: --runs N (median of N clean checks), --skip-time, --enforce (fail on a breach whatever the mode)
 rust-budget *args:
     cargo xtask budget {{args}}

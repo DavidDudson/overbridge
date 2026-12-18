@@ -1,9 +1,11 @@
 # Compile-time and dependency budget, read by `cargo xtask budget` (`just rust-budget`).
 # Raising a number or an allow-list entry is a reviewed diff: say why in the PR.
 #
-# Report-only until 2026-12-29 (two weeks of CI numbers), then `mode = "block"` in its own PR,
-# with the time cap set from the CI runs. Baseline measured 2026-12-15 on a local 16-thread machine.
-mode = "report"
+# The crate count and the proc-macro list block now (they are exact, so they never flake on a shared runner).
+# Wall time stays report-only (`time-mode`) until 2026-12-29, two weeks of CI numbers; then `time-mode = "block"`
+# in its own PR, with `max-check-seconds` set from the CI runs. Baseline measured 2026-12-15 on a local 16-thread machine.
+mode = "block"
+time-mode = "report"
 
 # Unique `name version` crates in `cargo tree` for x86_64-unknown-linux-gnu, workspace members
 # left out. Measured 263 on main at 2026-12-15 (255 before the ob-pty, ob-turn and guard crates landed); the cap leaves room for a few small crates, not a framework.
