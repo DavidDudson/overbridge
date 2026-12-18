@@ -43,10 +43,6 @@ fn run_at(env: &Env, args: &[&str], now_ms: f64) -> Option<String> {
     let opts = parse(rest)?;
     let meta = env.meta();
 
-    // TypeScript renames a legacy `.ws` folder as it resolves the meta folder
-    if !meta.exists() && env.root.join(".ws").exists() {
-        return None;
-    }
     let dir = meta.join("logs");
     let files = list(&dir)?;
     let lines = match (*sub, opts.component) {

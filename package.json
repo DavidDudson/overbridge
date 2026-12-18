@@ -10,8 +10,7 @@
     "url": "git+https://github.com/DavidDudson/overbridge.git"
   },
   "bin": {
-    "overbridge": "src/cli.ts",
-    "ws": "src/cli.ts"
+    "overbridge": "src/cli.ts"
   },
   "files": [
     "src",

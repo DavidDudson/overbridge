@@ -63,7 +63,7 @@
           doCheck = false;
           meta.mainProgram = "obd";
         });
-        # What `overbridge`, `ws`, `ob`, `obd` and `ob-hook` install together: the TypeScript CLI plus the Rust binaries it hands work to
+        # What `overbridge`, `ob`, `obd` and `ob-hook` install together: the TypeScript CLI plus the Rust binaries it hands work to
         # (`overbridge mcp` runs `ob mcp`, the server fronts itself with `obd`). They share one bin folder, so each finds the others on PATH.
         default = pkgs.symlinkJoin {
           name = "overbridge-0.1.0";
@@ -88,7 +88,6 @@
               --set OVERBRIDGE_VERSION ${self.shortRev or self.dirtyShortRev or "dev"} \
               --set OVERBRIDGE_BUILD_TIME ${toString (self.lastModified or 0)} \
               --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.git pkgs.gh pkgs.tmux pkgs.difftastic ]}
-            ln -s overbridge $out/bin/ws
           '';
           meta.mainProgram = "overbridge";
         };

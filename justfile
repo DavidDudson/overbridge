@@ -107,15 +107,8 @@ rs-arch:
 rs-fixture:
     bash xtask/fixtures/run.sh
 
-# Old names, kept while sibling branches still use them; drop once they have merged.
-alias rust-test := rs-test
-alias rust-fmt := rs-fmt
-alias rust-lint := rs-clippy
-alias rust-deny := rs-deny
-
 # Every Rust gate in one go: the local loop. CI runs each as its own job.
 rs-check: rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-test rs-fixture
-alias rust-check := rs-check
 
 # Time the hook commands over the synthetic corpus, A/B alternating, cold and warm; JSON on stdout.
 # Options: --n 500 --a "<cmd>" --b "<cmd>" --only pre-bash,stop --temps cold,warm --wrapper <overbridge> --table

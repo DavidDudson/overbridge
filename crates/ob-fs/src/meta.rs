@@ -11,22 +11,13 @@ use crate::error::FsError;
 pub struct MetaDir(PathBuf);
 
 impl MetaDir {
-    /// The meta folder of `root`, first renaming the pre-rename `.ws` folder in place if only that exists.
+    /// The meta folder of `root`.
     ///
     /// # Errors
     ///
-    /// [`FsError::Io`] when the legacy folder cannot be renamed.
+    /// None today; it keeps the `Result` its callers already handle.
     pub fn open(root: &Path) -> Result<Self, FsError> {
-        let dir = root.join(".overbridge");
-        let legacy = root.join(".ws");
-        if !dir.exists()
-            && legacy.exists()
-            && let Err(err) = fs::rename(&legacy, &dir)
-            && !dir.exists()
-        {
-            return Err(FsError::io(&legacy)(err));
-        }
-        Ok(Self(dir))
+        Ok(Self(root.join(".overbridge")))
     }
 
     /// `state.json`.
@@ -84,25 +75,6 @@ mod tests {
         assert_eq!(meta.state_lock(), root.join("state.lock"));
         assert_eq!(meta.agent_dir(), root.join("agent"));
         assert_eq!(meta.history_dir(), root.join("history"));
-    }
-
-    #[test]
-    fn a_legacy_ws_folder_is_renamed_once() {
-        let tmp = tempfile::tempdir().unwrap();
-        fs::create_dir_all(tmp.path().join(".ws")).unwrap();
-        fs::write(tmp.path().join(".ws").join("state.json"), "{}").unwrap();
-        let meta = MetaDir::open(tmp.path()).unwrap();
-        assert_eq!(fs::read_to_string(meta.state_file()).unwrap(), "{}");
-        assert!(!tmp.path().join(".ws").exists(), "legacy folder moved");
-    }
-
-    #[test]
-    fn an_existing_meta_folder_wins_over_a_legacy_one() {
-        let tmp = tempfile::tempdir().unwrap();
-        fs::create_dir_all(tmp.path().join(".ws")).unwrap();
-        fs::create_dir_all(tmp.path().join(".overbridge")).unwrap();
-        MetaDir::open(tmp.path()).unwrap();
-        assert!(tmp.path().join(".ws").exists(), "legacy folder untouched");
     }
 
     #[test]
