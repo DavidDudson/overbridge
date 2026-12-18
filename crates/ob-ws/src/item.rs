@@ -5,7 +5,8 @@ use ob_config::Json;
 const GITHUB_ID_DIGITS: usize = 7;
 
 /// A GitHub `project` of the form `owner/repo`, each part of word characters, `.` and `-`.
-fn is_owner_repo(text: &str) -> bool {
+#[must_use]
+pub fn is_owner_repo(text: &str) -> bool {
     let word = |part: &str| {
         !part.is_empty()
             && part
@@ -90,7 +91,9 @@ fn jira_id(key: &str, branch: &str) -> Option<String> {
         })
 }
 
-fn is_jira_key(key: &str) -> bool {
+/// Whether `key` is a Jira project key: an uppercase letter, then uppercase letters, digits and `_`.
+#[must_use]
+pub fn is_jira_key(key: &str) -> bool {
     let mut chars = key.chars();
 
     chars.next().is_some_and(|first| first.is_ascii_uppercase())

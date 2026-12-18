@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { currentBranch } from "./git";
 import { closeItem, CloseMode, type CloseRequest } from "./item-close";
 import { providerFor } from "./pm";
 import { createTechDebtItem, type NewItem, type Provider } from "./pm/provider";
@@ -8,11 +7,7 @@ import { loadRepoConfig, type ProjectManagement } from "./project-config";
 import { fail, run } from "./util";
 
 const ITEM_USAGE = `usage: overbridge item <action>
-  view <id>                         {id,title,url} as JSON
-  from-branch [branch]              the item id a branch names, or null (default: current branch)
-  branch <id> [--title t]           a branch name for the item
   brief <id> [--fresh]              item, comments, lineage, PRs, claim and branch, as one JSON document
-  assigned                          open items assigned to me, as JSON
   create --title t (--body b | --body-file f|-) [--label l]... [--parent id] [--tech-debt]
   edit <id> (--body b | --body-file f|-)
   close <id> (--done | --partial) [--gap text | --gap-file f|-]
@@ -56,22 +51,6 @@ const parseItemArgs = (rest: string[]) =>
 
 type ItemValues = ReturnType<typeof parseItemArgs>["values"];
 
-function itemView(provider: Provider, id: string): string {
-  const title = provider.title(id);
-
-  if (title === undefined) fail(`${id}: not found`);
-
-  return json({ id, title, url: provider.link(id) });
-}
-
-function itemBranch(provider: Provider, id: string, title: string | undefined): string {
-  const resolved = title ?? provider.title(id);
-
-  if (resolved === undefined) fail(`${id}: not found; pass --title`);
-
-  return provider.branchName({ id, title: resolved });
-}
-
 function itemCreate(provider: Provider, pm: ProjectManagement, values: ItemValues): string {
   if (!values.title) fail("overbridge item create: --title is required");
   const item: NewItem = { title: values.title, body: body(values), labels: values.label ?? [] };
@@ -110,24 +89,14 @@ function itemClose(provider: Provider, id: string, values: ItemValues): string {
 
 /**
  * Run one `item` action against `provider` and return what to print (undefined for none).
- * `branch` is the current branch, used when `from-branch` gets no argument.
  */
-export function runItem(provider: Provider, pm: ProjectManagement, argv: string[], branch: () => string): string | undefined {
+export function runItem(provider: Provider, pm: ProjectManagement, argv: string[]): string | undefined {
   const [action, ...rest] = argv;
   const { values, positionals } = parseItemArgs(rest);
   const id = positionals[0];
   const needId = (): string => id ?? fail(`overbridge item ${action}: an item id is required`);
 
   switch (action) {
-    case "view":
-      return itemView(provider, needId());
-    // A branch that names no item is an answer, not an error: print null and exit 0.
-    case "from-branch":
-      return provider.idFromBranch(id ?? branch()) || "null";
-    case "branch":
-      return itemBranch(provider, needId(), values.title);
-    case "assigned":
-      return json(provider.assigned());
     case "create":
       return itemCreate(provider, pm, values);
     case "edit":
@@ -155,7 +124,7 @@ export async function item(argv: string[]): Promise<number> {
   if (!pm) fail(`${dir}: no project-management in overbridge.yml (see 'overbridge config show')`);
 
   try {
-    const out = runItem(providerFor(pm, dir), pm, argv, () => currentBranch(dir) ?? "");
+    const out = runItem(providerFor(pm, dir), pm, argv);
 
     if (out !== undefined) console.log(out);
 

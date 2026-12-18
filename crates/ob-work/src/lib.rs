@@ -24,6 +24,7 @@ mod diff_panel;
 mod diff_toggle;
 mod gh;
 mod git;
+mod item;
 mod phase;
 mod pr_act;
 mod pr_checks;
@@ -62,6 +63,10 @@ pub const ROUTES: &[&[&str]] = &[
     &["ahead"],
     &["prereqs"],
     &["skill"],
+    &["item", "view"],
+    &["item", "from-branch"],
+    &["item", "branch"],
+    &["item", "assigned"],
     &["stack", "verify"],
     &["silence"],
     &["init"],
@@ -131,6 +136,12 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["pr", "checks", rest @ ..] => pr_checks::run(env, &GitCli, server, rest, io),
         ["pr", "context", rest @ ..] => pr_context::run(env, &GitCli, server, rest, io),
         ["pr", "status", rest @ ..] => pr_status::run(env, &GitCli, server, rest, io),
+        ["item", rest @ ..] => match rest {
+            ["view" | "from-branch" | "branch" | "assigned", ..] => {
+                item::run(env, &GitCli, None, rest, io)
+            }
+            _ => Exit::Fallback,
+        },
         ["stack", rest @ ..] => stack_verify::run(env, rest, io),
         ["decorators", rest @ ..] => {
             decorators::run(env, &decorators_run::Host::system(), rest, io)
@@ -224,6 +235,7 @@ mod tests {
                 "skill",
                 "sync-main",
                 "view",
+                "item",
             ]
             .contains(&result[0])
         }) {

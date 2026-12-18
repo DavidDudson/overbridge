@@ -23,6 +23,7 @@ ob-proc = { path = "../ob-proc" }
 ob-spawn = { path = "../ob-spawn" }
 ob-view = { path = "../ob-view" }
 ob-watch = { path = "../ob-watch" }
+ob-ws = { path = "../ob-ws" }
 regex.workspace = true
 regress.workspace = true
 serde.workspace = true
