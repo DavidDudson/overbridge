@@ -4864,6 +4864,7 @@ version = "2.0.0"
 dependencies = [
  "ob-diff",
  "ob-diffview",
+ "ob-gui-api",
  "ob-proto",
  "pretty_assertions",
  "tempfile",

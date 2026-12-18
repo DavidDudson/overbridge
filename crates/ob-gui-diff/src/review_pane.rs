@@ -1,0 +1,788 @@
+//! The local review pane (#610) behind the `Pane` trait: the list of workspaces waiting for review, and the
+//! chunk-by-chunk review of one of them. Pure state over [`ReviewList`]: keys go in, and what the shell must do
+//! (read the branch diff, type into a session, `thaw`) comes out as [`Effect`]s, so no window, process or server
+//! is needed to run it. The shell draws [`ReviewView`] with its toolkit and reports each result back.
+
+use std::collections::BTreeMap;
+
+use ob_gui_api::{Action, Key, KeyOutcome, Pane, Size, key_name, resolve};
+use ob_proto::gui::ReviewRow;
+
+use crate::review::{Chunk, ChunkKind, Outbound, ReviewList, notes_in, risk_of};
+use crate::state::Move;
+
+/// What the list supports, in legend order.
+const LIST_KEYS: [Action; 9] = [
+    Action::Down,
+    Action::Up,
+    Action::Top,
+    Action::Bottom,
+    Action::Enter,
+    Action::Freeze,
+    Action::Delete,
+    Action::Refresh,
+    Action::Quit,
+];
+
+/// Rows of the pane the chunk view spends on its own lines (title, place, risk, note, footer).
+const CHROME_ROWS: usize = 5;
+const EMPTY_REVIEW: &str = "no committed changes against the branch base";
+const LOADING: &str = "loading the branch diff";
+
+/// What the shell does for the pane; each is the caller's, the pane runs nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Effect {
+    /// Read the review list again.
+    Refresh,
+    /// Read the branch diff of a workspace and hand its chunks to [`ReviewPane::loaded`].
+    LoadDiff { ws: String },
+    /// `thaw <ws>` for an iceboxed workspace.
+    Thaw { ws: String },
+    /// Type, thaw with a prompt or clear the mark; report the result with [`ReviewPane::delivered`].
+    Run(Outbound),
+}
+
+/// How a diff line is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LineKind {
+    Added,
+    Removed,
+    Context,
+}
+
+/// One drawn line of a chunk.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BodyLine {
+    pub kind: LineKind,
+    pub text: String,
+}
+
+/// One workspace of the list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListLine {
+    pub ws: String,
+    pub summary: String,
+    pub since: String,
+    pub iceboxed: bool,
+    pub risks: usize,
+}
+
+/// What the pane shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReviewView {
+    List {
+        lines: Vec<ListLine>,
+        selected: usize,
+        notice: String,
+    },
+    Chunk(Box<ChunkView>),
+}
+
+/// One chunk under review.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChunkView {
+    pub ws: String,
+    pub summary: String,
+    /// `chunk 2 of 5 · 1 risky · 1 note`.
+    pub counts: String,
+    /// `repo/file` and the hunk header.
+    pub place: String,
+    pub risk: Option<String>,
+    pub note: Option<String>,
+    /// The visible window of the chunk's lines.
+    pub body: Vec<BodyLine>,
+    /// The note being typed.
+    pub editing: Option<String>,
+    pub notice: String,
+}
+
+#[derive(Debug)]
+enum Pending {
+    Approve,
+    Notes(Vec<String>),
+}
+
+#[derive(Debug)]
+struct Open {
+    ws: String,
+    since: String,
+    chunks: Vec<Chunk>,
+    loading: bool,
+    failed: Option<String>,
+    at: usize,
+    top: usize,
+    /// `Some` while a note is typed.
+    input: Option<String>,
+    notes: BTreeMap<String, String>,
+}
+
+impl Open {
+    fn chunk(&self) -> Option<&Chunk> {
+        self.chunks.get(self.at)
+    }
+
+    /// Keeps `text` as the note of the chunk in view; an empty one clears it.
+    fn set_note(&mut self, text: &str) {
+        let Some(key) = self.chunk().map(Chunk::key) else {
+            return;
+        };
+        if text.is_empty() {
+            self.notes.remove(&key);
+        } else {
+            self.notes.insert(key, text.to_owned());
+        }
+    }
+
+    fn go_to(&mut self, at: usize) {
+        self.at = at.min(self.chunks.len().saturating_sub(1));
+        self.top = 0;
+    }
+}
+
+/// The pane's state.
+#[derive(Debug, Default)]
+pub struct ReviewPane {
+    list: ReviewList,
+    open: Option<Open>,
+    notice: String,
+    pending: Option<Pending>,
+    effects: Vec<Effect>,
+    body_rows: usize,
+}
+
+/// Control characters of text an agent wrote become spaces, so they cannot move the cursor or recolour the pane.
+fn safe(text: &str) -> String {
+    text.chars()
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect()
+}
+
+fn plural(count: usize, word: &str) -> String {
+    let suffix = if count == 1 { "" } else { "s" };
+    format!("{count} {word}{suffix}")
+}
+
+impl ReviewPane {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Takes a fresh list from the server.
+    pub fn set_rows(&mut self, rows: Vec<ReviewRow>) {
+        self.list.replace(rows);
+    }
+
+    /// What the shell must do now; empties the queue.
+    pub fn take_effects(&mut self) -> Vec<Effect> {
+        std::mem::take(&mut self.effects)
+    }
+
+    /// The branch diff of the workspace being reviewed, or why it did not load.
+    pub fn loaded(&mut self, ws: &str, chunks: Result<Vec<Chunk>, String>) {
+        let Some(open) = self.open.as_mut().filter(|open| open.ws == ws) else {
+            return;
+        };
+        open.loading = false;
+        open.at = 0;
+        open.top = 0;
+        match chunks {
+            Ok(found) => {
+                open.chunks = found;
+                open.failed = None;
+            }
+            Err(why) => {
+                open.chunks = Vec::new();
+                open.failed = Some(format!("could not load the branch diff of {ws}: {why}"));
+            }
+        }
+    }
+
+    /// The result of the last [`Effect::Run`] of an approval or a change request.
+    pub fn delivered(&mut self, result: Result<(), String>) {
+        let Some(pending) = self.pending.take() else {
+            return;
+        };
+        if let Err(why) = result {
+            self.notice = why;
+            return;
+        }
+        match pending {
+            Pending::Approve => {
+                self.list.approved();
+                let rows = self.list.rows().to_vec();
+                self.list.replace(rows);
+                if let Some(open) = self.open.take() {
+                    self.notice =
+                        format!("approved: {} runs {}", open.ws, crate::review::SHIP_PROMPT);
+                }
+            }
+            Pending::Notes(keys) => {
+                if let Some(open) = self.open.as_mut() {
+                    open.notes.retain(|key, _| !keys.contains(key));
+                    self.list.keep_notes(&open.ws, open.notes.clone());
+                    self.notice = format!("sent {} to {}", plural(keys.len(), "note"), open.ws);
+                }
+            }
+        }
+    }
+
+    fn say(&mut self, text: &str) {
+        text.clone_into(&mut self.notice);
+    }
+
+    const fn busy(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    fn risks_of(&self, ws: &str) -> &[ob_proto::gui::Risk] {
+        self.list
+            .rows()
+            .iter()
+            .find(|row| row.ws == ws)
+            .map_or(&[], |row| row.risks.as_slice())
+    }
+
+    /// The row of the open review is gone, or was marked again since the review opened.
+    fn stale(&self) -> bool {
+        self.open.as_ref().is_none_or(|open| {
+            self.list
+                .current()
+                .is_none_or(|row| row.ws != open.ws || row.since != open.since)
+        })
+    }
+
+    fn open_selected(&mut self) {
+        let Some(row) = self.list.current() else {
+            return;
+        };
+        let (ws, since) = (row.ws.clone(), row.since.clone());
+        self.effects.push(Effect::LoadDiff { ws: ws.clone() });
+        self.open = Some(Open {
+            notes: self.list.notes_of(&ws),
+            ws,
+            since,
+            chunks: Vec::new(),
+            loading: true,
+            failed: None,
+            at: 0,
+            top: 0,
+            input: None,
+        });
+    }
+
+    fn leave(&mut self) {
+        if let Some(open) = self.open.take() {
+            self.list.keep_notes(&open.ws, open.notes);
+        }
+    }
+
+    fn list_key(&mut self, name: &str) -> KeyOutcome {
+        let Some(action) = resolve(&LIST_KEYS, name) else {
+            return KeyOutcome::Ignored;
+        };
+        if !self.busy() {
+            self.notice.clear();
+        }
+        match action {
+            Action::Down => self.list.select(Move::Down(1)),
+            Action::Up => self.list.select(Move::Up(1)),
+            Action::Top => self.list.select(Move::Up(usize::MAX)),
+            Action::Bottom => self.list.select(Move::Down(usize::MAX)),
+            Action::Enter => self.open_selected(),
+            Action::Freeze => match self.list.thaw() {
+                Ok(ws) => self.effects.push(Effect::Thaw { ws }),
+                Err(why) => self.notice = why.to_string(),
+            },
+            Action::Delete => {
+                if let Some(out) = self.list.drop_selected() {
+                    self.effects.push(Effect::Run(out));
+                }
+            }
+            Action::Refresh => self.effects.push(Effect::Refresh),
+            Action::In
+            | Action::Back
+            | Action::Filter
+            | Action::Sort
+            | Action::SortNext
+            | Action::SortPrev
+            | Action::SortDir
+            | Action::NextTable
+            | Action::PrevTable
+            | Action::View
+            | Action::Source
+            | Action::New
+            | Action::Open
+            | Action::Silence
+            | Action::Expand
+            | Action::Quit
+            | Action::Post
+            | Action::Approve
+            | Action::Dismiss => return KeyOutcome::Ignored,
+        }
+        KeyOutcome::Consumed
+    }
+
+    fn note_key(&mut self, name: &str) {
+        let Some(open) = self.open.as_mut() else {
+            return;
+        };
+        let Some(mut text) = open.input.take() else {
+            return;
+        };
+        match name {
+            "escape" | "ctrl-c" => return,
+            "enter" => {
+                open.set_note(text.trim());
+                return;
+            }
+            "backspace" => {
+                text.pop();
+            }
+            single if single.chars().count() == 1 => text.push_str(single),
+            _ => {}
+        }
+        open.input = Some(text);
+    }
+
+    fn jump_risky(&mut self, forward: bool) {
+        let Some(ws) = self.open.as_ref().map(|open| open.ws.clone()) else {
+            return;
+        };
+        let risks = self.risks_of(&ws).to_vec();
+        let Some(open) = self.open.as_mut() else {
+            return;
+        };
+        let at = open.at;
+        let marked = |chunk: &Chunk| risk_of(chunk, &risks).is_some();
+        let found = if forward {
+            open.chunks
+                .iter()
+                .enumerate()
+                .skip(at.saturating_add(1))
+                .find(|(_, chunk)| marked(chunk))
+        } else {
+            open.chunks
+                .iter()
+                .enumerate()
+                .take(at)
+                .rev()
+                .find(|(_, chunk)| marked(chunk))
+        };
+        match found.map(|(index, _)| index) {
+            Some(index) => open.go_to(index),
+            None => self.say("no more risky chunks that way"),
+        }
+    }
+
+    fn scroll(&mut self, step: Move) {
+        let rows = self.body_rows.max(1);
+        if let Some(open) = self.open.as_mut() {
+            let lines = open.chunk().map_or(0, |chunk| chunk.lines.len());
+            open.top = crate::state::shifted(open.top, step, lines.saturating_sub(rows));
+        }
+    }
+
+    fn approve(&mut self) {
+        let Some(open) = self.open.as_ref() else {
+            return;
+        };
+        let unsent = notes_in(&open.chunks, &open.notes).len();
+        if open.failed.is_some() {
+            self.say("part of the diff did not load, so it cannot be approved: r reloads");
+        } else if unsent > 0 {
+            self.notice = format!(
+                "{}: s sends them, or clear each with c and an empty line",
+                plural(unsent, "unsent note")
+            );
+        } else if self.stale() {
+            self.notice = format!(
+                "{} changed since this review opened (a commit, PR or cleared mark): r reloads the diff",
+                open.ws
+            );
+        } else if let Some(out) = self.list.approve() {
+            self.pending = Some(Pending::Approve);
+            self.effects.push(Effect::Run(out));
+        }
+    }
+
+    fn send(&mut self) {
+        let Some(open) = self.open.as_ref() else {
+            return;
+        };
+        let notes = notes_in(&open.chunks, &open.notes);
+        if notes.is_empty() {
+            self.say("no notes to send: c adds one to this chunk");
+        } else if self.stale() {
+            self.notice = format!(
+                "{} changed since this review opened: r reloads the diff",
+                open.ws
+            );
+        } else if let Some(out) = self.list.send(&notes) {
+            self.pending = Some(Pending::Notes(
+                notes.iter().map(|ask| ask.chunk.key()).collect(),
+            ));
+            self.effects.push(Effect::Run(out));
+        }
+    }
+
+    fn review_key(&mut self, name: &str) {
+        if self.busy() {
+            return;
+        }
+        if self.open.as_ref().is_some_and(|open| open.input.is_some()) {
+            self.note_key(name);
+            return;
+        }
+        self.notice.clear();
+        let page = self.body_rows.saturating_sub(1).max(1);
+        let at = self.open.as_ref().map_or(0, |open| open.at);
+        match name {
+            "]" => self.go_to(at.saturating_add(1)),
+            "[" => self.go_to(at.saturating_sub(1)),
+            "g" | "home" => self.go_to(0),
+            "G" | "end" => self.go_to(usize::MAX),
+            "}" => self.jump_risky(true),
+            "{" => self.jump_risky(false),
+            "j" | "down" => self.scroll(Move::Down(1)),
+            "k" | "up" => self.scroll(Move::Up(1)),
+            "pgdn" | " " => self.scroll(Move::Down(page)),
+            "pgup" => self.scroll(Move::Up(page)),
+            "c" => self.start_note(),
+            "s" => self.send(),
+            "y" => self.approve(),
+            "r" => self.reload(),
+            "q" | "escape" | "ctrl-c" => self.leave(),
+            _ => {}
+        }
+    }
+
+    fn go_to(&mut self, at: usize) {
+        if let Some(open) = self.open.as_mut() {
+            open.go_to(at);
+        }
+    }
+
+    fn start_note(&mut self) {
+        let Some(open) = self.open.as_mut() else {
+            return;
+        };
+        match open.chunk().map(Chunk::key) {
+            Some(key) => open.input = Some(open.notes.get(&key).cloned().unwrap_or_default()),
+            None => {
+                self.say("a note needs a chunk of the diff, not a failed load: r reloads");
+            }
+        }
+    }
+
+    fn reload(&mut self) {
+        let Some(open) = self.open.as_mut() else {
+            return;
+        };
+        let (ws, notes) = (open.ws.clone(), open.notes.clone());
+        self.list.keep_notes(&ws, notes);
+        self.open_selected();
+    }
+
+    fn chunk_view(&self, open: &Open) -> ReviewView {
+        let summary = self
+            .list
+            .rows()
+            .iter()
+            .find(|row| row.ws == open.ws)
+            .map_or_else(String::new, |row| safe(&row.summary));
+        let risky = open
+            .chunks
+            .iter()
+            .filter(|chunk| risk_of(chunk, self.risks_of(&open.ws)).is_some())
+            .count();
+        let counts = format!(
+            "chunk {} of {} · {risky} risky · {}",
+            if open.chunks.is_empty() {
+                0
+            } else {
+                open.at.saturating_add(1)
+            },
+            open.chunks.len(),
+            plural(notes_in(&open.chunks, &open.notes).len(), "note"),
+        );
+        let chunk = open.chunk();
+        let body = match chunk {
+            Some(found) if found.kind == ChunkKind::Hunk => found
+                .lines
+                .iter()
+                .skip(open.top)
+                .take(self.body_rows.max(1))
+                .map(|line| BodyLine {
+                    kind: match line.chars().next() {
+                        Some('+') => LineKind::Added,
+                        Some('-') => LineKind::Removed,
+                        _ => LineKind::Context,
+                    },
+                    text: safe(line),
+                })
+                .collect(),
+            Some(_) => Vec::new(),
+            None => vec![BodyLine {
+                kind: LineKind::Context,
+                text: if open.loading {
+                    LOADING.to_owned()
+                } else {
+                    open.failed
+                        .clone()
+                        .unwrap_or_else(|| EMPTY_REVIEW.to_owned())
+                },
+            }],
+        };
+        ReviewView::Chunk(Box::new(ChunkView {
+            ws: open.ws.clone(),
+            summary,
+            counts,
+            place: chunk.map_or_else(String::new, |found| {
+                safe(&format!("{}/{} {}", found.repo, found.file, found.header))
+            }),
+            risk: chunk
+                .and_then(|found| risk_of(found, self.risks_of(&open.ws)))
+                .map(|risk| safe(&risk.why)),
+            note: chunk
+                .and_then(|found| open.notes.get(&found.key()))
+                .map(|note| safe(note)),
+            body,
+            editing: open.input.clone(),
+            notice: self.notice.clone(),
+        }))
+    }
+}
+
+impl Pane<ReviewView> for ReviewPane {
+    fn title(&self) -> String {
+        self.open.as_ref().map_or_else(
+            || "local review".to_owned(),
+            |open| format!("local review · {}", open.ws),
+        )
+    }
+
+    fn key(&mut self, key: &Key) -> KeyOutcome {
+        let name = key_name(key);
+        if self.open.is_some() {
+            self.review_key(&name);
+            return KeyOutcome::Consumed;
+        }
+        self.list_key(&name)
+    }
+
+    fn resized(&mut self, size: Size) {
+        let rows = usize::try_from(size.height).unwrap_or(usize::MAX);
+        self.body_rows = rows.saturating_sub(CHROME_ROWS).max(1);
+    }
+
+    fn view(&mut self) -> ReviewView {
+        if let Some(open) = &self.open {
+            return self.chunk_view(open);
+        }
+        ReviewView::List {
+            lines: self
+                .list
+                .rows()
+                .iter()
+                .map(|row| ListLine {
+                    ws: row.ws.clone(),
+                    summary: safe(&row.summary),
+                    since: row.since.clone(),
+                    iceboxed: row.iceboxed,
+                    risks: row.risks.len(),
+                })
+                .collect(),
+            selected: self
+                .list
+                .current()
+                .and_then(|current| self.list.rows().iter().position(|row| row.ws == current.ws))
+                .unwrap_or(0),
+            notice: self.notice.clone(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ob_diff::parse_diff;
+    use ob_gui_api::Modifiers;
+    use ob_proto::gui::Risk;
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+    use crate::review::chunks_of;
+
+    const DIFF: &str = "diff --git a/a.rs b/a.rs
+--- a/a.rs
++++ b/a.rs
+@@ -1,3 +1,4 @@
+ one
+-two
++TWO
++extra
+ three
+@@ -20 +21 @@
+-x
++y
+";
+
+    fn row(ws: &str, since: &str, iceboxed: bool, risks: Vec<Risk>) -> ReviewRow {
+        ReviewRow {
+            ws: ws.to_owned(),
+            summary: "did it".to_owned(),
+            since: since.to_owned(),
+            claims: Vec::new(),
+            iceboxed,
+            risks,
+        }
+    }
+
+    fn press(pane: &mut ReviewPane, names: &[&str]) {
+        for name in names {
+            let key = Key {
+                name: (*name).to_owned(),
+                modifiers: Modifiers::NONE,
+            };
+            pane.key(&key);
+        }
+    }
+
+    fn opened(rows: Vec<ReviewRow>) -> ReviewPane {
+        let mut pane = ReviewPane::new();
+        pane.resized(Size {
+            width: 80,
+            height: 20,
+        });
+        pane.set_rows(rows);
+        press(&mut pane, &["enter"]);
+        let ws = pane
+            .list
+            .current()
+            .map_or_else(String::new, |found| found.ws.clone());
+        let chunks = chunks_of("repo", &parse_diff(DIFF).unwrap_or_default());
+        pane.loaded(&ws, Ok(chunks));
+        pane.take_effects();
+        pane
+    }
+
+    fn counts(pane: &mut ReviewPane) -> String {
+        match pane.view() {
+            ReviewView::Chunk(chunk) => chunk.counts,
+            ReviewView::List { .. } => "list".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_note_is_sent_then_the_work_is_approved_and_leaves_the_list() {
+        let mut pane = ReviewPane::new();
+        pane.set_rows(vec![row("w1", "t1", false, Vec::new())]);
+        press(&mut pane, &["enter"]);
+        assert_eq!(
+            pane.take_effects(),
+            vec![Effect::LoadDiff {
+                ws: "w1".to_owned()
+            }]
+        );
+        let chunks = chunks_of("repo", &parse_diff(DIFF).unwrap_or_default());
+        pane.loaded("w1", Ok(chunks));
+
+        press(&mut pane, &["c", "f", "i", "x", "enter"]);
+        assert_eq!(counts(&mut pane), "chunk 1 of 2 · 0 risky · 1 note");
+
+        press(&mut pane, &["y"]);
+        assert_eq!(pane.take_effects(), Vec::new());
+        press(&mut pane, &["s"]);
+        assert_eq!(
+            pane.take_effects(),
+            vec![Effect::Run(Outbound::Type {
+                ws: "w1".to_owned(),
+                text: "The user's local review asks for changes. (1) repo/a.rs @@ -1,3 +1,4 @@ [-two | +TWO | +extra]: fix Make them, commit, then mark the work with local_review_ready again.".to_owned(),
+            })]
+        );
+        pane.delivered(Ok(()));
+        assert_eq!(counts(&mut pane), "chunk 1 of 2 · 0 risky · 0 notes");
+
+        press(&mut pane, &["y"]);
+        assert_eq!(
+            pane.take_effects(),
+            vec![Effect::Run(Outbound::Type {
+                ws: "w1".to_owned(),
+                text: "/ship-pr".to_owned(),
+            })]
+        );
+        pane.delivered(Ok(()));
+        assert_eq!(
+            pane.view(),
+            ReviewView::List {
+                lines: Vec::new(),
+                selected: 0,
+                notice: "approved: w1 runs /ship-pr".to_owned(),
+            }
+        );
+    }
+
+    #[test]
+    fn an_approval_of_a_review_marked_again_since_it_opened_is_refused() {
+        let mut pane = opened(vec![row("w1", "t1", false, Vec::new())]);
+        pane.set_rows(vec![row("w1", "t2", false, Vec::new())]);
+        press(&mut pane, &["y"]);
+        assert_eq!(pane.take_effects(), Vec::new());
+        match pane.view() {
+            ReviewView::Chunk(chunk) => assert_eq!(
+                chunk.notice,
+                "w1 changed since this review opened (a commit, PR or cleared mark): r reloads the diff"
+            ),
+            ReviewView::List { .. } => panic!("the review closed"),
+        }
+    }
+
+    #[test]
+    fn an_iceboxed_workspace_wakes_with_the_text_and_only_an_iceboxed_one_thaws() {
+        let mut pane = opened(vec![row("w1", "t1", true, Vec::new())]);
+        press(&mut pane, &["y"]);
+        assert_eq!(
+            pane.take_effects(),
+            vec![Effect::Run(Outbound::Thaw {
+                ws: "w1".to_owned(),
+                prompt: "/ship-pr".to_owned(),
+            })]
+        );
+
+        let mut open_tab = ReviewPane::new();
+        open_tab.set_rows(vec![row("w2", "t1", false, Vec::new())]);
+        press(&mut open_tab, &["z"]);
+        assert_eq!(open_tab.take_effects(), Vec::new());
+        open_tab.set_rows(vec![row("w2", "t1", true, Vec::new())]);
+        press(&mut open_tab, &["z"]);
+        assert_eq!(
+            open_tab.take_effects(),
+            vec![Effect::Thaw {
+                ws: "w2".to_owned()
+            }]
+        );
+    }
+
+    #[test]
+    fn risky_chunks_are_jumped_to_and_an_escape_cancels_a_note() {
+        let risk = Risk {
+            repo: "repo".to_owned(),
+            file: "a.rs".to_owned(),
+            lines: Some((21, 21)),
+            why: "touches the lock".to_owned(),
+        };
+        let mut pane = opened(vec![row("w1", "t1", false, vec![risk])]);
+        press(&mut pane, &["}"]);
+        match pane.view() {
+            ReviewView::Chunk(chunk) => {
+                assert_eq!(chunk.counts, "chunk 2 of 2 · 1 risky · 0 notes");
+                assert_eq!(chunk.risk, Some("touches the lock".to_owned()));
+            }
+            ReviewView::List { .. } => panic!("the review closed"),
+        }
+        press(&mut pane, &["c", "x", "escape"]);
+        assert_eq!(counts(&mut pane), "chunk 2 of 2 · 1 risky · 0 notes");
+        press(&mut pane, &["q"]);
+        assert_eq!(pane.title(), "local review");
+    }
+}
