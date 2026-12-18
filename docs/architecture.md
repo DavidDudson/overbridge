@@ -429,6 +429,12 @@ Verdict: gix for `current_branch`, `head`, `head_sha`, `head_time_ms`, `merge_ba
 | --- | ---: | ---: |
 | TypeScript (bun) | 5.97 | 10.39 |
 | Rust | 4.77 | 4.82 |
+### `crates/ob-diffview`
+
+- The model of the GUI diff pane (#1077), pure data over `ob-diff`'s `parse_diff` output: no rendering, no I/O, no async. The pane (`ob-gui`, a later layer) draws it; the tests and bench need no window.
+- `Layout::build(files, Mode, &Folds)` flattens files to one `Vec<Row>`: a file header, a hunk header (`folded` hunks emit nothing else), and per change block either `Pair` rows (split: removed and added lines paired by position, either side may be empty) or `Removed` then `Added` rows (inline). Rows hold indices (`HunkId`, line index), never text, so a rebuild on a fold or mode toggle copies no line; `line_of` resolves one. `Context` carries the old-file number from the hunk header, `DiffLine::no` being the new one. `window(start, count)` is what a viewport draws; `file_row` is the jump target of a file tree.
+- `word_spans(old, new)` marks changed words as byte ranges per side (`similar`, `text` feature only, so no unicode tables); a pair with either line over `MAX_LINE_BYTES` is marked changed whole, so a minified line cannot stall a frame. `SpanCache` computes it on first draw of a row, keyed by `Row` (it survives a rebuild) and empties itself at its cap.
+- **96,401 rows (400 files, 20 hunks each), p50 over 50 runs, release** (`cargo run --release -p ob-diffview --example bench`; the bench fails if a layout or a cold viewport is over the 16.7 ms frame the #590 spike scrolled in): parse 13 ms (once per diff), split layout 0.7 ms, inline 0.7 ms, fold toggle 0.7 ms, a cold viewport of 60 rows (20 word diffs) 0.01 ms, warm 0.00 ms. The model is not where a frame goes; the renderer is.
 ### `crates/ob-cache`
 
 - Port of `src/server-cache.ts`: single flight per key, TTL, stale-while-revalidate, cached errors with doubling backoff, `force` (a fetch that starts after the call, shared by forced callers), `expired`, a global fetch limit and oldest-idle eviction. `Cache<T: Clone>` is cheap to clone and shares state.

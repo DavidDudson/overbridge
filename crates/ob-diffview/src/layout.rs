@@ -1,0 +1,291 @@
+//! Flat row layout of a parsed diff.
+
+use std::collections::HashSet;
+
+use ob_diff::{DiffLine, FileDiff, Hunk, LineKind};
+
+/// One hunk: its file and its place in that file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct HunkId {
+    pub file: usize,
+    pub hunk: usize,
+}
+
+/// The hunks shown as their header row only.
+pub type Folds = HashSet<HunkId>;
+
+/// How changed lines are laid out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mode {
+    /// Removed lines left, added lines right, paired by position in a change block.
+    #[default]
+    Split,
+    /// Removed lines then added lines, one per row.
+    Inline,
+}
+
+/// One display row. Line fields index `FileDiff::hunks[..].lines`; resolve them with [`line_of`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Row {
+    File {
+        file: usize,
+    },
+    Hunk {
+        id: HunkId,
+        folded: bool,
+    },
+    /// An unchanged line; `old` is its number in the old file (its number in the new file is the line's `no`).
+    Context {
+        id: HunkId,
+        line: usize,
+        old: usize,
+    },
+    Removed {
+        id: HunkId,
+        line: usize,
+    },
+    Added {
+        id: HunkId,
+        line: usize,
+    },
+    /// Split mode: either side may be empty when a block has more removed than added lines or the reverse.
+    Pair {
+        id: HunkId,
+        removed: Option<usize>,
+        added: Option<usize>,
+    },
+}
+
+/// The rows of a diff for one mode and fold set.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Layout {
+    rows: Vec<Row>,
+    file_starts: Vec<usize>,
+}
+
+/// The line a row's index points at.
+#[must_use]
+pub fn line_of(files: &[FileDiff], id: HunkId, line: usize) -> Option<&DiffLine> {
+    files.get(id.file)?.hunks.get(id.hunk)?.lines.get(line)
+}
+
+impl Layout {
+    #[must_use]
+    pub fn build(files: &[FileDiff], mode: Mode, folds: &Folds) -> Self {
+        let mut layout = Self::default();
+        for (file, diff) in files.iter().enumerate() {
+            layout.file_starts.push(layout.rows.len());
+            layout.rows.push(Row::File { file });
+            for (hunk, body) in diff.hunks.iter().enumerate() {
+                let id = HunkId { file, hunk };
+                let folded = folds.contains(&id);
+                layout.rows.push(Row::Hunk { id, folded });
+                push_hunk(&mut layout.rows, id, body, mode, folded);
+            }
+        }
+        layout
+    }
+
+    #[must_use]
+    pub const fn len(&self) -> usize {
+        self.rows.len()
+    }
+
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.rows.is_empty()
+    }
+
+    #[must_use]
+    pub fn row(&self, ix: usize) -> Option<&Row> {
+        self.rows.get(ix)
+    }
+
+    /// The rows from `start`, clamped to the end: what a viewport draws.
+    #[must_use]
+    pub fn window(&self, start: usize, count: usize) -> &[Row] {
+        let from = start.min(self.rows.len());
+        let to = from.saturating_add(count).min(self.rows.len());
+        self.rows.get(from..to).unwrap_or_default()
+    }
+
+    /// Index of a file's header row, for a jump from the file tree.
+    #[must_use]
+    pub fn file_row(&self, file: usize) -> Option<usize> {
+        self.file_starts.get(file).copied()
+    }
+}
+
+/// Emits the rows of one hunk. A change block (removed and added lines between context lines) is flushed at each
+/// context line and at the end.
+fn push_hunk(rows: &mut Vec<Row>, id: HunkId, hunk: &Hunk, mode: Mode, folded: bool) {
+    if folded {
+        return;
+    }
+    let (header, lines) = (hunk.header.as_str(), hunk.lines.as_slice());
+    let (mut removed, mut added): (Vec<usize>, Vec<usize>) = (Vec::new(), Vec::new());
+    // The next line of the old file: it advances on context and removed lines.
+    let mut old = old_start(header);
+    for (line, text) in lines.iter().enumerate() {
+        match text.kind {
+            LineKind::Removed => {
+                removed.push(line);
+                old = old.saturating_add(1);
+            }
+            LineKind::Added => added.push(line),
+            LineKind::Context => {
+                flush(rows, id, mode, &mut removed, &mut added);
+                rows.push(Row::Context { id, line, old });
+                old = old.saturating_add(1);
+            }
+        }
+    }
+    flush(rows, id, mode, &mut removed, &mut added);
+}
+
+/// The first old-file line of a hunk header (`@@ -20,2 +21,2 @@`); 1 when the header has none.
+fn old_start(header: &str) -> usize {
+    header
+        .split_whitespace()
+        .nth(1)
+        .and_then(|range| range.strip_prefix('-'))
+        .and_then(|range| range.split(',').next())
+        .and_then(|start| start.parse().ok())
+        .unwrap_or(1)
+}
+
+fn flush(
+    rows: &mut Vec<Row>,
+    id: HunkId,
+    mode: Mode,
+    removed: &mut Vec<usize>,
+    added: &mut Vec<usize>,
+) {
+    match mode {
+        Mode::Split => {
+            let count = removed.len().max(added.len());
+            rows.extend((0..count).map(|ix| Row::Pair {
+                id,
+                removed: removed.get(ix).copied(),
+                added: added.get(ix).copied(),
+            }));
+        }
+        Mode::Inline => {
+            rows.extend(removed.iter().map(|&line| Row::Removed { id, line }));
+            rows.extend(added.iter().map(|&line| Row::Added { id, line }));
+        }
+    }
+    removed.clear();
+    added.clear();
+}
+
+#[cfg(test)]
+mod tests {
+    use ob_diff::parse_diff;
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    const DIFF: &str = "diff --git a/a.rs b/a.rs
+--- a/a.rs
++++ b/a.rs
+@@ -1,5 +1,6 @@
+ one
+-two
+-three
++TWO
++THREE
++extra
+ four
+@@ -20,2 +21,2 @@
+-x
++y
+ z
+diff --git a/b.rs b/b.rs
+--- a/b.rs
++++ b/b.rs
+@@ -1,2 +1,1 @@
+-gone
+ keep
+";
+
+    fn files() -> Vec<FileDiff> {
+        parse_diff(DIFF).unwrap_or_default()
+    }
+
+    fn tag(row: &Row) -> String {
+        match row {
+            Row::File { file } => format!("F{file}"),
+            Row::Hunk { id, folded } => {
+                format!("H{}.{}{}", id.file, id.hunk, if *folded { "!" } else { "" })
+            }
+            Row::Context { line, old, .. } => format!("C{line}/{old}"),
+            Row::Removed { line, .. } => format!("-{line}"),
+            Row::Added { line, .. } => format!("+{line}"),
+            Row::Pair { removed, added, .. } => {
+                let side =
+                    |ix: &Option<usize>| ix.map_or_else(|| "_".to_owned(), |num| num.to_string());
+                format!("P{}:{}", side(removed), side(added))
+            }
+        }
+    }
+
+    fn tags(layout: &Layout) -> Vec<String> {
+        layout.window(0, layout.len()).iter().map(tag).collect()
+    }
+
+    #[test]
+    fn split_pairs_blocks_by_position() {
+        let layout = Layout::build(&files(), Mode::Split, &Folds::new());
+        assert_eq!(
+            tags(&layout),
+            [
+                "F0", "H0.0", "C0/1", "P1:3", "P2:4", "P_:5", "C6/4", "H0.1", "P0:1", "C2/21",
+                "F1", "H1.0", "P0:_", "C1/2"
+            ]
+        );
+    }
+
+    #[test]
+    fn inline_lists_removed_then_added() {
+        let layout = Layout::build(&files(), Mode::Inline, &Folds::new());
+        assert_eq!(
+            tags(&layout)[..9],
+            ["F0", "H0.0", "C0/1", "-1", "-2", "+3", "+4", "+5", "C6/4"]
+        );
+    }
+
+    #[test]
+    fn folded_hunk_is_its_header_only() {
+        let folds = Folds::from([HunkId { file: 0, hunk: 0 }]);
+        let layout = Layout::build(&files(), Mode::Split, &folds);
+        assert_eq!(tags(&layout)[..4], ["F0", "H0.0!", "H0.1", "P0:1"]);
+    }
+
+    #[test]
+    fn file_row_and_window_clamp() {
+        let layout = Layout::build(&files(), Mode::Split, &Folds::new());
+        assert_eq!(
+            (layout.file_row(0), layout.file_row(1), layout.file_row(2)),
+            (Some(0), Some(10), None)
+        );
+        assert_eq!(
+            (layout.window(12, 99).len(), layout.window(99, 5).len()),
+            (2, 0)
+        );
+    }
+
+    #[test]
+    fn line_of_resolves_and_rejects_out_of_range() {
+        let files = files();
+        let id = HunkId { file: 0, hunk: 0 };
+        let got = |file, line| {
+            line_of(&files, HunkId { file, hunk: 0 }, line).map(|got| got.text.as_str())
+        };
+        assert_eq!(
+            (got(0, 1), got(0, 99), got(9, 0)),
+            (Some("two"), None, None)
+        );
+        assert_eq!(id.file, 0);
+    }
+}
