@@ -1,0 +1,295 @@
+[
+  {
+    "name": "copilot-long-first-comment",
+    "context": {
+      "pr": "o/r#7",
+      "threads": [
+        {
+          "id": "PRRT_1",
+          "path": "a.ts",
+          "line": 4,
+          "outdated": false,
+          "bot": true,
+          "hunk": "",
+          "comments": [
+            {
+              "author": "copilot-pull-request-reviewer[bot]",
+              "bot": true,
+              "body": "Do this.\ndetail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail "
+            },
+            {
+              "author": "me",
+              "bot": false,
+              "body": "ok"
+            }
+          ]
+        }
+      ]
+    },
+    "stdout": "{\"recorded\":1,\"pr\":7,\"findings\":[{\"id\":\"b-82ef3157df19\",\"thread\":\"PRRT_1\",\"source\":\"copilot\",\"file\":\"a.ts\",\"line\":4,\"severity\":\"unrated\",\"summary\":\"Do this.\"}]}\n",
+    "file": "{\"kind\":\"finding\",\"id\":\"b-82ef3157df19\",\"at\":1797000000000,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot-pull-request-reviewer[bot]\",\"thread\":\"PRRT_1\",\"file\":\"a.ts\",\"line\":4,\"severity\":\"unrated\",\"category\":\"\",\"summary\":\"Do this.\",\"recommendation\":\"Do this.\\ndetail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail detail\",\"repo\":\"r\",\"pr\":7}\n"
+  },
+  {
+    "name": "coderabbit-badges",
+    "context": {
+      "pr": "o/repo-x#12",
+      "threads": [
+        {
+          "id": "PRRT_2",
+          "path": "src/b.ts",
+          "line": 10,
+          "outdated": false,
+          "bot": true,
+          "hunk": "",
+          "comments": [
+            {
+              "author": "coderabbitai[bot]",
+              "bot": true,
+              "body": "_⚠️ Potential issue_ | _🟠 Major_\n\n**Guard the null path.**\n\nDetails."
+            }
+          ]
+        },
+        {
+          "id": "PRRT_3",
+          "path": "src/c.ts",
+          "line": 3,
+          "outdated": false,
+          "bot": true,
+          "hunk": "",
+          "comments": [
+            {
+              "author": "coderabbitai[bot]",
+              "bot": true,
+              "body": "<!-- hidden -->\n_🧹 Nitpick_ | _🔵 Trivial_\n\n**Rename x**\n\nmore"
+            }
+          ]
+        }
+      ]
+    },
+    "stdout": "{\"recorded\":2,\"pr\":12,\"findings\":[{\"id\":\"b-882b5588986b\",\"thread\":\"PRRT_2\",\"source\":\"coderabbit\",\"file\":\"src/b.ts\",\"line\":10,\"severity\":\"change-requested\",\"summary\":\"Guard the null path.\"},{\"id\":\"b-7dee1223909f\",\"thread\":\"PRRT_3\",\"source\":\"coderabbit\",\"file\":\"src/c.ts\",\"line\":3,\"severity\":\"nit\",\"summary\":\"Rename x\"}]}\n",
+    "file": "{\"kind\":\"finding\",\"id\":\"b-882b5588986b\",\"at\":1797000000000,\"ws\":\"w\",\"source\":\"coderabbit\",\"reviewer\":\"coderabbitai[bot]\",\"thread\":\"PRRT_2\",\"file\":\"src/b.ts\",\"line\":10,\"severity\":\"change-requested\",\"category\":\"potential issue\",\"summary\":\"Guard the null path.\",\"recommendation\":\"_⚠️ Potential issue_ | _🟠 Major_\\n\\n**Guard the null path.**\\n\\nDetails.\",\"repo\":\"repo-x\",\"pr\":12}\n{\"kind\":\"finding\",\"id\":\"b-7dee1223909f\",\"at\":1797000000000,\"ws\":\"w\",\"source\":\"coderabbit\",\"reviewer\":\"coderabbitai[bot]\",\"thread\":\"PRRT_3\",\"file\":\"src/c.ts\",\"line\":3,\"severity\":\"nit\",\"category\":\"nitpick\",\"summary\":\"Rename x\",\"recommendation\":\"<!-- hidden -->\\n_🧹 Nitpick_ | _🔵 Trivial_\\n\\n**Rename x**\\n\\nmore\",\"repo\":\"repo-x\",\"pr\":12}\n"
+  },
+  {
+    "name": "human-and-empty-threads-are-none",
+    "context": {
+      "pr": "o/r#1",
+      "threads": [
+        {
+          "id": "PRRT_4",
+          "path": "a.ts",
+          "line": 1,
+          "outdated": false,
+          "bot": false,
+          "hunk": "",
+          "comments": [
+            {
+              "author": "alice",
+              "bot": false,
+              "body": "please change"
+            }
+          ]
+        },
+        {
+          "id": "PRRT_5",
+          "path": "a.ts",
+          "line": 2,
+          "outdated": false,
+          "bot": true,
+          "hunk": "",
+          "comments": [
+            {
+              "author": "copilot-pull-request-reviewer[bot]",
+              "bot": true,
+              "body": "  \n "
+            }
+          ]
+        },
+        {
+          "id": "PRRT_6",
+          "path": "a.ts",
+          "line": 3,
+          "outdated": false,
+          "bot": true,
+          "hunk": "",
+          "comments": []
+        }
+      ]
+    },
+    "stdout": "{\"recorded\":0,\"pr\":1,\"findings\":[]}\n",
+    "file": ""
+  },
+  {
+    "name": "no-line-and-other-bot",
+    "context": {
+      "pr": "o/r#2",
+      "threads": [
+        {
+          "id": "PRRT_7",
+          "path": "a.ts",
+          "line": null,
+          "outdated": false,
+          "bot": true,
+          "hunk": "",
+          "comments": [
+            {
+              "author": "dependabot[bot]",
+              "bot": true,
+              "body": "Bump x"
+            }
+          ]
+        }
+      ]
+    },
+    "stdout": "{\"recorded\":1,\"pr\":2,\"findings\":[{\"id\":\"b-4ab1fc6db147\",\"thread\":\"PRRT_7\",\"source\":\"other-bot\",\"file\":\"a.ts\",\"line\":0,\"severity\":\"unrated\",\"summary\":\"Bump x\"}]}\n",
+    "file": "{\"kind\":\"finding\",\"id\":\"b-4ab1fc6db147\",\"at\":1797000000000,\"ws\":\"w\",\"source\":\"other-bot\",\"reviewer\":\"dependabot[bot]\",\"thread\":\"PRRT_7\",\"file\":\"a.ts\",\"line\":0,\"severity\":\"unrated\",\"category\":\"\",\"summary\":\"Bump x\",\"recommendation\":\"Bump x\",\"repo\":\"r\",\"pr\":2}\n"
+  },
+  {
+    "name": "id-reads-240-utf16-units",
+    "context": {
+      "pr": "o/r#3",
+      "threads": [
+        {
+          "id": "PRRT_8",
+          "path": "a.ts",
+          "line": 5,
+          "outdated": false,
+          "bot": true,
+          "hunk": "",
+          "comments": [
+            {
+              "author": "copilot-pull-request-reviewer[bot]",
+              "bot": true,
+              "body": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 tail differs"
+            }
+          ]
+        },
+        {
+          "id": "PRRT_9",
+          "path": "a.ts",
+          "line": 5,
+          "outdated": false,
+          "bot": true,
+          "hunk": "",
+          "comments": [
+            {
+              "author": "copilot-pull-request-reviewer[bot]",
+              "bot": true,
+              "body": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 other tail"
+            }
+          ]
+        }
+      ]
+    },
+    "stdout": "{\"recorded\":2,\"pr\":3,\"findings\":[{\"id\":\"b-81ef2fc4a4fb\",\"thread\":\"PRRT_8\",\"source\":\"copilot\",\"file\":\"a.ts\",\"line\":5,\"severity\":\"unrated\",\"summary\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"},{\"id\":\"b-81ef2fc4a4fb\",\"thread\":\"PRRT_9\",\"source\":\"copilot\",\"file\":\"a.ts\",\"line\":5,\"severity\":\"unrated\",\"summary\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"}]}\n",
+    "file": "{\"kind\":\"finding\",\"id\":\"b-81ef2fc4a4fb\",\"at\":1797000000000,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot-pull-request-reviewer[bot]\",\"thread\":\"PRRT_8\",\"file\":\"a.ts\",\"line\":5,\"severity\":\"unrated\",\"category\":\"\",\"summary\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"recommendation\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 tail differs\",\"repo\":\"r\",\"pr\":3}\n{\"kind\":\"finding\",\"id\":\"b-81ef2fc4a4fb\",\"at\":1797000000000,\"ws\":\"w\",\"source\":\"copilot\",\"reviewer\":\"copilot-pull-request-reviewer[bot]\",\"thread\":\"PRRT_9\",\"file\":\"a.ts\",\"line\":5,\"severity\":\"unrated\",\"category\":\"\",\"summary\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"recommendation\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 other tail\",\"repo\":\"r\",\"pr\":3}\n"
+  },
+  {
+    "name": "severity-words",
+    "context": {
+      "pr": "o/r#4",
+      "threads": [
+        {
+          "id": "T1",
+          "path": "a",
+          "line": 1,
+          "outdated": false,
+          "bot": true,
+          "hunk": "",
+          "comments": [
+            {
+              "author": "coderabbitai[bot]",
+              "bot": true,
+              "body": "Minor: rename"
+            }
+          ]
+        },
+        {
+          "id": "T2",
+          "path": "a",
+          "line": 2,
+          "outdated": false,
+          "bot": true,
+          "hunk": "",
+          "comments": [
+            {
+              "author": "coderabbitai[bot]",
+              "bot": true,
+              "body": "this is majority rule"
+            }
+          ]
+        },
+        {
+          "id": "T3",
+          "path": "a",
+          "line": 3,
+          "outdated": false,
+          "bot": true,
+          "hunk": "",
+          "comments": [
+            {
+              "author": "coderabbitai[bot]",
+              "bot": true,
+              "body": "🟡 style"
+            }
+          ]
+        },
+        {
+          "id": "T4",
+          "path": "a",
+          "line": 4,
+          "outdated": false,
+          "bot": true,
+          "hunk": "",
+          "comments": [
+            {
+              "author": "coderabbitai[bot]",
+              "bot": true,
+              "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx critical"
+            }
+          ]
+        },
+        {
+          "id": "T5",
+          "path": "a",
+          "line": 5,
+          "outdated": false,
+          "bot": true,
+          "hunk": "",
+          "comments": [
+            {
+              "author": "coderabbitai[bot]",
+              "bot": true,
+              "body": "<!-- a --><!-- b -->Verification needed: Critical path"
+            }
+          ]
+        },
+        {
+          "id": "T6",
+          "path": "a",
+          "line": 6,
+          "outdated": false,
+          "bot": true,
+          "hunk": "",
+          "comments": [
+            {
+              "author": "CodeRabbit-Bot[bot]",
+              "bot": true,
+              "body": "Refactor suggestion: split it"
+            }
+          ]
+        }
+      ]
+    },
+    "stdout": "{\"recorded\":6,\"pr\":4,\"findings\":[{\"id\":\"b-9b851c97c10c\",\"thread\":\"T1\",\"source\":\"coderabbit\",\"file\":\"a\",\"line\":1,\"severity\":\"nit\",\"summary\":\"Minor: rename\"},{\"id\":\"b-9c851e2a0038\",\"thread\":\"T2\",\"source\":\"coderabbit\",\"file\":\"a\",\"line\":2,\"severity\":\"unrated\",\"summary\":\"this is majority rule\"},{\"id\":\"b-9d851fbda84b\",\"thread\":\"T3\",\"source\":\"coderabbit\",\"file\":\"a\",\"line\":3,\"severity\":\"nit\",\"summary\":\"🟡 style\"},{\"id\":\"b-968514b8b851\",\"thread\":\"T4\",\"source\":\"coderabbit\",\"file\":\"a\",\"line\":4,\"severity\":\"unrated\",\"summary\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"},{\"id\":\"b-9785164b2880\",\"thread\":\"T5\",\"source\":\"coderabbit\",\"file\":\"a\",\"line\":5,\"severity\":\"change-requested\",\"summary\":\"Verification needed: Critical path\"},{\"id\":\"b-99091d20fc58\",\"thread\":\"T6\",\"source\":\"coderabbit\",\"file\":\"a\",\"line\":6,\"severity\":\"unrated\",\"summary\":\"Refactor suggestion: split it\"}]}\n",
+    "file": "{\"kind\":\"finding\",\"id\":\"b-9b851c97c10c\",\"at\":1797000000000,\"ws\":\"w\",\"source\":\"coderabbit\",\"reviewer\":\"coderabbitai[bot]\",\"thread\":\"T1\",\"file\":\"a\",\"line\":1,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"Minor: rename\",\"recommendation\":\"Minor: rename\",\"repo\":\"r\",\"pr\":4}\n{\"kind\":\"finding\",\"id\":\"b-9c851e2a0038\",\"at\":1797000000000,\"ws\":\"w\",\"source\":\"coderabbit\",\"reviewer\":\"coderabbitai[bot]\",\"thread\":\"T2\",\"file\":\"a\",\"line\":2,\"severity\":\"unrated\",\"category\":\"\",\"summary\":\"this is majority rule\",\"recommendation\":\"this is majority rule\",\"repo\":\"r\",\"pr\":4}\n{\"kind\":\"finding\",\"id\":\"b-9d851fbda84b\",\"at\":1797000000000,\"ws\":\"w\",\"source\":\"coderabbit\",\"reviewer\":\"coderabbitai[bot]\",\"thread\":\"T3\",\"file\":\"a\",\"line\":3,\"severity\":\"nit\",\"category\":\"\",\"summary\":\"🟡 style\",\"recommendation\":\"🟡 style\",\"repo\":\"r\",\"pr\":4}\n{\"kind\":\"finding\",\"id\":\"b-968514b8b851\",\"at\":1797000000000,\"ws\":\"w\",\"source\":\"coderabbit\",\"reviewer\":\"coderabbitai[bot]\",\"thread\":\"T4\",\"file\":\"a\",\"line\":4,\"severity\":\"unrated\",\"category\":\"\",\"summary\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"recommendation\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx critical\",\"repo\":\"r\",\"pr\":4}\n{\"kind\":\"finding\",\"id\":\"b-9785164b2880\",\"at\":1797000000000,\"ws\":\"w\",\"source\":\"coderabbit\",\"reviewer\":\"coderabbitai[bot]\",\"thread\":\"T5\",\"file\":\"a\",\"line\":5,\"severity\":\"change-requested\",\"category\":\"verification\",\"summary\":\"Verification needed: Critical path\",\"recommendation\":\"<!-- a --><!-- b -->Verification needed: Critical path\",\"repo\":\"r\",\"pr\":4}\n{\"kind\":\"finding\",\"id\":\"b-99091d20fc58\",\"at\":1797000000000,\"ws\":\"w\",\"source\":\"coderabbit\",\"reviewer\":\"CodeRabbit-Bot[bot]\",\"thread\":\"T6\",\"file\":\"a\",\"line\":6,\"severity\":\"unrated\",\"category\":\"refactor suggestion\",\"summary\":\"Refactor suggestion: split it\",\"recommendation\":\"Refactor suggestion: split it\",\"repo\":\"r\",\"pr\":4}\n"
+  },
+  {
+    "name": "nothing-to-record",
+    "context": {
+      "pr": "o/r#5",
+      "threads": []
+    },
+    "stdout": "{\"recorded\":0,\"pr\":5,\"findings\":[]}\n",
+    "file": ""
+  }
+]
