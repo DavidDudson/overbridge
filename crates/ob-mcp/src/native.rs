@@ -100,6 +100,36 @@ impl InProcess {
         }
     }
 
+    /// `local-review`, library code with no CLI form: always answered here, never by the child.
+    fn local_review(&self, argv: &[String]) -> Ran {
+        let Some(env) = self.env.as_ref() else {
+            return Ran {
+                code: 1,
+                stdout: String::new(),
+                stderr: "overbridge: cannot find the overbridge root\n".to_owned(),
+            };
+        };
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(0));
+        let meta = env.meta();
+        let reply = ob_localreview::run(
+            argv,
+            &ob_localreview::Env {
+                root: &env.root,
+                meta: &meta,
+                name: env.name.as_deref(),
+                now_ms,
+            },
+        );
+
+        Ran {
+            code: reply.code,
+            stdout: reply.stdout,
+            stderr: reply.stderr,
+        }
+    }
+
     fn on(&self, command: &str) -> bool {
         self.commands.iter().any(|ch| ch == command)
     }
@@ -136,6 +166,7 @@ impl Exec for InProcess {
             Some("config") if self.on("config") => self.cli(argv),
             Some("repo") if self.on("repo") => self.cli(argv),
             Some("comment-recommend") => Some(self.recommend(argv)),
+            Some("local-review") => Some(self.local_review(argv)),
             _ => None,
         };
 
@@ -325,6 +356,39 @@ mod tests {
                 code: 0,
                 stdout: "{\"ok\":true,\"rows\":[],\"dropped\":0,\"table\":\"| # | file:line | comment | why |\\n| - | --------- | ------- | --- |\"}\n".to_owned(),
                 stderr: String::new()
+            }
+        );
+    }
+
+    #[test]
+    fn local_review_is_answered_here_and_never_by_the_child() {
+        let (dir, _env) = root_with("");
+
+        std::fs::create_dir_all(dir.path().join("w")).unwrap();
+        std::fs::create_dir_all(dir.path().join(".overbridge")).unwrap();
+        std::fs::write(
+            dir.path().join(".overbridge/state.json"),
+            r#"{"version":1,"workspaces":{"w":{"created":"2026-12-01T00:00:00.000Z","repos":{}}}}"#,
+        )
+        .unwrap();
+
+        let root = dir.path().to_str().unwrap().to_owned();
+        let env = Env::from_vars(
+            |key| match key {
+                "OVERBRIDGE_ROOT" => Some(root.clone()),
+                "OVERBRIDGE_NAME" => Some("w".to_owned()),
+                _ => None,
+            },
+            dir.path().join("w"),
+        );
+        let exec = native("").with_env(env);
+
+        assert_eq!(
+            exec.run(&words("local-review clear")),
+            Ran {
+                code: 0,
+                stdout: String::new(),
+                stderr: "w is no longer awaiting local review\n".to_owned()
             }
         );
     }

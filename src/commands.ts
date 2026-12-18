@@ -48,9 +48,7 @@ import { worklistFacts } from "./worklist-class";
 import { trustFolder, untrustFolder } from "./claude-trust";
 import { shellInvocation } from "./shell";
 import { chain, cover, displayStacks, hasGhStack, localStacks, remoteStack, type Stack, stackOf } from "./stack";
-import { sameHeads } from "./cleanup-mark";
-import { awaitsLocalReview, hasPr, parseRisk, type RiskRequest, summaryProblem } from "./local-review";
-import { agentOf, type CleanupMark, iceboxLabel, IceboxReason, iceboxReason, type Claim, claimOwner, holderNote, type ReboundFrom, getWorkspace, isIceboxed, isRemoving, readState, withState, type WorkspaceState } from "./state";
+import { agentOf, iceboxLabel, type Claim, claimOwner, holderNote, type ReboundFrom, getWorkspace, isIceboxed, isRemoving, readState, withState, type WorkspaceState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { agyArgs, agyTrust, agyUntrust } from "./agy";
 import { errorMessage, exec, fail, isRecord, isString, log, must, naturalSort, run, shellQuote, spawnCwd } from "./util";
@@ -416,79 +414,6 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
 
   if (claim?.pr) hookCtx.pr = claim.pr;
   runHooks("post-checkout", hookCtx);
-}
-
-function headsOf(w: WorkspaceState, ws: string): CleanupMark["heads"] {
-  const heads: CleanupMark["heads"] = {};
-
-  for (const r of Object.keys(w.repos)) {
-    const sha = git.headSha(worktreePath(ws, r));
-
-    if (sha) heads[r] = sha;
-  }
-
-  if (!Object.keys(heads).length) fail(`${ws} has no readable worktree to mark`);
-
-  return heads;
-}
-
-export function localReviewReady(summary: string | undefined, wsOpt?: string) {
-  const problem = summaryProblem(summary);
-
-  if (problem) fail(problem);
-
-  const ws = requireWs(wsOpt);
-  const current = getWorkspace(readState(), ws);
-  const dirty = Object.keys(current.repos).filter((r) => git.isDirty(worktreePath(ws, r)));
-
-  if (dirty.length) fail(`${ws} has uncommitted changes in ${dirty.join(", ")}; commit them, then mark the work for local review`);
-
-  if (hasPr(current)) fail(`${ws} already has a PR: local review is for work not yet shipped; push to the PR instead`);
-
-  withState((s) => {
-    const w = getWorkspace(s, ws);
-    const heads = headsOf(w, ws);
-    const kept = w.localReview?.risks?.length && sameHeads(w.localReview.heads, heads) ? { risks: w.localReview.risks } : {};
-    w.localReview = { summary: summary!.trim(), at: new Date().toISOString(), heads, ...kept };
-  });
-  log(`${ws} is awaiting local review; mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar, a commit or PR clears the mark`);
-}
-
-export function localReviewRisk(request: RiskRequest, wsOpt?: string, live: (ws: string, w: WorkspaceState) => boolean = awaitsLocalReview) {
-  const ws = requireWs(wsOpt);
-
-  const added = withState((s) => {
-    const w = getWorkspace(s, ws);
-
-    if (!w.localReview || !live(ws, w)) {
-      fail(`${ws} is not awaiting local review (no mark, or a commit or PR cleared it): mark the work with local-review ready first, then mark its risky chunks`);
-    }
-
-    const parsed = parseRisk(request, Object.keys(w.repos), w.localReview.risks?.length ?? 0);
-
-    if (!parsed.ok) {
-      fail(parsed.error);
-    }
-
-    w.localReview = { ...w.localReview, risks: [...(w.localReview.risks ?? []), parsed.risk] };
-
-    return parsed.risk;
-  });
-
-  log(`${ws}: marked ${added.repo}/${added.file}${added.lines ? `:${added.lines.join("-")}` : ""} as risky for the local review`);
-}
-
-export function localReviewClear(wsOpt?: string) {
-  const ws = requireWs(wsOpt);
-  withState((s) => {
-    const w = getWorkspace(s, ws);
-    delete w.localReview;
-
-    if (w.iceboxed && iceboxReason(w.iceboxed) === IceboxReason.LocalReview) {
-      w.iceboxed = { ...w.iceboxed, reason: IceboxReason.Frozen };
-    }
-  });
-  log(`${ws} is no longer awaiting local review`);
 }
 
 /**

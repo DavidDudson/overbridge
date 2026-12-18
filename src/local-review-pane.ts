@@ -3,7 +3,7 @@ import { decodeViewerInput, type ViewerInput } from "./diff-viewer";
 import { reportError } from "./engine-error";
 import { onResize } from "./frame-budget";
 import { Action, Keyset, moveSelection, resolve } from "./keys";
-import { awaitsLocalReview, localReviewRows, type LocalReviewRow } from "./local-review";
+import { awaitsLocalReview, clearLocalReview, localReviewRows, type LocalReviewRow } from "./local-review";
 import { type Chunk, changeRequest, chunkKey, errorChunk, SHIP_PROMPT } from "./local-review-chunks";
 import { sameHeads } from "./cleanup-mark";
 import { ChunkAction, chunkBodyHeight, chunkScreen, type ChunkUi, initialChunkUi, notesIn, stepChunks } from "./local-review-chunk-ui";
@@ -29,10 +29,20 @@ export interface ReviewDeps {
   live: (ws: string, w: WorkspaceState) => boolean;
   load: (ws: string) => Chunk[];
   type: (ws: string, text: string) => string;
+  clear: (ws: string) => string;
 }
 
 const realReviewDeps = (): ReviewDeps => ({
   live: awaitsLocalReview,
+  clear: (ws) => {
+    try {
+      clearLocalReview(ws);
+
+      return "";
+    } catch (e) {
+      return `error: ${errorMessage(e)}`;
+    }
+  },
   load: (ws) => loadChunks(ws, realDiffDeps()),
   type: (ws, text) => {
     try {
@@ -119,6 +129,18 @@ class LocalReviewPane {
       this.reload();
       redraw();
     });
+  }
+
+  private drop(redraw: () => void): void {
+    const chosen = this.rows[this.selected];
+
+    if (!chosen || this.busy) {
+      return;
+    }
+
+    this.notice = this.deps.clear(chosen.ws);
+    this.reload();
+    redraw();
   }
 
   private open(row: LocalReviewRow): void {
@@ -234,7 +256,7 @@ class LocalReviewPane {
         this.notice = `${chosen.ws} is not iceboxed: its tab is open`;
       }
     } else if (action === Action.Delete) {
-      this.act((ws) => ["local-review", "clear", "--ws", ws], "dropping", redraw);
+      this.drop(redraw);
     } else if (action === Action.Refresh) {
       this.reload();
     }

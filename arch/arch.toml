@@ -24,6 +24,7 @@ ob-fs = 0
 ob-gh = 1
 ob-prlist = 0
 ob-recommend = 1
+ob-localreview = 2
 ob-git = 1
 ob-guard = 2
 ob-hook = 6
@@ -63,7 +64,7 @@ default = 3
 
 [fan-out.crates]
 ob = 9
-ob-mcp = 4
+ob-mcp = 5
 ob-check = 7
 ob-cli = 6
 ob-guard = 4
@@ -114,6 +115,7 @@ default = 0
 [pub-budget.crates]
 ob-apps = 25
 ob-job = 5
+ob-localreview = 3
 ob-life = 5
 ob-ws = 103
 ob-meter = 9

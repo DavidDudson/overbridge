@@ -1,0 +1,2201 @@
+[
+  {
+    "name": "ready-marks-the-work",
+    "args": [
+      "local-review",
+      "ready",
+      "--summary",
+      "  adds the lane  ",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    },
+    "trees": {},
+    "code": 0,
+    "stdout": "",
+    "stderr": "w is awaiting local review; mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar, a commit or PR clears the mark\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "<now>",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    }
+  },
+  {
+    "name": "ready-needs-a-summary",
+    "args": [
+      "local-review",
+      "ready",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: local-review ready needs --summary \"<what the work does, in one line>\"\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    }
+  },
+  {
+    "name": "ready-blank-summary",
+    "args": [
+      "local-review",
+      "ready",
+      "--summary",
+      "   ",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: local-review ready needs --summary \"<what the work does, in one line>\"\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    }
+  },
+  {
+    "name": "ready-summary-one-line",
+    "args": [
+      "local-review",
+      "ready",
+      "--summary",
+      "a\nb",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: --summary must be one line; it has 2 lines\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    }
+  },
+  {
+    "name": "ready-summary-plain-text",
+    "args": [
+      "local-review",
+      "ready",
+      "--summary",
+      "a\u0007b",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: --summary must be plain text: it has control characters\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    }
+  },
+  {
+    "name": "ready-summary-too-long",
+    "args": [
+      "local-review",
+      "ready",
+      "--summary",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: --summary is 201 characters; keep it to 200\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    }
+  },
+  {
+    "name": "ready-summary-longest",
+    "args": [
+      "local-review",
+      "ready",
+      "--summary",
+      "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    },
+    "trees": {},
+    "code": 0,
+    "stdout": "",
+    "stderr": "w is awaiting local review; mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar, a commit or PR clears the mark\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+        "at": "<now>",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    }
+  },
+  {
+    "name": "ready-refuses-dirty-tree",
+    "args": [
+      "local-review",
+      "ready",
+      "--summary",
+      "s",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    },
+    "trees": {
+      "w/app": {
+        "dirty": true
+      }
+    },
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: w has uncommitted changes in app; commit them, then mark the work for local review\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    }
+  },
+  {
+    "name": "ready-refuses-a-pr",
+    "args": [
+      "local-review",
+      "ready",
+      "--summary",
+      "s",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x",
+          "pr": 12
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: w already has a PR: local review is for work not yet shipped; push to the PR instead\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x",
+          "pr": 12
+        }
+      }
+    }
+  },
+  {
+    "name": "ready-unknown-workspace",
+    "args": [
+      "local-review",
+      "ready",
+      "--summary",
+      "s",
+      "--ws",
+      "nope"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: no workspace 'nope'\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    }
+  },
+  {
+    "name": "ready-keeps-risks-at-the-same-head",
+    "args": [
+      "local-review",
+      "ready",
+      "--summary",
+      "new words",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        },
+        "risks": [
+          {
+            "repo": "app",
+            "file": "f0.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f1.ts",
+            "why": "core"
+          }
+        ]
+      }
+    },
+    "trees": {},
+    "code": 0,
+    "stdout": "",
+    "stderr": "w is awaiting local review; mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar, a commit or PR clears the mark\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "new words",
+        "at": "<now>",
+        "heads": {
+          "app": "$HEAD:w/app"
+        },
+        "risks": [
+          {
+            "repo": "app",
+            "file": "f0.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f1.ts",
+            "why": "core"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "ready-drops-risks-once-head-moved",
+    "args": [
+      "local-review",
+      "ready",
+      "--summary",
+      "new words",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$OLD:w/app"
+        },
+        "risks": [
+          {
+            "repo": "app",
+            "file": "f0.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f1.ts",
+            "why": "core"
+          }
+        ]
+      }
+    },
+    "trees": {
+      "w/app": {
+        "commits": 2
+      }
+    },
+    "code": 0,
+    "stdout": "",
+    "stderr": "w is awaiting local review; mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar, a commit or PR clears the mark\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "new words",
+        "at": "<now>",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    }
+  },
+  {
+    "name": "ready-two-repos",
+    "args": [
+      "local-review",
+      "ready",
+      "--summary",
+      "both",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "a"
+        },
+        "lib": {
+          "branch": "b"
+        }
+      }
+    },
+    "trees": {},
+    "code": 0,
+    "stdout": "",
+    "stderr": "w is awaiting local review; mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar, a commit or PR clears the mark\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "a"
+        },
+        "lib": {
+          "branch": "b"
+        }
+      },
+      "localReview": {
+        "summary": "both",
+        "at": "<now>",
+        "heads": {
+          "app": "$HEAD:w/app",
+          "lib": "$HEAD:w/lib"
+        }
+      }
+    }
+  },
+  {
+    "name": "ready-without-a-worktree",
+    "args": [
+      "local-review",
+      "ready",
+      "--summary",
+      "s",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    },
+    "trees": {
+      "w/app": {
+        "missing": true
+      }
+    },
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: w has no readable worktree to mark\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    }
+  },
+  {
+    "name": "ready-keeps-other-fields",
+    "args": [
+      "local-review",
+      "ready",
+      "--summary",
+      "s",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "iceboxed": {
+        "since": "2026-12-02T00:00:00.000Z",
+        "reason": "frozen"
+      },
+      "extra": [
+        1,
+        2
+      ]
+    },
+    "trees": {},
+    "code": 0,
+    "stdout": "",
+    "stderr": "w is awaiting local review; mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar, a commit or PR clears the mark\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "iceboxed": {
+        "since": "2026-12-02T00:00:00.000Z",
+        "reason": "frozen"
+      },
+      "extra": [
+        1,
+        2
+      ],
+      "localReview": {
+        "summary": "s",
+        "at": "<now>",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    }
+  },
+  {
+    "name": "risk-with-a-range",
+    "args": [
+      "local-review",
+      "risk",
+      "--file",
+      "./a.ts",
+      "--lines",
+      "3-9",
+      "--why",
+      "core",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    },
+    "trees": {},
+    "code": 0,
+    "stdout": "",
+    "stderr": "w: marked app/a.ts:3-9 as risky for the local review\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        },
+        "risks": [
+          {
+            "repo": "app",
+            "file": "a.ts",
+            "lines": [
+              3,
+              9
+            ],
+            "why": "core"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "risk-whole-file",
+    "args": [
+      "local-review",
+      "risk",
+      "--file",
+      "b.ts",
+      "--why",
+      "auth",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    },
+    "trees": {},
+    "code": 0,
+    "stdout": "",
+    "stderr": "w: marked app/b.ts as risky for the local review\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        },
+        "risks": [
+          {
+            "repo": "app",
+            "file": "b.ts",
+            "why": "auth"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "risk-single-line",
+    "args": [
+      "local-review",
+      "risk",
+      "--file",
+      "b.ts",
+      "--lines",
+      " 7 ",
+      "--why",
+      "auth",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    },
+    "trees": {},
+    "code": 0,
+    "stdout": "",
+    "stderr": "w: marked app/b.ts:7-7 as risky for the local review\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        },
+        "risks": [
+          {
+            "repo": "app",
+            "file": "b.ts",
+            "lines": [
+              7,
+              7
+            ],
+            "why": "auth"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "risk-appends",
+    "args": [
+      "local-review",
+      "risk",
+      "--file",
+      "c.ts",
+      "--why",
+      "third",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        },
+        "risks": [
+          {
+            "repo": "app",
+            "file": "f0.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f1.ts",
+            "why": "core"
+          }
+        ]
+      }
+    },
+    "trees": {},
+    "code": 0,
+    "stdout": "",
+    "stderr": "w: marked app/c.ts as risky for the local review\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        },
+        "risks": [
+          {
+            "repo": "app",
+            "file": "f0.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f1.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "c.ts",
+            "why": "third"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "risk-before-ready",
+    "args": [
+      "local-review",
+      "risk",
+      "--file",
+      "a.ts",
+      "--why",
+      "core",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: w is not awaiting local review (no mark, or a commit or PR cleared it): mark the work with local-review ready first, then mark its risky chunks\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    }
+  },
+  {
+    "name": "risk-after-a-commit",
+    "args": [
+      "local-review",
+      "risk",
+      "--file",
+      "a.ts",
+      "--why",
+      "core",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$OLD:w/app"
+        }
+      }
+    },
+    "trees": {
+      "w/app": {
+        "commits": 2
+      }
+    },
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: w is not awaiting local review (no mark, or a commit or PR cleared it): mark the work with local-review ready first, then mark its risky chunks\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$OLD:w/app"
+        }
+      }
+    }
+  },
+  {
+    "name": "risk-after-a-pr",
+    "args": [
+      "local-review",
+      "risk",
+      "--file",
+      "a.ts",
+      "--why",
+      "core",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "x",
+          "pr": 3
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: w is not awaiting local review (no mark, or a commit or PR cleared it): mark the work with local-review ready first, then mark its risky chunks\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "x",
+          "pr": 3
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    }
+  },
+  {
+    "name": "risk-needs-a-file",
+    "args": [
+      "local-review",
+      "risk",
+      "--why",
+      "core",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: local-review risk needs --file <path in the repo>, such as --file src/app.ts\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    }
+  },
+  {
+    "name": "risk-needs-a-why",
+    "args": [
+      "local-review",
+      "risk",
+      "--file",
+      "a.ts",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: local-review risk needs --why \"<what makes this chunk risky, in one line>\"\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    }
+  },
+  {
+    "name": "risk-why-one-line",
+    "args": [
+      "local-review",
+      "risk",
+      "--file",
+      "a.ts",
+      "--why",
+      "a\nb",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: --why must be one line; it has 2 lines\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    }
+  },
+  {
+    "name": "risk-file-plain-text",
+    "args": [
+      "local-review",
+      "risk",
+      "--file",
+      "a\tb.ts",
+      "--why",
+      "core",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: --file must be plain text: it has control characters\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    }
+  },
+  {
+    "name": "risk-why-too-long",
+    "args": [
+      "local-review",
+      "risk",
+      "--file",
+      "a.ts",
+      "--why",
+      "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: --why is 201 characters; keep it to 200\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    }
+  },
+  {
+    "name": "risk-names-the-repo",
+    "args": [
+      "local-review",
+      "risk",
+      "--file",
+      "a.ts",
+      "--why",
+      "core",
+      "--repo",
+      "lib",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "a"
+        },
+        "lib": {
+          "branch": "b"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app",
+          "lib": "$HEAD:w/lib"
+        }
+      }
+    },
+    "trees": {},
+    "code": 0,
+    "stdout": "",
+    "stderr": "w: marked lib/a.ts as risky for the local review\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "a"
+        },
+        "lib": {
+          "branch": "b"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app",
+          "lib": "$HEAD:w/lib"
+        },
+        "risks": [
+          {
+            "repo": "lib",
+            "file": "a.ts",
+            "why": "core"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "risk-two-repos-need-a-name",
+    "args": [
+      "local-review",
+      "risk",
+      "--file",
+      "a.ts",
+      "--why",
+      "core",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "a"
+        },
+        "lib": {
+          "branch": "b"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app",
+          "lib": "$HEAD:w/lib"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: local-review risk needs --repo, one of app, lib; got none\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "a"
+        },
+        "lib": {
+          "branch": "b"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app",
+          "lib": "$HEAD:w/lib"
+        }
+      }
+    }
+  },
+  {
+    "name": "risk-unknown-repo",
+    "args": [
+      "local-review",
+      "risk",
+      "--file",
+      "a.ts",
+      "--why",
+      "core",
+      "--repo",
+      "zip",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: local-review risk needs --repo, one of app; got zip\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    }
+  },
+  {
+    "name": "risk-bad-lines",
+    "args": [
+      "local-review",
+      "risk",
+      "--file",
+      "a.ts",
+      "--why",
+      "core",
+      "--lines",
+      "x",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: --lines takes a new-file line or range such as 10 or 10-40; got \"x\"\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    }
+  },
+  {
+    "name": "risk-backwards-lines",
+    "args": [
+      "local-review",
+      "risk",
+      "--file",
+      "a.ts",
+      "--why",
+      "core",
+      "--lines",
+      "9-3",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: --lines takes a new-file line or range such as 10 or 10-40; got \"9-3\"\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    }
+  },
+  {
+    "name": "risk-line-zero",
+    "args": [
+      "local-review",
+      "risk",
+      "--file",
+      "a.ts",
+      "--why",
+      "core",
+      "--lines",
+      "0",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: --lines takes a new-file line or range such as 10 or 10-40; got \"0\"\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      }
+    }
+  },
+  {
+    "name": "risk-at-the-cap",
+    "args": [
+      "local-review",
+      "risk",
+      "--file",
+      "z.ts",
+      "--why",
+      "core",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        },
+        "risks": [
+          {
+            "repo": "app",
+            "file": "f0.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f1.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f2.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f3.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f4.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f5.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f6.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f7.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f8.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f9.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f10.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f11.ts",
+            "why": "core"
+          }
+        ]
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: this review already has 12 risk marks, the most it takes; mark only the chunks that matter most\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        },
+        "risks": [
+          {
+            "repo": "app",
+            "file": "f0.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f1.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f2.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f3.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f4.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f5.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f6.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f7.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f8.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f9.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f10.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f11.ts",
+            "why": "core"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "risk-under-the-cap",
+    "args": [
+      "local-review",
+      "risk",
+      "--file",
+      "z.ts",
+      "--why",
+      "core",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        },
+        "risks": [
+          {
+            "repo": "app",
+            "file": "f0.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f1.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f2.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f3.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f4.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f5.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f6.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f7.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f8.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f9.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f10.ts",
+            "why": "core"
+          }
+        ]
+      }
+    },
+    "trees": {},
+    "code": 0,
+    "stdout": "",
+    "stderr": "w: marked app/z.ts as risky for the local review\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        },
+        "risks": [
+          {
+            "repo": "app",
+            "file": "f0.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f1.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f2.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f3.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f4.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f5.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f6.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f7.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f8.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f9.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "f10.ts",
+            "why": "core"
+          },
+          {
+            "repo": "app",
+            "file": "z.ts",
+            "why": "core"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "clear-takes-the-mark-back",
+    "args": [
+      "local-review",
+      "clear",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        },
+        "risks": [
+          {
+            "repo": "app",
+            "file": "f0.ts",
+            "why": "core"
+          }
+        ]
+      }
+    },
+    "trees": {},
+    "code": 0,
+    "stdout": "",
+    "stderr": "w is no longer awaiting local review\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    }
+  },
+  {
+    "name": "clear-without-a-mark",
+    "args": [
+      "local-review",
+      "clear",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    },
+    "trees": {},
+    "code": 0,
+    "stdout": "",
+    "stderr": "w is no longer awaiting local review\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    }
+  },
+  {
+    "name": "clear-thaws-a-review-icebox",
+    "args": [
+      "local-review",
+      "clear",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      },
+      "iceboxed": {
+        "since": "2026-12-02T00:00:00.000Z",
+        "reason": "local review"
+      }
+    },
+    "trees": {},
+    "code": 0,
+    "stdout": "",
+    "stderr": "w is no longer awaiting local review\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "iceboxed": {
+        "since": "2026-12-02T00:00:00.000Z",
+        "reason": "frozen"
+      }
+    }
+  },
+  {
+    "name": "clear-leaves-another-icebox",
+    "args": [
+      "local-review",
+      "clear",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "localReview": {
+        "summary": "adds the lane",
+        "at": "2026-12-11T11:00:00.000Z",
+        "heads": {
+          "app": "$HEAD:w/app"
+        }
+      },
+      "iceboxed": {
+        "since": "2026-12-02T00:00:00.000Z",
+        "reason": "blocked"
+      }
+    },
+    "trees": {},
+    "code": 0,
+    "stdout": "",
+    "stderr": "w is no longer awaiting local review\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      },
+      "iceboxed": {
+        "since": "2026-12-02T00:00:00.000Z",
+        "reason": "blocked"
+      }
+    }
+  },
+  {
+    "name": "usage-no-verb",
+    "args": [
+      "local-review",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: usage: overbridge local-review ready --summary \"<one line>\" | local-review risk --file <path> [--lines a-b] --why \"<one line>\" [--repo r] | local-review clear\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    }
+  },
+  {
+    "name": "usage-bad-verb",
+    "args": [
+      "local-review",
+      "done",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: usage: overbridge local-review ready --summary \"<one line>\" | local-review risk --file <path> [--lines a-b] --why \"<one line>\" [--repo r] | local-review clear\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    }
+  },
+  {
+    "name": "usage-a-positional",
+    "args": [
+      "local-review",
+      "ready",
+      "extra",
+      "--summary",
+      "s",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: usage: overbridge local-review ready --summary \"<one line>\" | local-review risk --file <path> [--lines a-b] --why \"<one line>\" [--repo r] | local-review clear\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    }
+  },
+  {
+    "name": "usage-a-flag-without-a-value",
+    "args": [
+      "local-review",
+      "ready",
+      "--summary",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: Option '--summary' argument is ambiguous.\nDid you forget to specify the option argument for '--summary'?\nTo specify an option argument starting with a dash use '--summary=-XYZ'.\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    }
+  },
+  {
+    "name": "usage-an-unknown-flag",
+    "args": [
+      "local-review",
+      "ready",
+      "--nope",
+      "x",
+      "--summary",
+      "s",
+      "--ws",
+      "w"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: Unknown option '--nope'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--nope\"\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    }
+  },
+  {
+    "name": "no-workspace-bound",
+    "args": [
+      "local-review",
+      "ready",
+      "--summary",
+      "s"
+    ],
+    "record": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    },
+    "trees": {},
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: not inside a workspace; cd into one or pass --ws <name>\n",
+    "after": {
+      "created": "2026-12-01T00:00:00.000Z",
+      "repos": {
+        "app": {
+          "branch": "feat/1-x"
+        }
+      }
+    }
+  }
+]
