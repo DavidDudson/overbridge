@@ -214,6 +214,22 @@ pub enum PendingKind {
     StuckFailure,
 }
 
+impl PendingKind {
+    /// The kind as the view-model writes it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Permission => "permission",
+            Self::Question => "question",
+            Self::PlanApproval => "plan-approval",
+            Self::Request => "request",
+            Self::CommentApproval => "comment-approval",
+            Self::ReviewToRead => "review-to-read",
+            Self::StuckFailure => "stuck-failure",
+        }
+    }
+}
+
 /// One pending item.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pending {

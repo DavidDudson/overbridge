@@ -18,6 +18,20 @@ pub enum Class {
     Rest,
 }
 
+impl Class {
+    /// The class as the view-model writes it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Failure => "failure",
+            Self::Running => "running",
+            Self::Waiting => "waiting",
+            Self::Rest => "rest",
+        }
+    }
+}
+
 /// How one kind of card item looks. A row's position in the registry is its rank inside its class.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Row {

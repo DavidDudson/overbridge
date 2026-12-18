@@ -1,6 +1,6 @@
 //! `topModel` of `src/gui-model.ts`.
 
-use ob_proto::gui::{Top, TopButton, TopLink};
+use ob_proto::gui::{StateCard, Top, TopButton, TopLink};
 use serde::Deserialize;
 
 use crate::Ordered;
@@ -35,12 +35,14 @@ pub struct Cache {
 pub struct Input {
     pub ws: String,
     pub cache: Cache,
+    #[serde(default)]
+    pub state: Option<StateCard>,
 }
 
 /// The top panel of workspace `ws`: its links, then its buttons in the order the cache lists them.
 #[must_use]
 pub fn top(input: Input) -> Top {
-    let Input { ws, cache } = input;
+    let Input { ws, cache, state } = input;
 
     Top {
         ws,
@@ -58,5 +60,6 @@ pub fn top(input: Input) -> Top {
             })
             .collect(),
         message: cache.message,
+        state,
     }
 }

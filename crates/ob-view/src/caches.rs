@@ -45,6 +45,7 @@ pub(crate) fn top(meta: &Path, ws: &str) -> TopInput {
     TopInput {
         ws: ws.to_owned(),
         cache,
+        state: None,
     }
 }
 
