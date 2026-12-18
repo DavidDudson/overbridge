@@ -5,8 +5,10 @@ mod anchor;
 mod comments;
 mod copy;
 mod marks;
+mod patch;
 mod state;
 
 pub use comments::{Comment, Comments, Side, locate};
 pub use marks::{Mark, gutter, minimap};
+pub use patch::{PatchAction, hunk_patch};
 pub use state::{DiffState, Move};

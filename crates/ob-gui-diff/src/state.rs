@@ -7,6 +7,7 @@ use crate::anchor::{self, Anchor, anchor_of, hunk_of};
 use crate::comments::{Comments, Side};
 use crate::copy::rows_text;
 use crate::marks::{Mark, gutter, minimap};
+use crate::patch::hunk_patch;
 
 /// A step of a number of rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -263,6 +264,14 @@ impl DiffState {
     #[must_use]
     pub fn minimap(&self, buckets: usize) -> Vec<Mark> {
         minimap(&self.layout, buckets)
+    }
+
+    /// The patch of the hunk the cursor is in, for `PatchAction`. `None` on a file header or a file that cannot be
+    /// patched hunk by hunk.
+    #[must_use]
+    pub fn cursor_hunk_patch(&self) -> Option<String> {
+        let id = hunk_of(self.layout.row(self.cursor)?)?;
+        hunk_patch(self.files.get(id.file)?, id.hunk)
     }
 
     /// What copying the selection puts on the clipboard; the cursor row alone when none is on.
