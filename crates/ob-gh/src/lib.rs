@@ -21,6 +21,7 @@ mod item;
 mod mention;
 mod notif;
 mod pr_batch;
+mod pr_green;
 mod prlist;
 mod prlist_read;
 mod probe;
@@ -88,6 +89,7 @@ pub use pr_batch::{
     BatchPr, BatchReply, BatchView, PR_SETTLED_TTL_MS, PR_TTL_MS, PRS_PER_QUERY, batch_query,
     parse_batch, settled, ttl_for, view_json,
 };
+pub use pr_green::{GREEN_FILE, green_at, read_greens, record_greens};
 pub use prlist::{
     FULL_MAX_AGE_MS, FullRead, NOTIF_RETRY_MS, PRLIST_TTL_MS, PrListCache, PrListDeps, PrListKind,
     PrListService, Served, handle_refresh_prlist, keep_rows, prlist_path, read_prlist,
