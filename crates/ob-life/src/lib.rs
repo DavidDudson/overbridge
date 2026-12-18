@@ -1,7 +1,7 @@
 //! The workspace lifecycle commands as native clients: each owns its stdout, stderr and exit code.
 //!
-//! `run` answers a command or says it cannot (`None`), in which case the caller runs the TypeScript CLI with nothing
-//! printed or changed. A failure TypeScript words is worded here the same way: `overbridge: <message>` on stderr, exit 1.
+//! `run` answers every command in `ROUTES` with its exit code; there is no TypeScript to hand one to. A failure
+//! TypeScript worded is worded here the same way: `overbridge: <message>` on stderr, exit 1.
 
 #![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
 
@@ -104,8 +104,8 @@ pub(crate) struct Ctx<'ctx> {
     pub(crate) var: &'ctx dyn Fn(&str) -> Option<String>,
 }
 
-/// Run `args` (the words from the command name on): the exit code, or `None` to run the TypeScript CLI.
-pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
+/// Run `args` (the words from the command name on, one of `ROUTES`): the exit code.
+pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> i32 {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let mut ctx = Ctx {
         env,
@@ -137,15 +137,15 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["keys", ..] => keys::run(&mut ctx),
         ["pr", rest @ ..] => pr_record::run(&mut ctx, rest),
         ["top", "press", rest @ ..] => press::run(&ctx, rest),
-        _ => Err(Failure::Fallback),
+        [] => Err(Failure::say("no command to run")),
+        [other, ..] => Err(Failure::say(format!("unknown command '{other}'"))),
     };
 
     match done {
-        Ok(()) => Some(0),
-        Err(Failure::Fallback) => None,
-        Err(Failure::Message(text)) => {
-            drop(writeln!(ctx.err, "overbridge: {text}"));
-            Some(1)
+        Ok(()) => 0,
+        Err(failure) => {
+            drop(writeln!(ctx.err, "overbridge: {failure}"));
+            1
         }
     }
 }

@@ -4,13 +4,13 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::Ctx;
 use crate::args::parse;
 use crate::cleanup_mark::set_mark;
 use crate::failure::Failure;
-use crate::state::{repo_names, require_ws, with_state, workspace};
+use crate::state::{repo_names, repos_of_mut, require_ws, with_state, workspace};
 
 /// How long `git switch` may run before it is killed; TypeScript's default for `run`.
 const SWITCH_LIMIT: Duration = Duration::from_secs(30);
@@ -62,10 +62,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
         };
 
         for repo in repos {
-            let claims = record
-                .get_mut("repos")
-                .and_then(Value::as_object_mut)
-                .ok_or(Failure::Fallback)?;
+            let claims = repos_of_mut(record)?;
 
             if !claims.contains_key(&repo) {
                 return Err(Failure::say(format!("{repo} is not in {name}")));

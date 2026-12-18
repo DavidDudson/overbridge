@@ -211,7 +211,7 @@ mod tests {
             ),
         ] {
             match parse(words, &["ws"], &[]) {
-                Err(Failure::Message(text)) => assert_eq!(text, want),
+                Err(failure) => assert_eq!(failure.to_string(), want),
                 other => panic!("{words:?}: {:?}", other.map(|_| ())),
             }
         }
@@ -258,7 +258,7 @@ mod tests {
             ),
         ] {
             match parse_strict_short(words, &options, &[]) {
-                Err(Failure::Message(text)) => assert_eq!(text, want, "{words:?}"),
+                Err(failure) => assert_eq!(failure.to_string(), want, "{words:?}"),
                 other => panic!("{words:?}: {:?}", other.map(|_| ())),
             }
         }

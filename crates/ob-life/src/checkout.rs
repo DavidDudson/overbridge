@@ -20,7 +20,7 @@ use crate::failure::Failure;
 use crate::opening::log;
 use crate::order::is_removing;
 use crate::pr_record::{chain, claim_branch, claim_pr};
-use crate::state::{read_workspace, require_ws, with_state, workspace};
+use crate::state::{read_workspace, require_ws, with_state, workspace, workspaces_of};
 
 const USAGE: &str = "usage: overbridge checkout <repo> <branch|#pr>";
 
@@ -110,10 +110,7 @@ fn claim_owner(
     stacks: &[Stack],
     want: &ob_stacks::Cover,
 ) -> Result<Option<String>, Failure> {
-    let rivals = state
-        .get("workspaces")
-        .and_then(Value::as_object)
-        .ok_or(Failure::Fallback)?;
+    let rivals = workspaces_of(state)?;
 
     for (rival, record) in rivals {
         let Some(claim) = record

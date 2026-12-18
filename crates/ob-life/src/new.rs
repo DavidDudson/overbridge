@@ -12,7 +12,7 @@ use crate::add::{add_repo, get_repo, scaffold};
 use crate::args::parse_strict_short;
 use crate::failure::Failure;
 use crate::opening::{Opening, require_tab};
-use crate::state::{read_state_value, read_workspace, with_state};
+use crate::state::{read_state_value, read_workspace, with_state, workspaces_of};
 
 const USAGE: &str = "usage: overbridge new <name> [-r repo]... [--agent claude|agy] (name it for its work item, e.g. ENG-123 or gh-app-12)";
 
@@ -101,11 +101,7 @@ pub(crate) fn create_workspace(
     };
     let known = match read_state_value(ctx)? {
         None => false,
-        Some(state) => state
-            .get("workspaces")
-            .and_then(Value::as_object)
-            .ok_or(Failure::Fallback)?
-            .contains_key(name),
+        Some(state) => workspaces_of(&state)?.contains_key(name),
     };
 
     if !valid_name(name) {
@@ -141,7 +137,7 @@ pub(crate) fn create_workspace(
     let created = i64::try_from(ctx.now_ms)
         .ok()
         .and_then(ob_cli::prlist_rows::iso)
-        .ok_or(Failure::Fallback)?;
+        .ok_or_else(|| Failure::say("Invalid time value"))?;
 
     with_state(ctx, |_ctx, state| {
         let mut record = Map::new();
@@ -155,10 +151,11 @@ pub(crate) fn create_workspace(
         if let Some(flag) = zero_comments {
             record.insert("zeroComments".to_owned(), json!(flag));
         }
+        workspaces_of(state)?;
         state
             .get_mut("workspaces")
             .and_then(Value::as_object_mut)
-            .ok_or(Failure::Fallback)?
+            .ok_or_else(|| Failure::say("state.json: workspaces is not a mapping"))?
             .insert(name.to_owned(), Value::Object(record));
 
         Ok(())
@@ -180,7 +177,7 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     if let Some(kind) = agent.filter(|kind| !AGENTS.contains(kind)) {
         return Err(Failure::say(format!(
             "--agent: unknown agent {}; use one of {}",
-            serde_json::to_string(kind).map_err(|_unwritable| Failure::Fallback)?,
+            Value::String(kind.to_owned()),
             AGENTS.join(", ")
         )));
     }

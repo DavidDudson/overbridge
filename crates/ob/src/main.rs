@@ -161,21 +161,36 @@ fn check(args: &[std::ffi::OsString]) -> Option<i32> {
     }
 }
 
-/// Run a workspace lifecycle command in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).
+/// Run a workspace lifecycle command in Rust: its exit code, or None when `args` is not one. Once it is, it always exits.
 fn life(args: &[std::ffi::OsString]) -> Option<i32> {
-    let env = Env::from_process()?;
-
     if route(LIFE, args) != Route::Rust {
         return None;
     }
-    let words: Vec<String> = args
+    let Some(env) = Env::from_process() else {
+        // a closed stderr cannot be reported anywhere
+        writeln!(
+            std::io::stderr(),
+            "overbridge: cannot find the workspaces root: set OVERBRIDGE_ROOT or HOME"
+        )
+        .unwrap_or_default();
+
+        return Some(1);
+    };
+    let Some(words) = args
         .iter()
         .map(|arg| arg.to_str().map(str::to_owned))
-        .collect::<Option<_>>()?;
-    let now_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()
-        .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())?;
+        .collect::<Option<Vec<String>>>()
+    else {
+        // a closed stderr cannot be reported anywhere
+        writeln!(
+            std::io::stderr(),
+            "overbridge: an argument is not valid UTF-8"
+        )
+        .unwrap_or_default();
+
+        return Some(1);
+    };
+    let now_ms = epoch_ms();
 
     let mux = ob_life::tmux(&|key| std::env::var(key).ok());
     let (mut stdout, mut stderr) = (std::io::stdout(), std::io::stderr());
@@ -192,7 +207,7 @@ fn life(args: &[std::ffi::OsString]) -> Option<i32> {
     );
     std::io::stdout().flush().unwrap_or_default();
 
-    code
+    Some(code)
 }
 
 /// Run `request` in Rust: the exit code, or None to run the TypeScript CLI (nothing was printed or changed).

@@ -16,7 +16,9 @@ use ob_ws::{Hook, HookContext, Sinks, Site};
 
 use crate::Ctx;
 use crate::failure::Failure;
-use crate::state::{repo_names, require_ws, with_state, workspace};
+use crate::state::{
+    describe, repo_names, repos_of_mut, require_ws, with_state, workspace, workspaces_of,
+};
 
 type Record = Map<String, Value>;
 
@@ -120,7 +122,9 @@ fn pr_number(
     if let Some(path) = var("PATH") {
         gh.env("PATH", path);
     }
-    let mut child = gh.spawn().map_err(|_gone| Failure::Fallback)?;
+    let mut child = gh
+        .spawn()
+        .map_err(|gone| Failure::say(format!("gh pr view: {gone}")))?;
     let Some(status) = ob_spawn::wait_within(&mut child, GH_LIMIT) else {
         return Ok(None);
     };
@@ -132,9 +136,10 @@ fn pr_number(
     // a PR number is far under the pipe size, so the finished child's output is all there
     if let Some(mut pipe) = child.stdout.take() {
         pipe.read_to_string(&mut text)
-            .map_err(|_unreadable| Failure::Fallback)?;
+            .map_err(|unreadable| Failure::say(format!("gh pr view: {unreadable}")))?;
     }
-    let parsed: Value = serde_json::from_str(&text).map_err(|_bad| Failure::Fallback)?;
+    let parsed: Value = serde_json::from_str(&text)
+        .map_err(|bad| Failure::say(format!("gh pr view: unreadable reply: {bad}")))?;
 
     Ok(parsed.get("number").and_then(Value::as_u64))
 }
@@ -144,8 +149,8 @@ pub(crate) fn claim_branch(claim: &Record) -> Result<Option<String>, Failure> {
     match claim.get("branch") {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(text)) => Ok(Some(text.clone()).filter(|branch| !branch.is_empty())),
-        Some(Value::Bool(_) | Value::Number(_) | Value::Array(_) | Value::Object(_)) => {
-            Err(Failure::Fallback)
+        Some(other @ (Value::Bool(_) | Value::Number(_) | Value::Array(_) | Value::Object(_))) => {
+            Err(Failure::say(format!("state record has branch as {other}")))
         }
     }
 }
@@ -154,8 +159,8 @@ pub(crate) fn claim_pr(claim: &Record) -> Result<Option<u64>, Failure> {
     match claim.get("pr") {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Number(number)) => Ok(number.as_u64()),
-        Some(Value::Bool(_) | Value::String(_) | Value::Array(_) | Value::Object(_)) => {
-            Err(Failure::Fallback)
+        Some(other @ (Value::Bool(_) | Value::String(_) | Value::Array(_) | Value::Object(_))) => {
+            Err(Failure::say(format!("state record has pr as {other}")))
         }
     }
 }
@@ -207,7 +212,9 @@ fn follow(
     others: &Record,
 ) -> Result<Option<Found>, Failure> {
     let root = &ctx.env.root;
-    let stacks = local_stacks(root, repo).map_err(|_unreadable| Failure::Fallback)?;
+    let stacks = local_stacks(root, repo).map_err(|unreadable| {
+        Failure::say(format!("{repo}: cannot read its stacks: {unreadable}"))
+    })?;
     let tree = worktree_path(root, name, repo);
     let mut branch = claim_branch(claim)?;
 
@@ -278,11 +285,7 @@ fn record(
     name: &str,
     only: Option<&str>,
 ) -> Result<Vec<Found>, Failure> {
-    let mut others = state
-        .get("workspaces")
-        .and_then(Value::as_object)
-        .ok_or(Failure::Fallback)?
-        .clone();
+    let mut others = workspaces_of(state)?.clone();
     others.shift_remove(name);
     let entry = workspace(state, name)?;
     let repos = match only {
@@ -292,14 +295,15 @@ fn record(
     let mut found = Vec::new();
 
     for repo in repos {
-        let claim = entry
-            .get_mut("repos")
-            .and_then(Value::as_object_mut)
-            .ok_or(Failure::Fallback)?
+        let held = repos_of_mut(entry)?
             .get_mut(&repo)
-            .ok_or_else(|| Failure::say(format!("{repo} is not in {name}")))?
-            .as_object_mut()
-            .ok_or(Failure::Fallback)?;
+            .ok_or_else(|| Failure::say(format!("{repo} is not in {name}")))?;
+        let shown = describe(Some(held));
+        let claim = held.as_object_mut().ok_or_else(|| {
+            Failure::say(format!(
+                "state record has a claim that is {shown}, not a mapping"
+            ))
+        })?;
 
         if let Some(has) = follow(ctx, claim, (name, &repo), &others)? {
             found.push(has);
@@ -361,4 +365,32 @@ pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
     post_pr(ctx, &name, &found);
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    use super::{Record, claim_branch, claim_pr};
+
+    fn claim(value: &serde_json::Value) -> Record {
+        value.as_object().cloned().unwrap_or_default()
+    }
+
+    #[test]
+    fn a_claim_of_an_odd_shape_is_a_message_naming_the_field() {
+        assert_eq!(
+            claim_branch(&claim(&json!({"branch": 5}))).map_err(|failure| failure.to_string()),
+            Err("state record has branch as 5".to_owned())
+        );
+        assert_eq!(
+            claim_pr(&claim(&json!({"pr": "7"}))).map_err(|failure| failure.to_string()),
+            Err("state record has pr as \"7\"".to_owned())
+        );
+        assert_eq!(
+            claim_pr(&claim(&json!({"pr": 7}))).map_err(|failure| failure.to_string()),
+            Ok(Some(7))
+        );
+    }
 }
