@@ -1,3 +1,4 @@
+import { withCard } from "./helpers/state-card";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { JsonValue } from "../src/json";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -8,14 +9,15 @@ import { reposFile } from "../src/paths";
 import { type Entry, EMPTY_PROMPT, prsOf, entryHeight, entryHeights, entryLines, FooterKind, renderSidebar, Section } from "../src/sidebar";
 import { COMPACT_BELOW, type CardView, detailRows, isCompact, promptWithHint, toggledLayout, viewFor } from "../src/sidebar-card";
 import { layoutChoiceFile, layoutOf, readLayoutChoice, toggleLayoutChoice } from "../src/sidebar-layout-choice";
-import { barCells, barText, progressOf } from "../src/progress";
+import { barText, Stage } from "../src/progress";
+import { progressStub } from "./helpers/progress";
 import { parseToolCalls, recentToolCalls } from "../src/history-tail";
 import type { Limits } from "../src/limits";
 import { inverse, textWidth } from "../src/term";
 import { cardId, cardLabel } from "../src/top";
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
-const entry = (tab: string, over: Partial<Entry> = {}): Entry => ({ tab, section: Section.Workspaces, glyph: "󰓦", label: tab, ...over });
+const entry = (tab: string, over: Partial<Entry> = {}): Entry => withCard({ tab, section: Section.Workspaces, glyph: "󰓦", label: tab, ...over });
 const stacked = entry("a", { label: "12 Add dark mode to the settings page", state: "busy", stacks: [{ prs: [1, 2, 3], current: 2 }], prs: [{ number: 2, status: "failing" }] });
 
 let tmp: string;
@@ -47,13 +49,13 @@ describe("layout", () => {
     expect(() => sidebarLayout()).toThrow("sidebar.layout");
   });
 
-  const withBar = { ...stacked, itemId: "#12", progress: progressOf({ local: {}, merged: false, busy: true }) };
+  const withBar = { ...stacked, itemId: "#12", progress: progressStub(Stage.Plan, [], "plan") };
 
   test("a compact card is one row: the item id and the progress bar, no title, status or stack lines", () => {
     const row = entryLines(withBar, 0, false, 40, { compact: true });
     expect(row).toHaveLength(1);
     expect(plain(row[0]!)).toContain("#12 ");
-    expect(plain(row[0]!)).toContain(barText(barCells(withBar.progress)));
+    expect(plain(row[0]!)).toContain(barText(withBar.progress.bar));
     expect(plain(row[0]!)).not.toContain("dark mode");
     expect(textWidth(plain(row[0]!))).toBe(40);
     expect(entryHeight(withBar, 0, 40, { compact: true })).toBe(1);
@@ -67,7 +69,7 @@ describe("layout", () => {
   test("the selected compact card is one highlighted row that keeps the id and bar", () => {
     const row = entryLines(withBar, 0, true, 40, { compact: true });
     expect(row).toEqual([inverse(plain(row[0]!))]);
-    expect(plain(row[0]!)).toContain(`#12 ${barText(barCells(withBar.progress))}`);
+    expect(plain(row[0]!)).toContain(`#12 ${barText(withBar.progress.bar)}`);
     expect(textWidth(plain(row[0]!))).toBe(40);
   });
 
