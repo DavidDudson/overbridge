@@ -27,8 +27,9 @@ life.start-many.child-timeout: 10m  # default
 life.start-many.poll: 1s  # default
 life.start-many.remove-timeout: 15m  # default
 lsp.enabled: false  # default
-lsp.max-servers: 3  # default
-lsp.idle-timeout: 10m  # default
+lsp.max-servers: 2  # default
+lsp.on-full: refuse  # default
+lsp.idle-timeout: 3m  # default
 lsp.max-target-size: 12GiB  # default
 lsp.max-rss: 3GiB  # default
 lsp.start-wait: 5s  # default
@@ -38,5 +39,5 @@ lsp.restart.backoff-max: 1m  # default
 lsp.restart.give-up-after: 5  # default
 lsp.restart.window: 10m  # default
 lsp.polite: true  # default
-lsp.servers: [{"lang":"rust","command":"rust-analyzer","args":[],"root-markers":["Cargo.toml"],"extensions":["rs"],"outermost-root":true,"ready-after-handshake":false,"language-ids":{}},{"lang":"typescript","command":"typescript-language-server","args":["--stdio"],"root-markers":["tsconfig.json","jsconfig.json","package.json"],"extensions":["ts","tsx","mts","cts","js","jsx","mjs","cjs"],"outermost-root":false,"ready-after-handshake":true,"language-ids":{"cjs":"javascript","js":"javascript","jsx":"javascriptreact","mjs":"javascript","tsx":"typescriptreact"}}]  # default
+lsp.servers: [{"lang":"rust","command":"rust-analyzer","args":[],"root-markers":["Cargo.toml"],"extensions":["rs"],"outermost-root":true,"ready-after-handshake":false,"init-options":{"checkOnSave":false,"cargo":{"targetDir":"{target-dir}"},"files":{"watcher":"server"}},"language-ids":{}},{"lang":"typescript","command":"typescript-language-server","args":["--stdio"],"root-markers":["tsconfig.json","jsconfig.json","package.json"],"extensions":["ts","tsx","mts","cts","js","jsx","mjs","cjs"],"outermost-root":false,"ready-after-handshake":true,"init-options":{"tsserver":{"useSyntaxServer":"never"}},"language-ids":{"cjs":"javascript","js":"javascript","jsx":"javascriptreact","mjs":"javascript","tsx":"typescriptreact"}}]  # default
 state.rows: []  # default
