@@ -225,3 +225,17 @@ fn a_reply_held_by_a_synchronized_update_is_returned_when_the_deadline_flushes_i
         vec![Notice::Reply(b"\x1b[0n".to_vec())]
     );
 }
+
+#[test]
+fn a_flood_of_notices_never_evicts_a_reply_a_program_waits_on() {
+    let mut term = screen(10, 1);
+    term.feed(b"\x1b[5n");
+
+    term.feed(&b"\x07".repeat(3000));
+
+    let notices = term.take_notices();
+    assert_eq!(
+        (notices.len(), notices.first()),
+        (1024, Some(&Notice::Reply(b"\x1b[0n".to_vec())))
+    );
+}
