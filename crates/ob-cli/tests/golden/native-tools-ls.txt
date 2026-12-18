@@ -84,5 +84,8 @@ mcp__overbridge__lsp_references [workspace]     overbridge lsp references
 mcp__overbridge__lsp_hover [workspace]          overbridge lsp hover
 mcp__overbridge__lsp_symbols [workspace]        overbridge lsp symbols
 mcp__overbridge__lsp_rename_preview [workspace] overbridge lsp rename-preview
+mcp__overbridge__browser_status [workspace]     overbridge browser status
+mcp__overbridge__browser_open [workspace]       overbridge browser open
+mcp__overbridge__browser_close [workspace]      overbridge browser close
 (stays Bash)                                    overbridge check: it runs the repo's heavy command in its dev shell, streams output and is killed by process group on a timeout: that is a Bash call, not a request/response tool
 (stays Bash)                                    overbridge shell: it runs an arbitrary command line in the repo's dev shell, which only the Bash tool can express

@@ -2333,6 +2333,68 @@
             "annotations": {
               "readOnlyHint": true
             }
+          },
+          {
+            "name": "browser_status",
+            "description": "Whether the repo's browser panel is open (pid and profile).",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "description": "Repo name; omit when the workspace holds one repo [string, e.g. \"app\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": true
+            }
+          },
+          {
+            "name": "browser_open",
+            "description": "Open the repo's browser panel on a url: its own Chromium profile per workspace, sandbox on, no debugging port. Refused when the repo's browser is off.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "page": {
+                  "type": "string",
+                  "description": "Page to open (default: a blank page) [string]"
+                },
+                "repo": {
+                  "type": "string",
+                  "description": "Repo name; omit when the workspace holds one repo [string, e.g. \"app\"]"
+                },
+                "headless": {
+                  "type": "boolean",
+                  "description": "Start without a window [boolean, e.g. true]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "browser_close",
+            "description": "Close the repo's browser panel and everything it started.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "description": "Repo name; omit when the workspace holds one repo [string, e.g. \"app\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
           }
         ]
       }
