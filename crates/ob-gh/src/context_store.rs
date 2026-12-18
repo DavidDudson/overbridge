@@ -87,13 +87,9 @@ pub struct ContextFailed {
 /// What `get` answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "a short-lived reply; boxing the bundle would change nothing a caller sees"
-)]
 pub enum ContextReply {
     /// A bundle, fresh or stale.
-    Ok(ContextOk),
+    Ok(Box<ContextOk>),
     /// None could be served.
     Failed(ContextFailed),
 }
@@ -292,13 +288,13 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
             && is_fresh(byte, probe.as_ref(), dirty, now)
         {
             self.lock().hits += 1;
-            return ContextReply::Ok(ContextOk {
+            return ContextReply::Ok(Box::new(ContextOk {
                 ok: true,
                 bundle: byte.clone(),
                 age_ms: now.saturating_sub(byte.built_at),
                 stale: None,
                 note: None,
-            });
+            }));
         }
         if let Some(why) = deps.paused() {
             return self.stale(held, why, true);
@@ -311,13 +307,13 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
                     .err()
                     .map(|err| format!("bundle built but not saved: {err}"));
                 self.settle(&key, seen);
-                ContextReply::Ok(ContextOk {
+                ContextReply::Ok(Box::new(ContextOk {
                     ok: true,
                     bundle,
                     age_ms: 0,
                     stale: None,
                     note,
-                })
+                }))
             }
             Err(err) => {
                 self.lock().failed += 1;
@@ -331,13 +327,13 @@ impl<Deps: ContextDeps> PrContextStore<Deps> {
             return failed(why, paused);
         };
         self.lock().stale += 1;
-        ContextReply::Ok(ContextOk {
+        ContextReply::Ok(Box::new(ContextOk {
             ok: true,
             age_ms: self.inner.deps.now().saturating_sub(byte.built_at),
             bundle: byte,
             stale: Some(true),
             note: Some(why),
-        })
+        }))
     }
 
     async fn build(

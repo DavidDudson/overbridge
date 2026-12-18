@@ -23,7 +23,7 @@ pub fn count(file: &SourceFile) -> usize {
         }
     }
     let mut counter = Counter(0);
-    counter.visit_file(&file.ast);
+    counter.visit_file(file.ast());
     counter.0 + file.allow_count()
 }
 

@@ -5,6 +5,9 @@
 //! Object key order in the inputs is the order the TypeScript side lists in (`Object.entries`), so a map that the
 //! output keeps in order is read as [`Ordered`], never as a sorted map.
 
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+
 mod ordered;
 pub mod prs;
 pub mod requests;

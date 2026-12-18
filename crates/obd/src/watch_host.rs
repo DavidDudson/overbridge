@@ -137,7 +137,7 @@ pub(crate) fn flat_line(text: &str) -> String {
     let mut out = String::new();
     let mut gap = false;
     for code in text.chars() {
-        if matches!(code as u32, 0..=0x1f | 0x7f) {
+        if matches!(u32::from(code), 0..=0x1f | 0x7f) {
             gap = true;
         } else {
             if gap {

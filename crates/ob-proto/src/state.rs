@@ -453,3 +453,24 @@ pub struct State {
     #[serde(flatten)]
     pub extra: Extra,
 }
+
+/// The state of a machine with no `state.json`: version 1, no workspaces.
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            workspaces: BTreeMap::new(),
+            watching: None,
+            watch_at: None,
+            watch_pid: None,
+            unwatched: None,
+            watch_since: None,
+            merge_sweep_at: None,
+            review_dismissed: None,
+            cleanups: None,
+            nudges: None,
+            main_fix: None,
+            extra: Extra::new(),
+        }
+    }
+}

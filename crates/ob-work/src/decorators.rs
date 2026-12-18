@@ -128,7 +128,7 @@ fn row_valid(row: &Value) -> Option<bool> {
         let text = match val {
             Value::String(item) => has_text(item),
             Value::Number(_) => Some(true),
-            _ => continue,
+            Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => continue,
         };
 
         note(has_text(name).zip(text).map(|(count, text)| count && text));

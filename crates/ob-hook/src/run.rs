@@ -22,8 +22,7 @@ use crate::session::{
     clear_subagent, clear_subagents, continuing_end, mark_compact, mark_subagent, subagent_record,
 };
 use crate::state::{
-    Activity, Goal, Stamp, State, activity_action, next_state, read_state, record_state,
-    waiting_tool,
+    Activity, Goal, State, activity_action, next_state, read_state, record_state, waiting_tool,
 };
 use crate::stop::{
     ASK_TOOL_REASON, COMPACT_RESTART_REASON, asked_in_text, take_compact_restart,
@@ -491,18 +490,16 @@ fn state(call: &Hook<'_>, (timer, ports): (&mut Timer, &Ports<'_>)) {
         drop(record_state(
             meta,
             ws,
-            &Stamp {
-                state: next,
-                now,
-                end_reason: (next == State::End)
-                    .then(|| str_field(input, "reason"))
-                    .flatten(),
-                tool: tool.as_deref(),
-            },
+            next,
+            now,
             &Activity {
                 goal: goal.as_ref(),
                 action: action.as_ref(),
                 bg: &bg,
+                end_reason: (next == State::End)
+                    .then(|| str_field(input, "reason"))
+                    .flatten(),
+                tool: tool.as_deref(),
             },
         ));
     });
@@ -544,12 +541,8 @@ fn stop_block(call: &Hook<'_>) -> Option<Reply> {
     drop(record_state(
         meta,
         ws,
-        &Stamp {
-            state: State::Busy,
-            now,
-            end_reason: None,
-            tool: None,
-        },
+        State::Busy,
+        now,
         &Activity::default(),
     ));
 

@@ -19,7 +19,7 @@ pub const CONVERSION_FN: &str = "conversion-fn";
 pub fn check(files: &[SourceFile]) -> Vec<Violation> {
     let mut fallible = Collect(BTreeSet::new());
     for file in files {
-        fallible.visit_file(&file.ast);
+        fallible.visit_file(file.ast());
     }
     let mut out = Vec::new();
     for file in files {
@@ -28,7 +28,7 @@ pub fn check(files: &[SourceFile]) -> Vec<Violation> {
             fallible: &fallible.0,
             out: Vec::new(),
         };
-        finder.visit_file(&file.ast);
+        finder.visit_file(file.ast());
         out.append(&mut finder.out);
     }
     out
@@ -68,7 +68,7 @@ impl<'ast> Visit<'ast> for Finder<'_> {
                 && !self.file.allowed(FALLIBLE_NEW, line_of(method))
             {
                 self.out.push(Violation::new(
-                        &self.file.path,
+                        self.file.path(),
                         line_of(&method.sig.ident),
                         FALLIBLE_NEW,
                         format!("{name} has TryFrom or FromStr, so it has no `pub fn new`; build it by parsing"),
@@ -84,7 +84,7 @@ impl<'ast> Visit<'ast> for Finder<'_> {
             .any(|prefix| name.starts_with(prefix));
         if is_pub(&func.vis) && prefixed && !self.file.allowed(CONVERSION_FN, line_of(func)) {
             self.out.push(Violation::new(
-                &self.file.path,
+                self.file.path(),
                 line_of(&func.sig.ident),
                 CONVERSION_FN,
                 format!("{name}: implement FromStr, From, TryFrom, AsRef or Display instead of a free conversion function"),

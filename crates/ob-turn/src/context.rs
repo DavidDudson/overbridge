@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
-use crate::js::{head16, len16, num, num_field, obj_field, str_field, tail16};
+use crate::js::{head16, len_float, len16, num, num_field, obj_field, str_field, tail16};
 
 /// The most calls and loads one record keeps.
 pub const MAX_CALLS: usize = 400;
@@ -136,11 +136,7 @@ fn put_opt(opts: &mut Map<String, Value>, key: &str, value: Option<f64>) {
 /// Characters as an approximate token count (about 3.5 characters a token, rounded up).
 #[must_use]
 pub fn estimate_tokens(chars: usize) -> f64 {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "a character count is far below 2^53"
-    )]
-    let chars = chars as f64;
+    let chars = len_float(chars);
 
     (chars / 3.5).ceil()
 }
@@ -498,20 +494,15 @@ fn summarize(msgs: &[Msg], free: Vec<Load>, prev: Option<f64>) -> Option<TurnCon
             continue;
         }
 
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "a result size is far below 2^53"
-        )]
         let weights: Vec<f64> = found
             .tools
             .iter()
-            .map(|(id, _)| found.results.get(id).copied().unwrap_or(0) as f64)
+            .map(|(id, _)| len_float(found.results.get(id).copied().unwrap_or(0)))
             .collect();
         let total: f64 = weights.iter().sum();
         let result = grown.map(|guard| (guard - loaded).max(0.0));
 
-        #[expect(clippy::cast_precision_loss, reason = "a tool count is tiny")]
-        let n_tools = found.tools.len() as f64;
+        let n_tools = len_float(found.tools.len());
 
         for ((id, name), word) in found.tools.iter().zip(&weights) {
             calls.push(ContextCall {

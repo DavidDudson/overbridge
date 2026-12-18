@@ -1,3 +1,5 @@
+//! Tests of the daemon shell, kept in their own file so `daemon.rs` stays under its line ceiling.
+
 use super::*;
 use bytes::Bytes;
 use http_body_util::Full;
@@ -400,7 +402,7 @@ async fn a_status_call_with_the_upstream_down_starts_it() {
 
     let (status, _) = call(&item.sock(), "GET", "/status", "", "").await;
     assert_eq!(status, 200);
-    assert!(core.upstream.is_some(), "fronted");
+    assert!(core.upstream().is_some(), "fronted");
     let seen = tokio::time::timeout(Duration::from_secs(10), wait_for_path(&marker)).await;
     assert!(seen.is_ok(), "the start command ran");
     task.abort();
@@ -498,10 +500,10 @@ async fn exit_ends_event_streams_and_asks_the_upstream_to_go() {
     .unwrap();
     let entry = start(&item, true).unwrap();
     let core = entry.core();
-    let stream = core.events.subscribe(HEARTBEAT);
+    let stream = core.events().subscribe(HEARTBEAT);
     entry.run(std::future::ready(())).await;
 
-    assert_eq!(core.events.count(), 0);
+    assert_eq!(core.events().count(), 0);
     drop(stream);
     let status = child.wait().await.unwrap();
     assert!(

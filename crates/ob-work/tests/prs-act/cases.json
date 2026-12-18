@@ -1,0 +1,539 @@
+[
+ {
+  "name": "merge",
+  "args": [
+   "merge",
+   "a/b#7",
+   "--head",
+   "abc"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "{\"squashMergeAllowed\":true}",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "merged PR #7\n",
+   "calls": [
+    [
+     "repo",
+     "view",
+     "a/b",
+     "--json",
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"
+    ],
+    [
+     "pr",
+     "merge",
+     "7",
+     "--squash",
+     "--match-head-commit",
+     "abc",
+     "-R",
+     "a/b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "merge-method-refused-retries",
+  "args": [
+   "merge",
+   "a/b#7",
+   "--head",
+   "abc"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "{\"squashMergeAllowed\":true,\"mergeCommitAllowed\":false}",
+    "stderr": ""
+   },
+   {
+    "code": 1,
+    "stdout": "",
+    "stderr": "Squash merges are not allowed on this repository"
+   },
+   {
+    "code": 0,
+    "stdout": "{\"squashMergeAllowed\":false,\"mergeCommitAllowed\":true}",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "merged PR #7\n",
+   "calls": [
+    [
+     "repo",
+     "view",
+     "a/b",
+     "--json",
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"
+    ],
+    [
+     "pr",
+     "merge",
+     "7",
+     "--squash",
+     "--match-head-commit",
+     "abc",
+     "-R",
+     "a/b"
+    ],
+    [
+     "repo",
+     "view",
+     "a/b",
+     "--json",
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"
+    ],
+    [
+     "pr",
+     "merge",
+     "7",
+     "--merge",
+     "--match-head-commit",
+     "abc",
+     "-R",
+     "a/b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "merge-no-method",
+  "args": [
+   "merge",
+   "a/b#7",
+   "--head",
+   "abc"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "{}",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 1,
+   "stdout": "",
+   "stderr": "overbridge: PR #7: could not tell which merge method the repo allows\n",
+   "calls": [
+    [
+     "repo",
+     "view",
+     "a/b",
+     "--json",
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "merge-no-head",
+  "args": [
+   "merge",
+   "a/b#7"
+  ],
+  "replies": [],
+  "expected": {
+   "exit": 1,
+   "stdout": "",
+   "stderr": "overbridge: PR #7: no head commit known; refresh first\n",
+   "calls": []
+  }
+ },
+ {
+  "name": "merge-fails-silently",
+  "args": [
+   "merge",
+   "a/b#7",
+   "--head",
+   "abc"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "{\"rebaseMergeAllowed\":true}",
+    "stderr": ""
+   },
+   {
+    "code": 3,
+    "stdout": "",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 1,
+   "stdout": "",
+   "stderr": "overbridge: PR #7: exit 3\n",
+   "calls": [
+    [
+     "repo",
+     "view",
+     "a/b",
+     "--json",
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"
+    ],
+    [
+     "pr",
+     "merge",
+     "7",
+     "--rebase",
+     "--match-head-commit",
+     "abc",
+     "-R",
+     "a/b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "ready",
+  "args": [
+   "ready",
+   "a/b#12"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "PR #12 ready for review\n",
+   "calls": [
+    [
+     "pr",
+     "ready",
+     "12",
+     "-R",
+     "a/b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "update-fails",
+  "args": [
+   "update",
+   "a/b#12"
+  ],
+  "replies": [
+   {
+    "code": 1,
+    "stdout": "",
+    "stderr": "head branch is out of date\nsecond line"
+   }
+  ],
+  "expected": {
+   "exit": 1,
+   "stdout": "",
+   "stderr": "overbridge: PR #12: head branch is out of date\n",
+   "calls": [
+    [
+     "pr",
+     "update-branch",
+     "12",
+     "-R",
+     "a/b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "rerun-two",
+  "args": [
+   "rerun",
+   "a/b#3",
+   "--head",
+   "sha1"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "[{\"databaseId\":5,\"conclusion\":\"failure\"},{\"databaseId\":6,\"conclusion\":\"success\"},{\"databaseId\":7,\"conclusion\":\"timed_out\"}]",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "PR #3: rerunning 2 failed runs\n",
+   "calls": [
+    [
+     "run",
+     "list",
+     "-R",
+     "a/b",
+     "--commit",
+     "sha1",
+     "--json",
+     "databaseId,conclusion",
+     "--limit",
+     "30"
+    ],
+    [
+     "run",
+     "rerun",
+     "5",
+     "--failed",
+     "-R",
+     "a/b"
+    ],
+    [
+     "run",
+     "rerun",
+     "7",
+     "--failed",
+     "-R",
+     "a/b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "rerun-none",
+  "args": [
+   "rerun",
+   "a/b#3",
+   "--head",
+   "sha1"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "[]",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 1,
+   "stdout": "",
+   "stderr": "overbridge: PR #3: no failed workflow run to rerun\n",
+   "calls": [
+    [
+     "run",
+     "list",
+     "-R",
+     "a/b",
+     "--commit",
+     "sha1",
+     "--json",
+     "databaseId,conclusion",
+     "--limit",
+     "30"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "rerun-garbled",
+  "args": [
+   "rerun",
+   "a/b#3",
+   "--head",
+   "sha1"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "nope",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 1,
+   "stdout": "",
+   "stderr": "overbridge: PR #3: could not read the workflow runs\n",
+   "calls": [
+    [
+     "run",
+     "list",
+     "-R",
+     "a/b",
+     "--commit",
+     "sha1",
+     "--json",
+     "databaseId,conclusion",
+     "--limit",
+     "30"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "rerun-no-head",
+  "args": [
+   "rerun",
+   "a/b#3"
+  ],
+  "replies": [],
+  "expected": {
+   "exit": 1,
+   "stdout": "",
+   "stderr": "overbridge: PR #3: no head commit known; refresh first\n",
+   "calls": []
+  }
+ },
+ {
+  "name": "auto-on",
+  "args": [
+   "auto",
+   "a/b#4",
+   "--head",
+   "h"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "{\"squashMergeAllowed\":true}",
+    "stderr": ""
+   },
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "PR #4: auto-merge on\n",
+   "calls": [
+    [
+     "repo",
+     "view",
+     "a/b",
+     "--json",
+     "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed"
+    ],
+    [
+     "pr",
+     "merge",
+     "4",
+     "--squash",
+     "--match-head-commit",
+     "h",
+     "--auto",
+     "-R",
+     "a/b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "auto-off",
+  "args": [
+   "no-auto",
+   "a/b#4"
+  ],
+  "replies": [
+   {
+    "code": 0,
+    "stdout": "",
+    "stderr": ""
+   }
+  ],
+  "expected": {
+   "exit": 0,
+   "stdout": "",
+   "stderr": "PR #4: auto-merge off\n",
+   "calls": [
+    [
+     "pr",
+     "merge",
+     "4",
+     "--disable-auto",
+     "-R",
+     "a/b"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "bad-ref",
+  "args": [
+   "ready",
+   "a/b"
+  ],
+  "replies": [],
+  "expected": {
+   "exit": 1,
+   "stdout": "",
+   "stderr": "overbridge: not a PR reference: a/b\n",
+   "calls": []
+  }
+ },
+ {
+  "name": "bad-action",
+  "args": [
+   "nuke",
+   "a/b#1"
+  ],
+  "replies": [],
+  "expected": {
+   "exit": 1,
+   "stdout": "",
+   "stderr": "overbridge: usage: overbridge prs act <merge|ready|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]\n",
+   "calls": []
+  }
+ },
+ {
+  "name": "bad-flag",
+  "args": [
+   "ready",
+   "a/b#1",
+   "--sha",
+   "x"
+  ],
+  "replies": [],
+  "expected": {
+   "exit": 1,
+   "stdout": "",
+   "stderr": "overbridge: usage: overbridge prs act <merge|ready|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]\n",
+   "calls": []
+  }
+ },
+ {
+  "name": "no-args",
+  "args": [],
+  "replies": [],
+  "expected": {
+   "exit": 1,
+   "stdout": "",
+   "stderr": "overbridge: usage: overbridge prs act <merge|ready|update|rerun|auto|no-auto> <owner/repo#n> [--head <sha>]\n",
+   "calls": []
+  }
+ }
+]

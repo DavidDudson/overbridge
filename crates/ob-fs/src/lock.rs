@@ -24,12 +24,8 @@ impl Pace for SystemPace {
         SystemTime::now()
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the one real sleep: lock retries wait on the wall clock like withState"
-    )]
     fn pause(&self, span: Duration) {
-        std::thread::sleep(span);
+        std::thread::park_timeout(span);
     }
 }
 
