@@ -22,7 +22,10 @@ mod root_classes;
 mod root_logs;
 mod root_request;
 mod schema;
+mod sections;
+mod sections_docs;
 mod set;
+mod validate;
 
 pub use bindings::{binding_conflicts, new_conflicts};
 pub use error::ConfigError;
@@ -32,6 +35,9 @@ pub use layering::{get_config_value, overlay, resolve_config};
 pub use repo::{Options, validate_config};
 pub use root::{RootLayers, root_layers_from};
 pub use schema::unknown_key_problem;
+pub use sections_docs::{example_yaml, reference_markdown};
+pub use ob_section::SectionInfo;
+pub use sections::{Effective, Layer, Registry, SECTION_NAMES, Source, layers_for, load as load_section};
 pub use set::{SetError, parse_config_value, render_value, set_yaml_value};
 
 use std::path::Path;

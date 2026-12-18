@@ -57,7 +57,9 @@ impl Problems {
         extensions: bool,
     ) {
         for key in js_keys(obj) {
-            if allowed.contains(&key.as_str()) || (extensions && is_extension_key(key)) {
+            let section = path.is_empty() && crate::SECTION_NAMES.contains(&key.as_str());
+
+            if section || allowed.contains(&key.as_str()) || (extensions && is_extension_key(key)) {
                 continue;
             }
 
