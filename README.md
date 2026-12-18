@@ -8,7 +8,7 @@ Multi-repo workspaces for parallel Claude Code sessions, laid out in tmux.
   `app`), created by `overbridge start`, wiped when its PR is open and nothing is left locally.
   Related work stays in one workspace: a `task/` workspace (a ticket writer, a spike) continues into the item
   it filed or explored when `overbridge start` runs inside it, and `--here` re-binds any clean workspace.
-  Every layer of a stack stays in one workspace, and the skills (`loop-item`, `loop-tech-debt`, `update-library`,
+  Every layer of a stack stays in one workspace, and the skills (`loop-item`, `update-library`,
   `ship-pr`) follow the table in the `workspace` skill's `items.md` instead of opening a workspace per related item.
 - **Workspaces hold several repos.** `~/workspaces/ENG-123/{app,infra}` etc.
 - **Claims.** Each workspace tracks the branch/PR it is on per repo. A branch or PR
@@ -372,7 +372,7 @@ Run `overbridge help` for every command.
 
 `plugin/` ships skills: `workspace`, `ship-pr` (commit, mob-review panel and fixes before the push, PR, stacked PRs and splitting a branch into a stack,
 green build, Copilot and CodeRabbit feedback (CodeRabbit is asked for a first review at most once, on a draft with none yet, and never again after a push: incremental review covers that); a single PR is watched by Claude Code's `/steward`), `workspace-admin`, and the dev loop (`loop-item`, the one entry point for a work item: scope gate, plan approval, implement, self-review, then PR and green build; `--no-pr` or `loop.pr: false` stops before the PR,
-`scope-item`, `comment-recommend` (zero-comments mode only), `pickup`, `resolve-feedback`, `merge-main`, which also rebases), the dependency skills (`update-library`, `audit-vulns`, `loop-tech-debt`), `audit-arch` (audit a crate or the whole project for architectural issues and file the worst as tech-debt items), `read-handoff` (continue from a handoff file after `/clear`), `perf-recommend` (read the performance history and rank where to get time back), `optimize-usage` (read the last 7 days of history: where time and context went, queue wait, hook and skill cost; propose cuts and queue or machine changes) `revisit` (from the orchestration tab: find workspaces whose branch is ahead of main and ask each one's Claude whether the commits are still relevant, continuing if so) and `whip` (from the
+`scope-item`, `comment-recommend` (zero-comments mode only), `pickup`, `resolve-feedback`, `merge-main`, which also rebases), the dependency skills (`update-library`, `audit-vulns`), `audit-arch` (audit a crate or the whole project for architectural issues and file the worst as tech-debt items), `read-handoff` (continue from a handoff file after `/clear`), `perf-recommend` (read the performance history and rank where to get time back), `optimize-usage` (read the last 7 days of history: where time and context went, queue wait, hook and skill cost; propose cuts and queue or machine changes) `revisit` (from the orchestration tab: find workspaces whose branch is ahead of main and ask each one's Claude whether the commits are still relevant, continuing if so) and `whip` (from the
 orchestration tab: find every workspace with work still outstanding, such as a draft PR, a conflict with main,
 review feedback, a red build, uncommitted or unpushed work or an item not yet shipped, and message its Claude a
 plain "continue" naming what is left; done workspaces are skipped; it ends with a sent/skipped table and takes
@@ -380,7 +380,7 @@ plain "continue" naming what is left; done workspaces are skipped; it ends with 
 workspaces that `overbridge cleanup` finds, and remove the safe ones once you confirm; it also takes `--dry-run`) and `distill` (shorten skill and agent-instruction files without
 changing what they tell the agent to do, then report the bytes saved per file). They read the
 repo's `overbridge.yml` (`project-management`, `commands`) and work with work items through `overbridge item`.
-`loop-tech-debt` files items with `overbridge item create --tech-debt`, so set `project-management.tech-debt`.
+`loop-item --tech-debt "<problem>"` (it replaces the retired `loop-tech-debt` skill) files items with `overbridge item create --tech-debt`, so set `project-management.tech-debt`.
 `overbridge item close <id> --done|--partial [--gap text|--gap-file -]` closes the item (`--done`) or leaves it open with a comment (`--partial`), and files the gap as a new item under the same parent. It prints one JSON object with both URLs. Every step skips itself when its effect is already there (a finished item, a gap item carrying the `[overbridge-gap-of: <id>]` line, an identical comment), so a rerun is safe; a failure prints `{ok:false,step,done,next}` with the command to run again and exits 1. Jira closes by moving the ticket to `Done`: a workflow that names it otherwise fails with jira's message.
 `audit-vulns` reads Dependabot alerts, so it needs a GitHub repo.
 
@@ -487,10 +487,9 @@ skill-extensions:
 | skill | phases |
 | --- | --- |
 | `ship-pr` | `commit`, `screenshots`, `pr-body`, `post-pr`, `prose` |
-| `loop-item` | `read-item`, `plan` (extension files kept under the retired item-start skill's folder must move to `ext/loop-item/`) |
+| `loop-item` | `read-item`, `plan`, `create-item` (`--tech-debt` only; extension files kept under the retired item-start or loop-tech-debt skill's folder must move to `ext/loop-item/`) |
 | `scope-item` | `verdict` |
 | `resolve-feedback` | `fix`, `prose` |
-| `loop-tech-debt` | `create-item` |
 | `update-library` | `create-item`, `prose` |
 | `audit-vulns` | `create-item`, `prose` |
 | `mob-review` | `panel` |

@@ -79,4 +79,4 @@ Only when section 3 shows queue wait. Read, do not change: `nproc`, `free -g`, `
 
 ## 7. Report
 
-A table of at most seven proposals ranked by hours or words saved per week: **what**, **evidence** (numbers from the JSON), **change** (one concrete step), **estimate** (say when a guess). Then one line on what you could not judge. Never propose skipping verification CI runs. Offer to file the biggest (`loop-tech-debt`) or run `distill`; do neither unasked.
+A table of at most seven proposals ranked by hours or words saved per week: **what**, **evidence** (numbers from the JSON), **change** (one concrete step), **estimate** (say when a guess). Then one line on what you could not judge. Never propose skipping verification CI runs. Offer to file the biggest (`loop-item --tech-debt`) or run `distill`; do neither unasked.

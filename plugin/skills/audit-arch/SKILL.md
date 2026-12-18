@@ -11,10 +11,10 @@ Find where the structure is wrong, rank it, and turn the worst of it into tracke
 
 ```
 scope → mechanical evidence → judgement checks → ranked report  [STOP: user approves]
-  → file items → loop-tech-debt <item> (one per finding group)
+  → file items → loop-item --tech-debt (one per finding group)
 ```
 
-This audits the code as it stands. A diff is reviewed by `mob-review`; do not repeat its per-change rules here. The fixes belong to `loop-tech-debt` and `loop-item`; do not make them in this run.
+This audits the code as it stands. A diff is reviewed by `mob-review`; do not repeat its per-change rules here. The fixes belong to `loop-item --tech-debt`; do not make them in this run.
 
 ## Arguments
 
@@ -71,7 +71,7 @@ Link every cited file and line (`path:line`) and say whether it is on `origin/<d
 
 ## Step 4: File and hand off
 
-For each approved item, run `loop-tech-debt` with the finding group as its description and the evidence table rows as its body. Tell the user which items were filed and that each runs in its own workspace.
+For each approved item, run `loop-item --tech-debt` with the finding group as its description and the evidence table rows as its body. Tell the user which items were filed and that each runs in its own workspace.
 
 ## Rules
 

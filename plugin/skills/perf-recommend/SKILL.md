@@ -69,4 +69,4 @@ Never recommend a change that skips verification in the repo's CI. Fast local ch
 ## 4. Report
 
 A short table, top five at most, then one line on what you did not look at (a repo with no check runs, a window with
-too little data). Offer to file the biggest as a tech-debt item (`loop-tech-debt`); do not file it unasked.
+too little data). Offer to file the biggest as a tech-debt item (`loop-item --tech-debt`); do not file it unasked.
