@@ -1,11 +1,5 @@
 //! Usage, machine and limits views (`src/usage-series.ts`, `src/usage-stats.ts`, the working-hours part of `src/working-hours.ts`).
 
-#![allow(
-    clippy::suboptimal_flops,
-    reason = "the TypeScript adds and multiplies with a rounding each; a fused multiply-add would change the last bit"
-)]
-
-use ob_fs::{f64_from_usize, usize_from_f64};
 use std::cmp::Ordering;
 use std::fs;
 use std::path::Path;
@@ -13,11 +7,16 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::num::num;
+use crate::num::{num, to_f64, to_usize};
 use crate::record::{LimitPoint, LimitSample, MachineSample, Record, UsageSample};
 use crate::store;
 
 /// The store key of the machine's series.
+/// `left * right` as its own rounding step: the TypeScript multiplies and adds with a rounding each, and a fused multiply-add would change the last bit.
+fn product(left: f64, right: f64) -> f64 {
+    left * right
+}
+
 const MACHINE_KEY: &str = "@machine";
 /// The store key of the limits series.
 const LIMITS_KEY: &str = "@limits";
@@ -55,35 +54,37 @@ pub fn read(dir: &Path) -> Series {
         }
         let records = store::read_records(dir, &key, 0.0);
         if key == LIMITS_KEY {
-            series.limits = limits_of(records);
-        } else {
-            let samples: Vec<UsageSample> = usage_of(records);
-            if !samples.is_empty() {
-                series.workspaces.push((key, samples));
-            }
+            series.limits = records
+                .into_iter()
+                .filter_map(|row| limit_sample(&row))
+                .collect();
+            continue;
+        }
+        let samples: Vec<UsageSample> = records
+            .into_iter()
+            .filter_map(|row| usage_sample(&row))
+            .collect();
+        if !samples.is_empty() {
+            series.workspaces.push((key, samples));
         }
     }
     series
 }
 
-fn limits_of(records: Vec<Record>) -> Vec<LimitSample> {
-    let mut out = Vec::new();
-    for row in records {
-        if let Record::LimitSample(sample) = row {
-            out.push(sample);
-        }
+const fn limit_sample(row: &Record) -> Option<LimitSample> {
+    if let Record::LimitSample(sample) = row {
+        Some(*sample)
+    } else {
+        None
     }
-    out
 }
 
-fn usage_of(records: Vec<Record>) -> Vec<UsageSample> {
-    let mut out = Vec::new();
-    for row in records {
-        if let Record::UsageSample(sample) = row {
-            out.push(sample);
-        }
+const fn usage_sample(row: &Record) -> Option<UsageSample> {
+    if let Record::UsageSample(sample) = row {
+        Some(*sample)
+    } else {
+        None
     }
-    out
 }
 
 fn read_machine(dir: &Path, series: &mut Series) {
@@ -222,7 +223,8 @@ fn stat_of(points: &[Weighted]) -> Option<Stat> {
     let mut p95 = pts.last().map_or(0.0, |prev| prev.value);
     for prev in &pts {
         seen += prev.weight;
-        if seen >= sum * 0.95 - 1e-9 {
+        let target = sum * 0.95;
+        if seen >= target - 1e-9 {
             p95 = prev.value;
             break;
         }
@@ -230,7 +232,7 @@ fn stat_of(points: &[Weighted]) -> Option<Stat> {
     Some(Stat {
         avg: pts
             .iter()
-            .fold(0.0, |item, prev| item + prev.value * prev.weight)
+            .fold(0.0, |item, prev| item + product(prev.value, prev.weight))
             / sum,
         p95,
         max: points
@@ -271,7 +273,7 @@ fn bucket_series<Item: Timed>(
     to: f64,
     buckets: usize,
 ) -> Vec<Value> {
-    let size = (to - from) / f64_from_usize(buckets);
+    let size = (to - from) / to_f64(buckets);
     if size.is_nan() || size <= 0.0 {
         return vec![Value::Null; buckets];
     }
@@ -283,8 +285,7 @@ fn bucket_series<Item: Timed>(
         if row.at() < from || row.at() > to {
             continue;
         }
-        let slot =
-            usize_from_f64(((row.at() - from) / size).floor()).min(buckets.saturating_sub(1));
+        let slot = to_usize(((row.at() - from) / size).floor()).min(buckets.saturating_sub(1));
         if let Some(string) = sums.get_mut(slot) {
             string.0 += val;
             string.1 += 1.0;
@@ -350,7 +351,7 @@ pub fn usage_rows(series: &Series, from: f64, to: f64, gap_ms: f64) -> Value {
         let procs_max = rows_in
             .iter()
             .fold(f64::NEG_INFINITY, |meta, row| meta.max(row.procs));
-        let samples = f64_from_usize(rows_in.len());
+        let samples = to_f64(rows_in.len());
         rows.push((
             last.rss_kb,
             ws,
@@ -405,7 +406,7 @@ pub fn machine_view(series: &Series, from: f64, to: f64, gap_ms: f64) -> Option<
     let load1 = stat_of(&weigh(&rows, |row| row.load1, to, gap_ms));
     let swap = stat_of(&weigh(&rows, |row| Some(row.swap_used_percent), to, gap_ms))?;
     let mem_stat = stat_of(&mem)?;
-    let samples = f64_from_usize(rows.len());
+    let samples = to_f64(rows.len());
 
     let mut stats = Map::new();
     stats.insert("samples".to_owned(), num(samples));
@@ -414,7 +415,7 @@ pub fn machine_view(series: &Series, from: f64, to: f64, gap_ms: f64) -> Option<
         "pressureMs".to_owned(),
         num(pressure
             .iter()
-            .fold(0.0, |item, prev| item + prev.value * prev.weight)),
+            .fold(0.0, |item, prev| item + product(prev.value, prev.weight))),
     );
     if let Some(string) = cpu {
         stats.insert("cpu".to_owned(), string.to_json());
@@ -518,16 +519,18 @@ fn working_seconds(hours: &Hours, from_ms: f64, to_ms: f64, offset_min: f64) -> 
     }
     let offset_ms = offset_min * 60_000.0;
     let first_day = ((from_ms + offset_ms) / DAY_MS).floor();
-    let day_count = usize_from_f64(((to_ms - from_ms) / DAY_MS).ceil() + 2.0);
+    let day_count = to_usize(((to_ms - from_ms) / DAY_MS).ceil() + 2.0);
     let spans = day_spans(hours);
     let mut total_ms = 0.0;
     for index in 0..day_count {
-        let day = first_day + f64_from_usize(index);
-        let weekday = WEEKDAYS.get(usize_from_f64((day + 4.0).rem_euclid(7.0)));
+        let day = first_day + to_f64(index);
+        let weekday = WEEKDAYS.get(to_usize((day + 4.0).rem_euclid(7.0)));
         if weekday.is_some_and(|window| hours.days.iter().any(|data| data == window)) {
             for string in &spans {
-                let start = day * DAY_MS + string.start_min * 60_000.0 - offset_ms;
-                let end = day * DAY_MS + string.end_min * 60_000.0 - offset_ms;
+                let midnight = day * DAY_MS;
+                let (open, close) = (string.start_min * 60_000.0, string.end_min * 60_000.0);
+                let start = midnight + open - offset_ms;
+                let end = midnight + close - offset_ms;
                 total_ms += (end.min(to_ms) - start.max(from_ms)).max(0.0);
             }
         }
@@ -637,7 +640,7 @@ fn fold_limit(
         .collect();
     windows.sort_unstable();
     windows.dedup();
-    let (samples, window_count) = (f64_from_usize(rows.len()), f64_from_usize(windows.len()));
+    let (samples, window_count) = (to_f64(rows.len()), to_f64(windows.len()));
 
     let mut stats = Map::new();
     stats.insert("samples".to_owned(), num(samples));
@@ -894,10 +897,13 @@ mod tests {
         let mon = 4.0 * DAY_MS;
         let secs =
             |from: f64, to: f64, off: f64| working_seconds(&hours, from, to, off).to_string();
-        assert_eq!(secs(mon, mon + 2.0 * DAY_MS, 0.0), "50400");
-        assert_eq!(secs(mon - 3.0 * DAY_MS, mon, 0.0), "0");
+        let two_days = 2.0 * DAY_MS;
+        assert_eq!(secs(mon, mon + two_days, 0.0), "50400");
+        let three_days = 3.0 * DAY_MS;
+        assert_eq!(secs(mon - three_days, mon, 0.0), "0");
         // one hour east of UTC, the 09:00 local start is 08:00 UTC: 09:00 UTC is one hour in
-        assert_eq!(secs(mon, mon + 9.0 * 3_600_000.0, 60.0), "3600");
+        let nine_hours = 9.0 * 3_600_000.0;
+        assert_eq!(secs(mon, mon + nine_hours, 60.0), "3600");
     }
 
     #[test]

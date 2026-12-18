@@ -1,0 +1,29 @@
+[package]
+name = "ob-stacks"
+description = "gh-stack catalogs and the claims over them: a repo's stacks, what a claim covers and the workspace holding a branch"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ob_stacks"
+
+[dependencies]
+ob-proto = { path = "../ob-proto" }
+ob-spawn = { path = "../ob-spawn" }
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

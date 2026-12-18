@@ -2,7 +2,9 @@
 //!
 //! Exit 3 means "not ported": the caller runs the TypeScript command instead.
 
-use ob_fs::f64_from_u64;
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+
 use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -80,9 +82,7 @@ fn meta_dir(arg: Option<PathBuf>) -> Option<PathBuf> {
 fn now_ms() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |data| {
-            f64_from_u64(u64::try_from(data.as_millis()).unwrap_or(u64::MAX))
-        })
+        .map_or(0.0, |data| ob_history::num::to_f64(data.as_millis()))
 }
 
 /// The value of `--by` in a raw argument list, read before clap so flags of an unported view cannot fail the parse.
@@ -99,13 +99,13 @@ fn requested_view(argv: &[String]) -> Option<&str> {
     None
 }
 
-#[expect(
-    clippy::use_debug,
-    reason = "the message quotes the view the way the TypeScript build printed it"
-)]
 fn not_ported(view: Option<&str>) -> anyhow::Result<ExitCode> {
     let mut err = std::io::stderr();
-    writeln!(err, "ob-history: view {view:?} is not ported")?;
+    let shown = view.map_or_else(
+        || "undefined".to_owned(),
+        |name| serde_json::Value::from(name).to_string(),
+    );
+    writeln!(err, "ob-history: view {shown} is not ported")?;
     Ok(ExitCode::from(NOT_PORTED))
 }
 
@@ -133,7 +133,7 @@ fn run(args: Args) -> anyhow::Result<ExitCode> {
     {
         anyhow::bail!("--hours takes a positive number");
     }
-    let plan = views::plan(&options).map_err(|error| anyhow::anyhow!(error))?;
+    let plan = views::plan(&options)?;
     if let Some(ws) = options.ws.as_deref()
         && !ob_history::store::workspaces(&meta.join("history"))
             .iter()

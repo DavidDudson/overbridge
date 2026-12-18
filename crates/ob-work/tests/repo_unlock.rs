@@ -1,18 +1,13 @@
 //! `repo unlock` over a real bare repo and linked worktrees on disk: what the TypeScript command printed (the files in
 //! `tests/golden`, ages and the root normalised) and what it does to the lock file and the workspace's history.
 
-#![allow(
-    clippy::unwrap_used,
-    reason = "test helpers: a failure should abort the test with the error"
-)]
-
 mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use common::{World, world};
+use common::{Res, World, utf8, world};
 use ob_cli::Env;
 use ob_work::{Exit, Io, run};
 use pretty_assertions::assert_eq;
@@ -22,19 +17,20 @@ fn lock_path(world: &World) -> PathBuf {
 }
 
 /// A lock file last touched `seconds` ago.
-fn lock_aged(world: &World, seconds: u64) {
-    let file = std::fs::File::create(lock_path(world)).unwrap();
+fn lock_aged(world: &World, seconds: u64) -> Res<()> {
+    let file = std::fs::File::create(lock_path(world))?;
 
     file.set_modified(
         SystemTime::now()
             .checked_sub(Duration::from_secs(seconds))
-            .unwrap_or(SystemTime::UNIX_EPOCH),
-    )
-    .unwrap();
+            .ok_or("a time before the epoch")?,
+    )?;
+
+    Ok(())
 }
 
 /// What `repo <args>` prints (stderr then stdout, the root and ages normalised) after its exit code, as the golden files hold it.
-fn shown(world: &World, name: Option<&str>, cwd: &str, args: &[&str]) -> String {
+fn shown(world: &World, name: Option<&str>, cwd: &str, args: &[&str]) -> Res<String> {
     let env = Env {
         root: world.root.clone(),
         cwd: world.root.join(cwd),
@@ -44,13 +40,7 @@ fn shown(world: &World, name: Option<&str>, cwd: &str, args: &[&str]) -> String 
 
     words.extend(args.iter().map(|arg| (*arg).to_owned()));
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let now_ms = u64::try_from(
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_millis(),
-    )
-    .unwrap();
+    let now_ms = u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis())?;
     let exit = run(
         &env,
         &words,
@@ -61,15 +51,11 @@ fn shown(world: &World, name: Option<&str>, cwd: &str, args: &[&str]) -> String 
         },
     );
     let Exit::Code(code) = exit else {
-        return "fallback".to_owned();
+        return Ok("fallback".to_owned());
     };
-    let text = format!(
-        "{}{}",
-        String::from_utf8(err).unwrap(),
-        String::from_utf8(out).unwrap()
-    );
-    let text = text.replace(world.root.to_str().unwrap(), "<ROOT>");
-    format!("code: {code}\n{}\n", blur_ages(&text).trim_end())
+    let text = format!("{}{}", String::from_utf8(err)?, String::from_utf8(out)?);
+    let text = text.replace(utf8(&world.root)?, "<ROOT>");
+    Ok(format!("code: {code}\n{}\n", blur_ages(&text).trim_end()))
 }
 
 /// Every `<digits>s old` as `Ns old`: the age of a lock depends on the clock.
@@ -108,17 +94,16 @@ type Case<'a> = (
     Option<u64>,
 );
 
-fn want(file: &str) -> String {
-    std::fs::read_to_string(
+fn want(file: &str) -> Res<String> {
+    Ok(std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/golden")
             .join(file),
-    )
-    .unwrap()
+    )?)
 }
 
 #[test]
-fn refusals_and_usage_print_what_typescript_printed() {
+fn refusals_and_usage_print_what_typescript_printed() -> Res<()> {
     let cases: [Case<'_>; 8] = [
         ("young", Some("u1"), "u1/app", &["unlock"], Some(5)),
         ("none", Some("u1"), "u1/app", &["unlock"], None),
@@ -143,15 +128,15 @@ fn refusals_and_usage_print_what_typescript_printed() {
     ];
 
     for (golden, name, cwd, args, age) in cases {
-        let world = world();
+        let world = world()?;
 
         if let Some(seconds) = age {
-            lock_aged(&world, seconds);
+            lock_aged(&world, seconds)?;
         }
 
         assert_eq!(
-            shown(&world, name, cwd, args),
-            want(&format!("repo-unlock-{golden}.txt")),
+            shown(&world, name, cwd, args)?,
+            want(&format!("repo-unlock-{golden}.txt"))?,
             "{golden}"
         );
         assert_eq!(
@@ -160,21 +145,24 @@ fn refusals_and_usage_print_what_typescript_printed() {
             "{golden}: a refusal leaves the lock alone"
         );
     }
+
+    Ok(())
 }
 
 #[test]
-fn an_old_lock_is_removed_and_the_run_is_audited() {
-    let world = world();
+fn an_old_lock_is_removed_and_the_run_is_audited() -> Res<()> {
+    let world = world()?;
 
-    lock_aged(&world, 120);
+    lock_aged(&world, 120)?;
     assert_eq!(
-        shown(&world, Some("u1"), "u1/app", &["unlock"]),
-        want("repo-unlock-ok.txt")
+        shown(&world, Some("u1"), "u1/app", &["unlock"])?,
+        want("repo-unlock-ok.txt")?
     );
     assert!(!lock_path(&world).exists());
 
-    let history = std::fs::read_to_string(world.root.join(".overbridge/history/u1.jsonl")).unwrap();
-    let record: serde_json::Value = serde_json::from_str(history.lines().last().unwrap()).unwrap();
+    let history = std::fs::read_to_string(world.root.join(".overbridge/history/u1.jsonl"))?;
+    let record: serde_json::Value =
+        serde_json::from_str(history.lines().last().ok_or("empty history")?)?;
 
     assert_eq!(
         (
@@ -190,47 +178,53 @@ fn an_old_lock_is_removed_and_the_run_is_audited() {
             Some(true)
         )
     );
+
+    Ok(())
 }
 
 #[test]
-fn a_refused_run_is_audited_with_the_reason() {
-    let world = world();
+fn a_refused_run_is_audited_with_the_reason() -> Res<()> {
+    let world = world()?;
 
-    lock_aged(&world, 5);
-    shown(&world, Some("u1"), "u1/app", &["unlock"]);
-    let history = std::fs::read_to_string(world.root.join(".overbridge/history/u1.jsonl")).unwrap();
-    let record: serde_json::Value = serde_json::from_str(history.lines().last().unwrap()).unwrap();
+    lock_aged(&world, 5)?;
+    shown(&world, Some("u1"), "u1/app", &["unlock"])?;
+    let history = std::fs::read_to_string(world.root.join(".overbridge/history/u1.jsonl"))?;
+    let record: serde_json::Value =
+        serde_json::from_str(history.lines().last().ok_or("empty history")?)?;
 
     assert_eq!(record["ok"].as_bool(), Some(false));
     assert!(
         record["detail"]
             .as_str()
-            .unwrap()
+            .ok_or("no detail")?
             .contains("a git may still be running")
     );
+
+    Ok(())
 }
 
 #[test]
-fn a_live_git_in_the_worktree_blocks_the_unlock() {
-    let world = world();
+fn a_live_git_in_the_worktree_blocks_the_unlock() -> Res<()> {
+    let world = world()?;
     let mut child = Command::new("git")
         .args(["cat-file", "--batch"])
         .current_dir(world.root.join("u1/app"))
         .env("GIT_DIR", world.root.join(".bare/app.git"))
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
-        .spawn()
-        .unwrap();
+        .spawn()?;
 
-    lock_aged(&world, 120);
-    let printed = shown(&world, Some("u1"), "u1/app", &["unlock"]);
+    lock_aged(&world, 120)?;
+    let printed = shown(&world, Some("u1"), "u1/app", &["unlock"])?;
 
-    child.kill().unwrap();
-    child.wait().unwrap();
+    child.kill()?;
+    child.wait()?;
 
     assert!(
         printed.contains("git is running in this worktree (pid "),
         "{printed}"
     );
     assert!(lock_path(&world).exists());
+
+    Ok(())
 }

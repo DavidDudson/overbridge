@@ -1,5 +1,8 @@
 //! `obd serve`: run the daemon. A second start while one lives exits 0, like `overbridge serve`.
 
+// Tier-2 lints, denied crate by crate as each reaches zero hits (see the note in `[workspace.lints]`).
+#![deny(clippy::as_conversions, clippy::wildcard_enum_match_arm)]
+
 use std::process::ExitCode;
 use std::time::SystemTime;
 

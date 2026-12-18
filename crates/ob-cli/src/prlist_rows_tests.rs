@@ -135,3 +135,19 @@ fn a_team_review_names_the_team_and_a_direct_one_does_not() {
         ]
     );
 }
+
+#[test]
+fn a_reply_of_the_wrong_shape_is_a_failed_read_with_a_note() {
+    let odd =
+        r#"{"data":{"search":{"nodes":[{"number":1,"repository":{"nameWithOwner":"a/b"}}]}}}"#;
+    let wrong_type = r#"{"data":{"search":{"nodes":"x"}}}"#;
+
+    assert_eq!(
+        rows_from_reviews(odd, "me"),
+        Err(Bad::Error("unexpected reply shape".to_owned()))
+    );
+    assert_eq!(
+        rows_from_reviews(wrong_type, "me"),
+        Err(Bad::Error("unexpected reply shape".to_owned()))
+    );
+}

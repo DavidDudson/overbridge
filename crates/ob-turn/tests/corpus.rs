@@ -1,14 +1,6 @@
 //! Replays `proto/fixtures/turn/corpus.json`, frozen from the TypeScript code and edited by hand since: every case must
 //! produce the same value.
 
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    reason = "integration tests: a failed unwrap is the failure"
-)]
-
 use std::fs;
 use std::path::Path;
 
@@ -19,27 +11,47 @@ use ob_turn::usage::{self, remember_context, take_transcript};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
-fn corpus() -> Value {
+type Fallible<T> = Result<T, Box<dyn std::error::Error>>;
+
+fn corpus() -> Fallible<Value> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../proto/fixtures/turn/corpus.json");
 
-    serde_json::from_slice(&fs::read(path).expect("corpus file")).expect("corpus json")
+    Ok(serde_json::from_slice(&fs::read(path)?)?)
 }
 
-fn section(ch: &Value, name: &str) -> Vec<Value> {
-    ch[name]
-        .as_array()
-        .unwrap_or_else(|| panic!("section {name}"))
-        .clone()
+fn section(ch: &Value, name: &str) -> Fallible<Vec<Value>> {
+    Ok(ch
+        .get(name)
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("section {name}"))?
+        .clone())
 }
 
-fn write_text(op: &Value) -> String {
-    op["text"].as_str().map_or_else(
-        || {
-            format!("{}\n", op["line"].as_str().unwrap())
-                .repeat(usize::try_from(op["times"].as_u64().unwrap()).unwrap())
-        },
-        str::to_owned,
-    )
+fn text_of<'a>(value: &'a Value, key: &str) -> Fallible<&'a str> {
+    Ok(value
+        .get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("string field {key}"))?)
+}
+
+fn number_of(value: &Value, key: &str) -> Fallible<f64> {
+    Ok(value
+        .get(key)
+        .and_then(Value::as_f64)
+        .ok_or_else(|| format!("number field {key}"))?)
+}
+
+fn write_text(op: &Value) -> Fallible<String> {
+    if let Some(text) = op.get("text").and_then(Value::as_str) {
+        return Ok(text.to_owned());
+    }
+    let line = text_of(op, "line")?;
+    let times = op
+        .get("times")
+        .and_then(Value::as_u64)
+        .ok_or("a write has no times")?;
+
+    Ok(format!("{line}\n").repeat(usize::try_from(times)?))
 }
 
 fn name_of(case: &Value) -> String {
@@ -48,8 +60,8 @@ fn name_of(case: &Value) -> String {
 
 #[test]
 fn usage_matches_typescript() {
-    let ch = corpus();
-    let cases = section(&ch, "usage");
+    let ch = corpus().unwrap();
+    let cases = section(&ch, "usage").unwrap();
 
     assert!(
         cases.len() > 60,
@@ -66,10 +78,10 @@ fn usage_matches_typescript() {
 
 #[test]
 fn context_matches_typescript() {
-    let ch = corpus();
-    let usage = section(&ch, "usage");
+    let ch = corpus().unwrap();
+    let usage = section(&ch, "usage").unwrap();
 
-    for case in section(&ch, "context") {
+    for case in section(&ch, "context").unwrap() {
         let text = case.get("text").map_or_else(
             || {
                 usage[usize::try_from(case["ref"].as_u64().unwrap()).unwrap()]["text"]
@@ -87,7 +99,7 @@ fn context_matches_typescript() {
 
 #[test]
 fn titles_match_typescript() {
-    for case in section(&corpus(), "title") {
+    for case in section(&corpus().unwrap(), "title").unwrap() {
         let got = prompt_title(case["prompt"].as_str()).map_or(Value::Null, Value::from);
 
         assert_eq!(got, case["out"], "title of {}", case["prompt"]);
@@ -96,7 +108,11 @@ fn titles_match_typescript() {
 
 #[test]
 fn ring_files_match_typescript() {
-    for (idx, case) in section(&corpus(), "ringFiles").iter().enumerate() {
+    for (idx, case) in section(&corpus().unwrap(), "ringFiles")
+        .unwrap()
+        .iter()
+        .enumerate()
+    {
         let meta = tempfile::tempdir().unwrap();
         fs::create_dir_all(meta.path().join("turn")).unwrap();
         fs::write(
@@ -113,48 +129,50 @@ fn ring_files_match_typescript() {
     }
 }
 
-fn trees(value: &Value) -> Trees {
+fn trees(value: &Value) -> Fallible<Trees> {
     value
         .as_object()
-        .unwrap()
+        .ok_or("trees object")?
         .iter()
-        .map(|(rule, text)| (rule.clone(), text.as_str().unwrap().to_owned()))
+        .map(|(rule, text)| Ok((rule.clone(), text.as_str().ok_or("tree id")?.to_owned())))
         .collect()
 }
 
-fn file_rows(value: &Value) -> Vec<TurnFile> {
+fn file_rows(value: &Value) -> Fallible<Vec<TurnFile>> {
     value
         .as_array()
-        .unwrap()
+        .ok_or("files array")?
         .iter()
-        .map(|file| TurnFile {
-            repo: file["repo"].as_str().unwrap().to_owned(),
-            path: file["path"].as_str().unwrap().to_owned(),
-            added: file["added"].as_f64().unwrap(),
-            deleted: file["deleted"].as_f64().unwrap(),
+        .map(|file| {
+            Ok(TurnFile {
+                repo: text_of(file, "repo")?.to_owned(),
+                path: text_of(file, "path")?.to_owned(),
+                added: number_of(file, "added")?,
+                deleted: number_of(file, "deleted")?,
+            })
         })
         .collect()
 }
 
 #[test]
 fn ring_operations_match_typescript() {
-    for case in section(&corpus(), "ringOps") {
+    for case in section(&corpus().unwrap(), "ringOps").unwrap() {
         let call = case["call"].as_array().unwrap();
         let ring = ring::parse(&call[1].to_string());
         let got = match call[0].as_str().unwrap() {
             "start" => ring::json(&start_turn(
                 &ring,
                 call[2].as_f64().unwrap(),
-                trees(&call[3]),
+                trees(&call[3]).unwrap(),
                 call[4].as_str().map(str::to_owned),
             )),
             "end" => {
                 let extra = EndExtra {
                     ended_at: call[3]["endedAt"].as_f64(),
-                    files: call[3].get("files").map(file_rows),
+                    files: call[3].get("files").map(file_rows).transpose().unwrap(),
                 };
 
-                ring::json(&end_turn(&ring, &trees(&call[2]), &extra))
+                ring::json(&end_turn(&ring, &trees(&call[2]).unwrap(), &extra))
             }
             _ => turn_at(&ring, call[2].as_f64().unwrap()).map_or(Value::Null, ring::Turn::to_json),
         };
@@ -165,7 +183,7 @@ fn ring_operations_match_typescript() {
 
 #[test]
 fn cache_keys_and_arguments_match_typescript() {
-    for case in section(&corpus(), "cache") {
+    for case in section(&corpus().unwrap(), "cache").unwrap() {
         let (base, target, ctx) = (
             case["base"].as_str().unwrap(),
             case["target"].as_str().unwrap(),
@@ -190,29 +208,28 @@ fn cache_keys_and_arguments_match_typescript() {
     }
 }
 
-fn saved(meta: &Path) -> Value {
+fn saved(meta: &Path) -> Fallible<Value> {
     let dir = meta.join("usage");
 
     let Some(entry) = fs::read_dir(&dir).ok().and_then(|mut dep| dep.next()) else {
-        return Value::Null;
+        return Ok(Value::Null);
     };
-    let entry = entry.unwrap();
-    let mut doc: serde_json::Map<String, Value> =
-        serde_json::from_slice(&fs::read(entry.path()).unwrap()).unwrap();
+    let entry = entry?;
+    let mut doc: serde_json::Map<String, Value> = serde_json::from_slice(&fs::read(entry.path())?)?;
     doc.remove("path");
     let mut out = serde_json::Map::new();
     out.insert(
         "file".to_owned(),
-        Value::from(entry.file_name().to_str().unwrap()),
+        Value::from(entry.file_name().to_str().ok_or("utf-8 file name")?),
     );
     out.extend(doc);
 
-    Value::Object(out)
+    Ok(Value::Object(out))
 }
 
 #[test]
 fn transcript_offsets_match_typescript() {
-    for case in section(&corpus(), "transcripts") {
+    for case in section(&corpus().unwrap(), "transcripts").unwrap() {
         let dir = tempfile::tempdir().unwrap();
         let meta = dir.path().join("meta");
         let file = dir.path().join("t.jsonl");
@@ -224,7 +241,7 @@ fn transcript_offsets_match_typescript() {
         for op in case["ops"].as_array().unwrap() {
             match op["op"].as_str().unwrap() {
                 "write" => {
-                    fs::write(&file, write_text(op)).unwrap();
+                    fs::write(&file, write_text(op).unwrap()).unwrap();
                 }
                 "append" => {
                     use std::io::Write as _;
@@ -237,15 +254,15 @@ fn transcript_offsets_match_typescript() {
                 }
                 "remember" => {
                     remember_context(&meta, "my ws/1", name, op["end"].as_f64().unwrap()).unwrap();
-                    got.push(json!({ "saved": saved(&meta) }));
+                    got.push(json!({ "saved": saved(&meta).unwrap() }));
                 }
                 _ => {
                     let taken = take_transcript(&meta, "my ws/1", name).unwrap();
 
                     got.push(json!({
                         "text": taken.as_ref().map(|tail| &tail.text),
-                        "carry": taken.as_ref().and_then(|tail| tail.carry).map(|ch| json!(ob_fs::i64_from_f64(ch))),
-                        "saved": saved(&meta),
+                        "carry": taken.as_ref().and_then(|tail| tail.carry).map(|ch| json!(ch.to_string().parse::<i64>().unwrap())),
+                        "saved": saved(&meta).unwrap(),
                     }));
                 }
             }

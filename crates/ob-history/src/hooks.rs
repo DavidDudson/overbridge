@@ -3,7 +3,6 @@
 //!
 //! Folded as a stream: a run keeps only its timings, and only the slowest few keep their stages.
 
-use ob_fs::{f64_from_usize, usize_from_f64};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -12,7 +11,8 @@ use std::path::Path;
 use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::num::{js_number, last_index, round_js, to_fixed1};
+use crate::error::HistoryError;
+use crate::num::{js_number, rank_of, round_js, to_fixed1};
 use crate::store::{self, Line};
 
 /// Slowest hook runs listed.
@@ -70,14 +70,9 @@ pub fn percentile(values: &[f64], point: f64) -> f64 {
     }
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
-    let rank = usize_from_f64(
-        ((point / 100.0) * f64_from_usize(sorted.len()))
-            .ceil()
-            .max(1.0),
-    )
-    .saturating_sub(1);
+    let rank = rank_of(point / 100.0, sorted.len());
     sorted
-        .get(rank.min(last_index(&sorted)))
+        .get(rank.min(crate::num::last_index(&sorted)))
         .copied()
         .unwrap_or(0.0)
 }
@@ -358,7 +353,12 @@ struct Json<'a> {
 /// # Errors
 ///
 /// Returns an error when the JSON report cannot be serialised.
-pub fn report(meta: &Path, ws: Option<&str>, since: f64, json: bool) -> anyhow::Result<String> {
+pub fn report(
+    meta: &Path,
+    ws: Option<&str>,
+    since: f64,
+    json: bool,
+) -> Result<String, HistoryError> {
     let history = meta.join("history");
     let timing = meta.join("hook-timing");
     let timing_names = ws.map_or_else(

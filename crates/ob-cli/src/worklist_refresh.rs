@@ -14,8 +14,8 @@ use crate::env::Env;
 use crate::git::Git;
 use crate::refresh::Exit;
 use crate::worklist_board::{
-    Columns, CommandRunner, Ctx, Fail, Project, Rows, Scope, github_rows, is_word_char, key_of,
-    parse_project, project_rows,
+    Columns, CommandRunner, Ctx, Fail, Project, Rows, Runner, Scope, github_rows, is_word_char,
+    key_of, parse_project, project_rows,
 };
 use crate::worklist_jira::jira_rows;
 use crate::worklist_values::Values;
@@ -541,12 +541,25 @@ fn try_refresh(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, now: i64) -> Result<Stri
 }
 
 /// `overbridge worklist refresh` with the process boundary, the environment and the clock injected.
-pub fn run_with(env: &Env, git: &dyn Git, ctx: &Ctx<'_>, log: &mut dyn FnMut(&str)) -> Exit {
-    try_refresh(env, git, ctx, (ctx.now)()).map_or(Exit::Fallback, |line| {
-        log(&line);
+///
+/// The line to log comes back with the exit instead of through a callback.
+pub fn run_with(
+    env: &Env,
+    git: &dyn Git,
+    runner: &dyn Runner,
+    vars: &dyn Fn(&str) -> Option<String>,
+    now: &dyn Fn() -> i64,
+) -> (Exit, Option<String>) {
+    let values = Values::new(&env.meta());
+    let ctx = Ctx {
+        runner,
+        values: &values,
+        vars,
+        now,
+    };
 
-        Exit::Code(0)
-    })
+    try_refresh(env, git, &ctx, now())
+        .map_or((Exit::Fallback, None), |line| (Exit::Code(0), Some(line)))
 }
 
 /// `overbridge worklist refresh`; the words after it are ignored, as TypeScript ignores them.
@@ -559,21 +572,24 @@ pub fn run(env: &Env, git: &dyn Git, _args: &[&str], log: &mut dyn FnMut(&str)) 
             .unwrap_or_default()
     };
 
-    let values = Values::new(&env.meta());
-    let ctx = Ctx {
-        runner: &CommandRunner,
-        values: &values,
-        vars: &|key_k| std::env::var(key_k).ok(),
-        now: &now,
-    };
+    let (exit, line) = run_with(
+        env,
+        git,
+        &CommandRunner,
+        &|key_k| std::env::var(key_k).ok(),
+        &now,
+    );
 
-    run_with(env, git, &ctx, log)
+    if let Some(line) = line {
+        log(&line);
+    }
+
+    exit
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::worklist_board::Runner;
     use pretty_assertions::assert_eq;
 
     fn pm(name: &str, project: &str) -> Pm {

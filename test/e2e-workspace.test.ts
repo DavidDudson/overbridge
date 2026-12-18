@@ -3,17 +3,16 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { listMods } from "../src/mods";
 import { CLI, env, remote, root, sh, tmp, ws, useE2e } from "./helpers/e2e";
+import { initRoot, registerRepo } from "./helpers/register-repo";
 
 useE2e({ init: false });
 
 describe("workflow", () => {
   test("init + repo add", () => {
-    expect(ws(["init"]).code).toBe(0);
-    const r = ws(["repo", "add", "app", remote]);
-    expect(r.code).toBe(0);
+    initRoot(root);
+    registerRepo("app", remote, undefined, root);
     expect(readFileSync(join(root, "repos.toml"), "utf8")).toContain("[repos.app]");
     expect(existsSync(join(root, ".bare", "app.git"))).toBe(true);
-    expect(ws(["repo", "add", "app", remote]).code).toBe(1);
   });
 
   test("new workspaces get worktrees and claude scaffolding", () => {

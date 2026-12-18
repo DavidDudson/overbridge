@@ -1,5 +1,6 @@
 //! Whether a ticket may start now (`gateFor` in `src/check-queue.ts`).
 
+use crate::num::ms_f64;
 use crate::ticket::{QueueOverrides, Ticket, blockers_of, comparator_for};
 
 /// What holds a ticket back, or `Start`.
@@ -69,7 +70,7 @@ pub fn unsettled_load(running: &[&Ticket], now_ms: i64) -> f64 {
         .iter()
         .map(|item| {
             let since = item.running_since_ms.unwrap_or(now_ms);
-            (-ob_fs::f64_from_i64(now_ms.saturating_sub(since).max(0)) / LOAD_SETTLE_MS).exp()
+            (-ms_f64(now_ms.saturating_sub(since).max(0)) / LOAD_SETTLE_MS).exp()
         })
         .sum()
 }
@@ -186,11 +187,18 @@ mod tests {
         now_ms: 0,
     };
 
-    #[expect(
-        clippy::fn_params_excessive_bools,
-        reason = "a test builder: each flag is one independent ticket trait"
-    )]
-    fn item(pid: i64, queued: i64, running: bool, heavy: bool) -> Ticket {
+    #[derive(Clone, Copy)]
+    enum Kind {
+        Waiting,
+        WaitingHeavy,
+        Running,
+        RunningHeavy,
+    }
+
+    fn item(pid: i64, queued: i64, kind: Kind) -> Ticket {
+        let running = matches!(kind, Kind::Running | Kind::RunningHeavy);
+        let heavy = matches!(kind, Kind::WaitingHeavy | Kind::RunningHeavy);
+
         Ticket {
             pid,
             ws: "w".to_owned(),
@@ -218,7 +226,7 @@ mod tests {
 
     #[test]
     fn the_first_ticket_starts_even_under_load() {
-        let me = item(1, 1, false, false);
+        let me = item(1, 1, Kind::Waiting);
         let busy = Machine {
             load1: 100.0,
             cores: 8.0,
@@ -233,8 +241,8 @@ mod tests {
 
     #[test]
     fn waits_behind_a_ticket_that_has_not_started() {
-        let ahead = item(1, 1, false, false);
-        let me = item(2, 2, false, false);
+        let ahead = item(1, 1, Kind::Waiting);
+        let me = item(2, 2, Kind::Waiting);
         assert_eq!(
             gate(&me, &[ahead, me.clone()], &settings(), &IDLE, 0),
             Gate::Queue
@@ -247,9 +255,9 @@ mod tests {
             max_parallel: Some(1),
             ..settings()
         };
-        let running_heavy = item(1, 1, true, true);
-        let light = item(2, 2, false, false);
-        let heavy = item(3, 3, false, true);
+        let running_heavy = item(1, 1, Kind::RunningHeavy);
+        let light = item(2, 2, Kind::Waiting);
+        let heavy = item(3, 3, Kind::WaitingHeavy);
 
         assert_eq!(
             gate(
@@ -279,8 +287,8 @@ mod tests {
             heavy_max_parallel: 1,
             ..settings()
         };
-        let running = item(1, 1, true, true);
-        let me = item(2, 2, false, true);
+        let running = item(1, 1, Kind::RunningHeavy);
+        let me = item(2, 2, Kind::WaitingHeavy);
         assert_eq!(
             gate(&me, &[running, me.clone()], &text, &IDLE, 10_000_000),
             Gate::Heavy
@@ -289,8 +297,8 @@ mod tests {
 
     #[test]
     fn load_and_cpu_hold_a_second_run() {
-        let running = item(1, 1, true, false);
-        let me = item(2, 2, false, false);
+        let running = item(1, 1, Kind::Running);
+        let me = item(2, 2, Kind::Waiting);
         let live = [running, me.clone()];
         let loaded = Machine { load1: 7.0, ..IDLE };
         let hot = Machine {
@@ -334,7 +342,7 @@ mod tests {
     fn a_fresh_run_counts_one_core_of_unsettled_load() {
         let fresh = Ticket {
             running_since_ms: Some(1_000),
-            ..item(1, 1, true, false)
+            ..item(1, 1, Kind::Running)
         };
         let load = unsettled_load(&[&fresh], 1_000);
         assert!(

@@ -4,33 +4,28 @@
 //! workspace session, a CTRF report per check run, and the `review`, `stage`, `denial`, `error`, `reviewer`, `usage`, `machine` and `limit`
 //! lines. The format is documented in `docs/stats-export.md`. Pure: the caller reads the history and hands it over.
 
-use ob_fs::i64_from_f64;
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 
-use crate::num::{js_str, num};
-use crate::ordered::Ordered;
+use crate::num::{js_str, num, to_i64};
 use crate::pressure::{Span, wait_facts};
 use crate::prices::Prices;
 use crate::reclaims::{self, locale_cmp};
-use crate::record::{Check, Record, Usage, WsRecords};
+use crate::record::{Check, Record, WsRecords};
 use crate::review_report;
 use crate::reviews;
 use crate::series::{self, Series};
 use crate::stages;
-use crate::summary::{
-    CompactionRow, SubagentRow, ToolSpan, TurnRow, WaitKind, WaitSpan, check_failed, context_of,
-    fold_rows,
-};
-use crate::{prs, store};
+use crate::summary::{CompactionRow, SubagentRow, TurnRow, check_failed, fold_rows};
+mod links;
+mod spans;
 
-mod lines;
-mod trace;
-use lines::{review_lines, reviewer_lines, usage_lines};
-use trace::{count, trace_lines};
-
+use links::{field, link_attributes, list, number};
+use spans::{compaction_span, count, key_of, subagent_span, turn_spans};
 #[cfg(test)]
 mod tests;
+
+use crate::{prs, store};
 
 /// `EXPORT_VERSION`.
 pub const EXPORT_VERSION: f64 = 1.0;
@@ -68,7 +63,7 @@ pub struct Input<'a> {
 /// `new Date(ms).toISOString()`.
 #[must_use]
 pub fn iso(ms: f64) -> String {
-    let item = i64_from_f64(ms);
+    let item = to_i64(ms);
     let days = item.div_euclid(86_400_000);
     let rest = item.rem_euclid(86_400_000);
     // days to civil date (Howard Hinnant's algorithm)
@@ -131,7 +126,7 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
 
 /// `nano(ms)`: ms as nanoseconds in a string.
 fn nano(ms: f64) -> String {
-    let total = i128::from(i64_from_f64(js_round(ms)));
+    let total = i128::from(to_i64(js_round(ms)));
     total.saturating_mul(1_000_000).to_string()
 }
 
@@ -207,258 +202,139 @@ impl At {
     }
 }
 
-fn field<'a>(val: &'a Value, key: &str) -> Option<&'a str> {
-    val.get(key).and_then(Value::as_str)
+/// A session's turns, in order of first appearance.
+fn group_sessions(turns: &[TurnRow]) -> Vec<(String, Vec<&TurnRow>)> {
+    let mut sessions: Vec<(String, Vec<&TurnRow>)> = Vec::new();
+
+    for item in turns {
+        let key_x = key_of(item);
+
+        match sessions.iter_mut().find(|(string, _)| *string == key_x) {
+            Some((_, list)) => list.push(item),
+            None => sessions.push((key_x, vec![item])),
+        }
+    }
+
+    sessions
 }
 
-fn list<'a>(val: &'a Value, key: &str) -> &'a [Value] {
-    val.get(key)
-        .and_then(Value::as_array)
-        .map_or(&[], Vec::as_slice)
-}
+/// The compactions and subagents of one session.
+type Extras<'a> = Vec<(String, Vec<&'a CompactionRow>, Vec<&'a SubagentRow>)>;
 
-fn number(val: &Value, key: &str) -> Option<f64> {
-    val.get(key).and_then(Value::as_f64)
-}
+/// Each compaction and subagent filed under the session of the turn that started before it (or its own session).
+fn extras_of<'a>(
+    turns: &[TurnRow],
+    compactions: &'a [CompactionRow],
+    subagents: &'a [SubagentRow],
+) -> Extras<'a> {
+    let session_at = |at: f64, own: Option<&str>| -> String {
+        let before = turns
+            .iter()
+            .rev()
+            .find(|item| item.start <= at)
+            .or_else(|| turns.first());
 
-/// The attributes that tie a workspace to its repos, branches, PRs and work items. Arrays line up: entry n of each `overbridge.pr.*` is the same PR.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one attribute per line, in the order the format lists them"
-)]
-fn link_attributes(links: Option<&Value>, rows: &[Value]) -> At {
-    let mut left = At::default();
-    let Some(links) = links else {
-        return left;
+        own.map_or_else(
+            || before.map_or_else(|| "unknown".to_owned(), key_of),
+            str::to_owned,
+        )
     };
-    let repos = list(links, "repos");
-    let prs: Vec<(&Value, &Value)> = repos
+    let mut extra: Extras<'a> = Vec::new();
+    let mut bucket = |key_x: String| -> usize {
+        extra
+            .iter()
+            .position(|(string, _, _)| *string == key_x)
+            .unwrap_or_else(|| {
+                extra.push((key_x, Vec::new(), Vec::new()));
+                crate::num::last_index(&extra)
+            })
+    };
+    let place_c: Vec<(usize, &'a CompactionRow)> = compactions
         .iter()
-        .flat_map(|row| list(row, "prs").iter().map(move |point| (row, point)))
+        .map(|ch| (bucket(session_at(ch.at, ch.session.as_deref())), ch))
         .collect();
-    let repo_name = |row: &Value| {
-        field(row, "slug")
-            .or_else(|| field(row, "repo"))
-            .unwrap_or_default()
-            .to_owned()
-    };
-    let items = list(links, "items");
-    let of_prs = |pick: &dyn Fn(&Value) -> String| -> Vec<String> {
-        prs.iter().map(|(_, point)| pick(point)).collect()
-    };
-    let times = |left: &mut At, key: &str, field_name: &str| {
-        if !rows.is_empty() {
-            left.strs(
-                key,
-                &of_prs(&|point| field(point, field_name).unwrap_or_default().to_owned()),
-            );
-        }
-    };
-    let named = |left: &mut At, key: &str, pick: &str| {
-        if !rows.is_empty() {
-            let val: Vec<f64> = (0..prs.len())
-                .map(|idx| {
-                    rows.get(idx)
-                        .and_then(|row| number(row, pick))
-                        .unwrap_or(-1.0)
-                })
-                .collect();
-            left.ints(key, &val);
-        }
-    };
-
-    left.strs(
-        "overbridge.repo",
-        &repos.iter().map(repo_name).collect::<Vec<_>>(),
-    );
-    left.strs(
-        "overbridge.repo.name",
-        &repos
-            .iter()
-            .map(|row| field(row, "repo").unwrap_or_default().to_owned())
-            .collect::<Vec<_>>(),
-    );
-    left.strs(
-        "overbridge.branch",
-        &repos
-            .iter()
-            .filter_map(|row| {
-                field(row, "branch")
-                    .filter(|second| !second.is_empty())
-                    .map(str::to_owned)
-            })
-            .collect::<Vec<_>>(),
-    );
-    left.ints(
-        "overbridge.pr.number",
-        &prs.iter()
-            .map(|(_, point)| number(point, "number").unwrap_or(f64::NAN))
-            .collect::<Vec<_>>(),
-    );
-    left.strs(
-        "overbridge.pr.repo",
-        &prs.iter()
-            .map(|(row, _)| repo_name(row))
-            .collect::<Vec<_>>(),
-    );
-    left.strs(
-        "overbridge.pr.url",
-        &of_prs(&|point| field(point, "url").unwrap_or_default().to_owned()),
-    );
-    left.strs(
-        "overbridge.pr.state",
-        &of_prs(&|point| field(point, "state").unwrap_or("unknown").to_owned()),
-    );
-    left.strs(
-        "overbridge.pr.merged_at",
-        &of_prs(&|point| field(point, "mergedAt").unwrap_or_default().to_owned()),
-    );
-    left.strs(
-        "overbridge.pr.stack_layer",
-        &of_prs(&|point| match point.get("layer") {
-            Some(length) if length.is_object() => format!(
-                "{}/{}",
-                js_str(number(length, "n").unwrap_or(f64::NAN)),
-                js_str(number(length, "of").unwrap_or(f64::NAN))
-            ),
-            _ => String::new(),
-        }),
-    );
-    left.flags(
-        "overbridge.pr.claimed",
-        &prs.iter()
-            .map(|(row, point)| {
-                number(row, "claimedPr").is_some_and(|ch| number(point, "number") == Some(ch))
-            })
-            .collect::<Vec<_>>(),
-    );
-    left.strs(
-        "overbridge.item.id",
-        &items
-            .iter()
-            .map(|idx| field(idx, "id").unwrap_or_default().to_owned())
-            .collect::<Vec<_>>(),
-    );
-    left.strs(
-        "overbridge.item.provider",
-        &items
-            .iter()
-            .map(|idx| field(idx, "provider").unwrap_or_default().to_owned())
-            .collect::<Vec<_>>(),
-    );
-    left.strs(
-        "overbridge.item.title",
-        &items
-            .iter()
-            .map(|idx| field(idx, "title").unwrap_or_default().to_owned())
-            .collect::<Vec<_>>(),
-    );
-    left.str(
-        "overbridge.links.json",
-        serde_json::to_string(links).ok().as_deref(),
-    );
-    times(&mut left, "overbridge.pr.created_at", "createdAt");
-    times(&mut left, "overbridge.pr.ready_at", "readyAt");
-    times(&mut left, "overbridge.pr.first_green_at", "firstGreenAt");
-    times(&mut left, "overbridge.pr.first_review_at", "firstReviewAt");
-    times(&mut left, "overbridge.pr.approved_at", "approvedAt");
-    times(&mut left, "overbridge.pr.first_commit_at", "firstCommitAt");
-    for (key, pick) in [
-        ("overbridge.pr.open_to_green_ms", "openToGreenMs"),
-        ("overbridge.pr.green_to_merge_ms", "greenToMergeMs"),
-        ("overbridge.pr.open_to_merge_ms", "openToMergeMs"),
-        ("overbridge.pr.review_wait_ms", "reviewWaitMs"),
-        ("overbridge.pr.review_resolve_ms", "reviewResolveMs"),
-        ("overbridge.pr.turns", "turns"),
-        ("overbridge.pr.check_reruns", "checkReruns"),
-        ("overbridge.pr.commits_after_open", "commitsAfterOpen"),
-    ] {
-        named(&mut left, key, pick);
-    }
-    if !rows.is_empty() {
-        let costs: Vec<String> = (0..prs.len())
-            .map(|idx| {
-                rows.get(idx)
-                    .and_then(|row| number(row, "costUsd"))
-                    .map_or_else(String::new, js_str)
-            })
-            .collect();
-        left.strs("overbridge.pr.cost_usd", &costs);
-    }
-    if let Some(ch) = prs::cycle(links) {
-        let strs_of = |key_x: &str| -> Option<String> {
-            ch.get(key_x).and_then(Value::as_str).map(str::to_owned)
-        };
-        let ids: Vec<String> =
-            ch.get("items")
-                .and_then(Value::as_array)
-                .map_or_else(Vec::new, |length| {
-                    length
-                        .iter()
-                        .filter_map(|val| val.as_str().map(str::to_owned))
-                        .collect()
-                });
-        left.strs("overbridge.cycle.item.id", &ids);
-        left.str(
-            "overbridge.cycle.created_at",
-            strs_of("createdAt").as_deref(),
-        );
-        left.str(
-            "overbridge.cycle.first_commit_at",
-            strs_of("firstCommitAt").as_deref(),
-        );
-        left.str(
-            "overbridge.cycle.pr_opened_at",
-            strs_of("prOpenedAt").as_deref(),
-        );
-        left.str("overbridge.cycle.merged_at", strs_of("mergedAt").as_deref());
-        let ms = |key_x: &str| ch.get(key_x).and_then(Value::as_f64);
-        left.int("overbridge.cycle.to_first_commit_ms", ms("toFirstCommitMs"));
-        left.int("overbridge.cycle.to_pr_ms", ms("toPrMs"));
-        left.int("overbridge.cycle.to_merge_ms", ms("toMergeMs"));
-        left.int("overbridge.cycle.total_ms", ms("totalMs"));
-    }
-    left
-}
-
-/// The model with the most calls, ties by name.
-fn top_model(models: &Ordered<f64>) -> Option<&str> {
-    let mut best: Option<(&str, f64)> = None;
-    for (table, total) in models.iter() {
-        let better = best.is_none_or(|(bm, bn)| {
-            let data = bn - *total;
-            data > 0.0 || (data == 0.0 && locale_cmp(table, bm) == std::cmp::Ordering::Less)
-        });
-        if better {
-            best = Some((table, *total));
-        }
-    }
-    best.map(|second| second.0)
-}
-
-fn model_counts(user: &Usage) -> Vec<String> {
-    user.models
+    let place_s: Vec<(usize, &'a SubagentRow)> = subagents
         .iter()
-        .map(|(table, total)| format!("{table}={}", js_str(*total)))
-        .collect()
-}
+        .map(|string| (bucket(session_at(string.end, None)), string))
+        .collect();
 
-/// A turn's tokens per model as one JSON string, since OTLP attributes cannot nest.
-fn by_model_json(user: &Usage) -> Option<String> {
-    let by = user.by_model.as_ref()?;
-    let mut table = Map::new();
-    for (model, item) in by.iter() {
-        table.insert(
-            model.to_owned(),
-            json!({"input": num(item.input), "output": num(item.output), "cacheCreate": num(item.cache_create), "cacheCreate1h": num(item.cache_create_1h), "cacheRead": num(item.cache_read), "calls": num(item.calls)}),
-        );
+    for (idx, ch) in place_c {
+        if let Some(err) = extra.get_mut(idx) {
+            err.1.push(ch);
+        }
     }
-    serde_json::to_string(&Value::Object(table)).ok()
+
+    for (idx, string) in place_s {
+        if let Some(err) = extra.get_mut(idx) {
+            err.2.push(string);
+        }
+    }
+
+    extra
 }
 
-fn cache_hit_rate(user: &Usage) -> Option<f64> {
-    let all = context_of(&user.tokens);
-    (all > 0.0).then(|| user.tokens.cache_read / all)
+/// The OTLP request lines for one workspace: a trace per session.
+fn trace_lines(weight: &Workspace<'_>, records: &[&Record], prices: Option<&Prices>) -> Vec<Value> {
+    let folded = fold_rows(records, prices);
+    let (turns, summary) = (&folded.turns, &folded.summary);
+
+    let mut sessions = group_sessions(turns);
+    let extra = extras_of(turns, &folded.compactions, &folded.subagents);
+    for (key_x, _, _) in &extra {
+        if !sessions.iter().any(|(string, _)| string == key_x) {
+            sessions.push((key_x.clone(), Vec::new()));
+        }
+    }
+
+    let rows: Vec<Value> = weight.links.map_or_else(Vec::new, |length| {
+        prs::pr_rows(weight.ws, records, length, prices)
+    });
+    let agent = weight
+        .links
+        .and_then(|length| field(length, "agent"))
+        .unwrap_or("claude");
+
+    sessions
+        .iter()
+        .map(|(session, list)| {
+            let trace = hex(&format!("{}|{session}", weight.ws), 32);
+            let ex = extra.iter().find(|(string, _, _)| string == session);
+            let costs: Vec<f64> = list.iter().filter_map(|item| item.cost_usd).collect();
+            let session_cost = (!costs.is_empty()).then(|| costs.iter().fold(0.0, |total, ch| total + ch));
+            let unpriced = count(list.iter().filter(|item| item.usage.is_some() && item.cost_usd.is_none()).count());
+
+            let mut row = At::default();
+            row.str("service.name", Some("overbridge"))
+                .str("overbridge.workspace", Some(weight.ws))
+                .str("overbridge.session.id", Some(session))
+                .str("overbridge.agent", Some(agent))
+                .dbl("overbridge.cost.usd", session_cost)
+                .int(
+                    "overbridge.cost.unpriced_turns",
+                    list.iter().any(|item| item.usage.is_some()).then_some(unpriced),
+                )
+                .dbl(
+                    "overbridge.workspace.cost_usd",
+                    (summary.cost.priced > 0.0).then_some(summary.cost.usd),
+                )
+                .int("overbridge.compaction.count", ex.map(|err| count(err.1.len())))
+                .int("overbridge.subagent.count", ex.map(|err| count(err.2.len())));
+            if let Some((days, candidate)) = weight.idle {
+                row.dbl("overbridge.idle.days", Some(days)).flag("overbridge.idle.candidate", candidate);
+            }
+            row.extend(link_attributes(weight.links, &rows));
+
+            let mut spans: Vec<Value> = list.iter().flat_map(|item| turn_spans(&trace, weight.ws, session, item)).collect();
+            if let Some((_, cs, ss)) = ex {
+                spans.extend(cs.iter().map(|ch| compaction_span(&trace, weight.ws, session, ch)));
+                spans.extend(ss.iter().map(|string| subagent_span(&trace, weight.ws, session, string)));
+            }
+            json!({"resourceSpans": [{
+                "resource": {"attributes": row.0},
+                "scopeSpans": [{"scope": {"name": SCOPE_NAME, "version": js_str(EXPORT_VERSION)}, "spans": spans}],
+            }]})
+        })
+        .collect()
 }
 
 /// A run of `overbridge check` with the workspace it came from, for the queue facts of the export.
@@ -732,12 +608,206 @@ fn manifest_line(input: &Input<'_>) -> Value {
     Value::Object(manifest)
 }
 
+fn reviewer_lines(ws: &[(&str, Vec<&Record>)], prices: Option<&Prices>) -> Vec<Value> {
+    let panels: Vec<(String, Value)> = ws
+        .iter()
+        .flat_map(|(name, records)| reviews::panels_of(name, records, prices))
+        .collect();
+    review_report::reviewer_rows(&panels)
+        .iter()
+        .map(|table| {
+            let found = |key_x: &str| {
+                table
+                    .get("found")
+                    .and_then(|file| file.get(key_x))
+                    .cloned()
+                    .unwrap_or(Value::Null)
+            };
+            let mut out = Map::new();
+            let mut put = |key_x: &str, val: Value| {
+                out.insert(key_x.to_owned(), val);
+            };
+            let get = |key_x: &str| table.get(key_x).cloned().unwrap_or(Value::Null);
+            put("name", get("name"));
+            put("runs", get("runs"));
+            put("failed", get("failed"));
+            put("skipped", get("skipped"));
+            put("skipped_rate", get("skippedRate"));
+            put("total_ms", get("totalMs"));
+            put("found", get("foundTotal"));
+            put("found_change_requested", found("changeRequested"));
+            put("found_nit", found("nit"));
+            put("found_future", found("future"));
+            put("kept", get("kept"));
+            put("useful", get("useful"));
+            put("hit_rate", get("hitRate"));
+            for (to, from) in [
+                ("median_ms", "medianMs"),
+                ("p95_ms", "p95Ms"),
+                ("fixed_rate", "fixedRate"),
+                ("duplicate_rate", "duplicateRate"),
+                ("useful_per_minute", "usefulPerMin"),
+                ("useful_per_usd", "usefulPerUsd"),
+                ("cost_usd", "costUsd"),
+                ("verdict", "verdict"),
+            ] {
+                if let Some(val) = table.get(from) {
+                    put(to, val.clone());
+                }
+            }
+            json!({"reviewer": Value::Object(out)})
+        })
+        .collect()
+}
+
+/// `Math.round(n * 100) / 100`.
+fn round2(total: f64) -> f64 {
+    js_round(total * 100.0) / 100.0
+}
+
+fn stat(string: Option<&Value>) -> Value {
+    let get = |key_x: &str| {
+        string
+            .and_then(|string| number(string, key_x))
+            .map_or(Value::Null, |total| num(round2(total)))
+    };
+    json!({"avg": get("avg"), "p95": get("p95"), "max": get("max")})
+}
+
+/// `usageExportLines`: a `usage` line per workspace with samples, the `machine` line, a `limit` line per window.
+fn usage_lines(series: &Series, now: f64, since: Option<f64>, gap_ms: f64) -> Vec<Value> {
+    let from = since.unwrap_or(0.0);
+    let mut out = Vec::new();
+
+    let mut rows: Vec<Value> = series::usage_rows(series, from, now, gap_ms)
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    rows.sort_by(|left, second| {
+        locale_cmp(
+            field(left, "ws").unwrap_or_default(),
+            field(second, "ws").unwrap_or_default(),
+        )
+    });
+    for row in &rows {
+        out.push(json!({"usage": {
+            "workspace": row.get("ws"),
+            "samples": row.get("samples"),
+            "covered_ms": row.get("coveredMs"),
+            "memory_kb": stat(row.get("memKb")),
+            "cpu_percent": stat(row.get("cpu")),
+            "processes_max": row.get("procsMax"),
+            "last_seen": iso(number(row, "lastAt").unwrap_or(0.0)),
+        }}));
+    }
+
+    if let Some(view) = series::machine_view(series, from, now, gap_ms)
+        && let Some(string) = view.get("stats")
+    {
+        let mut table = Map::new();
+        let mut put = |key_x: &str, val: Value| {
+            table.insert(key_x.to_owned(), val);
+        };
+        let get = |key_x: &str| string.get(key_x).cloned().unwrap_or(Value::Null);
+        put("samples", get("samples"));
+        put("covered_ms", get("coveredMs"));
+        put("pressure_ms", get("pressureMs"));
+        if string.get("cpu").is_some() {
+            put("cpu_percent", stat(string.get("cpu")));
+        }
+        if string.get("load1").is_some() {
+            put("load1", stat(string.get("load1")));
+        }
+        put("memory_used_percent", stat(string.get("memUsedPercent")));
+        put("swap_used_percent", stat(string.get("swapUsedPercent")));
+        put("memory_available_min_kb", get("memAvailMinKb"));
+        let last = string.get("last").unwrap_or(&Value::Null);
+        put(
+            "memory_total_kb",
+            last.get("memTotalKb").cloned().unwrap_or(Value::Null),
+        );
+        put(
+            "last_seen",
+            Value::String(iso(number(last, "at").unwrap_or(0.0))),
+        );
+        out.push(json!({"machine": Value::Object(table)}));
+    }
+
+    for (weekly, name) in [(false, "session"), (true, "weekly")] {
+        let Some(string) = series::export_limit(series, weekly, from, now, gap_ms) else {
+            continue;
+        };
+        let last = string.get("last").unwrap_or(&Value::Null);
+        let mut table = Map::new();
+        let mut put = |key_x: &str, val: Value| {
+            table.insert(key_x.to_owned(), val);
+        };
+        let get = |key_x: &str| string.get(key_x).cloned().unwrap_or(Value::Null);
+        put("window", text(name));
+        put("samples", get("samples"));
+        put("covered_ms", get("coveredMs"));
+        put("percent_used", stat(string.get("pct")));
+        put(
+            "current_percent",
+            last.get("pct").cloned().unwrap_or(Value::Null),
+        );
+        put(
+            "resets_at",
+            Value::String(iso(number(last, "resetsAt").unwrap_or(0.0) * 1000.0)),
+        );
+        put("windows", get("windows"));
+        for (to, from_key) in [
+            ("burn_percent_per_hour", "burnPerHour"),
+            ("hours_to_limit", "hoursToLimit"),
+            ("projected_percent_at_reset", "projectedPct"),
+        ] {
+            if let Some(val) = string.get(from_key) {
+                put(to, val.clone());
+            }
+        }
+        put("hits_limit", get("hitsLimit"));
+        put(
+            "last_seen",
+            Value::String(iso(number(last, "at").unwrap_or(0.0))),
+        );
+        out.push(json!({"limit": Value::Object(table)}));
+    }
+    out
+}
+
+fn review_lines(ws: &str, records: &[&Record], prices: Option<&Prices>) -> Vec<Value> {
+    reviews::enriched(records, prices)
+        .into_iter()
+        .map(|rec| review_line(ws, rec))
+        .collect()
+}
+
+fn review_line(ws: &str, rec: Value) -> Value {
+    let mut table = Map::new();
+    table.insert("workspace".to_owned(), text(ws));
+    table.insert(
+        "time".to_owned(),
+        Value::String(iso(number(&rec, "at").unwrap_or(0.0))),
+    );
+    let Value::Object(map) = rec else {
+        return json!({"review": Value::Object(table)});
+    };
+    for (key_x, val) in map
+        .into_iter()
+        .filter(|(key_x, _)| key_x != "kind" && key_x != "at")
+    {
+        table.insert(key_x, val);
+    }
+    json!({"review": Value::Object(table)})
+}
+
+/// Whether two recorded times are equal, as the TypeScript's `===` finds a run by them.
+fn same_time(left: f64, right: f64) -> bool {
+    left.partial_cmp(&right) == Some(std::cmp::Ordering::Equal)
+}
+
 /// Every line of an export, manifest first. Pure.
 #[must_use]
-#[expect(
-    clippy::float_cmp,
-    reason = "the TypeScript finds a run by `===` on its recorded times"
-)]
 pub fn build(input: &Input<'_>) -> Vec<Value> {
     let from = input.since.unwrap_or(0.0);
     let prices = input.prices;
@@ -785,8 +855,8 @@ pub fn build(input: &Input<'_>) -> Vec<Value> {
             let me = runs.iter().position(|string| {
                 string.ws == ws.ws
                     && string.repo == ch.repo
-                    && string.span.end == ch.at
-                    && string.span.run_start == run_start
+                    && same_time(string.span.end, ch.at)
+                    && same_time(string.span.run_start, run_start)
             });
             let wait = me.filter(|_| ch.queued_ms > 0.0).and_then(|idx| {
                 let run = spans.get(idx)?;
