@@ -791,6 +791,7 @@ describe("watch and pr-checks routes", () => {
   });
 });
 
+// oxlint-disable-next-line eslint/max-lines-per-function -- one describe block per view family
 describe("GUI views", () => {
   const get = (h: ReturnType<typeof createHandler>, path: string) => h.handle(new Request(`http://x${path}`));
 

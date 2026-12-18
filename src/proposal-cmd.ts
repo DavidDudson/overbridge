@@ -62,6 +62,7 @@ function describe(p: Proposal, shown: string | undefined, now: number): string[]
 
 export async function guardCommand(args: readonly string[], d: GuardDeps): Promise<Reply> {
   const [sub, ...rest] = args;
+
   if (sub === "apply" || sub === "reject") return decide(sub, rest, d, d.now());
 
   return reply(1, USAGE);
