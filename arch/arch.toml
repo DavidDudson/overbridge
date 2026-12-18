@@ -137,7 +137,7 @@ default = 0
 
 [pub-budget.crates]
 ob-gui-api = 86
-ob-gui-views = 83
+ob-gui-views = 88
 ob-apps = 28    # main 25, +3 for `overbridge icebox`: `stoppable_of`, `kill_recorded`, `close_browsers`
 ob-browser = 116
 ob-job = 5
