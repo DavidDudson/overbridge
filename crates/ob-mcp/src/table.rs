@@ -121,20 +121,37 @@ struct Raw {
     examples: HashMap<String, Json>,
 }
 
+/// Why a tool table did not load.
+#[derive(Debug, thiserror::Error)]
+pub enum TableError {
+    /// The text is not a valid table.
+    #[error("tool table: {0}")]
+    Json(#[source] serde_json::Error),
+    /// A hint pattern does not compile.
+    #[error("tool table: hint pattern {source_text}: {reason}")]
+    Pattern {
+        /// The pattern's source text.
+        source_text: String,
+        /// What the regex engine said.
+        reason: String,
+    },
+}
+
 impl Table {
     /// Read a table from its JSON text.
     ///
     /// # Errors
     ///
-    /// Returns a message when the text is not a valid table or a hint pattern does not compile.
-    pub fn parse(text: &str) -> Result<Self, String> {
-        let raw: Raw = serde_json::from_str(text).map_err(|err| format!("tool table: {err}"))?;
+    /// Returns a `TableError` when the text is not a valid table or a hint pattern does not compile.
+    pub fn parse(text: &str) -> Result<Self, TableError> {
+        let raw: Raw = serde_json::from_str(text).map_err(TableError::Json)?;
         let mut hints = Vec::new();
 
         for head in raw.hints {
             let pattern = Regex::with_flags(&head.pattern.source, head.pattern.flags.as_str())
-                .map_err(|err| {
-                    format!("tool table: hint pattern {}: {err}", head.pattern.source)
+                .map_err(|err| TableError::Pattern {
+                    source_text: head.pattern.source.clone(),
+                    reason: err.to_string(),
                 })?;
             hints.push(Hint {
                 tool: head.tool,
@@ -155,7 +172,7 @@ impl Table {
     /// # Errors
     ///
     /// Returns the same errors as `parse` when the embedded table is invalid.
-    pub fn embedded() -> Result<Self, String> {
+    pub fn embedded() -> Result<Self, TableError> {
         Self::parse(include_str!("../../../proto/mcp-tools.json"))
     }
 }
@@ -179,6 +196,9 @@ mod tests {
     fn a_bad_table_is_an_error_not_a_panic() {
         Table::parse("{}").unwrap_err();
         let bad = r#"{"tools":[],"hints":[{"tool":"x","match":{"source":"(","flags":""},"hint":"h"}],"examples":{}}"#;
-        assert!(Table::parse(bad).unwrap_err().contains("hint pattern"));
+        assert!(Table::parse(bad)
+                .unwrap_err()
+                .to_string()
+                .contains("hint pattern"));
     }
 }

@@ -253,7 +253,6 @@ default = 0
 [stringly-error.crates]
 ob-cli = 6
 ob-gh = 47
-ob-mcp = 7
 ob-testkit = 2
 obd = 18
 ob = 1
