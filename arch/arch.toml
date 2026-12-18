@@ -76,7 +76,7 @@ raw-ok = ["ob-proto"]
 # Ceilings for traits that predate the five-method rule: injected ports of the strangler crates.
 # A ceiling may only go down as the trait is split; new traits get five.
 [trait-size]
-"ob-check::Deps" = 7 # injected shell lookup: shell, PATH and disk reads, one method each
+"ob-check::Deps" = 7     # injected shell lookup: shell, PATH and disk reads, one method each
 "ob-gh::ContextDeps" = 9
 "ob-gh::PrListDeps" = 20
 "ob-git::GitRead" = 13
