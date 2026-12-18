@@ -17,10 +17,10 @@ use serde_json::Value;
 
 use self::facts::{Held, Op, REPLY_MARKER, Thread, refusal, thread_from};
 use crate::audited::{Audit, bound_workspace, fail, real_path, resolve};
-use crate::ci_logs::GhOut;
 use crate::gh::claims;
 use crate::pr_target::Refusal;
 use crate::{Exit, Io, Server};
+use ob_gh::GhOut;
 
 /// GitHub's limit on a comment body.
 const MAX_BODY: usize = 65_536;

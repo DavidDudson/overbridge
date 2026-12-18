@@ -12,9 +12,9 @@ use serde_json::Value;
 
 use super::facts::{Held, Op};
 use super::{Host, Request, act, body_file_refusal, run};
-use crate::ci_logs::GhOut;
 use crate::pr_target::Refusal;
 use crate::{Exit, Io, NoServer};
+use ob_gh::GhOut;
 
 struct World {
     value: Value,

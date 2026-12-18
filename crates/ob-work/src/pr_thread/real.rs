@@ -9,10 +9,10 @@ use serde_json::Value;
 use super::Host;
 use super::facts::Held;
 use crate::Server;
-use crate::ci_logs::{GhOut, gh_run};
 use crate::gh::{claims, owner_repo};
 use crate::pr_context::{Answer, answer_for};
 use crate::pr_target::Refusal;
+use ob_gh::{GhOut, gh_run};
 
 pub(super) struct Real<'real> {
     pub env: &'real Env,
