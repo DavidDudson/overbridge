@@ -1,0 +1,88 @@
+{
+ "cases": [
+  {
+   "name": "clean",
+   "ws": "w1",
+   "dirty": false,
+   "outside": false,
+   "reviewedBefore": null,
+   "factsBefore": null,
+   "ok": true,
+   "out": "repo: tree 145a99c marked reviewed",
+   "reviewedAfter": "{\"<repo>\":\"145a99c12d4a6c80da1cacfa2ba36b3fec28a586\"}\n",
+   "factsAfter": "{\"markedAt\":<at>,\"v\":2}\n"
+  },
+  {
+   "name": "dirty",
+   "ws": "w1",
+   "dirty": true,
+   "outside": false,
+   "reviewedBefore": null,
+   "factsBefore": null,
+   "ok": true,
+   "out": "repo: tree 14ca70e marked reviewed",
+   "reviewedAfter": "{\"<repo>\":\"14ca70e4e4b07013ff7bc5abe4c240013fa52e85\"}\n",
+   "factsAfter": "{\"markedAt\":<at>,\"v\":2}\n"
+  },
+  {
+   "name": "no-workspace",
+   "ws": null,
+   "dirty": false,
+   "outside": false,
+   "reviewedBefore": null,
+   "factsBefore": null,
+   "ok": true,
+   "out": "repo: tree 145a99c marked reviewed",
+   "reviewedAfter": "{\"<repo>\":\"145a99c12d4a6c80da1cacfa2ba36b3fec28a586\"}\n",
+   "factsAfter": null
+  },
+  {
+   "name": "keeps-others",
+   "ws": "w1",
+   "dirty": false,
+   "outside": false,
+   "reviewedBefore": "{\"/elsewhere\":\"abc\",\"<repo>\":\"old\",\"/num\":5}\n",
+   "factsBefore": "{\"checks\":{\"r\\tcmd\":{\"okAt\":5,\"failAt\":4}},\"review\":{\"at\":9,\"findings\":3,\"fixed\":2},\"markedAt\":1,\"v\":2}\n",
+   "ok": true,
+   "out": "repo: tree 145a99c marked reviewed",
+   "reviewedAfter": "{\"/elsewhere\":\"abc\",\"<repo>\":\"145a99c12d4a6c80da1cacfa2ba36b3fec28a586\"}\n",
+   "factsAfter": "{\"checks\":{\"r\\tcmd\":{\"okAt\":5,\"failAt\":4}},\"review\":{\"at\":9,\"findings\":3,\"fixed\":2},\"markedAt\":<at>,\"v\":2}\n"
+  },
+  {
+   "name": "old-facts",
+   "ws": "w1",
+   "dirty": false,
+   "outside": false,
+   "reviewedBefore": "{nope",
+   "factsBefore": "{\"v\":1,\"checks\":{\"cmd\":{\"okAt\":1}},\"review\":{\"at\":1,\"findings\":1},\"markedAt\":\"x\"}\n",
+   "ok": true,
+   "out": "repo: tree 145a99c marked reviewed",
+   "reviewedAfter": "{\"<repo>\":\"145a99c12d4a6c80da1cacfa2ba36b3fec28a586\"}\n",
+   "factsAfter": "{\"review\":{\"at\":1,\"findings\":1},\"markedAt\":<at>,\"v\":2}\n"
+  },
+  {
+   "name": "facts-no-marked",
+   "ws": "w1",
+   "dirty": true,
+   "outside": false,
+   "reviewedBefore": null,
+   "factsBefore": "{\"review\":{\"at\":9,\"findings\":3},\"v\":2}\n",
+   "ok": true,
+   "out": "repo: tree 14ca70e marked reviewed",
+   "reviewedAfter": "{\"<repo>\":\"14ca70e4e4b07013ff7bc5abe4c240013fa52e85\"}\n",
+   "factsAfter": "{\"review\":{\"at\":9,\"findings\":3},\"markedAt\":<at>,\"v\":2}\n"
+  },
+  {
+   "name": "outside-repo",
+   "ws": "w1",
+   "dirty": false,
+   "outside": true,
+   "reviewedBefore": null,
+   "factsBefore": null,
+   "ok": false,
+   "out": "run overbridge review from inside a repo worktree",
+   "reviewedAfter": null,
+   "factsAfter": null
+  }
+ ]
+}
