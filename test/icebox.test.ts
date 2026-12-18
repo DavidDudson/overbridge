@@ -16,6 +16,7 @@ import { rootConfigPath } from "../src/project-config";
 import { FINISH_ASK_ONLY, FINISH_LOCAL_REVIEW, scaffold } from "../src/scaffold";
 import { workspaceTabSpec } from "../src/layout";
 import { showTab } from "../src/start";
+import { checkout } from "../src/commands";
 import type { RunResult } from "../src/util";
 import { mkdirSync } from "node:fs";
 import { initRoot, registerRepo } from "./helpers/register-repo";
@@ -202,7 +203,7 @@ describe("icebox and thaw", () => {
 /** A workspace with a committed `keep/tracked.txt`, an ignored `node_modules` and an `overbridge.yml` listing both. */
 function seeded(ws: string, branch: string): string {
   ob(["new", ws, "-r", "app"]);
-  ob(["checkout", "app", branch, "--ws", ws]);
+  checkout(["app", branch], ws);
   const wt = join(root, ws, "app");
   mkdirSync(join(wt, "keep"), { recursive: true });
   writeFileSync(join(wt, "keep", "tracked.txt"), "t");
@@ -284,7 +285,7 @@ describe("opt-in reclaim", () => {
     sh(["git", "commit", "-q", "--allow-empty", "-m", "work"], wt);
     markReady("switcher", wt, "s");
     expect(readState().workspaces.switcher?.localReview).toBeDefined();
-    ob(["checkout", "app", "feat/switcher-2", "--ws", "switcher"]);
+    checkout(["app", "feat/switcher-2"], "switcher");
     expect(readState().workspaces.switcher?.localReview).toBeUndefined();
   });
 
@@ -340,7 +341,7 @@ describe("opt-in reclaim: marks and config", () => {
 describe("opt-in reclaim: thaw and CLI", () => {
   test("a bad icebox config refuses before anything is stopped or deleted", async () => {
     ob(["new", "badcfg", "-r", "app"]);
-    ob(["checkout", "app", "feat/badcfg", "--ws", "badcfg"]);
+    checkout(["app", "feat/badcfg"], "badcfg");
     const wt = join(root, "badcfg", "app");
     writeFileSync(join(wt, "overbridge.yml"), 'version: 1\nicebox:\n  prune: ["../x"]\n');
     sh(["git", "add", "-A"], wt);
@@ -357,7 +358,7 @@ describe("opt-in reclaim: thaw and CLI", () => {
     ob(["new", "duo", "-r", "app", "-r", "lib"]);
 
     for (const [repo, branch] of [["app", "feat/duo-a"], ["lib", "feat/duo-b"]] as const) {
-      ob(["checkout", repo, branch, "--ws", "duo"]);
+      checkout([repo, branch], "duo");
       sh(["git", "commit", "-q", "--allow-empty", "-m", branch], join(root, "duo", repo));
       sh(["git", "push", "-q", "origin", branch], join(root, "duo", repo));
     }
