@@ -1,28 +1,20 @@
 //! `overbridge decorators ls | refresh [id]`: what the root config's decorators last produced, and a request to run them on the next poll.
 //!
-//! `run` (the detached run the sidebar starts: lock, command, drain) stays with TypeScript, as does everything this port cannot judge byte
-//! for byte: a record whose text `cleanText` would change, a config it cannot load, an id that is not a decorator id, an unknown decorator.
+//! `run` is `decorators_run` (the detached run the sidebar and the list panes start). The command is total here: every failure is worded in
+//! this crate, where the TypeScript one threw (`refresh` with no decorator to refresh) or printed the same words.
 
 use ob_cli::Env;
-use ob_config::load_root_layers;
+use std::path::PathBuf;
+
+use ob_config::{ConfigError, load_root_layers};
 use serde_json::Value;
 
+use crate::decor_text::{MAX_ERROR_COLS, clean_text, js_number, rows_of};
+use crate::decorators_run::{self, Host, PANES, Spec, run_name, run_options};
 use crate::{Exit, Io};
 
-/// The longest error kept in a record (`MAX_ERROR_COLS`).
-const MAX_ERROR_COLS: usize = 200;
-/// The lists a decorator may name, and the pane whose poll runs it for each.
-const PANES: [(&str, &str); 3] = [
-    ("workspaces", "sidebar"),
-    ("tickets", "Tickets"),
-    ("prs", "Pull Requests"),
-];
-
-struct Spec {
-    id: String,
-    lists: Vec<String>,
-}
-
+/// What the command prints for a word it does not know.
+const USAGE: &str = "usage: overbridge decorators ls | refresh [id] | run <id> [--list workspaces|tickets|prs] [--token <t>]";
 /// What a record file holds, as `ls` shows it.
 struct Ran {
     at: f64,
@@ -30,20 +22,40 @@ struct Ran {
     error: Option<String>,
 }
 
-/// The root config's decorators in config order, or None when TypeScript must judge.
-fn specs(env: &Env) -> Option<Vec<Spec>> {
+/// Why the decorators cannot be read: the config's own words, or a shape this port does not read.
+enum SpecError {
+    Load(ConfigError),
+    Shape(PathBuf),
+}
+
+impl std::fmt::Display for SpecError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Load(err) => write!(out, "{err}"),
+            Self::Shape(file) => write!(
+                out,
+                "{}: decorators of a shape this port does not read",
+                file.display()
+            ),
+        }
+    }
+}
+
+/// The root config's decorators in config order; none when there is no `config.yml`.
+fn specs(env: &Env) -> Result<Vec<Spec>, SpecError> {
     let file = env.root.join("config.yml");
 
-    // a root with no config at all is not judged here
     if !file.is_file() {
-        return None;
+        return Ok(Vec::new());
     }
-    let layers = load_root_layers(&file).ok()?;
+    let layers = load_root_layers(&file).map_err(SpecError::Load)?;
     let Some(list) = layers.to_json().get("decorators") else {
-        return Some(Vec::new());
+        return Ok(Vec::new());
     };
+    let unreadable = || SpecError::Shape(file.clone());
 
-    list.as_array()?
+    list.as_array()
+        .ok_or_else(unreadable)?
         .iter()
         .map(|span| {
             let lists = match span.get("lists") {
@@ -63,131 +75,40 @@ fn specs(env: &Env) -> Option<Vec<Spec>> {
             Some(Spec {
                 id: span.get("id")?.as_str()?.to_owned(),
                 lists,
+                run: span.get("run")?.as_str()?.to_owned(),
+                timeout_secs: span.get("timeoutSeconds")?.as_u64()?,
             })
         })
-        .collect()
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(unreadable)
 }
 
 /// A decorator id, as `DECORATOR_ID_RE` reads it.
-fn id_ok(id: &str) -> bool {
+pub(crate) fn id_ok(id: &str) -> bool {
     let mut chars = id.chars();
 
     chars.next().is_some_and(|ch| ch.is_ascii_alphanumeric())
         && chars.all(|ch| ch.is_ascii_alphanumeric() || ".-_".contains(ch))
 }
 
-/// `s` when it is printable ASCII, which `cleanText` leaves alone but for runs of spaces and the ends.
-fn plain(item: &str) -> Option<&str> {
-    item.bytes()
-        .all(|byte| (0x20..=0x7e).contains(&byte))
-        .then_some(item)
-}
-
-/// Whether `cleanText` leaves something of the text: None when it is not plain and so cannot be judged here.
-fn has_text(item: &str) -> Option<bool> {
-    plain(item).map(|item| item.bytes().any(|byte| byte != b' '))
-}
-
-/// Whether `rowOf` keeps the row, None when that depends on text this port does not clean.
-fn row_valid(row: &Value) -> Option<bool> {
-    let Some(row) = row.as_object() else {
-        return Some(false);
-    };
-    let mut unjudged = false;
-    let mut valid = row.get("sort").is_some_and(Value::is_number);
-    let mut note = |text: Option<bool>| match text {
-        Some(text) => valid |= text,
-        None => unjudged = true,
+/// The record at `<meta>/decorators/<name>.json`: None when it is missing or of no shape (`parseRecord`).
+fn read_record(env: &Env, name: &str) -> Option<Ran> {
+    let text =
+        std::fs::read_to_string(env.meta().join("decorators").join(format!("{name}.json"))).ok()?;
+    let Value::Object(raw) = serde_json::from_str::<Value>(&text).ok()? else {
+        return None;
     };
 
-    if let Some(group) = row.get("group").and_then(Value::as_str) {
-        note(has_text(group));
-    }
+    raw.get("key")?.as_str()?;
+    let at = raw.get("at")?.as_f64()?;
+    let rows = rows_of(raw.get("rows")?.as_object()?).len();
+    let error = raw
+        .get("error")
+        .and_then(Value::as_str)
+        .map(|err| clean_text(err, MAX_ERROR_COLS))
+        .filter(|err| !err.is_empty());
 
-    for byte in row
-        .get("badges")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        if let Some(text) = byte
-            .as_object()
-            .and_then(|byte| byte.get("text"))
-            .and_then(Value::as_str)
-        {
-            note(has_text(text));
-        }
-    }
-
-    for (name, val) in row
-        .get("fields")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
-        let text = match val {
-            Value::String(item) => has_text(item),
-            Value::Number(_) => Some(true),
-            Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => continue,
-        };
-
-        note(has_text(name).zip(text).map(|(count, text)| count && text));
-    }
-
-    if valid {
-        Some(true)
-    } else if unjudged {
-        None
-    } else {
-        Some(false)
-    }
-}
-
-/// The record at `<meta>/decorators/<name>.json`: Ok(None) when it is missing or of no shape, Err when its text needs `cleanText`.
-fn read_record(env: &Env, name: &str) -> Result<Option<Ran>, ()> {
-    let Ok(text) =
-        std::fs::read_to_string(env.meta().join("decorators").join(format!("{name}.json")))
-    else {
-        return Ok(None);
-    };
-    let Ok(Value::Object(raw)) = serde_json::from_str::<Value>(&text) else {
-        return Ok(None);
-    };
-    let (Some(_), Some(at), Some(rows)) = (
-        raw.get("key").and_then(Value::as_str),
-        raw.get("at").and_then(Value::as_f64),
-        raw.get("rows").and_then(Value::as_object),
-    ) else {
-        return Ok(None);
-    };
-    let mut count = 0_usize;
-
-    for row in rows.values() {
-        count = count.saturating_add(usize::from(row_valid(row).ok_or(())?));
-    }
-    let error = match raw.get("error").and_then(Value::as_str) {
-        None => None,
-        Some(err) => {
-            let one = plain(err)
-                .ok_or(())?
-                .split(' ')
-                .filter(|world| !world.is_empty())
-                .collect::<Vec<_>>()
-                .join(" ");
-
-            if one.len() > MAX_ERROR_COLS {
-                return Err(());
-            }
-
-            (!one.is_empty()).then_some(one)
-        }
-    };
-
-    Ok(Some(Ran {
-        at,
-        rows: count,
-        error,
-    }))
+    Some(Ran { at, rows, error })
 }
 
 fn refresh_at(env: &Env, id: &str) -> Option<f64> {
@@ -204,43 +125,24 @@ fn refresh_at(env: &Env, id: &str) -> Option<f64> {
         .as_f64()
 }
 
-/// `<id>` for the sidebar's list, `<id>@<list>` for another.
-fn run_name(id: &str, list: &str) -> String {
-    if list == "workspaces" {
-        id.to_owned()
-    } else {
-        format!("{id}@{list}")
-    }
-}
-
-/// A clock in milliseconds as a float, with no lossy cast: it fits a float's 53 bits for the next 280 thousand years.
-fn ms_f64(ms: u64) -> f64 {
-    ms.to_string().parse().unwrap_or(f64::MAX)
-}
-
-/// When a decorator last ran, or "refresh asked"; None when the age is past what TypeScript prints alike.
-fn when_text(asked: Option<f64>, at: f64, now_ms: u64) -> Option<String> {
+/// When a decorator last ran, or "refresh asked".
+fn when_text(asked: Option<f64>, at: f64, now_ms: u64) -> String {
     if asked.is_some_and(|first| first >= at) {
-        return Some("refresh asked".to_owned());
+        return "refresh asked".to_owned();
     }
     // Math.round: halves go up
-    let age = ((ms_f64(now_ms) - at) / 1000.0 + 0.5).floor().max(0.0);
+    let age = ((ob_fs::f64_from_u64(now_ms) - at) / 1000.0 + 0.5)
+        .floor()
+        .max(0.0);
 
-    if age > 1e15 {
-        None
-    } else {
-        Some(format!("ran {age}s ago"))
-    }
+    format!("ran {}s ago", js_number(age))
 }
 
 fn ls(env: &Env, specs: &[Spec], now_ms: u64, io: &mut Io<'_>) -> Exit {
     if specs.is_empty() {
         return say(
             io,
-            &[format!(
-                "no decorators in {}",
-                env.root.join("config.yml").display()
-            )],
+            &[format!("no decorators in {}", config_path(env).display())],
         );
     }
     let mut lines = Vec::new();
@@ -248,11 +150,8 @@ fn ls(env: &Env, specs: &[Spec], now_ms: u64, io: &mut Io<'_>) -> Exit {
     for item in specs {
         for list in &item.lists {
             let name = run_name(&item.id, list);
-            let Ok(record) = read_record(env, &name) else {
-                return Exit::Fallback;
-            };
             let asked = refresh_at(env, &item.id);
-            let Some(rec) = record else {
+            let Some(rec) = read_record(env, &name) else {
                 lines.push(format!(
                     "{name}  {}",
                     if asked.is_some() {
@@ -264,9 +163,7 @@ fn ls(env: &Env, specs: &[Spec], now_ms: u64, io: &mut Io<'_>) -> Exit {
 
                 continue;
             };
-            let Some(when) = when_text(asked, rec.at, now_ms) else {
-                return Exit::Fallback;
-            };
+            let when = when_text(asked, rec.at, now_ms);
             let rows = format!("{} row{}", rec.rows, if rec.rows == 1 { "" } else { "s" });
             let error = rec.error.map_or_default(|err| format!("  error: {err}"));
 
@@ -284,25 +181,26 @@ fn refresh(env: &Env, specs: &[Spec], id: Option<&str>, now_ms: u64, io: &mut Io
         .collect();
 
     if picked.is_empty() {
-        // TypeScript throws, and words it with the config's path
-        return Exit::Fallback;
+        return fail(
+            io,
+            &id.map_or_else(
+                || format!("no decorators in {}", config_path(env).display()),
+                |other| format!("no decorator '{other}' in {}", config_path(env).display()),
+            ),
+        );
     }
     let dir = env.meta().join("decorators");
 
-    if std::fs::create_dir_all(&dir).is_err() {
-        return Exit::Fallback;
+    if let Err(err) = std::fs::create_dir_all(&dir) {
+        return fail(io, &format!("could not write {}: {err}", dir.display()));
     }
     let mark = format!("{{\"at\":{now_ms}}}\n");
 
     for item in &picked {
-        if ob_fs::write_atomic_mode(
-            &dir.join(format!("{}.refresh.json", item.id)),
-            mark.as_bytes(),
-            0o600,
-        )
-        .is_err()
-        {
-            return Exit::Fallback;
+        let file = dir.join(format!("{}.refresh.json", item.id));
+
+        if let Err(err) = ob_fs::write_atomic_mode(&file, mark.as_bytes(), 0o600) {
+            return fail(io, &format!("could not write {}: {err}", file.display()));
         }
     }
     let lines: Vec<String> = picked
@@ -337,21 +235,73 @@ fn say(io: &mut Io<'_>, lines: &[String]) -> Exit {
     Exit::Code(i32::from(io.out.write_all(text.as_bytes()).is_err()))
 }
 
-/// Run `decorators` with `args` (the words after the command name).
-pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
-    let (action, id, rest) = (args.first().copied(), args.get(1).copied(), args.get(2));
+/// The root config, which every word of this command names when it has nothing to say.
+fn config_path(env: &Env) -> PathBuf {
+    env.root.join("config.yml")
+}
 
-    if rest.is_some() || id.is_some_and(|other| !id_ok(other)) {
-        return Exit::Fallback;
+/// A failure: `overbridge: <message>` on stderr, exit 1.
+fn fail(io: &mut Io<'_>, message: &str) -> Exit {
+    drop(writeln!(io.err, "overbridge: {message}"));
+
+    Exit::Code(1)
+}
+
+/// A word this command does not know: its usage, exit 2.
+fn usage(io: &mut Io<'_>) -> Exit {
+    drop(writeln!(io.err, "{USAGE}"));
+
+    Exit::Code(2)
+}
+
+/// Run `decorators` with `args` (the words after the command name).
+pub(crate) fn run(env: &Env, host: &Host, args: &[&str], io: &mut Io<'_>) -> Exit {
+    let (action, id, rest) = (
+        args.first().copied(),
+        args.get(1).copied(),
+        args.get(2..).unwrap_or_default(),
+    );
+
+    // an id is checked before it can reach a path
+    if let Some(other) = id.filter(|other| !id_ok(other)) {
+        drop(writeln!(
+            io.err,
+            "overbridge decorators: not a decorator id: {other}"
+        ));
+
+        return Exit::Code(2);
     }
-    let Some(specs) = specs(env) else {
-        return Exit::Fallback;
+    let options = if action == Some("run") && id.is_some() {
+        run_options(rest)
+    } else {
+        None
+    };
+    let known = matches!(
+        (action, id, rest),
+        (Some("run"), Some(_), _) | (Some("refresh"), _, []) | (None | Some("ls"), None, [])
+    );
+
+    if !known || (action == Some("run") && options.is_none()) {
+        return usage(io);
+    }
+    let specs = match specs(env) {
+        Ok(specs) => specs,
+        Err(err) => return fail(io, &err.to_string()),
     };
 
-    match (action, id) {
-        (None | Some("ls"), None) => ls(env, &specs, io.now_ms, io),
-        (Some("refresh"), id) => refresh(env, &specs, id, io.now_ms, io),
-        _ => Exit::Fallback,
+    match (action, id, options) {
+        (Some("run"), Some(id), Some(options)) => decorators_run::run(
+            &decorators_run::Scope {
+                env,
+                host,
+                specs: &specs,
+            },
+            id,
+            &options,
+            io,
+        ),
+        (Some("refresh"), id, _) => refresh(env, &specs, id, io.now_ms, io),
+        _ => ls(env, &specs, io.now_ms, io),
     }
 }
 
@@ -359,7 +309,6 @@ pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
 mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
-    use serde_json::json;
 
     use super::*;
 
@@ -381,10 +330,11 @@ mod tests {
         std::fs::write(env.meta().join("decorators").join(file), text).expect("file");
     }
 
-    fn go(env: &Env, args: &[&str]) -> (Exit, String) {
+    fn go(env: &Env, args: &[&str]) -> (Exit, String, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = run(
             env,
+            &Host::system(),
             args,
             &mut Io {
                 now_ms: 100_000,
@@ -393,26 +343,14 @@ mod tests {
             },
         );
 
-        (exit, String::from_utf8_lossy(&out).into_owned())
+        (
+            exit,
+            String::from_utf8_lossy(&out).into_owned(),
+            String::from_utf8_lossy(&err).into_owned(),
+        )
     }
 
     const CONFIG: &str = "version: 1\ndecorators:\n  - id: a\n    run: x\n  - id: b\n    run: y\n    lists: [tickets, prs]\n";
-
-    #[rstest]
-    #[case::sort_alone(json!({"sort": 1}), Some(true))]
-    #[case::group(json!({"group": "main"}), Some(true))]
-    #[case::blank_group(json!({"group": "   "}), Some(false))]
-    #[case::badge(json!({"badges": [{"text": "hi"}]}), Some(true))]
-    #[case::blank_badge_then_good(json!({"badges": [{"text": " "}, {"text": "ok"}]}), Some(true))]
-    #[case::field_number(json!({"fields": {"n": 3}}), Some(true))]
-    #[case::field_bool(json!({"fields": {"n": true}}), Some(false))]
-    #[case::nothing(json!({"nope": 1}), Some(false))]
-    #[case::not_an_object(json!(3), Some(false))]
-    #[case::cleaned_text_is_not_judged(json!({"group": "caf\u{e9}"}), None)]
-    #[case::a_valid_part_settles_it(json!({"sort": 1, "group": "caf\u{e9}"}), Some(true))]
-    fn a_row_is_kept_as_rowof_keeps_it(#[case] row: Value, #[case] kept: Option<bool>) {
-        assert_eq!(row_valid(&row), kept);
-    }
 
     #[test]
     fn ls_says_when_each_list_last_ran_and_what_it_found() {
@@ -424,7 +362,7 @@ mod tests {
             r#"{"key":"k","at":91500,"rows":{"w":{"sort":1},"x":{"sort":2},"y":{}},"error":"  boom   here "}"#,
         );
         put(&env, "b.refresh.json", r#"{"at":5}"#);
-        let (exit, out) = go(&env, &[]);
+        let (exit, out, _) = go(&env, &[]);
 
         assert_eq!(exit, Exit::Code(0));
         assert_eq!(
@@ -445,6 +383,22 @@ mod tests {
     }
 
     #[test]
+    fn ls_cleans_a_record_the_way_the_sidebar_reads_it() {
+        let (_d, env) = root(CONFIG);
+
+        put(
+            &env,
+            "a.json",
+            "{\"key\":\"k\",\"at\":100000,\"rows\":{\"w\":{\"group\":\"caf\u{e9}\"},\"x\":{\"group\":\" \"}},\"error\":\"caf\u{e9}\\u001b[1m\"}",
+        );
+
+        assert_eq!(
+            go(&env, &["ls"]).1.lines().next(),
+            Some("a  ran 0s ago  1 row  error: caf\u{e9}[1m")
+        );
+    }
+
+    #[test]
     fn refresh_marks_the_decorator_and_names_the_panes_that_run_it() {
         let (_d, env) = root(CONFIG);
 
@@ -452,7 +406,8 @@ mod tests {
             go(&env, &["refresh", "b"]),
             (
                 Exit::Code(0),
-                "b: runs on the next Tickets, Pull Requests poll\n".to_owned()
+                "b: runs on the next Tickets, Pull Requests poll\n".to_owned(),
+                String::new()
             )
         );
         assert_eq!(
@@ -463,52 +418,75 @@ mod tests {
         assert!(!env.meta().join("decorators/a.refresh.json").exists());
     }
 
+    const USAGE_LINE: &str = "usage: overbridge decorators ls | refresh [id] | run <id> [--list workspaces|tickets|prs] [--token <t>]\n";
+
     #[rstest]
-    #[case::run(&["run", "a"])]
-    #[case::bad_id(&["refresh", "-x"])]
-    #[case::unknown_decorator(&["refresh", "nope"])]
-    #[case::extra_word(&["ls", "a"])]
-    #[case::too_many(&["refresh", "a", "--now"])]
-    #[case::unknown_action(&["sweep"])]
-    #[case::error_text_is_cleaned_by_typescript(&["ls"])]
-    fn what_typescript_words_or_judges_is_left_to_it_and_writes_nothing(#[case] args: &[&str]) {
+    #[case::bad_id(&["refresh", "-x"], 2, "overbridge decorators: not a decorator id: -x\n")]
+    #[case::bad_id_of_run(&["run", "-x"], 2, "overbridge decorators: not a decorator id: -x\n")]
+    #[case::unknown_decorator(&["refresh", "nope"], 1, "overbridge: no decorator 'nope' in <ROOT>/config.yml\n")]
+    #[case::extra_word_of_ls(&["ls", "a"], 2, USAGE_LINE)]
+    #[case::extra_word_of_refresh(&["refresh", "a", "--now"], 2, USAGE_LINE)]
+    #[case::unknown_action(&["sweep"], 2, USAGE_LINE)]
+    #[case::run_without_an_id(&["run"], 2, USAGE_LINE)]
+    #[case::run_with_a_stray_word(&["run", "a", "now"], 2, USAGE_LINE)]
+    #[case::run_with_a_repeated_flag(&["run", "a", "--token", "x", "--token", "y"], 2, USAGE_LINE)]
+    #[case::run_with_a_flag_and_no_value(&["run", "a", "--token"], 2, USAGE_LINE)]
+    #[case::run_with_an_unknown_list(&["run", "a", "--list", "nope"], 2, USAGE_LINE)]
+    fn what_it_does_not_know_is_worded_here_and_writes_nothing(
+        #[case] args: &[&str],
+        #[case] code: i32,
+        #[case] said: &str,
+    ) {
         let (_d, env) = root(CONFIG);
+        let (exit, out, err) = go(&env, args);
 
-        put(
-            &env,
-            "a.json",
-            "{\"key\":\"k\",\"at\":1,\"rows\":{},\"error\":\"caf\u{e9}\"}",
+        assert_eq!(
+            (
+                exit,
+                out,
+                err.replace(env.root.to_str().unwrap_or_default(), "<ROOT>")
+            ),
+            (Exit::Code(code), String::new(), said.to_owned())
         );
-
-        assert_eq!(go(&env, args), (Exit::Fallback, String::new()));
         assert_eq!(
             std::fs::read_dir(env.meta().join("decorators")).map_or(0, Iterator::count),
-            1
+            0
         );
     }
 
     #[test]
-    fn a_root_with_no_decorators_says_so_and_refresh_leaves_the_error_to_typescript() {
+    fn a_root_with_no_decorators_says_so_and_refresh_has_nothing_to_mark() {
         let (_d, env) = root("version: 1\n");
+        let none = Env {
+            root: env.root.join("none"),
+            ..env.clone()
+        };
+        let said = format!(
+            "no decorators in {}\n",
+            env.root.join("config.yml").display()
+        );
 
+        assert_eq!(go(&env, &["ls"]).1, said);
         assert_eq!(
-            go(&env, &["ls"]).1,
+            go(&env, &["refresh"]),
+            (Exit::Code(1), String::new(), format!("overbridge: {said}"))
+        );
+        // no config at all is no decorators too
+        assert_eq!(
+            go(&none, &["ls"]).1,
             format!(
                 "no decorators in {}\n",
-                env.root.join("config.yml").display()
+                none.root.join("config.yml").display()
             )
         );
-        assert_eq!(go(&env, &["refresh"]).0, Exit::Fallback);
-        assert_eq!(
-            go(
-                &Env {
-                    root: env.root.join("none"),
-                    ..env.clone()
-                },
-                &["ls"]
-            )
-            .0,
-            Exit::Fallback
-        );
+    }
+
+    #[test]
+    fn a_config_that_does_not_load_is_reported_not_guessed_at() {
+        let (_d, env) = root("version: 1\ndecorators: [");
+        let (exit, out, err) = go(&env, &["ls"]);
+
+        assert_eq!((exit, out), (Exit::Code(1), String::new()));
+        assert!(err.starts_with("overbridge: "), "{err}");
     }
 }

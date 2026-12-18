@@ -1,0 +1,460 @@
+[
+ {
+  "name": "ok-cards-token",
+  "args": [
+   "run",
+   "lint",
+   "--token",
+   "t1"
+  ],
+  "files": {
+   ".overbridge/decorators/lint.lock/owner.json": "{\"token\":\"t1\",\"at\":@NOW@}",
+   "out-lint.json": "{\"9\":{\"sort\":9},\"10\":{\"sort\":10},\"w1\":{\"badges\":[{\"text\":\"  café \\n\\t ok  \",\"color\":\"red\"},{\"text\":\"✅ done\\u001b[31m\",\"color\":\"mauve\"},{\"text\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"color\":\"grey\"},{\"text\":\"   \"},{\"text\":7},{\"text\":\"👍‍🏽️ z\"},{\"text\":\"five\"}],\"sort\":2.5,\"group\":\"gggggggggggggggggggggggggggggg\",\"fields\":{\"a\":\"v\",\"nnnnnnnnnnnnnnnnnnnn\":\"w\",\"num\":12,\"f\":1.5,\"b\":true,\"  \":\"blank\",\"z\":\"xxxxxxxxxxxxxxxxxxxx\",\"later\":\"dropped\"}},\"b\":{\"group\":\"nel  x\"},\"01\":{\"sort\":0},\"big\":{\"sort\":1e+21},\"small\":{\"sort\":1e-7},\"tenth\":{\"sort\":0.1},\"none\":{\"badges\":[],\"group\":\" \"},\"junk\":1,\"nul\":null,\"arr\":[1],\"pua\":{\"badges\":[{\"text\":\"!\"}]}}"
+  },
+  "stdout": "",
+  "stderr": "",
+  "code": 0,
+  "after": {
+   ".overbridge/decorators/lint.json": "{\"key\":\"k1\",\"at\":0,\"rows\":{\"9\":{\"sort\":9},\"10\":{\"sort\":10},\"w1\":{\"badges\":[{\"text\":\"café ok\",\"color\":\"red\"},{\"text\":\"✅ done[31m\"},{\"text\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\",\"color\":\"grey\"},{\"text\":\"👍‍🏽️ z\"}],\"sort\":2.5,\"group\":\"ggggggggggggggggggggggg…\",\"fields\":{\"a\":\"v\",\"nnnnnnnnnnn…\":\"w\",\"num\":\"12\"}},\"b\":{\"group\":\"nel x\"},\"01\":{\"sort\":0},\"big\":{\"sort\":1e+21},\"small\":{\"sort\":1e-7},\"tenth\":{\"sort\":0.1},\"pua\":{\"badges\":[{\"text\":\"!\"}]}}}\n",
+   "env-lint.txt": "workspaces lint unset\n",
+   "seen-lint-workspaces.json": "{\"workspaces\":[{\"name\":\"w1\",\"title\":\"ENG-1: one\",\"repos\":[{\"repo\":\"app\",\"branch\":\"main\",\"pr\":12}],\"item\":\"ENG-1\",\"agent\":\"busy\",\"lane\":\"working\"},{\"name\":\"w2\",\"title\":\"two\",\"repos\":[{\"repo\":\"lib\"}]}]}"
+  }
+ },
+ {
+  "name": "ok-by-hand",
+  "args": [
+   "run",
+   "lint"
+  ],
+  "files": {
+   "out-lint.json": "{\"w1\":{\"sort\":1}}"
+  },
+  "stdout": "",
+  "stderr": "",
+  "code": 0,
+  "after": {
+   ".overbridge/decorators/lint.json": "{\"key\":\"k1\",\"at\":0,\"rows\":{\"w1\":{\"sort\":1}}}\n",
+   ".overbridge/decorators/lint.started.json": "{\"key\":\"k1\",\"at\":0}\n",
+   "env-lint.txt": "workspaces lint unset\n",
+   "seen-lint-workspaces.json": "{\"workspaces\":[{\"name\":\"w1\",\"title\":\"ENG-1: one\",\"repos\":[{\"repo\":\"app\",\"branch\":\"main\",\"pr\":12}],\"item\":\"ENG-1\",\"agent\":\"busy\",\"lane\":\"working\"},{\"name\":\"w2\",\"title\":\"two\",\"repos\":[{\"repo\":\"lib\"}]}]}"
+  }
+ },
+ {
+  "name": "held-by-another",
+  "args": [
+   "run",
+   "lint"
+  ],
+  "files": {
+   ".overbridge/decorators/lint.lock/owner.json": "{\"token\":\"t9\",\"at\":@NOW@,\"pid\":@PID@}",
+   "out-lint.json": "{}"
+  },
+  "stdout": "",
+  "stderr": "overbridge decorators: 'lint' is running already\n",
+  "code": 1,
+  "after": {
+   ".overbridge/decorators/lint.lock/": null,
+   ".overbridge/decorators/lint.lock/owner.json": "{\"token\":\"t9\",\"at\":0,\"pid\":619480}"
+  }
+ },
+ {
+  "name": "held-without-a-pid",
+  "args": [
+   "run",
+   "lint"
+  ],
+  "files": {
+   ".overbridge/decorators/lint.lock/owner.json": "{\"token\":\"t9\",\"at\":@NOW@}",
+   "out-lint.json": "{}"
+  },
+  "stdout": "",
+  "stderr": "overbridge decorators: 'lint' is running already\n",
+  "code": 1,
+  "after": {
+   ".overbridge/decorators/lint.lock/": null,
+   ".overbridge/decorators/lint.lock/owner.json": "{\"token\":\"t9\",\"at\":0}"
+  }
+ },
+ {
+  "name": "dead-owner-is-taken-over",
+  "args": [
+   "run",
+   "lint"
+  ],
+  "files": {
+   ".overbridge/decorators/lint.lock/owner.json": "{\"token\":\"t9\",\"at\":@NOW@,\"pid\":4194303}",
+   "out-lint.json": "{\"w1\":{\"sort\":1}}"
+  },
+  "stdout": "",
+  "stderr": "",
+  "code": 0,
+  "after": {
+   ".overbridge/decorators/lint.json": "{\"key\":\"k1\",\"at\":0,\"rows\":{\"w1\":{\"sort\":1}}}\n",
+   ".overbridge/decorators/lint.started.json": "{\"key\":\"k1\",\"at\":0}\n",
+   "env-lint.txt": "workspaces lint unset\n",
+   "seen-lint-workspaces.json": "{\"workspaces\":[{\"name\":\"w1\",\"title\":\"ENG-1: one\",\"repos\":[{\"repo\":\"app\",\"branch\":\"main\",\"pr\":12}],\"item\":\"ENG-1\",\"agent\":\"busy\",\"lane\":\"working\"},{\"name\":\"w2\",\"title\":\"two\",\"repos\":[{\"repo\":\"lib\"}]}]}"
+  }
+ },
+ {
+  "name": "old-lock-is-taken-over",
+  "args": [
+   "run",
+   "lint"
+  ],
+  "files": {
+   ".overbridge/decorators/lint.lock/owner.json": "{\"token\":\"t9\",\"at\":1000}",
+   "out-lint.json": "{\"w1\":{\"sort\":1}}"
+  },
+  "stdout": "",
+  "stderr": "",
+  "code": 0,
+  "after": {
+   ".overbridge/decorators/lint.json": "{\"key\":\"k1\",\"at\":0,\"rows\":{\"w1\":{\"sort\":1}}}\n",
+   ".overbridge/decorators/lint.started.json": "{\"key\":\"k1\",\"at\":0}\n",
+   "env-lint.txt": "workspaces lint unset\n",
+   "seen-lint-workspaces.json": "{\"workspaces\":[{\"name\":\"w1\",\"title\":\"ENG-1: one\",\"repos\":[{\"repo\":\"app\",\"branch\":\"main\",\"pr\":12}],\"item\":\"ENG-1\",\"agent\":\"busy\",\"lane\":\"working\"},{\"name\":\"w2\",\"title\":\"two\",\"repos\":[{\"repo\":\"lib\"}]}]}"
+  }
+ },
+ {
+  "name": "foreign-token-keeps-the-lock",
+  "args": [
+   "run",
+   "lint",
+   "--token",
+   "t1"
+  ],
+  "files": {
+   ".overbridge/decorators/lint.lock/owner.json": "{\"token\":\"t2\",\"at\":@NOW@}",
+   "out-lint.json": "{\"w1\":{\"sort\":1}}"
+  },
+  "stdout": "",
+  "stderr": "",
+  "code": 0,
+  "after": {
+   ".overbridge/decorators/lint.json": "{\"key\":\"k1\",\"at\":0,\"rows\":{\"w1\":{\"sort\":1}}}\n",
+   ".overbridge/decorators/lint.lock/": null,
+   ".overbridge/decorators/lint.lock/owner.json": "{\"token\":\"t2\",\"at\":0}",
+   "env-lint.txt": "workspaces lint unset\n",
+   "seen-lint-workspaces.json": "{\"workspaces\":[{\"name\":\"w1\",\"title\":\"ENG-1: one\",\"repos\":[{\"repo\":\"app\",\"branch\":\"main\",\"pr\":12}],\"item\":\"ENG-1\",\"agent\":\"busy\",\"lane\":\"working\"},{\"name\":\"w2\",\"title\":\"two\",\"repos\":[{\"repo\":\"lib\"}]}]}"
+  }
+ },
+ {
+  "name": "failed-keeps-last-rows",
+  "args": [
+   "run",
+   "lint",
+   "--token",
+   "t1"
+  ],
+  "files": {
+   ".overbridge/decorators/lint.json": "{\"key\":\"old\",\"at\":5,\"rows\":{\"w1\":{\"badges\":[{\"text\":\"keep\",\"color\":\"red\"}],\"sort\":3},\"bad\":{\"x\":1}},\"error\":\"older\"}",
+   "out-lint.json": "{\"w1\":{\"sort\":1}}",
+   "err-lint.txt": "\n  boom é here\nsecond\n",
+   "code-lint.txt": "3"
+  },
+  "stdout": "",
+  "stderr": "",
+  "code": 1,
+  "after": {
+   ".overbridge/decorators/lint.json": "{\"key\":\"k1\",\"at\":0,\"rows\":{\"w1\":{\"badges\":[{\"text\":\"keep\",\"color\":\"red\"}],\"sort\":3}},\"error\":\"exited 3: boom é here\"}\n",
+   "env-lint.txt": "workspaces lint unset\n",
+   "seen-lint-workspaces.json": "{\"workspaces\":[{\"name\":\"w1\",\"title\":\"ENG-1: one\",\"repos\":[{\"repo\":\"app\",\"branch\":\"main\",\"pr\":12}],\"item\":\"ENG-1\",\"agent\":\"busy\",\"lane\":\"working\"},{\"name\":\"w2\",\"title\":\"two\",\"repos\":[{\"repo\":\"lib\"}]}]}"
+  }
+ },
+ {
+  "name": "failed-with-no-stderr",
+  "args": [
+   "run",
+   "lint",
+   "--token",
+   "t1"
+  ],
+  "files": {
+   "out-lint.json": "{\"w1\":{\"sort\":1}}",
+   "code-lint.txt": "9"
+  },
+  "stdout": "",
+  "stderr": "",
+  "code": 1,
+  "after": {
+   ".overbridge/decorators/lint.json": "{\"key\":\"k1\",\"at\":0,\"rows\":{},\"error\":\"exited 9\"}\n",
+   "env-lint.txt": "workspaces lint unset\n",
+   "seen-lint-workspaces.json": "{\"workspaces\":[{\"name\":\"w1\",\"title\":\"ENG-1: one\",\"repos\":[{\"repo\":\"app\",\"branch\":\"main\",\"pr\":12}],\"item\":\"ENG-1\",\"agent\":\"busy\",\"lane\":\"working\"},{\"name\":\"w2\",\"title\":\"two\",\"repos\":[{\"repo\":\"lib\"}]}]}"
+  }
+ },
+ {
+  "name": "not-json",
+  "args": [
+   "run",
+   "lint",
+   "--token",
+   "t1"
+  ],
+  "files": {
+   "out-lint.json": "nope"
+  },
+  "stdout": "",
+  "stderr": "",
+  "code": 1,
+  "after": {
+   ".overbridge/decorators/lint.json": "{\"key\":\"k1\",\"at\":0,\"rows\":{},\"error\":\"printed something that is not JSON\"}\n",
+   "env-lint.txt": "workspaces lint unset\n",
+   "seen-lint-workspaces.json": "{\"workspaces\":[{\"name\":\"w1\",\"title\":\"ENG-1: one\",\"repos\":[{\"repo\":\"app\",\"branch\":\"main\",\"pr\":12}],\"item\":\"ENG-1\",\"agent\":\"busy\",\"lane\":\"working\"},{\"name\":\"w2\",\"title\":\"two\",\"repos\":[{\"repo\":\"lib\"}]}]}"
+  }
+ },
+ {
+  "name": "not-an-object",
+  "args": [
+   "run",
+   "lint",
+   "--token",
+   "t1"
+  ],
+  "files": {
+   "out-lint.json": "[1]"
+  },
+  "stdout": "",
+  "stderr": "",
+  "code": 1,
+  "after": {
+   ".overbridge/decorators/lint.json": "{\"key\":\"k1\",\"at\":0,\"rows\":{},\"error\":\"expected a JSON object of row key to { badges, sort, group, fields }\"}\n",
+   "env-lint.txt": "workspaces lint unset\n",
+   "seen-lint-workspaces.json": "{\"workspaces\":[{\"name\":\"w1\",\"title\":\"ENG-1: one\",\"repos\":[{\"repo\":\"app\",\"branch\":\"main\",\"pr\":12}],\"item\":\"ENG-1\",\"agent\":\"busy\",\"lane\":\"working\"},{\"name\":\"w2\",\"title\":\"two\",\"repos\":[{\"repo\":\"lib\"}]}]}"
+  }
+ },
+ {
+  "name": "empty-output",
+  "args": [
+   "run",
+   "lint",
+   "--token",
+   "t1"
+  ],
+  "files": {
+   "out-lint.json": "  \n"
+  },
+  "stdout": "",
+  "stderr": "",
+  "code": 0,
+  "after": {
+   ".overbridge/decorators/lint.json": "{\"key\":\"k1\",\"at\":0,\"rows\":{}}\n",
+   "env-lint.txt": "workspaces lint unset\n",
+   "seen-lint-workspaces.json": "{\"workspaces\":[{\"name\":\"w1\",\"title\":\"ENG-1: one\",\"repos\":[{\"repo\":\"app\",\"branch\":\"main\",\"pr\":12}],\"item\":\"ENG-1\",\"agent\":\"busy\",\"lane\":\"working\"},{\"name\":\"w2\",\"title\":\"two\",\"repos\":[{\"repo\":\"lib\"}]}]}"
+  }
+ },
+ {
+  "name": "list-tickets",
+  "args": [
+   "run",
+   "board",
+   "--list",
+   "tickets",
+   "--token",
+   "t1"
+  ],
+  "files": {
+   "out-board.json": "{\"ENG-2\":{\"badges\":[{\"text\":\"hi\"}],\"fields\":{\"n\":1}},\"10\":{\"sort\":1}}"
+  },
+  "stdout": "",
+  "stderr": "",
+  "code": 0,
+  "after": {
+   ".overbridge/decorators/board@tickets.json": "{\"key\":\"k2\",\"at\":0,\"rows\":{\"10\":{\"sort\":1},\"ENG-2\":{\"badges\":[{\"text\":\"hi\"}],\"fields\":{\"n\":\"1\"}}}}\n",
+   "env-board.txt": "tickets board unset\n",
+   "seen-board-tickets.json": "{\"tickets\":{\"9\":{\"title\":\"nine\"},\"10\":{\"title\":\"ten\"},\"ENG-2\":{\"title\":\"t\",\"n\":3}}}"
+  }
+ },
+ {
+  "name": "list-prs-has-no-input",
+  "args": [
+   "run",
+   "board",
+   "--list",
+   "prs"
+  ],
+  "files": {
+   "out-board.json": "{}"
+  },
+  "stdout": "",
+  "stderr": "overbridge decorators: no input for 'board@prs' yet; the pane showing the prs writes it when the decorator is due\n",
+  "code": 1,
+  "after": {}
+ },
+ {
+  "name": "list-not-named",
+  "args": [
+   "run",
+   "lint",
+   "--list",
+   "tickets"
+  ],
+  "files": {},
+  "stdout": "",
+  "stderr": "overbridge decorators: 'lint' does not decorate the tickets list\n",
+  "code": 1,
+  "after": {}
+ },
+ {
+  "name": "unknown-decorator",
+  "args": [
+   "run",
+   "nope"
+  ],
+  "files": {},
+  "stdout": "",
+  "stderr": "overbridge decorators: no decorator 'nope' in <ROOT>/config.yml\n",
+  "code": 1,
+  "after": {}
+ },
+ {
+  "name": "no-input-yet",
+  "args": [
+   "run",
+   "lint"
+  ],
+  "files": {},
+  "drop": [
+   ".overbridge/decorators/lint.input.json"
+  ],
+  "stdout": "",
+  "stderr": "overbridge decorators: no input for 'lint' yet; the pane showing the workspaces writes it when the decorator is due\n",
+  "code": 1,
+  "after": {}
+ },
+ {
+  "name": "bad-id",
+  "args": [
+   "run",
+   "-x"
+  ],
+  "files": {},
+  "stdout": "",
+  "stderr": "overbridge decorators: not a decorator id: -x\n",
+  "code": 2,
+  "after": {}
+ },
+ {
+  "name": "usage-no-id",
+  "args": [
+   "run"
+  ],
+  "files": {},
+  "stdout": "",
+  "stderr": "usage: overbridge decorators ls | refresh [id] | run <id> [--list workspaces|tickets|prs] [--token <t>]\n",
+  "code": 2,
+  "after": {}
+ },
+ {
+  "name": "usage-bad-flag",
+  "args": [
+   "run",
+   "lint",
+   "--bogus",
+   "x"
+  ],
+  "files": {},
+  "stdout": "",
+  "stderr": "usage: overbridge decorators ls | refresh [id] | run <id> [--list workspaces|tickets|prs] [--token <t>]\n",
+  "code": 2,
+  "after": {}
+ },
+ {
+  "name": "usage-bad-list",
+  "args": [
+   "run",
+   "lint",
+   "--list",
+   "nope"
+  ],
+  "files": {},
+  "stdout": "",
+  "stderr": "usage: overbridge decorators ls | refresh [id] | run <id> [--list workspaces|tickets|prs] [--token <t>]\n",
+  "code": 2,
+  "after": {}
+ },
+ {
+  "name": "usage-twice",
+  "args": [
+   "run",
+   "lint",
+   "--token",
+   "a",
+   "--token",
+   "b"
+  ],
+  "files": {},
+  "stdout": "",
+  "stderr": "usage: overbridge decorators ls | refresh [id] | run <id> [--list workspaces|tickets|prs] [--token <t>]\n",
+  "code": 2,
+  "after": {}
+ },
+ {
+  "name": "usage-dangling",
+  "args": [
+   "run",
+   "lint",
+   "--token"
+  ],
+  "files": {},
+  "stdout": "",
+  "stderr": "usage: overbridge decorators ls | refresh [id] | run <id> [--list workspaces|tickets|prs] [--token <t>]\n",
+  "code": 2,
+  "after": {}
+ },
+ {
+  "name": "no-input-releases-the-pane-lock",
+  "args": [
+   "run",
+   "lint",
+   "--token",
+   "t1"
+  ],
+  "files": {
+   ".overbridge/decorators/lint.lock/owner.json": "{\"token\":\"t1\",\"at\":@NOW@}"
+  },
+  "drop": [
+   ".overbridge/decorators/lint.input.json"
+  ],
+  "stdout": "",
+  "stderr": "overbridge decorators: no input for 'lint' yet; the pane showing the workspaces writes it when the decorator is due\n",
+  "code": 1,
+  "after": {}
+ },
+ {
+  "name": "unknown-decorator-releases-the-pane-lock",
+  "args": [
+   "run",
+   "nope",
+   "--token",
+   "t1"
+  ],
+  "files": {
+   ".overbridge/decorators/nope.lock/owner.json": "{\"token\":\"t1\",\"at\":@NOW@}"
+  },
+  "stdout": "",
+  "stderr": "overbridge decorators: no decorator 'nope' in <ROOT>/config.yml\n",
+  "code": 1,
+  "after": {}
+ },
+ {
+  "name": "list-not-named-keeps-another-panes-lock",
+  "args": [
+   "run",
+   "lint",
+   "--list",
+   "tickets",
+   "--token",
+   "t1"
+  ],
+  "files": {
+   ".overbridge/decorators/lint@tickets.lock/owner.json": "{\"token\":\"t2\",\"at\":@NOW@}"
+  },
+  "stdout": "",
+  "stderr": "overbridge decorators: 'lint' does not decorate the tickets list\n",
+  "code": 1,
+  "after": {
+   ".overbridge/decorators/lint@tickets.lock/": null,
+   ".overbridge/decorators/lint@tickets.lock/owner.json": "{\"token\":\"t2\",\"at\":0}"
+  }
+ }
+]
