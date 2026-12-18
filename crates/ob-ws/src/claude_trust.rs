@@ -17,7 +17,9 @@ const PROJECTS_KEY: &str = "projects";
 #[derive(Debug, thiserror::Error)]
 pub enum ClaudeTrustError {
     /// The folder is not strictly below the root, and overbridge only trusts folders it creates.
-    #[error("refusing to change Claude trust for {path}: it is not a workspace folder under {root}")]
+    #[error(
+        "refusing to change Claude trust for {path}: it is not a workspace folder under {root}"
+    )]
     NotOwned { path: String, root: String },
     /// The config file could not be written.
     #[error(transparent)]
