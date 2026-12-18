@@ -1,0 +1,17 @@
+[1mbranch · focused[0m · 2 files [32m+3[0m [31m−2[0m[2m  (t: turn/branch, v: focused/full, c: relaxed)[0m
+[1mfocused diff[0m [36m1 of 2 files, 1 change[0m[2m · hidden: imports 1 · docs 1[0m
+
+[1m── src/a.ts[0m[2m [0m[32m+1[0m [31m−1[0m
+[2m@@ -1,7 +1,8 @@[0m
+ import { x } from "./x";
+[2m ⋯ imports +./y[0m
+ 
+ export function f() {
+[31m-  return x;[0m
+[32m+  return x + y;[0m
+ }
+
+[2mcollapsed[0m
+[2m  README.md  docs +1 −1[0m
+
+

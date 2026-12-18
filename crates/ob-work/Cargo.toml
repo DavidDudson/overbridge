@@ -16,11 +16,13 @@ name = "ob_work"
 ob-apps = { path = "../ob-apps" }
 ob-cli = { path = "../ob-cli" }
 ob-config = { path = "../ob-config" }
+ob-diff = { path = "../ob-diff" }
 ob-fs = { path = "../ob-fs" }
 ob-gh = { path = "../ob-gh" }
 ob-mux = { path = "../ob-mux" }
 ob-proc = { path = "../ob-proc" }
 ob-spawn = { path = "../ob-spawn" }
+ob-turn = { path = "../ob-turn" }
 ob-watch = { path = "../ob-watch" }
 regex.workspace = true
 regress.workspace = true
