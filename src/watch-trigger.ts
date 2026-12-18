@@ -34,7 +34,7 @@ export function claimWatch(now: number = Date.now(), intervalMs: number = WATCH_
  * Run `overbridge watch tick` detached. A sidebar starts it rather than the server, since a trigger opens tabs and
  * types into panes, which needs the multiplexer session the sidebar runs in.
  */
-export function startWatch(): void {
+function startWatch(): void {
   const proc = Bun.spawn({ cmd: [...selfCommand(), "watch", "tick"], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
   void bounded(proc, timeoutMs("job"));
   proc.unref();

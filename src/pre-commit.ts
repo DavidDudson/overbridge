@@ -7,7 +7,7 @@
 export const SKIPPED_HOOK = "pre-commit";
 
 /** The placeholder in `pre-commit.run` for the ref the branch is compared with: the stack base, else `origin/<default>`. */
-export const BASE_TOKEN = "{base}";
+const BASE_TOKEN = "{base}";
 
 /** What runs a lint-staged hook's tools over every file the branch changed. */
 export const LINT_STAGED_RUN = `lint-staged --diff=${BASE_TOKEN}...HEAD`;
@@ -18,7 +18,7 @@ export const preCommitRunWith = (python: string | undefined): string => `${pytho
 export const PRE_COMMIT_RUN = preCommitRunWith(undefined);
 
 /** The first lint-staged with `--diff` (from its changelog; unverified against the release itself). */
-export const MIN_LINT_STAGED: readonly number[] = [12, 5, 0];
+const MIN_LINT_STAGED: readonly number[] = [12, 5, 0];
 
 /** What the worktree holds beside the hook script. */
 export interface HookFacts {

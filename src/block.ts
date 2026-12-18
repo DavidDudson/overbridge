@@ -35,7 +35,7 @@ export interface BlockDecision {
 }
 
 /** Each handled workspace's verdict. */
-export type BlockResults = Record<string, BlockVerdict>;
+type BlockResults = Record<string, BlockVerdict>;
 
 /** Decide one blocked workspace. A blocker removed by the merged-PR sweep merged; any other removal is not a merge. */
 export function blockVerdict(blocked: Pick<WorkspaceBlocked, "on">, facts: BlockFacts): BlockDecision {
@@ -124,7 +124,7 @@ export interface ResolveDeps {
   gone: (ws: string, why: string) => void;
 }
 
-export const defaultResolveDeps = (): ResolveDeps => ({
+const defaultResolveDeps = (): ResolveDeps => ({
   state: readState,
   merged: (ws) => Boolean(claimedCache(ws).merged),
   thaw: (ws, prompt) => thaw(ws, { prompt }),

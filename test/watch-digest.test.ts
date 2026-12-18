@@ -63,8 +63,10 @@ describe("digestOf", () => {
 
   test("a comment's control characters cannot break the one-line task", () => {
     const evil = thread("T1", { comments: [{ id: "c", author: "copilot", bot: true, body: "a\x07b\rc", createdAt: "", updatedAt: "" }] });
-    // eslint-disable-next-line no-control-regex
-    expect(digestOf(src(bundle({ threads: [evil] })), FEEDBACK)).not.toMatch(/[\x00-\x1f]/);
+    const digest = digestOf(src(bundle({ threads: [evil] })), FEEDBACK);
+
+    expect(digest).toContain("a");
+    expect([...(digest ?? "")].some((c) => c.charCodeAt(0) <= 0x1f)).toBe(false);
   });
 
   test("failing checks are named and carry no log text, which is the contributor's own output", () => {

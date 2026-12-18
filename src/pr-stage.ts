@@ -36,7 +36,7 @@ export const Stage = {
 
 export type Stage = (typeof Stage)[keyof typeof Stage];
 
-export const STAGES: readonly Stage[] = Object.values(Stage);
+const STAGES: readonly Stage[] = Object.values(Stage);
 
 export interface StageLook {
   icon: string;
@@ -150,8 +150,10 @@ export function actionsOf(p: StageInput): PrAction[] {
   return out;
 }
 
+const changesText = (p: StageInput) => (p.decision === "CHANGES_REQUESTED" ? "address review" : `reply to ${p.humanThreads} thread${p.humanThreads === 1 ? "" : "s"}`);
+
 /** The recommended next step: its words for the Next column, and whether taking it is mine rather than waiting on CI or a reviewer. */
-export function nextStep(p: StageInput): { text: string; mine: boolean } {
+function nextStep(p: StageInput): { text: string; mine: boolean } {
   const step = (text: string, mine: boolean) => ({ text: p.autoMerge && !p.queued && !p.merged ? `${text}+auto` : text, mine });
   const stage = stageOf(p);
 
@@ -165,7 +167,7 @@ export function nextStep(p: StageInput): { text: string; mine: boolean } {
     case Stage.Failing:
       return step("rerun or fix CI", true);
     case Stage.Changes:
-      return step(p.decision === "CHANGES_REQUESTED" ? "address review" : `reply to ${p.humanThreads} thread${p.humanThreads === 1 ? "" : "s"}`, true);
+      return step(changesText(p), true);
     case Stage.Behind:
       return step("update branch", true);
     case Stage.Draft:

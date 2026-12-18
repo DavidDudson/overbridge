@@ -14,7 +14,7 @@ import type { ErrorRow } from "./engine-error-stats";
 import { markErrorsSeen } from "./error-hint";
 import { ERROR_COLUMNS, ERROR_DEFAULT, ERROR_PRESETS, listErrors, renderErrors } from "./perf-errors";
 import { stageLabel, type StageTally } from "./stage-stats";
-import { activeMs, type CommandRow, checkTotals, duration, emptySummary, pct, rankedRepos, formatTokens, topGroups, WINDOWS, type WorkspaceSummary } from "./history-report";
+import { activeMs, type CommandRow, checkTotals, duration, emptySummary, pct, rankedRepos, formatTokens, topGroups, WINDOWS, type WindowView, type WorkspaceSummary } from "./history-report";
 import { emptyPressure } from "./check-pressure";
 import { cacheHitRate } from "./usage";
 import { costLabel } from "./prices";
@@ -26,7 +26,7 @@ import { FINDING_COLUMNS, FINDING_DEFAULT, FINDING_PRESETS, FINDINGS_MODES, type
 import type { StatsRow } from "./findings";
 import { filterChoices, filterOf, nextFilter, stateOf, renderMobReview, REVIEW_DEFAULTS, REVIEW_PRESETS, REVIEWER_COLUMNS, reviewerList, RUN_COLUMNS, runList } from "./perf-review";
 import type { ReviewerMetrics, WsReview } from "./review-metrics";
-import { COMMAND_COLUMNS, COMMAND_DEFAULT, COMMAND_PRESETS, COMMAND_SOURCES, type CommandSource, DENIAL_COLUMNS, DENIAL_DEFAULT, DENIAL_PRESETS, dashboardMaxOffset, dashboardView, listCommands, listDenials, nextOf, nextView, renderCommands, renderDashboard, renderDenials, SESSIONS_CHROME, type View, VIEW_CHROME } from "./perf-views";
+import { COMMAND_COLUMNS, COMMAND_DEFAULT, COMMAND_PRESETS, COMMAND_SOURCES, type CommandSource, DENIAL_COLUMNS, DENIAL_DEFAULT, DENIAL_PRESETS, dashboardMaxOffset, type DashboardView, dashboardView, listCommands, listDenials, nextOf, nextView, renderCommands, renderDashboard, renderDenials, SESSIONS_CHROME, type View, VIEW_CHROME } from "./perf-views";
 import { readView, shouldPoll } from "./mux-view";
 import { listUsage, renderMachine, renderUsage, USAGE_COLUMNS, USAGE_DEFAULT, USAGE_PRESETS } from "./perf-usage";
 import type { UsageRow } from "./usage-stats";
@@ -126,75 +126,145 @@ export function stagesSummaryLine(stages: readonly StageTally[]): string {
   return parts.length ? `stages  ${parts.join(" · ")}` : "";
 }
 
+/** Where a table sits on screen: its scroll offset, size and the window it shows. */
+interface TableView {
+  offset: number;
+  height: number;
+  width: number;
+  windowLabel: string;
+}
+
+/** What `pageRows` needs besides the lines: the cursor, the scroll, the room, and what an empty list says. */
+interface PageSpec {
+  selected: number;
+  offset: number;
+  body: number;
+  inner: number;
+  total: number;
+  empty: string;
+}
+
+/** A header cell maker: pads a label to its column and marks it when it is the sort column. */
+const markedCell =
+  (sort: SortState | undefined) =>
+  (label: string, width: number, id: string, left = false) =>
+    markCell(left ? label.padEnd(width) : label.padStart(width), label, sort, id);
+
+/** One page of table rows: the cursor row inverted, then blank fill (the first fill row says `empty` when the list is). */
+function pageRows(lines: readonly string[], page: PageSpec): string[] {
+  const rows = lines.map((line, i) => {
+    const text = fit(line, page.inner);
+
+    return boxRow(page.offset + i === page.selected ? inverse(text) : text);
+  });
+
+  for (let i = lines.length; i < page.body; i++) rows.push(boxRow(page.total === 0 && i === 0 ? dim(fit(page.empty, page.inner)) : fit("", page.inner)));
+
+  return rows;
+}
+
+/** The message row, or the key legend when there is no message. */
+function footerRow(message: string, otherView: string, inner: number): string {
+  return boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfSessions, { [Action.Refresh]: "reload" })}   w window   ${otherView}`, inner)));
+}
+
+/** A row of detail text, fitted to the box. */
+const detailRow = (line: string, inner: number) => boxRow(fit(line, inner));
+
+const workspaceLine = ({ ws, summary: s }: WorkspaceSummary): string => {
+  const active = activeMs(s);
+  const checks = checkTotals(s);
+
+  return `${ws.slice(0, 22).padEnd(22)} ${String(s.turns).padStart(5)} ${duration(s.turnMs).padStart(8)}  ${split(s.modelMs, active)} ${split(s.toolMs, active)} ${split(s.blockedMs, active)} ${split(s.idleMs, active)}  ${String(checks.count).padStart(6)} ${duration(checks.ms).padStart(10)}`;
+};
+
+/** The selected workspace's slowest tools. */
+function toolsLine(s: Summary | undefined): string {
+  const tools = s ? Object.entries(s.tools).sort(([, a], [, b]) => b.ms - a.ms).slice(0, 4) : [];
+
+  return tools.length ? `tools   ${tools.map(([t, v]) => `${t} ${v.count}× ${duration(v.ms)}`).join("   ")}` : "";
+}
+
+/** The selected workspace's check groups with their share of its check time. */
+function checkGroupsLine(s: Summary | undefined): string {
+  const byGroup = s ? topGroups(s.groups) : [];
+  const checkMs = s ? checkTotals(s).ms : 0;
+
+  return byGroup.length ? `checks  ${byGroup.map(([c, v]) => `${c} ${v.count}× ${duration(v.ms)} ${pct(v.ms, checkMs)}${v.failed ? colorize(` (${v.failed} failed)`, "red") : ""}`).join("   ")}` : "";
+}
+
+/** The six detail rows under the workspace table, for the selected workspace. */
+function workspaceDetails(entry: WorkspaceSummary | undefined, inner: number): string[] {
+  const chosen = entry?.summary;
+  const lines = [toolsLine(chosen), checkGroupsLine(chosen), chosen ? waitsLine(chosen) : "", chosen?.tokens.calls ? tokensLine(chosen) : "", chosen ? extraLine(chosen) : "", stagesSummaryLine(entry?.stages ?? [])];
+
+  return lines.map((line) => detailRow(line, inner));
+}
+
 /**
  * The tab as screen rows: a table with one row per workspace (Claude time split into model, tools, time blocked on the user
  * and idle; check runs), the selected workspace's slowest tools and checks, and a legend. Pure.
  */
-
-export function renderPerf(list: readonly WorkspaceSummary[], selected: number, offset: number, height: number, width: number, windowLabel: string, message = "", sort?: SortState): string[] {
-  const inner = width - 4;
-  const body = Math.max(1, height - SESSIONS_CHROME);
-  const m = (label: string, width: number, id: string, left = false) => markCell(left ? label.padEnd(width) : label.padStart(width), label, sort, id);
+export function renderPerf(list: readonly WorkspaceSummary[], selected: number, view: TableView, message = "", sort?: SortState): string[] {
+  const inner = view.width - 4;
+  const body = Math.max(1, view.height - SESSIONS_CHROME);
+  const m = markedCell(sort);
   const header = `${m("workspace", 22, "workspace", true)} ${m("turns", 5, "turns")} ${m("in turns", 8, "in turns")}  ${m("model", 6, "model")} ${m("tools", 6, "tools")} ${m("block", 6, "block")} ${m("idle", 6, "idle")}  ${m("checks", 6, "checks")} ${m("check time", 10, "check time")}`;
-  const rows: string[] = [boxTop(`Stats · ${windowLabel}${sort ? ` · ${sortTitle(sort, WORKSPACE_COLUMNS)}` : ""}`, width), boxRow(dim(fit(header, inner)))];
-  const visible = list.slice(offset, offset + body);
+  const page = { selected, offset: view.offset, body, inner, total: list.length, empty: "no history yet: it fills as Claude and checks run" };
 
-  for (const [i, { ws, summary: s }] of visible.entries()) {
-    const active = activeMs(s);
-    const checks = checkTotals(s);
-    const line = `${ws.slice(0, 22).padEnd(22)} ${String(s.turns).padStart(5)} ${duration(s.turnMs).padStart(8)}  ${split(s.modelMs, active)} ${split(s.toolMs, active)} ${split(s.blockedMs, active)} ${split(s.idleMs, active)}  ${String(checks.count).padStart(6)} ${duration(checks.ms).padStart(10)}`;
-    const text = fit(line, inner);
-    rows.push(boxRow(offset + i === selected ? inverse(text) : text));
-  }
+  return [
+    boxTop(`Stats · ${view.windowLabel}${sort ? ` · ${sortTitle(sort, WORKSPACE_COLUMNS)}` : ""}`, view.width),
+    boxRow(dim(fit(header, inner))),
+    ...pageRows(list.slice(view.offset, view.offset + body).map(workspaceLine), page),
+    ...workspaceDetails(list[selected], inner),
+    footerRow(message, "b by repo", inner),
+    boxBottom(view.width, `${list.length} workspace${list.length === 1 ? "" : "s"}`),
+  ];
+}
 
-  for (let i = visible.length; i < body; i++) rows.push(boxRow(list.length === 0 && i === 0 ? dim(fit("no history yet: it fills as Claude and checks run", inner)) : fit("", inner)));
-  const chosen = list[selected]?.summary;
-  const tools = chosen ? Object.entries(chosen.tools).sort(([, a], [, b]) => b.ms - a.ms).slice(0, 4) : [];
-  const checkMs = chosen ? checkTotals(chosen).ms : 0;
-  const byGroup = chosen ? topGroups(chosen.groups) : [];
-  rows.push(boxRow(fit(tools.length ? `tools   ${tools.map(([t, v]) => `${t} ${v.count}× ${duration(v.ms)}`).join("   ")}` : "", inner)));
-  rows.push(boxRow(fit(byGroup.length ? `checks  ${byGroup.map(([c, v]) => `${c} ${v.count}× ${duration(v.ms)} ${pct(v.ms, checkMs)}${v.failed ? colorize(` (${v.failed} failed)`, "red") : ""}`).join("   ")}` : "", inner)));
-  rows.push(boxRow(fit(chosen ? waitsLine(chosen) : "", inner)));
-  rows.push(boxRow(fit(chosen?.tokens.calls ? tokensLine(chosen) : "", inner)));
-  rows.push(boxRow(fit(chosen ? extraLine(chosen) : "", inner)));
-  rows.push(boxRow(fit(stagesSummaryLine(list[selected]?.stages ?? []), inner)));
-  rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfSessions, { [Action.Refresh]: "reload" })}   w window   b by repo`, inner))));
-  rows.push(boxBottom(width, `${list.length} workspace${list.length === 1 ? "" : "s"}`));
+const repoLine = (r: RepoSummary): string => {
+  const [name, g] = topGroups(r.groups)[0] ?? ["", undefined];
 
-  return rows;
+  return `${r.repo.slice(0, 22).padEnd(22)} ${String(r.count).padStart(5)} ${duration(r.ms).padStart(9)} ${duration(r.queuedMs).padStart(9)} ${String(r.failed).padStart(6)}  ${name} ${g ? pct(g.ms, r.ms) : ""}`;
+};
+
+/** The three detail rows under the repo table, for the selected repo. */
+function repoDetails(chosen: RepoSummary | undefined, inner: number): string[] {
+  const groups = chosen ? topGroups(chosen.groups) : [];
+  const total = chosen?.ms ?? 0;
+
+  const lines = groups.length
+    ? [
+        `groups  ${groups.slice(0, 5).map(([n, g]) => `${n} ${g.count}× ${duration(g.ms)} ${pct(g.ms, total)}${g.failed ? colorize(` (${g.failed} failed)`, "red") : ""}`).join("   ")}`,
+        `command ${groups.slice(0, 3).map(([n, g]) => `${n}: ${g.fulls[0] ?? n}`).join("   ")}`,
+        `queued  ${groups.slice(0, 5).map(([n, g]) => `${n} ${duration(g.queuedMs)}`).join("   ")}`,
+      ]
+    : ["", "", ""];
+
+  return lines.map((line) => detailRow(line, inner));
 }
 
 /**
  * The repo view as screen rows: one row per repo with its check runs (count, run time, queue wait, failures), and for
  * the selected repo each group's exact share of its check time, then the full command of each of its slowest groups. Pure.
  */
-export function renderRepos(list: readonly RepoSummary[], selected: number, offset: number, height: number, width: number, windowLabel: string, message = "", sort?: SortState): string[] {
-  const inner = width - 4;
-  const body = Math.max(1, height - VIEW_CHROME);
-  const m = (label: string, width: number, id: string, left = false) => markCell(left ? label.padEnd(width) : label.padStart(width), label, sort, id);
+export function renderRepos(list: readonly RepoSummary[], selected: number, view: TableView, message = "", sort?: SortState): string[] {
+  const inner = view.width - 4;
+  const body = Math.max(1, view.height - VIEW_CHROME);
+  const m = markedCell(sort);
   const header = `${m("repo", 22, "repo", true)} ${m("runs", 5, "runs")} ${m("run time", 9, "run time")} ${m("queued", 9, "queued")} ${m("failed", 6, "failed")}  slowest group`;
-  const rows: string[] = [boxTop(`Stats by repo · ${windowLabel}${sort ? ` · ${sortTitle(sort, REPO_COLUMNS)}` : ""}`, width), boxRow(dim(fit(header, inner)))];
-  const visible = list.slice(offset, offset + body);
+  const page = { selected, offset: view.offset, body, inner, total: list.length, empty: "no check runs yet: they fill as `overbridge check` runs" };
 
-  for (const [i, r] of visible.entries()) {
-    const [name, g] = topGroups(r.groups)[0] ?? ["", undefined];
-    const line = `${r.repo.slice(0, 22).padEnd(22)} ${String(r.count).padStart(5)} ${duration(r.ms).padStart(9)} ${duration(r.queuedMs).padStart(9)} ${String(r.failed).padStart(6)}  ${name} ${g ? pct(g.ms, r.ms) : ""}`;
-    const text = fit(line, inner);
-    rows.push(boxRow(offset + i === selected ? inverse(text) : text));
-  }
-
-  for (let i = visible.length; i < body; i++) rows.push(boxRow(list.length === 0 && i === 0 ? dim(fit("no check runs yet: they fill as `overbridge check` runs", inner)) : fit("", inner)));
-  const chosen = list[selected];
-  const groups = chosen ? topGroups(chosen.groups) : [];
-  const total = chosen?.ms ?? 0;
-  rows.push(boxRow(fit(groups.length ? `groups  ${groups.slice(0, 5).map(([n, g]) => `${n} ${g.count}× ${duration(g.ms)} ${pct(g.ms, total)}${g.failed ? colorize(` (${g.failed} failed)`, "red") : ""}`).join("   ")}` : "", inner)));
-  rows.push(boxRow(fit(groups.length ? `command ${groups.slice(0, 3).map(([n, g]) => `${n}: ${g.fulls[0] ?? n}`).join("   ")}` : "", inner)));
-  rows.push(boxRow(fit(groups.length ? `queued  ${groups.slice(0, 5).map(([n, g]) => `${n} ${duration(g.queuedMs)}`).join("   ")}` : "", inner)));
-  rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfSessions, { [Action.Refresh]: "reload" })}   w window   b by workspace`, inner))));
-  rows.push(boxBottom(width, `${list.length} repo${list.length === 1 ? "" : "s"}`));
-
-  return rows;
+  return [
+    boxTop(`Stats by repo · ${view.windowLabel}${sort ? ` · ${sortTitle(sort, REPO_COLUMNS)}` : ""}`, view.width),
+    boxRow(dim(fit(header, inner))),
+    ...pageRows(list.slice(view.offset, view.offset + body).map(repoLine), page),
+    ...repoDetails(list[selected], inner),
+    footerRow(message, "b by workspace", inner),
+    boxBottom(view.width, `${list.length} repo${list.length === 1 ? "" : "s"}`),
+  ];
 }
+
 
 /** The rows on screen, tagged with what they are, so the renderer needs no cast. */
 export type PerfList =
@@ -298,23 +368,85 @@ function rowKeys(list: PerfList): string[] {
 /** The check queue's mode for a perf view, or undefined for a view of the history. */
 export const checksModeOf = (view: View): ChecksMode | undefined => CHECKS_MODES[view];
 
-/** `overbridge perf`: the @perf tab's pane (shown as Stats). */
-export async function perfPane() {
-  guardPane("perf");
+/** The perf views that are not a list of history rows: the dashboard, the machine view and the check queue's views. */
+const FIXED_KINDS: ReadonlySet<PerfList["kind"]> = new Set(["dashboard", "machine", "checks"]);
 
-  let windowAt = 1;
+/** The chrome rows a list view spends on its header and footer; the rest is body. */
+const CHROME: Partial<Record<PerfList["kind"], number>> = { workspace: SESSIONS_CHROME, human: HUMAN_CHROME, hooks: HOOKS_CHROME };
+
+type KeysetOf = Parameters<typeof resolve>[0];
+
+/** The key set each view answers to; the others take the sessions' keys. */
+const KEYSETS: Partial<Record<View, KeysetOf>> = {
+  dashboard: Keyset.perfDashboard,
+  commands: Keyset.perfCommands,
+  denials: Keyset.perfDenials,
+  human: Keyset.perfHuman,
+  errors: Keyset.perfErrors,
+  hooks: Keyset.perfHooks,
+  timeouts: Keyset.perfTimeouts,
+  findings: Keyset.perfFindings,
+  usage: Keyset.perfUsage,
+  machine: Keyset.perfMachine,
+  "mob review": Keyset.perfReviews,
+  procs: Keyset.perfProcs,
+};
+
+type WindowDef = (typeof WINDOWS)[number];
+
+type DashTables = DashboardView["tables"];
+
+type MoveAction = typeof Action.Down | typeof Action.Up | typeof Action.Top | typeof Action.Bottom;
+
+const isMove = (action: Action | undefined): action is MoveAction => action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom;
+
+const isSortAction = (action: Action | undefined): action is typeof Action.Sort | typeof Action.SortNext | typeof Action.SortPrev | typeof Action.SortDir => action === Action.Sort || action === Action.SortNext || action === Action.SortPrev || action === Action.SortDir;
+
+/** Epoch-relative start of a window, or 0 for the window with no start. */
+const sinceMs = (w: WindowDef): number => (w.ms === undefined ? 0 : Date.now() - w.ms);
+
+/** What a view that reads its own files keeps of them for one window, so a redraw does not reread them. */
+class WindowCache<T> {
+  private slot: { label: string; at: number; value: T } | undefined;
+
+  constructor(private readonly maxAgeMs: number) {}
+
+  get(w: WindowDef, build: (w: WindowDef) => T): T {
+    if (!this.slot || this.slot.label !== w.label || Date.now() - this.slot.at > this.maxAgeMs) this.slot = { label: w.label, at: Date.now(), value: build(w) };
+
+    return this.slot.value;
+  }
+
+  clear(): void {
+    this.slot = undefined;
+  }
+}
+
+/** The key of the sort in force for a list, or undefined for a list that has none. */
+const sortKeyOf = (list: PerfList): string | undefined => (list.kind === "reviewers" ? "mob:reviewers" : list.kind === "review runs" ? "mob:runs" : FIXED_KINDS.has(list.kind) ? undefined : list.kind);
+
+/** Leave the alternate screen and end the pane. */
+function quit(): never {
+  process.stdout.write(LEAVE_SCREEN);
+  process.stdin.setRawMode?.(false);
+  process.exit(0);
+}
+
+/** The state and behaviour of the @perf tab's pane. */
+class PerfPane {
+  private windowAt = 1;
   /** Until `w` is pressed in a check or call view, each of them keeps its own window (an hour for calls, a day for check runs). */
-  let windowPicked = false;
-  let selected = 0;
-  let offset = 0;
-  let scroll = 0;
-  let grouping: Grouping = "workspace";
-  let view: View = "dashboard";
-  let source: CommandSource = "all";
-  let commandFilter = initialFilter();
+  private windowPicked = false;
+  private selected = 0;
+  private offset = 0;
+  private scroll = 0;
+  private grouping: Grouping = "workspace";
+  private view: View = "dashboard";
+  private source: CommandSource = "all";
+  private commandFilter = initialFilter();
 
-  /** The sort of each list view while the pane lives, by `sortKey`; a view with none shows its default order. */
-  const sorts = new Map<string, SortState | undefined>([
+  /** The sort of each list view while the pane lives, by `sortKeyOf`; a view with none shows its default order. */
+  private readonly sorts = new Map<string, SortState | undefined>([
     ["commands", COMMAND_DEFAULT],
     ["denials", DENIAL_DEFAULT],
     ["human", HUMAN_DEFAULT],
@@ -331,123 +463,184 @@ export async function perfPane() {
   ]);
 
   /** The dashboard's sortable tables: the sort of each by `DashTable.id`, and the one the sort keys act on. */
-  const dashSorts = new Map<string, SortState>(DASH_DEFAULTS);
-  let dashFocus: string | undefined;
-  let reviewMode: "reviewers" | "runs" = "reviewers";
-  let reviewRepo: string | undefined;
-  let reviewWs: string | undefined;
-  let views: PerfViews = loadPerf();
-  let usage: UsageSnapshot | undefined = freshUsage(readUsage());
-  let tree = false;
-  let expanded = new Set<string>();
-  const checks = createChecksController();
+  private readonly dashSorts = new Map<string, SortState>(DASH_DEFAULTS);
+  private dashFocus: string | undefined;
+  private reviewMode: "reviewers" | "runs" = "reviewers";
+  private reviewRepo: string | undefined;
+  private reviewWs: string | undefined;
+  private views: PerfViews = loadPerf();
+  private usage: UsageSnapshot | undefined = freshUsage(readUsage());
+  private tree = false;
+  private expanded = new Set<string>();
+  private readonly checks = createChecksController();
 
-  const window = () => views.windows[WINDOWS[windowAt]!.label] ?? { workspaces: [], repos: [], dashboard: emptySummary(), commands: [], prs: [], cycles: [], pressure: emptyPressure(), stages: [], reclaims: [], denials: [], errors: [], reviews: [], usage: [] };
+  /** The hooks view reads the hook timing files, not perf.json. */
+  private readonly hookCache = new WindowCache<HookView>(HOOKS_MAX_AGE_MS);
 
-  /** The hooks view reads the hook timing files, not perf.json: kept this long so a redraw does not reread them. */
-  let hookCache: { label: string; at: number; view: HookView } | undefined;
+  /** The human view reads the local prompt store, not perf.json. */
+  private readonly humanCache = new WindowCache<HumanInput[]>(HUMAN_MAX_AGE_MS);
+  private humanQuery = "";
+  private searching = false;
+  private readonly timeoutCache = new WindowCache<TimeoutRow[]>(HOOKS_MAX_AGE_MS);
+  private findingsMode: FindingsMode = "source";
+  private readonly findingsCache = new WindowCache<FindingsView>(HOOKS_MAX_AGE_MS);
+  private list: PerfList;
+  private reloadedAtMs = Date.now();
+  private reloading = false;
+  private forceNext = false;
+  private notice = "";
+  private readonly painter = createPanePainter();
+  /** The row set the errors view last marked seen. */
+  private seenFor: unknown;
 
-  const hooks = (): HookView => {
-    const w = WINDOWS[windowAt]!;
+  constructor() {
+    this.list = this.rows();
+  }
 
-    if (!hookCache || hookCache.label !== w.label || Date.now() - hookCache.at > HOOKS_MAX_AGE_MS) hookCache = { label: w.label, at: Date.now(), view: hookView(w.ms === undefined ? 0 : Date.now() - w.ms) };
+  /** Take over the terminal, wire the keys, events and timers, and draw. */
+  start(): void {
+    process.stdout.write(ENTER_SCREEN);
+    process.stdin.setRawMode?.(true);
+    process.stdin.setEncoding("utf8");
+    process.stdin.on("data", (data: string) => this.onData(data));
+    onResize(process.stdout, () => this.draw(), () => this.painter.invalidate());
+    this.watchServer();
+    this.startTimers();
+    this.draw();
+  }
 
-    return hookCache.view;
-  };
+  /** A hidden tab reloads only now and then (shouldPoll); a `perf` event means the server wrote perf.json, so read it at once. */
+  private watchServer(): void {
+    const events = subscribeEvents({
+      onChange: (key) => {
+        if (key === "perf") this.showCached();
+      },
+      onConnection: (up) => {
+        if (up) this.showCached();
+      },
+    });
 
-  /** The human view reads the local prompt store, not perf.json: kept briefly so a redraw does not reread it. */
-  let humanCache: { label: string; at: number; rows: HumanInput[] } | undefined;
-  let humanQuery = "";
-  let searching = false;
+    setInterval(() => {
+      if (shouldPoll(PERF_TAB, readView(), this.reloadedAtMs, Date.now(), events.live())) void this.reload(false);
+    }, PERF_REFRESH_MS);
+  }
 
-  const humanRows = (): HumanInput[] => {
-    const w = WINDOWS[windowAt]!;
+  private startTimers(): void {
+    // the check queue moves by the second, so its views re-read it on their own tick
+    setInterval(() => {
+      if (checksModeOf(this.view) === undefined || readView().focused !== PERF_TAB) return;
+      this.checks.tick();
+      this.draw();
+    }, CHECKS_POLL_MS);
 
-    if (!humanCache || humanCache.label !== w.label || Date.now() - humanCache.at > HUMAN_MAX_AGE_MS) humanCache = { label: w.label, at: Date.now(), rows: readHumanRows(metaDir(), w.ms) };
+    // the process view samples itself while it is on screen and focused, and reads the server's sample otherwise
+    setInterval(() => {
+      if (this.view !== "procs") return;
+      this.usage = readView().focused === PERF_TAB ? (sampleUsage(this.usage) ?? this.usage) : (freshUsage(readUsage()) ?? this.usage);
+      this.keepSelection();
+      this.draw();
+    }, PROCS_REFRESH_MS);
+  }
 
-    return humanCache.rows;
-  };
+  private showCached(): void {
+    const cached = readPerfCache();
 
-  let timeoutCache: { label: string; at: number; rows: TimeoutRow[] } | undefined;
+    if (!cached) return;
+    this.views = cached;
+    this.list = this.rows();
+    this.draw();
+  }
 
-  const timeouts = (): TimeoutRow[] => {
-    const w = WINDOWS[windowAt]!;
+  private windowDef(): WindowDef {
+    return WINDOWS[this.windowAt]!;
+  }
 
-    if (!timeoutCache || timeoutCache.label !== w.label || Date.now() - timeoutCache.at > HOOKS_MAX_AGE_MS) timeoutCache = { label: w.label, at: Date.now(), rows: timeoutView(w.ms === undefined ? 0 : Date.now() - w.ms) };
+  private windowView(): WindowView {
+    return this.views.windows[this.windowDef().label] ?? { workspaces: [], repos: [], dashboard: emptySummary(), commands: [], prs: [], cycles: [], pressure: emptyPressure(), stages: [], reclaims: [], denials: [], errors: [], reviews: [], usage: [] };
+  }
 
-    return timeoutCache.rows;
-  };
+  private hooks(): HookView {
+    return this.hookCache.get(this.windowDef(), (w) => hookView(sinceMs(w)));
+  }
 
-  let findingsMode: FindingsMode = "source";
-  let findingsCache: { label: string; at: number; view: FindingsView } | undefined;
+  private humanRows(): HumanInput[] {
+    return this.humanCache.get(this.windowDef(), (w) => readHumanRows(metaDir(), w.ms));
+  }
 
-  const findings = (): FindingsView => {
-    const w = WINDOWS[windowAt]!;
+  private timeouts(): TimeoutRow[] {
+    return this.timeoutCache.get(this.windowDef(), (w) => timeoutView(sinceMs(w)));
+  }
 
-    if (!findingsCache || findingsCache.label !== w.label || Date.now() - findingsCache.at > HOOKS_MAX_AGE_MS) findingsCache = { label: w.label, at: Date.now(), view: findingsView(w.ms === undefined ? 0 : Date.now() - w.ms) };
+  private findings(): FindingsView {
+    return this.findingsCache.get(this.windowDef(), (w) => findingsView(sinceMs(w)));
+  }
 
-    return findingsCache.view;
-  };
+  private reviewFilter() {
+    return filterOf(this.reviewRepo, this.reviewWs);
+  }
 
-  const reviewFilter = () => filterOf(reviewRepo, reviewWs);
+  private reviewList(): PerfList {
+    const reviews = this.windowView().reviews;
 
-  const rows = (): PerfList => {
-    if (view === "dashboard") return { kind: "dashboard", rows: [] };
+    return this.reviewMode === "runs" ? { kind: "review runs", rows: runList(reviews, this.reviewFilter(), this.sorts.get("mob:runs")) } : { kind: "reviewers", rows: reviewerList(reviews, this.reviewFilter(), this.sorts.get("mob:reviewers")) };
+  }
 
-    if (checksModeOf(view) !== undefined) return { kind: "checks", rows: [] };
+  private sessionRows(): PerfList {
+    const w = this.windowView();
 
-    if (view === "procs") return { kind: "procs", rows: procRows(usage, { tree, expanded, sort: sorts.get("procs") }) };
+    return this.grouping === "repo" ? { kind: this.grouping, rows: sortRows(rankedRepos(w.repos), REPO_COLUMNS, this.sorts.get("repo")) } : { kind: this.grouping, rows: sortRows(ranked(w.workspaces), WORKSPACE_COLUMNS, this.sorts.get("workspace")) };
+  }
 
-    if (view === "usage") return { kind: "usage", rows: listUsage(window().usage ?? [], sorts.get("usage")) };
+  /** What builds the rows of each view; a view with none shows the sessions. */
+  private builders(): Partial<Record<View, () => PerfList>> {
+    const w = () => this.windowView();
+    const sort = (key: string) => this.sorts.get(key);
 
-    if (view === "machine") return { kind: "machine", rows: [] };
+    return {
+      dashboard: () => ({ kind: "dashboard", rows: [] }),
+      machine: () => ({ kind: "machine", rows: [] }),
+      procs: () => ({ kind: "procs", rows: procRows(this.usage, { tree: this.tree, expanded: this.expanded, sort: sort("procs") }) }),
+      usage: () => ({ kind: "usage", rows: listUsage(w().usage ?? [], sort("usage")) }),
+      denials: () => ({ kind: "denials", rows: listDenials(w().denials, sort("denials")) }),
+      human: () => ({ kind: "human", rows: listHuman(this.humanRows(), this.humanQuery, sort("human")) }),
+      hooks: () => ({ kind: "hooks", rows: listHooks(this.hooks().rows, sort("hooks")) }),
+      timeouts: () => ({ kind: "timeouts", rows: listTimeouts(this.timeouts(), sort("timeouts")) }),
+      findings: () => ({ kind: "findings", rows: listFindings(findingRows(this.findings(), this.findingsMode), sort("findings")) }),
+      errors: () => ({ kind: "errors", rows: listErrors(w().errors, sort("errors")) }),
+      "mob review": () => this.reviewList(),
+      commands: () => ({ kind: "commands", rows: filterCommands(listCommands(w().commands, this.source, sort("commands")), criteriaOf(this.commandFilter)) }),
+    };
+  }
 
-    if (view === "denials") return { kind: "denials", rows: listDenials(window().denials, sorts.get("denials")) };
+  private rows(): PerfList {
+    if (checksModeOf(this.view) !== undefined) return { kind: "checks", rows: [] };
 
-    if (view === "human") return { kind: "human", rows: listHuman(humanRows(), humanQuery, sorts.get("human")) };
-
-    if (view === "hooks") return { kind: "hooks", rows: listHooks(hooks().rows, sorts.get("hooks")) };
-
-    if (view === "timeouts") return { kind: "timeouts", rows: listTimeouts(timeouts(), sorts.get("timeouts")) };
-
-    if (view === "findings") return { kind: "findings", rows: listFindings(findingRows(findings(), findingsMode), sorts.get("findings")) };
-
-    if (view === "errors") return { kind: "errors", rows: listErrors(window().errors, sorts.get("errors")) };
-
-    if (view === "mob review") return reviewMode === "runs" ? { kind: "review runs", rows: runList(window().reviews, reviewFilter(), sorts.get("mob:runs")) } : { kind: "reviewers", rows: reviewerList(window().reviews, reviewFilter(), sorts.get("mob:reviewers")) };
-
-    if (view === "commands") return { kind: "commands", rows: filterCommands(listCommands(window().commands, source, sorts.get("commands")), criteriaOf(commandFilter)) };
-
-    return grouping === "repo" ? { kind: grouping, rows: sortRows(rankedRepos(window().repos), REPO_COLUMNS, sorts.get("repo")) } : { kind: grouping, rows: sortRows(ranked(window().workspaces), WORKSPACE_COLUMNS, sorts.get("workspace")) };
-  };
-
-  let list = rows();
-
-  let reloadedAtMs = Date.now();
-  let reloading = false;
-  let forceNext = false;
-  let notice = "";
-  const painter = createPanePainter();
+    return (this.builders()[this.view] ?? (() => this.sessionRows()))();
+  }
 
   /** The dashboard as lines, with its tables sorted and the focused one marked. */
-  const dashboard = () => {
-    const w = window();
+  private dashboard(): DashboardView {
+    const w = this.windowView();
 
-    return dashboardView(w.dashboard, w.workspaces.length, w.commands, { prs: w.prs, cycles: w.cycles, pressure: w.pressure, idle: views.idle, idleDays: views.idleDays, stages: w.stages, reclaims: w.reclaims, denials: w.denials, sorts: dashSorts, focus: dashFocus });
-  };
+    return dashboardView(w.dashboard, w.workspaces.length, w.commands, { prs: w.prs, cycles: w.cycles, pressure: w.pressure, idle: this.views.idle, idleDays: this.views.idleDays, stages: w.stages, reclaims: w.reclaims, denials: w.denials, sorts: this.dashSorts, focus: this.dashFocus });
+  }
+
+  /** Focus the table `step` away from the focused one (the first or last when none is), and scroll to it. */
+  private focusTable(tables: DashTables, at: number, step: 1 | -1): void {
+    const next = tables[at < 0 ? (step === 1 ? 0 : tables.length - 1) : (at + step + tables.length) % tables.length];
+
+    if (!next) return;
+    this.dashFocus = next.id;
+    this.scroll = next.line;
+  }
 
   /** Focus the next or previous table, or move the focused table's sort; the dashboard scrolls to the focused table. */
-  const dashKey = (action: Action) => {
-    const tables = dashboard().tables;
-    const at = tables.findIndex((t) => t.id === dashFocus);
+  private dashKey(action: Action): void {
+    const tables = this.dashboard().tables;
+    const at = tables.findIndex((t) => t.id === this.dashFocus);
 
     if (action === Action.NextTable || action === Action.PrevTable) {
-      const next = tables[at < 0 ? (action === Action.NextTable ? 0 : tables.length - 1) : (at + (action === Action.NextTable ? 1 : -1) + tables.length) % tables.length];
-
-      if (next) {
-        dashFocus = next.id;
-        scroll = next.line;
-      }
+      this.focusTable(tables, at, action === Action.NextTable ? 1 : -1);
 
       return;
     }
@@ -455,327 +648,372 @@ export async function perfPane() {
     const table = tables[at];
 
     if (!table) {
-      notice = "tab picks a table to sort";
+      this.notice = "tab picks a table to sort";
 
       return;
     }
 
-    const current = dashSorts.get(table.id);
+    const current = this.dashSorts.get(table.id);
     const next = action === Action.SortNext ? stepColumn(current, table.columns, 1) : action === Action.SortPrev ? stepColumn(current, table.columns, -1) : flipDirection(current, table.columns);
 
-    if (next) dashSorts.set(table.id, next);
-    scroll = table.line;
-  };
+    if (next) this.dashSorts.set(table.id, next);
+    this.scroll = table.line;
+  }
 
   /** Rebuild the list and keep the cursor on the same row (a workspace, command, group, process...), or the nearest one left. */
-  const keepSelection = () => {
-    const key = rowKeys(list)[selected];
-    list = rows();
-    selected = keepSelected(rowKeys(list), key, (k) => k, selected);
-  };
-
-  /** The key of the sort in force for the list on screen, or undefined for a list that has none. */
-  const sortKey = (): string | undefined => (list.kind === "reviewers" ? "mob:reviewers" : list.kind === "review runs" ? "mob:runs" : list.kind === "dashboard" || list.kind === "checks" || list.kind === "machine" ? undefined : list.kind);
+  private keepSelection(): void {
+    const key = rowKeys(this.list)[this.selected];
+    this.list = this.rows();
+    this.selected = keepSelected(rowKeys(this.list), key, (k) => k, this.selected);
+  }
 
   /** Move the sort of the list on screen by a sort key, keeping the cursor on its row. */
-  const resort = (action: Action) => {
-    const key = sortKey();
+  private resort(action: Action): void {
+    const list = this.list;
+    const key = sortKeyOf(list);
 
     if (key === undefined || list.kind === "dashboard" || list.kind === "checks" || list.kind === "machine") return;
     const columns = sortColumns(list.kind);
-    const presets = sortPresets(list.kind, reviewMode);
-    const current = sorts.get(key);
+    const presets = sortPresets(list.kind, this.reviewMode);
+    const current = this.sorts.get(key);
 
-    if (action === Action.SortNext) sorts.set(key, stepColumn(current, columns, 1));
-    else if (action === Action.SortPrev) sorts.set(key, stepColumn(current, columns, -1));
-    else if (action === Action.SortDir) sorts.set(key, flipDirection(current, columns));
-    else if (presets) sorts.set(key, cyclePreset(current, columns, presets));
+    if (action === Action.SortNext) this.sorts.set(key, stepColumn(current, columns, 1));
+    else if (action === Action.SortPrev) this.sorts.set(key, stepColumn(current, columns, -1));
+    else if (action === Action.SortDir) this.sorts.set(key, flipDirection(current, columns));
+    else if (presets) this.sorts.set(key, cyclePreset(current, columns, presets));
 
-    keepSelection();
-  };
+    this.keepSelection();
+  }
 
   /** Back to the top of a rebuilt list. */
-  let seenFor: unknown;
+  private reset(): void {
+    this.selected = this.offset = this.scroll = 0;
+    this.list = this.rows();
+  }
 
-  const reset = () => {
-    selected = offset = scroll = 0;
-    list = rows();
-  };
+  /** The once-per-row-set mark of the errors view: a redraw would rewrite the seen file and wake every sidebar. */
+  private markSeen(list: PerfList): void {
+    if (this.seenFor === list) return;
+    markErrorsSeen();
+    this.seenFor = list;
+  }
 
-  const draw = () => {
-    const height = process.stdout.rows ?? 24;
-    const width = process.stdout.columns ?? 80;
-    selected = Math.min(selected, Math.max(0, list.rows.length - 1));
-    const label = WINDOWS[windowAt]!.label;
+  /** The screen of a view that is not a scrolling list, or undefined for a list. */
+  private fixedScreen(height: number, width: number, label: string): string[] | undefined {
+    const w = this.windowView();
 
-    if (list.kind === "checks") {
-      painter.paint(frame(checks.lines(height, width), height, width));
+    switch (this.list.kind) {
+      case "checks":
+        return this.checks.lines(height, width);
+      case "dashboard": {
+        const lines = this.dashboard().lines;
+        this.scroll = Math.max(0, Math.min(this.scroll, dashboardMaxOffset(lines.length, height)));
 
-      return;
-    }
-
-    if (list.kind === "dashboard") {
-      const lines = dashboard().lines;
-      scroll = Math.max(0, Math.min(scroll, dashboardMaxOffset(lines.length, height)));
-      painter.paint(frame(renderDashboard(lines, scroll, height, width, label, notice), height, width));
-
-      return;
-    }
-
-    if (list.kind === "machine") {
-      painter.paint(frame(renderMachine(window().machine, height, width, label, notice, Date.now(), window().limits), height, width));
-
-      return;
-    }
-
-    const body = Math.max(1, height - (list.kind === "workspace" ? SESSIONS_CHROME : list.kind === "human" ? HUMAN_CHROME : list.kind === "hooks" ? HOOKS_CHROME : VIEW_CHROME));
-
-    if (selected < offset) offset = selected;
-
-    if (selected >= offset + body) offset = selected - body + 1;
-
-    if (list.kind === "procs") {
-      painter.paint(frame(renderProcs(list.rows, selected, offset, height, width, { snapshot: usage, sort: sorts.get("procs"), tree, message: notice, now: Date.now() }), height, width));
-
-      return;
-    }
-
-    if (list.kind === "reviewers" || list.kind === "review runs") {
-      painter.paint(frame(renderMobReview(list, selected, offset, height, width, label, stateOf(reviewMode, sorts.get(reviewMode === "runs" ? "mob:runs" : "mob:reviewers"), reviewRepo, reviewWs), notice), height, width));
-
-      return;
-    }
-
-    if (list.kind === "usage") {
-      painter.paint(frame(renderUsage(list.rows, selected, offset, height, width, label, WINDOWS[windowAt]!.ms, sorts.get("usage"), notice, Date.now(), window().limits), height, width));
-
-      return;
-    }
-
-
-    if (list.kind === "hooks") {
-      painter.paint(frame(renderHooks(hooks(), list.rows, selected, offset, height, width, label, sorts.get("hooks"), HOOKS_CHROME, notice), height, width));
-
-      return;
-    }
-
-    if (list.kind === "timeouts") {
-      painter.paint(frame(renderTimeouts(list.rows, selected, offset, height, width, label, sorts.get("timeouts"), VIEW_CHROME, notice), height, width));
-
-      return;
-    }
-
-    if (list.kind === "findings") {
-      painter.paint(frame(renderFindings(findings(), findingsMode, list.rows, selected, offset, height, width, label, sorts.get("findings"), VIEW_CHROME, notice), height, width));
-
-      return;
-    }
-
-    if (list.kind === "errors") {
-      // once per row set, not per paint: a redraw would rewrite the seen file and wake every sidebar
-      if (seenFor !== list) {
-        markErrorsSeen();
-        seenFor = list;
+        return renderDashboard(lines, this.scroll, { height, width, windowLabel: label, message: this.notice });
       }
 
-      painter.paint(frame(renderErrors(list.rows, selected, offset, height, width, label, sorts.get("errors"), notice), height, width));
+      case "machine":
+        return renderMachine(w.machine, { height, width, windowLabel: label, message: this.notice, now: Date.now(), limits: w.limits });
+      default:
+        return undefined;
+    }
+  }
+
+  private reviewState() {
+    const sort = this.sorts.get(this.reviewMode === "runs" ? "mob:runs" : "mob:reviewers");
+
+    return stateOf(this.reviewMode, sort, this.reviewRepo, this.reviewWs);
+  }
+
+  /** The screen of the list on screen. */
+  private listScreen(height: number, width: number, label: string): string[] {
+    const { selected, offset, notice, sorts } = this;
+    const list = this.list;
+    const w = this.windowView();
+
+    switch (list.kind) {
+      case "procs":
+        return renderProcs(list.rows, { selected, offset }, { height, width, windowLabel: label, sort: sorts.get("procs"), message: notice }, { snapshot: this.usage, tree: this.tree, now: Date.now() });
+      case "reviewers":
+      case "review runs":
+        return renderMobReview({ list, selected, offset, height, width, windowLabel: label, state: this.reviewState(), message: notice });
+      case "usage":
+        return renderUsage(list.rows, { selected, offset, height, width, windowLabel: label, windowMs: this.windowDef().ms, sort: sorts.get("usage"), message: notice, now: Date.now(), limits: w.limits });
+      case "hooks":
+        return renderHooks(this.hooks(), list.rows, { selected, offset, height, width, windowLabel: label, sort: sorts.get("hooks"), chrome: HOOKS_CHROME, message: notice });
+      case "timeouts":
+        return renderTimeouts(list.rows, { selected, offset }, { height, width, windowLabel: label, sort: sorts.get("timeouts"), message: notice });
+      case "findings":
+        return renderFindings(this.findings(), this.findingsMode, list.rows, { selected, offset, height, width, windowLabel: label, sort: sorts.get("findings"), chrome: VIEW_CHROME, message: notice });
+      case "errors":
+        this.markSeen(list);
+
+        return renderErrors(list.rows, { selected, offset, height, width, windowLabel: label, sort: sorts.get("errors"), message: notice });
+      case "human":
+        return renderHuman(list.rows, { selected, offset }, { height, width, windowLabel: label, sort: sorts.get("human"), message: notice }, { query: this.humanQuery, searching: this.searching }, w.dashboard.human);
+      case "denials":
+        return renderDenials(list.rows, { selected, offset }, { height, width, windowLabel: label, sort: sorts.get("denials"), message: notice });
+      case "commands":
+        return renderCommands(list.rows, { selected, offset }, { height, width, windowLabel: label, sort: sorts.get("commands"), message: notice }, this.source, { note: filterNote(this.commandFilter), total: listCommands(w.commands, this.source, sorts.get("commands")).length });
+      case "repo":
+        return renderRepos(list.rows, selected, { offset, height, width, windowLabel: label }, notice, sorts.get("repo"));
+      case "workspace":
+        return renderPerf(list.rows, selected, { offset, height, width, windowLabel: label }, notice, sorts.get("workspace"));
+      default:
+        return [];
+    }
+  }
+
+  private draw(): void {
+    const height = process.stdout.rows ?? 24;
+    const width = process.stdout.columns ?? 80;
+    this.selected = Math.min(this.selected, Math.max(0, this.list.rows.length - 1));
+    const label = this.windowDef().label;
+    const fixed = this.fixedScreen(height, width, label);
+
+    if (fixed) {
+      this.painter.paint(frame(fixed, height, width));
 
       return;
     }
 
-    if (list.kind === "human") {
-      painter.paint(frame(renderHuman(list.rows, selected, offset, height, width, label, sorts.get("human"), humanQuery, searching, window().dashboard.human, notice), height, width));
+    const body = Math.max(1, height - (CHROME[this.list.kind] ?? VIEW_CHROME));
 
-      return;
-    }
+    if (this.selected < this.offset) this.offset = this.selected;
 
-    if (list.kind === "denials") {
-      painter.paint(frame(renderDenials(list.rows, selected, offset, height, width, label, sorts.get("denials"), notice), height, width));
-
-      return;
-    }
-
-    const screen = list.kind === "commands" ? renderCommands(list.rows, selected, offset, height, width, label, source, sorts.get("commands"), notice, { note: filterNote(commandFilter), total: listCommands(window().commands, source, sorts.get("commands")).length }) : list.kind === "repo" ? renderRepos(list.rows, selected, offset, height, width, label, notice, sorts.get("repo")) : renderPerf(list.rows, selected, offset, height, width, label, notice, sorts.get("workspace"));
-    painter.paint(frame(screen, height, width));
-  };
+    if (this.selected >= this.offset + body) this.offset = this.selected - body + 1;
+    this.painter.paint(frame(this.listScreen(height, width, label), height, width));
+  }
 
   /** Ask the server for fresh views (`force`: a rebuild that starts now, for the user's `r`), else compute them here. */
-  const reload = async (force: boolean): Promise<void> => {
-    if (reloading) {
+  private async reload(force: boolean): Promise<void> {
+    if (this.reloading) {
       // a forced rebuild asked for during another reload runs when that one ends
-      forceNext ||= force;
+      this.forceNext ||= force;
 
       return;
     }
 
-    reloading = true;
-    reloadedAtMs = Date.now();
+    this.reloading = true;
+    this.reloadedAtMs = Date.now();
 
     try {
       const built = await serverRefreshPerf(force ? { force } : {});
-      views = (built ? readPerfCache() : undefined) ?? computePerf();
-      keepSelection();
-      notice = "";
+      this.views = (built ? readPerfCache() : undefined) ?? computePerf();
+      this.keepSelection();
+      this.notice = "";
     } catch (e) {
       // keep the last views on screen
       reportError("panes", e, { what: "stats reload" });
-      notice = `reload failed: ${e instanceof Error ? e.message : String(e)}`;
+      this.notice = `reload failed: ${e instanceof Error ? e.message : String(e)}`;
     } finally {
-      reloading = false;
+      this.reloading = false;
     }
 
-    draw();
+    this.draw();
 
-    if (forceNext) {
-      forceNext = false;
-      await reload(true);
+    if (this.forceNext) {
+      this.forceNext = false;
+      await this.reload(true);
     }
-  };
+  }
 
-  const quit = () => {
-    process.stdout.write(LEAVE_SCREEN);
-    process.stdin.setRawMode?.(false);
-    process.exit(0);
-  };
+  private cycleWindow(): void {
+    this.windowAt = (this.windowAt + 1) % WINDOWS.length;
+  }
 
-  process.stdout.write(ENTER_SCREEN);
-  process.stdin.setRawMode?.(true);
-  process.stdin.setEncoding("utf8");
-  process.stdin.on("data", (data: string) => {
+  private onData(data: string): void {
     for (const input of decodeInput(data)) {
-      if (input.kind !== "key") continue;
-
-      if (searching && view === "human") {
-        // typing a search: every key is text until enter keeps it or escape clears it
-        if (input.key === "enter") searching = false;
-        else if (input.key === "escape" || input.key === "ctrl-c") {
-          searching = false;
-          humanQuery = "";
-        } else if (input.key === "\x7f" || input.key === "\b") humanQuery = [...humanQuery].slice(0, -1).join("");
-        else if ([...input.key].length === 1 && input.key >= " ") humanQuery += input.key;
-
-        reset();
-        continue;
-      }
-
-      const keyset = view === "dashboard" ? Keyset.perfDashboard : view === "commands" ? Keyset.perfCommands : view === "denials" ? Keyset.perfDenials : view === "human" ? Keyset.perfHuman : view === "errors" ? Keyset.perfErrors : view === "hooks" ? Keyset.perfHooks : view === "timeouts" ? Keyset.perfTimeouts : view === "findings" ? Keyset.perfFindings : view === "usage" ? Keyset.perfUsage : view === "machine" ? Keyset.perfMachine : view === "mob review" ? Keyset.perfReviews : view === "procs" ? Keyset.perfProcs : Keyset.perfSessions;
-      const action = resolve(keyset, input.key);
-
-      if (action === Action.Quit) quit();
-      else if (action === Action.View) {
-        view = nextView(view);
-        const mode = checksModeOf(view);
-
-        if (mode !== undefined) {
-          if (windowPicked) checks.setWindow(WINDOWS[windowAt]!.label, WINDOWS[windowAt]!.ms);
-          checks.show(mode);
-        }
-
-        reset();
-      } else if (input.key === "w" && checksModeOf(view) !== undefined && checksModeOf(view) !== ChecksMode.Queue) {
-        windowAt = (windowAt + 1) % WINDOWS.length;
-        windowPicked = true;
-        checks.setWindow(WINDOWS[windowAt]!.label, WINDOWS[windowAt]!.ms);
-        list = rows();
-      } else if (checksModeOf(view) !== undefined) checks.key(input.key);
-      else if (view === "dashboard" && action !== undefined && DASH_KEYS.has(action)) dashKey(action);
-      else if (view === "dashboard" && (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom)) {
-        // Bottom overshoots on purpose: the draw clamps the scroll to the last line
-        scroll = action === Action.Down ? scroll + 1 : action === Action.Up ? scroll - 1 : action === Action.Top ? 0 : Number.MAX_SAFE_INTEGER;
-      } else if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom) selected = moveSelection(action, selected, list.rows.length);
-      else if (action === Action.Source && view === "commands") {
-        source = nextOf(COMMAND_SOURCES, source);
-        reset();
-      } else if (view === "human" && action === Action.Filter) {
-        searching = true;
-      } else if (view === "commands" && (action === Action.Filter || input.key === "t")) {
-        const next = action === Action.Filter ? nextKind(commandFilter, COMMAND_KINDS) : nextThreshold(commandFilter);
-
-        notice = next === commandFilter ? "t sets the threshold of the slow filter" : "";
-        commandFilter = next;
-        reset();
-      } else if ((action === Action.Sort || action === Action.SortNext || action === Action.SortPrev || action === Action.SortDir) && sortKey() !== undefined) {
-        resort(action);
-      } else if (view === "findings" && action === Action.Enter) {
-        findingsMode = FINDINGS_MODES[(FINDINGS_MODES.indexOf(findingsMode) + 1) % FINDINGS_MODES.length]!;
-        reset();
-      } else if (view === "mob review" && (action === Action.Source || action === Action.Enter || input.key === "b")) {
-        const choices = filterChoices(window().reviews);
-
-        if (action === Action.Source) reviewRepo = nextFilter(choices.repos, reviewRepo);
-        else if (action === Action.Enter) reviewMode = reviewMode === "reviewers" ? "runs" : "reviewers";
-        else reviewWs = nextFilter(choices.workspaces, reviewWs);
-        reset();
-      } else if (action === Action.Expand && list.kind === "procs") {
-        const group = list.rows[selected]?.group;
-
-        if (group !== undefined) {
-          expanded = new Set(expanded.has(group) ? [...expanded].filter((g) => g !== group) : [...expanded, group]);
-          keepSelection();
-        }
-      } else if (input.key === "t" && view === "procs") {
-        tree = !tree;
-        expanded = new Set();
-        keepSelection();
-      } else if (input.key === "b" && view === "sessions") {
-        grouping = grouping === "repo" ? "workspace" : "repo";
-        reset();
-      } else if (input.key === "w") {
-        // every window is in the views already
-        windowAt = (windowAt + 1) % WINDOWS.length;
-        list = rows();
-      } else if (action === Action.Refresh && view === "procs") {
-        usage = sampleUsage(usage) ?? usage;
-        keepSelection();
-      } else if (action === Action.Refresh) {
-        hookCache = undefined;
-        humanCache = undefined;
-        void reload(true);
-      }
+      if (input.kind === "key") this.onKey(input.key);
     }
 
-    draw();
-  });
-  onResize(process.stdout, draw, () => painter.invalidate());
+    this.draw();
+  }
 
-  // a hidden tab reloads only now and then (shouldPoll), and an unchanged frame is not written
-  // a `perf` event means the server wrote perf.json: read it at once (no new rebuild), and a hidden tab stops polling
-  const showCached = () => {
-    const cached = readPerfCache();
+  /** Typing a search: every key is text until enter keeps it or escape clears it. */
+  private typeSearch(key: string): void {
+    if (key === "enter") this.searching = false;
+    else if (key === "escape" || key === "ctrl-c") {
+      this.searching = false;
+      this.humanQuery = "";
+    } else if (key === "\x7f" || key === "\b") this.humanQuery = [...this.humanQuery].slice(0, -1).join("");
+    else if ([...key].length === 1 && key >= " ") this.humanQuery += key;
 
-    if (!cached) return;
-    views = cached;
-    list = rows();
-    draw();
-  };
+    this.reset();
+  }
 
-  const events = subscribeEvents({
-    onChange: (key) => {
-      if (key === "perf") showCached();
-    },
-    onConnection: (up) => {
-      if (up) showCached();
-    },
-  });
+  private onKey(key: string): void {
+    if (this.searching && this.view === "human") {
+      this.typeSearch(key);
 
-  setInterval(() => {
-    if (shouldPoll(PERF_TAB, readView(), reloadedAtMs, Date.now(), events.live())) void reload(false);
-  }, PERF_REFRESH_MS);
+      return;
+    }
 
-  // the check queue moves by the second, so its views re-read it on their own tick
-  setInterval(() => {
-    if (checksModeOf(view) === undefined || readView().focused !== PERF_TAB) return;
-    checks.tick();
-    draw();
-  }, CHECKS_POLL_MS);
+    const action = resolve(KEYSETS[this.view] ?? Keyset.perfSessions, key);
+    const handled = this.keyCore(action, key) || this.keyMove(action) || this.keyList(action, key) || this.keyMode(action, key) || this.keyProcs(action, key) || this.keyMisc(key);
 
-  // the process view samples itself while it is on screen and focused, and reads the server's sample otherwise
-  setInterval(() => {
-    if (view !== "procs") return;
-    usage = readView().focused === PERF_TAB ? (sampleUsage(usage) ?? usage) : (freshUsage(readUsage()) ?? usage);
-    keepSelection();
-    draw();
-  }, PROCS_REFRESH_MS);
-  draw();
+    if (!handled) this.keyRefresh(action);
+  }
+
+  /** Quit, the view switch, and the check queue's views, which take every other key themselves. */
+  private keyCore(action: Action | undefined, key: string): boolean {
+    if (action === Action.Quit) quit();
+
+    if (action === Action.View) {
+      this.view = nextView(this.view);
+      const mode = checksModeOf(this.view);
+
+      if (mode !== undefined) {
+        if (this.windowPicked) this.checks.setWindow(this.windowDef().label, this.windowDef().ms);
+        this.checks.show(mode);
+      }
+
+      this.reset();
+
+      return true;
+    }
+
+    const mode = checksModeOf(this.view);
+
+    if (mode === undefined) return false;
+
+    if (key === "w" && mode !== ChecksMode.Queue) {
+      this.cycleWindow();
+      this.windowPicked = true;
+      this.checks.setWindow(this.windowDef().label, this.windowDef().ms);
+      this.list = this.rows();
+    } else this.checks.key(key);
+
+    return true;
+  }
+
+  /** The dashboard's table and scroll keys, and the cursor moves of every list. */
+  private keyMove(action: Action | undefined): boolean {
+    const dashboard = this.view === "dashboard";
+
+    if (dashboard && action !== undefined && DASH_KEYS.has(action)) {
+      this.dashKey(action);
+
+      return true;
+    }
+
+    if (!isMove(action)) return false;
+
+    // Bottom overshoots on purpose: the draw clamps the scroll to the last line
+    if (dashboard) this.scroll = action === Action.Down ? this.scroll + 1 : action === Action.Up ? this.scroll - 1 : action === Action.Top ? 0 : Number.MAX_SAFE_INTEGER;
+    else this.selected = moveSelection(action, this.selected, this.list.rows.length);
+
+    return true;
+  }
+
+  /** The command source and filter, the human search and the sort keys. */
+  private keyList(action: Action | undefined, key: string): boolean {
+    if (action === Action.Source && this.view === "commands") {
+      this.source = nextOf(COMMAND_SOURCES, this.source);
+      this.reset();
+
+      return true;
+    }
+
+    if (this.view === "human" && action === Action.Filter) {
+      this.searching = true;
+
+      return true;
+    }
+
+    if (this.view === "commands" && (action === Action.Filter || key === "t")) {
+      const next = action === Action.Filter ? nextKind(this.commandFilter, COMMAND_KINDS) : nextThreshold(this.commandFilter);
+
+      this.notice = next === this.commandFilter ? "t sets the threshold of the slow filter" : "";
+      this.commandFilter = next;
+      this.reset();
+
+      return true;
+    }
+
+    if (!isSortAction(action) || sortKeyOf(this.list) === undefined) return false;
+    this.resort(action);
+
+    return true;
+  }
+
+  /** The findings and mob review views' mode and filter keys. */
+  private keyMode(action: Action | undefined, key: string): boolean {
+    if (this.view === "findings" && action === Action.Enter) {
+      this.findingsMode = FINDINGS_MODES[(FINDINGS_MODES.indexOf(this.findingsMode) + 1) % FINDINGS_MODES.length]!;
+      this.reset();
+
+      return true;
+    }
+
+    if (this.view !== "mob review" || !(action === Action.Source || action === Action.Enter || key === "b")) return false;
+    const choices = filterChoices(this.windowView().reviews);
+
+    if (action === Action.Source) this.reviewRepo = nextFilter(choices.repos, this.reviewRepo);
+    else if (action === Action.Enter) this.reviewMode = this.reviewMode === "reviewers" ? "runs" : "reviewers";
+    else this.reviewWs = nextFilter(choices.workspaces, this.reviewWs);
+    this.reset();
+
+    return true;
+  }
+
+  /** The process view's group expansion and tree toggle. */
+  private keyProcs(action: Action | undefined, key: string): boolean {
+    if (action === Action.Expand && this.list.kind === "procs") {
+      const group = this.list.rows[this.selected]?.group;
+
+      if (group !== undefined) {
+        this.expanded = new Set(this.expanded.has(group) ? [...this.expanded].filter((g) => g !== group) : [...this.expanded, group]);
+        this.keepSelection();
+      }
+
+      return true;
+    }
+
+    if (key !== "t" || this.view !== "procs") return false;
+    this.tree = !this.tree;
+    this.expanded = new Set();
+    this.keepSelection();
+
+    return true;
+  }
+
+  /** The grouping and window keys. */
+  private keyMisc(key: string): boolean {
+    if (key === "b" && this.view === "sessions") {
+      this.grouping = this.grouping === "repo" ? "workspace" : "repo";
+      this.reset();
+
+      return true;
+    }
+
+    if (key !== "w") return false;
+    // every window is in the views already
+    this.cycleWindow();
+    this.list = this.rows();
+
+    return true;
+  }
+
+  private keyRefresh(action: Action | undefined): void {
+    if (action !== Action.Refresh) return;
+
+    if (this.view === "procs") {
+      this.usage = sampleUsage(this.usage) ?? this.usage;
+      this.keepSelection();
+
+      return;
+    }
+
+    this.hookCache.clear();
+    this.humanCache.clear();
+    void this.reload(true);
+  }
+}
+
+/** `overbridge perf`: the @perf tab's pane (shown as Stats). */
+export async function perfPane() {
+  guardPane("perf");
+  new PerfPane().start();
   await new Promise(() => {});
 }

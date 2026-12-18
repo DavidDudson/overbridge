@@ -14,10 +14,10 @@ import { type Parsed } from "./gh-bulk";
 export const CONTEXT_VERSION = 2;
 
 /** Threads read per PR, and comments kept per thread: a PR with more is cut and says so in `truncated`. */
-export const MAX_THREADS = 100;
-export const MAX_COMMENTS = 50;
+const MAX_THREADS = 100;
+const MAX_COMMENTS = 50;
 
-export interface ContextComment {
+interface ContextComment {
   id: string;
   author: string;
   /** GitHub's account type: a Copilot or CodeRabbit comment is `Bot`. */
@@ -61,14 +61,14 @@ export interface FailingCheck {
 }
 
 /** A check as `pr status` groups them: every row of the last commit's rollup, whatever its state. */
-export interface ContextCheck {
+interface ContextCheck {
   name: string;
   bucket: CheckBucket;
   link: string;
 }
 
 /** A reviewer a review is still asked of (a Copilot or CodeRabbit run in flight shows here). */
-export interface ContextReviewer {
+interface ContextReviewer {
   /** A user or bot login, or a team's name. */
   login: string;
   bot: boolean;
@@ -181,7 +181,7 @@ function checkRows(pull: JsonObject, truncated: string[]) {
 }
 
 /** `SUCCESS`, `FAILURE`, `PENDING` or `NONE` for a set of rows. */
-export function rollupOf(rows: readonly { bucket: CheckBucket }[]): string {
+function rollupOf(rows: readonly { bucket: CheckBucket }[]): string {
   if (rows.length === 0) return "NONE";
 
   if (rows.some((r) => r.bucket === CheckBucket.Fail || r.bucket === CheckBucket.Cancel)) return "FAILURE";
@@ -198,6 +198,46 @@ const newest = (stamps: readonly string[]): string => stamps.reduce((a, b) => (a
 /** The cache key: head sha, then the newest thread, comment and review time. */
 export const contextKeyOf = (headSha: string, threads: readonly ContextThread[], reviews: readonly ContextReview[]): string =>
   headSha + ":" + newest([...threads.flatMap((t) => t.comments.map((c) => c.updatedAt)), ...reviews.map((r) => r.submittedAt)]);
+
+/** An unresolved review thread, or none for a resolved one; notes in `truncated` when its comments were cut short. */
+function threadOf(t: JsonObject, truncated: string[]): ContextThread[] {
+  if (t.isResolved === true) return [];
+
+  if (hasMore(t.comments, "hasNextPage") && !truncated.includes("comments")) truncated.push("comments");
+  const comments = nodesOf(t.comments);
+  const first = comments[0];
+  const { login, bot } = first ? authorOf(first) : { login: "ghost", bot: false };
+  const line = numberField(t, "line") ?? numberField(t, "originalLine");
+
+  const thread: ContextThread = {
+    id: stringField(t, "id") ?? "",
+    path: stringField(t, "path") ?? "",
+    outdated: t.isOutdated === true,
+    hunk: (first && stringField(first, "diffHunk")) || "",
+    author: login,
+    bot,
+    comments: comments.map(commentOf),
+  };
+
+  if (line !== undefined) thread.line = line;
+
+  return [thread];
+}
+
+/** A submitted review; a pending one is the user's own unsent draft and yields none. */
+function reviewOf(r: JsonObject): ContextReview[] {
+  const { login, bot } = authorOf(r);
+  const state = stringField(r, "state") ?? "";
+
+  return state === "PENDING" ? [] : [{ id: stringField(r, "id") ?? "", author: login, bot, state, body: stringField(r, "body") ?? "", submittedAt: stringField(r, "submittedAt") ?? "" }];
+}
+
+function requestedOf(n: JsonObject): ContextReviewer[] {
+  const who = objectField(n, "requestedReviewer");
+  const login = who && (stringField(who, "login") ?? stringField(who, "name"));
+
+  return login ? [{ login, bot: stringField(who, "__typename") === "Bot" }] : [];
+}
 
 /** One reply of `CONTEXT_QUERY`. A PR GitHub does not have throws, so it is never cached as empty. */
 export function parseContext(out: string, slug: string, pr: number): Parsed<RawContext> {
@@ -218,50 +258,18 @@ export function parseContext(out: string, slug: string, pr: number): Parsed<RawC
 
   if (hasMore(pull.reviews, "hasPreviousPage")) truncated.push("reviews");
 
-  const threads = nodesOf(pull.reviewThreads).flatMap((t): ContextThread[] => {
-    if (t.isResolved === true) return [];
+  return withRate({ value: contextValue(pull, slug, pr, truncated) }, objectField(data, "rateLimit") ?? {});
+}
 
-    if (hasMore(t.comments, "hasNextPage") && !truncated.includes("comments")) truncated.push("comments");
-    const comments = nodesOf(t.comments);
-    const first = comments[0];
-    const { login, bot } = first ? authorOf(first) : { login: "ghost", bot: false };
-    const line = numberField(t, "line") ?? numberField(t, "originalLine");
-
-    const thread: ContextThread = {
-      id: stringField(t, "id") ?? "",
-      path: stringField(t, "path") ?? "",
-      outdated: t.isOutdated === true,
-      hunk: (first && stringField(first, "diffHunk")) || "",
-      author: login,
-      bot,
-      comments: comments.map(commentOf),
-    };
-
-    if (line !== undefined) thread.line = line;
-
-    return [thread];
-  });
-
-  const reviews = nodesOf(pull.reviews).flatMap((r): ContextReview[] => {
-    const { login, bot } = authorOf(r);
-    const state = stringField(r, "state") ?? "";
-
-    // a pending review is the user's own unsent draft
-    return state === "PENDING" ? [] : [{ id: stringField(r, "id") ?? "", author: login, bot, state, body: stringField(r, "body") ?? "", submittedAt: stringField(r, "submittedAt") ?? "" }];
-  });
-
-  const requested = nodesOf(pull.reviewRequests).flatMap((n): ContextReviewer[] => {
-    const who = objectField(n, "requestedReviewer");
-    const login = who && (stringField(who, "login") ?? stringField(who, "name"));
-
-    return login ? [{ login, bot: stringField(who, "__typename") === "Bot" }] : [];
-  });
-
+/** The bundle's own fields from the pull request node; notes in `truncated` what GitHub cut short. */
+function contextValue(pull: JsonObject, slug: string, pr: number, truncated: string[]): RawContext {
+  const threads = nodesOf(pull.reviewThreads).flatMap((t) => threadOf(t, truncated));
+  const reviews = nodesOf(pull.reviews).flatMap(reviewOf);
+  const requested = nodesOf(pull.reviewRequests).flatMap(requestedOf);
   const rows = checkRows(pull, truncated);
-  const rate = objectField(data, "rateLimit") ?? {};
   const headSha = stringField(pull, "headRefOid") ?? "";
 
-  const value: RawContext = {
+  return {
     v: CONTEXT_VERSION,
     slug,
     pr,
@@ -281,8 +289,10 @@ export function parseContext(out: string, slug: string, pr: number): Parsed<RawC
     truncated,
     rows,
   };
+}
 
-  const parsed: Parsed<RawContext> = { value };
+/** `parsed` with the rate-limit facts the reply carried. */
+function withRate(parsed: Parsed<RawContext>, rate: JsonObject): Parsed<RawContext> {
   const cost = numberField(rate, "cost");
   const remaining = numberField(rate, "remaining");
   const resetAt = stringField(rate, "resetAt");
@@ -367,9 +377,16 @@ export function isFresh(bundle: PrContext, probe: ContextProbe | undefined, dirt
 
   if (!isOlder(bundle.builtAt, now, UNPROBED_TTL_MS)) return true;
 
+  return probeAgrees(bundle, probe);
+}
+
+/** Whether a store that looked at the PR after the bundle was read still sees the bundle's head, update time and check state. */
+function probeAgrees(bundle: PrContext, probe: ContextProbe | undefined): boolean {
   if (!probe || probe.at === undefined || probe.at <= bundle.builtAt || probe.headSha === undefined || probe.updatedAt === undefined) return false;
 
-  return probe.headSha === bundle.headSha && probe.updatedAt === bundle.updatedAt && (probe.checks === undefined || probe.checks === bundle.checks) && (probe.mergeStateStatus === undefined || probe.mergeStateStatus === bundle.mergeStateStatus);
+  const same = (seen: string | undefined, held: string): boolean => seen === undefined || seen === held;
+
+  return probe.headSha === bundle.headSha && probe.updatedAt === bundle.updatedAt && same(probe.checks, bundle.checks) && same(probe.mergeStateStatus, bundle.mergeStateStatus);
 }
 
 /** Whether a parsed file has the shape of a bundle of this version. Only the store writes it, so the top level is what is checked. */

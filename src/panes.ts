@@ -24,7 +24,7 @@ import { run, spawnCwd } from "./util";
 export { findPane, paneTitle };
 
 /** Where a terminal opens: the first claimed repo's worktree, else the workspace dir. */
-export function terminalDir(ws: string): string {
+function terminalDir(ws: string): string {
   const repo = terminalRepo(ws);
 
   return repo ? worktreePath(ws, repo) : wsDir(ws);
@@ -100,7 +100,7 @@ export function togglePane(ws: string, kind: PaneKind, deps: PaneDeps = defaultD
 }
 
 /** Title of the diff viewer overlay, which the diff button and the pager's `d` open. */
-export const overlayTitle = (ws: string) => `${paneTitle(ws, "diff")} (viewer)`;
+const overlayTitle = (ws: string) => `${paneTitle(ws, "diff")} (viewer)`;
 
 /** The diff button: close the viewer overlay when it is open, else open it over the tab; the tab's own diff column is left alone. */
 function toggleDiffOverlay(ws: string, panes: MuxPane[], claude: MuxPane | undefined, deps: PaneDeps): string | undefined {
@@ -163,7 +163,7 @@ export function focusClaude(tab: string, mux: Mux): boolean {
 }
 
 /** Delta needs room for side-by-side; below this many columns it is turned off. */
-export const SIDE_BY_SIDE_MIN_COLUMNS = 140;
+const SIDE_BY_SIDE_MIN_COLUMNS = 140;
 
 /** The pager command for a diff: the user's `delta` (git config styles), whitespace hidden by the caller's `-w`. */
 export function deltaCommand(columns: number, sideBySide = false): string[] {
@@ -180,13 +180,21 @@ export type DiffTool = "difft" | "delta" | "git";
 /** The renderer to use given which programs are on PATH: difftastic, else delta, else git's own colours. */
 export const pickDiffTool = (have: { difft: boolean; delta: boolean }): DiffTool => (have.difft ? "difft" : have.delta ? "delta" : "git");
 
+/** What `difftCommand` narrows a diff to: the tree it compares against (the worktree when none) and the files it covers (all when none). */
+export interface DiffScope {
+  target?: string | undefined;
+  paths?: string[] | undefined;
+}
+
 export interface DifftCommand {
   args: string[];
   env: Record<string, string>;
 }
 
 /** `git` arguments and extra environment that make git render `base` against the worktree with difftastic at `columns` wide. */
-export function difftCommand(base: string, columns: number, sideBySide = false, target?: string, paths: string[] = [], options: DifftOptions = {}): DifftCommand {
+export function difftCommand(base: string, columns: number, sideBySide = false, scope: DiffScope = {}, options: DifftOptions = {}): DifftCommand {
+  const { target, paths = [] } = scope;
+
   const command: DifftCommand = {
     args: ["-c", "diff.external=difft", "diff", "--ext-diff", base, ...(target ? [target] : []), ...(paths.length ? ["--", ...paths] : [])],
     env: { DFT_COLOR: "always", DFT_WIDTH: String(columns), DFT_DISPLAY: sideBySide && columns >= DIFFT_SIDE_BY_SIDE_MIN_COLUMNS ? "side-by-side-show-both" : "inline" },
@@ -199,16 +207,29 @@ export function difftCommand(base: string, columns: number, sideBySide = false, 
   return command;
 }
 
+/** How `renderRepo` draws a diff: the width, the renderer, the layout, and optionally the files and difftastic options. */
+export interface RenderSettings {
+  columns: number;
+  tool: DiffTool;
+  sideBySide: boolean;
+  paths?: string[] | undefined;
+  options?: DifftOptions | undefined;
+}
+
 /** One repo's diff of `base` against `target` (the worktree when none), rendered; empty when nothing changed. */
-export function renderRepo(dir: string, base: string, columns: number, tool: DiffTool, sideBySide: boolean, target?: string, paths: string[] = [], options: DifftOptions = {}): string {
+export function renderRepo(at: RepoAt, settings: RenderSettings): string {
+  const { dir, base, target } = at;
+  const { columns, tool, sideBySide } = settings;
+  const paths = settings.paths ?? [];
+
   if (tool === "difft") {
-    const { args, env } = difftCommand(base, columns, sideBySide, target, paths, options);
+    const { args, env } = difftCommand(base, columns, sideBySide, { target, paths }, settings.options);
     const out = Bun.spawnSync({ cmd: ["git", "-C", dir, ...args], cwd: spawnCwd(), env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe" });
 
     if (out.exitCode === 0) return out.stdout.toString();
 
     // difft missing or crashed: an empty result would read as "no changes", so show the plain diff instead
-    return renderRepo(dir, base, columns, pickDiffTool({ difft: false, delta: !!Bun.which("delta") }), sideBySide, target, paths, options);
+    return renderRepo(at, { ...settings, tool: pickDiffTool({ difft: false, delta: !!Bun.which("delta") }) });
   }
 
   const raw = Bun.spawnSync({ cmd: ["git", "-C", dir, "diff", "-w", "--color=always", base, ...(target ? [target] : []), ...(paths.length ? ["--", ...paths] : [])], cwd: spawnCwd(), stdout: "pipe", stderr: "pipe" });
@@ -237,11 +258,12 @@ export function rawFocusedDiff(dir: string, base: string, settings: DiffConfig, 
 }
 
 /** One repo's focused diff (noise collapsed); the plain renderer's output if git fails, so a failure never reads as no changes. */
-function renderRepoFocused(dir: string, base: string, columns: number, tool: DiffTool, focus: FocusMode, target?: string): string {
+function renderRepoFocused(at: RepoAt, columns: number, tool: DiffTool, focus: FocusMode): string {
+  const { dir, base, target } = at;
   const settings = diffSettings(dir);
   const raw = rawFocusedDiff(dir, base, settings, target);
 
-  if (raw.exitCode !== 0) return renderRepo(dir, base, columns, tool, false, target);
+  if (raw.exitCode !== 0) return renderRepo(at, { columns, tool, sideBySide: false });
 
   const options = { keep: focus.keep, facts: difftFacts(dir, base, undefined, undefined, target), generated: settings.generated, context: contextLines(settings, focus.relaxed), hideImports: focus.hideImports };
   const text = raw.stdout.toString();
@@ -328,13 +350,13 @@ export function emptyMessage(ws: string, view: DiffView): string {
 export function diff(ws: string, sideBySide = false, options: DiffOptions = { view: DEFAULT_VIEW, keep: new Set() }) {
   const view = options.view;
   const focus: FocusMode | undefined = view.mode === "focused" ? { keep: options.keep, stats: options.stats, relaxed: view.relaxed, hideImports: options.hideImports } : undefined;
-  const out = renderDiff(ws, process.stdout.columns ?? 80, undefined, sideBySide, focus, view);
+  const out = renderDiff(ws, process.stdout.columns ?? 80, { sideBySide, focus, view });
 
   console.log(out || emptyMessage(ws, view));
 }
 
 /** Focused mode: show the diff without its noise; `keep` lists the noise kinds to show anyway. */
-export interface FocusMode {
+interface FocusMode {
   keep: ReadonlySet<Noise>;
   /** Print the counts (files and lines before and after, what hid the rest) instead of the diff. */
   stats?: boolean;
@@ -359,40 +381,53 @@ export interface DiffTarget {
   target?: string;
 }
 
+type RepoAt = Pick<DiffTarget, "dir" | "base" | "target">;
+
 /**
  * What each claimed repo's diff compares: the merge base with the default branch and the worktree, or in the turn
  * scope the tree recorded when the last prompt began and the tree now. A repo with no recorded turn start is left out.
  */
 export function diffTargets(ws: string, view?: DiffView): DiffTarget[] {
-  const snapshot = view?.scope === "turn" && view.at === undefined ? readTurnSnapshot(metaDir(), ws) : undefined;
-  const pinned = view?.scope === "turn" && view.at !== undefined ? readTurnRing(metaDir(), ws).find((t) => t.at === view.at) : undefined;
-  const out: DiffTarget[] = [];
+  const turn = view?.scope === "turn" ? turnBases(ws, view) : undefined;
 
-  for (const repo of Object.keys(getWorkspace(readState(), ws).repos)) {
+  return Object.keys(getWorkspace(readState(), ws).repos).flatMap((repo) => {
     const dir = worktreePath(ws, repo);
+    const found = turn ? turnTarget(repo, dir, turn) : branchTarget(repo, dir);
 
-    if (view?.scope === "turn") {
-      const base = pinned ? pinned.start[repo] : snapshot?.trees[repo];
-      // a closed turn ends at its recorded tree (so cached diffs apply); a running one at the worktree now
-      const target = !base ? undefined : pinned?.end ? pinned.end[repo] : worktreeTree(dir);
+    return found ? [found] : [];
+  });
+}
 
-      if (base && target) out.push({ repo, dir, base, target });
+/** The tree the last prompt began at, or the pinned turn's trees when the view names one. */
+interface TurnBases {
+  snapshot: ReturnType<typeof readTurnSnapshot>;
+  pinned: ReturnType<typeof readTurnRing>[number] | undefined;
+}
 
-      continue;
+function turnBases(ws: string, view: DiffView): TurnBases {
+  const at = view.at;
+
+  return { snapshot: at === undefined ? readTurnSnapshot(metaDir(), ws) : undefined, pinned: at === undefined ? undefined : readTurnRing(metaDir(), ws).find((t) => t.at === at) };
+}
+
+function turnTarget(repo: string, dir: string, { snapshot, pinned }: TurnBases): DiffTarget | undefined {
+  const base = pinned ? pinned.start[repo] : snapshot?.trees[repo];
+  // a closed turn ends at its recorded tree (so cached diffs apply); a running one at the worktree now
+  const target = !base ? undefined : pinned?.end ? pinned.end[repo] : worktreeTree(dir);
+
+  return base && target ? { repo, dir, base, target } : undefined;
+}
+
+function branchTarget(repo: string, dir: string): DiffTarget {
+  const def = (() => {
+    try {
+      return git.defaultBranch(getRepo(repo));
+    } catch {
+      return undefined;
     }
+  })();
 
-    const def = (() => {
-      try {
-        return git.defaultBranch(getRepo(repo));
-      } catch {
-        return undefined;
-      }
-    })();
-
-    out.push({ repo, dir, base: (def && run(["git", "-C", dir, "merge-base", "HEAD", `origin/${def}`]).stdout) || "HEAD" });
-  }
-
-  return out;
+  return { repo, dir, base: (def && run(["git", "-C", dir, "merge-base", "HEAD", `origin/${def}`]).stdout) || "HEAD" };
 }
 
 /**
@@ -400,35 +435,71 @@ export function diffTargets(ws: string, view?: DiffView): DiffTarget[] {
  * With a `view` each repo starts with its header (what is shown, files changed, lines added and deleted), and the turn
  * scope diffs the tree recorded when the last prompt began against the worktree now.
  */
-export function renderDiff(
-  ws: string,
-  columns: number,
-  tool: DiffTool = pickDiffTool({ difft: !!Bun.which("difft"), delta: !!Bun.which("delta") }),
-  sideBySide = false,
-  focus?: FocusMode,
-  view?: DiffView,
-): string {
-  const repos = Object.keys(getWorkspace(readState(), ws).repos);
-  let out = "";
-  const sections: { repo: string; text: string; stat: Numstat }[] = [];
+export function renderDiff(ws: string, columns: number, options: DiffRender = {}): string {
+  const { focus, view } = options;
 
-  const ignoreComments = focus ? false : ignoreCommentsFor(ws);
+  const context: SectionContext = {
+    columns,
+    tool: options.tool ?? pickDiffTool({ difft: !!Bun.which("difft"), delta: !!Bun.which("delta") }),
+    sideBySide: options.sideBySide ?? false,
+    ignoreComments: focus ? false : ignoreCommentsFor(ws),
+    focus,
+    view,
+  };
 
-  for (const { repo, dir, base, target } of diffTargets(ws, view)) {
-    const text = focus ? renderRepoFocused(dir, base, columns, tool, focus, target) : renderRepo(dir, base, columns, tool, sideBySide, target, [], difftOptions(diffSettings(dir), view?.relaxed ?? false, ignoreComments));
-
-    if (!text.trim()) continue;
-
-    sections.push({ repo, text, stat: view && !focus?.stats ? readNumstat(dir, base, !focus, target) : { files: 0, added: 0, deleted: 0 } });
-  }
-
+  const sections = diffTargets(ws, view).flatMap((target) => renderSection(target, context) ?? []);
   const total = sections.reduce((n, s) => addNumstat(n, s.stat), { files: 0, added: 0, deleted: 0 });
+  const many = Object.keys(getWorkspace(readState(), ws).repos).length > 1;
 
-  for (const { repo, text, stat } of sections) {
-    const head = view && !focus?.stats ? `${headerLine(view, repos.length > 1 ? stat : total, repos.length > 1 ? repo : undefined)}\n` : repos.length > 1 ? `\x1b[1m\u2500\u2500 ${repo} \u2500\u2500\x1b[0m\n` : "";
+  return sections.map((s) => `${sectionHead(s, { view, focus, many, total })}${s.text}\n`).join("");
+}
 
-    out += `${head}${text}\n`;
-  }
+/** What `renderDiff` shows: the renderer (the best on PATH when none), the layout, the focused mode, and the view. */
+interface DiffRender {
+  tool?: DiffTool | undefined;
+  sideBySide?: boolean | undefined;
+  focus?: FocusMode | undefined;
+  view?: DiffView | undefined;
+}
 
-  return out;
+interface SectionContext {
+  columns: number;
+  tool: DiffTool;
+  sideBySide: boolean;
+  ignoreComments: boolean;
+  focus: FocusMode | undefined;
+  view: DiffView | undefined;
+}
+
+interface Section {
+  repo: string;
+  text: string;
+  stat: Numstat;
+}
+
+/** One repo's rendered diff with its line counts; undefined when nothing changed. */
+function renderSection(target: DiffTarget, c: SectionContext): Section | undefined {
+  const text = c.focus
+    ? renderRepoFocused(target, c.columns, c.tool, c.focus)
+    : renderRepo(target, { columns: c.columns, tool: c.tool, sideBySide: c.sideBySide, options: difftOptions(diffSettings(target.dir), c.view?.relaxed ?? false, c.ignoreComments) });
+
+  if (!text.trim()) return undefined;
+
+  const counted = c.view && !c.focus?.stats;
+
+  return { repo: target.repo, text, stat: counted ? readNumstat(target.dir, target.base, !c.focus, target.target) : { files: 0, added: 0, deleted: 0 } };
+}
+
+/** What each section's header needs beyond the section itself. */
+interface HeadContext {
+  view: DiffView | undefined;
+  focus: FocusMode | undefined;
+  many: boolean;
+  total: Numstat;
+}
+
+function sectionHead(s: Section, h: HeadContext): string {
+  if (h.view && !h.focus?.stats) return `${headerLine(h.view, h.many ? s.stat : h.total, h.many ? s.repo : undefined)}\n`;
+
+  return h.many ? `\x1b[1m\u{2500}\u{2500} ${s.repo} \u{2500}\u{2500}\x1b[0m\n` : "";
 }

@@ -4,8 +4,7 @@ import type { RingTurn, TurnFile } from "../src/turn-snapshot";
 import { dominantRepo, entriesOf, FILES_SHOWN, renderTurns, rowsOf, selectedIndex, stepTurns, targetOf, topFor, type TurnsState, wantedRows } from "../src/turns";
 import { folderFor, landingFor, launchesFor } from "../src/turn-editor";
 
-// eslint-disable-next-line no-control-regex -- stripping colour codes is the point
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+const strip = (s: string) => Bun.stripANSI(s);
 
 const file = (repo: string, path: string, added = 1, deleted = 0): TurnFile => ({ repo, path, added, deleted });
 const tool = (at: number, name: string): ClaudeRecord => ({ kind: "claude", at, event: "PreToolUse", tool: name });
@@ -106,7 +105,7 @@ describe("the tree", () => {
   });
 
   test("it draws a header, a row per turn at the width, and the footer", () => {
-    const lines = renderTurns(rowsOf(entries, new Set()), start, 80, 6, 0).map(strip);
+    const lines = renderTurns(rowsOf(entries, new Set()), start, { width: 80, height: 6 }, 0).map(strip);
 
     expect(lines).toHaveLength(6);
     expect(lines[0]).toContain("turn");

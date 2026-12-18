@@ -10,8 +10,7 @@ import { withRun } from "../src/check-estimate";
 import { badgeColor } from "../src/tab-badge";
 import type { CheckRecord, HistoryRecord, HistoryStore } from "../src/history";
 
-// eslint-disable-next-line no-control-regex -- stripping colour codes is the point
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+const strip = (s: string) => Bun.stripANSI(s);
 
 const ticket = (pid: number, queuedAtMs: number, extra: Partial<Ticket> = {}): Ticket => ({ pid, ws: `w${pid}`, repo: "app", command: "just test", queuedAtMs, rank: 0, icon: "🚀", ...extra });
 

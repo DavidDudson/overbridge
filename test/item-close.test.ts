@@ -66,6 +66,9 @@ describe("closeItem", () => {
     expect(q.comments.get("12")).toHaveLength(1);
   });
 
+});
+
+describe("closeItem, failures and reruns", () => {
   test("D: a failed step reports step, done and the exact next command", () => {
     const p = fakeProvider(items);
     p.closeItem = () => {

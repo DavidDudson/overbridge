@@ -12,7 +12,7 @@ import { isJsonString, type JsonObject, type JsonValue, parseJson } from "./json
 
 export const zeroCommentsMarker = (meta: string, ws: string) => join(meta, "agent", `${ws}.zero-comments`);
 
-export const seenPath = (meta: string, ws: string) => join(meta, "agent", `${ws}.zero-comments.seen.json`);
+const seenPath = (meta: string, ws: string) => join(meta, "agent", `${ws}.zero-comments.seen.json`);
 
 const readSeen = (meta: string, ws: string): string[] => {
   try {
@@ -27,11 +27,19 @@ const readSeen = (meta: string, ws: string): string[] => {
 /** A new turn nudges again. */
 export const clearSeen = (meta: string, ws: string) => rmSync(seenPath(meta, ws), { force: true });
 
+/** One finished tool call, as the hook saw it. */
+interface EditCall {
+  tool: string | undefined;
+  id: string | undefined;
+  input: JsonObject | undefined;
+  response: JsonValue | undefined;
+}
+
 /** The advice for one finished edit call, or undefined: mode off, not an edit, nothing to say, or the file already nudged this turn. */
-export function zeroCommentsAdvice(meta: string, ws: string, tool: string | undefined, id: string | undefined, input: JsonObject | undefined, response: JsonValue | undefined): string | undefined {
+export function zeroCommentsAdvice(meta: string, ws: string, call: EditCall): string | undefined {
   if (!existsSync(zeroCommentsMarker(meta, ws))) return undefined;
 
-  const record = editRecord(ws, tool, id, input, response);
+  const record = editRecord(ws, call.tool, call.id, call.input, call.response);
 
   if (!record) return undefined;
 

@@ -82,7 +82,7 @@ describe("with no decorators configured, nothing changes", () => {
     const withReader = gather({ ...okReaders(list), decorate: reader }, EMPTY_MODEL);
     expect(withReader).toEqual(without);
     expect(ticks).toBe(0);
-    const frame = (m: typeof without) => renderSidebar(arrangeEntries(m.list, "alpha", false).list, 1, 0, 30, 40, undefined, 0);
+    const frame = (m: typeof without) => renderSidebar(arrangeEntries(m.list, "alpha", false).list, 1, { offset: 0, height: 30, width: 40, limits: undefined, now: 0 });
     expect(frame(withReader)).toEqual(frame(without));
   });
 });
@@ -161,7 +161,7 @@ describe("decorated cards", () => {
       ["ENG-3", "other"],
     ]);
     expect(grouped.map((_, i) => startsLane(grouped, i))).toEqual([false, true, true, true]);
-    const rows = plain(renderSidebar(grouped, 1, 0, 30, 40, undefined, 0));
+    const rows = plain(renderSidebar(grouped, 1, { offset: 0, height: 30, width: 40, limits: undefined, now: 0 }));
     expect(rows.some((r) => r.includes("── ▸ MINE"))).toBe(true);
     expect(rows.some((r) => r.includes("── ▸ SIDE"))).toBe(true);
     expect(rows.some((r) => r.includes("── ▸ Other"))).toBe(true);
@@ -186,7 +186,7 @@ describe("decorated cards", () => {
   });
 
   test("without a group view the lanes stay", () => {
-    const rows = plain(renderSidebar(arrangeEntries(list, "alpha", false).list, 1, 0, 30, 40, undefined, 0));
+    const rows = plain(renderSidebar(arrangeEntries(list, "alpha", false).list, 1, { offset: 0, height: 30, width: 40, limits: undefined, now: 0 }));
     expect(rows.some((r) => r.includes("Stopped"))).toBe(true);
     expect(rows.some((r) => r.includes("▸ MINE"))).toBe(false);
   });

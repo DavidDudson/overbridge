@@ -57,13 +57,16 @@ describe("github board", () => {
     expect(slugFromUrl("git@gitlab.com:a/b.git")).toBeUndefined();
   });
 
-  const page = (n: number, next?: string) =>
-    JSON.stringify({
-      data: { repository: { issues: { pageInfo: { hasNextPage: !!next, endCursor: next ?? null }, nodes: [{ number: n, title: `t${n}`, url: `u${n}`, updatedAt: "2026-01-01T00:00:00Z", labels: { nodes: [] }, parent: null, blockedBy: { nodes: [] } }] } } },
-    });
+});
 
-  const ok = (stdout: string) => ({ ok: true, stdout, stderr: "", code: 0 });
+const page = (n: number, next?: string) =>
+  JSON.stringify({
+    data: { repository: { issues: { pageInfo: { hasNextPage: !!next, endCursor: next ?? null }, nodes: [{ number: n, title: `t${n}`, url: `u${n}`, updatedAt: "2026-01-01T00:00:00Z", labels: { nodes: [] }, parent: null, blockedBy: { nodes: [] } }] } } },
+  });
 
+const ok = (stdout: string) => ({ ok: true, stdout, stderr: "", code: 0 });
+
+describe("github board paging", () => {
   test("nextCursor is the end cursor only while another page exists", () => {
     expect(nextCursor(page(1, "c1"))).toBe("c1");
     expect(nextCursor(page(1))).toBeUndefined();
@@ -95,15 +98,24 @@ describe("github board", () => {
   test("a cursor that never ends stops at the page cap", () => {
     expect(() => githubRows("o/r", "ob", (cmd) => (cmd[2] === "user" ? ok("me") : ok(page(1, "again"))))).toThrow(`more than ${MAX_PAGES * 100}`);
   });
+});
 
-  const withStatus = (status: string | null | undefined, labels: string[] = []) =>
-    JSON.stringify({
-      data: { repository: { issues: { nodes: [{ number: 9, title: "t", url: "u", updatedAt: "2026-01-01T00:00:00Z", labels: { nodes: labels.map((name) => ({ name })) }, parent: null, blockedBy: { nodes: [] },
-        projectItems: { nodes: [null, { fieldValueByName: null }, { fieldValueByName: status ? { name: status } : null }] } }] } } },
-    });
+const withStatus = (status: string | null | undefined, labels: string[] = []) =>
+  JSON.stringify({
+    data: { repository: { issues: { nodes: [{ number: 9, title: "t", url: "u", updatedAt: "2026-01-01T00:00:00Z", labels: { nodes: labels.map((name) => ({ name })) }, parent: null, blockedBy: { nodes: [] },
+      projectItems: { nodes: [null, { fieldValueByName: null }, { fieldValueByName: status ? { name: status } : null }] } }] } } },
+  });
 
-  const statusOf = (reply: string, columns = {}) => rowsFromGraphql(reply, "ob", columns)[0]!.status;
+const statusOf = (reply: string, columns = {}) => rowsFromGraphql(reply, "ob", columns)[0]!.status;
 
+const issue = (n: number, assignees: number, onBoard: boolean) => ({
+  number: n, title: `t${n}`, url: `u${n}`, updatedAt: "2026-01-01T00:00:00Z", labels: { nodes: [] }, parent: null, blockedBy: { nodes: [] },
+  assignees: { totalCount: assignees }, projectItems: { nodes: onBoard ? [{ fieldValueByName: { name: "Todo" } }] : [] },
+});
+
+const mixed = JSON.stringify({ data: { repository: { issues: { nodes: [issue(1, 1, true), issue(2, 0, true), issue(3, 0, false)] } } } });
+
+describe("github board status and scope", () => {
   test("the project Status column sets the status, through the configured map first", () => {
     expect(statusOf(withStatus("Done"))).toBe("done");
     expect(statusOf(withStatus("In review"))).toBe("in-progress");
@@ -123,13 +135,6 @@ describe("github board", () => {
     const rows = githubRows("o/r", "ob", (cmd) => (cmd[2] === "user" ? ok("me") : ok(withStatus("Parked"))), { parked: "blocked" });
     expect(rows[0]!.status).toBe("blocked");
   });
-
-  const issue = (n: number, assignees: number, onBoard: boolean) => ({
-    number: n, title: `t${n}`, url: `u${n}`, updatedAt: "2026-01-01T00:00:00Z", labels: { nodes: [] }, parent: null, blockedBy: { nodes: [] },
-    assignees: { totalCount: assignees }, projectItems: { nodes: onBoard ? [{ fieldValueByName: { name: "Todo" } }] : [] },
-  });
-
-  const mixed = JSON.stringify({ data: { repository: { issues: { nodes: [issue(1, 1, true), issue(2, 0, true), issue(3, 0, false)] } } } });
 
   test("scope: assigned and all keep every returned issue; unassigned keeps nobody's issues on a board", () => {
     expect(rowsFromGraphql(mixed, "ob", {}, "assigned")).toHaveLength(3);

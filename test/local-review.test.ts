@@ -219,36 +219,36 @@ describe("the Local review pane", () => {
   });
 });
 
+const hunk = (file: string): Chunk => ({ repo: "app", file, kind: ChunkKind.Hunk, header: "@@ -1,1 +1,2 @@", lines: [" a", "+b"], newStart: 1, newEnd: 2 });
+
+const setup = (iceboxed: boolean) => {
+  // the suite shares one state file: drop workspaces another test file left, so only `parked` can be listed
+  withState((s) => {
+    s.workspaces = { parked: workspace(iceboxed ? { iceboxed: { since: "2026-12-11T11:00:00Z", reason: IceboxReason.LocalReview } } : {}) };
+  });
+  const ran: string[][] = [];
+  const typed: string[] = [];
+  const loaded: string[] = [];
+  const deps: ReviewDeps = { live: () => !iceboxed, load: (ws) => (loaded.push(ws), [hunk("a.ts"), hunk("b.ts")]), type: (ws, text) => (typed.push(`${ws}: ${text}`), "") };
+  const controller = createLocalReviewController(async (args) => (ran.push([...args]), ""), () => NOW, deps);
+  controller.reload();
+
+  return { controller, ran, typed, loaded };
+};
+
+const teardown = () =>
+  withState((s) => {
+    delete s.workspaces.parked;
+  });
+
+const press = async (controller: ReturnType<typeof createLocalReviewController>, keys: readonly string[]) => {
+  for (const k of keys) {
+    controller.key(k, () => {});
+    await Bun.sleep(0);
+  }
+};
+
 describe("reviewing a workspace chunk by chunk", () => {
-  const hunk = (file: string): Chunk => ({ repo: "app", file, kind: ChunkKind.Hunk, header: "@@ -1,1 +1,2 @@", lines: [" a", "+b"], newStart: 1, newEnd: 2 });
-
-  const setup = (iceboxed: boolean) => {
-    // the suite shares one state file: drop workspaces another test file left, so only `parked` can be listed
-    withState((s) => {
-      s.workspaces = { parked: workspace(iceboxed ? { iceboxed: { since: "2026-12-11T11:00:00Z", reason: IceboxReason.LocalReview } } : {}) };
-    });
-    const ran: string[][] = [];
-    const typed: string[] = [];
-    const loaded: string[] = [];
-    const deps: ReviewDeps = { live: () => !iceboxed, load: (ws) => (loaded.push(ws), [hunk("a.ts"), hunk("b.ts")]), type: (ws, text) => (typed.push(`${ws}: ${text}`), "") };
-    const controller = createLocalReviewController(async (args) => (ran.push([...args]), ""), () => NOW, deps);
-    controller.reload();
-
-    return { controller, ran, typed, loaded };
-  };
-
-  const teardown = () =>
-    withState((s) => {
-      delete s.workspaces.parked;
-    });
-
-  const press = async (controller: ReturnType<typeof createLocalReviewController>, keys: readonly string[]) => {
-    for (const k of keys) {
-      controller.key(k, () => {});
-      await Bun.sleep(0);
-    }
-  };
-
   test("enter opens the review on the selected workspace's branch diff, and q goes back to the list", async () => {
     const { controller, loaded } = setup(true);
 
@@ -321,6 +321,9 @@ describe("reviewing a workspace chunk by chunk", () => {
     }
   });
 
+});
+
+describe("reviewing: approval", () => {
   test("approving runs the ship step: thaw with /ship-pr when iceboxed, typed when live", async () => {
     const iced = setup(true);
 
@@ -362,6 +365,9 @@ describe("reviewing a workspace chunk by chunk", () => {
     }
   });
 
+});
+
+describe("reviewing: notes and failures", () => {
   test("approving with an unsent note ships nothing", async () => {
     const { controller, ran } = setup(true);
 
@@ -385,6 +391,9 @@ describe("reviewing a workspace chunk by chunk", () => {
     }
   });
 
+});
+
+describe("reviewing: delivery and failures", () => {
   test("a second y while one is being delivered is ignored", async () => {
     withState((s) => {
       s.workspaces.parked = workspace({ iceboxed: { since: "2026-12-11T11:00:00Z", reason: IceboxReason.LocalReview } });
@@ -420,6 +429,9 @@ describe("reviewing a workspace chunk by chunk", () => {
     }
   });
 
+});
+
+describe("reviewing: refusals", () => {
   test("a diff that fails to load shows why and cannot be approved", async () => {
     withState((s) => {
       s.workspaces.parked = workspace({ iceboxed: { since: "2026-12-11T11:00:00Z", reason: IceboxReason.LocalReview } });
