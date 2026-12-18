@@ -173,7 +173,7 @@ Workspaces
                                         model sticks for up and thaw. Agents may run it; same refusals as relaunch
   overbridge status [--all] [--json]            claims, heads, gh-stack position, dirty and iceboxed state
   overbridge ahead [--json]                     workspaces whose branch holds commits main lacks (count, how far main
-                                        moved, subjects, the Claude session name to message); the revisit skill reads it
+                                        moved, subjects, the Claude session name to message); the whip --revisit mode reads it
   overbridge phase <plan|implement|mob-review> [--stack n/m] | --clear
                                         record where this workspace's work is, for the sidebar's task status
   overbridge decorators [ls | refresh [id]]     the root config's decorators: last run, rows, error; refresh asks for

@@ -405,7 +405,7 @@ An agy workspace has no session for \`ListAgents\` or \`SendMessage\`. \`overbri
 its last column (\`"agent": "agy"\` with \`--json\`). Reach it with \`mcp__overbridge__send {"workspace":..,"text":..}\`, which
 types the message into its agent pane and submits it. You do not hear when it finishes: check
 \`overbridge status --all\` or its sidebar card later. Use \`overbridge send\` only for agy workspaces; a Claude
-workspace takes \`SendMessage\`. To find branches still worth finishing, use the \`revisit\` skill: it reads
+workspace takes \`SendMessage\`. To find branches still worth finishing, use \`whip --revisit\`: it reads
 \`overbridge ahead --json\` and asks each workspace's Claude whether its commits are still relevant.
 
 You may read anything, and run \`overbridge status --all\`, \`overbridge repo ls\`, \`overbridge worklist show\` (the ranked list the @work tab keeps; ask the user what to start next from it), \`overbridge prs triage\` (one decision per open PR of the user's: \`pickup\` rows are unclaimed PRs that need them), \`overbridge item view\`, \`overbridge history\` (where each workspace's time went), read-only

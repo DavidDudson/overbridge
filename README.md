@@ -1720,7 +1720,7 @@ command group's last pass and failure, `review aggregate` the panel's findings a
 A cleaned-up workspace has no card. Errors, failed removals, kept-by-the-sweep and unsaved-work notes replace the line.
 Each workspace's Claude session is named after it (`claude --name <ws>`), so the orchestrator's `ListAgents` and
 `SendMessage` address it by workspace name. `overbridge ahead [--json]` lists workspaces whose branch holds commits main lacks,
-and the orchestrator's `revisit` skill uses it to ask each one's Claude whether those commits are still relevant.
+and the orchestrator's `whip --revisit` mode (the retired `revisit` skill) uses it to ask each one's Claude whether those commits are still relevant.
 The guard also allows `git worktree list` and `git checkout --ours|--theirs <file>`, which change no branch.
 
 Three audited commands give an agent the few privileged actions it needs, each narrower than the `gh` or `git` call it replaces, each acting for the workspace it is bound to only (an `OVERBRIDGE_NAME` that disagrees with the folder it runs in is refused) and each logged to the workspace's history as an `audit` record, refused runs included:
@@ -1787,7 +1787,7 @@ on PR 127"), it first checks `overbridge status --all` for a workspace that alre
 branch. If one exists, it sends that workspace's Claude `/resolve-feedback #<pr> <the rest of your request>` with
 `SendMessage` (asking to be told when it goes idle) rather than opening a duplicate workspace; only when no
 workspace holds the branch does it run `overbridge start ... --prompt '/resolve-feedback #<pr> ...'`. `/whip` there
-messages every workspace whose work is still outstanding to continue, `/revisit` asks the Claude of every workspace whose branch is ahead of main whether its commits are still relevant, and `/cleanup` finds the workspaces
+messages every workspace whose work is still outstanding to continue, `/whip --revisit` asks the Claude of every workspace whose branch is ahead of main whether its commits are still relevant, and `/cleanup` finds the workspaces
 that can go (see [Claude Code plugin](#claude-code-plugin)). The Workspaces frame is below it. Up, down, clicks, and `overbridge next` treat both frames as one list. Digits count
 the workspaces only, so `1` goes to the first workspace.
 `s` cycles how the workspaces are ordered: a-z (the default), by status (faults, then agents that want you, then busy,
