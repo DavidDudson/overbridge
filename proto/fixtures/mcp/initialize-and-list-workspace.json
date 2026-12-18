@@ -2073,7 +2073,7 @@
           },
           {
             "name": "lsp_status",
-            "description": "The language servers the daemon holds: language, root, state, resident memory and idle seconds.",
+            "description": "The language servers the daemon holds (language, root, state, resident memory, idle seconds), the workspaces that opted in, and the bounds in force (maxServers, onFull, idleTimeoutSeconds).",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -2090,8 +2090,44 @@
             }
           },
           {
+            "name": "lsp_enable",
+            "description": "Opt this workspace in to language servers. Nothing starts now: a server starts on your first lsp_* query, only while lsp.enabled is true in the root config, and at most lsp.max-servers run on the whole machine (a query over the cap is refused, not queued). Opt out with lsp_disable when you are done: it frees the server.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "ws": {
+                  "type": "string",
+                  "description": "Workspace to change; default: this one [string, e.g. \"my-workspace\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
+            "name": "lsp_disable",
+            "description": "Opt this workspace out of language servers; the daemon stops its servers on its next sweep and frees their memory.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "ws": {
+                  "type": "string",
+                  "description": "Workspace to change; default: this one [string, e.g. \"my-workspace\"]"
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "annotations": {
+              "readOnlyHint": false
+            }
+          },
+          {
             "name": "lsp_definition",
-            "description": "Where the symbol at file:line:col is defined, from a language server. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); off unless lsp.enabled is true in the root config.",
+            "description": "Where the symbol at file:line:col is defined, from a language server. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -2143,7 +2179,7 @@
           },
           {
             "name": "lsp_references",
-            "description": "Every reference to the symbol at file:line:col, declaration included. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); off unless lsp.enabled is true in the root config.",
+            "description": "Every reference to the symbol at file:line:col, declaration included. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -2195,7 +2231,7 @@
           },
           {
             "name": "lsp_hover",
-            "description": "Type and docs of the symbol at file:line:col. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); off unless lsp.enabled is true in the root config.",
+            "description": "Type and docs of the symbol at file:line:col. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -2247,7 +2283,7 @@
           },
           {
             "name": "lsp_symbols",
-            "description": "The symbols of a file, or with query a project-wide symbol search. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); off unless lsp.enabled is true in the root config.",
+            "description": "The symbols of a file, or with query a project-wide symbol search. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -2279,7 +2315,7 @@
           },
           {
             "name": "lsp_rename_preview",
-            "description": "The edit a rename of the symbol at file:line:col would make, per file. It is a preview: nothing is changed. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); off unless lsp.enabled is true in the root config.",
+            "description": "The edit a rename of the symbol at file:line:col would make, per file. It is a preview: nothing is changed. Answers carry state: state is ready, or not-ready while the server indexes (retry later; never a partial list); refused unless this workspace opted in (lsp_enable) and lsp.enabled is true in the root config.",
             "inputSchema": {
               "type": "object",
               "properties": {
