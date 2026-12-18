@@ -139,7 +139,7 @@ conversation comments: if the task or the user points at one, take its text from
 ## 1b. Record the findings
 
 Right after reading the bundle, before any reply or resolve, run `overbridge findings ingest` (the `findings_ingest` tool; `--pr <n>` when you gave one). It stores each bot-opened thread
-as a finding with the reviewer's full text and prints each finding's `id` and `thread`. This is what the review-noise stats and the `audit-reviews` skill read. It records nothing a human wrote, and it is safe to
+as a finding with the reviewer's full text and prints each finding's `id` and `thread`. This is what the review-noise stats and the `audit-history` skill (reviews mode) read. It records nothing a human wrote, and it is safe to
 run again (the same comment gives the same id). Add a bot finding the threads do not hold (a review-body comment, an outside-diff nitpick) with `findings add`.
 
 ## 2. Categorise each comment

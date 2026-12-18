@@ -1,11 +1,4 @@
----
-name: audit-reviews
-description: Read the stored review findings (the mob-review panel, CodeRabbit CLI and bot, Copilot) with what was done with each, and recommend how to cut review noise: personas and bots to trim or retune, guard and rule changes, categories of repeated false positives, and coverage two sources duplicate. Use when the user says "audit-reviews", "audit the reviews", "which reviewers are noisy", "cut review noise", "is CodeRabbit worth it", "what do Copilot and the panel duplicate", or asks what the Stats findings view shows.
----
-
-# Audit review noise
-
-> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
+# Reviews mode: audit review noise
 
 Read-only. It reads recorded findings and proposes changes. It edits nothing and files nothing without being asked.
 
