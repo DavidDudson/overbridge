@@ -212,7 +212,6 @@ mod tests {
     #[case(&["guard", "reject", "abc"], Route::Rust)]
     #[case(&["guard", "propose", "--why", "x"], Route::Rust)]
     #[case(&["guard"], Route::TypeScript)]
-    #[case(&["guard"], Route::TypeScript)]
     fn the_guard_words_are_served_by_ob_guardprop(#[case] words: &[&str], #[case] want: Route) {
         assert_eq!(route(GUARD, &args(words)), want);
     }
