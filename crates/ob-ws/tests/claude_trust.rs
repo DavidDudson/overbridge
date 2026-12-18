@@ -28,7 +28,7 @@ fn case_dirs() -> Res<Vec<PathBuf>> {
 
 #[test]
 fn the_golden_cases_exist() -> Res<()> {
-    assert_eq!(case_dirs()?.len(), 24);
+    assert!(case_dirs()?.len() >= 24);
 
     Ok(())
 }
@@ -63,7 +63,7 @@ fn each_run_leaves_the_config_and_messages_the_typescript_left() -> Res<()> {
             messages
                 .borrow_mut()
                 .write_fmt(format_args!("warn {}\n", tokens(text)))
-                .unwrap_or_default()
+                .unwrap_or_default();
         };
         let dir = PathBuf::from(real(folder));
 

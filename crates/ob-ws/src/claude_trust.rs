@@ -5,13 +5,17 @@
 
 use std::fs;
 use std::io;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
-use ob_fs::{FsError, write_atomic};
+use ob_fs::{FsError, write_atomic_mode};
 use serde_json::{Map, Value};
 
 const TRUST_KEY: &str = "hasTrustDialogAccepted";
 const PROJECTS_KEY: &str = "projects";
+
+/// The mode of a config this module creates: it holds Claude's sign-in, so only the user reads it.
+const PRIVATE_MODE: u32 = 0o600;
 
 /// A change to Claude's folder trust that could not be made.
 #[derive(Debug, thiserror::Error)]
@@ -95,10 +99,16 @@ fn update_projects(
         return Ok(());
     };
     config.insert(PROJECTS_KEY.to_owned(), Value::Object(next));
-    let mut text = serde_json::to_string_pretty(&Value::Object(config)).unwrap_or_default();
+    let mut text =
+        serde_json::to_string_pretty(&Value::Object(config)).map_err(|source| FsError::Json {
+            path: config_file.to_path_buf(),
+            source,
+        })?;
     text.push('\n');
+    let mode =
+        fs::metadata(config_file).map_or(PRIVATE_MODE, |meta| meta.permissions().mode() & 0o777);
 
-    Ok(write_atomic(config_file, text.as_bytes())?)
+    Ok(write_atomic_mode(config_file, text.as_bytes(), mode)?)
 }
 
 fn without_key(map: &Map<String, Value>, key: &str) -> Map<String, Value> {
@@ -172,6 +182,8 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
+    use std::os::unix::fs::PermissionsExt as _;
+
     use super::{ClaudeTrustError, claude_config_path, trust_folder};
 
     #[rstest]
@@ -186,6 +198,30 @@ mod tests {
         assert_eq!(
             claude_config_path(config_dir.map(Path::new), Path::new(home)),
             Path::new(want)
+        );
+    }
+
+    #[rstest]
+    #[case(None, 0o600)]
+    #[case(Some(0o640), 0o640)]
+    fn the_config_keeps_its_mode_and_a_new_one_is_private(
+        #[case] existing: Option<u32>,
+        #[case] want: u32,
+    ) {
+        let root = tempfile::tempdir().unwrap();
+        let workspace = root.path().join("w1");
+        fs::create_dir_all(&workspace).unwrap();
+        let config = root.path().join(".claude.json");
+
+        if let Some(mode) = existing {
+            fs::write(&config, "{}").unwrap();
+            fs::set_permissions(&config, fs::Permissions::from_mode(mode)).unwrap();
+        }
+        trust_folder(&config, root.path(), &workspace, &|_| {}).unwrap();
+
+        assert_eq!(
+            fs::metadata(&config).unwrap().permissions().mode() & 0o777,
+            want
         );
     }
 
