@@ -74,6 +74,9 @@ const CASES: &[(&[&str], &str)] = &[
     (&["reclaim", "resume"], "reclaim-resume.txt"),
 ];
 
+/// Routes whose output depends on the live process list: their goldens are unit tests over a fixed snapshot (`src/usage.rs`).
+const UNIT_GOLDEN: [&str; 1] = ["usage"];
+
 #[test]
 fn commands_print_what_typescript_prints() {
     for (args, file) in CASES {
@@ -91,6 +94,7 @@ fn every_route_has_a_golden_case() {
     let cased: Vec<&str> = CASES
         .iter()
         .filter_map(|(args, _)| args.first().copied())
+        .chain(UNIT_GOLDEN)
         .collect();
     let missing: Vec<&&[&str]> = ROUTES
         .iter()

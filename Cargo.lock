@@ -2586,6 +2586,7 @@ name = "obd-cmd"
 version = "2.0.0"
 dependencies = [
  "ob-cli",
+ "ob-fs",
  "ob-proc",
  "ob-work",
  "obd",
