@@ -1,29 +1,19 @@
-/** The real readers behind `GET /view/<path>`, and the `ob view` call for the views Rust builds. Never loaded by the hook. */
+/** `ob view <path>`: the model of a GUI view, read by a child. Never loaded by the hook. */
 import { bounded } from "./bounded";
 import { childError } from "./child";
-import type { ViewReaders, ViewReply } from "./gui-views";
-import { isJsonObject, parseJson } from "./json";
-import { localReviewRows } from "./local-review";
+import { isJsonObject, type JsonObject, parseJson } from "./json";
 import { obBinary } from "./ob-child";
-import { loadPerf } from "./perf-cache";
-import { findingsView } from "./perf-findings";
-import { readState } from "./state";
 import { timeoutMs } from "./timeouts";
 import { spawnCwd } from "./util";
 
-export const realViewReaders = (now: () => number = Date.now): ViewReaders => ({
-  state: () => readState(),
-  stats: () => {
-    const perf = loadPerf();
-
-    return { at: perf.at, idleDays: perf.idleDays, idle: perf.idle, findings: findingsView(0, now()).stats };
-  },
-  review: (state) => localReviewRows(state),
-});
+export interface ViewReply {
+  status: 200 | 404;
+  body: JsonObject;
+}
 
 const WORD = /^\w[\w.-]*$/;
 
-/** `ob view <path>`: the model of a view Rust builds. A view or workspace it does not know is a 404; any other failure throws. */
+/** The model of a view `ob` builds. A view or workspace it does not know is a 404; any other failure throws. */
 export async function obView(path: string): Promise<ViewReply> {
   const words = path.split("/");
 

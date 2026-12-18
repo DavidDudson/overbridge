@@ -1,5 +1,5 @@
-//! The PR list refresh over one simulated day: the Rust path costs no more GraphQL points than the TypeScript one on the same
-//! script. Both literals live in `prlist-day.json` (`expected`); `test/bench-prlist-points.test.ts` pins the TypeScript one.
+//! The PR list refresh over one simulated day: the Rust path costs no more GraphQL points than
+//! the figure frozen in `prlist-day.json` (`expected`).
 mod points;
 
 use pretty_assertions::assert_eq;
