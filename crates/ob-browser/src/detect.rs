@@ -3,7 +3,6 @@
 /// Why no adapter can place the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Missing {
-    MacOs,
     Wayland,
     NoDisplay,
 }
@@ -13,9 +12,6 @@ impl Missing {
     #[must_use]
     pub const fn text(self) -> &'static str {
         match self {
-            Self::MacOs => {
-                "macOS has no window adapter yet; the browser opens as a window of its own"
-            }
             Self::Wayland => {
                 "this Wayland compositor has no adapter (Hyprland, sway and i3 have); the browser opens as a window of its own"
             }
@@ -31,6 +27,7 @@ pub enum Session {
     Sway,
     I3,
     X11,
+    MacOs,
     Unsupported(Missing),
 }
 
@@ -42,7 +39,7 @@ pub fn detect(var: &dyn Fn(&str) -> Option<String>, macos: bool) -> Session {
     let set = |name: &str| var(name).is_some_and(|value| !value.is_empty());
 
     if macos {
-        Session::Unsupported(Missing::MacOs)
+        Session::MacOs
     } else if set("HYPRLAND_INSTANCE_SIGNATURE") {
         Session::Hyprland
     } else if set("SWAYSOCK") {
@@ -72,7 +69,7 @@ mod tests {
     #[case::other_wayland_with_xwayland(&[("WAYLAND_DISPLAY", "wayland-0"), ("DISPLAY", ":1")], false, Session::Unsupported(Missing::Wayland))]
     #[case::empty_values_do_not_count(&[("SWAYSOCK", ""), ("DISPLAY", "")], false, Session::Unsupported(Missing::NoDisplay))]
     #[case::nothing(&[], false, Session::Unsupported(Missing::NoDisplay))]
-    #[case::macos_ignores_variables(&[("DISPLAY", ":0")], true, Session::Unsupported(Missing::MacOs))]
+    #[case::macos_ignores_variables(&[("DISPLAY", ":0")], true, Session::MacOs)]
     fn the_session_follows_the_variables_set(
         #[case] vars: &[(&str, &str)],
         #[case] macos: bool,
@@ -89,10 +86,6 @@ mod tests {
 
     #[test]
     fn every_missing_adapter_says_what_happens_instead() {
-        assert_eq!(
-            Missing::MacOs.text(),
-            "macOS has no window adapter yet; the browser opens as a window of its own"
-        );
         assert_eq!(
             Missing::NoDisplay.text(),
             "no display is set; the browser cannot open"
