@@ -13,6 +13,7 @@
 
 [layers]
 ob = 6
+ob-apps = 1
 ob-cache = 1
 ob-check = 3
 ob-checkq = 2
@@ -64,7 +65,7 @@ ob-check = 7
 ob-cli = 6
 ob-guard = 4
 ob-life = 11
-ob-work = 8
+ob-work = 9
 ob-ws = 5
 obd-cmd = 4
 ob-hook = 9
@@ -108,6 +109,7 @@ obd = 15
 default = 0
 
 [pub-budget.crates]
+ob-apps = 25
 ob-job = 5
 ob-life = 5
 ob-ws = 100

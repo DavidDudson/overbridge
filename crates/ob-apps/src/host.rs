@@ -6,10 +6,17 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use super::spec::Ready;
+/// How an app is asked whether it is up.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ready {
+    /// Any answer to a GET on `url` (its `{port}` filled in).
+    Http(String),
+    /// A connection to `port`, else the app's own port.
+    Tcp(Option<u16>),
+}
 
 /// What an app asks of the processes: who lives, and the signals that end a group.
-pub(crate) trait Procs {
+pub trait Procs {
     /// The process exists and is not a zombie.
     fn alive(&self, pid: u32) -> bool;
     /// Some process of the group is still there.
@@ -19,7 +26,7 @@ pub(crate) trait Procs {
 }
 
 /// What an app asks of the network.
-pub(crate) trait Probe {
+pub trait Probe {
     /// Nothing listens on the port now.
     fn port_free(&self, port: u16) -> bool;
     /// The app answers its ready check.
@@ -27,7 +34,7 @@ pub(crate) trait Probe {
 }
 
 /// What an app asks of the shell: commands run to their end and an app started detached.
-pub(crate) trait Shell {
+pub trait Shell {
     /// `sh -c cmd` in `cwd`, run to its end: the exit code and, with no `log`, what it printed (stderr, else stdout); none when it could not start.
     fn run(&self, cmd: &str, cwd: &Path, log: Option<&Path>) -> Option<(i32, String)>;
     /// `sh -c cmd` in a process group of its own, output to `log`: its pid.
@@ -35,20 +42,20 @@ pub(crate) trait Shell {
 }
 
 /// What an app asks of the clock and the desktop.
-pub(crate) trait Pace {
+pub trait Pace {
     fn sleep_ms(&self, ms: u64);
     fn now_ms(&self) -> u64;
     fn open_browser(&self, url: &str);
 }
 
 /// Everything an app asks of the machine.
-pub(crate) trait Host: Procs + Probe + Shell + Pace {}
+pub trait Host: Procs + Probe + Shell + Pace {}
 
 impl<T: Procs + Probe + Shell + Pace> Host for T {}
 
 /// The real machine.
 #[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct System;
+pub struct System;
 
 fn pid_of(count: u32) -> Option<rustix::process::Pid> {
     rustix::process::Pid::from_raw(i32::try_from(count).ok()?)
@@ -232,7 +239,8 @@ fn http_answers(url: &str) -> bool {
 }
 
 /// Replace `{port}` in a command or url.
-pub(crate) fn with_port(text: &str, port: Option<u16>) -> String {
+#[must_use]
+pub fn with_port(text: &str, port: Option<u16>) -> String {
     // built in two pieces: a literal `{port}` reads as a format string to clippy
 
     text.replace(

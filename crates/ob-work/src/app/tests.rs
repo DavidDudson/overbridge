@@ -6,9 +6,8 @@ use rstest::rstest;
 
 use serde_json::json;
 
-use super::host::{Pace, Probe, Procs, Shell};
-use super::spec::spec_of;
 use super::*;
+use ob_apps::{Pace, Probe, Procs, Shell, spec_of};
 
 /// A machine that does what it is told: which pids live, which ports are taken, what the ready check says.
 #[derive(Default)]
@@ -166,14 +165,15 @@ fn start_takes_the_first_free_port_and_writes_the_record() {
     assert_eq!(rec, Ok(()));
     assert_eq!(host.ran.borrow().as_slice(), ["serve 3001"]);
     assert_eq!(
-        std::fs::read_to_string(record_path(&world.env, "ws1", "app", "web")).unwrap_or_default(),
+        std::fs::read_to_string(record_path(&world.env.root, "ws1", "app", "web"))
+            .unwrap_or_default(),
         "{\"pid\":1,\"startedAtMs\":1000,\"port\":3001}\n"
     );
     assert_eq!(
         said,
         format!(
             "started web (pid 1, port 3001); log: {}\nweb is ready at http://localhost:3001/up\n",
-            log_path(&world.env, "ws1", "app", "web").display()
+            log_path(&world.env.root, "ws1", "app", "web").display()
         )
     );
 }
@@ -187,9 +187,9 @@ fn a_port_a_workspace_holds_is_skipped_and_an_empty_pool_names_who_holds_it() {
     };
 
     host.alive.borrow_mut().push(77);
-    std::fs::create_dir_all(apps_dir(&world.env, "ws2", "app")).unwrap_or_default();
-    write_record(
-        &world.env,
+    std::fs::create_dir_all(apps_dir(&world.env.root, "ws2", "app")).unwrap_or_default();
+    assert!(write_record(
+        &world.env.root,
         "ws2",
         "app",
         "web",
@@ -198,7 +198,7 @@ fn a_port_a_workspace_holds_is_skipped_and_an_empty_pool_names_who_holds_it() {
             port: Some(3000),
             started_at_ms: 1,
         },
-    );
+    ));
     let (rec, _) = go(&world, &host, false, start);
 
     assert_eq!(
@@ -222,7 +222,7 @@ fn an_app_that_dies_before_it_is_ready_is_reported_not_waited_for() {
         rec,
         Err(format!(
             "web exited before it was ready; see {}",
-            log_path(&world.env, "ws1", "app", "web").display()
+            log_path(&world.env.root, "ws1", "app", "web").display()
         ))
     );
     assert_eq!(host.slept.get(), 0);
@@ -261,7 +261,7 @@ fn a_failed_prepare_stops_before_the_app_starts() {
         rec,
         Err(format!(
             "web: prepare failed (exit 2); see {}",
-            log_path(&world.env, "ws1", "app", "web").display()
+            log_path(&world.env.root, "ws1", "app", "web").display()
         ))
     );
     assert_eq!(host.ran.borrow().as_slice(), ["make"]);
@@ -276,9 +276,9 @@ fn stop_runs_the_stop_command_kills_the_group_and_drops_the_record() {
     let host = Fake::default();
 
     host.alive.borrow_mut().push(5);
-    std::fs::create_dir_all(apps_dir(&world.env, "ws1", "app")).unwrap_or_default();
-    write_record(
-        &world.env,
+    std::fs::create_dir_all(apps_dir(&world.env.root, "ws1", "app")).unwrap_or_default();
+    assert!(write_record(
+        &world.env.root,
         "ws1",
         "app",
         "web",
@@ -287,13 +287,13 @@ fn stop_runs_the_stop_command_kills_the_group_and_drops_the_record() {
             port: Some(3000),
             started_at_ms: 1,
         },
-    );
+    ));
     let (rec, said) = go(&world, &host, false, stop);
 
     assert_eq!((rec, said.as_str()), (Ok(()), "stopped web\n"));
     assert_eq!(host.ran.borrow().as_slice(), ["down 3000"]);
     assert_eq!(host.alive.borrow().len(), 0);
-    assert!(!record_path(&world.env, "ws1", "app", "web").exists());
+    assert!(!record_path(&world.env.root, "ws1", "app", "web").exists());
     assert_eq!(go(&world, &host, false, stop).1, "web is not running\n");
 }
 
@@ -301,12 +301,12 @@ fn stop_runs_the_stop_command_kills_the_group_and_drops_the_record() {
 fn status_words() {
     let world = world(spec(&[3000]));
     let host = Fake::default();
-    let phrase = |head: &Fake| describe(&world.env, head, "ws1", &world.found);
+    let phrase = |head: &Fake| describe(&world.env.root, head, "ws1", &world.found);
 
     assert_eq!(phrase(&host), "app/web: stopped");
-    std::fs::create_dir_all(apps_dir(&world.env, "ws1", "app")).unwrap_or_default();
-    write_record(
-        &world.env,
+    std::fs::create_dir_all(apps_dir(&world.env.root, "ws1", "app")).unwrap_or_default();
+    assert!(write_record(
+        &world.env.root,
         "ws1",
         "app",
         "web",
@@ -315,7 +315,7 @@ fn status_words() {
             port: Some(3000),
             started_at_ms: 1,
         },
-    );
+    ));
     assert_eq!(phrase(&host), "app/web: exited :3000");
     host.alive.borrow_mut().push(9);
     assert_eq!(phrase(&host), "app/web: starting :3000");
@@ -329,14 +329,14 @@ fn status_words() {
 fn a_record_with_a_pid_a_group_signal_would_misdirect_is_no_record(#[case] pid: u32) {
     let world = world(spec(&[]));
 
-    std::fs::create_dir_all(apps_dir(&world.env, "ws1", "app")).unwrap_or_default();
+    std::fs::create_dir_all(apps_dir(&world.env.root, "ws1", "app")).unwrap_or_default();
     std::fs::write(
-        record_path(&world.env, "ws1", "app", "web"),
+        record_path(&world.env.root, "ws1", "app", "web"),
         format!("{{\"pid\":{pid}}}"),
     )
     .unwrap_or_default();
 
-    assert_eq!(read_record(&world.env, "ws1", "app", "web"), None);
+    assert_eq!(read_record(&world.env.root, "ws1", "app", "web"), None);
 }
 
 #[rstest]
