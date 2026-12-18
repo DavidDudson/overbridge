@@ -19,6 +19,7 @@ path = "src/main.rs"
 [dependencies]
 getrandom.workspace = true
 ob-cli = { path = "../ob-cli" }
+ob-findings = { path = "../ob-findings" }
 ob-history-native = { path = "../ob-history-native" }
 ob-localreview = { path = "../ob-localreview" }
 ob-recommend = { path = "../ob-recommend" }

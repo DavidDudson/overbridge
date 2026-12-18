@@ -1,0 +1,25 @@
+[package]
+name = "ob-findings"
+description = "The agent's review-finding writers: dispose, add, link and the reason taxonomy over the findings store. Library code behind the findings_* tools; no CLI subcommand"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ob_findings"
+
+[dependencies]
+ob-fs = { path = "../ob-fs" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

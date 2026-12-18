@@ -130,6 +130,30 @@ impl InProcess {
         }
     }
 
+    /// `findings taxonomy|dispose|add|link`, library code with no CLI form: answered here, never by the child. The readers (`ls`, `stats`)
+    /// and `ingest` are the child's, so any other word is none.
+    fn findings(&self, argv: &[String]) -> Option<Ran> {
+        let env = self.env.as_ref()?;
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(0));
+        let meta = env.meta();
+        let reply = ob_findings::run(
+            argv,
+            &ob_findings::Env {
+                meta: &meta,
+                name: env.name.as_deref(),
+                now_ms,
+            },
+        )?;
+
+        Some(Ran {
+            code: reply.code,
+            stdout: reply.stdout,
+            stderr: reply.stderr,
+        })
+    }
+
     fn on(&self, command: &str) -> bool {
         self.commands.iter().any(|ch| ch == command)
     }
@@ -167,6 +191,7 @@ impl Exec for InProcess {
             Some("repo") if self.on("repo") => self.cli(argv),
             Some("comment-recommend") => Some(self.recommend(argv)),
             Some("local-review") => Some(self.local_review(argv)),
+            Some("findings") => self.findings(argv),
             _ => None,
         };
 
@@ -389,6 +414,71 @@ mod tests {
                 code: 0,
                 stdout: String::new(),
                 stderr: "w is no longer awaiting local review\n".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn findings_writers_are_answered_here_and_the_readers_go_to_the_child() {
+        let (dir, _env) = root_with("");
+
+        std::fs::create_dir_all(dir.path().join(".overbridge")).unwrap();
+
+        let root = dir.path().to_str().unwrap().to_owned();
+        let env = Env::from_vars(
+            |key| match key {
+                "OVERBRIDGE_ROOT" => Some(root.clone()),
+                "OVERBRIDGE_NAME" => Some("w".to_owned()),
+                _ => None,
+            },
+            dir.path().join("w"),
+        );
+        let exec = native("").with_env(env);
+        let say = |text: &[&str]| -> Ran {
+            exec.run(
+                &text
+                    .iter()
+                    .map(|word| (*word).to_owned())
+                    .collect::<Vec<_>>(),
+            )
+        };
+
+        assert_eq!(
+            say(&[
+                "findings",
+                "add",
+                "--items",
+                r#"{"source":"copilot","recommendation":"Use a Set here.","id":"f1"}"#
+            ]),
+            Ran {
+                code: 0,
+                stdout: "{\"recorded\":1,\"ids\":[\"f1\"]}\n".to_owned(),
+                stderr: String::new()
+            }
+        );
+        assert_eq!(
+            say(&[
+                "findings",
+                "dispose",
+                "--items",
+                r#"{"id":"f1","outcome":"actioned","note":"applied the fix"}"#
+            ]),
+            Ran {
+                code: 0,
+                stdout: "recorded 1 disposition(s): 1 actioned, 0 not actioned\n".to_owned(),
+                stderr: String::new()
+            }
+        );
+        assert_eq!(
+            say(&["findings", "link", "--key", "k", "f1", "f1"]).stdout,
+            "linked 2 findings as one issue\n"
+        );
+        assert_eq!(
+            say(&["findings", "ls", "--json"]),
+            Ran {
+                code: 9,
+                stdout: "findings ls --json".to_owned(),
+                stderr: String::new()
             }
         );
     }

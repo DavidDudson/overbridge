@@ -26,6 +26,7 @@ ob-request-cmd = 3
 ob-gh = 1
 ob-prlist = 0
 ob-recommend = 1
+ob-findings = 2
 ob-localreview = 2
 ob-git = 1
 ob-guard = 2
@@ -66,7 +67,7 @@ default = 3
 
 [fan-out.crates]
 ob = 11
-ob-mcp = 5
+ob-mcp = 6
 ob-check = 7
 ob-cli = 6
 ob-guard = 4
@@ -119,6 +120,7 @@ default = 0
 ob-apps = 25
 ob-job = 5
 ob-localreview = 3
+ob-findings = 3
 ob-life = 5
 ob-ws = 105
 ob-meter = 9
