@@ -6,6 +6,7 @@
 //! lifecycle is tested without a browser.
 
 mod adapter;
+mod bridge;
 mod cdp;
 mod child;
 mod compositor;
@@ -25,6 +26,7 @@ mod sway;
 mod xdotool;
 
 pub use adapter::Adapter;
+pub use bridge::{Bridge, Pumped};
 pub use cdp::{DecodeError, Decoder, MAX_MESSAGE_BYTES, Message, encode};
 pub use child::ChildProcess;
 pub use compositor::{Compositor, CompositorError, CompositorSurface, Hyprland, Runner};
