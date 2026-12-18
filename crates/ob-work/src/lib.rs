@@ -14,6 +14,7 @@ use ob_cli::GitCli;
 
 mod ahead;
 mod app;
+mod artifacts;
 mod audited;
 mod browser;
 mod ci;
@@ -63,6 +64,7 @@ pub use skills::run as skills_lint;
 pub const ROUTES: &[&[&str]] = &[
     &["gh"],
     &["app"],
+    &["artifacts"],
     &["browser"],
     &["decorators"],
     &["diff"],
@@ -194,6 +196,7 @@ pub fn run_with(env: &Env, args: &[String], server: &dyn Server, io: &mut Io<'_>
         ["diff", rest @ ..] => diff_show::run(env, &diff_git::Proc, rest, io),
         ["widths", rest @ ..] => widths::run(&|name| std::env::var(name).ok(), rest),
         ["app", rest @ ..] => app::run(env, &app::System, rest, io),
+        ["artifacts", rest @ ..] => artifacts::run(env, &artifacts::Host::from_process(), rest, io),
         ["browser", rest @ ..] => browser::run(env, &browser::System, rest, io),
         ["whoami", ..] => whoami::run(env, io),
         ["silence", rest @ ..] => silence::run(env, server, rest, io),
@@ -288,6 +291,7 @@ mod tests {
                 "ship",
                 "ci",
                 "review",
+                "artifacts",
             ]
             .contains(&result[0])
         }) {

@@ -1,0 +1,516 @@
+[
+ {
+  "args": [
+   "artifacts",
+   "ls",
+   "--ws",
+   "w"
+  ],
+  "stdout": "check-1749996400000-39d3    1h  check      check       vitest · passed\nbfbac3fe    2h  handoff    handoff     Handoff one\ncheck-1749992800000-617f    2h  check      check       tsc · failed (exit 2)\ncheck-1749991000000-6f64    2h  check      check       lint · stopped\n931cde48    3h  plan       plan mode   front matter\ne2cc8375    4h  plan       plan mode   Deep é heading xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nd7bfb730    7h  test-plan  registered  Test plan X\nfd99a0de    8h  pr-body    registered  PR body\neaf59e92    9h  scratch    registered  plain\na4b68163   10h  test-plan  tmp         tmp test plan\nc999b1da   11h  scratch    tmp         just notes\n8c295f86   12h  handoff    tmp         handoff text\nd2298e21   13h  pr-body    tmp         body\n6dba49a6   15h  review     mob-review  mob-review report · 2 findings\ndfa93516   18h  review     mob-review  mob-review report\n",
+  "stderr": "",
+  "exit": 0,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "ls",
+   "--all"
+  ],
+  "stdout": "w:check-1749996400000-39d3    1h  check      check       vitest · passed\nw:bfbac3fe    2h  handoff    handoff     Handoff one\nw:check-1749992800000-617f    2h  check      check       tsc · failed (exit 2)\nw:check-1749991000000-6f64    2h  check      check       lint · stopped\nw:931cde48    3h  plan       plan mode   front matter\nw:e2cc8375    4h  plan       plan mode   Deep é heading xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\ny:ad946f04    5h  plan       plan mode   code first\n@root:f63f5bdd    6h  plan       plan mode   o.md\nw:d7bfb730    7h  test-plan  registered  Test plan X\nw:fd99a0de    8h  pr-body    registered  PR body\nw:eaf59e92    9h  scratch    registered  plain\nw:a4b68163   10h  test-plan  tmp         tmp test plan\nw:c999b1da   11h  scratch    tmp         just notes\nw:8c295f86   12h  handoff    tmp         handoff text\nw:d2298e21   13h  pr-body    tmp         body\nw:6dba49a6   15h  review     mob-review  mob-review report · 2 findings\nw:dfa93516   18h  review     mob-review  mob-review report\n",
+  "stderr": "",
+  "exit": 0,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "ls",
+   "--ws",
+   "w",
+   "--json"
+  ],
+  "stdout": "[{\"id\":\"check-1749996400000-39d3\",\"ws\":\"w\",\"kind\":\"check\",\"title\":\"vitest · passed\",\"at\":1749996400000,\"source\":\"check\"},{\"id\":\"bfbac3fe\",\"ws\":\"w\",\"kind\":\"handoff\",\"title\":\"Handoff one\",\"at\":1749992800000,\"source\":\"handoff\",\"path\":\"/tmp/ob-artifacts-golden/w/.overbridge/handoffs/h1.md\"},{\"id\":\"check-1749992800000-617f\",\"ws\":\"w\",\"kind\":\"check\",\"title\":\"tsc · failed (exit 2)\",\"at\":1749992800000,\"source\":\"check\"},{\"id\":\"check-1749991000000-6f64\",\"ws\":\"w\",\"kind\":\"check\",\"title\":\"lint · stopped\",\"at\":1749991000000,\"source\":\"check\"},{\"id\":\"931cde48\",\"ws\":\"w\",\"kind\":\"plan\",\"title\":\"front matter\",\"at\":1749989200000,\"source\":\"plan mode\",\"path\":\"/tmp/ob-artifacts-golden/w/app/.overbridge-plans/p.md\"},{\"id\":\"e2cc8375\",\"ws\":\"w\",\"kind\":\"plan\",\"title\":\"Deep é heading xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"at\":1749985600000,\"source\":\"plan mode\",\"path\":\"/tmp/ob-artifacts-golden/w/.overbridge-plans/q.md\"},{\"id\":\"d7bfb730\",\"ws\":\"w\",\"kind\":\"test-plan\",\"title\":\"Test plan X\",\"at\":1749974800000,\"source\":\"registered\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/artifacts/w/17~test-plan-x.md\"},{\"id\":\"fd99a0de\",\"ws\":\"w\",\"kind\":\"pr-body\",\"title\":\"PR body\",\"at\":1749971200000,\"source\":\"registered\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/artifacts/w/18~pr-body-y.md\"},{\"id\":\"eaf59e92\",\"ws\":\"w\",\"kind\":\"scratch\",\"title\":\"plain\",\"at\":1749967600000,\"source\":\"registered\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/artifacts/w/19~weird.md\"},{\"id\":\"a4b68163\",\"ws\":\"w\",\"kind\":\"test-plan\",\"title\":\"tmp test plan\",\"at\":1749964000000,\"source\":\"tmp\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/tmp/w/test-plan.md\"},{\"id\":\"c999b1da\",\"ws\":\"w\",\"kind\":\"scratch\",\"title\":\"just notes\",\"at\":1749960400000,\"source\":\"tmp\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/tmp/w/notes.txt\"},{\"id\":\"8c295f86\",\"ws\":\"w\",\"kind\":\"handoff\",\"title\":\"handoff text\",\"at\":1749956800000,\"source\":\"tmp\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/tmp/w/Handoff-x.md\"},{\"id\":\"d2298e21\",\"ws\":\"w\",\"kind\":\"pr-body\",\"title\":\"body\",\"at\":1749953200000,\"source\":\"tmp\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/tmp/w/pr_body.md\"},{\"id\":\"6dba49a6\",\"ws\":\"w\",\"kind\":\"review\",\"title\":\"mob-review report · 2 findings\",\"at\":1749946000000,\"source\":\"mob-review\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/tmp/w/rev1/aggregate.json\"},{\"id\":\"dfa93516\",\"ws\":\"w\",\"kind\":\"review\",\"title\":\"mob-review report\",\"at\":1749935200000,\"source\":\"mob-review\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/tmp/w/rev3/aggregate.json\"}]\n",
+  "stderr": "",
+  "exit": 0,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "ls",
+   "--all",
+   "--kind",
+   "plan",
+   "--json"
+  ],
+  "stdout": "[{\"id\":\"931cde48\",\"ws\":\"w\",\"kind\":\"plan\",\"title\":\"front matter\",\"at\":1749989200000,\"source\":\"plan mode\",\"path\":\"/tmp/ob-artifacts-golden/w/app/.overbridge-plans/p.md\"},{\"id\":\"e2cc8375\",\"ws\":\"w\",\"kind\":\"plan\",\"title\":\"Deep é heading xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"at\":1749985600000,\"source\":\"plan mode\",\"path\":\"/tmp/ob-artifacts-golden/w/.overbridge-plans/q.md\"},{\"id\":\"ad946f04\",\"ws\":\"y\",\"kind\":\"plan\",\"title\":\"code first\",\"at\":1749982000000,\"source\":\"plan mode\",\"path\":\"/tmp/ob-artifacts-golden/y/.overbridge-plans/ay.md\"},{\"id\":\"f63f5bdd\",\"ws\":\"@root\",\"kind\":\"plan\",\"title\":\"o.md\",\"at\":1749978400000,\"source\":\"plan mode\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/orchestration/plans/o.md\"}]\n",
+  "stderr": "",
+  "exit": 0,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "ls",
+   "--ws",
+   "nobody"
+  ],
+  "stdout": "",
+  "stderr": "no artifacts\n",
+  "exit": 0,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "ls",
+   "--ws",
+   "@root",
+   "--json"
+  ],
+  "stdout": "[{\"id\":\"f63f5bdd\",\"ws\":\"@root\",\"kind\":\"plan\",\"title\":\"o.md\",\"at\":1749978400000,\"source\":\"plan mode\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/orchestration/plans/o.md\"}]\n",
+  "stderr": "",
+  "exit": 0,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "ls",
+   "--ws",
+   "w",
+   "--kind",
+   "check"
+  ],
+  "stdout": "check-1749996400000-39d3    1h  check      check       vitest · passed\ncheck-1749992800000-617f    2h  check      check       tsc · failed (exit 2)\ncheck-1749991000000-6f64    2h  check      check       lint · stopped\n",
+  "stderr": "",
+  "exit": 0,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "view",
+   "bfbac3fe",
+   "--ws",
+   "w",
+   "--raw"
+  ],
+  "stdout": "# Handoff one\n\nNext: do *the* thing.\n- item one is long enough that it needs to wrap over more than one row of the viewer okay\n- item two\n1. first\n2) second\n\n> quoted words\n\n```sh\nls -la\n```\n\n| a | b |\n|---|---|\n    indented code\n",
+  "stderr": "",
+  "exit": 0,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "view",
+   "bfbac3fe"
+  ],
+  "stdout": "\nHandoff one\n\nNext: do *the* thing.\n• item one is long enough that it needs to wrap over more than one row of the viewer okay\n• item two\n1. first\n2) second\n\n▎ quoted words\n\n```sh\nls -la\n```\n\n| a | b |\n|---|---|\n    indented code\n\n",
+  "stderr": "",
+  "exit": 0,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "view",
+   "w:bfbac3fe"
+  ],
+  "stdout": "\nHandoff one\n\nNext: do *the* thing.\n• item one is long enough that it needs to wrap over more than one row of the viewer okay\n• item two\n1. first\n2) second\n\n▎ quoted words\n\n```sh\nls -la\n```\n\n| a | b |\n|---|---|\n    indented code\n\n",
+  "stderr": "",
+  "exit": 0,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "view",
+   "6dba49a6",
+   "--ws",
+   "w"
+  ],
+  "stdout": "\nmob-review report\n\n| p | n |\n\n• one\n• two\n\n\n[high] S1\na.ts:12 · sec · bug\n\nD1\n\nSuggestion: fix it\n\n\n[low] S2\nb.ts:3 · x · y\n\nD2\n\n",
+  "stderr": "",
+  "exit": 0,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "view",
+   "check-1749996400000-39d3",
+   "--ws",
+   "w"
+  ],
+  "stdout": "\nvitest · passed\n\n• repo: app\n• command: `vitest run a.ts`\n• ran: 61.9s, queued 0.3s\n• ended: 2025-06-15T14:06:40.000Z\n",
+  "stderr": "",
+  "exit": 0,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "view",
+   "check-1749992800000-617f",
+   "--ws",
+   "w",
+   "--raw"
+  ],
+  "stdout": "# tsc · failed (exit 2)\n\n- repo: app\n- command: `tsc`\n- ran: 1.5s, queued 0.0s\n- ended: 2025-06-15T13:06:40.000Z\n",
+  "stderr": "",
+  "exit": 0,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "view",
+   "e2cc8375",
+   "--ws",
+   "w"
+  ],
+  "stdout": "\nDeep é heading\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n",
+  "stderr": "",
+  "exit": 0,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "view",
+   "eaf59e92",
+   "--ws",
+   "w"
+  ],
+  "stdout": "plain\nwindows line\n\n",
+  "stderr": "",
+  "exit": 0,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "view",
+   "ad946f04"
+  ],
+  "stdout": "```\ncode first\n```\nreal line\n\n",
+  "stderr": "",
+  "exit": 0,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "view",
+   "b"
+  ],
+  "stdout": "\nHandoff one\n\nNext: do *the* thing.\n• item one is long enough that it needs to wrap over more than one row of the viewer okay\n• item two\n1. first\n2) second\n\n▎ quoted words\n\n```sh\nls -la\n```\n\n| a | b |\n|---|---|\n    indented code\n\n",
+  "stderr": "",
+  "exit": 0,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "view",
+   "nope"
+  ],
+  "stdout": "",
+  "stderr": "overbridge: no artifact nope; run overbridge artifacts ls\n",
+  "exit": 1,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "view",
+   "w:nope"
+  ],
+  "stdout": "",
+  "stderr": "overbridge: no artifact w:nope; run overbridge artifacts ls\n",
+  "exit": 1,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "view",
+   "bfbac3fe",
+   "--ws",
+   "y"
+  ],
+  "stdout": "",
+  "stderr": "overbridge: no artifact bfbac3fe; run overbridge artifacts ls\n",
+  "exit": 1,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "view",
+   ":x"
+  ],
+  "stdout": "",
+  "stderr": "overbridge: not a workspace name: \n",
+  "exit": 1,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "add",
+   "--kind",
+   "pr-body",
+   "--title",
+   "My Title",
+   "--ws",
+   "w",
+   "/tmp/ob-artifacts-golden/in.md"
+  ],
+  "stdout": "/tmp/ob-artifacts-golden/.overbridge/artifacts/w/1750000000000~pr-body-my-title.md\n",
+  "stderr": "",
+  "exit": 0,
+  "added": [
+   {
+    "path": "/tmp/ob-artifacts-golden/.overbridge/artifacts/w/1750000000000~pr-body-my-title.md",
+    "content": "# My Title\n\ntext for add\nmore\n"
+   }
+  ]
+ },
+ {
+  "args": [
+   "artifacts",
+   "add",
+   "--kind",
+   "plan",
+   "--ws",
+   "w",
+   "/tmp/ob-artifacts-golden/in.md"
+  ],
+  "stdout": "/tmp/ob-artifacts-golden/.overbridge/artifacts/w/1750000000000~plan-text-for-add.md\n",
+  "stderr": "",
+  "exit": 0,
+  "added": [
+   {
+    "path": "/tmp/ob-artifacts-golden/.overbridge/artifacts/w/1750000000000~plan-text-for-add.md",
+    "content": "text for add\nmore\n"
+   }
+  ]
+ },
+ {
+  "args": [
+   "artifacts",
+   "add",
+   "--kind",
+   "scratch",
+   "--ws",
+   "w",
+   "/tmp/ob-artifacts-golden/blank.md"
+  ],
+  "stdout": "",
+  "stderr": "overbridge: nothing to register: the content is empty\n",
+  "exit": 1,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "add",
+   "--kind",
+   "check",
+   "--ws",
+   "w",
+   "/tmp/ob-artifacts-golden/in.md"
+  ],
+  "stdout": "",
+  "stderr": "overbridge: add needs --kind pr-body|test-plan|plan|scratch\nusage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\n       overbridge artifacts viewer [--ws name | --all] [--id id]\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch\n",
+  "exit": 1,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "add",
+   "--ws",
+   "w",
+   "/tmp/ob-artifacts-golden/in.md"
+  ],
+  "stdout": "",
+  "stderr": "overbridge: add needs --kind pr-body|test-plan|plan|scratch\nusage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\n       overbridge artifacts viewer [--ws name | --all] [--id id]\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch\n",
+  "exit": 1,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "add",
+   "--kind",
+   "plan",
+   "--ws",
+   "nobody",
+   "/tmp/ob-artifacts-golden/in.md"
+  ],
+  "stdout": "",
+  "stderr": "overbridge: no workspace 'nobody'\n",
+  "exit": 1,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "add",
+   "--kind",
+   "plan",
+   "/tmp/ob-artifacts-golden/in.md"
+  ],
+  "stdout": "",
+  "stderr": "overbridge: not inside a workspace; cd into one or pass --ws <name>\n",
+  "exit": 1,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "add",
+   "--kind",
+   "plan",
+   "--title",
+   "Zz Qq!!",
+   "--ws",
+   "w",
+   "/tmp/ob-artifacts-golden/in.md"
+  ],
+  "stdout": "/tmp/ob-artifacts-golden/.overbridge/artifacts/w/1750000000000~plan-zz-qq.md\n",
+  "stderr": "",
+  "exit": 0,
+  "added": [
+   {
+    "path": "/tmp/ob-artifacts-golden/.overbridge/artifacts/w/1750000000000~plan-zz-qq.md",
+    "content": "# Zz Qq!!\n\ntext for add\nmore\n"
+   }
+  ]
+ },
+ {
+  "args": [
+   "artifacts"
+  ],
+  "stdout": "",
+  "stderr": "overbridge: usage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\n       overbridge artifacts viewer [--ws name | --all] [--id id]\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch\n",
+  "exit": 1,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "bogus"
+  ],
+  "stdout": "",
+  "stderr": "overbridge: usage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\n       overbridge artifacts viewer [--ws name | --all] [--id id]\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch\n",
+  "exit": 1,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "ls",
+   "extra"
+  ],
+  "stdout": "",
+  "stderr": "overbridge: usage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\n       overbridge artifacts viewer [--ws name | --all] [--id id]\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch\n",
+  "exit": 1,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "ls",
+   "--kind",
+   "nope"
+  ],
+  "stdout": "",
+  "stderr": "overbridge: unknown kind nope\nusage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\n       overbridge artifacts viewer [--ws name | --all] [--id id]\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch\n",
+  "exit": 1,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "ls",
+   "--bogus"
+  ],
+  "stdout": "",
+  "stderr": "overbridge: Unknown option '--bogus'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--bogus\"\n",
+  "exit": 1,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "ls",
+   "--ws"
+  ],
+  "stdout": "",
+  "stderr": "overbridge: Option '--ws <value>' argument missing\n",
+  "exit": 1,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "ls",
+   "--ws",
+   "../x"
+  ],
+  "stdout": "",
+  "stderr": "overbridge: not a workspace name: ../x\n",
+  "exit": 1,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "ls",
+   "-x"
+  ],
+  "stdout": "",
+  "stderr": "overbridge: Unknown option '-x'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"-x\"\n",
+  "exit": 1,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "view"
+  ],
+  "stdout": "",
+  "stderr": "overbridge: usage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]\n       overbridge artifacts view <id> [--ws name] [--raw]\n       overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title text] [--ws name] [file|-]\n       overbridge artifacts viewer [--ws name | --all] [--id id]\nkinds: plan, test-plan, handoff, review, pr-body, check, scratch\n",
+  "exit": 1,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "ls",
+   "--all=1"
+  ],
+  "stdout": "",
+  "stderr": "overbridge: Option '--all' does not take an argument\n",
+  "exit": 1,
+  "added": []
+ },
+ {
+  "args": [
+   "artifacts",
+   "ls",
+   "--ws=w",
+   "--json"
+  ],
+  "stdout": "[{\"id\":\"check-1749996400000-39d3\",\"ws\":\"w\",\"kind\":\"check\",\"title\":\"vitest · passed\",\"at\":1749996400000,\"source\":\"check\"},{\"id\":\"bfbac3fe\",\"ws\":\"w\",\"kind\":\"handoff\",\"title\":\"Handoff one\",\"at\":1749992800000,\"source\":\"handoff\",\"path\":\"/tmp/ob-artifacts-golden/w/.overbridge/handoffs/h1.md\"},{\"id\":\"check-1749992800000-617f\",\"ws\":\"w\",\"kind\":\"check\",\"title\":\"tsc · failed (exit 2)\",\"at\":1749992800000,\"source\":\"check\"},{\"id\":\"check-1749991000000-6f64\",\"ws\":\"w\",\"kind\":\"check\",\"title\":\"lint · stopped\",\"at\":1749991000000,\"source\":\"check\"},{\"id\":\"931cde48\",\"ws\":\"w\",\"kind\":\"plan\",\"title\":\"front matter\",\"at\":1749989200000,\"source\":\"plan mode\",\"path\":\"/tmp/ob-artifacts-golden/w/app/.overbridge-plans/p.md\"},{\"id\":\"e2cc8375\",\"ws\":\"w\",\"kind\":\"plan\",\"title\":\"Deep é heading xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"at\":1749985600000,\"source\":\"plan mode\",\"path\":\"/tmp/ob-artifacts-golden/w/.overbridge-plans/q.md\"},{\"id\":\"d7bfb730\",\"ws\":\"w\",\"kind\":\"test-plan\",\"title\":\"Test plan X\",\"at\":1749974800000,\"source\":\"registered\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/artifacts/w/17~test-plan-x.md\"},{\"id\":\"fd99a0de\",\"ws\":\"w\",\"kind\":\"pr-body\",\"title\":\"PR body\",\"at\":1749971200000,\"source\":\"registered\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/artifacts/w/18~pr-body-y.md\"},{\"id\":\"eaf59e92\",\"ws\":\"w\",\"kind\":\"scratch\",\"title\":\"plain\",\"at\":1749967600000,\"source\":\"registered\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/artifacts/w/19~weird.md\"},{\"id\":\"a4b68163\",\"ws\":\"w\",\"kind\":\"test-plan\",\"title\":\"tmp test plan\",\"at\":1749964000000,\"source\":\"tmp\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/tmp/w/test-plan.md\"},{\"id\":\"c999b1da\",\"ws\":\"w\",\"kind\":\"scratch\",\"title\":\"just notes\",\"at\":1749960400000,\"source\":\"tmp\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/tmp/w/notes.txt\"},{\"id\":\"8c295f86\",\"ws\":\"w\",\"kind\":\"handoff\",\"title\":\"handoff text\",\"at\":1749956800000,\"source\":\"tmp\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/tmp/w/Handoff-x.md\"},{\"id\":\"d2298e21\",\"ws\":\"w\",\"kind\":\"pr-body\",\"title\":\"body\",\"at\":1749953200000,\"source\":\"tmp\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/tmp/w/pr_body.md\"},{\"id\":\"6dba49a6\",\"ws\":\"w\",\"kind\":\"review\",\"title\":\"mob-review report · 2 findings\",\"at\":1749946000000,\"source\":\"mob-review\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/tmp/w/rev1/aggregate.json\"},{\"id\":\"dfa93516\",\"ws\":\"w\",\"kind\":\"review\",\"title\":\"mob-review report\",\"at\":1749935200000,\"source\":\"mob-review\",\"path\":\"/tmp/ob-artifacts-golden/.overbridge/tmp/w/rev3/aggregate.json\"}]\n",
+  "stderr": "",
+  "exit": 0,
+  "added": []
+ }
+]
