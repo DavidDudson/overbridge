@@ -158,7 +158,8 @@ impl TopPane {
         self.keep_cursor();
     }
 
-    /// What the user asked of the shell since the last call.
+    /// What the user asked of the shell since the last call. A request is held until taken and a newer one replaces
+    /// it, so the shell takes it after every key.
     pub const fn take_intent(&mut self) -> Option<Intent> {
         self.intent.take()
     }
@@ -216,15 +217,19 @@ impl TopPane {
         }
     }
 
-    fn type_filter(&mut self, key: &Key) {
+    /// Types into the filter. A chord or a key with no text is not the pane's: the shell gets it.
+    fn type_filter(&mut self, key: &Key) -> KeyOutcome {
+        let chord =
+            key.modifiers.contains(Modifiers::CTRL) || key.modifiers.contains(Modifiers::ALT);
         match key.name.as_str() {
+            _ if chord => return KeyOutcome::Ignored,
             "enter" | "escape" => self.editing = false,
             "backspace" => {
                 self.query.filter.pop();
                 self.keep_cursor();
             }
             "space" => self.type_text(" "),
-            name if name.chars().count() == 1 && !key.modifiers.contains(Modifiers::CTRL) => {
+            name if name.chars().count() == 1 => {
                 let text = if key.modifiers.contains(Modifiers::SHIFT) {
                     name.to_uppercase()
                 } else {
@@ -232,8 +237,9 @@ impl TopPane {
                 };
                 self.type_text(&text);
             }
-            _other => {}
+            _other => return KeyOutcome::Ignored,
         }
+        KeyOutcome::Consumed
     }
 
     fn type_text(&mut self, text: &str) {
@@ -274,8 +280,7 @@ impl Pane<TopView> for TopPane {
 
     fn key(&mut self, key: &Key) -> KeyOutcome {
         if self.editing {
-            self.type_filter(key);
-            return KeyOutcome::Consumed;
+            return self.type_filter(key);
         }
         let name = key_name(key);
         if let Some(digit) = name
@@ -499,6 +504,12 @@ mod tests {
             press(&mut pane, name);
         }
         assert_eq!(press(&mut pane, "q"), KeyOutcome::Consumed);
+        let chord = Key {
+            name: "w".to_owned(),
+            modifiers: Modifiers::CTRL,
+        };
+        assert_eq!(pane.key(&chord), KeyOutcome::Ignored);
+        assert_eq!(press(&mut pane, "tab"), KeyOutcome::Ignored);
         press(&mut pane, "backspace");
         press(&mut pane, "enter");
         let view = pane.view();
