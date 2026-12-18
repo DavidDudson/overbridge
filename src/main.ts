@@ -743,6 +743,8 @@ async function runUp({ rest }: Ctx): Promise<number> {
 }
 
 async function runWatch({ rest }: Ctx): Promise<number> {
+  // a bare `watch` lists, which ob serves
+  if (!rest.length) return await viaOb("watch", ["ls"]);
   await (await import("./watch-cmd")).watchCommand(rest);
 
   return 0;
