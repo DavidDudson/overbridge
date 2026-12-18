@@ -17,30 +17,14 @@ pub const MERGE_SWEEP_MS: u64 = 60_000;
 pub const REMOVE_RETRY_MS: u64 = 30 * 60_000;
 pub const REMOVE_RETRY_MAX_MS: u64 = 24 * 60 * 60_000;
 
-/// How long after the agent hook last wrote a workspace's session still counts as live.
-pub(crate) const AGENT_ACTIVE_MS: u64 = 15 * 60_000;
-
 /// What the sweep knows of a workspace's agent session.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentFacts {
-    /// A turn is in progress, the agent waits on the user, or a subagent or background shell still runs.
+    /// The agent is mid-turn (or waiting on the user, or has tasks running) and has edited files this turn: it is building something,
+    /// such as the next layer of a stack. An agent that is watching, or tidying up after the merge, has edited nothing.
     #[serde(default)]
-    pub busy: bool,
-    /// When the agent hook last wrote (ms).
-    #[serde(default)]
-    pub at: Option<u64>,
-}
-
-impl AgentFacts {
-    /// Whether removing the workspace would cut the agent off: mid-turn, waiting, running tasks, or written within `AGENT_ACTIVE_MS`.
-    #[must_use]
-    pub(crate) fn active(self, now: u64) -> bool {
-        self.busy
-            || self
-                .at
-                .is_some_and(|at| now.saturating_sub(at) < AGENT_ACTIVE_MS)
-    }
+    pub working: bool,
 }
 
 /// What the merged-PR sweep does with one workspace.
@@ -106,8 +90,8 @@ pub struct VerdictInput<'a> {
 /// Decide one workspace.
 ///
 /// Orchestration tabs, multi-claim workspaces, iceboxed ones, ones being removed and ones whose last removal
-/// failed within its backoff are kept, and so is one whose agent is busy, waiting, running tasks or active within `AGENT_ACTIVE_MS`:
-/// a stack's next layer or a plan may still be under way. `clean` is asked only once every PR has merged.
+/// failed within its backoff are kept, and so is one whose agent is building something (mid-turn with edits this turn): a stack's next
+/// layer may be under way. An agent that is only watching or tidying up after the merge does not hold it back. `clean` is asked only once every PR has merged.
 ///
 /// # Errors
 ///
@@ -125,7 +109,7 @@ pub fn verdict_for(
         || !single_claim(workspace)
         || !input.merged
         || input.open_proposals > 0
-        || input.agent.active(input.now);
+        || input.agent.working;
     if kept {
         return Ok(Verdict::Keep);
     }
@@ -573,12 +557,9 @@ mod tests {
     }
 
     #[rstest]
-    #[case::busy(AgentFacts { busy: true, at: None }, true)]
-    #[case::wrote_just_now(AgentFacts { busy: false, at: Some(NOW - 60_000) }, true)]
-    #[case::wrote_at_the_edge(AgentFacts { busy: false, at: Some(NOW - AGENT_ACTIVE_MS) }, false)]
-    #[case::long_idle(AgentFacts { busy: false, at: Some(NOW - 3_600_000) }, false)]
-    #[case::no_record(AgentFacts::default(), false)]
-    fn an_active_agent_keeps_a_merged_clean_workspace(
+    #[case::building(AgentFacts { working: true }, true)]
+    #[case::watching_or_tidying(AgentFacts { working: false }, false)]
+    fn only_an_agent_building_something_keeps_a_merged_clean_workspace(
         #[case] agent: AgentFacts,
         #[case] kept: bool,
     ) {

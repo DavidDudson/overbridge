@@ -1,4 +1,5 @@
-import { AT_REST, readAgentAt, readAgentDetail } from "./agent-state";
+import { AT_REST, readAgentDetail } from "./agent-state";
+import { readTurn } from "./gauge";
 import { isDue } from "./stamp";
 import { openProposals } from "./change-proposal-store";
 import { metaDir } from "./paths";
@@ -28,20 +29,17 @@ const errorHolds = (w: WorkspaceState, now: number): boolean => {
   return now - Date.parse(w.removeErrorAt) < hold;
 };
 
-/** How long after the agent hook last wrote for a workspace the sweep still treats its session as live (ms). */
-export const AGENT_ACTIVE_MS = 15 * 60_000;
-
 /** What the sweep knows of a workspace's agent session. */
 interface AgentFacts {
-  /** A turn is in progress, the agent waits on the user, or a subagent or background shell still runs. */
-  busy: boolean;
-  /** When the agent hook last wrote (ms). */
-  atMs?: number;
+  /**
+   * The agent is mid-turn (or waiting on the user, or has tasks running) and has edited files this turn: it is building something, such as the next layer of a stack.
+   * An agent that is watching, or doing post-merge housekeeping, has edited nothing, so it does not count.
+   */
+  working: boolean;
 }
 
-/** Whether the agent is mid-turn, waiting, running tasks, or wrote within `AGENT_ACTIVE_MS`: removing its workspace would cut it off. */
-const agentActive = (agent: AgentFacts | undefined, now: number): boolean =>
-  agent !== undefined && (agent.busy || (agent.atMs !== undefined && now - agent.atMs < AGENT_ACTIVE_MS));
+/** Whether removing the workspace would cut off useful work. Needless work (watching, post-merge cleanup) does not hold a merged workspace back. */
+const agentActive = (agent: AgentFacts | undefined): boolean => agent?.working === true;
 
 /** What the merged-PR sweep does with one workspace. */
 export const Verdict = {
@@ -72,12 +70,12 @@ const singleClaim = (w: WorkspaceState): boolean => Object.values(w.repos).filte
 
 /**
  * Decide one workspace. Orchestration tabs, multi-claim workspaces, workspaces being removed and ones whose last removal failed within its backoff are kept.
- * A workspace whose agent is busy, waiting, running tasks or active within `AGENT_ACTIVE_MS` is kept: a stack's next layer or a plan may still be under way.
+ * A workspace whose agent is mid-turn and has edited files this turn is kept: a stack's next layer may be under way. An agent that is only watching or tidying up after the merge does not hold it back.
  */
 export function verdictFor(input: VerdictInput): Verdict {
   const { ws, workspace, cache, clean, now = Date.now() } = input;
 
-  if (isOrchestrationTab(ws) || isRemoving(workspace) || errorHolds(workspace, now) || !singleClaim(workspace) || !cache.merged || (input.openProposals ?? 0) > 0 || agentActive(input.agent, now)) {
+  if (isOrchestrationTab(ws) || isRemoving(workspace) || errorHolds(workspace, now) || !singleClaim(workspace) || !cache.merged || (input.openProposals ?? 0) > 0 || agentActive(input.agent)) {
     return Verdict.Keep;
   }
 
@@ -142,7 +140,7 @@ export async function sweepWithServer(): Promise<Record<string, Verdict>> {
 }
 
 /**
- * `overbridge top sweep`: refresh every single-claim workspace with a PR, remove the ones whose PR has merged with nothing unsaved and no live agent,
+ * `overbridge top sweep`: refresh every single-claim workspace with a PR, remove the ones whose PR has merged with nothing unsaved and no agent building something,
  * and mark the ones held back by unsaved work. Returns each checked workspace's verdict.
  */
 export function sweepMerged(deps: SweepDeps = defaultSweepDeps()) {
@@ -197,7 +195,8 @@ function checkOne(ws: string, deps: SweepDeps): Verdict {
     const cache = claimedCache(ws);
 
     const detail = readAgentDetail(ws, deps.now);
-    const agent: AgentFacts = { busy: detail !== undefined && (!AT_REST.has(detail.state) || detail.agents > 0), atMs: readAgentAt(ws) };
+    const midTurn = detail !== undefined && (!AT_REST.has(detail.state) || detail.agents > 0);
+    const agent: AgentFacts = { working: midTurn && (readTurn(ws)?.edits ?? 0) > 0 };
 
     return verdictFor({ ws, workspace, cache, clean: () => noUnsavedWork(ws, cache), now: deps.now, openProposals: openProposals(metaDir(), ws), agent });
   } catch (e) {

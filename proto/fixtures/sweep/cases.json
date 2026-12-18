@@ -428,7 +428,7 @@
       "verdict": "remove"
     },
     {
-      "name": "a busy agent keeps a merged clean workspace",
+      "name": "an agent building something keeps a merged clean workspace",
       "input": {
         "ws": "w1",
         "workspace": {
@@ -445,13 +445,13 @@
         "now": 1797330615000,
         "openProposals": 0,
         "agent": {
-          "busy": true
+          "working": true
         }
       },
       "verdict": "keep"
     },
     {
-      "name": "an agent that wrote a minute ago keeps it",
+      "name": "an agent only watching or tidying up does not",
       "input": {
         "ws": "w1",
         "workspace": {
@@ -468,32 +468,7 @@
         "now": 1797330615000,
         "openProposals": 0,
         "agent": {
-          "busy": false,
-          "at": 1797330555000
-        }
-      },
-      "verdict": "keep"
-    },
-    {
-      "name": "an agent idle for an hour does not",
-      "input": {
-        "ws": "w1",
-        "workspace": {
-          "created": "now",
-          "repos": {
-            "app": {
-              "branch": "feat/1",
-              "pr": 1
-            }
-          }
-        },
-        "merged": true,
-        "clean": true,
-        "now": 1797330615000,
-        "openProposals": 0,
-        "agent": {
-          "busy": false,
-          "at": 1797327015000
+          "working": false
         }
       },
       "verdict": "remove"

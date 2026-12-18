@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentState } from "../src/agent-state";
 import { agentStateFile } from "../src/agent-state";
-import { AGENT_ACTIVE_MS, everyClaimHasPr, REMOVE_RETRY_MAX_MS, REMOVE_RETRY_MS, type SweepDeps, sweepMerged, Verdict, type VerdictInput, verdictFor } from "../src/merge-sweep";
+import { everyClaimHasPr, REMOVE_RETRY_MAX_MS, REMOVE_RETRY_MS, type SweepDeps, sweepMerged, Verdict, type VerdictInput, verdictFor } from "../src/merge-sweep";
 import { barePath } from "../src/paths";
 import { entries, entryLines } from "../src/sidebar";
 import { readState, RemovalBlock, withState, type WorkspaceState } from "../src/state";
@@ -49,7 +49,13 @@ function cacheMerged(ws: string, head: string, at = Date.now()) {
   writeFileSync(join(root, ".overbridge", "top", `${ws}.json`), JSON.stringify({ links: [], merged: { app: head }, at }));
 }
 
-/** Record `state` as the agent hook last wrote it `agoMs` ago; an hour is well past `AGENT_ACTIVE_MS`. */
+/** Record `state` as the agent hook last wrote it `agoMs` ago. */
+/** Record that the agent's current turn made `edits` edits (`<meta>/agent/<ws>.turn.json`). */
+function setTurn(ws: string, edits: number) {
+  mkdirSync(join(root, ".overbridge", "agent"), { recursive: true });
+  writeFileSync(join(root, ".overbridge", "agent", `${ws}.turn.json`), JSON.stringify({ startedAt: Date.now() - 60_000, edits }));
+}
+
 function setAgent(ws: string, state: AgentState, agoMs = 60 * 60_000) {
   mkdirSync(join(root, ".overbridge", "agent"), { recursive: true });
   writeFileSync(agentStateFile(ws), JSON.stringify({ state, at: Date.now() - agoMs }));
@@ -132,12 +138,10 @@ describe("verdictFor", () => {
     expect(verdictFor(input({ workspace: workspace({ repos: {} }) }))).toBe(Verdict.Keep);
   });
 
-  test("keeps a merged, clean workspace whose agent is busy, waiting or wrote within the active window; frees it after", () => {
-    const now = Date.now();
-    expect(verdictFor(input({ now, agent: { busy: true } }))).toBe(Verdict.Keep);
-    expect(verdictFor(input({ now, agent: { busy: false, atMs: now - AGENT_ACTIVE_MS + 1 } }))).toBe(Verdict.Keep);
-    expect(verdictFor(input({ now, agent: { busy: false, atMs: now - AGENT_ACTIVE_MS } }))).toBe(Verdict.Remove);
-    expect(verdictFor(input({ now, agent: { busy: false } }))).toBe(Verdict.Remove);
+  test("keeps a merged, clean workspace whose agent is building something, and frees it otherwise", () => {
+    expect(verdictFor(input({ agent: { working: true } }))).toBe(Verdict.Keep);
+    expect(verdictFor(input({ agent: { working: false } }))).toBe(Verdict.Remove);
+    expect(verdictFor(input())).toBe(Verdict.Remove);
   });
 
   test("keeps a workspace that holds more than one claim", () => {
@@ -286,26 +290,34 @@ describe("sweepMerged", () => {
 });
 
 describe("sweepMerged keeps live agents and unfinished stacks", () => {
-  test.each(["busy", "bg", "waiting"] as const)("keeps a merged workspace whose agent is %p", (state) => {
+  test.each(["busy", "bg", "waiting"] as const)("keeps a merged workspace whose %p agent has edited files this turn", (state) => {
     const ws = `busy-${state}`;
     cacheMerged(ws, mergedWorkspace(ws));
     // a busy record goes stale after 10 minutes (the agent died mid-turn), so it is written a minute ago; the others last a day
     setAgent(ws, state, state === "busy" ? 60_000 : 60 * 60_000);
+    setTurn(ws, 3);
     const { deps, removed } = recordingDeps();
     expect(sweepMerged(deps)[ws]).toBe(Verdict.Keep);
     expect(removed).not.toContain(ws);
   });
 
-  test("keeps a merged workspace whose idle agent wrote a minute ago, then removes it once the window has passed", () => {
-    cacheMerged("recent", mergedWorkspace("recent"));
-    setAgent("recent", "idle", 60_000);
-    const first = recordingDeps();
-    expect(sweepMerged(first.deps).recent).toBe(Verdict.Keep);
-    expect(first.removed).not.toContain("recent");
-    setAgent("recent", "idle", AGENT_ACTIVE_MS + 1000);
-    const second = recordingDeps();
-    expect(sweepMerged(second.deps).recent).toBe(Verdict.Remove);
-    expect(second.removed).toContain("recent");
+  test.each(["busy", "bg", "waiting"] as const)("sweeps a merged workspace whose %p agent edited nothing this turn (watching, post-merge cleanup)", (state) => {
+    const ws = `watch-${state}`;
+    cacheMerged(ws, mergedWorkspace(ws));
+    setAgent(ws, state, 60_000);
+    setTurn(ws, 0);
+    const { deps, removed } = recordingDeps();
+    expect(sweepMerged(deps)[ws]).toBe(Verdict.Remove);
+    expect(removed).toContain(ws);
+  });
+
+  test("sweeps a merged workspace whose finished turn made edits, once the agent is at rest", () => {
+    cacheMerged("rest", mergedWorkspace("rest"));
+    setAgent("rest", "done", 60_000);
+    setTurn("rest", 5);
+    const { deps, removed } = recordingDeps();
+    expect(sweepMerged(deps).rest).toBe(Verdict.Remove);
+    expect(removed).toContain("rest");
   });
 
   test("a merged first layer survives while the stack's next layer has no PR, and goes once every layer merged", () => {
