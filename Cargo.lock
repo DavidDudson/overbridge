@@ -5047,6 +5047,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-mods"
+version = "2.0.0"
+dependencies = [
+ "ob-config",
+ "ob-gh",
+ "ob-spawn",
+ "ob-ws",
+ "pretty_assertions",
+ "rstest",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "ob-mux"
 version = "2.0.0"
 dependencies = [
