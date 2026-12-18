@@ -34,7 +34,12 @@ impl std::error::Error for LayoutError {}
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Node {
     Leaf(PaneId),
-    Split { axis: Axis, first_share: u16, first: Box<Self>, second: Box<Self> },
+    Split {
+        axis: Axis,
+        first_share: u16,
+        first: Box<Self>,
+        second: Box<Self>,
+    },
 }
 
 impl Node {
@@ -61,7 +66,9 @@ impl Node {
                 true
             }
             Self::Leaf(_) => false,
-            Self::Split { first, second, .. } => first.split(target, axis, new) || second.split(target, axis, new),
+            Self::Split { first, second, .. } => {
+                first.split(target, axis, new) || second.split(target, axis, new)
+            }
         }
     }
 
@@ -92,7 +99,13 @@ impl Node {
     }
 
     fn set_share(&mut self, target: PaneId, share: u16) -> bool {
-        let Self::Split { first_share, first, second, .. } = &mut *self else {
+        let Self::Split {
+            first_share,
+            first,
+            second,
+            ..
+        } = &mut *self
+        else {
             return false;
         };
         if first.is_leaf(target) {
@@ -109,7 +122,12 @@ impl Node {
     fn place(&self, area: Rect, out: &mut Vec<(PaneId, Rect)>) {
         match self {
             Self::Leaf(id) => out.push((*id, area)),
-            Self::Split { axis, first_share, first, second } => {
+            Self::Split {
+                axis,
+                first_share,
+                first,
+                second,
+            } => {
                 let (first_area, second_area) = area.divide(*axis, *first_share);
                 first.place(first_area, out);
                 second.place(second_area, out);
@@ -132,7 +150,10 @@ impl Layout {
     /// A layout of one pane, focused.
     #[must_use]
     pub const fn new(first: PaneId) -> Self {
-        Self { root: Node::Leaf(first), focused: first }
+        Self {
+            root: Node::Leaf(first),
+            focused: first,
+        }
     }
 
     /// Whether the pane is in the layout.
@@ -150,7 +171,15 @@ impl Layout {
     /// Every pane, left to right and top to bottom.
     #[must_use]
     pub fn panes(&self) -> Vec<PaneId> {
-        self.rects(Rect { left: 0, top: 0, width: 0, height: 0 }).into_iter().map(|(id, _)| id).collect()
+        self.rects(Rect {
+            left: 0,
+            top: 0,
+            width: 0,
+            height: 0,
+        })
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect()
     }
 
     /// The area of every pane inside `area`, in pane order; the areas tile `area` exactly.
@@ -169,21 +198,30 @@ impl Layout {
         if self.contains(new) {
             return Err(LayoutError::DuplicatePane(new));
         }
-        if self.root.split(target, axis, new) { Ok(()) } else { Err(LayoutError::UnknownPane(target)) }
+        if self.root.split(target, axis, new) {
+            Ok(())
+        } else {
+            Err(LayoutError::UnknownPane(target))
+        }
     }
 
-    /// Removes a pane; its sibling takes the space. Closing the focused pane moves focus to the previous pane.
+    /// Removes a pane; its sibling takes the space. Closing the focused pane moves focus to the pane that follows it in order, or the last pane.
     ///
     /// # Errors
     /// `UnknownPane` when absent, `LastPane` when it is the only one.
     pub fn close(&mut self, target: PaneId) -> Result<(), LayoutError> {
         let before = self.panes();
-        if !before.contains(&target) {
+        let Some(index) = before.iter().position(|id| *id == target) else {
             return Err(LayoutError::UnknownPane(target));
-        }
+        };
         if self.root.close(target) {
             if self.focused == target {
-                self.focused = self.neighbour_in_order(&before, target, false);
+                let after = self.panes();
+                self.focused = after
+                    .get(index)
+                    .or_else(|| after.last())
+                    .copied()
+                    .unwrap_or(self.focused);
             }
             Ok(())
         } else {
@@ -196,7 +234,10 @@ impl Layout {
     /// # Errors
     /// `UnknownPane` when absent or when it has no parent split.
     pub fn set_share(&mut self, target: PaneId, share: u16) -> Result<(), LayoutError> {
-        if self.root.set_share(target, share.clamp(MIN_SHARE, MAX_SHARE)) {
+        if self
+            .root
+            .set_share(target, share.clamp(MIN_SHARE, MAX_SHARE))
+        {
             Ok(())
         } else {
             Err(LayoutError::UnknownPane(target))
@@ -230,24 +271,39 @@ impl Layout {
     /// Returns whether the focus moved.
     pub fn focus_toward(&mut self, direction: Direction, area: Rect) -> bool {
         let rects = self.rects(area);
-        let Some(current) = rects.iter().find(|(id, _)| *id == self.focused).map(|(_, rect)| *rect) else {
+        let Some(current) = rects
+            .iter()
+            .find(|(id, _)| *id == self.focused)
+            .map(|(_, rect)| *rect)
+        else {
             return false;
         };
         let nearest = rects
             .iter()
+            .filter(|(id, _)| *id != self.focused)
             .filter_map(|(id, rect)| current.gap_toward(rect, direction).map(|gap| (gap, *id)))
             .min_by_key(|(gap, _)| *gap);
         nearest.map(|(_, id)| self.focused = id).is_some()
     }
 
     fn neighbour_in_order(&self, order: &[PaneId], from: PaneId, forward: bool) -> PaneId {
-        let live: Vec<PaneId> = order.iter().copied().filter(|id| *id == from || self.contains(*id)).collect();
+        let live: Vec<PaneId> = order
+            .iter()
+            .copied()
+            .filter(|id| *id == from || self.contains(*id))
+            .collect();
         let Some(position) = live.iter().position(|id| *id == from) else {
             return self.focused;
         };
         let count = live.len();
-        let step = if forward { position.saturating_add(1) } else { position.saturating_add(count).saturating_sub(1) };
-        live.get(step.checked_rem(count).unwrap_or(0)).copied().unwrap_or(self.focused)
+        let step = if forward {
+            position.saturating_add(1)
+        } else {
+            position.saturating_add(count).saturating_sub(1)
+        };
+        live.get(step.checked_rem(count).unwrap_or(0))
+            .copied()
+            .unwrap_or(self.focused)
     }
 }
 
@@ -257,14 +313,24 @@ mod tests {
 
     use super::*;
 
-    const AREA: Rect = Rect { left: 0, top: 0, width: 100, height: 50 };
+    const AREA: Rect = Rect {
+        left: 0,
+        top: 0,
+        width: 100,
+        height: 50,
+    };
 
     fn id(raw: u32) -> PaneId {
         PaneId::new(raw)
     }
 
     fn rect(left: u32, top: u32, width: u32, height: u32) -> Rect {
-        Rect { left, top, width, height }
+        Rect {
+            left,
+            top,
+            width,
+            height,
+        }
     }
 
     /// A on the left; B top right; C bottom right.
@@ -279,7 +345,11 @@ mod tests {
     fn nested_splits_tile_the_area() {
         assert_eq!(
             three().rects(AREA),
-            vec![(id(1), rect(0, 0, 50, 50)), (id(2), rect(50, 0, 50, 25)), (id(3), rect(50, 25, 50, 25))]
+            vec![
+                (id(1), rect(0, 0, 50, 50)),
+                (id(2), rect(50, 0, 50, 25)),
+                (id(3), rect(50, 25, 50, 25))
+            ]
         );
     }
 
@@ -288,7 +358,10 @@ mod tests {
         let layout = three();
         let rects = layout.rects(rect(0, 0, 101, 51));
         assert_eq!(rects.first().map(|entry| entry.1.right()), Some(50));
-        assert_eq!(rects.get(1).map(|entry| (entry.1.width, entry.1.bottom())), Some((51, 25)));
+        assert_eq!(
+            rects.get(1).map(|entry| (entry.1.width, entry.1.bottom())),
+            Some((51, 25))
+        );
         assert_eq!(rects.get(2).map(|entry| entry.1.bottom()), Some(51));
     }
 
@@ -297,27 +370,60 @@ mod tests {
         let mut layout = three();
         layout.focus(id(3)).unwrap();
         layout.close(id(3)).unwrap();
-        assert_eq!(layout.rects(AREA), vec![(id(1), rect(0, 0, 50, 50)), (id(2), rect(50, 0, 50, 50))]);
+        assert_eq!(
+            layout.rects(AREA),
+            vec![(id(1), rect(0, 0, 50, 50)), (id(2), rect(50, 0, 50, 50))]
+        );
         assert_eq!(layout.focused(), id(2));
+    }
+
+    #[test]
+    fn closing_the_first_pane_focuses_the_pane_that_follows() {
+        let mut layout = three();
+        layout.focus(id(1)).unwrap();
+        layout.close(id(1)).unwrap();
+        assert_eq!(layout.focused(), id(2));
+    }
+
+    #[test]
+    fn a_collapsed_area_does_not_report_a_move() {
+        let mut layout = three();
+        assert!(!layout.focus_toward(Direction::Right, rect(0, 0, 0, 0)));
+        assert_eq!(layout.focused(), id(1));
     }
 
     #[test]
     fn share_is_clamped_and_applies_to_the_named_pane() {
         let mut layout = three();
         layout.set_share(id(1), 0).unwrap();
-        assert_eq!(layout.rects(AREA).first().map(|entry| entry.1.width), Some(10));
+        assert_eq!(
+            layout.rects(AREA).first().map(|entry| entry.1.width),
+            Some(10)
+        );
         layout.set_share(id(1), 1000).unwrap();
-        assert_eq!(layout.rects(AREA).first().map(|entry| entry.1.width), Some(90));
+        assert_eq!(
+            layout.rects(AREA).first().map(|entry| entry.1.width),
+            Some(90)
+        );
         layout.set_share(id(3), 100).unwrap();
-        assert_eq!(layout.rects(AREA).get(1).map(|entry| entry.1.height), Some(45));
+        assert_eq!(
+            layout.rects(AREA).get(1).map(|entry| entry.1.height),
+            Some(45)
+        );
     }
 
     #[test]
     fn refused_changes_leave_the_layout_alone() {
         let mut layout = three();
         let before = layout.clone();
-        assert_eq!(layout.split(id(1), Axis::Vertical, id(2)), Err(LayoutError::DuplicatePane(id(2))));
-        assert_eq!(layout.split(id(9), Axis::Vertical, id(4)), Err(LayoutError::UnknownPane(id(9))));
+        assert_eq!(
+            layout.split(id(1), Axis::Vertical, id(2)),
+            Err(LayoutError::DuplicatePane(id(2)))
+        );
+        assert_eq!(
+            layout.split(id(9), Axis::Vertical, id(4)),
+            Err(LayoutError::UnknownPane(id(9)))
+        );
         assert_eq!(layout.close(id(9)), Err(LayoutError::UnknownPane(id(9))));
         assert_eq!(layout.focus(id(9)), Err(LayoutError::UnknownPane(id(9))));
         assert_eq!(layout, before);
@@ -351,7 +457,11 @@ mod tests {
         ];
         for (start, direction, moved, end) in cases {
             layout.focus(id(start)).unwrap();
-            assert_eq!(layout.focus_toward(direction, AREA), moved, "from {start} {direction:?}");
+            assert_eq!(
+                layout.focus_toward(direction, AREA),
+                moved,
+                "from {start} {direction:?}"
+            );
             assert_eq!(layout.focused(), id(end), "from {start} {direction:?}");
         }
     }

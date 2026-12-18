@@ -109,13 +109,27 @@ mod tests {
 
     #[test]
     fn a_pane_is_usable_behind_a_trait_object_and_defaults_are_inert() {
-        let mut pane: Box<dyn Pane<String>> = Box::new(Echo { typed: String::new() });
-        let plain = Key { name: "a".to_owned(), modifiers: Modifiers::NONE };
-        let chord = Key { name: "q".to_owned(), modifiers: Modifiers::CTRL.with(Modifiers::SHIFT) };
+        let mut pane: Box<dyn Pane<String>> = Box::new(Echo {
+            typed: String::new(),
+        });
+        let plain = Key {
+            name: "a".to_owned(),
+            modifiers: Modifiers::NONE,
+        };
+        let chord = Key {
+            name: "q".to_owned(),
+            modifiers: Modifiers::CTRL.with(Modifiers::SHIFT),
+        };
         assert_eq!(pane.key(&plain), KeyOutcome::Consumed);
         assert_eq!(pane.key(&chord), KeyOutcome::Ignored);
         pane.focus_changed(true);
-        pane.resized(Size { width: 1, height: 1 });
-        assert_eq!((pane.title(), pane.view()), ("echo".to_owned(), "a".to_owned()));
+        pane.resized(Size {
+            width: 1,
+            height: 1,
+        });
+        assert_eq!(
+            (pane.title(), pane.view()),
+            ("echo".to_owned(), "a".to_owned())
+        );
     }
 }

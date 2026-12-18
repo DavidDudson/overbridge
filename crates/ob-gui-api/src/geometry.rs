@@ -55,7 +55,10 @@ pub struct Rect {
 const FULL_SHARE: u16 = 1000;
 
 fn part(total: u32, share: u16) -> u32 {
-    let scaled = u64::from(total).saturating_mul(u64::from(share)).checked_div(u64::from(FULL_SHARE)).unwrap_or(0);
+    let scaled = u64::from(total)
+        .saturating_mul(u64::from(share))
+        .checked_div(u64::from(FULL_SHARE))
+        .unwrap_or(0);
     u32::try_from(scaled).unwrap_or(total)
 }
 
@@ -78,14 +81,28 @@ impl Rect {
         match axis {
             Axis::Horizontal => {
                 let left = part(self.width, first_share);
-                let first = Self { width: left, ..self };
-                let second = Self { left: self.left.saturating_add(left), width: self.width.saturating_sub(left), ..self };
+                let first = Self {
+                    width: left,
+                    ..self
+                };
+                let second = Self {
+                    left: self.left.saturating_add(left),
+                    width: self.width.saturating_sub(left),
+                    ..self
+                };
                 (first, second)
             }
             Axis::Vertical => {
                 let top = part(self.height, first_share);
-                let first = Self { height: top, ..self };
-                let second = Self { top: self.top.saturating_add(top), height: self.height.saturating_sub(top), ..self };
+                let first = Self {
+                    height: top,
+                    ..self
+                };
+                let second = Self {
+                    top: self.top.saturating_add(top),
+                    height: self.height.saturating_sub(top),
+                    ..self
+                };
                 (first, second)
             }
         }
