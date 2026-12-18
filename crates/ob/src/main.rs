@@ -396,7 +396,7 @@ fn native(args: &[std::ffi::OsString]) -> Option<Result<(String, String), String
         return None;
     }
 
-    match ob_cli::run(&env, &GitCli, &words) {
+    match ob_cli::run_with_sections(&env, &GitCli, &words, &ob::sections::registry()) {
         Outcome::Done(text) => Some(Ok((text, String::new()))),
         Outcome::Logged { stdout, stderr } => Some(Ok((stdout, stderr))),
         Outcome::Failed(message) => Some(Err(message)),

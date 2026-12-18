@@ -35,7 +35,7 @@ pub mod worklist_values;
 
 pub use env::{Env, removed_var_error};
 pub use git::{Cli as GitCli, Git};
-pub use ob_config::load_root_layers;
+pub use ob_config::{Registry, SectionInfo, load_root_layers};
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const PORTED: &[&[&str]] = &[
@@ -67,12 +67,17 @@ pub enum Outcome {
 
 /// Run `args` (the words after the program name).
 pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
+    run_with_sections(env, git, args, &Registry::default())
+}
+
+/// As [`run`], with the config sections this build links: `config show`, `check` and `schema` cover them.
+pub fn run_with_sections(env: &Env, git: &dyn Git, args: &[String], sections: &Registry) -> Outcome {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let text = match words.as_slice() {
         ["status", rest @ ..] => {
             status::parse_flags(rest).and_then(|file| status::render(env, git, file))
         }
-        ["config", rest @ ..] => return config_cmd::run(env, git, rest),
+        ["config", rest @ ..] => return config_cmd::run(env, git, rest, sections),
         ["repo", "ls" | "list"] => repos::list(env),
         ["ext", rest @ ..] => {
             return ext::run(env, git, std::env::var("HOME").ok().as_deref(), rest)

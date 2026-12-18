@@ -2,6 +2,8 @@
 //!
 //! The decision is a pure function over a registry of ported commands, so porting a command only adds a registry row.
 
+pub mod sections;
+
 use std::ffi::OsString;
 
 /// The environment variable naming the TypeScript CLI to run.
