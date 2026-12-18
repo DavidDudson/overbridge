@@ -273,7 +273,6 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge review aggregate <dir>             merge the persona outputs in <dir>: drops duplicates and Copilot's, ranks, coverage table
         [--own | --theirs]                      and records each reviewer's findings in the workspace history
   overbridge review stats [--days n]            each reviewer's runs, hit rate and findings over every workspace's panels (default 30 days)
-  overbridge findings ingest|ls|stats   every review finding (panel, CodeRabbit, Copilot) with its full text, what was done with it
                                         (actioned, or not-actioned with a reason and note) and overlap between sources; ingest records a PR's bot threads
   overbridge ship prepare                       ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership
   overbridge sync-main [--rebase]               merge (or rebase onto) the default branch; stops at the first conflict, never pushes
@@ -759,12 +758,6 @@ async function runRequest({ rest }: Ctx): Promise<number> {
   return requestCommand(rest);
 }
 
-async function runFindings({ rest }: Ctx): Promise<number> {
-  const { findingsCommand } = await import("./findings-cmd");
-
-  return findingsCommand(rest);
-}
-
 async function runReview({ rest }: Ctx): Promise<number> {
   const { reviewCommand } = await import("./review-cmd");
 
@@ -1233,7 +1226,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["propose", runPropose],
   ["propose-ui", runProposeUi],
   ["request", runRequest],
-  ["findings", runFindings],
   ["review", runReview],
   ["artifacts", runArtifacts],
   ["gh", runGh],

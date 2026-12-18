@@ -132,14 +132,18 @@ impl Store {
         ob_fs::append(&self.file(ws), records).map_err(|err| Failure(err.to_string()))
     }
 
-    /// Appends the findings not already stored under their id, so recording one twice neither grows the file nor moves it past a decision.
-    pub(crate) fn append_findings(&self, ws: &str, found: Vec<Finding>) -> Result<(), Failure> {
-        let have: BTreeSet<String> = self
-            .records(ws)
+    /// The id of every finding the workspace's file holds.
+    pub(crate) fn finding_ids(&self, ws: &str) -> BTreeSet<String> {
+        self.records(ws)
             .iter()
             .filter(|record| text(record, "kind") == Some("finding"))
             .filter_map(|record| text(record, "id").map(str::to_owned))
-            .collect();
+            .collect()
+    }
+
+    /// Appends the findings not already stored under their id, so recording one twice neither grows the file nor moves it past a decision.
+    pub(crate) fn append_findings(&self, ws: &str, found: Vec<Finding>) -> Result<(), Failure> {
+        let have = self.finding_ids(ws);
         let fresh: Vec<Finding> = found
             .into_iter()
             .filter(|finding| !have.contains(&finding.id))
