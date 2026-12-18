@@ -8,6 +8,7 @@ pub mod bun_hash;
 mod config_cmd;
 pub mod config_get;
 pub mod env;
+mod error;
 pub mod ext;
 pub mod git;
 pub mod help;
@@ -34,8 +35,9 @@ pub mod worklist_refresh;
 pub mod worklist_values;
 
 pub use env::{Env, removed_var_error};
-pub use ob_config::load_root_layers;
+pub use error::{ExtError, NativeToolsError};
 pub use git::{Cli as GitCli, Git};
+pub use ob_config::load_root_layers;
 
 /// The commands served here, as the leading words `ob` routes on.
 pub const PORTED: &[&[&str]] = &[
@@ -76,7 +78,7 @@ pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
         ["repo", "ls" | "list"] => repos::list(env),
         ["ext", rest @ ..] => {
             return ext::run(env, git, std::env::var("HOME").ok().as_deref(), rest)
-                .map_or_else(Outcome::Failed, Outcome::Done);
+                .map_or_else(|err| Outcome::Failed(err.to_string()), Outcome::Done);
         }
         ["worklist", "show", ..] => worklist::show(env, git),
         ["logs", rest @ ..] => logs::run(env, rest),
@@ -84,7 +86,8 @@ pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
             Some(help::text(&std::env::var("PATH").unwrap_or_default()))
         }
         ["native-tools", rest @ ..] => {
-            return native_tools::run(rest).map_or_else(Outcome::Failed, Outcome::Done);
+            return native_tools::run(rest)
+                .map_or_else(|err| Outcome::Failed(err.to_string()), Outcome::Done);
         }
         _ => None,
     };

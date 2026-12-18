@@ -400,13 +400,21 @@ struct Head<'a> {
     name: &'a str,
 }
 
-/// `committedConfig`: Ok(Err(note)) is a config that does not load.
+/// What `committedConfig` read from a repo's committed config.
+enum Committed {
+    /// The resolved config.
+    Config(Value),
+    /// The config does not load; the first line of why, as a note.
+    Rejected(String),
+}
+
+/// `committedConfig`: a config that does not load is [`Committed::Rejected`].
 fn committed(
     git: &dyn Git,
     head: &Head<'_>,
     layers: &RootLayers,
     owner: Option<&str>,
-) -> Result<Result<Value, String>, Fail> {
+) -> Result<Committed, Fail> {
     let Head { bare, branch, name } = *head;
     let file = format!("{name}:overbridge.yml");
     let raw = match git.show(bare, &format!("origin/{branch}:overbridge.yml")) {
@@ -418,8 +426,10 @@ fn committed(
     };
 
     match resolve_config(raw.as_ref(), Some(name), &file, layers, owner) {
-        Ok(config) => Ok(Ok(config)),
-        Err(ConfigError::Rejected(why)) => Ok(Err(why.lines().next().unwrap_or("").to_owned())),
+        Ok(config) => Ok(Committed::Config(config)),
+        Err(ConfigError::Rejected(why)) => Ok(Committed::Rejected(
+            why.lines().next().unwrap_or("").to_owned(),
+        )),
         Err(_) => Err(Fail::Unsupported),
     }
 }
@@ -476,13 +486,13 @@ fn plan(env: &Env, git: &dyn Git) -> Result<(Vec<Source>, Vec<String>), Fail> {
             };
 
             match committed(git, &head, &layers, owner.as_deref())? {
-                Ok(config) => boards.push(RepoBoard {
+                Committed::Config(config) => boards.push(RepoBoard {
                     repo: name.clone(),
                     url: url.to_owned(),
                     pm: pm_of(&config),
                     columns: columns_of(&config),
                 }),
-                Err(why) => notes.push(format!("{name}: {why}")),
+                Committed::Rejected(why) => notes.push(format!("{name}: {why}")),
             }
         }
     }

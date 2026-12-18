@@ -3,6 +3,7 @@
 
 use serde_json::Value;
 
+use crate::error::NativeToolsError;
 use crate::worklist_board::{CommandRunner, Runner};
 
 /// `proto/native-tools.json`, as committed: `json` prints it as it is.
@@ -10,31 +11,27 @@ const TABLE: &str = include_str!("../../../proto/native-tools.json");
 
 const USAGE: &str = "usage: overbridge native-tools ls|md|json\n       overbridge native-tools coverage [--hours n]";
 
-const UNREADABLE: &str = "the native-tools table is unreadable";
-
 /// What the command prints.
 ///
 /// # Errors
 /// The message to print when the table is unreadable or the arguments are not a known form.
-pub fn run(args: &[&str]) -> Result<String, String> {
+pub fn run(args: &[&str]) -> Result<String, NativeToolsError> {
     let table =
-        || serde_json::from_str::<Value>(TABLE).map_err(|_unreadable| UNREADABLE.to_owned());
+        || serde_json::from_str::<Value>(TABLE).map_err(|_unreadable| NativeToolsError::Unreadable);
 
     match args {
         ["coverage", rest @ ..] => {
             let exe = std::env::current_exe()
                 .ok()
                 .and_then(|path| path.to_str().map(str::to_owned))
-                .ok_or_else(|| {
-                    "native-tools coverage reads `ob history`: cannot find ob".to_owned()
-                })?;
+                .ok_or(NativeToolsError::NoExe)?;
 
             coverage(rest, &CommandRunner, &exe)
         }
-        ["ls"] => lines(&table()?).ok_or_else(|| UNREADABLE.to_owned()),
-        ["md"] => markdown(&table()?).ok_or_else(|| UNREADABLE.to_owned()),
+        ["ls"] => lines(&table()?).ok_or(NativeToolsError::Unreadable),
+        ["md"] => markdown(&table()?).ok_or(NativeToolsError::Unreadable),
         ["json"] => Ok(TABLE.to_owned()),
-        _ => Err(USAGE.to_owned()),
+        _ => Err(NativeToolsError::Usage(USAGE)),
     }
 }
 
@@ -160,7 +157,7 @@ of the same name (`mcp__overbridge__status {\"all\":true}`). A workspace's agent
 const BAN_DEFAULT_PERCENT: f64 = 90.0;
 
 /// `native-tools coverage [--hours n]`: the share of the Bash history the table covers, read from `<exe> history --by commands`.
-fn coverage(args: &[&str], runner: &dyn Runner, exe: &str) -> Result<String, String> {
+fn coverage(args: &[&str], runner: &dyn Runner, exe: &str) -> Result<String, NativeToolsError> {
     let hours = match args {
         [] => "720",
         ["--hours", num]
@@ -171,7 +168,7 @@ fn coverage(args: &[&str], runner: &dyn Runner, exe: &str) -> Result<String, Str
         {
             num.trim_start_matches('0')
         }
-        _ => return Err(USAGE.to_owned()),
+        _ => return Err(NativeToolsError::Usage(USAGE)),
     };
     let out = runner.run(&[
         exe.to_owned(),
@@ -184,15 +181,16 @@ fn coverage(args: &[&str], runner: &dyn Runner, exe: &str) -> Result<String, Str
     ]);
 
     if !out.ok {
-        return Err("cannot read `ob history --by commands`".to_owned());
+        return Err(NativeToolsError::HistoryFailed);
     }
 
-    let rows: Value = serde_json::from_str(&out.stdout)
-        .map_err(|_invalid| "`ob history --by commands` printed no JSON".to_owned())?;
-    let counts = label_counts(&rows).ok_or_else(|| "a call count is too large".to_owned())?;
-    let table: Value = serde_json::from_str(TABLE).map_err(|_unreadable| UNREADABLE.to_owned())?;
+    let rows: Value =
+        serde_json::from_str(&out.stdout).map_err(NativeToolsError::HistoryNotJson)?;
+    let counts = label_counts(&rows).ok_or(NativeToolsError::CountTooLarge)?;
+    let table: Value =
+        serde_json::from_str(TABLE).map_err(|_unreadable| NativeToolsError::Unreadable)?;
 
-    report(&table, &counts).ok_or_else(|| "a call count is too large".to_owned())
+    report(&table, &counts).ok_or(NativeToolsError::CountTooLarge)
 }
 
 /// Calls per subcommand from the rows of `history --by commands --json`: Bash rows labelled `overbridge <sub>` or `ws <sub>`, in first-seen order.
@@ -429,7 +427,7 @@ mod tests {
             &["x"],
         ] {
             assert_eq!(
-                coverage(args, &fake, "ob"),
+                coverage(args, &fake, "ob").map_err(|err| err.to_string()),
                 Err(USAGE.to_owned()),
                 "{args:?}"
             );
