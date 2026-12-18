@@ -208,6 +208,7 @@ now: `/merge-main` for a conflict, a request to fix failed CI, or `/resolve-feed
 a removed workspace the same way a trigger does and marks the triggers it sent as fired. It refuses while a watch tick
 runs, while the agent is busy, and when the watch is off. With `watch.enabled: false`, @prs shows no watch marks or keys.
 The guard keeps `watch wake` and `watch toggle` for the user, so a workspace agent cannot run them.
+The guard also refuses `git rebase` and `git pull --rebase` aimed at a shared checkout (a bare clone under `.bare/`, an `@explore` checkout, another workspace's folder), however the target is named (`cd`, `git -C`, `--git-dir`). They take the same locks as every worktree's fetch, which is where `index.lock` and `packed-refs.lock` errors come from. Fetch and `git merge --ff-only` are fine; rebase inside a workspace's own worktree.
 `w` (`overbridge watch toggle <owner/repo#n>`) pauses a watched PR or resumes a paused one. A paused PR fires no triggers,
 and its workspace stays when idle. On a PR `watch rm` opted out, `w` lets the watch take it again once its workspace
 finishes.

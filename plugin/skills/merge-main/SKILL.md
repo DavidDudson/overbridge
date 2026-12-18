@@ -10,7 +10,7 @@ requires: gh-stack
 
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
-Two modes. **Merge** is the default: it never rewrites commits, so it is safe on a branch other people build on. **Rebase** only when the user asks for a rebase or linear history; it rewrites commits, so do not use it on a shared branch without agreeing that first.
+Two modes. **Merge** is the default: it never rewrites commits, so it is safe on a branch other people build on. **Rebase** only when the user asks for a rebase or linear history; it rewrites commits, so do not use it on a shared branch without agreeing that first. Rebase only inside this workspace's own worktree (that is where `sync-main --rebase` runs): the guard refuses `git rebase` and `git pull --rebase` in a shared checkout (a bare clone, `@explore`, another workspace), where they collide with fetches on the same locks.
 
 ## Stacks first
 
