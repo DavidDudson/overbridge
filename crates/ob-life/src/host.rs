@@ -21,7 +21,7 @@ pub fn tmux(
         System::default(),
         Options {
             session,
-            in_session: var("TMUX").is_some(),
+            in_session: var("TMUX").is_some_and(|value| !value.is_empty()),
             own_pane: var("TMUX_PANE"),
             conf: conf.map(|path| path.to_string_lossy().into_owned()),
         },

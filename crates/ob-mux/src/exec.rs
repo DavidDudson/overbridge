@@ -1,6 +1,7 @@
 //! Running one multiplexer command.
 
-use std::io::Read;
+use std::io::{Read, Write as _};
+use std::os::unix::process::ExitStatusExt as _;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -76,12 +77,21 @@ impl Exec for System {
             return 1;
         };
 
-        Command::new(program)
-            .args(args)
-            .status()
-            .ok()
-            .and_then(|status| status.code())
-            .unwrap_or(1)
+        match Command::new(program).args(args).status() {
+            // a child ended by a signal exits as a shell reports it
+            Ok(status) => status
+                .code()
+                .or_else(|| status.signal().map(|signal| signal.saturating_add(128)))
+                .unwrap_or(1),
+            Err(fault) => {
+                drop(writeln!(
+                    std::io::stderr(),
+                    "overbridge: could not run {program}: {fault}"
+                ));
+
+                1
+            }
+        }
     }
 
     fn run(&self, cmd: &[String]) -> Outcome {

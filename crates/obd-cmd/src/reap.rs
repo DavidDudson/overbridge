@@ -72,7 +72,7 @@ pub(crate) fn run_with(
 
 /// Run `args` (the words after `reap`).
 pub(crate) fn run(env: &Env, args: &[&str], io: &mut Io<'_>) -> Exit {
-    // worker threads drive the timer that the stop's grace wait sleeps on
+    // a handle's block_on drives no timer on a current-thread runtime, so the stop's grace wait needs a worker thread
     let Ok(runtime) = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(1)
         .enable_all()

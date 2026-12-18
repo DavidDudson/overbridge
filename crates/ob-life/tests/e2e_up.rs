@@ -110,14 +110,8 @@ const BUILT: [&str; 10] = [
     "w3",
 ];
 
-#[test]
-fn a_session_is_built_from_the_script_with_the_server_config() -> Res<()> {
-    let server = Server::start("up-create");
-    let world = world("up")?;
-    let ran = up(&server, &world, &[], false)?;
-
-    assert_eq!(windows(&server), BUILT, "{}", ran.err);
-    // the server started with the generated config: no status bar, and the root-table binding of tab 1
+/// The server started with the generated config: no status bar, and the root-table binding of tab 1.
+fn assert_generated_conf(server: &Server) {
     assert_eq!(
         server
             .tmux(&["show-options", "-gv", "status"])
@@ -132,6 +126,18 @@ fn a_session_is_built_from_the_script_with_the_server_config() -> Res<()> {
             .contains("M-1"),
         "the generated bindings are loaded"
     );
+}
+
+#[test]
+fn a_session_is_built_from_the_script_with_the_server_config() -> Res<()> {
+    let server = Server::start("up-create");
+    let world = world("up")?;
+    let ran = up(&server, &world, &[], false)?;
+
+    assert_eq!(windows(&server), BUILT, "{}", ran.err);
+    // the test has no terminal, so tmux's attach fails and the exit code is the attach's
+    assert_eq!(ran.code, 1);
+    assert_generated_conf(&server);
     assert!(
         launch_log(&world).contains(" tmux ob create pid="),
         "{}",
@@ -152,6 +158,7 @@ fn a_running_session_is_attached_not_rebuilt() -> Res<()> {
     let ran = up(&server, &world, &[], false)?;
 
     assert_eq!(windows(&server), ["old"]);
+    assert_eq!(ran.code, 1);
     assert!(
         ran.err
             .contains("attaching to ob (use `overbridge up --fresh` to rebuild the layout)"),
@@ -171,6 +178,7 @@ fn fresh_kills_the_running_session_and_builds_it_again() -> Res<()> {
     let ran = up(&server, &world, &["--fresh"], false)?;
 
     assert_eq!(windows(&server), BUILT, "{}", ran.err);
+    assert_generated_conf(&server);
     assert!(launch_log(&world).contains(" tmux ob fresh pid="));
 
     Ok(())
@@ -210,18 +218,30 @@ fn a_name_opens_that_workspaces_tab_from_inside_the_session() -> Res<()> {
     Ok(())
 }
 
+/// A stand-in process that never outlives its test, whatever fails first.
+struct Orphan(std::process::Child);
+
+impl Drop for Orphan {
+    fn drop(&mut self) {
+        drop(self.0.kill());
+        drop(self.0.wait());
+    }
+}
+
 #[test]
 fn the_processes_of_a_gone_workspace_are_stopped_before_the_session_starts() -> Res<()> {
     let server = Server::start("up-reap");
     let world = world("up")?;
-    let mut orphan = std::process::Command::new("sleep")
-        .arg("60")
-        .env("OVERBRIDGE_ROOT", &world.root)
-        .env("OVERBRIDGE_NAME", "ghost")
-        .spawn()?;
-    let pid = orphan.id();
+    let mut orphan = Orphan(
+        std::process::Command::new("sleep")
+            .arg("60")
+            .env("OVERBRIDGE_ROOT", &world.root)
+            .env("OVERBRIDGE_NAME", "ghost")
+            .spawn()?,
+    );
+    let pid = orphan.0.id();
     let ran = up(&server, &world, &[], false)?;
-    let stopped = orphan.wait();
+    let stopped = orphan.0.try_wait();
 
     assert!(
         ran.out
@@ -229,7 +249,7 @@ fn the_processes_of_a_gone_workspace_are_stopped_before_the_session_starts() -> 
         "{}",
         ran.out
     );
-    assert!(stopped.is_ok_and(|status| !status.success()));
+    assert!(stopped.is_ok_and(|status| status.is_some_and(|ended| !ended.success())));
 
     Ok(())
 }

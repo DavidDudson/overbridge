@@ -145,13 +145,13 @@ fn gui(ctx: &mut Ctx<'_>) -> Result<Option<i32>, Failure> {
                 window.env("OB_GUI_THEME", theme);
             }
             // a window stays open as long as the user keeps it, so it has no time limit
-            Ok(Some(
-                window
-                    .status()
-                    .ok()
-                    .and_then(|status| status.code())
-                    .unwrap_or(1),
-            ))
+            match window.status() {
+                Ok(status) => Ok(Some(status.code().unwrap_or(1))),
+                Err(fault) => Err(Failure::say(format!(
+                    "could not run {}: {fault}",
+                    window.get_program().to_string_lossy()
+                ))),
+            }
         }
     }
 }
@@ -197,7 +197,7 @@ fn reap(ctx: &mut Ctx<'_>) {
     if !obd::reap_run::enabled(&ctx.env.root).unwrap_or(false) {
         return;
     }
-    // worker threads drive the timer that the stop's grace wait sleeps on
+    // a handle's block_on drives no timer on a current-thread runtime, so the stop's grace wait needs a worker thread
     let Ok(runtime) = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(1)
         .enable_all()
@@ -230,7 +230,14 @@ fn reap(ctx: &mut Ctx<'_>) {
 fn record_launch(ctx: &Ctx<'_>, session: &str, action: &str) {
     let line = format!(
         "{} tmux {session} {action} pid={} ppid={}\n",
-        ob_gh::iso_text(ctx.now_ms),
+        // the clock at the write, not at start: a reap before it can take seconds
+        ob_gh::iso_text(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()
+                .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())
+                .unwrap_or(ctx.now_ms)
+        ),
         std::process::id(),
         std::os::unix::process::parent_id()
     );
