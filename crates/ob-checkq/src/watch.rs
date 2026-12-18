@@ -48,12 +48,10 @@ pub fn next_sample(prev: Option<CpuSample>, cpu_seconds: f64, now_ms: i64) -> Cp
     }
 }
 
-#[expect(
-    clippy::cast_possible_wrap,
-    reason = "a configured number of seconds is far below i64::MAX"
-)]
-pub const fn seconds_to_ms(seconds: u64) -> i64 {
-    (seconds as i64).saturating_mul(1_000)
+pub fn seconds_to_ms(seconds: u64) -> i64 {
+    i64::try_from(seconds)
+        .unwrap_or(i64::MAX)
+        .saturating_mul(1_000)
 }
 
 pub fn is_stalled(sample: CpuSample, now_ms: i64, stall_seconds: u64) -> bool {

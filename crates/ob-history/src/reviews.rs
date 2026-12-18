@@ -38,10 +38,9 @@ fn fold_agents(records: &[&Record], prices: Option<&Prices>) -> Vec<Agent> {
     let mut relevant: Vec<&Record> = records
         .iter()
         .copied()
-        .filter(|rec| match rec {
-            Record::Subagent(_) => true,
-            Record::Claude(ch) => ch.event == "SubagentStart" || ch.event == "SubagentStop",
-            _ => false,
+        .filter(|rec| {
+            matches!(rec, Record::Subagent(_))
+                || matches!(rec, Record::Claude(ch) if ch.event == "SubagentStart" || ch.event == "SubagentStop")
         })
         .collect();
     relevant.sort_by(|left, second| left.at().total_cmp(&second.at()));
@@ -49,49 +48,45 @@ fn fold_agents(records: &[&Record], prices: Option<&Prices>) -> Vec<Agent> {
     let mut index: HashMap<&str, usize> = HashMap::new();
     let mut started: HashMap<&str, f64> = HashMap::new();
     for rec in relevant {
-        match rec {
-            Record::Subagent(string) => {
-                let slot = *index.entry(string.agent.as_str()).or_insert_with(|| {
-                    rows.push(Agent {
-                        start: None,
-                        end: string.at,
-                        tokens: None,
-                        cost: None,
-                    });
-                    rows.len() - 1
+        if let Record::Subagent(string) = rec {
+            let slot = *index.entry(string.agent.as_str()).or_insert_with(|| {
+                rows.push(Agent {
+                    start: None,
+                    end: string.at,
+                    tokens: None,
+                    cost: None,
                 });
-                let Some(row) = rows.get_mut(slot) else {
-                    continue;
-                };
-                let time = &string.usage.tokens;
-                row.tokens = Some(time.input + time.cache_create + time.cache_read + time.output);
-                if let Some(cost) = usage_cost(&string.usage, prices) {
-                    row.cost = Some(cost);
-                }
+                rows.len() - 1
+            });
+            let Some(row) = rows.get_mut(slot) else {
+                continue;
+            };
+            let time = &string.usage.tokens;
+            row.tokens = Some(time.input + time.cache_create + time.cache_read + time.output);
+            if let Some(cost) = usage_cost(&string.usage, prices) {
+                row.cost = Some(cost);
             }
-            Record::Claude(ch) => {
-                let Some(agent) = ch.agent.as_deref().filter(|left| !left.is_empty()) else {
-                    continue;
-                };
-                if ch.event == "SubagentStart" {
-                    started.insert(agent, ch.at);
-                    continue;
-                }
-                let begun = started.remove(agent);
-                let slot = *index.entry(agent).or_insert_with(|| {
-                    rows.push(Agent {
-                        start: None,
-                        end: ch.at,
-                        tokens: None,
-                        cost: None,
-                    });
-                    rows.len() - 1
+        } else if let Record::Claude(ch) = rec {
+            let Some(agent) = ch.agent.as_deref().filter(|left| !left.is_empty()) else {
+                continue;
+            };
+            if ch.event == "SubagentStart" {
+                started.insert(agent, ch.at);
+                continue;
+            }
+            let begun = started.remove(agent);
+            let slot = *index.entry(agent).or_insert_with(|| {
+                rows.push(Agent {
+                    start: None,
+                    end: ch.at,
+                    tokens: None,
+                    cost: None,
                 });
-                if let (Some(begun), Some(row)) = (begun, rows.get_mut(slot)) {
-                    row.start = Some(begun);
-                }
+                rows.len() - 1
+            });
+            if let (Some(begun), Some(row)) = (begun, rows.get_mut(slot)) {
+                row.start = Some(begun);
             }
-            _ => {}
         }
     }
     rows
@@ -111,9 +106,12 @@ impl<'a> Context<'a> {
         let mut outcomes: Vec<&ReviewOutcome> = records
             .iter()
             .copied()
-            .filter_map(|rec| match rec {
-                Record::ReviewOutcome(opts) => Some(opts),
-                _ => None,
+            .filter_map(|rec| {
+                if let Record::ReviewOutcome(opts) = rec {
+                    Some(opts)
+                } else {
+                    None
+                }
             })
             .collect();
         outcomes.sort_by(|left, second| left.at.total_cmp(&second.at));
@@ -122,16 +120,17 @@ impl<'a> Context<'a> {
             skills: records
                 .iter()
                 .copied()
-                .filter_map(|rec| match rec {
-                    Record::Claude(ch)
-                        if ch.event == "PreToolUse" && ch.tool.as_deref() == Some("Skill") =>
-                    {
-                        ch.label
-                            .as_deref()
-                            .filter(|last| !last.is_empty())
-                            .map(|last| (ch.at, last))
+                .filter_map(|rec| {
+                    let Record::Claude(ch) = rec else {
+                        return None;
+                    };
+                    if ch.event != "PreToolUse" || ch.tool.as_deref() != Some("Skill") {
+                        return None;
                     }
-                    _ => None,
+                    ch.label
+                        .as_deref()
+                        .filter(|last| !last.is_empty())
+                        .map(|last| (ch.at, last))
                 })
                 .collect(),
             outcomes,
@@ -594,9 +593,12 @@ pub(crate) fn enriched(records: &[&Record], prices: Option<&Prices>) -> Vec<Valu
     let ctx = Context::new(records, prices);
     records
         .iter()
-        .filter_map(|rec| match rec {
-            Record::Review(review) => Some(record_json(review, &ctx, false)),
-            _ => None,
+        .filter_map(|rec| {
+            if let Record::Review(review) = rec {
+                Some(record_json(review, &ctx, false))
+            } else {
+                None
+            }
         })
         .collect()
 }
@@ -610,9 +612,12 @@ pub(crate) fn panels_of(
     let ctx = Context::new(records, prices);
     records
         .iter()
-        .filter_map(|rec| match rec {
-            Record::Review(review) => Some((ws.to_owned(), record_json(review, &ctx, true))),
-            _ => None,
+        .filter_map(|rec| {
+            if let Record::Review(review) = rec {
+                Some((ws.to_owned(), record_json(review, &ctx, true)))
+            } else {
+                None
+            }
         })
         .collect()
 }

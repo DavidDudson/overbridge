@@ -37,15 +37,6 @@ pub(crate) fn inner(text: &str) -> String {
     chars.collect()
 }
 
-/// `Math.round` for a ratio: halves round toward positive infinity.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "a percentage of two line counts is far inside i64"
-)]
-pub(crate) fn round(elem: f64) -> i64 {
-    (elem + 0.5).floor() as i64
-}
-
 /// An ordered map: iteration follows first insertion, as a JavaScript `Map` does.
 #[derive(Debug, Clone)]
 pub(crate) struct OrdMap<Key, Val> {

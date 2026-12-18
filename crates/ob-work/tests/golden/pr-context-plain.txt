@@ -1,0 +1,8 @@
+o/r#7 Add the thing
+https://github.com/o/r/pull/7
+state OPEN  merge CLEAN  checks SUCCESS  head aaaaaaaa  read 2m ago
+conflicts not measured: no clone of o/r is registered
+
+unresolved threads: 0
+
+failing checks: 0

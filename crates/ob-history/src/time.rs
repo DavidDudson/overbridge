@@ -45,8 +45,9 @@ pub fn parse_iso(text: &str) -> Option<f64> {
     let doy = (153 * mp + 2) / 5 + day - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     let days = era * 146_097 + doe - 719_468;
-    #[expect(clippy::cast_precision_loss, reason = "epoch ms is below 2^53")]
-    Some(((((days * 24 + hour) * 60 + minute) * 60 + second) * 1000 + millis) as f64)
+    Some(crate::num::to_f64(
+        (((days * 24 + hour) * 60 + minute) * 60 + second) * 1000 + millis,
+    ))
 }
 
 #[cfg(test)]

@@ -25,7 +25,6 @@ pub enum WatchState {
 }
 
 /// Local facts the status needs besides the bundle.
-#[expect(missing_debug_implementations, reason = "holds a closure")]
 pub struct StatusFacts<'a> {
     /// The repo name `overbridge` commands take.
     pub repo: &'a str,
@@ -43,6 +42,19 @@ pub struct StatusFacts<'a> {
     pub age_ms: u64,
     /// Why the bundle may be older than it looks.
     pub note: Option<&'a str>,
+}
+
+impl std::fmt::Debug for StatusFacts<'_> {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("StatusFacts")
+            .field("repo", &self.repo)
+            .field("watch", &self.watch)
+            .field("local_head", &self.local_head)
+            .field("fresh", &self.fresh)
+            .field("age_ms", &self.age_ms)
+            .field("note", &self.note)
+            .finish_non_exhaustive()
+    }
 }
 
 /// An unresolved thread, short.
@@ -217,10 +229,10 @@ pub struct PrStatus {
     pub watch: WatchState,
     /// Age of the bundle.
     pub age_seconds: u64,
-    /// The next step.
-    pub next: StatusNext,
     /// What GitHub's page size cut short.
     pub truncated: Vec<String>,
+    /// The next step.
+    pub next: StatusNext,
     /// Why the bundle may be older than it looks.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,

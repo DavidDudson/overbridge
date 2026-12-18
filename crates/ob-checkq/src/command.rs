@@ -49,31 +49,36 @@ pub fn shell_script(argv: &[String]) -> Option<&str> {
         .flatten()
 }
 
+/// What the scan is inside, at most one of these at a time.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Quote {
-    None,
+enum Mode {
+    Code,
     Single,
     Double,
+    /// After an unquoted `#` that starts a word, up to the end of the line.
+    Comment,
 }
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "one flag per shell construct the scan can be inside"
-)]
+/// What the next character is owed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pending {
+    Nothing,
+    /// The character after a backslash is taken literally.
+    Escaped,
+    /// The second character of `&&` or `||`, already split on.
+    Skip,
+}
+
 struct Scan {
     parts: Vec<String>,
     current: String,
-    quote: Quote,
-    escaped: bool,
-    /// The second character of `&&` or `||`, already split on.
-    skip_next: bool,
+    mode: Mode,
+    pending: Pending,
     /// Open parentheses inside a `$(`, its own included: a command substitution is part of the command around it.
     substitution: usize,
     in_backticks: bool,
     /// Inside `[[ ... ]]`, where `&&` and `||` join conditions, not commands.
     in_test: bool,
-    /// After an unquoted `#` that starts a word, up to the end of the line.
-    in_comment: bool,
 }
 
 fn starts_word(prev: Option<char>) -> bool {
@@ -88,7 +93,7 @@ impl Scan {
 
     fn add(&mut self, ch: char) {
         self.current.push(ch);
-        self.escaped = false;
+        self.pending = Pending::Nothing;
     }
 
     /// Characters that never split: inside quotes, a substitution, `[[ ]]` or a comment. False when `ch` is not one of them.
@@ -100,24 +105,24 @@ impl Scan {
     }
 
     fn nested_comment(&mut self, ch: char) -> bool {
-        if !self.in_comment {
+        if self.mode != Mode::Comment {
             return false;
         }
 
         if ch == '\n' {
             self.split();
-            self.in_comment = false;
+            self.mode = Mode::Code;
         }
 
         true
     }
 
     fn nested_quoted(&mut self, ch: char) -> bool {
-        if self.quote == Quote::Single {
+        if self.mode == Mode::Single {
             self.add(ch);
 
             if ch == '\'' {
-                self.quote = Quote::None;
+                self.mode = Mode::Code;
             }
 
             return true;
@@ -125,15 +130,15 @@ impl Scan {
 
         if ch == '\\' {
             self.add(ch);
-            self.escaped = true;
+            self.pending = Pending::Escaped;
             return true;
         }
 
-        if self.quote == Quote::Double {
+        if self.mode == Mode::Double {
             self.add(ch);
 
             if ch == '"' {
-                self.quote = Quote::None;
+                self.mode = Mode::Code;
             }
 
             return true;
@@ -196,14 +201,16 @@ impl Scan {
     }
 
     fn step(&mut self, ch: char, prev: Option<char>, next: Option<char>) {
-        if self.skip_next {
-            self.skip_next = false;
-            return;
-        }
-
-        if self.escaped {
-            self.add(ch);
-            return;
+        match self.pending {
+            Pending::Skip => {
+                self.pending = Pending::Nothing;
+                return;
+            }
+            Pending::Escaped => {
+                self.add(ch);
+                return;
+            }
+            Pending::Nothing => {}
         }
 
         if self.nested(ch, prev, next) {
@@ -213,17 +220,17 @@ impl Scan {
         match ch {
             '\'' => {
                 self.add(ch);
-                self.quote = Quote::Single;
+                self.mode = Mode::Single;
             }
             '"' => {
                 self.add(ch);
-                self.quote = Quote::Double;
+                self.mode = Mode::Double;
             }
-            '#' if starts_word(prev) => self.in_comment = true,
+            '#' if starts_word(prev) => self.mode = Mode::Comment,
             ';' | '\n' => self.split(),
             '&' | '|' if next == Some(ch) => {
                 self.split();
-                self.skip_next = true;
+                self.pending = Pending::Skip;
             }
             // `&` alone runs the command before it in the background; `2>&1`, `&>` and `|&` are redirects
             '&' if prev != Some('>') && prev != Some('|') && next != Some('>') => self.split(),
@@ -248,13 +255,11 @@ pub fn chained_commands(script: &str) -> Vec<String> {
     let mut scan = Scan {
         parts: Vec::new(),
         current: String::new(),
-        quote: Quote::None,
-        escaped: false,
-        skip_next: false,
+        mode: Mode::Code,
+        pending: Pending::Nothing,
         substitution: 0,
         in_backticks: false,
         in_test: false,
-        in_comment: false,
     };
 
     for (idx, ch) in chars.iter().enumerate() {

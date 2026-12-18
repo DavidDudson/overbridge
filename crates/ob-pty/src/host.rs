@@ -16,11 +16,18 @@ pub struct SessionInfo {
     pub exit: Option<ExitInfo>,
 }
 
-#[expect(missing_debug_implementations, reason = "holds a boxed backend")]
 pub struct Host {
     backend: Box<dyn PtyBackend>,
     scrollback_cap: usize,
     sessions: Mutex<BTreeMap<String, Arc<Session>>>,
+}
+
+impl std::fmt::Debug for Host {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Host")
+            .field("scrollback_cap", &self.scrollback_cap)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Host {
