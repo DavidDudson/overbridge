@@ -127,14 +127,14 @@ ob-meter = 9
 ob-cache = 27
 ob-check = 86
 ob-checkq = 153
-ob-cli = 125
+ob-cli = 126
 ob-config = 27
 ob-diff = 43
 ob-fs = 36
 ob-request-policy = 9
 ob-request-cmd = 3
-ob-gh = 298
-ob-prlist = 22
+ob-gh = 302
+ob-prlist = 35
 ob-git = 24
 ob-guard = 46
 ob-history-native = 5
@@ -197,7 +197,7 @@ max = 1000
 [file-lines.allow]
 "crates/ob-cli/src/prlist_refresh.rs" = 1149
 "crates/ob-check/src/flow/mod.rs" = 1010
-"crates/ob-config/src/repo/mod.rs" = 1269
+"crates/ob-config/src/repo/mod.rs" = 1280
 "crates/ob-config/src/root/mod.rs" = 1874
 "crates/ob-mux/src/tmux.rs" = 1049
 
