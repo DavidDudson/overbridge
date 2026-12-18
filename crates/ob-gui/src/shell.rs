@@ -70,6 +70,19 @@ impl Shell {
         }
     }
 
+    /// Show the shell and type the resume line for the focused workspace's session into it.
+    fn resume_in_shell(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
+            return;
+        };
+        self.shells.insert(workspace.clone());
+        self.focus_tab(window, cx);
+        if let Err(message) = self.terminals.resume_in_shell(&workspace) {
+            writeln!(std::io::stderr(), "ob-gui: resume {workspace}: {message}")
+                .unwrap_or_default();
+        }
+    }
+
     /// Give the keyboard to the pane of the focused tab, starting its session on first use.
     fn focus_tab(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(workspace) = self.controller.workspaces().focused().map(str::to_owned) else {
@@ -174,6 +187,11 @@ fn is_toggle_shell(event: &KeyDownEvent) -> bool {
     event.keystroke.modifiers.alt && event.keystroke.key == "s"
 }
 
+/// Alt-C types the command that resumes the agent's session in the real `claude` TUI into the shell.
+fn is_resume(event: &KeyDownEvent) -> bool {
+    event.keystroke.modifiers.alt && event.keystroke.key == "c"
+}
+
 /// Alt-] and Alt-[ move to the next and the previous tab.
 fn tab_step(event: &KeyDownEvent) -> Option<bool> {
     let keystroke = &event.keystroke;
@@ -222,6 +240,8 @@ impl Render for Shell {
                 } else if is_toggle_shell(event) {
                     this.toggle_shell();
                     this.focus_tab(window, cx);
+                } else if is_resume(event) {
+                    this.resume_in_shell(window, cx);
                 } else if let Some(forward) = tab_step(event) {
                     this.controller.cycle_tab(forward);
                     this.focus_tab(window, cx);
