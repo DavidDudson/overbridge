@@ -1,6 +1,6 @@
 //! sway and i3, driven with `swaymsg` and `i3-msg`: one command line per call, windows chosen by a criteria prefix.
 
-use crate::compositor::{Compositor, CompositorError, Runner, plain};
+use crate::compositor::{Compositor, CompositorError, Runner, placeable, plain};
 use crate::geometry::Rect;
 
 /// What names a window: sway's `app_id` for a Wayland window, `class` for i3 and for a window under `XWayland`.
@@ -61,12 +61,10 @@ impl<R: Runner> Compositor for Swaymsg<R> {
     fn show(&mut self, class: &str, workspace: &str, rect: Rect) -> Result<(), CompositorError> {
         let criteria = self.criteria(class)?;
 
-        if !plain(workspace) {
-            return Err(CompositorError(format!("not a workspace: {workspace}")));
-        }
+        placeable(workspace, rect)?;
 
         self.command(format!(
-            "{criteria} move to workspace {workspace}, floating enable, resize set {} px {} px, move position {} px {} px",
+            "{criteria} move to workspace {workspace}, floating enable, resize set {} px {} px, move absolute position {} px {} px",
             rect.width, rect.height, rect.left, rect.top
         ))
     }
@@ -132,7 +130,7 @@ mod tests {
             [(
                 program.to_owned(),
                 vec![format!(
-                    "[{key}=\"^overbridge-browser-a\\.b$\"] move to workspace 3, floating enable, resize set 500 px 600 px, move position 600 px 50 px"
+                    "[{key}=\"^overbridge-browser-a\\.b$\"] move to workspace 3, floating enable, resize set 500 px 600 px, move absolute position 600 px 50 px"
                 )]
             )]
         );
@@ -150,12 +148,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_slot_with_no_area_runs_nothing() {
+        let (mut compositor, calls) = calls_of(Swaymsg::sway);
+        let flat = Rect { height: 0, ..RECT };
+
+        assert_eq!(compositor.show("ok", "1", flat).is_err(), true);
+        assert_eq!(calls.borrow().len(), 0);
+    }
+
     #[rstest]
     #[case::quote("a\"b", "1")]
     #[case::semicolon("a;b", "1")]
     #[case::space("a b", "1")]
     #[case::empty("", "1")]
     #[case::bad_workspace("ok", "1, exec reboot")]
+    #[case::keyword("ok", "next")]
     fn a_name_that_could_end_the_command_runs_nothing(
         #[case] class: &str,
         #[case] workspace: &str,

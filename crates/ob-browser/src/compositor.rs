@@ -44,6 +44,30 @@ pub(crate) fn plain(name: &str) -> bool {
             .all(|part| part.is_ascii_alphanumeric() || matches!(part, '-' | '_' | '.'))
 }
 
+/// Workspace names a compositor reads as a direction or a toggle, not as a name.
+const WORKSPACE_KEYWORDS: &[&str] = &[
+    "next",
+    "prev",
+    "previous",
+    "current",
+    "back_and_forth",
+    "empty",
+    "number",
+];
+
+/// What `show` checks before it runs anything: a plain workspace name and a rectangle with some area.
+pub(crate) fn placeable(workspace: &str, rect: Rect) -> Result<(), CompositorError> {
+    if !plain(workspace) || WORKSPACE_KEYWORDS.contains(&workspace) {
+        return Err(CompositorError(format!("not a workspace: {workspace}")));
+    }
+
+    if rect.width == 0 || rect.height == 0 {
+        return Err(CompositorError("the slot has no area".to_owned()));
+    }
+
+    Ok(())
+}
+
 /// The `hyprctl` window selector of a class: a regular expression, so a dot is escaped.
 fn selector(class: &str) -> Result<String, CompositorError> {
     if plain(class) {
@@ -80,9 +104,7 @@ impl<R: Runner> Compositor for Hyprland<R> {
     fn show(&mut self, class: &str, workspace: &str, rect: Rect) -> Result<(), CompositorError> {
         let window = selector(class)?;
 
-        if !plain(workspace) {
-            return Err(CompositorError(format!("not a workspace: {workspace}")));
-        }
+        placeable(workspace, rect)?;
 
         self.batch(&[
             format!("movetoworkspacesilent {workspace},{window}"),
