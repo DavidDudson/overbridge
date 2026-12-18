@@ -20,6 +20,7 @@ path = "src/main.rs"
 getrandom.workspace = true
 ob-cli = { path = "../ob-cli" }
 ob-history-native = { path = "../ob-history-native" }
+ob-recommend = { path = "../ob-recommend" }
 ob-units = { path = "../ob-units" }
 regress.workspace = true
 serde.workspace = true

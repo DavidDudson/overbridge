@@ -2264,6 +2264,7 @@ dependencies = [
  "getrandom 0.4.4",
  "ob-cli",
  "ob-history-native",
+ "ob-recommend",
  "ob-testkit",
  "ob-units",
  "pretty_assertions",
@@ -2344,6 +2345,16 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ob-recommend"
+version = "0.0.0"
+dependencies = [
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

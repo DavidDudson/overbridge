@@ -1,0 +1,583 @@
+[
+  {
+    "name": "table-caps-per-file",
+    "args": [
+      "table",
+      "p.json"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":2,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"b.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":3,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":4,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"b.ts\",\"line\":2,\"text\":\"why\",\"why\":\"because\"}]"
+    },
+    "links": {},
+    "code": 0,
+    "stdout": "{\"ok\":true,\"rows\":[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\",\"id\":1},{\"file\":\"a.ts\",\"line\":2,\"text\":\"why\",\"why\":\"because\",\"id\":2},{\"file\":\"b.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\",\"id\":3},{\"file\":\"a.ts\",\"line\":3,\"text\":\"why\",\"why\":\"because\",\"id\":4},{\"file\":\"b.ts\",\"line\":2,\"text\":\"why\",\"why\":\"because\",\"id\":5}],\"dropped\":1,\"table\":\"| # | file:line | comment | why |\\n| - | --------- | ------- | --- |\\n| 1 | a.ts:1 | why | because |\\n| 2 | a.ts:2 | why | because |\\n| 3 | b.ts:1 | why | because |\\n| 4 | a.ts:3 | why | because |\\n| 5 | b.ts:2 | why | because |\"}\n",
+    "error": null,
+    "after": {}
+  },
+  {
+    "name": "table-escapes-pipes",
+    "args": [
+      "table",
+      "p.json"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":7,\"text\":\"keeps the order | stable\",\"why\":\"a reader | cannot see it\"}]"
+    },
+    "links": {},
+    "code": 0,
+    "stdout": "{\"ok\":true,\"rows\":[{\"file\":\"a.ts\",\"line\":7,\"text\":\"keeps the order | stable\",\"why\":\"a reader | cannot see it\",\"id\":1}],\"dropped\":0,\"table\":\"| # | file:line | comment | why |\\n| - | --------- | ------- | --- |\\n| 1 | a.ts:7 | keeps the order \\\\| stable | a reader \\\\| cannot see it |\"}\n",
+    "error": null,
+    "after": {}
+  },
+  {
+    "name": "table-empty",
+    "args": [
+      "table",
+      "p.json"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[]"
+    },
+    "links": {},
+    "code": 0,
+    "stdout": "{\"ok\":true,\"rows\":[],\"dropped\":0,\"table\":\"| # | file:line | comment | why |\\n| - | --------- | ------- | --- |\"}\n",
+    "error": null,
+    "after": {}
+  },
+  {
+    "name": "table-whole-float-line",
+    "args": [
+      "table",
+      "p.json"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":2.0,\"text\":\"t\",\"why\":\"w\"}]"
+    },
+    "links": {},
+    "code": 0,
+    "stdout": "{\"ok\":true,\"rows\":[{\"file\":\"a.ts\",\"line\":2,\"text\":\"t\",\"why\":\"w\",\"id\":1}],\"dropped\":0,\"table\":\"| # | file:line | comment | why |\\n| - | --------- | ------- | --- |\\n| 1 | a.ts:2 | t | w |\"}\n",
+    "error": null,
+    "after": {}
+  },
+  {
+    "name": "table-ignores-flags",
+    "args": [
+      "table",
+      "p.json",
+      "--all"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"}]"
+    },
+    "links": {},
+    "code": 0,
+    "stdout": "{\"ok\":true,\"rows\":[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\",\"id\":1}],\"dropped\":0,\"table\":\"| # | file:line | comment | why |\\n| - | --------- | ------- | --- |\\n| 1 | a.ts:1 | why | because |\"}\n",
+    "error": null,
+    "after": {}
+  },
+  {
+    "name": "mode-off",
+    "args": [
+      "table",
+      "p.json"
+    ],
+    "zero": false,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"}]"
+    },
+    "links": {},
+    "code": 1,
+    "stdout": "{\"ok\":false,\"error\":\"zero-comments mode is off for this workspace, so this step does not run\"}\n",
+    "error": null,
+    "after": {}
+  },
+  {
+    "name": "apply-all-two-files",
+    "args": [
+      "apply",
+      "p.json",
+      "--all"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":3,\"text\":\"the one place a is read\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":2,\"text\":\"first\",\"why\":\"because\"},{\"file\":\"b.py\",\"line\":1,\"text\":\"n\",\"why\":\"because\"}]",
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n",
+      "b.py": "x = 1\n"
+    },
+    "links": {},
+    "code": 0,
+    "stdout": "{\"ok\":true,\"applied\":[1,2,3],\"files\":[\"a.ts\",\"b.py\"]}\n",
+    "error": null,
+    "after": {
+      "b.py": "# n\nx = 1\n",
+      "a.ts": "const a = 1;\n// first\nfunction f() {\n  // the one place a is read\n  return a;\n}\n"
+    }
+  },
+  {
+    "name": "apply-same-line-order",
+    "args": [
+      "apply",
+      "p.json",
+      "--all"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":2,\"text\":\"first\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":2,\"text\":\"second\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":3,\"text\":\"third\",\"why\":\"because\"}]",
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    },
+    "links": {},
+    "code": 0,
+    "stdout": "{\"ok\":true,\"applied\":[1,2,3],\"files\":[\"a.ts\"]}\n",
+    "error": null,
+    "after": {
+      "a.ts": "const a = 1;\n// first\n// second\nfunction f() {\n  // third\n  return a;\n}\n"
+    }
+  },
+  {
+    "name": "apply-pick",
+    "args": [
+      "apply",
+      "p.json",
+      "--pick",
+      "3,1"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"one\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":2,\"text\":\"two\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":3,\"text\":\"three\",\"why\":\"because\"}]",
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    },
+    "links": {},
+    "code": 0,
+    "stdout": "{\"ok\":true,\"applied\":[1,3],\"files\":[\"a.ts\"]}\n",
+    "error": null,
+    "after": {
+      "a.ts": "// one\nconst a = 1;\nfunction f() {\n  // three\n  return a;\n}\n"
+    }
+  },
+  {
+    "name": "apply-pick-spaces",
+    "args": [
+      "apply",
+      "p.json",
+      "--pick",
+      " 2 , 1 ,"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"one\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":2,\"text\":\"two\",\"why\":\"because\"}]",
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    },
+    "links": {},
+    "code": 0,
+    "stdout": "{\"ok\":true,\"applied\":[1,2],\"files\":[\"a.ts\"]}\n",
+    "error": null,
+    "after": {
+      "a.ts": "// one\nconst a = 1;\n// two\nfunction f() {\n  return a;\n}\n"
+    }
+  },
+  {
+    "name": "apply-families",
+    "args": [
+      "apply",
+      "p.json",
+      "--all"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.html\",\"line\":1,\"text\":\"h\",\"why\":\"because\"},{\"file\":\"a.sql\",\"line\":1,\"text\":\"s\",\"why\":\"because\"},{\"file\":\"a.css\",\"line\":1,\"text\":\"c\",\"why\":\"because\"},{\"file\":\"a.nix\",\"line\":1,\"text\":\"x\",\"why\":\"because\"}]",
+      "a.html": "<p>x</p>\n",
+      "a.sql": "select 1;\n",
+      "a.css": "a {}\n",
+      "a.nix": "{}\n"
+    },
+    "links": {},
+    "code": 0,
+    "stdout": "{\"ok\":true,\"applied\":[1,2,3,4],\"files\":[\"a.html\",\"a.sql\",\"a.css\",\"a.nix\"]}\n",
+    "error": null,
+    "after": {
+      "a.html": "<!-- h -->\n<p>x</p>\n",
+      "a.css": "/* c */\na {}\n",
+      "a.sql": "-- s\nselect 1;\n",
+      "a.nix": "# x\n{}\n"
+    }
+  },
+  {
+    "name": "apply-crlf",
+    "args": [
+      "apply",
+      "p.json",
+      "--all"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":2,\"text\":\"c\",\"why\":\"because\"}]",
+      "a.ts": "a\r\nb\r\n"
+    },
+    "links": {},
+    "code": 0,
+    "stdout": "{\"ok\":true,\"applied\":[1],\"files\":[\"a.ts\"]}\n",
+    "error": null,
+    "after": {
+      "a.ts": "a\r\n// c\r\nb\r\n"
+    }
+  },
+  {
+    "name": "apply-no-trailing-newline",
+    "args": [
+      "apply",
+      "p.json",
+      "--all"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":2,\"text\":\"c\",\"why\":\"because\"}]",
+      "a.ts": "a\n  b"
+    },
+    "links": {},
+    "code": 0,
+    "stdout": "{\"ok\":true,\"applied\":[1],\"files\":[\"a.ts\"]}\n",
+    "error": null,
+    "after": {
+      "a.ts": "a\n  // c\n  b"
+    }
+  },
+  {
+    "name": "apply-pick-unknown",
+    "args": [
+      "apply",
+      "p.json",
+      "--pick",
+      "1,9"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"}]",
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    },
+    "links": {},
+    "code": 1,
+    "stdout": "",
+    "error": "no such comment: 9 (the table has 1 to 1)",
+    "after": {
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    }
+  },
+  {
+    "name": "apply-pick-not-a-number",
+    "args": [
+      "apply",
+      "p.json",
+      "--pick",
+      "x"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"}]",
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    },
+    "links": {},
+    "code": 1,
+    "stdout": "",
+    "error": "--pick takes row numbers, such as 1,3",
+    "after": {
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    }
+  },
+  {
+    "name": "apply-neither",
+    "args": [
+      "apply",
+      "p.json"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"}]",
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    },
+    "links": {},
+    "code": 1,
+    "stdout": "",
+    "error": "apply takes --all or --pick, not both or neither\nusage: overbridge comment-recommend table <proposals.json>\n       overbridge comment-recommend apply <proposals.json> (--all | --pick 1,3)",
+    "after": {
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    }
+  },
+  {
+    "name": "apply-both",
+    "args": [
+      "apply",
+      "p.json",
+      "--all",
+      "--pick",
+      "1"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"}]",
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    },
+    "links": {},
+    "code": 1,
+    "stdout": "",
+    "error": "apply takes --all or --pick, not both or neither\nusage: overbridge comment-recommend table <proposals.json>\n       overbridge comment-recommend apply <proposals.json> (--all | --pick 1,3)",
+    "after": {
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    }
+  },
+  {
+    "name": "apply-beyond-file",
+    "args": [
+      "apply",
+      "p.json",
+      "--all"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":9,\"text\":\"why\",\"why\":\"because\"}]",
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    },
+    "links": {},
+    "code": 1,
+    "stdout": "",
+    "error": "a.ts:9: the file has only 4 lines",
+    "after": {
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    }
+  },
+  {
+    "name": "apply-shebang",
+    "args": [
+      "apply",
+      "p.json",
+      "--all"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.sh\",\"line\":1,\"text\":\"why\",\"why\":\"because\"}]",
+      "a.sh": "#!/bin/sh\necho\n"
+    },
+    "links": {},
+    "code": 1,
+    "stdout": "",
+    "error": "a.sh:1: a comment cannot go above the shebang line",
+    "after": {
+      "a.sh": "#!/bin/sh\necho\n"
+    }
+  },
+  {
+    "name": "apply-missing-file",
+    "args": [
+      "apply",
+      "p.json",
+      "--all"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"}]"
+    },
+    "links": {},
+    "code": 1,
+    "stdout": "",
+    "error": "a.ts: no such file",
+    "after": {}
+  },
+  {
+    "name": "apply-symlink",
+    "args": [
+      "apply",
+      "p.json",
+      "--all"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"l.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"}]",
+      "real.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    },
+    "links": {
+      "l.ts": "real.ts"
+    },
+    "code": 1,
+    "stdout": "",
+    "error": "l.ts: a symlink, so no comment is written through it",
+    "after": {
+      "real.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    }
+  },
+  {
+    "name": "apply-nothing-written-when-one-fails",
+    "args": [
+      "apply",
+      "p.json",
+      "--all"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"b.ts\",\"line\":50,\"text\":\"why\",\"why\":\"because\"}]",
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n",
+      "b.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    },
+    "links": {},
+    "code": 1,
+    "stdout": "",
+    "error": "b.ts:50: the file has only 4 lines",
+    "after": {
+      "b.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n",
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    }
+  },
+  {
+    "name": "unusable-proposals",
+    "args": [
+      "table",
+      "p.json"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"../x.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"/abs.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"README.md\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"docs/a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"x.bin\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.vue\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":0,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":1.5,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":1,\"text\":\"two\\nlines\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":1,\"text\":\"  \",\"why\":\"because\"},{\"file\":\"a.html\",\"line\":1,\"text\":\"a --> b\",\"why\":\"because\"},{\"file\":\"a.css\",\"line\":1,\"text\":\"a */ b\",\"why\":\"because\"}]"
+    },
+    "links": {},
+    "code": 1,
+    "stdout": "{\"ok\":false,\"error\":\"unusable proposals\",\"problems\":[\"../x.ts: the path must be relative to the repo\",\"/abs.ts: the path must be relative to the repo\",\"(no file): the path must be relative to the repo\",\"README.md: a README or docs file takes no comment in this mode\",\"docs/a.ts: a README or docs file takes no comment in this mode\",\"x.bin: no comment syntax known for this file type\",\"a.vue: no comment syntax known for this file type\",\"a.ts: line must be a whole number of at least 1\",\"a.ts: line must be a whole number of at least 1\",\"a.ts:1: the comment must be one non-empty line\",\"a.html:1: the comment cannot contain -->\",\"a.css:1: the comment cannot contain */\"]}\n",
+    "error": null,
+    "after": {}
+  },
+  {
+    "name": "apply-pick-empty-writes-nothing",
+    "args": [
+      "apply",
+      "p.json",
+      "--pick",
+      ""
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"one\",\"why\":\"because\"}]",
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    },
+    "links": {},
+    "code": 0,
+    "stdout": "{\"ok\":true,\"applied\":[],\"files\":[]}\n",
+    "error": null,
+    "after": {
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    }
+  },
+  {
+    "name": "apply-pick-fraction",
+    "args": [
+      "apply",
+      "p.json",
+      "--pick",
+      "1.5"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"one\",\"why\":\"because\"}]",
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    },
+    "links": {},
+    "code": 1,
+    "stdout": "",
+    "error": "--pick takes row numbers, such as 1,3",
+    "after": {
+      "a.ts": "const a = 1;\nfunction f() {\n  return a;\n}\n"
+    }
+  },
+  {
+    "name": "cap-before-validation",
+    "args": [
+      "table",
+      "p.json"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":2,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":3,\"text\":\"why\",\"why\":\"because\"},{\"file\":\"a.ts\",\"line\":0,\"text\":\"why\",\"why\":\"because\"}]"
+    },
+    "links": {},
+    "code": 0,
+    "stdout": "{\"ok\":true,\"rows\":[{\"file\":\"a.ts\",\"line\":1,\"text\":\"why\",\"why\":\"because\",\"id\":1},{\"file\":\"a.ts\",\"line\":2,\"text\":\"why\",\"why\":\"because\",\"id\":2},{\"file\":\"a.ts\",\"line\":3,\"text\":\"why\",\"why\":\"because\",\"id\":3}],\"dropped\":1,\"table\":\"| # | file:line | comment | why |\\n| - | --------- | ------- | --- |\\n| 1 | a.ts:1 | why | because |\\n| 2 | a.ts:2 | why | because |\\n| 3 | a.ts:3 | why | because |\"}\n",
+    "error": null,
+    "after": {}
+  },
+  {
+    "name": "usage-no-verb",
+    "args": [],
+    "zero": true,
+    "files": {},
+    "links": {},
+    "code": 1,
+    "stdout": "",
+    "error": "usage: overbridge comment-recommend table <proposals.json>\n       overbridge comment-recommend apply <proposals.json> (--all | --pick 1,3)",
+    "after": {}
+  },
+  {
+    "name": "usage-bad-verb",
+    "args": [
+      "list",
+      "p.json"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[]"
+    },
+    "links": {},
+    "code": 1,
+    "stdout": "",
+    "error": "usage: overbridge comment-recommend table <proposals.json>\n       overbridge comment-recommend apply <proposals.json> (--all | --pick 1,3)",
+    "after": {}
+  },
+  {
+    "name": "usage-extra-positional",
+    "args": [
+      "table",
+      "p.json",
+      "q.json"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[]"
+    },
+    "links": {},
+    "code": 1,
+    "stdout": "",
+    "error": "usage: overbridge comment-recommend table <proposals.json>\n       overbridge comment-recommend apply <proposals.json> (--all | --pick 1,3)",
+    "after": {}
+  },
+  {
+    "name": "not-an-array",
+    "args": [
+      "table",
+      "p.json"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "{\"a\":1}"
+    },
+    "links": {},
+    "code": 1,
+    "stdout": "",
+    "error": "<cwd>/p.json: expected a JSON array of {file, line, text, why}",
+    "after": {}
+  },
+  {
+    "name": "item-missing-field",
+    "args": [
+      "table",
+      "p.json"
+    ],
+    "zero": true,
+    "files": {
+      "p.json": "[{\"file\":\"a.ts\",\"line\":1,\"text\":\"t\",\"why\":\"w\"},{\"file\":\"a.ts\",\"line\":\"1\",\"text\":\"t\",\"why\":\"w\"}]"
+    },
+    "links": {},
+    "code": 1,
+    "stdout": "",
+    "error": "<cwd>/p.json: item 2 needs a string file, a number line, a string text and a string why",
+    "after": {}
+  }
+]
