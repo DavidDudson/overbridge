@@ -16,6 +16,7 @@ mod failure;
 mod go;
 mod heads;
 mod host;
+mod icebox;
 mod layout;
 mod next;
 mod opening;
@@ -41,6 +42,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["tab"],
     &["thaw"],
     &["next"],
+    &["icebox"],
 ];
 
 /// A multiplexer that lists and drives tabs and opens a workspace's tab.
@@ -99,6 +101,7 @@ pub fn run(env: &Env, args: &[String], io: &mut Io<'_>) -> Option<i32> {
         ["tab", rest @ ..] => tab::run(&mut ctx, rest),
         ["thaw", rest @ ..] => thaw::run(&mut ctx, rest),
         ["next", ..] => next::run(&mut ctx),
+        ["icebox", rest @ ..] => icebox::run(&mut ctx, rest),
         _ => Err(Failure::Fallback),
     };
 

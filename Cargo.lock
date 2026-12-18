@@ -2230,9 +2230,12 @@ dependencies = [
 name = "ob-life"
 version = "2.0.0"
 dependencies = [
+ "ob-apps",
+ "ob-checkq",
  "ob-cli",
  "ob-fs",
  "ob-gh",
+ "ob-git",
  "ob-mux",
  "ob-proto",
  "ob-pty",
