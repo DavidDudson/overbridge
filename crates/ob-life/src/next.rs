@@ -19,7 +19,7 @@ const SUBAGENT_MAX_MS: i128 = 6 * 3_600_000;
 
 /// What a tab's agent is doing, as far as `next` tells the states apart.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Attention {
+pub(crate) enum Attention {
     Waiting,
     Done,
     Background,
@@ -74,20 +74,13 @@ fn running_subagents(meta: &Path, tab: &str, now: i128) -> usize {
 
 /// The tab's state from `agent/<tab>.json` (`readAgentState`): none when unreadable, unknown or stale; `done` reads as
 /// `bg` while a subagent or a background shell recorded with it lives.
-fn agent_state(meta: &Path, tab: &str, now: i128) -> Attention {
-    let Some(record) = std::fs::read_to_string(meta.join("agent").join(format!("{tab}.json")))
+pub(crate) fn live_state(meta: &Path, tab: &str, now: i128) -> Option<&'static str> {
+    let record = std::fs::read_to_string(meta.join("agent").join(format!("{tab}.json")))
         .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-    else {
-        return Attention::Other;
-    };
-    let Some(state) = record.get("state").and_then(Value::as_str) else {
-        return Attention::Other;
-    };
-
-    if !["empty", "idle", "busy", "done", "bg", "waiting", "end"].contains(&state) {
-        return Attention::Other;
-    }
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())?;
+    let state = *["empty", "idle", "busy", "done", "bg", "waiting", "end"]
+        .iter()
+        .find(|known| Some(**known) == record.get("state").and_then(Value::as_str))?;
     let subagents = running_subagents(meta, tab, now);
     let live_shells = record
         .get("bg")
@@ -104,16 +97,42 @@ fn agent_state(meta: &Path, tab: &str, now: i128) -> Attention {
     });
 
     if expired {
-        return Attention::Other;
+        return None;
     }
 
-    match state {
-        "waiting" => Attention::Waiting,
-        "done" if subagents > 0 || live_shells > 0 => Attention::Background,
-        "done" => Attention::Done,
-        "bg" => Attention::Background,
+    Some(if state == "done" && (subagents > 0 || live_shells > 0) {
+        "bg"
+    } else {
+        state
+    })
+}
+
+fn agent_state(meta: &Path, tab: &str, now: i128) -> Attention {
+    match live_state(meta, tab, now) {
+        Some("waiting") => Attention::Waiting,
+        Some("done") => Attention::Done,
+        Some("bg") => Attention::Background,
         _ => Attention::Other,
     }
+}
+
+/// Every tab of the sidebar's list with what its agent is doing; a pending proposal counts as waiting.
+pub(crate) fn attention_tabs(ctx: &Ctx<'_>) -> Result<Vec<(String, Attention)>, Failure> {
+    let meta = ctx.env.meta();
+    let now = i128::from(ctx.now_ms);
+
+    Ok(sidebar_tabs(ctx, &ctx.mux.tabs())?
+        .into_iter()
+        .map(|tab| {
+            let state = if has_pending_proposal(&meta, &tab) {
+                Attention::Waiting
+            } else {
+                agent_state(&meta, &tab, now)
+            };
+
+            (tab, state)
+        })
+        .collect())
 }
 
 /// Whether the tab has a pending change proposal in `propose/<tab>.json` (`pendingProposals`): only a well-formed one counts.
@@ -164,7 +183,7 @@ fn has_status(proposal: &Value, statuses: &[&str]) -> bool {
 }
 
 /// The tab to go to: the first after `current` (wrapping) in the most urgent state any tab is in.
-fn pick(tabs: &[(String, Attention)], current: Option<&str>) -> Option<String> {
+pub(crate) fn pick(tabs: &[(String, Attention)], current: Option<&str>) -> Option<String> {
     let start = current.and_then(|tab| tabs.iter().position(|(name, _)| name == tab));
     let ordered: Vec<&(String, Attention)> = start.map_or_else(
         || tabs.iter().collect(),
@@ -184,22 +203,37 @@ fn pick(tabs: &[(String, Attention)], current: Option<&str>) -> Option<String> {
     })
 }
 
+/// Where to go when `removed` goes away (`landingTab`): `previous` (the tab the user came from) when it is still listed, else the next tab
+/// needing attention, else the tab after `removed`, else the one before. None when nothing is left.
+pub(crate) fn landing_tab(
+    list: &[(String, Attention)],
+    removed: &str,
+    previous: Option<&str>,
+) -> Option<String> {
+    let others: Vec<&String> = list
+        .iter()
+        .map(|(tab, _state)| tab)
+        .filter(|tab| *tab != removed)
+        .collect();
+
+    if let Some(back) = previous.filter(|back| others.iter().any(|tab| *tab == back)) {
+        return Some(back.to_owned());
+    }
+    let at = list.iter().position(|(tab, _state)| tab == removed);
+    let neighbour = at.and_then(|index| {
+        list.get(index.saturating_add(1))
+            .or_else(|| index.checked_sub(1).and_then(|before| list.get(before)))
+            .map(|(tab, _state)| tab.clone())
+    });
+
+    pick(list, Some(removed))
+        .or(neighbour)
+        .or_else(|| others.first().map(|tab| (*tab).clone()))
+}
+
 /// Arguments are ignored.
 pub(crate) fn run(ctx: &mut Ctx<'_>) -> Result<(), Failure> {
-    let meta = ctx.env.meta();
-    let now = i128::from(ctx.now_ms);
-    let tabs: Vec<(String, Attention)> = sidebar_tabs(ctx, &ctx.mux.tabs())?
-        .into_iter()
-        .map(|tab| {
-            let state = if has_pending_proposal(&meta, &tab) {
-                Attention::Waiting
-            } else {
-                agent_state(&meta, &tab, now)
-            };
-
-            (tab, state)
-        })
-        .collect();
+    let tabs = attention_tabs(ctx)?;
 
     match pick(&tabs, ctx.mux.current_tab().as_deref()) {
         None => drop(writeln!(ctx.out, "nothing waiting")),
@@ -219,13 +253,31 @@ mod tests {
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
-    use super::{Attention, pick};
+    use super::{Attention, landing_tab, pick};
 
     fn tabs(states: &[(&str, Attention)]) -> Vec<(String, Attention)> {
         states
             .iter()
             .map(|(name, state)| ((*name).to_owned(), *state))
             .collect()
+    }
+
+    #[rstest]
+    #[case::the_tab_it_came_from(&[("a", Attention::Waiting), ("b", Attention::Other), ("c", Attention::Other)], "b", Some("c"), Some("c"))]
+    #[case::previous_gone_so_the_one_needing_attention(&[("a", Attention::Waiting), ("b", Attention::Other), ("c", Attention::Other)], "b", Some("zz"), Some("a"))]
+    #[case::the_tab_after_it(&[("a", Attention::Other), ("b", Attention::Other), ("c", Attention::Other)], "b", None, Some("c"))]
+    #[case::the_tab_before_it_when_last(&[("a", Attention::Other), ("b", Attention::Other)], "b", None, Some("a"))]
+    #[case::nothing_left(&[("b", Attention::Other)], "b", None, None)]
+    fn lands_where_the_user_is_least_surprised(
+        #[case] states: &[(&str, Attention)],
+        #[case] removed: &str,
+        #[case] previous: Option<&str>,
+        #[case] want: Option<&str>,
+    ) {
+        assert_eq!(
+            landing_tab(&tabs(states), removed, previous).as_deref(),
+            want
+        );
     }
 
     #[rstest]

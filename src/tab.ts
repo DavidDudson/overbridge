@@ -52,7 +52,7 @@ export function openTab(ws: string, prompt?: string, focus: TabFocus = TabFocus.
 }
 
 /** The command that opens `ws`'s tab later, from inside the session. */
-export const tabCommand = (ws: string, prompt?: string) => `overbridge tab ${shellQuote(ws)}${prompt ? ` --prompt ${shellQuote(prompt)}` : ""}`;
+const tabCommand = (ws: string, prompt?: string) => `overbridge tab ${shellQuote(ws)}${prompt ? ` --prompt ${shellQuote(prompt)}` : ""}`;
 
 /** `openTab`, but a tab that never opened fails the command, naming the one that recovers it. */
 export function requireTab(...args: Parameters<typeof openTab>) {

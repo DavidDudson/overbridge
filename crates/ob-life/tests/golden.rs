@@ -17,8 +17,11 @@ fn redact(text: &str, root: &str, package: &str) -> Res<String> {
     let rooted = text.replace(root, "@ROOT@").replace(package, "@PKG@");
     let shas = regex::Regex::new("[0-9a-f]{40}")?.replace_all(&rooted, "<sha>");
 
-    Ok(regex::Regex::new("20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z")?
-        .replace_all(&shas, "<at>")
+    let dated =
+        regex::Regex::new("20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z")?.replace_all(&shas, "<at>");
+
+    Ok(regex::Regex::new("\"atMs\": [0-9]+")?
+        .replace_all(&dated, "\"atMs\": <at>")
         .into_owned())
 }
 

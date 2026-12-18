@@ -6,15 +6,14 @@ use std::time::Duration;
 use ob_cli::Env;
 use thiserror::Error;
 
-/// Why a workspace was not removed.
+use crate::failure::Failure;
+
+/// Why a workspace was not removed. The text is TypeScript's wording: print it as `overbridge: <message>`.
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum RemoveError {
-    /// The removal stopped, or ended partly, and TypeScript words why: print it as `overbridge: <message>`.
+    /// The removal was refused, or stopped, or ended partly; the message says what is and is not gone.
     #[error("{0}")]
     Failed(String),
-    /// Nothing was changed and this port does not serve the input: run the TypeScript CLI.
-    #[error("run the TypeScript CLI")]
-    NeedsTypeScript,
 }
 
 /// One repo of the workspace, as its claim says.
@@ -33,6 +32,23 @@ pub(crate) struct Plan<'plan> {
     pub(crate) force: bool,
     pub(crate) git_limit: Duration,
     pub(crate) grace: Duration,
+}
+
+/// A failure of the shared state helpers, worded: they hand back `Fallback` for a file they cannot read or write.
+pub(crate) fn from_failure(failure: Failure) -> RemoveError {
+    match failure {
+        Failure::Message(text) => RemoveError::Failed(text),
+        Failure::Fallback => {
+            failed("state.json or repos.toml cannot be read or written; nothing was changed")
+        }
+    }
+}
+
+/// Why an orchestration tab is never removed.
+pub(crate) fn orchestration_refusal(ws: &str) -> String {
+    format!(
+        "{ws} is an orchestration tab, which always stays open; it can't be removed or cleaned up"
+    )
 }
 
 pub(crate) fn failed(text: impl Into<String>) -> RemoveError {

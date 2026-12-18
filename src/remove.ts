@@ -1,31 +1,22 @@
 import { closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { AppStatus, closeBrowsers, stopApp } from "./apps";
-import { CleanupCause, CleanupOutcome, type FinishFacts, prFateOf, recordCleanup, withFacts } from "./cleanup-log";
-import { removeWorkspace } from "./commands";
+import { CleanupCause } from "./cleanup-log";
 import { landingTab } from "./next";
 import { isOrchestrationTab, orchestrationRemoveMessage } from "./orchestration";
-import { metaDir, root, selfCommand } from "./paths";
+import { obBinary } from "./ob-child";
+import { metaDir, root } from "./paths";
 import { defaultMux, type Mux } from "./mux";
 import { entries, switchTab } from "./sidebar";
-import { openTab, tabCommand } from "./tab";
 import { getWorkspace, isRemoving, readState, withState } from "./state";
-import { defaultLinkSources, snapshotLinks } from "./stats-links";
-import { recordedStage } from "./stage-track";
-import { claimedCache, cleanable, noUnsavedWork, readTopCache, refreshTop, sidebarLabel, snapshotTop } from "./top";
-import { errorMessage, fail, log } from "./util";
-
-/** The internal `rm` flag that runs `finishRemoval` in the detached worker. */
-export const FINISH_FLAG = "background-finish";
-
-/** How long the worker waits for the removed tab to close, so nothing in it still writes to the worktree. */
-const TAB_GONE_TIMEOUT_MS = 5_000;
+import { noUnsavedWork, snapshotTop } from "./top";
+import { errorMessage } from "./util";
 
 const removeLogPath = (ws: string) => join(metaDir(), "remove", `${ws}.log`);
 
 export interface RemovalDeps {
   mux: Mux;
-  /** Start the background worker for `ws`, detached so it outlives this tab; returns its pid. */
+  /** Start the background worker for `ws` (`ob rm <ws> --background-finish`, which the Rust CLI serves), detached so it outlives this tab; returns its pid. */
   spawnWorker: (ws: string) => number;
 }
 
@@ -40,7 +31,7 @@ function spawnFinishWorker(ws: string): number {
 
   try {
     const proc = Bun.spawn({
-      cmd: [...selfCommand(), "rm", ws, `--${FINISH_FLAG}`],
+      cmd: [obBinary("overbridge rm"), "rm", ws, "--background-finish"],
       cwd: root(),
       stdin: "ignore",
       stdout: logFd,
@@ -107,7 +98,24 @@ export function beginRemoval(ws: string, opts: { previous?: string; landing?: La
     return alreadyRemoving;
   }
 
-  const pid = deps.spawnWorker(ws);
+  let pid: number;
+
+  try {
+    pid = deps.spawnWorker(ws);
+  } catch (e) {
+    // no worker means nothing would ever finish the removal, so the mark must not hide the workspace
+    withState((s) => {
+      const current = s.workspaces[ws];
+
+      if (current?.removing) {
+        const { removing: _, ...rest } = current;
+        s.workspaces[ws] = rest;
+      }
+    });
+
+    return `could not start the removal worker for ${ws}: ${errorMessage(e)}`;
+  }
+
   withState((s) => {
     const current = s.workspaces[ws];
 
@@ -136,66 +144,6 @@ export function leaveTab(ws: string, landing: string | undefined, mux: Mux) {
   mux.closeTab(ws);
 }
 
-function waitTabGone(ws: string) {
-  const deadline = Date.now() + TAB_GONE_TIMEOUT_MS;
-  const mux = defaultMux();
-
-  while (mux.tabs().includes(ws) && Date.now() < deadline) {
-    Bun.sleepSync(100);
-  }
-}
-
-/** Re-read `ws` from the network and fail when it is no longer cleanable. */
-function recheckCleanable(ws: string): void {
-  refreshTop(ws);
-
-  if (!cleanable(ws) && !(readState().workspaces[ws]?.review && noUnsavedWork(ws))) {
-    fail(`${ws} is no longer clean (no open or merged PRs and not a task branch without commits, or uncommitted or unpushed work); not removed`);
-  }
-}
-
-/** The claims go with the workspace; keep its PRs and items for the stats export. A removal must not fail for want of a link snapshot. */
-function snapshotLinksBestEffort(ws: string): void {
-  try {
-    snapshotLinks(ws, { ...defaultLinkSources(), run: undefined });
-  } catch {
-    // best effort
-  }
-}
-
-/**
- * The worker's half: re-check from the network that `ws` is still cleanable, stop its apps and run a
- * non-force remove. A kill skips the re-check and forces the remove. On any failure the workspace comes back with the error on its sidebar card and its tab reopened.
- * Either way the outcome goes in the cleanup log the sidebar lists.
- */
-export async function finishRemoval(ws: string): Promise<void> {
-  if (isOrchestrationTab(ws)) {
-    fail(orchestrationRemoveMessage(ws));
-  }
-
-  const label = sidebarLabel(ws, readTopCache(ws));
-  const cause = readState().workspaces[ws]?.removing?.cause ?? CleanupCause.Cleanup;
-  const createdMs = Date.parse(readState().workspaces[ws]?.created ?? "");
-
-  try {
-    if (defaultMux().inSession()) {
-      waitTabGone(ws);
-    }
-
-    if (!isKill(cause)) recheckCleanable(ws);
-    await stopApps(ws);
-    snapshotLinksBestEffort(ws);
-
-    const facts: FinishFacts = { stage: recordedStage(ws, Number.isNaN(createdMs) ? 0 : createdMs), pr: prFateOf(claimedCache(ws)) };
-    removeWorkspace(ws, isKill(cause));
-    recordCleanup(withFacts({ ws, label, atMs: Date.now(), outcome: CleanupOutcome.Removed, cause }, facts));
-  } catch (e) {
-    restore(ws, errorMessage(e));
-    recordCleanup({ ws, label, atMs: Date.now(), outcome: CleanupOutcome.Failed, cause });
-    throw e;
-  }
-}
-
 /** Stop every app of `ws` that is running or starting. */
 export async function stopApps(ws: string): Promise<void> {
   const { apps } = await snapshotTop(ws);
@@ -203,38 +151,4 @@ export async function stopApps(ws: string): Promise<void> {
     .filter((app) => app.status === AppStatus.Running || app.status === AppStatus.Starting)
     .forEach((app) => stopApp(ws, app.repo, app.spec, app.repoDir));
   closeBrowsers(ws);
-}
-
-function restore(ws: string, error: string) {
-  const kept = withState((s) => {
-    const w = s.workspaces[ws];
-
-    if (!w) {
-      return false;
-    }
-
-    const { removing: _, ...rest } = w;
-    s.workspaces[ws] = { ...rest, removeError: error, removeErrorAt: new Date().toISOString(), removeFailures: (rest.removeFailures ?? 0) + 1 };
-
-    return true;
-  });
-
-  if (kept && defaultMux().inSession()) {
-    // best effort: a failure here must not mask the removal error already recorded. This runs in a detached
-    // worker whose log nobody reads, so the recovery command goes on the card with the error
-    if (!openTab(ws).ok) {
-      const hint = `${ws} has no tab; open it with: ${tabCommand(ws)}`;
-      log(hint);
-
-      try {
-        withState((s) => {
-          const w = s.workspaces[ws];
-
-          if (w) s.workspaces[ws] = { ...w, removeError: `${error} (${hint})` };
-        });
-      } catch (e) {
-        log(`could not record the recovery hint: ${errorMessage(e)}`);
-      }
-    }
-  }
 }

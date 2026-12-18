@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 pub struct LifeSection {
     /// `overbridge cleanup`: the report of what each workspace and orphan folder is fit for.
     pub cleanup: Cleanup,
-    /// `overbridge rm`: how long it lets git run and how long a process it stops gets to exit.
+    /// `overbridge rm`: how long it lets git run, how long a process it stops gets to exit and how long its worker waits for the tab to close.
     pub remove: Remove,
 }
 
@@ -50,6 +50,10 @@ pub struct Remove {
     pub git_timeout: Duration,
     /// How long a process of the workspace gets to exit on SIGTERM before it is killed.
     pub term_grace: Duration,
+    /// How long the background worker waits for the removed workspace's tab to close, so nothing in it still writes to the worktree.
+    pub tab_gone_timeout: Duration,
+    /// How often the worker looks at the tab list while it waits for the tab to close.
+    pub tab_gone_poll: Duration,
 }
 
 impl Default for Remove {
@@ -57,6 +61,8 @@ impl Default for Remove {
         Self {
             git_timeout: Duration::from(Millis::from(900_000)),
             term_grace: Duration::from(Millis::from(3_000)),
+            tab_gone_timeout: Duration::from(Millis::from(5_000)),
+            tab_gone_poll: Duration::from(Millis::from(100)),
         }
     }
 }
@@ -122,7 +128,9 @@ mod tests {
             json!({ "cleanup": {
                 "gh-timeout": "30s", "git-timeout": "15m", "fact-ttl": "2m", "immutable-max-age": "30d",
                 "concurrency": 24, "max-rounds": 6, "pr-search-limit": 30,
-            }, "remove": { "git-timeout": "15m", "term-grace": "3s" } })
+            }, "remove": {
+                "git-timeout": "15m", "term-grace": "3s", "tab-gone-timeout": "5s", "tab-gone-poll": "100ms",
+            } })
         );
     }
 
@@ -154,6 +162,7 @@ mod tests {
     #[case::zero_search(json!({ "cleanup": { "pr-search-limit": 0 } }))]
     #[case::unknown_remove_key(json!({ "remove": { "git-timeouts": "1s" } }))]
     #[case::bare_remove_number(json!({ "remove": { "term-grace": 3 } }))]
+    #[case::bare_tab_number(json!({ "remove": { "tab-gone-timeout": 5 } }))]
     fn a_bad_value_is_refused(#[case] section: serde_json::Value) {
         LifeSection::from_config(&json!({ "life": section })).unwrap_err();
     }

@@ -4968,6 +4968,7 @@ dependencies = [
  "ob-fs",
  "ob-gh",
  "ob-git",
+ "ob-history-native",
  "ob-mux",
  "ob-proc",
  "ob-proto",

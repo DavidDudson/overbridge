@@ -274,6 +274,31 @@ case "${2:-}" in
     mv "$meta/state.tmp" "$meta/state.json"
     ;;
 esac
+# rmfinish variants: the removal worker over a w1 marked removing; the network is down (a fake gh that fails), so the recheck reads what is cached
+case "${2:-}" in
+  rmfinish*)
+    mkdir -p "$root/bin"
+    printf '#!/usr/bin/env bash\necho "gh: down" >&2\nexit 1\n' > "$root/bin/gh"
+    chmod +x "$root/bin/gh"
+    cause=cleanup
+    case "${2:-}" in rmfinishkill*) cause=kill ;; esac
+    jq --arg cause "$cause" '.workspaces.w1.removing = {since: "2026-01-05T00:00:00.000Z", cause: $cause}' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json"
+    printf '{"stage":"ci","at":1900000000000}\n' > "$root/.overbridge/progress/w1.stage.json"
+    case "${2:-}" in
+      rmfinishclean* | rmfinishlocked*)
+        # cleanable with no network: the user closed the session on purpose
+        printf '{"state":"end","reason":"prompt_input_exit","at":1700000000000}\n' > "$root/.overbridge/agent/w1.json"
+        printf '{"links":[],"at":1700000000000,"title":"feat(ui): add dark mode"}\n' > "$root/.overbridge/top/w1.json" ;;
+      rmfinishkill*)
+        git -C "$root/w1/app" commit -q --allow-empty -m two
+        echo hi > "$root/w1/app/dirty.txt" ;;
+      rmfinishreview*)
+        jq '.workspaces.w1.review = true' "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+        mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json" ;;
+    esac
+    case "${2:-}" in rmfinishlocked*) git -C "$root/.bare/app.git" worktree lock "$root/w1/app" ;; esac ;;
+esac
 case "${2:-}" in
   rm) printf '{"links":[],"at":1700000000000}\n' > "$root/.overbridge/top/w1.json" ;;
   rmdirty*) echo hi > "$root/w1/app/dirty.txt" ;;

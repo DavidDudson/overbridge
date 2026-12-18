@@ -1,23 +1,20 @@
-//! `overbridge rm <name> [--force]`: remove a workspace (`removeWorkspace` of `src/commands.ts`).
+//! `overbridge rm <name> [--force]`: remove a workspace (`removeWorkspace` of `src/commands.ts`), and `rm <name> --background-finish`, the
+//! worker that finishes a removal begun in the background (`rm_finish.rs`).
 //!
-//! `remove_workspace` is the library entry, with no `Ctx`, so `start` can roll a workspace back with it. It hands the whole removal
-//! back (`RemoveError::NeedsTypeScript`) only before it changes anything: no `/proc` to list processes from, or a state or cache
-//! file of a shape this port does not read.
+//! `remove_workspace` is the library entry, with no `Ctx`, so `start` can roll a workspace back with it. Nothing is handed back to
+//! TypeScript: a state or cache file of a shape this port does not read fails the removal with a message, before anything changes.
 
 use std::io::Write;
 use std::time::Duration;
 
 use ob_cli::Env;
 use ob_mux::Mux;
-use ob_proc::ProcFs;
 use ob_proc::tree::is_orchestration_tab;
 use ob_units::Millis;
 use ob_ws::{Hook, HookContext};
 use serde_json::{Map, Value};
 
-use crate::Ctx;
 use crate::add::{hooks_report, lookup_repo, read_repos};
-use crate::args::parse_strict;
 use crate::cleanup::is_orphan;
 use crate::config::{LifeSection, Remove};
 use crate::failure::Failure;
@@ -25,11 +22,9 @@ use crate::rm_folder::{Folder, remove_folder, untrust_claude};
 use crate::rm_orphan::remove_orphan;
 use crate::rm_stop::{report_leftover, stop_agent, stop_leftover};
 pub use crate::rm_types::RemoveError;
-use crate::rm_types::{Claim, Plan, failed, tree};
+use crate::rm_types::{Claim, Plan, failed, from_failure, orchestration_refusal, tree};
 use crate::rm_unsaved::{Site, refuse_unsaved};
-use crate::state::{agent_of, repo_names, update_state};
-
-const USAGE: &str = "usage: overbridge rm <name> [--force]";
+use crate::state::update_state;
 
 type Record = Map<String, Value>;
 
@@ -49,15 +44,8 @@ impl std::fmt::Debug for RemoveIo<'_> {
     }
 }
 
-fn from_failure(failure: Failure) -> RemoveError {
-    match failure {
-        Failure::Message(text) => RemoveError::Failed(text),
-        Failure::Fallback => RemoveError::NeedsTypeScript,
-    }
-}
-
 /// The limits of a removal: the root `config.yml`'s `life.remove` over the defaults.
-fn limits(root: &std::path::Path) -> Remove {
+pub(crate) fn limits(root: &std::path::Path) -> Remove {
     std::fs::read_to_string(root.join("config.yml"))
         .ok()
         .and_then(|text| ob_cli::parse_yaml(&text, "config.yml").ok())
@@ -65,14 +53,14 @@ fn limits(root: &std::path::Path) -> Remove {
         .map_or_else(Remove::default, |section| section.remove)
 }
 
-fn millis(value: ob_units::Duration) -> Duration {
+pub(crate) fn millis(value: ob_units::Duration) -> Duration {
     Duration::from_millis(u64::from(Millis::from(value)))
 }
 
 /// The workspaces `state.json` lists; none without a file.
-fn listed_workspaces(env: &Env) -> Result<Record, RemoveError> {
+pub(crate) fn listed_workspaces(env: &Env) -> Result<Record, RemoveError> {
     let state: Option<Value> = ob_fs::read_json(&env.meta().join("state.json"))
-        .map_err(|_unreadable| RemoveError::NeedsTypeScript)?;
+        .map_err(|fault| failed(format!("state.json cannot be read: {fault}")))?;
 
     state.map_or_else(
         || Ok(Record::new()),
@@ -80,44 +68,61 @@ fn listed_workspaces(env: &Env) -> Result<Record, RemoveError> {
             root.get("workspaces")
                 .and_then(Value::as_object)
                 .cloned()
-                .ok_or(RemoveError::NeedsTypeScript)
+                .ok_or_else(|| failed("state.json has no workspaces mapping"))
         },
     )
 }
 
+/// The keys of a JavaScript object in the order it lists them: canonical array indexes ascending, then the rest as written.
+fn js_key_order<'keys>(keys: impl Iterator<Item = &'keys String>) -> Vec<String> {
+    let mut indexes: Vec<(u32, &String)> = Vec::new();
+    let mut others: Vec<&String> = Vec::new();
+
+    for key in keys {
+        let canonical = key == "0" || (!key.starts_with('0') && !key.is_empty());
+
+        match key.parse::<u32>() {
+            Ok(index) if canonical && index != u32::MAX => indexes.push((index, key)),
+            Ok(_) | Err(_) => others.push(key),
+        }
+    }
+    indexes.sort_by_key(|(index, _key)| *index);
+
+    indexes
+        .into_iter()
+        .map(|(_index, key)| key)
+        .chain(others)
+        .cloned()
+        .collect()
+}
+
 /// The claims of a workspace record, in the order JavaScript lists them.
-fn claims_of(record: &Record) -> Result<Vec<Claim>, RemoveError> {
+pub(crate) fn claims_of(ws: &str, record: &Record) -> Result<Vec<Claim>, RemoveError> {
+    let odd = |what: &str| failed(format!("state.json: {what}"));
     let repos = record
         .get("repos")
         .and_then(Value::as_object)
-        .ok_or(RemoveError::NeedsTypeScript)?;
+        .ok_or_else(|| odd(&format!("workspace {ws} has no repos mapping")))?;
 
-    repo_names(record)
-        .map_err(from_failure)?
+    js_key_order(repos.keys())
         .into_iter()
         .map(|repo| {
             let claim = repos
                 .get(&repo)
                 .and_then(Value::as_object)
-                .ok_or(RemoveError::NeedsTypeScript)?;
+                .ok_or_else(|| odd(&format!("the claim of {ws}/{repo} is not a mapping")))?;
             let branch = match claim.get("branch") {
-                None => None,
+                None | Some(Value::Null) => None,
                 Some(Value::String(text)) => Some(text.clone()),
-                Some(
-                    Value::Null
-                    | Value::Bool(_)
-                    | Value::Number(_)
-                    | Value::Array(_)
-                    | Value::Object(_),
-                ) => {
-                    return Err(RemoveError::NeedsTypeScript);
+                Some(Value::Bool(_) | Value::Number(_) | Value::Array(_) | Value::Object(_)) => {
+                    return Err(odd(&format!("the branch of {ws}/{repo} is not text")));
                 }
             };
             let pr = match claim.get("pr") {
                 None | Some(Value::Null) => None,
                 Some(Value::Number(number)) => number.as_u64().filter(|found| *found > 0),
                 Some(Value::Bool(_) | Value::String(_) | Value::Array(_) | Value::Object(_)) => {
-                    return Err(RemoveError::NeedsTypeScript);
+                    return Err(odd(&format!("the PR of {ws}/{repo} is not a number")));
                 }
             };
 
@@ -204,16 +209,19 @@ fn remove_listed(
     record: &Record,
     io: &mut RemoveIo<'_>,
 ) -> Result<(), RemoveError> {
-    let claims = claims_of(record)?;
-    let agy = agent_of(record).map_err(from_failure)? == "agy";
+    let claims = claims_of(plan.ws, record)?;
+    let agy = record.get("agent").and_then(Value::as_str) == Some("agy");
     let (env, ws) = (plan.env, plan.ws);
 
     if !plan.force {
-        refuse_unsaved(&Site {
-            env,
-            ws,
-            claims: &claims,
-        })?;
+        refuse_unsaved(
+            &Site {
+                env,
+                ws,
+                claims: &claims,
+            },
+            &mut *io.err,
+        )?;
     }
     run_pre_remove(plan, &claims, &mut *io.err)?;
     let caller = env.name.clone().or_else(|| (io.var)("OVERBRIDGE_NAME"));
@@ -249,7 +257,7 @@ fn remove_listed(
         state
             .get_mut("workspaces")
             .and_then(Value::as_object_mut)
-            .ok_or(Failure::Fallback)?
+            .ok_or_else(|| Failure::say("state.json has no workspaces mapping"))?
             .shift_remove(ws);
 
         Ok(())
@@ -263,11 +271,11 @@ fn remove_listed(
 /// Remove workspace `ws`: a listed one, or an orphan folder state does not list.
 ///
 /// Without `force` it refuses when work would be lost, and a failing `pre-remove` hook stops it. It stops the workspace's tab, agent and
-/// processes first.
+/// processes first. Where there is no `/proc` to list processes from, it says so and goes on.
 ///
 /// # Errors
-/// [`RemoveError::Failed`] with TypeScript's message when the removal was refused or went wrong, partly or not at all;
-/// [`RemoveError::NeedsTypeScript`] when nothing was changed and the TypeScript CLI must serve it.
+/// [`RemoveError::Failed`] with TypeScript's message when the removal was refused or went wrong, partly or not at all, or when
+/// `state.json` is of a shape this port does not read (before anything is changed).
 pub fn remove_workspace(
     env: &Env,
     ws: &str,
@@ -275,13 +283,7 @@ pub fn remove_workspace(
     io: &mut RemoveIo<'_>,
 ) -> Result<(), RemoveError> {
     if is_orchestration_tab(ws) {
-        return Err(failed(format!(
-            "{ws} is an orchestration tab, which always stays open; it can't be removed or cleaned up"
-        )));
-    }
-
-    if ProcFs::system().is_none() {
-        return Err(RemoveError::NeedsTypeScript);
+        return Err(failed(orchestration_refusal(ws)));
     }
     let section = limits(&env.root);
     let plan = Plan {
@@ -303,52 +305,11 @@ pub fn remove_workspace(
             Err(failed(format!("no workspace '{ws}'")))
         };
     };
-    let record = record.as_object().ok_or(RemoveError::NeedsTypeScript)?;
+    let record = record
+        .as_object()
+        .ok_or_else(|| failed(format!("state.json: workspace {ws} is not a mapping")))?;
 
     remove_listed(&plan, record, io)
-}
-
-/// `-f` is `--force`, until a `--`.
-fn long_force(words: &[&str]) -> Vec<String> {
-    let mut after = false;
-
-    words
-        .iter()
-        .map(|word| {
-            after = after || *word == "--";
-
-            if !after && *word == "-f" {
-                "--force".to_owned()
-            } else {
-                (*word).to_owned()
-            }
-        })
-        .collect()
-}
-
-/// `overbridge rm`. `--background-finish` is TypeScript's.
-pub(crate) fn run(ctx: &mut Ctx<'_>, words: &[&str]) -> Result<(), Failure> {
-    let long = long_force(words);
-    let refs: Vec<&str> = long.iter().map(String::as_str).collect();
-    let parsed = parse_strict(&refs, &[], &["force", "background-finish"])?;
-
-    let [name] = parsed.positionals.as_slice() else {
-        return Err(Failure::say(USAGE));
-    };
-
-    if parsed.flag("background-finish") {
-        return Err(Failure::Fallback);
-    }
-    let mut io = RemoveIo {
-        err: &mut *ctx.err,
-        mux: ctx.mux,
-        var: ctx.var,
-    };
-
-    remove_workspace(ctx.env, name, parsed.flag("force"), &mut io).map_err(|fault| match fault {
-        RemoveError::Failed(text) => Failure::say(text),
-        RemoveError::NeedsTypeScript => Failure::Fallback,
-    })
 }
 
 #[cfg(test)]
@@ -361,30 +322,19 @@ mod tests {
     use crate::rm_stop::Leftover;
 
     #[rstest]
-    #[case(&["w1", "-f"], &["w1", "--force"])]
-    #[case(&["-f", "w1", "--force"], &["--force", "w1", "--force"])]
-    #[case(&["w1", "--", "-f"], &["w1", "--", "-f"])]
-    #[case(&["-ff"], &["-ff"])]
-    fn a_short_force_is_the_long_one_until_the_separator(
-        #[case] words: &[&str],
-        #[case] want: &[&str],
-    ) {
-        assert_eq!(long_force(words), want);
-    }
-
-    #[rstest]
     #[case(json!({"repos": {"app": {"branch": "feat/x", "pr": 7}}}), Some(("app", Some("feat/x"), Some(7))))]
     #[case(json!({"repos": {"app": {"pr": 0}}}), Some(("app", None, None)))]
-    #[case(json!({"repos": {"app": {"branch": null}}}), None)]
+    #[case(json!({"repos": {"app": {"branch": null}}}), Some(("app", None, None)))]
+    #[case(json!({"repos": {"app": {"branch": 3}}}), None)]
     #[case(json!({"repos": {"app": {"pr": "7"}}}), None)]
-    #[case(json!({"repos": {"7": {}}}), None)]
+    #[case(json!({"repos": {"7": {}}}), Some(("7", None, None)))]
     #[case(json!({"repos": []}), None)]
-    fn a_claim_is_read_or_left_to_typescript(
+    fn a_claim_is_read_or_refused_by_name(
         #[case] record: Value,
         #[case] want: Option<(&str, Option<&str>, Option<u64>)>,
     ) {
         let empty = Record::new();
-        let got = claims_of(record.as_object().unwrap_or(&empty))
+        let got = claims_of("w1", record.as_object().unwrap_or(&empty))
             .ok()
             .and_then(|claims| {
                 claims
@@ -397,6 +347,19 @@ mod tests {
             got,
             want.map(|(repo, branch, pr)| (repo.to_owned(), branch.map(str::to_owned), pr))
         );
+    }
+
+    #[test]
+    fn repos_come_in_the_order_javascript_lists_them() {
+        let record = json!({"repos": {"b": {}, "10": {}, "a": {}, "2": {}, "01": {}}});
+        let empty = Record::new();
+        let names: Vec<String> = claims_of("w1", record.as_object().unwrap_or(&empty))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|claim| claim.repo)
+            .collect();
+
+        assert_eq!(names, ["2", "10", "b", "a", "01"]);
     }
 
     #[rstest]
