@@ -6,12 +6,15 @@
 //! finished) keeps coming from hooks; nothing here writes state files.
 
 pub mod backend;
+pub mod daemon;
 pub mod error;
 pub mod host;
 pub mod policy;
 pub mod real;
 pub mod scrollback;
+pub mod serve;
 pub mod session;
+pub mod settings;
 pub mod spec;
 pub mod supervise;
 

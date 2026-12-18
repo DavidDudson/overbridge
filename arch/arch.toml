@@ -36,7 +36,7 @@ ob-meter = 0
 ob-mcp = 3
 ob-mux = 1
 ob-proc = 1
-ob-pty = 1
+ob-pty = 2
 ob-proto = 0
 ob-shellview = 0
 ob-spawn = 0
@@ -135,7 +135,7 @@ ob-mcp = 83
 ob-mux = 44
 ob-proc = 85
 ob-proto = 117
-ob-pty = 69
+ob-pty = 80
 ob-shellview = 36
 ob-spawn = 1
 ob-stacks = 18
@@ -149,7 +149,7 @@ ob-work = 12
 ob = 12
 obd-client = 14
 obd-cmd = 2
-obd = 471
+obd = 472
 xtask = 87
 
 # `pub mod` per crate; modules are private unless another crate needs them.
@@ -167,7 +167,7 @@ ob-mcp = 9
 ob-mux = 6
 ob-proc = 8
 ob-proto = 10
-ob-pty = 9
+ob-pty = 12
 ob-shellview = 2
 ob-testkit = 1
 ob-turn = 5
@@ -186,7 +186,7 @@ max = 1000
 "crates/ob-cli/src/prlist_refresh.rs" = 1149
 "crates/ob-check/src/flow/mod.rs" = 1010
 "crates/ob-config/src/repo/mod.rs" = 1269
-"crates/ob-config/src/root/mod.rs" = 1879
+"crates/ob-config/src/root/mod.rs" = 1880
 "crates/ob-mux/src/tmux.rs" = 1049
 
 # Error-shape ceilings (rules panic-allow, stringly-error, anyhow-in-lib, assert-in-src; the -stale ids fire when a

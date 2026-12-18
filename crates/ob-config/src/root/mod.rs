@@ -45,6 +45,7 @@ const ROOT_KEYS: &[&str] = &[
     "check-wake",
     "decorators",
     "bindings",
+    "pty",
 ];
 /// The panes a key binding can live in (`BINDING_PANES` in `src/binding-types.ts`).
 const BINDING_PANES: &[&str] = &["sidebar", "tickets", "prs"];
