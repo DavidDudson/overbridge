@@ -138,7 +138,7 @@ export function saveFacts(store: Map<string, PrFactEntry>, now: number = Date.no
   }
 }
 
-export const defaultDeps = (exec: Exec = cachedExec((cmd, cwd) => run(cmd, { cwd }))): GatherDeps => ({
+const defaultDeps = (exec: Exec = cachedExec((cmd, cwd) => run(cmd, { cwd }))): GatherDeps => ({
   exec,
   provider: (repo, wt) => {
     try {
@@ -472,7 +472,7 @@ const unreadable = (target: Target, error: Error | string): Finding => ({
 });
 
 /** One finding per workspace and orphan. Each is read in its own guard, so one bad workspace never hides the rest. */
-export function scan(deps: GatherDeps = defaultDeps(), state: State = readState()): Finding[] {
+function scan(deps: GatherDeps = defaultDeps(), state: State = readState()): Finding[] {
   return targets(state).map((target) => {
     try {
       return classify(gatherFacts(target, deps));

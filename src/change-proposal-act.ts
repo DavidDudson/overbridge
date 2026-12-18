@@ -22,7 +22,7 @@ export interface ActDeps {
 }
 
 /** The message an agent with no waiting review call gets typed into its pane. */
-export const reviseMessage = (id: number, file: string, note: string): string =>
+const reviseMessage = (id: number, file: string, note: string): string =>
   `The user wants proposal ${id} (${file}) changed: ${note}. Revise it with the propose_update tool, then call propose_review again.`;
 
 /** Applies `action` to proposal `id` as it stands at revision `rev`; a proposal the agent revised meanwhile is left alone. */

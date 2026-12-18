@@ -46,19 +46,19 @@ export type Reason = (typeof REASONS)[number]["id"];
 
 export const REASON_IDS: readonly Reason[] = REASONS.map((r) => r.id);
 
-export const isNoiseReason = (r: Reason): boolean => REASONS.find((x) => x.id === r)?.noise ?? true;
+const isNoiseReason = (r: Reason): boolean => REASONS.find((x) => x.id === r)?.noise ?? true;
 
-export const OUTCOMES = ["actioned", "not-actioned"] as const;
+const OUTCOMES = ["actioned", "not-actioned"] as const;
 
-export type DispositionOutcome = (typeof OUTCOMES)[number];
+type DispositionOutcome = (typeof OUTCOMES)[number];
 
 /** How an actioned finding was fixed: as the reviewer suggested, or with a different change. */
-export const FIX_KINDS = ["as-suggested", "different"] as const;
+const FIX_KINDS = ["as-suggested", "different"] as const;
 
-export type FixKind = (typeof FIX_KINDS)[number];
+type FixKind = (typeof FIX_KINDS)[number];
 
 /** A note is one line of justification. */
-export const NOTE_MAX = 240;
+const NOTE_MAX = 240;
 
 const NOTE_MIN = 8;
 
@@ -265,7 +265,7 @@ export function sourceOfLogin(login: string): Source {
 }
 
 /** A bot finding's id: the same comment gives the same id, so re-reading a PR never double counts. */
-export const botId = (source: string, reviewer: string, file: string, line: number, text: string): string => `b-${findingId(`${source}:${reviewer}`, "bot", file, line)}${findingId("t", "x", text.slice(0, 240), 0).slice(0, 4)}`;
+const botId = (source: string, reviewer: string, file: string, line: number, text: string): string => `b-${findingId(`${source}:${reviewer}`, "bot", file, line)}${findingId("t", "x", text.slice(0, 240), 0).slice(0, 4)}`;
 
 const BADGE = /^(potential issue|refactor suggestion|nitpick|trivial|critical|major|minor|verification|⚠️)/i;
 
@@ -298,7 +298,7 @@ export function severityOfBot(source: Source, body: string): FindingSeverity {
 }
 
 /** The tag in a CodeRabbit badge (`potential issue`, `refactor suggestion`, `nitpick`), else empty. */
-export function categoryOfBot(body: string): string {
+function categoryOfBot(body: string): string {
   const m = /(potential issue|refactor suggestion|nitpick|verification)/i.exec(body.replace(/<!--[\s\S]*?-->/g, "").slice(0, 300));
 
   return m ? m[1]!.toLowerCase() : "";
@@ -351,14 +351,14 @@ export function threadFindings(threads: readonly ThreadLike[], meta: { ws: strin
 const STOP = new Set(["the", "and", "that", "this", "with", "for", "are", "not", "but", "can", "will", "should", "could", "would", "from", "have", "has", "was", "its", "when", "which", "also", "into", "than", "then", "use", "using", "used", "code", "here", "there", "may", "might", "line", "file", "add", "consider"]);
 
 /** The significant words of a finding's summary and the start of its recommendation. */
-export function tokens(f: Pick<StoredFinding, "summary" | "recommendation">): Set<string> {
+function tokens(f: Pick<StoredFinding, "summary" | "recommendation">): Set<string> {
   const text = `${f.summary} ${f.recommendation.slice(0, 400)}`.toLowerCase().replace(/<!--[\s\S]*?-->/g, " ");
 
   return new Set(text.split(/[^a-z0-9_]+/).filter((w) => w.length >= 3 && !STOP.has(w)).map((w) => (w.length > 4 && w.endsWith("s") ? w.slice(0, -1) : w)));
 }
 
 /** Jaccard similarity of two token sets, 0 to 1. */
-export function similarity(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
+function similarity(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
   if (a.size === 0 || b.size === 0) return 0;
   let both = 0;
 
@@ -368,9 +368,9 @@ export function similarity(a: ReadonlySet<string>, b: ReadonlySet<string>): numb
 }
 
 /** Findings this close are the same spot, a little further the same region. The shared words needed rise with the distance. */
-export const SPOT_LINES = 3;
+const SPOT_LINES = 3;
 
-export const REGION_LINES = 10;
+const REGION_LINES = 10;
 
 const SPOT_MIN = 0.1;
 
@@ -587,9 +587,9 @@ export const topReasons = (r: StatsRow, n = 3) =>
     .map(([k, v]) => `${k} ${v}`)
     .join(", ");
 
-export const rowCells = (r: StatsRow) => [r.key, String(r.findings), pc(actionedRate(r)), pc(noiseRate(r)), String(r.pending), pc(overlapRate(r)), pc(uniqueRate(r)), topReasons(r)];
+const rowCells = (r: StatsRow) => [r.key, String(r.findings), pc(actionedRate(r)), pc(noiseRate(r)), String(r.pending), pc(overlapRate(r)), pc(uniqueRate(r)), topReasons(r)];
 
-export const ROW_HEAD = ["", "found", "actioned", "noise", "open", "overlap", "unique", "top reasons"];
+const ROW_HEAD = ["", "found", "actioned", "noise", "open", "overlap", "unique", "top reasons"];
 
 /** The stats as text: per source, per reviewer, the overlap matrix, and why findings were not acted on. */
 export function renderFindingsStats(s: FindingsStats, days: number): string {

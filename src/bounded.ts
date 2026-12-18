@@ -6,8 +6,6 @@ export type TimeoutKind = "pass" | "job" | "refresh" | "gh" | "git" | "query";
 
 export type TimeoutSeconds = Record<TimeoutKind, number>;
 
-export const TIMEOUT_KINDS: readonly TimeoutKind[] = ["pass", "job", "refresh", "gh", "git", "query"];
-
 export const DEFAULT_TIMEOUT_SECONDS: TimeoutSeconds = { pass: 120, job: 600, refresh: 180, gh: 60, git: 30, query: 15 };
 
 /** The longest a local helper call (`renice`, `taskpolicy`) may take. */
@@ -30,7 +28,7 @@ export interface BoundDeps {
   signal: (pid: number, signal: "SIGTERM" | "SIGKILL") => void;
 }
 
-export const realBoundDeps: BoundDeps = {
+const realBoundDeps: BoundDeps = {
   after(fn, ms) {
     const t = setTimeout(fn, ms);
     // a limit never keeps a process alive on its own

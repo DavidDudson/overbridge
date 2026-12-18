@@ -8,7 +8,7 @@ import type { Token } from "./focused-rules";
 import { isJsonObject, numberField, objectField, parseJson, stringField, type JsonObject, type JsonValue } from "./json";
 import { spawnCwd } from "./util";
 
-export interface Run {
+interface Run {
   exitCode: number;
   stdout: string;
 }
@@ -57,7 +57,7 @@ function mark(side: Side, row: JsonObject, key: "lhs" | "rhs") {
 }
 
 /** The facts in one file's JSON, or undefined when difftastic fell back to plain text for it (no grammar, a parse error, too big). */
-export function parseFacts(file: JsonObject): [string, FileFacts] | undefined {
+function parseFacts(file: JsonObject): [string, FileFacts] | undefined {
   const path = stringField(file, "path");
   const language = stringField(file, "language");
   const status = stringField(file, "status");

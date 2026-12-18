@@ -11,7 +11,7 @@ import { type PluginProblems, pluginProblems, requiredSkillProblems } from "./pl
 import { providerFor } from "./pm";
 import { ownerRepo } from "./repo-slug";
 import type { Provider } from "./pm/provider";
-import { CONFIG_FILE, loadRootLayers, type ProjectConfig, parseYaml, ROOT_CONFIG_FILE, resolveConfig } from "./project-config";
+import { CONFIG_FILE, loadRootLayers, ROOT_CONFIG_FILE } from "./project-config";
 import { scaffold } from "./scaffold";
 import { switchTab } from "./sidebar";
 import { defaultMux, type Mux } from "./mux";

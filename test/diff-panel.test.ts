@@ -11,8 +11,7 @@ import { DEFAULT_VIEW } from "../src/diff-view";
 import { readCachedDiff } from "../src/turn-diff-cache";
 import { endTurn, startTurn, turnAt, TURN_RING_MAX, TURN_CLOCK_SKEW_MS, readTurnRing, snapshotTurn, closeTurn, worktreeTree, type RingTurn } from "../src/turn-snapshot";
 
-// eslint-disable-next-line no-control-regex -- stripping colour codes is the point
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+const strip = (s: string) => Bun.stripANSI(s);
 
 const edit: PanelTarget = { kind: "edit", id: "toolu_1", path: "/ws/a.ts" };
 const turn: PanelTarget = { kind: "turn", at: 1_000 };

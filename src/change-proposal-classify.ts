@@ -19,14 +19,14 @@ const PROSE = /\.(rst|adoc)$/i;
 const MARKDOWN = /\.(md|mdx|markdown)$/i;
 
 /** One line of a hunk. `line` is its number in the new file for a context or added line, in the old file for a removed one. */
-export interface PatchLine {
+interface PatchLine {
   sign: "+" | "-" | " ";
   text: string;
   line: number;
 }
 
 /** Either a value or the reason there is none. */
-export interface Failure {
+interface Failure {
   ok: false;
   error: string;
 }
@@ -127,7 +127,7 @@ export function reversed(diff: string): string {
 }
 
 /** Whether every non-blank line the diff adds or removes is a comment. A directive, a licence header or a generated-file marker is not, so it counts as code. */
-export function onlyComments(file: string, parsed: ParsedPatch, diff: string): boolean {
+function onlyComments(file: string, parsed: ParsedPatch, diff: string): boolean {
   const added = parsed.lines.filter((l) => l.sign === "+" && l.text.trim() !== "");
   const removed = parsed.lines.filter((l) => l.sign === "-" && l.text.trim() !== "");
 

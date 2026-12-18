@@ -7,8 +7,7 @@ import { buildDoc, visibleFiles, type LoadedFile } from "../src/diff-viewer-data
 import { analyze, focusedDiff, parseDiff, sideRows } from "../src/focused-diff";
 import { validateConfig } from "../src/project-config";
 
-// eslint-disable-next-line no-control-regex -- stripping colour codes is the point
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+const strip = (s: string) => Bun.stripANSI(s);
 
 const file = (label: string, added = 1, removed = 0, noise?: string): ViewerFile => ({ label, status: "modified", added, removed, noise });
 

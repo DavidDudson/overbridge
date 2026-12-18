@@ -67,7 +67,7 @@ const isEpic = (issue: RawIssue) => /^epic$/i.test(typeOf(issue) ?? "");
 const EPIC_LOOKUPS = 2;
 
 /** The epic above `issue`: its parent when that is an epic, else its parent's epic, found in `known`. */
-export function epicOf(issue: RawIssue, known: ReadonlyMap<string, RawIssue>, depth = 0): RawIssue | undefined {
+function epicOf(issue: RawIssue, known: ReadonlyMap<string, RawIssue>, depth = 0): RawIssue | undefined {
   const parentKey = issue.fields?.parent?.key;
   const parent = parentKey ? known.get(parentKey) : undefined;
 
@@ -149,7 +149,7 @@ export type TicketReader = (key: string) => RawIssue | undefined;
 export const PARENT_TTL_MS = 10 * 60_000;
 
 /** One ticket from `jira issue view --raw` (or the cache), cut to what `epicOf` reads; undefined when it is not a ticket. */
-export function parseTicket(text: string): RawIssue | undefined {
+function parseTicket(text: string): RawIssue | undefined {
   try {
     const parsed: JsonValue = JSON.parse(text);
 

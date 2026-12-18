@@ -53,12 +53,12 @@ export interface Summary {
 const QUEUED_EXIT = 75;
 
 /** Lines of a file's failure the summary keeps. */
-export const FAILURE_LINES = 3;
+const FAILURE_LINES = 3;
 
 /** Files whose failures are listed before "and n more". */
 export const FAILURE_FILES = 15;
 
-export const formatMs = (ms: number | undefined): string => {
+const formatMs = (ms: number | undefined): string => {
   if (ms === undefined) return "-";
 
   if (ms < 1000) return `${Math.round(ms)}ms`;
@@ -131,16 +131,13 @@ const HEADER = /^> nx run ([^\s:]+):([^\s:]+)(?::\S+)?(?:\s+\[(.*)\])?\s*$/;
 const FAILED_TASK = /^\s*-\s+([^\s:]+):([^\s:]+)\s*$/;
 
 // Nx emits no colour with static output, but a repo can force it on: strip it
-// eslint-disable-next-line no-control-regex
-const ANSI = /\x1b\[[0-9;]*m/g;
-
 /**
  * The tasks of an Nx static-output run: each `> nx run project:target [cache note]` header, the lines under it, and the
  * "Failed tasks" list at the end. A task has `cache: hit` when its header says it came from the cache, `miss` when it
  * ran. `durationMs` is not in this output, so it stays unset.
  */
 export function parseNxRun(output: string): NxRun {
-  const lines = output.replace(ANSI, "").split("\n");
+  const lines = Bun.stripANSI(output).split("\n");
   const blocks = new Map<string, string[]>();
   const rows = new Map<string, Row>();
   const failedTasks = new Set<string>();

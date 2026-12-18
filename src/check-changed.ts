@@ -28,7 +28,7 @@ export interface ChangedPlan {
 }
 
 /** What a test target gets to narrow it to the branch's changes: vitest's own `--changed`, which `check-scope` accepts. */
-export const DEFAULT_TEST_ARGS: readonly string[] = ["--changed", "{base}"];
+const DEFAULT_TEST_ARGS: readonly string[] = ["--changed", "{base}"];
 
 const TEST_TARGETS = new Set(["test", "test:unit"]);
 

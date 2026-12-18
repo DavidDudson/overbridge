@@ -118,7 +118,7 @@ export interface ViewCtx {
   height: number;
 }
 
-export type ViewAction = "quit" | "reload" | "scope" | "none";
+type ViewAction = "quit" | "reload" | "scope" | "none";
 
 export interface ViewStepResult {
   state: ViewState;

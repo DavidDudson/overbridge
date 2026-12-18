@@ -33,19 +33,19 @@ export const NOISE_KINDS: readonly string[] = Object.values(Noise);
 
 export const isNoise = (s: string): s is Noise => NOISE_KINDS.includes(s);
 
-export interface DiffLine {
+interface DiffLine {
   kind: " " | "+" | "-";
   text: string;
   /** 1-based line number: in the old file for `-`, in the new file for `+` and context. */
   no: number;
 }
 
-export interface Hunk {
+interface Hunk {
   header: string;
   lines: DiffLine[];
 }
 
-export type FileStatus = "modified" | "added" | "deleted" | "renamed";
+type FileStatus = "modified" | "added" | "deleted" | "renamed";
 
 export interface FileDiff {
   path: string;
@@ -58,7 +58,7 @@ export interface FileDiff {
 }
 
 /** Unchanged lines between change blocks. */
-export interface Context {
+interface Context {
   context: true;
   lines: string[];
 }
@@ -79,9 +79,9 @@ export interface Change {
   layout?: number;
 }
 
-export type Part = Context | Change;
+type Part = Context | Change;
 
-export interface AnalyzedHunk {
+interface AnalyzedHunk {
   header: string;
   parts: Part[];
 }
@@ -828,7 +828,7 @@ const RESET = "\x1b[0m";
 
 const CONTEXT_LINES = 2;
 const MAX_TARGETS = 4;
-export const MAX_WHOLE_FILE_LINES = 20;
+const MAX_WHOLE_FILE_LINES = 20;
 
 export const changes = (file: AnalyzedFile): Change[] => file.hunks.flatMap((h) => h.parts.filter((p): p is Change => !p.context));
 
@@ -938,7 +938,7 @@ const fileName = (f: AnalyzedFile) => (f.status === "renamed" ? `${f.oldPath} \u
 const tally = (kinds: Map<Noise, number>) => [...kinds].map(([k, n]) => `${k} ${n}`).join(" · ");
 
 /** The mini diff: files with real changes first, then one line per file that was all noise. */
-export function renderFocused(files: AnalyzedFile[], options: FocusOptions = {}): string {
+function renderFocused(files: AnalyzedFile[], options: FocusOptions = {}): string {
   if (!files.length) return "";
 
   const maxWhole = options.maxWholeFileLines ?? MAX_WHOLE_FILE_LINES;
@@ -1079,7 +1079,7 @@ export function sideRows(f: AnalyzedFile, maxWhole = MAX_WHOLE_FILE_LINES, conte
 /** Unified diff text in, mini diff out. */
 export const focusedDiff = (diffText: string, options: FocusOptions = {}): string => renderFocused(analyze(parseDiff(diffText), options), options);
 
-export interface HiddenStats {
+interface HiddenStats {
   /** Files hidden whole (generated, new tests, renames, mode changes). */
   files: number;
   blocks: number;

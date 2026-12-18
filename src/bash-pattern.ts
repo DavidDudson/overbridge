@@ -10,7 +10,7 @@ import { isNotFoundError, missingRead, type PathScope } from "./missing-path";
 import { shellView } from "./shell-view";
 
 /** The longest pattern kept. */
-export const MAX_PATTERN = 200;
+const MAX_PATTERN = 200;
 
 /** Programs whose next word is a subcommand or task, kept in the pattern: `git status`, `nx run`, `bun test`. */
 const SUBCOMMANDS = new Set(["git", "gh", "cargo", "nix", "docker", "kubectl", "systemctl", "go", "brew", "terraform", "helm", "overbridge", "tmux", "just", "make", "nx", "bun", "bunx", "npm", "pnpm", "yarn", "turbo", "mise"]);
@@ -35,7 +35,7 @@ const KEYWORDS = new Set(["for", "while", "until", "do", "done", "if", "then", "
 const SHELLS = /^(?:bash|sh|zsh|dash)$/;
 
 /** Split a command into words and operators (`&&`, `||`, `;`, `|`, newline), keeping quoted text inside its word. */
-export function tokenize(text: string): string[] {
+function tokenize(text: string): string[] {
   const out: string[] = [];
   let word = "";
   let quote = "";
@@ -82,7 +82,7 @@ const isOperator = (t: string) => t === "&&" || t === "||" || t === ";" || t ===
 /** The only words kept after a `program:` prefix (an Nx or just target); any other would carry a password or token. */
 const TARGETS: ReadonlySet<string> = new Set(["build", "test", "lint", "typecheck", "serve", "e2e", "format", "dev", "start", "up", "down", "check"]);
 
-export function collapseWord(w: string): string {
+function collapseWord(w: string): string {
   if (/^\d*(?:>>?|<<?|&>|>&)/.test(w)) return ">";
 
   if (/^--[A-Za-z][\w-]*(?:=.*)?$/.test(w)) return w.replace(/=.*$/, "");

@@ -64,8 +64,8 @@ const SKIP_CACHE = /^--skip-?nx-?cache(?:=(?!false$).*)?$/i;
 const SKIP_CACHE_ENV = /^NX_SKIP_NX_CACHE=(?!false$|0$|$)/i;
 const SPEC_FILE = /\.(?:spec|test)\.[cm]?[jt]sx?$/;
 const SCOPED_TEST_FLAG = /^--(?:changed|related|onlyChanged|findRelatedTests|testFile|testPathPattern)(?:=|$)|^-o$/;
-export const PROJECTS_FLAG = /^(?:-p|--projects)(?:=(.*))?$/;
-export const TARGETS_FLAG = /^(?:-t|--targets?)(?:=(.*))?$/;
+const PROJECTS_FLAG = /^(?:-p|--projects)(?:=(.*))?$/;
+const TARGETS_FLAG = /^(?:-t|--targets?)(?:=(.*))?$/;
 
 const basename = (word: string) => word.split("/").pop() ?? word;
 const isAssignment = (word: string) => /^[A-Za-z_]\w*=/.test(word);
@@ -314,7 +314,7 @@ function packageCall(env: string[], name: string, args: string[], manager?: stri
 }
 
 /** The values of a list flag (`-p a,b`, `-p a b`, `--projects=a,b`), split on commas; undefined when the flag is absent. */
-export function flagValues(args: readonly string[], flag: RegExp): string[] | undefined {
+function flagValues(args: readonly string[], flag: RegExp): string[] | undefined {
   const lists = args.flatMap((w, i) => {
     const m = flag.exec(w);
 

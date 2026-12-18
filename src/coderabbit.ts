@@ -18,7 +18,7 @@ export const CODERABBIT_BIN = "coderabbit";
 export const INSTALL_HINT = "install it with `curl -fsSL https://cli.coderabbit.ai/install.sh | sh` or `brew install coderabbit`, then run `coderabbit auth login`";
 
 /** `review.coderabbit.enabled`: `auto` runs it when the CLI is installed and notes a skip when it is not; `true` fails the reviewer when it cannot run; `false` leaves it out. */
-export type CodeRabbitEnabled = boolean | "auto";
+type CodeRabbitEnabled = boolean | "auto";
 
 export interface CodeRabbitConfig {
   enabled: CodeRabbitEnabled;
@@ -29,7 +29,7 @@ export interface CodeRabbitConfig {
 }
 
 /** A review takes 7 to 30+ minutes by the CLI's own docs. */
-export const DEFAULT_CODERABBIT_TIMEOUT_SECONDS = 1200;
+const DEFAULT_CODERABBIT_TIMEOUT_SECONDS = 1200;
 
 export const MAX_CODERABBIT_TIMEOUT_SECONDS = 7200;
 
@@ -48,7 +48,7 @@ export function flagProblem(flag: string): string | undefined {
 }
 
 /** The statuses a reviewer file may carry; the rest of `ReviewRunStatus` belongs to a whole panel. */
-export type ReviewerStatus = Extract<ReviewRunStatus, "ok" | "failed" | "timed-out" | "skipped">;
+type ReviewerStatus = Extract<ReviewRunStatus, "ok" | "failed" | "timed-out" | "skipped">;
 
 /** The reviewer file `review aggregate` reads: the persona schema, plus why a run produced nothing. */
 export interface CodeRabbitResult {

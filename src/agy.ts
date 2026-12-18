@@ -7,7 +7,7 @@ import { isInside, packageRoot, realPath, root, wsDir } from "./paths";
 import { REQUIRED_SKILLS, requiredSkillProblems, skillDirs, type PluginProblems } from "./plugins";
 import { fail, log, run, shellQuote } from "./util";
 
-export const AGY = "agy";
+const AGY = "agy";
 
 /** agy's customization folder inside the workspace. */
 export const AGY_DIR = ".agents";
@@ -184,7 +184,7 @@ function writeAtomic(file: string, text: string) {
 }
 
 /** What an agy workspace's brief adds: agy starts above the repos, so repo commands need the repo's folder. */
-export const agyBriefNote = (ws: string) => `
+const agyBriefNote = (ws: string) => `
 ## Working directory
 
 You start in the workspace folder (\`${wsDir(ws)}\`), which holds no repo. Run every repo command, including

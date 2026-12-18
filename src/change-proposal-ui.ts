@@ -7,7 +7,7 @@ import { clipAnsi, type ViewerInput } from "./diff-viewer";
 import { bold, COLORS, colorize, dim } from "./term";
 import { paintSegs, wordSegments } from "./word-diff";
 
-export type UiMode = "review" | "note";
+type UiMode = "review" | "note";
 
 export interface UiState {
   /** The proposal on screen: the id, or undefined when none is pending. */
@@ -25,7 +25,7 @@ export interface UiStep {
   action: UiAction;
 }
 
-export const FOOTER = "y approve  n deny  c change  e edit  j/k scroll  q close";
+const FOOTER = "y approve  n deny  c change  e edit  j/k scroll  q close";
 
 export const initialUi = (): UiState => ({ top: 0, mode: "review", input: "" });
 
@@ -184,12 +184,12 @@ export function colorDiffLines(lines: readonly string[]): string[] {
 }
 
 /** The diff as the pane draws it: headers dim, hunk heads cyan, additions green, removals red, an edited line's changed words bold. */
-export function diffLines(p: ChangeProposal): string[] {
+function diffLines(p: ChangeProposal): string[] {
   return colorDiffLines(p.diff.replace(/\r?\n$/, "").split("\n").map(safe));
 }
 
 /** The header rows: the place, the kind and file, and the agent's reason. */
-export function headerRows(batch: Batch, p: ChangeProposal): string[] {
+function headerRows(batch: Batch, p: ChangeProposal): string[] {
   const { n, m } = progressOf(batch, p);
   const done = batch.proposals.filter((q) => q.status !== Status.Pending && q.status !== Status.Changed).length;
   const rows = [`${bold(`propose ${n} of ${m}`)}${dim(` · ${done} decided · ${p.kind} · ${safe(p.file)}${p.rev ? ` · revision ${p.rev}` : ""}${p.applied ? " · already in the tree" : ""}`)}`, dim(`why: ${safe(p.why)}`)];
@@ -200,7 +200,7 @@ export function headerRows(batch: Batch, p: ChangeProposal): string[] {
 }
 
 /** What the user sees when nothing is pending: a proposal waiting for the agent's revision, or the summary. */
-export function restLines(batch: Batch): string[] {
+function restLines(batch: Batch): string[] {
   const r = resultOf(batch);
 
   if (isDone(batch)) {

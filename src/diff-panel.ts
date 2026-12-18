@@ -11,7 +11,7 @@ import { isJsonObject, numberField, parseJson, stringField } from "./json";
 
 export type PanelTarget = { kind: "edit"; id: string; path: string; turnAt?: number } | { kind: "turn"; at: number };
 
-export interface PanelOpen {
+interface PanelOpen {
   open: true;
   target: PanelTarget;
   /** Bumps on every write, so the viewer sees a retarget of the same kind as new. */
@@ -34,7 +34,7 @@ export const CLOSED: PanelClosed = { open: false, seq: 0 };
 
 export const panelPath = (meta: string, ws: string) => join(meta, "diff-panel", `${ws}.json`);
 
-export const sameTarget = (a: PanelTarget, b: PanelTarget): boolean =>
+const sameTarget = (a: PanelTarget, b: PanelTarget): boolean =>
   a.kind === "edit" ? b.kind === "edit" && a.id === b.id : b.kind === "turn" && a.at === b.at;
 
 export type PanelEvent =
