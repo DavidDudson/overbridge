@@ -21,8 +21,8 @@ use serde_json::{Map, Value, json};
 use crate::pr_stage::{Facts, needs_me, next_of, stage_of};
 use crate::pr_thread::{registered_slug, repo_by_slug};
 use crate::silence::{is_silenced, read_mentions, read_store, row_of};
-use crate::view::pid_alive;
 use crate::{Exit, Io, Server};
+use ob_view::read::pid_alive;
 
 const USAGE: &str = "usage: overbridge prs triage [--json] [--cached]";
 

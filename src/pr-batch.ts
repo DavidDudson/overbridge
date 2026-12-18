@@ -3,7 +3,7 @@ import { isJsonObject, type JsonObject, type JsonValue, numberField, objectField
 import { Decision, decisionOf } from "./pr-look";
 import { countBotUnresolved, reviewerStatuses, type ReviewerView, threadCounts } from "./reviewers";
 import type { PrView } from "./top";
-import { isRunning } from "./ci-gate";
+import { isRabbitCheck, isRunning } from "./ci-gate";
 
 /**
  * One GraphQL call per repo for every claimed PR: view, checks, reviewers' reviews and comments, and review threads.
@@ -218,9 +218,12 @@ export function isSettled(view: PrView | null | undefined): boolean {
   // no checks yet is how a fresh push looks before CI registers its runs
   const checks = view.statusCheckRollup ?? [];
 
-  if (view.mergeable === "UNKNOWN" || checks.length === 0 || checks.some(isRunning)) return false;
+  const own = checks.filter((c) => !isRabbitCheck(c.name ?? c.context));
 
-  return !reviewerStatuses(view, view.url ?? "").some((r) => r.state === "reviewing");
+  // CodeRabbit is advisory: its running check never holds a PR unsettled
+  if (view.mergeable === "UNKNOWN" || own.length === 0 || own.some(isRunning)) return false;
+
+  return !reviewerStatuses(view, view.url ?? "").some((r) => r.name === "Copilot" && r.state === "reviewing");
 }
 
 /** The TTL for a repo's reply: longer once every PR in it is settled and no caller's local HEAD is ahead of its PR's head. */

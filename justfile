@@ -59,10 +59,10 @@ test-e2e-check:
 # Drives the Rust `ob` binary: it runs the lifecycle commands it ported and execs the TypeScript CLI for the rest.
 test-e2e-workspace:
     cargo build --release --locked -p ob
-    OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts test/e2e-workspace.test.ts test/e2e-relaunch.test.ts
+    OVERBRIDGE_E2E_BIN="$PWD/target/release/ob" bun test/run.ts test/e2e-workspace.test.ts test/e2e-relaunch.test.ts test/e2e-shell.test.ts
 
 test-e2e-misc:
-    bun test/run.ts test/e2e-apps.test.ts test/e2e-git-hook.test.ts test/e2e-shell.test.ts
+    bun test/run.ts test/e2e-apps.test.ts test/e2e-git-hook.test.ts
 
 test-macos:
     bun test/run.ts {{macos_tests}}

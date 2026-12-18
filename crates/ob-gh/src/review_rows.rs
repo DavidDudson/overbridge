@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use serde_json::{Map, Value};
 
 use crate::bulk::GraphQl;
-use crate::gates::{ci_from_rollup, pending_checks};
+use crate::gates::{ci_of_checks, pending_checks};
 use crate::probe::{REVIEW_PAGE_SIZE, review_search_string};
 use crate::query::{nodes_of, obj_of, str_of};
 use crate::reviewers::{
@@ -181,7 +181,8 @@ pub fn row_from_node(node: &Value, me: &str) -> Value {
         &[("isDraft", "draft"), ("updatedAt", "updatedAt")],
     );
     let state = rollup.and_then(|node| str_of(node, "state"));
-    row.insert("ci".into(), ci_from_rollup(state).into());
+    let ci = ci_of_checks(state, &view.checks);
+    row.insert("ci".into(), ci.into());
     row.insert("bots".into(), Value::Array(reviewer_statuses(&view, url)));
     row.insert(
         "group".into(),
@@ -191,7 +192,7 @@ pub fn row_from_node(node: &Value, me: &str) -> Value {
     if checks_cut(contexts) {
         row.insert("checksCut".into(), true.into());
     }
-    if state == Some("PENDING") {
+    if ci == "pending" && state == Some("PENDING") {
         row.insert("pending".into(), pending_checks(&view.checks).into());
     }
     copy_truthy(

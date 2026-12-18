@@ -9,7 +9,7 @@ import { findingId } from "./review-record";
  */
 
 /** `coderabbit-cli` is CodeRabbit's CLI run as a panel reviewer; `coderabbit` is its PR bot. */
-export const SOURCES = ["panel", "coderabbit-cli", "coderabbit", "copilot", "other-bot"] as const;
+const SOURCES = ["panel", "coderabbit-cli", "coderabbit", "copilot", "other-bot"] as const;
 
 export type Source = (typeof SOURCES)[number];
 

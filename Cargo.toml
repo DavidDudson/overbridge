@@ -130,6 +130,8 @@ proc-macro2 = { version = "1.0", default-features = false, features = ["span-loc
 tempfile = "3.27"
 # Dev-only: readable assert_eq diffs (insta-free).
 pretty_assertions = "1.4"
+# Word-level diff of one changed line pair (ob-diffview). `text` only: no unicode tables.
+similar = { version = "3.3", default-features = false, features = ["text"] }
 # Dev-only: run and assert on binaries.
 assert_cmd = "2.2"
 # Dev-only: output matchers for assert_cmd.

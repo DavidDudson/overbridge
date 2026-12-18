@@ -5,6 +5,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::process::{Command, Stdio};
 
 use ob_proto::agent::TurnSummary;
 use ob_proto::gui::RequestRow;
@@ -12,7 +13,7 @@ use ob_request::{Kind, Status, Store};
 use serde_json::{Map, Value, json};
 
 use crate::sidebar::{self, AgentIn, AgentInput, StateIn};
-use crate::{requests, turns};
+use crate::{caches, prs, requests, top, turns, worklist};
 
 /// A running-subagent marker older than this is a leak (`SUBAGENT_MAX_MS`).
 const SUBAGENT_MAX_MS: f64 = 6.0 * 3_600_000.0;
@@ -21,6 +22,36 @@ const SUBAGENT_MAX_MS: f64 = 6.0 * 3_600_000.0;
 const ACTION_MAX_MS: f64 = 30.0 * 60_000.0;
 
 const AGENT_STATES: [&str; 7] = ["empty", "idle", "busy", "done", "bg", "waiting", "end"];
+
+/// Whether `pid` is a live, non-zombie process: `/proc` where there is one, else one `kill -0`. Pid 0 is never a process.
+#[must_use]
+pub fn pid_alive(pid: u32) -> bool {
+    if pid == 0 {
+        return false;
+    }
+
+    let stat = Path::new("/proc").join(pid.to_string()).join("stat");
+
+    if let Ok(text) = fs::read_to_string(&stat) {
+        // the state letter follows the parenthesised command name, which may itself hold parentheses
+        return text
+            .rsplit_once(')')
+            .and_then(|(_, rest)| rest.trim_start().chars().next())
+            .is_some_and(|state| state != 'Z');
+    }
+
+    if Path::new("/proc/self").exists() {
+        return false;
+    }
+
+    Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
 
 /// Why a view could not be built.
 #[derive(Debug, thiserror::Error)]
@@ -283,7 +314,7 @@ fn requests_view(meta: &Path, now: u64) -> Result<Value, ViewError> {
     model(&requests::requests(requests::Input { rows }))
 }
 
-/// The model of `path` (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`) over the files under `meta`, as `GET /view/<path>` serves it.
+/// The model of `path` (`sidebar`, `agent/<ws>`, `turns/<ws>`, `requests`, `top/<ws>`, `worklist`, `prs/<kind>`) over the files under `meta`, as `GET /view/<path>` serves it.
 ///
 /// # Errors
 ///
@@ -352,6 +383,13 @@ pub fn view(meta: &Path, path: &str, probe: Probe<'_>) -> Result<Value, ViewErro
             model(&turns::turns(turns::Input { ws, ring }))
         }
         ("requests", None) => requests_view(meta, probe.now_ms),
+        ("top", _) => {
+            let ws = for_ws()?;
+
+            model(&top::top(caches::top(meta, &ws)))
+        }
+        ("worklist", None) => model(&worklist::worklist(caches::worklist(meta))),
+        ("prs", Some(kind @ ("prs" | "reviews"))) => model(&prs::prs(caches::prs(meta, kind))),
         _ => Err(no_view()),
     }
 }

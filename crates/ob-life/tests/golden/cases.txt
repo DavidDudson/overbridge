@@ -68,3 +68,28 @@ press-bad-tab | - | top press m --ws ..
 press-slash-tab | - | top press m --ws a/b
 press-queued | - | top press m --ws t1
 press-extra-words | - | top press 3 ignored --ws t1
+add-new-repo | w1 | add lib
+add-two-repos | w5 | add lib docs
+add-cached-clone | w1 | add docs
+add-ws-flag | - | add lib --ws w2
+add-agy | w6 | add docs
+add-admin-zero | w7 | add docs
+add-already | w1 | add app
+add-unknown | w1 | add nope
+add-no-args | w1 | add
+add-unbound | - | add lib
+add-ghost | - | add lib --ws ghost
+add-bad-option | w1 | add --x lib
+add-short-option | w1 | add -w
+add-short-equals | w1 | add -x=1
+add-missing-value | w1 | add --ws
+add-ambiguous-value | w1 | add --ws --x
+add-ws-twice | w1 | add lib --ws w2 --ws w5
+add-dashes | w1 | add -- docs
+addexists-path-exists | w1 | add docs
+addleak-warns | w1 | add docs
+addhook-post-add | w1 | add docs
+addhookfail-reports | w1 | add docs
+addcfg-ide-and-zero | w1 | add docs
+addbadcfg-root-config | w1 | add docs
+addshell-dev-shell-section | w1 | add docs

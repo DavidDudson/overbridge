@@ -8,6 +8,7 @@ import { getRepo } from "./config";
 import { appsToStop, closeExplorePanes, exploreDir, exploreRepos, LIST_POLL_MS, openPanelRepo, pickerHit, type PickerView, readSelected, renderPicker, showPanel, showTerminal, singleFlight, SYNC_MS, type TerminalDeps, toggleTerminal, writeSelected } from "./explore";
 import * as git from "./git";
 import { defaultMux } from "./mux";
+import { obBinary } from "./ob-child";
 import { EXPLORE_TAB } from "./orchestration";
 import { selfCommand } from "./paths";
 import { loadRepoConfig } from "./project-config";
@@ -35,7 +36,7 @@ export function exploreShell(repo: string) {
 
 async function runSync(repo: string): Promise<string> {
   try {
-    const r = await spawnAsync([...selfCommand(), "explore", "sync", repo]);
+    const r = await spawnAsync([obBinary("overbridge explore sync"), "explore", "sync", repo]);
 
     return r.code === 0 ? r.stderr.trim() : `sync failed: ${r.stderr.trim() || `exit ${r.code}`}`;
   } catch (e) {

@@ -1,0 +1,22 @@
+[package]
+name = "ob-gui-diff"
+description = "State of the GUI diff and local review panes: viewport, cursor, hunk and file navigation over ob-diffview, with no toolkit in it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-diff = { path = "../ob-diff" }
+ob-diffview = { path = "../ob-diffview" }
+ob-proto = { path = "../ob-proto" }
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

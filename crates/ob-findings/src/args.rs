@@ -11,6 +11,13 @@ const SWITCHES: [&str; 4] = ["json", "fresh", "open", "full"];
 pub(crate) struct Words {
     pub(crate) items: Option<String>,
     pub(crate) key: Option<String>,
+    pub(crate) days: Option<String>,
+    pub(crate) ws: Option<String>,
+    pub(crate) repo: Option<String>,
+    pub(crate) source: Option<String>,
+    pub(crate) json: bool,
+    pub(crate) open: bool,
+    pub(crate) full: bool,
     pub(crate) positionals: Vec<String>,
 }
 
@@ -59,6 +66,13 @@ pub(crate) fn parse(words: &[String]) -> Result<Words, Failure> {
                 )));
             }
 
+            match name {
+                "json" => found.json = true,
+                "open" => found.open = true,
+                "full" => found.full = true,
+                _ => {}
+            }
+
             continue;
         }
 
@@ -82,6 +96,10 @@ pub(crate) fn parse(words: &[String]) -> Result<Words, Failure> {
         match name {
             "items" => found.items = Some(value.to_owned()),
             "key" => found.key = Some(value.to_owned()),
+            "days" => found.days = Some(value.to_owned()),
+            "ws" => found.ws = Some(value.to_owned()),
+            "repo" => found.repo = Some(value.to_owned()),
+            "source" => found.source = Some(value.to_owned()),
             _ => {}
         }
     }

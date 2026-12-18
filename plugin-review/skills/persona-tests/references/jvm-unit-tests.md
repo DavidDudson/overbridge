@@ -1,6 +1,6 @@
 # Kotlin and Java unit tests (JUnit 5, Kotest, MockK, Mockito)
 
-Detail for persona-tests' unit-test lane on `*Test.kt`/`*Test.java`. Integration tests (`*IT.kt`, `@SpringBootTest`, `MockMvc`, `WebTestClient`, Testcontainers) are `persona-integration-test`'s. Rule numbers refer to [../SKILL.md](../SKILL.md).
+Detail for persona-tests' unit-test lane on `*Test.kt`/`*Test.java`. Integration tests (`*IT.kt`, `@SpringBootTest`, `MockMvc`, `WebTestClient`, Testcontainers) are out of scope. Rule numbers refer to [../SKILL.md](../SKILL.md).
 
 - **Nondeterminism (rule 10):** `Instant.now()`, `LocalDateTime.now()`, `Random()`, or `HashMap`/`HashSet` iteration order used directly in an assertion. Inject a fixed `Clock` or seed.
 - **Shared test data (rule 12, Change Requested):** an entity, DTO or other test-data object held as a class-level `val`/`var`, a `private static` field, a `companion object` member, or built in `@BeforeAll`, then shared across test methods. A mutation leaks into the next test. Build it inside the test, or get a fresh instance from a builder.

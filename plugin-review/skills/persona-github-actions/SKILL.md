@@ -52,7 +52,7 @@ When you assert a step exits non-zero, capture the status directly: `cmd; echo $
 ## Out of lane: do NOT report
 
 - Application code security (`v-html`, `postMessage`, tabnabbing, secrets in app code) → `persona-security`.
-- Shell-script *style* inside a `run:` block with no security/CI angle (naming, refactor) → `persona-structure`; shell correctness → `persona-shell`.
+- Shell-script *style* inside a `run:` block with no security/CI angle (naming, refactor) → `persona-structure`.
 - Comment quality in workflow files → `persona-readability`.
 - Whether the workflow satisfies the ticket's acceptance criteria → `persona-ac-check`.
 - Deploy/infra *architecture* decisions (which environments, ordering) unless they create a security or race defect.

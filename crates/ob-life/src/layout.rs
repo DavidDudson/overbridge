@@ -217,7 +217,7 @@ fn has_transcript(ctx: &Ctx<'_>, dir: &str) -> bool {
 
 /// The folder a workspace's agent starts in: the first repo's worktree, the workspace folder for agy, for none, or
 /// when only the workspace folder holds transcripts.
-fn agent_dir(ctx: &Ctx<'_>, name: &str, repos: &[String], agent: &str) -> String {
+pub(crate) fn agent_dir(ctx: &Ctx<'_>, name: &str, repos: &[String], agent: &str) -> String {
     let home = text(&ctx.env.root.join(name));
 
     match repos.first() {

@@ -1,0 +1,20 @@
+[package]
+name = "ob-diffview"
+description = "Diff view model for the GUI: flat split/inline row layout, hunk folds and lazy word-level spans over ob-diff's parsed diff"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-diff = { path = "../ob-diff" }
+similar.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+
+[lints]
+workspace = true

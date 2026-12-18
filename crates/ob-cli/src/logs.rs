@@ -113,9 +113,35 @@ fn tail_output(
     }])
 }
 
+/// ECMAScript's WhiteSpace and `LineTerminator`: Rust's `is_whitespace` also takes U+0085, which `Number` does not trim.
+const fn is_js_space(ch: char) -> bool {
+    matches!(
+        ch,
+        '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+                | '\u{feff}'
+    )
+}
+
+/// An unsigned integer in `radix`, as a number: a count past `u64` is kept as a float, so it still reads as huge.
+fn radix_number(digits: &str, radix: u32) -> Option<f64> {
+    if digits.is_empty() {
+        return None;
+    }
+
+    digits.chars().try_fold(0.0_f64, |total, digit| {
+        Some(total.mul_add(f64::from(radix), f64::from(digit.to_digit(radix)?)))
+    })
+}
+
 /// JavaScript's `Number(text)`: trimmed, `0x`/`0o`/`0b` integers, `Infinity`, decimal literals; NaN is `None`.
 fn js_number(text: &str) -> Option<f64> {
-    let trimmed = text.trim_matches(|ch: char| ch.is_whitespace() || ch == '\u{feff}');
+    let trimmed = text.trim_matches(is_js_space);
 
     if trimmed.is_empty() {
         return Some(0.0);
@@ -124,11 +150,9 @@ fn js_number(text: &str) -> Option<f64> {
         let lower = trimmed.get(..2).map(str::to_ascii_lowercase);
 
         if lower.as_deref() == Some(prefix) {
-            // a value past u64 is far beyond any line count
             return trimmed
                 .get(2..)
-                .and_then(|digits| u64::from_str_radix(digits, radix).ok())
-                .and_then(|value| value.to_string().parse().ok());
+                .and_then(|digits| radix_number(digits, radix));
         }
     }
     match trimmed {
@@ -177,7 +201,12 @@ fn parse<'a>(rest: &[&'a str]) -> Result<Opts<'a>, Failure> {
 
     Ok(Opts {
         // a count past usize keeps every line, as `slice(-n)` does
-        lines: lines.floor().to_string().parse().unwrap_or(usize::MAX),
+        // a count past usize keeps every line, as `slice(-n)` does; so does one that floors to zero, since `slice(-0)` is `slice(0)`
+        lines: if lines.floor() == 0.0 {
+            usize::MAX
+        } else {
+            lines.floor().to_string().parse().unwrap_or(usize::MAX)
+        },
         level,
         component: positional.first().copied(),
     })
@@ -196,6 +225,14 @@ fn component_of(name: &str) -> Option<&str> {
     .then_some(component)
 }
 
+/// Milliseconds since the epoch, negative before it, as `statSync(..).mtimeMs` gives.
+fn signed_ms(time: SystemTime) -> f64 {
+    match time.duration_since(UNIX_EPOCH) {
+        Ok(since) => since.as_secs_f64() * 1000.0,
+        Err(before) => -(before.duration().as_secs_f64() * 1000.0),
+    }
+}
+
 /// The log files; a folder that cannot be read, or an entry that cannot be `stat`ed, makes the list empty as in TypeScript.
 fn list(dir: &Path) -> Vec<LogFile> {
     try_list(dir).unwrap_or_default()
@@ -211,13 +248,12 @@ fn try_list(dir: &Path) -> Option<Vec<LogFile>> {
             continue;
         };
         let meta = fs::metadata(entry.path()).ok()?;
-        let since = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
 
         files.push(LogFile {
             path: entry.path(),
             component: component.to_owned(),
             bytes: meta.len(),
-            mtime_ms: since.as_secs_f64() * 1000.0,
+            mtime_ms: signed_ms(meta.modified().ok()?),
         });
     }
 
@@ -455,6 +491,22 @@ mod tests {
             "2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n"
         );
         assert_eq!(out(&env, &["tail", "-n", " 0x2 "]).unwrap(), "10\n11\n");
+        // a count that floors to zero keeps every line, as `slice(-0)` does; U+0085 is not trimmed; a sign after a radix prefix is NaN
+        assert_eq!(
+            out(&env, &["tail", "-n", "0.5"]).unwrap().lines().count(),
+            11
+        );
+        assert_eq!(out(&env, &["tail", "-n", "\u{85}2"]), Err(Failure::Usage));
+        assert_eq!(out(&env, &["tail", "-n", "0x+2"]), Err(Failure::Usage));
+        assert_eq!(out(&env, &["tail", "-n", "0b"]), Err(Failure::Usage));
+        // past u64 is still a huge count, not a usage error
+        assert_eq!(
+            out(&env, &["tail", "-n", "0x10000000000000000"])
+                .unwrap()
+                .lines()
+                .count(),
+            11
+        );
         assert_eq!(out(&env, &["tail", "-n", "1.9"]).unwrap(), "11\n");
         assert_eq!(
             out(&env, &["tail", "-n", "Infinity"])
@@ -494,6 +546,17 @@ mod tests {
         .unwrap();
 
         assert_eq!(out(&env, &["tail"]).unwrap(), "\u{fffd}\nk\n");
+    }
+
+    #[test]
+    fn a_write_time_before_the_epoch_is_negative() {
+        let before = UNIX_EPOCH - Duration::from_millis(1500);
+
+        assert_eq!(signed_ms(before).to_bits(), (-1500.0_f64).to_bits());
+        assert_eq!(
+            signed_ms(UNIX_EPOCH + Duration::from_millis(2500)).to_bits(),
+            2500.0_f64.to_bits()
+        );
     }
 
     #[test]

@@ -227,6 +227,9 @@ impl Session<'_, '_> {
             timeout_seconds: plan.timeout_seconds,
             stall_seconds: plan.stall_seconds,
             kill_grace_ms: self.grace,
+            tail_lines: plan.checkq.output.lines(),
+            tail_chars: plan.checkq.output.chars(),
+            keep_bytes: plan.checkq.output.keep_bytes(),
         };
 
         (spec, limits)
@@ -326,6 +329,7 @@ impl Session<'_, '_> {
                 &plan.target.repo,
                 &redact_command(&plan.command),
                 ms_f64(ended.saturating_sub(started)),
+                plan.checkq.history.kept(),
             );
         }
         queue::leave(self.dir, &self.me);

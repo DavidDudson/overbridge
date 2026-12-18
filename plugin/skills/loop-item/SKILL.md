@@ -137,9 +137,13 @@ Enter plan mode, in every mode and however the run started (typed, `overbridge s
 - **Mode**: full, or stop before the PR.
 - **Goal**: one sentence.
 - **Acceptance criteria**: the lettered list, copied from the item.
+- **Assumptions**: every guess the plan rests on, one line each, tagged `verified` (name the file or command), `asked` (the user's answer) or `assumed` (say what breaks if it is wrong). An `assumed` line a cheap look-up could settle is a defect: look it up. Move any `assumed` line that changes behaviour or scope to **Open questions**.
+- **Design**: the data shape and the one owner of each piece of state. When the change crosses a module or crate boundary, give two shapes and say why this one.
+- **Extension points**: what will vary next (languages, tools, keys, platforms), where a new case is added, and whether that is a data entry or a code edit. Prefer the data entry. `none: <reason>` is valid. Never add a table for a single case.
 - **Approach**: ordered steps, riskiest first. Name the files and modules touched.
-- **Test approach**: for each criterion, the test that proves it and at what level (unit, integration,
-  end to end), or why it is not worth a test. Use the repo's own commands from
+- **Not doing**: nearby work left alone on purpose.
+- **Test approach**: for each criterion, the seam it is tested at, the test that proves it and at what level (unit, integration,
+  end to end), or why it is not worth a test. Name the tests you expect to keep: a repro that proves the change once is deleted, not committed. Use the repo's own commands from
   `overbridge config get commands.test` and `commands.typecheck` (unset means the repo has none), each run
   through `overbridge check <repo> -- <command>`.
 - **Open questions**: anything you could not settle from the item.
@@ -154,7 +158,9 @@ Keep the approved plan for the PR body's summary, and for the check in step 6 th
 Run `overbridge phase implement` (`overbridge phase implement --stack <n>/<m>` for layer n of an m-layer stack).
 
 - Follow the plan's order, riskiest first.
-- Write tests as the plan's test approach says. If that changes while you work, tell the user.
+- Surgical diff: every changed line traces to an acceptance criterion or the plan. Do not tidy neighbouring code; mention unrelated problems in the report instead. Remove only what your change orphaned.
+- When the diff grows past the plan's files or approach, stop and say so before going on.
+- Write only the tests the plan says you will keep. If that changes while you work, tell the user.
 - Match the surrounding code and the repo's `CLAUDE.md`.
 - **Zero-comments mode.** When the workspace's `CLAUDE.md` has a "Zero-comments mode" section, or `overbridge ship prepare` prints `"zeroComments": true`, add no comments, no commented-out code and no README or docs edits; leave existing comments alone unless the code they describe is deleted. Do not add them to satisfy a reviewer either.
 - Verify with the repo's own commands once the change for this push is done (not after each edit), cheap affected typecheck and lint first and the slow test run last, so a failure stops early:

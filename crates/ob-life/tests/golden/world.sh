@@ -110,3 +110,33 @@ YAML
     printf 'version: 1\nbindings:\n  sidebar:\n    N: { label: note, run: 7 }\n    P: { label: both }\n' > "$root/config.yml" ;;
   keysbadconfig) printf 'version: 1\nnope: 1\n' > "$root/config.yml" ;;
 esac
+
+# add variants: two more registered repos (lib is not cloned yet, docs is), the empty workspaces w5, w6 (agy) and w7 (admin, zero-comments)
+case "${2:-}" in
+  add*)
+    for extra in lib docs; do
+      git init -q -b main "$root.$extra.src"
+      git -C "$root.$extra.src" commit -q --allow-empty -m one
+      printf '[repos.%s]\nurl = "%s"\n' "$extra" "$root.$extra.src" >> "$root/repos.toml"
+    done
+    git clone -q --bare "$root.docs.src" "$root/.bare/docs.git"
+    git -C "$root/.bare/docs.git" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+    git -C "$root/.bare/docs.git" fetch -q origin --prune
+    jq '.workspaces.w5 = {created: "2026-01-04T00:00:00.000Z", repos: {}}
+      | .workspaces.w6 = {created: "2026-01-05T00:00:00.000Z", repos: {}, agent: "agy"}
+      | .workspaces.w7 = {created: "2026-01-06T00:00:00.000Z", repos: {}, admin: {at: "2026-01-06T00:00:00.000Z"}, zeroComments: true}' \
+      "$root/.overbridge/state.json" > "$root/.overbridge/state.tmp"
+    mv "$root/.overbridge/state.tmp" "$root/.overbridge/state.json"
+    mkdir -p "$root/home"
+    ;;
+esac
+case "${2:-}" in
+  addexists) mkdir -p "$root/w1/docs" ;;
+  addleak) mkdir -p "$root/.overbridge/agent"; printf 'app\n' > "$root/.overbridge/agent/w1.shell" ;;
+  addhook) printf 'defaults:\n  hooks:\n    post-add:\n      - '"'"'echo "hooked $OVERBRIDGE_NAME $OVERBRIDGE_REPO" >&2'"'"'\n' > "$root/config.yml" ;;
+  addhookfail) printf 'defaults:\n  hooks:\n    post-add:\n      - '"'"'echo nope >&2; exit 3'"'"'\n' > "$root/config.yml" ;;
+  addcfg) printf 'version: 1\ndefaults:\n  ide: zed\n  agent:\n    zero-comments: true\n' > "$root/config.yml" ;;
+  addbadcfg) printf 'version: 1\nnope: 1\n' > "$root/config.yml" ;;
+  addshell) printf 'shell: nix develop\n' > "$root/w1/app/overbridge.yml" ;;
+  addbadrepo) printf '[repos.lib]\nurl = "%s"\n[repos.nourl]\nbranch = "x"\n' "$root.lib.src" >> "$root/repos.toml" ;;
+esac

@@ -16,7 +16,9 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 ob-check = { path = "../ob-check" }
+ob-checkq = { path = "../ob-checkq" }
 ob-cli = { path = "../ob-cli" }
+ob-guardprop = { path = "../ob-guardprop" }
 ob-history-native = { path = "../ob-history-native" }
 ob-job = { path = "../ob-job" }
 ob-life = { path = "../ob-life" }
@@ -29,6 +31,7 @@ obd-cmd = { path = "../obd-cmd" }
 rustix.workspace = true
 
 [dev-dependencies]
+ob-config = { path = "../ob-config" }
 assert_cmd.workspace = true
 ob-testkit = { path = "../ob-testkit" }
 pretty_assertions.workspace = true
