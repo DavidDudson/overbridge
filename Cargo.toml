@@ -167,8 +167,8 @@ redundant_lifetimes = "deny"
 unnameable_types = "deny"
 redundant_imports = "deny"
 missing_copy_implementations = "deny"
-unused_crate_dependencies = "deny"  # a declared dependency no target uses; machete misses test-only targets
-let_underscore_drop = "deny"  # a dropped guard or handle is released at once, not held
+unused_crate_dependencies = "deny"      # a declared dependency no target uses; machete misses test-only targets
+let_underscore_drop = "deny"            # a dropped guard or handle is released at once, not held
 
 [workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"
@@ -253,8 +253,8 @@ map_err_ignore = "deny"
 min_ident_chars = "deny"              # threshold 1 and an empty allow-list in every clippy.toml: no single-character names
 iter_over_hash_type = "deny"          # hash iteration order is unspecified; iterate a BTreeMap or sort first
 assertions_on_result_states = "deny"  # assert on the Result itself so a failure prints the value
-deref_by_slicing = "deny"  # use &*v, not &v[..]
-semicolon_outside_block = "deny"  # a block that ends a statement takes the semicolon outside
+deref_by_slicing = "deny"             # use &*v, not &v[..]
+semicolon_outside_block = "deny"      # a block that ends a statement takes the semicolon outside
 
 clone_on_ref_ptr = "warn"
 str_to_string = "warn"

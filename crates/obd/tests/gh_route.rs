@@ -37,10 +37,9 @@ impl GraphQl for World {
         _vars: &Value,
         _forced: bool,
     ) -> impl Future<Output = Result<Value, GhError>> + Send {
-        {
-            let mut count = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-            *count = count.saturating_add(1);
-        }
+        let mut count = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        *count = count.saturating_add(1);
+        drop(count);
         let mut repo = serde_json::Map::new();
         for number in query
             .split("issueOrPullRequest(number:")
