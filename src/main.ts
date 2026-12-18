@@ -526,14 +526,6 @@ async function runInbox({ sub, rest }: Ctx): Promise<number> {
   return 0;
 }
 
-async function runLogs({ rest }: Ctx): Promise<number> {
-  const { logsCommand } = await import("./logs-cmd");
-
-  for (const line of logsCommand(rest)) console.log(line);
-
-  return 0;
-}
-
 async function runPerf(): Promise<number> {
   await perfPane();
 
@@ -1238,7 +1230,6 @@ const COMMANDS = new Map<string | undefined, Handler>([
   ["turns", runTurns],
   ["diff pane", runDiffPane],
   ["diff viewer", runDiffViewer],
-  ["logs", runLogs],
   ["inbox", runInbox],
   ["perf", runPerf],
   ["requests", runRequests],

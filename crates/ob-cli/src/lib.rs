@@ -12,6 +12,7 @@ pub mod ext;
 pub mod git;
 pub mod help;
 mod js_text;
+mod locale;
 pub mod logs;
 pub mod native_tools;
 pub mod natural;
@@ -79,7 +80,7 @@ pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
                 .map_or_else(Outcome::Failed, Outcome::Done);
         }
         ["worklist", "show", ..] => worklist::show(env, git),
-        ["logs", rest @ ..] => logs::run(env, rest),
+        ["logs", rest @ ..] => return logs::run(env, rest).map_or_else(Outcome::Failed, Outcome::Done),
         ["help" | "-h" | "--help"] | [] => {
             Some(help::text(&std::env::var("PATH").unwrap_or_default()))
         }
