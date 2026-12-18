@@ -19,8 +19,15 @@ fn joined(args: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::with_capacity(args.len());
     let mut pending: Option<&str> = None;
 
+    let mut only_words = false;
+
     for arg in args {
-        if let Some(flag) = pending.take() {
+        if only_words {
+            out.push(arg.clone());
+        } else if arg == "--" {
+            only_words = true;
+            out.push(arg.clone());
+        } else if let Some(flag) = pending.take() {
             out.push(format!("{flag}={arg}"));
         } else if let Some(flag) = VALUE_FLAGS.iter().find(|name| **name == arg) {
             pending = Some(flag);
@@ -110,7 +117,7 @@ mod tests {
     #[case(&["--nope"], true, "Unknown option '--nope'")]
     #[case(&["--no-why"], true, "Unknown option '--no-why'")]
     #[case(&["--why"], true, "Option '--why <value>' argument missing")]
-    #[case(&["--", "--why"], false, "Unexpected argument '--why'. This command does not take positional arguments")]
+    #[case(&["--", "--why", "x"], false, "Unexpected argument '--why'. This command does not take positional arguments")]
     fn a_bad_word_is_worded_as_node_words_it(
         #[case] args: &[&str],
         #[case] words_ok: bool,

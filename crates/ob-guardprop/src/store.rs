@@ -212,7 +212,7 @@ pub(crate) fn write(meta: &Path, found: &Proposal) -> Result<(), Failure> {
         serde_json::to_string_pretty(&stored).map_err(failed)?
     );
     let target = dir.join(format!("{}.json", found.id));
-    let tmp = dir.join(format!("{}.json.{}.tmp", found.id, std::process::id()));
+    let tmp = dir.join(format!("{}.json.{}.tmp", found.id, random_id()));
 
     fs::DirBuilder::new()
         .recursive(true)

@@ -26,15 +26,15 @@ fn folder_of(root: &Path, cwd: &Path) -> Option<String> {
     (!first.starts_with('.')).then_some(first)
 }
 
-/// Whether `ws` is an admin workspace; a state file that cannot be read counts as one, so a doubt refuses.
+/// Whether `ws` is an admin workspace; a state file that cannot be read counts as none, so a doubt grants no draft rights.
 fn is_admin(meta: &Path, ws: &str) -> bool {
     let text = match std::fs::read_to_string(meta.join("state.json")) {
         Ok(text) => text,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return false,
-        Err(_) => return true,
+        Err(_) => return false,
     };
 
-    serde_json::from_str::<serde_json::Value>(&text).map_or(true, |state| {
+    serde_json::from_str::<serde_json::Value>(&text).is_ok_and(|state| {
         state
             .get("workspaces")
             .and_then(|all| all.get(ws))
@@ -57,8 +57,8 @@ pub fn caller(
     let name = name.filter(|named| !named.is_empty());
     let by_folder = folder_of(root, cwd);
     let bound = match (name, by_folder) {
-        (Some(named), Some(folder)) if named != folder => None,
-        (named, _) => named.map(str::to_owned),
+        (Some(named), Some(folder)) if named == folder => Some(named.to_owned()),
+        _ => None,
     };
     let named_tab = tab
         .filter(|found| !found.is_empty() && is_orchestration_tab(found))
@@ -81,7 +81,8 @@ mod tests {
     #[rstest]
     #[case("/r/alpha/app", Some("alpha"), None, Some("alpha"))]
     #[case("/r/alpha", Some("beta"), None, None)]
-    #[case("/r/.hidden", Some("alpha"), None, Some("alpha"))]
+    #[case("/r/.hidden", Some("alpha"), None, None)]
+    #[case("/r", Some("alpha"), None, None)]
     #[case("/r", None, Some("@requests"), Some("@requests"))]
     #[case("/r", Some(""), Some("@requests"), Some("@requests"))]
     #[case("/r/alpha", None, Some("@requests"), None)]
@@ -104,7 +105,7 @@ mod tests {
     }
 
     #[test]
-    fn a_workspace_with_an_admin_mark_is_admin_and_an_unreadable_state_counts_as_one() {
+    fn a_workspace_with_an_admin_mark_is_admin_and_an_unreadable_state_counts_as_none() {
         let dir = tempfile::tempdir().unwrap_or_else(|err| panic!("{err}"));
         let meta = dir.path();
         let root = Path::new("/r");
@@ -118,6 +119,6 @@ mod tests {
         .unwrap_or_else(|err| panic!("{err}"));
         assert_eq!((at("alpha"), at("ops")), (false, true));
         std::fs::write(meta.join("state.json"), "{").unwrap_or_else(|err| panic!("{err}"));
-        assert_eq!(at("alpha"), true);
+        assert_eq!(at("ops"), false);
     }
 }
