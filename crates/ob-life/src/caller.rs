@@ -1,6 +1,7 @@
 //! Who runs the command: the workspace whose supervisor is above this process, else `$OVERBRIDGE_NAME`, and whether it is an agent
 //! (`currentCaller` in `src/relaunch.ts`).
 
+use std::io::IsTerminal as _;
 use std::path::Path;
 
 use serde_json::Value;
@@ -20,6 +21,8 @@ const MAX_ANCESTORS: usize = 64;
 pub(crate) struct Caller {
     pub(crate) ws: Option<String>,
     pub(crate) agent: bool,
+    /// Whether stdin is a terminal: an agent's shell has none, and unsetting variables cannot give it one.
+    pub(crate) interactive: bool,
 }
 
 impl Caller {
@@ -82,5 +85,6 @@ pub(crate) fn current_caller(ctx: &Ctx<'_>) -> Result<Caller, Failure> {
     Ok(Caller {
         ws: above.or(from_env),
         agent,
+        interactive: std::io::stdin().is_terminal(),
     })
 }

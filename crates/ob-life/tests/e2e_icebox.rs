@@ -1,4 +1,4 @@
-//! `icebox` and `block` against a real tmux server and a fixture root: the workspace is marked, its handoff written and its tab closed.
+//! `icebox`, `block`, `relaunch` and `model` against a real tmux server and a fixture root: the workspace is marked, its handoff written and its tab closed.
 
 mod common;
 mod tmux;
@@ -266,6 +266,71 @@ fn a_block_that_would_never_thaw_is_refused() -> Res<()> {
     );
     assert_eq!(by_pr.code, -1);
     assert_eq!(std::fs::read_to_string(&file)?, before);
+
+    Ok(())
+}
+
+#[test]
+fn a_model_switch_stores_the_launch_and_writes_a_relaunch_handoff() -> Res<()> {
+    let server = Server::start("model");
+    session(&server)?;
+    let world = world("go")?;
+    pushed(&world)?;
+
+    let ran = run_as(
+        &server,
+        &world,
+        &["model", "w1", "opus"],
+        &[("OVERBRIDGE_NO_AGENT_CHECK", "1")],
+    )?;
+    let after = state(&world)?;
+    let launch = &after["workspaces"]["w1"]["launch"];
+    let out = ran.out.clone();
+    let handoff = out
+        .strip_prefix("relaunching w1 on opus; handoff at ")
+        .unwrap_or_default();
+    let text = std::fs::read_to_string(handoff)?;
+
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    assert_eq!(launch["args"], serde_json::json!(["--model", "opus"]));
+    assert!(handoff.ends_with("-relaunch.md"), "{handoff}");
+    assert!(
+        text.contains("`overbridge model w1 opus` restarted the agent on opus"),
+        "{text}"
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_relaunch_that_must_not_happen_is_refused_before_anything_is_written() -> Res<()> {
+    let server = Server::start("relaunch");
+    session(&server)?;
+    let world = world("go")?;
+    let before = state(&world)?;
+
+    let iceboxed = run(&server, &world, &["relaunch", "w4"])?;
+    let usage = run(&server, &world, &["relaunch"])?;
+    let env = run(&server, &world, &["relaunch", "w1", "--env", "A=1"])?;
+    let bad = run(&server, &world, &["model", "w1", "-x"])?;
+
+    assert_eq!(iceboxed.code, 1);
+    assert!(
+        iceboxed
+            .err
+            .contains("w4 is iceboxed; `overbridge thaw w4` starts its agent"),
+        "{}",
+        iceboxed.err
+    );
+    assert_eq!(usage.code, 1);
+    assert!(
+        usage.err.contains("usage: overbridge relaunch <name>"),
+        "{}",
+        usage.err
+    );
+    assert_eq!(env.code, -1, "--env is TypeScript's");
+    assert_eq!(bad.code, -1, "a short flag is TypeScript's");
+    assert_eq!(state(&world)?, before);
 
     Ok(())
 }

@@ -91,7 +91,12 @@ fn discover(ctx: &Ctx<'_>, ws: &str, repos: &[String]) -> Result<Vec<Found>, Fai
 }
 
 /// Each claim of `ws` with its worktree's HEAD, as a handoff's State table lists them.
-fn rows(ctx: &Ctx<'_>, ws: &str, record: &Record, repos: &[String]) -> Result<Vec<Row>, Failure> {
+pub(crate) fn rows(
+    ctx: &Ctx<'_>,
+    ws: &str,
+    record: &Record,
+    repos: &[String],
+) -> Result<Vec<Row>, Failure> {
     let git = Git::default();
     let claims = record
         .get("repos")

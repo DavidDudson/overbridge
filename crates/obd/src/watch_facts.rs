@@ -8,18 +8,13 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+
+use ob_ws::agent_state_path;
 
 use ob_history::num::js_number;
 use ob_proto::state::State;
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
-
-/// A running-subagent marker older than this is a leak (`SUBAGENT_MAX_MS`).
-const SUBAGENT_MAX_MS: f64 = 6.0 * 3_600_000.0;
-
-/// `AGENT_STATES`.
-const AGENT_STATES: [&str; 7] = ["empty", "idle", "busy", "done", "bg", "waiting", "end"];
 
 /// The `Kind` values of `src/change-proposal-classify.ts`.
 const KINDS: [&str; 6] = ["rules", "docs", "markdown", "comments", "code", "other"];
@@ -37,30 +32,10 @@ const OUTCOMES: [&str; 6] = [
     "lost",
 ];
 
-/// A recorded state older than this is dropped (`STALE_MS`): `busy` after 10 minutes, `end` never, the rest after a day.
-fn stale_ms(state: &str) -> f64 {
-    match state {
-        "busy" => 600_000.0,
-        "end" => f64::INFINITY,
-        _ => 86_400_000.0,
-    }
-}
-
-/// `<meta>/agent/<ws>.json` (`agentStatePath`).
-#[must_use]
-pub fn agent_state_path(meta: &Path, ws: &str) -> PathBuf {
-    meta.join("agent").join(format!("{ws}.json"))
-}
-
 /// `<meta>/agent/<ws>.turn.json` (`turnPath`).
 #[must_use]
 pub fn turn_path(meta: &Path, ws: &str) -> PathBuf {
     meta.join("agent").join(format!("{ws}.turn.json"))
-}
-
-/// `<meta>/agent/<ws>.sub`: one file per running subagent (`subagentDir`).
-fn subagent_dir(meta: &Path, ws: &str) -> PathBuf {
-    meta.join("agent").join(format!("{ws}.sub"))
 }
 
 /// `<meta>/top/<ws>.json` (`cacheFile` of `src/top.ts`).
@@ -107,61 +82,10 @@ fn js_opt<Field: Copy + Into<Option<f64>>, Source: Serializer>(
     }
 }
 
-/// The modification time of `path` in epoch ms, as `statSync(..).mtimeMs`.
-fn mtime_ms(path: &Path) -> Option<f64> {
-    let data = fs::metadata(path)
-        .ok()?
-        .modified()
-        .ok()?
-        .duration_since(UNIX_EPOCH)
-        .ok()?;
-    Some(data.as_secs_f64() * 1000.0)
-}
-
-/// `runningSubagents`: the markers of `ws` younger than `SUBAGENT_MAX_MS`; a missing dir or unreadable marker counts none.
-fn running_subagents(meta: &Path, ws: &str, now: f64) -> usize {
-    let Ok(dir) = fs::read_dir(subagent_dir(meta, ws)) else {
-        return 0;
-    };
-    dir.filter_map(Result::ok)
-        .filter(|err| mtime_ms(&err.path()).is_some_and(|msg| now - msg < SUBAGENT_MAX_MS))
-        .count()
-}
-
-/// `readAgentDetail(ws)?.state`: the recorded agent state.
-///
-/// The state is none when there is none, it is stale (`busy` stays alive while a
-/// subagent runs) or the file is unreadable. `done` reads as `bg` while a subagent or a live background shell exists.
-/// `alive` answers for each `bg` pid; a pid that is not a whole number in `1..=u32::MAX` counts as dead (TS would ask
-/// `process.kill` about it).
+/// `readAgentDetail(ws)?.state`: the recorded agent state (`ob_ws::agent_state`).
 #[must_use]
 pub fn agent_state(meta: &Path, ws: &str, now: f64, alive: &dyn Fn(u32) -> bool) -> Option<String> {
-    let raw = read_json(&agent_state_path(meta, ws))?;
-    let obj = raw.as_object()?;
-    let known = AGENT_STATES
-        .iter()
-        .find(|name| str_field(obj, "state") == Some(**name))?;
-    let subagents = running_subagents(meta, ws, now);
-    let live_bg = obj.get("bg").and_then(Value::as_array).map_or(0, |pids| {
-        pids.iter()
-            .filter(|pred| {
-                pred.as_u64()
-                    .and_then(|number| u32::try_from(number).ok())
-                    .is_some_and(alive)
-            })
-            .count()
-    });
-
-    if let Some(at) = num_field(obj, "at")
-        && now - at > stale_ms(known)
-        && !(*known == "busy" && subagents > 0)
-    {
-        return None;
-    }
-    if *known == "done" && (subagents > 0 || live_bg > 0) {
-        return Some("bg".to_owned());
-    }
-    Some((*known).to_owned())
+    ob_ws::agent_state(meta, ws, now, alive)
 }
 
 /// `readAgentAt(ws)`: the `at` of the agent file however old; none when the file is missing, corrupt or has no finite `at`.
@@ -390,7 +314,6 @@ mod tests {
     use serde_json::json;
 
     const NOW: f64 = 1_000_000_000.0;
-    const DAY: f64 = 86_400_000.0;
 
     fn put(meta: &Path, rel: &str, text: &str) {
         let path = meta.join(rel);
@@ -463,7 +386,7 @@ mod tests {
             .expect("open");
         marker
             .set_modified(
-                UNIX_EPOCH
+                std::time::UNIX_EPOCH
                     .checked_add(std::time::Duration::from_secs(1000))
                     .expect("mtime"),
             )
@@ -479,7 +402,12 @@ mod tests {
         let dir = tempfile::tempdir().expect("tmp");
         put(dir.path(), "agent/w.json", r#"{"state":"done"}"#);
         put(dir.path(), "agent/w.sub/s1", "");
-        let now = mtime_ms(&dir.path().join("agent/w.sub/s1")).expect("mtime") + 1.0;
+        let modified = fs::metadata(dir.path().join("agent/w.sub/s1"))
+            .and_then(|meta| meta.modified())
+            .expect("mtime")
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("epoch");
+        let now = modified.as_secs_f64().mul_add(1000.0, 1.0);
         assert_eq!(
             agent_state(dir.path(), "w", now, &|_| false).as_deref(),
             Some("bg")
@@ -653,13 +581,5 @@ mod tests {
         put(dir.path(), "check-wake/w.json", text);
         assert_eq!(pending_wakes(dir.path(), "w"), 0);
         assert_eq!(pending_wakes(dir.path(), "missing"), 0);
-    }
-
-    #[test]
-    fn stale_ms_table() {
-        assert_eq!(
-            (stale_ms("busy"), stale_ms("idle"), stale_ms("end")),
-            (600_000.0, DAY, f64::INFINITY)
-        );
     }
 }
