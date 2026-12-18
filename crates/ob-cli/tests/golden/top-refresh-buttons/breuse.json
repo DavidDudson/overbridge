@@ -1,0 +1,69 @@
+{
+  "links": [
+    {
+      "label": "7",
+      "url": "https://github.com/o/app/issues/7",
+      "item": {
+        "id": "7",
+        "title": "Seven",
+        "status": "closed"
+      }
+    },
+    {
+      "label": "PR #7",
+      "url": "https://github.com/o/app/pull/7",
+      "status": "mergeable",
+      "pr": {
+        "repo": "app",
+        "number": 7,
+        "title": "Add x",
+        "draft": false,
+        "dir": "<root>/breuse/app",
+        "stack": [],
+        "reviewers": [
+          {
+            "name": "Copilot",
+            "state": "comments",
+            "url": "https://github.com/o/app/pull/7",
+            "detail": "1"
+          },
+          {
+            "name": "CodeRabbit",
+            "state": "reviewed",
+            "url": "https://github.com/o/app/pull/7#r1"
+          }
+        ],
+        "checksPending": false,
+        "hasChecks": true,
+        "ciAt": 1780306200000,
+        "decision": "APPROVED",
+        "humanThreads": 1,
+        "head": "head7"
+      }
+    }
+  ],
+  "branches": {
+    "app": "7-x"
+  },
+  "at": 0,
+  "headline": "7 Seven",
+  "title": "Seven",
+  "priority": "normal",
+  "priorityIcon": "󰜋",
+  "prsOpen": true,
+  "prActiveAt": 1780308000000,
+  "buttons": {
+    "app/s1": {
+      "text": "KEPT"
+    },
+    "app/s3": {
+      "text": "KEPT3"
+    }
+  },
+  "buttonRuns": {
+    "app": {
+      "key": "164915609f7ee56ea74dd2400e0a03d6c7340780",
+      "at": 0
+    }
+  }
+}

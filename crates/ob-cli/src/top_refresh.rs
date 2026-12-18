@@ -16,6 +16,7 @@ use crate::env::Env;
 use crate::git::Git;
 use crate::prlist_refresh::{CommandGh, Gh};
 use crate::refresh::Exit;
+use crate::top_buttons;
 use crate::top_item::{self, Item, Pm};
 use crate::top_json::{Json, parse};
 use crate::top_prs::{Claim, Gathered, Previous, REST_CHECK_MS, Reader, gather, rest_merged};
@@ -113,9 +114,105 @@ fn refresh(env: &Env, gh: &dyn Gh, args: &[&str]) -> Option<Option<String>> {
         old.rest_checked_at,
     ));
 
+    let ctx = ButtonsFor {
+        env,
+        gh,
+        ws: &ws,
+        force: args.contains(&"--force"),
+    };
+    cache.extend(button_entries(&ctx, &claims, &configs, &gathered, &old)?);
+    let message = (!gathered.problems.is_empty()).then(|| gathered.problems.join("; "));
+
+    cache.extend(
+        message
+            .iter()
+            .map(|text| ("message".to_owned(), Json::Str(text.clone()))),
+    );
+
     write_atomic(&file, &format!("{}\n", Json::Obj(cache).pretty()))?;
 
-    Some((!gathered.problems.is_empty()).then(|| gathered.problems.join("; ")))
+    Some(message)
+}
+
+/// What every repo's button refresh shares.
+struct ButtonsFor<'a> {
+    env: &'a Env,
+    gh: &'a dyn Gh,
+    ws: &'a str,
+    force: bool,
+}
+
+/// The `buttons` and `buttonRuns` cache entries, each only when it holds something.
+fn button_entries(
+    ctx: &ButtonsFor<'_>,
+    claims: &[Claim],
+    configs: &[Value],
+    gathered: &Gathered,
+    old: &Old,
+) -> Option<Entries> {
+    let (states, runs) = refresh_buttons(ctx, claims, configs, gathered, old)?;
+
+    Some(
+        [("buttons", states), ("buttonRuns", runs)]
+            .into_iter()
+            .filter(|(_, found)| !found.is_empty())
+            .map(|(key, found)| (key.to_owned(), Json::Obj(found)))
+            .collect(),
+    )
+}
+
+type Entries = Vec<(String, Json)>;
+
+/// `refreshButtons` for each claimed repo that has any: the states (keyed `<repo>/<id>`) and the runs to store.
+fn refresh_buttons(
+    ctx: &ButtonsFor<'_>,
+    claims: &[Claim],
+    configs: &[Value],
+    gathered: &Gathered,
+    old: &Old,
+) -> Option<(Entries, Entries)> {
+    let (mut states, mut runs) = (Vec::new(), Vec::new());
+    let meta = ctx.env.meta();
+
+    for (claim, config) in claims.iter().zip(configs) {
+        let specs = top_buttons::specs_of(config)?;
+
+        if specs.is_empty() {
+            continue;
+        }
+        let branch = claim.branch.as_deref().filter(|name| !name.is_empty());
+        let item = Pm::of(config)
+            .ok()?
+            .zip(branch)
+            .map(|(pm, name)| pm.item_id(name))
+            .unwrap_or_default();
+        let dir = ctx.env.root.join(ctx.ws).join(&claim.repo);
+        let view = gathered
+            .views
+            .iter()
+            .find(|(repo, _)| *repo == claim.repo)
+            .and_then(|(_, seen)| seen.as_ref());
+        let done = top_buttons::refresh(&top_buttons::Ask {
+            gh: ctx.gh,
+            meta: &meta,
+            ws: ctx.ws,
+            claim,
+            dir: &dir,
+            view,
+            specs: &specs,
+            last: top_buttons::Last {
+                states: old.buttons.as_ref(),
+                runs: old.button_runs.as_ref(),
+            },
+            item: &item,
+            force: ctx.force,
+        })?;
+
+        states.extend(done.states);
+        runs.extend(done.run.map(|run| (claim.repo.clone(), run)));
+    }
+
+    Some((states, runs))
 }
 
 /// What the previous cache carries over (the headline and title) and the check queue class.
@@ -138,7 +235,7 @@ fn identity(old: &Old, item: &Item, class: Option<Class>) -> Vec<(String, Json)>
     entries
 }
 
-/// The cache entries the claimed PRs decide: `liveFacts`, `checkRestMerge` and the message row.
+/// The cache entries the claimed PRs decide: `liveFacts` and `checkRestMerge`.
 fn pr_facts(
     reader: &Reader<'_>,
     gathered: &Gathered,
@@ -170,13 +267,6 @@ fn pr_facts(
 
     if let Some(at) = checked {
         facts.push(("restCheckedAt".to_owned(), Json::Int(at.to_string())));
-    }
-
-    if !gathered.problems.is_empty() {
-        facts.push((
-            "message".to_owned(),
-            Json::Str(gathered.problems.join("; ")),
-        ));
     }
 
     facts
@@ -256,6 +346,8 @@ struct Old {
     rest_checked_at: Option<i64>,
     headline: Option<String>,
     title: Option<String>,
+    buttons: Option<Json>,
+    button_runs: Option<Json>,
 }
 
 /// The previous cache: the empty one when the file is missing; None when it is not what `topCacheFault` accepts.
@@ -269,6 +361,8 @@ fn old_cache(file: &Path) -> Option<Old> {
                 rest_checked_at: None,
                 headline: None,
                 title: None,
+                buttons: None,
+                button_runs: None,
             });
         }
         Err(_) => return None,
@@ -307,6 +401,8 @@ fn old_cache(file: &Path) -> Option<Old> {
         rest_checked_at,
         headline: text_of("headline"),
         title: text_of("title"),
+        buttons: raw.get("buttons").cloned(),
+        button_runs: raw.get("buttonRuns").cloned(),
     })
 }
 
@@ -374,9 +470,6 @@ fn workspace_class(configs: &[Value]) -> Option<Class> {
 
 /// One claim's class from its resolved config: the repo's `priority`, else the default class.
 fn claim_class(config: &Value) -> Option<Class> {
-    if !config.get("buttons")?.as_array()?.is_empty() {
-        return None;
-    }
     let queue = config.get("checkQueue")?;
 
     if !queue.get("priorityRules")?.as_array()?.is_empty() {

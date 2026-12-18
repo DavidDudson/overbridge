@@ -67,6 +67,11 @@ impl Pm {
         .ok_or(())
     }
 
+    /// `itemIdOf`: the item a branch names, empty when it names none.
+    pub(crate) fn item_id(&self, branch: &str) -> String {
+        self.id_from_branch(branch).unwrap_or_default()
+    }
+
     /// `idFromBranch`.
     fn id_from_branch(&self, branch: &str) -> Option<String> {
         if self.github {

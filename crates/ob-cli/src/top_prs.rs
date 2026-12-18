@@ -83,6 +83,8 @@ pub(crate) struct Gathered {
     pub merged_heads: Vec<(String, String)>,
     pub stack_unmerged: usize,
     pub unread: usize,
+    /** Each claimed PR's view as the buttons see it: the reply, plus the thread counts `prLink` adds to it. */
+    pub views: Vec<(String, Option<Value>)>,
 }
 
 /// The stack layers of a claim: `(branch, pr)` bottom first; empty when the branch is in no stack.
@@ -300,6 +302,17 @@ struct ThreadCounts {
     copilot: u64,
     rabbit: u64,
     human: Option<u64>,
+    /** `countUnresolved`: each bot with an open thread, in the order its first one appears. */
+    unresolved: Vec<(&'static str, u64)>,
+}
+
+/// What `prLink` made of the PR's threads.
+enum Asked {
+    /** The URL is not a GitHub PR's, so no query ran. */
+    No,
+    /** The query ran; its reply could not be read. */
+    Failed,
+    Counted(ThreadCounts),
 }
 
 fn parse_threads(out: Option<&str>) -> Option<ThreadCounts> {
@@ -326,6 +339,20 @@ fn parse_threads(out: Option<&str>) -> Option<ThreadCounts> {
         })
         .collect();
     let counts = count_threads(&listed);
+    let mut unresolved: Vec<(&'static str, u64)> = Vec::new();
+
+    for upto in 1..=listed.len() {
+        let seen = count_threads(listed.get(..upto).unwrap_or_default());
+
+        for (name, now, total) in [
+            ("Copilot", seen.copilot, counts.copilot),
+            ("CodeRabbit", seen.rabbit, counts.rabbit),
+        ] {
+            if now > 0 && !unresolved.iter().any(|(known, _)| *known == name) {
+                unresolved.push((name, total));
+            }
+        }
+    }
     let more = threads
         .and_then(|found| found.pointer("/pageInfo/hasNextPage"))
         .and_then(Value::as_bool)
@@ -335,6 +362,7 @@ fn parse_threads(out: Option<&str>) -> Option<ThreadCounts> {
         copilot: counts.copilot,
         rabbit: counts.rabbit,
         human: (!more).then_some(counts.human),
+        unresolved,
     })
 }
 
@@ -444,14 +472,18 @@ struct At<'a> {
 }
 
 /// `prLink`: one PR's row, with the thread counts read for it and its place in the stack.
-fn pr_link(reader: &Reader<'_>, at: &At<'_>, number: u64, view: &Value) -> Option<Json> {
+fn pr_link(reader: &Reader<'_>, at: &At<'_>, number: u64, view: &Value) -> Option<(Json, Asked)> {
     let url = url_of(view)?;
-    let threads =
-        threads_command(url).and_then(|cmd| parse_threads(exec(reader, &cmd, at.dir).as_deref()));
-    let (copilot, rabbit) = threads
-        .as_ref()
-        .map_or((0, 0), |counts| (counts.copilot, counts.rabbit));
-    let human = threads.as_ref().and_then(|counts| counts.human);
+    let asked = threads_command(url).map_or(Asked::No, |cmd| {
+        parse_threads(exec(reader, &cmd, at.dir).as_deref()).map_or(Asked::Failed, Asked::Counted)
+    });
+
+    let threads = match &asked {
+        Asked::Counted(counts) => Some(counts),
+        Asked::No | Asked::Failed => None,
+    };
+    let (copilot, rabbit) = threads.map_or((0, 0), |counts| (counts.copilot, counts.rabbit));
+    let human = threads.and_then(|counts| counts.human);
     let status = classify(view);
     let reviewers = reviewer_statuses(&reviewer_view(view, copilot, rabbit), url).ok()?;
     let mut info = vec![
@@ -492,12 +524,46 @@ fn pr_link(reader: &Reader<'_>, at: &At<'_>, number: u64, view: &Value) -> Optio
         format!("PR #{number}")
     };
 
-    Some(Json::Obj(vec![
+    let row = Json::Obj(vec![
         pair("label", Json::Str(label)),
         pair("url", Json::Str(url.to_owned())),
         pair("status", Json::Str(status.to_owned())),
         pair("pr", Json::Obj(info)),
-    ]))
+    ]);
+
+    Some((row, asked))
+}
+
+/// The view `prLink` leaves behind: the reply with the thread counts it read set on it.
+fn counted(view: &Value, asked: &Asked) -> Value {
+    let mut out = view.clone();
+    let Value::Object(fields) = &mut out else {
+        return out;
+    };
+
+    match asked {
+        Asked::No => {}
+        Asked::Failed => {
+            fields.insert(
+                "unresolved".to_owned(),
+                Value::Object(serde_json::Map::new()),
+            );
+        }
+        Asked::Counted(counts) => {
+            let named = counts
+                .unresolved
+                .iter()
+                .map(|(name, total)| ((*name).to_owned(), Value::from(*total)));
+
+            fields.insert("unresolved".to_owned(), Value::Object(named.collect()));
+
+            if let Some(people) = counts.human {
+                fields.insert("humanUnresolved".to_owned(), Value::from(people));
+            }
+        }
+    }
+
+    out
 }
 
 /// The `layer` and `claimed` facts of a stacked PR.
@@ -569,13 +635,16 @@ fn read_claim(reader: &Reader<'_>, gathered: &mut Gathered, claim: &Claim) -> Op
         stack: &stack,
     };
 
+    let mut seen = view.clone();
+
     if view.as_ref().and_then(url_of).is_some() {
-        read_rows(reader, gathered, &at, view.as_ref(), &mut views)?;
+        seen = read_rows(reader, gathered, &at, view.as_ref(), &mut views)?.or(seen);
     } else {
         gathered
             .problems
             .push(format!("{}: no URL for PR #{claimed}", claim.repo));
     }
+    gathered.views.push((claim.repo.clone(), seen));
     count_pr(gathered, claim, view.as_ref());
     count_peers(gathered, &layers, claim, &mut views);
 
@@ -598,8 +667,9 @@ fn read_rows(
     at: &At<'_>,
     view: Option<&Value>,
     views: &mut Views<'_>,
-) -> Option<()> {
+) -> Option<Option<Value>> {
     let claimed = at.claim.pr?;
+    let mut left = None;
     let rows: Vec<u64> = if at.stack.is_empty() {
         vec![claimed]
     } else {
@@ -614,7 +684,13 @@ fn read_rows(
         };
 
         if let Some(found) = row.filter(|candidate| url_of(candidate).is_some()) {
-            gathered.links.push(pr_link(reader, at, number, &found)?);
+            let (row, asked) = pr_link(reader, at, number, &found)?;
+
+            gathered.links.push(row);
+
+            if number == claimed {
+                left = Some(counted(&found, &asked));
+            }
         } else {
             gathered
                 .problems
@@ -622,7 +698,7 @@ fn read_rows(
         }
     }
 
-    Some(())
+    Some(left)
 }
 
 /// `countStackPeers`: a stack is finished only when every other layer has a PR and it merged.

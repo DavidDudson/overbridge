@@ -8,11 +8,21 @@ import { join } from "node:path";
 const golden = join(import.meta.dir, "..", "crates", "ob-cli", "tests", "golden");
 const cli = join(import.meta.dir, "..", "src", "cli.ts");
 
-const workspaces = ["single", "failing", "stack", "merged", "two", "restmerged", "restopen", "restrecent", "nourl", "ghitem", "ghnolineage", "jiraitem", "noid", "ghpr", "cached"];
+/** Each suite: a fixture root, the goldens it records and its workspaces. All of them read the same fake `gh`. */
+const suites = [
+  {
+    root: "top-pr-root",
+    out: "top-refresh-prs",
+    names: ["single", "failing", "stack", "merged", "two", "restmerged", "restopen", "restrecent", "nourl", "ghitem", "ghnolineage", "jiraitem", "noid", "ghpr", "cached"],
+  },
+  { root: "top-btn-root", out: "top-refresh-buttons", names: ["bpr", "bnopr", "breuse", "bstale"] },
+];
+
+const cases = suites.flatMap((suite) => suite.names.map((ws) => [suite.out, ws, suite] as const));
 
 /** Replace what differs per run: the clock, the temp root and the time a REST check ran. */
 export const masked = (text: string, root: string, ws: string) => {
-  const stamped = text.replace(/^ {2}"at": \d+,$/m, '  "at": 0,').replaceAll(root, "<root>");
+  const stamped = text.replace(/"at": \d+/g, '"at": 0').replaceAll(root, "<root>");
 
   return ws === "restopen" ? stamped.replace(/^ {2}"restCheckedAt": \d+,?$/m, (line) => line.replace(/\d+/, "0")) : stamped;
 };
@@ -21,11 +31,11 @@ export const masked = (text: string, root: string, ws: string) => {
 const storesOf = (meta: string) =>
   ["titles.json", "lineage.json"].map((name) => readFileSync(join(meta, name), "utf8").replace(/"at": \d+/g, '"at": 0')).join("---\n");
 
-test.each(workspaces)("%s", (ws) => {
+test.each(cases)("%s %s", (_out, ws, suite) => {
   const dir = mkdtempSync(join(tmpdir(), "top-refresh-prs-"));
   const root = join(dir, "root");
   const bin = join(dir, "bin");
-  cpSync(join(golden, "top-pr-root"), root, { recursive: true });
+  cpSync(join(golden, suite.root), root, { recursive: true });
   mkdirSync(bin);
   for (const tool of ["gh", "jira"]) writeFileSync(join(bin, tool), readFileSync(join(golden, "top-pr-gh", tool)), { mode: 0o755 });
   const env = { ...process.env, OVERBRIDGE_ROOT: root, OVERBRIDGE_NAME: "", GH_FIXTURE: join(golden, "top-pr-gh"), PATH: `${bin}:${process.env.PATH}` };
@@ -37,10 +47,10 @@ test.each(workspaces)("%s", (ws) => {
   // the message row is also printed, as the panel's refresh button shows it
   expect({ code: run.exitCode, stdout: run.stdout.toString(), stderr: run.stderr.toString() }).toEqual({ code: 0, stdout: "", stderr: message === undefined ? "" : `${message}\n` });
   const written = masked(cache, root, ws);
-  const file = join(golden, "top-refresh-prs", `${ws}.json`);
+  const file = join(golden, suite.out, `${ws}.json`);
 
   if (process.env.UPDATE_GOLDEN === "1") {
-    mkdirSync(join(golden, "top-refresh-prs"), { recursive: true });
+    mkdirSync(join(golden, suite.out), { recursive: true });
     writeFileSync(file, written);
   }
 
@@ -48,7 +58,7 @@ test.each(workspaces)("%s", (ws) => {
 
   // the title and lineage caches the item read leaves beside it
   const stores = storesOf(join(root, ".overbridge"));
-  const storesFile = join(golden, "top-refresh-prs", `${ws}.stores.json`);
+  const storesFile = join(golden, suite.out, `${ws}.stores.json`);
 
   if (process.env.UPDATE_GOLDEN === "1") writeFileSync(storesFile, stores);
   expect(stores).toBe(readFileSync(storesFile, "utf8"));

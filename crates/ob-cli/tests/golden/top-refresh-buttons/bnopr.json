@@ -1,0 +1,41 @@
+{
+  "links": [
+    {
+      "label": "12",
+      "url": "https://github.com/o/app/issues/12",
+      "item": {
+        "id": "12",
+        "title": "Fix the thing",
+        "status": "open"
+      }
+    }
+  ],
+  "branches": {
+    "app": "feat/12-x"
+  },
+  "at": 0,
+  "headline": "12 Fix the thing",
+  "title": "Fix the thing",
+  "priority": "normal",
+  "priorityIcon": "󰜋",
+  "prsOpen": false,
+  "buttons": {
+    "app/s1": {
+      "text": "3 open",
+      "color": "green"
+    },
+    "app/s2": {
+      "text": "plain"
+    },
+    "app/s3": {
+      "text": "bnopr|app|feat/12-x||12"
+    },
+    "app/s6": {}
+  },
+  "buttonRuns": {
+    "app": {
+      "key": "6c3ae528c0ff0531fd999f3bf068763ca1aaf924",
+      "at": 0
+    }
+  }
+}

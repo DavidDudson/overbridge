@@ -4,11 +4,11 @@
 #![cfg(test)]
 
 use ob_cli::Env;
-use ob_cli::prlist_refresh::{Done, Gh};
+use ob_cli::GitCli;
+use ob_cli::prlist_refresh::{CommandGh, Done, Gh};
 use ob_cli::refresh::Exit;
 use ob_cli::refresh::run;
 use ob_cli::top_refresh::run_with;
-use ob_cli::GitCli;
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 use std::path::{Path, PathBuf};
@@ -20,6 +20,15 @@ struct FileGh {
 }
 
 impl Gh for FileGh {
+    /// A button's `env ... sh -c` runs for real, in the worktree; every other command is answered from files.
+    fn run_in(&self, cmd: &[String], dir: &Path, limit: Duration) -> Option<Done> {
+        if cmd.first().is_some_and(|program| program == "env") {
+            CommandGh.run_in(cmd, dir, limit)
+        } else {
+            self.run(cmd, limit)
+        }
+    }
+
     fn run(&self, cmd: &[String], _limit: Duration) -> Option<Done> {
         let words: Vec<&str> = cmd.iter().map(String::as_str).collect();
         let file = match words.as_slice() {
@@ -87,8 +96,10 @@ fn copy(from: &Path, to: &Path) {
 fn masked(text: &str, root: &str, ws: &str) -> String {
     text.lines()
         .map(|line| {
-            if line.starts_with("  \"at\": ") {
-                "  \"at\": 0,".to_owned()
+            if let Some((before, rest)) = line.split_once("\"at\": ") {
+                let comma = if rest.ends_with(',') { "," } else { "" };
+
+                format!("{before}\"at\": 0{comma}")
             } else if ws == "restopen" && line.starts_with("  \"restCheckedAt\": ") {
                 let comma = if line.ends_with(',') { "," } else { "" };
 
@@ -131,9 +142,23 @@ fn mask_clock(text: &str) -> String {
 #[case("ghpr")]
 #[case("cached")]
 fn claimed_prs_write_what_typescript_writes(#[case] ws: &str) {
+    check("top-pr-root", "top-refresh-prs", ws);
+}
+
+#[rstest]
+#[case("bpr")]
+#[case("bnopr")]
+#[case("breuse")]
+#[case("bstale")]
+fn buttons_write_what_typescript_writes(#[case] ws: &str) {
+    check("top-btn-root", "top-refresh-buttons", ws);
+}
+
+/// `top refresh --ws <ws>` over a copy of the `fixture` root, against the goldens in `out`.
+fn check(fixture: &str, out: &str, ws: &str) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap().join("root");
-    copy(&golden().join("top-pr-root"), &root);
+    copy(&golden().join(fixture), &root);
     let env = Env {
         cwd: root.clone(),
         root: root.clone(),
@@ -161,9 +186,8 @@ fn claimed_prs_write_what_typescript_writes(#[case] ws: &str) {
             mask_clock(&std::fs::read_to_string(root.join(".overbridge").join(name)).unwrap())
         })
         .join("---\n");
-    let golden_file = |name: String| {
-        std::fs::read_to_string(golden().join("top-refresh-prs").join(name)).unwrap()
-    };
+    let golden_file =
+        |name: String| std::fs::read_to_string(golden().join(out).join(name)).unwrap();
 
     assert_eq!(
         (
