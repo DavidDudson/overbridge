@@ -489,21 +489,29 @@ async fn lsp(
     req: Request<Incoming>,
 ) -> Response<Body> {
     let Some(handle) = core.lsp().cloned() else {
-        return reply(&Reply::json(404, &serde_json::json!({ "error": "not found" })));
+        return reply(&Reply::json(
+            404,
+            &serde_json::json!({ "error": "not found" }),
+        ));
     };
     let Ok(bytes) = Limited::new(req.into_body(), crate::lsp_route::BODY_MAX)
         .collect()
         .await
         .map(http_body_util::Collected::to_bytes)
     else {
-        return reply(&Reply::json(400, &serde_json::json!({ "error": "bad body" })));
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "bad body" }),
+        ));
     };
     let answered =
         tokio::task::spawn_blocking(move || crate::lsp_run::answer(&handle, call, &bytes)).await;
 
-    reply(&answered.unwrap_or_else(|_| {
-        Reply::json(500, &serde_json::json!({ "error": "lsp call aborted" }))
-    }))
+    reply(
+        &answered.unwrap_or_else(|_| {
+            Reply::json(500, &serde_json::json!({ "error": "lsp call aborted" }))
+        }),
+    )
 }
 
 /// `/session/*`: the agent session host. Attach streams until the session ends or the client goes; the session stays either way.

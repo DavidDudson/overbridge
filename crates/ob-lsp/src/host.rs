@@ -362,7 +362,11 @@ impl<Sp: Spawner> Host<Sp> {
             })
             .chain(self.down.iter().map(|(key, down)| Status {
                 key: key.clone(),
-                state: if down.gave_up { "gave-up" } else { "restarting" },
+                state: if down.gave_up {
+                    "gave-up"
+                } else {
+                    "restarting"
+                },
                 rss: None,
                 idle_for: Duration::ZERO,
             }))
@@ -684,7 +688,11 @@ mod tests {
         ask(&mut pool, "/a", 3);
         ask(&mut pool, "/c", 4);
 
-        let roots: Vec<PathBuf> = pool.status(secs(4)).into_iter().map(|row| row.key.root).collect();
+        let roots: Vec<PathBuf> = pool
+            .status(secs(4))
+            .into_iter()
+            .map(|row| row.key.root)
+            .collect();
 
         assert_eq!(roots, [PathBuf::from("/a"), PathBuf::from("/c")]);
         assert_eq!(world.spawned.load(Ordering::SeqCst), 3);
@@ -716,7 +724,10 @@ mod tests {
 
         let events = pool.sweep(secs(1));
 
-        assert_eq!(events.first().map(|event| event.kind), Some(EventKind::OverMemory));
+        assert_eq!(
+            events.first().map(|event| event.kind),
+            Some(EventKind::OverMemory)
+        );
     }
 
     fn crash(pool: &mut Host<Ports>, world: &World, now: u64) {
@@ -747,7 +758,10 @@ mod tests {
         }
         crash(&mut pool, &world, 300);
 
-        assert_eq!(pool.status(secs(300)).first().map(|row| row.state), Some("gave-up"));
+        assert_eq!(
+            pool.status(secs(300)).first().map(|row| row.state),
+            Some("gave-up")
+        );
     }
 
     #[test]

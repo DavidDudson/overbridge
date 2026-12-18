@@ -157,9 +157,18 @@ mod tests {
 
     #[rstest]
     #[case::fine(r#"{"lang":"rust","root":"/a","method":"workspace/symbol"}"#, None)]
-    #[case::relative_root(r#"{"lang":"rust","root":"a","method":"m"}"#, Some("root must be an absolute path"))]
-    #[case::relative_file(r#"{"lang":"rust","root":"/a","method":"m","file":"x.rs"}"#, Some("file must be an absolute path"))]
-    #[case::empty_method(r#"{"lang":"rust","root":"/a","method":""}"#, Some("method must be 1 to 128 characters"))]
+    #[case::relative_root(
+        r#"{"lang":"rust","root":"a","method":"m"}"#,
+        Some("root must be an absolute path")
+    )]
+    #[case::relative_file(
+        r#"{"lang":"rust","root":"/a","method":"m","file":"x.rs"}"#,
+        Some("file must be an absolute path")
+    )]
+    #[case::empty_method(
+        r#"{"lang":"rust","root":"/a","method":""}"#,
+        Some("method must be 1 to 128 characters")
+    )]
     fn bodies_are_checked(#[case] text: &str, #[case] want: Option<&str>) {
         let body: QueryBody = serde_json::from_str(text).unwrap();
 
@@ -185,11 +194,17 @@ mod tests {
 
         assert_eq!(
             reply_of(&ready),
-            (200, json!({"state": "ready", "result": [1], "readyAfterMs": 2400}))
+            (
+                200,
+                json!({"state": "ready", "result": [1], "readyAfterMs": 2400})
+            )
         );
         assert_eq!(
             reply_of(&loading),
-            (200, json!({"state": "not-ready", "serverState": "indexing", "elapsedMs": 3000}))
+            (
+                200,
+                json!({"state": "not-ready", "serverState": "indexing", "elapsedMs": 3000})
+            )
         );
         assert_eq!(reply_of(&Answer::Unavailable("x".into())).0, 503);
         assert_eq!(reply_of(&Answer::Failed("x".into())).0, 502);

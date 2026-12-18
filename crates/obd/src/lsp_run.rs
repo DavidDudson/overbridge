@@ -50,10 +50,18 @@ fn target_dir(meta: &Path, key: &Key) -> PathBuf {
         .display()
         .to_string()
         .chars()
-        .map(|item| if item.is_ascii_alphanumeric() { item } else { '_' })
+        .map(|item| {
+            if item.is_ascii_alphanumeric() {
+                item
+            } else {
+                '_'
+            }
+        })
         .collect();
 
-    meta.join("lsp").join("target").join(format!("{}{name}", key.lang))
+    meta.join("lsp")
+        .join("target")
+        .join(format!("{}{name}", key.lang))
 }
 
 impl Spawner for NativeSpawner {
@@ -68,10 +76,12 @@ impl Spawner for NativeSpawner {
         key: &Key,
         section: &ob_lsp::config::LspSection,
     ) -> Result<Box<dyn Server>, ClientError> {
-        let entry = section.server(&key.lang).ok_or_else(|| ClientError::Spawn {
-            program: key.lang.clone(),
-            source: std::io::Error::new(std::io::ErrorKind::NotFound, "no server configured"),
-        })?;
+        let entry = section
+            .server(&key.lang)
+            .ok_or_else(|| ClientError::Spawn {
+                program: key.lang.clone(),
+                source: std::io::Error::new(std::io::ErrorKind::NotFound, "no server configured"),
+            })?;
         let mut argv: Vec<&str> = Vec::new();
         let program = if section.polite {
             argv.extend(["-n", INDEX_NICE, entry.command.as_str()]);
@@ -248,7 +258,12 @@ mod tests {
 
     #[test]
     fn the_resident_size_counts_the_whole_subtree_only() {
-        let all = [info(10, 1, 100), info(11, 10, 20), info(12, 11, 3), info(20, 1, 999)];
+        let all = [
+            info(10, 1, 100),
+            info(11, 10, 20),
+            info(12, 11, 3),
+            info(20, 1, 999),
+        ];
 
         assert_eq!(subtree_rss_bytes(&all, 10), 123 * 1024);
     }
@@ -275,7 +290,15 @@ mod tests {
         let pool = handle(LspSection::default());
 
         assert_eq!(answer(&pool, Call::Query, b"nope").status, 400);
-        assert_eq!(answer(&pool, Call::Query, br#"{"lang":"rust","root":"x","method":"m"}"#).status, 400);
+        assert_eq!(
+            answer(
+                &pool,
+                Call::Query,
+                br#"{"lang":"rust","root":"x","method":"m"}"#
+            )
+            .status,
+            400
+        );
         assert!(!pool.busy());
     }
 
