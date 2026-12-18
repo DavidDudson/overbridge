@@ -2115,7 +2115,6 @@ name = "ob-git"
 version = "0.0.0"
 dependencies = [
  "gix",
- "ob-fs",
  "ob-spawn",
  "pretty_assertions",
  "rstest",
@@ -2225,7 +2224,6 @@ dependencies = [
  "ob-spawn",
  "pretty_assertions",
  "regex",
- "rstest",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
