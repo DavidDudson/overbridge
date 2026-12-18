@@ -148,6 +148,14 @@ impl BrowserPane {
     }
 
     fn edit_address(&mut self, key: &Key) -> KeyOutcome {
+        let chord = key.modifiers.contains(ShellModifiers::CTRL)
+            || key.modifiers.contains(ShellModifiers::ALT)
+            || key.modifiers.contains(ShellModifiers::SUPER);
+
+        if chord {
+            return KeyOutcome::Ignored;
+        }
+
         match key.name.as_str() {
             "enter" => match normalize_url(&self.draft) {
                 Some(url) => {
@@ -532,6 +540,24 @@ mod tests {
             .collect();
 
         assert_eq!(typed, [json!(" "), json!("!")]);
+    }
+
+    #[test]
+    fn chords_leave_the_address_bar_to_the_shell() {
+        let mut pane = live();
+        let ctrl_l = Key {
+            name: "l".to_owned(),
+            modifiers: ShellModifiers::CTRL,
+        };
+        let super_t = Key {
+            name: "t".to_owned(),
+            modifiers: ShellModifiers::SUPER,
+        };
+
+        pane.key(&ctrl_l);
+
+        assert_eq!(pane.key(&super_t), KeyOutcome::Ignored);
+        assert_eq!(pane.view().address, "");
     }
 
     #[test]
