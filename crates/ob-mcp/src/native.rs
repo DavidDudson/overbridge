@@ -214,6 +214,8 @@ impl InProcess {
                 admin: who.admin,
                 // a tool call is an agent's, whatever process tree the server runs in
                 under_agent: true,
+                interactive: false,
+                confirm: |_question| false,
                 new_id: ob_guardprop::random_id,
             },
         )?;

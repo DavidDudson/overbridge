@@ -254,6 +254,25 @@ fn a_query_in_the_replay_is_answered_only_for_a_session_just_started() -> Outcom
 }
 
 #[test]
+fn a_replay_keeps_the_title_but_not_old_clipboard_writes_or_colour_queries() -> Outcome {
+    let daemon = Daemon::start(
+        "stale",
+        Script {
+            running: true,
+            frames: vec![output("\x1b]52;c;aGk=\x07\x1b]11;?\x07\x07\x1b]0;kept\x07")],
+            refuse: None,
+        },
+    )?;
+
+    let mut session = open(&daemon)?;
+    let (notices, _) = pump_all(&mut session)?;
+
+    assert_eq!(notices, [Notice::Title("kept".to_owned())]);
+    assert_eq!(daemon.requests_of("input")?.len(), 0);
+    Ok(())
+}
+
+#[test]
 fn live_output_after_the_replay_is_always_answered_and_other_notices_reach_the_host() -> Outcome {
     let frames = vec![output("old"), output("\x1b[5n\x1b]0;title\x07")];
     let daemon = Daemon::start(

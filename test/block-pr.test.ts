@@ -1,9 +1,7 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { parsePrBlocker, prBlocked, prBlockRefusal, PrBlockVerdict, prBlockVerdict, resolvePrBlockers, seenOf, type PrBlockDeps } from "../src/block-pr";
-import { blockOnPr, type BlockOnPrDeps } from "../src/block-pr-run";
-import type { IceboxOptions } from "../src/icebox";
+import { describe, expect, test } from "bun:test";
+import { prBlocked, PrBlockVerdict, prBlockVerdict, resolvePrBlockers, seenOf, type PrBlockDeps } from "../src/block-pr";
 import { type GhItem, ItemKind } from "../src/gh-bulk";
-import { type Blocked, blockedLabel, describeBlocker, type PrBlocked, type PrBlocker, type State, withState, type WorkspaceState } from "../src/state";
+import { type Blocked, blockedLabel, describeBlocker, type PrBlocked, type PrBlocker, type State, type WorkspaceState } from "../src/state";
 
 const SINCE = "2026-01-01T00:00:00.000Z";
 const ON: PrBlocker = { slug: "other/lib", pr: 40 };
@@ -59,23 +57,6 @@ describe("prBlockVerdict", () => {
 });
 
 describe("PR blocker references and refusals", () => {
-  test("owner/name#n and a PR URL parse; anything else does not", () => {
-    expect(parsePrBlocker("other/lib#40")).toEqual(ON);
-    expect(parsePrBlocker("https://github.com/other/lib/pull/40")).toEqual(ON);
-    expect(parsePrBlocker("#40")).toBeUndefined();
-    expect(parsePrBlocker("other/lib#0")).toBeUndefined();
-    expect(parsePrBlocker("https://github.com/other/lib/issues/40")).toBeUndefined();
-  });
-
-  test("a missing, iceboxed or orchestration workspace cannot be blocked", () => {
-    const state = stateOf({ a: { created: SINCE, repos: {} }, b: frozen(blockedOn()) });
-
-    expect(prBlockRefusal(state, "a")).toBeUndefined();
-    expect(prBlockRefusal(state, "b")).toBe("b is already blocked");
-    expect(prBlockRefusal(state, "zz")).toBe("no workspace 'zz'");
-    expect(prBlockRefusal(stateOf({ "@root": { created: SINCE, repos: {} } }), "@root")).toContain("orchestration");
-  });
-
   test("labels name the PR", () => {
     expect(describeBlocker(ON)).toBe("other/lib#40");
     expect(blockedOn()).not.toHaveProperty("on");
@@ -174,58 +155,5 @@ describe("resolvePrBlockers", () => {
 
     expect(await resolvePrBlockers(deps)).toEqual({ a: PrBlockVerdict.Wait, b: PrBlockVerdict.Merged, c: PrBlockVerdict.Merged });
     expect(w.thawed.map((t) => t.ws)).toEqual(["c"]);
-  });
-});
-
-describe("blockOnPr", () => {
-  // the suite shares one state file: leave no workspace behind for the next test file
-  afterEach(() =>
-    withState((s) => {
-      delete s.workspaces.w1;
-      delete s.workspaces.w2;
-    }),
-  );
-
-  function deps(found: GhItem | null | undefined, watchEnabled = true) {
-    const frozenWith: { ws: string; opts: IceboxOptions }[] = [];
-
-    const d: BlockOnPrDeps = {
-      read: async () => (found === undefined ? undefined : { 40: found }),
-      watchEnabled: () => watchEnabled,
-      freeze: async (ws, opts) => {
-        frozenWith.push({ ws, opts });
-
-        return "handoff.md";
-      },
-    };
-
-    return { d, frozenWith };
-  }
-
-  test("refuses a bad reference, the watch off, a missing workspace, an unreadable or a closed PR before freezing anything", async () => {
-    const closed = deps(item({ state: "CLOSED" }));
-
-    await expect(blockOnPr("w1", "lib#40", closed.d)).rejects.toThrow("not a PR: 'lib#40'");
-    await expect(blockOnPr("w1", "other/lib#40", deps(item(), false).d)).rejects.toThrow("the watch is off");
-    await expect(blockOnPr("w1", "other/lib#40", closed.d)).rejects.toThrow("no workspace 'w1'");
-    withState((s) => {
-      s.workspaces.w1 = { created: SINCE, repos: {} };
-    });
-    await expect(blockOnPr("w1", "other/lib#40", deps(undefined).d)).rejects.toThrow("could not be read");
-    await expect(blockOnPr("w1", "other/lib#40", deps(null).d)).rejects.toThrow("does not exist");
-    await expect(blockOnPr("w1", "other/lib#40", closed.d)).rejects.toThrow("is closed, so there is nothing to wait for");
-    expect(closed.frozenWith).toEqual([]);
-  });
-
-  test("freezes an open PR's waiter under onPr, with the failures already on its head marked seen", async () => {
-    withState((s) => {
-      s.workspaces.w2 = { created: SINCE, repos: {} };
-    });
-    const open = deps(item({ checks: "FAILURE" }));
-
-    expect(await blockOnPr("w2", "https://github.com/other/lib/pull/40", open.d)).toBe("handoff.md");
-    expect(open.frozenWith).toHaveLength(1);
-    expect(open.frozenWith[0]?.ws).toBe("w2");
-    expect(open.frozenWith[0]?.opts.blocked).toEqual({ onPr: ON, seen: { ci: "h1" } });
   });
 });

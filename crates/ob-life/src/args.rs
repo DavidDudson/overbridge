@@ -30,55 +30,8 @@ impl Parsed {
     }
 }
 
-/// Split `words` into options and positionals. An option this does not know, a short option, a value that is missing or
-/// starts with `-`, or a flag given a value is TypeScript's to word: `Failure::Fallback`.
+/// Split `words` into options and positionals as Node's strict `parseArgs` does: what Node's strict `parseArgs` rejects is worded here as it words it.
 pub(crate) fn parse(
-    words: &[&str],
-    with_value: &[&str],
-    flags: &[&str],
-) -> Result<Parsed, Failure> {
-    let mut found = Parsed::default();
-    let mut rest = words.iter();
-
-    while let Some(word) = rest.next() {
-        if *word == "--" {
-            found
-                .positionals
-                .extend(rest.by_ref().map(|left| (*left).to_owned()));
-            break;
-        }
-        let Some(long) = word.strip_prefix("--") else {
-            if word.starts_with('-') && word.len() > 1 {
-                return Err(Failure::Fallback);
-            }
-            found.positionals.push((*word).to_owned());
-            continue;
-        };
-        let (name, inline) = long
-            .split_once('=')
-            .map_or((long, None), |(name, text)| (name, Some(text)));
-
-        if flags.contains(&name) && inline.is_none() {
-            found.flags.push(name.to_owned());
-        } else if with_value.contains(&name) {
-            let text = match inline {
-                Some(text) => text,
-                None => rest.next().copied().ok_or(Failure::Fallback)?,
-            };
-            if inline.is_none() && text.starts_with('-') {
-                return Err(Failure::Fallback);
-            }
-            found.values.insert(name.to_owned(), vec![text.to_owned()]);
-        } else {
-            return Err(Failure::Fallback);
-        }
-    }
-
-    Ok(found)
-}
-
-/// `parse` for a command that no longer has a TypeScript twin to word the errors: what Node's strict `parseArgs` rejects is worded here as it words it.
-pub(crate) fn parse_strict(
     words: &[&str],
     with_value: &[&str],
     flags: &[&str],
@@ -172,7 +125,7 @@ fn short_option(
     )
 }
 
-/// `parse_strict` for options that also have a short name (`-r app`, `-rapp`); an option given again keeps every value, in `Parsed::all`.
+/// `parse` for options that also have a short name (`-r app`, `-rapp`); an option given again keeps every value, in `Parsed::all`.
 pub(crate) fn parse_strict_short(
     words: &[&str],
     with_value: &[Declared<'_>],
@@ -257,12 +210,12 @@ mod tests {
                 "Option '--ws' argument is ambiguous.\nDid you forget to specify the option argument for '--ws'?\nTo specify an option argument starting with a dash use '--ws=-XYZ'.",
             ),
         ] {
-            match parse_strict(words, &["ws"], &[]) {
+            match parse(words, &["ws"], &[]) {
                 Err(Failure::Message(text)) => assert_eq!(text, want),
                 other => panic!("{words:?}: {:?}", other.map(|_| ())),
             }
         }
-        let found = parse_strict(&["a", "--ws=u1", "--", "--b"], &["ws"], &[]).unwrap();
+        let found = parse(&["a", "--ws=u1", "--", "--b"], &["ws"], &[]).unwrap();
         assert_eq!(found.value("ws"), Some("u1"));
         assert_eq!(found.positionals, ["a", "--b"]);
     }
@@ -308,22 +261,6 @@ mod tests {
                 Err(Failure::Message(text)) => assert_eq!(text, want, "{words:?}"),
                 other => panic!("{words:?}: {:?}", other.map(|_| ())),
             }
-        }
-    }
-
-    #[test]
-    fn what_node_would_reject_falls_back() {
-        for words in [
-            &["--nope"][..],
-            &["-w"],
-            &["--ws"],
-            &["--ws", "--cleanup"],
-            &["--cleanup=yes"],
-        ] {
-            assert!(
-                matches!(parse(words, &["ws"], &["cleanup"]), Err(Failure::Fallback)),
-                "{words:?}"
-            );
         }
     }
 }
