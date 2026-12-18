@@ -2,9 +2,11 @@
 //! renderer behind the `Pane` trait reads `DiffState` and sends it `Move`s; the tests need no window.
 
 mod anchor;
+mod comments;
 mod copy;
 mod marks;
 mod state;
 
+pub use comments::{Comment, Comments, Side, locate};
 pub use marks::{Mark, gutter, minimap};
 pub use state::{DiffState, Move};

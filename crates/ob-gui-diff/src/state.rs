@@ -4,6 +4,7 @@ use ob_diff::FileDiff;
 use ob_diffview::{Folds, HunkId, Layout, Mode, Row};
 
 use crate::anchor::{self, Anchor, anchor_of, hunk_of};
+use crate::comments::Comments;
 use crate::copy::rows_text;
 use crate::marks::{Mark, gutter, minimap};
 
@@ -25,6 +26,7 @@ pub struct DiffState {
     cursor: usize,
     /// The row a selection started on; the selection runs from it to the cursor.
     mark: Option<usize>,
+    comments: Comments,
 }
 
 impl DiffState {
@@ -40,6 +42,7 @@ impl DiffState {
             top: 0,
             cursor: 0,
             mark: None,
+            comments: Comments::default(),
         }
     }
 
@@ -204,6 +207,35 @@ impl DiffState {
     pub fn selection(&self) -> Option<(usize, usize)> {
         let mark = self.mark?;
         Some((mark.min(self.cursor), mark.max(self.cursor)))
+    }
+
+    #[must_use]
+    pub const fn comments(&self) -> &Comments {
+        &self.comments
+    }
+
+    /// Comments the line under the cursor. False on a header row.
+    pub fn add_comment(&mut self, body: &str) -> bool {
+        let Some(Anchor::Line(id, line)) = self.layout.row(self.cursor).map(anchor_of) else {
+            return false;
+        };
+        self.comments.add(&self.files, id, line, body)
+    }
+
+    /// The rows with comments as `(row, comment index)`, in comment order; an outdated comment has no row. A comment
+    /// inside a folded hunk sits on the hunk header.
+    #[must_use]
+    pub fn comment_rows(&self) -> Vec<(usize, usize)> {
+        let rows = self.layout.window(0, self.layout.len());
+        let located = self.comments.locate_all(&self.files);
+        located
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, spot)| {
+                let (id, line) = spot?;
+                Some((anchor::find(rows, Anchor::Line(id, line))?, index))
+            })
+            .collect()
     }
 
     /// The gutter bars of the rows a window of `height` rows draws.
@@ -430,6 +462,19 @@ diff --git a/b.rs b/b.rs
         assert_eq!(diff.selected_text(), " one\n-two\n+TWO\n-three\n+THREE\n");
         diff.toggle_selection();
         assert_eq!(diff.selected_text(), "-three\n+THREE\n");
+    }
+
+    #[test]
+    fn comments_sit_on_their_rows_and_fall_back_when_folded() {
+        let mut diff = state();
+        assert!(!diff.add_comment("on the file header"));
+        diff.move_cursor(Move::Down(4), 20); // the pair three -> THREE
+        assert!(diff.add_comment("why"));
+        assert_eq!(diff.comment_rows(), vec![(4, 0)]);
+        diff.set_mode(Mode::Inline, 20);
+        assert_eq!(diff.comment_rows(), vec![(6, 0)]);
+        diff.fold_all(20);
+        assert_eq!(diff.comment_rows(), vec![(1, 0)]);
     }
 
     #[test]
